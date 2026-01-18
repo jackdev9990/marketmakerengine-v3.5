@@ -1,0 +1,14 @@
+/target
+/sessions
+/data
+*.binlog
+*.binlog.idx
+*.profraw
+__pycache__/
+*.pyc
+.env
+.env.*
+config.local.yaml
+/configs/engine.live.yaml
+dist/
+*.d

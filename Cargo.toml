@@ -1,0 +1,39 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/mme-core",
+    "crates/mme-gateway",
+    "crates/mme-strategy",
+    "crates/mme-risk",
+    "crates/mme-exec",
+    "crates/mme-telemetry",
+    "crates/mme-bin",
+]
+
+[workspace.package]
+version = "3.5.2"
+edition = "2021"
+license = "BSL-1.1"
+rust-version = "1.79"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_yaml = "0.9"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync"] }
+tokio-tungstenite = { version = "0.23", features = ["rustls-tls-native-roots"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+prometheus = "0.13"
+thiserror = "1"
+anyhow = "1"
+flatbuffers = "24.3"
+criterion = "0.5"
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+panic = "unwind"          # kill switch fires on unwind; do NOT set to abort
+debug = "line-tables-only"
+
+[profile.bench]
+inherits = "release"

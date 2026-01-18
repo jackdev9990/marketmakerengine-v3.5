@@ -1,0 +1,30 @@
+Business Source License 1.1
+
+Licensor:       Metastable Trading Systems Ltd.
+Licensed Work:  marketmakerengine v3.5 (the "Work")
+Change Date:    2029-01-01
+Change License: GPL-3.0-or-later
+
+Terms
+
+The Licensor grants you the right to copy, modify, create derivative works,
+and distribute the Work for any purpose, subject to the Non-Production Use
+Grant below.
+
+Non-Production Use Grant
+
+"Production Use" means running the Work (or any derivative of it) to place,
+route, or manage orders in any financial market, live or paper, on your own
+behalf or on behalf of any third party. You may make Production Use of the
+Work only if you have a separate written agreement with the Licensor.
+
+You may use, modify, and redistribute the Work for research, evaluation,
+education, and internal non-trading purposes without such an agreement.
+
+Notices
+
+This Work is provided "as is". The Licensor disclaims all warranties and
+liability arising from its use, including, without limitation, any trading
+losses.
+
+For a production license: licensing@metastable-trading.example
