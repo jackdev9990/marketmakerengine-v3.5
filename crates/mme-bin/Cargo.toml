@@ -1,0 +1,22 @@
+[package]
+name = "mme-bin"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "marketmakerengine"
+path = "src/main.rs"
+
+[dependencies]
+mme-core = { path = "../mme-core" }
+mme-gateway = { path = "../mme-gateway" }
+mme-strategy = { path = "../mme-strategy" }
+mme-risk = { path = "../mme-risk" }
+mme-exec = { path = "../mme-exec" }
+mme-telemetry = { path = "../mme-telemetry" }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_yaml = { workspace = true }
+tracing = { workspace = true }
+anyhow = { workspace = true }
