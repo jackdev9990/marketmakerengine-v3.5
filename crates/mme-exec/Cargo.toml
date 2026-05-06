@@ -1,0 +1,10 @@
+[package]
+name = "mme-exec"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+mme-core = { path = "../mme-core" }
+serde = { workspace = true }
+tracing = { workspace = true }
