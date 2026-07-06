@@ -1,0 +1,396 @@
+<title>BTCUSD Footprint</title>
+<style>
+  :root {
+    --bg: #04161d;
+    --panel: #0a2531;
+    --panel-2: #0c2c3a;
+    --line: #143441;
+    --ink: #e8f4f8;
+    --ink-2: #7c99a4;
+    --ink-3: #4d6b76;
+    --ask: #2ebd85;
+    --bid: #f6465c;
+    --poc: #f0b90b;
+    --cvd: #5ccfe6;
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+    --ui: -apple-system, system-ui, "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; background: var(--bg); color: var(--ink); font-family: var(--ui); overscroll-behavior: none; }
+  body { display: flex; flex-direction: column; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+
+  header {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 14px; background: var(--panel); border-bottom: 1px solid var(--line);
+  }
+  .sym { font-weight: 700; font-size: 15px; letter-spacing: .2px; }
+  .tag { font-size: 10px; color: var(--ink-2); font-family: var(--mono); text-transform: uppercase; letter-spacing: .6px; }
+  .spacer { flex: 1; }
+  .cvd-read { text-align: right; font-family: var(--mono); }
+  .cvd-read .k { font-size: 9px; color: var(--ink-3); letter-spacing: .6px; }
+  .cvd-read .v { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+  .legend { display: flex; gap: 12px; padding: 6px 14px; background: var(--panel); border-bottom: 1px solid var(--line); font-size: 10px; color: var(--ink-2); font-family: var(--mono); align-items: center; }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .sw { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
+
+  .charts { flex: 1; position: relative; min-height: 0; }
+  #fp { width: 100%; height: 100%; display: block; touch-action: none; }
+  .cvdwrap { height: 66px; border-top: 1px solid var(--line); position: relative; background: var(--bg); }
+  #cvd { width: 100%; height: 100%; display: block; }
+  .cvdlbl { position: absolute; top: 5px; left: 10px; font-size: 9px; color: var(--ink-3); font-family: var(--mono); letter-spacing: .6px; }
+
+  .controls { display: flex; gap: 8px; padding: 9px 12px; background: var(--panel); border-top: 1px solid var(--line); overflow-x: auto; }
+  .grp { display: flex; align-items: center; gap: 6px; flex: none; }
+  .grp .lbl { font-size: 9px; color: var(--ink-3); font-family: var(--mono); text-transform: uppercase; letter-spacing: .5px; }
+  .chip {
+    font-family: var(--mono); font-size: 12px; color: var(--ink-2);
+    background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px;
+    padding: 7px 11px; cursor: pointer; user-select: none; min-width: 38px; text-align: center;
+  }
+  .chip.on { color: var(--bg); background: var(--cvd); border-color: var(--cvd); font-weight: 700; }
+  .chip:active { transform: scale(.95); }
+
+  .sheet {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+    background: var(--panel); border-top: 1px solid var(--line);
+    border-radius: 16px 16px 0 0; box-shadow: 0 -12px 40px rgba(0,0,0,.5);
+    transform: translateY(110%); transition: transform .22s cubic-bezier(.2,.7,.3,1);
+    max-height: 62vh; display: flex; flex-direction: column;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .sheet.open { transform: translateY(0); }
+  .sheet-hd { display: flex; align-items: center; gap: 10px; padding: 12px 16px 8px; }
+  .sheet-hd .t { font-family: var(--mono); font-size: 13px; font-weight: 600; }
+  .sheet-hd .x { margin-left: auto; color: var(--ink-2); font-size: 20px; cursor: pointer; padding: 0 6px; }
+  .ohlc { display: flex; flex-wrap: wrap; gap: 10px 16px; padding: 0 16px 10px; font-family: var(--mono); font-size: 11px; }
+  .ohlc b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .ohlc span { color: var(--ink-3); }
+  .ladder { overflow-y: auto; border-top: 1px solid var(--line); }
+  table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; }
+  th { position: sticky; top: 0; background: var(--panel-2); color: var(--ink-3); font-weight: 500; font-size: 9px; text-transform: uppercase; letter-spacing: .5px; padding: 6px 10px; text-align: right; }
+  th:first-child { text-align: left; }
+  td { padding: 4px 10px; text-align: right; border-bottom: 1px solid #0e2c38; }
+  td.price { text-align: left; color: var(--ink-2); }
+  td.b { color: var(--bid); } td.a { color: var(--ask); }
+  tr.poc td.price { color: var(--poc); font-weight: 700; }
+  tr.poc td { background: rgba(240,185,11,.07); }
+  .imb { box-shadow: inset 0 0 0 1px currentColor; border-radius: 3px; }
+  .hint { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); background: rgba(10,37,49,.9); border: 1px solid var(--line); color: var(--ink-2); font-size: 11px; font-family: var(--mono); padding: 7px 12px; border-radius: 20px; pointer-events: none; transition: opacity .4s; }
+</style>
+
+<header>
+  <div>
+    <div class="sym">BTC<span style="color:var(--ink-3)">USD</span></div>
+    <div class="tag" id="metaTag">bybit inverse</div>
+  </div>
+  <div class="spacer"></div>
+  <div class="cvd-read">
+    <div class="k">CVD (30D)</div>
+    <div class="v" id="cvdVal">-</div>
+  </div>
+</header>
+
+<div class="legend">
+  <span><i class="sw" style="background:var(--ask)"></i>ask / buy</span>
+  <span><i class="sw" style="background:var(--bid)"></i>bid / sell</span>
+  <span><i class="sw" style="background:var(--poc)"></i>POC</span>
+  <span><i class="sw" style="box-shadow:inset 0 0 0 2px var(--ink)"></i>imbalance</span>
+</div>
+
+<div class="charts">
+  <canvas id="fp"></canvas>
+  <div class="hint" id="hint">drag to pan &middot; tap a bar for its ladder</div>
+</div>
+
+<div class="cvdwrap">
+  <div class="cvdlbl">CUMULATIVE DELTA</div>
+  <canvas id="cvd"></canvas>
+</div>
+
+<div class="controls">
+  <div class="grp"><span class="lbl">tick</span>
+    <div class="chip" data-agg="1">x1</div>
+    <div class="chip" data-agg="2">x2</div>
+    <div class="chip" data-agg="5">x5</div>
+  </div>
+  <div class="grp"><span class="lbl">imb</span>
+    <div class="chip" data-ratio="2">2.0</div>
+    <div class="chip" data-ratio="3">3.0</div>
+    <div class="chip" data-ratio="4">4.0</div>
+  </div>
+  <div class="grp"><span class="lbl">zoom</span>
+    <div class="chip" id="zoomOut">&minus;</div>
+    <div class="chip" id="zoomIn">+</div>
+  </div>
+  <div class="grp"><div class="chip" id="latest">latest &raquo;</div></div>
+</div>
+
+<div class="sheet" id="sheet">
+  <div class="sheet-hd">
+    <div class="t" id="sheetTime">-</div>
+    <div class="x" id="sheetClose">&times;</div>
+  </div>
+  <div class="ohlc" id="sheetOhlc"></div>
+  <div class="ladder">
+    <table>
+      <thead><tr><th>price</th><th>bid</th><th>ask</th><th>delta</th></tr></thead>
+      <tbody id="sheetRows"></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+(function () {
+  // Ensure mobile viewport regardless of the host wrapper.
+  if (!document.querySelector('meta[name=viewport]')) {
+    var mv = document.createElement('meta');
+    mv.name = 'viewport';
+    mv.content = 'width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no';
+    document.head.appendChild(mv);
+  }
+
+  var DATA = __DATA__;
+  var BASE_TICK = DATA.tickSize;
+  var bars = DATA.bars;
+
+  var S = { aggMul: 1, ratio: 3, colW: 26, rowH: 8, panX: 0, panY: 0, sel: -1, inited: false };
+  var grid = null;
+
+  var fp = document.getElementById('fp'), fctx = fp.getContext('2d');
+  var cv = document.getElementById('cvd'), cctx = cv.getContext('2d');
+  var dpr = Math.min(window.devicePixelRatio || 1, 3);
+  var GUT_R = 46, GUT_B = 16; // right price gutter, bottom time gutter
+
+  function fmt(n) {
+    var a = Math.abs(n);
+    if (a >= 1e9) return (n / 1e9).toFixed(2) + 'B';
+    if (a >= 1e6) return (n / 1e6).toFixed(2) + 'M';
+    if (a >= 1e3) return (n / 1e3).toFixed(1) + 'K';
+    return String(Math.round(n));
+  }
+  function hhmm(t) { var d = new Date(t); return ('0'+d.getUTCHours()).slice(-2)+':'+('0'+d.getUTCMinutes()).slice(-2); }
+  function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+
+  // Build the aggregated price grid at the current tick multiple.
+  function buildGrid() {
+    var tick = BASE_TICK * S.aggMul;
+    var minL = Infinity, maxL = -Infinity;
+    var out = new Array(bars.length);
+    for (var i = 0; i < bars.length; i++) {
+      var b = bars[i], m = new Map();
+      for (var j = 0; j < b.cells.length; j++) {
+        var c = b.cells[j];
+        var L = Math.floor(c.p / tick) * tick;
+        var e = m.get(L);
+        if (!e) { e = { p: L, b: 0, a: 0 }; m.set(L, e); }
+        e.b += c.b; e.a += c.a;
+        if (L < minL) minL = L; if (L > maxL) maxL = L;
+      }
+      var levels = Array.from(m.values()).sort(function (x, y) { return y.p - x.p; });
+      var colMax = 1, poc = null, pv = -1;
+      for (var k = 0; k < levels.length; k++) {
+        var lv = levels[k], sMax = Math.max(lv.b, lv.a), tot = lv.b + lv.a;
+        if (sMax > colMax) colMax = sMax;
+        if (tot > pv) { pv = tot; poc = lv.p; }
+      }
+      out[i] = { map: m, levels: levels, colMax: colMax, poc: poc, bar: b };
+    }
+    grid = { tick: tick, minL: minL, maxL: maxL, cols: out };
+  }
+
+  function worldX(i) { return i * S.colW; }
+  function worldY(L) { return (grid.maxL - L) / grid.tick * S.rowH; }
+  function chartW() { return fp.clientWidth - GUT_R; }
+  function chartH() { return fp.clientHeight - GUT_B; }
+
+  function clampPan() {
+    var maxPanX = worldX(bars.length) - chartW() + S.colW;
+    if (S.panX > maxPanX) S.panX = maxPanX;
+    if (S.panX < -20) S.panX = -20;
+    var totalH = (grid.maxL - grid.minL) / grid.tick * S.rowH + S.rowH;
+    var maxPanY = totalH - chartH() + 20;
+    if (S.panY > maxPanY) S.panY = maxPanY;
+    if (S.panY < -20) S.panY = -20;
+  }
+
+  function resize() {
+    [fp, cv].forEach(function (cnv) {
+      var r = cnv.getBoundingClientRect();
+      cnv.width = Math.max(1, r.width * dpr); cnv.height = Math.max(1, r.height * dpr);
+      cnv.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0);
+    });
+    if (grid) draw();
+  }
+
+  function goLatest() {
+    S.panX = worldX(bars.length) - chartW() + S.colW;
+    var last = grid.cols[bars.length - 1];
+    var cl = Math.floor(last.bar.c / grid.tick) * grid.tick;
+    S.panY = worldY(cl) - chartH() / 2;
+    clampPan();
+  }
+
+  function draw() {
+    var W = fp.clientWidth, H = fp.clientHeight, cw = chartW(), ch = chartH();
+    fctx.clearRect(0, 0, W, H);
+    var i0 = Math.max(0, Math.floor((S.panX) / S.colW));
+    var i1 = Math.min(bars.length - 1, Math.ceil((S.panX + cw) / S.colW));
+    var showNums = S.colW >= 52 && S.rowH >= 11;
+    var half = S.colW / 2;
+
+    var askC = css('--ask'), bidC = css('--bid'), pocC = css('--poc'), inkC = css('--ink'), ink3 = css('--ink-3');
+
+    for (var i = i0; i <= i1; i++) {
+      var col = grid.cols[i], x = worldX(i) - S.panX;
+      if (i === S.sel) { fctx.fillStyle = 'rgba(92,207,230,.07)'; fctx.fillRect(x, 0, S.colW, ch); }
+      var lv = col.levels;
+      for (var k = 0; k < lv.length; k++) {
+        var e = lv[k], y = worldY(e.p) - S.panY;
+        if (y < -S.rowH || y > ch) continue;
+        var bh = e.b / col.colMax, ah = e.a / col.colMax;
+        var rh = Math.max(1, S.rowH - 1);
+        if (e.b > 0) { fctx.globalAlpha = 0.12 + 0.88 * bh; fctx.fillStyle = bidC; fctx.fillRect(x + 0.5, y, half - 1, rh); }
+        if (e.a > 0) { fctx.globalAlpha = 0.12 + 0.88 * ah; fctx.fillStyle = askC; fctx.fillRect(x + half + 0.5, y, half - 1, rh); }
+        fctx.globalAlpha = 1;
+        // diagonal imbalance
+        var below = col.map.get(e.p - grid.tick), above = col.map.get(e.p + grid.tick);
+        if (below && below.b > 0 && e.a >= S.ratio * below.b) { fctx.strokeStyle = askC; fctx.lineWidth = 1.4; fctx.strokeRect(x + half + 1, y + 0.5, half - 2, rh - 1); }
+        if (above && above.a > 0 && e.b >= S.ratio * above.a) { fctx.strokeStyle = bidC; fctx.lineWidth = 1.4; fctx.strokeRect(x + 1, y + 0.5, half - 2, rh - 1); }
+        if (e.p === col.poc) { fctx.strokeStyle = pocC; fctx.lineWidth = 1; fctx.strokeRect(x + 0.5, y + 0.5, S.colW - 1, rh - 1); }
+        if (showNums) {
+          fctx.font = '10px ' + css('--mono'); fctx.textBaseline = 'middle';
+          fctx.globalAlpha = 0.9;
+          fctx.fillStyle = bidC; fctx.textAlign = 'right'; if (e.b > 0) fctx.fillText(fmt(e.b), x + half - 3, y + rh / 2);
+          fctx.fillStyle = askC; fctx.textAlign = 'left'; if (e.a > 0) fctx.fillText(fmt(e.a), x + half + 3, y + rh / 2);
+          fctx.globalAlpha = 1;
+        }
+      }
+    }
+
+    // price axis (right gutter)
+    fctx.fillStyle = css('--panel'); fctx.fillRect(cw, 0, GUT_R, H);
+    fctx.strokeStyle = css('--line'); fctx.lineWidth = 1; fctx.beginPath(); fctx.moveTo(cw + .5, 0); fctx.lineTo(cw + .5, H); fctx.stroke();
+    var stepL = Math.max(1, Math.round(30 / S.rowH)) * grid.tick;
+    fctx.font = '10px ' + css('--mono'); fctx.fillStyle = ink3; fctx.textAlign = 'left'; fctx.textBaseline = 'middle';
+    var startL = Math.ceil((grid.maxL - (S.panY + ch) / S.rowH * grid.tick) / stepL) * stepL;
+    for (var L = startL; L <= grid.maxL - (S.panY) / S.rowH * grid.tick; L += stepL) {
+      var yy = worldY(L) - S.panY; if (yy < 0 || yy > ch) continue;
+      fctx.strokeStyle = 'rgba(20,52,65,.6)'; fctx.beginPath(); fctx.moveTo(0, yy + .5); fctx.lineTo(cw, yy + .5); fctx.stroke();
+      fctx.fillStyle = ink3; fctx.fillText(L.toLocaleString(), cw + 5, yy);
+    }
+    // current price marker
+    var lastClose = bars[bars.length - 1].c, cyy = worldY(Math.floor(lastClose / grid.tick) * grid.tick) - S.panY + S.rowH / 2;
+    if (cyy > 0 && cyy < ch) { fctx.fillStyle = css('--cvd'); fctx.fillRect(cw, cyy - 8, GUT_R, 16); fctx.fillStyle = css('--bg'); fctx.font = '600 10px ' + css('--mono'); fctx.textAlign = 'left'; fctx.textBaseline = 'middle'; fctx.fillText(Math.round(lastClose).toLocaleString(), cw + 4, cyy); }
+
+    // time axis (bottom)
+    fctx.fillStyle = css('--panel'); fctx.fillRect(0, ch, cw, GUT_B);
+    fctx.fillStyle = ink3; fctx.font = '9px ' + css('--mono'); fctx.textBaseline = 'middle'; fctx.textAlign = 'center';
+    var stepI = Math.max(1, Math.round(56 / S.colW));
+    for (var ii = i0; ii <= i1; ii++) {
+      if (ii % stepI !== 0) continue;
+      var xx = worldX(ii) - S.panX + half; if (xx < 0 || xx > cw) continue;
+      fctx.fillText(hhmm(bars[ii].t), xx, ch + GUT_B / 2);
+    }
+    drawCVD();
+  }
+
+  function drawCVD() {
+    var W = cv.clientWidth, H = cv.clientHeight, cw = chartW(), half = S.colW / 2;
+    cctx.clearRect(0, 0, W, H);
+    var i0 = Math.max(0, Math.floor(S.panX / S.colW)), i1 = Math.min(bars.length - 1, Math.ceil((S.panX + cw) / S.colW));
+    var lo = Infinity, hi = -Infinity;
+    for (var i = i0; i <= i1; i++) { var c = bars[i].cvd; if (c < lo) lo = c; if (c > hi) hi = c; }
+    if (lo === hi) { hi = lo + 1; }
+    var pad = 12;
+    function yv(v) { return pad + (hi - v) / (hi - lo) * (H - 2 * pad); }
+    // zero line
+    if (lo < 0 && hi > 0) { cctx.strokeStyle = 'rgba(77,107,118,.35)'; cctx.setLineDash([3, 3]); cctx.beginPath(); cctx.moveTo(0, yv(0)); cctx.lineTo(cw, yv(0)); cctx.stroke(); cctx.setLineDash([]); }
+    var acc = css('--cvd');
+    cctx.beginPath();
+    for (var i = i0; i <= i1; i++) { var x = worldX(i) - S.panX + half, y = yv(bars[i].cvd); if (i === i0) cctx.moveTo(x, y); else cctx.lineTo(x, y); }
+    cctx.strokeStyle = acc; cctx.lineWidth = 1.6; cctx.lineJoin = 'round'; cctx.stroke();
+    // area
+    cctx.lineTo(worldX(i1) - S.panX + half, H); cctx.lineTo(worldX(i0) - S.panX + half, H); cctx.closePath();
+    var g = cctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, 'rgba(92,207,230,.16)'); g.addColorStop(1, 'rgba(92,207,230,0)');
+    cctx.fillStyle = g; cctx.fill();
+    // endpoint
+    var lx = worldX(i1) - S.panX + half, ly = yv(bars[i1].cvd);
+    cctx.fillStyle = acc; cctx.beginPath(); cctx.arc(lx, ly, 2.6, 0, 7); cctx.fill();
+  }
+
+  // ---- interaction ----
+  var drag = null;
+  fp.addEventListener('pointerdown', function (e) { drag = { x: e.clientX, y: e.clientY, px: S.panX, py: S.panY, moved: 0 }; fp.setPointerCapture(e.pointerId); });
+  fp.addEventListener('pointermove', function (e) {
+    if (!drag) return;
+    var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    drag.moved = Math.max(drag.moved, Math.abs(dx) + Math.abs(dy));
+    S.panX = drag.px - dx; S.panY = drag.py - dy; clampPan(); draw();
+    var h = document.getElementById('hint'); if (h) h.style.opacity = '0';
+  });
+  fp.addEventListener('pointerup', function (e) {
+    if (drag && drag.moved < 6) selectAt(e.clientX, e.clientY);
+    drag = null;
+  });
+
+  function selectAt(clientX) {
+    var rect = fp.getBoundingClientRect();
+    var i = Math.floor((clientX - rect.left + S.panX) / S.colW);
+    if (i < 0 || i >= bars.length) return;
+    S.sel = i; openSheet(i); draw();
+  }
+
+  function openSheet(i) {
+    var col = grid.cols[i], b = col.bar;
+    document.getElementById('sheetTime').textContent = new Date(b.t).toISOString().slice(0, 10) + '  ' + hhmm(b.t) + ' UTC';
+    var dl = b.d >= 0;
+    document.getElementById('sheetOhlc').innerHTML =
+      cell('O', b.o.toLocaleString()) + cell('H', b.h.toLocaleString()) + cell('L', b.l.toLocaleString()) + cell('C', b.c.toLocaleString()) +
+      '<div><span>DELTA</span> <b style="color:' + (dl ? 'var(--ask)' : 'var(--bid)') + '">' + (dl ? '+' : '') + b.d.toLocaleString() + '</b></div>' +
+      cell('VOL', fmt(b.v)) + cell('POC', b.poc.toLocaleString());
+    var rows = '';
+    for (var k = 0; k < col.levels.length; k++) {
+      var e = col.levels[k], d = e.a - e.b, isPoc = e.p === col.poc;
+      var below = col.map.get(e.p - grid.tick), above = col.map.get(e.p + grid.tick);
+      var aImb = below && below.b > 0 && e.a >= S.ratio * below.b;
+      var bImb = above && above.a > 0 && e.b >= S.ratio * above.a;
+      rows += '<tr class="' + (isPoc ? 'poc' : '') + '">' +
+        '<td class="price">' + e.p.toLocaleString() + '</td>' +
+        '<td class="b"><span class="' + (bImb ? 'imb' : '') + '">' + (e.b ? e.b.toLocaleString() : '') + '</span></td>' +
+        '<td class="a"><span class="' + (aImb ? 'imb' : '') + '">' + (e.a ? e.a.toLocaleString() : '') + '</span></td>' +
+        '<td style="color:' + (d >= 0 ? 'var(--ask)' : 'var(--bid)') + '">' + (d >= 0 ? '+' : '') + d.toLocaleString() + '</td></tr>';
+    }
+    document.getElementById('sheetRows').innerHTML = rows;
+    document.getElementById('sheet').classList.add('open');
+  }
+  function cell(k, v) { return '<div><span>' + k + '</span> <b>' + v + '</b></div>'; }
+  document.getElementById('sheetClose').onclick = function () { document.getElementById('sheet').classList.remove('open'); S.sel = -1; draw(); };
+
+  // controls
+  function bind(sel, attr, apply) {
+    document.querySelectorAll(sel).forEach(function (el) {
+      el.onclick = function () {
+        document.querySelectorAll(sel).forEach(function (o) { o.classList.remove('on'); });
+        el.classList.add('on'); apply(+el.getAttribute(attr)); draw();
+      };
+    });
+  }
+  bind('[data-agg]', 'data-agg', function (v) { var anchor = bars[Math.floor((S.panX + chartW() / 2) / S.colW)]; S.aggMul = v; buildGrid(); clampPan(); });
+  bind('[data-ratio]', 'data-ratio', function (v) { S.ratio = v; if (S.sel >= 0) openSheet(S.sel); });
+  document.getElementById('zoomIn').onclick = function () { S.colW = Math.min(96, S.colW * 1.35); S.rowH = Math.min(20, S.rowH * 1.35); clampPan(); draw(); };
+  document.getElementById('zoomOut').onclick = function () { S.colW = Math.max(6, S.colW / 1.35); S.rowH = Math.max(3, S.rowH / 1.35); clampPan(); draw(); };
+  document.getElementById('latest').onclick = function () { goLatest(); draw(); };
+
+  window.addEventListener('resize', resize);
+
+  // init
+  document.querySelector('[data-agg="1"]').classList.add('on');
+  document.querySelector('[data-ratio="3"]').classList.add('on');
+  document.getElementById('metaTag').textContent = 'bybit inverse · 5m · $' + BASE_TICK + ' tick';
+  document.getElementById('cvdVal').textContent = fmt(bars[bars.length - 1].cvd);
+  document.getElementById('cvdVal').style.color = bars[bars.length - 1].cvd >= 0 ? 'var(--ask)' : 'var(--bid)';
+  buildGrid();
+  requestAnimationFrame(function () { resize(); goLatest(); draw(); setTimeout(function(){ var h=document.getElementById('hint'); if(h) h.style.opacity='0'; }, 4200); });
+})();
+</script>
