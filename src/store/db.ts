@@ -65,14 +65,15 @@ async function initDuck(dir: string): Promise<DuckHandle> {
   const instance = await duckMod.DuckDBInstance.create(join(dir, 'orderflow.duckdb'));
   const conn = await instance.connect();
 
-  await conn.run(`CREATE TABLE IF NOT EXISTS footprint_bars (
+  // backfill rebuilds from scratch; the live-tail path (later) will switch to upsert-on-close.
+  await conn.run(`CREATE OR REPLACE TABLE footprint_bars (
     symbol VARCHAR, tf_ms BIGINT, tick_size DOUBLE,
     bar_time BIGINT, bar_end BIGINT,
     open DOUBLE, high DOUBLE, low DOUBLE, close DOUBLE,
     total_bid DOUBLE, total_ask DOUBLE, delta DOUBLE, volume DOUBLE,
     trades INTEGER, poc DOUBLE, cvd_close DOUBLE
   )`);
-  await conn.run(`CREATE TABLE IF NOT EXISTS footprint_cells (
+  await conn.run(`CREATE OR REPLACE TABLE footprint_cells (
     symbol VARCHAR, tf_ms BIGINT, tick_size DOUBLE,
     bar_time BIGINT, price DOUBLE,
     bid_vol DOUBLE, ask_vol DOUBLE, delta DOUBLE, trades INTEGER
