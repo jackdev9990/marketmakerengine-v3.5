@@ -1,0 +1,53 @@
+// Core domain types for the order-flow pipeline.
+// One normalized Trade shape regardless of venue, so multi-venue aggregation is trivial later.
+
+export type AggressorSide = 'buy' | 'sell';
+
+/** A single normalized taker trade. `side` is the aggressor. */
+export interface Trade {
+  ts: number;      // epoch milliseconds
+  price: number;   // trade price
+  size: number;    // volume in the venue's unit. Bybit inverse BTCUSD: USD contracts (1 = $1)
+  side: AggressorSide;
+  venue: string;   // e.g. 'bybit'
+  symbol: string;  // e.g. 'BTCUSD'
+}
+
+/** One price level within a footprint bar: bid (sell-aggressor) vs ask (buy-aggressor) volume. */
+export interface FootprintCell {
+  price: number;   // bucketed price level (floored to tickSize)
+  bidVol: number;  // volume from sell-side aggressors (hit the bid)
+  askVol: number;  // volume from buy-side aggressors (lifted the ask)
+  delta: number;   // askVol - bidVol
+  trades: number;
+}
+
+/** A time bar with its full footprint ladder + summary stats. */
+export interface FootprintBar {
+  timeStart: number;
+  timeEnd: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  cells: FootprintCell[]; // sorted high -> low, like the on-screen ladder
+  totalBid: number;
+  totalAsk: number;
+  delta: number;          // bar delta = totalAsk - totalBid
+  volume: number;         // totalBid + totalAsk
+  trades: number;
+  poc: number;            // price level with the most volume (Point of Control)
+  cvdClose: number;       // running cumulative volume delta at this bar's close
+}
+
+/** App configuration. Footprint params are PLACEHOLDERS until read 1:1 from Exocharts. */
+export interface AppConfig {
+  venue: string;
+  symbol: string;
+  tickSize: number;       // price bucket size (USD)
+  timeframeMs: number;    // bar duration
+  imbalanceRatio: number; // diagonal bid/ask imbalance threshold (e.g. 3.0 = 300%)
+  stackedImbalance: number;
+  valueAreaPct: number;   // e.g. 0.70
+  publicBase: string;     // Bybit public data root
+}

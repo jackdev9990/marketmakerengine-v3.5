@@ -1,0 +1,23 @@
+{
+  "name": "orderflow-mobile",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "Mobile-first order-flow viewer (footprint + OI + CVD) for Bybit inverse BTCUSD. Greenfield TypeScript rebuild, architecture inspired by Exocharts.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "backfill": "tsx src/cli/backfill.ts",
+    "stats": "tsx src/cli/stats.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  },
+  "dependencies": {
+    "@duckdb/node-api": "^1.5.4-r.1"
+  }
+}
