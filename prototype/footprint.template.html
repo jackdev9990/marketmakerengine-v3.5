@@ -1,87 +1,82 @@
 <title>BTCUSD Footprint</title>
 <style>
+  @font-face { font-family: 'ExoSans'; src: url(data:font/ttf;base64,__FONT_UI__) format('truetype'); font-weight: 400; font-display: swap; }
   :root {
-    --bg: #0b0b0b;
-    --panel: #141414;
-    --panel-2: #1a1a1a;
-    --line: #262626;
-    --ink: #d8d8d8;
-    --ink-2: #8a8a8a;
-    --ink-3: #565656;
-    --buy: #2159e6;      /* blue = buy / ask (lifts offer) */
-    --sell: #d83a2f;     /* red = sell / bid (hits bid) */
-    --up: #29a37a;       /* up candle */
-    --down: #d8483f;     /* down candle */
-    --vwap: #e7c74a;     /* dotted VWAP */
-    --poc: #f0b90b;
-    --cvd: #e7c74a;
-    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-    --ui: -apple-system, system-ui, "Segoe UI", sans-serif;
+    /* exact Exocharts "Exo-Dark" theme */
+    --chrome: #323333; --chrome-2: #2A2B2B; --panel: #2A2B2B; --chart-bg: #141516;
+    --line: #414141; --sep: #5A5B5C;
+    --ink: #DFDFE0; --ink-2: #A9A9AA; --ink-3: #737374;
+    --accent: #1D7BED;
+    --buy: #3062d1; --sell: #d2372c;          /* delta-ladder: blue buy / red sell */
+    --up: #3AA87B; --down: #d8483f;            /* candle bodies */
+    --vwap: #e0c24c; --poc: #f5bc2d;
+    --font: 'ExoSans', -apple-system, system-ui, sans-serif;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
-  html, body { height: 100%; background: var(--bg); color: var(--ink); font-family: var(--ui); overscroll-behavior: none; }
-  body { display: flex; flex-direction: column; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  html, body { height: 100%; background: var(--chart-bg); color: var(--ink); font-family: var(--font); overscroll-behavior: none; }
+  body { display: flex; flex-direction: column; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); font-variant-numeric: tabular-nums; }
 
-  header { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
-  .sym { font-weight: 700; font-size: 14px; letter-spacing: .2px; }
-  .sym s { color: var(--ink-3); text-decoration: none; }
-  .cfg { font-size: 10px; color: var(--ink-2); font-family: var(--mono); }
+  /* native Exo toolbar */
+  .toolbar { display: flex; align-items: center; gap: 6px; padding: 6px 10px; background: var(--chrome); border-bottom: 1px solid var(--line); }
+  .toolbar .sym { font-weight: 600; font-size: 13px; }
+  .toolbar .sym s { color: var(--ink-3); text-decoration: none; font-weight: 400; }
+  .box { font-size: 11px; color: var(--ink); background: var(--chrome-2); border: 1px solid var(--line); border-radius: 3px; padding: 3px 7px; display: inline-flex; gap: 5px; align-items: center; }
+  .box b { color: var(--ink-2); font-weight: 400; }
   .spacer { flex: 1; }
-  .live { font-size: 9px; color: var(--ink-3); font-family: var(--mono); letter-spacing: .5px; }
+  .toolbar .accent { color: var(--accent); font-size: 10px; }
 
-  .info { display: flex; gap: 10px; padding: 5px 12px; background: var(--panel); border-bottom: 1px solid var(--line); font-family: var(--mono); font-size: 11px; font-variant-numeric: tabular-nums; overflow-x: auto; white-space: nowrap; }
-  .info b { font-weight: 600; }
+  .info { display: flex; gap: 9px; padding: 4px 10px; background: var(--chart-bg); border-bottom: 1px solid var(--line); font-size: 11px; overflow-x: auto; white-space: nowrap; align-items: center; }
   .info .k { color: var(--ink-3); }
+  .info b { font-weight: 400; }
+  .info .cl { color: var(--ink-3); font-size: 10px; }
 
-  .charts { flex: 1; position: relative; min-height: 0; }
+  .charts { flex: 1; position: relative; min-height: 0; background: var(--chart-bg); }
   #fp { width: 100%; height: 100%; display: block; touch-action: none; }
-  .cvdwrap { height: 60px; border-top: 1px solid var(--line); position: relative; background: var(--bg); }
+  .cvdwrap { height: 58px; border-top: 1px solid var(--line); position: relative; background: var(--chart-bg); }
   #cvd { width: 100%; height: 100%; display: block; }
-  .plbl { position: absolute; top: 4px; left: 10px; font-size: 9px; color: var(--ink-3); font-family: var(--mono); letter-spacing: .5px; pointer-events: none; }
+  .plbl { position: absolute; top: 4px; left: 9px; font-size: 9px; color: var(--ink-3); letter-spacing: .4px; pointer-events: none; }
 
-  .controls { display: flex; gap: 8px; padding: 8px 12px; background: var(--panel); border-top: 1px solid var(--line); overflow-x: auto; }
-  .grp { display: flex; align-items: center; gap: 6px; flex: none; }
-  .grp .lbl { font-size: 9px; color: var(--ink-3); font-family: var(--mono); text-transform: uppercase; letter-spacing: .5px; }
-  .chip { font-family: var(--mono); font-size: 12px; color: var(--ink-2); background: var(--panel-2); border: 1px solid var(--line); border-radius: 7px; padding: 7px 10px; cursor: pointer; user-select: none; min-width: 36px; text-align: center; }
-  .chip.on { color: #fff; background: var(--buy); border-color: var(--buy); font-weight: 700; }
-  .chip:active { transform: scale(.95); }
+  .controls { display: flex; gap: 7px; padding: 7px 10px; background: var(--chrome); border-top: 1px solid var(--line); overflow-x: auto; }
+  .grp { display: flex; align-items: center; gap: 5px; flex: none; }
+  .grp .lbl { font-size: 9px; color: var(--ink-3); text-transform: uppercase; letter-spacing: .4px; }
+  .chip { font-size: 12px; color: var(--ink-2); background: var(--chrome-2); border: 1px solid var(--line); border-radius: 3px; padding: 6px 9px; cursor: pointer; user-select: none; min-width: 34px; text-align: center; }
+  .chip.on { color: #fff; background: var(--accent); border-color: var(--accent); }
+  .chip:active { transform: scale(.96); }
 
-  .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: var(--panel); border-top: 1px solid var(--line); border-radius: 14px 14px 0 0; box-shadow: 0 -12px 40px rgba(0,0,0,.6); transform: translateY(110%); transition: transform .22s cubic-bezier(.2,.7,.3,1); max-height: 64vh; display: flex; flex-direction: column; padding-bottom: env(safe-area-inset-bottom); }
+  .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: var(--chrome); border-top: 1px solid var(--sep); border-radius: 12px 12px 0 0; box-shadow: 0 -12px 40px rgba(0,0,0,.6); transform: translateY(110%); transition: transform .2s cubic-bezier(.2,.7,.3,1); max-height: 64vh; display: flex; flex-direction: column; padding-bottom: env(safe-area-inset-bottom); }
   .sheet.open { transform: translateY(0); }
-  .sheet-hd { display: flex; align-items: center; gap: 10px; padding: 12px 16px 8px; }
-  .sheet-hd .t { font-family: var(--mono); font-size: 13px; font-weight: 600; }
+  .sheet-hd { display: flex; align-items: center; gap: 10px; padding: 11px 14px 7px; }
+  .sheet-hd .t { font-size: 13px; font-weight: 600; }
   .sheet-hd .x { margin-left: auto; color: var(--ink-2); font-size: 20px; cursor: pointer; padding: 0 6px; }
-  .ohlc { display: flex; flex-wrap: wrap; gap: 8px 16px; padding: 0 16px 10px; font-family: var(--mono); font-size: 11px; }
-  .ohlc b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .ohlc { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 0 14px 9px; font-size: 11px; }
+  .ohlc b { color: var(--ink); font-weight: 400; }
   .ohlc span { color: var(--ink-3); }
   .ladder { overflow-y: auto; border-top: 1px solid var(--line); }
-  table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; }
-  th { position: sticky; top: 0; background: var(--panel-2); color: var(--ink-3); font-weight: 500; font-size: 9px; text-transform: uppercase; letter-spacing: .5px; padding: 6px 12px; text-align: right; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th { position: sticky; top: 0; background: var(--chrome-2); color: var(--ink-3); font-weight: 400; font-size: 9px; text-transform: uppercase; letter-spacing: .4px; padding: 5px 12px; text-align: right; }
   th:first-child { text-align: left; }
-  td { padding: 4px 12px; text-align: right; border-bottom: 1px solid #1e1e1e; }
+  td { padding: 3px 12px; text-align: right; border-bottom: 1px solid #242525; }
   td.price { text-align: left; color: var(--ink-2); }
   td.b { color: var(--sell); } td.a { color: var(--buy); }
-  tr.poc td.price { color: var(--poc); font-weight: 700; }
-  tr.poc td { background: rgba(240,185,11,.08); }
-  .imb { box-shadow: inset 0 0 0 1px currentColor; border-radius: 3px; padding: 0 2px; }
-  .hint { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); background: rgba(20,20,20,.92); border: 1px solid var(--line); color: var(--ink-2); font-size: 11px; font-family: var(--mono); padding: 6px 12px; border-radius: 18px; pointer-events: none; transition: opacity .4s; }
+  tr.poc td.price { color: var(--poc); font-weight: 600; }
+  tr.poc td { background: rgba(245,188,45,.08); }
+  .imb { box-shadow: inset 0 0 0 1px currentColor; border-radius: 2px; padding: 0 2px; }
+  .hint { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); background: rgba(50,51,51,.95); border: 1px solid var(--line); color: var(--ink-2); font-size: 11px; padding: 6px 12px; border-radius: 16px; pointer-events: none; transition: opacity .4s; }
 </style>
 
-<header>
-  <div>
-    <div class="sym">BTCUSD <s>Bybit</s></div>
-    <div class="cfg" id="cfg">inverse &middot; 15m &middot; tick $10</div>
-  </div>
-  <div class="spacer"></div>
-  <div class="live">DELTA LADDER &middot; BID-ASK</div>
-</header>
+<div class="toolbar">
+  <span class="sym">BTCUSD <s>Bybit</s></span>
+  <span class="box">15m</span>
+  <span class="box"><b>Tick</b> 10</span>
+  <span class="spacer"></span>
+  <span class="accent">DELTA LADDER</span>
+</div>
 
 <div class="info" id="info"></div>
 
 <div class="charts">
   <canvas id="fp"></canvas>
-  <div class="plbl">FOOTPRINT &middot; VWAP</div>
-  <div class="hint" id="hint">drag to pan &middot; tap a bar for its ladder &middot; pinch not needed, use zoom</div>
+  <div class="hint" id="hint">drag to pan &middot; tap a bar for its ladder</div>
 </div>
 
 <div class="cvdwrap">
@@ -90,15 +85,9 @@
 </div>
 
 <div class="controls">
-  <div class="grp"><span class="lbl">tick</span>
-    <div class="chip" data-agg="1">x1</div><div class="chip" data-agg="2">x2</div><div class="chip" data-agg="5">x5</div>
-  </div>
-  <div class="grp"><span class="lbl">imb</span>
-    <div class="chip" data-ratio="2">2.0</div><div class="chip" data-ratio="3">3.0</div><div class="chip" data-ratio="4">4.0</div>
-  </div>
-  <div class="grp"><span class="lbl">zoom</span>
-    <div class="chip" id="zoomOut">&minus;</div><div class="chip" id="zoomIn">+</div>
-  </div>
+  <div class="grp"><span class="lbl">tick</span><div class="chip" data-agg="1">x1</div><div class="chip" data-agg="2">x2</div><div class="chip" data-agg="5">x5</div></div>
+  <div class="grp"><span class="lbl">imb</span><div class="chip" data-ratio="2">2.0</div><div class="chip" data-ratio="3">3.0</div><div class="chip" data-ratio="4">4.0</div></div>
+  <div class="grp"><span class="lbl">zoom</span><div class="chip" id="zoomOut">&minus;</div><div class="chip" id="zoomIn">+</div></div>
   <div class="grp"><div class="chip" id="latest">latest &raquo;</div></div>
 </div>
 
@@ -110,191 +99,143 @@
 
 <script>
 (function () {
-  if (!document.querySelector('meta[name=viewport]')) {
-    var mv = document.createElement('meta'); mv.name = 'viewport';
-    mv.content = 'width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no';
-    document.head.appendChild(mv);
-  }
+  if (!document.querySelector('meta[name=viewport]')) { var mv = document.createElement('meta'); mv.name = 'viewport'; mv.content = 'width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no'; document.head.appendChild(mv); }
   var DATA = __DATA__;
   var BASE_TICK = DATA.tickSize, bars = DATA.bars;
   var S = { aggMul: 1, ratio: 3, colW: 20, rowH: 6, panX: 0, panY: 0, sel: -1 };
   var grid = null, vwap = [];
-
   var fp = document.getElementById('fp'), fctx = fp.getContext('2d');
   var cv = document.getElementById('cvd'), cctx = cv.getContext('2d');
   var dpr = Math.min(window.devicePixelRatio || 1, 3);
-  var GUT_R = 52, GUT_B = 16;
+  var GUT_R = 52, GUT_B = 16, FONT = "'ExoSans', sans-serif";
 
-  function fmt(n) { var a = Math.abs(n); if (a >= 1e9) return (n/1e9).toFixed(2)+'B'; if (a >= 1e6) return (n/1e6).toFixed(2)+'M'; if (a >= 1e3) return (n/1e3).toFixed(1)+'K'; return String(Math.round(n)); }
+  function fmt(n) { var a = Math.abs(n); if (a>=1e9) return (n/1e9).toFixed(2)+'B'; if (a>=1e6) return (n/1e6).toFixed(2)+'M'; if (a>=1e3) return (n/1e3).toFixed(1)+'K'; return String(Math.round(n)); }
   function hhmm(t) { var d = new Date(t); return ('0'+d.getUTCHours()).slice(-2)+':'+('0'+d.getUTCMinutes()).slice(-2); }
   function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
 
   function buildGrid() {
-    var tick = BASE_TICK * S.aggMul, hi = -Infinity, lo = Infinity, out = new Array(bars.length);
+    var tick = BASE_TICK*S.aggMul, hi = -Infinity, lo = Infinity, out = new Array(bars.length);
     for (var i = 0; i < bars.length; i++) {
-      var b = bars[i]; if (b.h > hi) hi = b.h; if (b.l < lo) lo = b.l;
+      var b = bars[i]; if (b.h>hi) hi=b.h; if (b.l<lo) lo=b.l;
       var m = new Map();
-      for (var j = 0; j < b.cells.length; j++) {
-        var c = b.cells[j], L = Math.floor(c.p / tick) * tick, e = m.get(L);
-        if (!e) { e = { p: L, b: 0, a: 0 }; m.set(L, e); }
-        e.b += c.b; e.a += c.a;
-      }
-      var levels = Array.from(m.values()).sort(function (x, y) { return y.p - x.p; });
+      for (var j = 0; j < b.cells.length; j++) { var c = b.cells[j], L = Math.floor(c.p/tick)*tick, e = m.get(L); if (!e){e={p:L,b:0,a:0};m.set(L,e);} e.b+=c.b; e.a+=c.a; }
+      var levels = Array.from(m.values()).sort(function(x,y){return y.p-x.p;});
       var volMax = 1, poc = b.c, pv = -1;
-      for (var k = 0; k < levels.length; k++) { var lv = levels[k], tot = lv.b + lv.a; if (tot > volMax) volMax = tot; if (tot > pv) { pv = tot; poc = lv.p; } }
+      for (var k = 0; k < levels.length; k++){ var lv=levels[k], tot=lv.b+lv.a; if(tot>volMax)volMax=tot; if(tot>pv){pv=tot;poc=lv.p;} }
       out[i] = { map: m, levels: levels, volMax: volMax, poc: poc, bar: b };
     }
     grid = { tick: tick, hi: hi, lo: lo, cols: out };
   }
+  function computeVWAP() { vwap = new Array(bars.length); var day=null, spv=0, sv=0; for (var i=0;i<bars.length;i++){ var b=bars[i], d=Math.floor(b.t/86400000); if(d!==day){day=d;spv=0;sv=0;} for(var j=0;j<b.cells.length;j++){var c=b.cells[j],v=c.b+c.a;spv+=c.p*v;sv+=v;} vwap[i]=sv>0?spv/sv:b.c; } }
 
-  function computeVWAP() {
-    vwap = new Array(bars.length); var day = null, spv = 0, sv = 0;
-    for (var i = 0; i < bars.length; i++) {
-      var b = bars[i], d = Math.floor(b.t / 86400000);
-      if (d !== day) { day = d; spv = 0; sv = 0; }
-      for (var j = 0; j < b.cells.length; j++) { var c = b.cells[j], v = c.b + c.a; spv += c.p * v; sv += v; }
-      vwap[i] = sv > 0 ? spv / sv : b.c;
-    }
-  }
-
-  function worldX(i) { return i * S.colW; }
-  function yOf(price) { return (grid.hi - price) / grid.tick * S.rowH - S.panY; }
-  function chartW() { return fp.clientWidth - GUT_R; }
-  function chartH() { return fp.clientHeight - GUT_B; }
-
-  function clampPan() {
-    var maxPanX = worldX(bars.length) - chartW() + S.colW; if (S.panX > maxPanX) S.panX = maxPanX; if (S.panX < -20) S.panX = -20;
-    var totalH = (grid.hi - grid.lo) / grid.tick * S.rowH + S.rowH; var maxPanY = totalH - chartH() + 20; if (S.panY > maxPanY) S.panY = maxPanY; if (S.panY < -20) S.panY = -20;
-  }
-  function resize() {
-    [fp, cv].forEach(function (cnv) { var r = cnv.getBoundingClientRect(); cnv.width = Math.max(1, r.width*dpr); cnv.height = Math.max(1, r.height*dpr); cnv.getContext('2d').setTransform(dpr,0,0,dpr,0,0); });
-    if (grid) draw();
-  }
-  function goLatest() { S.panX = worldX(bars.length) - chartW() + S.colW; S.panY = 0; S.panY = yOf(bars[bars.length-1].c) + S.panY - chartH()/2; clampPan(); }
+  function worldX(i){ return i*S.colW; }
+  function yOf(price){ return (grid.hi-price)/grid.tick*S.rowH - S.panY; }
+  function chartW(){ return fp.clientWidth-GUT_R; }
+  function chartH(){ return fp.clientHeight-GUT_B; }
+  function clampPan(){ var mx=worldX(bars.length)-chartW()+S.colW; if(S.panX>mx)S.panX=mx; if(S.panX<-20)S.panX=-20; var th=(grid.hi-grid.lo)/grid.tick*S.rowH+S.rowH, my=th-chartH()+20; if(S.panY>my)S.panY=my; if(S.panY<-20)S.panY=-20; }
+  function resize(){ [fp,cv].forEach(function(cnv){ var r=cnv.getBoundingClientRect(); cnv.width=Math.max(1,r.width*dpr); cnv.height=Math.max(1,r.height*dpr); cnv.getContext('2d').setTransform(dpr,0,0,dpr,0,0); }); if(grid)draw(); }
+  function goLatest(){ S.panX=worldX(bars.length)-chartW()+S.colW; S.panY=0; S.panY=yOf(bars[bars.length-1].c)-chartH()/2; clampPan(); }
 
   function draw() {
     var W = fp.clientWidth, H = fp.clientHeight, cw = chartW(), ch = chartH();
-    fctx.clearRect(0, 0, W, H);
-    var i0 = Math.max(0, Math.floor(S.panX / S.colW)), i1 = Math.min(bars.length-1, Math.ceil((S.panX+cw)/S.colW));
-    var buy = css('--buy'), sell = css('--sell'), up = css('--up'), down = css('--down'), pocC = css('--poc');
-    var bodyW = Math.max(2, Math.min(S.colW * 0.34, 9)), rh = Math.max(1, S.rowH - 0.5);
-
+    fctx.clearRect(0,0,W,H);
+    var i0 = Math.max(0,Math.floor(S.panX/S.colW)), i1 = Math.min(bars.length-1,Math.ceil((S.panX+cw)/S.colW));
+    var buy=css('--buy'), sell=css('--sell'), up=css('--up'), down=css('--down'), pocC=css('--poc');
+    var bodyW = Math.max(2, Math.min(S.colW*0.28, 8)), rh = Math.max(1, S.rowH-0.5);
     for (var i = i0; i <= i1; i++) {
-      var col = grid.cols[i], b = col.bar, x = worldX(i) - S.panX;
-      if (i === S.sel) { fctx.fillStyle = 'rgba(255,255,255,.05)'; fctx.fillRect(x, 0, S.colW, ch); }
-      var profX = x + bodyW + 2, profMax = S.colW - bodyW - 3;
-      // delta ladder profile
+      var col = grid.cols[i], b = col.bar, x = worldX(i)-S.panX;
+      if (i===S.sel){ fctx.fillStyle='rgba(255,255,255,.05)'; fctx.fillRect(x,0,S.colW,ch); }
+      var profX = x+bodyW+2, profMax = S.colW-bodyW-3;
       for (var k = 0; k < col.levels.length; k++) {
-        var e = col.levels[k], y = yOf(e.p); if (y < -rh || y > ch) continue;
-        var vol = e.b + e.a, frac = vol / col.volMax, isBuy = e.a >= e.b;
-        fctx.globalAlpha = 0.22 + 0.78 * frac; fctx.fillStyle = isBuy ? buy : sell;
-        fctx.fillRect(profX, y, Math.max(1, frac * profMax), rh);
-        fctx.globalAlpha = 1;
-        var below = col.map.get(e.p - grid.tick), above = col.map.get(e.p + grid.tick);
-        if (below && below.b > 0 && e.a >= S.ratio * below.b) { fctx.strokeStyle = buy; fctx.lineWidth = 1.2; fctx.strokeRect(profX + .5, y + .5, Math.max(1, frac*profMax) - 1, rh - 1); }
-        else if (above && above.a > 0 && e.b >= S.ratio * above.a) { fctx.strokeStyle = sell; fctx.lineWidth = 1.2; fctx.strokeRect(profX + .5, y + .5, Math.max(1, frac*profMax) - 1, rh - 1); }
-        if (e.p === col.poc) { fctx.strokeStyle = pocC; fctx.lineWidth = 1; fctx.strokeRect(profX, y + .5, profMax, rh - 1); }
+        var e = col.levels[k], y = yOf(e.p); if(y<-rh||y>ch) continue;
+        var vol = e.b+e.a, frac = vol/col.volMax, isBuy = e.a>=e.b, ln = Math.max(1, frac*profMax);
+        fctx.globalAlpha = 0.25+0.75*frac; fctx.fillStyle = isBuy?buy:sell; fctx.fillRect(profX, y, ln, rh); fctx.globalAlpha = 1;
+        var below = col.map.get(e.p-grid.tick), above = col.map.get(e.p+grid.tick);
+        if (below && below.b>0 && e.a>=S.ratio*below.b){ fctx.strokeStyle=buy; fctx.lineWidth=1.2; fctx.strokeRect(profX+.5,y+.5,ln-1,rh-1); }
+        else if (above && above.a>0 && e.b>=S.ratio*above.a){ fctx.strokeStyle=sell; fctx.lineWidth=1.2; fctx.strokeRect(profX+.5,y+.5,ln-1,rh-1); }
+        if (e.p===col.poc){ fctx.strokeStyle=pocC; fctx.lineWidth=1; fctx.strokeRect(profX,y+.5,profMax,rh-1); }
       }
-      // candlestick (left)
-      var isUp = b.c >= b.o, cc = isUp ? up : down, cx = x + 1, wickX = cx + bodyW / 2;
-      var yH = yOf(b.h), yL = yOf(b.l), yO = yOf(b.o), yC = yOf(b.c);
-      fctx.strokeStyle = cc; fctx.lineWidth = 1; fctx.beginPath(); fctx.moveTo(wickX, yH); fctx.lineTo(wickX, yL); fctx.stroke();
-      var bt = Math.min(yO, yC), bb = Math.max(yO, yC); fctx.fillStyle = cc; fctx.fillRect(cx, bt, bodyW, Math.max(1, bb - bt));
+      var isUp = b.c>=b.o, cc = isUp?up:down, cx = x+1, wickX = cx+bodyW/2;
+      var yH=yOf(b.h), yL=yOf(b.l), yO=yOf(b.o), yC=yOf(b.c);
+      fctx.strokeStyle=cc; fctx.lineWidth=1; fctx.beginPath(); fctx.moveTo(wickX,yH); fctx.lineTo(wickX,yL); fctx.stroke();
+      var bt=Math.min(yO,yC), bb=Math.max(yO,yC); fctx.fillStyle=cc; fctx.fillRect(cx,bt,bodyW,Math.max(1,bb-bt));
     }
-
-    // VWAP dotted line
-    fctx.strokeStyle = css('--vwap'); fctx.lineWidth = 1.3; fctx.setLineDash([1.5, 2.5]); fctx.beginPath();
-    var started = false;
-    for (var i = i0; i <= i1; i++) { var vx = worldX(i) - S.panX + S.colW/2, vy = yOf(vwap[i]); if (vy < -20 || vy > ch + 20) { started = false; continue; } if (!started) { fctx.moveTo(vx, vy); started = true; } else fctx.lineTo(vx, vy); }
+    fctx.strokeStyle=css('--vwap'); fctx.lineWidth=1.3; fctx.setLineDash([1.5,2.5]); fctx.beginPath();
+    var started=false;
+    for (var i=i0;i<=i1;i++){ var vx=worldX(i)-S.panX+S.colW/2, vy=yOf(vwap[i]); if(vy<-20||vy>ch+20){started=false;continue;} if(!started){fctx.moveTo(vx,vy);started=true;} else fctx.lineTo(vx,vy); }
     fctx.stroke(); fctx.setLineDash([]);
-
     // price axis
-    fctx.fillStyle = css('--panel'); fctx.fillRect(cw, 0, GUT_R, H);
-    fctx.strokeStyle = css('--line'); fctx.beginPath(); fctx.moveTo(cw + .5, 0); fctx.lineTo(cw + .5, H); fctx.stroke();
-    var stepL = Math.max(1, Math.round(34 / S.rowH)) * grid.tick;
-    fctx.font = '10px ' + css('--mono'); fctx.textAlign = 'left'; fctx.textBaseline = 'middle';
-    var topP = grid.hi - S.panY / S.rowH * grid.tick, botP = topP - ch / S.rowH * grid.tick;
-    var startL = Math.floor(topP / stepL) * stepL;
-    for (var L = startL; L >= botP; L -= stepL) { var yy = yOf(L); if (yy < 0 || yy > ch) continue; fctx.strokeStyle = 'rgba(38,38,38,.7)'; fctx.beginPath(); fctx.moveTo(0, yy + .5); fctx.lineTo(cw, yy + .5); fctx.stroke(); fctx.fillStyle = css('--ink-3'); fctx.fillText(L.toLocaleString(), cw + 5, yy); }
-    var lc = bars[bars.length-1].c, cyy = yOf(lc); if (cyy > 0 && cyy < ch) { fctx.fillStyle = bars[bars.length-1].c >= bars[bars.length-1].o ? up : down; fctx.fillRect(cw, cyy - 8, GUT_R, 16); fctx.fillStyle = '#000'; fctx.font = '600 10px ' + css('--mono'); fctx.textBaseline = 'middle'; fctx.fillText(Math.round(lc).toLocaleString(), cw + 5, cyy); }
-
+    fctx.fillStyle=css('--chrome'); fctx.fillRect(cw,0,GUT_R,H); fctx.strokeStyle=css('--line'); fctx.beginPath(); fctx.moveTo(cw+.5,0); fctx.lineTo(cw+.5,H); fctx.stroke();
+    var stepL = Math.max(1,Math.round(34/S.rowH))*grid.tick; fctx.font='10px '+FONT; fctx.textAlign='left'; fctx.textBaseline='middle';
+    var topP = grid.hi - S.panY/S.rowH*grid.tick, botP = topP - ch/S.rowH*grid.tick, startL = Math.floor(topP/stepL)*stepL;
+    for (var L=startL; L>=botP; L-=stepL){ var yy=yOf(L); if(yy<0||yy>ch) continue; fctx.strokeStyle='rgba(65,65,65,.6)'; fctx.beginPath(); fctx.moveTo(0,yy+.5); fctx.lineTo(cw,yy+.5); fctx.stroke(); fctx.fillStyle=css('--ink-3'); fctx.fillText(L.toLocaleString(),cw+5,yy); }
+    var lc = bars[bars.length-1].c, cyy = yOf(lc); if(cyy>0&&cyy<ch){ fctx.fillStyle=bars[bars.length-1].c>=bars[bars.length-1].o?up:down; fctx.fillRect(cw,cyy-8,GUT_R,16); fctx.fillStyle='#fff'; fctx.font='600 10px '+FONT; fctx.textBaseline='middle'; fctx.fillText(Math.round(lc).toLocaleString(),cw+5,cyy); }
     // time axis
-    fctx.fillStyle = css('--panel'); fctx.fillRect(0, ch, cw, GUT_B);
-    fctx.fillStyle = css('--ink-3'); fctx.font = '9px ' + css('--mono'); fctx.textBaseline = 'middle'; fctx.textAlign = 'center';
-    var stepI = Math.max(1, Math.round(58 / S.colW));
-    for (var ii = i0; ii <= i1; ii++) { if (ii % stepI) continue; var xx = worldX(ii) - S.panX + S.colW/2; if (xx < 0 || xx > cw) continue; fctx.fillText(hhmm(bars[ii].t), xx, ch + GUT_B/2); }
-
-    updateInfo(S.sel >= 0 ? S.sel : bars.length - 1);
-    drawCVD();
+    fctx.fillStyle=css('--chrome'); fctx.fillRect(0,ch,cw,GUT_B); fctx.fillStyle=css('--ink-3'); fctx.font='9px '+FONT; fctx.textBaseline='middle'; fctx.textAlign='center';
+    var stepI = Math.max(1,Math.round(58/S.colW));
+    for (var ii=i0;ii<=i1;ii++){ if(ii%stepI) continue; var xx=worldX(ii)-S.panX+S.colW/2; if(xx<0||xx>cw) continue; fctx.fillText(hhmm(bars[ii].t),xx,ch+GUT_B/2); }
+    updateInfo(S.sel>=0?S.sel:bars.length-1); drawCVD();
   }
-
   function drawCVD() {
-    var W = cv.clientWidth, H = cv.clientHeight, cw = chartW();
-    cctx.clearRect(0, 0, W, H);
-    var i0 = Math.max(0, Math.floor(S.panX/S.colW)), i1 = Math.min(bars.length-1, Math.ceil((S.panX+cw)/S.colW));
-    var lo = Infinity, hi = -Infinity; for (var i = i0; i <= i1; i++) { var c = bars[i].cvd; if (c<lo) lo=c; if (c>hi) hi=c; } if (lo === hi) hi = lo + 1;
-    var pad = 10; function yv(v) { return pad + (hi - v)/(hi - lo)*(H - 2*pad); }
-    if (lo < 0 && hi > 0) { cctx.strokeStyle = 'rgba(90,90,90,.4)'; cctx.setLineDash([3,3]); cctx.beginPath(); cctx.moveTo(0, yv(0)); cctx.lineTo(cw, yv(0)); cctx.stroke(); cctx.setLineDash([]); }
-    var acc = css('--cvd'); cctx.beginPath();
-    for (var i = i0; i <= i1; i++) { var x = worldX(i) - S.panX + S.colW/2, y = yv(bars[i].cvd); if (i===i0) cctx.moveTo(x,y); else cctx.lineTo(x,y); }
-    cctx.strokeStyle = acc; cctx.lineWidth = 1.5; cctx.lineJoin = 'round'; cctx.stroke();
-    var lx = worldX(i1) - S.panX + S.colW/2, ly = yv(bars[i1].cvd); cctx.fillStyle = acc; cctx.beginPath(); cctx.arc(lx, ly, 2.4, 0, 7); cctx.fill();
+    var W=cv.clientWidth, H=cv.clientHeight, cw=chartW(); cctx.clearRect(0,0,W,H);
+    var i0=Math.max(0,Math.floor(S.panX/S.colW)), i1=Math.min(bars.length-1,Math.ceil((S.panX+cw)/S.colW));
+    var lo=Infinity, hi=-Infinity; for(var i=i0;i<=i1;i++){var c=bars[i].cvd; if(c<lo)lo=c; if(c>hi)hi=c;} if(lo===hi)hi=lo+1;
+    var pad=10; function yv(v){ return pad+(hi-v)/(hi-lo)*(H-2*pad); }
+    if(lo<0&&hi>0){ cctx.strokeStyle='rgba(90,91,92,.5)'; cctx.setLineDash([3,3]); cctx.beginPath(); cctx.moveTo(0,yv(0)); cctx.lineTo(cw,yv(0)); cctx.stroke(); cctx.setLineDash([]); }
+    var acc=css('--vwap'); cctx.beginPath();
+    for(var i=i0;i<=i1;i++){ var x=worldX(i)-S.panX+S.colW/2, y=yv(bars[i].cvd); if(i===i0)cctx.moveTo(x,y); else cctx.lineTo(x,y); }
+    cctx.strokeStyle=acc; cctx.lineWidth=1.4; cctx.lineJoin='round'; cctx.stroke();
+    var lx=worldX(i1)-S.panX+S.colW/2, ly=yv(bars[i1].cvd); cctx.fillStyle=acc; cctx.beginPath(); cctx.arc(lx,ly,2.3,0,7); cctx.fill();
   }
-
   function updateInfo(i) {
-    var b = bars[i], col = grid.cols[i], buys = 0, sells = 0;
-    for (var k = 0; k < col.levels.length; k++) { buys += col.levels[k].a; sells += col.levels[k].b; }
-    var dl = b.d >= 0;
+    var b=bars[i], col=grid.cols[i], buys=0, sells=0;
+    for(var k=0;k<col.levels.length;k++){ buys+=col.levels[k].a; sells+=col.levels[k].b; }
+    var dl=b.d>=0;
     document.getElementById('info').innerHTML =
-      '<span class="k">O</span><b>' + b.o.toLocaleString() + '</b>' +
-      '<span class="k">H</span><b>' + b.h.toLocaleString() + '</b>' +
-      '<span class="k">L</span><b>' + b.l.toLocaleString() + '</b>' +
-      '<span class="k">C</span><b>' + b.c.toLocaleString() + '</b>' +
-      '<span class="k">Buys</span><b style="color:var(--buy)">' + fmt(buys) + '</b>' +
-      '<span class="k">Sells</span><b style="color:var(--sell)">' + fmt(sells) + '</b>' +
-      '<span class="k">&Delta;</span><b style="color:' + (dl ? 'var(--buy)' : 'var(--sell)') + '">' + (dl?'+':'') + fmt(b.d) + '</b>';
+      '<span class="k">O</span><b>'+b.o.toLocaleString()+'</b><span class="k">H</span><b>'+b.h.toLocaleString()+'</b>'+
+      '<span class="k">L</span><b>'+b.l.toLocaleString()+'</b><span class="k">C</span><b>'+b.c.toLocaleString()+'</b>'+
+      '<span class="k">Sells</span><b style="color:var(--sell)">'+fmt(sells)+'</b><span class="k">Buys</span><b style="color:var(--buy)">'+fmt(buys)+'</b>'+
+      '<span class="k">&Delta;</span><b style="color:'+(dl?'var(--buy)':'var(--sell)')+'">'+(dl?'+':'')+fmt(b.d)+'</b>'+
+      '<span class="cl">CL: Delta Ladder Profile &middot; Bid-Ask</span>';
   }
 
-  var drag = null;
-  fp.addEventListener('pointerdown', function (e) { drag = { x: e.clientX, y: e.clientY, px: S.panX, py: S.panY, moved: 0 }; fp.setPointerCapture(e.pointerId); });
-  fp.addEventListener('pointermove', function (e) { if (!drag) return; var dx = e.clientX-drag.x, dy = e.clientY-drag.y; drag.moved = Math.max(drag.moved, Math.abs(dx)+Math.abs(dy)); S.panX = drag.px-dx; S.panY = drag.py-dy; clampPan(); draw(); var h = document.getElementById('hint'); if (h) h.style.opacity = '0'; });
-  fp.addEventListener('pointerup', function (e) { if (drag && drag.moved < 6) { var rect = fp.getBoundingClientRect(); var i = Math.floor((e.clientX - rect.left + S.panX)/S.colW); if (i >= 0 && i < bars.length) { S.sel = i; openSheet(i); } } draw(); drag = null; });
+  var drag=null;
+  fp.addEventListener('pointerdown', function(e){ drag={x:e.clientX,y:e.clientY,px:S.panX,py:S.panY,moved:0}; fp.setPointerCapture(e.pointerId); });
+  fp.addEventListener('pointermove', function(e){ if(!drag)return; var dx=e.clientX-drag.x, dy=e.clientY-drag.y; drag.moved=Math.max(drag.moved,Math.abs(dx)+Math.abs(dy)); S.panX=drag.px-dx; S.panY=drag.py-dy; clampPan(); draw(); var h=document.getElementById('hint'); if(h)h.style.opacity='0'; });
+  fp.addEventListener('pointerup', function(e){ if(drag&&drag.moved<6){ var rect=fp.getBoundingClientRect(); var i=Math.floor((e.clientX-rect.left+S.panX)/S.colW); if(i>=0&&i<bars.length){S.sel=i;openSheet(i);} } draw(); drag=null; });
 
   function openSheet(i) {
-    var col = grid.cols[i], b = col.bar, dl = b.d >= 0;
-    document.getElementById('sheetTime').textContent = new Date(b.t).toISOString().slice(0,10) + '  ' + hhmm(b.t) + ' UTC';
+    var col=grid.cols[i], b=col.bar, dl=b.d>=0;
+    document.getElementById('sheetTime').textContent = new Date(b.t).toISOString().slice(0,10)+'  '+hhmm(b.t)+' UTC';
     document.getElementById('sheetOhlc').innerHTML =
-      cel('O', b.o.toLocaleString()) + cel('H', b.h.toLocaleString()) + cel('L', b.l.toLocaleString()) + cel('C', b.c.toLocaleString()) +
-      '<div><span>&Delta;</span> <b style="color:' + (dl?'var(--buy)':'var(--sell)') + '">' + (dl?'+':'') + b.d.toLocaleString() + '</b></div>' +
-      cel('VOL', fmt(b.v)) + cel('POC', b.poc.toLocaleString());
-    var rows = '';
-    for (var k = 0; k < col.levels.length; k++) {
-      var e = col.levels[k], d = e.a - e.b, isPoc = e.p === col.poc;
-      var below = col.map.get(e.p - grid.tick), above = col.map.get(e.p + grid.tick);
-      var aImb = below && below.b > 0 && e.a >= S.ratio * below.b, bImb = above && above.a > 0 && e.b >= S.ratio * above.a;
-      rows += '<tr class="' + (isPoc?'poc':'') + '"><td class="price">' + e.p.toLocaleString() + '</td>' +
-        '<td class="b"><span class="' + (bImb?'imb':'') + '">' + (e.b?e.b.toLocaleString():'') + '</span></td>' +
-        '<td class="a"><span class="' + (aImb?'imb':'') + '">' + (e.a?e.a.toLocaleString():'') + '</span></td>' +
-        '<td style="color:' + (d>=0?'var(--buy)':'var(--sell)') + '">' + (d>=0?'+':'') + d.toLocaleString() + '</td></tr>';
+      cel('O',b.o.toLocaleString())+cel('H',b.h.toLocaleString())+cel('L',b.l.toLocaleString())+cel('C',b.c.toLocaleString())+
+      '<div><span>&Delta;</span> <b style="color:'+(dl?'var(--buy)':'var(--sell)')+'">'+(dl?'+':'')+b.d.toLocaleString()+'</b></div>'+cel('VOL',fmt(b.v))+cel('POC',b.poc.toLocaleString());
+    var rows='';
+    for(var k=0;k<col.levels.length;k++){
+      var e=col.levels[k], d=e.a-e.b, isPoc=e.p===col.poc, below=col.map.get(e.p-grid.tick), above=col.map.get(e.p+grid.tick);
+      var aImb=below&&below.b>0&&e.a>=S.ratio*below.b, bImb=above&&above.a>0&&e.b>=S.ratio*above.a;
+      rows+='<tr class="'+(isPoc?'poc':'')+'"><td class="price">'+e.p.toLocaleString()+'</td>'+
+        '<td class="b"><span class="'+(bImb?'imb':'')+'">'+(e.b?e.b.toLocaleString():'')+'</span></td>'+
+        '<td class="a"><span class="'+(aImb?'imb':'')+'">'+(e.a?e.a.toLocaleString():'')+'</span></td>'+
+        '<td style="color:'+(d>=0?'var(--buy)':'var(--sell)')+'">'+(d>=0?'+':'')+d.toLocaleString()+'</td></tr>';
     }
-    document.getElementById('sheetRows').innerHTML = rows;
-    document.getElementById('sheet').classList.add('open');
+    document.getElementById('sheetRows').innerHTML=rows; document.getElementById('sheet').classList.add('open');
   }
-  function cel(k, v) { return '<div><span>' + k + '</span> <b>' + v + '</b></div>'; }
-  document.getElementById('sheetClose').onclick = function () { document.getElementById('sheet').classList.remove('open'); S.sel = -1; draw(); };
+  function cel(k,v){ return '<div><span>'+k+'</span> <b>'+v+'</b></div>'; }
+  document.getElementById('sheetClose').onclick=function(){ document.getElementById('sheet').classList.remove('open'); S.sel=-1; draw(); };
 
-  function bind(sel, attr, apply) { document.querySelectorAll(sel).forEach(function (el) { el.onclick = function () { document.querySelectorAll(sel).forEach(function (o) { o.classList.remove('on'); }); el.classList.add('on'); apply(+el.getAttribute(attr)); draw(); }; }); }
-  bind('[data-agg]', 'data-agg', function (v) { S.aggMul = v; buildGrid(); clampPan(); });
-  bind('[data-ratio]', 'data-ratio', function (v) { S.ratio = v; if (S.sel >= 0) openSheet(S.sel); });
-  document.getElementById('zoomIn').onclick = function () { S.colW = Math.min(120, S.colW*1.35); S.rowH = Math.min(22, S.rowH*1.35); clampPan(); draw(); };
-  document.getElementById('zoomOut').onclick = function () { S.colW = Math.max(6, S.colW/1.35); S.rowH = Math.max(3, S.rowH/1.35); clampPan(); draw(); };
-  document.getElementById('latest').onclick = function () { goLatest(); draw(); };
+  function bind(sel,attr,apply){ document.querySelectorAll(sel).forEach(function(el){ el.onclick=function(){ document.querySelectorAll(sel).forEach(function(o){o.classList.remove('on');}); el.classList.add('on'); apply(+el.getAttribute(attr)); draw(); }; }); }
+  bind('[data-agg]','data-agg',function(v){ S.aggMul=v; buildGrid(); clampPan(); });
+  bind('[data-ratio]','data-ratio',function(v){ S.ratio=v; if(S.sel>=0)openSheet(S.sel); });
+  document.getElementById('zoomIn').onclick=function(){ S.colW=Math.min(120,S.colW*1.35); S.rowH=Math.min(22,S.rowH*1.35); clampPan(); draw(); };
+  document.getElementById('zoomOut').onclick=function(){ S.colW=Math.max(6,S.colW/1.35); S.rowH=Math.max(3,S.rowH/1.35); clampPan(); draw(); };
+  document.getElementById('latest').onclick=function(){ goLatest(); draw(); };
   window.addEventListener('resize', resize);
 
   document.querySelector('[data-agg="1"]').classList.add('on');
   document.querySelector('[data-ratio="3"]').classList.add('on');
-  document.getElementById('cfg').innerHTML = 'inverse &middot; 15m &middot; tick $' + BASE_TICK;
   buildGrid(); computeVWAP();
-  requestAnimationFrame(function () { resize(); goLatest(); draw(); setTimeout(function () { var h = document.getElementById('hint'); if (h) h.style.opacity = '0'; }, 4500); });
+  if (document.fonts && document.fonts.ready) { document.fonts.ready.then(function(){ draw(); }); }
+  requestAnimationFrame(function(){ resize(); goLatest(); draw(); setTimeout(function(){ var h=document.getElementById('hint'); if(h)h.style.opacity='0'; }, 4500); });
 })();
 </script>
