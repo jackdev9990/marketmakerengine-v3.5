@@ -7,7 +7,7 @@
  * Persisted, so the workspace survives a reload.
  */
 
-const KEY = 'orderflow.tabs.v1';
+const KEY = 'orderflow.tabs.v2';
 
 export function loadTabs(fallback) {
   try {

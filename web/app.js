@@ -684,6 +684,8 @@ function chrome() {
   }
   const oiSet = S.oiSets.find((o) => o.market === (cfg('oi.source') === 'binance-um' ? 'um' : 'cm'));
   $('oiState').textContent = oiSet ? `OI ${oiSet.days}d` : 'no OI';
+  const now = $('nowBtn');
+  if (now) now.classList.toggle('dim', S.date === todayUtc());
   const live = $('liveState');
   if (live) {
     live.textContent = S.live ? 'LIVE' : '';
@@ -982,6 +984,12 @@ $('clusterBtn').addEventListener('click', () => cycle('chart.clusterMode'));
 $('textBtn').addEventListener('click', () => cycle('chart.textMode'));
 $('settingsBtn').addEventListener('click', () => openSettingsDialog('chart', api));
 $('dateInput').addEventListener('change', (e) => { S.date = e.target.value; S.autofit = true; loadBars(); });
+$('nowBtn').addEventListener('click', () => {
+  S.date = todayUtc();
+  S.vp.right = null;
+  S.autofit = true;
+  loadBars();
+});
 
 /* ------------------------------------------------------------ deep links
  * #settings/<group> opens a settings panel directly, and #symbol opens the picker. Cheap to
