@@ -316,6 +316,8 @@ Free AND mobile-first AND real BTC-perp orderflow primitives has **no occupant**
 | MMT Pro | 25,000 bars (5k sub-1m) | $348/yr |
 | MMT Ultra | 50,000 bars (10k sub-1m) | $499/yr |
 | Coinglass API Professional | **12 days** of 1-minute data | $699/mo |
+| Coinglass **footprint** (Professional tier only) | **90 days** | $699/mo |
+| Velo, billed monthly | 3 months | $199/mo |
 | Exocharts Desktop Pro | **6 years tick-by-tick** | EUR 49/mo, desktop download only |
 | **this, measured** | **231,000 bars at 15m; 694,000 at 5m** | **free** |
 
@@ -325,6 +327,22 @@ That is **4.6x MMT's top tier**, for free, on a phone.
 Exocharts is the only deep-history product in the category and it deliberately caps its own web
 tier ("Historic data, limited by period") to protect the EUR 49/mo desktop download. That is the
 opening.
+
+**Nobody sells years of tick-level or footprint history at any price.** The ceiling across the
+whole market is Coinglass's 90-day footprint on its $699/mo tier. Every vendor surveyed - Coinglass,
+Coinank, Velo included - serves server-side precomputed aggregates, finest granularity a 1-minute
+bucket, and none streams raw trades. Anyone wanting multi-year trade-level data has to build it
+from the exchange archives themselves. That is exactly what section 1 measured and what the
+existing backfill already does.
+
+**A second unclaimed gap: TPO / market profile.** Coinglass, Coinank and Velo have none of it.
+Exocharts' TPO module is the richest thing in either desktop product. Nothing web-delivered
+competes with it.
+
+**Mobile is an afterthought even for the mobile-first ones.** Coinglass's native app explicitly
+does not carry the Prime liquidation heatmap ("supported on the web only"). Velo ships a PWA
+manifest but actively unregisters its own service worker on load. Coinank is the only one with a
+real PWA plus native apps - and its footprint tier is $209.99/mo with a realtime-only heatmap.
 
 ### 10.3 The defensible slice: inverse perps
 
