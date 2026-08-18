@@ -44,9 +44,33 @@ Normalized to `{ts, price, size, aggressorSide, venue, symbol}` - one shape rega
 **L2 Warehouse.** Parquet partitioned `venue/symbol/date`, queried through DuckDB. Raw ticks are
 kept hot for ~90 days and archived beyond that; the footprint store is the permanent artifact.
 
-**L3 Aggregate.** The existing engine (`src/aggregate/footprint.ts`) is already the right model:
-`Map<priceLevel, {bidVol, askVol, delta, trades}>` per bar. Extended with OI, liquidations,
-net longs/shorts, CVD, VWAP, imbalance detection, value area, TPO.
+**L3 Aggregate. One base grid, rolled up at query time - not a menu of materialised grids.**
+
+Footprint rollup is exact: cells are sums, high/low are max/min, open/close come from the first and
+last sub-bar. So a $1/1m base can serve any tick that is a multiple of $1 and any timeframe that is
+a multiple of 1m. This matters for parity, not just storage - Exocharts takes a free-form tick
+value, and a fixed menu of nine grids can never match that.
+
+Measured on real days (`npm run grid:cost`), against the nine grids it would replace:
+
+| day | trades | base $1/1m | 9 menu grids | base/menu |
+|---|---|---|---|---|
+| 2026-08-17 quiet | 30,510 | 10,034 cells | 11,939 cells | 0.84x |
+| 2024-03-15 volatile | 643,967 | 157,926 cells | 67,016 cells | 2.36x |
+| 2025-11-15 heaviest | 17,422,567 | **62,006 cells** | - | - |
+
+The third row is the important one. The heaviest trade day in the archive produces **fewer** cells
+than a quieter but more volatile day, confirming that cell count tracks **price range and tick
+size, never trade count**. So the base grid's worst case is ~8 MB/day, roughly **5 GB for the full
+seven years** of one symbol - about 50 GB for ten. Affordable, and it eliminates the cache
+explosion entirely rather than managing it.
+
+Constraint: rollup only works for time-based bars whose coarse period is an integer multiple of the
+base. Tick, volume, range, Renko and imbalance bars cannot be derived and would need their own
+pass over raw trades.
+
+The engine model itself (`Map<priceLevel, {bidVol, askVol, delta, trades}>` per bar) is unchanged,
+extended with OI, liquidations, net longs/shorts, CVD, VWAP, imbalance detection, value area, TPO.
 
 **L4 Serve.** HTTP for history windows, WS for the live partial bar. Binary payloads, not JSON.
 
@@ -119,9 +143,14 @@ Three honest constraints:
 1. **Coinbase has no historical bulk data.** Either forward-only from launch, or slow paginated
    REST. Do not promise Coinbase history in the UI until this is settled.
 2. **Bybit rate-limits hard.** ~5,000 HEAD requests in a few minutes tripped their CloudFront and
-   every URL returned 403, including known-good ones. Their S3 returns 403 for *both* a missing
-   key and throttling, so the two are indistinguishable by status code - never record a 403 as
-   "day missing" without retrying. Backfill runs low-concurrency, backed off, and resumable.
+   every URL returned 403, including known-good ones.
+   **Corrected after re-testing un-throttled:** 403 does *not* mean "missing". Bybit returns a
+   clean **404** for a key that does not exist and **403 only when throttling**. The earlier
+   conclusion that the two were indistinguishable was an artifact of testing while already blocked
+   - at that moment everything 403s. So: retry 403 forever, treat 404 as absence.
+   **And the HEAD sweep was never needed.** `GET public.bybit.com/trading/<SYMBOL>/` returns the
+   whole directory listing - 2,513 filenames for BTCUSD in one 178 KB response, which also shows
+   the archive has **zero gaps**: every day from 2019-10-01 to 2026-08-17 is published.
 3. **Open interest has short retention.** OI history cannot be reconstructed after the fact the
    way trades can. Start collecting on day one. APEP has been storing OI and liquidations since
    July - that series is worth keeping.
@@ -129,6 +158,43 @@ Three honest constraints:
 APEP already ingests all three venues (`ws_bybit_inverse.py`, `ws_binance.py`, `of_spot.py`), so
 the feed logic is proven. Note its Coinbase feed is REST-polled every 30s, which is fine for CVD
 but **not tick-complete** for footprint - the product needs the WS `matches` channel.
+
+### 4.1 Free archives worth more than we assumed
+
+Research turned up deeper and wider free data than the Bybit dumps alone:
+
+| Source | What | From |
+|---|---|---|
+| **BitMEX** `s3-eu-west-1.amazonaws.com/public.bitmex.com/data/trade/` | microsecond ticks, **XBTUSD inverse**, plus a separate top-of-book `quote/` feed | **2014-11-22** (~11.7 years) |
+| **Binance** `data.binance.vision/data/futures/cm/` | **COIN-M inverse** `BTCUSD_PERP` tick trades | 2020-08-11 |
+| **Binance** `.../futures/um/daily/bookDepth/` | **order-book depth history, free** | 2023-01-01 |
+| **OKX** `static.okx.com/cdn/okex/traderecords/trades/daily/` | tick trades incl. `BTC-USD-SWAP` inverse | 2022-01-01 |
+| **Hyperliquid** `s3://hyperliquid-archive` | perp archive - **Requester-Pays**: data free, AWS egress billed to us | - |
+| **Tardis.dev free tier** | first-day-of-every-month datasets, **no key**, including `incremental_book_L2` | ~2020 |
+
+Two consequences worth acting on:
+
+1. **Binance's free `bookDepth` is an order-book heatmap Exocharts does not have at all** (their own
+   2021 roadmap still lists heatmaps as unshipped). That is a feature we can ship past Exo, from
+   free data, rather than merely matching them.
+2. **Tardis's free first-of-month datasets are the cheapest way to validate the replay pipeline**
+   against a professional vendor's normalised L2 before paying anyone anything.
+
+### 4.2 Per-venue correctness traps
+
+These produce plausible-looking but silently inverted or mis-scaled output. Each one must be
+encoded explicitly in the venue adapter and covered by a test:
+
+- **Coinbase `side` is the MAKER side** - the only venue in the set that inverts. `side="buy"`
+  means the taker **sold**. Get it wrong and every delta, CVD and imbalance is backwards for that
+  venue while still looking like a plausible chart. Corroborated independently by APEP's own
+  `of_spot.py`, which documents the same inversion.
+- **OKX daily archive files are UTC+8 days**, not UTC. Aligning them as UTC shifts every bar.
+- **OKX swap `size` is in contracts**, not base units - a 100x error on `BTC-USDT-SWAP`.
+- **Bybit inverse `size` is USD contracts** (1 = $1); linear is base units. Already handled, but it
+  is the same class of bug.
+- **Bybit daily dumps are not reliably chronological**, which is why the accumulator resolves
+  open/close from earliest/latest timestamp rather than arrival order.
 
 ---
 

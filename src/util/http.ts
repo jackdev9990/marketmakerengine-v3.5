@@ -2,12 +2,19 @@
  * Polite HTTP for public exchange archives.
  *
  * Learned the hard way on 2026-08-18: ~5,000 HEAD requests to public.bybit.com in a few minutes
- * tripped CloudFront and every URL started returning 403, including known-good ones. Worse, S3
- * returns 403 for BOTH a missing key and a throttled request, so the two are indistinguishable by
- * status code alone. A backfill that treats 403 as "day missing" will silently skip real data.
+ * tripped CloudFront and every URL started returning 403 - including known-good ones. While
+ * throttled, EVERY request 403s, which makes 403 look like it means "missing". It does not:
+ * verified once the block cleared, Bybit returns a clean 404 for a key that does not exist
+ * (2019-09-01, 2018-01-01) and 200 for one that does. 403 means throttled, full stop.
+ *
+ * A backfill that records 403 as "day missing" would therefore silently skip real data during any
+ * throttling episode. So 403 is always retried and never treated as absence.
+ *
+ * Also: probing day-by-day was never necessary. GET https://public.bybit.com/trading/<SYMBOL>/
+ * returns the full directory listing - 2,513 filenames for BTCUSD in one 178 KB response.
  *
  * So: one token bucket per host, bounded concurrency, exponential backoff with jitter, and a
- * caller-visible distinction between "definitely absent" and "gave up".
+ * caller-visible distinction between "definitely absent" (404) and "gave up" (throttled out).
  */
 
 export interface RateLimit {

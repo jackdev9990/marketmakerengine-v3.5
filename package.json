@@ -13,7 +13,8 @@
     "export": "tsx src/cli/export.ts",
     "typecheck": "tsc --noEmit",
     "measure": "tsx src/cli/measure.ts",
-    "backfill:range": "tsx src/cli/backfill-range.ts"
+    "backfill:range": "tsx src/cli/backfill-range.ts",
+    "grid:cost": "tsx src/cli/grid-cost.ts"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
