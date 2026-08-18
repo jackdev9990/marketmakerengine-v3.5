@@ -259,3 +259,77 @@ Design:
 
 Open question to resolve before building: how to enumerate the full position set. Per-user
 `clearinghouseState` does not scale; needs either an indexed approach or HL's aggregate endpoints.
+
+---
+
+## 10. Positioning (research 2026-08-18, 14 platforms surveyed first-hand)
+
+### 10.1 The gap is real and unoccupied
+
+Every product in the category holds two of the three attributes, never all three:
+
+- **Free + mobile, not orderflow.** Coinglass, Coinank, Velo. Real PWAs, free tiers, but they are
+  derivatives *metric* dashboards - OI, funding, long/short, liquidation maps. No footprint, no
+  DOM, no tape. **Do not drift into this space. Coinglass gives away BTC liquidation heatmaps with
+  6- and 12-month ranges for free, and that fight is unwinnable.**
+- **Free + orderflow, not mobile.** Aggr (open source, tape-only - no order book at all, so no
+  heatmap, no DOM, no footprint) and MMT's free tier (4 widgets, 2,500 bars, desktop workstation).
+- **Mobile + orderflow, not free.** Nobody. GoCharting ships native iOS/Android apps, but its free
+  tier explicitly excludes footprint, DOM, Time & Sales, CVD and every orderflow indicator.
+
+Free AND mobile-first AND real BTC-perp orderflow primitives has **no occupant**.
+
+### 10.2 The strongest card is history, and it is quantified
+
+**Every browser-delivered tool caps history by bar count, not by time.**
+
+| Product | History ceiling | Price |
+|---|---|---|
+| TapeSurf free / MMT free | 2,500 bars | free |
+| GoCharting paid | 15,000 bars | paid |
+| MMT Pro | 25,000 bars (5k sub-1m) | $348/yr |
+| MMT Ultra | 50,000 bars (10k sub-1m) | $499/yr |
+| Coinglass API Professional | **12 days** of 1-minute data | $699/mo |
+| Exocharts Desktop Pro | **6 years tick-by-tick** | EUR 49/mo, desktop download only |
+| **this, measured** | **231,000 bars at 15m; 694,000 at 5m** | **free** |
+
+2,411 published days x 96 bars = ~231k 15m bars, from the Bybit archive measured in section 1.
+That is **4.6x MMT's top tier**, for free, on a phone.
+
+Exocharts is the only deep-history product in the category and it deliberately caps its own web
+tier ("Historic data, limited by period") to protect the EUR 49/mo desktop download. That is the
+opening.
+
+### 10.3 The defensible slice: inverse perps
+
+Buildix carries **no spot and no inverse at all** - linear perps only. Only Exocharts (desktop),
+Cignals (desktop-shaped) and Aggr (tape-only) carry coin-margined/inverse as first-class.
+
+Mobile-first inverse-perp orderflow is narrow, real, unserved, and exactly the slice the existing
+Bybit BTCUSD inverse backfill already covers.
+
+### 10.4 Three warnings worth taking seriously
+
+1. **Orderflow is the paywall everywhere.** Across all 14 products, the orderflow primitives are
+   the *first* thing gated - GoCharting gates footprint/DOM/CVD, Tensorcharts gates realtime
+   itself, TapeSurf gates all derivatives, Buildix gates footprint at $19. Giving footprint away
+   free inverts the category's pricing logic. That is the differentiator, but there is no revenue
+   behind it yet and that needs an answer eventually.
+2. **Server-side precompute is the cost centre.** Coinglass charges $299-699/mo and still retains
+   only 6-12 days of 1-minute data. The one architecture that avoids the bill is Aggr's - browser
+   connects straight to exchange WebSockets, no server - and that is precisely why Aggr has no
+   order book, no heatmap and no history. Section 1's measurements are what make the middle path
+   viable here: aggregate once, serve small windows, cache immutable history at the edge.
+3. **History is unclaimed because it is expensive**, not because nobody thought of it. The 425x
+   collapse from aggregation is the reason it is affordable in this case.
+
+### 10.5 Architecture validation
+
+Cignals runs an Elixir/Phoenix tick plant and exposes a **server-side `Footprints` endpoint
+parameterised by `price_step` and `time_step`** - the same precompute-and-serve-windows shape as
+section 2, arrived at independently by a production system. Tensorcharts drives its heatmap with a
+GLSL vertex shader (GPU point cloud). MMT prices its endpoints by compute weight and ships
+"flattened, optimised for rendering" structures - server-side prerender.
+
+No competitor publishes engineering blogs or talks. There is no prior art to copy here; the
+architecture in sections 2 and 3 stands on its own measurements.
