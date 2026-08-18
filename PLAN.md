@@ -58,10 +58,36 @@ net longs/shorts, CVD, VWAP, imbalance detection, value area, TPO.
 
 This is the requirement that drives the design, so it gets explicit budgets.
 
-**Wire format.** Not JSON. A bar block is a fixed-size header plus a packed `Int32Array` of cells
-(levelIndex, bidVol, askVol). The client `memcpy`s straight into typed arrays with zero per-object
-allocation. At the measured 20.4 cells/bar, a 60-bar viewport is ~1,200 cells - about **15 KB**
-binary versus ~120 KB as JSON, and no parse cost.
+**Wire format - revised after surveying what vendors actually ship.**
+
+Every browser-facing market data feed surveyed is JSON, with no exceptions found: Polygon/Massive,
+Coinbase, Kraken, Bybit, OKX, Deribit, Binance streams, dxLink, TradingView's own socket. Fixed-
+length binary (Nasdaq ITCH big-endian, CME MDP 3.0 SBE little-endian, Databento DBN) appears only
+on colocation-facing feeds. The practical middle ground is not protobuf - it is **positional JSON**:
+dxFeed's dxLink negotiates the field list once via `acceptEventFields` and then sends bare value
+arrays; TradingView ships OHLCV as `v:[t,o,h,l,c,v]`; Coinbase's level2 is `[["10101.10","0.45"]]`.
+Schema-once, values-after keeps `JSON.parse` and drops nearly all key overhead.
+
+So, split by purpose rather than picking one - which is exactly what Sierra Chart's DTC protocol
+does (it negotiates encoding at connect: binary for market data, JSON for order entry):
+
+- **History windows -> binary.** Bar header block plus a packed `Int32Array` of cells
+  (levelIndex, bidVol, askVol), memcpy'd into typed arrays with zero per-object allocation. This is
+  where volume actually lives - a zoomed-out request can be 10k+ bars - and a footprint grid is the
+  ideal binary case: homogeneous, fixed-width, numeric.
+- **Live partial bar -> positional JSON over WebSocket** with `permessage-deflate`. At one bar's
+  worth of cells the parse cost is negligible, and it stays debuggable in devtools. OKX explicitly
+  migrated off app-level gzip to RFC 7692 so clients stop hand-decompressing; there is no reason to
+  reinvent that.
+
+At the measured 20.4 cells/bar, a 60-bar viewport is ~1,200 cells - about **15 KB** binary against
+~120 KB of naive JSON, and the binary path has no parse cost at all.
+
+**Conflation beats encoding.** The single biggest lever is not the format, it is how often you
+send. Every venue conflates: Coinbase `level2_batch` at 50 ms, Binance depth at 100 ms, Bybit L1000
+at 200 ms, dxLink exposes `acceptAggregationPeriod` and `acceptDepthLimit` as protocol options.
+The live partial bar goes out on a fixed ~200 ms cadence, not per trade. That cuts more bytes than
+any encoding change, and it caps the client's repaint rate for free.
 
 **Threading.** WS frames land in a Web Worker, get decoded into transferable `ArrayBuffer`s, and
 are handed to the main thread. The main thread never parses, only paints.
@@ -333,3 +359,9 @@ GLSL vertex shader (GPU point cloud). MMT prices its endpoints by compute weight
 
 No competitor publishes engineering blogs or talks. There is no prior art to copy here; the
 architecture in sections 2 and 3 stands on its own measurements.
+
+**Exocharts confirms the split from their own side.** On the web version: *"heavy-weight work is
+done for you on the cloud and is delivered as a final data set to your browser."* Their published
+rendering ceilings are desktop **15M** bid-ask clusters per frame against web **10k-20k** - a
+~1000x gap. Our phone viewport is ~1,200 cells, comfortably inside even the web ceiling, which is
+the quantitative reason this works on a phone at all.
