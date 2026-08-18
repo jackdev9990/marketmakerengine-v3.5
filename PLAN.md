@@ -116,7 +116,22 @@ To be confirmed against his actual Exo watchlist.
 
 ## 6. Feature parity checklist
 
-From Exocharts' own documentation plus his live chart. Each item ships tested, not stubbed.
+**The full spec is mirrored locally.** `help.exocharts.com` blocks page fetches but its Zendesk
+API is open, so the entire Desktop Pro manual - 168 articles, 354 KB - is in `reference/`:
+
+- `reference/EXO-MANUAL.md` - full text of every article
+- `reference/EXO-PARITY-CHECKLIST.md` - all 168 entries grouped by manual section, as checkboxes
+- `reference/exo_articles.json` - raw source
+
+That is the build spec, with real ranges and defaults (imbalance 250-400% recommended, VA% default
+68, FPBS row height min 8 max 50, POC border width 1-5, and so on). Reference only: never copy
+their wording, palette, font or icons.
+
+Two articles are empty stubs on their side - `Stacked Imbalance > Main settings` and
+`TSize main settings` - so the stacked-imbalance minimum count is the one parameter still unknown.
+His own settings DB will have it.
+
+The summary below is the short version. Each item ships tested, not stubbed.
 
 **Chart core**
 - [ ] Footprint clusters, cluster text modes: Bid-Ask, Delta, Volume, Profile
