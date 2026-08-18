@@ -3,10 +3,10 @@
  *
  *   npm run serve            -> http://localhost:8080
  *
- * Serves the footprint viewer plus a small JSON API over whatever the backfill has written.
- * The API never computes from raw trades: it slices the day files, rolls the base grid up to the
+ * Serves the footprint viewer plus the JSON API over whatever the backfills have written.
+ * The API never recomputes from raw trades: it slices day files, rolls the base grid up to the
  * requested (timeframe, tick), and returns only the window asked for. That is the same shape the
- * VPS will run - the client only ever receives what it can draw.
+ * VPS will run, so the client only ever receives what it can actually draw.
  */
 import { createServer } from 'node:http';
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
@@ -15,7 +15,8 @@ import { rollup, canRollup, applyCvd } from '../aggregate/rollup.js';
 import type { FootprintBar } from '../types.js';
 
 const PORT = Number(process.env.PORT ?? 8080);
-const ROOT = 'data/bars';
+const BARS_ROOT = join('data', 'bars');
+const OI_ROOT = join('data', 'oi');
 const WEB = 'web';
 
 interface Dataset {
@@ -37,36 +38,44 @@ function parseDatasetDir(name: string): { tick: number; tfMs: number } | null {
   return Number.isFinite(tick) && Number.isFinite(tfMs) ? { tick, tfMs } : null;
 }
 
+const listDates = (dir: string) =>
+  readdirSync(dir)
+    .filter((f) => f.endsWith('.ndjson'))
+    .map((f) => f.slice(0, -7))
+    .sort();
+
+let cache: { at: number; sets: Dataset[] } = { at: 0, sets: [] };
+
 function scanDatasets(): Dataset[] {
+  // the backfills are writing continuously, so refresh often but not per request
+  if (Date.now() - cache.at < 4000) return cache.sets;
   const out: Dataset[] = [];
-  if (!existsSync(ROOT)) return out;
-  for (const venue of readdirSync(ROOT)) {
-    const vDir = join(ROOT, venue);
-    if (!statSync(vDir).isDirectory()) continue;
-    for (const symbol of readdirSync(vDir)) {
-      const sDir = join(vDir, symbol);
-      if (!statSync(sDir).isDirectory()) continue;
-      for (const dsName of readdirSync(sDir)) {
-        const parsed = parseDatasetDir(dsName);
-        if (!parsed) continue;
-        const dir = join(sDir, dsName);
-        const dates = readdirSync(dir)
-          .filter((f) => f.endsWith('.ndjson'))
-          .map((f) => f.slice(0, -7))
-          .sort();
-        if (dates.length) out.push({ venue, symbol, ...parsed, dir, dates });
+  if (existsSync(BARS_ROOT)) {
+    for (const venue of readdirSync(BARS_ROOT)) {
+      const vDir = join(BARS_ROOT, venue);
+      if (!statSync(vDir).isDirectory()) continue;
+      for (const symbol of readdirSync(vDir)) {
+        const sDir = join(vDir, symbol);
+        if (!statSync(sDir).isDirectory()) continue;
+        for (const dsName of readdirSync(sDir)) {
+          const parsed = parseDatasetDir(dsName);
+          if (!parsed) continue;
+          const dir = join(sDir, dsName);
+          const dates = listDates(dir);
+          if (dates.length) out.push({ venue, symbol, ...parsed, dir, dates });
+        }
       }
     }
   }
+  cache = { at: Date.now(), sets: out };
   return out;
 }
 
 function loadDay(ds: Dataset, date: string): FootprintBar[] {
   const p = join(ds.dir, `${date}.ndjson`);
   if (!existsSync(p)) return [];
-  const txt = readFileSync(p, 'utf8');
   const bars: FootprintBar[] = [];
-  for (const line of txt.split('\n')) {
+  for (const line of readFileSync(p, 'utf8').split('\n')) {
     if (line) bars.push(JSON.parse(line) as FootprintBar);
   }
   return bars;
@@ -83,11 +92,76 @@ function datesBetween(from: string, to: string): string[] {
   return out;
 }
 
+/* ------------------------------------------------------------ open interest */
+
+interface OiPoint {
+  ts: number;
+  openInterest: number;
+  openInterestValue: number;
+  globalAccountRatio: number;
+  topTraderPositionRatio: number;
+  takerBuySellRatio: number;
+}
+
+function oiDir(market: string, symbol: string): string {
+  return join(OI_ROOT, 'binance', market, symbol);
+}
+
+function listOiSets(): Array<{ market: string; symbol: string; first: string; last: string; days: number }> {
+  const out: Array<{ market: string; symbol: string; first: string; last: string; days: number }> = [];
+  const root = join(OI_ROOT, 'binance');
+  if (!existsSync(root)) return out;
+  for (const market of readdirSync(root)) {
+    const mDir = join(root, market);
+    if (!statSync(mDir).isDirectory()) continue;
+    for (const symbol of readdirSync(mDir)) {
+      const dir = join(mDir, symbol);
+      if (!statSync(dir).isDirectory()) continue;
+      const dates = listDates(dir);
+      if (dates.length) out.push({ market, symbol, first: dates[0]!, last: dates[dates.length - 1]!, days: dates.length });
+    }
+  }
+  return out;
+}
+
+/** Bucket 5-minute OI samples into OHLC per chart bar, so it can be drawn as candles like Exo. */
+function oiBars(market: string, symbol: string, from: string, to: string, tfMs: number) {
+  const dir = oiDir(market, symbol);
+  if (!existsSync(dir)) return [];
+  const buckets = new Map<number, { open: number; high: number; low: number; close: number; lsr: number; n: number }>();
+  for (const date of datesBetween(from, to)) {
+    const p = join(dir, `${date}.ndjson`);
+    if (!existsSync(p)) continue;
+    for (const line of readFileSync(p, 'utf8').split('\n')) {
+      if (!line) continue;
+      const r = JSON.parse(line) as OiPoint;
+      const k = Math.floor(r.ts / tfMs) * tfMs;
+      const b = buckets.get(k);
+      const v = r.openInterest;
+      if (!b) {
+        buckets.set(k, { open: v, high: v, low: v, close: v, lsr: r.globalAccountRatio, n: 1 });
+      } else {
+        if (v > b.high) b.high = v;
+        if (v < b.low) b.low = v;
+        b.close = v;
+        b.lsr += r.globalAccountRatio;
+        b.n++;
+      }
+    }
+  }
+  return [...buckets.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([ts, b]) => ({ ts, open: b.open, high: b.high, low: b.low, close: b.close, longShortRatio: b.lsr / b.n }));
+}
+
+/* ---------------------------------------------------------------- routing */
+
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',
+  '.json': 'application/json',
 };
 
 const server = createServer((req, res) => {
@@ -99,10 +173,29 @@ const server = createServer((req, res) => {
   const json = (code: number, obj: unknown) => send(code, JSON.stringify(obj), 'application/json');
 
   try {
+    if (url.pathname === '/api/symbols') {
+      const sets = scanDatasets();
+      const seen = new Map<string, { venue: string; symbol: string; market: string; days: number; first: string; last: string }>();
+      for (const d of sets) {
+        const key = `${d.venue}:${d.symbol}`;
+        const prev = seen.get(key);
+        if (!prev || d.dates.length > prev.days) {
+          seen.set(key, {
+            venue: d.venue,
+            symbol: d.symbol,
+            market: d.symbol.endsWith('USDT') ? 'linear' : 'inverse',
+            days: d.dates.length,
+            first: d.dates[0]!,
+            last: d.dates[d.dates.length - 1]!,
+          });
+        }
+      }
+      return json(200, { symbols: [...seen.values()], oi: listOiSets() });
+    }
+
     if (url.pathname === '/api/meta') {
-      const datasets = scanDatasets();
       return json(200, {
-        datasets: datasets.map((d) => ({
+        datasets: scanDatasets().map((d) => ({
           venue: d.venue,
           symbol: d.symbol,
           tick: d.tick,
@@ -111,19 +204,30 @@ const server = createServer((req, res) => {
           first: d.dates[0],
           last: d.dates[d.dates.length - 1],
         })),
+        oi: listOiSets(),
       });
+    }
+
+    if (url.pathname === '/api/oi') {
+      const market = url.searchParams.get('market') ?? 'cm';
+      const symbol = url.searchParams.get('symbol') ?? 'BTCUSD_PERP';
+      const tfMs = Number(url.searchParams.get('tf') ?? 15) * 60_000;
+      const to = url.searchParams.get('to') ?? '';
+      const from = url.searchParams.get('from') ?? to;
+      if (!to) return json(400, { error: 'from/to required' });
+      return json(200, { market, symbol, bars: oiBars(market, symbol, from, to, tfMs) });
     }
 
     if (url.pathname === '/api/bars') {
       const symbol = url.searchParams.get('symbol') ?? 'BTCUSD';
+      const venue = url.searchParams.get('venue');
       const tick = Number(url.searchParams.get('tick') ?? 10);
       const tfMs = Number(url.searchParams.get('tf') ?? 15) * 60_000;
       const to = url.searchParams.get('to') ?? '';
       const from = url.searchParams.get('from') ?? to;
       if (!to) return json(400, { error: 'from/to required as YYYY-MM-DD' });
 
-      const all = scanDatasets().filter((d) => d.symbol === symbol);
-      // finest base first, so the most flexible source is preferred
+      const all = scanDatasets().filter((d) => d.symbol === symbol && (!venue || d.venue === venue));
       const usable = all
         .filter((d) => canRollup({ baseTfMs: d.tfMs, baseTick: d.tick, targetTfMs: tfMs, targetTick: tick }))
         .sort((a, b) => a.tfMs - b.tfMs || a.tick - b.tick);
@@ -131,7 +235,7 @@ const server = createServer((req, res) => {
       const ds = usable.find((d) => wanted.some((w) => d.dates.includes(w)));
       if (!ds) {
         return json(404, {
-          error: `no data for ${symbol} covering ${from}..${to} that can roll up to tick ${tick} / ${tfMs / 60_000}m`,
+          error: `no data for ${symbol} covering ${from}..${to} at tick ${tick} / ${tfMs / 60_000}m`,
           available: all.map((d) => ({ tick: d.tick, tfMinutes: d.tfMs / 60_000, first: d.dates[0], last: d.dates.at(-1) })),
         });
       }
@@ -154,7 +258,6 @@ const server = createServer((req, res) => {
       });
     }
 
-    // static files
     let p = url.pathname === '/' ? '/index.html' : url.pathname;
     p = normalize(p).replace(/^(\.\.[/\\])+/, '');
     const file = join(WEB, p);
@@ -168,17 +271,15 @@ const server = createServer((req, res) => {
 });
 
 server.listen(PORT, () => {
-  const ds = scanDatasets();
-  console.log(`\n  Orderflow preview running:  http://localhost:${PORT}\n`);
-  if (!ds.length) {
-    console.log('  No data yet - run the backfill first.\n');
-  } else {
-    for (const d of ds) {
-      console.log(
-        `  ${d.venue}:${d.symbol}  tick $${d.tick}  ${d.tfMs / 60_000}m  ` +
-          `${d.dates.length} days  ${d.dates[0]} -> ${d.dates[d.dates.length - 1]}`,
-      );
-    }
-    console.log('');
+  console.log(`\n  Orderflow preview:  http://localhost:${PORT}\n`);
+  for (const d of scanDatasets()) {
+    console.log(
+      `  ${d.venue}:${d.symbol}  tick $${d.tick}  ${d.tfMs / 60_000}m  ` +
+        `${d.dates.length} days  ${d.dates[0]} -> ${d.dates[d.dates.length - 1]}`,
+    );
   }
+  for (const o of listOiSets()) {
+    console.log(`  OI binance ${o.market}:${o.symbol}  ${o.days} days  ${o.first} -> ${o.last}`);
+  }
+  console.log('');
 });

@@ -1,0 +1,530 @@
+/* Canvas renderer.
+ *
+ * Every cluster type, candle type and text mode Exocharts documents is implemented here as a pure
+ * draw function. Nothing is stubbed: if a mode appears in the settings tree it draws something
+ * real, because a dead control is worse than a missing one.
+ *
+ * Perf shape (from the plan's measured budgets):
+ *  - fills are grouped so the context does the minimum state changes
+ *  - text is only drawn when a cell is genuinely readable, since text costs roughly 10x a rect
+ *  - only the visible bar slice is ever iterated
+ */
+
+export const PALETTE = {
+  bg: '#0c1016',
+  panel: '#10151d',
+  line: '#1c2430',
+  grid: '#161d27',
+  ink: '#d7dee8',
+  inkDim: '#7c8798',
+  inkFaint: '#4d5666',
+  buy: '#21a179',
+  buyHi: '#2fd39b',
+  sell: '#cf4a45',
+  sellHi: '#f2635c',
+  poc: '#d9a441',
+  vwap: '#7aa2f7',
+  va: '#2a3444',
+  cvd: '#d9a441',
+  oi: '#5aa9e6',
+  nl: '#21a179',
+  ns: '#cf4a45',
+  mono: 'ui-monospace, "SF Mono", Menlo, Consolas, monospace',
+};
+
+const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+
+export const short = (n) => {
+  if (!Number.isFinite(n)) return '-';
+  const a = Math.abs(n);
+  if (a >= 1e9) return (n / 1e9).toFixed(2) + 'B';
+  if (a >= 1e6) return (n / 1e6).toFixed(2) + 'M';
+  if (a >= 1e4) return (n / 1e3).toFixed(0) + 'k';
+  if (a >= 1e3) return (n / 1e3).toFixed(1) + 'k';
+  return Math.round(n).toLocaleString('en-US');
+};
+
+export const full = (n, d = 0) =>
+  Number.isFinite(n) ? n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }) : '-';
+
+/* ------------------------------------------------------------------ shading
+ * Exo documents three shade calculations. `Adaptive` normalises against surrounding candles,
+ * `Current rotation` against the candle itself, `Fixed volume` against a user number. */
+export function shadeBasis(bars, mode, fixedVolume) {
+  if (mode === 'Fixed volume' && fixedVolume > 0) return () => fixedVolume;
+  if (mode === 'Current rotation') {
+    return (bar) => bar.cells.reduce((m, c) => Math.max(m, c.bidVol + c.askVol), 1);
+  }
+  // Adaptive: one basis across the visible window
+  let max = 1;
+  for (const b of bars) for (const c of b.cells) max = Math.max(max, c.bidVol + c.askVol);
+  return () => max;
+}
+
+/** Quantise intensity into `steps` bands, capped at `stopPct`, as Exo's tint controls describe. */
+function tint(t, steps, stopPct) {
+  const capped = clamp(t, 0, 1) * (stopPct / 100);
+  const q = steps > 1 ? Math.round(capped * (steps - 1)) / (steps - 1) : capped;
+  return 0.12 + 0.78 * q;
+}
+
+/* ---------------------------------------------------------------- clusters */
+
+/**
+ * Draw one bar's price-level clusters.
+ * geom: { x, w, yOf(price), cellH, tick }
+ */
+export function drawClusters(ctx, bar, geom, cfg, basisFor) {
+  const mode = cfg.clusterMode;
+  if (mode === 'Void') return;
+
+  const { x, w, yOf, tick } = geom;
+  const basis = basisFor(bar);
+  const steps = cfg.tintSteps ?? 20;
+  const stop = cfg.tintStop ?? 90;
+  const half = w / 2;
+
+  for (let i = 0; i < bar.cells.length; i++) {
+    const c = bar.cells[i];
+    const yTop = yOf(c.price + tick);
+    const h = Math.max(1, yOf(c.price) - yTop);
+    if (yTop + h < geom.clipTop || yTop > geom.clipBottom) continue;
+    const vol = c.bidVol + c.askVol;
+    const inVa = !cfg.showVa || !geom.va || (c.price <= geom.va.high && c.price >= geom.va.low);
+    const dim = inVa ? 1 : (cfg.outsideVaOpacity ?? 100) / 100;
+
+    switch (mode) {
+      /* two-sided: bid on the left, ask on the right */
+      case 'Bid-Ask Profile': {
+        const bw = (c.bidVol / basis) * half;
+        const aw = (c.askVol / basis) * half;
+        ctx.globalAlpha = 0.75 * dim;
+        ctx.fillStyle = PALETTE.sell;
+        ctx.fillRect(x + half - bw, yTop, bw, h - 0.5);
+        ctx.fillStyle = PALETTE.buy;
+        ctx.fillRect(x + half, yTop, aw, h - 0.5);
+        break;
+      }
+      /* one-sided horizontal histograms */
+      case 'Volume Profile': {
+        const bw = (vol / basis) * w;
+        ctx.globalAlpha = 0.7 * dim;
+        ctx.fillStyle = c.delta >= 0 ? PALETTE.buy : PALETTE.sell;
+        ctx.fillRect(x, yTop, bw, h - 0.5);
+        break;
+      }
+      case 'Delta Profile': {
+        const bw = (Math.abs(c.delta) / basis) * w;
+        ctx.globalAlpha = 0.75 * dim;
+        ctx.fillStyle = c.delta >= 0 ? PALETTE.buy : PALETTE.sell;
+        ctx.fillRect(x, yTop, bw, h - 0.5);
+        break;
+      }
+      /* full-width shaded cells */
+      case 'Volume Cluster': {
+        ctx.globalAlpha = tint(vol / basis, steps, stop) * dim;
+        ctx.fillStyle = PALETTE.inkDim;
+        ctx.fillRect(x, yTop, w, h - 0.5);
+        break;
+      }
+      case 'Delta Cluster': {
+        const t = cfg.deltaShadeByDelta ? Math.abs(c.delta) / basis : vol / basis;
+        ctx.globalAlpha = tint(t, steps, stop) * dim;
+        ctx.fillStyle = c.delta >= 0 ? PALETTE.buy : PALETTE.sell;
+        ctx.fillRect(x, yTop, w, h - 0.5);
+        break;
+      }
+      /* ladder: a horizontal bar whose length encodes delta, anchored at the centre */
+      case 'Delta Ladder': {
+        const len = (Math.abs(c.delta) / basis) * half;
+        ctx.globalAlpha = 0.85 * dim;
+        ctx.fillStyle = c.delta >= 0 ? PALETTE.buy : PALETTE.sell;
+        if (c.delta >= 0) ctx.fillRect(x + half, yTop + 1, len, h - 2);
+        else ctx.fillRect(x + half - len, yTop + 1, len, h - 2);
+        break;
+      }
+      /* ladder over a volume profile backing — the owner's mode */
+      case 'Delta Ladder Profile': {
+        const vw = (vol / basis) * w;
+        ctx.globalAlpha = tint(vol / basis, steps, stop) * 0.9 * dim;
+        ctx.fillStyle = PALETTE.inkDim;
+        ctx.fillRect(x, yTop, vw, h - 0.5);
+        const len = (Math.abs(c.delta) / basis) * half;
+        ctx.globalAlpha = 0.9 * dim;
+        ctx.fillStyle = c.delta >= 0 ? PALETTE.buy : PALETTE.sell;
+        if (c.delta >= 0) ctx.fillRect(x + half, yTop + 1.5, len, h - 3);
+        else ctx.fillRect(x + half - len, yTop + 1.5, len, h - 3);
+        break;
+      }
+      default:
+        break;
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+/** True when the cluster mode paints from the left edge rather than from the centre. */
+export function isOneSided(mode) {
+  return mode === 'Volume Profile' || mode === 'Delta Profile' || mode === 'Volume Cluster';
+}
+
+/* ------------------------------------------------------------------- text */
+
+export function drawClusterText(ctx, bar, geom, cfg, marks) {
+  if (cfg.textMode === 'None') return;
+  const { x, w, yOf, tick, cellH } = geom;
+  if (cellH < 8 || w < 40) return;
+
+  const size = Math.min(11, Math.max(7, Math.floor(cellH * 0.7)));
+  ctx.font = `${size}px ${PALETTE.mono}`;
+  ctx.globalAlpha = 0.95;
+
+  for (let i = 0; i < bar.cells.length; i++) {
+    const c = bar.cells[i];
+    const yTop = yOf(c.price + tick);
+    const h = Math.max(1, yOf(c.price) - yTop);
+    if (yTop + h < geom.clipTop || yTop > geom.clipBottom) continue;
+    const baseline = yTop + h - Math.max(1, (h - size) / 2);
+
+    switch (cfg.textMode) {
+      case 'Volume':
+        ctx.fillStyle = PALETTE.ink;
+        ctx.textAlign = 'center';
+        ctx.fillText(short(c.bidVol + c.askVol), x + w / 2, baseline);
+        break;
+      case 'Delta':
+        ctx.fillStyle = c.delta >= 0 ? PALETTE.buyHi : PALETTE.sellHi;
+        ctx.textAlign = 'center';
+        ctx.fillText((c.delta > 0 ? '+' : '') + short(c.delta), x + w / 2, baseline);
+        break;
+      case 'Bid-Ask':
+      case 'Imbalance': {
+        const buyImb = marks && marks.buy.has(i);
+        const sellImb = marks && marks.sell.has(i);
+        if (cfg.textMode === 'Imbalance' && cfg.showImbalanceBoxes && (buyImb || sellImb)) {
+          ctx.globalAlpha = 0.85;
+          ctx.fillStyle = '#000';
+          if (sellImb) ctx.fillRect(x + 1, yTop + 1, w / 2 - 2, h - 2.5);
+          if (buyImb) ctx.fillRect(x + w / 2 + 1, yTop + 1, w / 2 - 2, h - 2.5);
+          ctx.globalAlpha = 0.95;
+        }
+        ctx.fillStyle = sellImb ? PALETTE.sellHi : PALETTE.ink;
+        ctx.textAlign = 'right';
+        ctx.fillText(short(c.bidVol), x + w / 2 - 4, baseline);
+        ctx.fillStyle = buyImb ? PALETTE.buyHi : PALETTE.ink;
+        ctx.textAlign = 'left';
+        ctx.fillText(short(c.askVol), x + w / 2 + 4, baseline);
+        break;
+      }
+      default:
+        break;
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+/* ---------------------------------------------------------------- candles */
+
+export function drawCandle(ctx, bar, geom, cfg) {
+  const mode = cfg.candleMode;
+  if (mode === 'None') return;
+
+  const { x, w, yOf } = geom;
+  const up = bar.close >= bar.open;
+  const col = up ? PALETTE.buyHi : PALETTE.sellHi;
+  const mono = PALETTE.inkDim;
+  const yO = yOf(bar.open);
+  const yC = yOf(bar.close);
+  const yH = yOf(bar.high);
+  const yL = yOf(bar.low);
+  const bodyTop = Math.min(yO, yC);
+  const bodyH = Math.max(1, Math.abs(yC - yO));
+  const cx = Math.round(x + w / 2) + 0.5;
+  const thin = cfg.directionCandleThick ? 2 : 1;
+
+  const wick = (color) => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = thin;
+    ctx.beginPath();
+    ctx.moveTo(cx, yH);
+    ctx.lineTo(cx, yL);
+    ctx.stroke();
+  };
+
+  switch (mode) {
+    case 'Color Candle':
+      wick(col);
+      ctx.fillStyle = col;
+      ctx.globalAlpha = 0.85;
+      ctx.fillRect(x, bodyTop, w, bodyH);
+      ctx.globalAlpha = 1;
+      break;
+    case 'Color Box':
+      ctx.fillStyle = col;
+      ctx.globalAlpha = 0.2;
+      ctx.fillRect(x, yH, w, yL - yH);
+      ctx.globalAlpha = 1;
+      break;
+    case 'Bordered Candle':
+      wick(col);
+      ctx.strokeStyle = col;
+      ctx.lineWidth = thin;
+      ctx.strokeRect(x + 0.5, bodyTop + 0.5, w - 1, bodyH - 1);
+      break;
+    case 'Flat Candle':
+      ctx.strokeStyle = col;
+      ctx.lineWidth = thin;
+      ctx.beginPath();
+      ctx.moveTo(x, yC);
+      ctx.lineTo(x + w, yC);
+      ctx.stroke();
+      break;
+    case 'Mono Candle':
+      wick(mono);
+      ctx.strokeStyle = mono;
+      ctx.lineWidth = thin;
+      ctx.strokeRect(x + 0.5, bodyTop + 0.5, w - 1, bodyH - 1);
+      break;
+    case 'Mono Box':
+      ctx.strokeStyle = mono;
+      ctx.lineWidth = thin;
+      ctx.strokeRect(x + 0.5, yH + 0.5, w - 1, yL - yH - 1);
+      break;
+    case 'OHCL':
+      wick(col);
+      ctx.strokeStyle = col;
+      ctx.lineWidth = thin;
+      ctx.beginPath();
+      ctx.moveTo(x, yO);
+      ctx.lineTo(cx, yO);
+      ctx.moveTo(cx, yC);
+      ctx.lineTo(x + w, yC);
+      ctx.stroke();
+      break;
+    case 'OC':
+      ctx.strokeStyle = col;
+      ctx.lineWidth = thin;
+      ctx.beginPath();
+      ctx.moveTo(x, yO);
+      ctx.lineTo(cx, yO);
+      ctx.moveTo(cx, yC);
+      ctx.lineTo(x + w, yC);
+      ctx.stroke();
+      break;
+    case 'HL':
+      wick(col);
+      break;
+    case 'Embed': {
+      // Manual: with a one-sided cluster the candle sits on the LEFT as an OC; with a two-sided
+      // cluster it is drawn centred as a full OHLC.
+      if (isOneSided(cfg.clusterMode)) {
+        ctx.strokeStyle = col;
+        ctx.lineWidth = thin;
+        const ex = x + Math.min(10, w * 0.18);
+        ctx.beginPath();
+        ctx.moveTo(x, yO);
+        ctx.lineTo(ex, yO);
+        ctx.moveTo(ex, yC);
+        ctx.lineTo(x + Math.min(20, w * 0.34), yC);
+        ctx.stroke();
+      } else {
+        wick(col);
+        ctx.strokeStyle = col;
+        ctx.lineWidth = thin;
+        ctx.strokeRect(cx - Math.min(9, w * 0.16), bodyTop + 0.5, Math.min(18, w * 0.32), bodyH - 1);
+      }
+      break;
+    }
+    case 'Exo Candle':
+    default:
+      wick(col);
+      ctx.fillStyle = col;
+      ctx.globalAlpha = up ? 0.28 : 0.34;
+      ctx.fillRect(x, bodyTop, w, bodyH);
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = col;
+      ctx.lineWidth = thin;
+      ctx.strokeRect(x + 0.5, bodyTop + 0.5, w - 1, bodyH - 1);
+      break;
+  }
+}
+
+/* ------------------------------------------------------------------- POC */
+
+export function drawPoc(ctx, bar, geom, cfg) {
+  if (!cfg.showPoc) return;
+  const { x, w, yOf, tick } = geom;
+  const yTop = yOf(bar.poc + tick);
+  const h = Math.max(1, yOf(bar.poc) - yTop);
+  if (cfg.pocFill) {
+    ctx.fillStyle = PALETTE.poc;
+    ctx.globalAlpha = 0.22;
+    ctx.fillRect(x, yTop, w, h);
+    ctx.globalAlpha = 1;
+  }
+  if (cfg.pocBorder) {
+    ctx.strokeStyle = PALETTE.poc;
+    ctx.lineWidth = cfg.pocBorderWidth || 1;
+    const ww = cfg.pocBorderFullSpan ? w : w * 0.6;
+    ctx.strokeRect(x + 0.5, yTop + 0.5, ww - 1, h - 1);
+  }
+}
+
+/* --------------------------------------------------------- stacked imbalance */
+
+export function drawStacks(ctx, stacks, bar, geom) {
+  if (!stacks || !stacks.length) return;
+  const { x, w, yOf, tick } = geom;
+  ctx.lineWidth = 2;
+  for (const s of stacks) {
+    const hiIdx = Math.min(s.fromIndex, s.toIndex);
+    const loIdx = Math.max(s.fromIndex, s.toIndex);
+    const top = yOf(bar.cells[hiIdx].price + tick);
+    const bot = yOf(bar.cells[loIdx].price);
+    ctx.strokeStyle = s.side === 'buy' ? PALETTE.buyHi : PALETTE.sellHi;
+    ctx.globalAlpha = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(x - 2, top);
+    ctx.lineTo(x - 2, bot);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+}
+
+/* ------------------------------------------------------------ right profile */
+
+export function drawSideProfile(ctx, profile, geom, cfg) {
+  if (!profile || !profile.rows.length) return;
+  const { plotW, yOf, tick } = geom;
+  const width = (cfg.widthPct / 100) * plotW;
+  const x0 = cfg.flipSide ? 0 : plotW - width;
+
+  for (const r of profile.rows) {
+    const yTop = yOf(r.price + tick);
+    const h = Math.max(1, yOf(r.price) - yTop);
+    if (yTop + h < geom.clipTop || yTop > geom.clipBottom) continue;
+
+    if (cfg.mode === 'Bid-Ask Profile') {
+      const bw = (r.bidVol / profile.maxTotal) * width;
+      const aw = (r.askVol / profile.maxTotal) * width;
+      ctx.globalAlpha = 0.5;
+      ctx.fillStyle = PALETTE.sell;
+      ctx.fillRect(cfg.flipSide ? x0 : x0 + width - bw - aw, yTop, bw, h - 0.5);
+      ctx.fillStyle = PALETTE.buy;
+      ctx.fillRect(cfg.flipSide ? x0 + bw : x0 + width - aw, yTop, aw, h - 0.5);
+    } else if (cfg.mode === 'Delta Profile') {
+      const bw = (Math.abs(r.delta) / profile.maxTotal) * width;
+      ctx.globalAlpha = 0.55;
+      ctx.fillStyle = r.delta >= 0 ? PALETTE.buy : PALETTE.sell;
+      ctx.fillRect(cfg.flipSide ? x0 : x0 + width - bw, yTop, bw, h - 0.5);
+    } else {
+      const bw = (r.total / profile.maxTotal) * width;
+      ctx.globalAlpha = 0.45;
+      ctx.fillStyle = PALETTE.inkDim;
+      ctx.fillRect(cfg.flipSide ? x0 : x0 + width - bw, yTop, bw, h - 0.5);
+    }
+  }
+  ctx.globalAlpha = 1;
+
+  if (cfg.showPoc && Number.isFinite(profile.poc)) {
+    const y = yOf(profile.poc + tick / 2);
+    ctx.strokeStyle = PALETTE.poc;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(x0, y);
+    ctx.lineTo(x0 + width, y);
+    ctx.stroke();
+  }
+  if (cfg.showVaRays && Number.isFinite(profile.vah)) {
+    ctx.strokeStyle = PALETTE.inkFaint;
+    ctx.setLineDash([2, 3]);
+    ctx.lineWidth = 1;
+    for (const p of [profile.vah, profile.val]) {
+      const y = yOf(p + tick / 2);
+      ctx.beginPath();
+      ctx.moveTo(x0, y);
+      ctx.lineTo(x0 + width, y);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+  }
+}
+
+/* -------------------------------------------------------------- overlays */
+
+export function drawVwap(ctx, series, bars, geom, cfg) {
+  if (!cfg.show || !series || !series.length) return;
+  const { barX, yOf } = geom;
+
+  const band = (keyU, keyL, alpha) => {
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = PALETTE.vwap;
+    ctx.beginPath();
+    for (let i = 0; i < bars.length; i++) {
+      const s = series[i];
+      if (!s || !Number.isFinite(s[keyU])) continue;
+      const x = barX(i);
+      if (i === 0) ctx.moveTo(x, yOf(s[keyU]));
+      else ctx.lineTo(x, yOf(s[keyU]));
+    }
+    for (let i = bars.length - 1; i >= 0; i--) {
+      const s = series[i];
+      if (!s || !Number.isFinite(s[keyL])) continue;
+      ctx.lineTo(barX(i), yOf(s[keyL]));
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  };
+
+  if (cfg.fillBands) {
+    if (cfg.stDev3) band('upper3', 'lower3', 0.05);
+    if (cfg.stDev2) band('upper2', 'lower2', 0.06);
+    if (cfg.stDev1) band('upper1', 'lower1', 0.08);
+  }
+
+  ctx.strokeStyle = PALETTE.vwap;
+  ctx.lineWidth = cfg.lineWidth || 2;
+  ctx.beginPath();
+  let started = false;
+  for (let i = 0; i < bars.length; i++) {
+    const s = series[i];
+    if (!s || !Number.isFinite(s.vwap)) continue;
+    const x = barX(i);
+    const y = yOf(s.vwap);
+    if (!started) {
+      ctx.moveTo(x, y);
+      started = true;
+    } else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+}
+
+export function drawLevels(ctx, levels, geom, cfg) {
+  if (!cfg.show || !levels) return;
+  const { plotW, yOf } = geom;
+  ctx.font = `10px ${PALETTE.mono}`;
+  for (const lv of levels) {
+    const y = yOf(lv.price);
+    if (y < geom.clipTop || y > geom.clipBottom) continue;
+    ctx.strokeStyle = lv.label.startsWith('p') ? PALETTE.inkFaint : PALETTE.inkDim;
+    ctx.setLineDash(lv.label.includes('POC') ? [] : [4, 4]);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(cfg.extendLeft ? 0 : plotW * 0.55, Math.round(y) + 0.5);
+    ctx.lineTo(plotW, Math.round(y) + 0.5);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    if (cfg.showLabels) {
+      const text = cfg.showPrices ? `${lv.label} ${full(lv.price, 1)}` : lv.label;
+      const wpx = ctx.measureText(text).width + 8;
+      ctx.fillStyle = PALETTE.panel;
+      ctx.fillRect(plotW - wpx - 2, y - 7, wpx, 14);
+      ctx.strokeStyle = PALETTE.line;
+      ctx.strokeRect(plotW - wpx - 1.5, y - 6.5, wpx - 1, 13);
+      ctx.fillStyle = PALETTE.inkDim;
+      ctx.textAlign = 'left';
+      ctx.fillText(text, plotW - wpx + 2, y + 3);
+    }
+  }
+}

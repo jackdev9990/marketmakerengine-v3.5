@@ -1,326 +1,342 @@
-/* Footprint viewer.
+/* Application wiring: state, data, layout, interaction.
  *
- * Layout follows Exocharts' information architecture - price pane with clusters, CVD below,
- * footprint bar statistics at the foot, flat toolbar - because that is the muscle memory we are
- * matching. Palette, type and chrome are ours.
- *
- * Perf shape is the one the plan specifies: the server sends only the visible window, the client
- * draws it. Fills are batched by colour, DPR is capped at 2 (iPhone reports 3, and the third
- * sample is invisible on a grid of small rectangles while costing 2.25x the fill rate), and
- * cluster text is only drawn when a cell is actually big enough to read.
+ * Rendering lives in lib/draw.js and lib/panes.js, the settings tree in lib/settings.js, and the
+ * menus in lib/menu.js. Indicator maths lives in lib/indicators.js, lib/levels.js and
+ * lib/profile.js; those are imported defensively so the chart still runs if one is missing.
  */
 
+import { loadSettings, saveSettings, v, setV, TIMEFRAMES } from './lib/settings.js';
+import { showContextMenu, openSettingsDialog, openSymbolPicker, closeMenus } from './lib/menu.js';
+import {
+  PALETTE, short, full, shadeBasis, drawClusters, drawClusterText, drawCandle, drawPoc,
+  drawStacks, drawSideProfile, drawVwap, drawLevels,
+} from './lib/draw.js';
+import { drawDBars, drawOi, drawNlNs, drawFpbs } from './lib/panes.js';
+
+const opt = async (path) => {
+  try {
+    return await import(path);
+  } catch {
+    return null;
+  }
+};
+const IND = await opt('./lib/indicators.js');
+const LVL = await opt('./lib/levels.js');
+const PRO = await opt('./lib/profile.js');
+
+/* ------------------------------------------------------------------ state */
+
 const S = {
+  settings: loadSettings(),
+  venue: 'bybit',
   symbol: 'BTCUSD',
-  tf: 15,
-  tick: 10,
-  mode: 'bidask',
+  market: 'inverse',
   date: null,
   bars: [],
-  // viewport
-  i0: 0,          // index of leftmost visible bar
-  barW: 84,       // px per bar
+  oi: [],
+  catalogue: [],
+  oiSets: [],
+  i0: 0,
+  barW: 76,
   priceLo: 0,
   priceHi: 0,
+  scaleLock: false,
   hover: null,
-  imbalanceRatio: 2.5,   // read 1:1 from his Exocharts install (imbalancePerc = 250)
-  minStack: 3,           // stackedImbalancesSettings.minStack
-  valueAreaPct: 0.68,
+  loading: false,
+  err: null,
 };
 
 const cv = document.getElementById('chart');
 const ctx = cv.getContext('2d', { alpha: false });
 const $ = (id) => document.getElementById(id);
+const cfg = (path) => v(S.settings, path);
 
-const DPR = () => Math.min(2, window.devicePixelRatio || 1);
-const fmt = (n, d = 0) => n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
-const short = (n) => {
-  const a = Math.abs(n);
-  if (a >= 1e9) return (n / 1e9).toFixed(2) + 'B';
-  if (a >= 1e6) return (n / 1e6).toFixed(2) + 'M';
-  if (a >= 1e3) return (n / 1e3).toFixed(1) + 'k';
-  return Math.round(n).toString();
-};
-const hhmm = (ms) => new Date(ms).toISOString().slice(11, 16);
+const tfMinutes = () => (TIMEFRAMES.find((t) => t.label === cfg('chart.timeframe')) || { minutes: 15 }).minutes;
 
-/* ---------------------------------------------------------------- data */
+/* ------------------------------------------------------------------- data */
 
-async function loadMeta() {
-  const r = await fetch('/api/meta').then((x) => x.json());
-  const ds = r.datasets || [];
-  if (!ds.length) return null;
-  const best = ds.slice().sort((a, b) => (a.last < b.last ? 1 : -1))[0];
-  $('venue').textContent = best.venue;
-  $('sym').textContent = best.symbol;
-  S.symbol = best.symbol;
-  const spread = ds.map((d) => `$${d.tick}/${d.tfMinutes}m ${d.first}..${d.last}`).join('   ');
-  $('src').textContent = spread;
-  return best;
+async function loadSymbols() {
+  const r = await fetch('/api/symbols').then((x) => x.json()).catch(() => null);
+  if (!r) return;
+  S.catalogue = (r.symbols || []).sort((a, b) => b.days - a.days);
+  S.oiSets = r.oi || [];
+  if (S.catalogue.length) {
+    const cur = S.catalogue.find((c) => c.symbol === S.symbol) || S.catalogue[0];
+    S.venue = cur.venue;
+    S.symbol = cur.symbol;
+    S.market = cur.market;
+    if (!S.date) S.date = cur.last;
+  }
+  paintChrome();
 }
 
-async function load() {
-  const q = new URLSearchParams({ symbol: S.symbol, tf: S.tf, tick: S.tick, from: S.date, to: S.date });
-  const r = await fetch('/api/bars?' + q).then((x) => x.json());
+async function loadBars() {
+  if (!S.date) return;
+  S.loading = true;
+  S.err = null;
+  paintChrome();
+  const q = new URLSearchParams({
+    symbol: S.symbol, venue: S.venue, tf: tfMinutes(), tick: cfg('chart.tickSize'),
+    from: S.date, to: S.date,
+  });
+  const r = await fetch('/api/bars?' + q).then((x) => x.json()).catch((e) => ({ error: String(e) }));
+  S.loading = false;
   if (r.error) {
-    $('info').innerHTML = `<span class="muted">${r.error}</span>`;
+    S.err = r.error;
     S.bars = [];
-    draw();
-    return;
+    S.oi = [];
+    paintChrome();
+    return draw();
   }
   S.bars = r.bars;
-  S.i0 = Math.max(0, S.bars.length - Math.floor(innerWidth / S.barW));
+  S.i0 = Math.max(0, S.bars.length - Math.floor((cv.clientWidth - 70) / S.barW));
+  await loadOi();
   fitPrice();
+  paintChrome();
   draw();
 }
 
-/* ------------------------------------------------------------- geometry */
+async function loadOi() {
+  S.oi = [];
+  if (!cfg('oi.show') && !cfg('nlns.show')) return;
+  const market = cfg('oi.source') === 'binance-um' ? 'um' : 'cm';
+  const set = S.oiSets.find((o) => o.market === market);
+  if (!set) return;
+  const q = new URLSearchParams({ market, symbol: set.symbol, tf: tfMinutes(), from: S.date, to: S.date });
+  const r = await fetch('/api/oi?' + q).then((x) => x.json()).catch(() => null);
+  if (!r || !r.bars) return;
+  // align OI buckets to the chart's bars by timestamp
+  const byTs = new Map(r.bars.map((o) => [o.ts, o]));
+  S.oi = S.bars.map((b) => byTs.get(b.timeStart) || null);
+}
+
+/* --------------------------------------------------------------- geometry */
 
 function visible() {
-  const n = Math.max(1, Math.ceil((cv.clientWidth - 64) / S.barW));
+  const n = Math.max(1, Math.ceil((cv.clientWidth - 70) / S.barW));
   return S.bars.slice(S.i0, S.i0 + n);
 }
 
 function fitPrice() {
-  const v = visible();
-  if (!v.length) return;
+  if (S.scaleLock && !cfg('grid.autoPriceScale')) return;
+  const vis = visible();
+  if (!vis.length) return;
   let lo = Infinity;
   let hi = -Infinity;
-  for (const b of v) {
+  for (const b of vis) {
     if (b.low < lo) lo = b.low;
     if (b.high > hi) hi = b.high;
   }
-  const pad = (hi - lo) * 0.08 || S.tick * 4;
+  const pad = (hi - lo) * 0.07 || cfg('chart.tickSize') * 4;
   S.priceLo = lo - pad;
   S.priceHi = hi + pad;
 }
 
-/* Diagonal imbalance, the way footprint charts define it: compare the ask at price P against the
-   bid one tick BELOW. Cells arrive sorted high -> low, so that is index i vs i+1. */
-function marks(bar) {
-  const c = bar.cells;
-  const buy = new Set();
-  const sell = new Set();
-  for (let i = 0; i < c.length - 1; i++) {
-    const ask = c[i].askVol;
-    const bid = c[i + 1].bidVol;
-    if (ask > 0 && (bid === 0 || ask >= S.imbalanceRatio * bid)) buy.add(i);
-    if (bid > 0 && (ask === 0 || bid >= S.imbalanceRatio * ask)) sell.add(i + 1);
+function layout(H) {
+  const panes = [];
+  let used = 0;
+  const add = (id, h) => {
+    panes.push({ id, h });
+    used += h;
+  };
+  if (cfg('dbars.show')) add('dbars', cfg('dbars.height'));
+  if (cfg('oi.show')) add('oi', cfg('oi.height'));
+  if (cfg('nlns.show')) add('nlns', cfg('nlns.height'));
+  if (cfg('fpbs.show')) add('fpbs', cfg('fpbs.rowHeight') * cfg('fpbs.rows').length + 4);
+
+  const priceH = Math.max(120, H - used);
+  const out = { price: { y: 0, h: priceH }, list: [] };
+  let y = priceH;
+  for (const p of panes) {
+    out.list.push({ ...p, y });
+    y += p.h;
   }
-  return { buy, sell };
+  return out;
 }
 
-/* --------------------------------------------------------------- render */
+/* ---------------------------------------------------------------- rendering */
+
+let raf = 0;
+const schedule = () => {
+  if (!raf) raf = requestAnimationFrame(() => { raf = 0; draw(); });
+};
 
 function draw() {
-  const dpr = DPR();
+  const dpr = Math.min(2, devicePixelRatio || 1);
   const W = cv.clientWidth;
   const H = cv.clientHeight;
-  cv.width = Math.round(W * dpr);
-  cv.height = Math.round(H * dpr);
+  if (cv.width !== Math.round(W * dpr)) {
+    cv.width = Math.round(W * dpr);
+    cv.height = Math.round(H * dpr);
+  }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-  const css = getComputedStyle(document.documentElement);
-  const C = (n) => css.getPropertyValue(n).trim();
-
-  ctx.fillStyle = C('--bg');
+  ctx.fillStyle = PALETTE.bg;
   ctx.fillRect(0, 0, W, H);
 
   const bars = visible();
   if (!bars.length) {
-    ctx.fillStyle = C('--ink-faint');
-    ctx.font = '12px ' + C('--mono');
-    ctx.fillText('no bars for this day', 14, 24);
+    ctx.fillStyle = PALETTE.inkFaint;
+    ctx.font = `12px ${PALETTE.mono}`;
+    ctx.fillText(S.err || (S.loading ? 'loading…' : 'no bars for this day'), 16, 28);
     return;
   }
 
-  const AXIS_W = 62;
+  const AXIS_W = 66;
   const plotW = W - AXIS_W;
-  const priceH = Math.round(H * 0.66);
-  const cvdH = Math.round(H * 0.15);
-  const fpbsY = priceH + cvdH;
-  const fpbsH = H - fpbsY;
+  const L = layout(H);
+  const tick = cfg('chart.tickSize');
+  const pad = Math.min(9, S.barW * 0.13);
+  const barWidth = S.barW - pad;
 
-  const y = (p) => priceH - ((p - S.priceLo) / (S.priceHi - S.priceLo)) * priceH;
-  const cellH = Math.max(1, (S.tick / (S.priceHi - S.priceLo)) * priceH);
-  const showText = cellH >= 9 && S.barW >= 58;
+  const yOf = (p) => L.price.h - ((p - S.priceLo) / (S.priceHi - S.priceLo)) * L.price.h;
+  const barX = (i) => i * S.barW + barWidth / 2;
+  const geomBase = { plotW, yOf, barX, barW: S.barW, tick, clipTop: 0, clipBottom: L.price.h };
 
   /* grid + price axis */
-  ctx.strokeStyle = C('--grid');
-  ctx.fillStyle = C('--ink-faint');
-  ctx.font = '10px ' + C('--mono');
+  ctx.font = `10px ${PALETTE.mono}`;
   ctx.textAlign = 'left';
-  ctx.lineWidth = 1;
   const steps = 8;
   for (let k = 0; k <= steps; k++) {
     const p = S.priceLo + ((S.priceHi - S.priceLo) * k) / steps;
-    const yy = Math.round(y(p)) + 0.5;
-    ctx.beginPath();
-    ctx.moveTo(0, yy);
-    ctx.lineTo(plotW, yy);
-    ctx.stroke();
-    ctx.fillText(fmt(p, 1), plotW + 6, yy + 3);
+    const yy = Math.round(yOf(p)) + 0.5;
+    if (cfg('grid.showYGrid')) {
+      ctx.strokeStyle = PALETTE.grid;
+      ctx.beginPath();
+      ctx.moveTo(0, yy);
+      ctx.lineTo(plotW, yy);
+      ctx.stroke();
+    }
+    ctx.fillStyle = PALETTE.inkFaint;
+    ctx.fillText(full(p, 1), plotW + 6, yy + 3);
+  }
+  if (cfg('grid.showXGrid')) {
+    ctx.strokeStyle = PALETTE.grid;
+    for (let i = 0; i < bars.length; i += Math.max(1, Math.round(60 / S.barW) * 4)) {
+      const x = Math.round(i * S.barW) + 0.5;
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, L.price.h);
+      ctx.stroke();
+    }
   }
 
-  /* ---- price pane: candle + clusters ---- */
-  const pad = Math.min(8, S.barW * 0.12);
+  /* right-hand volume profile, drawn under the clusters */
+  if (cfg('profile.show') && PRO?.volumeProfile) {
+    try {
+      const prof = PRO.volumeProfile(bars, { valueAreaPct: cfg('va.vaPerc') / 100, tickSize: tick, mode: 'volume' });
+      drawSideProfile(ctx, prof, geomBase, {
+        widthPct: cfg('profile.widthPct'),
+        mode: cfg('profile.mode'),
+        showPoc: cfg('profile.showPoc'),
+        showVaRays: cfg('profile.showVaRays'),
+        flipSide: cfg('profile.flipSide'),
+      });
+    } catch { /* a bad profile must never take the chart down */ }
+  }
+
+  /* clusters + candles */
+  const basisFor = shadeBasis(bars, cfg('chart.barWidthMode') === 'Fixed volume' ? 'Fixed volume' : 'Adaptive', 0);
+  const dense = cfg('chart.fastMode') && S.barW < cfg('chart.fastModeRatio');
+  const clusterCfg = {
+    clusterMode: cfg('chart.clusterMode'),
+    textMode: dense ? 'None' : cfg('chart.textMode'),
+    candleMode: cfg('chart.candleMode'),
+    showVa: cfg('va.showVa'),
+    outsideVaOpacity: cfg('va.outsideVaOpacity'),
+    showPoc: cfg('va.showPoc'),
+    pocFill: cfg('va.pocFill'),
+    pocBorder: cfg('va.pocBorder'),
+    pocBorderWidth: cfg('va.pocBorderWidth'),
+    pocBorderFullSpan: cfg('va.pocBorderFullSpan'),
+    showImbalanceBoxes: cfg('va.showImbalanceBoxes'),
+    directionCandleThick: cfg('chart.directionCandleThick'),
+    tintSteps: cfg('fpbs.colorGradeSteps'),
+    tintStop: cfg('fpbs.colorGradeStopPct'),
+  };
+
+  const imbOpts = {
+    ratio: cfg('va.imbalancePerc') / 100,
+    minStack: cfg('va.minStack'),
+    ignoreZeros: cfg('va.imbalanceIgnoreZeros'),
+    minVol: cfg('va.minImbalanceVol'),
+  };
+
   bars.forEach((b, k) => {
     const x = k * S.barW;
-    const bw = S.barW - pad;
-    const { buy, sell } = marks(b);
+    const geom = { ...geomBase, x, w: barWidth, cellH: (tick / (S.priceHi - S.priceLo)) * L.price.h };
 
-    // cluster cells
-    const maxCell = b.cells.reduce((m, c) => Math.max(m, c.bidVol + c.askVol), 1);
-    b.cells.forEach((c, ci) => {
-      const cy = y(c.price + S.tick);
-      const h = Math.max(1, y(c.price) - cy);
-      if (cy + h < 0 || cy > priceH) return;
-      const vol = c.bidVol + c.askVol;
-      const intensity = 0.14 + 0.5 * Math.sqrt(vol / maxCell);
+    let marks = null;
+    if (IND?.stackedImbalances) {
+      try { marks = IND.stackedImbalances(b, imbOpts); } catch { marks = null; }
+    }
+    if (!marks) marks = fallbackImbalance(b, imbOpts);
 
-      if (S.mode === 'delta') {
-        ctx.fillStyle = c.delta >= 0 ? C('--buy') : C('--sell');
-        ctx.globalAlpha = intensity;
-        ctx.fillRect(x, cy, bw, h - 0.5);
-      } else if (S.mode === 'volume') {
-        ctx.fillStyle = C('--ink-dim');
-        ctx.globalAlpha = intensity;
-        ctx.fillRect(x, cy, bw, h - 0.5);
-      } else if (S.mode === 'profile') {
-        const w = (vol / maxCell) * bw;
-        ctx.fillStyle = c.delta >= 0 ? C('--buy') : C('--sell');
-        ctx.globalAlpha = 0.55;
-        ctx.fillRect(x, cy, w, h - 0.5);
-      } else {
-        // bid | ask, split down the middle
-        const half = bw / 2;
-        ctx.globalAlpha = 0.16 + 0.45 * Math.sqrt(c.bidVol / maxCell);
-        ctx.fillStyle = C('--sell');
-        ctx.fillRect(x, cy, half, h - 0.5);
-        ctx.globalAlpha = 0.16 + 0.45 * Math.sqrt(c.askVol / maxCell);
-        ctx.fillStyle = C('--buy');
-        ctx.fillRect(x + half, cy, half, h - 0.5);
-      }
-      ctx.globalAlpha = 1;
-
-      // imbalance outline
-      if (buy.has(ci) || sell.has(ci)) {
-        ctx.strokeStyle = buy.has(ci) ? C('--imb-buy') : C('--imb-sell');
-        ctx.lineWidth = 1;
-        ctx.strokeRect(x + 0.5, cy + 0.5, bw - 1, h - 1.5);
-      }
-
-      if (showText) {
-        ctx.font = `${Math.min(11, Math.floor(cellH * 0.72))}px ` + C('--mono');
-        ctx.fillStyle = C('--ink');
-        ctx.globalAlpha = 0.92;
-        if (S.mode === 'bidask') {
-          ctx.textAlign = 'right';
-          ctx.fillText(short(c.bidVol), x + bw / 2 - 3, cy + h - 2);
-          ctx.textAlign = 'left';
-          ctx.fillText(short(c.askVol), x + bw / 2 + 3, cy + h - 2);
-        } else if (S.mode === 'delta') {
-          ctx.textAlign = 'center';
-          ctx.fillText((c.delta >= 0 ? '+' : '') + short(c.delta), x + bw / 2, cy + h - 2);
-        } else {
-          ctx.textAlign = 'center';
-          ctx.fillText(short(vol), x + bw / 2, cy + h - 2);
-        }
-        ctx.globalAlpha = 1;
-      }
-    });
-
-    // POC
-    const pocY = y(b.poc + S.tick);
-    const pocH = Math.max(1, y(b.poc) - pocY);
-    ctx.strokeStyle = C('--poc');
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(x + 0.5, pocY + 0.5, bw - 1, pocH - 1);
-
-    // candle wick + body outline, drawn over the clusters
-    const up = b.close >= b.open;
-    ctx.strokeStyle = up ? C('--buy-hi') : C('--sell-hi');
-    ctx.lineWidth = 1;
-    const cx = Math.round(x + bw / 2) + 0.5;
-    ctx.beginPath();
-    ctx.moveTo(cx, y(b.high));
-    ctx.lineTo(cx, y(b.low));
-    ctx.stroke();
-    const oy = y(b.open);
-    const clz = y(b.close);
-    ctx.strokeRect(x + 0.5, Math.min(oy, clz) + 0.5, bw - 1, Math.max(1, Math.abs(clz - oy)) - 1);
+    if (cfg('va.showVa')) geom.va = valueAreaOf(b);
+    drawClusters(ctx, b, geom, clusterCfg, basisFor);
+    drawPoc(ctx, b, geom, clusterCfg);
+    if (!dense) drawClusterText(ctx, b, geom, clusterCfg, marks);
+    if (cfg('va.showStackedImbalances') && marks.stacks) drawStacks(ctx, marks.stacks, b, geom);
+    drawCandle(ctx, b, geom, clusterCfg);
   });
 
-  /* ---- CVD pane ---- */
-  ctx.strokeStyle = C('--line');
-  ctx.beginPath();
-  ctx.moveTo(0, priceH + 0.5);
-  ctx.lineTo(plotW, priceH + 0.5);
-  ctx.stroke();
+  /* overlays */
+  if (cfg('vwap.show') && IND?.vwap) {
+    try {
+      const anchorMap = {
+        'UTC+00': 'utc-day', Session: 'utc-day', 'Chart day': 'utc-day',
+        'Chart Week': 'utc-week', 'Chart Month': 'utc-month',
+        'Visible Range': 'visible', 'Full data': 'full',
+      };
+      const series = IND.vwap(bars, { anchor: anchorMap[cfg('vwap.anchor')] || 'utc-day', tickSize: tick,
+        mult: [cfg('vwap.stDev1Mult'), cfg('vwap.stDev2Mult'), cfg('vwap.stDev3Mult')] });
+      drawVwap(ctx, series, bars, geomBase, {
+        show: true, lineWidth: cfg('vwap.lineWidth'), fillBands: cfg('vwap.fillBands'),
+        stDev1: cfg('vwap.stDev1'), stDev2: cfg('vwap.stDev2'), stDev3: cfg('vwap.stDev3'),
+      });
+    } catch { /* keep drawing the chart */ }
+  }
 
-  const cvds = bars.map((b) => b.cvdClose);
-  const cLo = Math.min(...cvds);
-  const cHi = Math.max(...cvds);
-  const cy = (v) => priceH + cvdH - ((v - cLo) / ((cHi - cLo) || 1)) * (cvdH - 10) - 5;
-  ctx.strokeStyle = C('--cvd');
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  bars.forEach((b, k) => {
-    const x = k * S.barW + (S.barW - pad) / 2;
-    if (k === 0) ctx.moveTo(x, cy(b.cvdClose));
-    else ctx.lineTo(x, cy(b.cvdClose));
-  });
-  ctx.stroke();
-  ctx.fillStyle = C('--ink-faint');
-  ctx.font = '10px ' + C('--mono');
-  ctx.textAlign = 'left';
-  ctx.fillText('CVD', 6, priceH + 12);
-  ctx.fillText(short(cHi), plotW + 6, priceH + 12);
-  ctx.fillText(short(cLo), plotW + 6, priceH + cvdH - 4);
+  if (cfg('markers.show') && LVL?.periodLevels) {
+    try {
+      const levels = LVL.periodLevels(S.bars, { valueAreaPct: cfg('va.vaPerc') / 100 });
+      drawLevels(ctx, levels, geomBase, {
+        show: true, extendLeft: cfg('markers.extendLeft'),
+        showLabels: cfg('markers.showLabels'), showPrices: cfg('markers.showPrices'),
+      });
+    } catch { /* levels are optional chrome */ }
+  }
 
-  /* ---- footprint bar statistics ---- */
-  ctx.strokeStyle = C('--line');
-  ctx.beginPath();
-  ctx.moveTo(0, fpbsY + 0.5);
-  ctx.lineTo(plotW, fpbsY + 0.5);
-  ctx.stroke();
-
-  const rows = [
-    { label: 'Vol', get: (b) => b.volume, signed: false },
-    { label: 'Delta', get: (b) => b.delta, signed: true },
-    { label: 'CVD', get: (b) => b.cvdClose, signed: true },
-  ];
-  const rowH = fpbsH / rows.length;
-  rows.forEach((row, ri) => {
-    const vals = bars.map(row.get);
-    const mx = Math.max(...vals.map(Math.abs)) || 1;
-    const ry = fpbsY + ri * rowH;
-    bars.forEach((b, k) => {
-      const v = row.get(b);
-      const x = k * S.barW;
-      const t = Math.abs(v) / mx;
-      ctx.globalAlpha = 0.12 + 0.62 * t;
-      ctx.fillStyle = row.signed ? (v >= 0 ? C('--buy') : C('--sell')) : C('--ink-dim');
-      ctx.fillRect(x, ry + 1, S.barW - pad, rowH - 2);
-      ctx.globalAlpha = 1;
-      if (S.barW >= 44) {
-        ctx.fillStyle = C('--ink');
-        ctx.font = '10px ' + C('--mono');
-        ctx.textAlign = 'center';
-        ctx.fillText(short(v), x + (S.barW - pad) / 2, ry + rowH / 2 + 3);
-      }
-    });
-    ctx.fillStyle = C('--ink-faint');
-    ctx.textAlign = 'left';
-    ctx.font = '10px ' + C('--mono');
-    ctx.fillText(row.label, plotW + 6, ry + rowH / 2 + 3);
-  });
+  /* panes */
+  const paneGeom = { plotW, barX, barW: S.barW };
+  for (const pane of L.list) {
+    if (pane.id === 'dbars') {
+      drawDBars(ctx, pane, bars, paneGeom, {
+        mode: cfg('dbars.mode'), showCvdLine: cfg('dbars.showCvdLine'),
+        cvdLineWidth: cfg('dbars.cvdLineWidth'), fillSides: cfg('dbars.fillSides'),
+        fillOpacity: cfg('dbars.fillOpacity'), showDeltaDivergence: cfg('dbars.showDeltaDivergence'),
+        showHistogram: cfg('dbars.mode') === 'Histogram',
+      }, bars.map((b) => b.cvdClose));
+    } else if (pane.id === 'oi') {
+      drawOi(ctx, pane, bars, paneGeom, {
+        source: cfg('oi.source'), candles: cfg('oi.candles'),
+      }, S.oi.slice(S.i0, S.i0 + bars.length));
+    } else if (pane.id === 'nlns') {
+      drawNlNs(ctx, pane, bars, paneGeom, { fillOpacity: cfg('nlns.fillOpacity') },
+        S.oi.slice(S.i0, S.i0 + bars.length));
+    } else if (pane.id === 'fpbs') {
+      drawFpbs(ctx, pane, bars, paneGeom, {
+        rows: cfg('fpbs.rows'), hideZeros: cfg('fpbs.hideZeros'), legendLeft: cfg('fpbs.legendLeft'),
+        colorGradeSteps: cfg('fpbs.colorGradeSteps'), colorGradeStopPct: cfg('fpbs.colorGradeStopPct'),
+      });
+    }
+  }
 
   /* crosshair */
-  if (S.hover != null) {
-    const x = (S.hover - S.i0) * S.barW + (S.barW - pad) / 2;
+  if (cfg('grid.showCrosshair') && S.hover != null) {
+    const x = (S.hover - S.i0) * S.barW + barWidth / 2;
     if (x >= 0 && x <= plotW) {
-      ctx.strokeStyle = C('--ink-faint');
-      ctx.globalAlpha = 0.55;
+      ctx.strokeStyle = PALETTE.inkFaint;
+      ctx.globalAlpha = 0.6;
       ctx.setLineDash([3, 3]);
       ctx.beginPath();
       ctx.moveTo(Math.round(x) + 0.5, 0);
@@ -331,94 +347,275 @@ function draw() {
     }
   }
 
-  drawAxis(bars);
+  if (cfg('grid.showMemoryUsage') && performance.memory) {
+    ctx.fillStyle = PALETTE.inkFaint;
+    ctx.font = `10px ${PALETTE.mono}`;
+    ctx.textAlign = 'right';
+    ctx.fillText(`${(performance.memory.usedJSHeapSize / 1048576).toFixed(0)} MB`, plotW - 6, H - 6);
+  }
+
+  drawTimeAxis(bars);
 }
 
-function drawAxis(bars) {
-  const every = S.barW < 40 ? 8 : S.barW < 70 ? 4 : 2;
-  const parts = bars.filter((_, k) => k % every === 0).map((b) => hhmm(b.timeStart));
-  document.getElementById('axis').textContent = parts.join('   ');
+/** Used when lib/indicators.js is unavailable, so imbalance still renders. */
+function fallbackImbalance(bar, o) {
+  const c = bar.cells;
+  const buy = new Set();
+  const sell = new Set();
+  for (let i = 0; i < c.length - 1; i++) {
+    const ask = c[i].askVol;
+    const bid = c[i + 1].bidVol;
+    if (ask >= o.minVol && (bid === 0 ? !o.ignoreZeros : ask >= o.ratio * bid)) buy.add(i);
+    if (bid >= o.minVol && (ask === 0 ? !o.ignoreZeros : bid >= o.ratio * ask)) sell.add(i + 1);
+  }
+  return { buy, sell, stacks: [] };
 }
 
-function info(b) {
+function valueAreaOf(bar) {
+  const pct = cfg('va.vaPerc') / 100;
+  const cells = bar.cells;
+  if (!cells.length) return null;
+  const target = bar.volume * pct;
+  let idx = cells.findIndex((c) => c.price === bar.poc);
+  if (idx < 0) idx = 0;
+  let lo = idx;
+  let hi = idx;
+  let acc = cells[idx].bidVol + cells[idx].askVol;
+  while (acc < target && (lo > 0 || hi < cells.length - 1)) {
+    const up = lo > 0 ? cells[lo - 1].bidVol + cells[lo - 1].askVol : -1;
+    const dn = hi < cells.length - 1 ? cells[hi + 1].bidVol + cells[hi + 1].askVol : -1;
+    if (up < 0 && dn < 0) break;
+    if (up >= dn) { lo--; acc += up; } else { hi++; acc += dn; }
+  }
+  return { high: cells[lo].price, low: cells[hi].price };
+}
+
+function drawTimeAxis(bars) {
+  const every = S.barW < 34 ? 10 : S.barW < 60 ? 6 : 3;
+  const parts = [];
+  for (let i = 0; i < bars.length; i += every) {
+    parts.push(new Date(bars[i].timeStart).toISOString().slice(11, 16));
+  }
+  $('axis').textContent = parts.join('   ');
+}
+
+/* ------------------------------------------------------------------ chrome */
+
+function paintChrome() {
+  $('symBtn').textContent = `${S.symbol}`;
+  $('venueBtn').textContent = `${S.venue}${S.market ? ' · ' + S.market : ''}`;
+  $('tfBtn').textContent = cfg('chart.timeframe');
+  $('tickVal').textContent = cfg('chart.tickSize');
+  $('clusterBtn').textContent = cfg('chart.clusterMode');
+  $('textBtn').textContent = cfg('chart.textMode');
+  $('dateInput').value = S.date || '';
+  const set = S.catalogue.find((c) => c.symbol === S.symbol && c.venue === S.venue);
+  $('range').textContent = set ? `${set.days} days  ${set.first} → ${set.last}` : '';
+  const oiSet = S.oiSets.find((o) => o.market === (cfg('oi.source') === 'binance-um' ? 'um' : 'cm'));
+  $('oiState').textContent = oiSet ? `OI ${oiSet.days}d` : 'OI none';
+}
+
+function infoRow(b) {
   if (!b) {
     $('info').innerHTML = '<span class="muted">hover a bar</span>';
     return;
   }
-  const cls = (v) => (v >= 0 ? 'pos' : 'neg');
+  const cls = (x) => (x >= 0 ? 'pos' : 'neg');
+  const sn = cfg('chart.shortNumbers');
+  const n = (x) => (sn ? short(x) : full(x));
   $('info').innerHTML = `
-    <span><span class="k">O</span> <b>${fmt(b.open, 1)}</b></span>
-    <span><span class="k">H</span> <b>${fmt(b.high, 1)}</b></span>
-    <span><span class="k">L</span> <b>${fmt(b.low, 1)}</b></span>
-    <span><span class="k">C</span> <b>${fmt(b.close, 1)}</b></span>
-    <span><span class="k">Vol</span> <b>${short(b.volume)}</b></span>
-    <span><span class="k">Delta</span> <b class="${cls(b.delta)}">${(b.delta >= 0 ? '+' : '') + short(b.delta)}</b></span>
-    <span><span class="k">Buys</span> <b class="pos">${short(b.totalAsk)}</b></span>
-    <span><span class="k">Sells</span> <b class="neg">${short(b.totalBid)}</b></span>
-    <span><span class="k">CVD</span> <b class="${cls(b.cvdClose)}">${short(b.cvdClose)}</b></span>
-    <span><span class="k">POC</span> <b>${fmt(b.poc, 1)}</b></span>
-    <span><span class="k">Trades</span> <b>${fmt(b.trades)}</b></span>
-    <span class="muted">${hhmm(b.timeStart)} UTC</span>`;
+    <span><i>O</i><b>${full(b.open, 1)}</b></span>
+    <span><i>H</i><b>${full(b.high, 1)}</b></span>
+    <span><i>L</i><b>${full(b.low, 1)}</b></span>
+    <span><i>C</i><b>${full(b.close, 1)}</b></span>
+    <span><i>Vol</i><b>${n(b.volume)}</b></span>
+    <span><i>D</i><b class="${cls(b.delta)}">${b.delta >= 0 ? '+' : ''}${n(b.delta)}</b></span>
+    <span><i>Buys</i><b class="pos">${n(b.totalAsk)}</b></span>
+    <span><i>Sells</i><b class="neg">${n(b.totalBid)}</b></span>
+    <span><i>CVD</i><b class="${cls(b.cvdClose)}">${n(b.cvdClose)}</b></span>
+    <span><i>POC</i><b>${full(b.poc, 1)}</b></span>
+    <span><i>Trades</i><b>${full(b.trades)}</b></span>
+    <span class="muted">CL: ${cfg('chart.clusterMode')}  TXT: ${cfg('chart.textMode')}</span>
+    <span class="muted">${new Date(b.timeStart).toISOString().slice(0, 16).replace('T', ' ')} UTC</span>`;
 }
 
-/* ------------------------------------------------------------ interaction */
+/* -------------------------------------------------------------- interaction */
 
 let drag = null;
+let scaleDrag = null;
+
+cv.addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  showContextMenu({ x: e.clientX, y: e.clientY }, api);
+});
+
 cv.addEventListener('pointerdown', (e) => {
-  drag = { x: e.clientX, i0: S.i0 };
+  if (e.button !== 0) return;
+  closeMenus();
+  const r = cv.getBoundingClientRect();
+  if (e.clientX - r.left > cv.clientWidth - 66) {
+    scaleDrag = { y: e.clientY, lo: S.priceLo, hi: S.priceHi };
+  } else {
+    drag = { x: e.clientX, i0: S.i0 };
+  }
   cv.setPointerCapture(e.pointerId);
 });
+
 cv.addEventListener('pointermove', (e) => {
   const r = cv.getBoundingClientRect();
+  if (scaleDrag) {
+    const dy = (e.clientY - scaleDrag.y) / 200;
+    const mid = (scaleDrag.lo + scaleDrag.hi) / 2;
+    const half = ((scaleDrag.hi - scaleDrag.lo) / 2) * (1 + dy);
+    if (half > 0) {
+      S.priceLo = mid - half;
+      S.priceHi = mid + half;
+      S.scaleLock = true;
+      schedule();
+    }
+    return;
+  }
   if (drag) {
     const shift = Math.round((drag.x - e.clientX) / S.barW);
-    const next = Math.max(0, Math.min(S.bars.length - 2, drag.i0 + shift));
+    const next = Math.max(0, Math.min(Math.max(0, S.bars.length - 2), drag.i0 + shift));
     if (next !== S.i0) {
       S.i0 = next;
       fitPrice();
-      draw();
+      schedule();
     }
     return;
   }
   const k = Math.floor((e.clientX - r.left) / S.barW);
-  S.hover = S.i0 + k;
-  info(S.bars[S.hover]);
-  draw();
+  const idx = S.i0 + k;
+  if (idx !== S.hover) {
+    S.hover = idx;
+    infoRow(S.bars[idx]);
+    schedule();
+  }
 });
-cv.addEventListener('pointerup', () => { drag = null; });
-cv.addEventListener('pointerleave', () => { drag = null; S.hover = null; info(null); draw(); });
+
+const endDrag = () => { drag = null; scaleDrag = null; };
+cv.addEventListener('pointerup', endDrag);
+cv.addEventListener('pointercancel', endDrag);
+cv.addEventListener('pointerleave', () => {
+  endDrag();
+  S.hover = null;
+  infoRow(null);
+  schedule();
+});
 
 cv.addEventListener('wheel', (e) => {
   e.preventDefault();
-  const f = e.deltaY > 0 ? 0.88 : 1.14;
-  S.barW = Math.max(6, Math.min(320, S.barW * f));
+  const sens = cfg('grid.mouseZoomSensitivity') / 12;
+  let f = e.deltaY > 0 ? 1 - 0.11 * sens : 1 + 0.13 * sens;
+  if (cfg('grid.inverseScrollZoom')) f = 1 / f;
+  const before = S.barW;
+  S.barW = Math.max(4, Math.min(400, S.barW * f));
+  if (cfg('grid.zoomToCursor')) {
+    const r = cv.getBoundingClientRect();
+    const anchor = (e.clientX - r.left) / before;
+    S.i0 = Math.max(0, Math.round(S.i0 + anchor - (e.clientX - r.left) / S.barW));
+  }
   fitPrice();
-  draw();
+  schedule();
 }, { passive: false });
 
-/* controls */
-$('tf').addEventListener('change', (e) => { S.tf = Number(e.target.value); load(); });
-$('mode').addEventListener('change', (e) => { S.mode = e.target.value; draw(); });
-$('date').addEventListener('change', (e) => { S.date = e.target.value; load(); });
-const setTick = (v) => {
-  S.tick = Math.max(1, Math.round(v));
-  $('tick').value = S.tick;
-  load();
-};
-$('tickUp').addEventListener('click', () => setTick(S.tick + (S.tick >= 25 ? 5 : 1)));
-$('tickDown').addEventListener('click', () => setTick(S.tick - (S.tick > 25 ? 5 : 1)));
-$('tick').addEventListener('change', (e) => setTick(Number(e.target.value) || 10));
-addEventListener('resize', () => { fitPrice(); draw(); });
+addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  const k = e.key.toLowerCase();
+  if (k === 'z') { S.scaleLock = false; setV(S.settings, 'grid.autoPriceScale', true); fitPrice(); draw(); }
+  else if (k === 'x') { S.scaleLock = false; fitPrice(); draw(); }
+  else if (k === 'c') { S.scaleLock = !S.scaleLock; }
+  else if (k === 'v') { setV(S.settings, 'grid.zoomToCursor', !cfg('grid.zoomToCursor')); saveSettings(S.settings); }
+  else if (k === 'r' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); loadBars(); }
+  else if (k === 'arrowleft') { S.i0 = Math.max(0, S.i0 - 1); fitPrice(); draw(); }
+  else if (k === 'arrowright') { S.i0 = Math.min(S.bars.length - 1, S.i0 + 1); fitPrice(); draw(); }
+});
 
-(async () => {
-  const meta = await loadMeta();
-  if (!meta) {
-    $('info').innerHTML = '<span class="muted">no data yet - run the backfill</span>';
-    return;
+addEventListener('resize', () => { fitPrice(); schedule(); });
+
+/* ------------------------------------------------------------------- api */
+
+const api = {
+  get settings() { return S.settings; },
+  replaceSettings(next) { S.settings = next; },
+  apply() {
+    paintChrome();
+    loadBars();
+  },
+  openSettings(group) { openSettingsDialog(group, api); },
+  action(name) {
+    if (name === 'resetScale') { S.scaleLock = false; fitPrice(); draw(); }
+    else if (name === 'reload') { loadSymbols().then(loadBars); }
+    else if (name === 'redownloadDay' || name === 'redownloadWeek') {
+      alert('Re-download runs server side. Stop the backfill, delete the day file under\n' +
+        'data/bars/<venue>/<symbol>/<grid>/, then re-run npm run backfill:range for that date.');
+    } else if (name === 'resetSettings') {
+      localStorage.removeItem('orderflow.settings.v1');
+      location.reload();
+    }
+  },
+};
+
+/* toolbar wiring */
+$('symBtn').addEventListener('click', () => {
+  openSymbolPicker(S.catalogue, { venue: S.venue, symbol: S.symbol, market: S.market }, (row) => {
+    S.venue = row.venue;
+    S.symbol = row.symbol;
+    S.market = row.market;
+    S.date = row.last;
+    loadBars();
+  });
+});
+$('venueBtn').addEventListener('click', () => $('symBtn').click());
+
+$('tfBtn').addEventListener('click', (e) => {
+  const menu = document.createElement('div');
+  menu.className = 'ctxmenu compact';
+  for (const t of TIMEFRAMES) {
+    const it = document.createElement('div');
+    it.className = 'ctx-item' + (t.label === cfg('chart.timeframe') ? ' on' : '');
+    it.innerHTML = `<span class="tick">${t.label === cfg('chart.timeframe') ? '&#10003;' : ''}</span><span>${t.label}</span>`;
+    it.addEventListener('click', () => {
+      setV(S.settings, 'chart.timeframe', t.label);
+      saveSettings(S.settings);
+      menu.remove();
+      loadBars();
+    });
+    menu.appendChild(it);
   }
-  S.date = meta.last;
-  $('date').value = S.date;
-  $('date').min = meta.first;
-  $('date').max = meta.last;
-  await load();
-})();
+  document.body.appendChild(menu);
+  const r = e.target.getBoundingClientRect();
+  menu.style.left = r.left + 'px';
+  menu.style.top = r.bottom + 4 + 'px';
+  setTimeout(() => document.addEventListener('click', () => menu.remove(), { once: true }), 0);
+});
+
+const bumpTick = (d) => {
+  const cur = cfg('chart.tickSize');
+  const step = cur >= 100 ? 25 : cur >= 25 ? 5 : 1;
+  setV(S.settings, 'chart.tickSize', Math.max(1, cur + d * step));
+  saveSettings(S.settings);
+  loadBars();
+};
+$('tickUp').addEventListener('click', () => bumpTick(1));
+$('tickDown').addEventListener('click', () => bumpTick(-1));
+
+const cycle = (path, options) => {
+  const cur = cfg(path);
+  const i = options.indexOf(cur);
+  setV(S.settings, path, options[(i + 1) % options.length]);
+  saveSettings(S.settings);
+  paintChrome();
+  draw();
+};
+$('clusterBtn').addEventListener('click', () => cycle('chart.clusterMode', S.settings.chart.fields.clusterMode.options));
+$('textBtn').addEventListener('click', () => cycle('chart.textMode', S.settings.chart.fields.textMode.options));
+$('settingsBtn').addEventListener('click', () => openSettingsDialog('chart', api));
+$('dateInput').addEventListener('change', (e) => { S.date = e.target.value; loadBars(); });
+
+/* ------------------------------------------------------------------- boot */
+
+await loadSymbols();
+await loadBars();
+infoRow(null);

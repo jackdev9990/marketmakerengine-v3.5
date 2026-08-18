@@ -3,65 +3,48 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
 <title>Orderflow</title>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
 
 <header class="bar">
-  <div class="group">
-    <span class="sym" id="sym">BTCUSD</span>
-    <span class="venue" id="venue">bybit</span>
-  </div>
+  <button id="symBtn" class="ctl strong" title="Change symbol">BTCUSD</button>
+  <button id="venueBtn" class="ctl dim" title="Change venue">bybit</button>
 
-  <div class="group">
-    <label class="lbl">TF</label>
-    <select id="tf">
-      <option value="1">1m</option>
-      <option value="5">5m</option>
-      <option value="15" selected>15m</option>
-      <option value="60">1h</option>
-      <option value="240">4h</option>
-    </select>
-  </div>
+  <span class="div"></span>
 
-  <div class="group stepper">
-    <label class="lbl">Tick</label>
-    <button id="tickDown" aria-label="decrease tick">&minus;</button>
-    <input id="tick" value="10" inputmode="numeric">
-    <button id="tickUp" aria-label="increase tick">+</button>
-  </div>
+  <button id="tfBtn" class="ctl" title="Timeframe">15m</button>
 
-  <div class="group">
-    <label class="lbl">Cluster</label>
-    <select id="mode">
-      <option value="bidask" selected>Bid-Ask</option>
-      <option value="delta">Delta</option>
-      <option value="volume">Volume</option>
-      <option value="profile">Profile</option>
-    </select>
-  </div>
+  <span class="stepper">
+    <span class="cap">Tick</span>
+    <button id="tickDown" class="ctl tiny" aria-label="decrease tick">&minus;</button>
+    <span id="tickVal" class="val">10</span>
+    <button id="tickUp" class="ctl tiny" aria-label="increase tick">+</button>
+  </span>
 
-  <div class="group">
-    <label class="lbl">Date</label>
-    <input id="date" type="date">
-  </div>
+  <span class="div"></span>
 
-  <div class="group right">
-    <span class="stat" id="src"></span>
-  </div>
+  <button id="clusterBtn" class="ctl" title="Cluster type (click to cycle)">Delta Ladder Profile</button>
+  <button id="textBtn" class="ctl" title="Cluster text (click to cycle)">Bid-Ask</button>
+  <button id="settingsBtn" class="ctl" title="Chart settings">Settings</button>
+
+  <span class="div"></span>
+
+  <input id="dateInput" type="date" class="ctl date">
+
+  <span class="spacer"></span>
+  <span id="oiState" class="meta"></span>
+  <span id="range" class="meta"></span>
 </header>
 
-<div class="info" id="info">
-  <span class="muted">loading…</span>
-</div>
+<div class="info" id="info"><span class="muted">loading…</span></div>
 
-<main>
-  <canvas id="chart"></canvas>
-</main>
+<main><canvas id="chart"></canvas></main>
 
 <footer class="axis" id="axis"></footer>
 
-<script src="/app.js"></script>
+<script type="module" src="/app.js"></script>
 </body>
 </html>

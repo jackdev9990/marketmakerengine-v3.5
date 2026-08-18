@@ -1,0 +1,276 @@
+/* Indicator panes: delta bars / CVD, open interest, net longs-shorts, and the footprint bar
+ * statistics strip. Each is a self-contained draw over a { y, h } band so panes can be reordered,
+ * resized, collapsed or hidden without touching the others. */
+
+import { PALETTE, short, full } from './draw.js';
+
+function paneFrame(ctx, pane, plotW, label, rightText) {
+  ctx.strokeStyle = PALETTE.line;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, pane.y + 0.5);
+  ctx.lineTo(plotW, pane.y + 0.5);
+  ctx.stroke();
+  ctx.fillStyle = PALETTE.inkFaint;
+  ctx.font = `10px ${PALETTE.mono}`;
+  ctx.textAlign = 'left';
+  ctx.fillText(label, 6, pane.y + 12);
+  if (rightText) ctx.fillText(rightText, plotW + 6, pane.y + 12);
+}
+
+const extent = (vals) => {
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const v of vals) {
+    if (!Number.isFinite(v)) continue;
+    if (v < lo) lo = v;
+    if (v > hi) hi = v;
+  }
+  if (!Number.isFinite(lo)) return [0, 1];
+  if (lo === hi) return [lo - 1, hi + 1];
+  return [lo, hi];
+};
+
+/* ------------------------------------------------------- delta bars + CVD */
+
+export function drawDBars(ctx, pane, bars, geom, cfg, series) {
+  const { plotW, barX, barW } = geom;
+  paneFrame(ctx, pane, plotW, cfg.mode === 'CVD' ? 'CVD' : 'Delta', '');
+
+  const inner = { y: pane.y + 4, h: pane.h - 8 };
+
+  if (cfg.mode === 'Histogram' || cfg.showHistogram) {
+    const [lo, hi] = extent(bars.map((b) => b.delta));
+    const span = Math.max(Math.abs(lo), Math.abs(hi)) || 1;
+    const zero = inner.y + inner.h / 2;
+    ctx.strokeStyle = PALETTE.grid;
+    ctx.beginPath();
+    ctx.moveTo(0, zero + 0.5);
+    ctx.lineTo(plotW, zero + 0.5);
+    ctx.stroke();
+    for (let i = 0; i < bars.length; i++) {
+      const b = bars[i];
+      const h = (Math.abs(b.delta) / span) * (inner.h / 2);
+      ctx.fillStyle = b.delta >= 0 ? PALETTE.buy : PALETTE.sell;
+      ctx.globalAlpha = 0.8;
+      ctx.fillRect(barX(i) - barW / 2 + 1, b.delta >= 0 ? zero - h : zero, barW - 2, h);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  if (cfg.mode === 'CVD' && cfg.showCvdLine) {
+    const vals = series || bars.map((b) => b.cvdClose);
+    const [lo, hi] = extent(vals);
+    const y = (v) => inner.y + inner.h - ((v - lo) / (hi - lo)) * inner.h;
+
+    if (cfg.fillSides) {
+      ctx.globalAlpha = (cfg.fillOpacity ?? 35) / 100;
+      ctx.beginPath();
+      ctx.moveTo(barX(0), y(vals[0]));
+      for (let i = 1; i < vals.length; i++) ctx.lineTo(barX(i), y(vals[i]));
+      ctx.lineTo(barX(vals.length - 1), inner.y + inner.h);
+      ctx.lineTo(barX(0), inner.y + inner.h);
+      ctx.closePath();
+      ctx.fillStyle = vals[vals.length - 1] >= vals[0] ? PALETTE.buy : PALETTE.sell;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+
+    ctx.strokeStyle = PALETTE.cvd;
+    ctx.lineWidth = cfg.cvdLineWidth || 2;
+    ctx.beginPath();
+    for (let i = 0; i < vals.length; i++) {
+      const x = barX(i);
+      if (i === 0) ctx.moveTo(x, y(vals[i]));
+      else ctx.lineTo(x, y(vals[i]));
+    }
+    ctx.stroke();
+
+    ctx.fillStyle = PALETTE.inkFaint;
+    ctx.font = `10px ${PALETTE.mono}`;
+    ctx.textAlign = 'left';
+    ctx.fillText(short(hi), plotW + 6, inner.y + 9);
+    ctx.fillText(short(lo), plotW + 6, inner.y + inner.h - 1);
+  }
+
+  if (cfg.showDeltaDivergence && series && series.divergence) {
+    for (let i = 0; i < bars.length; i++) {
+      const d = series.divergence[i];
+      if (!d) continue;
+      ctx.globalAlpha = 0.18;
+      ctx.fillStyle = d === 'bull' ? PALETTE.buy : PALETTE.sell;
+      ctx.fillRect(barX(i) - barW / 2, pane.y + 1, barW, pane.h - 2);
+      ctx.globalAlpha = 1;
+    }
+  }
+}
+
+/* ------------------------------------------------------------ open interest */
+
+export function drawOi(ctx, pane, bars, geom, cfg, oiBars) {
+  const { plotW, barX, barW } = geom;
+  const label = `OI  ${cfg.source === 'binance-um' ? 'binance USD-M' : 'binance COIN-M'}`;
+  paneFrame(ctx, pane, plotW, label, '');
+
+  if (!oiBars || !oiBars.length) {
+    ctx.fillStyle = PALETTE.inkFaint;
+    ctx.font = `10px ${PALETTE.mono}`;
+    ctx.textAlign = 'left';
+    ctx.fillText('no open interest for this range', 60, pane.y + 12);
+    return;
+  }
+
+  const inner = { y: pane.y + 16, h: pane.h - 20 };
+  const [lo, hi] = extent(oiBars.flatMap((o) => (o ? [o.high, o.low] : [])));
+  const y = (v) => inner.y + inner.h - ((v - lo) / (hi - lo)) * inner.h;
+
+  for (let i = 0; i < oiBars.length; i++) {
+    const o = oiBars[i];
+    if (!o) continue;
+    const x = barX(i);
+    const up = o.close >= o.open;
+    const col = up ? PALETTE.buy : PALETTE.sell;
+    if (cfg.candles) {
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(Math.round(x) + 0.5, y(o.high));
+      ctx.lineTo(Math.round(x) + 0.5, y(o.low));
+      ctx.stroke();
+      const top = Math.min(y(o.open), y(o.close));
+      const h = Math.max(1, Math.abs(y(o.close) - y(o.open)));
+      ctx.fillStyle = col;
+      ctx.globalAlpha = 0.7;
+      ctx.fillRect(x - barW / 2 + 1.5, top, barW - 3, h);
+      ctx.globalAlpha = 1;
+    } else {
+      ctx.strokeStyle = PALETTE.oi;
+      ctx.lineWidth = 1.5;
+      if (i === 0) {
+        ctx.beginPath();
+        ctx.moveTo(x, y(o.close));
+      } else ctx.lineTo(x, y(o.close));
+      if (i === oiBars.length - 1) ctx.stroke();
+    }
+  }
+
+  ctx.fillStyle = PALETTE.inkFaint;
+  ctx.font = `10px ${PALETTE.mono}`;
+  ctx.textAlign = 'left';
+  ctx.fillText(short(hi), plotW + 6, inner.y + 9);
+  ctx.fillText(short(lo), plotW + 6, inner.y + inner.h - 1);
+}
+
+/* ------------------------------------------------------------- net long/short
+ * Exocharts' published rule, which needs OI and therefore cannot come from trades alone:
+ *   price up + OI up = new longs, price down + OI up = new shorts,
+ *   price down + OI down = long covering, price up + OI down = short covering. */
+
+export function drawNlNs(ctx, pane, bars, geom, cfg, oiBars) {
+  const { plotW, barX, barW } = geom;
+  paneFrame(ctx, pane, plotW, 'NL / NS', '');
+
+  if (!oiBars || !oiBars.length) {
+    ctx.fillStyle = PALETTE.inkFaint;
+    ctx.font = `10px ${PALETTE.mono}`;
+    ctx.fillText('needs open interest', 60, pane.y + 12);
+    return;
+  }
+
+  const inner = { y: pane.y + 16, h: pane.h - 20 };
+  const flows = bars.map((b, i) => {
+    const o = oiBars[i];
+    const prev = oiBars[i - 1];
+    if (!o || !prev) return 0;
+    const dOi = o.close - prev.close;
+    const dP = b.close - b.open;
+    if (dOi === 0 || dP === 0) return 0;
+    return dP > 0 ? dOi : -dOi; // positive = long-side pressure
+  });
+  const span = Math.max(...flows.map(Math.abs), 1);
+  const zero = inner.y + inner.h / 2;
+
+  ctx.strokeStyle = PALETTE.grid;
+  ctx.beginPath();
+  ctx.moveTo(0, zero + 0.5);
+  ctx.lineTo(plotW, zero + 0.5);
+  ctx.stroke();
+
+  for (let i = 0; i < flows.length; i++) {
+    const f = flows[i];
+    if (!f) continue;
+    const h = (Math.abs(f) / span) * (inner.h / 2);
+    ctx.fillStyle = f > 0 ? PALETTE.nl : PALETTE.ns;
+    ctx.globalAlpha = (cfg.fillOpacity ?? 40) / 100 + 0.35;
+    ctx.fillRect(barX(i) - barW / 2 + 1, f > 0 ? zero - h : zero, barW - 2, h);
+  }
+  ctx.globalAlpha = 1;
+}
+
+/* -------------------------------------------------- footprint bar statistics */
+
+const ROW_GETTERS = {
+  Volume: (b) => b.volume,
+  Delta: (b) => b.delta,
+  CVD: (b) => b.cvdClose,
+  POC: (b) => b.poc,
+  'High-Low': (b) => b.high - b.low,
+  Time: (b) => b.timeStart,
+  Trades: (b) => b.trades,
+};
+const SIGNED = new Set(['Delta', 'CVD']);
+
+export function drawFpbs(ctx, pane, bars, geom, cfg) {
+  const { plotW, barX, barW } = geom;
+  ctx.strokeStyle = PALETTE.line;
+  ctx.beginPath();
+  ctx.moveTo(0, pane.y + 0.5);
+  ctx.lineTo(plotW, pane.y + 0.5);
+  ctx.stroke();
+
+  const rows = cfg.rows.filter((r) => ROW_GETTERS[r]);
+  if (!rows.length) return;
+  const rowH = pane.h / rows.length;
+  const steps = cfg.colorGradeSteps ?? 20;
+  const stop = (cfg.colorGradeStopPct ?? 90) / 100;
+
+  rows.forEach((name, ri) => {
+    const get = ROW_GETTERS[name];
+    const vals = bars.map(get);
+    const mx = Math.max(...vals.map((v) => Math.abs(v - (name === 'Time' ? vals[0] : 0))), 1);
+    const y = pane.y + ri * rowH;
+    const signed = SIGNED.has(name);
+
+    for (let i = 0; i < bars.length; i++) {
+      const v = vals[i];
+      if (cfg.hideZeros && !v) continue;
+      const x = barX(i) - barW / 2;
+      const raw = name === 'Time' ? 0.25 : Math.abs(v) / mx;
+      const q = steps > 1 ? Math.round(clamp01(raw) * stop * (steps - 1)) / (steps - 1) : clamp01(raw);
+      ctx.globalAlpha = 0.1 + 0.7 * q;
+      ctx.fillStyle = signed ? (v >= 0 ? PALETTE.buy : PALETTE.sell) : PALETTE.inkDim;
+      ctx.fillRect(x + 0.5, y + 1, barW - 1, rowH - 2);
+      ctx.globalAlpha = 1;
+
+      if (barW >= 40) {
+        ctx.fillStyle = PALETTE.ink;
+        ctx.font = `10px ${PALETTE.mono}`;
+        ctx.textAlign = 'center';
+        const txt =
+          name === 'Time'
+            ? new Date(v).toISOString().slice(11, 16)
+            : name === 'POC'
+              ? full(v, 0)
+              : short(v);
+        ctx.fillText(txt, barX(i), y + rowH / 2 + 3);
+      }
+    }
+
+    ctx.fillStyle = PALETTE.inkFaint;
+    ctx.font = `10px ${PALETTE.mono}`;
+    ctx.textAlign = cfg.legendLeft ? 'right' : 'left';
+    ctx.fillText(name, cfg.legendLeft ? -6 : plotW + 6, y + rowH / 2 + 3);
+  });
+}
+
+const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
