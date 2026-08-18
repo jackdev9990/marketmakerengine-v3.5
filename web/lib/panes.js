@@ -63,8 +63,29 @@ export function drawDBars(ctx, pane, bars, geom, cfg, series) {
   }
 
   if (cfg.mode === 'CVD' && cfg.showCvdLine) {
-    const vals = series || bars.map((b) => b.cvdClose);
-    const [lo, hi] = extent(vals);
+    // CVD type decides the origin: Full data keeps the server's running sum, Visible range
+    // restarts at the left edge of the window, Session restarts at each UTC midnight.
+    let vals;
+    if (cfg.cvdType === 'Visible range') {
+      let run = 0;
+      vals = bars.map((b) => (run += b.delta));
+    } else if (cfg.cvdType === 'Session') {
+      let run = 0;
+      let day = null;
+      vals = bars.map((b) => {
+        const d = Math.floor((b.timeStart - (cfg.sessionOffsetMs || 0)) / 86_400_000);
+        if (d !== day) { day = d; run = 0; }
+        return (run += b.delta);
+      });
+    } else {
+      vals = series || bars.map((b) => b.cvdClose);
+    }
+    let [lo, hi] = extent(vals);
+    if (cfg.cvdFullHeight) {
+      const m = Math.max(Math.abs(lo), Math.abs(hi));
+      lo = -m;
+      hi = m;
+    }
     const y = (v) => inner.y + inner.h - ((v - lo) / (hi - lo)) * inner.h;
 
     if (cfg.fillSides) {
@@ -183,6 +204,49 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars) {
     }
   }
 
+  if (cfg.textType && cfg.textType !== 'None' && barW >= 34) {
+    ctx.font = `9px ${PALETTE.mono}`;
+    ctx.textAlign = 'center';
+    for (let i = 1; i < oiBars.length; i++) {
+      const o = oiBars[i];
+      const prev = oiBars[i - 1];
+      if (!o || !prev) continue;
+      const d = o.close - prev.close;
+      let txt;
+      if (cfg.textType === 'OI Close') txt = short(o.close);
+      else if (cfg.textType === 'OI Delta') txt = (d >= 0 ? '+' : '') + short(d);
+      else txt = (d >= 0 ? '+' : '') + (prev.close ? ((d / prev.close) * 100).toFixed(2) : '0') + '%';
+      ctx.fillStyle = d >= 0 ? PALETTE.buy : PALETTE.sell;
+      ctx.fillText(txt, barX(i), y(o.close) - 4);
+    }
+  }
+
+  if (cfg.zigZag) {
+    const minPct = (cfg.zigZagMinPct ?? 0.5) / 100;
+    const pts = [];
+    let anchor = null;
+    let dir = 0;
+    for (let i = 0; i < oiBars.length; i++) {
+      const o = oiBars[i];
+      if (!o) continue;
+      if (!anchor) { anchor = { i, v: o.close }; pts.push(anchor); continue; }
+      const change = (o.close - anchor.v) / (anchor.v || 1);
+      const d = Math.sign(change);
+      if (Math.abs(change) >= minPct) {
+        if (d === dir) { pts[pts.length - 1] = { i, v: o.close }; }
+        else { pts.push({ i, v: o.close }); dir = d; }
+        anchor = { i, v: o.close };
+      }
+    }
+    if (pts.length > 1) {
+      ctx.strokeStyle = PALETTE.poc;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      pts.forEach((pt, i) => (i ? ctx.lineTo(barX(pt.i), y(pt.v)) : ctx.moveTo(barX(pt.i), y(pt.v))));
+      ctx.stroke();
+    }
+  }
+
   ctx.fillStyle = PALETTE.inkFaint;
   ctx.font = `10px ${PALETTE.mono}`;
   ctx.textAlign = 'left';
@@ -235,6 +299,18 @@ export function drawNlNs(ctx, pane, bars, geom, cfg, oiBars) {
     ctx.fillRect(barX(i) - w / 2, f > 0 ? zero - h : zero, w, h);
   }
   ctx.globalAlpha = 1;
+
+  if (cfg.showPricePushingSide) {
+    // a tick above or below the axis showing which side price moved, independent of OI
+    for (let i = 0; i < bars.length; i++) {
+      const dP = bars[i].close - bars[i].open;
+      if (!dP) continue;
+      ctx.fillStyle = dP > 0 ? PALETTE.buyHi : PALETTE.sellHi;
+      ctx.globalAlpha = 0.8;
+      ctx.fillRect(barX(i) - 1, dP > 0 ? zero - 4 : zero + 1, 2, 3);
+    }
+    ctx.globalAlpha = 1;
+  }
 }
 
 /* -------------------------------------------------- footprint bar statistics */
@@ -296,10 +372,16 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
       }
     }
 
-    ctx.fillStyle = PALETTE.inkFaint;
     ctx.font = `10px ${PALETTE.mono}`;
     ctx.textAlign = cfg.legendLeft ? 'right' : 'left';
-    ctx.fillText(name, cfg.legendLeft ? -6 : plotW + 6, y + rowH / 2 + 3);
+    const lx = cfg.legendLeft ? -6 : plotW + 6;
+    if (cfg.showTitleBackground) {
+      const tw = ctx.measureText(name).width + 8;
+      ctx.fillStyle = PALETTE.panel2;
+      ctx.fillRect(cfg.legendLeft ? lx - tw : lx - 4, y + 1, tw, rowH - 2);
+    }
+    ctx.fillStyle = PALETTE.inkDim;
+    ctx.fillText(name, lx, y + rowH / 2 + 3);
   });
 }
 

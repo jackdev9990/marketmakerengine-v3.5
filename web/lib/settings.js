@@ -62,10 +62,25 @@ export const VWAP_ANCHORS = [
   'Full data',
 ];
 
+/** Session day boundaries as an offset in hours from UTC midnight. */
+export const SESSIONS = {
+  'Default UTC': 0,
+  Crypto: 0,
+  'Tokyo TSE': 0,
+  'Hong Kong HKEX': 2,
+  'London LSE': 7,
+  'NASDAQ USA': 13.5,
+  'CME USA': 13.5,
+};
+
 export const FPBS_ROW_TYPES = ['Volume', 'Delta', 'CVD', 'POC', 'High-Low', 'Time', 'Trades'];
 
 /** field kinds the dialog knows how to render */
 const bool = (label, value, help) => ({ kind: 'bool', label, value, help });
+/** A control that exists in Exocharts but cannot act on precomputed bars. Shown, explained, and
+ *  disabled - which is more useful than hiding it or leaving it silently inert. */
+const blocked = (label, value, why) => ({ kind: 'bool', label, value, help: why, disabled: true });
+const blockedNum = (label, value, why) => ({ kind: 'num', label, value, min: 0, help: why, disabled: true });
 const num = (label, value, min, max, step, help) => ({ kind: 'num', label, value, min, max, step, help });
 const pick = (label, value, options, help) => ({ kind: 'pick', label, value, options, help });
 const color = (label, value) => ({ kind: 'color', label, value });
@@ -263,14 +278,16 @@ export function defaults() {
     data: {
       title: 'Data source',
       fields: {
-        filterSmallTrades: bool('Filter small trades', false),
-        excludeSmallerOrEqual: num('Exclude trades <=', 0, 0, 1e9, 1),
-        filterLargeTrades: bool('Filter large trades', false),
-        excludeLargerOrEqual: num('Exclude trades >=', 0, 0, 1e12, 1),
-        syntheticVolume: bool('Use synthetic volume', false, 'Inverse: Volume/Price -> base coin'),
-        session: pick('Session', 'Default UTC', [
-          'Default UTC', 'Crypto', 'Tokyo TSE', 'Hong Kong HKEX', 'London LSE', 'NASDAQ USA', 'CME USA',
-        ]),
+        syntheticVolume: bool('Use synthetic volume', false,
+          'Inverse contracts: divide size by price to show base coin instead of USD contracts'),
+        session: pick('Session', 'Default UTC', Object.keys(SESSIONS),
+          'Sets the day boundary used by session CVD and TPO splits'),
+        filterSmallTrades: blocked('Filter small trades', false,
+          'Trade filters change how bars are AGGREGATED, so they cannot be applied to precomputed ' +
+          'bars. Re-run the backfill with the filter to use this.'),
+        excludeSmallerOrEqual: blockedNum('Exclude trades <=', 0, 'Requires a re-aggregation pass'),
+        filterLargeTrades: blocked('Filter large trades', false, 'Requires a re-aggregation pass'),
+        excludeLargerOrEqual: blockedNum('Exclude trades >=', 0, 'Requires a re-aggregation pass'),
       },
     },
   };

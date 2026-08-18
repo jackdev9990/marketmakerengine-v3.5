@@ -18,7 +18,8 @@
     "verify:bar": "tsx src/cli/verify-bar.ts",
     "serve": "tsx src/server/index.ts",
     "backfill:oi": "tsx src/cli/backfill-oi.ts",
-    "catalogue": "tsx src/cli/catalogue.ts"
+    "catalogue": "tsx src/cli/catalogue.ts",
+    "audit:settings": "node tools/audit-settings.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

@@ -152,19 +152,38 @@ import type { Venue } from './types.js';
  * api.exchange.coinbase.com is measurably too aggressive; 5 / 3 is the clean setting.
  *
  * This file does not depend on that: the REST reader is a cursor chain, so it is serial by
- * construction (page N+1's cursor comes from page N), and MIN_REQUEST_GAP_MS floors the spacing
- * at 5 req/s. Observed latency was p50 ~260ms, p95 ~600ms.
+ * construction (page N+1's cursor comes from page N), and MIN_REQUEST_GAP_MS caps it at 5 req/s
+ * on top. At observed latency (p50 ~260ms, p95 ~600ms) that cap is not the binding constraint -
+ * serialization already holds the rate near 2.9 req/s. The cap exists for the case where Coinbase
+ * answers fast: one burst measured p50 107ms, which serially would be ~9 req/s and would throttle.
  *
- * THROUGHPUT, measured on BTC-USD:
- *   760,438 trades in the trailing 24h    = 761 requests/day @ 1000 rows
- *   ~4,800 trades/s clean                 = ~2.5 MINUTES per day
- *   209,249,953 trades in trailing 365d   = 209,250 requests = ~11.6 HOURS per year
- *   1,072,542,548 trades since 2014-12-01 = 1,072,543 requests = ~2.5 DAYS for all history
- * (Older years are far cheaper - volume grew ~10x; 2015-2016 days are minutes for a whole month.)
+ * THROUGHPUT. Two different numbers, and the honest one for this file is the second:
+ *
+ *   (a) protocol ceiling, 5 req/s with concurrency 3   ~4,800 trades/s
+ *   (b) WHAT THIS FILE ACTUALLY DOES, measured         ~2,858 trades/s  (2.86 req/s)
+ *
+ * (b) is lower because the reader is a cursor chain: page N+1's `after` comes from page N, so it
+ * cannot be parallelised and the rate is 1/(latency + handling) ~= 350ms per page. Reaching (a)
+ * needs concurrency, which is only available ACROSS products or days, not within one range scan.
+ * Measured end to end by reading 60,000 consecutive BTC-USD trades: 21.0s, 2,858 trades/s.
+ *
+ * At (b), on BTC-USD volume as of 2026-08:
+ *   760,438 trades in the trailing 24h    =     761 requests  =  ~4.4 MINUTES per day
+ *   209,249,953 trades in trailing 365d   = 209,250 requests  = ~20.3 HOURS   per year
+ *   1,072,542,548 trades since 2014-12-01 = 1.07M   requests  =  ~4.3 DAYS    for all history
+ * (Older years are far cheaper - volume grew ~10x. Measured: 2015-06-15 is 15,776 trades / 21s,
+ * 2016-01-15 is 42,696 trades / 38s, so a whole month of 2015 costs less than a day of 2026.)
  *
  * For scale: Bybit publishes one gzip CSV per day, so a Bybit day is 1 request and a Bybit YEAR
- * is 365. Coinbase costs 761 requests for a single day - roughly 760x more requests per day, and
- * a year takes ~12 hours instead of ~20 minutes. That gap is why section 3 matters.
+ * is 365 requests. Coinbase costs 761 requests for a SINGLE day - ~760x more requests per day,
+ * and a year takes ~20 hours instead of ~20 minutes. That gap is why section 3 matters.
+ *
+ * VERIFIED COMPLETE, not just fast. Because trade_id is dense, a correct day read must return
+ * exactly (first id of the next day - first id of this day) trades. Measured:
+ *   2015-06-15  ids 2180435..2196210  expected 15,776  got 15,776  0 dupes  0 out-of-window
+ *   2016-01-15  ids 6100966..6143661  expected 42,696  got 42,696  0 dupes  0 out-of-window
+ * Sanity on direction: 2016-01-15 (a hard down day) came out delta -5,698, i.e. net selling,
+ * which is a third independent confirmation that the inversion in section 1 is the right way up.
  *
  * ============================================================================================
  * 6. WEBSOCKET - wss://ws-feed.exchange.coinbase.com
@@ -517,11 +536,11 @@ export const coinbase: Venue = {
    * Stream one UTC day.
    *
    * HONEST COST WARNING. This is not comparable to a bulk archive and should not be used as if it
-   * were. A Bybit day is ONE request against a gzip CSV. A Coinbase day is a seek (~30 requests)
-   * plus ~761 paged requests for current BTC-USD volume - about 2.5 minutes per day at the
-   * measured-clean 5 req/s, versus seconds for Bybit. Backfilling one year is ~11.6 hours of
-   * continuous polite requests; all history since 2014 is ~2.5 days. Older years are much cheaper
-   * because volume was 10x lower, but the shape of the cost does not change.
+   * were. A Bybit day is ONE request against a gzip CSV, done in seconds. A Coinbase day is a
+   * ~30-request binary-search seek plus ~761 paged requests at current BTC-USD volume, which
+   * measured ~4.4 MINUTES per day. Backfilling one year is ~20 hours of continuous polite
+   * requests; all history since 2014 is ~4.3 days. Older years are much cheaper because volume
+   * was ~10x lower (2015-06-15 took 21s), but the shape of the cost does not change.
    *
    * If Coinbase history is ever needed at scale, buy the SFTP archive in section 3 and repoint
    * this method - do not scale this up.
@@ -622,6 +641,14 @@ export interface TailHandle {
  *   - If that hole exceeds MAX_GAP_FILL_TRADES the tape is reported incomplete via a
  *     'gap-dropped' status. Silently carrying on would leave the consumer believing it has a
  *     complete tape when it does not.
+ *
+ * VERIFIED. Live: 60s on BTC-USD produced 681 trades, 0 malformed, 0 spurious gap events, and
+ * every one of the 681 cross-checked against the same trades re-read over REST - 0 side, price or
+ * timestamp mismatches, so the WS and REST paths normalize identically (same inversion, both).
+ * Failure paths were then driven deterministically through a stub socket carrying real trade_ids:
+ * `last_match` emitted once, duplicate id ignored, older id ignored, a 5-id hole detected and
+ * REST-filled with exactly the 5 missing trades replayed in ascending order, a heartbeat-only gap
+ * detected and filled while no match arrived, and a socket close followed by reconnect.
  */
 export function tailTrades(opts: TailOptions): TailHandle {
   const { productIds, onTrade, onStatus, fillGaps = true, signal } = opts;

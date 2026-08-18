@@ -6,11 +6,11 @@
  * still runs if one of them is missing.
  */
 
-import { loadSettings, saveSettings, v, setV, TIMEFRAMES } from './lib/settings.js';
+import { loadSettings, saveSettings, v, setV, TIMEFRAMES, SESSIONS } from './lib/settings.js';
 import { showContextMenu, openSettingsDialog, openSymbolPicker, closeMenus } from './lib/menu.js';
 import {
   PALETTE, short, full, shadeBasis, drawClusters, drawClusterText, drawCandle, drawPoc,
-  drawStacks, drawSideProfile, drawVwap, drawLevels, drawTpo,
+  drawStacks, drawSideProfile, drawVwap, drawLevels, drawTpo, drawVaLines, nakedPocs, drawNakedPocs,
 } from './lib/draw.js';
 import { drawDBars, drawOi, drawNlNs, drawFpbs } from './lib/panes.js';
 import { loadTabs, saveTabs, renderTabs } from './lib/tabs.js';
@@ -188,6 +188,7 @@ async function loadBars(extraDaysBack = 0) {
     return draw();
   }
   S.bars = r.bars;
+  if (cfg('data.syntheticVolume')) applySyntheticVolume(S.bars);
   if (S.autofit && !S.loadingMore) {
     const H = cv.clientHeight || 700;
     const priceH = Math.max(140, H - TIME_H - paneHeight());
@@ -214,6 +215,36 @@ async function loadOi() {
   const byTs = new Map(r.bars.map((o) => [o.ts, o]));
   S.oi = S.bars.map((b) => byTs.get(b.timeStart) || null);
 }
+
+/**
+ * Synthetic volume, Exocharts' `Volume/Price` mode for inverse contracts: size is USD contracts,
+ * so dividing by price converts to base coin. Done per price level rather than per bar, because
+ * dividing a bar total by its close is wrong whenever the bar has range.
+ */
+function applySyntheticVolume(bars) {
+  for (const b of bars) {
+    let bid = 0;
+    let ask = 0;
+    for (const c of b.cells) {
+      const p = c.price + cfg('chart.tickSize') / 2;
+      if (!p) continue;
+      c.bidVol /= p;
+      c.askVol /= p;
+      c.delta = c.askVol - c.bidVol;
+      bid += c.bidVol;
+      ask += c.askVol;
+    }
+    b.totalBid = bid;
+    b.totalAsk = ask;
+    b.delta = ask - bid;
+    b.volume = bid + ask;
+  }
+  let run = 0;
+  for (const b of bars) b.cvdClose = (run += b.delta);
+}
+
+/** Session-aware day boundary, in ms, for session CVD and TPO splits. */
+const sessionOffsetMs = () => (SESSIONS[cfg('data.session')] ?? 0) * 3_600_000;
 
 /* ----------------------------------------------------------------- layout */
 
@@ -326,7 +357,7 @@ function draw() {
       drawSideProfile(ctx, prof, { ...geomBase, gutterX: barsW, gutterW: profW }, {
         widthPct: cfg('profile.widthPct'), mode: cfg('profile.mode'),
         showPoc: cfg('profile.showPoc'), showVaRays: cfg('profile.showVaRays'),
-        flipSide: cfg('profile.flipSide'),
+        flipSide: cfg('profile.flipSide'), showValues: cfg('profile.showValues'),
       });
     } catch { /* never let an indicator take the chart down */ }
   }
@@ -336,6 +367,8 @@ function draw() {
     try {
       drawTpo(ctx, PRO.tpo(bars, {
         periodMs: cfg('tpo.periodMinutes') * 60_000,
+        sessionKind: cfg('tpo.splitBy'),
+        sessionOffsetMs: sessionOffsetMs(),
         tickSize: tick,
         valueAreaPct: cfg('tpo.vaPerc') / 100,
         ibCandles: cfg('tpo.ibCandles'),
@@ -343,13 +376,15 @@ function draw() {
         showLetters: cfg('tpo.showLetters'),
         minBarHeightForLetters: cfg('tpo.minBarHeightForLetters'),
         showInitialBalance: cfg('tpo.showInitialBalance'),
+        showSinglePrints: cfg('tpo.showSinglePrints'),
+        showPoorHighLow: cfg('tpo.showPoorHighLow'),
         letterWidth: 7 * cfg('tpo.widthMultiplier'),
       });
     } catch { /* optional overlay */ }
   }
 
   /* ---- clusters, POC, text, candles ---- */
-  const basisFor = shadeBasis(bars, 'Adaptive', 0);
+  const basisFor = shadeBasis(bars, cfg('chart.barWidthMode'), cfg('chart.barWidthSensitivity') * 1e5);
   const dense = cfg('chart.fastMode') && bw < cfg('chart.fastModeRatio');
   const cellH = (tick / (S.vp.priceHi - S.vp.priceLo)) * L.price.h;
   const cc = {
@@ -367,6 +402,9 @@ function draw() {
     directionCandleThick: cfg('chart.directionCandleThick'),
     tintSteps: cfg('fpbs.colorGradeSteps'),
     tintStop: cfg('fpbs.colorGradeStopPct'),
+    showZeroClusters: cfg('chart.showZeroClusters'),
+    vaLines: cfg('va.vaLines'),
+    deltaShadeByDelta: cfg('chart.scaleClusterByLowerBound'),
   };
   const imbOpts = {
     ratio: cfg('va.imbalancePerc') / 100,
@@ -389,12 +427,22 @@ function draw() {
       drawClusters(ctx, b, geom, cc, basisFor);
       drawCandle(ctx, b, geom, cc);
       drawPoc(ctx, b, geom, cc);
+      drawVaLines(ctx, geom, cc);
       if (!dense) drawClusterText(ctx, b, geom, cc, marks);
       if (cfg('va.showStackedImbalances') && marks.stacks?.length) drawStacks(ctx, marks.stacks, b, geom);
     } else {
       drawCandle(ctx, b, geom, cc);
     }
   });
+
+  if (cfg('va.showNakedPoc')) {
+    drawNakedPocs(
+      ctx,
+      nakedPocs(bars, cfg('va.nakedPocLookBack'), cfg('va.nakedPocLookForward')),
+      bars,
+      { ...geomBase, barsW },
+    );
+  }
 
   /* ---- overlays ---- */
   if (cfg('vwap.show') && IND.vwap) {
@@ -408,8 +456,9 @@ function draw() {
         anchor: map[cfg('vwap.anchor')] || 'utc-day', tickSize: tick,
         mult: [cfg('vwap.stDev1Mult'), cfg('vwap.stDev2Mult'), cfg('vwap.stDev3Mult')],
       });
-      drawVwap(ctx, series, bars, geomBase, {
+      drawVwap(ctx, series, bars, { ...geomBase, barsW }, {
         show: true, lineWidth: cfg('vwap.lineWidth'), fillBands: cfg('vwap.fillBands'),
+        showNaked: cfg('vwap.showNaked'),
         stDev1: cfg('vwap.stDev1'), stDev2: cfg('vwap.stDev2'), stDev3: cfg('vwap.stDev3'),
       });
     } catch { /* optional */ }
@@ -417,7 +466,21 @@ function draw() {
 
   if (cfg('markers.show') && LVL.periodLevels) {
     try {
-      drawLevels(ctx, LVL.periodLevels(S.bars, { valueAreaPct: cfg('va.vaPerc') / 100 }), geomBase, {
+      const WANT = {
+        dOpen: cfg('markers.dayOpen'), dHigh: cfg('markers.dayHigh'), dLow: cfg('markers.dayLow'),
+        dPOC: cfg('markers.dayPoc'), dVAH: cfg('markers.dayVah'), dVAL: cfg('markers.dayVal'),
+        dEQ: cfg('markers.dayOpen'),
+      };
+      const levels = LVL.periodLevels(S.bars, { valueAreaPct: cfg('va.vaPerc') / 100 })
+        .filter((l) => {
+          if (l.label.startsWith('pd')) return cfg('markers.prevDay');
+          if (l.label.startsWith('pw')) return cfg('markers.prevWeek');
+          if (l.label.startsWith('w')) return cfg('markers.week');
+          return WANT[l.label] !== false;
+        });
+      const dTick = tick * Math.max(1, cfg('markers.dailyTick'));
+      for (const l of levels) l.price = Math.round(l.price / dTick) * dTick;
+      drawLevels(ctx, levels, geomBase, {
         show: true, extendLeft: cfg('markers.extendLeft'),
         showLabels: cfg('markers.showLabels'), showPrices: cfg('markers.showPrices'),
       });
@@ -447,22 +510,48 @@ function draw() {
     if (pane.id === 'dbars') {
       drawDBars(ctx, pane, bars, pg, {
         mode: cfg('dbars.mode'), showCvdLine: cfg('dbars.showCvdLine'),
+        cvdType: cfg('dbars.cvdType'), cvdFullHeight: cfg('dbars.cvdFullHeight'),
+        sessionOffsetMs: sessionOffsetMs(),
         cvdLineWidth: cfg('dbars.cvdLineWidth'), fillSides: cfg('dbars.fillSides'),
         fillOpacity: cfg('dbars.fillOpacity'), showDeltaDivergence: cfg('dbars.showDeltaDivergence'),
         showHistogram: cfg('dbars.mode') === 'Histogram',
       }, bars.map((b) => b.cvdClose));
     } else if (pane.id === 'oi') {
-      drawOi(ctx, pane, bars, pg, { source: cfg('oi.source'), candles: cfg('oi.candles') },
+      drawOi(ctx, pane, bars, pg, {
+        source: cfg('oi.source'), candles: cfg('oi.candles'), textType: cfg('oi.textType'),
+        zigZag: cfg('oi.zigZag'), zigZagMinPct: cfg('oi.zigZagMinPct'),
+      },
         S.oi.slice(view.from, view.to + 1));
     } else if (pane.id === 'nlns') {
-      drawNlNs(ctx, pane, bars, pg, { fillOpacity: cfg('nlns.fillOpacity') },
+      drawNlNs(ctx, pane, bars, pg, {
+        fillOpacity: cfg('nlns.fillOpacity'), showPricePushingSide: cfg('nlns.showPricePushingSide'),
+      },
         S.oi.slice(view.from, view.to + 1));
     } else if (pane.id === 'fpbs') {
       drawFpbs(ctx, pane, bars, pg, {
         rows: cfg('fpbs.rows'), hideZeros: cfg('fpbs.hideZeros'), legendLeft: cfg('fpbs.legendLeft'),
         colorGradeSteps: cfg('fpbs.colorGradeSteps'), colorGradeStopPct: cfg('fpbs.colorGradeStopPct'),
+        showTitleBackground: cfg('fpbs.showTitleBackground'),
       });
     }
+  }
+
+  if (cfg('grid.showSessionMarks')) {
+    ctx.strokeStyle = PALETTE.inkFaint;
+    ctx.globalAlpha = 0.45;
+    ctx.setLineDash([2, 4]);
+    ctx.lineWidth = 1;
+    for (let i = 1; i < bars.length; i++) {
+      if (Math.floor(bars[i].timeStart / 86_400_000) === Math.floor(bars[i - 1].timeStart / 86_400_000)) continue;
+      const x = Math.round(i * bw) + 0.5;
+      if (x > barsW) continue;
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, L.timeY);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
   }
 
   /* ---- time axis ---- */
@@ -843,6 +932,23 @@ function applyHash() {
 addEventListener('hashchange', applyHash);
 
 /* -------------------------------------------------------------------- boot */
+
+/* ?set=tpo.show:1,chart.clusterMode:Delta%20Cluster - override settings from the URL.
+ * Useful for sharing a configuration and for checking a mode without clicking through dialogs. */
+for (const pair of (new URLSearchParams(location.search).get('set') || '').split(',')) {
+  if (!pair) continue;
+  const i = pair.indexOf(':');
+  if (i < 0) continue;
+  const path = pair.slice(0, i);
+  const raw = decodeURIComponent(pair.slice(i + 1));
+  const [g, k] = path.split('.');
+  const f = S.settings[g]?.fields?.[k];
+  if (!f) continue;
+  if (f.kind === 'bool') f.value = raw === '1' || raw === 'true';
+  else if (f.kind === 'num') f.value = Number(raw);
+  else if (f.kind === 'rows') f.value = raw.split('|');
+  else f.value = raw;
+}
 
 tabToState();
 paintTabs();

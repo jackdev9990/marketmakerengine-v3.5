@@ -270,6 +270,8 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
   border-bottom: 1px solid #141b24;
 }
 .fld:last-child { border-bottom: 0; }
+.fld-disabled .fld-label { color: var(--ink-faint); }
+.fld-disabled .fld-input { opacity: .4; cursor: not-allowed; }
 .fld-label { color: var(--ink); font-size: 12px; }
 .fld-help { grid-column: 1 / -1; color: var(--ink-faint); font-size: 10.5px; }
 

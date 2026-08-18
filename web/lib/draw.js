@@ -91,6 +91,7 @@ export function drawClusters(ctx, bar, geom, cfg, basisFor) {
     const h = Math.max(1, yOf(c.price) - yTop);
     if (yTop + h < geom.clipTop || yTop > geom.clipBottom) continue;
     const vol = c.bidVol + c.askVol;
+    if (!vol && !cfg.showZeroClusters) continue;
     const inVa = !cfg.showVa || !geom.va || (c.price <= geom.va.high && c.price >= geom.va.low);
     const dim = inVa ? 1 : (cfg.outsideVaOpacity ?? 100) / 100;
 
@@ -360,6 +361,63 @@ export function drawCandle(ctx, bar, geom, cfg) {
 
 /* ------------------------------------------------------------------- POC */
 
+/** VAH / VAL edges for a single bar, drawn as short rules across the bar. */
+export function drawVaLines(ctx, geom, cfg) {
+  if (!cfg.vaLines || !geom.va) return;
+  const { x, w, yOf, tick } = geom;
+  ctx.strokeStyle = PALETTE.inkDim;
+  ctx.globalAlpha = 0.7;
+  ctx.lineWidth = 1;
+  ctx.setLineDash([2, 2]);
+  for (const p of [geom.va.high + tick, geom.va.low]) {
+    const y = Math.round(yOf(p)) + 0.5;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + w, y);
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  ctx.globalAlpha = 1;
+}
+
+/**
+ * Naked POCs: a bar POC that price has not traded back through since. Scans forward only, with a
+ * lookForward cutoff so this stays linear rather than quadratic over a long window.
+ */
+export function nakedPocs(bars, lookBack, lookForward) {
+  const out = [];
+  const start = Math.max(0, bars.length - lookBack);
+  for (let i = start; i < bars.length; i++) {
+    const p = bars[i].poc;
+    let naked = true;
+    const end = Math.min(bars.length, i + 1 + lookForward);
+    for (let j = i + 1; j < end; j++) {
+      if (p >= bars[j].low && p <= bars[j].high) { naked = false; break; }
+    }
+    if (naked) out.push({ index: i, price: p });
+  }
+  return out;
+}
+
+export function drawNakedPocs(ctx, list, bars, geom) {
+  if (!list?.length) return;
+  const { barX, yOf, plotW } = geom;
+  ctx.strokeStyle = PALETTE.poc;
+  ctx.globalAlpha = 0.55;
+  ctx.lineWidth = 1;
+  ctx.setLineDash([1, 3]);
+  for (const n of list) {
+    const y = Math.round(yOf(n.price)) + 0.5;
+    if (y < geom.clipTop || y > geom.clipBottom) continue;
+    ctx.beginPath();
+    ctx.moveTo(barX(n.index), y);
+    ctx.lineTo(geom.barsW ?? plotW, y);
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  ctx.globalAlpha = 1;
+}
+
 export function drawPoc(ctx, bar, geom, cfg) {
   if (!cfg.showPoc) return;
   const { x, w, yOf, tick } = geom;
@@ -447,6 +505,19 @@ export function drawSideProfile(ctx, profile, geom, cfg) {
   }
   ctx.globalAlpha = 1;
 
+  if (cfg.showValues) {
+    ctx.font = `9px ${PALETTE.mono}`;
+    ctx.fillStyle = PALETTE.inkFaint;
+    ctx.textAlign = 'left';
+    const step = Math.max(1, Math.ceil(12 / Math.max(1, yOf(profile.rows[0].price) - yOf(profile.rows[0].price + tick))));
+    profile.rows.forEach((r, i) => {
+      if (i % step) return;
+      const y = yOf(r.price + tick / 2);
+      if (y < geom.clipTop || y > geom.clipBottom) return;
+      ctx.fillText(short(r.total), x0 + 3, y + 3);
+    });
+  }
+
   if (cfg.showPoc && Number.isFinite(profile.poc)) {
     const y = yOf(profile.poc + tick / 2);
     ctx.strokeStyle = PALETTE.poc;
@@ -502,6 +573,29 @@ export function drawVwap(ctx, series, bars, geom, cfg) {
     if (cfg.stDev3) band('upper3', 'lower3', 0.05);
     if (cfg.stDev2) band('upper2', 'lower2', 0.06);
     if (cfg.stDev1) band('upper1', 'lower1', 0.08);
+  }
+
+  if (cfg.showNaked) {
+    for (let i = 0; i < bars.length - 1; i++) {
+      const s0 = series[i];
+      if (!s0 || !Number.isFinite(s0.vwap)) continue;
+      let revisited = false;
+      for (let j = i + 1; j < bars.length; j++) {
+        if (s0.vwap >= bars[j].low && s0.vwap <= bars[j].high) { revisited = true; break; }
+      }
+      if (revisited) continue;
+      const y = Math.round(yOf(s0.vwap)) + 0.5;
+      ctx.strokeStyle = PALETTE.vwap;
+      ctx.globalAlpha = 0.35;
+      ctx.setLineDash([1, 3]);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(barX(i), y);
+      ctx.lineTo(geom.barsW ?? geom.plotW, y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+    }
   }
 
   ctx.strokeStyle = PALETTE.vwap;

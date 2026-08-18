@@ -216,6 +216,10 @@ export function openSettingsDialog(groupKey, api) {
 
     if (input) {
       input.classList.add('fld-input');
+      if (f.disabled) {
+        input.disabled = true;
+        row.classList.add('fld-disabled');
+      }
       row.appendChild(input);
     }
     if (f.help) row.appendChild(el('div', 'fld-help', f.help));
