@@ -8,7 +8,8 @@
  * retried forever - but a throttled 403 is never mistaken for absence (see util/http.ts).
  */
 import { bybit } from '../venues/bybit.js';
-import { dateRange } from '../venues/types.js';
+import { binanceSpot, binanceUm, binanceCm } from '../venues/binance.js';
+import { dateRange, type Venue } from '../venues/types.js';
 import { FootprintAccumulator } from '../aggregate/accumulator.js';
 import { HttpGaveUp } from '../util/http.js';
 import {
@@ -20,9 +21,29 @@ import {
   type DatasetKey,
 } from '../store/warehouse.js';
 
+/** `npm run backfill:range -- [venue:]SYMBOL from to [tick] [tfMinutes]` */
+const VENUES: Record<string, Venue> = {
+  bybit,
+  'binance-spot': binanceSpot,
+  'binance-um': binanceUm,
+  'binance-cm': binanceCm,
+};
+
 const args = process.argv.slice(2);
-const SYMBOL = args[0] ?? 'BTCUSD';
-const START = args[1] ?? bybit.archiveStart ?? '2019-10-01';
+const target = args[0] ?? 'BTCUSD';
+const [venueKey, symbolPart] = target.includes(':') ? target.split(':') : ['bybit', target];
+function requireVenue(key: string): Venue {
+  const found = VENUES[key];
+  if (!found) {
+    console.error(`unknown venue "${key}". known: ${Object.keys(VENUES).join(', ')}`);
+    process.exit(1);
+  }
+  return found;
+}
+
+const venue = requireVenue(venueKey!);
+const SYMBOL = symbolPart!;
+const START = args[1] ?? venue.archiveStart ?? '2019-10-01';
 const END = args[2] ?? yesterday();
 const TICK = Number(args[3] ?? 10);
 const TF_MS = Number(args[4] ?? 15) * 60_000;
@@ -36,7 +57,7 @@ function yesterday(): string {
 const fmtInt = (n: number) => Math.round(n).toLocaleString();
 
 async function main(): Promise<void> {
-  const key: DatasetKey = { venue: bybit.id, symbol: SYMBOL, tickSize: TICK, tfMs: TF_MS };
+  const key: DatasetKey = { venue: venue.id, symbol: SYMBOL, tickSize: TICK, tfMs: TF_MS };
   const manifest = loadManifest(key);
   const all = dateRange(START, END);
 
@@ -44,7 +65,7 @@ async function main(): Promise<void> {
   let cvd = resume?.cvdClose ?? 0;
 
   const todo = all.filter((d) => !manifest.days[d]);
-  console.log(`[backfill] ${bybit.id}:${SYMBOL} tick=$${TICK} tf=${TF_MS / 60_000}m`);
+  console.log(`[backfill] ${venue.id}:${SYMBOL} tick=$${TICK} tf=${TF_MS / 60_000}m`);
   console.log(`[backfill] range ${START} -> ${END}: ${all.length} days, ${todo.length} to do`);
   if (resume) console.log(`[backfill] resuming after ${resume.date}, CVD ${fmtInt(cvd)}`);
   console.log(`[backfill] output ${datasetDir(key)}`);
@@ -66,7 +87,7 @@ async function main(): Promise<void> {
     let trades: number | null;
 
     try {
-      trades = await bybit.streamDay!(SYMBOL, date, (t) => acc.add(t));
+      trades = await venue.streamDay!(SYMBOL, date, (t) => acc.add(t));
     } catch (e) {
       if (e instanceof HttpGaveUp) {
         // Do NOT record this as absent - that would permanently skip real data.

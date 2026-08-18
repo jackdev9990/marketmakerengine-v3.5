@@ -103,6 +103,15 @@ interface OiPoint {
   takerBuySellRatio: number;
 }
 
+/** Contract family, derived from the venue id rather than guessed from the symbol suffix. */
+function marketOf(venue: string, symbol: string): string {
+  if (venue === 'binance-spot') return 'spot';
+  if (venue === 'binance-um') return 'linear perp';
+  if (venue === 'binance-cm') return 'inverse perp';
+  if (venue === 'bybit') return symbol.endsWith('USDT') ? 'linear perp' : 'inverse perp';
+  return '';
+}
+
 function oiDir(market: string, symbol: string): string {
   return join(OI_ROOT, 'binance', market, symbol);
 }
@@ -183,7 +192,7 @@ const server = createServer((req, res) => {
           seen.set(key, {
             venue: d.venue,
             symbol: d.symbol,
-            market: d.symbol.endsWith('USDT') ? 'linear' : 'inverse',
+            market: marketOf(d.venue, d.symbol),
             days: d.dates.length,
             first: d.dates[0]!,
             last: d.dates[d.dates.length - 1]!,
