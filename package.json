@@ -12,7 +12,8 @@
     "stats": "tsx src/cli/stats.ts",
     "export": "tsx src/cli/export.ts",
     "typecheck": "tsc --noEmit",
-    "measure": "tsx src/cli/measure.ts"
+    "measure": "tsx src/cli/measure.ts",
+    "backfill:range": "tsx src/cli/backfill-range.ts"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
