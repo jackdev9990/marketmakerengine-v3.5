@@ -158,7 +158,7 @@ export function defaults() {
         show: bool('Show open interest', true),
         source: pick('Source', 'binance-cm', ['binance-cm', 'binance-um'], 'Bybit publishes no OI archive'),
         textType: pick('Text', 'None', ['None', 'OI Close', 'OI Delta', 'OI Delta %']),
-        candles: bool('Draw as candles', true),
+        candles: bool('Draw as candles', false),
         height: num('Indicator height', 110, 30, 300, 5),
         zigZag: bool('Zig-Zag', false),
         zigZagMinPct: num('ZigZag leg minimum %', 0.5, 0.01, 100, 0.01),
@@ -276,7 +276,7 @@ export function defaults() {
   };
 }
 
-const KEY = 'orderflow.settings.v1';
+const KEY = 'orderflow.settings.v2';
 
 /** Merge stored values over defaults so a schema addition never breaks a saved config. */
 export function loadSettings() {

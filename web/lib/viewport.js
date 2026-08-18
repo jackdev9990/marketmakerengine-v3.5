@@ -1,0 +1,173 @@
+/* Viewport model.
+ *
+ * The chart is driven by "how many bars are visible", not by "how wide is a bar". Bar width is
+ * then derived: barW = plotWidth / visibleCount. That is how professional charts behave - the
+ * plot always fills its pane exactly, at every zoom level and every window size, and there is no
+ * way to end up with empty space on the right or bars running off the edge.
+ *
+ * Zooming changes visibleCount. Panning changes the right edge index. Both are clamped so the
+ * chart can never be scrolled into nothing.
+ */
+
+export const ZOOM = {
+  min: 8,        // fewest bars on screen
+  max: 1500,     // most bars on screen
+  step: 1.18,    // per wheel notch
+};
+
+export function createViewport(defaults = {}) {
+  return {
+    count: defaults.count ?? 55,   // bars visible; default chosen so clusters stay readable
+    right: null,                   // index of the RIGHTMOST visible bar; null = pin to latest
+    priceLo: 0,
+    priceHi: 0,
+    manualScale: false,
+  };
+}
+
+/** Index range currently on screen, clamped to the data. */
+export function range(vp, total) {
+  const count = Math.max(1, Math.min(Math.round(vp.count), total));
+  const right = vp.right == null ? total - 1 : Math.max(count - 1, Math.min(vp.right, total - 1));
+  return { from: right - count + 1, to: right, count };
+}
+
+export function slice(vp, bars) {
+  if (!bars.length) return { bars: [], from: 0, to: -1, count: 0 };
+  const r = range(vp, bars.length);
+  return { bars: bars.slice(r.from, r.to + 1), ...r };
+}
+
+export function barWidth(vp, plotW, total) {
+  const r = range(vp, Math.max(1, total));
+  return plotW / r.count;
+}
+
+/** Zoom keeping `anchorFrac` (0..1 across the plot) pinned to the same bar. */
+export function zoom(vp, total, factor, anchorFrac = 1) {
+  const before = range(vp, total);
+  const anchorIdx = before.from + anchorFrac * (before.count - 1);
+  vp.count = Math.max(ZOOM.min, Math.min(ZOOM.max, vp.count * factor));
+  const after = Math.max(1, Math.min(Math.round(vp.count), total));
+  // keep the anchor bar under the cursor
+  const newFrom = anchorIdx - anchorFrac * (after - 1);
+  vp.right = Math.round(newFrom + after - 1);
+  clamp(vp, total);
+}
+
+export function pan(vp, total, deltaBars) {
+  const r = range(vp, total);
+  vp.right = r.to + deltaBars;
+  clamp(vp, total);
+}
+
+export function clamp(vp, total) {
+  if (!total) return;
+  const count = Math.max(1, Math.min(Math.round(vp.count), total));
+  if (vp.right != null) {
+    vp.right = Math.max(count - 1, Math.min(vp.right, total - 1));
+    if (vp.right >= total - 1) vp.right = null; // re-pin to latest at the right edge
+  }
+}
+
+export function resetZoom(vp, defaults = {}) {
+  vp.count = defaults.count ?? 55;
+  vp.right = null;
+  vp.manualScale = false;
+}
+
+/** Fit the price axis to the visible bars, with headroom. */
+export function fitPrice(vp, visibleBars, fallbackTick = 10) {
+  if (vp.manualScale || !visibleBars.length) return;
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const b of visibleBars) {
+    if (b.low < lo) lo = b.low;
+    if (b.high > hi) hi = b.high;
+  }
+  if (!Number.isFinite(lo)) return;
+  const span = hi - lo || fallbackTick * 6;
+  const pad = span * 0.06;
+  vp.priceLo = lo - pad;
+  vp.priceHi = hi + pad;
+}
+
+/* ------------------------------------------------------------- axis ticks
+ * Round, human price steps rather than an even division of the range - the difference between a
+ * chart that reads like a product and one that reads like a plot. */
+
+export function niceTicks(lo, hi, target = 8) {
+  const span = hi - lo;
+  if (!(span > 0)) return [];
+  const raw = span / target;
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const norm = raw / mag;
+  const step = (norm >= 5 ? 10 : norm >= 2 ? 5 : norm >= 1 ? 2 : 1) * mag;
+  const first = Math.ceil(lo / step) * step;
+  const out = [];
+  for (let p = first; p <= hi + 1e-9; p += step) out.push(Number(p.toFixed(8)));
+  return out;
+}
+
+/** Time-axis marks: prefer round clock boundaries over every-Nth-bar. */
+export function timeTicks(bars, maxLabels = 12) {
+  if (!bars.length) return [];
+  const spanMs = bars[bars.length - 1].timeStart - bars[0].timeStart || 1;
+  const STEPS = [
+    60_000, 5 * 60_000, 15 * 60_000, 30 * 60_000, 60 * 60_000, 2 * 3_600_000,
+    4 * 3_600_000, 6 * 3_600_000, 12 * 3_600_000, 86_400_000, 7 * 86_400_000,
+  ];
+  const want = spanMs / maxLabels;
+  const step = STEPS.find((s) => s >= want) ?? STEPS[STEPS.length - 1];
+  const out = [];
+  let lastLabel = -1;
+  for (let i = 0; i < bars.length; i++) {
+    const t = bars[i].timeStart;
+    const bucket = Math.floor(t / step);
+    if (bucket !== lastLabel && t % step === 0) {
+      out.push({ index: i, ts: t, step });
+      lastLabel = bucket;
+    }
+  }
+  // if nothing landed on a boundary (short ranges), fall back to evenly spaced
+  if (out.length < 2) {
+    const every = Math.max(1, Math.floor(bars.length / maxLabels));
+    for (let i = 0; i < bars.length; i += every) out.push({ index: i, ts: bars[i].timeStart, step });
+  }
+  return out;
+}
+
+export function formatTick(ts, step) {
+  const d = new Date(ts);
+  if (step >= 86_400_000) return d.toISOString().slice(5, 10);
+  if (d.getUTCHours() === 0 && d.getUTCMinutes() === 0) return d.toISOString().slice(5, 10);
+  return d.toISOString().slice(11, 16);
+}
+
+/**
+ * Pick the widest zoom at which footprint cells are still readable.
+ *
+ * A footprint chart is useless if the price levels are two pixels tall, and the right zoom depends
+ * on the day's volatility, the tick size and the pane height - so it cannot be a fixed constant.
+ * This walks candidate bar counts from tight to wide and takes the widest one whose cell height
+ * still clears `minCellPx`.
+ */
+export function autoFitClusters(bars, priceH, tick, minCellPx = 11) {
+  if (!bars.length || !priceH) return 40;
+  const CANDIDATES = [12, 16, 20, 26, 34, 44, 58, 76, 100, 140];
+  let best = CANDIDATES[0];
+  for (const n of CANDIDATES) {
+    const window = bars.slice(Math.max(0, bars.length - n));
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (const b of window) {
+      if (b.low < lo) lo = b.low;
+      if (b.high > hi) hi = b.high;
+    }
+    const span = (hi - lo) * 1.12 || tick * 6;
+    const cellH = (tick / span) * priceH;
+    if (cellH >= minCellPx) best = n;
+    else break;
+  }
+  return best;
+}

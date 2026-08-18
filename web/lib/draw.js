@@ -13,6 +13,7 @@
 export const PALETTE = {
   bg: '#0c1016',
   panel: '#10151d',
+  panel2: '#141b25',
   line: '#1c2430',
   grid: '#161d27',
   ink: '#d7dee8',
@@ -265,12 +266,20 @@ export function drawCandle(ctx, bar, geom, cfg) {
       ctx.fillRect(x, yH, w, yL - yH);
       ctx.globalAlpha = 1;
       break;
-    case 'Bordered Candle':
+    case 'Bordered Candle': {
+      // the candle has to stay legible on top of a dense cluster grid, so the body gets a narrow
+      // centred column rather than the full cell width, and the wick is drawn at full contrast
+      const cwid = Math.max(3, Math.min(14, w * 0.22));
       wick(col);
+      ctx.fillStyle = PALETTE.bg;
+      ctx.globalAlpha = 0.55;
+      ctx.fillRect(cx - cwid / 2, bodyTop, cwid, bodyH);
+      ctx.globalAlpha = 1;
       ctx.strokeStyle = col;
-      ctx.lineWidth = thin;
-      ctx.strokeRect(x + 0.5, bodyTop + 0.5, w - 1, bodyH - 1);
+      ctx.lineWidth = thin + 0.5;
+      ctx.strokeRect(cx - cwid / 2 + 0.5, bodyTop + 0.5, cwid - 1, Math.max(1, bodyH) - 1);
       break;
+    }
     case 'Flat Candle':
       ctx.strokeStyle = col;
       ctx.lineWidth = thin;

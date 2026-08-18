@@ -11,11 +11,14 @@ function paneFrame(ctx, pane, plotW, label, rightText) {
   ctx.moveTo(0, pane.y + 0.5);
   ctx.lineTo(plotW, pane.y + 0.5);
   ctx.stroke();
-  ctx.fillStyle = PALETTE.inkFaint;
   ctx.font = `10px ${PALETTE.mono}`;
   ctx.textAlign = 'left';
-  ctx.fillText(label, 6, pane.y + 12);
-  if (rightText) ctx.fillText(rightText, plotW + 6, pane.y + 12);
+  ctx.fillStyle = PALETTE.inkDim;
+  ctx.fillText(label, 7, pane.y + 12);
+  if (rightText) {
+    ctx.fillStyle = PALETTE.inkFaint;
+    ctx.fillText(rightText, 7 + ctx.measureText(label).width + 10, pane.y + 12);
+  }
 }
 
 const extent = (vals) => {
@@ -35,7 +38,8 @@ const extent = (vals) => {
 
 export function drawDBars(ctx, pane, bars, geom, cfg, series) {
   const { plotW, barX, barW } = geom;
-  paneFrame(ctx, pane, plotW, cfg.mode === 'CVD' ? 'CVD' : 'Delta', '');
+  const lastVal = series && series.length ? series[series.length - 1] : bars[bars.length - 1]?.delta;
+  paneFrame(ctx, pane, plotW, cfg.mode === 'CVD' ? 'CVD' : 'Delta', short(lastVal));
 
   const inner = { y: pane.y + 4, h: pane.h - 8 };
 
@@ -64,16 +68,24 @@ export function drawDBars(ctx, pane, bars, geom, cfg, series) {
     const y = (v) => inner.y + inner.h - ((v - lo) / (hi - lo)) * inner.h;
 
     if (cfg.fillSides) {
-      ctx.globalAlpha = (cfg.fillOpacity ?? 35) / 100;
+      // fill toward the series' own start level, not the pane floor, so a rising and a falling
+      // series read differently instead of both becoming one solid block
+      const baseY = y(vals[0]);
+      ctx.globalAlpha = ((cfg.fillOpacity ?? 35) / 100) * 0.16;
       ctx.beginPath();
-      ctx.moveTo(barX(0), y(vals[0]));
-      for (let i = 1; i < vals.length; i++) ctx.lineTo(barX(i), y(vals[i]));
-      ctx.lineTo(barX(vals.length - 1), inner.y + inner.h);
-      ctx.lineTo(barX(0), inner.y + inner.h);
+      ctx.moveTo(barX(0), baseY);
+      for (let i = 0; i < vals.length; i++) ctx.lineTo(barX(i), y(vals[i]));
+      ctx.lineTo(barX(vals.length - 1), baseY);
       ctx.closePath();
       ctx.fillStyle = vals[vals.length - 1] >= vals[0] ? PALETTE.buy : PALETTE.sell;
       ctx.fill();
       ctx.globalAlpha = 1;
+      ctx.strokeStyle = PALETTE.grid;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, Math.round(baseY) + 0.5);
+      ctx.lineTo(plotW, Math.round(baseY) + 0.5);
+      ctx.stroke();
     }
 
     ctx.strokeStyle = PALETTE.cvd;
@@ -109,8 +121,9 @@ export function drawDBars(ctx, pane, bars, geom, cfg, series) {
 
 export function drawOi(ctx, pane, bars, geom, cfg, oiBars) {
   const { plotW, barX, barW } = geom;
-  const label = `OI  ${cfg.source === 'binance-um' ? 'binance USD-M' : 'binance COIN-M'}`;
-  paneFrame(ctx, pane, plotW, label, '');
+  const lastOi = oiBars && oiBars.length ? oiBars.filter(Boolean).slice(-1)[0] : null;
+  paneFrame(ctx, pane, plotW, 'OI',
+    `${cfg.source === 'binance-um' ? 'binance USD-M' : 'binance COIN-M'}${lastOi ? '   ' + short(lastOi.close) : ''}`);
 
   if (!oiBars || !oiBars.length) {
     ctx.fillStyle = PALETTE.inkFaint;
@@ -128,9 +141,10 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars) {
     const o = oiBars[i];
     if (!o) continue;
     const x = barX(i);
+    if (!cfg.candles) continue;
     const up = o.close >= o.open;
     const col = up ? PALETTE.buy : PALETTE.sell;
-    if (cfg.candles) {
+    {
       ctx.strokeStyle = col;
       ctx.lineWidth = 1;
       ctx.beginPath();
@@ -143,14 +157,29 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars) {
       ctx.globalAlpha = 0.7;
       ctx.fillRect(x - barW / 2 + 1.5, top, barW - 3, h);
       ctx.globalAlpha = 1;
-    } else {
+    }
+  }
+
+  if (!cfg.candles) {
+    const pts = [];
+    for (let i = 0; i < oiBars.length; i++) {
+      if (oiBars[i]) pts.push([barX(i), y(oiBars[i].close)]);
+    }
+    if (pts.length > 1) {
+      ctx.globalAlpha = 0.14;
+      ctx.fillStyle = PALETTE.oi;
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], inner.y + inner.h);
+      for (const [px, py] of pts) ctx.lineTo(px, py);
+      ctx.lineTo(pts[pts.length - 1][0], inner.y + inner.h);
+      ctx.closePath();
+      ctx.fill();
+      ctx.globalAlpha = 1;
       ctx.strokeStyle = PALETTE.oi;
       ctx.lineWidth = 1.5;
-      if (i === 0) {
-        ctx.beginPath();
-        ctx.moveTo(x, y(o.close));
-      } else ctx.lineTo(x, y(o.close));
-      if (i === oiBars.length - 1) ctx.stroke();
+      ctx.beginPath();
+      pts.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
+      ctx.stroke();
     }
   }
 
@@ -202,7 +231,8 @@ export function drawNlNs(ctx, pane, bars, geom, cfg, oiBars) {
     const h = (Math.abs(f) / span) * (inner.h / 2);
     ctx.fillStyle = f > 0 ? PALETTE.nl : PALETTE.ns;
     ctx.globalAlpha = (cfg.fillOpacity ?? 40) / 100 + 0.35;
-    ctx.fillRect(barX(i) - barW / 2 + 1, f > 0 ? zero - h : zero, barW - 2, h);
+    const w = Math.max(2, Math.min(barW - 2, barW * 0.5));
+    ctx.fillRect(barX(i) - w / 2, f > 0 ? zero - h : zero, w, h);
   }
   ctx.globalAlpha = 1;
 }

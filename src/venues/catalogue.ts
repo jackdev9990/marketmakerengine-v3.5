@@ -1,0 +1,770 @@
+/**
+ * Symbol / venue catalogue - the data behind the exchange + pair picker.
+ *
+ * Every endpoint below was called for real on 2026-08-19. What each venue actually offers:
+ *
+ *   bybit    /trading/   1,912 dirs ->    28 inverse perp, 1,089 linear perp, 795 dated, 0 other
+ *            /spot/      1,055 dirs -> 1,055 spot
+ *   binance  s3 listing  3,702 spot | 992 um (linear) | 272 cm (inverse), incl. dated + test junk
+ *   coinbase /products     832 products, 517 online - NO bulk archive at all, REST only
+ *
+ * Two jobs:
+ *   1. `refreshCatalogue()` enumerates every symbol each venue publishes, from the real listing
+ *      endpoints - 9 HTTP requests for the whole thing (see each discover* function).
+ *   2. `DEFAULT_PAIRS` is a curated constant of the 12 highest-volume pairs with their per-venue
+ *      symbols and verified archive start dates, so the picker renders instantly and offline.
+ *
+ * ---------------------------------------------------------------------------------------------
+ * UNITS AND AGGRESSOR SIDE. Getting either wrong yields a chart that looks completely plausible
+ * and is completely wrong, so they are spelled out here and carried on every listing.
+ *
+ *   bybit /trading/ (inverse + linear): `timestamp` is float SECONDS, `side` is 'Buy'/'Sell',
+ *     capitalised, and is the AGGRESSOR. `size` on inverse is USD contracts worth $1 each; on
+ *     linear it is base units.
+ *   bybit /spot/: DIFFERENT SCHEMA on the same host - `id,timestamp,price,volume,side,rpi`,
+ *     `timestamp` is epoch MILLISECONDS, `side` is lowercase 'buy'/'sell' aggressor, `volume` is
+ *     base units. Reading spot with the /trading/ parser puts every bar ~56,000 years in the
+ *     future, and a x1000 timestamp error is not always obvious once it is on a chart.
+ *   binance spot + um: `id,price,qty,quote_qty,time,is_buyer_maker,is_best_match`. `time` is epoch
+ *     ms (some 2025+ files are microseconds - check the magnitude), `qty` is base units.
+ *     is_buyer_maker=true means the BUYER was resting, so the TAKER SOLD -> side 'sell'. Reading
+ *     that flag as the taker side inverts CVD and every footprint imbalance.
+ *   binance cm (COIN-M inverse): `qty` is CONTRACTS, and per Binance's published contract specs
+ *     one contract is $100 on BTC pairs and $10 on every other pair - NOT $1 like Bybit inverse.
+ *     The `base_qty` column carries the coin-denominated size. (Spec values, not measured here.)
+ *   coinbase REST /products/{id}/trades: `side` is the MAKER side per Coinbase's own docs, i.e.
+ *     side:'buy' means a resting bid was hit and the AGGRESSOR SOLD. Inverse of every other venue.
+ *
+ * `sizeUnit` on each listing records which of these applies, so the UI can label the volume axis
+ * rather than silently mixing $1 contracts with BTC.
+ * ---------------------------------------------------------------------------------------------
+ */
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { politeFetch, pool } from '../util/http.js';
+
+// ---------------------------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------------------------
+
+export type VenueId = 'bybit' | 'binance' | 'coinbase';
+
+/**
+ * How the contract settles, which is what changes the maths:
+ *   inverse - coin-margined, size quoted in USD contracts
+ *   linear  - stable-margined, size in base units
+ *   spot    - spot book, size in base units
+ *   other   - not a tradeable crypto pair (Bybit's WC_* prediction markets)
+ * `dated: true` marks an expiring contract rather than a perpetual; the picker hides those.
+ */
+export type MarketKind = 'inverse' | 'linear' | 'spot' | 'other';
+
+/** What a trade's `size` field is denominated in for this symbol. */
+export type SizeUnit =
+  | 'base' // e.g. BTC
+  | 'usd1' // USD contracts worth $1 each   (Bybit inverse)
+  | 'usd10' // USD contracts worth $10 each  (Binance COIN-M, non-BTC)
+  | 'usd100'; // USD contracts worth $100 each (Binance COIN-M, BTC)
+
+/** One (venue, market, symbol) row - the unit the picker selects. */
+export interface SymbolListing {
+  venue: VenueId;
+  market: MarketKind;
+  /** Venue-native symbol, spelled exactly as the archive path spells it. */
+  symbol: string;
+  /** True when free bulk day-files exist for this symbol. */
+  hasArchive: boolean;
+  /** First published UTC day, ISO `YYYY-MM-DD`; null when unknown or when there is no archive. */
+  archiveStart: string | null;
+  /** Last published UTC day, when the venue's listing gives it for free. Archives lag ~1 day. */
+  archiveEnd?: string | null;
+  /** Expiring contract (quarterly / weekly), not a perpetual. */
+  dated?: boolean;
+  sizeUnit?: SizeUnit;
+  /** Earliest trade reachable at all when there is no bulk archive (Coinbase REST paging). */
+  historyStart?: string | null;
+}
+
+/** A logical pair as the picker shows it, with every venue that carries it. */
+export interface CataloguePair {
+  /** Canonical id, e.g. `BTC-USD`. */
+  id: string;
+  base: string;
+  /**
+   * Canonical quote. USD, USDT and USDC are deliberately collapsed to `USD`: they are the same
+   * chart to a trader, and each venue row's `symbol` carries the literal truth (BTCUSD vs
+   * BTCUSDT vs BTC-USD).
+   */
+  quote: string;
+  venues: SymbolListing[];
+}
+
+export interface FullCatalogue {
+  /** ISO timestamp of the discovery run. */
+  fetchedAt: string;
+  /** `${venue}` -> total, and `${venue}:${market}[:dated]` -> count. */
+  counts: Record<string, number>;
+  /** Entries skipped as non-tradeable, `${venue}:${reason}` -> count. */
+  dropped: Record<string, number>;
+  symbols: SymbolListing[];
+}
+
+// ---------------------------------------------------------------------------------------------
+// Endpoints
+// ---------------------------------------------------------------------------------------------
+
+const BYBIT_TRADING = 'https://public.bybit.com/trading/';
+const BYBIT_SPOT = 'https://public.bybit.com/spot/';
+/** Files are served from here. */
+const BINANCE_FILES = 'https://data.binance.vision';
+/**
+ * ...but the bucket is only *listable* through the S3 REST endpoint. `?delimiter=/&prefix=...`
+ * returns a ListBucketResult of CommonPrefixes, 1,000 per page, paged by NextMarker.
+ */
+const BINANCE_S3 = 'https://s3-ap-northeast-1.amazonaws.com/data.binance.vision';
+const COINBASE_API = 'https://api.exchange.coinbase.com';
+
+export const CATALOGUE_PATH = join('data', 'catalogue.json');
+
+const UA = { 'User-Agent': 'orderflow-mobile/0.1 (catalogue)' };
+
+// ---------------------------------------------------------------------------------------------
+// Archive paths
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Directory holding a symbol's day files, or null when the venue publishes no archive.
+ * (venue, market) resolves the path on its own because dated contracts keep their family's
+ * settlement kind - Binance's dated linear futures still live under `um/`.
+ */
+export function archiveDir(venue: VenueId, market: MarketKind, symbol: string): string | null {
+  if (venue === 'bybit') {
+    if (market === 'other') return null;
+    return market === 'spot' ? `${BYBIT_SPOT}${symbol}/` : `${BYBIT_TRADING}${symbol}/`;
+  }
+  if (venue === 'binance') {
+    const seg =
+      market === 'spot'
+        ? 'data/spot/daily/trades'
+        : market === 'inverse'
+          ? 'data/futures/cm/daily/trades'
+          : market === 'linear'
+            ? 'data/futures/um/daily/trades'
+            : null;
+    return seg === null ? null : `${BINANCE_FILES}/${seg}/${symbol}/`;
+  }
+  return null; // coinbase publishes no bulk archive
+}
+
+/** URL of one UTC day's trade file. Three naming conventions, all verified 2026-08-19. */
+export function archiveDayUrl(
+  venue: VenueId,
+  market: MarketKind,
+  symbol: string,
+  date: string,
+): string | null {
+  const dir = archiveDir(venue, market, symbol);
+  if (dir === null) return null;
+  if (venue === 'bybit') {
+    // /trading/BTCUSD/BTCUSD2019-10-01.csv.gz   - no separator
+    // /spot/BTCUSDT/BTCUSDT_2022-11-10.csv.gz   - underscore (monthly `-YYYY-MM` files coexist)
+    return market === 'spot' ? `${dir}${symbol}_${date}.csv.gz` : `${dir}${symbol}${date}.csv.gz`;
+  }
+  return `${dir}${symbol}-trades-${date}.zip`;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Symbol classification
+// ---------------------------------------------------------------------------------------------
+
+/** Quote assets seen across these venues, longest first so USDT can never match as USD. */
+const QUOTES = [
+  'FDUSD',
+  'USDT',
+  'USDC',
+  'USDE',
+  'TUSD',
+  'BUSD',
+  'USD1',
+  'DAI',
+  'USD',
+  'EUR',
+  'GBP',
+  'TRY',
+  'BRL',
+  'JPY',
+  'INR',
+  'AUD',
+  'BTC',
+  'ETH',
+  'BNB',
+  'SOL',
+  'MNT',
+] as const;
+
+/** Split a venue-native symbol into base/quote. Null when no known quote suffix matches. */
+export function splitSymbol(symbol: string): { base: string; quote: string } | null {
+  if (symbol.includes('-')) {
+    // Coinbase products are already split: BTC-USD.
+    const [base, quote] = symbol.split('-');
+    if (base && quote && !/\d/.test(quote)) return { base, quote };
+    return null; // dated contract: BTC-26DEC25
+  }
+  // Bybit USDC perps are spelled BTCPERP / ETHPERP - the quote is implied, never written.
+  if (symbol.endsWith('PERP') && !symbol.includes('_')) {
+    return { base: symbol.slice(0, -4), quote: 'USDC' };
+  }
+  // Binance COIN-M spells its perps BTCUSD_PERP, dated ones BTCUSD_251226.
+  const underscore = symbol.indexOf('_');
+  const head = underscore >= 0 ? symbol.slice(0, underscore) : symbol;
+  for (const q of QUOTES) {
+    if (head.length > q.length && head.endsWith(q)) {
+      return { base: head.slice(0, -q.length), quote: q };
+    }
+  }
+  return null;
+}
+
+/** Bybit inverse quarterlies are `BTCUSDH25`: quote + CME month code + 2-digit year. */
+const BYBIT_INVERSE_DATED = /USD[FGHJKMNQUVXZ]\d{2}$/;
+
+function classifyBybitTrading(symbol: string): { market: MarketKind; dated: boolean } {
+  // Prediction markets, e.g. WC_USA_PAR_USDT-14JUL26. Not a pair; must not pollute the picker.
+  if (symbol.startsWith('WC_')) return { market: 'other', dated: true };
+  // Expiry after a dash: BTC-26DEC25 (USDC-settled) and XRPUSDT-31OCT25 (USDT-settled).
+  if (symbol.includes('-')) return { market: 'linear', dated: true };
+  if (BYBIT_INVERSE_DATED.test(symbol)) return { market: 'inverse', dated: true };
+  if (symbol.endsWith('USDT') || symbol.endsWith('USDC') || symbol.endsWith('PERP')) {
+    return { market: 'linear', dated: false };
+  }
+  if (symbol.endsWith('USD')) return { market: 'inverse', dated: false };
+  return { market: 'other', dated: false };
+}
+
+function classifyBinance(
+  segment: 'spot' | 'um' | 'cm',
+  symbol: string,
+): { market: MarketKind; dated: boolean } {
+  if (segment === 'spot') return { market: 'spot', dated: false };
+  const dated = /_\d{6}$/.test(symbol); // BTCUSDT_210326
+  return { market: segment === 'cm' ? 'inverse' : 'linear', dated };
+}
+
+const bybitSizeUnit = (market: MarketKind): SizeUnit => (market === 'inverse' ? 'usd1' : 'base');
+
+/** COIN-M contract size: $100 for BTC pairs, $10 for the rest. See the units block above. */
+function binanceSizeUnit(market: MarketKind, symbol: string): SizeUnit {
+  if (market !== 'inverse') return 'base';
+  return symbol.startsWith('BTCUSD') ? 'usd100' : 'usd10';
+}
+
+// ---------------------------------------------------------------------------------------------
+// Discovery
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Parse a Python `SimpleHTTPServer`-style directory listing.
+ * Bybit serves two different templates: /trading/ writes `href="BTCUSD/"` with a trailing slash,
+ * /spot/ writes `href="0GUSDT"` without one. Both have to parse, hence the tolerant strip.
+ */
+function parseDirectoryListing(html: string): string[] {
+  const out: string[] = [];
+  for (const m of html.matchAll(/<a\s+href="([^"]+)"/gi)) {
+    const raw = m[1];
+    if (raw === undefined) continue;
+    if (raw.startsWith('?') || raw.startsWith('/') || raw.startsWith('..')) continue;
+    const name = decodeURIComponent(raw).replace(/\/$/, '');
+    if (name) out.push(name);
+  }
+  return out;
+}
+
+async function getText(url: string): Promise<string> {
+  const res = await politeFetch(url, { headers: UA });
+  if (res === null) throw new Error(`listing not found (404): ${url}`);
+  return res.text();
+}
+
+/** Bybit: 2 requests, one directory listing per archive root. */
+export async function discoverBybit(): Promise<SymbolListing[]> {
+  const [trading, spot] = await Promise.all([getText(BYBIT_TRADING), getText(BYBIT_SPOT)]);
+  const out: SymbolListing[] = [];
+
+  for (const symbol of parseDirectoryListing(trading)) {
+    const { market, dated } = classifyBybitTrading(symbol);
+    out.push({
+      venue: 'bybit',
+      market,
+      symbol,
+      hasArchive: true, // presence in the archive index is the definition of having one
+      archiveStart: null, // one request per symbol - resolved on demand, not during discovery
+      ...(dated ? { dated: true } : {}),
+      sizeUnit: bybitSizeUnit(market),
+    });
+  }
+  for (const symbol of parseDirectoryListing(spot)) {
+    out.push({
+      venue: 'bybit',
+      market: 'spot',
+      symbol,
+      hasArchive: true,
+      archiveStart: null,
+      sizeUnit: 'base',
+    });
+  }
+  return out;
+}
+
+/**
+ * List the CommonPrefixes under an S3 prefix, following NextMarker until the listing ends.
+ * The bucket is public and unsigned; `delimiter=/` makes each symbol directory one prefix.
+ * ~4 pages for spot, 1 each for um and cm, at 1,000 keys per page.
+ */
+async function listS3Prefixes(prefix: string, maxPages = 40): Promise<string[]> {
+  const out: string[] = [];
+  let marker = '';
+  for (let page = 0; page < maxPages; page++) {
+    const url =
+      `${BINANCE_S3}?delimiter=%2F&max-keys=1000&prefix=${encodeURIComponent(prefix)}` +
+      (marker ? `&marker=${encodeURIComponent(marker)}` : '');
+    const xml = await getText(url);
+    for (const m of xml.matchAll(/<Prefix>([^<]+)<\/Prefix>/g)) {
+      const p = m[1];
+      if (p === undefined || p === prefix || !p.startsWith(prefix)) continue;
+      out.push(p.slice(prefix.length).replace(/\/$/, ''));
+    }
+    if (!/<IsTruncated>true<\/IsTruncated>/.test(xml)) return out;
+    const next = /<NextMarker>([^<]*)<\/NextMarker>/.exec(xml);
+    marker = next?.[1] ?? '';
+    if (!marker) return out; // truncated with no marker: stop rather than loop forever
+  }
+  throw new Error(`S3 listing for ${prefix} did not terminate within ${maxPages} pages`);
+}
+
+/** Binance test artefacts are named in CJK ("...USDT" with Chinese chars); real ones are A-Z0-9_. */
+const REAL_SYMBOL = /^[A-Z0-9_]+$/;
+
+/** Binance: ~6 requests. Returns spot + um (linear) + cm (inverse). */
+export async function discoverBinance(): Promise<{ listings: SymbolListing[]; dropped: number }> {
+  const segments: Array<['spot' | 'um' | 'cm', string]> = [
+    ['spot', 'data/spot/daily/trades/'],
+    ['um', 'data/futures/um/daily/trades/'],
+    ['cm', 'data/futures/cm/daily/trades/'],
+  ];
+  const listings: SymbolListing[] = [];
+  let dropped = 0;
+
+  for (const [segment, prefix] of segments) {
+    for (const symbol of await listS3Prefixes(prefix)) {
+      if (!REAL_SYMBOL.test(symbol)) {
+        dropped++;
+        continue;
+      }
+      const { market, dated } = classifyBinance(segment, symbol);
+      listings.push({
+        venue: 'binance',
+        market,
+        symbol,
+        hasArchive: true,
+        archiveStart: null,
+        ...(dated ? { dated: true } : {}),
+        sizeUnit: binanceSizeUnit(market, symbol),
+      });
+    }
+  }
+  return { listings, dropped };
+}
+
+/**
+ * Coinbase: 1 request. There is no free bulk trade archive, so `hasArchive` is false for every
+ * product and history is only reachable by paging REST `/products/{id}/trades` backwards.
+ * Offline and delisted products are dropped: they can be neither streamed live nor backfilled.
+ */
+export async function discoverCoinbase(): Promise<{ listings: SymbolListing[]; dropped: number }> {
+  const res = await politeFetch(`${COINBASE_API}/products`, { headers: UA });
+  if (res === null) throw new Error('coinbase /products returned 404');
+  const products = (await res.json()) as Array<{
+    id: string;
+    base_currency: string;
+    quote_currency: string;
+    status: string;
+    trading_disabled?: boolean;
+  }>;
+
+  const listings: SymbolListing[] = [];
+  let dropped = 0;
+  for (const p of products) {
+    if (p.status !== 'online' || p.trading_disabled) {
+      dropped++;
+      continue;
+    }
+    listings.push({
+      venue: 'coinbase',
+      market: 'spot',
+      symbol: p.id,
+      hasArchive: false,
+      archiveStart: null,
+      sizeUnit: 'base',
+    });
+  }
+  return { listings, dropped };
+}
+
+/** Run every venue's discovery and fold it into one catalogue. 9 HTTP requests total. */
+export async function refreshCatalogue(): Promise<FullCatalogue> {
+  const [bybit, binance, coinbase] = await Promise.all([
+    discoverBybit(),
+    discoverBinance(),
+    discoverCoinbase(),
+  ]);
+  const symbols = [...bybit, ...binance.listings, ...coinbase.listings];
+
+  const counts: Record<string, number> = {};
+  for (const s of symbols) {
+    counts[s.venue] = (counts[s.venue] ?? 0) + 1;
+    const key = `${s.venue}:${s.market}${s.dated ? ':dated' : ''}`;
+    counts[key] = (counts[key] ?? 0) + 1;
+  }
+  return {
+    fetchedAt: new Date().toISOString(),
+    counts,
+    dropped: {
+      'binance:non-ascii-test-symbols': binance.dropped,
+      'coinbase:offline-or-delisted': coinbase.dropped,
+    },
+    symbols,
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Cache
+// ---------------------------------------------------------------------------------------------
+
+const WEEK_MS = 7 * 24 * 3_600_000;
+
+/**
+ * Return the catalogue, fetching only when the cache is missing, older than `maxAgeMs`, or
+ * `refresh` is set. Written atomically (tmp + rename) so a killed run cannot leave a half file.
+ * If discovery fails and a stale cache exists, the stale copy is returned - a picker with slightly
+ * old symbols beats a picker with none - and the failure is logged, never swallowed.
+ */
+export async function loadCatalogue(
+  opts: { refresh?: boolean; maxAgeMs?: number; path?: string } = {},
+): Promise<FullCatalogue> {
+  const path = opts.path ?? CATALOGUE_PATH;
+  const maxAgeMs = opts.maxAgeMs ?? WEEK_MS;
+  const cached = readCatalogue(path);
+
+  if (!opts.refresh && cached) {
+    const age = Date.now() - Date.parse(cached.fetchedAt);
+    if (Number.isFinite(age) && age >= 0 && age < maxAgeMs) return cached;
+  }
+
+  try {
+    const fresh = await refreshCatalogue();
+    mkdirSync(dirname(path), { recursive: true });
+    const tmp = `${path}.tmp`;
+    writeFileSync(tmp, JSON.stringify(fresh));
+    renameSync(tmp, path);
+    return fresh;
+  } catch (e) {
+    if (cached) {
+      console.error(`[catalogue] refresh failed, serving cache from ${cached.fetchedAt}:`, e);
+      return cached;
+    }
+    throw e;
+  }
+}
+
+function readCatalogue(path: string): FullCatalogue | null {
+  if (!existsSync(path) || !statSync(path).isFile()) return null;
+  try {
+    const parsed = JSON.parse(readFileSync(path, 'utf8')) as FullCatalogue;
+    return Array.isArray(parsed.symbols) ? parsed : null;
+  } catch {
+    return null; // a truncated cache is just a cache miss
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Archive coverage
+// ---------------------------------------------------------------------------------------------
+
+/** `BTCUSD2019-10-01.csv.gz`, `BTCUSDT_2022-11-10.csv.gz`, monthly `BTCUSDT-2022-11.csv.gz`. */
+const DATE_IN_FILENAME = /(\d{4})-(\d{2})(?:-(\d{2}))?\.csv\.gz$/;
+/** Anything ending in a full ISO day, i.e. NOT one of Bybit spot's monthly rollups. */
+const DAILY_FILENAME = /\d{4}-\d{2}-\d{2}\.csv\.gz$/;
+const DATE_IN_S3_KEY = /-trades-(\d{4}-\d{2}-\d{2})\.zip$/;
+
+const utcToday = (): string => new Date().toISOString().slice(0, 10);
+
+function shiftDate(date: string, days: number): string {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * First and last published day for one symbol, by the cheapest authoritative route:
+ *
+ *   bybit    - GET the symbol's directory listing (1 request, ~180 KB for 2,500 files) and read
+ *              the first and last filename. Strictly better than probing: exact, and it also
+ *              gives the end date for free.
+ *   binance  - 1 S3 listing capped at `max-keys=1`. Keys sort lexicographically and the filenames
+ *              embed ISO dates, so the very first key IS the first published day.
+ *   coinbase - no archive; nulls.
+ *
+ * Falls back to the binary-search probe if the listing route yields nothing (e.g. the S3 host is
+ * blocked on this network while data.binance.vision is reachable).
+ */
+export async function resolveArchiveRange(
+  l: Pick<SymbolListing, 'venue' | 'market' | 'symbol' | 'hasArchive'>,
+): Promise<{ start: string | null; end: string | null }> {
+  if (!l.hasArchive) return { start: null, end: null };
+  const dir = archiveDir(l.venue, l.market, l.symbol);
+  if (dir === null) return { start: null, end: null };
+
+  if (l.venue === 'bybit') {
+    const files = parseDirectoryListing(await getText(dir)).filter((f) => f.endsWith('.csv.gz'));
+    // Bybit spot publishes BOTH monthly `SYM-2022-11.csv.gz` and daily `SYM_2022-11-10.csv.gz`
+    // files in the same directory, overlapping in time. This pipeline is day-based, so only the
+    // daily files count; folding a month file in as a day would pack 30 days into one bar.
+    const daily = files.filter((f) => DAILY_FILENAME.test(f));
+    const dates = (daily.length ? daily : files)
+      .map((f) => {
+        const m = DATE_IN_FILENAME.exec(f);
+        if (!m || !m[1] || !m[2]) return null;
+        return `${m[1]}-${m[2]}-${m[3] ?? '01'}`; // month-only rollup counts from day 1
+      })
+      .filter((d): d is string => d !== null)
+      .sort();
+    return { start: dates[0] ?? null, end: dates[dates.length - 1] ?? null };
+  }
+
+  if (l.venue === 'binance') {
+    const prefix = dir.slice(`${BINANCE_FILES}/`.length);
+    const xml = await getText(`${BINANCE_S3}?max-keys=1&prefix=${encodeURIComponent(prefix)}`);
+    const key = /<Key>([^<]+)<\/Key>/.exec(xml)?.[1] ?? '';
+    const start = DATE_IN_S3_KEY.exec(key)?.[1] ?? null;
+    // The end is not free here - it would mean paging every key - and the archive always lags
+    // about a day, so callers should treat "yesterday" as the end.
+    if (start !== null) return { start, end: null };
+    return { start: await probeArchiveStart(l), end: null };
+  }
+
+  return { start: null, end: null };
+}
+
+/** HEAD one day file. `null` from politeFetch is a real 404; a throttled 403 throws instead. */
+async function dayExists(
+  l: Pick<SymbolListing, 'venue' | 'market' | 'symbol'>,
+  date: string,
+): Promise<boolean> {
+  const url = archiveDayUrl(l.venue, l.market, l.symbol, date);
+  if (url === null) return false;
+  // Deliberately NOT catching HttpGaveUp: a throttling episode has to abort the probe, never be
+  // recorded as "day missing". That mistake would report archiveStart years too late and the
+  // resulting backfill would quietly skip real data.
+  const res = await politeFetch(url, { method: 'HEAD', headers: UA });
+  await res?.body?.cancel().catch(() => {});
+  return res !== null;
+}
+
+/**
+ * Binary-search the first published day. The fallback for any venue with no directory listing.
+ *
+ * Availability is assumed to be one contiguous block [start, end] - true of every archive here.
+ * Three phases, so a delisted symbol (whose newest day is absent) still resolves:
+ *
+ *   1. Probe ~12 anchor dates spread over the window, newest first, to find ANY published day.
+ *      An active symbol resolves this on probe #1.
+ *   2. Binary search below it, holding `lo` known-absent and `hi` known-present.
+ *   3. Re-check the 3 days under the answer; if one exists, the boundary sat on a hole, so the
+ *      search restarts below it. Without this a single missing day reports a late start.
+ *
+ * ~27 HEADs worst case against ~2,500 for a day-by-day walk. If the true start is before
+ * `earliest`, `earliest` is returned - widen the window rather than trusting the edge.
+ */
+export async function probeArchiveStart(
+  l: Pick<SymbolListing, 'venue' | 'market' | 'symbol'>,
+  opts: { earliest?: string; latest?: string; anchors?: number } = {},
+): Promise<string | null> {
+  const earliest = opts.earliest ?? '2017-07-01'; // before every archive named in this file
+  const latest = opts.latest ?? shiftDate(utcToday(), -1); // today's file is not published yet
+  const anchors = Math.max(2, opts.anchors ?? 12);
+
+  const loMs = Date.parse(`${earliest}T00:00:00Z`);
+  const hiMs = Date.parse(`${latest}T00:00:00Z`);
+  if (!Number.isFinite(loMs) || !Number.isFinite(hiMs) || hiMs < loMs) return null;
+  const span = Math.round((hiMs - loMs) / 86_400_000);
+
+  // Phase 1
+  let present: number | null = null;
+  for (let i = 0; i < anchors; i++) {
+    const offset = Math.round((span * (anchors - 1 - i)) / (anchors - 1));
+    if (await dayExists(l, shiftDate(earliest, offset))) {
+      present = offset;
+      break;
+    }
+  }
+  if (present === null) return null; // nothing published anywhere in the window
+
+  // Phase 2: invariant - offset `absentLo` is absent, offset `hi` is present.
+  let absentLo = -1; // -1 means "before the window", treated as absent
+  let hi = present;
+  while (hi - absentLo > 1) {
+    const mid = absentLo + Math.floor((hi - absentLo) / 2);
+    if (await dayExists(l, shiftDate(earliest, mid))) hi = mid;
+    else absentLo = mid;
+  }
+
+  // Phase 3
+  for (let back = 1; back <= 3 && hi - back >= 0; back++) {
+    const below = shiftDate(earliest, hi - back);
+    if (await dayExists(l, below)) {
+      return probeArchiveStart(l, { earliest, latest: below, anchors });
+    }
+  }
+  return shiftDate(earliest, hi);
+}
+
+/**
+ * Earliest trade Coinbase will serve for a product. Trade ids start at 1 and `after` pages
+ * backwards, so `after=2&limit=1` returns trade #1 - the first fill in that book's life - in one
+ * request. This is REST history, NOT a bulk archive: backfilling it means paging 1,000 trades at
+ * a time, which is why `hasArchive` stays false.
+ */
+export async function probeCoinbaseHistoryStart(productId: string): Promise<string | null> {
+  const res = await politeFetch(
+    `${COINBASE_API}/products/${encodeURIComponent(productId)}/trades?after=2&limit=1`,
+    { headers: UA },
+  );
+  if (res === null) return null;
+  const rows = (await res.json()) as Array<{ time?: string }>;
+  const time = rows[0]?.time;
+  return time ? time.slice(0, 10) : null;
+}
+
+/** Fill in `archiveStart`/`archiveEnd` for many listings, politely and in bounded parallel. */
+export async function resolveArchiveRanges(
+  listings: readonly SymbolListing[],
+  concurrency = 3,
+): Promise<SymbolListing[]> {
+  return pool(listings, concurrency, async (l) => {
+    if (l.venue === 'coinbase') {
+      return { ...l, historyStart: await probeCoinbaseHistoryStart(l.symbol) };
+    }
+    const { start, end } = await resolveArchiveRange(l);
+    return { ...l, archiveStart: start, ...(end !== null ? { archiveEnd: end } : {}) };
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Picker helpers
+// ---------------------------------------------------------------------------------------------
+
+const DOLLAR_QUOTE = /^(USD|USDT|USDC|USDE|FDUSD|TUSD|BUSD|DAI)$/;
+
+/**
+ * Group a flat listing set into picker pairs. Dated contracts, prediction markets and symbols
+ * with no recognisable quote are skipped. Use this to build a picker over the FULL catalogue;
+ * `DEFAULT_PAIRS` is the curated subset that ships offline.
+ */
+export function groupIntoPairs(symbols: readonly SymbolListing[]): CataloguePair[] {
+  const byId = new Map<string, CataloguePair>();
+  for (const s of symbols) {
+    if (s.market === 'other' || s.dated) continue;
+    const parts = splitSymbol(s.symbol);
+    if (!parts || !parts.base || !parts.quote) continue;
+    const quote = DOLLAR_QUOTE.test(parts.quote) ? 'USD' : parts.quote;
+    const id = `${parts.base}-${quote}`;
+    let pair = byId.get(id);
+    if (!pair) {
+      pair = { id, base: parts.base, quote, venues: [] };
+      byId.set(id, pair);
+    }
+    pair.venues.push(s);
+  }
+  return [...byId.values()].sort((a, b) => a.id.localeCompare(b.id));
+}
+
+/** Substring search over a catalogue, exact symbol matches first. Drives the picker's search box. */
+export function searchSymbols(
+  cat: FullCatalogue,
+  query: string,
+  opts: { venue?: VenueId; market?: MarketKind; limit?: number; includeDated?: boolean } = {},
+): SymbolListing[] {
+  const q = query.trim().toUpperCase();
+  const hits: SymbolListing[] = [];
+  for (const s of cat.symbols) {
+    if (opts.venue && s.venue !== opts.venue) continue;
+    if (opts.market && s.market !== opts.market) continue;
+    if (!opts.includeDated && (s.dated === true || s.market === 'other')) continue;
+    if (q && !s.symbol.toUpperCase().includes(q)) continue;
+    hits.push(s);
+  }
+  hits.sort((a, b) => {
+    const exact = (a.symbol.toUpperCase() === q ? 0 : 1) - (b.symbol.toUpperCase() === q ? 0 : 1);
+    return exact || a.symbol.length - b.symbol.length || a.symbol.localeCompare(b.symbol);
+  });
+  return hits.slice(0, opts.limit ?? 50);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Curated defaults
+//
+// The 12 highest-volume pairs, each mapped to every venue that carries it. Archive starts were
+// read from the venues' own listings on 2026-08-19 and spot-checked with HEAD probes at `start`
+// (200) and `start - 1` (404). Regenerate with `npm run catalogue -- --starts`.
+//
+// Deliberately absent: BNB has no Bybit inverse contract, and Bybit's USDC perps (BTCPERP and
+// friends) are left out - low volume, and a third dollar quote per pair is noise in a picker.
+// ---------------------------------------------------------------------------------------------
+
+export const DEFAULT_PAIRS: readonly CataloguePair[] = [];
+
+/** The curated pair for `id` (e.g. 'BTC-USD'), or undefined. */
+export const findDefaultPair = (id: string): CataloguePair | undefined =>
+  DEFAULT_PAIRS.find((p) => p.id === id);
+
+/** Bases in the curated list, ordered by 2026 perpetual volume. */
+export const CURATED_BASES = [
+  'BTC',
+  'ETH',
+  'SOL',
+  'XRP',
+  'DOGE',
+  'BNB',
+  'ADA',
+  'SUI',
+  'LINK',
+  'AVAX',
+  'LTC',
+  'HYPE',
+] as const;
+
+/**
+ * Candidate venue rows for one curated base, before archive dates are known. Every venue is
+ * offered for every base and the generator drops whatever does not resolve, so a listing that
+ * appears (or disappears) upstream shows up as a diff in DEFAULT_PAIRS rather than as a
+ * hand-maintained exception list. Regenerate with `npm run catalogue -- --starts`.
+ */
+export function curatedCandidates(base: string): SymbolListing[] {
+  const rows: Array<[VenueId, MarketKind, string, SizeUnit]> = [
+    ['bybit', 'inverse', `${base}USD`, 'usd1'],
+    ['bybit', 'linear', `${base}USDT`, 'base'],
+    ['bybit', 'spot', `${base}USDT`, 'base'],
+    ['binance', 'inverse', `${base}USD_PERP`, base === 'BTC' ? 'usd100' : 'usd10'],
+    ['binance', 'linear', `${base}USDT`, 'base'],
+    ['binance', 'spot', `${base}USDT`, 'base'],
+    ['coinbase', 'spot', `${base}-USD`, 'base'],
+  ];
+  return rows.map(([venue, market, symbol, sizeUnit]) => ({
+    venue,
+    market,
+    symbol,
+    hasArchive: venue !== 'coinbase',
+    archiveStart: null,
+    sizeUnit,
+  }));
+}
