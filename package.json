@@ -14,7 +14,8 @@
     "typecheck": "tsc --noEmit",
     "measure": "tsx src/cli/measure.ts",
     "backfill:range": "tsx src/cli/backfill-range.ts",
-    "grid:cost": "tsx src/cli/grid-cost.ts"
+    "grid:cost": "tsx src/cli/grid-cost.ts",
+    "verify:bar": "tsx src/cli/verify-bar.ts"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
