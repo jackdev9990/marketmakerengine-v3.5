@@ -15,7 +15,8 @@
     "measure": "tsx src/cli/measure.ts",
     "backfill:range": "tsx src/cli/backfill-range.ts",
     "grid:cost": "tsx src/cli/grid-cost.ts",
-    "verify:bar": "tsx src/cli/verify-bar.ts"
+    "verify:bar": "tsx src/cli/verify-bar.ts",
+    "serve": "tsx src/server/index.ts"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
