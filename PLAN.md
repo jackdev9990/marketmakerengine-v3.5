@@ -174,3 +174,65 @@ From Exocharts' own documentation plus his live chart. Each item ships tested, n
   cache is not.
 - Every setting ships tested. A settings panel with dead controls is worse than a missing one.
 - No AI-generated visuals or AI design chrome.
+
+---
+
+## 9. The actual goal (2026-08-18, owner's words)
+
+> "exocharts 1:1 but add historical + hyperdash like liquidity directly onto the exocharts right
+> side like hyperdash hyperliquid liquidity and stop loss charts and then hover over them like an
+> add on indicator in exocharts settings"
+
+So: Exo's feature set and Exo's information architecture, plus deep history, plus a Hyperliquid
+liquidation/liquidity overlay that Exo does not have. Own visual style.
+
+### 9.1 What "1:1" safely means
+
+Familiarity lives in **position and behaviour**, not in pixels. That distinction is the whole
+answer, because everything that has to change is something his muscle memory never touches.
+
+**Keep (this is functionality, and it is what makes it feel like Exo):**
+- Same information architecture. The FPBS strip is at the bottom. CVD/OI/NL/NS stack below the
+  price pane in that order. Volume profile on the right. Tick size lives in the same menu, in the
+  same position within that menu.
+- Same interaction grammar: same gestures, same toggles, same defaults, same units and numbers.
+- Industry-standard vocabulary: Footprint, Delta, CVD, POC, VWAP, Value Area, Imbalance, Open
+  Interest, TPO, Net Longs/Shorts. This is generic trading language, not Exocharts' property.
+
+**Change (none of it affects familiarity):**
+- Colour palette. The prototype's sampled Exo-Dark hexes come out.
+- Typography. Their bundled NotoSansDisplay Condensed file comes out.
+- Icon set.
+- Any *invented* string that is distinctively theirs rather than a standard term.
+- Overall visual identity: spacing, chrome, borders, panel styling.
+
+One-line rule: **identical skeleton, different skin.** Copy the layout logic, never the assets.
+
+### 9.2 Hyperliquid liquidity overlay (the differentiator)
+
+This is only possible on Hyperliquid, and that is exactly why it is worth building.
+Hyperliquid positions are **on-chain and public** - every open position, its size, entry and
+leverage, therefore its liquidation price. Bybit and Binance positions are private, so no one can
+build this for them. Hyperdash exists because of that asymmetry.
+
+The gap nobody has filled:
+
+| | footprint / orderflow | Hyperliquid liquidity map |
+|---|---|---|
+| Exocharts | yes | no |
+| MMT | yes | no (no HL support at all) |
+| Hyperdash | no | yes |
+| **this** | **yes** | **yes** |
+
+Design:
+- Rendered as a right-side depth strip aligned to the price axis, the same way Exo's volume
+  profile sits on the right - so it reads as a native part of the chart, not a bolted-on panel.
+- Hover a band to get the detail: notional at risk, position count, average leverage.
+- Toggled like any other indicator, from the same settings tree as the built-ins.
+- Sourced from Hyperliquid and **labelled as such**. If it is overlaid on a Bybit or Binance
+  chart, the UI says so - the prices track closely but they are different books, and quietly
+  implying otherwise is how a tool loses trust.
+- APEP already has a Hyperliquid feed (`ws_hl.py`) to build from.
+
+Open question to resolve before building: how to enumerate the full position set. Per-user
+`clearinghouseState` does not scale; needs either an indexed approach or HL's aggregate endpoints.
