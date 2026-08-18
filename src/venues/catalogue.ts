@@ -168,6 +168,8 @@ export function archiveDayUrl(
   if (venue === 'bybit') {
     // /trading/BTCUSD/BTCUSD2019-10-01.csv.gz   - no separator
     // /spot/BTCUSDT/BTCUSDT_2022-11-10.csv.gz   - underscore (monthly `-YYYY-MM` files coexist)
+    // Caveat: a handful of days were republished as `..._v2.csv.gz`, so this URL can 404 on a day
+    // that IS published. The directory listing is the only way to see those - see DATE_IN_FILENAME.
     return market === 'spot' ? `${dir}${symbol}_${date}.csv.gz` : `${dir}${symbol}${date}.csv.gz`;
   }
   return `${dir}${symbol}-trades-${date}.zip`;
@@ -496,10 +498,15 @@ function readCatalogue(path: string): FullCatalogue | null {
 // Archive coverage
 // ---------------------------------------------------------------------------------------------
 
-/** `BTCUSD2019-10-01.csv.gz`, `BTCUSDT_2022-11-10.csv.gz`, monthly `BTCUSDT-2022-11.csv.gz`. */
-const DATE_IN_FILENAME = /(\d{4})-(\d{2})(?:-(\d{2}))?\.csv\.gz$/;
+/**
+ * `BTCUSD2019-10-01.csv.gz`, `BTCUSDT_2022-11-10.csv.gz`, monthly `BTCUSDT-2022-11.csv.gz`, and
+ * the occasional republished day `BTCUSDZ212021-07-26_v2.csv.gz`. The `_vN` suffix is rare (zero
+ * in BTCUSD's 2,513 files, zero in BTCUSDT spot's 1,422) but it exists on dated contracts, and
+ * without the optional group here that day would be read as unpublished.
+ */
+const DATE_IN_FILENAME = /(\d{4})-(\d{2})(?:-(\d{2}))?(?:_v\d+)?\.csv\.gz$/;
 /** Anything ending in a full ISO day, i.e. NOT one of Bybit spot's monthly rollups. */
-const DAILY_FILENAME = /\d{4}-\d{2}-\d{2}\.csv\.gz$/;
+const DAILY_FILENAME = /\d{4}-\d{2}-\d{2}(?:_v\d+)?\.csv\.gz$/;
 const DATE_IN_S3_KEY = /-trades-(\d{4}-\d{2}-\d{2})\.zip$/;
 
 const utcToday = (): string => new Date().toISOString().slice(0, 10);
@@ -589,7 +596,12 @@ export async function archiveDayExists(
 /**
  * Binary-search the first published day. The fallback for any venue with no directory listing.
  *
- * Availability is assumed to be one contiguous block [start, end] - true of every archive here.
+ * Availability is assumed to be one broadly contiguous block [start, end], which holds for every
+ * perpetual and spot archive here. It does NOT hold for Bybit's expired quarterlies: BTCUSDZ21
+ * publishes 28 files in total - one in July 2021, the last few weeks of December 2021, and a
+ * stray 2022-12-12 - so an anchor sweep can miss the block entirely and this returns null.
+ * That is why the directory listing, not this probe, is the primary route for Bybit.
+ *
  * Three phases, so a delisted symbol (whose newest day is absent) still resolves:
  *
  *   1. Probe ~12 anchor dates spread over the window, newest first, to find ANY published day.

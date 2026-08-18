@@ -56,6 +56,8 @@ const S = {
   loading: false,
   err: null,
   autofit: true,
+  windowBack: 1,
+  loadingMore: false,
 };
 
 const cv = document.getElementById('chart');
@@ -81,14 +83,28 @@ async function loadSymbols() {
   chrome();
 }
 
-async function loadBars() {
+/** How many days to pull so the window holds a useful number of bars at this timeframe. */
+function windowDays() {
+  const perDay = 1440 / tfMinutes();
+  return Math.max(1, Math.min(420, Math.ceil(2200 / perDay)));
+}
+
+const addDays = (iso, n) => {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+
+async function loadBars(extraDaysBack = 0) {
   if (!S.date) return;
   S.loading = true;
   S.err = null;
   chrome();
+  S.windowBack = windowDays() + extraDaysBack;
+  const from = addDays(S.date, -(S.windowBack - 1));
   const q = new URLSearchParams({
     symbol: S.symbol, venue: S.venue, tf: tfMinutes(), tick: cfg('chart.tickSize'),
-    from: S.date, to: S.date,
+    from, to: S.date,
   });
   const r = await fetch('/api/bars?' + q).then((x) => x.json()).catch((e) => ({ error: String(e) }));
   S.loading = false;
@@ -100,7 +116,7 @@ async function loadBars() {
     return draw();
   }
   S.bars = r.bars;
-  if (S.autofit) {
+  if (S.autofit && !S.loadingMore) {
     const H = cv.clientHeight || 700;
     const priceH = Math.max(140, H - TIME_H - paneHeight());
     S.vp.count = autoFitClusters(S.bars, priceH, cfg('chart.tickSize'));
@@ -556,6 +572,7 @@ cv.addEventListener('pointermove', (e) => {
     const shift = Math.round((drag.x - e.clientX) / bw);
     S.vp.right = drag.right + shift;
     clamp(S.vp, S.bars.length);
+    maybeLoadMore();
     schedule();
     return;
   }
@@ -620,6 +637,24 @@ addEventListener('keydown', (e) => {
 });
 
 addEventListener('resize', schedule);
+
+/** Extend the window backwards when the viewport approaches the oldest loaded bar. */
+async function maybeLoadMore() {
+  if (S.loadingMore || !S.bars.length) return;
+  const view = slice(S.vp, S.bars);
+  if (view.from > Math.max(20, view.count)) return;
+  S.loadingMore = true;
+  const keepRight = view.to;
+  const before = S.bars.length;
+  await loadBars(S.windowBack);          // double the window
+  const grew = S.bars.length - before;
+  if (grew > 0) {
+    S.vp.right = keepRight + grew;       // keep the same bars under the cursor
+    clamp(S.vp, S.bars.length);
+  }
+  S.loadingMore = false;
+  draw();
+}
 
 /* --------------------------------------------------------------------- api */
 

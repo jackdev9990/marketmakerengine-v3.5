@@ -239,9 +239,11 @@ const server = createServer((req, res) => {
       const all = scanDatasets().filter((d) => d.symbol === symbol && (!venue || d.venue === venue));
       const usable = all
         .filter((d) => canRollup({ baseTfMs: d.tfMs, baseTick: d.tick, targetTfMs: tfMs, targetTick: tick }))
-        .sort((a, b) => a.tfMs - b.tfMs || a.tick - b.tick);
+        .sort((a, b) => b.tfMs - a.tfMs || b.tick - a.tick);
       const wanted = datesBetween(from, to);
-      const ds = usable.find((d) => wanted.some((w) => d.dates.includes(w)));
+      const ds =
+        usable.find((d) => wanted.every((w) => d.dates.includes(w))) ??
+        usable.find((d) => wanted.some((w) => d.dates.includes(w)));
       if (!ds) {
         return json(404, {
           error: `no data for ${symbol} covering ${from}..${to} at tick ${tick} / ${tfMs / 60_000}m`,
