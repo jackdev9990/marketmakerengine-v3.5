@@ -230,14 +230,22 @@ Hyperliquid positions are **on-chain and public** - every open position, its siz
 leverage, therefore its liquidation price. Bybit and Binance positions are private, so no one can
 build this for them. Hyperdash exists because of that asymmetry.
 
-The gap nobody has filled:
+**Corrected 2026-08-18 after research: MMT already has both halves.** It covers Hyperliquid
+(`hyperliquid`, `hyperliquid-xyz`) and ships `liquidation_heatmap`, `stop_heatmap` and
+`tp_heatmap` layers, Hyperliquid-only for the same on-chain reason. So "footprint plus HL
+liquidity" is not an empty space - it is MMT's space.
 
-| | footprint / orderflow | Hyperliquid liquidity map |
-|---|---|---|
-| Exocharts | yes | no |
-| MMT | yes | no (no HL support at all) |
-| Hyperdash | no | yes |
-| **this** | **yes** | **yes** |
+| | footprint | HL liquidity map | free | mobile-first | history depth |
+|---|---|---|---|---|---|
+| Exocharts | yes | liquidations only (Jul 2025) | no, EUR 49/mo | no | **6 years tick** |
+| MMT | yes | **yes** | no, $348-499/yr | no (desktop web) | **starts May 2025** |
+| Hyperdash | no | yes | yes | partly | n/a |
+| this | yes | planned | **yes** | **yes** | **2019 via Bybit dumps** |
+
+So the differentiators are **free, mobile-first, and history depth** - not the liquidity map on its
+own. MMT's history is its weakest point: it only has data from when it first subscribed, and it
+backfilled just BTC/ETH/SOL/BNB/DOGE on Binance Futures to July 2023. Bybit's public dumps go back
+to 2019-10-01 for anyone willing to process them, which is exactly what section 1 measured.
 
 Design:
 - Rendered as a right-side depth strip aligned to the price axis, the same way Exo's volume
