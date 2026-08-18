@@ -133,6 +133,7 @@ const cv = document.getElementById('chart');
 const ctx = cv.getContext('2d', { alpha: false });
 const $ = (id) => document.getElementById(id);
 const cfg = (p) => v(S.settings, p);
+const todayUtc = () => new Date().toISOString().slice(0, 10);
 const tfMinutes = () => (TIMEFRAMES.find((t) => t.label === cfg('chart.timeframe')) || { minutes: 15 }).minutes;
 
 /* ------------------------------------------------------------------- data */
@@ -150,7 +151,7 @@ async function loadSymbols() {
     S.venue = cur.venue;
     S.symbol = cur.symbol;
     S.market = cur.market;
-    if (!S.date) S.date = cur.last;
+    if (!S.date) S.date = todayUtc();
   }
   stateToTab();
   chrome();
@@ -676,6 +677,11 @@ function chrome() {
   $('dateInput').value = S.date || '';
   const set = S.catalogue.find((c) => c.symbol === S.symbol && c.venue === S.venue);
   $('range').textContent = set ? `${set.first} → ${set.last}` : '';
+  const di = $('dateInput');
+  if (set) {
+    di.min = set.first;
+    di.max = todayUtc();
+  }
   const oiSet = S.oiSets.find((o) => o.market === (cfg('oi.source') === 'binance-um' ? 'um' : 'cm'));
   $('oiState').textContent = oiSet ? `OI ${oiSet.days}d` : 'no OI';
   const live = $('liveState');
@@ -716,10 +722,6 @@ function infoRow(b) {
  * handshake code and reconnects itself. */
 
 let liveSrc = null;
-
-function todayUtc() {
-  return new Date().toISOString().slice(0, 10);
-}
 
 function stopLive() {
   if (liveSrc) {
@@ -926,7 +928,7 @@ $('symBtn').addEventListener('click', () => {
     S.venue = row.venue;
     S.symbol = row.symbol;
     S.market = row.market;
-    S.date = row.last;
+    S.date = todayUtc();
     S.autofit = true;
     loadBars();
   });
