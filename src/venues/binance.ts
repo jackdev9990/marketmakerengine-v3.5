@@ -43,11 +43,13 @@ import type { Venue } from './types.js';
  *                    transact_time, is_buyer_maker, is_best_match                     (8 cols)
  *   aggTrades um/cm: same without is_best_match                                       (7 cols)
  *
- *   Header rows: spot files have NEVER had one (checked 2017-08-17 through 2026-08-17). Futures
- *   files gained one mid-history - um from 2022-08-11, cm from 2022-08-13 - so a um backfill that
- *   crosses that date sees both forms. When a header is present columns are resolved by NAME;
- *   otherwise by the fixed positions above. Booleans are `true`/`false` on futures but capitalised
- *   `True`/`False` on spot, so the flag is parsed case-insensitively.
+ *   Header rows: spot files have no header in any year sampled (2017-08-17, 2020-06-15, 2022-06-15,
+ *   2024-06-15, 2024-12-15, 2025-01/03/06-15, 2026-01-15, 2026-08-17). Futures files gained one
+ *   mid-history - um from 2022-08-11, cm from 2022-08-13, located by bisection - so a futures
+ *   backfill that crosses those dates sees both forms in one run. Neither fact is relied on: a
+ *   header is detected per file and columns are then resolved by NAME, falling back to the fixed
+ *   positions above. Booleans are `true`/`false` on futures but capitalised `True`/`False` on
+ *   spot, so the flag is parsed case-insensitively.
  *
  * TIMESTAMP UNITS - the trap that silently shifts a chart by 1000x
  *   Futures (um, cm) are epoch MILLISECONDS throughout.
@@ -63,9 +65,12 @@ import type { Venue } from './types.js';
  *     um   BTCUSDT   : 99.3% of upticks derived 'buy', 99.1% of downticks derived 'sell'
  *     spot BTCUSDT   : 99.5% of upticks derived 'buy', 99.3% of downticks derived 'sell'
  *   (the residual few tenths of a percent is the normal case of a taker sweeping several levels,
- *   where the last print of a buy sweep can still be below the previous print.) Inverting the flag
- *   inverts CVD and every footprint delta while leaving the chart looking perfectly plausible,
- *   which is exactly why this is asserted on the first data row of every file.
+ *   where the last print of a buy sweep can still be below the previous print.)
+ *   Cross-checked a second way on BTCUSDT spot 2023-03-14, where `trades` and `aggTrades` are
+ *   independently formatted files describing the same tape: 15,223,589 trades and 12,898,425
+ *   aggTrades agree on total volume to 5e-13 and on buy-minus-sell delta to 9e-12 relative.
+ *   Inverting this flag inverts CVD and every footprint delta while leaving the chart looking
+ *   perfectly plausible, so the cell is asserted to be a real boolean on the first row of a file.
  *
  * SIZE UNITS
  *   spot `qty`      : BASE units (BTC for BTCUSDT).
