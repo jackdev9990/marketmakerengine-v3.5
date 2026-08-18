@@ -13,6 +13,7 @@ import {
   drawStacks, drawSideProfile, drawVwap, drawLevels,
 } from './lib/draw.js';
 import { drawDBars, drawOi, drawNlNs, drawFpbs } from './lib/panes.js';
+import { loadTabs, saveTabs, renderTabs } from './lib/tabs.js';
 import {
   createViewport, slice, barWidth, zoom, pan, clamp, resetZoom, fitPrice, niceTicks,
   timeTicks, formatTick, autoFitClusters, ZOOM,
@@ -60,6 +61,73 @@ const S = {
   loadingMore: false,
 };
 
+/* --------------------------------------------------------------------- tabs
+ * A tab owns symbol, venue, timeframe, tick and date; chart styling stays global. Switching a tab
+ * writes its values into the settings tree so every existing cfg() call keeps working unchanged. */
+
+let TABS = loadTabs({
+  venue: 'bybit', symbol: 'BTCUSD', market: 'inverse perp',
+  timeframe: '15m', tick: 10, date: null, name: '',
+});
+
+const activeTab = () => TABS.tabs[TABS.active];
+
+function tabToState() {
+  const t = activeTab();
+  S.venue = t.venue;
+  S.symbol = t.symbol;
+  S.market = t.market;
+  S.date = t.date;
+  setV(S.settings, 'chart.timeframe', t.timeframe);
+  setV(S.settings, 'chart.tickSize', t.tick);
+}
+
+function stateToTab() {
+  const t = activeTab();
+  t.venue = S.venue;
+  t.symbol = S.symbol;
+  t.market = S.market;
+  t.date = S.date;
+  t.timeframe = cfg('chart.timeframe');
+  t.tick = cfg('chart.tickSize');
+  saveTabs(TABS);
+  paintTabs();
+}
+
+function paintTabs() {
+  renderTabs(document.getElementById('tabs'), TABS, {
+    onSelect(i) {
+      if (i === TABS.active) return;
+      TABS.active = i;
+      saveTabs(TABS);
+      tabToState();
+      S.autofit = true;
+      paintTabs();
+      loadBars();
+    },
+    onClose(i) {
+      TABS.tabs.splice(i, 1);
+      if (TABS.active >= TABS.tabs.length) TABS.active = TABS.tabs.length - 1;
+      saveTabs(TABS);
+      tabToState();
+      S.autofit = true;
+      paintTabs();
+      loadBars();
+    },
+    onAdd() {
+      TABS.tabs.push({ ...activeTab(), name: '' });
+      TABS.active = TABS.tabs.length - 1;
+      saveTabs(TABS);
+      paintTabs();
+    },
+    onRename(i, name) {
+      TABS.tabs[i].name = name;
+      saveTabs(TABS);
+      paintTabs();
+    },
+  });
+}
+
 const cv = document.getElementById('chart');
 const ctx = cv.getContext('2d', { alpha: false });
 const $ = (id) => document.getElementById(id);
@@ -73,13 +141,17 @@ async function loadSymbols() {
   if (!r) return;
   S.catalogue = (r.symbols || []).sort((a, b) => b.days - a.days);
   S.oiSets = r.oi || [];
-  const cur = S.catalogue.find((c) => c.symbol === S.symbol) || S.catalogue[0];
+  const cur =
+    S.catalogue.find((c) => c.symbol === S.symbol && c.venue === S.venue) ||
+    S.catalogue.find((c) => c.symbol === S.symbol) ||
+    S.catalogue[0];
   if (cur) {
     S.venue = cur.venue;
     S.symbol = cur.symbol;
     S.market = cur.market;
     if (!S.date) S.date = cur.last;
   }
+  stateToTab();
   chrome();
 }
 
@@ -125,6 +197,7 @@ async function loadBars(extraDaysBack = 0) {
   }
   clamp(S.vp, S.bars.length);
   await loadOi();
+  stateToTab();
   chrome();
   draw();
 }
@@ -754,6 +827,8 @@ addEventListener('hashchange', applyHash);
 
 /* -------------------------------------------------------------------- boot */
 
+tabToState();
+paintTabs();
 await loadSymbols();
 await loadBars();
 infoRow(null);

@@ -307,33 +307,34 @@ function asBuffer(chunk: Uint8Array): Buffer {
  * fields, then hands the rest straight to inflate. Compressed/uncompressed sizes in that header
  * are ignored on purpose: they are zeroed for streamed archives and truncated for ZIP64.
  */
-function openZipEntry(body: ReadableStream<Uint8Array>, url: string): Readable {
+async function openZipEntry(body: ReadableStream<Uint8Array>, url: string): Promise<Readable> {
   const reader = body.getReader();
+  let head: Buffer<ArrayBufferLike> = Buffer.alloc(0);
+  let method = -1;
+  let dataStart = -1;
 
-  const source = (async function* (): AsyncGenerator<Buffer> {
-    let head: Buffer<ArrayBufferLike> = Buffer.alloc(0);
-    let dataStart = -1;
-
-    while (dataStart < 0) {
-      const { value, done } = await reader.read();
-      if (done) throw new Error(`truncated zip (no complete local header) for ${url}`);
-      head = head.length === 0 ? asBuffer(value) : Buffer.concat([head, asBuffer(value)]);
-      if (head.length < 30) continue;
-      if (head.readUInt32LE(0) !== LOCAL_FILE_HEADER) {
-        throw new Error(`not a zip archive: ${url} (signature 0x${head.readUInt32LE(0).toString(16)})`);
-      }
-      const method = head.readUInt16LE(8);
-      if (method !== METHOD_DEFLATE && method !== METHOD_STORE) {
-        throw new Error(`unsupported zip compression method ${method} in ${url}`);
-      }
-      const want = 30 + head.readUInt16LE(26) + head.readUInt16LE(28);
-      if (head.length < want) continue;
-      dataStart = want;
-      // Copy once so the retained tail does not pin the whole first chunk.
-      yield Buffer.from(head.subarray(dataStart));
-      head = Buffer.alloc(0);
+  // Pull only until the local header is complete - a few tens of bytes, one chunk in practice.
+  while (dataStart < 0) {
+    const { value, done } = await reader.read();
+    if (done) throw new Error(`truncated zip (no complete local header) for ${url}`);
+    head = head.length === 0 ? asBuffer(value) : Buffer.concat([head, asBuffer(value)]);
+    if (head.length < 30) continue;
+    if (head.readUInt32LE(0) !== LOCAL_FILE_HEADER) {
+      throw new Error(`not a zip archive: ${url} (signature 0x${head.readUInt32LE(0).toString(16)})`);
     }
+    method = head.readUInt16LE(8);
+    const want = 30 + head.readUInt16LE(26) + head.readUInt16LE(28);
+    if (head.length < want) continue;
+    dataStart = want;
+  }
+  if (method !== METHOD_DEFLATE && method !== METHOD_STORE) {
+    throw new Error(`unsupported zip compression method ${method} in ${url}`);
+  }
 
+  // Copy the tail once so holding it does not pin the whole first chunk.
+  const rest = Buffer.from(head.subarray(dataStart));
+  const source = (async function* (): AsyncGenerator<Buffer> {
+    yield rest;
     for (;;) {
       const { value, done } = await reader.read();
       if (done) return;
@@ -341,12 +342,11 @@ function openZipEntry(body: ReadableStream<Uint8Array>, url: string): Readable {
     }
   })();
 
-  // The method is re-read below from the first chunk; STORE has never been observed on this
-  // archive, so deflate is assumed and a STORE entry would surface as an inflate error naming the
-  // URL. Keeping one code path avoids a second peek over hundreds of megabytes.
+  // Readable.from pulls, so HTTP backpressure follows the reader of the decompressed stream.
   const raw = Readable.from(source);
+  if (method === METHOD_STORE) return raw; // uncompressed entry: valid zip, no inflate needed
   const inflate = createInflateRaw();
-  raw.on('error', (e) => inflate.destroy(e));
+  raw.on('error', (e) => inflate.destroy(e)); // pipe() does not forward errors
   return raw.pipe(inflate);
 }
 
@@ -621,7 +621,7 @@ export function binanceVenue(market: BinanceMarket, options: BinanceOptions = {}
 
       const contractUsd = options.contractUsd ?? contractUsdFor(symbol);
       const lines = createInterface({
-        input: openZipEntry(res.body as ReadableStream<Uint8Array>, url),
+        input: await openZipEntry(res.body as ReadableStream<Uint8Array>, url),
         crlfDelay: Infinity,
       });
 

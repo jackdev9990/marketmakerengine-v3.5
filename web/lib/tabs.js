@@ -1,0 +1,78 @@
+/* Chart tabs.
+ *
+ * Each tab carries its own symbol, venue, timeframe, tick and date - the same things an Exocharts
+ * tab carries - while chart styling stays global. That matches how the tabs are actually used:
+ * the same instrument at several timeframes, plus the same timeframe across several venues.
+ *
+ * Persisted, so the workspace survives a reload.
+ */
+
+const KEY = 'orderflow.tabs.v1';
+
+export function loadTabs(fallback) {
+  try {
+    const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (raw && Array.isArray(raw.tabs) && raw.tabs.length) {
+      return { tabs: raw.tabs, active: Math.min(raw.active ?? 0, raw.tabs.length - 1) };
+    }
+  } catch {
+    /* fall through to a fresh workspace */
+  }
+  return { tabs: [fallback], active: 0 };
+}
+
+export function saveTabs(state) {
+  localStorage.setItem(KEY, JSON.stringify({ tabs: state.tabs, active: state.active }));
+}
+
+export function tabLabel(t) {
+  const venue = t.venue === 'bybit' ? 'Bybit' : t.venue.replace('binance-', 'Binance ').replace('spot', 'Spot');
+  return t.name || `${t.timeframe} ${t.symbol} ${venue}`;
+}
+
+/**
+ * Render the tab strip.
+ * @param {HTMLElement} el
+ * @param {{tabs:Array,active:number}} state
+ * @param {{onSelect:Function,onClose:Function,onAdd:Function,onRename:Function}} handlers
+ */
+export function renderTabs(el, state, handlers) {
+  el.innerHTML = '';
+  state.tabs.forEach((t, i) => {
+    const b = document.createElement('button');
+    b.className = 'tab' + (i === state.active ? ' on' : '');
+    b.title = `${t.symbol} · ${t.venue} · ${t.timeframe} · tick ${t.tick}`;
+
+    const label = document.createElement('span');
+    label.className = 'tab-label';
+    label.textContent = tabLabel(t);
+    b.appendChild(label);
+
+    if (state.tabs.length > 1) {
+      const x = document.createElement('span');
+      x.className = 'tab-x';
+      x.textContent = '×';
+      x.title = 'Close tab';
+      x.addEventListener('click', (e) => {
+        e.stopPropagation();
+        handlers.onClose(i);
+      });
+      b.appendChild(x);
+    }
+
+    b.addEventListener('click', () => handlers.onSelect(i));
+    b.addEventListener('dblclick', (e) => {
+      e.preventDefault();
+      const next = prompt('Tab name', tabLabel(t));
+      if (next != null) handlers.onRename(i, next.trim());
+    });
+    el.appendChild(b);
+  });
+
+  const add = document.createElement('button');
+  add.className = 'tab tab-add';
+  add.textContent = '+';
+  add.title = 'New tab (duplicates the current one)';
+  add.addEventListener('click', handlers.onAdd);
+  el.appendChild(add);
+}

@@ -3,10 +3,13 @@
  *
  * Every endpoint below was called for real on 2026-08-19. What each venue actually offers:
  *
- *   bybit    /trading/   1,912 dirs ->    28 inverse perp, 1,089 linear perp, 795 dated, 0 other
- *            /spot/      1,055 dirs -> 1,055 spot
- *   binance  s3 listing  3,702 spot | 992 um (linear) | 272 cm (inverse), incl. dated + test junk
- *   coinbase /products     832 products, 517 online - NO bulk archive at all, REST only
+ *   bybit    /trading/  1,912 dirs -> 28 inverse perp, 1,089 linear perp, 44 inverse quarterlies,
+ *                                     647 dated linear, 104 WC_* prediction markets
+ *            /spot/     1,055 dirs -> 1,055 spot
+ *   binance  s3 listing 3,702 spot | 992 um = 939 linear perp + 50 dated
+ *                                  |  272 cm =  50 inverse perp + 222 dated
+ *                                  (9 CJK test symbols dropped; 8,441 real symbols in total)
+ *   coinbase /products    832 products, 517 online - NO bulk archive at all, REST only
  *
  * Two jobs:
  *   1. `refreshCatalogue()` enumerates every symbol each venue publishes, from the real listing
@@ -527,8 +530,9 @@ function shiftDate(date: string, days: number): string {
  *              embed ISO dates, so the very first key IS the first published day.
  *   coinbase - no archive; nulls.
  *
- * Falls back to the binary-search probe if the listing route yields nothing (e.g. the S3 host is
- * blocked on this network while data.binance.vision is reachable).
+ * An empty listing is authoritative absence and returns nulls. The binary-search probe is used
+ * only when the listing HOST itself gives up (e.g. S3 blocked on this network while
+ * data.binance.vision is reachable) - i.e. when the answer is unknown rather than "none".
  */
 export async function resolveArchiveRange(
   l: Pick<SymbolListing, 'venue' | 'market' | 'symbol' | 'hasArchive'>,
@@ -731,11 +735,20 @@ export function searchSymbols(
     if (q && !s.symbol.toUpperCase().includes(q)) continue;
     hits.push(s);
   }
-  hits.sort((a, b) => {
-    const exact = (a.symbol.toUpperCase() === q ? 0 : 1) - (b.symbol.toUpperCase() === q ? 0 : 1);
-    return exact || a.symbol.length - b.symbol.length || a.symbol.localeCompare(b.symbol);
-  });
-  return hits.slice(0, opts.limit ?? 50);
+  // Rank by base asset first: typing "HYPE" must surface HYPEUSD / HYPEUSDT above HYPERBNB, which
+  // only matches because HYPE is literally a prefix of HYPER. Ranks are precomputed so the
+  // comparator does not re-split symbols on every comparison.
+  const rank = (s: SymbolListing): number => {
+    const sym = s.symbol.toUpperCase();
+    if (sym === q) return 0;
+    if (splitSymbol(s.symbol)?.base.toUpperCase() === q) return 1;
+    return sym.startsWith(q) ? 2 : 3;
+  };
+  const scored = hits.map((s) => ({ s, r: q ? rank(s) : 0 }));
+  scored.sort(
+    (a, b) => a.r - b.r || a.s.symbol.length - b.s.symbol.length || a.s.symbol.localeCompare(b.s.symbol),
+  );
+  return scored.slice(0, opts.limit ?? 50).map((x) => x.s);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -745,8 +758,10 @@ export function searchSymbols(
 // read from the venues' own listings on 2026-08-19 and spot-checked with HEAD probes at `start`
 // (200) and `start - 1` (404). Regenerate with `npm run catalogue -- --starts`.
 //
-// Deliberately absent: BNB has no Bybit inverse contract, and Bybit's USDC perps (BTCPERP and
-// friends) are left out - low volume, and a third dollar quote per pair is noise in a picker.
+// Missing rows are real gaps found by the generator, not oversights: BNB has no Bybit inverse
+// contract, and HYPE has neither a Binance COIN-M perp nor a Binance spot listing. Bybit's USDC
+// perps (BTCPERP and friends) are excluded by choice - low volume, and a third dollar quote per
+// pair is noise in a picker; they are still in the full catalogue.
 // ---------------------------------------------------------------------------------------------
 
 export const DEFAULT_PAIRS: readonly CataloguePair[] = [
