@@ -405,8 +405,20 @@ export function drawStacks(ctx, stacks, bar, geom) {
 export function drawSideProfile(ctx, profile, geom, cfg) {
   if (!profile || !profile.rows.length) return;
   const { plotW, yOf, tick } = geom;
-  const width = (cfg.widthPct / 100) * plotW;
-  const x0 = cfg.flipSide ? 0 : plotW - width;
+  // the profile lives in a reserved gutter so it can never sit on top of the newest bars
+  const width = geom.gutterW ?? (cfg.widthPct / 100) * plotW;
+  const x0 = cfg.flipSide ? 0 : (geom.gutterX ?? plotW - width);
+
+  ctx.fillStyle = PALETTE.panel;
+  ctx.globalAlpha = 0.5;
+  ctx.fillRect(x0, geom.clipTop, width, geom.clipBottom - geom.clipTop);
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = PALETTE.line;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(Math.round(x0) + 0.5, geom.clipTop);
+  ctx.lineTo(Math.round(x0) + 0.5, geom.clipBottom);
+  ctx.stroke();
 
   for (const r of profile.rows) {
     const yTop = yOf(r.price + tick);

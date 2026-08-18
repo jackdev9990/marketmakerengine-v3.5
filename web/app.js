@@ -186,13 +186,16 @@ function draw() {
   const bars = view.bars;
   fitPrice(S.vp, bars, cfg('chart.tickSize'));
 
-  const bw = barWidth(S.vp, plotW, S.bars.length);
+  // the right-hand profile gets its own gutter; bars must not be drawn underneath it
+  const profW = cfg('profile.show') ? Math.round((cfg('profile.widthPct') / 100) * plotW) : 0;
+  const barsW = plotW - profW;
+  const bw = barWidth(S.vp, barsW, S.bars.length);
   const gap = bw > 6 ? Math.min(6, bw * 0.16) : 0;
   const cw = Math.max(1, bw - gap);
   const tick = cfg('chart.tickSize');
   const yOf = (p) => L.price.h - ((p - S.vp.priceLo) / (S.vp.priceHi - S.vp.priceLo)) * L.price.h;
   const barX = (i) => i * bw + bw / 2;
-  const geomBase = { plotW, yOf, barX, barW: bw, tick, clipTop: 0, clipBottom: L.price.h };
+  const geomBase = { plotW, barsW, yOf, barX, barW: bw, tick, clipTop: 0, clipBottom: L.price.h };
 
   /* ---- grid + price axis ---- */
   ctx.font = `10px ${PALETTE.mono}`;
@@ -217,6 +220,7 @@ function draw() {
     ctx.strokeStyle = PALETTE.grid;
     for (const t of tt) {
       const x = Math.round(t.index * bw) + 0.5;
+      if (x > barsW) continue;
       ctx.beginPath();
       ctx.moveTo(x, 0);
       ctx.lineTo(x, L.timeY);
@@ -230,7 +234,7 @@ function draw() {
       const prof = PRO.volumeProfile(bars, {
         valueAreaPct: cfg('va.vaPerc') / 100, tickSize: tick, mode: 'volume',
       });
-      drawSideProfile(ctx, prof, geomBase, {
+      drawSideProfile(ctx, prof, { ...geomBase, gutterX: barsW, gutterW: profW }, {
         widthPct: cfg('profile.widthPct'), mode: cfg('profile.mode'),
         showPoc: cfg('profile.showPoc'), showVaRays: cfg('profile.showVaRays'),
         flipSide: cfg('profile.flipSide'),
@@ -332,7 +336,7 @@ function draw() {
   }
 
   /* ---- panes ---- */
-  const pg = { plotW, barX, barW: bw };
+  const pg = { plotW: barsW, barX, barW: bw };
   for (const pane of L.list) {
     if (pane.id === 'dbars') {
       drawDBars(ctx, pane, bars, pg, {
@@ -366,7 +370,7 @@ function draw() {
   ctx.textAlign = 'center';
   for (const t of tt) {
     const x = t.index * bw + bw / 2;
-    if (x < 20 || x > plotW - 20) continue;
+    if (x < 20 || x > barsW - 16) continue;
     ctx.fillText(formatTick(t.ts, t.step), x, L.timeY + 14);
   }
   ctx.textAlign = 'left';
@@ -376,7 +380,7 @@ function draw() {
   /* ---- crosshair ---- */
   if (cfg('grid.showCrosshair') && S.cursor) {
     const { x, y } = S.cursor;
-    if (x <= plotW) {
+    if (x <= barsW) {
       const snapX = cfg('grid.snapCrosshair') && S.hover != null
         ? (S.hover - view.from) * bw + bw / 2
         : x;
