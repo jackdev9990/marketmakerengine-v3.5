@@ -1,0 +1,176 @@
+# Orderflow web app - build plan
+
+Free public website. Orderflow charts with functional parity to Exocharts desktop, own visual
+identity. Mobile-first (iPhone, PWA), desktop workspace later. Owner: Gustav.
+
+---
+
+## 1. Why this shape
+
+Exocharts desktop is heavy because it keeps raw ticks locally and renders up to 15M bid-ask
+clusters per frame across multiple monitors. A phone shows ~40 bars x ~20 price levels. That is
+~800 cells. The weight is in the *data pipeline*, not the drawing - so the pipeline goes on the
+server and the phone only ever receives and paints the visible window.
+
+Measured 2026-08-18 on the real archive, not estimated:
+
+| | value |
+|---|---|
+| Bybit BTCUSD raw archive, 2019-10-01 to date | 2,411 days, **108.12 GB** compressed |
+| Same history aggregated at tick $10 / 15m | ~4.7M cells, **~250 MB** |
+| Collapse factor | **~425x** |
+| Cells per bar (30-day sample) | avg 20.4, median 17, max 216 |
+| Bytes per cell in DuckDB | ~54 |
+
+Cells per bar scales with price range and tick size, **not** with trade count. 2025 has ~150x the
+trades of 2024 (verified: 2025-11-15 is a 416 MB daily file) and produces the same size footprint.
+That is the whole reason this is cheap to host.
+
+Projection for 10 pairs x 3 timeframes x 3 tick sizes: roughly 25 GB. A EUR 5-12/mo VPS handles it.
+
+---
+
+## 2. Architecture
+
+```
+  venue websockets  ->  normalize  ->  raw parquet  ->  footprint engine  ->  binary API  ->  PWA
+  (bybit/binance/                     (venue/symbol/   (fixed menu of        (HTTP + WS)     (canvas)
+   coinbase)                           date)            tf x tick)
+```
+
+**L1 Ingest.** One process per venue. Live WS tail plus historical backfill from public dumps.
+Normalized to `{ts, price, size, aggressorSide, venue, symbol}` - one shape regardless of venue.
+
+**L2 Warehouse.** Parquet partitioned `venue/symbol/date`, queried through DuckDB. Raw ticks are
+kept hot for ~90 days and archived beyond that; the footprint store is the permanent artifact.
+
+**L3 Aggregate.** The existing engine (`src/aggregate/footprint.ts`) is already the right model:
+`Map<priceLevel, {bidVol, askVol, delta, trades}>` per bar. Extended with OI, liquidations,
+net longs/shorts, CVD, VWAP, imbalance detection, value area, TPO.
+
+**L4 Serve.** HTTP for history windows, WS for the live partial bar. Binary payloads, not JSON.
+
+**L5 Client.** React + Vite PWA. Canvas 2D. Decode in a Web Worker, paint on the main thread.
+
+---
+
+## 3. Making it fast on an iPhone
+
+This is the requirement that drives the design, so it gets explicit budgets.
+
+**Wire format.** Not JSON. A bar block is a fixed-size header plus a packed `Int32Array` of cells
+(levelIndex, bidVol, askVol). The client `memcpy`s straight into typed arrays with zero per-object
+allocation. At the measured 20.4 cells/bar, a 60-bar viewport is ~1,200 cells - about **15 KB**
+binary versus ~120 KB as JSON, and no parse cost.
+
+**Threading.** WS frames land in a Web Worker, get decoded into transferable `ArrayBuffer`s, and
+are handed to the main thread. The main thread never parses, only paints.
+
+**Rendering.** Canvas 2D. `devicePixelRatio` capped at 2 (iPhone reports 3; the third sample is
+invisible on a footprint grid and costs 2.25x the fill rate). Cells batched by colour bucket to
+minimise context state changes. Cluster numbers switch to a pre-rendered glyph atlas if text
+profiling shows it dominating. Only bars inside the viewport are drawn.
+
+**Multiple charts.** On a phone these are tabs, not tiles - matching how Exo's 1h/15m/5m tabs
+already work. The visible tab paints; background tabs hold their ArrayBuffer and repaint on
+switch. Target: 60fps pan/zoom, <150ms tab switch, <400ms cold open of a symbol.
+
+**Memory.** Mobile Safari kills tabs that balloon. The client holds only the loaded window plus
+one screen of lookahead, and releases buffers outside that range.
+
+---
+
+## 4. Data sources, and where the gaps are
+
+| Venue | Contract | Backfill | Live |
+|---|---|---|---|
+| Bybit | BTCUSD inverse, USDT linear | `public.bybit.com` daily CSV, back to 2019-10-01 | v5 WS `publicTrade`, `tickers` for OI |
+| Binance | Spot, USDT perp | `data.binance.vision` monthly, back to 2017 | WS `aggTrade` |
+| Coinbase | Spot | **none - no bulk dump exists** | WS `matches` |
+
+Three honest constraints:
+
+1. **Coinbase has no historical bulk data.** Either forward-only from launch, or slow paginated
+   REST. Do not promise Coinbase history in the UI until this is settled.
+2. **Bybit rate-limits hard.** ~5,000 HEAD requests in a few minutes tripped their CloudFront and
+   every URL returned 403, including known-good ones. Their S3 returns 403 for *both* a missing
+   key and throttling, so the two are indistinguishable by status code - never record a 403 as
+   "day missing" without retrying. Backfill runs low-concurrency, backed off, and resumable.
+3. **Open interest has short retention.** OI history cannot be reconstructed after the fact the
+   way trades can. Start collecting on day one. APEP has been storing OI and liquidations since
+   July - that series is worth keeping.
+
+APEP already ingests all three venues (`ws_bybit_inverse.py`, `ws_binance.py`, `of_spot.py`), so
+the feed logic is proven. Note its Coinbase feed is REST-polled every 30s, which is fine for CVD
+but **not tick-complete** for footprint - the product needs the WS `matches` channel.
+
+---
+
+## 5. Pairs
+
+Start: Bybit BTCUSD inverse (matches his Exo setup), Binance BTCUSDT spot, Coinbase BTC-USD.
+Then the ~10 most-traded pairs. Proposed: BTC, ETH, SOL, XRP, DOGE, BNB, ADA, AVAX, LINK, SUI.
+To be confirmed against his actual Exo watchlist.
+
+---
+
+## 6. Feature parity checklist
+
+From Exocharts' own documentation plus his live chart. Each item ships tested, not stubbed.
+
+**Chart core**
+- [ ] Footprint clusters, cluster text modes: Bid-Ask, Delta, Volume, Profile
+- [ ] Delta Ladder Profile inside the candle (his current mode)
+- [ ] Candles with configurable bar width and zoom behaviour
+- [ ] Right-side volume profile
+- [ ] TPO profiles, composite and dynamic
+- [ ] Level lines: dHigh, dOpen, dVAH, pwHigh, POC
+
+**Indicators** (Exo's built-in set)
+- [ ] Footprint bar statistics strip: Volume, Delta, CVD, POC, High-Low, Time rows
+- [ ] Delta bars
+- [ ] CVD line, with CVD split
+- [ ] Open Interest
+- [ ] Net Longs / Net Shorts
+- [ ] Trades size / trade-size clustering
+- [ ] VWAP, including anchored VWAP and trade-size VWAP
+- [ ] Stacked imbalances
+- [ ] Delta divergences
+
+**Settings** (must all work, and be verified)
+- [ ] Tick size, TPO size, value area %, imbalance ratio, stacked imbalance count
+- [ ] Opacity / colour scaling
+- [ ] Row height, hide zeros, legend side, border colour, title background
+- [ ] Multi-venue aggregation
+- [ ] Sessions
+- [ ] Timeframe set
+
+**Deferred add-ons** (after the above, explicitly not v1)
+- [ ] Godel-Terminal-style movable multi-window workspace on a single page (desktop widths)
+- [ ] Replay
+- [ ] DOM / tape
+
+---
+
+## 7. Phases
+
+| Phase | Deliverable |
+|---|---|
+| 0 | Multi-venue ingest + resumable, rate-limited backfill. BTC first. |
+| 1 | Binary API + one footprint chart live on his iPhone. |
+| 2 | The panels: CVD, OI, NL/NS, volume profile, level lines, FPBS strip. |
+| 3 | Settings parity, each one tested. |
+| 4 | 10 pairs, Cloudflare in front, public launch on the domain. |
+| 5 | Multi-window workspace, replay, DOM. |
+
+---
+
+## 8. Rules for this build
+
+- **Do not copy Exocharts.** Not their code, not their cache data, not their sampled palette, not
+  their bundled font. Functional parity, own identity. The prototype's Exo-Dark hexes and their
+  NotoSansDisplay file come out before anything ships publicly.
+- Bybit's public dumps are the history source. They are free and redistributable-as-derived; their
+  cache is not.
+- Every setting ships tested. A settings panel with dead controls is worse than a missing one.
+- No AI-generated visuals or AI design chrome.
