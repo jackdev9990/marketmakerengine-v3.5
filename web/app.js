@@ -10,7 +10,7 @@ import { loadSettings, saveSettings, v, setV, TIMEFRAMES } from './lib/settings.
 import { showContextMenu, openSettingsDialog, openSymbolPicker, closeMenus } from './lib/menu.js';
 import {
   PALETTE, short, full, shadeBasis, drawClusters, drawClusterText, drawCandle, drawPoc,
-  drawStacks, drawSideProfile, drawVwap, drawLevels,
+  drawStacks, drawSideProfile, drawVwap, drawLevels, drawTpo,
 } from './lib/draw.js';
 import { drawDBars, drawOi, drawNlNs, drawFpbs } from './lib/panes.js';
 import { loadTabs, saveTabs, renderTabs } from './lib/tabs.js';
@@ -329,6 +329,23 @@ function draw() {
         flipSide: cfg('profile.flipSide'),
       });
     } catch { /* never let an indicator take the chart down */ }
+  }
+
+  /* ---- TPO, drawn under everything so the footprint stays readable ---- */
+  if (cfg('tpo.show') && PRO.tpo) {
+    try {
+      drawTpo(ctx, PRO.tpo(bars, {
+        periodMs: cfg('tpo.periodMinutes') * 60_000,
+        tickSize: tick,
+        valueAreaPct: cfg('tpo.vaPerc') / 100,
+        ibCandles: cfg('tpo.ibCandles'),
+      }), { ...geomBase, tpoX: 0 }, {
+        showLetters: cfg('tpo.showLetters'),
+        minBarHeightForLetters: cfg('tpo.minBarHeightForLetters'),
+        showInitialBalance: cfg('tpo.showInitialBalance'),
+        letterWidth: 7 * cfg('tpo.widthMultiplier'),
+      });
+    } catch { /* optional overlay */ }
   }
 
   /* ---- clusters, POC, text, candles ---- */

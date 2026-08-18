@@ -549,3 +549,84 @@ export function drawLevels(ctx, levels, geom, cfg) {
     }
   }
 }
+
+/* ---------------------------------------------------------------------- TPO
+ * Time Price Opportunity profile. Each 30-minute period that traded at a price level contributes
+ * one letter to that level's row, so the row's width is the time spent there. Drawn from the
+ * session's left edge so it reads as a profile rather than an overlay.
+ *
+ * POC is the widest row; the value area expands out from it. Initial Balance is the first two
+ * periods. A single print only counts with rows above and below it, per the manual. */
+
+export function drawTpo(ctx, model, geom, cfg) {
+  if (!model || !model.rows.length) return;
+  const { yOf, tick } = geom;
+  const x0 = geom.tpoX ?? 0;
+  const cellW = cfg.letterWidth ?? 7;
+
+  const rowH = Math.max(1, yOf(model.rows[0].price) - yOf(model.rows[0].price + tick));
+  const showLetters = cfg.showLetters && rowH >= (cfg.minBarHeightForLetters ?? 6);
+  ctx.font = `${Math.min(10, Math.max(6, Math.floor(rowH * 0.8)))}px ${PALETTE.mono}`;
+  ctx.textAlign = 'left';
+
+  const inVa = (p) => Number.isFinite(model.vah) && p <= model.vah && p >= model.val;
+
+  for (const r of model.rows) {
+    const yTop = yOf(r.price + tick);
+    const h = Math.max(1, yOf(r.price) - yTop);
+    if (yTop + h < geom.clipTop || yTop > geom.clipBottom) continue;
+
+    const single = model.singlePrints.includes(r.price);
+    if (single) {
+      ctx.fillStyle = PALETTE.vwap;
+      ctx.globalAlpha = 0.16;
+      ctx.fillRect(x0, yTop, r.count * cellW, h - 0.5);
+      ctx.globalAlpha = 1;
+    }
+
+    if (showLetters) {
+      for (let i = 0; i < r.letters.length; i++) {
+        ctx.fillStyle = r.price === model.poc ? PALETTE.poc : inVa(r.price) ? PALETTE.ink : PALETTE.inkFaint;
+        ctx.globalAlpha = inVa(r.price) ? 0.95 : 0.6;
+        ctx.fillText(r.letters[i], x0 + i * cellW + 1, yTop + h - Math.max(1, (h - 8) / 2));
+      }
+      ctx.globalAlpha = 1;
+    } else {
+      ctx.fillStyle = r.price === model.poc ? PALETTE.poc : inVa(r.price) ? PALETTE.inkDim : PALETTE.inkFaint;
+      ctx.globalAlpha = inVa(r.price) ? 0.75 : 0.4;
+      ctx.fillRect(x0, yTop + 0.5, r.count * cellW, h - 1.5);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  const widest = model.rows.reduce((m, r) => Math.max(m, r.count), 1) * cellW;
+
+  if (cfg.showInitialBalance && model.ib) {
+    ctx.strokeStyle = PALETTE.vwap;
+    ctx.globalAlpha = 0.75;
+    ctx.setLineDash([5, 4]);
+    ctx.lineWidth = 1;
+    for (const p of [model.ib.high, model.ib.low]) {
+      const y = Math.round(yOf(p)) + 0.5;
+      ctx.beginPath();
+      ctx.moveTo(x0, y);
+      ctx.lineTo(x0 + widest, y);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = PALETTE.vwap;
+    ctx.font = `9px ${PALETTE.mono}`;
+    ctx.fillText('IB', x0 + widest + 4, yOf(model.ib.high) + 3);
+  }
+
+  if (Number.isFinite(model.poc)) {
+    const y = Math.round(yOf(model.poc + tick / 2)) + 0.5;
+    ctx.strokeStyle = PALETTE.poc;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(x0, y);
+    ctx.lineTo(x0 + widest, y);
+    ctx.stroke();
+  }
+}
