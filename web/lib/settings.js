@@ -278,6 +278,8 @@ export function defaults() {
     data: {
       title: 'Data source',
       fields: {
+        live: bool('Live updates', true,
+          'Streams the forming bar from the exchange when the selected date is today (Bybit only)'),
         syntheticVolume: bool('Use synthetic volume', false,
           'Inverse contracts: divide size by price to show base coin instead of USD contracts'),
         session: pick('Session', 'Default UTC', Object.keys(SESSIONS),

@@ -117,6 +117,13 @@ body {
 .val { min-width: 26px; text-align: center; color: var(--ink); }
 
 .meta { color: var(--ink-faint); font-size: 11px; flex: 0 0 auto; }
+.live.on {
+  color: var(--buy-hi);
+  border: 1px solid rgba(47, 211, 155, .35);
+  border-radius: 3px;
+  padding: 1px 6px;
+  letter-spacing: .08em;
+}
 
 /* ------------------------------------------------------------------- info */
 

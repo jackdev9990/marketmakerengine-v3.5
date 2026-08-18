@@ -59,6 +59,7 @@ const S = {
   autofit: true,
   windowBack: 1,
   loadingMore: false,
+  live: false,
 };
 
 /* --------------------------------------------------------------------- tabs
@@ -199,6 +200,7 @@ async function loadBars(extraDaysBack = 0) {
   clamp(S.vp, S.bars.length);
   await loadOi();
   stateToTab();
+  startLive();
   chrome();
   draw();
 }
@@ -676,6 +678,11 @@ function chrome() {
   $('range').textContent = set ? `${set.first} → ${set.last}` : '';
   const oiSet = S.oiSets.find((o) => o.market === (cfg('oi.source') === 'binance-um' ? 'um' : 'cm'));
   $('oiState').textContent = oiSet ? `OI ${oiSet.days}d` : 'no OI';
+  const live = $('liveState');
+  if (live) {
+    live.textContent = S.live ? 'LIVE' : '';
+    live.className = 'meta live' + (S.live ? ' on' : '');
+  }
 }
 
 function infoRow(b) {
@@ -701,6 +708,65 @@ function infoRow(b) {
     <span><i>POC</i><b>${full(b.poc, 1)}</b></span>
     <span><i>T</i><b>${full(b.trades)}</b></span>
     <span class="muted">${new Date(b.timeStart).toISOString().slice(0, 16).replace('T', ' ')} UTC</span>`;
+}
+
+/* --------------------------------------------------------------------- live
+ * The server keeps ONE upstream exchange connection per symbol and fans the forming bar out over
+ * server-sent events. SSE rather than a WebSocket because the stream is one-way, needs no
+ * handshake code and reconnects itself. */
+
+let liveSrc = null;
+
+function todayUtc() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function stopLive() {
+  if (liveSrc) {
+    liveSrc.close();
+    liveSrc = null;
+  }
+  S.live = false;
+  chrome();
+}
+
+function startLive() {
+  stopLive();
+  if (!cfg('data.live')) return;
+  if (S.venue !== 'bybit') return;          // only the bybit tape is wired upstream
+  if (S.date !== todayUtc()) return;        // a historical day has nothing to stream
+
+  const q = new URLSearchParams({
+    symbol: S.symbol, venue: S.venue, tf: tfMinutes(), tick: cfg('chart.tickSize'),
+  });
+  liveSrc = new EventSource('/api/live?' + q);
+  liveSrc.onmessage = (ev) => {
+    let bar;
+    try {
+      bar = JSON.parse(ev.data);
+    } catch {
+      return;
+    }
+    if (!bar || !Number.isFinite(bar.timeStart)) return;
+    const last = S.bars[S.bars.length - 1];
+    const pinned = S.vp.right == null;
+    if (last && last.timeStart === bar.timeStart) {
+      bar.cvdClose = (S.bars[S.bars.length - 2]?.cvdClose ?? 0) + bar.delta;
+      S.bars[S.bars.length - 1] = bar;
+    } else if (!last || bar.timeStart > last.timeStart) {
+      bar.cvdClose = (last?.cvdClose ?? 0) + bar.delta;
+      S.bars.push(bar);
+      if (!pinned && S.vp.right != null) S.vp.right += 1;  // hold position when not pinned
+    } else {
+      return;
+    }
+    S.live = true;
+    if (S.hover == null) infoRow(null);
+    schedule();
+  };
+  liveSrc.onerror = () => { S.live = false; chrome(); };
+  S.live = true;
+  chrome();
 }
 
 /* -------------------------------------------------------------- interaction */

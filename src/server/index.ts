@@ -12,6 +12,7 @@ import { createServer } from 'node:http';
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { join, extname, normalize } from 'node:path';
 import { rollup, canRollup, applyCvd } from '../aggregate/rollup.js';
+import { subscribe, liveStatus } from '../live/bybitLive.js';
 import type { FootprintBar } from '../types.js';
 
 const PORT = Number(process.env.PORT ?? 8080);
@@ -225,6 +226,39 @@ const server = createServer((req, res) => {
       const from = url.searchParams.get('from') ?? to;
       if (!to) return json(400, { error: 'from/to required' });
       return json(200, { market, symbol, bars: oiBars(market, symbol, from, to, tfMs) });
+    }
+
+    if (url.pathname === '/api/live/status') {
+      return json(200, liveStatus());
+    }
+
+    /* Server-sent events rather than a WebSocket: the stream is one-way, SSE needs no dependency
+       and no handshake code, and browsers reconnect it automatically. */
+    if (url.pathname === '/api/live') {
+      const symbol = url.searchParams.get('symbol') ?? 'BTCUSD';
+      const venue = url.searchParams.get('venue') ?? 'bybit';
+      const tick = Number(url.searchParams.get('tick') ?? 10);
+      const tfMs = Number(url.searchParams.get('tf') ?? 15) * 60_000;
+      if (venue !== 'bybit') {
+        return json(400, { error: `live feed is only wired for bybit, not ${venue}` });
+      }
+
+      res.writeHead(200, {
+        'content-type': 'text/event-stream',
+        'cache-control': 'no-store',
+        connection: 'keep-alive',
+      });
+      res.write(`retry: 3000\n\n`);
+
+      const off = subscribe({ symbol, tickSize: tick, tfMs }, (bar) => {
+        res.write(`data: ${JSON.stringify(bar)}\n\n`);
+      });
+      const keepAlive = setInterval(() => res.write(': ping\n\n'), 20_000);
+      req.on('close', () => {
+        clearInterval(keepAlive);
+        off();
+      });
+      return;
     }
 
     if (url.pathname === '/api/bars') {
