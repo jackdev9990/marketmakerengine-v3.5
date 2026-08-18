@@ -17,7 +17,8 @@
     "grid:cost": "tsx src/cli/grid-cost.ts",
     "verify:bar": "tsx src/cli/verify-bar.ts",
     "serve": "tsx src/server/index.ts",
-    "backfill:oi": "tsx src/cli/backfill-oi.ts"
+    "backfill:oi": "tsx src/cli/backfill-oi.ts",
+    "catalogue": "tsx src/cli/catalogue.ts"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

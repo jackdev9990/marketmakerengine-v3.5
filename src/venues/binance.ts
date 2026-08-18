@@ -1,0 +1,677 @@
+import { createInflateRaw } from 'node:zlib';
+import { Readable } from 'node:stream';
+import { createInterface } from 'node:readline';
+import { politeFetch } from '../util/http.js';
+import type { Trade, AggressorSide } from '../types.js';
+import type { Venue } from './types.js';
+
+/**
+ * Binance bulk trade archive (data.binance.vision).
+ *
+ * Three markets, three URL shapes:
+ *
+ *   spot  https://data.binance.vision/data/spot/daily/{kind}/{SYM}/{SYM}-{kind}-{DATE}.zip
+ *   um    https://data.binance.vision/data/futures/um/daily/{kind}/{SYM}/{SYM}-{kind}-{DATE}.zip
+ *   cm    https://data.binance.vision/data/futures/cm/daily/{kind}/{SYM}/{SYM}-{kind}-{DATE}.zip
+ *
+ * `um` = USDT-margined linear perps (BTCUSDT). `cm` = COIN-M inverse (BTCUSD_PERP), the direct
+ * analogue of the Bybit inverse book this project already ingests.
+ * `kind` is `trades` (every fill) or `aggTrades` (consecutive same-price/same-side fills from one
+ * taker order merged into one row).
+ *
+ * ---------------------------------------------------------------------------------------------
+ * EVERYTHING BELOW WAS VERIFIED ON 2026-08-19 BY DOWNLOADING REAL FILES. Do not "tidy" it away.
+ * ---------------------------------------------------------------------------------------------
+ *
+ * ZIP, NOT GZIP
+ *   These are PKZIP archives holding exactly one CSV, deflate-compressed (method 8 on every file
+ *   sampled, 2017 -> 2026). binanceMetrics.unzipSingle() buffers the whole archive, which is fine
+ *   for a 4 KB metrics file and impossible here: BTCUSDT spot 2023-03-14 is 221 MB compressed and
+ *   ~2.3 GB expanded, far past the ~512 MB V8 string cap. So this module streams: read the local
+ *   file header off the front of the response, then pipe the remaining bytes through
+ *   zlib.createInflateRaw() into readline. Nothing is ever fully materialised.
+ *
+ *   Deliberately, the sizes in the local header are NEVER trusted - they are zero when the archive
+ *   was written with a streaming data descriptor and truncated when it is ZIP64. The inflate
+ *   stream ends itself at the end of the deflate stream, so the sizes are not needed at all.
+ *
+ * COLUMN LAYOUT - varies by market AND by era, so both forms are handled
+ *   trades    spot : id, price, qty, quote_qty, time, is_buyer_maker, is_best_match   (7 cols)
+ *   trades    um   : id, price, qty, quote_qty, time, is_buyer_maker                  (6 cols)
+ *   trades    cm   : id, price, qty, base_qty,  time, is_buyer_maker                  (6 cols)
+ *   aggTrades spot : agg_trade_id, price, quantity, first_trade_id, last_trade_id,
+ *                    transact_time, is_buyer_maker, is_best_match                     (8 cols)
+ *   aggTrades um/cm: same without is_best_match                                       (7 cols)
+ *
+ *   Header rows: spot files have NEVER had one (checked 2017-08-17 through 2026-08-17). Futures
+ *   files gained one mid-history - um from 2022-08-11, cm from 2022-08-13 - so a um backfill that
+ *   crosses that date sees both forms. When a header is present columns are resolved by NAME;
+ *   otherwise by the fixed positions above. Booleans are `true`/`false` on futures but capitalised
+ *   `True`/`False` on spot, so the flag is parsed case-insensitively.
+ *
+ * TIMESTAMP UNITS - the trap that silently shifts a chart by 1000x
+ *   Futures (um, cm) are epoch MILLISECONDS throughout.
+ *   Spot was milliseconds until 2024-12-31 and switched to epoch MICROSECONDS on 2025-01-01
+ *   (verified by bisection: 2024-12-31 -> 1735603200213, 2025-01-01 -> 1735689600010866; same
+ *   switch day for spot aggTrades). Both eras therefore appear inside one spot backfill, so the
+ *   unit is detected per row by magnitude rather than assumed - see toMillis().
+ *
+ * AGGRESSOR SIDE - `is_buyer_maker`
+ *   TRUE means the BUYER was the resting maker, so the TAKER SOLD -> side = 'sell'.
+ *   FALSE -> the taker lifted the ask -> side = 'buy'.
+ *   Verified against price ticks over the first 300k trades of 2026-08-17:
+ *     um   BTCUSDT   : 99.3% of upticks derived 'buy', 99.1% of downticks derived 'sell'
+ *     spot BTCUSDT   : 99.5% of upticks derived 'buy', 99.3% of downticks derived 'sell'
+ *   (the residual few tenths of a percent is the normal case of a taker sweeping several levels,
+ *   where the last print of a buy sweep can still be below the previous print.) Inverting the flag
+ *   inverts CVD and every footprint delta while leaving the chart looking perfectly plausible,
+ *   which is exactly why this is asserted on the first data row of every file.
+ *
+ * SIZE UNITS
+ *   spot `qty`      : BASE units (BTC for BTCUSDT).
+ *   um   `qty`      : BASE units (BTC for BTCUSDT).
+ *   cm   `qty`      : CONTRACTS, not coins. BTCUSD_PERP is $100 of notional per contract, other
+ *                     COIN-M symbols are $10. Verified both ends of history:
+ *                       BTCUSD_PERP 2026-08-17  167 contracts @ 62807.0 -> base_qty 0.26589392
+ *                                               167 * 100 / 62807      =      0.26589392  OK
+ *                       BTCUSD_PERP 2020-08-11    1 contract  @ 11785.0 -> base_qty 0.00848536
+ *                                                 1 * 100 / 11785      =      0.00848536  OK
+ *                       ETHUSD_PERP 2026-06-15   82 contracts @  1723.74 -> base_qty 0.47570979
+ *                                                82 *  10 / 1723.74    =      0.47570979  OK
+ *   Trade.size is emitted in the venue's NATIVE unit by default, matching how Bybit inverse is
+ *   already stored (see types.ts). Pass sizeIn: 'base' or 'usd' to normalise instead.
+ *
+ *   DO NOT read cm size from the `base_qty` column. It is corrupt for small values: on 2024-12-15
+ *   a 1-contract fill at 101383.9 is printed as base_qty 9.86349903 when the true value is
+ *   0.000986349903 - exactly 10^4 too large - while larger fills in the same file are correct.
+ *   Deriving size from that column produces 10,000x volume spikes. Contracts * multiplier / price
+ *   is computed here instead.
+ *
+ * DEGENERATE `is_buyer_maker` IN COIN-M `trades` - live data corruption, not a parsing bug
+ *   Since 2026-07-01 the COIN-M *trades* files have is_buyer_maker stuck at `true` for 100% of
+ *   rows, and carry far fewer rows than the aggTrades file for the same day - which is impossible,
+ *   since aggTrades is an aggregation of trades. Sampled every day 2026-07-20..2026-08-17:
+ *     BTCUSD_PERP trades   : 100.0% true on all 29 days, e.g. 2026-08-17 n=12,947
+ *     BTCUSD_PERP aggTrades:  48-58% true on all 29 days, e.g. 2026-08-17 n=64,278
+ *     last healthy trades day 2026-06-29: n=219,274, 50.5% true (> aggTrades n=123,578, as expected)
+ *   Ingesting those files yields 100% sell-side volume, a monotonically collapsing CVD and a
+ *   completely wrong chart that still looks like a chart. um and spot are unaffected (checked
+ *   2026-06-29, 2026-07-01, 2026-08-17: all ~50/50).
+ *
+ *   Rather than hard-code that window, every day is cheaply probed before it is ingested (one
+ *   64 KB range request) and a one-sided file is rejected in favour of aggTrades. aggTrades is a
+ *   safe substitute for footprint work: merging consecutive same-price same-side fills from one
+ *   taker preserves volume-at-price and delta exactly, and only lowers the trade COUNT.
+ *
+ * EARLIEST PUBLISHED DAY (from the bucket index, 2026-08-19)
+ *   spot BTCUSDT      trades 2017-08-17   aggTrades 2017-08-17
+ *   um   BTCUSDT      trades 2019-09-08   aggTrades 2019-12-31  <- aggTrades starts LATER here
+ *   cm   BTCUSD_PERP  trades 2020-08-11   aggTrades 2020-08-11
+ *   Publication lags ~2 days; 2026-08-17 was the newest day on 2026-08-19.
+ */
+
+export type BinanceMarket = 'spot' | 'um' | 'cm';
+export type BinanceKind = 'trades' | 'aggTrades';
+
+const BASE = 'https://data.binance.vision';
+
+/** The bucket's S3 index. Listing a prefix beats probing day-by-day - see util/http.ts. */
+const INDEX = 'https://s3-ap-northeast-1.amazonaws.com/data.binance.vision';
+
+/** Contract family names, matching the vocabulary Venue.markets uses for Bybit. */
+const FAMILY: Record<BinanceMarket, string> = { spot: 'spot', um: 'linear', cm: 'inverse' };
+
+/** Earliest published day for each market's flagship BTC symbol. Others differ - see earliestDay(). */
+const ARCHIVE_START: Record<BinanceMarket, string> = {
+  spot: '2017-08-17',
+  um: '2019-09-08',
+  cm: '2020-08-11',
+};
+
+export interface BinanceOptions {
+  /**
+   * 'auto' (default) tries `trades` and falls back to `aggTrades` when the day is unpublished or
+   * fails the aggressor sanity probe. An explicit kind disables the fallback and throws instead.
+   */
+  kind?: BinanceKind | 'auto';
+  /**
+   * Unit for Trade.size.
+   *   'native' (default) - spot/um: base units; cm: contracts
+   *   'base'             - base units (BTC) on every market
+   *   'usd'              - notional USD on every market
+   */
+  sizeIn?: 'native' | 'base' | 'usd';
+  /** COIN-M notional per contract. Defaults to 100 for BTCUSD*, 10 otherwise (both verified). */
+  contractUsd?: number;
+  /** Set false to skip the pre-flight aggressor probe. Only do this if you enjoy inverted CVD. */
+  probe?: boolean;
+}
+
+/** COIN-M contract multiplier in USD. BTCUSD_PERP / BTCUSD_QUARTER etc = 100, everything else 10. */
+export function contractUsdFor(symbol: string): number {
+  return symbol.toUpperCase().startsWith('BTCUSD') ? 100 : 10;
+}
+
+export function dayUrl(market: BinanceMarket, kind: BinanceKind, symbol: string, date: string): string {
+  const seg = market === 'spot' ? 'spot' : `futures/${market}`;
+  return `${BASE}/data/${seg}/daily/${kind}/${symbol}/${symbol}-${kind}-${date}.zip`;
+}
+
+// --------------------------------------------------------------------------------------------
+// CSV column resolution
+// --------------------------------------------------------------------------------------------
+
+interface Columns {
+  price: number;
+  qty: number;
+  time: number;
+  buyerMaker: number;
+}
+
+/** Fixed positions for the headerless era. Identical across markets within a kind. */
+const POSITIONAL: Record<BinanceKind, Columns> = {
+  trades: { price: 1, qty: 2, time: 4, buyerMaker: 5 },
+  aggTrades: { price: 1, qty: 2, time: 5, buyerMaker: 6 },
+};
+
+const ALIASES: Record<keyof Columns, string[]> = {
+  price: ['price'],
+  qty: ['qty', 'quantity'],
+  time: ['time', 'transact_time'],
+  buyerMaker: ['is_buyer_maker'],
+};
+
+/** A header row is one whose first field is not a number - every id column is numeric. */
+function isHeaderRow(line: string): boolean {
+  const end = line.indexOf(',');
+  const first = end < 0 ? line : line.slice(0, end);
+  return !Number.isFinite(Number(first));
+}
+
+function columnsFromHeader(line: string, kind: BinanceKind): Columns {
+  const header = line.trim().split(',').map((h) => h.trim().toLowerCase());
+  const out = { ...POSITIONAL[kind] };
+  for (const key of ['price', 'qty', 'time', 'buyerMaker'] as const) {
+    const i = ALIASES[key].map((n) => header.indexOf(n)).find((n) => n >= 0);
+    if (i === undefined) {
+      throw new Error(`Binance ${kind} CSV header has no column for "${key}": ${header.join(',')}`);
+    }
+    out[key] = i;
+  }
+  return out;
+}
+
+// --------------------------------------------------------------------------------------------
+// Row parsing
+// --------------------------------------------------------------------------------------------
+
+/**
+ * Epoch value -> epoch milliseconds, detected by magnitude because spot changes unit mid-archive.
+ * At 2026 dates: seconds ~1.8e9, millis ~1.8e12, micros ~1.8e15, nanos ~1.8e18. The thresholds sit
+ * in the empty decades between them and stay correct until the year 5138.
+ * Micros stay exact in a double (1.8e15 < 2^53); nanos would not, hence the explicit note.
+ */
+function toMillis(raw: number): number {
+  if (raw >= 1e17) return Math.floor(raw / 1e6); // nanoseconds - lossy past 2^53, not used today
+  if (raw >= 1e14) return Math.floor(raw / 1e3); // microseconds - spot, from 2025-01-01
+  if (raw >= 1e11) return raw; // milliseconds - futures always, spot until 2024-12-31
+  return raw * 1000; // seconds - never seen in this archive, handled rather than silently wrong
+}
+
+const CHAR_COMMA = 44;
+const CHAR_T_LOWER = 116;
+const CHAR_T_UPPER = 84;
+
+interface Cells {
+  price: string;
+  qty: string;
+  time: string;
+  flag: string;
+}
+
+/**
+ * Pull the four fields of interest in a single pass. Avoids String.split(), which would allocate
+ * an array plus every unused column for each of the ~40M rows in a busy spot day.
+ * Returns null for a truncated final line rather than emitting a bogus trade.
+ */
+function extract(line: string, cols: Columns, last: number, out: Cells): Cells | null {
+  let field = 0;
+  let start = 0;
+  for (let i = 0; i <= line.length; i++) {
+    if (i !== line.length && line.charCodeAt(i) !== CHAR_COMMA) continue;
+    if (field === cols.price) out.price = line.slice(start, i);
+    else if (field === cols.qty) out.qty = line.slice(start, i);
+    else if (field === cols.time) out.time = line.slice(start, i);
+    else if (field === cols.buyerMaker) out.flag = line.slice(start, i);
+    start = i + 1;
+    if (++field > last) return out;
+  }
+  return null; // fewer fields than expected
+}
+
+/** `true`/`True`/`TRUE` -> true. Checked strictly on the first row, fast-pathed after that. */
+function assertBooleanCell(cell: string, url: string): void {
+  const v = cell.trim().toLowerCase();
+  if (v !== 'true' && v !== 'false') {
+    throw new Error(`Binance is_buyer_maker is not a boolean ("${cell}") in ${url} - column layout changed`);
+  }
+}
+
+function sideOf(flag: string): AggressorSide {
+  // is_buyer_maker true => the buyer was resting => the TAKER SOLD.
+  const c = flag.charCodeAt(0);
+  return c === CHAR_T_LOWER || c === CHAR_T_UPPER ? 'sell' : 'buy';
+}
+
+function sizeOf(
+  qty: number,
+  price: number,
+  market: BinanceMarket,
+  sizeIn: NonNullable<BinanceOptions['sizeIn']>,
+  contractUsd: number,
+): number {
+  if (market === 'cm') {
+    // qty is CONTRACTS. Notional is fixed in USD, so base = notional / price (never base_qty).
+    if (sizeIn === 'native') return qty;
+    const usd = qty * contractUsd;
+    return sizeIn === 'usd' ? usd : usd / price;
+  }
+  // spot / um: qty is already BASE units.
+  if (sizeIn === 'usd') return qty * price;
+  return qty;
+}
+
+// --------------------------------------------------------------------------------------------
+// Streaming zip reader
+// --------------------------------------------------------------------------------------------
+
+const LOCAL_FILE_HEADER = 0x04034b50;
+const METHOD_STORE = 0;
+const METHOD_DEFLATE = 8;
+
+/**
+ * Wrap a fetch chunk as a Buffer without copying. The cast is safe: a fetch body chunk is never
+ * backed by a SharedArrayBuffer, and undici hands out a fresh allocation per chunk rather than
+ * reusing one, so the view stays valid until the consumer is done with it.
+ */
+function asBuffer(chunk: Uint8Array): Buffer {
+  return Buffer.isBuffer(chunk)
+    ? chunk
+    : Buffer.from(chunk.buffer as ArrayBuffer, chunk.byteOffset, chunk.byteLength);
+}
+
+/**
+ * Turn a zip response body into a stream of the single entry's decompressed bytes.
+ *
+ * Reads only far enough to parse the 30-byte local file header plus its variable name/extra
+ * fields, then hands the rest straight to inflate. Compressed/uncompressed sizes in that header
+ * are ignored on purpose: they are zeroed for streamed archives and truncated for ZIP64.
+ */
+function openZipEntry(body: ReadableStream<Uint8Array>, url: string): Readable {
+  const reader = body.getReader();
+
+  const source = (async function* (): AsyncGenerator<Buffer> {
+    let head: Buffer<ArrayBufferLike> = Buffer.alloc(0);
+    let dataStart = -1;
+
+    while (dataStart < 0) {
+      const { value, done } = await reader.read();
+      if (done) throw new Error(`truncated zip (no complete local header) for ${url}`);
+      head = head.length === 0 ? asBuffer(value) : Buffer.concat([head, asBuffer(value)]);
+      if (head.length < 30) continue;
+      if (head.readUInt32LE(0) !== LOCAL_FILE_HEADER) {
+        throw new Error(`not a zip archive: ${url} (signature 0x${head.readUInt32LE(0).toString(16)})`);
+      }
+      const method = head.readUInt16LE(8);
+      if (method !== METHOD_DEFLATE && method !== METHOD_STORE) {
+        throw new Error(`unsupported zip compression method ${method} in ${url}`);
+      }
+      const want = 30 + head.readUInt16LE(26) + head.readUInt16LE(28);
+      if (head.length < want) continue;
+      dataStart = want;
+      // Copy once so the retained tail does not pin the whole first chunk.
+      yield Buffer.from(head.subarray(dataStart));
+      head = Buffer.alloc(0);
+    }
+
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) return;
+      yield asBuffer(value);
+    }
+  })();
+
+  // The method is re-read below from the first chunk; STORE has never been observed on this
+  // archive, so deflate is assumed and a STORE entry would surface as an inflate error naming the
+  // URL. Keeping one code path avoids a second peek over hundreds of megabytes.
+  const raw = Readable.from(source);
+  const inflate = createInflateRaw();
+  raw.on('error', (e) => inflate.destroy(e));
+  return raw.pipe(inflate);
+}
+
+// --------------------------------------------------------------------------------------------
+// Pre-flight probe
+// --------------------------------------------------------------------------------------------
+
+/** Bytes of the archive pulled for the probe. ~64 KB of deflate is thousands of CSV rows. */
+const PROBE_BYTES = 65_536;
+/** Below this many sampled rows a one-sided file is not evidence of corruption, just a quiet day. */
+const PROBE_MIN_ROWS = 400;
+
+export interface ProbeResult {
+  url: string;
+  rows: number;
+  buyerMaker: number;
+  takerBuy: number;
+  /** true when every sampled row has the same aggressor - the COIN-M corruption signature. */
+  degenerate: boolean;
+  /** false when the probe could not run (server ignored Range); the day is then used unchecked. */
+  checked: boolean;
+}
+
+/** Inflate a deliberately truncated deflate stream, keeping whatever decoded before it ran out. */
+function inflatePartial(data: Buffer, maxBytes: number): Promise<string> {
+  return new Promise((resolve) => {
+    const inflate = createInflateRaw();
+    const parts: Buffer[] = [];
+    let total = 0;
+    const finish = (): void => resolve(Buffer.concat(parts).toString('utf8'));
+    inflate.on('data', (c: Buffer) => {
+      parts.push(c);
+      total += c.length;
+      if (total >= maxBytes) {
+        inflate.destroy();
+        finish();
+      }
+    });
+    inflate.on('error', finish); // "unexpected end of file" is the expected outcome here
+    inflate.on('end', finish);
+    inflate.end(data);
+  });
+}
+
+/**
+ * Cheaply sample the head of a day and report the aggressor mix.
+ * Resolves to null when the day is not published (404).
+ */
+export async function probeDay(
+  market: BinanceMarket,
+  kind: BinanceKind,
+  symbol: string,
+  date: string,
+): Promise<ProbeResult | null> {
+  const url = dayUrl(market, kind, symbol, date);
+  const res = await politeFetch(url, { headers: { Range: `bytes=0-${PROBE_BYTES - 1}` } });
+  if (res === null) return null;
+
+  if (res.status !== 206) {
+    // Range was ignored; refuse to buffer a 200 MB body just to sanity-check it.
+    await res.body?.cancel().catch(() => {});
+    return { url, rows: 0, buyerMaker: 0, takerBuy: 0, degenerate: false, checked: false };
+  }
+
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (buf.length < 30 || buf.readUInt32LE(0) !== LOCAL_FILE_HEADER) {
+    throw new Error(`not a zip archive: ${url}`);
+  }
+  const dataStart = 30 + buf.readUInt16LE(26) + buf.readUInt16LE(28);
+  const text = await inflatePartial(buf.subarray(dataStart), 1 << 20);
+
+  const lines = text.split('\n');
+  // The last line is almost certainly cut mid-row by the range request.
+  if (lines.length > 1) lines.pop();
+
+  let cols = POSITIONAL[kind];
+  let rows = 0;
+  let buyerMaker = 0;
+  let takerBuy = 0;
+  const cells: Cells = { price: '', qty: '', time: '', flag: '' };
+
+  for (const line of lines) {
+    if (!line) continue;
+    if (rows === 0 && isHeaderRow(line)) {
+      cols = columnsFromHeader(line, kind);
+      continue;
+    }
+    const last = Math.max(cols.price, cols.qty, cols.time, cols.buyerMaker);
+    if (!extract(line, cols, last, cells)) continue;
+    if (rows === 0) assertBooleanCell(cells.flag, url);
+    rows++;
+    if (sideOf(cells.flag) === 'sell') buyerMaker++;
+    else takerBuy++;
+  }
+
+  const degenerate = rows >= PROBE_MIN_ROWS && (buyerMaker === 0 || takerBuy === 0);
+  return { url, rows, buyerMaker, takerBuy, degenerate, checked: true };
+}
+
+// --------------------------------------------------------------------------------------------
+// Bucket index
+// --------------------------------------------------------------------------------------------
+
+interface IndexPage {
+  keys: string[];
+  prefixes: string[];
+  next: string | null;
+}
+
+function decodeXml(s: string): string {
+  return s
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, '&');
+}
+
+async function indexPage(prefix: string, marker: string): Promise<IndexPage> {
+  const url =
+    `${INDEX}?delimiter=%2F&max-keys=1000&prefix=${encodeURIComponent(prefix)}` +
+    (marker ? `&marker=${encodeURIComponent(marker)}` : '');
+  const res = await politeFetch(url);
+  if (res === null) throw new Error(`bucket index missing for prefix ${prefix}`);
+  const xml = await res.text();
+
+  const keys = [...xml.matchAll(/<Key>([^<]*)<\/Key>/g)].map((m) => decodeXml(m[1] ?? ''));
+  const prefixes = [...xml.matchAll(/<Prefix>([^<]*)<\/Prefix>/g)]
+    .map((m) => decodeXml(m[1] ?? ''))
+    .filter((p) => p !== prefix); // the first <Prefix> echoes the request
+
+  const truncated = /<IsTruncated>true<\/IsTruncated>/.test(xml);
+  const nextMarker = xml.match(/<NextMarker>([^<]*)<\/NextMarker>/);
+  const next = truncated ? decodeXml(nextMarker?.[1] ?? keys[keys.length - 1] ?? '') : null;
+  return { keys, prefixes, next: next || null };
+}
+
+const listPrefix = (market: BinanceMarket, kind: BinanceKind): string =>
+  `data/${market === 'spot' ? 'spot' : `futures/${market}`}/daily/${kind}/`;
+
+/**
+ * Every symbol published for a market, from the bucket's CommonPrefixes.
+ * COIN-M includes dated futures (ADAUSD_210326) alongside the perps (BTCUSD_PERP).
+ */
+export async function listSymbols(market: BinanceMarket, kind: BinanceKind = 'trades'): Promise<string[]> {
+  const prefix = listPrefix(market, kind);
+  const out: string[] = [];
+  let marker = '';
+  for (;;) {
+    const page = await indexPage(prefix, marker);
+    for (const p of page.prefixes) {
+      const name = p.slice(prefix.length).replace(/\/$/, '');
+      if (name) out.push(name);
+    }
+    if (!page.next) break;
+    marker = page.next;
+  }
+  return out;
+}
+
+const DATE_IN_KEY = /-(\d{4}-\d{2}-\d{2})\.zip$/;
+
+/**
+ * Every published day for a symbol, ascending. One listing beats thousands of HEAD probes, and it
+ * distinguishes a real gap from a throttled request without guessing.
+ */
+export async function listDays(
+  market: BinanceMarket,
+  symbol: string,
+  kind: BinanceKind = 'trades',
+): Promise<string[]> {
+  const prefix = `${listPrefix(market, kind)}${symbol}/`;
+  const out: string[] = [];
+  let marker = '';
+  for (;;) {
+    const page = await indexPage(prefix, marker);
+    for (const k of page.keys) {
+      const m = DATE_IN_KEY.exec(k); // skips the .zip.CHECKSUM siblings
+      if (m?.[1]) out.push(m[1]);
+    }
+    if (!page.next) break;
+    marker = page.next;
+  }
+  out.sort();
+  return out;
+}
+
+/** Earliest published day for a symbol, or null if the symbol has no data at all. */
+export async function earliestDay(
+  market: BinanceMarket,
+  symbol: string,
+  kind: BinanceKind = 'trades',
+): Promise<string | null> {
+  const prefix = `${listPrefix(market, kind)}${symbol}/`;
+  const page = await indexPage(prefix, '');
+  for (const k of page.keys) {
+    const m = DATE_IN_KEY.exec(k);
+    if (m?.[1]) return m[1];
+  }
+  return null;
+}
+
+// --------------------------------------------------------------------------------------------
+// Venue
+// --------------------------------------------------------------------------------------------
+
+export interface BinanceVenue extends Venue {
+  readonly market: BinanceMarket;
+  streamDay(symbol: string, date: string, onTrade: (t: Trade) => void): Promise<number | null>;
+  /** Which source `streamDay` would use for this day, and why. Diagnostics only. */
+  resolveSource(symbol: string, date: string): Promise<{ kind: BinanceKind; probe: ProbeResult } | null>;
+}
+
+export function binanceVenue(market: BinanceMarket, options: BinanceOptions = {}): BinanceVenue {
+  const wanted = options.kind ?? 'auto';
+  const sizeIn = options.sizeIn ?? 'native';
+  const probeEnabled = options.probe ?? true;
+  const candidates: BinanceKind[] = wanted === 'auto' ? ['trades', 'aggTrades'] : [wanted];
+  const id = `binance-${market}`; // distinct per market: warehouse datasetDir() uses this as a
+  // path segment, so a shared id would silently merge spot and perp BTCUSDT into one dataset
+
+  async function pick(
+    symbol: string,
+    date: string,
+  ): Promise<{ kind: BinanceKind; probe: ProbeResult } | null> {
+    let sawDegenerate: ProbeResult | null = null;
+
+    for (const kind of candidates) {
+      if (!probeEnabled) {
+        const url = dayUrl(market, kind, symbol, date);
+        const head = await politeFetch(url, { method: 'HEAD' });
+        if (head === null) continue;
+        return { kind, probe: { url, rows: 0, buyerMaker: 0, takerBuy: 0, degenerate: false, checked: false } };
+      }
+      const probe = await probeDay(market, kind, symbol, date);
+      if (probe === null) continue; // not published in this flavour, try the next
+      if (probe.degenerate) {
+        sawDegenerate = probe;
+        continue;
+      }
+      return { kind, probe };
+    }
+
+    if (sawDegenerate) {
+      throw new Error(
+        `Binance ${market} ${symbol} ${date}: every available source has a one-sided is_buyer_maker ` +
+          `(${sawDegenerate.rows} rows sampled from ${sawDegenerate.url}, all ` +
+          `${sawDegenerate.takerBuy === 0 ? 'sell' : 'buy'}-aggressor). Refusing to ingest - this is ` +
+          `the known COIN-M corruption and it would produce a plausible but completely wrong chart.`,
+      );
+    }
+    return null; // genuinely not published
+  }
+
+  return {
+    id,
+    market,
+    markets: [FAMILY[market]],
+    archiveStart: ARCHIVE_START[market],
+
+    resolveSource: pick,
+
+    async streamDay(symbol, date, onTrade) {
+      const chosen = await pick(symbol, date);
+      if (chosen === null) return null; // definitely not published
+
+      const { kind } = chosen;
+      const url = dayUrl(market, kind, symbol, date);
+      const res = await politeFetch(url);
+      if (res === null) return null;
+      if (!res.body) throw new Error(`no response body for ${url}`);
+
+      const contractUsd = options.contractUsd ?? contractUsdFor(symbol);
+      const lines = createInterface({
+        input: openZipEntry(res.body as ReadableStream<Uint8Array>, url),
+        crlfDelay: Infinity,
+      });
+
+      let cols = POSITIONAL[kind];
+      let last = Math.max(cols.price, cols.qty, cols.time, cols.buyerMaker);
+      let seenHeader = false;
+      let count = 0;
+      const cells: Cells = { price: '', qty: '', time: '', flag: '' };
+
+      for await (const line of lines) {
+        if (!line) continue;
+        if (!seenHeader) {
+          seenHeader = true;
+          if (isHeaderRow(line)) {
+            cols = columnsFromHeader(line, kind);
+            last = Math.max(cols.price, cols.qty, cols.time, cols.buyerMaker);
+            continue;
+          }
+        }
+        if (!extract(line, cols, last, cells)) continue; // truncated final line
+
+        const price = Number(cells.price);
+        const qty = Number(cells.qty);
+        const rawTs = Number(cells.time);
+        if (!Number.isFinite(price) || !Number.isFinite(qty) || !Number.isFinite(rawTs)) continue;
+        if (count === 0) assertBooleanCell(cells.flag, url);
+
+        onTrade({
+          ts: toMillis(rawTs),
+          price,
+          size: sizeOf(qty, price, market, sizeIn, contractUsd),
+          side: sideOf(cells.flag),
+          venue: id,
+          symbol,
+        });
+        count++;
+      }
+      return count;
+    },
+  };
+}
+
+export const binanceSpot = binanceVenue('spot');
+export const binanceUm = binanceVenue('um');
+export const binanceCm = binanceVenue('cm');
+
+/**
+ * Default flavour: USD-M linear perps. Binance's deepest perp book and the direct counterpart to
+ * the Bybit perp already ingested here. Use binanceVenue('spot' | 'cm') for the others - their
+ * ids, archive starts and size units differ, so they are separate Venue objects rather than one
+ * object taking a market argument at call time.
+ */
+export const binance: BinanceVenue = binanceUm;

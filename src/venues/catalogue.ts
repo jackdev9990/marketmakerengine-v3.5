@@ -41,7 +41,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { politeFetch, pool } from '../util/http.js';
+import { HttpGaveUp, politeFetch, pool } from '../util/http.js';
 
 // ---------------------------------------------------------------------------------------------
 // Types
@@ -279,10 +279,16 @@ function parseDirectoryListing(html: string): string[] {
   return out;
 }
 
-async function getText(url: string): Promise<string> {
+/** Listing body, or null when the venue answers a genuine 404 (the symbol is not published). */
+async function getTextOrNull(url: string): Promise<string | null> {
   const res = await politeFetch(url, { headers: UA });
-  if (res === null) throw new Error(`listing not found (404): ${url}`);
-  return res.text();
+  return res === null ? null : res.text();
+}
+
+async function getText(url: string): Promise<string> {
+  const body = await getTextOrNull(url);
+  if (body === null) throw new Error(`listing not found (404): ${url}`);
+  return body;
 }
 
 /** Bybit: 2 requests, one directory listing per archive root. */
@@ -525,7 +531,9 @@ export async function resolveArchiveRange(
   if (dir === null) return { start: null, end: null };
 
   if (l.venue === 'bybit') {
-    const files = parseDirectoryListing(await getText(dir)).filter((f) => f.endsWith('.csv.gz'));
+    const html = await getTextOrNull(dir);
+    if (html === null) return { start: null, end: null }; // 404: this symbol is not published
+    const files = parseDirectoryListing(html).filter((f) => f.endsWith('.csv.gz'));
     // Bybit spot publishes BOTH monthly `SYM-2022-11.csv.gz` and daily `SYM_2022-11-10.csv.gz`
     // files in the same directory, overlapping in time. This pipeline is day-based, so only the
     // daily files count; folding a month file in as a day would pack 30 days into one bar.
@@ -543,20 +551,28 @@ export async function resolveArchiveRange(
 
   if (l.venue === 'binance') {
     const prefix = dir.slice(`${BINANCE_FILES}/`.length);
-    const xml = await getText(`${BINANCE_S3}?max-keys=1&prefix=${encodeURIComponent(prefix)}`);
-    const key = /<Key>([^<]+)<\/Key>/.exec(xml)?.[1] ?? '';
-    const start = DATE_IN_S3_KEY.exec(key)?.[1] ?? null;
-    // The end is not free here - it would mean paging every key - and the archive always lags
-    // about a day, so callers should treat "yesterday" as the end.
-    if (start !== null) return { start, end: null };
-    return { start: await probeArchiveStart(l), end: null };
+    let xml: string | null;
+    try {
+      xml = await getTextOrNull(`${BINANCE_S3}?max-keys=1&prefix=${encodeURIComponent(prefix)}`);
+    } catch (e) {
+      // The S3 host gave up (blocked network, throttled). data.binance.vision serves the files
+      // from a different host, so probe there instead of reporting an absence we cannot see.
+      if (!(e instanceof HttpGaveUp)) throw e;
+      return { start: await probeArchiveStart(l), end: null };
+    }
+    // An empty ListBucketResult is authoritative: the symbol has no daily archive under this
+    // market. Probing 12 more days for it would just be noise.
+    const key = xml === null ? '' : (/<Key>([^<]+)<\/Key>/.exec(xml)?.[1] ?? '');
+    // The end date is not free here - it would mean paging every key - and the archive always
+    // lags about a day, so callers should treat "yesterday" as the end.
+    return { start: DATE_IN_S3_KEY.exec(key)?.[1] ?? null, end: null };
   }
 
   return { start: null, end: null };
 }
 
 /** HEAD one day file. `null` from politeFetch is a real 404; a throttled 403 throws instead. */
-async function dayExists(
+export async function archiveDayExists(
   l: Pick<SymbolListing, 'venue' | 'market' | 'symbol'>,
   date: string,
 ): Promise<boolean> {
@@ -602,7 +618,7 @@ export async function probeArchiveStart(
   let present: number | null = null;
   for (let i = 0; i < anchors; i++) {
     const offset = Math.round((span * (anchors - 1 - i)) / (anchors - 1));
-    if (await dayExists(l, shiftDate(earliest, offset))) {
+    if (await archiveDayExists(l, shiftDate(earliest, offset))) {
       present = offset;
       break;
     }
@@ -614,14 +630,14 @@ export async function probeArchiveStart(
   let hi = present;
   while (hi - absentLo > 1) {
     const mid = absentLo + Math.floor((hi - absentLo) / 2);
-    if (await dayExists(l, shiftDate(earliest, mid))) hi = mid;
+    if (await archiveDayExists(l, shiftDate(earliest, mid))) hi = mid;
     else absentLo = mid;
   }
 
   // Phase 3
   for (let back = 1; back <= 3 && hi - back >= 0; back++) {
     const below = shiftDate(earliest, hi - back);
-    if (await dayExists(l, below)) {
+    if (await archiveDayExists(l, below)) {
       return probeArchiveStart(l, { earliest, latest: below, anchors });
     }
   }

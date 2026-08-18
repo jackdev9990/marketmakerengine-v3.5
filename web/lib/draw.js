@@ -269,10 +269,10 @@ export function drawCandle(ctx, bar, geom, cfg) {
     case 'Bordered Candle': {
       // the candle has to stay legible on top of a dense cluster grid, so the body gets a narrow
       // centred column rather than the full cell width, and the wick is drawn at full contrast
-      const cwid = Math.max(3, Math.min(14, w * 0.22));
+      const cwid = Math.max(3, Math.min(9, w * 0.13));
       wick(col);
       ctx.fillStyle = PALETTE.bg;
-      ctx.globalAlpha = 0.55;
+      ctx.globalAlpha = 0.28;
       ctx.fillRect(cx - cwid / 2, bodyTop, cwid, bodyH);
       ctx.globalAlpha = 1;
       ctx.strokeStyle = col;

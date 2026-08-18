@@ -18,10 +18,24 @@ import {
   timeTicks, formatTick, autoFitClusters, ZOOM,
 } from './lib/viewport.js';
 
+import * as FB from './lib/fallbacks.js';
+
+/* The richer modules are optional. Where one is missing, or is missing a specific export, the
+ * fallback implementation is used - so no control in the settings tree is ever dead. */
 const opt = async (p) => { try { return await import(p); } catch { return null; } };
-const IND = await opt('./lib/indicators.js');
-const LVL = await opt('./lib/levels.js');
-const PRO = await opt('./lib/profile.js');
+const pick = (mod, name) => (typeof mod?.[name] === 'function' ? mod[name] : FB[name]);
+
+const _ind = await opt('./lib/indicators.js');
+const _lvl = await opt('./lib/levels.js');
+const _pro = await opt('./lib/profile.js');
+
+const IND = {
+  vwap: pick(_ind, 'vwap'),
+  stackedImbalances: pick(_ind, 'stackedImbalances'),
+  deltaDivergence: pick(_ind, 'deltaDivergence'),
+};
+const LVL = { periodLevels: pick(_lvl, 'periodLevels') };
+const PRO = { volumeProfile: pick(_pro, 'volumeProfile'), tpo: pick(_pro, 'tpo') };
 
 const AXIS_W = 74;
 const TIME_H = 20;
@@ -211,7 +225,7 @@ function draw() {
   }
 
   /* ---- right-hand volume profile, under the clusters ---- */
-  if (cfg('profile.show') && PRO?.volumeProfile) {
+  if (cfg('profile.show') && PRO.volumeProfile) {
     try {
       const prof = PRO.volumeProfile(bars, {
         valueAreaPct: cfg('va.vaPerc') / 100, tickSize: tick, mode: 'volume',
@@ -255,21 +269,25 @@ function draw() {
   bars.forEach((b, k) => {
     const geom = { ...geomBase, x: k * bw + gap / 2, w: cw, cellH };
     let marks = null;
-    if (IND?.stackedImbalances) { try { marks = IND.stackedImbalances(b, imbOpts); } catch { marks = null; } }
+    try { marks = IND.stackedImbalances(b, imbOpts); } catch { marks = null; }
     if (!marks) marks = fallbackImbalance(b, imbOpts);
     if (cfg('va.showVa')) geom.va = valueAreaOf(b);
 
+    // order matters: clusters, then the candle, then POC, then text last so the numbers are
+    // never occluded by the candle body drawn over them
     if (showClusters) {
       drawClusters(ctx, b, geom, cc, basisFor);
+      drawCandle(ctx, b, geom, cc);
       drawPoc(ctx, b, geom, cc);
       if (!dense) drawClusterText(ctx, b, geom, cc, marks);
       if (cfg('va.showStackedImbalances') && marks.stacks?.length) drawStacks(ctx, marks.stacks, b, geom);
+    } else {
+      drawCandle(ctx, b, geom, cc);
     }
-    drawCandle(ctx, b, geom, cc);
   });
 
   /* ---- overlays ---- */
-  if (cfg('vwap.show') && IND?.vwap) {
+  if (cfg('vwap.show') && IND.vwap) {
     try {
       const map = {
         'UTC+00': 'utc-day', Session: 'utc-day', 'Chart day': 'utc-day',
@@ -287,7 +305,7 @@ function draw() {
     } catch { /* optional */ }
   }
 
-  if (cfg('markers.show') && LVL?.periodLevels) {
+  if (cfg('markers.show') && LVL.periodLevels) {
     try {
       drawLevels(ctx, LVL.periodLevels(S.bars, { valueAreaPct: cfg('va.vaPerc') / 100 }), geomBase, {
         show: true, extendLeft: cfg('markers.extendLeft'),
@@ -679,8 +697,25 @@ $('textBtn').addEventListener('click', () => cycle('chart.textMode'));
 $('settingsBtn').addEventListener('click', () => openSettingsDialog('chart', api));
 $('dateInput').addEventListener('change', (e) => { S.date = e.target.value; S.autofit = true; loadBars(); });
 
+/* ------------------------------------------------------------ deep links
+ * #settings/<group> opens a settings panel directly, and #symbol opens the picker. Cheap to
+ * support, and it makes every panel addressable rather than buried behind a menu. */
+
+function applyHash() {
+  const h = location.hash.replace(/^#/, '');
+  if (!h) return;
+  if (h === 'symbol') {
+    $('symBtn').click();
+    return;
+  }
+  const m = /^settings\/(\w+)$/.exec(h);
+  if (m && S.settings[m[1]]) openSettingsDialog(m[1], api);
+}
+addEventListener('hashchange', applyHash);
+
 /* -------------------------------------------------------------------- boot */
 
 await loadSymbols();
 await loadBars();
 infoRow(null);
+applyHash();
