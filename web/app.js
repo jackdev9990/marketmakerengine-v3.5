@@ -7,8 +7,8 @@
  */
 
 import { loadSettings, saveSettings, v, setV, TIMEFRAMES, SESSIONS } from './lib/settings.js';
-import { applyAppearance, loadAppearance } from './lib/appearance.js';
-import { showContextMenu, openSettingsDialog, openSymbolPicker, closeMenus } from './lib/menu.js';
+import { applyAppearance, loadAppearance, applyChromeTheme } from './lib/appearance.js';
+import { showContextMenu, showMenuAt, openSettingsDialog, openSymbolPicker, closeMenus } from './lib/menu.js';
 import {
   PALETTE, applyPalette, fontStack, short, full, shadeBasis, drawClusters, drawClusterText, drawCandle, drawPoc,
   drawStacks, drawSideProfile, drawVwap, drawLevels, drawTpo, drawVaLines, nakedPocs, drawNakedPocs,
@@ -167,6 +167,7 @@ const cfg = (p) => v(S.settings, p);
 /* Theme first, before anything draws. A repaint from one palette to the other on load is the
    kind of flash that makes an application feel like a web page. */
 applyAppearance(v(S.settings, 'appearance.theme') || loadAppearance(), S.settings);
+applyChromeTheme(v(S.settings, 'appearance.chromeTheme'));
 applyPalette(S.settings.colors.fields);
 const todayUtc = () => new Date().toISOString().slice(0, 10);
 const tfMinutes = () => (TIMEFRAMES.find((t) => t.label === cfg('chart.timeframe')) || { minutes: 15 }).minutes;
@@ -1358,7 +1359,8 @@ function chrome() {
    * asked for - a label that lies about the aggregate is worse than a coarse chart. */
   const mult = tickMult();
   const rowUsd = cfg('chart.tickSize');
-  $('tickVal').textContent = mult;
+  // the box is an input, so leave it alone while it has focus or typing fights the repaint
+  if (document.activeElement !== $('tickVal')) $('tickVal').value = mult;
   const finest = S.finestTick;
   const clamped = finest > 0 && mult * exchangeTick() < finest - 1e-9;
   $('tickVal').title =
@@ -1648,6 +1650,25 @@ let pinch = null;
 
 cv.addEventListener('contextmenu', (e) => {
   e.preventDefault();
+  const r = cv.getBoundingClientRect();
+  const x = e.clientX - r.left;
+  const y = e.clientY - r.top;
+
+  /* A right-click ON a drawing edits that drawing. Anywhere else opens the chart menu, so the
+   * chart menu is never in the way of the object under the pointer. */
+  if (S.toolGeom && y <= S.toolGeom.priceH) {
+    const hit = Tools.hitTest(x, y, S.toolGeom);
+    if (hit) {
+      Tools.select(hit.id);
+      schedule();
+      showMenuAt({ x: e.clientX, y: e.clientY }, Tools.menuFor(hit.id), (action) => {
+        Tools.apply(hit.id, action);
+        chrome();
+        schedule();
+      });
+      return;
+    }
+  }
   showContextMenu({ x: e.clientX, y: e.clientY }, api);
 });
 
@@ -1915,6 +1936,7 @@ let lastDataKey = '';
 let lastLiveKey = '';
 let lastTapeKey = '';
 let lastTheme = null;
+let lastChrome = null;
 let lastDomKey = '';
 let lastRektKey = '';
 const dataKey = () => JSON.stringify([S.venue, S.symbol, S.date, S.followNow, tfMinutes(),
@@ -1934,6 +1956,10 @@ const api = {
       lastTheme = cfg('appearance.theme');
       applyAppearance(lastTheme, S.settings);
       saveSettings(S.settings);
+    }
+    if (cfg('appearance.chromeTheme') !== lastChrome) {
+      lastChrome = cfg('appearance.chromeTheme');
+      applyChromeTheme(lastChrome);
     }
     applyPalette(S.settings.colors && S.settings.colors.fields);
     chrome();
@@ -2141,7 +2167,19 @@ $('tfBtn').addEventListener('click', (e) => {
  *
  * The multipliers offered are the ones that divide evenly into round prices; a row height of
  * 0.3 buckets nothing anybody looks for. */
-const TICK_MULTS = [1, 2, 4, 5, 10, 20, 25, 40, 50, 100, 200, 250, 500, 1000, 2000, 5000];
+/* The offered multipliers have to be ones the STORED grid can actually produce.
+ *
+ * With a 1.00 base grid and a 0.1 exchange tick, only multiples of 10 are representable: x25 wants
+ * a 2.50 row, the grid rounds it to 3.00, and the readout comes back as x30. Stepping down from
+ * x30 then asked for x25 again, which became x30 again - a loop that made x20 unreachable no
+ * matter how many times the button was pressed. So the rungs are generated from the grid rather
+ * than hardcoded, and every rung is exact. */
+const NICE = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 75, 100, 150, 200];
+
+function tickMults() {
+  const step = Math.max(1, Math.round((S.finestTick || 0) / exchangeTick()) || 1);
+  return NICE.map((n) => n * step);
+}
 
 const exchangeTick = () => cfg('data.exchangeTick') || 0.1;
 
@@ -2174,15 +2212,37 @@ function setTickMult(mult) {
 }
 
 const bumpTick = (d) => {
+  const ladder = tickMults();
   const cur = tickMult();
-  let i = TICK_MULTS.findIndex((v) => v >= cur - 1e-9);
-  if (i < 0) i = TICK_MULTS.length - 1;
-  if (d > 0) i = Math.min(TICK_MULTS.length - 1, TICK_MULTS[i] <= cur + 1e-9 ? i + 1 : i);
+  let i = ladder.findIndex((v) => v >= cur - 1e-9);
+  if (i < 0) i = ladder.length - 1;
+  if (d > 0) i = Math.min(ladder.length - 1, ladder[i] <= cur + 1e-9 ? i + 1 : i);
   else i = Math.max(0, i - 1);
-  setTickMult(TICK_MULTS[i]);
+  setTickMult(ladder[i]);
 };
 $('tickUp').addEventListener('click', () => bumpTick(1));
 $('tickDown').addEventListener('click', () => bumpTick(-1));
+
+/* Typed straight in, as well as stepped. Committing on Enter or blur rather than on every
+ * keystroke: reloading the grid on the "2" of "20" would fetch twice and land on the wrong one. */
+function commitTypedTick() {
+  const want = Number($('tickVal').value);
+  if (!Number.isFinite(want) || want <= 0) {
+    $('tickVal').value = tickMult();
+    return;
+  }
+  const got = setTickMult(Math.round(want));
+  // show what was actually applied, which can differ when the grid cannot split that fine
+  $('tickVal').value = got;
+}
+$('tickVal').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); $('tickVal').blur(); }
+  else if (e.key === 'Escape') { $('tickVal').value = tickMult(); $('tickVal').blur(); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); bumpTick(1); }
+  else if (e.key === 'ArrowDown') { e.preventDefault(); bumpTick(-1); }
+});
+$('tickVal').addEventListener('change', commitTypedTick);
+$('tickVal').addEventListener('blur', commitTypedTick);
 
 const cycle = (path) => {
   const f = S.settings[path.split('.')[0]].fields[path.split('.')[1]];
@@ -2243,6 +2303,12 @@ for (const pair of (new URLSearchParams(location.search).get('set') || '').split
   else if (f.kind === 'rows') f.value = raw.split('|');
   else f.value = raw;
 }
+
+/* Re-apply the look AFTER the URL overrides, or `?set=appearance.chromeTheme:Nord` writes the
+   field and nothing repaints - the boot call ran before the override existed. */
+applyAppearance(cfg('appearance.theme'), S.settings);
+applyChromeTheme(cfg('appearance.chromeTheme'));
+applyPalette(S.settings.colors.fields);
 
 tabToState();
 paintTabs();

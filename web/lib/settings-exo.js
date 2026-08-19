@@ -14,6 +14,8 @@
  * `npm run audit:settings` fails the build if that stops being true.
  */
 
+import { CHROME_THEME_NAMES } from './appearance.js';
+
 const bool = (label, value, help) => ({ kind: 'bool', label, value, help });
 const num = (label, value, min, max, step, help) => ({ kind: 'num', label, value, min, max, step, help });
 const pick = (label, value, options, help) => ({ kind: 'pick', label, value, options, help });
@@ -723,6 +725,9 @@ function appearanceGroup() {
           'How small a footprint cell may get before the auto-fit stops widening the view. Low ' +
           'values give the reference tool’s dense 200-300 bar working view; high values give ' +
           'fewer, fatter bars with readable numbers at all times.'),
+        chromeTheme: pick('Theme', 'Exo Dark', CHROME_THEME_NAMES,
+          'Sets the application chrome only. Buy, sell, POC and VWAP are deliberately left alone: ' +
+          'a theme that repaints what buy means is a theme that gets someone hurt.'),
         theme: pick('Appearance', 'Familiar', ['Familiar', 'Own identity'],
           'Familiar matches the reference tool: blue buy, red sell, near-black ground, condensed ' +
           'type. Own identity is the look this project ships by default. Layout is the same either way.'),

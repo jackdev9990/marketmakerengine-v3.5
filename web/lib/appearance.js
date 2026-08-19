@@ -15,6 +15,16 @@
 
 import { defaults } from './settings.js';
 
+/* The reference tool ships a themes panel over the FlatLaf/IntelliJ packs - Nord, Dracula,
+ * Gruvbox, Solarized, One Dark, Monokai, Material and friends. Those are open, widely published
+ * palettes, not anyone's trade dress, so the same list can live here honestly.
+ *
+ * A theme sets the CHROME. Market colours - buy, sell, POC, VWAP - are deliberately NOT themed
+ * away: a trader's eye is trained on those and having "Dracula" repaint what buy means would be
+ * actively dangerous. Only the ground, panels, lines and ink move. That is also how the reference
+ * behaves: its theme list changes the application, and "Override Theme Colors" is a separate
+ * switch for the chart's own palette.
+ */
 export const THEMES = ['Familiar', 'Own identity'];
 
 const KEY = 'orderflow.appearance.v1';
@@ -174,4 +184,73 @@ export function applyAppearance(name, settings, opts = {}) {
 
   saveAppearance(theme);
   return theme;
+}
+
+/* ------------------------------------------------------------------ themes */
+
+/**
+ * Chrome palettes, published values from each project. Six tokens is all a theme needs here:
+ * everything else in the stylesheet derives from them.
+ *
+ * bg / panel / line / ink / inkDim / sel
+ */
+export const CHROME_THEMES = {
+  'Exo Dark':          ['#1f1f1f', '#252525', '#383838', '#dfdfe0', '#a9a9aa', '#2e2e2e'],
+  'Exo Darker':        ['#141516', '#1b1c1d', '#2a2b2c', '#dfdfe0', '#9a9a9b', '#242526'],
+  'Exo Light':         ['#f2f2f2', '#e8e8e8', '#d0d0d0', '#1f1f1f', '#5a5a5a', '#dcdcdc'],
+  Darcula:             ['#2b2b2b', '#3c3f41', '#4e5254', '#bbbbbb', '#808080', '#4b6eaf'],
+  Dracula:             ['#282a36', '#343746', '#44475a', '#f8f8f2', '#a1a3ad', '#44475a'],
+  Nord:                ['#2e3440', '#3b4252', '#434c5e', '#eceff4', '#a6adbb', '#434c5e'],
+  'One Dark':          ['#282c34', '#31353f', '#3e4451', '#abb2bf', '#7f848e', '#3e4451'],
+  'Gruvbox Dark Hard': ['#1d2021', '#282828', '#3c3836', '#ebdbb2', '#a89984', '#3c3836'],
+  'Solarized Dark':    ['#002b36', '#073642', '#0e4b56', '#93a1a1', '#657b83', '#073642'],
+  'Solarized Light':   ['#fdf6e3', '#eee8d5', '#ddd6c1', '#073642', '#657b83', '#eee8d5'],
+  'Monokai Pro':       ['#2d2a2e', '#353236', '#403e41', '#fcfcfa', '#939293', '#403e41'],
+  'Material Oceanic':  ['#263238', '#2e3c43', '#37474f', '#eeffff', '#8f9ba1', '#37474f'],
+  'Material Palenight':['#292d3e', '#323647', '#3a3f58', '#a6accd', '#7e829f', '#3a3f58'],
+  Moonlight:           ['#212337', '#252942', '#2f334d', '#c8d3f5', '#828bb8', '#2f334d'],
+  'Atom One Light':    ['#fafafa', '#f0f0f0', '#dcdcdc', '#383a42', '#696c77', '#e5e5e6'],
+  'GitHub Dark':       ['#0d1117', '#161b22', '#30363d', '#c9d1d9', '#8b949e', '#21262d'],
+  Cobalt2:             ['#193549', '#1f4662', '#28536b', '#e1efff', '#8fa3b5', '#28536b'],
+  Spacegray:           ['#20242b', '#272b33', '#333842', '#c5c8c6', '#8c8f93', '#333842'],
+  'High Contrast':     ['#000000', '#0a0a0a', '#4a4a4a', '#ffffff', '#c0c0c0', '#1a1a1a'],
+};
+
+export const CHROME_THEME_NAMES = Object.keys(CHROME_THEMES);
+
+/** Lighten or darken a hex by a fraction, so a theme needs six values instead of twelve. */
+function shift(hex, amount) {
+  const h = String(hex).replace('#', '');
+  const n = parseInt(h.length === 3 ? h.split('').map((c) => c + c).join('') : h, 16);
+  const to = amount > 0 ? 255 : 0;
+  const t = Math.abs(amount);
+  const ch = (c) => Math.round(c + (to - c) * t);
+  return `rgb(${ch((n >> 16) & 255)}, ${ch((n >> 8) & 255)}, ${ch(n & 255)})`;
+}
+
+/**
+ * Apply a chrome theme by writing CSS custom properties directly. This deliberately does NOT
+ * touch buy, sell, POC or VWAP: those are the ones the eye is trained on.
+ */
+export function applyChromeTheme(name) {
+  const t = CHROME_THEMES[name];
+  const root = document.documentElement;
+  if (!t) {
+    // back to whatever the stylesheet and the appearance say
+    for (const k of ['--bg', '--panel', '--panel-2', '--panel-3', '--line', '--line-2', '--grid',
+      '--ink', '--ink-dim', '--ink-faint', '--sel']) root.style.removeProperty(k);
+    return;
+  }
+  const [bg, panel, line, ink, inkDim, sel] = t;
+  root.style.setProperty('--bg', bg);
+  root.style.setProperty('--panel', panel);
+  root.style.setProperty('--panel-2', shift(panel, 0.05));
+  root.style.setProperty('--panel-3', shift(panel, 0.11));
+  root.style.setProperty('--line', line);
+  root.style.setProperty('--line-2', shift(line, 0.14));
+  root.style.setProperty('--grid', shift(bg, 0.05));
+  root.style.setProperty('--ink', ink);
+  root.style.setProperty('--ink-dim', inkDim);
+  root.style.setProperty('--ink-faint', shift(inkDim, -0.25));
+  root.style.setProperty('--sel', sel);
 }
