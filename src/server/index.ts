@@ -216,6 +216,26 @@ const server = createServer((req, res) => {
   };
   const json = (code: number, obj: unknown) => send(code, JSON.stringify(obj), 'application/json');
 
+  /* Every identifier that reaches a PATH is validated once, here, at the boundary.
+   *
+   * Symbol, venue and market are joined into directory names in a dozen handlers. None of them
+   * validated the shape, so `symbol=../../../etc/passwd` was accepted and the request only failed
+   * because the resulting path happened not to exist. That is luck, not a defence, and it is the
+   * kind of thing that is fine on a laptop and indefensible on a public site.
+   *
+   * An allow-list, not an escape: a real instrument is letters, digits, dash and underscore, so
+   * anything else is not a symbol we could serve even if it were safe. */
+  const SAFE_ID = /^[A-Za-z0-9_-]{1,32}$/;
+  const unsafe = (...ids: (string | null | undefined)[]) =>
+    ids.some((v) => v != null && v !== '' && !SAFE_ID.test(v));
+
+  if (url.pathname.startsWith('/api/')
+    && unsafe(url.searchParams.get('symbol'), url.searchParams.get('venue'),
+      url.searchParams.get('market'), url.searchParams.get('venueId'),
+      url.searchParams.get('coin'))) {
+    return void json(400, { error: 'symbol, venue, market and coin must be letters, digits, dash or underscore' });
+  }
+
   try {
     /* The full discovered catalogue, with a flag for what is already on disk. The picker shows
        everything; anything without local data can be fetched on demand below. */

@@ -10,6 +10,7 @@
  */
 
 import * as Tools from './tools.js';
+import { lucide } from './icons.js';
 
 const SWATCHES = [
   '#e6e6e8', '#8e8e95', '#35c46f', '#e85449', '#c99a3c', '#5b8299', '#a97fd0', '#5fc4c0',
@@ -114,12 +115,15 @@ function build(id) {
   node.appendChild(el('span', 'dw-sep'));
 
   const lock = mkBtn('lock', d.locked ? 'Unlock' : 'Lock', d.locked ? 'on' : '');
-  lock.textContent = d.locked ? 'L' : 'U';
+  lock.appendChild(lucide(d.locked ? 'lock' : 'unlock', 13));
   lock.addEventListener('click', () => set('locked', !d.locked));
   node.appendChild(lock);
 
+  /* A bin, not a cross. A cross is the glyph for CLOSE - it is on every window in this
+   * application - and using it for DESTROY teaches exactly the wrong reflex on the one control
+   * whose result cannot be undone by reopening something. */
   const del = mkBtn('del', 'Delete', 'dw-del');
-  del.textContent = '×';
+  del.appendChild(lucide('trash', 13));
   del.addEventListener('click', () => {
     Tools.apply(id, 'delete');
     closePop();
@@ -128,7 +132,7 @@ function build(id) {
   node.appendChild(del);
 
   const more = mkBtn('more', 'More');
-  more.textContent = '⋯';
+  more.appendChild(lucide('ellipsis', 13));
   more.addEventListener('click', () => popover(more, (p) => {
     const list = el('div', 'dw-list');
     for (const it of Tools.menuFor(id) || []) {

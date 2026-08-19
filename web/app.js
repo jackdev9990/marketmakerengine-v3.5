@@ -24,7 +24,7 @@ import * as Replay from './lib/replay.js';
 import { createReplayBar } from './lib/replay-bar.js';
 import { detect as detectPatterns } from './lib/patterns.js';
 import { openTemplates } from './lib/templates.js';
-import { openObjectTree, refreshObjectTree } from './lib/object-tree.js';
+import { openObjectTree, refreshObjectTree, isObjectTreeOpen } from './lib/object-tree.js';
 import { openIndicatorsMenu } from './lib/indicators-menu.js';
 import * as Alerts from './lib/alerts.js';
 import { openPeriodPicker } from './lib/period-picker.js';
@@ -2988,6 +2988,7 @@ const keysApi = {
   tools: (what) => { if (Tools.command(what)) { chrome(); schedule(); } },
   tool: (name) => { if (Tools.selectTool(name)) { chrome(); schedule(); } },
   objects: () => openObjectTree(() => { chrome(); schedule(); }),
+  objectsOpen: isObjectTreeOpen,
 };
 
 /* Messages from the shell. Menu actions are forwarded to the same `api.action` the local menus

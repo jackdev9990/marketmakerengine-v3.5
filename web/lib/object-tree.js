@@ -1,18 +1,21 @@
-/* The object tree: every drawing on the chart, in one list.
+/* The object tree: every drawing on the chart, in one list, docked beside it.
  *
  * The reference binds this to "/" and it is the answer to a specific frustration - a drawing you
  * cannot find, cannot reach, or cannot remember making. Clicking a shape only works when you can
  * see it and hit it; a list works when it is off-screen, hidden, locked, or stacked under three
  * others.
  *
+ * It DOCKS rather than floats. A floating window over the chart hides the very drawings it is
+ * listing, and the whole point of the list is to select one and look at it - which meant opening
+ * it, finding the row, and then dragging the window out of the way to see what you selected. The
+ * panel takes its width from the stage instead, so the chart is narrower and nothing is covered.
+ *
  * Every row can be toggled visible, locked, or deleted without touching the chart, and selecting a
  * row selects the drawing so the floating toolbar appears on it.
  */
 
-import { openWindow, closeWindow, isOpen } from './window.js';
 import * as Tools from './tools.js';
-
-const WIN_ID = 'objects';
+import { lucide } from './icons.js';
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -28,108 +31,139 @@ function describe(d) {
   const p = d.points[0];
   if (!p) return '';
   const price = (v) => v.toFixed(1);
-  const when = (t) => new Date(t).toISOString().slice(5, 16).replace('T', ' ');
-
-  switch (d.type) {
-    case 'hline':
-    case 'hray':
-      return price(p.price);
-    case 'vline':
-      return when(p.t);
-    case 'text':
-      return d.label || 'note';
-    case 'avwap':
-      return `from ${when(p.t)}`;
-    default: {
-      const q = d.points[d.points.length - 1];
-      if (!q || q === p) return price(p.price);
-      const dp = q.price - p.price;
-      return `${price(p.price)} → ${price(q.price)}  (${dp >= 0 ? '+' : ''}${dp.toFixed(1)})`;
-    }
+  const when = new Date(p.t).toISOString().slice(5, 16).replace('T', ' ');
+  if (d.points.length > 1) {
+    const q = d.points[d.points.length - 1];
+    return `${price(p.price)} to ${price(q.price)}  ${when}`;
   }
+  return `${price(p.price)}  ${when}`;
+}
+
+let host = null;
+let notify = () => {};
+let visible = false;
+
+export const isObjectTreeOpen = () => visible;
+
+/** The panel element, created once and left in the DOM hidden. */
+function ensureHost() {
+  if (host) return host;
+  host = document.getElementById('objects');
+  return host;
+}
+
+function iconBtn(name, title, on) {
+  const b = el('button', 'ot-btn' + (on ? ' on' : ''));
+  b.title = title;
+  b.type = 'button';
+  b.appendChild(lucide(name, 13));
+  return b;
+}
+
+function paint() {
+  const root = ensureHost();
+  if (!root) return;
+  root.innerHTML = '';
+
+  const list = Tools.items();
+  const selected = Tools.selectedId();
+
+  const head = el('div', 'ot-head');
+  head.append(el('span', 'ot-title', `Objects (${list.length})`));
+  const close = iconBtn('x', 'Close');
+  close.addEventListener('click', () => setObjectTreeOpen(false));
+  head.appendChild(close);
+  root.appendChild(head);
+
+  const body = el('div', 'ot-body');
+  root.appendChild(body);
+
+  if (!list.length) {
+    body.appendChild(el('div', 'ot-empty',
+      'No drawings on this instrument. Drawings are stored per instrument, so this list changes '
+      + 'with the symbol.'));
+  }
+
+  /* Newest first. The thing someone is looking for is almost always the thing they just drew,
+   * and the chart paints in the opposite order for exactly the same reason. */
+  for (const d of [...list].reverse()) {
+    const row = el('div', 'ot-row' + (d.id === selected ? ' on' : ''));
+
+    const swatch = el('i', 'ot-dot');
+    swatch.style.background = d.color || '#8e8e95';
+
+    const label = el('span', 'ot-label');
+    label.append(el('span', 'ot-name', titleOf(d.type)), el('span', 'ot-where', describe(d)));
+
+    /* Icons rather than the words "shown", "free" and "locked". A row of lowercase state words is
+     * the single loudest tell of a panel assembled from whatever was to hand, and it also reads
+     * backwards: a button labelled "shown" looks like it will show, when it hides. */
+    const eye = iconBtn(d.hidden ? 'eyeOff' : 'eye', d.hidden ? 'Show' : 'Hide', !d.hidden);
+    eye.addEventListener('click', (e) => {
+      e.stopPropagation();
+      Tools.setProp(d.id, 'hidden', !d.hidden);
+      notify();
+      paint();
+    });
+
+    const lock = iconBtn(d.locked ? 'lock' : 'unlock', d.locked ? 'Unlock' : 'Lock', d.locked);
+    lock.addEventListener('click', (e) => {
+      e.stopPropagation();
+      Tools.setProp(d.id, 'locked', !d.locked);
+      notify();
+      paint();
+    });
+
+    const del = iconBtn('trash', 'Delete');
+    del.classList.add('ot-del');
+    del.addEventListener('click', (e) => {
+      e.stopPropagation();
+      Tools.apply(d.id, 'delete');
+      notify();
+      paint();
+    });
+
+    row.append(swatch, label, eye, lock, del);
+    row.addEventListener('click', () => {
+      // selecting from the list is the point: it reaches drawings a click on the chart cannot
+      Tools.select(d.id);
+      notify();
+      paint();
+    });
+    body.appendChild(row);
+  }
+
+  const foot = el('div', 'ot-foot');
+  const clear = el('button', 'ot-clear', 'Delete all');
+  clear.disabled = !list.length;
+  clear.addEventListener('click', () => {
+    if (!list.length) return;
+    if (!confirm(`Delete all ${list.length} drawing(s) on this instrument?`)) return;
+    Tools.clearAll();
+    notify();
+    paint();
+  });
+  foot.appendChild(clear);
+  root.appendChild(foot);
+}
+
+/** Show or hide the panel. The chart re-measures itself, so the stage has to be told. */
+export function setObjectTreeOpen(next, onChange) {
+  if (onChange) notify = onChange;
+  const root = ensureHost();
+  if (!root) return;
+  visible = next;
+  root.hidden = !visible;
+  if (visible) paint();
+  notify();
 }
 
 export function openObjectTree(onChange) {
-  const paint = () => {
-    const list = Tools.items();
-    const selected = Tools.selectedId();
-    const root = el('div', 'ot-root');
-
-    if (!list.length) {
-      root.appendChild(el('div', 'muted pad',
-        'No drawings on this instrument. Drawings are stored per instrument, so this list changes '
-        + 'with the symbol.'));
-    }
-
-    /* Newest first. The thing someone is looking for is almost always the thing they just drew,
-     * and the chart paints in the opposite order for exactly the same reason. */
-    for (const d of [...list].reverse()) {
-      const row = el('div', 'ot-row' + (d.id === selected ? ' on' : ''));
-
-      const eye = el('button', 'ot-btn' + (d.hidden ? '' : ' on'), d.hidden ? 'hidden' : 'shown');
-      eye.title = d.hidden ? 'Show' : 'Hide';
-      eye.addEventListener('click', (e) => {
-        e.stopPropagation();
-        Tools.setProp(d.id, 'hidden', !d.hidden);
-        onChange();
-        paint();
-      });
-
-      const lock = el('button', 'ot-btn' + (d.locked ? ' on' : ''), d.locked ? 'locked' : 'free');
-      lock.title = d.locked ? 'Unlock' : 'Lock';
-      lock.addEventListener('click', (e) => {
-        e.stopPropagation();
-        Tools.setProp(d.id, 'locked', !d.locked);
-        onChange();
-        paint();
-      });
-
-      const swatch = el('i', 'ot-dot');
-      swatch.style.background = d.color || '#8e8e95';
-
-      const name = el('span', 'ot-name', titleOf(d.type));
-      const where = el('span', 'ot-where', describe(d));
-
-      const del = el('button', 'ot-x', '×');
-      del.title = 'Delete';
-      del.addEventListener('click', (e) => {
-        e.stopPropagation();
-        Tools.apply(d.id, 'delete');
-        onChange();
-        paint();
-      });
-
-      row.append(swatch, name, where, eye, lock, del);
-      row.addEventListener('click', () => {
-        // selecting from the list is the point: it reaches drawings a click on the chart cannot
-        Tools.select(d.id);
-        onChange();
-        paint();
-      });
-      root.appendChild(row);
-    }
-
-    const foot = el('div', 'set-foot');
-    const clear = el('button', 'btn ghost danger', 'Delete all');
-    clear.addEventListener('click', () => {
-      if (!list.length) return;
-      if (!confirm(`Delete all ${list.length} drawing(s) on this instrument?`)) return;
-      Tools.clearAll();
-      onChange();
-      paint();
-    });
-    foot.append(clear, el('span', 'spacer'));
-    const ok = el('button', 'btn primary', 'OK');
-    ok.addEventListener('click', () => closeWindow(WIN_ID));
-    foot.appendChild(ok);
-
-    openWindow({ id: WIN_ID, title: `Objects (${list.length})`, body: root, foot, w: 460, h: 420 });
-  };
-
-  paint();
+  setObjectTreeOpen(!visible, onChange);
 }
 
 /** Repaint the tree if it happens to be open, so it never shows a stale list. */
 export function refreshObjectTree(onChange) {
-  if (isOpen(WIN_ID)) openObjectTree(onChange);
+  if (onChange) notify = onChange;
+  if (visible) paint();
 }

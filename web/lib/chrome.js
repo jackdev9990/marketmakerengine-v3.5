@@ -319,6 +319,21 @@ export function renderRail(host, api) {
     });
     host.appendChild(b);
   }
+
+  /* The object tree, at the foot of the rail rather than in the plugin block above it.
+   *
+   * It was reachable only by pressing "/", which is fine once you know and invisible until then -
+   * and it is not a plugin: it does not put anything on the chart, it lists what is already
+   * there. Bottom of the rail, under a rule, next to the panel it opens. */
+  host.appendChild(el('div', 'rail-grow'));
+  if (api.objects) {
+    const ob = el('button', 'rail-obj' + (api.objectsOpen && api.objectsOpen() ? ' on' : ''));
+    ob.appendChild(icon('layers'));
+    ob.addEventListener('click', () => { hideTip(); api.objects(); });
+    ob.addEventListener('mouseenter', () => showTip(ob, 'Objects', '/'));
+    ob.addEventListener('mouseleave', hideTip);
+    host.appendChild(ob);
+  }
 }
 
 /** Venue connection lamps + health readouts. */
