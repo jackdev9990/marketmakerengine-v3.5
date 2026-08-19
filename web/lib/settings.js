@@ -295,14 +295,22 @@ export function defaults() {
     rekt: {
       title: 'Rekt (liquidations)',
       fields: {
-        show: dis('Show Rekt', false,
-          'Bybit publishes no liquidation archive: this needs the live feed recorded forward'),
-        mapToLastPrice: dis('Map Rekt to factual last price', true, 'Waiting on the liquidation feed'),
-        circleAutoSize: dis('Circle auto-size', true, 'Waiting on the liquidation feed'),
-        maxCircleRadius: dis('Max circle radius', false, 'Waiting on the liquidation feed'),
-        hideOrdersLessThan: dis('Hide orders less than', false, 'Waiting on the liquidation feed'),
-        showOrderVolumeAndPrice: dis('Show order volume and price', true, 'Waiting on the liquidation feed'),
-        boxBehindText: dis('Box behind text', true, 'Waiting on the liquidation feed'),
+        show: bool('Show Rekt', false,
+          'Live only. Bybit publishes no liquidation archive, so the history is whatever this ' +
+          'server has recorded since it started - see data/rekt/.'),
+        mapToLastPrice: bool('Map Rekt to factual last price', false,
+          'On, a bubble sits on the bar close rather than the price it actually filled at, which ' +
+          'keeps a cascade on one line instead of smeared down the book.'),
+        circleAutoSize: bool('Circle auto-size', true,
+          'Scale against the largest print on screen, so a quiet hour is still readable.'),
+        maxCircleRadius: num('Max circle radius', 34, 4, 120, 1),
+        maxRadiusUsd: num('Fixed scale: notional at max radius (USD)', 5000000, 10000, 1e9, 10000,
+          'Used when auto-size is off.'),
+        hideOrdersLessThan: num('Hide orders less than (USD)', 25000, 0, 1e9, 1000),
+        showOrderVolumeAndPrice: bool('Show order volume', true),
+        showPriceInLabel: bool('Show price in the label', false),
+        boxBehindText: bool('Box behind text', false),
+        textColor: color('Label colour', '#ffffff'),
       },
     },
 

@@ -1,0 +1,97 @@
+/* REKT: liquidation bubbles.
+ *
+ * A liquidation is not a trade someone chose to make - it is a position being closed for them,
+ * at whatever price the book offers. That is why it gets its own mark rather than joining the
+ * big-trade circles: a $2M forced sell and a $2M deliberate sell mean opposite things about who
+ * is in trouble.
+ *
+ * Which side is which, and it inverts twice, so it is written out rather than left to a colour:
+ * a LONG being liquidated is sold into the book, which pushes price DOWN. So long liquidations
+ * are drawn in the sell colour even though a long is a bullish position.
+ *
+ * Radius follows the square root of notional, so AREA carries size. Linear radius makes a $2M
+ * print look forty times a $50k one and everything between them look identical.
+ */
+
+import { PALETTE, short, full } from './draw.js';
+import { withAlpha } from './tpo-render.js';
+
+/**
+ * @param {{ts:number,price:number,usd:number,side:string}[]} list
+ * @param {object} geom  { yOf, xOfTime, barsW, clipTop, clipBottom }
+ * @param {object} cfg   flattened rekt settings
+ */
+export function drawRekt(ctx, list, geom, cfg) {
+  if (!cfg.show || !list || !list.length) return;
+
+  const visible = [];
+  for (const r of list) {
+    if (cfg.hideBelowUsd && r.usd < cfg.hideBelowUsd) continue;
+    const x = geom.xOfTime(r.ts);
+    if (!Number.isFinite(x)) continue;
+    const price = cfg.mapToLastPrice ? geom.priceAt(r.ts) ?? r.price : r.price;
+    const y = geom.yOf(price);
+    if (!Number.isFinite(y) || y < geom.clipTop - 40 || y > geom.clipBottom + 40) continue;
+    visible.push({ ...r, x, y });
+  }
+  if (!visible.length) return;
+
+  const maxUsd = cfg.autoSize ? visible.reduce((m, r) => Math.max(m, r.usd), 1) : cfg.maxRadiusUsd;
+
+  // biggest last, so a cascade's headline print is not buried under the ones around it
+  visible.sort((a, b) => a.usd - b.usd);
+
+  ctx.textAlign = 'center';
+  for (const r of visible) {
+    const t = maxUsd > 0 ? Math.sqrt(Math.max(0, r.usd) / maxUsd) : 0;
+    const radius = Math.max(2, Math.min(cfg.maxRadius, 2 + t * (cfg.maxRadius - 2)));
+    const long = r.side === 'long';
+    const colour = long ? cfg.longColor : cfg.shortColor;
+
+    ctx.fillStyle = withAlpha(colour, 0.28);
+    ctx.beginPath();
+    ctx.arc(r.x, r.y, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = withAlpha(colour, 0.95);
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    if (!cfg.showValue || radius < 9) continue;
+
+    const label = cfg.showPrice
+      ? `${short(r.usd)} @ ${full(r.price, r.price >= 1000 ? 0 : 2)}`
+      : short(r.usd);
+    const size = Math.max(8, Math.min(13, radius * 0.7));
+    ctx.font = `${size}px ${cfg.font || PALETTE.mono}`;
+
+    if (cfg.boxBehindText) {
+      const w = ctx.measureText(label).width;
+      ctx.fillStyle = withAlpha(PALETTE.bg, 0.7);
+      ctx.fillRect(r.x - w / 2 - 3, r.y - size / 2 - 2, w + 6, size + 4);
+    }
+    // white, as the reference draws it: the number is a readout, not another colour channel
+    ctx.fillStyle = cfg.textColor;
+    ctx.fillText(label, r.x, r.y + size * 0.35);
+  }
+  ctx.textAlign = 'left';
+}
+
+/* -------------------------------------------------------------- settings map */
+
+export function buildRektConfig(cfg, font) {
+  return {
+    font,
+    show: cfg('rekt.show'),
+    mapToLastPrice: cfg('rekt.mapToLastPrice'),
+    autoSize: cfg('rekt.circleAutoSize'),
+    maxRadius: cfg('rekt.maxCircleRadius'),
+    maxRadiusUsd: cfg('rekt.maxRadiusUsd'),
+    hideBelowUsd: cfg('rekt.hideOrdersLessThan'),
+    showValue: cfg('rekt.showOrderVolumeAndPrice'),
+    showPrice: cfg('rekt.showPriceInLabel'),
+    boxBehindText: cfg('rekt.boxBehindText'),
+    textColor: cfg('rekt.textColor'),
+    longColor: cfg('colors.rektLong'),
+    shortColor: cfg('colors.rektShort'),
+  };
+}

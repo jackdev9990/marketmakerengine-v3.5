@@ -39,6 +39,7 @@ const TPO = (await opt('./lib/tpo-render.js')) || {};
 const MRK = (await opt('./lib/markers.js')) || {};
 const BT = (await opt('./lib/bigtrades.js')) || {};
 const CPR = (await opt('./lib/cpr.js')) || {};
+const REKT = (await opt('./lib/rekt.js')) || {};
 
 const IND = {
   vwap: pick(_ind, 'vwap'),
@@ -68,6 +69,7 @@ const S = {
   oiSets: [],
   big: { key: '', limit: [], market: [], loading: false, error: null },
   book: null,
+  rekt: [],
   hover: null,
   cursor: null,
   loading: false,
@@ -959,6 +961,20 @@ function draw() {
     );
   }
 
+  /* ---- liquidations, over the clusters: a forced close is an event, not a background ---- */
+  if (cfg('rekt.show') && REKT.drawRekt) {
+    try {
+      REKT.drawRekt(ctx, S.rekt, {
+        ...geomBase,
+        barsW,
+        priceAt: (ms) => {
+          const i = Math.max(0, Math.min(bars.length - 1, Math.floor((ms - bars[0].timeStart) / tfMs)));
+          return bars[i]?.close;
+        },
+      }, REKT.buildRektConfig(cfg, fontStack(cfg('chart.font'))));
+    } catch { /* an overlay must never take the chart down */ }
+  }
+
   /* ---- big trades, over the clusters unless the panel said otherwise ---- */
   drawBigTradePanels(false, geomBase, barsW);
 
@@ -1476,6 +1492,36 @@ function stopTape() {
   if (wasVisible) schedule();   // the canvas just grew; nothing else would repaint it
 }
 
+/* ---- liquidations ---- */
+
+let rektSrc = null;
+
+function stopRekt() {
+  if (rektSrc) {
+    rektSrc.close();
+    rektSrc = null;
+  }
+  S.rekt = [];
+}
+
+function startRekt() {
+  stopRekt();
+  if (!cfg('rekt.show') || S.venue !== 'bybit') return;
+  rektSrc = new EventSource('/api/rekt?' + new URLSearchParams({ symbol: S.symbol, venue: S.venue }));
+  rektSrc.onmessage = (ev) => {
+    let batch;
+    try {
+      batch = JSON.parse(ev.data);
+    } catch {
+      return;
+    }
+    if (!Array.isArray(batch)) return;
+    S.rekt.push(...batch);
+    if (S.rekt.length > 2000) S.rekt.splice(0, S.rekt.length - 2000);
+    schedule();
+  };
+}
+
 /* ---- live order book, for CPR's Live DOM period ---- */
 
 let domSrc = null;
@@ -1844,6 +1890,7 @@ let lastLiveKey = '';
 let lastTapeKey = '';
 let lastTheme = null;
 let lastDomKey = '';
+let lastRektKey = '';
 const dataKey = () => JSON.stringify([S.venue, S.symbol, S.date, S.followNow, tfMinutes(),
   cfg('chart.tickSize'), cfg('data.syntheticVolume'), cfg('oi.source'), cfg('oi.show'), cfg('nlns.show')]);
 const liveKey = () => JSON.stringify([cfg('data.live'), S.venue, S.symbol, tfMinutes(), cfg('chart.tickSize'), S.date]);
@@ -1851,6 +1898,7 @@ const liveKey = () => JSON.stringify([cfg('data.live'), S.venue, S.symbol, tfMin
    turning the flow on has to open the stream even when the panel stays closed. */
 const tapeKey = () => JSON.stringify([cfg('tape.show'), cfg('btLive.show'), cfg('tape.width'), S.venue, S.symbol]);
 const domKey = () => JSON.stringify([cfg('cprSettings.show'), cfg('cprSettings.period'), S.venue, S.symbol]);
+const rektKey = () => JSON.stringify([cfg('rekt.show'), S.venue, S.symbol]);
 
 const api = {
   get settings() { return S.settings; },
@@ -1867,6 +1915,7 @@ const api = {
     if (liveKey() !== lastLiveKey) { lastLiveKey = liveKey(); startLive(); }
     if (tapeKey() !== lastTapeKey) { lastTapeKey = tapeKey(); startTape(); }
     if (domKey() !== lastDomKey) { lastDomKey = domKey(); startDom(); }
+    if (rektKey() !== lastRektKey) { lastRektKey = rektKey(); startRekt(); }
     loadBigTrades();
     draw();
   },

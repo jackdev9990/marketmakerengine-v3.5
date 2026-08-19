@@ -11,7 +11,7 @@ import { dirname, join } from 'node:path';
 const here = dirname(fileURLToPath(import.meta.url));
 let failed = 0;
 
-for (const f of ['tpo.mjs', 'markers.mjs', 'big-cpr.mjs']) {
+for (const f of ['tpo.mjs', 'markers.mjs', 'big-cpr.mjs', 'rekt.mjs']) {
   try {
     const out = execFileSync(process.execPath, [join(here, f)], { encoding: 'utf8' });
     process.stdout.write(out.trim().split('\n').slice(-1)[0] + '\n');

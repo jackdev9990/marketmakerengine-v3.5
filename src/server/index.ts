@@ -14,10 +14,12 @@ import { join, extname, normalize } from 'node:path';
 import { rollup, canRollup, applyCvd } from '../aggregate/rollup.js';
 import { subscribe, subscribeTape, liveStatus } from '../live/bybitLive.js';
 import { subscribeBybitBook, bybitBookStatus } from '../live/bybitBook.js';
+import { subscribeRekt, rektRecent, rektHistory, rektStatus, recordRekt } from '../live/bybitLiq.js';
 import { backfillRange, VENUES } from '../backfill/run.js';
 import { bigTradesForDay, CACHE_FLOOR_USD } from './bigtrades.js';
 import { scheduleCatchUp } from '../backfill/catchup.js';
 import { loadCatalogue, groupIntoPairs, type SymbolListing } from '../venues/catalogue.js';
+import { dateRange } from '../venues/types.js';
 import { subscribeBook, coinFromSymbol } from '../venues/hyperliquid.js';
 import type { FootprintBar } from '../types.js';
 
@@ -366,7 +368,7 @@ const server = createServer((req, res) => {
     }
 
     if (url.pathname === '/api/live/status') {
-      return json(200, { ...liveStatus(), ...bybitBookStatus() });
+      return json(200, { ...liveStatus(), ...bybitBookStatus(), ...rektStatus() });
     }
 
     /* Server-sent events rather than a WebSocket: the stream is one-way, SSE needs no dependency
@@ -468,6 +470,42 @@ const server = createServer((req, res) => {
         off();
       });
       return;
+    }
+
+    /* Liquidations, live. Kept separate from the tape because a liquidation is not a trade the
+       user could have made: it is a position being closed for them. */
+    if (url.pathname === '/api/rekt') {
+      const symbol = url.searchParams.get('symbol') ?? 'BTCUSD';
+      const venue = url.searchParams.get('venue') ?? 'bybit';
+      if (venue !== 'bybit') return json(400, { error: 'liquidations are only wired for bybit' });
+      res.writeHead(200, {
+        'content-type': 'text/event-stream',
+        'cache-control': 'no-store',
+        connection: 'keep-alive',
+      });
+      const seed = rektRecent(symbol);
+      if (seed.length) res.write(`data: ${JSON.stringify(seed)}` + '\n\n');
+      const off = subscribeRekt(symbol, (batch) => {
+        res.write(`data: ${JSON.stringify(batch)}` + '\n\n');
+      });
+      const keep = setInterval(() => res.write(': ping' + '\n\n'), 20_000);
+      req.on('close', () => {
+        clearInterval(keep);
+        off();
+      });
+      return;
+    }
+
+    /* Recorded liquidation days. Empty for any day the recorder was not running - which is the
+       honest answer, since no venue sells this history back to us. */
+    if (url.pathname === '/api/rekt/history') {
+      const symbol = url.searchParams.get('symbol') ?? 'BTCUSD';
+      const from = url.searchParams.get('from') ?? '';
+      const to = url.searchParams.get('to') ?? from;
+      if (!from) return json(400, { error: 'from/to required as YYYY-MM-DD' });
+      const out = [];
+      for (const d of dateRange(from, to)) out.push(...rektHistory(symbol, d));
+      return json(200, { symbol, from, to, count: out.length, rekt: out });
     }
 
     if (url.pathname === '/api/bars') {
@@ -577,6 +615,11 @@ const server = createServer((req, res) => {
 // venues publish a day's file about a day after it closes, so an idle install silently develops
 // a hole. Keep every grid on disk current without anyone remembering to run a command.
 scheduleCatchUp();
+
+/* Start recording liquidations the moment the server does, not the moment a browser opens one.
+   This is the only copy of this data that will ever exist - Bybit sells no archive of it - so
+   every minute the process is up and not listening is a minute permanently missing. */
+recordRekt((process.env.REKT_SYMBOLS ?? 'BTCUSD,BTCUSDT').split(',').map((s) => s.trim()).filter(Boolean));
 
 server.listen(PORT, () => {
   console.log(`\n  Orderflow preview:  http://localhost:${PORT}\n`);
