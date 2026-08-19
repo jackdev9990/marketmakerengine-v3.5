@@ -8,6 +8,8 @@
 
 import { loadSettings, saveSettings, v, setV, TIMEFRAMES, SESSIONS } from './lib/settings.js';
 import { applyAppearance, loadAppearance, applyChromeTheme } from './lib/appearance.js';
+import { shortcutsCard, handleKey } from './lib/shortcuts.js';
+import { openWindow, closeWindow } from './lib/window.js';
 import { showContextMenu, showMenuAt, openSettingsDialog, closeMenus } from './lib/menu.js';
 import { openInstrumentPicker } from './lib/instrument-picker.js';
 import {
@@ -18,7 +20,6 @@ import { drawDBars, drawOi, drawNlNs, drawFpbs } from './lib/panes.js';
 import * as Tools from './lib/tools.js';
 import * as DrawBar from './lib/drawing-bar.js';
 import { openDrawingDialog } from './lib/drawing-dialog.js';
-import { openShortcuts } from './lib/shortcuts.js';
 import { openWorkspaces, activeName as workspaceName } from './lib/workspaces.js';
 import { recenterWindows } from './lib/window.js';
 import { loadTabs, saveTabs, renderTabs } from './lib/tabs.js';
@@ -114,6 +115,16 @@ function tabToState() {
   S.date = S.followNow ? todayUtc() : t.date;
   setV(S.settings, 'chart.timeframe', t.timeframe);
   setV(S.settings, 'chart.tickSize', t.tick);
+}
+
+/* The shell shows the panel's name on its strip and remembers its instrument, so it is told
+ * whenever either changes rather than polled. */
+function reportToShell() {
+  toShell({
+    t: 'title',
+    text: `${cfg('chart.timeframe')} ${S.symbol}`,
+    src: { venue: S.venue, symbol: S.symbol, tf: cfg('chart.timeframe'), tick: cfg('chart.tickSize') },
+  });
 }
 
 function stateToTab() {
@@ -230,6 +241,19 @@ function paintTabs() {
   });
 }
 
+/* Panel identity.
+ *
+ * A chart may be running standalone or inside the shell's grid. `PANEL` is the id the shell gave
+ * it; when there is no shell the messaging below is inert, so the same file serves both cases
+ * without a second code path to keep correct. */
+const QS = new URLSearchParams(location.search);
+const PANEL = QS.get('panel') || null;
+const inShell = PANEL != null && window.parent !== window;
+
+const toShell = (msg) => {
+  if (inShell) window.parent.postMessage({ ...msg, panel: PANEL }, '*');
+};
+
 const cv = document.getElementById('chart');
 const ctx = cv.getContext('2d', { alpha: false });
 const $ = (id) => document.getElementById(id);
@@ -268,6 +292,7 @@ async function loadSymbols() {
   }
   stateToTab();
   chrome();
+  reportToShell();
 }
 
 /** How many days to pull so the window holds a useful number of bars at this timeframe. */
@@ -758,6 +783,13 @@ function draw() {
     frames = 0;
     lastFpsAt = nowMs;
     renderStatus({ fps, bars: S.bars.length || '--', lat: S.live ? 'live' : 'idle' }, chromeApi);
+    toShell({
+      t: 'stats',
+      fps,
+      bars: S.bars.length || '--',
+      lat: S.live ? 'live' : 'idle',
+      venues: chromeApi.venues(),
+    });
   }
 
   const AXIS_W = axisWidth();
@@ -1959,21 +1991,58 @@ cv.addEventListener('dblclick', (e) => {
   }
 });
 
+/* The reference card and the bindings come from one table in lib/shortcuts.js, so a documented
+ * shortcut cannot drift away from a working one. */
+const keysApi = {
+  openSettings: (g) => openSettingsDialog(g, api),
+  action: (name) => api.action(name),
+  toggle: (path) => {
+    setV(S.settings, path, !cfg(path));
+    saveSettings(S.settings);
+    chrome();
+    draw();
+  },
+  tools: (what) => Tools.command?.(what),
+  tool: (name) => { Tools.select?.(name); chrome(); },
+};
+
+export function openShortcuts() {
+  openWindow({ id: 'shortcuts', title: 'Keyboard Shortcuts', body: shortcutsCard(), w: 940, h: 620 });
+}
+
+/* Messages from the shell. Menu actions are forwarded to the same `api.action` the local menus
+ * use, so there is one implementation of every command rather than a shell copy and a panel copy
+ * that drift. */
+addEventListener('message', (e) => {
+  const m = e.data;
+  if (!m || typeof m !== 'object') return;
+  if (m.t === 'focus') { document.body.classList.add('has-focus'); return; }
+  if (m.t === 'blur') { document.body.classList.remove('has-focus'); closeMenus(); return; }
+  if (m.t !== 'action' || typeof m.name !== 'string') return;
+  if (m.name.startsWith('settings:')) openSettingsDialog(m.name.slice(9), api);
+  else api.action(m.name);
+});
+
+/* Clicking anywhere in a panel makes it the one the menu bar commands. Capture phase, so it
+ * registers even when the click is consumed by the canvas or a control. */
+if (inShell) {
+  addEventListener('pointerdown', () => toShell({ t: 'focus-request' }), true);
+  addEventListener('focus', () => toShell({ t: 'focus-request' }));
+}
+
 addEventListener('keydown', (e) => {
   if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
+
+  if (e.key === '?' || (e.key === '/' && e.shiftKey)) { e.preventDefault(); openShortcuts(); return; }
+  if (e.key === 'Escape') closeWindow('shortcuts');
+
   /* Alt-chords, Delete and Escape belong to the drawing layer. It reports whether it used the
-   * key, so a bare 'v' still toggles zoom-to-cursor while Alt-V arms the vertical line. */
+   * key, so a bare 'v' still reaches the keymap below. */
   if (Tools.onKey(e)) { e.preventDefault(); chrome(); schedule(); return; }
-  const k = e.key.toLowerCase();
-  if (k === 'z') { S.autofit = true; S.vp.manualScale = false; loadBars(); }
-  else if (k === 'x') { S.vp.manualScale = false; draw(); }
-  else if (k === 'c') { S.vp.manualScale = !S.vp.manualScale; draw(); }
-  else if (k === 'v') { setV(S.settings, 'grid.zoomToCursor', !cfg('grid.zoomToCursor')); saveSettings(S.settings); }
-  else if (k === 'arrowleft') { pan(S.vp, S.bars.length, -1); maybeLoadMore(); draw(); }
-  else if (k === 'arrowright') { pan(S.vp, S.bars.length, 1); draw(); }
-  else if (k === 'home') { S.vp.right = slice(S.vp, S.bars).count - 1; clamp(S.vp, S.bars.length); draw(); }
-  else if (k === 'end') { S.vp.right = null; draw(); }
-  else if (k === 'r' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); loadBars(); }
+
+  if (handleKey(e, keysApi)) { e.preventDefault(); return; }
+
+  if (e.key.toLowerCase() === 'r' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); loadBars(); }
 });
 
 addEventListener('resize', schedule);
@@ -2388,6 +2457,16 @@ for (const pair of (new URLSearchParams(location.search).get('set') || '').split
 applyAppearance(cfg('appearance.theme'), S.settings);
 applyChromeTheme(cfg('appearance.chromeTheme'));
 applyPalette(S.settings.colors.fields);
+
+/* A panel opened by the shell inherits the instrument of the pane it was split from, so a new
+ * panel arrives showing something rather than defaulting elsewhere. */
+if (PANEL) {
+  const t = activeTab();
+  if (QS.get('symbol')) t.symbol = QS.get('symbol');
+  if (QS.get('venue')) t.venue = QS.get('venue');
+  if (QS.get('tf')) t.timeframe = QS.get('tf');
+  if (QS.get('tick')) t.tick = Number(QS.get('tick')) || t.tick;
+}
 
 tabToState();
 paintTabs();

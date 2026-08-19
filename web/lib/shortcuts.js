@@ -1,18 +1,91 @@
-/* The keyboard reference card.
+/* The keymap, and the reference card that documents it - from ONE table.
  *
- * This is the ONE place the keymap is written down, and the tool rows are generated from the tool
- * table rather than retyped. A reference card that is maintained separately from the handler is a
- * card that lies within a month, and a keymap you cannot trust is worse than none: you stop
- * reaching for shortcuts entirely.
+ * These are two things that must never drift apart, so they are not two things. Every row below
+ * both binds the key and prints on the card; a row with no `run` renders greyed as "not bound
+ * yet" rather than quietly claiming to work. A reference card that lists a shortcut which does
+ * nothing is worse than no card, because it costs someone a real attempt to use it.
  *
- * Laid out in columns the way the reference does it, so the card can be read at a glance rather
- * than scrolled.
+ * The bindings follow the reference tool's keymap, which is the whole point: someone who has
+ * spent years pressing V for "lock to last candle" should not have to learn that it now means
+ * something else here.
  */
 
-import { openWindow, closeWindow } from './window.js';
-import { TOOLS } from './tools.js';
+/** @typedef {{keys: string[], label: string, run?: (api: object) => void, alt?: string[]}} Binding */
 
-const WIN_ID = 'shortcuts';
+export const GROUPS = [
+  {
+    title: 'Chart',
+    items: [
+      { keys: ['S'], label: 'Open Settings', run: (a) => a.openSettings('chart') },
+      { keys: ['P'], label: 'Open Templates' },
+      { keys: ['Enter'], label: 'Select symbol', run: (a) => a.action('symbol') },
+      { keys: ['*'], label: 'Select Period', run: (a) => a.action('period') },
+      { keys: ['+'], label: 'Tick multiplier +', run: (a) => a.action('tickUp') },
+      { keys: ['-'], label: 'Tick multiplier -', run: (a) => a.action('tickDown') },
+      { keys: ['['], label: 'Top options previous combo', run: (a) => a.action('prevCluster') },
+      { keys: [']'], label: 'Top options next combo', run: (a) => a.action('nextCluster') },
+      { keys: ['End'], label: 'Reset Chart', run: (a) => a.action('resetScale') },
+      { keys: ['Ctrl', 'F'], label: 'Maximize / Restore window', run: (a) => a.action('fullscreen') },
+    ],
+  },
+  {
+    title: 'Navigation',
+    items: [
+      { keys: ['←'], label: 'Move chart left', run: (a) => a.action('panLeft') },
+      { keys: ['→'], label: 'Move chart right', run: (a) => a.action('panRight') },
+      { keys: ['↑'], label: 'Move chart up', run: (a) => a.action('panUp') },
+      { keys: ['↓'], label: 'Move chart down', run: (a) => a.action('panDown') },
+      { keys: ['PgUp'], label: 'Zoom-in chart', run: (a) => a.action('zoomIn') },
+      { keys: ['PgDn'], label: 'Zoom-out chart', run: (a) => a.action('zoomOut') },
+      { keys: ['Home'], label: 'Lock price scale', run: (a) => a.action('lockPrice') },
+      { keys: ['V'], label: 'Lock to last candle', run: (a) => a.action('lockLast') },
+      { keys: ['C'], label: 'Toggle mouse-wheel function', run: (a) => a.toggle('grid.zoomToCursor') },
+    ],
+  },
+  {
+    title: 'Drawing',
+    items: [
+      { keys: ['Ctrl', 'Z'], label: 'Undo', run: (a) => a.tools('undo') },
+      { keys: ['Ctrl', 'Shift', 'Z'], alt: ['Ctrl', 'Y'], label: 'Redo', run: (a) => a.tools('redo') },
+      { keys: ['Ctrl', 'C'], label: 'Copy drawing tool', run: (a) => a.tools('copy') },
+      { keys: ['Ctrl', 'V'], label: 'Paste drawing tool', run: (a) => a.tools('paste') },
+      { keys: ['Del'], label: 'Delete drawing tool', run: (a) => a.tools('delete') },
+      { keys: ['Esc'], label: 'Cancel / deselect', run: (a) => a.tools('cancel') },
+    ],
+  },
+  {
+    title: 'Tools',
+    items: [
+      { keys: ['L'], label: 'Line tool', run: (a) => a.tool('line') },
+      { keys: ['H'], label: 'Horizontal Ray', run: (a) => a.tool('ray') },
+      { keys: ['Alt', 'H'], label: 'Draw Horizontal Line', run: (a) => a.tool('hline') },
+      { keys: ['F'], label: 'Fibonacci tool', run: (a) => a.tool('fib') },
+      { keys: ['E'], label: 'Linear regression tool', run: (a) => a.tool('linreg') },
+      { keys: ['R'], label: 'Rectangle tool', run: (a) => a.tool('rect') },
+      { keys: ['W'], label: 'VWAP tool', run: (a) => a.tool('vwap') },
+      { keys: ['D'], label: 'Dynamic Profile tool', run: (a) => a.tool('dynprofile') },
+      { keys: ['M'], label: 'Measure Profile tool', run: (a) => a.tool('measure') },
+      { keys: ['B'], label: 'Brush Profile tool', run: (a) => a.tool('brush') },
+      { keys: ['T'], label: 'Text tool', run: (a) => a.tool('text') },
+      { keys: ['O'], label: 'Position Long / Short', run: (a) => a.tool('position') },
+      { keys: ['G'], label: 'Magnet mode', run: (a) => a.tool('magnet') },
+      { keys: ['/'], label: 'Drawing Tools Tree' },
+    ],
+  },
+  {
+    title: 'Mouse, wheel & trackpad',
+    items: [
+      { keys: ['Ctrl', 'Wheel'], label: 'Zoom in / out', mouse: true },
+      { keys: ['Shift', 'Wheel'], label: 'Scroll chart', mouse: true },
+      { keys: ['C'], label: 'Toggle wheel mode', mouse: true },
+      { keys: ['Swipe'], label: 'Pan left / right', mouse: true },
+      { keys: ['Middle', 'Drag'], label: 'Zoom time axis (X)', mouse: true },
+      { keys: ['Middle', 'Drag'], label: 'Zoom price axis (Y)', mouse: true },
+    ],
+  },
+];
+
+/* ------------------------------------------------------------------- card */
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -21,90 +94,67 @@ const el = (tag, cls, text) => {
   return n;
 };
 
-/** A row is [keys, description]; keys is an array of chips, or nested arrays for "or". */
-const DRAWING = [
-  [['Ctrl', 'Z'], 'Undo'],
-  [['Ctrl', 'Shift', 'Z'], 'Redo'],
-  [['Ctrl', 'Y'], 'Redo (alternate)'],
-  [['Ctrl', 'C'], 'Copy drawing'],
-  [['Ctrl', 'V'], 'Paste drawing'],
-  [['Del'], 'Delete drawing'],
-  [['Esc'], 'Cancel / deselect'],
-  [['Shift'], 'Hold while finishing to keep the tool armed'],
-];
-
-const NAVIGATION = [
-  [['←'], 'Move chart left'],
-  [['→'], 'Move chart right'],
-  [['PgUp'], 'Zoom in'],
-  [['PgDn'], 'Zoom out'],
-  [['Home'], 'Jump to oldest'],
-  [['End'], 'Reset chart'],
-  [['V'], 'Lock to last candle'],
-  [['C'], 'Toggle wheel mode'],
-  [['X'], 'Auto price scale'],
-];
-
-const CHART = [
-  [['S'], 'Open Settings'],
-  [['Enter'], 'Select instrument'],
-  [['+'], 'Tick multiplier up'],
-  [['-'], 'Tick multiplier down'],
-  [['Ctrl', 'F'], 'Maximise / restore focused window'],
-  [['Ctrl', 'P'], 'Re-center all windows'],
-];
-
-const MOUSE = [
-  [['Wheel'], 'Zoom in / out'],
-  [['Shift', 'Wheel'], 'Scroll chart'],
-  [['Wheel'], 'Over the price axis: scale price'],
-  [['Drag'], 'Price axis: scale   |   double-click: auto'],
-  [['Drag'], 'Pane edge: resize the indicator'],
-  [['Right-click'], 'On a drawing: its own menu'],
-];
-
-/* Tool rows come from the tool table, so a tool added there appears here automatically and a
- * shortcut changed there is changed here. */
-const toolRows = () =>
-  TOOLS.filter((t) => t.points).map((t) => [t.key.split(' '), t.title])
-    .concat([[['G'], 'Magnet mode (snap to OHLC)']]);
-
-function section(title, rows) {
-  const box = el('div', 'kb-sec');
-  box.appendChild(el('div', 'kb-title', title));
-  const list = el('div', 'kb-rows');
-  for (const [keys, desc] of rows) {
-    const row = el('div', 'kb-row');
-    const chips = el('span', 'kb-keys');
-    for (const k of keys) chips.appendChild(el('kbd', null, k));
-    row.append(chips, el('span', 'kb-desc', desc));
-    list.appendChild(row);
+/** The reference card, rendered from the same table that binds the keys. */
+export function shortcutsCard() {
+  const root = el('div', 'keys-root');
+  const cols = el('div', 'keys-cols');
+  for (const g of GROUPS) {
+    const box = el('section', 'keys-group');
+    box.appendChild(el('h3', null, g.title.toUpperCase()));
+    for (const item of g.items) {
+      const bound = !!(item.run || item.mouse);
+      const row = el('div', 'keys-row' + (bound ? '' : ' keys-unbound'));
+      const keys = el('span', 'keys-combo');
+      item.keys.forEach((k) => keys.appendChild(el('kbd', null, k)));
+      if (item.alt) {
+        keys.appendChild(el('i', 'keys-or', 'or'));
+        item.alt.forEach((k) => keys.appendChild(el('kbd', null, k)));
+      }
+      row.append(keys, el('span', 'keys-label', item.label));
+      if (!bound) row.appendChild(el('span', 'keys-todo', 'not bound yet'));
+      box.appendChild(row);
+    }
+    cols.appendChild(box);
   }
-  box.appendChild(list);
-  return box;
+  root.appendChild(cols);
+  root.appendChild(el('div', 'keys-foot', 'Press Esc to close'));
+  return root;
 }
 
-export function openShortcuts() {
-  const root = el('div', 'kb-root');
-  root.appendChild(el('div', 'kb-head', 'Keyboard Shortcuts'));
-  root.appendChild(el('div', 'kb-sub', 'liquiditycharts — chart keymap'));
+/* ----------------------------------------------------------------- keymap */
 
-  const cols = el('div', 'kb-cols');
-  const c1 = el('div', 'kb-col');
-  c1.append(section('Drawing', DRAWING), section('Navigation', NAVIGATION));
-  const c2 = el('div', 'kb-col');
-  c2.append(section('Tools', toolRows()));
-  const c3 = el('div', 'kb-col');
-  c3.append(section('Chart', CHART), section('Mouse & wheel', MOUSE));
-  cols.append(c1, c2, c3);
-  root.appendChild(cols);
+/** Normalise a KeyboardEvent into the same token shape the table uses. */
+function tokensOf(e) {
+  const out = [];
+  if (e.ctrlKey || e.metaKey) out.push('Ctrl');
+  if (e.shiftKey) out.push('Shift');
+  if (e.altKey) out.push('Alt');
+  const map = {
+    arrowleft: '←', arrowright: '→', arrowup: '↑', arrowdown: '↓',
+    pageup: 'PgUp', pagedown: 'PgDn', delete: 'Del', escape: 'Esc',
+    enter: 'Enter', home: 'Home', end: 'End',
+  };
+  const k = e.key.length === 1 ? e.key.toUpperCase() : e.key.toLowerCase();
+  out.push(map[e.key.toLowerCase()] ?? k);
+  return out;
+}
 
-  const foot = el('div', 'set-foot');
-  foot.appendChild(el('span', 'kb-hint', 'Press Esc to close'));
-  foot.appendChild(el('span', 'spacer'));
-  const ok = el('button', 'btn primary', 'OK');
-  ok.addEventListener('click', () => closeWindow(WIN_ID));
-  foot.appendChild(ok);
+const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 
-  openWindow({ id: WIN_ID, title: 'Keyboard Shortcuts', body: root, foot, w: 900, h: 600 });
+/**
+ * Run whatever the pressed combination is bound to.
+ * @returns {boolean} true when a binding handled it, so the caller can preventDefault
+ */
+export function handleKey(e, api) {
+  const pressed = tokensOf(e);
+  for (const g of GROUPS) {
+    for (const item of g.items) {
+      if (item.mouse || !item.run) continue;
+      if (same(item.keys, pressed) || (item.alt && same(item.alt, pressed))) {
+        item.run(api);
+        return true;
+      }
+    }
+  }
+  return false;
 }
