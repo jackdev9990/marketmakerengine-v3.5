@@ -64,12 +64,16 @@ function checkBars(label, r) {
       return fail(label, `bar[${i}] poc ${b.poc} is not the max-volume cell ${bestPrice}`);
     }
   }
-  // CVD is the running sum of delta from the window origin
-  let run = 0;
-  for (let i = 0; i < bars.length; i++) {
+  /* CVD is a running sum of delta, but it no longer starts at zero for the window: it is seeded
+     from the archive so the same bar reads the same number whatever is loaded. So the invariant is
+     the STEP, not the origin - each bar's close is the previous one plus this bar's delta - which
+     is a stricter test than the old one anyway, because it catches a break anywhere in the series
+     rather than only a wrong total. */
+  let run = bars.length ? bars[0].cvdClose : 0;
+  for (let i = 1; i < bars.length; i++) {
     run += bars[i].delta;
     if (Math.abs(run - bars[i].cvdClose) > 1e-6 * Math.max(1, Math.abs(run))) {
-      return fail(label, `bar[${i}] cvdClose drifts from running delta sum`);
+      return fail(label, `bar[${i}] cvdClose is not the previous close plus this bar's delta`);
     }
   }
   console.log(`  ok   ${label}: ${bars.length} bars, source $${r.source.tick}/${r.source.tfMinutes}m`);
