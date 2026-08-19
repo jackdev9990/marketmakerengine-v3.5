@@ -19,6 +19,7 @@ import {
 import { drawDBars, drawOi, drawNlNs, drawFpbs } from './lib/panes.js';
 import * as Tools from './lib/tools.js';
 import * as DrawBar from './lib/drawing-bar.js';
+import { openObjectTree, refreshObjectTree } from './lib/object-tree.js';
 import { openDrawingDialog } from './lib/drawing-dialog.js';
 import { openWorkspaces, activeName as workspaceName } from './lib/workspaces.js';
 import { recenterWindows } from './lib/window.js';
@@ -1315,8 +1316,26 @@ function draw() {
     }
   }
 
+  /* Watermark, painted UNDER the drawings and over the grid: it names the chart in a screenshot
+   * without competing with anything on it. Sized as a share of the pane rather than in points, so
+   * it stays proportionate in a small panel as well as full screen. */
+  if (cfg('chart.showWatermark')) {
+    const text = cfg('chart.watermarkShort')
+      ? `${S.symbol} ${cfg('chart.timeframe')}`
+      : `${S.venue}:${S.symbol} ${cfg('chart.timeframe')} tick x${tickMult()}`;
+    const size = Math.max(12, Math.min(cfg('chart.watermarkSize'), L.price.h * 0.4));
+    ctx.save();
+    ctx.font = `600 ${size}px ${fontStack(cfg('chart.font'))}`;
+    ctx.fillStyle = PALETTE.ink;
+    ctx.globalAlpha = 0.06;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, barsW / 2, L.price.h / 2);
+    ctx.restore();
+  }
+
   Tools.render(ctx, toolGeom);
-  DrawBar.sync(cv, toolGeom, () => { chrome(); schedule(); });
+  DrawBar.sync(cv, toolGeom, () => { chrome(); schedule(); refreshObjectTree(() => schedule()); });
 
   if (cfg('chart.showTimer')) drawBarTimer(plotW, L);
 
@@ -2013,6 +2032,7 @@ const keysApi = {
   },
   tools: (what) => { if (Tools.command(what)) { chrome(); schedule(); } },
   tool: (name) => { if (Tools.selectTool(name)) { chrome(); schedule(); } },
+  objects: () => openObjectTree(() => { chrome(); schedule(); }),
 };
 
 /* Messages from the shell. Menu actions are forwarded to the same `api.action` the local menus

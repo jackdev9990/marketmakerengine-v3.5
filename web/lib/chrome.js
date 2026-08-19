@@ -23,6 +23,8 @@ export const RAIL = [
   { id: 'cpl', label: 'CPL', path: 'profile.flipSide', group: 'profile', title: 'Composite profile left' },
   { id: 'cpr', label: 'CPR', path: 'profile.show', group: 'profile', title: 'Composite profile right' },
   { id: 'mrk', label: 'Mrk', path: 'markers.show', group: 'markers', title: 'Auto-markers' },
+  { id: 'big', label: 'Big', path: 'tape.show', group: 'tape', title: 'Big trades / TSize' },
+  { id: 'rkt', label: 'Rkt', path: 'rekt.show', group: 'rekt', title: 'Rekt (liquidations)' },
   { id: 'va', label: 'VA', path: 'va.showVa', group: 'va', title: 'Value area' },
   { id: 'poc', label: 'POC', path: 'va.showPoc', group: 'va', title: 'Point of control' },
   { id: 'npoc', label: 'nPOC', path: 'va.showNakedPoc', group: 'va', title: 'Naked POC' },

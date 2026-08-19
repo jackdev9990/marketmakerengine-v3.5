@@ -112,6 +112,9 @@ export const PAGES = {
       'chart.showTopInfoVolDelta',
       'chart.showTopInfoClusterType',
       'chart.showBottomInfo',
+      'chart.showWatermark',
+      'chart.watermarkShort',
+      'chart.watermarkSize',
       'grid.showMemoryUsage',
     ] },
 

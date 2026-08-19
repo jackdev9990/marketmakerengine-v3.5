@@ -71,7 +71,7 @@ export const GROUPS = [
       { keys: ['T'], label: 'Text tool', run: (a) => a.tool('text') },
       { keys: ['O'], label: 'Position Long / Short', run: (a) => a.tool('position') },
       { keys: ['G'], label: 'Magnet mode', run: (a) => a.tool('magnet') },
-      { keys: ['/'], label: 'Drawing Tools Tree' },
+      { keys: ['/'], label: 'Drawing Tools Tree', run: (a) => a.objects() },
     ],
   },
   {
