@@ -850,37 +850,44 @@ function drawNavIcon(id, cx, cy, on) {
   if (id.startsWith('r') && id.length > 1 && REPLAY_NAV.some((r) => r.id === id)) {
     return drawReplayIcon(id, cx, cy, on ? PALETTE.buyHi : S.navHover === id ? PALETTE.ink : PALETTE.inkDim);
   }
-  const c = on ? PALETTE.accent : S.navHover === id ? PALETTE.ink : PALETTE.inkFaint;
+  const c = on ? PALETTE.ink : S.navHover === id ? PALETTE.ink : PALETTE.inkFaint;
   ctx.strokeStyle = c;
   ctx.fillStyle = c;
-  ctx.lineWidth = 1.25;
+  ctx.lineWidth = 1.2;
   ctx.beginPath();
+
+  /* Conventional shapes only.
+   *
+   * The previous set invented its own vocabulary - a letter R for scroll mode, a magnifier with a
+   * plus drawn inside it, an arrow flying into a wall - and invented iconography is most of what
+   * makes a toolbar read as generated. These are the shapes these five functions already have
+   * everywhere else: corner brackets for fit, a double-headed arrow for an axis, a bar-with-arrow
+   * for jump-to-end, a crosshair for cursor mode, and bare plus and minus for zoom. */
   if (id === 'reset') {
-    // collapse-to-fit: two arrows meeting a centre line
-    ctx.moveTo(cx - 5, cy - 5); ctx.lineTo(cx, cy - 1); ctx.lineTo(cx + 5, cy - 5);
-    ctx.moveTo(cx - 6, cy + 2); ctx.lineTo(cx + 6, cy + 2);
-    ctx.moveTo(cx - 5, cy + 6); ctx.lineTo(cx, cy + 2); ctx.lineTo(cx + 5, cy + 6);
+    // fit: four corner brackets
+    const r = 5;
+    ctx.moveTo(cx - r, cy - r + 3); ctx.lineTo(cx - r, cy - r); ctx.lineTo(cx - r + 3, cy - r);
+    ctx.moveTo(cx + r - 3, cy - r); ctx.lineTo(cx + r, cy - r); ctx.lineTo(cx + r, cy - r + 3);
+    ctx.moveTo(cx + r, cy + r - 3); ctx.lineTo(cx + r, cy + r); ctx.lineTo(cx + r - 3, cy + r);
+    ctx.moveTo(cx - r + 3, cy + r); ctx.lineTo(cx - r, cy + r); ctx.lineTo(cx - r, cy + r - 3);
   } else if (id === 'auto') {
-    // vertical double arrow
+    // price axis: a double-headed vertical arrow
     ctx.moveTo(cx, cy - 6); ctx.lineTo(cx, cy + 6);
-    ctx.moveTo(cx - 3, cy - 3); ctx.lineTo(cx, cy - 6); ctx.lineTo(cx + 3, cy - 3);
-    ctx.moveTo(cx - 3, cy + 3); ctx.lineTo(cx, cy + 6); ctx.lineTo(cx + 3, cy + 3);
+    ctx.moveTo(cx - 2.5, cy - 3.5); ctx.lineTo(cx, cy - 6); ctx.lineTo(cx + 2.5, cy - 3.5);
+    ctx.moveTo(cx - 2.5, cy + 3.5); ctx.lineTo(cx, cy + 6); ctx.lineTo(cx + 2.5, cy + 3.5);
   } else if (id === 'lock') {
-    // arrow into a wall: pin to the right edge
-    ctx.moveTo(cx - 6, cy); ctx.lineTo(cx + 3, cy);
-    ctx.moveTo(cx, cy - 3); ctx.lineTo(cx + 3, cy); ctx.lineTo(cx, cy + 3);
-    ctx.moveTo(cx + 6, cy - 6); ctx.lineTo(cx + 6, cy + 6);
+    // jump to the latest bar: arrow to a bar
+    ctx.moveTo(cx - 6, cy); ctx.lineTo(cx + 2, cy);
+    ctx.moveTo(cx - 0.5, cy - 2.5); ctx.lineTo(cx + 2, cy); ctx.lineTo(cx - 0.5, cy + 2.5);
+    ctx.moveTo(cx + 5, cy - 5.5); ctx.lineTo(cx + 5, cy + 5.5);
   } else if (id === 'mode') {
-    // R for rotation of scroll modes
-    ctx.moveTo(cx - 3, cy + 5); ctx.lineTo(cx - 3, cy - 5); ctx.lineTo(cx + 2, cy - 5);
-    ctx.lineTo(cx + 2, cy); ctx.lineTo(cx - 3, cy); ctx.lineTo(cx + 3, cy + 5);
-    ctx.moveTo(cx - 6, cy - 7); ctx.lineTo(cx + 6, cy - 7);
+    // cursor mode: a crosshair
+    ctx.moveTo(cx, cy - 6); ctx.lineTo(cx, cy + 6);
+    ctx.moveTo(cx - 6, cy); ctx.lineTo(cx + 6, cy);
   } else {
-    // magnifier, with + or -
-    ctx.arc(cx - 1, cy - 1, 4.5, 0, Math.PI * 2);
-    ctx.moveTo(cx + 2.4, cy + 2.4); ctx.lineTo(cx + 6, cy + 6);
-    ctx.moveTo(cx - 3.2, cy - 1); ctx.lineTo(cx + 1.2, cy - 1);
-    if (id === 'zoomIn') { ctx.moveTo(cx - 1, cy - 3.2); ctx.lineTo(cx - 1, cy + 1.2); }
+    // zoom: bare minus, or plus
+    ctx.moveTo(cx - 5, cy); ctx.lineTo(cx + 5, cy);
+    if (id === 'zoomIn') { ctx.moveTo(cx, cy - 5); ctx.lineTo(cx, cy + 5); }
   }
   ctx.stroke();
 }
@@ -893,13 +900,8 @@ function drawNavStrip(plotW, priceBottom) {
   const y = priceBottom - size - 8;
   let x = plotW - 10 - ITEMS.length * size;
 
-  ctx.fillStyle = PALETTE.panel;
-  ctx.globalAlpha = 0.82;
-  ctx.fillRect(x - 6, y - 4, ITEMS.length * size + 12, size + 8);
-  ctx.globalAlpha = 1;
-  ctx.strokeStyle = PALETTE.line;
-  ctx.lineWidth = 1;
-  ctx.strokeRect(x - 5.5, y - 3.5, ITEMS.length * size + 11, size + 7);
+  /* No panel, no border. A bordered tray floating over the chart is a web-app pattern; the
+   * reference puts bare icons in the corner and lets the chart show through. */
 
   for (const n of ITEMS) {
     navHits.push({ id: n.id, title: n.title, x, y, w: size, h: size });
@@ -1511,7 +1513,10 @@ function draw() {
   }
 
   drawPaneChrome(L.list, barsW);
-  if (cfg('chart.showToolsToolbar')) drawNavStrip(barsW, L.price.h);
+  /* The true right edge of the price pane, NOT barsW. barsW stops before the composite profile
+   * and the live-edge padding, so passing it parked the strip short of the corner - which is why
+   * it never looked bottom-right however many times the offset was adjusted. */
+  if (cfg('chart.showToolsToolbar')) drawNavStrip(plotW, L.price.h);
 
   /* ---- time axis ---- */
   ctx.strokeStyle = PALETTE.line;
