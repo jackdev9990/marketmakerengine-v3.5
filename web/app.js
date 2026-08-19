@@ -37,6 +37,7 @@ import { withAlpha } from './lib/tpo-render.js';
 import { openIndicatorDialog } from './lib/indicator-dialog.js';
 import { showNewTab, hideNewTab } from './lib/newtab.js';
 import { openThemePanel } from './lib/theme-panel.js';
+import { setSysIcon, drawSysIcon } from './lib/sysicons.js';
 import { openIndicatorPicker } from './lib/indicator-picker.js';
 import { loadTabs, saveTabs, renderTabs } from './lib/tabs.js';
 import { renderToggles, renderRail, renderStatus, renderStatusBar, wireMenuBar } from './lib/chrome.js';
@@ -857,6 +858,9 @@ let paneDrag = null;
 /* A gear, drawn rather than typed. The glyph fonts ship it at wildly different weights and some
  * ship it as a colour emoji, which would put a yellow cog in a monochrome header. */
 function drawGear(cx, cy, r, color) {
+  /* The platform's own gear where there is one - the same glyph the operating system puts on
+     every settings button - and the drawn set only where there is not. */
+  if (drawSysIcon(ctx, 'gear', cx, cy, Math.round(r * 2.6), color)) return;
   drawLucide(ctx, 'settings', cx, cy, r * 2.6, color);
 }
 
@@ -3510,6 +3514,13 @@ if ($('indicatorsBtn')) {
   $('indicatorsBtn').addEventListener('click', () => openIndicatorsMenu(chromeApi));
 }
 $('settingsBtn').addEventListener('click', () => openAnySettings('chart'));
+/* Toolbar glyphs from the system icon font, where it exists. Each element keeps its own text as
+   the fallback, so nothing disappears on a platform without it. */
+for (const [id, icon] of [['settingsBtn', 'gear'], ['themeBtn', 'sun'], ['replayBtn', 'refresh'],
+  ['hideTabs', 'chevronUp'], ['showTabs', 'chevronDown']]) {
+  setSysIcon($(id), icon);
+}
+
 $('themeBtn').addEventListener('click', () => openThemePanel({
   get: (p) => cfg(p),
   set: (p, v2) => setV(S.settings, p, v2),
