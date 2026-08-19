@@ -386,6 +386,23 @@ input[type="number"] {
 .sb-btn svg { width: 11px; height: 11px; }
 .sb b { color: var(--ink-dim); font-weight: 400; }
 .sb.dim { color: #39424e; }
+/* The readouts are BUTTONS: same type and colour as the labels they replaced, plus a hover lift
+   and a chevron on the two that open dropdowns - the reference's own status bar grammar. */
+button.sb {
+  height: 18px;
+  padding: 0 6px;
+  margin: 0 -2px;
+  border: 0;
+  border-radius: var(--r);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+button.sb:hover { color: var(--ink); background: var(--panel-2); }
+button.sb:hover b { color: var(--ink); }
+.sb-chev { color: var(--ink-faint); font-size: 10px; margin-left: 3px; }
+button.sb:hover .sb-chev { color: var(--ink); }
 
 /* ------------------------------------------------------------------- tabs */
 

@@ -22,6 +22,9 @@ import { MENUS, renderStatus, renderStatusBar, wireMenuBar } from './lib/chrome.
 import { openWorkspaces } from './lib/workspaces.js';
 import { openShortcuts } from './lib/shortcuts.js';
 import { openFeedback } from './lib/feedback.js';
+import { showMenuAt } from './lib/menu.js';
+import { SESSIONS } from './lib/settings.js';
+import { ZONES } from './lib/timefmt.js';
 import { recenterWindows } from './lib/window.js';
 import { loadSettings, v as settingV } from './lib/settings.js';
 import { applyAppearance, applyChromeTheme } from './lib/appearance.js';
@@ -376,6 +379,45 @@ const feedbackContext = () => {
   return f?.pane?.title ? { panel: f.pane.title } : {};
 };
 document.getElementById('sbFeedback')?.addEventListener('click', () => openFeedback(feedbackContext));
+
+/* ------------------------------------------------------- status bar controls
+ *
+ * The readouts act, as the reference's do. Session and Chart Timezone open dropdowns ABOVE the
+ * bar; the tick/bar chip opens Select Period; the day's numbers open the settings of the thing
+ * they measure. A pick is sent to the FOCUSED panel, which owns the settings tree - the shell
+ * only reads the current value to place the check mark. */
+const chipMenu = (btn, entries, onPick) => {
+  const r = btn.getBoundingClientRect();
+  // showMenuAt clamps to the viewport, so anchoring at the chip's top lands the menu above the bar
+  showMenuAt({ x: r.left, y: r.top - 8 }, entries, onPick);
+};
+const currentSetting = (path) => {
+  try { return settingV(loadSettings(), path); } catch { return null; }
+};
+const sendSet = (path, value) => {
+  const f = frames.get(focused);
+  if (f) f.contentWindow?.postMessage({ t: 'set', path, value }, '*');
+};
+const wireChip = (id, fn) => document.getElementById(id)?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  fn(e.currentTarget);
+});
+wireChip('sbSession', (btn) => {
+  const cur = currentSetting('data.session');
+  chipMenu(btn, Object.keys(SESSIONS).map((name) => ({ label: name, action: name, checked: name === cur })),
+    (name) => sendSet('data.session', name));
+});
+const zoneMenu = (btn) => {
+  const cur = currentSetting('data.chartTimezone');
+  chipMenu(btn, ZONES.map((z) => ({ label: z, action: z, checked: z === cur })),
+    (z) => sendSet('data.chartTimezone', z));
+};
+wireChip('sbZone', zoneMenu);
+wireChip('sbTz', zoneMenu);
+wireChip('sbTick', () => sendToFocused('period'));
+wireChip('sbVolume', () => sendToFocused('settings:dbars'));
+wireChip('sbTrades', () => sendToFocused('settings:fpbs'));
+wireChip('sbRekt', () => sendToFocused('settings:rekt'));
 
 wireMenuBar(shellApi);
 render();

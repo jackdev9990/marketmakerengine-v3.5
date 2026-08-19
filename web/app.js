@@ -1537,39 +1537,6 @@ function draw() {
   }
 
   /* ---- TPO, drawn under everything so the footprint stays readable ---- */
-  if (cfg('tpo.show')) {
-    try {
-      const model = PRO.tpo(bars, {
-        periodMs: cfg('tpo.periodMinutes') * 60_000,
-        splitBy: cfg('tpo.splitBy'),
-        sessionKind: cfg('tpo.splitBy'),
-        sessionOffsetHours: sessionOffsetMs() / 3_600_000,
-        sessionOffsetMs: sessionOffsetMs(),
-        tickSize: tick,
-        ticksPerBar: cfg('tpoSet.ticksPerBarMult'),
-        valueAreaPct: cfg('tpo.vaPerc') / 100,
-        useVolumeForVa: cfg('tpoVa.useVolumeForVa'),
-        ibCandles: cfg('tpoIb.candles'),
-        singleMinRows: cfg('tpoSingle.minRows'),
-        buyTailMinRows: cfg('tpoTails.btMinRows'),
-        sellTailMinRows: cfg('tpoTails.stMinRows'),
-        poorHighMinBlocks: cfg('tpoPoor.phMinBlocks'),
-        poorLowMinBlocks: cfg('tpoPoor.plMinBlocks'),
-      });
-      if (TPO.drawTpoSessions && model.sessions) {
-        TPO.drawTpoSessions(ctx, model, { ...geomBase, barsW, legendH }, TPO.buildTpoConfig(cfg, fontStack(cfg('chart.font'))));
-      } else {
-        // baseline renderer: fewer panels honoured, but never a blank overlay
-        drawTpo(ctx, model, { ...geomBase, tpoX: 0 }, {
-          showLetters: cfg('tpoBlocks.showLetters'),
-          minBarHeightForLetters: cfg('tpoBlocks.minFontForLetters'),
-          showInitialBalance: cfg('tpoIb.show'),
-          letterWidth: 7 * cfg('tpoSet.widthMultiplier'),
-        });
-      }
-    } catch { /* optional overlay */ }
-  }
-
   /* ---- big trades that asked to sit behind the candles ---- */
   drawBigTradePanels(true, geomBase, barsW);
 
@@ -1665,6 +1632,54 @@ function draw() {
       drawCandle(ctx, b, geom, { ...cc, candleMode: bw < 3 ? 'HL' : 'Color Candle' });
     }
   });
+
+  /* ---- TPO, OVER the price ----
+   *
+   * It used to be painted here-but-earlier, before the clusters and the candles, and a footprint
+   * chart then buried it completely: every cluster cell is an opaque rectangle over the whole bar
+   * width, so the profile went under them and the one thing TPO is for - the silhouette, where
+   * price spent its time - was invisible. That is what "cannot see the profile" was.
+   *
+   * The reference draws it over the price area, which is also the only reading under which a "TPO
+   * Profile opacity" control means anything: opacity is a statement about what is UNDERNEATH.
+   *
+   * Over the candles, under the events. Liquidations, big trades and drawings still land on top,
+   * because those are things that HAPPENED at a moment and the profile is the accumulated
+   * background they happened against.
+   */
+  if (cfg('tpo.show')) {
+    try {
+      const model = PRO.tpo(bars, {
+        periodMs: cfg('tpo.periodMinutes') * 60_000,
+        splitBy: cfg('tpo.splitBy'),
+        sessionKind: cfg('tpo.splitBy'),
+        sessionOffsetHours: sessionOffsetMs() / 3_600_000,
+        sessionOffsetMs: sessionOffsetMs(),
+        tickSize: tick,
+        ticksPerBar: cfg('tpoSet.ticksPerBarMult'),
+        valueAreaPct: cfg('tpo.vaPerc') / 100,
+        useVolumeForVa: cfg('tpoVa.useVolumeForVa'),
+        ibCandles: cfg('tpoIb.candles'),
+        singleMinRows: cfg('tpoSingle.minRows'),
+        buyTailMinRows: cfg('tpoTails.btMinRows'),
+        sellTailMinRows: cfg('tpoTails.stMinRows'),
+        poorHighMinBlocks: cfg('tpoPoor.phMinBlocks'),
+        poorLowMinBlocks: cfg('tpoPoor.plMinBlocks'),
+      });
+      if (TPO.drawTpoSessions && model.sessions) {
+        TPO.drawTpoSessions(ctx, model, { ...geomBase, barsW, legendH }, TPO.buildTpoConfig(cfg, fontStack(cfg('chart.font'))));
+      } else {
+        // baseline renderer: fewer panels honoured, but never a blank overlay
+        drawTpo(ctx, model, { ...geomBase, tpoX: 0 }, {
+          showLetters: cfg('tpoBlocks.showLetters'),
+          minBarHeightForLetters: cfg('tpoBlocks.minFontForLetters'),
+          showInitialBalance: cfg('tpoIb.show'),
+          letterWidth: 7 * cfg('tpoSet.widthMultiplier'),
+        });
+      }
+    } catch { /* optional overlay */ }
+  }
+
 
   if (cfg('va.showNakedPoc')) {
     drawNakedPocs(
@@ -2427,11 +2442,17 @@ function statusFields() {
   for (const x of S.rekt) if (inDay(x.ts)) rektUsd += x.usd || 0;
   const clock = new Date().toISOString().slice(11, 19);
   const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  const CHEV = '<span class="sb-chev">⌄</span>';
+  const barLabel = cfg('chart.barType') === 'Time'
+    ? cfg('chart.timeframe')
+    : `${cfg('chart.barType')} ${short(S.barParam || cfg('chart.barParam') || 0) || 'auto'}`;
   return {
-    sbSession: `Session <b>${esc(cfg('data.session') || 'UTC')}${S.date ? ' ' + S.date : ''}</b>`,
+    sbSession: `Session <b>${esc(cfg('data.session') || 'UTC')}${S.date ? ' ' + S.date : ''}</b>${CHEV}`,
     sbVolume: `Volume <b>${vol ? short(vol) : '--'}</b>`,
     sbTrades: `Trades <b>${trades ? trades.toLocaleString() : '--'}</b>`,
     sbRekt: `RektV <b>${rektUsd ? short(rektUsd) : '--'}</b>`,
+    sbTick: `[Tick: ${tickMult()}, Bar: ${esc(barLabel)}]`,
+    sbZone: `<b>${esc(cfg('data.chartTimezone') || 'UTC')}</b>${CHEV}`,
     sbTz: `UTC <b>${clock}</b>`,
   };
 }
@@ -3149,6 +3170,28 @@ addEventListener('message', (e) => {
   /* The shell's own surface was clicked: a context menu open here has lost its claim on the
      pointer and goes, exactly as it would for a click anywhere in this document. */
   if (m.t === 'dismiss') { closeMenus(); return; }
+  /* A status-bar dropdown in the shell picked a value. Validated against the field exactly as the
+     settings dialog validates it - the shell is a second door, not a second rulebook. */
+  if (m.t === 'set' && typeof m.path === 'string') {
+    const [g, k] = m.path.split('.');
+    const f = (S.settings[g] || { fields: {} }).fields[k];
+    if (!f || f.disabled) return;
+    if (f.kind === 'pick' && !f.options.includes(m.value)) return;
+    setV(S.settings, m.path, m.value);
+    saveSettings(S.settings);
+    if (m.path === 'data.session') {
+      // the session boundary decides which trades belong to which day: a reload, not a repaint
+      S.windowBack = 0;
+      S.historyDone = false;
+      S.autofit = true;
+      loadBars();
+    } else {
+      chrome();
+      schedule();
+    }
+    toShell({ t: 'status', fields: statusFields() });
+    return;
+  }
   if (m.t !== 'action' || typeof m.name !== 'string') return;
   /* Through api.openSettings, not straight to the generic dialog: the menu bar lives in the shell
      and everything it asks for arrives here, so this is the route MOST settings actually take. */

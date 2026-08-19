@@ -34,8 +34,12 @@ const CUSTOM_KEY = 'orderflow.period.custom.v1';
 
 /* ---------------------------------------------------------------- look back */
 
-/* The reference's rungs, verbatim, in days. */
+/* The reference's rungs, verbatim and in ITS order (830 days sits between 365 days and 2 years
+   on its screen, out of numeric order, and matching the screen wins). Auto is ours: zero sizes
+   the window from the timeframe, it is the default, and a default with no visible row would make
+   the column read as "nothing chosen". */
 const LOOKBACK = [
+  ['Auto', 0],
   ['1 day', 1], ['7 days', 7], ['10 days', 10], ['14 days', 14], ['21 day', 21], ['31 day', 31],
   ['61 day', 61], ['91 day', 91], ['100 days', 100], ['120 days', 120], ['182 days', 182],
   ['275 days', 275], ['300 days', 300], ['365 days', 365], ['830 days', 830],
@@ -189,7 +193,7 @@ function selectFor(f, path, api, cls) {
   }
   sel.value = f.value;
   sel.disabled = !!f.disabled;
-  sel.addEventListener('change', () => api.set(path, sel.value));
+  sel.addEventListener('change', () => set(path, sel.value));
   wrap.append(sel, el('span', 'pp-selchev', '⌄'));
   return wrap;
 }
@@ -208,7 +212,7 @@ function numberFor(f, path, api, thousands) {
     if (f.min != null) v = Math.max(f.min, v);
     if (f.max != null) v = Math.min(f.max, v);
     inp.value = thousands ? fmtNum(v) : String(v);
-    api.set(path, v);
+    set(path, v);
   };
   inp.addEventListener('change', () => commit(inp.value));
   const spin = el('span', 'pp-spin');
@@ -229,6 +233,13 @@ function numberFor(f, path, api, thousands) {
  */
 export function openPeriodPicker(api) {
   const custom = loadCustom();
+  /* Apply & Reload is inert until something changed, as the reference greys it. Any write through
+     this window - a row, a checkbox, a custom rung - arms it; it stays armed across repaints. */
+  let dirty = false;
+  const set = (path, value) => {
+    dirty = true;
+    api.set(path, value);
+  };
   /* The Type column's highlighted row. For time bars it is the unit of the current timeframe;
      clicking another unit only changes what the Period column offers until a period is picked. */
   let viewType = null;
@@ -247,21 +258,25 @@ export function openPeriodPicker(api) {
     /* --- look back --- */
     const back = api.get('data.lookBackDays') || 0;
     cols.appendChild(column('Look Back', (list) => {
-      const rows = [...LOOKBACK, ...custom.lookback.map((d) => [`${d} days`, d, true])];
-      rows.sort((a, b) => a[1] - b[1]);
-      for (const [label, days, isCustom] of rows) {
+      const rows = [...LOOKBACK];
+      for (const d of custom.lookback) {
+        if (rows.some((r) => r[1] === d)) continue;
+        let i = rows.findIndex((r) => r[1] > d);
+        if (i < 0) i = rows.length;
+        rows.splice(i, 0, [`${d} days`, d]);
+      }
+      for (const [label, days] of rows) {
         list.appendChild(item(label, days === back, () => {
-          api.set('data.lookBackDays', days);
+          set('data.lookBackDays', days);
           paint();
         }));
-        void isCustom;
       }
       const foot = el('div', 'pp-addrow');
       foot.appendChild(addRow('days', (v) => {
         const d = Math.round(v);
         if (!custom.lookback.includes(d) && !LOOKBACK.some((r) => r[1] === d)) custom.lookback.push(d);
         saveCustom(custom);
-        api.set('data.lookBackDays', d);
+        set('data.lookBackDays', d);
         paint();
       }));
       /* The bin removes the SELECTED custom rung. A built-in rung is not removable, and the bin
@@ -275,7 +290,7 @@ export function openPeriodPicker(api) {
       bin.addEventListener('click', () => {
         custom.lookback = custom.lookback.filter((d) => d !== back);
         saveCustom(custom);
-        api.set('data.lookBackDays', 0);
+        set('data.lookBackDays', 0);
         paint();
       });
       foot.appendChild(bin);
@@ -293,14 +308,14 @@ export function openPeriodPicker(api) {
             if (unitOfTimeframe(api.get('chart.timeframe')) !== t.unit || barType !== 'Time') {
               const first = tfLabel(t.periods[0], t.unit);
               if (tfExists(first)) {
-                api.set('chart.barType', 'Time');
-                api.set('chart.timeframe', first);
+                set('chart.barType', 'Time');
+                set('chart.timeframe', first);
               }
             }
           } else {
             viewType = null;
-            api.set('chart.barType', t.bar);
-            if (!api.get('chart.barParam')) api.set('chart.barParam', t.presets[0]);
+            set('chart.barType', t.bar);
+            if (!api.get('chart.barParam')) set('chart.barParam', t.presets[0]);
           }
           paint();
         }, t.off));
@@ -317,8 +332,8 @@ export function openPeriodPicker(api) {
         for (const n of rows) {
           const label = tfLabel(n, unit);
           list.appendChild(item(`${n} ${unit}`, label === cur, () => {
-            api.set('chart.barType', 'Time');
-            api.set('chart.timeframe', label);
+            set('chart.barType', 'Time');
+            set('chart.timeframe', label);
             viewType = null;
             paint();
           }, tfExists(label) ? '' : 'This rung is not in the timeframe table yet.'));
@@ -336,8 +351,8 @@ export function openPeriodPicker(api) {
             }
             if (!mine.includes(n)) custom.period[unit] = [...mine, n];
             saveCustom(custom);
-            api.set('chart.barType', 'Time');
-            api.set('chart.timeframe', label);
+            set('chart.barType', 'Time');
+            set('chart.timeframe', label);
             viewType = null;
             paint();
           }));
@@ -349,14 +364,14 @@ export function openPeriodPicker(api) {
       const rows = [...new Set([...shown.presets, ...mine])].sort((a, b) => a - b);
       for (const v of rows) {
         list.appendChild(item(short(v), v === current, () => {
-          api.set('chart.barParam', v);
+          set('chart.barParam', v);
           paint();
         }));
       }
       list.appendChild(addRow('threshold', (v) => {
         if (!mine.includes(v)) custom.period[shown.bar] = [...mine, v];
         saveCustom(custom);
-        api.set('chart.barParam', v);
+        set('chart.barParam', v);
         paint();
       }));
     }));
@@ -390,7 +405,7 @@ export function openPeriodPicker(api) {
           b.appendChild(lucide('sync', 12));
           b.addEventListener('click', () => {
             const z = Intl.DateTimeFormat().resolvedOptions().timeZone;
-            if (f && f.options.includes(z)) { api.set(o.path, z); paint(); }
+            if (f && f.options.includes(z)) { set(o.path, z); paint(); }
           });
           line.appendChild(b);
         }
@@ -413,7 +428,7 @@ export function openPeriodPicker(api) {
         row.title = missing ? 'Not available in this build.'
           : typeof f.disabled === 'string' ? f.disabled : 'Not available';
       } else if (f.help) row.title = f.help;
-      if (!off) cb.addEventListener('change', () => api.set(o.path, cb.checked));
+      if (!off) cb.addEventListener('change', () => set(o.path, cb.checked));
       row.append(cb, el('span', 'pp-otext', o.label));
 
       if (o.kind === 'check+num') {

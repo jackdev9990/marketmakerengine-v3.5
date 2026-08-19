@@ -16,6 +16,10 @@ export interface RollupSpec {
   baseTick: number;
   targetTfMs: number;
   targetTick: number;
+  /* Shifts the bucket grid. Epoch-aligned weeks start on a Thursday (1 Jan 1970); a weekly bar
+     that does not open on Monday 00:00 UTC contradicts every charting tool and the exchange
+     week itself, so the weekly caller passes four days here. */
+  alignOffsetMs?: number;
 }
 
 export function canRollup({ baseTfMs, baseTick, targetTfMs, targetTick }: RollupSpec): boolean {
@@ -39,9 +43,10 @@ export function rollup(bars: readonly FootprintBar[], spec: RollupSpec): Footpri
     return bars as FootprintBar[];
   }
 
+  const off = spec.alignOffsetMs ?? 0;
   const groups = new Map<number, FootprintBar[]>();
   for (const b of bars) {
-    const k = Math.floor(b.timeStart / spec.targetTfMs) * spec.targetTfMs;
+    const k = Math.floor((b.timeStart - off) / spec.targetTfMs) * spec.targetTfMs + off;
     const g = groups.get(k);
     if (g) g.push(b);
     else groups.set(k, [b]);

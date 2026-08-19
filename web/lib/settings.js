@@ -75,6 +75,25 @@ export const TIMEFRAMES = [
   { label: '1w', minutes: 10080 },
 ];
 
+/* Custom rungs added through the Select Period window's "+ Add...". Folded in HERE, before
+   defaults() builds the timeframe pick's options - otherwise a saved "25m" fails the stored-value
+   validation on the next load and the chart silently falls back to the default, which reads as
+   the custom rung having never been saved. Guarded: this module also runs under Node for the
+   audits, where there is no localStorage. */
+try {
+  if (typeof localStorage !== 'undefined') {
+    const c = JSON.parse(localStorage.getItem('orderflow.period.custom.v1') || 'null');
+    for (const [unit, mins] of [['m', 1], ['h', 60]]) {
+      for (const n of (c && c.period && c.period[unit]) || []) {
+        const label = `${n}${unit}`;
+        if (Number.isFinite(n) && n > 0 && !TIMEFRAMES.some((t) => t.label === label)) {
+          TIMEFRAMES.push({ label, minutes: n * mins });
+        }
+      }
+    }
+  }
+} catch { /* a malformed custom list must never take the settings tree down */ }
+
 export const VWAP_ANCHORS = [
   'Session',
   'UTC+00',

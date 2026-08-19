@@ -31,7 +31,11 @@ const C = {
 };
 
 /** Dropdown vocabularies, named as the reference names them. */
-export const TPO_COLOR_MODES = ['TPO Mono Color', 'TPO VA Color', 'TPO Session Color', 'TPO HeatMap', 'TPO Volume Grade'];
+/* The reference's five, in its order. VA Color, Session Color and Volume Grade were ours and are
+ * gone: three of the five names differed from the tool this is meant to match, and a colour mode
+ * that exists here and nowhere else is not an extra feature, it is a reason to distrust the
+ * mapping. Candle Up/Down and Delta Per Price are the two that were missing. */
+export const TPO_COLOR_MODES = ['None', 'TPO Mono Color', 'TPO HeatMap', 'TPO Candle Up/Down', 'TPO Delta Per Price'];
 export const TPO_LETTER_MODES = ['TPO Letters VA Color', 'TPO Letters Mono Color', 'TPO Letters Session Color', 'TPO Letters HeatMap'];
 export const FADING_MODES = ['Volume', 'TPO count', 'Time'];
 export const FADING_ALGOS = ['Linear', 'Exponential', 'Logarithmic'];
@@ -103,7 +107,7 @@ function tpoGroups() {
         letterWidthRatio: num('Letter auto-size Width ratio', 1.5, 0.5, 5, 0.1),
         letterHeightRatio: num('Letter auto-size Height ratio', 1.2, 0.5, 5, 0.1),
         clusterFading: bool('Add cluster fading', true),
-        fadingMode: pick('Fading mode', 'Volume', FADING_MODES),
+        fadingMode: pick('Fading mode', 'Time', FADING_MODES),
         fadingAlgo: pick('Fading algo', 'Linear', FADING_ALGOS),
         fadingMax: num('Cluster fading max', 0.6, 0.05, 1, 0.05),
         heat1: color('HeatMap colour 1', '#cf4a45'),

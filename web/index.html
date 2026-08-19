@@ -48,12 +48,24 @@
 
 <div class="sh-grid" id="grid"></div>
 
+<!-- Every readout is a control, as the reference's status bar is: hover lifts it, click acts.
+     Session and Chart Timezone are dropdowns, the tick/bar chip opens Select Period, and the
+     day's numbers open the settings of the thing they measure. -->
 <footer class="statusbar">
-  <span class="sb" id="sbSession">Session</span>
-  <span class="sb" id="sbVolume">Volume</span>
-  <span class="sb" id="sbTrades">Trades</span>
-  <span class="sb" id="sbRekt">RektV</span>
-  <span class="sb" id="sbTz">UTC</span>
+  <button class="sb" id="sbSession" type="button"
+    title="Session &mdash; sets the day boundary used by session CVD, profiles and TPO splits. Click to change.">Session</button>
+  <button class="sb" id="sbVolume" type="button"
+    title="Traded volume for the day on screen. Click for DBars / CVD settings.">Volume</button>
+  <button class="sb" id="sbTrades" type="button"
+    title="Trades for the day on screen. Click for Footprint Bar Statistics settings.">Trades</button>
+  <button class="sb" id="sbRekt" type="button"
+    title="Liquidation notional recorded for the day on screen. Click for Rekt settings.">RektV</button>
+  <button class="sb" id="sbTick" type="button"
+    title="Tick multiplier and bar period. Click to open Select Period."></button>
+  <button class="sb" id="sbZone" type="button"
+    title="Chart View Timezone. Note: this option is for the visual time axis only, it does not affect candle start or session calculations."></button>
+  <button class="sb" id="sbTz" type="button"
+    title="UTC clock. Click to change the chart view timezone.">UTC</button>
   <span class="spacer"></span>
   <span class="sb dim" id="sbSource"></span>
   <button class="sb-btn" id="sbFeedback" type="button" title="Report a bug or ask for something">

@@ -16,6 +16,8 @@ import * as REKT from '../web/lib/rekt.js';
 import * as MRK from '../web/lib/markers.js';
 import * as LVL from '../web/lib/levels.js';
 import * as BT from '../web/lib/bigtrades.js';
+import * as TPOR from '../web/lib/tpo-render.js';
+import * as PRO from '../web/lib/profile.js';
 import { CLUSTER_MODES, CANDLE_MODES, TEXT_MODES } from '../web/lib/settings.js';
 import * as FB from '../web/lib/fallbacks.js';
 
@@ -543,6 +545,100 @@ check('fpbs:cvd-is-readable', (ctx) => {
   check('btLive:no-shape-control', (ctx) => {
     const c = BT.buildBigTradeConfig(readCfg, 'btLive', 'monospace');
     if (c.shape !== 'Circle') throw new Error(`live panel resolved shape to ${c.shape}`);
+    ctx.ops = 1;
+  });
+}
+
+/* ------------------------------------------------------------------- TPO ---- */
+
+/* Five colour modes in a dropdown and five things actually happening are different claims, and
+   the gap between them is invisible: a mode that falls through to the default still paints, still
+   counts operations, and still looks like a working control. So this asserts the modes produce
+   DIFFERENT output, not merely that they run. */
+{
+  const { defaults } = await import('../web/lib/settings.js');
+  const tree = defaults();
+  const readCfg = (p) => {
+    const [g, k] = p.split('.');
+    const f = tree[g] && tree[g].fields[k];
+    return f ? f.value : undefined;
+  };
+
+  /* A day of 30-minute periods with a real shape to it, so the profile has a silhouette rather
+     than a rectangle - the whole thing TPO exists to show. */
+  const mkTpoBar = (ts, base, up) => {
+    const cells = [];
+    for (let i = 0; i < 14; i++) {
+      cells.push({ price: base + i * 10, bidVol: 30 + i * 3, askVol: 40 + (13 - i) * 3, delta: 0, trades: 2 });
+    }
+    for (const c of cells) c.delta = c.askVol - c.bidVol;
+    return {
+      timeStart: ts, open: up ? base + 20 : base + 110, high: base + 140, low: base,
+      close: up ? base + 110 : base + 20, volume: 900, trades: 28, delta: 5, cvdClose: 0,
+      poc: base + 60, cells,
+    };
+  };
+  const tpoBars = Array.from({ length: 48 }, (_, i) => mkTpoBar(
+    Date.UTC(2026, 7, 18) + i * 1_800_000,
+    64_000 + Math.round(Math.sin(i / 7) * 12) * 10,
+    i % 3 !== 0,
+  ));
+  const model = PRO.tpo(tpoBars, {
+    periodMs: 30 * 60_000, splitBy: 'Session', valueAreaPct: 0.68,
+    tickSize: 10, ticksPerBar: 1, sessionOffsetHours: 0,
+  });
+  const tpoGeom = {
+    plotW: 1000, barsW: 900, priceH: 500, left: 0, legendH: 0, clipTop: 0, clipBottom: 500,
+    barX: (i) => i * 18 + 9, barW: 18,
+    yOf: (p) => 500 - ((p - 63800) / 700) * 500,
+    priceLo: 63800, priceHi: 64500,
+  };
+
+  check('tpo:model-has-a-silhouette', (ctx) => {
+    if (!model.sessions.length) throw new Error('no sessions built');
+    const s = model.sessions[0];
+    const counts = s.rows.map((r) => r.count);
+    if (Math.max(...counts) === Math.min(...counts)) {
+      throw new Error('every row has the same TPO count - that is a rectangle, not a profile');
+    }
+    if (!s.rows.some((r) => r.letters.length > 1)) throw new Error('no row was visited twice');
+    ctx.ops = 1;
+  });
+
+  /* Every mode renders, and the five do not all paint the same thing. Captured as the sequence of
+     fill colours, which is what the mode actually decides. */
+  const fingerprints = {};
+  for (const mode of ['None', 'TPO Mono Color', 'TPO HeatMap', 'TPO Candle Up/Down', 'TPO Delta Per Price']) {
+    check(`tpo:${mode}`, (ctx) => {
+      const seen = [];
+      const c = TPOR.buildTpoConfig(readCfg, 'monospace');
+      c.colorMode = mode;
+      c.showLetters = false;      // the BLOCK colouring is what is under test
+      const spy = new Proxy(ctx, {
+        get: (t, k) => (k === 'fillRect'
+          ? (...a) => { seen.push(String(t.fillStyle)); return t.fillRect(...a); }
+          : t[k]),
+        set: (t, k, v) => { t[k] = v; return true; },
+      });
+      TPOR.drawTpoSessions(spy, model, tpoGeom, c);
+      fingerprints[mode] = seen.join('|');
+      if (mode !== 'None' && !seen.length) throw new Error('painted no blocks');
+      ctx.ops = Math.max(ctx.ops, 1);
+    });
+  }
+
+  check('tpo:colour-modes-differ', (ctx) => {
+    const distinct = new Set(Object.values(fingerprints));
+    if (distinct.size < 4) {
+      const same = Object.entries(fingerprints)
+        .map(([k, v]) => `${k}=${v.slice(0, 24)}`).join('  ');
+      throw new Error(`only ${distinct.size} distinct results from 5 modes: ${same}`);
+    }
+    // Candle Up/Down must vary ALONG a row; Delta Per Price must vary BETWEEN rows
+    const ud = fingerprints['TPO Candle Up/Down'].split('|');
+    if (new Set(ud).size < 2) throw new Error('Candle Up/Down painted one colour throughout');
+    const dpp = fingerprints['TPO Delta Per Price'].split('|');
+    if (new Set(dpp).size < 2) throw new Error('Delta Per Price painted one colour throughout');
     ctx.ops = 1;
   });
 }

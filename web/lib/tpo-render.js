@@ -170,12 +170,37 @@ function drawSession(ctx, s, geom, cfg, font, sessionColor, nextX) {
   const inVa = (p) => Number.isFinite(s.vah) && p <= s.vah && p >= s.val;
   const heatT = (r) => (cfg.continuousHeatMap ? r.count / s.maxCount : r.total / s.maxTotal);
 
-  const blockColor = (r) => {
-    if (cfg.colorMode === 'TPO HeatMap') return heatColor(heatT(r), cfg);
-    if (cfg.colorMode === 'TPO Volume Grade') return heatColor(r.total / s.maxTotal, cfg);
-    if (cfg.colorMode === 'TPO Session Color') return sessionColor;
-    if (!cfg.useMonoColor) return inVa(r.price) ? PALETTE.inkDim : PALETTE.inkFaint;
-    return inVa(r.price) ? cfg.monoColor : cfg.outsideVaColor;
+  /* Which period each letter belongs to, so a colouring can ask a question about the PERIOD
+     rather than about the price row. Built once per session; a lookup per block would be a map
+     rebuild inside the row loop. */
+  const dirOf = new Map();
+  for (const p of s.periods || []) dirOf.set(p.letter, p.close >= p.open ? 1 : -1);
+
+  /* The five colour modes, in the reference's own words.
+   *
+   * Two of them - Candle Up/Down and Delta Per Price - colour each BLOCK rather than each row,
+   * because the question they ask is per-column: "did the period that put a letter here close
+   * up", and "was this price bought or sold". They are the reason the row can no longer be drawn
+   * as one wide rectangle. */
+  const perBlock = cfg.colorMode === 'TPO Candle Up/Down' || cfg.colorMode === 'TPO Delta Per Price';
+
+  const blockColor = (r, letter) => {
+    switch (cfg.colorMode) {
+      case 'None':
+        return null;                       // no fill; letters, levels and structure still draw
+      case 'TPO HeatMap':
+        return heatColor(heatT(r), cfg);
+      case 'TPO Candle Up/Down':
+        return (dirOf.get(letter) ?? 1) > 0 ? PALETTE.candleUp : PALETTE.candleDown;
+      case 'TPO Delta Per Price':
+        /* The row's own delta, which is a property of the PRICE and not of the period - every
+           block on a row therefore takes the same colour, and that is the point: it reads as a
+           horizontal band of who was in control at that level. */
+        return r.delta === 0 ? PALETTE.inkFaint : r.delta > 0 ? PALETTE.buy : PALETTE.sell;
+      default:
+        if (!cfg.useMonoColor) return inVa(r.price) ? PALETTE.inkDim : PALETTE.inkFaint;
+        return inVa(r.price) ? cfg.monoColor : cfg.outsideVaColor;
+    }
   };
   const letterColor = (r) => {
     if (cfg.letterColorMode === 'TPO Letters HeatMap') return heatColor(heatT(r), cfg);
@@ -222,12 +247,18 @@ function drawSession(ctx, s, geom, cfg, font, sessionColor, nextX) {
       for (let i = 0; i < cols; i++) {
         ctx.fillText(r.letters[i], x0 + i * (cellW + letterGap) + 1, yTop + h - Math.max(0, (h - fontSize) / 2));
       }
-    } else {
+    } else if (cfg.colorMode !== 'None') {
       ctx.globalAlpha = alpha;
-      ctx.fillStyle = blockColor(r);
-      if (gap) {
-        for (let i = 0; i < cols; i++) ctx.fillRect(x0 + i * (cellW + gap), yTop + 0.5, cellW, h - 1);
+      if (perBlock || gap) {
+        /* One rectangle per block. Necessary when the colour varies along the row, and when the
+           blocks are expanded apart; otherwise the whole row goes down as a single rectangle,
+           which is both faster and free of the hairline seams a run of adjacent rects leaves. */
+        for (let i = 0; i < cols; i++) {
+          ctx.fillStyle = blockColor(r, r.letters[i]);
+          ctx.fillRect(x0 + i * (cellW + gap), yTop + 0.5, cellW, h - 1);
+        }
       } else {
+        ctx.fillStyle = blockColor(r, r.letters[0]);
         ctx.fillRect(x0, yTop + 0.5, cols * cellW, h - 1);
       }
     }

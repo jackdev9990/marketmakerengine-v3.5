@@ -138,7 +138,16 @@ function buildSession(bars, o) {
     const p = Math.max(0, Math.floor((b.timeStart - start) / periodMs));
     const letter = letterFor(p);
     let per = periods[p];
-    if (!per) per = periods[p] = { index: p, letter, high: -Infinity, low: Infinity, volume: 0 };
+    /* open and close per PERIOD, not per bar: a thirty-minute TPO period spans several bars, and
+       "did this period close up" is a question about the first open and the last close in it.
+       The Candle Up/Down colouring asks exactly that of every letter. */
+    if (!per) {
+      per = periods[p] = {
+        index: p, letter, high: -Infinity, low: Infinity, volume: 0,
+        open: b.open, close: b.close,
+      };
+    }
+    per.close = b.close;
     per.high = Math.max(per.high, b.high);
     per.low = Math.min(per.low, b.low);
 

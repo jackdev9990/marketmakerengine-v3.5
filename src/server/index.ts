@@ -644,7 +644,13 @@ const server = createServer((req, res) => {
           if (!dayIndex.has(w) && d.dates.includes(w)) dayIndex.set(w, d);
         }
       }
-      const bars: FootprintBar[] = [];
+      /* The per-day pass rolls no coarser than a day: a week does not fit inside a day file, and
+         rolling each day straight to a weekly bucket produced seven "weekly" bars sharing one
+         timeStart - eighteen bars for eighteen days that all claimed to be weeks. Days first,
+         then one merge across the assembled series. */
+      const DAY_MS = 86_400_000;
+      const dayTfMs = Math.min(tfMs, DAY_MS);
+      let bars: FootprintBar[] = [];
       const sourcesUsed = new Set<Dataset>();
       for (const w of wanted) {
         const src = dayIndex.get(w);
@@ -652,9 +658,15 @@ const server = createServer((req, res) => {
         sourcesUsed.add(src);
         const dayBars = loadDay(src, w);
         dayBars.sort((a, b) => a.timeStart - b.timeStart);
-        bars.push(...rollup(dayBars, { baseTfMs: src.tfMs, baseTick: src.tick, targetTfMs: tfMs, targetTick: tick }));
+        bars.push(...rollup(dayBars, { baseTfMs: src.tfMs, baseTick: src.tick, targetTfMs: dayTfMs, targetTick: tick }));
       }
       bars.sort((a, b) => a.timeStart - b.timeStart);
+      if (tfMs > DAY_MS) {
+        /* Monday 00:00 UTC for whole weeks - epoch zero was a Thursday - and epoch-aligned for
+           anything else coarse. */
+        const alignOffsetMs = tfMs % (7 * DAY_MS) === 0 ? 4 * DAY_MS : 0;
+        bars = rollup(bars, { baseTfMs: dayTfMs, baseTick: tick, targetTfMs: tfMs, targetTick: tick, alignOffsetMs });
+      }
 
       /* Seed the running CVD from the manifest instead of zero. Seeded at zero, every number on
          screen was relative to whatever window happened to be loaded - panning back far enough to
