@@ -13,6 +13,7 @@ import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { join, extname, normalize } from 'node:path';
 import { rollup, canRollup, applyCvd } from '../aggregate/rollup.js';
 import { subscribe, subscribeTape, liveStatus } from '../live/bybitLive.js';
+import { subscribeBybitBook, bybitBookStatus } from '../live/bybitBook.js';
 import { backfillRange, VENUES } from '../backfill/run.js';
 import { bigTradesForDay, CACHE_FLOOR_USD } from './bigtrades.js';
 import { scheduleCatchUp } from '../backfill/catchup.js';
@@ -361,7 +362,7 @@ const server = createServer((req, res) => {
     }
 
     if (url.pathname === '/api/live/status') {
-      return json(200, liveStatus());
+      return json(200, { ...liveStatus(), ...bybitBookStatus() });
     }
 
     /* Server-sent events rather than a WebSocket: the stream is one-way, SSE needs no dependency
@@ -436,6 +437,29 @@ const server = createServer((req, res) => {
       const keepAlive = setInterval(() => res.write(': ping\n\n'), 20_000);
       req.on('close', () => {
         clearInterval(keepAlive);
+        off();
+      });
+      return;
+    }
+
+    /* Live order book. Same SSE shape as the tape: one upstream subscription per symbol, fanned
+       out to every viewer, conflated server side so a browser repaints at a readable rate rather
+       than at the rate the book churns. */
+    if (url.pathname === '/api/dom') {
+      const symbol = url.searchParams.get('symbol') ?? 'BTCUSD';
+      const venue = url.searchParams.get('venue') ?? 'bybit';
+      if (venue !== 'bybit') return json(400, { error: 'the order book is only wired for bybit' });
+      res.writeHead(200, {
+        'content-type': 'text/event-stream',
+        'cache-control': 'no-store',
+        connection: 'keep-alive',
+      });
+      const off = subscribeBybitBook(symbol, (book) => {
+        res.write(`data: ${JSON.stringify(book)}` + '\n\n');
+      });
+      const keep = setInterval(() => res.write(': ping' + '\n\n'), 20_000);
+      req.on('close', () => {
+        clearInterval(keep);
         off();
       });
       return;

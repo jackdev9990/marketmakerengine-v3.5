@@ -164,3 +164,115 @@ function onMessage(raw: string): void {
   book.ts = Number(msg.ts ?? Date.now());
   book.dirty = true;
 }
+
+function connect(symbol: string): void {
+  const url = isLinear(symbol) ? LINEAR_WS_URL : WS_URL;
+  const topic = `orderbook.${DEPTH}.${symbol}`;
+  let entry = sockets.get(url);
+  if (!entry) {
+    entry = { ws: null, symbols: new Set(), retry: 0 };
+    sockets.set(url, entry);
+  }
+  entry.symbols.add(symbol);
+
+  if (entry.ws) {
+    try {
+      entry.ws.send(JSON.stringify({ op: 'subscribe', args: [topic] }));
+    } catch {
+      /* the reconnect path resubscribes everything */
+    }
+    return;
+  }
+
+  const ws = new WebSocket(url);
+  entry.ws = ws;
+
+  ws.addEventListener('open', () => {
+    entry!.retry = 0;
+    ws.send(JSON.stringify({
+      op: 'subscribe',
+      args: [...entry!.symbols].map((s) => `orderbook.${DEPTH}.${s}`),
+    }));
+    console.log(`[book] connected ${url} (${[...entry!.symbols].join(', ')})`);
+  });
+
+  ws.addEventListener('message', (ev: any) => onMessage(String(ev.data)));
+
+  const drop = () => {
+    if (entry!.ws !== ws) return;
+    entry!.ws = null;
+    // a dropped connection means the book is stale: every symbol on it must resnapshot
+    for (const s of entry!.symbols) {
+      const book = books.get(s);
+      if (book) {
+        book.ready = false;
+        book.bids.clear();
+        book.asks.clear();
+        book.updateId = 0;
+      }
+    }
+    const wait = Math.min(30_000, 1000 * 2 ** entry!.retry++);
+    console.log(`[book] ${url} disconnected, retrying in ${wait}ms`);
+    setTimeout(() => {
+      if (entry!.symbols.size) connect([...entry!.symbols][0]!);
+    }, wait);
+  };
+  ws.addEventListener('close', drop);
+  ws.addEventListener('error', drop);
+
+  const ping = setInterval(() => {
+    try {
+      if (entry!.ws === ws) ws.send(JSON.stringify({ op: 'ping' }));
+      else clearInterval(ping);
+    } catch {
+      clearInterval(ping);
+    }
+  }, 15_000);
+}
+
+/** Subscribe to one symbol's book. Returns an unsubscribe function.
+ *  Named for its venue: the Hyperliquid heatmap feed exports a `subscribeBook` of its own, and two
+ *  different books behind one name in the server would be a genuinely nasty bug to read. */
+export function subscribeBybitBook(symbol: string, fn: Listener): () => void {
+  const book = ensureBook(symbol);
+  const first = book.listeners.size === 0;
+  book.listeners.add(fn);
+  if (first) connect(symbol);
+  else if (book.ready) fn(snapshotOf(book, 200));   // a joiner sees the book immediately
+
+  return () => {
+    book.listeners.delete(fn);
+    if (book.listeners.size) return;
+    // last viewer left: drop the upstream subscription rather than keep decoding a book nobody reads
+    const url = isLinear(symbol) ? LINEAR_WS_URL : WS_URL;
+    const entry = sockets.get(url);
+    if (entry?.ws) {
+      try {
+        entry.ws.send(JSON.stringify({ op: 'unsubscribe', args: [`orderbook.${DEPTH}.${symbol}`] }));
+      } catch {
+        /* closing anyway */
+      }
+    }
+    entry?.symbols.delete(symbol);
+    if (book.timer) clearInterval(book.timer);
+    books.delete(symbol);
+  };
+}
+
+/** What the status endpoint reports, so a stale book is visible rather than silently wrong. */
+export function bybitBookStatus() {
+  return {
+    books: [...books.values()].map((b) => ({
+      symbol: b.symbol,
+      ready: b.ready,
+      levels: b.bids.size + b.asks.size,
+      updateId: b.updateId,
+      gaps: b.gaps,
+      listeners: b.listeners.size,
+      ageMs: b.ts ? Date.now() - b.ts : null,
+    })),
+    sockets: [...sockets.entries()].map(([url, e]) => ({
+      url, connected: !!e.ws, symbols: [...e.symbols],
+    })),
+  };
+}

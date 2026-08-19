@@ -63,6 +63,7 @@ const S = {
   pairs: [],
   oiSets: [],
   big: { key: '', limit: [], market: [], loading: false, error: null },
+  book: null,
   hover: null,
   cursor: null,
   loading: false,
@@ -784,13 +785,21 @@ function draw() {
     } catch { /* never let an indicator take the chart down */ }
   }
 
-  /* ---- CPR: the period profile, in its own column ---- */
+  /* ---- CPR: the period profile, or the live book, in its own column ---- */
   if (cprW > 0) {
     try {
       const ccfg = CPR.buildCprConfig(cfg, fontStack(cfg('chart.font')));
-      const prof = CPR.cprProfile(bars, ccfg, sessionOffsetMs() / 3_600_000);
-      if (prof) {
-        CPR.drawCpr(ctx, prof, { ...geomBase, gutterX: barsW + profW, gutterW: cprW }, ccfg);
+      const cgeom = { ...geomBase, gutterX: barsW + profW, gutterW: cprW };
+      if (ccfg.period === 'Live DOM') {
+        // no book yet - a connecting feed shows the traded profile rather than an empty column
+        if (S.book) CPR.drawDom(ctx, S.book, cgeom, ccfg);
+        else {
+          const prof = CPR.cprProfile(bars, { ...ccfg, period: 'Visible range' }, 0);
+          if (prof) CPR.drawCpr(ctx, prof, cgeom, ccfg);
+        }
+      } else {
+        const prof = CPR.cprProfile(bars, ccfg, sessionOffsetMs() / 3_600_000);
+        if (prof) CPR.drawCpr(ctx, prof, cgeom, ccfg);
       }
     } catch { /* an indicator column must never take the chart down */ }
   }
@@ -1407,6 +1416,32 @@ function stopTape() {
   if (wasVisible) schedule();   // the canvas just grew; nothing else would repaint it
 }
 
+/* ---- live order book, for CPR's Live DOM period ---- */
+
+let domSrc = null;
+
+function stopDom() {
+  if (domSrc) {
+    domSrc.close();
+    domSrc = null;
+  }
+  S.book = null;
+}
+
+function startDom() {
+  stopDom();
+  if (cfg('cprSettings.period') !== 'Live DOM' || !cfg('cprSettings.show') || S.venue !== 'bybit') return;
+  domSrc = new EventSource('/api/dom?' + new URLSearchParams({ symbol: S.symbol, venue: S.venue }));
+  domSrc.onmessage = (ev) => {
+    try {
+      S.book = JSON.parse(ev.data);
+    } catch {
+      return;
+    }
+    schedule();
+  };
+}
+
 function startTape() {
   stopTape();
   const wantPanel = cfg('tape.show');
@@ -1718,12 +1753,14 @@ async function maybeLoadMore() {
 let lastDataKey = '';
 let lastLiveKey = '';
 let lastTapeKey = '';
+let lastDomKey = '';
 const dataKey = () => JSON.stringify([S.venue, S.symbol, S.date, S.followNow, tfMinutes(),
   cfg('chart.tickSize'), cfg('data.syntheticVolume'), cfg('oi.source'), cfg('oi.show'), cfg('nlns.show')]);
 const liveKey = () => JSON.stringify([cfg('data.live'), S.venue, S.symbol, tfMinutes(), cfg('chart.tickSize'), S.date]);
 /* The Live big-trades flow reads the same stream as the tape panel, so it belongs in this key:
    turning the flow on has to open the stream even when the panel stays closed. */
 const tapeKey = () => JSON.stringify([cfg('tape.show'), cfg('btLive.show'), cfg('tape.width'), S.venue, S.symbol]);
+const domKey = () => JSON.stringify([cfg('cprSettings.show'), cfg('cprSettings.period'), S.venue, S.symbol]);
 
 const api = {
   get settings() { return S.settings; },
@@ -1734,12 +1771,24 @@ const api = {
     if (dataKey() !== lastDataKey) return void loadBars();
     if (liveKey() !== lastLiveKey) { lastLiveKey = liveKey(); startLive(); }
     if (tapeKey() !== lastTapeKey) { lastTapeKey = tapeKey(); startTape(); }
+    if (domKey() !== lastDomKey) { lastDomKey = domKey(); startDom(); }
     loadBigTrades();
     draw();
   },
   openSettings(g) { openSettingsDialog(g, api); },
+  /* The Data submenu names the exact dates it is about to re-fetch, so it has to ask the chart
+   * which day is on screen rather than assume today. */
+  chartDate: () => S.date,
   action(name) {
-    if (name === 'resetScale') { S.autofit = true; S.vp.manualScale = false; loadBars(); }
+    if (name === 'redownloadMonth') {
+      alert('Re-download runs server side:\n\n  delete the month under data/bars/<venue>/<symbol>/<grid>/\n'
+        + '  then re-run  npm run backfill:range  for those dates.');
+    } else if (name === 'tpoResetThis' || name === 'tpoResetAll') {
+      // TPO is rebuilt from bars on every draw, so "reset" is just dropping any manual merge state
+      setV(S.settings, 'tpo.show', cfg('tpo.show'));
+      saveSettings(S.settings);
+      api.apply();
+    } else if (name === 'resetScale') { S.autofit = true; S.vp.manualScale = false; loadBars(); }
     else if (name === 'reload') { loadSymbols().then(loadBars); }
     else if (name === 'redownloadDay' || name === 'redownloadWeek') {
       alert('Re-download runs server side:\n\n  delete the day file under data/bars/<venue>/<symbol>/<grid>/\n' +

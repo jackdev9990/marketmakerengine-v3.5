@@ -19,9 +19,6 @@ const num = (label, value, min, max, step, help) => ({ kind: 'num', label, value
 const pick = (label, value, options, help) => ({ kind: 'pick', label, value, options, help });
 const color = (label, value, help) => ({ kind: 'color', label, value, help });
 const text = (label, value, help) => ({ kind: 'text', label, value, help });
-/** Exists in the reference, but cannot act on data this project has. Shown, explained, disabled. */
-const blocked = (kind, label, value, why) => ({ ...kind(label, value), disabled: why, help: why });
-
 /* Palette echoes draw.js so a fresh install looks like one tool, not a settings dialog bolted on. */
 const C = {
   ink: '#d7dee8', dim: '#7c8798', faint: '#4d5666',
@@ -569,9 +566,9 @@ function bigTradeGroups() {
  * book, which this project does not yet subscribe to, so those rows are shown, explained and
  * disabled rather than left to look functional.
  */
-const NO_DOM =
-  'Needs a streaming order book. The live feed carries trades only, so DOM rows are disabled ' +
-  'rather than drawn from something they are not.';
+const DOM_NOTE =
+  'Live DOM streams the Bybit order book over SSE. Other venues fall back to traded volume, ' +
+  'because only the Bybit book is subscribed.';
 
 function cprGroups() {
   return {
@@ -601,18 +598,21 @@ function cprGroups() {
           'OWNER has this on. Off by default here because the chart already carries a right-hand ' +
           'volume profile, and two profile columns out of the box is clutter, not parity.'),
         period: pick('Profile period', 'Visible range', CPR_PERIODS,
-          'OWNER: Live DOM. Traded-volume periods are computed from the chart cells; Live DOM needs an order book feed.'),
-        domBarType: blocked(pick, 'DOM bar type', 'DOM Single', NO_DOM),
-        domAccumulate: blocked(bool, 'Accumulate DOM', false, NO_DOM),
-        domBid: blocked(bool, 'DOM profile bid, color / gradient', true, NO_DOM),
+          'OWNER: Live DOM. Traded-volume periods come from the chart cells; Live DOM streams the book.'),
+        domBarType: pick('DOM bar type', 'DOM Single', DOM_BAR_TYPES, 'OWNER: DOM Single'),
+        domAccumulate: bool('Accumulate DOM', false,
+          'On, each row shows the depth UP TO that price - the curve a taker eats through - rather ' +
+          'than the size resting at that one level.'),
+        domBid: bool('DOM profile bid, color / gradient', true, 'OWNER: on'),
         domBidColor: color('DOM bid colour', C.vwap),
         domBidGradient: color('DOM bid gradient', '#a8c6ff'),
-        domAsk: blocked(bool, 'DOM profile ask, color / gradient', true, NO_DOM),
+        domAsk: bool('DOM profile ask, color / gradient', true, 'OWNER: on'),
         domAskColor: color('DOM ask colour', C.sell),
         domAskGradient: color('DOM ask gradient', '#f2a3a0'),
-        domRotateGradient: blocked(bool, 'DOM profile Rotate gradient', false, NO_DOM),
-        domTipGradient: blocked(bool, 'DOM profile Tip gradient', false, NO_DOM),
-        domRangeTicks: blocked(num, 'DOM Range (ticks per side)', 10000, NO_DOM),
+        domRotateGradient: bool('DOM profile Rotate gradient', false, 'Gradient runs down the row instead of along it.'),
+        domTipGradient: bool('DOM profile Tip gradient', false, 'Fades the far end of each row instead of the near one.'),
+        domRangeTicks: num('DOM Range (ticks per side)', 10000, 1, 100000, 10,
+          'OWNER: 10,000. Levels further than this from the spread are dropped before binning.'),
         domShortNumbers: bool('DOM Short numbers', false, 'Applies to the CPR text in every period, DOM included.'),
         textType: pick('Text type', 'Text Single', CPR_TEXT_TYPES, 'OWNER: Text Single'),
         overrideTextColor: bool('Override Text color', false),

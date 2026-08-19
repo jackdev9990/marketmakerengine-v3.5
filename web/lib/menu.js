@@ -18,10 +18,15 @@ export function closeMenus() {
     openEl.remove();
     openEl = null;
   }
+  // submenus are appended to the body rather than nested inside their parent
+  document.querySelectorAll('.ctxsub').forEach((n) => n.remove());
 }
 
 document.addEventListener('click', (e) => {
-  if (openEl && !openEl.contains(e.target)) closeMenus();
+  if (!openEl) return;
+  if (openEl.contains(e.target)) return;
+  if (e.target.closest && e.target.closest('.ctxsub')) return; // a click IN a submenu is not outside
+  closeMenus();
 });
 /* Escape closes the context menu. Windows handle their own Escape, topmost first, so the two do
  * not fight over the same key. */
@@ -38,105 +43,171 @@ const el = (tag, cls, text) => {
 
 /* ------------------------------------------------------------ context menu */
 
+/* The reference tool's right-click menu is SHORT - about a dozen root entries - with the long
+ * lists folded into submenus. A flat menu of forty toggles is faster to write and slower to use:
+ * you read every line to find one. Three groups do the folding: Show (chart furniture),
+ * Indicators (what is plotted) and Data (what is on disk).
+ *
+ * Entries that perform an action rather than set a state are drawn in amber, as the reference
+ * draws them, because nothing checks back to confirm they happened.
+ */
+
+const ROOT_MENU = [
+  { label: 'Chart Settings\u2026', dialog: 'chart' },
+  { label: 'TPO Settings\u2026', dialog: 'tpo' },
+  { sep: true },
+  { label: 'Reset This TPO', action: 'tpoResetThis', tone: 'act' },
+  { label: 'Reset All TPOs', action: 'tpoResetAll', tone: 'act' },
+  { sep: true },
+  { label: 'Show', sub: 'show' },
+  { label: 'Indicators\u2026', sub: 'indicators' },
+  { sep: true },
+  { label: 'Data', sub: 'data' },
+  { label: 'Reset Chart Scale', action: 'resetScale' },
+  { sep: true },
+  { label: 'Reload chart\u2026', action: 'reload' },
+];
+
+/* Chart furniture: every entry is a boolean about what is drawn AROUND the data. */
+const SHOW_MENU = [
+  { label: 'Show Main Chart', path: 'chart.showMainChart' },
+  { label: 'Short numbers', path: 'chart.shortNumbers' },
+  { sep: true },
+  { label: 'Session markers', path: 'grid.showSessionMarks' },
+  { label: 'UTC+00 markers', path: 'markers.utcDayLabel' },
+  { sep: true },
+  { label: 'Show X Grid', path: 'grid.showXGrid' },
+  { label: 'Show Y Grid', path: 'grid.showYGrid' },
+  { label: 'Show CrossHair', path: 'grid.showCrosshair' },
+  { label: 'Snap CrossHair', path: 'grid.snapCrosshair' },
+  { label: 'Show Mouse Coordinate', path: 'grid.showMouseCoordinate' },
+  { sep: true },
+  { label: 'Show Timer', path: 'chart.showTimer' },
+  { label: 'Show Tools Toolbar', path: 'chart.showToolsToolbar' },
+  { label: 'Show Memory usage', path: 'grid.showMemoryUsage' },
+];
+
+/* What is plotted, grouped the way the reference groups it: panes, then overlays, then the
+ * composite profiles and markers, then the value-area family. */
+const INDICATOR_MENU = [
+  { label: 'TPO - Time Price Opportunity Profile', path: 'tpo.show' },
+  { label: 'FPBS - Footprint Bar Statistics', path: 'fpbs.show' },
+  { label: 'TSize - Trades By Size', path: 'tape.show' },
+  { label: 'DBars - Delta Bars', path: 'dbars.show' },
+  { sep: true },
+  { label: 'OI - Open Interest', path: 'oi.show' },
+  { label: 'NL / NS - Net Longs / Net Shorts', path: 'nlns.show' },
+  { sep: true },
+  { label: 'VWap - Volume-Weighted Average Price', path: 'vwap.show' },
+  { label: 'IM - Stacked Imbalances', path: 'va.showStackedImbalances' },
+  { sep: true },
+  { label: 'CPR - Composite profile Right', path: 'profile.show' },
+  { label: 'Mrk - Auto-Markers', path: 'markers.show' },
+  { label: 'Liquidity heatmap', path: 'liq.show' },
+  { sep: true },
+  { label: 'VA - Value Area', path: 'va.showVa' },
+  { label: 'POC - Point Of Control', path: 'va.showPoc' },
+  { label: 'NPOC - Naked POC', path: 'va.showNakedPoc' },
+  { label: 'REKT - Liquidations', path: 'rekt.show' },
+];
+
+/* Dated on the label, so it is obvious WHICH day is about to be re-fetched before clicking. */
+function dataMenu(api) {
+  const d = (api.chartDate && api.chartDate()) || new Date().toISOString().slice(0, 10);
+  const day = new Date(d + 'T00:00:00Z');
+  const week = new Date(day);
+  week.setUTCDate(day.getUTCDate() - ((day.getUTCDay() + 6) % 7));
+  return [
+    { label: 'Re-download this day data ' + d, action: 'redownloadDay' },
+    { label: 'Re-download this week data ' + week.toISOString().slice(0, 10), action: 'redownloadWeek' },
+    { label: 'Re-download this month data ' + d.slice(0, 8) + '01', action: 'redownloadMonth' },
+    { sep: true },
+    { label: 'Delete cache and reload', action: 'resetWorkspace', tone: 'danger' },
+  ];
+}
+
+const SUBMENUS = { show: () => SHOW_MENU, indicators: () => INDICATOR_MENU, data: dataMenu };
+
 /**
  * @param {{x:number,y:number}} at
- * @param {object} api  { settings, apply, openSettings, action }
+ * @param {object} api  { settings, apply, openSettings, action, chartDate }
  */
 export function showContextMenu(at, api) {
   closeMenus();
-  const m = el('div', 'ctxmenu');
   const S = api.settings;
+  let openSub = null;
 
-  const toggle = (label, path) => {
+  const field = (path) => {
     const [g, k] = path.split('.');
-    const f = S[g]?.fields[k];
-    if (!f) return;
-    const row = el('div', 'ctx-item ctx-toggle');
-    row.innerHTML = `<span class="tick">${f.value ? '&#10003;' : ''}</span><span>${label}</span>`;
-    row.addEventListener('click', () => {
-      f.value = !f.value;
-      saveSettings(S);
-      api.apply();
-      closeMenus();
-    });
-    m.appendChild(row);
+    return S[g] && S[g].fields[k];
   };
 
-  const item = (label, fn, cls) => {
-    const row = el('div', `ctx-item ${cls || ''}`);
-    row.innerHTML = `<span class="tick"></span><span>${label}</span>`;
-    row.addEventListener('click', () => {
-      fn();
-      closeMenus();
-    });
-    m.appendChild(row);
+  const closeSub = () => {
+    if (!openSub) return;
+    openSub.row.classList.remove('open');
+    openSub.el.remove();
+    openSub = null;
   };
 
-  const sep = (title) => {
-    const s = el('div', 'ctx-sep', title || '');
-    m.appendChild(s);
+  const build = (entries, isSub) => {
+    const m = el('div', 'ctxmenu' + (isSub ? ' ctxsub' : ''));
+    for (const it of entries) {
+      if (it.sep) {
+        m.appendChild(el('div', 'ctx-sep'));
+        continue;
+      }
+      const f = it.path ? field(it.path) : null;
+      if (it.path && !f) continue; // a toggle with no value behind it is simply not offered
+
+      const row = el('div', 'ctx-item' + (it.tone ? ' ' + it.tone : '') + (it.sub ? ' has-sub' : ''));
+      row.innerHTML =
+        '<span class="tick">' + (f && f.value ? '\u2713' : '') + '</span>' +
+        '<span class="ctx-label">' + it.label + '</span>' +
+        (it.sub ? '<span class="ctx-arrow">\u203a</span>' : '');
+
+      if (it.sub) {
+        /* Submenus open on hover and close when the pointer reaches a sibling, not on a timer.
+         * A timed menu feels like it is arguing with the mouse. */
+        row.addEventListener('mouseenter', () => {
+          closeSub();
+          const sm = build(SUBMENUS[it.sub](api), true);
+          document.body.appendChild(sm);
+          const r = row.getBoundingClientRect();
+          const sr = sm.getBoundingClientRect();
+          // flip to the left when the submenu would run off the right edge
+          sm.style.left = (r.right + sr.width > innerWidth - 6 ? r.left - sr.width : r.right) + 'px';
+          sm.style.top = Math.max(4, Math.min(r.top - 4, innerHeight - sr.height - 6)) + 'px';
+          row.classList.add('open');
+          openSub = { el: sm, row };
+        });
+        m.appendChild(row);
+        continue;
+      }
+
+      if (!isSub) row.addEventListener('mouseenter', closeSub);
+      row.addEventListener('click', () => {
+        if (it.path) {
+          f.value = !f.value;
+          saveSettings(S);
+          api.apply();
+        } else if (it.dialog) {
+          api.openSettings(it.dialog);
+        } else {
+          api.action(it.action);
+        }
+        closeMenus();
+      });
+      m.appendChild(row);
+    }
+    return m;
   };
 
-  /* --- Show --- */
-  sep('Show');
-  toggle('Show main chart', 'chart.showMainChart');
-  toggle('Show volume profile', 'profile.show');
-  toggle('Show TPO', 'tpo.show');
-  toggle('Show markers', 'markers.show');
-  toggle('Show tape', 'tape.show');
-  toggle('Show liquidity heatmap', 'liq.show');
-  toggle('Auto Price scale', 'grid.autoPriceScale');
-  toggle('Lock to last', 'grid.lockToLast');
-  toggle('Center Lock to last', 'grid.centerLockToLast');
-  toggle('Show session marks', 'grid.showSessionMarks');
-  toggle('Show X grid', 'grid.showXGrid');
-  toggle('Show Y grid', 'grid.showYGrid');
-  toggle('Show CrossHair', 'grid.showCrosshair');
-  toggle('Snap CrossHair', 'grid.snapCrosshair');
-  item('Reset Scale', () => api.action('resetScale'));
-
-  /* --- Edit --- */
-  sep('Edit');
-  toggle('Short numbers', 'chart.shortNumbers');
-  toggle('Zoom to cursor', 'grid.zoomToCursor');
-  toggle('Scale clusters by lower band', 'chart.scaleClusterByLowerBound');
-  toggle('Use Raw POC', 'va.rawPoc');
-  toggle('Show Naked POC', 'va.showNakedPoc');
-  toggle('Show Imbalances Boxes', 'va.showImbalanceBoxes');
-  toggle('Show Stacked Imbalances', 'va.showStackedImbalances');
-  toggle('Direction Candle Thick', 'chart.directionCandleThick');
-  toggle('Show memory usage', 'grid.showMemoryUsage');
-
-  /* --- settings dialogs --- */
-  sep();
-  item('Chart settings…', () => api.openSettings('chart'));
-  item('VA / POC / Imbalance…', () => api.openSettings('va'));
-  item('FPBS settings…', () => api.openSettings('fpbs'));
-  item('DBars settings…', () => api.openSettings('dbars'));
-  item('OI settings…', () => api.openSettings('oi'));
-  item('NL / NS settings…', () => api.openSettings('nlns'));
-  item('VWAP settings…', () => api.openSettings('vwap'));
-  item('Profile settings…', () => api.openSettings('profile'));
-  item('Tape settings…', () => api.openSettings('tape'));
-  item('TPO settings…', () => api.openSettings('tpo'));
-  item('Marker settings…', () => api.openSettings('markers'));
-  item('Grid, cursor, scale…', () => api.openSettings('grid'));
-  item('Data source…', () => api.openSettings('data'));
-
-  /* --- Data --- */
-  sep('Data');
-  item('Re-download this day data', () => api.action('redownloadDay'));
-  item('Re-download this week’s data', () => api.action('redownloadWeek'));
-
-  sep();
-  item('Reload chart', () => api.action('reload'));
-  item('Reset all settings', () => api.action('resetSettings'), 'danger');
-
-  document.body.appendChild(m);
-  const r = m.getBoundingClientRect();
-  m.style.left = Math.min(at.x, innerWidth - r.width - 8) + 'px';
-  m.style.top = Math.min(at.y, innerHeight - r.height - 8) + 'px';
-  openEl = m;
+  const root = build(ROOT_MENU, false);
+  document.body.appendChild(root);
+  const r = root.getBoundingClientRect();
+  root.style.left = Math.min(at.x, innerWidth - r.width - 8) + 'px';
+  root.style.top = Math.min(at.y, innerHeight - r.height - 8) + 'px';
+  openEl = root;
 }
 
 /* ------------------------------------------------------------ settings dialog */

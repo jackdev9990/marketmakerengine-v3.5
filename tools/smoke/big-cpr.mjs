@@ -1,6 +1,6 @@
 /* Big trades and CPR: every panel, every shape, on and off. */
 import { drawBigTrades, drawLiveFlow, buildBigTradeConfig, buildFlowConfig } from '../../web/lib/bigtrades.js';
-import { drawCpr, cprProfile, buildCprConfig } from '../../web/lib/cpr.js';
+import { drawCpr, drawDom, cprProfile, buildCprConfig } from '../../web/lib/cpr.js';
 import { defaults, v } from '../../web/lib/settings.js';
 
 const S = defaults();
@@ -104,5 +104,35 @@ for (const period of ['Visible range', 'Session', 'Day', 'Week', 'Month']) {
   }
 }
 
-console.log(`\n${checked} big-trade and CPR render paths, ${failed} failing, ${ops} ops`);
+/* Live DOM: a synthetic book, every bar type, accumulate on and off. */
+const book = {
+  ts: 1787000000000,
+  bids: Array.from({ length: 300 }, (_, i) => ({ price: 64000 - i * 2.5, size: 500 + (i % 17) * 90 })),
+  asks: Array.from({ length: 300 }, (_, i) => ({ price: 64002.5 + i * 2.5, size: 400 + (i % 13) * 110 })),
+};
+S.cprSettings.fields.show.value = true;
+S.cprSettings.fields.period.value = 'Live DOM';
+for (const barType of ['DOM Single', 'DOM Split bid/ask', 'DOM Stacked']) {
+  S.cprSettings.fields.domBarType.value = barType;
+  for (const acc of [true, false]) {
+    S.cprSettings.fields.domAccumulate.value = acc;
+    for (const rotate of [true, false]) {
+      S.cprSettings.fields.domRotateGradient.value = rotate;
+      for (const range of [10000, 20]) {
+        S.cprSettings.fields.domRangeTicks.value = range;
+        check(`dom/${barType}/acc=${acc}/rot=${rotate}/range=${range}`, () =>
+          drawDom(ctx, book, geom, buildCprConfig(cfg, 'monospace')));
+      }
+    }
+  }
+}
+/* An empty or one-sided book must not throw and must not draw a phantom ladder. */
+for (const b of [{ bids: [], asks: [], ts: 1 }, { bids: book.bids, asks: [], ts: 1 }]) {
+  try {
+    drawDom(ctx, b, geom, buildCprConfig(cfg, 'monospace'));
+    checked++;
+  } catch (e) { failed++; console.log(`FAIL dom/degenerate: ${e.message}`); }
+}
+
+console.log(`\n${checked} big-trade, CPR and DOM render paths, ${failed} failing, ${ops} ops`);
 process.exitCode = failed ? 1 : 0;

@@ -207,7 +207,8 @@ export function drawClusters(ctx, bar, geom, cfg, basisFor) {
         break;
       }
       /* ladder: a horizontal bar whose length encodes delta, anchored at the centre */
-      case 'Delta Ladder': {
+      case 'Delta Ladder':
+    case 'Delta-Ladder Cluster': {
         const len = (Math.abs(c.delta) / basis) * half;
         ctx.globalAlpha = 0.85 * dim;
         ctx.fillStyle = c.delta >= 0 ? PALETTE.buy : PALETTE.sell;
@@ -216,7 +217,8 @@ export function drawClusters(ctx, bar, geom, cfg, basisFor) {
         break;
       }
       /* ladder over a volume profile backing — the owner's mode */
-      case 'Delta Ladder Profile': {
+      case 'Delta Ladder Profile':
+    case 'Delta-Ladder Profile': {
         const vw = (vol / basis) * w;
         ctx.globalAlpha = tint(vol / basis, steps, stop) * 0.9 * dim;
         ctx.fillStyle = PALETTE.inkDim;

@@ -16,12 +16,19 @@ export const CLUSTER_MODES = [
   'Void',
   'Volume Profile',
   'Delta Profile',
-  'Bid-Ask Profile',
   'Volume Cluster',
   'Delta Cluster',
-  'Delta Ladder',
-  'Delta Ladder Profile',
+  'Bid-Ask Profile',
+  'Delta-Ladder Cluster',
+  'Delta-Ladder Profile',
 ];
+
+/* The reference renamed these at some point and the owner's stored workspace may hold either
+ * spelling. Mapping on read costs nothing and avoids a settings reset over a hyphen. */
+export const CLUSTER_MODE_ALIASES = {
+  'Delta Ladder': 'Delta-Ladder Cluster',
+  'Delta Ladder Profile': 'Delta-Ladder Profile',
+};
 
 export const CANDLE_MODES = [
   'None',
@@ -98,7 +105,7 @@ export function defaults() {
       title: 'Chart settings',
       fields: {
         showMainChart: bool('Show main chart', true),
-        clusterMode: pick('Cluster type', 'Delta Ladder Profile', CLUSTER_MODES, 'OWNER: chartType'),
+        clusterMode: pick('Cluster type', 'Delta-Ladder Profile', CLUSTER_MODES, 'OWNER: chartType'),
         candleMode: pick('Candle type', 'Bordered Candle', CANDLE_MODES),
         textMode: pick('Cluster text', 'Bid-Ask', TEXT_MODES, 'OWNER: textType'),
         tickSize: num('Tick size', 10, 0.0001, 100000, 0.0001, 'Snaps to the finest grid stored for this symbol'),
@@ -331,9 +338,6 @@ export function defaults() {
         showYGrid: bool('Show Y grid', true),
         showCrosshair: bool('Show crosshair', true),
         snapCrosshair: bool('Snap crosshair', true),
-        autoPriceScale: bool('Auto price scale', true),
-        lockToLast: bool('Lock to last', true),
-        centerLockToLast: bool('Center lock to last', false),
         zoomToCursor: bool('Zoom to cursor', true),
         inverseScrollZoom: bool('Inverse scroll zoom', false),
         mouseZoomSensitivity: num('Mouse zoom sensitivity', 12, 1, 50, 1),
@@ -404,6 +408,9 @@ const KEY = 'orderflow.settings.v5';
 
 /** Merge stored values over defaults so a schema addition never breaks a saved config. */
 export function loadSettings() {
+  /* A stored value using the old spelling is remapped rather than rejected: a hyphen should not
+   * cost someone their workspace. */
+
   const base = defaults();
   let saved = null;
   try {
@@ -416,7 +423,15 @@ export function loadSettings() {
       const sg = saved[group];
       if (!sg) continue;
       for (const key of Object.keys(g.fields)) {
-        if (sg[key] !== undefined) g.fields[key].value = sg[key];
+        if (sg[key] === undefined) continue;
+        let v = sg[key];
+        if (group === 'chart' && key === 'clusterMode' && CLUSTER_MODE_ALIASES[v]) {
+          v = CLUSTER_MODE_ALIASES[v];
+        }
+        // a stored value no longer offered would leave a select with no matching option
+        const f = g.fields[key];
+        if (f.kind === 'pick' && !f.options.includes(v)) continue;
+        f.value = v;
       }
     }
   }

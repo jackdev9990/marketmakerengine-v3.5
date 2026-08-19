@@ -528,6 +528,18 @@ canvas { display: block; height: 100%; touch-action: none; cursor: crosshair; }
 .ctx-item:hover { background: #1e2836; }
 .ctx-item.danger { color: var(--sell-hi); }
 .ctx-item .tick { width: 11px; color: var(--ink); flex: 0 0 auto; font-size: var(--t-sm); }
+.ctx-label { flex: 1 1 auto; }
+.ctx-arrow { color: var(--ink-faint); margin-left: 14px; font-size: var(--t-md); }
+.ctx-item.has-sub.open { background: #1e2836; }
+.ctx-item.has-sub.open .ctx-arrow { color: var(--ink); }
+
+/* Amber marks an entry that DOES something rather than sets something: nothing checks back to
+   confirm it happened, so it is worth distinguishing from the toggles above it. */
+.ctx-item.act { color: #d0a05a; }
+.ctx-item.act:hover { color: #e8bd76; }
+
+/* A submenu is a sibling of the root on the body, so it needs its own stacking context. */
+.ctxsub { z-index: 61; }
 
 .ctx-sep {
   margin: 5px 8px 3px;

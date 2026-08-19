@@ -219,3 +219,120 @@ export function buildCprConfig(cfg, font) {
     onlySession: cfg('cprSrc.onlySession'),
   };
 }
+
+/* ------------------------------------------------------------------- DOM */
+
+/**
+ * Live DOM: the resting order book as a profile, instead of traded volume.
+ *
+ * It answers a different question to everything else on the chart. Traded volume is what DID
+ * happen; the book is what someone is CURRENTLY willing to do, and unlike a print it can be
+ * cancelled a millisecond later. Drawing them in the same column with the same grammar is the
+ * point - you watch size stack up ahead of price and then either hold or vanish.
+ *
+ * Levels are binned to the CPR's own tick, so a $0.10-tick book on a $10-tick chart reads as a
+ * ladder rather than a hairline comb.
+ *
+ * @param {{bids:{price,size}[], asks:{price,size}[], ts:number}} book
+ */
+export function drawDom(ctx, book, geom, cfg) {
+  if (!cfg.show || !book || (!book.bids.length && !book.asks.length)) return;
+  const { yOf, gutterX, gutterW } = geom;
+  const rowTick = geom.tick * Math.max(1, cfg.tickSync ? 1 : cfg.tickMultiplier);
+  const font = cfg.font || PALETTE.mono;
+
+  if (cfg.background && !cfg.themeOverride) {
+    ctx.fillStyle = cfg.backgroundColor;
+    ctx.fillRect(gutterX, geom.clipTop, gutterW, geom.clipBottom - geom.clipTop);
+  }
+
+  const mid = book.bids.length && book.asks.length
+    ? (book.bids[0].price + book.asks[0].price) / 2
+    : (book.bids[0]?.price ?? book.asks[0]?.price ?? 0);
+
+  /* Bin to the CPR tick and clip to the requested range, both sides measured from the spread. */
+  const bin = (levels, sign) => {
+    const rows = new Map();
+    for (const l of levels) {
+      if (cfg.domRangeTicks && Math.abs(l.price - mid) > cfg.domRangeTicks * rowTick) continue;
+      const price = Math.floor(l.price / rowTick) * rowTick;
+      rows.set(price, (rows.get(price) ?? 0) + l.size);
+    }
+    return [...rows.entries()].map(([price, size]) => ({ price, size, sign }));
+  };
+
+  const bids = bin(book.bids, 1);
+  const asks = bin(book.asks, -1);
+  const all = [...bids, ...asks];
+  if (!all.length) return;
+
+  /* Accumulate turns each row into the depth up to that price - the cumulative curve a taker
+     actually eats through, rather than the size sitting at one level. */
+  if (cfg.domAccumulate) {
+    let run = 0;
+    for (const r of bids.sort((a, b) => b.price - a.price)) { run += r.size; r.size = run; }
+    run = 0;
+    for (const r of asks.sort((a, b) => a.price - b.price)) { run += r.size; r.size = run; }
+  }
+
+  const maxSize = all.reduce((m, r) => Math.max(m, r.size), 1);
+  const half = cfg.domBarType === 'DOM Split bid/ask' ? gutterW / 2 : gutterW;
+
+  for (const r of all) {
+    const yTop = yOf(r.price + rowTick);
+    const h = Math.max(1, yOf(r.price) - yTop);
+    if (yTop + h < geom.clipTop || yTop > geom.clipBottom) continue;
+
+    const isBid = r.sign > 0;
+    if (isBid ? !cfg.domBid : !cfg.domAsk) continue;
+
+    const w = Math.max(1, (r.size / maxSize) * (half - 2));
+    let x;
+    if (cfg.domBarType === 'DOM Split bid/ask') x = isBid ? gutterX : gutterX + gutterW / 2;
+    else if (cfg.flipSide) x = gutterX + gutterW - w;
+    else x = gutterX;
+
+    const from = isBid ? cfg.domBidColor : cfg.domAskColor;
+    const to = isBid ? cfg.domBidGradient : cfg.domAskGradient;
+    let paint = from;
+    if (ctx.createLinearGradient) {
+      const g = cfg.domRotateGradient
+        ? ctx.createLinearGradient(x, yTop, x, yTop + h)
+        : ctx.createLinearGradient(x, yTop, x + w, yTop);
+      g.addColorStop(0, withAlpha(from, 0.95));
+      g.addColorStop(1, withAlpha(to, cfg.domTipGradient ? 0.15 : 0.55));
+      paint = g;
+    }
+    ctx.fillStyle = paint;
+    ctx.fillRect(x, yTop + (cfg.removeClusterMargin ? 0 : 0.5), w, Math.max(1, h - (cfg.removeClusterMargin ? 0 : 1)));
+
+    if (cfg.textType !== 'None' && h >= 8) {
+      ctx.font = `${Math.max(7, Math.min(10, h - 2))}px ${font}`;
+      ctx.fillStyle = cfg.overrideTextColor ? cfg.textColorVolume
+        : isBid ? cfg.textColorDeltaPos : cfg.textColorDeltaNeg;
+      ctx.textAlign = 'left';
+      ctx.fillText(cfg.domShortNumbers ? short(r.size) : full(r.size, 0), x + 2, yTop + h - Math.max(0, (h - 8) / 2));
+    }
+  }
+
+  if (cfg.showEdgeLine) {
+    ctx.strokeStyle = PALETTE.line;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(Math.round(gutterX) + 0.5, geom.clipTop);
+    ctx.lineTo(Math.round(gutterX) + 0.5, geom.clipBottom);
+    ctx.stroke();
+  }
+
+  /* The spread itself, which is the one line in a DOM that is never noise. */
+  if (book.bids.length && book.asks.length) {
+    ctx.strokeStyle = withAlpha(PALETTE.ink, 0.5);
+    ctx.setLineDash([2, 2]);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(gutterX, Math.round(yOf(mid)) + 0.5);
+    ctx.lineTo(gutterX + gutterW, Math.round(yOf(mid)) + 0.5);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+}
