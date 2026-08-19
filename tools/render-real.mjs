@@ -78,6 +78,19 @@ for (const b of bars) { if (b.low < lo) lo = b.low; if (b.high > hi) hi = b.high
 const pad = (hi - lo) * 0.04 || TICK * 4;
 lo -= pad; hi += pad;
 
+/* The SAME cluster cap the app applies. Without it this preview fits the whole price range, gets
+   quarter-pixel cells, and silently renders plain candles - so the one tool meant to show what the
+   chart looks like was showing something the app never draws. A preview that diverges from the
+   product is worse than no preview. */
+// the app aims at the TEXT threshold when cluster text is on, so the preview must too
+const NEED_PX = TEXT === 'None' ? 3 : 7;
+const maxSpan = (TICK / NEED_PX) * priceH;
+if (hi - lo > maxSpan) {
+  const last = bars[bars.length - 1].close;
+  lo = last - maxSpan / 2;
+  hi = last + maxSpan / 2;
+}
+
 const bw = barsW / bars.length;
 const gap = bw > 6 ? Math.min(6, bw * 0.16) : 0;
 const cw = Math.max(1, bw - gap);

@@ -851,3 +851,47 @@ body.panel { position: relative; }
   /* the quick row is a luxury; on a narrow panel the caret carries the whole job */
   .tf-quick { display: none; }
 }
+
+/* ------------------------------------------------------- native chrome (Win32)
+   Colour and radius come from the theme as custom properties; these are the SHAPE rules a Win32
+   control has that a token cannot express. Scoped to the flag so no other theme is touched. */
+[data-chrome-native] .ctl,
+[data-chrome-native] input,
+[data-chrome-native] select,
+[data-chrome-native] button {
+  border-radius: 0;
+}
+/* Win32 fields are inset: a dark line on the top and left, light on the bottom and right. */
+[data-chrome-native] input:not([type=checkbox]):not([type=range]),
+[data-chrome-native] .field {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-top-color: color-mix(in srgb, var(--line) 70%, #000);
+  border-left-color: color-mix(in srgb, var(--line) 70%, #000);
+  box-shadow: none;
+}
+/* and buttons are the inverse - raised, not inset */
+[data-chrome-native] button.ctl,
+[data-chrome-native] .btn {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-bottom-color: color-mix(in srgb, var(--line) 70%, #000);
+  border-right-color: color-mix(in srgb, var(--line) 70%, #000);
+}
+[data-chrome-native] button.ctl:active,
+[data-chrome-native] .btn:active {
+  border-color: color-mix(in srgb, var(--line) 70%, #000);
+  border-bottom-color: var(--line);
+  border-right-color: var(--line);
+}
+/* Selection is the system accent, filled, with white text - never a tint or an underline. */
+[data-chrome-native] .ctl.on,
+[data-chrome-native] .tab.active {
+  background: var(--sel);
+  color: #fff;
+}
+/* Focus is a 1px dotted rectangle inside the control, which is the Win32 focus rectangle. */
+[data-chrome-native] :focus-visible {
+  outline: 1px dotted var(--ink);
+  outline-offset: -3px;
+}

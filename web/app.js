@@ -1150,9 +1150,15 @@ function draw() {
    * factor of 2 buys headroom above the bare minimum, so a small move does not immediately drop
    * the chart back to candles. */
   const wantsClusters = cfg('chart.showMainChart') && cfg('chart.clusterMode') !== 'Void';
-  const maxSpan = wantsClusters
-    ? (cfg('chart.tickSize') / Math.max(0.5, cfg('chart.minClusterPx') * 2)) * L.price.h
-    : 0;
+  /* Aim at the height the CELLS NEED, which is not the height at which they merely draw. A row
+   * three pixels tall is a coloured smear; the numbers inside it are the reason a footprint
+   * exists, and they need the text threshold. Opening a chart in Bid-Ask mode and seeing wordless
+   * bands is the complaint this answers. */
+  const wantText = wantsClusters && cfg('chart.textMode') !== 'None';
+  const needPx = wantText
+    ? Math.max(cfg('chart.minClusterHeightForText'), 7)
+    : Math.max(0.5, cfg('chart.minClusterPx') * 2);
+  const maxSpan = wantsClusters ? (cfg('chart.tickSize') / needPx) * L.price.h : 0;
   fitPrice(S.vp, bars, cfg('chart.tickSize'), cfg('chart.yPaddingAutoScale'), maxSpan);
 
   // the right-hand profile gets its own gutter; bars must not be drawn underneath it

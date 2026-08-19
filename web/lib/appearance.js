@@ -25,7 +25,7 @@ import { defaults } from './settings.js';
  * behaves: its theme list changes the application, and "Override Theme Colors" is a separate
  * switch for the chart's own palette.
  */
-export const THEMES = ['Familiar', 'Own identity'];
+export const THEMES = ['Familiar', 'Own identity', 'Win32'];
 
 const KEY = 'orderflow.appearance.v1';
 
@@ -67,6 +67,37 @@ const PALETTES = {
     sessionMarker: '#3a3a3a',
     dayMarker: '#676767',
   },
+  /* WIN32. Ported from the native terminal in the owner's own screenshot, not invented.
+   *
+   * The thing that makes that look work is a rule our dark themes do not have: the CELL HEAT IS
+   * SIDE-BLIND. Every cluster cell runs the same pale-cream to amber ramp whatever the delta, and
+   * the side is carried by a thin coloured tick on the cell's edge. So the field reads as ONE
+   * quantity - how much traded here - and the eye is not asked to compare a green intensity
+   * against a red one, which it cannot do. Colour returns for the candle and the imbalance marks.
+   *
+   * White ground, grey rules, black figures: a Win32 application, not a dark web page. */
+  Win32: {
+    background: '#ffffff',
+    grid: '#dcdcdc',
+    buy: '#1a7f37',
+    sell: '#c0362c',
+    candleUp: '#1a7f37',
+    candleDown: '#c0362c',
+    volUp: '#4a8f5f',
+    volDown: '#c07a72',
+    poc: '#7a6a00',
+    pocFill: '#ffe27a',
+    imbBuy: '#008000',
+    imbSell: '#cc0000',
+    vwap: '#1f4fa8',
+    cvd: '#8a5a00',
+    oi: '#1f6fb0',
+    rektLong: '#c0362c',
+    rektShort: '#1a7f37',
+    sessionMarker: '#b0b0b0',
+    dayMarker: '#707070',
+  },
+
   'Own identity': {
     background: '#0f0f11',
     grid: '#1a1a1d',
@@ -108,6 +139,28 @@ const CHART_SETTINGS = {
     'va.outsideVaOpacity': 70,
     'appearance.minCellPx': 3,
   },
+  /* The cluster ramp goes cream -> amber for BOTH sides, which is what makes the native look
+     legible: one quantity, one ramp. Text is black-on-cream, so the numbers are readable at 10px
+     without the near-white wash the dark themes need. */
+  Win32: {
+    'chart.font': 'System',
+    'chart.minClusterHeightForText': 6,
+    'chart.clusterMaxFontSize': 11,
+    'chart.candleBorderWidth': 1,
+    'chart.candleBodyOpacity': 100,
+    'chart.clusterMode': 'Boxed Cluster',
+    'cluster.colorLow': '#fffdf0',
+    'cluster.colorHighPos': '#f08c00',
+    'cluster.colorHighNeg': '#f08c00',
+    'cluster.boxBorderColor': '#b09a63',
+    'cluster.boxBorderOpacity': 30,
+    'va.pocFill': true,
+    'va.pocBorder': false,
+    'va.pocBorderFullSpan': false,
+    'va.outsideVaOpacity': 100,
+    'appearance.minCellPx': 9,
+  },
+
   'Own identity': {
     'chart.font': 'Monospace',
     'chart.minClusterHeightForText': 7,
@@ -150,9 +203,12 @@ export function applyAppearance(name, settings, opts = {}) {
   const theme = THEMES.includes(name) ? name : 'Familiar';
   document.documentElement.dataset.appearance = theme === 'Familiar' ? 'familiar' : 'own';
 
-  const other = theme === 'Familiar' ? 'Own identity' : 'Familiar';
   const palette = PALETTES[theme];
-  const previous = PALETTES[other];
+  /* Every OTHER theme's value counts as "not hand-picked". With two themes this was one lookup;
+     with three, comparing against a single other theme would leave the third theme's colours
+     looking hand-picked and the switch would silently do nothing to the chart - which is the
+     exact bug this test was written for the first time. */
+  const others = THEMES.filter((t) => t !== theme).map((t) => PALETTES[t]).filter(Boolean);
 
   /* "Hand-picked" means: not the shipped default, and not either theme's value. Comparing only
      against the other theme was wrong - a fresh install holds the DEFAULTS, which match neither
@@ -165,7 +221,7 @@ export function applyAppearance(name, settings, opts = {}) {
     for (const [key, value] of Object.entries(palette)) {
       const field = settings.colors.fields[key];
       if (!field) continue;
-      const untouched = field.value === previous[key]
+      const untouched = others.some((p) => field.value === p[key])
         || field.value === value
         || isDefault('colors', key, field.value);
       if (untouched || opts.force) field.value = value;
@@ -176,7 +232,7 @@ export function applyAppearance(name, settings, opts = {}) {
     const [g, k] = path.split('.');
     const field = settings?.[g]?.fields?.[k];
     if (!field) continue;
-    const untouched = field.value === CHART_SETTINGS[other][path]
+    const untouched = THEMES.some((t) => t !== theme && CHART_SETTINGS[t]?.[path] === field.value)
       || field.value === value
       || isDefault(g, k, field.value);
     if (untouched || opts.force) field.value = value;
@@ -214,7 +270,15 @@ export const CHROME_THEMES = {
   Cobalt2:             ['#193549', '#1f4662', '#28536b', '#e1efff', '#8fa3b5', '#28536b'],
   Spacegray:           ['#20242b', '#272b33', '#333842', '#c5c8c6', '#8c8f93', '#333842'],
   'High Contrast':     ['#000000', '#0a0a0a', '#4a4a4a', '#ffffff', '#c0c0c0', '#1a1a1a'],
+  /* Win32 proper. Segoe UI on #f0f0f0 with #0078d7 selection is the Windows 10 control palette;
+     the Classic entry is the #d4d0c8 of Win2000-era common controls. */
+  Windows:             ['#f0f0f0', '#ffffff', '#a0a0a0', '#000000', '#4d4d4d', '#0078d7'],
+  'Windows Classic':   ['#d4d0c8', '#ffffff', '#808080', '#000000', '#404040', '#000080'],
 };
+
+/* Themes that are not just a palette but a SHAPE: square corners, system type, hard focus.
+ * Colour alone does not make a control look native - the radius is what gives it away. */
+const NATIVE_CHROME = new Set(['Windows', 'Windows Classic']);
 
 export const CHROME_THEME_NAMES = Object.keys(CHROME_THEMES);
 
@@ -241,6 +305,19 @@ export function applyChromeTheme(name) {
       '--ink', '--ink-dim', '--ink-faint', '--sel']) root.style.removeProperty(k);
     return;
   }
+  if (NATIVE_CHROME.has(name)) {
+    root.style.setProperty('--r', '0px');
+    root.style.setProperty('--r-surface', '0px');
+    root.style.setProperty('--ui', '"Segoe UI", Tahoma, system-ui, sans-serif');
+    root.style.setProperty('--ui-display', '"Segoe UI", Tahoma, system-ui, sans-serif');
+    root.style.setProperty('--mono', 'Consolas, "Cascadia Mono", "Lucida Console", monospace');
+    root.style.setProperty('--t-sm', '12px');
+    root.dataset.chromeNative = '1';
+  } else {
+    for (const k of ['--r', '--r-surface', '--ui', '--ui-display', '--mono', '--t-sm']) root.style.removeProperty(k);
+    delete root.dataset.chromeNative;
+  }
+
   const [bg, panel, line, ink, inkDim, sel] = t;
   root.style.setProperty('--bg', bg);
   root.style.setProperty('--panel', panel);

@@ -178,29 +178,6 @@ export function rampColor(t, steps, stopPct, cfg, delta) {
   return `rgb(${mix(r1, r2)}, ${mix(g1, g2)}, ${mix(b1, b2)})`;
 }
 
-/* Blend two colours to an OPAQUE result. Alpha was the wrong tool for the boxed identity: fading
- * a cell toward the background makes a quiet level disappear, and a field of half-present cells
- * reads as a grey wash rather than as a ladder you can count. Every cell is painted solid; the
- * heat rides on TOP of a floor, so the quietest level is still visibly a cell. */
-const blendCache = new Map();
-export function blend(a, b, t) {
-  const key = a + b + t.toFixed(3);
-  const hit = blendCache.get(key);
-  if (hit) return hit;
-  const rgb = (v) => {
-    const h = String(v).replace('#', '');
-    const n = parseInt(h.length === 3 ? h.split('').map((ch) => ch + ch).join('') : h, 16);
-    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-  };
-  const [r1, g1, b1] = rgb(a);
-  const [r2, g2, b2] = rgb(b);
-  const k = Math.max(0, Math.min(1, t));
-  const out = `rgb(${Math.round(r1 + (r2 - r1) * k)}, ${Math.round(g1 + (g2 - g1) * k)}, ${Math.round(b1 + (b2 - b1) * k)})`;
-  if (blendCache.size > 512) blendCache.clear();
-  blendCache.set(key, out);
-  return out;
-}
-
 const washCache = new Map();
 export function washed(hex, amount = 0.72) {
   const key = hex + amount;
@@ -255,8 +232,8 @@ export function drawClusters(ctx, bar, geom, cfg, basisFor) {
     switch (mode) {
       /* two-sided: bid on the left, ask on the right */
       case 'Bid-Ask Profile': {
-        const bw = (c.bidVol / basis) * half;
-        const aw = (c.askVol / basis) * half;
+        const bw = Math.min(half, (c.bidVol / basis) * half);
+        const aw = Math.min(half, (c.askVol / basis) * half);
         ctx.globalAlpha = 0.75 * dim;
         ctx.fillStyle = PALETTE.sell;
         ctx.fillRect(x + half - bw, yTop, bw, h - margin);
@@ -266,14 +243,14 @@ export function drawClusters(ctx, bar, geom, cfg, basisFor) {
       }
       /* one-sided horizontal histograms */
       case 'Volume Profile': {
-        const bw = (vol / basis) * w;
+        const bw = Math.min(w, (vol / basis) * w);
         ctx.globalAlpha = 0.7 * dim;
         ctx.fillStyle = c.delta >= 0 ? PALETTE.buy : PALETTE.sell;
         ctx.fillRect(x, yTop, bw, h - margin);
         break;
       }
       case 'Delta Profile': {
-        const bw = (Math.abs(c.delta) / basis) * w;
+        const bw = Math.min(w, (Math.abs(c.delta) / basis) * w);
         ctx.globalAlpha = 0.75 * dim;
         ctx.fillStyle = c.delta >= 0 ? PALETTE.buy : PALETTE.sell;
         ctx.fillRect(x, yTop, bw, h - margin);
@@ -317,15 +294,16 @@ export function drawClusters(ctx, bar, geom, cfg, basisFor) {
         const bw2 = Math.max(1, Math.round(w) - 1);
         const bh = Math.max(1, Math.round(h) - 1);
 
-        /* A floor, then the heat. The quietest level still paints a cell - which is the whole
-           point of a boxed ladder: you count rows, and a row that fades out cannot be counted.
-           The tint steps still quantise the ramp, so the field reads in bands rather than as a
-           continuous gradient, exactly as a native terminal's does. */
-        const q = steps > 1 ? Math.round(Math.min(1, t) * ((stop ?? 90) / 100) * (steps - 1)) / (steps - 1)
-          : Math.min(1, t);
-        const hue = c.delta >= 0 ? (cfg.colorHighPos || PALETTE.buy) : (cfg.colorHighNeg || PALETTE.sell);
+        /* A floor, then the heat, through the SAME ramp every other mode uses - so the low
+           colour, the high colours and the number of steps are one set of settings rather than a
+           second private scale. The floor is what makes it a ladder: a quiet level still paints a
+           cell, and a row that fades out cannot be counted.
+           
+           Blending toward the panel colour was the first attempt and it produced mud - a light
+           ground gave khaki, a dark one gave brown. The ramp's own low colour is the right floor
+           in both. */
         ctx.globalAlpha = dim;
-        ctx.fillStyle = filtered(c, blend(PALETTE.panel, hue, 0.12 + 0.88 * q));
+        ctx.fillStyle = filtered(c, rampColor(0.10 + 0.90 * Math.min(1, t), steps, stop, cfg, c.delta));
         ctx.fillRect(bx, by, bw2, bh);
 
         /* The hairline separates levels. Drawn in the CHART background rather than a grey rule,
@@ -343,7 +321,8 @@ export function drawClusters(ctx, bar, geom, cfg, basisFor) {
       /* ladder: a horizontal bar whose length encodes delta, anchored at the centre */
       case 'Delta Ladder':
     case 'Delta-Ladder Cluster': {
-        const len = (Math.abs(c.delta) / basis) * half;
+        // clamped: a ladder longer than half the slot paints over the neighbouring bar
+        const len = Math.min(half, (Math.abs(c.delta) / basis) * half);
         ctx.globalAlpha = 0.85 * dim;
         ctx.fillStyle = c.delta >= 0 ? PALETTE.buy : PALETTE.sell;
         if (c.delta >= 0) ctx.fillRect(x + half, yTop + 1, len, h - 2);
@@ -353,7 +332,7 @@ export function drawClusters(ctx, bar, geom, cfg, basisFor) {
       /* ladder over a volume profile backing — the owner's mode */
       case 'Delta Ladder Profile':
     case 'Delta-Ladder Profile': {
-        const vw = (vol / basis) * w;
+        const vw = Math.min(w, (vol / basis) * w);
         /* The volume backing carries the SIDE, as a PALE tint of it. Measured against the
            reference tool's own pixels: every ladder cell there is a near-white wash of green or
            red - #d3e9db, #e5c9c9 - while full saturation is spent on the candle body and the POC
@@ -363,7 +342,7 @@ export function drawClusters(ctx, bar, geom, cfg, basisFor) {
         ctx.globalAlpha = tint(vol / basis, steps, stop) * 0.9 * dim;
         ctx.fillStyle = washed(c.delta >= 0 ? PALETTE.buy : PALETTE.sell);
         ctx.fillRect(x, yTop, vw, h - margin);
-        const len = (Math.abs(c.delta) / basis) * half;
+        const len = Math.min(half, (Math.abs(c.delta) / basis) * half);
         ctx.globalAlpha = 0.9 * dim;
         ctx.fillStyle = c.delta >= 0 ? PALETTE.buy : PALETTE.sell;
         if (c.delta >= 0) ctx.fillRect(x + half, yTop + 1.5, len, h - 3);
