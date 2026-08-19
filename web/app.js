@@ -1100,6 +1100,32 @@ function overlayError(name, e) {
   infoErr(`${name} failed to draw: ${e && e.message ? e.message : e}`);
 }
 
+/* When each live stream last delivered anything.
+ *
+ * A trading tool showing yesterday's book as though it were current is worse than one showing
+ * nothing: the numbers look right, they update never, and there is no way to tell from the pixels.
+ * The sockets reconnect with backoff, so a drop is invisible for up to thirty seconds - which is a
+ * very long time to be reading a dead ladder. The client already knows the answer; it just was not
+ * asking. */
+const feedAt = { trades: 0, book: 0 };
+
+/* How long each stream may go quiet before it is not live any more. BTC trades continuously, so
+ * twenty seconds of silence is a broken connection rather than a quiet market. The book re-emits
+ * five times a second whatever happens, so five seconds is already an age. */
+const FEED_LIMIT = { trades: 20_000, book: 5_000 };
+
+function staleFeeds() {
+  const now = Date.now();
+  const out = [];
+  if (cfg('data.live') && feedAt.trades && now - feedAt.trades > FEED_LIMIT.trades) {
+    out.push(`tape ${Math.round((now - feedAt.trades) / 1000)}s`);
+  }
+  if (S.book && feedAt.book && now - feedAt.book > FEED_LIMIT.book) {
+    out.push(`book ${Math.round((now - feedAt.book) / 1000)}s`);
+  }
+  return out;
+}
+
 function plotGeom() {
   return S.plot || { left: 0, width: Math.max(1, cv.clientWidth - axisWidth()) };
 }
@@ -2435,6 +2461,7 @@ function startLive() {
   });
   liveSrc = new EventSource('/api/live?' + q);
   liveSrc.onmessage = (ev) => {
+    feedAt.trades = Date.now();
     let incoming;
     try {
       incoming = JSON.parse(ev.data);
@@ -2607,6 +2634,7 @@ function startDom() {
     symbol: S.symbol, venue: S.venue, levels,
   }));
   domSrc.onmessage = (ev) => {
+    feedAt.book = Date.now();
     try {
       S.book = JSON.parse(ev.data);
     } catch {

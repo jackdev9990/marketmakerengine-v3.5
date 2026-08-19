@@ -314,6 +314,26 @@ input[type="number"] {
   font-size: var(--t-xs);
 }
 
+/* With a note the tip becomes two lines: the name and its shortcut on the first, what the thing is
+   FOR underneath. A single row cannot carry both, and the note is the half worth reading - the
+   toolbar labels are abbreviations chosen to fit, so expanding one is not the same as explaining
+   it. Capped in width so a note wraps rather than running off a narrow window. */
+.railtip.has-note {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: 2px 10px;
+  max-width: 300px;
+  white-space: normal;
+}
+.railtip.has-note i {
+  grid-column: 1 / -1;
+  color: var(--ink-dim);
+  font-size: var(--t-xs);
+  font-style: normal;
+  line-height: 1.45;
+}
+
 /* indicator toggles in the toolbar */
 .toggles { display: inline-flex; gap: 0; flex: 0 0 auto; }
 .toggles button {

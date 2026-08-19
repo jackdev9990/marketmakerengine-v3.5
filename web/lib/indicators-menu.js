@@ -16,7 +16,7 @@
 
 import { openWindow, closeWindow } from './window.js';
 import { lucide } from './icons.js';
-import { RAIL, INDICATORS } from './chrome.js';
+import { RAIL, INDICATORS, INDICATOR_META as META } from './chrome.js';
 
 const WIN_ID = 'indicators';
 
@@ -28,30 +28,6 @@ const el = (tag, cls, text) => {
 };
 
 /* Full names and categories. The rail abbreviates; a search menu must not. */
-const META = {
-  fpbs: { name: 'Footprint Bar Statistics', cat: 'Panes' },
-  tape: { name: 'Big Trades / Trades by Size', cat: 'Order flow' },
-  dbars: { name: 'Delta Bars / CVD', cat: 'Panes' },
-  oi: { name: 'Open Interest', cat: 'Panes' },
-  nl: { name: 'Net Longs', cat: 'Panes' },
-  ns: { name: 'Net Shorts', cat: 'Panes' },
-  vwap: { name: 'VWAP - Volume-Weighted Average Price', cat: 'Overlays' },
-  im: { name: 'Imbalance Boxes', cat: 'Order flow' },
-  cpl: { name: 'Composite Profile Left', cat: 'Profiles' },
-  cpr: { name: 'Composite Profile Right', cat: 'Profiles' },
-  vp: { name: 'Volume Profile', cat: 'Profiles' },
-  mrk: { name: 'Auto-Markers (day / week levels)', cat: 'Levels' },
-  big: { name: 'Big Trades', cat: 'Order flow' },
-  rkt: { name: 'Rekt - Liquidations', cat: 'Order flow' },
-  va: { name: 'Value Area', cat: 'Levels' },
-  poc: { name: 'Point of Control', cat: 'Levels' },
-  npoc: { name: 'Naked POC', cat: 'Levels' },
-  sib: { name: 'Stacked Imbalances', cat: 'Order flow' },
-  tpo: { name: 'TPO - Time Price Opportunity', cat: 'Profiles' },
-  liq: { name: 'Liquidity Heatmap (Hyperliquid)', cat: 'Order flow' },
-  ofa: { name: 'OFA - Order Flow Analyzer', cat: 'Order flow' },
-  grid: { name: 'Grid Lines', cat: 'Chart' },
-};
 
 const CATS = ['All', 'Panes', 'Overlays', 'Profiles', 'Levels', 'Order flow', 'Chart'];
 

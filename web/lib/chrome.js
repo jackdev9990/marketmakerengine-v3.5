@@ -8,6 +8,60 @@ import { lucide } from './icons.js';
  */
 
 /** Indicator toggles in the toolbar, in the reference tool's order. */
+/* What each indicator is called and what it is for.
+ *
+ * One table, read by the toolbar hover, the rail hover and the indicators window. It used to live
+ * inside the indicators window, which meant the toolbar could only offer the abbreviation - and
+ * "IM", "Oi" and "TSize" are not names, they are labels that fit. The note is the half that
+ * matters: expanding FPBS to "Footprint Bar Statistics" tells you nothing you could not guess,
+ * and saying it is a per-bar strip of volume, delta and CVD tells you whether you want it. */
+export const INDICATOR_META = {
+  fpbs: { name: 'Footprint Bar Statistics', cat: 'Panes',
+    note: 'A per-bar strip: volume, delta, CVD, POC, range, trades' },
+  tape: { name: 'Big Trades / Trades by Size', cat: 'Order flow',
+    note: 'Individual prints on the chart, sized by notional' },
+  dbars: { name: 'Delta Bars / CVD', cat: 'Panes',
+    note: 'Buying minus selling, per bar or as a running total' },
+  oi: { name: 'Open Interest', cat: 'Panes',
+    note: 'Contracts outstanding. Rising with price is new longs' },
+  nl: { name: 'Net Longs', cat: 'Panes',
+    note: 'Long-side flow: price and open interest rising together' },
+  ns: { name: 'Net Shorts', cat: 'Panes',
+    note: 'Short-side flow: price falling while open interest rises' },
+  vwap: { name: 'VWAP - Volume-Weighted Average Price', cat: 'Overlays',
+    note: 'The average price weighted by size, from a chosen anchor' },
+  im: { name: 'Imbalance Boxes', cat: 'Order flow',
+    note: 'Cells where one side outsized the other by the set ratio' },
+  cpl: { name: 'Composite Profile Left', cat: 'Profiles',
+    note: 'A profile of the whole loaded window, in the left gutter' },
+  cpr: { name: 'Composite Profile Right', cat: 'Profiles',
+    note: 'The same composite, drawn against the price axis' },
+  vp: { name: 'Volume Profile', cat: 'Profiles',
+    note: 'Volume by price over the visible bars' },
+  mrk: { name: 'Auto-Markers (day / week levels)', cat: 'Levels',
+    note: 'Previous day and week high, low and close, drawn for you' },
+  big: { name: 'Big Trades', cat: 'Order flow',
+    note: 'Large prints as bubbles, sized and coloured by side' },
+  rkt: { name: 'Rekt - Liquidations', cat: 'Order flow',
+    note: 'Forced closes. Live only: no historical archive exists' },
+  va: { name: 'Value Area', cat: 'Levels',
+    note: 'The price band holding the set share of the volume' },
+  poc: { name: 'Point of Control', cat: 'Levels',
+    note: 'The single price that traded the most' },
+  npoc: { name: 'Naked POC', cat: 'Levels',
+    note: 'A point of control price has not returned to since' },
+  sib: { name: 'Stacked Imbalances', cat: 'Order flow',
+    note: 'Consecutive imbalanced levels, which is what makes them a wall' },
+  tpo: { name: 'TPO - Time Price Opportunity', cat: 'Profiles',
+    note: 'Profile by TIME at price rather than volume at price' },
+  liq: { name: 'Liquidity Heatmap (Hyperliquid)', cat: 'Order flow',
+    note: 'Resting order-book depth over time. Live only' },
+  ofa: { name: 'OFA - Order Flow Analyzer', cat: 'Order flow',
+    note: 'Named patterns: absorption, exhaustion, initiative' },
+  grid: { name: 'Grid Lines', cat: 'Chart',
+    note: 'The price and time rules behind the bars' },
+};
+
 export const INDICATORS = [
   { id: 'fpbs', label: 'FPBS', path: 'fpbs.show', group: 'fpbs' },
   { id: 'tape', label: 'TSize', path: 'tape.show', group: 'tape' },
@@ -224,9 +278,16 @@ const el = (tag, cls, text) => {
 
 export function renderToggles(host, api) {
   host.innerHTML = '';
+  hideTip();
   for (const ind of INDICATORS) {
     const b = el('button', api.get(ind.path) ? 'on' : '', ind.label);
-    b.title = `${ind.label} — click to toggle, right-click for settings`;
+    /* The same tooltip the rail uses, rather than a native title. These labels are abbreviations
+     * chosen to fit the strip - "IM", "Oi", "TSize" - so the row is unreadable until something
+     * names them, and a native title arrives after a second and cannot say two things. */
+    const meta = INDICATOR_META[ind.id] || {};
+    b.addEventListener('mouseenter', () =>
+      showTip(b, meta.name || ind.label, 'right-click for settings', meta.note, true));
+    b.addEventListener('mouseleave', hideTip);
     b.addEventListener('click', () => api.toggle(ind.path));
     b.addEventListener('contextmenu', (e) => {
       e.preventDefault();
@@ -262,15 +323,27 @@ function icon(name) {
  * where someone is hunting for a shortcut. */
 let tipEl = null;
 
-function showTip(anchor, title, key) {
+const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;' };
+const esc = (v) => String(v).replace(/[&<>]/g, (c) => ESCAPES[c]);
+
+/* `below` places the tip under the anchor instead of beside it - the toolbar runs along the top,
+ * where a tip to the RIGHT would sit on the next button along. */
+function showTip(anchor, title, key, note, below) {
   hideTip();
-  tipEl = el('div', 'railtip');
-  tipEl.innerHTML = `<span>${title}</span>` + (key ? `<b>${key}</b>` : '');
+  tipEl = el('div', 'railtip' + (note ? ' has-note' : ''));
+  tipEl.innerHTML = `<span>${esc(title)}</span>`
+    + (key ? `<b>${esc(key)}</b>` : '')
+    + (note ? `<i>${esc(note)}</i>` : '');
   document.body.appendChild(tipEl);
   const r = anchor.getBoundingClientRect();
   const t = tipEl.getBoundingClientRect();
-  tipEl.style.left = r.right + 6 + 'px';
-  tipEl.style.top = Math.min(r.top + (r.height - t.height) / 2, innerHeight - t.height - 4) + 'px';
+  if (below) {
+    tipEl.style.left = Math.max(4, Math.min(r.left, innerWidth - t.width - 4)) + 'px';
+    tipEl.style.top = r.bottom + 5 + 'px';
+  } else {
+    tipEl.style.left = r.right + 6 + 'px';
+    tipEl.style.top = Math.min(r.top + (r.height - t.height) / 2, innerHeight - t.height - 4) + 'px';
+  }
 }
 
 function hideTip() {
@@ -309,7 +382,9 @@ export function renderRail(host, api) {
       if (menu && api.railMenu) api.railMenu(b, item, menu);
       else api.toggle(item.path);
     });
-    b.addEventListener('mouseenter', () => showTip(b, item.title, 'click for options'));
+    b.addEventListener('mouseenter', () =>
+      showTip(b, (INDICATOR_META[item.id] || {}).name || item.title, 'click for options',
+        (INDICATOR_META[item.id] || {}).note));
     b.addEventListener('mouseleave', hideTip);
     b.addEventListener('contextmenu', (e) => {
       e.preventDefault();
