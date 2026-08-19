@@ -120,3 +120,22 @@ kbd {
   min-width: 12px;
   text-align: center;
 }
+
+/* --------------------------------------------------------- colour + hex */
+
+.swatchwrap { display: inline-flex; align-items: center; gap: 5px; }
+.hex {
+  font: var(--t-xs) var(--mono);
+  color: var(--ink-dim);
+  background: #0b0f15;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  padding: 3px 5px;
+  width: 74px;
+  text-transform: uppercase;
+}
+.hex:hover { border-color: var(--line-2); }
+.hex:focus { border-color: var(--focus); color: var(--ink); outline: none; }
+/* Wrong input is shown as wrong rather than silently ignored - a hex field that quietly does
+   nothing when you mistype is worse than one that rejects you. */
+.hex.bad { border-color: var(--sell); color: var(--sell-hi); }

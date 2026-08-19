@@ -85,12 +85,44 @@ function buildControl(path, S, commit) {
     input.size = 8;
     input.addEventListener('change', () => commit(g, k, input.value));
   } else if (field.kind === 'color') {
+    /* A swatch AND the hex, because a colour someone chose once needs to be repeatable. Picking
+       from a wheel is fine for exploring; typing #1c46c8 is how you match a value you already
+       have, and every reference tool with a serious colour picker offers both. */
     input = el('span', 'swatchwrap');
     const sw = el('input', 'swatch');
     sw.type = 'color';
     sw.value = field.value;
-    sw.addEventListener('input', () => commit(g, k, sw.value));
-    input.appendChild(sw);
+
+    const hex = el('input', 'hex');
+    hex.type = 'text';
+    hex.value = String(field.value).toUpperCase();
+    hex.spellcheck = false;
+    hex.setAttribute('aria-label', `${field.label} hex value`);
+
+    const valid = (v) => /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(v);
+
+    sw.addEventListener('input', () => {
+      hex.value = sw.value.toUpperCase();
+      hex.classList.remove('bad');
+      commit(g, k, sw.value);
+    });
+    hex.addEventListener('input', () => {
+      const v = hex.value.trim().replace(/^(?=[0-9a-f])/i, '#');
+      const ok = valid(v);
+      hex.classList.toggle('bad', !ok);
+      if (!ok) return;
+      sw.value = v.length === 4
+        ? '#' + v.slice(1).split('').map((c) => c + c).join('')
+        : v;
+      commit(g, k, sw.value);
+    });
+    hex.addEventListener('blur', () => {
+      // a half-typed value must not stick around looking like the current colour
+      hex.value = String(sw.value).toUpperCase();
+      hex.classList.remove('bad');
+    });
+
+    input.append(sw, hex);
   }
 
   if (!input) return null;

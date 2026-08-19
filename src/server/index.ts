@@ -18,6 +18,7 @@ import { subscribeRekt, rektRecent, rektHistory, rektStatus, recordRekt } from '
 import { backfillRange, VENUES } from '../backfill/run.js';
 import { bigTradesForDay, CACHE_FLOOR_USD } from './bigtrades.js';
 import { scheduleCatchUp } from '../backfill/catchup.js';
+import { scheduleOiCatchUp } from '../backfill/oiCatchUp.js';
 import { loadCatalogue, groupIntoPairs, type SymbolListing } from '../venues/catalogue.js';
 import { dateRange } from '../venues/types.js';
 import { subscribeBook, coinFromSymbol } from '../venues/hyperliquid.js';
@@ -634,6 +635,15 @@ scheduleCatchUp();
    This is the only copy of this data that will ever exist - Bybit sells no archive of it - so
    every minute the process is up and not listening is a minute permanently missing. */
 recordRekt((process.env.REKT_SYMBOLS ?? 'BTCUSD,BTCUSDT').split(',').map((s) => s.trim()).filter(Boolean));
+
+/* Binance's bulk open-interest files land a day or two late, which shows up as an empty OI pane on
+   today's chart - indistinguishable from a broken indicator. Their REST endpoint carries the same
+   5-minute series for the last 30 days, so the tail gets filled from it every ten minutes. */
+scheduleOiCatchUp(
+  listOiSets()
+    .filter((s) => s.market === 'cm' || s.market === 'um')
+    .map((s) => ({ market: s.market as 'cm' | 'um', symbol: s.symbol })),
+);
 
 server.listen(PORT, () => {
   console.log(`\n  Orderflow preview:  http://localhost:${PORT}\n`);

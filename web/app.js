@@ -19,6 +19,8 @@ import {
 import { drawDBars, drawOi, drawNlNs, drawFpbs } from './lib/panes.js';
 import * as Tools from './lib/tools.js';
 import * as DrawBar from './lib/drawing-bar.js';
+import * as Replay from './lib/replay.js';
+import { openTemplates } from './lib/templates.js';
 import { openObjectTree, refreshObjectTree } from './lib/object-tree.js';
 import { openDrawingDialog } from './lib/drawing-dialog.js';
 import { openWorkspaces, activeName as workspaceName } from './lib/workspaces.js';
@@ -1591,19 +1593,16 @@ function chrome() {
   $('textBtn').textContent = cfg('chart.textMode');
   $('dateInput').value = S.date || '';
   const set = S.catalogue.find((c) => c.symbol === S.symbol && c.venue === S.venue);
-  $('range').textContent = set ? `${set.first} → ${set.last}` : '';
   const di = $('dateInput');
   di.max = todayUtc();
-  if (set) di.min = set.first;
-  $('oiState').textContent = S.oiMeta ? `OI ${S.oiMeta.symbol} ${S.oiMeta.days}d` : 'no OI';
+  if (set) {
+    di.min = set.first;
+    // the archive range belongs where someone asks how far back this goes, not in the toolbar
+    di.title = `${set.first} to ${set.last}  (${set.days} days on disk)`;
+  }
   paintChrome();
   const now = $('nowBtn');
   if (now) now.classList.toggle('dim', S.date === todayUtc());
-  const live = $('liveState');
-  if (live) {
-    live.textContent = S.live ? 'LIVE' : '';
-    live.className = 'meta live' + (S.live ? ' on' : '');
-  }
 }
 
 function infoRow(b) {
