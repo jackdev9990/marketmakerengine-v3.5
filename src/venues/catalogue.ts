@@ -6,9 +6,11 @@
  *   bybit    /trading/  1,912 dirs -> 28 inverse perp, 1,089 linear perp, 44 inverse quarterlies,
  *                                     647 dated linear, 104 WC_* prediction markets
  *            /spot/     1,055 dirs -> 1,055 spot
- *   binance  s3 listing 3,702 spot | 992 um = 939 linear perp + 50 dated
- *                                  |  272 cm =  50 inverse perp + 222 dated
- *                                  (9 CJK test symbols dropped; 8,441 real symbols in total)
+ *   binance  s3 listing 3,702 spot -> 3,696 kept
+ *                         992 um   ->   989 kept = 939 linear perp + 50 dated
+ *                         272 cm   ->   272 kept =  50 inverse perp + 222 dated
+ *                                  (raw -> kept drops 9 CJK test symbols, 6 in spot and 3 in um,
+ *                                   e.g. "币安人生USDT"; 8,441 real symbols in total)
  *   coinbase /products    832 products, 517 online - NO bulk archive at all, REST only
  *
  * Two jobs:
@@ -19,24 +21,55 @@
  *
  * ---------------------------------------------------------------------------------------------
  * UNITS AND AGGRESSOR SIDE. Getting either wrong yields a chart that looks completely plausible
- * and is completely wrong, so they are spelled out here and carried on every listing.
+ * and is completely wrong, so they are spelled out here and carried on every listing. Every claim
+ * below was MEASURED from real day files on 2026-08-19 (the 2026-08-17 tape unless stated), not
+ * read off a docs page, and the measurement is quoted next to it. Aggressor claims are checked by
+ * tick test: a taker buy lifts the ask and prints up, a taker sell hits the bid and prints down.
  *
- *   bybit /trading/ (inverse + linear): `timestamp` is float SECONDS, `side` is 'Buy'/'Sell',
- *     capitalised, and is the AGGRESSOR. `size` on inverse is USD contracts worth $1 each; on
- *     linear it is base units.
+ *   bybit /trading/ - ONE schema for the whole tree, inverse, linear and WC_* alike:
+ *     timestamp,symbol,side,size,price,tickDirection,trdMatchID,grossValue,homeNotional,
+ *     foreignNotional,RPI. `timestamp` is float SECONDS, `side` is capitalised 'Buy'/'Sell' and is
+ *     the AGGRESSOR.
+ *     INVERSE `size` is USD contracts worth $1: size/price == foreignNotional on 30,510/30,510
+ *     BTCUSD rows and 2,999/2,999 rows each for ETHUSD, SOLUSD and XRPUSD, while size ==
+ *     foreignNotional essentially never holds. LINEAR `size` is base units (BTCUSDT: size 0.001 ==
+ *     homeNotional 0.001, foreignNotional 62.87 USD).
+ *     Aggressor, BTCUSD 30,510 trades: 78.4% of upticks classify 'buy', 86.2% of downticks 'sell'.
+ *     Lower than Binance because this book is thin, not because the mapping is wrong - Bybit's own
+ *     tickDirection column agrees with `side` on only 82.0% of directional prints, so 78/86 sits at
+ *     the book's own noise floor.
  *   bybit /spot/: DIFFERENT SCHEMA on the same host - `id,timestamp,price,volume,side,rpi`,
  *     `timestamp` is epoch MILLISECONDS, `side` is lowercase 'buy'/'sell' aggressor, `volume` is
- *     base units. Reading spot with the /trading/ parser puts every bar ~56,000 years in the
- *     future, and a x1000 timestamp error is not always obvious once it is on a chart.
- *   binance spot + um: `id,price,qty,quote_qty,time,is_buyer_maker,is_best_match`. `time` is epoch
- *     ms (some 2025+ files are microseconds - check the magnitude), `qty` is base units.
- *     is_buyer_maker=true means the BUYER was resting, so the TAKER SOLD -> side 'sell'. Reading
- *     that flag as the taker side inverts CVD and every footprint imbalance.
- *   binance cm (COIN-M inverse): `qty` is CONTRACTS, and per Binance's published contract specs
- *     one contract is $100 on BTC pairs and $10 on every other pair - NOT $1 like Bybit inverse.
- *     The `base_qty` column carries the coin-denominated size. (Spec values, not measured here.)
- *   coinbase REST /products/{id}/trades: `side` is the MAKER side per Coinbase's own docs, i.e.
- *     side:'buy' means a resting bid was hit and the AGGRESSOR SOLD. Inverse of every other venue.
+ *     base units. Reading spot with the /trading/ parser puts every bar in the year 58595, and a
+ *     x1000 timestamp error is not always obvious once it is on a chart.
+ *     (BTCUSDT, 60,000 trades: 93.7% of upticks 'buy', 92.7% of downticks 'sell'.)
+ *   binance spot: 7 columns, NO header row, booleans capitalised `True`/`False` -
+ *     id,price,qty,quote_qty,time,is_buyer_maker,is_best_match
+ *   binance um:   6 columns WITH a header row (since 2022-08-11), lowercase booleans -
+ *     id,price,qty,quote_qty,time,is_buyer_maker            <- no is_best_match on futures
+ *     `qty` is base units on both: qty*price == quote_qty on 60,000/60,000 rows each.
+ *     `time` is epoch MILLISECONDS on um, but spot switched to MICROSECONDS on 2025-01-01
+ *     (2026-08-17 spot reads 1786924800063921), so the magnitude must be checked per row, not
+ *     assumed per market.
+ *     is_buyer_maker=true means the BUYER was resting, so the TAKER SOLD -> side 'sell'. Measured
+ *     over 60,000 trades: um 99.4% of upticks classify 'buy' and 99.3% of downticks 'sell'; spot
+ *     99.6% / 99.6%. Reading that flag as the taker side inverts CVD and every footprint imbalance.
+ *   binance cm (COIN-M inverse): 6 columns, `id,price,qty,base_qty,time,is_buyer_maker`. `qty` is
+ *     CONTRACTS worth $100 on BTC pairs and $10 on every other pair - NOT $1 like Bybit inverse.
+ *     Measured against base_qty: qty*100/price reproduces it for BTCUSD_PERP and qty*10/price never
+ *     does; qty*10/price reproduces it for ETHUSD_PERP and SOLUSD_PERP and qty*100/price never does.
+ *     Two traps live in these files, both handled in venues/binance.ts and neither optional:
+ *       - do NOT take size from `base_qty`. It is corrupt for small fills (10^4 too large), which
+ *         is why only 1,347/2,999 BTCUSD_PERP rows reproduce it exactly. Derive it from contracts.
+ *       - the cm `trades` files have is_buyer_maker stuck at `true` for 100% of rows since
+ *         2026-07-01 (2026-08-17: 12,947/12,947 true, 0.0% of upticks classify 'buy'). That is an
+ *         all-sell tape and a monotonically falling CVD. binance.ts probes each day and falls back
+ *         to aggTrades; any other reader of this catalogue has to do the same.
+ *   coinbase REST /products/{id}/trades: `side` is the MAKER side, i.e. side:'buy' means a resting
+ *     bid was hit and the AGGRESSOR SOLD. Inverse of every other venue here, and it inverts
+ *     silently. Measured over 3,000 BTC-USD trades on 2026-08-18: taking `side` as the aggressor
+ *     puts 1.3% of upticks on 'buy'; inverting it puts 98.7% of upticks on 'buy' and 93.2% of
+ *     downticks on 'sell'. `size` is base units.
  *
  * `sizeUnit` on each listing records which of these applies, so the UI can label the volume axis
  * rather than silently mixing $1 contracts with BTC.
@@ -94,9 +127,10 @@ export interface CataloguePair {
   id: string;
   base: string;
   /**
-   * Canonical quote. USD, USDT and USDC are deliberately collapsed to `USD`: they are the same
-   * chart to a trader, and each venue row's `symbol` carries the literal truth (BTCUSD vs
-   * BTCUSDT vs BTC-USD).
+   * Canonical quote. Every dollar quote in `DOLLAR_QUOTE` - USD, USDT, USDC, USDE, FDUSD, TUSD,
+   * BUSD and DAI - is deliberately collapsed to `USD`: they are the same chart to a trader, and
+   * each venue row's `symbol` carries the literal truth (BTCUSD vs BTCUSDT vs BTC-USD vs BTCFDUSD).
+   * Non-dollar quotes (EUR, BTC, ETH, ...) stay as they are and form their own pairs.
    */
   quote: string;
   venues: SymbolListing[];
@@ -139,10 +173,16 @@ const UA = { 'User-Agent': 'orderflow-mobile/0.1 (catalogue)' };
  * Directory holding a symbol's day files, or null when the venue publishes no archive.
  * (venue, market) resolves the path on its own because dated contracts keep their family's
  * settlement kind - Binance's dated linear futures still live under `um/`.
+ *
+ * INVARIANT: `hasArchive === true` implies this returns a path. Bybit's WC_* prediction markets
+ * (market 'other') publish day files under /trading/ exactly like every other symbol, with the
+ * identical CSV schema - verified 2026-08-19 on WC_ARG_ALG_USDT-17JUN26 - so they resolve here
+ * too. Returning null for them while discovery sets hasArchive:true left 104 rows whose flag
+ * promised day files and whose path was null. The picker drops those symbols on `market`, which
+ * is what they actually are, rather than by pretending their archive is missing.
  */
 export function archiveDir(venue: VenueId, market: MarketKind, symbol: string): string | null {
   if (venue === 'bybit') {
-    if (market === 'other') return null;
     return market === 'spot' ? `${BYBIT_SPOT}${symbol}/` : `${BYBIT_TRADING}${symbol}/`;
   }
   if (venue === 'binance') {
@@ -159,7 +199,11 @@ export function archiveDir(venue: VenueId, market: MarketKind, symbol: string): 
   return null; // coinbase publishes no bulk archive
 }
 
-/** URL of one UTC day's trade file. Three naming conventions, all verified 2026-08-19. */
+/**
+ * URL of one UTC day's trade file. Three naming conventions, all verified 2026-08-19.
+ * This only NAMES the file. Nothing in this module ever downloads a day - see venues/bybit.ts and
+ * venues/binance.ts, which stream them - so no code path here can be fed a 400 MB body.
+ */
 export function archiveDayUrl(
   venue: VenueId,
   market: MarketKind,
@@ -720,6 +764,18 @@ export function groupIntoPairs(symbols: readonly SymbolListing[]): CataloguePair
   return [...byId.values()].sort((a, b) => a.id.localeCompare(b.id));
 }
 
+/**
+ * Quote preference within one match rank. Symbol length alone is not a tie-break a trader would
+ * recognise: on the real catalogue it answered "BTC" with BTCAUD, BTCBRL, BTCDAI, BTCEUR - all
+ * six characters, all ahead of BTCUSD and BTCUSDT. Someone typing a base wants the dollar book.
+ */
+const QUOTE_RANK: Record<string, number> = { USD: 0, USDT: 0, USDC: 1 };
+
+function quoteRank(quote: string | undefined): number {
+  if (quote === undefined) return 4; // no recognisable quote: test symbols, *SETTLED contracts
+  return QUOTE_RANK[quote] ?? (DOLLAR_QUOTE.test(quote) ? 2 : 3); // other stables, then EUR/BTC/...
+}
+
 /** Substring search over a catalogue, exact symbol matches first. Drives the picker's search box. */
 export function searchSymbols(
   cat: FullCatalogue,
@@ -736,17 +792,20 @@ export function searchSymbols(
     hits.push(s);
   }
   // Rank by base asset first: typing "HYPE" must surface HYPEUSD / HYPEUSDT above HYPERBNB, which
-  // only matches because HYPE is literally a prefix of HYPER. Ranks are precomputed so the
-  // comparator does not re-split symbols on every comparison.
-  const rank = (s: SymbolListing): number => {
+  // only matches because HYPE is literally a prefix of HYPER. Then by quote, so the dollar book
+  // wins the tie. Both are precomputed so the comparator never re-splits a symbol.
+  const scored = hits.map((s) => {
     const sym = s.symbol.toUpperCase();
-    if (sym === q) return 0;
-    if (splitSymbol(s.symbol)?.base.toUpperCase() === q) return 1;
-    return sym.startsWith(q) ? 2 : 3;
-  };
-  const scored = hits.map((s) => ({ s, r: q ? rank(s) : 0 }));
+    const parts = splitSymbol(s.symbol);
+    const r = !q ? 0 : sym === q ? 0 : parts?.base.toUpperCase() === q ? 1 : sym.startsWith(q) ? 2 : 3;
+    return { s, r, qr: quoteRank(parts?.quote) };
+  });
   scored.sort(
-    (a, b) => a.r - b.r || a.s.symbol.length - b.s.symbol.length || a.s.symbol.localeCompare(b.s.symbol),
+    (a, b) =>
+      a.r - b.r ||
+      a.qr - b.qr ||
+      a.s.symbol.length - b.s.symbol.length ||
+      a.s.symbol.localeCompare(b.s.symbol),
   );
   return scored.slice(0, opts.limit ?? 50).map((x) => x.s);
 }

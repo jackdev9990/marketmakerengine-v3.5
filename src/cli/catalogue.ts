@@ -32,12 +32,15 @@ const args = process.argv.slice(2);
 const has = (flag: string): boolean => args.includes(flag);
 const fmtInt = (n: number): string => n.toLocaleString('en-US');
 
+const VENUES: VenueId[] = ['bybit', 'binance', 'coinbase'];
+const MARKETS: MarketKind[] = ['inverse', 'linear', 'spot', 'other'];
+
 async function report(): Promise<void> {
   const t0 = Date.now();
   const cat = await loadCatalogue({ refresh: true });
 
-  const venues: VenueId[] = ['bybit', 'binance', 'coinbase'];
-  const markets: MarketKind[] = ['inverse', 'linear', 'spot', 'other'];
+  const venues = VENUES;
+  const markets = MARKETS;
 
   console.log(`[catalogue] fetched ${cat.fetchedAt} in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
   console.log(`[catalogue] wrote ${CATALOGUE_PATH} (${fmtInt(cat.symbols.length)} symbols)\n`);
@@ -153,8 +156,17 @@ async function probe(): Promise<void> {
   const venue = args[i + 1] as VenueId | undefined;
   const market = args[i + 2] as MarketKind | undefined;
   const symbol = args[i + 3];
-  if (!venue || !market || !symbol) {
-    console.error('usage: npm run catalogue -- --probe <venue> <market> <symbol>');
+  // Validated rather than cast: an unrecognised venue or market would resolve no archive path at
+  // all and print `archiveStart=none`, which reads exactly like "this symbol has no archive". A
+  // typo must never be reported as an absence - the same rule util/http.ts applies to 403s.
+  if (!venue || !market || !symbol || !VENUES.includes(venue) || !MARKETS.includes(market)) {
+    console.error(`usage: npm run catalogue -- --probe <${VENUES.join('|')}> <${MARKETS.join('|')}> <symbol>`);
+    process.exitCode = 1;
+    return;
+  }
+  if (venue === 'coinbase') {
+    console.error('[catalogue] coinbase publishes no bulk archive - there is nothing to probe.');
+    console.error('[catalogue] its REST history start comes from probeCoinbaseHistoryStart().');
     process.exitCode = 1;
     return;
   }

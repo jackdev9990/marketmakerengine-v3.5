@@ -175,9 +175,9 @@ export function isOneSided(mode) {
 export function drawClusterText(ctx, bar, geom, cfg, marks) {
   if (cfg.textMode === 'None') return;
   const { x, w, yOf, tick, cellH } = geom;
-  if (cellH < 8 || w < 40) return;
+  if (cellH < 7 || w < 36) return;
 
-  const size = Math.min(11, Math.max(7, Math.floor(cellH * 0.7)));
+  const size = Math.min(11, Math.max(6, Math.floor(cellH * 0.74)));
   ctx.font = `${size}px ${PALETTE.mono}`;
   ctx.globalAlpha = 0.95;
 

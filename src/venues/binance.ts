@@ -1,5 +1,5 @@
 import { createInflateRaw } from 'node:zlib';
-import { Readable } from 'node:stream';
+import { Readable, Transform } from 'node:stream';
 import { createInterface } from 'node:readline';
 import { politeFetch } from '../util/http.js';
 import type { Trade, AggressorSide } from '../types.js';
@@ -294,11 +294,15 @@ function sizeOf(
 const LOCAL_FILE_HEADER = 0x04034b50;
 const METHOD_STORE = 0;
 const METHOD_DEFLATE = 8;
+/** General-purpose bit 3: the real sizes trail the data, so the header's copies read 0. */
+const FLAG_DATA_DESCRIPTOR = 0x8;
+/** ZIP64 parks this in the 32-bit size fields and puts the true size in the extra field. */
+const ZIP64_SENTINEL = 0xffffffff;
 
 /**
  * Wrap a fetch chunk as a Buffer without copying. The cast is safe: a fetch body chunk is never
- * backed by a SharedArrayBuffer, and undici hands out a fresh allocation per chunk rather than
- * reusing one, so the view stays valid until the consumer is done with it.
+ * backed by a SharedArrayBuffer, and undici never writes into a chunk it has already handed out,
+ * so the view stays valid until the consumer is done with it.
  */
 function asBuffer(chunk: Uint8Array): Buffer {
   return Buffer.isBuffer(chunk)
@@ -306,54 +310,145 @@ function asBuffer(chunk: Uint8Array): Buffer {
     : Buffer.from(chunk.buffer as ArrayBuffer, chunk.byteOffset, chunk.byteLength);
 }
 
+/** Decompressed bytes of a zip's single entry, plus the handles needed to check and stop it. */
+interface ZipEntry {
+  readonly stream: Readable;
+  /** Uncompressed size from the local header, or null when the header carries no usable one. */
+  readonly expectedBytes: number | null;
+  /** Decompressed bytes delivered so far. Equals expectedBytes once the stream ends cleanly. */
+  bytesOut(): number;
+  /** Tear down consumer -> inflate -> fetch reader -> socket. Idempotent. */
+  dispose(): void;
+}
+
+/** Passthrough that counts what flows through it and, optionally, stops dead at `limit` bytes. */
+function meterStream(limit: number | null, onBytes: (n: number) => void): Transform {
+  let seen = 0;
+  return new Transform({
+    transform(chunk: Buffer, _enc, cb): void {
+      const take = limit === null || seen + chunk.length <= limit ? chunk : chunk.subarray(0, limit - seen);
+      seen += take.length;
+      onBytes(seen);
+      if (take.length > 0) this.push(take);
+      if (limit !== null && seen >= limit) this.push(null); // entry ends; ignore the trailing archive
+      cb();
+    },
+  });
+}
+
 /**
  * Turn a zip response body into a stream of the single entry's decompressed bytes.
  *
  * Reads only far enough to parse the 30-byte local file header plus its variable name/extra
- * fields, then hands the rest straight to inflate. Compressed/uncompressed sizes in that header
- * are ignored on purpose: they are zeroed for streamed archives and truncated for ZIP64.
+ * fields, then hands the rest straight to inflate. The header's sizes are never used to decide
+ * when to stop reading a deflated entry - the inflate stream ends itself at the end of the deflate
+ * stream, which is the only trustworthy signal (a data descriptor zeroes those fields and ZIP64
+ * replaces them with 0xFFFFFFFF). They are used only as an after-the-fact length check, and only
+ * when they are actually filled in - which, measured 2026-08-19, they always are on this archive:
+ * every file sampled (cm 2020-08-11, spot 2023-03-14, um 2026-08-17) has flags 0x0 with a real
+ * crc32, csize and usize. That check is what stops a truncated download from being recorded as a
+ * complete day.
  */
-async function openZipEntry(body: ReadableStream<Uint8Array>, url: string): Promise<Readable> {
+async function openZipEntry(body: ReadableStream<Uint8Array>, url: string): Promise<ZipEntry> {
   const reader = body.getReader();
   let head: Buffer<ArrayBufferLike> = Buffer.alloc(0);
   let method = -1;
   let dataStart = -1;
+  let flags = 0;
+  let compressedSize = 0;
+  let uncompressedSize = 0;
 
-  // Pull only until the local header is complete - a few tens of bytes, one chunk in practice.
-  while (dataStart < 0) {
-    const { value, done } = await reader.read();
-    if (done) throw new Error(`truncated zip (no complete local header) for ${url}`);
-    head = head.length === 0 ? asBuffer(value) : Buffer.concat([head, asBuffer(value)]);
-    if (head.length < 30) continue;
-    if (head.readUInt32LE(0) !== LOCAL_FILE_HEADER) {
-      throw new Error(`not a zip archive: ${url} (signature 0x${head.readUInt32LE(0).toString(16)})`);
+  try {
+    // Pull only until the local header is complete - a few tens of bytes, one chunk in practice.
+    while (dataStart < 0) {
+      const { value, done } = await reader.read();
+      if (done) throw new Error(`truncated zip (no complete local header) for ${url}`);
+      head = head.length === 0 ? asBuffer(value) : Buffer.concat([head, asBuffer(value)]);
+      if (head.length < 30) continue;
+      if (head.readUInt32LE(0) !== LOCAL_FILE_HEADER) {
+        throw new Error(`not a zip archive: ${url} (signature 0x${head.readUInt32LE(0).toString(16)})`);
+      }
+      flags = head.readUInt16LE(6);
+      method = head.readUInt16LE(8);
+      compressedSize = head.readUInt32LE(18);
+      uncompressedSize = head.readUInt32LE(22);
+      const want = 30 + head.readUInt16LE(26) + head.readUInt16LE(28);
+      if (head.length < want) continue;
+      dataStart = want;
     }
-    method = head.readUInt16LE(8);
-    const want = 30 + head.readUInt16LE(26) + head.readUInt16LE(28);
-    if (head.length < want) continue;
-    dataStart = want;
+    if (method !== METHOD_DEFLATE && method !== METHOD_STORE) {
+      throw new Error(`unsupported zip compression method ${method} in ${url}`);
+    }
+  } catch (e) {
+    await reader.cancel().catch(() => {}); // never leave the body downloading behind a throw
+    throw e;
   }
-  if (method !== METHOD_DEFLATE && method !== METHOD_STORE) {
-    throw new Error(`unsupported zip compression method ${method} in ${url}`);
-  }
+
+  const usable = (n: number): number | null =>
+    (flags & FLAG_DATA_DESCRIPTOR) === 0 && n !== 0 && n !== ZIP64_SENTINEL ? n : null;
+  const expectedBytes = usable(uncompressedSize);
 
   // Copy the tail once so holding it does not pin the whole first chunk.
   const rest = Buffer.from(head.subarray(dataStart));
   const source = (async function* (): AsyncGenerator<Buffer> {
-    yield rest;
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) return;
-      yield asBuffer(value);
+    try {
+      yield rest;
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) return;
+        yield asBuffer(value);
+      }
+    } finally {
+      // Runs on a clean end AND when the consumer abandons the stream. Without it, a day that
+      // throws mid-parse leaves the rest of the archive downloading into a socket nobody reads
+      // (measured: 10.9 MB more pulled in the 4 s after the consumer threw).
+      await reader.cancel().catch(() => {});
     }
   })();
 
   // Readable.from pulls, so HTTP backpressure follows the reader of the decompressed stream.
   const raw = Readable.from(source);
-  if (method === METHOD_STORE) return raw; // uncompressed entry: valid zip, no inflate needed
+  let bytesOut = 0;
+
+  if (method === METHOD_STORE) {
+    // Uncompressed entry: valid zip, no inflate needed - but nothing marks where the entry ends,
+    // so without the declared size the central directory would be parsed as CSV rows.
+    const stored = usable(compressedSize);
+    if (stored === null) {
+      await reader.cancel().catch(() => {});
+      throw new Error(`stored (uncompressed) zip entry without a usable size in ${url}`);
+    }
+    const meter = meterStream(stored, (n) => (bytesOut = n));
+    raw.on('error', (e) => meter.destroy(e)); // pipe() forwards data, never errors
+    raw.pipe(meter);
+    return {
+      stream: meter,
+      expectedBytes,
+      bytesOut: () => bytesOut,
+      dispose: () => {
+        meter.destroy();
+        raw.destroy();
+      },
+    };
+  }
+
   const inflate = createInflateRaw();
-  raw.on('error', (e) => inflate.destroy(e)); // pipe() does not forward errors
-  return raw.pipe(inflate);
+  const meter = meterStream(null, (n) => (bytesOut = n));
+  raw.on('error', (e) => inflate.destroy(e)); // pipe() forwards data, never errors
+  inflate.on('error', (e) => meter.destroy(e));
+  raw.pipe(inflate).pipe(meter);
+  return {
+    stream: meter,
+    expectedBytes,
+    bytesOut: () => bytesOut,
+    dispose: () => {
+      // Destroying only the consumer would leave `raw` pulling from the socket, so tear down the
+      // whole chain; destroying `raw` runs the generator's finally, which cancels the fetch body.
+      meter.destroy();
+      inflate.destroy();
+      raw.destroy();
+    },
+  };
 }
 
 // --------------------------------------------------------------------------------------------

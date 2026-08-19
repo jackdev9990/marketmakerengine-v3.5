@@ -212,7 +212,7 @@ export function defaults() {
       fields: {
         show: bool('Show profile', true),
         mode: pick('Type', 'Bid-Ask Profile', ['Volume Profile', 'Delta Profile', 'Bid-Ask Profile']),
-        widthPct: num('Profile max width %', 18, 5, 60, 1),
+        widthPct: num('Profile max width %', 14, 5, 60, 1),
         showValues: bool('Show values', false),
         showPoc: bool('Show POC', true),
         showVaRays: bool('Show VA rays', true),

@@ -87,7 +87,7 @@ export function fitPrice(vp, visibleBars, fallbackTick = 10) {
   }
   if (!Number.isFinite(lo)) return;
   const span = hi - lo || fallbackTick * 6;
-  const pad = span * 0.06;
+  const pad = span * 0.04;
   vp.priceLo = lo - pad;
   vp.priceHi = hi + pad;
 }
