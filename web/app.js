@@ -2241,6 +2241,8 @@ const api = {
     } else if (name === 'recenterWindows') {
       const n = recenterWindows();
       if (!n) alert('No windows are open.');
+    } else if (name === 'indicators') {
+      openIndicatorPicker(api);
     } else if (name === 'about') {
       alert(
         'liquiditycharts\n\n'

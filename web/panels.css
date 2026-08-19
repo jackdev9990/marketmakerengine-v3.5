@@ -1,0 +1,122 @@
+/* Panels this half added: the indicator picker, the per-indicator windows, and the key card.
+ *
+ * Kept in their own file so two people can work on the look at once without fighting over one
+ * stylesheet. Everything reads the same custom properties as the rest of the app, so a theme
+ * change moves these too.
+ */
+
+/* ------------------------------------------------------------ indicator picker */
+
+.pick-root { display: flex; flex-direction: column; height: 100%; gap: 8px; padding: 10px; }
+.pick-search {
+  font: inherit;
+  font-size: var(--t-md);
+  color: var(--ink);
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  padding: 7px 10px;
+}
+.pick-search:focus { border-color: var(--focus); outline: none; }
+.pick-body { display: flex; gap: 10px; flex: 1; min-height: 0; }
+
+.pick-side { flex: 0 0 180px; display: flex; flex-direction: column; gap: 1px; overflow-y: auto; }
+.pick-side-head {
+  color: var(--ink-faint);
+  font-size: var(--t-xs);
+  letter-spacing: .08em;
+  padding: 6px 8px 4px;
+}
+.pick-cat {
+  font: inherit;
+  font-size: var(--t-md);
+  text-align: left;
+  color: var(--ink-dim);
+  background: transparent;
+  border: 0;
+  border-radius: var(--r);
+  padding: 7px 9px;
+  cursor: pointer;
+}
+.pick-cat:hover { background: var(--panel-2); color: var(--ink); }
+.pick-cat.on { background: var(--sel); color: var(--ink); }
+
+.pick-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; }
+.pick-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 8px;
+  border-radius: var(--r);
+  padding: 2px 6px 2px 2px;
+}
+.pick-row:hover { background: var(--panel-2); }
+.pick-main {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  text-align: left;
+  font: inherit;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  padding: 7px 8px;
+  cursor: pointer;
+}
+.pick-name { font-size: var(--t-md); }
+.pick-blurb { font-size: var(--t-xs); color: var(--ink-faint); line-height: 1.4; }
+/* An indicator that is ON says so in words. A coloured dot alone makes the reader guess which
+   state the colour means. */
+.pick-state { font-size: var(--t-xs); color: var(--buy-hi); min-width: 18px; text-align: right; }
+.pick-row.on { background: #16202c22; }
+.pick-row.on .pick-name { color: var(--ink); }
+.pick-gear {
+  font-size: var(--t-md);
+  color: var(--ink-faint);
+  background: transparent;
+  border: 0;
+  padding: 4px 6px;
+  cursor: pointer;
+  border-radius: var(--r);
+}
+.pick-gear:hover { color: var(--ink); background: var(--panel-3); }
+
+/* --------------------------------------------------- per-indicator windows */
+
+.ind-root .set-pane { padding: 4px 12px 12px; overflow-y: auto; }
+
+/* ------------------------------------------------------------- key card */
+
+.keys-root { padding: 12px 14px; overflow-y: auto; height: 100%; }
+.keys-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 10px; }
+.keys-group {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 10px 12px;
+}
+.keys-group h3 {
+  margin: 0 0 8px;
+  font-size: var(--t-xs);
+  letter-spacing: .1em;
+  color: var(--ink-faint);
+  font-weight: 500;
+}
+.keys-row { display: grid; grid-template-columns: 120px 1fr auto; align-items: center; gap: 8px; padding: 3px 0; }
+.keys-combo { display: flex; gap: 3px; align-items: center; flex-wrap: wrap; }
+.keys-label { font-size: var(--t-md); color: var(--ink); }
+.keys-or { font-style: normal; color: var(--ink-faint); font-size: var(--t-xs); margin: 0 2px; }
+.keys-todo { font-size: var(--t-xs); color: var(--ink-faint); }
+.keys-unbound .keys-label { color: var(--ink-faint); }
+.keys-foot { margin-top: 12px; color: var(--ink-faint); font-size: var(--t-xs); }
+kbd {
+  font: var(--t-xs) var(--mono);
+  color: var(--ink);
+  background: var(--panel-3);
+  border: 1px solid var(--line-2);
+  border-bottom-width: 2px;
+  border-radius: 3px;
+  padding: 2px 6px;
+  min-width: 12px;
+  text-align: center;
+}

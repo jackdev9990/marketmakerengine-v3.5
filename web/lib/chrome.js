@@ -53,6 +53,7 @@ export const MENUS = {
     { label: 'Auto-Markers…', dialog: 'markers' },
     { sep: true },
     { label: 'Session Manager…', dialog: 'data' },
+    { label: 'Indicators, metrics and profiles…', action: 'indicators' },
     { label: 'Key Reference Card', action: 'shortcuts' },
     { sep: true },
     { label: 'Delete cached bars and reload', action: 'clearCache', danger: true },
