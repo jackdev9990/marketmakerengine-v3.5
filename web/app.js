@@ -507,11 +507,13 @@ async function loadBars(extraDaysBack = 0) {
   const anchorTs = S.vp.rightTs; // where the eye is, in TIME, before the array changes
   S.bars = Array.isArray(r.bars) ? r.bars : [];
   S.barsSeq++; // invalidates every memo derived from the loaded window
+  S.vpAnchored = false;
   if (anchorTs != null && S.vp.right != null && S.bars.length) {
     // re-derive the index for the remembered time; found or not, the view stays where it LOOKED
     let at = S.bars.length - 1;
     while (at > 0 && S.bars[at].timeStart > anchorTs) at--;
     setRight(at + (S.vp.rightFrac || 0), 'time-anchor');
+    S.vpAnchored = true;
   }
   // the ladder is built from the finest grid AVAILABLE, not the one that answered
   if (r.source && r.source.tick > 0) S.finestTick = r.source.finest || r.source.tick;
@@ -2889,7 +2891,20 @@ async function maybeLoadMore() {
     if (S.bars[i].timeStart >= oldFirstTs) { prepended = i; break; }
   }
   if (prepended > 0) {
-    if (S.vp.right != null) setRight(S.vp.right + prepended, 'history-prepend');
+    /* TWO corrections used to run for one splice, and this is the "scroll far back, let go, and it
+       rewinds in a flash" report.
+     *
+     * loadBars already re-derives the right edge from the timestamp the view was looking at, which
+     * is measured against the NEW array and so has the prepended bars in it. Adding `prepended` on
+     * top shifted the view forward by the whole previous window a second time - which is why it
+     * only appeared once the scroll went far enough to trigger a history load, and why it looked
+     * like a rewind rather than a small jump.
+     *
+     * The time anchor is the better of the two: it is absolute, and it survives the window
+     * changing shape at the live end as well as the old end. The index shift is now the FALLBACK,
+     * for the case where there was no anchor to restore from. The drag origin is a plain index
+     * into the array either way, so it is always shifted. */
+    if (!S.vpAnchored && S.vp.right != null) setRight(S.vp.right + prepended, 'history-prepend');
     if (drag) drag.right += prepended; // an active gesture must not feel the splice either
     clampTraced('app');
   }
