@@ -274,6 +274,17 @@ const cfg = (p) => v(S.settings, p);
 
 /* Theme first, before anything draws. A repaint from one palette to the other on load is the
    kind of flash that makes an application feel like a web page. */
+/* One-shot migration: 'binance-cm' was the shipped OI default before the venue-aware source
+   existed, so every saved install is pinned to Binance and shows a different book than the chart.
+   Move that old default to 'venue' exactly once; someone who re-picks Binance afterwards keeps it. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.oiVenue')) {
+    if (v(S.settings, 'oi.source') === 'binance-cm') setV(S.settings, 'oi.source', 'venue');
+    localStorage.setItem('orderflow.migrated.oiVenue', '1');
+    saveSettings(S.settings);
+  }
+} catch { /* private mode: the default simply stays */ }
+
 applyAppearance(v(S.settings, 'appearance.theme') || loadAppearance(), S.settings);
 applyChromeTheme(v(S.settings, 'appearance.chromeTheme'));
 applyPalette(S.settings.colors.fields);
@@ -1043,7 +1054,13 @@ function draw() {
   const cw = Math.max(1, bw - gap);
   const tick = cfg('chart.tickSize');
   const yOf = (p) => L.price.h - ((p - S.vp.priceLo) / (S.vp.priceHi - S.vp.priceLo)) * L.price.h;
-  const barX = (i) => cplW + i * bw + bw / 2;
+  /* The fractional part of the pan position. range() rounds vp.right to decide WHICH bars are on
+     screen; without carrying the remainder into x, dragging moves in whole-bar steps - the
+     "squares" feel. When the round flips to the next bar, the one-bar index shift and the sign
+     flip of this remainder cancel exactly, so motion stays pixel-continuous across the boundary. */
+  const panFrac = S.vp.right == null ? 0 : S.vp.right - Math.round(S.vp.right);
+  const panOff = panFrac * bw;
+  const barX = (i) => cplW + i * bw + bw / 2 - panOff;
   /* Place a timestamp on the x axis: find its bar, then interpolate inside it. Trades land
      between bar boundaries, and rounding them to the bar centre would stack every print of a
      minute into one column. */
@@ -1061,7 +1078,7 @@ function draw() {
       else hi = m - 1;
     }
     const frac = Math.max(0, Math.min(1, (ms - bars[lo].timeStart) / tfMs));
-    return cplW + lo * bw + frac * bw;
+    return cplW + lo * bw + frac * bw - panOff;
   };
   const geomBase = { plotW, barsW, yOf, barX, barW: bw, tick, clipTop: 0, clipBottom: L.price.h, xOfTime };
 
@@ -1293,7 +1310,7 @@ function draw() {
     && cellH >= cfg('chart.minClusterPx') && bw >= 5;
   clustersSuppressed = showClusters || !cfg('chart.showMainChart') ? 0 : cellH;
   bars.forEach((b, k) => {
-    const geom = { ...geomBase, x: cplW + k * bw + gap / 2, w: cw, cellH };
+    const geom = { ...geomBase, x: cplW + k * bw + gap / 2 - panOff, w: cw, cellH };
     let marks = null;
     if (showClusters) {
       try { marks = IND.stackedImbalances(b, imbOpts); } catch { marks = null; }
@@ -1454,7 +1471,7 @@ function draw() {
     ctx.strokeStyle = PALETTE.grid;
     ctx.lineWidth = 1;
     for (const t of tt) {
-      const x = Math.round(cplW + t.index * bw) + 0.5;
+      const x = Math.round(cplW + t.index * bw - panOff) + 0.5;
       if (x > cplW + barsW) continue;
       for (const pane of L.list) {
         ctx.beginPath();
@@ -2006,8 +2023,14 @@ function startLive() {
       if (!bar || !Number.isFinite(bar.timeStart)) continue;
       const i = S.bars.findIndex((b) => b.timeStart === bar.timeStart);
       if (i >= 0) {
-        // an archived (pre-today) bar is complete; the live room only holds a partial view of it
-        if (bar.timeStart >= todayStart) S.bars[i] = bar;
+        /* Replace a bar only when the live version carries at least as much volume. The old rule
+           replaced anything from today unconditionally, assuming today-on-disk is always staler
+           than the live room - which stopped being true when the APEP import started writing
+           COMPLETE bars for today. A live room seeded 45 minutes back would overwrite a full bar
+           with its own partial view, leaving a thin seam exactly one bar wide at the handover:
+           the owner's chart read 19.4M volume on that bar, ours read 2.87M. Volume only grows
+           for a fixed window, so more volume is strictly more complete. */
+        if (bar.timeStart >= todayStart && bar.volume >= (S.bars[i].volume || 0)) S.bars[i] = bar;
       } else if (!S.bars.length || bar.timeStart > S.bars[S.bars.length - 1].timeStart) {
         // remember what came from the tape rather than the archive, so the boundary can be drawn
         bar.fromLive = true;
