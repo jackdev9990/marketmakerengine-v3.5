@@ -151,6 +151,11 @@ check('Alt H arms the horizontal line',
   Tools.onKey({ key: 'h', altKey: true }) && Tools.active() === 'hline');
 check('Escape disarms the tool',
   Tools.onKey({ key: 'Escape' }) && Tools.active() === 'cursor');
+/* Alt chords must not be shadowed by their bare letter: R is the rectangle and Alt R is the fixed
+   range profile, exactly as H is the ray and Alt H the horizontal line. */
+check('R arms the rectangle', Tools.onKey({ key: 'r' }) && Tools.active() === 'rect');
+check('Alt R arms the fixed range profile',
+  Tools.onKey({ key: 'r', altKey: true }) && Tools.active() === 'frvp');
 
 /* ------------------------------------------------- fixed range volume profile */
 
