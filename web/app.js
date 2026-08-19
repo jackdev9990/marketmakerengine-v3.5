@@ -819,16 +819,20 @@ function stopTape() {
   }
   tapeRows = [];
   const el = $('tape');
+  const wasVisible = !el.hidden;
   el.hidden = true;
   el.innerHTML = '';
+  if (wasVisible) schedule();   // the canvas just grew; nothing else would repaint it
 }
 
 function startTape() {
   stopTape();
   if (!cfg('tape.show') || S.venue !== 'bybit') return;
   const el = $('tape');
+  const wasHidden = el.hidden;
   el.hidden = false;
   el.style.width = cfg('tape.width') + 'px';
+  if (wasHidden) schedule();    // the canvas just shrank
   el.innerHTML =
     '<div class="tape-head"><span>Price</span><span>Size</span><span>Time</span></div>' +
     '<div class="tape-rows" id="tapeRows"></div>';
@@ -1007,6 +1011,7 @@ addEventListener('keydown', (e) => {
 });
 
 addEventListener('resize', schedule);
+if (typeof ResizeObserver !== 'undefined') new ResizeObserver(schedule).observe(cv);
 
 // while following now, roll the window when UTC crosses midnight rather than silently going stale
 setInterval(() => {
@@ -1213,6 +1218,18 @@ for (const pair of (new URLSearchParams(location.search).get('set') || '').split
 
 tabToState();
 paintTabs();
+/* A thrown error used to leave the chart on "loading" with no explanation, which is the worst
+ * possible failure for a tool someone is trying to trust. Surface it where they are already
+ * looking. */
+addEventListener('error', (e) => {
+  const el = document.getElementById('info');
+  if (el) el.innerHTML = `<span class="neg">error: ${String(e.message || e.error).slice(0, 200)}</span>`;
+});
+addEventListener('unhandledrejection', (e) => {
+  const el = document.getElementById('info');
+  if (el) el.innerHTML = `<span class="neg">error: ${String(e.reason?.message || e.reason).slice(0, 200)}</span>`;
+});
+
 /* ?static=N closes the live connections N seconds after boot, keeping whatever data arrived.
  * Headless capture never reaches network idle while server-sent events are open, so without this
  * a live view cannot be screenshotted at all. */
