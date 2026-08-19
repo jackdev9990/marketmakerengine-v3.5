@@ -1090,6 +1090,15 @@ function draw() {
   ctx.fillStyle = PALETTE.bg;
   ctx.fillRect(0, 0, W, H);
 
+  /* Canvas text state is GLOBAL and survives between frames. One renderer left textBaseline on
+     'top' at the end of a frame and the marker labels of the NEXT frame drew below their boxes -
+     visible only from the second frame on, which is why every still shot of the first paint looked
+     right. Each frame starts from a known state; a renderer that wants something else sets it. */
+  ctx.textBaseline = 'alphabetic';
+  ctx.textAlign = 'left';
+  ctx.setLineDash([]);
+  ctx.globalAlpha = 1;
+
   frames++;
   const nowMs = performance.now();
   if (nowMs - lastFpsAt >= 1000) {
@@ -1606,7 +1615,7 @@ function draw() {
   /* Each marker's price on the axis, in its own colour, below the last-price tag so that one
      always wins the overlap - it is the only number on the axis that changes every tick. */
   for (const t of markerTags) {
-    if (t.y > 0 && t.y < L.price.h) axisTag(ctx, plotW, t.y, full(t.price, t.price >= 1000 ? 0 : 2), PALETTE.panel2, t.colour);
+    if (t.y > 0 && t.y < L.price.h) axisTag(ctx, plotW, t.y, full(t.price, t.price >= 1000 ? 0 : 2), PALETTE.bg, PALETTE.ink, t.colour);
   }
 
   /* ---- last price marker on the axis ---- */
@@ -1735,6 +1744,7 @@ function draw() {
     }
     ctx.setLineDash([]);
     ctx.globalAlpha = 1;
+    ctx.textBaseline = 'alphabetic';   // never leave a text mode set for the next renderer
   }
 
   drawPaneChrome(L.list, barsW);
@@ -1990,7 +2000,7 @@ function drawBarTimer(plotW, L) {
  *
  * Sized from the font rather than a fixed 16px, so raising the axis font size grows the tag with
  * it instead of clipping the digits. */
-function axisTag(ctx, plotW, y, text, bg, fg) {
+function axisTag(ctx, plotW, y, text, bg, fg, border) {
   const size = cfg('grid.priceAxisFontSize') || 10;
   const h = Math.max(15, Math.round(size * 1.6));
   const w = axisWidth() - 3;
@@ -1999,6 +2009,15 @@ function axisTag(ctx, plotW, y, text, bg, fg) {
   ctx.font = `${size}px ${fontStack(cfg('chart.font'))}`;
   ctx.fillStyle = bg;
   ctx.fillRect(plotW + 1, top, w, h);
+  /* A level's tag is a dark box with a 1px border in the level's colour and WHITE text - measured
+     off the reference, where only the last-price tag is a solid colour fill. Colouring the text
+     instead of the border makes a row of tags read as a list of coloured words; the border reads
+     as the same object as the line it belongs to. */
+  if (border) {
+    ctx.strokeStyle = border;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(plotW + 1.5, top + 0.5, w - 1, h - 1);
+  }
 
   ctx.fillStyle = fg;
   ctx.textAlign = 'left';

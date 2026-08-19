@@ -194,7 +194,11 @@ export function defaults() {
         rows: {
           kind: 'rows',
           label: 'Rows',
-          value: ['Volume', 'Delta', 'CVD'],
+          /* The four the reference's own strip runs, read off a live install: volume, the bar's
+             delta, and how far each side got inside the bar. CVD is one click away and lives in
+             its own pane anyway; the delta extremes are the two that cannot be read off any other
+             pane on the screen. */
+          value: ['Volume', 'Delta', 'Delta Max', 'Delta Min'],
           options: FPBS_ROW_TYPES,
         },
       },

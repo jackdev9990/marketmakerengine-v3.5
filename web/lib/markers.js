@@ -61,6 +61,7 @@ export function drawMarkers(ctx, levels, geom, cfg) {
 
   ctx.font = `${cfg.fontSize}px ${font}`;
   ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';   // the box is positioned off the baseline; do not inherit
   const tagged = [];
   for (const s of shown) {
     if (!s.P.labels && !s.P.prices) continue;
@@ -97,7 +98,9 @@ export function drawMarkers(ctx, levels, geom, cfg) {
       ctx.fill();
       ctx.stroke();
     }
-    ctx.fillStyle = colour;
+    /* White text in a bordered box, coloured text in a bare one. The reference only colours the
+       glyphs when there is no border to carry the colour. */
+    ctx.fillStyle = bordered ? PALETTE.ink : colour;
     ctx.fillText(label, x, y);
     tagged.push({ price: s.price, y: s.y, colour });
   }
