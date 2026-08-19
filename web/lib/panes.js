@@ -446,3 +446,155 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
 }
 
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+
+/* ------------------------------------------------------- big trades pane */
+
+/* Bucket the big prints into the bars they landed in.
+ *
+ * Trades carry a timestamp, bars carry a start - so a print belongs to the last bar that started
+ * at or before it. Walking both in order is O(n+m) rather than a lookup per trade, which matters
+ * because a busy day is tens of thousands of prints against a few hundred bars. */
+function bucketBigTrades(bars, trades, minUsd) {
+  const buy = new Array(bars.length).fill(0);
+  const sell = new Array(bars.length).fill(0);
+  const hi = new Array(bars.length).fill(NaN);
+  const lo = new Array(bars.length).fill(NaN);
+  if (!bars.length || !trades || !trades.length) return { buy, sell, hi, lo };
+
+  const sorted = [...trades].sort((a, b) => a.t - b.t);
+  let i = 0;
+  for (const t of sorted) {
+    if (!t || !Number.isFinite(t.t) || (t.usd || 0) < minUsd) continue;
+    while (i < bars.length - 1 && bars[i + 1].timeStart <= t.t) i++;
+    if (t.t < bars[i].timeStart) continue; // before the window entirely
+    if (t.side === 'buy') buy[i] += t.usd;
+    else sell[i] += t.usd;
+    if (Number.isFinite(t.p)) {
+      hi[i] = Number.isFinite(hi[i]) ? Math.max(hi[i], t.p) : t.p;
+      lo[i] = Number.isFinite(lo[i]) ? Math.min(lo[i], t.p) : t.p;
+    }
+  }
+  return { buy, sell, hi, lo };
+}
+
+/**
+ * The big trades pane: notional per bar as a histogram, a running total, or the price span the
+ * big prints covered. `trades` is the already-merged list for the chosen source.
+ */
+export function drawBigPane(ctx, pane, bars, geom, cfg, trades) {
+  const { plotW, barX, barW } = geom;
+  const headerEnd = paneFrame(ctx, pane, plotW, `Big Trades - ${cfg.mode}`, cfg.scope);
+
+  const { buy, sell, hi, lo } = bucketBigTrades(bars, trades, cfg.minUsd);
+  const any = buy.some(Boolean) || sell.some(Boolean);
+  if (!any) {
+    ctx.fillStyle = PALETTE.inkFaint;
+    ctx.font = `10px ${PALETTE.mono}`;
+    ctx.textAlign = 'left';
+    ctx.fillText('no big trades in this window', headerEnd, pane.y + 12);
+    return;
+  }
+
+  const inner = { y: pane.y + 16, h: Math.max(10, pane.h - 20) };
+  const buyCol = cfg.buyColor || PALETTE.buyHi;
+  const sellCol = cfg.sellColor || PALETTE.sellHi;
+
+  if (cfg.mode === 'Range') {
+    /* The price span the big prints covered inside each bar. Where they landed is a different
+       question from how much they were, and a range answers it without a second pane. */
+    const vals = [...hi, ...lo].filter(Number.isFinite);
+    if (!vals.length) return;
+    const top = Math.max(...vals);
+    const bot = Math.min(...vals);
+    const span = top - bot || 1;
+    const y = (p) => inner.y + inner.h - ((p - bot) / span) * inner.h;
+    for (let i = 0; i < bars.length; i++) {
+      if (!Number.isFinite(hi[i])) continue;
+      const w = Math.max(1, barW * 0.5);
+      ctx.fillStyle = buy[i] >= sell[i] ? buyCol : sellCol;
+      ctx.globalAlpha = 0.8;
+      ctx.fillRect(barX(i) - w / 2, y(hi[i]), w, Math.max(1, y(lo[i]) - y(hi[i])));
+    }
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = PALETTE.inkFaint;
+    ctx.font = `10px ${PALETTE.mono}`;
+    ctx.fillText(short(top), plotW + 6, inner.y + 9);
+    ctx.fillText(short(bot), plotW + 6, inner.y + inner.h - 1);
+    return;
+  }
+
+  if (cfg.mode === 'Cumulative') {
+    /* A running total: the slope is the direction big money is leaning, which the per-bar bars
+       cannot show because each one starts again from zero. */
+    const net = [];
+    let run = 0;
+    for (let i = 0; i < bars.length; i++) {
+      run += buy[i] - sell[i];
+      net.push(run);
+    }
+    const top = Math.max(...net, 0);
+    const bot = Math.min(...net, 0);
+    const span = top - bot || 1;
+    const y = (v) => inner.y + inner.h - ((v - bot) / span) * inner.h;
+    ctx.strokeStyle = net[net.length - 1] >= 0 ? buyCol : sellCol;
+    ctx.lineWidth = cfg.lineWidth || 2;
+    ctx.beginPath();
+    net.forEach((v, i) => (i ? ctx.lineTo(barX(i), y(v)) : ctx.moveTo(barX(i), y(v))));
+    ctx.stroke();
+    // the zero line, so the sign is readable without reading the axis
+    ctx.strokeStyle = PALETTE.line;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, Math.round(y(0)) + 0.5);
+    ctx.lineTo(plotW, Math.round(y(0)) + 0.5);
+    ctx.stroke();
+    ctx.fillStyle = PALETTE.inkFaint;
+    ctx.font = `10px ${PALETTE.mono}`;
+    ctx.fillText(short(top), plotW + 6, inner.y + 9);
+    ctx.fillText(short(bot), plotW + 6, inner.y + inner.h - 1);
+    return;
+  }
+
+  /* Histogram. Split puts buys above the centre and sells below, which is the only arrangement
+     that lets a bar be read as PRESSURE rather than as a total. */
+  /* Loops, not spreads: these arrays are one entry per VISIBLE BAR, and a spread puts every entry
+     on the call stack. Fine at 26 bars, a RangeError at a few hundred thousand - the same failure
+     that took the whole canvas down when auto markers grouped a year of one-minute bars. */
+  const peak = cfg.splitSides
+    ? Math.max(maxOf(buy), maxOf(sell), 1)
+    : Math.max(maxOf(buy, (b, i) => b + sell[i]), 1);
+  const mid = cfg.splitSides ? inner.y + inner.h / 2 : inner.y + inner.h;
+  const scale = cfg.splitSides ? inner.h / 2 / peak : inner.h / peak;
+  const w = Math.max(1, barW * 0.62);
+
+  for (let i = 0; i < bars.length; i++) {
+    const x = barX(i) - w / 2;
+    if (cfg.splitSides) {
+      if (buy[i]) {
+        ctx.fillStyle = buyCol;
+        ctx.fillRect(x, mid - buy[i] * scale, w, Math.max(1, buy[i] * scale));
+      }
+      if (sell[i]) {
+        ctx.fillStyle = sellCol;
+        ctx.fillRect(x, mid, w, Math.max(1, sell[i] * scale));
+      }
+    } else {
+      const total = buy[i] + sell[i];
+      if (!total) continue;
+      ctx.fillStyle = buy[i] >= sell[i] ? buyCol : sellCol;
+      ctx.fillRect(x, mid - total * scale, w, Math.max(1, total * scale));
+    }
+  }
+
+  if (cfg.splitSides) {
+    ctx.strokeStyle = PALETTE.line;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, Math.round(mid) + 0.5);
+    ctx.lineTo(plotW, Math.round(mid) + 0.5);
+    ctx.stroke();
+  }
+  ctx.fillStyle = PALETTE.inkFaint;
+  ctx.font = `10px ${PALETTE.mono}`;
+  ctx.fillText(short(peak), plotW + 6, inner.y + 9);
+}

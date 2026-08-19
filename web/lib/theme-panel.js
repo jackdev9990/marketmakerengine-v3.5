@@ -10,7 +10,10 @@
  */
 
 import { openWindow, closeWindow } from './window.js';
-import { THEMES, CHROME_THEMES } from './appearance.js';
+import { CHROME_THEMES } from './appearance.js';
+
+/* Which packs are light. Used to keep the chart palette on the same side as the chrome. */
+const LIGHT_CHROME = new Set(['Windows', 'Windows Classic', 'Exo Light', 'Solarized Light', 'Atom One Light']);
 
 const WIN_ID = 'theme';
 
@@ -28,6 +31,15 @@ const el = (tag, cls, text) => {
   return n;
 };
 
+/* Typography, as three named choices rather than a font field. Nobody wants to type a font stack
+ * into a trading terminal; they want the numbers to look like the numbers in the tool they came
+ * from. Each option names what it is FOR, and the chart and the interface move together. */
+const TYPE_SETS = {
+  System: { chart: 'System', blurb: 'Segoe UI throughout. What the rest of the desktop uses.' },
+  Mono: { chart: 'Monospace', blurb: 'Every digit the same width, so columns line up.' },
+  Condensed: { chart: 'Condensed', blurb: 'Narrow figures. More numbers per cell.' },
+};
+
 /**
  * @param {object} api { get(path), set(path, value), apply() }
  */
@@ -39,6 +51,7 @@ export function openThemePanel(api) {
   const quick = el('div', 'th-quick');
   for (const [name, preset] of Object.entries(PRESETS)) {
     const b = el('button', 'th-preset', name);
+    b.dataset.preset = name;
     b.addEventListener('click', () => {
       api.set('appearance.theme', preset.theme);
       api.set('appearance.chromeTheme', preset.chrome);
@@ -50,33 +63,53 @@ export function openThemePanel(api) {
   body.appendChild(quick);
 
   const split = el('div', 'th-split');
-  const chartCol = el('div', 'th-col');
+  const typeCol = el('div', 'th-col');
   const chromeCol = el('div', 'th-col');
-  split.append(chartCol, chromeCol);
+  split.append(typeCol, chromeCol);
   body.appendChild(split);
 
   function paint() {
     const cur = now();
-    for (const [col, head, options, path, value] of [
-      [chartCol, 'Chart', THEMES, 'appearance.theme', cur.theme],
-      [chromeCol, 'Application', Object.keys(CHROME_THEMES), 'appearance.chromeTheme', cur.chrome],
-    ]) {
-      col.innerHTML = '';
-      col.appendChild(el('div', 'th-head', head));
-      const list = el('div', 'th-list');
-      for (const name of options) {
-        const b = el('button', 'th-item' + (name === value ? ' on' : ''), name);
-        b.addEventListener('click', () => {
-          api.set(path, name);
-          api.apply();
-          paint();
-        });
-        list.appendChild(b);
-      }
-      col.appendChild(list);
+    const font = api.get('chart.font');
+
+    typeCol.innerHTML = '';
+    typeCol.appendChild(el('div', 'th-head', 'Typography'));
+    const typeList = el('div', 'th-list');
+    for (const [name, set] of Object.entries(TYPE_SETS)) {
+      const b = el('button', 'th-item' + (set.chart === font ? ' on' : ''));
+      b.appendChild(el('span', 'th-item-name', name));
+      b.appendChild(el('span', 'th-item-blurb', set.blurb));
+      b.addEventListener('click', () => {
+        api.set('chart.font', set.chart);
+        api.apply();
+        paint();
+      });
+      typeList.appendChild(b);
     }
+    typeCol.appendChild(typeList);
+
+    /* The full chrome list stays, one level down: the two presets cover the choice people make,
+       and the nineteen packs are for the day someone wants Nord. */
+    chromeCol.innerHTML = '';
+    chromeCol.appendChild(el('div', 'th-head', 'More themes'));
+    const list = el('div', 'th-list');
+    for (const name of Object.keys(CHROME_THEMES)) {
+      const b = el('button', 'th-item' + (name === cur.chrome ? ' on' : ''), name);
+      b.addEventListener('click', () => {
+        api.set('appearance.chromeTheme', name);
+        /* A chrome pack decides light or dark on its own, so the chart palette has to follow it or
+           the two disagree - a dark chart in light chrome is the exact mismatch the presets exist
+           to prevent. */
+        api.set('appearance.theme', LIGHT_CHROME.has(name) ? 'Win32' : 'Familiar');
+        api.apply();
+        paint();
+      });
+      list.appendChild(b);
+    }
+    chromeCol.appendChild(list);
+
     for (const b of quick.children) {
-      const p = PRESETS[b.textContent];
+      const p = PRESETS[b.dataset.preset];
       b.classList.toggle('on', p.theme === cur.theme && p.chrome === cur.chrome);
     }
   }

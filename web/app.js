@@ -2826,7 +2826,19 @@ cv.addEventListener('wheel', (e) => {
   if (horizontal || e.shiftKey) {
     const d = horizontal ? e.deltaX : e.deltaY;
     if (d) {
-      pan(S.vp, S.bars.length, Math.sign(d) * Math.max(1, Math.round(S.vp.count / 12)));
+      /* Pan by the distance actually scrolled, converted through the bar width - the same
+       * arithmetic the drag uses, so a swipe and a drag move the chart by the same amount.
+       *
+       * It used to step a FIXED count/12 bars per event and ignore the magnitude entirely. A
+       * trackpad swipe fires dozens of events, so one flick moved hundreds of bars: going back
+       * that is merely fast, because there is always more history, but going FORWARD it slams
+       * into the live edge in two events and the clamp yanks it back - which is exactly what
+       * "I scroll right and it resets" describes, and why only that direction showed it.
+       *
+       * deltaMode: 0 is pixels, 1 is lines, 2 is pages. A mouse wheel reports lines. */
+      const px = e.deltaMode === 1 ? d * 16 : e.deltaMode === 2 ? d * plotW : d;
+      const bw = Math.max(0.5, barWidth(S.vp, plotGeom().width, S.bars.length));
+      pan(S.vp, S.bars.length, px / bw);
       schedule();
     }
     return;

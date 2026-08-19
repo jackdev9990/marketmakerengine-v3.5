@@ -404,6 +404,8 @@ export function defaults() {
         oiDown: color('OI Color Down', '#d8483c'),
         rektLong: color('Rekt long', '#c2382f'),
         rektShort: color('Rekt short', '#21924f'),
+        btPaneBuy: color('Big trades pane, buy', '#35c46f'),
+        btPaneSell: color('Big trades pane, sell', '#e85449'),
         sessionMarker: color('Session marker', '#5a5a61'),
         dayMarker: color('Day marker', '#7a7a82'),
       },
@@ -427,6 +429,28 @@ export function defaults() {
         thinFraction: num('Exhaustion: thin vs typical level', 0.35, 0.02, 1, 0.01),
         trendBars: num('Exhaustion: bars of run required', 3, 2, 50, 1),
         markSize: num('Marker size', 7, 3, 30, 1),
+      },
+    },
+
+    btPane: {
+      title: 'Big Trades pane',
+      fields: {
+        show: bool('Show big trades pane', false),
+        mode: pick('Mode', 'Histogram', ['Histogram', 'Cumulative', 'Range'],
+          'Histogram plots buy and sell notional per bar. Cumulative runs a total, so the slope '
+          + 'is the direction big money is leaning. Range shows the price span the big prints '
+          + 'covered inside each bar.'),
+        scope: pick('Data scope', 'Visible range', ['Session', 'Visible range', 'Full data'],
+          'What a cumulative total accumulates over. The same choice the CVD pane offers, and it '
+          + 'matters for the same reason: a running total means nothing without an origin.'),
+        source: pick('Source', 'Both', ['Limit', 'Market', 'Both'],
+          'Limit is a single large fill against a resting order. Market is several fills swept '
+          + 'by one aggressive order.'),
+        splitSides: bool('Split buy and sell', true,
+          'Buys above the line, sells below. Off stacks them as one total.'),
+        height: num('Pane height', 90, 30, 400, 5),
+        minUsd: num('Minimum notional', 100000, 0, 1e9, 10000),
+        lineWidth: num('Line width', 2, 1, 6, 1),
       },
     },
 
