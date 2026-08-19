@@ -12,7 +12,7 @@
  * cannot drift apart unnoticed.
  */
 
-import { saveSettings, resetSettings } from './settings.js';
+import { saveSettings, resetSettings, defaults } from './settings.js';
 import { TABS, PAGES, GROUP_TO_PAGE } from './settings-layout.js';
 import { openWindow, closeWindow } from './window.js';
 
@@ -77,6 +77,13 @@ function buildControl(path, S, commit) {
       });
       input.appendChild(b);
     }
+  } else if (field.kind === 'text') {
+    // label prefixes: POC:, TPOs:, ST, PH. Short, so the input is sized to what it holds.
+    input = el('input', 'txt');
+    input.type = 'text';
+    input.value = field.value;
+    input.size = 8;
+    input.addEventListener('change', () => commit(g, k, input.value));
   } else if (field.kind === 'color') {
     input = el('span', 'swatchwrap');
     const sw = el('input', 'swatch');
@@ -95,7 +102,7 @@ function buildControl(path, S, commit) {
   return { input, field };
 }
 
-function renderPage(page, S, commit) {
+function renderPage(page, S, commit, ctx, onAction) {
   const body = el('div', 'set-page');
 
   for (const spec of page.rows) {
@@ -106,6 +113,30 @@ function renderPage(page, S, commit) {
     }
     if (spec && spec.head) {
       body.appendChild(el('div', 'set-head', spec.head));
+      continue;
+    }
+
+    // read-only block: session ranges and the like, which the reference prints as fixed text
+    if (spec && spec.info) {
+      body.appendChild(el('pre', 'set-info', spec.info));
+      continue;
+    }
+
+    // the live data-source header the reference shows above a source page
+    if (spec && spec.infoSource) {
+      const d = (ctx && ctx.dataSource) || {};
+      const box = el('div', 'set-source');
+      box.innerHTML =
+        `<b>${d.symbol || '-'}</b> <span>${d.venue || ''}</span>` +
+        `<pre class="set-info">Tick: ${d.tick ?? '-'} , 1 Contract = ${d.contract ?? 1}</pre>`;
+      body.appendChild(box);
+      continue;
+    }
+
+    if (spec && spec.button) {
+      const b = el('button', 'btn ghost set-btn', spec.button);
+      b.addEventListener('click', () => onAction(spec.action));
+      body.appendChild(b);
       continue;
     }
 
@@ -167,6 +198,25 @@ function paint(api) {
     api.apply();
   };
 
+  /* Buttons a panel can carry: the reference has a "Manage Sessions" button and per-group
+     "Reset to defaults" links, and both do something here. */
+  const onAction = (action) => {
+    if (action === 'manageSessions') {
+      state = { tab: 'chart', page: 'session' };
+      paint(api);
+      return;
+    }
+    if (action && action.startsWith('resetGroup:')) {
+      const id = action.slice('resetGroup:'.length);
+      const fresh = defaults()[id];
+      if (!fresh) return;
+      for (const [k, f] of Object.entries(fresh.fields)) if (S[id].fields[k]) S[id].fields[k].value = f.value;
+      saveSettings(S);
+      api.apply();
+      paint(api);
+    }
+  };
+
   const root = el('div', 'set-root');
 
   /* --- top tab strip --- */
@@ -199,7 +249,7 @@ function paint(api) {
   const crumb = el('div', 'set-crumb');
   crumb.innerHTML = `<span>${tabLabel}</span><i>›</i><b>${page ? page.label : ''}</b>`;
   pane.appendChild(crumb);
-  pane.appendChild(page ? renderPage(page, S, commit) : el('div', 'muted pad', 'no pages'));
+  pane.appendChild(page ? renderPage(page, S, commit, api, onAction) : el('div', 'muted pad', 'no pages'));
 
   const split = el('div', 'set-split');
   split.append(nav, pane);

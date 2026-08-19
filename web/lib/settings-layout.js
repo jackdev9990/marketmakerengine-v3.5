@@ -13,6 +13,8 @@
  *   { head: 'text' }                  a red/emphasised heading line
  */
 
+import { EXO_PAGES } from './settings-exo.js';
+
 export const TABS = [
   { id: 'chart', label: 'Chart Settings' },
   { id: 'cpl', label: 'CPL' },
@@ -203,43 +205,9 @@ export const PAGES = {
     { id: 'cplVaPoc', label: 'VA, POC', rows: ['profile.showPoc', 'profile.showVaRays', 'va.vaPerc'] },
   ],
 
-  cpr: [
-    { id: 'cprData', label: 'CPR Data Source', star: true, rows: [
-      'profile.show', 'profile.source',
-      { note: 'Live DOM builds the right-hand profile from the resting order book instead of traded volume.' },
-      'profile.domRangeTicks', 'profile.domAccumulate',
-    ] },
-    { id: 'cprSettings', label: 'CPR Settings', rows: [
-      'profile.mode', 'profile.widthPct', 'profile.showValues', 'profile.flipSide',
-    ] },
-    { id: 'cprVaPoc', label: 'VA, POC', rows: ['profile.showPoc', 'profile.showVaRays'] },
-  ],
-
-  big: [
-    { id: 'bigMain', label: 'Big Trades', rows: [
-      'tape.show', 'tape.minSize', 'tape.highlightLarge', 'tape.rows', 'tape.width', 'tape.showTime',
-    ] },
-  ],
-
-  markers: [
-    { id: 'markersMain', label: 'Markers', rows: [
-      'markers.show', 'markers.showLabels', 'markers.showPrices', 'markers.extendLeft', 'markers.dailyTick',
-    ] },
-    { id: 'markersDay', label: 'Day', rows: [
-      'markers.dayOpen', 'markers.dayHigh', 'markers.dayLow', 'markers.dayPoc', 'markers.dayVah', 'markers.dayVal',
-    ] },
-    { id: 'markersPeriods', label: 'Previous / Week', rows: ['markers.prevDay', 'markers.week', 'markers.prevWeek'] },
-  ],
-
-  tpo: [
-    { id: 'tpoMain', label: 'TPO Settings', rows: [
-      'tpo.show', 'tpo.periodMinutes', 'tpo.splitBy', 'tpo.vaPerc', 'tpo.widthMultiplier',
-    ] },
-    { id: 'tpoDisplay', label: 'Display', rows: [
-      'tpo.showLetters', 'tpo.minBarHeightForLetters', 'tpo.showInitialBalance', 'tpo.ibCandles',
-      'tpo.showSinglePrints', 'tpo.showPoorHighLow',
-    ] },
-  ],
+  /* CPR, Big Trades, Auto-Markers and TPO are declared in settings-exo.js alongside their own
+     fields - 32 panels, 390 rows - so this file and that one could be written at the same time. */
+  ...EXO_PAGES,
 };
 
 /** Which tab a legacy group id belongs to, so old openSettings('va') calls still land somewhere. */
@@ -251,12 +219,12 @@ export const GROUP_TO_PAGE = {
   oi: ['chart', 'aggr'],
   nlns: ['chart', 'aggr'],
   vwap: ['chart', 'chart'],
-  profile: ['cpr', 'cprData'],
-  tpo: ['tpo', 'tpoMain'],
-  markers: ['markers', 'markersMain'],
+  profile: ['cpl', 'cplSettings'],
+  tpo: ['tpo', 'tpoSettings'],
+  markers: ['markers', 'mrkSettings'],
   grid: ['chart', 'axis'],
   data: ['chart', 'dataSource'],
-  tape: ['big', 'bigMain'],
+  tape: ['big', 'btTape'],
   colors: ['chart', 'cluster'],
   volume: ['chart', 'volume'],
   rekt: ['chart', 'rekt'],

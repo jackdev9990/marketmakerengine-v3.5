@@ -10,6 +10,8 @@
  * Defaults marked OWNER were read 1:1 from the owner's install (reference/EXO-SETTINGS-ACTUAL.md).
  */
 
+import { exoGroups } from './settings-exo.js';
+
 export const CLUSTER_MODES = [
   'Void',
   'Volume Profile',
@@ -257,14 +259,7 @@ export function defaults() {
         show: bool('Show TPO', false),
         periodMinutes: num('Period (minutes)', 30, 1, 1440, 1),
         splitBy: pick('Split by', 'Session', ['Session', 'UTC+00', 'Week', 'Month']),
-        vaPerc: num('TPO VA %', 70, 1, 100, 1, 'OWNER: TPO_VAPerc = 70, separate from footprint VA'),
-        showLetters: bool('Show letters', true),
-        minBarHeightForLetters: num('Min bar height to show letters', 6, 1, 100, 1),
-        showInitialBalance: bool('Show initial balance', true),
-        ibCandles: num('No. of first candles for IB', 2, 1, 48, 1),
-        showSinglePrints: bool('Show single prints', true),
-        showPoorHighLow: bool('Show poor high / low', true),
-        widthMultiplier: num('Width multiplier', 1, 1, 10, 1),
+        vaPerc: num('TPO VA %', 68, 1, 100, 1, 'OWNER: 68, separate from the footprint VA'),
       },
     },
 
@@ -272,19 +267,6 @@ export function defaults() {
       title: 'Auto-Markers',
       fields: {
         show: bool('Show markers', false),
-        dayOpen: bool('Day open (dOpen)', true),
-        dayHigh: bool('Day high (dHigh)', true),
-        dayLow: bool('Day low (dLow)', true),
-        dayPoc: bool('Day POC (dPOC)', true),
-        dayVah: bool('Day VAH (dVAH)', true),
-        dayVal: bool('Day VAL (dVAL)', true),
-        prevDay: bool('Previous day', true),
-        week: bool('Week levels', true),
-        prevWeek: bool('Previous week (pw)', true),
-        extendLeft: bool('Extend left', false),
-        showLabels: bool('Show labels', true),
-        showPrices: bool('Show prices', true),
-        dailyTick: num('Daily tick multiplier', 1, 1, 100, 1),
         sessionLabelFontSize: num('Session label font size', 10, 8, 16, 1),
         utcDayLabel: bool('UTC day label + marker', true),
         dashStyle: pick('Marker dash style', 'Dashed 4x4', ['Solid', 'Dashed 4x4', 'Dashed 6x6', 'Dashed 10x6']),
@@ -394,6 +376,11 @@ export function defaults() {
         excludeLargerOrEqual: blockedNum('Exclude trades >=', 0, 'Requires a re-aggregation pass'),
       },
     },
+
+    /* TPO, CPR, Big Trades and Auto-Markers: 582 fields across 32 panels, built alongside this
+       file rather than inside it so both halves of the settings work could land without
+       colliding. Same shape, same storage, same audit. */
+    ...exoGroups(),
   };
 }
 

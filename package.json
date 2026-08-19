@@ -1,9 +1,9 @@
 {
-  "name": "orderflow-mobile",
+  "name": "liquiditycharts",
   "version": "0.0.1",
   "private": true,
   "type": "module",
-  "description": "Mobile-first order-flow viewer (footprint + OI + CVD) for Bybit inverse BTCUSD. Greenfield TypeScript rebuild, architecture inspired by Exocharts.",
+  "description": "Free public orderflow charting: footprint clusters, CVD, open interest and liquidity, over a local multi-venue trade archive with a live tape.",
   "engines": {
     "node": ">=20"
   },
