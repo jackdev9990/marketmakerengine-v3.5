@@ -13,6 +13,7 @@ import {
   drawStacks, drawSideProfile, drawVwap, drawLevels, drawTpo, drawVaLines, nakedPocs, drawNakedPocs,
 } from './lib/draw.js';
 import { drawDBars, drawOi, drawNlNs, drawFpbs } from './lib/panes.js';
+import * as Tools from './lib/tools.js';
 import { loadTabs, saveTabs, renderTabs } from './lib/tabs.js';
 import { renderToggles, renderRail, renderStatus, renderStatusBar, wireMenuBar } from './lib/chrome.js';
 import {
@@ -76,6 +77,7 @@ const S = {
   finestTick: 0,
   historyDone: false,
   oiMeta: null,
+  toolGeom: null,
   paneHover: null,
   navHover: null,
   srcLabel: '',
@@ -99,6 +101,7 @@ function tabToState() {
   S.market = t.market;
   S.followNow = t.followNow !== false;
   S.finestTick = 0; // re-learned from the next response; symbols have different base grids
+  Tools.loadFor(`${S.venue}:${S.symbol}`); // a level on BTC means nothing on ETH
   S.date = S.followNow ? todayUtc() : t.date;
   setV(S.settings, 'chart.timeframe', t.timeframe);
   setV(S.settings, 'chart.tickSize', t.tick);
@@ -727,6 +730,45 @@ function draw() {
   };
   const geomBase = { plotW, barsW, yOf, barX, barW: bw, tick, clipTop: 0, clipBottom: L.price.h, xOfTime };
 
+  /* Drawings need a mapping that works OUTSIDE the loaded range and can be inverted.
+   *
+   * xOfTime above returns NaN off-window on purpose, so a stray print cannot be stacked against
+   * the edge as a cluster that never happened. A trend line is the opposite case: its far anchor
+   * is routinely off-screen and the line still has to leave the pane at the right angle. So this
+   * pair extrapolates at the timeframe's own spacing beyond the first and last bar, and searches
+   * within it - which keeps drawings honest across the gaps that do exist in the archive. */
+  const toolGeom = {
+    plotW: barsW,
+    priceH: L.price.h,
+    yOf,
+    priceOfY: (py) => S.vp.priceLo + ((L.price.h - py) / L.price.h) * (S.vp.priceHi - S.vp.priceLo),
+    xOfTime: (ms) => {
+      if (!bars.length) return 0;
+      const first = bars[0].timeStart;
+      const last = bars[bars.length - 1].timeStart;
+      if (ms < first) return ((ms - first) / tfMs) * bw;
+      if (ms > last) return (bars.length - 1) * bw + ((ms - last) / tfMs) * bw;
+      let lo = 0;
+      let hi = bars.length - 1;
+      while (lo < hi) {
+        const m = (lo + hi + 1) >> 1;
+        if (bars[m].timeStart <= ms) lo = m;
+        else hi = m - 1;
+      }
+      return lo * bw + Math.max(0, Math.min(1, (ms - bars[lo].timeStart) / tfMs)) * bw;
+    },
+    timeOfX: (x) => {
+      if (!bars.length) return Date.now();
+      const i = x / bw;
+      const idx = Math.floor(i);
+      const frac = i - idx;
+      if (idx < 0) return bars[0].timeStart + i * tfMs;
+      if (idx >= bars.length) return bars[bars.length - 1].timeStart + (i - (bars.length - 1)) * tfMs;
+      return bars[idx].timeStart + frac * tfMs;
+    },
+  };
+  S.toolGeom = toolGeom;
+
   /* ---- grid + price axis ---- */
   ctx.font = `${cfg('grid.priceAxisFontSize')}px ${fontStack(cfg('chart.font'))}`;
   const ticks = niceTicks(S.vp.priceLo, S.vp.priceHi, Math.max(4, Math.round(L.price.h / 56)));
@@ -764,6 +806,7 @@ function draw() {
       symbol: S.symbol, plotW, barsW, priceH: L.price.h,
       yOf, priceLo: S.vp.priceLo, priceHi: S.vp.priceHi,
       edgePad, atLiveEdge, liveDay: S.date === todayUtc(),
+      xOfTime,
       liq: {
         show: true, step: cfg('liq.step'),
         rangePct: cfg('liq.rangePct') / 100, opacity: cfg('liq.opacity') / 100,
@@ -1112,6 +1155,8 @@ function draw() {
     }
   }
 
+  Tools.render(ctx, toolGeom);
+
   if (cfg('chart.showTimer')) drawBarTimer(plotW, L);
 
   if (cfg('grid.showMemoryUsage') && performance.memory) {
@@ -1221,6 +1266,13 @@ const chromeApi = {
     paintChrome();
   },
   openSettings: (group) => openSettingsDialog(group, api),
+  tools: () => Tools.TOOLS,
+  activeTool: () => Tools.active(),
+  setTool(id) {
+    Tools.setActive(id);
+    paintChrome();
+    schedule();
+  },
   action: (name) => api.action(name),
   venues: () => {
     const names = [...new Set(S.catalogue.map((c) => c.venue))];
@@ -1556,6 +1608,20 @@ cv.addEventListener('pointerdown', (e) => {
   }
   const r = cv.getBoundingClientRect();
   const x = e.clientX - r.left;
+  const yInPlot = e.clientY - r.top;
+
+  /* Drawings get first refusal on a click inside the price pane. They consume it when a tool is
+   * armed or something was grabbed, and decline otherwise, which leaves panning exactly as it
+   * was when no tool is in use. */
+  if (S.toolGeom && x <= cv.clientWidth - axisWidth() && yInPlot <= S.toolGeom.priceH) {
+    if (Tools.pointerDown(x, yInPlot, S.toolGeom, e)) {
+      cv.setPointerCapture(e.pointerId);
+      chrome();
+      schedule();
+      return;
+    }
+  }
+
   if (x > cv.clientWidth - axisWidth()) {
     scaleDrag = { y: e.clientY, lo: S.vp.priceLo, hi: S.vp.priceHi };
   } else {
@@ -1611,6 +1677,12 @@ cv.addEventListener('pointermove', (e) => {
     return;
   }
 
+  /* Tool drags and the rubber-band preview take priority over hover chrome. */
+  if (S.toolGeom && Tools.pointerMove(x, y, S.toolGeom)) {
+    schedule();
+    if (Tools.active() !== 'cursor') { cv.style.cursor = 'crosshair'; return; }
+  }
+
   const nav = navHitAt(x, y);
   const nextNav = nav ? nav.id : null;
   if (nextNav !== S.navHover) { S.navHover = nextNav; schedule(); }
@@ -1641,6 +1713,7 @@ cv.addEventListener('pointermove', (e) => {
 });
 
 const endDrag = (e) => {
+  if (Tools.pointerUp()) schedule();
   if (e && pointers.has(e.pointerId)) pointers.delete(e.pointerId);
   if (pointers.size < 2) pinch = null;
   const wasDragging = !!drag;
@@ -1710,6 +1783,9 @@ cv.addEventListener('dblclick', (e) => {
 
 addEventListener('keydown', (e) => {
   if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
+  /* Alt-chords, Delete and Escape belong to the drawing layer. It reports whether it used the
+   * key, so a bare 'v' still toggles zoom-to-cursor while Alt-V arms the vertical line. */
+  if (Tools.onKey(e)) { e.preventDefault(); chrome(); schedule(); return; }
   const k = e.key.toLowerCase();
   if (k === 'z') { S.autofit = true; S.vp.manualScale = false; loadBars(); }
   else if (k === 'x') { S.vp.manualScale = false; draw(); }

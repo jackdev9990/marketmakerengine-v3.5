@@ -1,8 +1,10 @@
 /* Resolve every import in the client against the exports the target actually has.
  * A missing named export is a blank chart at runtime with one line in the console, so it is worth
  * catching before the browser does. */
-import { readFileSync, existsSync, readdirSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { readFileSync, existsSync, readdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { dirname, resolve, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('../web/', import.meta.url));
@@ -29,21 +31,27 @@ const exportsOf = (src) => {
 let bad = 0;
 
 /* A syntax error is a harder failure than a bad import: the module never evaluates, so every
- * importer dies with it. Importing under Node surfaces it - these modules touch `document` at
- * import time, so a ReferenceError means the file parsed fine and only the DOM is missing, while
- * a SyntaxError is a genuinely broken file. */
+ * importer dies with it.
+ *
+ * Checked by spawning `node --check` on a copy with an .mjs extension, NOT by importing. These
+ * modules touch document and window at import time, so importing them throws for reasons that
+ * have nothing to do with whether they parse, and a half-evaluated graph left in the loader made
+ * later files report errors they did not have. Parsing is the question being asked, so parsing is
+ * all that is done. */
+const tmp = mkdtempSync(join(tmpdir(), 'ofm-parse-'));
 for (const f of files) {
   const p = resolve(ROOT, f);
   if (!existsSync(p)) continue;
-  try {
-    await import(pathToFileURL(p).href);
-  } catch (err) {
-    if (err instanceof SyntaxError) {
-      console.log(`${f}: SYNTAX ERROR - ${err.message}`);
-      bad++;
-    }
+  const copy = join(tmp, f.replace(/[\/]/g, '_').replace(/\.js$/, '.mjs'));
+  writeFileSync(copy, readFileSync(p));
+  const r = spawnSync(process.execPath, ['--check', copy], { encoding: 'utf8' });
+  if (r.status !== 0) {
+    const line = (r.stderr || '').split('\n').find((l) => /Error/.test(l)) || 'parse failed';
+    console.log(`${f}: SYNTAX ERROR - ${line.trim()}`);
+    bad++;
   }
 }
+rmSync(tmp, { recursive: true, force: true });
 
 for (const f of files) {
   const p = resolve(ROOT, f);

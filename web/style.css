@@ -228,6 +228,53 @@ input[type="number"] { font-variant-numeric: tabular-nums; font-family: var(--mo
   border-left-color: #6d6d75;
 }
 
+/* Drawing tools sit above the plugin toggles; the rule keeps two different kinds of control from
+   reading as one list. A tool ARMS the pointer, a plugin toggles something on the chart. */
+.rail button.tool {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 0 5px 2px;
+  color: var(--ink-faint);
+}
+.rail button.tool:hover { color: var(--ink); background: var(--panel-2); }
+.rail button.tool.on {
+  color: var(--ink);
+  background: var(--sel);
+  border-left-color: #6d6d75;
+}
+.rail-sep {
+  height: 1px;
+  margin: 5px 5px 5px 4px;
+  background: var(--line);
+  flex: 0 0 auto;
+}
+
+/* Rail tooltip. The native title attribute takes a second to appear and cannot put the shortcut
+   on its own line, and a tool palette is exactly where someone is hunting for a shortcut. */
+.railtip {
+  position: fixed;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 8px;
+  background: #1b1b1e;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 6px 18px rgba(0, 0, 0, .4);
+  color: var(--ink);
+  font-size: var(--t-sm);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.railtip b {
+  color: var(--ink-faint);
+  font-weight: 400;
+  font-family: var(--mono);
+  font-size: var(--t-xs);
+}
+
 /* indicator toggles in the toolbar */
 .toggles { display: inline-flex; gap: 0; flex: 0 0 auto; }
 .toggles button {

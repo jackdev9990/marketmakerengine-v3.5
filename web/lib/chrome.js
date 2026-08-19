@@ -99,15 +99,88 @@ export function renderToggles(host, api) {
   }
 }
 
+/* Tool glyphs as inline SVG paths in a 16x16 box. Drawn rather than typed for the same reason the
+ * pane gear is: the symbol fonts render these at wildly inconsistent weights and some ship them as
+ * colour emoji, which puts a cartoon in a monochrome rail. */
+const ICONS = {
+  cursor: 'M3 2l9 7-4 .6 2.2 4.2-1.6.9L6.4 10.5 3.6 13z',
+  cross: 'M8 1v14M1 8h14',
+  trend: 'M2 13L14 4M2 13a1.4 1.4 0 100-2.8A1.4 1.4 0 002 13zM14 5.4a1.4 1.4 0 100-2.8 1.4 1.4 0 000 2.8z',
+  ray: 'M2 12l12-7M2 12a1.3 1.3 0 100-2.6A1.3 1.3 0 002 12zM12.5 6.2L14.6 5l-1-2',
+  hline: 'M1 8h14M4.6 8a1.3 1.3 0 102.6 0 1.3 1.3 0 00-2.6 0z',
+  vline: 'M8 1v14M8 4.6a1.3 1.3 0 100 2.6 1.3 1.3 0 000-2.6z',
+  rect: 'M2.5 3.5h11v9h-11z',
+  fib: 'M2 3h12M2 6h12M2 9.5h12M2 13h12',
+  measure: 'M2 11l12 0M2 11V7M14 11V7M6.5 4.5h3M8 4.5v6.5',
+  text: 'M3 3h10M8 3v10M6 13h4',
+};
+
+function icon(name) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 16 16');
+  svg.setAttribute('width', '15');
+  svg.setAttribute('height', '15');
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('d', ICONS[name] || ICONS.cursor);
+  path.setAttribute('fill', name === 'cursor' ? 'currentColor' : 'none');
+  path.setAttribute('stroke', name === 'cursor' ? 'none' : 'currentColor');
+  path.setAttribute('stroke-width', '1.2');
+  path.setAttribute('stroke-linecap', 'round');
+  svg.appendChild(path);
+  return svg;
+}
+
+/* A tooltip that follows the rail rather than the OS title attribute: the native one takes a
+ * second to appear and cannot show the shortcut on its own line, and a tool palette is exactly
+ * where someone is hunting for a shortcut. */
+let tipEl = null;
+
+function showTip(anchor, title, key) {
+  hideTip();
+  tipEl = el('div', 'railtip');
+  tipEl.innerHTML = `<span>${title}</span>` + (key ? `<b>${key}</b>` : '');
+  document.body.appendChild(tipEl);
+  const r = anchor.getBoundingClientRect();
+  const t = tipEl.getBoundingClientRect();
+  tipEl.style.left = r.right + 6 + 'px';
+  tipEl.style.top = Math.min(r.top + (r.height - t.height) / 2, innerHeight - t.height - 4) + 'px';
+}
+
+function hideTip() {
+  if (tipEl) {
+    tipEl.remove();
+    tipEl = null;
+  }
+}
+
 export function renderRail(host, api) {
   host.innerHTML = '';
+  hideTip();
+
+  /* Drawing tools first, then the plugin toggles, separated by a rule - the same split the
+   * reference uses. The two halves behave differently: a tool ARMS the pointer, a plugin toggles
+   * something on the chart, and mixing them without a divider makes the rail unreadable. */
+  for (const t of api.tools()) {
+    const b = el('button', 'tool' + (api.activeTool() === t.id ? ' on' : ''));
+    b.appendChild(icon(t.icon));
+    b.addEventListener('click', () => api.setTool(t.id));
+    b.addEventListener('mouseenter', () => showTip(b, t.title, t.key));
+    b.addEventListener('mouseleave', hideTip);
+    host.appendChild(b);
+  }
+
+  host.appendChild(el('div', 'rail-sep'));
+
   for (const item of RAIL) {
     const b = el('button', api.get(item.path) ? 'on' : '', item.label);
-    b.title = `${item.title} — click to toggle, right-click for settings`;
     b.addEventListener('click', () => api.toggle(item.path));
+    b.addEventListener('mouseenter', () => showTip(b, item.title, 'right-click: settings'));
+    b.addEventListener('mouseleave', hideTip);
     b.addEventListener('contextmenu', (e) => {
       e.preventDefault();
       e.stopPropagation();
+      hideTip();
       api.openSettings(item.group);
     });
     host.appendChild(b);
