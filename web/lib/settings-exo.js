@@ -1252,6 +1252,7 @@ export const EXO_PAGES = {
 
 /** Deep links: #settings/tpoPoor opens the panel that owns that group, not just the tab. */
 export const EXO_GROUP_TO_PAGE = {
+  cpl: ['cpl', 'cplData'],
   tpoSet: ['tpo', 'tpoSettings'],
   tpoBlocks: ['tpo', 'tpoBlocks'],
   tpoSess: ['tpo', 'tpoSession'],

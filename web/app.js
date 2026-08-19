@@ -2105,7 +2105,10 @@ cv.addEventListener('pointerdown', (e) => {
         saveSettings(S.settings);
         api.apply();
       } else if (hit.type === 'settings') {
-        openSettingsDialog(group, api);
+        /* The gear on a pane opens THAT indicator's own window, which is the whole point of it.
+           Calling the generic dialog here is how the CVD, OI and footprint-statistics settings
+           stayed unreachable: the windows existed, but every route a hand would try led past them. */
+        api.openSettings(group);
       } else if (hit.type === 'up') {
         movePane(hit.id, -1);
       } else if (hit.type === 'down') {
