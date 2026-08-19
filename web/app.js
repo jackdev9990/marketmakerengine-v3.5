@@ -91,6 +91,7 @@ const S = {
   historyDone: false,
   oiMeta: null,
   toolGeom: null,
+  barParam: 0,
   paneHover: null,
   navHover: null,
   srcLabel: '',
@@ -392,6 +393,12 @@ async function loadBars(extraDaysBack = 0) {
     symbol: S.symbol, venue: S.venue, tf: tfMinutes(), tick: cfg('chart.tickSize'),
     from, to: S.date,
   });
+  /* Non-time bars are built server side from the 1m grid, so the timeframe becomes irrelevant and
+   * the threshold takes over. Sent only when in use, so the ordinary request is unchanged. */
+  if (cfg('chart.barType') !== 'Time') {
+    q.set('type', cfg('chart.barType').toLowerCase());
+    q.set('param', String(cfg('chart.barParam') || 0));
+  }
   const r = await fetch('/api/bars?' + q).then((x) => x.json()).catch((e) => ({ error: String(e) }));
   if (seq !== loadSeq) return; // a newer request superseded this one
   S.loading = false;
@@ -404,6 +411,7 @@ async function loadBars(extraDaysBack = 0) {
   S.bars = r.bars;
   // the ladder is built from the finest grid AVAILABLE, not the one that answered
   if (r.source && r.source.tick > 0) S.finestTick = r.source.finest || r.source.tick;
+  if (r.source && r.source.barParam) S.barParam = r.source.barParam;
   S.srcLabel = r.source
     ? `source $${r.source.tick}/${r.source.tfMinutes}m${r.source.stitched ? ' stitched ' + r.source.stitched.join(' + ') : ''}`
     : '';
@@ -1234,6 +1242,15 @@ function draw() {
      THIS pixel row rather than somewhere near it. The band lights up across the full width and the
      cursor is already ns-resize, so the affordance and the hit area agree - a highlight narrower
      than the grab zone teaches the wrong target. */
+  /* Each pane paints its OWN ground first. Without this the panes are transparent: the canvas is
+     cleared once, the price pane draws over the whole width, and anything that reaches past its
+     clip - a grid line, a level, an overlay - shows through what should be a separate instrument.
+     A pane you can see the chart through does not read as a pane. */
+  for (const pane of L.list) {
+    ctx.fillStyle = PALETTE.bg;
+    ctx.fillRect(0, pane.y, plotW, pane.h);
+  }
+
   for (const pane of L.list) {
     const hot = S.paneHover && S.paneHover.type === 'resize' && S.paneHover.id === pane.id;
     const y = Math.round(pane.y);
@@ -1575,7 +1592,11 @@ function paintChrome() {
 function chrome() {
   $('symBtn').textContent = S.symbol;
   $('venueBtn').textContent = `${S.venue}${S.market ? ' · ' + S.market : ''}`;
-  $('tfBtn').textContent = cfg('chart.timeframe');
+  /* When a non-time bar type is running, the timeframe is not what decides a bar - saying "15m"
+   * there would be a lie. Show the type and its threshold instead. */
+  $('tfBtn').textContent = cfg('chart.barType') === 'Time'
+    ? cfg('chart.timeframe')
+    : `${cfg('chart.barType')} ${S.barParam || cfg('chart.barParam') || 'auto'}`;
   /* Show the multiplier, and put the resulting row height on the tooltip. When the stored grid
    * cannot deliver the requested row the readout shows what is really being drawn, not what was
    * asked for - a label that lies about the aggregate is worse than a coarse chart. */
@@ -1950,7 +1971,13 @@ cv.addEventListener('pointerdown', (e) => {
     scaleDrag = { y: e.clientY, lo: S.vp.priceLo, hi: S.vp.priceHi };
   } else {
     const view = slice(S.vp, S.bars);
-    drag = { x: e.clientX, right: view.to };
+    drag = {
+      x: e.clientX,
+      y: e.clientY,
+      right: view.to,
+      lo: S.vp.priceLo,
+      hi: S.vp.priceHi,
+    };
   }
   cv.setPointerCapture(e.pointerId);
   cv.style.cursor = 'grabbing';
@@ -1993,10 +2020,31 @@ cv.addEventListener('pointermove', (e) => {
     return;
   }
   if (drag) {
+    /* Drag the CHART, not just the time axis.
+     *
+     * Panning only horizontally is the single thing that makes a chart feel stuck: price runs off
+     * the top or bottom and the only way back is the auto-scale button. Dragging moves the price
+     * window with the pointer, exactly as it moves the time window - grab the chart, put it where
+     * you want it.
+     *
+     * Vertical movement takes the price scale off auto, because a scale that re-fits itself the
+     * instant it is moved cannot be moved at all. The auto-scale control and double-clicking the
+     * price axis both put it back. */
     const bw = barWidth(S.vp, cv.clientWidth - axisWidth(), S.bars.length);
-    const shift = (drag.x - e.clientX) / bw;
-    S.vp.right = drag.right + shift;
+    S.vp.right = drag.right + (drag.x - e.clientX) / bw;
     clamp(S.vp, S.bars.length);
+
+    const dy = e.clientY - drag.y;
+    if (dy !== 0) {
+      const plotH = Math.max(1, S.toolGeom ? S.toolGeom.priceH : cv.clientHeight);
+      const span = drag.hi - drag.lo;
+      // dragging DOWN should bring higher prices into view, so the content follows the hand
+      const shiftPrice = (dy / plotH) * span;
+      S.vp.priceLo = drag.lo + shiftPrice;
+      S.vp.priceHi = drag.hi + shiftPrice;
+      S.vp.manualScale = true;
+    }
+
     schedule(); // history extension waits for pointerup so the gesture never hitches on a fetch
     return;
   }
@@ -2235,7 +2283,39 @@ const api = {
    * which day is on screen rather than assume today. */
   chartDate: () => S.date,
   action(name) {
-    if (name === 'workspaces') {
+    if (name === 'panUp' || name === 'panDown') {
+      /* A tenth of the visible span per press: enough to see it move, small enough to aim. */
+      const span = S.vp.priceHi - S.vp.priceLo;
+      const step = span * 0.1 * (name === 'panUp' ? 1 : -1);
+      S.vp.priceLo += step;
+      S.vp.priceHi += step;
+      S.vp.manualScale = true;
+      schedule();
+    } else if (name === 'lockPrice') {
+      S.vp.manualScale = !S.vp.manualScale;
+      schedule();
+    } else if (name === 'lockLast') {
+      S.vp.right = S.vp.right == null ? Math.max(0, S.bars.length - 1) : null;
+      schedule();
+    } else if (name === 'replayHere') {
+      const at = S.hover != null ? S.hover : S.bars.length - 1;
+      Replay.start(at + 1, () => { chrome(); schedule(); });
+      S.autofit = true;
+    } else if (name === 'replayExit') {
+      Replay.exit();
+      S.autofit = true;
+      schedule();
+    } else if (name === 'replayPlay') {
+      Replay.toggle(S.bars.length);
+    } else if (name === 'replayStep') {
+      Replay.step(1, S.bars.length);
+    } else if (name === 'replayBack') {
+      Replay.step(-1, S.bars.length);
+    } else if (name === 'replaySpeed') {
+      Replay.cycleSpeed(S.bars.length);
+    } else if (name === 'templates') {
+      openTemplates(api, 'chart');
+    } else if (name === 'workspaces') {
       openWorkspaces();
     } else if (name === 'recenterWindows') {
       const n = recenterWindows();

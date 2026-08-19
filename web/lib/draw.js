@@ -95,6 +95,8 @@ export function applyPalette(fields) {
   set('vwap', 'vwap');
   set('cvd', 'cvd');
   set('oi', 'oi');
+  set('oiUp', 'oiUp');
+  set('oiDown', 'oiDown');
   set('rektLong', 'rektLong');
   set('rektShort', 'rektShort');
   set('sessionMarker', 'sessionMarker');

@@ -110,7 +110,13 @@ export function defaults() {
         textMode: pick('Cluster text', 'Bid-Ask', TEXT_MODES, 'OWNER: textType'),
         tickSize: num('Tick size', 1, 0.0001, 100000, 0.0001, 'Row height in quote currency. The toolbar shows it as a multiple of the instrument tick: 1.00 on a 0.1 tick reads as Tick x 10.'),
         timeframe: pick('Timeframe', '15m', TIMEFRAMES.map((t) => t.label)),
-        barWidthMode: pick('Bar width calculation', 'Adaptive', ['Adaptive', 'Current rotation', 'Fixed volume']),
+
+        barType: pick('Bar type', 'Time', ['Time', 'Range', 'Volume', 'Tick', 'Delta', 'Renko'],
+          'Non-time bars are merged from 1m bars, so each is AT LEAST the threshold rather than '
+          + 'exactly it. Exact non-time bars need the raw tape at query time.'),
+        barParam: num('Bar threshold (0 = auto)', 0, 0, 1e9, 1,
+          'Price distance for Range and Renko, volume for Volume, trade count for Tick, delta '
+          + 'size for Delta. Zero picks a value from the data.'),        barWidthMode: pick('Bar width calculation', 'Adaptive', ['Adaptive', 'Current rotation', 'Fixed volume']),
         barWidthSensitivity: num('Bar width sensitivity', 3, 1, 20, 1, 'Higher = less sensitive'),
         fastMode: bool('Fast mode', true, 'Drops cluster text when bars get dense'),
         fastModeRatio: num('Fast mode ratio', 40, 5, 200, 5),
@@ -210,7 +216,7 @@ export function defaults() {
         show: bool('Show open interest', true),
         source: pick('Source', 'binance-cm', ['binance-cm', 'binance-um'], 'Bybit publishes no OI archive'),
         textType: pick('Text', 'None', ['None', 'OI Close', 'OI Delta', 'OI Delta %']),
-        candles: bool('Draw as candles', false),
+        candles: bool('Draw as candles', true, 'OWNER: on'),
         height: num('Indicator height', 110, 30, 300, 5),
         zigZag: bool('Zig-Zag', false),
         zigZagMinPct: num('ZigZag leg minimum %', 0.5, 0.01, 100, 0.01),
@@ -333,6 +339,8 @@ export function defaults() {
         vwap: color('VWAP', '#7f93ad'),
         cvd: color('CVD line', '#c99a3c'),
         oi: color('Open interest', '#5b8299'),
+        oiUp: color('OI Color Up', '#3f7fd4'),
+        oiDown: color('OI Color Down', '#d8483c'),
         rektLong: color('Rekt long', '#c2382f'),
         rektShort: color('Rekt short', '#21924f'),
         sessionMarker: color('Session marker', '#5a5a61'),

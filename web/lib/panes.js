@@ -178,7 +178,11 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars) {
     const x = barX(i);
     if (!cfg.candles) continue;
     const up = o.close >= o.open;
-    const col = up ? PALETTE.buy : PALETTE.sell;
+    /* Open interest is not buy and sell. Rising OI is new positions being opened, falling OI is
+       positions being closed, on either side - so it gets its OWN pair (blue up, red down, as the
+       reference draws it) rather than borrowing the bid-ask colours and implying a direction the
+       number does not carry. */
+    const col = up ? PALETTE.oiUp : PALETTE.oiDown;
     {
       ctx.strokeStyle = col;
       ctx.lineWidth = 1;
