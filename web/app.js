@@ -575,11 +575,26 @@ function layout(H) {
   const panes = [];
   let used = 0;
   const add = (id, h, label) => { panes.push({ id, h, label }); used += h; };
+  /* A pane with nothing to draw collapses to its header.
+   *
+   * Open interest and net longs/shorts both need an OI series, and there is none for most
+   * instruments - Bybit publishes no OI archive, so only the Binance-sourced symbols have one.
+   * Reserving their full height anyway left a tall empty band above the time axis that reads as a
+   * gap you can see the background through, which is exactly what it is.
+   *
+   * Collapsed rather than hidden: the header still says why it is empty, so a pane that is on and
+   * has no data is distinguishable from one that is off. Silently removing it would leave the
+   * toggle lit with nothing on screen. */
+  const HEADER_ONLY = 18;
+  const haveOi = S.oi.some(Boolean);
   const HEIGHT = {
     dbars: () => cfg('dbars.height'),
-    oi: () => cfg('oi.height'),
-    nlns: () => cfg('nlns.height'),
-    fpbs: () => cfg('fpbs.rowHeight') * cfg('fpbs.rows').length + 2,
+    oi: () => (haveOi ? cfg('oi.height') : HEADER_ONLY),
+    nlns: () => (haveOi ? cfg('nlns.height') : HEADER_ONLY),
+    fpbs: () => {
+      const rows = cfg('fpbs.rows').length;
+      return rows ? cfg('fpbs.rowHeight') * rows + 2 : HEADER_ONLY;
+    },
   };
   const LABEL = { dbars: 'DBars', oi: 'OI', nlns: 'NL / NS', fpbs: 'FPBS' };
   for (const id of paneOrder()) {
@@ -2347,7 +2362,9 @@ addEventListener('message', (e) => {
   if (m.t === 'focus') { document.body.classList.add('has-focus'); return; }
   if (m.t === 'blur') { document.body.classList.remove('has-focus'); closeMenus(); return; }
   if (m.t !== 'action' || typeof m.name !== 'string') return;
-  if (m.name.startsWith('settings:')) openSettingsDialog(m.name.slice(9), api);
+  /* Through api.openSettings, not straight to the generic dialog: the menu bar lives in the shell
+     and everything it asks for arrives here, so this is the route MOST settings actually take. */
+  if (m.name.startsWith('settings:')) api.openSettings(m.name.slice(9));
   else api.action(m.name);
 });
 
