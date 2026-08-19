@@ -1,0 +1,157 @@
+/* The period window: three columns and an options panel.
+ *
+ * Its own stylesheet, and linked last, because .pp-* is currently defined twice - once in
+ * windows.css and again in panel.css - by a restyle running in a parallel session. Rather than
+ * edit either and collide, this sheet states what the layout needs and lets the two of them keep
+ * owning the look of a row.
+ */
+
+.pp-root { display: flex; flex-direction: column; height: 100%; padding: 0; overflow: hidden; }
+
+.pp-body { display: flex; flex: 1 1 auto; min-height: 0; }
+
+/* The three lists take the space they need and the options panel takes the rest, rather than the
+   other way round: a list of dates that has to scroll to show "7 days" is a worse failure than an
+   options panel that wraps. */
+.pp-cols { display: flex; flex: 1 1 auto; min-width: 0; min-height: 0; }
+
+.pp-col {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-width: 108px;
+  min-height: 0;
+  overflow: hidden;          /* the LIST scrolls, not the column: the heading has to stay put */
+  padding: 0;
+  border-right: 1px solid var(--line);
+}
+
+.pp-head {
+  flex: 0 0 auto;
+  padding: 9px 10px 6px;
+  color: var(--ink-faint);
+  font-size: var(--t-xs);
+  letter-spacing: .06em;
+}
+
+.pp-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 4px 8px;
+}
+
+/* A leading check mark rather than a filled row, as the reference marks its current choice. The
+   column is reserved whether or not the row is the chosen one, so nothing shifts sideways when
+   the selection moves - the single most distracting thing a list of options can do. */
+.pp-item { display: flex; align-items: center; gap: 6px; width: 100%; }
+.pp-tick {
+  flex: 0 0 auto;
+  width: 10px;
+  color: var(--ink);
+  font-size: var(--t-xs);
+}
+.pp-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.pp-add { padding: 6px 6px 0; }
+.pp-custom { width: 100%; }
+
+.pp-note {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 8px 10px 10px;
+  border-top: 1px solid var(--line);
+  color: var(--ink-faint);
+  font-size: var(--t-xs);
+  font-style: italic;
+  line-height: 1.5;
+}
+
+/* ------------------------------------------------------- the options panel */
+
+.pp-opts {
+  flex: 0 0 282px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 12px;
+  background: var(--panel);
+}
+
+.pp-orow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+  padding: 2px 0;
+  color: var(--ink-dim);
+  font-size: var(--t-sm);
+  cursor: pointer;
+}
+.pp-orow:hover { color: var(--ink); }
+
+/* A row that cannot act is dimmed and says why on hover, rather than being left out. These are
+   aggregation-time decisions against an already-aggregated grid; omitting them would read as a
+   missing feature instead of a stated boundary. */
+.pp-orow.off { opacity: .45; cursor: default; }
+.pp-orow.off:hover { color: var(--ink-dim); }
+
+.pp-otext { flex: 1 1 auto; min-width: 0; }
+
+.pp-osel,
+.pp-onum {
+  flex: 0 0 auto;
+  max-width: 148px;
+  height: 22px;
+  padding: 0 5px;
+  border: 1px solid var(--line-2);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--ink);
+  font: var(--t-xs) var(--mono);
+}
+.pp-onum { width: 92px; text-align: right; }
+.pp-osel:hover:not(:disabled),
+.pp-onum:hover:not(:disabled) { border-color: #4d4d57; }
+.pp-osel:focus,
+.pp-onum:focus { outline: none; border-color: var(--focus); }
+.pp-osel:disabled,
+.pp-onum:disabled { opacity: .5; }
+
+.pp-orow input[type="checkbox"] { flex: 0 0 auto; margin: 0; }
+
+.pp-osep { height: 1px; margin: 7px 0; background: var(--line); }
+
+/* The instrument's own numbers. "Range 40" means nothing until you know a tick is 0.1. */
+.pp-instr {
+  margin-top: auto;
+  padding-top: 12px;
+  color: var(--ink-faint);
+  font: var(--t-xs) var(--mono);
+  font-style: italic;
+  text-align: right;
+}
+
+/* -------------------------------------------------------------- the footer */
+
+.pp-foot { display: flex; align-items: center; gap: 8px; width: 100%; }
+.pp-spacer { flex: 1 1 auto; }
+
+.pp-btn {
+  height: 26px;
+  padding: 0 13px;
+  border: 1px solid var(--line-2);
+  border-radius: 4px;
+  background: var(--panel-2);
+  color: var(--ink-dim);
+  font: var(--t-sm) var(--ui);
+  cursor: pointer;
+}
+.pp-btn:hover { color: var(--ink); border-color: #4d4d57; background: var(--panel-3); }
+
+/* One commit, named for what it does: every choice in this window invalidates the loaded data. */
+.pp-apply { background: var(--ink); border-color: var(--ink); color: #0f0f11; }
+.pp-apply:hover { background: #fff; border-color: #fff; color: #0f0f11; }

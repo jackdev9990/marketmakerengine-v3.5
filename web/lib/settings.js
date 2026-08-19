@@ -538,6 +538,11 @@ export function defaults() {
         aggregateVenues: dis('Aggregate venues', false,
           'Not yet wired: needs simultaneous ingest of several venues into one grid'),
         chartTimezone: pick('Chart time zone', 'UTC', ['UTC', 'Local']),
+        lookBackDays: num('Look back (days)', 0, 0, 1825, 1,
+          'How many days of archive a load asks for. Zero sizes it from the timeframe so the bar '
+          + 'count lands in the useful range, which is the right default; an explicit value is '
+          + 'for when you know you want a quarter of history and do not want to discover the '
+          + 'window one scroll at a time.'),
         live: bool('Live updates', true,
           'Streams the forming bar from the exchange when the selected date is today (Bybit only)'),
         syntheticVolume: bool('Use synthetic volume', false,

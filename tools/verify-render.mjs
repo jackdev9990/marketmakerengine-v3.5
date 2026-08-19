@@ -10,7 +10,7 @@ import {
   drawClusters, drawClusterText, drawCandle, drawPoc, drawVaLines, drawSideProfile, drawVwap,
   drawLevels, drawTpo, drawNakedPocs, nakedPocs, shadeBasis,
 } from '../web/lib/draw.js';
-import { drawDBars, drawOi, drawNetSide, drawFpbs } from '../web/lib/panes.js';
+import { drawDBars, drawOi, drawNetSide, drawFpbs, drawBigPane } from '../web/lib/panes.js';
 import { CLUSTER_MODES, CANDLE_MODES, TEXT_MODES } from '../web/lib/settings.js';
 import * as FB from '../web/lib/fallbacks.js';
 
@@ -36,6 +36,16 @@ function stubCtx() {
     moveTo: (...a) => fin(...a),
     lineTo: (...a) => fin(...a),
     setLineDash: () => {},
+    /* save/restore are part of the 2D context every renderer is entitled to use, and a stub that
+       omits them fails code that is correct in a browser. They are no-ops here rather than a real
+       stack: nothing in this harness asserts on state RESTORATION, only that the calls exist and
+       the coordinates that reach the canvas are finite. */
+    save: () => {},
+    restore: () => {},
+    clip: () => {},
+    rect: (...a) => fin(...a),
+    arc: (x, y, r, ...a) => fin(x, y, r),
+    createLinearGradient: () => ({ addColorStop: () => {} }),
     measureText: () => ({ width: 20 }),
   };
   return c;
@@ -145,8 +155,54 @@ for (const textType of ['None', 'OI Close', 'OI Delta', 'OI Delta %']) {
 }
 check('oi:candles', (ctx) => drawOi(ctx, pane, bars, paneGeom,
   { source: 'binance-cm', candles: true, textType: 'None' }, oi));
-check('nl', (ctx) => drawNetSide(ctx, pane, bars, paneGeom, { fillOpacity: 40 }, oi, 'long'));
-check('ns', (ctx) => drawNetSide(ctx, pane, bars, paneGeom, { fillOpacity: 40 }, oi, 'short'));
+/* The base fixture rises monotonically in both price and open interest, so every bar reads as new
+ * longs and the NS pane draws nothing at all - it was passing with four canvas operations, which
+ * is a frame and a label. An oscillating series puts flow on BOTH sides, which is the only way the
+ * short path is actually covered. */
+const oiWave = bars.map((b, i) => {
+  const v = 1e6 + Math.round(Math.sin(i / 3) * 4000) + i * 10;
+  return { ts: b.timeStart, open: v - 3, high: v + 20, low: v - 20, close: v };
+});
+const waveBars = bars.map((b, i) => (i % 3 === 1
+  ? { ...b, open: b.close + 30, close: b.open - 30 }   // some bars must fall, or nothing closes
+  : b));
+
+for (const side of ['long', 'short']) {
+  const id = side === 'long' ? 'nl' : 'ns';
+  check(`${id}:histogram`, (ctx) => drawNetSide(ctx, pane, waveBars, widePaneGeom,
+    { fillOpacity: 40, histogram: true, textType: `${id.toUpperCase()} Delta`, zeroLine: true,
+      showLastValue: true, shortNumbers: true, zigZag: true, zigZagMinPct: 0.5 }, oiWave, side));
+  for (const scope of ['Session', 'Visible range', 'Full data']) {
+    check(`${id}:cumulative/${scope}`, (ctx) => drawNetSide(ctx, pane, waveBars, widePaneGeom,
+      { fillOpacity: 40, histogram: false, scope, textType: `${id.toUpperCase()} Close`,
+        showLastValue: true, zeroLine: true, zigZag: true, zigZagMinPct: 0.5 }, oiWave, side));
+  }
+  check(`${id}:oi-percent`, (ctx) => drawNetSide(ctx, pane, waveBars, widePaneGeom,
+    { fillOpacity: 40, histogram: true, textType: `${id.toUpperCase()} Delta % from OI`,
+      fullHeight: true, shortNumbers: false, openColor: '#35c46f', exitColor: '#989ba3' },
+    oiWave, side));
+  // no open interest at all is the common case on most instruments, and must say so, not throw
+  check(`${id}:no-oi`, (ctx) => drawNetSide(ctx, pane, bars, paneGeom,
+    { fillOpacity: 40 }, bars.map(() => null), side));
+}
+
+/* The big trades pane, over all three modes and both split states. */
+const bigTrades = bars.flatMap((b, i) => (i % 2 ? [] : [
+  { t: b.timeStart + 1000, p: b.close, q: 1, usd: 250_000 + i * 1000, side: i % 4 ? 'buy' : 'sell' },
+  { t: b.timeStart + 5000, p: b.low, q: 1, usd: 180_000, side: 'sell' },
+]));
+for (const mode of ['Histogram', 'Cumulative', 'Range']) {
+  check(`btPane:${mode}`, (ctx) => drawBigPane(ctx, pane, bars, widePaneGeom,
+    { mode, scope: 'Visible range', source: 'Both', splitSides: true, minUsd: 100_000,
+      lineWidth: 2, buyColor: '#35c46f', sellColor: '#e85449' }, bigTrades));
+}
+check('btPane:stacked', (ctx) => drawBigPane(ctx, pane, bars, widePaneGeom,
+  { mode: 'Histogram', scope: 'Session', source: 'Limit', splitSides: false, minUsd: 100_000 },
+  bigTrades));
+// a threshold nothing clears must say so rather than divide by an empty peak
+check('btPane:empty', (ctx) => drawBigPane(ctx, pane, bars, widePaneGeom,
+  { mode: 'Histogram', scope: 'Visible range', source: 'Both', splitSides: true, minUsd: 1e12 },
+  bigTrades));
 check('fpbs', (ctx) => drawFpbs(ctx, pane, bars, paneGeom,
   { rows: ['Volume', 'Delta', 'CVD', 'POC', 'High-Low', 'Time', 'Trades'], colorGradeSteps: 20,
     colorGradeStopPct: 90, showTitleBackground: true }));
