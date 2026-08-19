@@ -45,7 +45,13 @@
   --sel: #26262b;
   --focus: #9aa0a6;
 
-  --ui: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  /* Segoe UI Variable is the current native Windows face and the reason the chrome reads as part
+     of the OS rather than as a web page; the rest of the stack covers everything else. */
+  --ui: "Segoe UI Variable Text", "Segoe UI", -apple-system, system-ui, Roboto,
+        "Helvetica Neue", Arial, sans-serif;
+  /* Display cut, for the few places set larger than body text. */
+  --ui-display: "Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI",
+        -apple-system, system-ui, sans-serif;
   --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
 
   /* three sizes, no more */
@@ -93,6 +99,7 @@ html, body {
   background: var(--bg);
   color: var(--ink);
   font: var(--t-md)/1.5 var(--ui);
+  font-synthesis-weight: none;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overscroll-behavior: none;
@@ -125,7 +132,9 @@ body {
 .set-page,
 .symlist { user-select: text; }
 
-/* every digit on screen lines up in its column */
+/* Every figure lines up in its column - through TABULAR FIGURES in the UI face, not by switching
+   to a fixed-width one. A monospace price list reads as a code listing; a tabular sans reads as a
+   chart, and the columns are just as straight. */
 .info b,
 .stat b,
 .sb b,
@@ -133,7 +142,20 @@ body {
 .tape-row,
 .s-days,
 .s-range,
-input[type="number"] { font-variant-numeric: tabular-nums; font-family: var(--mono); }
+.im-abbrev,
+.tpl-meta,
+.ot-where,
+.ip-sym,
+.ip-meta,
+input[type="number"] {
+  font-family: var(--ui);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "lnum" 1;
+}
+
+/* The hex field stays monospace: it is a CODE, not a quantity, and the fixed width is what makes
+   a mistyped digit visible. */
+.cf-hex { font-family: var(--mono); }
 
 /* --------------------------------------------------------------- menu bar */
 
@@ -416,6 +438,8 @@ input[type="number"] { font-variant-numeric: tabular-nums; font-family: var(--mo
 .ctl:hover { color: var(--ink); background: var(--panel-2); }
 .ctl:active { background: #1b2431; }
 .ctl.strong {
+  font-family: var(--ui-display);
+  letter-spacing: -.01em;
   font-weight: 700;
   color: var(--ink);
   font-size: 13px;

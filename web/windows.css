@@ -51,6 +51,8 @@
 .win.focused .win-head { background: #232327; }
 
 .win-title {
+  font-family: var(--ui-display);
+  letter-spacing: -.005em;
   font-size: var(--t-md);
   font-weight: 600;
   letter-spacing: .01em;
@@ -70,7 +72,7 @@
   border: 0;
   background: transparent;
   color: var(--ink-faint);
-  font: var(--t-md)/1 var(--mono);
+  font: var(--t-md)/1 var(--ui);
   cursor: pointer;
   transition: background .09s linear, color .09s linear;
 }
