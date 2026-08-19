@@ -16,18 +16,25 @@ import * as FB from '../web/lib/fallbacks.js';
 
 /** Minimal canvas 2D stub that counts anything that puts pixels on screen. */
 function stubCtx() {
+  const fin = (...args) => {
+    for (const a of args) {
+      if (typeof a === 'number' && !Number.isFinite(a)) {
+        throw new Error('non-finite coordinate reached the canvas: ' + args.join(','));
+      }
+    }
+  };
   const c = {
     ops: 0,
     globalAlpha: 1, fillStyle: '', strokeStyle: '', lineWidth: 1, font: '', textAlign: 'left',
-    fillRect: () => c.ops++,
-    strokeRect: () => c.ops++,
-    fillText: () => c.ops++,
+    fillRect: (...a) => { fin(...a); c.ops++; },
+    strokeRect: (...a) => { fin(...a); c.ops++; },
+    fillText: (t, x, y) => { fin(x, y); c.ops++; },
     stroke: () => c.ops++,
     fill: () => c.ops++,
     beginPath: () => {},
     closePath: () => {},
-    moveTo: () => {},
-    lineTo: () => {},
+    moveTo: (...a) => fin(...a),
+    lineTo: (...a) => fin(...a),
     setLineDash: () => {},
     measureText: () => ({ width: 20 }),
   };
@@ -143,6 +150,25 @@ check('nlns', (ctx) => drawNlNs(ctx, pane, bars, paneGeom,
 check('fpbs', (ctx) => drawFpbs(ctx, pane, bars, paneGeom,
   { rows: ['Volume', 'Delta', 'CVD', 'POC', 'High-Low', 'Time', 'Trades'], colorGradeSteps: 20,
     colorGradeStopPct: 90, showTitleBackground: true }));
+
+// degenerate shapes real data produces: one bar, one cell, zero volume
+const degen = [
+  makeBar(1_700_000_000_000, 64000),
+  { ...makeBar(1_700_000_900_000, 64000), cells: [{ price: 64000, bidVol: 0, askVol: 0, delta: 0, trades: 0 }], volume: 0, totalBid: 0, totalAsk: 0, delta: 0 },
+];
+check('degenerate:clusters', (ctx) => {
+  const basis = shadeBasis(degen, 'Adaptive', 0);
+  for (const b of degen) {
+    drawClusters(ctx, b, { ...geomBase, x: 10, w: 22, cellH: 14 },
+      { clusterMode: 'Delta Ladder Profile', tintSteps: 20, tintStop: 90, showZeroClusters: true }, basis);
+  }
+});
+check('degenerate:vwap-single', (ctx) => drawVwap(ctx, FB.vwap([degen[0]], { tickSize: tick }), [degen[0]], geomBase,
+  { show: true, lineWidth: 2 }));
+check('degenerate:panes', (ctx) => {
+  drawDBars(ctx, pane, degen, paneGeom, { mode: 'CVD', showCvdLine: true, cvdType: 'Full data' }, [0, 0]);
+  drawFpbs(ctx, pane, degen, paneGeom, { rows: ['Volume', 'Delta'], colorGradeSteps: 20, colorGradeStopPct: 90 });
+});
 
 const failures = results.filter((r) => r.ops <= 0 && r.label !== 'cluster:Void' && r.label !== 'candle:None' && r.label !== 'text:None');
 for (const r of results) {

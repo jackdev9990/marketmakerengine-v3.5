@@ -94,7 +94,7 @@ export function defaults() {
         clusterMode: pick('Cluster type', 'Delta Ladder Profile', CLUSTER_MODES, 'OWNER: chartType'),
         candleMode: pick('Candle type', 'Bordered Candle', CANDLE_MODES),
         textMode: pick('Cluster text', 'Bid-Ask', TEXT_MODES, 'OWNER: textType'),
-        tickSize: num('Tick size', 10, 1, 10000, 1, 'Any multiple of the $1 base grid'),
+        tickSize: num('Tick size', 10, 0.0001, 100000, 0.0001, 'Snaps to the finest grid stored for this symbol'),
         timeframe: pick('Timeframe', '15m', TIMEFRAMES.map((t) => t.label)),
         barWidthMode: pick('Bar width calculation', 'Adaptive', ['Adaptive', 'Current rotation', 'Fixed volume']),
         barWidthSensitivity: num('Bar width sensitivity', 3, 1, 20, 1, 'Higher = less sensitive'),

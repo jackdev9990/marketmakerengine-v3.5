@@ -21,7 +21,8 @@
     "catalogue": "tsx src/cli/catalogue.ts",
     "audit:settings": "node tools/audit-settings.mjs",
     "verify:render": "node tools/verify-render.mjs",
-    "check": "npm run typecheck && npm run audit:settings && npm run verify:render"
+    "check": "npm run typecheck && npm run audit:settings && npm run verify:render",
+    "verify:api": "node tools/verify-api.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

@@ -412,6 +412,13 @@ const server = createServer((req, res) => {
         .filter((x) => x.n > 0)
         .sort((a, b) => b.n - a.n || b.d.tfMs - a.d.tfMs || b.d.tick - a.d.tick);
       const ds = ranked[0]?.d;
+      if (url.searchParams.get('debug')) {
+        return json(200, {
+          wanted: [wanted[0], wanted[wanted.length - 1], wanted.length],
+          candidates: usable.map((d) => ({ tick: d.tick, tfMinutes: d.tfMs / 60_000, days: d.dates.length, covered: covered(d) })),
+          picked: ds ? { tick: ds.tick, tfMinutes: ds.tfMs / 60_000 } : null,
+        });
+      }
       if (!ds) {
         return json(404, {
           error: `no data for ${symbol} covering ${from}..${to} at tick ${tick} / ${tfMs / 60_000}m`,
@@ -419,20 +426,37 @@ const server = createServer((req, res) => {
         });
       }
 
-      const base: FootprintBar[] = [];
-      for (const d of wanted) base.push(...loadDay(ds, d));
-      base.sort((a, b) => a.timeStart - b.timeStart);
+      /* STITCH per day across datasets rather than forcing one dataset for the whole window.
+         While the deep backfill is still running, recent days may exist only in a fine grid and
+         old days only in a coarse one; a single choice leaves a hole either way. Day boundaries
+         align with every timeframe up to 1d, so each day can be rolled up independently and
+         joined - the result is bar-identical to a single-source load. */
+      const dayIndex = new Map<string, Dataset>();
+      for (const { d } of ranked) {
+        for (const w of wanted) {
+          if (!dayIndex.has(w) && d.dates.includes(w)) dayIndex.set(w, d);
+        }
+      }
+      const bars: FootprintBar[] = [];
+      const sourcesUsed = new Set<Dataset>();
+      for (const w of wanted) {
+        const src = dayIndex.get(w);
+        if (!src) continue;
+        sourcesUsed.add(src);
+        const dayBars = loadDay(src, w);
+        dayBars.sort((a, b) => a.timeStart - b.timeStart);
+        bars.push(...rollup(dayBars, { baseTfMs: src.tfMs, baseTick: src.tick, targetTfMs: tfMs, targetTick: tick }));
+      }
+      bars.sort((a, b) => a.timeStart - b.timeStart);
+      applyCvd(bars, 0);
 
-      const bars = applyCvd(
-        rollup(base, { baseTfMs: ds.tfMs, baseTick: ds.tick, targetTfMs: tfMs, targetTick: tick }),
-        0,
-      );
       return json(200, {
         symbol,
         venue: ds.venue,
         tick,
         tfMinutes: tfMs / 60_000,
-        source: { tick: ds.tick, tfMinutes: ds.tfMs / 60_000 },
+        source: { tick: ds.tick, tfMinutes: ds.tfMs / 60_000,
+          stitched: sourcesUsed.size > 1 ? [...sourcesUsed].map((d) => `$${d.tick}/${d.tfMs / 60_000}m`) : undefined },
         bars,
       });
     }

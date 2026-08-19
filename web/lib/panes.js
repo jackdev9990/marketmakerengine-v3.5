@@ -41,7 +41,7 @@ export function drawDBars(ctx, pane, bars, geom, cfg, series) {
   const lastVal = series && series.length ? series[series.length - 1] : bars[bars.length - 1]?.delta;
   paneFrame(ctx, pane, plotW, cfg.mode === 'CVD' ? 'CVD' : 'Delta', short(lastVal));
 
-  const inner = { y: pane.y + 4, h: pane.h - 8 };
+  const inner = { y: pane.y + 16, h: pane.h - 20 };
 
   if (cfg.mode === 'Histogram' || cfg.showHistogram) {
     const [lo, hi] = extent(bars.map((b) => b.delta));

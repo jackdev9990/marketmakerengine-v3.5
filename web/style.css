@@ -139,7 +139,7 @@ body {
 }
 .info span { display: inline-flex; gap: 4px; align-items: baseline; }
 .info i { color: var(--ink-faint); font-style: normal; }
-.info b { font-weight: 600; }
+.info b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .muted { color: var(--ink-faint); }
 .pos { color: var(--buy-hi); }
 .neg { color: var(--sell-hi); }

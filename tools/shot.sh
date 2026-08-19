@@ -20,7 +20,8 @@ BRAVE="/c/Program Files/BraveSoftware/Brave-Browser/Application/brave.exe"
 [ -x "$BRAVE" ] || BRAVE="/c/Program Files/Google/Chrome/Application/chrome.exe"
 [ -x "$BRAVE" ] || { echo "no chromium browser found"; exit 1; }
 
-PROFILE="/tmp/orderflow-shot-profile"
+PROFILE=$(mktemp -d "${TMPDIR:-/tmp}/ofshot.XXXXXX")
+trap 'rm -rf "$PROFILE"' EXIT
 mkdir -p "$PROFILE"
 
 # the screenshot path must be a Windows path for the browser, the rest stays POSIX for bash

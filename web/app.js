@@ -62,6 +62,8 @@ const S = {
   loadingMore: false,
   live: false,
   followNow: true,
+  finestTick: 0,
+  historyDone: false,
 };
 
 /* --------------------------------------------------------------------- tabs
@@ -81,6 +83,7 @@ function tabToState() {
   S.symbol = t.symbol;
   S.market = t.market;
   S.followNow = t.followNow !== false;
+  S.finestTick = 0; // re-learned from the next response; symbols have different base grids
   S.date = S.followNow ? todayUtc() : t.date;
   setV(S.settings, 'chart.timeframe', t.timeframe);
   setV(S.settings, 'chart.tickSize', t.tick);
@@ -179,8 +182,19 @@ const addDays = (iso, n) => {
   return d.toISOString().slice(0, 10);
 };
 
+let loadSeq = 0;
+
 async function loadBars(extraDaysBack = 0) {
   if (!S.date) return;
+  if (extraDaysBack === 0) S.historyDone = false;
+  const seq = ++loadSeq;
+  // the dialog writes tick directly, bypassing setTick's snap - normalise here so a hand-typed
+  // 2 on a $5 base becomes 5 instead of a 404
+  if (S.finestTick > 0) {
+    const cur = cfg('chart.tickSize');
+    const snapped = +Math.max(S.finestTick, Math.round(cur / S.finestTick) * S.finestTick).toFixed(6);
+    if (snapped !== cur) setV(S.settings, 'chart.tickSize', snapped);
+  }
   S.loading = true;
   S.err = null;
   chrome();
@@ -191,6 +205,7 @@ async function loadBars(extraDaysBack = 0) {
     from, to: S.date,
   });
   const r = await fetch('/api/bars?' + q).then((x) => x.json()).catch((e) => ({ error: String(e) }));
+  if (seq !== loadSeq) return; // a newer request superseded this one
   S.loading = false;
   if (r.error) {
     S.err = r.error;
@@ -200,19 +215,25 @@ async function loadBars(extraDaysBack = 0) {
     return draw();
   }
   S.bars = r.bars;
+  if (r.source && r.source.tick > 0) S.finestTick = r.source.tick;
   if (cfg('data.syntheticVolume')) applySyntheticVolume(S.bars);
   if (S.autofit && !S.loadingMore) {
     const H = cv.clientHeight || 700;
     const priceH = Math.max(140, H - TIME_H - paneHeight());
     S.vp.count = autoFitClusters(S.bars, priceH, cfg('chart.tickSize'));
     S.vp.right = null;
+    S.vp.manualScale = false; // a new dataset at a different price range must not stay off-screen
     S.autofit = false;
   }
   clamp(S.vp, S.bars.length);
   await loadOi();
+  if (seq !== loadSeq) return;
   stateToTab();
   startLive();
   startTape();
+  lastDataKey = dataKey();
+  lastLiveKey = liveKey();
+  lastTapeKey = tapeKey();
   chrome();
   draw();
 }
@@ -310,9 +331,11 @@ function draw() {
   const W = cv.clientWidth;
   const H = cv.clientHeight;
   if (!W || !H) return;
-  if (cv.width !== Math.round(W * dpr)) {
-    cv.width = Math.round(W * dpr);
-    cv.height = Math.round(H * dpr);
+  const backW = Math.round(W * dpr);
+  const backH = Math.round(H * dpr);
+  if (cv.width !== backW || cv.height !== backH) {
+    cv.width = backW;
+    cv.height = backH;
   }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.fillStyle = PALETTE.bg;
@@ -600,6 +623,24 @@ function draw() {
   ctx.fillStyle = PALETTE.inkFaint;
   ctx.fillText('UTC', plotW + 7, L.timeY + 14);
 
+  // honesty marks: a gap in the data is drawn, not hidden by index-based layout
+  const tfGapMs = tfMinutes() * 60_000 * 1.5;
+  ctx.strokeStyle = PALETTE.inkDim;
+  ctx.lineWidth = 1;
+  for (let i = 1; i < bars.length; i++) {
+    if (bars[i].timeStart - bars[i - 1].timeStart <= tfGapMs) continue;
+    const gx = Math.round(i * bw) + 0.5;
+    if (gx > barsW) continue;
+    ctx.globalAlpha = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(gx - 3, L.timeY + 4);
+    ctx.lineTo(gx + 1, L.timeY + 14);
+    ctx.moveTo(gx + 1, L.timeY + 4);
+    ctx.lineTo(gx + 5, L.timeY + 14);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
   /* ---- crosshair ---- */
   if (cfg('grid.showCrosshair') && S.cursor) {
     const { x, y } = S.cursor;
@@ -703,10 +744,8 @@ function chrome() {
   const set = S.catalogue.find((c) => c.symbol === S.symbol && c.venue === S.venue);
   $('range').textContent = set ? `${set.first} → ${set.last}` : '';
   const di = $('dateInput');
-  if (set) {
-    di.min = set.first;
-    di.max = todayUtc();
-  }
+  di.max = todayUtc();
+  if (set) di.min = set.first;
   const oiSet = S.oiSets.find((o) => o.market === (cfg('oi.source') === 'binance-um' ? 'um' : 'cm'));
   $('oiState').textContent = oiSet ? `OI ${oiSet.days}d` : 'no OI';
   const now = $('nowBtn');
@@ -779,17 +818,22 @@ function startLive() {
     if (!Array.isArray(incoming)) incoming = [incoming];
 
     const pinned = S.vp.right == null;
+    const todayStart = Date.parse(todayUtc() + 'T00:00:00Z');
     let appended = 0;
     for (const bar of incoming) {
       if (!bar || !Number.isFinite(bar.timeStart)) continue;
       const i = S.bars.findIndex((b) => b.timeStart === bar.timeStart);
-      if (i >= 0) S.bars[i] = bar;
-      else if (!S.bars.length || bar.timeStart > S.bars[S.bars.length - 1].timeStart) {
+      if (i >= 0) {
+        // an archived (pre-today) bar is complete; the live room only holds a partial view of it
+        if (bar.timeStart >= todayStart) S.bars[i] = bar;
+      } else if (!S.bars.length || bar.timeStart > S.bars[S.bars.length - 1].timeStart) {
         S.bars.push(bar);
         appended++;
       }
     }
+    while (S.oi.length < S.bars.length) S.oi.push(null);
     if (!appended && !incoming.length) return;
+    if (!S.live) { S.live = true; chrome(); } // reconnected: put the badge back
     S.bars.sort((a, b) => a.timeStart - b.timeStart);
     // CVD is a running sum, so it has to be recomputed once the tail changes
     let run = 0;
@@ -797,7 +841,7 @@ function startLive() {
     if (!pinned && S.vp.right != null) S.vp.right += appended;
     clamp(S.vp, S.bars.length);
     S.live = true;
-    if (S.hover == null) infoRow(null);
+    infoRow(S.hover != null ? S.bars[S.hover] : null);
     schedule();
   };
   liveSrc.onerror = () => { S.live = false; chrome(); };
@@ -1003,7 +1047,7 @@ addEventListener('keydown', (e) => {
   else if (k === 'x') { S.vp.manualScale = false; draw(); }
   else if (k === 'c') { S.vp.manualScale = !S.vp.manualScale; draw(); }
   else if (k === 'v') { setV(S.settings, 'grid.zoomToCursor', !cfg('grid.zoomToCursor')); saveSettings(S.settings); }
-  else if (k === 'arrowleft') { pan(S.vp, S.bars.length, -1); draw(); }
+  else if (k === 'arrowleft') { pan(S.vp, S.bars.length, -1); maybeLoadMore(); draw(); }
   else if (k === 'arrowright') { pan(S.vp, S.bars.length, 1); draw(); }
   else if (k === 'home') { S.vp.right = slice(S.vp, S.bars).count - 1; clamp(S.vp, S.bars.length); draw(); }
   else if (k === 'end') { S.vp.right = null; draw(); }
@@ -1023,7 +1067,7 @@ setInterval(() => {
 
 /** Extend the window backwards when the viewport approaches the oldest loaded bar. */
 async function maybeLoadMore() {
-  if (S.loadingMore || !S.bars.length) return;
+  if (S.loadingMore || S.historyDone || !S.bars.length) return;
   const view = slice(S.vp, S.bars);
   if (view.from > Math.max(20, view.count)) return;
   S.loadingMore = true;
@@ -1035,16 +1079,32 @@ async function maybeLoadMore() {
     S.vp.right = keepRight + grew;       // keep the same bars under the cursor
     clamp(S.vp, S.bars.length);
   }
+  // nothing older exists, or the window hit its cap: stop asking on every drag
+  if (grew <= 0 || S.windowBack >= 400) S.historyDone = true;
   S.loadingMore = false;
   draw();
 }
 
 /* --------------------------------------------------------------------- api */
 
+let lastDataKey = '';
+let lastLiveKey = '';
+let lastTapeKey = '';
+const dataKey = () => JSON.stringify([S.venue, S.symbol, S.date, S.followNow, tfMinutes(),
+  cfg('chart.tickSize'), cfg('data.syntheticVolume'), cfg('oi.source'), cfg('oi.show'), cfg('nlns.show')]);
+const liveKey = () => JSON.stringify([cfg('data.live'), S.venue, S.symbol, tfMinutes(), cfg('chart.tickSize'), S.date]);
+const tapeKey = () => JSON.stringify([cfg('tape.show'), cfg('tape.width'), S.venue, S.symbol]);
+
 const api = {
   get settings() { return S.settings; },
   replaceSettings(next) { S.settings = next; },
-  apply() { chrome(); loadBars(); },
+  apply() {
+    chrome();
+    if (dataKey() !== lastDataKey) return void loadBars();
+    if (liveKey() !== lastLiveKey) { lastLiveKey = liveKey(); startLive(); }
+    if (tapeKey() !== lastTapeKey) { lastTapeKey = tapeKey(); startTape(); }
+    draw();
+  },
   openSettings(g) { openSettingsDialog(g, api); },
   action(name) {
     if (name === 'resetScale') { S.autofit = true; S.vp.manualScale = false; loadBars(); }
@@ -1069,6 +1129,10 @@ $('symBtn').addEventListener('click', async () => {
       S.date = todayUtc();
       S.followNow = true;
       S.autofit = true;
+      S.finestTick = 0;
+      const m = row.symbol.match(/^[A-Z0-9]+?(?=USD|_PERP|-)/);
+      setV(S.settings, 'chart.tickSize', defaultTickFor(m ? m[0] : row.symbol.slice(0, 3)));
+      saveSettings(S.settings);
       loadBars();
     },
     /* Nothing on disk yet: pull a recent window straight from the venue's archive and stream the
@@ -1145,13 +1209,29 @@ $('tfBtn').addEventListener('click', (e) => {
   setTimeout(() => document.addEventListener('click', () => m.remove(), { once: true }), 0);
 });
 
-const bumpTick = (d) => {
-  const cur = cfg('chart.tickSize');
-  const step = cur >= 100 ? 25 : cur >= 25 ? 5 : 1;
-  setV(S.settings, 'chart.tickSize', Math.max(1, cur + d * step));
+/* 1-2-5 ladder across decades: ... 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50 ... */
+const TICK_LADDER = [];
+for (let e = -4; e <= 4; e++) for (const m of [1, 2, 5]) TICK_LADDER.push(+(m * 10 ** e).toPrecision(3));
+
+function setTick(next) {
+  let t = next;
+  const finest = S.finestTick;
+  if (finest > 0) t = Math.max(finest, Math.round(t / finest) * finest);
+  t = +t.toFixed(6);
+  if (t === cfg('chart.tickSize')) return;
+  setV(S.settings, 'chart.tickSize', t);
   saveSettings(S.settings);
   S.autofit = true;
   loadBars();
+}
+
+const bumpTick = (d) => {
+  const cur = cfg('chart.tickSize');
+  let i = TICK_LADDER.findIndex((v) => v >= cur - 1e-9);
+  if (i < 0) i = TICK_LADDER.length - 1;
+  if (d > 0) i = Math.min(TICK_LADDER.length - 1, TICK_LADDER[i] <= cur + 1e-9 ? i + 1 : i);
+  else i = Math.max(0, i - 1);
+  setTick(TICK_LADDER[i]);
 };
 $('tickUp').addEventListener('click', () => bumpTick(1));
 $('tickDown').addEventListener('click', () => bumpTick(-1));
