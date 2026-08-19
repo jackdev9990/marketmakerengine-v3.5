@@ -1630,7 +1630,63 @@ function draw() {
   const showClusters = cfg('chart.showMainChart')
     && cellH >= cfg('chart.minClusterPx') && bw >= 5;
   clustersSuppressed = showClusters || !cfg('chart.showMainChart') ? 0 : cellH;
-  bars.forEach((b, k) => {
+  /* The markers, as a callable, because WHERE in the frame they are drawn is a setting.
+   *
+   * "Marker rendering" offered three positions and nothing read it - the levels were always drawn
+   * here, after everything. It is the same class of bug as the TPO profile being painted under the
+   * clusters: a z-order control that does not order anything, on overlays whose whole job is to be
+   * visible against the price.
+   *
+   * Called once per frame at whichever of the three points is chosen; the guard is what makes
+   * "once" true rather than hoped for. */
+  let markersDone = false;
+  const drawMarkersNow = () => {
+    if (markersDone) return;
+    markersDone = true;
+  if (cfg('markers.show') && LVL.periodLevels) {
+    try {
+      const mcfg = MRK.buildMarkerConfig
+        ? MRK.buildMarkerConfig(cfg, tick, fontStack(cfg('chart.font')))
+        : null;
+      const levels = memo(
+        'levels',
+        [barsId, cfg('va.vaPerc'), tick, sessionOffsetMs(), JSON.stringify(mcfg ? mcfg.rawPoc : {})],
+        () => LVL.periodLevels(SRC, {
+          valueAreaPct: cfg('va.vaPerc') / 100,
+          tickSize: tick,
+          sessionOffsetHours: sessionOffsetMs() / 3_600_000,
+          rawPoc: mcfg ? mcfg.rawPoc : {},
+        }),
+      );
+      if (mcfg && MRK.drawMarkers) {
+        markerTags = MRK.drawMarkers(ctx, levels, { ...geomBase, barsW }, mcfg) || [];
+        MRK.drawLastPrice(ctx, bars[bars.length - 1]?.close, { ...geomBase, barsW }, mcfg);
+      } else {
+        /* Baseline: every level at one colour rather than none at all. This runs only when the
+           markers module is not loaded, which is why extendLeft is stated rather than left to
+           default by absence - a renderer option nobody passes is indistinguishable from one that
+           was forgotten, and the half-width stub is a deliberate choice: it marks the level
+           without claiming the coverage the real markers give it. */
+        drawLevels(ctx, levels, geomBase,
+          { show: true, showLabels: true, showPrices: false, extendLeft: false });
+      }
+    } catch (e) { overlayError('Auto markers', e); }
+  }
+  };
+
+  const mrkWhere = cfg('mrk.rendering');
+  /* Behind everything: the levels become a background the price moves over, which is what someone
+     wants when the markers are context rather than the subject. */
+  if (mrkWhere === 'Behind Chart') drawMarkersNow();
+
+  /* One pass normally. TWO when the markers are asked to sit between the candles and the
+   * clusters, because that position does not exist inside a single pass: the loop draws each bar's
+   * clusters and then its candle, so there is no moment at which every candle is down and no
+   * cluster is. Splitting it creates that moment. Everything else about the order is unchanged,
+   * and the second pass is only paid for when the setting asks for it. */
+  const split = mrkWhere === 'Above Candles, behind clusters';
+
+  const drawBar = (b, k, phase) => {
     const geom = { ...geomBase, x: cplW + k * bw + gap / 2 - panOff, w: cw, cellH };
     let marks = null;
     if (showClusters) {
@@ -1642,17 +1698,27 @@ function draw() {
     // order matters: clusters, then the candle, then POC, then text last so the numbers are
     // never occluded by the candle body drawn over them
     if (showClusters) {
-      drawClusters(ctx, b, geom, cc, basisFor);
-      drawCandle(ctx, b, geom, cc);
-      drawPoc(ctx, b, geom, cc);
-      drawVaLines(ctx, geom, cc);
-      if (!dense) drawClusterText(ctx, b, geom, cc, marks);
-      if (cfg('va.showStackedImbalances') && marks.stacks?.length) drawStacks(ctx, marks.stacks, b, geom);
-    } else {
+      if (phase !== 'candles') drawClusters(ctx, b, geom, cc, basisFor);
+      if (phase !== 'clusters') drawCandle(ctx, b, geom, cc);
+      if (phase !== 'candles') {
+        drawPoc(ctx, b, geom, cc);
+        drawVaLines(ctx, geom, cc);
+        if (!dense) drawClusterText(ctx, b, geom, cc, marks);
+        if (cfg('va.showStackedImbalances') && marks.stacks?.length) drawStacks(ctx, marks.stacks, b, geom);
+      }
+    } else if (phase !== 'clusters') {
       // distance view: filled directional candles carry the structure without the cell noise
       drawCandle(ctx, b, geom, { ...cc, candleMode: bw < 3 ? 'HL' : 'Color Candle' });
     }
-  });
+  };
+
+  if (split) {
+    bars.forEach((b, k) => drawBar(b, k, 'candles'));
+    drawMarkersNow();
+    bars.forEach((b, k) => drawBar(b, k, 'clusters'));
+  } else {
+    bars.forEach((b, k) => drawBar(b, k, 'all'));
+  }
 
   /* ---- TPO, OVER the price ----
    *
@@ -1814,35 +1880,8 @@ function draw() {
     } catch { /* optional */ }
   }
 
-  if (cfg('markers.show') && LVL.periodLevels) {
-    try {
-      const mcfg = MRK.buildMarkerConfig
-        ? MRK.buildMarkerConfig(cfg, tick, fontStack(cfg('chart.font')))
-        : null;
-      const levels = memo(
-        'levels',
-        [barsId, cfg('va.vaPerc'), tick, sessionOffsetMs(), JSON.stringify(mcfg ? mcfg.rawPoc : {})],
-        () => LVL.periodLevels(SRC, {
-          valueAreaPct: cfg('va.vaPerc') / 100,
-          tickSize: tick,
-          sessionOffsetHours: sessionOffsetMs() / 3_600_000,
-          rawPoc: mcfg ? mcfg.rawPoc : {},
-        }),
-      );
-      if (mcfg && MRK.drawMarkers) {
-        markerTags = MRK.drawMarkers(ctx, levels, { ...geomBase, barsW }, mcfg) || [];
-        MRK.drawLastPrice(ctx, bars[bars.length - 1]?.close, { ...geomBase, barsW }, mcfg);
-      } else {
-        /* Baseline: every level at one colour rather than none at all. This runs only when the
-           markers module is not loaded, which is why extendLeft is stated rather than left to
-           default by absence - a renderer option nobody passes is indistinguishable from one that
-           was forgotten, and the half-width stub is a deliberate choice: it marks the level
-           without claiming the coverage the real markers give it. */
-        drawLevels(ctx, levels, geomBase,
-          { show: true, showLabels: true, showPrices: false, extendLeft: false });
-      }
-    } catch (e) { overlayError('Auto markers', e); }
-  }
+  // the default: over the price, which is where a level someone is trading against belongs
+  drawMarkersNow();
 
   /* Each marker's price on the axis, in its own colour, below the last-price tag so that one
      always wins the overlap - it is the only number on the axis that changes every tick. */

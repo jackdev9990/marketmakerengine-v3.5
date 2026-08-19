@@ -19,6 +19,12 @@ import { CHROME_THEME_NAMES } from './appearance.js';
 const bool = (label, value, help) => ({ kind: 'bool', label, value, help });
 const num = (label, value, min, max, step, help) => ({ kind: 'num', label, value, min, max, step, help });
 const pick = (label, value, options, help) => ({ kind: 'pick', label, value, options, help });
+
+/* A dropdown that is shown, and says why it cannot act. The reference has these controls and a
+ * missing row reads as a missing feature rather than a stated boundary - but a control that
+ * silently does nothing is worse than either. */
+const disPick = (label, value, options, why) =>
+  ({ kind: 'pick', label, value, options, help: why, disabled: why });
 const color = (label, value, help) => ({ kind: 'color', label, value, help });
 const text = (label, value, help) => ({ kind: 'text', label, value, help });
 /* Palette echoes draw.js so a fresh install looks like one tool, not a settings dialog bolted on. */
@@ -391,7 +397,10 @@ function markerGroups() {
         syncDataSource: bool('Sync Data Source settings from chart', false,
           'Off means markers keep using the chart symbol regardless of any per-indicator source override.'),
         useChartSession: bool('Use chart Session', true),
-        onlySession: pick('Marker use only selected session', 'All sessions', MARKER_SESSIONS),
+        onlySession: disPick('Marker use only selected session', 'All sessions', MARKER_SESSIONS,
+          'Needs more than one session split. The session model has a single session, so every '
+          + 'level already belongs to it - sessions 2 to 4 do not exist until a split is '
+          + 'configured.'),
         /* 11px square boxes, not 13px rounded ones. The reference draws a marker as a hairline
            rectangle the height of its own text - the label reads as part of the chart furniture
            rather than as a designed badge sitting on top of it. */
@@ -598,7 +607,10 @@ function cprGroups() {
         useChartAggrPairs: bool('Use same Aggr. Data pairs from chart', false,
           'Aggregated pairs do not apply to DOM, which is per venue by definition.'),
         useChartSession: bool('Use chart Session', true),
-        onlySession: pick('CPR use only selected session', 'All sessions', MARKER_SESSIONS),
+        onlySession: disPick('CPR use only selected session', 'All sessions', MARKER_SESSIONS,
+          'Needs more than one session split. The session model has a single session, so every '
+          + 'level already belongs to it - sessions 2 to 4 do not exist until a split is '
+          + 'configured.'),
       },
     },
 

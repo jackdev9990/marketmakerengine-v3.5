@@ -132,6 +132,12 @@ const color = (label, value, help) => ({ kind: 'color', label, value, help });
  * a missing feature rather than a known gap. */
 const dis = (label, value, why) => ({ kind: 'bool', label, value, help: why, disabled: why });
 
+/* A dropdown that is shown, and says why it cannot act. The reference has these controls and a
+ * missing row reads as a missing feature rather than a stated boundary - but a control that
+ * silently does nothing is worse than either. Same shape as `dis`, for a pick. */
+const disPick = (label, value, options, why) =>
+  ({ kind: 'pick', label, value, options, help: why, disabled: why });
+
 export function defaults() {
   return {
     chart: {
@@ -399,8 +405,10 @@ export function defaults() {
         showPoc: bool('Show POC', true),
         showVaRays: bool('Show VA rays', true),
         flipSide: bool('Flip side', false),
-        source: pick('Source', 'Traded volume', ['Traded volume'],
-          'Live DOM arrives with the order-book feed'),
+        source: disPick('Source', 'Traded volume', ['Traded volume'],
+          'Only traded volume is available. Live DOM depth arrives with the order-book feed, '
+          + 'which is a live-only stream with no archive behind it, so a profile built from it '
+          + 'could not be drawn for any past day.'),
         /* The DOM and CPL controls moved to their own groups when those features were built -
            see the cpl* and cprSettings* groups. */
       },
