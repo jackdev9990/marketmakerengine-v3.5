@@ -42,6 +42,11 @@ export function renderTabs(el, state, handlers) {
     const b = document.createElement('button');
     b.className = 'tab' + (i === state.active ? ' on' : '');
     b.title = `${t.symbol} · ${t.venue} · ${t.timeframe} · tick ${t.tick}`;
+    b.addEventListener('contextmenu', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (handlers.onMenu) handlers.onMenu(i, ev);
+    });
 
     const label = document.createElement('span');
     label.className = 'tab-label';

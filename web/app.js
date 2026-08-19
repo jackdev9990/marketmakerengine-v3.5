@@ -8,7 +8,8 @@
 
 import { loadSettings, saveSettings, v, setV, TIMEFRAMES, SESSIONS } from './lib/settings.js';
 import { applyAppearance, loadAppearance, applyChromeTheme } from './lib/appearance.js';
-import { showContextMenu, showMenuAt, openSettingsDialog, openSymbolPicker, closeMenus } from './lib/menu.js';
+import { showContextMenu, showMenuAt, openSettingsDialog, closeMenus } from './lib/menu.js';
+import { openInstrumentPicker } from './lib/instrument-picker.js';
 import {
   PALETTE, applyPalette, fontStack, short, full, shadeBasis, drawClusters, drawClusterText, drawCandle, drawPoc,
   drawStacks, drawSideProfile, drawVwap, drawLevels, drawTpo, drawVaLines, nakedPocs, drawNakedPocs,
@@ -128,6 +129,9 @@ function stateToTab() {
   paintTabs();
 }
 
+/* What a tab is called when it has not been renamed. */
+const tabLabelOf = (t) => `${t.timeframe} ${t.symbol}`;
+
 function paintTabs() {
   renderTabs(document.getElementById('tabs'), TABS, {
     onSelect(i) {
@@ -158,6 +162,67 @@ function paintTabs() {
       TABS.tabs[i].name = name;
       saveTabs(TABS);
       paintTabs();
+    },
+
+    /* Right-click on a tab. Clone Chart copies the ENTIRE tab record - instrument, timeframe,
+     * tick, and every indicator and setting stored on it - because a clone that only carried the
+     * symbol would be a new chart wearing an old name, which is the opposite of what cloning is
+     * for: you clone to compare the same setup somewhere else. */
+    onMenu(i, ev) {
+      const t = TABS.tabs[i];
+      showMenuAt({ x: ev.clientX, y: ev.clientY }, [
+        { label: 'Rename Tab\u2026', action: 'rename' },
+        { label: 'Clone Chart', action: 'clone' },
+        { label: 'Reload Tab', action: 'reload' },
+        { sep: true },
+        { label: 'Select Instrument\u2026', action: 'instrument' },
+        { sep: true },
+        { label: 'Reset Tab\u2026', action: 'reset', tone: 'danger' },
+        { label: 'Close Tab', action: 'close', tone: 'danger' },
+      ], (action) => {
+        if (action === 'rename') {
+          const name = prompt('Tab name', t.name || tabLabelOf(t));
+          if (name != null) {
+            TABS.tabs[i].name = name.trim();
+            saveTabs(TABS);
+            paintTabs();
+          }
+        } else if (action === 'clone') {
+          // a deep copy, so editing the clone cannot reach back into the original
+          TABS.tabs.splice(i + 1, 0, JSON.parse(JSON.stringify({ ...t, name: '' })));
+          TABS.active = i + 1;
+          saveTabs(TABS);
+          tabToState();
+          paintTabs();
+          loadBars();
+        } else if (action === 'reload') {
+          TABS.active = i;
+          saveTabs(TABS);
+          tabToState();
+          paintTabs();
+          loadBars();
+        } else if (action === 'instrument') {
+          TABS.active = i;
+          tabToState();
+          paintTabs();
+          $('symBtn').click();
+        } else if (action === 'reset') {
+          if (!confirm('Reset this tab to defaults? Its instrument and timeframe are kept.')) return;
+          TABS.tabs[i] = { ...activeTab(), symbol: t.symbol, venue: t.venue, name: '' };
+          saveTabs(TABS);
+          tabToState();
+          paintTabs();
+          loadBars();
+        } else if (action === 'close') {
+          if (TABS.tabs.length < 2) return;
+          TABS.tabs.splice(i, 1);
+          if (TABS.active >= TABS.tabs.length) TABS.active = TABS.tabs.length - 1;
+          saveTabs(TABS);
+          tabToState();
+          paintTabs();
+          loadBars();
+        }
+      });
     },
   });
 }
@@ -2080,7 +2145,7 @@ const api = {
 
 $('symBtn').addEventListener('click', async () => {
   if (!S.pairs.length) await loadCatalogue();
-  openSymbolPicker(S.pairs, { venue: S.venue, symbol: S.symbol, market: S.market }, {
+  openInstrumentPicker(S.pairs, { venue: S.venue, symbol: S.symbol, market: S.market }, {
     onPick(row) {
       S.venue = row.venue;
       S.symbol = row.symbol;
