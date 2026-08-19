@@ -267,6 +267,22 @@ export function defaults() {
         stDev3: bool('StDev 3', false),
         stDev3Mult: num('StDev 3 multiplier', 3, 0.1, 10, 0.1),
         fillBands: bool('Fill bands', true),
+        dash: pick('VWAP dash', 'Solid', ['Solid', 'Dashed', 'Dotted', 'ShortDash2']),
+        bandOpacity: num('Band opacity', 30, 1, 100, 1,
+          'How strongly the StDev envelope fills. 30 is the shipped weight.'),
+        /* The second and third VWAP lines the reference offers: same maths, their own anchor,
+           colour, width and dash - a week line over a day line is two different questions on one
+           pane, which is the whole use of them. */
+        vwap2Show: bool('Show VWAP 2', false),
+        vwap2Mode: pick('VWAP 2 Mode', 'Chart Week', VWAP_ANCHORS),
+        vwap2Width: num('VWAP 2 line width', 2, 1, 10, 0.5),
+        vwap2Color: color('VWAP 2 colour', '#4a9ba5'),
+        vwap2Dash: pick('VWAP 2 dash', 'ShortDash2', ['Solid', 'Dashed', 'Dotted', 'ShortDash2']),
+        vwap3Show: bool('Show VWAP 3', false),
+        vwap3Mode: pick('VWAP 3 Mode', 'Visible Range', VWAP_ANCHORS),
+        vwap3Width: num('VWAP 3 line width', 2, 1, 10, 0.5),
+        vwap3Color: color('VWAP 3 colour', '#3f7fd4'),
+        vwap3Dash: pick('VWAP 3 dash', 'ShortDash2', ['Solid', 'Dashed', 'Dotted', 'ShortDash2']),
       },
     },
 

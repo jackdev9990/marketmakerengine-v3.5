@@ -59,6 +59,19 @@ runBuilders();
 const files = ['web/app.js', ...readdirSync('web/lib').map((f) => `web/lib/${f}`)];
 const code = files.map((f) => readFileSync(f, 'utf8')).join('\n');
 
+/* A path built by a TEMPLATE LITERAL, e.g. cfg(`vwap.vwap${n}Width`) for the second and third
+ * VWAP lines. The literal string never appears in the source, so a plain text search calls the
+ * field dead when it is read on every frame. Rebuilding the path with its digit runs turned back
+ * into an interpolation slot finds the loop that reads it. */
+const seenAsTemplate = (path) => {
+  if (!/\d/.test(path)) return false;
+  // escape the regex metacharacters a settings path can contain, then turn digit runs into a slot
+  const pattern = path
+    .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    .replace(/\d+/g, '\\$\\{[^}]+\\}');
+  return new RegExp('`' + pattern + '`').test(code);
+};
+
 const seenStatically = (path) => {
   const [, k] = path.split('.');
   if (code.includes(`'${path}'`) || code.includes(`"${path}"`) || code.includes('`' + path + '`')) return true;
@@ -76,7 +89,7 @@ const isBlocked = (path) => {
 };
 
 const blocked = allPaths.filter(isBlocked);
-const dead = allPaths.filter((p) => !read.has(p) && !seenStatically(p) && !isBlocked(p));
+const dead = allPaths.filter((p) => !read.has(p) && !seenStatically(p) && !seenAsTemplate(p) && !isBlocked(p));
 
 console.log(`fields declared:   ${allPaths.length}`);
 console.log(`read at runtime:   ${read.size}`);

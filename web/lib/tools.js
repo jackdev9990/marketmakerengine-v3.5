@@ -215,6 +215,20 @@ function snap(anchor, g) {
   return best != null && bestD <= tolerance ? { t: bar.timeStart, price: best } : anchor;
 }
 
+/** Index of the bar containing t, for counting bars between two anchors. */
+function barIndexAt(bars, t) {
+  let lo = 0;
+  let hi = bars.length - 1;
+  if (t <= bars[0].timeStart) return 0;
+  if (t >= bars[hi].timeStart) return hi;
+  while (lo < hi) {
+    const m = (lo + hi + 1) >> 1;
+    if (bars[m].timeStart <= t) lo = m;
+    else hi = m - 1;
+  }
+  return lo;
+}
+
 function barAt(bars, t) {
   if (!bars.length) return null;
   let lo = 0;
@@ -700,13 +714,12 @@ function paintOne(ctx, d, g, selected) {
       ctx.stroke();
       break;
     }
-    case 'trend':
-    case 'measure': {
+    case 'trend': {
       const [a, b] = extended(pts, d, W);
 
-      /* Gradient on a line means the area beneath it fades away, which is how a trend line is
-       * usually shaded to mark the side that matters. Drawn before the stroke so the line itself
-       * stays crisp on top of its own shading. */
+      /* Gradient on a line shades the area beneath it, fading away from the line - how a trend
+       * line is usually marked up to show the side that matters. Drawn before the stroke so the
+       * line stays crisp on top of its own shading. */
       if (d.gradient) {
         const down = b.y >= a.y;
         const edge = down ? 0 : H;
@@ -728,24 +741,75 @@ function paintOne(ctx, d, g, selected) {
       ctx.stroke();
       if (d.arrowRight) arrowHead(ctx, a.x, a.y, b.x, b.y);
       if (d.arrowLeft) arrowHead(ctx, b.x, b.y, a.x, a.y);
-      if (d.type === 'measure') {
-        const dp = d.points[1].price - d.points[0].price;
-        const pct = d.points[0].price ? (dp / d.points[0].price) * 100 : 0;
-        const mins = Math.abs(d.points[1].t - d.points[0].t) / 60000;
-        const span = mins >= 1440 ? `${(mins / 1440).toFixed(1)}d`
-          : mins >= 60 ? `${(mins / 60).toFixed(1)}h` : `${Math.round(mins)}m`;
-        const txt = `${dp >= 0 ? '+' : ''}${dp.toFixed(1)}  ${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%  ${span}`;
-        ctx.font = `10px ${PALETTE.mono}`;
-        const tw = ctx.measureText(txt).width + 10;
-        const mx = (pts[0].x + pts[1].x) / 2;
-        const my = (pts[0].y + pts[1].y) / 2;
-        ctx.fillStyle = PALETTE.panel2;
-        ctx.fillRect(mx - tw / 2, my - 18, tw, 15);
-        ctx.fillStyle = dp >= 0 ? PALETTE.buyHi : PALETTE.sellHi;
-        ctx.textAlign = 'center';
-        ctx.fillText(txt, mx, my - 7);
-        ctx.textAlign = 'left';
-      }
+      break;
+    }
+    case 'measure': {
+      /* The reference measure: a shaded region between the anchors and a stats card - price
+       * delta, percent, bars spanned, elapsed time - green up, red down. A measurement is a
+       * REGION, and shading it is what makes the answer readable against the bars inside it. */
+      const up = d.points[1].price >= d.points[0].price;
+      const col = up ? PALETTE.buy : PALETTE.sell;
+      const hiCol = up ? PALETTE.buyHi : PALETTE.sellHi;
+      const x1 = Math.min(pts[0].x, pts[1].x);
+      const x2 = Math.max(pts[0].x, pts[1].x);
+      const y1 = Math.min(pts[0].y, pts[1].y);
+      const y2 = Math.max(pts[0].y, pts[1].y);
+
+      ctx.save();
+      ctx.globalAlpha = 0.12;
+      ctx.fillStyle = col;
+      ctx.fillRect(x1, y1, x2 - x1, y2 - y1);
+      ctx.globalAlpha = 0.7;
+      ctx.strokeStyle = col;
+      ctx.setLineDash([4, 3]);
+      ctx.strokeRect(x1 + 0.5, y1 + 0.5, x2 - x1, y2 - y1);
+      ctx.setLineDash([]);
+
+      // the direction arrow, vertical through the middle
+      const mx = (x1 + x2) / 2;
+      ctx.globalAlpha = 0.9;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(mx, up ? y2 - 3 : y1 + 3);
+      ctx.lineTo(mx, up ? y1 + 3 : y2 - 3);
+      ctx.stroke();
+      arrowHead(ctx, mx, up ? y2 : y1, mx, up ? y1 + 3 : y2 - 3);
+
+      // the stats card
+      const dp = d.points[1].price - d.points[0].price;
+      const pct = d.points[0].price ? (dp / d.points[0].price) * 100 : 0;
+      const ms = Math.abs(d.points[1].t - d.points[0].t);
+      const mins = ms / 60000;
+      const span = mins >= 1440 ? `${(mins / 1440).toFixed(1)}d`
+        : mins >= 60 ? `${(mins / 60).toFixed(1)}h` : `${Math.round(mins)}m`;
+      const nBars = g.bars && g.bars.length
+        ? Math.abs(barIndexAt(g.bars, d.points[1].t) - barIndexAt(g.bars, d.points[0].t))
+        : null;
+
+      const lines = [
+        `${dp >= 0 ? '+' : ''}${dp.toFixed(1)}  (${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%)`,
+        `${nBars != null ? nBars + ' bars, ' : ''}${span}`,
+      ];
+      ctx.font = `600 11px ${PALETTE.mono}`;
+      const wCard = Math.max(...lines.map((t) => ctx.measureText(t).width)) + 18;
+      const hCard = 34;
+      const cardX = Math.max(2, Math.min(mx - wCard / 2, W - wCard - 2));
+      const cardY = up ? y1 - hCard - 8 : y2 + 8;
+
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.roundRect(cardX, cardY, wCard, hCard, 5);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.fillText(lines[0], cardX + wCard / 2, cardY + 14);
+      ctx.font = `10px ${PALETTE.mono}`;
+      ctx.globalAlpha = 0.85;
+      ctx.fillText(lines[1], cardX + wCard / 2, cardY + 27);
+      ctx.textAlign = 'left';
+      ctx.restore();
+      void hiCol;
       break;
     }
     case 'rect': {

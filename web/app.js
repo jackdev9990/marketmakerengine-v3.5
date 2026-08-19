@@ -322,10 +322,16 @@ async function loadSymbols() {
   if (!r) return;
   S.catalogue = (r.symbols || []).sort((a, b) => b.days - a.days);
   S.oiSets = r.oi || [];
+  /* NEVER fall back to catalogue[0]. That line silently swapped the chart to whichever symbol
+   * happens to have the most days on disk whenever the current one was missing from a refresh -
+   * which is "it reset my pair and I had to click it again". The user's choice of instrument is
+   * not ours to change: if it is absent from a listing, keep it and let the chart say "no data"
+   * honestly rather than showing the right data for the wrong symbol. catalogue[0] remains only
+   * for FIRST boot, when there is no choice to preserve. */
   const cur =
     S.catalogue.find((c) => c.symbol === S.symbol && c.venue === S.venue) ||
     S.catalogue.find((c) => c.symbol === S.symbol) ||
-    S.catalogue[0];
+    (S.symbol ? null : S.catalogue[0]);
   if (cur) {
     S.venue = cur.venue;
     S.symbol = cur.symbol;
@@ -427,7 +433,11 @@ async function loadBars(extraDaysBack = 0) {
   S.loading = true;
   S.err = null;
   chrome();
-  S.windowBack = windowDays() + extraDaysBack;
+  /* A plain loadBars() used to shrink the window back to the base size, throwing away history
+   * that earlier drags had grown - and the position pointing into the discarded part snapped to
+   * the edge. The window only ever grows for a given instrument; switching instruments resets it
+   * through loadSymbols. */
+  S.windowBack = Math.max(S.windowBack || 0, windowDays() + extraDaysBack);
   const from = addDays(S.date, -(S.windowBack - 1));
   const q = new URLSearchParams({
     symbol: S.symbol, venue: S.venue, tf: tfMinutes(), tick: cfg('chart.tickSize'),
@@ -452,8 +462,15 @@ async function loadBars(extraDaysBack = 0) {
      straight through used to take the whole boot down inside autoFitClusters, and a crash during
      module evaluation stops everything after it - the chart never gets a date and sits on
      "no data for this day", which looks like missing data rather than a dead app. */
+  const anchorTs = S.vp.rightTs; // where the eye is, in TIME, before the array changes
   S.bars = Array.isArray(r.bars) ? r.bars : [];
   S.barsSeq++; // invalidates every memo derived from the loaded window
+  if (anchorTs != null && S.vp.right != null && S.bars.length) {
+    // re-derive the index for the remembered time; found or not, the view stays where it LOOKED
+    let at = S.bars.length - 1;
+    while (at > 0 && S.bars[at].timeStart > anchorTs) at--;
+    S.vp.right = at + (S.vp.rightFrac || 0);
+  }
   // the ladder is built from the finest grid AVAILABLE, not the one that answered
   if (r.source && r.source.tick > 0) S.finestTick = r.source.finest || r.source.tick;
   if (r.source && r.source.barParam) S.barParam = r.source.barParam;
@@ -818,6 +835,32 @@ function drawPaneChrome(list, plotW) {
  * depend on a font shipping the right symbol. */
 let navHits = [];
 
+/* The overlay legend, top-left of the price pane: one row per active overlay, each with its own
+ * gear - the reference's "VWAP Day ⚙" pattern. Panes carry their own gears already; this is the
+ * same affordance for the indicators that live ON the price pane and so have no header of their
+ * own. Rebuilt every frame from what is actually drawn, so it can never advertise a dead overlay. */
+const legendItems = [];
+let legendHits = [];
+
+function drawLegend(ctx, originX) {
+  legendHits = [];
+  let y = 26;
+  ctx.font = `11px ${fontStack(cfg('chart.font'))}`;
+  ctx.textAlign = 'left';
+  for (const item of legendItems) {
+    const hot = S.legendHover === item.dialog + item.label;
+    drawGear(originX + 8, y, 5, hot ? PALETTE.ink : PALETTE.inkFaint);
+    ctx.fillStyle = hot ? PALETTE.ink : PALETTE.inkDim;
+    ctx.fillText(item.label, originX + 17, y + 4);
+    const w = 17 + ctx.measureText(item.label).width + 6;
+    legendHits.push({ x: originX + 2, y: y - 8, w, h: 16, dialog: item.dialog, key: item.dialog + item.label });
+    y += 17;
+  }
+}
+
+const legendHitAt = (x, y) => legendHits.find((h) => x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h) || null;
+
+
 const NAV = [
   { id: 'reset', key: 'Z', title: 'Reset scale + zoom (Z)' },
   { id: 'auto', key: 'X', title: 'Auto price scale (X)' },
@@ -1044,6 +1087,15 @@ function draw() {
 
   const view = slice(S.vp, SRC);
   const bars = view.bars;
+  /* Remember the time under the right edge, every frame. This is what makes the position immune
+   * to the bars array being replaced underneath it - by history loads, live bars, or reloads. */
+  if (S.vp.right != null && bars.length) {
+    S.vp.rightTs = bars[bars.length - 1].timeStart;
+    S.vp.rightFrac = S.vp.right - view.to;
+  } else {
+    S.vp.rightTs = null;
+    S.vp.rightFrac = 0;
+  }
   /* Auto-scale re-fits to the visible bars - but NOT while a gesture is in flight.
    *
    * Re-fitting every frame means dragging sideways also moves the chart vertically, because the
@@ -1416,21 +1468,49 @@ function draw() {
   }
 
   /* ---- overlays ---- */
+  const VWAP_ANCHOR_MAP = {
+    'UTC+00': 'utc-day', Session: 'utc-day', 'Chart day': 'utc-day',
+    'Chart Week': 'utc-week', 'Chart Month': 'utc-month',
+    'Visible Range': 'visible', 'Full data': 'full',
+  };
   if (cfg('vwap.show') && IND.vwap) {
     try {
-      const map = {
-        'UTC+00': 'utc-day', Session: 'utc-day', 'Chart day': 'utc-day',
-        'Chart Week': 'utc-week', 'Chart Month': 'utc-month',
-        'Visible Range': 'visible', 'Full data': 'full',
-      };
       const series = IND.vwap(bars, {
-        anchor: map[cfg('vwap.anchor')] || 'utc-day', tickSize: tick,
+        anchor: VWAP_ANCHOR_MAP[cfg('vwap.anchor')] || 'utc-day', tickSize: tick,
         mult: [cfg('vwap.stDev1Mult'), cfg('vwap.stDev2Mult'), cfg('vwap.stDev3Mult')],
       });
       drawVwap(ctx, series, bars, { ...geomBase, barsW }, {
         show: true, lineWidth: cfg('vwap.lineWidth'), fillBands: cfg('vwap.fillBands'),
-        showNaked: cfg('vwap.showNaked'),
+        showNaked: cfg('vwap.showNaked'), dash: cfg('vwap.dash'), bandOpacity: cfg('vwap.bandOpacity'),
         stDev1: cfg('vwap.stDev1'), stDev2: cfg('vwap.stDev2'), stDev3: cfg('vwap.stDev3'),
+      });
+    } catch { /* optional */ }
+  }
+
+  /* The second and third lines: same maths, their own anchor and look, no bands or naked levels -
+     those belong to the primary. A week line over a day line is two questions on one pane.
+
+     The paths are written out rather than built from a counter. cfg(`vwap.vwap${n}Width`) worked
+     perfectly and read as dead to the settings audit, which can only match literals - and a field
+     the audit calls dead is a field someone deletes later. Explicit beats clever here. */
+  const VWAP_EXTRA = [
+    { n: 2, show: 'vwap.vwap2Show', mode: 'vwap.vwap2Mode', width: 'vwap.vwap2Width',
+      color: 'vwap.vwap2Color', dash: 'vwap.vwap2Dash' },
+    { n: 3, show: 'vwap.vwap3Show', mode: 'vwap.vwap3Mode', width: 'vwap.vwap3Width',
+      color: 'vwap.vwap3Color', dash: 'vwap.vwap3Dash' },
+  ];
+  for (const v of VWAP_EXTRA) {
+    if (!cfg(v.show) || !IND.vwap) continue;
+    try {
+      const series = IND.vwap(bars, {
+        anchor: VWAP_ANCHOR_MAP[cfg(v.mode)] || 'utc-week', tickSize: tick, mult: [1, 2, 3],
+      });
+      drawVwap(ctx, series, bars, { ...geomBase, barsW }, {
+        show: true,
+        lineWidth: cfg(v.width),
+        color: cfg(v.color),
+        dash: cfg(v.dash),
+        fillBands: false, showNaked: false,
       });
     } catch { /* optional */ }
   }
@@ -1589,6 +1669,30 @@ function draw() {
   }
 
   drawPaneChrome(L.list, barsW);
+
+  /* The overlay legend is built from ONE table reading the same flags the draw blocks read, so a
+   * row can never advertise an overlay that is off, and an overlay can never be on with no way to
+   * reach its settings. Panes own their gears; these are the overlays that live on the price pane
+   * and would otherwise have no header at all. */
+  legendItems.length = 0;
+  const legendRows = [
+    ['vwap.show', `VWAP ${cfg('vwap.anchor')}`, 'avwap'],
+    ['vwap.vwap2Show', `VWAP 2 ${cfg('vwap.vwap2Mode')}`, 'avwap'],
+    ['vwap.vwap3Show', `VWAP 3 ${cfg('vwap.vwap3Mode')}`, 'avwap'],
+    ['profile.show', 'Volume Profile', 'profile'],
+    ['tpo.show', 'TPO', 'tpo'],
+    ['markers.show', 'Auto Markers', 'markers'],
+    ['btLimit.show', 'Big Trades (limit)', 'btLimit'],
+    ['btMarket.show', 'Big Trades (market)', 'btMarket'],
+    ['btLive.show', 'Live Flow', 'btLive'],
+    ['rekt.show', 'REKT', 'rekt'],
+    ['cprSettings.show', 'CPR', 'cprSettings'],
+    ['cpl.show', 'CPL', 'cpl'],
+  ];
+  for (const [flag, label, dialog] of legendRows) {
+    if (cfg(flag)) legendItems.push({ label, dialog });
+  }
+  drawLegend(ctx, cplW);
   /* The true right edge of the price pane, NOT barsW. barsW stops before the composite profile
    * and the live-edge padding, so passing it parked the strip short of the corner - which is why
    * it never looked bottom-right however many times the offset was adjusted. */
@@ -1895,6 +1999,27 @@ const chromeApi = {
   /* An indicator with its own window opens that; everything else falls through to the main
      settings tree. Same data either way. */
   openSettings: (group) => openAnySettings(group),
+
+  /* The rail's own menu. Built here rather than in chrome.js so the menu renderer stays in one
+   * module and chrome.js keeps no dependency on it. */
+  railMenu(btn, item, menu) {
+    const r = btn.getBoundingClientRect();
+    const entries = menu.items.map((it) => ({
+      label: it.label,
+      action: `t:${it.path}`,
+      checked: !!cfg(it.path),
+    }));
+    entries.push({ sep: true }, { label: `${item.title} settings…`, action: 's', tone: 'act' });
+    showMenuAt({ x: r.right + 4, y: r.top }, entries, (action) => {
+      if (action === 's') return openAnySettings(menu.settings);
+      if (action && action.startsWith('t:')) {
+        const path = action.slice(2);
+        setV(S.settings, path, !cfg(path));
+        saveSettings(S.settings);
+        api.apply();
+      }
+    });
+  },
   tools: () => Tools.TOOLS,
   activeTool: () => Tools.active(),
   setTool(id) {
@@ -2336,6 +2461,8 @@ cv.addEventListener('pointerdown', (e) => {
     const r0 = cv.getBoundingClientRect();
     const nav = navHitAt(e.clientX - r0.left, e.clientY - r0.top);
     if (nav) { navAction(nav.id); return; }
+    const leg = legendHitAt(e.clientX - r0.left, e.clientY - r0.top);
+    if (leg) { openAnySettings(leg.dialog); return; }
     const hit = paneHitAt(e.clientX - r0.left, e.clientY - r0.top);
     if (hit) {
       const group = PANE_GROUP[hit.id];
@@ -2468,6 +2595,11 @@ cv.addEventListener('pointermove', (e) => {
   if (nextNav !== S.navHover) { S.navHover = nextNav; schedule(); }
   if (nav) { cv.style.cursor = 'pointer'; cv.title = nav.title; return; }
   cv.title = '';
+
+  const leg = legendHitAt(x, y);
+  const nextLeg = leg ? leg.key : null;
+  if (nextLeg !== S.legendHover) { S.legendHover = nextLeg; schedule(); }
+  if (leg) { cv.style.cursor = 'pointer'; return; }
 
   const hit = paneHitAt(x, y);
   const nextHover = hit && hit.type !== 'resize' ? { type: hit.type, id: hit.id } : null;
@@ -2962,6 +3094,8 @@ $('symBtn').addEventListener('click', async () => {
   if (!S.pairs.length) await loadCatalogue();
   openInstrumentPicker(S.pairs, { venue: S.venue, symbol: S.symbol, market: S.market }, {
     onPick(row) {
+      S.windowBack = 0; // the grown window belonged to the previous instrument
+      S.historyDone = false;
       S.venue = row.venue;
       S.symbol = row.symbol;
       S.market = row.market;
@@ -3242,6 +3376,9 @@ paintChrome();
  * possible failure for a tool someone is trying to trust. Surface it where they are already
  * looking. */
 addEventListener('error', (e) => {
+  /* Also into the TAB TITLE. A blank canvas with a healthy-looking toolbar gives a screenshot no
+     way to say what went wrong, and the window title is the one string a capture always carries. */
+  document.title = 'ERR ' + String(e.message || e.error).slice(0, 90);
   const el = document.getElementById('info');
   if (el) el.innerHTML = `<span class="neg">error: ${String(e.message || e.error).slice(0, 200)}</span>`;
 });

@@ -748,10 +748,15 @@ export function drawSideProfile(ctx, profile, geom, cfg) {
 export function drawVwap(ctx, series, bars, geom, cfg) {
   if (!cfg.show || !series || !series.length) return;
   const { barX, yOf } = geom;
+  /* One renderer serves the whole VWAP family - the daily line and the second and third lines the
+     reference offers - so colour and dash arrive per call rather than being welded to the palette. */
+  const colour = cfg.color || PALETTE.vwap;
+  const DASHES = { Solid: [], Dashed: [8, 5], Dotted: [2, 3], ShortDash2: [4, 3] };
+  const dash = DASHES[cfg.dash] ?? [];
 
   const band = (keyU, keyL, alpha) => {
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = PALETTE.vwap;
+    ctx.globalAlpha = alpha * ((cfg.bandOpacity ?? 30) / 30);
+    ctx.fillStyle = colour;
     ctx.beginPath();
     for (let i = 0; i < bars.length; i++) {
       const s = series[i];
@@ -786,7 +791,7 @@ export function drawVwap(ctx, series, bars, geom, cfg) {
       }
       if (revisited) continue;
       const y = Math.round(yOf(s0.vwap)) + 0.5;
-      ctx.strokeStyle = PALETTE.vwap;
+      ctx.strokeStyle = colour;
       ctx.globalAlpha = 0.35;
       ctx.setLineDash([1, 3]);
       ctx.lineWidth = 1;
@@ -799,8 +804,9 @@ export function drawVwap(ctx, series, bars, geom, cfg) {
     }
   }
 
-  ctx.strokeStyle = PALETTE.vwap;
+  ctx.strokeStyle = colour;
   ctx.lineWidth = cfg.lineWidth || 2;
+  if (dash.length) ctx.setLineDash(dash);
   ctx.beginPath();
   const step = bars.length > 1 ? bars[1].timeStart - bars[0].timeStart : 0;
   let pen = false;
@@ -816,6 +822,7 @@ export function drawVwap(ctx, series, bars, geom, cfg) {
     pen = true;
   }
   ctx.stroke();
+  if (dash.length) ctx.setLineDash([]);
 }
 
 export function drawLevels(ctx, levels, geom, cfg) {

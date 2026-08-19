@@ -42,6 +42,118 @@ export const RAIL = [
   { id: 'grid', label: 'Grid', path: 'grid.showXGrid', group: 'grid', title: 'Grid' },
 ];
 
+/* What a rail button opens.
+ *
+ * The reference puts a small menu behind each rail letter: the two or three toggles anyone
+ * actually reaches for, then a Settings entry into the full panel. That is the right split - the
+ * rail is for the frequent flips, the settings window is for the rest - and it beats a bare
+ * toggle, because "CPL" tells you nothing about what CPL can do.
+ *
+ * Every path here is checked by verify:controls against the real settings tree, so this table
+ * cannot drift into offering something that does not exist.
+ */
+export const RAIL_MENUS = {
+  cpl: {
+    settings: 'cpl',
+    items: [
+      { label: 'Show CPL', path: 'cpl.show' },
+      { label: 'Show CPL value area', path: 'cpl.showVa' },
+      { label: 'Show OHLC candle', path: 'cpl.showOhlcCandle' },
+      { label: 'Show edge line', path: 'cpl.showEdgeLine' },
+    ],
+  },
+  cpr: {
+    settings: 'cprSettings',
+    items: [{ label: 'Show CPR', path: 'cprSettings.show' }],
+  },
+  vp: {
+    settings: 'profile',
+    items: [
+      { label: 'Show volume profile', path: 'profile.show' },
+      { label: 'Show values', path: 'profile.showValues' },
+      { label: 'Show POC', path: 'profile.showPoc' },
+      { label: 'Show VA rays', path: 'profile.showVaRays' },
+      { label: 'Flip to the left', path: 'profile.flipSide' },
+    ],
+  },
+  mrk: {
+    settings: 'markers',
+    items: [
+      { label: 'Show auto-markers', path: 'markers.show' },
+      { label: 'UTC day markers', path: 'markers.utcDayLabel' },
+    ],
+  },
+  big: {
+    settings: 'btMarket',
+    items: [
+      { label: 'Show big trades: Limit', path: 'btLimit.show' },
+      { label: 'Show big trades: Market', path: 'btMarket.show' },
+      { label: 'Show big trades: Live', path: 'btLive.show' },
+    ],
+  },
+  rkt: {
+    settings: 'rekt',
+    items: [
+      { label: 'Show Rekt (liquidations)', path: 'rekt.show' },
+      { label: 'Circle auto-size', path: 'rekt.circleAutoSize' },
+      { label: 'Map to factual price', path: 'rekt.mapToLastPrice' },
+      { label: 'Show volume and price', path: 'rekt.showOrderVolumeAndPrice' },
+      { label: 'Box behind text', path: 'rekt.boxBehindText' },
+      { label: 'Short numbers', path: 'rekt.shortNumbers' },
+    ],
+  },
+  va: {
+    settings: 'va',
+    items: [
+      { label: 'Show VA', path: 'va.showVa' },
+      { label: 'Show VA lines', path: 'va.vaLines' },
+      { label: 'Show imbalance boxes', path: 'va.showImbalanceBoxes' },
+      { label: 'Show stacked imbalances', path: 'va.showStackedImbalances' },
+    ],
+  },
+  poc: {
+    settings: 'va',
+    items: [
+      { label: 'Show POC', path: 'va.showPoc' },
+      { label: 'POC fill', path: 'va.pocFill' },
+      { label: 'POC border', path: 'va.pocBorder' },
+      { label: 'Show naked POC', path: 'va.showNakedPoc' },
+      { label: 'Use raw POC', path: 'va.rawPoc' },
+    ],
+  },
+  npoc: {
+    settings: 'va',
+    items: [{ label: 'Show naked POC', path: 'va.showNakedPoc' }],
+  },
+  sib: {
+    settings: 'va',
+    items: [{ label: 'Show stacked imbalances', path: 'va.showStackedImbalances' }],
+  },
+  ofa: {
+    settings: 'ofa',
+    items: [
+      { label: 'Absorption', path: 'ofa.showAbsorption' },
+      { label: 'Iceberg signatures', path: 'ofa.showIcebergs' },
+      { label: 'Exhaustion', path: 'ofa.showExhaustion' },
+    ],
+  },
+  tpo: {
+    settings: 'tpo',
+    items: [{ label: 'Show TPO', path: 'tpo.show' }],
+  },
+  liq: {
+    settings: 'liq',
+    items: [{ label: 'Show liquidity heatmap', path: 'liq.show' }],
+  },
+  grid: {
+    settings: 'grid',
+    items: [
+      { label: 'Show X grid', path: 'grid.showXGrid' },
+      { label: 'Show Y grid', path: 'grid.showYGrid' },
+    ],
+  },
+};
+
 /** Menu bar contents. Actions are dispatched by name to the host. */
 export const MENUS = {
   /* Adapted from the reference's own menu bar, minus everything that only makes sense for a
@@ -187,8 +299,16 @@ export function renderRail(host, api) {
 
   for (const item of RAIL) {
     const b = el('button', api.get(item.path) ? 'on' : '', item.label);
-    b.addEventListener('click', () => api.toggle(item.path));
-    b.addEventListener('mouseenter', () => showTip(b, item.title, 'right-click: settings'));
+    /* Left-click opens the item's menu, as the reference does. A bare toggle is a worse
+     * affordance: "CPL" says nothing about what CPL can do, and the two or three flips anyone
+     * actually reaches for should not require a trip to a settings window. */
+    b.addEventListener('click', () => {
+      hideTip();
+      const menu = RAIL_MENUS[item.id];
+      if (menu && api.railMenu) api.railMenu(b, item, menu);
+      else api.toggle(item.path);
+    });
+    b.addEventListener('mouseenter', () => showTip(b, item.title, 'click for options'));
     b.addEventListener('mouseleave', hideTip);
     b.addEventListener('contextmenu', (e) => {
       e.preventDefault();

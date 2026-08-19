@@ -22,7 +22,7 @@ globalThis.localStorage = {
 };
 
 const { defaults } = await import('../web/lib/settings.js');
-const { RAIL, INDICATORS } = await import('../web/lib/chrome.js');
+const { RAIL, INDICATORS, RAIL_MENUS } = await import('../web/lib/chrome.js');
 
 const tree = defaults();
 const code = ['app.js', ...readdirSync(join(WEB, 'lib')).map((f) => join('lib', f))]
@@ -69,6 +69,17 @@ for (const c of controls) {
   }
 
   console.log(`  ok    ${label.padEnd(6)} ${c.path}`);
+}
+
+/* The rail menus declare paths too, and an entry pointing at a field that does not exist renders
+ * as a row that silently does nothing - the same defect one layer down. */
+for (const [id, menu] of Object.entries(RAIL_MENUS || {})) {
+  if (!tree[menu.settings]) fail(`rail menu ${id}: settings group '${menu.settings}' does not exist`);
+  for (const it of menu.items) {
+    const [g, k] = it.path.split('.');
+    if (!tree[g] || !tree[g].fields[k]) fail(`rail menu ${id}: '${it.path}' is not in the settings tree`);
+    else if (!code.includes(`'${it.path}'`)) fail(`rail menu ${id}: nothing reads '${it.path}'`);
+  }
 }
 
 console.log(bad ? `\n${bad} miswired control(s)` : '\nevery control drives the feature it names');
