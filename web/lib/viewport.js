@@ -31,7 +31,14 @@ export function createViewport(defaults = {}) {
  * is nowhere to push price to, so the thing feels locked even though panning "works". Every real
  * charting tool lets the last bar be dragged left into empty space, because that empty space is
  * where you look when you are asking what happens next. */
-export const OVERSCROLL = 0.5;
+/* How far past the newest bar the view may be pushed, as a fraction of the visible count.
+ *
+ * Half a screen was too mean. Scrolling well into the future is how anyone reads where a level
+ * projects to, or leaves room to draw into - and hitting an invisible wall while still dragging is
+ * indistinguishable from the chart resetting. The limit is now most of a screen: enough that the
+ * last bars stay findable at the left edge, generous enough that the wall is never reached by
+ * accident. */
+export const OVERSCROLL = 0.9;
 
 /**
  * Index range currently on screen.

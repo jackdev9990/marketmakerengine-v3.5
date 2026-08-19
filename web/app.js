@@ -36,6 +36,7 @@ import { recenterWindows } from './lib/window.js';
 import { withAlpha } from './lib/tpo-render.js';
 import { openIndicatorDialog } from './lib/indicator-dialog.js';
 import { showNewTab, hideNewTab } from './lib/newtab.js';
+import { openThemePanel } from './lib/theme-panel.js';
 import { openIndicatorPicker } from './lib/indicator-picker.js';
 import { loadTabs, saveTabs, renderTabs } from './lib/tabs.js';
 import { renderToggles, renderRail, renderStatus, renderStatusBar, wireMenuBar } from './lib/chrome.js';
@@ -1135,7 +1136,13 @@ function draw() {
   }
 
   const view = slice(S.vp, SRC);
-  const bars = view.bars;
+  /* Scrolled far enough into the future, the visible slice is EMPTY - and that is a legal view,
+   * not an error: blank space to the right of the last bar is exactly what was asked for. Much of
+   * what follows indexes bars[bars.length - 1] unguarded, so rather than sprinkle checks through
+   * every overlay, the last real bar is kept on screen when the slice would otherwise be empty.
+   * The chart keeps its axes, its drawings and its scale, and the price simply sits at the far
+   * left where it belongs. */
+  const bars = view.bars.length ? view.bars : SRC.slice(-1);
   /* Remember the time under the right edge, every frame. This is what makes the position immune
    * to the bars array being replaced underneath it - by history loads, live bars, or reloads. */
   if (S.vp.right != null && bars.length) {
@@ -3428,6 +3435,11 @@ if ($('indicatorsBtn')) {
   $('indicatorsBtn').addEventListener('click', () => openIndicatorsMenu(chromeApi));
 }
 $('settingsBtn').addEventListener('click', () => openAnySettings('chart'));
+$('themeBtn').addEventListener('click', () => openThemePanel({
+  get: (p) => cfg(p),
+  set: (p, v2) => setV(S.settings, p, v2),
+  apply: () => { saveSettings(S.settings); api.apply(); },
+}));
 $('dateInput').addEventListener('change', (e) => {
   S.date = e.target.value;
   S.followNow = e.target.value === todayUtc();

@@ -334,3 +334,57 @@ body.panel .statusbar { display: none; }
   border-radius: var(--r);
 }
 .pick-gear:hover { color: var(--ink); background: var(--panel-3); }
+
+/* ---------------------------------------------------------------- theme panel */
+
+.th-root { display: flex; flex-direction: column; gap: 10px; padding: 10px; height: 100%; }
+
+/* The pair that does the job people actually came for. */
+.th-quick { display: flex; gap: 6px; }
+.th-preset {
+  font: inherit;
+  font-size: var(--t-md);
+  color: var(--ink);
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  padding: 6px 16px;
+  cursor: pointer;
+}
+.th-preset:hover { background: var(--panel-3); }
+.th-preset.on { border-color: var(--sel); background: var(--sel); color: #fff; }
+
+.th-split { display: flex; gap: 12px; flex: 1; min-height: 0; }
+.th-col { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
+.th-head {
+  font-size: var(--t-xs);
+  letter-spacing: .09em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  padding: 2px 2px 4px;
+}
+.th-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  padding: 2px;
+  flex: 1;
+  min-height: 120px;
+}
+.th-item {
+  font: inherit;
+  font-size: var(--t-sm);
+  text-align: left;
+  color: var(--ink-dim);
+  background: transparent;
+  border: 0;
+  border-radius: 2px;
+  padding: 5px 8px;
+  cursor: pointer;
+}
+.th-item:hover { background: var(--panel-2); color: var(--ink); }
+.th-item.on { background: var(--sel); color: #fff; }
+.th-foot { display: flex; justify-content: flex-end; }
