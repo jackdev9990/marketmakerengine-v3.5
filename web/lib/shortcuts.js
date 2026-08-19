@@ -12,6 +12,8 @@
 
 /** @typedef {{keys: string[], label: string, run?: (api: object) => void, alt?: string[]}} Binding */
 
+import { openWindow, closeWindow } from './window.js';
+
 export const GROUPS = [
   {
     title: 'Chart',
@@ -157,4 +159,32 @@ export function handleKey(e, api) {
     }
   }
   return false;
+}
+
+/* The card in a window of its own.
+ *
+ * Kept separate from shortcutsCard so a caller that already has a window - a panel embedding the
+ * card in a larger dialog, say - is not forced to take one it did not ask for. */
+export function openShortcuts() {
+  const foot = document.createElement('div');
+  foot.className = 'set-foot';
+  const hint = document.createElement('span');
+  hint.className = 'kb-hint';
+  hint.textContent = 'Press Esc to close';
+  const spacer = document.createElement('span');
+  spacer.className = 'spacer';
+  const ok = document.createElement('button');
+  ok.className = 'btn primary';
+  ok.textContent = 'OK';
+  ok.addEventListener('click', () => closeWindow('shortcuts'));
+  foot.append(hint, spacer, ok);
+
+  openWindow({
+    id: 'shortcuts',
+    title: 'Keyboard Shortcuts',
+    body: shortcutsCard(),
+    foot,
+    w: 940,
+    h: 620,
+  });
 }

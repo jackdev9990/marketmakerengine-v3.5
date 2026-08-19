@@ -8,7 +8,7 @@
 
 import { loadSettings, saveSettings, v, setV, TIMEFRAMES, SESSIONS } from './lib/settings.js';
 import { applyAppearance, loadAppearance, applyChromeTheme } from './lib/appearance.js';
-import { shortcutsCard, handleKey } from './lib/shortcuts.js';
+import { openShortcuts, handleKey } from './lib/shortcuts.js';
 import { openWindow, closeWindow } from './lib/window.js';
 import { showContextMenu, showMenuAt, openSettingsDialog, closeMenus } from './lib/menu.js';
 import { openInstrumentPicker } from './lib/instrument-picker.js';
@@ -1160,12 +1160,20 @@ function draw() {
 
   /* ---- panes ---- */
 
-  /* A visible divider at the top of every pane. Without one there is nothing to tell you the
-     boundary can be dragged - the panes just abut, and an adjustable edge that looks like a seam
-     is an adjustable edge nobody adjusts. Two pixels, quiet grey, full width. */
+  /* A visible divider at the top of every pane, and a hover state on it. Without the line there is
+     nothing to say the boundary can be dragged; without the hover there is nothing to say it is
+     THIS pixel row rather than somewhere near it. The band lights up across the full width and the
+     cursor is already ns-resize, so the affordance and the hit area agree - a highlight narrower
+     than the grab zone teaches the wrong target. */
   for (const pane of L.list) {
-    ctx.fillStyle = PALETTE.line;
-    ctx.fillRect(0, Math.round(pane.y) - 1, plotW, 2);
+    const hot = S.paneHover && S.paneHover.type === 'resize' && S.paneHover.id === pane.id;
+    const y = Math.round(pane.y);
+    if (hot) {
+      ctx.fillStyle = withAlpha(PALETTE.ink, 0.1);
+      ctx.fillRect(0, y - 3, plotW, 7);
+    }
+    ctx.fillStyle = hot ? PALETTE.inkDim : PALETTE.line;
+    ctx.fillRect(0, y - 1, plotW, 2);
   }
 
   const pg = { plotW: barsW, barX, barW: bw };
@@ -2002,13 +2010,9 @@ const keysApi = {
     chrome();
     draw();
   },
-  tools: (what) => Tools.command?.(what),
-  tool: (name) => { Tools.select?.(name); chrome(); },
+  tools: (what) => { if (Tools.command(what)) { chrome(); schedule(); } },
+  tool: (name) => { if (Tools.selectTool(name)) { chrome(); schedule(); } },
 };
-
-export function openShortcuts() {
-  openWindow({ id: 'shortcuts', title: 'Keyboard Shortcuts', body: shortcutsCard(), w: 940, h: 620 });
-}
 
 /* Messages from the shell. Menu actions are forwarded to the same `api.action` the local menus
  * use, so there is one implementation of every command rather than a shell copy and a panel copy

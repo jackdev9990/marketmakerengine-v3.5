@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>chart</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/windows.css">
+<link rel="stylesheet" href="/theme-familiar.css">
+<link rel="stylesheet" href="/panel.css">
+</head>
+<body class="panel">
+
+<!--
+  ONE chart panel.
+
+  This is the whole application minus the window furniture: tabs, toolbar, info row, rail, canvas
+  and indicator panes. The shell hosts several of these, and each is a genuinely independent
+  instance with its own state, its own live connection and its own settings view - which is what a
+  second chart has to be if it is going to show a different instrument at a different timeframe.
+-->
+
+<nav class="tabs" id="tabs"></nav>
+
+<header class="bar">
+  <button id="symBtn" class="ctl strong" title="Change symbol">BTCUSD</button>
+  <button id="venueBtn" class="ctl dim" title="Change venue">bybit</button>
+
+  <span class="div"></span>
+
+  <button id="tfBtn" class="ctl" title="Timeframe">15m</button>
+
+  <span class="stepper">
+    <span class="cap">Tick &times;</span>
+    <button id="tickDown" class="ctl tiny" aria-label="decrease tick">&minus;</button>
+    <input id="tickVal" class="val" type="number" min="1" step="1" value="10" aria-label="tick multiplier">
+    <button id="tickUp" class="ctl tiny" aria-label="increase tick">+</button>
+  </span>
+
+  <button id="settingsBtn" class="ctl icon" title="Chart settings">&#9881;</button>
+
+  <span class="div"></span>
+
+  <button id="clusterBtn" class="ctl" title="Cluster type (click to cycle)">Delta Ladder Profile</button>
+  <button id="textBtn" class="ctl" title="Cluster text (click to cycle)">Bid-Ask</button>
+
+  <span class="div"></span>
+
+  <span class="toggles" id="toggles"></span>
+
+  <span class="div"></span>
+
+  <input id="dateInput" type="date" class="ctl date">
+  <button id="nowBtn" class="ctl" title="Jump to now and resume the live tape">Now</button>
+
+  <span class="spacer"></span>
+  <span id="liveState" class="meta live"></span>
+  <span id="oiState" class="meta"></span>
+  <span id="range" class="meta"></span>
+</header>
+
+<div class="info" id="info"><span class="muted">loading…</span></div>
+
+<div class="stage">
+  <aside class="rail" id="rail"></aside>
+  <main><canvas id="chart"></canvas></main>
+  <aside id="tape" class="tape" hidden></aside>
+</div>
+
+<script type="module" src="/app.js"></script>
+</body>
+</html>

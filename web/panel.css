@@ -1,0 +1,135 @@
+/* Shell and panel layout.
+ *
+ * The shell is a grid of chart panels with draggable dividers between them. A panel is a whole
+ * chart in its own document, so this file only has to place them and get out of the way.
+ */
+
+/* ------------------------------------------------------------------ shell */
+
+body.shell {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+:root { --split: 4px; }
+
+.sh-grid {
+  display: grid;
+  min-height: 0;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.sh-row {
+  display: grid;
+  min-height: 0;
+  min-width: 0;
+  background: var(--line);
+}
+
+.sh-cell {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg);
+  /* An inset outline rather than a border: a border would change the cell's size and shift the
+     chart by a pixel every time focus moved, which reads as the layout twitching. */
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+}
+.sh-cell.focused { outline-color: #33333a; }
+
+.sh-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: var(--bg);
+}
+
+/* While a divider is dragged the frames must not receive the pointer, or the iframe swallows it
+   the moment the cursor crosses one and the divider sticks where it was. */
+.sh-grid.dragging .sh-frame { pointer-events: none; }
+
+/* Panel name strip. It only appears when there is more than one panel, because a label saying
+   "chart" above a single chart is noise. */
+.sh-tag {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: none;
+  align-items: center;
+  gap: 6px;
+  height: 18px;
+  padding: 0 2px 0 8px;
+  background: #0b0b0dcc;
+  border-top: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+  border-top-left-radius: var(--r);
+  color: var(--ink-faint);
+  font-size: var(--t-xs);
+  pointer-events: auto;
+}
+.sh-grid.multi .sh-tag { display: flex; }
+.sh-cell.focused .sh-tag { color: var(--ink-dim); }
+
+.sh-name { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.sh-x {
+  width: 18px;
+  height: 16px;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--ink-faint);
+  font: var(--t-sm) var(--mono);
+  cursor: pointer;
+}
+.sh-x:hover { background: var(--sell); color: #fff; }
+
+/* dividers */
+.sh-div-row,
+.sh-div-col {
+  background: var(--line);
+  position: relative;
+}
+.sh-div-row { cursor: row-resize; }
+.sh-div-col { cursor: col-resize; }
+/* A 4px divider is too thin to grab reliably, so the hit area is widened without moving anything
+   visually - the same trick a native splitter uses. */
+.sh-div-row::after,
+.sh-div-col::after {
+  content: '';
+  position: absolute;
+  inset: -3px 0;
+}
+.sh-div-col::after { inset: 0 -3px; }
+.sh-div-row:hover,
+.sh-div-col:hover { background: #3a3a42; }
+
+/* ------------------------------------------------------------------ panel */
+
+body.panel {
+  display: grid;
+  grid-template-rows: auto auto auto 1fr;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+/* A panel has no menu bar or status bar of its own - the shell owns those - so its chrome starts
+   at the tab strip. */
+body.panel .menubar,
+body.panel .statusbar { display: none; }
+
+@media (max-width: 640px) {
+  /* On a phone one chart fills the screen. Splitting a 390px viewport into panels produces two
+     charts too small to read, so the grid collapses to whichever panel has focus. */
+  .sh-grid { display: block; }
+  .sh-row { display: block; height: 100%; }
+  .sh-cell { display: none; height: 100%; }
+  .sh-cell.focused { display: block; }
+  .sh-div-row, .sh-div-col { display: none; }
+}

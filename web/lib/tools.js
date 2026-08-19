@@ -136,6 +136,45 @@ export function setActive(id) {
   if (id !== 'cursor') state.selected = null;
 }
 
+/* The keymap names tools the way the reference does; this module names them after what they
+ * draw. Mapping here rather than renaming either side keeps the keymap readable as a keymap and
+ * the drawing code readable as drawing code. A name with no tool behind it is ignored rather than
+ * arming something unrelated. */
+const TOOL_ALIASES = {
+  line: 'trend',
+  ray: 'hray',
+  vwap: 'avwap',
+  dynprofile: null, // needs a profile over a dragged range: that is the CPL/CPR work, not a tool
+};
+
+/** Arm a tool by the keymap's name for it. */
+export function selectTool(name) {
+  if (name === 'magnet') {
+    state.magnet = !state.magnet;
+    return true;
+  }
+  const id = name in TOOL_ALIASES ? TOOL_ALIASES[name] : name;
+  if (!id || !spec(id)) return false;
+  setActive(id);
+  return true;
+}
+
+/** Editing commands the keymap issues by name. */
+export function command(what) {
+  switch (what) {
+    case 'undo': return undo();
+    case 'redo': return redo();
+    case 'copy':
+      if (!state.selected) return false;
+      state.clipboard = JSON.parse(JSON.stringify(find(state.selected)));
+      return true;
+    case 'paste': return onKey({ key: 'v', ctrlKey: true });
+    case 'delete': return state.selected ? apply(state.selected, 'delete') : false;
+    case 'cancel': return onKey({ key: 'Escape' });
+    default: return false;
+  }
+}
+
 export function select(id) {
   state.selected = id;
 }

@@ -721,3 +721,89 @@ kbd {
   .ip-venue { width: auto; flex: 0 0 auto; }
   .ip-cols { flex-direction: column; }
 }
+
+/* A shortcut with no handler is greyed and labelled rather than listed as if it worked. */
+.kb-unbound { opacity: .42; }
+.kb-or { color: var(--ink-faint); font-size: var(--t-xs); margin: 0 2px; }
+
+/* ---------------------------------------------- keyboard reference card */
+
+.keys-root { padding: 16px 18px 10px; }
+
+/* Columns rather than one long list: the point of a reference card is that it is taken in at a
+   glance. CSS columns balance the groups without the layout having to know how many there are. */
+.keys-cols {
+  column-count: 3;
+  column-gap: 16px;
+}
+@media (max-width: 780px) { .keys-cols { column-count: 2; } }
+@media (max-width: 520px) { .keys-cols { column-count: 1; } }
+
+.keys-group {
+  break-inside: avoid;
+  display: inline-block;
+  width: 100%;
+  margin: 0 0 14px;
+  padding: 11px 12px 9px;
+  background: #131316;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+.keys-group h3 {
+  margin: 0 0 9px;
+  color: var(--ink-faint);
+  font-size: var(--t-xs);
+  font-weight: 500;
+  letter-spacing: .09em;
+}
+
+.keys-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 3px 0;
+}
+.keys-combo {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: 0 0 auto;
+  min-width: 96px;
+}
+.keys-label { color: var(--ink-dim); font-size: var(--t-sm); line-height: 1.35; }
+.keys-or { color: var(--ink-faint); font-size: var(--t-xs); font-style: normal; margin: 0 2px; }
+
+/* A shortcut with no handler is greyed and labelled rather than listed as though it worked. A
+   card that promises a key which does nothing costs someone a real attempt to use it. */
+.keys-unbound { opacity: .45; }
+.keys-todo {
+  margin-left: auto;
+  color: var(--ink-faint);
+  font-size: var(--t-xs);
+  white-space: nowrap;
+}
+
+.keys-foot {
+  padding: 6px 2px 2px;
+  color: var(--ink-faint);
+  font-size: var(--t-xs);
+}
+
+/* A key chip, not a button: it tells you what to press, it does not offer to be pressed. */
+kbd {
+  display: inline-block;
+  min-width: 20px;
+  padding: 2px 6px;
+  background: #1e1e22;
+  border: 1px solid #2f2f36;
+  border-bottom-width: 2px;
+  border-radius: 3px;
+  color: var(--ink);
+  font: var(--t-xs) var(--mono);
+  text-align: center;
+}
+
+/* The focused panel dims its own chrome slightly less than the unfocused ones, so which chart the
+   menu bar is about is legible without a coloured frame shouting about it. */
+body.panel:not(.has-focus) .bar,
+body.panel:not(.has-focus) .tabs { opacity: .82; }

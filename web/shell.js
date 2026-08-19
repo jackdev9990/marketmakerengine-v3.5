@@ -1,0 +1,351 @@
+/* The window shell: menu bar, a resizable grid of chart panels, and the status bar.
+ *
+ * Each panel is a separate document in an iframe running the whole chart application. That is a
+ * deliberate architectural choice, not a shortcut:
+ *
+ *   - A second chart has to be genuinely independent - its own instrument, timeframe, tick,
+ *     indicator set, live connection and settings view. Sharing one JavaScript context between
+ *     panels would mean threading a panel id through every piece of state the chart owns.
+ *   - The chart addresses its DOM by id. Two charts in one document would fight over the same
+ *     ids, so isolation has to happen somewhere; a separate document gives it for free and
+ *     correctly, rather than by prefixing several hundred lookups.
+ *   - A panel that throws cannot take the other panels down with it.
+ *
+ * The cost is one module graph per panel, which for the handful of charts anyone actually watches
+ * at once is far cheaper than the canvas and bar data they each hold anyway.
+ *
+ * The shell talks to panels over postMessage: panels report focus, title and health upward, the
+ * shell sends menu actions downward to whichever panel is focused.
+ */
+
+import { MENUS, renderStatus, renderStatusBar, wireMenuBar } from './lib/chrome.js';
+import { openWorkspaces } from './lib/workspaces.js';
+import { openShortcuts } from './lib/shortcuts.js';
+import { recenterWindows } from './lib/window.js';
+
+const LS_KEY = 'orderflow.layout.v1';
+const MIN_PANE = 180;
+
+const el = (tag, cls, text) => {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+};
+
+/* Layout is rows of columns. Two levels is enough for every screen anyone actually builds - a
+ * stack, a side-by-side, or a 2x2 - and a general split tree costs a lot of code to express
+ * arrangements nobody asks for. */
+function defaultLayout() {
+  return { rows: [{ size: 1, cols: [{ size: 1, id: 'p1', src: {} }] }] };
+}
+
+function loadLayout() {
+  try {
+    const v = JSON.parse(localStorage.getItem(LS_KEY) || 'null');
+    if (v && Array.isArray(v.rows) && v.rows.length) return v;
+  } catch {
+    /* fall through to the default */
+  }
+  return defaultLayout();
+}
+
+function saveLayout(l) {
+  try {
+    localStorage.setItem(LS_KEY, JSON.stringify(l));
+  } catch {
+    /* private mode: the layout lasts the session */
+  }
+}
+
+let layout = loadLayout();
+let focused = null;
+const frames = new Map(); // panel id -> iframe
+
+let seq = 0;
+const newId = () => {
+  seq++;
+  let id = `p${seq}`;
+  const taken = new Set();
+  for (const r of layout.rows) for (const c of r.cols) taken.add(c.id);
+  while (taken.has(id)) id = `p${++seq}`;
+  return id;
+};
+
+const panelSrc = (pane) => {
+  const q = new URLSearchParams({ panel: pane.id });
+  for (const [k, v] of Object.entries(pane.src || {})) if (v != null) q.set(k, v);
+  return `/chart.html?${q}`;
+};
+
+/* ------------------------------------------------------------------ render */
+
+const grid = () => document.getElementById('grid');
+
+function render() {
+  const host = grid();
+  const keep = new Set();
+  host.innerHTML = '';
+  host.style.gridTemplateRows = layout.rows.map((r) => `${r.size}fr`).join(' var(--split) ');
+
+  layout.rows.forEach((row, ri) => {
+    const rowEl = el('div', 'sh-row');
+    rowEl.style.gridTemplateColumns = row.cols.map((c) => `${c.size}fr`).join(' var(--split) ');
+
+    row.cols.forEach((pane, ci) => {
+      const cell = el('div', 'sh-cell' + (pane.id === focused ? ' focused' : ''));
+      cell.dataset.id = pane.id;
+
+      /* The iframe is REUSED across renders. Re-creating it would reload the chart - throwing away
+       * its data, its live connection and its scroll position - every time a divider moved. */
+      let frame = frames.get(pane.id);
+      if (!frame) {
+        frame = document.createElement('iframe');
+        frame.className = 'sh-frame';
+        frame.src = panelSrc(pane);
+        frame.title = `chart ${pane.id}`;
+        frames.set(pane.id, frame);
+      }
+      keep.add(pane.id);
+      cell.appendChild(frame);
+
+      // a thin strip that reports which panel commands the menu bar
+      const tag = el('div', 'sh-tag');
+      tag.appendChild(el('span', 'sh-name', pane.title || 'chart'));
+      const close = el('button', 'sh-x', '×');
+      close.title = 'Close panel';
+      close.addEventListener('click', (e) => {
+        e.stopPropagation();
+        removePane(pane.id);
+      });
+      tag.appendChild(close);
+      cell.appendChild(tag);
+
+      cell.addEventListener('pointerdown', () => setFocus(pane.id), true);
+      rowEl.appendChild(cell);
+
+      if (ci < row.cols.length - 1) {
+        rowEl.appendChild(divider('col', ri, ci));
+      }
+    });
+
+    host.appendChild(rowEl);
+    if (ri < layout.rows.length - 1) host.appendChild(divider('row', ri, -1));
+  });
+
+  // drop frames whose panes are gone, or their connections keep running invisibly
+  for (const [id, f] of frames) {
+    if (!keep.has(id)) {
+      f.remove();
+      frames.delete(id);
+    }
+  }
+
+  /* The per-panel name strip only earns its row of pixels once there is more than one panel; a
+   * label reading "chart" above a single chart is noise. */
+  host.classList.toggle('multi', keep.size > 1);
+
+  if (!focused || !keep.has(focused)) setFocus([...keep][0] || null);
+}
+
+/** A draggable divider. `kind` is 'row' (horizontal) or 'col' (vertical within a row). */
+function divider(kind, ri, ci) {
+  const d = el('div', kind === 'row' ? 'sh-div-row' : 'sh-div-col');
+  d.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    d.setPointerCapture(e.pointerId);
+    const host = grid();
+    const rect = host.getBoundingClientRect();
+
+    /* Pointer events are disabled on the frames for the duration of the drag. Without that the
+     * iframe swallows the pointer the moment the cursor crosses it and the divider sticks. */
+    host.classList.add('dragging');
+
+    const move = (ev) => {
+      if (kind === 'row') {
+        const a = layout.rows[ri];
+        const b = layout.rows[ri + 1];
+        const total = a.size + b.size;
+        const span = rect.height;
+        const rowTop = rect.top + rowOffset(ri) * span;
+        const frac = Math.max(MIN_PANE / span, Math.min(1 - MIN_PANE / span,
+          (ev.clientY - rowTop) / (span * (total / totalSize()))));
+        a.size = total * frac;
+        b.size = total * (1 - frac);
+      } else {
+        const row = layout.rows[ri];
+        const a = row.cols[ci];
+        const b = row.cols[ci + 1];
+        const total = a.size + b.size;
+        const cells = [...d.parentElement.querySelectorAll('.sh-cell')];
+        const left = cells[ci].getBoundingClientRect().left;
+        const width = cells[ci].offsetWidth + cells[ci + 1].offsetWidth;
+        const frac = Math.max(MIN_PANE / width, Math.min(1 - MIN_PANE / width,
+          (ev.clientX - left) / width));
+        a.size = total * frac;
+        b.size = total * (1 - frac);
+      }
+      applySizes();
+    };
+
+    const up = (ev) => {
+      d.releasePointerCapture(ev.pointerId);
+      d.removeEventListener('pointermove', move);
+      d.removeEventListener('pointerup', up);
+      host.classList.remove('dragging');
+      saveLayout(layout);
+    };
+    d.addEventListener('pointermove', move);
+    d.addEventListener('pointerup', up);
+  });
+  return d;
+}
+
+const totalSize = () => layout.rows.reduce((a, r) => a + r.size, 0);
+const rowOffset = (ri) => layout.rows.slice(0, ri).reduce((a, r) => a + r.size, 0) / totalSize();
+
+/** Resize without re-rendering, so the iframes are never touched mid-drag. */
+function applySizes() {
+  const host = grid();
+  host.style.gridTemplateRows = layout.rows.map((r) => `${r.size}fr`).join(' var(--split) ');
+  [...host.querySelectorAll('.sh-row')].forEach((rowEl, ri) => {
+    rowEl.style.gridTemplateColumns = layout.rows[ri].cols.map((c) => `${c.size}fr`).join(' var(--split) ');
+  });
+}
+
+/* ------------------------------------------------------------------ panes */
+
+function paneById(id) {
+  for (const r of layout.rows) for (const c of r.cols) if (c.id === id) return { row: r, pane: c };
+  return null;
+}
+
+export function setFocus(id) {
+  focused = id;
+  for (const [pid, f] of frames) {
+    f.contentWindow?.postMessage({ t: pid === id ? 'focus' : 'blur' }, '*');
+  }
+  [...document.querySelectorAll('.sh-cell')].forEach((c) => {
+    c.classList.toggle('focused', c.dataset.id === id);
+  });
+}
+
+/** Split the focused pane, inheriting its instrument so the new panel opens somewhere useful. */
+function splitPane(dir) {
+  const found = paneById(focused);
+  if (!found) return;
+  const { row, pane } = found;
+  const id = newId();
+  const src = { ...pane.src };
+
+  if (dir === 'right') {
+    pane.size /= 2;
+    row.cols.splice(row.cols.indexOf(pane) + 1, 0, { size: pane.size, id, src });
+  } else {
+    const ri = layout.rows.indexOf(row);
+    row.size /= 2;
+    layout.rows.splice(ri + 1, 0, { size: row.size, cols: [{ size: 1, id, src }] });
+  }
+  saveLayout(layout);
+  render();
+  setFocus(id);
+}
+
+function removePane(id) {
+  const found = paneById(id);
+  if (!found) return;
+  const { row } = found;
+  if (layout.rows.length === 1 && row.cols.length === 1) return; // never leave an empty shell
+  row.cols = row.cols.filter((c) => c.id !== id);
+  if (!row.cols.length) layout.rows = layout.rows.filter((r) => r !== row);
+  // sizes must re-normalise or the survivors keep the gaps the removed pane left
+  const t = totalSize();
+  layout.rows.forEach((r) => {
+    r.size /= t;
+    const ct = r.cols.reduce((a, c) => a + c.size, 0);
+    r.cols.forEach((c) => { c.size /= ct; });
+  });
+  saveLayout(layout);
+  render();
+}
+
+/* ------------------------------------------------------------- messaging */
+
+addEventListener('message', (e) => {
+  const m = e.data;
+  if (!m || typeof m !== 'object' || !m.t) return;
+  const id = m.panel;
+
+  if (m.t === 'focus-request' && id) {
+    setFocus(id);
+    return;
+  }
+  if (m.t === 'title' && id) {
+    const f = paneById(id);
+    if (f) {
+      f.pane.title = m.text;
+      f.pane.src = m.src || f.pane.src;
+      saveLayout(layout);
+      const cell = document.querySelector(`.sh-cell[data-id="${id}"] .sh-name`);
+      if (cell) cell.textContent = m.text;
+    }
+    return;
+  }
+  // health readouts belong to whichever panel is focused; the others are not what is being read
+  if (m.t === 'stats' && id === focused) {
+    renderStatus({ fps: m.fps, bars: m.bars, lat: m.lat }, { venues: () => m.venues || [] });
+    return;
+  }
+  if (m.t === 'status' && id === focused) renderStatusBar(m.fields || {});
+});
+
+function sendToFocused(name) {
+  const f = frames.get(focused);
+  if (f) f.contentWindow?.postMessage({ t: 'action', name }, '*');
+}
+
+/* ---------------------------------------------------------------- menus */
+
+/* Panel management belongs to the shell; everything else is forwarded to the focused chart. */
+MENUS.file = [
+  { label: 'Split right', action: 'splitRight' },
+  { label: 'Split down', action: 'splitDown' },
+  { label: 'Close panel', action: 'closePanel' },
+  { sep: true },
+  { label: 'Re-center all windows', action: 'recenterWindows', accel: 'Ctrl P' },
+  { sep: true },
+  { label: 'Reload chart', action: 'reload' },
+  { label: 'Reset chart scale', action: 'resetScale' },
+  { sep: true },
+  { label: 'Reset all settings', action: 'resetSettings', danger: true },
+];
+
+const shellApi = {
+  get: () => false,
+  toggle: () => {},
+  venues: () => [],
+  openSettings: (g) => sendToFocused(`settings:${g}`),
+  action(name) {
+    if (name === 'splitRight') splitPane('right');
+    else if (name === 'splitDown') splitPane('down');
+    else if (name === 'closePanel') removePane(focused);
+    else if (name === 'workspaces') openWorkspaces();
+    else if (name === 'shortcuts') openShortcuts();
+    else if (name === 'recenterWindows') {
+      if (!recenterWindows()) alert('No windows are open.');
+    } else sendToFocused(name);
+  },
+};
+
+wireMenuBar(shellApi);
+render();
+setFocus(layout.rows[0].cols[0].id);
+
+/* Ctrl-P re-centres windows from the shell as well as from a panel, since the shell is where the
+ * pointer usually is when a window has gone missing. */
+addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p') {
+    e.preventDefault();
+    recenterWindows();
+  }
+});
