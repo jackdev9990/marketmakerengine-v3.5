@@ -3,6 +3,7 @@
  * resized, collapsed or hidden without touching the others. */
 
 import { PALETTE, short, full } from './draw.js';
+import { hhmm } from './timefmt.js';
 import { maxOf, minOf } from './extent.js';
 
 function paneFrame(ctx, pane, plotW, label, rightText) {
@@ -573,7 +574,7 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
         ctx.textAlign = 'center';
         const txt =
           name === 'Time'
-            ? new Date(v).toISOString().slice(11, 16)
+            ? hhmm(cfg.zone || 'UTC', v)
             : name === 'POC'
               ? full(v, 0)
               : short(v);

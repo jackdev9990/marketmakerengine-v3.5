@@ -11,6 +11,8 @@
  * the cursor three quarters of the way through a session and look, rather than playing there.
  */
 
+import { stamp, displayZone } from './timefmt.js';
+
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
   if (cls) n.className = cls;
@@ -22,11 +24,8 @@ const el = (tag, cls, text) => {
    decimal; whole ones do not carry a pointless '.0'. */
 const label = (s) => (s < 1 ? `${s}x` : `${Math.round(s)}x`);
 
-const stamp = (ms) => {
-  if (!Number.isFinite(ms)) return '';
-  const d = new Date(ms);
-  return `${d.toISOString().slice(5, 10)} ${d.toISOString().slice(11, 16)}`;
-};
+// the chart's display zone, so the transport does not contradict the axis under it
+const stampAt = (ms) => (Number.isFinite(ms) ? stamp(displayZone(), ms) : '');
 
 /**
  * @param {object} Replay      the replay engine module
@@ -113,7 +112,7 @@ export function createReplayBar(Replay, read) {
       scrub.value = String(Math.round(Replay.progress() * 1000));
     }
     const b = bars[i - 1];
-    pos.textContent = b ? `${i} / ${bars.length}   ${stamp(b.timeStart)}` : `${i} / ${bars.length}`;
+    pos.textContent = b ? `${i} / ${bars.length}   ${stampAt(b.timeStart)}` : `${i} / ${bars.length}`;
   }
 
   return { el: bar, sync };

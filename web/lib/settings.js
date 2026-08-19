@@ -1,3 +1,4 @@
+import { ZONES } from './timefmt.js';
 /* The settings tree.
  *
  * This is the single source of truth for the whole UI: the settings dialogs, the right-click
@@ -542,7 +543,10 @@ export function defaults() {
         enableOiData: bool('Enable OI data (if available)', true),
         aggregateVenues: dis('Aggregate venues', false,
           'Not yet wired: needs simultaneous ingest of several venues into one grid'),
-        chartTimezone: pick('Chart time zone', 'UTC', ['UTC', 'Local']),
+        chartTimezone: pick('Chart time zone', 'UTC', ZONES,
+          'Relabels the clock only. The SESSION setting decides which trades belong to which day '
+          + 'and is what a daily profile, a session VWAP and a session CVD are computed over; '
+          + 'reading a Tokyo clock does not make the exchange day start in Tokyo.'),
         lookBackDays: num('Look back (days)', 0, 0, 1825, 1,
           'How many days of archive a load asks for. Zero sizes it from the timeframe so the bar '
           + 'count lands in the useful range, which is the right default; an explicit value is '

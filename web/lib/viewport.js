@@ -1,3 +1,4 @@
+import { hhmm, mmdd, isMidnight } from './timefmt.js';
 /* Viewport model.
  *
  * The chart is driven by "how many bars are visible", not by "how wide is a bar". Bar width is
@@ -210,11 +211,16 @@ export function timeTicks(bars, maxLabels = 12) {
   return out;
 }
 
-export function formatTick(ts, step) {
-  const d = new Date(ts);
-  if (step >= 86_400_000) return d.toISOString().slice(5, 10);
-  if (d.getUTCHours() === 0 && d.getUTCMinutes() === 0) return d.toISOString().slice(5, 10);
-  return d.toISOString().slice(11, 16);
+/* A tick that lands on midnight IN THE DISPLAYED ZONE gets the date rather than "00:00".
+ *
+ * That test used to read getUTCHours, which is right only while the chart is in UTC: in any other
+ * zone the date label appeared at whatever local time UTC midnight happened to be, and the actual
+ * local midnight was labelled with a bare time. The axis has to agree with the clock printed
+ * above it. */
+export function formatTick(ts, step, zone = 'UTC') {
+  if (step >= 86_400_000) return mmdd(zone, ts);
+  if (isMidnight(zone, ts)) return mmdd(zone, ts);
+  return hhmm(zone, ts);
 }
 
 /**

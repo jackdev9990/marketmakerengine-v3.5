@@ -16,6 +16,7 @@
 
 import * as Tools from './tools.js';
 import { lucide } from './icons.js';
+import { stamp, displayZone } from './timefmt.js';
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -31,7 +32,7 @@ function describe(d) {
   const p = d.points[0];
   if (!p) return '';
   const price = (v) => v.toFixed(1);
-  const when = new Date(p.t).toISOString().slice(5, 16).replace('T', ' ');
+  const when = stamp(displayZone(), p.t);
   if (d.points.length > 1) {
     const q = d.points[d.points.length - 1];
     return `${price(p.price)} to ${price(q.price)}  ${when}`;

@@ -149,11 +149,16 @@ const CHART_SETTINGS = {
     'chart.candleBorderWidth': 1,
     'chart.candleBodyOpacity': 100,
     'chart.clusterMode': 'Boxed Cluster',
-    'cluster.colorLow': '#fffdf0',
+    /* The ramp's low end has to be VISIBLE on the ground it sits on. #fffdf0 on white is white:
+       a quiet bar painted no cells at all, so on a busy day most of the chart was empty and the
+       data looked missing. The reference terminal's palest cell is a cream you can plainly see. */
+    'cluster.colorLow': '#fff4c2',
     'cluster.colorHighPos': '#f08c00',
     'cluster.colorHighNeg': '#f08c00',
     'cluster.boxBorderColor': '#b09a63',
-    'cluster.boxBorderOpacity': 30,
+    /* And every cell keeps a visible outline, so even the palest one still reads as a cell rather
+       than as a gap. That is the whole point of a boxed ladder: you count rows. */
+    'cluster.boxBorderOpacity': 55,
     'va.pocFill': true,
     'va.pocBorder': false,
     'va.pocBorderFullSpan': false,

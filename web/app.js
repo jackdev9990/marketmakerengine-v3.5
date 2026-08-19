@@ -21,6 +21,7 @@ import { drawLucide, lucide } from './lib/icons.js';
 import * as Tools from './lib/tools.js';
 import * as DrawBar from './lib/drawing-bar.js';
 import * as Replay from './lib/replay.js';
+import * as TF from './lib/timefmt.js';
 import { createReplayBar } from './lib/replay-bar.js';
 import { detect as detectPatterns } from './lib/patterns.js';
 import { openTemplates } from './lib/templates.js';
@@ -1893,6 +1894,7 @@ function draw() {
     } else if (pane.id === 'fpbs') {
       drawFpbs(ctx, pane, bars, pg, {
         rows: cfg('fpbs.rows'), hideZeros: cfg('fpbs.hideZeros'), legendLeft: cfg('fpbs.legendLeft'),
+        zone: tz(),
         colorGradeSteps: cfg('fpbs.colorGradeSteps'), colorGradeStopPct: cfg('fpbs.colorGradeStopPct'),
         showTitleBackground: cfg('fpbs.showTitleBackground'),
       });
@@ -1920,7 +1922,7 @@ function draw() {
       if (showLabel) {
         ctx.setLineDash([]);
         ctx.fillStyle = PALETTE.sessionMarker;
-        ctx.fillText(new Date(bars[i].timeStart).toISOString().slice(5, 10), x + 3, 3);
+        ctx.fillText(TF.mmdd(tz(), bars[i].timeStart), x + 3, 3);
         ctx.setLineDash(DASH[cfg('markers.dashStyle')] ?? [2, 4]);
       }
     }
@@ -1954,7 +1956,7 @@ function draw() {
   for (const t of tt) {
     const x = t.index * bw + bw / 2;
     if (x < 20 || x > barsW - 16) continue;
-    ctx.fillText(formatTick(t.ts, t.step), x, L.timeY + 14);
+    ctx.fillText(formatTick(t.ts, t.step, tz()), x, L.timeY + 14);
   }
   ctx.textAlign = 'left';
   ctx.fillStyle = PALETTE.inkFaint;
@@ -2006,7 +2008,7 @@ function draw() {
       }
       const hb = Replay.visible(S.bars)[S.hover];
       if (hb && cfg('grid.showMouseCoordinate')) {
-        const label = new Date(hb.timeStart).toISOString().slice(5, 16).replace('T', ' ');
+        const label = TF.stamp(tz(), hb.timeStart);
         ctx.font = `10px ${PALETTE.mono}`;
         const tw = ctx.measureText(label).width + 10;
         ctx.fillStyle = '#1b1b1e';
@@ -2358,7 +2360,7 @@ function paintChrome() {
     sbVolume: `Volume <b>${vis && vis.bars.length ? short(vis.bars.reduce((a, b) => a + b.volume, 0)) : '--'}</b>`,
     sbTrades: `Trades <b>${vis && vis.bars.length ? full(vis.bars.reduce((a, b) => a + b.trades, 0)) : '--'}</b>`,
     sbRekt: `Bars <b>${vis ? vis.count : '--'}</b>`,
-    sbTz: Replay.isOn() ? `REPLAY ${Replay.cursor()}/${S.bars.length}` : 'UTC',
+    sbTz: Replay.isOn() ? `REPLAY ${Replay.cursor()}/${S.bars.length}` : tzLabel(),
     /* Clusters hidden because the rows are too short is a DECISION, and worth stating: the chart
      * silently swapping to plain candles when the tick multiplier goes up reads as a bug. */
     sbSource: clustersSuppressed
@@ -2444,14 +2446,23 @@ function infoRow(b) {
     <span><i>CVD</i><b class="${cls(b.cvdClose)}">${n(b.cvdClose)}</b></span>
     <span><i>POC</i><b>${full(b.poc, 1)}</b></span>
     <span><i>T</i><b>${full(b.trades)}</b></span>
-    <span class="muted">${new Date(b.timeStart).toISOString().slice(0, 16).replace('T', ' ')} ${tzLabel()}</span>
+    <span class="muted">${TF.full(tz(), b.timeStart)} ${tzLabel()}</span>
     ${cfg('chart.showTopInfoClusterType') ? `<span class="muted">${cfg('chart.clusterMode')} / ${cfg('chart.textMode')}</span>` : ''}`;
 }
 
-/* Chart times are UTC by default because that is the exchange day everything else is keyed to;
- * switching to Local only relabels, it never moves a bar. */
+/* Chart times are UTC by default because that is the exchange day everything else is keyed to.
+ *
+ * Choosing another zone relabels the clock and nothing else - no bar moves, no session re-cuts.
+ * The label is the OFFSET rather than the zone name, because "+02:00" says more in a status bar
+ * than "Europe/Stockholm" and it is the half that changes twice a year, which is exactly what
+ * anyone glancing at it is checking. */
+const tz = () => {
+  const z = cfg('data.chartTimezone') || 'UTC';
+  TF.setDisplayZone(z);   // for the modules that print a time without receiving a config
+  return z;
+};
 function tzLabel() {
-  return cfg('data.chartTimezone') === 'Local' ? 'local' : 'UTC';
+  return TF.zoneLabel(tz());
 }
 
 /* --------------------------------------------------------------------- live
@@ -2715,7 +2726,7 @@ function paintTape() {
   for (let i = tapeRows.length - 1; i >= 0; i--) {
     const t = tapeRows[i];
     const cls = `tape-row ${t.side}${big > 0 && t.size >= big ? ' big' : ''}`;
-    const time = showTime ? new Date(t.ts).toISOString().slice(11, 19) : '';
+    const time = showTime ? TF.hhmm(tz(), t.ts) : '';
     out.push(
       `<div class="${cls}"><span>${full(t.price, 1)}</span><span>${short(t.size)}</span>` +
       `<span class="t">${time}</span></div>`,
