@@ -77,6 +77,29 @@ function lighten(hex, amount) {
 }
 
 /** Push the `colors` settings group into the live palette. */
+/* The neutral family follows the GROUND.
+ *
+ * bg, buy, sell and the rest are settings; panel, line, ink and the greys were constants, chosen
+ * once for a dark chart. Point the background at white and every piece of furniture stayed dark -
+ * the profile gutter was a grey slab, the labels were near-white on cream, the gridlines
+ * vanished. A theme that changes the ground has to change what sits on it, so these are derived
+ * rather than declared, and any light theme works without a second table of neutrals. */
+function neutralsFor(bg) {
+  const h = String(bg).replace('#', '');
+  const n = parseInt(h.length === 3 ? h.split('').map((c) => c + c).join('') : h, 16);
+  const r = (n >> 16) & 255;
+  const g = (n >> 8) & 255;
+  const b = n & 255;
+  // perceptual luminance: green carries most of it, which matters on tinted grounds
+  const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+  if (lum < 0.5) {
+    return { panel: '#151517', panel2: '#1b1b1e', line: '#252529', grid: '#1a1a1d',
+      ink: '#e6e6e8', inkDim: '#8e8e95', inkFaint: '#5a5a61', va: '#2a2a30' };
+  }
+  return { panel: '#f2f2f0', panel2: '#e8e8e6', line: '#a8a8a4', grid: '#dcdcda',
+    ink: '#101010', inkDim: '#4a4a48', inkFaint: '#7c7c78', va: '#e4e4e0' };
+}
+
 export function applyPalette(fields) {
   if (!fields) return;
   const v = (k) => fields[k] && fields[k].value;
@@ -85,7 +108,8 @@ export function applyPalette(fields) {
     if (c) PALETTE[pk] = c;
   };
   set('bg', 'background');
-  set('grid', 'grid');
+  Object.assign(PALETTE, neutralsFor(PALETTE.bg));
+  set('grid', 'grid');   // an explicit grid colour still wins over the derived one
   set('buy', 'buy');
   set('sell', 'sell');
   set('candleUp', 'candleUp');

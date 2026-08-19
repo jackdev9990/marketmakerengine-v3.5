@@ -895,3 +895,16 @@ body.panel { position: relative; }
   outline: 1px dotted var(--ink);
   outline-offset: -3px;
 }
+
+/* A Win32 toolbar toggle is a TINT with a 1px border, not a solid accent fill: the accent is
+   reserved for the one selected item in a list. Solid-filling every active plugin turned the rail
+   into a column of blue chips, which is the opposite of what a checked toolbar button looks like. */
+[data-chrome-native] .rail button.on {
+  background: color-mix(in srgb, var(--sel) 20%, var(--bg));
+  border: 1px solid var(--sel);
+  border-left-width: 3px;
+  color: var(--ink);
+}
+[data-chrome-native] .rail button:hover {
+  background: color-mix(in srgb, var(--sel) 10%, var(--bg));
+}
