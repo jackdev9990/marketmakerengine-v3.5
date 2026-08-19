@@ -1343,6 +1343,30 @@ function draw() {
   /* ---- big trades, over the clusters unless the panel said otherwise ---- */
   drawBigTradePanels(false, geomBase, barsW);
 
+  /* ---- where the archive ends and the tape begins ----
+     The venue publishes yesterday's file about a day late, so today's bars exist only from the
+     moment this server started listening. That leaves a real hole, and an unexplained hole reads
+     as a broken chart. Name it instead: the boundary is data, not damage, and it closes itself
+     when tomorrow's archive lands. */
+  {
+    const firstLive = bars.findIndex((b) => b.fromLive);
+    if (firstLive > 0) {
+      const bx = Math.round(barX(firstLive) - bw / 2) + 0.5;
+      ctx.strokeStyle = PALETTE.inkFaint;
+      ctx.setLineDash([3, 3]);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(bx, 0);
+      ctx.lineTo(bx, L.price.h);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.font = `10px ${fontStack(cfg('chart.font'))}`;
+      ctx.fillStyle = PALETTE.inkFaint;
+      ctx.textAlign = 'left';
+      ctx.fillText('live from here — archive lands tomorrow', bx + 4, 12);
+    }
+  }
+
   /* ---- overlays ---- */
   if (cfg('vwap.show') && IND.vwap) {
     try {
@@ -1984,6 +2008,8 @@ function startLive() {
         // an archived (pre-today) bar is complete; the live room only holds a partial view of it
         if (bar.timeStart >= todayStart) S.bars[i] = bar;
       } else if (!S.bars.length || bar.timeStart > S.bars[S.bars.length - 1].timeStart) {
+        // remember what came from the tape rather than the archive, so the boundary can be drawn
+        bar.fromLive = true;
         S.bars.push(bar);
         appended++;
       }
@@ -2674,7 +2700,16 @@ const api = {
       saveSettings(S.settings);
       api.apply();
     } else if (name === 'resetScale') { S.autofit = true; S.vp.manualScale = false; loadBars(); }
-    else if (name === 'reload') { loadSymbols().then(loadBars); }
+    else if (name === 'reload') {
+      /* A reload that leaves the old chart on screen looks like nothing happened. Clear it, show
+         the loading state, then fetch - the blank moment IS the feedback. */
+      S.bars = [];
+      S.oi = [];
+      S.loading = true;
+      chrome();
+      draw();
+      loadSymbols().then(loadBars);
+    }
     else if (name === 'redownloadDay' || name === 'redownloadWeek') {
       alert('Re-download runs server side:\n\n  delete the day file under data/bars/<venue>/<symbol>/<grid>/\n' +
         '  then re-run  npm run backfill:range  for that date.');
