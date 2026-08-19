@@ -346,6 +346,22 @@ try {
   }
 } catch { /* private mode: the default simply stays */ }
 
+/* One-shot migration to the Win32 default.
+ *
+ * Changing a default only reaches a NEW install: every existing one has the old value written to
+ * localStorage, so the person who has been using the tool is the one person who never sees the
+ * change. This moves an install that was still on the shipped defaults, and only that - a theme
+ * someone actually picked is left alone, and re-picking the old one after the migration sticks. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.win32')) {
+    if (v(S.settings, 'appearance.theme') === 'Familiar') setV(S.settings, 'appearance.theme', 'Win32');
+    if (v(S.settings, 'appearance.chromeTheme') === 'Exo Dark') setV(S.settings, 'appearance.chromeTheme', 'Windows');
+    localStorage.setItem('orderflow.migrated.win32', '1');
+    localStorage.removeItem('orderflow.appearance.v1');   // the theme's own store, or it wins on the next boot
+    saveSettings(S.settings);
+  }
+} catch { /* private mode: the default simply stays */ }
+
 applyAppearance(v(S.settings, 'appearance.theme') || loadAppearance(), S.settings);
 applyChromeTheme(v(S.settings, 'appearance.chromeTheme'));
 applyPalette(S.settings.colors.fields);

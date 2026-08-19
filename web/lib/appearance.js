@@ -178,9 +178,9 @@ const CHART_SETTINGS = {
 export function loadAppearance() {
   try {
     const v = localStorage.getItem(KEY);
-    return THEMES.includes(v) ? v : 'Familiar';
+    return THEMES.includes(v) ? v : 'Win32';
   } catch {
-    return 'Familiar';
+    return 'Win32';
   }
 }
 
@@ -200,7 +200,7 @@ export function saveAppearance(name) {
  * @param {object} [opts]    { force: overwrite hand-picked colours too }
  */
 export function applyAppearance(name, settings, opts = {}) {
-  const theme = THEMES.includes(name) ? name : 'Familiar';
+  const theme = THEMES.includes(name) ? name : 'Win32';
   document.documentElement.dataset.appearance = theme === 'Familiar' ? 'familiar' : 'own';
 
   const palette = PALETTES[theme];
