@@ -257,6 +257,18 @@ export function defaults() {
       },
     },
 
+    tape: {
+      title: 'Tape (time & sales)',
+      fields: {
+        show: bool('Show tape', false, 'Live prints beside the chart (Bybit only)'),
+        width: num('Panel width', 190, 120, 420, 10),
+        rows: num('Rows', 40, 10, 200, 5),
+        minSize: num('Filter: hide smaller than', 0, 0, 1e9, 1),
+        showTime: bool('Show time', true),
+        highlightLarge: num('Highlight at size', 10000, 0, 1e9, 100),
+      },
+    },
+
     grid: {
       title: 'Grid, cursor, scale',
       fields: {

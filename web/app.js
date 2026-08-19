@@ -212,6 +212,7 @@ async function loadBars(extraDaysBack = 0) {
   await loadOi();
   stateToTab();
   startLive();
+  startTape();
   chrome();
   draw();
 }
@@ -802,6 +803,69 @@ function startLive() {
   liveSrc.onerror = () => { S.live = false; chrome(); };
   S.live = true;
   chrome();
+}
+
+/* --------------------------------------------------------------------- tape
+ * Individual prints rather than aggregates. Same SSE transport as the bar feed, batched at the
+ * same cadence, and capped to the number of rows actually on screen. */
+
+let tapeSrc = null;
+let tapeRows = [];
+
+function stopTape() {
+  if (tapeSrc) {
+    tapeSrc.close();
+    tapeSrc = null;
+  }
+  tapeRows = [];
+  const el = $('tape');
+  el.hidden = true;
+  el.innerHTML = '';
+}
+
+function startTape() {
+  stopTape();
+  if (!cfg('tape.show') || S.venue !== 'bybit') return;
+  const el = $('tape');
+  el.hidden = false;
+  el.style.width = cfg('tape.width') + 'px';
+  el.innerHTML =
+    '<div class="tape-head"><span>Price</span><span>Size</span><span>Time</span></div>' +
+    '<div class="tape-rows" id="tapeRows"></div>';
+
+  tapeSrc = new EventSource('/api/tape?' + new URLSearchParams({ symbol: S.symbol, venue: S.venue }));
+  tapeSrc.onmessage = (ev) => {
+    let batch;
+    try {
+      batch = JSON.parse(ev.data);
+    } catch {
+      return;
+    }
+    if (!Array.isArray(batch)) return;
+    const minSize = cfg('tape.minSize');
+    for (const t of batch) if (t.size >= minSize) tapeRows.push(t);
+    const max = cfg('tape.rows');
+    if (tapeRows.length > max) tapeRows.splice(0, tapeRows.length - max);
+    paintTape();
+  };
+}
+
+function paintTape() {
+  const host = $('tapeRows');
+  if (!host) return;
+  const big = cfg('tape.highlightLarge');
+  const showTime = cfg('tape.showTime');
+  const out = [];
+  for (let i = tapeRows.length - 1; i >= 0; i--) {
+    const t = tapeRows[i];
+    const cls = `tape-row ${t.side}${big > 0 && t.size >= big ? ' big' : ''}`;
+    const time = showTime ? new Date(t.ts).toISOString().slice(11, 19) : '';
+    out.push(
+      `<div class="${cls}"><span>${full(t.price, 1)}</span><span>${short(t.size)}</span>` +
+      `<span class="t">${time}</span></div>`,
+    );
+  }
+  host.innerHTML = out.join('');
 }
 
 /* -------------------------------------------------------------- interaction */

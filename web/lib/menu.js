@@ -81,6 +81,7 @@ export function showContextMenu(at, api) {
   toggle('Show volume profile', 'profile.show');
   toggle('Show TPO', 'tpo.show');
   toggle('Show markers', 'markers.show');
+  toggle('Show tape', 'tape.show');
   toggle('Auto Price scale', 'grid.autoPriceScale');
   toggle('Lock to last', 'grid.lockToLast');
   toggle('Center Lock to last', 'grid.centerLockToLast');
@@ -113,6 +114,7 @@ export function showContextMenu(at, api) {
   item('NL / NS settings…', () => api.openSettings('nlns'));
   item('VWAP settings…', () => api.openSettings('vwap'));
   item('Profile settings…', () => api.openSettings('profile'));
+  item('Tape settings…', () => api.openSettings('tape'));
   item('TPO settings…', () => api.openSettings('tpo'));
   item('Marker settings…', () => api.openSettings('markers'));
   item('Grid, cursor, scale…', () => api.openSettings('grid'));

@@ -81,7 +81,9 @@ import type { Venue } from './types.js';
  *   agree on total volume to 4e-14, on buy volume to 4e-12, on sell volume to 1e-11 and on
  *   buy-minus-sell delta to 4e-11 relative.
  *   Inverting this flag inverts CVD and every footprint delta while leaving the chart looking
- *   perfectly plausible, so the cell is asserted to be a real boolean on the first row of a file.
+ *   perfectly plausible, so the cell is asserted to be a real boolean on the first row of a file
+ *   and every row after it must still start with t/T/f/F - an unreadable flag raises rather than
+ *   defaulting to a side.
  *
  * SIZE UNITS
  *   spot `qty`      : BASE units (BTC for BTCUSDT).

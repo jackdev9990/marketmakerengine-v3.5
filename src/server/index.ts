@@ -12,7 +12,7 @@ import { createServer } from 'node:http';
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { join, extname, normalize } from 'node:path';
 import { rollup, canRollup, applyCvd } from '../aggregate/rollup.js';
-import { subscribe, liveStatus } from '../live/bybitLive.js';
+import { subscribe, subscribeTape, liveStatus } from '../live/bybitLive.js';
 import { backfillRange, VENUES } from '../backfill/run.js';
 import { loadCatalogue, groupIntoPairs, type SymbolListing } from '../venues/catalogue.js';
 import type { FootprintBar } from '../types.js';
@@ -355,6 +355,27 @@ const server = createServer((req, res) => {
       const keepAlive = setInterval(() => res.write(': ping\n\n'), 20_000);
       req.on('close', () => {
         clearInterval(keepAlive);
+        off();
+      });
+      return;
+    }
+
+    /* Raw time & sales. Same SSE shape as /api/live, but individual prints rather than bars. */
+    if (url.pathname === '/api/tape') {
+      const symbol = url.searchParams.get('symbol') ?? 'BTCUSD';
+      const venue = url.searchParams.get('venue') ?? 'bybit';
+      if (venue !== 'bybit') return json(400, { error: 'tape is only wired for bybit' });
+      res.writeHead(200, {
+        'content-type': 'text/event-stream',
+        'cache-control': 'no-store',
+        connection: 'keep-alive',
+      });
+      const off = subscribeTape(symbol, (trades) => {
+        res.write(`data: ${JSON.stringify(trades)}` + '\n\n');
+      });
+      const keep = setInterval(() => res.write(': ping' + '\n\n'), 20_000);
+      req.on('close', () => {
+        clearInterval(keep);
         off();
       });
       return;

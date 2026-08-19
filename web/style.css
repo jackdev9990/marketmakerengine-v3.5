@@ -144,8 +144,44 @@ body {
 .pos { color: var(--buy-hi); }
 .neg { color: var(--sell-hi); }
 
-main { position: relative; overflow: hidden; }
-canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+main { position: relative; overflow: hidden; display: flex; }
+main canvas { flex: 1 1 auto; }
+
+/* ------------------------------------------------------------------- tape */
+
+.tape {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border-left: 1px solid var(--line);
+  font-size: 11px;
+  overflow: hidden;
+}
+.tape-head {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 8px;
+  padding: 4px 8px;
+  color: var(--ink-faint);
+  border-bottom: 1px solid var(--line);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+}
+.tape-rows { overflow: hidden; }
+.tape-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 8px;
+  padding: 1px 8px;
+  font-variant-numeric: tabular-nums;
+}
+.tape-row.buy { color: var(--buy-hi); }
+.tape-row.sell { color: var(--sell-hi); }
+.tape-row.big { background: rgba(122, 162, 247, .12); font-weight: 600; }
+.tape-row .t { color: var(--ink-faint); }
+canvas { display: block; height: 100%; touch-action: none; cursor: crosshair; }
 
 .axis {
   padding: 4px 9px;

@@ -37,6 +37,11 @@ interface Room {
   timer: NodeJS.Timeout | null;
 }
 
+/* Raw tape, kept separately from the bar rooms: the chart wants aggregates, a time & sales panel
+   wants individual prints. One ring buffer per symbol, bounded. */
+const TAPE_MAX = 500;
+const tapes = new Map<string, { trades: Trade[]; listeners: Set<(t: Trade[]) => void>; pending: Trade[] }>();
+
 const rooms = new Map<string, Room>();
 const sockets = new Map<string, { ws: any; symbols: Set<string>; retry: number }>();
 const roomKey = (s: LiveSpec) => `${s.symbol}|${s.tickSize}|${s.tfMs}`;
@@ -45,6 +50,12 @@ const isLinear = (symbol: string) => symbol.endsWith('USDT');
 
 /** Trades arrive here already normalized; fan them into every room watching that symbol. */
 function onTrade(t: Trade): void {
+  const tape = tapes.get(t.symbol);
+  if (tape) {
+    tape.trades.push(t);
+    if (tape.trades.length > TAPE_MAX) tape.trades.splice(0, tape.trades.length - TAPE_MAX);
+    tape.pending.push(t);
+  }
   for (const room of rooms.values()) {
     if (room.spec.symbol !== t.symbol) continue;
     const start = Math.floor(t.ts / room.spec.tfMs) * room.spec.tfMs;
@@ -205,6 +216,35 @@ export function subscribe(spec: LiveSpec, fn: Listener): () => void {
     if (!room!.listeners.size) {
       if (room!.timer) clearInterval(room!.timer);
       rooms.delete(key);
+    }
+  };
+}
+
+/** Subscribe to the raw tape. Sends the recent buffer immediately, then batches at EMIT_MS. */
+export function subscribeTape(symbol: string, fn: (trades: Trade[]) => void): () => void {
+  let tape = tapes.get(symbol);
+  if (!tape) {
+    tape = { trades: [], listeners: new Set(), pending: [] };
+    tapes.set(symbol, tape);
+    const timer = setInterval(() => {
+      const t = tapes.get(symbol);
+      if (!t || !t.pending.length || !t.listeners.size) return;
+      const batch = t.pending.splice(0, t.pending.length);
+      for (const l of t.listeners) l(batch);
+    }, EMIT_MS);
+    (tape as any).timer = timer;
+    connect(symbol);
+  }
+  tape.listeners.add(fn);
+  if (tape.trades.length) fn(tape.trades.slice(-120));
+
+  return () => {
+    const t = tapes.get(symbol);
+    if (!t) return;
+    t.listeners.delete(fn);
+    if (!t.listeners.size) {
+      clearInterval((t as any).timer);
+      tapes.delete(symbol);
     }
   };
 }
