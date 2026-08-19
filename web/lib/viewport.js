@@ -165,7 +165,10 @@ export function formatTick(ts, step) {
  */
 export function autoFitClusters(bars, priceH, tick, minCellPx = 11) {
   if (!bars.length || !priceH) return 40;
-  const CANDIDATES = [12, 16, 20, 26, 34, 44, 58, 76, 100, 140];
+  /* Reaches into the hundreds now. The reference tool's normal working view is 200-300 bars of
+     thin ladder, not 26 fat ones - and half of what makes a chart feel foreign is simply the
+     number of bars on it: at 26 bars a CVD line is an angular polyline, at 300 it is a curve. */
+  const CANDIDATES = [12, 16, 20, 26, 34, 44, 58, 76, 100, 140, 190, 250, 320, 420];
   let best = CANDIDATES[0];
   for (const n of CANDIDATES) {
     const window = bars.slice(Math.max(0, bars.length - n));

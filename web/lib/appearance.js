@@ -93,7 +93,10 @@ const CHART_SETTINGS = {
        cell is the single loudest cheap tell on the pane; the reference fills it. */
     'va.pocFill': true,
     'va.pocBorder': false,
+    /* The POC marker is the width of the bar's own cluster, not a band across it. */
+    'va.pocBorderFullSpan': false,
     'va.outsideVaOpacity': 70,
+    'appearance.minCellPx': 3,
   },
   'Own identity': {
     'chart.font': 'Monospace',
@@ -103,7 +106,9 @@ const CHART_SETTINGS = {
     'chart.candleBodyOpacity': 75,
     'va.pocFill': false,
     'va.pocBorder': true,
+    'va.pocBorderFullSpan': true,
     'va.outsideVaOpacity': 100,
+    'appearance.minCellPx': 11,
   },
 };
 

@@ -308,7 +308,7 @@ async function loadBars(extraDaysBack = 0) {
   if (S.autofit && !S.loadingMore) {
     const H = cv.clientHeight || 700;
     const priceH = Math.max(140, H - TIME_H - paneHeight());
-    S.vp.count = autoFitClusters(S.bars, priceH, cfg('chart.tickSize'));
+    S.vp.count = autoFitClusters(S.bars, priceH, cfg('chart.tickSize'), cfg('appearance.minCellPx'));
     S.vp.right = null;
     S.vp.manualScale = false; // a new dataset at a different price range must not stay off-screen
     S.autofit = false;

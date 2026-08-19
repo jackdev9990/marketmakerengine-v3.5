@@ -676,6 +676,10 @@ function appearanceGroup() {
     appearance: {
       title: 'Appearance',
       fields: {
+        minCellPx: num('Auto-fit: minimum cluster height', 3, 1, 40, 1,
+          'How small a footprint cell may get before the auto-fit stops widening the view. Low ' +
+          'values give the reference tool’s dense 200-300 bar working view; high values give ' +
+          'fewer, fatter bars with readable numbers at all times.'),
         theme: pick('Appearance', 'Familiar', ['Familiar', 'Own identity'],
           'Familiar matches the reference tool: blue buy, red sell, near-black ground, condensed ' +
           'type. Own identity is the look this project ships by default. Layout is the same either way.'),
