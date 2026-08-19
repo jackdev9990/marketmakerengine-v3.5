@@ -153,10 +153,13 @@ function paintTabs() {
       loadBars();
     },
     onAdd() {
+      /* "+" opens the instrument picker rather than silently cloning the current tab. A new tab
+         you did not choose the instrument for is a tab you have to change immediately anyway. */
       TABS.tabs.push({ ...activeTab(), name: '' });
       TABS.active = TABS.tabs.length - 1;
       saveTabs(TABS);
       paintTabs();
+      api.action('symbol');
     },
     onRename(i, name) {
       TABS.tabs[i].name = name;
