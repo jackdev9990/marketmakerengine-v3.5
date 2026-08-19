@@ -82,7 +82,7 @@ export const SESSIONS = {
   'CME USA': 13.5,
 };
 
-export const FPBS_ROW_TYPES = ['Volume', 'Delta', 'CVD', 'POC', 'High-Low', 'Time', 'Trades'];
+export const FPBS_ROW_TYPES = ['Volume', 'Delta', 'CVD', 'POC', 'High-Low', 'Time', 'Trades', 'Delta Max', 'Delta Min'];
 
 /** field kinds the dialog knows how to render */
 const bool = (label, value, help) => ({ kind: 'bool', label, value, help });

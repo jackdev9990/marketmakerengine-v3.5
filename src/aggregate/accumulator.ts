@@ -157,6 +157,7 @@ export class FootprintAccumulator {
         delta,
         volume: b.totalBid + b.totalAsk,
         trades: b.trades,
+        ...(b.pathOrdered ? { deltaMax: b.pathMax, deltaMin: b.pathMin } : {}),
         poc,
         cvdClose: cvd,
       } satisfies FootprintBar;

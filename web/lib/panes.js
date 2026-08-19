@@ -358,8 +358,15 @@ const ROW_GETTERS = {
   'High-Low': (b) => b.high - b.low,
   Time: (b) => b.timeStart,
   Trades: (b) => b.trades,
+  /* The extremes of the bar's cumulative-delta PATH: how far the buyers got and how far the
+     sellers got inside the bar, not just where it ended. A bar closing at delta +200 that touched
+     -18k on the way tells a different story than one that never went negative. Undefined on
+     archive days whose trade dumps are not in time order - the row shows a dash there rather than
+     a number computed over shuffled trades. */
+  'Delta Max': (b) => b.deltaMax,
+  'Delta Min': (b) => b.deltaMin,
 };
-const SIGNED = new Set(['Delta', 'CVD']);
+const SIGNED = new Set(['Delta', 'CVD', 'Delta Max', 'Delta Min']);
 
 export function drawFpbs(ctx, pane, bars, geom, cfg) {
   const { plotW, barX, barW } = geom;
@@ -378,12 +385,22 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
   rows.forEach((name, ri) => {
     const get = ROW_GETTERS[name];
     const vals = bars.map(get);
-    const mx = Math.max(...vals.map((v) => Math.abs(v - (name === 'Time' ? vals[0] : 0))), 1);
+    const mx = Math.max(...vals.filter((v) => v != null).map((v) => Math.abs(v - (name === 'Time' ? vals[0] : 0))), 1);
     const y = pane.y + ri * rowH;
     const signed = SIGNED.has(name);
 
     for (let i = 0; i < bars.length; i++) {
       const v = vals[i];
+      if (v === undefined || v === null) {
+        // no honest value for this bar; a dash is information, an empty cell is a rendering bug
+        if (barW >= 18) {
+          ctx.fillStyle = PALETTE.inkFaint;
+          ctx.font = `10px ${PALETTE.mono}`;
+          ctx.textAlign = 'center';
+          ctx.fillText('–', barX(i), y + rowH / 2 + 3);
+        }
+        continue;
+      }
       if (cfg.hideZeros && !v) continue;
       const x = barX(i) - barW / 2;
       const raw = name === 'Time' ? 0.25 : Math.abs(v) / mx;

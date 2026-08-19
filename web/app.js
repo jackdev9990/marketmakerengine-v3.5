@@ -2069,7 +2069,9 @@ function startLive() {
     // CVD is a running sum, so it has to be recomputed once the tail changes
     let run = 0;
     for (const b of S.bars) b.cvdClose = (run += b.delta);
-    if (!pinned && S.vp.right != null) S.vp.right += appended;
+    /* Appending at the END does not renumber any existing bar, so an unpinned view needs NO
+     * adjustment at all. Adding `appended` here shifted the window one bar toward the live edge
+     * on every new bar - a slow conveyor dragging a parked view back to now. */
     clamp(S.vp, S.bars.length);
     S.live = true;
     infoRow(S.hover != null ? S.bars[S.hover] : null);
@@ -2612,47 +2614,46 @@ setInterval(() => {
 async function maybeLoadMore() {
   if (S.loadingMore || S.historyDone || !S.bars.length) return;
   const view = slice(S.vp, S.bars);
-  if (view.from > Math.max(20, view.count)) return;
-  /* If the window already covers everything the viewport can show, there is nothing older worth
-     asking for - and asking anyway is what turned a dense default into a runaway doubling loop. */
+
+  /* Extend only when genuinely NEAR THE OLD EDGE. The old test - from < max(20, count) - is true
+   * for every zoomed-out view, because from is 0 whenever the whole window is on screen. So EVERY
+   * drag release fired a fetch, whichever direction the drag went, and the async restore below
+   * then fought the next gesture. Twenty bars from the edge means twenty bars, full stop. */
+  if (view.from > 20) return;
   if (S.vp.count >= S.bars.length && S.windowBack >= 8) return;
   S.loadingMore = true;
 
-  /* Anchor by TIME, not by index.
+  /* The fetch is ASYNC, and the hand does not wait for it.
    *
-   * This used to restore the viewport with `keepRight + grew`, assuming the extended window is a
-   * clean prepend of exactly `grew` bars. It usually is - and when it is not, the whole chart
-   * jumps the moment the drag is released, which is the "it resets when I let go" report. The
-   * window can come back a different length than expected for honest reasons: the server clamps
-   * the range to what is published, stitches days across grids of different ticks, and a day that
-   * was partly live when first fetched is fuller the second time.
+   * The previous restore put the right edge back where it was WHEN THE FETCH STARTED. Drag again
+   * while the fetch is in flight and its completion snaps the view back to the old spot - which,
+   * with the too-eager trigger above, was an unlimited loop: every release refired the fetch,
+   * every landing undid the drag in progress.
    *
-   * A timestamp cannot drift. Find the bar that was at the right edge and put it back there,
-   * whatever index it now occupies. */
-  const anchorTs = S.bars[Math.min(view.to, S.bars.length - 1)]?.timeStart ?? null;
-  const rightFrac = S.vp.right == null ? null : S.vp.right - view.to; // sub-bar scroll position
-  const before = S.bars.length;
+   * The correct restore is relative, not absolute: find how many bars were PREPENDED - by
+   * timestamp, since the window can also change shape at the live end - and shift whatever the
+   * viewport says NOW by that amount, including a drag origin mid-gesture. The view keeps the
+   * position the hand has it in, wherever that is by the time the data lands. */
+  const oldFirstTs = S.bars[0].timeStart;
 
   await loadBars(S.windowBack);          // double the window
-  const grew = S.bars.length - before;
 
-  if (anchorTs != null && S.bars.length) {
-    let at = -1;
-    for (let i = S.bars.length - 1; i >= 0; i--) {
-      if (S.bars[i].timeStart === anchorTs) { at = i; break; }
-    }
-    if (at >= 0) {
-      // restore the fractional offset too, or a mid-bar scroll snaps to the bar boundary
-      S.vp.right = rightFrac == null ? at : at + rightFrac;
-      clamp(S.vp, S.bars.length);
-    }
+  let prepended = 0;
+  for (let i = 0; i < S.bars.length; i++) {
+    if (S.bars[i].timeStart >= oldFirstTs) { prepended = i; break; }
+  }
+  if (prepended > 0) {
+    if (S.vp.right != null) S.vp.right += prepended;
+    if (drag) drag.right += prepended; // an active gesture must not feel the splice either
+    clamp(S.vp, S.bars.length);
   }
 
   // nothing older exists, or the window hit its cap: stop asking on every drag
-  if (grew <= 0 || S.windowBack >= 400) S.historyDone = true;
+  if (prepended <= 0 || S.windowBack >= 400) S.historyDone = true;
   S.loadingMore = false;
   draw();
 }
+
 
 /* --------------------------------------------------------------------- api */
 

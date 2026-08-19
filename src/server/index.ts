@@ -625,7 +625,14 @@ const server = createServer((req, res) => {
          arbitrary anchor - only differences mean anything - but an anchor must at least hold still. */
       let cvdSeed = 0;
       const firstDay = wanted.find((w) => dayIndex.has(w));
-      const seedSrc = firstDay ? dayIndex.get(firstDay)! : undefined;
+      /* The seed must come from ONE canonical manifest per symbol, not from whichever dataset
+         happens to serve the window's first day. Each manifest counts from its own backfill start,
+         so seeding from the 180-day grid gave -6.4M where the 2019 grid gave -36.1B for the very
+         same bar - the number changed with the window size, which is the exact instability this
+         seed exists to kill. The deepest dataset's manifest is the anchor for everyone. */
+      const seedSrc = usable.length
+        ? usable.reduce((a, b) => ((a.dates[0] ?? '9999') <= (b.dates[0] ?? '9999') ? a : b))
+        : undefined;
       if (seedSrc && firstDay) {
         try {
           const man = JSON.parse(readFileSync(join(seedSrc.dir, '_manifest.json'), 'utf8')) as {

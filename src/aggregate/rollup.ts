@@ -58,10 +58,26 @@ export function rollup(bars: readonly FootprintBar[], spec: RollupSpec): Footpri
     let high = Number.NEGATIVE_INFINITY;
     let low = Number.POSITIVE_INFINITY;
 
+    /* The merged bar's delta-path extremes are exact, not approximated: sub-bars are in time
+       order, so the path through the coarse bar is each sub-bar's own path lifted by the
+       cumulative delta of everything before it. One sub-bar without a path (shuffled archive
+       order) and the merged bar honestly has none either. */
+    let pathRun = 0;
+    let pathMax = 0;
+    let pathMin = 0;
+    let pathOk = true;
+
     for (const b of group) {
       totalBid += b.totalBid;
       totalAsk += b.totalAsk;
       trades += b.trades;
+      if (pathOk && b.deltaMax !== undefined && b.deltaMin !== undefined) {
+        if (pathRun + b.deltaMax > pathMax) pathMax = pathRun + b.deltaMax;
+        if (pathRun + b.deltaMin < pathMin) pathMin = pathRun + b.deltaMin;
+        pathRun += b.delta;
+      } else {
+        pathOk = false;
+      }
       if (b.high > high) high = b.high;
       if (b.low < low) low = b.low;
       for (const c of b.cells) {
@@ -91,6 +107,7 @@ export function rollup(bars: readonly FootprintBar[], spec: RollupSpec): Footpri
     }
 
     out.push({
+      ...(pathOk ? { deltaMax: pathMax, deltaMin: pathMin } : {}),
       timeStart,
       timeEnd: timeStart + spec.targetTfMs,
       open: group[0]!.open,
