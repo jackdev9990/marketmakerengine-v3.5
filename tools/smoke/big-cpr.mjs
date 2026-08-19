@@ -26,7 +26,7 @@ let ops = 0;
 const ctx = new Proxy({}, {
   get(_, k) {
     if (k === 'measureText') return () => ({ width: 30 });
-    if (k === 'createRadialGradient') return () => ({ addColorStop() {} });
+    if (k === 'createRadialGradient' || k === 'createLinearGradient') return () => ({ addColorStop() {} });
     if (['globalAlpha','fillStyle','strokeStyle','lineWidth','font','textAlign'].includes(k)) return 1;
     return (...a) => {
       for (const x of a) if (typeof x === 'number' && !Number.isFinite(x)) throw new Error(`non-finite to ${String(k)}: ${a}`);
@@ -43,11 +43,13 @@ const geom = {
 };
 
 let checked = 0, failed = 0;
-const check = (name, fn) => {
+/* `min` guards against a renderer that draws only its chrome - an edge line and a spread marker
+   look like "it drew something" to a naive counter while the actual ladder is missing. */
+const check = (name, fn, min = 1) => {
   const before = ops;
   try { fn(); } catch (e) { failed++; console.log(`FAIL ${name}: ${e.message}`); return; }
   checked++;
-  if (ops === before) { failed++; console.log(`DREW NOTHING ${name}`); }
+  if (ops - before < min) { failed++; console.log(`DREW ${ops - before} ops, expected >= ${min}: ${name}`); }
 };
 
 for (const g of ['btLimit', 'btMarket']) {
@@ -107,11 +109,15 @@ for (const period of ['Visible range', 'Session', 'Day', 'Week', 'Month']) {
 /* Live DOM: a synthetic book, every bar type, accumulate on and off. */
 const book = {
   ts: 1787000000000,
-  bids: Array.from({ length: 300 }, (_, i) => ({ price: 64000 - i * 2.5, size: 500 + (i % 17) * 90 })),
-  asks: Array.from({ length: 300 }, (_, i) => ({ price: 64002.5 + i * 2.5, size: 400 + (i % 13) * 110 })),
+  b: Array.from({ length: 300 }, (_, i) => [64000 - i * 2.5, 500 + (i % 17) * 90]),
+  a: Array.from({ length: 300 }, (_, i) => [64002.5 + i * 2.5, 400 + (i % 13) * 110]),
 };
+// the CPR loop above leaves every boolean flipped off; put the DOM back on deliberately
 S.cprSettings.fields.show.value = true;
 S.cprSettings.fields.period.value = 'Live DOM';
+S.cprSettings.fields.domBid.value = true;
+S.cprSettings.fields.domAsk.value = true;
+S.cprSettings.fields.textType.value = 'Text Single';
 for (const barType of ['DOM Single', 'DOM Split bid/ask', 'DOM Stacked']) {
   S.cprSettings.fields.domBarType.value = barType;
   for (const acc of [true, false]) {
@@ -121,13 +127,28 @@ for (const barType of ['DOM Single', 'DOM Split bid/ask', 'DOM Stacked']) {
       for (const range of [10000, 20]) {
         S.cprSettings.fields.domRangeTicks.value = range;
         check(`dom/${barType}/acc=${acc}/rot=${rotate}/range=${range}`, () =>
-          drawDom(ctx, book, geom, buildCprConfig(cfg, 'monospace')));
+          drawDom(ctx, book, geom, buildCprConfig(cfg, 'monospace')), 20);
       }
     }
   }
 }
+/* One side switched off must halve the ladder, not leave it unchanged. */
+S.cprSettings.fields.domBid.value = false;
+const asksOnly = ops;
+drawDom(ctx, book, geom, buildCprConfig(cfg, 'monospace'));
+const asksOps = ops - asksOnly;
+S.cprSettings.fields.domBid.value = true;
+const bothStart = ops;
+drawDom(ctx, book, geom, buildCprConfig(cfg, 'monospace'));
+const bothOps = ops - bothStart;
+checked += 2;
+if (!(asksOps > 0 && bothOps > asksOps * 1.5)) {
+  failed++;
+  console.log(`DOM bid toggle did nothing: asks-only ${asksOps} ops, both ${bothOps}`);
+}
+
 /* An empty or one-sided book must not throw and must not draw a phantom ladder. */
-for (const b of [{ bids: [], asks: [], ts: 1 }, { bids: book.bids, asks: [], ts: 1 }]) {
+for (const b of [{ b: [], a: [], ts: 1 }, { b: book.b, a: [], ts: 1 }, {}]) {
   try {
     drawDom(ctx, b, geom, buildCprConfig(cfg, 'monospace'));
     checked++;

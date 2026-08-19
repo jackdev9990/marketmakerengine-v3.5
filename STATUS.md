@@ -80,9 +80,10 @@ labelled as such.
   volume POC rays, single prints, buy and sell tails, poor highs and lows, initial balance, an
   inline volume profile with a delta overlay, and two statistics strips.
 - **Coinbase** has no bulk archive anywhere, so it is forward-only. The venue module is written.
-- **The tape is live**; the **DOM is not**. The live feed subscribes to trades only, so CPR's Live
-  DOM rows are shown disabled with that reason on them. Wiring a Bybit order book would light them
-  up and is the single biggest remaining gap in the CPR tab.
+- **The tape and the DOM are both live.** One Bybit order-book subscription per symbol, sequence
+  checked, resubscribed on a gap, fanned out over SSE at 5 Hz. Depth is per market - linear serves
+  500 levels, inverse only 200 - and a refused subscription steps the depth down rather than
+  leaving a silent empty column. Bybit only; other venues fall back to traded volume.
 - **Big trades are archive-backed for history and live for today.** `/api/bigtrades` streams a
   venue's own daily trade archive once per symbol-day and caches every print over $50k, so raising
   the on-screen filter never re-reads. Coinbase has no archive, so history is Bybit and Binance.
@@ -106,7 +107,11 @@ aggressive order that caused them. On BTCUSD 2026-08-17 the largest single fill 
 largest actual market order was $5.8M across 388 fills, which is the whole reason both exist. The
 third renderer is the live tape as a flow beside the forming bar.
 
-**CPR** — the period profile in its own column, over visible range, session, day, week or month.
+**CPR** — the period profile in its own column, over visible range, session, day, week or month, or
+the **live order book**. The book is a different question to everything else on the chart: traded
+volume is what DID happen, the book is what someone is currently willing to do and can cancel a
+millisecond later. Accumulate mode turns each row into the depth up to that price, which is the
+curve a taker actually eats through.
 
 ## No dead controls, enforced
 

@@ -11,13 +11,19 @@
  *   u                update id, must advance by exactly one
  *   u === 1          the service restarted and a fresh snapshot is coming
  *
- * Depth 500 pushes at 100ms; that is the exchange's own cadence, and this conflates on top of it
- * so a browser repaints at a rate a human can read rather than at the rate the book churns.
+ * The deepest book pushes at 100ms; that is the exchange's own cadence, and this conflates on top
+ * of it so a browser repaints at a rate a human can read rather than at the rate the book churns.
+ *
+ * Depth is NOT uniform across markets, and the failure is quiet: linear serves 500 levels, inverse
+ * only 1/50/200, and asking inverse for 500 returns `success:false, "handler not found"` on the
+ * subscribe response and then simply never sends data. Verified against the live socket. So the
+ * depth is chosen per market AND the subscribe response is read, stepping down a level if the
+ * exchange refuses - which also covers any symbol whose limits differ again.
  */
 
 const WS_URL = 'wss://stream.bybit.com/v5/public/inverse';
 const LINEAR_WS_URL = 'wss://stream.bybit.com/v5/public/linear';
-const DEPTH = 500;
+const DEPTHS = [500, 200, 50];
 const EMIT_MS = 200;
 
 export interface BookLevel {
@@ -25,18 +31,21 @@ export interface BookLevel {
   size: number;
 }
 
+/** Wire shape. Pairs, not objects: `{"price":64372.2,"size":1500}` costs 31 bytes to say what
+ *  `[64372.2,1500]` says in 15, and this ships 400 of them five times a second to every viewer. */
 export interface BookSnapshot {
   symbol: string;
   ts: number;
   updateId: number;
-  bids: BookLevel[];
-  asks: BookLevel[];
+  b: [number, number][];
+  a: [number, number][];
 }
 
 type Listener = (b: BookSnapshot) => void;
 
 interface Book {
   symbol: string;
+  levels: number;
   bids: Map<number, number>;
   asks: Map<number, number>;
   updateId: number;
@@ -52,6 +61,11 @@ const books = new Map<string, Book>();
 const sockets = new Map<string, { ws: any; symbols: Set<string>; retry: number }>();
 const isLinear = (symbol: string) => symbol.endsWith('USDT');
 
+/** Which depth this symbol is currently subscribed at; steps down when the exchange refuses one. */
+const depthOf = new Map<string, number>();
+const startDepth = (symbol: string) => (isLinear(symbol) ? 500 : 200);
+const topicFor = (symbol: string) => `orderbook.${depthOf.get(symbol) ?? startDepth(symbol)}.${symbol}`;
+
 /** Apply one side's edits. A zero size is a delete, not a level with no size. */
 function applySide(side: Map<number, number>, rows: [string, string][]): void {
   for (const [p, s] of rows) {
@@ -65,17 +79,15 @@ function applySide(side: Map<number, number>, rows: [string, string][]): void {
 
 /** Bids descend, asks ascend: the two halves of the ladder read outward from the spread. */
 function snapshotOf(book: Book, limit: number): BookSnapshot {
-  const bids = [...book.bids.entries()].map(([price, size]) => ({ price, size }))
-    .sort((a, b) => b.price - a.price).slice(0, limit);
-  const asks = [...book.asks.entries()].map(([price, size]) => ({ price, size }))
-    .sort((a, b) => a.price - b.price).slice(0, limit);
-  return { symbol: book.symbol, ts: book.ts, updateId: book.updateId, bids, asks };
+  const b = [...book.bids.entries()].sort((x, y) => y[0] - x[0]).slice(0, limit) as [number, number][];
+  const a = [...book.asks.entries()].sort((x, y) => x[0] - y[0]).slice(0, limit) as [number, number][];
+  return { symbol: book.symbol, ts: book.ts, updateId: book.updateId, b, a };
 }
 
 function emit(book: Book): void {
   if (!book.dirty || !book.ready || !book.listeners.size) return;
   book.dirty = false;
-  const snap = snapshotOf(book, 200);
+  const snap = snapshotOf(book, book.levels);
   for (const fn of book.listeners) {
     try {
       fn(snap);
@@ -85,11 +97,15 @@ function emit(book: Book): void {
   }
 }
 
-function ensureBook(symbol: string): Book {
+function ensureBook(symbol: string, levels: number): Book {
   let book = books.get(symbol);
-  if (book) return book;
+  if (book) {
+    book.levels = Math.max(book.levels, levels);
+    return book;
+  }
   book = {
     symbol,
+    levels,
     bids: new Map(),
     asks: new Map(),
     updateId: 0,
@@ -118,21 +134,43 @@ function resync(symbol: string): void {
   const entry = sockets.get(url);
   if (!entry?.ws) return;
   try {
-    entry.ws.send(JSON.stringify({ op: 'unsubscribe', args: [`orderbook.${DEPTH}.${symbol}`] }));
-    entry.ws.send(JSON.stringify({ op: 'subscribe', args: [`orderbook.${DEPTH}.${symbol}`] }));
+    entry.ws.send(JSON.stringify({ op: 'unsubscribe', args: [topicFor(symbol)] }));
+    entry.ws.send(JSON.stringify({ op: 'subscribe', args: [topicFor(symbol)] }));
     console.log(`[book] ${symbol} sequence gap, resubscribed`);
   } catch {
     /* the reconnect path will resubscribe everything */
   }
 }
 
-function onMessage(raw: string): void {
+function onMessage(raw: string, url: string): void {
   let msg: any;
   try {
     msg = JSON.parse(raw);
   } catch {
     return;
   }
+
+  /* A refused subscription is the quiet failure this whole module exists to avoid: the socket
+     stays open, the topic never sends, and the chart shows an empty column forever. */
+  if (msg.op === 'subscribe' && msg.success === false) {
+    const m = /orderbook\.(\d+)\.(\S+?)(?:"|$|,)/.exec(String(msg.ret_msg ?? ''));
+    const depth = m ? Number(m[1]) : NaN;
+    const symbol = m ? m[2] : '';
+    const next = DEPTHS[DEPTHS.indexOf(depth) + 1];
+    console.log(`[book] ${msg.ret_msg}`);
+    if (symbol && next) {
+      depthOf.set(symbol, next);
+      const entry = sockets.get(url);
+      try {
+        entry?.ws?.send(JSON.stringify({ op: 'subscribe', args: [topicFor(symbol)] }));
+        console.log(`[book] ${symbol} retrying at depth ${next}`);
+      } catch {
+        /* the reconnect path will resubscribe */
+      }
+    }
+    return;
+  }
+
   if (typeof msg.topic !== 'string' || !msg.topic.startsWith('orderbook.') || !msg.data) return;
 
   const symbol: string = msg.data.s ?? msg.topic.split('.')[2];
@@ -167,7 +205,8 @@ function onMessage(raw: string): void {
 
 function connect(symbol: string): void {
   const url = isLinear(symbol) ? LINEAR_WS_URL : WS_URL;
-  const topic = `orderbook.${DEPTH}.${symbol}`;
+  if (!depthOf.has(symbol)) depthOf.set(symbol, startDepth(symbol));
+  const topic = topicFor(symbol);
   let entry = sockets.get(url);
   if (!entry) {
     entry = { ws: null, symbols: new Set(), retry: 0 };
@@ -191,12 +230,12 @@ function connect(symbol: string): void {
     entry!.retry = 0;
     ws.send(JSON.stringify({
       op: 'subscribe',
-      args: [...entry!.symbols].map((s) => `orderbook.${DEPTH}.${s}`),
+      args: [...entry!.symbols].map((s) => topicFor(s)),
     }));
     console.log(`[book] connected ${url} (${[...entry!.symbols].join(', ')})`);
   });
 
-  ws.addEventListener('message', (ev: any) => onMessage(String(ev.data)));
+  ws.addEventListener('message', (ev: any) => onMessage(String(ev.data), url));
 
   const drop = () => {
     if (entry!.ws !== ws) return;
@@ -233,12 +272,12 @@ function connect(symbol: string): void {
 /** Subscribe to one symbol's book. Returns an unsubscribe function.
  *  Named for its venue: the Hyperliquid heatmap feed exports a `subscribeBook` of its own, and two
  *  different books behind one name in the server would be a genuinely nasty bug to read. */
-export function subscribeBybitBook(symbol: string, fn: Listener): () => void {
-  const book = ensureBook(symbol);
+export function subscribeBybitBook(symbol: string, fn: Listener, levels = 120): () => void {
+  const book = ensureBook(symbol, Math.max(10, Math.min(200, levels)));
   const first = book.listeners.size === 0;
   book.listeners.add(fn);
   if (first) connect(symbol);
-  else if (book.ready) fn(snapshotOf(book, 200));   // a joiner sees the book immediately
+  else if (book.ready) fn(snapshotOf(book, book.levels));   // a joiner sees the book immediately
 
   return () => {
     book.listeners.delete(fn);
@@ -248,7 +287,7 @@ export function subscribeBybitBook(symbol: string, fn: Listener): () => void {
     const entry = sockets.get(url);
     if (entry?.ws) {
       try {
-        entry.ws.send(JSON.stringify({ op: 'unsubscribe', args: [`orderbook.${DEPTH}.${symbol}`] }));
+        entry.ws.send(JSON.stringify({ op: 'unsubscribe', args: [topicFor(symbol)] }));
       } catch {
         /* closing anyway */
       }

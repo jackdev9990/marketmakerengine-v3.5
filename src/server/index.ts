@@ -448,6 +448,7 @@ const server = createServer((req, res) => {
     if (url.pathname === '/api/dom') {
       const symbol = url.searchParams.get('symbol') ?? 'BTCUSD';
       const venue = url.searchParams.get('venue') ?? 'bybit';
+      const levels = Number(url.searchParams.get('levels') ?? 120);
       if (venue !== 'bybit') return json(400, { error: 'the order book is only wired for bybit' });
       res.writeHead(200, {
         'content-type': 'text/event-stream',
@@ -456,7 +457,7 @@ const server = createServer((req, res) => {
       });
       const off = subscribeBybitBook(symbol, (book) => {
         res.write(`data: ${JSON.stringify(book)}` + '\n\n');
-      });
+      }, levels);
       const keep = setInterval(() => res.write(': ping' + '\n\n'), 20_000);
       req.on('close', () => {
         clearInterval(keep);

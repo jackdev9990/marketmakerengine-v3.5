@@ -16,7 +16,7 @@ import { drawTpoSessions, buildTpoConfig } from '../web/lib/tpo-render.js';
 import { periodLevels } from '../web/lib/levels.js';
 import { drawMarkers, drawLastPrice, buildMarkerConfig } from '../web/lib/markers.js';
 import { drawBigTrades, drawLiveFlow, buildBigTradeConfig, buildFlowConfig } from '../web/lib/bigtrades.js';
-import { drawCpr, cprProfile, buildCprConfig } from '../web/lib/cpr.js';
+import { drawCpr, drawDom, cprProfile, buildCprConfig } from '../web/lib/cpr.js';
 
 const OUT = process.argv[2] ?? 'shots';
 const TF = Number(process.argv[3] ?? 15);
@@ -40,7 +40,31 @@ const allBars = r.bars;
 const bt = await fetch(`http://localhost:8080/api/bigtrades?symbol=BTCUSD&venue=bybit&date=${to}&min=100000`)
   .then((x) => x.json()).catch(() => ({ limit: [], market: [] }));
 
-function frame(name, tune) {
+/* One snapshot off the live book, so the DOM column is drawn from a real ladder rather than a
+   synthetic one. Reads the SSE stream until the first message arrives, then hangs up. */
+const book = await new Promise((resolve) => {
+  const timer = setTimeout(() => resolve(null), 8000);
+  fetch('http://localhost:8080/api/dom?symbol=BTCUSD&venue=bybit&levels=120').then(async (res) => {
+    const reader = res.body.getReader();
+    let buf = '';
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += new TextDecoder().decode(value);
+      const line = buf.split('\n\n').find((x) => x.startsWith('data: '));
+      if (line) {
+        clearTimeout(timer);
+        reader.cancel().catch(() => {});
+        resolve(JSON.parse(line.slice(6)));
+        return;
+      }
+    }
+    resolve(null);
+  }).catch(() => resolve(null));
+});
+console.log(book ? `book: ${book.b.length} bids / ${book.a.length} asks` : 'book: unavailable');
+
+function frame(name, tune, opts = {}) {
   const S = defaults();
   const cfg = (p) => v(S, p);
   const set = (p, val) => setV(S, p, val);
@@ -63,6 +87,15 @@ function frame(name, tune) {
   for (const b of bars) { if (b.low < lo) lo = b.low; if (b.high > hi) hi = b.high; }
   const pad = (hi - lo) * 0.04 || TICK * 4;
   lo -= pad; hi += pad;
+
+  /* The archive lags a day, so a live book sits outside a historical window's price range and every
+     DOM row clips away. Re-centre on the book for those frames - the chart is the backdrop here,
+     the ladder is the subject. */
+  if (opts.centerOn && Number.isFinite(opts.centerOn)) {
+    const span = hi - lo;
+    lo = opts.centerOn - span / 2;
+    hi = opts.centerOn + span / 2;
+  }
 
   const bw = barsW / bars.length;
   const tfMs = TF * 60_000;
@@ -108,8 +141,13 @@ function frame(name, tune) {
 
   if (cprW > 0) {
     const c = buildCprConfig(cfg, 'monospace');
-    const prof = cprProfile(bars, c, 0);
-    if (prof) drawCpr(ctx, prof, { ...geom, gutterX: barsW, gutterW: cprW }, c);
+    const cgeom = { ...geom, gutterX: barsW, gutterW: cprW };
+    if (c.period === 'Live DOM' && book) {
+      drawDom(ctx, book, cgeom, c);
+    } else {
+      const prof = cprProfile(bars, c, 0);
+      if (prof) drawCpr(ctx, prof, cgeom, c);
+    }
   }
 
   const basisFor = shadeBasis(bars, 'Adaptive', 0);
@@ -151,6 +189,8 @@ function frame(name, tune) {
   console.log(`${path}  ${bars.length} bars`);
 }
 
+const bookMid = book && book.b.length && book.a.length ? (book.b[0][0] + book.a[0][0]) / 2 : null;
+
 frame('tpo-letters', (set) => {
   set('tpo.show', true);
   set('tpoMp.show', true);
@@ -190,6 +230,20 @@ frame('cpr', (set) => {
   set('cprVaPoc.pocBorder', true);
   set('cprDisplay.width', 110);
 });
+frame('dom', (set) => {
+  set('cprSettings.show', true);
+  set('cprSettings.period', 'Live DOM');
+  set('cprDisplay.width', 120);
+  set('cprSettings.textType', 'Text Single');
+  set('cprSettings.domShortNumbers', true);
+}, { centerOn: bookMid });
+frame('dom-accumulate', (set) => {
+  set('cprSettings.show', true);
+  set('cprSettings.period', 'Live DOM');
+  set('cprSettings.domAccumulate', true);
+  set('cprSettings.domBarType', 'DOM Split bid/ask');
+  set('cprDisplay.width', 140);
+}, { centerOn: bookMid });
 frame('all-on', (set) => {
   set('tpo.show', true);
   set('markers.show', true);

@@ -181,6 +181,17 @@ export function buildCprConfig(cfg, font) {
     textColorDeltaPos: cfg('cprSettings.textColorDeltaPos'),
     textColorDeltaNeg: cfg('cprSettings.textColorDeltaNeg'),
     domShortNumbers: cfg('cprSettings.domShortNumbers'),
+    domBarType: cfg('cprSettings.domBarType'),
+    domAccumulate: cfg('cprSettings.domAccumulate'),
+    domBid: cfg('cprSettings.domBid'),
+    domBidColor: cfg('cprSettings.domBidColor'),
+    domBidGradient: cfg('cprSettings.domBidGradient'),
+    domAsk: cfg('cprSettings.domAsk'),
+    domAskColor: cfg('cprSettings.domAskColor'),
+    domAskGradient: cfg('cprSettings.domAskGradient'),
+    domRotateGradient: cfg('cprSettings.domRotateGradient'),
+    domTipGradient: cfg('cprSettings.domTipGradient'),
+    domRangeTicks: cfg('cprSettings.domRangeTicks'),
     tickSync: cfg('cprSettings.tickSync'),
     tickMultiplier: cfg('cprSettings.tickMultiplier'),
     removeClusterMargin: cfg('cprSettings.removeClusterMargin'),
@@ -233,10 +244,16 @@ export function buildCprConfig(cfg, font) {
  * Levels are binned to the CPR's own tick, so a $0.10-tick book on a $10-tick chart reads as a
  * ladder rather than a hairline comb.
  *
- * @param {{bids:{price,size}[], asks:{price,size}[], ts:number}} book
+ * The wire shape is pairs - `b: [[price, size], ...]` - because this ships several hundred levels
+ * five times a second to every viewer and object keys are most of the bytes.
+ *
+ * @param {{b:[number,number][], a:[number,number][], ts:number}} book
  */
 export function drawDom(ctx, book, geom, cfg) {
-  if (!cfg.show || !book || (!book.bids.length && !book.asks.length)) return;
+  if (!cfg.show || !book) return;
+  const bidRows = book.b ?? [];
+  const askRows = book.a ?? [];
+  if (!bidRows.length && !askRows.length) return;
   const { yOf, gutterX, gutterW } = geom;
   const rowTick = geom.tick * Math.max(1, cfg.tickSync ? 1 : cfg.tickMultiplier);
   const font = cfg.font || PALETTE.mono;
@@ -246,23 +263,23 @@ export function drawDom(ctx, book, geom, cfg) {
     ctx.fillRect(gutterX, geom.clipTop, gutterW, geom.clipBottom - geom.clipTop);
   }
 
-  const mid = book.bids.length && book.asks.length
-    ? (book.bids[0].price + book.asks[0].price) / 2
-    : (book.bids[0]?.price ?? book.asks[0]?.price ?? 0);
+  const mid = bidRows.length && askRows.length
+    ? (bidRows[0][0] + askRows[0][0]) / 2
+    : (bidRows[0]?.[0] ?? askRows[0]?.[0] ?? 0);
 
   /* Bin to the CPR tick and clip to the requested range, both sides measured from the spread. */
   const bin = (levels, sign) => {
     const rows = new Map();
-    for (const l of levels) {
-      if (cfg.domRangeTicks && Math.abs(l.price - mid) > cfg.domRangeTicks * rowTick) continue;
-      const price = Math.floor(l.price / rowTick) * rowTick;
-      rows.set(price, (rows.get(price) ?? 0) + l.size);
+    for (const [p, size] of levels) {
+      if (cfg.domRangeTicks && Math.abs(p - mid) > cfg.domRangeTicks * rowTick) continue;
+      const price = Math.floor(p / rowTick) * rowTick;
+      rows.set(price, (rows.get(price) ?? 0) + size);
     }
     return [...rows.entries()].map(([price, size]) => ({ price, size, sign }));
   };
 
-  const bids = bin(book.bids, 1);
-  const asks = bin(book.asks, -1);
+  const bids = bin(bidRows, 1);
+  const asks = bin(askRows, -1);
   const all = [...bids, ...asks];
   if (!all.length) return;
 
@@ -294,11 +311,15 @@ export function drawDom(ctx, book, geom, cfg) {
 
     const from = isBid ? cfg.domBidColor : cfg.domAskColor;
     const to = isBid ? cfg.domBidGradient : cfg.domAskGradient;
+    // Check the RESULT, not just the method: a context can expose createLinearGradient and hand
+    // back something without addColorStop, and a gradient is not worth crashing a live book over.
     let paint = from;
-    if (ctx.createLinearGradient) {
-      const g = cfg.domRotateGradient
+    const g = ctx.createLinearGradient
+      ? (cfg.domRotateGradient
         ? ctx.createLinearGradient(x, yTop, x, yTop + h)
-        : ctx.createLinearGradient(x, yTop, x + w, yTop);
+        : ctx.createLinearGradient(x, yTop, x + w, yTop))
+      : null;
+    if (g && typeof g.addColorStop === 'function') {
       g.addColorStop(0, withAlpha(from, 0.95));
       g.addColorStop(1, withAlpha(to, cfg.domTipGradient ? 0.15 : 0.55));
       paint = g;
@@ -325,7 +346,7 @@ export function drawDom(ctx, book, geom, cfg) {
   }
 
   /* The spread itself, which is the one line in a DOM that is never noise. */
-  if (book.bids.length && book.asks.length) {
+  if (bidRows.length && askRows.length) {
     ctx.strokeStyle = withAlpha(PALETTE.ink, 0.5);
     ctx.setLineDash([2, 2]);
     ctx.lineWidth = 1;

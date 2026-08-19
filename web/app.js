@@ -1431,7 +1431,12 @@ function stopDom() {
 function startDom() {
   stopDom();
   if (cfg('cprSettings.period') !== 'Live DOM' || !cfg('cprSettings.show') || S.venue !== 'bybit') return;
-  domSrc = new EventSource('/api/dom?' + new URLSearchParams({ symbol: S.symbol, venue: S.venue }));
+  /* Ask for only the depth this column can show. Every level costs bytes five times a second to
+     every viewer, and a 60px column cannot resolve two hundred of them. */
+  const levels = Math.max(20, Math.min(200, Math.round(cfg('cprDisplay.width') * 1.5)));
+  domSrc = new EventSource('/api/dom?' + new URLSearchParams({
+    symbol: S.symbol, venue: S.venue, levels,
+  }));
   domSrc.onmessage = (ev) => {
     try {
       S.book = JSON.parse(ev.data);
