@@ -246,6 +246,8 @@ function toMillis(raw: number): number {
 const CHAR_COMMA = 44;
 const CHAR_T_LOWER = 116;
 const CHAR_T_UPPER = 84;
+const CHAR_F_LOWER = 102;
+const CHAR_F_UPPER = 70;
 
 interface Cells {
   price: string;
@@ -572,8 +574,10 @@ export async function probeDay(
     const last = Math.max(cols.price, cols.qty, cols.time, cols.buyerMaker);
     if (!extract(line, cols, last, cells)) continue;
     if (rows === 0) assertBooleanCell(cells.flag, url);
+    const side = sideOf(cells.flag);
+    if (side === null) badFlag(cells.flag, url);
     rows++;
-    if (sideOf(cells.flag) === 'sell') buyerMaker++;
+    if (side === 'sell') buyerMaker++;
     else takerBuy++;
   }
 
@@ -782,12 +786,14 @@ export function binanceVenue(market: BinanceMarket, options: BinanceOptions = {}
           const rawTs = Number(cells.time);
           if (!Number.isFinite(price) || !Number.isFinite(qty) || !Number.isFinite(rawTs)) continue;
           if (count === 0) assertBooleanCell(cells.flag, url);
+          const side = sideOf(cells.flag);
+          if (side === null) badFlag(cells.flag, url);
 
           onTrade({
             ts: toMillis(rawTs),
             price,
             size: sizeOf(qty, price, market, sizeIn, contractUsd),
-            side: sideOf(cells.flag),
+            side,
             venue: id,
             symbol,
           });

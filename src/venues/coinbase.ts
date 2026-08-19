@@ -53,6 +53,15 @@ import type { Venue } from './types.js';
  * Two independent methods, same answer. `verifyAggressorInversion()` at the bottom of this file
  * re-runs Evidence A on demand so the claim can be re-checked rather than trusted.
  *
+ * EVIDENCE C - re-run 2026-08-19 by an independent review, on fresh trades, same conclusion:
+ *   3,000 REST trades (23:46:34Z -> 23:55:24Z), 1,413 ticked, 1,586 zero-ticks
+ *     our 'buy'   706 upticks vs   34 downticks   95.4% UP
+ *     our 'sell'   25 upticks vs  648 downticks   96.3% DOWN
+ *     overall 95.8% inverted vs 4.2% naive
+ *   307 live `matches` off the websocket over 35s, 175 ticked: 99.4% agreement after inversion.
+ *   The second one matters on its own - it proves the WS `match` payload carries the same MAKER
+ *   convention as REST, so one normalizeSide() is right for both feeds.
+ *
  * ============================================================================================
  * 2. UNITS - stated explicitly, because guessing here is a silent 10^n error
  * ============================================================================================
@@ -151,6 +160,20 @@ import type { Venue } from './types.js';
  * burns retries. util/http.ts is shared and not modified here, but its 8 rps / conc 4 entry for
  * api.exchange.coinbase.com is measurably too aggressive; 5 / 3 is the clean setting.
  *
+ * !! RE-MEASURED 2026-08-19 AND THE TABLE ABOVE DID NOT REPRODUCE. !!
+ *   200 requests at a sustained 8 req/s, concurrency 4 - the exact row called "29% throttled" -
+ *   ran 27s and came back 200x HTTP 200, ZERO 429s, 7.4 good req/s. 5/3 was also 0%, at 4.9 good
+ *   req/s, so the "8/4 and 5/3 deliver the same throughput" note is wrong too. The likeliest
+ *   explanation is that the original run shared this IP with other traffic to the same host (the
+ *   catalogue scraper hits it as well) and the AGGREGATE rate, not 8 req/s on its own, is what
+ *   tripped the limiter. Treat the table as indicative of shape, not as exact thresholds.
+ *
+ *   MIN_REQUEST_GAP_MS stays at 200 regardless, deliberately: a full BTC-USD day is ~760 requests
+ *   over ~6 minutes, 13x longer than that re-test, and the reader is a serial cursor chain that
+ *   cannot spend a higher rate anyway. Running under the ceiling costs nothing here; getting
+ *   throttled 400 pages into a day costs a retry storm. Confirmed at this setting: 724 consecutive
+ *   pages for 2026-08-17 with zero 429s and zero retries.
+ *
  * This file does not depend on that: the REST reader is a cursor chain, so it is serial by
  * construction (page N+1's cursor comes from page N), and MIN_REQUEST_GAP_MS caps it at 5 req/s
  * on top. At observed latency (p50 ~260ms, p95 ~600ms) that cap is not the binding constraint -
@@ -182,6 +205,15 @@ import type { Venue } from './types.js';
  * exactly (first id of the next day - first id of this day) trades. Measured:
  *   2015-06-15  ids 2180435..2196210  expected 15,776  got 15,776  0 dupes  0 out-of-window
  *   2016-01-15  ids 6100966..6143661  expected 42,696  got 42,696  0 dupes  0 out-of-window
+ * Re-verified 2026-08-19, including a modern high-volume day and the awkward boundary days:
+ *   BTC-USD 2015-06-15                expected 15,776   got 15,776   (15.1s)
+ *   BTC-USD 2026-08-17                expected 723,411  got 723,411  (349s, 2,072 trades/s,
+ *                                     peak RSS 114.6 MB while retaining nothing)
+ *   BNB-USD 2025-10-22 (listing day)  expected 1,141    got 1,141    (walks down to trade_id 1)
+ *   BNB-USD 2026-08-18                expected 4,059    got 4,059
+ *   BNB-USD today, day runs to the tip: got exactly tip - firstIdOfDay + 1, 0 dupes
+ *   BNB-USD 2020-01-01 (pre-listing)  returned null, 0 trades - the one legitimate "absent"
+ * The modern day is the honest cost figure: 349s and 724 requests, not 4.4 minutes.
  * Sanity on direction: 2016-01-15 (a hard down day) came out delta -5,698, i.e. net selling,
  * which is a third independent confirmation that the inversion in section 1 is the right way up.
  *
@@ -652,6 +684,18 @@ export interface TailHandle {
  * `last_match` emitted once, duplicate id ignored, older id ignored, a 5-id hole detected and
  * REST-filled with exactly the 5 missing trades replayed in ascending order, a heartbeat-only gap
  * detected and filled while no match arrived, and a socket close followed by reconnect.
+ *
+ * RE-VERIFIED 2026-08-19, which found two real holes in the version above - both now fixed and
+ * both re-tested against the old and the new code so the failure is on record:
+ *   - a heartbeat that beat `last_match` to the socket anchored lastId AT that trade id, so the
+ *     match carrying it was dedupe'd away and the print was lost. Stub socket, old code: 0 trades
+ *     emitted. New code: 1, correctly inverted.
+ *   - with `fillGaps: false` a hole was skipped in total silence - no status, no signal. Stub
+ *     socket, old code: statuses were connected, subscribed, nothing else, while 4 trades went
+ *     missing. New code: 'gap-dropped' with missing = 4.
+ * Live re-run: 35s on BTC-USD, 307 trades, 0 malformed, 0 spurious gap events, subscribe ack
+ * granted "heartbeat, matches"; and a real 5-id hole was again REST-filled with exactly 5 trades
+ * in ascending order.
  */
 export function tailTrades(opts: TailOptions): TailHandle {
   const { productIds, onTrade, onStatus, fillGaps = true, signal } = opts;

@@ -38,7 +38,7 @@ const IND = {
 const LVL = { periodLevels: pick(_lvl, 'periodLevels') };
 const PRO = { volumeProfile: pick(_pro, 'volumeProfile'), tpo: pick(_pro, 'tpo') };
 
-const AXIS_W = 74;
+const axisWidth = () => (innerWidth < 520 ? 52 : 74);
 const TIME_H = 20;
 
 const S = {
@@ -280,7 +280,19 @@ function layout(H) {
   if (cfg('nlns.show')) add('nlns', cfg('nlns.height'), 'NL / NS');
   if (cfg('fpbs.show')) add('fpbs', cfg('fpbs.rowHeight') * cfg('fpbs.rows').length + 2, 'FPBS');
 
-  const priceH = Math.max(140, H - TIME_H - used);
+  // the price pane must always keep at least half the height, or the chart stops being a chart on
+  // a phone. Scale the indicator panes down proportionally rather than pushing price off-screen.
+  const budget = (H - TIME_H) * 0.5;
+  if (used > budget && used > 0) {
+    const k = budget / used;
+    used = 0;
+    for (const p of panes) {
+      p.h = Math.max(24, Math.round(p.h * k));
+      used += p.h;
+    }
+  }
+
+  const priceH = Math.max(120, H - TIME_H - used);
   const out = { price: { y: 0, h: priceH }, list: [], timeY: H - TIME_H };
   let y = priceH;
   for (const p of panes) { out.list.push({ ...p, y }); y += p.h; }
@@ -305,6 +317,7 @@ function draw() {
   ctx.fillStyle = PALETTE.bg;
   ctx.fillRect(0, 0, W, H);
 
+  const AXIS_W = axisWidth();
   const plotW = W - AXIS_W;
   const L = layout(H);
 
@@ -637,7 +650,7 @@ function draw() {
 
 function axisTag(ctx, plotW, y, text, bg, fg) {
   ctx.font = `10px ${PALETTE.mono}`;
-  const w = AXIS_W - 4;
+  const w = axisWidth() - 4;
   ctx.fillStyle = bg;
   ctx.fillRect(plotW + 2, y - 8, w, 16);
   ctx.fillStyle = fg;
@@ -795,6 +808,8 @@ function startLive() {
 
 let drag = null;
 let scaleDrag = null;
+const pointers = new Map();
+let pinch = null;
 
 cv.addEventListener('contextmenu', (e) => {
   e.preventDefault();
@@ -803,10 +818,17 @@ cv.addEventListener('contextmenu', (e) => {
 
 cv.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return;
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 2) {
+    const [a, b] = [...pointers.values()];
+    pinch = { dist: Math.hypot(a.x - b.x, a.y - b.y), count: S.vp.count };
+    drag = null;
+    return;
+  }
   closeMenus();
   const r = cv.getBoundingClientRect();
   const x = e.clientX - r.left;
-  if (x > cv.clientWidth - AXIS_W) {
+  if (x > cv.clientWidth - axisWidth()) {
     scaleDrag = { y: e.clientY, lo: S.vp.priceLo, hi: S.vp.priceHi };
   } else {
     const view = slice(S.vp, S.bars);
@@ -817,6 +839,17 @@ cv.addEventListener('pointerdown', (e) => {
 });
 
 cv.addEventListener('pointermove', (e) => {
+  if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pinch && pointers.size === 2) {
+    const [a, b] = [...pointers.values()];
+    const dist = Math.hypot(a.x - b.x, a.y - b.y);
+    if (dist > 8 && pinch.dist > 8) {
+      S.vp.count = Math.max(ZOOM.min, Math.min(ZOOM.max, pinch.count * (pinch.dist / dist)));
+      clamp(S.vp, S.bars.length);
+      schedule();
+    }
+    return;
+  }
   const r = cv.getBoundingClientRect();
   const x = e.clientX - r.left;
   const y = e.clientY - r.top;
@@ -835,7 +868,7 @@ cv.addEventListener('pointermove', (e) => {
     return;
   }
   if (drag) {
-    const bw = barWidth(S.vp, cv.clientWidth - AXIS_W, S.bars.length);
+    const bw = barWidth(S.vp, cv.clientWidth - axisWidth(), S.bars.length);
     const shift = Math.round((drag.x - e.clientX) / bw);
     S.vp.right = drag.right + shift;
     clamp(S.vp, S.bars.length);
@@ -845,10 +878,10 @@ cv.addEventListener('pointermove', (e) => {
   }
 
   const view = slice(S.vp, S.bars);
-  const bw = barWidth(S.vp, cv.clientWidth - AXIS_W, S.bars.length);
+  const bw = barWidth(S.vp, cv.clientWidth - axisWidth(), S.bars.length);
   const k = Math.floor(x / bw);
   const idx = view.from + k;
-  const inPlot = x <= cv.clientWidth - AXIS_W && idx >= view.from && idx <= view.to;
+  const inPlot = x <= cv.clientWidth - axisWidth() && idx >= view.from && idx <= view.to;
   const next = inPlot ? idx : null;
   if (next !== S.hover) {
     S.hover = next;
@@ -857,7 +890,13 @@ cv.addEventListener('pointermove', (e) => {
   schedule();
 });
 
-const endDrag = () => { drag = null; scaleDrag = null; cv.style.cursor = 'crosshair'; };
+const endDrag = (e) => {
+  if (e && pointers.has(e.pointerId)) pointers.delete(e.pointerId);
+  if (pointers.size < 2) pinch = null;
+  drag = null;
+  scaleDrag = null;
+  cv.style.cursor = 'crosshair';
+};
 cv.addEventListener('pointerup', endDrag);
 cv.addEventListener('pointercancel', endDrag);
 cv.addEventListener('pointerleave', () => {
@@ -871,7 +910,7 @@ cv.addEventListener('pointerleave', () => {
 cv.addEventListener('wheel', (e) => {
   e.preventDefault();
   const r = cv.getBoundingClientRect();
-  const plotW = cv.clientWidth - AXIS_W;
+  const plotW = cv.clientWidth - axisWidth();
   const anchor = cfg('grid.zoomToCursor') ? Math.max(0, Math.min(1, (e.clientX - r.left) / plotW)) : 1;
   const sens = cfg('grid.mouseZoomSensitivity') / 12;
   let out = e.deltaY > 0;
@@ -883,7 +922,7 @@ cv.addEventListener('wheel', (e) => {
 /* double click on the price axis returns to auto-scale, as every charting tool does */
 cv.addEventListener('dblclick', (e) => {
   const r = cv.getBoundingClientRect();
-  if (e.clientX - r.left > cv.clientWidth - AXIS_W) {
+  if (e.clientX - r.left > cv.clientWidth - axisWidth()) {
     S.vp.manualScale = false;
     schedule();
   }
