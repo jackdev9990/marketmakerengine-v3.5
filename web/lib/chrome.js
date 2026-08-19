@@ -104,21 +104,31 @@ export function renderToggles(host, api) {
 /* Tool glyphs as inline SVG paths in a 16x16 box. Drawn rather than typed for the same reason the
  * pane gear is: the symbol fonts render these at wildly inconsistent weights and some ship them as
  * colour emoji, which puts a cartoon in a monochrome rail. */
+/* Tool glyphs: 16x16, one stroke weight, one idea each.
+ *
+ * Drawn rather than typed because the symbol fonts render these at wildly inconsistent weights and
+ * some ship them as colour emoji, which puts a cartoon in a monochrome rail.
+ *
+ * Kept strictly geometric - a bare diagonal for a trend line, a bare rule for a horizontal - with
+ * no end-caps, dots or flourishes. Decorated icons are the thing that makes a toolbar look
+ * generated: the reference's rail is plain line geometry and reads instantly at 15px, which
+ * ornamented versions of the same shapes do not.
+ */
 const ICONS = {
-  cursor: 'M3 2l9 7-4 .6 2.2 4.2-1.6.9L6.4 10.5 3.6 13z',
-  cross: 'M8 1v14M1 8h14',
-  trend: 'M2 13L14 4M2 13a1.4 1.4 0 100-2.8A1.4 1.4 0 002 13zM14 5.4a1.4 1.4 0 100-2.8 1.4 1.4 0 000 2.8z',
-  ray: 'M2 12l12-7M2 12a1.3 1.3 0 100-2.6A1.3 1.3 0 002 12zM12.5 6.2L14.6 5l-1-2',
-  hline: 'M1 8h14M4.6 8a1.3 1.3 0 102.6 0 1.3 1.3 0 00-2.6 0z',
-  vline: 'M8 1v14M8 4.6a1.3 1.3 0 100 2.6 1.3 1.3 0 000-2.6z',
-  rect: 'M2.5 3.5h11v9h-11z',
-  fib: 'M2 3h12M2 6h12M2 9.5h12M2 13h12',
-  measure: 'M2 11l12 0M2 11V7M14 11V7M6.5 4.5h3M8 4.5v6.5',
-  text: 'M3 3h10M8 3v10M6 13h4',
-  linreg: 'M2 12L14 4M2 9.4L14 1.4M2 14.6L14 6.6',
-  vwap: 'M1.5 4.5l3.5 8 3-5 3 4 3.5-8',
-  position: 'M2.5 3.5h11v4h-11zM2.5 8.5h11v4h-11zM2 8h12',
-  brush: 'M3 13c2-1 1-3 3-4.5S9 6 11 4M11 4l2-2 1 1-2 2z',
+  cursor: 'M4 2v12l3-3.5h4.5z',
+  cross: 'M8 1.5v13M1.5 8h13',
+  trend: 'M2.5 13.5L13.5 2.5',
+  ray: 'M2 8h12M10.5 5l3.5 3-3.5 3',
+  hline: 'M1.5 8h13',
+  vline: 'M8 1.5v13',
+  rect: 'M2.5 4.5h11v7h-11z',
+  fib: 'M2 3.5h12M2 6.5h12M2 9.5h12M2 12.5h12',
+  linreg: 'M2 12.5L14 4.5M2 9.5L14 1.5M2 15.5L14 7.5',
+  vwap: 'M2 4l3.5 8.5L9 6l2.5 4.5L14 3',
+  position: 'M2.5 3.5h11v4.5h-11zM2.5 8h11v4.5h-11z',
+  measure: 'M2 5.5v5M14 5.5v5M2 8h12',
+  brush: 'M3.5 13c1.8-.6 1.2-2.6 2.8-4.1C8 7.3 10 5.4 12 3.5',
+  text: 'M3.5 3.5h9M8 3.5v9M5.5 12.5h5',
 };
 
 function icon(name) {

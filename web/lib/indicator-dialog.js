@@ -1,0 +1,276 @@
+/* Per-indicator settings windows.
+ *
+ * Every indicator in the reference tool owns its settings: the gear on the pane opens a window
+ * titled for that indicator, with its own tabs. That is not decoration. A single global settings
+ * tree makes you hunt - "where does the CVD line width live?" - and the answer here used to be
+ * genuinely absurd: the footprint statistics strip lived under a page called Font / Text.
+ *
+ * These windows read and write the SAME settings tree as the main dialog, so nothing forks. They
+ * are a second way in, aimed at the thing you are already looking at.
+ *
+ * Each also carries a Template button, because a set of indicator settings someone has tuned is
+ * worth keeping and re-applying to another chart - which is what the reference's own Template
+ * control is for.
+ */
+
+import { saveSettings, defaults } from './settings.js';
+import { renderPage } from './settings-dialog.js';
+import { openWindow, closeWindow } from './window.js';
+
+const el = (tag, cls, text) => {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+};
+
+/** id -> window title and its tab pages. Rows are the same `group.key` paths used everywhere. */
+export const INDICATORS = {
+  avwap: {
+    title: 'Anchored VWAP',
+    tabs: [
+      { id: 'settings', label: 'Settings', rows: [
+        'vwap.show',
+        { row: ['colors.vwap', 'vwap.lineWidth'], label: 'VWAP Color, Line width' },
+        'vwap.anchor',
+        'vwap.showNaked',
+        'vwap.fillBands',
+      ] },
+      { id: 'stdev', label: 'StDev', rows: [
+        { head: 'Standard Deviation' },
+        'vwap.stDev1',
+        'vwap.stDev2',
+        'vwap.stDev3',
+        'vwap.stDev1Mult',
+        'vwap.stDev2Mult',
+        'vwap.stDev3Mult',
+      ] },
+      { id: 'tsize', label: 'TSize VWAP', rows: [
+        { note: 'A separate VWAP per trade-size bucket answers "where is the average price for the size that actually moves this market". It needs per-size volume kept alongside each price level, and the warehouse stores bid and ask volume only - so this is not built rather than shown as a control that does nothing. Re-aggregating the archive with size buckets is what would unlock it.' },
+      ] },
+    ],
+  },
+
+  oi: {
+    title: 'OI - Open Interest',
+    tabs: [
+      { id: 'oi', label: 'Open Interest', rows: [
+        { info: 'Open interest is the total number of contracts in the market.\nPrice up, OI up = new longs.   Price down, OI up = new shorts.\nPrice down, OI down = long covering.   Price up, OI down = short covering.' },
+        'oi.show',
+        'oi.source',
+        'oi.candles',
+        'oi.textType',
+        'oi.height',
+      ] },
+      { id: 'zigzag', label: 'Zig-Zag', rows: ['oi.zigZag', 'oi.zigZagMinPct'] },
+    ],
+  },
+
+  dbars: {
+    title: 'DBars - Delta Bars',
+    tabs: [
+      { id: 'dbars', label: 'Delta Bars', rows: [
+        'dbars.show',
+        'dbars.mode',
+        'dbars.cvdType',
+        'dbars.cvdFullHeight',
+        'dbars.fillSides',
+        'dbars.fillOpacity',
+        'dbars.height',
+      ] },
+      { id: 'cvd', label: 'CVD Line', rows: [
+        'dbars.showCvdLine',
+        'dbars.cvdLineWidth',
+        { path: 'colors.cvd', label: 'CVD line color' },
+      ] },
+      { id: 'divergence', label: 'Delta Divergence', rows: [
+        { note: 'Delta divergence marks a bar whose price direction and delta disagree.' },
+        'dbars.showDeltaDivergence',
+      ] },
+    ],
+  },
+
+  fpbs: {
+    title: 'FPBS - Footprint Bar Statistics',
+    tabs: [
+      { id: 'fpbs', label: 'FPBS Settings', rows: [
+        'fpbs.show',
+        'fpbs.rowHeight',
+        'fpbs.hideZeros',
+        'fpbs.legendLeft',
+        'fpbs.showTitleBackground',
+      ] },
+      { id: 'rows', label: 'Rows', rows: [
+        { note: 'Each row is one statistic per bar, colour-graded within its own row.' },
+        'fpbs.rows',
+        'fpbs.colorGradeSteps',
+        'fpbs.colorGradeStopPct',
+      ] },
+    ],
+  },
+
+  nlns: {
+    title: 'NL / NS - Net Longs, Net Shorts',
+    tabs: [
+      { id: 'nlns', label: 'Net Long / Short', rows: [
+        'nlns.show',
+        'nlns.showPricePushingSide',
+        'nlns.fillOpacity',
+        'nlns.height',
+      ] },
+    ],
+  },
+
+  rekt: {
+    title: 'Rekt - Liquidations',
+    tabs: [
+      { id: 'rekt', label: 'Rekt', rows: [
+        { head: 'Crypto futures show REKT (liquidations).' },
+        'rekt.show',
+        'rekt.mapToLastPrice',
+        { row: ['colors.rektLong', 'colors.rektShort'], label: 'Rekt color, Long, Short' },
+        'rekt.backgroundColor',
+        'rekt.circleAutoSize',
+        'rekt.maxCircleRadius',
+        'rekt.maxRadiusUsd',
+        'rekt.shortNumbers',
+        'rekt.hideOrdersLessThan',
+        'rekt.showOrderVolumeAndPrice',
+        'rekt.boxBehindText',
+        'rekt.textColor',
+        { note: 'Long liquidations are market Sell orders. Short liquidations are market Buy orders.' },
+      ] },
+    ],
+  },
+};
+
+/* --------------------------------------------------------------- templates */
+
+const TPL_KEY = 'orderflow.templates.v1';
+
+const loadTemplates = () => {
+  try {
+    return JSON.parse(localStorage.getItem(TPL_KEY) || '{}');
+  } catch {
+    return {};
+  }
+};
+
+const saveTemplates = (all) => {
+  try {
+    localStorage.setItem(TPL_KEY, JSON.stringify(all));
+  } catch {
+    /* private mode: templates simply do not persist */
+  }
+};
+
+/** Every settings path this indicator's tabs touch - which is exactly what a template stores. */
+function pathsOf(spec) {
+  const out = new Set();
+  for (const tab of spec.tabs) {
+    for (const row of tab.rows) {
+      if (typeof row === 'string') out.add(row);
+      else if (row.row) row.row.forEach((p) => out.add(p));
+      else if (row.path) out.add(row.path);
+    }
+  }
+  return [...out];
+}
+
+/* ------------------------------------------------------------------ window */
+
+const state = {};
+
+/**
+ * Open one indicator's settings window.
+ * @param {string} id   key into INDICATORS
+ * @param {object} api  { settings, apply }
+ */
+export function openIndicatorDialog(id, api) {
+  const spec = INDICATORS[id];
+  if (!spec) return false;
+  paint(id, spec, api);
+  return true;
+}
+
+function paint(id, spec, api) {
+  const S = api.settings;
+  const winId = `ind:${id}`;
+  if (!state[id]) state[id] = spec.tabs[0].id;
+
+  const commit = (g, k, value) => {
+    S[g].fields[k].value = value;
+    saveSettings(S);
+    api.apply();
+  };
+
+  const root = el('div', 'set-root ind-root');
+
+  const tabs = el('div', 'set-tabs');
+  for (const t of spec.tabs) {
+    const b = el('button', 'set-tab' + (t.id === state[id] ? ' on' : ''), t.label);
+    b.addEventListener('click', () => {
+      state[id] = t.id;
+      paint(id, spec, api);
+    });
+    tabs.appendChild(b);
+  }
+
+  const page = spec.tabs.find((t) => t.id === state[id]) || spec.tabs[0];
+  const pane = el('div', 'set-pane');
+  pane.appendChild(renderPage(page, S, commit, api, () => {}));
+
+  root.append(tabs, pane);
+
+  /* --- footer: Template, then OK, as the reference lays it out --- */
+  const foot = el('div', 'set-foot');
+  const tpl = el('button', 'btn ghost', 'Template ⌄');
+  tpl.addEventListener('click', () => {
+    const all = loadTemplates();
+    const mine = all[id] || {};
+    const names = Object.keys(mine);
+    const chosen = prompt(
+      `Templates for ${spec.title}\n\n` +
+      (names.length ? `Saved: ${names.join(', ')}\n\n` : 'None saved yet.\n\n') +
+      'Type a name to SAVE the current settings under it,\n' +
+      'type an existing name prefixed with ! to APPLY it,\n' +
+      'or type !defaults to restore the shipped defaults.',
+      '',
+    );
+    if (!chosen) return;
+
+    if (chosen === '!defaults') {
+      const base = defaults();
+      for (const path of pathsOf(spec)) {
+        const [g, k] = path.split('.');
+        if (S[g]?.fields[k] && base[g]?.fields[k]) S[g].fields[k].value = base[g].fields[k].value;
+      }
+    } else if (chosen.startsWith('!')) {
+      const snap = mine[chosen.slice(1)];
+      if (!snap) return alert(`No template called "${chosen.slice(1)}".`);
+      for (const [path, value] of Object.entries(snap)) {
+        const [g, k] = path.split('.');
+        if (S[g]?.fields[k]) S[g].fields[k].value = value;
+      }
+    } else {
+      const snap = {};
+      for (const path of pathsOf(spec)) {
+        const [g, k] = path.split('.');
+        if (S[g]?.fields[k]) snap[path] = S[g].fields[k].value;
+      }
+      all[id] = { ...mine, [chosen]: snap };
+      saveTemplates(all);
+      return alert(`Saved template "${chosen}".`);
+    }
+
+    saveSettings(S);
+    api.apply();
+    paint(id, spec, api);
+  });
+
+  const ok = el('button', 'btn primary', 'Ok');
+  ok.addEventListener('click', () => closeWindow(winId));
+  foot.append(tpl, el('span', 'spacer'), ok);
+
+  openWindow({ id: winId, title: spec.title, body: root, foot, w: 640, h: 520 });
+}

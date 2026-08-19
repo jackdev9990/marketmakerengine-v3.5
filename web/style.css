@@ -183,6 +183,16 @@ input[type="number"] { font-variant-numeric: tabular-nums; font-family: var(--mo
   background: var(--buy-hi);
 }
 
+/* The build, centred between two spacers. Quiet on purpose: it is there to be found when
+   something looks wrong, not to be read every day. */
+.appver {
+  flex: 0 0 auto;
+  color: var(--ink-faint);
+  font-size: var(--t-xs);
+  letter-spacing: .02em;
+  white-space: nowrap;
+}
+
 .stat-sep { width: 1px; height: 12px; background: var(--line); margin: 0 8px; flex: 0 0 auto; }
 .stat {
   color: var(--ink-faint);

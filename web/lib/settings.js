@@ -108,7 +108,7 @@ export function defaults() {
         clusterMode: pick('Cluster type', 'Delta-Ladder Profile', CLUSTER_MODES, 'OWNER: chartType'),
         candleMode: pick('Candle type', 'Bordered Candle', CANDLE_MODES),
         textMode: pick('Cluster text', 'Bid-Ask', TEXT_MODES, 'OWNER: textType'),
-        tickSize: num('Tick size', 10, 0.0001, 100000, 0.0001, 'Snaps to the finest grid stored for this symbol'),
+        tickSize: num('Tick size', 1, 0.0001, 100000, 0.0001, 'Row height in quote currency. The toolbar shows it as a multiple of the instrument tick: 1.00 on a 0.1 tick reads as Tick x 10.'),
         timeframe: pick('Timeframe', '15m', TIMEFRAMES.map((t) => t.label)),
         barWidthMode: pick('Bar width calculation', 'Adaptive', ['Adaptive', 'Current rotation', 'Fixed volume']),
         barWidthSensitivity: num('Bar width sensitivity', 3, 1, 20, 1, 'Higher = less sensitive'),

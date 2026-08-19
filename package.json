@@ -1,6 +1,6 @@
 {
   "name": "liquiditycharts",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "private": true,
   "type": "module",
   "description": "Free public orderflow charting: footprint clusters, CVD, open interest and liquidity, over a local multi-venue trade archive with a live tape.",

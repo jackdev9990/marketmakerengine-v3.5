@@ -399,7 +399,8 @@ async function loadBars(extraDaysBack = 0) {
     return draw(); // keep the previous bars on screen rather than blanking the chart
   }
   S.bars = r.bars;
-  if (r.source && r.source.tick > 0) S.finestTick = r.source.tick;
+  // the ladder is built from the finest grid AVAILABLE, not the one that answered
+  if (r.source && r.source.tick > 0) S.finestTick = r.source.finest || r.source.tick;
   S.srcLabel = r.source
     ? `source $${r.source.tick}/${r.source.tfMinutes}m${r.source.stitched ? ' stitched ' + r.source.stitched.join(' + ') : ''}`
     : '';
@@ -704,13 +705,9 @@ function drawNavIcon(id, cx, cy, on) {
 function drawNavStrip(plotW, priceBottom) {
   navHits = [];
   const size = 22;
-  /* Bottom LEFT, where the reference puts it. The right-hand side of the price pane is the one
-   * place the eye is always parked - the last bar, the price axis, the live edge - so a control
-   * cluster there sits on top of the thing being watched. */
-  const size2 = size;
-  const y = priceBottom - size2 - 8;
-  let x = 10;
-  void plotW;
+  /* Bottom RIGHT, where the reference puts it. */
+  const y = priceBottom - size - 8;
+  let x = plotW - 10 - NAV.length * size;
 
   ctx.fillStyle = PALETTE.panel;
   ctx.globalAlpha = 0.82;
@@ -1429,7 +1426,11 @@ const chromeApi = {
     api.apply();
     paintChrome();
   },
-  openSettings: (group) => openSettingsDialog(group, api),
+  /* An indicator with its own window opens that; everything else falls through to the main
+     settings tree. Same data either way. */
+  openSettings: (group) => {
+    if (!openIndicatorDialog(group, api)) openSettingsDialog(group, api);
+  },
   tools: () => Tools.TOOLS,
   activeTool: () => Tools.active(),
   setTool(id) {
@@ -2121,7 +2122,9 @@ const api = {
     loadBigTrades();
     draw();
   },
-  openSettings(g) { openSettingsDialog(g, api); },
+  openSettings(g) {
+    if (!openIndicatorDialog(g, api)) openSettingsDialog(g, api);
+  },
   /* The Data submenu names the exact dates it is about to re-fetch, so it has to ask the chart
    * which day is on screen rather than assume today. */
   chartDate: () => S.date,
@@ -2433,7 +2436,8 @@ function applyHash() {
     return;
   }
   const m = /^settings\/(\w+)$/.exec(h);
-  if (m && S.settings[m[1]]) openSettingsDialog(m[1], api);
+  // same routing as everywhere else: an indicator with its own window gets its own window
+  if (m && S.settings[m[1]]) api.openSettings(m[1]);
 }
 addEventListener('hashchange', applyHash);
 

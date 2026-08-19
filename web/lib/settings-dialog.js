@@ -102,7 +102,7 @@ function buildControl(path, S, commit) {
   return { input, field };
 }
 
-function renderPage(page, S, commit, ctx, onAction) {
+export function renderPage(page, S, commit, ctx, onAction) {
   const body = el('div', 'set-page');
 
   for (const spec of page.rows) {

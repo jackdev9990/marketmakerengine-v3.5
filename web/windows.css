@@ -807,3 +807,9 @@ kbd {
    menu bar is about is legible without a coloured frame shouting about it. */
 body.panel:not(.has-focus) .bar,
 body.panel:not(.has-focus) .tabs { opacity: .82; }
+
+/* A per-indicator settings window: the same shell as the chart settings window, minus the left
+   nav. One indicator's panels fit across the top, so a second level of navigation would be a
+   tree with one branch. */
+.ind-root .set-pane { flex: 1 1 auto; min-height: 0; }
+.ind-root .set-page { padding: 10px 16px 16px; }

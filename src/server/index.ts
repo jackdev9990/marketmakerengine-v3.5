@@ -551,6 +551,15 @@ const server = createServer((req, res) => {
         .filter((x) => x.n > 0)
         .sort((a, b) => b.n - a.n || b.d.tfMs - a.d.tfMs || b.d.tick - a.d.tick);
       const ds = ranked[0]?.d;
+
+      /* The finest grid that could serve this timeframe over this window, whichever grid actually
+         did. A grid qualifies if its bars roll up to the requested timeframe at ITS own tick. */
+      let finest = ds ? ds.tick : tick;
+      for (const d of all) {
+        if (!canRollup({ baseTfMs: d.tfMs, baseTick: d.tick, targetTfMs: tfMs, targetTick: d.tick })) continue;
+        if (!d.dates.some((w) => wanted.includes(w))) continue;
+        if (d.tick < finest) finest = d.tick;
+      }
       if (url.searchParams.get('debug')) {
         return json(200, {
           wanted: [wanted[0], wanted[wanted.length - 1], wanted.length],
@@ -594,7 +603,12 @@ const server = createServer((req, res) => {
         venue: ds.venue,
         tick,
         tfMinutes: tfMs / 60_000,
-        source: { tick: ds.tick, tfMinutes: ds.tfMs / 60_000,
+        /* `finest` is the smallest tick any grid for this symbol could serve at this timeframe -
+           NOT the grid that answered this request. The client builds its tick ladder from it, and
+           using the answering grid instead pinned the ladder to whatever was last asked for: at
+           15m the coarse $10 grid answers, so the ladder started at x100 and finer multipliers
+           looked unavailable when they were merely not currently loaded. */
+        source: { tick: ds.tick, tfMinutes: ds.tfMs / 60_000, finest,
           stitched: sourcesUsed.size > 1 ? [...sourcesUsed].map((d) => `$${d.tick}/${d.tfMs / 60_000}m`) : undefined },
         bars,
       });
