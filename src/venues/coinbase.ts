@@ -638,9 +638,12 @@ export interface TailHandle {
  *     connection that is black-holing looks identical to a quiet market without it.
  *   - On reconnect, the hole between the last id seen and the first id of the new socket is
  *     re-read over REST and replayed in ascending order.
- *   - If that hole exceeds MAX_GAP_FILL_TRADES the tape is reported incomplete via a
- *     'gap-dropped' status. Silently carrying on would leave the consumer believing it has a
- *     complete tape when it does not.
+ *   - EVERY hole that is not actually filled reports 'gap-dropped': one bigger than
+ *     MAX_GAP_FILL_TRADES, one whose REST fill failed, and one seen while `fillGaps` is off.
+ *     Silently carrying on would leave the consumer believing it has a complete tape when it does
+ *     not, so no path advances the anchor over missing trades without saying so.
+ *   - The first anchor for a product is taken one BELOW the heartbeat's `last_trade_id`, so the
+ *     trade that heartbeat refers to is not mistaken for a duplicate and dropped.
  *
  * VERIFIED. Live: 60s on BTC-USD produced 681 trades, 0 malformed, 0 spurious gap events, and
  * every one of the 681 cross-checked against the same trades re-read over REST - 0 side, price or
@@ -742,11 +745,24 @@ export function tailTrades(opts: TailOptions): TailHandle {
     // Dedupe. `last_match` on subscribe repeats the newest trade, and a gap fill may overlap.
     if (prev !== undefined && m.trade_id <= prev) return;
 
-    if (prev !== undefined && m.trade_id > prev + 1 && fillGaps) {
+    if (prev !== undefined && m.trade_id > prev + 1) {
       const from = prev;
       const to = m.trade_id;
       lastId.set(productId, m.trade_id); // claim it now so re-entrancy cannot double-fill
-      void fillGap(productId, from, to);
+      if (fillGaps) {
+        void fillGap(productId, from, to);
+      } else {
+        // Gap filling is off, so the hole stays a hole - but it is still announced. Advancing the
+        // anchor without a word would leave the consumer holding an incomplete tape it believes is
+        // complete, which is the exact failure this module exists to prevent (same reason a
+        // too-large gap reports 'gap-dropped' rather than carrying on quietly).
+        status({
+          kind: 'gap-dropped',
+          productId,
+          missing: to - from - 1,
+          detail: 'fillGaps is disabled; tape is INCOMPLETE across this hole',
+        });
+      }
     } else {
       lastId.set(productId, m.trade_id);
     }
@@ -809,11 +825,24 @@ export function tailTrades(opts: TailOptions): TailHandle {
           const productId = m.product_id;
           if (productId === undefined || m.last_trade_id === undefined) return;
           const prev = lastId.get(productId);
-          if (prev !== undefined && m.last_trade_id > prev && fillGaps) {
+          if (prev === undefined) {
+            // First anchor for this product, set from a heartbeat because no match has arrived yet
+            // (heartbeat fires ~1/s and can beat the `last_match` that subscribe sends).
+            //
+            // Anchor one BELOW the tip, never AT it. Anchoring at last_trade_id makes the
+            // `last_match`/`match` carrying that very trade look like a duplicate, so it is
+            // dropped - one real print silently lost on every connect a heartbeat wins. Anchored
+            // below, that trade is either delivered by the socket or pulled in by the next
+            // heartbeat's one-trade gap fill, and the dedupe still guarantees exactly once.
+            if (m.last_trade_id > 0) lastId.set(productId, m.last_trade_id - 1);
+            return;
+          }
+          // With fillGaps off the heartbeat stays inert: advancing the anchor here would dedupe
+          // away matches the socket is still going to deliver. The hole is announced by
+          // handleTrade instead, when the next match lands.
+          if (m.last_trade_id > prev && fillGaps) {
             lastId.set(productId, m.last_trade_id);
             void fillGap(productId, prev, m.last_trade_id + 1);
-          } else if (prev === undefined) {
-            lastId.set(productId, m.last_trade_id);
           }
           return;
         }

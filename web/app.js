@@ -969,7 +969,10 @@ $('symBtn').addEventListener('click', async () => {
       const status = row.querySelector('.s-range');
       const es = new EventSource(
         '/api/fetch?' + new URLSearchParams({
-          venueId: v.venueId, symbol: v.symbol, days: 30, tick: defaultTickFor(pair.base), tf: 5,
+          // fetch a FINE base grid (1m, one tenth of the display tick) so every timeframe and
+          // tick the user picks afterwards can roll up from it
+          venueId: v.venueId, symbol: v.symbol, days: 30,
+          tick: defaultTickFor(pair.base) / 10, tf: 1,
         }),
       );
       status.innerHTML = '<em class="fetch">starting…</em>';

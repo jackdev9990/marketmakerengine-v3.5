@@ -85,6 +85,11 @@ import type { Venue } from './types.js';
  * SIZE UNITS
  *   spot `qty`      : BASE units (BTC for BTCUSDT).
  *   um   `qty`      : BASE units (BTC for BTCUSDT).
+ *                     Proven by the file's own `quote_qty` column, which is the quote-currency
+ *                     leg of the same fill: um 2026-08-17 row 1 is
+ *                       7973896655,62876.0,0.003,188.628,1786924800011,false
+ *                     and 62876.0 * 0.003 = 188.628 exactly. qty is therefore BTC, not USD and
+ *                     not contracts.
  *   cm   `qty`      : CONTRACTS, not coins. BTCUSD_PERP is $100 of notional per contract, other
  *                     COIN-M symbols are $10. Verified both ends of history:
  *                       BTCUSD_PERP 2026-08-17  167 contracts @ 62807.0 -> base_qty 0.26589392
@@ -96,11 +101,16 @@ import type { Venue } from './types.js';
  *   Trade.size is emitted in the venue's NATIVE unit by default, matching how Bybit inverse is
  *   already stored (see types.ts). Pass sizeIn: 'base' or 'usd' to normalise instead.
  *
- *   DO NOT read cm size from the `base_qty` column. It is corrupt for small values: on 2024-12-15
- *   a 1-contract fill at 101383.9 is printed as base_qty 9.86349903 when the true value is
- *   0.000986349903 - exactly 10^4 too large - while larger fills in the same file are correct.
- *   Deriving size from that column produces 10,000x volume spikes. Contracts * multiplier / price
- *   is computed here instead.
+ *   DO NOT read cm size from the `base_qty` column. It is corrupt for small fills, and not rarely:
+ *   in a 4 MB sample of BTCUSD_PERP trades 2024-12-15, 15,328 of 74,000 rows (20.7%) carry a
+ *   base_qty exactly 10^4 too large, e.g.
+ *       901010889,102400.0,1.0,9.765625,1734236259093,false
+ *   where 1 contract * $100 / 102400 = 0.0009765625, not 9.765625. Every deviation measured is
+ *   exactly 10^4 - there is no other magnitude - and the same shape appears on 2024-12-16 and
+ *   2025-06-15, so it is not a one-day glitch. It also cannot be repaired by magnitude: corrupt
+ *   rows run up to a true size of 0.0099 BTC while correct rows go down to 0.0019 BTC, so the
+ *   ranges overlap and no threshold separates them. Deriving size from that column produces
+ *   10,000x volume spikes. Contracts * multiplier / price is computed here instead.
  *
  * DEGENERATE `is_buyer_maker` IN COIN-M `trades` - live data corruption, not a parsing bug
  *   Since 2026-07-01 the COIN-M *trades* files have is_buyer_maker stuck at `true` for 100% of
@@ -264,18 +274,28 @@ function extract(line: string, cols: Columns, last: number, out: Cells): Cells |
   return null; // fewer fields than expected
 }
 
-/** `true`/`True`/`TRUE` -> true. Checked strictly on the first row, fast-pathed after that. */
-function assertBooleanCell(cell: string, url: string): void {
-  const v = cell.trim().toLowerCase();
-  if (v !== 'true' && v !== 'false') {
-    throw new Error(`Binance is_buyer_maker is not a boolean ("${cell}") in ${url} - column layout changed`);
-  }
+/** Every path that cannot read the aggressor flag ends here. There is no default side. */
+function badFlag(cell: string, url: string): never {
+  throw new Error(`Binance is_buyer_maker is not a boolean ("${cell}") in ${url} - column layout changed`);
 }
 
-function sideOf(flag: string): AggressorSide {
+/** `true`/`True`/`TRUE` -> true. Checked strictly on the first row, per-char after that. */
+function assertBooleanCell(cell: string, url: string): void {
+  const v = cell.trim().toLowerCase();
+  if (v !== 'true' && v !== 'false') badFlag(cell, url);
+}
+
+/**
+ * is_buyer_maker -> aggressor. null when the cell is not a boolean at all, which the caller turns
+ * into an error: treating an unreadable flag as one side or the other is precisely the silent
+ * corruption this module exists to avoid.
+ */
+function sideOf(flag: string): AggressorSide | null {
   // is_buyer_maker true => the buyer was resting => the TAKER SOLD.
   const c = flag.charCodeAt(0);
-  return c === CHAR_T_LOWER || c === CHAR_T_UPPER ? 'sell' : 'buy';
+  if (c === CHAR_T_LOWER || c === CHAR_T_UPPER) return 'sell';
+  if (c === CHAR_F_LOWER || c === CHAR_F_UPPER) return 'buy';
+  return null;
 }
 
 function sizeOf(

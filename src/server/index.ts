@@ -211,6 +211,27 @@ const server = createServer((req, res) => {
                 .filter((v) => v.venueId),
             }))
             .filter((p) => p.venues.length);
+
+          // relevance order, not alphabetical: what is already on disk, then the majors a trader
+          // actually opens, then breadth of venue coverage as a proxy for liquidity
+          const MAJORS = ['BTC', 'ETH', 'SOL', 'XRP', 'BNB', 'DOGE', 'ADA', 'AVAX', 'LINK', 'SUI',
+            'LTC', 'DOT', 'MATIC', 'TRX', 'TON', 'HYPE'];
+          const rank = (p: { base: string; quote: string; venues: Array<{ local: boolean }> }) => {
+            const i = MAJORS.indexOf(p.base);
+            return [
+              p.venues.some((v) => v.local) ? 0 : 1,
+              p.quote === 'USD' ? 0 : 1,
+              i < 0 ? MAJORS.length : i,
+              -p.venues.length,
+            ];
+          };
+          pairs.sort((a, b) => {
+            const ra = rank(a);
+            const rb = rank(b);
+            for (let i = 0; i < ra.length; i++) if (ra[i] !== rb[i]) return ra[i]! - rb[i]!;
+            return a.id < b.id ? -1 : 1;
+          });
+
           json(200, { fetchedAt: cat.fetchedAt, pairs });
         } catch (e) {
           json(500, { error: (e as Error).message });
