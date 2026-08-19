@@ -60,6 +60,7 @@ const S = {
   windowBack: 1,
   loadingMore: false,
   live: false,
+  followNow: true,
 };
 
 /* --------------------------------------------------------------------- tabs
@@ -78,7 +79,8 @@ function tabToState() {
   S.venue = t.venue;
   S.symbol = t.symbol;
   S.market = t.market;
-  S.date = t.date;
+  S.followNow = t.followNow !== false;
+  S.date = S.followNow ? todayUtc() : t.date;
   setV(S.settings, 'chart.timeframe', t.timeframe);
   setV(S.settings, 'chart.tickSize', t.tick);
 }
@@ -89,6 +91,7 @@ function stateToTab() {
   t.symbol = S.symbol;
   t.market = S.market;
   t.date = S.date;
+  t.followNow = S.followNow;
   t.timeframe = cfg('chart.timeframe');
   t.tick = cfg('chart.tickSize');
   saveTabs(TABS);
@@ -152,6 +155,7 @@ async function loadSymbols() {
     S.symbol = cur.symbol;
     S.market = cur.market;
     if (!S.date) S.date = todayUtc();
+    if (S.followNow) S.date = todayUtc();
   }
   stateToTab();
   chrome();
@@ -212,7 +216,8 @@ async function loadOi() {
   const market = cfg('oi.source') === 'binance-um' ? 'um' : 'cm';
   const set = S.oiSets.find((o) => o.market === market);
   if (!set) return;
-  const q = new URLSearchParams({ market, symbol: set.symbol, tf: tfMinutes(), from: S.date, to: S.date });
+  const from = addDays(S.date, -(S.windowBack - 1));
+  const q = new URLSearchParams({ market, symbol: set.symbol, tf: tfMinutes(), from, to: S.date });
   const r = await fetch('/api/oi?' + q).then((x) => x.json()).catch(() => null);
   if (!r?.bars) return;
   const byTs = new Map(r.bars.map((o) => [o.ts, o]));
@@ -894,6 +899,14 @@ addEventListener('keydown', (e) => {
 
 addEventListener('resize', schedule);
 
+// while following now, roll the window when UTC crosses midnight rather than silently going stale
+setInterval(() => {
+  if (S.followNow && S.date !== todayUtc()) {
+    S.date = todayUtc();
+    loadBars();
+  }
+}, 60_000);
+
 /** Extend the window backwards when the viewport approaches the oldest loaded bar. */
 async function maybeLoadMore() {
   if (S.loadingMore || !S.bars.length) return;
@@ -938,6 +951,7 @@ $('symBtn').addEventListener('click', () => {
     S.symbol = row.symbol;
     S.market = row.market;
     S.date = todayUtc();
+    S.followNow = true;
     S.autofit = true;
     loadBars();
   });
@@ -990,8 +1004,14 @@ const cycle = (path) => {
 $('clusterBtn').addEventListener('click', () => cycle('chart.clusterMode'));
 $('textBtn').addEventListener('click', () => cycle('chart.textMode'));
 $('settingsBtn').addEventListener('click', () => openSettingsDialog('chart', api));
-$('dateInput').addEventListener('change', (e) => { S.date = e.target.value; S.autofit = true; loadBars(); });
+$('dateInput').addEventListener('change', (e) => {
+  S.date = e.target.value;
+  S.followNow = e.target.value === todayUtc();
+  S.autofit = true;
+  loadBars();
+});
 $('nowBtn').addEventListener('click', () => {
+  S.followNow = true;
   S.date = todayUtc();
   S.vp.right = null;
   S.autofit = true;
