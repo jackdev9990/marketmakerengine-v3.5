@@ -356,7 +356,7 @@ export const MARKER_LEVELS = [
  * @param {string} prefix  level prefix as it appears on the chart: d, pd, w, pw, m, pm
  * @param {string[]} on    which level keys default to enabled, from the owner's install
  */
-function periodGroup(title, prefix, lineColor, on, extras = {}) {
+function periodGroup(title, prefix, lineColor, on) {
   const fields = {
     enable: bool(`Enable ${title.toLowerCase()}`, true),
     color: color('Period colour', lineColor),
@@ -604,7 +604,11 @@ function cprGroups() {
         show: bool('Show CPR', false,
           'OWNER has this on. Off by default here because the chart already carries a right-hand ' +
           'volume profile, and two profile columns out of the box is clutter, not parity.'),
-        period: pick('Profile period', 'Visible range', CPR_PERIODS,
+        /* Live DOM by default. The whole point of this column in the reference terminal is that
+           it is the order book, moving; defaulting it to a traded profile made it look like a
+           second, stationary volume profile - which is exactly what an owner who uses the real
+           thing daily said it looked like. */
+        period: pick('Profile period', 'Live DOM', CPR_PERIODS,
           'Traded-volume periods come from the chart cells; Live DOM streams the book.'),
         domBarType: pick('DOM bar type', 'DOM Single', DOM_BAR_TYPES),
         domAccumulate: bool('Accumulate DOM', false,

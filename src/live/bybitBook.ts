@@ -24,7 +24,13 @@
 const WS_URL = 'wss://stream.bybit.com/v5/public/inverse';
 const LINEAR_WS_URL = 'wss://stream.bybit.com/v5/public/linear';
 const DEPTHS = [500, 200, 50];
-const EMIT_MS = 200;
+/* The book is re-sent to viewers on a timer rather than on every upstream delta - Bybit pushes a
+ * depth-50 update every 20ms and nobody can read 50 changes a second. 200ms was chosen for the
+ * bytes; at that rate the column visibly STEPS, and the reference terminal's ladder moves
+ * continuously, which is most of what makes it read as live. 80ms is 12 frames a second: still a
+ * twelfth of the upstream rate, and past the point where the eye reads motion rather than
+ * redraws. */
+const EMIT_MS = 80;
 
 export interface BookLevel {
   price: number;
