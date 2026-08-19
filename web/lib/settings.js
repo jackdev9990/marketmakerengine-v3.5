@@ -223,7 +223,10 @@ export function defaults() {
       title: 'OI (Open interest)',
       fields: {
         show: bool('Show open interest', true),
-        source: pick('Source', 'binance-cm', ['binance-cm', 'binance-um'], 'Bybit publishes no OI archive'),
+        source: pick('Source', 'venue', ['venue', 'bybit', 'binance-cm', 'binance-um'],
+          'Venue follows the chart: a Bybit chart shows Bybit open interest. Bybit publishes no ' +
+          'bulk OI archive but its API pages backwards, so the history is walked rather than ' +
+          'downloaded. Pick a specific source to compare one venue against another.'),
         textType: pick('Text', 'None', ['None', 'OI Close', 'OI Delta', 'OI Delta %']),
         candles: bool('Draw as candles', true, 'OWNER: on'),
         histogram: bool('Histogram mode', false),

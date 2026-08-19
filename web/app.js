@@ -26,6 +26,12 @@ import { openObjectTree, refreshObjectTree } from './lib/object-tree.js';
 import { openDrawingDialog } from './lib/drawing-dialog.js';
 import { openWorkspaces, activeName as workspaceName } from './lib/workspaces.js';
 import { recenterWindows } from './lib/window.js';
+/* The per-indicator settings windows and the searchable picker. These were dropped from the
+   import list during a refactor and every call site kept compiling - the failure only appears
+   when someone clicks, which is why it survived a full check run. */
+import { withAlpha } from './lib/tpo-render.js';
+import { openIndicatorDialog } from './lib/indicator-dialog.js';
+import { openIndicatorPicker } from './lib/indicator-picker.js';
 import { loadTabs, saveTabs, renderTabs } from './lib/tabs.js';
 import { renderToggles, renderRail, renderStatus, renderStatusBar, wireMenuBar } from './lib/chrome.js';
 import {
@@ -460,7 +466,32 @@ async function loadOi() {
   const sameVenue = S.oiSets.filter((o) => o.venue === S.venue && o.symbol.startsWith(base));
   const exact = sameVenue.find((o) => o.symbol === S.symbol);
 
-  const prefer = cfg('oi.source') === 'binance-um' ? 'um' : 'cm';
+  /* "venue" means follow the chart, which is the default and the only setting that can ever agree
+     with the venue's own terminal. A named source is for deliberately comparing one book to
+     another - so it wins over the chart's venue when chosen. */
+  const pinned = cfg('oi.source');
+  if (pinned && pinned !== 'venue') {
+    const wantVenue = pinned.startsWith('binance') ? 'binance' : pinned;
+    const wantMarket = pinned === 'binance-um' ? 'um' : pinned === 'binance-cm' ? 'cm' : null;
+    const hit = S.oiSets.find((o) => o.venue === wantVenue
+      && (!wantMarket || o.market === wantMarket)
+      && o.symbol.startsWith(base));
+    if (hit) {
+      S.oiMeta = hit;
+      const fromP = addDays(S.date, -(S.windowBack - 1));
+      const qp = new URLSearchParams({
+        venue: hit.venue, market: hit.market, symbol: hit.symbol, tf: tfMinutes(), from: fromP, to: S.date,
+      });
+      const rp = await fetch('/api/oi?' + qp).then((x) => x.json()).catch(() => null);
+      if (rp?.bars) {
+        const byTsP = new Map(rp.bars.map((o) => [o.ts, o]));
+        S.oi = S.bars.map((b) => byTsP.get(b.timeStart) || null);
+      }
+      return;
+    }
+  }
+
+  const prefer = pinned === 'binance-um' ? 'um' : 'cm';
   const wantFor = (m) => (m === 'cm' ? `${base}USD_PERP` : `${base}USDT`);
   const set =
     exact
@@ -664,14 +695,12 @@ function openAnySettings(group) {
   } catch (e) {
     console.error('indicator settings failed:', e);
     infoErr(`indicator settings (${group}): ${e.message}`);
-    document.title = `ERR ind ${group}: ${e.message}`;
   }
   try {
     openSettingsDialog(group, api);
   } catch (e) {
     console.error('settings dialog failed:', e);
     infoErr(`settings (${group}): ${e.message}`);
-    document.title = `ERR dlg ${group}: ${e.message}`;
   }
 }
 
