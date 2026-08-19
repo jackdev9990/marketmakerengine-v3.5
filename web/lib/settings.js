@@ -119,7 +119,10 @@ export function defaults() {
           + 'size for Delta. Zero picks a value from the data.'),        barWidthMode: pick('Bar width calculation', 'Adaptive', ['Adaptive', 'Current rotation', 'Fixed volume']),
         barWidthSensitivity: num('Bar width sensitivity', 3, 1, 20, 1, 'Higher = less sensitive'),
         fastMode: bool('Fast mode', true, 'Drops cluster text when bars get dense'),
-        fastModeRatio: num('Fast mode ratio', 40, 5, 200, 5),
+        fastModeRatio: num('Fast mode ratio', 12, 2, 200, 1,
+          'Bar width in pixels below which cluster text is dropped. Fast mode exists to stop text '
+          + 'turning into soup on hair-thin bars; at 40 it was hiding the numbers across most of '
+          + 'the range a footprint is actually read at.'),
         showZeroClusters: bool('Show zero clusters', false),
         shortNumbers: bool('Short numbers', true, '1.2k instead of 1,234'),
         scaleClusterByLowerBound: bool('Scale clusters by lower bound', false),

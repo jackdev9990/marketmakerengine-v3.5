@@ -205,5 +205,9 @@ export function autoFitClusters(bars, priceH, tick, minCellPx = 11) {
     if (cellH >= minCellPx) best = n;
     else break;
   }
-  return best;
+  /* Never ask for more bars than exist. Asking for 420 when 192 are loaded leaves the view wanting
+     history on every interaction, and the load-more path answers by DOUBLING the window each time
+     - which walks up to hundreds of days of bars and takes the tab out with it. The dense default
+     made that reachable; this makes it unreachable. */
+  return Math.min(best, Math.max(12, bars.length));
 }

@@ -321,12 +321,24 @@ export function drawClusterText(ctx, bar, geom, cfg, marks) {
   const textOverride = cfg.overrideTextColor ? cfg.clusterTextColor : null;
   if (cfg.textMode === 'None') return;
   const { x, w, yOf, tick, cellH } = geom;
-  // two-sided modes print two numbers per cell and need the room for both
-  const minW = cfg.textMode === 'Bid-Ask' || cfg.textMode === 'Imbalance' ? 54 : 36;
-  if (cellH < (cfg.minClusterHeightForText ?? 7) || w < minW) return;
+  if (cellH < (cfg.minClusterHeightForText ?? 7)) return;
 
   const size = Math.min(cfg.clusterMaxFontSize ?? 11, Math.max(6, Math.floor(cellH * 0.74)));
   ctx.font = `${size}px ${fontStack(cfg.font)}`;
+
+  /* Fit is MEASURED, not guessed.
+   *
+   * This used to require 54px of bar for the two-number modes and 36px otherwise - numbers picked
+   * for an 11px font and never revisited. They are wrong in both directions: too strict for short
+   * values like "12", too loose for long ones like "1.24M". Worse, combined with the fast-mode
+   * threshold they meant cluster text almost never appeared at ordinary zoom, which reads as empty
+   * cells rather than as a deliberate density limit.
+   *
+   * Measuring a representative string at the current font answers the actual question - do these
+   * digits fit in this cell - at any font size, in any mode. */
+  const twoSided = cfg.textMode === 'Bid-Ask' || cfg.textMode === 'Imbalance';
+  const sample = twoSided ? '888.8k 888.8k' : '888.8k';
+  if (w < ctx.measureText(sample).width + 6) return;
   ctx.textBaseline = 'middle';
   ctx.globalAlpha = 0.95;
   // a number that does not fit its half-cell bleeds into the neighbour bar and turns the whole

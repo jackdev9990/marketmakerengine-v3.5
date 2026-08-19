@@ -92,6 +92,7 @@ const S = {
   historyDone: false,
   oiMeta: null,
   toolGeom: null,
+  barsSeq: 0,
   barParam: 0,
   paneHover: null,
   navHover: null,
@@ -414,6 +415,7 @@ async function loadBars(extraDaysBack = 0) {
      module evaluation stops everything after it - the chart never gets a date and sits on
      "no data for this day", which looks like missing data rather than a dead app. */
   S.bars = Array.isArray(r.bars) ? r.bars : [];
+  S.barsSeq++; // invalidates every memo derived from the loaded window
   // the ladder is built from the finest grid AVAILABLE, not the one that answered
   if (r.source && r.source.tick > 0) S.finestTick = r.source.finest || r.source.tick;
   if (r.source && r.source.barParam) S.barParam = r.source.barParam;
@@ -596,6 +598,28 @@ function layout(H) {
 
 let raf = 0;
 const schedule = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; draw(); }); };
+
+/* Memo for the expensive derivations.
+ *
+ * Panning and zooming redraw at 60fps but change nothing about the DATA. Naked POCs and period
+ * levels are functions of the loaded bars and a few settings, none of which move when the viewport
+ * does, yet both were recomputed every frame. The cost scales with the whole loaded window, so the
+ * more history was loaded the worse the drag felt - which is exactly the complaint.
+ *
+ * Keyed on the loaded-window identity plus whatever settings feed the computation. A counter is
+ * used rather than the array reference because replay withholds bars without replacing the array,
+ * so the cursor has to be part of the identity or a replay would keep showing levels computed over
+ * bars it is meant to be hiding. */
+const memoCache = new Map();
+
+function memo(name, deps, compute) {
+  const key = JSON.stringify(deps);
+  const hit = memoCache.get(name);
+  if (hit && hit.key === key) return hit.value;
+  const value = compute();
+  memoCache.set(name, { key, value });
+  return value;
+}
 
 /* Pane chrome: each indicator pane carries its own settings and close controls, and its top edge
  * is a resize handle - the same affordances Exocharts puts on every pane. Regions are rebuilt on
@@ -877,6 +901,8 @@ function draw() {
    * scale, the bar width, the live-edge test and every indicator downstream all inherit it
    * without any of them needing to know replay exists. */
   const SRC = Replay.visible(S.bars);
+  // what every memo below is keyed on: the loaded window, plus how much of it replay is revealing
+  const barsId = `${S.barsSeq}:${SRC.length}`;
 
   if (!SRC.length) {
     ctx.fillStyle = PALETTE.inkFaint;
@@ -1105,6 +1131,10 @@ function draw() {
   const cc = {
     clusterMode: cfg('chart.clusterMode'),
     textMode: dense ? 'None' : cfg('chart.textMode'),
+    // the Font page owns these; they were declared and never passed through
+    font: cfg('chart.font'),
+    minClusterHeightForText: cfg('chart.minClusterHeightForText'),
+    clusterMaxFontSize: cfg('chart.clusterMaxFontSize'),
     candleMode: cfg('chart.candleMode'),
     showVa: cfg('va.showVa'),
     outsideVaOpacity: cfg('va.outsideVaOpacity'),
@@ -1174,7 +1204,8 @@ function draw() {
   if (cfg('va.showNakedPoc')) {
     drawNakedPocs(
       ctx,
-      nakedPocs(bars, cfg('va.nakedPocLookBack'), cfg('va.nakedPocLookForward')),
+      memo('npoc', [barsId, cfg('va.nakedPocLookBack'), cfg('va.nakedPocLookForward')],
+        () => nakedPocs(bars, cfg('va.nakedPocLookBack'), cfg('va.nakedPocLookForward'))),
       bars,
       { ...geomBase, barsW },
       { nakedPocOpacity: cfg('va.nakedPocOpacity'), nakedPocWidth: cfg('va.nakedPocWidth') },
@@ -1223,12 +1254,16 @@ function draw() {
       const mcfg = MRK.buildMarkerConfig
         ? MRK.buildMarkerConfig(cfg, tick, fontStack(cfg('chart.font')))
         : null;
-      const levels = LVL.periodLevels(SRC, {
-        valueAreaPct: cfg('va.vaPerc') / 100,
-        tickSize: tick,
-        sessionOffsetHours: sessionOffsetMs() / 3_600_000,
-        rawPoc: mcfg ? mcfg.rawPoc : {},
-      });
+      const levels = memo(
+        'levels',
+        [barsId, cfg('va.vaPerc'), tick, sessionOffsetMs(), JSON.stringify(mcfg ? mcfg.rawPoc : {})],
+        () => LVL.periodLevels(SRC, {
+          valueAreaPct: cfg('va.vaPerc') / 100,
+          tickSize: tick,
+          sessionOffsetHours: sessionOffsetMs() / 3_600_000,
+          rawPoc: mcfg ? mcfg.rawPoc : {},
+        }),
+      );
       if (mcfg && MRK.drawMarkers) {
         MRK.drawMarkers(ctx, levels, { ...geomBase, barsW }, mcfg);
         MRK.drawLastPrice(ctx, bars[bars.length - 1]?.close, { ...geomBase, barsW }, mcfg);
@@ -2337,6 +2372,9 @@ async function maybeLoadMore() {
   if (S.loadingMore || S.historyDone || !S.bars.length) return;
   const view = slice(S.vp, S.bars);
   if (view.from > Math.max(20, view.count)) return;
+  /* If the window already covers everything the viewport can show, there is nothing older worth
+     asking for - and asking anyway is what turned a dense default into a runaway doubling loop. */
+  if (S.vp.count >= S.bars.length && S.windowBack >= 8) return;
   S.loadingMore = true;
   const keepRight = view.to;
   const before = S.bars.length;
