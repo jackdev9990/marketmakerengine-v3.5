@@ -1743,10 +1743,10 @@ function draw() {
        * edge is a different session: its letters, value area and POC all changed as you panned,
        * which is data lying about itself. Memoised, because sessions only change when the bars or
        * the row tick do - never per frame. */
-      const model = memo('tpo', [S.barsSeq, tick, tpoMult, cfg('tpo.periodMinutes'), cfg('tpo.splitBy'),
+      const model = memo('tpo', [barsId, tick, tpoMult, cfg('tpo.periodMinutes'), cfg('tpo.splitBy'),
         sessionOffsetMs(), cfg('tpo.vaPerc'), cfg('tpoVa.useVolumeForVa'), cfg('tpoIb.candles'),
         cfg('tpoSingle.minRows'), cfg('tpoTails.btMinRows'), cfg('tpoTails.stMinRows'),
-        cfg('tpoPoor.phMinBlocks'), cfg('tpoPoor.plMinBlocks'), Replay.isOn() && SRC.length,
+        cfg('tpoPoor.phMinBlocks'), cfg('tpoPoor.plMinBlocks'),
       ], () => PRO.tpo(SRC, {
         periodMs: cfg('tpo.periodMinutes') * 60_000,
         splitBy: cfg('tpo.splitBy'),
