@@ -660,14 +660,71 @@ const NAV = [
   { id: 'zoomIn', key: '+', title: 'Zoom in' },
 ];
 
+const REPLAY_NAV = [
+  { id: 'rBack', key: '', title: 'Step back one bar' },
+  { id: 'rPlay', key: '', title: 'Play / pause' },
+  { id: 'rStep', key: '', title: 'Step forward one bar' },
+  { id: 'rSpeed', key: '', title: 'Playback speed' },
+  { id: 'rExit', key: '', title: 'Leave replay' },
+];
+
+/** The strip, plus the replay controls when a replay is running. */
+const navItems = () => (Replay.isOn() ? [...REPLAY_NAV, ...NAV] : NAV);
+
 function navActive(id) {
+  if (id === 'rPlay') return Replay.isPlaying();
   if (id === 'auto') return !S.vp.manualScale;
   if (id === 'lock') return S.vp.right == null;
   if (id === 'mode') return cfg('grid.zoomToCursor');
   return false;
 }
 
+function drawReplayIcon(id, cx, cy, c) {
+  ctx.strokeStyle = c;
+  ctx.fillStyle = c;
+  ctx.lineWidth = 1.25;
+  ctx.beginPath();
+  if (id === 'rPlay') {
+    if (Replay.isPlaying()) {
+      // pause
+      ctx.fillRect(cx - 3.5, cy - 4, 2.5, 8);
+      ctx.fillRect(cx + 1, cy - 4, 2.5, 8);
+    } else {
+      ctx.moveTo(cx - 3, cy - 4.5);
+      ctx.lineTo(cx + 4.5, cy);
+      ctx.lineTo(cx - 3, cy + 4.5);
+      ctx.closePath();
+      ctx.fill();
+    }
+  } else if (id === 'rStep' || id === 'rBack') {
+    const d = id === 'rStep' ? 1 : -1;
+    ctx.moveTo(cx - 3 * d, cy - 4.5);
+    ctx.lineTo(cx + 2 * d, cy);
+    ctx.lineTo(cx - 3 * d, cy + 4.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillRect(cx + 2.5 * d, cy - 4.5, 1.5, 9);
+  } else if (id === 'rExit') {
+    ctx.moveTo(cx - 4, cy - 4);
+    ctx.lineTo(cx + 4, cy + 4);
+    ctx.moveTo(cx + 4, cy - 4);
+    ctx.lineTo(cx - 4, cy + 4);
+    ctx.stroke();
+  } else if (id === 'rSpeed') {
+    // the multiplier itself, which is the only useful thing a speed control can show
+    ctx.font = `9px ${fontStack(cfg('chart.font'))}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`${Replay.speed()}x`, cx, cy);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+  }
+}
+
 function drawNavIcon(id, cx, cy, on) {
+  if (id.startsWith('r') && id.length > 1 && REPLAY_NAV.some((r) => r.id === id)) {
+    return drawReplayIcon(id, cx, cy, on ? PALETTE.buyHi : S.navHover === id ? PALETTE.ink : PALETTE.inkDim);
+  }
   const c = on ? PALETTE.accent : S.navHover === id ? PALETTE.ink : PALETTE.inkFaint;
   ctx.strokeStyle = c;
   ctx.fillStyle = c;
@@ -705,20 +762,21 @@ function drawNavIcon(id, cx, cy, on) {
 
 function drawNavStrip(plotW, priceBottom) {
   navHits = [];
+  const ITEMS = navItems();
   const size = 22;
   /* Bottom RIGHT, where the reference puts it. */
   const y = priceBottom - size - 8;
-  let x = plotW - 10 - NAV.length * size;
+  let x = plotW - 10 - ITEMS.length * size;
 
   ctx.fillStyle = PALETTE.panel;
   ctx.globalAlpha = 0.82;
-  ctx.fillRect(x - 6, y - 4, NAV.length * size + 12, size + 8);
+  ctx.fillRect(x - 6, y - 4, ITEMS.length * size + 12, size + 8);
   ctx.globalAlpha = 1;
   ctx.strokeStyle = PALETTE.line;
   ctx.lineWidth = 1;
-  ctx.strokeRect(x - 5.5, y - 3.5, NAV.length * size + 11, size + 7);
+  ctx.strokeRect(x - 5.5, y - 3.5, ITEMS.length * size + 11, size + 7);
 
-  for (const n of NAV) {
+  for (const n of ITEMS) {
     navHits.push({ id: n.id, title: n.title, x, y, w: size, h: size });
     if (S.navHover === n.id) {
       ctx.fillStyle = PALETTE.panel2;
@@ -737,6 +795,11 @@ function navHitAt(x, y) {
 }
 
 function navAction(id) {
+  if (id === 'rPlay') return api.action('replayPlay');
+  if (id === 'rStep') return api.action('replayStep');
+  if (id === 'rBack') return api.action('replayBack');
+  if (id === 'rSpeed') return api.action('replaySpeed');
+  if (id === 'rExit') return api.action('replayExit');
   if (id === 'reset') { S.autofit = true; S.vp.manualScale = false; loadBars(); return; }
   if (id === 'auto') { S.vp.manualScale = false; }
   else if (id === 'lock') { S.vp.right = null; }
@@ -794,7 +857,13 @@ function draw() {
   const plotW = W - AXIS_W;
   const L = layout(H);
 
-  if (!S.bars.length) {
+  /* Replay withholds the future rather than dimming it: a dimmed bar still shows where price
+   * went, which defeats the exercise. Applied once, HERE, upstream of the viewport - so the price
+   * scale, the bar width, the live-edge test and every indicator downstream all inherit it
+   * without any of them needing to know replay exists. */
+  const SRC = Replay.visible(S.bars);
+
+  if (!SRC.length) {
     ctx.fillStyle = PALETTE.inkFaint;
     ctx.font = `12px ${PALETTE.mono}`;
     ctx.textAlign = 'left';
@@ -802,7 +871,7 @@ function draw() {
     return;
   }
 
-  const view = slice(S.vp, S.bars);
+  const view = slice(S.vp, SRC);
   const bars = view.bars;
   fitPrice(S.vp, bars, cfg('chart.tickSize'), cfg('chart.yPaddingAutoScale'));
 
@@ -820,10 +889,10 @@ function draw() {
   /* Breathing room after the newest bar while the chart is pinned to the live edge, so the forming
    * candle is not welded to the price axis. Taken off the bar area rather than the plot, which
    * keeps the axis and every overlay in place. */
-  const atLiveEdge = S.vp.right == null || S.vp.right >= S.bars.length - 1.001;
+  const atLiveEdge = S.vp.right == null || S.vp.right >= SRC.length - 1.001;
   const edgePad = atLiveEdge ? Math.min(cfg('chart.lastCandlePaddingRight'), plotW * 0.4) : 0;
   const barsW = plotW - profW - cprW - cplW - edgePad;
-  const bw = barWidth(S.vp, barsW, S.bars.length);
+  const bw = barWidth(S.vp, barsW, SRC.length);
   const gap = bw > 6 ? Math.min(6, bw * 0.16) : 0;
   const cw = Math.max(1, bw - gap);
   const tick = cfg('chart.tickSize');
@@ -1123,7 +1192,7 @@ function draw() {
       const mcfg = MRK.buildMarkerConfig
         ? MRK.buildMarkerConfig(cfg, tick, fontStack(cfg('chart.font')))
         : null;
-      const levels = LVL.periodLevels(S.bars, {
+      const levels = LVL.periodLevels(SRC, {
         valueAreaPct: cfg('va.vaPerc') / 100,
         tickSize: tick,
         sessionOffsetHours: sessionOffsetMs() / 3_600_000,
@@ -1153,7 +1222,7 @@ function draw() {
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.globalAlpha = 1;
-    axisTag(ctx, plotW, lastY, full(last.close, 1), last.close >= last.open ? PALETTE.buy : PALETTE.sell, '#07100c');
+    axisTag(ctx, plotW, lastY, full(last.close, 1), last.close >= last.open ? PALETTE.buy : PALETTE.sell, '#ffffff');
   }
 
   /* ---- panes ---- */
@@ -1392,14 +1461,32 @@ function drawBarTimer(plotW, L) {
   }
 }
 
+/* A price tag on the axis: the last price, and the crosshair readout.
+ *
+ * It sets textBaseline explicitly. It did not, and canvas text state is global, so whichever draw
+ * ran last decided where the glyphs landed - session labels leave it on 'top', clusters leave it
+ * on 'middle'. The result was a coloured tag with its number sitting outside the box, which reads
+ * as an empty green bar with a stray price underneath it.
+ *
+ * Sized from the font rather than a fixed 16px, so raising the axis font size grows the tag with
+ * it instead of clipping the digits. */
 function axisTag(ctx, plotW, y, text, bg, fg) {
-  ctx.font = `${cfg('grid.priceAxisFontSize')}px ${fontStack(cfg('chart.font'))}`;
-  const w = axisWidth() - 4;
+  const size = cfg('grid.priceAxisFontSize') || 10;
+  const h = Math.max(15, Math.round(size * 1.6));
+  const w = axisWidth() - 3;
+  const top = Math.round(y - h / 2);
+
+  ctx.font = `${size}px ${fontStack(cfg('chart.font'))}`;
   ctx.fillStyle = bg;
-  ctx.fillRect(plotW + 2, y - 8, w, 16);
+  ctx.fillRect(plotW + 1, top, w, h);
+
   ctx.fillStyle = fg;
   ctx.textAlign = 'left';
-  ctx.fillText(text, plotW + 7, y + 3.5);
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, plotW + 6, top + h / 2);
+
+  // leave the baseline where the rest of the file assumes it
+  ctx.textBaseline = 'alphabetic';
 }
 
 function fallbackImbalance(bar, o) {
@@ -2518,8 +2605,13 @@ addEventListener('unhandledrejection', (e) => {
 const staticAfter = Number(new URLSearchParams(location.search).get('static') || 0);
 if (staticAfter > 0) {
   setTimeout(() => {
+    /* EVERY server-sent stream, not just the bar feed. The order book and the liquidation feed
+       are new since this was written, and one open stream is enough to stop a headless capture
+       ever reaching network idle - which looks exactly like the app hanging. */
     stopLive();
     stopTape();
+    stopDom();
+    stopRekt();
     document.title = 'Orderflow (static)';
   }, staticAfter * 1000);
 }
