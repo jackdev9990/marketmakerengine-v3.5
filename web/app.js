@@ -1705,7 +1705,18 @@ function draw() {
   if (cfg('va.showNakedPoc')) {
     drawNakedPocs(
       ctx,
-      memo('npoc', [barsId, cfg('va.nakedPocLookBack'), cfg('va.nakedPocLookForward')],
+      /* Keyed on the VISIBLE window, not just the loaded one.
+       *
+       * nakedPocs is computed over `bars` - the visible slice - and returns indices into it, which
+       * drawNakedPocs turns straight into x positions. barsId identifies the loaded window and
+       * says nothing about the viewport, so panning or zooming without a reload returned the
+       * cached list and drew every ray against a bar that was no longer there. The memo was
+       * quietly answering a question nobody had asked since the last data load.
+       *
+       * The other memo below is keyed correctly for the opposite reason: it computes over SRC, the
+       * whole loaded window, which is exactly what barsId identifies. */
+      memo('npoc',
+        [barsId, view.from, view.to, cfg('va.nakedPocLookBack'), cfg('va.nakedPocLookForward')],
         () => nakedPocs(bars, cfg('va.nakedPocLookBack'), cfg('va.nakedPocLookForward'))),
       bars,
       { ...geomBase, barsW },
