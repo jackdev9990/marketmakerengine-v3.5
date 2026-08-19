@@ -1284,42 +1284,19 @@ function draw() {
    * panning sideways. That was worse: the scale then snapped the instant the button came up,
    * which is a jump at exactly the moment the hand expects the chart to be still. Continuous
    * fitting moves gradually and reads as the scale following the data, because it is. */
-  /* Cap the auto-fitted range so cluster rows stay legible. Only when clusters are actually
-   * wanted - in a candle-only view the whole range is exactly what should be on screen. The
-   * factor of 2 buys headroom above the bare minimum, so a small move does not immediately drop
-   * the chart back to candles. */
-  const wantsClusters = cfg('chart.showMainChart') && cfg('chart.clusterMode') !== 'Void';
-  /* Aim at the height the CELLS NEED, which is not the height at which they merely draw. A row
-   * three pixels tall is a coloured smear; the numbers inside it are the reason a footprint
-   * exists, and they need the text threshold. Opening a chart in Bid-Ask mode and seeing wordless
-   * bands is the complaint this answers. */
-  const wantText = wantsClusters && cfg('chart.textMode') !== 'None';
-  const needPx = wantText
-    ? Math.max(cfg('chart.minClusterHeightForText'), 7)
-    : Math.max(0.5, cfg('chart.minClusterPx') * 2);
-  /* The cap applies ONLY where it costs nothing: it may never hide a bar that is on screen.
+  /* The auto-scale fits EVERYTHING visible, unconditionally - the reference's behaviour, and the
+   * end of a long argument with ourselves. The cap that kept cluster rows text-height began as
+   * "crop the padding", grew a data-overflow escape hatch, and still hid up to half the range
+   * whenever the last close sat near one extreme of the window - four panes on a laptop and the
+   * morning was simply below the fold, with the cap recentring the view on the close.
    *
-   * Capping the price span keeps cluster rows readable, and it does that by cropping the axis
-   * around the last close - which on a day BTC moved nine hundred dollars put ten of the thirteen
-   * visible bars entirely outside the view. An empty chart with the data sitting just off the top
-   * and bottom, and nothing anywhere to say why. A price chart does not get to hide price.
-   *
-   * When the visible bars genuinely span more than the readable window, the answer is the one the
-   * renderer already has: drop the clusters and draw candles, which it does on cell height, and
-   * the status bar says the rows got too small. Legible clusters are worth cropping nothing. */
-  const wantSpan = wantsClusters ? (cfg('chart.tickSize') / needPx) * L.price.h : 0;
-  let trueSpan = 0;
-  if (wantSpan > 0) {
-    let lo = Infinity;
-    let hi = -Infinity;
-    for (const b of bars) {
-      if (b.low < lo) lo = b.low;
-      if (b.high > hi) hi = b.high;
-    }
-    if (Number.isFinite(lo)) trueSpan = hi - lo;
-  }
-  const maxSpan = trueSpan > wantSpan ? 0 : wantSpan;
-  fitPrice(S.vp, bars, cfg('chart.tickSize'), cfg('chart.yPaddingAutoScale'), maxSpan);
+   * The right trade is the one the renderer already makes, in order, as the rows shrink: the
+   * numbers go first (drawClusterText's own threshold), the cells go next (minClusterPx drops the
+   * clusters to candles, and the status bar says the rows got too small), and the candles never
+   * go. Readability degrades; the data does not. First open stays readable because the INITIAL
+   * zoom picks a bar count sized for text-height rows - a decision about count, not about
+   * cropping the price axis. */
+  fitPrice(S.vp, bars, cfg('chart.tickSize'), cfg('chart.yPaddingAutoScale'));
 
   // the right-hand profile gets its own gutter; bars must not be drawn underneath it
   const profW = cfg('profile.show') ? Math.round((cfg('profile.widthPct') / 100) * plotW) : 0;
