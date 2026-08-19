@@ -259,6 +259,8 @@ export const MENUS = {
     { label: 'Key Reference Card', action: 'shortcuts' },
     { label: 'Data coverage', action: 'coverage' },
     { sep: true },
+    { label: 'Send feedback…', action: 'feedback' },
+    { sep: true },
     { label: 'About', action: 'about' },
   ],
   workspaces: [

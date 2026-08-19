@@ -21,6 +21,7 @@
 import { MENUS, renderStatus, renderStatusBar, wireMenuBar } from './lib/chrome.js';
 import { openWorkspaces } from './lib/workspaces.js';
 import { openShortcuts } from './lib/shortcuts.js';
+import { openFeedback } from './lib/feedback.js';
 import { recenterWindows } from './lib/window.js';
 import { loadSettings, v as settingV } from './lib/settings.js';
 import { applyAppearance, applyChromeTheme } from './lib/appearance.js';
@@ -361,11 +362,20 @@ const shellApi = {
     else if (name === 'closePanel') removePane(focused);
     else if (name === 'workspaces') openWorkspaces();
     else if (name === 'shortcuts') openShortcuts();
+    else if (name === 'feedback') openFeedback(feedbackContext);
     else if (name === 'recenterWindows') {
       if (!recenterWindows()) alert('No windows are open.');
     } else sendToFocused(name);
   },
 };
+
+/* The ticket carries what the focused panel is showing, which is nearly always what the report
+ * is about. */
+const feedbackContext = () => {
+  const f = paneById(focused);
+  return f?.pane?.title ? { panel: f.pane.title } : {};
+};
+document.getElementById('sbFeedback')?.addEventListener('click', () => openFeedback(feedbackContext));
 
 wireMenuBar(shellApi);
 render();

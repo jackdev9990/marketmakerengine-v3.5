@@ -19,6 +19,7 @@ import { subscribeBybitBook, bybitBookStatus } from '../live/bybitBook.js';
 import { subscribeRekt, rektRecent, rektHistory, rektStatus, recordRekt } from '../live/bybitLiq.js';
 import { backfillRange, VENUES } from '../backfill/run.js';
 import { bigTradesForDay, CACHE_FLOOR_USD } from './bigtrades.js';
+import { handleFeedback } from './feedback.js';
 import { cvdSeedBefore, warmCvdIndex } from '../store/cvdIndex.js';
 import { scheduleCatchUp } from '../backfill/catchup.js';
 import { scheduleOiCatchUp } from '../backfill/oiCatchUp.js';
@@ -237,6 +238,12 @@ const server = createServer((req, res) => {
   }
 
   try {
+    /* Support tickets from the in-app "Send feedback" window. Handled in its own module; it is the
+       one route that takes a body. */
+    if (url.pathname === '/api/feedback') {
+      return void handleFeedback(req, res).catch((e) => json(500, { error: (e as Error).message }));
+    }
+
     /* The full discovered catalogue, with a flag for what is already on disk. The picker shows
        everything; anything without local data can be fetched on demand below. */
     if (url.pathname === '/api/catalogue') {

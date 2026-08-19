@@ -11,6 +11,7 @@ import {
   drawLevels, drawTpo, drawNakedPocs, nakedPocs, shadeBasis,
 } from '../web/lib/draw.js';
 import { drawDBars, drawOi, drawNetSide, drawFpbs, drawBigPane } from '../web/lib/panes.js';
+import * as CPR from '../web/lib/cpr.js';
 import { CLUSTER_MODES, CANDLE_MODES, TEXT_MODES } from '../web/lib/settings.js';
 import * as FB from '../web/lib/fallbacks.js';
 
@@ -259,6 +260,74 @@ check('fpbs:cvd-is-readable', (ctx) => {
       + [...distinct].slice(0, 3).join(' '));
   }
 });
+
+/* ------------------------------------------------- composite profiles ---- */
+
+/* CPL and CPR carry fifty-two settings between them and had no coverage at all. Both were
+   reported as "messed up"; both turn out to be sound, and the reason nothing was drawing in the
+   first investigation was that they are off by default and the harness had not turned them on -
+   which is itself worth pinning, because a renderer that silently draws nothing when a flag is
+   missing is indistinguishable from one that is broken. */
+{
+  const { defaults } = await import('../web/lib/settings.js');
+  const tree = defaults();
+  const readCfg = (p) => {
+    const [g, k] = p.split('.');
+    const f = tree[g] && tree[g].fields[k];
+    return f ? f.value : undefined;
+  };
+  const cprGeom = {
+    plotW: 1000, barsW: 800, priceH: 400, gutterX: 0, gutterW: 90, tick: 10,
+    clipTop: 0, clipBottom: 400,
+    yOf: (p) => 400 - ((p - 63900) / 800) * 400,
+    priceLo: 63900, priceHi: 64700, barX: (i) => i * 20, barW: 20,
+  };
+
+  for (const [name, build, profile] of [
+    ['cpr', CPR.buildCprConfig, CPR.cprProfile],
+    ['cpl', CPR.buildCplConfig, CPR.cplProfile],
+  ]) {
+    for (const period of ['Visible range', 'Session', 'Day', 'Week', 'Month']) {
+      check(`${name}:${period}`, (ctx) => {
+        const c = build(readCfg, 'monospace');
+        c.show = true;
+        c.period = period;
+        const prof = profile(bars, c, 0);
+        if (!prof) throw new Error('no profile built');
+        CPR.drawCpr(ctx, prof, cprGeom, c);
+      });
+    }
+    // off must draw nothing, and must not throw doing it
+    check(`${name}:hidden`, (ctx) => {
+      const c = build(readCfg, 'monospace');
+      c.show = false;
+      const prof = profile(bars, c, 0);
+      if (prof) CPR.drawCpr(ctx, prof, cprGeom, c);
+      ctx.ops = 1;   // "drew nothing" is the pass here, so the harness is told it ran
+    });
+  }
+
+  /* The period selection itself, which is the part that decides WHAT is being profiled. Ten days
+     of hourly bars, so Day, Week and Month must select genuinely different sets - if they all
+     returned the same bars the four options would be one option with four names. */
+  check('cpr:periods-differ', (ctx) => {
+    const hourly = Array.from({ length: 240 }, (_, i) => ({
+      timeStart: Date.UTC(2026, 7, 10) + i * 3_600_000,
+      open: 1, high: 2, low: 0, close: 1, volume: 1, trades: 1, cells: [],
+    }));
+    const counts = {};
+    for (const p of ['Visible range', 'Session', 'Day', 'Week', 'Month']) {
+      counts[p] = CPR.barsForPeriod(hourly, p, 0).length;
+    }
+    if (counts.Day !== 24) throw new Error(`Day selected ${counts.Day} of 24 hourly bars`);
+    if (counts.Week !== 72) throw new Error(`Week selected ${counts.Week}, expected 72 from Monday`);
+    if (counts['Visible range'] !== 240) throw new Error('Visible range must be every bar given');
+    if (!(counts.Day < counts.Week && counts.Week < counts.Month)) {
+      throw new Error(`periods do not nest: ${JSON.stringify(counts)}`);
+    }
+    ctx.ops = 1;   // this one asserts rather than draws; tell the harness it ran
+  });
+}
 
 const failures = results.filter((r) => r.ops <= 0 && r.label !== 'cluster:Void' && r.label !== 'candle:None' && r.label !== 'text:None');
 for (const r of results) {

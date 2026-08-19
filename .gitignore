@@ -5,3 +5,4 @@ dist/
 *.duckdb.wal
 *.log
 .DS_Store
+_serve.log
