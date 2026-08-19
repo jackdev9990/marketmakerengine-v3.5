@@ -2370,6 +2370,11 @@ const chromeApi = {
  * nothing and it is the fastest way back if an eighth ever turns up. */
 let vpTrace = { why: '', at: 0, from: null, to: null };
 
+/* A read-only viewport peek next to the trace, for the same reason the trace exists: when "the
+   chart pulled me back" gets reported, the first question is what right/count/total actually
+   were, and a screenshot cannot answer it. */
+globalThis.__vp = () => ({ right: S.vp.right, count: S.vp.count, total: S.bars.length });
+
 function setRight(value, why) {
   const from = S.vp.right;
   S.vp.right = value;
@@ -2915,11 +2920,15 @@ cv.addEventListener('pointerdown', (e) => {
   if (x > cv.clientWidth - axisWidth()) {
     scaleDrag = { y: e.clientY, lo: S.vp.priceLo, hi: S.vp.priceHi };
   } else {
-    const view = slice(S.vp, S.bars);
+    /* The baseline is the FLOAT model value, never the rounded view. `view.to` is clamped to the
+       last bar, so seeding the drag from it silently teleported a future-scrolled view back to
+       the live edge the moment the button went down - each new drag restarted from "now", which
+       made the empty space right of the chart unreachable beyond one drag's width and read as
+       "it pulls me back when I try to go right". Same rule pan() already documents for itself. */
     drag = {
       x: e.clientX,
       y: e.clientY,
-      right: view.to,
+      right: S.vp.right == null ? S.bars.length - 1 : S.vp.right,
       lo: S.vp.priceLo,
       hi: S.vp.priceHi,
     };

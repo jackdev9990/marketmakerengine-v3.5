@@ -207,6 +207,9 @@ export function saveAppearance(name) {
 export function applyAppearance(name, settings, opts = {}) {
   const theme = THEMES.includes(name) ? name : 'Win32';
   document.documentElement.dataset.appearance = theme === 'Familiar' ? 'familiar' : 'own';
+  try {
+    localStorage.setItem(BOOT_ATTR_KEY, theme === 'Familiar' ? 'familiar' : 'own');
+  } catch { /* private mode */ }
 
   const palette = PALETTES[theme];
   /* Every OTHER theme's value counts as "not hand-picked". With two themes this was one lookup;
@@ -297,6 +300,27 @@ function shift(hex, amount) {
   return `rgb(${ch((n >> 16) & 255)}, ${ch((n >> 8) & 255)}, ${ch(n & 255)})`;
 }
 
+/* What the boot script replays.
+ *
+ * theme-boot.js runs in <head>, before anything else, and applies the theme before the first
+ * paint. It carries no palette table of its own on purpose: it replays the properties that were
+ * resolved HERE, at the moment they were applied. A second copy of the tables would drift the
+ * first time a colour is touched, and the failure mode of that drift is the same dark flash this
+ * exists to remove, in a different colour.
+ */
+const BOOT_VARS_KEY = 'orderflow.chromeVars';
+const BOOT_ATTR_KEY = 'orderflow.appearance.attr';
+const BOOT_NATIVE_KEY = 'orderflow.chromeNative';
+
+function rememberForBoot(vars, native) {
+  try {
+    if (vars === null) localStorage.removeItem(BOOT_VARS_KEY);
+    else localStorage.setItem(BOOT_VARS_KEY, JSON.stringify(vars));
+    if (native) localStorage.setItem(BOOT_NATIVE_KEY, '1');
+    else localStorage.removeItem(BOOT_NATIVE_KEY);
+  } catch { /* private mode: the theme simply does not survive a refresh without a flash */ }
+}
+
 /**
  * Apply a chrome theme by writing CSS custom properties directly. This deliberately does NOT
  * touch buy, sell, POC or VWAP: those are the ones the eye is trained on.
@@ -308,15 +332,13 @@ export function applyChromeTheme(name) {
     // back to whatever the stylesheet and the appearance say
     for (const k of ['--bg', '--panel', '--panel-2', '--panel-3', '--line', '--line-2', '--grid',
       '--ink', '--ink-dim', '--ink-faint', '--sel']) root.style.removeProperty(k);
+    // and forget the recording, or the next refresh would restore what was just removed
+    rememberForBoot(null, false);
     return;
   }
+  /* The native chrome's geometry and fonts are part of `vars` below, so this only owns the flag
+     and the teardown - the properties themselves are written once, from one place. */
   if (NATIVE_CHROME.has(name)) {
-    root.style.setProperty('--r', '0px');
-    root.style.setProperty('--r-surface', '0px');
-    root.style.setProperty('--ui', '"Segoe UI", Tahoma, system-ui, sans-serif');
-    root.style.setProperty('--ui-display', '"Segoe UI", Tahoma, system-ui, sans-serif');
-    root.style.setProperty('--mono', 'Consolas, "Cascadia Mono", "Lucida Console", monospace');
-    root.style.setProperty('--t-sm', '12px');
     root.dataset.chromeNative = '1';
   } else {
     for (const k of ['--r', '--r-surface', '--ui', '--ui-display', '--mono', '--t-sm']) root.style.removeProperty(k);
@@ -324,15 +346,29 @@ export function applyChromeTheme(name) {
   }
 
   const [bg, panel, line, ink, inkDim, sel] = t;
-  root.style.setProperty('--bg', bg);
-  root.style.setProperty('--panel', panel);
-  root.style.setProperty('--panel-2', shift(panel, 0.05));
-  root.style.setProperty('--panel-3', shift(panel, 0.11));
-  root.style.setProperty('--line', line);
-  root.style.setProperty('--line-2', shift(line, 0.14));
-  root.style.setProperty('--grid', shift(bg, 0.05));
-  root.style.setProperty('--ink', ink);
-  root.style.setProperty('--ink-dim', inkDim);
-  root.style.setProperty('--ink-faint', shift(inkDim, -0.25));
-  root.style.setProperty('--sel', sel);
+  /* Built as a map first, applied second, recorded third - so what the boot script replays is
+     exactly what was applied, by construction, rather than by two lists staying in step. */
+  const vars = {
+    '--bg': bg,
+    '--panel': panel,
+    '--panel-2': shift(panel, 0.05),
+    '--panel-3': shift(panel, 0.11),
+    '--line': line,
+    '--line-2': shift(line, 0.14),
+    '--grid': shift(bg, 0.05),
+    '--ink': ink,
+    '--ink-dim': inkDim,
+    '--ink-faint': shift(inkDim, -0.25),
+    '--sel': sel,
+  };
+  if (NATIVE_CHROME.has(name)) {
+    vars['--r'] = '0px';
+    vars['--r-surface'] = '0px';
+    vars['--ui'] = '"Segoe UI", Tahoma, system-ui, sans-serif';
+    vars['--ui-display'] = '"Segoe UI", Tahoma, system-ui, sans-serif';
+    vars['--mono'] = 'Consolas, "Cascadia Mono", "Lucida Console", monospace';
+    vars['--t-sm'] = '12px';
+  }
+  for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
+  rememberForBoot(vars, NATIVE_CHROME.has(name));
 }

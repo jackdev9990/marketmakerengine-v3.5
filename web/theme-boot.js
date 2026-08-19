@@ -1,0 +1,37 @@
+/* Apply the saved theme BEFORE the first paint.
+ *
+ * The stylesheet's own :root is dark, and every light theme is applied by JavaScript writing
+ * custom properties onto documentElement. That work lives in app.js, which imports forty modules -
+ * so on every refresh the page painted the dark stylesheet, held it for as long as the module
+ * graph took to load and evaluate, and then flipped to the saved theme. A dark flash on a light
+ * chart, once per refresh.
+ *
+ * This is a plain blocking script in <head>, deliberately: a module script is deferred until after
+ * the document is parsed, which is already too late to avoid the flash. It has to run before the
+ * body exists, and it has to be synchronous.
+ *
+ * It carries NO theme table. appearance.js records the properties it resolved at the moment it
+ * applied them, and this replays that recording. A copy of the palettes here would be a second
+ * source of truth that drifts the first time a colour is touched - and the failure mode of that
+ * drift is the same flash, in a different colour, which is worse than the bug.
+ */
+(function bootTheme() {
+  try {
+    var root = document.documentElement;
+
+    var appearance = localStorage.getItem('orderflow.appearance.attr');
+    if (appearance) root.dataset.appearance = appearance;
+    if (localStorage.getItem('orderflow.chromeNative') === '1') root.dataset.chromeNative = '1';
+
+    var raw = localStorage.getItem('orderflow.chromeVars');
+    if (!raw) return;
+    var vars = JSON.parse(raw);
+    for (var k in vars) {
+      if (Object.prototype.hasOwnProperty.call(vars, k)) root.style.setProperty(k, vars[k]);
+    }
+  } catch (e) {
+    /* Private mode, a corrupt entry, or storage that is simply not there. The page then paints the
+       stylesheet's own theme, which is the correct fallback: a wrong theme for a moment is what
+       this exists to prevent, and no theme at all is exactly what a fresh install should get. */
+  }
+}());

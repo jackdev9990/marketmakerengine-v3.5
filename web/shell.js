@@ -22,7 +22,7 @@ import { MENUS, renderStatus, renderStatusBar, wireMenuBar } from './lib/chrome.
 import { openWorkspaces } from './lib/workspaces.js';
 import { openShortcuts } from './lib/shortcuts.js';
 import { openFeedback } from './lib/feedback.js';
-import { showMenuAt } from './lib/menu.js';
+import { showMenuAt, closeMenus } from './lib/menu.js';
 import { SESSIONS } from './lib/settings.js';
 import { ZONES } from './lib/timefmt.js';
 import { recenterWindows } from './lib/window.js';
@@ -332,6 +332,10 @@ addEventListener('message', (e) => {
 addEventListener('pointerdown', () => {
   for (const f of frames.values()) f.contentWindow?.postMessage({ t: 'dismiss' }, '*');
 }, true);
+/* And the mirror: a click INTO a panel closes any chip dropdown open in the shell. */
+addEventListener('message', (e) => {
+  if (e.data?.t === 'focus-request') closeMenus();
+});
 
 function sendToFocused(name) {
   const f = frames.get(focused);
