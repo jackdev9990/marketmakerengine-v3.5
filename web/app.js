@@ -21,6 +21,7 @@ import { drawLucide, lucide } from './lib/icons.js';
 import * as Tools from './lib/tools.js';
 import * as DrawBar from './lib/drawing-bar.js';
 import * as Replay from './lib/replay.js';
+import { createReplayBar } from './lib/replay-bar.js';
 import { detect as detectPatterns } from './lib/patterns.js';
 import { openTemplates } from './lib/templates.js';
 import { openObjectTree, refreshObjectTree } from './lib/object-tree.js';
@@ -889,6 +890,11 @@ function drawPaneChrome(list, plotW) {
        crisp at any DPR and match the stroke weight of the icon set everywhere else. */
     const icons = ['close', 'up', 'down'];
     let ix = plotW - 11;
+    /* A chip behind the pane's own buttons. They sit at the right edge of the pane, which is
+       exactly where the last cells of a full-width strip are - so without a ground of their own
+       the close and move icons print through the numbers underneath them. */
+    ctx.fillStyle = PALETTE.bg;
+    ctx.fillRect(plotW - 3 * 17 - 6, pane.y + 1, 3 * 17 + 6, 15);
     ctx.lineWidth = 1.4;
     ctx.lineCap = 'round';
     for (const type of icons) {
@@ -1272,7 +1278,9 @@ function draw() {
     const frac = Math.max(0, Math.min(1, (ms - bars[lo].timeStart) / tfMs));
     return cplW + lo * bw + frac * bw - panOff;
   };
-  const geomBase = { plotW, barsW, yOf, barX, barW: bw, tick, clipTop: 0, clipBottom: L.price.h, xOfTime };
+  /* `left` is where the BARS start - past the CPL gutter. Renderers that put a label at x=4 were
+     printing it over that column; anything anchored to the plot's left edge should use this. */
+  const geomBase = { plotW, barsW, left: cplW, yOf, barX, barW: bw, tick, clipTop: 0, clipBottom: L.price.h, xOfTime };
 
   /* The bars occupy [cplW, cplW + barsW), NOT the whole plot: the CPL gutter is to their left and
      the composite profile and CPR column to their right. Every hit test, drag and zoom outside
@@ -2277,7 +2285,13 @@ function paintChrome() {
   });
 }
 
+/* The transport. Created once and mounted under the stage; it hides itself when replay is off,
+ * so there is no layout to add or remove and nothing shifts when it appears. */
+const replayBar = createReplayBar(Replay, () => ({ bars: S.bars }));
+if ($('replayBar')) $('replayBar').appendChild(replayBar.el);
+
 function chrome() {
+  replayBar.sync();
   $('symBtn').textContent = S.symbol;
   $('venueBtn').textContent = `${S.venue}${S.market ? ' · ' + S.market : ''}`;
   /* When a non-time bar type is running, the timeframe is not what decides a bar - saying "15m"
@@ -3124,7 +3138,7 @@ const api = {
       schedule();
     } else if (name === 'replayHere') {
       const at = S.hover != null ? S.hover : S.bars.length - 1;
-      Replay.start(at + 1, () => { chrome(); schedule(); });
+      Replay.start(at + 1, () => { chrome(); schedule(); }, S.bars.length);
       S.autofit = true;
     } else if (name === 'replayExit') {
       Replay.exit();
@@ -3417,7 +3431,7 @@ if ($('replayBtn')) {
       // from the toolbar there is no clicked bar: start at the visible left edge, since the point
       // of pressing Replay cold is to watch the window you are looking at happen again
       const view = slice(S.vp, S.bars);
-      Replay.start(Math.max(1, view.from + 1), () => { chrome(); schedule(); });
+      Replay.start(Math.max(1, view.from + 1), () => { chrome(); schedule(); }, S.bars.length);
       S.autofit = true;
       schedule();
     }

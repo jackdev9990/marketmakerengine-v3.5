@@ -559,7 +559,11 @@ export function drawTpoSessions(ctx, model, geom, cfg) {
   if (cfg.showWidthMultChart) badges.push(`width x${cfg.widthMultiplier}`);
   /* Below the overlay legend, which owns the top-left column. Printing both at clipTop put the
      badge line straight through the first legend row. */
-  if (badges.length) ctx.fillText(badges.join('   '), 4, geom.clipTop + (geom.legendH || 0) + cfg.fontInfoLabels + 2);
+  // past the CPL gutter, not at the canvas edge, or the badge prints over that column
+  if (badges.length) {
+    ctx.fillText(badges.join('   '), (geom.left || 0) + 4,
+      geom.clipTop + (geom.legendH || 0) + cfg.fontInfoLabels + 2);
+  }
 }
 
 /* -------------------------------------------------------------- settings map */

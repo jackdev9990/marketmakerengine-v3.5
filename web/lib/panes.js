@@ -539,6 +539,10 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
       }
       if (cfg.hideZeros && !v) continue;
       const x = barX(i) - barW / 2;
+      /* The strip stops where the bars stop. A bar in the live-edge padding has an x past the
+         plot, and its cell was landing in the gutter on top of the row legend - which reads as a
+         phantom extra column with different numbers in it. */
+      if (x >= plotW) continue;
       const raw = name === 'Time' ? 0.25 : Math.abs(v) / mx;
       const q = steps > 1 ? Math.round(clamp01(raw) * stop * (steps - 1)) / (steps - 1) : clamp01(raw);
       ctx.globalAlpha = 0.1 + 0.7 * q;
