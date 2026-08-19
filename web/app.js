@@ -408,7 +408,11 @@ async function loadBars(extraDaysBack = 0) {
     chrome();
     return draw(); // keep the previous bars on screen rather than blanking the chart
   }
-  S.bars = r.bars;
+  /* A response without a bars array is a malformed response, not an empty day. Assigning it
+     straight through used to take the whole boot down inside autoFitClusters, and a crash during
+     module evaluation stops everything after it - the chart never gets a date and sits on
+     "no data for this day", which looks like missing data rather than a dead app. */
+  S.bars = Array.isArray(r.bars) ? r.bars : [];
   // the ladder is built from the finest grid AVAILABLE, not the one that answered
   if (r.source && r.source.tick > 0) S.finestTick = r.source.finest || r.source.tick;
   if (r.source && r.source.barParam) S.barParam = r.source.barParam;

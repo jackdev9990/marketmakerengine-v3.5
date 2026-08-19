@@ -102,7 +102,17 @@ function ringMax(ring) {
 
 /**
  * Paint the liquidity heatmap as a full price x time grid, behind the candles.
- * Called once per frame from app.js draw().
+ *
+ * Design choices that make it READABLE rather than just "technically present":
+ *  - AGGREGATE the ring into 30-40 wide columns that fill the full chart width, instead of 300
+ *    2px streaks. Each column takes the MAX bid/ask per price bin across its snapshot window,
+ *    so persistent walls stay bright.
+ *  - LOG-SCALE intensity: log(1+size)/log(1+gMax). A single big wall no longer drowns out
+ *    everything else; small resting orders are still visible.
+ *  - MINIMUM ALPHA floor of 0.12: even small orders show as a faint band, so the grid always
+ *    has visible structure instead of being mostly invisible.
+ *  - MID-PRICE LINE: dashed horizontal so you can see where price sits relative to the walls.
+ *  - LEGEND with actual size values at 4 points on the scale.
  */
 export function render(ctx, g) {
   const liq = g.liq || { show: false };
@@ -113,101 +123,114 @@ export function render(ctx, g) {
   const latest = ring[ring.length - 1];
   if (!latest || !latest.bins || !latest.bins.length) return;
 
-  const { plotW, barsW, priceH, yOf, priceLo, priceHi, atLiveEdge } = g;
+  const { plotW, barsW, priceH, yOf, priceLo, priceHi } = g;
   const step = liq.step;
   const opacity = liq.opacity;
   const gMax = ringMax(ring);
+  const logMax = Math.log(1 + gMax);
 
-  /* ---- compute column layout ----
-   * Each snapshot maps to an X via xOfTime(ts). If the time-based column width is >= MIN_COL_W,
-   * use time-accurate positioning (correct as history grows). Otherwise right-align the grid to
-   * the live edge with MIN_COL_W columns so it's always visible (the Hyperdash look, now). */
-  let colX, colW, nCols;
-  const hasXOfTime = typeof g.xOfTime === 'function';
-
-  if (hasXOfTime) {
-    // probe the time-based width
-    const x0 = g.xOfTime(latest.ts);
-    const x1 = g.xOfTime(latest.ts - POLL_MS);
-    const timeW = Number.isFinite(x0) && Number.isFinite(x1) ? Math.abs(x0 - x1) : 0;
-
-    if (timeW >= MIN_COL_W) {
-      // time-accurate: each snapshot at its real position
-      nCols = ring.length;
-      colW = 0; // computed per-snapshot
-      colX = (i) => g.xOfTime(ring[i].ts);
-    } else {
-      // right-aligned grid: fills from the right edge leftward
-      nCols = Math.min(ring.length, Math.floor(barsW / MIN_COL_W));
-      colW = Math.max(MIN_COL_W, barsW / nCols);
-      const rightEdge = atLiveEdge ? barsW : (g.xOfTime(latest.ts) || barsW);
-      colX = (i) => rightEdge - (nCols - i) * colW;
-    }
-  } else {
-    // no time mapper: right-align to barsW
-    nCols = Math.min(ring.length, Math.floor(barsW / MIN_COL_W));
-    colW = Math.max(MIN_COL_W, barsW / nCols);
-    colX = (i) => barsW - (nCols - i) * colW;
-  }
+  /* ---- aggregate the ring into N wide columns that fill the full bars area ---- */
+  const nCols = Math.min(36, ring.length);
+  const colW = barsW / nCols;
+  const snapsPerCol = Math.max(1, Math.ceil(ring.length / nCols));
 
   ctx.save();
   ctx.beginPath();
   ctx.rect(0, 0, plotW, priceH);
   ctx.clip();
 
-  /* ---- draw the price x time grid ---- */
   for (let i = 0; i < nCols; i++) {
-    const s = ring[ring.length - nCols + i];
-    if (!s || !s.bins) continue;
-    const x = colX(i);
-    const w = colW > 0 ? colW + 0.5 : (colX(i + 1) - x + 0.5);
-    if (x + w < 0 || x > plotW) continue;
+    const ringStart = i * snapsPerCol;
+    const ringEnd = Math.min(ringStart + snapsPerCol, ring.length);
+    if (ringStart >= ring.length) break;
 
-    for (const b of s.bins) {
-      const px = b[0];
-      const bid = b[1];
-      const ask = b[2];
+    // aggregate: max bid and max ask per price bin across this column's snapshots
+    const agg = new Map();
+    for (let j = ringStart; j < ringEnd; j++) {
+      const s = ring[j];
+      if (!s || !s.bins) continue;
+      for (const b of s.bins) {
+        let e = agg.get(b[0]);
+        if (!e) { e = [0, 0]; agg.set(b[0], e); }
+        if (b[1] > e[0]) e[0] = b[1];
+        if (b[2] > e[1]) e[1] = b[2];
+      }
+    }
+
+    const x = i * colW;
+    const w = colW + 0.5;
+
+    for (const [px, bid, ask] of agg) {
       if (px + step < priceLo || px > priceHi) continue;
-      const intensity = Math.max(bid, ask) / gMax;
-      if (intensity < 0.015) continue; // skip near-empty cells — the big perf win
+      const val = Math.max(bid, ask);
+      if (val <= 0) continue;
+
+      // log-scale intensity with a minimum visibility floor
+      const intensity = Math.log(1 + val) / logMax;
+      const alpha = Math.max(0.12, opacity * intensity);
 
       const yTop = yOf(px + step);
       const yBot = yOf(px);
       const h = Math.max(1, yBot - yTop);
 
-      ctx.globalAlpha = opacity * Math.min(1, intensity);
+      ctx.globalAlpha = alpha;
       ctx.fillStyle = bid >= ask ? PALETTE.buy : PALETTE.sell;
       ctx.fillRect(x, yTop, w, h);
     }
   }
   ctx.globalAlpha = 1;
 
-  /* ---- colour-scale bar on the left (Hyperdash: "colour key scale on the left side") ---- */
-  const scaleW = 5;
-  const scaleX = 2;
-  const grad = ctx.createLinearGradient(0, priceH - 2, 0, 2);
-  grad.addColorStop(0, 'rgba(0,0,0,0)');
-  grad.addColorStop(1, PALETTE.buy);
-  ctx.fillStyle = grad;
-  ctx.fillRect(scaleX, 2, scaleW, priceH - 4);
-  ctx.strokeStyle = PALETTE.line;
-  ctx.lineWidth = 1;
-  ctx.strokeRect(scaleX + 0.5, 1.5, scaleW, priceH - 3);
-
-  // size labels at top and bottom of the scale
-  ctx.font = `8px ${PALETTE.mono}`;
-  ctx.textAlign = 'left';
-  ctx.fillStyle = PALETTE.inkFaint;
-  ctx.fillText(short(gMax), scaleX + scaleW + 3, 10);
-  ctx.fillText('0', scaleX + scaleW + 3, priceH - 4);
+  /* ---- mid-price line: dashed, so you can see where price sits relative to the walls ---- */
+  const mid = latest.mid;
+  if (Number.isFinite(mid) && mid >= priceLo && mid <= priceHi) {
+    const my = Math.round(yOf(mid)) + 0.5;
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = PALETTE.inkDim;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, my);
+    ctx.lineTo(barsW, my);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    // mid label
+    ctx.font = `9px ${PALETTE.mono}`;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = PALETTE.inkDim;
+    ctx.fillText('mid ' + mid.toFixed(1), barsW - 60, my - 3);
+  }
 
   ctx.restore();
 
-  /* ---- source disclosure label ---- */
+  /* ---- legend: colour-scale bar on the left with real size values ---- */
+  const lw = 6;
+  const lx = 3;
+  const ly = 14;
+  const lh = priceH - 30;
+  const grad = ctx.createLinearGradient(0, ly + lh, 0, ly);
+  grad.addColorStop(0, 'rgba(0,0,0,0)');
+  grad.addColorStop(0.5, PALETTE.buy);
+  grad.addColorStop(1, PALETTE.buyHi);
+  ctx.fillStyle = grad;
+  ctx.fillRect(lx, ly, lw, lh);
+  ctx.strokeStyle = PALETTE.line;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(lx + 0.5, ly - 0.5, lw, lh + 1);
+
+  // 4 size labels along the scale
+  ctx.font = `8px ${PALETTE.mono}`;
+  ctx.textAlign = 'left';
+  ctx.fillStyle = PALETTE.inkFaint;
+  const ticks = [gMax, gMax * 0.5, gMax * 0.1, 0];
+  for (let k = 0; k < ticks.length; k++) {
+    const ty = ly + lh - (k / (ticks.length - 1)) * lh;
+    ctx.fillText(short(ticks[k]), lx + lw + 3, ty + 3);
+  }
+
+  /* ---- bottom info bar ---- */
   ctx.font = `9px ${PALETTE.mono}`;
   ctx.textAlign = 'left';
   ctx.fillStyle = PALETTE.inkFaint;
-  ctx.fillText(`HL ${state.coin} liq - ${step}$/bin - ${state.ring.length} snaps`, 12, priceH - 6);
+  ctx.fillText(`HL ${state.coin} liq  ${step}$/bin  ${ring.length} snaps  ${nCols} cols`, 12, priceH - 5);
 }
 
 export function status() {

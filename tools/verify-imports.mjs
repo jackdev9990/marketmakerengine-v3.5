@@ -68,5 +68,52 @@ for (const f of files) {
     }
   }
 }
+/* A namespace used with NO import at all.
+ *
+ * The checks above resolve every import against real exports, but they cannot see a name that is
+ * used and never imported - there is no import to check. That gap shipped a crash: an import block
+ * was rewritten, the Replay namespace was dropped, and the app threw ReferenceError on first draw
+ * while every gate stayed green.
+ *
+ * Namespace imports are the case worth catching, because they are used as `Foo.bar()` and are
+ * therefore unambiguous: a capitalised identifier followed by a dot, called as a function, that is
+ * neither imported nor declared in the file and is not a known global. */
+const GLOBALS = new Set([
+  'Math', 'JSON', 'Object', 'Array', 'String', 'Number', 'Boolean', 'Date', 'Map', 'Set', 'Promise',
+  'Intl', 'RegExp', 'Error', 'URL', 'URLSearchParams', 'Blob', 'FileReader', 'EventSource',
+  'Image', 'Symbol', 'BigInt', 'WeakMap', 'WeakSet', 'Reflect', 'Proxy', 'ArrayBuffer', 'Infinity',
+  'NaN', 'AbortController', 'TextDecoder', 'TextEncoder', 'DataTransfer', 'CSS', 'Notification',
+]);
+
+for (const f of files) {
+  const p = resolve(ROOT, f);
+  if (!existsSync(p)) continue;
+  const src = readFileSync(p, 'utf8');
+
+  const known = new Set(GLOBALS);
+  for (const m of src.matchAll(/import\s+\*\s+as\s+(\w+)\s+from/g)) known.add(m[1]);
+  for (const m of src.matchAll(/import\s*\{([^}]+)\}/g)) {
+    for (const part of m[1].split(',')) {
+      const t = part.trim().split(/\s+as\s+/);
+      const name = (t[1] || t[0] || '').trim();
+      if (name) known.add(name);
+    }
+  }
+  for (const m of src.matchAll(/import\s+(\w+)\s+from/g)) known.add(m[1]);
+  // anything the file declares itself
+  for (const m of src.matchAll(/(?:const|let|var|function|class)\s+([A-Z]\w*)/g)) known.add(m[1]);
+
+  const seen = new Set();
+  // the lookbehind matters: without it `Tools.TOOLS.find(` reports TOOLS as an undefined
+  // namespace, when it is a property of one that IS imported
+  for (const m of src.matchAll(/(?<![.\w$])([A-Z][A-Za-z0-9]*)\.(\w+)\s*\(/g)) {
+    const ns = m[1];
+    if (known.has(ns) || seen.has(ns)) continue;
+    seen.add(ns);
+    console.log(`${f}: '${ns}' is used but never imported or declared`);
+    bad++;
+  }
+}
+
 console.log(bad ? `\n${bad} broken import(s)` : 'all imports resolve');
 process.exitCode = bad ? 1 : 0;

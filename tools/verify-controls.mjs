@@ -1,0 +1,75 @@
+/* Every rail button and toolbar toggle must drive the feature it is LABELLED with.
+ *
+ * The settings audit asks a different question - is this field read anywhere - and a control can
+ * pass that while being wired to entirely the wrong thing. That is exactly what happened: the CPL
+ * and CPR buttons pointed at the volume profile's `flipSide` and `show`. Both are real fields,
+ * both are read, so every gate stayed green while clicking CPL flipped the volume profile instead
+ * of showing the left composite profile.
+ *
+ * So this checks the other half: a control that claims to toggle a feature must point at a `show`
+ * flag that the renderer actually gates that feature on.
+ *
+ *   node tools/verify-controls.mjs
+ */
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const WEB = fileURLToPath(new URL('../web/', import.meta.url));
+
+globalThis.localStorage = {
+  getItem: () => null, setItem: () => {}, removeItem: () => {}, length: 0, key: () => null,
+};
+
+const { defaults } = await import('../web/lib/settings.js');
+const { RAIL, INDICATORS } = await import('../web/lib/chrome.js');
+
+const tree = defaults();
+const code = ['app.js', ...readdirSync(join(WEB, 'lib')).map((f) => join('lib', f))]
+  .map((f) => readFileSync(join(WEB, f), 'utf8'))
+  .join('\n');
+
+let bad = 0;
+const fail = (msg) => {
+  console.log('  FAIL  ' + msg);
+  bad++;
+};
+
+const controls = [...RAIL, ...INDICATORS];
+console.log(`checking ${controls.length} rail buttons and toolbar toggles`);
+
+for (const c of controls) {
+  const label = c.label || c.id;
+  const [g, k] = (c.path || '').split('.');
+
+  // 1. the path has to exist at all
+  if (!tree[g] || !tree[g].fields[k]) {
+    fail(`${label}: path ${c.path} is not in the settings tree`);
+    continue;
+  }
+
+  // 2. something has to actually read it, or the button is decorative
+  if (!code.includes(`'${c.path}'`)) {
+    fail(`${label}: nothing reads ${c.path}, so the button does nothing`);
+    continue;
+  }
+
+  // 3. the settings group the RIGHT-CLICK opens has to exist too, or the menu opens empty
+  if (c.group && !tree[c.group]) {
+    fail(`${label}: right-click opens settings group '${c.group}', which does not exist`);
+    continue;
+  }
+
+  /* 4. the group the button toggles and the group its settings open should agree. A button
+   *    labelled CPL that toggles cpl.show but opens the volume profile's settings is the same
+   *    class of mistake, one dialog further along. */
+  if (c.group && g !== c.group) {
+    fail(`${label}: toggles ${c.path} but opens '${c.group}' settings - these should match`);
+    continue;
+  }
+
+  console.log(`  ok    ${label.padEnd(6)} ${c.path}`);
+}
+
+console.log(bad ? `\n${bad} miswired control(s)` : '\nevery control drives the feature it names');
+process.exitCode = bad ? 1 : 0;

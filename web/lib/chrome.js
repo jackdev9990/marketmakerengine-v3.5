@@ -20,8 +20,14 @@ export const INDICATORS = [
 
 /** Left rail: the plugin column. */
 export const RAIL = [
-  { id: 'cpl', label: 'CPL', path: 'profile.flipSide', group: 'profile', title: 'Composite profile left' },
-  { id: 'cpr', label: 'CPR', path: 'profile.show', group: 'profile', title: 'Composite profile right' },
+  /* CPL and CPR are their own indicators with their own settings groups. These buttons used to
+   * point at the volume profile's `flipSide` and `show`, which are valid paths to entirely the
+   * wrong thing - so CPL flipped the volume profile instead of showing the left composite. A
+   * path that resolves but targets the wrong feature is invisible to the settings audit, which
+   * only asks whether a field is read. */
+  { id: 'cpl', label: 'CPL', path: 'cpl.show', group: 'cpl', title: 'Composite profile left' },
+  { id: 'cpr', label: 'CPR', path: 'cprSettings.show', group: 'cprSettings', title: 'Composite profile right' },
+  { id: 'vp', label: 'VP', path: 'profile.show', group: 'profile', title: 'Volume profile (right edge)' },
   { id: 'mrk', label: 'Mrk', path: 'markers.show', group: 'markers', title: 'Auto-markers' },
   { id: 'big', label: 'Big', path: 'tape.show', group: 'tape', title: 'Big trades / TSize' },
   { id: 'rkt', label: 'Rkt', path: 'rekt.show', group: 'rekt', title: 'Rekt (liquidations)' },

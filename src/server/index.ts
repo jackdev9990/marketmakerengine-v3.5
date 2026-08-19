@@ -12,6 +12,7 @@ import { createServer } from 'node:http';
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { join, extname, normalize } from 'node:path';
 import { rollup, canRollup, applyCvd } from '../aggregate/rollup.js';
+import { buildBars, suggestParam, type BarType } from '../aggregate/bartypes.js';
 import { subscribe, subscribeTape, liveStatus } from '../live/bybitLive.js';
 import { subscribeBybitBook, bybitBookStatus } from '../live/bybitBook.js';
 import { subscribeRekt, rektRecent, rektHistory, rektStatus, recordRekt } from '../live/bybitLiq.js';
@@ -513,7 +514,15 @@ const server = createServer((req, res) => {
       const symbol = url.searchParams.get('symbol') ?? 'BTCUSD';
       const venue = url.searchParams.get('venue');
       const tick = Number(url.searchParams.get('tick') ?? 10);
-      const tfMs = Number(url.searchParams.get('tf') ?? 15) * 60_000;
+      const barType = (url.searchParams.get('type') ?? 'time') as BarType;
+      const barParam = Number(url.searchParams.get('param') ?? 0);
+      /* Non-time bars are MERGED from a base grid, so they need the FINEST timeframe rather than
+         the one the user picked: a range bar merged from 15m bars would be quantised to fifteen
+         minutes and useless. 1m is the finest stored, and the overshoot that implies is reported
+         back rather than hidden. */
+      const tfMs = barType === 'time'
+        ? Number(url.searchParams.get('tf') ?? 15) * 60_000
+        : 60_000;
       const to = url.searchParams.get('to') ?? '';
       const from = url.searchParams.get('from') ?? to;
       if (!to) return json(400, { error: 'from/to required as YYYY-MM-DD' });
@@ -599,6 +608,12 @@ const server = createServer((req, res) => {
       bars.sort((a, b) => a.timeStart - b.timeStart);
       applyCvd(bars, 0);
 
+      /* Non-time bars, merged from the time bars just assembled. Cells are sums, so the merge is
+         exact; only the BOUNDARIES are quantised to the base timeframe, and that overshoot is
+         reported rather than smoothed away. */
+      const builtParam = barParam > 0 ? barParam : suggestParam(bars, barType);
+      const built = buildBars(bars, { type: barType, param: builtParam });
+
       return json(200, {
         symbol,
         venue: ds.venue,
@@ -610,8 +625,9 @@ const server = createServer((req, res) => {
            15m the coarse $10 grid answers, so the ladder started at x100 and finer multipliers
            looked unavailable when they were merely not currently loaded. */
         source: { tick: ds.tick, tfMinutes: ds.tfMs / 60_000, finest,
+          barType, barParam: builtParam, overshoot: built.worstOvershoot,
           stitched: sourcesUsed.size > 1 ? [...sourcesUsed].map((d) => `$${d.tick}/${d.tfMs / 60_000}m`) : undefined },
-        bars,
+        bars: built.bars,
       });
     }
 

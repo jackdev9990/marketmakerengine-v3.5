@@ -1,37 +1,97 @@
-/* Load the app's module graph under a DOM shim to surface a module-level throw. */
+/* Boot the app's real module graph under a minimal DOM, and fail if anything throws.
+ *
+ * This exists because of a specific failure that is invisible to every other check: a throw during
+ * module evaluation stops the rest of the file running, so the chart never gets a date, never
+ * loads bars, and shows "no data for this day". The syntax is valid, the imports resolve, the
+ * renderers all pass their smoke tests - and the app is blank. Only running it catches that.
+ *
+ * The DOM here is deliberately dumb: enough for chrome.js to build its elements, not a browser.
+ */
+
 const noop = () => {};
-const stubEl = () => new Proxy({}, {
-  get(t, k) {
-    if (k === 'style' || k === 'dataset') return {};
-    if (k === 'classList') return { add: noop, remove: noop, toggle: noop, contains: () => false };
-    if (k === 'children') return [];
-    if (k === 'getContext') return () => new Proxy({}, { get: () => noop, set: () => true });
-    if (k === 'getBoundingClientRect') return () => ({ left: 0, top: 0, width: 800, height: 600 });
-    return typeof k === 'string' ? noop : undefined;
-  },
-  set: () => true,
-});
+
+function stubEl(tag = 'div') {
+  const node = {
+    tagName: String(tag).toUpperCase(),
+    style: new Proxy({}, { get: () => '', set: () => true }),
+    dataset: {},
+    className: '',
+    textContent: '',
+    innerHTML: '',
+    value: '',
+    checked: false,
+    hidden: false,
+    children: [],
+    classList: { add: noop, remove: noop, toggle: noop, contains: () => false },
+    setAttribute: noop,
+    getAttribute: () => null,
+    removeAttribute: noop,
+    addEventListener: noop,
+    removeEventListener: noop,
+    appendChild: (c) => { node.children.push(c); return c; },
+    append: (...c) => { node.children.push(...c); },
+    prepend: noop,
+    remove: noop,
+    insertBefore: (c) => c,
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    closest: () => null,
+    contains: () => false,
+    focus: noop,
+    blur: noop,
+    click: noop,
+    getBoundingClientRect: () => ({ left: 0, top: 0, right: 800, bottom: 600, width: 800, height: 600 }),
+    setPointerCapture: noop,
+    releasePointerCapture: noop,
+    scrollIntoView: noop,
+    getContext: () => new Proxy({}, {
+      get: (t, k) => (k === 'canvas' ? { width: 800, height: 600 } : (k === 'measureText' ? () => ({ width: 10 }) : noop)),
+      set: () => true,
+    }),
+    clientWidth: 800,
+    clientHeight: 600,
+  };
+  return node;
+}
+
 globalThis.window = globalThis;
 globalThis.addEventListener = noop;
-globalThis.setInterval = noop;
+globalThis.removeEventListener = noop;
 globalThis.requestAnimationFrame = noop;
-globalThis.location = { search: '', hash: '', href: 'http://localhost:8080/' };
+globalThis.setInterval = noop;
+globalThis.innerWidth = 1600;
+globalThis.innerHeight = 900;
+globalThis.devicePixelRatio = 1;
+globalThis.alert = noop;
+globalThis.confirm = () => false;
+globalThis.prompt = () => null;
+globalThis.location = { search: '', hash: '', href: 'http://localhost:8080/', reload: noop };
 globalThis.localStorage = { getItem: () => null, setItem: noop, removeItem: noop };
-globalThis.EventSource = function () { return { close: noop }; };
-globalThis.fetch = async () => ({ json: async () => ({}), ok: true });
-globalThis.ResizeObserver = function () { return { observe: noop }; };
+globalThis.EventSource = function EventSource() { return { close: noop, addEventListener: noop }; };
+globalThis.fetch = async () => ({ ok: true, json: async () => ({}), text: async () => '' });
+globalThis.ResizeObserver = function ResizeObserver() { return { observe: noop, disconnect: noop }; };
 globalThis.document = {
-  documentElement: { style: { setProperty: noop, removeProperty: noop }, dataset: {} },
+  documentElement: {
+    style: { setProperty: noop, removeProperty: noop },
+    dataset: {},
+    classList: { add: noop, remove: noop, toggle: noop },
+  },
   createElement: stubEl,
-  getElementById: stubEl,
+  createElementNS: stubEl,
+  createTextNode: () => stubEl('text'),
+  getElementById: () => stubEl(),
+  querySelector: () => stubEl(),
   querySelectorAll: () => [],
   addEventListener: noop,
-  body: stubEl(),
+  body: stubEl('body'),
+  head: stubEl('head'),
 };
+
 try {
   await import('../web/app.js');
-  console.log('module graph loaded with no throw');
+  console.log('app boots: module graph evaluated with no throw');
 } catch (e) {
-  console.log('THROWN:', e.constructor.name, e.message);
-  console.log((e.stack || '').split('\n').slice(0, 6).join('\n'));
+  console.error('APP FAILED TO BOOT:', e && e.message);
+  console.error((e && e.stack ? e.stack : '').split('\n').slice(1, 5).join('\n'));
+  process.exitCode = 1;
 }

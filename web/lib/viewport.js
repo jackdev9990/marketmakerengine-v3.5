@@ -185,7 +185,8 @@ export function formatTick(ts, step) {
  * still clears `minCellPx`.
  */
 export function autoFitClusters(bars, priceH, tick, minCellPx = 11) {
-  if (!bars.length || !priceH) return 40;
+  // a missing array is not the same as an empty one, and only one of them used to crash the boot
+  if (!bars || !bars.length || !priceH) return 40;
   /* Reaches into the hundreds now. The reference tool's normal working view is 200-300 bars of
      thin ladder, not 26 fat ones - and half of what makes a chart feel foreign is simply the
      number of bars on it: at 26 bars a CVD line is an angular polyline, at 300 it is a curve. */

@@ -209,6 +209,13 @@ export function suggestParam(base: readonly FootprintBar[], type: BarType): numb
     return s[Math.floor(s.length / 2)]!;
   };
 
+  /* Volume, trades and delta are heavy-tailed on crypto: the median minute is a fraction of the
+     mean because a handful of minutes carry an enormous share. Sizing off the median therefore
+     produces a threshold that a single active minute blows through many times over. The mean is
+     the honest centre for an ADDITIVE quantity, so it is used for those three; range is not
+     additive and the median is right for it. */
+  const mean = (xs: number[]): number => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
+
   switch (type) {
     case 'range':
     case 'renko': {
@@ -217,11 +224,11 @@ export function suggestParam(base: readonly FootprintBar[], type: BarType): numb
       return Math.max(1, Math.round(r * Math.sqrt(TARGET)));
     }
     case 'volume':
-      return Math.max(1, Math.round(med(base.map((b) => b.volume)) * TARGET));
+      return Math.max(1, Math.round(mean(base.map((b) => b.volume)) * TARGET));
     case 'tick':
-      return Math.max(1, Math.round(med(base.map((b) => b.trades)) * TARGET));
+      return Math.max(1, Math.round(mean(base.map((b) => b.trades)) * TARGET));
     case 'delta':
-      return Math.max(1, Math.round(med(base.map((b) => Math.abs(b.delta))) * TARGET));
+      return Math.max(1, Math.round(mean(base.map((b) => Math.abs(b.delta))) * TARGET));
     default:
       return 0;
   }
