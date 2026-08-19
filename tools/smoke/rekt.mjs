@@ -48,9 +48,9 @@ for (const mapLast of [true, false]) {
     S.rekt.fields.circleAutoSize.value = auto;
     for (const box of [true, false]) {
       S.rekt.fields.boxBehindText.value = box;
-      for (const withPrice of [true, false]) {
-        S.rekt.fields.showPriceInLabel.value = withPrice;
-        check(`rekt/map=${mapLast}/auto=${auto}/box=${box}/price=${withPrice}`, () =>
+      for (const shortNum of [true, false]) {
+        S.rekt.fields.shortNumbers.value = shortNum;
+        check(`rekt/map=${mapLast}/auto=${auto}/box=${box}/short=${shortNum}`, () =>
           drawRekt(ctx, list, geom, buildRektConfig(cfg, 'monospace')), 20);
       }
     }

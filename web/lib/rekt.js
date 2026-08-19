@@ -56,22 +56,27 @@ export function drawRekt(ctx, list, geom, cfg) {
     ctx.lineWidth = 1;
     ctx.stroke();
 
-    if (!cfg.showValue || radius < 9) continue;
+    if (!cfg.showValue) continue;
 
-    const label = cfg.showPrice
-      ? `${short(r.usd)} @ ${full(r.price, r.price >= 1000 ? 0 : 2)}`
-      : short(r.usd);
-    const size = Math.max(8, Math.min(13, radius * 0.7));
-    ctx.font = `${size}px ${cfg.font || PALETTE.mono}`;
+    /* The label sits in a box to the LEFT of the bubble, two lines: size over price. Centring it
+       inside the circle - which is what this did first - hides it the moment a print is small,
+       and small is what most prints are. */
+    const sizeText = cfg.shortNumbers ? short(r.usd) : full(r.usd, 0);
+    const priceText = full(r.price, r.price >= 1000 ? 0 : 2);
+    const fs = 10;
+    ctx.font = `${fs}px ${cfg.font || PALETTE.mono}`;
+    ctx.textAlign = 'right';
 
+    const w = Math.max(ctx.measureText(sizeText).width, ctx.measureText(priceText).width);
+    const bx = r.x - radius - 4;
     if (cfg.boxBehindText) {
-      const w = ctx.measureText(label).width;
-      ctx.fillStyle = withAlpha(PALETTE.bg, 0.7);
-      ctx.fillRect(r.x - w / 2 - 3, r.y - size / 2 - 2, w + 6, size + 4);
+      ctx.fillStyle = cfg.backgroundColor;
+      ctx.fillRect(bx - w - 4, r.y - fs - 2, w + 8, fs * 2 + 4);
     }
-    // white, as the reference draws it: the number is a readout, not another colour channel
     ctx.fillStyle = cfg.textColor;
-    ctx.fillText(label, r.x, r.y + size * 0.35);
+    ctx.fillText(sizeText, bx, r.y - 1);
+    ctx.fillText(priceText, bx, r.y + fs - 1);
+    ctx.textAlign = 'center';
   }
   ctx.textAlign = 'left';
 }
@@ -88,8 +93,9 @@ export function buildRektConfig(cfg, font) {
     maxRadiusUsd: cfg('rekt.maxRadiusUsd'),
     hideBelowUsd: cfg('rekt.hideOrdersLessThan'),
     showValue: cfg('rekt.showOrderVolumeAndPrice'),
-    showPrice: cfg('rekt.showPriceInLabel'),
+    shortNumbers: cfg('rekt.shortNumbers'),
     boxBehindText: cfg('rekt.boxBehindText'),
+    backgroundColor: cfg('rekt.backgroundColor'),
     textColor: cfg('rekt.textColor'),
     longColor: cfg('colors.rektLong'),
     shortColor: cfg('colors.rektShort'),

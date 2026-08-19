@@ -292,21 +292,21 @@ export function defaults() {
     rekt: {
       title: 'Rekt (liquidations)',
       fields: {
-        show: bool('Show Rekt', false,
-          'Live only. Bybit publishes no liquidation archive, so the history is whatever this ' +
-          'server has recorded since it started - see data/rekt/.'),
-        mapToLastPrice: bool('Map Rekt to factual last price', false,
-          'On, a bubble sits on the bar close rather than the price it actually filled at, which ' +
-          'keeps a cascade on one line instead of smeared down the book.'),
-        circleAutoSize: bool('Circle auto-size', true,
-          'Scale against the largest print on screen, so a quiet hour is still readable.'),
-        maxCircleRadius: num('Max circle radius', 34, 4, 120, 1),
-        maxRadiusUsd: num('Fixed scale: notional at max radius (USD)', 5000000, 10000, 1e9, 10000,
+        show: bool('Show Rekt', true,
+          'Live only - Bybit publishes no liquidation archive, so the history is whatever this ' +
+          'server has recorded since it started.'),
+        mapToLastPrice: bool('Map Rekt to factual last price', true, 'OWNER: on'),
+        circleAutoSize: bool('Circle auto-size', true, 'OWNER: on'),
+        maxCircleRadius: num('Max. circle radius', 25, 4, 120, 1, 'OWNER: 25'),
+        maxRadiusUsd: num('Fixed scale: notional at max radius (USD)', 5000000, 1000, 1e9, 1000,
           'Used when auto-size is off.'),
-        hideOrdersLessThan: num('Hide orders less than (USD)', 25000, 0, 1e9, 1000),
-        showOrderVolumeAndPrice: bool('Show order volume', true),
-        showPriceInLabel: bool('Show price in the label', false),
-        boxBehindText: bool('Box behind text', false),
+        shortNumbers: bool('Short numbers', true, 'OWNER: on'),
+        hideOrdersLessThan: num('Hide orders less than', 10, 0, 1e9, 10,
+          'OWNER: 10. Measured on the live feed: a typical print is a few hundred dollars, so a ' +
+          'threshold in the thousands hides the entire feed and looks like a broken indicator.'),
+        showOrderVolumeAndPrice: bool('Show order volume and price', true, 'OWNER: on'),
+        boxBehindText: bool('Box behind text', true, 'OWNER: on'),
+        backgroundColor: color('Rekt background color', '#111111'),
         textColor: color('Label colour', '#ffffff'),
       },
     },
