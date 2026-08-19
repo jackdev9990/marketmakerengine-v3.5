@@ -1,37 +1,44 @@
-/* The period window: three columns and an options panel.
+/* The Select Period window, laid out as the reference lays it out.
  *
- * Its own stylesheet, and linked last, because .pp-* is currently defined twice - once in
- * windows.css and again in panel.css - by a restyle running in a parallel session. Rather than
- * edit either and collide, this sheet states what the layout needs and lets the two of them keep
- * owning the look of a row.
+ * Three list columns of equal width with centred captions, rows as short filled bars with a
+ * leading check mark and a hairline gap between them, an options panel to the right, the
+ * instrument line bottom-right of that panel, Go To Date bottom-left and Apply & Reload
+ * bottom-right. Every colour resolves through the theme tokens so the window changes with the
+ * theme like everything else; the geometry is the reference's.
+ *
+ * This sheet owns every .pp-* rule. It used to be defined in three places by two parallel
+ * restyles; one sheet, linked last, is the only way that stays true.
  */
 
-.pp-root { display: flex; flex-direction: column; height: 100%; padding: 0; overflow: hidden; }
+.pp-root { display: flex; flex-direction: column; height: 100%; overflow: hidden; }
 
-.pp-body { display: flex; flex: 1 1 auto; min-height: 0; }
+.pp-body {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  gap: 10px;
+  padding: 10px 10px 6px 12px;
+}
 
-/* The three lists take the space they need and the options panel takes the rest, rather than the
-   other way round: a list of dates that has to scroll to show "7 days" is a worse failure than an
-   options panel that wraps. */
-.pp-cols { display: flex; flex: 1 1 auto; min-width: 0; min-height: 0; }
+/* ----------------------------------------------------------------- columns */
+
+.pp-cols { display: flex; gap: 8px; flex: 0 0 auto; min-height: 0; }
 
 .pp-col {
   display: flex;
   flex-direction: column;
-  flex: 1 1 0;
-  min-width: 108px;
+  width: 138px;
   min-height: 0;
-  overflow: hidden;          /* the LIST scrolls, not the column: the heading has to stay put */
-  padding: 0;
-  border-right: 1px solid var(--line);
+  overflow: hidden;          /* the LIST scrolls, not the column: the caption stays put */
 }
 
 .pp-head {
   flex: 0 0 auto;
-  padding: 9px 10px 6px;
-  color: var(--ink-faint);
-  font-size: var(--t-xs);
-  letter-spacing: .06em;
+  padding: 6px 0 8px;
+  color: var(--ink);
+  font-size: var(--t-md);
+  font-weight: 600;
+  text-align: center;
 }
 
 .pp-list {
@@ -39,119 +46,245 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 0 4px 8px;
-}
-
-/* A leading check mark rather than a filled row, as the reference marks its current choice. The
-   column is reserved whether or not the row is the chosen one, so nothing shifts sideways when
-   the selection moves - the single most distracting thing a list of options can do. */
-.pp-item { display: flex; align-items: center; gap: 6px; width: 100%; }
-.pp-tick {
-  flex: 0 0 auto;
-  width: 10px;
-  color: var(--ink);
-  font-size: var(--t-xs);
-}
-.pp-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-.pp-add { padding: 6px 6px 0; }
-.pp-custom { width: 100%; }
-
-.pp-note {
-  flex: 0 0 auto;
-  margin: 0;
-  padding: 8px 10px 10px;
-  border-top: 1px solid var(--line);
-  color: var(--ink-faint);
-  font-size: var(--t-xs);
-  font-style: italic;
-  line-height: 1.5;
-}
-
-/* ------------------------------------------------------- the options panel */
-
-.pp-opts {
-  flex: 0 0 282px;
   display: flex;
   flex-direction: column;
   gap: 2px;
+  padding: 0 0 8px;
+  scrollbar-width: thin;
+}
+
+/* A row is a short filled bar, the chosen one a shade lighter with its check lit. The check
+   column is reserved on every row so nothing shifts sideways when the selection moves. */
+.pp-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  width: 100%;
+  height: 21px;
+  padding: 0 6px 0 8px;
+  border: 0;
+  border-radius: 2px;
+  background: var(--panel-2);
+  color: var(--ink-dim);
+  font: var(--t-md) var(--ui);
+  text-align: left;
+  cursor: pointer;
+}
+.pp-item:hover { background: var(--panel-3); color: var(--ink); }
+.pp-item.on { background: var(--sel); color: var(--ink); }
+.pp-item.off { opacity: .42; cursor: default; }
+.pp-item.off:hover { background: var(--panel-2); color: var(--ink-dim); }
+.pp-tick {
+  flex: 0 0 auto;
+  width: 12px;
+  color: var(--ink);
+  font-size: var(--t-sm);
+  text-align: center;
+}
+.pp-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* "+ Add..." and, in Look Back, the bin beside it. */
+.pp-addrow { display: flex; align-items: center; gap: 6px; padding-top: 4px; }
+.pp-add { flex: 1 1 auto; min-width: 0; }
+.pp-addbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--ink-dim);
+  font: var(--t-md) var(--ui);
+  cursor: pointer;
+}
+.pp-addbtn:hover { color: var(--ink); background: var(--panel-2); }
+.pp-addbtn[hidden] { display: none; }
+.pp-custom {
+  width: 100%;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--line-2);
+  border-radius: 2px;
+  background: var(--bg);
+  color: var(--ink);
+  font: var(--t-md) var(--mono);
+}
+.pp-custom[hidden] { display: none; }
+.pp-custom:focus { outline: none; border-color: var(--focus); }
+.pp-bin {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--ink-faint);
+  cursor: pointer;
+}
+.pp-bin:hover:not(:disabled) { color: var(--ink); background: var(--panel-2); }
+.pp-bin:disabled { opacity: .4; cursor: default; }
+
+/* ------------------------------------------------------------- the options */
+
+.pp-opts {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
   min-height: 0;
   overflow-y: auto;
-  padding: 10px 12px;
-  background: var(--panel);
+  padding: 0 6px 4px;
 }
+
+/* Session and time zone: the caption on its own line, bold, the control below with its button. */
+.pp-ostack { display: flex; flex-direction: column; gap: 4px; margin-bottom: 4px; }
+.pp-olabel { color: var(--ink); font-size: var(--t-md); font-weight: 600; }
+.pp-oline { display: flex; align-items: center; gap: 6px; }
 
 .pp-orow {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 26px;
-  padding: 2px 0;
+  gap: 7px;
+  min-height: 24px;
   color: var(--ink-dim);
-  font-size: var(--t-sm);
+  font-size: var(--t-md);
   cursor: pointer;
 }
 .pp-orow:hover { color: var(--ink); }
+.pp-orow input[type="checkbox"] { flex: 0 0 auto; width: 14px; height: 14px; margin: 0 2px 0 0; }
+.pp-otext { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* A row that cannot act is dimmed and says why on hover, rather than being left out. These are
-   aggregation-time decisions against an already-aggregated grid; omitting them would read as a
-   missing feature instead of a stated boundary. */
+/* A row that cannot act is dimmed and says why on hover, rather than being left out. */
 .pp-orow.off { opacity: .45; cursor: default; }
 .pp-orow.off:hover { color: var(--ink-dim); }
 
-.pp-otext { flex: 1 1 auto; min-width: 0; }
+.pp-ogap { height: 10px; flex: 0 0 auto; }
 
-.pp-osel,
-.pp-onum {
-  flex: 0 0 auto;
-  max-width: 148px;
+/* Selects with the reference's chevron, numbers with its spinner. */
+.pp-selwrap { position: relative; flex: 0 0 auto; display: inline-flex; }
+.pp-selwrap.wide { width: 200px; }
+.pp-osel {
+  width: 114px;
   height: 22px;
-  padding: 0 5px;
+  padding: 0 22px 0 7px;
   border: 1px solid var(--line-2);
-  border-radius: 4px;
+  border-radius: 3px;
+  background: var(--panel-2);
+  color: var(--ink);
+  font: var(--t-sm) var(--ui);
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+}
+.pp-selwrap.wide .pp-osel { width: 100%; }
+.pp-selchev {
+  position: absolute;
+  right: 6px;
+  top: 0;
+  bottom: 0;
+  display: inline-flex;
+  align-items: center;
+  color: var(--ink-dim);
+  font-size: 13px;
+  line-height: 1;
+  pointer-events: none;
+  transform: translateY(-2px);
+}
+.pp-osel:hover:not(:disabled) { border-color: var(--focus); }
+.pp-osel:focus { outline: none; border-color: var(--focus); }
+.pp-osel:disabled { opacity: .5; cursor: default; }
+
+.pp-numwrap { flex: 0 0 auto; display: inline-flex; align-items: stretch; height: 22px; }
+.pp-onum {
+  width: 96px;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--line-2);
+  border-right: 0;
+  border-radius: 3px 0 0 3px;
   background: var(--bg);
   color: var(--ink);
-  font: var(--t-xs) var(--mono);
+  font: var(--t-sm) var(--mono);
+  text-align: right;
 }
-.pp-onum { width: 92px; text-align: right; }
-.pp-osel:hover:not(:disabled),
-.pp-onum:hover:not(:disabled) { border-color: #4d4d57; }
-.pp-osel:focus,
 .pp-onum:focus { outline: none; border-color: var(--focus); }
-.pp-osel:disabled,
 .pp-onum:disabled { opacity: .5; }
+.pp-spin { display: flex; flex-direction: column; width: 14px; border: 1px solid var(--line-2); border-radius: 0 3px 3px 0; overflow: hidden; }
+.pp-spinbtn {
+  flex: 1 1 0;
+  padding: 0;
+  border: 0;
+  background: var(--panel-2);
+  color: var(--ink-dim);
+  font-size: 8px;
+  line-height: 1;
+  cursor: pointer;
+}
+.pp-spinbtn + .pp-spinbtn { border-top: 1px solid var(--line-2); }
+.pp-spinbtn:hover:not(:disabled) { background: var(--panel-3); color: var(--ink); }
+.pp-spinbtn:disabled { opacity: .5; cursor: default; }
 
-.pp-orow input[type="checkbox"] { flex: 0 0 auto; margin: 0; }
+/* The small square buttons beside Session and Chart Timezone. */
+.pp-ibtn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--line-2);
+  border-radius: 3px;
+  background: var(--panel-2);
+  color: var(--ink-dim);
+  cursor: pointer;
+}
+.pp-ibtn:hover { color: var(--ink); border-color: var(--focus); }
 
-.pp-osep { height: 1px; margin: 7px 0; background: var(--line); }
-
-/* The instrument's own numbers. "Range 40" means nothing until you know a tick is 0.1. */
+/* The instrument's own numbers, bottom right, italic, as the reference prints them. */
 .pp-instr {
   margin-top: auto;
   padding-top: 12px;
-  color: var(--ink-faint);
-  font: var(--t-xs) var(--mono);
+  color: var(--ink-dim);
+  font: var(--t-sm) var(--ui);
   font-style: italic;
   text-align: right;
 }
 
 /* -------------------------------------------------------------- the footer */
 
-.pp-foot { display: flex; align-items: center; gap: 8px; width: 100%; }
+.pp-foot { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 12px; }
 .pp-spacer { flex: 1 1 auto; }
 
 .pp-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   height: 26px;
-  padding: 0 13px;
+  padding: 0 14px;
   border: 1px solid var(--line-2);
-  border-radius: 4px;
+  border-radius: 3px;
   background: var(--panel-2);
   color: var(--ink-dim);
-  font: var(--t-sm) var(--ui);
+  font: var(--t-md) var(--ui);
   cursor: pointer;
 }
-.pp-btn:hover { color: var(--ink); border-color: #4d4d57; background: var(--panel-3); }
+.pp-btn:hover { color: var(--ink); border-color: var(--focus); background: var(--panel-3); }
+.pp-apply { color: var(--ink); }
 
-/* One commit, named for what it does: every choice in this window invalidates the loaded data. */
-.pp-apply { background: var(--ink); border-color: var(--ink); color: #0f0f11; }
-.pp-apply:hover { background: #fff; border-color: #fff; color: #0f0f11; }
+/* Narrow: the columns stack over the options rather than squeezing them to nothing. */
+@media (max-width: 640px) {
+  .pp-body { flex-direction: column; overflow-y: auto; }
+  .pp-cols { flex: 0 0 auto; }
+  .pp-col { width: 0; flex: 1 1 0; }
+  .pp-list { max-height: 260px; }
+  .pp-opts { overflow: visible; }
+}

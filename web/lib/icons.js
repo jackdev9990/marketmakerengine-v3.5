@@ -71,6 +71,10 @@ export const LUCIDE = {
   moveVert: ['M12 2v20', 'm8 6 4-4 4 4', 'm8 18 4 4 4-4'],
   toEnd:    ['M2 12h14', 'm11 7 5 5-5 5', 'M20 5v14'],
   chevronDown: ['m6 9 6 6 6-6'],
+  /* Lucide calendar and arrow-up-down, verbatim: the Select Period window's Go To Date and
+     time-zone buttons. */
+  calendar: [{ r: [3, 4, 18, 18, 2] }, 'M16 2v4', 'M8 2v4', 'M3 10h18'],
+  sync:     ['m21 16-4 4-4-4', 'M17 20V4', 'm3 8 4-4 4 4', 'M7 4v16'],
 };
 
 /**

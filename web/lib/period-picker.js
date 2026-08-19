@@ -1,80 +1,113 @@
-/* The period window: how much history, what a bar IS, and how big.
+/* The Select Period window, laid out as the reference lays it out.
  *
- * Three columns, because that is three separate questions and answering them in one place is what
- * makes the non-time bar types discoverable at all. Look Back decides how far the request reaches;
- * Type decides what closes a bar - time, a price range, a volume, a tick count, a delta; Period is
- * that type's threshold, and it re-labels itself because "15m" and "40 ticks of range" are
- * different kinds of answer.
+ * Three list columns - Look Back, Type, Period - and an options panel to their right. Look Back
+ * decides how far the request reaches; Type decides what closes a bar; Period is that type's
+ * threshold and re-labels itself, because "15 m" and "40 ticks of range" are different kinds of
+ * answer. Every row carries a leading check mark, the chosen one lit, so the current state reads
+ * at a glance without a filled bar.
  *
- * The right-hand panel is everything that changes how bars are BUILT rather than which bars are
- * asked for: the session boundary, the tick override, synthetic volume, the trade filters. They
- * live here rather than in the settings tree because every one of them invalidates the loaded
- * window - which is why the commit is one button that says Apply and Reload, and says it plainly.
+ * The Type column lists every type the reference lists, in its order. The ones this build cannot
+ * close a bar on - milliseconds and seconds (the stored grid is a 1-minute base), Session, Month,
+ * Point & Figure, Trend-Reverse, Tick Imbalance, Shannon Entropy, RangeY - are shown disabled with
+ * the reason on hover rather than left out: a missing row reads as a missing feature, a greyed one
+ * reads as a stated boundary. Time is one bar type internally; the unit rows (Minutes, Hours, Day,
+ * Week) are views over the same timeframe setting, which is why picking a unit switches the Period
+ * column rather than the chart.
  *
- * Several of those switches are shown disabled with the reason on hover. They are aggregation-time
- * decisions and the stored grid is already aggregated, so honouring them means re-running a
- * backfill. Shown rather than omitted: the reference has them, and a missing row reads as a
- * missing feature rather than a known boundary.
+ * The options panel is everything that changes how bars are BUILT rather than which bars are asked
+ * for - session, time zone, the trade filters, tick override, synthetic volume, the build-time
+ * switches. They live here because every one of them invalidates the loaded window, which is why
+ * the commit is one button that says Apply & Reload and says it plainly. Several are disabled for
+ * the same reason as the types: they are aggregation-time decisions against an already-aggregated
+ * grid, and honouring them means a backfill.
+ *
+ * Custom rungs: "+ Add..." in Look Back and Period takes a number and keeps it, in localStorage,
+ * under the unit it was added to; the bin beside Add removes the selected custom rung again.
  */
 
 import { openWindow, closeWindow } from './window.js';
 import { TIMEFRAMES, SESSIONS } from './settings.js';
+import { lucide } from './icons.js';
 
 const WIN_ID = 'period';
+const CUSTOM_KEY = 'orderflow.period.custom.v1';
 
-/* Look Back is a real request parameter: it decides how many days of archive the load asks for.
- * Auto sizes it from the timeframe so a bar count lands in the useful range, which is the right
- * default; the explicit rungs are for when you know you want a quarter of history and do not want
- * to discover the window one scroll at a time. */
+/* ---------------------------------------------------------------- look back */
+
+/* The reference's rungs, verbatim, in days. */
 const LOOKBACK = [
-  ['Auto', 0], ['1 day', 1], ['7 days', 7], ['10 days', 10], ['14 days', 14], ['21 days', 21],
-  ['31 days', 31], ['61 days', 61], ['91 days', 91], ['120 days', 120], ['182 days', 182],
-  ['275 days', 275], ['365 days', 365], ['2 years', 730], ['3 years', 1095], ['5 years', 1825],
+  ['1 day', 1], ['7 days', 7], ['10 days', 10], ['14 days', 14], ['21 day', 21], ['31 day', 31],
+  ['61 day', 61], ['91 day', 91], ['100 days', 100], ['120 days', 120], ['182 days', 182],
+  ['275 days', 275], ['300 days', 300], ['365 days', 365], ['830 days', 830],
+  ['2 years', 730], ['3 years', 1095], ['4 years', 1460], ['5 years', 1825],
 ];
 
-/* Every type the bar builder can close a bar on, each with the sentence that says what closes it.
- * The note matters more than the name: "Delta" and "Tick Imbalance" are indistinguishable from
- * their labels, and one is a running signed total while the other is a ratio. */
+/* --------------------------------------------------------------------- types */
+
+/* Every row of the reference's Type column, in its order. `unit` rows are views over Time bars;
+   `bar` rows are the non-time types the builder implements; `off` rows say why they are not. */
 const TYPES = [
-  { id: 'Time', note: 'Close on the clock. The period is a duration.' },
-  { id: 'Range', note: 'Close when price moves X ticks from the open. Catches directional moves.' },
-  { id: 'Volume', note: 'Close when traded volume reaches X. Every bar carries the same weight.' },
-  { id: 'Tick', note: 'Close after X trades, regardless of their size.' },
-  { id: 'Delta', note: 'Close when signed volume reaches X in either direction.' },
-  { id: 'Renko', note: 'Close on a fixed price brick; time and volume are ignored entirely.' },
+  { id: 'Milliseconds', off: 'The stored grid is a 1-minute base: nothing finer exists to roll up from.' },
+  { id: 'Seconds', off: 'The stored grid is a 1-minute base: nothing finer exists to roll up from.' },
+  { id: 'Minutes', unit: 'm', periods: [1, 2, 3, 5, 7, 10, 15, 30, 45, 60, 90] },
+  { id: 'Hours', unit: 'h', periods: [1, 2, 3, 4, 6, 8, 12] },
+  { id: 'Session', off: 'One bar per session is not built yet.' },
+  { id: 'Day', unit: 'd', periods: [1] },
+  { id: 'Week', unit: 'w', periods: [1] },
+  { id: 'Month', off: 'A month is not a fixed duration; the roll-up is a fixed bucket.' },
+  { id: 'Point & Figure', off: 'Not built: needs a box-and-reversal builder.' },
+  { id: 'Trend-Reverse', off: 'Not built: needs a reversal-threshold builder.' },
+  { id: 'Renko', bar: 'Renko', presets: [10, 20, 50, 100, 200], note: 'Close on a fixed price brick; time and volume are ignored entirely.' },
+  { id: 'Delta', bar: 'Delta', presets: [5e5, 1e6, 2.5e6, 5e6, 10e6], note: 'Close when signed volume reaches the threshold in either direction.' },
+  { id: 'Tick Imbalance', off: 'Not built: needs a running bid/ask ratio at build time.' },
+  { id: 'Shannon Entropy', off: 'Not built.' },
+  { id: 'Volume', bar: 'Volume', presets: [1e6, 5e6, 10e6, 25e6, 50e6, 100e6], note: 'Close when traded volume reaches the threshold. Every bar carries the same weight.' },
+  { id: 'Range', bar: 'Range', presets: [10, 14, 20, 28, 34, 40, 50, 60, 100], note: 'Close when price moves the threshold in ticks from the open.' },
+  { id: 'RangeY', off: 'Not built: needs a range-with-gap-fill builder.' },
+  { id: 'Ticks', bar: 'Tick', presets: [200, 500, 1000, 2500, 5000, 10000], note: 'Close after the threshold number of trades, regardless of their size.' },
 ];
 
-/* Preset thresholds per non-time type. 0 is "auto", which asks the server to size from the data -
- * the right default on an instrument you have not tuned by hand. */
-const PRESETS = {
-  Range: [0, 10, 14, 20, 28, 34, 40, 50, 60, 100],
-  Volume: [0, 1e6, 5e6, 10e6, 25e6, 50e6, 100e6],
-  Tick: [0, 200, 500, 1000, 2500, 5000, 10000],
-  Delta: [0, 5e5, 1e6, 2.5e6, 5e6, 10e6],
-  Renko: [0, 10, 20, 50, 100, 200],
-};
+const MINUTES = { m: 1, h: 60, d: 1440, w: 10080 };
 
-/* The build-time switches, in the reference's order. Each names a settings path; the window reads
- * the field itself, so a disabled field carries its own reason and cannot fall out of step. */
+/* Which type row owns a given timeframe label: 15m -> Minutes, 4h -> Hours, 1d -> Day. */
+function unitOfTimeframe(label) {
+  const m = /^(\d+)([mhdw])$/.exec(label || '');
+  return m ? m[2] : 'm';
+}
+const tfLabel = (n, unit) => `${n}${unit}`;
+const tfExists = (label) => TIMEFRAMES.some((t) => t.label === label);
+
+/* --------------------------------------------------------- custom rungs */
+
+function loadCustom() {
+  try {
+    const v = JSON.parse(localStorage.getItem(CUSTOM_KEY) || 'null');
+    if (v && typeof v === 'object') return { lookback: [], period: {}, ...v };
+  } catch { /* fall through */ }
+  return { lookback: [], period: {} };
+}
+function saveCustom(c) {
+  try { localStorage.setItem(CUSTOM_KEY, JSON.stringify(c)); } catch { /* session only */ }
+}
+
+/* -------------------------------------------------------------- the options */
+
+/* The options panel, row by row as the reference orders it. Each names the settings field(s) it
+   edits; the window reads the FIELD, so a disabled field carries its own reason. */
 const OPTIONS = [
-  { path: 'data.session', label: 'Session' },
-  { path: 'data.chartTimezone', label: 'Chart timezone' },
-  { sep: true },
-  { path: 'data.filterSmallTrades' },
-  { path: 'data.excludeSmallerOrEqual' },
-  { path: 'data.filterLargeTrades' },
-  { path: 'data.excludeLargerOrEqual' },
-  { sep: true },
-  { path: 'data.overrideTickSize' },
-  { path: 'data.exchangeTick' },
-  { path: 'data.contractSize' },
-  { sep: true },
-  { path: 'data.syntheticVolume' },
-  { path: 'data.syntheticMode' },
-  { path: 'data.reconstructMarketOrders' },
-  { path: 'data.timeCandleOpensWithPrevClose' },
-  { path: 'data.enableOiData' },
-  { path: 'data.live' },
+  { kind: 'select', label: 'Session:', path: 'data.session', edit: 'data', stack: true },
+  { kind: 'select', label: 'Chart Timezone:', path: 'data.chartTimezone', sync: true, stack: true },
+  { kind: 'gap' },
+  { kind: 'check+num', path: 'data.filterSmallTrades', label: 'Filter trades <=', num: 'data.excludeSmallerOrEqual' },
+  { kind: 'check+num', path: 'data.filterLargeTrades', label: 'Filter trades >=', num: 'data.excludeLargerOrEqual' },
+  { kind: 'check+select', path: 'data.overrideTickSize', label: 'Override Tick Size', num: 'data.exchangeTick' },
+  { kind: 'check+select', path: 'data.syntheticVolume', label: 'Synthetic Volume', select: 'data.syntheticMode' },
+  { kind: 'check', path: 'data.excludeOiFromSynthetic', label: 'Exclude OI from Synthetic calculation' },
+  { kind: 'gap' },
+  { kind: 'check', path: 'data.reconstructMarketOrders', label: 'Reconstruct trades into market orders' },
+  { kind: 'check', path: 'data.timeCandleOpensWithPrevClose', label: 'Time Candles Opens with previous Close' },
+  { kind: 'check', path: 'data.enableGainClusters', label: 'Enable % Gain Clusters' },
+  { kind: 'check', path: 'data.enableOiData', label: 'Enable OI Data' },
 ];
 
 const el = (tag, cls, text) => {
@@ -85,18 +118,55 @@ const el = (tag, cls, text) => {
 };
 
 const short = (n) => {
-  if (n === 0) return 'Auto';
   if (n >= 1e6) return (n / 1e6).toFixed(n % 1e6 ? 1 : 0) + 'M';
   if (n >= 1e3) return (n / 1e3).toFixed(0) + 'k';
   return String(n);
 };
+const fmtNum = (n) => Number(n).toLocaleString('en-US');
 
-/** A list row with the reference's leading check mark, so the current choice is scannable. */
-function item(label, on, onPick) {
-  const b = el('button', 'pp-item' + (on ? ' on' : ''));
+/** A list row with the reference's leading check mark. */
+function item(label, on, onPick, off) {
+  const b = el('button', 'pp-item' + (on ? ' on' : '') + (off ? ' off' : ''));
+  b.type = 'button';
   b.append(el('span', 'pp-tick', on ? '✓' : ''), el('span', 'pp-label', label));
-  b.addEventListener('click', onPick);
+  if (off) {
+    b.title = off;
+    b.disabled = true;
+  } else {
+    b.addEventListener('click', onPick);
+  }
   return b;
+}
+
+/* "+ Add..." - a row that turns into a number field on click and commits on Enter. */
+function addRow(placeholder, onAdd) {
+  const wrap = el('div', 'pp-add');
+  const btn = el('button', 'pp-addbtn');
+  btn.type = 'button';
+  btn.append(lucide('plus', 12), el('span', null, 'Add...'));
+  const inp = el('input', 'pp-custom');
+  inp.type = 'number';
+  inp.min = '0';
+  inp.step = 'any';
+  inp.placeholder = placeholder;
+  inp.hidden = true;
+  btn.addEventListener('click', () => {
+    btn.hidden = true;
+    inp.hidden = false;
+    inp.focus();
+  });
+  const commit = () => {
+    const v = Number(inp.value);
+    if (Number.isFinite(v) && v > 0) onAdd(v);
+    else { inp.hidden = true; btn.hidden = false; inp.value = ''; }
+  };
+  inp.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); commit(); }
+    else if (e.key === 'Escape') { e.stopPropagation(); inp.value = ''; inp.hidden = true; btn.hidden = false; }
+  });
+  inp.addEventListener('blur', () => { if (!inp.hidden) commit(); });
+  wrap.append(btn, inp);
+  return wrap;
 }
 
 function column(title, build) {
@@ -108,158 +178,287 @@ function column(title, build) {
   return col;
 }
 
+/* A select with the reference's chevron, over the field's own options. */
+function selectFor(f, path, api, cls) {
+  const wrap = el('span', 'pp-selwrap' + (cls ? ' ' + cls : ''));
+  const sel = el('select', 'pp-osel');
+  for (const opt of f.options) {
+    const n = el('option', null, opt);
+    n.value = opt;
+    sel.appendChild(n);
+  }
+  sel.value = f.value;
+  sel.disabled = !!f.disabled;
+  sel.addEventListener('change', () => api.set(path, sel.value));
+  wrap.append(sel, el('span', 'pp-selchev', '⌄'));
+  return wrap;
+}
+
+/* A number field with the reference's spinner, clamped to the field's range. */
+function numberFor(f, path, api, thousands) {
+  const wrap = el('span', 'pp-numwrap');
+  const inp = el('input', 'pp-onum');
+  inp.type = 'text';
+  inp.inputMode = 'decimal';
+  inp.value = thousands ? fmtNum(f.value) : String(f.value);
+  inp.disabled = !!f.disabled;
+  const commit = (raw) => {
+    let v = Number(String(raw).replace(/,/g, ''));
+    if (!Number.isFinite(v)) { inp.value = thousands ? fmtNum(f.value) : String(f.value); return; }
+    if (f.min != null) v = Math.max(f.min, v);
+    if (f.max != null) v = Math.min(f.max, v);
+    inp.value = thousands ? fmtNum(v) : String(v);
+    api.set(path, v);
+  };
+  inp.addEventListener('change', () => commit(inp.value));
+  const spin = el('span', 'pp-spin');
+  const up = el('button', 'pp-spinbtn', '▴');
+  const dn = el('button', 'pp-spinbtn', '▾');
+  up.type = dn.type = 'button';
+  up.disabled = dn.disabled = !!f.disabled;
+  const step = f.step || 1;
+  up.addEventListener('click', () => commit(Number(String(inp.value).replace(/,/g, '')) + step));
+  dn.addEventListener('click', () => commit(Number(String(inp.value).replace(/,/g, '')) - step));
+  spin.append(up, dn);
+  wrap.append(inp, spin);
+  return wrap;
+}
+
 /**
- * @param {object} api { get, set, getField, apply, goToDate }
+ * @param {object} api { get, set, getField, apply, goToDate, symbol, openSettings? }
  */
 export function openPeriodPicker(api) {
+  const custom = loadCustom();
+  /* The Type column's highlighted row. For time bars it is the unit of the current timeframe;
+     clicking another unit only changes what the Period column offers until a period is picked. */
+  let viewType = null;
+
   const paint = () => {
-    const type = api.get('chart.barType');
+    const barType = api.get('chart.barType');
+    const tf = api.get('chart.timeframe');
+    const activeType = barType === 'Time'
+      ? TYPES.find((t) => t.unit === unitOfTimeframe(tf))
+      : TYPES.find((t) => t.bar === barType);
+    const shown = viewType || activeType || TYPES[2];
+
     const root = el('div', 'pp-root');
     const cols = el('div', 'pp-cols');
 
     /* --- look back --- */
     const back = api.get('data.lookBackDays') || 0;
     cols.appendChild(column('Look Back', (list) => {
-      for (const [label, days] of LOOKBACK) {
+      const rows = [...LOOKBACK, ...custom.lookback.map((d) => [`${d} days`, d, true])];
+      rows.sort((a, b) => a[1] - b[1]);
+      for (const [label, days, isCustom] of rows) {
         list.appendChild(item(label, days === back, () => {
           api.set('data.lookBackDays', days);
           paint();
         }));
+        void isCustom;
       }
+      const foot = el('div', 'pp-addrow');
+      foot.appendChild(addRow('days', (v) => {
+        const d = Math.round(v);
+        if (!custom.lookback.includes(d) && !LOOKBACK.some((r) => r[1] === d)) custom.lookback.push(d);
+        saveCustom(custom);
+        api.set('data.lookBackDays', d);
+        paint();
+      }));
+      /* The bin removes the SELECTED custom rung. A built-in rung is not removable, and the bin
+         says so by being inert. */
+      const bin = el('button', 'pp-bin');
+      bin.type = 'button';
+      bin.title = 'Remove the selected custom look-back';
+      bin.appendChild(lucide('trash', 12));
+      const removable = custom.lookback.includes(back);
+      bin.disabled = !removable;
+      bin.addEventListener('click', () => {
+        custom.lookback = custom.lookback.filter((d) => d !== back);
+        saveCustom(custom);
+        api.set('data.lookBackDays', 0);
+        paint();
+      });
+      foot.appendChild(bin);
+      list.appendChild(foot);
     }));
 
     /* --- type --- */
-    const colType = column('Type', (list) => {
+    cols.appendChild(column('Type', (list) => {
       for (const t of TYPES) {
-        list.appendChild(item(t.id, t.id === type, () => {
-          api.set('chart.barType', t.id);
-          paint();   // the period column re-labels itself for the new type
-        }));
+        list.appendChild(item(t.id, t === shown, () => {
+          if (t.unit) {
+            viewType = t;
+            /* Switching unit: if the current timeframe is not in this unit, land on its first
+               rung so the chart and the check marks agree. */
+            if (unitOfTimeframe(api.get('chart.timeframe')) !== t.unit || barType !== 'Time') {
+              const first = tfLabel(t.periods[0], t.unit);
+              if (tfExists(first)) {
+                api.set('chart.barType', 'Time');
+                api.set('chart.timeframe', first);
+              }
+            }
+          } else {
+            viewType = null;
+            api.set('chart.barType', t.bar);
+            if (!api.get('chart.barParam')) api.set('chart.barParam', t.presets[0]);
+          }
+          paint();
+        }, t.off));
       }
-    });
-    /* The note sits under the type list, describing the SELECTED type, exactly where the reference
-       puts it. A list of thirteen bar types with no explanation is a list of thirteen guesses. */
-    const note = TYPES.find((t) => t.id === type);
-    colType.appendChild(el('div', 'pp-note', note ? note.note : ''));
-    cols.appendChild(colType);
+    }));
 
     /* --- period --- */
     cols.appendChild(column('Period', (list) => {
-      if (type === 'Time') {
-        const current = api.get('chart.timeframe');
-        for (const t of TIMEFRAMES) {
-          list.appendChild(item(t.label, t.label === current, () => {
-            api.set('chart.timeframe', t.label);
+      if (shown.unit) {
+        const unit = shown.unit;
+        const cur = barType === 'Time' ? tf : null;
+        const mine = (custom.period[unit] || []);
+        const rows = [...new Set([...shown.periods, ...mine])].sort((a, b) => a - b);
+        for (const n of rows) {
+          const label = tfLabel(n, unit);
+          list.appendChild(item(`${n} ${unit}`, label === cur, () => {
+            api.set('chart.barType', 'Time');
+            api.set('chart.timeframe', label);
+            viewType = null;
+            paint();
+          }, tfExists(label) ? '' : 'This rung is not in the timeframe table yet.'));
+        }
+        if (unit === 'm' || unit === 'h') {
+          list.appendChild(addRow(unit === 'm' ? 'minutes' : 'hours', (v) => {
+            const n = Math.round(v);
+            const label = tfLabel(n, unit);
+            if (!tfExists(label)) {
+              /* The timeframe table is the contract the chart rolls up by; a rung that is not
+                 in it cannot be requested. Add it there and it appears here. */
+              TIMEFRAMES.push({ label, minutes: n * MINUTES[unit] });
+              const f = api.getField('chart.timeframe');
+              if (f && !f.options.includes(label)) f.options.push(label);
+            }
+            if (!mine.includes(n)) custom.period[unit] = [...mine, n];
+            saveCustom(custom);
+            api.set('chart.barType', 'Time');
+            api.set('chart.timeframe', label);
+            viewType = null;
             paint();
           }));
         }
         return;
       }
       const current = api.get('chart.barParam') || 0;
-      for (const v of PRESETS[type] || [0]) {
-        list.appendChild(item(`${type} ${short(v)}`, v === current, () => {
+      const mine = custom.period[shown.bar] || [];
+      const rows = [...new Set([...shown.presets, ...mine])].sort((a, b) => a - b);
+      for (const v of rows) {
+        list.appendChild(item(short(v), v === current, () => {
           api.set('chart.barParam', v);
           paint();
         }));
       }
-      // a typed threshold, for the values the presets do not cover
-      const add = el('div', 'pp-add');
-      const custom = el('input', 'pp-custom');
-      custom.type = 'number';
-      custom.min = '0';
-      custom.placeholder = 'Add...';
-      custom.addEventListener('keydown', (e) => {
-        if (e.key !== 'Enter') return;
-        const v = Number(custom.value);
-        if (Number.isFinite(v) && v >= 0) {
-          api.set('chart.barParam', v);
-          paint();
-        }
-      });
-      add.appendChild(custom);
-      list.appendChild(add);
+      list.appendChild(addRow('threshold', (v) => {
+        if (!mine.includes(v)) custom.period[shown.bar] = [...mine, v];
+        saveCustom(custom);
+        api.set('chart.barParam', v);
+        paint();
+      }));
     }));
 
-    /* --- the build-time switches --- */
+    /* --- the options panel --- */
     const opts = el('div', 'pp-opts');
     for (const o of OPTIONS) {
-      if (o.sep) { opts.appendChild(el('div', 'pp-osep')); continue; }
+      if (o.kind === 'gap') { opts.appendChild(el('div', 'pp-ogap')); continue; }
       const f = api.getField(o.path);
-      if (!f) continue;
-      const row = el('label', 'pp-orow' + (f.disabled ? ' off' : ''));
-      if (f.disabled) row.title = typeof f.disabled === 'string' ? f.disabled : 'Not available';
-      else if (f.help) row.title = f.help;
 
-      if (f.kind === 'bool') {
-        const cb = el('input');
-        cb.type = 'checkbox';
-        cb.checked = !!f.value;
-        cb.disabled = !!f.disabled;
-        cb.addEventListener('change', () => api.set(o.path, cb.checked));
-        row.append(cb, el('span', 'pp-otext', o.label || f.label));
-      } else if (f.kind === 'pick') {
-        row.appendChild(el('span', 'pp-otext', o.label || f.label));
-        const sel = el('select', 'pp-osel');
-        for (const opt of f.options) {
-          const n = el('option', null, opt);
-          n.value = opt;
-          sel.appendChild(n);
+      if (o.kind === 'select') {
+        const row = el('div', 'pp-ostack');
+        row.appendChild(el('div', 'pp-olabel', o.label));
+        const line = el('div', 'pp-oline');
+        if (f) {
+          line.appendChild(selectFor(f, o.path, api, 'wide'));
+          if (f.help) line.title = f.help;
         }
-        sel.value = f.value;
-        sel.disabled = !!f.disabled;
-        sel.addEventListener('change', () => api.set(o.path, sel.value));
-        row.appendChild(sel);
-      } else {
-        row.appendChild(el('span', 'pp-otext', o.label || f.label));
-        const inp = el('input', 'pp-onum');
-        inp.type = 'number';
-        if (f.min != null) inp.min = String(f.min);
-        if (f.max != null) inp.max = String(f.max);
-        if (f.step != null) inp.step = String(f.step);
-        inp.value = String(f.value);
-        inp.disabled = !!f.disabled;
-        inp.addEventListener('change', () => {
-          /* Clamped to the field's own range, exactly as the settings dialog clamps it. The same
-             setting reached from two windows must not accept two different sets of values - the
-             ranges in the settings tree are a contract, and a second editor that ignores them
-             makes them decorative. */
-          let v = Number(inp.value);
-          if (!Number.isFinite(v)) { inp.value = String(f.value); return; }
-          if (f.min != null) v = Math.max(f.min, v);
-          if (f.max != null) v = Math.min(f.max, v);
-          inp.value = String(v);
-          api.set(o.path, v);
-        });
-        row.appendChild(inp);
+        if (o.edit) {
+          const b = el('button', 'pp-ibtn');
+          b.type = 'button';
+          b.title = 'Session Manager';
+          b.appendChild(lucide('pencil', 12));
+          b.addEventListener('click', () => { if (api.openSettings) api.openSettings(o.edit); });
+          line.appendChild(b);
+        }
+        if (o.sync) {
+          const b = el('button', 'pp-ibtn');
+          b.type = 'button';
+          b.title = 'Use this device\'s time zone';
+          b.appendChild(lucide('sync', 12));
+          b.addEventListener('click', () => {
+            const z = Intl.DateTimeFormat().resolvedOptions().timeZone;
+            if (f && f.options.includes(z)) { api.set(o.path, z); paint(); }
+          });
+          line.appendChild(b);
+        }
+        row.appendChild(line);
+        opts.appendChild(row);
+        continue;
+      }
+
+      /* A checkbox row, optionally with a number or a select on its right. A field the tree does
+         not have (two of the reference's rows) is shown disabled and says so. */
+      const row = el('label', 'pp-orow');
+      const cb = el('input');
+      cb.type = 'checkbox';
+      const missing = !f;
+      const off = missing || !!f.disabled;
+      cb.checked = !!(f && f.value);
+      cb.disabled = off;
+      if (off) {
+        row.classList.add('off');
+        row.title = missing ? 'Not available in this build.'
+          : typeof f.disabled === 'string' ? f.disabled : 'Not available';
+      } else if (f.help) row.title = f.help;
+      if (!off) cb.addEventListener('change', () => api.set(o.path, cb.checked));
+      row.append(cb, el('span', 'pp-otext', o.label));
+
+      if (o.kind === 'check+num') {
+        const nf = api.getField(o.num);
+        if (nf) row.appendChild(numberFor(nf, o.num, api, true));
+      } else if (o.kind === 'check+select') {
+        if (o.select) {
+          const sf = api.getField(o.select);
+          if (sf) row.appendChild(selectFor(sf, o.select, api));
+        } else if (o.num) {
+          /* The reference offers a power-of-ten override; here the override IS the instrument's
+             tick, so the number field stands where the reference's dropdown stands. */
+          const nf = api.getField(o.num);
+          if (nf) row.appendChild(numberFor(nf, o.num, api, false));
+        }
       }
       opts.appendChild(row);
     }
 
-    /* The instrument's own numbers, stated. Every threshold above is expressed in these units, and
-       "Range 40" means nothing until you know a tick is 0.1. */
+    /* The instrument's own numbers, stated, bottom right as the reference states them. */
     opts.appendChild(el('div', 'pp-instr',
-      `${api.symbol()} tick: ${api.get('data.exchangeTick')}, contract: ${api.get('data.contractSize')}`));
+      `${api.symbol()} Tick: ${api.get('data.exchangeTick')}, Contract: ${Number(api.get('data.contractSize')).toFixed(1)}`));
 
     const body = el('div', 'pp-body');
     body.append(cols, opts);
     root.appendChild(body);
 
     const foot = el('div', 'pp-foot');
-    const goto = el('button', 'pp-btn', 'Go to date');
+    const goto = el('button', 'pp-btn');
+    goto.type = 'button';
+    goto.append(lucide('calendar', 13), el('span', null, 'Go To Date'));
     goto.addEventListener('click', () => {
       closeWindow(WIN_ID);
       api.goToDate();
     });
-    /* One commit, named for what it does. Every choice in this window invalidates the loaded
-       window, so applying them one at a time would mean a reload per click. */
-    const apply = el('button', 'pp-btn pp-apply', 'Apply and reload');
+    const apply = el('button', 'pp-btn pp-apply');
+    apply.type = 'button';
+    apply.textContent = 'Apply & Reload';
     apply.addEventListener('click', () => {
       closeWindow(WIN_ID);
       api.apply();
     });
     foot.append(goto, el('span', 'pp-spacer'), apply);
 
-    openWindow({ id: WIN_ID, title: 'Period', body: root, foot, w: 720, h: 520 });
+    openWindow({ id: WIN_ID, title: 'Select Period', body: root, foot, w: 736, h: 640 });
   };
 
   paint();

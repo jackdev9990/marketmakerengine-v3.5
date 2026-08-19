@@ -49,18 +49,30 @@ export const CANDLE_MODES = [
 
 export const TEXT_MODES = ['None', 'Volume', 'Delta', 'Bid-Ask', 'Imbalance'];
 
+/* The reference's own rungs, per unit: 1/2/3/5/7/10/15/30/45/60/90 minutes, the hours, the day
+   and the week. Every one rolls up from the 1-minute base grid. Month is not here because a month
+   is not a fixed duration and the roll-up is a fixed bucket. */
 export const TIMEFRAMES = [
   { label: '1m', minutes: 1 },
+  { label: '2m', minutes: 2 },
   { label: '3m', minutes: 3 },
   { label: '5m', minutes: 5 },
+  { label: '7m', minutes: 7 },
+  { label: '10m', minutes: 10 },
   { label: '15m', minutes: 15 },
   { label: '30m', minutes: 30 },
+  { label: '45m', minutes: 45 },
+  { label: '60m', minutes: 60 },
+  { label: '90m', minutes: 90 },
   { label: '1h', minutes: 60 },
   { label: '2h', minutes: 120 },
+  { label: '3h', minutes: 180 },
   { label: '4h', minutes: 240 },
   { label: '6h', minutes: 360 },
+  { label: '8h', minutes: 480 },
   { label: '12h', minutes: 720 },
   { label: '1d', minutes: 1440 },
+  { label: '1w', minutes: 10080 },
 ];
 
 export const VWAP_ANCHORS = [

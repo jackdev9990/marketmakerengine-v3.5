@@ -3370,6 +3370,7 @@ const api = {
         getField: (p) => { const [g, k] = p.split('.'); return (S.settings[g] || { fields: {} }).fields[k]; },
         set: (p, v) => { setV(S.settings, p, v); commitView(); },
         symbol: () => S.symbol,
+        openSettings: (g) => openAnySettings(g),
         apply: () => { S.windowBack = 0; S.historyDone = false; S.autofit = true; loadBars(); },
         goToDate: () => { const d = $('dateInput'); if (d && d.showPicker) d.showPicker(); else if (d) d.focus(); },
       });
