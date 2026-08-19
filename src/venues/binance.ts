@@ -31,7 +31,8 @@ import type { Venue } from './types.js';
  *   V8 string cap. So this module streams: read the local file header off the front of the
  *   response, then pipe the remaining bytes through zlib.createInflateRaw() into readline. Nothing
  *   is ever fully materialised - re-measured 2026-08-19, that day streams all 15,223,589 trades in
- *   75 s with a peak RSS of 103 MB while running under `--max-old-space-size=256`.
+ *   78 s with a peak RSS of 93 MB while running under `--max-old-space-size=256`, and the byte
+ *   count checked at the end matches the header's 1,132,099,688 exactly.
  *
  *   The sizes in the local header are never used to decide when to STOP reading a deflated entry -
  *   they are zero when the archive was written with a streaming data descriptor and 0xFFFFFFFF

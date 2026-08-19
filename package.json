@@ -19,7 +19,9 @@
     "serve": "tsx src/server/index.ts",
     "backfill:oi": "tsx src/cli/backfill-oi.ts",
     "catalogue": "tsx src/cli/catalogue.ts",
-    "audit:settings": "node tools/audit-settings.mjs"
+    "audit:settings": "node tools/audit-settings.mjs",
+    "verify:render": "node tools/verify-render.mjs",
+    "check": "npm run typecheck && npm run audit:settings && npm run verify:render"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
