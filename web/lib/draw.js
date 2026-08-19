@@ -178,6 +178,29 @@ export function rampColor(t, steps, stopPct, cfg, delta) {
   return `rgb(${mix(r1, r2)}, ${mix(g1, g2)}, ${mix(b1, b2)})`;
 }
 
+/* Blend two colours to an OPAQUE result. Alpha was the wrong tool for the boxed identity: fading
+ * a cell toward the background makes a quiet level disappear, and a field of half-present cells
+ * reads as a grey wash rather than as a ladder you can count. Every cell is painted solid; the
+ * heat rides on TOP of a floor, so the quietest level is still visibly a cell. */
+const blendCache = new Map();
+export function blend(a, b, t) {
+  const key = a + b + t.toFixed(3);
+  const hit = blendCache.get(key);
+  if (hit) return hit;
+  const rgb = (v) => {
+    const h = String(v).replace('#', '');
+    const n = parseInt(h.length === 3 ? h.split('').map((ch) => ch + ch).join('') : h, 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  };
+  const [r1, g1, b1] = rgb(a);
+  const [r2, g2, b2] = rgb(b);
+  const k = Math.max(0, Math.min(1, t));
+  const out = `rgb(${Math.round(r1 + (r2 - r1) * k)}, ${Math.round(g1 + (g2 - g1) * k)}, ${Math.round(b1 + (b2 - b1) * k)})`;
+  if (blendCache.size > 512) blendCache.clear();
+  blendCache.set(key, out);
+  return out;
+}
+
 const washCache = new Map();
 export function washed(hex, amount = 0.72) {
   const key = hex + amount;
@@ -294,15 +317,21 @@ export function drawClusters(ctx, bar, geom, cfg, basisFor) {
         const bw2 = Math.max(1, Math.round(w) - 1);
         const bh = Math.max(1, Math.round(h) - 1);
 
-        ctx.globalAlpha = (cfg.fadeToOpacity === false ? 1 : tint(t, steps, stop)) * dim;
-        ctx.fillStyle = filtered(c, rampColor(t, steps, stop, cfg, c.delta));
+        /* A floor, then the heat. The quietest level still paints a cell - which is the whole
+           point of a boxed ladder: you count rows, and a row that fades out cannot be counted.
+           The tint steps still quantise the ramp, so the field reads in bands rather than as a
+           continuous gradient, exactly as a native terminal's does. */
+        const q = steps > 1 ? Math.round(Math.min(1, t) * ((stop ?? 90) / 100) * (steps - 1)) / (steps - 1)
+          : Math.min(1, t);
+        const hue = c.delta >= 0 ? (cfg.colorHighPos || PALETTE.buy) : (cfg.colorHighNeg || PALETTE.sell);
+        ctx.globalAlpha = dim;
+        ctx.fillStyle = filtered(c, blend(PALETTE.panel, hue, 0.12 + 0.88 * q));
         ctx.fillRect(bx, by, bw2, bh);
 
-        /* The hairline is what separates this from a shaded cluster. It is the level's own colour
-           at low weight, not a neutral rule: a grey grid over coloured cells reads as a table
-           someone drew on top of the data. */
+        /* The hairline separates levels. Drawn in the CHART background rather than a grey rule,
+           so it reads as space between cells instead of as a table someone laid over the data. */
         if (bh >= 3) {
-          ctx.globalAlpha = dim * (cfg.boxBorderOpacity ?? 45) / 100;
+          ctx.globalAlpha = dim * ((cfg.boxBorderOpacity ?? 45) / 100);
           ctx.strokeStyle = cfg.boxBorderColor || PALETTE.bg;
           ctx.lineWidth = 1;
           ctx.strokeRect(bx, by, bw2, bh);
