@@ -650,6 +650,37 @@ function memo(name, deps, compute) {
 /* Pane chrome: each indicator pane carries its own settings and close controls, and its top edge
  * is a resize handle - the same affordances Exocharts puts on every pane. Regions are rebuilt on
  * every draw and hit-tested before any other pointer handling. */
+/**
+ * Open a settings surface, and never leave the user with nothing.
+ *
+ * An indicator with its own window gets that; anything else falls through to the settings tree.
+ * If the window itself fails to build, the failure is SHOWN rather than swallowed - a gear that
+ * does nothing when clicked is the worst possible outcome, because it looks like the feature does
+ * not exist. Falling back still gets them to the same fields by another route.
+ */
+function openAnySettings(group) {
+  try {
+    if (openIndicatorDialog(group, api)) return;
+  } catch (e) {
+    console.error('indicator settings failed:', e);
+    infoErr(`indicator settings (${group}): ${e.message}`);
+    document.title = `ERR ind ${group}: ${e.message}`;
+  }
+  try {
+    openSettingsDialog(group, api);
+  } catch (e) {
+    console.error('settings dialog failed:', e);
+    infoErr(`settings (${group}): ${e.message}`);
+    document.title = `ERR dlg ${group}: ${e.message}`;
+  }
+}
+
+/** Put an error where the user is already looking, not only in a console they will never open. */
+function infoErr(msg) {
+  const el = document.getElementById('info');
+  if (el) el.innerHTML = `<span class="neg">${String(msg).slice(0, 200)}</span>`;
+}
+
 const PANE_GROUP = { dbars: 'dbars', oi: 'oi', nlns: 'nlns', fpbs: 'fpbs' };
 let paneHits = [];
 let paneDrag = null;
@@ -1214,7 +1245,17 @@ function draw() {
 
   // below ~2.5px a cell is pigment, not information - drawing thousands of them costs frames
   // and reads as mud. Distance view = clean candles; detail returns as you zoom in.
-  const showClusters = cfg('chart.showMainChart') && cellH >= 2.5 && bw >= 5;
+  /* Below a pixel or so a cell is pigment rather than information, so the chart falls back to
+   * plain candles. The floor was hardcoded at 2.5px while auto-fit read a different number from
+   * the appearance settings - two values for one decision, and the hardcoded one was high enough
+   * that raising the tick multiplier hid the clusters with nothing said about why.
+   *
+   * Raising the multiplier shortens every row: at x100 a row is ten dollars, at x20 it is two, so
+   * the same price window gives cells a fifth the height. That is the trade being made, and it is
+   * a setting now rather than a constant. */
+  const showClusters = cfg('chart.showMainChart')
+    && cellH >= cfg('chart.minClusterPx') && bw >= 5;
+  clustersSuppressed = showClusters || !cfg('chart.showMainChart') ? 0 : cellH;
   bars.forEach((b, k) => {
     const geom = { ...geomBase, x: cplW + k * bw + gap / 2, w: cw, cellH };
     let marks = null;
@@ -1736,9 +1777,7 @@ const chromeApi = {
   },
   /* An indicator with its own window opens that; everything else falls through to the main
      settings tree. Same data either way. */
-  openSettings: (group) => {
-    if (!openIndicatorDialog(group, api)) openSettingsDialog(group, api);
-  },
+  openSettings: (group) => openAnySettings(group),
   tools: () => Tools.TOOLS,
   activeTool: () => Tools.active(),
   setTool(id) {
@@ -1752,6 +1791,8 @@ const chromeApi = {
     return names.map((n) => ({ name: n, up: n === S.venue ? S.live || S.venue !== 'bybit' : true }));
   },
 };
+
+let clustersSuppressed = 0;
 
 let frames = 0;
 let fps = 0;
@@ -1768,7 +1809,11 @@ function paintChrome() {
     sbTrades: `Trades <b>${vis && vis.bars.length ? full(vis.bars.reduce((a, b) => a + b.trades, 0)) : '--'}</b>`,
     sbRekt: `Bars <b>${vis ? vis.count : '--'}</b>`,
     sbTz: 'UTC',
-    sbSource: S.srcLabel || '',
+    /* Clusters hidden because the rows are too short is a DECISION, and worth stating: the chart
+     * silently swapping to plain candles when the tick multiplier goes up reads as a bug. */
+    sbSource: clustersSuppressed
+      ? `clusters hidden - rows are ${clustersSuppressed.toFixed(1)}px, zoom the price axis in`
+      : S.srcLabel || '',
   });
 }
 
@@ -2154,7 +2199,7 @@ cv.addEventListener('pointerdown', (e) => {
         /* The gear on a pane opens THAT indicator's own window, which is the whole point of it.
            Calling the generic dialog here is how the CVD, OI and footprint-statistics settings
            stayed unreachable: the windows existed, but every route a hand would try led past them. */
-        api.openSettings(group);
+        openAnySettings(group);
       } else if (hit.type === 'up') {
         movePane(hit.id, -1);
       } else if (hit.type === 'down') {
@@ -2371,7 +2416,7 @@ cv.addEventListener('dblclick', (e) => {
 /* The reference card and the bindings come from one table in lib/shortcuts.js, so a documented
  * shortcut cannot drift away from a working one. */
 const keysApi = {
-  openSettings: (g) => openSettingsDialog(g, api),
+  openSettings: (g) => openAnySettings(g),
   action: (name) => api.action(name),
   toggle: (path) => {
     setV(S.settings, path, !cfg(path));
@@ -2395,7 +2440,7 @@ addEventListener('message', (e) => {
   if (m.t !== 'action' || typeof m.name !== 'string') return;
   /* Through api.openSettings, not straight to the generic dialog: the menu bar lives in the shell
      and everything it asks for arrives here, so this is the route MOST settings actually take. */
-  if (m.name.startsWith('settings:')) api.openSettings(m.name.slice(9));
+  if (m.name.startsWith('settings:')) openAnySettings(m.name.slice(9));
   else api.action(m.name);
 });
 
@@ -2519,9 +2564,7 @@ const api = {
     loadBigTrades();
     draw();
   },
-  openSettings(g) {
-    if (!openIndicatorDialog(g, api)) openSettingsDialog(g, api);
-  },
+  openSettings(g) { openAnySettings(g); },
   /* The Data submenu names the exact dates it is about to re-fetch, so it has to ask the chart
    * which day is on screen rather than assume today. */
   chartDate: () => S.date,
@@ -2840,7 +2883,7 @@ const cycle = (path) => {
 };
 $('clusterBtn').addEventListener('click', () => cycle('chart.clusterMode'));
 $('textBtn').addEventListener('click', () => cycle('chart.textMode'));
-$('settingsBtn').addEventListener('click', () => openSettingsDialog('chart', api));
+$('settingsBtn').addEventListener('click', () => openAnySettings('chart'));
 $('dateInput').addEventListener('change', (e) => {
   S.date = e.target.value;
   S.followNow = e.target.value === todayUtc();

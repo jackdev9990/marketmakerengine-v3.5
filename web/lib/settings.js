@@ -123,6 +123,9 @@ export function defaults() {
           'Bar width in pixels below which cluster text is dropped. Fast mode exists to stop text '
           + 'turning into soup on hair-thin bars; at 40 it was hiding the numbers across most of '
           + 'the range a footprint is actually read at.'),
+        minClusterPx: num('Minimum cluster height to draw', 1.5, 0.5, 20, 0.5,
+          'Below this many pixels per price row the chart falls back to plain candles. Raising the '
+          + 'tick multiplier makes rows shorter, so a high value here silently hides the clusters.'),
         showZeroClusters: bool('Show zero clusters', false),
         shortNumbers: bool('Short numbers', true, '1.2k instead of 1,234'),
         scaleClusterByLowerBound: bool('Scale clusters by lower bound', false),
