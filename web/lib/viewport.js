@@ -12,7 +12,7 @@
 export const ZOOM = {
   min: 8,        // fewest bars on screen
   max: 1500,     // most bars on screen
-  step: 1.18,    // per wheel notch
+  step: 1.28,    // per wheel notch; matches the wheel handler's feel in app.js
 };
 
 export function createViewport(defaults = {}) {
@@ -56,9 +56,17 @@ export function zoom(vp, total, factor, anchorFrac = 1) {
   clamp(vp, total);
 }
 
+/* Pan by a possibly-fractional number of bars.
+ *
+ * This must accumulate on the FLOAT `vp.right`, never on the rounded `range().to`. Reading back
+ * the rounded edge each call throws away everything smaller than one bar, so at high zoom - where
+ * a bar is 60px wide and a 20px drag is a third of a bar - the chart simply refuses to move, and
+ * a slow drag anywhere feels notched instead of continuous. That is the whole of "I cannot look
+ * around properly". range() rounds for drawing; the model stays continuous. */
 export function pan(vp, total, deltaBars) {
-  const r = range(vp, total);
-  vp.right = r.to + deltaBars;
+  if (!total) return;
+  const current = vp.right == null ? total - 1 : vp.right;
+  vp.right = current + deltaBars;
   clamp(vp, total);
 }
 
@@ -67,7 +75,9 @@ export function clamp(vp, total) {
   const count = Math.max(1, Math.min(Math.round(vp.count), total));
   if (vp.right != null) {
     vp.right = Math.max(count - 1, Math.min(vp.right, total - 1));
-    if (vp.right >= total - 1 - 0.5) vp.right = null; // re-pin to latest at the right edge
+    // Re-pin to the live edge only once genuinely there. The old half-bar tolerance meant a small
+    // rightward nudge near the edge snapped to live and stopped tracking the drag.
+    if (vp.right >= total - 1 - 0.02) vp.right = null;
   }
 }
 
