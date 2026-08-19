@@ -765,21 +765,31 @@ function drawPaneChrome(list, plotW) {
     /* Move up / move down / close, right-aligned. Move is offered on every pane and simply does
      * nothing at the ends, which is steadier than controls that appear and disappear as panes are
      * reordered - the buttons stay where the hand last found them. */
-    ctx.textAlign = 'center';
-    const icons = [
-      { type: 'close', glyph: '×' },
-      { type: 'up', glyph: '↑' },
-      { type: 'down', glyph: '↓' },
-    ];
+    /* Stroked geometry rather than text glyphs: '↑' rendered at 11px depends on whatever the
+       font ships at that size and lands blurry off the pixel grid. Two lines with round caps are
+       crisp at any DPR and match the stroke weight of the icon set everywhere else. */
+    const icons = ['close', 'up', 'down'];
     let ix = plotW - 11;
-    for (const ic of icons) {
-      paneHits.push({ type: ic.type, id: pane.id, x: ix - 8, y: pane.y + 1, w: 17, h: 15 });
-      const hot = S.paneHover && S.paneHover.type === ic.type && S.paneHover.id === pane.id;
-      ctx.fillStyle = hot ? PALETTE.ink : PALETTE.inkFaint;
-      ctx.fillText(ic.glyph, ix, pane.y + 12);
+    ctx.lineWidth = 1.4;
+    ctx.lineCap = 'round';
+    for (const type of icons) {
+      paneHits.push({ type, id: pane.id, x: ix - 8, y: pane.y + 1, w: 17, h: 15 });
+      const hot = S.paneHover && S.paneHover.type === type && S.paneHover.id === pane.id;
+      ctx.strokeStyle = hot ? PALETTE.ink : PALETTE.inkFaint;
+      const cy = pane.y + 8;
+      ctx.beginPath();
+      if (type === 'close') {
+        ctx.moveTo(ix - 3.5, cy - 3.5); ctx.lineTo(ix + 3.5, cy + 3.5);
+        ctx.moveTo(ix + 3.5, cy - 3.5); ctx.lineTo(ix - 3.5, cy + 3.5);
+      } else if (type === 'up') {
+        ctx.moveTo(ix - 4, cy + 2); ctx.lineTo(ix, cy - 2.5); ctx.lineTo(ix + 4, cy + 2);
+      } else {
+        ctx.moveTo(ix - 4, cy - 2); ctx.lineTo(ix, cy + 2.5); ctx.lineTo(ix + 4, cy - 2);
+      }
+      ctx.stroke();
       ix -= 16;
     }
-    ctx.textAlign = 'left';
+    ctx.lineCap = 'butt';
   }
 }
 

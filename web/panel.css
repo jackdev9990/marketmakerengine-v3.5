@@ -65,7 +65,7 @@ body.shell {
   gap: 6px;
   height: 18px;
   padding: 0 2px 0 8px;
-  background: #0b0b0dcc;
+  background: color-mix(in srgb, var(--panel) 80%, transparent);
   border-top: 1px solid var(--line);
   border-left: 1px solid var(--line);
   border-top-left-radius: var(--r);

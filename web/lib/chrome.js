@@ -1,3 +1,4 @@
+import { lucide } from './icons.js';
 /* Application chrome: menu bar, left rail, indicator toggles, status bar.
  *
  * Every control here is generated from the settings tree, so the same invariant that governs the
@@ -136,37 +137,11 @@ export function renderToggles(host, api) {
  * generated: the reference's rail is plain line geometry and reads instantly at 15px, which
  * ornamented versions of the same shapes do not.
  */
-const ICONS = {
-  cursor: 'M4 2v12l3-3.5h4.5z',
-  cross: 'M8 1.5v13M1.5 8h13',
-  trend: 'M2.5 13.5L13.5 2.5',
-  ray: 'M2 8h12M10.5 5l3.5 3-3.5 3',
-  hline: 'M1.5 8h13',
-  vline: 'M8 1.5v13',
-  rect: 'M2.5 4.5h11v7h-11z',
-  fib: 'M2 3.5h12M2 6.5h12M2 9.5h12M2 12.5h12',
-  linreg: 'M2 12.5L14 4.5M2 9.5L14 1.5M2 15.5L14 7.5',
-  vwap: 'M2 4l3.5 8.5L9 6l2.5 4.5L14 3',
-  position: 'M2.5 3.5h11v4.5h-11zM2.5 8h11v4.5h-11z',
-  measure: 'M2 5.5v5M14 5.5v5M2 8h12',
-  brush: 'M3.5 13c1.8-.6 1.2-2.6 2.8-4.1C8 7.3 10 5.4 12 3.5',
-  text: 'M3.5 3.5h9M8 3.5v9M5.5 12.5h5',
-};
-
 function icon(name) {
-  const ns = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(ns, 'svg');
-  svg.setAttribute('viewBox', '0 0 16 16');
-  svg.setAttribute('width', '15');
-  svg.setAttribute('height', '15');
-  const path = document.createElementNS(ns, 'path');
-  path.setAttribute('d', ICONS[name] || ICONS.cursor);
-  path.setAttribute('fill', name === 'cursor' ? 'currentColor' : 'none');
-  path.setAttribute('stroke', name === 'cursor' ? 'none' : 'currentColor');
-  path.setAttribute('stroke-width', '1.2');
-  path.setAttribute('stroke-linecap', 'round');
-  svg.appendChild(path);
-  return svg;
+  /* Delegates to the Lucide set. The hand-drawn 16px table that lived here is gone: hand-authored
+     glyphs - a cursor sketched as a triangle, a brush as one wobbly curve - are precisely what
+     reads as machine-generated. A designed set carries the optical corrections a sketch cannot. */
+  return lucide(name, 15);
 }
 
 /* A tooltip that follows the rail rather than the OS title attribute: the native one takes a

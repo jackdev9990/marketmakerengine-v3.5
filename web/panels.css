@@ -68,7 +68,7 @@
 /* An indicator that is ON says so in words. A coloured dot alone makes the reader guess which
    state the colour means. */
 .pick-state { font-size: var(--t-xs); color: var(--buy-hi); min-width: 18px; text-align: right; }
-.pick-row.on { background: #16202c22; }
+.pick-row.on { background: var(--sel); }
 .pick-row.on .pick-name { color: var(--ink); }
 .pick-gear {
   font-size: var(--t-md);
@@ -127,7 +127,7 @@ kbd {
 .hex {
   font: var(--t-xs) var(--mono);
   color: var(--ink-dim);
-  background: #0b0f15;
+  background: var(--bg);
   border: 1px solid var(--line);
   border-radius: var(--r);
   padding: 3px 5px;

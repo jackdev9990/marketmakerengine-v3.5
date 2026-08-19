@@ -11,6 +11,7 @@
 
 import { saveSettings } from './settings.js';
 import { openWindow, closeWindow } from './window.js';
+import { lucide } from './icons.js';
 
 const WIN = 'indicators';
 
@@ -129,7 +130,7 @@ export function openIndicatorPicker(api) {
 
       const state = el('span', 'pick-state', field.value ? 'on' : '');
       const gear = el('button', 'pick-gear');
-      gear.textContent = '⚙';
+      gear.appendChild(lucide('settings', 14));
       gear.title = `${item.name} settings`;
       gear.addEventListener('click', (e) => {
         e.stopPropagation();

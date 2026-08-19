@@ -15,6 +15,7 @@
  */
 
 import { openWindow, closeWindow } from './window.js';
+import { lucide } from './icons.js';
 import { RAIL, INDICATORS } from './chrome.js';
 
 const WIN_ID = 'indicators';
@@ -126,7 +127,8 @@ export function openIndicatorsMenu(api) {
           el('span', 'im-abbrev', ind.abbrev),
         );
 
-        const gear = el('button', 'im-gear', '⚙');
+        const gear = el('button', 'im-gear');
+        gear.appendChild(lucide('settings', 13));
         gear.title = 'Settings';
         gear.addEventListener('click', (e) => {
           e.stopPropagation();

@@ -181,7 +181,7 @@
   white-space: nowrap;
   transition: background .09s linear, color .09s linear;
 }
-.set-navitem:hover { background: #131a24; color: var(--ink); }
+.set-navitem:hover { background: var(--panel-2); color: var(--ink); }
 .set-navitem.on {
   background: var(--panel-2);
   border-left-color: var(--accent);
@@ -305,7 +305,7 @@
 .set-info {
   margin: 0;
   padding: 6px 9px;
-  background: #0b0f15;
+  background: var(--bg);
   border: 1px solid var(--line);
   border-radius: var(--r);
   color: var(--ink-dim);
@@ -317,7 +317,7 @@
 .set-source {
   margin: 6px 0 10px;
   padding: 9px 10px;
-  background: #0b0f15;
+  background: var(--bg);
   border: 1px solid var(--line);
   border-left: 2px solid var(--accent);
   border-radius: var(--r);

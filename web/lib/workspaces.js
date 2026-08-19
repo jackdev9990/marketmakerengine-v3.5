@@ -10,6 +10,7 @@
  */
 
 import { openWindow, closeWindow } from './window.js';
+import { lucide } from './icons.js';
 
 const LS_KEY = 'orderflow.workspaces.v1';
 const ACTIVE_KEY = 'orderflow.workspace.active';
@@ -134,7 +135,9 @@ function importFile(onDone) {
 /* -------------------------------------------------------------- the window */
 
 function iconBtn(glyph, title, fn) {
-  const b = el('button', 'ws-icon', glyph);
+  // a glyph may be a string or an SVG node from the icon set
+  const b = el('button', 'ws-icon', typeof glyph === 'string' ? glyph : null);
+  if (typeof glyph !== 'string') b.appendChild(glyph);
   b.title = title;
   b.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -182,8 +185,8 @@ export function openWorkspaces() {
       row.appendChild(nameEl);
 
       const acts = el('span', 'ws-acts');
-      acts.appendChild(iconBtn('↑', 'Export to file', () => download(ws)));
-      acts.appendChild(iconBtn('✎', 'Rename', () => {
+      acts.appendChild(iconBtn(lucide('upload', 13), 'Export to file', () => download(ws)));
+      acts.appendChild(iconBtn(lucide('pencil', 13), 'Rename', () => {
         const name = prompt('Rename workspace', ws.name);
         if (!name || name === ws.name) return;
         const next = load().map((w) => (w.name === ws.name ? { ...w, name } : w));
@@ -199,7 +202,7 @@ export function openWorkspaces() {
         save(next);
         paint();
       }));
-      acts.appendChild(iconBtn('✕', 'Delete', () => {
+      acts.appendChild(iconBtn(lucide('trash', 13), 'Delete', () => {
         if (!confirm(`Delete workspace "${ws.name}"? This cannot be undone.`)) return;
         save(load().filter((w) => w.name !== ws.name));
         if (activeName() === ws.name) localStorage.removeItem(ACTIVE_KEY);
