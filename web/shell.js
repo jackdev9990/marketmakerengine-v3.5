@@ -322,6 +322,13 @@ addEventListener('message', (e) => {
   if (m.t === 'status' && id === focused) renderStatusBar(m.fields || {});
 });
 
+/* The reverse problem: a context menu open INSIDE a panel does not see a click on the shell's
+ * menu bar or status bar, so it hung there until the chart itself was clicked. Any pointer landing
+ * on the shell's own surface tells every panel to drop its menus. */
+addEventListener('pointerdown', () => {
+  for (const f of frames.values()) f.contentWindow?.postMessage({ t: 'dismiss' }, '*');
+}, true);
+
 function sendToFocused(name) {
   const f = frames.get(focused);
   if (f) f.contentWindow?.postMessage({ t: 'action', name }, '*');

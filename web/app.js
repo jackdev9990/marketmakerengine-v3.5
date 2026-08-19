@@ -78,7 +78,10 @@ addEventListener('unhandledrejection', (e) => {
 const opt = async (p) => { try { return await import(p); } catch { return null; } };
 const pick = (mod, name) => (typeof mod?.[name] === 'function' ? mod[name] : FB[name]);
 
-const _ind = await opt('./lib/indicators.js');
+/* There is no lib/indicators.js: vwap, stacked imbalances and delta divergence live in
+   fallbacks.js and always have. Probing for the richer module cost a 404 and a console error on
+   every single page load, which is the first thing anyone opening devtools saw. */
+const _ind = null;
 const _lvl = await opt('./lib/levels.js');
 const _pro = await opt('./lib/profile.js');
 const TPO = (await opt('./lib/tpo-render.js')) || {};
@@ -1204,6 +1207,7 @@ function draw() {
       lat: S.live ? 'live' : 'idle',
       venues: chromeApi.venues(),
     });
+    toShell({ t: 'status', fields: statusFields() });
   }
 
   const AXIS_W = axisWidth();
@@ -1782,8 +1786,13 @@ function draw() {
         markerTags = MRK.drawMarkers(ctx, levels, { ...geomBase, barsW }, mcfg) || [];
         MRK.drawLastPrice(ctx, bars[bars.length - 1]?.close, { ...geomBase, barsW }, mcfg);
       } else {
-        // baseline: every level at one colour rather than none at all
-        drawLevels(ctx, levels, geomBase, { show: true, showLabels: true, showPrices: false });
+        /* Baseline: every level at one colour rather than none at all. This runs only when the
+           markers module is not loaded, which is why extendLeft is stated rather than left to
+           default by absence - a renderer option nobody passes is indistinguishable from one that
+           was forgotten, and the half-width stub is a deliberate choice: it marks the level
+           without claiming the coverage the real markers give it. */
+        drawLevels(ctx, levels, geomBase,
+          { show: true, showLabels: true, showPrices: false, extendLeft: false });
       }
     } catch (e) { overlayError('Auto markers', e); }
   }
@@ -2397,6 +2406,35 @@ function paintChrome() {
  * so there is no layout to add or remove and nothing shifts when it appears. */
 const replayBar = createReplayBar(Replay, () => ({ bars: S.bars }));
 if ($('replayBar')) $('replayBar').appendChild(replayBar.el);
+
+/* The shell's status bar: session, the day's volume and trade count, the day's liquidation
+ * notional, and a UTC clock. These labels sat in the shell's footer from the day it was built
+ * and nothing ever sent them a value, so five words of chrome promised readouts that never
+ * came. Everything here is computed from what the chart already holds; it is the DAY on screen
+ * (S.date), not the visible range, because that is what a session readout means. */
+function statusFields() {
+  const dayMs = 86_400_000;
+  const day0 = S.date ? Date.parse(S.date + 'T00:00:00Z') : NaN;
+  const inDay = (ts) => Number.isFinite(day0) && ts >= day0 && ts < day0 + dayMs;
+  let vol = 0;
+  let trades = 0;
+  for (const b of S.bars) {
+    if (!inDay(b.timeStart)) continue;
+    vol += b.volume || 0;
+    trades += b.trades || 0;
+  }
+  let rektUsd = 0;
+  for (const x of S.rekt) if (inDay(x.ts)) rektUsd += x.usd || 0;
+  const clock = new Date().toISOString().slice(11, 19);
+  const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  return {
+    sbSession: `Session <b>${esc(cfg('data.session') || 'UTC')}${S.date ? ' ' + S.date : ''}</b>`,
+    sbVolume: `Volume <b>${vol ? short(vol) : '--'}</b>`,
+    sbTrades: `Trades <b>${trades ? trades.toLocaleString() : '--'}</b>`,
+    sbRekt: `RektV <b>${rektUsd ? short(rektUsd) : '--'}</b>`,
+    sbTz: `UTC <b>${clock}</b>`,
+  };
+}
 
 function chrome() {
   replayBar.sync();
@@ -3108,6 +3146,9 @@ addEventListener('message', (e) => {
   if (!m || typeof m !== 'object') return;
   if (m.t === 'focus') { document.body.classList.add('has-focus'); return; }
   if (m.t === 'blur') { document.body.classList.remove('has-focus'); closeMenus(); return; }
+  /* The shell's own surface was clicked: a context menu open here has lost its claim on the
+     pointer and goes, exactly as it would for a click anywhere in this document. */
+  if (m.t === 'dismiss') { closeMenus(); return; }
   if (m.t !== 'action' || typeof m.name !== 'string') return;
   /* Through api.openSettings, not straight to the generic dialog: the menu bar lives in the shell
      and everything it asks for arrives here, so this is the route MOST settings actually take. */

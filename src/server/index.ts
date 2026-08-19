@@ -400,7 +400,19 @@ const server = createServer((req, res) => {
     }
 
     if (url.pathname === '/api/live/status') {
-      return json(200, { ...liveStatus(), ...bybitBookStatus(), ...rektStatus() });
+      /* The tape and the book modules each report a `sockets` list. Spread straight into one
+         object, the second silently replaced the first, so this endpoint showed the tape as having
+         no socket at all while it was connected and streaming - a health readout that lies in the
+         one direction nobody checks. Keyed per feed instead. */
+      const tape = liveStatus();
+      const book = bybitBookStatus();
+      return json(200, {
+        rooms: tape.rooms,
+        tapeSockets: tape.sockets,
+        books: book.books,
+        bookSockets: book.sockets,
+        ...rektStatus(),
+      });
     }
 
     /* Server-sent events rather than a WebSocket: the stream is one-way, SSE needs no dependency

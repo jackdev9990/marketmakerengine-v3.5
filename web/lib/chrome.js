@@ -450,6 +450,18 @@ export function wireMenuBar(api) {
   document.addEventListener('click', (e) => {
     if (open && !open.menu.contains(e.target) && e.target !== open.btn) close();
   });
+  /* Escape dismisses an open menu, as it does every other menu in the application. */
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && open) close();
+  });
+  /* The chart panels are separate documents, so a click inside one never reaches this document's
+     click listener - the menu stayed open over the chart until something in the menu bar itself
+     was clicked. A panel reports the pointer landing in it (focus-request), and the window losing
+     focus to an iframe is the same event seen from here; both dismiss. */
+  addEventListener('message', (e) => {
+    if (open && e.data?.t === 'focus-request') close();
+  });
+  addEventListener('blur', () => { if (open) close(); });
 
   for (const btn of document.querySelectorAll('.mi')) {
     btn.addEventListener('click', (e) => {

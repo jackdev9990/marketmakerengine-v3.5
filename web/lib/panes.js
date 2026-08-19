@@ -6,7 +6,30 @@ import { PALETTE, short, full } from './draw.js';
 import { hhmm } from './timefmt.js';
 import { maxOf, minOf } from './extent.js';
 
-function paneFrame(ctx, pane, plotW, label, rightText) {
+/* Where the pane's own buttons (close, up, down) begin: they are drawn by app.js at the right
+   edge of the BAR area, three icons of 16px plus a chip behind them. Published here so the header
+   text can stop short of them instead of printing underneath. */
+export const paneChromeLeft = (geom) => (geom.barsW ?? geom.plotW) - 3 * 17 - 14;
+
+/* Shorten a string until it fits `max` pixels in the current font, with an ellipsis. */
+function fitText(ctx, text, max) {
+  if (max <= 0) return '';
+  if (ctx.measureText(text).width <= max) return text;
+  let lo = 0;
+  let hi = text.length;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (ctx.measureText(text.slice(0, mid) + '…').width <= max) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo > 0 ? text.slice(0, lo) + '…' : '';
+}
+
+function paneFrame(ctx, pane, geom, label, rightText) {
+  /* Callers used to pass a bare width; the geometry object carries the same thing plus the bar
+     area the buttons are aligned to. Both shapes are accepted so nothing old breaks. */
+  const plotW = typeof geom === 'number' ? geom : geom.plotW;
+  const limit = typeof geom === 'number' ? plotW : paneChromeLeft(geom);
   ctx.strokeStyle = PALETTE.line;
   ctx.lineWidth = 1;
   ctx.beginPath();
@@ -17,12 +40,20 @@ function paneFrame(ctx, pane, plotW, label, rightText) {
   ctx.textAlign = 'left';
   ctx.fillStyle = PALETTE.inkDim;
   const LABEL_X = 21; // clears the gear drawn by the pane chrome
-  ctx.fillText(label, LABEL_X, pane.y + 12);
-  let end = LABEL_X + ctx.measureText(label).width + 10;
+  /* On a phone the bar area is ~200px and a label like "DBars: CVD, Line: Visible range, filled"
+     ran straight under the close button. The label yields first to its own width, then the
+     right-hand text goes entirely: a truncated name beats a name with buttons printed on it. */
+  const room = limit - LABEL_X - 6;
+  const shown = fitText(ctx, label, room);
+  ctx.fillText(shown, LABEL_X, pane.y + 12);
+  let end = LABEL_X + ctx.measureText(shown).width + 10;
   if (rightText) {
-    ctx.fillStyle = PALETTE.inkFaint;
-    ctx.fillText(rightText, end, pane.y + 12);
-    end += ctx.measureText(rightText).width + 10;
+    const rt = fitText(ctx, rightText, limit - end - 4);
+    if (rt) {
+      ctx.fillStyle = PALETTE.inkFaint;
+      ctx.fillText(rt, end, pane.y + 12);
+      end += ctx.measureText(rt).width + 10;
+    }
   }
   return end;
 }
@@ -49,7 +80,7 @@ export function drawDBars(ctx, pane, bars, geom, cfg, series) {
     `DBars: ${cfg.mode}` +
     (cfg.showCvdLine ? `, Line: ${cfg.cvdType}` : '') +
     (cfg.fillSides ? ', filled' : '');
-  paneFrame(ctx, pane, plotW, dbarsLabel, short(lastVal));
+  paneFrame(ctx, pane, geom, dbarsLabel, short(lastVal));
 
   const inner = { y: pane.y + 16, h: pane.h - 20 };
 
@@ -157,7 +188,7 @@ export function drawDBars(ctx, pane, bars, geom, cfg, series) {
 export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
   const { plotW, barX, barW } = geom;
   const lastOi = oiBars && oiBars.length ? oiBars.filter(Boolean).slice(-1)[0] : null;
-  const headerEnd = paneFrame(ctx, pane, plotW, `OI - Open Interest, text: ${cfg.textType}`,
+  const headerEnd = paneFrame(ctx, pane, geom, `OI - Open Interest, text: ${cfg.textType}`,
     `${cfg.source === 'binance-um' ? 'binance USD-M' : cfg.source === 'binance-cm' ? 'binance COIN-M' : cfg.source}` +
     `${cfg.sourceSymbol ? ' ' + cfg.sourceSymbol : ''}${lastOi ? '   ' + short(lastOi.close) : ''}`);
 
@@ -321,7 +352,7 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
 export function drawNetSide(ctx, pane, bars, geom, cfg, oiBars, side) {
   const { plotW, barX, barW } = geom;
   const isLong = side === 'long';
-  const headerEnd = paneFrame(ctx, pane, plotW,
+  const headerEnd = paneFrame(ctx, pane, geom,
     isLong ? 'NL - Net longs' : 'NS - Net shorts', '');
 
   if (!oiBars || !oiBars.some(Boolean)) {
@@ -658,7 +689,7 @@ export function drawBigPane(ctx, pane, bars, geom, cfg, trades) {
   /* The source belongs in the header. It was passed and never used, and it is the first thing
      anyone asks of this pane: a bar built from limit fills and a bar built from market sweeps are
      different measurements, and nothing else on screen says which one is being shown. */
-  const headerEnd = paneFrame(ctx, pane, plotW,
+  const headerEnd = paneFrame(ctx, pane, geom,
     `Big Trades - ${cfg.mode}, ${String(cfg.source || 'Both').toLowerCase()}`, cfg.scope);
 
   const { buy, sell, hi, lo } = bucketBigTrades(bars, trades, cfg.minUsd);

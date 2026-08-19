@@ -387,7 +387,9 @@ body.panel .statusbar { display: none; }
 }
 .th-item:hover { background: var(--panel-2); color: var(--ink); }
 .th-item.on { background: var(--sel); color: #fff; }
-.th-foot { display: flex; justify-content: flex-end; }
+/* Same inset as every other window footer, so the button clears the resize grip in the corner
+   instead of sitting underneath it. */
+.th-foot { display: flex; justify-content: flex-end; padding: 8px 12px; }
 
 /* A theme row that names the choice and says what it is for, rather than a bare font stack. */
 .th-item { display: flex; flex-direction: column; gap: 1px; }

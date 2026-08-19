@@ -728,6 +728,10 @@ kbd {
   .ip-venues { display: flex; gap: 4px; overflow-x: auto; padding: 0 8px 8px; }
   .ip-venue { width: auto; flex: 0 0 auto; }
   .ip-cols { flex-direction: column; }
+  /* Stacked, a column must be as tall as its rows and no taller. With the desktop flex-grow
+     left on, two groups shared the window height between them - one symbol at the top, the
+     next group half a screen below it, and the gap read as a list that had failed to load. */
+  .ip-col { flex: 0 0 auto; min-width: 0; }
 }
 
 /* A shortcut with no handler is greyed and labelled rather than listed as if it worked. */
@@ -1110,6 +1114,27 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
 
 /* Nothing eases. A native control changes state on the frame it is clicked. */
 [data-chrome-native] * { transition: none !important; }
+
+/* A selected LIST ROW is the same solid accent bar, and everything printed on it goes white -
+   the symbol, the "on disk" date, the row's meta. The ink variables stay black under the light
+   native chrome, so without this the chosen instrument was black-on-blue and its availability
+   text green-on-blue, which is to say unreadable and invisible respectively. */
+[data-chrome-native] .ip-row.on,
+[data-chrome-native] .ip-row.on *,
+[data-chrome-native] .ws-row.on,
+[data-chrome-native] .ws-row.on *,
+[data-chrome-native] .ot-row.on,
+[data-chrome-native] .ot-row.on *,
+[data-chrome-native] .dw-wrow.on,
+[data-chrome-native] .dw-wrow.on *,
+[data-chrome-native] .pick-row.on,
+[data-chrome-native] .pick-row.on *,
+[data-chrome-native] .pick-cat.on,
+[data-chrome-native] .pp-item.on,
+[data-chrome-native] .symrow.on,
+[data-chrome-native] .symrow.on * {
+  color: #fff;
+}
 
 /* Menus: square, hard-bordered, and the highlight is a solid accent bar across the full row. */
 [data-chrome-native] .ctx-item:hover,

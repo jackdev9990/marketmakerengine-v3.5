@@ -32,37 +32,84 @@ const RENDERERS = [
   ['drawNetSide', 'lib/panes.js', 'cfg'],
   ['drawFpbs', 'lib/panes.js', 'cfg'],
   ['drawBigPane', 'lib/panes.js', 'cfg'],
+  ['drawSideProfile', 'lib/draw.js', 'cfg'],
+  ['drawVwap', 'lib/draw.js', 'cfg'],
+  ['drawLevels', 'lib/draw.js', 'cfg'],
+  ['drawVaLines', 'lib/draw.js', 'cfg'],
+  ['drawTpo', 'lib/draw.js', 'cfg'],
+  ['drawPoc', 'lib/draw.js', 'cfg'],
 ];
 
-/** The keys a call site passes, read out of the object literal in that call. */
+/**
+ * The keys a call site passes.
+ *
+ * The config is conventionally the LAST argument, and several of these calls also build a geometry
+ * literal inline - drawSideProfile(ctx, prof, { ...geomBase, gutterX }, { widthPct, mode }). Taking
+ * the first literal read the geometry and reported every real config key as missing, which is
+ * exactly the kind of noise that gets a gate switched off.
+ *
+ * Returns null when the last argument is an identifier rather than a literal: some renderers are
+ * handed a config built earlier and shared between call sites, and this cannot see through that.
+ * Skipped and said so, rather than guessed at.
+ */
 function passedKeys(fnName) {
-  const at = APP.indexOf(`${fnName}(ctx,`);
-  if (at < 0) return null;
-  // walk to the matching close paren of the call
+  /* EVERY call site, unioned. drawVwap is called three times - once for the primary line and once
+     for each of the second and third - and only the secondary calls pass a colour, because the
+     primary takes it from the palette. Checking the first call alone reported `color` as read but
+     never passed, which is a false alarm about a function that is correctly wired. */
+  const sites = [];
+  for (let from = 0; ; ) {
+    const at = APP.indexOf(`${fnName}(`, from);
+    if (at < 0) break;
+    from = at + 1;
+    if (/[\w$.]/.test(APP[at - 1] || '')) continue;   // a different function ending in this name
+    sites.push(at);
+  }
+  if (!sites.length) return null;
+
+  const all = new Set();
+  let sawLiteral = false;
+  for (const at of sites) {
+    const keys = keysOfCall(at);
+    if (!keys) continue;
+    sawLiteral = true;
+    for (const k of keys) all.add(k);
+  }
+  return sawLiteral ? all : null;
+}
+
+function keysOfCall(at) {
   let depth = 0;
   let end = at;
-  for (let i = APP.indexOf('(', at); i < APP.length; i++) {
+  const open = APP.indexOf('(', at);
+  for (let i = open; i < APP.length; i++) {
     const c = APP[i];
     if (c === '(') depth++;
     else if (c === ')') { depth--; if (!depth) { end = i; break; } }
   }
-  const call = APP.slice(at, end);
-  /* Only the OBJECT LITERAL, not the positional arguments before it. Scanning the whole call
-     reported `pane` and `pg` as config keys on every renderer, which is the kind of noise that
-     gets a gate switched off. */
-  const open = call.indexOf('{');
-  if (open < 0) return new Set();
+  const args = APP.slice(open + 1, end);
+
+  // split the argument list at top-level commas
+  const parts = [];
   let d = 0;
-  let close = call.length;
-  for (let i = open; i < call.length; i++) {
-    if (call[i] === '{') d++;
-    else if (call[i] === '}') { d--; if (!d) { close = i; break; } }
+  let cur = '';
+  for (const c of args) {
+    if ('([{'.includes(c)) d++;
+    else if (')]}'.includes(c)) d--;
+    if (c === ',' && d === 0) { parts.push(cur); cur = ''; } else cur += c;
   }
-  const lit = call.slice(open, close + 1);
+  parts.push(cur);
+
+  /* The LAST argument that is a literal, not the last argument. The pane renderers take their data
+     array after the config - drawOi(ctx, pane, bars, geom, {cfg}, oiBars, fullOi) - so a strict
+     last-argument rule skipped exactly the functions this gate was written for. */
+  const literals = parts.map((p) => p.trim()).filter((p) => p.startsWith('{'));
+  const last = literals.length > 1 ? literals[literals.length - 1] : literals[0];
+  if (!last) return null;   // a shared config object; not readable from here
+
   const keys = new Set();
-  for (const m of lit.matchAll(/(?:^|[{,\s])([A-Za-z_$][\w$]*)\s*:/g)) keys.add(m[1]);
-  // a bare shorthand property, `{ zone, mode }`
-  for (const m of lit.matchAll(/[{,]\s*([A-Za-z_$][\w$]*)\s*[,}]/g)) keys.add(m[1]);
+  for (const m of last.matchAll(/(?:^|[{,\s])([A-Za-z_$][\w$]*)\s*:/g)) keys.add(m[1]);
+  for (const m of last.matchAll(/[{,]\s*([A-Za-z_$][\w$]*)\s*[,}]/g)) keys.add(m[1]);
   return keys;
 }
 
@@ -91,8 +138,12 @@ for (const [fn, file, param] of RENDERERS) {
   if (!existsSync(resolve(ROOT, file))) continue;
   const passed = passedKeys(fn);
   const read = readKeys(file, fn, param);
-  if (!passed || !read) {
-    console.log(`  ${fn}: could not locate call site or body - check skipped`);
+  if (!read) {
+    console.log(`  --  ${fn}: body not found, check skipped`);
+    continue;
+  }
+  if (!passed) {
+    console.log(`  --  ${fn}: config is a shared object, not a literal - check skipped`);
     continue;
   }
   const inert = [...passed].filter((k) => !read.has(k));
