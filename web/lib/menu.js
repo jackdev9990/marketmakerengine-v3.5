@@ -128,6 +128,30 @@ function dataMenu(api) {
 
 const SUBMENUS = { show: () => SHOW_MENU, indicators: () => INDICATOR_MENU, data: dataMenu };
 
+/* A generic menu at a point. Used for the drawing menu, which is built by the tools module rather
+ * than declared here - the tools own which of their properties make sense to expose. */
+export function showMenuAt(at, entries, onPick) {
+  closeMenus();
+  const m = el('div', 'ctxmenu compact');
+  for (const it of entries) {
+    if (it.sep) { m.appendChild(el('div', 'ctx-sep')); continue; }
+    const row = el('div', 'ctx-item' + (it.tone ? ' ' + it.tone : ''));
+    row.innerHTML =
+      '<span class="tick">' + (it.checked ? '✓' : '') + '</span>' +
+      '<span class="ctx-label">' + it.label + '</span>';
+    row.addEventListener('click', () => {
+      closeMenus();
+      onPick(it.action);
+    });
+    m.appendChild(row);
+  }
+  document.body.appendChild(m);
+  const r = m.getBoundingClientRect();
+  m.style.left = Math.min(at.x, innerWidth - r.width - 8) + 'px';
+  m.style.top = Math.min(at.y, innerHeight - r.height - 8) + 'px';
+  openEl = m;
+}
+
 /**
  * @param {{x:number,y:number}} at
  * @param {object} api  { settings, apply, openSettings, action, chartDate }

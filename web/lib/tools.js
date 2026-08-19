@@ -366,11 +366,47 @@ export function pointerUp() {
 /* ------------------------------------------------------------------ actions */
 
 /** The right-click menu for a drawing, matching the reference's own. */
+export const getDrawing = (id) => find(id);
+
+/** Screen bounding box of a drawing, so the selection toolbar can sit above it. */
+export function boundsOf(id, g) {
+  const d = find(id);
+  if (!d || d.hidden) return null;
+  const pts = d.points.map((p) => px(g, p));
+  let x1 = Infinity;
+  let y1 = Infinity;
+  let x2 = -Infinity;
+  let y2 = -Infinity;
+  for (const p of pts) {
+    if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
+    x1 = Math.min(x1, p.x);
+    y1 = Math.min(y1, p.y);
+    x2 = Math.max(x2, p.x);
+    y2 = Math.max(y2, p.y);
+  }
+  if (!Number.isFinite(x1)) return null;
+  // full-width shapes have no meaningful horizontal centre, so anchor them where they were placed
+  if (d.type === 'hline' || d.type === 'hray') return { x1: pts[0].x, y1, x2: pts[0].x, y2 };
+  return { x1, y1, x2, y2 };
+}
+
+/** Set one property. Snapshotted so a colour change is undoable like everything else. */
+export function setProp(id, k, v) {
+  const d = find(id);
+  if (!d) return false;
+  mark();
+  d[k] = v;
+  persist();
+  return true;
+}
+
 export function menuFor(id) {
   const d = find(id);
   if (!d) return null;
   const twoPoint = d.points.length >= 2;
   return [
+    { label: 'Settings…', action: 'settings' },
+    { sep: true },
     { label: 'Lock', action: 'lock', checked: !!d.locked },
     { label: 'Hide', action: 'hide', checked: !!d.hidden },
     { label: 'Clone', action: 'clone' },

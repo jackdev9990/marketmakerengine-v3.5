@@ -21,6 +21,48 @@ const effectiveMult = (mult, exchangeTick, finestGrid) =>
   Math.round(rowHeight(mult, exchangeTick, finestGrid) / exchangeTick);
 
 const BYBIT_BTCUSD_TICK = 0.1;
+
+let failed = 0;
+
+/* The OFFERED multipliers have to be ones the stored grid can actually produce.
+ *
+ * With a 1.00 grid and a 0.1 exchange tick only multiples of 10 are representable. The first
+ * ladder here was a fixed list, so x25 asked for a 2.50 row, the grid rounded it to 3.00, and the
+ * readout came back x30; stepping down from x30 asked for x25 again and got x30 again. That loop
+ * made x20 unreachable no matter how many times the button was pressed - which is exactly what
+ * was reported. The rungs are now generated from the grid, so every rung is exact. */
+const NICE = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 75, 100, 150, 200];
+const ladderFor = (exchangeTick, finestGrid) => {
+  const step = Math.max(1, Math.round(finestGrid / exchangeTick) || 1);
+  return NICE.map((n) => n * step);
+};
+
+{
+  const ladder = ladderFor(BYBIT_BTCUSD_TICK, 1);
+  const exact = ladder.every((m) => effectiveMult(m, BYBIT_BTCUSD_TICK, 1) === m);
+  console.log(`${exact ? '  ok  ' : ' FAIL '}every offered multiplier is exactly representable`);
+  if (!exact) failed++;
+
+  const has20 = ladder.includes(20);
+  console.log(`${has20 ? '  ok  ' : ' FAIL '}x20 is reachable on a $1 grid`);
+  if (!has20) failed++;
+
+  // walk the whole ladder down and back up; a rung that maps off-ladder is a trap
+  let stuck = false;
+  for (let i = ladder.length - 1; i > 0; i--) {
+    const asked = ladder[i - 1];
+    if (effectiveMult(asked, BYBIT_BTCUSD_TICK, 1) !== asked) stuck = true;
+  }
+  console.log(`${!stuck ? '  ok  ' : ' FAIL '}stepping down never lands between rungs`);
+  if (stuck) failed++;
+
+  // a finer grid must offer the fine multipliers rather than the coarse ones
+  const fine = ladderFor(BYBIT_BTCUSD_TICK, 0.1);
+  const fineOk = fine[0] === 1 && fine.includes(5);
+  console.log(`${fineOk ? '  ok  ' : ' FAIL '}a 0.1 grid offers x1 and x5`);
+  if (!fineOk) failed++;
+}
+
 const cases = [
   // [multiplier, exchangeTick, finestGrid, expectedRow, expectedEffectiveMult, note]
   [10, BYBIT_BTCUSD_TICK, 1, 1, 10, 'owner: tick 10 is a 1.00 row'],
@@ -37,7 +79,6 @@ const cases = [
   [10, 0.01, 0.01, 0.1, 10, 'USDT pair, 0.01 tick, x10 is a 0.10 row'],
 ];
 
-let failed = 0;
 for (const [mult, tick, grid, wantRow, wantMult, note] of cases) {
   const row = rowHeight(mult, tick, grid);
   const eff = effectiveMult(mult, tick, grid);

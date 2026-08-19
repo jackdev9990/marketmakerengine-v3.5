@@ -446,13 +446,27 @@ input[type="number"] { font-variant-numeric: tabular-nums; font-family: var(--mo
   padding: 0 6px 0 7px;
 }
 .stepper .ctl { border-radius: 0; border: 0; height: 100%; }
+/* A typable field that does not look like a form field until you are in it: the toolbar reads as
+   a strip of values, and a boxed input in the middle of it would read as the odd one out. */
 .val {
-  min-width: 30px;
+  width: 44px;
+  min-width: 44px;
+  height: 100%;
   text-align: center;
   color: var(--ink);
   font-size: var(--t-sm);
+  font-family: var(--mono);
   padding: 0 2px;
+  background: transparent;
+  border: 0;
+  outline: none;
 }
+.val:hover { background: var(--panel-2); }
+.val:focus { background: #0c0c0e; color: var(--ink); }
+/* the native number spinners duplicate the +/- buttons either side of this */
+.val::-webkit-outer-spin-button,
+.val::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.val { -moz-appearance: textfield; appearance: textfield; }
 
 /* A clamped tick is drawing a coarser row than the number claims, so the number says so. */
 .val.clamped { color: #d0a05a; }

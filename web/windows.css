@@ -450,3 +450,158 @@
 }
 .ws-icon:hover { background: #262630; color: var(--ink); }
 .ws-icon:last-child:hover { background: var(--sell); color: #fff; }
+
+/* ------------------------------------------- floating toolbar on a drawing */
+
+/* Sits a few pixels from the object it edits. Deliberately small and dark: it overlays the chart,
+   so anything larger hides the thing being edited. */
+.dw-bar {
+  position: fixed;
+  z-index: 55;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding: 3px;
+  background: #17171a;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .55), 0 6px 18px rgba(0, 0, 0, .45);
+  user-select: none;
+}
+
+.dw-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 26px;
+  height: 24px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--r);
+  background: transparent;
+  color: var(--ink-dim);
+  font: var(--t-sm) var(--mono);
+  cursor: pointer;
+}
+.dw-btn:hover { background: #24242a; color: var(--ink); }
+.dw-btn.on { background: var(--sel); color: var(--ink); }
+.dw-del:hover { background: var(--sell); color: #fff; }
+.dw-wide { min-width: 54px; }
+
+.dw-dot {
+  width: 13px;
+  height: 13px;
+  border-radius: 2px;
+  border: 1px solid #00000060;
+}
+.dw-rule { width: 14px; background: currentColor; border-radius: 1px; }
+.dw-wlabel { font-size: var(--t-xs); }
+.dw-sep { width: 1px; height: 15px; margin: 0 3px; background: var(--line-2); }
+
+/* popovers hanging off the toolbar */
+.dw-pop {
+  position: fixed;
+  z-index: 56;
+  padding: 5px;
+  background: #17171a;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .55), 0 6px 18px rgba(0, 0, 0, .45);
+}
+
+.dw-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 20px);
+  gap: 4px;
+  align-items: center;
+}
+.dw-swatch {
+  width: 20px;
+  height: 20px;
+  border: 1px solid #00000060;
+  border-radius: 2px;
+  cursor: pointer;
+  padding: 0;
+}
+.dw-swatch.on { outline: 2px solid var(--ink); outline-offset: 1px; }
+
+.dw-list { display: flex; flex-direction: column; min-width: 130px; }
+.dw-wrow, .dw-mrow {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 7px;
+  border: 0;
+  border-radius: var(--r);
+  background: transparent;
+  color: var(--ink);
+  font: var(--t-sm) var(--ui);
+  text-align: left;
+  cursor: pointer;
+}
+.dw-wrow:hover, .dw-mrow:hover { background: #24242a; }
+.dw-wrow.on { background: var(--sel); }
+.dw-wrow i { width: 40px; background: currentColor; border-radius: 1px; }
+.dw-mrow .tick { width: 11px; color: var(--ink); }
+
+/* the per-drawing settings window reuses the field primitives */
+.dw-swatches { display: flex; gap: 4px; align-items: center; }
+.dw-width {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 22px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: #0c0c0e;
+  cursor: pointer;
+}
+.dw-width.on { border-color: #4a4a52; background: var(--sel); }
+.dw-width i { width: 18px; background: var(--ink); border-radius: 1px; }
+
+/* ------------------------------------------------ keyboard reference card */
+
+.kb-root { padding: 16px 18px 4px; }
+.kb-head { font-size: 17px; font-weight: 600; color: var(--ink); }
+.kb-sub { margin: 2px 0 16px; font-size: var(--t-sm); color: var(--ink-faint); }
+
+.kb-cols { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
+.kb-col { flex: 1 1 240px; display: flex; flex-direction: column; gap: 14px; min-width: 220px; }
+
+.kb-sec {
+  padding: 11px 12px 8px;
+  background: #131316;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+.kb-title {
+  margin-bottom: 8px;
+  color: var(--ink-faint);
+  font-size: var(--t-xs);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.kb-rows { display: flex; flex-direction: column; gap: 6px; }
+.kb-row { display: flex; align-items: baseline; gap: 10px; }
+.kb-keys { display: inline-flex; gap: 3px; flex: 0 0 auto; min-width: 92px; }
+.kb-desc { color: var(--ink-dim); font-size: var(--t-sm); line-height: 1.35; }
+
+/* A key chip, not a button: it is telling you what to press, not offering to be pressed. */
+kbd {
+  display: inline-block;
+  min-width: 20px;
+  padding: 2px 6px;
+  background: #1e1e22;
+  border: 1px solid #2f2f36;
+  border-bottom-width: 2px;
+  border-radius: 3px;
+  color: var(--ink);
+  font: var(--t-xs) var(--mono);
+  text-align: center;
+}
+
+.kb-hint { color: var(--ink-faint); font-size: var(--t-xs); }
+.btn.danger { color: var(--sell-hi); }
+.btn.danger:hover { background: var(--sell); color: #fff; border-color: var(--sell); }

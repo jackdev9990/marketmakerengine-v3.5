@@ -15,6 +15,9 @@ import {
 } from './lib/draw.js';
 import { drawDBars, drawOi, drawNlNs, drawFpbs } from './lib/panes.js';
 import * as Tools from './lib/tools.js';
+import * as DrawBar from './lib/drawing-bar.js';
+import { openDrawingDialog } from './lib/drawing-dialog.js';
+import { openShortcuts } from './lib/shortcuts.js';
 import { openWorkspaces, activeName as workspaceName } from './lib/workspaces.js';
 import { recenterWindows } from './lib/window.js';
 import { loadTabs, saveTabs, renderTabs } from './lib/tabs.js';
@@ -786,6 +789,7 @@ function draw() {
       return bars[idx].timeStart + frac * tfMs;
     },
   };
+  toolGeom.bars = bars; // anchored VWAP, regression and magnet read data, not just geometry
   S.toolGeom = toolGeom;
 
   /* ---- grid + price axis ---- */
@@ -1207,6 +1211,7 @@ function draw() {
   }
 
   Tools.render(ctx, toolGeom);
+  DrawBar.sync(cv, toolGeom, () => { chrome(); schedule(); });
 
   if (cfg('chart.showTimer')) drawBarTimer(plotW, L);
 
@@ -1662,6 +1667,10 @@ cv.addEventListener('contextmenu', (e) => {
       Tools.select(hit.id);
       schedule();
       showMenuAt({ x: e.clientX, y: e.clientY }, Tools.menuFor(hit.id), (action) => {
+        if (action === 'settings') {
+          openDrawingDialog(hit.id, () => { chrome(); schedule(); });
+          return;
+        }
         Tools.apply(hit.id, action);
         chrome();
         schedule();
@@ -2031,6 +2040,8 @@ const api = {
     } else if (name === 'refreshCatalogue') {
       loadCatalogue().then(() => alert(`${S.pairs.length} pairs available`));
     } else if (name === 'shortcuts') {
+      openShortcuts();
+    } else if (name === 'shortcutsText') {
       alert([
         'Z  reset zoom and scale',
         'X  auto price scale',
