@@ -151,10 +151,24 @@ check('dbars:Histogram', (ctx) => drawDBars(ctx, pane, bars, paneGeom,
   { mode: 'Histogram', showHistogram: true }, null));
 for (const textType of ['None', 'OI Close', 'OI Delta', 'OI Delta %']) {
   check(`oi:${textType}`, (ctx) => drawOi(ctx, pane, bars, widePaneGeom,
-    { source: 'binance-cm', candles: false, textType, zigZag: true, zigZagMinPct: 0.0001 }, oi));
+    { source: 'binance-cm', candles: false, textType, zigZag: true, zigZagMinPct: 0.0001 }, oi, oi));
 }
+/* Line type decides what the pane is SCALED against, and it was passed to the renderer and never
+   read - the pane always fitted the visible bars. Open interest moving a quarter of a percent is a
+   cliff on a visible-range scale and a flat line on a full-data one. */
+for (const lineType of ['Full data', 'Session', 'Visible range']) {
+  check(`oi:scale/${lineType}`, (ctx) => drawOi(ctx, pane, bars, widePaneGeom,
+    { source: 'binance-cm', candles: true, textType: 'OI Close', lineType,
+      showLastValue: true, shortNumbers: true }, oi.slice(-12), oi));
+}
+check('oi:long-numbers', (ctx) => drawOi(ctx, pane, bars, widePaneGeom,
+  { source: 'binance-cm', candles: false, textType: 'OI Close', lineType: 'Full data',
+    showLastValue: true, shortNumbers: false }, oi, oi));
+check('oi:no-last-value', (ctx) => drawOi(ctx, pane, bars, widePaneGeom,
+  { source: 'binance-cm', candles: false, textType: 'None', lineType: 'Full data',
+    showLastValue: false }, oi, oi));
 check('oi:candles', (ctx) => drawOi(ctx, pane, bars, paneGeom,
-  { source: 'binance-cm', candles: true, textType: 'None' }, oi));
+  { source: 'binance-cm', candles: true, textType: 'None' }, oi, oi));
 /* The base fixture rises monotonically in both price and open interest, so every bar reads as new
  * longs and the NS pane draws nothing at all - it was passing with four canvas operations, which
  * is a frame and a label. An oscillating series puts flow on BOTH sides, which is the only way the

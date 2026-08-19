@@ -154,7 +154,7 @@ export function drawDBars(ctx, pane, bars, geom, cfg, series) {
 
 /* ------------------------------------------------------------ open interest */
 
-export function drawOi(ctx, pane, bars, geom, cfg, oiBars) {
+export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
   const { plotW, barX, barW } = geom;
   const lastOi = oiBars && oiBars.length ? oiBars.filter(Boolean).slice(-1)[0] : null;
   const headerEnd = paneFrame(ctx, pane, plotW, `OI - Open Interest, text: ${cfg.textType}`,
@@ -171,8 +171,22 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars) {
   }
 
   const inner = { y: pane.y + 16, h: pane.h - 20 };
-  const [lo, hi] = extent(oiBars.flatMap((o) => (o ? [o.high, o.low] : [])));
-  const y = (v) => inner.y + inner.h - ((v - lo) / (hi - lo)) * inner.h;
+
+  /* WHAT THE PANE IS SCALED AGAINST, which is the whole of the "Line type" control.
+   *
+   * It was passed to this function and never read, so the pane always fitted the visible bars and
+   * the three-way choice did nothing. The difference is not cosmetic: open interest moving a
+   * quarter of a percent looks like a cliff on a visible-range scale and like a flat line on a
+   * full-data one, and which of those is the truth depends entirely on the question being asked.
+   * Visible range answers "what happened here"; full data answers "is this a lot".
+   *
+   * Session is the day the newest bar in view belongs to. */
+  const scaleFrom = cfg.lineType === 'Visible range' ? oiBars
+    : cfg.lineType === 'Session' ? oiBars.slice(sessionStartIndex(bars))
+      : (fullOi && fullOi.length ? fullOi : oiBars);
+  const src = scaleFrom.some(Boolean) ? scaleFrom : oiBars;
+  const [lo, hi] = extent(src.flatMap((o) => (o ? [o.high, o.low] : [])));
+  const y = (v) => inner.y + inner.h - ((v - lo) / (hi - lo || 1)) * inner.h;
 
   for (let i = 0; i < oiBars.length; i++) {
     const o = oiBars[i];
@@ -250,8 +264,9 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars) {
       if (!o || !prev) continue;
       const d = o.close - prev.close;
       let txt;
-      if (cfg.textType === 'OI Close') txt = short(o.close);
-      else if (cfg.textType === 'OI Delta') txt = (d >= 0 ? '+' : '') + short(d);
+      const num = (v) => (cfg.shortNumbers === false ? full(v, 0) : short(v));
+      if (cfg.textType === 'OI Close') txt = num(o.close);
+      else if (cfg.textType === 'OI Delta') txt = (d >= 0 ? '+' : '') + num(d);
       else txt = (d >= 0 ? '+' : '') + (prev.close ? ((d / prev.close) * 100).toFixed(2) : '0') + '%';
       ctx.fillStyle = d >= 0 ? PALETTE.buy : PALETTE.sell;
       ctx.fillText(txt, barX(i), y(o.close) - 4);
@@ -284,11 +299,18 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars) {
     }
   }
 
-  ctx.fillStyle = PALETTE.inkFaint;
-  ctx.font = `10px ${PALETTE.mono}`;
-  ctx.textAlign = 'left';
-  ctx.fillText(short(hi), plotW + 6, inner.y + 9);
-  ctx.fillText(short(lo), plotW + 6, inner.y + inner.h - 1);
+  /* The axis, and the last value beside it. Both controls were passed here and ignored: the pane
+     always abbreviated and always drew the extremes. Open interest runs to nine figures, so
+     "Short numbers" off is a real request - it is the difference between 615.4M and the exact
+     contract count someone is reconciling against an exchange page. */
+  if (cfg.showLastValue !== false) {
+    const fmt = (v) => (cfg.shortNumbers === false ? full(v, 0) : short(v));
+    ctx.fillStyle = PALETTE.inkFaint;
+    ctx.font = `10px ${PALETTE.mono}`;
+    ctx.textAlign = 'left';
+    ctx.fillText(fmt(hi), plotW + 6, inner.y + 9);
+    ctx.fillText(fmt(lo), plotW + 6, inner.y + inner.h - 1);
+  }
 }
 
 /* ------------------------------------------------------------- net long/short
@@ -633,7 +655,11 @@ function bucketBigTrades(bars, trades, minUsd) {
  */
 export function drawBigPane(ctx, pane, bars, geom, cfg, trades) {
   const { plotW, barX, barW } = geom;
-  const headerEnd = paneFrame(ctx, pane, plotW, `Big Trades - ${cfg.mode}`, cfg.scope);
+  /* The source belongs in the header. It was passed and never used, and it is the first thing
+     anyone asks of this pane: a bar built from limit fills and a bar built from market sweeps are
+     different measurements, and nothing else on screen says which one is being shown. */
+  const headerEnd = paneFrame(ctx, pane, plotW,
+    `Big Trades - ${cfg.mode}, ${String(cfg.source || 'Both').toLowerCase()}`, cfg.scope);
 
   const { buy, sell, hi, lo } = bucketBigTrades(bars, trades, cfg.minUsd);
   const any = buy.some(Boolean) || sell.some(Boolean);
