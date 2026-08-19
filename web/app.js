@@ -1242,7 +1242,18 @@ function chrome() {
   $('symBtn').textContent = S.symbol;
   $('venueBtn').textContent = `${S.venue}${S.market ? ' · ' + S.market : ''}`;
   $('tfBtn').textContent = cfg('chart.timeframe');
-  $('tickVal').textContent = cfg('chart.tickSize');
+  /* Show the multiplier, and put the resulting row height on the tooltip. When the stored grid
+   * cannot deliver the requested row the readout shows what is really being drawn, not what was
+   * asked for - a label that lies about the aggregate is worse than a coarse chart. */
+  const mult = tickMult();
+  const rowUsd = cfg('chart.tickSize');
+  $('tickVal').textContent = mult;
+  const finest = S.finestTick;
+  const clamped = finest > 0 && mult * exchangeTick() < finest - 1e-9;
+  $('tickVal').title =
+    `1 row = ${mult} x ${exchangeTick()} = ${rowUsd} ${quoteUnit()}` +
+    (clamped ? `\nclamped: the finest grid stored for this symbol is ${finest}` : '');
+  $('tickVal').classList.toggle('clamped', clamped);
   $('clusterBtn').textContent = cfg('chart.clusterMode');
   $('textBtn').textContent = cfg('chart.textMode');
   $('dateInput').value = S.date || '';
@@ -1872,28 +1883,54 @@ $('tfBtn').addEventListener('click', (e) => {
 });
 
 /* 1-2-5 ladder across decades: ... 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50 ... */
-const TICK_LADDER = [];
-for (let e = -4; e <= 4; e++) for (const m of [1, 2, 5]) TICK_LADDER.push(+(m * 10 ** e).toPrecision(3));
+/* Tick is a MULTIPLIER of the instrument's own price increment, not a price.
+ *
+ * The reference tool writes it "Tick * 20", meaning each cluster row spans 20 exchange ticks. On
+ * Bybit BTCUSD the exchange tick is 0.1, so Tick * 10 is a 1.00 row and Tick * 20 is a 2.00 row.
+ * Treating the control as an absolute dollar amount - which this did - made every row ten times
+ * too tall and every number in it the wrong aggregate.
+ *
+ * The multipliers offered are the ones that divide evenly into round prices; a row height of
+ * 0.3 buckets nothing anybody looks for. */
+const TICK_MULTS = [1, 2, 4, 5, 10, 20, 25, 40, 50, 100, 200, 250, 500, 1000, 2000, 5000];
 
-function setTick(next) {
-  let t = next;
+const exchangeTick = () => cfg('data.exchangeTick') || 0.1;
+
+/* Inverse contracts are quoted in USD; the label should not claim otherwise. */
+const quoteUnit = () => (S.symbol && /USDT$/.test(S.symbol) ? 'USDT' : 'USD');
+
+/** Multiplier currently in effect, derived from the absolute row height the renderer uses. */
+function tickMult() {
+  const m = Math.round(cfg('chart.tickSize') / exchangeTick());
+  return m > 0 ? m : 1;
+}
+
+/**
+ * Apply a multiplier. Returns the multiplier ACTUALLY applied, which can be larger than asked:
+ * a row cannot be finer than the finest grid stored for the symbol, and silently drawing a
+ * coarser row than the label claims is the one outcome worth avoiding.
+ */
+function setTickMult(mult) {
+  const want = mult * exchangeTick();
   const finest = S.finestTick;
-  if (finest > 0) t = Math.max(finest, Math.round(t / finest) * finest);
-  t = +t.toFixed(6);
-  if (t === cfg('chart.tickSize')) return;
+  let t = want;
+  if (finest > 0) t = Math.max(finest, Math.round(want / finest) * finest);
+  t = +t.toFixed(8);
+  if (t === cfg('chart.tickSize')) return Math.round(t / exchangeTick());
   setV(S.settings, 'chart.tickSize', t);
   saveSettings(S.settings);
   S.autofit = true;
   loadBars();
+  return Math.round(t / exchangeTick());
 }
 
 const bumpTick = (d) => {
-  const cur = cfg('chart.tickSize');
-  let i = TICK_LADDER.findIndex((v) => v >= cur - 1e-9);
-  if (i < 0) i = TICK_LADDER.length - 1;
-  if (d > 0) i = Math.min(TICK_LADDER.length - 1, TICK_LADDER[i] <= cur + 1e-9 ? i + 1 : i);
+  const cur = tickMult();
+  let i = TICK_MULTS.findIndex((v) => v >= cur - 1e-9);
+  if (i < 0) i = TICK_MULTS.length - 1;
+  if (d > 0) i = Math.min(TICK_MULTS.length - 1, TICK_MULTS[i] <= cur + 1e-9 ? i + 1 : i);
   else i = Math.max(0, i - 1);
-  setTick(TICK_LADDER[i]);
+  setTickMult(TICK_MULTS[i]);
 };
 $('tickUp').addEventListener('click', () => bumpTick(1));
 $('tickDown').addEventListener('click', () => bumpTick(-1));

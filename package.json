@@ -21,10 +21,11 @@
     "catalogue": "tsx src/cli/catalogue.ts",
     "audit:settings": "node tools/audit-settings.mjs",
     "verify:render": "node tools/verify-render.mjs",
-    "check": "npm run typecheck && npm run audit:settings && npm run verify:render && npm run verify:panels",
+    "check": "npm run typecheck && npm run audit:settings && npm run verify:imports && npm run verify:tick && npm run verify:render",
     "verify:api": "node tools/verify-api.mjs",
     "verify:imports": "node tools/verify-imports.mjs",
-    "verify:panels": "node tools/smoke/all.mjs"
+    "verify:panels": "node tools/smoke/all.mjs",
+    "verify:tick": "node tools/verify-tick.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

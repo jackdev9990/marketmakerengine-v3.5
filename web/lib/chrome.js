@@ -28,6 +28,7 @@ export const RAIL = [
   { id: 'npoc', label: 'nPOC', path: 'va.showNakedPoc', group: 'va', title: 'Naked POC' },
   { id: 'sib', label: 'SIB', path: 'va.showStackedImbalances', group: 'va', title: 'Stacked imbalances' },
   { id: 'tpo', label: 'TPO', path: 'tpo.show', group: 'tpo', title: 'Time price opportunity' },
+  { id: 'liq', label: 'Liq', path: 'liq.show', group: 'liq', title: 'Liquidity heatmap (Hyperliquid)' },
   { id: 'grid', label: 'Grid', path: 'grid.showXGrid', group: 'grid', title: 'Grid' },
 ];
 
@@ -51,6 +52,7 @@ export const MENUS = {
     { label: 'TPO…', dialog: 'tpo' },
     { label: 'Auto-Markers…', dialog: 'markers' },
     { label: 'Tape…', dialog: 'tape' },
+    { label: 'Liquidity heatmap…', dialog: 'liq' },
     { label: 'Grid, cursor, scale…', dialog: 'grid' },
     { label: 'Data source…', dialog: 'data' },
   ],

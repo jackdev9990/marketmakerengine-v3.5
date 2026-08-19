@@ -84,6 +84,7 @@ export function showContextMenu(at, api) {
   toggle('Show TPO', 'tpo.show');
   toggle('Show markers', 'markers.show');
   toggle('Show tape', 'tape.show');
+  toggle('Show liquidity heatmap', 'liq.show');
   toggle('Auto Price scale', 'grid.autoPriceScale');
   toggle('Lock to last', 'grid.lockToLast');
   toggle('Center Lock to last', 'grid.centerLockToLast');

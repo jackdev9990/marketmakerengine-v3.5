@@ -407,6 +407,9 @@ input[type="number"] { font-variant-numeric: tabular-nums; font-family: var(--mo
   padding: 0 2px;
 }
 
+/* A clamped tick is drawing a coarser row than the number claims, so the number says so. */
+.val.clamped { color: #d0a05a; }
+
 .meta { color: var(--ink-faint); font-size: var(--t-sm); flex: 0 0 auto; }
 .live.on {
   color: var(--buy-hi);

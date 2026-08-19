@@ -353,6 +353,9 @@ export function defaults() {
           'Needs raw per-fill data at query time; the stored grid is already aggregated'),
         syntheticMode: pick('Synthetic volume mode', 'Volume / Price',
           ['Volume * Price', 'Volume / Price', 'Volume * Contract', 'Volume * Contract * Price']),
+        exchangeTick: num('Instrument tick size', 0.1, 0.00000001, 1000, 0.00000001,
+          'The venue\'s own price increment. Cluster rows are this multiplied by the Tick control, '
+          + 'which is what "Tick * 20" means: 20 x 0.1 = 2.00 per row.'),
         contractSize: num('1 contract equals', 1, 0.0000001, 1e6, 1),
         overrideTickSize: dis('Override exchange tick size', false,
           'Needs a re-grid on the server: the tick is baked into the stored cells'),
