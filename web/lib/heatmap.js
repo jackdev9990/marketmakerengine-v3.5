@@ -161,24 +161,31 @@ export function render(ctx, g) {
     const ringEnd = Math.min(ringStart + snapsPerCol, ring.length);
     if (ringStart >= ring.length) break;
 
-    // aggregate: max bid and max ask per price bin across this column's snapshots
+    /* Aggregate: max bid and max ask per price bin across this column's snapshots.
+     *
+     * Each entry remembers the width its snapshot was binned at. The server bins no finer than
+     * the book actually is, so that width varies with how coarse the book was at the time, and a
+     * column can hold snapshots from either side of a change. Drawing them all at the CONFIGURED
+     * width is what produced thin lines with gaps between them. */
     const agg = new Map();
     for (let j = ringStart; j < ringEnd; j++) {
       const s = ring[j];
       if (!s || !s.bins) continue;
+      const sStep = s.step > 0 ? s.step : step;
       for (const b of s.bins) {
         let e = agg.get(b[0]);
-        if (!e) { e = [0, 0]; agg.set(b[0], e); }
+        if (!e) { e = [0, 0, sStep]; agg.set(b[0], e); }
         if (b[1] > e[0]) e[0] = b[1];
         if (b[2] > e[1]) e[1] = b[2];
+        if (sStep > e[2]) e[2] = sStep;
       }
     }
 
     const x = i * colW;
     const w = colW + 0.5;
 
-    for (const [px, bid, ask] of agg) {
-      if (px + step < priceLo || px > priceHi) continue;
+    for (const [px, [bid, ask, binStep]] of agg) {
+      if (px + binStep < priceLo || px > priceHi) continue;
       const val = Math.max(bid, ask);
       if (val <= 0) continue;
 
@@ -186,7 +193,7 @@ export function render(ctx, g) {
       const intensity = Math.log(1 + val) / logMax;
       const isBid = bid >= ask;
 
-      const yTop = yOf(px + step);
+      const yTop = yOf(px + binStep);
       const yBot = yOf(px);
       const h = Math.max(1, yBot - yTop);
 
@@ -254,4 +261,21 @@ export function status() {
     snapshots: state.ring.length,
     lastMid: state.lastMid,
   };
+}
+
+/* A seam for the render check. The ring normally arrives over an EventSource, and the thing worth
+ * testing is the RENDERER - the colour a size maps to, the height a bin is drawn at - not the
+ * transport. Named so it cannot be mistaken for part of the interface. */
+export function __setRingForTest(snaps, liq) {
+  state.ring = snaps || [];
+  state.on = true;
+  state.coin = 'BTC';
+  /* Match the key sync() will compute for these options, so the next render treats the stream as
+     already established and does not tear the seeded ring down before drawing it. */
+  state.q = liq
+    ? `coin=BTC&step=${liq.step}&range=${liq.rangePct}&on=true`
+    : 'test';
+  state.step = liq ? liq.step : 10;
+  state.rangePct = liq ? liq.rangePct : 0.01;
+  state.connected = true;
 }

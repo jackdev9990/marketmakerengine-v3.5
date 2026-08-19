@@ -47,6 +47,10 @@ export interface LiqSnap {
   ts: number;
   mid: number;
   bins: LiqBin[];
+  /* The width these bins were ACTUALLY binned at, which is not always the width that was asked
+   * for. The client draws each cell this tall; assuming the requested width is what drew the map
+   * as a row of thin slivers with empty gaps between them. */
+  step: number;
 }
 
 export interface BookOpts {
@@ -105,7 +109,11 @@ async function pollOnce(p: Poller): Promise<void> {
        each rebins the same raw snapshot for itself, so fetching at a narrow range would starve a
        wide one - it cannot rebin depth that was never returned. Widest costs nothing extra: the
        response is twenty levels per side either way. */
-    const widest = Math.max(0.002, ...[...p.listeners].map((e) => e.opts.rangePct || 0.02));
+    /* Clamped at ten percent. Twenty levels spread over more than that are so coarse the map
+       stops meaning anything, and because ONE poll serves every listener, a single subscriber
+       asking for an absurd range would coarsen the book for all of them. */
+    const widest = Math.min(0.10,
+      Math.max(0.002, ...[...p.listeners].map((e) => e.opts.rangePct || 0.02)));
     const snap = await fetchBook(p.coin, widest);
     if (!snap) return;
     p.raw.push(snap);
@@ -183,9 +191,24 @@ async function fetchBook(coin: string, rangePct = 0.02): Promise<RawSnap | null>
 function binRaw(s: RawSnap, step: number, rangePct: number): LiqSnap {
   const lo = s.mid * (1 - rangePct);
   const hi = s.mid * (1 + rangePct);
+
+  /* Never bin FINER than the book actually is.
+   *
+   * Hyperliquid returns twenty levels per side at a bucketing chosen by nSigFigs, and the poller
+   * fetches at the widest range any listener wants - so a listener asking for ten-dollar bins can
+   * be handed a book whose levels are a hundred dollars apart. Binning that at ten dollars puts
+   * each level alone in one bin and leaves nine empty ones between, and since the client draws
+   * every cell one bin tall, the heatmap came out as isolated thin lines with gaps - unreadable,
+   * and reported as "just a red line".
+   *
+   * The floor is the book's own level spacing. Ten-dollar bins over a hundred-dollar book is not
+   * more resolution, it is the same information drawn with nine tenths of it missing. */
+  const spacing = levelSpacing(s);
+  const effective = Math.max(step, spacing);
+
   const m = new Map<number, [number, number]>();
   for (const [px, sz] of s.bids) {
-    const b = Math.floor(px / step) * step;
+    const b = Math.floor(px / effective) * effective;
     if (b < lo || b > hi) continue;
     let e = m.get(b);
     if (!e) {
@@ -195,7 +218,7 @@ function binRaw(s: RawSnap, step: number, rangePct: number): LiqSnap {
     e[0] += sz;
   }
   for (const [px, sz] of s.asks) {
-    const b = Math.floor(px / step) * step;
+    const b = Math.floor(px / effective) * effective;
     if (b < lo || b > hi) continue;
     let e = m.get(b);
     if (!e) {
@@ -207,7 +230,23 @@ function binRaw(s: RawSnap, step: number, rangePct: number): LiqSnap {
   const bins: LiqBin[] = [...m.entries()]
     .sort((a, b) => a[0] - b[0])
     .map(([px, e]) => [px, e[0], e[1]]);
-  return { ts: s.ts, mid: s.mid, bins };
+  return { ts: s.ts, mid: s.mid, bins, step: effective };
+}
+
+/* The median gap between adjacent levels on one side. Median rather than minimum, because a book
+ * routinely has two levels inside one bucket and the minimum would report that accident as the
+ * resolution of the whole book. */
+function levelSpacing(s: RawSnap): number {
+  const gaps: number[] = [];
+  for (const side of [s.bids, s.asks]) {
+    for (let i = 1; i < side.length; i++) {
+      const g = Math.abs(side[i]![0] - side[i - 1]![0]);
+      if (g > 0) gaps.push(g);
+    }
+  }
+  if (!gaps.length) return 0;
+  gaps.sort((a, b) => a - b);
+  return gaps[Math.floor(gaps.length / 2)]!;
 }
 
 export function liqStatus() {
