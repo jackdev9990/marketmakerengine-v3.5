@@ -772,3 +772,43 @@ input.txt:focus { border-color: #4a4a52; outline: none; }
   .ctl, .btn, .toggles button, .rail button { min-height: 28px; }
   .win-btn { width: 38px; height: 34px; }
 }
+
+/* ------------------------------------------------------------- tab strip */
+
+.tabstrip { display: flex; align-items: stretch; min-width: 0; }
+.tabstrip .tabs { flex: 1 1 auto; min-width: 0; }
+.tabstrip[hidden] { display: none; }
+
+.tabs-hide {
+  flex: 0 0 auto;
+  width: 24px;
+  border: 0;
+  border-left: 1px solid var(--line);
+  background: #090d12;
+  color: var(--ink-faint);
+  font-size: 8px;
+  cursor: pointer;
+}
+.tabs-hide:hover { color: var(--ink); background: var(--panel); }
+
+/* The reveal handle. Deliberately tiny and always present: a control that hides itself with no
+   way back is a trap, and a full-width bar to un-hide something defeats the point of hiding it. */
+.tabs-show {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 5;
+  width: 26px;
+  height: 11px;
+  border: 0;
+  border-bottom-left-radius: var(--r);
+  background: #090d12;
+  color: var(--ink-faint);
+  font-size: 7px;
+  line-height: 1;
+  cursor: pointer;
+}
+.tabs-show:hover { color: var(--ink); }
+.tabs-show[hidden] { display: none; }
+
+body.panel { position: relative; }

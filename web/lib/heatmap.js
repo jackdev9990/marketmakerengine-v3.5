@@ -100,19 +100,37 @@ function ringMax(ring) {
   return m || 1;
 }
 
+/* ---- thermal colour gradients: solid RGB computed from intensity, NOT alpha ----
+ * This is the key visual difference from the old renderer. Instead of globalAlpha = opacity * size
+ * (which made small orders invisible at 0.6% alpha), the COLOR itself encodes the size through a
+ * thermal gradient (dark → bright), and every cell is painted as a SOLID block. Bids lean green,
+ * asks lean red, so you see support/resistance walls at a glance. */
+const BID_STOPS = [
+  [0.00, 10, 14, 20], [0.15, 15, 40, 35], [0.30, 20, 70, 55], [0.50, 25, 120, 90],
+  [0.70, 35, 180, 130], [0.85, 47, 211, 155], [1.00, 90, 255, 195],
+];
+const ASK_STOPS = [
+  [0.00, 10, 14, 20], [0.15, 40, 20, 20], [0.30, 70, 30, 30], [0.50, 120, 45, 40],
+  [0.70, 180, 60, 55], [0.85, 242, 99, 92], [1.00, 255, 140, 130],
+];
+function heat(t, stops) {
+  t = Math.max(0, Math.min(1, t));
+  for (let i = 1; i < stops.length; i++) {
+    if (t <= stops[i][0]) {
+      const a = stops[i - 1], b = stops[i];
+      const f = (t - a[0]) / (b[0] - a[0] || 1);
+      return `rgb(${Math.round(a[1] + (b[1] - a[1]) * f)},${Math.round(a[2] + (b[2] - a[2]) * f)},${Math.round(a[3] + (b[3] - a[3]) * f)})`;
+    }
+  }
+  return `rgb(${stops[stops.length-1][1]},${stops[stops.length-1][2]},${stops[stops.length-1][3]})`;
+}
+
 /**
- * Paint the liquidity heatmap as a full price x time grid, behind the candles.
- *
- * Design choices that make it READABLE rather than just "technically present":
- *  - AGGREGATE the ring into 30-40 wide columns that fill the full chart width, instead of 300
- *    2px streaks. Each column takes the MAX bid/ask per price bin across its snapshot window,
- *    so persistent walls stay bright.
- *  - LOG-SCALE intensity: log(1+size)/log(1+gMax). A single big wall no longer drowns out
- *    everything else; small resting orders are still visible.
- *  - MINIMUM ALPHA floor of 0.12: even small orders show as a faint band, so the grid always
- *    has visible structure instead of being mostly invisible.
- *  - MID-PRICE LINE: dashed horizontal so you can see where price sits relative to the walls.
- *  - LEGEND with actual size values at 4 points on the scale.
+ * Paint the liquidity heatmap as a full price x time grid with SOLID thermal colours.
+ * Each cell is a solid block of colour from a gradient (dark → bright), not a transparent wash.
+ * Bids are green, asks are red, brightness = resting order size (log-scaled so the big wall does
+ * not drown out everything else). Painted behind the candles so the footprint stays readable on
+ * top, and the heat shows through the bar gaps.
  */
 export function render(ctx, g) {
   const liq = g.liq || { show: false };
@@ -125,11 +143,10 @@ export function render(ctx, g) {
 
   const { plotW, barsW, priceH, yOf, priceLo, priceHi } = g;
   const step = liq.step;
-  const opacity = liq.opacity;
   const gMax = ringMax(ring);
   const logMax = Math.log(1 + gMax);
 
-  /* ---- aggregate the ring into N wide columns that fill the full bars area ---- */
+  // aggregate the ring into 36 wide columns that fill the full bars area
   const nCols = Math.min(36, ring.length);
   const colW = barsW / nCols;
   const snapsPerCol = Math.max(1, Math.ceil(ring.length / nCols));
@@ -165,34 +182,33 @@ export function render(ctx, g) {
       const val = Math.max(bid, ask);
       if (val <= 0) continue;
 
-      // log-scale intensity with a minimum visibility floor
+      // log-scale intensity → solid thermal colour (NOT alpha). Every cell is a visible block.
       const intensity = Math.log(1 + val) / logMax;
-      const alpha = Math.max(0.12, opacity * intensity);
+      const isBid = bid >= ask;
 
       const yTop = yOf(px + step);
       const yBot = yOf(px);
       const h = Math.max(1, yBot - yTop);
 
-      ctx.globalAlpha = alpha;
-      ctx.fillStyle = bid >= ask ? PALETTE.buy : PALETTE.sell;
+      ctx.globalAlpha = liq.opacity; // user's opacity preference; colour already encodes intensity
+      ctx.fillStyle = heat(intensity, isBid ? BID_STOPS : ASK_STOPS);
       ctx.fillRect(x, yTop, w, h);
     }
   }
   ctx.globalAlpha = 1;
 
-  /* ---- mid-price line: dashed, so you can see where price sits relative to the walls ---- */
+  // mid-price line: dashed, so you can see where price sits relative to the walls
   const mid = latest.mid;
   if (Number.isFinite(mid) && mid >= priceLo && mid <= priceHi) {
     const my = Math.round(yOf(mid)) + 0.5;
     ctx.setLineDash([4, 4]);
-    ctx.strokeStyle = PALETTE.inkDim;
+    ctx.strokeStyle = 'rgba(215,222,232,0.5)';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(0, my);
     ctx.lineTo(barsW, my);
     ctx.stroke();
     ctx.setLineDash([]);
-    // mid label
     ctx.font = `9px ${PALETTE.mono}`;
     ctx.textAlign = 'left';
     ctx.fillStyle = PALETTE.inkDim;
@@ -201,22 +217,21 @@ export function render(ctx, g) {
 
   ctx.restore();
 
-  /* ---- legend: colour-scale bar on the left with real size values ---- */
-  const lw = 6;
+  // legend: thermal colour-scale bar on the left with real size values
+  const lw = 8;
   const lx = 3;
-  const ly = 14;
-  const lh = priceH - 30;
-  const grad = ctx.createLinearGradient(0, ly + lh, 0, ly);
-  grad.addColorStop(0, 'rgba(0,0,0,0)');
-  grad.addColorStop(0.5, PALETTE.buy);
-  grad.addColorStop(1, PALETTE.buyHi);
-  ctx.fillStyle = grad;
+  const ly = 16;
+  const lh = priceH - 34;
+  const lg = ctx.createLinearGradient(0, ly + lh, 0, ly);
+  for (let k = 0; k <= 10; k++) {
+    const t = k / 10;
+    lg.addColorStop(1 - t, heat(t, BID_STOPS));
+  }
+  ctx.fillStyle = lg;
   ctx.fillRect(lx, ly, lw, lh);
   ctx.strokeStyle = PALETTE.line;
   ctx.lineWidth = 1;
   ctx.strokeRect(lx + 0.5, ly - 0.5, lw, lh + 1);
-
-  // 4 size labels along the scale
   ctx.font = `8px ${PALETTE.mono}`;
   ctx.textAlign = 'left';
   ctx.fillStyle = PALETTE.inkFaint;
@@ -226,11 +241,9 @@ export function render(ctx, g) {
     ctx.fillText(short(ticks[k]), lx + lw + 3, ty + 3);
   }
 
-  /* ---- bottom info bar ---- */
   ctx.font = `9px ${PALETTE.mono}`;
-  ctx.textAlign = 'left';
   ctx.fillStyle = PALETTE.inkFaint;
-  ctx.fillText(`HL ${state.coin} liq  ${step}$/bin  ${ring.length} snaps  ${nCols} cols`, 12, priceH - 5);
+  ctx.fillText(`HL ${state.coin}  ${step}$/bin  ${ring.length} snaps  ${nCols} cols`, 14, priceH - 5);
 }
 
 export function status() {

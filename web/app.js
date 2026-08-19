@@ -20,6 +20,7 @@ import { drawDBars, drawOi, drawNlNs, drawFpbs } from './lib/panes.js';
 import * as Tools from './lib/tools.js';
 import * as DrawBar from './lib/drawing-bar.js';
 import * as Replay from './lib/replay.js';
+import { detect as detectPatterns } from './lib/patterns.js';
 import { openTemplates } from './lib/templates.js';
 import { openObjectTree, refreshObjectTree } from './lib/object-tree.js';
 import { openDrawingDialog } from './lib/drawing-dialog.js';
@@ -1098,7 +1099,7 @@ function draw() {
   drawBigTradePanels(true, geomBase, barsW);
 
   /* ---- clusters, POC, text, candles ---- */
-  const basisFor = shadeBasis(bars, cfg('chart.barWidthMode'), cfg('chart.barWidthSensitivity') * 1e5);
+  const basisFor = shadeBasis(bars, cfg('chart.barWidthMode'), cfg('chart.barWidthSensitivity') * 1e5, cfg('cluster.adaptiveMemory'));
   const dense = cfg('chart.fastMode') && bw < cfg('chart.fastModeRatio');
   const cellH = (tick / (S.vp.priceHi - S.vp.priceLo)) * L.price.h;
   const cc = {
@@ -1113,6 +1114,22 @@ function draw() {
     pocBorderWidth: cfg('va.pocBorderWidth'),
     pocBorderFullSpan: cfg('va.pocBorderFullSpan'),
     showImbalanceBoxes: cfg('va.showImbalanceBoxes'),
+    calcMode: cfg('cluster.calcMode'),
+    tintSteps: cfg('cluster.tintSteps'),
+    tintStop: cfg('cluster.tintStopPct'),
+    fadeToOpacity: cfg('cluster.fadeToOpacity'),
+    colorLow: cfg('cluster.colorLow'),
+    colorHighNeg: cfg('cluster.colorHighNeg'),
+    colorHighPos: cfg('cluster.colorHighPos'),
+    filterEnable: cfg('cluster.filterEnable'),
+    filterBy: cfg('cluster.filterBy'),
+    filterThreshold: cfg('cluster.filterThreshold'),
+    filterColorVolume: cfg('cluster.filterColorVolume'),
+    filterColorNeg: cfg('cluster.filterColorNeg'),
+    filterColorPos: cfg('cluster.filterColorPos'),
+    overrideTextColor: cfg('cluster.overrideTextColor'),
+    clusterTextColor: cfg('cluster.textColor'),
+    removeMargin: cfg('cluster.removeMargin'),
     directionCandleThick: cfg('chart.directionCandleThick'),
     tintSteps: cfg('fpbs.colorGradeSteps'),
     tintStop: cfg('fpbs.colorGradeStopPct'),
@@ -1423,6 +1440,73 @@ function draw() {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(text, barsW / 2, L.price.h / 2);
+    ctx.restore();
+  }
+
+  /* OFA: readings taken off the footprint itself. Drawn over the clusters they describe and
+   * under the drawings, since a hand-drawn level should never be hidden by a computed one. */
+  if (cfg('ofa.showAbsorption') || cfg('ofa.showIcebergs') || cfg('ofa.showExhaustion')) {
+    const found = detectPatterns(view.bars, {
+      showAbsorption: cfg('ofa.showAbsorption'),
+      showIcebergs: cfg('ofa.showIcebergs'),
+      showExhaustion: cfg('ofa.showExhaustion'),
+      volumeMultiple: cfg('ofa.volumeMultiple'),
+      sideRatio: cfg('ofa.sideRatio'),
+      icebergMinBars: cfg('ofa.icebergMinBars'),
+      thinFraction: cfg('ofa.thinFraction'),
+      trendBars: cfg('ofa.trendBars'),
+    });
+    const r = cfg('ofa.markSize');
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, barsW, L.price.h);
+    ctx.clip();
+
+    // absorption: a ring at the level, coloured for the side that got absorbed
+    for (const a of found.absorption) {
+      const x = barX(a.index);
+      const y = yOf(a.price + tick / 2);
+      ctx.strokeStyle = a.side === 'buy' ? PALETTE.sellHi : PALETTE.buyHi;
+      ctx.lineWidth = 1.5;
+      ctx.globalAlpha = Math.min(1, 0.45 + a.ratio / 20);
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // iceberg signature: a bracket spanning the bars it held for, at its level
+    ctx.globalAlpha = 0.9;
+    for (const ib of found.icebergs) {
+      const y = Math.round(yOf(ib.price + tick / 2)) + 0.5;
+      const x1 = barX(ib.from) - bw / 2;
+      const x2 = barX(ib.to) + bw / 2;
+      ctx.strokeStyle = PALETTE.cvd;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x1, y);
+      ctx.lineTo(x2, y);
+      ctx.stroke();
+      ctx.font = `9px ${fontStack(cfg('chart.font'))}`;
+      ctx.fillStyle = PALETTE.cvd;
+      ctx.fillText(`ICE ${ib.bars}`, x2 + 3, y + 3);
+    }
+
+    // exhaustion: a small hollow triangle at the extreme that failed to follow through
+    for (const ex of found.exhaustion) {
+      const x = barX(ex.index);
+      const y = yOf(ex.price + tick / 2);
+      const d = ex.side === 'buy' ? -1 : 1;
+      ctx.strokeStyle = PALETTE.inkDim;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(x, y + d * r);
+      ctx.lineTo(x - r * 0.8, y + d * r * 2.1);
+      ctx.lineTo(x + r * 0.8, y + d * r * 2.1);
+      ctx.closePath();
+      ctx.stroke();
+    }
+
+    ctx.globalAlpha = 1;
     ctx.restore();
   }
 
@@ -1776,6 +1860,34 @@ function stopRekt() {
   S.rekt = [];
 }
 
+/* Liquidations already RECORDED for the window on screen.
+ *
+ * Only the live stream was opened, so anything that happened before the page connected was
+ * invisible - reload the tab and the morning's cascade was gone. The recorder has been writing to
+ * disk all along; nothing was reading it back.
+ *
+ * There is no archive to fall back on: Bybit publishes liquidations over the socket and nowhere
+ * else, so history exists only from the day the recorder first ran. An empty result for an older
+ * day is therefore honest rather than a failure, and is not reported as one.
+ */
+async function loadRektHistory() {
+  if (!cfg('rekt.show') || S.venue !== 'bybit' || !S.bars.length) return;
+  const from = addDays(S.date, -(S.windowBack - 1));
+  const q = new URLSearchParams({ symbol: S.symbol, venue: S.venue, from, to: S.date });
+  const r = await fetch('/api/rekt/history?' + q).then((x) => x.json()).catch(() => null);
+  if (!r || !Array.isArray(r.rekt) || !r.rekt.length) return;
+
+  /* Merge rather than replace: the live stream may already have delivered prints the recorder
+   * also wrote, and the seed it sends on connect overlaps the tail of the file. Keyed on time,
+   * price and side, since a liquidation has no id of its own. */
+  const key = (x) => `${x.ts}|${x.price}|${x.side}|${x.size}`;
+  const seen = new Set(S.rekt.map(key));
+  for (const x of r.rekt) if (!seen.has(key(x))) S.rekt.push(x);
+  S.rekt.sort((a, b) => a.ts - b.ts);
+  if (S.rekt.length > 5000) S.rekt.splice(0, S.rekt.length - 5000);
+  schedule();
+}
+
 function startRekt() {
   stopRekt();
   if (!cfg('rekt.show') || S.venue !== 'bybit') return;
@@ -1789,9 +1901,10 @@ function startRekt() {
     }
     if (!Array.isArray(batch)) return;
     S.rekt.push(...batch);
-    if (S.rekt.length > 2000) S.rekt.splice(0, S.rekt.length - 2000);
+    if (S.rekt.length > 5000) S.rekt.splice(0, S.rekt.length - 5000);
     schedule();
   };
+  loadRektHistory();
 }
 
 /* ---- live order book, for CPR's Live DOM period ---- */
@@ -2670,6 +2783,28 @@ if (PANEL) {
 
 tabToState();
 paintTabs();
+/* Hiding the tab strip is a workspace preference, so it persists and is restored on load. It
+ * leaves a thin reveal handle behind rather than vanishing entirely - a control that hides itself
+ * with no way back is a trap. */
+const TABS_HIDDEN_KEY = 'orderflow.tabsHidden.v1';
+
+function applyTabsHidden(hidden) {
+  const strip = $('tabstrip');
+  const show = $('showTabs');
+  if (strip) strip.hidden = hidden;
+  if (show) show.hidden = !hidden;
+  try {
+    localStorage.setItem(TABS_HIDDEN_KEY, hidden ? '1' : '0');
+  } catch {
+    /* private mode: the preference lasts the session */
+  }
+  schedule();
+}
+
+if ($('hideTabs')) $('hideTabs').addEventListener('click', () => applyTabsHidden(true));
+if ($('showTabs')) $('showTabs').addEventListener('click', () => applyTabsHidden(false));
+applyTabsHidden(localStorage.getItem(TABS_HIDDEN_KEY) === '1');
+
 wireMenuBar(chromeApi);
 paintChrome();
 /* A thrown error used to leave the chart on "loading" with no explanation, which is the worst

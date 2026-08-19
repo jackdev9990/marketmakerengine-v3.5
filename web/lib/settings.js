@@ -348,6 +348,27 @@ export function defaults() {
       },
     },
 
+    ofa: {
+      title: 'OFA (Order Flow Analyzer)',
+      fields: {
+        showAbsorption: bool('Show absorption', false,
+          'Heavy one-sided aggression into a level that fails to move price through it'),
+        showIcebergs: bool('Show iceberg signatures', false,
+          'A level that keeps absorbing across consecutive bars. Named a signature because a true '
+          + 'iceberg is a book phenomenon and the book is not in evidence here'),
+        showExhaustion: bool('Show exhaustion', false,
+          'An extreme printed on unusually thin volume after a run in that direction'),
+        volumeMultiple: num('Absorption: volume vs typical level', 3, 1.2, 50, 0.1,
+          'How many times the bar\'s median level a cell must trade to count as heavy'),
+        sideRatio: num('Absorption: one-sidedness', 2.5, 1.1, 50, 0.1,
+          'How far ask must exceed bid, or bid exceed ask, at that level'),
+        icebergMinBars: num('Iceberg: consecutive bars', 3, 2, 50, 1),
+        thinFraction: num('Exhaustion: thin vs typical level', 0.35, 0.02, 1, 0.01),
+        trendBars: num('Exhaustion: bars of run required', 3, 2, 50, 1),
+        markSize: num('Marker size', 7, 3, 30, 1),
+      },
+    },
+
     grid: {
       title: 'Grid, cursor, scale',
       fields: {

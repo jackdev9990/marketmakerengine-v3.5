@@ -710,6 +710,54 @@ function cplGroup() {
   };
 }
 
+/* ================================================================== CLUSTER */
+
+export const CLUSTER_CALC_MODES = ['Volume based', 'Delta based'];
+export const CLUSTER_FILTER_BY = ['Volume', 'Delta', 'Trades'];
+
+/**
+ * The cluster page.
+ *
+ * Two ideas here are worth naming because the words are not obvious. CALCULATION MODE decides what
+ * a cell's shade means - how much traded there, or how one-sided it was. And the FILTER is not a
+ * hide switch: it re-colours the cells that clear a threshold so the size that matters separates
+ * itself from the noise, which is the whole reason to look at a footprint rather than a candle.
+ */
+function clusterGroup() {
+  return {
+    cluster: {
+      title: 'Cluster',
+      fields: {
+        calcMode: pick('Calculation mode', 'Volume based', CLUSTER_CALC_MODES,
+          'Volume based shades a cell by how much traded there; Delta based shades it by how ' +
+          'one-sided that trade was.'),
+        adaptiveMemory: num('Adaptive memory (candles back)', 50, 1, 1000, 5,
+          'How many bars the adaptive scale looks back over. Short memory makes a quiet stretch ' +
+          'look busy; long memory makes a busy one look flat.'),
+        tintSteps: num('Delta tint steps', 20, 2, 100, 1,
+          'Quantises the shade into bands. Continuous shading reads as a gradient; bands read as ' +
+          'levels, which is easier to compare across bars.'),
+        tintStopPct: num('Delta tint stop %', 95, 10, 100, 1),
+        fadeToOpacity: bool('Fade to opacity', true,
+          'On, weight is carried by transparency. Off, it is carried by the colour itself.'),
+        colorLow: color('Delta cluster color Low', '#e8e8e8'),
+        colorHighNeg: color('Delta cluster color High-', '#ef4444'),
+        colorHighPos: color('Delta cluster color High+', '#22c55e'),
+        filterEnable: bool('Enable Cluster Filter', false),
+        filterBy: pick('Filter By', 'Volume', CLUSTER_FILTER_BY),
+        filterThreshold: num('Filter Threshold (USD)', 500, 0, 1e9, 100),
+        filterColorVolume: color('Filter color: Volume', '#3f74ee'),
+        filterColorNeg: color('Filter color: Delta -', '#ef4444'),
+        filterColorPos: color('Filter color: Delta +', '#22c55e'),
+        overrideTextColor: bool('Override Cluster Text color', false),
+        textColor: color('Cluster text color', C.ink),
+        removeMargin: bool('Remove cluster margin', false,
+          'Off leaves a hairline between rows so they read as separate levels.'),
+      },
+    },
+  };
+}
+
 /* ============================================================== APPEARANCE */
 
 /**
@@ -738,7 +786,7 @@ function appearanceGroup() {
 
 /** Everything this half owns, ready to spread into the settings tree. */
 export function exoGroups() {
-  return { ...tpoGroups(), ...markerGroups(), ...bigTradeGroups(), ...cprGroups(), ...cplGroup(), ...appearanceGroup() };
+  return { ...tpoGroups(), ...markerGroups(), ...bigTradeGroups(), ...cprGroups(), ...cplGroup(), ...clusterGroup(), ...appearanceGroup() };
 }
 
 /* ============================================================ dialog layout */

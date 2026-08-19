@@ -123,14 +123,18 @@ export const full = (n, d = 0) =>
 /* ------------------------------------------------------------------ shading
  * Exo documents three shade calculations. `Adaptive` normalises against surrounding candles,
  * `Current rotation` against the candle itself, `Fixed volume` against a user number. */
-export function shadeBasis(bars, mode, fixedVolume) {
+export function shadeBasis(bars, mode, fixedVolume, memory = 0) {
   if (mode === 'Fixed volume' && fixedVolume > 0) return () => fixedVolume;
   if (mode === 'Current rotation') {
     return (bar) => bar.cells.reduce((m, c) => Math.max(m, c.bidVol + c.askVol), 1);
   }
-  // Adaptive: one basis across the visible window
+  /* Adaptive: one basis over the last `memory` bars rather than the whole window. The lookback
+     matters more than it sounds - a short memory makes a quiet stretch look busy and a long one
+     flattens a busy stretch, because every cell is shaded relative to whatever the loudest cell
+     in that window was. */
+  const window = memory > 0 ? bars.slice(-memory) : bars;
   let max = 1;
-  for (const b of bars) for (const c of b.cells) max = Math.max(max, c.bidVol + c.askVol);
+  for (const b of window) for (const c of b.cells) max = Math.max(max, c.bidVol + c.askVol);
   return () => max;
 }
 
@@ -150,6 +154,26 @@ function tint(t, steps, stopPct) {
 /* Mix a colour most of the way to the ink, cached because it runs per cell per frame. A footprint
  * reads as an object when its fills are washes and its landmarks are saturated; the reverse - full
  * strength everywhere - is what makes one look cheap. */
+/* Low-to-high ramp with the same quantisation the alpha tint uses, so "20 steps" means the same
+ * thing whether weight is carried by transparency or by colour. Low is a single neutral; the two
+ * high ends are the sides, which is why there are three stops and not two. */
+export function rampColor(t, steps, stopPct, cfg, delta) {
+  const low = cfg.colorLow ?? '#e8e8e8';
+  const high = (delta >= 0 ? cfg.colorHighPos : cfg.colorHighNeg)
+    ?? (delta >= 0 ? PALETTE.buy : PALETTE.sell);
+  const capped = Math.max(0, Math.min(1, t)) * ((stopPct ?? 90) / 100);
+  const q = steps > 1 ? Math.round(capped * (steps - 1)) / (steps - 1) : capped;
+  const hex = (v) => {
+    const h = String(v).replace('#', '');
+    const n = parseInt(h.length === 3 ? h.split('').map((ch) => ch + ch).join('') : h, 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  };
+  const [r1, g1, b1] = hex(low);
+  const [r2, g2, b2] = hex(high);
+  const mix = (a, b) => Math.round(a + (b - a) * q);
+  return `rgb(${mix(r1, r2)}, ${mix(g1, g2)}, ${mix(b1, b2)})`;
+}
+
 const washCache = new Map();
 export function washed(hex, amount = 0.72) {
   const key = hex + amount;
@@ -173,6 +197,23 @@ export function drawClusters(ctx, bar, geom, cfg, basisFor) {
   const steps = cfg.tintSteps ?? 20;
   const stop = cfg.tintStop ?? 90;
   const half = w / 2;
+  /* A hairline between rows is what makes them read as separate price levels rather than one
+     block; removing it is a deliberate choice, not the default. */
+  const margin = cfg.removeMargin ? 0 : 0.5;
+  const passes = (c) => {
+    if (!cfg.filterEnable || !cfg.filterThreshold) return true;
+    const v = cfg.filterBy === 'Delta' ? Math.abs(c.delta)
+      : cfg.filterBy === 'Trades' ? (c.trades ?? 0)
+        : c.bidVol + c.askVol;
+    return v >= cfg.filterThreshold;
+  };
+  /* The filter re-COLOURS rather than hides: a cell that clears the threshold separates itself
+     from the noise, and one that does not is still part of the shape you are reading. */
+  const filtered = (c, fallback) => {
+    if (!cfg.filterEnable || !passes(c)) return fallback;
+    if (cfg.filterBy === 'Delta') return c.delta >= 0 ? cfg.filterColorPos : cfg.filterColorNeg;
+    return cfg.filterColorVolume;
+  };
 
   for (let i = 0; i < bar.cells.length; i++) {
     const c = bar.cells[i];
@@ -191,9 +232,9 @@ export function drawClusters(ctx, bar, geom, cfg, basisFor) {
         const aw = (c.askVol / basis) * half;
         ctx.globalAlpha = 0.75 * dim;
         ctx.fillStyle = PALETTE.sell;
-        ctx.fillRect(x + half - bw, yTop, bw, h - 0.5);
+        ctx.fillRect(x + half - bw, yTop, bw, h - margin);
         ctx.fillStyle = PALETTE.buy;
-        ctx.fillRect(x + half, yTop, aw, h - 0.5);
+        ctx.fillRect(x + half, yTop, aw, h - margin);
         break;
       }
       /* one-sided horizontal histograms */
@@ -201,28 +242,33 @@ export function drawClusters(ctx, bar, geom, cfg, basisFor) {
         const bw = (vol / basis) * w;
         ctx.globalAlpha = 0.7 * dim;
         ctx.fillStyle = c.delta >= 0 ? PALETTE.buy : PALETTE.sell;
-        ctx.fillRect(x, yTop, bw, h - 0.5);
+        ctx.fillRect(x, yTop, bw, h - margin);
         break;
       }
       case 'Delta Profile': {
         const bw = (Math.abs(c.delta) / basis) * w;
         ctx.globalAlpha = 0.75 * dim;
         ctx.fillStyle = c.delta >= 0 ? PALETTE.buy : PALETTE.sell;
-        ctx.fillRect(x, yTop, bw, h - 0.5);
+        ctx.fillRect(x, yTop, bw, h - margin);
         break;
       }
       /* full-width shaded cells */
       case 'Volume Cluster': {
-        ctx.globalAlpha = tint(vol / basis, steps, stop) * dim;
-        ctx.fillStyle = PALETTE.inkDim;
-        ctx.fillRect(x, yTop, w, h - 0.5);
+        const t0 = cfg.calcMode === 'Delta based' ? Math.abs(c.delta) / basis : vol / basis;
+        ctx.globalAlpha = (cfg.fadeToOpacity === false ? 1 : tint(t0, steps, stop)) * dim;
+        ctx.fillStyle = filtered(c, cfg.fadeToOpacity === false
+          ? rampColor(t0, steps, stop, cfg, c.delta)
+          : PALETTE.inkDim);
+        ctx.fillRect(x, yTop, w, h - margin);
         break;
       }
       case 'Delta Cluster': {
-        const t = cfg.deltaShadeByDelta ? Math.abs(c.delta) / basis : vol / basis;
-        ctx.globalAlpha = tint(t, steps, stop) * dim;
-        ctx.fillStyle = c.delta >= 0 ? PALETTE.buy : PALETTE.sell;
-        ctx.fillRect(x, yTop, w, h - 0.5);
+        const t = cfg.calcMode === 'Delta based' || cfg.deltaShadeByDelta
+          ? Math.abs(c.delta) / basis
+          : vol / basis;
+        ctx.globalAlpha = (cfg.fadeToOpacity === false ? 1 : tint(t, steps, stop)) * dim;
+        ctx.fillStyle = filtered(c, rampColor(t, steps, stop, cfg, c.delta));
+        ctx.fillRect(x, yTop, w, h - margin);
         break;
       }
       /* ladder: a horizontal bar whose length encodes delta, anchored at the centre */
@@ -247,7 +293,7 @@ export function drawClusters(ctx, bar, geom, cfg, basisFor) {
            strong values for the places that need them - the profile, the statistics strip. */
         ctx.globalAlpha = tint(vol / basis, steps, stop) * 0.9 * dim;
         ctx.fillStyle = washed(c.delta >= 0 ? PALETTE.buy : PALETTE.sell);
-        ctx.fillRect(x, yTop, vw, h - 0.5);
+        ctx.fillRect(x, yTop, vw, h - margin);
         const len = (Math.abs(c.delta) / basis) * half;
         ctx.globalAlpha = 0.9 * dim;
         ctx.fillStyle = c.delta >= 0 ? PALETTE.buy : PALETTE.sell;
@@ -270,6 +316,9 @@ export function isOneSided(mode) {
 /* ------------------------------------------------------------------- text */
 
 export function drawClusterText(ctx, bar, geom, cfg, marks) {
+  /* The cluster page can override the text colour outright. Without it the numbers inherit the
+     imbalance colours, which is right until someone wants the figures readable on every cell. */
+  const textOverride = cfg.overrideTextColor ? cfg.clusterTextColor : null;
   if (cfg.textMode === 'None') return;
   const { x, w, yOf, tick, cellH } = geom;
   // two-sided modes print two numbers per cell and need the room for both
@@ -313,7 +362,7 @@ export function drawClusterText(ctx, bar, geom, cfg, marks) {
       case 'Volume': {
         const txt = fitText(short(c.bidVol + c.askVol), fitsFull);
         if (!txt) break;
-        ctx.fillStyle = PALETTE.ink;
+        ctx.fillStyle = textOverride ?? (PALETTE.ink);
         ctx.textAlign = 'center';
         ctx.fillText(txt, x + w / 2, baseline);
         break;
@@ -321,7 +370,7 @@ export function drawClusterText(ctx, bar, geom, cfg, marks) {
       case 'Delta': {
         const raw = fitText(short(Math.abs(c.delta)), fitsFull);
         if (!raw) break;
-        ctx.fillStyle = c.delta >= 0 ? PALETTE.buyHi : PALETTE.sellHi;
+        ctx.fillStyle = textOverride ?? (c.delta >= 0 ? PALETTE.buyHi : PALETTE.sellHi);
         ctx.textAlign = 'center';
         ctx.fillText((c.delta > 0 ? '+' : c.delta < 0 ? '-' : '') + raw, x + w / 2, baseline);
         break;
@@ -341,10 +390,10 @@ export function drawClusterText(ctx, bar, geom, cfg, marks) {
         const askTxt = fitText(short(c.askVol), fitsHalf);
         // both sides or neither: one-sided text reads as a different value, not as truncation
         if (!bidTxt || !askTxt) break;
-        ctx.fillStyle = sellImb ? PALETTE.imbSell : PALETTE.ink;
+        ctx.fillStyle = textOverride ?? (sellImb ? PALETTE.imbSell : PALETTE.ink);
         ctx.textAlign = 'right';
         ctx.fillText(bidTxt, x + w / 2 - 4, baseline);
-        ctx.fillStyle = buyImb ? PALETTE.imbBuy : PALETTE.ink;
+        ctx.fillStyle = textOverride ?? (buyImb ? PALETTE.imbBuy : PALETTE.ink);
         ctx.textAlign = 'left';
         ctx.fillText(askTxt, x + w / 2 + 4, baseline);
         break;

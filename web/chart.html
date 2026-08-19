@@ -21,7 +21,11 @@
   second chart has to be if it is going to show a different instrument at a different timeframe.
 -->
 
-<nav class="tabs" id="tabs"></nav>
+<div class="tabstrip" id="tabstrip">
+  <nav class="tabs" id="tabs"></nav>
+  <button id="hideTabs" class="tabs-hide" title="Hide tabs">&#9650;</button>
+</div>
+<button id="showTabs" class="tabs-show" title="Show tabs" hidden>&#9660;</button>
 
 <header class="bar">
   <button id="symBtn" class="ctl strong" title="Change symbol">BTCUSD</button>

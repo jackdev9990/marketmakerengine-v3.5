@@ -85,15 +85,28 @@ export const PAGES = {
       'chart.clusterMaxFontSize',
     ] },
 
+    /* Row for row from the reference tool's Cluster page. */
     { id: 'cluster', label: 'Cluster', rows: [
+      { row: ['cluster.overrideTextColor', 'cluster.textColor'], label: 'Override Cluster Text color' },
       'chart.clusterMode',
       'chart.textMode',
+      'cluster.calcMode',
       'chart.barWidthMode',
       'chart.barWidthSensitivity',
-      'fpbs.colorGradeSteps',
-      'fpbs.colorGradeStopPct',
-      { row: ['colors.buy', 'colors.sell'], label: 'Delta cluster colour, sell / buy' },
+      'cluster.adaptiveMemory',
+      'cluster.tintSteps',
+      'cluster.tintStopPct',
+      'cluster.fadeToOpacity',
+      'cluster.colorLow',
+      { row: ['cluster.colorHighNeg', 'cluster.colorHighPos'], label: 'Delta cluster color High-, High+' },
+      'cluster.filterEnable',
+      'cluster.filterBy',
+      'cluster.filterThreshold',
+      { row: ['cluster.filterColorVolume', 'cluster.filterColorNeg', 'cluster.filterColorPos'],
+        label: 'Filter color: Volume, Delta +/-' },
+      { note: 'The filter re-colours the cells that clear the threshold rather than hiding the rest, so size separates itself from noise without losing the shape.' },
       'chart.showZeroClusters',
+      'cluster.removeMargin',
       'chart.scaleClusterByLowerBound',
       { note: 'Scale by lower bound OFF places the cluster base at the middle of the tick; ON places it at the increment base, which is more accurate for wide ticks.' },
     ] },
@@ -172,6 +185,23 @@ export const PAGES = {
       'dbars.cvdType',
       'dbars.fillSides',
       'dbars.fillOpacity',
+    ] },
+
+    { id: 'ofa', label: 'OFA', rows: [
+      { note: 'Readings taken off the footprint itself. These work from aggregated cells rather '
+        + 'than the raw tape, so they can measure how much traded at a level and which side was '
+        + 'aggressive, but not the order-by-order sequence.' },
+      'ofa.showAbsorption',
+      'ofa.volumeMultiple',
+      'ofa.sideRatio',
+      { note: 'Absorption is heavy one-sided aggression into a level where the bar then closes on '
+        + 'the wrong side for the aggressor - someone sold them everything they wanted.' },
+      'ofa.showIcebergs',
+      'ofa.icebergMinBars',
+      'ofa.showExhaustion',
+      'ofa.thinFraction',
+      'ofa.trendBars',
+      'ofa.markSize',
     ] },
 
     { id: 'rekt', label: 'Rekt', rows: [
