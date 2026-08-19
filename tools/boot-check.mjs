@@ -65,7 +65,11 @@ globalThis.devicePixelRatio = 1;
 globalThis.alert = noop;
 globalThis.confirm = () => false;
 globalThis.prompt = () => null;
-globalThis.location = { search: '', hash: '', href: 'http://localhost:8080/', reload: noop };
+/* The query string is part of boot: ?set=... rewrites the settings tree before the first draw, so
+ * a value that only appears through an override is only exercised when one is supplied. Passing a
+ * search string as argv[2] lets the gate boot the app the way a real link does. */
+const search = process.argv[2] || '';
+globalThis.location = { search, hash: '', href: 'http://localhost:8080/' + search, reload: noop };
 globalThis.localStorage = { getItem: () => null, setItem: noop, removeItem: noop };
 globalThis.EventSource = function EventSource() { return { close: noop, addEventListener: noop }; };
 globalThis.fetch = async () => ({ ok: true, json: async () => ({}), text: async () => '' });

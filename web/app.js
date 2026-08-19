@@ -46,6 +46,28 @@ import {
 import * as FB from './lib/fallbacks.js';
 import * as Liq from './lib/heatmap.js';
 
+/* A thrown error used to leave the chart on "loading" with no explanation, which is the worst
+ * possible failure for a tool someone is trying to trust. Surface it where they are already
+ * looking.
+ *
+ * Registered HERE, directly after the imports, rather than at the foot of the file. A throw during
+ * boot happens before the foot of the file ever runs, so the handler that exists to explain a
+ * blank chart was itself never installed for the one failure that produces one - twice this
+ * afternoon a black page carried no message at all because of it. */
+addEventListener('error', (e) => {
+  /* Also into the TAB TITLE. A blank canvas with a healthy-looking toolbar gives a screenshot no
+     way to say what went wrong, and the window title is the one string a capture always carries. */
+  const frame = (e.error?.stack || '').split('\n').slice(1, 3).join(' | ').replace(/https?:\/\/[^/]+\//g, '');
+  document.title = 'ERR ' + String(e.message || e.error).slice(0, 60) + ' @ ' + frame.slice(0, 120);
+  const el = document.getElementById('info');
+  if (el) el.innerHTML = `<span class="neg">error: ${String(e.message || e.error).slice(0, 200)}</span>`;
+});
+addEventListener('unhandledrejection', (e) => {
+  const el = document.getElementById('info');
+  if (el) el.innerHTML = `<span class="neg">error: ${String(e.reason?.message || e.reason).slice(0, 200)}</span>`;
+});
+
+
 /* The richer modules are optional. Where one is missing, or is missing a specific export, the
  * fallback implementation is used - so no control in the settings tree is ever dead. */
 const opt = async (p) => { try { return await import(p); } catch { return null; } };
@@ -850,12 +872,12 @@ function drawLegend(ctx, originX) {
   for (const item of legendItems) {
     const hot = S.legendHover === item.dialog + item.label;
     const w = 17 + ctx.measureText(item.label).width + 6;
-    /* A chip behind the row. Candles, the price line and the VWAP all pass through this corner,
-       and a bare label on top of them is unreadable exactly when the chart is busiest. */
-    ctx.globalAlpha = hot ? 0.95 : 0.72;
+    /* A chip behind the row, fully opaque. Candles, gridlines, the last-price line and the VWAP
+       all pass through this corner. At 72% the residual gridline showed straight through the
+       glyphs and read as a strikethrough - a legend that looks like crossed-out text is worse
+       than no chip at all. */
     ctx.fillStyle = PALETTE.bg;
     ctx.fillRect(originX + 2, y - 8, w, 16);
-    ctx.globalAlpha = 1;
     drawGear(originX + 8, y, 5, hot ? PALETTE.ink : PALETTE.inkFaint);
     ctx.fillStyle = hot ? PALETTE.ink : PALETTE.inkDim;
     ctx.fillText(item.label, originX + 17, y + 4);
@@ -1697,11 +1719,6 @@ function draw() {
 
   drawPaneChrome(L.list, barsW);
 
-  /* The overlay legend is built from ONE table reading the same flags the draw blocks read, so a
-   * row can never advertise an overlay that is off, and an overlay can never be on with no way to
-   * reach its settings. Panes own their gears; these are the overlays that live on the price pane
-   * and would otherwise have no header at all. */
-  drawLegend(ctx, cplW);
   /* The true right edge of the price pane, NOT barsW. barsW stops before the composite profile
    * and the live-edge padding, so passing it parked the strip short of the corner - which is why
    * it never looked bottom-right however many times the offset was adjusted. */
@@ -1874,6 +1891,16 @@ function draw() {
     ctx.globalAlpha = 1;
     ctx.restore();
   }
+
+  /* The overlay legend is built from ONE table reading the same flags the draw blocks read, so a
+     row can never advertise an overlay that is off, and an overlay can never be on with no way to
+     reach its settings. Panes own their gears; these are the overlays that live on the price pane
+     and would otherwise have no header at all.
+
+     It goes LAST. Drawn with the overlays it was painted over by everything that comes
+     after - the last-price line, the marker boxes, the alert lines - and the whole point of the
+     chip behind each row is that the row stays readable whatever is under it. */
+  drawLegend(ctx, cplW);
 
   Alerts.render(ctx, toolGeom, PALETTE, fontStack(cfg('chart.font')));
   Tools.render(ctx, toolGeom);
@@ -2689,12 +2716,28 @@ cv.addEventListener('wheel', (e) => {
   const y = e.clientY - r.top;
   const plotW = cv.clientWidth - axisWidth();
 
-  // shift+wheel pans, the way every desk tool does
-  if (e.shiftKey) {
-    pan(S.vp, S.bars.length, Math.sign(e.deltaY) * Math.max(1, Math.round(S.vp.count / 12)));
-    schedule();
+  /* HORIZONTAL scroll pans. This is the bug behind every "I scroll right and it resets" report.
+   *
+   * A trackpad swipe or a tilt wheel sends deltaX with deltaY at zero. Nothing here read deltaX,
+   * so the gesture fell through to the zoom below, where `e.deltaY > 0` evaluates 0 > 0 as false -
+   * meaning every horizontal scroll event zoomed IN. A single swipe fires dozens of them, so the
+   * chart shot inward and the correcting drag looked like the screen resetting itself. No amount
+   * of fixing what WRITES the viewport could have helped: the gesture was never a pan.
+   *
+   * Direction: content follows the fingers, so swiping left moves forward in time. */
+  const horizontal = Math.abs(e.deltaX) > Math.abs(e.deltaY);
+  if (horizontal || e.shiftKey) {
+    const d = horizontal ? e.deltaX : e.deltaY;
+    if (d) {
+      pan(S.vp, S.bars.length, Math.sign(d) * Math.max(1, Math.round(S.vp.count / 12)));
+      schedule();
+    }
     return;
   }
+
+  /* A wheel event carrying no vertical delta is not a zoom request. Without this, a diagonal
+   * trackpad gesture that momentarily reads zero still zoomed a notch. */
+  if (!e.deltaY) return;
 
   // wheel over the price axis zooms the PRICE scale around the cursor price
   if (x > plotW) {
@@ -3413,21 +3456,7 @@ applyTabsHidden(localStorage.getItem(TABS_HIDDEN_KEY) === '1');
 
 wireMenuBar(chromeApi);
 paintChrome();
-/* A thrown error used to leave the chart on "loading" with no explanation, which is the worst
- * possible failure for a tool someone is trying to trust. Surface it where they are already
- * looking. */
-addEventListener('error', (e) => {
-  /* Also into the TAB TITLE. A blank canvas with a healthy-looking toolbar gives a screenshot no
-     way to say what went wrong, and the window title is the one string a capture always carries. */
-  const frame = (e.error?.stack || '').split('\n').slice(1, 3).join(' | ').replace(/https?:\/\/[^/]+\//g, '');
-  document.title = 'ERR ' + String(e.message || e.error).slice(0, 60) + ' @ ' + frame.slice(0, 120);
-  const el = document.getElementById('info');
-  if (el) el.innerHTML = `<span class="neg">error: ${String(e.message || e.error).slice(0, 200)}</span>`;
-});
-addEventListener('unhandledrejection', (e) => {
-  const el = document.getElementById('info');
-  if (el) el.innerHTML = `<span class="neg">error: ${String(e.reason?.message || e.reason).slice(0, 200)}</span>`;
-});
+
 
 /* ?static=N closes the live connections N seconds after boot, keeping whatever data arrived.
  * Headless capture never reaches network idle while server-sent events are open, so without this

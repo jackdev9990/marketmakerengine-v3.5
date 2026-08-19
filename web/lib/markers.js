@@ -80,12 +80,19 @@ export function drawMarkers(ctx, levels, geom, cfg) {
     const bordered = s.P.labels ? s.P.labelsBordered : s.P.pricesBordered;
 
     if (bordered) {
-      const h = cfg.fontSize + 4;
+      /* A hairline box the height of its own text, on the pixel grid, filled opaque. The
+         reference's markers are chart furniture: 1px border in the line's colour, three pixels of
+         padding, and a fill solid enough that a candle behind the label never shows through it.
+         The previous version was a rounded, translucent, thickly padded badge - which is what
+         made a row of them read as decoration rather than as levels. */
+      const h = cfg.fontSize + 3;
       const r = cfg.rounded ? 3 : 0;
-      ctx.fillStyle = withAlpha(PALETTE.bg, 0.82);
+      const bx = Math.round(x - 3) + 0.5;
+      const by = Math.round(y - h + 2) + 0.5;
+      ctx.fillStyle = PALETTE.bg;
       ctx.strokeStyle = colour;
       ctx.lineWidth = 1;
-      roundRect(ctx, x - 4, y - h + 3, w + 8, h, r);
+      roundRect(ctx, bx, by, Math.round(w) + 6, h, r);
       ctx.fill();
       ctx.stroke();
     }

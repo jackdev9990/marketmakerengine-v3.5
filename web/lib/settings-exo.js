@@ -371,7 +371,10 @@ function periodGroup(title, prefix, lineColor, on, extras = {}) {
   fields.dashed = bool('Dashed', true);
   fields.labels = bool('Show Labels', true);
   fields.labelsBordered = bool('Labels bordered', true);
-  fields.prices = bool('Show Prices', extras.prices ?? false);
+  /* Label only, by default. The reference's boxes read "dVAH" and "dPOC" - the price is already
+     on the axis the line points at, and printing it inside the box doubles the box's width for
+     information the eye can take from two centimetres away. */
+  fields.prices = bool('Show Prices', false);
   fields.pricesBordered = bool('Prices bordered', true);
   return { title, fields, prefix };
 }
@@ -385,8 +388,11 @@ function markerGroups() {
           'Off means markers keep using the chart symbol regardless of any per-indicator source override.'),
         useChartSession: bool('Use chart Session', true),
         onlySession: pick('Marker use only selected session', 'All sessions', MARKER_SESSIONS),
-        fontSize: num('Markers font size', 13, 7, 28, 1),
-        roundedBorders: bool('All markers with Rounded Borders', true),
+        /* 11px square boxes, not 13px rounded ones. The reference draws a marker as a hairline
+           rectangle the height of its own text - the label reads as part of the chart furniture
+           rather than as a designed badge sitting on top of it. */
+        fontSize: num('Markers font size', 11, 7, 28, 1),
+        roundedBorders: bool('All markers with Rounded Borders', false),
         rendering: pick('Marker rendering', 'Above Chart', MARKER_RENDERING),
         lastPrice: bool('Show Last price', true),
         lastPriceColor: color('Last price colour', C.ink),
@@ -411,10 +417,10 @@ function markerGroups() {
 
     mrkDay: periodGroup('Developing day', 'd', C.day, ['open', 'high', 'low', 'poc', 'vah', 'val']),
     mrkPrevDay: periodGroup('Previous day', 'pd', C.prevDay, ['open', 'vah', 'val']),
-    mrkWeek: periodGroup('Developing week', 'w', C.week, ['high', 'low', 'vah', 'val'], { prices: true }),
-    mrkPrevWeek: periodGroup('Previous week', 'pw', C.prevWeek, ['open', 'high', 'low'], { prices: true }),
-    mrkMonth: periodGroup('Developing month', 'm', C.month, ['open'], { prices: true }),
-    mrkPrevMonth: periodGroup('Previous month', 'pm', C.prevMonth, ['open', 'high', 'low'], { prices: true }),
+    mrkWeek: periodGroup('Developing week', 'w', C.week, ['high', 'low', 'vah', 'val']),
+    mrkPrevWeek: periodGroup('Previous week', 'pw', C.prevWeek, ['open', 'high', 'low']),
+    mrkMonth: periodGroup('Developing month', 'm', C.month, ['open']),
+    mrkPrevMonth: periodGroup('Previous month', 'pm', C.prevMonth, ['open', 'high', 'low']),
   };
 }
 
