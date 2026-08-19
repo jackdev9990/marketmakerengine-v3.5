@@ -9,8 +9,8 @@
  *   binance  s3 listing 3,702 spot -> 3,696 kept
  *                         992 um   ->   989 kept = 939 linear perp + 50 dated
  *                         272 cm   ->   272 kept =  50 inverse perp + 222 dated
- *                                  (raw -> kept drops 9 CJK test symbols, 6 in spot and 3 in um,
- *                                   e.g. "币安人生USDT"; 8,441 real symbols in total)
+ *                                  (raw -> kept drops 9 CJK-named test symbols, 6 in spot and
+ *                                   3 in um; 8,441 real symbols in total)
  *   coinbase /products    832 products, 517 online - NO bulk archive at all, REST only
  *
  * Two jobs:

@@ -51,6 +51,7 @@ const S = {
   bars: [],
   oi: [],
   catalogue: [],
+  pairs: [],
   oiSets: [],
   hover: null,
   cursor: null,
@@ -140,6 +141,11 @@ const todayUtc = () => new Date().toISOString().slice(0, 10);
 const tfMinutes = () => (TIMEFRAMES.find((t) => t.label === cfg('chart.timeframe')) || { minutes: 15 }).minutes;
 
 /* ------------------------------------------------------------------- data */
+
+async function loadCatalogue() {
+  const r = await fetch('/api/catalogue').then((x) => x.json()).catch(() => null);
+  S.pairs = r?.pairs ?? [];
+}
 
 async function loadSymbols() {
   const r = await fetch('/api/symbols').then((x) => x.json()).catch(() => null);
@@ -945,17 +951,63 @@ const api = {
   },
 };
 
-$('symBtn').addEventListener('click', () => {
-  openSymbolPicker(S.catalogue, { venue: S.venue, symbol: S.symbol, market: S.market }, (row) => {
-    S.venue = row.venue;
-    S.symbol = row.symbol;
-    S.market = row.market;
-    S.date = todayUtc();
-    S.followNow = true;
-    S.autofit = true;
-    loadBars();
+$('symBtn').addEventListener('click', async () => {
+  if (!S.pairs.length) await loadCatalogue();
+  openSymbolPicker(S.pairs, { venue: S.venue, symbol: S.symbol, market: S.market }, {
+    onPick(row) {
+      S.venue = row.venue;
+      S.symbol = row.symbol;
+      S.market = row.market;
+      S.date = todayUtc();
+      S.followNow = true;
+      S.autofit = true;
+      loadBars();
+    },
+    /* Nothing on disk yet: pull a recent window straight from the venue's archive and stream the
+       progress into the row, so picking an unfetched pair is one click rather than a chore. */
+    onFetch(v, pair, row) {
+      const status = row.querySelector('.s-range');
+      const es = new EventSource(
+        '/api/fetch?' + new URLSearchParams({
+          venueId: v.venueId, symbol: v.symbol, days: 30, tick: defaultTickFor(pair.base), tf: 5,
+        }),
+      );
+      status.innerHTML = '<em class="fetch">starting…</em>';
+      es.onmessage = (ev) => {
+        let m;
+        try { m = JSON.parse(ev.data); } catch { return; }
+        if (m.type === 'day') {
+          status.innerHTML = `<em class="fetch">${m.done}/${m.total}</em>`;
+        } else if (m.type === 'done') {
+          es.close();
+          status.innerHTML = '<em class="ok">on disk</em>';
+          v.local = true;
+          loadSymbols().then(() => {
+            S.venue = v.venueId;
+            S.symbol = v.symbol;
+            S.market = v.market;
+            S.date = todayUtc();
+            S.followNow = true;
+            S.autofit = true;
+            closeMenus();
+            loadBars();
+          });
+        } else if (m.type === 'error') {
+          es.close();
+          status.innerHTML = `<em class="none">${m.message.slice(0, 40)}</em>`;
+        }
+      };
+      es.onerror = () => { es.close(); status.innerHTML = '<em class="none">failed</em>'; };
+    },
   });
 });
+
+/** A sane starting tick for an unknown pair: roughly 1/5000 of price, rounded to a nice step. */
+function defaultTickFor(base) {
+  const GUESS = { BTC: 10, ETH: 0.5, SOL: 0.05, BNB: 0.1, XRP: 0.0005, DOGE: 0.0001, ADA: 0.0005,
+    AVAX: 0.01, LINK: 0.01, SUI: 0.001 };
+  return GUESS[base] ?? 0.01;
+}
 $('venueBtn').addEventListener('click', () => $('symBtn').click());
 
 $('tfBtn').addEventListener('click', (e) => {
@@ -1056,6 +1108,7 @@ for (const pair of (new URLSearchParams(location.search).get('set') || '').split
 tabToState();
 paintTabs();
 await loadSymbols();
+void loadCatalogue();
 await loadBars();
 infoRow(null);
 applyHash();

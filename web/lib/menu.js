@@ -254,7 +254,11 @@ export function openSettingsDialog(groupKey, api) {
 
 /* ------------------------------------------------------------ symbol picker */
 
-export function openSymbolPicker(catalogue, current, onPick) {
+/**
+ * Symbol picker over the FULL discovered catalogue, not just what is on disk.
+ * Rows already backfilled open instantly; the rest offer a one-click fetch.
+ */
+export function openSymbolPicker(pairs, current, handlers) {
   closeMenus();
   const back = el('div', 'dlg-backdrop');
   const dlg = el('div', 'dlg dlg-narrow');
@@ -265,31 +269,56 @@ export function openSymbolPicker(catalogue, current, onPick) {
   head.appendChild(close);
 
   const search = el('input', 'search');
-  search.placeholder = 'Search pair or venue…';
+  search.placeholder = 'Search pair, venue or market…';
 
   const list = el('div', 'symlist');
+  const LIMIT = 250;
+
   const render = (q) => {
     list.innerHTML = '';
     const needle = q.trim().toLowerCase();
-    for (const row of catalogue) {
-      const hay = `${row.symbol} ${row.venue} ${row.market}`.toLowerCase();
-      if (needle && !hay.includes(needle)) continue;
-      const on =
-        current && row.venue === current.venue && row.symbol === current.symbol && row.market === current.market;
-      const b = el('button', 'symrow' + (on ? ' on' : ''));
-      b.innerHTML =
-        `<span class="s-sym">${row.symbol}</span>` +
-        `<span class="s-venue">${row.venue}${row.market ? ' · ' + row.market : ''}</span>` +
-        `<span class="s-days">${row.days ? row.days + ' days' : ''}</span>` +
-        `<span class="s-range">${row.first || ''}${row.last ? ' → ' + row.last : ''}</span>`;
-      b.addEventListener('click', () => {
-        back.remove();
-        onPick(row);
+    let shown = 0;
+    let hidden = 0;
+
+    for (const pair of pairs) {
+      const matching = pair.venues.filter((v) => {
+        if (!needle) return true;
+        return `${pair.id} ${pair.base} ${v.symbol} ${v.venue} ${v.market}`.toLowerCase().includes(needle);
       });
-      list.appendChild(b);
+      if (!matching.length) continue;
+      // local data first, then anything with an archive to fetch
+      matching.sort((a, b) => Number(b.local) - Number(a.local) || Number(b.hasArchive) - Number(a.hasArchive));
+
+      for (const v of matching) {
+        if (shown >= LIMIT) { hidden++; continue; }
+        shown++;
+        const on = current && v.venueId === current.venue && v.symbol === current.symbol;
+        const row = el('button', 'symrow' + (on ? ' on' : ''));
+        row.innerHTML =
+          `<span class="s-sym">${pair.base}<span class="s-quote">/${pair.quote}</span></span>` +
+          `<span class="s-venue">${v.venue} · ${v.market}</span>` +
+          `<span class="s-days">${v.symbol}</span>` +
+          `<span class="s-range">${
+            v.local ? '<em class="ok">on disk</em>'
+              : v.hasArchive ? `<em class="fetch">fetch</em>`
+                : '<em class="none">live only</em>'
+          }</span>`;
+        row.addEventListener('click', () => {
+          if (v.local) {
+            back.remove();
+            handlers.onPick({ venue: v.venueId, symbol: v.symbol, market: v.market });
+          } else if (v.hasArchive) {
+            handlers.onFetch(v, pair, row);
+          }
+        });
+        list.appendChild(row);
+      }
     }
-    if (!list.children.length) list.appendChild(el('div', 'muted pad', 'nothing matches'));
+
+    if (!shown) list.appendChild(el('div', 'muted pad', 'nothing matches'));
+    else if (hidden) list.appendChild(el('div', 'muted pad', `${hidden} more — refine the search`));
   };
+
   search.addEventListener('input', () => render(search.value));
   render('');
 
@@ -300,6 +329,7 @@ export function openSymbolPicker(catalogue, current, onPick) {
   });
   document.body.appendChild(back);
   search.focus();
+  return { close: () => back.remove() };
 }
 
 export { TIMEFRAMES };

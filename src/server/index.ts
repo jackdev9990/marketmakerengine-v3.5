@@ -13,6 +13,8 @@ import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { join, extname, normalize } from 'node:path';
 import { rollup, canRollup, applyCvd } from '../aggregate/rollup.js';
 import { subscribe, liveStatus } from '../live/bybitLive.js';
+import { backfillRange, VENUES } from '../backfill/run.js';
+import { loadCatalogue, groupIntoPairs, type SymbolListing } from '../venues/catalogue.js';
 import type { FootprintBar } from '../types.js';
 
 const PORT = Number(process.env.PORT ?? 8080);
@@ -104,6 +106,17 @@ interface OiPoint {
   takerBuySellRatio: number;
 }
 
+/** Catalogue venue+market -> the venue id the backfill and warehouse use. */
+function venueIdOf(v: { venue: string; market: string }): string {
+  if (v.venue === 'bybit') return v.market === 'inverse' || v.market === 'linear' ? 'bybit' : '';
+  if (v.venue === 'binance') {
+    if (v.market === 'spot') return 'binance-spot';
+    if (v.market === 'linear') return 'binance-um';
+    if (v.market === 'inverse') return 'binance-cm';
+  }
+  return ''; // coinbase has no bulk archive
+}
+
 /** Contract family, derived from the venue id rather than guessed from the symbol suffix. */
 function marketOf(venue: string, symbol: string): string {
   if (venue === 'binance-spot') return 'spot';
@@ -183,6 +196,71 @@ const server = createServer((req, res) => {
   const json = (code: number, obj: unknown) => send(code, JSON.stringify(obj), 'application/json');
 
   try {
+    /* The full discovered catalogue, with a flag for what is already on disk. The picker shows
+       everything; anything without local data can be fetched on demand below. */
+    if (url.pathname === '/api/catalogue') {
+      return void (async () => {
+        try {
+          const cat = await loadCatalogue();
+          const local = new Set(scanDatasets().map((d) => `${d.venue}:${d.symbol}`));
+          const pairs = groupIntoPairs(cat.symbols)
+            .map((p) => ({
+              ...p,
+              venues: p.venues
+                .map((v) => ({ ...v, venueId: venueIdOf(v), local: local.has(`${venueIdOf(v)}:${v.symbol}`) }))
+                .filter((v) => v.venueId),
+            }))
+            .filter((p) => p.venues.length);
+          json(200, { fetchedAt: cat.fetchedAt, pairs });
+        } catch (e) {
+          json(500, { error: (e as Error).message });
+        }
+      })();
+    }
+
+    /* On-demand backfill. Streams progress as server-sent events and ends when the range is in. */
+    if (url.pathname === '/api/fetch') {
+      const venueId = url.searchParams.get('venueId') ?? '';
+      const symbol = url.searchParams.get('symbol') ?? '';
+      const days = Math.max(1, Math.min(400, Number(url.searchParams.get('days') ?? 30)));
+      const tick = Number(url.searchParams.get('tick') ?? 10);
+      const tfMs = Number(url.searchParams.get('tf') ?? 5) * 60_000;
+      if (!VENUES[venueId] || !symbol) return json(400, { error: 'venueId and symbol required' });
+
+      const end = new Date();
+      end.setUTCDate(end.getUTCDate() - 1);
+      const start = new Date(end);
+      start.setUTCDate(start.getUTCDate() - (days - 1));
+
+      res.writeHead(200, {
+        'content-type': 'text/event-stream',
+        'cache-control': 'no-store',
+        connection: 'keep-alive',
+      });
+      const ac = new AbortController();
+      req.on('close', () => ac.abort());
+
+      return void backfillRange({
+        venueId,
+        symbol,
+        from: start.toISOString().slice(0, 10),
+        to: end.toISOString().slice(0, 10),
+        tickSize: tick,
+        tfMs,
+        signal: ac.signal,
+        onDay: (i) => res.write(`data: ${JSON.stringify({ type: 'day', ...i })}\n\n`),
+      })
+        .then((r) => {
+          cache.at = 0; // force the dataset scan to see the new files
+          res.write(`data: ${JSON.stringify({ type: 'done', ...r })}\n\n`);
+          res.end();
+        })
+        .catch((e) => {
+          res.write(`data: ${JSON.stringify({ type: 'error', message: (e as Error).message })}\n\n`);
+          res.end();
+        });
+    }
+
     if (url.pathname === '/api/symbols') {
       const sets = scanDatasets();
       const seen = new Map<string, { venue: string; symbol: string; market: string; days: number; first: string; last: string }>();

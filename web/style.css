@@ -361,6 +361,11 @@ select.fld-input { min-width: 150px; }
 .s-venue { grid-area: venue; color: var(--ink-dim); font-size: 11px; }
 .s-days { grid-area: days; color: var(--ink-faint); font-size: 10.5px; }
 .s-range { grid-area: range; color: var(--ink-faint); font-size: 10.5px; text-align: right; }
+.s-quote { color: var(--ink-faint); font-weight: 400; }
+.s-range em { font-style: normal; }
+.s-range .ok { color: var(--buy-hi); }
+.s-range .fetch { color: var(--accent); }
+.s-range .none { color: var(--ink-faint); }
 .pad { padding: 14px; }
 
 @media (max-width: 640px) {

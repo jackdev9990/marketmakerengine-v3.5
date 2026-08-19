@@ -26,15 +26,21 @@ import type { Venue } from './types.js';
  * ZIP, NOT GZIP
  *   These are PKZIP archives holding exactly one CSV, deflate-compressed (method 8 on every file
  *   sampled, 2017 -> 2026). binanceMetrics.unzipSingle() buffers the whole archive, which is fine
- *   for a 4 KB metrics file and impossible here: BTCUSDT spot 2023-03-14 is 221 MB compressed and
- *   ~2.3 GB expanded, far past the ~512 MB V8 string cap. So this module streams: read the local
- *   file header off the front of the response, then pipe the remaining bytes through
- *   zlib.createInflateRaw() into readline. Nothing is ever fully materialised - that day streams
- *   15,223,589 trades in 46 s with a peak RSS of 112 MB.
+ *   for a 4 KB metrics file and impossible here: BTCUSDT spot 2023-03-14 is 221,258,736 bytes
+ *   compressed and 1,132,099,688 expanded (both read from the archive itself), twice the ~512 MB
+ *   V8 string cap. So this module streams: read the local file header off the front of the
+ *   response, then pipe the remaining bytes through zlib.createInflateRaw() into readline. Nothing
+ *   is ever fully materialised - re-measured 2026-08-19, that day streams all 15,223,589 trades in
+ *   75 s with a peak RSS of 103 MB while running under `--max-old-space-size=256`.
  *
- *   Deliberately, the sizes in the local header are NEVER trusted - they are zero when the archive
- *   was written with a streaming data descriptor and truncated when it is ZIP64. The inflate
- *   stream ends itself at the end of the deflate stream, so the sizes are not needed at all.
+ *   The sizes in the local header are never used to decide when to STOP reading a deflated entry -
+ *   they are zero when the archive was written with a streaming data descriptor and 0xFFFFFFFF
+ *   when it is ZIP64, and the inflate stream ends itself at the end of the deflate stream anyway.
+ *   They are used only as an after-the-fact length check on what was decompressed, and only when
+ *   the header actually filled them in - which on this archive it always does (cm 2020-08-11,
+ *   spot 2023-03-14, um 2026-08-17 all carry flags 0x0 with a real crc32/csize/usize). Without
+ *   that check a download cut short mid-file returns a short row count that the backfill would
+ *   file as a complete day; with it, that day throws instead.
  *
  * COLUMN LAYOUT - varies by market AND by era, so both forms are handled
  *   trades    spot : id, price, qty, quote_qty, time, is_buyer_maker, is_best_match   (7 cols)
@@ -62,14 +68,17 @@ import type { Venue } from './types.js';
  * AGGRESSOR SIDE - `is_buyer_maker`
  *   TRUE means the BUYER was the resting maker, so the TAKER SOLD -> side = 'sell'.
  *   FALSE -> the taker lifted the ask -> side = 'buy'.
- *   Verified against price ticks over the first 300k trades of 2026-08-17:
- *     um   BTCUSDT   : 99.3% of upticks derived 'buy', 99.1% of downticks derived 'sell'
- *     spot BTCUSDT   : 99.5% of upticks derived 'buy', 99.3% of downticks derived 'sell'
- *   (the residual few tenths of a percent is the normal case of a taker sweeping several levels,
- *   where the last print of a buy sweep can still be below the previous print.)
- *   Cross-checked a second way on BTCUSDT spot 2023-03-14, where `trades` and `aggTrades` are
- *   independently formatted files describing the same tape: 15,223,589 trades and 12,898,425
- *   aggTrades agree on total volume to 5e-13 and on buy-minus-sell delta to 9e-12 relative.
+ *   Verified against price ticks over WHOLE days, re-measured through this module 2026-08-19:
+ *     um   BTCUSDT     2026-08-17, all 2,236,208 trades: 99.40% of upticks derived 'buy',
+ *                      99.17% of downticks derived 'sell' (302,176 up / 284,530 down ticks)
+ *     cm   BTCUSD_PERP 2026-08-17, all 64,278 aggTrades : 97.01% / 96.96%
+ *     spot TRXUSDT     2026-08-17, all 49,446 trades    : 100.00% / 100.00%
+ *   (the residual is the normal case of a taker sweeping several levels, where the last print of
+ *   a buy sweep can still be below the previous print.)
+ *   Cross-checked a second way on BTCUSDT um 2026-08-17, where `trades` and `aggTrades` are
+ *   independently formatted files describing the same tape: 2,236,208 trades and 722,836 aggTrades
+ *   agree on total volume to 4e-14, on buy volume to 4e-12, on sell volume to 1e-11 and on
+ *   buy-minus-sell delta to 4e-11 relative.
  *   Inverting this flag inverts CVD and every footprint delta while leaving the chart looking
  *   perfectly plausible, so the cell is asserted to be a real boolean on the first row of a file.
  *
@@ -324,13 +333,18 @@ interface ZipEntry {
 /** Passthrough that counts what flows through it and, optionally, stops dead at `limit` bytes. */
 function meterStream(limit: number | null, onBytes: (n: number) => void): Transform {
   let seen = 0;
+  let ended = false;
   return new Transform({
     transform(chunk: Buffer, _enc, cb): void {
+      if (ended) return cb(); // past the entry: the rest of the archive is not CSV
       const take = limit === null || seen + chunk.length <= limit ? chunk : chunk.subarray(0, limit - seen);
       seen += take.length;
       onBytes(seen);
       if (take.length > 0) this.push(take);
-      if (limit !== null && seen >= limit) this.push(null); // entry ends; ignore the trailing archive
+      if (limit !== null && seen >= limit) {
+        ended = true;
+        this.push(null); // entry ends here; the central directory follows and is not ours
+      }
       cb();
     },
   });
@@ -721,10 +735,8 @@ export function binanceVenue(market: BinanceMarket, options: BinanceOptions = {}
       if (!res.body) throw new Error(`no response body for ${url}`);
 
       const contractUsd = options.contractUsd ?? contractUsdFor(symbol);
-      const lines = createInterface({
-        input: await openZipEntry(res.body as ReadableStream<Uint8Array>, url),
-        crlfDelay: Infinity,
-      });
+      const entry = await openZipEntry(res.body as ReadableStream<Uint8Array>, url);
+      const lines = createInterface({ input: entry.stream, crlfDelay: Infinity });
 
       let cols = POSITIONAL[kind];
       let last = Math.max(cols.price, cols.qty, cols.time, cols.buyerMaker);
@@ -732,33 +744,51 @@ export function binanceVenue(market: BinanceMarket, options: BinanceOptions = {}
       let count = 0;
       const cells: Cells = { price: '', qty: '', time: '', flag: '' };
 
-      for await (const line of lines) {
-        if (!line) continue;
-        if (!seenHeader) {
-          seenHeader = true;
-          if (isHeaderRow(line)) {
-            cols = columnsFromHeader(line, kind);
-            last = Math.max(cols.price, cols.qty, cols.time, cols.buyerMaker);
-            continue;
+      try {
+        for await (const line of lines) {
+          if (!line) continue;
+          if (!seenHeader) {
+            seenHeader = true;
+            if (isHeaderRow(line)) {
+              cols = columnsFromHeader(line, kind);
+              last = Math.max(cols.price, cols.qty, cols.time, cols.buyerMaker);
+              continue;
+            }
           }
+          if (!extract(line, cols, last, cells)) continue; // truncated final line
+
+          const price = Number(cells.price);
+          const qty = Number(cells.qty);
+          const rawTs = Number(cells.time);
+          if (!Number.isFinite(price) || !Number.isFinite(qty) || !Number.isFinite(rawTs)) continue;
+          if (count === 0) assertBooleanCell(cells.flag, url);
+
+          onTrade({
+            ts: toMillis(rawTs),
+            price,
+            size: sizeOf(qty, price, market, sizeIn, contractUsd),
+            side: sideOf(cells.flag),
+            venue: id,
+            symbol,
+          });
+          count++;
         }
-        if (!extract(line, cols, last, cells)) continue; // truncated final line
+      } finally {
+        // Whatever ended the loop - clean end, a throw from onTrade, an inflate error - the whole
+        // chain has to come down. Leaving it up keeps the rest of the file downloading.
+        lines.close();
+        entry.dispose();
+      }
 
-        const price = Number(cells.price);
-        const qty = Number(cells.qty);
-        const rawTs = Number(cells.time);
-        if (!Number.isFinite(price) || !Number.isFinite(qty) || !Number.isFinite(rawTs)) continue;
-        if (count === 0) assertBooleanCell(cells.flag, url);
-
-        onTrade({
-          ts: toMillis(rawTs),
-          price,
-          size: sizeOf(qty, price, market, sizeIn, contractUsd),
-          side: sideOf(cells.flag),
-          venue: id,
-          symbol,
-        });
-        count++;
+      // Reached only after a clean end of stream. A short read here means the download was cut,
+      // and returning a count for it would have the backfill file a partial day as complete.
+      const got = entry.bytesOut();
+      if (entry.expectedBytes !== null && got !== entry.expectedBytes) {
+        throw new Error(
+          `Binance ${url}: decompressed ${got} bytes but the zip header declares ` +
+            `${entry.expectedBytes} - truncated or corrupt download, refusing to report ${count} ` +
+            `trades as a complete day`,
+        );
       }
       return count;
     },

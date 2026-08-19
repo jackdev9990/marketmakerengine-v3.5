@@ -39,20 +39,17 @@ async function report(): Promise<void> {
   const t0 = Date.now();
   const cat = await loadCatalogue({ refresh: true });
 
-  const venues = VENUES;
-  const markets = MARKETS;
-
   console.log(`[catalogue] fetched ${cat.fetchedAt} in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
   console.log(`[catalogue] wrote ${CATALOGUE_PATH} (${fmtInt(cat.symbols.length)} symbols)\n`);
 
   // Market columns count perpetuals and dated contracts together; `dated` then says how many of
   // those are expiring contracts, which the picker hides by default.
-  console.log(['venue   '.padEnd(9), ...markets.map((m) => m.padStart(9)), 'dated'.padStart(9), 'total'.padStart(9)].join(' '));
-  for (const v of venues) {
-    const cells = markets.map((m) =>
+  console.log(['venue   '.padEnd(9), ...MARKETS.map((m) => m.padStart(9)), 'dated'.padStart(9), 'total'.padStart(9)].join(' '));
+  for (const v of VENUES) {
+    const cells = MARKETS.map((m) =>
       fmtInt((cat.counts[`${v}:${m}`] ?? 0) + (cat.counts[`${v}:${m}:dated`] ?? 0)).padStart(9),
     );
-    const dated = markets.reduce((n, m) => n + (cat.counts[`${v}:${m}:dated`] ?? 0), 0);
+    const dated = MARKETS.reduce((n, m) => n + (cat.counts[`${v}:${m}:dated`] ?? 0), 0);
     console.log(
       [v.padEnd(9), ...cells, fmtInt(dated).padStart(9), fmtInt(cat.counts[v] ?? 0).padStart(9)].join(' '),
     );
