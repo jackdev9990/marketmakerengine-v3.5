@@ -12,6 +12,9 @@ import {
 } from '../web/lib/draw.js';
 import { drawDBars, drawOi, drawNetSide, drawFpbs, drawBigPane } from '../web/lib/panes.js';
 import * as CPR from '../web/lib/cpr.js';
+import * as REKT from '../web/lib/rekt.js';
+import * as MRK from '../web/lib/markers.js';
+import * as LVL from '../web/lib/levels.js';
 import { CLUSTER_MODES, CANDLE_MODES, TEXT_MODES } from '../web/lib/settings.js';
 import * as FB from '../web/lib/fallbacks.js';
 
@@ -326,6 +329,105 @@ check('fpbs:cvd-is-readable', (ctx) => {
       throw new Error(`periods do not nest: ${JSON.stringify(counts)}`);
     }
     ctx.ops = 1;   // this one asserts rather than draws; tell the harness it ran
+  });
+}
+
+/* ---------------------------------------- liquidations and auto-markers ---- */
+
+/* Neither had any coverage, and the liquidation markers had just gained four shapes and a fill
+   opacity - the exact moment a renderer is most likely to break on a path nobody looks at. */
+{
+  const { defaults } = await import('../web/lib/settings.js');
+  const tree = defaults();
+  const readCfg = (p) => {
+    const [g, k] = p.split('.');
+    const f = tree[g] && tree[g].fields[k];
+    return f ? f.value : undefined;
+  };
+
+  const last = bars[bars.length - 1];
+  const rektGeom = {
+    plotW: 1000, barsW: 900, priceH: 400, barW: 20,
+    yOf: (p) => 400 - ((p - 63900) / 800) * 400,
+    priceLo: 63900, priceHi: 64700,
+    xOfTime: (t) => ((t - bars[0].timeStart) / (last.timeStart - bars[0].timeStart || 1)) * 900,
+    lastBarX: 880, clipTop: 0, clipBottom: 400,
+    /* What price the chart was at, at a given instant. Liquidations arrive with the price the
+       position was closed at, which on a fast move is nowhere near the candle - "map to last
+       price" is the option that parks them on the chart instead. */
+    priceAt: (ms) => {
+      const b = bars.find((x) => x.timeStart >= ms) || last;
+      return b.close;
+    },
+  };
+  /* Both sides, several sizes, and one print far outside the price range - a liquidation off the
+     top of the screen must be dropped rather than drawn at a clamped price it never traded at. */
+  const rekts = bars.slice(0, 20).map((b, i) => ({
+    ts: b.timeStart, price: i === 19 ? 90_000 : b.close, usd: 5_000 * (i + 1) ** 2,
+    side: i % 2 ? 'long' : 'short',
+  }));
+
+  for (const shape of ['Circle', 'Square', 'Diamond', 'Triangle']) {
+    check(`rekt:${shape}`, (ctx) => {
+      const c = REKT.buildRektConfig(readCfg, 'monospace');
+      c.show = true;
+      c.shape = shape;
+      REKT.drawRekt(ctx, rekts, rektGeom, c);
+    });
+  }
+  check('rekt:fixed-scale', (ctx) => {
+    const c = REKT.buildRektConfig(readCfg, 'monospace');
+    c.show = true;
+    c.autoSize = false;
+    REKT.drawRekt(ctx, rekts, rektGeom, c);
+  });
+  check('rekt:no-labels', (ctx) => {
+    const c = REKT.buildRektConfig(readCfg, 'monospace');
+    c.show = true;
+    c.showValue = false;
+    c.fillOpacity = 0;   // a zero fill must still leave the outline, or the marker vanishes
+    REKT.drawRekt(ctx, rekts, rektGeom, c);
+  });
+  /* A threshold above everything must draw nothing rather than divide by an empty maximum. The
+     default threshold is ten dollars against a live feed whose typical print is a few hundred, so
+     getting this wrong hides the entire indicator and reads as a dead feed. */
+  check('rekt:everything-filtered', (ctx) => {
+    const c = REKT.buildRektConfig(readCfg, 'monospace');
+    c.show = true;
+    c.hideBelowUsd = 1e12;
+    REKT.drawRekt(ctx, rekts, rektGeom, c);
+    ctx.ops = 1;
+  });
+
+  /* The REAL levels, from the module that produces them, rather than four hand-written objects.
+     The first attempt invented {price, label, kind} and drew nothing, because markers key off
+     `prefix` and `level` - a fixture shaped by guesswork tests the guess, not the code. */
+  const levels = LVL.periodLevels(bars, { valueAreaPct: 0.68, tickSize: 10, sessionOffsetHours: 0 });
+  check('markers:level-shape', (ctx) => {
+    if (!levels.length) throw new Error('periodLevels produced nothing for 40 bars');
+    const bad = levels.filter((l) => !l.prefix || !l.level || !Number.isFinite(l.price));
+    if (bad.length) throw new Error(`${bad.length} malformed: ${JSON.stringify(bad[0])}`);
+    ctx.ops = 1;
+  });
+  check('markers:levels', (ctx) => {
+    const c = MRK.buildMarkerConfig(readCfg, 10, 'monospace');
+    const tags = MRK.drawMarkers(ctx, levels, { ...rektGeom, barsW: 900 }, c);
+    if (!ctx.ops) throw new Error(`drew nothing for ${levels.length} levels`);
+    if (!Array.isArray(tags)) throw new Error('drawMarkers must return its axis tags');
+  });
+  check('markers:last-price', (ctx) => {
+    const c = MRK.buildMarkerConfig(readCfg, 10, 'monospace');
+    MRK.drawLastPrice(ctx, last.close, { ...rektGeom, barsW: 900 }, c);
+    if (!ctx.ops) throw new Error('the last price drew nothing');
+  });
+  /* A price outside the visible range must be dropped, not clamped. A last-price tag pinned to
+     the top of the pane claims the market is at a price it is not at, which is the one number on
+     the chart nobody double-checks. */
+  check('markers:last-price-offscreen', (ctx) => {
+    const c = MRK.buildMarkerConfig(readCfg, 10, 'monospace');
+    MRK.drawLastPrice(ctx, 200_000, { ...rektGeom, barsW: 900 }, c);
+    if (ctx.ops) throw new Error(`drew ${ctx.ops} operations for a price off the pane`);
+    ctx.ops = 1;   // drawing nothing is the pass; tell the harness the case ran
   });
 }
 

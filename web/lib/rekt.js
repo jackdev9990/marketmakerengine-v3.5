@@ -30,7 +30,13 @@ export function drawRekt(ctx, list, geom, cfg) {
     if (cfg.hideBelowUsd && r.usd < cfg.hideBelowUsd) continue;
     const x = geom.xOfTime(r.ts);
     if (!Number.isFinite(x)) continue;
-    const price = cfg.mapToLastPrice ? geom.priceAt(r.ts) ?? r.price : r.price;
+    /* Mapping to the chart price is OPTIONAL, so a geometry that does not offer it must fall back
+       to the print's own price rather than throw. The whole overlay used to die on a missing
+       helper, and an overlay that hard-crashes takes the liquidations off the chart entirely -
+       which reads as a dead feed rather than as a missing convenience. */
+    const price = cfg.mapToLastPrice && geom.priceAt
+      ? (geom.priceAt(r.ts) ?? r.price)
+      : r.price;
     const y = geom.yOf(price);
     if (!Number.isFinite(y) || y < geom.clipTop - 40 || y > geom.clipBottom + 40) continue;
     visible.push({ ...r, x, y });
