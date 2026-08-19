@@ -1586,8 +1586,12 @@ function draw() {
     boxBorderColor: cfg('cluster.boxBorderColor'),
     boxBorderOpacity: cfg('cluster.boxBorderOpacity'),
     directionCandleThick: cfg('chart.directionCandleThick'),
-    tintSteps: cfg('fpbs.colorGradeSteps'),
-    tintStop: cfg('fpbs.colorGradeStopPct'),
+    /* tintSteps and tintStop were set a second time here, from the FPBS colour-grade settings,
+     * silently overwriting the cluster's own pair eighteen lines above. The last key in an object
+     * literal wins, so the cluster shading was being driven by a control belonging to a different
+     * pane and the two cluster controls did nothing at all - while looking wired, and passing the
+     * settings audit, because both paths ARE read. The FPBS pane already gets its own values in
+     * its own call. */
     showZeroClusters: cfg('chart.showZeroClusters'),
     vaLines: cfg('va.vaLines'),
     deltaShadeByDelta: cfg('chart.scaleClusterByLowerBound'),

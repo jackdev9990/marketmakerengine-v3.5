@@ -50,14 +50,6 @@ export function drawCpr(ctx, profile, geom, cfg) {
     ctx.fillRect(gutterX, geom.clipTop, gutterW, geom.clipBottom - geom.clipTop);
   }
 
-  if (scaleSpan) {
-    ctx.font = `9px ${font}`;
-    ctx.fillStyle = PALETTE.inkFaint;
-    ctx.textAlign = 'left';
-    ctx.fillText(full(scaleSpan.hi, 0), gutterX + 3, geom.clipTop + 10);
-    ctx.fillText(full(scaleSpan.lo, 0), gutterX + 3, geom.clipBottom - 3);
-  }
-
   if (cfg.showEdgeLine) {
     ctx.strokeStyle = PALETTE.line;
     ctx.lineWidth = 1;
@@ -378,6 +370,16 @@ export function drawDom(ctx, book, geom, cfg) {
       ctx.textAlign = 'left';
       ctx.fillText(cfg.domShortNumbers ? short(r.size) : full(r.size, 0), x + 2, yTop + h - Math.max(0, (h - 8) / 2));
     }
+  }
+
+  /* The column is no longer on the chart's price axis, so it prints the range it IS on. A scale
+     that differs from the axis beside it and does not say so is a trap. */
+  if (scaleSpan) {
+    ctx.font = `9px ${font}`;
+    ctx.fillStyle = PALETTE.inkFaint;
+    ctx.textAlign = 'left';
+    ctx.fillText(full(scaleSpan.hi, 0), gutterX + 3, geom.clipTop + 10);
+    ctx.fillText(full(scaleSpan.lo, 0), gutterX + 3, geom.clipBottom - 3);
   }
 
   if (cfg.showEdgeLine) {

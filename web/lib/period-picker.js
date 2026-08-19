@@ -219,8 +219,16 @@ export function openPeriodPicker(api) {
         inp.value = String(f.value);
         inp.disabled = !!f.disabled;
         inp.addEventListener('change', () => {
-          const v = Number(inp.value);
-          if (Number.isFinite(v)) api.set(o.path, v);
+          /* Clamped to the field's own range, exactly as the settings dialog clamps it. The same
+             setting reached from two windows must not accept two different sets of values - the
+             ranges in the settings tree are a contract, and a second editor that ignores them
+             makes them decorative. */
+          let v = Number(inp.value);
+          if (!Number.isFinite(v)) { inp.value = String(f.value); return; }
+          if (f.min != null) v = Math.max(f.min, v);
+          if (f.max != null) v = Math.min(f.max, v);
+          inp.value = String(v);
+          api.set(o.path, v);
         });
         row.appendChild(inp);
       }
