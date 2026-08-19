@@ -19,6 +19,7 @@ import { subscribeBybitBook, bybitBookStatus } from '../live/bybitBook.js';
 import { subscribeRekt, rektRecent, rektHistory, rektStatus, recordRekt } from '../live/bybitLiq.js';
 import { backfillRange, VENUES } from '../backfill/run.js';
 import { bigTradesForDay, CACHE_FLOOR_USD } from './bigtrades.js';
+import { cvdSeedBefore, warmCvdIndex } from '../store/cvdIndex.js';
 import { scheduleCatchUp } from '../backfill/catchup.js';
 import { scheduleOiCatchUp } from '../backfill/oiCatchUp.js';
 import { loadCatalogue, groupIntoPairs, type SymbolListing } from '../venues/catalogue.js';
@@ -623,27 +624,20 @@ const server = createServer((req, res) => {
          since the start of the archive (2019 for BTCUSD), so the series is now the same number for
          the same bar no matter how much of it is on screen. The absolute level of any CVD is an
          arbitrary anchor - only differences mean anything - but an anchor must at least hold still. */
+      /* Seed the running CVD from the per-day index, not the manifests. The manifests turned out
+         to be a patchwork - three grids of the same tape claimed -36.06B, -17.0M and -633M through
+         the same day - so the index recomputes each day's delta from the day files themselves,
+         where every grid provably sums to the same number. While the index is still warming, the
+         seed is 0 and the response says so: an anchor that drifts as it fills in would be worse
+         than an honest window-relative one. */
       let cvdSeed = 0;
+      let cvdAnchor: 'archive' | 'window' = 'window';
       const firstDay = wanted.find((w) => dayIndex.has(w));
-      /* The seed must come from ONE canonical manifest per symbol, not from whichever dataset
-         happens to serve the window's first day. Each manifest counts from its own backfill start,
-         so seeding from the 180-day grid gave -6.4M where the 2019 grid gave -36.1B for the very
-         same bar - the number changed with the window size, which is the exact instability this
-         seed exists to kill. The deepest dataset's manifest is the anchor for everyone. */
-      const seedSrc = usable.length
-        ? usable.reduce((a, b) => ((a.dates[0] ?? '9999') <= (b.dates[0] ?? '9999') ? a : b))
-        : undefined;
-      if (seedSrc && firstDay) {
-        try {
-          const man = JSON.parse(readFileSync(join(seedSrc.dir, '_manifest.json'), 'utf8')) as {
-            days: Record<string, { status: string; cvdClose: number }>;
-          };
-          const prior = Object.entries(man.days)
-            .filter(([d, r]) => d < firstDay && r.status === 'done' && Number.isFinite(r.cvdClose))
-            .sort(([a], [b]) => (a < b ? 1 : -1))[0];
-          if (prior) cvdSeed = prior[1].cvdClose;
-        } catch {
-          /* no manifest, no seed - the window-relative series is still served */
+      if (firstDay) {
+        const seed = cvdSeedBefore(join('data', 'bars', 'bybit', symbol), firstDay);
+        if (seed !== null) {
+          cvdSeed = seed;
+          cvdAnchor = 'archive';
         }
       }
       applyCvd(bars, cvdSeed);
@@ -655,6 +649,7 @@ const server = createServer((req, res) => {
       const built = buildBars(bars, { type: barType, param: builtParam });
 
       return json(200, {
+        cvdAnchor,
         symbol,
         venue: ds.venue,
         tick,
@@ -712,6 +707,10 @@ if (process.env.APEP_SYNC !== '0') {
   runSync();
   setInterval(runSync, 15 * 60_000);
 }
+
+/* Chew through the per-day CVD index in the background so absolute anchoring is ready soon after
+   boot instead of on someone's first request. */
+warmCvdIndex(join('data', 'bars', 'bybit', 'BTCUSD'));
 
 scheduleOiCatchUp(
   listOiSets()

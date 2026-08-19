@@ -21,8 +21,14 @@ interface DayEntry {
 }
 
 interface IndexFile {
+  v?: number;
   days: Record<string, DayEntry>;
 }
+
+/* Bumped when the day-delta computation changes, so a poisoned index is discarded rather than
+ * trusted. v1 summed the first "delta" on each line with a regex - which is the first CELL's
+ * delta, not the bar's, since cells serialize before the bar fields. Plausible garbage. */
+const VERSION = 2;
 
 const indexes = new Map<string, IndexFile>();   // symbolDir -> loaded index
 
@@ -33,21 +39,27 @@ function loadIndex(symbolDir: string): IndexFile {
   if (idx) return idx;
   try {
     idx = JSON.parse(readFileSync(indexPath(symbolDir), 'utf8')) as IndexFile;
+    if (idx.v !== VERSION) idx = { v: VERSION, days: {} };
   } catch {
-    idx = { days: {} };
+    idx = { v: VERSION, days: {} };
   }
   indexes.set(symbolDir, idx);
   return idx;
 }
 
-/** Sum one day file's deltas. Line-parsed rather than JSON.parse per bar for the fields we need. */
+/** Sum one day file's bar deltas. Parsed properly: every CELL also carries a "delta" field and
+ *  cells serialize before the bar's own fields, so any first-match shortcut sums the wrong
+ *  number - which is exactly how v1 of this index produced +26B of plausible garbage. */
 function dayDelta(file: string): number {
   let sum = 0;
   for (const line of readFileSync(file, 'utf8').split('\n')) {
     if (!line) continue;
-    // "delta":-123.45, - the bar-level field; cells carry their own but never at line start
-    const m = /"delta":(-?[\d.eE+]+)/.exec(line);
-    if (m) sum += parseFloat(m[1]!);
+    try {
+      const bar = JSON.parse(line) as { delta?: number };
+      if (typeof bar.delta === 'number' && Number.isFinite(bar.delta)) sum += bar.delta;
+    } catch {
+      /* a torn line contributes nothing rather than failing the day */
+    }
   }
   return sum;
 }
