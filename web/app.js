@@ -1345,6 +1345,9 @@ function draw() {
         source: S.oiMeta ? `${S.oiMeta.venue} ${S.oiMeta.market}` : cfg('oi.source'),
         sourceSymbol: S.oiMeta?.symbol,
         candles: cfg('oi.candles'), textType: cfg('oi.textType'),
+        histogram: cfg('oi.histogram'), lineType: cfg('oi.lineType'),
+        shortNumbers: cfg('oi.shortNumbers'), showLastValue: cfg('oi.showLastValue'),
+        fillSession: cfg('oi.fillSession'), fillOpacity: cfg('oi.fillOpacity'),
         zigZag: cfg('oi.zigZag'), zigZagMinPct: cfg('oi.zigZagMinPct'),
       },
         S.oi.slice(view.from, view.to + 1));

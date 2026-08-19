@@ -42,7 +42,7 @@ if (r.error) {
 const allBars = r.bars;
 
 const oiR = await fetch(
-  `http://localhost:8080/api/oi?market=cm&symbol=BTCUSD_PERP&tf=${TF}&from=${from}&to=${to}`,
+  `http://localhost:8080/api/oi?venue=bybit&market=inverse&symbol=BTCUSD&tf=${TF}&from=${from}&to=${to}`,
 ).then((x) => x.json()).catch(() => ({ bars: [] }));
 const oiByTs = new Map((oiR.bars ?? []).map((o) => [o.ts, o]));
 
@@ -147,7 +147,12 @@ const pg = { plotW: barsW, barX, barW: bw };
 drawDBars(ctx, panes[0], bars, pg,
   { mode: 'CVD', showCvdLine: true, cvdLineWidth: 2, fillSides: true, fillOpacity: 35, cvdType: 'Session' },
   bars.map((b) => b.cvdClose));
-drawOi(ctx, panes[1], bars, pg, { source: 'binance-cm', candles: false }, oi);
+drawOi(ctx, panes[1], bars, pg, {
+  source: process.env.OI_SOURCE ?? 'bybit inverse',
+  candles: process.env.OI_MODE !== 'line',
+  histogram: process.env.OI_MODE === 'histogram',
+  fillSession: true, fillOpacity: 13, textType: 'None',
+}, oi);
 drawNlNs(ctx, panes[2], bars, pg, { fillOpacity: 40, showPricePushingSide: true }, oi);
 drawFpbs(ctx, panes[3], bars, pg,
   { rows: ['Volume', 'Delta', 'CVD'], colorGradeSteps: 20, colorGradeStopPct: 90, showTitleBackground: true });

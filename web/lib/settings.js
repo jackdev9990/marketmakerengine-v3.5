@@ -202,7 +202,10 @@ export function defaults() {
       fields: {
         show: bool('Show delta bars', true),
         mode: pick('Mode', 'CVD', ['CVD', 'Histogram']),
-        cvdType: pick('CVD type', 'Session', ['Session', 'Visible range', 'Full data']),
+        cvdType: pick('CVD type', 'Visible range', ['Session', 'Visible range', 'Full data'],
+          'OWNER: Visible range. This is why two CVD readings disagree: the running sum has to ' +
+          'start where you asked, so Session and Visible range are different numbers for the same ' +
+          'bar, not a discrepancy.'),
         cvdFullHeight: bool('CVD full height', false),
         showCvdLine: bool('Show CVD line', true),
         cvdLineWidth: num('CVD line width', 2, 1, 10, 1),
@@ -220,6 +223,12 @@ export function defaults() {
         source: pick('Source', 'binance-cm', ['binance-cm', 'binance-um'], 'Bybit publishes no OI archive'),
         textType: pick('Text', 'None', ['None', 'OI Close', 'OI Delta', 'OI Delta %']),
         candles: bool('Draw as candles', true, 'OWNER: on'),
+        histogram: bool('Histogram mode', false),
+        lineType: pick('Line type', 'Full data', ['Full data', 'Session', 'Visible range'], 'OWNER: Full data'),
+        shortNumbers: bool('Short numbers', true, 'OWNER: on'),
+        showLastValue: bool('Show last value', true, 'OWNER: on'),
+        fillSession: bool('Fill session histogram', true, 'OWNER: on'),
+        fillOpacity: num('Fill session opacity', 13, 1, 100, 1, 'OWNER: 13'),
         height: num('Indicator height', 110, 30, 300, 5),
         zigZag: bool('Zig-Zag', false),
         zigZagMinPct: num('ZigZag leg minimum %', 0.5, 0.01, 100, 0.01),

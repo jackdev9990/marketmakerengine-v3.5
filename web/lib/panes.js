@@ -156,7 +156,7 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars) {
   const { plotW, barX, barW } = geom;
   const lastOi = oiBars && oiBars.length ? oiBars.filter(Boolean).slice(-1)[0] : null;
   const headerEnd = paneFrame(ctx, pane, plotW, `OI - Open Interest, text: ${cfg.textType}`,
-    `${cfg.source === 'binance-um' ? 'binance USD-M' : 'binance COIN-M'}` +
+    `${cfg.source === 'binance-um' ? 'binance USD-M' : cfg.source === 'binance-cm' ? 'binance COIN-M' : cfg.source}` +
     `${cfg.sourceSymbol ? ' ' + cfg.sourceSymbol : ''}${lastOi ? '   ' + short(lastOi.close) : ''}`);
 
   if (!oiBars || !oiBars.some(Boolean)) {
@@ -199,13 +199,30 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars) {
     }
   }
 
-  if (!cfg.candles) {
+  /* Histogram mode: one bar per candle from the pane floor, coloured by direction. The line and
+     the candles both answer "where is OI"; the histogram answers "which way did it move", which
+     is a different question and worth its own mode. */
+  if (cfg.histogram) {
+    for (let i = 0; i < oiBars.length; i++) {
+      const o = oiBars[i];
+      if (!o) continue;
+      const up = o.close >= o.open;
+      ctx.fillStyle = up ? PALETTE.oiUp : PALETTE.oiDown;
+      ctx.globalAlpha = 0.75;
+      const top = y(o.close);
+      ctx.fillRect(barX(i) - barW / 2 + 1, top, Math.max(1, barW - 2), inner.y + inner.h - top);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  if (!cfg.candles && !cfg.histogram) {
     const pts = [];
     for (let i = 0; i < oiBars.length; i++) {
       if (oiBars[i]) pts.push([barX(i), y(oiBars[i].close)]);
     }
-    if (pts.length > 1) {
-      ctx.globalAlpha = 0.14;
+    if (pts.length > 1 && cfg.fillSession !== false) {
+      // the fill is what makes an open-interest line read as a level rather than a squiggle
+      ctx.globalAlpha = (cfg.fillOpacity ?? 14) / 100;
       ctx.fillStyle = PALETTE.oi;
       ctx.beginPath();
       ctx.moveTo(pts[0][0], inner.y + inner.h);

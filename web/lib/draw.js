@@ -29,6 +29,10 @@ export const PALETTE = {
   va: '#2a2a30',
   cvd: '#c99a3c',
   oi: '#5b8299',
+  /* Open interest gets its own pair. Rising OI is positions being OPENED and falling OI is
+     positions being CLOSED - on either side - so it must not borrow the bid-ask colours. */
+  oiUp: '#3f7fd4',
+  oiDown: '#d8483c',
   nl: '#21924f',
   ns: '#c2382f',
   candleUp: '#35c46f',
