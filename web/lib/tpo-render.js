@@ -140,3 +140,596 @@ function drawStats(ctx, s, x, y, cfg, font) {
   ctx.globalAlpha = 1;
   return cursor - y;
 }
+
+/**
+ * One session's profile.
+ *
+ * @param {object} s     analysed session from profile.js
+ * @param {object} geom  { yOf, barX, barW, barsW, tick, clipTop, clipBottom }
+ * @param {object} cfg   flattened TPO settings
+ */
+function drawSession(ctx, s, geom, cfg, font, sessionColor, nextX) {
+  const { yOf } = geom;
+  const rowTick = s.rowTick;
+  const x0 = Math.max(0, geom.barX(s.firstIndex) - geom.barW / 2) + cfg.leftPadding;
+  const room = Math.max(20, (nextX ?? geom.barsW) - x0 - 4);
+
+  const rowH = Math.max(1, yOf(s.rows[0].price) - yOf(s.rows[0].price + rowTick));
+  // letters are sized from the row height, then the column width follows the ratio pair
+  const fontSize = Math.max(3, Math.min(16, rowH / cfg.letterHeightRatio));
+  const cellW = Math.max(2, fontSize * cfg.letterWidthRatio * cfg.widthMultiplier);
+  const showLetters = cfg.showLetters && fontSize >= cfg.minFontForLetters && rowH >= 4;
+  const maxCols = Math.max(1, Math.floor(room / cellW));
+  const profileW = Math.min(room, s.maxCount * cellW);
+
+  const inVa = (p) => Number.isFinite(s.vah) && p <= s.vah && p >= s.val;
+  const heatT = (r) => (cfg.continuousHeatMap ? r.count / s.maxCount : r.total / s.maxTotal);
+
+  const blockColor = (r) => {
+    if (cfg.colorMode === 'TPO HeatMap') return heatColor(heatT(r), cfg);
+    if (cfg.colorMode === 'TPO Volume Grade') return heatColor(r.total / s.maxTotal, cfg);
+    if (cfg.colorMode === 'TPO Session Color') return sessionColor;
+    if (!cfg.useMonoColor) return inVa(r.price) ? PALETTE.inkDim : PALETTE.inkFaint;
+    return inVa(r.price) ? cfg.monoColor : cfg.outsideVaColor;
+  };
+  const letterColor = (r) => {
+    if (cfg.letterColorMode === 'TPO Letters HeatMap') return heatColor(heatT(r), cfg);
+    if (cfg.letterColorMode === 'TPO Letters Session Color') return sessionColor;
+    if (cfg.letterColorMode === 'TPO Letters Mono Color') return cfg.letterVaColor;
+    return inVa(r.price) ? cfg.letterVaColor : cfg.letterOutsideVaColor;
+  };
+
+  /* ---- value area wash, under the blocks ---- */
+  if (cfg.showVa && cfg.showVaArea && Number.isFinite(s.vah)) {
+    const yTop = yOf(s.vah + rowTick);
+    const yBot = yOf(s.val);
+    ctx.fillStyle = withAlpha(cfg.vaLineColor, 0.16);
+    const right = cfg.vaFillUntilNext ? (nextX ?? geom.barsW) : x0 + profileW;
+    ctx.fillRect(x0, yTop, right - x0, Math.max(1, yBot - yTop));
+  }
+
+  /* ---- initial balance area ---- */
+  if (cfg.ibShow && s.ib && cfg.ibArea) {
+    const yTop = yOf(s.ib.high);
+    const yBot = yOf(s.ib.low);
+    ctx.fillStyle = withAlpha(cfg.ibColor, 0.12);
+    const right = cfg.ibFillUntilNext ? (nextX ?? geom.barsW) : x0 + profileW;
+    ctx.fillRect(x0, yTop, right - x0, Math.max(1, yBot - yTop));
+  }
+
+  /* ---- the profile itself ---- */
+  ctx.textAlign = 'left';
+  ctx.font = `${fontSize}px ${font}`;
+  const gap = cfg.expandBlocks ? Math.max(0.5, cellW * 0.12) : 0;
+  const letterGap = cfg.expandLetters ? Math.max(0.5, cellW * 0.1) : 0;
+
+  for (const r of s.rows) {
+    const yTop = yOf(r.price + rowTick);
+    const h = Math.max(1, yOf(r.price) - yTop);
+    if (yTop + h < geom.clipTop || yTop > geom.clipBottom) continue;
+
+    const cols = Math.min(r.count, maxCols);
+    const alpha = (cfg.profileOpacity / 100) * fadeAlpha(r.total / s.maxTotal, cfg);
+
+    if (showLetters) {
+      ctx.globalAlpha = cfg.letterOpacity / 100;
+      ctx.fillStyle = letterColor(r);
+      for (let i = 0; i < cols; i++) {
+        ctx.fillText(r.letters[i], x0 + i * (cellW + letterGap) + 1, yTop + h - Math.max(0, (h - fontSize) / 2));
+      }
+    } else {
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = blockColor(r);
+      if (gap) {
+        for (let i = 0; i < cols; i++) ctx.fillRect(x0 + i * (cellW + gap), yTop + 0.5, cellW, h - 1);
+      } else {
+        ctx.fillRect(x0, yTop + 0.5, cols * cellW, h - 1);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+  return { x0, profileW, rowH, cellW, fontSize, inVa };
+}
+
+/** Levels, rays and their labels: VA, tPOC, vPOC, IB. */
+function drawSessionLevels(ctx, s, geom, cfg, font, box, nextX) {
+  const { yOf } = geom;
+  const { x0, profileW } = box;
+  const rowTick = s.rowTick;
+  const right = x0 + profileW;
+  const naked = cfg.raysNakedToAxis ? geom.barsW : (nextX ?? geom.barsW);
+
+  /* ---- value area lines ---- */
+  if (cfg.showVa && cfg.showVaLines && Number.isFinite(s.vah)) {
+    const to = cfg.vaNakedExtend ? naked : right;
+    hline(ctx, x0, to, yOf(s.vah + rowTick), cfg.vaLineColor, cfg.vaLineWidth, [4, 3]);
+    hline(ctx, x0, to, yOf(s.val), cfg.vaLineColor, cfg.vaLineWidth, [4, 3]);
+    if (cfg.showVaRangeText) {
+      rangeLabel(ctx, right + 4, yOf(s.vah + rowTick) + 3,
+        `VA ${full(s.stats.vaRange, s.stats.vaRange >= 100 ? 0 : 2)}`, cfg.vaLineColor, cfg.fontRangeText, font);
+    }
+  }
+
+  /* ---- time POC ---- */
+  if (cfg.timePoc || cfg.timePocRay) {
+    const y = yOf(s.poc + rowTick / 2);
+    const w = cfg.timePocRayAutoWidth ? Math.max(1, Math.round(box.rowH / 3)) : cfg.timePocRayWidth;
+    if (cfg.timePocRay) hline(ctx, x0, naked, y, cfg.timePocColor, w, null);
+    else hline(ctx, x0, right, y, cfg.timePocColor, 1.5, null);
+    if (cfg.timePocPrice) {
+      rangeLabel(ctx, right + 4, y + 3,
+        `${cfg.timePocPrefix}${full(s.poc, s.poc >= 1000 ? 0 : 2)}`, cfg.timePocColor, cfg.fontLabels, font);
+    } else if (cfg.timePocPrefix) {
+      rangeLabel(ctx, right + 4, y + 3, cfg.timePocPrefix, cfg.timePocColor, cfg.fontLabels, font);
+    }
+  }
+
+  /* ---- volume POC: a different price to the time POC, and the gap is the point ---- */
+  if (cfg.volumePoc || cfg.volumePocRay) {
+    const y = yOf(s.vpoc + rowTick / 2);
+    const w = cfg.volumePocRayAutoWidth ? Math.max(1, Math.round(box.rowH / 3)) : cfg.volumePocRayWidth;
+    if (cfg.volumePocRay) hline(ctx, x0, naked, y, cfg.volumePocColor, w, null);
+    else hline(ctx, x0, right, y, cfg.volumePocColor, 1.5, null);
+    if (cfg.volumePocPrice) {
+      rangeLabel(ctx, right + 4, y + 3,
+        `${cfg.volumePocPrefix}${full(s.vpoc, s.vpoc >= 1000 ? 0 : 2)}`, cfg.volumePocColor, cfg.fontLabels, font);
+    } else if (cfg.volumePocPrefix) {
+      rangeLabel(ctx, right + 4, y + 3, cfg.volumePocPrefix, cfg.volumePocColor, cfg.fontLabels, font);
+    }
+  }
+
+  /* ---- initial balance ---- */
+  if (cfg.ibShow && s.ib) {
+    const to = cfg.ibNakedExtend ? naked : right;
+    if (cfg.ibLines) {
+      hline(ctx, x0, to, yOf(s.ib.high), cfg.ibColor, 1, [5, 4]);
+      hline(ctx, x0, to, yOf(s.ib.low), cfg.ibColor, 1, [5, 4]);
+    }
+    if (cfg.ibRangeText) {
+      rangeLabel(ctx, right + 4, yOf(s.ib.high) - 2,
+        `IB ${full(s.stats.ibRange, s.stats.ibRange >= 100 ? 0 : 2)}`, cfg.ibColor, cfg.fontRangeText, font);
+    }
+  }
+}
+
+/** Structure marks: single prints, buy and sell tails, poor highs and lows. */
+function drawSessionStructure(ctx, s, geom, cfg, font, box, nextX) {
+  const { yOf } = geom;
+  const { x0, profileW } = box;
+  const rowTick = s.rowTick;
+  const naked = nextX ?? geom.barsW;
+
+  const band = (lo, hi, colour, autoWidth, extend, label, textOn, textColor, textSize) => {
+    const yTop = yOf(hi + rowTick);
+    const yBot = yOf(lo);
+    const w = extend ? naked - x0 : (autoWidth ? profileW : Math.min(profileW, 40));
+    ctx.fillStyle = withAlpha(colour, 0.2);
+    ctx.fillRect(x0, yTop, Math.max(2, w), Math.max(1, yBot - yTop));
+    ctx.strokeStyle = withAlpha(colour, 0.8);
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x0 + 0.5, yTop + 0.5, Math.max(2, w) - 1, Math.max(1, yBot - yTop) - 1);
+    if (textOn && label) {
+      rangeLabel(ctx, x0 + Math.max(2, w) + 4, (yTop + yBot) / 2 + 3, label, textColor, textSize, font);
+    }
+  };
+
+  if (cfg.spShow) {
+    const list = cfg.spOnlyFirst ? s.singlePrints.slice(0, 1) : s.singlePrints;
+    for (const sp of list) {
+      const span = full(sp.high - sp.low + rowTick, (sp.high - sp.low) >= 100 ? 0 : 2);
+      band(sp.low, sp.high, cfg.spColor, cfg.spAutoWidth, cfg.spNakedExtend,
+        `SP ${span}`, cfg.spRangeText, cfg.spRangeTextColor, cfg.spRangeTextSize);
+    }
+  }
+
+  if (cfg.sellTail && s.sellTail) {
+    const t = s.sellTail;
+    band(t.low, t.high, cfg.stColor, cfg.stAutoWidth, cfg.stNakedExtend,
+      `${cfg.stPrefix} ${full(t.high - t.low + rowTick, 0)}`, cfg.stRange, cfg.stColor, cfg.stRangeTextSize);
+  }
+
+  if (cfg.buyTail && s.buyTail) {
+    const t = s.buyTail;
+    band(t.low, t.high, cfg.btColor, cfg.btAutoWidth, cfg.btNakedExtend,
+      `${cfg.btPrefix} ${full(t.high - t.low + rowTick, 0)}`, cfg.btRange, cfg.btColor, cfg.btRangeTextSize);
+  }
+
+  /* A poor high is a level, not a range: several TPOs sitting flat at the extreme. */
+  if (cfg.poorHigh && s.poorHigh) {
+    const y = yOf(s.poorHigh.price + rowTick);
+    const to = cfg.phNakedExtend ? naked : x0 + (cfg.phAutoWidth ? profileW : 40);
+    hline(ctx, x0, to, y, cfg.poorHighColor, 2, [2, 2]);
+    if (cfg.phRange) {
+      rangeLabel(ctx, to + 4, y + 3,
+        `${cfg.phPrefix} ${full(s.poorHigh.price + rowTick, s.poorHigh.price >= 1000 ? 0 : 2)}`,
+        cfg.phRangeColor, cfg.phRangeTextSize, font);
+    }
+  }
+
+  if (cfg.poorLow && s.poorLow) {
+    const y = yOf(s.poorLow.price);
+    const to = cfg.plNakedExtend ? naked : x0 + (cfg.plAutoWidth ? profileW : 40);
+    hline(ctx, x0, to, y, cfg.poorLowColor, 2, [2, 2]);
+    if (cfg.plRange) {
+      rangeLabel(ctx, to + 4, y + 3,
+        `${cfg.plPrefix} ${full(s.poorLow.price, s.poorLow.price >= 1000 ? 0 : 2)}`,
+        cfg.plRangeColor, cfg.plRangeTextSize, font);
+    }
+  }
+}
+
+/** The volume profile the TPO panel can draw alongside or over the letters. */
+function drawSessionVolumeProfile(ctx, s, geom, cfg, font, box, nextX) {
+  if (!cfg.vpShow) return;
+  const { yOf } = geom;
+  const rowTick = s.rowTick;
+  const room = Math.max(20, (nextX ?? geom.barsW) - box.x0);
+  const maxW = Math.min(cfg.vpMaxWidth, cfg.vpOverlay ? room : Math.max(20, room - box.profileW));
+
+  const anchor = cfg.vpStickRight ? geom.barsW - (cfg.vpFlip ? 0 : maxW)
+    : cfg.vpOverlay ? box.x0
+      : box.x0 + box.profileW;
+
+  const weightOf = (r) =>
+    cfg.vpType === 'Delta profile' ? Math.abs(r.delta) / Math.max(1, s.maxTotal)
+      : cfg.vpType === 'Trades profile' ? r.trades / Math.max(1, s.rows.reduce((m, x) => Math.max(m, x.trades), 1))
+        : r.total / s.maxTotal;
+
+  ctx.textAlign = cfg.vpFlip ? 'right' : 'left';
+  for (const r of s.rows) {
+    const yTop = yOf(r.price + rowTick);
+    const h = Math.max(1, yOf(r.price) - yTop);
+    if (yTop + h < geom.clipTop || yTop > geom.clipBottom) continue;
+
+    const w = Math.max(1, weightOf(r) * maxW);
+    const x = cfg.vpFlip ? anchor - w : anchor;
+    const isVa = Number.isFinite(s.vah) && r.price <= s.vah && r.price >= s.val;
+    const hollow = isVa ? cfg.vpVaHollow : cfg.vpOutsideVaHollow;
+    const colour = isVa ? cfg.vpVaColor : cfg.vpOutsideColor;
+
+    ctx.globalAlpha = cfg.vpOpacity / 100;
+    if (hollow) {
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x + 0.5, yTop + 0.5, w - 1, Math.max(1, h - 1));
+    } else {
+      ctx.fillStyle = colour;
+      ctx.fillRect(x, yTop, w, Math.max(1, h - 0.5));
+    }
+
+    /* Delta overlay: a second bar inside the first, so the ratio is readable without a legend. */
+    if (cfg.vpDeltaOverlay && r.total > 0) {
+      const ratio = cfg.vpDeltaOverlayType === 'Delta absolute'
+        ? Math.min(1, Math.abs(r.delta) / s.maxTotal)
+        : Math.min(1, Math.abs(r.delta) / r.total);
+      const dw = Math.max(1, w * ratio);
+      ctx.globalAlpha = (cfg.vpOpacity / 100) * (cfg.vpFadeOverlay ? 0.45 : 0.85);
+      ctx.fillStyle = r.delta >= 0 ? cfg.vpDeltaPos : cfg.vpDeltaNeg;
+      ctx.fillRect(cfg.vpFlip ? anchor - dw : anchor, yTop, dw, Math.max(1, h - 0.5));
+    }
+    ctx.globalAlpha = 1;
+
+    if (r.price === s.vpoc && cfg.vpShowPoc) {
+      ctx.strokeStyle = cfg.vpPocColor;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      const yy = Math.round(yTop + h / 2) + 0.5;
+      ctx.moveTo(cfg.vpFlip ? anchor - maxW : anchor, yy);
+      ctx.lineTo(cfg.vpFlip ? anchor : anchor + maxW, yy);
+      ctx.stroke();
+    }
+
+    if (cfg.vpTextType !== 'None' && h >= 7) {
+      const val = cfg.vpTextType === 'Delta' ? r.delta
+        : cfg.vpTextType === 'Delta %' ? Math.round((r.delta / Math.max(1, r.total)) * 100)
+          : cfg.vpTextType === 'Trades' ? r.trades
+            : r.total;
+      const label = cfg.vpTextType === 'Delta %' ? `${val}%`
+        : cfg.vpShortNumbers ? short(val) : full(val, 0);
+      ctx.font = `${cfg.vpAutoFont ? Math.max(6, Math.min(11, h - 2)) : 10}px ${font}`;
+      ctx.fillStyle = cfg.vpOverrideTextColor ? cfg.vpTextColor : PALETTE.inkDim;
+      const tx = cfg.vpTextOpposite
+        ? (cfg.vpFlip ? anchor + 3 : anchor - 3)
+        : (cfg.vpFlip ? x - 3 : x + w + 3);
+      ctx.fillText(label, tx, yTop + h - Math.max(0, (h - 8) / 2));
+    }
+  }
+  ctx.textAlign = 'left';
+}
+
+/** Session open / close arrows and the profile's own candle. */
+function drawSessionMarks(ctx, s, geom, cfg, box, nextX) {
+  const { yOf } = geom;
+  const open = s.bars[0].open;
+  const close = s.bars[s.bars.length - 1].close;
+  const right = box.x0 + box.profileW;
+
+  const arrow = (price, colour, pointRight) => {
+    const y = yOf(price);
+    const x = pointRight ? box.x0 - 3 : right + 3;
+    const d = 5;
+    ctx.fillStyle = colour;
+    ctx.beginPath();
+    ctx.moveTo(x + (pointRight ? -d : d), y - d * 0.7);
+    ctx.lineTo(x + (pointRight ? -d : d), y + d * 0.7);
+    ctx.lineTo(x, y);
+    ctx.closePath();
+    ctx.fill();
+  };
+
+  if (cfg.openArrow) arrow(open, cfg.openArrowColor, true);
+  if (cfg.closeArrow) arrow(close, cfg.closeArrowColor, false);
+
+  /* Cluster arrows sit on the profile itself rather than beside it. */
+  if (cfg.openArrowCluster && cfg.openArrow) {
+    ctx.fillStyle = withAlpha(cfg.openArrowColor, 0.5);
+    ctx.fillRect(box.x0, Math.round(yOf(open)) - 0.5, Math.min(box.profileW, 14), 1.5);
+  }
+  if (cfg.closeArrowCluster && cfg.closeArrow) {
+    ctx.fillStyle = withAlpha(cfg.closeArrowColor, 0.5);
+    ctx.fillRect(right - Math.min(box.profileW, 14), Math.round(yOf(close)) - 0.5, Math.min(box.profileW, 14), 1.5);
+  }
+
+  if (cfg.showProfileCandle) {
+    const high = s.stats.high;
+    const low = s.stats.low;
+    const x = Math.min(right + 8, (nextX ?? geom.barsW) - 4);
+    const w = 5;
+    ctx.strokeStyle = cfg.profileCandleColor;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(Math.round(x) + 0.5, yOf(high));
+    ctx.lineTo(Math.round(x) + 0.5, yOf(low));
+    ctx.stroke();
+    const yo = yOf(open);
+    const yc = yOf(close);
+    ctx.fillStyle = withAlpha(cfg.profileCandleColor, 0.55);
+    ctx.fillRect(Math.round(x - w / 2), Math.min(yo, yc), w, Math.max(1, Math.abs(yc - yo)));
+  }
+}
+
+/**
+ * Draw every visible session.
+ *
+ * @param {object} model  profile.js tpo() output
+ * @param {object} geom   { yOf, barX, barW, barsW, tick, clipTop, clipBottom }
+ * @param {object} cfg    the flattened TPO settings, built in app.js
+ */
+export function drawTpoSessions(ctx, model, geom, cfg) {
+  if (!model || !model.sessions || !model.sessions.length) return;
+  const font = cfg.font || PALETTE.mono;
+  /* "Look-Back sessions for naked POC / IB / VA": naked levels extend forward from OLD sessions,
+     so without a bound every session on screen sprays rays across the chart. Only the most recent
+     N sessions keep theirs; older ones still draw their profile. */
+  const sessions = model.sessions;
+  const nakedFrom = Math.max(0, sessions.length - Math.max(1, cfg.lookBackSessions));
+
+  for (let i = 0; i < sessions.length; i++) {
+    const s = sessions[i];
+    if (!s.rows.length) continue;
+    const next = sessions[i + 1];
+    const nextX = next ? Math.max(0, geom.barX(next.firstIndex) - geom.barW / 2) : geom.barsW;
+
+    // session colour: 1 uses the TPO settings colour, 2-4 can override it
+    const overrides = [null, cfg.s2Override && cfg.s2Color, cfg.s3Override && cfg.s3Color, cfg.s4Override && cfg.s4Color];
+    const sessionColor = overrides[i % 4] || cfg.monoColor;
+
+    const naked = i >= nakedFrom;
+    const scfg = naked ? cfg : {
+      ...cfg,
+      raysNakedToAxis: false, vaNakedExtend: false, ibNakedExtend: false,
+      spNakedExtend: false, stNakedExtend: false, btNakedExtend: false,
+      phNakedExtend: false, plNakedExtend: false,
+    };
+
+    const box = drawSession(ctx, s, geom, scfg, font, sessionColor, nextX);
+    drawSessionVolumeProfile(ctx, s, geom, scfg, font, box, nextX);
+    drawSessionLevels(ctx, s, geom, scfg, font, box, nextX);
+    drawSessionStructure(ctx, s, geom, scfg, font, box, nextX);
+    drawSessionMarks(ctx, s, geom, cfg, box, nextX);
+
+    if (cfg.showSessionNames) {
+      ctx.font = `${cfg.fontInfoLabels}px ${font}`;
+      ctx.fillStyle = PALETTE.inkFaint;
+      ctx.textAlign = 'left';
+      ctx.fillText(new Date(s.key).toISOString().slice(0, 10), box.x0, geom.clipTop + cfg.fontInfoLabels + 2);
+    }
+
+    /* Statistics strips sit under the profile's low, where they do not cover price. */
+    let y = Math.min(geom.clipBottom - 4, geom.yOf(s.stats.low) + cfg.fontInfoLabels + 6);
+    y += drawStats(ctx, s, box.x0, y, { ...cfg.mp, fontSize: cfg.fontInfoLabels }, font);
+    drawStats(ctx, s, box.x0, y + 2, { ...cfg.mp2, fontSize: cfg.fontInfoLabels }, font);
+  }
+
+  /* Multiplier badges the reference shows so you never misread the grid you are looking at. */
+  ctx.font = `${cfg.fontInfoLabels}px ${font}`;
+  ctx.fillStyle = PALETTE.inkFaint;
+  ctx.textAlign = 'left';
+  const badges = [];
+  if (cfg.showTicksMultTop) badges.push(`TPO tick x${cfg.ticksPerBarMult}`);
+  if (cfg.showWidthMultChart) badges.push(`width x${cfg.widthMultiplier}`);
+  if (badges.length) ctx.fillText(badges.join('   '), 4, geom.clipTop + cfg.fontInfoLabels + 2);
+}
+
+/* -------------------------------------------------------------- settings map */
+
+/** Both statistics strips have the same four-block shape. */
+function mpConfig(cfg, g) {
+  return {
+    show: cfg(`${g}.show`),
+    shortNumbers: cfg(`${g}.shortNumbers`),
+    opacity: cfg(`${g}.opacity`),
+    b1Prefix: cfg(`${g}.b1Prefix`), b1Type: cfg(`${g}.b1Type`), b1Override: cfg(`${g}.b1Override`), b1Color: cfg(`${g}.b1Color`),
+    b2Prefix: cfg(`${g}.b2Prefix`), b2Type: cfg(`${g}.b2Type`), b2Override: cfg(`${g}.b2Override`), b2Color: cfg(`${g}.b2Color`),
+    b3Prefix: cfg(`${g}.b3Prefix`), b3Type: cfg(`${g}.b3Type`), b3Override: cfg(`${g}.b3Override`), b3Color: cfg(`${g}.b3Color`),
+    b4Prefix: cfg(`${g}.b4Prefix`), b4Type: cfg(`${g}.b4Type`), b4Override: cfg(`${g}.b4Override`), b4Color: cfg(`${g}.b4Color`),
+  };
+}
+
+/**
+ * Flatten the twelve TPO panels into the one object the renderer takes.
+ *
+ * The renderer never reaches into the settings tree itself: it is a pure function of its
+ * arguments, which is what makes it testable outside the browser.
+ *
+ * @param {(path: string) => any} cfg  settings accessor
+ * @param {string} font                resolved font stack
+ */
+export function buildTpoConfig(cfg, font) {
+  return {
+    font,
+    leftPadding: cfg('tpoSet.leftPadding'),
+    widthMultiplier: cfg('tpoSet.widthMultiplier'),
+    ticksPerBarMult: cfg('tpoSet.ticksPerBarMult'),
+    fontLabels: cfg('tpoSet.fontLabels'),
+    fontInfoLabels: cfg('tpoSet.fontInfoLabels'),
+    fontRangeText: cfg('tpoSet.fontRangeText'),
+    lookBackSessions: cfg('tpoSet.lookBackSessions'),
+    openArrow: cfg('tpoSet.openArrow'),
+    openArrowCluster: cfg('tpoSet.openArrowCluster'),
+    openArrowColor: cfg('tpoSet.openArrowColor'),
+    closeArrow: cfg('tpoSet.closeArrow'),
+    closeArrowCluster: cfg('tpoSet.closeArrowCluster'),
+    closeArrowColor: cfg('tpoSet.closeArrowColor'),
+    showProfileCandle: cfg('tpoSet.showProfileCandle'),
+    profileCandleColor: cfg('tpoSet.profileCandleColor'),
+    showTicksMultTop: cfg('tpoSet.showTicksMultTop'),
+    showWidthMultChart: cfg('tpoSet.showWidthMultChart'),
+
+    showLetters: cfg('tpoBlocks.showLetters'),
+    expandBlocks: cfg('tpoBlocks.expandBlocks'),
+    expandLetters: cfg('tpoBlocks.expandLetters'),
+    colorMode: cfg('tpoBlocks.colorMode'),
+    profileOpacity: cfg('tpoBlocks.profileOpacity'),
+    useMonoColor: cfg('tpoBlocks.useMonoColor'),
+    monoColor: cfg('tpoBlocks.monoColor'),
+    outsideVaColor: cfg('tpoBlocks.outsideVaColor'),
+    letterColorMode: cfg('tpoBlocks.letterColorMode'),
+    letterVaColor: cfg('tpoBlocks.letterVaColor'),
+    letterOutsideVaColor: cfg('tpoBlocks.letterOutsideVaColor'),
+    letterOpacity: cfg('tpoBlocks.letterOpacity'),
+    minFontForLetters: cfg('tpoBlocks.minFontForLetters'),
+    letterWidthRatio: cfg('tpoBlocks.letterWidthRatio'),
+    letterHeightRatio: cfg('tpoBlocks.letterHeightRatio'),
+    clusterFading: cfg('tpoBlocks.clusterFading'),
+    fadingMode: cfg('tpoBlocks.fadingMode'),
+    fadingAlgo: cfg('tpoBlocks.fadingAlgo'),
+    fadingMax: cfg('tpoBlocks.fadingMax'),
+    heat1: cfg('tpoBlocks.heat1'),
+    heat2: cfg('tpoBlocks.heat2'),
+    heat34: cfg('tpoBlocks.heat34'),
+    heat3: cfg('tpoBlocks.heat3'),
+    heat4: cfg('tpoBlocks.heat4'),
+    heatInterpolation: cfg('tpoBlocks.heatInterpolation'),
+    continuousHeatMap: cfg('tpoBlocks.continuousHeatMap'),
+
+    showSessionNames: cfg('tpoSess.showSessionNames'),
+    s2Override: cfg('tpoSess.s2Override'), s2Color: cfg('tpoSess.s2Color'),
+    s3Override: cfg('tpoSess.s3Override'), s3Color: cfg('tpoSess.s3Color'),
+    s4Override: cfg('tpoSess.s4Override'), s4Color: cfg('tpoSess.s4Color'),
+
+    showVa: cfg('tpoVa.showVa'),
+    showVaLines: cfg('tpoVa.showVaLines'),
+    vaLineColor: cfg('tpoVa.vaLineColor'),
+    vaLineWidth: cfg('tpoVa.vaLineWidth'),
+    showVaArea: cfg('tpoVa.showVaArea'),
+    showVaRangeText: cfg('tpoVa.showVaRangeText'),
+    vaFillUntilNext: cfg('tpoVa.vaFillUntilNext'),
+    vaNakedExtend: cfg('tpoVa.vaNakedExtend'),
+
+    timePoc: cfg('tpoPoc.timePoc'),
+    timePocRay: cfg('tpoPoc.timePocRay'),
+    timePocColor: cfg('tpoPoc.timePocLetterColor') ? cfg('tpoPoc.timePocLetterColorValue') : cfg('tpoPoc.timePocColor'),
+    timePocRayAutoWidth: cfg('tpoPoc.timePocRayAutoWidth'),
+    timePocRayWidth: cfg('tpoPoc.timePocRayWidth'),
+    timePocPrice: cfg('tpoPoc.timePocPrice'),
+    timePocPrefix: cfg('tpoPoc.timePocPrefix'),
+    volumePoc: cfg('tpoPoc.volumePoc'),
+    volumePocRay: cfg('tpoPoc.volumePocRay'),
+    volumePocColor: cfg('tpoPoc.volumePocLetterColor') ? cfg('tpoPoc.volumePocLetterColorValue') : cfg('tpoPoc.volumePocColor'),
+    volumePocRayAutoWidth: cfg('tpoPoc.volumePocRayAutoWidth'),
+    volumePocRayWidth: cfg('tpoPoc.volumePocRayWidth'),
+    volumePocPrice: cfg('tpoPoc.volumePocPrice'),
+    volumePocPrefix: cfg('tpoPoc.volumePocPrefix'),
+    raysNakedToAxis: cfg('tpoPoc.raysNakedToAxis'),
+    timePocAxisLabel: cfg('tpoPoc.timePocAxisLabel'),
+    volumePocAxisLabel: cfg('tpoPoc.volumePocAxisLabel'),
+
+    spShow: cfg('tpoSingle.show'),
+    spOnlyFirst: cfg('tpoSingle.onlyFirstRange'),
+    spRangeText: cfg('tpoSingle.showRangeText'),
+    spRangeTextColor: cfg('tpoSingle.rangeTextColor'),
+    spRangeTextSize: cfg('tpoSingle.rangeTextSize'),
+    spAutoWidth: cfg('tpoSingle.autoWidth'),
+    spNakedExtend: cfg('tpoSingle.nakedExtend'),
+    spColor: cfg('tpoSingle.color'),
+
+    sellTail: cfg('tpoTails.sellTail'),
+    stRange: cfg('tpoTails.stRange'),
+    stColor: cfg('tpoTails.stRangeColor'),
+    stRangeTextSize: cfg('tpoTails.stRangeTextSize'),
+    stAutoWidth: cfg('tpoTails.stAutoWidth'),
+    stPrefix: cfg('tpoTails.stPrefix'),
+    stNakedExtend: cfg('tpoTails.stNakedExtend'),
+    buyTail: cfg('tpoTails.buyTail'),
+    btRange: cfg('tpoTails.btRange'),
+    btColor: cfg('tpoTails.btRangeColor'),
+    btRangeTextSize: cfg('tpoTails.btRangeTextSize'),
+    btAutoWidth: cfg('tpoTails.btAutoWidth'),
+    btPrefix: cfg('tpoTails.btPrefix'),
+    btNakedExtend: cfg('tpoTails.btNakedExtend'),
+
+    poorHigh: cfg('tpoPoor.poorHigh'),
+    poorHighColor: cfg('tpoPoor.poorHighColor'),
+    phRange: cfg('tpoPoor.phRange'),
+    phRangeColor: cfg('tpoPoor.phRangeColor'),
+    phRangeTextSize: cfg('tpoPoor.phRangeTextSize'),
+    phAutoWidth: cfg('tpoPoor.phAutoWidth'),
+    phPrefix: cfg('tpoPoor.phPrefix'),
+    phNakedExtend: cfg('tpoPoor.phNakedExtend'),
+    poorLow: cfg('tpoPoor.poorLow'),
+    poorLowColor: cfg('tpoPoor.poorLowColor'),
+    plRange: cfg('tpoPoor.plRange'),
+    plRangeColor: cfg('tpoPoor.plRangeColor'),
+    plRangeTextSize: cfg('tpoPoor.plRangeTextSize'),
+    plAutoWidth: cfg('tpoPoor.plAutoWidth'),
+    plPrefix: cfg('tpoPoor.plPrefix'),
+    plNakedExtend: cfg('tpoPoor.plNakedExtend'),
+
+    ibShow: cfg('tpoIb.show'),
+    ibLines: cfg('tpoIb.showLines'),
+    ibArea: cfg('tpoIb.showArea'),
+    ibRangeText: cfg('tpoIb.rangeText'),
+    ibFillUntilNext: cfg('tpoIb.fillUntilNext'),
+    ibNakedExtend: cfg('tpoIb.nakedExtend'),
+    ibColor: cfg('tpoIb.color'),
+
+    vpShow: cfg('tpoVp.show'),
+    vpOverlay: cfg('tpoVp.overlay'),
+    vpFlip: cfg('tpoVp.flipSide'),
+    vpStickRight: cfg('tpoVp.stickRight'),
+    vpOpacity: cfg('tpoVp.opacity'),
+    vpType: cfg('tpoVp.type'),
+    vpVaHollow: cfg('tpoVp.vaHollow'),
+    vpVaColor: cfg('tpoVp.vaHollowColor'),
+    vpOutsideVaHollow: cfg('tpoVp.outsideVaHollow'),
+    vpOutsideColor: cfg('tpoVp.outsideVaHollowColor'),
+    vpShowPoc: cfg('tpoVp.showPoc'),
+    vpPocColor: cfg('tpoVp.pocColor'),
+    vpTextType: cfg('tpoVp.textType'),
+    vpAutoFont: cfg('tpoVp.autoFontSize'),
+    vpOverrideTextColor: cfg('tpoVp.overrideTextColor'),
+    vpTextColor: cfg('tpoVp.textColor'),
+    vpShortNumbers: cfg('tpoVp.shortNumbers'),
+    vpTextOpposite: cfg('tpoVp.textOppositeSide'),
+    vpDeltaOverlay: cfg('tpoVp.deltaOverlay'),
+    vpDeltaOverlayType: cfg('tpoVp.deltaOverlayType'),
+    vpDeltaNeg: cfg('tpoVp.deltaOverlayNeg'),
+    vpDeltaPos: cfg('tpoVp.deltaOverlayPos'),
+    vpFadeOverlay: cfg('tpoVp.fadeOverlay'),
+    vpMaxWidth: cfg('tpoVp.maxWidth'),
+
+    mp: mpConfig(cfg, 'tpoMp'),
+    mp2: mpConfig(cfg, 'tpoMp2'),
+  };
+}

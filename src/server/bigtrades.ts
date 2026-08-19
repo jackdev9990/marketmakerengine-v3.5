@@ -1,0 +1,165 @@
+/* Big trades: the largest prints of a day, pulled straight out of the venue's own trade archive.
+ *
+ * The bar warehouse stores footprint CELLS - price levels with bid and ask volume - which is the
+ * right shape for a footprint and the wrong shape for this. A cell says "$4.1M traded at 64,120 in
+ * this minute"; it cannot say whether that was one order or four hundred. So this reads the
+ * trade-level archive instead, and does it once per day per symbol, caching the handful of prints
+ * that clear the floor rather than the millions that do not.
+ *
+ * Two different objects come out of the same pass:
+ *
+ *   limit   one fill, one line in the tape. Large single fills land against orders that were
+ *           already RESTING there - someone was waiting, and got filled.
+ *   market  consecutive same-side fills inside a short window, merged. That is one aggressive
+ *           order eating through the book, and its true size is the sum, not the largest slice.
+ *
+ * A day of BTCUSDT is a few hundred megabytes and tens of millions of trades, so the extraction
+ * streams and never holds the tape in memory. The cache floor is deliberately low ($50k) so that
+ * raising the on-screen filter never needs a re-read.
+ */
+
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
+import type { Trade } from '../types.js';
+import { VENUES } from '../backfill/run.js';
+
+export interface BigTrade {
+  t: number;      // epoch ms
+  p: number;      // price
+  q: number;      // size in the venue's unit
+  usd: number;    // notional, so one filter threshold works across every symbol
+  side: 'buy' | 'sell';
+  n?: number;     // fills merged into this one, market orders only
+}
+
+export interface BigTradeDay {
+  symbol: string;
+  venue: string;
+  date: string;
+  floorUsd: number;
+  scanned: number;
+  limit: BigTrade[];
+  market: BigTrade[];
+}
+
+/** Cache floor. Anything above this is served from disk; below it, re-read the archive. */
+export const CACHE_FLOOR_USD = 50_000;
+const MAX_KEPT = 8_000; // per side, per day: enough to draw, small enough to ship over the wire
+
+const cachePath = (venue: string, symbol: string, date: string) =>
+  `data/bigtrades/${venue}/${symbol}/${date}.json`;
+
+/**
+ * Inverse contracts quote size in USD already; everything else is base units and needs the price.
+ * Getting this backwards makes a $6k BTC trade look like a $400M one, so it is explicit.
+ */
+function notionalOf(t: Trade, inverse: boolean): number {
+  return inverse ? t.size : t.size * t.price;
+}
+
+function isInverse(venue: string, symbol: string): boolean {
+  if (venue === 'bybit') return !symbol.endsWith('USDT');
+  return venue === 'binance-cm';
+}
+
+/** Keep the top N by notional without sorting the whole day: insert, then trim. */
+class TopN {
+  private items: BigTrade[] = [];
+  private min = 0;
+  constructor(private readonly cap: number) {}
+
+  add(x: BigTrade): void {
+    if (this.items.length >= this.cap && x.usd <= this.min) return;
+    this.items.push(x);
+    if (this.items.length > this.cap * 1.5) this.trim();
+  }
+
+  private trim(): void {
+    this.items.sort((a, b) => b.usd - a.usd);
+    this.items.length = Math.min(this.items.length, this.cap);
+    const last = this.items[this.items.length - 1];
+    this.min = last ? last.usd : 0;
+  }
+
+  drain(): BigTrade[] {
+    this.trim();
+    return this.items.sort((a, b) => a.t - b.t);
+  }
+}
+
+/**
+ * One streaming pass over a day.
+ *
+ * The market-order reconstruction is the standard one: consecutive trades on the same side within
+ * `mergeMs` are one order. Trades arrive in time order from every archive this project reads, so
+ * a single running accumulator is enough - no buffering, no sort.
+ */
+export async function extractDay(
+  venueId: string,
+  symbol: string,
+  date: string,
+  opts: { floorUsd?: number; mergeMs?: number } = {},
+): Promise<BigTradeDay | null> {
+  const venue = VENUES[venueId];
+  if (!venue?.streamDay) return null;
+
+  const floor = opts.floorUsd ?? CACHE_FLOOR_USD;
+  const mergeMs = opts.mergeMs ?? 100;
+  const inverse = isInverse(venueId, symbol);
+
+  const limit = new TopN(MAX_KEPT);
+  const market = new TopN(MAX_KEPT);
+  let scanned = 0;
+
+  interface Acc { t: number; last: number; p: number; q: number; usd: number; side: 'buy' | 'sell'; n: number }
+  let acc: Acc | null = null;
+  const flush = () => {
+    const a = acc;
+    if (a && a.usd >= floor) market.add({ t: a.t, p: a.p, q: a.q, usd: a.usd, side: a.side, n: a.n });
+    acc = null;
+  };
+
+  const n = await venue.streamDay(symbol, date, (t: Trade) => {
+    scanned++;
+    const usd = notionalOf(t, inverse);
+    if (usd >= floor) limit.add({ t: t.ts, p: t.price, q: t.size, usd, side: t.side });
+
+    const a = acc;
+    if (a && a.side === t.side && t.ts - a.last <= mergeMs) {
+      // volume-weighted price, so a merged order reports where it actually filled on average
+      a.p = (a.p * a.usd + t.price * usd) / (a.usd + usd || 1);
+      a.q += t.size;
+      a.usd += usd;
+      a.last = t.ts;
+      a.n++;
+    } else {
+      flush();
+      acc = { t: t.ts, last: t.ts, p: t.price, q: t.size, usd, side: t.side, n: 1 };
+    }
+  });
+  flush();
+  if (n === null) return null;
+
+  return { symbol, venue: venueId, date, floorUsd: floor, scanned, limit: limit.drain(), market: market.drain() };
+}
+
+/** Cached read. The cache is keyed by day, not by threshold, so raising a filter never re-reads. */
+export async function bigTradesForDay(
+  venueId: string,
+  symbol: string,
+  date: string,
+): Promise<BigTradeDay | null> {
+  const path = cachePath(venueId, symbol, date);
+  if (existsSync(path)) {
+    try {
+      return JSON.parse(readFileSync(path, 'utf8')) as BigTradeDay;
+    } catch {
+      /* a truncated cache file is not a reason to fail the request */
+    }
+  }
+  const day = await extractDay(venueId, symbol, date);
+  if (!day) return null;
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, JSON.stringify(day));
+  return day;
+}

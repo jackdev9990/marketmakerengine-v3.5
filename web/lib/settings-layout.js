@@ -13,7 +13,7 @@
  *   { head: 'text' }                  a red/emphasised heading line
  */
 
-import { EXO_PAGES } from './settings-exo.js';
+import { EXO_PAGES, EXO_GROUP_TO_PAGE } from './settings-exo.js';
 
 export const TABS = [
   { id: 'chart', label: 'Chart Settings' },
@@ -189,6 +189,14 @@ export const PAGES = {
       'chart.showTimer',
       'chart.pulseBeforeCloseSec',
     ] },
+
+    { id: 'liquidity', label: 'Liquidity', rows: [
+      'liq.show',
+      { note: 'Hyperliquid L2 order-book depth, binned to the price axis. Live only — accumulates from the moment the first viewer connects.' },
+      'liq.step',
+      'liq.rangePct',
+      'liq.opacity',
+    ] },
   ],
 
   cpl: [
@@ -228,4 +236,6 @@ export const GROUP_TO_PAGE = {
   colors: ['chart', 'cluster'],
   volume: ['chart', 'volume'],
   rekt: ['chart', 'rekt'],
+  liq: ['chart', 'liquidity'],
+  ...EXO_GROUP_TO_PAGE,
 };

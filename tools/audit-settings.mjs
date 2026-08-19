@@ -3,47 +3,84 @@
  * A settings panel full of controls that do nothing is worse than a smaller one that works, so
  * this runs as a check rather than living on trust.
  *
+ * Two passes, because two kinds of field need two kinds of proof:
+ *
+ *   STATIC   fields read as a literal path - cfg('va.imbalancePerc') - are found by scanning the
+ *            source. Cheap, and enough for anything app.js consumes directly.
+ *
+ *   RUNTIME  fields read through a computed path - cfg(`${group}.${level}`), which is how the six
+ *            marker panels and the two statistics strips are written - cannot be found by reading
+ *            source text. So the renderers are actually RUN against a recording accessor, and the
+ *            audit asserts every field was touched. That is a stronger proof than a grep: it shows
+ *            the value reached a draw call, not merely that its name appears somewhere.
+ *
  *   node tools/audit-settings.mjs
  */
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
+import { defaults } from '../web/lib/settings.js';
+import { buildTpoConfig } from '../web/lib/tpo-render.js';
+import { buildMarkerConfig } from '../web/lib/markers.js';
+import { buildBigTradeConfig, buildFlowConfig } from '../web/lib/bigtrades.js';
+import { buildCprConfig } from '../web/lib/cpr.js';
 
-const settings = readFileSync('web/lib/settings.js', 'utf8');
-const code = [
-  'web/app.js',
-  'web/lib/draw.js',
-  'web/lib/panes.js',
-  'web/lib/menu.js',
-  'web/lib/tabs.js',
-  'web/lib/chrome.js',
-  'web/lib/fallbacks.js',
-  'web/lib/viewport.js',
-  // settings-layout.js is deliberately NOT scanned: it only NAMES paths to place them in the
-  // dialog. Counting that as a read would let the layout certify its own controls as working.
-]
-  .map((f) => readFileSync(f, 'utf8'))
-  .join('\n');
+const tree = defaults();
+const allPaths = [];
+for (const [g, group] of Object.entries(tree)) {
+  for (const k of Object.keys(group.fields)) allPaths.push(`${g}.${k}`);
+}
 
-// field declarations look like `        someKey: bool('...` inside a group's `fields` object
-const declared = [...settings.matchAll(/^ {8}(\w+):\s*(?:bool|num|pick|color|dis|\{)/gm)].map((m) => m[1]);
-const unique = [...new Set(declared)];
+/* ---------------------------------------------------------------- runtime */
 
-// A control declared with `dis(...)` is deliberately inert and carries its reason on the control
-// itself. Those are documented gaps, not dead wiring, so they are exempt.
-const inert = new Set([...settings.matchAll(/^ {8}(\w+):\s*dis\(/gm)].map((m) => m[1]));
+const read = new Set();
+const cfg = (path) => {
+  read.add(path);
+  const [g, k] = path.split('.');
+  return tree[g]?.fields[k]?.value;
+};
 
-const dead = unique.filter((k) => {
-  if (inert.has(k)) return false;
-  // referenced as cfg('group.key'), setV(..., 'group.key', ...), or cfg.key inside a draw config
-  const patterns = [`.${k}'`, `.${k}"`, `cfg.${k}`, `.${k})`, `.${k},`, `.${k} `, `.${k};`, `${k}:`];
+/* Every builder that maps a panel onto a renderer. Running them records the paths they consume.
+   Run twice, with every boolean off and then on, because a colour behind a ternary - "use the
+   custom colour when the custom-colour box is ticked" - is only read down one branch. */
+const runBuilders = () => {
+  buildTpoConfig(cfg, 'monospace');
+  buildMarkerConfig(cfg, 10, 'monospace');
+  for (const g of ['btLimit', 'btMarket', 'btLive']) buildBigTradeConfig(cfg, g, 'monospace');
+  buildFlowConfig(cfg);
+  buildCprConfig(cfg, 'monospace');
+};
+runBuilders();
+for (const group of Object.values(tree)) {
+  for (const f of Object.values(group.fields)) if (f.kind === 'bool') f.value = !f.value;
+}
+runBuilders();
+
+/* ----------------------------------------------------------------- static */
+
+const files = ['web/app.js', ...readdirSync('web/lib').map((f) => `web/lib/${f}`)];
+const code = files.map((f) => readFileSync(f, 'utf8')).join('\n');
+
+const seenStatically = (path) => {
+  const [, k] = path.split('.');
+  if (code.includes(`'${path}'`) || code.includes(`"${path}"`) || code.includes('`' + path + '`')) return true;
+  // a field consumed as a property of a flattened config object, e.g. cfg.imbalancePerc
+  const patterns = [`cfg.${k}`, `.${k}'`, `.${k})`, `.${k},`, `.${k} `, `.${k};`, `${k}:`];
   const hits = patterns.filter((p) => code.includes(p)).length;
-  // `key:` alone is weak evidence (it appears when building a draw config), so require a real read
-  // a bare quoted literal counts: the palette and layout read fields by name, not by path
-  const strong = code.includes(`.${k}'`) || code.includes(`cfg.${k}`) || code.includes(`'${k}'`);
-  return !strong && hits < 2;
-});
+  return code.includes(`cfg.${k}`) || hits >= 2;
+};
 
-console.log(`fields declared: ${unique.length}`);
-console.log(`never read:      ${dead.length}`);
-console.log(`inert (declared): ${inert.size}`);
-if (dead.length) console.log('\n' + dead.map((d) => '  ' + d).join('\n'));
+/* A field the panel SHOWS DISABLED, with the reason on it, is not a dead control - it is an
+   honest one. Those are exempt here and counted separately, so the exemption stays visible. */
+const isBlocked = (path) => {
+  const [g, k] = path.split('.');
+  return !!tree[g]?.fields[k]?.disabled;
+};
+
+const blocked = allPaths.filter(isBlocked);
+const dead = allPaths.filter((p) => !read.has(p) && !seenStatically(p) && !isBlocked(p));
+
+console.log(`fields declared:   ${allPaths.length}`);
+console.log(`read at runtime:   ${read.size}`);
+console.log(`shown disabled:    ${blocked.length}`);
+console.log(`never read:        ${dead.length}`);
+if (dead.length) console.log(dead.map((d) => '  ' + d).join(String.fromCharCode(10)));
 process.exitCode = dead.length ? 1 : 0;

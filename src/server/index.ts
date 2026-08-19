@@ -14,8 +14,10 @@ import { join, extname, normalize } from 'node:path';
 import { rollup, canRollup, applyCvd } from '../aggregate/rollup.js';
 import { subscribe, subscribeTape, liveStatus } from '../live/bybitLive.js';
 import { backfillRange, VENUES } from '../backfill/run.js';
+import { bigTradesForDay, CACHE_FLOOR_USD } from './bigtrades.js';
 import { scheduleCatchUp } from '../backfill/catchup.js';
 import { loadCatalogue, groupIntoPairs, type SymbolListing } from '../venues/catalogue.js';
+import { subscribeBook, coinFromSymbol } from '../venues/hyperliquid.js';
 import type { FootprintBar } from '../types.js';
 
 const PORT = Number(process.env.PORT ?? 8080);
@@ -328,6 +330,36 @@ const server = createServer((req, res) => {
       return json(200, { market, symbol, bars: oiBars(market, symbol, from, to, tfMs) });
     }
 
+    /* Big trades for one day, out of the trade-level archive rather than the bar warehouse.
+       The first call for a symbol-day pays for a streaming read of the archive; every later call,
+       at any threshold above the cache floor, is served from disk. */
+    if (url.pathname === '/api/bigtrades') {
+      const symbol = url.searchParams.get('symbol') ?? 'BTCUSD';
+      const venue = url.searchParams.get('venue') ?? 'bybit';
+      const date = url.searchParams.get('date') ?? '';
+      const min = Number(url.searchParams.get('min') ?? CACHE_FLOOR_USD);
+      if (!date) return json(400, { error: 'date required as YYYY-MM-DD' });
+      if (min < CACHE_FLOOR_USD) {
+        return json(400, {
+          error: `min must be at least ${CACHE_FLOOR_USD}`,
+          reason: 'below the cache floor every request would re-read the whole archive',
+        });
+      }
+      return void (async () => {
+        try {
+          const day = await bigTradesForDay(venue, symbol, date);
+          if (!day) return json(404, { error: 'no archive for that venue, symbol or day' });
+          return json(200, {
+            ...day,
+            limit: day.limit.filter((t) => t.usd >= min),
+            market: day.market.filter((t) => t.usd >= min),
+          });
+        } catch (e) {
+          return json(502, { error: String((e as Error).message ?? e) });
+        }
+      })();
+    }
+
     if (url.pathname === '/api/live/status') {
       return json(200, liveStatus());
     }
@@ -377,6 +409,33 @@ const server = createServer((req, res) => {
       const keep = setInterval(() => res.write(': ping' + '\n\n'), 20_000);
       req.on('close', () => {
         clearInterval(keep);
+        off();
+      });
+      return;
+    }
+
+    /* Hyperliquid liquidity heatmap. One server-side poller per coin fans binned L2 depth to every
+       viewer over SSE; the browser paints it as price-aligned bands + a live-edge heat ribbon.
+       Live-only for now: history accumulates from the moment the first viewer connects. */
+    if (url.pathname === '/api/liquidity') {
+      const coin = url.searchParams.get('coin') ?? coinFromSymbol(url.searchParams.get('symbol') ?? 'BTCUSD');
+      const step = Number(url.searchParams.get('step') ?? 10);
+      const rangePct = Number(url.searchParams.get('range') ?? 0.03);
+      if (!Number.isFinite(step) || step <= 0) return json(400, { error: 'step must be a positive number' });
+
+      res.writeHead(200, {
+        'content-type': 'text/event-stream',
+        'cache-control': 'no-store',
+        connection: 'keep-alive',
+      });
+      res.write('retry: 3000\n\n');
+      const off = subscribeBook(coin, { step, rangePct }, (snaps, seed) => {
+        if (seed) res.write(`event: seed\ndata: ${JSON.stringify(snaps)}\n\n`);
+        else res.write(`data: ${JSON.stringify(snaps)}\n\n`);
+      });
+      const keepAlive = setInterval(() => res.write(': ping\n\n'), 20_000);
+      req.on('close', () => {
+        clearInterval(keepAlive);
         off();
       });
       return;

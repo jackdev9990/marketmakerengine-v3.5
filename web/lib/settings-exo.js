@@ -597,7 +597,9 @@ function cprGroups() {
     cprSettings: {
       title: 'CPR settings',
       fields: {
-        show: bool('Show CPR', true, 'OWNER: on'),
+        show: bool('Show CPR', false,
+          'OWNER has this on. Off by default here because the chart already carries a right-hand ' +
+          'volume profile, and two profile columns out of the box is clutter, not parity.'),
         period: pick('Profile period', 'Visible range', CPR_PERIODS,
           'OWNER: Live DOM. Traded-volume periods are computed from the chart cells; Live DOM needs an order book feed.'),
         domBarType: blocked(pick, 'DOM bar type', 'DOM Single', NO_DOM),
@@ -1098,4 +1100,35 @@ export const EXO_PAGES = {
       'cprDisplay.width',
     ] },
   ],
+};
+
+/** Deep links: #settings/tpoPoor opens the panel that owns that group, not just the tab. */
+export const EXO_GROUP_TO_PAGE = {
+  tpoSet: ['tpo', 'tpoSettings'],
+  tpoBlocks: ['tpo', 'tpoBlocks'],
+  tpoSess: ['tpo', 'tpoSession'],
+  tpoVa: ['tpo', 'tpoVa'],
+  tpoPoc: ['tpo', 'tpoPoc'],
+  tpoSingle: ['tpo', 'tpoSingle'],
+  tpoTails: ['tpo', 'tpoTails'],
+  tpoPoor: ['tpo', 'tpoPoor'],
+  tpoIb: ['tpo', 'tpoIb'],
+  tpoVp: ['tpo', 'tpoVp'],
+  tpoMp: ['tpo', 'tpoMp'],
+  tpoMp2: ['tpo', 'tpoMp2'],
+  mrk: ['markers', 'mrkSettings'],
+  mrkDay: ['markers', 'mrkDay'],
+  mrkPrevDay: ['markers', 'mrkPrevDay'],
+  mrkWeek: ['markers', 'mrkWeek'],
+  mrkPrevWeek: ['markers', 'mrkPrevWeek'],
+  mrkMonth: ['markers', 'mrkMonth'],
+  mrkPrevMonth: ['markers', 'mrkPrevMonth'],
+  btLimit: ['big', 'btLimit'],
+  btMarket: ['big', 'btMarket'],
+  btLive: ['big', 'btLive'],
+  btFlow: ['big', 'btFlow'],
+  cprSrc: ['cpr', 'cprData'],
+  cprSettings: ['cpr', 'cprSettings'],
+  cprVaPoc: ['cpr', 'cprVaPoc'],
+  cprDisplay: ['cpr', 'cprDisplay'],
 };

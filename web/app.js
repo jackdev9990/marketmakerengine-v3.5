@@ -21,6 +21,7 @@ import {
 } from './lib/viewport.js';
 
 import * as FB from './lib/fallbacks.js';
+import * as Liq from './lib/heatmap.js';
 
 /* The richer modules are optional. Where one is missing, or is missing a specific export, the
  * fallback implementation is used - so no control in the settings tree is ever dead. */
@@ -30,6 +31,10 @@ const pick = (mod, name) => (typeof mod?.[name] === 'function' ? mod[name] : FB[
 const _ind = await opt('./lib/indicators.js');
 const _lvl = await opt('./lib/levels.js');
 const _pro = await opt('./lib/profile.js');
+const TPO = (await opt('./lib/tpo-render.js')) || {};
+const MRK = (await opt('./lib/markers.js')) || {};
+const BT = (await opt('./lib/bigtrades.js')) || {};
+const CPR = (await opt('./lib/cpr.js')) || {};
 
 const IND = {
   vwap: pick(_ind, 'vwap'),
@@ -57,6 +62,7 @@ const S = {
   catalogue: [],
   pairs: [],
   oiSets: [],
+  big: { key: '', limit: [], market: [], loading: false, error: null },
   hover: null,
   cursor: null,
   loading: false,
@@ -194,6 +200,64 @@ const addDays = (iso, n) => {
 
 let loadSeq = 0;
 
+/**
+ * Big trades for the visible day.
+ *
+ * The server caches at a $50k floor per symbol-day, so this asks for the lower of the two panel
+ * thresholds and filters the rest client-side - one archive read serves every threshold above it.
+ * Only fetched when a panel is actually on: a cold day is a real archive read, not a cheap query.
+ */
+/**
+ * Draw the three big-trade panels.
+ *
+ * Called twice per frame: once before the clusters for panels with "Behind Candles" on, once
+ * after for the rest. The live flow always draws last, because it is the only one that moves.
+ */
+function drawBigTradePanels(behind, geomBase, barsW) {
+  if (!BT.drawBigTrades) return;
+  const font = fontStack(cfg('chart.font'));
+  const geom = { ...geomBase, barsW, lastBarX: geomBase.barX(S.bars.length - 1) };
+
+  for (const [group, list] of [['btLimit', S.big.limit], ['btMarket', S.big.market]]) {
+    if (!cfg(`${group}.show`)) continue;
+    const c = BT.buildBigTradeConfig(cfg, group, font);
+    if (!!c.behindCandles !== behind) continue;
+    try {
+      BT.drawBigTrades(ctx, list, geom, c);
+    } catch { /* an overlay must never take the chart down */ }
+  }
+
+  if (!behind && cfg('btLive.show') && BT.drawLiveFlow) {
+    try {
+      BT.drawLiveFlow(ctx, liveTrades, geom, BT.buildBigTradeConfig(cfg, 'btLive', font),
+        BT.buildFlowConfig(cfg), Date.now());
+    } catch { /* optional */ }
+  }
+}
+
+async function loadBigTrades() {
+  const want = cfg('btLimit.show') || cfg('btMarket.show');
+  if (!want || !S.date) {
+    S.big = { key: '', limit: [], market: [], loading: false, error: null };
+    return;
+  }
+  const key = `${S.venue}:${S.symbol}:${S.date}`;
+  if (S.big.key === key || S.big.loading) return;
+
+  S.big.loading = true;
+  chrome();
+  const q = new URLSearchParams({ symbol: S.symbol, venue: S.venue, date: S.date });
+  const r = await fetch('/api/bigtrades?' + q).then((x) => x.json()).catch((e) => ({ error: String(e) }));
+  S.big.loading = false;
+  if (r.error) {
+    S.big = { key, limit: [], market: [], loading: false, error: r.error };
+  } else {
+    S.big = { key, limit: r.limit ?? [], market: r.market ?? [], loading: false, error: null };
+  }
+  chrome();
+  draw();
+}
+
 async function loadBars(extraDaysBack = 0) {
   if (!S.date) return;
   if (extraDaysBack === 0) S.historyDone = false;
@@ -239,6 +303,8 @@ async function loadBars(extraDaysBack = 0) {
   }
   clamp(S.vp, S.bars.length);
   await loadOi();
+  if (seq !== loadSeq) return;
+  loadBigTrades();          // fire and forget: the first read of a day streams the archive
   if (seq !== loadSeq) return;
   stateToTab();
   if (liveKey() !== lastLiveKey) startLive();
@@ -553,19 +619,43 @@ function draw() {
 
   // the right-hand profile gets its own gutter; bars must not be drawn underneath it
   const profW = cfg('profile.show') ? Math.round((cfg('profile.widthPct') / 100) * plotW) : 0;
+  /* CPR is its own column, in pixels rather than a percentage, because it is an indicator with a
+     fixed width rather than a share of the chart. */
+  const cprW = cfg('cprSettings.show') && CPR.drawCpr
+    ? Math.min(Math.round(plotW * 0.4), cfg('cprDisplay.width'))
+    : 0;
   /* Breathing room after the newest bar while the chart is pinned to the live edge, so the forming
    * candle is not welded to the price axis. Taken off the bar area rather than the plot, which
    * keeps the axis and every overlay in place. */
   const atLiveEdge = S.vp.right == null || S.vp.right >= S.bars.length - 1.001;
   const edgePad = atLiveEdge ? Math.min(cfg('chart.lastCandlePaddingRight'), plotW * 0.4) : 0;
-  const barsW = plotW - profW - edgePad;
+  const barsW = plotW - profW - cprW - edgePad;
   const bw = barWidth(S.vp, barsW, S.bars.length);
   const gap = bw > 6 ? Math.min(6, bw * 0.16) : 0;
   const cw = Math.max(1, bw - gap);
   const tick = cfg('chart.tickSize');
   const yOf = (p) => L.price.h - ((p - S.vp.priceLo) / (S.vp.priceHi - S.vp.priceLo)) * L.price.h;
   const barX = (i) => i * bw + bw / 2;
-  const geomBase = { plotW, barsW, yOf, barX, barW: bw, tick, clipTop: 0, clipBottom: L.price.h };
+  /* Place a timestamp on the x axis: find its bar, then interpolate inside it. Trades land
+     between bar boundaries, and rounding them to the bar centre would stack every print of a
+     minute into one column. */
+  const tfMs = tfMinutes() * 60_000;
+  const xOfTime = (ms) => {
+    if (!bars.length) return NaN;
+    // Outside the visible window is NOT x=0. Clamping instead of rejecting stacks every earlier
+    // print of the day against the left edge, which reads as a cluster that never happened.
+    if (ms < bars[0].timeStart || ms >= bars[bars.length - 1].timeStart + tfMs) return NaN;
+    let lo = 0;
+    let hi = bars.length - 1;
+    while (lo < hi) {
+      const m = (lo + hi + 1) >> 1;
+      if (bars[m].timeStart <= ms) lo = m;
+      else hi = m - 1;
+    }
+    const frac = Math.max(0, Math.min(1, (ms - bars[lo].timeStart) / tfMs));
+    return lo * bw + frac * bw;
+  };
+  const geomBase = { plotW, barsW, yOf, barX, barW: bw, tick, clipTop: 0, clipBottom: L.price.h, xOfTime };
 
   /* ---- grid + price axis ---- */
   ctx.font = `${cfg('grid.priceAxisFontSize')}px ${fontStack(cfg('chart.font'))}`;
@@ -598,6 +688,19 @@ function draw() {
     }
   }
 
+  /* ---- liquidity heatmap (Hyperliquid), painted under the clusters ---- */
+  if (cfg('liq.show') && bars.length) {
+    Liq.render(ctx, {
+      symbol: S.symbol, plotW, barsW, priceH: L.price.h,
+      yOf, priceLo: S.vp.priceLo, priceHi: S.vp.priceHi,
+      edgePad, atLiveEdge, liveDay: S.date === todayUtc(),
+      liq: {
+        show: true, step: cfg('liq.step'),
+        rangePct: cfg('liq.rangePct') / 100, opacity: cfg('liq.opacity') / 100,
+      },
+    });
+  }
+
   /* ---- right-hand volume profile, under the clusters ---- */
   if (cfg('profile.show') && PRO.volumeProfile) {
     try {
@@ -612,26 +715,53 @@ function draw() {
     } catch { /* never let an indicator take the chart down */ }
   }
 
-  /* ---- TPO, drawn under everything so the footprint stays readable ---- */
-  if (cfg('tpo.show') && PRO.tpo) {
+  /* ---- CPR: the period profile, in its own column ---- */
+  if (cprW > 0) {
     try {
-      drawTpo(ctx, PRO.tpo(bars, {
+      const ccfg = CPR.buildCprConfig(cfg, fontStack(cfg('chart.font')));
+      const prof = CPR.cprProfile(bars, ccfg, sessionOffsetMs() / 3_600_000);
+      if (prof) {
+        CPR.drawCpr(ctx, prof, { ...geomBase, gutterX: barsW + profW, gutterW: cprW }, ccfg);
+      }
+    } catch { /* an indicator column must never take the chart down */ }
+  }
+
+  /* ---- TPO, drawn under everything so the footprint stays readable ---- */
+  if (cfg('tpo.show')) {
+    try {
+      const model = PRO.tpo(bars, {
         periodMs: cfg('tpo.periodMinutes') * 60_000,
+        splitBy: cfg('tpo.splitBy'),
         sessionKind: cfg('tpo.splitBy'),
+        sessionOffsetHours: sessionOffsetMs() / 3_600_000,
         sessionOffsetMs: sessionOffsetMs(),
         tickSize: tick,
+        ticksPerBar: cfg('tpoSet.ticksPerBarMult'),
         valueAreaPct: cfg('tpo.vaPerc') / 100,
-        ibCandles: cfg('tpo.ibCandles'),
-      }), { ...geomBase, tpoX: 0 }, {
-        showLetters: cfg('tpo.showLetters'),
-        minBarHeightForLetters: cfg('tpo.minBarHeightForLetters'),
-        showInitialBalance: cfg('tpo.showInitialBalance'),
-        showSinglePrints: cfg('tpo.showSinglePrints'),
-        showPoorHighLow: cfg('tpo.showPoorHighLow'),
-        letterWidth: 7 * cfg('tpo.widthMultiplier'),
+        useVolumeForVa: cfg('tpoVa.useVolumeForVa'),
+        ibCandles: cfg('tpoIb.candles'),
+        singleMinRows: cfg('tpoSingle.minRows'),
+        buyTailMinRows: cfg('tpoTails.btMinRows'),
+        sellTailMinRows: cfg('tpoTails.stMinRows'),
+        poorHighMinBlocks: cfg('tpoPoor.phMinBlocks'),
+        poorLowMinBlocks: cfg('tpoPoor.plMinBlocks'),
       });
+      if (TPO.drawTpoSessions && model.sessions) {
+        TPO.drawTpoSessions(ctx, model, { ...geomBase, barsW }, TPO.buildTpoConfig(cfg, fontStack(cfg('chart.font'))));
+      } else {
+        // baseline renderer: fewer panels honoured, but never a blank overlay
+        drawTpo(ctx, model, { ...geomBase, tpoX: 0 }, {
+          showLetters: cfg('tpoBlocks.showLetters'),
+          minBarHeightForLetters: cfg('tpoBlocks.minFontForLetters'),
+          showInitialBalance: cfg('tpoIb.show'),
+          letterWidth: 7 * cfg('tpoSet.widthMultiplier'),
+        });
+      }
     } catch { /* optional overlay */ }
   }
+
+  /* ---- big trades that asked to sit behind the candles ---- */
+  drawBigTradePanels(true, geomBase, barsW);
 
   /* ---- clusters, POC, text, candles ---- */
   const basisFor = shadeBasis(bars, cfg('chart.barWidthMode'), cfg('chart.barWidthSensitivity') * 1e5);
@@ -700,6 +830,9 @@ function draw() {
     );
   }
 
+  /* ---- big trades, over the clusters unless the panel said otherwise ---- */
+  drawBigTradePanels(false, geomBase, barsW);
+
   /* ---- overlays ---- */
   if (cfg('vwap.show') && IND.vwap) {
     try {
@@ -722,24 +855,22 @@ function draw() {
 
   if (cfg('markers.show') && LVL.periodLevels) {
     try {
-      const WANT = {
-        dOpen: cfg('markers.dayOpen'), dHigh: cfg('markers.dayHigh'), dLow: cfg('markers.dayLow'),
-        dPOC: cfg('markers.dayPoc'), dVAH: cfg('markers.dayVah'), dVAL: cfg('markers.dayVal'),
-        dEQ: cfg('markers.dayOpen'),
-      };
-      const levels = LVL.periodLevels(S.bars, { valueAreaPct: cfg('va.vaPerc') / 100 })
-        .filter((l) => {
-          if (l.label.startsWith('pd')) return cfg('markers.prevDay');
-          if (l.label.startsWith('pw')) return cfg('markers.prevWeek');
-          if (l.label.startsWith('w')) return cfg('markers.week');
-          return WANT[l.label] !== false;
-        });
-      const dTick = tick * Math.max(1, cfg('markers.dailyTick'));
-      for (const l of levels) l.price = Math.round(l.price / dTick) * dTick;
-      drawLevels(ctx, levels, geomBase, {
-        show: true, extendLeft: cfg('markers.extendLeft'),
-        showLabels: cfg('markers.showLabels'), showPrices: cfg('markers.showPrices'),
+      const mcfg = MRK.buildMarkerConfig
+        ? MRK.buildMarkerConfig(cfg, tick, fontStack(cfg('chart.font')))
+        : null;
+      const levels = LVL.periodLevels(S.bars, {
+        valueAreaPct: cfg('va.vaPerc') / 100,
+        tickSize: tick,
+        sessionOffsetHours: sessionOffsetMs() / 3_600_000,
+        rawPoc: mcfg ? mcfg.rawPoc : {},
       });
+      if (mcfg && MRK.drawMarkers) {
+        MRK.drawMarkers(ctx, levels, { ...geomBase, barsW }, mcfg);
+        MRK.drawLastPrice(ctx, bars[bars.length - 1]?.close, { ...geomBase, barsW }, mcfg);
+      } else {
+        // baseline: every level at one colour rather than none at all
+        drawLevels(ctx, levels, geomBase, { show: true, showLabels: true, showPrices: false });
+      }
     } catch { /* optional */ }
   }
 
@@ -1176,6 +1307,11 @@ function startLive() {
 
 let tapeSrc = null;
 let tapeRows = [];
+/* The live tape feeds two consumers: the tape panel, and the Live big-trades flow. One stream,
+   one buffer - opening a second EventSource for the same trades would double the server's fan-out
+   for nothing. */
+let liveTrades = [];
+const LIVE_KEEP = 600;
 
 function stopTape() {
   if (tapeSrc) {
@@ -1183,6 +1319,7 @@ function stopTape() {
     tapeSrc = null;
   }
   tapeRows = [];
+  liveTrades = [];
   const el = $('tape');
   const wasVisible = !el.hidden;
   el.hidden = true;
@@ -1192,10 +1329,12 @@ function stopTape() {
 
 function startTape() {
   stopTape();
-  if (!cfg('tape.show') || S.venue !== 'bybit') return;
+  const wantPanel = cfg('tape.show');
+  const wantFlow = cfg('btLive.show');
+  if ((!wantPanel && !wantFlow) || S.venue !== 'bybit') return;
   const el = $('tape');
   const wasHidden = el.hidden;
-  el.hidden = false;
+  el.hidden = !wantPanel;
   el.style.width = cfg('tape.width') + 'px';
   if (wasHidden) schedule();    // the canvas just shrank
   el.innerHTML =
@@ -1211,6 +1350,17 @@ function startTape() {
       return;
     }
     if (!Array.isArray(batch)) return;
+
+    /* Inverse contracts already quote size in USD; everything else needs the price to become a
+       notional the filters can compare across symbols. */
+    const inverse = S.market === 'inverse';
+    for (const t of batch) {
+      liveTrades.push({ t: t.ts, p: t.price, usd: inverse ? t.size : t.size * t.price, side: t.side });
+    }
+    if (liveTrades.length > LIVE_KEEP) liveTrades.splice(0, liveTrades.length - LIVE_KEEP);
+    if (cfg('btLive.show')) schedule();
+
+    if (!wantPanel) return;
     const minSize = cfg('tape.minSize');
     for (const t of batch) if (t.size >= minSize) tapeRows.push(t);
     const max = cfg('tape.rows');
@@ -1487,7 +1637,9 @@ let lastTapeKey = '';
 const dataKey = () => JSON.stringify([S.venue, S.symbol, S.date, S.followNow, tfMinutes(),
   cfg('chart.tickSize'), cfg('data.syntheticVolume'), cfg('oi.source'), cfg('oi.show'), cfg('nlns.show')]);
 const liveKey = () => JSON.stringify([cfg('data.live'), S.venue, S.symbol, tfMinutes(), cfg('chart.tickSize'), S.date]);
-const tapeKey = () => JSON.stringify([cfg('tape.show'), cfg('tape.width'), S.venue, S.symbol]);
+/* The Live big-trades flow reads the same stream as the tape panel, so it belongs in this key:
+   turning the flow on has to open the stream even when the panel stays closed. */
+const tapeKey = () => JSON.stringify([cfg('tape.show'), cfg('btLive.show'), cfg('tape.width'), S.venue, S.symbol]);
 
 const api = {
   get settings() { return S.settings; },
@@ -1498,6 +1650,7 @@ const api = {
     if (dataKey() !== lastDataKey) return void loadBars();
     if (liveKey() !== lastLiveKey) { lastLiveKey = liveKey(); startLive(); }
     if (tapeKey() !== lastTapeKey) { lastTapeKey = tapeKey(); startTape(); }
+    loadBigTrades();
     draw();
   },
   openSettings(g) { openSettingsDialog(g, api); },

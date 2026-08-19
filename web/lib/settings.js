@@ -381,6 +381,19 @@ export function defaults() {
        file rather than inside it so both halves of the settings work could land without
        colliding. Same shape, same storage, same audit. */
     ...exoGroups(),
+
+    liq: {
+      title: 'Liquidity heatmap (Hyperliquid)',
+      fields: {
+        show: bool('Show liquidity heatmap', false,
+          'Hyperliquid L2 depth as price-aligned bands + a live-edge heat ribbon. Live only.'),
+        step: num('Price bin size ($)', 10, 1, 1000, 1,
+          'Resting size is summed into bins of this width'),
+        rangePct: num('Range from mid (%)', 3, 0.5, 20, 0.5,
+          'How far above and below the mid to keep bins'),
+        opacity: num('Opacity', 60, 5, 100, 5),
+      },
+    },
   };
 }
 
