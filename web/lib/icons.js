@@ -51,6 +51,9 @@ export const LUCIDE = {
   minus:       ['M5 12h14'],
   maximize:    [{ r: [3, 3, 18, 18, 2] }],
   chevronUp:   ['m18 15-6-6-6 6'],
+  plus:     ['M5 12h14', 'M12 5v14'],
+  moveVert: ['M12 2v20', 'm8 6 4-4 4 4', 'm8 18 4 4 4-4'],
+  toEnd:    ['M2 12h14', 'm11 7 5 5-5 5', 'M20 5v14'],
   chevronDown: ['m6 9 6 6 6-6'],
 };
 
@@ -91,4 +94,58 @@ export function lucide(name, size = 15) {
     svg.appendChild(n);
   }
   return svg;
+}
+
+/* The SAME icons on canvas.
+ *
+ * The chart's chrome - the pane gears, the navigation strip - is painted, not DOM, so it cannot
+ * use the SVG above. It used hand-authored 16px paths instead, which is precisely the split that
+ * lets two icon sets drift apart: one set designed, one sketched, in the same window.
+ *
+ * Path2D parses SVG path data, so the identical strings render on canvas. The set is authored on
+ * a 24x24 grid with stroke-width 2, so the transform scales to the requested size and the stroke
+ * width scales with it - otherwise a 14px icon keeps a 2px stroke and reads as a crayon drawing.
+ */
+/* Path2D objects are cached: the navigation strip repaints every frame, and re-parsing the same
+ * path strings sixty times a second is pure waste. Path2D is also a BROWSER global - node-canvas
+ * exports it rather than defining it - so a headless render degrades to the circles and rects
+ * instead of throwing. */
+const pathCache = new Map();
+const hasPath2D = typeof Path2D !== 'undefined';
+
+function cachedPath(d) {
+  let p = pathCache.get(d);
+  if (!p) {
+    p = new Path2D(d);
+    pathCache.set(d, p);
+  }
+  return p;
+}
+
+export function drawLucide(ctx, name, cx, cy, size, color) {
+  const parts = LUCIDE[name] ?? LUCIDE.cursor;
+  const k = size / 24;
+  ctx.save();
+  ctx.translate(cx - size / 2, cy - size / 2);
+  ctx.scale(k, k);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (const part of parts) {
+    if (typeof part === 'string') {
+      if (hasPath2D) ctx.stroke(cachedPath(part));
+    } else if (part.c) {
+      ctx.beginPath();
+      ctx.arc(part.c[0], part.c[1], part.c[2], 0, Math.PI * 2);
+      ctx.stroke();
+    } else {
+      const [x, y, w, h, r] = part.r;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(x, y, w, h, r ?? 0);
+      else ctx.rect(x, y, w, h);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
 }

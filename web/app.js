@@ -17,6 +17,7 @@ import {
   drawStacks, drawSideProfile, drawVwap, drawLevels, drawTpo, drawVaLines, nakedPocs, drawNakedPocs,
 } from './lib/draw.js';
 import { drawDBars, drawOi, drawNlNs, drawFpbs } from './lib/panes.js';
+import { drawLucide, lucide } from './lib/icons.js';
 import * as Tools from './lib/tools.js';
 import * as DrawBar from './lib/drawing-bar.js';
 import * as Replay from './lib/replay.js';
@@ -165,8 +166,27 @@ function tabToState() {
   Tools.loadFor(`${S.venue}:${S.symbol}`); // a level on BTC means nothing on ETH
   Alerts.loadFor(`${S.venue}:${S.symbol}`); // and neither does an alert
   S.date = S.followNow ? todayUtc() : t.date;
-  setV(S.settings, 'chart.timeframe', t.timeframe);
-  setV(S.settings, 'chart.tickSize', t.tick);
+  /* A tab record that does not carry a value must not overwrite the saved setting with undefined -
+     which is how a tab written before a field existed could wipe it on the next open. */
+  if (t.timeframe != null) setV(S.settings, 'chart.timeframe', t.timeframe);
+  if (t.tick != null) setV(S.settings, 'chart.tickSize', t.tick);
+  commitView();   // whatever the tab was missing is now filled in from the settings, and written
+}
+
+/* The one place that persists view state, and the only correct time to call it: the moment
+ * something that DEFINES the view changes.
+ *
+ * The instrument, timeframe, tick, date and follow flag live in two stores - the settings tree,
+ * which localStorage keeps, and the tab record, which also persists and WINS on open because
+ * tabToState runs after loadSettings. The tab half was only written at the end of loadBars, an
+ * async function with four early returns: change the tick, have that load superseded by another,
+ * and the settings tree had the new tick while the tab record still had the old one. Next open,
+ * the stale tab record won and the tick "did not save".
+ *
+ * Both stores are written together, synchronously, from here. */
+function commitView() {
+  stateToTab();
+  saveSettings(S.settings);
 }
 
 /* The shell shows the panel's name on its strip and remembers its instrument, so it is told
@@ -801,23 +821,9 @@ let paneDrag = null;
 /* A gear, drawn rather than typed. The glyph fonts ship it at wildly different weights and some
  * ship it as a colour emoji, which would put a yellow cog in a monochrome header. */
 function drawGear(cx, cy, r, color) {
-  ctx.strokeStyle = color;
-  ctx.fillStyle = color;
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2;
-    ctx.moveTo(cx + Math.cos(a) * r * 0.72, cy + Math.sin(a) * r * 0.72);
-    ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
-  }
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(cx, cy, r * 0.62, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(cx, cy, r * 0.22, 0, Math.PI * 2);
-  ctx.fill();
+  drawLucide(ctx, 'settings', cx, cy, r * 2.6, color);
 }
+
 
 function drawPaneChrome(list, plotW) {
   paneHits = [];
@@ -972,51 +978,26 @@ function drawReplayIcon(id, cx, cy, c) {
   }
 }
 
+/* Nav strip icons, from the shared Lucide set. These were hand-drawn corner brackets and
+ * arrows; two icon sets in one window is what makes a toolbar look assembled rather than
+ * designed. */
+const NAV_ICON = {
+  reset: 'maximize',
+  auto: 'moveVert',
+  lock: 'toEnd',
+  mode: 'cross',
+  zoomOut: 'minus',
+  zoomIn: 'plus',
+};
+
 function drawNavIcon(id, cx, cy, on) {
-  if (id.startsWith('r') && id.length > 1 && REPLAY_NAV.some((r) => r.id === id)) {
+  if (REPLAY_NAV.some((rn) => rn.id === id)) {
     return drawReplayIcon(id, cx, cy, on ? PALETTE.buyHi : S.navHover === id ? PALETTE.ink : PALETTE.inkDim);
   }
-  const c = on ? PALETTE.ink : S.navHover === id ? PALETTE.ink : PALETTE.inkFaint;
-  ctx.strokeStyle = c;
-  ctx.fillStyle = c;
-  ctx.lineWidth = 1.2;
-  ctx.beginPath();
-
-  /* Conventional shapes only.
-   *
-   * The previous set invented its own vocabulary - a letter R for scroll mode, a magnifier with a
-   * plus drawn inside it, an arrow flying into a wall - and invented iconography is most of what
-   * makes a toolbar read as generated. These are the shapes these five functions already have
-   * everywhere else: corner brackets for fit, a double-headed arrow for an axis, a bar-with-arrow
-   * for jump-to-end, a crosshair for cursor mode, and bare plus and minus for zoom. */
-  if (id === 'reset') {
-    // fit: four corner brackets
-    const r = 5;
-    ctx.moveTo(cx - r, cy - r + 3); ctx.lineTo(cx - r, cy - r); ctx.lineTo(cx - r + 3, cy - r);
-    ctx.moveTo(cx + r - 3, cy - r); ctx.lineTo(cx + r, cy - r); ctx.lineTo(cx + r, cy - r + 3);
-    ctx.moveTo(cx + r, cy + r - 3); ctx.lineTo(cx + r, cy + r); ctx.lineTo(cx + r - 3, cy + r);
-    ctx.moveTo(cx - r + 3, cy + r); ctx.lineTo(cx - r, cy + r); ctx.lineTo(cx - r, cy + r - 3);
-  } else if (id === 'auto') {
-    // price axis: a double-headed vertical arrow
-    ctx.moveTo(cx, cy - 6); ctx.lineTo(cx, cy + 6);
-    ctx.moveTo(cx - 2.5, cy - 3.5); ctx.lineTo(cx, cy - 6); ctx.lineTo(cx + 2.5, cy - 3.5);
-    ctx.moveTo(cx - 2.5, cy + 3.5); ctx.lineTo(cx, cy + 6); ctx.lineTo(cx + 2.5, cy + 3.5);
-  } else if (id === 'lock') {
-    // jump to the latest bar: arrow to a bar
-    ctx.moveTo(cx - 6, cy); ctx.lineTo(cx + 2, cy);
-    ctx.moveTo(cx - 0.5, cy - 2.5); ctx.lineTo(cx + 2, cy); ctx.lineTo(cx - 0.5, cy + 2.5);
-    ctx.moveTo(cx + 5, cy - 5.5); ctx.lineTo(cx + 5, cy + 5.5);
-  } else if (id === 'mode') {
-    // cursor mode: a crosshair
-    ctx.moveTo(cx, cy - 6); ctx.lineTo(cx, cy + 6);
-    ctx.moveTo(cx - 6, cy); ctx.lineTo(cx + 6, cy);
-  } else {
-    // zoom: bare minus, or plus
-    ctx.moveTo(cx - 5, cy); ctx.lineTo(cx + 5, cy);
-    if (id === 'zoomIn') { ctx.moveTo(cx, cy - 5); ctx.lineTo(cx, cy + 5); }
-  }
-  ctx.stroke();
+  const c = on || S.navHover === id ? PALETTE.ink : PALETTE.inkFaint;
+  drawLucide(ctx, NAV_ICON[id] || 'cross', cx, cy, 13, c);
 }
+
 
 function drawNavStrip(plotW, priceBottom) {
   navHits = [];
@@ -3006,7 +2987,7 @@ const api = {
     } else if (name === 'period') {
       openPeriodPicker({
         get: (p) => cfg(p),
-        set: (p, v) => { setV(S.settings, p, v); saveSettings(S.settings); },
+        set: (p, v) => { setV(S.settings, p, v); commitView(); },
         apply: () => { S.autofit = true; loadBars(); },
       });
     } else if (name === 'fullscreen') {
@@ -3195,7 +3176,7 @@ function openNewTabPage() {
           S.autofit = true;
           const m = row.symbol.match(/^[A-Z0-9]+?(?=USD|_PERP|-)/);
           setV(S.settings, 'chart.tickSize', defaultTickFor(m ? m[0] : row.symbol.slice(0, 3)));
-          saveSettings(S.settings);
+          commitView();
           paintTabs();
           loadBars();
         },
@@ -3220,7 +3201,7 @@ $('symBtn').addEventListener('click', async () => {
       S.finestTick = 0;
       const m = row.symbol.match(/^[A-Z0-9]+?(?=USD|_PERP|-)/);
       setV(S.settings, 'chart.tickSize', defaultTickFor(m ? m[0] : row.symbol.slice(0, 3)));
-      saveSettings(S.settings);
+      commitView();
       loadBars();
     },
     onFetch: instrumentFetch,
@@ -3255,7 +3236,7 @@ function paintTfQuick() {
       // picking a timeframe IS picking time bars; leaving a range mode on would ignore the click
       setV(S.settings, 'chart.barType', 'Time');
       setV(S.settings, 'chart.timeframe', label);
-      saveSettings(S.settings);
+      commitView();
       S.autofit = true;
       loadBars();
       paintTfQuick();
@@ -3327,7 +3308,7 @@ function setTickMult(mult) {
   t = +t.toFixed(8);
   if (t === cfg('chart.tickSize')) return Math.round(t / exchangeTick());
   setV(S.settings, 'chart.tickSize', t);
-  saveSettings(S.settings);
+  commitView();          // both stores, now - not at the end of a load that may be superseded
   S.autofit = true;
   loadBars();
   return Math.round(t / exchangeTick());
@@ -3393,11 +3374,17 @@ function pickerMenu(btn, path, settingsGroup, settingsLabel) {
 
 $('clusterBtn').addEventListener('click', () => pickerMenu($('clusterBtn'), 'chart.clusterMode', 'chart', 'Cluster Settings\u2026'));
 $('textBtn').addEventListener('click', () => pickerMenu($('textBtn'), 'chart.textMode', 'chart', 'Font / Text Settings\u2026'));
-$('indicatorsBtn').addEventListener('click', () => openIndicatorsMenu(chromeApi));
+/* The Indicators button carries its icon from the shared set rather than an inline SVG in the
+ * markup: one icon vocabulary, one place to change it. */
+if ($('indicatorsBtn')) {
+  $('indicatorsBtn').prepend(lucide('trend', 13));
+  $('indicatorsBtn').addEventListener('click', () => openIndicatorsMenu(chromeApi));
+}
 $('settingsBtn').addEventListener('click', () => openAnySettings('chart'));
 $('dateInput').addEventListener('change', (e) => {
   S.date = e.target.value;
   S.followNow = e.target.value === todayUtc();
+  commitView();
   S.autofit = true;
   loadBars();
 });
@@ -3405,6 +3392,7 @@ $('nowBtn').addEventListener('click', () => {
   S.followNow = true;
   S.date = todayUtc();
   setRight(null, 'now-button');
+  commitView();
   S.autofit = true;
   loadBars();
 });
@@ -3425,6 +3413,16 @@ function applyHash() {
   if (m && S.settings[m[1]]) api.openSettings(m[1]);
 }
 addEventListener('hashchange', applyHash);
+
+/* Last line of defence for view state. Every path that changes the instrument, timeframe, tick,
+   date or follow flag calls commitView - but "every path" is a claim that decays, and losing a
+   tick size because one handler was added without it is exactly the failure this is here for.
+   pagehide covers closing, reload and navigation; visibilitychange covers a tab being backgrounded
+   and then killed, which pagehide does not fire for on every platform. */
+addEventListener('pagehide', () => { try { commitView(); } catch { /* nothing to save */ } });
+addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') { try { commitView(); } catch { /* nothing to save */ } }
+});
 
 /* -------------------------------------------------------------------- boot */
 
