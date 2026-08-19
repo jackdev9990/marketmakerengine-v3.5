@@ -57,24 +57,17 @@ down so the price pane always keeps at least half the height.
 
 | | coverage |
 |---|---|
-| Bybit BTCUSD inverse, $1/1m base | 2019-10-01 → , ~2,100 days, 5.4 GB |
-| Bybit BTCUSD inverse, $10/15m | 2019-10-01 → , ~2,100 days |
-| Bybit BTCUSD inverse, $5/5m | recent 180 days, filling |
-| Binance BTCUSDT spot, $1/1m | recent 180 days |
-| Symbol catalogue | 8,441 symbols, 3,065 pairs, refreshed by `npm run catalogue` |
-| **Open interest, Binance COIN-M** | **2021-07-08 → 2026-08-17, 1,760 days** |
-| **Open interest, Binance USD-M** | **2021-06-01 → 2026-08-17, 1,904 days** |
+| **Bybit BTCUSD inverse, $1/1m base** | **COMPLETE: 2,513 days, 2019-10-01 → yesterday, 4.20B trades, zero gaps** |
+| Bybit BTCUSD inverse, $10/15m + $5/5m | complete / recent 180d |
+| Binance spot, 1m base, 181d each | BTC, ETH, SOL, XRP, DOGE, BNB |
+| Binance USDT-perp, 1m base, 181d each | BTC, ETH, SOL, XRP, DOGE, BNB |
+| **Open interest, 5-min, ~1,700-1,900 days each** | BTC (cm+um), ETH (cm+um), SOL, XRP, DOGE |
+| Symbol catalogue | 8,441 symbols, 3,065 pairs; anything else fetches on demand from the picker |
 
-Open interest is the find of the night. **Binance publishes it free in bulk** — 5-minute
-resolution, and the same files carry long/short ratios, which is what Net Longs / Net Shorts needs.
-Over a million data points, downloaded in 20 minutes. Coinglass sells 12 days of 1-minute data for
-$699/mo.
-
-It is **Binance's** open interest, not Bybit's — Bybit publishes no OI archive and its REST
-retention is short. The pane is labelled accordingly rather than pretending otherwise.
-
-Backfills still running when you read this: Bybit 2019→now on two grids, recent Bybit 5m, and a
-Binance spot/perp symbol set. All are resumable — killing them loses nothing.
+Total ~15 GB. Open interest comes from Binance's free bulk metrics archive - the same files carry
+long/short ratios, which is what Net Longs / Net Shorts uses. The OI pane resolves the series for
+the chart's own symbol and names it; Bybit publishes no OI archive, so it is Binance's OI and
+labelled as such.
 
 ## Known gaps, honestly
 
