@@ -67,6 +67,9 @@ const ROOT_MENU = [
   { label: 'Data', sub: 'data' },
   { label: 'Reset Chart Scale', action: 'resetScale' },
   { sep: true },
+  { label: 'Replay from here »', action: 'replayHere', tone: 'act' },
+  { label: 'Add alert here', action: 'addAlert', tone: 'act' },
+  { sep: true },
   { label: 'Reload chart\u2026', action: 'reload' },
 ];
 

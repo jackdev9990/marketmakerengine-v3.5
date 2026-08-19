@@ -206,9 +206,11 @@ export function defaults() {
         show: bool('Show delta bars', true),
         mode: pick('Mode', 'CVD', ['CVD', 'Histogram']),
         cvdType: pick('CVD type', 'Visible range', ['Session', 'Visible range', 'Full data'],
-          'OWNER: Visible range. This is why two CVD readings disagree: the running sum has to ' +
-          'start where you asked, so Session and Visible range are different numbers for the same ' +
-          'bar, not a discrepancy.'),
+          'Where the running sum starts. Session restarts at each session boundary; Visible range ' +
+          'at the left edge of the screen; Full data is anchored to the start of the local archive ' +
+          '(2019 for BTCUSD) so the same bar always shows the same number. Absolute CVD levels are ' +
+          'arbitrary anchors - two platforms will differ by a constant - only the differences mean ' +
+          'anything.'),
         cvdFullHeight: bool('CVD full height', false),
         showCvdLine: bool('Show CVD line', true),
         cvdLineWidth: num('CVD line width', 2, 1, 10, 1),

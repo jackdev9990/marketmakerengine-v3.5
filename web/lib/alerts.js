@@ -1,0 +1,197 @@
+/* Price alerts.
+ *
+ * An alert is a price on an instrument and a direction of crossing. It is checked against live
+ * closes, and firing means three things at once - a system notification, a sound, and the line on
+ * the chart changing state - because the whole point of an alert is being away from the screen,
+ * and any single channel can be missed.
+ *
+ * Alerts are stored per instrument, like drawings, and for the same reason: 65k on BTC means
+ * nothing on ETH. Fired alerts stay visible (dimmed, strikeout in the list) rather than deleting
+ * themselves: "did it fire while I was gone" is exactly the question the list must answer.
+ */
+
+const LS_PREFIX = 'orderflow.alerts.';
+
+const state = {
+  symbol: '',
+  items: [], // { id, price, dir: 'above'|'below', armed, firedAt, note }
+};
+
+let seq = 0;
+const nextId = () => `a${Date.now().toString(36)}${(++seq).toString(36)}`;
+
+export function loadFor(symbol) {
+  if (symbol === state.symbol) return;
+  state.symbol = symbol;
+  state.items = [];
+  try {
+    const raw = JSON.parse(localStorage.getItem(LS_PREFIX + symbol) || '[]');
+    state.items = Array.isArray(raw) ? raw.filter((a) => a && Number.isFinite(a.price)) : [];
+  } catch {
+    state.items = [];
+  }
+}
+
+function persist() {
+  if (!state.symbol) return;
+  try {
+    localStorage.setItem(LS_PREFIX + state.symbol, JSON.stringify(state.items));
+  } catch {
+    /* private mode: alerts last the session */
+  }
+}
+
+export const items = () => state.items;
+
+/**
+ * Add an alert at a price. Direction is derived from where price IS: an alert above the market
+ * fires on crossing up, one below fires on crossing down - which is the only reading anyone means.
+ */
+export function add(price, lastClose) {
+  const dir = price >= lastClose ? 'above' : 'below';
+  const a = { id: nextId(), price, dir, armed: true, firedAt: null };
+  state.items.push(a);
+  persist();
+  // ask permission at the moment the user does the thing that needs it, never on page load
+  if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+    Notification.requestPermission();
+  }
+  return a;
+}
+
+export function remove(id) {
+  state.items = state.items.filter((a) => a.id !== id);
+  persist();
+}
+
+export function rearm(id) {
+  const a = state.items.find((x) => x.id === id);
+  if (a) {
+    a.armed = true;
+    a.firedAt = null;
+    persist();
+  }
+}
+
+export function clearFired() {
+  state.items = state.items.filter((a) => a.armed);
+  persist();
+}
+
+/* ------------------------------------------------------------------ firing */
+
+/* A short beep, synthesised rather than shipped: an audio file is another asset to load and
+ * another thing to 404, and two sine pips are all an alert needs. */
+function beep() {
+  try {
+    const ac = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ac.createOscillator();
+    const gain = ac.createGain();
+    osc.connect(gain);
+    gain.connect(ac.destination);
+    osc.frequency.value = 880;
+    gain.gain.setValueAtTime(0.12, ac.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + 0.5);
+    osc.start();
+    osc.frequency.setValueAtTime(1175, ac.currentTime + 0.18); // the second pip, a fourth up
+    osc.stop(ac.currentTime + 0.55);
+    setTimeout(() => ac.close(), 800);
+  } catch {
+    /* no audio context: the notification and the line still fire */
+  }
+}
+
+function notify(a, symbol) {
+  const text = `${symbol} crossed ${a.dir} ${a.price}`;
+  if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+    try {
+      new Notification('Price alert', { body: text, tag: a.id });
+    } catch {
+      /* some browsers require a service worker; the beep and title still fire */
+    }
+  }
+  // the tab title flashes the alert so a backgrounded tab shows it in the tab strip
+  const original = document.title;
+  document.title = `⚠ ${text}`;
+  setTimeout(() => { document.title = original; }, 15_000);
+}
+
+/**
+ * Check the latest close against every armed alert. Called from the live-bar handler; costs
+ * nothing when no alerts exist.
+ * @returns {number} how many fired
+ */
+export function check(lastClose, prevClose) {
+  if (!state.items.length || !Number.isFinite(lastClose)) return 0;
+  let fired = 0;
+  for (const a of state.items) {
+    if (!a.armed) continue;
+    // crossing, not merely being beyond: an alert placed above yesterday's close must not fire
+    // simply because the page loaded with price already past it and no movement at all
+    const crossedUp = a.dir === 'above' && prevClose < a.price && lastClose >= a.price;
+    const crossedDown = a.dir === 'below' && prevClose > a.price && lastClose <= a.price;
+    // ...but with no previous close to compare (first tick after load), beyond IS crossed
+    const noPrev = !Number.isFinite(prevClose);
+    const beyond = a.dir === 'above' ? lastClose >= a.price : lastClose <= a.price;
+    if (crossedUp || crossedDown || (noPrev && beyond)) {
+      a.armed = false;
+      a.firedAt = Date.now();
+      fired++;
+      notify(a, state.symbol);
+    }
+  }
+  if (fired) {
+    beep();
+    persist();
+  }
+  return fired;
+}
+
+/* ---------------------------------------------------------------- drawing */
+
+/**
+ * Draw the alert lines. Armed alerts are solid with a bell tag; fired ones dim and dashed, still
+ * visible because "did it fire" is the question the chart should answer at a glance.
+ */
+export function render(ctx, g, palette, font) {
+  if (!state.items.length) return;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, g.plotW, g.priceH);
+  ctx.clip();
+  ctx.font = `10px ${font}`;
+
+  for (const a of state.items) {
+    const y = Math.round(g.yOf(a.price)) + 0.5;
+    if (y < -20 || y > g.priceH + 20) continue;
+    const col = a.armed ? '#d0a05a' : palette.inkFaint;
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 1;
+    ctx.setLineDash(a.armed ? [] : [3, 4]);
+    ctx.globalAlpha = a.armed ? 0.9 : 0.45;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(g.plotW, y);
+    ctx.stroke();
+
+    const label = `⚑ ${a.price}`;
+    const tw = ctx.measureText(label).width + 10;
+    ctx.setLineDash([]);
+    ctx.fillStyle = palette.panel2;
+    ctx.fillRect(6, y - 8, tw, 15);
+    ctx.fillStyle = col;
+    ctx.fillText(label, 11, y + 3);
+  }
+  ctx.globalAlpha = 1;
+  ctx.setLineDash([]);
+  ctx.restore();
+}
+
+/** Hit test for removing an alert by clicking its line region near the label. */
+export function hitTest(x, y, g) {
+  for (const a of state.items) {
+    const ay = g.yOf(a.price);
+    if (Math.abs(y - ay) <= 6 && x <= 90) return a.id;
+  }
+  return null;
+}

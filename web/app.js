@@ -24,6 +24,8 @@ import { detect as detectPatterns } from './lib/patterns.js';
 import { openTemplates } from './lib/templates.js';
 import { openObjectTree, refreshObjectTree } from './lib/object-tree.js';
 import { openIndicatorsMenu } from './lib/indicators-menu.js';
+import * as Alerts from './lib/alerts.js';
+import { openPeriodPicker } from './lib/period-picker.js';
 import { openDrawingDialog } from './lib/drawing-dialog.js';
 import { openWorkspaces, activeName as workspaceName } from './lib/workspaces.js';
 import { recenterWindows } from './lib/window.js';
@@ -99,7 +101,9 @@ const S = {
   historyDone: false,
   oiMeta: null,
   toolGeom: null,
+  menuAt: null,
   barsSeq: 0,
+  prevClose: NaN,
   barParam: 0,
   paneHover: null,
   navHover: null,
@@ -125,6 +129,7 @@ function tabToState() {
   S.followNow = t.followNow !== false;
   S.finestTick = 0; // re-learned from the next response; symbols have different base grids
   Tools.loadFor(`${S.venue}:${S.symbol}`); // a level on BTC means nothing on ETH
+  Alerts.loadFor(`${S.venue}:${S.symbol}`); // and neither does an alert
   S.date = S.followNow ? todayUtc() : t.date;
   setV(S.settings, 'chart.timeframe', t.timeframe);
   setV(S.settings, 'chart.tickSize', t.tick);
@@ -1742,6 +1747,7 @@ function draw() {
     ctx.restore();
   }
 
+  Alerts.render(ctx, toolGeom, PALETTE, fontStack(cfg('chart.font')));
   Tools.render(ctx, toolGeom);
   DrawBar.sync(cv, toolGeom, () => { chrome(); schedule(); refreshObjectTree(() => schedule()); });
 
@@ -2052,6 +2058,11 @@ function startLive() {
     if (!appended && !incoming.length) return;
     if (!S.live) { S.live = true; chrome(); } // reconnected: put the badge back
     S.bars.sort((a, b) => a.timeStart - b.timeStart);
+    const lastClose = S.bars[S.bars.length - 1]?.close;
+    if (Number.isFinite(lastClose)) {
+      if (Alerts.check(lastClose, S.prevClose)) chrome();
+      S.prevClose = lastClose;
+    }
     // CVD is a running sum, so it has to be recomputed once the tail changes
     let run = 0;
     for (const b of S.bars) b.cvdClose = (run += b.delta);
@@ -2124,13 +2135,14 @@ async function loadRektHistory() {
   /* Merge rather than replace: the live stream may already have delivered prints the recorder
    * also wrote, and the seed it sends on connect overlaps the tail of the file. Keyed on time,
    * price and side, since a liquidation has no id of its own. */
-  const key = (x) => `${x.ts}|${x.price}|${x.side}|${x.size}`;
-  const seen = new Set(S.rekt.map(key));
-  for (const x of r.rekt) if (!seen.has(key(x))) S.rekt.push(x);
+  const seen = new Set(S.rekt.map(rektKeyOf));
+  for (const x of r.rekt) if (!seen.has(rektKeyOf(x))) S.rekt.push(x);
   S.rekt.sort((a, b) => a.ts - b.ts);
   if (S.rekt.length > 5000) S.rekt.splice(0, S.rekt.length - 5000);
   schedule();
 }
+
+const rektKeyOf = (x) => `${x.ts}|${x.price}|${x.side}|${x.size}`;
 
 function startRekt() {
   stopRekt();
@@ -2144,9 +2156,18 @@ function startRekt() {
       return;
     }
     if (!Array.isArray(batch)) return;
-    S.rekt.push(...batch);
+    /* The stream's connect-seed overlaps the tail of the recorded file, and which of the two
+       arrives first is a race. Deduping only on the history side meant the seed could land second
+       and draw every overlapping print twice. Same key, both directions. */
+    const seen = new Set(S.rekt.map(rektKeyOf));
+    let added = 0;
+    for (const x of batch) {
+      if (seen.has(rektKeyOf(x))) continue;
+      S.rekt.push(x);
+      added++;
+    }
     if (S.rekt.length > 5000) S.rekt.splice(0, S.rekt.length - 5000);
-    schedule();
+    if (added) schedule();
   };
   loadRektHistory();
 }
@@ -2254,6 +2275,9 @@ cv.addEventListener('contextmenu', (e) => {
   const r = cv.getBoundingClientRect();
   const x = e.clientX - r.left;
   const y = e.clientY - r.top;
+
+  /* Remember where the right-click landed, so "Add alert" knows its price. */
+  S.menuAt = S.toolGeom && y <= S.toolGeom.priceH ? S.toolGeom.priceOfY(y) : null;
 
   /* A right-click ON a drawing edits that drawing. Anywhere else opens the chart menu, so the
    * chart menu is never in the way of the object under the pointer. */
@@ -2703,6 +2727,34 @@ const api = {
       Replay.step(-1, S.bars.length);
     } else if (name === 'replaySpeed') {
       Replay.cycleSpeed(S.bars.length);
+    } else if (name === 'addAlert') {
+      const last = S.bars[S.bars.length - 1]?.close;
+      const at = S.menuAt != null ? S.menuAt : last;
+      if (Number.isFinite(at) && Number.isFinite(last)) {
+        Alerts.add(+at.toFixed(1), last);
+        schedule();
+      }
+    } else if (name === 'clearFiredAlerts') {
+      Alerts.clearFired();
+      schedule();
+    } else if (name === 'period') {
+      openPeriodPicker({
+        get: (p) => cfg(p),
+        set: (p, v) => { setV(S.settings, p, v); saveSettings(S.settings); },
+        apply: () => { S.autofit = true; loadBars(); },
+      });
+    } else if (name === 'fullscreen') {
+      /* Ctrl+F on the card. Browser fullscreen of THIS document: in the shell that is the focused
+       * panel, standalone it is the whole app - both are what "maximise the chart" means there. */
+      if (document.fullscreenElement) document.exitFullscreen();
+      else document.documentElement.requestFullscreen().catch(() => {});
+    } else if (name === 'prevCluster' || name === 'nextCluster') {
+      const modes = S.settings.chart.fields.clusterMode.options;
+      const i = modes.indexOf(cfg('chart.clusterMode'));
+      const next = modes[(i + (name === 'nextCluster' ? 1 : modes.length - 1)) % modes.length];
+      setV(S.settings, 'chart.clusterMode', next);
+      saveSettings(S.settings);
+      api.apply();
     } else if (name === 'indicatorsMenu') {
       openIndicatorsMenu(chromeApi);
     } else if (name === 'templates') {

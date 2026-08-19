@@ -615,7 +615,31 @@ const server = createServer((req, res) => {
         bars.push(...rollup(dayBars, { baseTfMs: src.tfMs, baseTick: src.tick, targetTfMs: tfMs, targetTick: tick }));
       }
       bars.sort((a, b) => a.timeStart - b.timeStart);
-      applyCvd(bars, 0);
+
+      /* Seed the running CVD from the manifest instead of zero. Seeded at zero, every number on
+         screen was relative to whatever window happened to be loaded - panning back far enough to
+         pull more history REWROTE the whole CVD series, which is the kind of instability a trader
+         reads as the data being untrustworthy. The manifest carries each day's closing cumulative
+         since the start of the archive (2019 for BTCUSD), so the series is now the same number for
+         the same bar no matter how much of it is on screen. The absolute level of any CVD is an
+         arbitrary anchor - only differences mean anything - but an anchor must at least hold still. */
+      let cvdSeed = 0;
+      const firstDay = wanted.find((w) => dayIndex.has(w));
+      const seedSrc = firstDay ? dayIndex.get(firstDay)! : undefined;
+      if (seedSrc && firstDay) {
+        try {
+          const man = JSON.parse(readFileSync(join(seedSrc.dir, '_manifest.json'), 'utf8')) as {
+            days: Record<string, { status: string; cvdClose: number }>;
+          };
+          const prior = Object.entries(man.days)
+            .filter(([d, r]) => d < firstDay && r.status === 'done' && Number.isFinite(r.cvdClose))
+            .sort(([a], [b]) => (a < b ? 1 : -1))[0];
+          if (prior) cvdSeed = prior[1].cvdClose;
+        } catch {
+          /* no manifest, no seed - the window-relative series is still served */
+        }
+      }
+      applyCvd(bars, cvdSeed);
 
       /* Non-time bars, merged from the time bars just assembled. Cells are sums, so the merge is
          exact; only the BOUNDARIES are quantised to the base timeframe, and that overshoot is
