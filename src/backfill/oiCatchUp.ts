@@ -17,6 +17,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { politeFetch } from '../util/http.js';
+import { catchUpBybitOi } from '../venues/bybitOi.js';
 
 const UM = 'https://fapi.binance.com/futures/data/openInterestHist';
 const DM = 'https://dapi.binance.com/futures/data/openInterestHist';
@@ -109,18 +110,44 @@ export async function catchUpOi(market: 'cm' | 'um', symbol: string, root = 'dat
   return written;
 }
 
-/** Fill the tail for every OI set the warehouse already carries, then keep it fresh. */
-export function scheduleOiCatchUp(sets: Array<{ market: 'cm' | 'um'; symbol: string }>): void {
-  const run = async () => {
-    for (const s of sets) {
+/**
+ * Fill the tail for every OI set the warehouse carries, then keep it fresh.
+ *
+ * Bybit's series is the one a Bybit chart shows, so it is refreshed on a much shorter cycle than
+ * Binance's: Binance publishes bulk files a day or two late and its REST tail only has to bridge
+ * that gap, while Bybit's is the LIVE number the user is comparing against their own terminal. A
+ * backfill that runs once and never again reads as an indicator that lags - which is exactly how
+ * it was found, sitting 45 minutes and 14M behind.
+ */
+export function scheduleOiCatchUp(
+  binanceSets: Array<{ market: 'cm' | 'um'; symbol: string }>,
+  bybitSymbols: string[] = [],
+): void {
+  const runBinance = async () => {
+    for (const s of binanceSets) {
       try {
         const n = await catchUpOi(s.market, s.symbol);
-        if (n) console.log(`[oi] ${s.market}:${s.symbol} +${n} recent points`);
+        if (n) console.log(`[oi] binance ${s.market}:${s.symbol} +${n} recent points`);
       } catch (e) {
-        console.log(`[oi] ${s.market}:${s.symbol} catch-up failed: ${(e as Error).message}`);
+        console.log(`[oi] binance ${s.market}:${s.symbol} catch-up failed: ${(e as Error).message}`);
       }
     }
   };
-  void run();
-  setInterval(run, 10 * 60_000);
+
+  const runBybit = async () => {
+    for (const symbol of bybitSymbols) {
+      try {
+        // one day is plenty to close a gap; the deep history is a separate backfill
+        const n = await catchUpBybitOi(symbol, 1);
+        if (n) console.log(`[oi] bybit ${symbol} +${n} recent points`);
+      } catch (e) {
+        console.log(`[oi] bybit ${symbol} catch-up failed: ${(e as Error).message}`);
+      }
+    }
+  };
+
+  void runBinance();
+  void runBybit();
+  setInterval(runBinance, 10 * 60_000);
+  setInterval(runBybit, 2 * 60_000);
 }

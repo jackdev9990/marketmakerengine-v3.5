@@ -95,10 +95,16 @@ export function clamp(vp, total) {
     vp.right = Math.max(count - 1, Math.min(vp.right, maxRight));
     // Re-pin to the live edge only once genuinely there. The old half-bar tolerance meant a small
     // rightward nudge near the edge snapped to live and stopped tracking the drag.
-    /* Re-pin to live only when sitting exactly AT the newest bar, never when scrolled past it.
-     * A wider tolerance here is what previously made the chart snap back the moment it was pushed
-     * right, which reads as the view being locked. */
-    if (Math.abs(vp.right - (total - 1)) <= 0.02) vp.right = null;
+    /* NO auto-pinning here. Following the live edge is a DECISION - the lock control, the Now
+     * button, a reset - never a side effect of a number happening to land near the end.
+     *
+     * clamp() runs on every live message, several times a second. While it re-pinned on proximity,
+     * panning to within a hair of the newest bar meant the next tick silently set right to null,
+     * welding the view to the live edge; every further drag was undone by the next message a
+     * fraction of a second later. That is the chart resetting on release and refusing to move.
+     *
+     * The cost of removing it is that scrolling away stops following live until you ask for it
+     * again, which is what every charting tool does and is the behaviour people expect. */
   }
 }
 

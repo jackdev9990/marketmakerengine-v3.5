@@ -56,17 +56,29 @@ pan(vp, TOTAL, -0.3);
 check('three sub-bar pans add up to a whole bar', Math.abs(vp.right - (TOTAL - 1 - 0.9)) < 1e-9,
   `vp.right = ${vp.right}`);
 
-// returning exactly to the edge re-pins to live
+/* Panning NEVER re-pins to the live edge, however close it lands.
+ *
+ * clamp() runs on every live message, so while it re-pinned on proximity a pan that ended near
+ * the newest bar was silently converted to "follow live" by the next tick a fraction of a second
+ * later - and every subsequent drag was undone the same way. Following live is a decision, not a
+ * coincidence of arithmetic. */
 vp = fresh();
 pan(vp, TOTAL, -5);
 pan(vp, TOTAL, 5);
-check('returning exactly to the newest bar re-pins to live', vp.right === null, `vp.right = ${vp.right}`);
+check('returning to the newest bar does NOT silently re-pin', vp.right !== null,
+  'clamp re-pinned on proximity, which welds the view to the live edge');
 
-// but stopping just short does NOT re-pin
 vp = fresh();
 pan(vp, TOTAL, -5);
 pan(vp, TOTAL, 4);
 check('stopping short of the edge stays unpinned', vp.right !== null);
+
+// and repeated clamping - which is what the live feed does - must not drift it into a pin
+vp = fresh();
+pan(vp, TOTAL, -1);
+for (let i = 0; i < 50; i++) clamp(vp, TOTAL);
+check('repeated clamping never converts a pan into a pin', vp.right !== null,
+  `vp.right = ${vp.right} after 50 clamps`);
 
 // zoom keeps the window inside the data
 vp = fresh();

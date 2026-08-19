@@ -667,6 +667,10 @@ scheduleOiCatchUp(
   listOiSets()
     .filter((s) => s.venue === 'binance' && (s.market === 'cm' || s.market === 'um'))
     .map((s) => ({ market: s.market as 'cm' | 'um', symbol: s.symbol })),
+  [...new Set([
+    ...listOiSets().filter((s) => s.venue === 'bybit').map((s) => s.symbol),
+    ...(process.env.REKT_SYMBOLS ?? 'BTCUSD').split(',').map((s) => s.trim()).filter(Boolean),
+  ])],
 );
 
 server.listen(PORT, () => {
