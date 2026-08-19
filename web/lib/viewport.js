@@ -38,7 +38,7 @@ export function createViewport(defaults = {}) {
  * indistinguishable from the chart resetting. The limit is now most of a screen: enough that the
  * last bars stay findable at the left edge, generous enough that the wall is never reached by
  * accident. */
-export const OVERSCROLL = 0.9;
+export const OVERSCROLL = 1;
 
 /**
  * Index range currently on screen.
@@ -73,10 +73,28 @@ export function barWidth(vp, plotW, total) {
 export function zoom(vp, total, factor, anchorFrac = 1) {
   const before = range(vp, total);
   const anchorIdx = before.from + anchorFrac * (before.count - 1);
+  /* Empty space past the last bar is measured in SCREENS, and a zoom preserves that measure.
+   *
+   * It used to be measured in bars, and the allowance was count * OVERSCROLL - so zooming in
+   * shrank the allowance and clamp() hauled the view back toward the newest bar. Parked half a
+   * screen into the future and reaching for the wheel, every notch dragged the chart closer to
+   * now. That is the "it moves back to present on its own" - it was not following live, it was
+   * the wall moving in behind it.
+   *
+   * Screens are also the right unit on the face of it: a third of a screen of blank space looks
+   * like a third of a screen of blank space at every zoom level, which is what makes zooming feel
+   * like changing magnification rather than changing position. */
+  const over = vp.right == null ? 0 : (vp.right - (total - 1)) / Math.max(1, before.count);
+
   vp.count = Math.max(ZOOM.min, Math.min(ZOOM.max, vp.count * factor));
   const after = Math.max(1, Math.min(vp.count, total));
-  const newFrom = anchorIdx - anchorFrac * (after - 1);
-  vp.right = newFrom + after - 1;
+
+  if (over > 0) {
+    vp.right = total - 1 + over * after;
+  } else {
+    const newFrom = anchorIdx - anchorFrac * (after - 1);
+    vp.right = newFrom + after - 1;
+  }
   clamp(vp, total);
 }
 

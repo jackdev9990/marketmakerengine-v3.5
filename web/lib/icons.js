@@ -5,8 +5,13 @@
  * correction, inconsistent stroke logic, wrong terminal caps. The rule here is the same as for
  * every other visual asset in this project: use a HUMAN-DESIGNED set or nothing.
  *
- * These are Lucide (lucide.dev, ISC license) and its Feather ancestry, path data copied verbatim,
- * rendered on their own contract: 24x24 viewBox, stroke-width 2, round caps and joins, no fill.
+ * These are Lucide (lucide.dev, ISC license) and its Feather ancestry, path data copied verbatim.
+ *
+ * The STROKE contract is ours, and it is what decides whether they read as native. Lucide's own is
+ * 2px with round caps and joins - correct for the web, and the single loudest tell inside a
+ * desktop application, where every icon is a thin square-terminated stroke on the pixel grid. So
+ * the geometry is theirs and the pen is the platform's: 1.5px, butt caps, miter joins. Same paths,
+ * and they stop looking like a web app's toolbar.
  * Straight-line tools (vline, fib, linreg) are bare geometry - a straight stroke has no design to
  * get wrong - drawn under the same stroke contract so they sit in the set.
  *
@@ -69,9 +74,9 @@ export function lucide(name, size = 15) {
   svg.setAttribute('height', String(size));
   svg.setAttribute('fill', 'none');
   svg.setAttribute('stroke', 'currentColor');
-  svg.setAttribute('stroke-width', '2');
-  svg.setAttribute('stroke-linecap', 'round');
-  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('stroke-width', '1.5');
+  svg.setAttribute('stroke-linecap', 'butt');
+  svg.setAttribute('stroke-linejoin', 'miter');
   svg.setAttribute('aria-hidden', 'true');
   for (const part of LUCIDE[name] ?? LUCIDE.cursor) {
     let n;
@@ -129,9 +134,9 @@ export function drawLucide(ctx, name, cx, cy, size, color) {
   ctx.translate(cx - size / 2, cy - size / 2);
   ctx.scale(k, k);
   ctx.strokeStyle = color;
-  ctx.lineWidth = 2;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
+  ctx.lineWidth = 1.5;
+  ctx.lineCap = 'butt';
+  ctx.lineJoin = 'miter';
   for (const part of parts) {
     if (typeof part === 'string') {
       if (hasPath2D) ctx.stroke(cachedPath(part));

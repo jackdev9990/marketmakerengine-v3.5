@@ -334,28 +334,156 @@ export function drawNetSide(ctx, pane, bars, geom, cfg, oiBars, side) {
     return 0;   // this bar belongs to the other side
   });
 
+  const openCol = cfg.openColor || (isLong ? PALETTE.nl : PALETTE.ns);
+  const exitCol = cfg.exitColor || PALETTE.inkDim;
+  const zero = cfg.fullHeight ? inner.y + inner.h : inner.y + inner.h / 2;
+  const halfH = cfg.fullHeight ? inner.h : inner.h / 2;
+
+  if (cfg.zeroLine !== false) {
+    ctx.strokeStyle = PALETTE.grid;
+    ctx.beginPath();
+    ctx.moveTo(0, zero + 0.5);
+    ctx.lineTo(plotW, zero + 0.5);
+    ctx.stroke();
+  }
+
+  if (cfg.histogram === false) {
+    /* The running total. `scope` decides where the accumulation STARTS, exactly as it does for
+       CVD: from the session open, from the left edge of what is on screen, or from the beginning
+       of the loaded window. A cumulative series without a stated origin is not a measurement. */
+    const startAt = cfg.scope === 'Full data' ? 0
+      : cfg.scope === 'Session' ? sessionStartIndex(bars)
+        : 0; // 'Visible range' - these bars ARE the visible range
+    const net = [];
+    let run = 0;
+    for (let i = 0; i < flows.length; i++) {
+      if (i >= startAt) run += flows[i];
+      net.push(run);
+    }
+    const top = Math.max(...net, 0);
+    const bot = Math.min(...net, 0);
+    const sp = top - bot || 1;
+    const y = (v) => inner.y + inner.h - ((v - bot) / sp) * inner.h;
+    ctx.strokeStyle = net[net.length - 1] >= 0 ? openCol : exitCol;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    net.forEach((v, i) => (i ? ctx.lineTo(barX(i), y(v)) : ctx.moveTo(barX(i), y(v))));
+    ctx.stroke();
+    if (cfg.showLastValue !== false) {
+      ctx.fillStyle = PALETTE.inkFaint;
+      ctx.font = `10px ${PALETTE.mono}`;
+      ctx.fillText(cfg.shortNumbers === false ? String(Math.round(net[net.length - 1]))
+        : short(net[net.length - 1]), plotW + 6, y(net[net.length - 1]) + 3);
+    }
+    if (cfg.zigZag) drawZigZag(ctx, net, barX, y, cfg.zigZagMinPct);
+    drawNetText(ctx, cfg, bars, flows, net, oiBars, barX, inner, isLong);
+    return;
+  }
+
   const span = Math.max(maxOf(flows, Math.abs), 1);
-  const zero = inner.y + inner.h / 2;
-
-  ctx.strokeStyle = PALETTE.grid;
-  ctx.beginPath();
-  ctx.moveTo(0, zero + 0.5);
-  ctx.lineTo(plotW, zero + 0.5);
-  ctx.stroke();
-
   for (let i = 0; i < flows.length; i++) {
     const f = flows[i];
     if (!f) continue;
-    const h = (Math.abs(f) / span) * (inner.h / 2);
-    ctx.fillStyle = isLong ? PALETTE.nl : PALETTE.ns;
-    /* Opening is solid, closing is hollow. Both are the same side, so they must not read as two
-       different instruments - but a wall of new shorts and a wall of shorts covering mean opposite
-       things and cannot look identical either. */
-    ctx.globalAlpha = ((cfg.fillOpacity ?? 40) / 100) * (f > 0 ? 1 : 0.45) + 0.3;
+    const h = (Math.abs(f) / span) * halfH;
+    /* Opening is the side's colour, closing is the quiet one. Both are the same side, so they must
+       not read as two different instruments - but a wall of new shorts and a wall of shorts
+       covering mean opposite things and cannot look identical either. */
+    ctx.fillStyle = f > 0 ? openCol : exitCol;
+    ctx.globalAlpha = ((cfg.fillOpacity ?? 40) / 100) + 0.3;
     const w = Math.max(2, Math.min(barW - 2, barW * 0.5));
-    ctx.fillRect(barX(i) - w / 2, f > 0 ? zero - h : zero, w, h);
+    ctx.fillRect(barX(i) - w / 2, f > 0 ? zero - h : (cfg.fullHeight ? zero - h : zero), w, h);
   }
   ctx.globalAlpha = 1;
+
+  if (cfg.showLastValue !== false) {
+    ctx.fillStyle = PALETTE.inkFaint;
+    ctx.font = `10px ${PALETTE.mono}`;
+    ctx.fillText(cfg.shortNumbers === false ? String(Math.round(span)) : short(span),
+      plotW + 6, inner.y + 9);
+  }
+  if (cfg.zigZag) {
+    /* Over the running total even here: the bars themselves have no trend to zig against, each one
+       starting again from zero. The swing is in what they add up to. */
+    const net = [];
+    let run = 0;
+    for (const f of flows) net.push((run += f));
+    const t = Math.max(...net, 0);
+    const b = Math.min(...net, 0);
+    const sp = t - b || 1;
+    drawZigZag(ctx, net, barX,
+      (v) => inner.y + inner.h - ((v - b) / sp) * inner.h, cfg.zigZagMinPct);
+  }
+  drawNetText(ctx, cfg, bars, flows, null, oiBars, barX, inner, isLong);
+}
+
+/* ZigZag over the running total: only legs worth at least `minPct` of the series range survive.
+ *
+ * The point is not decoration. A net-flow line is noisy at bar granularity and the eye invents
+ * swings in it; forcing a leg to clear a stated threshold is what separates a real reversal in
+ * positioning from a wiggle, and it states the threshold instead of leaving it to taste. */
+function drawZigZag(ctx, net, barX, y, minPct) {
+  if (net.length < 3) return;
+  const top = Math.max(...net);
+  const bot = Math.min(...net);
+  const span = top - bot;
+  if (!span) return;
+  const need = span * (Math.max(0.01, minPct || 0.05) / 100);
+
+  const pivots = [0];
+  let dir = 0;            // +1 while rising, -1 while falling, 0 until the first leg clears
+  let extreme = net[0];
+  let extremeAt = 0;
+  for (let i = 1; i < net.length; i++) {
+    const v = net[i];
+    if (dir >= 0 && v > extreme) { extreme = v; extremeAt = i; }
+    if (dir <= 0 && v < extreme) { extreme = v; extremeAt = i; }
+    if (dir >= 0 && extreme - v >= need) {
+      pivots.push(extremeAt); dir = -1; extreme = v; extremeAt = i;
+    } else if (dir <= 0 && v - extreme >= need) {
+      pivots.push(extremeAt); dir = 1; extreme = v; extremeAt = i;
+    }
+  }
+  pivots.push(net.length - 1);
+
+  ctx.save();
+  ctx.strokeStyle = PALETTE.inkDim;
+  ctx.lineWidth = 1;
+  ctx.setLineDash([4, 3]);
+  ctx.beginPath();
+  pivots.forEach((p, i) => (i ? ctx.lineTo(barX(p), y(net[p])) : ctx.moveTo(barX(p), y(net[p]))));
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** The index of the first bar of the last session in view, for a session-scoped total. */
+function sessionStartIndex(bars) {
+  if (!bars.length) return 0;
+  const lastDay = Math.floor(bars[bars.length - 1].timeStart / 86_400_000);
+  for (let i = bars.length - 1; i >= 0; i--) {
+    if (Math.floor(bars[i].timeStart / 86_400_000) !== lastDay) return i + 1;
+  }
+  return 0;
+}
+
+/* The text over the last bar. Close is the running total, Delta is this bar's flow, and Delta as a
+   share of OI is the one that travels between instruments - ten thousand contracts means nothing
+   until you know whether open interest is a hundred thousand or ten million. */
+function drawNetText(ctx, cfg, bars, flows, net, oiBars, barX, inner, isLong) {
+  if (!cfg.textType || cfg.textType === 'None' || !bars.length) return;
+  const i = bars.length - 1;
+  const fmt = (v) => (cfg.shortNumbers === false ? String(Math.round(v)) : short(v));
+  let text = '';
+  if (cfg.textType.endsWith('Close')) text = fmt(net ? net[i] : flows[i]);
+  else if (cfg.textType.endsWith('Delta')) text = fmt(flows[i]);
+  else {
+    const oi = oiBars[i] && oiBars[i].close;
+    text = oi ? `${((flows[i] / oi) * 100).toFixed(2)}%` : '-';
+  }
+  ctx.fillStyle = isLong ? PALETTE.nl : PALETTE.ns;
+  ctx.font = `10px ${PALETTE.mono}`;
+  ctx.textAlign = 'right';
+  ctx.fillText(text, barX(i), inner.y + 10);
+  ctx.textAlign = 'left';
 }
 
 const ROW_GETTERS = {

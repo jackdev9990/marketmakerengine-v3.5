@@ -260,6 +260,29 @@ export function defaults() {
     nl: {
       title: 'NL (Net longs)',
       fields: {
+        /* The same three scope words the OI and CVD panes use, in the same order. A reader who
+           learns them on one pane has learned them on all of them. */
+        scope: pick('NL type', 'Visible range', ['Session', 'Visible range', 'Full data'],
+          'What the cumulative line accumulates over. A running total means nothing without an '
+          + 'origin, which is why this is the same choice CVD offers.'),
+        histogram: bool('Histogram mode', true,
+          'Per-bar flow as bars. Off draws the running total as a line instead.'),
+        textType: pick('Text type', 'None',
+          ['None', 'NL Close', 'NL Delta', 'NL Delta % from OI'],
+          'Printed above the last bar. Delta % from OI states the flow as a share of open '
+          + 'interest, which is what makes it comparable across instruments.'),
+        fullHeight: bool('Full height', false,
+          'Scale against the pane rather than half of it, when only one direction is in use.'),
+        shortNumbers: bool('Short numbers', true),
+        showLastValue: bool('Show last value', true),
+        zeroLine: bool('Show zero line', true),
+        openColor: color('Opening colour', '#35c46f',
+          'New positions on this side.'),
+        exitColor: color('Closing colour', '#989ba3',
+          'Positions leaving on this side. Deliberately quiet: a wall of new shorts and a wall of '
+          + 'shorts covering mean opposite things and must not look alike.'),
+        zigZag: bool('Show ZigZag', false),
+        zigZagMinPct: num('ZigZag leg minimum %', 0.05, 0.01, 100, 0.01),
         show: bool('Show NL', true,
           'Long-side open interest. Up is longs opening - price rising while OI rises. Down is '
           + 'longs closing or being liquidated - price falling while OI falls.'),
@@ -270,6 +293,29 @@ export function defaults() {
     ns: {
       title: 'NS (Net shorts)',
       fields: {
+        /* The same three scope words the OI and CVD panes use, in the same order. A reader who
+           learns them on one pane has learned them on all of them. */
+        scope: pick('NS type', 'Visible range', ['Session', 'Visible range', 'Full data'],
+          'What the cumulative line accumulates over. A running total means nothing without an '
+          + 'origin, which is why this is the same choice CVD offers.'),
+        histogram: bool('Histogram mode', true,
+          'Per-bar flow as bars. Off draws the running total as a line instead.'),
+        textType: pick('Text type', 'None',
+          ['None', 'NS Close', 'NS Delta', 'NS Delta % from OI'],
+          'Printed above the last bar. Delta % from OI states the flow as a share of open '
+          + 'interest, which is what makes it comparable across instruments.'),
+        fullHeight: bool('Full height', false,
+          'Scale against the pane rather than half of it, when only one direction is in use.'),
+        shortNumbers: bool('Short numbers', true),
+        showLastValue: bool('Show last value', true),
+        zeroLine: bool('Show zero line', true),
+        openColor: color('Opening colour', '#e85449',
+          'New positions on this side.'),
+        exitColor: color('Closing colour', '#989ba3',
+          'Positions leaving on this side. Deliberately quiet: a wall of new shorts and a wall of '
+          + 'shorts covering mean opposite things and must not look alike.'),
+        zigZag: bool('Show ZigZag', false),
+        zigZagMinPct: num('ZigZag leg minimum %', 0.05, 0.01, 100, 0.01),
         show: bool('Show NS', true,
           'Short-side open interest. Up is shorts opening - price falling while OI rises. Down is '
           + 'shorts covering - price rising while OI falls, which is the squeeze.'),

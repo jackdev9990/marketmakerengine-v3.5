@@ -459,7 +459,7 @@ function drawBigTradePanels(behind, geomBase, barsW) {
     if (!!c.behindCandles !== behind) continue;
     try {
       BT.drawBigTrades(ctx, list, geom, c);
-    } catch { /* an overlay must never take the chart down */ }
+    } catch (e) { overlayError(`Big trades (${group})`, e); }
   }
 
   if (!behind && cfg('btLive.show') && BT.drawLiveFlow) {
@@ -1062,6 +1062,19 @@ function drawNavStrip(plotW, priceBottom) {
 }
 
 /** The bars area, as the last frame drew it. Before the first draw there are no gutters yet. */
+/* An overlay that throws must not take the chart down - but it must not disappear in silence
+ * either. TPO was dead for a day behind `catch { /* optional *\/ }`: a ReferenceError every frame,
+ * a pane that simply was not there, and nothing anywhere to say so. Reported ONCE per overlay per
+ * session, into the info row and the console, so a broken indicator announces itself the first
+ * time it fails and never spams the frame loop. */
+const overlayFailed = new Set();
+function overlayError(name, e) {
+  if (overlayFailed.has(name)) return;
+  overlayFailed.add(name);
+  console.error(`${name} failed to draw:`, e);
+  infoErr(`${name} failed to draw: ${e && e.message ? e.message : e}`);
+}
+
 function plotGeom() {
   return S.plot || { left: 0, width: Math.max(1, cv.clientWidth - axisWidth()) };
 }
@@ -1269,6 +1282,34 @@ function draw() {
      here rather than recomputed there, so the two can never drift again. */
   S.plot = { left: cplW, width: barsW };
 
+  /* The overlay legend is computed HERE, next to the geometry, and not down in the overlays
+     section where it used to live. TPO reads legendH to keep its badge line clear of the first
+     legend row, and TPO draws long before that section - so the const was in its temporal dead
+     zone and every frame threw a ReferenceError inside the TPO try/catch. Silently: the pane
+     was simply never there. Anything a renderer reads has to be established before the
+     renderers run, which is what this position means. */
+  legendItems.length = 0;
+  const legendRows = [
+    ['vwap.show', `VWAP ${cfg('vwap.anchor')}`, 'avwap'],
+    ['vwap.vwap2Show', `VWAP 2 ${cfg('vwap.vwap2Mode')}`, 'avwap'],
+    ['vwap.vwap3Show', `VWAP 3 ${cfg('vwap.vwap3Mode')}`, 'avwap'],
+    ['profile.show', 'Volume Profile', 'profile'],
+    ['tpo.show', 'TPO', 'tpo'],
+    ['markers.show', 'Auto Markers', 'markers'],
+    ['btLimit.show', 'Big Trades (limit)', 'btLimit'],
+    ['btMarket.show', 'Big Trades (market)', 'btMarket'],
+    ['btLive.show', 'Live Flow', 'btLive'],
+    ['rekt.show', 'REKT', 'rekt'],
+    ['cprSettings.show', 'CPR', 'cprSettings'],
+    ['cpl.show', 'CPL', 'cpl'],
+  ];
+  for (const [flag, label, dialog] of legendRows) {
+    if (cfg(flag)) legendItems.push({ label, dialog });
+  }
+  /* The legend owns the top-left column, so anything else that labels there starts below it -
+     otherwise the TPO badge line and the first legend row print on top of each other. */
+  const legendH = legendItems.length ? legendItems.length * 17 + 12 : 0;
+
   /* Drawings need a mapping that works OUTSIDE the loaded range and can be inverted.
    *
    * xOfTime above returns NaN off-window on purpose, so a stray print cannot be stacked against
@@ -1281,12 +1322,23 @@ function draw() {
     priceH: L.price.h,
     yOf,
     priceOfY: (py) => S.vp.priceLo + ((L.price.h - py) / L.price.h) * (S.vp.priceHi - S.vp.priceLo),
+    /* Drawings live in the SAME x-space as the bars, which means both of the corrections barX
+     * applies: the left gutter the CPL column occupies, and the sub-bar pan remainder.
+     *
+     * Leaving the remainder out is what made a rectangle crawl across the chart while panning.
+     * range() rounds the right edge to pick which bars are on screen and barX carries the leftover
+     * fraction into x so motion stays continuous; a drawing that skipped that term was positioned
+     * against the rounded grid while the bars were positioned against the true one, so the two
+     * drifted apart and snapped back once per bar - up to half a bar of wobble, which at high zoom
+     * is thirty pixels of a rectangle sliding off the level it was drawn on. The gutter term is
+     * the same mistake standing still: a constant offset whenever the CPL column is showing. */
     xOfTime: (ms) => {
       if (!bars.length) return 0;
       const first = bars[0].timeStart;
       const last = bars[bars.length - 1].timeStart;
-      if (ms < first) return ((ms - first) / tfMs) * bw;
-      if (ms > last) return (bars.length - 1) * bw + ((ms - last) / tfMs) * bw;
+      const at = (barSpaceX) => cplW + barSpaceX - panOff;
+      if (ms < first) return at(((ms - first) / tfMs) * bw);
+      if (ms > last) return at((bars.length - 1) * bw + ((ms - last) / tfMs) * bw);
       let lo = 0;
       let hi = bars.length - 1;
       while (lo < hi) {
@@ -1294,11 +1346,11 @@ function draw() {
         if (bars[m].timeStart <= ms) lo = m;
         else hi = m - 1;
       }
-      return lo * bw + Math.max(0, Math.min(1, (ms - bars[lo].timeStart) / tfMs)) * bw;
+      return at(lo * bw + Math.max(0, Math.min(1, (ms - bars[lo].timeStart) / tfMs)) * bw);
     },
     timeOfX: (x) => {
       if (!bars.length) return Date.now();
-      const i = x / bw;
+      const i = (x - cplW + panOff) / bw;   // the exact inverse of xOfTime
       const idx = Math.floor(i);
       const frac = i - idx;
       if (idx < 0) return bars[0].timeStart + i * tfMs;
@@ -1365,7 +1417,7 @@ function draw() {
         showPoc: cfg('profile.showPoc'), showVaRays: cfg('profile.showVaRays'),
         flipSide: cfg('profile.flipSide'), showValues: cfg('profile.showValues'),
       });
-    } catch { /* never let an indicator take the chart down */ }
+    } catch (e) { overlayError('Volume profile', e); }
   }
 
   /* ---- CPL: a finished period, parked on the left to trade against ---- */
@@ -1374,7 +1426,7 @@ function draw() {
       const lcfg = CPR.buildCplConfig(cfg, fontStack(cfg('chart.font')));
       const prof = CPR.cplProfile(bars, lcfg, sessionOffsetMs() / 3_600_000);
       if (prof) CPR.drawCpr(ctx, prof, { ...geomBase, gutterX: 0, gutterW: cplW }, lcfg);
-    } catch { /* an indicator column must never take the chart down */ }
+    } catch (e) { overlayError('CPL', e); }
   }
 
   /* ---- CPR: the period profile, or the live book, in its own column ---- */
@@ -1393,7 +1445,7 @@ function draw() {
         const prof = CPR.cprProfile(bars, ccfg, sessionOffsetMs() / 3_600_000);
         if (prof) CPR.drawCpr(ctx, prof, cgeom, ccfg);
       }
-    } catch { /* an indicator column must never take the chart down */ }
+    } catch (e) { overlayError('CPR', e); }
   }
 
   /* ---- TPO, drawn under everything so the footprint stays readable ---- */
@@ -1576,27 +1628,6 @@ function draw() {
 
   /* ---- overlays ---- */
   let markerTags = [];
-  legendItems.length = 0;
-  const legendRows = [
-    ['vwap.show', `VWAP ${cfg('vwap.anchor')}`, 'avwap'],
-    ['vwap.vwap2Show', `VWAP 2 ${cfg('vwap.vwap2Mode')}`, 'avwap'],
-    ['vwap.vwap3Show', `VWAP 3 ${cfg('vwap.vwap3Mode')}`, 'avwap'],
-    ['profile.show', 'Volume Profile', 'profile'],
-    ['tpo.show', 'TPO', 'tpo'],
-    ['markers.show', 'Auto Markers', 'markers'],
-    ['btLimit.show', 'Big Trades (limit)', 'btLimit'],
-    ['btMarket.show', 'Big Trades (market)', 'btMarket'],
-    ['btLive.show', 'Live Flow', 'btLive'],
-    ['rekt.show', 'REKT', 'rekt'],
-    ['cprSettings.show', 'CPR', 'cprSettings'],
-    ['cpl.show', 'CPL', 'cpl'],
-  ];
-  for (const [flag, label, dialog] of legendRows) {
-    if (cfg(flag)) legendItems.push({ label, dialog });
-  }
-  /* The legend owns the top-left column, so anything else that labels there starts below it -
-     otherwise the TPO badge line and the first legend row print on top of each other. */
-  const legendH = legendItems.length ? legendItems.length * 17 + 12 : 0;
   const VWAP_ANCHOR_MAP = {
     'UTC+00': 'utc-day', Session: 'utc-day', 'Chart day': 'utc-day',
     'Chart Week': 'utc-week', 'Chart Month': 'utc-month',
@@ -1613,7 +1644,7 @@ function draw() {
         showNaked: cfg('vwap.showNaked'), dash: cfg('vwap.dash'), bandOpacity: cfg('vwap.bandOpacity'),
         stDev1: cfg('vwap.stDev1'), stDev2: cfg('vwap.stDev2'), stDev3: cfg('vwap.stDev3'),
       });
-    } catch { /* optional */ }
+    } catch (e) { overlayError('VWAP', e); }
   }
 
   /* The second and third lines: same maths, their own anchor and look, no bands or naked levels -
@@ -1666,7 +1697,7 @@ function draw() {
         // baseline: every level at one colour rather than none at all
         drawLevels(ctx, levels, geomBase, { show: true, showLabels: true, showPrices: false });
       }
-    } catch { /* optional */ }
+    } catch (e) { overlayError('Auto markers', e); }
   }
 
   /* Each marker's price on the axis, in its own colour, below the last-price tag so that one

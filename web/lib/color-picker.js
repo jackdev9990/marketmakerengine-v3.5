@@ -67,12 +67,20 @@ export function toHex({ h, s, v, a }) {
 }
 
 /**
+ * Nothing leaves this window until Apply is pressed.
+ *
+ * A picker that wrote through on every pointer move repainted the chart sixty times a second
+ * while a hue slider was moving, and - worse - a half-typed hex was a committed setting. Dragging
+ * a slider is not a decision; pressing Apply is. Cancel, Escape and clicking away all discard,
+ * which is the same contract every other window in the application already keeps.
+ *
  * @param {HTMLElement} anchor  element to position against
  * @param {string} value        current colour
- * @param {(v: string) => void} onChange  called live as the colour moves
+ * @param {(v: string) => void} onApply  called once, on Apply
+ * @param {() => void} [onClose] called whenever the window goes away
  * @returns {{close: () => void}}
  */
-export function openColorPicker(anchor, value, onChange) {
+export function openColorPicker(anchor, value, onApply, onClose) {
   const start = parse(value) || { h: 0, s: 0, v: 1, a: 1 };
   let { h, s, v, a } = start;
   const initial = toHex(start);
@@ -138,7 +146,6 @@ export function openColorPicker(anchor, value, onChange) {
     alphaWrap.style.setProperty('--cp-solid', toHex({ h, s, v, a: 1 }));
     pctOut.textContent = `${Math.round(a * 100)}%`;
     if (document.activeElement !== hexIn) hexIn.value = out;
-    onChange(out);
   };
 
   const sync = () => {
@@ -204,19 +211,28 @@ export function openColorPicker(anchor, value, onChange) {
 
   /* --- footer --- */
   const foot = el('div', 'cp-foot');
-  const cancel = el('button', 'btn ghost', 'Cancel');
-  cancel.addEventListener('click', () => {
-    onChange(initial); // put back exactly what was there before the picker opened
+  const cancel = el('button', 'cp-btn', 'Cancel');
+  cancel.addEventListener('click', () => close());   // nothing was written; there is nothing to undo
+  const ok = el('button', 'cp-btn cp-apply', 'Apply');
+  ok.addEventListener('click', () => {
+    onApply(toHex({ h, s, v, a }));
     close();
   });
-  const ok = el('button', 'btn primary', 'OK');
-  ok.addEventListener('click', () => close());
   foot.append(el('span', 'spacer'), cancel, ok);
 
+  /* Before and after, side by side. Judging a colour against the one it replaces is the whole
+     job, and a single preview swatch cannot do it - it shows you where you are with no record of
+     where you started. */
+  const before = el('span', 'cp-before');
+  before.style.background = initial;
+  before.title = 'Current';
+  preview.title = 'New';
+
   const row = el('div', 'cp-row');
-  row.append(preview, hexIn, pctOut);
+  row.append(before, preview, hexIn, pctOut);
 
   pop.append(svWrap, hue, alphaWrap, row, grid, foot);
+  pop.addEventListener('pointerdown', (e) => e.stopPropagation());
   document.body.appendChild(pop);
 
   const r = anchor.getBoundingClientRect();
@@ -230,13 +246,15 @@ export function openColorPicker(anchor, value, onChange) {
     pop.remove();
     document.removeEventListener('pointerdown', outside, true);
     document.removeEventListener('keydown', onKey);
+    if (onClose) onClose();
   }
   const outside = (e) => {
     if (!pop.contains(e.target) && e.target !== anchor) close();
   };
   const onKey = (e) => {
-    if (e.key === 'Escape') {
-      onChange(initial);
+    if (e.key === 'Escape') close();
+    if (e.key === 'Enter' && document.activeElement !== hexIn) {
+      onApply(toHex({ h, s, v, a }));
       close();
     }
   };
