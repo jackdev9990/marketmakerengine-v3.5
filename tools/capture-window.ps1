@@ -5,6 +5,7 @@
 
 param(
   [Parameter(Mandatory = $true)][string]$Match,
+  [string]$Exclude = "Exocharts",
   [string]$Out = "shot.png"
 )
 
@@ -42,7 +43,12 @@ $title = ""
 foreach ($h in [WinCap]::All()) {
   if (-not [WinCap]::IsWindowVisible($h)) { continue }
   $t = [WinCap]::Title($h)
-  if ($t -and $t -like "*$Match*") { $target = $h; $title = $t; break }
+  if (-not $t) { continue }
+  # -Exclude keeps a capture from grabbing a DIFFERENT app whose title happens to contain the
+  # match. "chart" matched the owner's own Exocharts window and produced a screenshot of the
+  # reference terminal that was then read as though it were ours.
+  if ($Exclude -and $t -like "*$Exclude*") { continue }
+  if ($t -like "*$Match*") { $target = $h; $title = $t; break }
 }
 if ($target -eq [IntPtr]::Zero) { Write-Output "no visible window matching '$Match'"; exit 1 }
 

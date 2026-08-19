@@ -50,6 +50,14 @@ export function drawCpr(ctx, profile, geom, cfg) {
     ctx.fillRect(gutterX, geom.clipTop, gutterW, geom.clipBottom - geom.clipTop);
   }
 
+  if (scaleSpan) {
+    ctx.font = `9px ${font}`;
+    ctx.fillStyle = PALETTE.inkFaint;
+    ctx.textAlign = 'left';
+    ctx.fillText(full(scaleSpan.hi, 0), gutterX + 3, geom.clipTop + 10);
+    ctx.fillText(full(scaleSpan.lo, 0), gutterX + 3, geom.clipBottom - 3);
+  }
+
   if (cfg.showEdgeLine) {
     ctx.strokeStyle = PALETTE.line;
     ctx.lineWidth = 1;
@@ -255,7 +263,37 @@ export function drawDom(ctx, book, geom, cfg) {
   const bidRows = book.b ?? [];
   const askRows = book.a ?? [];
   if (!bidRows.length && !askRows.length) return;
-  const { yOf, gutterX, gutterW } = geom;
+  const { gutterX, gutterW } = geom;
+
+  /* Two ways to place a row vertically, and the default matters more than it looks.
+   *
+   * CHART SCALE puts every level at the price the chart puts it, which is correct and, on a view
+   * spanning four thousand dollars, squeezes the entire book into eight pixels - a coloured smear
+   * that never appears to move. That is the state the owner described as "stationary, looks like
+   * a volume profile".
+   *
+   * OWN SCALE gives the column its own zoom: the loaded depth spreads over the full height, so
+   * the ladder fills the column and every requote is visible. It stops being aligned with the
+   * price axis, which is the honest trade and is what a DOM panel is for - so it labels its top
+   * and bottom price, because a column off the chart's axis has to admit it. */
+  const ownScale = cfg.domOwnScale !== false;
+  let yOf = geom.yOf;
+  let scaleSpan = null;
+  if (ownScale) {
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (const [p] of bidRows) { if (p < lo) lo = p; if (p > hi) hi = p; }
+    for (const [p] of askRows) { if (p < lo) lo = p; if (p > hi) hi = p; }
+    if (hi > lo) {
+      const top = geom.clipTop + 14;
+      const bottom = geom.clipBottom - 12;
+      const pad = (hi - lo) * 0.04;
+      const yLo = lo - pad;
+      const yHi = hi + pad;
+      scaleSpan = { lo: yLo, hi: yHi };
+      yOf = (price) => bottom - ((price - yLo) / (yHi - yLo)) * (bottom - top);
+    }
+  }
   const rowTick = geom.tick * Math.max(1, cfg.tickSync ? 1 : cfg.tickMultiplier);
   const font = cfg.font || PALETTE.mono;
 

@@ -61,6 +61,7 @@ export function drawMarkers(ctx, levels, geom, cfg) {
 
   ctx.font = `${cfg.fontSize}px ${font}`;
   ctx.textAlign = 'left';
+  const tagged = [];
   for (const s of shown) {
     if (!s.P.labels && !s.P.prices) continue;
     const parts = [];
@@ -98,7 +99,13 @@ export function drawMarkers(ctx, levels, geom, cfg) {
     }
     ctx.fillStyle = colour;
     ctx.fillText(label, x, y);
+    tagged.push({ price: s.price, y: s.y, colour });
   }
+
+  /* The prices belong on the AXIS, in the level's own colour - which is what the reference does,
+     and why its label boxes can stay small enough to read as chart furniture. Returned rather than
+     drawn here because the axis is not this renderer's to paint. */
+  return tagged;
 }
 
 function roundRect(ctx, x, y, w, h, r) {

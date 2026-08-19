@@ -611,6 +611,11 @@ function cprGroups() {
         period: pick('Profile period', 'Live DOM', CPR_PERIODS,
           'Traded-volume periods come from the chart cells; Live DOM streams the book.'),
         domBarType: pick('DOM bar type', 'DOM Single', DOM_BAR_TYPES),
+        domOwnScale: bool('DOM uses its own price scale', true,
+          'On, the loaded depth fills the column height so the ladder is readable and visibly '
+          + 'moves; the top and bottom prices are printed in the column. Off, rows sit at the '
+          + 'the chart price, which keeps rows aligned with the candles and, on a wide view, '
+          + 'squeezes the whole book into a few pixels.'),
         domAccumulate: bool('Accumulate DOM', false,
           'On, each row shows the depth UP TO that price - the curve a taker eats through - rather ' +
           'than the size resting at that one level.'),

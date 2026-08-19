@@ -514,13 +514,26 @@ async function loadBars(extraDaysBack = 0) {
   loadBigTrades();          // fire and forget: the first read of a day streams the archive
   if (seq !== loadSeq) return;
   stateToTab();
-  if (liveKey() !== lastLiveKey) startLive();
-  if (tapeKey() !== lastTapeKey) startTape();
+  syncFeeds();
   lastDataKey = dataKey();
-  lastLiveKey = liveKey();
-  lastTapeKey = tapeKey();
   chrome();
   draw();
+}
+
+/* Open or close every live connection to match the current settings.
+ *
+ * There are four - the trade tape that builds the forming bar, the printed tape panel, the order
+ * book and the liquidation stream - and each is keyed so it is only torn down when something it
+ * depends on actually changed. They used to be started in two places that had drifted: after a
+ * load only the first two were started, so the order book and the liquidations did not connect
+ * until the user happened to change a setting. That is why the CPR column sat there looking like
+ * a second, stationary volume profile, and why REKT was "on but not showing". One function, both
+ * call sites, no room for a fifth feed to be forgotten the same way. */
+function syncFeeds() {
+  if (liveKey() !== lastLiveKey) { lastLiveKey = liveKey(); startLive(); }
+  if (tapeKey() !== lastTapeKey) { lastTapeKey = tapeKey(); startTape(); }
+  if (domKey() !== lastDomKey) { lastDomKey = domKey(); startDom(); }
+  if (rektKey() !== lastRektKey) { lastRektKey = rektKey(); startRekt(); }
 }
 
 async function loadOi() {
@@ -1496,6 +1509,7 @@ function draw() {
   }
 
   /* ---- overlays ---- */
+  let markerTags = [];
   legendItems.length = 0;
   const legendRows = [
     ['vwap.show', `VWAP ${cfg('vwap.anchor')}`, 'avwap'],
@@ -1580,13 +1594,19 @@ function draw() {
         }),
       );
       if (mcfg && MRK.drawMarkers) {
-        MRK.drawMarkers(ctx, levels, { ...geomBase, barsW }, mcfg);
+        markerTags = MRK.drawMarkers(ctx, levels, { ...geomBase, barsW }, mcfg) || [];
         MRK.drawLastPrice(ctx, bars[bars.length - 1]?.close, { ...geomBase, barsW }, mcfg);
       } else {
         // baseline: every level at one colour rather than none at all
         drawLevels(ctx, levels, geomBase, { show: true, showLabels: true, showPrices: false });
       }
     } catch { /* optional */ }
+  }
+
+  /* Each marker's price on the axis, in its own colour, below the last-price tag so that one
+     always wins the overlap - it is the only number on the axis that changes every tick. */
+  for (const t of markerTags) {
+    if (t.y > 0 && t.y < L.price.h) axisTag(ctx, plotW, t.y, full(t.price, t.price >= 1000 ? 0 : 2), PALETTE.panel2, t.colour);
   }
 
   /* ---- last price marker on the axis ---- */
@@ -2915,10 +2935,7 @@ const api = {
     applyPalette(S.settings.colors && S.settings.colors.fields);
     chrome();
     if (dataKey() !== lastDataKey) return void loadBars();
-    if (liveKey() !== lastLiveKey) { lastLiveKey = liveKey(); startLive(); }
-    if (tapeKey() !== lastTapeKey) { lastTapeKey = tapeKey(); startTape(); }
-    if (domKey() !== lastDomKey) { lastDomKey = domKey(); startDom(); }
-    if (rektKey() !== lastRektKey) { lastRektKey = rektKey(); startRekt(); }
+    syncFeeds();
     loadBigTrades();
     draw();
   },
