@@ -23,6 +23,7 @@ import * as Replay from './lib/replay.js';
 import { detect as detectPatterns } from './lib/patterns.js';
 import { openTemplates } from './lib/templates.js';
 import { openObjectTree, refreshObjectTree } from './lib/object-tree.js';
+import { openIndicatorsMenu } from './lib/indicators-menu.js';
 import { openDrawingDialog } from './lib/drawing-dialog.js';
 import { openWorkspaces, activeName as workspaceName } from './lib/workspaces.js';
 import { recenterWindows } from './lib/window.js';
@@ -2669,6 +2670,8 @@ const api = {
       Replay.step(-1, S.bars.length);
     } else if (name === 'replaySpeed') {
       Replay.cycleSpeed(S.bars.length);
+    } else if (name === 'indicatorsMenu') {
+      openIndicatorsMenu(chromeApi);
     } else if (name === 'templates') {
       openTemplates(api, 'chart');
     } else if (name === 'workspaces') {
@@ -2960,8 +2963,26 @@ const cycle = (path) => {
   chrome();
   draw();
 };
-$('clusterBtn').addEventListener('click', () => cycle('chart.clusterMode'));
-$('textBtn').addEventListener('click', () => cycle('chart.textMode'));
+/* A menu with a checkmark, not a blind cycle: eight modes means the one you want is usually not
+ * the next one, and cycling past it costs seven more clicks with a full redraw on each. */
+function pickerMenu(btn, path, settingsGroup, settingsLabel) {
+  const r = btn.getBoundingClientRect();
+  const field = (() => { const [g, k] = path.split('.'); return S.settings[g].fields[k]; })();
+  const entries = field.options.map((o) => ({ label: o, action: `set:${o}`, checked: field.value === o }));
+  entries.push({ sep: true }, { label: settingsLabel, action: 'settings', tone: 'act' });
+  showMenuAt({ x: r.left, y: r.bottom + 4 }, entries, (action) => {
+    if (action === 'settings') return openSettingsDialog(settingsGroup, api);
+    if (action && action.startsWith('set:')) {
+      setV(S.settings, path, action.slice(4));
+      saveSettings(S.settings);
+      api.apply();
+    }
+  });
+}
+
+$('clusterBtn').addEventListener('click', () => pickerMenu($('clusterBtn'), 'chart.clusterMode', 'chart', 'Cluster Settings\u2026'));
+$('textBtn').addEventListener('click', () => pickerMenu($('textBtn'), 'chart.textMode', 'chart', 'Font / Text Settings\u2026'));
+$('indicatorsBtn').addEventListener('click', () => openIndicatorsMenu(chromeApi));
 $('settingsBtn').addEventListener('click', () => openAnySettings('chart'));
 $('dateInput').addEventListener('change', (e) => {
   S.date = e.target.value;

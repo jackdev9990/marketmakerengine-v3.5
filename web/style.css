@@ -53,7 +53,10 @@
   --t-sm: 11px;
   --t-md: 12px;
 
-  --r: 2px;
+  /* Two radii, like a current native OS: small on controls, larger on floating surfaces.
+     2px everywhere was the 2011 read - flat colour and quiet borders stay, the corners soften. */
+  --r: 5px;
+  --r-surface: 9px;
 
   /* chrome band heights, kept in one place so the chart's share of the screen is a decision
      rather than an accident */
@@ -576,10 +579,10 @@ canvas { display: block; height: 100%; touch-action: none; cursor: crosshair; }
   min-width: 224px;
   max-height: 84vh;
   overflow-y: auto;
-  padding: 3px;
+  padding: 5px;
   background: #131a24;
   border: 1px solid var(--line-2);
-  border-radius: var(--r);
+  border-radius: var(--r-surface);
   /* one tight shadow plus a hairline: large soft shadows read as a web page */
   box-shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 6px 20px rgba(0, 0, 0, .45);
   animation: menu-in .07s linear;
@@ -590,7 +593,7 @@ canvas { display: block; height: 100%; touch-action: none; cursor: crosshair; }
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 8px;
+  padding: 6px 9px;
   border-radius: var(--r);
   cursor: pointer;
   color: var(--ink);

@@ -60,7 +60,9 @@ const ROOT_MENU = [
   { label: 'Reset All TPOs', action: 'tpoResetAll', tone: 'act' },
   { sep: true },
   { label: 'Show', sub: 'show' },
-  { label: 'Indicators\u2026', sub: 'indicators' },
+  /* The big searchable window, not a submenu. A forty-line hover submenu is the thing the
+   * searchable window exists to replace. */
+  { label: 'Indicators\u2026', action: 'indicatorsMenu' },
   { sep: true },
   { label: 'Data', sub: 'data' },
   { label: 'Reset Chart Scale', action: 'resetScale' },

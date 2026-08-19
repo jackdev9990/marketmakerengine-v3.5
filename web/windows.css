@@ -16,8 +16,7 @@
   min-height: 160px;
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: var(--r);
-  /* a single tight shadow reads as depth; a large soft one reads as a web page */
+  border-radius: var(--r-surface);
   box-shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 8px 26px rgba(0, 0, 0, .42);
   overflow: hidden;
   color: var(--ink);
@@ -506,7 +505,7 @@
   padding: 5px;
   background: #17171a;
   border: 1px solid var(--line-2);
-  border-radius: var(--r);
+  border-radius: var(--r-surface);
   box-shadow: 0 1px 2px rgba(0, 0, 0, .55), 0 6px 18px rgba(0, 0, 0, .45);
 }
 
@@ -914,3 +913,68 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
   cursor: pointer;
 }
 .tpl-x:hover { background: var(--sell); color: #fff; }
+
+/* --------------------------------------------------------- indicators menu */
+
+.im-root { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.im-search { margin: 10px 12px 8px; }
+
+.im-split { display: flex; flex: 1 1 auto; min-height: 0; }
+
+.im-side {
+  flex: 0 0 128px;
+  padding: 2px 6px 10px;
+  border-right: 1px solid var(--line);
+  overflow-y: auto;
+}
+.im-cathead {
+  padding: 6px 8px 5px;
+  color: var(--ink-faint);
+  font-size: var(--t-xs);
+  letter-spacing: .08em;
+}
+.im-cat {
+  display: block;
+  width: 100%;
+  padding: 6px 9px;
+  border: 0;
+  border-radius: var(--r);
+  background: transparent;
+  color: var(--ink-dim);
+  font: var(--t-md) var(--ui);
+  text-align: left;
+  cursor: pointer;
+}
+.im-cat:hover { background: var(--panel-2); color: var(--ink); }
+.im-cat.on { background: var(--sel); color: var(--ink); }
+
+.im-list { flex: 1 1 auto; overflow-y: auto; padding: 4px 8px 12px; }
+
+.im-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 9px;
+  border-radius: var(--r);
+  cursor: pointer;
+}
+.im-row:hover { background: var(--panel-2); }
+.im-tick { width: 13px; flex: 0 0 13px; color: var(--ink); font-size: var(--t-sm); }
+.im-row.on .im-name { color: var(--ink); }
+.im-name { flex: 1 1 auto; color: var(--ink-dim); font-size: var(--t-md); }
+.im-abbrev { color: var(--ink-faint); font-size: var(--t-xs); font-family: var(--mono); }
+
+/* the gear only invites itself when the row is under the pointer */
+.im-gear {
+  width: 24px;
+  height: 22px;
+  border: 0;
+  border-radius: var(--r);
+  background: transparent;
+  color: var(--ink-faint);
+  font-size: var(--t-sm);
+  cursor: pointer;
+  opacity: 0;
+}
+.im-row:hover .im-gear { opacity: 1; }
+.im-gear:hover { background: #262630; color: var(--ink); }
