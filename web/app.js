@@ -1272,7 +1272,28 @@ function draw() {
   const needPx = wantText
     ? Math.max(cfg('chart.minClusterHeightForText'), 7)
     : Math.max(0.5, cfg('chart.minClusterPx') * 2);
-  const maxSpan = wantsClusters ? (cfg('chart.tickSize') / needPx) * L.price.h : 0;
+  /* The cap applies ONLY where it costs nothing: it may never hide a bar that is on screen.
+   *
+   * Capping the price span keeps cluster rows readable, and it does that by cropping the axis
+   * around the last close - which on a day BTC moved nine hundred dollars put ten of the thirteen
+   * visible bars entirely outside the view. An empty chart with the data sitting just off the top
+   * and bottom, and nothing anywhere to say why. A price chart does not get to hide price.
+   *
+   * When the visible bars genuinely span more than the readable window, the answer is the one the
+   * renderer already has: drop the clusters and draw candles, which it does on cell height, and
+   * the status bar says the rows got too small. Legible clusters are worth cropping nothing. */
+  const wantSpan = wantsClusters ? (cfg('chart.tickSize') / needPx) * L.price.h : 0;
+  let trueSpan = 0;
+  if (wantSpan > 0) {
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (const b of bars) {
+      if (b.low < lo) lo = b.low;
+      if (b.high > hi) hi = b.high;
+    }
+    if (Number.isFinite(lo)) trueSpan = hi - lo;
+  }
+  const maxSpan = trueSpan > wantSpan ? 0 : wantSpan;
   fitPrice(S.vp, bars, cfg('chart.tickSize'), cfg('chart.yPaddingAutoScale'), maxSpan);
 
   // the right-hand profile gets its own gutter; bars must not be drawn underneath it
@@ -1857,7 +1878,10 @@ function draw() {
         fillSession: cfg('oi.fillSession'), fillOpacity: cfg('oi.fillOpacity'),
         zigZag: cfg('oi.zigZag'), zigZagMinPct: cfg('oi.zigZagMinPct'),
       },
-        S.oi.slice(view.from, view.to + 1));
+        S.oi.slice(view.from, view.to + 1),
+        /* the WHOLE loaded series, so "Full data" has something to be full of - the slice above is
+           only what is on screen, which is exactly what the other two options mean */
+        S.oi);
     } else if (pane.id === 'nl' || pane.id === 'ns') {
       drawNetSide(ctx, pane, bars, pg,
         {
