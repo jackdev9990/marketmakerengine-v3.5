@@ -64,6 +64,7 @@ const S = {
   followNow: true,
   finestTick: 0,
   historyDone: false,
+  oiMeta: null,
 };
 
 /* --------------------------------------------------------------------- tabs
@@ -241,10 +242,19 @@ async function loadBars(extraDaysBack = 0) {
 
 async function loadOi() {
   S.oi = [];
+  S.oiMeta = null;
   if (!cfg('oi.show') && !cfg('nlns.show')) return;
-  const market = cfg('oi.source') === 'binance-um' ? 'um' : 'cm';
-  const set = S.oiSets.find((o) => o.market === market);
-  if (!set) return;
+  // resolve the OI series for THIS symbol's base - with several OI sets on disk, matching by
+  // market alone would put BTC open interest under an ETH chart
+  const base = (S.symbol.match(/^[A-Z0-9]+?(?=USD)/) || [S.symbol.slice(0, 3)])[0];
+  const prefer = cfg('oi.source') === 'binance-um' ? 'um' : 'cm';
+  const wantFor = (m) => (m === 'cm' ? `${base}USD_PERP` : `${base}USDT`);
+  const set =
+    S.oiSets.find((o) => o.market === prefer && o.symbol === wantFor(prefer)) ??
+    S.oiSets.find((o) => o.symbol === wantFor(o.market === 'cm' ? 'cm' : 'um') && o.symbol.startsWith(base));
+  if (!set) return; // honest empty pane beats the wrong symbol's data
+  const market = set.market;
+  S.oiMeta = set;
   const from = addDays(S.date, -(S.windowBack - 1));
   const q = new URLSearchParams({ market, symbol: set.symbol, tf: tfMinutes(), from, to: S.date });
   const r = await fetch('/api/oi?' + q).then((x) => x.json()).catch(() => null);
@@ -570,7 +580,9 @@ function draw() {
       }, bars.map((b) => b.cvdClose));
     } else if (pane.id === 'oi') {
       drawOi(ctx, pane, bars, pg, {
-        source: cfg('oi.source'), candles: cfg('oi.candles'), textType: cfg('oi.textType'),
+        source: S.oiMeta ? 'binance-' + S.oiMeta.market : cfg('oi.source'),
+        sourceSymbol: S.oiMeta?.symbol,
+        candles: cfg('oi.candles'), textType: cfg('oi.textType'),
         zigZag: cfg('oi.zigZag'), zigZagMinPct: cfg('oi.zigZagMinPct'),
       },
         S.oi.slice(view.from, view.to + 1));
@@ -747,8 +759,7 @@ function chrome() {
   const di = $('dateInput');
   di.max = todayUtc();
   if (set) di.min = set.first;
-  const oiSet = S.oiSets.find((o) => o.market === (cfg('oi.source') === 'binance-um' ? 'um' : 'cm'));
-  $('oiState').textContent = oiSet ? `OI ${oiSet.days}d` : 'no OI';
+  $('oiState').textContent = S.oiMeta ? `OI ${S.oiMeta.symbol} ${S.oiMeta.days}d` : 'no OI';
   const now = $('nowBtn');
   if (now) now.classList.toggle('dim', S.date === todayUtc());
   const live = $('liveState');

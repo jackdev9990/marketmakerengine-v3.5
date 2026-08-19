@@ -148,7 +148,8 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars) {
   const { plotW, barX, barW } = geom;
   const lastOi = oiBars && oiBars.length ? oiBars.filter(Boolean).slice(-1)[0] : null;
   paneFrame(ctx, pane, plotW, 'OI',
-    `${cfg.source === 'binance-um' ? 'binance USD-M' : 'binance COIN-M'}${lastOi ? '   ' + short(lastOi.close) : ''}`);
+    `${cfg.source === 'binance-um' ? 'binance USD-M' : 'binance COIN-M'}` +
+    `${cfg.sourceSymbol ? ' ' + cfg.sourceSymbol : ''}${lastOi ? '   ' + short(lastOi.close) : ''}`);
 
   if (!oiBars || !oiBars.some(Boolean)) {
     // an array of nulls used to fall through and print a garbage 0..1 axis
