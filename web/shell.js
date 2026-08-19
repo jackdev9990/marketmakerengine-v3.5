@@ -22,6 +22,29 @@ import { MENUS, renderStatus, renderStatusBar, wireMenuBar } from './lib/chrome.
 import { openWorkspaces } from './lib/workspaces.js';
 import { openShortcuts } from './lib/shortcuts.js';
 import { recenterWindows } from './lib/window.js';
+import { loadSettings, v as settingV } from './lib/settings.js';
+import { applyAppearance, applyChromeTheme } from './lib/appearance.js';
+
+/* The shell is a SEPARATE DOCUMENT from the panels it hosts, so it does not inherit their theme -
+ * it has to read the same stored settings and apply them itself. Without this the menu bar and
+ * status bar stayed at the stylesheet's dark defaults while the charts inside them went light: a
+ * dark frame around a white chart, which is the first thing anyone notices and the last thing
+ * anyone would call intentional. */
+try {
+  const shellSettings = loadSettings();
+  applyAppearance(settingV(shellSettings, 'appearance.theme'), shellSettings);
+  applyChromeTheme(settingV(shellSettings, 'appearance.chromeTheme'));
+} catch { /* the stylesheet defaults still render a usable shell */ }
+
+/* A panel changing the theme has to move the frame with it, or the two disagree until reload. */
+addEventListener('message', (e) => {
+  if (e.data?.t !== 'theme') return;
+  try {
+    const s2 = loadSettings();
+    applyAppearance(settingV(s2, 'appearance.theme'), s2);
+    applyChromeTheme(settingV(s2, 'appearance.chromeTheme'));
+  } catch { /* leave the frame as it is */ }
+});
 
 const LS_KEY = 'orderflow.layout.v1';
 const MIN_PANE = 180;

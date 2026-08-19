@@ -3438,7 +3438,11 @@ $('settingsBtn').addEventListener('click', () => openAnySettings('chart'));
 $('themeBtn').addEventListener('click', () => openThemePanel({
   get: (p) => cfg(p),
   set: (p, v2) => setV(S.settings, p, v2),
-  apply: () => { saveSettings(S.settings); api.apply(); },
+  apply: () => {
+    saveSettings(S.settings);
+    api.apply();
+    toShell({ t: 'theme' });   // the frame is a different document; it has to be told
+  },
 }));
 $('dateInput').addEventListener('change', (e) => {
   S.date = e.target.value;
