@@ -3,6 +3,7 @@
  * resized, collapsed or hidden without touching the others. */
 
 import { PALETTE, short, full } from './draw.js';
+import { maxOf, minOf } from './extent.js';
 
 function paneFrame(ctx, pane, plotW, label, rightText) {
   ctx.strokeStyle = PALETTE.line;
@@ -315,7 +316,7 @@ export function drawNlNs(ctx, pane, bars, geom, cfg, oiBars) {
     if (dOi === 0 || dP === 0) return 0;
     return dP > 0 ? dOi : -dOi; // positive = long-side pressure
   });
-  const span = Math.max(...flows.map(Math.abs), 1);
+  const span = Math.max(maxOf(flows, Math.abs), 1);
   const zero = inner.y + inner.h / 2;
 
   ctx.strokeStyle = PALETTE.grid;
@@ -385,7 +386,7 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
   rows.forEach((name, ri) => {
     const get = ROW_GETTERS[name];
     const vals = bars.map(get);
-    const mx = Math.max(...vals.filter((v) => v != null).map((v) => Math.abs(v - (name === 'Time' ? vals[0] : 0))), 1);
+    const mx = Math.max(maxOf(vals.filter((v) => v != null), (v) => Math.abs(v - (name === 'Time' ? vals[0] : 0))), 1);
     const y = pane.y + ri * rowH;
     const signed = SIGNED.has(name);
 

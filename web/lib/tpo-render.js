@@ -557,7 +557,9 @@ export function drawTpoSessions(ctx, model, geom, cfg) {
   const badges = [];
   if (cfg.showTicksMultTop) badges.push(`TPO tick x${cfg.ticksPerBarMult}`);
   if (cfg.showWidthMultChart) badges.push(`width x${cfg.widthMultiplier}`);
-  if (badges.length) ctx.fillText(badges.join('   '), 4, geom.clipTop + cfg.fontInfoLabels + 2);
+  /* Below the overlay legend, which owns the top-left column. Printing both at clipTop put the
+     badge line straight through the first legend row. */
+  if (badges.length) ctx.fillText(badges.join('   '), 4, geom.clipTop + (geom.legendH || 0) + cfg.fontInfoLabels + 2);
 }
 
 /* -------------------------------------------------------------- settings map */

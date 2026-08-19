@@ -469,7 +469,7 @@ async function loadBars(extraDaysBack = 0) {
     // re-derive the index for the remembered time; found or not, the view stays where it LOOKED
     let at = S.bars.length - 1;
     while (at > 0 && S.bars[at].timeStart > anchorTs) at--;
-    S.vp.right = at + (S.vp.rightFrac || 0);
+    setRight(at + (S.vp.rightFrac || 0), 'time-anchor');
   }
   // the ladder is built from the finest grid AVAILABLE, not the one that answered
   if (r.source && r.source.tick > 0) S.finestTick = r.source.finest || r.source.tick;
@@ -482,11 +482,11 @@ async function loadBars(extraDaysBack = 0) {
     const H = cv.clientHeight || 700;
     const priceH = Math.max(140, H - TIME_H - paneHeight());
     S.vp.count = autoFitClusters(S.bars, priceH, cfg('chart.tickSize'), cfg('appearance.minCellPx'));
-    S.vp.right = null;
+    setRight(null, 'autofit');
     S.vp.manualScale = false; // a new dataset at a different price range must not stay off-screen
     S.autofit = false;
   }
-  clamp(S.vp, S.bars.length);
+  clampTraced('app');
   await loadOi();
   if (seq !== loadSeq) return;
   loadBigTrades();          // fire and forget: the first read of a day streams the archive
@@ -849,10 +849,16 @@ function drawLegend(ctx, originX) {
   ctx.textAlign = 'left';
   for (const item of legendItems) {
     const hot = S.legendHover === item.dialog + item.label;
+    const w = 17 + ctx.measureText(item.label).width + 6;
+    /* A chip behind the row. Candles, the price line and the VWAP all pass through this corner,
+       and a bare label on top of them is unreadable exactly when the chart is busiest. */
+    ctx.globalAlpha = hot ? 0.95 : 0.72;
+    ctx.fillStyle = PALETTE.bg;
+    ctx.fillRect(originX + 2, y - 8, w, 16);
+    ctx.globalAlpha = 1;
     drawGear(originX + 8, y, 5, hot ? PALETTE.ink : PALETTE.inkFaint);
     ctx.fillStyle = hot ? PALETTE.ink : PALETTE.inkDim;
     ctx.fillText(item.label, originX + 17, y + 4);
-    const w = 17 + ctx.measureText(item.label).width + 6;
     legendHits.push({ x: originX + 2, y: y - 8, w, h: 16, dialog: item.dialog, key: item.dialog + item.label });
     y += 17;
   }
@@ -1014,7 +1020,7 @@ function navAction(id) {
   if (id === 'rExit') return api.action('replayExit');
   if (id === 'reset') { S.autofit = true; S.vp.manualScale = false; loadBars(); return; }
   if (id === 'auto') { S.vp.manualScale = false; }
-  else if (id === 'lock') { S.vp.right = null; }
+  else if (id === 'lock') { setRight(null, 'nav-lock'); }
   else if (id === 'mode') {
     setV(S.settings, 'grid.zoomToCursor', !cfg('grid.zoomToCursor'));
     saveSettings(S.settings);
@@ -1312,7 +1318,7 @@ function draw() {
         poorLowMinBlocks: cfg('tpoPoor.plMinBlocks'),
       });
       if (TPO.drawTpoSessions && model.sessions) {
-        TPO.drawTpoSessions(ctx, model, { ...geomBase, barsW }, TPO.buildTpoConfig(cfg, fontStack(cfg('chart.font'))));
+        TPO.drawTpoSessions(ctx, model, { ...geomBase, barsW, legendH }, TPO.buildTpoConfig(cfg, fontStack(cfg('chart.font'))));
       } else {
         // baseline renderer: fewer panels honoured, but never a blank overlay
         drawTpo(ctx, model, { ...geomBase, tpoX: 0 }, {
@@ -1468,6 +1474,27 @@ function draw() {
   }
 
   /* ---- overlays ---- */
+  legendItems.length = 0;
+  const legendRows = [
+    ['vwap.show', `VWAP ${cfg('vwap.anchor')}`, 'avwap'],
+    ['vwap.vwap2Show', `VWAP 2 ${cfg('vwap.vwap2Mode')}`, 'avwap'],
+    ['vwap.vwap3Show', `VWAP 3 ${cfg('vwap.vwap3Mode')}`, 'avwap'],
+    ['profile.show', 'Volume Profile', 'profile'],
+    ['tpo.show', 'TPO', 'tpo'],
+    ['markers.show', 'Auto Markers', 'markers'],
+    ['btLimit.show', 'Big Trades (limit)', 'btLimit'],
+    ['btMarket.show', 'Big Trades (market)', 'btMarket'],
+    ['btLive.show', 'Live Flow', 'btLive'],
+    ['rekt.show', 'REKT', 'rekt'],
+    ['cprSettings.show', 'CPR', 'cprSettings'],
+    ['cpl.show', 'CPL', 'cpl'],
+  ];
+  for (const [flag, label, dialog] of legendRows) {
+    if (cfg(flag)) legendItems.push({ label, dialog });
+  }
+  /* The legend owns the top-left column, so anything else that labels there starts below it -
+     otherwise the TPO badge line and the first legend row print on top of each other. */
+  const legendH = legendItems.length ? legendItems.length * 17 + 12 : 0;
   const VWAP_ANCHOR_MAP = {
     'UTC+00': 'utc-day', Session: 'utc-day', 'Chart day': 'utc-day',
     'Chart Week': 'utc-week', 'Chart Month': 'utc-month',
@@ -1674,24 +1701,6 @@ function draw() {
    * row can never advertise an overlay that is off, and an overlay can never be on with no way to
    * reach its settings. Panes own their gears; these are the overlays that live on the price pane
    * and would otherwise have no header at all. */
-  legendItems.length = 0;
-  const legendRows = [
-    ['vwap.show', `VWAP ${cfg('vwap.anchor')}`, 'avwap'],
-    ['vwap.vwap2Show', `VWAP 2 ${cfg('vwap.vwap2Mode')}`, 'avwap'],
-    ['vwap.vwap3Show', `VWAP 3 ${cfg('vwap.vwap3Mode')}`, 'avwap'],
-    ['profile.show', 'Volume Profile', 'profile'],
-    ['tpo.show', 'TPO', 'tpo'],
-    ['markers.show', 'Auto Markers', 'markers'],
-    ['btLimit.show', 'Big Trades (limit)', 'btLimit'],
-    ['btMarket.show', 'Big Trades (market)', 'btMarket'],
-    ['btLive.show', 'Live Flow', 'btLive'],
-    ['rekt.show', 'REKT', 'rekt'],
-    ['cprSettings.show', 'CPR', 'cprSettings'],
-    ['cpl.show', 'CPL', 'cpl'],
-  ];
-  for (const [flag, label, dialog] of legendRows) {
-    if (cfg(flag)) legendItems.push({ label, dialog });
-  }
   drawLegend(ctx, cplW);
   /* The true right edge of the price pane, NOT barsW. barsW stops before the composite profile
    * and the live-edge padding, so passing it parked the strip short of the corner - which is why
@@ -2034,6 +2043,28 @@ const chromeApi = {
   },
 };
 
+/* Who moved the view, and when.
+ *
+ * Six separate code paths have now been found moving the right edge, and each fix revealed
+ * another. Guessing at a seventh is worse than measuring: every write goes through setRight, the
+ * reason is recorded, and the status bar names whatever moved it last. One word off the screen
+ * beats another round of reading code.
+ */
+let vpTrace = { why: '', at: 0, from: null, to: null };
+
+function setRight(value, why) {
+  const from = S.vp.right;
+  S.vp.right = value;
+  if (from !== value) vpTrace = { why, at: Date.now(), from, to: value };
+}
+
+/** Run clamp and record it if IT was the thing that moved the edge. */
+function clampTraced(why) {
+  const before = S.vp.right;
+  clamp(S.vp, S.bars.length);
+  if (before !== S.vp.right) vpTrace = { why: `clamp:${why}`, at: Date.now(), from: before, to: S.vp.right };
+}
+
 let clustersSuppressed = 0;
 
 let frames = 0;
@@ -2053,6 +2084,11 @@ function paintChrome() {
     sbTz: 'UTC',
     /* Clusters hidden because the rows are too short is a DECISION, and worth stating: the chart
      * silently swapping to plain candles when the tick multiplier goes up reads as a bug. */
+    /* Names whatever last moved the view, for ten seconds after it happens. This is a
+     * diagnostic, and it earns its place until the resets stop. */
+    sbTz: vpTrace.why && Date.now() - vpTrace.at < 10_000
+      ? `moved by <b>${vpTrace.why}</b>`
+      : (Replay.isOn() ? `REPLAY ${Replay.cursor()}/${S.bars.length}` : 'UTC'),
     sbSource: clustersSuppressed
       ? `clusters hidden - rows are ${clustersSuppressed.toFixed(1)}px, zoom the price axis in`
       : S.srcLabel || '',
@@ -2212,7 +2248,7 @@ function startLive() {
     /* Appending at the END does not renumber any existing bar, so an unpinned view needs NO
      * adjustment at all. Adding `appended` here shifted the window one bar toward the live edge
      * on every new bar - a slow conveyor dragging a parked view back to now. */
-    clamp(S.vp, S.bars.length);
+    clampTraced('app');
     S.live = true;
     infoRow(S.hover != null ? S.bars[S.hover] : null);
     schedule();
@@ -2532,7 +2568,7 @@ cv.addEventListener('pointermove', (e) => {
     const dist = Math.hypot(a.x - b.x, a.y - b.y);
     if (dist > 8 && pinch.dist > 8) {
       S.vp.count = Math.max(ZOOM.min, Math.min(ZOOM.max, pinch.count * (pinch.dist / dist)));
-      clamp(S.vp, S.bars.length);
+      clampTraced('app');
       schedule();
     }
     return;
@@ -2566,8 +2602,8 @@ cv.addEventListener('pointermove', (e) => {
      * instant it is moved cannot be moved at all. The auto-scale control and double-clicking the
      * price axis both put it back. */
     const bw = barWidth(S.vp, cv.clientWidth - axisWidth(), S.bars.length);
-    S.vp.right = drag.right + (drag.x - e.clientX) / bw;
-    clamp(S.vp, S.bars.length);
+    setRight(drag.right + (drag.x - e.clientX) / bw, 'drag');
+    clampTraced('app');
 
     const dy = e.clientY - drag.y;
     if (dy !== 0) {
@@ -2790,9 +2826,9 @@ async function maybeLoadMore() {
     if (S.bars[i].timeStart >= oldFirstTs) { prepended = i; break; }
   }
   if (prepended > 0) {
-    if (S.vp.right != null) S.vp.right += prepended;
+    if (S.vp.right != null) setRight(S.vp.right + prepended, 'history-prepend');
     if (drag) drag.right += prepended; // an active gesture must not feel the splice either
-    clamp(S.vp, S.bars.length);
+    clampTraced('app');
   }
 
   // nothing older exists, or the window hit its cap: stop asking on every drag
@@ -2860,7 +2896,7 @@ const api = {
       S.vp.manualScale = !S.vp.manualScale;
       schedule();
     } else if (name === 'lockLast') {
-      S.vp.right = S.vp.right == null ? Math.max(0, S.bars.length - 1) : null;
+      setRight(S.vp.right == null ? Math.max(0, S.bars.length - 1) : null, 'lock-last');
       schedule();
     } else if (name === 'replayHere') {
       const at = S.hover != null ? S.hover : S.bars.length - 1;
@@ -3289,7 +3325,7 @@ $('dateInput').addEventListener('change', (e) => {
 $('nowBtn').addEventListener('click', () => {
   S.followNow = true;
   S.date = todayUtc();
-  S.vp.right = null;
+  setRight(null, 'now-button');
   S.autofit = true;
   loadBars();
 });
@@ -3314,8 +3350,13 @@ addEventListener('hashchange', applyHash);
 /* -------------------------------------------------------------------- boot */
 
 /* ?set=tpo.show:1,chart.clusterMode:Delta%20Cluster - override settings from the URL.
- * Useful for sharing a configuration and for checking a mode without clicking through dialogs. */
-for (const pair of (new URLSearchParams(location.search).get('set') || '').split(',')) {
+ * Useful for sharing a configuration and for checking a mode without clicking through dialogs.
+ *
+ * Both spellings work: comma-separated in one parameter, and the ?set=a:1&set=b:2 form a hand
+ * reaches for. Accepting only the first spelling meant the other silently applied ONE override and
+ * ignored the rest - which quietly invalidated a verification run that looked like it passed. */
+const setParams = new URLSearchParams(location.search).getAll('set').join(',');
+for (const pair of setParams.split(',')) {
   if (!pair) continue;
   const i = pair.indexOf(':');
   if (i < 0) continue;
@@ -3378,7 +3419,8 @@ paintChrome();
 addEventListener('error', (e) => {
   /* Also into the TAB TITLE. A blank canvas with a healthy-looking toolbar gives a screenshot no
      way to say what went wrong, and the window title is the one string a capture always carries. */
-  document.title = 'ERR ' + String(e.message || e.error).slice(0, 90);
+  const frame = (e.error?.stack || '').split('\n').slice(1, 3).join(' | ').replace(/https?:\/\/[^/]+\//g, '');
+  document.title = 'ERR ' + String(e.message || e.error).slice(0, 60) + ' @ ' + frame.slice(0, 120);
   const el = document.getElementById('info');
   if (el) el.innerHTML = `<span class="neg">error: ${String(e.message || e.error).slice(0, 200)}</span>`;
 });

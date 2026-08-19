@@ -7,6 +7,8 @@
  * Same contracts as the real modules, so app.js can use either interchangeably.
  */
 
+import { maxOf, minOf } from './extent.js';
+
 /** Merge many bars' cells into one price-level map. */
 export function aggregateCells(bars) {
   const map = new Map();
@@ -153,8 +155,8 @@ export function periodLevels(bars, opts = {}) {
       if (!g || !g.length) return;
       const rows = aggregateCells(g);
       const { poc, vah, val } = valueAreaOf(rows, pct);
-      const high = Math.max(...g.map((b) => b.high));
-      const low = Math.min(...g.map((b) => b.low));
+      const high = maxOf(g, (b) => b.high);
+      const low = minOf(g, (b) => b.low);
       out.push(
         { id: `${tag}Open`, label: `${tag}Open`, price: g[0].open, kind, period: k },
         { id: `${tag}High`, label: `${tag}High`, price: high, kind, period: k },
@@ -260,7 +262,7 @@ export function tpo(bars, opts = {}) {
   const ibPeriods = opts.ibCandles ?? 2;
   const ibBars = bars.filter((b) => b.timeStart < start + ibPeriods * periodMs);
   const ib = ibBars.length
-    ? { high: Math.max(...ibBars.map((b) => b.high)), low: Math.min(...ibBars.map((b) => b.low)) }
+    ? { high: maxOf(ibBars, (b) => b.high), low: minOf(ibBars, (b) => b.low) }
     : null;
 
   // a single print only qualifies with rows above AND below it

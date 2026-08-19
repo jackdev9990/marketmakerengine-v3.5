@@ -22,6 +22,7 @@
  */
 
 import { PALETTE } from './draw.js';
+import { maxOf } from './extent.js';
 
 const LS_PREFIX = 'orderflow.drawings.';
 const HANDLE = 4;   // half-size of a selection handle, px
@@ -791,7 +792,7 @@ function paintOne(ctx, d, g, selected) {
         `${nBars != null ? nBars + ' bars, ' : ''}${span}`,
       ];
       ctx.font = `600 11px ${PALETTE.mono}`;
-      const wCard = Math.max(...lines.map((t) => ctx.measureText(t).width)) + 18;
+      const wCard = maxOf(lines, (t) => ctx.measureText(t).width) + 18;
       const hCard = 34;
       const cardX = Math.max(2, Math.min(mx - wCard / 2, W - wCard - 2));
       const cardY = up ? y1 - hCard - 8 : y2 + 8;

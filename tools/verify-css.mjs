@@ -1,4 +1,4 @@
-/* Every class the client USES must be DEFINED by a stylesheet.
+/* Every class the client USES must be DEFINED by a stylesheet THE PAGE THAT USES IT LOADS.
  *
  * An unstyled class is invisible in review and obvious to the user: the element renders as naked
  * inline text in the middle of a dark tool. It has already happened twice here, both times because
@@ -37,8 +37,51 @@ for (const m of js.matchAll(/\+\s*'\s+([a-zA-Z][\w-]*)'/g)) used.add(m[1]);
 
 const missing = [...used].filter((c) => !defined.has(c)).sort();
 
+/* PER PAGE. "Defined somewhere in web/*.css" is not enough: the shell and the chart panel are two
+ * documents loading different stylesheets, so rules written for one are simply absent in the
+ * other. That is not hypothetical - the period-picker and new-tab rules went into panels.css,
+ * which only the shell loads, and both components rendered naked inside the chart panel while
+ * this check reported everything styled. A page's reachable CSS is what its own <link>s pull in. */
+const pages = readdirSync(WEB).filter((f) => f.endsWith('.html'));
+const perPage = [];
+for (const page of pages) {
+  const html = readFileSync(join(WEB, page), 'utf8');
+  const links = [...html.matchAll(/<link[^>]+href="\/([\w.-]+\.css)"/g)].map((m) => m[1]);
+  const reach = new Set(
+    links.flatMap((f) =>
+      existsSync(join(WEB, f))
+        ? [...readFileSync(join(WEB, f), 'utf8').matchAll(/\.([a-zA-Z][\w-]*)/g)].map((m) => m[2 - 1])
+        : [],
+    ),
+  );
+  // the modules this page actually pulls in, followed one level through its own imports
+  const entry = [...html.matchAll(/<script[^>]+src="\/([\w.-]+\.js)"/g)].map((m) => m[1]);
+  const seen = new Set();
+  const walk = (f) => {
+    if (seen.has(f) || !existsSync(join(WEB, f))) return;
+    seen.add(f);
+    const src = readFileSync(join(WEB, f), 'utf8');
+    for (const m of src.matchAll(/from '\.\/([\w./-]+\.js)'/g)) walk(m[1]);
+  };
+  entry.forEach(walk);
+  const pageJs = [...seen].map((f) => readFileSync(join(WEB, f), 'utf8')).join('\n');
+  const pageUsed = new Set();
+  const addP = (v) => v.split(/\s+/).forEach((c) => c && !c.includes('$') && pageUsed.add(c));
+  for (const m of pageJs.matchAll(/class="([^"]+)"/g)) addP(m[1]);
+  for (const m of pageJs.matchAll(/el\('[a-z]+',\s*'([^']*)'/g)) addP(m[1]);
+  for (const m of pageJs.matchAll(/classList\.(?:add|toggle|remove)\('([\w-]+)'/g)) pageUsed.add(m[1]);
+  for (const m of pageJs.matchAll(/\+\s*'\s+([a-zA-Z][\w-]*)'/g)) pageUsed.add(m[1]);
+  const gaps = [...pageUsed].filter((c) => defined.has(c) && !reach.has(c)).sort();
+  if (gaps.length) perPage.push([page, links, gaps]);
+}
+
 console.log(`stylesheets: ${sheets.join(', ')}`);
+for (const [page, links, gaps] of perPage) {
+  console.log(`\nSTYLED BUT UNREACHABLE from ${page} (loads ${links.join(', ')}):`);
+  for (const c of gaps) console.log('  ' + c);
+}
 console.log(`classes used: ${used.size}, defined: ${defined.size}`);
+if (perPage.length) process.exitCode = 1;
 
 let bad = missing.length;
 if (missing.length) console.log('\nUNSTYLED:\n  ' + missing.join('\n  '));
@@ -56,5 +99,5 @@ for (const f of sheets) {
 }
 
 if (!bad) console.log('every used class is styled, every sheet balanced');
-process.exitCode = bad ? 1 : 0;
+if (bad) process.exitCode = 1;   // never CLEAR a failure the per-page check already set
 void resolve;

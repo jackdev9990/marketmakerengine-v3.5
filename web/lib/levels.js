@@ -13,6 +13,7 @@
  */
 
 import { aggregateCells, valueAreaOf } from './profile.js';
+import { maxOf, minOf } from './extent.js';
 
 const dayKey = (ts, offsetH = 0) => {
   const d = new Date(ts - offsetH * 3_600_000);
@@ -89,8 +90,8 @@ export function periodLevels(bars, opts = {}) {
         for (const r of rows) if (r.total > best.total) best = r;
         rawPoc = best.price;
       }
-      const high = Math.max(...g.map((b) => b.high));
-      const low = Math.min(...g.map((b) => b.low));
+      const high = maxOf(g, (b) => b.high);
+      const low = minOf(g, (b) => b.low);
       const levels = {
         open: g[0].open,
         high,

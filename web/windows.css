@@ -239,9 +239,12 @@
   max-width: 62ch;
 }
 
+/* A section heading, not an error. Red at the top of a settings page reads as something being
+   wrong; these lines are context. */
 .set-head {
-  padding: 11px 0 4px;
-  color: var(--sell-hi);
+  padding: 12px 0 5px;
+  color: var(--ink-dim);
+  font-weight: 600;
   font-size: var(--t-sm);
   font-weight: 600;
 }
@@ -1017,3 +1020,67 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
   font-size: var(--t-xs);
   line-height: 1.5;
 }
+
+/* ------------------------------------------------------- colour field */
+
+.cf { display: inline-flex; align-items: center; gap: 6px; }
+
+.cf-swatch {
+  width: 26px;
+  height: 22px;
+  flex: 0 0 auto;
+  padding: 0;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r);
+  cursor: pointer;
+}
+.cf-swatch:hover { border-color: #4a4a52; }
+
+/* the hex IS the control, so it gets the width and the mono face */
+.cf-hex {
+  width: 84px;
+  height: 24px;
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: #0c0c0e;
+  color: var(--ink);
+  font: var(--t-sm) var(--mono);
+  text-transform: lowercase;
+}
+.cf-hex:hover { border-color: var(--line-2); }
+.cf-hex:focus { border-color: #4a4a52; outline: none; }
+
+.cf-pop {
+  position: fixed;
+  z-index: 70;
+  padding: 7px;
+  background: #17171a;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-surface);
+  box-shadow: 0 1px 2px rgba(0,0,0,.55), 0 8px 22px rgba(0,0,0,.45);
+}
+.cf-grid { display: grid; grid-template-columns: repeat(6, 22px); gap: 5px; }
+.cf-chip {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid #00000055;
+  border-radius: var(--r);
+  cursor: pointer;
+}
+.cf-chip.on { outline: 2px solid var(--ink); outline-offset: 1px; }
+
+/* the native picker, demoted to one row at the bottom */
+.cf-more {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 7px;
+  padding-top: 7px;
+  border-top: 1px solid var(--line);
+  color: var(--ink-dim);
+  font-size: var(--t-xs);
+  cursor: pointer;
+}
+.cf-native { width: 22px; height: 18px; padding: 0; border: 1px solid var(--line-2); border-radius: 3px; background: none; cursor: pointer; }

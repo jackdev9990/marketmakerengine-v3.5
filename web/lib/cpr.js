@@ -13,6 +13,7 @@
  */
 
 import { PALETTE, short, full } from './draw.js';
+import { maxOf, minOf } from './extent.js';
 import { volumeProfile } from './profile.js';
 import { withAlpha } from './tpo-render.js';
 
@@ -154,8 +155,8 @@ export function cprProfile(bars, cfg, sessionOffsetHours = 0) {
   p.ohlc = {
     open: set[0].open,
     close: set[set.length - 1].close,
-    high: Math.max(...set.map((b) => b.high)),
-    low: Math.min(...set.map((b) => b.low)),
+    high: maxOf(set, (b) => b.high),
+    low: minOf(set, (b) => b.low),
   };
   p.barCount = set.length;
   return p;
@@ -407,8 +408,8 @@ export function cplProfile(bars, cfg, sessionOffsetHours = 0) {
   p.ohlc = {
     open: set[0].open,
     close: set[set.length - 1].close,
-    high: Math.max(...set.map((b) => b.high)),
-    low: Math.min(...set.map((b) => b.low)),
+    high: maxOf(set, (b) => b.high),
+    low: minOf(set, (b) => b.low),
   };
   p.barCount = set.length;
   p.periodStart = set[0].timeStart;

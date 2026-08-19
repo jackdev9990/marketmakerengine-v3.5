@@ -22,6 +22,8 @@
  *   factor       low is higher, -1 each way otherwise. A crude but honest trend read.
  */
 
+import { maxOf, minOf } from './extent.js';
+
 /** Merge many bars' cells into one price-level map, keeping both sides. */
 export function aggregateCells(bars) {
   const map = new Map();
@@ -206,7 +208,7 @@ function analyseSession(s, o) {
   const ibPeriods = Math.max(1, o.ibCandles ?? 1);
   const ibSet = periods.slice(0, ibPeriods);
   const ib = ibSet.length
-    ? { high: Math.max(...ibSet.map((p) => p.high)), low: Math.min(...ibSet.map((p) => p.low)) }
+    ? { high: maxOf(ibSet, (p) => p.high), low: minOf(ibSet, (p) => p.low) }
     : null;
 
   let rotation = 0;
