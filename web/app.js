@@ -7,6 +7,7 @@
  */
 
 import { loadSettings, saveSettings, v, setV, TIMEFRAMES, SESSIONS } from './lib/settings.js';
+import { applyAppearance, loadAppearance } from './lib/appearance.js';
 import { showContextMenu, openSettingsDialog, openSymbolPicker, closeMenus } from './lib/menu.js';
 import {
   PALETTE, applyPalette, fontStack, short, full, shadeBasis, drawClusters, drawClusterText, drawCandle, drawPoc,
@@ -160,6 +161,11 @@ const cv = document.getElementById('chart');
 const ctx = cv.getContext('2d', { alpha: false });
 const $ = (id) => document.getElementById(id);
 const cfg = (p) => v(S.settings, p);
+
+/* Theme first, before anything draws. A repaint from one palette to the other on load is the
+   kind of flash that makes an application feel like a web page. */
+applyAppearance(v(S.settings, 'appearance.theme') || loadAppearance(), S.settings);
+applyPalette(S.settings.colors.fields);
 const todayUtc = () => new Date().toISOString().slice(0, 10);
 const tfMinutes = () => (TIMEFRAMES.find((t) => t.label === cfg('chart.timeframe')) || { minutes: 15 }).minutes;
 
@@ -1836,6 +1842,7 @@ async function maybeLoadMore() {
 let lastDataKey = '';
 let lastLiveKey = '';
 let lastTapeKey = '';
+let lastTheme = null;
 let lastDomKey = '';
 const dataKey = () => JSON.stringify([S.venue, S.symbol, S.date, S.followNow, tfMinutes(),
   cfg('chart.tickSize'), cfg('data.syntheticVolume'), cfg('oi.source'), cfg('oi.show'), cfg('nlns.show')]);
@@ -1849,6 +1856,11 @@ const api = {
   get settings() { return S.settings; },
   replaceSettings(next) { S.settings = next; },
   apply() {
+    if (cfg('appearance.theme') !== lastTheme) {
+      lastTheme = cfg('appearance.theme');
+      applyAppearance(lastTheme, S.settings);
+      saveSettings(S.settings);
+    }
     applyPalette(S.settings.colors && S.settings.colors.fields);
     chrome();
     if (dataKey() !== lastDataKey) return void loadBars();

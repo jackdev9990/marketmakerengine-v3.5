@@ -665,9 +665,28 @@ function cprGroups() {
   };
 }
 
+/* ============================================================== APPEARANCE */
+
+/**
+ * One switch for the whole look. It lives in the settings tree like everything else, so it is
+ * saved, deep-linkable and auditable rather than a special case hidden in a menu.
+ */
+function appearanceGroup() {
+  return {
+    appearance: {
+      title: 'Appearance',
+      fields: {
+        theme: pick('Appearance', 'Familiar', ['Familiar', 'Own identity'],
+          'Familiar matches the reference tool: blue buy, red sell, near-black ground, condensed ' +
+          'type. Own identity is the look this project ships by default. Layout is the same either way.'),
+      },
+    },
+  };
+}
+
 /** Everything this half owns, ready to spread into the settings tree. */
 export function exoGroups() {
-  return { ...tpoGroups(), ...markerGroups(), ...bigTradeGroups(), ...cprGroups() };
+  return { ...tpoGroups(), ...markerGroups(), ...bigTradeGroups(), ...cprGroups(), ...appearanceGroup() };
 }
 
 /* ============================================================ dialog layout */

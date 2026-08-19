@@ -145,6 +145,23 @@ function tint(t, steps, stopPct) {
  * Draw one bar's price-level clusters.
  * geom: { x, w, yOf(price), cellH, tick }
  */
+/* Mix a colour most of the way to the ink, cached because it runs per cell per frame. A footprint
+ * reads as an object when its fills are washes and its landmarks are saturated; the reverse - full
+ * strength everywhere - is what makes one look cheap. */
+const washCache = new Map();
+export function washed(hex, amount = 0.72) {
+  const key = hex + amount;
+  const hit = washCache.get(key);
+  if (hit) return hit;
+  const h = String(hex).replace('#', '');
+  const n = parseInt(h.length === 3 ? h.split('').map((ch) => ch + ch).join('') : h, 16);
+  const mix = (channel) => Math.round(channel + (238 - channel) * amount);
+  const out = `rgb(${mix((n >> 16) & 255)}, ${mix((n >> 8) & 255)}, ${mix(n & 255)})`;
+  if (washCache.size > 64) washCache.clear();
+  washCache.set(key, out);
+  return out;
+}
+
 export function drawClusters(ctx, bar, geom, cfg, basisFor) {
   const mode = cfg.clusterMode;
   if (mode === 'Void') return;
@@ -220,8 +237,14 @@ export function drawClusters(ctx, bar, geom, cfg, basisFor) {
       case 'Delta Ladder Profile':
     case 'Delta-Ladder Profile': {
         const vw = (vol / basis) * w;
+        /* The volume backing carries the SIDE, as a PALE tint of it. Measured against the
+           reference tool's own pixels: every ladder cell there is a near-white wash of green or
+           red - #d3e9db, #e5c9c9 - while full saturation is spent on the candle body and the POC
+           alone. A grey backing throws away what the row is telling you; a saturated one turns
+           the pane to mud. Mixing toward ink rather than recolouring `buy`/`sell` keeps the
+           strong values for the places that need them - the profile, the statistics strip. */
         ctx.globalAlpha = tint(vol / basis, steps, stop) * 0.9 * dim;
-        ctx.fillStyle = PALETTE.inkDim;
+        ctx.fillStyle = washed(c.delta >= 0 ? PALETTE.buy : PALETTE.sell);
         ctx.fillRect(x, yTop, vw, h - 0.5);
         const len = (Math.abs(c.delta) / basis) * half;
         ctx.globalAlpha = 0.9 * dim;

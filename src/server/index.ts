@@ -189,6 +189,10 @@ const MIME: Record<string, string> = {
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.json': 'application/json',
+  /* Served with the right type or the browser silently refuses the face and falls back to a
+     system font, which looks like "the theme did not apply" rather than "the font 404'd". */
+  '.woff2': 'font/woff2',
+  '.woff': 'font/woff',
 };
 
 const server = createServer((req, res) => {

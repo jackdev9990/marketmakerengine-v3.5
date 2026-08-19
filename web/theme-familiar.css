@@ -31,27 +31,28 @@
 }
 
 :root[data-appearance='familiar'] {
-  /* Near-black, and neutral. The reference sits on an almost pure black ground so that the only
-     saturated things on screen are bid and ask. */
-  --bg: #0a0a0b;
-  --panel: #101012;
-  --panel-2: #161618;
-  --panel-3: #1d1d20;
-  --line: #202024;
-  --line-2: #2c2c32;
-  --grid: #151517;
+  /* Sampled from the running application, not remembered. The ground is a mid-dark neutral grey
+     around #1f1f1f - NOT the near-black an earlier note claimed - and it is the reason the pale
+     ladder cells read as light rather than as noise. */
+  --bg: #1f1f1f;
+  --panel: #252525;
+  --panel-2: #2b2b2b;
+  --panel-3: #323232;
+  --line: #383838;
+  --line-2: #464646;
+  --grid: #282828;
 
-  --ink: #d2d2d6;
-  --ink-dim: #7b7b82;
-  --ink-faint: #55555c;
+  --ink: #dfdfe0;
+  --ink-dim: #a9a9aa;
+  --ink-faint: #737374;
 
-  /* BUY IS BLUE. This one line is most of what "familiar" means. */
-  --buy: #1c46c8;
-  --buy-hi: #3f74ee;
-  --sell: #a81c14;
-  --sell-hi: #e04a3c;
+  /* #22c55e and #ef4444 exactly as measured. */
+  --buy: #22c55e;
+  --buy-hi: #4ade80;
+  --sell: #ef4444;
+  --sell-hi: #f87171;
 
-  --sel: #1e1e23;
+  --sel: #2e2e2e;
   --focus: #8f959b;
 
   /* Condensed everywhere, including the numbers. The reference sets its ladder figures in the
