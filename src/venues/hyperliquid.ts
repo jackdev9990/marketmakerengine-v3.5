@@ -101,7 +101,12 @@ async function pollOnce(p: Poller): Promise<void> {
   if (p.polling) return; // overlap guard; a single in-flight poll per coin
   p.polling = true;
   try {
-    const snap = await fetchBook(p.coin);
+    /* Fetch at the WIDEST range any listener wants. One poller serves several subscribers and
+       each rebins the same raw snapshot for itself, so fetching at a narrow range would starve a
+       wide one - it cannot rebin depth that was never returned. Widest costs nothing extra: the
+       response is twenty levels per side either way. */
+    const widest = Math.max(0.002, ...[...p.listeners].map((e) => e.opts.rangePct || 0.02));
+    const snap = await fetchBook(p.coin, widest);
     if (!snap) return;
     p.raw.push(snap);
     if (p.raw.length > HISTORY) p.raw.splice(0, p.raw.length - HISTORY);
@@ -116,11 +121,31 @@ async function pollOnce(p: Poller): Promise<void> {
   }
 }
 
-async function fetchBook(coin: string): Promise<RawSnap | null> {
+/* How many significant figures to ask the book for.
+ *
+ * Hyperliquid returns TWENTY levels per side no matter what - the REST endpoint is no deeper than
+ * the socket, which the comment at the top of this file had wrong. What nSigFigs changes is the
+ * price BUCKETING, and therefore how much of the book those twenty levels span:
+ *
+ *   omitted   68270-68309     39 dollars   0.06%
+ *   4         68090-68480    390 dollars   0.57%
+ *   3         66300-70200   3900 dollars   5.71%
+ *
+ * Requesting full precision for a depth heatmap therefore returns the top of book and nothing
+ * else, which draws as a single line across the chart - the reported symptom exactly. The setting
+ * has to follow the range being asked for, so the twenty levels land where they are wanted. */
+function sigFigsFor(rangePct: number): number | undefined {
+  if (rangePct <= 0.0015) return undefined; // tighter than the raw book: ask for full precision
+  if (rangePct <= 0.012) return 4;
+  return 3;
+}
+
+async function fetchBook(coin: string, rangePct = 0.02): Promise<RawSnap | null> {
+  const nSigFigs = sigFigsFor(rangePct);
   const res = await fetch(INFO_URL, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ type: 'l2Book', coin }),
+    body: JSON.stringify(nSigFigs ? { type: 'l2Book', coin, nSigFigs } : { type: 'l2Book', coin }),
   });
   if (!res.ok) throw new Error(`HL l2Book ${res.status} for ${coin}`);
   const j = (await res.json()) as {
