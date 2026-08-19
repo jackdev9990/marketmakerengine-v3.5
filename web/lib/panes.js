@@ -15,10 +15,13 @@ function paneFrame(ctx, pane, plotW, label, rightText) {
   ctx.textAlign = 'left';
   ctx.fillStyle = PALETTE.inkDim;
   ctx.fillText(label, 7, pane.y + 12);
+  let end = 7 + ctx.measureText(label).width + 10;
   if (rightText) {
     ctx.fillStyle = PALETTE.inkFaint;
-    ctx.fillText(rightText, 7 + ctx.measureText(label).width + 10, pane.y + 12);
+    ctx.fillText(rightText, end, pane.y + 12);
+    end += ctx.measureText(rightText).width + 10;
   }
+  return end;
 }
 
 const extent = (vals) => {
@@ -147,7 +150,7 @@ export function drawDBars(ctx, pane, bars, geom, cfg, series) {
 export function drawOi(ctx, pane, bars, geom, cfg, oiBars) {
   const { plotW, barX, barW } = geom;
   const lastOi = oiBars && oiBars.length ? oiBars.filter(Boolean).slice(-1)[0] : null;
-  paneFrame(ctx, pane, plotW, 'OI',
+  const headerEnd = paneFrame(ctx, pane, plotW, 'OI',
     `${cfg.source === 'binance-um' ? 'binance USD-M' : 'binance COIN-M'}` +
     `${cfg.sourceSymbol ? ' ' + cfg.sourceSymbol : ''}${lastOi ? '   ' + short(lastOi.close) : ''}`);
 
@@ -156,7 +159,7 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars) {
     ctx.fillStyle = PALETTE.inkFaint;
     ctx.font = `10px ${PALETTE.mono}`;
     ctx.textAlign = 'left';
-    ctx.fillText('no open interest for this range', 60, pane.y + 12);
+    ctx.fillText('no open interest for this range', headerEnd, pane.y + 12);
     return;
   }
 
@@ -267,12 +270,12 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars) {
 
 export function drawNlNs(ctx, pane, bars, geom, cfg, oiBars) {
   const { plotW, barX, barW } = geom;
-  paneFrame(ctx, pane, plotW, 'NL / NS', '');
+  const headerEnd = paneFrame(ctx, pane, plotW, 'NL / NS', '');
 
   if (!oiBars || !oiBars.some(Boolean)) {
     ctx.fillStyle = PALETTE.inkFaint;
     ctx.font = `10px ${PALETTE.mono}`;
-    ctx.fillText('needs open interest', 60, pane.y + 12);
+    ctx.fillText('needs open interest', headerEnd, pane.y + 12);
     return;
   }
 

@@ -8,7 +8,8 @@
  * it, and cannot be added without showing up here.
  */
 
-import { saveSettings, resetSettings, TIMEFRAMES } from './settings.js';
+import { saveSettings, TIMEFRAMES } from './settings.js';
+import { openWindow, closeWindow } from './window.js';
 
 let openEl = null;
 
@@ -17,14 +18,15 @@ export function closeMenus() {
     openEl.remove();
     openEl = null;
   }
-  document.querySelectorAll('.dlg-backdrop').forEach((n) => n.remove());
 }
 
 document.addEventListener('click', (e) => {
   if (openEl && !openEl.contains(e.target)) closeMenus();
 });
+/* Escape closes the context menu. Windows handle their own Escape, topmost first, so the two do
+ * not fight over the same key. */
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') closeMenus();
+  if (e.key === 'Escape' && openEl) closeMenus();
 });
 
 const el = (tag, cls, text) => {
@@ -138,121 +140,9 @@ export function showContextMenu(at, api) {
 
 /* ------------------------------------------------------------ settings dialog */
 
-export function openSettingsDialog(groupKey, api) {
-  closeMenus();
-  const S = api.settings;
-  const group = S[groupKey];
-  if (!group) return;
-
-  const back = el('div', 'dlg-backdrop');
-  const dlg = el('div', 'dlg');
-  const head = el('div', 'dlg-head');
-  head.appendChild(el('span', 'dlg-title', group.title));
-
-  const tabs = el('div', 'dlg-tabs');
-  for (const [k, g] of Object.entries(S)) {
-    const t = el('button', 'dlg-tab' + (k === groupKey ? ' on' : ''), g.title.split(' (')[0]);
-    t.addEventListener('click', () => {
-      back.remove();
-      openSettingsDialog(k, api);
-    });
-    tabs.appendChild(t);
-  }
-
-  const close = el('button', 'dlg-x', '×');
-  close.addEventListener('click', () => back.remove());
-  head.appendChild(close);
-
-  const body = el('div', 'dlg-body');
-  for (const [key, f] of Object.entries(group.fields)) {
-    const row = el('div', 'fld');
-    const lab = el('label', 'fld-label', f.label);
-    row.appendChild(lab);
-
-    let input;
-    if (f.kind === 'bool') {
-      input = el('input');
-      input.type = 'checkbox';
-      input.checked = !!f.value;
-      input.addEventListener('change', () => commit(key, input.checked));
-    } else if (f.kind === 'num') {
-      input = el('input');
-      input.type = 'number';
-      input.value = f.value;
-      if (f.min != null) input.min = f.min;
-      if (f.max != null) input.max = f.max;
-      if (f.step != null) input.step = f.step;
-      input.addEventListener('change', () => {
-        let v = Number(input.value);
-        if (f.min != null) v = Math.max(f.min, v);
-        if (f.max != null) v = Math.min(f.max, v);
-        input.value = v;
-        commit(key, v);
-      });
-    } else if (f.kind === 'pick') {
-      input = el('select');
-      for (const o of f.options) {
-        const opt = el('option', null, o);
-        opt.value = o;
-        if (o === f.value) opt.selected = true;
-        input.appendChild(opt);
-      }
-      input.addEventListener('change', () => commit(key, input.value));
-    } else if (f.kind === 'rows') {
-      input = el('div', 'rowpick');
-      for (const o of f.options) {
-        const b = el('button', 'chip' + (f.value.includes(o) ? ' on' : ''), o);
-        b.addEventListener('click', () => {
-          const next = f.value.includes(o) ? f.value.filter((x) => x !== o) : [...f.value, o];
-          commit(key, next);
-          b.classList.toggle('on');
-        });
-        input.appendChild(b);
-      }
-    } else if (f.kind === 'color') {
-      input = el('input');
-      input.type = 'color';
-      input.value = f.value;
-      input.addEventListener('change', () => commit(key, input.value));
-    }
-
-    if (input) {
-      input.classList.add('fld-input');
-      if (f.disabled) {
-        input.disabled = true;
-        row.classList.add('fld-disabled');
-      }
-      row.appendChild(input);
-    }
-    if (f.help) row.appendChild(el('div', 'fld-help', f.help));
-    body.appendChild(row);
-  }
-
-  function commit(key, value) {
-    group.fields[key].value = value;
-    saveSettings(S);
-    api.apply();
-  }
-
-  const foot = el('div', 'dlg-foot');
-  const reset = el('button', 'btn', 'Reset all to defaults');
-  reset.addEventListener('click', () => {
-    api.replaceSettings(resetSettings());
-    back.remove();
-    api.apply();
-  });
-  foot.appendChild(reset);
-  const done = el('button', 'btn primary', 'Done');
-  done.addEventListener('click', () => back.remove());
-  foot.appendChild(done);
-
-  dlg.append(head, tabs, body, foot);
-  back.appendChild(dlg);
-  back.addEventListener('click', (e) => {
-    if (e.target === back) back.remove();
-  });
-  document.body.appendChild(back);
-}
+/* The settings window lives in its own module: it has a two-level nav of its own and no longer
+ * shares anything with the context menu beyond the settings tree. */
+export { openSettingsDialog } from './settings-dialog.js';
 
 /* ------------------------------------------------------------ symbol picker */
 
@@ -262,14 +152,7 @@ export function openSettingsDialog(groupKey, api) {
  */
 export function openSymbolPicker(pairs, current, handlers) {
   closeMenus();
-  const back = el('div', 'dlg-backdrop');
-  const dlg = el('div', 'dlg dlg-narrow');
-  const head = el('div', 'dlg-head');
-  head.appendChild(el('span', 'dlg-title', 'Symbol'));
-  const close = el('button', 'dlg-x', '×');
-  close.addEventListener('click', () => back.remove());
-  head.appendChild(close);
-
+  const root = el('div', 'sym-root');
   const search = el('input', 'search');
   search.placeholder = 'Search pair, venue or market…';
 
@@ -307,7 +190,7 @@ export function openSymbolPicker(pairs, current, handlers) {
           }</span>`;
         row.addEventListener('click', () => {
           if (v.local) {
-            back.remove();
+            closeWindow('symbols');
             handlers.onPick({ venue: v.venueId, symbol: v.symbol, market: v.market });
           } else if (v.hasArchive) {
             handlers.onFetch(v, pair, row);
@@ -324,14 +207,10 @@ export function openSymbolPicker(pairs, current, handlers) {
   search.addEventListener('input', () => render(search.value));
   render('');
 
-  dlg.append(head, search, list);
-  back.appendChild(dlg);
-  back.addEventListener('click', (e) => {
-    if (e.target === back) back.remove();
-  });
-  document.body.appendChild(back);
+  root.append(search, list);
+  openWindow({ id: 'symbols', title: 'Select Instrument', body: root, w: 560, h: 520 });
   search.focus();
-  return { close: () => back.remove() };
+  return { close: () => closeWindow('symbols') };
 }
 
 export { TIMEFRAMES };

@@ -1,0 +1,244 @@
+/* The settings window.
+ *
+ * Two-level navigation, matching the reference tool: a tab strip across the top for the major
+ * surfaces (chart, the two composite profiles, big trades, markers, TPO), a nav tree down the left
+ * for pages within the active tab, a breadcrumb so you always know where you are, and a footer.
+ *
+ * It lives in a draggable, resizable in-app window, so the chart stays visible and live while you
+ * change things - the only way to judge a colour or a threshold is to watch it take effect.
+ *
+ * Controls are GENERATED from the settings tree. A row in the layout that names a field which does
+ * not exist renders as a visible gap rather than silently vanishing, so the layout and the tree
+ * cannot drift apart unnoticed.
+ */
+
+import { saveSettings, resetSettings } from './settings.js';
+import { TABS, PAGES, GROUP_TO_PAGE } from './settings-layout.js';
+import { openWindow, closeWindow } from './window.js';
+
+const WIN_ID = 'settings';
+
+const el = (tag, cls, text) => {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+};
+
+let state = { tab: 'chart', page: 'dataSource' };
+
+/** Build one control for a `group.key` path. Returns null when the path is unknown. */
+function buildControl(path, S, commit) {
+  const [g, k] = path.split('.');
+  const field = S[g] && S[g].fields[k];
+  if (!field) return null;
+
+  let input = null;
+
+  if (field.kind === 'bool') {
+    input = el('input');
+    input.type = 'checkbox';
+    input.checked = !!field.value;
+    input.addEventListener('change', () => commit(g, k, input.checked));
+  } else if (field.kind === 'num') {
+    input = el('input');
+    input.type = 'number';
+    input.value = field.value;
+    if (field.min != null) input.min = field.min;
+    if (field.max != null) input.max = field.max;
+    if (field.step != null) input.step = field.step;
+    input.addEventListener('change', () => {
+      let v = Number(input.value);
+      if (!Number.isFinite(v)) v = field.value;
+      if (field.min != null) v = Math.max(field.min, v);
+      if (field.max != null) v = Math.min(field.max, v);
+      input.value = v;
+      commit(g, k, v);
+    });
+  } else if (field.kind === 'pick') {
+    input = el('select');
+    for (const o of field.options) {
+      const opt = el('option', null, o);
+      opt.value = o;
+      if (o === field.value) opt.selected = true;
+      input.appendChild(opt);
+    }
+    input.addEventListener('change', () => commit(g, k, input.value));
+  } else if (field.kind === 'rows') {
+    input = el('div', 'rowpick');
+    for (const o of field.options) {
+      const b = el('button', 'chip' + (field.value.includes(o) ? ' on' : ''), o);
+      b.addEventListener('click', () => {
+        const next = field.value.includes(o)
+          ? field.value.filter((x) => x !== o)
+          : [...field.value, o];
+        commit(g, k, next);
+        b.classList.toggle('on');
+      });
+      input.appendChild(b);
+    }
+  } else if (field.kind === 'color') {
+    input = el('span', 'swatchwrap');
+    const sw = el('input', 'swatch');
+    sw.type = 'color';
+    sw.value = field.value;
+    sw.addEventListener('input', () => commit(g, k, sw.value));
+    input.appendChild(sw);
+  }
+
+  if (!input) return null;
+  input.classList.add('fld-input');
+  if (field.disabled) {
+    input.disabled = true;
+    input.title = typeof field.disabled === 'string' ? field.disabled : 'Not available yet';
+  }
+  return { input, field };
+}
+
+function renderPage(page, S, commit) {
+  const body = el('div', 'set-page');
+
+  for (const spec of page.rows) {
+    // explanatory copy, as the reference has beneath several controls
+    if (spec && spec.note) {
+      body.appendChild(el('div', 'set-note', spec.note));
+      continue;
+    }
+    if (spec && spec.head) {
+      body.appendChild(el('div', 'set-head', spec.head));
+      continue;
+    }
+
+    // several controls on one line - colour pairs and triples
+    if (spec && spec.row) {
+      const built = spec.row.map((p) => buildControl(p, S, commit)).filter(Boolean);
+      if (!built.length) continue;
+      const row = el('div', 'fld');
+      row.appendChild(el('label', 'fld-label', spec.label || built[0].field.label));
+      const cell = el('div', 'fld-multi');
+      for (const b of built) cell.appendChild(b.input);
+      row.appendChild(cell);
+      body.appendChild(row);
+      continue;
+    }
+
+    const path = typeof spec === 'string' ? spec : spec.path;
+    const built = buildControl(path, S, commit);
+    if (!built) {
+      // Visible on purpose: a layout row naming a field that does not exist is a bug worth seeing.
+      body.appendChild(el('div', 'set-missing', `${path} — not in settings tree`));
+      continue;
+    }
+    const row = el('div', 'fld' + (built.field.disabled ? ' fld-disabled' : ''));
+    row.appendChild(
+      el('label', 'fld-label', (typeof spec === 'object' && spec.label) || built.field.label),
+    );
+    row.appendChild(built.input);
+    if (built.field.help) row.appendChild(el('div', 'fld-help', built.field.help));
+    body.appendChild(row);
+  }
+
+  if (!body.children.length) body.appendChild(el('div', 'muted pad', 'nothing on this page yet'));
+  return body;
+}
+
+/**
+ * @param {string} [groupKey] legacy group id, e.g. 'va' - lands on the page that owns it
+ * @param {object} api        { settings, apply, replaceSettings }
+ */
+export function openSettingsDialog(groupKey, api) {
+  if (groupKey && GROUP_TO_PAGE[groupKey]) {
+    const [tab, page] = GROUP_TO_PAGE[groupKey];
+    state = { tab, page };
+  }
+  paint(api);
+}
+
+function paint(api) {
+  const S = api.settings;
+
+  const pages = PAGES[state.tab] || [];
+  if (!pages.some((p) => p.id === state.page)) state.page = pages[0] ? pages[0].id : null;
+  const page = pages.find((p) => p.id === state.page);
+
+  const commit = (g, k, value) => {
+    S[g].fields[k].value = value;
+    saveSettings(S);
+    api.apply();
+  };
+
+  const root = el('div', 'set-root');
+
+  /* --- top tab strip --- */
+  const tabs = el('div', 'set-tabs');
+  for (const t of TABS) {
+    const b = el('button', 'set-tab' + (t.id === state.tab ? ' on' : ''), t.label);
+    b.addEventListener('click', () => {
+      state.tab = t.id;
+      state.page = (PAGES[t.id] && PAGES[t.id][0] && PAGES[t.id][0].id) || null;
+      paint(api);
+    });
+    tabs.appendChild(b);
+  }
+
+  /* --- left nav tree --- */
+  const nav = el('div', 'set-nav');
+  for (const p of pages) {
+    const b = el('button', 'set-navitem' + (p.id === state.page ? ' on' : '') + (p.star ? ' star' : ''));
+    b.innerHTML = `<span class="set-star">${p.star ? '✻' : ''}</span><span>${p.label}</span>`;
+    b.addEventListener('click', () => {
+      state.page = p.id;
+      paint(api);
+    });
+    nav.appendChild(b);
+  }
+
+  /* --- right pane, with breadcrumb --- */
+  const pane = el('div', 'set-pane');
+  const tabLabel = (TABS.find((t) => t.id === state.tab) || {}).label || '';
+  const crumb = el('div', 'set-crumb');
+  crumb.innerHTML = `<span>${tabLabel}</span><i>›</i><b>${page ? page.label : ''}</b>`;
+  pane.appendChild(crumb);
+  pane.appendChild(page ? renderPage(page, S, commit) : el('div', 'muted pad', 'no pages'));
+
+  const split = el('div', 'set-split');
+  split.append(nav, pane);
+  root.append(tabs, split);
+
+  /* --- footer --- */
+  const foot = el('div', 'set-foot');
+  const help = el('button', 'btn ghost round', '?');
+  help.title = 'What am I looking at?';
+  help.addEventListener('click', () => {
+    const t = page ? `${tabLabel} › ${page.label}` : tabLabel;
+    alert(
+      `${t}\n\n` +
+        'Every control here writes straight into the chart - there is no Apply step, so you can ' +
+        'watch a change land while the window stays open.\n\n' +
+        'Drag the title bar to move this window, drag any edge or the bottom-right grip to resize, ' +
+        'and close it from the × in the top right.',
+    );
+  });
+
+  const reset = el('button', 'btn ghost', 'Reset all to defaults');
+  reset.addEventListener('click', () => {
+    if (!confirm('Reset every setting back to its default?')) return;
+    api.replaceSettings(resetSettings());
+    api.apply();
+    paint(api);
+  });
+
+  const ok = el('button', 'btn primary', 'OK');
+  ok.addEventListener('click', () => closeWindow(WIN_ID));
+
+  foot.append(help, reset, el('span', 'spacer'), ok);
+
+  openWindow({
+    id: WIN_ID,
+    title: 'Settings',
+    body: root,
+    foot,
+    w: 860,
+    h: 600,
+  });
+}

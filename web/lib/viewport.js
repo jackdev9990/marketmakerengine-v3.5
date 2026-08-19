@@ -78,7 +78,7 @@ export function resetZoom(vp, defaults = {}) {
 }
 
 /** Fit the price axis to the visible bars, with headroom. */
-export function fitPrice(vp, visibleBars, fallbackTick = 10) {
+export function fitPrice(vp, visibleBars, fallbackTick = 10, padPercent = 4) {
   if (vp.manualScale || !visibleBars.length) return;
   let lo = Infinity;
   let hi = -Infinity;
@@ -88,7 +88,7 @@ export function fitPrice(vp, visibleBars, fallbackTick = 10) {
   }
   if (!Number.isFinite(lo)) return;
   const span = hi - lo || fallbackTick * 6;
-  const pad = span * 0.04;
+  const pad = span * (Math.max(0, padPercent) / 100);
   vp.priceLo = lo - pad;
   vp.priceHi = hi + pad;
 }

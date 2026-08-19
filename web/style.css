@@ -403,73 +403,8 @@ canvas { display: block; height: 100%; touch-action: none; cursor: crosshair; }
 
 /* ---------------------------------------------------------------- dialogs */
 
-.dlg-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 70;
-  background: rgba(4, 7, 11, .62);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-}
-
-.dlg {
-  animation: menu-in .1s ease;
-  width: min(760px, 100%);
-  max-height: 86vh;
-  display: flex;
-  flex-direction: column;
-  background: var(--panel);
-  border: 1px solid #27313f;
-  border-radius: 9px;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, .6);
-  overflow: hidden;
-}
-.dlg-narrow { width: min(520px, 100%); }
-
-.dlg-head {
-  display: flex;
-  align-items: center;
-  padding: 11px 13px;
-  border-bottom: 1px solid var(--line);
-}
-.dlg-title { font-weight: 600; font-size: 13px; }
-.dlg-x {
-  margin-left: auto;
-  background: none;
-  border: 0;
-  color: var(--ink-dim);
-  font-size: 19px;
-  line-height: 1;
-  cursor: pointer;
-}
-.dlg-x:hover { color: var(--ink); }
-
-.dlg-tabs {
-  display: flex;
-  gap: 3px;
-  padding: 7px 9px;
-  border-bottom: 1px solid var(--line);
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.dlg-tabs::-webkit-scrollbar { display: none; }
-.dlg-tab {
-  font: inherit;
-  font-size: 11px;
-  color: var(--ink-dim);
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: var(--r);
-  padding: 3px 8px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.dlg-tab:hover { color: var(--ink); background: var(--panel-2); }
-.dlg-tab.on { color: var(--ink); background: var(--panel-2); border-color: var(--line); }
-
-.dlg-body { padding: 6px 13px 13px; overflow-y: auto; }
+/* Dialog chrome now lives in windows.css: settings and the instrument picker are real in-app
+   windows, not modals. The generic field styles below are shared by both. */
 
 .fld {
   display: grid;

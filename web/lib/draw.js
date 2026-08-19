@@ -31,10 +31,79 @@ export const PALETTE = {
   oi: '#5aa9e6',
   nl: '#21a179',
   ns: '#cf4a45',
+  candleUp: '#2fd39b',
+  candleDown: '#f2635c',
+  volUp: '#21a179',
+  volDown: '#cf4a45',
+  pocFill: '#d9a441',
+  imbBuy: '#2fd39b',
+  imbSell: '#f2635c',
+  rektLong: '#cf4a45',
+  rektShort: '#21a179',
+  sessionMarker: '#4d5666',
+  dayMarker: '#7c8798',
   mono: 'ui-monospace, "SF Mono", Menlo, Consolas, monospace',
 };
 
+/* Three families, as the reference offers. Monospace is the default because footprint numbers only
+ * line up into readable columns when every glyph is the same width. */
+export function fontStack(name) {
+  if (name === 'System') return 'system-ui, -apple-system, "Segoe UI", sans-serif';
+  if (name === 'Condensed') return '"Roboto Condensed", "Arial Narrow", ui-monospace, monospace';
+  return PALETTE.mono;
+}
+
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+
+/* The palette is a live object rather than a frozen constant: every draw call reads it at the
+ * moment it paints, so pushing user colours into it repaints the whole chart with no other wiring.
+ * `buyHi` / `sellHi` are derived rather than exposed, because two separate controls for a colour
+ * and its highlight is a setting nobody wants to keep in sync by hand. */
+function lighten(hex, amount) {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex || '');
+  if (!m) return hex;
+  const n = parseInt(m[1], 16);
+  const mix = (c) => Math.round(c + (255 - c) * amount);
+  return (
+    '#' +
+    [(n >> 16) & 255, (n >> 8) & 255, n & 255]
+      .map((c) => mix(c).toString(16).padStart(2, '0'))
+      .join('')
+  );
+}
+
+/** Push the `colors` settings group into the live palette. */
+export function applyPalette(fields) {
+  if (!fields) return;
+  const v = (k) => fields[k] && fields[k].value;
+  const set = (pk, sk) => {
+    const c = v(sk);
+    if (c) PALETTE[pk] = c;
+  };
+  set('bg', 'background');
+  set('grid', 'grid');
+  set('buy', 'buy');
+  set('sell', 'sell');
+  set('candleUp', 'candleUp');
+  set('candleDown', 'candleDown');
+  set('volUp', 'volUp');
+  set('volDown', 'volDown');
+  set('poc', 'poc');
+  set('pocFill', 'pocFill');
+  set('imbBuy', 'imbBuy');
+  set('imbSell', 'imbSell');
+  set('vwap', 'vwap');
+  set('cvd', 'cvd');
+  set('oi', 'oi');
+  set('rektLong', 'rektLong');
+  set('rektShort', 'rektShort');
+  set('sessionMarker', 'sessionMarker');
+  set('dayMarker', 'dayMarker');
+  PALETTE.buyHi = lighten(PALETTE.buy, 0.22);
+  PALETTE.sellHi = lighten(PALETTE.sell, 0.22);
+  PALETTE.nl = PALETTE.buy;
+  PALETTE.ns = PALETTE.sell;
+}
 
 export const short = (n) => {
   if (!Number.isFinite(n)) return '-';
@@ -178,10 +247,10 @@ export function drawClusterText(ctx, bar, geom, cfg, marks) {
   const { x, w, yOf, tick, cellH } = geom;
   // two-sided modes print two numbers per cell and need the room for both
   const minW = cfg.textMode === 'Bid-Ask' || cfg.textMode === 'Imbalance' ? 54 : 36;
-  if (cellH < 7 || w < minW) return;
+  if (cellH < (cfg.minClusterHeightForText ?? 7) || w < minW) return;
 
-  const size = Math.min(11, Math.max(6, Math.floor(cellH * 0.74)));
-  ctx.font = `${size}px ${PALETTE.mono}`;
+  const size = Math.min(cfg.clusterMaxFontSize ?? 11, Math.max(6, Math.floor(cellH * 0.74)));
+  ctx.font = `${size}px ${fontStack(cfg.font)}`;
   ctx.textBaseline = 'middle';
   ctx.globalAlpha = 0.95;
   // a number that does not fit its half-cell bleeds into the neighbour bar and turns the whole
@@ -245,10 +314,10 @@ export function drawClusterText(ctx, bar, geom, cfg, marks) {
         const askTxt = fitText(short(c.askVol), fitsHalf);
         // both sides or neither: one-sided text reads as a different value, not as truncation
         if (!bidTxt || !askTxt) break;
-        ctx.fillStyle = sellImb ? PALETTE.sellHi : PALETTE.ink;
+        ctx.fillStyle = sellImb ? PALETTE.imbSell : PALETTE.ink;
         ctx.textAlign = 'right';
         ctx.fillText(bidTxt, x + w / 2 - 4, baseline);
-        ctx.fillStyle = buyImb ? PALETTE.buyHi : PALETTE.ink;
+        ctx.fillStyle = buyImb ? PALETTE.imbBuy : PALETTE.ink;
         ctx.textAlign = 'left';
         ctx.fillText(askTxt, x + w / 2 + 4, baseline);
         break;
@@ -269,8 +338,10 @@ export function drawCandle(ctx, bar, geom, cfg) {
 
   const { x, w, yOf } = geom;
   const up = bar.close >= bar.open;
-  const col = up ? PALETTE.buyHi : PALETTE.sellHi;
+  const col = up ? PALETTE.candleUp : PALETTE.candleDown;
   const mono = PALETTE.inkDim;
+  const bodyAlpha = clamp((cfg.candleBodyOpacity ?? 85) / 100, 0.05, 1);
+  const borderW = Math.max(1, cfg.candleBorderWidth ?? 1);
   const yO = yOf(bar.open);
   const yC = yOf(bar.close);
   const yH = yOf(bar.high);
@@ -278,7 +349,7 @@ export function drawCandle(ctx, bar, geom, cfg) {
   const bodyTop = Math.min(yO, yC);
   const bodyH = Math.max(1, Math.abs(yC - yO));
   const cx = Math.round(x + w / 2) + 0.5;
-  const thin = cfg.directionCandleThick ? 2 : 1;
+  const thin = cfg.directionCandleThick ? borderW + 1 : borderW;
 
   const wick = (color) => {
     ctx.strokeStyle = color;
@@ -293,7 +364,7 @@ export function drawCandle(ctx, bar, geom, cfg) {
     case 'Color Candle':
       wick(col);
       ctx.fillStyle = col;
-      ctx.globalAlpha = 0.85;
+      ctx.globalAlpha = bodyAlpha;
       ctx.fillRect(x, bodyTop, w, bodyH);
       ctx.globalAlpha = 1;
       break;
@@ -435,12 +506,12 @@ export function nakedPocs(bars, lookBack, lookForward) {
   return out;
 }
 
-export function drawNakedPocs(ctx, list, bars, geom) {
+export function drawNakedPocs(ctx, list, bars, geom, cfg) {
   if (!list?.length) return;
   const { barX, yOf, plotW } = geom;
   ctx.strokeStyle = PALETTE.poc;
-  ctx.globalAlpha = 0.55;
-  ctx.lineWidth = 1;
+  ctx.globalAlpha = clamp((cfg?.nakedPocOpacity ?? 55) / 100, 0.05, 1);
+  ctx.lineWidth = Math.max(1, cfg?.nakedPocWidth ?? 1);
   ctx.setLineDash([1, 3]);
   for (const n of list) {
     const y = Math.round(yOf(n.price)) + 0.5;
@@ -460,7 +531,7 @@ export function drawPoc(ctx, bar, geom, cfg) {
   const yTop = yOf(bar.poc + tick);
   const h = Math.max(1, yOf(bar.poc) - yTop);
   if (cfg.pocFill) {
-    ctx.fillStyle = PALETTE.poc;
+    ctx.fillStyle = PALETTE.pocFill;
     ctx.globalAlpha = 0.22;
     ctx.fillRect(x, yTop, w, h);
     ctx.globalAlpha = 1;

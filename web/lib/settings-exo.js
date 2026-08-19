@@ -1,0 +1,705 @@
+/* TPO, CPR, Big Trades and Auto-Markers: fields and dialog layout.
+ *
+ * These four tabs are transcribed panel for panel and row for row from the reference tool's own
+ * dialogs, so a trader moving across finds every control where their hands already expect it.
+ * Numbers and toggles are the OWNER's live values where a screenshot recorded them; colours are
+ * this project's palette rather than the reference's, because parity of STRUCTURE is the point -
+ * copying someone else's colour scheme is not.
+ *
+ * They live outside settings.js so this half and the chart/CPL half can be built at the same time
+ * without fighting over one file. settings.js spreads exoGroups() into the tree; settings-layout.js
+ * spreads EXO_PAGES into PAGES. Storage, merge-on-load and the audit all work unchanged.
+ *
+ * Every field here is read by a renderer - tpo-render.js, markers.js, bigtrades.js or cpr.js.
+ * `npm run audit:settings` fails the build if that stops being true.
+ */
+
+const bool = (label, value, help) => ({ kind: 'bool', label, value, help });
+const num = (label, value, min, max, step, help) => ({ kind: 'num', label, value, min, max, step, help });
+const pick = (label, value, options, help) => ({ kind: 'pick', label, value, options, help });
+const color = (label, value, help) => ({ kind: 'color', label, value, help });
+const text = (label, value, help) => ({ kind: 'text', label, value, help });
+/** Exists in the reference, but cannot act on data this project has. Shown, explained, disabled. */
+const blocked = (kind, label, value, why) => ({ ...kind(label, value), disabled: why, help: why });
+
+/* Palette echoes draw.js so a fresh install looks like one tool, not a settings dialog bolted on. */
+const C = {
+  ink: '#d7dee8', dim: '#7c8798', faint: '#4d5666',
+  buy: '#21a179', sell: '#cf4a45', buyHi: '#2fd39b', sellHi: '#f2635c',
+  poc: '#d9a441', vwap: '#7aa2f7', va: '#3a4657',
+  day: '#2fd39b', prevDay: '#4a9ba5', week: '#5aa9e6', prevWeek: '#d9a441',
+  month: '#c678dd', prevMonth: '#e08a4a',
+};
+
+/** Dropdown vocabularies, named as the reference names them. */
+export const TPO_COLOR_MODES = ['TPO Mono Color', 'TPO VA Color', 'TPO Session Color', 'TPO HeatMap', 'TPO Volume Grade'];
+export const TPO_LETTER_MODES = ['TPO Letters VA Color', 'TPO Letters Mono Color', 'TPO Letters Session Color', 'TPO Letters HeatMap'];
+export const FADING_MODES = ['Volume', 'TPO count', 'Time'];
+export const FADING_ALGOS = ['Linear', 'Exponential', 'Logarithmic'];
+export const INTERPOLATIONS = ['hsl', 'rgb', 'lab'];
+export const SPLIT_MODES = ['No split', 'Split by UTC+00', 'Split by chart session', 'Split by 4 sessions'];
+export const VP_TYPES = ['Volume profile', 'Delta profile', 'Bid-Ask profile', 'Trades profile'];
+export const VP_TEXT_TYPES = ['None', 'Volume', 'Delta', 'Delta %', 'Trades'];
+export const DELTA_OVERLAY_TYPES = ['Delta % of Bar', 'Delta absolute', 'Delta % of total'];
+export const MP_BLOCK_TYPES = [
+  'None', 'Total Volume', 'Total Delta', 'Rotation Factor', 'Avg. Candle Range',
+  'TPO tPOC', 'TPO vPOC', 'TPOs Above/Below tPOC', 'VA High', 'VA Low', 'VA Range',
+  'IB Range', 'Session Range', 'Session Time', 'Trades',
+];
+export const BT_SHAPES = ['Circle', 'Square', 'Diamond', 'Triangle'];
+export const BT_SORTING = ['Last On Top', 'First On Top', 'Largest On Top'];
+export const FLOW_DIRECTIONS = ['Right To Left', 'Left To Right'];
+export const DOM_BAR_TYPES = ['DOM Single', 'DOM Split bid/ask', 'DOM Stacked'];
+export const CPR_TEXT_TYPES = ['None', 'Text Single', 'Text Split'];
+export const CPR_PERIODS = ['Live DOM', 'Visible range', 'Session', 'Day', 'Week', 'Month'];
+export const MARKER_RENDERING = ['Above Chart', 'Behind Chart', 'Above Candles, behind clusters'];
+export const MARKER_SESSIONS = ['All sessions', 'Session 1', 'Session 2', 'Session 3', 'Session 4'];
+
+/* ====================================================================== TPO */
+
+function tpoGroups() {
+  return {
+    tpoSet: {
+      title: 'TPO settings',
+      fields: {
+        ticksPerBarMult: num('TPO Ticks Per Bar Multiplier', 1, 1, 100, 1,
+          'OWNER: 1. Multiplies the chart tick to give the TPO row height, so a TPO row can be coarser than a footprint row.'),
+        lookBackSessions: num('Look-Back sessions for naked POC / IB / VA', 68, 1, 500, 1, 'OWNER: 68'),
+        fontLabels: num('Font size labels', 11, 6, 24, 1, 'OWNER: 11'),
+        fontInfoLabels: num('Font size Info Labels', 11, 6, 24, 1, 'OWNER: 11'),
+        fontRangeText: num('Font size Range Text', 11, 6, 24, 1, 'OWNER: 11'),
+        openArrow: bool('Open Arrow', false),
+        openArrowCluster: bool('Open Arrow on cluster', true, 'OWNER: on'),
+        openArrowColor: color('Open Arrow colour', C.poc),
+        closeArrow: bool('Close Arrow', false),
+        closeArrowCluster: bool('Close Arrow on cluster', true, 'OWNER: on'),
+        closeArrowColor: color('Close Arrow colour', C.poc),
+        showProfileCandle: bool('Show Profile Candle', true, 'OWNER: on. Draws the session candle beside its profile.'),
+        profileCandleColor: color('Profile candle colour', C.dim),
+        leftPadding: num('VA, Tails, Singles left padding', 0, 0, 200, 1, 'OWNER: 0'),
+        showTicksMultTop: bool('Show TPO Ticks per bar multiplier (top)', true, 'OWNER: on'),
+        showWidthMultChart: bool('Show TPO Profile Width multiplier (chart)', true, 'OWNER: on'),
+      },
+    },
+
+    tpoBlocks: {
+      title: 'TPO blocks and letters',
+      fields: {
+        expandBlocks: bool('Expand Blocks', false),
+        expandLetters: bool('Expand Letters', false),
+        colorMode: pick('TPO color mode', 'TPO Mono Color', TPO_COLOR_MODES, 'OWNER: TPO Mono Color'),
+        profileOpacity: num('TPO Profile opacity', 50, 1, 100, 1, 'OWNER: 50'),
+        useMonoColor: bool('Use TPO Mono colour', true, 'OWNER: on'),
+        monoColor: color('TPO Mono colour', C.vwap),
+        outsideVaColor: color('Outside VA colour', C.faint),
+        letterColorMode: pick('TPO Letter color mode', 'TPO Letters VA Color', TPO_LETTER_MODES, 'OWNER: TPO Letters VA Color'),
+        letterVaColor: color('TPO Letter, VA colour', C.vwap),
+        letterOutsideVaColor: color('TPO Letter, outside VA colour', C.faint),
+        letterOpacity: num('TPO Letter opacity', 100, 1, 100, 1, 'OWNER: 100'),
+        minFontForLetters: num('Min. font size to show Letters', 3, 1, 20, 1, 'OWNER: 3'),
+        letterWidthRatio: num('Letter auto-size Width ratio', 1.5, 0.5, 5, 0.1, 'OWNER: 1.5'),
+        letterHeightRatio: num('Letter auto-size Height ratio', 1.2, 0.5, 5, 0.1, 'OWNER: 1.2'),
+        clusterFading: bool('Add cluster fading', true, 'OWNER: on'),
+        fadingMode: pick('Fading mode', 'Volume', FADING_MODES, 'OWNER: Volume'),
+        fadingAlgo: pick('Fading algo', 'Linear', FADING_ALGOS, 'OWNER: Linear'),
+        fadingMax: num('Cluster fading max', 0.6, 0.05, 1, 0.05, 'OWNER: 0.6'),
+        heat1: color('HeatMap colour 1', '#cf4a45'),
+        heat2: color('HeatMap colour 2', '#d9a441'),
+        heat34: bool('Use HeatMap colours 3-4', true, 'OWNER: on'),
+        heat3: color('HeatMap colour 3', '#21a179'),
+        heat4: color('HeatMap colour 4', '#5aa9e6'),
+        heatInterpolation: pick('HeatMap color interpolation', 'hsl', INTERPOLATIONS, 'OWNER: hsl'),
+        continuousHeatMap: bool('Continuous TPO HeatMap', true,
+          'OWNER: on. Grades across the whole profile instead of restarting the scale per column.'),
+      },
+    },
+
+    tpoSess: {
+      title: 'TPO session split',
+      fields: {
+        showSessionNames: bool('Show session names', false),
+        s2Override: bool('Session 2: override TPO, outside VA colour', false),
+        s2Color: color('Session 2 colour', '#4a9ba5'),
+        s3Override: bool('Session 3: override TPO, outside VA colour', false),
+        s3Color: color('Session 3 colour', '#c678dd'),
+        s4Override: bool('Session 4: override TPO, outside VA colour', false),
+        s4Color: color('Session 4 colour', '#e08a4a'),
+      },
+    },
+
+    tpoVa: {
+      title: 'TPO value area',
+      fields: {
+        showVa: bool('Show Value Area', true, 'OWNER: on'),
+        useVolumeForVa: bool('Use Volume for VA Calculation', false,
+          'OWNER: off. Off counts TPO letters; on weights by traded volume, which is the footprint VA.'),
+        showVaLines: bool('Show VA Lines', true, 'OWNER: on'),
+        vaLineColor: color('VA line colour', C.va),
+        vaLineWidth: num('VA line width', 1, 1, 6, 1, 'OWNER: 1'),
+        showVaArea: bool('Show VA area', false),
+        showVaRangeText: bool('Show VA range text', false),
+        vaFillUntilNext: bool('VA fill space until next profile', false),
+        vaNakedExtend: bool('VA Naked, Extend to Price', false),
+      },
+    },
+
+    tpoPoc: {
+      title: 'TPO POC',
+      fields: {
+        timePoc: bool('Time POC', false),
+        timePocRay: bool('Time POC Ray', true, 'OWNER: on'),
+        timePocColor: color('Time POC colour', '#cf4a45'),
+        timePocRayAutoWidth: bool('Time POC Ray auto-width', false),
+        timePocRayWidth: num('Time POC Ray width', 4, 1, 20, 1, 'OWNER: 4'),
+        timePocLetterColor: bool('Time POC TPO Letter custom color', false),
+        timePocLetterColorValue: color('Time POC letter colour', '#cf4a45'),
+        timePocPrice: bool('Time POC Price', false),
+        timePocPrefix: text('Time POC Prefix', 'T', 'OWNER: T'),
+        volumePoc: bool('Show Volume POC', false),
+        volumePocRay: bool('Volume POC Ray', false),
+        volumePocColor: color('Volume POC colour', C.poc),
+        volumePocRayAutoWidth: bool('Volume POC Ray auto-width', false),
+        volumePocRayWidth: num('Volume POC Ray width', 6, 1, 20, 1, 'OWNER: 6'),
+        volumePocLetterColor: bool('Volume POC TPO Letter custom color', false),
+        volumePocLetterColorValue: color('Volume POC letter colour', C.poc),
+        volumePocPrice: bool('Volume POC Price', false),
+        volumePocPrefix: text('Volume POC Prefix', 'V', 'OWNER: V'),
+        raysNakedToAxis: bool('Rays Naked, Extend to Axis', false),
+        timePocAxisLabel: bool('Time POC Price label color, text', false),
+        volumePocAxisLabel: bool('Volume POC Price label color, text', false),
+      },
+    },
+
+    tpoSingle: {
+      title: 'TPO single prints',
+      fields: {
+        show: bool('Single Print', false),
+        minRows: num('Single Print minimum TPO rows', 3, 1, 50, 1, 'OWNER: 3'),
+        onlyFirstRange: bool('Show only first Print range', true, 'OWNER: on'),
+        showRangeText: bool('Show SP range text', true, 'OWNER: on'),
+        rangeTextColor: color('SP range text colour', C.ink),
+        rangeTextSize: num('SP range text size', 12, 6, 24, 1, 'OWNER: 12'),
+        autoWidth: bool('Single Print auto-width', true, 'OWNER: on'),
+        nakedExtend: bool('Single Prints Naked, Extend to Price', false),
+        color: color('Single print colour', C.vwap),
+      },
+    },
+
+    tpoTails: {
+      title: 'TPO buy / sell tails',
+      fields: {
+        sellTail: bool('Sell Tail', false),
+        stMinRows: num('ST minimum TPO rows', 3, 1, 50, 1, 'OWNER: 3'),
+        stRange: bool('ST Price range', true, 'OWNER: on'),
+        stRangeColor: color('ST range colour', C.sellHi),
+        stRangeTextSize: num('ST range text size', 12, 6, 24, 1, 'OWNER: 12'),
+        stAutoWidth: bool('ST auto-width', true, 'OWNER: on'),
+        stPrefix: text('ST Label Prefix', 'ST', 'OWNER: ST'),
+        stNakedExtend: bool('ST Naked, Extend to Price', false),
+        buyTail: bool('Buy Tail', false),
+        btMinRows: num('BT minimum TPO rows', 1, 1, 50, 1, 'OWNER: 1'),
+        btRange: bool('BT Price range', true, 'OWNER: on'),
+        btRangeColor: color('BT range colour', C.buyHi),
+        btRangeTextSize: num('BT range text size', 12, 6, 24, 1, 'OWNER: 12'),
+        btAutoWidth: bool('BT auto-width', true, 'OWNER: on'),
+        btPrefix: text('BT Label Prefix', 'BT', 'OWNER: BT'),
+        btNakedExtend: bool('BT Naked, Extend to Price', false),
+      },
+    },
+
+    tpoPoor: {
+      title: 'TPO poor high / poor low',
+      fields: {
+        poorHigh: bool('Poor High', true, 'OWNER: on'),
+        poorHighColor: color('Poor High colour', '#c678dd'),
+        phMinBlocks: num('PH minimum TPO Blocks (columns)', 2, 1, 50, 1, 'OWNER: 2'),
+        phRange: bool('PH Price range', true, 'OWNER: on'),
+        phRangeColor: color('PH range colour', C.ink),
+        phRangeTextSize: num('PH range text size', 12, 6, 24, 1, 'OWNER: 12'),
+        phAutoWidth: bool('PH auto-width', true, 'OWNER: on'),
+        phPrefix: text('PH Label Prefix', 'PH', 'OWNER: PH'),
+        phNakedExtend: bool('PH Naked, Extend to Price', false),
+        poorLow: bool('Poor Low', false),
+        poorLowColor: color('Poor Low colour', '#c678dd'),
+        plMinBlocks: num('PL Minimum TPO Blocks (columns)', 2, 1, 50, 1, 'OWNER: 2'),
+        plRange: bool('PL Price range', true, 'OWNER: on'),
+        plRangeColor: color('PL range colour', C.ink),
+        plRangeTextSize: num('PL range text size', 12, 6, 24, 1, 'OWNER: 12'),
+        plAutoWidth: bool('PL auto-width', true, 'OWNER: on'),
+        plPrefix: text('PL Label Prefix', 'PL', 'OWNER: PL'),
+        plNakedExtend: bool('PL Naked, Extend to Price', false),
+      },
+    },
+
+    tpoIb: {
+      title: 'TPO initial balance',
+      fields: {
+        show: bool('Initial Balance', false),
+        candles: num('No. of first candles for IB', 1, 1, 48, 1, 'OWNER: 1'),
+        showLines: bool('Show IB Lines', false),
+        showArea: bool('Show IB area', false),
+        rangeText: bool('Initial Balance Range text', false),
+        fillUntilNext: bool('IB fill space until next profile', false),
+        nakedExtend: bool('IB Naked, Extend to Price', false),
+        color: color('Initial balance colour', C.vwap),
+      },
+    },
+
+    tpoVp: {
+      title: 'TPO volume profile',
+      fields: {
+        show: bool('Show Volume Profile', false),
+        overlay: bool('Overlay Profile', false, 'Draws the volume profile over the TPO letters instead of beside them.'),
+        flipSide: bool('Profile flip side', false),
+        stickRight: bool('Profile stick to the right', false),
+        opacity: num('Profile opacity', 50, 1, 100, 1, 'OWNER: 50'),
+        type: pick('Volume Profile type', 'Volume profile', VP_TYPES, 'OWNER: Volume profile'),
+        vaHollow: bool('VA Hollow', true, 'OWNER: on'),
+        vaHollowColor: color('VA hollow colour', C.vwap),
+        outsideVaHollow: bool('Outside VA Hollow', true, 'OWNER: on'),
+        outsideVaHollowColor: color('Outside VA hollow colour', C.faint),
+        showPoc: bool('Show VP POC', true, 'OWNER: on'),
+        pocColor: color('VP POC colour', '#cf4a45'),
+        textType: pick('Profile Text type', 'Volume', VP_TEXT_TYPES, 'OWNER: Volume'),
+        autoFontSize: bool('Auto-Font Size', true, 'OWNER: on'),
+        overrideTextColor: bool('Override Text Color: Volume, Delta +/-', false),
+        textColor: color('Profile text colour', C.dim),
+        shortNumbers: bool('Profile Text short numbers', true, 'OWNER: on'),
+        textOppositeSide: bool('Place Text on the opposite side', false),
+        deltaOverlay: bool('Delta Overlay', false),
+        deltaOverlayType: pick('Delta Overlay type', 'Delta % of Bar', DELTA_OVERLAY_TYPES, 'OWNER: Delta % of Bar'),
+        deltaOverlayNeg: color('Delta Overlay colour -', C.sell),
+        deltaOverlayPos: color('Delta Overlay colour +', C.vwap),
+        fadeOverlay: bool('Fade overlay, (to white)', false),
+        maxWidth: num('Profile max width', 200, 20, 800, 10, 'OWNER: 200'),
+      },
+    },
+
+    tpoMp: {
+      title: 'TPO MP statistics',
+      fields: {
+        show: bool('Show MP statistics', true, 'OWNER: on'),
+        shortNumbers: bool('MP statistics short numbers', true, 'OWNER: on'),
+        opacity: num('MP statistics Text opacity', 100, 1, 100, 1, 'OWNER: 100'),
+        b1Prefix: text('Block 1 prefix', 'VOL:', 'OWNER: VOL:'),
+        b1Type: pick('Block 1 type', 'Total Volume', MP_BLOCK_TYPES, 'OWNER: Total Volume'),
+        b1Override: bool('Block 1 override color', false),
+        b1Color: color('Block 1 colour', C.ink),
+        b2Type: pick('Block 2 type', 'Total Delta', MP_BLOCK_TYPES, 'OWNER: Total Delta'),
+        b2Prefix: text('Block 2 prefix', 'D:', 'OWNER: D:'),
+        b2Override: bool('Block 2 override color', false),
+        b2Color: color('Block 2 colour', C.ink),
+        b3Type: pick('Block 3 type', 'Rotation Factor', MP_BLOCK_TYPES, 'OWNER: Rotation Factor'),
+        b3Prefix: text('Block 3 prefix', 'R/F:', 'OWNER: R/F:'),
+        b3Override: bool('Block 3 override color', false),
+        b3Color: color('Block 3 colour', C.ink),
+        b4Type: pick('Block 4 type', 'Avg. Candle Range', MP_BLOCK_TYPES, 'OWNER: Avg. Candle Range'),
+        b4Prefix: text('Block 4 prefix', 'ACR:', 'OWNER: ACR:'),
+        b4Override: bool('Block 4 override color', false),
+        b4Color: color('Block 4 colour', C.ink),
+      },
+    },
+
+    tpoMp2: {
+      title: 'TPO MP statistics 2',
+      fields: {
+        show: bool('Show MP statistics 2', false),
+        shortNumbers: bool('MP statistics 2 short numbers', true, 'OWNER: on'),
+        opacity: num('MP statistics 2 Text opacity', 50, 1, 100, 1, 'OWNER: 50'),
+        b1Prefix: text('Block 1 prefix', 'POC:', 'OWNER: POC:'),
+        b1Type: pick('Block 1 type', 'TPO tPOC', MP_BLOCK_TYPES, 'OWNER: TPO tPOC'),
+        b1Override: bool('Block 1 override color', false),
+        b1Color: color('Block 1 colour', C.dim),
+        b2Prefix: text('Block 2 prefix', '', 'OWNER: empty'),
+        b2Type: pick('Block 2 type', 'None', MP_BLOCK_TYPES, 'OWNER: None'),
+        b2Override: bool('Block 2 override color', false),
+        b2Color: color('Block 2 colour', C.dim),
+        b3Prefix: text('Block 3 prefix', 'TPOs:', 'OWNER: TPOs:'),
+        b3Type: pick('Block 3 type', 'TPOs Above/Below tPOC', MP_BLOCK_TYPES, 'OWNER: TPOs Above/Below tPOC'),
+        b3Override: bool('Block 3 override color', false),
+        b3Color: color('Block 3 colour', C.dim),
+        b4Prefix: text('Block 4 prefix', '~ACR:', 'OWNER: ~ACR:'),
+        b4Type: pick('Block 4 type', 'Avg. Candle Range', MP_BLOCK_TYPES, 'OWNER: Avg. Candle Range'),
+        b4Override: bool('Block 4 override color', false),
+        b4Color: color('Block 4 colour', C.dim),
+      },
+    },
+  };
+}
+
+/* ============================================================== AUTO-MARKERS */
+
+/** The nine levels every period panel offers, in the reference's own order and casing. */
+export const MARKER_LEVELS = [
+  { key: 'open', tag: 'Open' },
+  { key: 'high', tag: 'High' },
+  { key: 'low', tag: 'Low' },
+  { key: 'close', tag: 'Close' },
+  { key: 'vwap', tag: 'VWap' },
+  { key: 'eq', tag: 'EQ' },
+  { key: 'poc', tag: 'POC' },
+  { key: 'vah', tag: 'VAH' },
+  { key: 'val', tag: 'VAL' },
+];
+
+/**
+ * One period panel: developing day, previous day, week, and so on.
+ *
+ * Nine levels x (toggle, line colour, label colour) is a lot of fields to type out, so they are
+ * generated. They are still real, individually stored fields - the marker renderer reads every one
+ * of them, and the audit enumerates the built tree rather than scanning source text, so generating
+ * them buys brevity without buying dead controls.
+ *
+ * @param {string} prefix  level prefix as it appears on the chart: d, pd, w, pw, m, pm
+ * @param {string[]} on    which level keys default to enabled, from the owner's install
+ */
+function periodGroup(title, prefix, lineColor, on, extras = {}) {
+  const fields = {
+    enable: bool(`Enable ${title.toLowerCase()}`, true, 'OWNER: on'),
+    color: color('Period colour', lineColor),
+    extendLeft: bool('Extend left', false),
+  };
+  for (const lv of MARKER_LEVELS) {
+    fields[lv.key] = bool(`${prefix}${lv.tag}`, on.includes(lv.key));
+    fields[`${lv.key}Line`] = color(`${prefix}${lv.tag} line colour`, lineColor);
+    fields[`${lv.key}Label`] = color(`${prefix}${lv.tag} label colour`, lineColor);
+  }
+  fields.lines = bool('Show Lines', true, 'OWNER: on');
+  fields.dashed = bool('Dashed', true, 'OWNER: on');
+  fields.labels = bool('Show Labels', true, 'OWNER: on');
+  fields.labelsBordered = bool('Labels bordered', true, 'OWNER: on');
+  fields.prices = bool('Show Prices', extras.prices ?? false);
+  fields.pricesBordered = bool('Prices bordered', true, 'OWNER: on');
+  return { title, fields, prefix };
+}
+
+function markerGroups() {
+  return {
+    mrk: {
+      title: 'Auto-Markers',
+      fields: {
+        syncDataSource: bool('Sync Data Source settings from chart', false,
+          'Off means markers keep using the chart symbol regardless of any per-indicator source override.'),
+        useChartSession: bool('Use chart Session', true, 'OWNER: on'),
+        onlySession: pick('Marker use only selected session', 'All sessions', MARKER_SESSIONS, 'OWNER: All sessions'),
+        fontSize: num('Markers font size', 13, 7, 28, 1, 'OWNER: 13'),
+        roundedBorders: bool('All markers with Rounded Borders', true, 'OWNER: on'),
+        rendering: pick('Marker rendering', 'Above Chart', MARKER_RENDERING, 'OWNER: Above Chart'),
+        lastPrice: bool('Show Last price', true, 'OWNER: on'),
+        lastPriceColor: color('Last price colour', C.ink),
+        lastPriceLine: bool('Show line', true, 'OWNER: on'),
+        lastPriceDashed: bool('Dashed', true, 'OWNER: on'),
+        lastPriceExtendLeft: bool('Extend left', true, 'OWNER: on'),
+        lastPriceChartLabel: bool('Show Last Price Chart Label', false),
+        lastPriceChartLabelBordered: bool('Chart label bordered', false),
+        lastPriceAxisLabel: bool('Show Last Price Axis Label', true, 'OWNER: on'),
+        lastPriceAxisLabelBordered: bool('Axis label bordered', false),
+        dailyTickSync: bool('Daily Tick (sync with chart)', false),
+        dailyTick: num('Daily Tick', 2, 1, 1000, 1, 'OWNER: 2. Rounds day levels to this multiple of the chart tick.'),
+        dailyRawPoc: bool('Use Raw POC (day)', false),
+        weeklyTickSync: bool('Weekly Tick (sync with chart)', false),
+        weeklyTick: num('Weekly Tick', 4, 1, 1000, 1, 'OWNER: 4'),
+        weeklyRawPoc: bool('Use Raw POC (week)', false),
+        monthlyTickSync: bool('Monthly Tick (sync with chart)', false),
+        monthlyTick: num('Monthly Tick', 10, 1, 1000, 1, 'OWNER: 10'),
+        monthlyRawPoc: bool('Use Raw POC (month)', false),
+      },
+    },
+
+    mrkDay: periodGroup('Developing day', 'd', C.day, ['open', 'high', 'low', 'poc', 'vah', 'val']),
+    mrkPrevDay: periodGroup('Previous day', 'pd', C.prevDay, ['open', 'vah', 'val']),
+    mrkWeek: periodGroup('Developing week', 'w', C.week, ['high', 'low', 'vah', 'val'], { prices: true }),
+    mrkPrevWeek: periodGroup('Previous week', 'pw', C.prevWeek, ['open', 'high', 'low'], { prices: true }),
+    mrkMonth: periodGroup('Developing month', 'm', C.month, ['open'], { prices: true }),
+    mrkPrevMonth: periodGroup('Previous month', 'pm', C.prevMonth, ['open', 'high', 'low'], { prices: true }),
+  };
+}
+
+/* =============================================================== BIG TRADES */
+
+/**
+ * Three separate renderers, as the reference has them, because they answer different questions:
+ *
+ *   Limit  (passive)  - one large fill against a resting order: someone was WAITING there.
+ *   Market (aggressive) - consecutive same-side fills merged into the order that caused them:
+ *                         someone CROSSED the spread, and this was the true size of that order.
+ *   Live              - the same thing on the streaming tape, drawn as a flow beside the last bar.
+ *
+ * All three are computed from trade-level data, which the venue archives publish and this project
+ * ingests, so none of this is decorative.
+ */
+function bigTradeGroups() {
+  return {
+    btLimit: {
+      title: 'Big Trades: Limit (passive)',
+      fields: {
+        show: bool('Show Big Trades (From Limit)', false),
+        shape: pick('Shape', 'Circle', BT_SHAPES, 'OWNER: Circle'),
+        minRadius: num('Circle Min. radius', 2, 1, 40, 1, 'OWNER: 2'),
+        maxRadius: num('Circle Max. radius', 25, 2, 100, 1, 'OWNER: 25'),
+        hardCap: num('Hard cap', 35, 2, 200, 1, 'OWNER: 35'),
+        sensitivity: num('Primary Auto-Filter Sensitivity', 5, 0, 100, 1,
+          'OWNER: 5. 0 disables the pre-filter and every trade is received.'),
+        autoScale: bool('Auto-Scale', true, 'OWNER: on'),
+        sorting: pick('Same Level Sorting', 'Last On Top', BT_SORTING, 'OWNER: Last On Top'),
+        filterBelow: num('Secondary Custom-Filter < (USD)', 0, 0, 1e9, 1000, 'OWNER: 0 = off'),
+        filterAbove: num('Secondary Custom-Filter > (USD)', 0, 0, 1e9, 1000, 'OWNER: 0 = off'),
+        look3d: bool('Enable 3D Look', true, 'OWNER: on'),
+        body: bool('Body: Buy, Sell', true, 'OWNER: on'),
+        bodyBuy: color('Body buy', C.buy),
+        bodySell: color('Body sell', C.sell),
+        border: bool('Border: Buy, Sell, Width', true, 'OWNER: on'),
+        borderBuy: color('Border buy', C.buyHi),
+        borderSell: color('Border sell', C.sellHi),
+        borderWidth: num('Border width', 1, 1, 8, 1, 'OWNER: 1'),
+        showText: bool('Text: Buy, Sell, Max. Size', true, 'OWNER: on'),
+        textBuy: color('Text buy', C.ink),
+        textSell: color('Text sell', C.ink),
+        textMaxSize: num('Text max size', 50, 6, 200, 1, 'OWNER: 50'),
+        hideTextBelowRadius: num('Hide text if Radius less than', 15, 0, 100, 1, 'OWNER: 15'),
+        smartOverlap: bool('Smart Overlap', true, 'OWNER: on'),
+        smartOverlapDistance: num('Smart overlap distance', 3, 0, 40, 1, 'OWNER: 3'),
+        textPadding: num('Text Padding', 20, 0, 200, 1, 'OWNER: 20'),
+        behindCandles: bool('Behind Candles', false),
+        offsetPct: num('% Offset from candle center', 65, -200, 200, 5, 'OWNER: 65'),
+        splitHorizontally: num('Split horizontally Buy-Sell', 3, 0, 40, 1, 'OWNER: 3'),
+      },
+    },
+
+    btMarket: {
+      title: 'Big Trades: Market (reconstructed)',
+      fields: {
+        show: bool('Show Big Trades (Reconstructed Market)', false),
+        shape: pick('Shape', 'Circle', BT_SHAPES, 'OWNER: Circle'),
+        minRadius: num('Circle Min. radius', 2, 1, 40, 1, 'OWNER: 2'),
+        maxRadius: num('Circle Max. radius', 10, 2, 100, 1, 'OWNER: 10'),
+        hardCap: num('Hard cap', 15, 2, 200, 1, 'OWNER: 15'),
+        sensitivity: num('Primary Auto-Filter Sensitivity', 10, 0, 100, 1, 'OWNER: 10'),
+        mergeWindowMs: num('Merge window (ms)', 100, 1, 5000, 10,
+          'Consecutive same-side fills inside this window are treated as one aggressive order.'),
+        autoScale: bool('Auto-Scale', true, 'OWNER: on'),
+        sorting: pick('Same Level Sorting', 'Last On Top', BT_SORTING, 'OWNER: Last On Top'),
+        filterBelow: num('Secondary Custom-Filter < (USD)', 100000, 0, 1e9, 1000, 'OWNER: 100,000'),
+        filterAbove: num('Secondary Custom-Filter > (USD)', 0, 0, 1e9, 1000, 'OWNER: 0 = off'),
+        look3d: bool('Enable 3D look', false),
+        body: bool('Body: Buy, Sell', true, 'OWNER: on'),
+        bodyBuy: color('Body buy', '#1a2b24'),
+        bodySell: color('Body sell', '#2b1c1b'),
+        border: bool('Border: Buy, Sell, Width', true, 'OWNER: on'),
+        borderBuy: color('Border buy', C.buyHi),
+        borderSell: color('Border sell', C.sellHi),
+        borderWidth: num('Border width', 1, 1, 8, 1, 'OWNER: 1'),
+        showText: bool('Text: Buy, Sell, Max. Size', true, 'OWNER: on'),
+        textBuy: color('Text buy', C.ink),
+        textSell: color('Text sell', C.ink),
+        textMaxSize: num('Text max size', 50, 6, 200, 1, 'OWNER: 50'),
+        hideTextBelowRadius: num('Hide text if Radius less than', 15, 0, 100, 1, 'OWNER: 15'),
+        smartOverlap: bool('Smart Overlap', true, 'OWNER: on'),
+        smartOverlapDistance: num('Smart overlap distance', 3, 0, 40, 1, 'OWNER: 3'),
+        textPadding: num('Text Padding', 20, 0, 200, 1, 'OWNER: 20'),
+        behindCandles: bool('Behind Candles', false),
+        offsetPct: num('% Offset from candle center', -65, -200, 200, 5, 'OWNER: -65'),
+        splitHorizontally: num('Split horizontally Sell-Buy', 3, 0, 40, 1, 'OWNER: 3'),
+      },
+    },
+
+    btLive: {
+      title: 'Big Trades: Live I',
+      fields: {
+        show: bool('Show Big Trades (real-time)', false,
+          'Reads the same live tape the forming bar is built from.'),
+        minRadius: num('Circle Min. radius', 2, 1, 40, 1, 'OWNER: 2'),
+        maxRadius: num('Circle Max. radius', 30, 2, 100, 1, 'OWNER: 30'),
+        hardCap: num('Hard cap', 50, 2, 200, 1, 'OWNER: 50'),
+        autoScale: bool('Auto-Scale', true, 'OWNER: on'),
+        filterBelow: num('Filter Trades < (USD)', 0, 0, 1e9, 1000, 'OWNER: 0 = off'),
+        filterAbove: num('Filter Trades > (USD)', 0, 0, 1e9, 1000, 'OWNER: 0 = off'),
+        look3d: bool('Enable 3D Look', true, 'OWNER: on'),
+        body: bool('Body: Buy, Sell', true, 'OWNER: on'),
+        bodyBuy: color('Body buy', C.buy),
+        bodySell: color('Body sell', C.sell),
+        border: bool('Border: Buy, Sell, Width', true, 'OWNER: on'),
+        borderBuy: color('Border buy', C.buyHi),
+        borderSell: color('Border sell', C.sellHi),
+        borderWidth: num('Border width', 1, 1, 8, 1, 'OWNER: 1'),
+        line: bool('Line: Buy, Sell, Width', true, 'OWNER: on'),
+        lineBuy: color('Line buy', C.buyHi),
+        lineSell: color('Line sell', C.sellHi),
+        lineWidth: num('Line width', 1, 1, 8, 1, 'OWNER: 1'),
+        showText: bool('Text: Buy, Sell, Max. size', true, 'OWNER: on'),
+        textBuy: color('Text buy', C.ink),
+        textSell: color('Text sell', C.ink),
+        textMaxSize: num('Text max size', 70, 6, 200, 1, 'OWNER: 70'),
+        hideTextBelowRadius: num('Hide text if Radius less than', 20, 0, 100, 1, 'OWNER: 20'),
+        smartOverlap: bool('Smart Overlap', true, 'OWNER: on'),
+        smartOverlapDistance: num('Smart overlap distance', 3, 0, 40, 1, 'OWNER: 3'),
+        textPadding: num('Text Padding', 30, 0, 200, 1, 'OWNER: 30'),
+      },
+    },
+
+    btFlow: {
+      title: 'Big Trades: Live II',
+      fields: {
+        behindCpr: bool('Behind CPR', false),
+        timeFlow: bool('Time Flow', true, 'OWNER: on'),
+        flowSpeed: num('Speed (Steps/s)', 50, 1, 240, 1, 'OWNER: 50'),
+        stepSpacing: num('Step Spacing', 1, 0, 40, 1, 'OWNER: 1'),
+        flowDirection: pick('Flow Direction', 'Right To Left', FLOW_DIRECTIONS, 'OWNER: Right To Left'),
+        anchorToLast: bool('Anchor to the last', true, 'OWNER: on'),
+        anchorPaddingLeft: num('Padding left', 50, 0, 600, 5, 'OWNER: 50'),
+        drawWindowWidth: num('Draw Window Width', 500, 40, 2000, 10, 'OWNER: 500'),
+        drawWindowPaddingRight: num('Draw Window Padding Right (no-anchor)', 50, 0, 600, 5, 'OWNER: 50'),
+      },
+    },
+  };
+}
+
+/* ====================================================================== CPR */
+
+/**
+ * CPR is the right-hand composite profile. It answers "where is the volume in the period I care
+ * about", independent of the bar interval on the chart.
+ *
+ * Its periods over traded volume - visible range, session, day, week, month - are computed from
+ * the same cells the footprint uses. Live DOM is a different animal: it needs a streaming order
+ * book, which this project does not yet subscribe to, so those rows are shown, explained and
+ * disabled rather than left to look functional.
+ */
+const NO_DOM =
+  'Needs a streaming order book. The live feed carries trades only, so DOM rows are disabled ' +
+  'rather than drawn from something they are not.';
+
+function cprGroups() {
+  return {
+    cprSrc: {
+      title: 'CPR data source',
+      fields: {
+        useChartDataSource: bool('Use Data Source settings from chart', false, 'OWNER: off'),
+        filterSmall: bool('Filter small trades', false,
+          'Trade filters change how bars are aggregated, so they apply to the CPR only when it is ' +
+          'rebuilt from the tape, not to precomputed cells.'),
+        filterLarge: bool('Filter large trades', false, 'Same constraint as the small-trade filter.'),
+        syntheticVolume: bool('Use Synthetic volume', false,
+          'Inverse contracts: divide size by price so the profile reads in base coin, not USD contracts.'),
+        reconstructMarketOrders: bool('Reconstruct market orders', false,
+          'Merges consecutive same-side fills before they are binned, so one order counts once.'),
+        useChartAggrPairs: bool('Use same Aggr. Data pairs from chart', false,
+          'Aggregated pairs do not apply to DOM, which is per venue by definition.'),
+        useChartSession: bool('Use chart Session', true, 'OWNER: on'),
+        onlySession: pick('CPR use only selected session', 'All sessions', MARKER_SESSIONS, 'OWNER: All sessions'),
+      },
+    },
+
+    cprSettings: {
+      title: 'CPR settings',
+      fields: {
+        show: bool('Show CPR', true, 'OWNER: on'),
+        period: pick('Profile period', 'Visible range', CPR_PERIODS,
+          'OWNER: Live DOM. Traded-volume periods are computed from the chart cells; Live DOM needs an order book feed.'),
+        domBarType: blocked(pick, 'DOM bar type', 'DOM Single', NO_DOM),
+        domAccumulate: blocked(bool, 'Accumulate DOM', false, NO_DOM),
+        domBid: blocked(bool, 'DOM profile bid, color / gradient', true, NO_DOM),
+        domBidColor: color('DOM bid colour', C.vwap),
+        domBidGradient: color('DOM bid gradient', '#a8c6ff'),
+        domAsk: blocked(bool, 'DOM profile ask, color / gradient', true, NO_DOM),
+        domAskColor: color('DOM ask colour', C.sell),
+        domAskGradient: color('DOM ask gradient', '#f2a3a0'),
+        domRotateGradient: blocked(bool, 'DOM profile Rotate gradient', false, NO_DOM),
+        domTipGradient: blocked(bool, 'DOM profile Tip gradient', false, NO_DOM),
+        domRangeTicks: blocked(num, 'DOM Range (ticks per side)', 10000, NO_DOM),
+        domShortNumbers: bool('DOM Short numbers', false, 'Applies to the CPR text in every period, DOM included.'),
+        textType: pick('Text type', 'Text Single', CPR_TEXT_TYPES, 'OWNER: Text Single'),
+        overrideTextColor: bool('Override Text color', false),
+        clusterFilter: bool('Enable Cluster Filter', false),
+        filterBy: pick('Filter By', 'Volume', ['Volume', 'Delta', 'Trades'], 'OWNER: Volume'),
+        filterThreshold: num('Filter Threshold (USD)', 0, 0, 1e9, 100, 'OWNER: 0'),
+        colorVolume: color('Colour: Volume', C.vwap),
+        colorDeltaPos: color('Colour: Delta +', C.buy),
+        colorDeltaNeg: color('Colour: Delta -', C.sell),
+        filterTextColor: bool('Filter Text Color', true, 'OWNER: on'),
+        textColorVolume: color('Text colour: Volume', C.ink),
+        textColorDeltaPos: color('Text colour: Delta +', C.buyHi),
+        textColorDeltaNeg: color('Text colour: Delta -', C.sellHi),
+        tickSync: bool('Tick (sync with chart)', true, 'OWNER: on'),
+        tickMultiplier: num('Tick multiplier', 1, 1, 1000, 1, 'Used when Tick is not synced with the chart.'),
+        removeClusterMargin: bool('Remove cluster margin', false),
+      },
+    },
+
+    cprVaPoc: {
+      title: 'CPR VA, POC',
+      fields: {
+        pocFill: bool('POC fill', false),
+        pocBorder: bool('POC border', false),
+        pocBorderColor: color('POC border colour', C.buyHi),
+        pocBorderWidth: num('POC border width', 1, 1, 8, 1, 'OWNER: 1'),
+        rawPoc: bool('Use Raw POC for CPR', false),
+        pocTextCustomColor: bool('POC text custom color', false),
+        pocTextColor: color('POC text colour', C.poc),
+        showVa: bool('Show VA', false),
+        vaLine: bool('VA Line', false),
+        vaLineColor: color('VA line colour', C.va),
+        outsideVaOpacity: num('Outside VA opacity %', 70, 1, 100, 1, 'OWNER: 70'),
+        vaPerc: num('VA %', 68, 1, 100, 1, 'OWNER: 68'),
+      },
+    },
+
+    cprDisplay: {
+      title: 'CPR display',
+      fields: {
+        showOhlcCandle: bool('Show OHLC candle', false, 'Draws the period candle beside the profile.'),
+        showEdgeLine: bool('Show edge line', true, 'OWNER: on'),
+        background: bool('Background color', false),
+        backgroundColor: color('Background colour', '#10151d'),
+        themeOverride: bool('Theme override', true, 'OWNER: on. Let the chart theme own the CPR background.'),
+        flipSide: bool('Flip side', true, 'OWNER: on'),
+        width: num('Indicator width', 50, 10, 400, 5, 'OWNER: 50'),
+      },
+    },
+  };
+}
+
+/** Everything this half owns, ready to spread into the settings tree. */
+export function exoGroups() {
+  return { ...tpoGroups(), ...markerGroups(), ...bigTradeGroups(), ...cprGroups() };
+}
+
+/* ============================================================ dialog layout */
+
+/** One period panel's rows: enable, the nine levels with their two colours, then the shared rows. */
+function periodRows(g, prefix, order, tickRows) {
+  const byKey = Object.fromEntries(MARKER_LEVELS.map((l) => [l.key, l.tag]));
+  const rows = [
+    { row: [`${g}.enable`, `${g}.color`], label: `Enable ${prefix === 'd' ? 'developing day' : ''}`.trim() || 'Enable' },
+    `${g}.extendLeft`,
+  ];
+  for (const key of order) {
+    rows.push({ row: [`${g}.${key}`, `${g}.${key}Line`, `${g}.${key}Label`], label: `${prefix}${byKey[key]}` });
+  }
+  rows.push(
+    { row: [`${g}.lines`, `${g}.dashed`], label: 'Show Lines / Dashed' },
+    { row: [`${g}.labels`, `${g}.labelsBordered`], label: 'Show Labels / Bordered' },
+    { row: [`${g}.prices`, `${g}.pricesBordered`], label: 'Show Prices / Bordered' },
+    { head: tickRows.head },
+    { row: [tickRows.sync], label: `${tickRows.name} Tick (sync with chart)` },
+    tickRows.tick,
+    tickRows.rawPoc,
+  );
+  return rows;
+}
+
+const DAY_TICKS = { head: 'Common for Day and Previous Day:', name: 'Daily', sync: 'mrk.dailyTickSync', tick: 'mrk.dailyTick', rawPoc: 'mrk.dailyRawPoc' };
+const WEEK_TICKS = { head: 'Common for Week and Previous Week:', name: 'Weekly', sync: 'mrk.weeklyTickSync', tick: 'mrk.weeklyTick', rawPoc: 'mrk.weeklyRawPoc' };
+const MONTH_TICKS = { head: 'Common for Month and Previous Month:', name: 'Monthly', sync: 'mrk.monthlyTickSync', tick: 'mrk.monthlyTick', rawPoc: 'mrk.monthlyRawPoc' };
+
+/* The reference orders the levels slightly differently per panel; kept, because a trader scanning
+ * for pdVAH looks in the place it has always been. */
+const ORDER_A = ['open', 'high', 'low', 'close', 'vwap', 'eq', 'poc', 'vah', 'val'];
+const ORDER_B = ['open', 'high', 'low', 'eq', 'close', 'vwap', 'poc', 'vah', 'val'];
+
+export const EXO_TABS = [
+  { id: 'cpr', label: 'CPR' },
+  { id: 'big', label: 'Big Trades' },
+  { id: 'markers', label: 'Auto-Markers' },
+  { id: 'tpo', label: 'TPO' },
+];

@@ -83,7 +83,12 @@ const blocked = (label, value, why) => ({ kind: 'bool', label, value, help: why,
 const blockedNum = (label, value, why) => ({ kind: 'num', label, value, min: 0, help: why, disabled: true });
 const num = (label, value, min, max, step, help) => ({ kind: 'num', label, value, min, max, step, help });
 const pick = (label, value, options, help) => ({ kind: 'pick', label, value, options, help });
-const color = (label, value) => ({ kind: 'color', label, value });
+const color = (label, value, help) => ({ kind: 'color', label, value, help });
+
+/* A control whose backend does not exist yet is shown, disabled, with the reason on it. Hiding it
+ * would be tidier and less honest: the reference tool has the control, so its absence would read as
+ * a missing feature rather than a known gap. */
+const dis = (label, value, why) => ({ kind: 'bool', label, value, help: why, disabled: why });
 
 export function defaults() {
   return {
@@ -104,6 +109,23 @@ export function defaults() {
         shortNumbers: bool('Short numbers', true, '1.2k instead of 1,234'),
         scaleClusterByLowerBound: bool('Scale clusters by lower bound', false),
         directionCandleThick: bool('Direction candle thick', false),
+        candleBorderWidth: num('Candle border width', 1, 1, 8, 1),
+        candleBodyOpacity: num('Candle body opacity', 75, 5, 100, 5),
+        indicatorLabelFontSize: num('Indicator label font size', 11, 8, 20, 1),
+        indicatorBorderWidth: num('Indicator border width', 1, 0, 6, 1),
+        lastCandlePaddingRight: num('Last candle padding right (when locked)', 60, 0, 400, 10),
+        yPaddingAutoScale: num('Chart Y padding when auto-scale', 4, 0, 30, 1),
+        showToolsToolbar: bool('Show tools toolbar', true),
+        font: pick('Chart font', 'Monospace', ['Monospace', 'System', 'Condensed']),
+        minClusterHeightForText: num('Min. cluster height to show text', 7, 3, 30, 1),
+        clusterMaxFontSize: num('Cluster max font size', 11, 6, 40, 1),
+        topInfoFontSize: num('Top info font size', 11, 9, 22, 1),
+        showTopInfoOhlc: bool('Top info: OHLC', true),
+        showTopInfoVolDelta: bool('Top info: Vol, Delta, Buys, Sells', true),
+        showTopInfoClusterType: bool('Top info: cluster type', true),
+        showBottomInfo: bool('Bottom info bar', true),
+        showTimer: bool('Show countdown to bar close', true),
+        pulseBeforeCloseSec: num('Pulse before close (s)', 0, 0, 60, 1),
       },
     },
 
@@ -129,6 +151,8 @@ export function defaults() {
         showStackedImbalances: bool('Show stacked imbalances', false, 'OWNER: false'),
         minStack: num('Stacked imbalance min count', 3, 2, 20, 1, 'OWNER: minStack = 3, undocumented publicly'),
         minImbalanceVol: num('Stacked imbalance min volume', 1, 0, 1e9, 1),
+        nakedPocOpacity: num('Naked POC opacity', 55, 5, 100, 5),
+        nakedPocWidth: num('Naked POC width', 1, 1, 6, 1),
       },
     },
 
@@ -217,6 +241,13 @@ export function defaults() {
         showPoc: bool('Show POC', true),
         showVaRays: bool('Show VA rays', true),
         flipSide: bool('Flip side', false),
+        source: pick('Source', 'Traded volume', ['Traded volume'],
+          'Live DOM arrives with the order-book feed'),
+        domRangeTicks: dis('DOM range (ticks per row)', false, 'Waiting on the order-book feed'),
+        domAccumulate: dis('Accumulate DOM', false, 'Waiting on the order-book feed'),
+        cplUseChartDataSource: dis('Use data source settings from chart', true, 'CPL (left composite profile) is not built yet'),
+        cplPeriod: dis('CPL period', false, 'CPL (left composite profile) is not built yet'),
+        cplPeriodsBack: dis('CPL periods back', false, 'CPL (left composite profile) is not built yet'),
       },
     },
 
@@ -253,7 +284,10 @@ export function defaults() {
         extendLeft: bool('Extend left', false),
         showLabels: bool('Show labels', true),
         showPrices: bool('Show prices', true),
-        dailyTick: num('Daily tick multiplier', 2, 1, 100, 1),
+        dailyTick: num('Daily tick multiplier', 1, 1, 100, 1),
+        sessionLabelFontSize: num('Session label font size', 10, 8, 16, 1),
+        utcDayLabel: bool('UTC day label + marker', true),
+        dashStyle: pick('Marker dash style', 'Dashed 4x4', ['Solid', 'Dashed 4x4', 'Dashed 6x6', 'Dashed 10x6']),
       },
     },
 
@@ -266,6 +300,45 @@ export function defaults() {
         minSize: num('Filter: hide smaller than', 0, 0, 1e9, 1),
         showTime: bool('Show time', true),
         highlightLarge: num('Highlight at size', 10000, 0, 1e9, 100),
+      },
+    },
+
+    rekt: {
+      title: 'Rekt (liquidations)',
+      fields: {
+        show: dis('Show Rekt', false,
+          'Bybit publishes no liquidation archive: this needs the live feed recorded forward'),
+        mapToLastPrice: dis('Map Rekt to factual last price', true, 'Waiting on the liquidation feed'),
+        circleAutoSize: dis('Circle auto-size', true, 'Waiting on the liquidation feed'),
+        maxCircleRadius: dis('Max circle radius', false, 'Waiting on the liquidation feed'),
+        hideOrdersLessThan: dis('Hide orders less than', false, 'Waiting on the liquidation feed'),
+        showOrderVolumeAndPrice: dis('Show order volume and price', true, 'Waiting on the liquidation feed'),
+        boxBehindText: dis('Box behind text', true, 'Waiting on the liquidation feed'),
+      },
+    },
+
+    colors: {
+      title: 'Colours',
+      fields: {
+        background: color('Chart background', '#0c1016'),
+        grid: color('Grid', '#161d27'),
+        buy: color('Buy / ask', '#21a179'),
+        sell: color('Sell / bid', '#cf4a45'),
+        candleUp: color('Candle up', '#2fd39b'),
+        candleDown: color('Candle down', '#f2635c'),
+        volUp: color('Volume up', '#21a179'),
+        volDown: color('Volume down', '#cf4a45'),
+        poc: color('POC border', '#8f7434'),
+        pocFill: color('POC fill', '#d9a441'),
+        imbBuy: color('Imbalance ask', '#2fd39b'),
+        imbSell: color('Imbalance bid', '#f2635c'),
+        vwap: color('VWAP', '#7aa2f7'),
+        cvd: color('CVD line', '#d9a441'),
+        oi: color('Open interest', '#5aa9e6'),
+        rektLong: color('Rekt long', '#cf4a45'),
+        rektShort: color('Rekt short', '#21a179'),
+        sessionMarker: color('Session marker', '#4d5666'),
+        dayMarker: color('Day marker', '#7c8798'),
       },
     },
 
@@ -284,12 +357,29 @@ export function defaults() {
         mouseZoomSensitivity: num('Mouse zoom sensitivity', 12, 1, 50, 1),
         showSessionMarks: bool('Show session marks', true),
         showMemoryUsage: bool('Show memory usage', false),
+        priceAxisFontSize: num('Price axis font size', 10, 8, 18, 1),
+        timeAxisFontSize: num('Time axis font size', 10, 8, 18, 1),
+        priceAxisWidth: num('Price axis width', 74, 40, 160, 2),
+        showMouseCoordinate: bool('Show mouse coordinate', true),
       },
     },
 
     data: {
       title: 'Data source',
       fields: {
+        reconstructMarketOrders: dis('Reconstruct market orders', false,
+          'Needs raw per-fill data at query time; the stored grid is already aggregated'),
+        syntheticMode: pick('Synthetic volume mode', 'Volume / Price',
+          ['Volume * Price', 'Volume / Price', 'Volume * Contract', 'Volume * Contract * Price']),
+        contractSize: num('1 contract equals', 1, 0.0000001, 1e6, 1),
+        overrideTickSize: dis('Override exchange tick size', false,
+          'Needs a re-grid on the server: the tick is baked into the stored cells'),
+        timeCandleOpensWithPrevClose: dis('Time candle opens with previous close', false,
+          'Applies at bar-build time on the server, not in the client'),
+        enableOiData: bool('Enable OI data (if available)', true),
+        aggregateVenues: dis('Aggregate venues', false,
+          'Not yet wired: needs simultaneous ingest of several venues into one grid'),
+        chartTimezone: pick('Chart time zone', 'UTC', ['UTC', 'Local']),
         live: bool('Live updates', true,
           'Streams the forming bar from the exchange when the selected date is today (Bybit only)'),
         syntheticVolume: bool('Use synthetic volume', false,
@@ -307,7 +397,7 @@ export function defaults() {
   };
 }
 
-const KEY = 'orderflow.settings.v3';
+const KEY = 'orderflow.settings.v4';
 
 /** Merge stored values over defaults so a schema addition never breaks a saved config. */
 export function loadSettings() {

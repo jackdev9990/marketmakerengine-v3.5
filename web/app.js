@@ -9,7 +9,7 @@
 import { loadSettings, saveSettings, v, setV, TIMEFRAMES, SESSIONS } from './lib/settings.js';
 import { showContextMenu, openSettingsDialog, openSymbolPicker, closeMenus } from './lib/menu.js';
 import {
-  PALETTE, short, full, shadeBasis, drawClusters, drawClusterText, drawCandle, drawPoc,
+  PALETTE, applyPalette, fontStack, short, full, shadeBasis, drawClusters, drawClusterText, drawCandle, drawPoc,
   drawStacks, drawSideProfile, drawVwap, drawLevels, drawTpo, drawVaLines, nakedPocs, drawNakedPocs,
 } from './lib/draw.js';
 import { drawDBars, drawOi, drawNlNs, drawFpbs } from './lib/panes.js';
@@ -39,7 +39,10 @@ const IND = {
 const LVL = { periodLevels: pick(_lvl, 'periodLevels') };
 const PRO = { volumeProfile: pick(_pro, 'volumeProfile'), tpo: pick(_pro, 'tpo') };
 
-const axisWidth = () => (innerWidth < 520 ? 52 : 74);
+const axisWidth = () => {
+  const want = cfg('grid.priceAxisWidth') || 74;
+  return innerWidth < 520 ? Math.min(want, 60) : want;
+};
 const TIME_H = 20;
 
 const S = {
@@ -250,6 +253,7 @@ async function loadBars(extraDaysBack = 0) {
 async function loadOi() {
   S.oi = [];
   S.oiMeta = null;
+  if (!cfg('data.enableOiData')) return;
   if (!cfg('oi.show') && !cfg('nlns.show')) return;
   // resolve the OI series for THIS symbol's base - with several OI sets on disk, matching by
   // market alone would put BTC open interest under an ETH chart
@@ -275,15 +279,32 @@ async function loadOi() {
  * so dividing by price converts to base coin. Done per price level rather than per bar, because
  * dividing a bar total by its close is wrong whenever the bar has range.
  */
+/* Inverse contracts quote size in USD, linear in base coin. `Volume / Price` converts USD to coin,
+ * `Volume * Price` converts coin to USD; the contract variants additionally scale by contract size.
+ * Getting this backwards silently multiplies every number on the chart, so it is a setting rather
+ * than a guess. */
+function syntheticFactor(mode, price, contract) {
+  switch (mode) {
+    case 'Volume * Price': return price;
+    case 'Volume * Contract': return contract;
+    case 'Volume * Contract * Price': return contract * price;
+    case 'Volume / Price':
+    default: return price ? 1 / price : 0;
+  }
+}
+
 function applySyntheticVolume(bars) {
+  const mode = cfg('data.syntheticMode');
+  const contract = cfg('data.contractSize') || 1;
   for (const b of bars) {
     let bid = 0;
     let ask = 0;
     for (const c of b.cells) {
       const p = c.price + cfg('chart.tickSize') / 2;
       if (!p) continue;
-      c.bidVol /= p;
-      c.askVol /= p;
+      const f = syntheticFactor(mode, p, contract);
+      c.bidVol *= f;
+      c.askVol *= f;
       c.delta = c.askVol - c.bidVol;
       bid += c.bidVol;
       ask += c.askVol;
@@ -353,7 +374,8 @@ let paneDrag = null;
 
 function drawPaneChrome(list, plotW) {
   paneHits = [];
-  ctx.font = `11px ${PALETTE.mono}`;
+  ctx.font = `${cfg('chart.indicatorLabelFontSize')}px ${fontStack(cfg('chart.font'))}`;
+  ctx.lineWidth = Math.max(1, cfg('chart.indicatorBorderWidth'));
   ctx.textAlign = 'center';
   for (const pane of list) {
     // resize handle along the top edge
@@ -527,11 +549,16 @@ function draw() {
 
   const view = slice(S.vp, S.bars);
   const bars = view.bars;
-  fitPrice(S.vp, bars, cfg('chart.tickSize'));
+  fitPrice(S.vp, bars, cfg('chart.tickSize'), cfg('chart.yPaddingAutoScale'));
 
   // the right-hand profile gets its own gutter; bars must not be drawn underneath it
   const profW = cfg('profile.show') ? Math.round((cfg('profile.widthPct') / 100) * plotW) : 0;
-  const barsW = plotW - profW;
+  /* Breathing room after the newest bar while the chart is pinned to the live edge, so the forming
+   * candle is not welded to the price axis. Taken off the bar area rather than the plot, which
+   * keeps the axis and every overlay in place. */
+  const atLiveEdge = S.vp.right == null || S.vp.right >= S.bars.length - 1.001;
+  const edgePad = atLiveEdge ? Math.min(cfg('chart.lastCandlePaddingRight'), plotW * 0.4) : 0;
+  const barsW = plotW - profW - edgePad;
   const bw = barWidth(S.vp, barsW, S.bars.length);
   const gap = bw > 6 ? Math.min(6, bw * 0.16) : 0;
   const cw = Math.max(1, bw - gap);
@@ -541,7 +568,7 @@ function draw() {
   const geomBase = { plotW, barsW, yOf, barX, barW: bw, tick, clipTop: 0, clipBottom: L.price.h };
 
   /* ---- grid + price axis ---- */
-  ctx.font = `10px ${PALETTE.mono}`;
+  ctx.font = `${cfg('grid.priceAxisFontSize')}px ${fontStack(cfg('chart.font'))}`;
   const ticks = niceTicks(S.vp.priceLo, S.vp.priceHi, Math.max(4, Math.round(L.price.h / 56)));
   for (const p of ticks) {
     const y = Math.round(yOf(p)) + 0.5;
@@ -669,6 +696,7 @@ function draw() {
       nakedPocs(bars, cfg('va.nakedPocLookBack'), cfg('va.nakedPocLookForward')),
       bars,
       { ...geomBase, barsW },
+      { nakedPocOpacity: cfg('va.nakedPocOpacity'), nakedPocWidth: cfg('va.nakedPocWidth') },
     );
   }
 
@@ -767,10 +795,15 @@ function draw() {
   }
 
   if (cfg('grid.showSessionMarks')) {
-    ctx.strokeStyle = PALETTE.inkFaint;
+    const DASH = { Solid: [], 'Dashed 4x4': [4, 4], 'Dashed 6x6': [6, 6], 'Dashed 10x6': [10, 6] };
+    const showLabel = cfg('markers.utcDayLabel');
+    const labelSize = cfg('markers.sessionLabelFontSize') || 10;
+    ctx.strokeStyle = PALETTE.dayMarker;
     ctx.globalAlpha = 0.45;
-    ctx.setLineDash([2, 4]);
+    ctx.setLineDash(DASH[cfg('markers.dashStyle')] ?? [2, 4]);
     ctx.lineWidth = 1;
+    ctx.font = `${labelSize}px ${fontStack(cfg('chart.font'))}`;
+    ctx.textBaseline = 'top';
     for (let i = 1; i < bars.length; i++) {
       if (Math.floor(bars[i].timeStart / 86_400_000) === Math.floor(bars[i - 1].timeStart / 86_400_000)) continue;
       const x = Math.round(i * bw) + 0.5;
@@ -779,13 +812,19 @@ function draw() {
       ctx.moveTo(x, 0);
       ctx.lineTo(x, L.timeY);
       ctx.stroke();
+      if (showLabel) {
+        ctx.setLineDash([]);
+        ctx.fillStyle = PALETTE.sessionMarker;
+        ctx.fillText(new Date(bars[i].timeStart).toISOString().slice(5, 10), x + 3, 3);
+        ctx.setLineDash(DASH[cfg('markers.dashStyle')] ?? [2, 4]);
+      }
     }
     ctx.setLineDash([]);
     ctx.globalAlpha = 1;
   }
 
   drawPaneChrome(L.list, barsW);
-  drawNavStrip(barsW, L.price.h);
+  if (cfg('chart.showToolsToolbar')) drawNavStrip(barsW, L.price.h);
 
   /* ---- time axis ---- */
   ctx.strokeStyle = PALETTE.line;
@@ -794,7 +833,7 @@ function draw() {
   ctx.lineTo(W, L.timeY + 0.5);
   ctx.stroke();
   ctx.fillStyle = PALETTE.inkFaint;
-  ctx.font = `10px ${PALETTE.mono}`;
+  ctx.font = `${cfg('grid.timeAxisFontSize')}px ${fontStack(cfg('chart.font'))}`;
   ctx.textAlign = 'center';
   for (const t of tt) {
     const x = t.index * bw + bw / 2;
@@ -845,10 +884,12 @@ function draw() {
 
       if (y < L.price.h) {
         const price = S.vp.priceLo + ((L.price.h - y) / L.price.h) * (S.vp.priceHi - S.vp.priceLo);
-        axisTag(ctx, plotW, y, full(price, 1), PALETTE.panel2 || '#1b2430', PALETTE.ink);
+        if (cfg('grid.showMouseCoordinate')) {
+          axisTag(ctx, plotW, y, full(price, 1), PALETTE.panel2 || '#1b2430', PALETTE.ink);
+        }
       }
       const hb = S.bars[S.hover];
-      if (hb) {
+      if (hb && cfg('grid.showMouseCoordinate')) {
         const label = new Date(hb.timeStart).toISOString().slice(5, 16).replace('T', ' ');
         ctx.font = `10px ${PALETTE.mono}`;
         const tw = ctx.measureText(label).width + 10;
@@ -862,6 +903,8 @@ function draw() {
     }
   }
 
+  if (cfg('chart.showTimer')) drawBarTimer(plotW, L);
+
   if (cfg('grid.showMemoryUsage') && performance.memory) {
     ctx.fillStyle = PALETTE.inkFaint;
     ctx.font = `10px ${PALETTE.mono}`;
@@ -872,8 +915,51 @@ function draw() {
   }
 }
 
+/* Countdown to the close of the forming bar.
+ *
+ * A trader times entries off this, so it reads in whole seconds and repaints once a second rather
+ * than riding the render loop - a timer that only advances when something else moves is worse than
+ * no timer. The pulse window turns it warm before the close. */
+let timerTick = 0;
+
+function drawBarTimer(plotW, L) {
+  const last = S.bars[S.bars.length - 1];
+  if (!last || !S.live) return;
+  const tfMs = tfMinutes() * 60_000;
+  const closeAt = last.timeStart + tfMs;
+  const left = closeAt - Date.now();
+  if (left < -tfMs || left > tfMs) return; // stale window: say nothing rather than something wrong
+
+  const secs = Math.max(0, Math.ceil(left / 1000));
+  const mm = Math.floor(secs / 60);
+  const label = mm >= 60
+    ? `${Math.floor(mm / 60)}h${String(mm % 60).padStart(2, '0')}`
+    : `${mm}:${String(secs % 60).padStart(2, '0')}`;
+
+  const pulseFor = cfg('chart.pulseBeforeCloseSec');
+  const pulsing = pulseFor > 0 && secs <= pulseFor;
+
+  ctx.font = `${cfg('grid.priceAxisFontSize')}px ${fontStack(cfg('chart.font'))}`;
+  const w = ctx.measureText(label).width + 12;
+  const y = L.price.h - 20;
+  ctx.fillStyle = pulsing ? PALETTE.sell : PALETTE.panel2 || '#1b2430';
+  ctx.fillRect(plotW - w - 6, y, w, 16);
+  ctx.fillStyle = pulsing ? '#fff' : PALETTE.inkDim;
+  ctx.textAlign = 'center';
+  ctx.fillText(label, plotW - w / 2 - 6, y + 11);
+  ctx.textAlign = 'left';
+
+  // one repaint per second, only while the timer is actually on screen
+  if (!timerTick) {
+    timerTick = setInterval(() => {
+      if (cfg('chart.showTimer') && S.live) schedule();
+      else { clearInterval(timerTick); timerTick = 0; }
+    }, 1000);
+  }
+}
+
 function axisTag(ctx, plotW, y, text, bg, fg) {
-  ctx.font = `10px ${PALETTE.mono}`;
+  ctx.font = `${cfg('grid.priceAxisFontSize')}px ${fontStack(cfg('chart.font'))}`;
   const w = axisWidth() - 4;
   ctx.fillStyle = bg;
   ctx.fillRect(plotW + 2, y - 8, w, 16);
@@ -977,6 +1063,9 @@ function chrome() {
 }
 
 function infoRow(b) {
+  const host = $('info');
+  host.hidden = !cfg('chart.showBottomInfo');
+  host.style.fontSize = (cfg('chart.topInfoFontSize') || 11) + 'px';
   if (!b) {
     $('info').innerHTML =
       `<span class="muted">${S.symbol} · ${cfg('chart.timeframe')} · tick ${cfg('chart.tickSize')} · ` +
@@ -986,19 +1075,32 @@ function infoRow(b) {
   const cls = (x) => (x >= 0 ? 'pos' : 'neg');
   const n = cfg('chart.shortNumbers') ? short : (x) => full(x);
   const chg = b.close - b.open;
-  $('info').innerHTML = `
-    <span><i>O</i><b>${full(b.open, 1)}</b></span>
+  const ohlc = cfg('chart.showTopInfoOhlc')
+    ? `<span><i>O</i><b>${full(b.open, 1)}</b></span>
     <span><i>H</i><b>${full(b.high, 1)}</b></span>
     <span><i>L</i><b>${full(b.low, 1)}</b></span>
-    <span><i>C</i><b class="${cls(chg)}">${full(b.close, 1)}</b></span>
-    <span><i>Vol</i><b>${n(b.volume)}</b></span>
+    <span><i>C</i><b class="${cls(chg)}">${full(b.close, 1)}</b></span>`
+    : '';
+  const flow = cfg('chart.showTopInfoVolDelta')
+    ? `<span><i>Vol</i><b>${n(b.volume)}</b></span>
     <span><i>D</i><b class="${cls(b.delta)}">${b.delta >= 0 ? '+' : ''}${n(b.delta)}</b></span>
     <span><i>Buys</i><b class="pos">${n(b.totalAsk)}</b></span>
-    <span><i>Sells</i><b class="neg">${n(b.totalBid)}</b></span>
+    <span><i>Sells</i><b class="neg">${n(b.totalBid)}</b></span>`
+    : '';
+  host.innerHTML = `
+    ${ohlc}
+    ${flow}
     <span><i>CVD</i><b class="${cls(b.cvdClose)}">${n(b.cvdClose)}</b></span>
     <span><i>POC</i><b>${full(b.poc, 1)}</b></span>
     <span><i>T</i><b>${full(b.trades)}</b></span>
-    <span class="muted">${new Date(b.timeStart).toISOString().slice(0, 16).replace('T', ' ')} UTC</span>`;
+    <span class="muted">${new Date(b.timeStart).toISOString().slice(0, 16).replace('T', ' ')} ${tzLabel()}</span>
+    ${cfg('chart.showTopInfoClusterType') ? `<span class="muted">${cfg('chart.clusterMode')} / ${cfg('chart.textMode')}</span>` : ''}`;
+}
+
+/* Chart times are UTC by default because that is the exchange day everything else is keyed to;
+ * switching to Local only relabels, it never moves a bar. */
+function tzLabel() {
+  return cfg('data.chartTimezone') === 'Local' ? 'local' : 'UTC';
 }
 
 /* --------------------------------------------------------------------- live
@@ -1391,6 +1493,7 @@ const api = {
   get settings() { return S.settings; },
   replaceSettings(next) { S.settings = next; },
   apply() {
+    applyPalette(S.settings.colors && S.settings.colors.fields);
     chrome();
     if (dataKey() !== lastDataKey) return void loadBars();
     if (liveKey() !== lastLiveKey) { lastLiveKey = liveKey(); startLive(); }

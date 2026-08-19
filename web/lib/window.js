@@ -1,0 +1,301 @@
+/* In-app window manager.
+ *
+ * Dialogs in a desk tool are not modals. They are windows that live INSIDE the application frame:
+ * you drag them out of the way, resize them, stack them, and close them from the top right, all
+ * while the chart keeps updating behind. Anything that steals the whole screen breaks the thing a
+ * trader is actually doing, which is watching price while they change a setting.
+ *
+ * One manager owns all of them so z-order, focus, clamping and persistence behave consistently.
+ */
+
+const LS_KEY = 'orderflow.windows.v1';
+const EDGE = 6; // grab band for resizing, px
+const MIN_W = 260;
+const MIN_H = 160;
+const TITLE_H = 30;
+
+let zTop = 40;
+const open = new Map(); // id -> record
+
+/* Geometry is remembered per window id, so a window reopens where it was left. */
+function loadGeo() {
+  try {
+    return JSON.parse(localStorage.getItem(LS_KEY) || '{}');
+  } catch {
+    return {};
+  }
+}
+
+function saveGeo(id, g) {
+  const all = loadGeo();
+  all[id] = g;
+  try {
+    localStorage.setItem(LS_KEY, JSON.stringify(all));
+  } catch {
+    /* private mode: windows simply do not persist */
+  }
+}
+
+const el = (tag, cls, text) => {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+};
+
+/** Keep a window inside the viewport even after the viewport shrinks. */
+function clamp(g) {
+  const maxW = Math.max(MIN_W, innerWidth - 8);
+  const maxH = Math.max(MIN_H, innerHeight - 8);
+  g.w = Math.min(Math.max(MIN_W, g.w), maxW);
+  g.h = Math.min(Math.max(MIN_H, g.h), maxH);
+  // at least part of the title bar must stay reachable, or the window can never be dragged back
+  g.x = Math.min(Math.max(-g.w + 80, g.x), innerWidth - 80);
+  g.y = Math.min(Math.max(0, g.y), innerHeight - TITLE_H);
+  return g;
+}
+
+export function focusWindow(id) {
+  const rec = open.get(id);
+  if (!rec) return;
+  rec.node.style.zIndex = ++zTop;
+  for (const r of open.values()) r.node.classList.toggle('focused', r === rec);
+}
+
+export function closeWindow(id) {
+  const rec = open.get(id);
+  if (!rec) return;
+  rec.node.remove();
+  open.delete(id);
+  if (rec.onClose) rec.onClose();
+}
+
+export function isOpen(id) {
+  return open.has(id);
+}
+
+export function closeAllWindows() {
+  for (const id of [...open.keys()]) closeWindow(id);
+}
+
+/**
+ * Open (or focus and re-render) a window.
+ *
+ * @param {object} opts
+ * @param {string} opts.id        stable id; reopening the same id reuses its geometry
+ * @param {string} opts.title
+ * @param {HTMLElement} opts.body content node, replaced wholesale on re-render
+ * @param {HTMLElement} [opts.foot]
+ * @param {number} [opts.w]
+ * @param {number} [opts.h]
+ * @param {boolean} [opts.resizable]
+ * @param {Function} [opts.onClose]
+ */
+export function openWindow(opts) {
+  const { id, title, body, foot, onClose } = opts;
+  const resizable = opts.resizable !== false;
+
+  // Reopening an id replaces its contents rather than stacking duplicates.
+  const existing = open.get(id);
+  if (existing) {
+    existing.setTitle(title);
+    existing.setBody(body, foot);
+    focusWindow(id);
+    return existing;
+  }
+
+  const saved = loadGeo()[id];
+  const w = (saved && saved.w) || opts.w || 720;
+  const h = (saved && saved.h) || opts.h || 520;
+  const g = clamp({
+    x: saved ? saved.x : Math.round((innerWidth - w) / 2),
+    y: saved ? saved.y : Math.round((innerHeight - h) / 2.4),
+    w,
+    h,
+  });
+
+  const node = el('div', 'win');
+  node.style.cssText = `left:${g.x}px;top:${g.y}px;width:${g.w}px;height:${g.h}px;z-index:${++zTop}`;
+
+  const head = el('div', 'win-head');
+  const titleEl = el('span', 'win-title', title);
+  const controls = el('span', 'win-controls');
+
+  // top right: collapse, maximise, close
+  const bMin = el('button', 'win-btn', '–');
+  bMin.title = 'Collapse';
+  const bMax = el('button', 'win-btn', '□');
+  bMax.title = 'Maximise';
+  const bClose = el('button', 'win-btn win-close', '×');
+  bClose.title = 'Close';
+  controls.append(bMin, bMax, bClose);
+  head.append(titleEl, controls);
+
+  const bodyWrap = el('div', 'win-body');
+  const footWrap = el('div', 'win-foot');
+  node.append(head, bodyWrap, footWrap);
+  if (resizable) node.appendChild(el('div', 'win-grip'));
+
+  function place() {
+    node.style.left = g.x + 'px';
+    node.style.top = g.y + 'px';
+    node.style.width = g.w + 'px';
+    if (!collapsed) node.style.height = g.h + 'px';
+  }
+
+  /* ---- collapse / maximise ---- */
+  let collapsed = false;
+  let restore = null;
+
+  bMin.addEventListener('click', (e) => {
+    e.stopPropagation();
+    collapsed = !collapsed;
+    node.classList.toggle('collapsed', collapsed);
+    node.style.height = collapsed ? TITLE_H + 'px' : g.h + 'px';
+  });
+
+  bMax.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (restore) {
+      Object.assign(g, restore);
+      restore = null;
+      node.classList.remove('maximised');
+    } else {
+      restore = { ...g };
+      Object.assign(g, { x: 4, y: 4, w: innerWidth - 8, h: innerHeight - 8 });
+      node.classList.add('maximised');
+    }
+    place();
+    saveGeo(id, g);
+  });
+
+  bClose.addEventListener('click', (e) => {
+    e.stopPropagation();
+    closeWindow(id);
+  });
+
+  /* ---- drag by title bar, resize by edges ----
+   * Pointer capture keeps the gesture alive when the cursor outruns the window, which is what makes
+   * dragging feel solid rather than slippery. */
+  let drag = null;
+
+  const hitEdge = (e) => {
+    if (!resizable || collapsed) return '';
+    const r = node.getBoundingClientRect();
+    let s = '';
+    if (e.clientY >= r.bottom - EDGE) s += 's';
+    else if (e.clientY <= r.top + EDGE) s += 'n';
+    if (e.clientX >= r.right - EDGE) s += 'e';
+    else if (e.clientX <= r.left + EDGE) s += 'w';
+    return s;
+  };
+
+  node.addEventListener('pointermove', (e) => {
+    if (drag) {
+      const dx = e.clientX - drag.px;
+      const dy = e.clientY - drag.py;
+      const s = drag.g0;
+
+      if (drag.mode === 'move') {
+        g.x = s.x + dx;
+        g.y = s.y + dy;
+      } else {
+        if (drag.mode.includes('e')) g.w = s.w + dx;
+        if (drag.mode.includes('s')) g.h = s.h + dy;
+        if (drag.mode.includes('w')) {
+          // west and north drags move the origin too, so the opposite edge stays put
+          g.w = s.w - dx;
+          g.x = s.x + dx;
+          if (g.w < MIN_W) g.x = s.x + (s.w - MIN_W);
+        }
+        if (drag.mode.includes('n')) {
+          g.h = s.h - dy;
+          g.y = s.y + dy;
+          if (g.h < MIN_H) g.y = s.y + (s.h - MIN_H);
+        }
+      }
+      clamp(g);
+      place();
+      return;
+    }
+    const s = hitEdge(e);
+    node.style.cursor = s ? `${s}-resize` : '';
+  });
+
+  node.addEventListener('pointerdown', (e) => {
+    focusWindow(id);
+    if (e.button !== 0) return;
+    if (e.target.closest('.win-btn')) return;
+
+    const edge = hitEdge(e);
+    const onTitle = e.target.closest('.win-head');
+    const onGrip = e.target.closest('.win-grip');
+    if (!edge && !onTitle && !onGrip) return; // clicks inside the body do their own thing
+
+    e.preventDefault();
+    drag = { mode: onGrip ? 'se' : edge || 'move', px: e.clientX, py: e.clientY, g0: { ...g } };
+    node.setPointerCapture(e.pointerId);
+    node.classList.add('dragging');
+  });
+
+  const endDrag = (e) => {
+    if (!drag) return;
+    drag = null;
+    node.classList.remove('dragging');
+    try {
+      node.releasePointerCapture(e.pointerId);
+    } catch {
+      /* already released */
+    }
+    saveGeo(id, g);
+  };
+  node.addEventListener('pointerup', endDrag);
+  node.addEventListener('pointercancel', endDrag);
+
+  /* Double-clicking the title bar maximises, as every window manager does. */
+  head.addEventListener('dblclick', () => bMax.click());
+
+  const rec = {
+    node,
+    onClose,
+    setTitle(t) {
+      titleEl.textContent = t;
+    },
+    setBody(b, f) {
+      bodyWrap.innerHTML = '';
+      if (b) bodyWrap.appendChild(b);
+      footWrap.innerHTML = '';
+      if (f) footWrap.appendChild(f);
+      footWrap.hidden = !f;
+    },
+    close: () => closeWindow(id),
+  };
+  rec.setBody(body, foot);
+
+  open.set(id, rec);
+  document.body.appendChild(node);
+  focusWindow(id);
+  return rec;
+}
+
+/* A viewport shrink must not strand a window off-screen. */
+addEventListener('resize', () => {
+  for (const [id, rec] of open) {
+    const r = rec.node.getBoundingClientRect();
+    const g = clamp({ x: r.left, y: r.top, w: r.width, h: r.height });
+    rec.node.style.left = g.x + 'px';
+    rec.node.style.top = g.y + 'px';
+    rec.node.style.width = g.w + 'px';
+    saveGeo(id, g);
+  }
+});
+
+/* Escape closes the focused window only, never the whole stack. */
+addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || !open.size) return;
+  let top = null;
+  for (const [id, rec] of open) {
+    if (!top || +rec.node.style.zIndex > +open.get(top).node.style.zIndex) top = id;
+  }
+  if (top) closeWindow(top);
+});
