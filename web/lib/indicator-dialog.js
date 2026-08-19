@@ -115,15 +115,21 @@ export const INDICATORS = {
     ],
   },
 
-  nlns: {
-    title: 'NL / NS - Net Longs, Net Shorts',
+  /* Two entries, because they are two indicators. Both tabs appear in either window so the pair
+     can be set up in one place, but each has its own title, its own toolbar toggle and its own
+     pane - which is what makes them separable at all. */
+  nl: {
+    title: 'NL - Net Longs',
     tabs: [
-      { id: 'nlns', label: 'Net Long / Short', rows: [
-        'nlns.show',
-        'nlns.showPricePushingSide',
-        'nlns.fillOpacity',
-        'nlns.height',
-      ] },
+      { id: 'nl', label: 'Net Longs', rows: ['nl.show', 'nl.fillOpacity', 'nl.height'] },
+      { id: 'ns', label: 'Net Shorts', rows: ['ns.show', 'ns.fillOpacity', 'ns.height'] },
+    ],
+  },
+  ns: {
+    title: 'NS - Net Shorts',
+    tabs: [
+      { id: 'ns', label: 'Net Shorts', rows: ['ns.show', 'ns.fillOpacity', 'ns.height'] },
+      { id: 'nl', label: 'Net Longs', rows: ['nl.show', 'nl.fillOpacity', 'nl.height'] },
     ],
   },
 

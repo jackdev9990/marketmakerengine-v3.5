@@ -310,6 +310,13 @@ const find = (id) => state.items.find((d) => d.id === id);
 function commit(type, points) {
   const d = { id: nextId(), type, points, width: 1 };
   if (type === 'text') d.label = 'note';
+  if (type === 'position' && points.length === 2) {
+    /* Seed the stop at half the reward, then let it be dragged. A sensible starting geometry that
+     * the user can correct beats asking for a third click before anything is on screen. */
+    const entry = points[0].price;
+    const target = points[1].price;
+    d.points = [...points, { t: points[1].t, price: entry - (target - entry) / 2 }];
+  }
   if (type === 'hray') d.extendRight = true;
   mark();
   state.items.push(d);
@@ -649,6 +656,31 @@ function fadeFill(ctx, color, x1, y1, y2) {
   return g;
 }
 
+/* One label style for every tool.
+ *
+ * The labels were each drawn their own way - a bare fillRect here, unbacked text there, padding
+ * invented per case. Inconsistent labelling is a large part of what reads as assembled rather than
+ * designed, and unbacked text over a footprint is simply unreadable. `align` is 'l', 'r' or 'c'
+ * relative to x. */
+function pill(ctx, x, y, text, bg, fg, align = 'l', font = null) {
+  ctx.font = font || `10px ${PALETTE.mono}`;
+  const w = ctx.measureText(text).width + 12;
+  const h = 16;
+  const left = align === 'r' ? x - w : align === 'c' ? x - w / 2 : x;
+  ctx.fillStyle = bg;
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(left, y - h / 2, w, h, 3);
+  else ctx.rect(left, y - h / 2, w, h);
+  ctx.fill();
+  ctx.fillStyle = fg;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, left + w / 2, y);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  return w;
+}
+
 function arrowHead(ctx, fromX, fromY, toX, toY) {
   const a = Math.atan2(toY - fromY, toX - fromX);
   const s = 7;
@@ -696,15 +728,7 @@ function paintOne(ctx, d, g, selected) {
       ctx.moveTo(x0, y);
       ctx.lineTo(W, y);
       ctx.stroke();
-      const label = d.points[0].price.toFixed(1);
-      ctx.font = `10px ${PALETTE.mono}`;
-      const tw = ctx.measureText(label).width + 8;
-      ctx.fillStyle = PALETTE.panel2;
-      ctx.fillRect(W - tw - 2, y - 8, tw, 15);
-      ctx.fillStyle = col;
-      ctx.textAlign = 'center';
-      ctx.fillText(label, W - tw / 2 - 2, y + 3);
-      ctx.textAlign = 'left';
+      pill(ctx, W - 2, y, d.points[0].price.toFixed(1), col, '#0c0c0e', 'r');
       break;
     }
     case 'vline': {
@@ -832,50 +856,83 @@ function paintOne(ctx, d, g, selected) {
       break;
     }
     case 'position': {
-      /* Entry at the first anchor, target at the second, stop mirrored below it: one gesture
-       * gives risk, reward and the ratio, which is the only number that matters when placing it. */
+      /* A real long/short tool: THREE anchors - entry, target, stop - so the ratio is measured
+       * rather than assumed. It previously derived the stop as half the target distance and then
+       * printed "R:R 2.0" unconditionally, which is not a simplification but a number that cannot
+       * be wrong because it was never computed. The third handle is draggable like the others. */
       const entry = d.points[0].price;
       const target = d.points[1].price;
-      const risk = Math.abs(target - entry) / 2;
-      const stop = entry - Math.sign(target - entry) * risk;
+      const stop = d.points[2] ? d.points[2].price : entry - (target - entry) / 2;
+      const long = target >= entry;
+
       const x = Math.min(pts[0].x, pts[1].x);
-      const w = Math.max(24, Math.abs(pts[1].x - pts[0].x));
+      const w = Math.max(30, Math.abs(pts[1].x - pts[0].x));
       const yE = g.yOf(entry);
       const yT = g.yOf(target);
       const yS = g.yOf(stop);
-      ctx.globalAlpha = 0.14;
+
+      ctx.globalAlpha = 0.13 * (d.locked ? 0.65 : 1);
       ctx.fillStyle = PALETTE.buy;
       ctx.fillRect(x, Math.min(yE, yT), w, Math.abs(yT - yE));
       ctx.fillStyle = PALETTE.sell;
       ctx.fillRect(x, Math.min(yE, yS), w, Math.abs(yS - yE));
+
       ctx.globalAlpha = d.locked ? 0.65 : 1;
-      ctx.strokeStyle = PALETTE.inkDim;
-      ctx.beginPath();
-      ctx.moveTo(x, Math.round(yE) + 0.5);
-      ctx.lineTo(x + w, Math.round(yE) + 0.5);
-      ctx.stroke();
-      ctx.font = `10px ${PALETTE.mono}`;
-      ctx.fillStyle = PALETTE.ink;
-      ctx.fillText(`R:R 2.0   target ${target.toFixed(1)}   stop ${stop.toFixed(1)}`, x + 4, Math.min(yE, yT) - 4);
+      ctx.lineWidth = 1;
+      for (const [yy, col] of [[yT, PALETTE.buyHi], [yS, PALETTE.sellHi], [yE, PALETTE.ink]]) {
+        ctx.strokeStyle = col;
+        ctx.beginPath();
+        ctx.moveTo(x, Math.round(yy) + 0.5);
+        ctx.lineTo(x + w, Math.round(yy) + 0.5);
+        ctx.stroke();
+      }
+
+      const risk = Math.abs(entry - stop);
+      const reward = Math.abs(target - entry);
+      const rr = risk > 0 ? (reward / risk) : 0;
+      const pct = entry ? (reward / entry) * 100 : 0;
+
+      pill(ctx, x + w, yT, `target ${target.toFixed(1)}`, PALETTE.buy, '#fff', 'r');
+      pill(ctx, x + w, yS, `stop ${stop.toFixed(1)}`, PALETTE.sell, '#fff', 'r');
+      pill(ctx, x + w, yE, `entry ${entry.toFixed(1)}`, PALETTE.panel2, PALETTE.ink, 'r');
+      pill(ctx, x + w / 2, long ? Math.min(yE, yT) - 12 : Math.max(yE, yT) + 12,
+        `${long ? 'LONG' : 'SHORT'}   R:R ${rr.toFixed(2)}   ${pct.toFixed(2)}%`,
+        long ? PALETTE.buy : PALETTE.sell, '#fff', 'c', `600 10px ${PALETTE.mono}`);
       break;
     }
     case 'fib': {
+      /* Shaded bands between levels and the price on a pill at the right edge. Bare lines with
+       * cramped text beside them is unreadable over a footprint, and the band is what makes a
+       * retracement legible as a ZONE rather than a set of unrelated lines. */
       const lo = d.points[0].price;
       const hi = d.points[1].price;
       const x1 = Math.min(pts[0].x, pts[1].x);
       const x2 = d.extendRight ? W : Math.max(pts[0].x, pts[1].x);
-      ctx.font = `10px ${PALETTE.mono}`;
+      const base = d.color || PALETTE.inkDim;
+
+      for (let i = 0; i < FIB_LEVELS.length - 1; i++) {
+        const yA = g.yOf(lo + (hi - lo) * FIB_LEVELS[i]);
+        const yB = g.yOf(lo + (hi - lo) * FIB_LEVELS[i + 1]);
+        ctx.globalAlpha = (i % 2 ? 0.10 : 0.05) * (d.locked ? 0.65 : 1);
+        ctx.fillStyle = base;
+        ctx.fillRect(x1, Math.min(yA, yB), x2 - x1, Math.abs(yB - yA));
+      }
+      ctx.globalAlpha = d.locked ? 0.65 : 1;
+
       for (const lv of FIB_LEVELS) {
         const price = lo + (hi - lo) * lv;
         const y = Math.round(g.yOf(price)) + 0.5;
-        ctx.globalAlpha = (lv === 0 || lv === 1 ? 0.85 : 0.45) * (d.locked ? 0.65 : 1);
+        const edge = lv === 0 || lv === 1;
+        ctx.strokeStyle = base;
+        ctx.globalAlpha = edge ? 0.95 : 0.5;
+        ctx.lineWidth = edge ? 1.4 : 1;
         ctx.beginPath();
         ctx.moveTo(x1, y);
         ctx.lineTo(x2, y);
         ctx.stroke();
-        ctx.globalAlpha = d.locked ? 0.65 : 1;
-        ctx.fillStyle = PALETTE.inkDim;
-        ctx.fillText(`${(lv * 100).toFixed(1)}%  ${price.toFixed(1)}`, x1 + 4, y - 3);
+        ctx.globalAlpha = 1;
+        pill(ctx, x1 + 4, y, `${(lv * 100).toFixed(1)}  ${price.toFixed(1)}`,
+          PALETTE.panel2, edge ? PALETTE.ink : PALETTE.inkDim);
       }
       break;
     }
@@ -941,8 +998,18 @@ function paintOne(ctx, d, g, selected) {
   ctx.globalAlpha = 1;
   // a locked drawing shows no handles, because there is nothing to grab
   if (selected && !d.locked) {
-    ctx.fillStyle = PALETTE.ink;
-    for (const p of pts) ctx.fillRect(p.x - HANDLE, p.y - HANDLE, HANDLE * 2, HANDLE * 2);
+    /* Round handles with a white core and a coloured ring, not filled squares. A square block is
+     * the single most recognisable hand-rolled-canvas tell, and a ring reads as a grab point at
+     * any size while a square just reads as a mark on the chart. */
+    for (const p of pts) {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, HANDLE + 0.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = d.color || PALETTE.inkDim;
+      ctx.stroke();
+    }
   }
 }
 

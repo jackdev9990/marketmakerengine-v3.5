@@ -295,9 +295,11 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars) {
  *   price up + OI up = new longs, price down + OI up = new shorts,
  *   price down + OI down = long covering, price up + OI down = short covering. */
 
-export function drawNlNs(ctx, pane, bars, geom, cfg, oiBars) {
+export function drawNetSide(ctx, pane, bars, geom, cfg, oiBars, side) {
   const { plotW, barX, barW } = geom;
-  const headerEnd = paneFrame(ctx, pane, plotW, 'NL / NS - Net longs / net shorts', '');
+  const isLong = side === 'long';
+  const headerEnd = paneFrame(ctx, pane, plotW,
+    isLong ? 'NL - Net longs' : 'NS - Net shorts', '');
 
   if (!oiBars || !oiBars.some(Boolean)) {
     ctx.fillStyle = PALETTE.inkFaint;
@@ -307,6 +309,17 @@ export function drawNlNs(ctx, pane, bars, geom, cfg, oiBars) {
   }
 
   const inner = { y: pane.y + 16, h: pane.h - 20 };
+
+  /* The price-and-open-interest cross, one side of it.
+   *
+   *   price UP   + OI UP    new longs          NL, positive
+   *   price DOWN + OI DOWN  longs closing      NL, negative
+   *   price DOWN + OI UP    new shorts         NS, positive
+   *   price UP   + OI DOWN  shorts covering    NS, negative
+   *
+   * So a positive bar is always "positions were OPENED on this side" and a negative one is always
+   * "positions were closed on this side", whichever side you are reading. The two panes together
+   * carry all four states; either one alone carries two, which is why this was never one series. */
   const flows = bars.map((b, i) => {
     const o = oiBars[i];
     const prev = oiBars[i - 1];
@@ -314,8 +327,13 @@ export function drawNlNs(ctx, pane, bars, geom, cfg, oiBars) {
     const dOi = o.close - prev.close;
     const dP = b.close - b.open;
     if (dOi === 0 || dP === 0) return 0;
-    return dP > 0 ? dOi : -dOi; // positive = long-side pressure
+    const opening = isLong ? dP > 0 && dOi > 0 : dP < 0 && dOi > 0;
+    const closing = isLong ? dP < 0 && dOi < 0 : dP > 0 && dOi < 0;
+    if (opening) return Math.abs(dOi);
+    if (closing) return -Math.abs(dOi);
+    return 0;   // this bar belongs to the other side
   });
+
   const span = Math.max(maxOf(flows, Math.abs), 1);
   const zero = inner.y + inner.h / 2;
 
@@ -329,27 +347,16 @@ export function drawNlNs(ctx, pane, bars, geom, cfg, oiBars) {
     const f = flows[i];
     if (!f) continue;
     const h = (Math.abs(f) / span) * (inner.h / 2);
-    ctx.fillStyle = f > 0 ? PALETTE.nl : PALETTE.ns;
-    ctx.globalAlpha = (cfg.fillOpacity ?? 40) / 100 + 0.35;
+    ctx.fillStyle = isLong ? PALETTE.nl : PALETTE.ns;
+    /* Opening is solid, closing is hollow. Both are the same side, so they must not read as two
+       different instruments - but a wall of new shorts and a wall of shorts covering mean opposite
+       things and cannot look identical either. */
+    ctx.globalAlpha = ((cfg.fillOpacity ?? 40) / 100) * (f > 0 ? 1 : 0.45) + 0.3;
     const w = Math.max(2, Math.min(barW - 2, barW * 0.5));
     ctx.fillRect(barX(i) - w / 2, f > 0 ? zero - h : zero, w, h);
   }
   ctx.globalAlpha = 1;
-
-  if (cfg.showPricePushingSide) {
-    // a tick above or below the axis showing which side price moved, independent of OI
-    for (let i = 0; i < bars.length; i++) {
-      const dP = bars[i].close - bars[i].open;
-      if (!dP) continue;
-      ctx.fillStyle = dP > 0 ? PALETTE.buyHi : PALETTE.sellHi;
-      ctx.globalAlpha = 0.8;
-      ctx.fillRect(barX(i) - 1, dP > 0 ? zero - 4 : zero + 1, 2, 3);
-    }
-    ctx.globalAlpha = 1;
-  }
 }
-
-/* -------------------------------------------------- footprint bar statistics */
 
 const ROW_GETTERS = {
   Volume: (b) => b.volume,

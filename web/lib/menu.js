@@ -101,7 +101,8 @@ const INDICATOR_MENU = [
   { label: 'DBars - Delta Bars', path: 'dbars.show' },
   { sep: true },
   { label: 'OI - Open Interest', path: 'oi.show' },
-  { label: 'NL / NS - Net Longs / Net Shorts', path: 'nlns.show' },
+  { label: 'NL - Net Longs', path: 'nl.show' },
+  { label: 'NS - Net Shorts', path: 'ns.show' },
   { sep: true },
   { label: 'VWap - Volume-Weighted Average Price', path: 'vwap.show' },
   { label: 'IM - Stacked Imbalances', path: 'va.showStackedImbalances' },
@@ -140,14 +141,25 @@ export function showMenuAt(at, entries, onPick) {
   const m = el('div', 'ctxmenu compact');
   for (const it of entries) {
     if (it.sep) { m.appendChild(el('div', 'ctx-sep')); continue; }
-    const row = el('div', 'ctx-item' + (it.tone ? ' ' + it.tone : ''));
+    // a heading, as the reference titles its own type menu
+    if (it.head) { m.appendChild(el('div', 'ctx-head', it.head)); continue; }
+    const row = el('div', 'ctx-item' + (it.tone ? ' ' + it.tone : '')
+      + (it.disabled ? ' ctx-off' : '') + (it.sub ? ' has-sub' : ''));
     row.innerHTML =
       '<span class="tick">' + (it.checked ? '✓' : '') + '</span>' +
-      '<span class="ctx-label">' + it.label + '</span>';
-    row.addEventListener('click', () => {
-      closeMenus();
-      onPick(it.action);
-    });
+      '<span class="ctx-label">' + it.label + '</span>'
+      + (it.sub ? '<span class="ctx-arrow">›</span>' : '');
+    /* A row that cannot act says why on hover rather than pretending to work. The reference lists
+     * OI-based cluster types; this build has no open-interest series at cluster granularity, so
+     * the entry is shown and explained rather than silently missing. */
+    if (it.disabled) {
+      row.title = typeof it.disabled === 'string' ? it.disabled : 'Not available';
+    } else {
+      row.addEventListener('click', () => {
+        closeMenus();
+        onPick(it.action);
+      });
+    }
     m.appendChild(row);
   }
   document.body.appendChild(m);

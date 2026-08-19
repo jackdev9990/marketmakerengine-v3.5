@@ -16,7 +16,7 @@ import {
   PALETTE, applyPalette, fontStack, short, full, shadeBasis, drawClusters, drawClusterText, drawCandle, drawPoc,
   drawStacks, drawSideProfile, drawVwap, drawLevels, drawTpo, drawVaLines, nakedPocs, drawNakedPocs,
 } from './lib/draw.js';
-import { drawDBars, drawOi, drawNlNs, drawFpbs } from './lib/panes.js';
+import { drawDBars, drawOi, drawNetSide, drawFpbs } from './lib/panes.js';
 import { drawLucide, lucide } from './lib/icons.js';
 import * as Tools from './lib/tools.js';
 import * as DrawBar from './lib/drawing-bar.js';
@@ -354,6 +354,21 @@ try {
  * change. This moves an install that was still on the shipped defaults, and only that - a theme
  * someone actually picked is left alone, and re-picking the old one after the migration sticks. */
 try {
+  /* NL and NS became two indicators. An install carrying the merged pane has its old toggle moved
+     onto both, so a chart that showed the combined series keeps showing both halves of it rather
+     than silently losing a pane. */
+  if (!localStorage.getItem('orderflow.migrated.nlSplit')) {
+    const old = localStorage.getItem('orderflow.settings.v6');
+    if (old && old.includes('"nlns"')) {
+      try {
+        const wasOn = JSON.parse(old).nlns?.show !== false;
+        setV(S.settings, 'nl.show', wasOn);
+        setV(S.settings, 'ns.show', wasOn);
+      } catch { /* unreadable store: the defaults stand */ }
+    }
+    localStorage.setItem('orderflow.migrated.nlSplit', '1');
+    saveSettings(S.settings);
+  }
   if (!localStorage.getItem('orderflow.migrated.win32')) {
     if (v(S.settings, 'appearance.theme') === 'Familiar') setV(S.settings, 'appearance.theme', 'Win32');
     if (v(S.settings, 'appearance.chromeTheme') === 'Exo Dark') setV(S.settings, 'appearance.chromeTheme', 'Windows');
@@ -579,7 +594,7 @@ async function loadOi() {
   S.oi = [];
   S.oiMeta = null;
   if (!cfg('data.enableOiData')) return;
-  if (!cfg('oi.show') && !cfg('nlns.show')) return;
+  if (!cfg('oi.show') && !cfg('nl.show') && !cfg('ns.show')) return;
 
   /* Resolve the OI series for THIS symbol's base, and prefer THIS chart's own venue. Showing
      Binance open interest under a Bybit chart is not a rounding difference - it is a different
@@ -688,7 +703,8 @@ function paneHeight() {
   let h = 0;
   if (cfg('dbars.show')) h += cfg('dbars.height');
   if (cfg('oi.show')) h += cfg('oi.height');
-  if (cfg('nlns.show')) h += cfg('nlns.height');
+  if (cfg('nl.show')) h += cfg('nl.height');
+  if (cfg('ns.show')) h += cfg('ns.height');
   if (cfg('fpbs.show')) h += cfg('fpbs.rowHeight') * cfg('fpbs.rows').length + 2;
   return h;
 }
@@ -697,7 +713,7 @@ function paneHeight() {
  * everything about how this person likes their screen. Kept in its own key so it survives a
  * settings reset, and defaulted rather than validated on read - an unknown id is simply ignored. */
 const PANE_ORDER_KEY = 'orderflow.paneOrder.v1';
-const PANE_IDS = ['dbars', 'oi', 'nlns', 'fpbs'];
+const PANE_IDS = ['dbars', 'oi', 'nl', 'ns', 'fpbs'];
 
 function paneOrder() {
   let saved = [];
@@ -744,13 +760,14 @@ function layout(H) {
   const HEIGHT = {
     dbars: () => cfg('dbars.height'),
     oi: () => (haveOi ? cfg('oi.height') : HEADER_ONLY),
-    nlns: () => (haveOi ? cfg('nlns.height') : HEADER_ONLY),
+    nl: () => (haveOi ? cfg('nl.height') : HEADER_ONLY),
+    ns: () => (haveOi ? cfg('ns.height') : HEADER_ONLY),
     fpbs: () => {
       const rows = cfg('fpbs.rows').length;
       return rows ? cfg('fpbs.rowHeight') * rows + 2 : HEADER_ONLY;
     },
   };
-  const LABEL = { dbars: 'DBars', oi: 'OI', nlns: 'NL / NS', fpbs: 'FPBS' };
+  const LABEL = { dbars: 'DBars', oi: 'OI', nl: 'NL', ns: 'NS', fpbs: 'FPBS' };
   for (const id of paneOrder()) {
     if (cfg(`${id}.show`)) add(id, HEIGHT[id](), LABEL[id]);
   }
@@ -833,7 +850,7 @@ function infoErr(msg) {
   if (el) el.innerHTML = `<span class="neg">${String(msg).slice(0, 200)}</span>`;
 }
 
-const PANE_GROUP = { dbars: 'dbars', oi: 'oi', nlns: 'nlns', fpbs: 'fpbs' };
+const PANE_GROUP = { dbars: 'dbars', oi: 'oi', nl: 'nl', ns: 'ns', fpbs: 'fpbs' };
 let paneHits = [];
 let paneDrag = null;
 
@@ -1040,6 +1057,11 @@ function drawNavStrip(plotW, priceBottom) {
   }
 }
 
+/** The bars area, as the last frame drew it. Before the first draw there are no gutters yet. */
+function plotGeom() {
+  return S.plot || { left: 0, width: Math.max(1, cv.clientWidth - axisWidth()) };
+}
+
 function navHitAt(x, y) {
   for (const h of navHits) {
     if (x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h) return h;
@@ -1233,6 +1255,15 @@ function draw() {
     return cplW + lo * bw + frac * bw - panOff;
   };
   const geomBase = { plotW, barsW, yOf, barX, barW: bw, tick, clipTop: 0, clipBottom: L.price.h, xOfTime };
+
+  /* The bars occupy [cplW, cplW + barsW), NOT the whole plot: the CPL gutter is to their left and
+     the composite profile and CPR column to their right. Every hit test, drag and zoom outside
+     this function measured against the full plot width instead, so the bar under the cursor was
+     off by the gutters and by a scaled bar width - the error growing across the screen. That is
+     one root cause for three separate complaints: the crosshair reading the wrong bar, dragging
+     not tracking the hand, and zoom landing somewhere other than where you pointed. Published
+     here rather than recomputed there, so the two can never drift again. */
+  S.plot = { left: cplW, width: barsW };
 
   /* Drawings need a mapping that works OUTSIDE the loaded range and can be inverted.
    *
@@ -1725,11 +1756,11 @@ function draw() {
         zigZag: cfg('oi.zigZag'), zigZagMinPct: cfg('oi.zigZagMinPct'),
       },
         S.oi.slice(view.from, view.to + 1));
-    } else if (pane.id === 'nlns') {
-      drawNlNs(ctx, pane, bars, pg, {
-        fillOpacity: cfg('nlns.fillOpacity'), showPricePushingSide: cfg('nlns.showPricePushingSide'),
-      },
-        S.oi.slice(view.from, view.to + 1));
+    } else if (pane.id === 'nl' || pane.id === 'ns') {
+      drawNetSide(ctx, pane, bars, pg,
+        { fillOpacity: cfg(`${pane.id}.fillOpacity`) },
+        S.oi.slice(view.from, view.to + 1),
+        pane.id === 'nl' ? 'long' : 'short');
     } else if (pane.id === 'fpbs') {
       drawFpbs(ctx, pane, bars, pg, {
         rows: cfg('fpbs.rows'), hideZeros: cfg('fpbs.hideZeros'), legendLeft: cfg('fpbs.legendLeft'),
@@ -2689,7 +2720,7 @@ cv.addEventListener('pointermove', (e) => {
      * Vertical movement takes the price scale off auto, because a scale that re-fits itself the
      * instant it is moved cannot be moved at all. The auto-scale control and double-clicking the
      * price axis both put it back. */
-    const bw = barWidth(S.vp, cv.clientWidth - axisWidth(), S.bars.length);
+    const bw = barWidth(S.vp, plotGeom().width, S.bars.length);
     setRight(drag.right + (drag.x - e.clientX) / bw, 'drag');
     clampTraced('app');
 
@@ -2736,10 +2767,11 @@ cv.addEventListener('pointermove', (e) => {
     : 'crosshair';
 
   const view = slice(S.vp, S.bars);
-  const bw = barWidth(S.vp, cv.clientWidth - axisWidth(), S.bars.length);
-  const k = Math.floor(x / bw);
+  const g = plotGeom();
+  const bw = barWidth(S.vp, g.width, S.bars.length);
+  const k = Math.floor((x - g.left) / bw);
   const idx = view.from + k;
-  const inPlot = x <= cv.clientWidth - axisWidth() && idx >= view.from && idx <= view.to;
+  const inPlot = x >= g.left && x <= g.left + g.width && idx >= view.from && idx <= view.to;
   const next = inPlot ? idx : null;
   if (next !== S.hover) {
     S.hover = next;
@@ -2815,7 +2847,10 @@ cv.addEventListener('wheel', (e) => {
     return;
   }
 
-  const anchor = cfg('grid.zoomToCursor') ? Math.max(0, Math.min(1, x / plotW)) : 1;
+  const g = plotGeom();
+  const anchor = cfg('grid.zoomToCursor')
+    ? Math.max(0, Math.min(1, (x - g.left) / g.width))
+    : 1;
   const sens = cfg('grid.mouseZoomSensitivity') / 12;
   let out = e.deltaY > 0;
   if (cfg('grid.inverseScrollZoom')) out = !out;
@@ -2965,7 +3000,7 @@ let lastChrome = null;
 let lastDomKey = '';
 let lastRektKey = '';
 const dataKey = () => JSON.stringify([S.venue, S.symbol, S.date, S.followNow, tfMinutes(),
-  cfg('chart.tickSize'), cfg('data.syntheticVolume'), cfg('oi.source'), cfg('oi.show'), cfg('nlns.show')]);
+  cfg('chart.tickSize'), cfg('data.syntheticVolume'), cfg('oi.source'), cfg('oi.show'), cfg('nl.show'), cfg('ns.show')]);
 const liveKey = () => JSON.stringify([cfg('data.live'), S.venue, S.symbol, tfMinutes(), cfg('chart.tickSize'), S.date]);
 /* The Live big-trades flow reads the same stream as the tape panel, so it belongs in this key:
    turning the flow on has to open the stream even when the panel stays closed. */
@@ -3411,10 +3446,50 @@ const cycle = (path) => {
 };
 /* A menu with a checkmark, not a blind cycle: eight modes means the one you want is usually not
  * the next one, and cycling past it costs seven more clicks with a full redraw on each. */
+/* The cluster menu is GROUPED, matching the reference: profiles together, clusters together, the
+ * ladder pair together, with a heading above and the settings entry below. A flat list of eight
+ * modes hides that they come in pairs - volume and delta of the same shape - which is most of what
+ * makes the list learnable. */
+const CLUSTER_GROUPS = [
+  ['Void'],
+  ['Volume Profile', 'Delta Profile'],
+  ['Volume Cluster', 'Delta Cluster'],
+  ['Bid-Ask Profile', 'Delta-Ladder Cluster', 'Delta-Ladder Profile'],
+];
+
+function clusterMenuEntries(field) {
+  const out = [{ head: 'CLUSTER TYPE' }];
+  CLUSTER_GROUPS.forEach((group, i) => {
+    if (i) out.push({ sep: true });
+    for (const o of group) {
+      if (field.options.includes(o)) {
+        out.push({ label: o, action: `set:${o}`, checked: field.value === o });
+      }
+    }
+    if (i === 0) {
+      out.push({
+        label: 'OI Based',
+        sub: true,
+        disabled: 'Needs open interest at cluster granularity; the free feed is 5-minute totals',
+      });
+    }
+  });
+  // anything the settings tree offers that the grouping above does not name
+  const named = new Set(CLUSTER_GROUPS.flat());
+  const rest = field.options.filter((o) => !named.has(o));
+  if (rest.length) {
+    out.push({ sep: true });
+    for (const o of rest) out.push({ label: o, action: `set:${o}`, checked: field.value === o });
+  }
+  return out;
+}
+
 function pickerMenu(btn, path, settingsGroup, settingsLabel) {
   const r = btn.getBoundingClientRect();
   const field = (() => { const [g, k] = path.split('.'); return S.settings[g].fields[k]; })();
-  const entries = field.options.map((o) => ({ label: o, action: `set:${o}`, checked: field.value === o }));
+  const entries = path === 'chart.clusterMode'
+    ? clusterMenuEntries(field)
+    : field.options.map((o) => ({ label: o, action: `set:${o}`, checked: field.value === o }));
   entries.push({ sep: true }, { label: settingsLabel, action: 'settings', tone: 'act' });
   showMenuAt({ x: r.left, y: r.bottom + 4 }, entries, (action) => {
     if (action === 'settings') return openSettingsDialog(settingsGroup, api);

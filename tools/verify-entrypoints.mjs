@@ -53,7 +53,7 @@ for (const r of RAIL ?? []) {
 }
 
 /* The pane gears, by the same map the click handler uses. */
-for (const g of ['dbars', 'oi', 'nlns', 'fpbs']) {
+for (const g of ['dbars', 'oi', 'nl', 'ns', 'fpbs']) {
   if (!opens(g)) dead.push(`pane gear ${g} -> nothing`);
 }
 

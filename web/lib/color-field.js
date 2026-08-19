@@ -1,22 +1,16 @@
-/* A compact colour control: a swatch, a hex field, and a small palette.
+import { openColorPicker } from './color-picker.js';
+/* The compact colour control in a settings row: a swatch and a hex field.
  *
- * The native <input type="color"> opens the operating system's picker - a 250px panel with a
- * saturation square, an eyedropper and R/G/B spinners, dropped in the middle of a settings dialog.
- * It is enormous, it looks like nothing else in the application, and it buries the one thing
- * anyone actually wants: typing a hex code they already know.
+ * The hex field is the fast path - typing a value you already have is the common case, and the
+ * native <input type="color"> buries it under a 250px operating-system panel that looks like
+ * nothing else in the application and cannot express alpha at all.
  *
- * So the hex field IS the control. The swatch opens a small palette of the colours this chart
- * actually uses, and the native picker stays available behind a single button for the rare case
- * where someone is genuinely choosing rather than entering.
+ * The swatch opens the full picker for the other case: choosing a colour rather than entering one,
+ * and setting opacity, which has no other route.
  */
 
 /* The palette is the chart's own vocabulary plus a neutral ramp - the colours a footprint is
  * actually configured in, rather than a generic colour wheel. */
-const SWATCHES = [
-  '#e6e6e8', '#989ba3', '#6b6e76', '#3a3a41', '#1b1b1e', '#0c0c0e',
-  '#35c46f', '#21924f', '#e85449', '#c2382f', '#e0b23c', '#8a7030',
-  '#5b8299', '#7f93ad', '#a97fd0', '#5fc4c0', '#d0a05a', '#ffffff',
-];
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -25,7 +19,8 @@ const el = (tag, cls, text) => {
   return n;
 };
 
-const isHex = (v) => /^#[0-9a-f]{6}$/i.test(v);
+// eight digits when the colour carries alpha, six when it does not
+const isHex = (v) => /^#([0-9a-f]{6}|[0-9a-f]{8})$/i.test(v);
 
 /**
  * @param {string} value   current colour, '#rrggbb'
@@ -38,12 +33,12 @@ export function colorField(value, onChange) {
 
   const swatch = el('button', 'cf-swatch');
   swatch.style.background = current;
-  swatch.title = 'Palette';
+  swatch.title = 'Colour picker';
 
   const hex = el('input', 'cf-hex');
   hex.type = 'text';
   hex.spellcheck = false;
-  hex.maxLength = 7;
+  hex.maxLength = 9; // eight digits plus the hash, when a colour carries alpha
   hex.value = current;
 
   const commit = (v, fromField) => {
@@ -69,44 +64,23 @@ export function colorField(value, onChange) {
     if (e.key === 'Escape') { hex.value = current; hex.blur(); }
   });
 
-  let pop = null;
-  const closePop = () => {
-    if (pop) { pop.remove(); pop = null; }
-  };
-
+  /* The swatch opens the FULL picker - wheel, hue, opacity, presets. The hex field beside it
+   * stays the fast path for a value you already know; the picker is for choosing one, and for
+   * opacity, which cannot be expressed any other way. */
+  let picker = null;
   swatch.addEventListener('click', (e) => {
     e.stopPropagation();
-    if (pop) return closePop();
-    pop = el('div', 'cf-pop');
-    const grid = el('div', 'cf-grid');
-    for (const c of SWATCHES) {
-      const b = el('button', 'cf-chip' + (c === current ? ' on' : ''));
-      b.style.background = c;
-      b.title = c;
-      b.addEventListener('click', () => { commit(c); closePop(); });
-      grid.appendChild(b);
+    if (picker) {
+      picker.close();
+      picker = null;
+      return;
     }
-    pop.appendChild(grid);
-
-    /* The native picker, one click away. Kept because choosing a colour visually is a real need;
-     * demoted because entering one you already know is the common one. */
-    const native = el('input', 'cf-native');
-    native.type = 'color';
-    native.value = current;
-    native.addEventListener('input', () => commit(native.value));
-    const row = el('label', 'cf-more');
-    row.append(native, el('span', null, 'More…'));
-    pop.appendChild(row);
-
-    document.body.appendChild(pop);
-    const r = swatch.getBoundingClientRect();
-    const p = pop.getBoundingClientRect();
-    pop.style.left = Math.max(4, Math.min(r.left, innerWidth - p.width - 4)) + 'px';
-    pop.style.top = (r.bottom + 4 + p.height > innerHeight ? r.top - p.height - 4 : r.bottom + 4) + 'px';
-  });
-
-  document.addEventListener('click', (e) => {
-    if (pop && !pop.contains(e.target) && e.target !== swatch) closePop();
+    picker = openColorPicker(swatch, current, (v) => {
+      current = v;
+      swatch.style.background = v;
+      hex.value = v;
+      onChange(v);
+    });
   });
 
   wrap.append(swatch, hex);

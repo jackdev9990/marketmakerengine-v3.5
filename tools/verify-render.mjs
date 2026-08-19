@@ -10,7 +10,7 @@ import {
   drawClusters, drawClusterText, drawCandle, drawPoc, drawVaLines, drawSideProfile, drawVwap,
   drawLevels, drawTpo, drawNakedPocs, nakedPocs, shadeBasis,
 } from '../web/lib/draw.js';
-import { drawDBars, drawOi, drawNlNs, drawFpbs } from '../web/lib/panes.js';
+import { drawDBars, drawOi, drawNetSide, drawFpbs } from '../web/lib/panes.js';
 import { CLUSTER_MODES, CANDLE_MODES, TEXT_MODES } from '../web/lib/settings.js';
 import * as FB from '../web/lib/fallbacks.js';
 
@@ -145,8 +145,8 @@ for (const textType of ['None', 'OI Close', 'OI Delta', 'OI Delta %']) {
 }
 check('oi:candles', (ctx) => drawOi(ctx, pane, bars, paneGeom,
   { source: 'binance-cm', candles: true, textType: 'None' }, oi));
-check('nlns', (ctx) => drawNlNs(ctx, pane, bars, paneGeom,
-  { fillOpacity: 40, showPricePushingSide: true }, oi));
+check('nl', (ctx) => drawNetSide(ctx, pane, bars, paneGeom, { fillOpacity: 40 }, oi, 'long'));
+check('ns', (ctx) => drawNetSide(ctx, pane, bars, paneGeom, { fillOpacity: 40 }, oi, 'short'));
 check('fpbs', (ctx) => drawFpbs(ctx, pane, bars, paneGeom,
   { rows: ['Volume', 'Delta', 'CVD', 'POC', 'High-Low', 'Time', 'Trades'], colorGradeSteps: 20,
     colorGradeStopPct: 90, showTitleBackground: true }));

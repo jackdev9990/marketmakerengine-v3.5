@@ -250,13 +250,31 @@ export function defaults() {
       },
     },
 
-    nlns: {
-      title: 'NL / NS (Net long - short)',
+    /* NL and NS are TWO indicators, not one signed series with a sub-option.
+     *
+     * They read the price-and-open-interest cross, which has four states, and each side owns two
+     * of them: price up with OI up is longs OPENING and price down with OI down is longs CLOSING,
+     * so both belong to NL; price down with OI up is shorts opening and price up with OI down is
+     * shorts closing, so both belong to NS. Collapsing that into one pane threw away half of it -
+     * a bar of "long-side pressure" cannot tell you whether longs piled in or shorts gave up. */
+    nl: {
+      title: 'NL (Net longs)',
       fields: {
-        show: bool('Show NL / NS', true),
-        height: num('Indicator height', 90, 30, 300, 5),
-        showPricePushingSide: bool('Show price pushing side', true),
-        fillOpacity: num('Side fill opacity', 40, 1, 100, 1),
+        show: bool('Show NL', true,
+          'Long-side open interest. Up is longs opening - price rising while OI rises. Down is '
+          + 'longs closing or being liquidated - price falling while OI falls.'),
+        height: num('Indicator height', 70, 30, 300, 5),
+        fillOpacity: num('Fill opacity', 40, 1, 100, 1),
+      },
+    },
+    ns: {
+      title: 'NS (Net shorts)',
+      fields: {
+        show: bool('Show NS', true,
+          'Short-side open interest. Up is shorts opening - price falling while OI rises. Down is '
+          + 'shorts covering - price rising while OI falls, which is the squeeze.'),
+        height: num('Indicator height', 70, 30, 300, 5),
+        fillOpacity: num('Fill opacity', 40, 1, 100, 1),
       },
     },
 

@@ -53,8 +53,10 @@ export const CATALOGUE = [
 
   { group: 'Positioning', name: 'Open interest', path: 'oi.show', dialog: 'oi',
     blurb: 'Total contracts outstanding. Rising with price is new longs.' },
-  { group: 'Positioning', name: 'Net longs / net shorts', path: 'nlns.show', dialog: 'nlns',
-    blurb: 'Account positioning from the venue long-short ratio.' },
+  { group: 'Positioning', name: 'NL - net longs', path: 'nl.show', dialog: 'nl',
+    blurb: 'Long-side open interest: up is longs opening, down is longs closing out.' },
+  { group: 'Positioning', name: 'NS - net shorts', path: 'ns.show', dialog: 'ns',
+    blurb: 'Short-side open interest: up is shorts opening, down is shorts covering.' },
   { group: 'Positioning', name: 'Rekt - liquidations', path: 'rekt.show', dialog: 'rekt',
     blurb: 'Forced closes, sized by notional. Live only.' },
 

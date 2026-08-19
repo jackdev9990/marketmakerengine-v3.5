@@ -27,6 +27,13 @@ const HAZARDS = [
     re: /\.push\(\s*\.\.\.[\w.]+\s*\)/g,
     say: 'push() spread over an array - loop instead; the stack is not a buffer',
   },
+  {
+    /* The bars occupy the plot MINUS the CPL, profile and CPR gutters. Measuring a bar width or a
+       cursor fraction against the full width put the crosshair, the drag and the zoom anchor all
+       on the wrong bar, by an error that grew across the screen. Use plotGeom(). */
+    re: /barWidth\([^)]*clientWidth[^)]*\)/g,
+    say: 'bar width measured against the full plot width - use plotGeom().width, the bars area',
+  },
 ];
 
 let bad = 0;

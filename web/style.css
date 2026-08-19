@@ -680,13 +680,43 @@ canvas { display: block; height: 100%; touch-action: none; cursor: crosshair; }
 }
 .fld-input:hover { border-color: var(--line-2); }
 .fld-input:focus { border-color: var(--line-2); }
+/* The checkbox has to answer one question from across the room: is it on?
+ *
+ * A grey accent-color left checked and unchecked nearly the same weight - a slightly darker small
+ * square either way - which on a panel of thirty of them is unreadable. Checked is now a FILLED
+ * accent box with a white tick; unchecked is an empty inset well. Two different shapes and two
+ * different weights, not two shades of the same grey. */
 input[type="checkbox"].fld-input {
-  width: 15px;
-  height: 15px;
+  appearance: none;
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
   padding: 0;
-  accent-color: #9aa0a6;
+  margin: 0;
   cursor: pointer;
+  background: var(--bg);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-sm, 2px);
+  display: inline-grid;
+  place-content: center;
+  flex: none;
 }
+input[type="checkbox"].fld-input::after {
+  content: "";
+  width: 9px;
+  height: 5px;
+  border-left: 2px solid #fff;
+  border-bottom: 2px solid #fff;
+  transform: rotate(-45deg) translate(1px, -1px);
+  opacity: 0;
+}
+input[type="checkbox"].fld-input:checked {
+  background: var(--sel);
+  border-color: var(--sel);
+}
+input[type="checkbox"].fld-input:checked::after { opacity: 1; }
+input[type="checkbox"].fld-input:hover { border-color: var(--sel); }
+input[type="checkbox"].fld-input:focus-visible { outline: 2px solid var(--sel); outline-offset: 1px; }
 input[type="number"].fld-input { width: 92px; text-align: right; }
 select.fld-input { min-width: 154px; cursor: pointer; }
 
