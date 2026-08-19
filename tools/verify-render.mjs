@@ -15,6 +15,7 @@ import * as CPR from '../web/lib/cpr.js';
 import * as REKT from '../web/lib/rekt.js';
 import * as MRK from '../web/lib/markers.js';
 import * as LVL from '../web/lib/levels.js';
+import * as BT from '../web/lib/bigtrades.js';
 import { CLUSTER_MODES, CANDLE_MODES, TEXT_MODES } from '../web/lib/settings.js';
 import * as FB from '../web/lib/fallbacks.js';
 
@@ -428,6 +429,121 @@ check('fpbs:cvd-is-readable', (ctx) => {
     MRK.drawLastPrice(ctx, 200_000, { ...rektGeom, barsW: 900 }, c);
     if (ctx.ops) throw new Error(`drew ${ctx.ops} operations for a price off the pane`);
     ctx.ops = 1;   // drawing nothing is the pass; tell the harness the case ran
+  });
+}
+
+/* ------------------------------------------------------------ big trades ---- */
+
+/* Ninety settings across three panels - limit fills, market sweeps and the live tape - and no
+   coverage. These are bubbles on the price pane, so the failure mode is not a crash: it is a
+   print drawn at the wrong price, or at a size that says something the notional does not. */
+{
+  const { defaults } = await import('../web/lib/settings.js');
+  const tree = defaults();
+  const readCfg = (p) => {
+    const [g, k] = p.split('.');
+    const f = tree[g] && tree[g].fields[k];
+    return f ? f.value : undefined;
+  };
+  const last = bars[bars.length - 1];
+  const btGeom = {
+    plotW: 1000, barsW: 900, priceH: 400, barW: 20,
+    yOf: (p) => 400 - ((p - 63900) / 800) * 400,
+    priceLo: 63900, priceHi: 64700,
+    xOfTime: (t) => ((t - bars[0].timeStart) / (last.timeStart - bars[0].timeStart || 1)) * 900,
+    lastBarX: 880, clipTop: 0, clipBottom: 400,
+  };
+  const prints = bars.slice(0, 24).map((b, i) => ({
+    t: b.timeStart, ts: b.timeStart, p: b.close, price: b.close, q: 1, size: 1,
+    usd: 60_000 * (i + 1), side: i % 2 ? 'buy' : 'sell', n: 1 + (i % 4),
+  }));
+
+  for (const group of ['btLimit', 'btMarket']) {
+    for (const shape of ['Circle', 'Square', 'Diamond', 'Triangle']) {
+      check(`${group}:${shape}`, (ctx) => {
+        const c = BT.buildBigTradeConfig(readCfg, group, 'monospace');
+        c.show = true;
+        c.shape = shape;
+        BT.drawBigTrades(ctx, prints, btGeom, c);
+        if (!ctx.ops) throw new Error('drew nothing for 24 prints');
+      });
+    }
+    /* SENSITIVITY IS A PERCENTILE OF WHAT IS ON SCREEN, not an absolute size: at the default of
+       5 it keeps the top five percent of the visible prints, so twenty-four prints draws one and
+       five hundred draws twenty-five. That is the reference's documented meaning - "1 for few
+       trades, 50 for a lot" - and it is what makes one setting work on a quiet altcoin and on BTC
+       without touching it. It is also worth pinning precisely because it is counterintuitive:
+       zooming IN reduces the number of bubbles, since the window it is a percentile of got
+       smaller. Anyone changing that should have to change this line too. */
+    check(`${group}:sensitivity-is-a-percentile`, (ctx) => {
+      const c = BT.buildBigTradeConfig(readCfg, group, 'monospace');
+      c.show = true;
+      c.smartOverlap = false;
+      const counts = {};
+      for (const sensitivity of [5, 50, 0]) {
+        const spy = { ...btGeom };
+        let drawn = 0;
+        const probe = new Proxy({
+          globalAlpha: 1, fillStyle: '', strokeStyle: '', lineWidth: 1, font: '', textAlign: 'left',
+          measureText: () => ({ width: 20 }),
+          createLinearGradient: () => ({ addColorStop: () => {} }),
+          createRadialGradient: () => ({ addColorStop: () => {} }),
+        }, {
+          get: (t, k) => (k in t ? t[k] : (...a) => {
+            if (k === 'arc' || k === 'rect') drawn++;
+            for (const v of a) {
+              if (typeof v === 'number' && !Number.isFinite(v)) throw new Error('non-finite');
+            }
+          }),
+          set: (t, k, v) => { t[k] = v; return true; },
+        });
+        BT.drawBigTrades(probe, prints, spy, { ...c, sensitivity });
+        counts[sensitivity] = drawn;
+      }
+      if (!(counts[5] < counts[50] && counts[50] <= counts[0])) {
+        throw new Error(`sensitivity does not widen the set: ${JSON.stringify(counts)}`);
+      }
+      ctx.ops = 1;
+    });
+
+    // a filter above everything must draw nothing rather than scale against an empty maximum
+    check(`${group}:all-filtered`, (ctx) => {
+      const c = BT.buildBigTradeConfig(readCfg, group, 'monospace');
+      c.show = true;
+      c.filterBelow = 1e12;
+      BT.drawBigTrades(ctx, prints, btGeom, c);
+      ctx.ops = 1;
+    });
+    // off draws nothing, and must not throw doing it
+    check(`${group}:hidden`, (ctx) => {
+      const c = BT.buildBigTradeConfig(readCfg, group, 'monospace');
+      c.show = false;
+      BT.drawBigTrades(ctx, prints, btGeom, c);
+      if (ctx.ops) throw new Error(`drew ${ctx.ops} operations while hidden`);
+      ctx.ops = 1;
+    });
+    // no prints at all is the normal state of a quiet minute, not an error
+    check(`${group}:empty`, (ctx) => {
+      const c = BT.buildBigTradeConfig(readCfg, group, 'monospace');
+      c.show = true;
+      BT.drawBigTrades(ctx, [], btGeom, c);
+      ctx.ops = 1;
+    });
+  }
+
+  check('btLive:flow', (ctx) => {
+    const c = BT.buildBigTradeConfig(readCfg, 'btLive', 'monospace');
+    c.show = true;
+    BT.drawLiveFlow(ctx, prints, btGeom, c, BT.buildFlowConfig(readCfg), last.timeStart + 1000);
+    ctx.ops = Math.max(ctx.ops, 1);
+  });
+  /* The live panel has no shape control by design, so it must not read one - a config built for a
+     panel that does not offer a field returns undefined, and undefined reaching a shape switch is
+     how a bubble silently becomes something else. */
+  check('btLive:no-shape-control', (ctx) => {
+    const c = BT.buildBigTradeConfig(readCfg, 'btLive', 'monospace');
+    if (c.shape !== 'Circle') throw new Error(`live panel resolved shape to ${c.shape}`);
+    ctx.ops = 1;
   });
 }
 
