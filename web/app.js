@@ -34,6 +34,7 @@ import { recenterWindows } from './lib/window.js';
    when someone clicks, which is why it survived a full check run. */
 import { withAlpha } from './lib/tpo-render.js';
 import { openIndicatorDialog } from './lib/indicator-dialog.js';
+import { showNewTab, hideNewTab } from './lib/newtab.js';
 import { openIndicatorPicker } from './lib/indicator-picker.js';
 import { loadTabs, saveTabs, renderTabs } from './lib/tabs.js';
 import { renderToggles, renderRail, renderStatus, renderStatusBar, wireMenuBar } from './lib/chrome.js';
@@ -123,6 +124,17 @@ const activeTab = () => TABS.tabs[TABS.active];
 
 function tabToState() {
   const t = activeTab();
+  /* A fresh tab has no instrument yet - that is its entire point. Nothing loads, no feed opens,
+     and the new-tab page covers the stage until the picker decides what this tab is. */
+  if (t.fresh) {
+    S.freshTab = true;
+    S.bars = [];
+    S.oi = [];
+    openNewTabPage();
+    return;
+  }
+  S.freshTab = false;
+  hideNewTab();
   S.venue = t.venue;
   S.symbol = t.symbol;
   S.market = t.market;
@@ -159,7 +171,7 @@ function stateToTab() {
 }
 
 /* What a tab is called when it has not been renamed. */
-const tabLabelOf = (t) => `${t.timeframe} ${t.symbol}`;
+const tabLabelOf = (t) => (t.fresh ? 'New Tab' : `${t.timeframe} ${t.symbol}`);
 
 function paintTabs() {
   renderTabs(document.getElementById('tabs'), TABS, {
@@ -182,13 +194,15 @@ function paintTabs() {
       loadBars();
     },
     onAdd() {
-      /* "+" opens the instrument picker rather than silently cloning the current tab. A new tab
-         you did not choose the instrument for is a tab you have to change immediately anyway. */
-      TABS.tabs.push({ ...activeTab(), name: '' });
+      /* The reference flow, by the numbers: a fresh tab opens BLANK, offers the view types, then
+         asks for an instrument - it becomes a chart only once one is chosen. Cloning the active
+         tab here read as "it copied my chart" with a picker floated on top. */
+      TABS.tabs.push({ fresh: true, name: 'New Tab', timeframe: '15m', tick: 10, followNow: true });
       TABS.active = TABS.tabs.length - 1;
       saveTabs(TABS);
+      tabToState();
       paintTabs();
-      api.action('symbol');
+      draw();
     },
     onRename(i, name) {
       TABS.tabs[i].name = name;
@@ -399,6 +413,7 @@ async function loadBigTrades() {
 }
 
 async function loadBars(extraDaysBack = 0) {
+  if (S.freshTab) return;   // a tab without an instrument has nothing to load
   if (!S.date) return;
   if (extraDaysBack === 0) S.historyDone = false;
   const seq = ++loadSeq;
@@ -2867,6 +2882,82 @@ const api = {
   },
 };
 
+/* Nothing on disk yet: pull a recent window straight from the venue's archive and stream the
+   progress into the row, so picking an unfetched pair is one click rather than a chore. Shared by
+   every door into the instrument picker - the toolbar and the new-tab flow must not drift. */
+function instrumentFetch(v, pair, row) {
+  const status = row.querySelector('.s-range');
+  const es = new EventSource(
+    '/api/fetch?' + new URLSearchParams({
+      // fetch a FINE base grid (1m, one tenth of the display tick) so every timeframe and
+      // tick the user picks afterwards can roll up from it
+      venueId: v.venueId, symbol: v.symbol, days: 30,
+      tick: defaultTickFor(pair.base) / 10, tf: 1,
+    }),
+  );
+  status.innerHTML = '<em class="fetch">starting…</em>';
+  es.onmessage = (ev) => {
+    let m;
+    try { m = JSON.parse(ev.data); } catch { return; }
+    if (m.type === 'day') {
+      status.innerHTML = `<em class="fetch">${m.done}/${m.total}</em>`;
+    } else if (m.type === 'done') {
+      es.close();
+      status.innerHTML = '<em class="ok">on disk</em>';
+      v.local = true;
+      loadSymbols().then(() => {
+        const t = activeTab();
+        delete t.fresh;
+        t.venue = v.venueId;
+        t.symbol = v.symbol;
+        t.market = v.market;
+        saveTabs(TABS);
+        hideNewTab();
+        S.freshTab = false;
+        tabToState();
+        S.autofit = true;
+        closeMenus();
+        paintTabs();
+        loadBars();
+      });
+    } else if (m.type === 'error') {
+      es.close();
+      status.innerHTML = `<em class="none">${m.message.slice(0, 40)}</em>`;
+    }
+  };
+  es.onerror = () => { es.close(); status.innerHTML = '<em class="none">failed</em>'; };
+}
+
+/** The new-tab page: view choice, then the instrument picker fills THIS tab. */
+function openNewTabPage() {
+  showNewTab({
+    onInstrument: async () => {
+      if (!S.pairs.length) await loadCatalogue();
+      openInstrumentPicker(S.pairs, null, {
+        onPick(row) {
+          const t = activeTab();
+          delete t.fresh;
+          t.venue = row.venue;
+          t.symbol = row.symbol;
+          t.market = row.market;
+          t.name = '';
+          saveTabs(TABS);
+          hideNewTab();
+          S.freshTab = false;
+          tabToState();
+          S.autofit = true;
+          const m = row.symbol.match(/^[A-Z0-9]+?(?=USD|_PERP|-)/);
+          setV(S.settings, 'chart.tickSize', defaultTickFor(m ? m[0] : row.symbol.slice(0, 3)));
+          saveSettings(S.settings);
+          paintTabs();
+          loadBars();
+        },
+        onFetch: instrumentFetch,
+      });
+    },
+  });
+}
+
 $('symBtn').addEventListener('click', async () => {
   if (!S.pairs.length) await loadCatalogue();
   openInstrumentPicker(S.pairs, { venue: S.venue, symbol: S.symbol, market: S.market }, {
@@ -2883,45 +2974,7 @@ $('symBtn').addEventListener('click', async () => {
       saveSettings(S.settings);
       loadBars();
     },
-    /* Nothing on disk yet: pull a recent window straight from the venue's archive and stream the
-       progress into the row, so picking an unfetched pair is one click rather than a chore. */
-    onFetch(v, pair, row) {
-      const status = row.querySelector('.s-range');
-      const es = new EventSource(
-        '/api/fetch?' + new URLSearchParams({
-          // fetch a FINE base grid (1m, one tenth of the display tick) so every timeframe and
-          // tick the user picks afterwards can roll up from it
-          venueId: v.venueId, symbol: v.symbol, days: 30,
-          tick: defaultTickFor(pair.base) / 10, tf: 1,
-        }),
-      );
-      status.innerHTML = '<em class="fetch">starting…</em>';
-      es.onmessage = (ev) => {
-        let m;
-        try { m = JSON.parse(ev.data); } catch { return; }
-        if (m.type === 'day') {
-          status.innerHTML = `<em class="fetch">${m.done}/${m.total}</em>`;
-        } else if (m.type === 'done') {
-          es.close();
-          status.innerHTML = '<em class="ok">on disk</em>';
-          v.local = true;
-          loadSymbols().then(() => {
-            S.venue = v.venueId;
-            S.symbol = v.symbol;
-            S.market = v.market;
-            S.date = todayUtc();
-            S.followNow = true;
-            S.autofit = true;
-            closeMenus();
-            loadBars();
-          });
-        } else if (m.type === 'error') {
-          es.close();
-          status.innerHTML = `<em class="none">${m.message.slice(0, 40)}</em>`;
-        }
-      };
-      es.onerror = () => { es.close(); status.innerHTML = '<em class="none">failed</em>'; };
-    },
+    onFetch: instrumentFetch,
   });
 });
 
