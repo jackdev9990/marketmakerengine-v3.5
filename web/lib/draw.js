@@ -23,7 +23,8 @@ export const PALETTE = {
   buyHi: '#2fd39b',
   sell: '#cf4a45',
   sellHi: '#f2635c',
-  poc: '#d9a441',
+  poc: '#8f7434',
+  pocHi: '#d9a441',
   vwap: '#7aa2f7',
   va: '#2a3444',
   cvd: '#d9a441',
@@ -181,6 +182,7 @@ export function drawClusterText(ctx, bar, geom, cfg, marks) {
 
   const size = Math.min(11, Math.max(6, Math.floor(cellH * 0.74)));
   ctx.font = `${size}px ${PALETTE.mono}`;
+  ctx.textBaseline = 'middle';
   ctx.globalAlpha = 0.95;
   // a number that does not fit its half-cell bleeds into the neighbour bar and turns the whole
   // chart into soup - skip it instead. ~0.62em per glyph for the monospace stack.
@@ -209,7 +211,7 @@ export function drawClusterText(ctx, bar, geom, cfg, marks) {
     const yTop = yOf(c.price + tick);
     const h = Math.max(1, yOf(c.price) - yTop);
     if (yTop + h < geom.clipTop || yTop > geom.clipBottom) continue;
-    const baseline = yTop + h - Math.max(1, (h - size) / 2);
+    const baseline = Math.round(yTop + h / 2);
 
     switch (cfg.textMode) {
       case 'Volume': {
@@ -256,6 +258,7 @@ export function drawClusterText(ctx, bar, geom, cfg, marks) {
     }
   }
   ctx.globalAlpha = 1;
+  ctx.textBaseline = 'alphabetic';
 }
 
 /* ---------------------------------------------------------------- candles */
@@ -464,9 +467,11 @@ export function drawPoc(ctx, bar, geom, cfg) {
   }
   if (cfg.pocBorder) {
     ctx.strokeStyle = PALETTE.poc;
+    ctx.globalAlpha = 0.9;
     ctx.lineWidth = cfg.pocBorderWidth || 1;
     const ww = cfg.pocBorderFullSpan ? w : w * 0.6;
     ctx.strokeRect(x + 0.5, yTop + 0.5, ww - 1, h - 1);
+    ctx.globalAlpha = 1;
   }
 }
 
@@ -519,7 +524,7 @@ export function drawSideProfile(ctx, profile, geom, cfg) {
     if (cfg.mode === 'Bid-Ask Profile') {
       const bw = (r.bidVol / profile.maxTotal) * width;
       const aw = (r.askVol / profile.maxTotal) * width;
-      ctx.globalAlpha = 0.5;
+      ctx.globalAlpha = 0.38;
       ctx.fillStyle = PALETTE.sell;
       ctx.fillRect(cfg.flipSide ? x0 : x0 + width - bw - aw, yTop, bw, h - 0.5);
       ctx.fillStyle = PALETTE.buy;
@@ -553,7 +558,7 @@ export function drawSideProfile(ctx, profile, geom, cfg) {
 
   if (cfg.showPoc && Number.isFinite(profile.poc)) {
     const y = yOf(profile.poc + tick / 2);
-    ctx.strokeStyle = PALETTE.poc;
+    ctx.strokeStyle = PALETTE.pocHi;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(x0, y);

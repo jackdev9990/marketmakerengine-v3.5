@@ -68,7 +68,7 @@ const plotW = W - AXIS_W;
 const profW = Math.round(0.14 * plotW);
 const barsW = plotW - profW;
 
-const count = autoFitClusters(allBars, priceH, TICK);
+const count = process.env.COUNT ? Number(process.env.COUNT) : autoFitClusters(allBars, priceH, TICK);
 const bars = allBars.slice(-count);
 const oi = bars.map((b) => oiByTs.get(b.timeStart) || null);
 
@@ -117,9 +117,14 @@ const cc = {
   showVa: true, outsideVaOpacity: 100, showPoc: true, pocBorder: true, pocBorderWidth: 1,
   pocBorderFullSpan: true, showImbalanceBoxes: true, tintSteps: 20, tintStop: 90,
 };
+const showClusters = cellH >= 2.5 && bw >= 5;
 for (let k = 0; k < bars.length; k++) {
   const b = bars[k];
   const geom = { ...geomBase, x: k * bw + gap / 2, w: cw, cellH };
+  if (!showClusters) {
+    drawCandle(ctx, b, geom, { ...cc, candleMode: bw < 3 ? 'HL' : 'Color Candle' });
+    continue;
+  }
   let marks = null;
   try { marks = FB.stackedImbalances(b, { ratio: 2.5, minStack: 3 }); } catch { marks = null; }
   drawClusters(ctx, b, geom, cc, basisFor);

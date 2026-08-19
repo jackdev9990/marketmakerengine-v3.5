@@ -43,15 +43,16 @@ export function barWidth(vp, plotW, total) {
   return plotW / r.count;
 }
 
-/** Zoom keeping `anchorFrac` (0..1 across the plot) pinned to the same bar. */
+/** Zoom keeping `anchorFrac` (0..1 across the plot) pinned to the same bar.
+ *  vp.right stays FLOAT here - rounding per wheel event makes the anchor wobble under the
+ *  cursor, which is exactly the cheap-feeling jitter a chart must not have. range() rounds. */
 export function zoom(vp, total, factor, anchorFrac = 1) {
   const before = range(vp, total);
   const anchorIdx = before.from + anchorFrac * (before.count - 1);
   vp.count = Math.max(ZOOM.min, Math.min(ZOOM.max, vp.count * factor));
-  const after = Math.max(1, Math.min(Math.round(vp.count), total));
-  // keep the anchor bar under the cursor
+  const after = Math.max(1, Math.min(vp.count, total));
   const newFrom = anchorIdx - anchorFrac * (after - 1);
-  vp.right = Math.round(newFrom + after - 1);
+  vp.right = newFrom + after - 1;
   clamp(vp, total);
 }
 
@@ -66,7 +67,7 @@ export function clamp(vp, total) {
   const count = Math.max(1, Math.min(Math.round(vp.count), total));
   if (vp.right != null) {
     vp.right = Math.max(count - 1, Math.min(vp.right, total - 1));
-    if (vp.right >= total - 1) vp.right = null; // re-pin to latest at the right edge
+    if (vp.right >= total - 1 - 0.5) vp.right = null; // re-pin to latest at the right edge
   }
 }
 

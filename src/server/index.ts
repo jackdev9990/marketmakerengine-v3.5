@@ -14,6 +14,7 @@ import { join, extname, normalize } from 'node:path';
 import { rollup, canRollup, applyCvd } from '../aggregate/rollup.js';
 import { subscribe, subscribeTape, liveStatus } from '../live/bybitLive.js';
 import { backfillRange, VENUES } from '../backfill/run.js';
+import { scheduleCatchUp } from '../backfill/catchup.js';
 import { loadCatalogue, groupIntoPairs, type SymbolListing } from '../venues/catalogue.js';
 import type { FootprintBar } from '../types.js';
 
@@ -484,6 +485,10 @@ const server = createServer((req, res) => {
     return json(500, { error: (e as Error).message });
   }
 });
+
+// venues publish a day's file about a day after it closes, so an idle install silently develops
+// a hole. Keep every grid on disk current without anyone remembering to run a command.
+scheduleCatchUp();
 
 server.listen(PORT, () => {
   console.log(`\n  Orderflow preview:  http://localhost:${PORT}\n`);

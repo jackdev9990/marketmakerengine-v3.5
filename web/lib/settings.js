@@ -240,7 +240,7 @@ export function defaults() {
     markers: {
       title: 'Auto-Markers',
       fields: {
-        show: bool('Show markers', true),
+        show: bool('Show markers', false),
         dayOpen: bool('Day open (dOpen)', true),
         dayHigh: bool('Day high (dHigh)', true),
         dayLow: bool('Day low (dLow)', true),
@@ -307,7 +307,7 @@ export function defaults() {
   };
 }
 
-const KEY = 'orderflow.settings.v2';
+const KEY = 'orderflow.settings.v3';
 
 /** Merge stored values over defaults so a schema addition never breaks a saved config. */
 export function loadSettings() {

@@ -14,6 +14,7 @@ import {
 } from './lib/draw.js';
 import { drawDBars, drawOi, drawNlNs, drawFpbs } from './lib/panes.js';
 import { loadTabs, saveTabs, renderTabs } from './lib/tabs.js';
+import { renderToggles, renderRail, renderStatus, renderStatusBar, wireMenuBar } from './lib/chrome.js';
 import {
   createViewport, slice, barWidth, zoom, pan, clamp, resetZoom, fitPrice, niceTicks,
   timeTicks, formatTick, autoFitClusters, ZOOM,
@@ -65,6 +66,9 @@ const S = {
   finestTick: 0,
   historyDone: false,
   oiMeta: null,
+  paneHover: null,
+  navHover: null,
+  srcLabel: '',
 };
 
 /* --------------------------------------------------------------------- tabs
@@ -218,6 +222,9 @@ async function loadBars(extraDaysBack = 0) {
   }
   S.bars = r.bars;
   if (r.source && r.source.tick > 0) S.finestTick = r.source.tick;
+  S.srcLabel = r.source
+    ? `source $${r.source.tick}/${r.source.tfMinutes}m${r.source.stitched ? ' stitched ' + r.source.stitched.join(' + ') : ''}`
+    : '';
   if (cfg('data.syntheticVolume')) applySyntheticVolume(S.bars);
   if (S.autofit && !S.loadingMore) {
     const H = cv.clientHeight || 700;
@@ -337,6 +344,151 @@ function layout(H) {
 let raf = 0;
 const schedule = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; draw(); }); };
 
+/* Pane chrome: each indicator pane carries its own settings and close controls, and its top edge
+ * is a resize handle - the same affordances Exocharts puts on every pane. Regions are rebuilt on
+ * every draw and hit-tested before any other pointer handling. */
+const PANE_GROUP = { dbars: 'dbars', oi: 'oi', nlns: 'nlns', fpbs: 'fpbs' };
+let paneHits = [];
+let paneDrag = null;
+
+function drawPaneChrome(list, plotW) {
+  paneHits = [];
+  ctx.font = `11px ${PALETTE.mono}`;
+  ctx.textAlign = 'center';
+  for (const pane of list) {
+    // resize handle along the top edge
+    paneHits.push({ type: 'resize', id: pane.id, x: 0, y: pane.y - 3, w: plotW, h: 7 });
+    // controls, right-aligned inside the pane header
+    const icons = [
+      { type: 'close', glyph: '×' },
+      { type: 'settings', glyph: '⋯' },
+    ];
+    let ix = plotW - 14;
+    for (const ic of icons) {
+      const region = { type: ic.type, id: pane.id, x: ix - 8, y: pane.y + 2, w: 16, h: 14 };
+      paneHits.push(region);
+      const hot = S.paneHover && S.paneHover.type === ic.type && S.paneHover.id === pane.id;
+      ctx.fillStyle = hot ? PALETTE.ink : PALETTE.inkFaint;
+      ctx.fillText(ic.glyph, ix, pane.y + 12);
+      ix -= 18;
+    }
+  }
+  ctx.textAlign = 'left';
+}
+
+/* Navigation strip, bottom-right of the price pane - the control cluster Exocharts puts there.
+ * Icons are drawn as vector paths rather than glyphs so they stay crisp at any DPR and do not
+ * depend on a font shipping the right symbol. */
+let navHits = [];
+
+const NAV = [
+  { id: 'reset', key: 'Z', title: 'Reset scale + zoom (Z)' },
+  { id: 'auto', key: 'X', title: 'Auto price scale (X)' },
+  { id: 'lock', key: 'C', title: 'Lock to last bar (C)' },
+  { id: 'mode', key: 'V', title: 'Scroll mode: zoom / pan (V)' },
+  { id: 'zoomOut', key: '-', title: 'Zoom out' },
+  { id: 'zoomIn', key: '+', title: 'Zoom in' },
+];
+
+function navActive(id) {
+  if (id === 'auto') return !S.vp.manualScale;
+  if (id === 'lock') return S.vp.right == null;
+  if (id === 'mode') return cfg('grid.zoomToCursor');
+  return false;
+}
+
+function drawNavIcon(id, cx, cy, on) {
+  const c = on ? PALETTE.accent : S.navHover === id ? PALETTE.ink : PALETTE.inkFaint;
+  ctx.strokeStyle = c;
+  ctx.fillStyle = c;
+  ctx.lineWidth = 1.25;
+  ctx.beginPath();
+  if (id === 'reset') {
+    // collapse-to-fit: two arrows meeting a centre line
+    ctx.moveTo(cx - 5, cy - 5); ctx.lineTo(cx, cy - 1); ctx.lineTo(cx + 5, cy - 5);
+    ctx.moveTo(cx - 6, cy + 2); ctx.lineTo(cx + 6, cy + 2);
+    ctx.moveTo(cx - 5, cy + 6); ctx.lineTo(cx, cy + 2); ctx.lineTo(cx + 5, cy + 6);
+  } else if (id === 'auto') {
+    // vertical double arrow
+    ctx.moveTo(cx, cy - 6); ctx.lineTo(cx, cy + 6);
+    ctx.moveTo(cx - 3, cy - 3); ctx.lineTo(cx, cy - 6); ctx.lineTo(cx + 3, cy - 3);
+    ctx.moveTo(cx - 3, cy + 3); ctx.lineTo(cx, cy + 6); ctx.lineTo(cx + 3, cy + 3);
+  } else if (id === 'lock') {
+    // arrow into a wall: pin to the right edge
+    ctx.moveTo(cx - 6, cy); ctx.lineTo(cx + 3, cy);
+    ctx.moveTo(cx, cy - 3); ctx.lineTo(cx + 3, cy); ctx.lineTo(cx, cy + 3);
+    ctx.moveTo(cx + 6, cy - 6); ctx.lineTo(cx + 6, cy + 6);
+  } else if (id === 'mode') {
+    // R for rotation of scroll modes
+    ctx.moveTo(cx - 3, cy + 5); ctx.lineTo(cx - 3, cy - 5); ctx.lineTo(cx + 2, cy - 5);
+    ctx.lineTo(cx + 2, cy); ctx.lineTo(cx - 3, cy); ctx.lineTo(cx + 3, cy + 5);
+    ctx.moveTo(cx - 6, cy - 7); ctx.lineTo(cx + 6, cy - 7);
+  } else {
+    // magnifier, with + or -
+    ctx.arc(cx - 1, cy - 1, 4.5, 0, Math.PI * 2);
+    ctx.moveTo(cx + 2.4, cy + 2.4); ctx.lineTo(cx + 6, cy + 6);
+    ctx.moveTo(cx - 3.2, cy - 1); ctx.lineTo(cx + 1.2, cy - 1);
+    if (id === 'zoomIn') { ctx.moveTo(cx - 1, cy - 3.2); ctx.lineTo(cx - 1, cy + 1.2); }
+  }
+  ctx.stroke();
+}
+
+function drawNavStrip(plotW, priceBottom) {
+  navHits = [];
+  const size = 22;
+  const padR = 10;
+  const y = priceBottom - size - 8;
+  let x = plotW - padR - NAV.length * size;
+
+  ctx.fillStyle = PALETTE.panel;
+  ctx.globalAlpha = 0.82;
+  ctx.fillRect(x - 6, y - 4, NAV.length * size + 12, size + 8);
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = PALETTE.line;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x - 5.5, y - 3.5, NAV.length * size + 11, size + 7);
+
+  for (const n of NAV) {
+    navHits.push({ id: n.id, title: n.title, x, y, w: size, h: size });
+    if (S.navHover === n.id) {
+      ctx.fillStyle = PALETTE.panel2;
+      ctx.fillRect(x, y, size, size);
+    }
+    drawNavIcon(n.id, x + size / 2, y + size / 2, navActive(n.id));
+    x += size;
+  }
+}
+
+function navHitAt(x, y) {
+  for (const h of navHits) {
+    if (x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h) return h;
+  }
+  return null;
+}
+
+function navAction(id) {
+  if (id === 'reset') { S.autofit = true; S.vp.manualScale = false; loadBars(); return; }
+  if (id === 'auto') { S.vp.manualScale = false; }
+  else if (id === 'lock') { S.vp.right = null; }
+  else if (id === 'mode') {
+    setV(S.settings, 'grid.zoomToCursor', !cfg('grid.zoomToCursor'));
+    saveSettings(S.settings);
+  } else if (id === 'zoomIn') { zoom(S.vp, S.bars.length, 1 / 1.35, 1); }
+  else if (id === 'zoomOut') { zoom(S.vp, S.bars.length, 1.35, 1); }
+  draw();
+}
+
+function paneHitAt(x, y) {
+  // icons take precedence over the resize strip they sit inside
+  for (const h of paneHits) {
+    if (h.type !== 'resize' && x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h) return h;
+  }
+  for (const h of paneHits) {
+    if (h.type === 'resize' && x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h) return h;
+  }
+  return null;
+}
+
 function draw() {
   const dpr = Math.min(2, devicePixelRatio || 1);
   const W = cv.clientWidth;
@@ -351,6 +503,15 @@ function draw() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.fillStyle = PALETTE.bg;
   ctx.fillRect(0, 0, W, H);
+
+  frames++;
+  const nowMs = performance.now();
+  if (nowMs - lastFpsAt >= 1000) {
+    fps = Math.round((frames * 1000) / (nowMs - lastFpsAt));
+    frames = 0;
+    lastFpsAt = nowMs;
+    renderStatus({ fps, bars: S.bars.length || '--', lat: S.live ? 'live' : 'idle' }, chromeApi);
+  }
 
   const AXIS_W = axisWidth();
   const plotW = W - AXIS_W;
@@ -475,13 +636,17 @@ function draw() {
     minVol: cfg('va.minImbalanceVol'),
   };
 
-  const showClusters = cfg('chart.showMainChart') && cellH >= 0.7;
+  // below ~2.5px a cell is pigment, not information - drawing thousands of them costs frames
+  // and reads as mud. Distance view = clean candles; detail returns as you zoom in.
+  const showClusters = cfg('chart.showMainChart') && cellH >= 2.5 && bw >= 5;
   bars.forEach((b, k) => {
     const geom = { ...geomBase, x: k * bw + gap / 2, w: cw, cellH };
     let marks = null;
-    try { marks = IND.stackedImbalances(b, imbOpts); } catch { marks = null; }
-    if (!marks) marks = fallbackImbalance(b, imbOpts);
-    if (cfg('va.showVa')) geom.va = valueAreaOf(b);
+    if (showClusters) {
+      try { marks = IND.stackedImbalances(b, imbOpts); } catch { marks = null; }
+      if (!marks) marks = fallbackImbalance(b, imbOpts);
+      if (cfg('va.showVa')) geom.va = valueAreaOf(b);
+    }
 
     // order matters: clusters, then the candle, then POC, then text last so the numbers are
     // never occluded by the candle body drawn over them
@@ -493,7 +658,8 @@ function draw() {
       if (!dense) drawClusterText(ctx, b, geom, cc, marks);
       if (cfg('va.showStackedImbalances') && marks.stacks?.length) drawStacks(ctx, marks.stacks, b, geom);
     } else {
-      drawCandle(ctx, b, geom, cc);
+      // distance view: filled directional candles carry the structure without the cell noise
+      drawCandle(ctx, b, geom, { ...cc, candleMode: bw < 3 ? 'HL' : 'Color Candle' });
     }
   });
 
@@ -617,6 +783,9 @@ function draw() {
     ctx.setLineDash([]);
     ctx.globalAlpha = 1;
   }
+
+  drawPaneChrome(L.list, barsW);
+  drawNavStrip(barsW, L.price.h);
 
   /* ---- time axis ---- */
   ctx.strokeStyle = PALETTE.line;
@@ -746,6 +915,43 @@ function valueAreaOf(bar) {
 
 /* ------------------------------------------------------------------ chrome */
 
+/* Chrome host API: toggles and rail rows read and write the settings tree directly, so a control
+ * cannot drift out of sync with what the chart actually does. */
+const chromeApi = {
+  get: (path) => cfg(path),
+  toggle(path) {
+    setV(S.settings, path, !cfg(path));
+    saveSettings(S.settings);
+    api.apply();
+    paintChrome();
+  },
+  openSettings: (group) => openSettingsDialog(group, api),
+  action: (name) => api.action(name),
+  venues: () => {
+    const names = [...new Set(S.catalogue.map((c) => c.venue))];
+    return names.map((n) => ({ name: n, up: n === S.venue ? S.live || S.venue !== 'bybit' : true }));
+  },
+};
+
+let frames = 0;
+let fps = 0;
+let lastFpsAt = performance.now();
+
+function paintChrome() {
+  renderToggles($('toggles'), chromeApi);
+  renderRail($('rail'), chromeApi);
+  renderStatus({ fps: fps || '--', bars: S.bars.length || '--', lat: S.live ? 'live' : 'idle' }, chromeApi);
+  const vis = S.bars.length ? slice(S.vp, S.bars) : null;
+  renderStatusBar({
+    sbSession: `Session <b>${cfg('data.session')}</b>`,
+    sbVolume: `Volume <b>${vis && vis.bars.length ? short(vis.bars.reduce((a, b) => a + b.volume, 0)) : '--'}</b>`,
+    sbTrades: `Trades <b>${vis && vis.bars.length ? full(vis.bars.reduce((a, b) => a + b.trades, 0)) : '--'}</b>`,
+    sbRekt: `Bars <b>${vis ? vis.count : '--'}</b>`,
+    sbTz: 'UTC',
+    sbSource: S.srcLabel || '',
+  });
+}
+
 function chrome() {
   $('symBtn').textContent = S.symbol;
   $('venueBtn').textContent = `${S.venue}${S.market ? ' · ' + S.market : ''}`;
@@ -760,6 +966,7 @@ function chrome() {
   di.max = todayUtc();
   if (set) di.min = set.first;
   $('oiState').textContent = S.oiMeta ? `OI ${S.oiMeta.symbol} ${S.oiMeta.days}d` : 'no OI';
+  paintChrome();
   const now = $('nowBtn');
   if (now) now.classList.toggle('dim', S.date === todayUtc());
   const live = $('liveState');
@@ -950,6 +1157,27 @@ cv.addEventListener('pointerdown', (e) => {
     return;
   }
   closeMenus();
+
+  {
+    const r0 = cv.getBoundingClientRect();
+    const nav = navHitAt(e.clientX - r0.left, e.clientY - r0.top);
+    if (nav) { navAction(nav.id); return; }
+    const hit = paneHitAt(e.clientX - r0.left, e.clientY - r0.top);
+    if (hit) {
+      const group = PANE_GROUP[hit.id];
+      if (hit.type === 'close') {
+        setV(S.settings, `${group}.show`, false);
+        saveSettings(S.settings);
+        api.apply();
+      } else if (hit.type === 'settings') {
+        openSettingsDialog(group, api);
+      } else if (hit.type === 'resize' && group !== 'fpbs') {
+        paneDrag = { id: hit.id, group, y: e.clientY, h: cfg(`${group}.height`) };
+        cv.setPointerCapture(e.pointerId);
+      }
+      return;
+    }
+  }
   const r = cv.getBoundingClientRect();
   const x = e.clientX - r.left;
   if (x > cv.clientWidth - axisWidth()) {
@@ -964,6 +1192,13 @@ cv.addEventListener('pointerdown', (e) => {
 
 cv.addEventListener('pointermove', (e) => {
   if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (paneDrag) {
+    // dragging the divider DOWN shrinks the pane below it
+    const next = Math.max(30, Math.min(300, paneDrag.h - (e.clientY - paneDrag.y)));
+    setV(S.settings, `${paneDrag.group}.height`, Math.round(next));
+    schedule();
+    return;
+  }
   if (pinch && pointers.size === 2) {
     const [a, b] = [...pointers.values()];
     const dist = Math.hypot(a.x - b.x, a.y - b.y);
@@ -993,13 +1228,28 @@ cv.addEventListener('pointermove', (e) => {
   }
   if (drag) {
     const bw = barWidth(S.vp, cv.clientWidth - axisWidth(), S.bars.length);
-    const shift = Math.round((drag.x - e.clientX) / bw);
+    const shift = (drag.x - e.clientX) / bw;
     S.vp.right = drag.right + shift;
     clamp(S.vp, S.bars.length);
-    maybeLoadMore();
-    schedule();
+    schedule(); // history extension waits for pointerup so the gesture never hitches on a fetch
     return;
   }
+
+  const nav = navHitAt(x, y);
+  const nextNav = nav ? nav.id : null;
+  if (nextNav !== S.navHover) { S.navHover = nextNav; schedule(); }
+  if (nav) { cv.style.cursor = 'pointer'; cv.title = nav.title; return; }
+  cv.title = '';
+
+  const hit = paneHitAt(x, y);
+  const nextHover = hit && hit.type !== 'resize' ? { type: hit.type, id: hit.id } : null;
+  if ((nextHover?.type !== S.paneHover?.type) || (nextHover?.id !== S.paneHover?.id)) {
+    S.paneHover = nextHover;
+    schedule();
+  }
+  cv.style.cursor = hit
+    ? (hit.type === 'resize' ? 'ns-resize' : 'pointer')
+    : 'crosshair';
 
   const view = slice(S.vp, S.bars);
   const bw = barWidth(S.vp, cv.clientWidth - axisWidth(), S.bars.length);
@@ -1017,9 +1267,13 @@ cv.addEventListener('pointermove', (e) => {
 const endDrag = (e) => {
   if (e && pointers.has(e.pointerId)) pointers.delete(e.pointerId);
   if (pointers.size < 2) pinch = null;
+  const wasDragging = !!drag;
+  if (paneDrag) saveSettings(S.settings);
   drag = null;
   scaleDrag = null;
+  paneDrag = null;
   cv.style.cursor = 'crosshair';
+  if (wasDragging) maybeLoadMore();
 };
 cv.addEventListener('pointerup', endDrag);
 cv.addEventListener('pointercancel', endDrag);
@@ -1034,12 +1288,38 @@ cv.addEventListener('pointerleave', () => {
 cv.addEventListener('wheel', (e) => {
   e.preventDefault();
   const r = cv.getBoundingClientRect();
+  const x = e.clientX - r.left;
+  const y = e.clientY - r.top;
   const plotW = cv.clientWidth - axisWidth();
-  const anchor = cfg('grid.zoomToCursor') ? Math.max(0, Math.min(1, (e.clientX - r.left) / plotW)) : 1;
+
+  // shift+wheel pans, the way every desk tool does
+  if (e.shiftKey) {
+    pan(S.vp, S.bars.length, Math.sign(e.deltaY) * Math.max(1, Math.round(S.vp.count / 12)));
+    schedule();
+    return;
+  }
+
+  // wheel over the price axis zooms the PRICE scale around the cursor price
+  if (x > plotW) {
+    const span = S.vp.priceHi - S.vp.priceLo;
+    if (span > 0) {
+      const f = e.deltaY > 0 ? 1.12 : 1 / 1.12;
+      const frac = Math.max(0, Math.min(1, y / Math.max(1, cv.clientHeight * 0.66)));
+      const anchorPrice = S.vp.priceHi - frac * span;
+      S.vp.priceLo = anchorPrice - (anchorPrice - S.vp.priceLo) * f;
+      S.vp.priceHi = anchorPrice + (S.vp.priceHi - anchorPrice) * f;
+      S.vp.manualScale = true;
+      schedule();
+    }
+    return;
+  }
+
+  const anchor = cfg('grid.zoomToCursor') ? Math.max(0, Math.min(1, x / plotW)) : 1;
   const sens = cfg('grid.mouseZoomSensitivity') / 12;
   let out = e.deltaY > 0;
   if (cfg('grid.inverseScrollZoom')) out = !out;
-  zoom(S.vp, S.bars.length, out ? ZOOM.step ** sens : (1 / ZOOM.step) ** sens, anchor);
+  const step = 1.28; // per notch: decisive, not sticky
+  zoom(S.vp, S.bars.length, out ? step ** sens : (1 / step) ** sens, anchor);
   schedule();
 }, { passive: false });
 
@@ -1124,6 +1404,47 @@ const api = {
     else if (name === 'redownloadDay' || name === 'redownloadWeek') {
       alert('Re-download runs server side:\n\n  delete the day file under data/bars/<venue>/<symbol>/<grid>/\n' +
         '  then re-run  npm run backfill:range  for that date.');
+    } else if (name === 'symbol') {
+      $('symBtn').click();
+    } else if (name === 'now') {
+      $('nowBtn').click();
+    } else if (name === 'newTab') {
+      TABS.tabs.push({ ...activeTab(), name: '' });
+      TABS.active = TABS.tabs.length - 1;
+      saveTabs(TABS);
+      paintTabs();
+    } else if (name === 'closeTab') {
+      if (TABS.tabs.length > 1) {
+        TABS.tabs.splice(TABS.active, 1);
+        TABS.active = Math.max(0, TABS.active - 1);
+        saveTabs(TABS);
+        tabToState();
+        paintTabs();
+        loadBars();
+      }
+    } else if (name === 'resetWorkspace') {
+      localStorage.removeItem('orderflow.tabs.v2');
+      location.reload();
+    } else if (name === 'refreshCatalogue') {
+      loadCatalogue().then(() => alert(`${S.pairs.length} pairs available`));
+    } else if (name === 'shortcuts') {
+      alert([
+        'Z  reset zoom and scale',
+        'X  auto price scale',
+        'C  lock / unlock price scale',
+        'V  toggle zoom-to-cursor',
+        'arrows  pan one bar',
+        'Home / End  jump to oldest / newest',
+        'Ctrl+R  reload data',
+        '',
+        'wheel  zoom (over the price axis: scale price)',
+        'shift+wheel  pan',
+        'drag price axis  scale   |   double-click it  auto',
+        'drag a pane edge  resize   |   right-click  full menu',
+      ].join('\n'));
+    } else if (name === 'coverage') {
+      const lines = S.catalogue.map((c) => `${c.venue}:${c.symbol}  ${c.days}d  ${c.first} → ${c.last}`);
+      alert('Local data:\n\n' + lines.join('\n'));
     } else if (name === 'resetSettings') {
       localStorage.removeItem('orderflow.settings.v2');
       location.reload();
@@ -1310,6 +1631,8 @@ for (const pair of (new URLSearchParams(location.search).get('set') || '').split
 
 tabToState();
 paintTabs();
+wireMenuBar(chromeApi);
+paintChrome();
 /* A thrown error used to leave the chart on "loading" with no explanation, which is the worst
  * possible failure for a tool someone is trying to trust. Surface it where they are already
  * looking. */

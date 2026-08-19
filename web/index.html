@@ -9,6 +9,24 @@
 </head>
 <body>
 
+<!-- menu bar: same five menus, same order as the reference tool -->
+<nav class="menubar">
+  <button class="mi" data-menu="file">File</button>
+  <button class="mi" data-menu="settings">Settings</button>
+  <button class="mi" data-menu="data">Data</button>
+  <button class="mi" data-menu="help">Help</button>
+  <button class="mi" data-menu="workspaces">Workspaces</button>
+
+  <span class="spacer"></span>
+
+  <!-- connection + health readouts, right-aligned like the reference -->
+  <span class="conn" id="conn"></span>
+  <span class="stat-sep"></span>
+  <span class="stat" id="statFps">FPS <b>--</b></span>
+  <span class="stat" id="statBars">BARS <b>--</b></span>
+  <span class="stat" id="statLat">LAT <b>--</b></span>
+</nav>
+
 <nav class="tabs" id="tabs"></nav>
 
 <header class="bar">
@@ -26,11 +44,17 @@
     <button id="tickUp" class="ctl tiny" aria-label="increase tick">+</button>
   </span>
 
+  <button id="settingsBtn" class="ctl icon" title="Chart settings">&#9881;</button>
+
   <span class="div"></span>
 
   <button id="clusterBtn" class="ctl" title="Cluster type (click to cycle)">Delta Ladder Profile</button>
   <button id="textBtn" class="ctl" title="Cluster text (click to cycle)">Bid-Ask</button>
-  <button id="settingsBtn" class="ctl" title="Chart settings">Settings</button>
+
+  <span class="div"></span>
+
+  <!-- indicator toggles: click to show/hide, right-click for that indicator's settings -->
+  <span class="toggles" id="toggles"></span>
 
   <span class="div"></span>
 
@@ -45,12 +69,22 @@
 
 <div class="info" id="info"><span class="muted">loading…</span></div>
 
-<main>
-  <canvas id="chart"></canvas>
+<div class="stage">
+  <!-- left rail: plugin toggles, as vertical labels -->
+  <aside class="rail" id="rail"></aside>
+  <main><canvas id="chart"></canvas></main>
   <aside id="tape" class="tape" hidden></aside>
-</main>
+</div>
 
-<footer class="axis" id="axis"></footer>
+<footer class="statusbar">
+  <span class="sb" id="sbSession">Session</span>
+  <span class="sb" id="sbVolume">Volume</span>
+  <span class="sb" id="sbTrades">Trades</span>
+  <span class="sb" id="sbRekt">RektV</span>
+  <span class="sb" id="sbTz">UTC</span>
+  <span class="spacer"></span>
+  <span class="sb dim" id="sbSource"></span>
+</footer>
 
 <script type="module" src="/app.js"></script>
 </body>
