@@ -1333,6 +1333,25 @@ function draw() {
     ctx.fillRect(0, pane.y, plotW, pane.h);
   }
 
+  /* The vertical grid is drawn once, top to bottom, BEFORE the panes exist - so filling each pane
+     erased it there and the indicators lost their time gridlines. Put them back inside the panes
+     rather than reordering the whole frame: the background has to land under the pane's own
+     content either way. */
+  if (cfg('grid.showXGrid')) {
+    ctx.strokeStyle = PALETTE.grid;
+    ctx.lineWidth = 1;
+    for (const t of tt) {
+      const x = Math.round(cplW + t.index * bw) + 0.5;
+      if (x > cplW + barsW) continue;
+      for (const pane of L.list) {
+        ctx.beginPath();
+        ctx.moveTo(x, pane.y);
+        ctx.lineTo(x, pane.y + pane.h);
+        ctx.stroke();
+      }
+    }
+  }
+
   for (const pane of L.list) {
     const hot = S.paneHover && S.paneHover.type === 'resize' && S.paneHover.id === pane.id;
     const y = Math.round(pane.y);
