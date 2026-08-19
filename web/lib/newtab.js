@@ -26,6 +26,12 @@ let host = null;
 export function showNewTab(handlers) {
   hideNewTab();
   host = el('div', 'newtab');
+  /* Cover from the top of the STAGE, measured, not assumed. The stylesheet's 96px default was
+     written for one toolbar height; with the tab strip visible the stage starts lower and a
+     10px band of the tool rail peeked out above the blank page - a sliver of chart chrome on a
+     page whose whole point is that there is no chart yet. */
+  const stage = document.querySelector('.stage');
+  if (stage) host.style.top = Math.max(0, Math.round(stage.getBoundingClientRect().top)) + 'px';
   step1(handlers);
   document.body.appendChild(host);
 }
