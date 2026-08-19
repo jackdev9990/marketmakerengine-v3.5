@@ -35,6 +35,10 @@ tag, Z / X / C / V / arrows / Home / End shortcuts.
 settings dialogs, Data, Reload chart.
 
 **Settings** are generated from one tree, so no control can exist without a value behind it.
+Six tabs, mirroring the reference tool's own information architecture: Chart Settings, CPL, CPR,
+Big Trades, Auto-Markers and TPO. 764 fields across 50-odd panels; 27 of them are shown DISABLED
+with the reason printed on them, because a control that cannot work here is more honest visible
+and explained than hidden.
 Your real values from your install are in there and annotated: imbalance 250, VA 68, minStack 3,
 POC border width 1. `#settings/va` deep-links straight to a panel.
 
@@ -71,17 +75,56 @@ labelled as such.
 
 ## Known gaps, honestly
 
-- **TPO** works but is off by default — turn it on in TPO settings.
+- **TPO** is off by default — turn it on in TPO settings. When it is on, all twelve panels work:
+  blocks and letters with five colour modes and volume fading, session split, value area, time and
+  volume POC rays, single prints, buy and sell tails, poor highs and lows, initial balance, an
+  inline volume profile with a delta overlay, and two statistics strips.
 - **Coinbase** has no bulk archive anywhere, so it is forward-only. The venue module is written.
-- **DOM and tape** need a live feed, which is not wired yet.
+- **The tape is live**; the **DOM is not**. The live feed subscribes to trades only, so CPR's Live
+  DOM rows are shown disabled with that reason on them. Wiring a Bybit order book would light them
+  up and is the single biggest remaining gap in the CPR tab.
+- **Big trades are archive-backed for history and live for today.** `/api/bigtrades` streams a
+  venue's own daily trade archive once per symbol-day and caches every print over $50k, so raising
+  the on-screen filter never re-reads. Coinbase has no archive, so history is Bybit and Binance.
 - **Trading execution** is not in scope.
 - Bybit's own OI and liquidation history cannot be backfilled at all — those must be recorded
   forward from the day the VPS starts.
 
+## The four tabs the settings work rebuilt
+
+**TPO** — twelve panels, driven by a real market-profile model: tPOC and vPOC as separate objects,
+tails as single prints running from an extreme, poor highs as flat multi-TPO edges, rotation factor
+per period, and MP statistics with fifteen block types.
+
+**Auto-Markers** — six period panels, developing and previous day, week and month. Nine levels each
+(open, high, low, close, VWAP, EQ, POC, VAH, VAL), each with its own line and label colour, each
+period pair with its own tick rounding. Labels dodge each other rather than overprinting.
+
+**Big Trades** — three renderers over two different objects. A LIMIT print is one large fill against
+a resting order: someone was waiting. A MARKET print is consecutive same-side fills merged into the
+aggressive order that caused them. On BTCUSD 2026-08-17 the largest single fill was $612k and the
+largest actual market order was $5.8M across 388 fills, which is the whole reason both exist. The
+third renderer is the live tape as a flow beside the forming bar.
+
+**CPR** — the period profile in its own column, over visible range, session, day, week or month.
+
 ## No dead controls, enforced
 
 `npm run audit:settings` fails the build if any settings field is never read by any code path. It
-found 34 of 110 dead on its first run. It is zero now. The four trade filters cannot act on
+found 34 of 110 dead on its first run. It is zero now, across 764.
+
+It works two ways, because two kinds of field need two kinds of proof. Fields read as a literal
+path are found by scanning source. Fields read through a COMPUTED path - which is how the six
+marker panels and the two statistics strips are written - cannot be. So the audit runs the config
+builders against a recording accessor, twice, with every boolean off and then on, and asserts every
+field was touched. That proves the value reached a draw call, not that its name appears somewhere.
+
+`npm run verify:panels` goes further and drives the renderers themselves: 320 TPO paths across
+every colour mode, letter mode and session split, 109 marker paths, 116 big-trade and CPR paths.
+A path fails if it throws AND if it draws nothing, because to a user those are the same bug.
+
+`node tools/render-panels.mjs <dir>` rasterizes all four tabs against real server data with no
+browser, which is how two bugs were found that no counting test would have caught. The four trade filters cannot act on
 precomputed bars — they change how bars are aggregated — so they are shown **disabled with that
 explanation** rather than left silently inert.
 

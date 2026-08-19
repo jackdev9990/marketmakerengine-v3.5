@@ -389,6 +389,17 @@
   .win-grip { display: none; }
   .win-btn:not(.win-close) { display: none; }
   .set-nav { flex: 0 0 128px; }
-  .set-navitem { height: 30px; }
+  /* Panel names in the rebuilt tabs are the reference tool's own - "Initial Balance, Stats",
+     "Poor High, Poor Low" - and they do not fit a 128px nav on one line. Wrapping to two lines
+     keeps the whole name readable; truncating it would leave two panels reading "Poor High, P…". */
+  .set-navitem {
+    height: auto;
+    min-height: 30px;
+    padding: 5px 8px 5px 4px;
+    align-items: flex-start;
+    white-space: normal;
+    line-height: 1.25;
+  }
+  .set-star { margin-top: 1px; }
   .set-page .fld { min-height: 36px; }
 }
