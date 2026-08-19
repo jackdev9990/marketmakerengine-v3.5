@@ -139,3 +139,57 @@ kbd {
 /* Wrong input is shown as wrong rather than silently ignored - a hex field that quietly does
    nothing when you mistype is worse than one that rejects you. */
 .hex.bad { border-color: var(--sell); color: var(--sell-hi); }
+
+/* ------------------------------------------------------------ period picker */
+
+/* The visual language here is TradingView's, deliberately: generous row height, quiet hover, the
+   selection carried by a filled row rather than an outline, hierarchy from spacing and weight
+   rather than borders. Clean-but-native means the idiom comes from that school while every colour
+   still resolves through our own tokens - so the picker changes with the theme like everything
+   else, instead of arriving as a pasted-in panel. */
+
+.pp-root { display: flex; flex-direction: column; height: 100%; padding: 8px 10px 10px; }
+.pp-split { display: flex; gap: 14px; flex: 1; min-height: 0; }
+.pp-col { display: flex; flex-direction: column; gap: 1px; overflow-y: auto; min-width: 128px; flex: 1; }
+
+/* column captions: small caps, faint, spaced - a label, not a control */
+.pp-head {
+  color: var(--ink-faint);
+  font-size: var(--t-xs);
+  letter-spacing: .09em;
+  padding: 8px 10px 5px;
+}
+
+.pp-item {
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  color: var(--ink-dim);
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  padding: 7px 10px;
+  cursor: pointer;
+  transition: background-color .08s linear, color .08s linear;
+}
+.pp-item:hover { background: var(--panel-2); color: var(--ink); }
+.pp-item.on { background: var(--sel); color: var(--ink); font-weight: 600; }
+
+/* the free-form threshold entry sits under the presets, styled as one of them until focused */
+.pp-custom {
+  margin: 6px 10px 2px;
+  font: var(--t-sm) var(--mono);
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 6px 8px;
+}
+.pp-custom:focus { border-color: var(--focus); outline: none; }
+
+.pp-note {
+  color: var(--ink-faint);
+  font-size: var(--t-xs);
+  line-height: 1.5;
+  padding: 8px 10px;
+}
