@@ -2108,6 +2108,22 @@ function draw() {
      It goes LAST. Drawn with the overlays it was painted over by everything that comes
      after - the last-price line, the marker boxes, the alert lines - and the whole point of the
      chip behind each row is that the row stays readable whatever is under it. */
+  /* A feed that has stopped says so, in the one place nothing else uses and everything can see.
+     Drawn last, in the sell colour, because a stale ladder read as live is the single most
+     expensive thing this application could do to someone. */
+  const stale = staleFeeds();
+  if (stale.length) {
+    const label = `NOT LIVE - ${stale.join(', ')}`;
+    ctx.font = `11px ${fontStack(cfg('chart.font'))}`;
+    ctx.textAlign = 'right';
+    const w = ctx.measureText(label).width + 14;
+    ctx.fillStyle = PALETTE.sell;
+    ctx.fillRect(barsW - w - 6, 6, w, 18);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(label, barsW - 13, 19);
+    ctx.textAlign = 'left';
+  }
+
   drawLegend(ctx, cplW);
 
   Alerts.render(ctx, toolGeom, PALETTE, fontStack(cfg('chart.font')));
@@ -3084,6 +3100,20 @@ addEventListener('keydown', (e) => {
 
 addEventListener('resize', schedule);
 if (typeof ResizeObserver !== 'undefined') new ResizeObserver(schedule).observe(cv);
+
+/* The staleness badge needs a clock of its own.
+ *
+ * It is drawn during a frame, and frames happen when something changes - so a feed going silent
+ * schedules nothing, and the warning about silence would only ever appear if some UNRELATED event
+ * happened to repaint. The check that a stream has stopped cannot itself depend on that stream. */
+let lastStale = '';
+setInterval(() => {
+  const now = staleFeeds().join('|');
+  if (now !== lastStale) {
+    lastStale = now;
+    schedule();
+  }
+}, 2000);
 
 // while following now, roll the window when UTC crosses midnight rather than silently going stale
 setInterval(() => {

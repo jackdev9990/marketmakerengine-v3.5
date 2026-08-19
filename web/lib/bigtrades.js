@@ -12,7 +12,7 @@
  * currently on screen, which is what keeps a quiet hour readable and a violent one honest.
  */
 
-import { PALETTE, short } from './draw.js';
+import { PALETTE, short, markerPath } from './draw.js';
 import { withAlpha } from './tpo-render.js';
 
 /** Radius from notional. Area-proportional, clamped between the min radius and the hard cap. */
@@ -22,25 +22,11 @@ function radiusOf(usd, maxUsd, cfg) {
   return Math.max(cfg.minRadius, Math.min(cfg.hardCap, r));
 }
 
-function shapePath(ctx, shape, x, y, r) {
-  ctx.beginPath();
-  if (shape === 'Square') {
-    ctx.rect(x - r, y - r, r * 2, r * 2);
-  } else if (shape === 'Diamond') {
-    ctx.moveTo(x, y - r);
-    ctx.lineTo(x + r, y);
-    ctx.lineTo(x, y + r);
-    ctx.lineTo(x - r, y);
-    ctx.closePath();
-  } else if (shape === 'Triangle') {
-    ctx.moveTo(x, y - r);
-    ctx.lineTo(x + r, y + r);
-    ctx.lineTo(x - r, y + r);
-    ctx.closePath();
-  } else {
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-  }
-}
+/* One builder, shared with the liquidation markers - see draw.js. The local copy sized every
+ * shape from the radius at face value, so a square reached into its corners at r*1.41 and covered
+ * a third more area than the circle it replaced: switching shape made every print look bigger,
+ * which on a chart whose entire message is size is not a cosmetic difference. */
+const shapePath = (ctx, shape, x, y, r) => markerPath(ctx, shape, x, y, r);
 
 /**
  * @param {{t:number,p:number,usd:number,side:string,n?:number}[]} trades

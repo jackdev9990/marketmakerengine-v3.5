@@ -1002,3 +1002,45 @@ export function drawTpo(ctx, model, geom, cfg) {
     ctx.stroke();
   }
 }
+
+/* ------------------------------------------------------------ marker shapes */
+
+/**
+ * The outline for a bubble marker, in draw.js so the two places that draw bubbles - liquidations
+ * and big trades - cannot drift apart on what a Diamond is.
+ *
+ * Every shape is sized to the same AREA as the circle of the given radius, which is the part worth
+ * being careful about: drawn at face value a square reaches r*1.41 into its corners and covers
+ * four r-squared against the circle's three and a bit, so switching shape made every print look
+ * bigger. Size is the whole message of a bubble chart; a marker that grows because someone
+ * preferred squares is a marker that lies.
+ *
+ * `dir` orients the triangle: +1 points down, -1 points up. It is how the liquidation markers say
+ * which side was forced without relying on colour, on a chart already spending green and red on
+ * four other things. Omit it and the triangle points down.
+ *
+ * Calls beginPath itself, so the caller can fill and stroke the same path.
+ */
+export function markerPath(ctx, shape, x, y, r, dir = 1) {
+  ctx.beginPath();
+  if (shape === 'Square') {
+    const h = r * 0.8862;              // sqrt(pi)/2: equal area to the circle
+    ctx.rect(x - h, y - h, h * 2, h * 2);
+  } else if (shape === 'Diamond') {
+    const d = r * 1.2533;              // sqrt(pi/2)
+    ctx.moveTo(x, y - d);
+    ctx.lineTo(x + d, y);
+    ctx.lineTo(x, y + d);
+    ctx.lineTo(x - d, y);
+    ctx.closePath();
+  } else if (shape === 'Triangle') {
+    const d = r * 1.5552;              // equilateral, equal area: sqrt(4*pi/(3*sqrt(3)))
+    const k = dir >= 0 ? 1 : -1;
+    ctx.moveTo(x, y + d * k);
+    ctx.lineTo(x + d * 0.866, y - d * 0.5 * k);
+    ctx.lineTo(x - d * 0.866, y - d * 0.5 * k);
+    ctx.closePath();
+  } else {
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+  }
+}

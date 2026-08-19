@@ -13,7 +13,7 @@
  * print look forty times a $50k one and everything between them look identical.
  */
 
-import { PALETTE, short, full } from './draw.js';
+import { PALETTE, short, full, markerPath } from './draw.js';
 import { withAlpha } from './tpo-render.js';
 
 /**
@@ -21,6 +21,7 @@ import { withAlpha } from './tpo-render.js';
  * @param {object} geom  { yOf, xOfTime, barsW, clipTop, clipBottom }
  * @param {object} cfg   flattened rekt settings
  */
+
 export function drawRekt(ctx, list, geom, cfg) {
   if (!cfg.show || !list || !list.length) return;
 
@@ -48,10 +49,14 @@ export function drawRekt(ctx, list, geom, cfg) {
     const long = r.side === 'long';
     const colour = long ? cfg.longColor : cfg.shortColor;
 
-    ctx.fillStyle = withAlpha(colour, 0.28);
+    ctx.fillStyle = withAlpha(colour, (cfg.fillOpacity ?? 28) / 100);
     ctx.beginPath();
-    ctx.arc(r.x, r.y, radius, 0, Math.PI * 2);
+    // longs get forced DOWN and shorts get forced UP, so the triangle points that way
+    markerPath(ctx, cfg.shape, r.x, r.y, radius, long ? 1 : -1);
     ctx.fill();
+    /* The outline is solid whatever the fill is set to. At zero opacity a shape with no stroke is
+       not a subtle marker, it is a missing one - and the fill control exists so these can sit
+       behind the clusters, not so they can be turned off by accident. */
     ctx.strokeStyle = withAlpha(colour, 0.95);
     ctx.lineWidth = 1;
     ctx.stroke();
@@ -88,6 +93,8 @@ export function buildRektConfig(cfg, font) {
     font,
     show: cfg('rekt.show'),
     mapToLastPrice: cfg('rekt.mapToLastPrice'),
+    shape: cfg('rekt.shape'),
+    fillOpacity: cfg('rekt.fillOpacity'),
     autoSize: cfg('rekt.circleAutoSize'),
     maxRadius: cfg('rekt.maxCircleRadius'),
     maxRadiusUsd: cfg('rekt.maxRadiusUsd'),

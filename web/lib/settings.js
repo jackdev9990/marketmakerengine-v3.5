@@ -413,6 +413,11 @@ export function defaults() {
           'Live only - Bybit publishes no liquidation archive, so the history is whatever this ' +
           'server has recorded since it started.'),
         mapToLastPrice: bool('Map Rekt to factual last price', true),
+        shape: pick('Marker shape', 'Circle', ['Circle', 'Square', 'Diamond', 'Triangle'],
+          'Triangle points the way the position was forced: down for longs being liquidated, up '
+          + 'for shorts. The others carry the side in colour alone.'),
+        fillOpacity: num('Fill opacity', 28, 0, 100, 1,
+          'The outline stays solid at every value, so a marker never disappears entirely.'),
         circleAutoSize: bool('Circle auto-size', true),
         maxCircleRadius: num('Max. circle radius', 25, 4, 120, 1),
         maxRadiusUsd: num('Fixed scale: notional at max radius (USD)', 5000000, 1000, 1e9, 1000,
