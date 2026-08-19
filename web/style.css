@@ -815,3 +815,17 @@ input.txt:focus { border-color: #4a4a52; outline: none; }
 .tabs-show[hidden] { display: none; }
 
 body.panel { position: relative; }
+
+/* ------------------------------------------------- TV-style quick timeframes */
+
+.tf-quick { display: inline-flex; gap: 1px; flex: 0 0 auto; }
+.tfq { padding: 0 7px; min-width: 30px; justify-content: center; font-variant-numeric: tabular-nums; }
+/* the active period is a quiet pill, not a coloured underline - the TV grammar, our palette */
+.tfq.on { background: var(--sel); color: var(--ink); }
+.tf-caret { padding: 0 5px; color: var(--ink-faint); }
+.tf-caret:hover { color: var(--ink); }
+
+@media (max-width: 900px) {
+  /* the quick row is a luxury; on a narrow panel the caret carries the whole job */
+  .tf-quick { display: none; }
+}

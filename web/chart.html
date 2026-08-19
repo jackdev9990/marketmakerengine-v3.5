@@ -33,7 +33,10 @@
 
   <span class="div"></span>
 
-  <button id="tfBtn" class="ctl" title="Timeframe">15m</button>
+  <!-- favourite timeframes inline, TV-style: one click switches; the caret opens the full
+       period picker with the non-time bar types -->
+  <span class="tf-quick" id="tfQuick"></span>
+  <button id="tfBtn" class="ctl tf-caret" title="All periods and bar types">&#9662;</button>
 
   <span class="stepper">
     <span class="cap">Tick &times;</span>
@@ -62,6 +65,7 @@
 
   <input id="dateInput" type="date" class="ctl date">
   <button id="nowBtn" class="ctl" title="Jump to now and resume the live tape">Now</button>
+  <button id="replayBtn" class="ctl" title="Replay from the visible left edge">&#8630; Replay</button>
 
   <span class="spacer"></span>
 </header>

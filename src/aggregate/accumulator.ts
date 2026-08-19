@@ -26,6 +26,11 @@ interface BarState {
   openPrice: number;
   closeTs: number;
   closePrice: number;
+  pathRun: number;
+  pathMax: number;
+  pathMin: number;
+  pathOrdered: boolean;
+  pathLastTs: number;
 }
 
 export class FootprintAccumulator {
@@ -59,6 +64,12 @@ export class FootprintAccumulator {
         openPrice: t.price,
         closeTs: t.ts,
         closePrice: t.price,
+        // the cumulative-delta path: valid only while trades arrive in time order
+        pathRun: 0,
+        pathMax: 0,
+        pathMin: 0,
+        pathOrdered: true,
+        pathLastTs: -Infinity,
       };
       this.bars.set(barTime, bar);
     }
@@ -81,6 +92,21 @@ export class FootprintAccumulator {
     cell.delta = cell.askVol - cell.bidVol;
     cell.trades++;
     bar.trades++;
+
+    /* The delta path needs SEQUENCE, and this accumulator is deliberately order-independent
+       because the Bybit dumps are not reliably chronological. So the path is tracked while the
+       stream stays in order and abandoned for the bar the moment it is not - an absent number is
+       honest, a path computed over shuffled trades is a lie with decimals. */
+    if (bar.pathOrdered) {
+      if (t.ts >= bar.pathLastTs) {
+        bar.pathLastTs = t.ts;
+        bar.pathRun += t.side === 'buy' ? t.size : -t.size;
+        if (bar.pathRun > bar.pathMax) bar.pathMax = bar.pathRun;
+        if (bar.pathRun < bar.pathMin) bar.pathMin = bar.pathRun;
+      } else {
+        bar.pathOrdered = false;
+      }
+    }
 
     if (t.price > bar.high) bar.high = t.price;
     if (t.price < bar.low) bar.low = t.price;

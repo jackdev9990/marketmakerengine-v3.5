@@ -1924,9 +1924,12 @@ function chrome() {
   $('venueBtn').textContent = `${S.venue}${S.market ? ' · ' + S.market : ''}`;
   /* When a non-time bar type is running, the timeframe is not what decides a bar - saying "15m"
    * there would be a lie. Show the type and its threshold instead. */
+  paintTfQuick();
+  /* The caret stays a caret. When a NON-TIME type runs, nothing in the quick row is lit, so the
+   * caret carries the state as text - a tooltip alone would make the mode invisible. */
   $('tfBtn').textContent = cfg('chart.barType') === 'Time'
-    ? cfg('chart.timeframe')
-    : `${cfg('chart.barType')} ${S.barParam || cfg('chart.barParam') || 'auto'}`;
+    ? '▾'
+    : `${cfg('chart.barType')} ${S.barParam || cfg('chart.barParam') || 'auto'} ▾`;
   /* Show the multiplier, and put the resulting row height on the tooltip. When the stored grid
    * cannot deliver the requested row the readout shows what is really being drawn, not what was
    * asked for - a label that lies about the aggregate is worse than a coarse chart. */
@@ -2929,29 +2932,49 @@ function defaultTickFor(base) {
 }
 $('venueBtn').addEventListener('click', () => $('symBtn').click());
 
-$('tfBtn').addEventListener('click', (e) => {
-  const m = document.createElement('div');
-  m.className = 'ctxmenu compact';
-  for (const t of TIMEFRAMES) {
-    const it = document.createElement('div');
-    const on = t.label === cfg('chart.timeframe');
-    it.className = 'ctx-item';
-    it.innerHTML = `<span class="tick">${on ? '&#10003;' : ''}</span><span>${t.label}</span>`;
-    it.addEventListener('click', () => {
-      setV(S.settings, 'chart.timeframe', t.label);
+$('tfBtn').addEventListener('click', () => api.action('period'));
+
+/* The favourite timeframes, inline. Fixed set rather than user-curated for now: these six cover
+ * what footprint traders actually run, and a curation UI is not worth its weight until someone
+ * asks for a seventh. */
+const TF_QUICK = ['1m', '5m', '15m', '1h', '4h', '1d'];
+
+function paintTfQuick() {
+  const host = $('tfQuick');
+  if (!host) return;
+  host.innerHTML = '';
+  const isTime = cfg('chart.barType') === 'Time';
+  for (const label of TF_QUICK) {
+    const b = document.createElement('button');
+    b.className = 'ctl tfq' + (isTime && cfg('chart.timeframe') === label ? ' on' : '');
+    b.textContent = label;
+    b.addEventListener('click', () => {
+      // picking a timeframe IS picking time bars; leaving a range mode on would ignore the click
+      setV(S.settings, 'chart.barType', 'Time');
+      setV(S.settings, 'chart.timeframe', label);
       saveSettings(S.settings);
-      m.remove();
       S.autofit = true;
       loadBars();
+      paintTfQuick();
     });
-    m.appendChild(it);
+    host.appendChild(b);
   }
-  document.body.appendChild(m);
-  const r = e.currentTarget.getBoundingClientRect();
-  m.style.left = r.left + 'px';
-  m.style.top = r.bottom + 4 + 'px';
-  setTimeout(() => document.addEventListener('click', () => m.remove(), { once: true }), 0);
-});
+}
+paintTfQuick();
+
+if ($('replayBtn')) {
+  $('replayBtn').addEventListener('click', () => {
+    if (Replay.isOn()) api.action('replayExit');
+    else {
+      // from the toolbar there is no clicked bar: start at the visible left edge, since the point
+      // of pressing Replay cold is to watch the window you are looking at happen again
+      const view = slice(S.vp, S.bars);
+      Replay.start(Math.max(1, view.from + 1), () => { chrome(); schedule(); });
+      S.autofit = true;
+      schedule();
+    }
+  });
+}
 
 /* 1-2-5 ladder across decades: ... 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50 ... */
 /* Tick is a MULTIPLIER of the instrument's own price increment, not a price.

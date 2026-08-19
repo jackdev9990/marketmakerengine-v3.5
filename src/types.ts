@@ -38,6 +38,12 @@ export interface FootprintBar {
   trades: number;
   poc: number;            // price level with the most volume (Point of Control)
   cvdClose: number;       // running cumulative volume delta at this bar's close
+  /** Extremes of the bar's cumulative-delta PATH - how far buyers and sellers got inside the bar,
+   *  not just where it ended. Present only where trades arrived in time order (the live tape, the
+   *  APEP import); a shuffled archive dump cannot yield an honest path, so these stay absent
+   *  rather than plausible-and-wrong. */
+  deltaMax?: number;
+  deltaMin?: number;
 }
 
 /** App configuration. Footprint params are PLACEHOLDERS until read 1:1 from Exocharts. */
