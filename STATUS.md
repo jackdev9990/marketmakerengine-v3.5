@@ -73,6 +73,21 @@ long/short ratios, which is what Net Longs / Net Shorts uses. The OI pane resolv
 the chart's own symbol and names it; Bybit publishes no OI archive, so it is Binance's OI and
 labelled as such.
 
+## Support tickets
+
+Help > Send feedback, or the button at the right of the status bar. Two fields (how to reach you,
+what happened), one Send. `POST /api/feedback` appends the ticket to `data/tickets/tickets.ndjson`
+FIRST - the file is the system of record - then forwards it if configured:
+
+| env | effect |
+|---|---|
+| `FEEDBACK_TO` + `RESEND_API_KEY` | one email per ticket via Resend (`FEEDBACK_FROM` optional) |
+| `FEEDBACK_TG_BOT_TOKEN` + `FEEDBACK_TG_CHAT_ID` | one Telegram message per ticket |
+
+`npm run tickets` lists them newest first; `npm run tickets -- --id <id>` prints one in full with
+its context (build, chart, viewport, panel title, UA). Five accepted tickets per address per ten
+minutes; validation failures do not count.
+
 ## Known gaps, honestly
 
 - **TPO** is off by default — turn it on in TPO settings. When it is on, all twelve panels work:

@@ -158,7 +158,7 @@ export function openFeedback(getContext) {
     body: root,
     foot,
     w: 440,
-    h: 400,
+    h: 372,
     resizable: false,
   });
   setTimeout(() => contact.focus(), 0);

@@ -925,12 +925,14 @@ body.panel { position: relative; }
    control has that a token cannot express. Scoped to the flag so no other theme is touched. */
 [data-chrome-native] .ctl,
 [data-chrome-native] input,
+[data-chrome-native] textarea,
 [data-chrome-native] select,
 [data-chrome-native] button {
   border-radius: 0;
 }
 /* Win32 fields are inset: a dark line on the top and left, light on the bottom and right. */
 [data-chrome-native] input:not([type=checkbox]):not([type=range]),
+[data-chrome-native] textarea,
 [data-chrome-native] .field {
   background: var(--panel);
   border: 1px solid var(--line);
