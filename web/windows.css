@@ -48,7 +48,7 @@
   cursor: default;
 }
 
-.win.focused .win-head { background: #232327; }
+.win.focused .win-head { background: var(--panel-3); }
 
 .win-title {
   font-family: var(--ui-display);
@@ -76,7 +76,7 @@
   cursor: pointer;
   transition: background .09s linear, color .09s linear;
 }
-.win-btn:hover { background: #242429; color: var(--ink); }
+.win-btn:hover { background: var(--panel-3); color: var(--ink); }
 .win-close:hover { background: var(--sell); color: #fff; }
 
 .win-body {
@@ -165,7 +165,7 @@
   display: flex;
   flex-direction: column;
   padding: 5px 0;
-  background: #121214;
+  background: var(--bg);
   border-right: 1px solid var(--line);
   overflow-y: auto;
 }
@@ -222,7 +222,7 @@
   border-bottom: 1px solid var(--line);
   font-size: var(--t-sm);
   color: var(--ink-faint);
-  background: #121214;
+  background: var(--bg);
 }
 .set-crumb i { font-style: normal; color: var(--ink-faint); }
 .set-crumb b { color: var(--ink); font-weight: 600; }
@@ -269,7 +269,7 @@
   gap: 12px;
   min-height: 30px;
   padding: 3px 0;
-  border-bottom: 1px solid #1e1e22;
+  border-bottom: 1px solid var(--line);
 }
 .set-page .fld:last-child { border-bottom: 0; }
 .set-page .fld-label {
@@ -455,7 +455,7 @@
   font: var(--t-sm) var(--mono);
   cursor: pointer;
 }
-.ws-icon:hover { background: #262630; color: var(--ink); }
+.ws-icon:hover { background: var(--line); color: var(--ink); }
 .ws-icon:last-child:hover { background: var(--sell); color: #fff; }
 
 /* ------------------------------------------- floating toolbar on a drawing */
@@ -469,7 +469,7 @@
   align-items: center;
   gap: 1px;
   padding: 3px;
-  background: #17171a;
+  background: var(--panel-2);
   border: 1px solid var(--line-2);
   border-radius: var(--r);
   box-shadow: 0 1px 2px rgba(0, 0, 0, .55), 0 6px 18px rgba(0, 0, 0, .45);
@@ -491,7 +491,7 @@
   font: var(--t-sm) var(--mono);
   cursor: pointer;
 }
-.dw-btn:hover { background: #24242a; color: var(--ink); }
+.dw-btn:hover { background: var(--panel-3); color: var(--ink); }
 .dw-btn.on { background: var(--sel); color: var(--ink); }
 .dw-del:hover { background: var(--sell); color: #fff; }
 .dw-wide { min-width: 54px; }
@@ -512,7 +512,7 @@
   position: fixed;
   z-index: 56;
   padding: 5px;
-  background: #17171a;
+  background: var(--panel-2);
   border: 1px solid var(--line-2);
   border-radius: var(--r-surface);
   box-shadow: 0 1px 2px rgba(0, 0, 0, .55), 0 6px 18px rgba(0, 0, 0, .45);
@@ -548,7 +548,7 @@
   text-align: left;
   cursor: pointer;
 }
-.dw-wrow:hover, .dw-mrow:hover { background: #24242a; }
+.dw-wrow:hover, .dw-mrow:hover { background: var(--panel-3); }
 .dw-wrow.on { background: var(--sel); }
 .dw-wrow i { width: 40px; background: currentColor; border-radius: 1px; }
 .dw-mrow .tick { width: 11px; color: var(--ink); }
@@ -563,7 +563,7 @@
   height: 22px;
   border: 1px solid var(--line);
   border-radius: var(--r);
-  background: #0c0c0e;
+  background: var(--bg);
   cursor: pointer;
 }
 .dw-width.on { border-color: #4a4a52; background: var(--sel); }
@@ -580,7 +580,7 @@
 
 .kb-sec {
   padding: 11px 12px 8px;
-  background: #141416;
+  background: var(--panel-2);
   border: 1px solid var(--line);
   border-radius: var(--r);
 }
@@ -601,7 +601,7 @@ kbd {
   display: inline-block;
   min-width: 20px;
   padding: 2px 6px;
-  background: #1e1e22;
+  background: var(--panel-3);
   border: 1px solid #2f2f36;
   border-bottom-width: 2px;
   border-radius: 3px;
@@ -623,7 +623,7 @@ kbd {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  background: #121214;
+  background: var(--bg);
   border-right: 1px solid var(--line);
 }
 .ip-search { margin: 10px 11px; }
@@ -753,7 +753,7 @@ kbd {
   width: 100%;
   margin: 0 0 14px;
   padding: 11px 12px 9px;
-  background: #141416;
+  background: var(--panel-2);
   border: 1px solid var(--line);
   border-radius: var(--r);
 }
@@ -802,7 +802,7 @@ kbd {
   display: inline-block;
   min-width: 20px;
   padding: 2px 6px;
-  background: #1e1e22;
+  background: var(--panel-3);
   border: 1px solid #2f2f36;
   border-bottom-width: 2px;
   border-radius: 3px;
@@ -986,7 +986,7 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
   opacity: 0;
 }
 .im-row:hover .im-gear { opacity: 1; }
-.im-gear:hover { background: #262630; color: var(--ink); }
+.im-gear:hover { background: var(--line); color: var(--ink); }
 
 /* ------------------------------------------------------------ period picker */
 
@@ -1045,7 +1045,7 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
   padding: 0 7px;
   border: 1px solid var(--line);
   border-radius: var(--r);
-  background: #0c0c0e;
+  background: var(--bg);
   color: var(--ink);
   font: var(--t-sm) var(--mono);
   text-transform: lowercase;
@@ -1057,7 +1057,7 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
   position: fixed;
   z-index: 70;
   padding: 7px;
-  background: #17171a;
+  background: var(--panel-2);
   border: 1px solid var(--line-2);
   border-radius: var(--r-surface);
   box-shadow: 0 1px 2px rgba(0,0,0,.55), 0 8px 22px rgba(0,0,0,.45);
@@ -1086,3 +1086,47 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
   cursor: pointer;
 }
 .cf-native { width: 22px; height: 18px; padding: 0; border: 1px solid var(--line-2); border-radius: 3px; background: none; cursor: pointer; }
+
+/* ------------------------------------------------------- native (Win32) windows
+   A Win32 tool window is a HARD OBJECT: a 1px border, a solid title bar, square buttons, and no
+   soft edge anywhere. Drop shadows, easing and translucency are what make a window look like it
+   belongs to a web page rather than to the desktop, so under the native chrome they all go. */
+[data-chrome-native] .win,
+[data-chrome-native] .menu,
+[data-chrome-native] .ctx,
+[data-chrome-native] .pop {
+  box-shadow: none;
+  border: 1px solid var(--line);
+  border-radius: 0;
+}
+/* The focused window's title bar takes the system accent with white text - the single strongest
+   signal in the whole Win32 language for "this is the window you are typing into". */
+[data-chrome-native] .win-head { background: var(--panel-2); border-radius: 0; }
+[data-chrome-native] .win.focused .win-head { background: var(--sel); }
+[data-chrome-native] .win.focused .win-title { color: #fff; }
+[data-chrome-native] .win-head button { border-radius: 0; }
+[data-chrome-native] .win.focused .win-head button { color: #fff; }
+[data-chrome-native] .win.focused .win-head button:hover { background: rgba(255, 255, 255, .22); }
+
+/* Nothing eases. A native control changes state on the frame it is clicked. */
+[data-chrome-native] * { transition: none !important; }
+
+/* Menus: square, hard-bordered, and the highlight is a solid accent bar across the full row. */
+[data-chrome-native] .ctx-item:hover,
+[data-chrome-native] .ctx-item.sel {
+  background: var(--sel);
+  color: #fff;
+  border-radius: 0;
+}
+
+/* Win32 scrollbars are square, chunky, and always visible - they are part of the frame, not an
+   overlay that fades in. */
+[data-chrome-native] ::-webkit-scrollbar { width: 16px; height: 16px; }
+[data-chrome-native] ::-webkit-scrollbar-track { background: var(--panel-2); }
+[data-chrome-native] ::-webkit-scrollbar-thumb {
+  background: var(--line);
+  border: 1px solid var(--panel-2);
+  border-radius: 0;
+}
+[data-chrome-native] ::-webkit-scrollbar-thumb:hover { background: var(--ink-faint); }
+[data-chrome-native] ::-webkit-scrollbar-corner { background: var(--panel-2); }

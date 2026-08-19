@@ -82,13 +82,13 @@ input {
 }
 :focus { outline: none; }
 :focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
-::selection { background: #33333a; }
+::selection { background: var(--sel); }
 
 /* thin, quiet scrollbars instead of the OS defaults */
 * { scrollbar-width: thin; scrollbar-color: #26303e transparent; }
 *::-webkit-scrollbar { width: 8px; height: 8px; }
-*::-webkit-scrollbar-thumb { background: #26303e; border-radius: 4px; }
-*::-webkit-scrollbar-thumb:hover { background: #32404f; }
+*::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 4px; }
+*::-webkit-scrollbar-thumb:hover { background: var(--ink-faint); }
 *::-webkit-scrollbar-track { background: transparent; }
 
 * { box-sizing: border-box; }
@@ -264,7 +264,7 @@ input[type="number"] {
 .rail button.on {
   color: var(--ink);
   background: var(--sel);
-  border-left-color: #6d6d75;
+  border-left-color: var(--line-2);
 }
 
 /* Drawing tools sit above the plugin toggles; the rule keeps two different kinds of control from
@@ -280,7 +280,7 @@ input[type="number"] {
 .rail button.tool.on {
   color: var(--ink);
   background: var(--sel);
-  border-left-color: #6d6d75;
+  border-left-color: var(--line-2);
 }
 .rail-sep {
   height: 1px;
@@ -298,7 +298,7 @@ input[type="number"] {
   align-items: center;
   gap: 10px;
   padding: 4px 8px;
-  background: #1b1b1e;
+  background: var(--panel-2);
   border: 1px solid var(--line-2);
   border-radius: var(--r);
   box-shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 6px 18px rgba(0, 0, 0, .4);
@@ -327,7 +327,7 @@ input[type="number"] {
   cursor: pointer;
 }
 .toggles button:hover { color: var(--ink-dim); background: var(--panel-2); }
-.toggles button.on { color: var(--ink); border-bottom-color: #6d6d75; }
+.toggles button.on { color: var(--ink); border-bottom-color: var(--line-2); }
 
 /* ------------------------------------------------------------- status bar */
 
@@ -403,7 +403,7 @@ input[type="number"] {
   right: 0;
   top: 0;
   height: 1px;
-  background: #3b3b42;
+  background: var(--line-2);
 }
 .tab-label { overflow: hidden; text-overflow: ellipsis; max-width: 190px; }
 .tab-x { color: var(--ink-faint); font-size: var(--t-md); line-height: 1; }
@@ -440,7 +440,7 @@ input[type="number"] {
   flex: 0 0 auto;
 }
 .ctl:hover { color: var(--ink); background: var(--panel-2); }
-.ctl:active { background: #1b2431; }
+.ctl:active { background: var(--panel-3); }
 .ctl.strong {
   font-family: var(--ui-display);
   letter-spacing: -.01em;
@@ -499,7 +499,7 @@ input[type="number"] {
   outline: none;
 }
 .val:hover { background: var(--panel-2); }
-.val:focus { background: #0c0c0e; color: var(--ink); }
+.val:focus { background: var(--bg); color: var(--ink); }
 /* the native number spinners duplicate the +/- buttons either side of this */
 .val::-webkit-outer-spin-button,
 .val::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
@@ -575,7 +575,7 @@ main canvas { width: 100%; }
 }
 .tape-row.buy { color: var(--buy-hi); }
 .tape-row.sell { color: var(--sell-hi); }
-.tape-row.big { background: #26262b; font-weight: 600; }
+.tape-row.big { background: var(--panel-3); font-weight: 600; }
 .tape-row .t { color: var(--ink-faint); }
 canvas { display: block; height: 100%; touch-action: none; cursor: crosshair; }
 
@@ -621,14 +621,15 @@ canvas { display: block; height: 100%; touch-action: none; cursor: crosshair; }
   color: var(--ink);
   font-size: var(--t-md);
 }
-.ctx-item:hover { background: #24242a; }
+/* a token, not a literal: a hardcoded dark bar is a black stripe on any light theme */
+.ctx-item:hover { background: var(--panel-3); }
 .ctx-item.danger { color: var(--sell-hi); }
 .ctx-item .tick { width: 11px; color: var(--ink); flex: 0 0 auto; font-size: var(--t-sm); }
 .ctx-label { flex: 1 1 auto; }
 .ctx-arrow { color: var(--ink-faint); margin-left: 14px; font-size: var(--t-md); }
 /* A keyboard accelerator is right-aligned and quiet: it is a reminder, not a second label. */
 .ctx-accel { color: var(--ink-faint); margin-left: 20px; font-family: var(--mono); font-size: var(--t-xs); }
-.ctx-item.has-sub.open { background: #24242a; }
+.ctx-item.has-sub.open { background: var(--panel-3); }
 .ctx-item.has-sub.open .ctx-arrow { color: var(--ink); }
 
 /* Amber marks an entry that DOES something rather than sets something: nothing checks back to
@@ -659,7 +660,7 @@ canvas { display: block; height: 100%; touch-action: none; cursor: crosshair; }
   align-items: center;
   gap: 6px 12px;
   padding: 6px 0;
-  border-bottom: 1px solid #1e1e22;
+  border-bottom: 1px solid var(--line);
 }
 .fld:last-child { border-bottom: 0; }
 .fld-disabled .fld-label { color: var(--ink-faint); }
@@ -671,14 +672,14 @@ canvas { display: block; height: 100%; touch-action: none; cursor: crosshair; }
   font: inherit;
   font-size: var(--t-sm);
   color: var(--ink);
-  background: #0c0c0e;
+  background: var(--bg);
   border: 1px solid var(--line);
   border-radius: var(--r);
   padding: 3px 6px;
   height: 24px;
 }
 .fld-input:hover { border-color: var(--line-2); }
-.fld-input:focus { border-color: #4a4a52; }
+.fld-input:focus { border-color: var(--line-2); }
 input[type="checkbox"].fld-input {
   width: 15px;
   height: 15px;
@@ -693,7 +694,7 @@ select.fld-input { min-width: 154px; cursor: pointer; }
 input.txt {
   font: var(--t-sm) var(--mono);
   color: var(--ink);
-  background: #0c0c0e;
+  background: var(--bg);
   border: 1px solid var(--line);
   border-radius: var(--r);
   padding: 3px 6px;
@@ -701,21 +702,21 @@ input.txt {
   width: 92px;
 }
 input.txt:hover { border-color: var(--line-2); }
-input.txt:focus { border-color: #4a4a52; outline: none; }
+input.txt:focus { border-color: var(--line-2); outline: none; }
 
 .rowpick { display: flex; flex-wrap: wrap; gap: 3px; justify-content: flex-end; }
 .chip {
   font: inherit;
   font-size: var(--t-sm);
   color: var(--ink-dim);
-  background: #0c0c0e;
+  background: var(--bg);
   border: 1px solid var(--line);
   border-radius: var(--r);
   padding: 2px 8px;
   cursor: pointer;
 }
 .chip:hover { color: var(--ink); border-color: var(--line-2); }
-.chip.on { color: var(--ink); background: var(--sel); border-color: #4a4a52; }
+.chip.on { color: var(--ink); background: var(--sel); border-color: var(--line-2); }
 
 .btn {
   font: inherit;
@@ -746,7 +747,7 @@ input.txt:focus { border-color: #4a4a52; outline: none; }
   font-size: var(--t-md);
   padding: 6px 9px;
   color: var(--ink);
-  background: #0c0c0e;
+  background: var(--bg);
   border: 1px solid var(--line);
   border-radius: var(--r);
 }
@@ -809,7 +810,7 @@ input.txt:focus { border-color: #4a4a52; outline: none; }
   width: 24px;
   border: 0;
   border-left: 1px solid var(--line);
-  background: #090d12;
+  background: var(--bg);
   color: var(--ink-faint);
   font-size: 8px;
   cursor: pointer;
@@ -827,7 +828,7 @@ input.txt:focus { border-color: #4a4a52; outline: none; }
   height: 11px;
   border: 0;
   border-bottom-left-radius: var(--r);
-  background: #090d12;
+  background: var(--bg);
   color: var(--ink-faint);
   font-size: 7px;
   line-height: 1;

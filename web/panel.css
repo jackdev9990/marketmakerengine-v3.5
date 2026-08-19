@@ -112,7 +112,7 @@ body.shell > .statusbar { flex: 0 0 auto; }
 }
 .sh-div-col::after { inset: 0 -3px; }
 .sh-div-row:hover,
-.sh-div-col:hover { background: #3a3a42; }
+.sh-div-col:hover { background: var(--line-2); }
 
 /* ------------------------------------------------------------------ panel */
 
