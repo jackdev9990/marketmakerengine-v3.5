@@ -115,6 +115,10 @@ const ICONS = {
   fib: 'M2 3h12M2 6h12M2 9.5h12M2 13h12',
   measure: 'M2 11l12 0M2 11V7M14 11V7M6.5 4.5h3M8 4.5v6.5',
   text: 'M3 3h10M8 3v10M6 13h4',
+  linreg: 'M2 12L14 4M2 9.4L14 1.4M2 14.6L14 6.6',
+  vwap: 'M1.5 4.5l3.5 8 3-5 3 4 3.5-8',
+  position: 'M2.5 3.5h11v4h-11zM2.5 8.5h11v4h-11zM2 8h12',
+  brush: 'M3 13c2-1 1-3 3-4.5S9 6 11 4M11 4l2-2 1 1-2 2z',
 };
 
 function icon(name) {

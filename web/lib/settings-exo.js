@@ -665,6 +665,49 @@ function cprGroups() {
   };
 }
 
+/* ====================================================================== CPL */
+
+/**
+ * CPL - the composite profile on the left.
+ *
+ * The mirror of the CPR, and pointed at a different question. The CPR watches what is happening
+ * now; the CPL is where a FINISHED period gets parked so you can trade against it - yesterday's
+ * profile, last week's, the one from the day the range broke. `periodsBack` is 1 by default for
+ * exactly that reason: 1 is the period BEFORE this one.
+ */
+function cplGroup() {
+  return {
+    cpl: {
+      title: 'CPL (composite profile left)',
+      fields: {
+        show: bool('Show CPL', false),
+        period: pick('CPL period', 'Day', ['Visible range', 'Day', 'Week', 'Month'], 'OWNER: Day'),
+        periodsBack: num('Periods back', 1, 0, 60, 1,
+          '0 is the period in progress; 1 is the one before it, which is the usual reference.'),
+        width: num('Indicator width', 90, 20, 400, 5),
+        textType: pick('Text type', 'None', CPR_TEXT_TYPES),
+        shortNumbers: bool('Short numbers', true),
+        color: color('Profile colour', C.vwap),
+        colorDeltaPos: color('Delta + colour', C.buy),
+        colorDeltaNeg: color('Delta - colour', C.sell),
+        textColor: color('Text colour', C.ink),
+        pocFill: bool('POC fill', true),
+        pocBorder: bool('POC border', false),
+        pocColor: color('POC colour', '#fff978'),
+        rawPoc: bool('Use Raw POC', false),
+        showVa: bool('Show VA', true),
+        vaLine: bool('VA lines', true),
+        vaLineColor: color('VA line colour', C.va),
+        outsideVaOpacity: num('Outside VA opacity %', 55, 1, 100, 1),
+        vaPerc: num('VA %', 68, 1, 100, 1),
+        showOhlcCandle: bool('Show period OHLC candle', false),
+        showEdgeLine: bool('Show edge line', true),
+        removeClusterMargin: bool('Remove row margin', false),
+      },
+    },
+  };
+}
+
 /* ============================================================== APPEARANCE */
 
 /**
@@ -690,7 +733,7 @@ function appearanceGroup() {
 
 /** Everything this half owns, ready to spread into the settings tree. */
 export function exoGroups() {
-  return { ...tpoGroups(), ...markerGroups(), ...bigTradeGroups(), ...cprGroups(), ...appearanceGroup() };
+  return { ...tpoGroups(), ...markerGroups(), ...bigTradeGroups(), ...cprGroups(), ...cplGroup(), ...appearanceGroup() };
 }
 
 /* ============================================================ dialog layout */
@@ -734,6 +777,35 @@ export const EXO_TABS = [
 ];
 
 export const EXO_PAGES = {
+  cpl: [
+    { id: 'cplData', label: 'CPL Data Source', star: true, rows: [
+      { infoSource: true },
+      { note: 'The CPL reads the same bars as the chart. Its PERIOD is independent - that is the point of it.' },
+      'cpl.show',
+      'cpl.period',
+      'cpl.periodsBack',
+    ] },
+    { id: 'cplSettings', label: 'CPL Settings', rows: [
+      'cpl.width',
+      'cpl.textType',
+      'cpl.shortNumbers',
+      { row: ['cpl.color', 'cpl.colorDeltaPos', 'cpl.colorDeltaNeg'], label: 'Color: Volume, Delta +/-' },
+      'cpl.textColor',
+      'cpl.showEdgeLine',
+      'cpl.removeClusterMargin',
+      'cpl.showOhlcCandle',
+    ] },
+    { id: 'cplVaPoc', label: 'VA, POC', rows: [
+      { row: ['cpl.pocFill', 'cpl.pocColor'], label: 'POC fill' },
+      'cpl.pocBorder',
+      'cpl.rawPoc',
+      'cpl.showVa',
+      { row: ['cpl.vaLine', 'cpl.vaLineColor'], label: 'VA lines' },
+      'cpl.outsideVaOpacity',
+      'cpl.vaPerc',
+    ] },
+  ],
+
   tpo: [
     { id: 'tpoSettings', label: 'TPO Settings', rows: [
       { path: 'tpo.show', label: 'Enable TPO (Time Price Opportunity)' },

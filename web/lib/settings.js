@@ -252,11 +252,8 @@ export function defaults() {
         flipSide: bool('Flip side', false),
         source: pick('Source', 'Traded volume', ['Traded volume'],
           'Live DOM arrives with the order-book feed'),
-        domRangeTicks: dis('DOM range (ticks per row)', false, 'Waiting on the order-book feed'),
-        domAccumulate: dis('Accumulate DOM', false, 'Waiting on the order-book feed'),
-        cplUseChartDataSource: dis('Use data source settings from chart', true, 'CPL (left composite profile) is not built yet'),
-        cplPeriod: dis('CPL period', false, 'CPL (left composite profile) is not built yet'),
-        cplPeriodsBack: dis('CPL periods back', false, 'CPL (left composite profile) is not built yet'),
+        /* The DOM and CPL controls moved to their own groups when those features were built -
+           see the cpl* and cprSettings* groups. */
       },
     },
 

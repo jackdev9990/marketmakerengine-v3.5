@@ -199,20 +199,6 @@ export const PAGES = {
     ] },
   ],
 
-  cpl: [
-    { id: 'cplData', label: 'CPL Data Source', star: true, rows: [
-      'profile.cplUseChartDataSource',
-      'data.filterSmallTrades',
-      'data.filterLargeTrades',
-      'data.syntheticVolume',
-    ] },
-    { id: 'cplSession', label: 'CPL Session', star: true, rows: ['profile.cplPeriod', 'profile.cplPeriodsBack'] },
-    { id: 'cplSettings', label: 'CPL Settings', rows: [
-      'profile.flipSide', 'profile.mode', 'profile.widthPct', 'profile.showValues',
-    ] },
-    { id: 'cplVaPoc', label: 'VA, POC', rows: ['profile.showPoc', 'profile.showVaRays', 'va.vaPerc'] },
-  ],
-
   /* CPR, Big Trades, Auto-Markers and TPO are declared in settings-exo.js alongside their own
      fields - 32 panels, 390 rows - so this file and that one could be written at the same time. */
   ...EXO_PAGES,
@@ -227,7 +213,7 @@ export const GROUP_TO_PAGE = {
   oi: ['chart', 'aggr'],
   nlns: ['chart', 'aggr'],
   vwap: ['chart', 'chart'],
-  profile: ['cpl', 'cplSettings'],
+  profile: ['cpr', 'cprSettings'],
   tpo: ['tpo', 'tpoSettings'],
   markers: ['markers', 'mrkSettings'],
   grid: ['chart', 'axis'],

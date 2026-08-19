@@ -25,11 +25,28 @@ export function createViewport(defaults = {}) {
   };
 }
 
-/** Index range currently on screen, clamped to the data. */
+/* How far PAST the newest bar the view may be scrolled, as a fraction of the visible count.
+ *
+ * Without this the newest bar is welded to the right edge and the chart cannot be centred: there
+ * is nowhere to push price to, so the thing feels locked even though panning "works". Every real
+ * charting tool lets the last bar be dragged left into empty space, because that empty space is
+ * where you look when you are asking what happens next. */
+export const OVERSCROLL = 0.5;
+
+/**
+ * Index range currently on screen.
+ *
+ * `right` may sit beyond the last bar; `to` is then clamped to the data while `count` is not, so
+ * the missing bars simply leave blank space at the right edge. Nothing downstream has to know:
+ * the slice is shorter, and bars are still drawn from x=0 at one bar-width apart.
+ */
 export function range(vp, total) {
   const count = Math.max(1, Math.min(Math.round(vp.count), total));
-  const right = vp.right == null ? total - 1 : Math.max(count - 1, Math.min(vp.right, total - 1));
-  return { from: right - count + 1, to: right, count };
+  const maxRight = total - 1 + Math.floor(count * OVERSCROLL);
+  const right = vp.right == null
+    ? total - 1
+    : Math.max(count - 1, Math.min(Math.round(vp.right), maxRight));
+  return { from: Math.max(0, right - count + 1), to: Math.min(total - 1, right), count };
 }
 
 export function slice(vp, bars) {
@@ -74,10 +91,14 @@ export function clamp(vp, total) {
   if (!total) return;
   const count = Math.max(1, Math.min(Math.round(vp.count), total));
   if (vp.right != null) {
-    vp.right = Math.max(count - 1, Math.min(vp.right, total - 1));
+    const maxRight = total - 1 + Math.floor(count * OVERSCROLL);
+    vp.right = Math.max(count - 1, Math.min(vp.right, maxRight));
     // Re-pin to the live edge only once genuinely there. The old half-bar tolerance meant a small
     // rightward nudge near the edge snapped to live and stopped tracking the drag.
-    if (vp.right >= total - 1 - 0.02) vp.right = null;
+    /* Re-pin to live only when sitting exactly AT the newest bar, never when scrolled past it.
+     * A wider tolerance here is what previously made the chart snap back the moment it was pushed
+     * right, which reads as the view being locked. */
+    if (Math.abs(vp.right - (total - 1)) <= 0.02) vp.right = null;
   }
 }
 

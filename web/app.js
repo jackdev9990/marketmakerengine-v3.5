@@ -607,9 +607,13 @@ function drawNavIcon(id, cx, cy, on) {
 function drawNavStrip(plotW, priceBottom) {
   navHits = [];
   const size = 22;
-  const padR = 10;
-  const y = priceBottom - size - 8;
-  let x = plotW - padR - NAV.length * size;
+  /* Bottom LEFT, where the reference puts it. The right-hand side of the price pane is the one
+   * place the eye is always parked - the last bar, the price axis, the live edge - so a control
+   * cluster there sits on top of the thing being watched. */
+  const size2 = size;
+  const y = priceBottom - size2 - 8;
+  let x = 10;
+  void plotW;
 
   ctx.fillStyle = PALETTE.panel;
   ctx.globalAlpha = 0.82;
@@ -707,18 +711,22 @@ function draw() {
   const cprW = cfg('cprSettings.show') && CPR.drawCpr
     ? Math.min(Math.round(plotW * 0.4), cfg('cprDisplay.width'))
     : 0;
+  /* CPL takes its column off the LEFT, so the bars start after it. */
+  const cplW = cfg('cpl.show') && CPR.drawCpr
+    ? Math.min(Math.round(plotW * 0.35), cfg('cpl.width'))
+    : 0;
   /* Breathing room after the newest bar while the chart is pinned to the live edge, so the forming
    * candle is not welded to the price axis. Taken off the bar area rather than the plot, which
    * keeps the axis and every overlay in place. */
   const atLiveEdge = S.vp.right == null || S.vp.right >= S.bars.length - 1.001;
   const edgePad = atLiveEdge ? Math.min(cfg('chart.lastCandlePaddingRight'), plotW * 0.4) : 0;
-  const barsW = plotW - profW - cprW - edgePad;
+  const barsW = plotW - profW - cprW - cplW - edgePad;
   const bw = barWidth(S.vp, barsW, S.bars.length);
   const gap = bw > 6 ? Math.min(6, bw * 0.16) : 0;
   const cw = Math.max(1, bw - gap);
   const tick = cfg('chart.tickSize');
   const yOf = (p) => L.price.h - ((p - S.vp.priceLo) / (S.vp.priceHi - S.vp.priceLo)) * L.price.h;
-  const barX = (i) => i * bw + bw / 2;
+  const barX = (i) => cplW + i * bw + bw / 2;
   /* Place a timestamp on the x axis: find its bar, then interpolate inside it. Trades land
      between bar boundaries, and rounding them to the bar centre would stack every print of a
      minute into one column. */
@@ -736,7 +744,7 @@ function draw() {
       else hi = m - 1;
     }
     const frac = Math.max(0, Math.min(1, (ms - bars[lo].timeStart) / tfMs));
-    return lo * bw + frac * bw;
+    return cplW + lo * bw + frac * bw;
   };
   const geomBase = { plotW, barsW, yOf, barX, barW: bw, tick, clipTop: 0, clipBottom: L.price.h, xOfTime };
 
@@ -838,11 +846,20 @@ function draw() {
     } catch { /* never let an indicator take the chart down */ }
   }
 
+  /* ---- CPL: a finished period, parked on the left to trade against ---- */
+  if (cplW > 0) {
+    try {
+      const lcfg = CPR.buildCplConfig(cfg, fontStack(cfg('chart.font')));
+      const prof = CPR.cplProfile(bars, lcfg, sessionOffsetMs() / 3_600_000);
+      if (prof) CPR.drawCpr(ctx, prof, { ...geomBase, gutterX: 0, gutterW: cplW }, lcfg);
+    } catch { /* an indicator column must never take the chart down */ }
+  }
+
   /* ---- CPR: the period profile, or the live book, in its own column ---- */
   if (cprW > 0) {
     try {
       const ccfg = CPR.buildCprConfig(cfg, fontStack(cfg('chart.font')));
-      const cgeom = { ...geomBase, gutterX: barsW + profW, gutterW: cprW };
+      const cgeom = { ...geomBase, gutterX: cplW + barsW + profW, gutterW: cprW };
       if (ccfg.period === 'Live DOM') {
         // no book yet - a connecting feed shows the traded profile rather than an empty column
         if (S.book) CPR.drawDom(ctx, S.book, cgeom, ccfg);
@@ -928,7 +945,7 @@ function draw() {
   // and reads as mud. Distance view = clean candles; detail returns as you zoom in.
   const showClusters = cfg('chart.showMainChart') && cellH >= 2.5 && bw >= 5;
   bars.forEach((b, k) => {
-    const geom = { ...geomBase, x: k * bw + gap / 2, w: cw, cellH };
+    const geom = { ...geomBase, x: cplW + k * bw + gap / 2, w: cw, cellH };
     let marks = null;
     if (showClusters) {
       try { marks = IND.stackedImbalances(b, imbOpts); } catch { marks = null; }

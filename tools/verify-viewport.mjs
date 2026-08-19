@@ -1,0 +1,87 @@
+/* Viewport: panning, zooming and the right-hand overscroll.
+ *
+ * "I cannot move to the right, it is like locked" was a real defect: the newest bar was welded to
+ * the right edge, so there was nowhere to push price to and the chart could never be centred.
+ * These cases pin the behaviour that fixes it.
+ *
+ *   node tools/verify-viewport.mjs
+ */
+import { createViewport, range, pan, clamp, zoom, OVERSCROLL } from '../web/lib/viewport.js';
+
+let failed = 0;
+const check = (name, cond, detail) => {
+  if (!cond) failed++;
+  console.log(`${cond ? '  ok  ' : ' FAIL '}${name}${cond || !detail ? '' : `\n        ${detail}`}`);
+};
+
+const TOTAL = 500;
+const fresh = (count = 50) => {
+  const vp = createViewport({ count });
+  vp.count = count;
+  return vp;
+};
+
+// pinned to live by default
+let vp = fresh();
+let r = range(vp, TOTAL);
+check('a fresh viewport ends on the newest bar', r.to === TOTAL - 1);
+
+// panning LEFT walks back through history
+vp = fresh();
+pan(vp, TOTAL, -10);
+r = range(vp, TOTAL);
+check('panning left moves the window back', r.to === TOTAL - 11, `to = ${r.to}`);
+
+// panning RIGHT past the end must leave blank space, not refuse
+vp = fresh();
+pan(vp, TOTAL, 20);
+r = range(vp, TOTAL);
+check('panning right past the newest bar is allowed', vp.right !== null && vp.right > TOTAL - 1,
+  `vp.right = ${vp.right}`);
+check('the slice still stops at the last real bar', r.to === TOTAL - 1, `to = ${r.to}`);
+check('the window is short by the overscrolled amount, leaving blank space',
+  r.to - r.from + 1 < r.count, `${r.to - r.from + 1} bars in a window of ${r.count}`);
+
+// the limit is proportional to the zoom, so it is half a screen at any zoom level
+vp = fresh(50);
+pan(vp, TOTAL, 9999);
+check('overscroll is capped at half a screen', vp.right === TOTAL - 1 + Math.floor(50 * OVERSCROLL),
+  `vp.right = ${vp.right}`);
+
+// sub-bar drags must accumulate rather than being rounded away
+vp = fresh();
+pan(vp, TOTAL, -0.3);
+pan(vp, TOTAL, -0.3);
+pan(vp, TOTAL, -0.3);
+check('three sub-bar pans add up to a whole bar', Math.abs(vp.right - (TOTAL - 1 - 0.9)) < 1e-9,
+  `vp.right = ${vp.right}`);
+
+// returning exactly to the edge re-pins to live
+vp = fresh();
+pan(vp, TOTAL, -5);
+pan(vp, TOTAL, 5);
+check('returning exactly to the newest bar re-pins to live', vp.right === null, `vp.right = ${vp.right}`);
+
+// but stopping just short does NOT re-pin
+vp = fresh();
+pan(vp, TOTAL, -5);
+pan(vp, TOTAL, 4);
+check('stopping short of the edge stays unpinned', vp.right !== null);
+
+// zoom keeps the window inside the data
+vp = fresh();
+zoom(vp, TOTAL, 0.5, 1);
+r = range(vp, TOTAL);
+check('zooming in keeps from >= 0', r.from >= 0, `from = ${r.from}`);
+check('zooming in keeps to <= last', r.to <= TOTAL - 1, `to = ${r.to}`);
+
+// a viewport pointing beyond a SHRUNK dataset must recover rather than render nothing
+vp = fresh();
+pan(vp, TOTAL, -400);
+clamp(vp, 60);
+r = range(vp, 60);
+check('clamping to a smaller dataset yields a valid window',
+  r.from >= 0 && r.to <= 59 && r.to >= r.from, `from ${r.from} to ${r.to}`);
+
+console.log(`\n${failed ? failed + ' FAILING' : 'all viewport checks pass'}`);
+process.exitCode = failed ? 1 : 0;

@@ -324,8 +324,13 @@ export function drawDom(ctx, book, geom, cfg) {
       g.addColorStop(1, withAlpha(to, cfg.domTipGradient ? 0.15 : 0.55));
       paint = g;
     }
-    ctx.fillStyle = paint;
-    ctx.fillRect(x, yTop + (cfg.removeClusterMargin ? 0 : 0.5), w, Math.max(1, h - (cfg.removeClusterMargin ? 0 : 1)));
+    /* Hairlines, not blocks. Measured off the reference's own DOM column: one 1px row per book
+       level with a 1px gap, flat fill, right-anchored. Rendering them as tall filled blocks with
+       a gradient is what turns a book into a bar chart - the whole point of a DOM is that you can
+       see a hundred levels at once and watch one of them thicken. */
+    const rowH = cfg.removeClusterMargin ? h : Math.max(1, h - 1);
+    ctx.fillStyle = h <= 3 ? from : paint;
+    ctx.fillRect(x, yTop + (cfg.removeClusterMargin ? 0 : 0.5), w, rowH);
 
     if (cfg.textType !== 'None' && h >= 8) {
       ctx.font = `${Math.max(7, Math.min(10, h - 2))}px ${font}`;
@@ -356,4 +361,98 @@ export function drawDom(ctx, book, geom, cfg) {
     ctx.stroke();
     ctx.setLineDash([]);
   }
+}
+
+/* ------------------------------------------------------------------- CPL */
+
+/**
+ * CPL - the composite profile on the LEFT.
+ *
+ * Same engine as the CPR, opposite anchor, and a different question. The CPR is usually pointed at
+ * what is happening now - the live book, or the session in progress. The CPL is where you park a
+ * FINISHED period to trade against: yesterday's profile, last week's, the one from the day the
+ * range broke. Hence `periodsBack`: 1 is the period before this one, not this one.
+ *
+ * It draws in the left gutter with the same grammar as the CPR so the two read as a pair.
+ */
+export function cplBars(bars, period, periodsBack, sessionOffsetHours = 0) {
+  if (!bars.length) return [];
+  if (period === 'Visible range') return bars;
+  const off = sessionOffsetHours * 3_600_000;
+  const keyOf = (ts) => {
+    const d = new Date(ts - off);
+    if (period === 'Week') {
+      const day = (d.getUTCDay() + 6) % 7;
+      return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - day);
+    }
+    if (period === 'Month') return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1);
+    return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+  };
+  const keys = [...new Set(bars.map((b) => keyOf(b.timeStart)))].sort((a, b) => a - b);
+  const want = keys[Math.max(0, keys.length - 1 - Math.max(0, periodsBack))];
+  if (want === undefined) return [];
+  return bars.filter((b) => keyOf(b.timeStart) === want);
+}
+
+/** Build the CPL profile. Returns null when the requested period is not in the loaded window. */
+export function cplProfile(bars, cfg, sessionOffsetHours = 0) {
+  const set = cplBars(bars, cfg.period, cfg.periodsBack, sessionOffsetHours);
+  if (!set.length) return null;
+  const p = volumeProfile(set, { valueAreaPct: cfg.vaPerc / 100 });
+  if (cfg.rawPoc) {
+    let best = p.rows[0];
+    for (const r of p.rows) if (r.total > best.total) best = r;
+    p.poc = best.price;
+  }
+  p.ohlc = {
+    open: set[0].open,
+    close: set[set.length - 1].close,
+    high: Math.max(...set.map((b) => b.high)),
+    low: Math.min(...set.map((b) => b.low)),
+  };
+  p.barCount = set.length;
+  p.periodStart = set[0].timeStart;
+  return p;
+}
+
+export function buildCplConfig(cfg, font) {
+  return {
+    font,
+    show: cfg('cpl.show'),
+    period: cfg('cpl.period'),
+    periodsBack: cfg('cpl.periodsBack'),
+    width: cfg('cpl.width'),
+    textType: cfg('cpl.textType'),
+    domShortNumbers: cfg('cpl.shortNumbers'),
+    colorVolume: cfg('cpl.color'),
+    colorDeltaPos: cfg('cpl.colorDeltaPos'),
+    colorDeltaNeg: cfg('cpl.colorDeltaNeg'),
+    filterTextColor: true,
+    textColorVolume: cfg('cpl.textColor'),
+    textColorDeltaPos: cfg('cpl.colorDeltaPos'),
+    textColorDeltaNeg: cfg('cpl.colorDeltaNeg'),
+    pocFill: cfg('cpl.pocFill'),
+    pocBorder: cfg('cpl.pocBorder'),
+    pocBorderColor: cfg('cpl.pocColor'),
+    pocBorderWidth: 1,
+    rawPoc: cfg('cpl.rawPoc'),
+    showVa: cfg('cpl.showVa'),
+    vaLine: cfg('cpl.vaLine'),
+    vaLineColor: cfg('cpl.vaLineColor'),
+    outsideVaOpacity: cfg('cpl.outsideVaOpacity'),
+    vaPerc: cfg('cpl.vaPerc'),
+    showOhlcCandle: cfg('cpl.showOhlcCandle'),
+    showEdgeLine: cfg('cpl.showEdgeLine'),
+    background: false,
+    themeOverride: true,
+    /* the left profile grows to the RIGHT from the left edge, which is the mirror of the CPR */
+    flipSide: false,
+    tickSync: true,
+    tickMultiplier: 1,
+    removeClusterMargin: cfg('cpl.removeClusterMargin'),
+    clusterFilter: false,
+    filterBy: 'Volume',
+    filterThreshold: 0,
+    overrideTextColor: false,
+  };
 }
