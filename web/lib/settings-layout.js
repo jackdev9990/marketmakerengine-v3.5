@@ -107,6 +107,8 @@ export const PAGES = {
       { note: 'The filter re-colours the cells that clear the threshold rather than hiding the rest, so size separates itself from noise without losing the shape.' },
       'chart.showZeroClusters',
       'cluster.removeMargin',
+      'cluster.boxBorderColor',
+      'cluster.boxBorderOpacity',
       'chart.scaleClusterByLowerBound',
       { note: 'Scale by lower bound OFF places the cluster base at the middle of the tick; ON places it at the increment base, which is more accurate for wide ticks.' },
     ] },

@@ -765,6 +765,11 @@ function clusterGroup() {
         filterColorPos: color('Filter color: Delta +', '#22c55e'),
         overrideTextColor: bool('Override Cluster Text color', false),
         textColor: color('Cluster text color', C.ink),
+        /* Boxed Cluster: the native cell treatment. The border is the level's own colour at
+           low weight rather than a neutral rule - a grey grid drawn over coloured cells reads as
+           a table someone laid on top of the data instead of as the data's own shape. */
+        boxBorderColor: color('Boxed cell border', C.bg),
+        boxBorderOpacity: num('Boxed cell border strength %', 45, 0, 100, 5),
         removeMargin: bool('Remove cluster margin', false,
           'Off leaves a hairline between rows so they read as separate levels.'),
       },

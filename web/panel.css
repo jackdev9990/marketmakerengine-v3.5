@@ -6,12 +6,16 @@
 
 /* ------------------------------------------------------------------ shell */
 
+/* Same reasoning as the panel: the grid it takes is whatever is left. */
 body.shell {
-  display: grid;
-  grid-template-rows: auto 1fr auto;
+  display: flex;
+  flex-direction: column;
   height: 100dvh;
   overflow: hidden;
 }
+body.shell > .sh-grid { flex: 1 1 auto; min-height: 0; }
+body.shell > .menubar,
+body.shell > .statusbar { flex: 0 0 auto; }
 
 :root { --split: 4px; }
 
@@ -112,12 +116,26 @@ body.shell {
 
 /* ------------------------------------------------------------------ panel */
 
+/* FLEX, not a fixed grid template.
+ *
+ * This was `grid-template-rows: auto auto auto 1fr`, which assumes exactly four visible children
+ * forever. Hiding the tab strip leaves three - so the stage lands in an auto row, the 1fr row
+ * stays empty, and a band of background shows below the lowest indicator. Any future element that
+ * can be hidden would do the same.
+ *
+ * A column flex has no such assumption: the stage takes whatever is left, however many siblings
+ * are visible. min-height:0 is what lets it SHRINK too, without which a tall canvas pushes the
+ * layout past the viewport instead of fitting inside it. */
 body.panel {
-  display: grid;
-  grid-template-rows: auto auto auto 1fr;
+  display: flex;
+  flex-direction: column;
   height: 100dvh;
   overflow: hidden;
 }
+body.panel > .stage { flex: 1 1 auto; min-height: 0; }
+body.panel > .tabstrip,
+body.panel > .bar,
+body.panel > .info { flex: 0 0 auto; }
 
 /* A panel has no menu bar or status bar of its own - the shell owns those - so its chrome starts
    at the tab strip. */

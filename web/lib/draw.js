@@ -275,6 +275,42 @@ export function drawClusters(ctx, bar, geom, cfg, basisFor) {
         ctx.fillRect(x, yTop, w, h - margin);
         break;
       }
+      /* NATIVE: every level is a drawn CELL - a heat fill inside a hairline border.
+       *
+       * The identity this belongs to is a desk instrument, not a web page: the cell is the unit,
+       * the border is what makes a column of levels read as a ladder you can count rather than a
+       * gradient you squint at, and colour is spent only where it carries a value. A profile mode
+       * asks "what is the shape"; a boxed cell asks "what is the number at this price", which is
+       * the question the numbers are there to answer.
+       *
+       * The border is drawn INSIDE the cell on the pixel grid, so two adjacent levels share one
+       * crisp line rather than producing a two-pixel smear at fractional heights. */
+      case 'Boxed Cluster': {
+        const t = cfg.calcMode === 'Delta based' || cfg.deltaShadeByDelta
+          ? Math.abs(c.delta) / basis
+          : vol / basis;
+        const bx = Math.round(x) + 0.5;
+        const by = Math.round(yTop) + 0.5;
+        const bw2 = Math.max(1, Math.round(w) - 1);
+        const bh = Math.max(1, Math.round(h) - 1);
+
+        ctx.globalAlpha = (cfg.fadeToOpacity === false ? 1 : tint(t, steps, stop)) * dim;
+        ctx.fillStyle = filtered(c, rampColor(t, steps, stop, cfg, c.delta));
+        ctx.fillRect(bx, by, bw2, bh);
+
+        /* The hairline is what separates this from a shaded cluster. It is the level's own colour
+           at low weight, not a neutral rule: a grey grid over coloured cells reads as a table
+           someone drew on top of the data. */
+        if (bh >= 3) {
+          ctx.globalAlpha = dim * (cfg.boxBorderOpacity ?? 45) / 100;
+          ctx.strokeStyle = cfg.boxBorderColor || PALETTE.bg;
+          ctx.lineWidth = 1;
+          ctx.strokeRect(bx, by, bw2, bh);
+        }
+        ctx.globalAlpha = 1;
+        break;
+      }
+
       /* ladder: a horizontal bar whose length encodes delta, anchored at the centre */
       case 'Delta Ladder':
     case 'Delta-Ladder Cluster': {

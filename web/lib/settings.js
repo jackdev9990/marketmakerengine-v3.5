@@ -21,6 +21,7 @@ export const CLUSTER_MODES = [
   'Bid-Ask Profile',
   'Delta-Ladder Cluster',
   'Delta-Ladder Profile',
+  'Boxed Cluster',
 ];
 
 /* The reference renamed these at some point and the owner's stored workspace may hold either

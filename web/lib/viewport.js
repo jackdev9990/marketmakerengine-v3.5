@@ -115,7 +115,7 @@ export function resetZoom(vp, defaults = {}) {
 }
 
 /** Fit the price axis to the visible bars, with headroom. */
-export function fitPrice(vp, visibleBars, fallbackTick = 10, padPercent = 4) {
+export function fitPrice(vp, visibleBars, fallbackTick = 10, padPercent = 4, maxSpan = 0) {
   if (vp.manualScale || !visibleBars.length) return;
   let lo = Infinity;
   let hi = -Infinity;
@@ -128,6 +128,16 @@ export function fitPrice(vp, visibleBars, fallbackTick = 10, padPercent = 4) {
   const pad = span * (Math.max(0, padPercent) / 100);
   vp.priceLo = lo - pad;
   vp.priceHi = hi + pad;
+
+  /* The cap. A footprint has a minimum readable row height, so a range wider than the one that
+   * keeps rows legible is not a view of the data - it is a view of nothing, and the chart drops
+   * to plain candles rather than draw quarter-pixel cells. Anchor on the LAST close rather than
+   * the middle of the range: what is happening now is the reason the chart is open. */
+  if (maxSpan > 0 && vp.priceHi - vp.priceLo > maxSpan) {
+    const last = visibleBars[visibleBars.length - 1].close;
+    vp.priceLo = last - maxSpan / 2;
+    vp.priceHi = last + maxSpan / 2;
+  }
 }
 
 /* ------------------------------------------------------------- axis ticks

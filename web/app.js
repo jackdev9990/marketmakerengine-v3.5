@@ -1145,7 +1145,15 @@ function draw() {
    * panning sideways. That was worse: the scale then snapped the instant the button came up,
    * which is a jump at exactly the moment the hand expects the chart to be still. Continuous
    * fitting moves gradually and reads as the scale following the data, because it is. */
-  fitPrice(S.vp, bars, cfg('chart.tickSize'), cfg('chart.yPaddingAutoScale'));
+  /* Cap the auto-fitted range so cluster rows stay legible. Only when clusters are actually
+   * wanted - in a candle-only view the whole range is exactly what should be on screen. The
+   * factor of 2 buys headroom above the bare minimum, so a small move does not immediately drop
+   * the chart back to candles. */
+  const wantsClusters = cfg('chart.showMainChart') && cfg('chart.clusterMode') !== 'Void';
+  const maxSpan = wantsClusters
+    ? (cfg('chart.tickSize') / Math.max(0.5, cfg('chart.minClusterPx') * 2)) * L.price.h
+    : 0;
+  fitPrice(S.vp, bars, cfg('chart.tickSize'), cfg('chart.yPaddingAutoScale'), maxSpan);
 
   // the right-hand profile gets its own gutter; bars must not be drawn underneath it
   const profW = cfg('profile.show') ? Math.round((cfg('profile.widthPct') / 100) * plotW) : 0;
@@ -1397,6 +1405,8 @@ function draw() {
     overrideTextColor: cfg('cluster.overrideTextColor'),
     clusterTextColor: cfg('cluster.textColor'),
     removeMargin: cfg('cluster.removeMargin'),
+    boxBorderColor: cfg('cluster.boxBorderColor'),
+    boxBorderOpacity: cfg('cluster.boxBorderOpacity'),
     directionCandleThick: cfg('chart.directionCandleThick'),
     tintSteps: cfg('fpbs.colorGradeSteps'),
     tintStop: cfg('fpbs.colorGradeStopPct'),
