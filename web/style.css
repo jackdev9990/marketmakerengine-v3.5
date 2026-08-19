@@ -577,6 +577,8 @@ canvas { display: block; height: 100%; touch-action: none; cursor: crosshair; }
 .ctx-item .tick { width: 11px; color: var(--ink); flex: 0 0 auto; font-size: var(--t-sm); }
 .ctx-label { flex: 1 1 auto; }
 .ctx-arrow { color: var(--ink-faint); margin-left: 14px; font-size: var(--t-md); }
+/* A keyboard accelerator is right-aligned and quiet: it is a reminder, not a second label. */
+.ctx-accel { color: var(--ink-faint); margin-left: 20px; font-family: var(--mono); font-size: var(--t-xs); }
 .ctx-item.has-sub.open { background: #1e2836; }
 .ctx-item.has-sub.open .ctx-arrow { color: var(--ink); }
 

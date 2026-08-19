@@ -34,46 +34,48 @@ export const RAIL = [
 
 /** Menu bar contents. Actions are dispatched by name to the host. */
 export const MENUS = {
+  /* Adapted from the reference's own menu bar, minus everything that only makes sense for a
+   * desktop binary. It has Open Data Folder, Open Rithmic Folder, Log out and Quit; a browser tab
+   * has none of those, and a menu entry that cannot work is worse than a missing one. */
   file: [
+    { label: 'Re-center all windows', action: 'recenterWindows', accel: 'Ctrl P' },
+    { sep: true },
     { label: 'Reload chart', action: 'reload' },
     { label: 'Reset chart scale', action: 'resetScale' },
     { sep: true },
     { label: 'Reset all settings', action: 'resetSettings', danger: true },
   ],
   settings: [
-    { label: 'Chart settings…', dialog: 'chart' },
-    { label: 'VA / POC / Imbalance…', dialog: 'va' },
-    { label: 'FPBS…', dialog: 'fpbs' },
-    { label: 'DBars…', dialog: 'dbars' },
-    { label: 'OI…', dialog: 'oi' },
-    { label: 'NL / NS…', dialog: 'nlns' },
-    { label: 'VWAP…', dialog: 'vwap' },
-    { label: 'Volume profile…', dialog: 'profile' },
-    { label: 'TPO…', dialog: 'tpo' },
+    { label: 'Chart Settings…', dialog: 'chart' },
+    { label: 'TPO Settings…', dialog: 'tpo' },
     { label: 'Auto-Markers…', dialog: 'markers' },
-    { label: 'Tape…', dialog: 'tape' },
-    { label: 'Liquidity heatmap…', dialog: 'liq' },
-    { label: 'Grid, cursor, scale…', dialog: 'grid' },
-    { label: 'Data source…', dialog: 'data' },
+    { sep: true },
+    { label: 'Session Manager…', dialog: 'data' },
+    { label: 'Key Reference Card', action: 'shortcuts' },
+    { sep: true },
+    { label: 'Delete cached bars and reload', action: 'clearCache', danger: true },
   ],
   data: [
-    { label: 'Symbol…', action: 'symbol' },
+    { label: 'Select Instrument…', action: 'symbol' },
     { label: 'Jump to now', action: 'now' },
+    { sep: true },
+    { label: 'Data coverage…', action: 'coverage' },
+    { label: 'Refresh symbol catalogue', action: 'refreshCatalogue' },
     { sep: true },
     { label: 'Re-download this day', action: 'redownloadDay' },
     { label: 'Re-download this week', action: 'redownloadWeek' },
-    { sep: true },
-    { label: 'Refresh symbol catalogue', action: 'refreshCatalogue' },
   ],
   help: [
-    { label: 'Keyboard shortcuts', action: 'shortcuts' },
+    { label: 'Key Reference Card', action: 'shortcuts' },
     { label: 'Data coverage', action: 'coverage' },
+    { sep: true },
+    { label: 'About', action: 'about' },
   ],
   workspaces: [
+    { label: 'Workspaces…', action: 'workspaces' },
+    { sep: true },
     { label: 'New tab', action: 'newTab' },
     { label: 'Close tab', action: 'closeTab' },
-    { sep: true },
-    { label: 'Reset workspace', action: 'resetWorkspace', danger: true },
   ],
 };
 
@@ -241,7 +243,9 @@ export function wireMenuBar(api) {
           continue;
         }
         const row = el('div', 'ctx-item' + (item.danger ? ' danger' : ''));
-        row.innerHTML = `<span class="tick"></span><span>${item.label}</span>`;
+        row.innerHTML =
+          `<span class="tick"></span><span class="ctx-label">${item.label}</span>` +
+          (item.accel ? `<span class="ctx-accel">${item.accel}</span>` : '');
         row.addEventListener('click', () => {
           close();
           if (item.dialog) api.openSettings(item.dialog);

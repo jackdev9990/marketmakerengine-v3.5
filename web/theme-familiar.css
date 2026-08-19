@@ -1,0 +1,79 @@
+/* The "familiar" appearance: the reference tool's own visual GRAMMAR, in this project's assets.
+ *
+ * The other half of this app ships a deliberate own-identity look - neutral ground, green buy, a
+ * system UI face. That is a good design. It is also why the app feels foreign to someone who has
+ * spent years in the reference tool, where BUY IS BLUE, sell is red, the ground is near-black and
+ * everything is set in a condensed grotesque at 10-12px. Blue-versus-green for "buy" is not a
+ * preference, it is muscle memory: a trained eye reads the colour before it reads the number.
+ *
+ * So this is a THEME, not a rewrite. Same layout, same controls, same positions - the palette,
+ * type and density switch together, and the other look is one click away.
+ *
+ * On the font: Noto Sans Display Condensed is what the reference bundles, and it is also just a
+ * Google font under the Open Font License. This copy came from Google Fonts, not from their
+ * install, which is the difference between using an open typeface and lifting someone's assets.
+ * Their exact sampled hexes are NOT reproduced here - these are our own values in their grammar.
+ */
+
+@font-face {
+  font-family: 'Noto Sans Display Cond';
+  src: url('/fonts/noto-sans-display-cond-400.woff2') format('woff2');
+  font-weight: 400;
+  font-stretch: 62.5%;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Noto Sans Display Cond';
+  src: url('/fonts/noto-sans-display-cond-600.woff2') format('woff2');
+  font-weight: 600;
+  font-stretch: 62.5%;
+  font-display: swap;
+}
+
+:root[data-appearance='familiar'] {
+  /* Near-black, and neutral. The reference sits on an almost pure black ground so that the only
+     saturated things on screen are bid and ask. */
+  --bg: #0a0a0b;
+  --panel: #101012;
+  --panel-2: #161618;
+  --panel-3: #1d1d20;
+  --line: #202024;
+  --line-2: #2c2c32;
+  --grid: #151517;
+
+  --ink: #d2d2d6;
+  --ink-dim: #7b7b82;
+  --ink-faint: #55555c;
+
+  /* BUY IS BLUE. This one line is most of what "familiar" means. */
+  --buy: #1c46c8;
+  --buy-hi: #3f74ee;
+  --sell: #a81c14;
+  --sell-hi: #e04a3c;
+
+  --sel: #1e1e23;
+  --focus: #8f959b;
+
+  /* Condensed everywhere, including the numbers. The reference sets its ladder figures in the
+     same condensed face rather than a monospace one; at 10px a condensed grotesque fits more
+     digits in a cluster cell than any mono, which is the whole reason a footprint uses one. */
+  --ui: 'Noto Sans Display Cond', 'Roboto Condensed', 'Arial Narrow', system-ui, sans-serif;
+  --mono: 'Noto Sans Display Cond', 'Roboto Condensed', ui-monospace, Menlo, monospace;
+
+  /* Tighter bands: the reference gives the chart more of the screen than this did. */
+  --h-menu: 22px;
+  --h-tabs: 23px;
+  --h-bar: 28px;
+  --h-info: 19px;
+  --h-status: 18px;
+
+  --r: 1px;
+}
+
+/* Condensed digits need slightly more tracking to stay countable at 10px. */
+:root[data-appearance='familiar'] .val,
+:root[data-appearance='familiar'] .stat b,
+:root[data-appearance='familiar'] .sb {
+  letter-spacing: .01em;
+  font-variant-numeric: tabular-nums;
+}

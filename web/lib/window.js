@@ -74,6 +74,29 @@ export function isOpen(id) {
   return open.has(id);
 }
 
+/* Bring every open window back onto the screen, stacked from the top left.
+ *
+ * Windows remember their geometry, so a window left on a second monitor - or placed before the
+ * browser was resized down - can end up somewhere unreachable. The clamp on resize keeps a title
+ * bar in view, but "in view" is not the same as "findable". This is the escape hatch, and the
+ * reference puts it on File for the same reason. */
+export function recenterWindows() {
+  let n = 0;
+  for (const [id, rec] of open) {
+    const r = rec.node.getBoundingClientRect();
+    const g = clamp({ x: 24 + n * 26, y: 24 + n * 26, w: r.width, h: r.height });
+    rec.node.style.left = g.x + 'px';
+    rec.node.style.top = g.y + 'px';
+    saveGeo(id, g);
+    n++;
+  }
+  return n;
+}
+
+export function windowCount() {
+  return open.size;
+}
+
 export function closeAllWindows() {
   for (const id of [...open.keys()]) closeWindow(id);
 }

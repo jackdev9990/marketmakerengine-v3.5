@@ -14,6 +14,8 @@ import {
 } from './lib/draw.js';
 import { drawDBars, drawOi, drawNlNs, drawFpbs } from './lib/panes.js';
 import * as Tools from './lib/tools.js';
+import { openWorkspaces, activeName as workspaceName } from './lib/workspaces.js';
+import { recenterWindows } from './lib/window.js';
 import { loadTabs, saveTabs, renderTabs } from './lib/tabs.js';
 import { renderToggles, renderRail, renderStatus, renderStatusBar, wireMenuBar } from './lib/chrome.js';
 import {
@@ -1861,7 +1863,25 @@ const api = {
    * which day is on screen rather than assume today. */
   chartDate: () => S.date,
   action(name) {
-    if (name === 'redownloadMonth') {
+    if (name === 'workspaces') {
+      openWorkspaces();
+    } else if (name === 'recenterWindows') {
+      const n = recenterWindows();
+      if (!n) alert('No windows are open.');
+    } else if (name === 'about') {
+      alert(
+        'liquiditycharts\n\n'
+        + 'Footprint clusters, CVD, open interest and liquidity over a local multi-venue '
+        + 'trade archive with a live tape.\n\n'
+        + `${S.venue}:${S.symbol} - ${cfg('chart.timeframe')} - tick x${tickMult()}\n`
+        + `${S.bars.length} bars loaded${workspaceName() ? ' - workspace: ' + workspaceName() : ''}`,
+      );
+    } else if (name === 'clearCache') {
+      if (confirm('Delete cached bars and reload? Settings and drawings are kept.')) {
+        S.bars = [];
+        loadSymbols().then(loadBars);
+      }
+    } else if (name === 'redownloadMonth') {
       alert('Re-download runs server side:\n\n  delete the month under data/bars/<venue>/<symbol>/<grid>/\n'
         + '  then re-run  npm run backfill:range  for those dates.');
     } else if (name === 'tpoResetThis' || name === 'tpoResetAll') {
@@ -1911,12 +1931,24 @@ const api = {
         'shift+wheel  pan',
         'drag price axis  scale   |   double-click it  auto',
         'drag a pane edge  resize   |   right-click  full menu',
+        '',
+        'DRAWING TOOLS',
+        ...Tools.TOOLS.filter((t) => t.points).map((t) => `${t.key}  ${t.title}`),
+        'Esc  cancel drawing, then disarm the tool, then clear the selection',
+        'Delete  remove the selected drawing',
+        'hold shift when finishing  keep the tool armed for another',
       ].join('\n'));
     } else if (name === 'coverage') {
       const lines = S.catalogue.map((c) => `${c.venue}:${c.symbol}  ${c.days}d  ${c.first} → ${c.last}`);
       alert('Local data:\n\n' + lines.join('\n'));
     } else if (name === 'resetSettings') {
-      localStorage.removeItem('orderflow.settings.v2');
+      /* Clear whatever settings key is current rather than a hardcoded old one: this removed
+       * orderflow.settings.v2 long after the tree had moved to v5, so "reset all settings" had
+       * quietly done nothing for three revisions. */
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith('orderflow.settings.')) localStorage.removeItem(k);
+      }
       location.reload();
     }
   },
