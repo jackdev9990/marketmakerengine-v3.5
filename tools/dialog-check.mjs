@@ -17,6 +17,16 @@ const mk = () => {
     addEventListener: noop, setAttribute: noop, removeAttribute: noop, remove: noop,
     querySelector: () => null, querySelectorAll: () => [], focus: noop,
     getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }),
+    /* Canvas. The colour picker paints its saturation field into one, and a stub without
+       getContext fails a module that is correct in a browser - which is the false alarm this
+       file's own header warns about. */
+    getContext: () => new Proxy({}, {
+      get: (t, k) => (k === 'createLinearGradient' ? () => ({ addColorStop: noop })
+        : k === 'measureText' ? () => ({ width: 20 })
+          : k in t ? t[k] : noop),
+      set: (t, k, v) => { t[k] = v; return true; },
+    }),
+    width: 0, height: 0,
   };
   return n;
 };
@@ -25,6 +35,9 @@ globalThis.innerWidth = 1600; globalThis.innerHeight = 900;
 globalThis.localStorage = { getItem: () => null, setItem: noop, removeItem: noop };
 globalThis.document = {
   createElement: mk, createElementNS: mk, addEventListener: noop,
+  /* The object tree renders into a panel that lives in the page rather than into a window it
+     creates, so it looks its host up by id. */
+  getElementById: () => mk(),
   body: mk(), documentElement: { style: { setProperty: noop, removeProperty: noop }, dataset: {} },
   querySelectorAll: () => [],
 };
@@ -49,6 +62,71 @@ for (const id of ['dbars', 'oi', 'fpbs', 'nl', 'ns', 'avwap', 'rekt']) {
     if (openIndicatorDialog(id, api)) ok++;
     else { console.error(`  indicator ${id}: not registered`); bad++; }
   } catch (e) { console.error(`  indicator ${id}: THREW ${e.message}`); bad++; }
+}
+
+/* The STANDALONE windows, which this file did not cover.
+ *
+ * Settings groups and indicator dialogs were checked; the period window, the object tree, the
+ * indicators menu, the drawing dialog and the colour picker were not - and those are separate
+ * modules that build their own DOM, so a throw in any of them ships a window that opens to
+ * nothing. Each is opened here with the smallest api that lets it paint.
+ */
+const { openPeriodPicker } = await import('../web/lib/period-picker.js');
+const { openIndicatorsMenu } = await import('../web/lib/indicators-menu.js');
+const { openColorPicker } = await import('../web/lib/color-picker.js');
+const { colorField } = await import('../web/lib/color-field.js');
+const Replay = await import('../web/lib/replay.js');
+const { createReplayBar } = await import('../web/lib/replay-bar.js');
+const ObjTree = await import('../web/lib/object-tree.js');
+const Tools = await import('../web/lib/tools.js');
+
+const field = (p) => { const [g, k] = p.split('.'); return (settings[g] || { fields: {} }).fields[k]; };
+const valueOf = (p) => { const f = field(p); return f ? f.value : undefined; };
+
+const WINDOWS = [
+  ['period window', () => openPeriodPicker({
+    get: valueOf, getField: field, set: noop, symbol: () => 'BTCUSD',
+    apply: noop, goToDate: noop,
+  })],
+  ['indicators menu', () => openIndicatorsMenu({
+    get: valueOf, toggle: noop, openSettings: noop, setTool: noop,
+  })],
+  ['colour picker', () => openColorPicker(mk(), '#35c46f', noop, noop)],
+  ['colour field', () => colorField('#e85449aa', noop)],
+  /* The transport paints from engine state, so it is opened in BOTH states: a bar that only
+     renders while stopped is a bar that breaks the moment anyone presses play. */
+  ['replay bar (idle)', () => {
+    const b = createReplayBar(Replay, () => ({ bars: [] }));
+    b.sync();
+  }],
+  ['object tree (empty)', () => { ObjTree.setObjectTreeOpen(true, noop); }],
+  ['object tree (with drawings)', () => {
+    Tools.loadFor('check:SYM');
+    Tools.setActive('rect');
+    const g = {
+      plotW: 800, priceH: 400,
+      xOfTime: (t) => t / 1000, timeOfX: (x) => x * 1000,
+      yOf: (p) => 400 - p, priceOfY: (y) => 400 - y,
+    };
+    Tools.pointerDown(10, 10, g, {});
+    Tools.pointerDown(90, 90, g, {});
+    ObjTree.refreshObjectTree(noop);
+    ObjTree.setObjectTreeOpen(false, noop);
+  }],
+  ['replay bar (running)', () => {
+    const bars = Array.from({ length: 50 }, (_, i) => ({ timeStart: 1_700_000_000_000 + i * 60_000 }));
+    const b = createReplayBar(Replay, () => ({ bars }));
+    Replay.start(10, noop, bars.length);
+    Replay.setSpeed(10_000, bars.length);
+    b.sync();
+    Replay.exit();
+    b.sync();
+  }],
+];
+
+for (const [name, open] of WINDOWS) {
+  try { open(); ok++; }
+  catch (e) { console.error(`  ${name}: THREW ${e.message}`); bad++; }
 }
 
 console.log(`dialogs opened: ${ok}, failing: ${bad}`);

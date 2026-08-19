@@ -637,10 +637,15 @@ export function drawBigPane(ctx, pane, bars, geom, cfg, trades) {
   const { buy, sell, hi, lo } = bucketBigTrades(bars, trades, cfg.minUsd);
   const any = buy.some(Boolean) || sell.some(Boolean);
   if (!any) {
+    /* "No big trades" and "the archive for this day is not published yet" are different facts and
+     * only one of them is about the market. The trade archive lags about a day, so on today the
+     * honest answer is that nothing has been written, not that nothing large traded. */
     ctx.fillStyle = PALETTE.inkFaint;
     ctx.font = `10px ${PALETTE.mono}`;
     ctx.textAlign = 'left';
-    ctx.fillText('no big trades in this window', headerEnd, pane.y + 12);
+    ctx.fillText(cfg.error ? `big trades unavailable - ${cfg.error}`
+      : cfg.loading ? 'reading the trade archive...'
+        : `nothing above ${short(cfg.minUsd)} in this window`, headerEnd, pane.y + 12);
     return;
   }
 

@@ -466,7 +466,8 @@ function drawBigTradePanels(behind, geomBase, barsW) {
     } catch (e) { overlayError(`Big trades (${group})`, e); }
   }
 
-  if (!behind && cfg('btLive.show') && BT.drawLiveFlow) {
+  // the live tape is the present, and the present is exactly what a replay is withholding
+  if (!behind && cfg('btLive.show') && !Replay.isOn() && BT.drawLiveFlow) {
     try {
       BT.drawLiveFlow(ctx, liveTrades, geom, BT.buildBigTradeConfig(cfg, 'btLive', font),
         BT.buildFlowConfig(cfg), Date.now());
@@ -1428,7 +1429,11 @@ function draw() {
     Liq.render(ctx, {
       symbol: S.symbol, plotW, barsW, priceH: L.price.h,
       yOf, priceLo: S.vp.priceLo, priceHi: S.vp.priceHi,
-      edgePad, atLiveEdge, liveDay: S.date === todayUtc(),
+      /* Not during a replay. The order book is LIVE - there is no archive of resting depth, so
+         nothing about it can be rewound - and painting the current book over a chart truncated to
+         last Tuesday is showing the future in the most direct way available. It hides rather than
+         freezes, because a frozen book with no timestamp is worse than no book. */
+      edgePad, atLiveEdge, liveDay: S.date === todayUtc() && !Replay.isOn(),
       xOfTime,
       liq: {
         show: true, step: cfg('liq.step'),
@@ -1853,6 +1858,7 @@ function draw() {
         splitSides: cfg('btPane.splitSides'), minUsd: cfg('btPane.minUsd'),
         lineWidth: cfg('btPane.lineWidth'),
         buyColor: cfg('colors.btPaneBuy'), sellColor: cfg('colors.btPaneSell'),
+        error: S.big.error, loading: S.big.loading,
       }, feed);
     } else if (pane.id === 'fpbs') {
       drawFpbs(ctx, pane, bars, pg, {
