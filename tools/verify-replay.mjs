@@ -66,5 +66,53 @@ Replay.start(80);
 check('a cursor past a shorter dataset clamps to it', Replay.visible(bars.slice(0, 10)).length === 10);
 Replay.exit();
 
+/* ------------------------------------------------------- the transport ---- */
+
+/* Starting at the very end used to produce a replay with nothing to reveal: play() found the
+   cursor already at the end and stopped, so the whole thing looked dead. It was reachable from
+   the right-click menu with nothing hovered, which defaults to the last bar. */
+Replay.start(bars.length, () => {}, bars.length);
+check('starting at the end backs up to somewhere playable', Replay.cursor() < bars.length);
+check('starting at the end still leaves bars revealed', Replay.visible(bars).length >= 1);
+Replay.exit();
+
+/* Speed is bars per second and the step grows with it, so the ladder has to reach what it
+   claims. The old engine floored the interval at 30ms, which capped every speed above ~33x. */
+Replay.start(10, () => {}, bars.length);
+Replay.setSpeed(10000, bars.length);
+check('the ladder reaches 10000x', Replay.speed() === 10000);
+Replay.setSpeed(1e9, bars.length);
+check('an absurd speed is capped rather than accepted', Replay.speed() === 10000);
+Replay.setSpeed(0, bars.length);
+check('a zero speed is refused', Replay.speed() === 10000);
+Replay.setSpeed(1, bars.length);
+
+/* The scrubber. */
+Replay.seekFraction(0, bars.length);
+check('seeking to zero lands on the first bar', Replay.cursor() === 1);
+Replay.seekFraction(1, bars.length);
+check('seeking to one lands on the last bar', Replay.cursor() === bars.length);
+Replay.seekFraction(0.5, bars.length);
+const mid = Replay.cursor();
+check('seeking to the middle lands in the middle', mid > 1 && mid < bars.length);
+check('progress reports where the cursor is', Math.abs(Replay.progress() - 0.5) < 0.02);
+check('seeking stops playback', !Replay.isPlaying());
+
+Replay.seek(7, bars.length);
+check('an absolute seek lands on that bar', Replay.cursor() === 7);
+check('an absolute seek truncates to it', Replay.visible(bars).length === 7);
+
+/* Nudging moves one rung, and stops at the ends rather than wrapping - a transport that jumps
+   from 10000x back to a quarter because you pressed FF once too often is not a transport. */
+Replay.setSpeed(0.25, bars.length);
+Replay.nudgeSpeed(-1, bars.length);
+check('nudging below the slowest speed stays there', Replay.speed() === 0.25);
+Replay.nudgeSpeed(1, bars.length);
+check('nudging up moves one rung', Replay.speed() === 0.5);
+Replay.setSpeed(10000, bars.length);
+Replay.nudgeSpeed(1, bars.length);
+check('nudging above the fastest speed stays there', Replay.speed() === 10000);
+Replay.exit();
+
 console.log(`\n${failed ? failed + ' FAILING' : 'all replay checks pass'}`);
 process.exitCode = failed ? 1 : 0;

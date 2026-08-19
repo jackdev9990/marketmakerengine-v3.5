@@ -102,6 +102,18 @@ for (const f of files) {
   for (const m of src.matchAll(/import\s+(\w+)\s+from/g)) known.add(m[1]);
   // anything the file declares itself
   for (const m of src.matchAll(/(?:const|let|var|function|class)\s+([A-Z]\w*)/g)) known.add(m[1]);
+  /* ...and anything it is HANDED. A module that takes a namespace as a parameter - the replay
+     bar is given the replay engine rather than importing it, so the bar can be tested against a
+     stub - looks exactly like an undeclared global to a scan that only reads declarations. This
+     is deliberately loose: it collects capitalised names from every parameter list in the file
+     rather than tracking scope, because the cost of a false NEGATIVE here is one missing import
+     caught by the next check, and the cost of a false positive is a gate nobody trusts. */
+  for (const m of src.matchAll(/(?:function\s*\w*\s*|=>\s*)?\(([^()]*)\)\s*(?:=>|\{)/g)) {
+    for (const part of m[1].split(',')) {
+      const name = part.trim().split(/[\s=:]/)[0];
+      if (/^[A-Z]\w*$/.test(name)) known.add(name);
+    }
+  }
 
   const seen = new Set();
   // the lookbehind matters: without it `Tools.TOOLS.find(` reports TOOLS as an undefined

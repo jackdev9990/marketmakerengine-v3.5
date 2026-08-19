@@ -1055,7 +1055,14 @@ function drawNavStrip(plotW, priceBottom) {
   let x = plotW - 10 - ITEMS.length * size;
 
   /* No panel, no border. A bordered tray floating over the chart is a web-app pattern; the
-   * reference puts bare icons in the corner and lets the chart show through. */
+   * reference puts bare icons in the corner and lets the chart show through.
+   *
+   * But bare icons need something under them that is not data. At full height they land on empty
+   * chart; on a phone the bottom of the stage is the footprint strip, and they printed straight
+   * through its numbers. A ground exactly the size of the strip keeps the "no tray" reading while
+   * making the icons legible wherever the layout puts them. */
+  ctx.fillStyle = PALETTE.bg;
+  ctx.fillRect(x - 6, y - 3, ITEMS.length * size + 12, size + 6);
 
   for (const n of ITEMS) {
     navHits.push({ id: n.id, title: n.title, x, y, w: size, h: size });
@@ -1946,7 +1953,7 @@ function draw() {
           axisTag(ctx, plotW, y, full(price, 1), PALETTE.panel2 || '#1b1b1e', PALETTE.ink);
         }
       }
-      const hb = S.bars[S.hover];
+      const hb = Replay.visible(S.bars)[S.hover];
       if (hb && cfg('grid.showMouseCoordinate')) {
         const label = new Date(hb.timeStart).toISOString().slice(5, 16).replace('T', ' ');
         ctx.font = `10px ${PALETTE.mono}`;
@@ -2265,7 +2272,10 @@ function paintChrome() {
   renderToggles($('toggles'), chromeApi);
   renderRail($('rail'), chromeApi);
   renderStatus({ fps: fps || '--', bars: S.bars.length || '--', lat: S.live ? 'live' : 'idle' }, chromeApi);
-  const vis = S.bars.length ? slice(S.vp, S.bars) : null;
+  /* The status bar totals are as-of-the-cursor during a replay, for the same reason the info row
+   * is: volume and trade counts that include bars the chart is withholding are a leak. */
+  const visSrc = Replay.visible(S.bars);
+  const vis = visSrc.length ? slice(S.vp, visSrc) : null;
   renderStatusBar({
     sbSession: `Session <b>${cfg('data.session')}</b>`,
     sbVolume: `Volume <b>${vis && vis.bars.length ? short(vis.bars.reduce((a, b) => a + b.volume, 0)) : '--'}</b>`,
@@ -2446,7 +2456,7 @@ function startLive() {
      * on every new bar - a slow conveyor dragging a parked view back to now. */
     clampTraced('app');
     S.live = true;
-    infoRow(S.hover != null ? S.bars[S.hover] : null);
+    infoRow(S.hover != null ? Replay.visible(S.bars)[S.hover] : null);
     schedule();
   };
   liveSrc.onerror = () => { S.live = false; chrome(); };
@@ -2843,16 +2853,23 @@ cv.addEventListener('pointermove', (e) => {
     ? (hit.type === 'resize' ? 'ns-resize' : 'pointer')
     : 'crosshair';
 
-  const view = slice(S.vp, S.bars);
+  /* Hover reads the REVEALED bars, not the loaded ones.
+   *
+   * During a replay the two differ, and measuring against the full array put the crosshair on a
+   * bar that is not on screen and printed its open, high, low and close into the info row - which
+   * is the future, handed over on a mouse move. The whole discipline of replay is that nothing
+   * after the cursor exists; a readout that quietly ignores that makes the exercise worthless. */
+  const SRC = Replay.visible(S.bars);
+  const view = slice(S.vp, SRC);
   const g = plotGeom();
-  const bw = barWidth(S.vp, g.width, S.bars.length);
+  const bw = barWidth(S.vp, g.width, SRC.length);
   const k = Math.floor((x - g.left) / bw);
   const idx = view.from + k;
   const inPlot = x >= g.left && x <= g.left + g.width && idx >= view.from && idx <= view.to;
   const next = inPlot ? idx : null;
   if (next !== S.hover) {
     S.hover = next;
-    infoRow(S.bars[next]);
+    infoRow(SRC[next]);
   }
   schedule();
 });
