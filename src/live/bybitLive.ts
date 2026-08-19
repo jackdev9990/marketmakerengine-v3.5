@@ -211,6 +211,13 @@ export function subscribe(spec: LiveSpec, fn: Listener): () => void {
   }
   room.listeners.add(fn);
 
+  // replay what the room already holds - on a quiet book the next trade can be minutes away,
+  // and a fresh subscriber would otherwise stare at nothing while the feed is "live"
+  if (room.acc.barCount > 0) {
+    const { bars } = room.acc.finish(0);
+    if (bars.length) fn(bars.slice(-EMIT_BARS));
+  }
+
   return () => {
     room!.listeners.delete(fn);
     if (!room!.listeners.size) {
