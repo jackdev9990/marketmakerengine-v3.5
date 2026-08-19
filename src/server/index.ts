@@ -9,6 +9,7 @@
  * VPS will run, so the client only ever receives what it can actually draw.
  */
 import { createServer } from 'node:http';
+import { spawn } from 'node:child_process';
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { join, extname, normalize } from 'node:path';
 import { rollup, canRollup, applyCvd } from '../aggregate/rollup.js';
@@ -663,6 +664,24 @@ recordRekt((process.env.REKT_SYMBOLS ?? 'BTCUSD,BTCUSDT').split(',').map((s) => 
 /* Binance's bulk open-interest files land a day or two late, which shows up as an empty OI pane on
    today's chart - indistinguishable from a broken indicator. Their REST endpoint carries the same
    5-minute series for the last 30 days, so the tail gets filled from it every ten minutes. */
+/* Close today's hole from the APEP recorder when the box is reachable. The archive backfill can
+   only reach yesterday; this covers midnight to now, and the importer defers to the official
+   archive the moment it publishes. Failure-soft on purpose - a dev machine without the SSH key
+   still runs everything else. */
+if (process.env.APEP_SYNC !== '0') {
+  const runSync = () => {
+    try {
+      const child = spawn('bash', ['tools/apep-sync.sh'], { stdio: ['ignore', 'pipe', 'pipe'] });
+      child.stdout.on('data', (d: Buffer) => process.stdout.write(String(d)));
+      child.on('error', () => console.log('[apep-sync] bash unavailable - skipped'));
+    } catch {
+      /* never let a convenience sync take the server down */
+    }
+  };
+  runSync();
+  setInterval(runSync, 15 * 60_000);
+}
+
 scheduleOiCatchUp(
   listOiSets()
     .filter((s) => s.venue === 'binance' && (s.market === 'cm' || s.market === 'um'))
