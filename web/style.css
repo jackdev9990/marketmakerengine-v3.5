@@ -29,8 +29,8 @@
   --grid: #1a1a1d;
 
   --ink: #e6e6e8;
-  --ink-dim: #8e8e95;
-  --ink-faint: #5a5a61;
+  --ink-dim: #989ba3;
+  --ink-faint: #6b6e76;
 
   /* Buy and sell are a true green and a true red, not mint and coral. Pastel market colours read
      as decoration; these read as a position. */
@@ -92,7 +92,7 @@ html, body {
   height: 100%;
   background: var(--bg);
   color: var(--ink);
-  font: var(--t-md)/1.4 var(--ui);
+  font: var(--t-md)/1.5 var(--ui);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overscroll-behavior: none;
@@ -389,11 +389,10 @@ input[type="number"] { font-variant-numeric: tabular-nums; font-family: var(--mo
 .bar {
   display: flex;
   align-items: center;
-  gap: 3px;
-  height: var(--h-bar);
+  gap: 4px;
+  height: 38px;
   padding: 0 7px;
-  background: var(--panel);
-  border-bottom: 1px solid var(--line);
+  background: var(--bg);
   overflow-x: auto;
   scrollbar-width: none;
   white-space: nowrap;
@@ -407,8 +406,8 @@ input[type="number"] { font-variant-numeric: tabular-nums; font-family: var(--mo
   background: transparent;
   border: 1px solid transparent;
   border-radius: var(--r);
-  height: 22px;
-  padding: 0 7px;
+  height: 26px;
+  padding: 0 9px;
   display: inline-flex;
   align-items: center;
   cursor: pointer;
@@ -417,11 +416,12 @@ input[type="number"] { font-variant-numeric: tabular-nums; font-family: var(--mo
 .ctl:hover { color: var(--ink); background: var(--panel-2); }
 .ctl:active { background: #1b2431; }
 .ctl.strong {
-  font-weight: 600;
-  letter-spacing: .01em;
+  font-weight: 700;
   color: var(--ink);
-  font-size: var(--t-md);
+  font-size: 13px;
+  background: var(--panel-2);
 }
+.ctl.strong:hover { background: var(--panel-3); }
 .ctl.dim { color: var(--ink-faint); }
 .ctl.dim:hover { color: var(--ink-dim); }
 .ctl.tiny { padding: 0 5px; color: var(--ink-faint); font-family: var(--mono); }
@@ -439,7 +439,7 @@ input[type="number"] { font-variant-numeric: tabular-nums; font-family: var(--mo
 .ctl.date::-webkit-calendar-picker-indicator { opacity: .4; }
 .ctl.date:hover { color: var(--ink); }
 
-.div { width: 1px; height: 15px; background: var(--line); flex: 0 0 auto; margin: 0 5px; }
+.div { width: 1px; height: 16px; background: var(--line); opacity: .6; flex: 0 0 auto; margin: 0 6px; }
 .spacer { flex: 1 1 auto; }
 
 /* the tick stepper reads as one object, not three loose buttons */
@@ -453,11 +453,7 @@ input[type="number"] { font-variant-numeric: tabular-nums; font-family: var(--mo
   border-radius: var(--r);
   overflow: hidden;
 }
-.cap {
-  color: var(--ink-faint);
-  font-size: var(--t-sm);
-  padding: 0 6px 0 7px;
-}
+.cap { color: var(--ink-faint); font-size: var(--t-sm); padding: 0 6px 0 7px; }
 .stepper .ctl { border-radius: 0; border: 0; height: 100%; }
 /* A typable field that does not look like a form field until you are in it: the toolbar reads as
    a strip of values, and a boxed input in the middle of it would read as the odd one out. */
@@ -491,7 +487,7 @@ input[type="number"] { font-variant-numeric: tabular-nums; font-family: var(--mo
   border-radius: var(--r);
   padding: 1px 5px;
   font-size: var(--t-xs);
-  letter-spacing: .09em;
+  
 }
 
 /* ------------------------------------------------------------------- info */
@@ -501,9 +497,9 @@ input[type="number"] { font-variant-numeric: tabular-nums; font-family: var(--mo
   flex-wrap: nowrap;
   overflow-x: auto;
   scrollbar-width: none;
-  gap: 13px;
-  padding: 0 10px;
-  background: var(--panel);
+  gap: 14px;
+  padding: 0 11px;
+  background: var(--bg);
   border-bottom: 1px solid var(--line);
   font-size: var(--t-sm);
   white-space: nowrap;
@@ -512,12 +508,8 @@ input[type="number"] { font-variant-numeric: tabular-nums; font-family: var(--mo
 }
 .info::-webkit-scrollbar { display: none; }
 .info span { display: inline-flex; gap: 5px; align-items: baseline; }
-.info i {
-  color: var(--ink-faint);
-  font-style: normal;
-  font-size: var(--t-sm);
-}
-.info b { font-weight: 400; color: var(--ink); }
+.info i { color: var(--ink-faint); font-style: normal; font-size: var(--t-sm); }
+.info b { font-weight: 600; color: var(--ink); }
 .muted { color: var(--ink-faint); }
 .pos { color: var(--buy-hi); }
 .neg { color: var(--sell-hi); }
@@ -572,7 +564,9 @@ canvas { display: block; height: 100%; touch-action: none; cursor: crosshair; }
 
 /* ------------------------------------------------------------ context menu */
 
-@keyframes menu-in { from { opacity: 0; } to { opacity: 1; } }
+/* Motion, one rule: floating surfaces ARRIVE - a 100ms fade with a 4px rise - and data never
+   animates. That is the whole of the reference's flow; anything longer reads as decoration. */
+@keyframes menu-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 .ctxmenu {
   position: fixed;
   z-index: 60;
@@ -585,7 +579,7 @@ canvas { display: block; height: 100%; touch-action: none; cursor: crosshair; }
   border-radius: var(--r-surface);
   /* one tight shadow plus a hairline: large soft shadows read as a web page */
   box-shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 6px 20px rgba(0, 0, 0, .45);
-  animation: menu-in .07s linear;
+  animation: menu-in .1s cubic-bezier(.2,.7,.3,1);
 }
 .ctxmenu.compact { min-width: 120px; }
 
@@ -599,14 +593,14 @@ canvas { display: block; height: 100%; touch-action: none; cursor: crosshair; }
   color: var(--ink);
   font-size: var(--t-md);
 }
-.ctx-item:hover { background: #1e2836; }
+.ctx-item:hover { background: #24242a; }
 .ctx-item.danger { color: var(--sell-hi); }
 .ctx-item .tick { width: 11px; color: var(--ink); flex: 0 0 auto; font-size: var(--t-sm); }
 .ctx-label { flex: 1 1 auto; }
 .ctx-arrow { color: var(--ink-faint); margin-left: 14px; font-size: var(--t-md); }
 /* A keyboard accelerator is right-aligned and quiet: it is a reminder, not a second label. */
 .ctx-accel { color: var(--ink-faint); margin-left: 20px; font-family: var(--mono); font-size: var(--t-xs); }
-.ctx-item.has-sub.open { background: #1e2836; }
+.ctx-item.has-sub.open { background: #24242a; }
 .ctx-item.has-sub.open .ctx-arrow { color: var(--ink); }
 
 /* Amber marks an entry that DOES something rather than sets something: nothing checks back to
@@ -637,7 +631,7 @@ canvas { display: block; height: 100%; touch-action: none; cursor: crosshair; }
   align-items: center;
   gap: 6px 12px;
   padding: 6px 0;
-  border-bottom: 1px solid #141b24;
+  border-bottom: 1px solid #1e1e22;
 }
 .fld:last-child { border-bottom: 0; }
 .fld-disabled .fld-label { color: var(--ink-faint); }

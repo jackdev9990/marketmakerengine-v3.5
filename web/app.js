@@ -1644,7 +1644,7 @@ function draw() {
       if (y < L.price.h) {
         const price = S.vp.priceLo + ((L.price.h - y) / L.price.h) * (S.vp.priceHi - S.vp.priceLo);
         if (cfg('grid.showMouseCoordinate')) {
-          axisTag(ctx, plotW, y, full(price, 1), PALETTE.panel2 || '#1b2430', PALETTE.ink);
+          axisTag(ctx, plotW, y, full(price, 1), PALETTE.panel2 || '#1b1b1e', PALETTE.ink);
         }
       }
       const hb = S.bars[S.hover];
@@ -1652,7 +1652,7 @@ function draw() {
         const label = new Date(hb.timeStart).toISOString().slice(5, 16).replace('T', ' ');
         ctx.font = `10px ${PALETTE.mono}`;
         const tw = ctx.measureText(label).width + 10;
-        ctx.fillStyle = '#1b2430';
+        ctx.fillStyle = '#1b1b1e';
         ctx.fillRect(snapX - tw / 2, L.timeY + 1, tw, TIME_H - 2);
         ctx.fillStyle = PALETTE.ink;
         ctx.textAlign = 'center';
@@ -1790,7 +1790,7 @@ function drawBarTimer(plotW, L) {
   ctx.font = `${cfg('grid.priceAxisFontSize')}px ${fontStack(cfg('chart.font'))}`;
   const w = ctx.measureText(label).width + 12;
   const y = L.price.h - 20;
-  ctx.fillStyle = pulsing ? PALETTE.sell : PALETTE.panel2 || '#1b2430';
+  ctx.fillStyle = pulsing ? PALETTE.sell : PALETTE.panel2 || '#1b1b1e';
   ctx.fillRect(plotW - w - 6, y, w, 16);
   ctx.fillStyle = pulsing ? '#fff' : PALETTE.inkDim;
   ctx.textAlign = 'center';
