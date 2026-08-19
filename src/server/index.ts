@@ -134,30 +134,37 @@ function marketOf(venue: string, symbol: string): string {
   return '';
 }
 
-function oiDir(market: string, symbol: string): string {
-  return join(OI_ROOT, 'binance', market, symbol);
+function oiDir(venue: string, market: string, symbol: string): string {
+  return join(OI_ROOT, venue, market, symbol);
 }
 
-function listOiSets(): Array<{ market: string; symbol: string; first: string; last: string; days: number }> {
-  const out: Array<{ market: string; symbol: string; first: string; last: string; days: number }> = [];
-  const root = join(OI_ROOT, 'binance');
-  if (!existsSync(root)) return out;
-  for (const market of readdirSync(root)) {
-    const mDir = join(root, market);
-    if (!statSync(mDir).isDirectory()) continue;
-    for (const symbol of readdirSync(mDir)) {
-      const dir = join(mDir, symbol);
-      if (!statSync(dir).isDirectory()) continue;
-      const dates = listDates(dir);
-      if (dates.length) out.push({ market, symbol, first: dates[0]!, last: dates[dates.length - 1]!, days: dates.length });
+function listOiSets(): Array<{ venue: string; market: string; symbol: string; first: string; last: string; days: number }> {
+  const out: Array<{ venue: string; market: string; symbol: string; first: string; last: string; days: number }> = [];
+  if (!existsSync(OI_ROOT)) return out;
+  /* Every venue, not just Binance. The pane used to show Binance open interest under a Bybit
+     chart - correctly labelled, but still a different exchange's book, and it never matched what
+     the owner saw in his own terminal. */
+  for (const venue of readdirSync(OI_ROOT)) {
+    const vDir = join(OI_ROOT, venue);
+    if (!statSync(vDir).isDirectory()) continue;
+    for (const market of readdirSync(vDir)) {
+      const mDir = join(vDir, market);
+      if (!statSync(mDir).isDirectory()) continue;
+      for (const symbol of readdirSync(mDir)) {
+        const dir = join(mDir, symbol);
+        if (!statSync(dir).isDirectory()) continue;
+        const dates = listDates(dir);
+        if (dates.length) {
+          out.push({ venue, market, symbol, first: dates[0]!, last: dates[dates.length - 1]!, days: dates.length });
+        }
+      }
     }
   }
   return out;
 }
 
-/** Bucket 5-minute OI samples into OHLC per chart bar, so it can be drawn as candles like Exo. */
-function oiBars(market: string, symbol: string, from: string, to: string, tfMs: number) {
-  const dir = oiDir(market, symbol);
+function oiBars(venue: string, market: string, symbol: string, from: string, to: string, tfMs: number) {
+  const dir = oiDir(venue, market, symbol);
   if (!existsSync(dir)) return [];
   const buckets = new Map<number, { open: number; high: number; low: number; close: number; lsr: number; n: number }>();
   for (const date of datesBetween(from, to)) {
@@ -330,13 +337,14 @@ const server = createServer((req, res) => {
     }
 
     if (url.pathname === '/api/oi') {
+      const venue = url.searchParams.get('venue') ?? 'binance';
       const market = url.searchParams.get('market') ?? 'cm';
       const symbol = url.searchParams.get('symbol') ?? 'BTCUSD_PERP';
       const tfMs = Number(url.searchParams.get('tf') ?? 15) * 60_000;
       const to = url.searchParams.get('to') ?? '';
       const from = url.searchParams.get('from') ?? to;
       if (!to) return json(400, { error: 'from/to required' });
-      return json(200, { market, symbol, bars: oiBars(market, symbol, from, to, tfMs) });
+      return json(200, { venue, market, symbol, bars: oiBars(venue, market, symbol, from, to, tfMs) });
     }
 
     /* Big trades for one day, out of the trade-level archive rather than the bar warehouse.
@@ -657,7 +665,7 @@ recordRekt((process.env.REKT_SYMBOLS ?? 'BTCUSD,BTCUSDT').split(',').map((s) => 
    5-minute series for the last 30 days, so the tail gets filled from it every ten minutes. */
 scheduleOiCatchUp(
   listOiSets()
-    .filter((s) => s.market === 'cm' || s.market === 'um')
+    .filter((s) => s.venue === 'binance' && (s.market === 'cm' || s.market === 'um'))
     .map((s) => ({ market: s.market as 'cm' | 'um', symbol: s.symbol })),
 );
 
