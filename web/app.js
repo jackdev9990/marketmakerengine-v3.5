@@ -173,7 +173,9 @@ async function loadSymbols() {
 /** How many days to pull so the window holds a useful number of bars at this timeframe. */
 function windowDays() {
   const perDay = 1440 / tfMinutes();
-  return Math.max(1, Math.min(420, Math.ceil(2200 / perDay)));
+  // never fewer than 3 days: the archive lags ~1 day, so a 2-day window ending today could sit
+  // entirely inside the unpublished gap
+  return Math.max(3, Math.min(420, Math.ceil(2200 / perDay)));
 }
 
 const addDays = (iso, n) => {
@@ -209,10 +211,9 @@ async function loadBars(extraDaysBack = 0) {
   S.loading = false;
   if (r.error) {
     S.err = r.error;
-    S.bars = [];
-    S.oi = [];
+    $('info').innerHTML = `<span class="neg">${String(r.error).slice(0, 160)}</span>`;
     chrome();
-    return draw();
+    return draw(); // keep the previous bars on screen rather than blanking the chart
   }
   S.bars = r.bars;
   if (r.source && r.source.tick > 0) S.finestTick = r.source.tick;
@@ -229,8 +230,8 @@ async function loadBars(extraDaysBack = 0) {
   await loadOi();
   if (seq !== loadSeq) return;
   stateToTab();
-  startLive();
-  startTape();
+  if (liveKey() !== lastLiveKey) startLive();
+  if (tapeKey() !== lastTapeKey) startTape();
   lastDataKey = dataKey();
   lastLiveKey = liveKey();
   lastTapeKey = tapeKey();

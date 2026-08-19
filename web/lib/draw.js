@@ -182,6 +182,27 @@ export function drawClusterText(ctx, bar, geom, cfg, marks) {
   const size = Math.min(11, Math.max(6, Math.floor(cellH * 0.74)));
   ctx.font = `${size}px ${PALETTE.mono}`;
   ctx.globalAlpha = 0.95;
+  // a number that does not fit its half-cell bleeds into the neighbour bar and turns the whole
+  // chart into soup - skip it instead. ~0.62em per glyph for the monospace stack.
+  const charW = size * 0.62;
+  const fitsHalf = (txt) => txt.length * charW <= w / 2 - 6;
+  const fitsFull = (txt) => txt.length * charW <= w - 6;
+  // tighter formatter for narrow cells: 1.07M -> 1.1M, 35.4k -> 35k. Blank cells lose the
+  // footprint entirely, so compact first and skip only as a last resort.
+  const compact = (n) => {
+    const a = Math.abs(n);
+    if (a >= 1e6) return (n / 1e6).toFixed(a >= 9.95e6 ? 0 : 1).replace(/\.0$/, '') + 'M';
+    if (a >= 1e3) return Math.round(n / 1e3) + 'k';
+    return String(Math.round(n));
+  };
+  const fitText = (txt, fits) => (fits(txt) ? txt : fits(compact(parseNum(txt))) ? compact(parseNum(txt)) : null);
+  // short() output back to a number for re-compacting
+  const parseNum = (txt) => {
+    const m = /^([+-]?[\d.,]+)([kMB]?)$/.exec(txt);
+    if (!m) return 0;
+    const v = parseFloat(m[1].replace(/,/g, ''));
+    return m[2] === 'B' ? v * 1e9 : m[2] === 'M' ? v * 1e6 : m[2] === 'k' ? v * 1e3 : v;
+  };
 
   for (let i = 0; i < bar.cells.length; i++) {
     const c = bar.cells[i];
@@ -191,16 +212,22 @@ export function drawClusterText(ctx, bar, geom, cfg, marks) {
     const baseline = yTop + h - Math.max(1, (h - size) / 2);
 
     switch (cfg.textMode) {
-      case 'Volume':
+      case 'Volume': {
+        const txt = fitText(short(c.bidVol + c.askVol), fitsFull);
+        if (!txt) break;
         ctx.fillStyle = PALETTE.ink;
         ctx.textAlign = 'center';
-        ctx.fillText(short(c.bidVol + c.askVol), x + w / 2, baseline);
+        ctx.fillText(txt, x + w / 2, baseline);
         break;
-      case 'Delta':
+      }
+      case 'Delta': {
+        const raw = fitText(short(Math.abs(c.delta)), fitsFull);
+        if (!raw) break;
         ctx.fillStyle = c.delta >= 0 ? PALETTE.buyHi : PALETTE.sellHi;
         ctx.textAlign = 'center';
-        ctx.fillText((c.delta > 0 ? '+' : '') + short(c.delta), x + w / 2, baseline);
+        ctx.fillText((c.delta > 0 ? '+' : c.delta < 0 ? '-' : '') + raw, x + w / 2, baseline);
         break;
+      }
       case 'Bid-Ask':
       case 'Imbalance': {
         const buyImb = marks && marks.buy.has(i);
@@ -212,12 +239,16 @@ export function drawClusterText(ctx, bar, geom, cfg, marks) {
           if (buyImb) ctx.fillRect(x + w / 2 + 1, yTop + 1, w / 2 - 2, h - 2.5);
           ctx.globalAlpha = 0.95;
         }
+        const bidTxt = fitText(short(c.bidVol), fitsHalf);
+        const askTxt = fitText(short(c.askVol), fitsHalf);
+        // both sides or neither: one-sided text reads as a different value, not as truncation
+        if (!bidTxt || !askTxt) break;
         ctx.fillStyle = sellImb ? PALETTE.sellHi : PALETTE.ink;
         ctx.textAlign = 'right';
-        ctx.fillText(short(c.bidVol), x + w / 2 - 4, baseline);
+        ctx.fillText(bidTxt, x + w / 2 - 4, baseline);
         ctx.fillStyle = buyImb ? PALETTE.buyHi : PALETTE.ink;
         ctx.textAlign = 'left';
-        ctx.fillText(short(c.askVol), x + w / 2 + 4, baseline);
+        ctx.fillText(askTxt, x + w / 2 + 4, baseline);
         break;
       }
       default:

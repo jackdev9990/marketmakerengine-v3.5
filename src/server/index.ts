@@ -391,10 +391,22 @@ const server = createServer((req, res) => {
       if (!to) return json(400, { error: 'from/to required as YYYY-MM-DD' });
 
       const all = scanDatasets().filter((d) => d.symbol === symbol && (!venue || d.venue === venue));
-      const wanted = datesBetween(from, to);
       const usable = all.filter((d) =>
         canRollup({ baseTfMs: d.tfMs, baseTick: d.tick, targetTfMs: tfMs, targetTick: tick }),
       );
+
+      /* Archives lag ~a day behind. A short window ending "today" can lie entirely past the
+         newest published day (e.g. a 2-day 1m window at 01:00 UTC), which used to 404 with
+         thousands of days sitting on disk. Clamp the window to what exists; the live feed covers
+         the gap at the right edge. */
+      let newest = '';
+      for (const d of usable) {
+        const last = d.dates[d.dates.length - 1]!;
+        if (last > newest) newest = last;
+      }
+      const effFrom = from > newest && newest ? newest : from;
+      const wanted = datesBetween(effFrom, to).filter((w) => !newest || w <= newest);
+      if (!wanted.length && newest) wanted.push(newest);
 
       /* Pick by COVERAGE of the requested window first, then by coarseness.
          Sorting on coarseness alone chose a grid holding four stray days over one holding the whole

@@ -150,7 +150,8 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars) {
   paneFrame(ctx, pane, plotW, 'OI',
     `${cfg.source === 'binance-um' ? 'binance USD-M' : 'binance COIN-M'}${lastOi ? '   ' + short(lastOi.close) : ''}`);
 
-  if (!oiBars || !oiBars.length) {
+  if (!oiBars || !oiBars.some(Boolean)) {
+    // an array of nulls used to fall through and print a garbage 0..1 axis
     ctx.fillStyle = PALETTE.inkFaint;
     ctx.font = `10px ${PALETTE.mono}`;
     ctx.textAlign = 'left';
@@ -267,7 +268,7 @@ export function drawNlNs(ctx, pane, bars, geom, cfg, oiBars) {
   const { plotW, barX, barW } = geom;
   paneFrame(ctx, pane, plotW, 'NL / NS', '');
 
-  if (!oiBars || !oiBars.length) {
+  if (!oiBars || !oiBars.some(Boolean)) {
     ctx.fillStyle = PALETTE.inkFaint;
     ctx.font = `10px ${PALETTE.mono}`;
     ctx.fillText('needs open interest', 60, pane.y + 12);
