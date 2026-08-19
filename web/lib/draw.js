@@ -601,16 +601,18 @@ export function drawVwap(ctx, series, bars, geom, cfg) {
   ctx.strokeStyle = PALETTE.vwap;
   ctx.lineWidth = cfg.lineWidth || 2;
   ctx.beginPath();
-  let started = false;
+  const step = bars.length > 1 ? bars[1].timeStart - bars[0].timeStart : 0;
+  let pen = false;
   for (let i = 0; i < bars.length; i++) {
     const s = series[i];
-    if (!s || !Number.isFinite(s.vwap)) continue;
+    if (!s || !Number.isFinite(s.vwap)) { pen = false; continue; }
+    // never draw across a data gap: a straight run over missing hours reads as real data
+    const gap = i > 0 && step > 0 && bars[i].timeStart - bars[i - 1].timeStart > step * 1.5;
     const x = barX(i);
     const y = yOf(s.vwap);
-    if (!started) {
-      ctx.moveTo(x, y);
-      started = true;
-    } else ctx.lineTo(x, y);
+    if (!pen || gap) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+    pen = true;
   }
   ctx.stroke();
 }

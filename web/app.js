@@ -745,25 +745,32 @@ function startLive() {
   });
   liveSrc = new EventSource('/api/live?' + q);
   liveSrc.onmessage = (ev) => {
-    let bar;
+    let incoming;
     try {
-      bar = JSON.parse(ev.data);
+      incoming = JSON.parse(ev.data);
     } catch {
       return;
     }
-    if (!bar || !Number.isFinite(bar.timeStart)) return;
-    const last = S.bars[S.bars.length - 1];
+    if (!Array.isArray(incoming)) incoming = [incoming];
+
     const pinned = S.vp.right == null;
-    if (last && last.timeStart === bar.timeStart) {
-      bar.cvdClose = (S.bars[S.bars.length - 2]?.cvdClose ?? 0) + bar.delta;
-      S.bars[S.bars.length - 1] = bar;
-    } else if (!last || bar.timeStart > last.timeStart) {
-      bar.cvdClose = (last?.cvdClose ?? 0) + bar.delta;
-      S.bars.push(bar);
-      if (!pinned && S.vp.right != null) S.vp.right += 1;  // hold position when not pinned
-    } else {
-      return;
+    let appended = 0;
+    for (const bar of incoming) {
+      if (!bar || !Number.isFinite(bar.timeStart)) continue;
+      const i = S.bars.findIndex((b) => b.timeStart === bar.timeStart);
+      if (i >= 0) S.bars[i] = bar;
+      else if (!S.bars.length || bar.timeStart > S.bars[S.bars.length - 1].timeStart) {
+        S.bars.push(bar);
+        appended++;
+      }
     }
+    if (!appended && !incoming.length) return;
+    S.bars.sort((a, b) => a.timeStart - b.timeStart);
+    // CVD is a running sum, so it has to be recomputed once the tail changes
+    let run = 0;
+    for (const b of S.bars) b.cvdClose = (run += b.delta);
+    if (!pinned && S.vp.right != null) S.vp.right += appended;
+    clamp(S.vp, S.bars.length);
     S.live = true;
     if (S.hover == null) infoRow(null);
     schedule();

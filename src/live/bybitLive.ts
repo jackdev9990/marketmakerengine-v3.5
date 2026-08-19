@@ -9,6 +9,7 @@
  * more bytes than any encoding change and it caps the client's repaint rate for free.
  */
 import { FootprintAccumulator } from '../aggregate/accumulator.js';
+import { politeFetch } from '../util/http.js';
 import type { FootprintBar, Trade } from '../types.js';
 
 const WS_URL = 'wss://stream.bybit.com/v5/public/inverse';
@@ -21,7 +22,11 @@ export interface LiveSpec {
   tfMs: number;
 }
 
-type Listener = (bar: FootprintBar) => void;
+/** The client receives the last few bars, not just the forming one, so a restart or a seed can
+ *  repair the recent window rather than only the current candle. */
+type Listener = (bars: FootprintBar[]) => void;
+
+const EMIT_BARS = 12;
 
 interface Room {
   spec: LiveSpec;
@@ -43,10 +48,7 @@ function onTrade(t: Trade): void {
   for (const room of rooms.values()) {
     if (room.spec.symbol !== t.symbol) continue;
     const start = Math.floor(t.ts / room.spec.tfMs) * room.spec.tfMs;
-    if (start !== room.barStart) {
-      room.acc.reset();
-      room.barStart = start;
-    }
+    if (start > room.barStart) room.barStart = start;
     room.acc.add(t);
     room.dirty = true;
   }
@@ -128,6 +130,47 @@ function connect(symbol: string): void {
   }, 15_000);
 }
 
+/**
+ * Seed a new room from Bybit's REST tape so the forming bar is not empty on the first paint.
+ *
+ * The daily archive is only published after a day closes, so between midnight and now there is
+ * nothing to load from disk. `/v5/market/recent-trade` caps at 1000 trades, which is a partial
+ * fill rather than a complete one - the real fix is the collector running continuously, which is
+ * exactly what it will do on the VPS. This is the restart gap-fill path too.
+ */
+async function seed(room: Room): Promise<void> {
+  const category = isLinear(room.spec.symbol) ? 'linear' : 'inverse';
+  const url =
+    `https://api.bybit.com/v5/market/recent-trade?category=${category}` +
+    `&symbol=${room.spec.symbol}&limit=1000`;
+  try {
+    const res = await politeFetch(url);
+    if (!res) return;
+    const body: any = await res.json();
+    const list = body?.result?.list;
+    if (!Array.isArray(list)) return;
+    // newest first from Bybit; feed oldest first so the accumulator sees time moving forward
+    for (let i = list.length - 1; i >= 0; i--) {
+      const d = list[i];
+      const size = parseFloat(d.size ?? d.v);
+      const price = parseFloat(d.price ?? d.p);
+      const ts = Number(d.time ?? d.T);
+      if (!Number.isFinite(size) || !Number.isFinite(price) || !Number.isFinite(ts)) continue;
+      onTrade({
+        ts,
+        price,
+        size,
+        side: (d.side ?? d.S) === 'Buy' ? 'buy' : 'sell',
+        venue: 'bybit',
+        symbol: room.spec.symbol,
+      });
+    }
+    console.log(`[live] seeded ${room.spec.symbol} with ${list.length} recent trades`);
+  } catch (e) {
+    console.warn(`[live] seed failed for ${room.spec.symbol}: ${(e as Error).message}`);
+  }
+}
+
 /** Subscribe to live partial bars. Returns an unsubscribe function. */
 export function subscribe(spec: LiveSpec, fn: Listener): () => void {
   const key = roomKey(spec);
@@ -142,12 +185,16 @@ export function subscribe(spec: LiveSpec, fn: Listener): () => void {
       timer: null,
     };
     rooms.set(key, room);
+    void seed(room);
     room.timer = setInterval(() => {
       if (!room!.dirty || !room!.listeners.size) return;
       room!.dirty = false;
       const { bars } = room!.acc.finish(0);
-      const bar = bars[bars.length - 1];
-      if (bar) for (const l of room!.listeners) l(bar);
+      if (!bars.length) return;
+      // bound memory: a live room runs for days
+      room!.acc.pruneBefore(room!.barStart - room!.spec.tfMs * 400);
+      const tail = bars.slice(-EMIT_BARS);
+      for (const l of room!.listeners) l(tail);
     }, EMIT_MS);
     connect(spec.symbol);
   }

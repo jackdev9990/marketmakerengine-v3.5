@@ -111,11 +111,15 @@ export function drawDBars(ctx, pane, bars, geom, cfg, series) {
 
     ctx.strokeStyle = PALETTE.cvd;
     ctx.lineWidth = cfg.cvdLineWidth || 2;
+    const step = bars.length > 1 ? bars[1].timeStart - bars[0].timeStart : 0;
     ctx.beginPath();
+    let pen = false;
     for (let i = 0; i < vals.length; i++) {
+      const gap = i > 0 && step > 0 && bars[i].timeStart - bars[i - 1].timeStart > step * 1.5;
       const x = barX(i);
-      if (i === 0) ctx.moveTo(x, y(vals[i]));
+      if (!pen || gap) ctx.moveTo(x, y(vals[i]));
       else ctx.lineTo(x, y(vals[i]));
+      pen = true;
     }
     ctx.stroke();
 

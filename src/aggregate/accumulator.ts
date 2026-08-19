@@ -143,4 +143,11 @@ export class FootprintAccumulator {
   reset(): void {
     this.bars.clear();
   }
+
+  /** Drop bars starting before `ts`, so a long-lived live accumulator stays bounded. */
+  pruneBefore(ts: number): void {
+    for (const key of this.bars.keys()) {
+      if (key < ts) this.bars.delete(key);
+    }
+  }
 }
