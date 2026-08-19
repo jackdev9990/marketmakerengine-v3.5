@@ -422,9 +422,12 @@ async function loadSymbols() {
 
 /** How many days to pull so the window holds a useful number of bars at this timeframe. */
 function windowDays() {
+  /* An explicit Look Back wins. It is still floored at three days: the archive lags about a day,
+     so a two-day window ending today can sit entirely inside the unpublished gap and return
+     nothing, which looks like a broken instrument rather than a window that was too short. */
+  const asked = cfg('data.lookBackDays') || 0;
+  if (asked > 0) return Math.max(3, Math.min(1825, Math.round(asked)));
   const perDay = 1440 / tfMinutes();
-  // never fewer than 3 days: the archive lags ~1 day, so a 2-day window ending today could sit
-  // entirely inside the unpublished gap
   return Math.max(3, Math.min(420, Math.ceil(2200 / perDay)));
 }
 
@@ -851,6 +854,13 @@ function openAnySettings(group) {
 function infoErr(msg) {
   const el = document.getElementById('info');
   if (el) el.innerHTML = `<span class="neg">${String(msg).slice(0, 200)}</span>`;
+}
+
+/* A statement of fact, not a failure - a limit reached, a mode entered. Shown where the reader is
+ * already looking, and replaced by the next hover like any other reading in that row. */
+function infoNote(msg) {
+  const el = document.getElementById('info');
+  if (el) el.innerHTML = `<span class="muted">${String(msg).slice(0, 200)}</span>`;
 }
 
 const PANE_GROUP = { dbars: 'dbars', oi: 'oi', nl: 'nl', ns: 'ns', fpbs: 'fpbs' };
@@ -3050,6 +3060,24 @@ async function maybeLoadMore() {
    * then fought the next gesture. Twenty bars from the edge means twenty bars, full stop. */
   if (view.from > 20) return;
   if (S.vp.count >= S.bars.length && S.windowBack >= 8) return;
+
+  /* Stop on MEMORY, not only on days.
+   *
+   * The window doubles until it hits 400 days, and 400 days means something completely different
+   * per grid: on daily bars it is four hundred objects, on 1m/$1 it is roughly 470,000 bars
+   * carrying 3.6 million cells - measured, not guessed. That is how a chart that has been panned
+   * for a while ends as a black page with no error: the renderer process is killed, which is not
+   * an exception and cannot be caught. A day count cannot express "too much", so the real limit
+   * is expressed in what actually costs: bars, and the cells hanging off them. */
+  const cells = S.bars.reduce((n, b) => n + (b.cells ? b.cells.length : 0), 0);
+  if (S.bars.length >= 60_000 || cells >= 1_000_000) {
+    S.historyDone = true;
+    /* And SAY so. A chart that silently stops going back is indistinguishable from one that has
+       run out of history, and the answer - a coarser tick or timeframe - is not guessable. */
+    infoNote(`history stops here: ${S.bars.length.toLocaleString()} bars are loaded. `
+      + 'A coarser tick or timeframe reaches further back.');
+    return;
+  }
   S.loadingMore = true;
 
   /* The fetch is ASYNC, and the hand does not wait for it.
@@ -3183,8 +3211,13 @@ const api = {
     } else if (name === 'period') {
       openPeriodPicker({
         get: (p) => cfg(p),
+        /* The window reads the FIELD, not just its value, so a disabled switch carries its own
+           reason from the settings tree and the two cannot fall out of step. */
+        getField: (p) => { const [g, k] = p.split('.'); return (S.settings[g] || { fields: {} }).fields[k]; },
         set: (p, v) => { setV(S.settings, p, v); commitView(); },
-        apply: () => { S.autofit = true; loadBars(); },
+        symbol: () => S.symbol,
+        apply: () => { S.windowBack = 0; S.historyDone = false; S.autofit = true; loadBars(); },
+        goToDate: () => { const d = $('dateInput'); if (d && d.showPicker) d.showPicker(); else if (d) d.focus(); },
       });
     } else if (name === 'fullscreen') {
       /* Ctrl+F on the card. Browser fullscreen of THIS document: in the shell that is the focused
