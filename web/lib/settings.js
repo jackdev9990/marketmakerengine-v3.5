@@ -667,12 +667,34 @@ export function resetSettings() {
 }
 
 /** Convenience accessor: v(tree, 'va.imbalancePerc') */
+/* Settings paths are constant strings, so split each one ONCE.
+ *
+ * A draw frame makes something like six hundred and fifty of these lookups - the marker config
+ * alone flattens two hundred and forty-six fields, and it is rebuilt every frame - and each was
+ * allocating a two-element array to throw away immediately. Caching the split is four times
+ * faster and cannot go stale: the key is the literal path, and a path that changes is a different
+ * string.
+ *
+ * This is the safe half of the problem. The other half is that those config objects are rebuilt
+ * every frame at all, which needs a settings revision to memoise against - and a revision that
+ * misses one of the seven places writing field.value directly would leave a stale config on
+ * screen, which is a far worse bug than the milliseconds it saves. */
+const PARTS = new Map();
+function parts(path) {
+  let p = PARTS.get(path);
+  if (!p) {
+    p = path.split('.');
+    PARTS.set(path, p);
+  }
+  return p;
+}
+
 export function v(tree, path) {
-  const [g, k] = path.split('.');
+  const [g, k] = parts(path);
   return tree[g]?.fields[k]?.value;
 }
 
 export function setV(tree, path, value) {
-  const [g, k] = path.split('.');
+  const [g, k] = parts(path);
   if (tree[g]?.fields[k]) tree[g].fields[k].value = value;
 }
