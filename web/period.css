@@ -279,6 +279,8 @@
 }
 .pp-btn:hover { color: var(--ink); border-color: var(--focus); background: var(--panel-3); }
 .pp-apply { color: var(--ink); }
+.pp-btn:disabled { opacity: .45; cursor: default; }
+.pp-btn:disabled:hover { color: var(--ink-dim); border-color: var(--line-2); background: var(--panel-2); }
 
 /* Narrow: the columns stack over the options rather than squeezing them to nothing. */
 @media (max-width: 640px) {

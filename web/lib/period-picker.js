@@ -467,6 +467,9 @@ export function openPeriodPicker(api) {
     const apply = el('button', 'pp-btn pp-apply');
     apply.type = 'button';
     apply.textContent = 'Apply & Reload';
+    /* Inert until something changed, as the reference greys it: an Apply that reloads the chart
+       to the same state is a button that punishes curiosity. */
+    apply.disabled = !dirty;
     apply.addEventListener('click', () => {
       closeWindow(WIN_ID);
       api.apply();

@@ -194,6 +194,12 @@ function tabToState() {
 function commitView() {
   stateToTab();
   saveSettings(S.settings);
+  /* And tell the shell, which keeps its own copy of this panel's instrument in the LAYOUT and
+     replays it as URL params on reload. It was only told when an instrument was picked, so a
+     timeframe or tick changed in the shell was stomped back to the stale layout copy on the next
+     load - "my chart forgot the timeframe" - while standalone was fine. The shell learns about a
+     view change at the same moment the stores do, or the three copies drift. */
+  reportToShell();
 }
 
 /* The shell shows the panel's name on its strip and remembers its instrument, so it is told
