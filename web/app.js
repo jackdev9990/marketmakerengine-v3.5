@@ -940,7 +940,19 @@ function draw() {
 
   const view = slice(S.vp, SRC);
   const bars = view.bars;
-  fitPrice(S.vp, bars, cfg('chart.tickSize'), cfg('chart.yPaddingAutoScale'));
+  /* Auto-scale re-fits to the visible bars - but NOT while a gesture is in flight.
+   *
+   * Re-fitting every frame means dragging sideways also moves the chart vertically, because the
+   * visible extremes change with every pixel of pan and the scale snaps to them sixty times a
+   * second. Releasing then triggers a history extension, the visible set changes again, and the
+   * scale jumps once more. That is the screen "resetting" mid-drag and again on release.
+   *
+   * Freezing during the gesture is what makes a drag feel like moving a sheet of paper rather than
+   * arguing with the chart: the scale is what it was when the hand went down, and catches up once
+   * the hand comes off. */
+  if (!drag && !scaleDrag && !S.loadingMore) {
+    fitPrice(S.vp, bars, cfg('chart.tickSize'), cfg('chart.yPaddingAutoScale'));
+  }
 
   // the right-hand profile gets its own gutter; bars must not be drawn underneath it
   const profW = cfg('profile.show') ? Math.round((cfg('profile.widthPct') / 100) * plotW) : 0;

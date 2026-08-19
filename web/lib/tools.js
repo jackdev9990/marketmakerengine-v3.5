@@ -456,6 +456,7 @@ export function menuFor(id) {
       { label: 'Extend Right', action: 'extendRight', checked: !!d.extendRight },
       { label: 'Arrow Left', action: 'arrowLeft', checked: !!d.arrowLeft },
       { label: 'Arrow Right', action: 'arrowRight', checked: !!d.arrowRight },
+      { label: 'Gradient', action: 'gradient', checked: !!d.gradient },
       { sep: true },
     ] : []),
     { label: 'Bring to Front', action: 'front' },
@@ -474,6 +475,7 @@ export function apply(id, action) {
     case 'extendRight': d.extendRight = !d.extendRight; break;
     case 'arrowLeft': d.arrowLeft = !d.arrowLeft; break;
     case 'arrowRight': d.arrowRight = !d.arrowRight; break;
+    case 'gradient': d.gradient = !d.gradient; break;
     case 'delete':
       state.items = state.items.filter((x) => x.id !== id);
       state.selected = null;
@@ -616,6 +618,22 @@ function regression(aT, bT, g) {
   };
 }
 
+/* A vertical fade from the drawing's colour to nothing.
+ *
+ * Canvas gradients want absolute coordinates rather than a colour with an alpha, so the colour is
+ * expanded to rgba here. Hex is the only form used in this codebase, and anything else is returned
+ * unchanged so a stray named colour degrades to a flat fill rather than throwing mid-frame. */
+function fadeFill(ctx, color, x1, y1, y2) {
+  const m = /^#([0-9a-f]{6})$/i.exec(color || '');
+  if (!m) return color;
+  const n = parseInt(m[1], 16);
+  const rgb = `${(n >> 16) & 255},${(n >> 8) & 255},${n & 255}`;
+  const g = ctx.createLinearGradient(x1, y1, x1, y2);
+  g.addColorStop(0, `rgba(${rgb},0.30)`);
+  g.addColorStop(1, `rgba(${rgb},0)`);
+  return g;
+}
+
 function arrowHead(ctx, fromX, fromY, toX, toY) {
   const a = Math.atan2(toY - fromY, toX - fromX);
   const s = 7;
@@ -685,6 +703,25 @@ function paintOne(ctx, d, g, selected) {
     case 'trend':
     case 'measure': {
       const [a, b] = extended(pts, d, W);
+
+      /* Gradient on a line means the area beneath it fades away, which is how a trend line is
+       * usually shaded to mark the side that matters. Drawn before the stroke so the line itself
+       * stays crisp on top of its own shading. */
+      if (d.gradient) {
+        const down = b.y >= a.y;
+        const edge = down ? 0 : H;
+        ctx.save();
+        ctx.fillStyle = fadeFill(ctx, d.color || PALETTE.inkDim, a.x, (a.y + b.y) / 2, edge);
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.lineTo(b.x, edge);
+        ctx.lineTo(a.x, edge);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
       ctx.beginPath();
       ctx.moveTo(a.x, a.y);
       ctx.lineTo(b.x, b.y);
@@ -716,9 +753,16 @@ function paintOne(ctx, d, g, selected) {
       const y = Math.min(pts[0].y, pts[1].y);
       const w = Math.abs(pts[1].x - pts[0].x);
       const h = Math.abs(pts[1].y - pts[0].y);
-      ctx.globalAlpha = (d.locked ? 0.65 : 1) * 0.1;
-      ctx.fillRect(x, y, w, h);
-      ctx.globalAlpha = d.locked ? 0.65 : 1;
+      if (d.gradient) {
+        ctx.save();
+        ctx.fillStyle = fadeFill(ctx, d.color || PALETTE.inkDim, x, y, y + h);
+        ctx.fillRect(x, y, w, h);
+        ctx.restore();
+      } else {
+        ctx.globalAlpha = (d.locked ? 0.65 : 1) * 0.1;
+        ctx.fillRect(x, y, w, h);
+        ctx.globalAlpha = d.locked ? 0.65 : 1;
+      }
       ctx.strokeRect(x + 0.5, y + 0.5, w, h);
       break;
     }

@@ -87,6 +87,7 @@ export function openDrawingDialog(id, onChange) {
       toggle('Extend right', 'extendRight');
       toggle('Arrow left', 'arrowLeft');
       toggle('Arrow right', 'arrowRight');
+      toggle('Gradient', 'gradient');
     }
     if (d.type === 'text') {
       const row = el('div', 'fld');
