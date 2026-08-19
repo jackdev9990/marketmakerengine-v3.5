@@ -1713,14 +1713,37 @@ function draw() {
    */
   if (cfg('tpo.show')) {
     try {
-      const model = PRO.tpo(bars, {
+      /* The row tick, sized to be READ. At x1 a whole session's range divides into hundreds of
+       * $-tick rows - 594 of them on one trending day, each a fraction of a pixel, and the entire
+       * profile rendered as a hairline smear that read as "TPO is broken, there is none". The
+       * reference expects the user to set a TPO tick; the default here sizes itself instead:
+       * x1 (the shipped value) means "pick the first ladder rung that gives letter-height rows in
+       * the current view", and any explicit multiplier above 1 is used verbatim. */
+      let tpoMult = cfg('tpoSet.ticksPerBarMult');
+      let tpoAuto = false;
+      if (tpoMult <= 1) {
+        const span = Math.max(1e-9, S.vp.priceHi - S.vp.priceLo);
+        const rowPxAt1 = L.price.h / Math.max(1, span / tick);
+        const need = 8 / Math.max(rowPxAt1, 1e-6);
+        tpoMult = [1, 2, 4, 5, 10, 20, 25, 50, 100].find((n) => n >= need) ?? 100;
+        tpoAuto = tpoMult > 1;
+      }
+      /* Built from the WHOLE loaded window, not the visible slice. A session cut at the viewport
+       * edge is a different session: its letters, value area and POC all changed as you panned,
+       * which is data lying about itself. Memoised, because sessions only change when the bars or
+       * the row tick do - never per frame. */
+      const model = memo('tpo', [S.barsSeq, tick, tpoMult, cfg('tpo.periodMinutes'), cfg('tpo.splitBy'),
+        sessionOffsetMs(), cfg('tpo.vaPerc'), cfg('tpoVa.useVolumeForVa'), cfg('tpoIb.candles'),
+        cfg('tpoSingle.minRows'), cfg('tpoTails.btMinRows'), cfg('tpoTails.stMinRows'),
+        cfg('tpoPoor.phMinBlocks'), cfg('tpoPoor.plMinBlocks'), Replay.isOn() && SRC.length,
+      ], () => PRO.tpo(SRC, {
         periodMs: cfg('tpo.periodMinutes') * 60_000,
         splitBy: cfg('tpo.splitBy'),
         sessionKind: cfg('tpo.splitBy'),
         sessionOffsetHours: sessionOffsetMs() / 3_600_000,
         sessionOffsetMs: sessionOffsetMs(),
         tickSize: tick,
-        ticksPerBar: cfg('tpoSet.ticksPerBarMult'),
+        ticksPerBar: tpoMult,
         valueAreaPct: cfg('tpo.vaPerc') / 100,
         useVolumeForVa: cfg('tpoVa.useVolumeForVa'),
         ibCandles: cfg('tpoIb.candles'),
@@ -1729,9 +1752,13 @@ function draw() {
         sellTailMinRows: cfg('tpoTails.stMinRows'),
         poorHighMinBlocks: cfg('tpoPoor.phMinBlocks'),
         poorLowMinBlocks: cfg('tpoPoor.plMinBlocks'),
-      });
+      }));
       if (TPO.drawTpoSessions && model.sessions) {
-        TPO.drawTpoSessions(ctx, model, { ...geomBase, barsW, legendH }, TPO.buildTpoConfig(cfg, fontStack(cfg('chart.font'))));
+        /* Model indices are into SRC; the frame's barX speaks visible-slice indices. */
+        const tpoGeom = { ...geomBase, barsW, legendH, barX: (i) => geomBase.barX(i - view.from) };
+        const tcfg = TPO.buildTpoConfig(cfg, fontStack(cfg('chart.font')));
+        if (tpoAuto) tcfg.ticksPerBarMult = `${tpoMult} auto`;
+        TPO.drawTpoSessions(ctx, model, tpoGeom, tcfg);
       } else {
         // baseline renderer: fewer panels honoured, but never a blank overlay
         drawTpo(ctx, model, { ...geomBase, tpoX: 0 }, {

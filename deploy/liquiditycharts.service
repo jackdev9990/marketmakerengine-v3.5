@@ -1,0 +1,40 @@
+[Unit]
+Description=liquiditycharts.xyz orderflow server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/liquiditycharts
+Environment=NODE_ENV=production
+Environment=PORT=8081
+ExecStart=/usr/bin/npx tsx src/server/index.ts
+Restart=always
+RestartSec=5
+
+# The memory cap is the whole reason this can share a box with a live selling product.
+#
+# The machine has 956 MB of RAM and 2 GB of swap; atjliquidity sits at about 44 MB. This process
+# measures around 280 MB. MemoryHigh throttles it first - the kernel reclaims from it and pushes it
+# toward swap rather than killing anything - and MemoryMax is the hard stop. If a query ever runs
+# away, the kernel kills THIS service, restarts it five seconds later, and the other site never
+# notices. Without the cap the OOM killer picks its own victim, and the biggest process is not
+# always the one you can afford to lose.
+MemoryHigh=340M
+MemoryMax=450M
+
+# It reads a data directory and serves files. It has no business anywhere else on the disk.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=liquiditycharts
+
+[Install]
+WantedBy=multi-user.target

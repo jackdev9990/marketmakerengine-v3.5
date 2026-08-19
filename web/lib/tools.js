@@ -600,13 +600,20 @@ export function onKey(e) {
 
 /* ---------------------------------------------------------------- render */
 
-/** Anchored VWAP from a start bar to the right edge. Reads bars, so it needs them in `g`. */
+/** Anchored VWAP from a start bar to the right edge. Reads bars, so it needs them in `g`.
+ *
+ * The WHOLE loaded window, never the visible slice. The accumulation starts at the anchor, and
+ * with the visible slice it silently restarted at the left edge of the viewport the moment the
+ * anchor scrolled off-screen - so zooming or panning moved the line to different prices, which
+ * is the one thing an ANCHORED average must never do. Same rule the fixed-range profile already
+ * follows, for the same reason. */
 function avwapSeries(startT, g) {
-  if (!g.bars || !g.bars.length) return [];
+  const src = g.allBars || g.bars;
+  if (!src || !src.length) return [];
   const out = [];
   let pv = 0;
   let vol = 0;
-  for (const b of g.bars) {
+  for (const b of src) {
     if (b.timeStart < startT) continue;
     const typical = (b.high + b.low + b.close) / 3;
     pv += typical * b.volume;
@@ -617,12 +624,15 @@ function avwapSeries(startT, g) {
   return out;
 }
 
-/** Least-squares fit over the bars between two anchors. */
+/** Least-squares fit over the bars between two anchors - ALL loaded bars, for the same reason as
+ * the anchored VWAP above: a fit whose range is half off-screen must not quietly fit the half
+ * that happens to be visible. */
 function regression(aT, bT, g) {
-  if (!g.bars || !g.bars.length) return null;
+  const src = g.allBars || g.bars;
+  if (!src || !src.length) return null;
   const lo = Math.min(aT, bT);
   const hi = Math.max(aT, bT);
-  const inRange = g.bars.filter((b) => b.timeStart >= lo && b.timeStart <= hi);
+  const inRange = src.filter((b) => b.timeStart >= lo && b.timeStart <= hi);
   if (inRange.length < 2) return null;
   let sx = 0;
   let sy = 0;
@@ -818,8 +828,12 @@ function paintOne(ctx, d, g, selected) {
       const mins = ms / 60000;
       const span = mins >= 1440 ? `${(mins / 1440).toFixed(1)}d`
         : mins >= 60 ? `${(mins / 60).toFixed(1)}h` : `${Math.round(mins)}m`;
-      const nBars = g.bars && g.bars.length
-        ? Math.abs(barIndexAt(g.bars, d.points[1].t) - barIndexAt(g.bars, d.points[0].t))
+      /* Counted over the loaded window: with the visible slice, an anchor past the edge clamped
+         to the edge and the count shrank as you panned - a measurement that depends on where you
+         are looking is not a measurement. */
+      const mSrc = g.allBars || g.bars;
+      const nBars = mSrc && mSrc.length
+        ? Math.abs(barIndexAt(mSrc, d.points[1].t) - barIndexAt(mSrc, d.points[0].t))
         : null;
 
       const lines = [
