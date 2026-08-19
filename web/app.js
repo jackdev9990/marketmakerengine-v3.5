@@ -2390,14 +2390,37 @@ async function maybeLoadMore() {
      asking for - and asking anyway is what turned a dense default into a runaway doubling loop. */
   if (S.vp.count >= S.bars.length && S.windowBack >= 8) return;
   S.loadingMore = true;
-  const keepRight = view.to;
+
+  /* Anchor by TIME, not by index.
+   *
+   * This used to restore the viewport with `keepRight + grew`, assuming the extended window is a
+   * clean prepend of exactly `grew` bars. It usually is - and when it is not, the whole chart
+   * jumps the moment the drag is released, which is the "it resets when I let go" report. The
+   * window can come back a different length than expected for honest reasons: the server clamps
+   * the range to what is published, stitches days across grids of different ticks, and a day that
+   * was partly live when first fetched is fuller the second time.
+   *
+   * A timestamp cannot drift. Find the bar that was at the right edge and put it back there,
+   * whatever index it now occupies. */
+  const anchorTs = S.bars[Math.min(view.to, S.bars.length - 1)]?.timeStart ?? null;
+  const rightFrac = S.vp.right == null ? null : S.vp.right - view.to; // sub-bar scroll position
   const before = S.bars.length;
+
   await loadBars(S.windowBack);          // double the window
   const grew = S.bars.length - before;
-  if (grew > 0) {
-    S.vp.right = keepRight + grew;       // keep the same bars under the cursor
-    clamp(S.vp, S.bars.length);
+
+  if (anchorTs != null && S.bars.length) {
+    let at = -1;
+    for (let i = S.bars.length - 1; i >= 0; i--) {
+      if (S.bars[i].timeStart === anchorTs) { at = i; break; }
+    }
+    if (at >= 0) {
+      // restore the fractional offset too, or a mid-bar scroll snaps to the bar boundary
+      S.vp.right = rightFrac == null ? at : at + rightFrac;
+      clamp(S.vp, S.bars.length);
+    }
   }
+
   // nothing older exists, or the window hit its cap: stop asking on every drag
   if (grew <= 0 || S.windowBack >= 400) S.historyDone = true;
   S.loadingMore = false;

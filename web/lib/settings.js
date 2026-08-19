@@ -344,8 +344,8 @@ export function defaults() {
         candleDown: color('Candle down', '#e85449'),
         volUp: color('Volume up', '#21924f'),
         volDown: color('Volume down', '#c2382f'),
-        poc: color('POC border', '#8a7030'),
-        pocFill: color('POC fill', '#c99a3c'),
+        poc: color('POC border', '#e0b23c'),
+        pocFill: color('POC fill', '#8a7030'),
         imbBuy: color('Imbalance ask', '#35c46f'),
         imbSell: color('Imbalance bid', '#e85449'),
         vwap: color('VWAP', '#7f93ad'),
@@ -454,7 +454,7 @@ export function defaults() {
   };
 }
 
-const KEY = 'orderflow.settings.v5';
+const KEY = 'orderflow.settings.v6';
 
 /** Merge stored values over defaults so a schema addition never breaks a saved config. */
 export function loadSettings() {
