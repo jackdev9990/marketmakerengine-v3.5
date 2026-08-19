@@ -41,7 +41,11 @@ export function renderTabs(el, state, handlers) {
   state.tabs.forEach((t, i) => {
     const b = document.createElement('button');
     b.className = 'tab' + (i === state.active ? ' on' : '');
-    b.title = `${t.symbol} · ${t.venue} · ${t.timeframe} · tick ${t.tick}`;
+    /* The ACTIVE tab may be running a non-time bar type, which the stored record cannot express -
+       tabs persist a timeframe only. The caller passes the truthful phrase for the running view
+       and the strip prefers it, so the tab stops saying "15m" while Range bars are on screen. */
+    const period = (i === state.active && handlers.activePeriod) ? handlers.activePeriod() : t.timeframe;
+    b.title = `${t.symbol} · ${t.venue} · ${period} · tick ${t.tick}`;
     b.addEventListener('contextmenu', (ev) => {
       ev.preventDefault();
       ev.stopPropagation();
@@ -50,7 +54,7 @@ export function renderTabs(el, state, handlers) {
 
     const label = document.createElement('span');
     label.className = 'tab-label';
-    label.textContent = tabLabel(t);
+    label.textContent = t.name || tabLabel({ ...t, timeframe: period });
     b.appendChild(label);
 
     if (state.tabs.length > 1) {

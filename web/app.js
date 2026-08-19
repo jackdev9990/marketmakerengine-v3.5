@@ -207,7 +207,7 @@ function commitView() {
 function reportToShell() {
   toShell({
     t: 'title',
-    text: `${cfg('chart.timeframe')} ${S.symbol}`,
+    text: `${periodLabel()} ${S.symbol}`,
     src: { venue: S.venue, symbol: S.symbol, tf: cfg('chart.timeframe'), tick: cfg('chart.tickSize') },
   });
 }
@@ -226,10 +226,17 @@ function stateToTab() {
 }
 
 /* What a tab is called when it has not been renamed. */
-const tabLabelOf = (t) => (t.fresh ? 'New Tab' : `${t.timeframe} ${t.symbol}`);
+/* The ACTIVE tab names what is actually running, including a non-time bar type; an inactive tab
+ * only stores a timeframe, which is the best truth available for it. */
+const tabLabelOf = (t) => {
+  if (t.fresh) return 'New Tab';
+  if (t === activeTab() && cfg('chart.barType') !== 'Time') return `${periodLabel()} ${t.symbol}`;
+  return `${t.timeframe} ${t.symbol}`;
+};
 
 function paintTabs() {
   renderTabs(document.getElementById('tabs'), TABS, {
+    activePeriod: () => periodLabel(),
     onSelect(i) {
       if (i === TABS.active) return;
       TABS.active = i;
@@ -395,6 +402,14 @@ applyChromeTheme(v(S.settings, 'appearance.chromeTheme'));
 applyPalette(S.settings.colors.fields);
 const todayUtc = () => new Date().toISOString().slice(0, 10);
 const tfMinutes = () => (TIMEFRAMES.find((t) => t.label === cfg('chart.timeframe')) || { minutes: 15 }).minutes;
+
+/* What closes a bar, as one printable phrase. Every label that names the period - the info row,
+ * the watermark, the tab strip, the status bar, the shell title - reads THIS, because five sites
+ * each deciding for themselves is how four of them kept saying "15m" while Range bars ran. */
+function periodLabel() {
+  if (cfg('chart.barType') === 'Time') return cfg('chart.timeframe');
+  return `${cfg('chart.barType')} ${short(S.barParam || cfg('chart.barParam') || 0) || 'auto'}`;
+}
 
 /* ------------------------------------------------------------------- data */
 
@@ -2080,8 +2095,8 @@ function draw() {
    * it stays proportionate in a small panel as well as full screen. */
   if (cfg('chart.showWatermark')) {
     const text = cfg('chart.watermarkShort')
-      ? `${S.symbol} ${cfg('chart.timeframe')}`
-      : `${S.venue}:${S.symbol} ${cfg('chart.timeframe')} tick x${tickMult()}`;
+      ? `${S.symbol} ${periodLabel()}`
+      : `${S.venue}:${S.symbol} ${periodLabel()} tick x${tickMult()}`;
     const size = Math.max(12, Math.min(cfg('chart.watermarkSize'), L.price.h * 0.4));
     ctx.save();
     ctx.font = `600 ${size}px ${fontStack(cfg('chart.font'))}`;
@@ -2454,9 +2469,7 @@ function statusFields() {
   const clock = new Date().toISOString().slice(11, 19);
   const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
   const CHEV = '<span class="sb-chev">⌄</span>';
-  const barLabel = cfg('chart.barType') === 'Time'
-    ? cfg('chart.timeframe')
-    : `${cfg('chart.barType')} ${short(S.barParam || cfg('chart.barParam') || 0) || 'auto'}`;
+  const barLabel = periodLabel();
   return {
     sbSession: `Session <b>${esc(cfg('data.session') || 'UTC')}${S.date ? ' ' + S.date : ''}</b>${CHEV}`,
     sbVolume: `Volume <b>${vol ? short(vol) : '--'}</b>`,
@@ -2515,7 +2528,7 @@ function infoRow(b) {
   host.style.fontSize = (cfg('chart.topInfoFontSize') || 11) + 'px';
   if (!b) {
     $('info').innerHTML =
-      `<span class="muted">${S.symbol} · ${cfg('chart.timeframe')} · tick ${cfg('chart.tickSize')} · ` +
+      `<span class="muted">${S.symbol} · ${periodLabel()} · tick ${cfg('chart.tickSize')} · ` +
       `${cfg('chart.clusterMode')} · ${cfg('chart.textMode')}</span>`;
     return;
   }
@@ -3460,7 +3473,7 @@ const api = {
         'liquiditycharts\n\n'
         + 'Footprint clusters, CVD, open interest and liquidity over a local multi-venue '
         + 'trade archive with a live tape.\n\n'
-        + `${S.venue}:${S.symbol} - ${cfg('chart.timeframe')} - tick x${tickMult()}\n`
+        + `${S.venue}:${S.symbol} - ${periodLabel()} - tick x${tickMult()}\n`
         + `${S.bars.length} bars loaded${workspaceName() ? ' - workspace: ' + workspaceName() : ''}`,
       );
     } else if (name === 'clearCache') {

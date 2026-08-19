@@ -339,7 +339,8 @@ export function openPeriodPicker(api) {
           }, tfExists(label) ? '' : 'This rung is not in the timeframe table yet.'));
         }
         if (unit === 'm' || unit === 'h') {
-          list.appendChild(addRow(unit === 'm' ? 'minutes' : 'hours', (v) => {
+          const foot = el('div', 'pp-addrow');
+          foot.appendChild(addRow(unit === 'm' ? 'minutes' : 'hours', (v) => {
             const n = Math.round(v);
             const label = tfLabel(n, unit);
             if (!tfExists(label)) {
@@ -356,6 +357,24 @@ export function openPeriodPicker(api) {
             viewType = null;
             paint();
           }));
+          /* The bin removes the SELECTED custom rung, exactly as it does in Look Back. Without it
+             a mistyped 250m was on the list forever. Falls back to the nearest built-in rung so
+             the chart never points at a period that no longer exists. */
+          const bin = el('button', 'pp-bin');
+          bin.type = 'button';
+          bin.title = 'Remove the selected custom period';
+          bin.appendChild(lucide('trash', 12));
+          const curN = cur && unitOfTimeframe(cur) === unit ? Number(/^(\d+)/.exec(cur)?.[1]) : null;
+          const removable = curN != null && mine.includes(curN);
+          bin.disabled = !removable;
+          bin.addEventListener('click', () => {
+            custom.period[unit] = mine.filter((n) => n !== curN);
+            saveCustom(custom);
+            set('chart.timeframe', unit === 'm' ? '15m' : '1h');
+            paint();
+          });
+          foot.appendChild(bin);
+          list.appendChild(foot);
         }
         return;
       }
@@ -368,12 +387,27 @@ export function openPeriodPicker(api) {
           paint();
         }));
       }
-      list.appendChild(addRow('threshold', (v) => {
+      const foot = el('div', 'pp-addrow');
+      foot.appendChild(addRow('threshold', (v) => {
         if (!mine.includes(v)) custom.period[shown.bar] = [...mine, v];
         saveCustom(custom);
         set('chart.barParam', v);
         paint();
       }));
+      const bin = el('button', 'pp-bin');
+      bin.type = 'button';
+      bin.title = 'Remove the selected custom threshold';
+      bin.appendChild(lucide('trash', 12));
+      const removable = mine.includes(current);
+      bin.disabled = !removable;
+      bin.addEventListener('click', () => {
+        custom.period[shown.bar] = mine.filter((n) => n !== current);
+        saveCustom(custom);
+        set('chart.barParam', shown.presets[0]);
+        paint();
+      });
+      foot.appendChild(bin);
+      list.appendChild(foot);
     }));
 
     /* --- the options panel --- */
