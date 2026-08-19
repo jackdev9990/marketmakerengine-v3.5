@@ -194,11 +194,13 @@ export function defaults() {
         rows: {
           kind: 'rows',
           label: 'Rows',
-          /* The four the reference's own strip runs, read off a live install: volume, the bar's
-             delta, and how far each side got inside the bar. CVD is one click away and lives in
-             its own pane anyway; the delta extremes are the two that cannot be read off any other
-             pane on the screen. */
-          value: ['Volume', 'Delta', 'Delta Max', 'Delta Min'],
+          /* The reference's own strip runs Volume, Delta, Delta Max, Delta Min - but the delta
+             PATH only exists on bars accumulated since the field was added, and the warehouse
+             holds 2,514 days written before that. Shipping his four as the default would put two
+             rows of dashes on every historical day, so the default stays on rows that have data
+             everywhere and the extremes are one click away. They fill in for every day from
+             2026-08-19 forward, and for all of history if the archive is ever re-imported. */
+          value: ['Volume', 'Delta', 'CVD'],
           options: FPBS_ROW_TYPES,
         },
       },
