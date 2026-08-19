@@ -35,6 +35,8 @@ for (const grid of grids) {
   for (const day of new Set(sample)) {
     const file = join(dir, day);
     const lines = readFileSync(file, 'utf8').split('\n').filter(Boolean);
+    // the grid directory names its own tick: t10_15m is a $10 ladder on 15-minute bars
+    const tick = Number(/^t([0-9.]+)_/.exec(grid)?.[1] ?? 1);
     let prevStart = -Infinity;
 
     lines.forEach((line, i) => {
@@ -88,6 +90,50 @@ for (const grid of grids) {
       prevStart = b.timeStart;
       if (b.timeEnd <= b.timeStart) say(file, i + 1, 'timeEnd is not after timeStart');
     });
+  }
+}
+
+/* CROSS-GRID. The same tape stored at two resolutions must agree on the day's totals: a $1/1m
+ * ladder and a $10/15m one are the same trades bucketed differently, so volume and delta are
+ * invariant. This is the check that would catch a rollup dropping or double-counting a bar, which
+ * no amount of looking at a chart reveals - the shape stays plausible either way. */
+const dayTotals = (dir, day) => {
+  const file = join(dir, `${day}.ndjson`);
+  if (!existsSync(file)) return null;
+  let volume = 0;
+  let delta = 0;
+  let bars = 0;
+  for (const line of readFileSync(file, 'utf8').split('\n')) {
+    if (!line) continue;
+    const b = JSON.parse(line);
+    volume += b.volume;
+    delta += b.delta;
+    bars++;
+  }
+  return { volume, delta, bars };
+};
+
+const base = grids.find((g) => g.startsWith('t1_1m'));
+if (base) {
+  const baseDays = readdirSync(join(ROOT, base)).filter((f) => f.endsWith('.ndjson')).map((f) => f.slice(0, -7));
+  for (const grid of grids) {
+    if (grid === base) continue;
+    const days = readdirSync(join(ROOT, grid)).filter((f) => f.endsWith('.ndjson')).map((f) => f.slice(0, -7));
+    const shared = days.filter((d) => baseDays.includes(d)).sort();
+    if (!shared.length) continue;
+    for (const day of [shared[0], shared[shared.length - 1]]) {
+      const a = dayTotals(join(ROOT, base), day);
+      const c = dayTotals(join(ROOT, grid), day);
+      if (!a || !c) continue;
+      const vGap = Math.abs(a.volume - c.volume);
+      const dGap = Math.abs(a.delta - c.delta);
+      /* Today's file is still being written, and the two grids are flushed at different moments,
+         so the newest day is allowed to differ - anything older must match to a rounding error. */
+      const tol = Math.max(1, a.volume * 1e-9);
+      if (day === baseDays[baseDays.length - 1]) continue;
+      if (vGap > tol) { console.error(`  ${day}: ${base} volume ${a.volume} vs ${grid} ${c.volume}`); bad++; }
+      if (dGap > tol) { console.error(`  ${day}: ${base} delta ${a.delta} vs ${grid} ${c.delta}`); bad++; }
+    }
   }
 }
 
