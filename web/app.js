@@ -398,14 +398,52 @@ function paneHeight() {
   return h;
 }
 
+/* Pane order is a workspace preference, not a chart setting: it says nothing about the market and
+ * everything about how this person likes their screen. Kept in its own key so it survives a
+ * settings reset, and defaulted rather than validated on read - an unknown id is simply ignored. */
+const PANE_ORDER_KEY = 'orderflow.paneOrder.v1';
+const PANE_IDS = ['dbars', 'oi', 'nlns', 'fpbs'];
+
+function paneOrder() {
+  let saved = [];
+  try {
+    saved = JSON.parse(localStorage.getItem(PANE_ORDER_KEY) || '[]');
+  } catch { /* corrupt entry falls back to the default order */ }
+  const known = Array.isArray(saved) ? saved.filter((id) => PANE_IDS.includes(id)) : [];
+  // anything new that shipped since the order was saved lands at the bottom rather than vanishing
+  return [...known, ...PANE_IDS.filter((id) => !known.includes(id))];
+}
+
+function movePane(id, delta) {
+  const order = paneOrder();
+  const visible = order.filter((p) => cfg(`${p}.show`));
+  const at = visible.indexOf(id);
+  const to = at + delta;
+  if (at < 0 || to < 0 || to >= visible.length) return; // already at the end: do nothing, quietly
+  const swap = visible[to];
+  const i = order.indexOf(id);
+  const j = order.indexOf(swap);
+  [order[i], order[j]] = [order[j], order[i]];
+  try {
+    localStorage.setItem(PANE_ORDER_KEY, JSON.stringify(order));
+  } catch { /* private mode: the order simply does not persist */ }
+  schedule();
+}
+
 function layout(H) {
   const panes = [];
   let used = 0;
   const add = (id, h, label) => { panes.push({ id, h, label }); used += h; };
-  if (cfg('dbars.show')) add('dbars', cfg('dbars.height'), cfg('dbars.mode') === 'CVD' ? 'CVD' : 'Delta');
-  if (cfg('oi.show')) add('oi', cfg('oi.height'), 'OI');
-  if (cfg('nlns.show')) add('nlns', cfg('nlns.height'), 'NL / NS');
-  if (cfg('fpbs.show')) add('fpbs', cfg('fpbs.rowHeight') * cfg('fpbs.rows').length + 2, 'FPBS');
+  const HEIGHT = {
+    dbars: () => cfg('dbars.height'),
+    oi: () => cfg('oi.height'),
+    nlns: () => cfg('nlns.height'),
+    fpbs: () => cfg('fpbs.rowHeight') * cfg('fpbs.rows').length + 2,
+  };
+  const LABEL = { dbars: 'DBars', oi: 'OI', nlns: 'NL / NS', fpbs: 'FPBS' };
+  for (const id of paneOrder()) {
+    if (cfg(`${id}.show`)) add(id, HEIGHT[id](), LABEL[id]);
+  }
 
   // the price pane must always keep at least half the height, or the chart stops being a chart on
   // a phone. Scale the indicator panes down proportionally rather than pushing price off-screen.
@@ -438,30 +476,61 @@ const PANE_GROUP = { dbars: 'dbars', oi: 'oi', nlns: 'nlns', fpbs: 'fpbs' };
 let paneHits = [];
 let paneDrag = null;
 
+/* A gear, drawn rather than typed. The glyph fonts ship it at wildly different weights and some
+ * ship it as a colour emoji, which would put a yellow cog in a monochrome header. */
+function drawGear(cx, cy, r, color) {
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    ctx.moveTo(cx + Math.cos(a) * r * 0.72, cy + Math.sin(a) * r * 0.72);
+    ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+  }
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * 0.62, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * 0.22, 0, Math.PI * 2);
+  ctx.fill();
+}
+
 function drawPaneChrome(list, plotW) {
   paneHits = [];
-  ctx.font = `${cfg('chart.indicatorLabelFontSize')}px ${fontStack(cfg('chart.font'))}`;
+  const labelSize = cfg('chart.indicatorLabelFontSize');
+  ctx.font = `${labelSize}px ${fontStack(cfg('chart.font'))}`;
   ctx.lineWidth = Math.max(1, cfg('chart.indicatorBorderWidth'));
-  ctx.textAlign = 'center';
+
   for (const pane of list) {
     // resize handle along the top edge
     paneHits.push({ type: 'resize', id: pane.id, x: 0, y: pane.y - 3, w: plotW, h: 7 });
-    // controls, right-aligned inside the pane header
+
+    // gear on the LEFT, ahead of the descriptive label the pane itself draws
+    const gearHot = S.paneHover && S.paneHover.type === 'settings' && S.paneHover.id === pane.id;
+    drawGear(10, pane.y + 8, 5, gearHot ? PALETTE.ink : PALETTE.inkFaint);
+    paneHits.push({ type: 'settings', id: pane.id, x: 2, y: pane.y + 1, w: 17, h: 15 });
+
+    /* Move up / move down / close, right-aligned. Move is offered on every pane and simply does
+     * nothing at the ends, which is steadier than controls that appear and disappear as panes are
+     * reordered - the buttons stay where the hand last found them. */
+    ctx.textAlign = 'center';
     const icons = [
       { type: 'close', glyph: '×' },
-      { type: 'settings', glyph: '⋯' },
+      { type: 'up', glyph: '↑' },
+      { type: 'down', glyph: '↓' },
     ];
-    let ix = plotW - 14;
+    let ix = plotW - 11;
     for (const ic of icons) {
-      const region = { type: ic.type, id: pane.id, x: ix - 8, y: pane.y + 2, w: 16, h: 14 };
-      paneHits.push(region);
+      paneHits.push({ type: ic.type, id: pane.id, x: ix - 8, y: pane.y + 1, w: 17, h: 15 });
       const hot = S.paneHover && S.paneHover.type === ic.type && S.paneHover.id === pane.id;
       ctx.fillStyle = hot ? PALETTE.ink : PALETTE.inkFaint;
       ctx.fillText(ic.glyph, ix, pane.y + 12);
-      ix -= 18;
+      ix -= 16;
     }
+    ctx.textAlign = 'left';
   }
-  ctx.textAlign = 'left';
 }
 
 /* Navigation strip, bottom-right of the price pane - the control cluster Exocharts puts there.
@@ -1423,6 +1492,10 @@ cv.addEventListener('pointerdown', (e) => {
         api.apply();
       } else if (hit.type === 'settings') {
         openSettingsDialog(group, api);
+      } else if (hit.type === 'up') {
+        movePane(hit.id, -1);
+      } else if (hit.type === 'down') {
+        movePane(hit.id, 1);
       } else if (hit.type === 'resize' && group !== 'fpbs') {
         paneDrag = { id: hit.id, group, y: e.clientY, h: cfg(`${group}.height`) };
         cv.setPointerCapture(e.pointerId);

@@ -1,14 +1,17 @@
 /* Resolve every import in the client against the exports the target actually has.
  * A missing named export is a blank chart at runtime with one line in the console, so it is worth
  * catching before the browser does. */
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('../web/', import.meta.url));
-const files = ['app.js', 'lib/draw.js', 'lib/panes.js', 'lib/menu.js', 'lib/settings.js',
-  'lib/settings-dialog.js', 'lib/settings-layout.js', 'lib/window.js', 'lib/chrome.js',
-  'lib/tabs.js', 'lib/viewport.js', 'lib/fallbacks.js'];
+/* Every module under web/, discovered rather than listed. A hardcoded list silently stops
+ * covering new files, which is how a half-written module reached the browser and blanked the
+ * whole app: one unclosed function in a file nothing checked, and the entire graph fails. */
+const files = ['app.js', ...readdirSync(resolve(ROOT, 'lib'))
+  .filter((f) => f.endsWith('.js'))
+  .map((f) => 'lib/' + f)];
 
 const exportsOf = (src) => {
   const out = new Set();
@@ -24,6 +27,24 @@ const exportsOf = (src) => {
 };
 
 let bad = 0;
+
+/* A syntax error is a harder failure than a bad import: the module never evaluates, so every
+ * importer dies with it. Importing under Node surfaces it - these modules touch `document` at
+ * import time, so a ReferenceError means the file parsed fine and only the DOM is missing, while
+ * a SyntaxError is a genuinely broken file. */
+for (const f of files) {
+  const p = resolve(ROOT, f);
+  if (!existsSync(p)) continue;
+  try {
+    await import(pathToFileURL(p).href);
+  } catch (err) {
+    if (err instanceof SyntaxError) {
+      console.log(`${f}: SYNTAX ERROR - ${err.message}`);
+      bad++;
+    }
+  }
+}
+
 for (const f of files) {
   const p = resolve(ROOT, f);
   if (!existsSync(p)) { console.log(`MISSING FILE ${f}`); bad++; continue; }

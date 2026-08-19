@@ -302,25 +302,25 @@ export function defaults() {
     colors: {
       title: 'Colours',
       fields: {
-        background: color('Chart background', '#0c1016'),
-        grid: color('Grid', '#161d27'),
-        buy: color('Buy / ask', '#21a179'),
-        sell: color('Sell / bid', '#cf4a45'),
-        candleUp: color('Candle up', '#2fd39b'),
-        candleDown: color('Candle down', '#f2635c'),
-        volUp: color('Volume up', '#21a179'),
-        volDown: color('Volume down', '#cf4a45'),
-        poc: color('POC border', '#8f7434'),
-        pocFill: color('POC fill', '#d9a441'),
-        imbBuy: color('Imbalance ask', '#2fd39b'),
-        imbSell: color('Imbalance bid', '#f2635c'),
-        vwap: color('VWAP', '#7aa2f7'),
-        cvd: color('CVD line', '#d9a441'),
-        oi: color('Open interest', '#5aa9e6'),
-        rektLong: color('Rekt long', '#cf4a45'),
-        rektShort: color('Rekt short', '#21a179'),
-        sessionMarker: color('Session marker', '#4d5666'),
-        dayMarker: color('Day marker', '#7c8798'),
+        background: color('Chart background', '#0f0f11'),
+        grid: color('Grid', '#1a1a1d'),
+        buy: color('Buy / ask', '#21924f'),
+        sell: color('Sell / bid', '#c2382f'),
+        candleUp: color('Candle up', '#35c46f'),
+        candleDown: color('Candle down', '#e85449'),
+        volUp: color('Volume up', '#21924f'),
+        volDown: color('Volume down', '#c2382f'),
+        poc: color('POC border', '#8a7030'),
+        pocFill: color('POC fill', '#c99a3c'),
+        imbBuy: color('Imbalance ask', '#35c46f'),
+        imbSell: color('Imbalance bid', '#e85449'),
+        vwap: color('VWAP', '#7f93ad'),
+        cvd: color('CVD line', '#c99a3c'),
+        oi: color('Open interest', '#5b8299'),
+        rektLong: color('Rekt long', '#c2382f'),
+        rektShort: color('Rekt short', '#21924f'),
+        sessionMarker: color('Session marker', '#5a5a61'),
+        dayMarker: color('Day marker', '#7a7a82'),
       },
     },
 
@@ -397,7 +397,7 @@ export function defaults() {
   };
 }
 
-const KEY = 'orderflow.settings.v4';
+const KEY = 'orderflow.settings.v5';
 
 /** Merge stored values over defaults so a schema addition never breaks a saved config. */
 export function loadSettings() {

@@ -14,8 +14,9 @@ function paneFrame(ctx, pane, plotW, label, rightText) {
   ctx.font = `10px ${PALETTE.mono}`;
   ctx.textAlign = 'left';
   ctx.fillStyle = PALETTE.inkDim;
-  ctx.fillText(label, 7, pane.y + 12);
-  let end = 7 + ctx.measureText(label).width + 10;
+  const LABEL_X = 21; // clears the gear drawn by the pane chrome
+  ctx.fillText(label, LABEL_X, pane.y + 12);
+  let end = LABEL_X + ctx.measureText(label).width + 10;
   if (rightText) {
     ctx.fillStyle = PALETTE.inkFaint;
     ctx.fillText(rightText, end, pane.y + 12);
@@ -42,7 +43,11 @@ const extent = (vals) => {
 export function drawDBars(ctx, pane, bars, geom, cfg, series) {
   const { plotW, barX, barW } = geom;
   const lastVal = series && series.length ? series[series.length - 1] : bars[bars.length - 1]?.delta;
-  paneFrame(ctx, pane, plotW, cfg.mode === 'CVD' ? 'CVD' : 'Delta', short(lastVal));
+  const dbarsLabel =
+    `DBars: ${cfg.mode}` +
+    (cfg.showCvdLine ? `, Line: ${cfg.cvdType}` : '') +
+    (cfg.fillSides ? ', filled' : '');
+  paneFrame(ctx, pane, plotW, dbarsLabel, short(lastVal));
 
   const inner = { y: pane.y + 16, h: pane.h - 20 };
 
@@ -150,7 +155,7 @@ export function drawDBars(ctx, pane, bars, geom, cfg, series) {
 export function drawOi(ctx, pane, bars, geom, cfg, oiBars) {
   const { plotW, barX, barW } = geom;
   const lastOi = oiBars && oiBars.length ? oiBars.filter(Boolean).slice(-1)[0] : null;
-  const headerEnd = paneFrame(ctx, pane, plotW, 'OI',
+  const headerEnd = paneFrame(ctx, pane, plotW, `OI - Open Interest, text: ${cfg.textType}`,
     `${cfg.source === 'binance-um' ? 'binance USD-M' : 'binance COIN-M'}` +
     `${cfg.sourceSymbol ? ' ' + cfg.sourceSymbol : ''}${lastOi ? '   ' + short(lastOi.close) : ''}`);
 
@@ -270,7 +275,7 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars) {
 
 export function drawNlNs(ctx, pane, bars, geom, cfg, oiBars) {
   const { plotW, barX, barW } = geom;
-  const headerEnd = paneFrame(ctx, pane, plotW, 'NL / NS', '');
+  const headerEnd = paneFrame(ctx, pane, plotW, 'NL / NS - Net longs / net shorts', '');
 
   if (!oiBars || !oiBars.some(Boolean)) {
     ctx.fillStyle = PALETTE.inkFaint;

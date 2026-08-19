@@ -55,7 +55,12 @@ function mix(a, b, t, space) {
   let dh = h2 - h1;
   if (dh > 180) dh -= 360;
   if (dh < -180) dh += 360;
-  return `hsl(${(h1 + dh * t + 360) % 360}deg ${((s1 + (s2 - s1) * t) * 100).toFixed(1)}% ${((l1 + (l2 - l1) * t) * 100).toFixed(1)}%)`;
+  /* Legacy comma syntax on purpose. The space-separated `hsl(H deg S% L%)` form is valid CSS and
+     browsers take it, but stricter canvas colour parsers reject it - and a rejected fillStyle does
+     not error, it silently keeps the previous colour, which is how a heat map turns into a grey
+     block and nothing tells you. */
+  const hue = ((h1 + dh * t) % 360 + 360) % 360;
+  return `hsl(${hue.toFixed(1)}, ${((s1 + (s2 - s1) * t) * 100).toFixed(1)}%, ${((l1 + (l2 - l1) * t) * 100).toFixed(1)}%)`;
 }
 
 /** Four-stop heat ramp across 0..1. */
@@ -535,10 +540,14 @@ export function drawTpoSessions(ctx, model, geom, cfg) {
       ctx.fillText(new Date(s.key).toISOString().slice(0, 10), box.x0, geom.clipTop + cfg.fontInfoLabels + 2);
     }
 
-    /* Statistics strips sit under the profile's low, where they do not cover price. */
-    let y = Math.min(geom.clipBottom - 4, geom.yOf(s.stats.low) + cfg.fontInfoLabels + 6);
-    y += drawStats(ctx, s, box.x0, y, { ...cfg.mp, fontSize: cfg.fontInfoLabels }, font);
-    drawStats(ctx, s, box.x0, y + 2, { ...cfg.mp2, fontSize: cfg.fontInfoLabels }, font);
+    /* The two strips sit in different places, as the reference documents: MP statistics under the
+       profile's low, MP statistics 2 at the top on the right-hand side of the TPO. Two strips in
+       one corner would just read as eight lines of numbers. */
+    const yBottom = Math.min(geom.clipBottom - 4, geom.yOf(s.stats.low) + cfg.fontInfoLabels + 6);
+    drawStats(ctx, s, box.x0, yBottom, { ...cfg.mp, fontSize: cfg.fontInfoLabels }, font);
+
+    const yTop = Math.max(geom.clipTop + cfg.fontInfoLabels + 2, geom.yOf(s.stats.high) - 4);
+    drawStats(ctx, s, box.x0 + box.profileW + 6, yTop, { ...cfg.mp2, fontSize: cfg.fontInfoLabels }, font);
   }
 
   /* Multiplier badges the reference shows so you never misread the grid you are looking at. */

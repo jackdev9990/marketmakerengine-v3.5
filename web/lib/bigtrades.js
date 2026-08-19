@@ -60,6 +60,17 @@ export function drawBigTrades(ctx, trades, geom, cfg) {
   }
   if (!visible.length) return;
 
+  /* Primary auto-filter. The reference documents this as "1 -> few trades, 50 -> lot of trades",
+   * and 0 to disable, so it is a share of the distribution rather than an absolute size: keep the
+   * top `sensitivity` percent of what is on screen. That is what makes one setting work on a quiet
+   * altcoin and on BTC without touching it - an absolute threshold never does. */
+  if (cfg.sensitivity > 0 && cfg.sensitivity < 100 && visible.length > 4) {
+    const sorted = visible.map((t) => t.usd).sort((a, b) => b - a);
+    const keep = Math.max(1, Math.round((sorted.length * cfg.sensitivity) / 100));
+    const floor = sorted[keep - 1];
+    for (let i = visible.length - 1; i >= 0; i--) if (visible[i].usd < floor) visible.splice(i, 1);
+  }
+
   const maxUsd = cfg.autoScale
     ? visible.reduce((m, t) => Math.max(m, t.usd), 1)
     : Math.max(1, cfg.filterBelow * 20);
