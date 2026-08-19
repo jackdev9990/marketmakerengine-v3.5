@@ -1012,9 +1012,13 @@ function draw() {
    * Freezing during the gesture is what makes a drag feel like moving a sheet of paper rather than
    * arguing with the chart: the scale is what it was when the hand went down, and catches up once
    * the hand comes off. */
-  if (!drag && !scaleDrag && !S.loadingMore) {
-    fitPrice(S.vp, bars, cfg('chart.tickSize'), cfg('chart.yPaddingAutoScale'));
-  }
+  /* Auto-scale tracks CONTINUOUSLY, which is what every charting tool does.
+   *
+   * An earlier attempt froze it during a gesture to stop the chart drifting vertically while
+   * panning sideways. That was worse: the scale then snapped the instant the button came up,
+   * which is a jump at exactly the moment the hand expects the chart to be still. Continuous
+   * fitting moves gradually and reads as the scale following the data, because it is. */
+  fitPrice(S.vp, bars, cfg('chart.tickSize'), cfg('chart.yPaddingAutoScale'));
 
   // the right-hand profile gets its own gutter; bars must not be drawn underneath it
   const profW = cfg('profile.show') ? Math.round((cfg('profile.widthPct') / 100) * plotW) : 0;
@@ -1516,7 +1520,13 @@ function draw() {
   /* The true right edge of the price pane, NOT barsW. barsW stops before the composite profile
    * and the live-edge padding, so passing it parked the strip short of the corner - which is why
    * it never looked bottom-right however many times the offset was adjusted. */
-  if (cfg('chart.showToolsToolbar')) drawNavStrip(plotW, L.price.h);
+  /* Bottom right of the CHART, not of the price pane.
+   *
+   * This passed L.price.h - where the price pane ends and the indicator panes begin - so with
+   * DBars, OI and FPBS switched on the strip floated in the middle of the window. The horizontal
+   * offset was correct every time it was adjusted; the edge it was measured from was not. It now
+   * sits just above the time axis, at the bottom of everything. */
+  if (cfg('chart.showToolsToolbar')) drawNavStrip(plotW, L.timeY);
 
   /* ---- time axis ---- */
   ctx.strokeStyle = PALETTE.line;
