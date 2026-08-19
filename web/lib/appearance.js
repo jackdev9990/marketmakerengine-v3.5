@@ -281,12 +281,17 @@ export const CHROME_THEMES = {
   /* Win32 proper. Segoe UI on #f0f0f0 with #0078d7 selection is the Windows 10 control palette;
      the Classic entry is the #d4d0c8 of Win2000-era common controls. */
   Windows:             ['#f0f0f0', '#ffffff', '#a0a0a0', '#000000', '#4d4d4d', '#0078d7'],
+  /* Windows 10's own dark mode palette: #202020 ground, #2b2b2b surfaces, the same #0078d7
+     accent. It exists so Light and Dark can be the SAME application - same Segoe UI, same sizes,
+     same square corners - with only the colours flipped. Before it, the Dark preset had to borrow
+     a non-native pack and the whole typography changed with the lights. */
+  'Windows Dark':      ['#202020', '#2b2b2b', '#5a5a5a', '#ffffff', '#a6a6a6', '#0078d7'],
   'Windows Classic':   ['#d4d0c8', '#ffffff', '#808080', '#000000', '#404040', '#000080'],
 };
 
 /* Themes that are not just a palette but a SHAPE: square corners, system type, hard focus.
  * Colour alone does not make a control look native - the radius is what gives it away. */
-const NATIVE_CHROME = new Set(['Windows', 'Windows Classic']);
+const NATIVE_CHROME = new Set(['Windows', 'Windows Dark', 'Windows Classic']);
 
 export const CHROME_THEME_NAMES = Object.keys(CHROME_THEMES);
 

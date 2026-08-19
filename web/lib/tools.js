@@ -130,6 +130,7 @@ export const items = () => state.items;
 export const active = () => state.active;
 export const magnet = () => state.magnet;
 export const selectedId = () => state.selected;
+export const hoveredId = () => state.hover;
 export const canUndo = () => state.undo.length > 0;
 export const canRedo = () => state.redo.length > 0;
 
@@ -683,7 +684,19 @@ function fadeFill(ctx, color, x1, y1, y2) {
  * invented per case. Inconsistent labelling is a large part of what reads as assembled rather than
  * designed, and unbacked text over a footprint is simply unreadable. `align` is 'l', 'r' or 'c'
  * relative to x. */
+/* Black or white, whichever reads on this ground. Hardcoding the text colour is how the hline's
+   price pill printed near-black on a near-black default line colour - an unreadable label on the
+   single most-used drawing. Computed, it is correct on every theme and every user-picked colour. */
+function contrastOn(bg) {
+  const h = String(bg || '').replace('#', '');
+  if (!/^[0-9a-f]{3}([0-9a-f]{3})?$/i.test(h)) return '#fff';
+  const n = parseInt(h.length === 3 ? h.split('').map((c) => c + c).join('') : h, 16);
+  const lum = 0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255);
+  return lum > 145 ? '#111113' : '#ffffff';
+}
+
 function pill(ctx, x, y, text, bg, fg, align = 'l', font = null) {
+  if (!fg) fg = contrastOn(bg);
   ctx.font = font || `10px ${PALETTE.mono}`;
   const w = ctx.measureText(text).width + 12;
   const h = 16;
@@ -729,7 +742,7 @@ function extended(pts, d, W) {
   return [p0, p1];
 }
 
-function paintOne(ctx, d, g, selected) {
+function paintOne(ctx, d, g, selected, hovered) {
   if (d.hidden) return;
   const pts = d.points.map((p) => px(g, p));
   const W = g.plotW;
@@ -737,7 +750,10 @@ function paintOne(ctx, d, g, selected) {
   const col = d.color || (selected ? PALETTE.ink : PALETTE.inkDim);
   ctx.strokeStyle = col;
   ctx.fillStyle = col;
-  ctx.lineWidth = (d.width || 1) + (selected ? 0.5 : 0);
+  /* Hover thickens the stroke a hair and shows the handles faintly: the drawing answers the
+     pointer BEFORE it is clicked, which is most of the difference between feeling grabbable and
+     feeling painted on. */
+  ctx.lineWidth = (d.width || 1) + (selected ? 0.5 : hovered ? 0.4 : 0);
   ctx.globalAlpha = d.locked ? 0.65 : 1;
 
   switch (d.type) {
@@ -749,7 +765,7 @@ function paintOne(ctx, d, g, selected) {
       ctx.moveTo(x0, y);
       ctx.lineTo(W, y);
       ctx.stroke();
-      pill(ctx, W - 2, y, d.points[0].price.toFixed(1), col, '#0c0c0e', 'r');
+      pill(ctx, W - 2, y, d.points[0].price.toFixed(1), col, null, 'r');
       break;
     }
     case 'vline': {
@@ -1028,12 +1044,12 @@ function paintOne(ctx, d, g, selected) {
       const rr = risk > 0 ? (reward / risk) : 0;
       const pct = entry ? (reward / entry) * 100 : 0;
 
-      pill(ctx, x + w, yT, `target ${target.toFixed(1)}`, PALETTE.buy, '#fff', 'r');
-      pill(ctx, x + w, yS, `stop ${stop.toFixed(1)}`, PALETTE.sell, '#fff', 'r');
+      pill(ctx, x + w, yT, `target ${target.toFixed(1)}`, PALETTE.buy, null, 'r');
+      pill(ctx, x + w, yS, `stop ${stop.toFixed(1)}`, PALETTE.sell, null, 'r');
       pill(ctx, x + w, yE, `entry ${entry.toFixed(1)}`, PALETTE.panel2, PALETTE.ink, 'r');
       pill(ctx, x + w / 2, long ? Math.min(yE, yT) - 12 : Math.max(yE, yT) + 12,
         `${long ? 'LONG' : 'SHORT'}   R:R ${rr.toFixed(2)}   ${pct.toFixed(2)}%`,
-        long ? PALETTE.buy : PALETTE.sell, '#fff', 'c', `600 10px ${PALETTE.mono}`);
+        long ? PALETTE.buy : PALETTE.sell, null, 'c', `600 10px ${PALETTE.mono}`);
       break;
     }
     case 'fib': {
@@ -1133,6 +1149,19 @@ function paintOne(ctx, d, g, selected) {
 
   ctx.globalAlpha = 1;
   // a locked drawing shows no handles, because there is nothing to grab
+  if (hovered && !selected && !d.locked) {
+    ctx.globalAlpha = 0.55;
+    for (const p of pts) {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, HANDLE + 0.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = d.color || PALETTE.inkDim;
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
   if (selected && !d.locked) {
     /* Round handles with a white core and a coloured ring, not filled squares. A square block is
      * the single most recognisable hand-rolled-canvas tell, and a ring reads as a grab point at
@@ -1156,8 +1185,13 @@ export function render(ctx, g) {
   ctx.beginPath();
   ctx.rect(0, 0, g.plotW, g.priceH);
   ctx.clip();
+  /* Round caps and joins, once, for every drawing. A butt-capped diagonal ends in a hard chisel
+     and two of them meeting make a notch - the kind of edge that reads as home-made from across
+     the room. The same contract the icon set draws on. */
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
 
-  for (const d of state.items) paintOne(ctx, d, g, d.id === state.selected);
+  for (const d of state.items) paintOne(ctx, d, g, d.id === state.selected, d.id === state.hover);
 
   /* The in-progress drawing follows the cursor, dashed, so a half-finished line is never mistaken
    * for a committed one. */

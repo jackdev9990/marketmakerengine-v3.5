@@ -163,7 +163,9 @@ function tpoGroups() {
         timePocRay: bool('Time POC Ray', true),
         timePocColor: color('Time POC colour', '#cf4a45'),
         timePocRayAutoWidth: bool('Time POC Ray auto-width', false),
-        timePocRayWidth: num('Time POC Ray width', 4, 1, 20, 1),
+        /* Shipped at 1: the reference's tPOC ray is a thin line, and the old default of 4 drew a
+           red band across the chart that read as a rendering fault rather than a level. */
+        timePocRayWidth: num('Time POC Ray width', 1, 1, 20, 1),
         timePocLetterColor: bool('Time POC TPO Letter custom color', false),
         timePocLetterColorValue: color('Time POC letter colour', '#cf4a45'),
         timePocPrice: bool('Time POC Price', false),

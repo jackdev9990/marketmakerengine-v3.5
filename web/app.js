@@ -366,6 +366,17 @@ try {
   }
 } catch { /* private mode: the default simply stays */ }
 
+/* One-shot migration: the tPOC ray shipped at width 4, which painted a red band across the chart
+ * and was read as a bug by the first person who turned TPO on. Anyone still holding that old
+ * default moves to the new one exactly once; a hand-picked width stays. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.tpocRay')) {
+    if (v(S.settings, 'tpoPoc.timePocRayWidth') === 4) setV(S.settings, 'tpoPoc.timePocRayWidth', 1);
+    localStorage.setItem('orderflow.migrated.tpocRay', '1');
+    saveSettings(S.settings);
+  }
+} catch { /* private mode: the default simply stays */ }
+
 /* One-shot migration to the Win32 default.
  *
  * Changing a default only reaches a NEW install: every existing one has the old value written to
@@ -3081,6 +3092,9 @@ cv.addEventListener('pointermove', (e) => {
     schedule();
     if (Tools.active() !== 'cursor') { cv.style.cursor = 'crosshair'; return; }
   }
+  /* A drawing under the pointer says so with the cursor, exactly as every other grabbable does.
+     Without this the only way to learn a line was draggable was to drag it. */
+  if (Tools.hoveredId && Tools.hoveredId()) { cv.style.cursor = 'move'; return; }
 
   const nav = navHitAt(x, y);
   const nextNav = nav ? nav.id : null;

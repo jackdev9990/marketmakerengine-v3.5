@@ -82,7 +82,15 @@ function fadeAlpha(weight, cfg) {
 }
 
 /** Labels the reference draws at the right edge of a range, e.g. "PH 64,120 - 64,180". */
+/* Labels dodge: a session's structure bands (poor highs, single prints, tails) cluster around the
+   same few prices, and printing every caption at its own y stacked five of them into an unreadable
+   smear at the bottom of the pane. A label keeps quiet when another already owns that line - the
+   band itself still draws, so nothing is hidden, only the caption pile-up. */
+let labelYs = [];
+export function resetLabelDodge() { labelYs = []; }
 function rangeLabel(ctx, x, y, textStr, color, size, font) {
+  if (labelYs.some((ly) => Math.abs(ly - y) < size + 2)) return;
+  labelYs.push(y);
   ctx.font = `${size}px ${font}`;
   ctx.fillStyle = color;
   ctx.textAlign = 'left';
@@ -533,6 +541,7 @@ function drawSessionMarks(ctx, s, geom, cfg, box, nextX) {
  */
 export function drawTpoSessions(ctx, model, geom, cfg) {
   if (!model || !model.sessions || !model.sessions.length) return;
+  resetLabelDodge();
   const font = cfg.font || PALETTE.mono;
   /* "Look-Back sessions for naked POC / IB / VA": naked levels extend forward from OLD sessions,
      so without a bound every session on screen sprays rays across the chart. Only the most recent

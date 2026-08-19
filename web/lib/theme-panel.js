@@ -19,9 +19,13 @@ const WIN_ID = 'theme';
 
 /* A light chart under dark chrome is a lamp in a dark room - it is not a look anyone chooses on
  * purpose. The presets keep the two halves in agreement. */
+/* Light and Dark are the SAME application with the lights flipped: both native Windows chrome,
+   same type, same sizes, same square corners. Dark used to borrow Exo Dark, which swapped the
+   font stack, the control sizes and the radii along with the colours - "the typography changes
+   so much when I click dark" was the exact complaint. */
 const PRESETS = {
   Light: { theme: 'Win32', chrome: 'Windows' },
-  Dark: { theme: 'Familiar', chrome: 'Exo Dark' },
+  Dark: { theme: 'Familiar', chrome: 'Windows Dark' },
 };
 
 const el = (tag, cls, text) => {
@@ -53,8 +57,15 @@ export function openThemePanel(api) {
     const b = el('button', 'th-preset', name);
     b.dataset.preset = name;
     b.addEventListener('click', () => {
+      /* The typography choice belongs to the Typography list, not to the light switch. Each chart
+         palette carries a default font, and applyAppearance treats a font matching ANY theme's
+         default as fair game to replace - so a hand-picked Condensed flipped to System on every
+         preset click. Carried across explicitly: the preset changes colours, nothing else. */
+      const font = api.get('chart.font');
       api.set('appearance.theme', preset.theme);
       api.set('appearance.chromeTheme', preset.chrome);
+      api.apply();
+      api.set('chart.font', font);
       api.apply();
       paint();
     });
@@ -96,11 +107,14 @@ export function openThemePanel(api) {
     for (const name of Object.keys(CHROME_THEMES)) {
       const b = el('button', 'th-item' + (name === cur.chrome ? ' on' : ''), name);
       b.addEventListener('click', () => {
+        const font = api.get('chart.font');
         api.set('appearance.chromeTheme', name);
         /* A chrome pack decides light or dark on its own, so the chart palette has to follow it or
            the two disagree - a dark chart in light chrome is the exact mismatch the presets exist
            to prevent. */
         api.set('appearance.theme', LIGHT_CHROME.has(name) ? 'Win32' : 'Familiar');
+        api.apply();
+        api.set('chart.font', font);
         api.apply();
         paint();
       });
