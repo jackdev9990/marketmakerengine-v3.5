@@ -1054,6 +1054,15 @@ function draw() {
   }
 
   /* ---- panes ---- */
+
+  /* A visible divider at the top of every pane. Without one there is nothing to tell you the
+     boundary can be dragged - the panes just abut, and an adjustable edge that looks like a seam
+     is an adjustable edge nobody adjusts. Two pixels, quiet grey, full width. */
+  for (const pane of L.list) {
+    ctx.fillStyle = PALETTE.line;
+    ctx.fillRect(0, Math.round(pane.y) - 1, plotW, 2);
+  }
+
   const pg = { plotW: barsW, barX, barW: bw };
   for (const pane of L.list) {
     if (pane.id === 'dbars') {
