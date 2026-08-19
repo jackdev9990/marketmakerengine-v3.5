@@ -520,7 +520,24 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
 
   rows.forEach((name, ri) => {
     const get = ROW_GETTERS[name];
-    const vals = bars.map(get);
+    let vals = bars.map(get);
+
+    /* CVD is REBASED on the first bar in view.
+     *
+     * It is a running total from the beginning of the archive, so on BTCUSD it sits around
+     * -36,053,806,765 and moves by a few hundred thousand a bar. Formatted for a strip that wide,
+     * every one of two hundred and seventy bars read "-36.05B" - the same six characters, bar
+     * after bar, while the number underneath was different every time. The variation was five
+     * orders of magnitude below the digits being shown.
+     *
+     * Rebasing prints the change since the left edge, which is the only part of a cumulative
+     * total that a per-bar strip can carry. The colour was always honest - it is signed against
+     * zero - but the number was not, and a number that never changes reads as a broken feed. */
+    if (name === 'CVD') {
+      const base = vals.find((v) => v != null) ?? 0;
+      vals = vals.map((v) => (v == null ? v : v - base));
+    }
+
     const mx = Math.max(maxOf(vals.filter((v) => v != null), (v) => Math.abs(v - (name === 'Time' ? vals[0] : 0))), 1);
     const y = pane.y + ri * rowH;
     const signed = SIGNED.has(name);

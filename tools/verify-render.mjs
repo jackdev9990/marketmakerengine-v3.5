@@ -226,6 +226,26 @@ check('degenerate:panes', (ctx) => {
   drawFpbs(ctx, pane, degen, paneGeom, { rows: ['Volume', 'Delta'], colorGradeSteps: 20, colorGradeStopPct: 90 });
 });
 
+/* The FPBS CVD row prints the change since the left edge, not the running total from the start of
+   the archive. On BTCUSD that total is about -36,053,806,765 and moves by a few hundred thousand a
+   bar, so every cell in the strip read "-36.05B" - the same six characters two hundred and seventy
+   times, while the number underneath was different every time. Asserted by throwing, which is how
+   every other failure in this harness is reported. */
+check('fpbs:cvd-is-readable', (ctx) => {
+  const texts = [];
+  const realFillText = ctx.fillText;
+  ctx.fillText = (t, x, y) => { texts.push(String(t)); return realFillText(t, x, y); };
+  const huge = bars.map((b, i) => ({ ...b, cvdClose: -36_053_806_765 + i * 250_000 }));
+  drawFpbs(ctx, pane, huge, widePaneGeom,
+    { rows: ['CVD'], colorGradeSteps: 20, colorGradeStopPct: 90 });
+  const labels = texts.filter((t) => t !== '–');
+  const distinct = new Set(labels);
+  if (labels.length && distinct.size <= 3) {
+    throw new Error(`${distinct.size} distinct labels over ${labels.length} cells: `
+      + [...distinct].slice(0, 3).join(' '));
+  }
+});
+
 const failures = results.filter((r) => r.ops <= 0 && r.label !== 'cluster:Void' && r.label !== 'candle:None' && r.label !== 'text:None');
 for (const r of results) {
   const status = r.error ? `THREW ${r.error}` : r.ops > 0 ? `${r.ops} ops` : 'NO OUTPUT';

@@ -2257,24 +2257,34 @@ const chromeApi = {
 
 /* Who moved the view, and when.
  *
- * Six separate code paths have now been found moving the right edge, and each fix revealed
- * another. Guessing at a seventh is worse than measuring: every write goes through setRight, the
- * reason is recorded, and the status bar names whatever moved it last. One word off the screen
- * beats another round of reading code.
- */
+ * Seven separate code paths were found moving the right edge, and each fix revealed another;
+ * guessing at the next was worse than measuring. Every write goes through setRight and the reason
+ * is recorded. The last one turned out to be the overscroll allowance shrinking under zoom, which
+ * no amount of reading would have found because nothing was moving the edge - the wall was moving
+ * in behind it.
+ *
+ * The readout is off the status bar now that the resets have stopped; a permanent diagnostic in a
+ * product is a diagnostic nobody reads. The recording stays, on window.__vpTrace, because it costs
+ * nothing and it is the fastest way back if an eighth ever turns up. */
 let vpTrace = { why: '', at: 0, from: null, to: null };
 
 function setRight(value, why) {
   const from = S.vp.right;
   S.vp.right = value;
-  if (from !== value) vpTrace = { why, at: Date.now(), from, to: value };
+  if (from !== value) {
+    vpTrace = { why, at: Date.now(), from, to: value };
+    globalThis.__vpTrace = vpTrace;
+  }
 }
 
 /** Run clamp and record it if IT was the thing that moved the edge. */
 function clampTraced(why) {
   const before = S.vp.right;
   clamp(S.vp, S.bars.length);
-  if (before !== S.vp.right) vpTrace = { why: `clamp:${why}`, at: Date.now(), from: before, to: S.vp.right };
+  if (before !== S.vp.right) {
+    vpTrace = { why: `clamp:${why}`, at: Date.now(), from: before, to: S.vp.right };
+    globalThis.__vpTrace = vpTrace;
+  }
 }
 
 let clustersSuppressed = 0;
@@ -2296,14 +2306,9 @@ function paintChrome() {
     sbVolume: `Volume <b>${vis && vis.bars.length ? short(vis.bars.reduce((a, b) => a + b.volume, 0)) : '--'}</b>`,
     sbTrades: `Trades <b>${vis && vis.bars.length ? full(vis.bars.reduce((a, b) => a + b.trades, 0)) : '--'}</b>`,
     sbRekt: `Bars <b>${vis ? vis.count : '--'}</b>`,
-    sbTz: 'UTC',
+    sbTz: Replay.isOn() ? `REPLAY ${Replay.cursor()}/${S.bars.length}` : 'UTC',
     /* Clusters hidden because the rows are too short is a DECISION, and worth stating: the chart
      * silently swapping to plain candles when the tick multiplier goes up reads as a bug. */
-    /* Names whatever last moved the view, for ten seconds after it happens. This is a
-     * diagnostic, and it earns its place until the resets stop. */
-    sbTz: vpTrace.why && Date.now() - vpTrace.at < 10_000
-      ? `moved by <b>${vpTrace.why}</b>`
-      : (Replay.isOn() ? `REPLAY ${Replay.cursor()}/${S.bars.length}` : 'UTC'),
     sbSource: clustersSuppressed
       ? `clusters hidden - rows are ${clustersSuppressed.toFixed(1)}px, zoom the price axis in`
       : S.srcLabel || '',
