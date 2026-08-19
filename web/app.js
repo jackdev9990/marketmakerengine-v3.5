@@ -16,7 +16,7 @@ import {
   PALETTE, applyPalette, fontStack, short, full, shadeBasis, drawClusters, drawClusterText, drawCandle, drawPoc,
   drawStacks, drawSideProfile, drawVwap, drawLevels, drawTpo, drawVaLines, nakedPocs, drawNakedPocs,
 } from './lib/draw.js';
-import { drawDBars, drawOi, drawNetSide, drawFpbs } from './lib/panes.js';
+import { drawDBars, drawOi, drawNetSide, drawFpbs, drawBigPane } from './lib/panes.js';
 import { drawLucide, lucide } from './lib/icons.js';
 import * as Tools from './lib/tools.js';
 import * as DrawBar from './lib/drawing-bar.js';
@@ -471,7 +471,7 @@ function drawBigTradePanels(behind, geomBase, barsW) {
 }
 
 async function loadBigTrades() {
-  const want = cfg('btLimit.show') || cfg('btMarket.show');
+  const want = cfg('btLimit.show') || cfg('btMarket.show') || cfg('btPane.show');
   if (!want || !S.date) {
     S.big = { key: '', limit: [], market: [], loading: false, error: null };
     return;
@@ -714,7 +714,7 @@ function paneHeight() {
  * everything about how this person likes their screen. Kept in its own key so it survives a
  * settings reset, and defaulted rather than validated on read - an unknown id is simply ignored. */
 const PANE_ORDER_KEY = 'orderflow.paneOrder.v1';
-const PANE_IDS = ['dbars', 'oi', 'nl', 'ns', 'fpbs'];
+const PANE_IDS = ['dbars', 'oi', 'nl', 'ns', 'btPane', 'fpbs'];
 
 function paneOrder() {
   let saved = [];
@@ -763,12 +763,13 @@ function layout(H) {
     oi: () => (haveOi ? cfg('oi.height') : HEADER_ONLY),
     nl: () => (haveOi ? cfg('nl.height') : HEADER_ONLY),
     ns: () => (haveOi ? cfg('ns.height') : HEADER_ONLY),
+    btPane: () => cfg('btPane.height'),
     fpbs: () => {
       const rows = cfg('fpbs.rows').length;
       return rows ? cfg('fpbs.rowHeight') * rows + 2 : HEADER_ONLY;
     },
   };
-  const LABEL = { dbars: 'DBars', oi: 'OI', nl: 'NL', ns: 'NS', fpbs: 'FPBS' };
+  const LABEL = { dbars: 'DBars', oi: 'OI', nl: 'NL', ns: 'NS', btPane: 'Big Trades', fpbs: 'FPBS' };
   for (const id of paneOrder()) {
     if (cfg(`${id}.show`)) add(id, HEIGHT[id](), LABEL[id]);
   }
@@ -1793,9 +1794,36 @@ function draw() {
         S.oi.slice(view.from, view.to + 1));
     } else if (pane.id === 'nl' || pane.id === 'ns') {
       drawNetSide(ctx, pane, bars, pg,
-        { fillOpacity: cfg(`${pane.id}.fillOpacity`) },
+        {
+          fillOpacity: cfg(`${pane.id}.fillOpacity`),
+          scope: cfg(`${pane.id}.scope`),
+          histogram: cfg(`${pane.id}.histogram`),
+          textType: cfg(`${pane.id}.textType`),
+          fullHeight: cfg(`${pane.id}.fullHeight`),
+          shortNumbers: cfg(`${pane.id}.shortNumbers`),
+          showLastValue: cfg(`${pane.id}.showLastValue`),
+          zeroLine: cfg(`${pane.id}.zeroLine`),
+          openColor: cfg(`${pane.id}.openColor`),
+          exitColor: cfg(`${pane.id}.exitColor`),
+          zigZag: cfg(`${pane.id}.zigZag`),
+          zigZagMinPct: cfg(`${pane.id}.zigZagMinPct`),
+        },
         S.oi.slice(view.from, view.to + 1),
         pane.id === 'nl' ? 'long' : 'short');
+    } else if (pane.id === 'btPane') {
+      /* The pane draws whichever books the source names. Both is the honest default: a large
+         resting fill and a large sweep are both big money, they just arrived by different routes,
+         and reading only one of them understates the day. */
+      const src = cfg('btPane.source');
+      const feed = src === 'Limit' ? S.big.limit
+        : src === 'Market' ? S.big.market
+          : [...S.big.limit, ...S.big.market];
+      drawBigPane(ctx, pane, bars, pg, {
+        mode: cfg('btPane.mode'), scope: cfg('btPane.scope'), source: src,
+        splitSides: cfg('btPane.splitSides'), minUsd: cfg('btPane.minUsd'),
+        lineWidth: cfg('btPane.lineWidth'),
+        buyColor: cfg('colors.btPaneBuy'), sellColor: cfg('colors.btPaneSell'),
+      }, feed);
     } else if (pane.id === 'fpbs') {
       drawFpbs(ctx, pane, bars, pg, {
         rows: cfg('fpbs.rows'), hideZeros: cfg('fpbs.hideZeros'), legendLeft: cfg('fpbs.legendLeft'),
