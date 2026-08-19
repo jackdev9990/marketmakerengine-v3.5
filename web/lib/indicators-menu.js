@@ -55,6 +55,14 @@ const META = {
 
 const CATS = ['All', 'Panes', 'Overlays', 'Profiles', 'Levels', 'Order flow', 'Chart'];
 
+/* Some entries are TOOLS, not toggles. A fixed-range profile has no "on" state - it is drawn over
+ * a range you choose, and you can have five of them - so picking it here arms the pointer and
+ * closes the window, which is what the reference tools do with the same entry. Listed alongside
+ * the toggles because nobody searching for "volume profile" cares which of the two it is. */
+const TOOL_ROWS = [
+  { id: 'frvp', abbrev: 'FRVP', name: 'Fixed Range Volume Profile', cat: 'Profiles', tool: 'frvp' },
+];
+
 /** One deduplicated catalogue from the rail and the toolbar toggles. */
 function catalogue() {
   const seen = new Set();
@@ -72,7 +80,7 @@ function catalogue() {
       group: item.group,
     });
   }
-  return out.sort((a, b) => a.name.localeCompare(b.name));
+  return [...out, ...TOOL_ROWS].sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /**
@@ -118,7 +126,7 @@ export function openIndicatorsMenu(api) {
         if (cat !== 'All' && ind.cat !== cat) continue;
         if (needle && !`${ind.name} ${ind.abbrev} ${ind.group}`.toLowerCase().includes(needle)) continue;
         shown++;
-        const on = !!api.get(ind.path);
+        const on = ind.tool ? false : !!api.get(ind.path);
         const row = el('div', 'im-row' + (on ? ' on' : ''));
 
         row.append(
@@ -127,17 +135,26 @@ export function openIndicatorsMenu(api) {
           el('span', 'im-abbrev', ind.abbrev),
         );
 
-        const gear = el('button', 'im-gear');
-        gear.appendChild(lucide('settings', 13));
-        gear.title = 'Settings';
-        gear.addEventListener('click', (e) => {
-          e.stopPropagation();
-          closeWindow(WIN_ID);
-          api.openSettings(ind.group);
-        });
-        row.appendChild(gear);
+        if (!ind.tool) {
+          const gear = el('button', 'im-gear');
+          gear.appendChild(lucide('settings', 13));
+          gear.title = 'Settings';
+          gear.addEventListener('click', (e) => {
+            e.stopPropagation();
+            closeWindow(WIN_ID);
+            api.openSettings(ind.group);
+          });
+          row.appendChild(gear);
+        }
 
         row.addEventListener('click', () => {
+          if (ind.tool) {
+            /* Arming closes the window: the next thing to happen is a drag on the chart, and a
+               dialog sitting over it would be in the way of the only action that follows. */
+            closeWindow(WIN_ID);
+            if (api.setTool) api.setTool(ind.tool);
+            return;
+          }
           api.toggle(ind.path);
           renderList(); // repaint in place so several can be toggled without reopening
         });

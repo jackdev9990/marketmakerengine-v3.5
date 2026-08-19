@@ -1385,6 +1385,11 @@ function draw() {
     },
   };
   toolGeom.bars = bars; // anchored VWAP, regression and magnet read data, not just geometry
+  /* ...and the WHOLE loaded window for anything measuring a fixed range. A fixed-range profile
+   * built from the visible slice would recompute itself every time the chart scrolled - half the
+   * range off-screen would silently halve the profile, which is the one thing a FIXED range must
+   * never do. Replay-truncated, so it cannot reach past the cursor either. */
+  toolGeom.allBars = SRC;
   S.toolGeom = toolGeom;
 
   /* ---- grid + price axis ---- */
@@ -3650,6 +3655,12 @@ if ($('indicatorsBtn')) {
   $('indicatorsBtn').addEventListener('click', () => openIndicatorsMenu(chromeApi));
 }
 $('settingsBtn').addEventListener('click', () => openAnySettings('chart'));
+if ($('frvpBtn')) {
+  $('frvpBtn').addEventListener('click', () => {
+    chromeApi.setTool('frvp');
+    chrome();
+  });
+}
 /* Toolbar glyphs from the system icon font, where it exists. Each element keeps its own text as
    the fallback, so nothing disappears on a platform without it. */
 for (const [id, icon] of [['settingsBtn', 'gear'], ['themeBtn', 'sun'], ['replayBtn', 'refresh'],

@@ -21,7 +21,8 @@
  *   menuFor / apply         the right-click menu on a drawing, and its actions
  */
 
-import { PALETTE } from './draw.js';
+import { PALETTE, short } from './draw.js';
+import { volumeProfile } from './profile.js';
 import { maxOf } from './extent.js';
 
 const LS_PREFIX = 'orderflow.drawings.';
@@ -42,6 +43,7 @@ export const TOOLS = [
   { id: 'linreg', title: 'Linear regression tool', key: 'E', points: 2, icon: 'linreg' },
   { id: 'avwap', title: 'VWAP tool (anchored)', key: 'W', points: 1, icon: 'vwap' },
   { id: 'position', title: 'Position Long / Short', key: 'O', points: 2, icon: 'position' },
+  { id: 'frvp', title: 'Fixed Range Volume Profile', key: 'Alt R', points: 2, icon: 'frvp' },
   { id: 'measure', title: 'Measure tool', key: 'M', points: 2, icon: 'measure' },
   { id: 'brush', title: 'Brush tool', key: 'B', points: -1, icon: 'brush' },
   { id: 'text', title: 'Text tool', key: 'T', points: 1, icon: 'text' },
@@ -273,6 +275,15 @@ export function hitTest(x, y, g) {
       if (after && Math.abs(y - pts[0].y) <= GRAB) return { id: d.id, handle: -1 };
     } else if (d.type === 'vline') {
       if (Math.abs(x - pts[0].x) <= GRAB) return { id: d.id, handle: -1 };
+    } else if (d.type === 'frvp') {
+      /* The two vertical boundaries, at ANY height. FRVP is drawn full-height and its anchor
+       * prices are ignored, so testing the rectangle between the anchors would make the shape
+       * grabbable only across whatever vertical band the drag happened to cover - which is not
+       * where it looks like it is. Edges rather than fill, for the same reason as a rectangle: a
+       * band that swallows every click over it makes the chart underneath unreachable. */
+      const xa = Math.min(pts[0].x, pts[1].x);
+      const xb = Math.max(pts[0].x, pts[1].x);
+      if (Math.abs(x - xa) <= GRAB || Math.abs(x - xb) <= GRAB) return { id: d.id, handle: -1 };
     } else if (d.type === 'rect' || d.type === 'fib' || d.type === 'position') {
       const x1 = Math.min(pts[0].x, pts[1].x);
       const x2 = Math.max(pts[0].x, pts[1].x);
@@ -853,6 +864,117 @@ function paintOne(ctx, d, g, selected) {
         ctx.globalAlpha = d.locked ? 0.65 : 1;
       }
       ctx.strokeRect(x + 0.5, y + 0.5, w, h);
+      break;
+    }
+    case 'frvp': {
+      /* Fixed Range Volume Profile.
+       *
+       * Two anchors set a TIME range and the profile is built from every bar inside it - the price
+       * of the anchors is deliberately ignored, exactly as the reference tools do it, because the
+       * question is "where did volume trade between these two moments", and letting a sloppy
+       * vertical drag crop the profile would silently answer a different one.
+       *
+       * It is a drawing rather than an indicator because the range is the whole point: a profile
+       * of the visible window already exists on the right edge, and it moves when you scroll. This
+       * one is nailed to two timestamps and stays there.
+       */
+      const t0 = Math.min(d.points[0].t, d.points[1].t);
+      const t1 = Math.max(d.points[0].t, d.points[1].t);
+      const inRange = (g.allBars || g.bars || []).filter((b) => b.timeStart >= t0 && b.timeStart <= t1);
+
+      const x0 = Math.min(pts[0].x, pts[1].x);
+      const x1 = Math.max(pts[0].x, pts[1].x);
+      const boxW = Math.max(2, x1 - x0);
+
+      // the selection itself, so the range is visible before the profile has anything to say
+      ctx.globalAlpha = (d.locked ? 0.65 : 1) * 0.07;
+      ctx.fillRect(x0, 0, boxW, g.priceH);
+      ctx.globalAlpha = d.locked ? 0.65 : 1;
+      ctx.strokeStyle = d.color || PALETTE.inkDim;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(Math.round(x0) + 0.5, 0);
+      ctx.lineTo(Math.round(x0) + 0.5, g.priceH);
+      ctx.moveTo(Math.round(x1) + 0.5, 0);
+      ctx.lineTo(Math.round(x1) + 0.5, g.priceH);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      if (!inRange.length) {
+        pill(ctx, x0 + 4, 14, 'no bars in range', PALETTE.inkFaint);
+        break;
+      }
+
+      const vp = volumeProfile(inRange, { valueAreaPct: (d.frvpVaPct ?? 68) / 100 });
+      const rows = vp.rows;
+      if (!rows.length) break;
+
+      /* Width is a share of the SELECTION, not of the screen. A profile that is always 120px wide
+         swamps a narrow range and disappears inside a wide one; as a share it stays legible at
+         both, and two profiles side by side are directly comparable. */
+      const maxW = Math.max(18, boxW * ((d.frvpWidthPct ?? 45) / 100));
+      const flip = !!d.frvpFlip;
+      const baseX = flip ? x1 : x0;
+      const dir = flip ? -1 : 1;
+
+      const priceStep = rows.length > 1 ? Math.abs(g.yOf(rows[0].price) - g.yOf(rows[1].price)) : 4;
+      const rowH = Math.max(1, priceStep - (priceStep > 3 ? 1 : 0));
+      const mode = d.frvpMode || 'Total';
+      const inVa = (p) => p <= vp.vah && p >= vp.val;
+
+      for (const r of rows) {
+        const y = g.yOf(r.price) - rowH / 2;
+        if (y < -rowH || y > g.priceH) continue;
+        if (mode === 'Up/Down') {
+          /* Buying and selling as two bars from the same origin. The split is the reason to look:
+             a level with equal volume can be a fight or a queue, and only the sides say which. */
+          const wA = (r.askVol / vp.maxTotal) * maxW;
+          const wB = (r.bidVol / vp.maxTotal) * maxW;
+          ctx.globalAlpha = (d.locked ? 0.65 : 1) * 0.85;
+          ctx.fillStyle = PALETTE.buy;
+          ctx.fillRect(baseX, y, dir * wA, rowH);
+          ctx.fillStyle = PALETTE.sell;
+          ctx.fillRect(baseX + dir * wA, y, dir * wB, rowH);
+        } else if (mode === 'Delta') {
+          const w = (Math.abs(r.delta) / (vp.maxDelta || 1)) * maxW;
+          ctx.globalAlpha = (d.locked ? 0.65 : 1) * 0.85;
+          ctx.fillStyle = r.delta >= 0 ? PALETTE.buy : PALETTE.sell;
+          ctx.fillRect(baseX, y, dir * w, rowH);
+        } else {
+          const w = (r.total / vp.maxTotal) * maxW;
+          ctx.globalAlpha = (d.locked ? 0.65 : 1) * (inVa(r.price) ? 0.8 : 0.4);
+          ctx.fillStyle = d.color || PALETTE.inkDim;
+          ctx.fillRect(baseX, y, dir * w, rowH);
+        }
+      }
+      ctx.globalAlpha = d.locked ? 0.65 : 1;
+
+      if (d.frvpPoc !== false) {
+        const yP = g.yOf(vp.poc);
+        ctx.strokeStyle = PALETTE.poc;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(x0, Math.round(yP) + 0.5);
+        ctx.lineTo(x1, Math.round(yP) + 0.5);
+        ctx.stroke();
+        ctx.lineWidth = d.width || 1;
+      }
+      if (d.frvpVa !== false) {
+        ctx.strokeStyle = PALETTE.inkFaint;
+        ctx.setLineDash([2, 3]);
+        ctx.beginPath();
+        for (const p of [vp.vah, vp.val]) {
+          ctx.moveTo(x0, Math.round(g.yOf(p)) + 0.5);
+          ctx.lineTo(x1, Math.round(g.yOf(p)) + 0.5);
+        }
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      if (d.frvpValues !== false) {
+        pill(ctx, x0 + 4, 14,
+          `${short(vp.totalVolume)}  POC ${vp.poc.toFixed(1)}  ${inRange.length} bars`,
+          d.color || PALETTE.inkDim);
+      }
       break;
     }
     case 'position': {

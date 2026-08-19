@@ -89,6 +89,64 @@ export function openDrawingDialog(id, onChange) {
       toggle('Arrow right', 'arrowRight');
       toggle('Gradient', 'gradient');
     }
+    if (d.type === 'frvp') {
+      /* The profile's own options. They belong to the DRAWING rather than to a settings group,
+       * because two fixed-range profiles on one chart are routinely asking different questions -
+       * one splitting buying from selling across a squeeze, another totalling an entire range. A
+       * shared setting would make the second one change the first. */
+      const row = (label) => {
+        const r = el('div', 'fld');
+        r.appendChild(el('label', 'fld-label', label));
+        body.appendChild(r);
+        return r;
+      };
+      const mode = el('select', 'fld-input');
+      for (const m of ['Total', 'Up/Down', 'Delta']) {
+        const o = el('option', null, m);
+        o.value = m;
+        mode.appendChild(o);
+      }
+      mode.value = d.frvpMode || 'Total';
+      mode.title = 'Total is one bar per level. Up/Down splits buying from selling, which is what '
+        + 'separates a fight from a queue at a level. Delta is the difference alone.';
+      mode.addEventListener('change', () => set('frvpMode', mode.value));
+      row('Volume type').appendChild(mode);
+
+      const numRow = (label, key, def, min, max, step, title) => {
+        const inp = el('input', 'fld-input');
+        inp.type = 'number';
+        inp.min = String(min);
+        inp.max = String(max);
+        inp.step = String(step);
+        inp.value = String(d[key] ?? def);
+        if (title) inp.title = title;
+        inp.addEventListener('change', () => {
+          const v = Number(inp.value);
+          if (Number.isFinite(v)) set(key, Math.max(min, Math.min(max, v)));
+        });
+        row(label).appendChild(inp);
+      };
+      numRow('Width %', 'frvpWidthPct', 45, 5, 100, 1,
+        'A share of the SELECTION, not of the screen: a fixed pixel width swamps a narrow range '
+        + 'and vanishes inside a wide one.');
+      numRow('Value area %', 'frvpVaPct', 68, 1, 100, 1);
+
+      const onOff = (label, k, def) => {
+        const r = el('div', 'fld');
+        r.appendChild(el('label', 'fld-label', label));
+        const cb = el('input', 'fld-input');
+        cb.type = 'checkbox';
+        cb.checked = d[k] ?? def;
+        cb.addEventListener('change', () => set(k, cb.checked));
+        r.appendChild(cb);
+        body.appendChild(r);
+      };
+      onOff('Show POC', 'frvpPoc', true);
+      onOff('Show value area', 'frvpVa', true);
+      onOff('Show totals', 'frvpValues', true);
+      onOff('Profile on the right', 'frvpFlip', false);
+    }
+
     if (d.type === 'text') {
       const row = el('div', 'fld');
       row.appendChild(el('label', 'fld-label', 'Text'));

@@ -152,5 +152,80 @@ check('Alt H arms the horizontal line',
 check('Escape disarms the tool',
   Tools.onKey({ key: 'Escape' }) && Tools.active() === 'cursor');
 
+/* ------------------------------------------------- fixed range volume profile */
+
+/* FRVP is drawn like a rectangle but MEASURED like an indicator, so it needs both halves checked:
+   that it behaves as a two-anchor drawing, and that it renders from the bars it is handed rather
+   than from the ones that happen to be on screen. */
+reset();
+const frvp = drawShape('frvp', 100, 120, 300, 300);
+check('FRVP is created by two clicks', frvp && frvp.type === 'frvp');
+check('FRVP keeps both anchors', frvp.points.length === 2);
+/* Selected by either boundary at any height, because the shape is drawn full-height and its
+   anchor prices are ignored - not by the rectangle between the anchors, which is not where it
+   looks like it is. */
+check('the left boundary selects it at any height', !!Tools.hitTest(100, 20, geom));
+check('the right boundary selects it at any height', !!Tools.hitTest(300, 380, geom));
+check('the middle of the range does not swallow the click', !Tools.hitTest(200, 200, geom));
+Tools.select(frvp.id);
+Tools.onKey({ key: 'Delete' });
+check('FRVP deletes like any other drawing', Tools.items().length === 0);
+
+/* The render, against a stub canvas. The profile reads g.allBars - the WHOLE loaded window - and
+   the check that matters is that scrolling cannot change it: a fixed range built from the visible
+   slice would silently halve when half the range went off-screen. */
+const ops = [];
+const stub = new Proxy({
+  globalAlpha: 1, fillStyle: '', strokeStyle: '', lineWidth: 1, font: '', textAlign: 'left',
+  measureText: () => ({ width: 20 }),
+}, {
+  get: (t, k) => (k in t ? t[k] : (...a) => {
+    for (const v of a) {
+      if (typeof v === 'number' && !Number.isFinite(v)) {
+        throw new Error(`non-finite coordinate: ${String(k)}(${a.join(',')})`);
+      }
+    }
+    ops.push(String(k));
+  }),
+  set: (t, k, v) => { t[k] = v; return true; },
+});
+
+const mkBar = (t, price) => ({
+  timeStart: t,
+  open: price, high: price + 20, low: price - 20, close: price + 5,
+  volume: 1000, trades: 20, delta: 40,
+  cells: [
+    { price, bidVol: 100, askVol: 140, delta: 40, trades: 10 },
+    { price: price + 10, bidVol: 80, askVol: 60, delta: -20, trades: 6 },
+  ],
+});
+const all = Array.from({ length: 30 }, (_, i) => mkBar(T0 + i * 60_000, 64000 + i * 10));
+
+reset();
+const shape = drawShape('frvp', 0, 100, 240, 300);   // covers bars 0..240 minutes
+for (const mode of ['Total', 'Up/Down', 'Delta']) {
+  ops.length = 0;
+  Tools.setProp(shape.id, 'frvpMode', mode);
+  Tools.render(stub, { ...geom, bars: all.slice(0, 5), allBars: all });
+  check(`FRVP renders in ${mode} mode`, ops.length > 4, `${ops.length} ops`);
+}
+
+/* The same drawing rendered against a SHORTER visible slice must produce the same profile, which
+   is the whole promise of the word "fixed". */
+ops.length = 0;
+Tools.render(stub, { ...geom, bars: all.slice(0, 2), allBars: all });
+const wide = ops.length;
+ops.length = 0;
+Tools.render(stub, { ...geom, bars: all, allBars: all });
+check('the profile does not change with what is on screen', ops.length === wide,
+  `${wide} then ${ops.length}`);
+
+/* A range with no bars in it must say so rather than divide by an empty maximum. */
+reset();
+const empty = drawShape('frvp', 5000, 100, 5200, 300);
+ops.length = 0;
+Tools.render(stub, { ...geom, bars: [], allBars: all });
+check('an empty range renders without throwing', ops.length > 0 && !!empty);
+
 console.log(`\n${failed ? failed + ' FAILING' : 'all drawing-tool checks pass'}`);
 process.exitCode = failed ? 1 : 0;

@@ -31,6 +31,9 @@ export const LUCIDE = {
   linreg:   ['m3 20 14-14', 'm7 22 14-14'],
   vwap:     ['M22 12h-4l-3 9L9 3l-3 9H2'],
   position: [{ r: [3, 3, 18, 18, 2] }, 'M3 12h18'],
+  /* A profile: bars of different lengths stacked against an axis. Bare geometry under the same
+     stroke contract as the Lucide set, because no icon set has this shape. */
+  frvp:     ['M4 4v16', 'M4 7h13', 'M4 11h7', 'M4 15h16', 'M4 19h5'],
   measure:  [
     'M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.4 2.4 0 0 1 0-3.4l2.6-2.6a2.4 2.4 0 0 1 3.4 0Z',
     'm14.5 12.5 2-2', 'm11.5 9.5 2-2', 'm8.5 6.5 2-2', 'm17.5 15.5 2-2',
