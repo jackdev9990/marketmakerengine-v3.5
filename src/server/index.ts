@@ -391,13 +391,27 @@ const server = createServer((req, res) => {
       if (!to) return json(400, { error: 'from/to required as YYYY-MM-DD' });
 
       const all = scanDatasets().filter((d) => d.symbol === symbol && (!venue || d.venue === venue));
-      const usable = all
-        .filter((d) => canRollup({ baseTfMs: d.tfMs, baseTick: d.tick, targetTfMs: tfMs, targetTick: tick }))
-        .sort((a, b) => b.tfMs - a.tfMs || b.tick - a.tick);
       const wanted = datesBetween(from, to);
-      const ds =
-        usable.find((d) => wanted.every((w) => d.dates.includes(w))) ??
-        usable.find((d) => wanted.some((w) => d.dates.includes(w)));
+      const usable = all.filter((d) =>
+        canRollup({ baseTfMs: d.tfMs, baseTick: d.tick, targetTfMs: tfMs, targetTick: tick }),
+      );
+
+      /* Pick by COVERAGE of the requested window first, then by coarseness.
+         Sorting on coarseness alone chose a grid holding four stray days over one holding the whole
+         window, which silently served a nearly empty chart. Coverage decides; coarseness only
+         breaks ties, since rolling a daily bar up from a 1m grid reads 1440x more rows for
+         identical output. */
+      const covered = (d: Dataset) => {
+        const have = new Set(d.dates);
+        let n = 0;
+        for (const w of wanted) if (have.has(w)) n++;
+        return n;
+      };
+      const ranked = usable
+        .map((d) => ({ d, n: covered(d) }))
+        .filter((x) => x.n > 0)
+        .sort((a, b) => b.n - a.n || b.d.tfMs - a.d.tfMs || b.d.tick - a.d.tick);
+      const ds = ranked[0]?.d;
       if (!ds) {
         return json(404, {
           error: `no data for ${symbol} covering ${from}..${to} at tick ${tick} / ${tfMs / 60_000}m`,

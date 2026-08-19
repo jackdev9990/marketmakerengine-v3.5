@@ -1213,6 +1213,18 @@ for (const pair of (new URLSearchParams(location.search).get('set') || '').split
 
 tabToState();
 paintTabs();
+/* ?static=N closes the live connections N seconds after boot, keeping whatever data arrived.
+ * Headless capture never reaches network idle while server-sent events are open, so without this
+ * a live view cannot be screenshotted at all. */
+const staticAfter = Number(new URLSearchParams(location.search).get('static') || 0);
+if (staticAfter > 0) {
+  setTimeout(() => {
+    stopLive();
+    stopTape();
+    document.title = 'Orderflow (static)';
+  }, staticAfter * 1000);
+}
+
 await loadSymbols();
 void loadCatalogue();
 await loadBars();
