@@ -32,8 +32,9 @@
     "verify:markers": "node tools/verify-markers.mjs",
     "verify:heatmap": "node tools/verify-heatmap.mjs",
     "verify:render": "node tools/verify-render.mjs",
-    "check": "npm run typecheck && npm run audit:settings && npm run verify:imports && npm run verify:css && npm run verify:controls && npm run verify:tick && npm run verify:viewport && npm run verify:tools && npm run verify:shell && npm run verify:replay && npm run verify:templates && npm run verify:bartypes && npm run verify:refs && npm run verify:legend && npm run verify:hazards && npm run verify:tdz && npm run verify:dialogs && npm run verify:data && npm run verify:entrypoints && npm run verify:boot && npm run verify:patterns && npm run verify:kinetics && npm run verify:vwap && npm run verify:options && npm run verify:memos && npm run verify:themeboot && npm run verify:cfgkeys && npm run verify:timefmt && npm run verify:dupkeys && npm run verify:markers && npm run verify:heatmap && npm run verify:render && npm run verify:smoke",
+    "check": "npm run typecheck && npm run audit:settings && npm run verify:imports && npm run verify:css && npm run verify:controls && npm run verify:tick && npm run verify:viewport && npm run verify:tools && npm run verify:shell && npm run verify:replay && npm run verify:templates && npm run verify:bartypes && npm run verify:refs && npm run verify:legend && npm run verify:hazards && npm run verify:tdz && npm run verify:undef && npm run verify:dialogs && npm run verify:data && npm run verify:entrypoints && npm run verify:boot && npm run verify:patterns && npm run verify:kinetics && npm run verify:vwap && npm run verify:options && npm run verify:memos && npm run verify:themeboot && npm run verify:cfgkeys && npm run verify:timefmt && npm run verify:dupkeys && npm run verify:markers && npm run verify:heatmap && npm run verify:render && npm run verify:smoke",
     "verify:api": "node tools/verify-api.mjs",
+    "verify:undef": "eslint web --quiet",
     "verify:imports": "node tools/verify-imports.mjs",
     "verify:panels": "node tools/smoke/all.mjs",
     "verify:tick": "node tools/verify-tick.mjs",
@@ -59,6 +60,8 @@
   "devDependencies": {
     "@types/node": "^22.10.2",
     "canvas": "^3.2.3",
+    "eslint": "^10.8.1",
+    "globals": "^17.11.0",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2"
   },

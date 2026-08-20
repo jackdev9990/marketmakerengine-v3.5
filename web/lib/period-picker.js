@@ -182,8 +182,11 @@ function column(title, build) {
   return col;
 }
 
-/* A select with the reference's chevron, over the field's own options. */
-function selectFor(f, path, api, cls) {
+/* A select with the reference's chevron, over the field's own options. `set` is the WINDOW'S
+   setter - the one that arms Apply & Reload - not the raw api: these helpers are module-level,
+   and calling a closure variable they do not have was a ReferenceError on every dropdown in the
+   options panel. The no-undef tripwire is what caught it. */
+function selectFor(f, path, set, cls) {
   const wrap = el('span', 'pp-selwrap' + (cls ? ' ' + cls : ''));
   const sel = el('select', 'pp-osel');
   for (const opt of f.options) {
@@ -199,7 +202,7 @@ function selectFor(f, path, api, cls) {
 }
 
 /* A number field with the reference's spinner, clamped to the field's range. */
-function numberFor(f, path, api, thousands) {
+function numberFor(f, path, set, thousands) {
   const wrap = el('span', 'pp-numwrap');
   const inp = el('input', 'pp-onum');
   inp.type = 'text';
@@ -421,7 +424,7 @@ export function openPeriodPicker(api) {
         row.appendChild(el('div', 'pp-olabel', o.label));
         const line = el('div', 'pp-oline');
         if (f) {
-          line.appendChild(selectFor(f, o.path, api, 'wide'));
+          line.appendChild(selectFor(f, o.path, set, 'wide'));
           if (f.help) line.title = f.help;
         }
         if (o.edit) {
@@ -467,16 +470,16 @@ export function openPeriodPicker(api) {
 
       if (o.kind === 'check+num') {
         const nf = api.getField(o.num);
-        if (nf) row.appendChild(numberFor(nf, o.num, api, true));
+        if (nf) row.appendChild(numberFor(nf, o.num, set, true));
       } else if (o.kind === 'check+select') {
         if (o.select) {
           const sf = api.getField(o.select);
-          if (sf) row.appendChild(selectFor(sf, o.select, api));
+          if (sf) row.appendChild(selectFor(sf, o.select, set));
         } else if (o.num) {
           /* The reference offers a power-of-ten override; here the override IS the instrument's
              tick, so the number field stands where the reference's dropdown stands. */
           const nf = api.getField(o.num);
-          if (nf) row.appendChild(numberFor(nf, o.num, api, false));
+          if (nf) row.appendChild(numberFor(nf, o.num, set, false));
         }
       }
       opts.appendChild(row);
