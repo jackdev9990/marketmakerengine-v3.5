@@ -42,7 +42,6 @@ import { withAlpha } from './lib/tpo-render.js';
 import { openIndicatorDialog } from './lib/indicator-dialog.js';
 import { showNewTab, hideNewTab } from './lib/newtab.js';
 import { openThemePanel } from './lib/theme-panel.js';
-import { setSysIcon, drawSysIcon } from './lib/sysicons.js';
 import { openIndicatorPicker } from './lib/indicator-picker.js';
 import { loadTabs, saveTabs, renderTabs } from './lib/tabs.js';
 import { renderToggles, renderRail, renderStatus, renderStatusBar, MENUS, RAIL_MENUS, favouriteTools, setFavouriteTools } from './lib/chrome.js';
@@ -989,9 +988,6 @@ let paneDrag = null;
 /* A gear, drawn rather than typed. The glyph fonts ship it at wildly different weights and some
  * ship it as a colour emoji, which would put a yellow cog in a monochrome header. */
 function drawGear(cx, cy, r, color) {
-  /* The platform's own gear where there is one - the same glyph the operating system puts on
-     every settings button - and the drawn set only where there is not. */
-  if (drawSysIcon(ctx, 'gear', cx, cy, Math.round(r * 2.6), color)) return;
   drawLucide(ctx, 'settings', cx, cy, r * 2.6, color);
 }
 
@@ -4808,11 +4804,18 @@ if ($('frvpBtn')) {
     chrome();
   });
 }
-/* Toolbar glyphs from the system icon font, where it exists. Each element keeps its own text as
-   the fallback, so nothing disappears on a platform without it. */
-for (const [id, icon] of [['settingsBtn', 'gear'], ['themeBtn', 'sun'], ['replayBtn', 'refresh'],
-  ['hideTabs', 'chevronUp'], ['showTabs', 'chevronDown']]) {
-  setSysIcon($(id), icon);
+/* Toolbar icons, from the one set the rest of the application uses.
+ *
+ * These were Segoe MDL2 Assets - the Windows system icon font - with Unicode dingbats as the
+ * fallback everywhere else. Two icon vocabularies on one toolbar, and the winning one was the
+ * host operating system's, so on Windows the chrome wore Control Panel's gear beside Lucide's
+ * drawing tools. A product that borrows the OS's icons on a web page reads as a utility someone
+ * bundled, and on a Mac the same toolbar fell back to ⚙ and ✎ rendered by whatever symbol font
+ * happened to be first - which is worse, because some ship them as colour emoji.
+ *
+ * One set, drawn at one weight, on every platform. Same pattern the phone bar already used. */
+for (const host of document.querySelectorAll('.ic[data-ic]')) {
+  host.replaceChildren(lucide(host.dataset.ic, Number(host.dataset.size) || 15));
 }
 
 $('themeBtn').addEventListener('click', () => openThemePanel({
@@ -4950,6 +4953,15 @@ if (staticAfter > 0) {
     document.title = 'Orderflow (static)';
   }, staticAfter * 1000);
 }
+
+/* Repaint once the interface face has actually arrived.
+ *
+ * `font-display: swap` fixes the DOM for free - the browser reflows the text itself - but a canvas
+ * does not reflow. Every legend row, pane header and axis figure is measured and painted once, in
+ * whatever face was resolved at that instant, and stays in it until something else forces a frame.
+ * On a cold load that is the fallback, so the chart's own labels sat in Segoe UI while the chrome
+ * around them was already Inter: two typefaces on one screen, which reads worse than either. */
+if (document.fonts?.ready) document.fonts.ready.then(() => schedule()).catch(() => {});
 
 await loadSymbols();
 void loadCatalogue();

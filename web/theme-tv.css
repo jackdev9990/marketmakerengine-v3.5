@@ -23,7 +23,8 @@
 :root[data-appearance='tv'] {
   --r: 4px;
   --r-surface: 6px;
-  --ui: -apple-system, BlinkMacSystemFont, 'Trebuchet MS', 'Segoe UI', Roboto, sans-serif;
+  /* The product's own face, not the host platform's. See the note in style.css. */
+  --ui: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --ui-display: var(--ui);
   --t-xs: 11px;
   --t-sm: 12px;

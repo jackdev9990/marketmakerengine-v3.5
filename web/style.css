@@ -1,3 +1,26 @@
+/* The interface face.
+ *
+ * This shipped on the system stack, which on Windows resolves to Segoe UI - so the whole product
+ * wore the operating system's face, and next to Segoe MDL2 toolbar glyphs it read as a Control
+ * Panel applet with a chart in it. That is most of what "cheap" was. No tool anyone pays for
+ * borrows the host OS's typography: a product's face is the cheapest identity it can own, and the
+ * most expensive-looking thing it can lack.
+ *
+ * Inter, self-hosted, one variable file for every weight. Chosen for its FIGURES: a trading
+ * terminal is ninety per cent numbers, and Inter's tabular set locks every column without forcing
+ * the labels into a monospace, which is the thing that makes a chart look unfinished.
+ *
+ * Self-hosted rather than linked: a webfont CDN is a third party in the critical path of a page
+ * whose whole promise is that the tape is live.
+ */
+@font-face {
+  font-family: 'Inter';
+  src: url('/fonts/InterVariable.woff2') format('woff2-variations');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 /* Own visual identity. Deliberately NOT Exocharts' palette: they use blue=buy / red=sell on a
    near-black ground with their bundled condensed face. This is green/red on a cool dark ground.
    The LAYOUT follows theirs; the look does not.
@@ -47,11 +70,11 @@
 
   /* Segoe UI Variable is the current native Windows face and the reason the chrome reads as part
      of the OS rather than as a web page; the rest of the stack covers everything else. */
-  --ui: "Segoe UI Variable Text", "Segoe UI", -apple-system, system-ui, Roboto,
+  --ui: 'Inter', "Segoe UI Variable Text", "Segoe UI", -apple-system, system-ui, Roboto,
         "Helvetica Neue", Arial, sans-serif;
-  /* Display cut, for the few places set larger than body text. */
-  --ui-display: "Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI",
-        -apple-system, system-ui, sans-serif;
+  /* Same family for display. Inter carries an optical-size axis, so the larger cuts correct
+     themselves rather than needing a second file. */
+  --ui-display: var(--ui);
   --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
 
   /* three sizes, no more */
@@ -100,6 +123,11 @@ html, body {
   color: var(--ink);
   font: var(--t-md)/1.5 var(--ui);
   font-synthesis-weight: none;
+  /* Tabular figures across the whole interface. Nearly every string here is a quantity, and a
+     price whose digits change width as it ticks is the difference between a readout and a
+     jitter. cv05 gives the l a tail, which stops 1/l/I collapsing in a symbol list. */
+  font-feature-settings: 'tnum' 1, 'cv05' 1;
+  font-optical-sizing: auto;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overscroll-behavior: none;
@@ -488,8 +516,13 @@ button.sb:hover .sb-chev { color: var(--ink); }
 .ctl.dim:hover { color: var(--ink-dim); }
 .ctl.tiny { padding: 0 5px; color: var(--ink-faint); font-family: var(--mono); }
 .ctl.tiny:hover { color: var(--ink); background: var(--panel-3); }
-.ctl.icon { padding: 0 6px; font-size: var(--t-md); color: var(--ink-faint); }
+.ctl.icon { padding: 0 7px; font-size: var(--t-md); color: var(--ink-faint); }
 .ctl.icon:hover { color: var(--ink); }
+
+/* One icon host, everywhere. The SVG inherits currentColor, so an icon takes the colour of the
+   control it sits in and needs no state rules of its own. */
+.ic { display: inline-flex; align-items: center; justify-content: center; }
+.ctl .ic + * { margin-left: 6px; }
 .ctl.date {
   color-scheme: dark;
   color: var(--ink-dim);

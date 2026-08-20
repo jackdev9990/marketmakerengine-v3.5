@@ -40,9 +40,9 @@
 
 <div class="tabstrip" id="tabstrip">
   <nav class="tabs" id="tabs"></nav>
-  <button id="hideTabs" class="tabs-hide" title="Hide tabs">&#9650;</button>
+  <button id="hideTabs" class="tabs-hide" title="Hide tabs"><span class="ic" data-ic="chevronDown"></span></button>
 </div>
-<button id="showTabs" class="tabs-show" title="Show tabs" hidden>&#9660;</button>
+<button id="showTabs" class="tabs-show" title="Show tabs" hidden><span class="ic" data-ic="chevronUp"></span></button>
 
 <header class="bar">
   <!--
@@ -63,7 +63,7 @@
   <!-- favourite timeframes inline, TV-style: one click switches; the caret opens the full
        period picker with the non-time bar types -->
   <span class="tf-quick" id="tfQuick"></span>
-  <button id="tfBtn" class="ctl tf-caret" title="All periods and bar types">&#9662;</button>
+  <button id="tfBtn" class="ctl tf-caret" title="All periods and bar types"><span class="ic" data-ic="chevronDown"></span></button>
 
   <span class="stepper">
     <span class="cap">Tick &times;</span>
@@ -95,13 +95,13 @@
   <!-- Phone only. The drawing tools are a palette you summon rather than a column you pay for:
        closed, they cost nothing, which is the only honest price for a strip that is empty most
        of the time. -->
-  <button id="drawBtn" class="ctl icon phone-only" title="Drawing tools">&#9998;</button>
+  <button id="drawBtn" class="ctl icon phone-only" title="Drawing tools"><span class="ic" data-ic="pencil"></span></button>
 
   <span class="div"></span>
 
   <input id="dateInput" type="date" class="ctl date">
   <button id="nowBtn" class="ctl" title="Jump to now and resume the live tape">Now</button>
-  <button id="replayBtn" class="ctl" title="Replay from the visible left edge">&#8630; Replay</button>
+  <button id="replayBtn" class="ctl" title="Replay from the visible left edge"><span class="ic" data-ic="sync"></span>Replay</button>
 
   <span class="spacer"></span>
 
@@ -123,9 +123,9 @@
 
     <!-- Window verbs. Settings, appearance, and the menus the shell's bar used to hold - File,
          Data, Help, Workspaces. They act on the panel rather than on the chart. -->
-    <button id="settingsBtn" class="ctl icon" title="Chart settings">&#9881;</button>
-    <button id="themeBtn" class="ctl icon" title="Theme &mdash; light or dark">&#9681;</button>
-    <button id="moreBtn" class="ctl icon" title="Menus">&#8943;</button>
+    <button id="settingsBtn" class="ctl icon" title="Chart settings"><span class="ic" data-ic="settings"></span></button>
+    <button id="themeBtn" class="ctl icon" title="Theme &mdash; light or dark"><span class="ic" data-ic="sun"></span></button>
+    <button id="moreBtn" class="ctl icon" title="Menus"><span class="ic" data-ic="ellipsis"></span></button>
   </span>
 </header>
 

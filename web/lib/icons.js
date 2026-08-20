@@ -7,11 +7,14 @@
  *
  * These are Lucide (lucide.dev, ISC license) and its Feather ancestry, path data copied verbatim.
  *
- * The STROKE contract is ours, and it is what decides whether they read as native. Lucide's own is
- * 2px with round caps and joins - correct for the web, and the single loudest tell inside a
- * desktop application, where every icon is a thin square-terminated stroke on the pixel grid. So
- * the geometry is theirs and the pen is the platform's: 1.5px, butt caps, miter joins. Same paths,
- * and they stop looking like a web app's toolbar.
+ * The STROKE contract is Lucide's own: 2px, round caps, round joins.
+ *
+ * It was 1.5px with butt caps and miter joins for a while, to make the icons read as a Win32
+ * application's. That was the same error the typography made - dressing a web product as a desktop
+ * binary - and it cost more here than it did there, because a 1.5px butt-capped stroke at 15px
+ * lands between pixels and renders as a spindly, slightly broken hairline. Thin is not the same as
+ * refined. Lucide's proportions were drawn FOR round caps at 2, and at that weight they read
+ * crisp and deliberate, which is the whole reason to use a designed set.
  * Straight-line tools (vline, fib, linreg) are bare geometry - a straight stroke has no design to
  * get wrong - drawn under the same stroke contract so they sit in the set.
  *
@@ -99,9 +102,9 @@ export function lucide(name, size = 15) {
   svg.setAttribute('height', String(size));
   svg.setAttribute('fill', 'none');
   svg.setAttribute('stroke', 'currentColor');
-  svg.setAttribute('stroke-width', '1.5');
-  svg.setAttribute('stroke-linecap', 'butt');
-  svg.setAttribute('stroke-linejoin', 'miter');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
   svg.setAttribute('aria-hidden', 'true');
   for (const part of LUCIDE[name] ?? LUCIDE.cursor) {
     let n;

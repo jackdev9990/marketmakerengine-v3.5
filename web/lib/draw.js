@@ -51,13 +51,13 @@ export const PALETTE = {
      names, legend rows, empty-state notes. Setting those in the monospace face is what makes a
      chart look like a terminal someone is still building - the reference tools set their legends
      in the same UI face as the rest of the application, and only the DIGITS in mono. */
-  ui: 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+  ui: '"Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
 };
 
 /* Three families, as the reference offers. Monospace is the default because footprint numbers only
  * line up into readable columns when every glyph is the same width. */
 export function fontStack(name) {
-  if (name === 'System') return 'system-ui, -apple-system, "Segoe UI", sans-serif';
+  if (name === 'System') return '"Inter", system-ui, -apple-system, "Segoe UI", sans-serif';
   if (name === 'Condensed') return '"Roboto Condensed", "Arial Narrow", ui-monospace, monospace';
   return PALETTE.mono;
 }
