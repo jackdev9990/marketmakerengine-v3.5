@@ -77,6 +77,8 @@ const { openColorPicker } = await import('../web/lib/color-picker.js');
 const { colorField } = await import('../web/lib/color-field.js');
 const Replay = await import('../web/lib/replay.js');
 const { createReplayBar } = await import('../web/lib/replay-bar.js');
+const { openHub, closeHub, isHubOpen } = await import('../web/lib/hub.js');
+const { favouriteTools, setFavouriteTools } = await import('../web/lib/chrome.js');
 const ObjTree = await import('../web/lib/object-tree.js');
 const Tools = await import('../web/lib/tools.js');
 
@@ -92,6 +94,22 @@ const WINDOWS = [
     get: valueOf, toggle: noop, openSettings: noop, setTool: noop,
   })],
   ['colour picker', () => openColorPicker(mk(), '#35c46f', noop, noop)],
+  ['hub sheet', () => {
+    openHub(noop);
+    if (!isHubOpen()) throw new Error('opened and reported closed');
+    closeHub();
+    if (isHubOpen()) throw new Error('closed and reported open');
+    /* Pressing it twice is the same gesture twice, and must not leave two sheets stacked. */
+    openHub(noop);
+    openHub(noop);
+    closeHub();
+    if (isHubOpen()) throw new Error('a second open left a sheet behind');
+  }],
+  ['tool favourites', () => {
+    const favs = favouriteTools();
+    if (!favs.length) throw new Error('the palette would be empty');
+    setFavouriteTools(favs);
+  }],
   ['colour field', () => colorField('#e85449aa', noop)],
   /* The transport paints from engine state, so it is opened in BOTH states: a bar that only
      renders while stopped is a bar that breaks the moment anyone presses play. */

@@ -370,14 +370,52 @@ function hideTip() {
   }
 }
 
+/* Which drawing tools sit in the floating palette.
+ *
+ * Twenty icons is a strip that scrolls, and a strip that scrolls is one where the tool you want is
+ * always just off the edge - slower than the menu it replaced. Six or seven, chosen by the person
+ * using them, is a palette you aim at without reading.
+ *
+ * The default is the set anyone reaches for first; the grip opens the full list to change it. */
+const FAV_KEY = 'orderflow.favTools.v1';
+const FAV_DEFAULT = ['cursor', 'trend', 'hray', 'rect', 'position', 'frvp', 'measure'];
+
+export function favouriteTools() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(FAV_KEY) || 'null');
+    if (Array.isArray(saved) && saved.length) return saved;
+  } catch { /* corrupt entry falls back to the default */ }
+  return FAV_DEFAULT;
+}
+
+export function setFavouriteTools(ids) {
+  try {
+    localStorage.setItem(FAV_KEY, JSON.stringify(ids));
+  } catch { /* private mode: the choice lasts the session */ }
+}
+
 export function renderRail(host, api) {
   host.innerHTML = '';
   hideTip();
 
+  /* On a phone the rail IS the palette, so it shows favourites and carries a grip that opens the
+     rest. On a desktop the column has room for everything and no grip is needed. */
+  const palette = document.documentElement.hasAttribute('data-mobile');
+  if (palette && api.toolPicker) {
+    const grip = el('button', 'fav-grip');
+    grip.title = 'Choose which tools live here';
+    grip.addEventListener('click', (e) => { e.stopPropagation(); api.toolPicker(grip); });
+    host.appendChild(grip);
+  }
+
   /* Drawing tools first, then the plugin toggles, separated by a rule - the same split the
    * reference uses. The two halves behave differently: a tool ARMS the pointer, a plugin toggles
    * something on the chart, and mixing them without a divider makes the rail unreadable. */
-  for (const t of api.tools()) {
+  const favs = palette ? favouriteTools() : null;
+  const tools = favs
+    ? api.tools().filter((t) => favs.includes(t.id)).sort((a, b) => favs.indexOf(a.id) - favs.indexOf(b.id))
+    : api.tools();
+  for (const t of tools) {
     const b = el('button', 'tool' + (api.activeTool() === t.id ? ' on' : ''));
     b.appendChild(icon(t.icon));
     b.addEventListener('click', () => api.setTool(t.id));
@@ -385,6 +423,8 @@ export function renderRail(host, api) {
     b.addEventListener('mouseleave', hideTip);
     host.appendChild(b);
   }
+
+  if (palette) return;   // the palette is drawing tools only; the rest lives in the hub
 
   host.appendChild(el('div', 'rail-sep'));
 

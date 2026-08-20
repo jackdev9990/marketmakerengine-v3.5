@@ -1,0 +1,148 @@
+/* The hub sheet, and the favourites palette.
+ *
+ * Both are phone shapes, both are summoned rather than resident, and both are here rather than in
+ * one of the eight other stylesheets because they are one feature and reading them together is
+ * worth more than filing them by which element they happen to touch.
+ */
+
+.hub-back {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(0, 0, 0, .45);
+  /* Fading it in matters more than it sounds: a backdrop that appears instantly reads as the app
+     freezing, and one that fades reads as something arriving. */
+  animation: hub-fade .14s ease-out;
+}
+@keyframes hub-fade { from { opacity: 0; } to { opacity: 1; } }
+
+.hub {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 81;
+  max-height: 82vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border-top: 1px solid var(--line-2);
+  border-radius: 16px 16px 0 0;
+  box-shadow: 0 -12px 48px rgba(0, 0, 0, .5);
+  padding-bottom: env(safe-area-inset-bottom);
+  animation: hub-rise .18s cubic-bezier(.22, 1, .36, 1);
+}
+/* It comes up from the edge it lives on. A sheet that fades in from nowhere has no relationship
+   to the button that opened it; one that rises from the bottom is obviously the same object. */
+@keyframes hub-rise { from { transform: translateY(14px); opacity: .6; } to { transform: none; opacity: 1; } }
+
+.hub-grip {
+  flex: 0 0 auto;
+  width: 38px;
+  height: 4px;
+  margin: 8px auto 2px;
+  border-radius: 2px;
+  background: var(--line-2);
+}
+
+.hub-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px 10px;
+}
+.hub-title {
+  flex: 1 1 auto;
+  margin: 0;
+  color: var(--ink);
+  font: 600 17px/1.2 var(--ui);
+  letter-spacing: -0.01em;
+}
+.hub-close {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--panel-3);
+  color: var(--ink-dim);
+  cursor: pointer;
+}
+.hub-close:hover { color: var(--ink); }
+
+.hub-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 12px 14px;
+}
+
+/* Sections rather than submenus. A submenu on a phone is a second screen you have to navigate
+   back out of, and there is no hover to preview what is inside it - so the structure is carried
+   by headings on one flat surface instead. */
+.hub-section {
+  padding: 12px 2px 7px;
+  color: var(--ink-faint);
+  font: var(--t-xs) var(--ui);
+  letter-spacing: .07em;
+}
+
+.hub-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.hub-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-height: 76px;
+  padding: 11px 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: var(--panel-2);
+  color: var(--ink-dim);
+  text-align: left;
+  cursor: pointer;
+}
+.hub-tile:hover { background: var(--panel-3); color: var(--ink); border-color: var(--line-2); }
+.hub-tile:active { background: var(--sel); }
+.hub-tile svg { margin-bottom: 2px; }
+
+.hub-label { color: var(--ink); font: var(--t-md) var(--ui); }
+/* The line that makes a grid of twenty tiles learnable rather than twenty guesses. It costs a
+   line of type and saves opening the wrong thing to find out what it was. */
+.hub-hint { color: var(--ink-faint); font: var(--t-xs)/1.35 var(--ui); }
+
+/* ------------------------------------------------------- the favourites palette
+
+   The floating drawing palette holds FAVOURITES, not all twenty tools. Twenty icons is a strip
+   that scrolls, and a strip that scrolls is one where the tool you want is always just off the
+   edge - which is slower than the menu it was meant to replace. Six or seven, chosen by the person
+   using them, is a palette you aim at without reading. */
+
+.fav-grip {
+  flex: 0 0 auto;
+  align-self: center;
+  width: 16px;
+  height: 26px;
+  margin-right: 2px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-faint);
+  cursor: pointer;
+  /* two columns of dots, the universal "this is a handle and it has a menu" */
+  background-image: radial-gradient(currentColor 1px, transparent 1px);
+  background-size: 5px 5px;
+  background-position: center;
+  opacity: .5;
+}
+.fav-grip:hover { opacity: 1; }

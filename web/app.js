@@ -29,6 +29,7 @@ import { detect as detectPatterns } from './lib/patterns.js';
 import { openTemplates } from './lib/templates.js';
 import { openObjectTree, refreshObjectTree, isObjectTreeOpen } from './lib/object-tree.js';
 import { openIndicatorsMenu } from './lib/indicators-menu.js';
+import { openHub } from './lib/hub.js';
 import * as Alerts from './lib/alerts.js';
 import { openPeriodPicker } from './lib/period-picker.js';
 import { openDrawingDialog } from './lib/drawing-dialog.js';
@@ -44,7 +45,7 @@ import { openThemePanel } from './lib/theme-panel.js';
 import { setSysIcon, drawSysIcon } from './lib/sysicons.js';
 import { openIndicatorPicker } from './lib/indicator-picker.js';
 import { loadTabs, saveTabs, renderTabs } from './lib/tabs.js';
-import { renderToggles, renderRail, renderStatus, renderStatusBar, wireMenuBar, MENUS } from './lib/chrome.js';
+import { renderToggles, renderRail, renderStatus, renderStatusBar, wireMenuBar, MENUS, favouriteTools, setFavouriteTools } from './lib/chrome.js';
 import {
   createViewport, slice, barWidth, zoom, pan, clamp, resetZoom, fitPrice, niceTicks,
   timeTicks, formatTick, autoFitClusters, ZOOM, limits,
@@ -3789,6 +3790,29 @@ const keysApi = {
   tools: (what) => { if (Tools.command(what)) { chrome(); schedule(); } },
   tool: (name) => { if (Tools.selectTool(name)) { chrome(); schedule(); } },
   objects: () => openObjectTree(() => { chrome(); schedule(); }),
+  /* The grip on the palette: every tool, ticked if it is a favourite.
+   *
+   * A palette of favourites is only better than a scrolling strip if the favourites are YOURS -
+   * otherwise it is the same guess about what people use, with fewer of them. Tapping a row adds
+   * or removes it and the palette repaints underneath, so the effect is visible without closing
+   * anything. Order follows the full tool list rather than the order things were ticked, so the
+   * palette does not rearrange itself every time you change your mind. */
+  toolPicker(anchor) {
+    const favs = favouriteTools();
+    const entries = [{ head: 'TOOLS IN THE PALETTE' }];
+    for (const t of Tools.TOOLS) {
+      entries.push({ label: t.title, action: `f:${t.id}`, checked: favs.includes(t.id) });
+    }
+    showMenuAt(anchor.getBoundingClientRect(), entries, (action) => {
+      if (!action || !action.startsWith('f:')) return;
+      const id = action.slice(2);
+      const next = favs.includes(id) ? favs.filter((x) => x !== id) : [...favs, id];
+      // never leave it empty: a palette with nothing in it is a palette nobody can undo
+      setFavouriteTools(next.length ? Tools.TOOLS.map((t) => t.id).filter((x) => next.includes(x)) : favs);
+      chrome();
+      schedule();
+    });
+  },
   objectsOpen: isObjectTreeOpen,
 };
 
@@ -4497,6 +4521,22 @@ $('settingsBtn').addEventListener('click', () => openAnySettings('chart'));
 if ($('moreBtn')) {
   $('moreBtn').addEventListener('click', (e) => {
     e.stopPropagation();
+    /* On a phone this opens the HUB - a grid of labelled, thumb-sized tiles. A desktop menu bar
+     * works because a mouse hits a 20px target and hovers to preview a submenu; a finger does
+     * neither, so the same commands have to arrive as one flat labelled surface. */
+    if (document.documentElement.hasAttribute('data-mobile')) {
+      openHub((id) => {
+        if (id === 'period') return $('tfBtn')?.click();
+        if (id === 'symbol') return $('symBtn')?.click();
+        if (id === 'clusterMode') return $('clusterBtn')?.click();
+        if (id === 'settings') return openAnySettings('chart');
+        if (id === 'indicators') return openIndicatorsMenu(chromeApi);
+        if (id === 'theme') return $('themeBtn')?.click();
+        if (id === 'frvp') return chromeApi.setTool('frvp');
+        return chromeApi.action(id);
+      });
+      return;
+    }
     const entries = [];
     for (const [key, items] of Object.entries(MENUS)) {
       entries.push({ head: key.toUpperCase() });
