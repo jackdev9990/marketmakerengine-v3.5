@@ -617,6 +617,36 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
   const rows = cfg.rows.filter((r) => ROW_GETTERS[r]);
   if (!rows.length) return;
   const rowH = pane.h / rows.length;
+
+  /* THE GRID.
+   *
+   * This strip was coloured rectangles with numbers floating on them, which is why it read as
+   * cheap: a table is not its fills, it is its RULES. Every tool that prints a statistics strip -
+   * the reference tool included - draws the cell boundaries, and that one hairline is the whole
+   * difference between a data table and a stack of swatches.
+   *
+   * Drawn first, under the fills, at very low contrast: the grid should be felt rather than read.
+   * The horizontal rules separate the statistics; the verticals separate the bars, and they are
+   * skipped once bars are narrow enough that a rule per bar would be denser than the data. */
+  ctx.strokeStyle = PALETTE.line;
+  ctx.globalAlpha = 0.55;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let r = 1; r < rows.length; r++) {
+    const gy = Math.round(pane.y + r * rowH) + 0.5;
+    ctx.moveTo(0, gy);
+    ctx.lineTo(plotW, gy);
+  }
+  if (barW >= 14) {
+    for (let i = 0; i < bars.length; i++) {
+      const gx = Math.round(barX(i) - barW / 2) + 0.5;
+      if (gx < 0 || gx > plotW) continue;
+      ctx.moveTo(gx, pane.y + 1);
+      ctx.lineTo(gx, pane.y + pane.h);
+    }
+  }
+  ctx.stroke();
+  ctx.globalAlpha = 1;
   const steps = cfg.colorGradeSteps ?? 20;
   const stop = (cfg.colorGradeStopPct ?? 90) / 100;
 
@@ -713,9 +743,11 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
        *
        * So the fill drops to a tint that still ranks magnitude at a glance, and the sign moves
        * onto the glyphs, where a table normally puts it. Same two facts, a quarter of the ink. */
+      /* Inset by a pixel on every side so the grid rule underneath survives the fill. A tint that
+         runs to the cell boundary erases the boundary, and then it is swatches again. */
       ctx.globalAlpha = 0.05 + 0.25 * q;
       ctx.fillStyle = signed ? (v >= 0 ? PALETTE.buy : PALETTE.sell) : PALETTE.inkDim;
-      ctx.fillRect(x + 0.5, y + 1, barW - 1, rowH - 2);
+      ctx.fillRect(Math.round(x) + 1, Math.round(y) + 1, Math.max(1, Math.round(barW) - 2), Math.round(rowH) - 2);
       ctx.globalAlpha = 1;
 
       /* MEASURE the number rather than guessing at a bar width.
@@ -770,13 +802,17 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
 
     /* The row's NAME, in the interface face - these are words, and the cells beside them are the
        numbers. Same split as the pane headers. */
+    /* The row NAME, in a legend column that reads as one - its own ground for the full height of
+       the strip and a rule against the data, rather than a word floating in the gutter. Same
+       split as a spreadsheet's header column, and the reason the reference tool's strip scans as
+       a table at a glance. */
     ctx.font = `${CELL_FONT}px ${PALETTE.ui}`;
     ctx.textAlign = cfg.legendLeft ? 'right' : 'left';
     const lx = cfg.legendLeft ? -6 : plotW + 6;
     if (cfg.showTitleBackground) {
-      const tw = ctx.measureText(name).width + 8;
+      const tw = ctx.measureText(name).width + 10;
       ctx.fillStyle = PALETTE.panel2;
-      ctx.fillRect(cfg.legendLeft ? lx - tw : lx - 4, y + 1, tw, rowH - 2);
+      ctx.fillRect(cfg.legendLeft ? lx - tw : lx - 4, Math.round(y) + 1, tw, Math.round(rowH) - 2);
     }
     ctx.fillStyle = PALETTE.inkDim;
     ctx.fillText(name, lx, y + rowH / 2 + 3);

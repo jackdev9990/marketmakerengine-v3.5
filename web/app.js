@@ -2634,7 +2634,14 @@ function draw() {
    * DBars, OI and FPBS switched on the strip floated in the middle of the window. The horizontal
    * offset was correct every time it was adjusted; the edge it was measured from was not. It now
    * sits just above the time axis, at the bottom of everything. */
-  if (cfg('chart.showToolsToolbar')) drawNavStrip(plotW, L.timeY);
+  /* The nav icons sit above the PANES, not above the time axis.
+   *
+   * They were placed against L.timeY, which is the top of the time axis - the far side of every
+   * indicator pane. With the footprint statistics strip on, that put a row of icons and their
+   * opaque ground straight across its cells and its row names, so the one readout that is a table
+   * had a toolbar parked in it. The bottom of the price pane is the last row of pixels that is
+   * genuinely empty chart. */
+  if (cfg('chart.showToolsToolbar')) drawNavStrip(plotW, L.list.length ? L.price.h : L.timeY);
 
   /* ---- time axis ---- */
   ctx.strokeStyle = PALETTE.line;
