@@ -180,13 +180,30 @@
 
 /* The object tree and the tape are full-width sheets rather than side columns: a 226pt panel
    beside a 400pt chart leaves neither of them usable. */
+/* A sheet has to be dismissable from inside itself. On a desktop the panel is a column beside the
+   chart and the control that opened it is always visible; a sheet covers that control, so without
+   its own way out it is a dead end - which is exactly what happened: "it stays there and takes up
+   70% and no way to remove it". */
+[data-mobile] .tape::before {
+  content: '';
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  width: 38px;
+  height: 4px;
+  margin-left: -19px;
+  border-radius: 2px;
+  background: var(--line-2);
+}
+[data-mobile] .tape-head { padding-top: 14px; }
+
 [data-mobile] .objpanel,
 [data-mobile] .tape {
   position: fixed;
   left: 0;
   right: 0;
   bottom: 0;
-  top: 40%;
+  top: 52%;   /* just under half, so the chart stays the larger half of the screen */
   z-index: 60;
   width: auto;
   border-right: 0;

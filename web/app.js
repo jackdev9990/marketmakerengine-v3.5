@@ -613,7 +613,18 @@ async function loadBars(extraDaysBack = 0) {
   if (S.autofit && !S.loadingMore) {
     const H = cv.clientHeight || 700;
     const priceH = Math.max(140, H - TIME_H - paneHeight());
-    S.vp.count = autoFitClusters(S.bars, priceH, cfg('chart.tickSize'), cfg('appearance.minCellPx'));
+    /* A phone needs FEWER, FATTER bars. Not a preference: the numbers inside a cluster need width
+       to exist at all, and 400 points divided by the desktop's happy three hundred bars is one and
+       a third pixels per bar. Twenty-two points per bar is about where a two-digit number starts
+       fitting, which is the whole reason anyone is looking at a footprint rather than a candle. */
+    // guarded: the boot check runs the real module graph under a minimal DOM, and a renderer that
+    // needs a full Element to decide a bar count is a renderer that cannot be smoke-tested
+    const root = document.documentElement;
+    const phone = !!(root && root.hasAttribute && root.hasAttribute('data-mobile'));
+    S.vp.count = autoFitClusters(
+      S.bars, priceH, cfg('chart.tickSize'), cfg('appearance.minCellPx'),
+      cv.clientWidth || 0, phone ? 22 : 5,
+    );
     setRight(null, 'autofit');
     S.vp.manualScale = false; // a new dataset at a different price range must not stay off-screen
     S.autofit = false;

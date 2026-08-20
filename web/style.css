@@ -601,6 +601,12 @@ main canvas { width: 100%; }
 
 /* ------------------------------------------------------------------- tape */
 
+/* A class rule beats the user agent's [hidden], so `display: flex` here meant the hidden
+   attribute never actually hid this panel. On the desktop it collapsed to nothing because it is a
+   flex child with no content, which is why nobody noticed; given a width it is a blank panel that
+   cannot be dismissed. Every panel that hides itself needs this line. */
+.tape[hidden] { display: none; }
+
 .tape {
   flex: 0 0 auto;
   display: flex;

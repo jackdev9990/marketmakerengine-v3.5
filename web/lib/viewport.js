@@ -231,7 +231,7 @@ export function formatTick(ts, step, zone = 'UTC') {
  * This walks candidate bar counts from tight to wide and takes the widest one whose cell height
  * still clears `minCellPx`.
  */
-export function autoFitClusters(bars, priceH, tick, minCellPx = 11) {
+export function autoFitClusters(bars, priceH, tick, minCellPx = 11, plotW = 0, minBarPx = 0) {
   // a missing array is not the same as an empty one, and only one of them used to crash the boot
   if (!bars || !bars.length || !priceH) return 40;
   /* Reaches into the hundreds now. The reference tool's normal working view is 200-300 bars of
@@ -256,5 +256,20 @@ export function autoFitClusters(bars, priceH, tick, minCellPx = 11) {
      history on every interaction, and the load-more path answers by DOUBLING the window each time
      - which walks up to hundreds of days of bars and takes the tab out with it. The dense default
      made that reachable; this makes it unreachable. */
+  /* And a floor on bar WIDTH, which this only ever considered in terms of height.
+   *
+   * A cell can be tall enough to read and four pixels wide, and then there is nothing to read: the
+   * numbers inside a cluster need width, the footprint statistics strip needs about forty pixels
+   * per bar before it prints anything, and below five or so pixels the cells stop being cells and
+   * become a texture. On a 1600px desktop this rarely bit, because three hundred bars still leaves
+   * five pixels each. On a 400pt phone the same choice gives four, and the answer to "why can I
+   * not see the numbers" is that there was never room for them.
+   *
+   * Zero means no constraint, which is what every existing caller that has not been told the plot
+   * width gets - so this cannot change a chart that did not ask. */
+  if (plotW > 0 && minBarPx > 0) {
+    const widest = Math.max(1, Math.floor(plotW / minBarPx));
+    best = Math.min(best, widest);
+  }
   return Math.min(best, Math.max(12, bars.length));
 }

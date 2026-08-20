@@ -79,6 +79,12 @@ globalThis.document = {
     style: { setProperty: noop, removeProperty: noop },
     dataset: {},
     classList: { add: noop, remove: noop, toggle: noop },
+    /* A stub that cannot do what the real element does fails code that is correct in a browser,
+       which is the false alarm this file's own header warns about. The phone layout asks the root
+       whether it carries data-mobile, and that is a perfectly ordinary thing to ask. */
+    hasAttribute: () => false,
+    getAttribute: () => null,
+    setAttribute: noop,
   },
   createElement: stubEl,
   createElementNS: stubEl,
