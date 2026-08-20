@@ -169,6 +169,13 @@ body.panel .statusbar { display: none; }
   gap: 4px;
   padding: 28px 32px;
 }
+/* The view choices on a blank tab carry the button face, like every other standalone button. They
+   are the entire point of this page - four choices on an empty surface - so leaving them as text
+   made the page read as a list rather than as something to act on.
+ *
+ * The face itself is defined once in style.css; this only sets the geometry. It used to reset
+ * background, border and radius here, which silently undid it: panel.css loads after style.css,
+ * so a `border: 0` written for a flat button beat the shared rule without saying so. */
 .newtab-view {
   display: flex;
   align-items: center;
@@ -176,15 +183,20 @@ body.panel .statusbar { display: none; }
   font: inherit;
   font-size: 13px;
   color: var(--ink);
-  background: transparent;
-  border: 0;
-  border-radius: 4px;
-  padding: 10px 14px;
+  padding: 11px 18px;
+  min-width: 150px;
   cursor: pointer;
 }
-.newtab-view:hover { background: var(--panel-2); }
-.newtab-view.off { color: var(--ink-faint); cursor: default; }
-.newtab-view.off:hover { background: transparent; }
+/* A choice that does not exist yet is not pressable, so it does not get a face. */
+.newtab-view.off {
+  color: var(--ink-faint);
+  cursor: default;
+  background: transparent;
+  border: 1px dashed var(--line-2);
+  box-shadow: none;
+}
+.newtab-view.off:hover { background: transparent; border-color: var(--line-2); }
+.newtab-view.off:active { transform: none; box-shadow: none; }
 .newtab-why { font-size: var(--t-xs); color: var(--ink-faint); }
 .newtab-hint { color: var(--ink-dim); font-size: 13px; padding: 4px 14px 10px; }
 .newtab-back {

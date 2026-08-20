@@ -282,7 +282,7 @@ const CHART_SETTINGS = {
     'chart.minClusterHeightForText': 7,
     'chart.clusterMaxFontSize': 11,
     'chart.candleBorderWidth': 1,
-    'chart.candleBodyOpacity': 75,
+    'chart.candleBodyOpacity': 100,
     'va.pocFill': false,
     'va.pocBorder': true,
     'va.pocBorderFullSpan': true,

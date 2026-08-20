@@ -170,7 +170,10 @@ export function defaults() {
         scaleClusterByLowerBound: bool('Scale clusters by lower bound', false),
         directionCandleThick: bool('Direction candle thick', false),
         candleBorderWidth: num('Candle border width', 1, 1, 8, 1),
-        candleBodyOpacity: num('Candle body opacity', 75, 5, 100, 5),
+        /* Solid. A body at 75% over a dark ground is a washed candle, and it was the default: the
+           chart opened looking faded and nothing said why. Every tool people know draws the body
+           at full strength - transparency is for the layers BEHIND the price, not the price. */
+        candleBodyOpacity: num('Candle body opacity', 100, 5, 100, 5),
         indicatorLabelFontSize: num('Indicator label font size', 11, 8, 20, 1),
         indicatorBorderWidth: num('Indicator border width', 1, 0, 6, 1),
         lastCandlePaddingRight: num('Last candle padding right (when locked)', 60, 0, 400, 10),

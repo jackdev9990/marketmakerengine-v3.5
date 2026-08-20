@@ -84,8 +84,12 @@
 
   /* Two radii, like a current native OS: small on controls, larger on floating surfaces.
      2px everywhere was the 2011 read - flat colour and quiet borders stay, the corners soften. */
-  --r: 6px;
-  --r-surface: 10px;
+  /* A nudge, not a change of geometry. The reference terminal's pills sit around 6-8px on a
+     24px control and its panels around 12 - the same family these were already in, one step
+     softer. Going full pill (999px) would be a different product: a capsule reads as a tag or a
+     filter, and these are controls. */
+  --r: 7px;
+  --r-surface: 12px;
 
   /* ------------------------------------------------------------- the button
    *
@@ -588,11 +592,17 @@ button.sb:hover .sb-chev { color: var(--ink); }
    sides, which is the thickness of the face. And a contact shadow under it, which is the only
    thing saying it sits ABOVE the surface rather than printed on it.
 
-   Quiet on purpose: the difference between a control that feels physical and one that looks like
-   a 2008 web button is entirely in the amounts - single pixels and alphas under .1. */
+   WHICH controls get it is the other half of the design, and the first pass got it wrong by
+   giving it to all of them. Twenty-five raised boxes in one toolbar is not tactile, it is a
+   calculator: if everything is lifted, nothing is, and the row loses the hierarchy the face was
+   supposed to give it. The reference terminal raises three kinds of thing and leaves the rest as
+   text - which is why its chrome reads as calm while still feeling physical.
 
-.ctl,
-.toggles button,
+   So the face goes on: standalone buttons that are the point of their surface, chips that carry
+   a value (the symbol, the tick stepper), and anything currently ON. Toolbar verbs are text that
+   lights on hover. */
+
+.ctl.strong,
 .th-preset,
 .newtab-view,
 .sb-btn {
@@ -605,8 +615,7 @@ button.sb:hover .sb-chev { color: var(--ink); }
     0 1px 1.5px var(--btn-drop);
   transition: background 120ms linear, box-shadow 70ms linear, transform 70ms linear;
 }
-.ctl:hover,
-.toggles button:hover,
+.ctl.strong:hover,
 .th-preset:hover,
 .newtab-view:hover,
 .sb-btn:hover {
@@ -614,18 +623,43 @@ button.sb:hover .sb-chev { color: var(--ink); }
   border-color: var(--btn-edge);
 }
 
-/* The press. One pixel of travel, the contact shadow collapses and the inner shadow inverts, so
-   the face goes INTO the surface rather than merely darkening. One pixel is the whole trick: two
-   reads as a bounce, none reads as a picture of a button. */
+/* Toolbar verbs: text, with a quiet ground under the pointer. */
+.ctl {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--r);
+  box-shadow: none;
+  transition: background 120ms linear, color 120ms linear, transform 70ms linear;
+}
+.ctl:hover { background: var(--panel-2); border-color: transparent; box-shadow: none; }
+
+/* The press. One pixel of travel; on a raised face the contact shadow collapses and the inner
+   shadow inverts, so it goes INTO the surface rather than merely darkening. One pixel is the
+   whole trick: two reads as a bounce, none reads as a picture of a button. */
 .ctl:active,
 .toggles button:active,
 .th-preset:active,
 .newtab-view:active,
 .sb-btn:active {
   transform: translateY(1px);
+}
+.ctl.strong:active,
+.th-preset:active,
+.newtab-view:active,
+.sb-btn:active {
   box-shadow: inset 0 2px 3px var(--btn-sunk);
   border-bottom-color: var(--btn-edge);
 }
+
+/* Independent toggles are flat until they are ON, and then they are held down. */
+.toggles button {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--r);
+  box-shadow: none;
+  transition: background 120ms linear, color 120ms linear, box-shadow 70ms linear, transform 70ms linear;
+}
+.toggles button:hover { background: var(--panel-2); }
 
 /* -------------------------------------------------------- segmented groups
 
@@ -681,22 +715,6 @@ button.sb:hover .sb-chev { color: var(--ink); }
 }
 .stepper .ctl:active { transform: none; background: var(--btn-sunk); }
 
-/* Icon-only controls stay flat. A 23px square with a bevel on it is a bead, not a button; they
-   are marked by their icon and by hover, as every toolbar marks them. */
-.ctl.icon,
-.ctl.tf-caret {
-  background: transparent;
-  border-color: transparent;
-  box-shadow: none;
-}
-.ctl.icon:hover,
-.ctl.tf-caret:hover {
-  background: var(--panel-2);
-  border-color: transparent;
-  box-shadow: none;
-}
-.ctl.icon:active,
-.ctl.tf-caret:active { transform: translateY(1px); box-shadow: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .ctl, .tfq, .toggles button, .th-preset, .newtab-view, .sb-btn { transition: none; }
