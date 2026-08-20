@@ -434,6 +434,23 @@ export function defaults() {
       },
     },
 
+    /* The Hyperliquid liquidation map. Distinct from `liq`, which is order-book depth: this is
+       where open positions get FORCED out, and every level in it is already committed. */
+    liqmap: {
+      title: 'Liq Map (Hyperliquid liquidations)',
+      fields: {
+        show: bool('Show liquidation map', false,
+          'Where the largest Hyperliquid accounts get liquidated. Longs liquidate below price and '
+          + 'their exit is forced selling; shorts liquidate above and theirs is forced buying.'),
+        width: num('Max bar width (px)', 190, 40, 600, 10),
+        opacity: num('Opacity', 70, 5, 100, 5),
+        minUsd: num('Hide clusters under ($)', 0, 0, 100_000_000, 50_000),
+        longColor: color('Long liquidations (forced selling)', '#c2382f'),
+        shortColor: color('Short liquidations (forced buying)', '#21924f'),
+        showLabels: bool('Label the largest clusters', true),
+      },
+    },
+
     /* Alerts get a settings group of their own, like every other thing the chart draws. They had
        none: the line was hard-coded amber and always full width, so the one overlay that exists to
        be noticed was the one that could not be adjusted when it got in the way. */

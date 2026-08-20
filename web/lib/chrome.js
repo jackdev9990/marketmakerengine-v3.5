@@ -56,6 +56,8 @@ export const INDICATOR_META = {
     note: 'Profile by TIME at price rather than volume at price' },
   liq: { name: 'Liquidity Heatmap (Hyperliquid)', cat: 'Order flow',
     note: 'Resting order-book depth over time. Live only' },
+  liqmap: { name: 'Liq Map - Hyperliquid liquidations', cat: 'Order flow',
+    note: 'Where the biggest accounts get forced out. Longs below price, shorts above' },
   ofa: { name: 'OFA - Order Flow Analyzer', cat: 'Order flow',
     note: 'Named patterns: absorption, exhaustion, initiative' },
   grid: { name: 'Grid Lines', cat: 'Chart',
@@ -108,6 +110,7 @@ export const RAIL = [
   { id: 'sib', label: 'SIB', path: 'va.showStackedImbalances', group: 'va', title: 'Stacked imbalances' },
   { id: 'tpo', label: 'TPO', path: 'tpo.show', group: 'tpo', title: 'Time price opportunity' },
   { id: 'liq', label: 'Liq', path: 'liq.show', group: 'liq', title: 'Liquidity heatmap (Hyperliquid)' },
+  { id: 'liqmap', label: 'LiqM', path: 'liqmap.show', group: 'liqmap', title: 'Liq map (Hyperliquid liquidations)' },
   { id: 'grid', label: 'Grid', path: 'grid.showXGrid', group: 'grid', title: 'Grid' },
 ];
 

@@ -53,6 +53,7 @@ import {
 
 import * as FB from './lib/fallbacks.js';
 import * as Liq from './lib/heatmap.js';
+import * as LiqMap from './lib/liqmap.js';
 
 /* A thrown error used to leave the chart on "loading" with no explanation, which is the worst
  * possible failure for a tool someone is trying to trust. Surface it where they are already
@@ -1750,6 +1751,7 @@ function draw() {
     ['rekt.show', 'REKT', 'rekt', 'rkt'],
     ['cprSettings.show', 'CPR', 'cprSettings', 'cpr'],
     ['cpl.show', 'CPL', 'cpl', 'cpl'],
+    ['liqmap.show', LiqMap.legendLabel(), 'liqmap'],
   ];
   for (const [flag, label, dialog, menu] of legendRows) {
     if (cfg(flag)) legendItems.push({ label, dialog, menu });
@@ -2837,6 +2839,24 @@ function draw() {
     ctx.fillStyle = '#ffffff';
     ctx.fillText(label, barsW - 13, 19);
     ctx.textAlign = 'left';
+  }
+
+  /* The liquidation map, under the legend and over the clusters: it is context for where price
+     is going, not a reading of what already traded. */
+  if (cfg('liqmap.show')) {
+    LiqMap.sync(S.symbol, () => schedule());
+    try {
+      LiqMap.render(ctx, {
+        yOf, plotW: barsW, priceH: L.price.h, priceLo: S.vp.priceLo, priceHi: S.vp.priceHi,
+      }, PALETTE, fontStack(cfg('chart.font')), {
+        width: cfg('liqmap.width'),
+        opacity: cfg('liqmap.opacity'),
+        minUsd: cfg('liqmap.minUsd'),
+        longColor: cfg('liqmap.longColor'),
+        shortColor: cfg('liqmap.shortColor'),
+        showLabels: cfg('liqmap.showLabels'),
+      });
+    } catch { /* a bad payload must never take the frame down */ }
   }
 
   drawLegend(ctx, cplW, barsW);
