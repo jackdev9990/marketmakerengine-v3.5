@@ -705,54 +705,19 @@ async function loadBars(extraDaysBack = 0) {
          the sake of eight pixels. */
       cv.clientWidth || 0, wantsText ? (twoCol ? 58 : 36) : (phone ? 26 : 5),
     );
-    /* If no bar count can reach the text floor, the TICK is the thing that has to move.
+    /* The tick is NOT auto-raised any more.
      *
-     * autoFitClusters only chooses how many bars are on screen, which sets the price span. On an
-     * instrument like BTCUSD at $10 rows, a fifteen-hundred-point window is a hundred and fifty
-     * rows and there is no bar count that makes those seven pixels tall - the fit did everything
-     * it could and still could not produce a readable footprint. A coarser tick is the only lever
-     * left: fewer, fatter rows over the same span.
+     * It was, and the result was the complaint that killed it: forty-dollar rows, six of them to a
+     * bar, which is a block diagram rather than a footprint. Coarsening the tick trades away the
+     * exact thing the footprint is for - seeing WHERE inside the candle the trading happened - to
+     * buy room for the digits, and past a certain point the digits are labelling nothing.
      *
-     * Only on an explicit fit, never continuously, or it would fight the person who just set the
-     * tick by hand. And it only ever goes COARSER - refusing to silently show finer detail than
-     * was asked for - snapped to the same multiples the toolbar offers so the value it lands on
-     * is one the stepper can walk from. */
-    if (wantsText && S.bars.length) {
-      const win = S.bars.slice(Math.max(0, S.bars.length - S.vp.count));
-      let lo = Infinity;
-      let hi = -Infinity;
-      for (const b of win) {
-        if (b.low < lo) lo = b.low;
-        if (b.high > hi) hi = b.high;
-      }
-      const span = (hi - lo) * 1.12;
-      if (Number.isFinite(span) && span > 0) {
-        const needed = (span * cellFloor) / priceH;
-        if (cfg('chart.tickSize') < needed) {
-          const step = tickMults().map((m) => m * exchangeTick()).find((t) => t >= needed);
-          if (step && step > cfg('chart.tickSize')) {
-            setV(S.settings, 'chart.tickSize', step);
-            saveSettings(S.settings);
-            /* The tick is a SERVER-SIDE aggregation, not a view transform.
-             *
-             * The cells in hand were rolled up at the old row height, so changing the value here
-             * only relabelled the toolbar - the chart went on drawing the fine grid it had already
-             * been given, which is why the rows stayed short after the tick visibly changed. The
-             * window has to be fetched again at the new size.
-             *
-             * Guarded so this can happen at most once per fit: the refetch runs this same block,
-             * and without the latch a tick that never quite satisfies the floor would reload for
-             * ever. */
-            if (!S.retickedFor || S.retickedFor !== S.barsSeq) {
-              S.retickedFor = S.barsSeq;
-              S.autofit = true;
-              queueMicrotask(() => loadBars());
-              return;
-            }
-          }
-        }
-      }
-    }
+     * The bar COUNT is the honest lever, and it is enough: fewer bars on screen means a narrower
+     * price range, which makes the rows taller at the same tick. Only when no bar count can get
+     * there does the chart say so, in amber, and name the control - which is the right division,
+     * because how coarse a grid you want to read is a judgement about the instrument, not
+     * something a fitter can infer.
+     */
     setRight(null, 'autofit');
     S.vp.manualScale = false; // a new dataset at a different price range must not stay off-screen
     S.autofit = false;

@@ -180,6 +180,18 @@ export function drawDBars(ctx, pane, bars, geom, cfg, series) {
 
     ctx.strokeStyle = PALETTE.cvd;
     ctx.lineWidth = cfg.cvdLineWidth || 2;
+    /* Round joins and caps, on every indicator line in this file.
+     *
+     * The default is a MITER join, which on a series that reverses sharply - and CVD reverses
+     * constantly - throws a spike out to the miter limit at each turn. That is what read as
+     * "choppy": not the sampling, the corners. Round joins cost nothing and are what every
+     * charting library sets first.
+     *
+     * Vertices are deliberately NOT rounded to whole pixels either. Half-pixel snapping is right
+     * for a single horizontal rule, where it buys a crisp hairline; applied to a polyline it
+     * quantises every point to the pixel grid and puts a visible staircase in any shallow slope. */
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
     const step = bars.length > 1 ? bars[1].timeStart - bars[0].timeStart : 0;
     ctx.beginPath();
     let pen = false;
@@ -313,6 +325,8 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
       ctx.globalAlpha = 1;
       ctx.strokeStyle = PALETTE.oi;
       ctx.lineWidth = 1.5;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
       ctx.beginPath();
       pts.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
       ctx.stroke();
@@ -357,6 +371,8 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
     if (pts.length > 1) {
       ctx.strokeStyle = PALETTE.poc;
       ctx.lineWidth = 1;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
       ctx.beginPath();
       pts.forEach((pt, i) => (i ? ctx.lineTo(barX(pt.i), y(pt.v)) : ctx.moveTo(barX(pt.i), y(pt.v))));
       ctx.stroke();
