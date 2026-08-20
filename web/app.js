@@ -28,6 +28,7 @@ import { createReplayBar } from './lib/replay-bar.js';
 import { detect as detectPatterns } from './lib/patterns.js';
 import { openTemplates } from './lib/templates.js';
 import { openObjectTree, refreshObjectTree, isObjectTreeOpen } from './lib/object-tree.js';
+import { openFeedback } from './lib/feedback.js';
 import { openIndicatorsMenu } from './lib/indicators-menu.js';
 import { openHub } from './lib/hub.js';
 import * as Alerts from './lib/alerts.js';
@@ -4418,6 +4419,16 @@ const api = {
       Replay.step(-1, S.bars.length);
     } else if (name === 'replaySpeed') {
       Replay.cycleSpeed(S.bars.length);
+    } else if (name === 'feedback') {
+      /* Handled in the shell, and the menus moved into the PANEL - so Help > Send feedback
+         dispatched into a document that had never heard of it. The ticket carries what this chart
+         is showing, which is nearly always what the report is about. */
+      openFeedback(() => ({ panel: `${S.symbol} ${S.venue} ${periodLabel()}` }));
+    } else if (name === 'objects') {
+      /* The context menu offered this and nothing answered it: api.action had no 'objects' case,
+         so the entry opened nothing. The object tree has an opener already - the rail button and
+         the "/" shortcut both call it - it simply was not reachable by name. */
+      openObjectTree(() => { chrome(); schedule(); });
     } else if (name === 'copyPrice') {
       /* The price under the pointer, on the clipboard. Every charting tool has this and it is the
          single most-used entry in the menu: a level you are about to type into an exchange. */

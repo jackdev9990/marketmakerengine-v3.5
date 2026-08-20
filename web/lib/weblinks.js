@@ -1,8 +1,13 @@
 /* The Web directory: the other tools a desk actually keeps open.
  *
- * Modelled on the reference terminal's own Web Favorites page - the same three groups in the same
- * order, a name on the left and what it IS on the right - with the Hyperliquid tools it predates
- * added, because this product is a Hyperliquid order-flow site before it is a general one.
+ * Modelled on the reference terminal's own Web Favorites page - a name on the left and what it IS
+ * on the right - with the Hyperliquid tools it predates put first, because this product is a
+ * Hyperliquid order-flow site before it is a general one.
+ *
+ * Short on purpose, and it has to fit ONE screen without scrolling. A directory you scroll is a
+ * directory you search instead, at which point the browser's own address bar has already won. The
+ * bar for inclusion is "a desk actually keeps this open" - which is why a competitor's charting
+ * product and a stats page that is really the exchange's own site are not here.
  *
  * ONE HONEST DIFFERENCE, stated on the page rather than discovered: the reference embeds a
  * Chromium and opens these inside itself. This is a web page, and almost every site here refuses
@@ -27,14 +32,12 @@ export const WEB_GROUPS = [
       { name: 'Hyperliquid', what: 'The exchange', url: 'https://app.hyperliquid.xyz/trade' },
       { name: 'Hyperdash', what: 'Positions, leaderboard, analytics', url: 'https://hyperdash.info' },
       { name: 'Hypurrscan', what: 'On-chain explorer', url: 'https://hypurrscan.io' },
-      { name: 'HyperStats', what: 'Protocol statistics', url: 'https://hyperliquid.xyz' },
     ],
   },
   {
     title: 'Charting and analytics',
     links: [
       { name: 'TradingView', what: 'Charting', url: 'https://www.tradingview.com/chart/' },
-      { name: 'Exocharts', what: 'Order flow', url: 'https://exocharts.com' },
       { name: 'Aggr.trade', what: 'Aggregated tape', url: 'https://aggr.trade' },
       { name: 'Coinglass', what: 'Liquidations, funding, OI', url: 'https://www.coinglass.com' },
       { name: 'Velo', what: 'Futures data', url: 'https://velo.xyz' },
@@ -46,9 +49,7 @@ export const WEB_GROUPS = [
     links: [
       { name: 'Arkham', what: 'Entity attribution', url: 'https://intel.arkm.com' },
       { name: 'DefiLlama', what: 'TVL and chain data', url: 'https://defillama.com' },
-      { name: 'Etherscan', what: 'Ethereum explorer', url: 'https://etherscan.io' },
       { name: 'Glassnode', what: 'On-chain metrics', url: 'https://studio.glassnode.com' },
-      { name: 'Messari', what: 'Research', url: 'https://messari.io' },
     ],
   },
   {
@@ -57,7 +58,6 @@ export const WEB_GROUPS = [
       { name: 'Bybit', what: 'Futures', url: 'https://www.bybit.com/trade/usdt/BTCUSDT' },
       { name: 'Binance Futures', what: 'Futures', url: 'https://www.binance.com/en/futures/BTCUSDT' },
       { name: 'Coinbase', what: 'Spot', url: 'https://www.coinbase.com/advanced-trade/spot/BTC-USD' },
-      { name: 'OKX', what: 'Futures / spot', url: 'https://www.okx.com/trade-swap/btc-usdt-swap' },
     ],
   },
 ];

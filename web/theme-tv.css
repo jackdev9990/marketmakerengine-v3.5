@@ -2,22 +2,26 @@
  *
  * The same principle theme-familiar.css states for Exocharts: this is a THEME, not a rewrite.
  * Same layout, same controls, same positions - what changes is the palette, the radius, the
- * density and where the emphasis goes. And for the same reason: a trained eye reads the shape of
- * a toolbar before it reads the labels, so a familiar grammar is worth more than a novel one.
+ * density and where the emphasis goes. A trained eye reads the shape of a toolbar before it reads
+ * the labels, so a familiar grammar is worth more than a novel one.
  *
  * What actually distinguishes their chrome, once you stop looking at the colours:
  *
- *   - A FLAT toolbar. No borders between controls, no raised buttons. A control announces itself
- *     by its label and by what happens on hover, not by being drawn as a box. This is most of why
- *     their chrome reads as calm and ours read as a form.
- *   - One ACCENT, used sparingly, and only for the thing that is currently active or about to
- *     happen. Everything else is a grey. A second accent colour would compete with the chart,
- *     which is the only place colour is allowed to mean something.
- *   - Small consistent radii on everything that is pressable, and none on anything that is not.
- *   - Type that is a size larger than a desktop application would use, with more space around it.
+ *   - FLAT. No gradients, no raised faces, no contact shadows, no press travel. A control is text
+ *     or a glyph; hover puts a quiet ground under it; active tints it with the one accent. Every
+ *     skeuomorphic ingredient the base stylesheet builds - the lit rim, the darker bottom edge,
+ *     the 1px translate on press - reads as a 2010 web page next to their chrome, so this theme
+ *     removes all of it wholesale.
+ *   - ONE ACCENT, their blue, and it is the only colour the chrome is allowed. Active tool,
+ *     checked box, focused field, primary button: same blue. Everything else is grey.
+ *   - STRUCTURE LINES. Toolbar, rail, status bar and axis are separated from the plot by real
+ *     1px rules in one border colour. The bands are the same ground as the chart; the lines are
+ *     what carry the layout. That skeleton is most of what makes their window read as an
+ *     instrument rather than a page.
+ *   - ONE FACE. No monospace anywhere in the chrome - their tick fields, dates and shortcut hints
+ *     are all set in the UI face with tabular figures. A second family in a toolbar is noise.
  *
- * The values here are ours, in their grammar. Their exact hexes are not reproduced, which is the
- * same line the Exocharts theme draws: use the vocabulary, not the assets.
+ * The values are ours in their grammar; the layout underneath does not change.
  */
 
 :root[data-appearance='tv'] {
@@ -26,101 +30,261 @@
   /* The product's own face, not the host platform's. See the note in style.css. */
   --ui: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --ui-display: var(--ui);
+  /* The chrome never uses a monospace: values are the same face with tabular figures. */
+  --mono: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --t-xs: 11px;
   --t-sm: 12px;
   --t-md: 13px;
   --h-menu: 26px;
-  --h-bar: 40px;
-  --accent: #3179f5;
+  --h-bar: 38px;
+  --h-status: 22px;
+  --accent: #2962ff;
+  --accent-hover: #1e53e5;
+  /* The blue-black ground, stated here as the stylesheet fallback. The chrome-theme machinery
+     writes the same family inline once settings load; this is what the first frame and a fresh
+     install stand on. */
+  --bg: #131722;
+  --panel: #131722;
+  --panel-2: #1e222d;
+  --panel-3: #2a2e39;
+  --line: #2a2e39;
+  --line-2: #363a45;
+  --grid: #1c2030;
+  --ink: #d1d4dc;
+  --ink-dim: #9598a1;
+  --ink-faint: #6a6d78;
+  --sel: #2a2e39;
+  --focus: #2962ff;
+  /* The quiet chip ground (tab period chips and the like) - a wash, not a well. */
+  --track: rgba(255, 255, 255, .06);
+  /* The primary action is the accent, filled - not an inversion of the ground. */
+  --primary: #2962ff;
+  --primary-hover: #1e53e5;
+  --primary-ink: #ffffff;
 }
 
-/* ------------------------------------------------------------- a flat toolbar */
-
-/* No boxes. A control is text until you touch it, and then it is text on a quiet ground. This one
-   rule does more for the resemblance than the palette does. */
+/* ------------------------------------------------------------------ flatness
+ *
+ * The base stylesheet raises its "pressable" controls with a gradient body, a lit rim, a thick
+ * bottom edge and a contact shadow, and presses them with a 1px translate. All of it goes. One
+ * block, every raised recipe, so a control added to the base list later fails flat rather than
+ * failing raised. */
 :root[data-appearance='tv'] .ctl,
+:root[data-appearance='tv'] .ctl.strong,
+:root[data-appearance='tv'] .th-preset,
+:root[data-appearance='tv'] .newtab-view,
+:root[data-appearance='tv'] .sb-btn,
 :root[data-appearance='tv'] .toggles button,
-:root[data-appearance='tv'] .tfq {
-  border: 0;
+:root[data-appearance='tv'] .tfq,
+:root[data-appearance='tv'] .tfq.on,
+:root[data-appearance='tv'] .toggles button.on,
+:root[data-appearance='tv'] .stepper,
+:root[data-appearance='tv'] .tab,
+:root[data-appearance='tv'] .tab.on {
   background: transparent;
+  border: 0;
+  box-shadow: none;
   border-radius: var(--r);
+  transition: background 90ms linear, color 90ms linear;
 }
+/* And the press travel. Their controls change ground; they do not move. */
+:root[data-appearance='tv'] .ctl:active,
+:root[data-appearance='tv'] .tfq:active,
+:root[data-appearance='tv'] .toggles button:active,
+:root[data-appearance='tv'] .th-preset:active,
+:root[data-appearance='tv'] .newtab-view:active,
+:root[data-appearance='tv'] .sb-btn:active,
+:root[data-appearance='tv'] .tab:active {
+  transform: none;
+  box-shadow: none;
+}
+
+/* ------------------------------------------------------------- the toolbar */
+
+/* The bands are the chart's own ground, separated by real rules. */
+:root[data-appearance='tv'] .bar {
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+  gap: 2px;
+}
+:root[data-appearance='tv'] .bar-end {
+  background: var(--bg);
+  /* What scrolls under the pinned group fades out instead of being guillotined mid-glyph. */
+  box-shadow: -14px 0 10px -6px var(--bg);
+}
+
+:root[data-appearance='tv'] .ctl { color: var(--ink-dim); }
 :root[data-appearance='tv'] .ctl:hover,
 :root[data-appearance='tv'] .toggles button:hover,
 :root[data-appearance='tv'] .tfq:hover {
   background: var(--panel-3);
   color: var(--ink);
 }
-/* ONE accented control at a time.
- *
- * The rule was "active is the accent", which is right until eight things can be active at once:
- * with FPBS, DBars, OI, VWAP and IM all on, the toolbar was five blue words in a row and the
- * accent stopped meaning anything. The period is genuinely singular - exactly one is current -
- * so it keeps the colour. The indicator toggles are a set, and a set is marked by weight and a
- * quiet ground, the same way the rail marks its own. */
-:root[data-appearance='tv'] .tfq.on {
+:root[data-appearance='tv'] .ctl:active { background: var(--panel-3); }
+
+/* The symbol button: their toolbar leads with the instrument in a plain strong face. */
+:root[data-appearance='tv'] .ctl.strong {
+  font-weight: 600;
+  font-size: var(--t-md);
+  letter-spacing: 0;
+  color: var(--ink);
+}
+:root[data-appearance='tv'] .ctl.strong:hover { background: var(--panel-3); }
+
+/* Values in the chrome wear the UI face, not a monospace. */
+:root[data-appearance='tv'] .ctl.tiny,
+:root[data-appearance='tv'] .ctl.date,
+:root[data-appearance='tv'] .val,
+:root[data-appearance='tv'] input.txt,
+:root[data-appearance='tv'] .railtip b,
+:root[data-appearance='tv'] .ctx-accel {
+  font-family: var(--ui);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1, 'lnum' 1;
+}
+:root[data-appearance='tv'] .ctl.date { width: 100px; }
+
+/* The current period is the accent, and only the current one. */
+:root[data-appearance='tv'] .tf-quick {
   background: transparent;
+  box-shadow: none;
+  padding: 0;
+  gap: 0;
+}
+:root[data-appearance='tv'] .tfq { color: var(--ink-dim); font-weight: 400; }
+:root[data-appearance='tv'] .tfq.on {
   color: var(--accent);
+  font-weight: 600;
+  background: transparent;
+}
+:root[data-appearance='tv'] .tfq.on:hover { background: var(--panel-3); }
+
+/* Indicator toggles are a set: on is ink on a quiet ground, never five accent words in a row. */
+:root[data-appearance='tv'] .toggles button {
+  color: var(--ink-dim);
   border-bottom: 0;
+  padding: 5px 7px;
 }
 :root[data-appearance='tv'] .toggles button.on {
   background: var(--panel-3);
   color: var(--ink);
-  border-bottom: 0;
 }
-:root[data-appearance='tv'] .ctl.strong { font-weight: 600; color: var(--ink); }
 
-/* The dividers stay, and they are real rules.
- *
- * The earlier note here said spacing alone should group the toolbar. That was right about the
- * failure mode - a rule between EVERY pair of controls is a table - and wrong about the fix. With
- * the dividers blanked, the row became one even stream of words at identical spacing, which says
- * that every control is equally related to every other. The reference does not do that: it sets a
- * 1px rule between GROUPS and nothing between the members of a group, which is what makes a
- * fifteen-control toolbar readable at a glance instead of at a read.
- *
- * The markup now carries a divider only where a group actually ends. */
+/* The tick stepper: one quiet outline, flat zones inside it. */
+:root[data-appearance='tv'] .stepper {
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: transparent;
+  height: 26px;
+  overflow: hidden;
+}
+:root[data-appearance='tv'] .stepper .ctl,
+:root[data-appearance='tv'] .stepper .val {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+:root[data-appearance='tv'] .stepper .ctl:hover { background: var(--panel-3); }
+:root[data-appearance='tv'] .stepper .ctl:active { transform: none; background: var(--panel-3); }
+:root[data-appearance='tv'] .val:focus { background: var(--panel-2); }
+
+/* The LIVE badge: a dot and a word, not a bordered chip. */
+:root[data-appearance='tv'] .live.on {
+  border: 0;
+  padding: 1px 4px;
+  color: var(--buy-hi, #26a69a);
+}
+
+/* The dividers are real rules between GROUPS, nothing between members of a group. */
 :root[data-appearance='tv'] .bar .div {
-  background: var(--line-2);
+  background: var(--line);
   width: 1px;
-  height: 18px;
-  margin: 0 8px;
+  height: 22px;
+  margin: 0 6px;
   opacity: 1;
 }
 
 /* ------------------------------------------------------------------ the rail */
 
-:root[data-appearance='tv'] .rail { background: var(--panel); border-right: 1px solid var(--line); }
-/* The left mark has to survive the flat treatment, or the active state below has nothing to
-   colour. */
+:root[data-appearance='tv'] .rail {
+  width: 34px;
+  background: var(--bg);
+  border-right: 1px solid var(--line);
+  padding: 4px 0;
+}
 :root[data-appearance='tv'] .rail button {
   border: 0;
-  border-left: 2px solid transparent;
-  border-radius: 0 var(--r) var(--r) 0;
+  border-left: 0;
+  border-radius: var(--r);
+  margin: 0 3px;
+  padding: 6px 0;
+  color: var(--ink-dim);
 }
-:root[data-appearance='tv'] .rail button:hover { background: var(--panel-3); }
-/* Active is INK plus a mark, not a colour.
- *
- * Colouring every enabled plugin blue scattered five or six accent words down the rail, and an
- * accent that appears six times is no longer an accent - it is a second text colour. The bar on
- * the left edge says "on" without spending the one colour the chrome is allowed. */
-:root[data-appearance='tv'] .rail button.on {
+:root[data-appearance='tv'] .rail button:hover { background: var(--panel-3); color: var(--ink); }
+/* Active is the accent glyph on a quiet ground - their drawing bar's own grammar. */
+:root[data-appearance='tv'] .rail button.on,
+:root[data-appearance='tv'] .rail button.tool.on {
   background: transparent;
-  color: var(--ink);
-  border-left-color: var(--accent);
+  color: var(--accent);
+  border-left-color: transparent;
 }
+:root[data-appearance='tv'] .rail button.on:hover,
+:root[data-appearance='tv'] .rail button.tool.on:hover { background: var(--panel-3); }
+:root[data-appearance='tv'] .rail-sep { margin: 5px 8px; background: var(--line); }
+
+/* ------------------------------------------------------------------- tabs */
+
+:root[data-appearance='tv'] .tabs {
+  background: var(--bg);
+  padding: 4px 6px;
+  gap: 2px;
+}
+:root[data-appearance='tv'] .tab {
+  color: var(--ink-dim);
+  border: 0;
+  height: 24px;
+}
+:root[data-appearance='tv'] .tab:hover { background: var(--panel-2); color: var(--ink); }
+:root[data-appearance='tv'] .tab.on {
+  background: var(--panel-3);
+  color: var(--ink);
+}
+:root[data-appearance='tv'] .tab-tf {
+  background: var(--track);
+  color: var(--ink-dim);
+  font-weight: 600;
+}
+:root[data-appearance='tv'] .tab.on .tab-tf { color: var(--ink); }
+:root[data-appearance='tv'] .tabs-hide,
+:root[data-appearance='tv'] .tabs-show { background: var(--bg); }
+
+/* ------------------------------------------------------------- status bar */
+
+:root[data-appearance='tv'] .statusbar {
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+  height: var(--h-status);
+}
+:root[data-appearance='tv'] .sb-btn {
+  border: 0;
+  background: transparent;
+}
+:root[data-appearance='tv'] .sb-btn:hover { background: var(--panel-3); color: var(--ink); }
+:root[data-appearance='tv'] .sb.dim { color: var(--ink-faint); }
 
 /* ---------------------------------------------------------------- the windows */
 
 :root[data-appearance='tv'] .win {
   border-radius: var(--r-surface);
-  box-shadow: 0 12px 48px rgba(0, 0, 0, .5);
+  border: 1px solid var(--line-2);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, .2), 0 12px 48px rgba(0, 0, 0, .5);
 }
 :root[data-appearance='tv'] .win-head {
   height: 44px;
-  font-size: var(--t-md);
+  font-size: 14px;
   font-weight: 600;
-  background: var(--panel);
+  background: transparent;
   border-bottom: 1px solid var(--line);
 }
 
@@ -132,7 +296,48 @@
   border-bottom: 1px solid var(--line);
 }
 :root[data-appearance='tv'] .fld:last-child { border-bottom: 0; }
-:root[data-appearance='tv'] .fld-label { font-size: var(--t-md); color: var(--ink-dim); }
+:root[data-appearance='tv'] .fld-label { font-size: var(--t-md); color: var(--ink); }
+
+:root[data-appearance='tv'] .fld-input {
+  background: transparent;
+  border-color: var(--line-2);
+  border-radius: var(--r);
+  height: 28px;
+}
+:root[data-appearance='tv'] .fld-input:hover { border-color: var(--ink-faint); }
+:root[data-appearance='tv'] .fld-input:focus { border-color: var(--accent); }
+:root[data-appearance='tv'] input.txt { background: transparent; border-color: var(--line-2); }
+:root[data-appearance='tv'] input.txt:focus { border-color: var(--accent); }
+:root[data-appearance='tv'] .search { background: transparent; border-color: var(--line-2); }
+:root[data-appearance='tv'] .search:focus { border-color: var(--accent); }
+
+/* Checked is the accent. A grey checkbox cannot answer "is it on" from across the room. */
+:root[data-appearance='tv'] input[type="checkbox"].fld-input {
+  border-radius: 3px;
+  border-color: var(--line-2);
+  background: transparent;
+}
+:root[data-appearance='tv'] input[type="checkbox"].fld-input:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+:root[data-appearance='tv'] input[type="checkbox"].fld-input:hover { border-color: var(--ink-faint); }
+:root[data-appearance='tv'] input[type="checkbox"].fld-input:checked:hover { border-color: var(--accent); }
+:root[data-appearance='tv'] input[type="checkbox"].fld-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+:root[data-appearance='tv'] .chip {
+  background: transparent;
+  border-color: var(--line-2);
+}
+:root[data-appearance='tv'] .chip:hover { border-color: var(--ink-faint); color: var(--ink); }
+:root[data-appearance='tv'] .chip.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
 
 :root[data-appearance='tv'] .set-tab { border-radius: var(--r) var(--r) 0 0; }
 :root[data-appearance='tv'] .set-tab.on { color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
@@ -142,22 +347,47 @@
   color: var(--ink);
 }
 
-/* The primary action is the accent, filled. The only filled button on screen, which is what makes
-   it findable without being loud. */
+/* The primary action is the accent, filled - the only filled button on screen. */
+:root[data-appearance='tv'] .btn { border-radius: var(--r); border-color: var(--line-2); height: 28px; }
+:root[data-appearance='tv'] .btn:hover { border-color: var(--ink-faint); background: var(--panel-2); }
 :root[data-appearance='tv'] .btn.primary {
   background: var(--accent);
   border-color: var(--accent);
   color: #fff;
-  border-radius: var(--r);
 }
-:root[data-appearance='tv'] .btn { border-radius: var(--r); }
+:root[data-appearance='tv'] .btn.primary:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+/* The pickers: the active row is marked by the accent, not by a grey bar. */
+:root[data-appearance='tv'] .symrow.on { border-left-color: var(--accent); }
+:root[data-appearance='tv'] .symrow { border-radius: var(--r); }
 
 /* ------------------------------------------------------------------- menus */
 
 :root[data-appearance='tv'] .ctxmenu {
+  background: var(--panel-2);
+  border: 1px solid var(--line-2);
   border-radius: var(--r-surface);
   padding: 4px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, .45);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, .2), 0 8px 32px rgba(0, 0, 0, .45);
 }
 :root[data-appearance='tv'] .ctx-item { border-radius: var(--r); min-height: 30px; }
 :root[data-appearance='tv'] .ctx-item:hover { background: var(--panel-3); }
+:root[data-appearance='tv'] .railtip {
+  background: var(--panel-2);
+  border-color: var(--line-2);
+  border-radius: var(--r);
+}
+
+/* --------------------------------------------------------------- scrollbars */
+
+:root[data-appearance='tv'] * { scrollbar-color: var(--line-2) transparent; }
+
+/* ------------------------------------------------------------------- focus */
+
+:root[data-appearance='tv'] :focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}

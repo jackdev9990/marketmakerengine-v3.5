@@ -380,14 +380,18 @@ body.panel .statusbar { display: none; }
 
    The other tools a desk keeps open, in the reference terminal's own grouping: a name on the left
    and what it IS on the right, so the list can be scanned by purpose rather than by brand. */
+/* TWO COLUMNS, one screen, no scroll. A directory you scroll is a directory you search instead,
+   and at that point the browser's address bar has already won. */
 .weblinks {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 340px));
+  gap: 0 44px;
+  align-content: start;
   width: 100%;
-  max-width: 620px;
-  overflow-y: auto;
+  max-width: 800px;
 }
+/* Each heading starts its own column run, so a group is never split across the fold. */
+.weblinks > .wl-head { break-inside: avoid; }
 .wl-head {
   margin: 18px 0 6px;
   padding-bottom: 5px;
@@ -398,6 +402,7 @@ body.panel .statusbar { display: none; }
   text-transform: uppercase;
 }
 .wl-head:first-child { margin-top: 0; }
+.wl-head { grid-column: 1 / -1; }
 .wl-row {
   display: flex;
   align-items: baseline;
