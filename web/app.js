@@ -44,7 +44,7 @@ import { showNewTab, hideNewTab } from './lib/newtab.js';
 import { openThemePanel } from './lib/theme-panel.js';
 import { openIndicatorPicker } from './lib/indicator-picker.js';
 import { loadTabs, saveTabs, renderTabs } from './lib/tabs.js';
-import { renderToggles, renderRail, renderStatus, renderStatusBar, MENUS, RAIL_MENUS, favouriteTools, setFavouriteTools } from './lib/chrome.js';
+import { renderToggles, renderRail, renderStatus, renderStatusBar, attachTip, MENUS, RAIL_MENUS, favouriteTools, setFavouriteTools } from './lib/chrome.js';
 import {
   createViewport, slice, barWidth, zoom, pan, clamp, resetZoom, fitPrice, niceTicks,
   timeTicks, formatTick, autoFitClusters, ZOOM, limits,
@@ -4603,8 +4603,8 @@ function paintTfQuick() {
 }
 paintTfQuick();
 
-if ($('replayBtn')) {
-  $('replayBtn').addEventListener('click', () => {
+if ($('replayTopBtn')) {
+  $('replayTopBtn').addEventListener('click', () => {
     if (Replay.isOn()) api.action('replayExit');
     else {
       // from the toolbar there is no clicked bar: start at the visible left edge, since the point
@@ -4849,7 +4849,8 @@ function openAnalysisHub() {
 }
 
 if ($('indicatorsBtn')) {
-  $('indicatorsBtn').prepend(lucide('trend', 13));
+  /* The icon comes from the markup's data-ic like every other button's. It used to be prepended
+     here as well, so the button carried two. */
   $('indicatorsBtn').addEventListener('click', () => openIndicatorsMenu(chromeApi));
 }
 $('settingsBtn').addEventListener('click', () => openAnySettings('chart'));
@@ -4923,6 +4924,54 @@ if ($('frvpBtn')) {
     chrome();
   });
 }
+/* Alert, undo, redo and the snapshot. Wired to what already exists rather than reimplemented:
+ * alerts have a store, the drawing tools have an undo stack, and the chart is a canvas. */
+if ($('alertBtn')) $('alertBtn').addEventListener('click', () => { api.action('addAlert'); chrome(); });
+if ($('undoBtn')) $('undoBtn').addEventListener('click', () => { if (Tools.command('undo')) { chrome(); schedule(); } });
+if ($('redoBtn')) $('redoBtn').addEventListener('click', () => { if (Tools.command('redo')) { chrome(); schedule(); } });
+if ($('snapBtn')) {
+  $('snapBtn').addEventListener('click', () => {
+    /* The chart as a PNG, named for what it shows.
+     *
+     * Straight off the canvas rather than through a screenshot library: the canvas IS the chart,
+     * so what saves is exactly what is on screen at the resolution it was drawn at, including the
+     * device-pixel scaling. A library would re-render and could disagree. */
+    try {
+      const url = cv.toDataURL('image/png');
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${S.symbol || 'chart'}-${periodLabel()}-${S.date || todayUtc()}.png`.replace(/\s+/g, '');
+      a.click();
+    } catch { /* a tainted canvas cannot be exported; nothing here draws cross-origin, but the
+                 failure mode of a thrown error in a click handler is a dead button */ }
+  });
+}
+
+/* A tooltip on every control in the strip, in the application's own style rather than the
+ * operating system's. The native `title` takes about a second to appear and cannot put the
+ * shortcut on its own line, which is exactly what a toolbar is asked for most. */
+for (const [id, title, key] of [
+  ['symBtn', 'Change symbol', 'Ctrl F'],
+  ['venueBtn', 'Change venue'],
+  ['tfBtn', 'All periods and bar types'],
+  ['tickDown', 'Coarser rows'],
+  ['tickUp', 'Finer rows'],
+  ['clusterBtn', 'Cluster type'],
+  ['textBtn', 'Cluster text'],
+  ['indicatorsBtn', 'Indicators, metrics and order flow'],
+  ['frvpBtn', 'Fixed range volume profile - drag a range on the chart'],
+  ['alertBtn', 'Add an alert at the last price'],
+  ['replayTopBtn', 'Replay from the visible left edge'],
+  ['undoBtn', 'Undo', 'Ctrl Z'],
+  ['redoBtn', 'Redo', 'Ctrl Shift Z'],
+  ['dateInput', 'The day on screen'],
+  ['nowBtn', 'Jump to now and resume the live tape'],
+  ['snapBtn', 'Save a PNG of the chart'],
+  ['settingsBtn', 'Chart settings'],
+  ['themeBtn', 'Theme - light or dark'],
+  ['moreBtn', 'File, Data, Help and Workspaces'],
+]) attachTip($(id), title, key);
+
 /* Toolbar icons, from the one set the rest of the application uses.
  *
  * These were Segoe MDL2 Assets - the Windows system icon font - with Unicode dingbats as the

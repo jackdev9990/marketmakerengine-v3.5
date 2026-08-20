@@ -88,10 +88,22 @@
     from the chart itself, which is where it should be read from - overlays name themselves in
     the legend, panes carry their own headers - so the toolbar only needs the way IN.
   -->
-  <button id="indicatorsBtn" class="ctl" title="Indicators, metrics &amp; order flow">Indicators</button>
+  <!--
+    Icon then word, which is the grammar every charting tool people already know uses for its
+    verbs. A row of bare words is a menu; a row of icons is a puzzle; the pair is a toolbar.
+  -->
+  <button id="indicatorsBtn" class="ctl"><span class="ic" data-ic="trend"></span>Indicators</button>
   <!-- FRVP arms a drag rather than toggling something, so it is a button and not one of the
        toggles: there is no state for it to be in until a range has been chosen. -->
-  <button id="frvpBtn" class="ctl" title="Fixed Range Volume Profile &mdash; drag a range on the chart">FRVP</button>
+  <button id="frvpBtn" class="ctl">FRVP</button>
+  <button id="alertBtn" class="ctl"><span class="ic" data-ic="bell"></span>Alert</button>
+  <button id="replayTopBtn" class="ctl"><span class="ic" data-ic="rewind"></span>Replay</button>
+
+  <span class="div"></span>
+
+  <!-- Undo and redo, beside the drawing verbs they act on rather than off in the window group. -->
+  <button id="undoBtn" class="ctl icon"><span class="ic" data-ic="undo"></span></button>
+  <button id="redoBtn" class="ctl icon"><span class="ic" data-ic="redo"></span></button>
   <!-- Phone only. The drawing tools are a palette you summon rather than a column you pay for:
        closed, they cost nothing, which is the only honest price for a strip that is empty most
        of the time. -->
@@ -110,7 +122,6 @@
 
   <input id="dateInput" type="date" class="ctl date">
   <button id="nowBtn" class="ctl" title="Jump to now and resume the live tape">Now</button>
-  <button id="replayBtn" class="ctl" title="Replay from the visible left edge"><span class="ic" data-ic="sync"></span>Replay</button>
 
   <span class="spacer"></span>
 
@@ -132,6 +143,7 @@
 
     <!-- Window verbs. Settings, appearance, and the menus the shell's bar used to hold - File,
          Data, Help, Workspaces. They act on the panel rather than on the chart. -->
+    <button id="snapBtn" class="ctl icon"><span class="ic" data-ic="camera"></span></button>
     <button id="settingsBtn" class="ctl icon" title="Chart settings"><span class="ic" data-ic="settings"></span></button>
     <button id="themeBtn" class="ctl icon" title="Theme &mdash; light or dark"><span class="ic" data-ic="sun"></span></button>
     <button id="moreBtn" class="ctl icon" title="Menus"><span class="ic" data-ic="ellipsis"></span></button>

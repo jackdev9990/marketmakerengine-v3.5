@@ -569,8 +569,12 @@ button.sb:hover .sb-chev { color: var(--ink); }
 
 /* One icon host, everywhere. The SVG inherits currentColor, so an icon takes the colour of the
    control it sits in and needs no state rules of its own. */
-.ic { display: inline-flex; align-items: center; justify-content: center; }
-.ctl .ic + * { margin-left: 6px; }
+.ic { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; }
+/* The gap goes on the BUTTON, not between the icon and its neighbour. A label is a bare text
+   node, and `.ic + *` selects elements only - so the rule matched nothing and every icon sat
+   flush against its word. */
+.ctl { gap: 6px; }
+.ctl.icon { gap: 0; }
 .ctl.date {
   color-scheme: dark;
   color: var(--ink-dim);

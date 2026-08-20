@@ -367,6 +367,21 @@ function showTip(anchor, title, key, note, below) {
   }
 }
 
+/* The same tooltip the rail and the toolbar toggles use, offered to anything else that wants one.
+ *
+ * A native `title` is the wrong tool for a chart toolbar: it takes about a second to appear, it
+ * cannot show a shortcut on its own line, and it is styled by the operating system rather than by
+ * the application. Every tool people already know draws its own - instantly, with the key beside
+ * the name - and that immediacy is most of why their chrome feels responsive. */
+export function attachTip(node, title, key, note, below = true) {
+  if (!node) return node;
+  node.removeAttribute('title');
+  node.addEventListener('mouseenter', () => showTip(node, title, key, note, below));
+  node.addEventListener('mouseleave', hideTip);
+  node.addEventListener('mousedown', hideTip);
+  return node;
+}
+
 function hideTip() {
   if (tipEl) {
     tipEl.remove();
