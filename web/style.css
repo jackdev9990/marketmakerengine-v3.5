@@ -251,17 +251,25 @@ input[type="number"] {
   gap: 4px;
   font-size: var(--t-xs);
 }
-/* No dot while everything is connected. A lamp that is always lit is decoration; the state worth
-   marking is the one that needs attention, so only that one gets a colour and a mark. */
-.conn i { color: var(--ink-faint); }
+/* A dot in BOTH states, coloured for the one it is in.
+ *
+ * The rule here used to be "no dot while everything is fine", on the argument that a permanently
+ * lit lamp is decoration. That is true of a lamp with no other state - but this one goes red, and
+ * a mark that only ever appears when something is wrong gives the healthy case nothing to be
+ * recognised by. A green dot beside "Connected" is read once and then trusted; its absence is
+ * what makes a red one register instantly. */
+.conn i { color: var(--ink-dim); }
+.conn i.up { color: var(--ink-dim); }
 .conn i.down { color: var(--sell-hi); }
-.conn i.down::before {
+.conn i::before {
   content: '';
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: currentColor;
+  flex: 0 0 auto;
 }
+.conn i.up::before { background: var(--buy-hi); }
 
 .stat-sep { width: 1px; height: 12px; background: var(--line); margin: 0 8px; flex: 0 0 auto; }
 
@@ -923,7 +931,10 @@ canvas { display: block; height: 100%; touch-action: none; cursor: crosshair; }
 
 .fld {
   display: grid;
-  grid-template-columns: 1fr auto;
+  /* minmax(0, ...) on BOTH columns. `auto` sizes to content and refuses to shrink below it, so a
+     control made of nine chips laid its whole width out and ran off the edge of the dialog
+     instead of wrapping - the chips already wrap, they were simply never asked to. */
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
   align-items: center;
   gap: 6px 12px;
   padding: 6px 0;
@@ -1001,7 +1012,7 @@ input.txt {
 input.txt:hover { border-color: var(--line-2); }
 input.txt:focus { border-color: var(--line-2); outline: none; }
 
-.rowpick { display: flex; flex-wrap: wrap; gap: 3px; justify-content: flex-end; }
+.rowpick { display: flex; flex-wrap: wrap; gap: 3px; justify-content: flex-end; min-width: 0; }
 .chip {
   font: inherit;
   font-size: var(--t-sm);

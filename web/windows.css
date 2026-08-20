@@ -1184,6 +1184,22 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
 .set-search:hover { border-color: #4d4d57; }
 .set-search:focus { outline: none; border-color: var(--focus); }
 
+/* The favourite star on an indicator row. Dim until it is on, because a column of lit stars is
+   a decoration and the informative state is the chosen one. */
+.im-star {
+  flex: 0 0 auto;
+  width: 20px;
+  border: 0;
+  background: transparent;
+  color: var(--line-2);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 120ms linear;
+}
+.im-star:hover { color: var(--ink-dim); }
+.im-star.on { color: #d0a05a; }
+
 /* ------------------------------------------------------------ alert dialog
 
    The reference tool's layout: a label column on the left, the control on the right, and the

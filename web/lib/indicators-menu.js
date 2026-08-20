@@ -16,7 +16,7 @@
 
 import { openWindow, closeWindow } from './window.js';
 import { lucide } from './icons.js';
-import { RAIL, INDICATORS, INDICATOR_META as META } from './chrome.js';
+import { RAIL, INDICATORS, INDICATOR_META as META, favouriteIndicators, toggleFavouriteIndicator } from './chrome.js';
 
 const WIN_ID = 'indicators';
 
@@ -105,7 +105,22 @@ export function openIndicatorsMenu(api) {
         const on = ind.tool ? false : !!api.get(ind.path);
         const row = el('div', 'im-row' + (on ? ' on' : ''));
 
+        /* The star decides whether this one gets a chip in the toolbar. Membership belongs HERE,
+           beside the full name and the description, rather than in a settings page: the moment
+           anyone wants a thing on the toolbar is the moment they have just found it. */
+        const star = el('button', 'im-star' + (favouriteIndicators().includes(ind.id) ? ' on' : ''));
+        star.type = 'button';
+        star.textContent = '★';
+        star.title = 'Show this in the toolbar';
+        star.addEventListener('click', (e) => {
+          e.stopPropagation();
+          toggleFavouriteIndicator(ind.id);
+          star.classList.toggle('on');
+          if (api.refreshChrome) api.refreshChrome();
+        });
+
         row.append(
+          star,
           el('span', 'im-tick', on ? '✓' : ''),
           el('span', 'im-name', ind.name),
           el('span', 'im-abbrev', ind.abbrev),

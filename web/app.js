@@ -3004,6 +3004,7 @@ const chromeApi = {
     });
   },
   tools: () => Tools.TOOLS,
+  refreshChrome() { paintChrome(); },
   magnet: () => Tools.magnet(),
   toggleMagnet() { Tools.selectTool('magnet'); paintChrome(); schedule(); },
   clearDrawings() { Tools.clearAll(); paintChrome(); schedule(); refreshObjectTree(() => schedule()); },

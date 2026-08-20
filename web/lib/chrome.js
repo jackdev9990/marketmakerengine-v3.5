@@ -300,7 +300,8 @@ export function renderToggles(host, api) {
   if (!host) return;
   host.innerHTML = '';
   hideTip();
-  for (const ind of INDICATORS) {
+  const favs = favouriteIndicators();
+  for (const ind of INDICATORS.filter((i) => favs.includes(i.id))) {
     const b = el('button', api.get(ind.path) ? 'on' : '', ind.label);
     /* The same tooltip the rail uses, rather than a native title. These labels are abbreviations
      * chosen to fit the strip - "IM", "Oi", "TSize" - so the row is unreadable until something
@@ -398,6 +399,36 @@ function hideTip() {
  * The default is the set anyone reaches for first; the grip opens the full list to change it. */
 const FAV_KEY = 'orderflow.favTools.v1';
 const FAV_DEFAULT = ['cursor', 'trend', 'hray', 'rect', 'position', 'frvp', 'measure'];
+
+/* Which INDICATORS get a chip in the toolbar.
+ *
+ * All thirteen were shown, and thirteen abbreviations is a wall - the row was longer than the rest
+ * of the toolbar put together and most of it was never touched. Removing the row entirely was
+ * tried and was worse: the two or three anyone flips constantly became a trip through a search
+ * window. So it is a CHOSEN few, like the drawing palette above, with the star in the Indicators
+ * window deciding membership. Default is the handful that answer "what is the flow doing".
+ */
+const FAV_IND_KEY = 'orderflow.favIndicators.v1';
+const FAV_IND_DEFAULT = ['fpbs', 'dbars', 'oi', 'vwap'];
+
+export function favouriteIndicators() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(FAV_IND_KEY) || 'null');
+    if (Array.isArray(saved)) return saved;
+  } catch { /* corrupt entry falls back to the default */ }
+  return FAV_IND_DEFAULT;
+}
+
+export function setFavouriteIndicators(ids) {
+  try {
+    localStorage.setItem(FAV_IND_KEY, JSON.stringify(ids));
+  } catch { /* private mode: the choice lasts the session */ }
+}
+
+export function toggleFavouriteIndicator(id) {
+  const favs = favouriteIndicators();
+  setFavouriteIndicators(favs.includes(id) ? favs.filter((x) => x !== id) : [...favs, id]);
+}
 
 export function favouriteTools() {
   try {
@@ -540,10 +571,16 @@ export function renderStatus(ids, api) {
     const up = venues.filter((v) => v.up);
     conn.innerHTML = '';
     if (venues.length) {
-      const label = up.length === venues.length ? 'Live'
+      /* "Connected", with a lit dot, rather than "Live".
+       *
+       * Live is a claim about the DATA and it is the one thing a stale feed would also say. What
+       * this readout actually knows is whether the socket is up, so it says that - and the dot
+       * carries the state, which is how every desk tool marks a connection. */
+      const ok = up.length === venues.length;
+      const label = ok ? 'Connected'
         : up.length ? `${up.length}/${venues.length} feeds`
-        : 'Offline';
-      const i = el('i', up.length === venues.length ? '' : 'down', label);
+        : 'Disconnected';
+      const i = el('i', ok ? 'up' : 'down', label);
       i.title = venues.map((v) => `${v.name}: ${v.up ? 'connected' : 'not connected'}`).join(', ');
       conn.appendChild(i);
     }
