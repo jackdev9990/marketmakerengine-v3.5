@@ -22,6 +22,7 @@ import * as Tools from './lib/tools.js';
 import * as DrawBar from './lib/drawing-bar.js';
 import * as Replay from './lib/replay.js';
 import * as TF from './lib/timefmt.js';
+import { velocityOf, startGlide, pinchAnchor } from './lib/kinetics.js';
 import { createReplayBar } from './lib/replay-bar.js';
 import { detect as detectPatterns } from './lib/patterns.js';
 import { openTemplates } from './lib/templates.js';
@@ -2958,6 +2959,18 @@ function paintTape() {
 /* -------------------------------------------------------------- interaction */
 
 let drag = null;
+
+/* Momentum. A flick keeps travelling and slows the way a heavy object slows; without it the chart
+ * stops the instant a finger lifts, which is the single loudest difference between this and a
+ * chart that feels good in the hand.
+ *
+ * `samples` is the recent pointer path, and only the last ninety milliseconds of it are used - a
+ * drag that wandered and then held still before release has a large average velocity and no real
+ * one, and flinging away from a finger that was deliberately stopping is worse than no momentum
+ * at all. */
+let glide = null;
+let samples = [];
+const stopGlide = () => { if (glide) { glide.stop(); glide = null; } };
 let scaleDrag = null;
 const pointers = new Map();
 let pinch = null;
@@ -2995,6 +3008,10 @@ cv.addEventListener('contextmenu', (e) => {
 
 cv.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return;
+  /* The first thing any new touch does is cancel the old glide. A chart still coasting when you
+     put a finger on it is a chart that ignored you. */
+  stopGlide();
+  samples = [{ x: e.clientX, y: e.clientY, t: performance.now() }];
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (pointers.size === 2) {
     const [a, b] = [...pointers.values()];
@@ -3071,6 +3088,10 @@ cv.addEventListener('pointerdown', (e) => {
 
 cv.addEventListener('pointermove', (e) => {
   if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (drag) {
+    samples.push({ x: e.clientX, y: e.clientY, t: performance.now() });
+    if (samples.length > 12) samples.shift();   // ninety milliseconds is a handful of frames
+  }
   if (paneDrag) {
     // dragging the divider DOWN shrinks the pane below it
     const next = Math.max(30, Math.min(300, paneDrag.h - (e.clientY - paneDrag.y)));
@@ -3082,7 +3103,17 @@ cv.addEventListener('pointermove', (e) => {
     const [a, b] = [...pointers.values()];
     const dist = Math.hypot(a.x - b.x, a.y - b.y);
     if (dist > 8 && pinch.dist > 8) {
-      S.vp.count = Math.max(ZOOM.min, Math.min(ZOOM.max, pinch.count * (pinch.dist / dist)));
+      /* Anchored BETWEEN THE FINGERS. It used to set vp.count directly, which anchors the zoom
+         wherever range() happens to put the right edge - so the thing being pinched slid out from
+         under the fingers doing the pinching. zoom() already knows how to hold a point still; it
+         only ever needed to be told which point. */
+      const g = plotGeom();
+      const rect = cv.getBoundingClientRect();
+      const at = pinchAnchor(
+        { x: a.x - rect.left }, { x: b.x - rect.left }, g.left, g.width,
+      );
+      const want = Math.max(ZOOM.min, Math.min(ZOOM.max, pinch.count * (pinch.dist / dist)));
+      zoom(S.vp, S.bars.length, want / Math.max(1, S.vp.count), at);
       clampTraced('app');
       schedule();
     }
@@ -3192,6 +3223,29 @@ const endDrag = (e) => {
   if (pointers.size < 2) pinch = null;
   const wasDragging = !!drag;
   if (paneDrag) saveSettings(S.settings);
+
+  /* Hand the gesture's velocity to a glide. Horizontal only: a vertical fling on the price axis
+     would keep re-scaling after release, and price is a scale rather than a surface - you place it
+     and it stays where you put it. */
+  if (wasDragging && pointers.size === 0) {
+    const { vx } = velocityOf(samples);
+    const bw = barWidth(S.vp, plotGeom().width, S.bars.length);
+    if (bw > 0) {
+      glide = startGlide({
+        vx,
+        step: (dx) => {
+          const before = S.vp.right;
+          setRight((S.vp.right == null ? S.bars.length - 1 : S.vp.right) - dx / bw, 'glide');
+          clampTraced('glide');
+          schedule();
+          // the clamp refused to move: the end of the data, so spend no more velocity on it
+          return S.vp.right !== before;
+        },
+        onDone: () => { glide = null; maybeLoadMore(); },
+      });
+    }
+  }
+  samples = [];
   drag = null;
   scaleDrag = null;
   paneDrag = null;

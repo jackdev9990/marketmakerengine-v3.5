@@ -44,6 +44,26 @@ for (const path of targets) {
   for (const m of src.matchAll(/(?:^|\s)(?:export\s+)?(?:async\s+)?function\s+(\w+)/gm)) local.add(m[1]);
   for (const m of src.matchAll(/(?:^|\s)(?:const|let|var)\s+(\w+)\s*=/gm)) local.add(m[1]);
   for (const m of src.matchAll(/(\w+)\s*\(.*?\)\s*\{/g)) local.add(m[1]);   // object method shorthand
+  /* ...and names DESTRUCTURED out of something: a parameter object, an import, a return value.
+   *
+   * startGlide({ vx, step, onDone }) takes a `step` callback, and calling it inside that function
+   * is not a call to replay.js's exported step() - but to a scan that only reads declarations the
+   * two are identical. This is deliberately loose, collecting every destructured name in the file
+   * rather than tracking scope: the cost of a false NEGATIVE is one missing import that the next
+   * check catches, and the cost of a false positive is a gate people learn to ignore. */
+  for (const m of src.matchAll(/(?:const|let|var)\s*\{([^}]*)\}\s*=/g)) {
+    for (const part of m[1].split(',')) {
+      const name = part.trim().split(/[:=\s]/)[0];
+      if (name) local.add(name);
+    }
+  }
+  // a destructured PARAMETER list: function f({ step, onDone }) or ({ step }) => ...
+  for (const m of src.matchAll(/\(\s*\{([^}]*)\}\s*(?:=[^)]*)?\)\s*(?:=>|\{)/g)) {
+    for (const part of m[1].split(',')) {
+      const name = part.trim().split(/[:=\s]/)[0];
+      if (name) local.add(name);
+    }
+  }
 
   for (const m of src.matchAll(/(?<![.\w])(\w+)\s*\(/g)) {
     const name = m[1];
