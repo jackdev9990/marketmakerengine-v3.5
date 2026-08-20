@@ -8,6 +8,16 @@ Type=simple
 WorkingDirectory=/opt/liquiditycharts
 Environment=NODE_ENV=production
 Environment=PORT=8081
+# The APEP recorder is being retired, so stop reaching for it.
+#
+# apep-sync closed TODAY's hole - the window between midnight and now that the official Bybit
+# archive cannot reach until the day publishes. Without it the box still records its own tape
+# continuously and persists every closed bar, so normal running is unaffected; what is lost is
+# the RESTART gap-fill, because the REST re-seed caps at 1000 trades and leaves a seam. Those
+# seams now heal a day late, when the daily catch-up timer pulls the published archive.
+#
+# Left as a switch rather than deleted: set to 1 to bring it back if the box ever returns.
+Environment=APEP_SYNC=0
 ExecStart=/usr/bin/npx tsx src/server/index.ts
 Restart=always
 RestartSec=5
