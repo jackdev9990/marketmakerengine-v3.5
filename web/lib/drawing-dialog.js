@@ -10,10 +10,25 @@ import * as Tools from './tools.js';
 
 const WIN_ID = 'drawing';
 
-/* Deliberately few. A palette of forty swatches is a colour picker; a trader wants "make this one
- * stand out" and the native picker is there for anything else. */
-const SWATCHES = [
-  '#e6e6e8', '#8e8e95', '#35c46f', '#e85449', '#c99a3c', '#5b8299', '#a97fd0', '#5fc4c0',
+/* A grid, not a strip.
+ *
+ * This was eight swatches on the argument that a trader only wants "make this one stand out". That
+ * is true of the FIRST drawing and wrong by the fifth: once a chart carries several, colour is how
+ * they are told apart, and eight forces reuse. The reference tool lays out a neutral ramp across
+ * the top and hue columns under it, which is the layout every design tool uses because it is
+ * scannable in two directions - pick the hue by column, the strength by row.
+ *
+ * Ten by five, ours, and the native picker still sits at the end for anything not here. */
+const NEUTRALS = ['#ffffff', '#d5d7dd', '#a8abb4', '#7d8189', '#5a5d65', '#3c3f45', '#26282d', '#000000'];
+const HUES = [
+  ['#f8b4b0', '#ef7b74', '#e85449', '#c2382f', '#8d241d'],
+  ['#f9d3a8', '#f2b268', '#e0902f', '#b26f20', '#7d4d14'],
+  ['#f6ecab', '#ecdb66', '#d9c23a', '#ab9827', '#786a19'],
+  ['#b6e8c4', '#71d094', '#35c46f', '#219253', '#166436'],
+  ['#a9e6e2', '#5fc4c0', '#2ba39e', '#1d7b77', '#135450'],
+  ['#b3d2ee', '#79aede', '#4189cc', '#2e6699', '#1e4568'],
+  ['#c6c2f0', '#9a92e2', '#7166d4', '#5348a6', '#382f73'],
+  ['#e5bde8', '#cf8fd6', '#b563bf', '#8c4b94', '#613365'],
 ];
 
 const el = (tag, cls, text) => {
@@ -36,24 +51,76 @@ export function openDrawingDialog(id, onChange) {
 
     const body = el('div', 'set-page');
 
-    const colourRow = el('div', 'fld');
+    /* The colour GRID: a neutral ramp across the top, hue columns under it. Scannable in two
+       directions - hue by column, strength by row - which is why every design tool lays a palette
+       out this way and why a single strip stops working once a chart carries several drawings. */
+    const colourRow = el('div', 'fld dw-block');
     colourRow.appendChild(el('label', 'fld-label', 'Colour'));
-    const swatches = el('div', 'dw-swatches');
-    for (const c of SWATCHES) {
-      const b = el('button', 'dw-swatch' + (d.color === c ? ' on' : ''));
+    const grid = el('div', 'dw-palette');
+
+    const swatch = (c) => {
+      const b = el('button', 'dw-pswatch' + (d.color === c ? ' on' : ''));
+      b.type = 'button';
       b.style.background = c;
       b.title = c;
       b.addEventListener('click', () => set('color', c));
-      swatches.appendChild(b);
+      return b;
+    };
+
+    /* Flat children of an explicit eight-column CSS grid, rather than nested flex rows.
+       The nesting was three containers deep inside a settings field whose own columns are set in
+       two different stylesheets, and the rows kept being re-flowed by whichever rule won. A grid
+       with a stated column count cannot be reinterpreted by its parent. */
+    for (const c of NEUTRALS) grid.appendChild(swatch(c));
+    for (let strength = 0; strength < 5; strength++) {
+      for (const hue of HUES) grid.appendChild(swatch(hue[strength]));
     }
+
     const custom = el('input', 'swatch');
     custom.type = 'color';
     custom.value = d.color || '#e6e6e8';
     custom.title = 'Custom colour';
     custom.addEventListener('input', () => set('color', custom.value));
-    swatches.appendChild(custom);
-    colourRow.appendChild(swatches);
+
+    colourRow.appendChild(grid);
+    const customRow = el('div', 'dw-custom');
+    customRow.append(custom, el('span', 'dw-customlabel', 'Custom colour'));
+    colourRow.appendChild(customRow);
     body.appendChild(colourRow);
+
+    /* Opacity, which the palette cannot express. A level someone wants present but not shouting
+       is the commonest request a drawing gets after its colour. */
+    const opRow = el('div', 'fld');
+    opRow.appendChild(el('label', 'fld-label', 'Opacity'));
+    const opWrap = el('div', 'dw-opacity');
+    const op = el('input');
+    op.type = 'range';
+    op.min = '10';
+    op.max = '100';
+    op.step = '5';
+    op.value = String(d.opacity ?? 100);
+    const opVal = el('span', 'dw-opval', `${d.opacity ?? 100}%`);
+    op.addEventListener('input', () => { opVal.textContent = `${op.value}%`; });
+    op.addEventListener('change', () => set('opacity', Number(op.value)));
+    opWrap.append(op, opVal);
+    opRow.appendChild(opWrap);
+    body.appendChild(opRow);
+
+    /* Line style, drawn as the line it produces. A dropdown reading "Dashed" makes you imagine
+       the result; three previews let you point at it. */
+    const dashRow = el('div', 'fld');
+    dashRow.appendChild(el('label', 'fld-label', 'Line'));
+    const dashes = el('div', 'dw-swatches');
+    for (const [id2, label] of [['solid', 'Solid'], ['dashed', 'Dashed'], ['dotted', 'Dotted']]) {
+      const b = el('button', 'dw-dash' + ((d.dash || 'solid') === id2 ? ' on' : ''));
+      b.type = 'button';
+      b.title = label;
+      b.appendChild(el('i', `dw-dash-${id2}`));
+      b.addEventListener('click', () => set('dash', id2));
+      dashes.appendChild(b);
+    }
+    dashRow.appendChild(dashes);
+    body.appendChild(dashRow);
 
     const widthRow = el('div', 'fld');
     widthRow.appendChild(el('label', 'fld-label', 'Thickness'));
@@ -172,7 +239,9 @@ export function openDrawingDialog(id, onChange) {
     foot.appendChild(ok);
 
     const title = (Tools.TOOLS.find((t) => t.id === d.type) || {}).title || d.type;
-    openWindow({ id: WIN_ID, title, body, foot, w: 380, h: 360 });
+    /* Wider and taller than it was. The colour grid is eight swatches across and the panel was
+       sized for the eight-swatch STRIP it replaced, so the grid was clipped at the edge. */
+    openWindow({ id: WIN_ID, title, body, foot, w: 440, h: 560 });
   };
 
   paint();

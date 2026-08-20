@@ -264,7 +264,10 @@
 /* rows */
 .set-page .fld {
   display: grid;
-  grid-template-columns: 1fr auto;
+  /* minmax(0, ...) on both, for the reason the base rule carries: `auto` sizes to content and
+     refuses to shrink below it, so a wide control - a row of chips, a colour grid - lays out its
+     full width and runs off the edge of the dialog instead of wrapping inside it. */
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
   align-items: center;
   gap: 12px;
   min-height: 30px;
@@ -272,6 +275,44 @@
   border-bottom: 1px solid var(--line);
 }
 .set-page .fld:last-child { border-bottom: 0; }
+
+/* Rows whose CONTROL is the wide half. The shared grid gives the spare room to the label, which
+   is right for a checkbox on the far right and wrong for a colour grid: it left the grid 180px of
+   a 480px row and wrapped eight swatches onto two lines. */
+.set-page .dw-block {
+  align-items: start;
+  grid-template-columns: 92px minmax(0, 1fr);
+}
+.set-page .dw-block .fld-label { padding-top: 3px; }
+
+/* Eight columns, stated. Nested flex rows kept being re-flowed by whichever parent rule won; a
+   grid with an explicit column count cannot be reinterpreted by its container. */
+/* `dw-palette`, not `dw-grid`: the floating drawing bar already owns dw-grid and dw-swatch for
+   its own five-column popover, and two different palettes answering to one class is how a rule
+   written for one silently reshapes the other. */
+.set-page .dw-palette {
+  display: grid;
+  grid-template-columns: repeat(8, 20px);
+  gap: 3px;
+  justify-content: start;
+}
+.set-page .dw-pswatch {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--line-2);
+  border-radius: 3px;
+  cursor: pointer;
+  transition: transform 90ms linear, box-shadow 90ms linear;
+}
+.set-page .dw-pswatch:hover { transform: scale(1.12); }
+/* Marked by a RING outside its own edge, not a border on it: a border eats into the colour and
+   changes the thing you are judging. */
+.set-page .dw-pswatch.on {
+  box-shadow: 0 0 0 2px var(--panel), 0 0 0 3px var(--ink);
+  border-color: transparent;
+}
+.set-page .dw-custom { display: flex; align-items: center; gap: 8px; margin-top: 7px; }
 .set-page .fld-label {
   color: var(--ink-dim);
   font-size: var(--t-md);
@@ -462,9 +503,14 @@
 
 /* Sits a few pixels from the object it edits. Deliberately small and dark: it overlays the chart,
    so anything larger hides the thing being edited. */
+/* Under the windows, not over them.
+ *
+ * At 55 it outranked every dialog - including the properties dialog it opens - so selecting a
+ * drawing and pressing its own settings button put the bar across the panel that appeared. It
+ * floats over the CHART, which is what it is for; a window is a different layer. */
 .dw-bar {
   position: fixed;
-  z-index: 55;
+  z-index: 35;
   display: flex;
   align-items: center;
   gap: 1px;

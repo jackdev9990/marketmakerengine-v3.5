@@ -1261,3 +1261,65 @@ body.panel { position: relative; }
 [data-chrome-native] .rail button:hover {
   background: color-mix(in srgb, var(--sel) 10%, var(--bg));
 }
+
+/* ------------------------------------------------------ drawing properties
+
+   The colour GRID: a neutral ramp across the top, hue columns under it. Scannable in two
+   directions - hue by column, strength by row. */
+/* A narrow, fixed label column for the wide controls.
+ *
+ * The shared field grid is `minmax(0,1fr) minmax(0,auto)` - the label takes the spare room, which
+ * is right for a checkbox on the far right and wrong for a control that is itself wide: it pushed
+ * the colour grid against the dialog edge and clipped it. These rows give the label what it needs
+ * and the control everything else. */
+.dw-block {
+  align-items: start;
+  grid-template-columns: 92px minmax(0, 1fr);
+}
+.dw-block .fld-label { padding-top: 3px; }
+.dw-swatch {
+  /* flex-shrink OFF. These sit inside the settings field grid, whose control column is
+     minmax(0, auto) so that wide controls wrap instead of overflowing - and a flex child with the
+     default `shrink: 1` answers that by squeezing forty swatches into a column of stripes. A
+     swatch has one job and it is to be a legible area of colour. */
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--line-2);
+  border-radius: 3px;
+  padding: 0;
+  cursor: pointer;
+  transition: transform 90ms linear, box-shadow 90ms linear;
+}
+.dw-swatch:hover { transform: scale(1.12); }
+/* The chosen one is marked by a RING outside its own edge, not by a border on it: a border eats
+   into the colour and changes what you are judging. */
+.dw-swatch.on {
+  box-shadow: 0 0 0 2px var(--bg), 0 0 0 3px var(--ink);
+  border-color: transparent;
+}
+.dw-custom { align-items: center; gap: 7px; margin-top: 5px; }
+.dw-customlabel { color: var(--ink-faint); font-size: var(--t-xs); }
+
+.dw-opacity { display: flex; align-items: center; gap: 9px; min-width: 190px; }
+.dw-opacity input[type="range"] { flex: 1 1 auto; accent-color: var(--ink-dim); }
+.dw-opval { color: var(--ink-dim); font-size: var(--t-sm); width: 34px; text-align: right; }
+
+/* Line style drawn as the line it produces. A dropdown reading "Dashed" makes you imagine the
+   result; a preview lets you point at it. */
+.dw-dash {
+  width: 46px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r);
+  background: transparent;
+  cursor: pointer;
+}
+.dw-dash.on { border-color: var(--focus); background: var(--panel-2); }
+.dw-dash i { display: block; width: 30px; height: 0; border-top: 2px solid var(--ink-dim); }
+.dw-dash.on i { border-top-color: var(--ink); }
+.dw-dash-dashed { border-top-style: dashed !important; }
+.dw-dash-dotted { border-top-style: dotted !important; }

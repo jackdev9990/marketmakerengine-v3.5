@@ -1218,7 +1218,18 @@ export function render(ctx, g) {
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  for (const d of state.items) paintOne(ctx, d, g, d.id === state.selected, d.id === state.hover);
+  for (const d of state.items) {
+    /* Per-drawing opacity and dash, applied around paintOne rather than inside it: every shape
+       type draws differently and none of them should each have to remember these two. Reset after
+       each so one drawing's style can never leak into the next. */
+    const alpha = Number.isFinite(d.opacity) ? Math.max(0.05, d.opacity / 100) : 1;
+    if (alpha !== 1) ctx.globalAlpha = alpha;
+    if (d.dash === 'dashed') ctx.setLineDash([6, 4]);
+    else if (d.dash === 'dotted') ctx.setLineDash([1, 3]);
+    paintOne(ctx, d, g, d.id === state.selected, d.id === state.hover);
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
+  }
 
   /* The in-progress drawing follows the cursor, dashed, so a half-finished line is never mistaken
    * for a committed one. */
