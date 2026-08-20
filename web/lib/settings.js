@@ -147,13 +147,16 @@ export function defaults() {
         clusterMode: pick('Cluster type', 'Void', CLUSTER_MODES),
         candleMode: pick('Candle type', 'Color Candle', CANDLE_MODES),
         textMode: pick('Cluster text', 'None', TEXT_MODES),
-        /* A zero is not a reading, it is the absence of one.
+        /* OFF by default, because the reference tool prints them.
          *
-         * A footprint column is mostly empty at the extremes, and printing "0" in every empty cell
-         * fills the bar with digits that all say the same nothing - which is what makes a cluster
-         * look like noise rather than data. The reference tool leaves them blank, and the blank IS
-         * the information: no trade happened on that side at that price. */
-        hideZeroCells: bool('Hide zero cluster values', true,
+         * The argument for blanks is that a zero is the absence of a reading rather than a
+         * reading - and it is wrong here for a specific reason: a footprint column is a GRID, and
+         * a grid with cells missing reads as damage, not as emptiness. Measured against the
+         * reference tool's own pixels, it prints "0 0.08" and "0.4 0" rather than leaving gaps.
+         *
+         * Kept as a setting, because on a very thin instrument the zeros genuinely do dominate -
+         * but the default follows the tool people are coming from. */
+        hideZeroCells: bool('Hide zero cluster values', false,
           'Leave a cell blank when nothing traded on that side, instead of printing 0'),
         tickSize: num('Tick size', 1, 0.0001, 100000, 0.0001, 'Row height in quote currency. The toolbar shows it as a multiple of the instrument tick: 1.00 on a 0.1 tick reads as Tick x 10.'),
         timeframe: pick('Timeframe', '15m', TIMEFRAMES.map((t) => t.label)),
