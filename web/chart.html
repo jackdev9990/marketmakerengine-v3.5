@@ -159,6 +159,26 @@
   </span>
 </header>
 
+<!--
+  The boot screen.
+
+  A cold load fetches a fifty-module graph, a variable font and a day of bars before anything can
+  be drawn, and until now the chart simply sat black through all of it - which is indistinguishable
+  from a page that has crashed. A surface that says "this is loading, and here is how long it has
+  been" is the difference between waiting and wondering.
+
+  It counts UP, not down. A countdown has to know the total, and this one genuinely does not: the
+  archive read for a wide window is not the same job as a cached reload. Counting elapsed seconds
+  is the honest version and it still answers the only question being asked.
+-->
+<div class="boot" id="boot">
+  <div class="boot-inner">
+    <span class="boot-ring"></span>
+    <span class="boot-label">Loading chart</span>
+    <span class="boot-secs" id="bootSecs">0.0s</span>
+  </div>
+</div>
+
 <div class="stage">
   <aside class="rail" id="rail"></aside>
   <aside class="objpanel" id="objects" hidden></aside>

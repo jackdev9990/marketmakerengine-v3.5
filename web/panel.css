@@ -430,3 +430,57 @@ body.panel .statusbar { display: none; }
   font-size: var(--t-sm);
   line-height: 1.55;
 }
+
+/* ---------------------------------------------------------------- boot screen
+
+   Shown until the first completed frame, then it fades and the chart fades in together - one
+   arrival rather than bars popping in and the auto-fit jumping afterwards. */
+.boot {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+  transition: opacity 180ms linear, visibility 0s linear 180ms;
+}
+/* Driven by the same class the canvas reveal uses, so the two can never disagree. */
+body.chart-ready .boot {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.boot-inner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--ink-dim);
+  font: var(--t-md) var(--ui);
+}
+.boot-label { color: var(--ink-dim); }
+/* Tabular, because it changes ten times a second and a proportional face makes it jitter. */
+.boot-secs {
+  color: var(--ink-faint);
+  font-family: 'Inter Tabular', var(--ui);
+  min-width: 46px;
+}
+
+/* One ring, one revolution a second. Not a spinner of dots or a bouncing bar: those are decoration
+   with a duty cycle, and this has to read as "working" from the corner of the eye and nothing
+   more. */
+.boot-ring {
+  width: 15px;
+  height: 15px;
+  border: 2px solid var(--line-2);
+  border-top-color: var(--ink-dim);
+  border-radius: 50%;
+  animation: boot-spin 900ms linear infinite;
+}
+@keyframes boot-spin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .boot-ring { animation: none; }
+  .boot { transition: none; }
+}

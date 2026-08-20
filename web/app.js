@@ -2870,6 +2870,17 @@ function draw() {
 /* One reveal per page life: see the chart-ready block in the render loop. */
 let bootPainted = false;
 
+/* The boot counter. Ten times a second, from the moment the module runs to the first completed
+ * frame, and then it stops - a timer left running behind a hidden overlay is a wakeup every
+ * hundred milliseconds for the rest of the session. */
+const bootStarted = performance.now();
+const bootTick = setInterval(() => {
+  const el = document.getElementById('bootSecs');
+  if (!el) return clearInterval(bootTick);
+  if (bootPainted) return clearInterval(bootTick);
+  el.textContent = `${((performance.now() - bootStarted) / 1000).toFixed(1)}s`;
+}, 100);
+
 /* Countdown to the close of the forming bar.
  *
  * A trader times entries off this, so it reads in whole seconds and repaints once a second rather
@@ -4915,6 +4926,27 @@ function pickerMenu(btn, path, settingsGroup, settingsLabel) {
       if (wasVoid && value !== 'Void') {
         S.autofit = true;
         loadBars();
+      }
+      /* A footprint with no numbers is half a footprint. Choosing a cluster mode while the text
+       * mode is still None brings the mode's own natural text with it - Exocharts' pairing - so
+       * the first click on "Delta Cluster" shows delta values rather than mute cells. A text mode
+       * someone has actually chosen is never overridden, and turning clusters off leaves the text
+       * setting alone. */
+      if (path === 'chart.clusterMode' && value !== 'Void' && cfg('chart.textMode') === 'None') {
+        const natural = {
+          'Volume Profile': 'Volume',
+          'Delta Profile': 'Delta',
+          'Volume Cluster': 'Volume',
+          'Delta Cluster': 'Delta',
+          'Bid-Ask Profile': 'Bid-Ask',
+          'Delta-Ladder Cluster': 'Bid-Ask',
+          'Delta-Ladder Profile': 'Bid-Ask',
+          'Boxed Cluster': 'Volume',
+        }[value];
+        if (natural) {
+          setV(S.settings, 'chart.textMode', natural);
+          saveSettings(S.settings);
+        }
       }
       api.apply();
     }
