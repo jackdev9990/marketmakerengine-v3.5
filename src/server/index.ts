@@ -21,6 +21,7 @@ import { backfillRange, VENUES } from '../backfill/run.js';
 import { bigTradesForDay, CACHE_FLOOR_USD } from './bigtrades.js';
 import { handleFeedback } from './feedback.js';
 import { startLiqmap, liqmapCoins, liqmapFor, liqmapStatus } from '../liqmap/worker.js';
+import { readDay, archivedDays, archivedCoins } from '../liqmap/archive.js';
 import { cvdSeedBefore, warmCvdIndex } from '../store/cvdIndex.js';
 import { scheduleCatchUp } from '../backfill/catchup.js';
 import { scheduleOiCatchUp } from '../backfill/oiCatchUp.js';
@@ -573,6 +574,24 @@ const server = createServer((req, res) => {
     if (url.pathname === '/api/liqmap/status') {
       return json(200, liqmapStatus());
     }
+    /* The archive. A liquidation map is only interesting as a SERIES - what a level was worth
+       before price ran into it, whether the wall held or thinned - and none of that is answerable
+       from a live cache. */
+    if (url.pathname === '/api/liqmap/history') {
+      const coin = (url.searchParams.get('coin') ?? '').trim();
+      if (!coin) return json(400, { error: 'coin required' });
+      const days = archivedDays(coin);
+      const from = url.searchParams.get('from') ?? days[days.length - 1] ?? '';
+      const to = url.searchParams.get('to') ?? from;
+      if (!from) return json(200, { coin, days, snapshots: [] });
+      const snapshots = [];
+      for (const d of dateRange(from, to)) snapshots.push(...readDay(coin, d));
+      return json(200, { coin, from, to, days, count: snapshots.length, snapshots });
+    }
+    if (url.pathname === '/api/liqmap/archive') {
+      return json(200, { coins: archivedCoins() });
+    }
+
     if (url.pathname === '/api/liqmap') {
       const coin = (url.searchParams.get('coin') ?? '').trim();
       if (!coin) return json(400, { error: 'coin required' });

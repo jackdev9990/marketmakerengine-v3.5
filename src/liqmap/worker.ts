@@ -16,6 +16,7 @@
 
 import { fetchLeaderboardAddresses, fetchMarks, fetchPositions } from './hl.js';
 import { aggregateCoin, type LiqMap, type WhalePosition } from './aggregate.js';
+import { archive } from './archive.js';
 
 /** A cached position keeps its COIN: the aggregator is fed one coin at a time, but the cache
  *  holds every coin an account is in and has to group them again each tick. */
@@ -43,6 +44,7 @@ let cursor = 0;
 let started = false;
 let lastTickAt = 0;
 let lastError = '';
+let lastArchived = 0;
 
 /** Run `jobs` with a bounded number in flight, because HL rate-limits per IP. */
 async function pool<T>(items: T[], limit: number, run: (item: T) => Promise<void>): Promise<void> {
@@ -115,10 +117,16 @@ async function tick(): Promise<void> {
     }
   }
 
+  let archived = 0;
   for (const [coin, positions] of byCoin) {
     const map = aggregateCoin(coin, marks.get(coin) ?? null, positions, now);
-    if (map.buckets.length) maps.set(coin, map);
+    if (!map.buckets.length) continue;
+    maps.set(coin, map);
+    /* Appended on its own cadence, not this one. The archive decides whether a snapshot is due
+       and whether the coin is big enough to be worth keeping; the poller just offers it. */
+    if (archive(map, now)) archived++;
   }
+  lastArchived = archived;
   lastTickAt = now;
   lastError = '';
 }
@@ -158,6 +166,7 @@ export function liqmapStatus() {
     sweepPct: addresses.length ? Math.round(((cursor % addresses.length) / addresses.length) * 100) : 0,
     lastTickAt,
     lastError,
+    archivedLastTick: lastArchived,
     dexes: CFG.dexes,
   };
 }
