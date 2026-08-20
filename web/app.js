@@ -994,20 +994,45 @@ function drawGear(cx, cy, r, color) {
 }
 
 
+/* Which pane the pointer is inside, or null. Used to reveal that pane's controls and nothing
+ * else's - the header of a pane you are not pointing at carries no buttons at all. */
+function paneUnderCursor(list) {
+  if (!S.cursor) return null;
+  const y = S.cursor.y;
+  for (const pane of list) if (y >= pane.y - 4 && y <= pane.y + pane.h) return pane.id;
+  return null;
+}
+
 function drawPaneChrome(list, plotW) {
   paneHits = [];
   const labelSize = cfg('chart.indicatorLabelFontSize');
   ctx.font = `${labelSize}px ${fontStack(cfg('chart.font'))}`;
   ctx.lineWidth = Math.max(1, cfg('chart.indicatorBorderWidth'));
 
+  /* The controls appear under the pointer, not permanently.
+   *
+   * Four buttons per pane, times five panes, is twenty glyphs printed over the data at all times
+   * for actions nobody is taking. Every chart tool worth copying reveals them on hover, and the
+   * reason is not tidiness: the header is where the pane's NAME and VALUE live, and a permanent
+   * row of icons is what stops those from being readable at a glance.
+   *
+   * A coarse pointer has no hover, so a touch device keeps them - there is no second state to
+   * reveal them from, and a control you cannot find is worse than one you did not need. */
+  const revealed = COARSE ? null : paneUnderCursor(list);
+
   for (const pane of list) {
     // resize handle along the top edge
     paneHits.push({ type: 'resize', id: pane.id, x: 0, y: pane.y - 3, w: plotW, h: 7 });
 
+    const show = COARSE || revealed === pane.id;
+    /* The hit boxes are registered whether or not the icons are painted. The pointer is inside
+       this pane for a whole frame before the next one is drawn, and a button that is visible but
+       not yet clickable is a button that ignores the first click. */
+    paneHits.push({ type: 'settings', id: pane.id, x: 0, y: pane.y, w: COARSE ? 26 : 19, h: COARSE ? 22 : 16 });
+
     // gear on the LEFT, ahead of the descriptive label the pane itself draws
     const gearHot = S.paneHover && S.paneHover.type === 'settings' && S.paneHover.id === pane.id;
-    drawGear(10, pane.y + 8, 5, gearHot ? PALETTE.ink : PALETTE.inkFaint);
-    paneHits.push({ type: 'settings', id: pane.id, x: 0, y: pane.y, w: COARSE ? 26 : 19, h: COARSE ? 22 : 16 });
+    if (show) drawGear(10, pane.y + 8, 5, gearHot ? PALETTE.ink : PALETTE.inkFaint);
 
     /* Move up / move down / close, right-aligned. Move is offered on every pane and simply does
      * nothing at the ends, which is steadier than controls that appear and disappear as panes are
@@ -1015,7 +1040,11 @@ function drawPaneChrome(list, plotW) {
     /* Stroked geometry rather than text glyphs: '↑' rendered at 11px depends on whatever the
        font ships at that size and lands blurry off the pixel grid. Two lines with round caps are
        crisp at any DPR and match the stroke weight of the icon set everywhere else. */
-    const icons = ['close', 'up', 'down'];
+    /* Reorder is a POINTER action. On a phone the two chevrons sat in the middle of every pane
+       header - ten glyphs down a 390pt screen, for a drag-and-drop nobody performs with a thumb -
+       and they landed exactly where the pane's own value wants to be. The panes are still
+       reorderable from the indicators hub; here, touch keeps settings and close. */
+    const icons = COARSE ? ['close'] : ['close', 'up', 'down'];
     /* Wider spacing under a coarse pointer, or the grown hit boxes overlap and the middle icon
        becomes unhittable - three targets that share edges are one target with three pictures. */
     const step = COARSE ? 26 : 16;
@@ -1023,12 +1052,15 @@ function drawPaneChrome(list, plotW) {
     /* A chip behind the pane's own buttons. They sit at the right edge of the pane, which is
        exactly where the last cells of a full-width strip are - so without a ground of their own
        the close and move icons print through the numbers underneath them. */
-    ctx.fillStyle = PALETTE.bg;
-    ctx.fillRect(plotW - 3 * step - 10, pane.y + 1, 3 * step + 10, 15);
+    if (show) {
+      ctx.fillStyle = PALETTE.bg;
+      ctx.fillRect(plotW - icons.length * step - 10, pane.y + 1, icons.length * step + 10, 15);
+    }
     ctx.lineWidth = 1.4;
     ctx.lineCap = 'round';
     for (const type of icons) {
       paneHits.push({ type, id: pane.id, x: ix - (COARSE ? 12 : 8), y: pane.y, w: COARSE ? 24 : 17, h: COARSE ? 22 : 16 });
+      if (!show) { ix -= step; continue; }
       const hot = S.paneHover && S.paneHover.type === type && S.paneHover.id === pane.id;
       ctx.strokeStyle = hot ? PALETTE.ink : PALETTE.inkFaint;
       const cy = pane.y + 8;
@@ -1063,21 +1095,32 @@ let legendHits = [];
 function drawLegend(ctx, originX) {
   legendHits = [];
   let y = 26;
-  ctx.font = `11px ${fontStack(cfg('chart.font'))}`;
+  /* The interface face, not the chart's. These rows are chrome - they name what is drawn. The
+     chart's own typography setting governs the DATA: cells, axis figures, cluster numbers. */
+  ctx.font = `11px ${PALETTE.ui}`;
   ctx.textAlign = 'left';
   for (const item of legendItems) {
     const hot = S.legendHover === item.dialog + item.label;
-    const w = 17 + ctx.measureText(item.label).width + 6;
+    const labelW = ctx.measureText(item.label).width;
+    /* The gear follows the name on hover instead of standing permanently in front of it. Leading
+       every row with a gear meant three gears stacked in the corner of the chart at all times,
+       which reads as clutter and pushes the names off their own left margin - and the names are
+       the thing the legend is for. Trailing it also keeps the label anchored: revealing an icon
+       AHEAD of text would shift the text sideways under the pointer. */
+    const w = 6 + labelW + (hot ? 20 : 6);
     /* A chip behind the row, fully opaque. Candles, gridlines, the last-price line and the VWAP
        all pass through this corner. At 72% the residual gridline showed straight through the
        glyphs and read as a strikethrough - a legend that looks like crossed-out text is worse
        than no chip at all. */
     ctx.fillStyle = PALETTE.bg;
     ctx.fillRect(originX + 2, y - 8, w, 16);
-    drawGear(originX + 8, y, 5, hot ? PALETTE.ink : PALETTE.inkFaint);
     ctx.fillStyle = hot ? PALETTE.ink : PALETTE.inkDim;
-    ctx.fillText(item.label, originX + 17, y + 4);
-    legendHits.push({ x: originX + 2, y: y - 8, w, h: 16, dialog: item.dialog, key: item.dialog + item.label });
+    ctx.fillText(item.label, originX + 6, y + 4);
+    if (hot) drawGear(originX + 6 + labelW + 9, y, 5, PALETTE.ink);
+    /* The hit box always spans the wider, hovered width, so moving along the row cannot fall out
+       of the region that is keeping the gear on screen. */
+    legendHits.push({ x: originX + 2, y: y - 8, w: 6 + labelW + 20, h: 16,
+      dialog: item.dialog, key: item.dialog + item.label });
     y += 17;
   }
 }
@@ -1102,8 +1145,21 @@ const REPLAY_NAV = [
   { id: 'rExit', key: '', title: 'Leave replay' },
 ];
 
+/* What a TOUCH device is offered.
+ *
+ * Three of the six have a gesture that already does the job better, and one of them cannot work
+ * at all: zoom in and zoom out are what pinch is for, and "scroll mode: zoom / pan" configures the
+ * MOUSE WHEEL, on a device with no wheel. Six icons stacked down the right edge of a phone, two of
+ * them redundant and one inert, is most of what made that column read as clutter over the chart.
+ *
+ * Reset, auto-scale and lock-to-last stay: there is no gesture for any of them. */
+const TOUCH_NAV = new Set(['reset', 'auto', 'lock']);
+
 /** The strip, plus the replay controls when a replay is running. */
-const navItems = () => (Replay.isOn() ? [...REPLAY_NAV, ...NAV] : NAV);
+const navItems = () => {
+  const base = COARSE ? NAV.filter((n) => TOUCH_NAV.has(n.id)) : NAV;
+  return Replay.isOn() ? [...REPLAY_NAV, ...base] : base;
+};
 
 function navActive(id) {
   if (id === 'rPlay') return Replay.isPlaying();
@@ -2894,35 +2950,53 @@ function infoRow(b) {
   const host = $('info');
   host.hidden = !cfg('chart.showBottomInfo');
   host.style.fontSize = (cfg('chart.topInfoFontSize') || 11) + 'px';
+  /* With nothing under the cursor this row used to restate the toolbar - symbol, period, tick,
+     cluster type, text type - directly beneath the toolbar that already says all five. A band of
+     screen spent echoing the band above it is the clearest kind of clutter, because removing it
+     costs nothing.
+     
+     It shows the LAST BAR instead, which is what the row is for: idle, it reads the close; with a
+     cursor on the chart, it reads whatever the cursor is on. Same row, same fields, always
+     answering a question. */
+  if (!b) b = Replay.visible(S.bars).at(-1);
   if (!b) {
-    $('info').innerHTML =
-      `<span class="muted">${S.symbol} · ${periodLabel()} · tick ${cfg('chart.tickSize')} · ` +
-      `${cfg('chart.clusterMode')} · ${cfg('chart.textMode')}</span>`;
+    host.innerHTML = '<span class="muted">no data for this range</span>';
     return;
   }
   const cls = (x) => (x >= 0 ? 'pos' : 'neg');
   const n = cfg('chart.shortNumbers') ? short : (x) => full(x);
   const chg = b.close - b.open;
+  /* Each field carries a PRIORITY, and the stylesheet drops the low ones as the row narrows.
+   *
+   * The row is a single line by design - wrapping it would push the chart down by a whole band
+   * every time a wide number appeared - so on a 390pt phone the twelve fields simply ran off the
+   * right edge and the last one was cut through the middle of a figure. A number sliced in half
+   * is worse than a number that is not there, because it still looks like a reading.
+   *
+   * p1 survives everywhere: close, volume, delta, CVD - the four that answer "what just
+   * happened". p2 is the rest of the candle. p3 is the detail worth having on a desk. */
+  const f = (pri, label, value, klass) =>
+    `<span class="${pri}"><i>${label}</i><b${klass ? ` class="${klass}"` : ''}>${value}</b></span>`;
+
   const ohlc = cfg('chart.showTopInfoOhlc')
-    ? `<span><i>O</i><b>${full(b.open, 1)}</b></span>
-    <span><i>H</i><b>${full(b.high, 1)}</b></span>
-    <span><i>L</i><b>${full(b.low, 1)}</b></span>
-    <span><i>C</i><b class="${cls(chg)}">${full(b.close, 1)}</b></span>`
+    ? f('p2', 'O', full(b.open, 1)) + f('p2', 'H', full(b.high, 1)) + f('p2', 'L', full(b.low, 1))
+      + f('p1', 'C', full(b.close, 1), cls(chg))
     : '';
   const flow = cfg('chart.showTopInfoVolDelta')
-    ? `<span><i>Vol</i><b>${n(b.volume)}</b></span>
-    <span><i>D</i><b class="${cls(b.delta)}">${b.delta >= 0 ? '+' : ''}${n(b.delta)}</b></span>
-    <span><i>Buys</i><b class="pos">${n(b.totalAsk)}</b></span>
-    <span><i>Sells</i><b class="neg">${n(b.totalBid)}</b></span>`
+    ? f('p1', 'Vol', n(b.volume))
+      + f('p1', 'D', `${b.delta >= 0 ? '+' : ''}${n(b.delta)}`, cls(b.delta))
+      + f('p3', 'Buys', n(b.totalAsk), 'pos')
+      + f('p3', 'Sells', n(b.totalBid), 'neg')
     : '';
-  host.innerHTML = `
-    ${ohlc}
-    ${flow}
-    <span><i>CVD</i><b class="${cls(b.cvdClose)}">${n(b.cvdClose)}</b></span>
-    <span><i>POC</i><b>${full(b.poc, 1)}</b></span>
-    <span><i>T</i><b>${full(b.trades)}</b></span>
-    <span class="muted">${TF.full(tz(), b.timeStart)} ${tzLabel()}</span>
-    ${cfg('chart.showTopInfoClusterType') ? `<span class="muted">${cfg('chart.clusterMode')} / ${cfg('chart.textMode')}</span>` : ''}`;
+  host.innerHTML =
+    ohlc
+    + flow
+    + f('p1', 'CVD', n(b.cvdClose), cls(b.cvdClose))
+    + f('p3', 'POC', full(b.poc, 1))
+    + f('p3', 'T', full(b.trades))
+    + `<span class="muted p3">${TF.full(tz(), b.timeStart)} ${tzLabel()}</span>`
+    + (cfg('chart.showTopInfoClusterType')
+      ? `<span class="muted p3">${cfg('chart.clusterMode')} / ${cfg('chart.textMode')}</span>` : '');
 }
 
 /* Chart times are UTC by default because that is the exchange day everything else is keyed to.
@@ -3444,6 +3518,11 @@ cv.addEventListener('pointerdown', (e) => {
       right: S.vp.right == null ? S.bars.length - 1 : S.vp.right,
       lo: S.vp.priceLo,
       hi: S.vp.priceHi,
+      /* Momentum and rubber-banding are TOUCH physics, and this is where that is decided. A finger
+         has mass and leaves the glass with a speed; a mouse has neither, so a mouse pan ends where
+         the button came up. Gliding one under the other is what makes a desktop chart feel like it
+         is on ice, and it is the thing no reference tool does. */
+      touch: e.pointerType === 'touch',
     };
   }
   cv.setPointerCapture(e.pointerId);
@@ -3554,9 +3633,10 @@ cv.addEventListener('pointermove', (e) => {
     const want = drag.right + (drag.x - e.clientX) / bw;
     const lim = limits(S.vp, S.bars.length);
     let shown = want;
-    if (want > lim.hi) shown = lim.hi + rubber((want - lim.hi) * bw, g.width) / bw;
+    if (!drag.touch) shown = Math.max(lim.lo, Math.min(lim.hi, want));
+    else if (want > lim.hi) shown = lim.hi + rubber((want - lim.hi) * bw, g.width) / bw;
     else if (want < lim.lo) shown = lim.lo + rubber((want - lim.lo) * bw, g.width) / bw;
-    S.vp.slack = Math.abs(shown - Math.max(lim.lo, Math.min(shown, lim.hi))) + 1;
+    S.vp.slack = drag.touch ? Math.abs(shown - Math.max(lim.lo, Math.min(shown, lim.hi))) + 1 : 0;
     setRight(shown, 'drag');
     clampTraced('app');
 
@@ -3629,6 +3709,7 @@ const endDrag = (e) => {
   if (e && pointers.has(e.pointerId)) pointers.delete(e.pointerId);
   if (pointers.size < 2) pinch = null;
   const wasDragging = !!drag;
+  const wasTouch = !!drag?.touch;
   if (paneDrag) saveSettings(S.settings);
 
   /* Hand the gesture's velocity to a glide. Horizontal only: a vertical fling on the price axis
@@ -3638,7 +3719,8 @@ const endDrag = (e) => {
      data should settle back, not coast further into nothing. */
   if (wasDragging && pointers.size === 0 && S.vp.right != null) {
     const lim = limits(S.vp, S.bars.length);
-    const over = S.vp.right > lim.hi ? S.vp.right - lim.hi
+    const over = !wasTouch ? 0
+      : S.vp.right > lim.hi ? S.vp.right - lim.hi
       : S.vp.right < lim.lo ? S.vp.right - lim.lo : 0;
     if (over) {
       const target = over > 0 ? lim.hi : lim.lo;
@@ -3664,7 +3746,7 @@ const endDrag = (e) => {
     S.vp.slack = 0;
   }
 
-  if (wasDragging && pointers.size === 0) {
+  if (wasTouch && pointers.size === 0) {
     const { vx } = velocityOf(samples);
     const bw = barWidth(S.vp, plotGeom().width, S.bars.length);
     if (bw > 0) {

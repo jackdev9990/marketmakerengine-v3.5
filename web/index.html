@@ -8,6 +8,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="color-scheme" content="dark">
 <title>liquiditycharts</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="theme-color" content="#131722">
 <script src="/mobile-boot.js"></script>
 <script src="/theme-boot.js"></script>
 <link rel="stylesheet" href="/style.css">
@@ -22,17 +25,8 @@
 <link rel="stylesheet" href="/panel.css">
 <link rel="stylesheet" href="/period.css">
 <link rel="stylesheet" href="/touch.css">
-<link rel="stylesheet" href="/mobile.css">
-<style>
-/* The shell's own phone rules live here: the menu bar and its desktop verbs (Split right,
-   Workspaces) are pointer furniture, and the panel underneath carries every door a phone needs. */
-@media (max-width: 640px) {
-  .menubar .mi, .appver, .conn, .stat, .stat-sep { display: none; }
-  .menubar { height: 0; min-height: 0; border: 0; padding: 0; }
-  .statusbar { padding-bottom: calc(4px + env(safe-area-inset-bottom)); }
-}
-</style>
 <link rel="stylesheet" href="/hub.css">
+<!-- mobile.css LAST: media queries add no specificity, so the phone layer only wins by order. -->
 <link rel="stylesheet" href="/mobile.css">
 <style>
 /* The shell's own phone rules live here: the menu bar and its desktop verbs (Split right,
@@ -61,17 +55,18 @@
 
   <span class="spacer"></span>
 
-  <!-- the build, centred, as the reference titles its own window -->
-  <span class="appver" id="appver">liquiditycharts 0.0.2</span>
+  <!-- The name, centred, as the reference titles its own window. The BUILD is on the tooltip
+       rather than printed: a version number set in the middle of the top bar is what a debug
+       build looks like, and the number is only ever wanted when something is already wrong. -->
+  <span class="appver" id="appver" title="liquiditycharts 0.0.2">liquiditycharts</span>
 
   <span class="spacer"></span>
 
-  <!-- connection + health readouts for the FOCUSED panel -->
+  <!-- Connection state for the FOCUSED panel. One readout rather than a lamp per venue: three
+       coloured dots in the corner of the top bar is a dashboard widget, and what anyone actually
+       needs to know is whether the tape is live. Which venues, and which of them are down, is in
+       the tooltip and in the status bar at the foot of the window. -->
   <span class="conn" id="conn"></span>
-  <span class="stat-sep"></span>
-  <span class="stat" id="statFps">FPS <b>--</b></span>
-  <span class="stat" id="statBars">BARS <b>--</b></span>
-  <span class="stat" id="statLat">LAT <b>--</b></span>
 </nav>
 
 <div class="sh-grid" id="grid"></div>
@@ -95,6 +90,12 @@
   <button class="sb" id="sbTz" type="button"
     title="UTC clock. Click to change the chart view timezone.">UTC</button>
   <span class="spacer"></span>
+  <!-- Frame rate, bar count and feed latency. These are diagnostics, and diagnostics belong in a
+       status bar - in the top bar they sat where a product puts its identity, and a public page
+       whose most prominent readout is "FPS 4" reads as broken rather than as instrumented. -->
+  <span class="sb dim" id="statFps">FPS <b>--</b></span>
+  <span class="sb dim" id="statBars">BARS <b>--</b></span>
+  <span class="sb dim" id="statLat">LAT <b>--</b></span>
   <span class="sb dim" id="sbSource"></span>
   <button class="sb-btn" id="sbFeedback" type="button" title="Report a bug or ask for something">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>

@@ -182,7 +182,10 @@ export function defaults() {
         topInfoFontSize: num('Top info font size', 11, 9, 22, 1),
         showTopInfoOhlc: bool('Top info: OHLC', true),
         showTopInfoVolDelta: bool('Top info: Vol, Delta, Buys, Sells', true),
-        showTopInfoClusterType: bool('Top info: cluster type', true),
+        /* Off by default: the toolbar names the cluster type and the text type two rows above,
+           and repeating them here made the readout end in an echo of its own chrome. Still
+           offered, for anyone running the toolbar hidden. */
+        showTopInfoClusterType: bool('Top info: cluster type', false),
         showBottomInfo: bool('Bottom info bar', true),
         showWatermark: bool('Show chart watermark', false),
         watermarkShort: bool('Watermark: short form', true,

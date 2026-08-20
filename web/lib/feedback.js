@@ -27,7 +27,12 @@ const el = (tag, cls, text) => {
    the contact field is the only thing that does, and they typed it. */
 function defaultContext() {
   const ctx = {
-    version: document.getElementById('appver')?.textContent || document.title || '',
+    /* The build lives on the title attribute now, not in the visible text - a ticket that says
+       "liquiditycharts" without a number is a ticket nobody can place. */
+    version: (() => {
+      const n = document.getElementById('appver');
+      return n?.getAttribute('title') || n?.textContent || document.title || '';
+    })(),
     url: location.pathname + location.hash,
     viewport: `${innerWidth}x${innerHeight}@${devicePixelRatio || 1}`,
     lang: navigator.language,

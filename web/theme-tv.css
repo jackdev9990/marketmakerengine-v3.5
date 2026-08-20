@@ -50,11 +50,21 @@
   background: var(--panel-3);
   color: var(--ink);
 }
-/* Active is the accent, and only active. */
-:root[data-appearance='tv'] .tfq.on,
-:root[data-appearance='tv'] .toggles button.on {
+/* ONE accented control at a time.
+ *
+ * The rule was "active is the accent", which is right until eight things can be active at once:
+ * with FPBS, DBars, OI, VWAP and IM all on, the toolbar was five blue words in a row and the
+ * accent stopped meaning anything. The period is genuinely singular - exactly one is current -
+ * so it keeps the colour. The indicator toggles are a set, and a set is marked by weight and a
+ * quiet ground, the same way the rail marks its own. */
+:root[data-appearance='tv'] .tfq.on {
   background: transparent;
   color: var(--accent);
+  border-bottom: 0;
+}
+:root[data-appearance='tv'] .toggles button.on {
+  background: var(--panel-3);
+  color: var(--ink);
   border-bottom: 0;
 }
 :root[data-appearance='tv'] .ctl.strong { font-weight: 600; color: var(--ink); }
@@ -66,9 +76,24 @@
 /* ------------------------------------------------------------------ the rail */
 
 :root[data-appearance='tv'] .rail { background: var(--panel); border-right: 1px solid var(--line); }
-:root[data-appearance='tv'] .rail button { border: 0; border-radius: var(--r); }
+/* The left mark has to survive the flat treatment, or the active state below has nothing to
+   colour. */
+:root[data-appearance='tv'] .rail button {
+  border: 0;
+  border-left: 2px solid transparent;
+  border-radius: 0 var(--r) var(--r) 0;
+}
 :root[data-appearance='tv'] .rail button:hover { background: var(--panel-3); }
-:root[data-appearance='tv'] .rail button.on { background: transparent; color: var(--accent); }
+/* Active is INK plus a mark, not a colour.
+ *
+ * Colouring every enabled plugin blue scattered five or six accent words down the rail, and an
+ * accent that appears six times is no longer an accent - it is a second text colour. The bar on
+ * the left edge says "on" without spending the one colour the chrome is allowed. */
+:root[data-appearance='tv'] .rail button.on {
+  background: transparent;
+  color: var(--ink);
+  border-left-color: var(--accent);
+}
 
 /* ---------------------------------------------------------------- the windows */
 

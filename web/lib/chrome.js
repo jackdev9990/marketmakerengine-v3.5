@@ -468,13 +468,28 @@ export function renderRail(host, api) {
   }
 }
 
-/** Venue connection lamps + health readouts. */
+/** Connection state + health readouts. */
 export function renderStatus(ids, api) {
   const conn = document.getElementById('conn');
   if (conn) {
+    /* ONE readout, not one per venue.
+     *
+     * A lamp per feed is a monitoring dashboard, and this is a chart: the question is whether the
+     * tape is live, and the answer is one word. The per-venue detail is still there on hover,
+     * where it costs nothing to carry and is exactly what you want the moment the word changes.
+     *
+     * It also stops being a green dot when everything is fine. A permanently lit indicator tells
+     * you nothing - the informative state is the broken one, so that is the only one that takes a
+     * colour. */
+    const venues = api.venues();
+    const up = venues.filter((v) => v.up);
     conn.innerHTML = '';
-    for (const v of api.venues()) {
-      const i = el('i', v.up ? 'up' : '', v.name);
+    if (venues.length) {
+      const label = up.length === venues.length ? 'Live'
+        : up.length ? `${up.length}/${venues.length} feeds`
+        : 'Offline';
+      const i = el('i', up.length === venues.length ? '' : 'down', label);
+      i.title = venues.map((v) => `${v.name}: ${v.up ? 'connected' : 'not connected'}`).join(', ');
       conn.appendChild(i);
     }
   }

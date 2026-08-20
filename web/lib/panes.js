@@ -21,7 +21,11 @@ import { maxOf, minOf } from './extent.js';
    edge of the BAR area, three icons of 16px plus a chip behind them. Published here so the header
    text can stop short of them instead of printing underneath. */
 const COARSE_UI = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
-export const paneChromeLeft = (geom) => (geom.barsW ?? geom.plotW) - 3 * (COARSE_UI ? 26 : 17) - 14;
+/* Where the pane's label has to stop, so it never runs under the buttons at the right edge.
+ * A coarse pointer gets ONE button (close) rather than three, so it also gets the room back -
+ * which is most of why the phone could not fit "Open Interest  Bybit BTCUSD" before. */
+export const paneChromeLeft = (geom) =>
+  (geom.barsW ?? geom.plotW) - (COARSE_UI ? 1 * 26 : 3 * 17) - 14;
 
 /* Shorten a string until it fits `max` pixels in the current font, with an ellipsis. */
 function fitText(ctx, text, max) {
@@ -37,6 +41,18 @@ function fitText(ctx, text, max) {
   return lo > 0 ? text.slice(0, lo) + '…' : '';
 }
 
+/**
+ * A pane's header: the rule across the top, the indicator's NAME, and its current value.
+ *
+ * The name is set in the interface face and the value in mono, which is the same split the chrome
+ * uses: words are read, digits are scanned. Setting the name in mono too - which is what shipped -
+ * turned every pane header into a line of console output, and five of them stacked down the left
+ * edge is the single loudest "this is a prototype" signal on the screen.
+ *
+ * The name is also a NAME now rather than a description of its own settings. "DBars: CVD, Line:
+ * Visible range, filled" states the contents of a dialog; "CVD" states what you are looking at,
+ * and the dialog is one click away on the gear beside it.
+ */
 export function paneFrame(ctx, pane, geom, label, rightText) {
   /* Callers used to pass a bare width; the geometry object carries the same thing plus the bar
      area the buttons are aligned to. Both shapes are accepted so nothing old breaks. */
@@ -48,7 +64,7 @@ export function paneFrame(ctx, pane, geom, label, rightText) {
   ctx.moveTo(0, pane.y + 0.5);
   ctx.lineTo(plotW, pane.y + 0.5);
   ctx.stroke();
-  ctx.font = `${PANE_FONT}px ${PALETTE.mono}`;
+  ctx.font = `${PANE_FONT}px ${PALETTE.ui}`;
   ctx.textAlign = 'left';
   ctx.fillStyle = PALETTE.inkDim;
   const LABEL_X = 21; // clears the gear drawn by the pane chrome
@@ -60,9 +76,10 @@ export function paneFrame(ctx, pane, geom, label, rightText) {
   ctx.fillText(shown, LABEL_X, pane.y + 12);
   let end = LABEL_X + ctx.measureText(shown).width + 10;
   if (rightText) {
+    ctx.font = `${PANE_FONT}px ${PALETTE.mono}`;
     const rt = fitText(ctx, rightText, limit - end - 4);
     if (rt) {
-      ctx.fillStyle = PALETTE.inkFaint;
+      ctx.fillStyle = PALETTE.ink;
       ctx.fillText(rt, end, pane.y + 12);
       end += ctx.measureText(rt).width + 10;
     }
@@ -88,11 +105,10 @@ const extent = (vals) => {
 export function drawDBars(ctx, pane, bars, geom, cfg, series) {
   const { plotW, barX, barW } = geom;
   const lastVal = series && series.length ? series[series.length - 1] : bars[bars.length - 1]?.delta;
-  const dbarsLabel =
-    `DBars: ${cfg.mode}` +
-    (cfg.showCvdLine ? `, Line: ${cfg.cvdType}` : '') +
-    (cfg.fillSides ? ', filled' : '');
-  paneFrame(ctx, pane, geom, dbarsLabel, short(lastVal));
+  /* The pane is named for what it plots, not for how it is configured. Mode, line type and fill
+     are settings, and settings live behind the gear - printing them in the header made the name
+     unreadable at any width narrow enough to matter. */
+  paneFrame(ctx, pane, geom, cfg.mode === 'CVD' ? 'CVD' : 'Delta', short(lastVal));
 
   const inner = { y: pane.y + 16, h: pane.h - 20 };
 
@@ -200,14 +216,19 @@ export function drawDBars(ctx, pane, bars, geom, cfg, series) {
 export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
   const { plotW, barX, barW } = geom;
   const lastOi = oiBars && oiBars.length ? oiBars.filter(Boolean).slice(-1)[0] : null;
-  const headerEnd = paneFrame(ctx, pane, geom, `OI - Open Interest, text: ${cfg.textType}`,
-    `${cfg.source === 'binance-um' ? 'binance USD-M' : cfg.source === 'binance-cm' ? 'binance COIN-M' : cfg.source}` +
-    `${cfg.sourceSymbol ? ' ' + cfg.sourceSymbol : ''}${lastOi ? '   ' + short(lastOi.close) : ''}`);
+  /* The venue stays in the header, because open interest is published per venue and this pane is
+     often showing a DIFFERENT symbol's OI than the chart's - dropping it would be dropping a
+     caveat, not a decoration. The text-type setting goes; it is a setting. */
+  const oiSource =
+    `${cfg.source === 'binance-um' ? 'Binance USD-M' : cfg.source === 'binance-cm' ? 'Binance COIN-M'
+      : cfg.source}${cfg.sourceSymbol ? ' ' + cfg.sourceSymbol : ''}`;
+  const headerEnd = paneFrame(ctx, pane, geom, `Open Interest  ${oiSource}`,
+    lastOi ? short(lastOi.close) : '');
 
   if (!oiBars || !oiBars.some(Boolean)) {
     // an array of nulls used to fall through and print a garbage 0..1 axis
     ctx.fillStyle = PALETTE.inkFaint;
-    ctx.font = `${PANE_FONT}px ${PALETTE.mono}`;
+    ctx.font = `${PANE_FONT}px ${PALETTE.ui}`;
     ctx.textAlign = 'left';
     ctx.fillText('no open interest for this range', headerEnd, pane.y + 12);
     return;
@@ -364,12 +385,11 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
 export function drawNetSide(ctx, pane, bars, geom, cfg, oiBars, side) {
   const { plotW, barX, barW } = geom;
   const isLong = side === 'long';
-  const headerEnd = paneFrame(ctx, pane, geom,
-    isLong ? 'NL - Net longs' : 'NS - Net shorts', '');
+  const headerEnd = paneFrame(ctx, pane, geom, isLong ? 'Net longs' : 'Net shorts', '');
 
   if (!oiBars || !oiBars.some(Boolean)) {
     ctx.fillStyle = PALETTE.inkFaint;
-    ctx.font = `${PANE_FONT}px ${PALETTE.mono}`;
+    ctx.font = `${PANE_FONT}px ${PALETTE.ui}`;
     ctx.fillText('needs open interest', headerEnd, pane.y + 12);
     return;
   }
@@ -719,7 +739,9 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
       }
     }
 
-    ctx.font = `${CELL_FONT}px ${PALETTE.mono}`;
+    /* The row's NAME, in the interface face - these are words, and the cells beside them are the
+       numbers. Same split as the pane headers. */
+    ctx.font = `${CELL_FONT}px ${PALETTE.ui}`;
     ctx.textAlign = cfg.legendLeft ? 'right' : 'left';
     const lx = cfg.legendLeft ? -6 : plotW + 6;
     if (cfg.showTitleBackground) {

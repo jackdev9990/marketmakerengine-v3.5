@@ -47,6 +47,11 @@ export const PALETTE = {
   sessionMarker: '#5a5a61',
   dayMarker: '#7a7a82',
   mono: 'ui-monospace, "SF Mono", Menlo, Consolas, monospace',
+  /* The INTERFACE face, for the things on the canvas that are chrome rather than data: pane
+     names, legend rows, empty-state notes. Setting those in the monospace face is what makes a
+     chart look like a terminal someone is still building - the reference tools set their legends
+     in the same UI face as the rest of the application, and only the DIGITS in mono. */
+  ui: 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
 };
 
 /* Three families, as the reference offers. Monospace is the default because footprint numbers only
