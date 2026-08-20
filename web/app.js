@@ -676,8 +676,16 @@ async function loadBars(extraDaysBack = 0) {
      * footprint of coloured bands with no digits, which is the whole complaint. If a text mode is
      * on, the text floor is the floor. */
     const wantsText = cfg('chart.textMode') !== 'None' && cfg('chart.clusterMode') !== 'Void';
+    /* READABLE, not merely possible.
+     *
+     * Seven pixels is the floor at which a digit can be drawn at all, and fitting to it produced
+     * exactly that: numbers, touching, in rows too tight to scan. The reference manual recommends
+     * a row height of twenty for the statistics strip and its own footprints run around fifteen.
+     * Twelve is the compromise - comfortably readable, and coarse enough that the tick it implies
+     * is still a tick anyone would have chosen. */
+    const twoCol = cfg('chart.textMode') === 'Bid-Ask' || cfg('chart.textMode') === 'Imbalance';
     const cellFloor = wantsText
-      ? Math.max(cfg('appearance.minCellPx'), cfg('chart.minClusterHeightForText'), 7)
+      ? Math.max(cfg('appearance.minCellPx'), cfg('chart.minClusterHeightForText'), 12)
       : cfg('appearance.minCellPx');
     S.vp.count = autoFitClusters(
       S.bars, priceH, cfg('chart.tickSize'), cellFloor,
@@ -687,8 +695,64 @@ async function loadBars(extraDaysBack = 0) {
          needs about forty-five, which is nine bars on a phone - so the default is an overview and
          pinching in now REVEALS the numbers progressively, because every text gate measures its
          own string instead of guessing at a bar width. */
-      cv.clientWidth || 0, phone ? 26 : 5,
+      /* And a bar has to be WIDE enough for the string it is being asked to print. Two columns of
+         bid and ask need about forty-five pixels; one column about thirty. Below that the fitter
+         drops the text per cell and the footprint silently becomes a wash again. */
+      /* And a bar has to be WIDE enough for the string it is being asked to print. The floor is
+         the plot width divided by the bar count, so it has to carry the inter-bar gap as well as
+         the glyphs: the two-column text gate wants about fifty drawn pixels, which is fifty-eight
+         of budget. Ask for exactly fifty and the fit lands at forty and the numbers vanish for
+         the sake of eight pixels. */
+      cv.clientWidth || 0, wantsText ? (twoCol ? 58 : 36) : (phone ? 26 : 5),
     );
+    /* If no bar count can reach the text floor, the TICK is the thing that has to move.
+     *
+     * autoFitClusters only chooses how many bars are on screen, which sets the price span. On an
+     * instrument like BTCUSD at $10 rows, a fifteen-hundred-point window is a hundred and fifty
+     * rows and there is no bar count that makes those seven pixels tall - the fit did everything
+     * it could and still could not produce a readable footprint. A coarser tick is the only lever
+     * left: fewer, fatter rows over the same span.
+     *
+     * Only on an explicit fit, never continuously, or it would fight the person who just set the
+     * tick by hand. And it only ever goes COARSER - refusing to silently show finer detail than
+     * was asked for - snapped to the same multiples the toolbar offers so the value it lands on
+     * is one the stepper can walk from. */
+    if (wantsText && S.bars.length) {
+      const win = S.bars.slice(Math.max(0, S.bars.length - S.vp.count));
+      let lo = Infinity;
+      let hi = -Infinity;
+      for (const b of win) {
+        if (b.low < lo) lo = b.low;
+        if (b.high > hi) hi = b.high;
+      }
+      const span = (hi - lo) * 1.12;
+      if (Number.isFinite(span) && span > 0) {
+        const needed = (span * cellFloor) / priceH;
+        if (cfg('chart.tickSize') < needed) {
+          const step = tickMults().map((m) => m * exchangeTick()).find((t) => t >= needed);
+          if (step && step > cfg('chart.tickSize')) {
+            setV(S.settings, 'chart.tickSize', step);
+            saveSettings(S.settings);
+            /* The tick is a SERVER-SIDE aggregation, not a view transform.
+             *
+             * The cells in hand were rolled up at the old row height, so changing the value here
+             * only relabelled the toolbar - the chart went on drawing the fine grid it had already
+             * been given, which is why the rows stayed short after the tick visibly changed. The
+             * window has to be fetched again at the new size.
+             *
+             * Guarded so this can happen at most once per fit: the refetch runs this same block,
+             * and without the latch a tick that never quite satisfies the floor would reload for
+             * ever. */
+            if (!S.retickedFor || S.retickedFor !== S.barsSeq) {
+              S.retickedFor = S.barsSeq;
+              S.autofit = true;
+              queueMicrotask(() => loadBars());
+              return;
+            }
+          }
+        }
+      }
+    }
     setRight(null, 'autofit');
     S.vp.manualScale = false; // a new dataset at a different price range must not stay off-screen
     S.autofit = false;
