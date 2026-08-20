@@ -153,3 +153,53 @@ export function pinchAnchor(a, b, left, width) {
   const mid = (a.x + b.x) / 2;
   return Math.max(0, Math.min(1, (mid - left) / width));
 }
+
+/**
+ * Ease a value back to zero, which is how an overshoot returns.
+ *
+ * A spring rather than a decay: a glide is losing energy and may stop anywhere, but an overshoot
+ * has somewhere it MUST end up, and it has to arrive rather than approach. So this eases by a
+ * fixed proportion per millisecond and snaps the last fraction of a pixel - a band that settles
+ * asymptotically never settles, and a chart that is still creeping half a pixel a second after
+ * you let go reads as broken in a way that is hard to name and impossible to ignore.
+ */
+export const SPRING = 0.986;    // per millisecond
+export const SPRING_SNAP = 0.35;
+
+export function startSpring({ from, step, onDone, now = () => performance.now(),
+  raf = (fn) => requestAnimationFrame(fn), cancel = (id) => cancelAnimationFrame(id) }) {
+  let v = from;
+  let last = now();
+  let id = 0;
+  let alive = true;
+
+  const stop = () => {
+    if (!alive) return;
+    alive = false;
+    if (id) cancel(id);
+    id = 0;
+    if (onDone) onDone();
+  };
+
+  if (Math.abs(v) < SPRING_SNAP) {
+    step(0);
+    return { stop: () => {}, get running() { return false; } };
+  }
+
+  const frame = () => {
+    if (!alive) return;
+    const t = now();
+    const dt = Math.min(64, Math.max(1, t - last));
+    last = t;
+    v *= SPRING ** dt;
+    if (Math.abs(v) < SPRING_SNAP) {
+      step(0);          // arrive exactly, rather than approach forever
+      return stop();
+    }
+    step(v);
+    id = raf(frame);
+  };
+  id = raf(frame);
+
+  return { stop, get running() { return alive; } };
+}

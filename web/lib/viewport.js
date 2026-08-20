@@ -23,6 +23,7 @@ export function createViewport(defaults = {}) {
     priceLo: 0,
     priceHi: 0,
     manualScale: false,
+    slack: 0,        // bars of rubber-band overshoot a gesture is currently holding
   };
 }
 
@@ -113,12 +114,27 @@ export function pan(vp, total, deltaBars) {
   clamp(vp, total);
 }
 
+/** The hard limits on the right edge, in bars. Exported because the rubber band needs to know
+ *  where the edge IS before it can resist past it. */
+export function limits(vp, total) {
+  const count = Math.max(1, Math.min(Math.round(vp.count), total || 1));
+  return { lo: count - 1, hi: (total || 1) - 1 + Math.floor(count * OVERSCROLL) };
+}
+
 export function clamp(vp, total) {
   if (!total) return;
   const count = Math.max(1, Math.min(Math.round(vp.count), total));
   if (vp.right != null) {
-    const maxRight = total - 1 + Math.floor(count * OVERSCROLL);
-    vp.right = Math.max(count - 1, Math.min(vp.right, maxRight));
+    /* SLACK is how far past the limit a gesture is currently allowed to hold the view.
+     *
+     * clamp() runs on every live message, several times a second. Without this the rubber band
+     * would be undone by the next tick - a finger pulling past the end, and the chart snapping
+     * back under it before the finger has even lifted, which is worse than no band at all. The
+     * gesture sets it, the spring returns it to zero, and at rest it IS zero, so nothing about the
+     * ordinary path changes. */
+    const slack = vp.slack || 0;
+    const maxRight = total - 1 + Math.floor(count * OVERSCROLL) + slack;
+    vp.right = Math.max(count - 1 - slack, Math.min(vp.right, maxRight));
     // Re-pin to the live edge only once genuinely there. The old half-bar tolerance meant a small
     // rightward nudge near the edge snapped to live and stopped tracking the drag.
     /* NO auto-pinning here. Following the live edge is a DECISION - the lock control, the Now

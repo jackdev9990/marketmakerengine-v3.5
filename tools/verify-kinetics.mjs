@@ -8,7 +8,8 @@
  */
 
 import {
-  velocityOf, glideDistance, rubber, unrubber, startGlide, pinchAnchor, DECAY, STOP,
+  velocityOf, glideDistance, rubber, unrubber, startGlide, pinchAnchor, startSpring,
+  DECAY, STOP, SPRING_SNAP,
 } from '../web/lib/kinetics.js';
 
 let failed = 0;
@@ -118,6 +119,36 @@ check('an anchor off the left clamps to 0', pinchAnchor({ x: -500 }, { x: -400 }
 check('an anchor off the right clamps to 1', pinchAnchor({ x: 900 }, { x: 950 }, 0, 400) === 1);
 check('a zero-width plot does not divide by zero',
   Number.isFinite(pinchAnchor({ x: 1 }, { x: 2 }, 0, 0)));
+
+/* ------------------------------------------------------------------ the spring */
+
+function runSpring(from, frames = 500) {
+  let t = 0;
+  const queue = [];
+  const seen = [];
+  const sp = startSpring({
+    from,
+    step: (v) => seen.push(v),
+    now: () => t,
+    raf: (fn) => { queue.push(fn); return queue.length; },
+    cancel: () => {},
+  });
+  for (let i = 0; i < frames && queue.length; i++) { const fn = queue.shift(); t += 16; fn(); }
+  return { seen, running: sp.running };
+}
+
+const sp = runSpring(120);
+check('the spring returns and stops', !sp.running && sp.seen.length > 3, `${sp.seen.length} frames`);
+check('it ARRIVES at zero rather than approaching it',
+  sp.seen[sp.seen.length - 1] === 0, String(sp.seen[sp.seen.length - 1]));
+check('it moves toward zero the whole way',
+  sp.seen.every((v, i) => i === 0 || Math.abs(v) <= Math.abs(sp.seen[i - 1]) + 1e-9));
+check('a negative overshoot returns from the other side',
+  runSpring(-120).seen.every((v) => v <= 0));
+/* An overshoot already inside the snap distance must settle immediately rather than schedule a
+   frame to travel a third of a pixel - that is the creep that reads as broken. */
+const tiny = runSpring(SPRING_SNAP / 2);
+check('an overshoot inside the snap settles at once', !tiny.running && tiny.seen[0] === 0);
 
 console.log(`\n${failed ? failed + ' FAILING' : 'all kinetics checks pass'}`);
 process.exitCode = failed ? 1 : 0;

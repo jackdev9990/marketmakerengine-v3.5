@@ -600,9 +600,10 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
       const v = vals[i];
       if (v === undefined || v === null) {
         // no honest value for this bar; a dash is information, an empty cell is a rendering bug
-        if (barW >= 18) {
+        // a dash is one character wide; measure it for the same reason
+        ctx.font = `10px ${PALETTE.mono}`;
+        if (ctx.measureText('–').width <= barW - 3) {
           ctx.fillStyle = PALETTE.inkFaint;
-          ctx.font = `10px ${PALETTE.mono}`;
           ctx.textAlign = 'center';
           ctx.fillText('–', barX(i), y + rowH / 2 + 3);
         }
@@ -621,16 +622,26 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
       ctx.fillRect(x + 0.5, y + 1, barW - 1, rowH - 2);
       ctx.globalAlpha = 1;
 
-      if (barW >= 40) {
+      /* MEASURE the number rather than guessing at a bar width.
+       *
+       * This was `barW >= 40`, a constant chosen for a desktop and a five-character value. It is
+       * wrong in both directions: at 38px a bar it hides "1.2M", which fits with room to spare,
+       * and at 42px it happily prints a nine-digit point of control that runs into its
+       * neighbours. On a phone, where a bar is twenty-something pixels, it hid EVERYTHING - and
+       * the numbers are the entire reason this strip exists rather than a sparkline.
+       *
+       * Asking the canvas how wide the text actually is costs one measureText per cell and gets
+       * the answer right at every zoom, for every row, in every font. */
+      ctx.font = `10px ${PALETTE.mono}`;
+      const txt =
+        name === 'Time'
+          ? hhmm(cfg.zone || 'UTC', v)
+          : name === 'POC'
+            ? full(v, 0)
+            : short(v);
+      if (ctx.measureText(txt).width <= barW - 3) {
         ctx.fillStyle = PALETTE.ink;
-        ctx.font = `10px ${PALETTE.mono}`;
         ctx.textAlign = 'center';
-        const txt =
-          name === 'Time'
-            ? hhmm(cfg.zone || 'UTC', v)
-            : name === 'POC'
-              ? full(v, 0)
-              : short(v);
         ctx.fillText(txt, barX(i), y + rowH / 2 + 3);
       }
     }

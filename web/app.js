@@ -22,7 +22,7 @@ import * as Tools from './lib/tools.js';
 import * as DrawBar from './lib/drawing-bar.js';
 import * as Replay from './lib/replay.js';
 import * as TF from './lib/timefmt.js';
-import { velocityOf, startGlide, pinchAnchor } from './lib/kinetics.js';
+import { velocityOf, startGlide, startSpring, pinchAnchor, rubber } from './lib/kinetics.js';
 import { createReplayBar } from './lib/replay-bar.js';
 import { detect as detectPatterns } from './lib/patterns.js';
 import { openTemplates } from './lib/templates.js';
@@ -46,7 +46,7 @@ import { loadTabs, saveTabs, renderTabs } from './lib/tabs.js';
 import { renderToggles, renderRail, renderStatus, renderStatusBar, wireMenuBar, MENUS } from './lib/chrome.js';
 import {
   createViewport, slice, barWidth, zoom, pan, clamp, resetZoom, fitPrice, niceTicks,
-  timeTicks, formatTick, autoFitClusters, ZOOM,
+  timeTicks, formatTick, autoFitClusters, ZOOM, limits,
 } from './lib/viewport.js';
 
 import * as FB from './lib/fallbacks.js';
@@ -624,7 +624,13 @@ async function loadBars(extraDaysBack = 0) {
     const phone = !!(root && root.hasAttribute && root.hasAttribute('data-mobile'));
     S.vp.count = autoFitClusters(
       S.bars, priceH, cfg('chart.tickSize'), cfg('appearance.minCellPx'),
-      cv.clientWidth || 0, phone ? 22 : 5,
+      /* 26 rather than 22: the statistics strip prints values like "1.2M", which needs about
+         twenty-four pixels at the 10px monospace it uses, and a default that lands just under
+         that shows a strip of coloured cells with no numbers in them. Reading a full footprint
+         needs about forty-five, which is nine bars on a phone - so the default is an overview and
+         pinching in now REVEALS the numbers progressively, because every text gate measures its
+         own string instead of guessing at a bar width. */
+      cv.clientWidth || 0, phone ? 26 : 5,
     );
     setRight(null, 'autofit');
     S.vp.manualScale = false; // a new dataset at a different price range must not stay off-screen
@@ -3147,8 +3153,22 @@ cv.addEventListener('pointermove', (e) => {
      * Vertical movement takes the price scale off auto, because a scale that re-fits itself the
      * instant it is moved cannot be moved at all. The auto-scale control and double-clicking the
      * price axis both put it back. */
-    const bw = barWidth(S.vp, plotGeom().width, S.bars.length);
-    setRight(drag.right + (drag.x - e.clientX) / bw, 'drag');
+    const g = plotGeom();
+    const bw = barWidth(S.vp, g.width, S.bars.length);
+
+    /* RESISTANCE, not a wall.
+     *
+     * Past the end of the data the chart used to simply stop while the finger kept moving, which
+     * reads as dropped input rather than as an edge. Now the overshoot is damped - the further you
+     * pull, the smaller the share of the movement that lands - and released on lift by a spring.
+     * The slack is what keeps it alive against clamp(), which runs on every live tick. */
+    const want = drag.right + (drag.x - e.clientX) / bw;
+    const lim = limits(S.vp, S.bars.length);
+    let shown = want;
+    if (want > lim.hi) shown = lim.hi + rubber((want - lim.hi) * bw, g.width) / bw;
+    else if (want < lim.lo) shown = lim.lo + rubber((want - lim.lo) * bw, g.width) / bw;
+    S.vp.slack = Math.abs(shown - Math.max(lim.lo, Math.min(shown, lim.hi))) + 1;
+    setRight(shown, 'drag');
     clampTraced('app');
 
     const dy = e.clientY - drag.y;
@@ -3227,6 +3247,35 @@ const endDrag = (e) => {
   /* Hand the gesture's velocity to a glide. Horizontal only: a vertical fling on the price axis
      would keep re-scaling after release, and price is a scale rather than a surface - you place it
      and it stays where you put it. */
+  /* Past the edge on release: return, and do not glide. A flick that ends beyond the end of the
+     data should settle back, not coast further into nothing. */
+  if (wasDragging && pointers.size === 0 && S.vp.right != null) {
+    const lim = limits(S.vp, S.bars.length);
+    const over = S.vp.right > lim.hi ? S.vp.right - lim.hi
+      : S.vp.right < lim.lo ? S.vp.right - lim.lo : 0;
+    if (over) {
+      const target = over > 0 ? lim.hi : lim.lo;
+      stopGlide();
+      startSpring({
+        from: over,
+        step: (v) => {
+          S.vp.slack = Math.abs(v) + 1;
+          setRight(target + v, 'spring');
+          if (!v) { S.vp.slack = 0; clampTraced('spring'); }
+          schedule();
+        },
+        onDone: () => { S.vp.slack = 0; clampTraced('spring'); schedule(); },
+      });
+      samples = [];
+      drag = null;
+      scaleDrag = null;
+      paneDrag = null;
+      cv.style.cursor = 'crosshair';
+      return;
+    }
+    S.vp.slack = 0;
+  }
+
   if (wasDragging && pointers.size === 0) {
     const { vx } = velocityOf(samples);
     const bw = barWidth(S.vp, plotGeom().width, S.bars.length);
