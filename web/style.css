@@ -1475,3 +1475,17 @@ body.panel { position: relative; }
   box-shadow: inset 0 1px 0 var(--btn-hi);
 }
 .navbtn:active { transform: translateY(1px); }
+
+/* Present to the platform, absent to the eye. Used by the date input, which Go To Date drives
+   through showPicker() - and showPicker() throws on a display:none element. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  clip-path: inset(50%);
+  overflow: hidden;
+  white-space: nowrap;
+}

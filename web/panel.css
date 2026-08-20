@@ -341,9 +341,7 @@ body.panel .statusbar { display: none; }
 .th-split { display: flex; gap: 12px; flex: 1; min-height: 0; }
 .th-col { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
 .th-head {
-  font-size: var(--t-xs);
-  letter-spacing: .09em;
-  text-transform: uppercase;
+  font-size: var(--t-sm);
   color: var(--ink-faint);
   padding: 2px 2px 4px;
 }

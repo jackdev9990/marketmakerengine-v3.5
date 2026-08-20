@@ -127,7 +127,16 @@
 
   <span class="div"></span>
 
-  <input id="dateInput" type="date" class="ctl date">
+  <!--
+    The date picker has no chip in the toolbar. The day is already stated in the status bar, which
+    is clickable, and the Select Period window has a Go To Date button - so a third control for the
+    same thing was a calendar sitting in the row you use most.
+
+    The input itself stays, VISUALLY hidden rather than display:none: showPicker() throws on a
+    display:none input, and Go To Date calls exactly that. It is the picker mechanism now, not a
+    control.
+  -->
+  <input id="dateInput" type="date" class="visually-hidden" aria-hidden="true" tabindex="-1">
   <button id="nowBtn" class="ctl" title="Jump to now and resume the live tape">Now</button>
 
   <span class="spacer"></span>
