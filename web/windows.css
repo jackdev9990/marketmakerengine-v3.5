@@ -1075,66 +1075,27 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
    A Win32 tool window is a HARD OBJECT: a 1px border, a solid title bar, square buttons, and no
    soft edge anywhere. Drop shadows, easing and translucency are what make a window look like it
    belongs to a web page rather than to the desktop, so under the native chrome they all go. */
-[data-chrome-native] .win,
 [data-chrome-native] .menu,
-[data-chrome-native] .ctx,
-[data-chrome-native] .pop {
-  box-shadow: none;
-  border: 1px solid var(--line);
-  border-radius: 0;
-}
 /* The focused window's title bar takes the system accent with white text - the single strongest
    signal in the whole Win32 language for "this is the window you are typing into". */
-[data-chrome-native] .win-head { background: var(--panel-2); border-radius: 0; }
-[data-chrome-native] .win.focused .win-head { background: var(--sel); }
-[data-chrome-native] .win.focused .win-title { color: #fff; }
-[data-chrome-native] .win-head button { border-radius: 0; }
-[data-chrome-native] .win.focused .win-head button { color: #fff; }
-[data-chrome-native] .win.focused .win-head button:hover { background: rgba(255, 255, 255, .22); }
 
 /* Nothing eases. A native control changes state on the frame it is clicked. */
-[data-chrome-native] * { transition: none !important; }
 
 /* A selected LIST ROW is the same solid accent bar, and everything printed on it goes white -
    the symbol, the "on disk" date, the row's meta. The ink variables stay black under the light
    native chrome, so without this the chosen instrument was black-on-blue and its availability
    text green-on-blue, which is to say unreadable and invisible respectively. */
-[data-chrome-native] .ip-row.on,
 [data-chrome-native] .ip-row.on *,
-[data-chrome-native] .ws-row.on,
 [data-chrome-native] .ws-row.on *,
-[data-chrome-native] .ot-row.on,
 [data-chrome-native] .ot-row.on *,
-[data-chrome-native] .dw-wrow.on,
 [data-chrome-native] .dw-wrow.on *,
-[data-chrome-native] .pick-row.on,
 [data-chrome-native] .pick-row.on *,
-[data-chrome-native] .pick-cat.on,
 [data-chrome-native] .pp-item.on,
-[data-chrome-native] .symrow.on,
-[data-chrome-native] .symrow.on * {
-  color: #fff;
-}
 
 /* Menus: square, hard-bordered, and the highlight is a solid accent bar across the full row. */
-[data-chrome-native] .ctx-item:hover,
-[data-chrome-native] .ctx-item.sel {
-  background: var(--sel);
-  color: #fff;
-  border-radius: 0;
-}
 
 /* Win32 scrollbars are square, chunky, and always visible - they are part of the frame, not an
    overlay that fades in. */
-[data-chrome-native] ::-webkit-scrollbar { width: 16px; height: 16px; }
-[data-chrome-native] ::-webkit-scrollbar-track { background: var(--panel-2); }
-[data-chrome-native] ::-webkit-scrollbar-thumb {
-  background: var(--line);
-  border: 1px solid var(--panel-2);
-  border-radius: 0;
-}
-[data-chrome-native] ::-webkit-scrollbar-thumb:hover { background: var(--ink-faint); }
-[data-chrome-native] ::-webkit-scrollbar-corner { background: var(--panel-2); }
 
 /* ---------------------------------------------------------- send feedback */
 

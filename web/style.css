@@ -920,6 +920,16 @@ button.sb:hover .sb-chev { border-color: var(--ink); }
 main { position: relative; overflow: hidden; flex: 1 1 auto; min-width: 0; }
 main canvas { width: 100%; }
 
+/* The first frame ARRIVES. The canvas is held invisible until the chart has completed one real
+   draw, then fades in over one breath - so boot reads as a single arrival instead of bars popping
+   and the auto-fit jumping. An invisible EMPTY canvas looks identical to a visible one (both are
+   the ground colour), so nothing is lost if scripts never run. Data never animates after this. */
+main canvas { opacity: 0; }
+body.chart-ready main canvas { opacity: 1; transition: opacity 140ms linear; }
+@media (prefers-reduced-motion: reduce) {
+  body.chart-ready main canvas { transition: none; }
+}
+
 /* ------------------------------------------------------------------- tape */
 
 /* A class rule beats the user agent's [hidden], so `display: flex` here meant the hidden
@@ -1288,61 +1298,18 @@ body.panel { position: relative; }
 /* ------------------------------------------------------- native chrome (Win32)
    Colour and radius come from the theme as custom properties; these are the SHAPE rules a Win32
    control has that a token cannot express. Scoped to the flag so no other theme is touched. */
-[data-chrome-native] .ctl,
 [data-chrome-native] input,
-[data-chrome-native] textarea,
 [data-chrome-native] select,
-[data-chrome-native] button {
-  border-radius: 0;
-}
 /* Win32 fields are inset: a dark line on the top and left, light on the bottom and right. */
-[data-chrome-native] input:not([type=checkbox]):not([type=range]),
 [data-chrome-native] textarea,
-[data-chrome-native] .field {
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-top-color: color-mix(in srgb, var(--line) 70%, #000);
-  border-left-color: color-mix(in srgb, var(--line) 70%, #000);
-  box-shadow: none;
-}
 /* and buttons are the inverse - raised, not inset */
-[data-chrome-native] button.ctl,
-[data-chrome-native] .btn {
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-bottom-color: color-mix(in srgb, var(--line) 70%, #000);
-  border-right-color: color-mix(in srgb, var(--line) 70%, #000);
-}
 [data-chrome-native] button.ctl:active,
-[data-chrome-native] .btn:active {
-  border-color: color-mix(in srgb, var(--line) 70%, #000);
-  border-bottom-color: var(--line);
-  border-right-color: var(--line);
-}
 /* Selection is the system accent, filled, with white text - never a tint or an underline. */
-[data-chrome-native] .ctl.on,
-[data-chrome-native] .tab.active {
-  background: var(--sel);
-  color: #fff;
-}
 /* Focus is a 1px dotted rectangle inside the control, which is the Win32 focus rectangle. */
-[data-chrome-native] :focus-visible {
-  outline: 1px dotted var(--ink);
-  outline-offset: -3px;
-}
 
 /* A Win32 toolbar toggle is a TINT with a 1px border, not a solid accent fill: the accent is
    reserved for the one selected item in a list. Solid-filling every active plugin turned the rail
    into a column of blue chips, which is the opposite of what a checked toolbar button looks like. */
-[data-chrome-native] .rail button.on {
-  background: color-mix(in srgb, var(--sel) 20%, var(--bg));
-  border: 1px solid var(--sel);
-  border-left-width: 3px;
-  color: var(--ink);
-}
-[data-chrome-native] .rail button:hover {
-  background: color-mix(in srgb, var(--sel) 10%, var(--bg));
-}
 
 /* ------------------------------------------------------ drawing properties
 

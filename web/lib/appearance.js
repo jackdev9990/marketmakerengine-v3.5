@@ -181,8 +181,11 @@ const PALETTES = {
   },
 };
 
-/* Settings outside the colour group that belong to the LOOK rather than to the data: the chart
-   font, and the density values that make a footprint read dense or airy.
+/* COLOUR only. Not the font, not the densities, not the radii.
+ *
+ * These used to carry chart.font and four size/density values, so switching palette changed the
+ * typeface and the geometry of the footprint with it. A theme that reshapes the interface is not
+ * a theme. What is left is colour and the two opacity values that are colour by another name.
  *
  * `chart.clusterMode` used to be in here, and every theme set it to a footprint mode. That is not
  * a look, it is what KIND of chart you are looking at - so picking a colour scheme silently turned
@@ -194,16 +197,11 @@ const CHART_SETTINGS = {
      there is space around the marks. The ladder text needs a little more room than the Exo-style
      themes give it, and the cells need a floor of a few pixels or the wash turns into noise. */
   TradingView: {
-    'chart.font': 'System',
-    'chart.minClusterHeightForText': 7,
-    'chart.clusterMaxFontSize': 10,
-    'chart.candleBorderWidth': 1,
     'chart.candleBodyOpacity': 100,
     'va.pocFill': true,
     'va.pocBorder': false,
     'va.pocBorderFullSpan': false,
     'va.outsideVaOpacity': 70,
-    'appearance.minCellPx': 4,
     /* The wash. Low is a shade off the ground rather than a colour, so a quiet bar reads as quiet
        instead of as empty, and full strength is the same green and red as the candle. */
     'cluster.colorLow': '#232838',
@@ -213,16 +211,11 @@ const CHART_SETTINGS = {
     'cluster.boxBorderOpacity': 35,
   },
   'TradingView Light': {
-    'chart.font': 'System',
-    'chart.minClusterHeightForText': 7,
-    'chart.clusterMaxFontSize': 10,
-    'chart.candleBorderWidth': 1,
     'chart.candleBodyOpacity': 100,
     'va.pocFill': true,
     'va.pocBorder': false,
     'va.pocBorderFullSpan': false,
     'va.outsideVaOpacity': 70,
-    'appearance.minCellPx': 4,
     /* Same rule as Win32 learned the hard way: the palest cell has to be VISIBLE on the ground it
        sits on, or a quiet bar paints nothing and the data looks missing. */
     'cluster.colorLow': '#e9edf4',
@@ -232,10 +225,6 @@ const CHART_SETTINGS = {
     'cluster.boxBorderOpacity': 35,
   },
   Familiar: {
-    'chart.font': 'Condensed',
-    'chart.minClusterHeightForText': 6,
-    'chart.clusterMaxFontSize': 10,
-    'chart.candleBorderWidth': 1,
     'chart.candleBodyOpacity': 100,
     /* POC as a filled bar rather than an outlined box. A stroked rectangle round every cluster
        cell is the single loudest cheap tell on the pane; the reference fills it. */
@@ -244,7 +233,6 @@ const CHART_SETTINGS = {
     /* The POC marker is the width of the bar's own cluster, not a band across it. */
     'va.pocBorderFullSpan': false,
     'va.outsideVaOpacity': 70,
-    'appearance.minCellPx': 3,
     /* The cluster ramp, stated. Win32's table paints a cream-to-amber ramp with black-on-cream
        text; a theme that says nothing about those keys leaves them as whatever the LAST theme set,
        which is how the Dark preset kept cream cells on a #1f1f1f ground - a light theme's clusters
@@ -259,10 +247,6 @@ const CHART_SETTINGS = {
      legible: one quantity, one ramp. Text is black-on-cream, so the numbers are readable at 10px
      without the near-white wash the dark themes need. */
   Win32: {
-    'chart.font': 'System',
-    'chart.minClusterHeightForText': 6,
-    'chart.clusterMaxFontSize': 11,
-    'chart.candleBorderWidth': 1,
     'chart.candleBodyOpacity': 100,
     /* The ramp's low end has to be VISIBLE on the ground it sits on. #fffdf0 on white is white:
        a quiet bar painted no cells at all, so on a busy day most of the chart was empty and the
@@ -278,20 +262,14 @@ const CHART_SETTINGS = {
     'va.pocBorder': false,
     'va.pocBorderFullSpan': false,
     'va.outsideVaOpacity': 100,
-    'appearance.minCellPx': 9,
   },
 
   'Own identity': {
-    'chart.font': 'Monospace',
-    'chart.minClusterHeightForText': 7,
-    'chart.clusterMaxFontSize': 11,
-    'chart.candleBorderWidth': 1,
     'chart.candleBodyOpacity': 100,
     'va.pocFill': false,
     'va.pocBorder': true,
     'va.pocBorderFullSpan': true,
     'va.outsideVaOpacity': 100,
-    'appearance.minCellPx': 11,
     'cluster.colorLow': '#e8e8e8',
     'cluster.colorHighPos': '#22c55e',
     'cluster.colorHighNeg': '#ef4444',
@@ -438,6 +416,8 @@ export const CHROME_THEMES = {
 
 /* Themes that are not just a palette but a SHAPE: square corners, system type, hard focus.
  * Colour alone does not make a control look native - the radius is what gives it away. */
+/* Kept as a name for the three packs that used to reshape the interface; nothing reads it now.
+   See applyChromeTheme: a theme changes colour and nothing else. */
 const NATIVE_CHROME = new Set(['Windows', 'Windows Dark', 'Windows Classic']);
 
 export const CHROME_THEME_NAMES = Object.keys(CHROME_THEMES);
@@ -496,12 +476,11 @@ export function applyChromeTheme(name) {
   }
   /* The native chrome's geometry and fonts are part of `vars` below, so this only owns the flag
      and the teardown - the properties themselves are written once, from one place. */
-  if (NATIVE_CHROME.has(name)) {
-    root.dataset.chromeNative = '1';
-  } else {
-    for (const k of ['--r', '--r-surface', '--ui', '--ui-display', '--mono', '--t-sm']) root.style.removeProperty(k);
-    delete root.dataset.chromeNative;
-  }
+  /* No theme sets chromeNative any more - see the note below. Any geometry a previous session
+     recorded is cleared, so an old localStorage entry cannot keep a square-cornered Win32 shape
+     alive after the behaviour was removed. */
+  for (const k of ['--r', '--r-surface', '--ui', '--ui-display', '--mono', '--t-sm']) root.style.removeProperty(k);
+  delete root.dataset.chromeNative;
 
   const [bg, panel, line, ink, inkDim, sel] = t;
   /* Is this a LIGHT ground? Measured off the colour rather than kept as a second list, because a
@@ -530,16 +509,18 @@ export function applyChromeTheme(name) {
     '--ink-faint': shift(inkDim, -0.25),
     '--sel': sel,
   };
-  if (NATIVE_CHROME.has(name)) {
-    vars['--r'] = '0px';
-    vars['--r-surface'] = '0px';
-    vars['--ui'] = '"Segoe UI", Tahoma, system-ui, sans-serif';
-    vars['--ui-display'] = '"Segoe UI", Tahoma, system-ui, sans-serif';
-    vars['--mono'] = 'Consolas, "Cascadia Mono", "Lucida Console", monospace';
-    vars['--t-sm'] = '12px';
-  }
+  /* A THEME CHANGES COLOUR. NOTHING ELSE.
+   *
+   * The three Windows packs used to reach in here and reset the radii to zero, swap the interface
+   * face to Segoe UI and Consolas, and bump the small type a pixel - so picking a colour scheme
+   * silently reshaped every control in the application. That is why the buttons and the type
+   * "change so much" between themes: they were not themes, they were three different designs.
+   *
+   * Geometry and type belong to the interface, and to the two settings that own them: Interface
+   * text size and Interface font. A palette does not get a vote.
+   */
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
-  rememberForBoot(vars, NATIVE_CHROME.has(name), lum > 0.5);
+  rememberForBoot(vars, false, lum > 0.5);
 }
 
 /* ------------------------------------------------------- interface type

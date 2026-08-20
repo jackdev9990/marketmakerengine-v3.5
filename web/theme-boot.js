@@ -21,7 +21,9 @@
 
     var appearance = localStorage.getItem('orderflow.appearance.attr');
     if (appearance) root.dataset.appearance = appearance;
-    if (localStorage.getItem('orderflow.chromeNative') === '1') root.dataset.chromeNative = '1';
+    /* chromeNative is retired: a theme changes colour only. An entry left by an older build is
+       actively cleared so it cannot resurrect the square-cornered Win32 geometry. */
+    localStorage.removeItem('orderflow.chromeNative');
     if (localStorage.getItem('orderflow.chromeLight') === '1') root.dataset.chromeLight = '1';
 
     /* Diagnostics are opt-in. `?debug` on the URL turns them on for this document and remembers

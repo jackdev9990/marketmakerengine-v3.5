@@ -1438,13 +1438,24 @@ const feedAt = { trades: 0, book: 0 };
 /* How long each stream may go quiet before it is not live any more. BTC trades continuously, so
  * twenty seconds of silence is a broken connection rather than a quiet market. The book re-emits
  * five times a second whatever happens, so five seconds is already an age. */
-const FEED_LIMIT = { trades: 20_000, book: 5_000 };
+/* A QUIET MARKET IS NOT A DEAD FEED.
+ *
+ * This was twenty seconds without a trade, which on an inverse contract at four in the morning is
+ * an ordinary gap - so the chart shouted NOT LIVE in red across a perfectly healthy connection.
+ * A warning that fires when nothing is wrong is worse than no warning: it trains people to ignore
+ * the one time it matters.
+ *
+ * What "live" actually means is that the socket is up, and the client already knows that. The
+ * trade clock stays as a SECOND signal at two minutes, for the case where the connection claims
+ * to be open and no data is arriving - which is a real failure and looks like nothing else. */
+const FEED_LIMIT = { trades: 120_000, book: 30_000 };
 
 function staleFeeds() {
   const now = Date.now();
   const out = [];
-  if (cfg('data.live') && feedAt.trades && now - feedAt.trades > FEED_LIMIT.trades) {
-    out.push(`tape ${Math.round((now - feedAt.trades) / 1000)}s`);
+  if (cfg('data.live') && !S.live) out.push('tape disconnected');
+  else if (cfg('data.live') && feedAt.trades && now - feedAt.trades > FEED_LIMIT.trades) {
+    out.push(`tape silent ${Math.round((now - feedAt.trades) / 1000)}s`);
   }
   if (S.book && feedAt.book && now - feedAt.book > FEED_LIMIT.book) {
     out.push(`book ${Math.round((now - feedAt.book) / 1000)}s`);
@@ -2192,10 +2203,13 @@ function draw() {
       ctx.lineTo(bx, L.price.h);
       ctx.stroke();
       ctx.setLineDash([]);
-      ctx.font = `10px ${fontStack(cfg('chart.font'))}`;
-      ctx.fillStyle = PALETTE.inkFaint;
-      ctx.textAlign = 'left';
-      ctx.fillText('live from here — archive lands tomorrow', bx + 4, 12);
+      /* The DIVIDER stays; the sentence goes.
+       *
+       * Bars right of this line were recorded by this server rather than pulled from the venue's
+       * published archive, and they can be revised when tomorrow's archive lands. That is worth
+       * marking and not worth a sentence printed across the chart on every session that has live
+       * data - which is all of them. The line says "something changes here"; the status bar's
+       * source readout says what. */
     }
   }
 
@@ -2822,6 +2836,13 @@ function draw() {
 
   if (cfg('chart.showTimer')) drawBarTimer(plotW, L, lastY);
 
+  /* First completed frame: reveal the canvas. It is held at opacity 0 until here so the boot
+     sequence reads as one arrival instead of bars popping in and then the auto-fit jumping. */
+  if (!bootPainted) {
+    bootPainted = true;
+    document.body.classList.add('chart-ready');
+  }
+
   if (cfg('grid.showMemoryUsage') && performance.memory) {
     ctx.fillStyle = PALETTE.inkFaint;
     ctx.font = `10px ${PALETTE.mono}`;
@@ -2831,6 +2852,9 @@ function draw() {
     ctx.textAlign = 'left';
   }
 }
+
+/* One reveal per page life: see the chart-ready block in the render loop. */
+let bootPainted = false;
 
 /* Countdown to the close of the forming bar.
  *
