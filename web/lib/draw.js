@@ -1064,6 +1064,21 @@ export function drawTpo(ctx, model, geom, cfg) {
  *
  * Calls beginPath itself, so the caller can fill and stroke the same path.
  */
+/* Pane text follows the POINTER, not the screen.
+ *
+ * The indicator panes drew every label and every axis value at a flat ten pixels, which is tuned
+ * for a monitor at arm's length. A phone is held at a third of that distance, and the reflex is to
+ * assume the denser screen compensates - it does not: ten CSS pixels is ten CSS pixels, and on a
+ * device where every other number is sixteen it reads as deliberately small. "CVD and OI are hard
+ * to read" is that, and nothing else.
+ *
+ * Same rule as the drawing hit tolerance: a device does not grow a mouse halfway through a
+ * session, so it is read once. Twelve rather than fourteen because these are dense numeric strips
+ * where a taller line pushes the axis labels into each other.
+ */
+export const PANE_FONT =
+  typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 12 : 10;
+
 export function markerPath(ctx, shape, x, y, r, dir = 1) {
   ctx.beginPath();
   if (shape === 'Square') {

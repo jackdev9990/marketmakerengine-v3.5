@@ -2,7 +2,18 @@
  * statistics strip. Each is a self-contained draw over a { y, h } band so panes can be reordered,
  * resized, collapsed or hidden without touching the others. */
 
-import { PALETTE, short, full } from './draw.js';
+import { PALETTE, short, full, PANE_FONT } from './draw.js';
+
+/* The statistics strip keeps the COMPACT size while the rest of the pane chrome grows.
+ *
+ * It is a dense grid one value per bar wide, and at a phone's bar width the binding constraint is
+ * how many characters fit rather than how tall they are: twelve-pixel type is twenty per cent
+ * wider, which on a 27px bar is the difference between "1.2M" appearing and not. Two pixels of
+ * legibility is a bad trade against the number vanishing entirely.
+ *
+ * The pane HEADERS, axis values and readouts do scale - those are read once, have room, and are
+ * where "hard to read" actually bit. */
+const CELL_FONT = 10;
 import { hhmm } from './timefmt.js';
 import { maxOf, minOf } from './extent.js';
 
@@ -37,7 +48,7 @@ export function paneFrame(ctx, pane, geom, label, rightText) {
   ctx.moveTo(0, pane.y + 0.5);
   ctx.lineTo(plotW, pane.y + 0.5);
   ctx.stroke();
-  ctx.font = `10px ${PALETTE.mono}`;
+  ctx.font = `${PANE_FONT}px ${PALETTE.mono}`;
   ctx.textAlign = 'left';
   ctx.fillStyle = PALETTE.inkDim;
   const LABEL_X = 21; // clears the gear drawn by the pane chrome
@@ -166,7 +177,7 @@ export function drawDBars(ctx, pane, bars, geom, cfg, series) {
     ctx.stroke();
 
     ctx.fillStyle = PALETTE.inkFaint;
-    ctx.font = `10px ${PALETTE.mono}`;
+    ctx.font = `${PANE_FONT}px ${PALETTE.mono}`;
     ctx.textAlign = 'left';
     ctx.fillText(short(hi), plotW + 6, inner.y + 9);
     ctx.fillText(short(lo), plotW + 6, inner.y + inner.h - 1);
@@ -196,7 +207,7 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
   if (!oiBars || !oiBars.some(Boolean)) {
     // an array of nulls used to fall through and print a garbage 0..1 axis
     ctx.fillStyle = PALETTE.inkFaint;
-    ctx.font = `10px ${PALETTE.mono}`;
+    ctx.font = `${PANE_FONT}px ${PALETTE.mono}`;
     ctx.textAlign = 'left';
     ctx.fillText('no open interest for this range', headerEnd, pane.y + 12);
     return;
@@ -288,7 +299,7 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
   }
 
   if (cfg.textType && cfg.textType !== 'None' && barW >= 34) {
-    ctx.font = `9px ${PALETTE.mono}`;
+    ctx.font = `${PANE_FONT - 1}px ${PALETTE.mono}`;
     ctx.textAlign = 'center';
     for (let i = 1; i < oiBars.length; i++) {
       const o = oiBars[i];
@@ -338,7 +349,7 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
   if (cfg.showLastValue !== false) {
     const fmt = (v) => (cfg.shortNumbers === false ? full(v, 0) : short(v));
     ctx.fillStyle = PALETTE.inkFaint;
-    ctx.font = `10px ${PALETTE.mono}`;
+    ctx.font = `${PANE_FONT}px ${PALETTE.mono}`;
     ctx.textAlign = 'left';
     ctx.fillText(fmt(hi), plotW + 6, inner.y + 9);
     ctx.fillText(fmt(lo), plotW + 6, inner.y + inner.h - 1);
@@ -358,7 +369,7 @@ export function drawNetSide(ctx, pane, bars, geom, cfg, oiBars, side) {
 
   if (!oiBars || !oiBars.some(Boolean)) {
     ctx.fillStyle = PALETTE.inkFaint;
-    ctx.font = `10px ${PALETTE.mono}`;
+    ctx.font = `${PANE_FONT}px ${PALETTE.mono}`;
     ctx.fillText('needs open interest', headerEnd, pane.y + 12);
     return;
   }
@@ -426,7 +437,7 @@ export function drawNetSide(ctx, pane, bars, geom, cfg, oiBars, side) {
     ctx.stroke();
     if (cfg.showLastValue !== false) {
       ctx.fillStyle = PALETTE.inkFaint;
-      ctx.font = `10px ${PALETTE.mono}`;
+      ctx.font = `${PANE_FONT}px ${PALETTE.mono}`;
       ctx.fillText(cfg.shortNumbers === false ? String(Math.round(net[net.length - 1]))
         : short(net[net.length - 1]), plotW + 6, y(net[net.length - 1]) + 3);
     }
@@ -452,7 +463,7 @@ export function drawNetSide(ctx, pane, bars, geom, cfg, oiBars, side) {
 
   if (cfg.showLastValue !== false) {
     ctx.fillStyle = PALETTE.inkFaint;
-    ctx.font = `10px ${PALETTE.mono}`;
+    ctx.font = `${PANE_FONT}px ${PALETTE.mono}`;
     ctx.fillText(cfg.shortNumbers === false ? String(Math.round(span)) : short(span),
       plotW + 6, inner.y + 9);
   }
@@ -535,7 +546,7 @@ function drawNetText(ctx, cfg, bars, flows, net, oiBars, barX, inner, isLong) {
     text = oi ? `${((flows[i] / oi) * 100).toFixed(2)}%` : '-';
   }
   ctx.fillStyle = isLong ? PALETTE.nl : PALETTE.ns;
-  ctx.font = `10px ${PALETTE.mono}`;
+  ctx.font = `${PANE_FONT}px ${PALETTE.mono}`;
   ctx.textAlign = 'right';
   ctx.fillText(text, barX(i), inner.y + 10);
   ctx.textAlign = 'left';
@@ -602,8 +613,8 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
       if (v === undefined || v === null) {
         // no honest value for this bar; a dash is information, an empty cell is a rendering bug
         // a dash is one character wide; measure it for the same reason
-        ctx.font = `10px ${PALETTE.mono}`;
-        if (ctx.measureText('–').width <= barW - 3) {
+        ctx.font = `${PANE_FONT}px ${PALETTE.mono}`;
+        if (ctx.measureText('–').width <= barW - 1) {
           ctx.fillStyle = PALETTE.inkFaint;
           ctx.textAlign = 'center';
           ctx.fillText('–', barX(i), y + rowH / 2 + 3);
@@ -633,21 +644,41 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
        *
        * Asking the canvas how wide the text actually is costs one measureText per cell and gets
        * the answer right at every zoom, for every row, in every font. */
-      ctx.font = `10px ${PALETTE.mono}`;
+      /* One pixel of margin, not three. The cell is drawn barW-1 wide with a half-pixel inset, so
+         it already has a gap from its neighbour - spending two more pixels on air was the
+         difference between "1.2M" appearing on a phone bar and not appearing at all. */
+      ctx.font = `${CELL_FONT}px ${PALETTE.mono}`;
       const txt =
         name === 'Time'
           ? hhmm(cfg.zone || 'UTC', v)
           : name === 'POC'
             ? full(v, 0)
             : short(v);
-      if (ctx.measureText(txt).width <= barW - 3) {
+      /* Compact before giving up, exactly as the cluster text does.
+       *
+       * short() produces "1.24M" - five characters - and a 27px phone bar fits four. Dropping the
+       * value entirely over one digit of precision is the wrong trade in a strip whose whole job
+       * is to put a number on every bar: "1.2M" answers the question, and a blank cell does not.
+       * Two digits, then one, then nothing. */
+      const compact = (v2) => {
+        const a = Math.abs(v2);
+        if (a >= 1e6) return (v2 / 1e6).toFixed(a >= 9.95e6 ? 0 : 1).replace(/\.0$/, '') + 'M';
+        if (a >= 1e3) return Math.round(v2 / 1e3) + 'k';
+        return String(Math.round(v2));
+      };
+      const room = barW - 1;
+      let show = txt;
+      if (ctx.measureText(show).width > room && name !== 'Time' && name !== 'POC') {
+        show = compact(v);
+      }
+      if (ctx.measureText(show).width <= room) {
         ctx.fillStyle = PALETTE.ink;
         ctx.textAlign = 'center';
-        ctx.fillText(txt, barX(i), y + rowH / 2 + 3);
+        ctx.fillText(show, barX(i), y + rowH / 2 + 3);
       }
     }
 
-    ctx.font = `10px ${PALETTE.mono}`;
+    ctx.font = `${CELL_FONT}px ${PALETTE.mono}`;
     ctx.textAlign = cfg.legendLeft ? 'right' : 'left';
     const lx = cfg.legendLeft ? -6 : plotW + 6;
     if (cfg.showTitleBackground) {
@@ -711,7 +742,7 @@ export function drawBigPane(ctx, pane, bars, geom, cfg, trades) {
      * only one of them is about the market. The trade archive lags about a day, so on today the
      * honest answer is that nothing has been written, not that nothing large traded. */
     ctx.fillStyle = PALETTE.inkFaint;
-    ctx.font = `10px ${PALETTE.mono}`;
+    ctx.font = `${PANE_FONT}px ${PALETTE.mono}`;
     ctx.textAlign = 'left';
     ctx.fillText(cfg.error ? `big trades unavailable - ${cfg.error}`
       : cfg.loading ? 'reading the trade archive...'
@@ -741,7 +772,7 @@ export function drawBigPane(ctx, pane, bars, geom, cfg, trades) {
     }
     ctx.globalAlpha = 1;
     ctx.fillStyle = PALETTE.inkFaint;
-    ctx.font = `10px ${PALETTE.mono}`;
+    ctx.font = `${PANE_FONT}px ${PALETTE.mono}`;
     ctx.fillText(short(top), plotW + 6, inner.y + 9);
     ctx.fillText(short(bot), plotW + 6, inner.y + inner.h - 1);
     return;
@@ -773,7 +804,7 @@ export function drawBigPane(ctx, pane, bars, geom, cfg, trades) {
     ctx.lineTo(plotW, Math.round(y(0)) + 0.5);
     ctx.stroke();
     ctx.fillStyle = PALETTE.inkFaint;
-    ctx.font = `10px ${PALETTE.mono}`;
+    ctx.font = `${PANE_FONT}px ${PALETTE.mono}`;
     ctx.fillText(short(top), plotW + 6, inner.y + 9);
     ctx.fillText(short(bot), plotW + 6, inner.y + inner.h - 1);
     return;
@@ -819,6 +850,6 @@ export function drawBigPane(ctx, pane, bars, geom, cfg, trades) {
     ctx.stroke();
   }
   ctx.fillStyle = PALETTE.inkFaint;
-  ctx.font = `10px ${PALETTE.mono}`;
+  ctx.font = `${PANE_FONT}px ${PALETTE.mono}`;
   ctx.fillText(short(peak), plotW + 6, inner.y + 9);
 }
