@@ -554,6 +554,20 @@ export function drawCandle(ctx, bar, geom, cfg) {
   const cx = Math.round(x + w / 2) + 0.5;
   const thin = cfg.directionCandleThick ? borderW + 1 : borderW;
 
+  /* SLIM BODY: a narrow, SOLID column instead of the full cell width.
+   *
+   * This is how every footprint tool draws the candle once a cluster grid is on. The body cannot
+   * span the cell - it would cover the cells, which is the data - but it must not become an
+   * OUTLINE either: a hollow rectangle over a grid of numbers is the worst of both, it still
+   * fences off the cells it sits on and it stops reading as a candle. A thin solid bar at the
+   * centre leaves the columns either side of it clear and is unmistakably a candle.
+   *
+   * Applied to whichever mode is chosen rather than by swapping the mode, so the user's choice of
+   * candle type still decides how it is drawn - only the width changes. */
+  const slim = !!cfg.slimBody;
+  const bx = slim ? cx - Math.max(2, Math.min(14, w * 0.18)) / 2 : x;
+  const bw = slim ? Math.max(3, Math.min(14, w * 0.18)) : w;
+
   const wick = (color) => {
     ctx.strokeStyle = color;
     ctx.lineWidth = thin;
@@ -568,13 +582,13 @@ export function drawCandle(ctx, bar, geom, cfg) {
       wick(col);
       ctx.fillStyle = col;
       ctx.globalAlpha = bodyAlpha;
-      ctx.fillRect(x, bodyTop, w, bodyH);
+      ctx.fillRect(bx, bodyTop, bw, bodyH);
       ctx.globalAlpha = 1;
       break;
     case 'Color Box':
       ctx.fillStyle = col;
       ctx.globalAlpha = 0.2;
-      ctx.fillRect(x, yH, w, yL - yH);
+      ctx.fillRect(bx, yH, bw, yL - yH);
       ctx.globalAlpha = 1;
       break;
     case 'Bordered Candle': {
@@ -603,12 +617,12 @@ export function drawCandle(ctx, bar, geom, cfg) {
       wick(mono);
       ctx.strokeStyle = mono;
       ctx.lineWidth = thin;
-      ctx.strokeRect(x + 0.5, bodyTop + 0.5, w - 1, bodyH - 1);
+      ctx.strokeRect(bx + 0.5, bodyTop + 0.5, bw - 1, bodyH - 1);
       break;
     case 'Mono Box':
       ctx.strokeStyle = mono;
       ctx.lineWidth = thin;
-      ctx.strokeRect(x + 0.5, yH + 0.5, w - 1, yL - yH - 1);
+      ctx.strokeRect(bx + 0.5, yH + 0.5, bw - 1, yL - yH - 1);
       break;
     case 'OHCL':
       wick(col);

@@ -1025,10 +1025,6 @@ function infoNote(msg) {
   if (el) el.innerHTML = `<span class="muted">${String(msg).slice(0, 200)}</span>`;
 }
 
-/* Candle types whose body is a solid fill. In a cluster mode these are drawn as outlines
- * instead, because a filled body hides the footprint underneath it. */
-const FILLS_BODY = new Set(['Color Candle', 'Color Box', 'Mono Candle', 'Mono Box', 'Flat Candle', 'Exo Candle']);
-
 const PANE_GROUP = { dbars: 'dbars', oi: 'oi', nl: 'nl', ns: 'ns', fpbs: 'fpbs', btPane: 'btPane', rsi: 'rsi', macd: 'macd', stoch: 'stoch' };
 let paneHits = [];
 let paneDrag = null;
@@ -2079,17 +2075,18 @@ function draw() {
     // never occluded by the candle body drawn over them
     if (showClusters) {
       if (phase !== 'candles') drawClusters(ctx, b, geom, cc, basisFor);
-      /* A FILLED body cannot sit on top of the thing it summarises.
+      /* A full-width body cannot sit on top of the thing it summarises - but the answer is a
+       * NARROW body, not a hollow one.
        *
-       * With a cluster type on, the candle was drawn as a solid rectangle over the cells, so the
-       * footprint was only visible where the body was not - in the wicks. The chart looked like
-       * plain candles with a few stray marks beside them, which is exactly the "ours is poor"
-       * complaint: the data was being drawn and then painted over.
+       * First attempt swapped every filled candle type to Bordered Candle, which draws an outline.
+       * That was worse in the way that matters: a hollow rectangle over a grid of numbers still
+       * fences off the cells it covers, and it stops reading as a candle at all - which is exactly
+       * the "candles are hollow when I zoom in" report.
        *
-       * The reference tool draws an OUTLINE in cluster modes for this reason. So do we: the
-       * chosen mode is honoured whenever it does not fill, and swapped for its bordered
-       * equivalent when it does. Nothing is hidden and the candle still reads. */
-      if (phase !== 'clusters') drawCandle(ctx, b, geom, FILLS_BODY.has(cc.candleMode) ? { ...cc, candleMode: 'Bordered Candle' } : cc);
+       * Every footprint tool solves this the same way: keep the body solid and make it thin, so
+       * the columns either side of it stay clear. The chosen candle type still decides HOW it is
+       * drawn; only the width changes. */
+      if (phase !== 'clusters') drawCandle(ctx, b, geom, { ...cc, slimBody: true });
       if (phase !== 'candles') {
         drawPoc(ctx, b, geom, cc);
         drawVaLines(ctx, geom, cc);
