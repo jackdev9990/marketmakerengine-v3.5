@@ -78,6 +78,10 @@ export const CATALOGUE = [
     blurb: 'Relative strength, Wilder smoothing, 30/70 levels in its own pane.' },
   { group: 'Classic', name: 'MACD', path: 'macd.show', dialog: 'macd',
     blurb: 'Two-EMA momentum with signal line and histogram in its own pane.' },
+  { group: 'Classic', name: 'Bollinger Bands', path: 'bb.show', dialog: 'bb',
+    blurb: 'SMA basis with standard-deviation bands on the price pane.' },
+  { group: 'Classic', name: 'Stochastic', path: 'stoch.show', dialog: 'stoch',
+    blurb: '%K / %D over the range of recent bars, in its own pane.' },
 ];
 
 const GROUPS = [...new Set(CATALOGUE.map((c) => c.group))];

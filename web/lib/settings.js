@@ -634,6 +634,36 @@ export function defaults() {
         ma3Width: num('MA 3 width', 1.5, 1, 4, 0.5),
       },
     },
+    bb: {
+      title: 'Bollinger Bands',
+      fields: {
+        show: bool('Show Bollinger Bands', false),
+        length: num('Length', 20, 2, 200, 1),
+        mult: num('StdDev multiplier', 2, 0.5, 5, 0.1),
+        basisColor: color('Basis colour', '#d9a441'),
+        bandColor: color('Band colour', '#5aa9e6'),
+        fillOpacity: num('Fill opacity %', 8, 0, 40, 1,
+          'The tint between the bands. Zero leaves just the lines.'),
+        lineWidth: num('Line width', 1, 1, 4, 0.5),
+      },
+    },
+    stoch: {
+      title: 'Stochastic',
+      fields: {
+        show: bool('Show Stochastic pane', false),
+        height: num('Pane height', 80, 40, 300, 10),
+        kLen: num('%K length', 14, 2, 100, 1),
+        kSmooth: num('%K smoothing', 3, 1, 20, 1),
+        dLen: num('%D length', 3, 1, 20, 1),
+        kColor: color('%K colour', '#5aa9e6'),
+        dColor: color('%D colour', '#e08a4a'),
+        levelHigh: num('Upper level', 80, 50, 95, 1),
+        levelLow: num('Lower level', 20, 5, 50, 1),
+        fillZone: bool('Shade between levels', true),
+        lineWidth: num('Line width', 1.5, 1, 4, 0.5),
+        showLastValue: bool('Show last value', true),
+      },
+    },
     rsi: {
       title: 'RSI',
       fields: {

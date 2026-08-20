@@ -102,6 +102,63 @@ export function macdSeries(bars, fast, slow, signal) {
   return { macd, signal: sig, hist };
 }
 
+/** Bollinger Bands: an SMA basis with population-standard-deviation bands, which is the variant
+ * TradingView computes - sample stdev gives visibly wider bands and endless "your numbers are
+ * wrong" reports. */
+export function bollingerSeries(bars, len, mult) {
+  const v = closes(bars);
+  const basis = sma(v, len);
+  const upper = new Array(v.length).fill(null);
+  const lower = new Array(v.length).fill(null);
+  let sum = 0;
+  let sumSq = 0;
+  for (let i = 0; i < v.length; i++) {
+    sum += v[i];
+    sumSq += v[i] * v[i];
+    if (i >= len) {
+      sum -= v[i - len];
+      sumSq -= v[i - len] * v[i - len];
+    }
+    if (i >= len - 1 && basis[i] != null) {
+      const mean = sum / len;
+      const sd = Math.sqrt(Math.max(0, sumSq / len - mean * mean));
+      upper[i] = mean + mult * sd;
+      lower[i] = mean - mult * sd;
+    }
+  }
+  return { basis, upper, lower };
+}
+
+/** Stochastic %K / %D over the bars' own highs and lows - closes alone miss the point of it. */
+export function stochSeries(bars, kLen, kSmooth, dLen) {
+  const raw = new Array(bars.length).fill(null);
+  for (let i = kLen - 1; i < bars.length; i++) {
+    let hi = -Infinity;
+    let lo = Infinity;
+    for (let j = i - kLen + 1; j <= i; j++) {
+      if (bars[j].high > hi) hi = bars[j].high;
+      if (bars[j].low < lo) lo = bars[j].low;
+    }
+    raw[i] = hi === lo ? 50 : ((bars[i].close - lo) / (hi - lo)) * 100;
+  }
+  const smooth = (arr, n) => {
+    if (n <= 1) return arr;
+    const out = new Array(arr.length).fill(null);
+    for (let i = 0; i < arr.length; i++) {
+      let s = 0;
+      let c = 0;
+      for (let j = Math.max(0, i - n + 1); j <= i; j++) {
+        if (arr[j] != null) { s += arr[j]; c++; }
+      }
+      if (c === n) out[i] = s / c;
+    }
+    return out;
+  };
+  const k = smooth(raw, kSmooth);
+  const d = smooth(k, dLen);
+  return { k, d };
+}
+
 /* ------------------------------------------------------------------ panes */
 
 function line(ctx, series, geom, inner, lo, hi, color, width) {
@@ -154,6 +211,42 @@ export function drawRsi(ctx, pane, bars, geom, cfg, series) {
   ctx.setLineDash([]);
 
   line(ctx, series, geom, inner, 0, 100, cfg.lineColor, cfg.lineWidth);
+
+  ctx.fillStyle = PALETTE.inkFaint;
+  ctx.font = `9px ${PALETTE.mono}`;
+  ctx.textAlign = 'left';
+  ctx.fillText(String(cfg.levelHigh), geom.plotW - 18, yOf(cfg.levelHigh) - 2);
+  ctx.fillText(String(cfg.levelLow), geom.plotW - 18, yOf(cfg.levelLow) + 9);
+}
+
+export function drawStoch(ctx, pane, bars, geom, cfg, series) {
+  const last = series.k.length ? series.k[series.k.length - 1] : null;
+  paneFrame(ctx, pane, geom, `Stoch ${cfg.kLen} ${cfg.kSmooth} ${cfg.dLen}`,
+    cfg.showLastValue && last != null ? last.toFixed(1) : '');
+  const inner = { y: pane.y + 16, h: pane.h - 20 };
+  if (inner.h < 8) return;
+
+  // fixed 0..100, for the same reason RSI is: the levels ARE the scale
+  const yOf = (v) => inner.y + inner.h - (v / 100) * inner.h;
+  if (cfg.fillZone) {
+    ctx.globalAlpha = 0.07;
+    ctx.fillStyle = cfg.kColor;
+    ctx.fillRect(0, yOf(cfg.levelHigh), geom.plotW, yOf(cfg.levelLow) - yOf(cfg.levelHigh));
+    ctx.globalAlpha = 1;
+  }
+  ctx.strokeStyle = PALETTE.grid;
+  ctx.lineWidth = 1;
+  ctx.setLineDash([2, 3]);
+  ctx.beginPath();
+  for (const lv of [cfg.levelHigh, cfg.levelLow]) {
+    ctx.moveTo(0, Math.round(yOf(lv)) + 0.5);
+    ctx.lineTo(geom.plotW, Math.round(yOf(lv)) + 0.5);
+  }
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  line(ctx, series.d, geom, inner, 0, 100, cfg.dColor, cfg.lineWidth);
+  line(ctx, series.k, geom, inner, 0, 100, cfg.kColor, cfg.lineWidth);
 
   ctx.fillStyle = PALETTE.inkFaint;
   ctx.font = `9px ${PALETTE.mono}`;

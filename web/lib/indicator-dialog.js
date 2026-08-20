@@ -47,6 +47,36 @@ export const INDICATORS = {
     ],
   },
 
+  bb: {
+    title: 'Bollinger Bands',
+    tabs: [
+      { id: 'settings', label: 'Settings', rows: [
+        'bb.show',
+        { row: ['bb.length', 'bb.mult'], label: 'Length, StdDev' },
+        { row: ['bb.basisColor', 'bb.bandColor'], label: 'Basis, band colour' },
+        'bb.fillOpacity',
+        'bb.lineWidth',
+      ] },
+    ],
+  },
+
+  stoch: {
+    title: 'Stochastic',
+    tabs: [
+      { id: 'settings', label: 'Settings', rows: [
+        'stoch.show',
+        'stoch.height',
+        { row: ['stoch.kLen', 'stoch.kSmooth'], label: '%K length, smoothing' },
+        'stoch.dLen',
+        { row: ['stoch.kColor', 'stoch.dColor'], label: '%K, %D colour' },
+        { row: ['stoch.levelHigh', 'stoch.levelLow'], label: 'Levels' },
+        'stoch.fillZone',
+        'stoch.lineWidth',
+        'stoch.showLastValue',
+      ] },
+    ],
+  },
+
   rsi: {
     title: 'RSI - Relative Strength',
     tabs: [
