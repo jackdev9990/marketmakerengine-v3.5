@@ -4329,6 +4329,23 @@ const domKey = () => JSON.stringify([cfg('cprSettings.show'), cfg('cprSettings.p
 const rektKey = () => JSON.stringify([cfg('rekt.show'), S.venue, S.symbol]);
 
 const api = {
+  /* What a context-menu entry should SAY, given where the pointer landed. Returning null drops
+     the entry: an offer to remove zero drawings is worse than no offer. */
+  dynamicLabel(kind) {
+    if (kind === 'copyPrice') {
+      return Number.isFinite(S.menuAt) ? `Copy price ${full(S.menuAt, 1)}` : null;
+    }
+    if (kind === 'addAlert') {
+      const at = Number.isFinite(S.menuAt) ? S.menuAt : Replay.visible(S.bars).at(-1)?.close;
+      return Number.isFinite(at) ? `Add alert at ${full(at, 1)}…` : null;
+    }
+    if (kind === 'clearDrawings') {
+      const n = Tools.items().length;
+      return n ? `Remove ${n} drawing${n === 1 ? '' : 's'}` : null;
+    }
+    return '';
+  },
+
   get settings() { return S.settings; },
   replaceSettings(next) { S.settings = next; },
   apply() {
@@ -4383,6 +4400,13 @@ const api = {
       Replay.step(-1, S.bars.length);
     } else if (name === 'replaySpeed') {
       Replay.cycleSpeed(S.bars.length);
+    } else if (name === 'copyPrice') {
+      /* The price under the pointer, on the clipboard. Every charting tool has this and it is the
+         single most-used entry in the menu: a level you are about to type into an exchange. */
+      const at = Number.isFinite(S.menuAt) ? S.menuAt : Replay.visible(S.bars).at(-1)?.close;
+      if (Number.isFinite(at)) navigator.clipboard?.writeText(String(+at.toFixed(1))).catch(() => {});
+    } else if (name === 'clearDrawings') {
+      chromeApi.clearDrawings();
     } else if (name === 'addAlert') {
       const last = S.bars[S.bars.length - 1]?.close;
       const at = S.menuAt != null ? S.menuAt : last;

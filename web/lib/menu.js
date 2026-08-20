@@ -73,25 +73,39 @@ const el = (tag, cls, text) => {
  * draws them, because nothing checks back to confirm they happened.
  */
 
+/* The chart's right-click menu.
+ *
+ * Ordered the way the charting tool most people arrive from orders it, because a context menu is
+ * muscle memory - nobody reads one after the first week, they aim at where the entry was. So: the
+ * view verb first, then what you can TAKE from the point you clicked, then what you can PUT
+ * there, then the structural lists, then settings at the foot.
+ *
+ * The Exocharts half survives as the two submenus. Show is chart furniture and Data is where the
+ * bars came from - both are genuinely lists of many small things, which is what a submenu is for,
+ * and neither has an equivalent in the other tool.
+ *
+ * Entries carrying `dyn` are rewritten per open with the price under the pointer, because "Add
+ * alert at 72,514.1" is a different offer from "Add alert here": one of them tells you what will
+ * happen before you commit to it.
+ */
 const ROOT_MENU = [
-  { label: 'Chart Settings\u2026', dialog: 'chart' },
-  { label: 'TPO Settings\u2026', dialog: 'tpo' },
+  { label: 'Reset chart view', action: 'resetScale', accel: 'Alt R' },
   { sep: true },
-  { label: 'Reset This TPO', action: 'tpoResetThis', tone: 'act' },
-  { label: 'Reset All TPOs', action: 'tpoResetAll', tone: 'act' },
+  { label: 'Copy price', action: 'copyPrice', dyn: 'copyPrice' },
+  { sep: true },
+  { label: 'Add alert', action: 'addAlert', dyn: 'addAlert', tone: 'act' },
+  { label: 'Replay from here »', action: 'replayHere', tone: 'act' },
   { sep: true },
   { label: 'Show', sub: 'show' },
   /* The big searchable window, not a submenu. A forty-line hover submenu is the thing the
    * searchable window exists to replace. */
-  { label: 'Indicators\u2026', action: 'indicatorsMenu' },
-  { sep: true },
+  { label: 'Indicators…', action: 'indicatorsMenu' },
   { label: 'Data', sub: 'data' },
-  { label: 'Reset Chart Scale', action: 'resetScale' },
   { sep: true },
-  { label: 'Replay from here »', action: 'replayHere', tone: 'act' },
-  { label: 'Add alert here', action: 'addAlert', tone: 'act' },
+  { label: 'Object tree', action: 'objects', accel: '/' },
+  { label: 'Remove drawings', action: 'clearDrawings', dyn: 'clearDrawings', danger: true },
   { sep: true },
-  { label: 'Reload chart\u2026', action: 'reload' },
+  { label: 'Chart Settings…', dialog: 'chart' },
 ];
 
 /* Chart furniture: every entry is a boolean about what is drawn AROUND the data. */
@@ -222,11 +236,23 @@ export function showContextMenu(at, api) {
       const f = it.path ? field(it.path) : null;
       if (it.path && !f) continue; // a toggle with no value behind it is simply not offered
 
-      const row = el('div', 'ctx-item' + (it.tone ? ' ' + it.tone : '') + (it.sub ? ' has-sub' : ''));
+      /* An entry marked `dyn` is rewritten with what is actually under the pointer, and skipped
+         entirely when there is nothing for it to act on - "Remove 0 drawings" is an offer to do
+         nothing, which is worse than the entry being absent. */
+      let label = it.label;
+      if (it.dyn && api.dynamicLabel) {
+        const d = api.dynamicLabel(it.dyn);
+        if (d === null) continue;
+        if (d) label = d;
+      }
+
+      const row = el('div', 'ctx-item' + (it.tone ? ' ' + it.tone : '')
+        + (it.danger ? ' danger' : '') + (it.sub ? ' has-sub' : ''));
       row.innerHTML =
-        '<span class="tick">' + (f && f.value ? '\u2713' : '') + '</span>' +
-        '<span class="ctx-label">' + it.label + '</span>' +
-        (it.sub ? '<span class="ctx-arrow">\u203a</span>' : '');
+        '<span class="tick">' + (f && f.value ? '✓' : '') + '</span>' +
+        '<span class="ctx-label">' + label + '</span>' +
+        (it.accel ? '<span class="ctx-accel">' + it.accel + '</span>' : '') +
+        (it.sub ? '<span class="ctx-arrow">›</span>' : '');
 
       if (it.sub) {
         /* Submenus open on hover and close when the pointer reaches a sibling, not on a timer.
