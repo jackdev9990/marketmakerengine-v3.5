@@ -20,6 +20,7 @@ import { subscribeRekt, rektRecent, rektHistory, rektStatus, recordRekt } from '
 import { backfillRange, VENUES } from '../backfill/run.js';
 import { bigTradesForDay, CACHE_FLOOR_USD } from './bigtrades.js';
 import { handleFeedback } from './feedback.js';
+import { startLiqmap, liqmapCoins, liqmapFor, liqmapStatus } from '../liqmap/worker.js';
 import { cvdSeedBefore, warmCvdIndex } from '../store/cvdIndex.js';
 import { scheduleCatchUp } from '../backfill/catchup.js';
 import { scheduleOiCatchUp } from '../backfill/oiCatchUp.js';
@@ -561,6 +562,25 @@ const server = createServer((req, res) => {
       return json(200, { symbol, from, to, count: out.length, rekt: out });
     }
 
+    /* The Hyperliquid liquidation map.
+     *
+     * Served from the in-process cache the poller fills. It is a CACHE, so a miss is normal on a
+     * cold start rather than an error - the status route says how far the sweep has got, and the
+     * client can say "still filling" instead of "no data", which are very different claims. */
+    if (url.pathname === '/api/liqmap/coins') {
+      return json(200, { coins: liqmapCoins(), status: liqmapStatus() });
+    }
+    if (url.pathname === '/api/liqmap/status') {
+      return json(200, liqmapStatus());
+    }
+    if (url.pathname === '/api/liqmap') {
+      const coin = (url.searchParams.get('coin') ?? '').trim();
+      if (!coin) return json(400, { error: 'coin required' });
+      const map = liqmapFor(coin);
+      if (!map) return json(404, { error: 'no liquidation map for that coin yet', status: liqmapStatus() });
+      return json(200, map);
+    }
+
     if (url.pathname === '/api/bars') {
       const symbol = url.searchParams.get('symbol') ?? 'BTCUSD';
       const venue = url.searchParams.get('venue');
@@ -802,6 +822,14 @@ server.listen(PORT, () => {
   }
   for (const o of listOiSets()) {
     console.log(`  OI binance ${o.market}:${o.symbol}  ${o.days} days  ${o.first} -> ${o.last}`);
+  }
+
+  /* The liquidation-map sweep starts with the server. Opt out with LIQMAP=off - it is a few
+     requests a second against a public endpoint, which is nothing in production and is worth
+     silencing while working offline. */
+  if (process.env.LIQMAP !== 'off') {
+    startLiqmap();
+    console.log('  liqmap: sweeping Hyperliquid accounts (LIQMAP=off to disable)');
   }
   console.log('');
 });

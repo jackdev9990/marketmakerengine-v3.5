@@ -1,0 +1,109 @@
+/**
+ * Pure liquidation-distribution aggregation. No I/O - fed whale positions, it produces the
+ * per-coin price-bucketed liq map plus the largest individual liqs per side. Dependency-free so
+ * the arithmetic can be tested on its own.
+ *
+ * Longs liquidate BELOW mark (price falls into their liqPx); shorts liquidate ABOVE (price rises
+ * into it). So on the map, long clusters sit under the mark and short clusters over it.
+ *
+ * Ported from the HyperDiscipline liqmap service, which ran this against the same Hyperliquid
+ * endpoints. The maths is unchanged; only the plumbing around it is new.
+ */
+
+export interface WhalePosition {
+  address: string;
+  szi: number;      // signed size; > 0 long, < 0 short
+  liqPx: number;    // liquidation price (> 0)
+  notional: number; // |position value| in USD
+  leverage: number;
+}
+
+export interface LiqBucket {
+  price: number;
+  longNotional: number;
+  shortNotional: number;
+  count: number;
+}
+
+export interface TopLiq {
+  address: string;
+  liqPx: number;
+  notional: number;
+  leverage: number;
+  side: 'long' | 'short';
+}
+
+export interface LiqMap {
+  coin: string;
+  mark: number | null;
+  updatedAt: number;
+  whaleCount: number;
+  bucketSize: number;
+  buckets: LiqBucket[];
+  topLong: TopLiq[];
+  topShort: TopLiq[];
+}
+
+/** Round x to a "nice" step (1 / 2 / 2.5 / 5 x 10^k) so bucket prices read cleanly. */
+export function niceStep(x: number): number {
+  if (!Number.isFinite(x) || x <= 0) return 1;
+  const pow = Math.pow(10, Math.floor(Math.log10(x)));
+  const f = x / pow;
+  const nice = f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10;
+  return nice * pow;
+}
+
+/** Bucket width ~0.4% of mark, nice-rounded - about 25-50 buckets over a +/-10% band. */
+export function bucketSize(mark: number): number {
+  return niceStep(mark * 0.004);
+}
+
+export function aggregateCoin(
+  coin: string,
+  mark: number | null,
+  positions: WhalePosition[],
+  now: number,
+  topN = 200,
+): LiqMap {
+  const valid = positions.filter(
+    (p) =>
+      Number.isFinite(p.liqPx) && p.liqPx > 0 &&
+      Number.isFinite(p.notional) && p.notional > 0 &&
+      Number.isFinite(p.szi) && p.szi !== 0,
+  );
+
+  const size = mark && mark > 0 ? bucketSize(mark) : niceStep((valid[0]?.liqPx ?? 1) * 0.004);
+
+  const byBucket = new Map<number, LiqBucket>();
+  for (const p of valid) {
+    const bucket = Math.round(p.liqPx / size) * size;
+    let b = byBucket.get(bucket);
+    if (!b) {
+      b = { price: bucket, longNotional: 0, shortNotional: 0, count: 0 };
+      byBucket.set(bucket, b);
+    }
+    if (p.szi > 0) b.longNotional += p.notional;
+    else b.shortNotional += p.notional;
+    b.count += 1;
+  }
+  const buckets = [...byBucket.values()].sort((a, b) => a.price - b.price);
+
+  const top = (side: 'long' | 'short'): TopLiq[] =>
+    valid
+      .filter((p) => (side === 'long' ? p.szi > 0 : p.szi < 0))
+      .sort((a, b) => b.notional - a.notional)
+      .slice(0, topN)
+      .map((p) => ({ address: p.address, liqPx: p.liqPx, notional: p.notional, leverage: p.leverage, side }));
+
+  const whales = new Set(valid.map((p) => p.address));
+  return {
+    coin,
+    mark: mark ?? null,
+    updatedAt: now,
+    whaleCount: whales.size,
+    bucketSize: size,
+    buckets,
+    topLong: top('long'),
+    topShort: top('short'),
+  };
+}
