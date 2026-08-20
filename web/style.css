@@ -194,7 +194,17 @@ body {
 }
 body > .stage { flex: 1 1 auto; min-height: 0; }
 
-/* Chrome does not behave like text. Data does. */
+/* Chrome does not behave like text. Data does.
+ *
+ * The line is what the thing IS, not where it sits: a control, a label on a control, or a menu row
+ * is furniture, and dragging across a toolbar to leave "Indicators FRVP Alert" highlighted is the
+ * clearest possible tell that a desktop-looking app is a web page. Anything that is a VALUE - a
+ * price, a symbol, a size, a field's contents, a ticket someone typed - stays selectable, because
+ * the whole reason it is on screen is to be taken somewhere else.
+ *
+ * Audited surface by surface. The additions below were all chrome that predated this rule or
+ * arrived after it: the tooltips, the settings search suggestions, the indicator rows, the phone
+ * action bar, the blank-tab view buttons and the drawing palette. */
 .tabs,
 .bar,
 .rail,
@@ -204,14 +214,36 @@ body > .stage { flex: 1 1 auto; min-height: 0; }
 .set-tabs,
 .set-nav,
 .set-crumb,
-.ctxmenu {
+.ctxmenu,
+.railtip,
+.set-ac,
+.im-row,
+.im-side,
+.mobilebar,
+.newtab-view,
+.newtab-back,
+.drawbar,
+.th-root,
+.al-label,
+.al-help,
+.wl-head {
   user-select: none;
   -webkit-user-select: none;
   cursor: default;
 }
+/* And the values, explicitly, because several of these sit INSIDE a container marked above. */
 .tape-rows,
 .set-page,
-.symlist { user-select: text; }
+.symlist,
+.wl-row,
+.set-info,
+.al-input,
+.fld-input,
+.sb b,
+.stat b { user-select: text; }
+
+/* The chart itself is a canvas: nothing on it can be selected at any setting, which is why the
+   right-click menu carries Copy price. That entry is the selection affordance for the plot. */
 
 /* Every figure lines up in its column - through TABULAR FIGURES in the UI face, not by switching
    to a fixed-width one. A monospace price list reads as a code listing; a tabular sans reads as a
