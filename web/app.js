@@ -1184,6 +1184,37 @@ function legendHeadLines() {
   const b = (S.hover != null ? vis[S.hover] : null) || vis.at(-1);
   if (!b) return [];
 
+  /* CVD read the same way the CVD PANE reads it.
+   *
+   * The legend printed bar.cvdClose raw, which is the running sum from the start of the local
+   * archive - about -36 billion on BTCUSD. The pane rebases that according to dbars.cvdType, and
+   * the default is Visible range, so the two readouts disagreed by five orders of magnitude while
+   * claiming the same name. An absolute CVD level is an arbitrary anchor anyway; only differences
+   * mean anything, which is exactly why the pane rebases and why the legend has to agree.
+   *
+   * Same three modes, same arithmetic, one bar deep. */
+  const cvdAt = (bar) => {
+    const type = cfg('dbars.cvdType');
+    if (type === 'Full data') return bar.cvdClose;
+    const idx = vis.indexOf(bar);
+    if (idx < 0) return bar.cvdClose;
+    let from = 0;
+    if (type === 'Visible range') {
+      const view = vis.length ? slice(S.vp, vis) : null;
+      from = view ? view.from : 0;
+    } else {
+      /* Session: back to the first bar of this bar's session day. */
+      const off = sessionOffsetMs();
+      const day = Math.floor((bar.timeStart - off) / 86_400_000);
+      from = idx;
+      while (from > 0 && Math.floor((vis[from - 1].timeStart - off) / 86_400_000) === day) from--;
+    }
+    let run = 0;
+    for (let i = Math.max(0, from); i <= idx; i++) run += vis[i].delta || 0;
+    return run;
+  };
+  const cvd = cvdAt(b);
+
   const F = PALETTE.inkFaint;
   const I = PALETTE.ink;
   const chg = b.close - b.open;
@@ -1224,7 +1255,7 @@ function legendHeadLines() {
     );
   }
   flow.push(
-    { s: 'CVD', c: F, pri: 1 }, { s: n(b.cvdClose), c: sgn(b.cvdClose), pri: 1 },
+    { s: 'CVD', c: F, pri: 1 }, { s: n(cvd), c: sgn(cvd), pri: 1 },
     { s: 'POC', c: F, pri: 3 }, { s: full(b.poc, 1), c: I, pri: 3 },
     { s: 'T', c: F, pri: 3 }, { s: full(b.trades), c: I, pri: 3 },
     { s: `${TF.full(tz(), b.timeStart)} ${tzLabel()}`, c: F, pri: 3 },
