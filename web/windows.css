@@ -1160,3 +1160,55 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
 .fb-done-sub { font-size: var(--t-sm); color: var(--ink-dim); line-height: 1.5; }
 .btn:disabled, .btn.primary:disabled { opacity: .45; cursor: not-allowed; }
 .btn.primary:disabled:hover { background: #d8d8dc; border-color: #d8d8dc; }
+
+/* ------------------------------------------- settings: search and the changed view
+
+   Eight hundred and seventy-five settings. At eighty you browse a tree; at this size finding one
+   control means knowing which of sixty pages its author filed it under, and no amount of grouping
+   fixes that. These two views answer the two questions a settings window is actually asked -
+   "where is the thing that does X", and "what have I changed". */
+
+.set-search {
+  flex: 0 0 auto;
+  align-self: center;
+  width: 180px;
+  height: 22px;
+  margin: 0 0 0 6px;
+  padding: 0 8px;
+  border: 1px solid var(--line-2);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--ink);
+  font: var(--t-sm) var(--ui);
+}
+.set-search:hover { border-color: #4d4d57; }
+.set-search:focus { outline: none; border-color: var(--focus); }
+
+/* The Changed filter sits with the tabs because it IS a view of the same thing, not a control. */
+.set-filter { flex: 0 0 auto; }
+
+.set-results { padding-top: 2px; }
+
+/* A result names itself and then says where it lives. Without the address a result teaches
+   nothing: found once, and still unfindable next time without searching again. */
+.set-rlabel { display: block; }
+.set-where {
+  display: block;
+  margin-top: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-faint);
+  font: var(--t-xs) var(--ui);
+  text-align: left;
+  cursor: pointer;
+}
+.set-where:hover { color: var(--accent, var(--ink)); text-decoration: underline; }
+
+/* On a phone the search box takes the width it needs and the tab strip scrolls past it. */
+[data-mobile] .set-search { width: 132px; }
+
+/* A setting that works but has no page. Dimmed rather than hidden: it is reachable from search,
+   which is better than invisible, and saying so is better than a jump button that goes nowhere. */
+.set-orphan { color: var(--ink-faint); font-style: italic; cursor: default; }
+.set-orphan:hover { color: var(--ink-faint); text-decoration: none; }

@@ -103,6 +103,121 @@ function buildControl(path, S, commit) {
   return { input, field };
 }
 
+
+/* ------------------------------------------------------- search across every page
+
+ * TradingView has about eighty chart settings and this has eight hundred and seventy-five,
+ * because it is matching a tool that is settings-maximal. At eighty you browse; at eight hundred
+ * you cannot, and no amount of grouping fixes that - the problem is not that the tree is badly
+ * shaped, it is that finding one control means knowing which of sixty pages its author filed it
+ * under. Search is the answer scale asks for, and it is exactly why the reference does not need
+ * one and this does.
+ *
+ * Two views, because there are two questions people actually ask of a settings window:
+ * "where is the thing that does X" - which is search - and "what have I changed" - which is
+ * everything differing from its default, and which is otherwise unanswerable at this size.
+ */
+
+/**
+ * Every field in the TREE, with the page it lives on where it has one.
+ *
+ * Indexing the layout alone missed a hundred and eighteen settings - fourteen on Net Longs,
+ * fourteen on Net Shorts, eight on the big trades pane - which exist, are read by the renderer,
+ * and appear on no page anywhere. They were unreachable through the settings window entirely, and
+ * a search that indexed only what was already reachable would have been the one tool that could
+ * have found them, quietly declining to.
+ *
+ * So the tree is the source and the layout is an annotation on it. A field with no page still
+ * turns up in search, labelled with its group, and can be changed there - which is strictly better
+ * than being invisible, and does not pretend the layout gap has been fixed.
+ */
+function buildIndex(S) {
+  const where = new Map();       // path -> { tab, page, tabId, pageId, label }
+  for (const tab of TABS) {
+    for (const page of PAGES[tab.id] || []) {
+      for (const spec of page.rows || []) {
+        if (!spec || spec.note || spec.head || spec.info || spec.infoSource || spec.button) continue;
+        const paths = spec.row ? spec.row : [typeof spec === 'string' ? spec : spec.path];
+        for (const path of paths) {
+          if (typeof path !== 'string' || where.has(path)) continue;
+          where.set(path, {
+            tab: tab.label,
+            page: page.label,
+            tabId: tab.id,
+            pageId: page.id,
+            label: (typeof spec === 'object' && spec.label) || null,
+          });
+        }
+      }
+    }
+  }
+
+  const out = [];
+  for (const [g, group] of Object.entries(S)) {
+    for (const [k, field] of Object.entries(group.fields || {})) {
+      const path = `${g}.${k}`;
+      const w = where.get(path);
+      out.push({
+        path,
+        field,
+        label: (w && w.label) || field.label || k,
+        tab: w ? w.tab : 'Not on a page',
+        page: w ? w.page : (group.title || g),
+        tabId: w ? w.tabId : null,
+        pageId: w ? w.pageId : null,
+      });
+    }
+  }
+  return out;
+}
+
+/** Does this field still hold what it shipped with? */
+function isDefault(path, field, base) {
+  const [g, k] = path.split('.');
+  const d = base[g] && base[g].fields[k];
+  if (!d) return true;
+  return JSON.stringify(d.value) === JSON.stringify(field.value);
+}
+
+/** The flat results list that replaces the nav and page when searching or filtering. */
+function renderFlat(items, S, commit, onJump) {
+  const body = el('div', 'set-page set-results');
+  if (!items.length) {
+    body.appendChild(el('div', 'muted pad', 'nothing matches'));
+    return body;
+  }
+  for (const it of items.slice(0, 220)) {
+    const built = buildControl(it.path, S, commit);
+    if (!built) continue;
+    const row = el('div', 'fld' + (built.field.disabled ? ' fld-disabled' : ''));
+    const label = el('label', 'fld-label');
+    label.appendChild(el('span', 'set-rlabel', it.label));
+    /* WHERE it lives, and clickable. A result with no address teaches nothing: found once, and
+       still unfindable the next time without searching again. */
+    if (it.tabId) {
+      const where = el('button', 'set-where', `${it.tab} › ${it.page}`);
+      where.type = 'button';
+      where.title = 'Go to this page';
+      where.addEventListener('click', () => onJump(it.tabId, it.pageId));
+      label.appendChild(where);
+    } else {
+      /* No page owns this one. Editable here, and honest about it, rather than offering a button
+         that goes nowhere. */
+      const orphan = el('span', 'set-where set-orphan', `${it.page} · not on any page`);
+      orphan.title = 'This setting works but has no home in the settings tree yet';
+      label.appendChild(orphan);
+    }
+    row.appendChild(label);
+    row.appendChild(built.input);
+    if (built.field.help) row.appendChild(el('div', 'fld-help', built.field.help));
+    body.appendChild(row);
+  }
+  if (items.length > 220) {
+    body.appendChild(el('div', 'muted pad', `${items.length - 220} more - narrow the search`));
+  }
+  return body;
+}
+
 export function renderPage(page, S, commit, ctx, onAction) {
   const body = el('div', 'set-page');
 
@@ -186,7 +301,7 @@ export function openSettingsDialog(groupKey, api) {
   paint(api);
 }
 
-function paint(api) {
+function paint(api, opts = {}) {
   const S = api.settings;
 
   const pages = PAGES[state.tab] || [];
@@ -218,19 +333,48 @@ function paint(api) {
     }
   };
 
+  const searching = !!((state.query || '').trim()) || !!state.changedOnly;
+
   const root = el('div', 'set-root');
 
   /* --- top tab strip --- */
   const tabs = el('div', 'set-tabs');
   for (const t of TABS) {
-    const b = el('button', 'set-tab' + (t.id === state.tab ? ' on' : ''), t.label);
+    const b = el('button', 'set-tab' + (t.id === state.tab && !searching ? ' on' : ''), t.label);
     b.addEventListener('click', () => {
+      state.query = '';
+      state.changedOnly = false;
       state.tab = t.id;
       state.page = (PAGES[t.id] && PAGES[t.id][0] && PAGES[t.id][0].id) || null;
       paint(api);
     });
     tabs.appendChild(b);
   }
+
+  tabs.appendChild(el('span', 'spacer'));
+
+  /* Filter by what has been CHANGED. The other question a settings window is asked, and the one
+     that is unanswerable at this size without help: eight hundred controls, and no way to see
+     which dozen are not the shipped default. */
+  const onlyChanged = el('button', 'set-tab set-filter' + (state.changedOnly ? ' on' : ''), 'Changed');
+  onlyChanged.title = 'Show only settings that differ from their default';
+  onlyChanged.addEventListener('click', () => {
+    state.changedOnly = !state.changedOnly;
+    if (state.changedOnly) state.query = '';
+    paint(api);
+  });
+  tabs.appendChild(onlyChanged);
+
+  const search = el('input', 'set-search');
+  search.type = 'search';
+  search.placeholder = 'Search all settings';
+  search.value = state.query || '';
+  search.addEventListener('input', () => {
+    state.query = search.value;
+    if (state.query) state.changedOnly = false;
+    paint(api, { keepFocus: true });
+  });
+  tabs.appendChild(search);
 
   /* --- left nav tree --- */
   const nav = el('div', 'set-nav');
@@ -253,7 +397,37 @@ function paint(api) {
   pane.appendChild(page ? renderPage(page, S, commit, api, onAction) : el('div', 'muted pad', 'no pages'));
 
   const split = el('div', 'set-split');
-  split.append(nav, pane);
+  if (searching) {
+    const index = buildIndex(S);
+    const base = defaults();
+    const needle = (state.query || '').trim().toLowerCase();
+    const items = index.filter((it) => {
+      if (state.changedOnly && isDefault(it.path, it.field, base)) return false;
+      if (!needle) return true;
+      /* The PATH is searchable as well as the label, because half of what anyone knows about a
+         setting is the word the chart uses for it - "npoc", "vwap2", "tpoVa" - and those appear
+         in the path long before they appear in prose. */
+      /* "colour" and "color" are the same word and this tree uses both, so typing either finds
+         neither half. Normalised on both sides rather than by rewriting ninety labels. */
+      const hay = `${it.label} ${it.path} ${it.tab} ${it.page}`.toLowerCase().replace(/colour/g, 'color');
+      return hay.includes(needle.replace(/colour/g, 'color'));
+    });
+    const head = el('div', 'set-crumb');
+    head.innerHTML = state.changedOnly
+      ? `<b>Changed</b><i>›</i><span>${items.length} setting${items.length === 1 ? '' : 's'} differ from their default</span>`
+      : `<b>Search</b><i>›</i><span>${items.length} match${items.length === 1 ? '' : 'es'}</span>`;
+    const flat = el('div', 'set-pane');
+    flat.append(head, renderFlat(items, S, commit, (tabId, pageId) => {
+      state.query = '';
+      state.changedOnly = false;
+      state.tab = tabId;
+      state.page = pageId;
+      paint(api);
+    }));
+    split.append(flat);
+  } else {
+    split.append(nav, pane);
+  }
   root.append(tabs, split);
 
   /* --- footer --- */
@@ -292,4 +466,19 @@ function paint(api) {
     w: 860,
     h: 600,
   });
+
+  /* Put the caret back in the search box.
+   *
+   * Every keystroke repaints the whole dialog, which replaces the input the keystroke came from -
+   * so without this the field loses focus after one character and search is unusable. Restoring
+   * the selection as well as the focus matters: focus alone would drop the caret at position zero
+   * and the next character would land at the front of the word. */
+  if (opts.keepFocus) {
+    const box = root.querySelector('.set-search');
+    if (box) {
+      const at = (state.query || '').length;
+      box.focus();
+      try { box.setSelectionRange(at, at); } catch { /* type=search may refuse; focus is enough */ }
+    }
+  }
 }
