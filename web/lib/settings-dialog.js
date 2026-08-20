@@ -19,6 +19,14 @@ import { openWindow, closeWindow } from './window.js';
 
 const WIN_ID = 'settings';
 
+/* Every control gets a stable id so its label can point at it.
+ *
+ * The labels were built as <label> siblings of their control, with no `for` and no wrapping - so
+ * clicking the word "Show POC" did nothing, in a tree of eight hundred rows where the checkbox is
+ * a 16px target and the label beside it is two hundred pixels wide. A label that does not activate
+ * its input is the single most common form defect there is. */
+let fieldSeq = 0;
+
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
   if (cls) n.className = cls;
@@ -96,6 +104,12 @@ function buildControl(path, S, commit) {
 
   if (!input) return null;
   input.classList.add('fld-input');
+  /* A stable id so the row's label can point at it. Only for the controls a label can actually
+     activate - a colour field is a composite of several elements and `for` would target the
+     wrapper, which does nothing. */
+  if (!input.id && (field.kind === 'bool' || field.kind === 'num' || field.kind === 'pick')) {
+    input.id = `fld-${g}-${k}-${++fieldSeq}`;
+  }
   if (field.disabled) {
     input.disabled = true;
     input.title = typeof field.disabled === 'string' ? field.disabled : 'Not available yet';
@@ -365,6 +379,7 @@ function renderFlat(items, S, commit, onJump) {
     const row = el('div', 'fld' + (built.field.disabled ? ' fld-disabled' : ''));
     row.dataset.path = it.path;
     const label = el('label', 'fld-label');
+    if (built.input.id) label.htmlFor = built.input.id;
     label.appendChild(el('span', 'set-rlabel', it.label));
     /* WHERE it lives, and clickable. A result with no address teaches nothing: found once, and
        still unfindable the next time without searching again. */
@@ -452,9 +467,12 @@ export function renderPage(page, S, commit, ctx, onAction) {
     }
     const row = el('div', 'fld' + (built.field.disabled ? ' fld-disabled' : ''));
     row.dataset.path = path;
-    row.appendChild(
-      el('label', 'fld-label', (typeof spec === 'object' && spec.label) || built.field.label),
-    );
+    const rowLabel = el('label', 'fld-label', (typeof spec === 'object' && spec.label) || built.field.label);
+    /* Clicking the word activates the control, as a form label has since forms existed. In a tree
+       of eight hundred rows where the checkbox is a 16px target and the label beside it is two
+       hundred pixels wide, this is not a nicety. */
+    if (built.input.id) rowLabel.htmlFor = built.input.id;
+    row.appendChild(rowLabel);
     row.appendChild(built.input);
     if (built.field.help) row.appendChild(el('div', 'fld-help', built.field.help));
     body.appendChild(row);

@@ -2997,7 +2997,8 @@ const chromeApi = {
   setTool(id) {
     /* Choosing the plain cursor means "done drawing", so the palette goes with it. Leaving it up
        after that is a panel covering the chart for a mode nobody is in. */
-    if (id === 'cursor') document.documentElement.removeAttribute('data-tools');
+    /* Choosing the plain cursor means "done drawing", so the phone's rail closes with it. */
+    if (id === 'cursor') document.body.classList.remove('show-rail');
     Tools.setActive(id);
     paintChrome();
     schedule();
@@ -3084,8 +3085,6 @@ function renderNavStrip() {
 function paintChrome() {
   /* The pencil reflects whether the palette is up. It can be closed by picking the cursor as well
      as by pressing the pencil, so the button cannot own that state - it has to read it. */
-  const drawBtn = $('drawBtn');
-  if (drawBtn) drawBtn.classList.toggle('on', document.documentElement.hasAttribute('data-tools'));
   renderToggles($('toggles'), chromeApi);
   renderNavStrip();
   renderRail($('rail'), chromeApi);
@@ -4998,23 +4997,12 @@ if ($('moreBtn')) {
   });
 }
 
-/* Summon and dismiss the drawing palette.
+/* The header pencil is gone.
  *
- * The same button both ways, and it reports its state, because a control that only opens leaves
- * the palette covering the chart with no obvious way back - and on a phone there is no Escape key
- * to fall back on. Choosing the cursor tool closes it too: picking "no tool" is the clearest
- * possible statement that you are finished drawing. */
-if ($('drawBtn')) {
-  const root = document.documentElement;
-  $('drawBtn').addEventListener('click', () => {
-    const open = root.hasAttribute('data-tools');
-    if (open) root.removeAttribute('data-tools');
-    else root.setAttribute('data-tools', '1');
-    $('drawBtn').classList.toggle('on', !open);
-    chrome();
-    schedule();
-  });
-}
+ * It was phone-only and toggled `data-tools` on <html> - an attribute no stylesheet has ever read.
+ * The phone rail is opened by `body.show-rail`, which mobile.css does read and which the thumb
+ * bar's own pencil already toggles. So the header button was a second pencil that did nothing,
+ * next to a first one that worked. */
 
 if ($('frvpBtn')) {
   $('frvpBtn').addEventListener('click', () => {

@@ -39,7 +39,14 @@
   #textBtn,
   #indicatorsBtn,
   #settingsBtn,
-  #replayBtn,
+  /* replayTopBtn and alertBtn, not replayBtn: the toolbar was restructured and this still named
+     an id that no longer exists, so Alert and Replay stayed on a 390pt strip that has no room for
+     them. Both have doors in the hub behind the ellipsis. */
+  #replayTopBtn,
+  #alertBtn,
+  #undoBtn,
+  #redoBtn,
+  #snapBtn,
   #dateInput,
   #nowBtn,
   #themeBtn,
@@ -317,7 +324,9 @@
   }
   .im-row:last-child { border-bottom: 0; }
   .im-name { font-size: 16px; font-weight: 600; }
-  .im-note { font-size: 13px; }
+  /* .im-abbrev, not .im-note: the class was renamed and this rule kept targeting the old name,
+     so the abbreviation column stayed at its desktop size on a phone. */
+  .im-abbrev { font-size: 13px; }
   .im-gear { opacity: 1; width: 36px; height: 36px; border-radius: 18px; background: var(--panel-2); }
 
   /* ------------------------------------------------ settings rows on phone */
