@@ -4515,6 +4515,7 @@ function instrumentFetch(v, pair, row) {
 /** The new-tab page: view choice, then the instrument picker fills THIS tab. */
 function openNewTabPage() {
   showNewTab({
+    onClose: () => { hideNewTab(); chromeApi.action('closeTab'); },
     onInstrument: async () => {
       if (!S.pairs.length) await loadCatalogue();
       openInstrumentPicker(S.pairs, null, {

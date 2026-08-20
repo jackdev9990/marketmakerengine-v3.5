@@ -21,17 +21,37 @@ const el = (tag, cls, text) => {
 let host = null;
 
 /**
- * @param {object} handlers { onInstrument(): opens the picker, onBack(): close this tab }
+ * @param {object} handlers { onInstrument(): opens the picker, onClose(): close this tab }
  */
 export function showNewTab(handlers) {
   hideNewTab();
   host = el('div', 'newtab');
-  /* Cover from the top of the STAGE, measured, not assumed. The stylesheet's 96px default was
-     written for one toolbar height; with the tab strip visible the stage starts lower and a
-     10px band of the tool rail peeked out above the blank page - a sliver of chart chrome on a
-     page whose whole point is that there is no chart yet. */
+
+  /* It covers the STAGE, and only the stage.
+   *
+   * It used to be pinned `inset: top 0 0 0` - measured at the top, and glued to the bottom of the
+   * window. That was right while the tab strip was above the chart. The strip is at the foot now,
+   * so the blank page was laid straight over it: the tabs were still there, still live, and
+   * unclickable behind an opaque sheet, with no way back to the chart you came from.
+   *
+   * Measuring both edges means the page can never cover a control again, whatever moves next. */
   const stage = document.querySelector('.stage');
-  if (stage) host.style.top = Math.max(0, Math.round(stage.getBoundingClientRect().top)) + 'px';
+  if (stage) {
+    const r = stage.getBoundingClientRect();
+    host.style.top = `${Math.max(0, Math.round(r.top))}px`;
+    host.style.bottom = `${Math.max(0, Math.round(innerHeight - r.bottom))}px`;
+  }
+
+  /* A way out, on the first step as well as the second. Step one offered four view types and no
+     cancel, so a tab opened by a mis-click could only be left by choosing something. */
+  const close = el('button', 'newtab-close');
+  close.type = 'button';
+  close.title = 'Close this tab';
+  close.setAttribute('aria-label', 'Close this tab');
+  close.textContent = '✕';
+  close.addEventListener('click', () => { if (handlers.onClose) handlers.onClose(); });
+  host.appendChild(close);
+
   step1(handlers);
   document.body.appendChild(host);
 }
@@ -45,8 +65,13 @@ export function hideNewTab() {
 
 export const newTabVisible = () => !!host;
 
+/** Empty the page WITHOUT removing the close button, which lives outside the step flow. */
+function clearSteps() {
+  for (const n of [...host.children]) if (!n.classList.contains('newtab-close')) n.remove();
+}
+
 function step1(handlers) {
-  host.innerHTML = '';
+  clearSteps();
   const views = [
     { label: 'CHART', live: true },
     { label: 'TPO Flow', live: false, why: 'not built yet' },
@@ -67,7 +92,7 @@ function step1(handlers) {
 }
 
 function step2(handlers) {
-  host.innerHTML = '';
+  clearSteps();
   host.appendChild(el('div', 'newtab-hint', '^ Please select Instrument…'));
   const pick = el('button', 'newtab-view', 'Instrument…');
   pick.addEventListener('click', () => handlers.onInstrument());
