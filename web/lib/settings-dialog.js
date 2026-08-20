@@ -363,6 +363,7 @@ function renderFlat(items, S, commit, onJump) {
     const built = buildControl(it.path, S, commit);
     if (!built) continue;
     const row = el('div', 'fld' + (built.field.disabled ? ' fld-disabled' : ''));
+    row.dataset.path = it.path;
     const label = el('label', 'fld-label');
     label.appendChild(el('span', 'set-rlabel', it.label));
     /* WHERE it lives, and clickable. A result with no address teaches nothing: found once, and
@@ -450,6 +451,7 @@ export function renderPage(page, S, commit, ctx, onAction) {
       continue;
     }
     const row = el('div', 'fld' + (built.field.disabled ? ' fld-disabled' : ''));
+    row.dataset.path = path;
     row.appendChild(
       el('label', 'fld-label', (typeof spec === 'object' && spec.label) || built.field.label),
     );
@@ -509,6 +511,10 @@ function paint(api, opts = {}) {
   const searching = !!((state.query || '').trim()) || !!state.changedOnly;
 
   const root = el('div', 'set-root');
+  /* The dropdown lands on the row it jumped to, which means it has to find that row in the tree
+     this paint is about to build - so the root goes back on the api rather than being looked up
+     from the document, where two open settings windows would both answer. */
+  api.root = root;
 
   /* --- top tab strip --- */
   const tabs = el('div', 'set-tabs');
@@ -538,16 +544,135 @@ function paint(api, opts = {}) {
   });
   tabs.appendChild(onlyChanged);
 
+  /* The search is a SUGGESTION LIST, not a filter over the page behind it.
+   *
+   * It used to repaint the whole dialog on every keystroke into a flat results page - eight
+   * hundred rows of live controls rebuilt per character, which is both slow and the wrong shape:
+   * what anyone typing into a settings search wants is to GO somewhere, and a page of results is
+   * a second thing to read before they can. A dropdown answers directly, and because it is the
+   * only thing that re-renders it can do so on every keystroke without the window flickering.
+   *
+   * Enter with a row highlighted jumps to it. Enter with nothing highlighted still commits to the
+   * full results page, which is the right fallback for "show me everything about colour". */
+  const wrap = el('div', 'set-searchwrap');
   const search = el('input', 'set-search');
   search.type = 'search';
   search.placeholder = 'Search all settings';
   search.value = state.query || '';
-  search.addEventListener('input', () => {
-    state.query = search.value;
-    if (state.query) state.changedOnly = false;
-    paint(api, { keepFocus: true });
+  const ac = el('div', 'set-ac');
+  ac.hidden = true;
+  wrap.append(search, ac);
+  tabs.appendChild(wrap);
+
+  let acItems = [];
+  let acSel = -1;
+
+  const closeAc = () => { ac.hidden = true; acItems = []; acSel = -1; };
+
+  const jumpTo = (it) => {
+    closeAc();
+    state.query = '';
+    state.changedOnly = false;
+    if (it.tabId) {
+      state.tab = it.tabId;
+      state.page = it.pageId;
+    }
+    paint(api);
+    /* Land ON the setting, not merely on its page. A page can hold forty controls and "it is
+       somewhere below" is most of the problem the search exists to solve. */
+    requestAnimationFrame(() => {
+      const row = api.root && api.root.querySelector(`[data-path="${it.path}"]`);
+      if (row) {
+        row.scrollIntoView({ block: 'center' });
+        row.classList.add('fld-found');
+        setTimeout(() => row.classList.remove('fld-found'), 1400);
+      }
+    });
+  };
+
+  const paintAc = () => {
+    const q = search.value.trim();
+    if (!q) return closeAc();
+    const tokens = norm(q).split(/\s+/).filter(Boolean);
+    acItems = buildIndex(S)
+      .map((it) => ({ it, s: score(it, haystack(it), tokens) }))
+      .filter((r) => r.s > 0)
+      .sort((a, b) => b.s - a.s)
+      .slice(0, 9)
+      .map((r) => r.it);
+    ac.innerHTML = '';
+    if (!acItems.length) {
+      ac.appendChild(el('div', 'set-ac-empty', `nothing matches "${q}"`));
+      place();
+      ac.hidden = false;
+      return;
+    }
+    acSel = 0;
+    acItems.forEach((it, i) => {
+      const row = el('button', 'set-ac-row' + (i === acSel ? ' on' : ''));
+      row.type = 'button';
+      const name = el('span', 'set-ac-label');
+      /* The matched run is marked so the eye can confirm WHY a row is here - which matters most
+         for the rows found by acronym or synonym, where the letters typed do not appear at all. */
+      const label = it.label;
+      const at = norm(label).indexOf(tokens[0]);
+      if (at >= 0) {
+        name.append(label.slice(0, at));
+        name.appendChild(el('b', null, label.slice(at, at + tokens[0].length)));
+        name.append(label.slice(at + tokens[0].length));
+      } else {
+        name.textContent = label;
+      }
+      row.appendChild(name);
+      row.appendChild(el('span', 'set-ac-where', it.tabId ? `${it.tab} › ${it.page}` : it.page));
+      row.addEventListener('mouseenter', () => {
+        acSel = i;
+        for (const r of ac.children) r.classList.remove('on');
+        row.classList.add('on');
+      });
+      row.addEventListener('mousedown', (e) => { e.preventDefault(); jumpTo(it); });
+      ac.appendChild(row);
+    });
+    place();
+    ac.hidden = false;
+  };
+
+  /* Positioned in VIEWPORT coordinates, not inside the tab strip.
+   *
+   * The strip is a horizontal scroll container, and a scroll container clips its children on both
+   * axes - an absolutely positioned dropdown inside it is cut off at the strip's own height, which
+   * is twenty-nine pixels. Fixed escapes that, and nothing above it carries a transform, which is
+   * the one thing that would break the escape. */
+  function place() {
+    const r = search.getBoundingClientRect();
+    ac.style.left = `${Math.max(8, Math.min(r.left, innerWidth - 420))}px`;
+    ac.style.top = `${r.bottom + 6}px`;
+    ac.style.minWidth = `${Math.max(360, r.width)}px`;
+  }
+
+  search.addEventListener('input', paintAc);
+  search.addEventListener('focus', paintAc);
+  search.addEventListener('blur', () => setTimeout(closeAc, 120));
+  search.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !ac.hidden) { e.stopPropagation(); return closeAc(); }
+    if (ac.hidden || !acItems.length) {
+      if (e.key === 'Enter') {
+        state.query = search.value;
+        state.changedOnly = false;
+        paint(api, { keepFocus: true });
+      }
+      return;
+    }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      acSel = (acSel + (e.key === 'ArrowDown' ? 1 : acItems.length - 1)) % acItems.length;
+      [...ac.children].forEach((r, i) => r.classList.toggle('on', i === acSel));
+      ac.children[acSel]?.scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (acItems[acSel]) jumpTo(acItems[acSel]);
+    }
   });
-  tabs.appendChild(search);
 
   /* --- left nav tree --- */
   const nav = el('div', 'set-nav');
