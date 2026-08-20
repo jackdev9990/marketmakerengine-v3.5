@@ -434,6 +434,24 @@ export function defaults() {
       },
     },
 
+    /* Alerts get a settings group of their own, like every other thing the chart draws. They had
+       none: the line was hard-coded amber and always full width, so the one overlay that exists to
+       be noticed was the one that could not be adjusted when it got in the way. */
+    alerts: {
+      title: 'Alerts',
+      fields: {
+        mode: pick('Alert style', 'Line', ['Line', 'Marker only'],
+          'A line states the level across the plot. A marker is a triangle at the price axis, for '
+          + 'when the chart already carries enough horizontal rules.'),
+        color: color('Alert colour', '#d0a05a'),
+        width: num('Line width', 1, 1, 5, 1),
+        dash: pick('Line style', 'Solid', ['Solid', 'Dashed', 'Dotted']),
+        showLabel: bool('Show price label', true),
+        sound: bool('Play a sound when one fires', true),
+        browserNotify: bool('Desktop notification when one fires', true),
+      },
+    },
+
     markers: {
       title: 'Auto-Markers',
       fields: {

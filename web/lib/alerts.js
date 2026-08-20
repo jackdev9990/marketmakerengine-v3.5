@@ -141,9 +141,15 @@ function notify(a, symbol) {
  * nothing when no alerts exist.
  * @returns {number} how many fired
  */
-export function check(lastClose, prevClose) {
+/**
+ * @param {object} [prefs] { sound, browser } - the global switches from the settings tree.
+ *   Each alert carries its own two as well; a channel fires only when BOTH agree, so the settings
+ *   pair works as a mute over everything without editing alerts one at a time.
+ */
+export function check(lastClose, prevClose, prefs = {}) {
   if (!state.items.length || !Number.isFinite(lastClose)) return 0;
   let fired = 0;
+  let quiet = true;
   for (const a of state.items) {
     if (!a.armed) continue;
     // crossing, not merely being beyond: an alert placed above yesterday's close must not fire
@@ -163,11 +169,12 @@ export function check(lastClose, prevClose) {
       if (a.once !== false) a.armed = false;
       a.firedAt = Date.now();
       fired++;
-      notify(a, state.symbol);
+      if (a.browser !== false && prefs.browser !== false) notify(a, state.symbol);
+      if (a.sound !== false && prefs.sound !== false) quiet = false;
     }
   }
   if (fired) {
-    beep();
+    if (!quiet) beep();
     persist();
   }
   return fired;
@@ -179,8 +186,22 @@ export function check(lastClose, prevClose) {
  * Draw the alert lines. Armed alerts are solid with a bell tag; fired ones dim and dashed, still
  * visible because "did it fire" is the question the chart should answer at a glance.
  */
-export function render(ctx, g, palette, font) {
+export function render(ctx, g, palette, font, style = {}) {
   if (!state.items.length) return;
+  /* Two ways to draw an alert, because they answer different questions.
+   *
+   * A LINE says "this level matters" and is worth having across the whole plot while you are
+   * deciding. A MARKER says "something is armed up there" without laying another horizontal rule
+   * over a chart that already has the last price, the VWAP and every level you drew - which is
+   * the state most alerts spend their life in, and the reason the reference tool offers both.
+   *
+   * The marker is a triangle pointing INTO the plot from the right, at the price axis, so it
+   * reads as an edge marker rather than as something drawn on the data. */
+  const mode = style.mode || 'Line';
+  const showLabel = style.showLabel !== false;
+  const dash = { Solid: [], Dashed: [5, 4], Dotted: [1, 3] }[style.dash || 'Solid'] || [];
+  const width = Number(style.width) || 1;
+
   ctx.save();
   ctx.beginPath();
   ctx.rect(0, 0, g.plotW, g.priceH);
@@ -190,23 +211,44 @@ export function render(ctx, g, palette, font) {
   for (const a of state.items) {
     const y = Math.round(g.yOf(a.price)) + 0.5;
     if (y < -20 || y > g.priceH + 20) continue;
-    const col = a.armed ? '#d0a05a' : palette.inkFaint;
-    ctx.strokeStyle = col;
-    ctx.lineWidth = 1;
-    ctx.setLineDash(a.armed ? [] : [3, 4]);
+    const col = a.armed ? (style.color || '#d0a05a') : palette.inkFaint;
     ctx.globalAlpha = a.armed ? 0.9 : 0.45;
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(g.plotW, y);
-    ctx.stroke();
 
-    const label = `⚑ ${a.price}`;
-    const tw = ctx.measureText(label).width + 10;
-    ctx.setLineDash([]);
-    ctx.fillStyle = palette.panel2;
-    ctx.fillRect(6, y - 8, tw, 15);
-    ctx.fillStyle = col;
-    ctx.fillText(label, 11, y + 3);
+    if (mode === 'Line') {
+      ctx.strokeStyle = col;
+      ctx.lineWidth = width;
+      ctx.setLineDash(a.armed ? dash : [3, 4]);
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(g.plotW, y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    } else {
+      /* Pointing left, into the plot, from the right-hand edge: the axis is where a price lives,
+         and an arrow aimed at the data reads as "this level", not as a decoration. */
+      const size = 6;
+      const x = g.plotW - 2;
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + size + 4, y - size);
+      ctx.lineTo(x + size + 4, y + size);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    if (showLabel) {
+      const label = `⚑ ${a.price}`;
+      const tw = ctx.measureText(label).width + 10;
+      /* The label follows the mark: beside the line at the left, beside the triangle at the
+         right. A tag on the far side of the plot from its own marker is a puzzle. */
+      const lx = mode === 'Line' ? 6 : Math.max(6, g.plotW - tw - 14);
+      ctx.setLineDash([]);
+      ctx.fillStyle = palette.panel2;
+      ctx.fillRect(lx, y - 8, tw, 15);
+      ctx.fillStyle = col;
+      ctx.fillText(label, lx + 5, y + 3);
+    }
   }
   ctx.globalAlpha = 1;
   ctx.setLineDash([]);

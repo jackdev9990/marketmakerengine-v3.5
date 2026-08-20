@@ -2823,7 +2823,13 @@ function draw() {
 
   drawLegend(ctx, cplW, barsW);
 
-  Alerts.render(ctx, toolGeom, PALETTE, fontStack(cfg('chart.font')));
+  Alerts.render(ctx, toolGeom, PALETTE, fontStack(cfg('chart.font')), {
+    mode: cfg('alerts.mode'),
+    color: cfg('alerts.color'),
+    width: cfg('alerts.width'),
+    dash: cfg('alerts.dash'),
+    showLabel: cfg('alerts.showLabel'),
+  });
   Tools.render(ctx, toolGeom);
   DrawBar.sync(cv, toolGeom, () => { chrome(); schedule(); refreshObjectTree(() => schedule()); });
 
@@ -3253,7 +3259,7 @@ function startLive() {
     S.bars.sort((a, b) => a.timeStart - b.timeStart);
     const lastClose = S.bars[S.bars.length - 1]?.close;
     if (Number.isFinite(lastClose)) {
-      if (Alerts.check(lastClose, S.prevClose)) chrome();
+      if (Alerts.check(lastClose, S.prevClose, { sound: cfg('alerts.sound'), browser: cfg('alerts.browserNotify') })) chrome();
       S.prevClose = lastClose;
     }
     // CVD is a running sum, so it has to be recomputed once the tail changes

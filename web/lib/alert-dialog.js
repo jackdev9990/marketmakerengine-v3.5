@@ -12,6 +12,7 @@
  */
 
 import { openWindow, closeWindow } from './window.js';
+import { lucide } from './icons.js';
 
 const WIN_ID = 'alert-edit';
 
@@ -76,8 +77,8 @@ export function openAlertDialog(api) {
     expiresAt: (cur && cur.expiresAt) || Date.now() + 30 * 86_400_000,
     name: (cur && cur.name) || '',
     note: (cur && cur.note) || '',
-    sound: cur ? cur.sound !== false : true,
-    browser: cur ? cur.browser !== false : true,
+    sound: cur ? cur.sound !== false : (api.defaults?.sound !== false),
+    browser: cur ? cur.browser !== false : (api.defaults?.browser !== false),
     touched: !!(cur && cur.note),
   };
 
@@ -194,10 +195,13 @@ export function openAlertDialog(api) {
   /* ---- foot: delete on the left when editing, as theirs is ---- */
   const foot = el('div', 'al-foot');
   if (cur) {
+    /* Icon only. A red WORD at the foot competes with Save for the eye, and the one thing this
+       button must not do is look like the primary action. The bin is unmistakable and quiet. */
     const del = el('button', 'al-del');
     del.type = 'button';
     del.title = 'Delete this alert';
-    del.textContent = 'Delete';
+    del.setAttribute('aria-label', 'Delete this alert');
+    del.appendChild(lucide('trash', 15));
     del.addEventListener('click', () => { api.remove(cur.id); closeWindow(WIN_ID); });
     foot.appendChild(del);
   }

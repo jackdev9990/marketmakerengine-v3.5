@@ -1251,14 +1251,17 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
 .al-foot { display: flex; align-items: center; gap: 8px; width: 100%; }
 .al-spacer { flex: 1 1 auto; }
 .al-del {
-  border: 1px solid color-mix(in srgb, var(--sell-hi) 45%, transparent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid color-mix(in srgb, var(--sell-hi) 40%, transparent);
   border-radius: var(--r);
   background: transparent;
   color: var(--sell-hi);
-  font: var(--t-sm) var(--ui);
-  height: 28px;
-  padding: 0 11px;
   cursor: pointer;
+  transition: background 120ms linear;
 }
 .al-del:hover { background: color-mix(in srgb, var(--sell-hi) 14%, transparent); }
 
