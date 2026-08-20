@@ -594,6 +594,19 @@ const server = createServer((req, res) => {
       const wanted = datesBetween(effFrom, to).filter((w) => !newest || w <= newest);
       if (!wanted.length && newest) wanted.push(newest);
 
+      /* Say so when the window served is not the window asked for.
+       *
+       * The clamp above is right - a two-day window ending today lies entirely past the newest
+       * published day, and 404ing with thousands of days on disk helps nobody. What was wrong was
+       * doing it SILENTLY. Asking for 2026-08-20 returned 2026-08-19's bars with nothing in the
+       * response to say so, so the chart showed one date under a control reading another, and the
+       * only way to notice was to compare timestamps by hand.
+       *
+       * The client decides what to do about it. The point is that it can now tell. */
+      const servedFrom = wanted.length ? wanted[0]! : from;
+      const servedTo = wanted.length ? wanted[wanted.length - 1]! : to;
+      const clamped = servedFrom !== from || servedTo !== to;
+
       /* Pick by COVERAGE of the requested window first, then by coarseness.
          Sorting on coarseness alone chose a grid holding four stray days over one holding the whole
          window, which silently served a nearly empty chart. Coverage decides; coarseness only
@@ -713,6 +726,10 @@ const server = createServer((req, res) => {
         source: { tick: ds.tick, tfMinutes: ds.tfMs / 60_000, finest,
           barType, barParam: builtParam, overshoot: built.worstOvershoot,
           stitched: sourcesUsed.size > 1 ? [...sourcesUsed].map((d) => `$${d.tick}/${d.tfMs / 60_000}m`) : undefined },
+        /* What was actually served, against what was asked for. `clamped` is the flag worth
+           reading: it means the archive does not reach the requested window and these bars are
+           from somewhere else. */
+        window: { from, to, servedFrom, servedTo, clamped, newestArchived: newest || null },
         bars: built.bars,
       });
     }

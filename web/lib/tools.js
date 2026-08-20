@@ -972,8 +972,12 @@ function paintOne(ctx, d, g, selected, hovered) {
           ctx.fillRect(baseX, y, dir * w, rowH);
         } else {
           const w = (r.total / vp.maxTotal) * maxW;
-          ctx.globalAlpha = (d.locked ? 0.65 : 1) * (inVa(r.price) ? 0.8 : 0.4);
-          ctx.fillStyle = d.color || PALETTE.inkDim;
+          /* The accent, not the ink. Ink-grey rows at 40% disappeared into the clusters on dark
+             and into the paper on light - a profile that has to be taken on faith. The VWAP accent
+             is the one colour every theme keeps legible over price, and the VA carries most of the
+             weight so the shape reads before the detail does. */
+          ctx.globalAlpha = (d.locked ? 0.65 : 1) * (inVa(r.price) ? 0.75 : 0.28);
+          ctx.fillStyle = d.color || PALETTE.vwap;
           ctx.fillRect(baseX, y, dir * w, rowH);
         }
       }
@@ -1001,9 +1005,11 @@ function paintOne(ctx, d, g, selected, hovered) {
         ctx.setLineDash([]);
       }
       if (d.frvpValues !== false) {
-        pill(ctx, x0 + 4, 14,
+        /* Top-RIGHT of the range: the top-left corner of the plot belongs to the overlay legend,
+           and a caption printed underneath it was a caption nobody had ever seen. */
+        pill(ctx, Math.min(x1, g.plotW) - 4, 14,
           `${short(vp.totalVolume)}  POC ${vp.poc.toFixed(1)}  ${inRange.length} bars`,
-          d.color || PALETTE.inkDim);
+          d.color || PALETTE.vwap, null, 'r');
       }
       break;
     }

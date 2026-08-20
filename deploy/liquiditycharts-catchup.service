@@ -1,0 +1,29 @@
+[Unit]
+Description=liquiditycharts nightly archive catch-up
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/liquiditycharts
+ExecStart=/bin/bash /opt/liquiditycharts/deploy/catchup.sh
+
+# Capped like the server is, and for the same reason: this runs WHILE the chart is serving, on a
+# machine that also hosts a live selling product. A backfill walks a day of trades through an
+# accumulator, so its peak is real work rather than a leak - but real work that runs away is still
+# an outage for two other sites. The kernel kills this job first, and the next night retries.
+MemoryHigh=280M
+MemoryMax=380M
+
+# Nice and idle-weighted: nothing here is urgent. A catch-up that takes an extra two minutes and
+# leaves the serving path responsive is strictly better than the reverse.
+Nice=10
+IOSchedulingClass=idle
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=lc-catchup

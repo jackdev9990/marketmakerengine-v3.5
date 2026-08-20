@@ -139,6 +139,7 @@ const S = {
   paneHover: null,
   navHover: null,
   srcLabel: '',
+  windowNote: '',
 };
 
 /* --------------------------------------------------------------------- tabs
@@ -594,6 +595,19 @@ async function loadBars(extraDaysBack = 0) {
   if (r.source && r.source.barParam) S.barParam = r.source.barParam;
   S.srcLabel = r.source
     ? `source $${r.source.tick}/${r.source.tfMinutes}m${r.source.stitched ? ' stitched ' + r.source.stitched.join(' + ') : ''}`
+    : '';
+
+  /* The archive does not reach the day that was asked for, and these bars are from another one.
+   *
+   * The server clamps the window rather than returning nothing - correct, since a two-day window
+   * ending today lies entirely past the newest published day and an empty chart helps nobody - but
+   * it used to do it silently. Asking for the 20th showed the 19th under a date control still
+   * reading the 20th, and the only way to catch it was to compare timestamps by hand. Whatever
+   * else is true, the chart must not claim to be showing a day it is not. */
+  S.windowNote = r.window && r.window.clamped
+    ? `showing ${r.window.servedFrom === r.window.servedTo
+      ? r.window.servedTo
+      : `${r.window.servedFrom} to ${r.window.servedTo}`} - the archive ends ${r.window.newestArchived || 'earlier'}`
     : '';
   if (cfg('data.syntheticVolume')) applySyntheticVolume(S.bars);
   if (S.autofit && !S.loadingMore) {
@@ -2502,9 +2516,11 @@ function paintChrome() {
     sbTz: Replay.isOn() ? `REPLAY ${Replay.cursor()}/${S.bars.length}` : tzLabel(),
     /* Clusters hidden because the rows are too short is a DECISION, and worth stating: the chart
      * silently swapping to plain candles when the tick multiplier goes up reads as a bug. */
+    /* Priority: a suppressed cluster grid, then a clamped window, then provenance. The first two
+       are the chart NOT doing what was asked; the third is only where the numbers came from. */
     sbSource: clustersSuppressed
       ? `clusters hidden - rows are ${clustersSuppressed.toFixed(1)}px, zoom the price axis in`
-      : S.srcLabel || '',
+      : S.windowNote || S.srcLabel || '',
   });
 }
 

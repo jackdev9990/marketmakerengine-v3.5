@@ -138,6 +138,15 @@ const CHART_SETTINGS = {
     'va.pocBorderFullSpan': false,
     'va.outsideVaOpacity': 70,
     'appearance.minCellPx': 3,
+    /* The cluster ramp, stated. Win32's table paints a cream-to-amber ramp with black-on-cream
+       text; a theme that says nothing about those keys leaves them as whatever the LAST theme set,
+       which is how the Dark preset kept cream cells on a #1f1f1f ground - a light theme's clusters
+       wearing a dark theme's chrome. These are the shipped dark values. */
+    'cluster.colorLow': '#e8e8e8',
+    'cluster.colorHighPos': '#22c55e',
+    'cluster.colorHighNeg': '#ef4444',
+    'cluster.boxBorderColor': '#1f1f1f',
+    'cluster.boxBorderOpacity': 45,
   },
   /* The cluster ramp goes cream -> amber for BOTH sides, which is what makes the native look
      legible: one quantity, one ramp. Text is black-on-cream, so the numbers are readable at 10px
@@ -177,6 +186,11 @@ const CHART_SETTINGS = {
     'va.pocBorderFullSpan': true,
     'va.outsideVaOpacity': 100,
     'appearance.minCellPx': 11,
+    'cluster.colorLow': '#e8e8e8',
+    'cluster.colorHighPos': '#22c55e',
+    'cluster.colorHighNeg': '#ef4444',
+    'cluster.boxBorderColor': '#0f0f11',
+    'cluster.boxBorderOpacity': 45,
   },
 };
 

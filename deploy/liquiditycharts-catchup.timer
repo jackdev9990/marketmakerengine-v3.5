@@ -1,0 +1,18 @@
+[Unit]
+Description=Run the liquiditycharts archive catch-up daily
+
+[Timer]
+# 06:00 UTC. The exchange publishes the previous day some hours after its close, so running at
+# 00:05 would ask for a file that does not exist yet and burn the attempt. The catch-up asks for
+# several days back anyway, which is what actually covers a late publication - this is just the
+# hour where it usually succeeds first time.
+OnCalendar=*-*-* 06:00:00 UTC
+RandomizedDelaySec=900
+
+# If the box was off at 06:00, run once it is back rather than waiting a full day. A missed night
+# is the case that leaves a hole in the archive, and a hole is the one failure the catch-up exists
+# to prevent.
+Persistent=true
+
+[Install]
+WantedBy=timers.target
