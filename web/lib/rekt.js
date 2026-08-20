@@ -23,6 +23,7 @@ import { withAlpha } from './tpo-render.js';
  */
 
 export function drawRekt(ctx, list, geom, cfg) {
+  const drawnLabels = [];
   if (!cfg.show || !list || !list.length) return;
 
   const visible = [];
@@ -68,6 +69,13 @@ export function drawRekt(ctx, list, geom, cfg) {
     ctx.stroke();
 
     if (!cfg.showValue) continue;
+    /* A label per bubble was a wall of black boxes on a phone: a cascade prints dozens of
+       liquidations in a few minutes, and every one of them carried a two-line caption over the
+       candles. Only a bubble large enough to matter gets one, and never on top of the previous
+       label - the bubbles themselves still show every print. */
+    if (radius < 8) continue;
+    if (drawnLabels.some((b) => Math.abs(b.x - r.x) < 60 && Math.abs(b.y - r.y) < 24)) continue;
+    drawnLabels.push({ x: r.x, y: r.y });
 
     /* The label sits in a box to the LEFT of the bubble, two lines: size over price. Centring it
        inside the circle - which is what this did first - hides it the moment a print is small,

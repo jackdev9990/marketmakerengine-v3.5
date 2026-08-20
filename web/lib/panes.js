@@ -704,7 +704,10 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
         if (a >= 1e3) return Math.round(v2 / 1e3) + 'k';
         return String(Math.round(v2));
       };
-      const room = barW - 1;
+      /* Three pixels of margin, not one. One pixel let "35M" and "13M" in adjacent cells fuse
+         into "35M13M" - a number that exists nowhere. The cost is that the tightest phone bars
+         drop a digit of precision earlier, which is the right trade against fabricated numbers. */
+      const room = barW - 3;
       let show = txt;
       if (ctx.measureText(show).width > room && name !== 'Time' && name !== 'POC') {
         show = compact(v);

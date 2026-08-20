@@ -374,6 +374,33 @@ try {
   }
 } catch { /* private mode: the default simply stays */ }
 
+/* One-shot migration: the TradingView look becomes the default.
+ *
+ * Win32 with Windows chrome was the shipped pair, so every saved install is holding it whether or
+ * not anyone chose it - and a saved preference beating a new default is exactly right, which is
+ * why changing the default alone moved nobody. This moves installs still holding the OLD SHIPPED
+ * PAIR, once. Both halves have to match it: someone who picked Win32 chrome deliberately and left
+ * the appearance alone is not on the shipped pair and is left where they are.
+ *
+ * It also clears the theme-boot recording, or the next load would paint the old palette before the
+ * first frame and flash - the very thing that recording exists to prevent, working against a
+ * change it does not know about. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.tvDefault')) {
+    const onShipped = v(S.settings, 'appearance.theme') === 'Win32'
+      && v(S.settings, 'appearance.chromeTheme') === 'Windows';
+    if (onShipped) {
+      setV(S.settings, 'appearance.theme', 'TradingView');
+      setV(S.settings, 'appearance.chromeTheme', 'TradingView Dark');
+      localStorage.removeItem('orderflow.chromeVars');
+      localStorage.removeItem('orderflow.appearance.attr');
+      localStorage.removeItem('orderflow.chromeNative');
+    }
+    localStorage.setItem('orderflow.migrated.tvDefault', '1');
+    saveSettings(S.settings);
+  }
+} catch { /* private mode: the default simply stays */ }
+
 /* One-shot migration: the tPOC ray shipped at width 4, which painted a red band across the chart
  * and was read as a bug by the first person who turned TPO on. Anyone still holding that old
  * default moves to the new one exactly once; a hand-picked width stays. */
@@ -384,6 +411,17 @@ try {
     saveSettings(S.settings);
   }
 } catch { /* private mode: the default simply stays */ }
+
+/* One-shot migration: OI's line type shipped as 'Full data', which scales the pane against the
+ * whole archive and renders a session's candles one pixel tall. Installs still on that shipped
+ * value move to 'Visible range' once; a hand-picked Full data stays. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.oiScale')) {
+    if (v(S.settings, 'oi.lineType') === 'Full data') setV(S.settings, 'oi.lineType', 'Visible range');
+    localStorage.setItem('orderflow.migrated.oiScale', '1');
+    saveSettings(S.settings);
+  }
+} catch { /* private mode */ }
 
 /* One-shot migration to the Win32 default.
  *

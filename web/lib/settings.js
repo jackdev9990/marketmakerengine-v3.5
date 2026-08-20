@@ -277,7 +277,11 @@ export function defaults() {
         textType: pick('Text', 'None', ['None', 'OI Close', 'OI Delta', 'OI Delta %']),
         candles: bool('Draw as candles', true),
         histogram: bool('Histogram mode', false),
-        lineType: pick('Line type', 'Full data', ['Full data', 'Session', 'Visible range']),
+        /* Visible range by default. Scaled against the FULL archive the pane's span is fifty
+           million contracts while a session moves one - every candle rendered as a one-pixel dash
+           floating in empty space, which on a phone read as a broken pane. Full data remains a
+           choice for reading the macro level; it is no longer the first impression. */
+        lineType: pick('Line type', 'Visible range', ['Full data', 'Session', 'Visible range']),
         shortNumbers: bool('Short numbers', true),
         showLastValue: bool('Show last value', true),
         fillSession: bool('Fill session histogram', true),
