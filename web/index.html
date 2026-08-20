@@ -22,8 +22,27 @@
 <link rel="stylesheet" href="/panel.css">
 <link rel="stylesheet" href="/period.css">
 <link rel="stylesheet" href="/touch.css">
+<link rel="stylesheet" href="/mobile.css">
+<style>
+/* The shell's own phone rules live here: the menu bar and its desktop verbs (Split right,
+   Workspaces) are pointer furniture, and the panel underneath carries every door a phone needs. */
+@media (max-width: 640px) {
+  .menubar .mi, .appver, .conn, .stat, .stat-sep { display: none; }
+  .menubar { height: 0; min-height: 0; border: 0; padding: 0; }
+  .statusbar { padding-bottom: calc(4px + env(safe-area-inset-bottom)); }
+}
+</style>
 <link rel="stylesheet" href="/hub.css">
 <link rel="stylesheet" href="/mobile.css">
+<style>
+/* The shell's own phone rules live here: the menu bar and its desktop verbs (Split right,
+   Workspaces) are pointer furniture, and the panel underneath carries every door a phone needs. */
+@media (max-width: 640px) {
+  .menubar .mi, .appver, .conn, .stat, .stat-sep { display: none; }
+  .menubar { height: 0; min-height: 0; border: 0; padding: 0; }
+  .statusbar { padding-bottom: calc(4px + env(safe-area-inset-bottom)); }
+}
+</style>
 </head>
 <body class="shell">
 

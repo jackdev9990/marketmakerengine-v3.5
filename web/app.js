@@ -2849,6 +2849,8 @@ function statusFields() {
 
 function chrome() {
   replayBar.sync();
+  if ($('mbSymbol')) $('mbSymbol').textContent = S.symbol;
+  if ($('mbPeriod')) $('mbPeriod').textContent = periodLabel();
   $('symBtn').textContent = S.symbol;
   $('venueBtn').textContent = `${S.venue}${S.market ? ' · ' + S.market : ''}`;
   /* When a non-time bar type is running, the timeframe is not what decides a bar - saying "15m"
@@ -4506,6 +4508,67 @@ $('clusterBtn').addEventListener('click', () => pickerMenu($('clusterBtn'), 'cha
 $('textBtn').addEventListener('click', () => pickerMenu($('textBtn'), 'chart.textMode', 'chart', 'Font / Text Settings\u2026'));
 /* The Indicators button carries its icon from the shared set rather than an inline SVG in the
  * markup: one icon vocabulary, one place to change it. */
+/* The phone action bar. Wired to the SAME actions every other door uses - it is a set of
+ * shortcuts, not a second implementation. Shown only where the desktop toolbar is hidden. */
+const mobilebar = $('mobilebar');
+if (mobilebar && typeof matchMedia !== 'undefined' && matchMedia('(max-width: 640px)').matches) {
+  mobilebar.hidden = false;
+  for (const ic of mobilebar.querySelectorAll('.mb-ic')) {
+    ic.appendChild(lucide(ic.dataset.ic, 18));
+  }
+  mobilebar.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const act = b.dataset.act;
+    if (act === 'symbol') $('symBtn').click();
+    else if (act === 'period') api.action('period');
+    else if (act === 'indicators') openIndicatorsMenu(chromeApi);
+    else if (act === 'draw') {
+      /* The tool rail overlays on demand rather than living in a 26px gutter nobody can hit. */
+      document.body.classList.toggle('show-rail');
+    } else if (act === 'more') openAnalysisHub();
+    else if (act === 'undo') { if (Tools.command('undo')) { chrome(); schedule(); } }
+    else if (act === 'full') api.action('fullscreen');
+  });
+}
+
+/* The reference's Analysis hub, from its own screenshot: a sheet of rounded tool tiles - the
+ * doors that are real features here, none that are not. Every tile calls the SAME action its
+ * desktop door calls. */
+function openAnalysisHub() {
+  const root = document.createElement('div');
+  root.className = 'hub-root';
+  const grid = document.createElement('div');
+  grid.className = 'hub-grid';
+  const TILES = [
+    ['clock', 'Select Period', () => api.action('period')],
+    ['trend', 'Indicators', () => openIndicatorsMenu(chromeApi)],
+    ['cross', 'Alerts', () => api.action('addAlert')],
+    ['undo', 'Bar Replay', () => api.action('replayHere')],
+    ['layers', 'Object Tree', () => keysApi.objects()],
+    ['maximize', 'Chart Settings', () => openAnySettings('chart')],
+    ['fib', 'Templates', () => api.action('templates')],
+    ['calendar', 'Go To Date', () => { const d = $('dateInput'); if (d && d.showPicker) d.showPicker(); else if (d) d.focus(); }],
+    ['toEnd', 'Jump to Now', () => api.action('now')],
+    ['settings', 'Theme', () => $('themeBtn').click()],
+    ['upload', 'Workspaces', () => api.action('workspaces')],
+    ['eye', 'Data Coverage', () => api.action('coverage')],
+  ];
+  for (const [ic, label, run] of TILES) {
+    const t = document.createElement('button');
+    t.className = 'hub-tile';
+    t.type = 'button';
+    const icw = document.createElement('span');
+    icw.className = 'hub-ic';
+    icw.appendChild(lucide(ic, 22));
+    t.append(icw, document.createTextNode(label));
+    t.addEventListener('click', () => { closeWindow('hub'); run(); });
+    grid.appendChild(t);
+  }
+  root.appendChild(grid);
+  openWindow({ id: 'hub', title: 'Analysis hub', body: root, w: 420, h: 520 });
+}
+
 if ($('indicatorsBtn')) {
   $('indicatorsBtn').prepend(lucide('trend', 13));
   $('indicatorsBtn').addEventListener('click', () => openIndicatorsMenu(chromeApi));

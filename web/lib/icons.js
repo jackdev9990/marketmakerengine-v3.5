@@ -83,6 +83,7 @@ export const LUCIDE = {
   /* Lucide calendar and arrow-up-down, verbatim: the Select Period window's Go To Date and
      time-zone buttons. */
   calendar: [{ r: [3, 4, 18, 18, 2] }, 'M16 2v4', 'M8 2v4', 'M3 10h18'],
+  undo:     ['M9 14 4 9l5-5', 'M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11'],
   sync:     ['m21 16-4 4-4-4', 'M17 20V4', 'm3 8 4-4 4 4', 'M7 4v16'],
 };
 

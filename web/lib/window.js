@@ -65,6 +65,7 @@ export function focusWindow(id) {
 export function closeWindow(id) {
   const rec = open.get(id);
   if (!rec) return;
+  if (rec.dim) rec.dim.remove();
   rec.node.remove();
   open.delete(id);
   if (rec.onClose) rec.onClose();
@@ -114,9 +115,16 @@ export function closeAllWindows() {
  * @param {boolean} [opts.resizable]
  * @param {Function} [opts.onClose]
  */
+/* On a phone every window is a SHEET: full-width, anchored to the bottom, rounded at the top,
+ * slid up with the platform's own spring. A draggable desktop window on a phone is the loudest
+ * possible way to say "this is a desktop app someone shrank" - there is no pointer to drag it
+ * with, its title-bar buttons are mouse targets, and it floats over a layout that has no floor.
+ * The sheet is what iOS and the reference's own mobile app both do, so it is what hands expect. */
+const isSheet = () => typeof matchMedia !== 'undefined' && matchMedia('(max-width: 640px)').matches;
+
 export function openWindow(opts) {
   const { id, title, body, foot, onClose } = opts;
-  const resizable = opts.resizable !== false;
+  const resizable = opts.resizable !== false && !isSheet();
 
   // Reopening an id replaces its contents rather than stacking duplicates.
   const existing = open.get(id);
@@ -138,7 +146,20 @@ export function openWindow(opts) {
   });
 
   const node = el('div', 'win');
-  node.style.cssText = `left:${g.x}px;top:${g.y}px;width:${g.w}px;height:${g.h}px;z-index:${++zTop}`;
+  let dim = null;
+  if (isSheet()) {
+    /* Geometry belongs to the stylesheet on a phone; only stacking order is set here. A sheet
+       also dims what it covers - stacked navigation, not tiled windows - and tapping the dim is
+       the same gesture as swiping the sheet away everywhere else on the platform. */
+    node.classList.add('sheet');
+    dim = el('div', 'sheet-dim');
+    dim.style.zIndex = ++zTop;
+    dim.addEventListener('click', () => closeWindow(id));
+    document.body.appendChild(dim);
+    node.style.zIndex = ++zTop;
+  } else {
+    node.style.cssText = `left:${g.x}px;top:${g.y}px;width:${g.w}px;height:${g.h}px;z-index:${++zTop}`;
+  }
 
   const head = el('div', 'win-head');
   const titleEl = el('span', 'win-title', title);
@@ -249,6 +270,7 @@ export function openWindow(opts) {
     focusWindow(id);
     if (e.button !== 0) return;
     if (e.target.closest('.win-btn')) return;
+    if (node.classList.contains('sheet')) return;  // sheets neither drag nor resize
 
     const edge = hitEdge(e);
     const onTitle = e.target.closest('.win-head');
@@ -292,6 +314,7 @@ export function openWindow(opts) {
       footWrap.hidden = !f;
     },
     close: () => closeWindow(id),
+    dim,
   };
   rec.setBody(body, foot);
 

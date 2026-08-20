@@ -20,6 +20,7 @@
 <link rel="stylesheet" href="/panel.css">
 <link rel="stylesheet" href="/period.css">
 <link rel="stylesheet" href="/touch.css">
+<link rel="stylesheet" href="/mobile.css">
 <link rel="stylesheet" href="/hub.css">
 <link rel="stylesheet" href="/mobile.css">
 </head>
@@ -101,6 +102,20 @@
 </div>
 
 <div id="replayBar"></div>
+
+<!-- The phone's action bar: the reference's own mobile grammar. Five doors at the thumb, and the
+     desktop toolbar rows disappear - a wrapped desktop toolbar on a phone is a desktop app
+     someone shrank, not a mobile app. Hidden entirely on wide screens. -->
+<nav class="mobilebar" id="mobilebar" hidden>
+  <button data-act="symbol" class="mb-text" id="mbSymbol">BTCUSD</button>
+  <button data-act="period" class="mb-text" id="mbPeriod">15m</button>
+  <button data-act="draw"><span class="mb-ic" data-ic="pencil"></span></button>
+  <button data-act="indicators"><span class="mb-ic" data-ic="trend"></span></button>
+  <button data-act="more"><span class="mb-ic" data-ic="ellipsis"></span></button>
+  <span class="mb-div"></span>
+  <button data-act="undo"><span class="mb-ic" data-ic="undo"></span></button>
+  <button data-act="full"><span class="mb-ic" data-ic="maximize"></span></button>
+</nav>
 
 <script type="module" src="/app.js"></script>
 </body>
