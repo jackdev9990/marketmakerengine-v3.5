@@ -668,8 +668,19 @@ async function loadBars(extraDaysBack = 0) {
     // needs a full Element to decide a bar count is a renderer that cannot be smoke-tested
     const root = document.documentElement;
     const phone = !!(root && root.hasAttribute && root.hasAttribute('data-mobile'));
+    /* Fit for what was ASKED FOR, not for the cheapest thing that draws.
+     *
+     * minCellPx is the floor at which a cell is still worth painting - four pixels of wash. The
+     * NUMBERS need minClusterHeightForText, which is seven. Fitting to the lower of the two meant
+     * the autofit did its job perfectly and still landed on rows too short to print into: a
+     * footprint of coloured bands with no digits, which is the whole complaint. If a text mode is
+     * on, the text floor is the floor. */
+    const wantsText = cfg('chart.textMode') !== 'None' && cfg('chart.clusterMode') !== 'Void';
+    const cellFloor = wantsText
+      ? Math.max(cfg('appearance.minCellPx'), cfg('chart.minClusterHeightForText'), 7)
+      : cfg('appearance.minCellPx');
     S.vp.count = autoFitClusters(
-      S.bars, priceH, cfg('chart.tickSize'), cfg('appearance.minCellPx'),
+      S.bars, priceH, cfg('chart.tickSize'), cellFloor,
       /* 26 rather than 22: the statistics strip prints values like "1.2M", which needs about
          twenty-four pixels at the 10px monospace it uses, and a default that lands just under
          that shows a strip of coloured cells with no numbers in them. Reading a full footprint
@@ -981,6 +992,10 @@ function infoNote(msg) {
   if (el) el.innerHTML = `<span class="muted">${String(msg).slice(0, 200)}</span>`;
 }
 
+/* Candle types whose body is a solid fill. In a cluster mode these are drawn as outlines
+ * instead, because a filled body hides the footprint underneath it. */
+const FILLS_BODY = new Set(['Color Candle', 'Color Box', 'Mono Candle', 'Mono Box', 'Flat Candle', 'Exo Candle']);
+
 const PANE_GROUP = { dbars: 'dbars', oi: 'oi', nl: 'nl', ns: 'ns', fpbs: 'fpbs', btPane: 'btPane', rsi: 'rsi', macd: 'macd', stoch: 'stoch' };
 let paneHits = [];
 let paneDrag = null;
@@ -1228,6 +1243,25 @@ function drawLegend(ctx, originX, plotW) {
     legendHits.push({ x: originX + 2, y: y - 8, w: 6 + labelW + 20, h: 16,
       dialog: item.dialog, menu: item.menu, label: item.label, key: item.dialog + item.label });
     y += 17;
+  }
+
+  /* Why the cell numbers are not there, said ON the chart.
+   *
+   * This explanation already existed and nobody could ever read it. It was written into the status
+   * bar's `sbSource`, and that element lives in the SHELL document while the chart runs in its own
+   * - so getElementById found nothing and the message was dropped, silently, every frame. The
+   * result was a footprint mode that renders coloured cells and no digits with no stated reason,
+   * which reads as broken rather than as too-short rows.
+   *
+   * It goes next to the thing it is about. Amber rather than red: the chart is doing what was
+   * asked, the rows are simply too short to print into, and that is one scroll away from fixed. */
+  if (textBlocked) {
+    ctx.font = `11px ${PALETTE.ui}`;
+    const w = ctx.measureText(textBlocked).width;
+    ctx.fillStyle = PALETTE.bg;
+    ctx.fillRect(originX + 2, y - 9, w + 10, 17);
+    ctx.fillStyle = PALETTE.poc;
+    ctx.fillText(textBlocked, originX + 6, y + 3);
   }
 }
 
@@ -1980,7 +2014,17 @@ function draw() {
     // never occluded by the candle body drawn over them
     if (showClusters) {
       if (phase !== 'candles') drawClusters(ctx, b, geom, cc, basisFor);
-      if (phase !== 'clusters') drawCandle(ctx, b, geom, cc);
+      /* A FILLED body cannot sit on top of the thing it summarises.
+       *
+       * With a cluster type on, the candle was drawn as a solid rectangle over the cells, so the
+       * footprint was only visible where the body was not - in the wicks. The chart looked like
+       * plain candles with a few stray marks beside them, which is exactly the "ours is poor"
+       * complaint: the data was being drawn and then painted over.
+       *
+       * The reference tool draws an OUTLINE in cluster modes for this reason. So do we: the
+       * chosen mode is honoured whenever it does not fill, and swapped for its bordered
+       * equivalent when it does. Nothing is hidden and the candle still reads. */
+      if (phase !== 'clusters') drawCandle(ctx, b, geom, FILLS_BODY.has(cc.candleMode) ? { ...cc, candleMode: 'Bordered Candle' } : cc);
       if (phase !== 'candles') {
         drawPoc(ctx, b, geom, cc);
         drawVaLines(ctx, geom, cc);
@@ -4657,8 +4701,22 @@ function pickerMenu(btn, path, settingsGroup, settingsLabel) {
   showMenuAt({ x: r.left, y: r.bottom + 4 }, entries, (action) => {
     if (action === 'settings') return openSettingsDialog(settingsGroup, api);
     if (action && action.startsWith('set:')) {
-      setV(S.settings, path, action.slice(4));
+      const value = action.slice(4);
+      const wasVoid = path === 'chart.clusterMode' && cfg('chart.clusterMode') === 'Void';
+      setV(S.settings, path, value);
       saveSettings(S.settings);
+      /* Turning a footprint ON re-fits the view.
+       *
+       * A cluster mode is unreadable until the price rows are tall enough to print into, and at a
+       * plain-candle zoom they are two or three pixels. So switching from Void used to render a
+       * band of coloured cells with no numbers and no way to know that the only problem was the
+       * scale. autoFitClusters already solves exactly this - it picks the bar count that gets the
+       * rows over the readable floor - it was simply never asked at the moment the question
+       * arises. Asked now, so choosing a footprint SHOWS you one. */
+      if (wasVoid && value !== 'Void') {
+        S.autofit = true;
+        loadBars();
+      }
       api.apply();
     }
   });
