@@ -2988,6 +2988,25 @@ let drag = null;
 const HOLD_MS = 320;
 const HOLD_SLOP = 10;
 let holdTimer = 0;
+/* Dragging the TIME axis zooms, as dragging the price axis rescales.
+ *
+ * On a mouse the wheel does this and the axis drag is a convenience. On touch there is no wheel,
+ * so without it the only way to change the time span is a two-finger pinch - which needs two
+ * thumbs on a phone held in one hand, and is the reason a one-handed chart feels like it is
+ * missing something rather than like it is missing a feature you can name. */
+let timeDrag = null;
+
+/* A finger placed on a point covers it.
+ *
+ * A mouse cursor is a one-pixel arrow with the hot spot at its tip, so what you point at is what
+ * you see. A fingertip is a forty-point pad and the contact point is under the middle of it, which
+ * means the exact price you are trying to put a line on is the one part of the chart you cannot
+ * see while you are doing it. Lifting the reported point above the finger gives it back.
+ *
+ * Applied identically on down and on move, so the drag delta is unchanged and nothing jumps at the
+ * moment of grab - it shifts WHERE you are pointing, not how far you have moved. */
+const TOUCH_LIFT = 18;
+const liftY = (y, e) => (e && e.pointerType === 'touch' ? y - TOUCH_LIFT : y);
 let readout = null;      // { } while the crosshair is being dragged by a held finger
 
 function cancelHold() {
@@ -3131,7 +3150,7 @@ cv.addEventListener('pointerdown', (e) => {
    * armed or something was grabbed, and decline otherwise, which leaves panning exactly as it
    * was when no tool is in use. */
   if (S.toolGeom && x <= cv.clientWidth - axisWidth() && yInPlot <= S.toolGeom.priceH) {
-    if (Tools.pointerDown(x, yInPlot, S.toolGeom, e)) {
+    if (Tools.pointerDown(x, liftY(yInPlot, e), S.toolGeom, e)) {
       cv.setPointerCapture(e.pointerId);
       chrome();
       schedule();
@@ -3141,6 +3160,12 @@ cv.addEventListener('pointerdown', (e) => {
 
   if (x > cv.clientWidth - axisWidth()) {
     scaleDrag = { y: e.clientY, lo: S.vp.priceLo, hi: S.vp.priceHi };
+  } else if (yInPlot > cv.clientHeight - TIME_H - (e.pointerType === 'touch' ? 12 : 0)) {
+    /* The time axis. On touch the band is grown by twelve pixels, because twenty is a mouse
+       target and a thumb landing near the bottom edge of a phone would otherwise pan the chart
+       when it meant to zoom it - and the two look identical for the first few pixels. */
+    cancelHold();
+    timeDrag = { x: e.clientX, count: S.vp.count };
   } else {
     /* The baseline is the FLOAT model value, never the rounded view. `view.to` is clamped to the
        last bar, so seeding the drag from it silently teleported a future-scrolled view back to
@@ -3216,6 +3241,18 @@ cv.addEventListener('pointermove', (e) => {
   const y = e.clientY - r.top;
   S.cursor = { x, y };
 
+  if (timeDrag) {
+    /* Drag LEFT to see more time, right to see less - the axis stretches under the finger, the
+       same way the price axis does. Anchored at the right edge rather than the cursor, because
+       that is the edge that stays put when a time axis is stretched: the newest bar is the fixed
+       point of the chart, and zooming about the finger would slide "now" around. */
+    const f = 1 - (e.clientX - timeDrag.x) / 240;
+    const want = Math.max(ZOOM.min, Math.min(ZOOM.max, timeDrag.count * f));
+    zoom(S.vp, S.bars.length, want / Math.max(1, S.vp.count), 1);
+    clampTraced('time-axis');
+    schedule();
+    return;
+  }
   if (scaleDrag) {
     const f = 1 + (e.clientY - scaleDrag.y) / 240;
     const mid = (scaleDrag.lo + scaleDrag.hi) / 2;
@@ -3273,7 +3310,7 @@ cv.addEventListener('pointermove', (e) => {
   }
 
   /* Tool drags and the rubber-band preview take priority over hover chrome. */
-  if (S.toolGeom && Tools.pointerMove(x, y, S.toolGeom)) {
+  if (S.toolGeom && Tools.pointerMove(x, liftY(y, e), S.toolGeom)) {
     schedule();
     if (Tools.active() !== 'cursor') { cv.style.cursor = 'crosshair'; return; }
   }
@@ -3317,6 +3354,7 @@ const endDrag = (e) => {
     infoRow(null);
     if (e && pointers.has(e.pointerId)) pointers.delete(e.pointerId);
     drag = null;
+    timeDrag = null;
     samples = [];
     schedule();
     return;
@@ -3352,6 +3390,7 @@ const endDrag = (e) => {
       samples = [];
       drag = null;
       scaleDrag = null;
+      timeDrag = null;
       paneDrag = null;
       cv.style.cursor = 'crosshair';
       return;
@@ -3380,6 +3419,7 @@ const endDrag = (e) => {
   samples = [];
   drag = null;
   scaleDrag = null;
+  timeDrag = null;
   paneDrag = null;
   cv.style.cursor = 'crosshair';
   if (wasDragging) maybeLoadMore();

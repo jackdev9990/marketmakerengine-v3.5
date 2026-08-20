@@ -446,6 +446,8 @@ export function drawClusterText(ctx, bar, geom, cfg, marks) {
       case 'Volume': {
         const txt = fitText(short(c.bidVol + c.askVol), fitsFull);
         if (!txt) break;
+        /* Neutral, deliberately: total volume at a price has no side, and colouring it green or
+           red would be inventing a direction the number does not carry. */
         ctx.fillStyle = textOverride ?? (PALETTE.ink);
         ctx.textAlign = 'center';
         ctx.fillText(txt, x + w / 2, baseline);
@@ -474,10 +476,20 @@ export function drawClusterText(ctx, bar, geom, cfg, marks) {
         const askTxt = fitText(short(c.askVol), fitsHalf);
         // both sides or neither: one-sided text reads as a different value, not as truncation
         if (!bidTxt || !askTxt) break;
-        ctx.fillStyle = textOverride ?? (sellImb ? PALETTE.imbSell : PALETTE.ink);
+        /* The two numbers carry their SIDE in their colour: bid red, ask green.
+         *
+         * Both were drawn in the neutral ink, which meant a cell of "412  388" said nothing until
+         * you remembered which column was which - and the whole reason a footprint splits the
+         * volume is so that the side is readable at a glance. Reading it from position alone is a
+         * lookup performed hundreds of times a screen.
+         *
+         * Imbalanced cells keep the BRIGHTER pair, so the highlight still stands out against
+         * ordinary side colouring rather than being flattened into it. Dim for the side, bright
+         * for the imbalance - two levels, and both still mean something. */
+        ctx.fillStyle = textOverride ?? (sellImb ? PALETTE.imbSell : PALETTE.sell);
         ctx.textAlign = 'right';
         ctx.fillText(bidTxt, x + w / 2 - 4, baseline);
-        ctx.fillStyle = textOverride ?? (buyImb ? PALETTE.imbBuy : PALETTE.ink);
+        ctx.fillStyle = textOverride ?? (buyImb ? PALETTE.imbBuy : PALETTE.buy);
         ctx.textAlign = 'left';
         ctx.fillText(askTxt, x + w / 2 + 4, baseline);
         break;

@@ -256,23 +256,46 @@
 [data-mobile] .win-edge { display: none !important; }
 
 [data-mobile] .set-tabs { overflow-x: auto; scrollbar-width: none; white-space: nowrap; }
+/* The section list stays a COLUMN and scrolls vertically.
+ *
+ * It was a horizontal strip, which is the wrong shape for a list of names: "Data source", "POC",
+ * "Aggr data" cannot be scanned side-on, only three fit at a time, and there is no way to tell how
+ * many are below - a horizontal scroller hides its own length. A column shows six at once, reads
+ * top to bottom like every list on the device, and scrolls the direction a thumb already expects.
+ *
+ * Narrower than the desktop's 176px because 400 points has to be shared: 124 for the names, the
+ * rest for the fields, which stack their labels above their controls anyway. */
 [data-mobile] .set-nav {
-  /* the settings sidebar becomes a scrolling row of pages above the fields */
-  flex-direction: row;
-  width: auto;
-  height: 40px;
-  min-height: 40px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  border-right: 0;
-  border-bottom: 1px solid var(--line);
-  white-space: nowrap;
+  flex: 0 0 124px;
+  flex-direction: column;
+  width: 124px;
+  height: auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-right: 1px solid var(--line);
+  border-bottom: 0;
+  white-space: normal;
   scrollbar-width: none;
+}
+/* Names wrap rather than truncate. "Auto-Markers" losing its second half to an ellipsis is a list
+   of things you cannot tell apart. */
+[data-mobile] .set-navitem {
+  height: auto;
+  min-height: 38px;
+  padding: 7px 6px 7px 8px;
+  line-height: 1.25;
+  white-space: normal;
+  text-align: left;
 }
 [data-mobile] .set-nav::-webkit-scrollbar,
 [data-mobile] .set-tabs::-webkit-scrollbar { display: none; }
 [data-mobile] .set-nav button { flex: 0 0 auto; min-height: 38px; }
-[data-mobile] .set-body { flex-direction: column; }
+/* Side by side, as on the desktop: the column of names and the fields it selects. Stacking them
+   would put the whole list above every page and make the fields start below the fold. */
+[data-mobile] .set-body { flex-direction: row; min-height: 0; }
+[data-mobile] .set-page { flex: 1 1 auto; min-width: 0; overflow-y: auto; overscroll-behavior: contain; }
 
 /* Fields stack. A label-and-control grid at 400pt gives the control 120pt, which is not enough for
    a colour picker, a number with a spinner, or a dropdown with real option names in it. */
