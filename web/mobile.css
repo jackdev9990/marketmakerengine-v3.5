@@ -100,7 +100,18 @@
   /* The reference's strip exactly: symbol and interval as text, then icon buttons, a hairline
      divider, undo and fullscreen at the end. No labels under icons - the strip is compact and
      the icons are the reference's own vocabulary. */
-  .mobilebar { gap: 2px; padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); justify-content: flex-start; }
+  /* ONE number for the bar's height, because two places need it and they had drifted.
+   *
+   * 8 + 40 + 8 is 56, and the stage below reserved 46 - so the last ten points of the chart lived
+   * underneath the bar, which is exactly where the time axis is. Every phone screenshot had its
+   * clock labels sliced through the middle. Deriving both from the same custom property is the
+   * only version of this that cannot come apart again. */
+  .mobilebar { --mb-pad: 8px; --mb-btn: 40px; }
+  .mobilebar {
+    gap: 2px;
+    padding: var(--mb-pad) 10px calc(var(--mb-pad) + env(safe-area-inset-bottom));
+    justify-content: flex-start;
+  }
   .mobilebar button {
     flex: 0 0 auto;
     display: inline-flex;
@@ -122,9 +133,9 @@
   .mb-div { flex: 1 1 auto; }
   .mobilebar [data-act="undo"] .mb-ic, .mobilebar [data-act="full"] .mb-ic { color: var(--ink-dim); }
 
-  /* the stage keeps clear of the bar */
-  .stage { padding-bottom: calc(46px + env(safe-area-inset-bottom)); }
-  #replayBar { bottom: calc(52px + env(safe-area-inset-bottom)); }
+  /* the stage keeps clear of the bar: 8 + 40 + 8, the same arithmetic the bar itself uses */
+  .stage { padding-bottom: calc(56px + env(safe-area-inset-bottom)); }
+  #replayBar { bottom: calc(56px + env(safe-area-inset-bottom)); }
 
   /* ------------------------------------------------------------- sheets */
 

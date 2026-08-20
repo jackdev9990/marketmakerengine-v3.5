@@ -202,6 +202,8 @@ const MIME: Record<string, string> = {
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
   '.json': 'application/json',
   /* Served with the right type or the browser silently refuses the face and falls back to a
      system font, which looks like "the theme did not apply" rather than "the font 404'd". */

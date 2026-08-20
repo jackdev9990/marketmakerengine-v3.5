@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="liquiditycharts">
+  <!--
+    The mark is the product: a delta ladder. A centre axis with rows running right for buying and
+    left for selling, which is the one picture that says "footprint" and nothing else.
+
+    Three rows, not eight. A favicon is read at 16px, and a faithful ladder at that size is a
+    smudge - so the rungs are as thick as they can be while still reading as separate rows, and the
+    row lengths carry the only information a 16px mark can hold: which side is bigger.
+  -->
+  <rect width="32" height="32" rx="7" fill="#131722"/>
+  <g shape-rendering="crispEdges">
+    <rect x="16" y="7"  width="9"  height="5" fill="#26a37b"/>
+    <rect x="9"  y="7"  width="7"  height="5" fill="#e8544b" opacity=".55"/>
+
+    <rect x="16" y="14" width="5"  height="5" fill="#26a37b" opacity=".55"/>
+    <rect x="5"  y="14" width="11" height="5" fill="#e8544b"/>
+
+    <rect x="16" y="21" width="11" height="5" fill="#26a37b"/>
+    <rect x="11" y="21" width="5"  height="5" fill="#e8544b" opacity=".55"/>
+  </g>
+  <rect x="15.5" y="5" width="1" height="22" fill="#8b90a0" opacity=".8"/>
+</svg>
