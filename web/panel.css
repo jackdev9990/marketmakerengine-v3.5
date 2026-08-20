@@ -375,3 +375,48 @@ body.panel .statusbar { display: none; }
 .th-item-name { font-size: var(--t-sm); }
 .th-item-blurb { font-size: var(--t-xs); color: var(--ink-faint); }
 .th-item.on .th-item-blurb { color: rgba(255, 255, 255, .72); }
+
+/* ------------------------------------------------------------ web directory
+
+   The other tools a desk keeps open, in the reference terminal's own grouping: a name on the left
+   and what it IS on the right, so the list can be scanned by purpose rather than by brand. */
+.weblinks {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 100%;
+  max-width: 620px;
+  overflow-y: auto;
+}
+.wl-head {
+  margin: 18px 0 6px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-dim);
+  font-size: var(--t-sm);
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+.wl-head:first-child { margin-top: 0; }
+.wl-row {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  padding: 7px 10px;
+  border-radius: var(--r);
+  color: var(--ink);
+  text-decoration: none;
+  font-size: var(--t-md);
+}
+.wl-row:hover { background: var(--panel-2); }
+.wl-name { flex: 0 0 190px; }
+/* What the tool IS, not a description. The reference prints one or two words here and that is
+   exactly enough to pick from a list of twenty. */
+.wl-what { flex: 1 1 auto; color: var(--ink-faint); font-size: var(--t-sm); }
+.wl-note {
+  margin-top: 20px;
+  max-width: 560px;
+  color: var(--ink-faint);
+  font-size: var(--t-sm);
+  line-height: 1.55;
+}

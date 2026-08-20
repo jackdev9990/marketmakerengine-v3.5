@@ -11,6 +11,8 @@
  * reference's.
  */
 
+import { renderWebLinks } from './weblinks.js';
+
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
   if (cls) n.className = cls;
@@ -73,15 +75,15 @@ function clearSteps() {
 function step1(handlers) {
   clearSteps();
   const views = [
-    { label: 'CHART', live: true },
+    { label: 'CHART', live: true, go: () => step2(handlers) },
+    { label: 'WEB', live: true, go: () => stepWeb(handlers) },
     { label: 'TPO Flow', live: false, why: 'not built yet' },
     { label: 'DOM', live: false, why: 'needs the order-book panel, not built yet' },
-    { label: 'Web', live: false, why: 'not built yet' },
   ];
   for (const v of views) {
     const b = el('button', 'newtab-view' + (v.live ? '' : ' off'), v.label);
     if (v.live) {
-      b.addEventListener('click', () => step2(handlers));
+      b.addEventListener('click', v.go);
     } else {
       b.title = v.why;
       const note = el('span', 'newtab-why', v.why);
@@ -89,6 +91,16 @@ function step1(handlers) {
     }
     host.appendChild(b);
   }
+}
+
+/* The Web directory. It replaces the page rather than opening a chart, because there is no
+   instrument to choose: it is a list of other people's tools. */
+function stepWeb(handlers) {
+  clearSteps();
+  const back = el('button', 'newtab-back', 'Back…');
+  back.addEventListener('click', () => step1(handlers));
+  host.appendChild(back);
+  renderWebLinks(host);
 }
 
 function step2(handlers) {
