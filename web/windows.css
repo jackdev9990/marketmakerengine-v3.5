@@ -1433,3 +1433,59 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
    which is better than invisible, and saying so is better than a jump button that goes nowhere. */
 .set-orphan { color: var(--ink-faint); font-style: italic; cursor: default; }
 .set-orphan:hover { color: var(--ink-faint); text-decoration: none; }
+
+/* ------------------------------------------------------- liquidations panel
+
+   What the map ADDS UP TO. The distance column is the one a bar against a price axis cannot show,
+   and it is the one that decides whether a level matters today. */
+.lm-root { padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
+.lm-head { display: flex; align-items: baseline; gap: 9px; padding-bottom: 8px; }
+.lm-coin { font-size: 15px; font-weight: 600; color: var(--ink); }
+.lm-meta { color: var(--ink-faint); font-size: var(--t-xs); }
+
+.lm-title {
+  margin: 12px 0 6px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-dim);
+  font-size: var(--t-xs);
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+
+.lm-total { margin-bottom: 9px; }
+.lm-total-head { display: flex; align-items: baseline; justify-content: space-between; }
+.lm-side { font-size: var(--t-md); }
+.lm-side.long { color: var(--sell-hi); }
+.lm-side.short { color: var(--buy-hi); }
+.lm-total-usd { color: var(--ink); font-size: var(--t-md); font-weight: 600; }
+/* The share of the COMBINED total, so the two bars are comparable at a glance. */
+.lm-share { height: 4px; margin-top: 5px; border-radius: 2px; background: var(--track); overflow: hidden; }
+.lm-share i { display: block; height: 100%; border-radius: 2px; }
+.lm-share i.long { background: var(--sell); }
+.lm-share i.short { background: var(--buy); }
+
+.lm-rows { display: flex; flex-direction: column; }
+.lm-row {
+  display: grid;
+  grid-template-columns: 62px 1fr 58px 66px;
+  align-items: baseline;
+  gap: 8px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--t-sm);
+}
+.lm-row:last-child { border-bottom: 0; }
+.lm-addr { color: var(--ink-faint); font-family: var(--mono); font-size: var(--t-xs); }
+.lm-px { color: var(--ink-dim); }
+/* Coloured by DIRECTION, not by side: at a glance the question is whether this level is above you
+   or below you. */
+.lm-away { text-align: right; font-size: var(--t-xs); }
+.lm-away.up { color: var(--buy-hi); }
+.lm-away.down { color: var(--sell-hi); }
+.lm-usd { text-align: right; font-weight: 600; }
+.lm-usd.long { color: var(--sell-hi); }
+.lm-usd.short { color: var(--buy-hi); }
+
+.lm-empty { color: var(--ink-faint); font-size: var(--t-sm); padding: 8px 0; line-height: 1.5; }
+.lm-note { margin-top: 14px; color: var(--ink-faint); font-size: var(--t-xs); line-height: 1.55; }

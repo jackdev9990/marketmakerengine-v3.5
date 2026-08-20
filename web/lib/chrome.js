@@ -213,6 +213,13 @@ export const RAIL_MENUS = {
     settings: 'tpo',
     items: [{ label: 'Show TPO', path: 'tpo.show' }],
   },
+  liqmap: {
+    settings: 'liqmap',
+    items: [
+      { label: 'Show liquidation map', path: 'liqmap.show' },
+      { label: 'Label the largest clusters', path: 'liqmap.showLabels' },
+    ],
+  },
   liq: {
     settings: 'liq',
     items: [{ label: 'Show liquidity heatmap', path: 'liq.show' }],

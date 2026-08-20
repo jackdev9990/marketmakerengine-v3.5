@@ -23,14 +23,33 @@ import { archive } from './archive.js';
 type CachedPosition = WhalePosition & { coin: string };
 
 const CFG = {
-  /** How many accounts to hold in the sweep. */
-  whales: Number(process.env.LIQMAP_WHALES ?? 400),
+  /**
+   * How many accounts to hold in the sweep.
+   *
+   * Four hundred was far too few, and the reason is a selection effect rather than a sample size:
+   * the top of the leaderboard is the accounts with the most equity, and those run the LEAST
+   * leverage. Their liquidation prices sit thirty to seventy per cent away, which is off the
+   * screen at any zoom anyone charts at. The levels that matter - the ones price can actually
+   * reach this week - belong to smaller, more leveraged accounts further down the board.
+   *
+   * Three thousand at forty per tick is a full sweep every twelve minutes at four requests a
+   * second, which is inside Hyperliquid's per-IP budget and cheap for a dataset that changes when
+   * positions change rather than continuously.
+   */
+  whales: Number(process.env.LIQMAP_WHALES ?? 3000),
   /** Accounts read per tick. whales/chunk ticks makes one full sweep. */
-  chunk: Number(process.env.LIQMAP_CHUNK ?? 24),
-  intervalMs: Number(process.env.LIQMAP_INTERVAL_MS ?? 15_000),
-  concurrency: Number(process.env.LIQMAP_CONCURRENCY ?? 6),
-  /** Drop an account's positions if it has not been re-read within this. */
-  positionTtlMs: Number(process.env.LIQMAP_POSITION_TTL_MS ?? 45 * 60_000),
+  chunk: Number(process.env.LIQMAP_CHUNK ?? 40),
+  intervalMs: Number(process.env.LIQMAP_INTERVAL_MS ?? 10_000),
+  concurrency: Number(process.env.LIQMAP_CONCURRENCY ?? 8),
+  /**
+   * Drop an account's positions if it has not been re-read within this.
+   *
+   * It MUST exceed one full sweep or the map eats its own tail: accounts read at the start of a
+   * cycle would expire before the cursor came back to them, and the map would only ever hold the
+   * slice read most recently. Ninety minutes against a twelve-minute sweep leaves room for the
+   * sweep to slow down without the map thinning out.
+   */
+  positionTtlMs: Number(process.env.LIQMAP_POSITION_TTL_MS ?? 90 * 60_000),
   leaderboardRefreshMs: Number(process.env.LIQMAP_LEADERBOARD_MS ?? 30 * 60_000),
   /** HIP-3 builder DEXs to include. `xyz` is the stocks and commodities dex. */
   dexes: String(process.env.LIQMAP_DEXES ?? 'xyz').split(',').map((s) => s.trim()).filter(Boolean),

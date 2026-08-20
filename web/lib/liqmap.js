@@ -169,3 +169,57 @@ export function legendLabel() {
     : `${state.drew} levels`;
   return `Liq Map HL ${m.coin} - ${where}, ${m.whaleCount} accounts`;
 }
+
+/* ------------------------------------------------------ the summary panel
+
+ * What the map ADDS UP TO, beside the chart: totals per side, then the largest individual
+ * liquidations with how far away each one is.
+ *
+ * The distance is the column that matters and it is the one a bar chart cannot show. A $71M long
+ * liquidation is interesting; a $71M long liquidation three per cent below price is a different
+ * fact entirely, and the difference between them is whether it can be reached today.
+ */
+
+const fmtUsd = (n) => {
+  const a = Math.abs(n);
+  if (a >= 1e9) return `$${(n / 1e9).toFixed(2)}B`;
+  if (a >= 1e6) return `$${(n / 1e6).toFixed(1)}M`;
+  if (a >= 1e3) return `$${Math.round(n / 1e3)}k`;
+  return `$${Math.round(n)}`;
+};
+
+/** Totals and the top rows per side, ready to render. Null when there is no map yet. */
+export function summary(topN = 5) {
+  const m = state.map;
+  if (!m) return null;
+  let longUsd = 0;
+  let shortUsd = 0;
+  for (const b of m.buckets) {
+    longUsd += b.longNotional;
+    shortUsd += b.shortNotional;
+  }
+  const away = (px) => (m.mark ? ((px - m.mark) / m.mark) * 100 : 0);
+  const rows = (list, side) => (list || []).slice(0, topN).map((r) => ({
+    address: r.address,
+    short: `${r.address.slice(0, 6)}...`,
+    liqPx: r.liqPx,
+    notional: r.notional,
+    usd: fmtUsd(r.notional),
+    awayPct: away(r.liqPx),
+    side,
+  }));
+  return {
+    coin: m.coin,
+    mark: m.mark,
+    whaleCount: m.whaleCount,
+    longUsd,
+    shortUsd,
+    longLabel: fmtUsd(longUsd),
+    shortLabel: fmtUsd(shortUsd),
+    /* The bar under each total is the SHARE, not the absolute - which side is heavier is the
+       question, and two bars scaled independently cannot answer it. */
+    longShare: longUsd + shortUsd > 0 ? longUsd / (longUsd + shortUsd) : 0.5,
+    topLong: rows(m.topLong, 'long'),
+    topShort: rows(m.topShort, 'short'),
+  };
+}

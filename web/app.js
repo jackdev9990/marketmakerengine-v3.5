@@ -54,6 +54,7 @@ import {
 import * as FB from './lib/fallbacks.js';
 import * as Liq from './lib/heatmap.js';
 import * as LiqMap from './lib/liqmap.js';
+import { openLiqmapPanel } from './lib/liqmap-panel.js';
 
 /* A thrown error used to leave the chart on "loading" with no explanation, which is the worst
  * possible failure for a tool someone is trying to trust. Surface it where they are already
@@ -3648,6 +3649,22 @@ function hoverAt(x, y) {
 
 cv.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return;
+
+  /* A LEFT click on the liq map's legend row opens its summary.
+   *
+   * Every other legend row is a label with a gear - right-click for options, and there is nothing
+   * else to say. This one has numbers behind it that the bars genuinely cannot show: how big each
+   * cluster is, whose it is, and how far away. Making the obvious click do nothing while the
+   * useful thing hid behind a right-click was the wrong way round. */
+  {
+    const r0 = rectOf();
+    const leg = legendHitAt(e.clientX - r0.left, e.clientY - r0.top);
+    if (leg && leg.dialog === 'liqmap') {
+      openLiqmapPanel();
+      return;
+    }
+  }
+
   /* The first thing any new touch does is cancel the old glide. A chart still coasting when you
      put a finger on it is a chart that ignored you. */
   stopGlide();
@@ -3694,6 +3711,10 @@ cv.addEventListener('pointerdown', (e) => {
          It now offers the two or three flips anyone actually reaches for, with the settings
          window at the foot, which is what the rail button did before the rail lost its
          abbreviations. Rows with no quick menu still fall through to their window. */
+      /* The liq map's legend row opens its SUMMARY, not its settings. The numbers are the point
+         of that overlay and they cannot be read off the bars; the gear is still one right-click
+         away in the rail. */
+      if (leg.dialog === 'liqmap') { openLiqmapPanel(); return; }
       const quick = leg.menu && RAIL_MENUS[leg.menu];
       if (quick) chromeApi.railMenu({ getBoundingClientRect: () => ({ right: e.clientX, top: e.clientY }) },
         { title: leg.label }, quick);
