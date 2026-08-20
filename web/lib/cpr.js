@@ -68,7 +68,16 @@ export function drawCpr(ctx, profile, geom, cfg) {
     if (threshold && valueOf(r) < threshold) continue;
     const yTop = yOf(r.price + rowTick);
     const h = Math.max(1, yOf(r.price) - yTop);
+    /* Skip what is fully outside, CLAMP what straddles the edge.
+     *
+     * Skipping alone let a row that begins just above the bottom draw its full height past it -
+     * three pixels of order book over the time axis, repainted on every book update, which is
+     * exactly the flicker along the bottom edge that reads as the column being buggy. A row is
+     * clipped to its own pane like everything else that lives in one. */
     if (yTop + h < geom.clipTop || yTop > geom.clipBottom) continue;
+    const yClipped = Math.max(geom.clipTop, yTop);
+    const hClipped = Math.min(geom.clipBottom, yTop + h) - yClipped;
+    if (hClipped <= 0) continue;
 
     const w = Math.max(1, (r.total / profile.maxTotal) * (gutterW - 2));
     const x = cfg.flipSide ? gutterX + gutterW - w : gutterX;
@@ -78,12 +87,12 @@ export function drawCpr(ctx, profile, geom, cfg) {
     ctx.fillStyle = cfg.textType === 'Text Split' && r.delta !== 0
       ? (r.delta > 0 ? cfg.colorDeltaPos : cfg.colorDeltaNeg)
       : cfg.colorVolume;
-    ctx.fillRect(x, yTop + margin / 2, w, Math.max(1, h - margin));
+    ctx.fillRect(x, yClipped + margin / 2, w, Math.max(1, hClipped - margin));
 
     if (cfg.showVa && inVa(r.price)) {
       ctx.strokeStyle = withAlpha(cfg.vaLineColor, 0.6);
       ctx.lineWidth = 1;
-      ctx.strokeRect(x + 0.5, yTop + 0.5, w - 1, Math.max(1, h - 1));
+      ctx.strokeRect(x + 0.5, yClipped + 0.5, w - 1, Math.max(1, hClipped - 1));
     }
 
     if (isPoc) {
@@ -329,7 +338,13 @@ export function drawDom(ctx, book, geom, cfg) {
   for (const r of all) {
     const yTop = yOf(r.price + rowTick);
     const h = Math.max(1, yOf(r.price) - yTop);
+    /* Skip what is fully outside, CLAMP what straddles the edge. Skipping alone let a row
+       beginning a pixel above the bottom draw its full height past it - order book over the time
+       axis, repainted on every book update, which is the flicker that reads as a broken column. */
     if (yTop + h < geom.clipTop || yTop > geom.clipBottom) continue;
+    const yClipped = Math.max(geom.clipTop, yTop);
+    const hClipped = Math.min(geom.clipBottom, yTop + h) - yClipped;
+    if (hClipped <= 0) continue;
 
     const isBid = r.sign > 0;
     if (isBid ? !cfg.domBid : !cfg.domAsk) continue;
@@ -359,9 +374,12 @@ export function drawDom(ctx, book, geom, cfg) {
        level with a 1px gap, flat fill, right-anchored. Rendering them as tall filled blocks with
        a gradient is what turns a book into a bar chart - the whole point of a DOM is that you can
        see a hundred levels at once and watch one of them thicken. */
-    const rowH = cfg.removeClusterMargin ? h : Math.max(1, h - 1);
+    /* Clipped, like everything else that lives in a pane. A hairline that begins a pixel above
+       the bottom edge would otherwise draw its full height past it, repainted on every book
+       update - which is the flicker along the bottom that reads as the column being broken. */
+    const rowH = cfg.removeClusterMargin ? hClipped : Math.max(1, hClipped - 1);
     ctx.fillStyle = h <= 3 ? from : paint;
-    ctx.fillRect(x, yTop + (cfg.removeClusterMargin ? 0 : 0.5), w, rowH);
+    ctx.fillRect(x, yClipped + (cfg.removeClusterMargin ? 0 : 0.5), w, rowH);
 
     if (cfg.textType !== 'None' && h >= 8) {
       ctx.font = `${Math.max(7, Math.min(10, h - 2))}px ${font}`;
