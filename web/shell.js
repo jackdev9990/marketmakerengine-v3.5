@@ -18,7 +18,7 @@
  * shell sends menu actions downward to whichever panel is focused.
  */
 
-import { MENUS, renderStatus, renderStatusBar, wireMenuBar } from './lib/chrome.js';
+import { MENUS, renderStatus, renderStatusBar } from './lib/chrome.js';
 import { openWorkspaces } from './lib/workspaces.js';
 import { openShortcuts } from './lib/shortcuts.js';
 import { openFeedback } from './lib/feedback.js';
@@ -423,7 +423,6 @@ wireChip('sbVolume', () => sendToFocused('settings:dbars'));
 wireChip('sbTrades', () => sendToFocused('settings:fpbs'));
 wireChip('sbRekt', () => sendToFocused('settings:rekt'));
 
-wireMenuBar(shellApi);
 render();
 setFocus(layout.rows[0].cols[0].id);
 

@@ -45,7 +45,7 @@ import { openThemePanel } from './lib/theme-panel.js';
 import { setSysIcon, drawSysIcon } from './lib/sysicons.js';
 import { openIndicatorPicker } from './lib/indicator-picker.js';
 import { loadTabs, saveTabs, renderTabs } from './lib/tabs.js';
-import { renderToggles, renderRail, renderStatus, renderStatusBar, wireMenuBar, MENUS, favouriteTools, setFavouriteTools } from './lib/chrome.js';
+import { renderToggles, renderRail, renderStatus, renderStatusBar, MENUS, RAIL_MENUS, favouriteTools, setFavouriteTools } from './lib/chrome.js';
 import {
   createViewport, slice, barWidth, zoom, pan, clamp, resetZoom, fitPrice, niceTicks,
   timeTicks, formatTick, autoFitClusters, ZOOM, limits,
@@ -616,8 +616,10 @@ async function loadBars(extraDaysBack = 0) {
   if (seq !== loadSeq) return; // a newer request superseded this one
   S.loading = false;
   if (r.error) {
+    /* The message goes on the CANVAS, where draw() already prints S.err in the middle of an
+       empty plot. It used to be written into the readout band as well, which is now the legend -
+       two copies of one error, one of them in a band that no longer exists. */
     S.err = r.error;
-    $('info').innerHTML = `<span class="neg">${String(r.error).slice(0, 160)}</span>`;
     chrome();
     return draw(); // keep the previous bars on screen rather than blanking the chart
   }
@@ -1092,13 +1094,125 @@ let navHits = [];
 const legendItems = [];
 let legendHits = [];
 
-function drawLegend(ctx, originX) {
+function legendHeadLines() {
+  /* The chart's own identity and its numbers, as the FIRST rows of the legend.
+   *
+   * These lived in a 38px band between the toolbar and the canvas. Four stacked chrome bands -
+   * menu, tabs, toolbar, readout - meant the chart began 127px down a 1050px window, and a strip
+   * that spans the full width to print twelve values reads as a control panel rather than as a
+   * chart. Every tool people already know puts this INSIDE the plot, top-left, over the bars: the
+   * numbers sit where the eye already is, and they cost no layout at all.
+   *
+   * Same fields, same flags, same cursor behaviour - idle it reads the last bar, with a cursor on
+   * the chart it reads whatever the cursor is on. */
+  const vis = Replay.visible(S.bars);
+  const b = (S.hover != null ? vis[S.hover] : null) || vis.at(-1);
+  if (!b) return [];
+
+  const F = PALETTE.inkFaint;
+  const I = PALETTE.ink;
+  const chg = b.close - b.open;
+  const dir = chg >= 0 ? PALETTE.buyHi : PALETTE.sellHi;
+  const n = cfg('chart.shortNumbers') ? short : (x) => full(x);
+  const sgn = (v) => (v >= 0 ? PALETTE.buyHi : PALETTE.sellHi);
+
+  /* Title row: instrument, period, venue. The venue and period are the quiet half - they change
+     rarely and the toolbar states them too - so only the symbol takes weight. */
+  const title = [
+    { s: S.symbol || '', c: I, w: 600, pri: 1 },
+    { s: periodLabel(), c: F, pri: 2 },
+    { s: S.venue || '', c: F, pri: 3 },
+  ].filter((x) => x.s);
+
+  const ohlc = [];
+  if (cfg('chart.showTopInfoOhlc')) {
+    ohlc.push(
+      { s: 'O', c: F, pri: 2 }, { s: full(b.open, 1), c: I, pri: 2 },
+      { s: 'H', c: F, pri: 2 }, { s: full(b.high, 1), c: I, pri: 2 },
+      { s: 'L', c: F, pri: 2 }, { s: full(b.low, 1), c: I, pri: 2 },
+      { s: 'C', c: F, pri: 1 }, { s: full(b.close, 1), c: dir, pri: 1 },
+    );
+    /* The change, which the band never showed. It is the one figure that needs no label and the
+       first thing anyone reads off a legend. */
+    if (b.open) {
+      ohlc.push({ s: `${chg >= 0 ? '+' : ''}${full(chg, 1)} (${chg >= 0 ? '+' : ''}${(chg / b.open * 100).toFixed(2)}%)`, c: dir, pri: 1 });
+    }
+  }
+
+  const flow = [];
+  if (cfg('chart.showTopInfoVolDelta')) {
+    flow.push(
+      { s: 'Vol', c: F, pri: 1 }, { s: n(b.volume), c: I, pri: 1 },
+      { s: 'D', c: F, pri: 1 }, { s: `${b.delta >= 0 ? '+' : ''}${n(b.delta)}`, c: sgn(b.delta), pri: 1 },
+      { s: 'Buys', c: F, pri: 3 }, { s: n(b.totalAsk), c: PALETTE.buyHi, pri: 3 },
+      { s: 'Sells', c: F, pri: 3 }, { s: n(b.totalBid), c: PALETTE.sellHi, pri: 3 },
+    );
+  }
+  flow.push(
+    { s: 'CVD', c: F, pri: 1 }, { s: n(b.cvdClose), c: sgn(b.cvdClose), pri: 1 },
+    { s: 'POC', c: F, pri: 3 }, { s: full(b.poc, 1), c: I, pri: 3 },
+    { s: 'T', c: F, pri: 3 }, { s: full(b.trades), c: I, pri: 3 },
+    { s: `${TF.full(tz(), b.timeStart)} ${tzLabel()}`, c: F, pri: 3 },
+  );
+  if (cfg('chart.showTopInfoClusterType')) {
+    flow.push({ s: `${cfg('chart.clusterMode')} / ${cfg('chart.textMode')}`, c: F, pri: 3 });
+  }
+
+  return [title, ohlc, flow].filter((line) => line.length);
+}
+
+function drawLegend(ctx, originX, plotW) {
   legendHits = [];
   let y = 26;
+  const maxW = Math.max(120, plotW - originX - 16);
+
   /* The interface face, not the chart's. These rows are chrome - they name what is drawn. The
      chart's own typography setting governs the DATA: cells, axis figures, cluster numbers. */
-  ctx.font = `11px ${PALETTE.ui}`;
+  const size = cfg('chart.topInfoFontSize') || 11;
   ctx.textAlign = 'left';
+
+  /* Each line drops its low-priority fields rather than running off under the volume profile.
+   *
+   * The band it replaces did this in CSS, by priority class, as the window narrowed. On canvas
+   * there is no cascade to lean on, so the same rule is measured: p3 goes first (the desk detail),
+   * then p2 (the rest of the candle), and p1 - close, volume, delta, CVD - survives everywhere.
+   * A number sliced in half is worse than a number that is not there, because it still reads. */
+  function fit(line) {
+    for (const cut of [4, 3, 2]) {
+      const keep = line.filter((seg) => (seg.pri || 1) < cut);
+      if (!keep.length) continue;
+      let w = 0;
+      for (const seg of keep) {
+        ctx.font = `${seg.w || 400} ${size}px ${PALETTE.ui}`;
+        w += ctx.measureText(seg.s).width + 5;
+      }
+      if (w <= maxW || cut === 2) return { segs: keep, w };
+    }
+    return null;
+  }
+
+  if (cfg('chart.showBottomInfo')) {
+    for (const line of legendHeadLines()) {
+      const laid = fit(line);
+      if (!laid) continue;
+      /* An opaque chip, for the reason the overlay rows have one: candles, gridlines and the VWAP
+         all pass through this corner, and a residual gridline through the glyphs reads as a
+         strikethrough. */
+      ctx.fillStyle = PALETTE.bg;
+      ctx.fillRect(originX + 2, y - size - 2, laid.w + 8, size + 8);
+      let x = originX + 6;
+      for (const seg of laid.segs) {
+        ctx.font = `${seg.w || 400} ${size}px ${PALETTE.ui}`;
+        ctx.fillStyle = seg.c;
+        ctx.fillText(seg.s, x, y);
+        x += ctx.measureText(seg.s).width + 5;
+      }
+      y += size + 5;
+    }
+    y += 4;
+  }
+
+  ctx.font = `11px ${PALETTE.ui}`;
   for (const item of legendItems) {
     const hot = S.legendHover === item.dialog + item.label;
     const labelW = ctx.measureText(item.label).width;
@@ -1108,10 +1222,6 @@ function drawLegend(ctx, originX) {
        the thing the legend is for. Trailing it also keeps the label anchored: revealing an icon
        AHEAD of text would shift the text sideways under the pointer. */
     const w = 6 + labelW + (hot ? 20 : 6);
-    /* A chip behind the row, fully opaque. Candles, gridlines, the last-price line and the VWAP
-       all pass through this corner. At 72% the residual gridline showed straight through the
-       glyphs and read as a strikethrough - a legend that looks like crossed-out text is worse
-       than no chip at all. */
     ctx.fillStyle = PALETTE.bg;
     ctx.fillRect(originX + 2, y - 8, w, 16);
     ctx.fillStyle = hot ? PALETTE.ink : PALETTE.inkDim;
@@ -1120,7 +1230,7 @@ function drawLegend(ctx, originX) {
     /* The hit box always spans the wider, hovered width, so moving along the row cannot fall out
        of the region that is keeping the gear on screen. */
     legendHits.push({ x: originX + 2, y: y - 8, w: 6 + labelW + 20, h: 16,
-      dialog: item.dialog, key: item.dialog + item.label });
+      dialog: item.dialog, menu: item.menu, label: item.label, key: item.dialog + item.label });
     y += 17;
   }
 }
@@ -1529,6 +1639,8 @@ function draw() {
      was simply never there. Anything a renderer reads has to be established before the
      renderers run, which is what this position means. */
   legendItems.length = 0;
+  /* The fourth column is the quick menu this row's right-click opens - the same table the rail
+     used to host. A row without one falls through to its full settings window. */
   const legendRows = [
     ['vwap.show', `VWAP ${cfg('vwap.anchor')}`, 'avwap'],
     ['vwap.vwap2Show', `VWAP 2 ${cfg('vwap.vwap2Mode')}`, 'avwap'],
@@ -1537,22 +1649,25 @@ function draw() {
        point in the price pane's legend would just be the same door twice. */
     ['ma.show', `MA ${cfg('ma.ma1Len')}/${cfg('ma.ma2Len')}/${cfg('ma.ma3Len')}`, 'ma'],
     ['bb.show', `BB ${cfg('bb.length')} ${cfg('bb.mult')}`, 'bb'],
-    ['profile.show', 'Volume Profile', 'profile'],
-    ['tpo.show', 'TPO', 'tpo'],
-    ['markers.show', 'Auto Markers', 'markers'],
-    ['btLimit.show', 'Big Trades (limit)', 'btLimit'],
-    ['btMarket.show', 'Big Trades (market)', 'btMarket'],
-    ['btLive.show', 'Live Flow', 'btLive'],
-    ['rekt.show', 'REKT', 'rekt'],
-    ['cprSettings.show', 'CPR', 'cprSettings'],
-    ['cpl.show', 'CPL', 'cpl'],
+    ['profile.show', 'Volume Profile', 'profile', 'vp'],
+    ['tpo.show', 'TPO', 'tpo', 'tpo'],
+    ['markers.show', 'Auto Markers', 'markers', 'mrk'],
+    ['btLimit.show', 'Big Trades (limit)', 'btLimit', 'big'],
+    ['btMarket.show', 'Big Trades (market)', 'btMarket', 'big'],
+    ['btLive.show', 'Live Flow', 'btLive', 'big'],
+    ['rekt.show', 'REKT', 'rekt', 'rkt'],
+    ['cprSettings.show', 'CPR', 'cprSettings', 'cpr'],
+    ['cpl.show', 'CPL', 'cpl', 'cpl'],
   ];
-  for (const [flag, label, dialog] of legendRows) {
-    if (cfg(flag)) legendItems.push({ label, dialog });
+  for (const [flag, label, dialog, menu] of legendRows) {
+    if (cfg(flag)) legendItems.push({ label, dialog, menu });
   }
   /* The legend owns the top-left column, so anything else that labels there starts below it -
      otherwise the TPO badge line and the first legend row print on top of each other. */
-  const legendH = legendItems.length ? legendItems.length * 17 + 12 : 0;
+  /* Clearance for anything else that labels the top-left column. It has to cover the head rows
+     as well as the overlay rows now, or the TPO badge line prints straight through the OHLC. */
+  const headH = cfg('chart.showBottomInfo') ? 3 * ((cfg('chart.topInfoFontSize') || 11) + 5) + 4 : 0;
+  const legendH = legendItems.length || headH ? legendItems.length * 17 + headH + 12 : 0;
 
   /* Drawings need a mapping that works OUTSIDE the loaded range and can be inverted.
    *
@@ -2605,7 +2720,7 @@ function draw() {
     ctx.textAlign = 'left';
   }
 
-  drawLegend(ctx, cplW);
+  drawLegend(ctx, cplW, barsW);
 
   Alerts.render(ctx, toolGeom, PALETTE, fontStack(cfg('chart.font')));
   Tools.render(ctx, toolGeom);
@@ -2946,57 +3061,13 @@ function chrome() {
   if (now) now.classList.toggle('dim', S.date === todayUtc());
 }
 
-function infoRow(b) {
-  const host = $('info');
-  host.hidden = !cfg('chart.showBottomInfo');
-  host.style.fontSize = (cfg('chart.topInfoFontSize') || 11) + 'px';
-  /* With nothing under the cursor this row used to restate the toolbar - symbol, period, tick,
-     cluster type, text type - directly beneath the toolbar that already says all five. A band of
-     screen spent echoing the band above it is the clearest kind of clutter, because removing it
-     costs nothing.
-     
-     It shows the LAST BAR instead, which is what the row is for: idle, it reads the close; with a
-     cursor on the chart, it reads whatever the cursor is on. Same row, same fields, always
-     answering a question. */
-  if (!b) b = Replay.visible(S.bars).at(-1);
-  if (!b) {
-    host.innerHTML = '<span class="muted">no data for this range</span>';
-    return;
-  }
-  const cls = (x) => (x >= 0 ? 'pos' : 'neg');
-  const n = cfg('chart.shortNumbers') ? short : (x) => full(x);
-  const chg = b.close - b.open;
-  /* Each field carries a PRIORITY, and the stylesheet drops the low ones as the row narrows.
-   *
-   * The row is a single line by design - wrapping it would push the chart down by a whole band
-   * every time a wide number appeared - so on a 390pt phone the twelve fields simply ran off the
-   * right edge and the last one was cut through the middle of a figure. A number sliced in half
-   * is worse than a number that is not there, because it still looks like a reading.
-   *
-   * p1 survives everywhere: close, volume, delta, CVD - the four that answer "what just
-   * happened". p2 is the rest of the candle. p3 is the detail worth having on a desk. */
-  const f = (pri, label, value, klass) =>
-    `<span class="${pri}"><i>${label}</i><b${klass ? ` class="${klass}"` : ''}>${value}</b></span>`;
-
-  const ohlc = cfg('chart.showTopInfoOhlc')
-    ? f('p2', 'O', full(b.open, 1)) + f('p2', 'H', full(b.high, 1)) + f('p2', 'L', full(b.low, 1))
-      + f('p1', 'C', full(b.close, 1), cls(chg))
-    : '';
-  const flow = cfg('chart.showTopInfoVolDelta')
-    ? f('p1', 'Vol', n(b.volume))
-      + f('p1', 'D', `${b.delta >= 0 ? '+' : ''}${n(b.delta)}`, cls(b.delta))
-      + f('p3', 'Buys', n(b.totalAsk), 'pos')
-      + f('p3', 'Sells', n(b.totalBid), 'neg')
-    : '';
-  host.innerHTML =
-    ohlc
-    + flow
-    + f('p1', 'CVD', n(b.cvdClose), cls(b.cvdClose))
-    + f('p3', 'POC', full(b.poc, 1))
-    + f('p3', 'T', full(b.trades))
-    + `<span class="muted p3">${TF.full(tz(), b.timeStart)} ${tzLabel()}</span>`
-    + (cfg('chart.showTopInfoClusterType')
-      ? `<span class="muted p3">${cfg('chart.clusterMode')} / ${cfg('chart.textMode')}</span>` : '');
+/* The cursor readout is drawn by the legend now, from S.hover, on every frame.
+ *
+ * Which leaves this as the repaint trigger the call sites were already relying on: hover changes,
+ * a live bar landing, the pointer lifting, first paint. It keeps its name and its five callers
+ * because what they mean - "the readout is stale" - has not changed, only where it is drawn. */
+function infoRow(_b) {
+  schedule();
 }
 
 /* Chart times are UTC by default because that is the exchange day everything else is keyed to.
@@ -3458,7 +3529,18 @@ cv.addEventListener('pointerdown', (e) => {
     const nav = navHitAt(e.clientX - r0.left, e.clientY - r0.top);
     if (nav) { navAction(nav.id); return; }
     const leg = legendHitAt(e.clientX - r0.left, e.clientY - r0.top);
-    if (leg) { openAnySettings(leg.dialog); return; }
+    if (leg) {
+      /* The rail's per-item menu, rehomed. Right-click used to open the full settings window,
+         which is exactly what the gear on the same row already does - two clicks for one door.
+         It now offers the two or three flips anyone actually reaches for, with the settings
+         window at the foot, which is what the rail button did before the rail lost its
+         abbreviations. Rows with no quick menu still fall through to their window. */
+      const quick = leg.menu && RAIL_MENUS[leg.menu];
+      if (quick) chromeApi.railMenu({ getBoundingClientRect: () => ({ right: e.clientX, top: e.clientY }) },
+        { title: leg.label }, quick);
+      else openAnySettings(leg.dialog);
+      return;
+    }
     const hit = paneHitAt(e.clientX - r0.left, e.clientY - r0.top);
     if (hit) {
       const group = PANE_GROUP[hit.id];
@@ -4849,7 +4931,6 @@ if ($('hideTabs')) $('hideTabs').addEventListener('click', () => applyTabsHidden
 if ($('showTabs')) $('showTabs').addEventListener('click', () => applyTabsHidden(false));
 applyTabsHidden(localStorage.getItem(TABS_HIDDEN_KEY) === '1');
 
-wireMenuBar(chromeApi);
 paintChrome();
 
 

@@ -69,9 +69,23 @@
 }
 :root[data-appearance='tv'] .ctl.strong { font-weight: 600; color: var(--ink); }
 
-/* The dividers between toolbar groups go. Spacing groups things; a rule between every pair of
-   controls is a table, and a toolbar is not a table. */
-:root[data-appearance='tv'] .bar .div { background: transparent; width: 8px; }
+/* The dividers stay, and they are real rules.
+ *
+ * The earlier note here said spacing alone should group the toolbar. That was right about the
+ * failure mode - a rule between EVERY pair of controls is a table - and wrong about the fix. With
+ * the dividers blanked, the row became one even stream of words at identical spacing, which says
+ * that every control is equally related to every other. The reference does not do that: it sets a
+ * 1px rule between GROUPS and nothing between the members of a group, which is what makes a
+ * fifteen-control toolbar readable at a glance instead of at a read.
+ *
+ * The markup now carries a divider only where a group actually ends. */
+:root[data-appearance='tv'] .bar .div {
+  background: var(--line-2);
+  width: 1px;
+  height: 18px;
+  margin: 0 8px;
+  opacity: 1;
+}
 
 /* ------------------------------------------------------------------ the rail */
 

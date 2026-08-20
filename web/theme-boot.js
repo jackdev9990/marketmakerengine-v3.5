@@ -23,6 +23,12 @@
     if (appearance) root.dataset.appearance = appearance;
     if (localStorage.getItem('orderflow.chromeNative') === '1') root.dataset.chromeNative = '1';
 
+    /* Diagnostics are opt-in. `?debug` on the URL turns them on for this document and remembers
+       it, so the chart panels - which are separate documents on their own URLs and never see the
+       shell's query string - come up with them too. */
+    if (location.search.indexOf('debug') >= 0) localStorage.setItem('orderflow.debug', '1');
+    if (localStorage.getItem('orderflow.debug') === '1') root.dataset.debug = '1';
+
     var raw = localStorage.getItem('orderflow.chromeVars');
     if (!raw) return;
     var vars = JSON.parse(raw);

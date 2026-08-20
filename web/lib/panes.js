@@ -651,7 +651,9 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
       const flush = () => {
         if (px < 0 || best == null) return;
         const q2 = steps > 1 ? Math.round(clamp01(Math.abs(best) / mx) * stop * (steps - 1)) / (steps - 1) : clamp01(Math.abs(best) / mx);
-        ctx.globalAlpha = 0.1 + 0.7 * q2;
+        /* Nothing legible fits at this zoom, so the fill is the only signal there is and it
+           keeps more of its weight than the wide path above. */
+        ctx.globalAlpha = 0.08 + 0.5 * q2;
         ctx.fillStyle = signed ? (best >= 0 ? PALETTE.buy : PALETTE.sell) : PALETTE.inkDim;
         ctx.fillRect(px, y + 1, 1, rowH - 2);
       };
@@ -686,7 +688,16 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
       if (x >= plotW) continue;
       const raw = name === 'Time' ? 0.25 : Math.abs(v) / mx;
       const q = steps > 1 ? Math.round(clamp01(raw) * stop * (steps - 1)) / (steps - 1) : clamp01(raw);
-      ctx.globalAlpha = 0.1 + 0.7 * q;
+      /* The cell is a TINT and the number carries the sign.
+       *
+       * At 0.1-0.8 alpha this strip was three rows of saturated red and green across the full
+       * width of the window - the loudest object on screen, under a chart whose own candles are
+       * the thing worth looking at. Two signals were being spent on one fact: the fill said
+       * "negative" in red, and the number beside it already had a minus in front of it.
+       *
+       * So the fill drops to a tint that still ranks magnitude at a glance, and the sign moves
+       * onto the glyphs, where a table normally puts it. Same two facts, a quarter of the ink. */
+      ctx.globalAlpha = 0.05 + 0.25 * q;
       ctx.fillStyle = signed ? (v >= 0 ? PALETTE.buy : PALETTE.sell) : PALETTE.inkDim;
       ctx.fillRect(x + 0.5, y + 1, barW - 1, rowH - 2);
       ctx.globalAlpha = 1;
@@ -733,7 +744,9 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
         show = compact(v);
       }
       if (ctx.measureText(show).width <= room) {
-        ctx.fillStyle = PALETTE.ink;
+        /* Signed rows colour the figure; unsigned ones (volume, trades, POC) stay neutral,
+           because colouring a quantity that cannot be negative states nothing. */
+        ctx.fillStyle = signed ? (v >= 0 ? PALETTE.buyHi : PALETTE.sellHi) : PALETTE.ink;
         ctx.textAlign = 'center';
         ctx.fillText(show, barX(i), y + rowH / 2 + 3);
       }

@@ -293,7 +293,14 @@ const el = (tag, cls, text) => {
   return n;
 };
 
+/* The toolbar's indicator toggles.
+ *
+ * The desktop toolbar no longer has a host for these - thirteen abbreviation chips in a permanent
+ * row were the loudest and least legible thing in the window, and the Indicators window plus the
+ * chart's own legend cover both halves of what they did. The function stays because the phone
+ * layout and the settings previews still mount a host, and it now tolerates not finding one. */
 export function renderToggles(host, api) {
+  if (!host) return;
   host.innerHTML = '';
   hideTip();
   for (const ind of INDICATORS) {
@@ -426,31 +433,19 @@ export function renderRail(host, api) {
 
   if (palette) return;   // the palette is drawing tools only; the rest lives in the hub
 
-  host.appendChild(el('div', 'rail-sep'));
-
-  for (const item of RAIL) {
-    const b = el('button', api.get(item.path) ? 'on' : '', item.label);
-    /* Left-click opens the item's menu, as the reference does. A bare toggle is a worse
-     * affordance: "CPL" says nothing about what CPL can do, and the two or three flips anyone
-     * actually reaches for should not require a trip to a settings window. */
-    b.addEventListener('click', () => {
-      hideTip();
-      const menu = RAIL_MENUS[item.id];
-      if (menu && api.railMenu) api.railMenu(b, item, menu);
-      else api.toggle(item.path);
-    });
-    b.addEventListener('mouseenter', () =>
-      showTip(b, (INDICATOR_META[item.id] || {}).name || item.title, 'click for options',
-        (INDICATOR_META[item.id] || {}).note));
-    b.addEventListener('mouseleave', hideTip);
-    b.addEventListener('contextmenu', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      hideTip();
-      api.openSettings(item.group);
-    });
-    host.appendChild(b);
-  }
+  /* The rail is drawing tools. Nothing else.
+   *
+   * Under this line stood fourteen buttons reading CPL, CPR, VP, Mrk, Big, Rkt, OFA, VA, POC,
+   * nPOC, SIB, TPO, Liq and Grid - a second toolbar, in a private alphabet, directly under the
+   * first one. Those are not names: they are what fits in a 26px column, and nothing in the
+   * window explained them. A column of codes only its author can read is the single clearest
+   * mark of a tool that was assembled rather than designed.
+   *
+   * Every one of them is still reachable, by three routes that all use the FULL name: the
+   * Indicators window (search, categories, notes), the chart's own right-click Show submenu, and
+   * - for anything actually drawn - its row in the legend, which carries a gear on hover and the
+   * quick menu on right-click. RAIL and RAIL_MENUS stay as the tables that feed those.
+   */
 
   /* The object tree, at the foot of the rail rather than in the plugin block above it.
    *
@@ -510,61 +505,10 @@ export function renderStatusBar(fields) {
 }
 
 /** Menu bar dropdowns, built from MENUS. */
-export function wireMenuBar(api) {
-  let open = null;
-  const close = () => {
-    if (open) {
-      open.menu.remove();
-      open.btn.classList.remove('on');
-      open = null;
-    }
-  };
-  document.addEventListener('click', (e) => {
-    if (open && !open.menu.contains(e.target) && e.target !== open.btn) close();
-  });
-  /* Escape dismisses an open menu, as it does every other menu in the application. */
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && open) close();
-  });
-  /* The chart panels are separate documents, so a click inside one never reaches this document's
-     click listener - the menu stayed open over the chart until something in the menu bar itself
-     was clicked. A panel reports the pointer landing in it (focus-request), and the window losing
-     focus to an iframe is the same event seen from here; both dismiss. */
-  addEventListener('message', (e) => {
-    if (open && e.data?.t === 'focus-request') close();
-  });
-  addEventListener('blur', () => { if (open) close(); });
-
-  for (const btn of document.querySelectorAll('.mi')) {
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const key = btn.dataset.menu;
-      if (open && open.key === key) return close();
-      close();
-
-      const m = el('div', 'ctxmenu compact');
-      for (const item of MENUS[key] ?? []) {
-        if (item.sep) {
-          m.appendChild(el('div', 'ctx-sep'));
-          continue;
-        }
-        const row = el('div', 'ctx-item' + (item.danger ? ' danger' : ''));
-        row.innerHTML =
-          `<span class="tick"></span><span class="ctx-label">${item.label}</span>` +
-          (item.accel ? `<span class="ctx-accel">${item.accel}</span>` : '');
-        row.addEventListener('click', () => {
-          close();
-          if (item.dialog) api.openSettings(item.dialog);
-          else api.action(item.action);
-        });
-        m.appendChild(row);
-      }
-      document.body.appendChild(m);
-      const r = btn.getBoundingClientRect();
-      m.style.left = r.left + 'px';
-      m.style.top = r.bottom + 2 + 'px';
-      btn.classList.add('on');
-      open = { key, menu: m, btn };
-    });
-  }
-}
+/* The menu bar's wiring lived here.
+ *
+ * Both documents dropped their `.mi` buttons - the shell has no menu bar at all now, and the panel
+ * reaches File / Settings / Data / Help / Workspaces through the single ⋯ at the right of its own
+ * toolbar, which builds the same MENUS table into one flat menu. This function found no buttons to
+ * bind and every handler it installed was unreachable, so it went with them. MENUS stays: it is
+ * still the one table those menus are built from. */

@@ -27,6 +27,12 @@
     padding: 6px 10px;
   }
   header.bar::-webkit-scrollbar { display: none; }
+  /* Now, the theme dial and the feed readout come off the phone toolbar.
+   *
+   * They are desktop-toolbar residents that the phone cannot afford: the strip is a single
+   * scrolling line, and every control on it past the fourth pushes the next one off the right
+   * edge mid-word. Jump to now and the theme both have doors in the hub behind the ellipsis, and
+   * the connection state was never shown on a phone even when it lived in the shell's menu bar. */
   #venueBtn,
   #frvpBtn,
   #clusterBtn,
@@ -35,6 +41,9 @@
   #settingsBtn,
   #replayBtn,
   #dateInput,
+  #nowBtn,
+  #themeBtn,
+  .conn,
   .stepper,
   .toggles,
   header.bar .div { display: none; }
@@ -45,13 +54,8 @@
     padding: 0 12px;
     border-radius: 8px;
   }
-  #themeBtn { margin-left: auto; }
-  #nowBtn { border-radius: 8px; }
   .tf-quick { display: inline-flex; }   /* the quick row IS the mobile period control */
   .tfq { min-width: 34px; height: 30px; border-radius: 7px; }
-
-  /* the info strip stays - it is the chart's one-line identity - but quieter */
-  .info { padding: 3px 10px; }
 
   /* ---------------------------------------------------------- tool rail */
 
@@ -347,6 +351,15 @@
 
   /* ------------------------------------------------------------ tabstrip */
 
+  /* The tab strip stays at the TOP on a phone.
+   *
+   * The desktop reason for moving it to the foot - four chrome bands stacked above the plot - was
+   * never true here: the phone has two, and its bottom edge belongs to the thumb bar, which is
+   * `position: fixed` and would simply cover the tabs. */
+  body.panel > .tabstrip,
+  body.panel > .tabs-show { order: 0; }
   .tabstrip { min-height: 40px; }
+  body.panel .tabs { border-top: 0; border-bottom: 1px solid var(--line); }
+  .tabs-show { top: 0; bottom: auto; border-top-left-radius: 0; border-bottom-left-radius: var(--r); }
   .tab { border-radius: 8px 8px 0 0; }
 }

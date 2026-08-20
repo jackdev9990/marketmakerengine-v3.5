@@ -45,6 +45,16 @@
 <button id="showTabs" class="tabs-show" title="Show tabs" hidden>&#9660;</button>
 
 <header class="bar">
+  <!--
+    Five groups, left to right, in the order a chart is actually specified: WHAT (instrument),
+    WHEN (period and tick), HOW it is drawn (cluster and text), WHAT ELSE is on it (indicators),
+    and WHERE in time you are (date, now, replay). Window verbs sit on the right, away from the
+    chart controls, because they act on the panel rather than on the chart.
+
+    The groups are separated by rules and the members of a group are not. The row used to be one
+    even stream of controls at identical spacing, which states that everything is equally related
+    to everything else - and nothing that has to be read quickly is arranged that way.
+  -->
   <button id="symBtn" class="ctl strong" title="Change symbol">BTCUSD</button>
   <button id="venueBtn" class="ctl dim" title="Change venue">bybit</button>
 
@@ -62,6 +72,22 @@
     <button id="tickUp" class="ctl tiny" aria-label="increase tick">+</button>
   </span>
 
+  <span class="div"></span>
+
+  <button id="clusterBtn" class="ctl" title="Cluster type (click to cycle)">Delta Ladder Profile</button>
+  <button id="textBtn" class="ctl" title="Cluster text (click to cycle)">Bid-Ask</button>
+
+  <span class="div"></span>
+
+  <!--
+    ONE door to everything the chart can plot.
+
+    Thirteen abbreviation chips - FPBS, TSize, DBars, Oi, NL, NS, VWap, IM, MA, RSI, MACD, BB,
+    Stoch - used to sit here as a permanent row. It was the loudest thing in the window and it
+    was unreadable: those are not names, they are labels chosen to fit. What is ON is legible
+    from the chart itself, which is where it should be read from - overlays name themselves in
+    the legend, panes carry their own headers - so the toolbar only needs the way IN.
+  -->
   <button id="indicatorsBtn" class="ctl" title="Indicators, metrics &amp; order flow">Indicators</button>
   <!-- FRVP arms a drag rather than toggling something, so it is a button and not one of the
        toggles: there is no state for it to be in until a range has been chosen. -->
@@ -70,21 +96,6 @@
        closed, they cost nothing, which is the only honest price for a strip that is empty most
        of the time. -->
   <button id="drawBtn" class="ctl icon phone-only" title="Drawing tools">&#9998;</button>
-  <button id="settingsBtn" class="ctl icon" title="Chart settings">&#9881;</button>
-  <!-- Phone only. Going straight to the chart skips the shell, which owns File, Settings, Data,
-       Help and Workspaces; this is where they go instead. One button rather than five, because
-       five menu titles is most of a 400pt row. -->
-  <button id="moreBtn" class="ctl icon phone-only" title="Menus">&#8943;</button>
-  <button id="themeBtn" class="ctl icon" title="Theme &mdash; light or dark">&#9681;</button>
-
-  <span class="div"></span>
-
-  <button id="clusterBtn" class="ctl" title="Cluster type (click to cycle)">Delta Ladder Profile</button>
-  <button id="textBtn" class="ctl" title="Cluster text (click to cycle)">Bid-Ask</button>
-
-  <span class="div"></span>
-
-  <span class="toggles" id="toggles"></span>
 
   <span class="div"></span>
 
@@ -93,9 +104,30 @@
   <button id="replayBtn" class="ctl" title="Replay from the visible left edge">&#8630; Replay</button>
 
   <span class="spacer"></span>
-</header>
 
-<div class="info" id="info"><span class="muted">loading…</span></div>
+  <!--
+    The right-hand end is PINNED, not merely last.
+
+    The toolbar scrolls horizontally once the window is narrow enough, and at 1280 the ellipsis -
+    the only way into File, Data, Help and Workspaces now that the shell has no menu bar - scrolled
+    off the edge. A door that can leave the room is not a door. This group sticks to the right edge
+    and the chart controls scroll underneath it.
+  -->
+  <span class="bar-end">
+    <!-- The feed readout, one per chart rather than one per window. It sat in the shell's menu
+         bar, which meant a split with a live Bybit tape and a dead Binance one had a single word
+         for both. A panel knows its own connection; this is where it belongs. -->
+    <span class="conn" id="conn"></span>
+
+    <span class="div"></span>
+
+    <!-- Window verbs. Settings, appearance, and the menus the shell's bar used to hold - File,
+         Data, Help, Workspaces. They act on the panel rather than on the chart. -->
+    <button id="settingsBtn" class="ctl icon" title="Chart settings">&#9881;</button>
+    <button id="themeBtn" class="ctl icon" title="Theme &mdash; light or dark">&#9681;</button>
+    <button id="moreBtn" class="ctl icon" title="Menus">&#8943;</button>
+  </span>
+</header>
 
 <div class="stage">
   <aside class="rail" id="rail"></aside>

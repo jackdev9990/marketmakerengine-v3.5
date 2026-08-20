@@ -116,7 +116,6 @@ body {
 body > .stage { flex: 1 1 auto; min-height: 0; }
 
 /* Chrome does not behave like text. Data does. */
-.menubar,
 .tabs,
 .bar,
 .rail,
@@ -131,7 +130,6 @@ body > .stage { flex: 1 1 auto; min-height: 0; }
   -webkit-user-select: none;
   cursor: default;
 }
-.info,
 .tape-rows,
 .set-page,
 .symlist { user-select: text; }
@@ -139,7 +137,6 @@ body > .stage { flex: 1 1 auto; min-height: 0; }
 /* Every figure lines up in its column - through TABULAR FIGURES in the UI face, not by switching
    to a fixed-width one. A monospace price list reads as a code listing; a tabular sans reads as a
    chart, and the columns are just as straight. */
-.info b,
 .stat b,
 .sb b,
 .val,
@@ -161,35 +158,10 @@ input[type="number"] {
    a mistyped digit visible. */
 .cf-hex { font-family: var(--mono); }
 
-/* --------------------------------------------------------------- menu bar */
+/* ---------------------------------------------------- feed readout / stats */
 
-.menubar {
-  display: flex;
-  align-items: center;
-  gap: 0;
-  height: var(--h-menu);
-  padding: 0 4px;
-  background: var(--panel);
-  border-bottom: 1px solid var(--line);
-  font-size: var(--t-sm);
-  white-space: nowrap;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.menubar::-webkit-scrollbar { display: none; }
-
-.mi {
-  font: inherit;
-  color: var(--ink-dim);
-  background: transparent;
-  border: 0;
-  padding: 0 9px;
-  height: 100%;
-  border-radius: 0;
-  cursor: pointer;
-}
-.mi:hover { color: var(--ink); background: var(--panel-2); }
-.mi.on { color: var(--ink); background: var(--panel-3); }
+/* The menu bar's rules lived here. There is no menu bar: see the note in index.html. `.conn`
+   stayed, because the feed readout moved into the panel toolbar rather than disappearing. */
 
 .conn { display: inline-flex; gap: 10px; align-items: center; flex: 0 0 auto; padding-left: 4px; }
 .conn i {
@@ -212,17 +184,12 @@ input[type="number"] {
   background: currentColor;
 }
 
-/* The build, centred between two spacers. Quiet on purpose: it is there to be found when
-   something looks wrong, not to be read every day. */
-.appver {
-  flex: 0 0 auto;
-  color: var(--ink-faint);
-  font-size: var(--t-xs);
-  letter-spacing: .02em;
-  white-space: nowrap;
-}
-
 .stat-sep { width: 1px; height: 12px; background: var(--line); margin: 0 8px; flex: 0 0 auto; }
+
+/* Frame rate, bar count and latency: instrumentation, not product. Off unless asked for, because
+   the first readout a visitor sees should not be one that says "2". */
+.diag { display: none; }
+:root[data-debug] .diag { display: inline-flex; }
 .stat {
   color: var(--ink-faint);
   font-size: var(--t-xs);
@@ -537,6 +504,19 @@ button.sb:hover .sb-chev { color: var(--ink); }
 .div { width: 1px; height: 16px; background: var(--line); opacity: .6; flex: 0 0 auto; margin: 0 6px; }
 .spacer { flex: 1 1 auto; }
 
+/* The window verbs hold the right edge while the chart controls scroll under them. Opaque, so
+   what scrolls past goes behind rather than through. */
+.bar-end {
+  position: sticky;
+  right: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  padding-left: 8px;
+  background: var(--bg);
+}
+
 /* the tick stepper reads as one object, not three loose buttons */
 .stepper {
   display: inline-flex;
@@ -585,35 +565,12 @@ button.sb:hover .sb-chev { color: var(--ink); }
   
 }
 
-/* ------------------------------------------------------------------- info */
+/* ------------------------------------------------------- shared value tones */
 
-.info {
-  display: flex;
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  scrollbar-width: none;
-  gap: 14px;
-  padding: 0 11px;
-  background: var(--bg);
-  border-bottom: 1px solid var(--line);
-  font-size: var(--t-sm);
-  white-space: nowrap;
-  height: var(--h-info);
-  align-items: center;
-}
-.info::-webkit-scrollbar { display: none; }
-.info span { display: inline-flex; gap: 5px; align-items: baseline; }
+/* The readout band's rules lived here. It is drawn inside the plot now, as the first rows of the
+   chart legend - see legendHeadLines() in app.js. These three tones stayed: they are used by the
+   tape, the dialogs and the pickers as well. */
 
-/* The row sheds fields as it narrows rather than overflowing.
- *
- * It is one line that never wraps, so anything past the right edge is simply cut - and a price cut
- * through the middle of a figure still LOOKS like a reading, which is the worst possible failure
- * for a readout. Dropping the least important fields is the honest version of running out of room.
- * p1 (close, volume, delta, CVD) is never dropped. */
-@media (max-width: 1200px) { .info .p3 { display: none; } }
-@media (max-width: 700px)  { .info .p2 { display: none; } }
-.info i { color: var(--ink-faint); font-style: normal; font-size: var(--t-sm); }
-.info b { font-weight: 600; color: var(--ink); }
 .muted { color: var(--ink-faint); }
 .pos { color: var(--buy-hi); }
 .neg { color: var(--sell-hi); }
@@ -907,9 +864,25 @@ input.txt:focus { border-color: var(--line-2); outline: none; }
 
 /* ------------------------------------------------------------- tab strip */
 
-.tabstrip { display: flex; align-items: stretch; min-width: 0; }
+/* The tab strip sits at the FOOT of the panel.
+ *
+ * At the top it was the second of four bands stacked above the plot, and it is the one with the
+ * least claim to the space: a tab is where you were, not what you are doing. Every charting tool
+ * people already know puts its tabs along the bottom edge, next to the status bar, and reading
+ * them there costs nothing because the eye is already at the axis.
+ *
+ * `order` rather than moving the markup: the strip has to stay ahead of the toolbar in the
+ * document so that tab order and screen readers still meet the panel's own identity first. */
+.tabstrip { display: flex; align-items: stretch; min-width: 0; order: 4; }
 .tabstrip .tabs { flex: 1 1 auto; min-width: 0; }
 .tabstrip[hidden] { display: none; }
+body.panel > .bar { order: 1; }
+body.panel > .stage { order: 2; }
+body.panel > #replayBar { order: 3; }
+body.panel > .tabs-show { order: 4; }
+body.panel > .mobilebar { order: 5; }
+/* A strip at the bottom is bounded by the thing ABOVE it. */
+body.panel .tabs { border-bottom: 0; border-top: 1px solid var(--line); }
 
 .tabs-hide {
   flex: 0 0 auto;
@@ -927,13 +900,13 @@ input.txt:focus { border-color: var(--line-2); outline: none; }
    way back is a trap, and a full-width bar to un-hide something defeats the point of hiding it. */
 .tabs-show {
   position: absolute;
-  top: 0;
+  bottom: 0;
   right: 0;
   z-index: 5;
   width: 26px;
   height: 11px;
   border: 0;
-  border-bottom-left-radius: var(--r);
+  border-top-left-radius: var(--r);
   background: var(--bg);
   color: var(--ink-faint);
   font-size: 7px;
