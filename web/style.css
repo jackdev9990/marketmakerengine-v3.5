@@ -13,6 +13,22 @@
  * Self-hosted rather than linked: a webfont CDN is a third party in the critical path of a page
  * whose whole promise is that the tape is live.
  */
+/* A tabular-figure face for the CANVAS.
+ *
+ * The DOM gets tabular numerals from `font-feature-settings` on body, but Canvas2D does not
+ * inherit CSS - it takes a font shorthand string and nothing else. So every number the chart
+ * draws was set in proportional Inter, and the legend's OHLC row reflowed on every tick as digits
+ * changed width. A second @font-face over the same file, with the feature baked in, is the only
+ * way to hand canvas a tabular font by name. */
+@font-face {
+  font-family: 'Inter Tabular';
+  src: url('/fonts/InterVariable.woff2') format('woff2-variations');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  font-feature-settings: 'tnum' 1;
+}
+
 @font-face {
   font-family: 'Inter';
   src: url('/fonts/InterVariable.woff2') format('woff2-variations');

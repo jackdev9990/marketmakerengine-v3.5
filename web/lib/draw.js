@@ -52,6 +52,10 @@ export const PALETTE = {
      chart look like a terminal someone is still building - the reference tools set their legends
      in the same UI face as the rest of the application, and only the DIGITS in mono. */
   ui: '"Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+  /* The same face with tabular figures baked in, for anything on the canvas that is a NUMBER.
+     Canvas2D cannot inherit font-feature-settings, so a proportional face makes every readout
+     reflow as its digits change width - which on a live chart is every tick. */
+  uiNum: '"Inter Tabular", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
 };
 
 /* Three families, as the reference offers. Monospace is the default because footprint numbers only

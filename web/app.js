@@ -1276,7 +1276,7 @@ function drawLegend(ctx, originX, plotW) {
       if (!keep.length) continue;
       let w = 0;
       for (const seg of keep) {
-        ctx.font = `${seg.w || 400} ${size}px ${PALETTE.ui}`;
+        ctx.font = `${seg.w || 400} ${size}px ${PALETTE.uiNum}`;
         w += ctx.measureText(seg.s).width + 5;
       }
       if (w <= maxW || cut === 2) return { segs: keep, w };
@@ -1295,7 +1295,7 @@ function drawLegend(ctx, originX, plotW) {
       ctx.fillRect(originX + 2, y - size - 2, laid.w + 8, size + 8);
       let x = originX + 6;
       for (const seg of laid.segs) {
-        ctx.font = `${seg.w || 400} ${size}px ${PALETTE.ui}`;
+        ctx.font = `${seg.w || 400} ${size}px ${PALETTE.uiNum}`;
         ctx.fillStyle = seg.c;
         ctx.fillText(seg.s, x, y);
         x += ctx.measureText(seg.s).width + 5;
@@ -1305,7 +1305,10 @@ function drawLegend(ctx, originX, plotW) {
     y += 4;
   }
 
-  ctx.font = `11px ${PALETTE.ui}`;
+  /* The same size the head lines use. These two were frozen at 11px inside a function whose
+     other rows already honour chart.topInfoFontSize, so raising it moved two thirds of the block
+     and left the rest behind. */
+  ctx.font = `${size}px ${PALETTE.ui}`;
   for (const item of legendItems) {
     const hot = S.legendHover === item.dialog + item.label;
     const labelW = ctx.measureText(item.label).width;
@@ -1338,7 +1341,7 @@ function drawLegend(ctx, originX, plotW) {
    * It goes next to the thing it is about. Amber rather than red: the chart is doing what was
    * asked, the rows are simply too short to print into, and that is one scroll away from fixed. */
   if (textBlocked) {
-    ctx.font = `11px ${PALETTE.ui}`;
+    ctx.font = `${size}px ${PALETTE.ui}`;
     const w = ctx.measureText(textBlocked).width;
     ctx.fillStyle = PALETTE.bg;
     ctx.fillRect(originX + 2, y - 9, w + 10, 17);
