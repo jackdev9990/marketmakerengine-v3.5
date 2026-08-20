@@ -7,7 +7,7 @@
  */
 
 import { loadSettings, saveSettings, v, setV, TIMEFRAMES, SESSIONS } from './lib/settings.js';
-import { applyAppearance, loadAppearance, applyChromeTheme } from './lib/appearance.js';
+import { applyAppearance, loadAppearance, applyChromeTheme, applyUiType } from './lib/appearance.js';
 import { openShortcuts, handleKey } from './lib/shortcuts.js';
 import { openWindow, closeWindow } from './lib/window.js';
 import { showContextMenu, showMenuAt, openSettingsDialog, closeMenus } from './lib/menu.js';
@@ -457,6 +457,7 @@ try {
 
 applyAppearance(v(S.settings, 'appearance.theme') || loadAppearance(), S.settings);
 applyChromeTheme(v(S.settings, 'appearance.chromeTheme'));
+    applyUiType(v(S.settings, 'appearance.uiScale'), v(S.settings, 'appearance.uiFont'));
 applyPalette(S.settings.colors.fields);
 const todayUtc = () => new Date().toISOString().slice(0, 10);
 const tfMinutes = () => (TIMEFRAMES.find((t) => t.label === cfg('chart.timeframe')) || { minutes: 15 }).minutes;
@@ -2699,15 +2700,25 @@ function draw() {
       }
       const hb = Replay.visible(S.bars)[S.hover];
       if (hb && cfg('grid.showMouseCoordinate')) {
+        /* The SAME tag as the price one, in the same colours.
+         *
+         * This hard-coded #1b1b1e for its ground while the price tag read PALETTE.panel2, so the
+         * two halves of one crosshair readout disagreed - and on a light theme the time half was
+         * a black box with dark text in it, which is unreadable rather than merely inconsistent.
+         * It also fixed its own font at 10px monospace while the price tag honours the axis font
+         * size, so raising that grew one tag and not the other. */
         const label = TF.stamp(tz(), hb.timeStart);
-        ctx.font = `10px ${PALETTE.mono}`;
-        const tw = ctx.measureText(label).width + 10;
-        ctx.fillStyle = '#1b1b1e';
+        const size = cfg('grid.priceAxisFontSize') || 10;
+        ctx.font = `${size}px ${fontStack(cfg('chart.font'))}`;
+        const tw = ctx.measureText(label).width + 12;
+        ctx.fillStyle = PALETTE.panel2;
         ctx.fillRect(snapX - tw / 2, L.timeY + 1, tw, TIME_H - 2);
         ctx.fillStyle = PALETTE.ink;
         ctx.textAlign = 'center';
-        ctx.fillText(label, snapX, L.timeY + 14);
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, snapX, L.timeY + TIME_H / 2);
         ctx.textAlign = 'left';
+        ctx.textBaseline = 'alphabetic';
       }
     }
   }
@@ -5109,6 +5120,7 @@ for (const pair of setParams.split(',')) {
    field and nothing repaints - the boot call ran before the override existed. */
 applyAppearance(cfg('appearance.theme'), S.settings);
 applyChromeTheme(cfg('appearance.chromeTheme'));
+applyUiType(cfg('appearance.uiScale'), cfg('appearance.uiFont'));
 applyPalette(S.settings.colors.fields);
 
 /* A panel opened by the shell inherits the instrument of the pane it was split from, so a new

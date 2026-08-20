@@ -815,6 +815,18 @@ function appearanceGroup() {
           'a theme that repaints what buy means is a theme that gets someone hurt. Windows and ' +
           'Windows Classic also change the SHAPE of controls - square corners, system type, inset ' +
           'fields, the dotted focus rectangle - not just their colour.'),
+        /* The INTERFACE type, which is a different question from the chart's.
+         *
+         * chart.font already governs the figures inside the plot - cells, axis, cluster numbers.
+         * Nothing governed the chrome, so the toolbar, the settings tree and every dialog were
+         * locked at one size on every display. On a 4K panel that is small and on a laptop it is
+         * tight, and neither is a preference anyone should have to accept. */
+        uiScale: pick('Interface text size', 'Default', ['Compact', 'Default', 'Large', 'Larger'],
+          'Scales the type and the control heights across the whole interface. The chart’s own '
+          + 'figures are set separately, under Chart › Font.'),
+        uiFont: pick('Interface font', 'Inter', ['Inter', 'System', 'Condensed', 'Monospace'],
+          'The face used by the toolbar, dialogs and settings. Inter is the product’s own; '
+          + 'System hands the chrome back to the operating system.'),
         theme: pick('Appearance', 'Own identity',
           ['TradingView', 'TradingView Light', 'Familiar', 'Own identity', 'Win32'],
           'Win32 is what this tool ships as: a white ground, grey rules, black figures, and boxed ' +

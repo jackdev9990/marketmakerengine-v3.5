@@ -30,6 +30,17 @@
     if (location.search.indexOf('debug') >= 0) localStorage.setItem('orderflow.debug', '1');
     if (localStorage.getItem('orderflow.debug') === '1') root.dataset.debug = '1';
 
+    /* The interface scale and face, replayed before first paint alongside the palette. Without
+       this the chrome renders one frame at the default size and then jumps, which is worse than
+       the colour flash this script was written to stop. */
+    var uiRaw = localStorage.getItem('orderflow.uiVars');
+    if (uiRaw) {
+      var uiVars = JSON.parse(uiRaw);
+      for (var uk in uiVars) {
+        if (Object.prototype.hasOwnProperty.call(uiVars, uk)) root.style.setProperty(uk, uiVars[uk]);
+      }
+    }
+
     var raw = localStorage.getItem('orderflow.chromeVars');
     if (!raw) return;
     var vars = JSON.parse(raw);

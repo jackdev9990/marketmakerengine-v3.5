@@ -537,3 +537,49 @@ export function applyChromeTheme(name) {
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
   rememberForBoot(vars, NATIVE_CHROME.has(name), lum > 0.5);
 }
+
+/* ------------------------------------------------------- interface type
+
+ * The chrome's own size and face, which is a different question from the chart's figures.
+ *
+ * Written as custom properties rather than a class, for the same reason the chrome theme is: the
+ * whole stylesheet already derives from --t-xs/--t-sm/--t-md and the control heights, so one
+ * write reaches every control instead of ninety rules learning about a new modifier.
+ */
+const UI_SCALES = {
+  Compact: { xs: 9, sm: 10, md: 11, ctl: 24, bar: 34 },
+  Default: { xs: 10, sm: 11, md: 12, ctl: 26, bar: 38 },
+  Large: { xs: 11, sm: 12.5, md: 13.5, ctl: 30, bar: 42 },
+  Larger: { xs: 12, sm: 14, md: 15, ctl: 34, bar: 48 },
+};
+
+const UI_FONTS = {
+  Inter: "'Inter', 'Segoe UI', -apple-system, system-ui, Roboto, sans-serif",
+  System: "system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif",
+  Condensed: "'Noto Sans Display Cond', 'Roboto Condensed', 'Arial Narrow', system-ui, sans-serif",
+  Monospace: "ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace",
+};
+
+const UI_KEY = 'orderflow.uiVars';
+
+/** Apply the interface scale and face, and remember them for the pre-paint boot script. */
+export function applyUiType(scaleName, fontName) {
+  const s = UI_SCALES[scaleName] || UI_SCALES.Default;
+  const f = UI_FONTS[fontName] || UI_FONTS.Inter;
+  const vars = {
+    '--t-xs': `${s.xs}px`,
+    '--t-sm': `${s.sm}px`,
+    '--t-md': `${s.md}px`,
+    '--h-ctl': `${s.ctl}px`,
+    '--h-bar': `${s.bar}px`,
+    '--h-tabs': `${Math.round(s.bar * 0.66)}px`,
+    '--h-status': `${Math.round(s.bar * 0.55)}px`,
+    '--ui': f,
+    '--ui-display': f,
+  };
+  const root = document.documentElement;
+  for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
+  try {
+    localStorage.setItem(UI_KEY, JSON.stringify(vars));
+  } catch { /* private mode: the choice lasts the session */ }
+}

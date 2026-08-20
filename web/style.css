@@ -123,6 +123,9 @@
   --h-menu: 24px;
   --h-tabs: 25px;
   --h-bar: 32px;
+  /* Control height, so the interface scale can move it with the type rather than leaving 26px
+     buttons around 15px text. */
+  --h-ctl: 26px;
   --h-info: 22px;
   --h-status: 20px;
 }
@@ -526,7 +529,7 @@ button.sb:hover .sb-chev { color: var(--ink); }
   display: flex;
   align-items: center;
   gap: 4px;
-  height: 38px;
+  height: var(--h-bar, 38px);
   padding: 0 7px;
   background: var(--bg);
   overflow-x: auto;
@@ -542,7 +545,7 @@ button.sb:hover .sb-chev { color: var(--ink); }
   background: transparent;
   border: 1px solid transparent;
   border-radius: var(--r);
-  height: 26px;
+  height: var(--h-ctl, 26px);
   padding: 0 9px;
   display: inline-flex;
   align-items: center;
