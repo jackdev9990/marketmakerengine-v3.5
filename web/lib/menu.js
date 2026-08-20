@@ -13,17 +13,38 @@ import { openWindow, closeWindow } from './window.js';
 
 let openEl = null;
 
+/* A menu must not be closed by the very click that opened it.
+ *
+ * The opener's handler runs while the event is still bubbling, so by the time that same click
+ * reaches the document listener below, openEl is set and the target - the button - is not inside
+ * the menu. Every menu therefore opened and closed in one event, and the only reason this was not
+ * obvious everywhere is that the right-click menus are opened by contextmenu rather than click.
+ * Tapping a rail button did nothing at all, forever.
+ *
+ * Armed on the next macrotask, which is after the current event has finished bubbling. The colour
+ * picker already did this for its own outside-click listener; this is the same rule, applied where
+ * every menu in the application can benefit from it. */
+let armed = false;
+let armTimer = 0;
+function arm() {
+  armed = false;
+  clearTimeout(armTimer);
+  armTimer = setTimeout(() => { armed = true; }, 0);
+}
+
 export function closeMenus() {
   if (openEl) {
     openEl.remove();
     openEl = null;
+    armed = false;
+    clearTimeout(armTimer);
   }
   // submenus are appended to the body rather than nested inside their parent
   document.querySelectorAll('.ctxsub').forEach((n) => n.remove());
 }
 
 document.addEventListener('click', (e) => {
-  if (!openEl) return;
+  if (!openEl || !armed) return;
   if (openEl.contains(e.target)) return;
   if (e.target.closest && e.target.closest('.ctxsub')) return; // a click IN a submenu is not outside
   closeMenus();
@@ -167,6 +188,7 @@ export function showMenuAt(at, entries, onPick) {
   m.style.left = Math.min(at.x, innerWidth - r.width - 8) + 'px';
   m.style.top = Math.min(at.y, innerHeight - r.height - 8) + 'px';
   openEl = m;
+  arm();
 }
 
 /**
@@ -249,6 +271,7 @@ export function showContextMenu(at, api) {
   root.style.left = Math.min(at.x, innerWidth - r.width - 8) + 'px';
   root.style.top = Math.min(at.y, innerHeight - r.height - 8) + 'px';
   openEl = root;
+  arm();
 }
 
 /* ------------------------------------------------------------ settings dialog */

@@ -75,6 +75,21 @@
 [data-mobile] label,
 [data-mobile] .fld { touch-action: manipulation; }
 
+/* iOS puts a selection callout - the magnifier and the Copy/Look Up bubble - over anything it
+ * thinks is text or an image when a finger rests on it. Over a chart canvas that means a long
+ * press to grab a drawing summons a copy menu instead, and dragging across the chart selects the
+ * page. touch-callout is the iOS-specific half; user-select is the rest of it.
+ *
+ * The canvas already sets touch-action: none, which stops the browser scrolling instead of us -
+ * a different problem with a similar smell. */
+[data-mobile] canvas,
+[data-mobile] main,
+[data-mobile] .stage {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 /* ------------------------------------------------------- what does not survive */
 
 /* The tab strip. A phone shows one chart; a row of tabs for switching between charts you cannot
