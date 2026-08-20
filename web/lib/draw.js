@@ -360,15 +360,25 @@ export function drawClusters(ctx, bar, geom, cfg, basisFor) {
         break;
       }
 
-      /* ladder: a horizontal bar whose length encodes delta, anchored at the centre */
+      /* CLUSTER, not profile: the cell is filled and its INTENSITY encodes delta.
+       *
+       * This drew a length-encoded bar at 85% alpha anchored at the centre, which is a profile -
+       * and a profile drawn in the same place the numbers go. A bar reaching half the slot covers
+       * the whole column, so the digits it is supposed to accompany were painted over. That is the
+       * "clusters are glitched" report, and the mode name says which of the two this is: the
+       * reference manual defines Delta Ladder as "delta clusters displayed in two columns" and
+       * Delta Ladder Profile as "delta displayed in two column horizontal bars".
+       *
+       * So the cell is a background: full column width, alpha carrying the magnitude, the number
+       * legible on top of it. Length encoding belongs to the Profile mode below, which keeps it. */
       case 'Delta Ladder':
     case 'Delta-Ladder Cluster': {
-        // clamped: a ladder longer than half the slot paints over the neighbouring bar
-        const len = Math.min(half, (Math.abs(c.delta) / basis) * half);
-        ctx.globalAlpha = 0.85 * dim;
+        ctx.globalAlpha = tint(Math.abs(c.delta) / basis, steps, stop) * 0.9 * dim;
         ctx.fillStyle = c.delta >= 0 ? PALETTE.buy : PALETTE.sell;
-        if (c.delta >= 0) ctx.fillRect(x + half, yTop + 1, len, h - 2);
-        else ctx.fillRect(x + half - len, yTop + 1, len, h - 2);
+        /* The half the delta belongs to, inset by a pixel so the cell edges stay visible as a
+           grid rather than fusing into a solid block. */
+        if (c.delta >= 0) ctx.fillRect(x + half + 1, yTop + 1, half - 2, h - 2);
+        else ctx.fillRect(x + 1, yTop + 1, half - 2, h - 2);
         break;
       }
       /* ladder over a volume profile backing — the owner's mode */
@@ -447,7 +457,10 @@ export function drawClusterText(ctx, bar, geom, cfg, marks) {
   // a number that does not fit its half-cell bleeds into the neighbour bar and turns the whole
   // chart into soup - skip it instead. ~0.62em per glyph for the monospace stack.
   const charW = size * 0.62;
-  const fitsHalf = (txt) => txt.length * charW <= w / 2 - 6;
+  /* The centre GUTTER: wide enough for the candle body plus a margin, so the two columns sit
+     either side of it instead of underneath it. */
+  const gutter = slimBodyW(w) / 2 + 3;
+  const fitsHalf = (txt) => txt.length * charW <= w / 2 - gutter - 3;
   const fitsFull = (txt) => txt.length * charW <= w - 6;
   // tighter formatter for narrow cells: 1.07M -> 1.1M, 35.4k -> 35k. Blank cells lose the
   // footprint entirely, so compact first and skip only as a last resort.
@@ -499,8 +512,8 @@ export function drawClusterText(ctx, bar, geom, cfg, marks) {
         if (cfg.textMode === 'Imbalance' && cfg.showImbalanceBoxes && (buyImb || sellImb)) {
           ctx.globalAlpha = 0.85;
           ctx.fillStyle = '#000';
-          if (sellImb) ctx.fillRect(x + 1, yTop + 1, w / 2 - 2, h - 2.5);
-          if (buyImb) ctx.fillRect(x + w / 2 + 1, yTop + 1, w / 2 - 2, h - 2.5);
+          if (sellImb) ctx.fillRect(x + 1, yTop + 1, w / 2 - gutter - 1, h - 2.5);
+          if (buyImb) ctx.fillRect(x + w / 2 + gutter, yTop + 1, w / 2 - gutter - 1, h - 2.5);
           ctx.globalAlpha = 0.95;
         }
         const bidTxt = fitText(short(c.bidVol), fitsHalf);
@@ -519,10 +532,10 @@ export function drawClusterText(ctx, bar, geom, cfg, marks) {
          * for the imbalance - two levels, and both still mean something. */
         ctx.fillStyle = textOverride ?? (sellImb ? PALETTE.imbSell : PALETTE.sell);
         ctx.textAlign = 'right';
-        ctx.fillText(bidTxt, x + w / 2 - 4, baseline);
+        ctx.fillText(bidTxt, x + w / 2 - gutter, baseline);
         ctx.fillStyle = textOverride ?? (buyImb ? PALETTE.imbBuy : PALETTE.buy);
         ctx.textAlign = 'left';
-        ctx.fillText(askTxt, x + w / 2 + 4, baseline);
+        ctx.fillText(askTxt, x + w / 2 + gutter, baseline);
         break;
       }
       default:
@@ -534,6 +547,16 @@ export function drawClusterText(ctx, bar, geom, cfg, marks) {
 }
 
 /* ---------------------------------------------------------------- candles */
+
+/* The width of the slim candle body, and therefore the width of the GUTTER the cluster text has
+ * to leave for it.
+ *
+ * This existed twice by accident: drawCandle computed w * 0.18 for its body, and drawClusterText
+ * left a fixed 4px either side of centre for the numbers. At a 200px bar that is a 36px body laid
+ * straight through digits placed 8px apart - the candle drawn on top of the numbers, which is
+ * every "the clusters are glitched" report. One function, called by both, cannot drift.
+ */
+export const slimBodyW = (w) => Math.max(3, Math.min(14, w * 0.18));
 
 export function drawCandle(ctx, bar, geom, cfg) {
   const mode = cfg.candleMode;
@@ -565,8 +588,8 @@ export function drawCandle(ctx, bar, geom, cfg) {
    * Applied to whichever mode is chosen rather than by swapping the mode, so the user's choice of
    * candle type still decides how it is drawn - only the width changes. */
   const slim = !!cfg.slimBody;
-  const bx = slim ? cx - Math.max(2, Math.min(14, w * 0.18)) / 2 : x;
-  const bw = slim ? Math.max(3, Math.min(14, w * 0.18)) : w;
+  const bw = slim ? slimBodyW(w) : w;
+  const bx = slim ? cx - bw / 2 : x;
 
   const wick = (color) => {
     ctx.strokeStyle = color;
