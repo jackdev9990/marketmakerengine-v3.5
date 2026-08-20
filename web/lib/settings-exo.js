@@ -815,7 +815,8 @@ function appearanceGroup() {
           'a theme that repaints what buy means is a theme that gets someone hurt. Windows and ' +
           'Windows Classic also change the SHAPE of controls - square corners, system type, inset ' +
           'fields, the dotted focus rectangle - not just their colour.'),
-        theme: pick('Appearance', 'TradingView', ['TradingView', 'Familiar', 'Own identity', 'Win32'],
+        theme: pick('Appearance', 'TradingView',
+          ['TradingView', 'TradingView Light', 'Familiar', 'Own identity', 'Win32'],
           'Win32 is what this tool ships as: a white ground, grey rules, black figures, and boxed ' +
           'cluster cells on one cream-to-amber ramp whatever the side. Familiar matches the ' +
           'reference terminal - near-black ground, condensed type. Own identity is the darker ' +

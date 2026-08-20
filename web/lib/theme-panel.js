@@ -12,8 +12,25 @@
 import { openWindow, closeWindow } from './window.js';
 import { CHROME_THEMES } from './appearance.js';
 
-/* Which packs are light. Used to keep the chart palette on the same side as the chrome. */
-const LIGHT_CHROME = new Set(['Windows', 'Windows Classic', 'Exo Light', 'Solarized Light', 'Atom One Light']);
+/* Which packs are light. Used to keep the chart palette on the same side as the chrome.
+ * 'TradingView Light' was missing from this set, so choosing it handed the chart the dark
+ * Familiar palette - the mismatch the presets exist to prevent, produced by the list underneath
+ * them. */
+const LIGHT_CHROME = new Set(['Windows', 'Windows Classic', 'Exo Light', 'Solarized Light',
+  'Atom One Light', 'TradingView Light']);
+
+/* Packs that ARE an appearance, not just a colour scheme. Choosing one of these should bring its
+ * own chart palette rather than the generic light or dark stand-in. */
+const PACK_APPEARANCE = {
+  'TradingView Dark': 'TradingView',
+  'TradingView Light': 'TradingView Light',
+  'Exo Dark': 'Familiar',
+  'Exo Darker': 'Familiar',
+  'Exo Light': 'Win32',
+  Windows: 'Win32',
+  'Windows Classic': 'Win32',
+  'Windows Dark': 'Familiar',
+};
 
 const WIN_ID = 'theme';
 
@@ -30,7 +47,7 @@ const PRESETS = {
      FAMILIAR, and half the people who know it know it dark and half know it light. Offering only
      one would make the other half convert it by hand, which is the opposite of familiar. */
   'TV Dark': { theme: 'TradingView', chrome: 'TradingView Dark' },
-  'TV Light': { theme: 'TradingView', chrome: 'TradingView Light' },
+  'TV Light': { theme: 'TradingView Light', chrome: 'TradingView Light' },
 };
 
 const el = (tag, cls, text) => {
@@ -117,7 +134,8 @@ export function openThemePanel(api) {
         /* A chrome pack decides light or dark on its own, so the chart palette has to follow it or
            the two disagree - a dark chart in light chrome is the exact mismatch the presets exist
            to prevent. */
-        api.set('appearance.theme', LIGHT_CHROME.has(name) ? 'Win32' : 'Familiar');
+        api.set('appearance.theme', PACK_APPEARANCE[name]
+          ?? (LIGHT_CHROME.has(name) ? 'TradingView Light' : 'TradingView'));
         api.apply();
         api.set('chart.font', font);
         api.apply();

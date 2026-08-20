@@ -25,7 +25,7 @@ import { defaults } from './settings.js';
  * behaves: its theme list changes the application, and "Override Theme Colors" is a separate
  * switch for the chart's own palette.
  */
-export const THEMES = ['Familiar', 'Own identity', 'Win32'];
+export const THEMES = ['TradingView', 'TradingView Light', 'Familiar', 'Own identity', 'Win32'];
 
 const KEY = 'orderflow.appearance.v1';
 
@@ -36,6 +36,62 @@ const KEY = 'orderflow.appearance.v1';
  * this bar close" while the ladder answers "who was crossing the spread". Making both blue/red
  * would collapse two questions into one colour. */
 const PALETTES = {
+  /* TRADINGVIEW. The default, and until now the one theme with no table behind it - the picker
+     offered it, the settings file shipped it, and applyAppearance silently coerced it to Win32
+     because THEMES did not list it. The result was the pair this file's own comment calls a lamp
+     in a dark room: TradingView's blue-black chrome wrapped around Win32's white chart with its
+     cream-and-amber ladder. Nobody chose that; it was a gap.
+
+     Their grammar, our values. A blue-black ground rather than a neutral one, a grid that is
+     barely a shade off it, and - the part that carries the look - the ladder is a WASH. Colour is
+     spent on the candle body, the POC and the imbalance marks, and nowhere else. */
+  TradingView: {
+    background: '#131722',
+    grid: '#1e222d',
+    buy: '#0f9d76',
+    sell: '#e2453c',
+    candleUp: '#26a37b',
+    candleDown: '#e8544b',
+    volUp: '#26a37b',
+    volDown: '#e8544b',
+    poc: '#e3b341',
+    pocFill: '#e3b341',
+    imbBuy: '#26a37b',
+    imbSell: '#e8544b',
+    vwap: '#7c9cf5',
+    cvd: '#e3b341',
+    oi: '#5b8ff9',
+    rektLong: '#e8544b',
+    rektShort: '#26a37b',
+    sessionMarker: '#242835',
+    dayMarker: '#454b5e',
+  },
+  /* The same application with the lights on. Half the people who know this look know it light,
+     and pairing their light chrome with a dark chart would reproduce the mismatch in reverse.
+     The candle and imbalance colours do NOT move between the two: a trader's eye is trained on
+     those, and having the light switch change what buy looks like is the one thing a theme must
+     never do. */
+  'TradingView Light': {
+    background: '#ffffff',
+    grid: '#e6e9ef',
+    buy: '#0f9d76',
+    sell: '#e2453c',
+    candleUp: '#26a37b',
+    candleDown: '#e8544b',
+    volUp: '#26a37b',
+    volDown: '#e8544b',
+    poc: '#a17b12',
+    pocFill: '#ffe9a8',
+    imbBuy: '#0f9d76',
+    imbSell: '#e2453c',
+    vwap: '#2962ff',
+    cvd: '#a17b12',
+    oi: '#2962ff',
+    rektLong: '#e2453c',
+    rektShort: '#0f9d76',
+    sessionMarker: '#e6e9ef',
+    dayMarker: '#a3a9b8',
+  },
   /* MEASURED from the owner's running 3.7.0, not remembered: the whole chart canvas was sampled
      and the histogram counted. Ground #1c1c1c-#222222, candles #22c55e / #ef4444, POC #fff978,
      and - the part that makes it look expensive - the ladder cells are NEAR-WHITE tints of red
@@ -124,8 +180,52 @@ const PALETTES = {
 /* Settings outside the colour group that belong to the look rather than to the data: the chart
    font, and the couple of density values that make a footprint read dense or airy. */
 const CHART_SETTINGS = {
+  /* Airy rather than dense: their whole density argument is that a chart is easier to read when
+     there is space around the marks. The ladder text needs a little more room than the Exo-style
+     themes give it, and the cells need a floor of a few pixels or the wash turns into noise. */
+  TradingView: {
+    'chart.font': 'System',
+    'chart.clusterMode': 'Delta-Ladder Profile',
+    'chart.minClusterHeightForText': 7,
+    'chart.clusterMaxFontSize': 10,
+    'chart.candleBorderWidth': 1,
+    'chart.candleBodyOpacity': 100,
+    'va.pocFill': true,
+    'va.pocBorder': false,
+    'va.pocBorderFullSpan': false,
+    'va.outsideVaOpacity': 70,
+    'appearance.minCellPx': 4,
+    /* The wash. Low is a shade off the ground rather than a colour, so a quiet bar reads as quiet
+       instead of as empty, and full strength is the same green and red as the candle. */
+    'cluster.colorLow': '#232838',
+    'cluster.colorHighPos': '#26a37b',
+    'cluster.colorHighNeg': '#e8544b',
+    'cluster.boxBorderColor': '#131722',
+    'cluster.boxBorderOpacity': 35,
+  },
+  'TradingView Light': {
+    'chart.font': 'System',
+    'chart.clusterMode': 'Delta-Ladder Profile',
+    'chart.minClusterHeightForText': 7,
+    'chart.clusterMaxFontSize': 10,
+    'chart.candleBorderWidth': 1,
+    'chart.candleBodyOpacity': 100,
+    'va.pocFill': true,
+    'va.pocBorder': false,
+    'va.pocBorderFullSpan': false,
+    'va.outsideVaOpacity': 70,
+    'appearance.minCellPx': 4,
+    /* Same rule as Win32 learned the hard way: the palest cell has to be VISIBLE on the ground it
+       sits on, or a quiet bar paints nothing and the data looks missing. */
+    'cluster.colorLow': '#e9edf4',
+    'cluster.colorHighPos': '#26a37b',
+    'cluster.colorHighNeg': '#e8544b',
+    'cluster.boxBorderColor': '#ffffff',
+    'cluster.boxBorderOpacity': 35,
+  },
   Familiar: {
     'chart.font': 'Condensed',
+    'chart.clusterMode': 'Delta-Ladder Profile',
     'chart.minClusterHeightForText': 6,
     'chart.clusterMaxFontSize': 10,
     'chart.candleBorderWidth': 1,
@@ -177,6 +277,7 @@ const CHART_SETTINGS = {
 
   'Own identity': {
     'chart.font': 'Monospace',
+    'chart.clusterMode': 'Delta-Ladder Profile',
     'chart.minClusterHeightForText': 7,
     'chart.clusterMaxFontSize': 11,
     'chart.candleBorderWidth': 1,
@@ -194,12 +295,22 @@ const CHART_SETTINGS = {
   },
 };
 
+/* Which stylesheet a theme wears. Both TradingView palettes wear theme-tv.css - it is one look
+ * with the lights flipped, and the shape of the chrome does not change with the colours. */
+const APPEARANCE_ATTR = {
+  TradingView: 'tv',
+  'TradingView Light': 'tv',
+  Familiar: 'familiar',
+  'Own identity': 'own',
+  Win32: 'own',
+};
+
 export function loadAppearance() {
   try {
     const v = localStorage.getItem(KEY);
-    return THEMES.includes(v) ? v : 'Win32';
+    return THEMES.includes(v) ? v : 'TradingView';
   } catch {
-    return 'Win32';
+    return 'TradingView';
   }
 }
 
@@ -219,12 +330,11 @@ export function saveAppearance(name) {
  * @param {object} [opts]    { force: overwrite hand-picked colours too }
  */
 export function applyAppearance(name, settings, opts = {}) {
-  const theme = THEMES.includes(name) ? name : 'Win32';
-  document.documentElement.dataset.appearance =
-    theme === 'Familiar' ? 'familiar' : theme === 'TradingView' ? 'tv' : 'own';
+  const theme = THEMES.includes(name) ? name : 'TradingView';
+  const attr = APPEARANCE_ATTR[theme] ?? 'own';
+  document.documentElement.dataset.appearance = attr;
   try {
-    localStorage.setItem(BOOT_ATTR_KEY,
-      theme === 'Familiar' ? 'familiar' : theme === 'TradingView' ? 'tv' : 'own');
+    localStorage.setItem(BOOT_ATTR_KEY, attr);
   } catch { /* private mode */ }
 
   const palette = PALETTES[theme];
