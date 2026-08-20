@@ -1,0 +1,280 @@
+/* The phone layout.
+ *
+ * Everything here is scoped to [data-mobile], set by mobile-boot.js before the first paint, which
+ * means it applies to a phone and never to a narrow desktop window or to a narrow PANEL inside the
+ * desktop shell's grid. That distinction is the whole reason this is not a media query: a 400pt
+ * panel in a four-up grid on a 27-inch monitor still has a mouse, still has hover, and taking its
+ * desktop affordances away would be a downgrade rather than an adaptation.
+ *
+ * The governing idea: the chart is the product, and on a 400pt screen every row of chrome is about
+ * six per cent of it. So chrome earns its height or it goes, and what stays gets one row.
+ */
+
+[data-mobile] {
+  /* Type goes UP, not down. The desktop sizes are tuned for a display an arm's length away; a
+     phone is held at a third of that distance but the pixels are also three times denser, and 11px
+     of chrome that reads as small-and-precise on a monitor reads as unreadable in the hand. */
+  --t-xs: 11px;
+  --t-sm: 12px;
+  --t-md: 13px;
+  --h-menu: 0px;
+  --h-tabs: 0px;
+  --h-bar: 40px;
+  --h-info: 22px;
+  --h-status: 0px;
+}
+
+/* The notch, the Dynamic Island and the home indicator. viewport-fit=cover is already set on both
+   documents, so without these the top row sits under the island and the bottom row under the
+   gesture bar. */
+[data-mobile] body {
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+  box-sizing: border-box;
+  /* No page-level bounce. The chart handles its own panning, and a rubber-banding document
+     underneath it makes every drag feel like it is fighting something. */
+  overscroll-behavior: none;
+}
+
+/* ------------------------------------------------- the iOS zoom trap
+
+ * SAFARI ZOOMS THE PAGE WHEN YOU FOCUS AN INPUT SMALLER THAN 16px, and it does not zoom back out.
+ * Tap the tick field once and the whole application is magnified, permanently, with no gesture that
+ * undoes it and a reload that restores the same zoom because Safari remembers it per site.
+ *
+ * Every control here was 11 or 12px, tuned for a monitor. So this is not a preference: 16px is the
+ * threshold, and anything under it on a touch device is a trap rather than a small font.
+ *
+ * The rule is on the ELEMENTS rather than a token, because the token is inherited by labels and
+ * headings too, and this is specifically about what happens on focus. */
+[data-mobile] input,
+[data-mobile] select,
+[data-mobile] textarea {
+  font-size: 16px;
+}
+/* The number stepper keeps its monospace and its tabular figures; only the size changes. */
+[data-mobile] .val,
+[data-mobile] .cf-hex,
+[data-mobile] .cp-hex,
+[data-mobile] .pp-onum,
+[data-mobile] .pp-custom { font-size: 16px; }
+
+/* And the double-tap zoom, which is the other half of the same complaint. `manipulation` keeps
+   pan and pinch but removes double-tap-to-zoom, so a fast second tap on a button is a second tap
+   rather than a zoom - and a chart toolbar is a place where people tap fast. */
+[data-mobile] button,
+[data-mobile] .ctl,
+[data-mobile] .btn,
+[data-mobile] .mi,
+[data-mobile] .sb,
+[data-mobile] .ctx-item,
+[data-mobile] .rail button,
+[data-mobile] .toggles button,
+[data-mobile] label,
+[data-mobile] .fld { touch-action: manipulation; }
+
+/* ------------------------------------------------------- what does not survive */
+
+/* The tab strip. A phone shows one chart; a row of tabs for switching between charts you cannot
+   fit is a row spent on a thing that cannot happen. The + button lives in the toolbar instead. */
+[data-mobile] .tabstrip,
+[data-mobile] .tabs-show { display: none; }
+
+/* The status bar's readouts are a desktop luxury - eight numbers along the bottom, read by
+   glancing. On a phone that is a whole row for something nobody glances at, and the same numbers
+   are one tap away in the info row. */
+[data-mobile] .statusbar { display: none; }
+
+/* ------------------------------------------------------------------ the toolbar */
+
+[data-mobile] .bar {
+  height: var(--h-bar);
+  gap: 6px;
+  padding: 0 8px;
+  /* Momentum scrolling, and the scroll position sticks to a control rather than landing between
+     two of them. */
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: x proximity;
+  /* A gradient at the right edge, so it is VISIBLE that the row continues. A row that silently
+     runs off the screen is the difference between "cut off" and "scrollable", and that was the
+     actual complaint: not that things were off-screen, but that nothing said so. */
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent 100%);
+  mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent 100%);
+}
+[data-mobile] .bar > * { scroll-snap-align: start; }
+[data-mobile] .bar .div { margin: 0 2px; }
+
+/* Bigger targets. Apple's guidance is 44pt and a dense trading toolbar cannot honour that on every
+   control, but 32 is the floor at which a thumb stops missing. */
+[data-mobile] .ctl,
+[data-mobile] .btn,
+[data-mobile] .toggles button {
+  min-height: 32px;
+  padding: 0 10px;
+}
+[data-mobile] .ctl.icon { min-width: 34px; }
+[data-mobile] .val { height: 30px; }
+
+/* The date input is 130px of chrome for something used twice a session. The Now button and the
+   period window both reach it. */
+[data-mobile] .date { display: none; }
+
+/* Shown only on a phone. Declared here rather than inline so the desktop never pays for it and
+   the rule lives beside everything else that is phone-shaped. */
+.phone-only { display: none; }
+[data-mobile] .phone-only { display: inline-flex; }
+
+/* ------------------------------------------------------------------ the info row */
+
+[data-mobile] .info {
+  height: auto;
+  min-height: var(--h-info);
+  padding: 3px 8px;
+  font-size: var(--t-xs);
+  white-space: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+[data-mobile] .info::-webkit-scrollbar { display: none; }
+
+/* ------------------------------------------------------------------- the rail */
+
+/* The drawing rail goes HORIZONTAL, along the bottom. A vertical strip costs 26pt of width on a
+   400pt screen - six per cent of the chart, permanently - to show six of its twenty tools. Along
+   the bottom it costs height only while it is open, it scrolls to reach all of them, and it sits
+   under the thumb instead of under the far edge of the screen. */
+[data-mobile] .stage { flex-direction: column-reverse; }
+
+[data-mobile] .rail {
+  flex-direction: row;
+  width: auto;
+  height: 44px;
+  flex: 0 0 auto;
+  border-right: 0;
+  border-top: 1px solid var(--line);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+[data-mobile] .rail::-webkit-scrollbar { display: none; }
+[data-mobile] .rail button {
+  flex: 0 0 auto;
+  width: 42px;
+  height: 42px;
+  min-height: 42px;
+}
+[data-mobile] .rail-sep {
+  flex: 0 0 auto;
+  width: 1px;
+  height: 24px;
+  margin: 9px 4px;
+  align-self: center;
+}
+[data-mobile] .rail-grow { display: none; }
+[data-mobile] .rail-obj { border-top: 0; border-left: 1px solid var(--line); width: 42px; }
+
+[data-mobile] main { flex: 1 1 auto; min-height: 0; }
+
+/* The object tree and the tape are full-width sheets rather than side columns: a 226pt panel
+   beside a 400pt chart leaves neither of them usable. */
+[data-mobile] .objpanel,
+[data-mobile] .tape {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  top: 40%;
+  z-index: 60;
+  width: auto;
+  border-right: 0;
+  border-top: 1px solid var(--line-2);
+  border-radius: 12px 12px 0 0;
+  box-shadow: 0 -8px 32px rgba(0, 0, 0, .45);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* --------------------------------------------------------------- windows as sheets */
+
+/* Every settings window becomes a bottom sheet. A draggable, resizable window is a mouse idea:
+   there is no cursor to grab a title bar with, no room to leave it partly off-screen, and a modal
+   that covers the chart is not a loss when the chart is 400pt wide anyway. */
+[data-mobile] .win {
+  position: fixed !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  top: 8% !important;
+  width: auto !important;
+  height: auto !important;
+  border-radius: 14px 14px 0 0;
+  box-shadow: 0 -10px 40px rgba(0, 0, 0, .5);
+}
+[data-mobile] .win-head {
+  height: 44px;
+  /* the drag handle is meaningless without a pointer, but the bar still reads as a grabbable edge,
+     which is the right affordance for a sheet */
+  cursor: default;
+}
+[data-mobile] .win-btn { width: 44px; height: 44px; }
+/* Resize grips need a cursor to be worth anything. */
+[data-mobile] .win-resize,
+[data-mobile] .win-edge { display: none !important; }
+
+[data-mobile] .set-tabs { overflow-x: auto; scrollbar-width: none; white-space: nowrap; }
+[data-mobile] .set-nav {
+  /* the settings sidebar becomes a scrolling row of pages above the fields */
+  flex-direction: row;
+  width: auto;
+  height: 40px;
+  min-height: 40px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border-right: 0;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+  scrollbar-width: none;
+}
+[data-mobile] .set-nav::-webkit-scrollbar,
+[data-mobile] .set-tabs::-webkit-scrollbar { display: none; }
+[data-mobile] .set-nav button { flex: 0 0 auto; min-height: 38px; }
+[data-mobile] .set-body { flex-direction: column; }
+
+/* Fields stack. A label-and-control grid at 400pt gives the control 120pt, which is not enough for
+   a colour picker, a number with a spinner, or a dropdown with real option names in it. */
+[data-mobile] .fld {
+  grid-template-columns: 1fr;
+  gap: 4px;
+  padding: 9px 10px;
+}
+[data-mobile] .fld-input,
+[data-mobile] .rowpick { justify-self: stretch; width: 100%; }
+[data-mobile] .fld-input[type="checkbox"] { width: 22px; height: 22px; justify-self: start; }
+[data-mobile] .fld-label { font-size: var(--t-md); }
+
+/* --------------------------------------------------------------- context menus */
+
+/* A right-click menu becomes a long-press menu, and it must not open with its first item under
+   the finger that opened it. */
+[data-mobile] .ctxmenu {
+  min-width: 200px;
+  max-width: calc(100vw - 20px);
+  max-height: 60vh;
+  overflow-y: auto;
+}
+[data-mobile] .ctx-item { min-height: 40px; }
+
+/* ------------------------------------------------------------- the replay bar */
+
+[data-mobile] .rb { height: 40px; padding: 0 8px; overflow-x: auto; scrollbar-width: none; }
+[data-mobile] .rb::-webkit-scrollbar { display: none; }
+[data-mobile] .rb-btn { min-height: 30px; }
+[data-mobile] .rb-pos { min-width: 0; }
+
+/* ------------------------------------------------------------- tooltips off */
+
+/* There is no hover on a phone. A tip that appears on tap and then follows the finger around is
+   noise over a chart that has none to spare. */
+[data-mobile] .railtip { display: none; }

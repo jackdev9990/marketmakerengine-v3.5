@@ -2,9 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- interactive-widget: the on-screen keyboard SHRINKS the layout instead of sliding it up.
+     Sliding pushes the chart off the top and leaves it there until the field blurs; resizing
+     keeps the toolbar reachable while a value is being typed. -->
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="color-scheme" content="dark">
 <title>chart</title>
+<script src="/mobile-boot.js"></script>
 <script src="/theme-boot.js"></script>
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/windows.css">
@@ -14,6 +18,7 @@
 <link rel="stylesheet" href="/theme-familiar.css">
 <link rel="stylesheet" href="/panel.css">
 <link rel="stylesheet" href="/period.css">
+<link rel="stylesheet" href="/mobile.css">
 </head>
 <body class="panel">
 
@@ -55,6 +60,10 @@
        toggles: there is no state for it to be in until a range has been chosen. -->
   <button id="frvpBtn" class="ctl" title="Fixed Range Volume Profile &mdash; drag a range on the chart">FRVP</button>
   <button id="settingsBtn" class="ctl icon" title="Chart settings">&#9881;</button>
+  <!-- Phone only. Going straight to the chart skips the shell, which owns File, Settings, Data,
+       Help and Workspaces; this is where they go instead. One button rather than five, because
+       five menu titles is most of a 400pt row. -->
+  <button id="moreBtn" class="ctl icon phone-only" title="Menus">&#8943;</button>
   <button id="themeBtn" class="ctl icon" title="Theme &mdash; light or dark">&#9681;</button>
 
   <span class="div"></span>

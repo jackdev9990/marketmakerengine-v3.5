@@ -42,7 +42,7 @@ import { openThemePanel } from './lib/theme-panel.js';
 import { setSysIcon, drawSysIcon } from './lib/sysicons.js';
 import { openIndicatorPicker } from './lib/indicator-picker.js';
 import { loadTabs, saveTabs, renderTabs } from './lib/tabs.js';
-import { renderToggles, renderRail, renderStatus, renderStatusBar, wireMenuBar } from './lib/chrome.js';
+import { renderToggles, renderRail, renderStatus, renderStatusBar, wireMenuBar, MENUS } from './lib/chrome.js';
 import {
   createViewport, slice, barWidth, zoom, pan, clamp, resetZoom, fitPrice, niceTicks,
   timeTicks, formatTick, autoFitClusters, ZOOM,
@@ -1867,12 +1867,32 @@ function draw() {
     'Chart Week': 'utc-week', 'Chart Month': 'utc-month',
     'Visible Range': 'visible', 'Full data': 'full',
   };
+  /* VWAP is computed over the WHOLE loaded window, then sliced to what is on screen.
+   *
+   * It used to be computed over the visible bars, which meant a UTC-day anchored VWAP restarted
+   * from whichever bar happened to be at the left edge. Scroll the first half of the day off the
+   * screen and the line moved - a different average, drawn with the same confidence, and the one
+   * indicator whose entire job is to be a fixed reference that everyone agrees on. A VWAP that
+   * changes when you scroll is not a VWAP.
+   *
+   * "Visible Range" is the exception, and the only one: that anchor MEANS the viewport, so it is
+   * the one case where recomputing on every pan is the correct answer rather than the bug. */
+  const vwapSeries = (anchorMode, opts) => {
+    const overVisible = anchorMode === 'visible';
+    const src = overVisible ? bars : SRC;
+    const out = IND.vwap(src, { anchor: anchorMode, ...opts });
+    return overVisible ? out : out.slice(view.from, view.to + 1);
+  };
+
   if (cfg('vwap.show') && IND.vwap) {
     try {
-      const series = IND.vwap(bars, {
-        anchor: VWAP_ANCHOR_MAP[cfg('vwap.anchor')] || 'utc-day', tickSize: tick,
+      const anchorMode = VWAP_ANCHOR_MAP[cfg('vwap.anchor')] || 'utc-day';
+      const series = memo('vwap', [barsId, view.from, view.to, anchorMode, tick,
+        cfg('vwap.stDev1Mult'), cfg('vwap.stDev2Mult'), cfg('vwap.stDev3Mult')],
+      () => vwapSeries(anchorMode, {
+        tickSize: tick,
         mult: [cfg('vwap.stDev1Mult'), cfg('vwap.stDev2Mult'), cfg('vwap.stDev3Mult')],
-      });
+      }));
       drawVwap(ctx, series, bars, { ...geomBase, barsW }, {
         show: true, lineWidth: cfg('vwap.lineWidth'), fillBands: cfg('vwap.fillBands'),
         showNaked: cfg('vwap.showNaked'), dash: cfg('vwap.dash'), bandOpacity: cfg('vwap.bandOpacity'),
@@ -1896,9 +1916,10 @@ function draw() {
   for (const v of VWAP_EXTRA) {
     if (!cfg(v.show) || !IND.vwap) continue;
     try {
-      const series = IND.vwap(bars, {
-        anchor: VWAP_ANCHOR_MAP[cfg(v.mode)] || 'utc-week', tickSize: tick, mult: [1, 2, 3],
-      });
+      // the second and third lines have the same problem and the same fix as the primary
+      const anchorMode = VWAP_ANCHOR_MAP[cfg(v.mode)] || 'utc-week';
+      const series = memo(`vwap${v.n}`, [barsId, view.from, view.to, anchorMode, tick],
+        () => vwapSeries(anchorMode, { tickSize: tick, mult: [1, 2, 3] }));
       drawVwap(ctx, series, bars, { ...geomBase, barsW }, {
         show: true,
         lineWidth: cfg(v.width),
@@ -3960,6 +3981,36 @@ if ($('indicatorsBtn')) {
   $('indicatorsBtn').addEventListener('click', () => openIndicatorsMenu(chromeApi));
 }
 $('settingsBtn').addEventListener('click', () => openAnySettings('chart'));
+/* The shell's five menus, as one sheet.
+ *
+ * A phone loads the chart directly - the shell is a menu bar and a status bar wrapped around an
+ * iframe carrying its own menu bar and status bar, which is two sets of window furniture around a
+ * chart with no room left. Skipping it costs the File, Settings, Data, Help and Workspaces menus,
+ * so they come back here under one control, each section under its own heading. Headings rather
+ * than a submenu, because a submenu needs a hover to open and a phone has none. */
+if ($('moreBtn')) {
+  $('moreBtn').addEventListener('click', (e) => {
+    e.stopPropagation();
+    const entries = [];
+    for (const [key, items] of Object.entries(MENUS)) {
+      entries.push({ head: key.toUpperCase() });
+      for (const item of items) {
+        if (item.sep) continue;   // the headings already separate the sections
+        entries.push({
+          label: item.label,
+          action: item.dialog ? `dialog:${item.dialog}` : `action:${item.action}`,
+          tone: item.danger ? 'danger' : '',
+        });
+      }
+    }
+    showMenuAt($('moreBtn').getBoundingClientRect(), entries, (picked) => {
+      const [kind, name] = picked.split(':');
+      if (kind === 'dialog') openAnySettings(name);
+      else chromeApi.action(name);
+    });
+  });
+}
+
 if ($('frvpBtn')) {
   $('frvpBtn').addEventListener('click', () => {
     chromeApi.setTool('frvp');

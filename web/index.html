@@ -2,9 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- interactive-widget: the on-screen keyboard SHRINKS the layout instead of sliding it up.
+     Sliding pushes the chart off the top and leaves it there until the field blurs; resizing
+     keeps the toolbar reachable while a value is being typed. -->
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="color-scheme" content="dark">
 <title>liquiditycharts</title>
+<script src="/mobile-boot.js"></script>
 <script src="/theme-boot.js"></script>
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/windows.css">
@@ -16,6 +20,7 @@
 <link rel="stylesheet" href="/panels.css">
 <link rel="stylesheet" href="/panel.css">
 <link rel="stylesheet" href="/period.css">
+<link rel="stylesheet" href="/mobile.css">
 </head>
 <body class="shell">
 

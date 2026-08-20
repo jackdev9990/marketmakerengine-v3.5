@@ -26,8 +26,22 @@ import { volumeProfile } from './profile.js';
 import { maxOf } from './extent.js';
 
 const LS_PREFIX = 'orderflow.drawings.';
-const HANDLE = 4;   // half-size of a selection handle, px
-const GRAB = 7;     // how close the pointer must be to grab something, px
+/* Hit tolerance and handle size follow the POINTER, not the screen.
+ *
+ * Seven pixels is a mouse tolerance: a cursor is one pixel and the hand steering it is precise.
+ * A fingertip covers about forty points and the touch you get reported is the centroid of a soft,
+ * moving contact patch - so seven pixels means a line you can see and cannot grab, which is
+ * exactly what "hard to deploy with a finger" is.
+ *
+ * Fourteen is not a guess: it is the radius at which a target's diameter reaches the low end of
+ * what Apple's own guidance calls reliably tappable, without a drawing becoming so greedy that it
+ * steals a tap meant for the chart underneath it.
+ *
+ * Read once. matchMedia on every hit test would be a media query per pointer move, and a device
+ * does not grow a mouse halfway through a session. */
+const COARSE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+const HANDLE = COARSE ? 7 : 4;    // half-size of a selection handle, px
+const GRAB = COARSE ? 14 : 7;     // how close the pointer must be to grab something, px
 const HISTORY_MAX = 60;
 
 /* The rail and the keymap, in the reference's order. `points` is how many clicks the tool needs;
