@@ -135,6 +135,20 @@ export function applyPalette(fields) {
   PALETTE.ns = PALETTE.sell;
 }
 
+/* Cached Intl formatters. `toLocaleString(locale, options)` constructs an Intl.NumberFormat on
+ * EVERY call, and the profiler put that construction at the top of the whole frame - two hundred
+ * and sixty milliseconds of a pan spent instantiating the same formatter to print the same kinds
+ * of number. The formatter is a constant per digit count; build each once and call .format(). */
+const FMT = new Map();
+const fmt = (d) => {
+  let f = FMT.get(d);
+  if (!f) {
+    f = new Intl.NumberFormat('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+    FMT.set(d, f);
+  }
+  return f;
+};
+
 export const short = (n) => {
   if (!Number.isFinite(n)) return '-';
   const a = Math.abs(n);
@@ -142,11 +156,10 @@ export const short = (n) => {
   if (a >= 1e6) return (n / 1e6).toFixed(2) + 'M';
   if (a >= 1e4) return (n / 1e3).toFixed(0) + 'k';
   if (a >= 1e3) return (n / 1e3).toFixed(1) + 'k';
-  return Math.round(n).toLocaleString('en-US');
+  return fmt(0).format(Math.round(n));
 };
 
-export const full = (n, d = 0) =>
-  Number.isFinite(n) ? n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }) : '-';
+export const full = (n, d = 0) => (Number.isFinite(n) ? fmt(d).format(n) : '-');
 
 /* ------------------------------------------------------------------ shading
  * Exo documents three shade calculations. `Adaptive` normalises against surrounding candles,

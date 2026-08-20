@@ -584,6 +584,18 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
   const steps = cfg.colorGradeSteps ?? 20;
   const stop = (cfg.colorGradeStopPct ?? 90) / 100;
 
+  /* The width gates, decided ONCE per frame instead of once per cell.
+   *
+   * This strip was the single most expensive thing on a zoomed-out chart: at fifteen hundred
+   * visible bars it called measureText four and a half thousand times a frame - measuring a dash
+   * against a quarter-pixel cell, discovering it does not fit, and asking again for the next
+   * cell. Forty-eight milliseconds a frame of asking questions whose answer was knowable up
+   * front. A dash is one glyph in one font: its width is a constant for the whole pass, and no
+   * text of any kind fits under six pixels of bar. */
+  ctx.font = `${PANE_FONT}px ${PALETTE.mono}`;
+  const dashW = ctx.measureText('–').width;
+  const anyTextFits = barW - 1 >= 6;
+
   rows.forEach((name, ri) => {
     const get = ROW_GETTERS[name];
     let vals = bars.map(get);
@@ -608,13 +620,38 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
     const y = pane.y + ri * rowH;
     const signed = SIGNED.has(name);
 
+    /* Sub-pixel bars are drawn per PIXEL, not per bar. At fifteen hundred visible bars each cell
+       is a quarter of a pixel wide: four bars overdraw every pixel, and the canvas pays for each
+       - four and a half thousand rects and state changes for at most four hundred visible pixels.
+       One pass per pixel keeps the extreme (largest magnitude wins the pixel, so a spike can
+       never be averaged away by its quiet neighbours) at a quarter of the cost. */
+    if (barW < 2) {
+      let px = -1;
+      let best = null;
+      const flush = () => {
+        if (px < 0 || best == null) return;
+        const q2 = steps > 1 ? Math.round(clamp01(Math.abs(best) / mx) * stop * (steps - 1)) / (steps - 1) : clamp01(Math.abs(best) / mx);
+        ctx.globalAlpha = 0.1 + 0.7 * q2;
+        ctx.fillStyle = signed ? (best >= 0 ? PALETTE.buy : PALETTE.sell) : PALETTE.inkDim;
+        ctx.fillRect(px, y + 1, 1, rowH - 2);
+      };
+      for (let i = 0; i < bars.length; i++) {
+        const v = vals[i];
+        if (v == null || (cfg.hideZeros && !v)) continue;
+        const x = Math.floor(barX(i));
+        if (x < 0 || x >= plotW) continue;
+        if (x !== px) { flush(); px = x; best = v; }
+        else if (Math.abs(v) > Math.abs(best)) best = v;
+      }
+      flush();
+      ctx.globalAlpha = 1;
+    } else
     for (let i = 0; i < bars.length; i++) {
       const v = vals[i];
       if (v === undefined || v === null) {
         // no honest value for this bar; a dash is information, an empty cell is a rendering bug
-        // a dash is one character wide; measure it for the same reason
-        ctx.font = `${PANE_FONT}px ${PALETTE.mono}`;
-        if (ctx.measureText('–').width <= barW - 1) {
+        if (dashW <= barW - 1) {
+          ctx.font = `${PANE_FONT}px ${PALETTE.mono}`;
           ctx.fillStyle = PALETTE.inkFaint;
           ctx.textAlign = 'center';
           ctx.fillText('–', barX(i), y + rowH / 2 + 3);
@@ -647,6 +684,7 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
       /* One pixel of margin, not three. The cell is drawn barW-1 wide with a half-pixel inset, so
          it already has a gap from its neighbour - spending two more pixels on air was the
          difference between "1.2M" appearing on a phone bar and not appearing at all. */
+      if (!anyTextFits) continue;
       ctx.font = `${CELL_FONT}px ${PALETTE.mono}`;
       const txt =
         name === 'Time'

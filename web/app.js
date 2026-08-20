@@ -17,7 +17,7 @@ import {
   drawStacks, drawSideProfile, drawVwap, drawLevels, drawTpo, drawVaLines, nakedPocs, drawNakedPocs,
 } from './lib/draw.js';
 import { drawDBars, drawOi, drawNetSide, drawFpbs, drawBigPane } from './lib/panes.js';
-import { maSeries, rsiSeries, macdSeries, drawRsi, drawMacd } from './lib/oscillators.js';
+import { maSeries, rsiSeries, macdSeries, bollingerSeries, stochSeries, drawRsi, drawMacd, drawStoch } from './lib/oscillators.js';
 import { drawLucide, lucide } from './lib/icons.js';
 import * as Tools from './lib/tools.js';
 import * as DrawBar from './lib/drawing-bar.js';
@@ -793,7 +793,7 @@ function paneHeight() {
  * everything about how this person likes their screen. Kept in its own key so it survives a
  * settings reset, and defaulted rather than validated on read - an unknown id is simply ignored. */
 const PANE_ORDER_KEY = 'orderflow.paneOrder.v1';
-const PANE_IDS = ['dbars', 'oi', 'nl', 'ns', 'btPane', 'rsi', 'macd', 'fpbs'];
+const PANE_IDS = ['dbars', 'oi', 'nl', 'ns', 'btPane', 'rsi', 'macd', 'stoch', 'fpbs'];
 
 function paneOrder() {
   let saved = [];
@@ -845,12 +845,13 @@ function layout(H) {
     btPane: () => cfg('btPane.height'),
     rsi: () => cfg('rsi.height'),
     macd: () => cfg('macd.height'),
+    stoch: () => cfg('stoch.height'),
     fpbs: () => {
       const rows = cfg('fpbs.rows').length;
       return rows ? cfg('fpbs.rowHeight') * rows + 2 : HEADER_ONLY;
     },
   };
-  const LABEL = { dbars: 'DBars', oi: 'OI', nl: 'NL', ns: 'NS', btPane: 'Big Trades', rsi: 'RSI', macd: 'MACD', fpbs: 'FPBS' };
+  const LABEL = { dbars: 'DBars', oi: 'OI', nl: 'NL', ns: 'NS', btPane: 'Big Trades', rsi: 'RSI', macd: 'MACD', stoch: 'Stoch', fpbs: 'FPBS' };
   for (const id of paneOrder()) {
     if (cfg(`${id}.show`)) add(id, HEIGHT[id](), LABEL[id]);
   }
@@ -940,7 +941,7 @@ function infoNote(msg) {
   if (el) el.innerHTML = `<span class="muted">${String(msg).slice(0, 200)}</span>`;
 }
 
-const PANE_GROUP = { dbars: 'dbars', oi: 'oi', nl: 'nl', ns: 'ns', fpbs: 'fpbs', btPane: 'btPane', rsi: 'rsi', macd: 'macd' };
+const PANE_GROUP = { dbars: 'dbars', oi: 'oi', nl: 'nl', ns: 'ns', fpbs: 'fpbs', btPane: 'btPane', rsi: 'rsi', macd: 'macd', stoch: 'stoch' };
 let paneHits = [];
 let paneDrag = null;
 
@@ -1440,6 +1441,7 @@ function draw() {
     /* MA only: RSI and MACD are PANES with headers and gears of their own, and a second entry
        point in the price pane's legend would just be the same door twice. */
     ['ma.show', `MA ${cfg('ma.ma1Len')}/${cfg('ma.ma2Len')}/${cfg('ma.ma3Len')}`, 'ma'],
+    ['bb.show', `BB ${cfg('bb.length')} ${cfg('bb.mult')}`, 'bb'],
     ['profile.show', 'Volume Profile', 'profile'],
     ['tpo.show', 'TPO', 'tpo'],
     ['markers.show', 'Auto Markers', 'markers'],
@@ -1565,9 +1567,18 @@ function draw() {
   /* ---- right-hand volume profile, under the clusters ---- */
   if (cfg('profile.show') && PRO.volumeProfile) {
     try {
-      const prof = PRO.volumeProfile(bars, {
-        valueAreaPct: cfg('va.vaPerc') / 100, tickSize: tick, mode: 'volume',
-      });
+      /* Memoised on a QUANTISED slice. Aggregating every visible bar's cells ran on every frame
+       * of a pan - ninety thousand cells through a Map, thirty-six milliseconds, for a profile
+       * that is visually identical one bar later. The key rounds the slice to sixteenths of
+       * the visible count, so at high zoom the profile recomputes every couple of dozen pixels of
+       * travel and lags the viewport by at most ~6% of it - imperceptible in the gutter - while a zoomed-in
+       * chart (small count, quantum of one) stays exact. */
+      const profQ = Math.max(1, Math.round((view.to - view.from + 1) / 16));
+      const prof = memo('sideProfile',
+        [barsId, Math.floor(view.from / profQ), Math.floor(view.to / profQ), tick, cfg('va.vaPerc')],
+        () => PRO.volumeProfile(bars, {
+          valueAreaPct: cfg('va.vaPerc') / 100, tickSize: tick, mode: 'volume',
+        }));
       drawSideProfile(ctx, prof, { ...geomBase, gutterX: barsW, gutterW: profW }, {
         widthPct: cfg('profile.widthPct'), mode: cfg('profile.mode'),
         showPoc: cfg('profile.showPoc'), showVaRays: cfg('profile.showVaRays'),
@@ -1939,22 +1950,29 @@ function draw() {
    *
    * "Visible Range" is the exception, and the only one: that anchor MEANS the viewport, so it is
    * the one case where recomputing on every pan is the correct answer rather than the bug. */
+  /* The memo holds the FULL series and the slice happens outside it, per frame. The slice used
+   * to live inside the memoised value, which forced view.from/view.to into the key - and at high
+   * zoom-out a pan crosses a bar boundary every frame, so the whole-window VWAP (every cell of
+   * every loaded bar) was recomputed sixty times a second to move the window one bar. Slicing an
+   * array is nanoseconds; that is the part that belongs in the frame. */
   const vwapSeries = (anchorMode, opts) => {
     const overVisible = anchorMode === 'visible';
-    const src = overVisible ? bars : SRC;
-    const out = IND.vwap(src, { anchor: anchorMode, ...opts });
-    return overVisible ? out : out.slice(view.from, view.to + 1);
+    return IND.vwap(overVisible ? bars : SRC, { anchor: anchorMode, ...opts });
   };
+  const vwapKey = (anchorMode) => (anchorMode === 'visible'
+    ? [barsId, view.from, view.to, anchorMode]
+    : [barsId, anchorMode]);
+  const vwapSlice = (anchorMode, out) => (anchorMode === 'visible' ? out : out.slice(view.from, view.to + 1));
 
   if (cfg('vwap.show') && IND.vwap) {
     try {
       const anchorMode = VWAP_ANCHOR_MAP[cfg('vwap.anchor')] || 'utc-day';
-      const series = memo('vwap', [barsId, view.from, view.to, anchorMode, tick,
+      const series = vwapSlice(anchorMode, memo('vwap', [...vwapKey(anchorMode), tick,
         cfg('vwap.stDev1Mult'), cfg('vwap.stDev2Mult'), cfg('vwap.stDev3Mult')],
       () => vwapSeries(anchorMode, {
         tickSize: tick,
         mult: [cfg('vwap.stDev1Mult'), cfg('vwap.stDev2Mult'), cfg('vwap.stDev3Mult')],
-      }));
+      })));
       drawVwap(ctx, series, bars, { ...geomBase, barsW }, {
         show: true, lineWidth: cfg('vwap.lineWidth'), fillBands: cfg('vwap.fillBands'),
         showNaked: cfg('vwap.showNaked'), dash: cfg('vwap.dash'), bandOpacity: cfg('vwap.bandOpacity'),
@@ -1980,8 +1998,8 @@ function draw() {
     try {
       // the second and third lines have the same problem and the same fix as the primary
       const anchorMode = VWAP_ANCHOR_MAP[cfg(v.mode)] || 'utc-week';
-      const series = memo(`vwap${v.n}`, [barsId, view.from, view.to, anchorMode, tick],
-        () => vwapSeries(anchorMode, { tickSize: tick, mult: [1, 2, 3] }));
+      const series = vwapSlice(anchorMode, memo(`vwap${v.n}`, [...vwapKey(anchorMode), tick],
+        () => vwapSeries(anchorMode, { tickSize: tick, mult: [1, 2, 3] })));
       drawVwap(ctx, series, bars, { ...geomBase, barsW }, {
         show: true,
         lineWidth: cfg(v.width),
@@ -1990,6 +2008,63 @@ function draw() {
         fillBands: false, showNaked: false,
       });
     } catch { /* optional */ }
+  }
+
+  /* Bollinger Bands under the moving averages: the tint is context, the MAs are signals. */
+  if (cfg('bb.show')) {
+    try {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, plotW, L.price.h);
+      ctx.clip();
+      const bbAll = memo('bb', [barsId, cfg('bb.length'), cfg('bb.mult')],
+        () => bollingerSeries(SRC, cfg('bb.length'), cfg('bb.mult')));
+      const seg = {
+        basis: bbAll.basis.slice(view.from, view.to + 1),
+        upper: bbAll.upper.slice(view.from, view.to + 1),
+        lower: bbAll.lower.slice(view.from, view.to + 1),
+      };
+      const fillPct = cfg('bb.fillOpacity');
+      if (fillPct > 0) {
+        ctx.globalAlpha = fillPct / 100;
+        ctx.fillStyle = cfg('bb.bandColor');
+        ctx.beginPath();
+        let pen = false;
+        for (let i = 0; i < seg.upper.length; i++) {
+          const v = seg.upper[i];
+          if (v == null) continue;
+          if (pen) ctx.lineTo(barX(i), yOf(v));
+          else ctx.moveTo(barX(i), yOf(v));
+          pen = true;
+        }
+        for (let i = seg.lower.length - 1; i >= 0; i--) {
+          const v = seg.lower[i];
+          if (v == null) continue;
+          ctx.lineTo(barX(i), yOf(v));
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+      const bbLine = (arr, colour) => {
+        ctx.strokeStyle = colour;
+        ctx.lineWidth = cfg('bb.lineWidth');
+        ctx.beginPath();
+        let pen = false;
+        for (let i = 0; i < arr.length; i++) {
+          const v = arr[i];
+          if (v == null || !Number.isFinite(v)) { pen = false; continue; }
+          if (pen) ctx.lineTo(barX(i), yOf(v));
+          else ctx.moveTo(barX(i), yOf(v));
+          pen = true;
+        }
+        ctx.stroke();
+      };
+      bbLine(seg.upper, cfg('bb.bandColor'));
+      bbLine(seg.lower, cfg('bb.bandColor'));
+      bbLine(seg.basis, cfg('bb.basisColor'));
+      ctx.restore();
+    } catch (e) { overlayError('Bollinger Bands', e); }
   }
 
   /* The moving averages, on the price pane under the markers. Same window contract as every
@@ -2182,6 +2257,19 @@ function draw() {
         macd: macdAll.macd.slice(view.from, view.to + 1),
         signal: macdAll.signal.slice(view.from, view.to + 1),
         hist: macdAll.hist.slice(view.from, view.to + 1),
+      });
+    } else if (pane.id === 'stoch') {
+      const stAll = memo('stoch', [barsId, cfg('stoch.kLen'), cfg('stoch.kSmooth'), cfg('stoch.dLen')],
+        () => stochSeries(SRC, cfg('stoch.kLen'), cfg('stoch.kSmooth'), cfg('stoch.dLen')));
+      drawStoch(ctx, pane, bars, pg, {
+        kLen: cfg('stoch.kLen'), kSmooth: cfg('stoch.kSmooth'), dLen: cfg('stoch.dLen'),
+        kColor: cfg('stoch.kColor'), dColor: cfg('stoch.dColor'),
+        levelHigh: cfg('stoch.levelHigh'), levelLow: cfg('stoch.levelLow'),
+        fillZone: cfg('stoch.fillZone'), lineWidth: cfg('stoch.lineWidth'),
+        showLastValue: cfg('stoch.showLastValue'),
+      }, {
+        k: stAll.k.slice(view.from, view.to + 1),
+        d: stAll.d.slice(view.from, view.to + 1),
       });
     } else if (pane.id === 'fpbs') {
       drawFpbs(ctx, pane, bars, pg, {
