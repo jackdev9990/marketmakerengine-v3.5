@@ -193,15 +193,24 @@
   color: var(--ink);
 }
 
-/* the starred entries are the ones that change what data is loaded, not just how it looks */
+/* The marked entries are the ones that change what data is loaded, not just how it looks.
+   A designed dot, not a dingbat: the ✻ glyph rendered at whatever size and baseline the font
+   chose, which is exactly the kind of furniture that reads as generated. */
 .set-star {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 13px;
   flex: 0 0 13px;
-  text-align: center;
-  color: var(--accent);
-  font-size: var(--t-xs);
 }
+.set-navitem.star .set-star::before {
+  content: '';
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--ink-faint);
+}
+.set-navitem.star.on .set-star::before { background: var(--accent, var(--ink-dim)); }
 
 /* right pane */
 .set-pane {

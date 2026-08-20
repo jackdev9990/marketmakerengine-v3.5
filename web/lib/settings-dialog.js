@@ -678,7 +678,7 @@ function paint(api, opts = {}) {
   const nav = el('div', 'set-nav');
   for (const p of pages) {
     const b = el('button', 'set-navitem' + (p.id === state.page ? ' on' : '') + (p.star ? ' star' : ''));
-    b.innerHTML = `<span class="set-star">${p.star ? '✻' : ''}</span><span>${p.label}</span>`;
+    b.innerHTML = `<span class="set-star"></span><span>${p.label}</span>`;
     b.addEventListener('click', () => {
       state.page = p.id;
       paint(api);

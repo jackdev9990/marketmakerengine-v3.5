@@ -320,18 +320,23 @@ body.panel .statusbar { display: none; }
 
 /* The pair that does the job people actually came for. */
 .th-quick { display: flex; gap: 6px; }
+/* Geometry only. Declaring background and border here re-opted this button out of the shared
+   face defined in style.css - a later sheet quietly winning against the system it belongs to. */
 .th-preset {
   font: inherit;
   font-size: var(--t-md);
   color: var(--ink);
-  background: var(--panel-2);
-  border: 1px solid var(--line);
   border-radius: var(--r);
   padding: 6px 16px;
   cursor: pointer;
 }
-.th-preset:hover { background: var(--panel-3); }
-.th-preset.on { border-color: var(--sel); background: var(--sel); color: #fff; }
+.th-preset:hover { }
+/* The shared active face, like every other current-thing in the window. */
+.th-preset.on {
+  background: linear-gradient(180deg, var(--btn-on-top), var(--btn-on-bot));
+  border-color: var(--btn-edge);
+  color: var(--ink);
+}
 
 .th-split { display: flex; gap: 12px; flex: 1; min-height: 0; }
 .th-col { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
@@ -365,7 +370,9 @@ body.panel .statusbar { display: none; }
   cursor: pointer;
 }
 .th-item:hover { background: var(--panel-2); color: var(--ink); }
-.th-item.on { background: var(--sel); color: #fff; }
+/* Themed ink. #fff on var(--sel) is white-on-near-white the moment a light theme is picked -
+   in the one panel a user is guaranteed to be standing in when they pick it. */
+.th-item.on { background: var(--sel); color: var(--ink); }
 /* Same inset as every other window footer, so the button clears the resize grip in the corner
    instead of sitting underneath it. */
 .th-foot { display: flex; justify-content: flex-end; padding: 8px 12px; }
@@ -374,7 +381,7 @@ body.panel .statusbar { display: none; }
 .th-item { display: flex; flex-direction: column; gap: 1px; }
 .th-item-name { font-size: var(--t-sm); }
 .th-item-blurb { font-size: var(--t-xs); color: var(--ink-faint); }
-.th-item.on .th-item-blurb { color: rgba(255, 255, 255, .72); }
+.th-item.on .th-item-blurb { color: var(--ink-dim); }
 
 /* ------------------------------------------------------------ web directory
 

@@ -67,6 +67,10 @@
      Colour is spent on data only. */
   --sel: #26262b;
   --focus: #9aa0a6;
+  /* The marker colour for a selected nav row or tab. It was defined ONLY inside the TradingView
+     appearance, so four settings rules resolved to nothing under every other one. Neutral here,
+     because this chrome spends colour on data; theme-tv.css still overrides it with its blue. */
+  --accent: #6d6d75;
 
   /* The primary action is an INVERSION of the ground, which is what makes one button on a screen
      unmissable without an accent colour. On a dark ground it is a near-white chip with dark ink;
@@ -1055,8 +1059,10 @@ input[type="checkbox"].fld-input::after {
   content: "";
   width: 9px;
   height: 5px;
-  border-left: 2px solid #fff;
-  border-bottom: 2px solid #fff;
+  /* Themed, not #fff. On a light ground --sel is a pale tint, so a white tick on it is invisible
+     and every checked box read as unchecked - across the whole settings tree. */
+  border-left: 2px solid var(--ink);
+  border-bottom: 2px solid var(--ink);
   transform: rotate(-45deg) translate(1px, -1px);
   opacity: 0;
 }
@@ -1135,7 +1141,7 @@ input.txt:focus { border-color: var(--line-2); outline: none; }
   border: 1px solid var(--line);
   border-radius: var(--r);
 }
-.search:focus { border-color: #4a4a52; }
+.search:focus { border-color: var(--focus); }
 .symlist { overflow-y: auto; padding: 3px 7px 12px; }
 .symrow {
   display: grid;
@@ -1411,11 +1417,19 @@ body.panel { position: relative; }
 
 /* And everything that reacts to a pointer does it over the same interval. A control that changes
    instantly and one that fades over 200ms in the same window read as two different products. */
+/* Every clickable row in the application, on one interval. Five of these snapped while their
+   siblings faded, which is the kind of inconsistency that reads as two different products in one
+   window even when nobody can name what is wrong. */
 .ctx-item,
 .cp-chip,
 .im-row,
 .wl-row,
 .set-navitem,
+.ip-row,
+.ws-row,
+.tpl-row,
+.ot-row,
+.pick-row,
 .sb,
 .tab {
   transition: background 110ms linear, color 110ms linear;
@@ -1423,7 +1437,8 @@ body.panel { position: relative; }
 
 @media (prefers-reduced-motion: reduce) {
   .ctxmenu, .cp, .set-ac, .railtip, .dw-pop { animation: none; }
-  .ctx-item, .cp-chip, .im-row, .wl-row, .set-navitem, .sb, .tab { transition: none; }
+  .ctx-item, .cp-chip, .im-row, .wl-row, .set-navitem, .ip-row, .ws-row, .tpl-row,
+  .ot-row, .pick-row, .sb, .tab { transition: none; }
 }
 
 /* --------------------------------------------------- viewport controls

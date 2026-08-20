@@ -391,3 +391,10 @@
   outline: 1px solid var(--accent);
   outline-offset: -1px;
 }
+
+/* The checkbox tick is themed ink now, and this appearance fills a checked box with its accent -
+   so the tick has to stay white here or it becomes near-black on blue. */
+:root[data-appearance='tv'] input[type="checkbox"].fld-input:checked::after {
+  border-left-color: #fff;
+  border-bottom-color: #fff;
+}

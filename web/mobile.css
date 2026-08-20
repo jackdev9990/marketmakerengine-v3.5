@@ -43,6 +43,14 @@
   #dateInput,
   #nowBtn,
   #themeBtn,
+  /* The action bar at the thumb already carries draw, undo and the overflow menu, and alerts and
+     replay live in the long-press menu. Kept in the top row they overflowed it, and the sticky
+     right group guillotined whichever label happened to be passing under it. */
+  #alertBtn,
+  #replayTopBtn,
+  #undoBtn,
+  #redoBtn,
+  #drawBtn,
   .conn,
   .stepper,
   .toggles,

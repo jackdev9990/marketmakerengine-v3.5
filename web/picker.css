@@ -219,12 +219,22 @@
   cursor: pointer;
 }
 .cp-btn:hover { color: var(--ink); border-color: #4d4d57; }
+/* The primary tokens, not --ink.
+ *
+ * This was `background: var(--ink); color: #0f0f11`, which is correct on a dark ground and
+ * invisible on a light one: --ink flips to near-black there, so the commit button became
+ * near-black text on a near-black chip. Same bug the primary button already had and the same
+ * fix - the tokens flip with the ground, measured off its own luminance. */
 .cp-apply {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: #0f0f11;
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-ink);
 }
-.cp-apply:hover { background: #fff; border-color: #fff; color: #0f0f11; }
+.cp-apply:hover {
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
+  color: var(--primary-ink);
+}
 
 /* ------------------------------------------------- menu heading + inert row */
 
