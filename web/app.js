@@ -2974,6 +2974,26 @@ let drag = null;
  * drag that wandered and then held still before release has a large average velocity and no real
  * one, and flinging away from a finger that was deliberately stopping is worse than no momentum
  * at all. */
+/* HOLD TO READ, DRAG TO MOVE.
+ *
+ * On a mouse the crosshair follows the pointer for free, because a mouse hovers. A finger does
+ * not: it is either touching or it is not, and while it touches, the obvious thing to do with the
+ * movement is pan. So a touch chart that wants both has to separate them in TIME - a plain drag
+ * pans, and a drag that began with a HOLD reads coordinates. That is the gesture every good touch
+ * chart uses, and without it there is no way to read a value on a phone at all.
+ *
+ * The hold is 320ms: long enough not to fire on a quick flick, short enough that it does not feel
+ * like waiting. It is cancelled by movement, because a finger that has already travelled ten
+ * pixels is panning and interrupting that to show a crosshair would be the worst of both. */
+const HOLD_MS = 320;
+const HOLD_SLOP = 10;
+let holdTimer = 0;
+let readout = null;      // { } while the crosshair is being dragged by a held finger
+
+function cancelHold() {
+  if (holdTimer) { clearTimeout(holdTimer); holdTimer = 0; }
+}
+
 let glide = null;
 let samples = [];
 const stopGlide = () => { if (glide) { glide.stop(); glide = null; } };
@@ -3012,12 +3032,59 @@ cv.addEventListener('contextmenu', (e) => {
   showContextMenu({ x: e.clientX, y: e.clientY }, api);
 });
 
+/* Which bar is under a point, and the info row that goes with it.
+ *
+ * Factored out because a held finger drives exactly the same readout a mouse does - the only
+ * difference is what summoned it. Two copies of this would be two chances for the touch crosshair
+ * and the mouse crosshair to disagree about which bar they are pointing at.
+ *
+ * It reads the REVEALED bars, not the loaded ones. During a replay the two differ, and measuring
+ * against the full array puts the crosshair on a bar that is not on screen and prints its open,
+ * high, low and close into the info row - which is the future, handed over on a pointer move. */
+function hoverAt(x, y) {
+  const SRC = Replay.visible(S.bars);
+  const view = slice(S.vp, SRC);
+  const g = plotGeom();
+  const bw = barWidth(S.vp, g.width, SRC.length);
+  const k = Math.floor((x - g.left) / bw);
+  const idx = view.from + k;
+  const inPlot = x >= g.left && x <= g.left + g.width && idx >= view.from && idx <= view.to;
+  const next = inPlot ? idx : null;
+  if (next !== S.hover) {
+    S.hover = next;
+    infoRow(SRC[next]);
+  }
+  void y;
+}
+
 cv.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return;
   /* The first thing any new touch does is cancel the old glide. A chart still coasting when you
      put a finger on it is a chart that ignored you. */
   stopGlide();
   samples = [{ x: e.clientX, y: e.clientY, t: performance.now() }];
+
+  /* Arm the hold. Touch only - a mouse already hovers, and making a desktop user press and wait
+     for something they get by moving the mouse would be a downgrade. */
+  cancelHold();
+  readout = null;
+  if (e.pointerType === 'touch') {
+    const startX = e.clientX;
+    const startY = e.clientY;
+    holdTimer = setTimeout(() => {
+      holdTimer = 0;
+      if (pointers.size !== 1) return;         // a second finger means pinch, not read
+      readout = { x: startX, y: startY };
+      drag = null;                              // stop panning; this gesture is a readout now
+      /* A short tick, where the platform offers one. The whole point of a mode change under a
+         finger is that it announces itself - without it the chart just stops panning and nobody
+         knows why. */
+      if (navigator.vibrate) { try { navigator.vibrate(8); } catch { /* not permitted */ } }
+      const r = cv.getBoundingClientRect();
+      S.cursor = { x: startX - r.left, y: startY - r.top };
+      schedule();
+    }, HOLD_MS);
+  }
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (pointers.size === 2) {
     const [a, b] = [...pointers.values()];
@@ -3094,6 +3161,25 @@ cv.addEventListener('pointerdown', (e) => {
 
 cv.addEventListener('pointermove', (e) => {
   if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+  /* Movement before the hold fires means this is a pan. Ten pixels of slop, because a finger
+     resting still is never perfectly still and cancelling on one pixel would make the hold
+     impossible to perform. */
+  if (holdTimer && samples.length) {
+    const s0 = samples[0];
+    if (Math.hypot(e.clientX - s0.x, e.clientY - s0.y) > HOLD_SLOP) cancelHold();
+  }
+
+  /* In readout mode the finger moves the CROSSHAIR, not the chart. */
+  if (readout) {
+    const r = cv.getBoundingClientRect();
+    S.cursor = { x: e.clientX - r.left, y: e.clientY - r.top };
+    readout = { x: e.clientX, y: e.clientY };
+    hoverAt(e.clientX - r.left, e.clientY - r.top);
+    schedule();
+    return;
+  }
+
   if (drag) {
     samples.push({ x: e.clientX, y: e.clientY, t: performance.now() });
     if (samples.length > 12) samples.shift();   // ninety milliseconds is a handful of frames
@@ -3216,28 +3302,25 @@ cv.addEventListener('pointermove', (e) => {
     ? (hit.type === 'resize' ? 'ns-resize' : 'pointer')
     : 'crosshair';
 
-  /* Hover reads the REVEALED bars, not the loaded ones.
-   *
-   * During a replay the two differ, and measuring against the full array put the crosshair on a
-   * bar that is not on screen and printed its open, high, low and close into the info row - which
-   * is the future, handed over on a mouse move. The whole discipline of replay is that nothing
-   * after the cursor exists; a readout that quietly ignores that makes the exercise worthless. */
-  const SRC = Replay.visible(S.bars);
-  const view = slice(S.vp, SRC);
-  const g = plotGeom();
-  const bw = barWidth(S.vp, g.width, SRC.length);
-  const k = Math.floor((x - g.left) / bw);
-  const idx = view.from + k;
-  const inPlot = x >= g.left && x <= g.left + g.width && idx >= view.from && idx <= view.to;
-  const next = inPlot ? idx : null;
-  if (next !== S.hover) {
-    S.hover = next;
-    infoRow(SRC[next]);
-  }
+  hoverAt(x, y);
   schedule();
 });
 
 const endDrag = (e) => {
+  cancelHold();
+  if (readout) {
+    /* Lifting ends the readout. The crosshair goes with it, because a crosshair left behind on a
+       touch chart is a line nobody can dismiss - there is no pointer to move away. */
+    readout = null;
+    S.cursor = null;
+    S.hover = null;
+    infoRow(null);
+    if (e && pointers.has(e.pointerId)) pointers.delete(e.pointerId);
+    drag = null;
+    samples = [];
+    schedule();
+    return;
+  }
   if (Tools.pointerUp()) schedule();
   if (e && pointers.has(e.pointerId)) pointers.delete(e.pointerId);
   if (pointers.size < 2) pinch = null;
