@@ -1,0 +1,153 @@
+/* The tape journal: every live trade, appended to disk as it arrives.
+ *
+ * This is the recorder the APEP box used to be. Exchange archives lag about a day, so "today"
+ * exists nowhere durable until tomorrow - the live rooms aggregate in memory and die with the
+ * process, and persistClosed only tops up grids somebody currently has open in a browser. The
+ * recording has to be independent of viewers and independent of restarts, which means raw trades
+ * on disk, one file per UTC day, append-only.
+ *
+ * Format is exactly the CSV the importer already reads (epoch_ms,side,quantity,price), so the
+ * journal needs no importer of its own - it is fed through the same path the APEP export was.
+ *
+ * DEDUPE AT THE DOOR. The REST seed overlaps the WebSocket by design, and a reconnect can replay
+ * prints. Rooms tolerate that (the forming bar is a stand-in); a journal must not, because the
+ * importer rebuilds whole days from it and a duplicated trade becomes doubled volume that looks
+ * exactly like real volume. Bybit stamps every print with an execId on both transports, so the
+ * journal keeps a bounded set of recent ids and drops what it has seen. A print WITHOUT an id is
+ * accepted - refusing it would drop real trades to guard against a duplicate that may not exist,
+ * and the official archive overwrites the whole day within about 24 hours either way.
+ */
+import { appendFile, mkdir, readdir, unlink } from 'node:fs/promises';
+import { join } from 'node:path';
+import type { Trade } from '../types.js';
+
+const JOURNAL_ROOT = join('data', 'journal');
+const RETENTION_DAYS = 4;
+const FLUSH_MS = 2000;
+const SEEN_MAX = 60_000;
+
+const utcDay = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
+
+/* One buffer per symbol-day file, flushed on a timer. appendFile calls are chained per file so
+ * two flushes can never interleave halfway through a line. */
+const buffers = new Map<string, { dir: string; file: string; lines: string[]; writing: Promise<void> }>();
+const seenIds = new Map<string, Set<string>>();
+const madeDirs = new Set<string>();
+let flushTimer: NodeJS.Timeout | null = null;
+
+function dedupe(symbol: string, id: string | undefined): boolean {
+  if (!id) return false;
+  let ids = seenIds.get(symbol);
+  if (!ids) {
+    ids = new Set();
+    seenIds.set(symbol, ids);
+  }
+  if (ids.has(id)) return true;
+  ids.add(id);
+  /* Bounded: drop the oldest half once the set grows past the cap. Insertion order is enough -
+     duplicates arrive within seconds of the original, never hours. */
+  if (ids.size > SEEN_MAX) {
+    let n = 0;
+    for (const k of ids) {
+      ids.delete(k);
+      if (++n >= SEEN_MAX / 2) break;
+    }
+  }
+  return false;
+}
+
+async function flushOne(b: { dir: string; file: string; lines: string[]; writing: Promise<void> }): Promise<void> {
+  if (!b.lines.length) return;
+  const chunk = b.lines.join('');
+  b.lines = [];
+  b.writing = b.writing.then(async () => {
+    if (!madeDirs.has(b.dir)) {
+      await mkdir(b.dir, { recursive: true });
+      madeDirs.add(b.dir);
+    }
+    await appendFile(b.file, chunk, 'utf8');
+  }).catch((e) => {
+    // a disk problem must not take the feed down; the archive remains the source of record
+    console.warn(`[journal] append failed: ${(e as Error).message}`);
+  });
+  await b.writing;
+}
+
+function scheduleFlush(): void {
+  if (flushTimer) return;
+  flushTimer = setInterval(() => {
+    for (const b of buffers.values()) void flushOne(b);
+  }, FLUSH_MS);
+  /* Do not hold the process open for the journal alone (tests, CLIs that import the live layer). */
+  flushTimer.unref?.();
+}
+
+/** Record one live print. Called for every trade the live layer sees, viewer or no viewer. */
+export function journalTrade(t: Trade, execId?: string): void {
+  if (dedupe(t.symbol, execId)) return;
+  const day = utcDay(t.ts);
+  const key = `${t.venue}|${t.symbol}|${day}`;
+  let b = buffers.get(key);
+  if (!b) {
+    const dir = join(JOURNAL_ROOT, t.venue, t.symbol);
+    b = { dir, file: join(dir, `${day}.csv`), lines: [], writing: Promise.resolve() };
+    buffers.set(key, b);
+    /* A new day's buffer means yesterday's is done growing; keep the map from accumulating one
+       entry per day forever. The file itself stays for the importer and the retention sweep. */
+    for (const [k, old] of buffers) {
+      if (k !== key && k.startsWith(`${t.venue}|${t.symbol}|`)) {
+        void flushOne(old);
+        buffers.delete(k);
+      }
+    }
+  }
+  b.lines.push(`${t.ts},${t.side === 'buy' ? 'b' : 's'},${t.size},${t.price}\n`);
+  scheduleFlush();
+}
+
+/** Flush everything now - the import path calls this so it reads a complete file. */
+export async function flushJournal(): Promise<void> {
+  await Promise.all([...buffers.values()].map((b) => flushOne(b)));
+}
+
+/** Journal files for one venue+symbol, newest last. */
+export function journalDir(venue: string, symbol: string): string {
+  return join(JOURNAL_ROOT, venue, symbol);
+}
+
+/** Delete journal days older than the retention window. The archive owns them by then. */
+export async function sweepJournal(): Promise<void> {
+  const cutoff = utcDay(Date.now() - RETENTION_DAYS * 86_400_000);
+  let venues: string[] = [];
+  try {
+    venues = await readdir(JOURNAL_ROOT);
+  } catch {
+    return; // no journal yet
+  }
+  for (const venue of venues) {
+    let symbols: string[] = [];
+    try {
+      symbols = await readdir(join(JOURNAL_ROOT, venue));
+    } catch {
+      continue;
+    }
+    for (const symbol of symbols) {
+      let files: string[] = [];
+      try {
+        files = await readdir(join(JOURNAL_ROOT, venue, symbol));
+      } catch {
+        continue;
+      }
+      for (const f of files) {
+        const day = f.replace(/\.csv$/, '');
+        if (day < cutoff) {
+          try {
+            await unlink(join(JOURNAL_ROOT, venue, symbol, f));
+          } catch {
+            /* a locked or vanished file is tomorrow's sweep's problem */
+          }
+        }
+      }
+    }
+  }
+}

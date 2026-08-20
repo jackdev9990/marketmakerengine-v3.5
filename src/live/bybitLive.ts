@@ -9,6 +9,7 @@
  * more bytes than any encoding change and it caps the client's repaint rate for free.
  */
 import { persistClosed } from './persist.js';
+import { journalTrade } from './tapeJournal.js';
 import { FootprintAccumulator } from '../aggregate/accumulator.js';
 import { politeFetch } from '../util/http.js';
 import type { FootprintBar, Trade } from '../types.js';
@@ -50,7 +51,10 @@ const roomKey = (s: LiveSpec) => `${s.symbol}|${s.tickSize}|${s.tfMs}`;
 const isLinear = (symbol: string) => symbol.endsWith('USDT');
 
 /** Trades arrive here already normalized; fan them into every room watching that symbol. */
-function onTrade(t: Trade): void {
+function onTrade(t: Trade, execId?: string): void {
+  /* The journal sees everything, room or no room - it is the recorder, and it dedupes on the
+     exec id because the REST seed overlaps the socket by design. */
+  journalTrade(t, execId);
   const tape = tapes.get(t.symbol);
   if (tape) {
     tape.trades.push(t);
@@ -115,7 +119,7 @@ function connect(symbol: string): void {
         side: d.S === 'Buy' ? 'buy' : 'sell',
         venue: 'bybit',
         symbol: d.s ?? msg.topic.slice('publicTrade.'.length),
-      });
+      }, typeof d.i === 'string' ? d.i : undefined);
     }
   });
 
@@ -143,18 +147,19 @@ function connect(symbol: string): void {
 }
 
 /**
- * Seed a new room from Bybit's REST tape so the forming bar is not empty on the first paint.
+ * Seed from Bybit's REST tape so the forming bar is not empty on the first paint, and so a
+ * restart's downtime window lands in the journal.
  *
  * The daily archive is only published after a day closes, so between midnight and now there is
  * nothing to load from disk. `/v5/market/recent-trade` caps at 1000 trades, which is a partial
- * fill rather than a complete one - the real fix is the collector running continuously, which is
- * exactly what it will do on the VPS. This is the restart gap-fill path too.
+ * fill rather than a complete one - the complete fill is the recorder running continuously; this
+ * covers the minutes it was not.
  */
-async function seed(room: Room): Promise<void> {
-  const category = isLinear(room.spec.symbol) ? 'linear' : 'inverse';
+async function seedSymbol(symbol: string): Promise<void> {
+  const category = isLinear(symbol) ? 'linear' : 'inverse';
   const url =
     `https://api.bybit.com/v5/market/recent-trade?category=${category}` +
-    `&symbol=${room.spec.symbol}&limit=1000`;
+    `&symbol=${symbol}&limit=1000`;
   try {
     const res = await politeFetch(url);
     if (!res) return;
@@ -168,19 +173,30 @@ async function seed(room: Room): Promise<void> {
       const price = parseFloat(d.price ?? d.p);
       const ts = Number(d.time ?? d.T);
       if (!Number.isFinite(size) || !Number.isFinite(price) || !Number.isFinite(ts)) continue;
+      const id = d.execId ?? d.i;
       onTrade({
         ts,
         price,
         size,
         side: (d.side ?? d.S) === 'Buy' ? 'buy' : 'sell',
         venue: 'bybit',
-        symbol: room.spec.symbol,
-      });
+        symbol,
+      }, typeof id === 'string' ? id : undefined);
     }
-    console.log(`[live] seeded ${room.spec.symbol} with ${list.length} recent trades`);
+    console.log(`[live] seeded ${symbol} with ${list.length} recent trades`);
   } catch (e) {
-    console.warn(`[live] seed failed for ${room.spec.symbol}: ${(e as Error).message}`);
+    console.warn(`[live] seed failed for ${symbol}: ${(e as Error).message}`);
   }
+}
+
+/**
+ * Record a symbol with no viewer attached: open (or join) its socket and backfill the last
+ * thousand prints into the journal. The socket set never drops a symbol, so once recording
+ * starts it survives every viewer coming and going.
+ */
+export function startRecording(symbol: string): void {
+  connect(symbol);
+  void seedSymbol(symbol);
 }
 
 /** Subscribe to live partial bars. Returns an unsubscribe function. */
@@ -197,7 +213,7 @@ export function subscribe(spec: LiveSpec, fn: Listener): () => void {
       timer: null,
     };
     rooms.set(key, room);
-    void seed(room);
+    void seedSymbol(spec.symbol);
     room.timer = setInterval(() => {
       if (!room!.dirty || !room!.listeners.size) return;
       room!.dirty = false;
