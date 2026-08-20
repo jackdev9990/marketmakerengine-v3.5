@@ -3185,6 +3185,24 @@ let drag = null;
  * The hold is 320ms: long enough not to fire on a quick flick, short enough that it does not feel
  * like waiting. It is cancelled by movement, because a finger that has already travelled ten
  * pixels is panning and interrupting that to show a crosshair would be the worst of both. */
+/* The canvas rectangle, cached.
+ *
+ * getBoundingClientRect FORCES A SYNCHRONOUS LAYOUT whenever anything since the last read has
+ * invalidated the box - and this was being called on every pointermove, in four places, to turn a
+ * client coordinate into a canvas one. A drag on a 120Hz phone therefore asked the browser to
+ * flush layout up to a hundred and twenty times a second, in the middle of the one gesture that
+ * has to feel smooth. That is the shape of "glitchy": not a slow frame, a stalled one.
+ *
+ * The rectangle only changes when the layout does, and every event that can change it is listened
+ * for. Reading it once per gesture instead of once per move is the whole optimisation.
+ */
+let cvRect = null;
+const rectOf = () => (cvRect || (cvRect = cv.getBoundingClientRect()));
+const forgetRect = () => { cvRect = null; };
+addEventListener('resize', forgetRect);
+addEventListener('scroll', forgetRect, true);
+addEventListener('orientationchange', forgetRect);
+
 const HOLD_MS = 320;
 const HOLD_SLOP = 10;
 let holdTimer = 0;
@@ -3222,7 +3240,7 @@ let pinch = null;
 
 cv.addEventListener('contextmenu', (e) => {
   e.preventDefault();
-  const r = cv.getBoundingClientRect();
+  const r = rectOf();
   const x = e.clientX - r.left;
   const y = e.clientY - r.top;
 
@@ -3299,7 +3317,7 @@ cv.addEventListener('pointerdown', (e) => {
          finger is that it announces itself - without it the chart just stops panning and nobody
          knows why. */
       if (navigator.vibrate) { try { navigator.vibrate(8); } catch { /* not permitted */ } }
-      const r = cv.getBoundingClientRect();
+      const r = rectOf();
       S.cursor = { x: startX - r.left, y: startY - r.top };
       schedule();
     }, HOLD_MS);
@@ -3314,7 +3332,7 @@ cv.addEventListener('pointerdown', (e) => {
   closeMenus();
 
   {
-    const r0 = cv.getBoundingClientRect();
+    const r0 = rectOf();
     const nav = navHitAt(e.clientX - r0.left, e.clientY - r0.top);
     if (nav) { navAction(nav.id); return; }
     const leg = legendHitAt(e.clientX - r0.left, e.clientY - r0.top);
@@ -3342,7 +3360,7 @@ cv.addEventListener('pointerdown', (e) => {
       return;
     }
   }
-  const r = cv.getBoundingClientRect();
+  const r = rectOf();
   const x = e.clientX - r.left;
   const yInPlot = e.clientY - r.top;
 
@@ -3397,7 +3415,7 @@ cv.addEventListener('pointermove', (e) => {
 
   /* In readout mode the finger moves the CROSSHAIR, not the chart. */
   if (readout) {
-    const r = cv.getBoundingClientRect();
+    const r = rectOf();
     S.cursor = { x: e.clientX - r.left, y: e.clientY - r.top };
     readout = { x: e.clientX, y: e.clientY };
     hoverAt(e.clientX - r.left, e.clientY - r.top);
@@ -3425,7 +3443,7 @@ cv.addEventListener('pointermove', (e) => {
          under the fingers doing the pinching. zoom() already knows how to hold a point still; it
          only ever needed to be told which point. */
       const g = plotGeom();
-      const rect = cv.getBoundingClientRect();
+      const rect = rectOf();
       const at = pinchAnchor(
         { x: a.x - rect.left }, { x: b.x - rect.left }, g.left, g.width,
       );
@@ -3436,7 +3454,7 @@ cv.addEventListener('pointermove', (e) => {
     }
     return;
   }
-  const r = cv.getBoundingClientRect();
+  const r = rectOf();
   const x = e.clientX - r.left;
   const y = e.clientY - r.top;
   S.cursor = { x, y };
@@ -3636,7 +3654,7 @@ cv.addEventListener('pointerleave', () => {
 
 cv.addEventListener('wheel', (e) => {
   e.preventDefault();
-  const r = cv.getBoundingClientRect();
+  const r = rectOf();
   const x = e.clientX - r.left;
   const y = e.clientY - r.top;
   const plotW = cv.clientWidth - axisWidth();
@@ -3705,7 +3723,7 @@ cv.addEventListener('wheel', (e) => {
 
 /* double click on the price axis returns to auto-scale, as every charting tool does */
 cv.addEventListener('dblclick', (e) => {
-  const r = cv.getBoundingClientRect();
+  const r = rectOf();
   if (e.clientX - r.left > cv.clientWidth - axisWidth()) {
     S.vp.manualScale = false;
     schedule();
@@ -3792,7 +3810,13 @@ addEventListener('keydown', (e) => {
 });
 
 addEventListener('resize', schedule);
-if (typeof ResizeObserver !== 'undefined') new ResizeObserver(schedule).observe(cv);
+if (typeof ResizeObserver !== 'undefined') {
+  /* The canvas box moves for reasons no window event reports: the objects panel opening, the
+     replay bar appearing, a pane being resized. The observer already fires for all of them, so it
+     is the right place to drop the cached rectangle - a stale rect would put the crosshair a
+     panel's width away from the finger. */
+  new ResizeObserver(() => { forgetRect(); schedule(); }).observe(cv);
+}
 
 /* The staleness badge needs a clock of its own.
  *
