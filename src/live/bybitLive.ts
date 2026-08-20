@@ -8,6 +8,7 @@
  * (Coinbase batches level2 at 50ms, Binance depth at 100ms, Bybit at 200ms) because it cuts far
  * more bytes than any encoding change and it caps the client's repaint rate for free.
  */
+import { persistClosed } from './persist.js';
 import { FootprintAccumulator } from '../aggregate/accumulator.js';
 import { politeFetch } from '../util/http.js';
 import type { FootprintBar, Trade } from '../types.js';
@@ -202,6 +203,22 @@ export function subscribe(spec: LiveSpec, fn: Listener): () => void {
       room!.dirty = false;
       const { bars } = room!.acc.finish(0);
       if (!bars.length) return;
+
+      /* Write the closed ones to disk before anything else touches them.
+       *
+       * Today's bars exist only here until the exchange publishes its archive about a day later,
+       * so a restart - a deploy, a crash, the memory cap - loses everything since midnight. Twice
+       * this week a deploy left a visible hole in the current day. These are a stand-in until the
+       * nightly catch-up fetches the authoritative version, which then wins permanently. */
+      try {
+        persistClosed(
+          { venue: 'bybit', symbol: room!.spec.symbol, tickSize: room!.spec.tickSize, tfMs: room!.spec.tfMs },
+          bars,
+        );
+      } catch (e) {
+        // a disk problem must not stop the feed; the archive is the real record either way
+        console.warn(`[live] persist failed: ${(e as Error).message}`);
+      }
       // bound memory: a live room runs for days
       room!.acc.pruneBefore(room!.barStart - room!.spec.tfMs * 400);
       const tail = bars.slice(-EMIT_BARS);
