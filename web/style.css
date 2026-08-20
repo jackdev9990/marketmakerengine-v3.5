@@ -84,8 +84,35 @@
 
   /* Two radii, like a current native OS: small on controls, larger on floating surfaces.
      2px everywhere was the 2011 read - flat colour and quiet borders stay, the corners soften. */
-  --r: 5px;
-  --r-surface: 9px;
+  --r: 6px;
+  --r-surface: 10px;
+
+  /* ------------------------------------------------------------- the button
+   *
+   * The core identity: a control is a physical FACE you press, not a word that changes colour.
+   *
+   * Four ingredients, and all four have to be there or it reads as a gradient rather than as an
+   * object. A body that is lighter at the top than the bottom, so the light has a direction. A
+   * one-pixel inset highlight along the top edge, which is the lit rim. A darker bottom border
+   * than the sides, which is the thickness of the face. And a contact shadow under it, which is
+   * the only thing that says it is ABOVE the surface rather than printed on it.
+   *
+   * Kept quiet on purpose. The difference between a control that feels physical and one that
+   * looks like a 2008 web button is entirely in the amounts: single pixels and alphas under .1.
+   */
+  --btn-top: #26262c;
+  --btn-bot: #1c1c21;
+  --btn-edge: #303038;
+  --btn-edge-bot: #141418;
+  --btn-hi: rgba(255, 255, 255, .07);
+  --btn-drop: rgba(0, 0, 0, .45);
+  --btn-top-hover: #2e2e35;
+  --btn-bot-hover: #232329;
+  --btn-sunk: rgba(0, 0, 0, .45);
+  /* The recessed track a segmented group sits in, and the raised face of the active pill. */
+  --track: rgba(0, 0, 0, .30);
+  --btn-on-top: #3a3a42;
+  --btn-on-bot: #2c2c33;
 
   /* chrome band heights, kept in one place so the chart's share of the screen is a decision
      rather than an accident */
@@ -94,6 +121,23 @@
   --h-bar: 32px;
   --h-info: 22px;
   --h-status: 20px;
+}
+
+/* On a light ground the face is lighter than its surround rather than darker, and the contact
+   shadow does most of the work - a highlight rim on white has nothing to be brighter than. */
+:root[data-chrome-light] {
+  --btn-top: #ffffff;
+  --btn-bot: #f1f2f5;
+  --btn-edge: #d9dce3;
+  --btn-edge-bot: #c3c7d1;
+  --btn-hi: rgba(255, 255, 255, .9);
+  --btn-drop: rgba(16, 20, 30, .13);
+  --btn-top-hover: #ffffff;
+  --btn-bot-hover: #e9ebf0;
+  --btn-sunk: rgba(16, 20, 30, .16);
+  --track: rgba(16, 20, 30, .07);
+  --btn-on-top: #ffffff;
+  --btn-on-bot: #eef0f4;
 }
 
 /* Interaction feel: one fast linear transition everywhere. Eased or bouncy transitions on a
@@ -533,6 +577,132 @@ button.sb:hover .sb-chev { color: var(--ink); }
 }
 .ctl.date::-webkit-calendar-picker-indicator { opacity: .4; }
 .ctl.date:hover { color: var(--ink); }
+
+/* --------------------------------------------------------------- pressables
+
+   A control is a physical FACE you press.
+
+   Four ingredients, and all four have to be there or it reads as a gradient rather than as an
+   object. A body lighter at the top than the bottom, so the light has a direction. A one-pixel
+   inset highlight along the top edge, which is the lit rim. A bottom border darker than the
+   sides, which is the thickness of the face. And a contact shadow under it, which is the only
+   thing saying it sits ABOVE the surface rather than printed on it.
+
+   Quiet on purpose: the difference between a control that feels physical and one that looks like
+   a 2008 web button is entirely in the amounts - single pixels and alphas under .1. */
+
+.ctl,
+.toggles button,
+.th-preset,
+.newtab-view,
+.sb-btn {
+  background: linear-gradient(180deg, var(--btn-top), var(--btn-bot));
+  border: 1px solid var(--btn-edge);
+  border-bottom-color: var(--btn-edge-bot);
+  border-radius: var(--r);
+  box-shadow:
+    inset 0 1px 0 var(--btn-hi),
+    0 1px 1.5px var(--btn-drop);
+  transition: background 120ms linear, box-shadow 70ms linear, transform 70ms linear;
+}
+.ctl:hover,
+.toggles button:hover,
+.th-preset:hover,
+.newtab-view:hover,
+.sb-btn:hover {
+  background: linear-gradient(180deg, var(--btn-top-hover), var(--btn-bot-hover));
+  border-color: var(--btn-edge);
+}
+
+/* The press. One pixel of travel, the contact shadow collapses and the inner shadow inverts, so
+   the face goes INTO the surface rather than merely darkening. One pixel is the whole trick: two
+   reads as a bounce, none reads as a picture of a button. */
+.ctl:active,
+.toggles button:active,
+.th-preset:active,
+.newtab-view:active,
+.sb-btn:active {
+  transform: translateY(1px);
+  box-shadow: inset 0 2px 3px var(--btn-sunk);
+  border-bottom-color: var(--btn-edge);
+}
+
+/* -------------------------------------------------------- segmented groups
+
+   The pattern the reference terminal uses everywhere - Live/Depth/Historical, Cross/10x,
+   Long/Short: a RECESSED track holding pills, where the active one is the only raised face and
+   the rest are flat text on the track. It states the choice as a position rather than as a
+   colour, which is why it survives without an accent. */
+.tf-quick {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: calc(var(--r) + 3px);
+  background: var(--track);
+  box-shadow: inset 0 1px 2px var(--btn-sunk);
+}
+.tfq {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--r);
+  box-shadow: none;
+  color: var(--ink-dim);
+  transition: background 120ms linear, color 120ms linear, box-shadow 70ms linear, transform 70ms linear;
+}
+.tfq:hover { color: var(--ink); background: var(--btn-bot); }
+.tfq.on,
+.toggles button.on {
+  background: linear-gradient(180deg, var(--btn-on-top), var(--btn-on-bot));
+  border: 1px solid var(--btn-edge);
+  border-bottom-color: var(--btn-edge-bot);
+  box-shadow:
+    inset 0 1px 0 var(--btn-hi),
+    0 1px 2px var(--btn-drop);
+  color: var(--ink);
+}
+.tfq:active { transform: translateY(1px); }
+
+/* The stepper is ONE face with three zones, not three stacked faces, so its children give up
+   their own body and keep only the press. */
+.stepper {
+  background: linear-gradient(180deg, var(--btn-top), var(--btn-bot));
+  border: 1px solid var(--btn-edge);
+  border-bottom-color: var(--btn-edge-bot);
+  border-radius: var(--r);
+  box-shadow: inset 0 1px 0 var(--btn-hi), 0 1px 1.5px var(--btn-drop);
+  height: 24px;
+}
+.stepper .ctl,
+.stepper .val {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+.stepper .ctl:active { transform: none; background: var(--btn-sunk); }
+
+/* Icon-only controls stay flat. A 23px square with a bevel on it is a bead, not a button; they
+   are marked by their icon and by hover, as every toolbar marks them. */
+.ctl.icon,
+.ctl.tf-caret {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+.ctl.icon:hover,
+.ctl.tf-caret:hover {
+  background: var(--panel-2);
+  border-color: transparent;
+  box-shadow: none;
+}
+.ctl.icon:active,
+.ctl.tf-caret:active { transform: translateY(1px); box-shadow: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ctl, .tfq, .toggles button, .th-preset, .newtab-view, .sb-btn { transition: none; }
+  .ctl:active, .tfq:active, .toggles button:active { transform: none; }
+}
+
 
 .div { width: 1px; height: 16px; background: var(--line); opacity: .6; flex: 0 0 auto; margin: 0 6px; }
 .spacer { flex: 1 1 auto; }

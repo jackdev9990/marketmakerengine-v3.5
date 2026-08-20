@@ -177,15 +177,20 @@ const PALETTES = {
   },
 };
 
-/* Settings outside the colour group that belong to the look rather than to the data: the chart
-   font, and the couple of density values that make a footprint read dense or airy. */
+/* Settings outside the colour group that belong to the LOOK rather than to the data: the chart
+   font, and the density values that make a footprint read dense or airy.
+ *
+ * `chart.clusterMode` used to be in here, and every theme set it to a footprint mode. That is not
+ * a look, it is what KIND of chart you are looking at - so picking a colour scheme silently turned
+ * plain candles into a delta ladder, and it overrode the setting default, which meant the default
+ * chart could not be changed from the settings tree at all. A theme changes colours and type. It
+ * does not decide what is plotted. */
 const CHART_SETTINGS = {
   /* Airy rather than dense: their whole density argument is that a chart is easier to read when
      there is space around the marks. The ladder text needs a little more room than the Exo-style
      themes give it, and the cells need a floor of a few pixels or the wash turns into noise. */
   TradingView: {
     'chart.font': 'System',
-    'chart.clusterMode': 'Delta-Ladder Profile',
     'chart.minClusterHeightForText': 7,
     'chart.clusterMaxFontSize': 10,
     'chart.candleBorderWidth': 1,
@@ -205,7 +210,6 @@ const CHART_SETTINGS = {
   },
   'TradingView Light': {
     'chart.font': 'System',
-    'chart.clusterMode': 'Delta-Ladder Profile',
     'chart.minClusterHeightForText': 7,
     'chart.clusterMaxFontSize': 10,
     'chart.candleBorderWidth': 1,
@@ -225,7 +229,6 @@ const CHART_SETTINGS = {
   },
   Familiar: {
     'chart.font': 'Condensed',
-    'chart.clusterMode': 'Delta-Ladder Profile',
     'chart.minClusterHeightForText': 6,
     'chart.clusterMaxFontSize': 10,
     'chart.candleBorderWidth': 1,
@@ -257,7 +260,6 @@ const CHART_SETTINGS = {
     'chart.clusterMaxFontSize': 11,
     'chart.candleBorderWidth': 1,
     'chart.candleBodyOpacity': 100,
-    'chart.clusterMode': 'Boxed Cluster',
     /* The ramp's low end has to be VISIBLE on the ground it sits on. #fffdf0 on white is white:
        a quiet bar painted no cells at all, so on a busy day most of the chart was empty and the
        data looked missing. The reference terminal's palest cell is a cream you can plainly see. */
@@ -277,7 +279,6 @@ const CHART_SETTINGS = {
 
   'Own identity': {
     'chart.font': 'Monospace',
-    'chart.clusterMode': 'Delta-Ladder Profile',
     'chart.minClusterHeightForText': 7,
     'chart.clusterMaxFontSize': 11,
     'chart.candleBorderWidth': 1,
@@ -308,9 +309,9 @@ const APPEARANCE_ATTR = {
 export function loadAppearance() {
   try {
     const v = localStorage.getItem(KEY);
-    return THEMES.includes(v) ? v : 'TradingView';
+    return THEMES.includes(v) ? v : 'Own identity';
   } catch {
-    return 'TradingView';
+    return 'Own identity';
   }
 }
 
@@ -330,7 +331,7 @@ export function saveAppearance(name) {
  * @param {object} [opts]    { force: overwrite hand-picked colours too }
  */
 export function applyAppearance(name, settings, opts = {}) {
-  const theme = THEMES.includes(name) ? name : 'TradingView';
+  const theme = THEMES.includes(name) ? name : 'Own identity';
   const attr = APPEARANCE_ATTR[theme] ?? 'own';
   document.documentElement.dataset.appearance = attr;
   try {
@@ -385,6 +386,17 @@ export function applyAppearance(name, settings, opts = {}) {
  * bg / panel / line / ink / inkDim / sel
  */
 export const CHROME_THEMES = {
+  /* Plain dark and plain light, first in the list and the default.
+   *
+   * Everything under these is somebody else's palette - TradingView's blue-black, Exocharts' grey,
+   * a dozen editor themes, the Windows control colours. Shipping one of those as the DEFAULT means
+   * the product opens wearing another product's identity, and TradingView Dark's #131722 in
+   * particular is a distinctly blue ground that reads as a tint rather than as dark.
+   *
+   * These two are neutral on purpose: a near-black that is actually black, and a white that is
+   * actually white. No hue in the ground, so the only colour on screen is the data. */
+  Dark:                ['#0d0d0f', '#151517', '#26262b', '#e6e6e8', '#8e8e95', '#26262b'],
+  Light:               ['#ffffff', '#f7f8fa', '#e3e5ea', '#131316', '#5f6470', '#eceef2'],
   /* The TradingView grammar: a blue-black ground rather than a neutral one, panels a step lighter
    * than the chart, borders that are barely there, and text that is off-white rather than white.
    * Our values, their vocabulary - the same line theme-familiar.css draws for Exocharts. */
@@ -447,13 +459,18 @@ function shift(hex, amount) {
 const BOOT_VARS_KEY = 'orderflow.chromeVars';
 const BOOT_ATTR_KEY = 'orderflow.appearance.attr';
 const BOOT_NATIVE_KEY = 'orderflow.chromeNative';
+const BOOT_LIGHT_KEY = 'orderflow.chromeLight';
 
-function rememberForBoot(vars, native) {
+function rememberForBoot(vars, native, light) {
   try {
     if (vars === null) localStorage.removeItem(BOOT_VARS_KEY);
     else localStorage.setItem(BOOT_VARS_KEY, JSON.stringify(vars));
     if (native) localStorage.setItem(BOOT_NATIVE_KEY, '1');
     else localStorage.removeItem(BOOT_NATIVE_KEY);
+    /* Replayed before first paint with the rest, or a light theme paints one frame of dark
+       buttons on a white toolbar. */
+    if (light) localStorage.setItem(BOOT_LIGHT_KEY, '1');
+    else localStorage.removeItem(BOOT_LIGHT_KEY);
   } catch { /* private mode: the theme simply does not survive a refresh without a flash */ }
 }
 
@@ -469,7 +486,8 @@ export function applyChromeTheme(name) {
     for (const k of ['--bg', '--panel', '--panel-2', '--panel-3', '--line', '--line-2', '--grid',
       '--ink', '--ink-dim', '--ink-faint', '--sel']) root.style.removeProperty(k);
     // and forget the recording, or the next refresh would restore what was just removed
-    rememberForBoot(null, false);
+    delete root.dataset.chromeLight;
+    rememberForBoot(null, false, false);
     return;
   }
   /* The native chrome's geometry and fonts are part of `vars` below, so this only owns the flag
@@ -482,6 +500,17 @@ export function applyChromeTheme(name) {
   }
 
   const [bg, panel, line, ink, inkDim, sel] = t;
+  /* Is this a LIGHT ground? Measured off the colour rather than kept as a second list, because a
+     list of "which themes are light" is a list that goes stale the first time one is added. The
+     button face reads this: a raised control on white is lighter than its surround and leans on
+     its contact shadow, and on black it is the other way round. */
+  const lum = (() => {
+    const h = bg.replace('#', '');
+    const n = parseInt(h.length === 3 ? h.split('').map((c) => c + c).join('') : h, 16);
+    return (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255;
+  })();
+  if (lum > 0.5) root.dataset.chromeLight = '1';
+  else delete root.dataset.chromeLight;
   /* Built as a map first, applied second, recorded third - so what the boot script replays is
      exactly what was applied, by construction, rather than by two lists staying in step. */
   const vars = {
@@ -506,5 +535,5 @@ export function applyChromeTheme(name) {
     vars['--t-sm'] = '12px';
   }
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
-  rememberForBoot(vars, NATIVE_CHROME.has(name));
+  rememberForBoot(vars, NATIVE_CHROME.has(name), lum > 0.5);
 }

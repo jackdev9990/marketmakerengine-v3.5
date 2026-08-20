@@ -22,6 +22,7 @@
     var appearance = localStorage.getItem('orderflow.appearance.attr');
     if (appearance) root.dataset.appearance = appearance;
     if (localStorage.getItem('orderflow.chromeNative') === '1') root.dataset.chromeNative = '1';
+    if (localStorage.getItem('orderflow.chromeLight') === '1') root.dataset.chromeLight = '1';
 
     /* Diagnostics are opt-in. `?debug` on the URL turns them on for this document and remembers
        it, so the chart panels - which are separate documents on their own URLs and never see the

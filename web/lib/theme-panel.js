@@ -41,8 +41,11 @@ const WIN_ID = 'theme';
    font stack, the control sizes and the radii along with the colours - "the typography changes
    so much when I click dark" was the exact complaint. */
 const PRESETS = {
-  Light: { theme: 'Win32', chrome: 'Windows' },
-  Dark: { theme: 'Familiar', chrome: 'Windows Dark' },
+  /* Plain light and plain dark FIRST, and neutral rather than borrowed. These two were the Windows
+     control palettes - #f0f0f0 grey and #202020 - so the light switch handed you an operating
+     system's colours instead of the product's. */
+  Light: { theme: 'TradingView Light', chrome: 'Light' },
+  Dark: { theme: 'Own identity', chrome: 'Dark' },
   /* Two TradingView presets rather than one, because the entire value of that look is that it is
      FAMILIAR, and half the people who know it know it dark and half know it light. Offering only
      one would make the other half convert it by hand, which is the opposite of familiar. */

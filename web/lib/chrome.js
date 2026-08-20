@@ -293,12 +293,9 @@ const el = (tag, cls, text) => {
   return n;
 };
 
-/* The toolbar's indicator toggles.
- *
- * The desktop toolbar no longer has a host for these - thirteen abbreviation chips in a permanent
- * row were the loudest and least legible thing in the window, and the Indicators window plus the
- * chart's own legend cover both halves of what they did. The function stays because the phone
- * layout and the settings previews still mount a host, and it now tolerates not finding one. */
+/* The toolbar's indicator toggles. Restored alongside the rail, for the same reason: these are
+ * the fast path for someone who already knows what they want. The host is still guarded, because
+ * the phone hides the row entirely. */
 export function renderToggles(host, api) {
   if (!host) return;
   host.innerHTML = '';
@@ -433,19 +430,40 @@ export function renderRail(host, api) {
 
   if (palette) return;   // the palette is drawing tools only; the rest lives in the hub
 
-  /* The rail is drawing tools. Nothing else.
+  host.appendChild(el('div', 'rail-sep'));
+
+  /* The plugin column, restored.
    *
-   * Under this line stood fourteen buttons reading CPL, CPR, VP, Mrk, Big, Rkt, OFA, VA, POC,
-   * nPOC, SIB, TPO, Liq and Grid - a second toolbar, in a private alphabet, directly under the
-   * first one. Those are not names: they are what fits in a 26px column, and nothing in the
-   * window explained them. A column of codes only its author can read is the single clearest
-   * mark of a tool that was assembled rather than designed.
-   *
-   * Every one of them is still reachable, by three routes that all use the FULL name: the
-   * Indicators window (search, categories, notes), the chart's own right-click Show submenu, and
-   * - for anything actually drawn - its row in the legend, which carries a gear on hover and the
-   * quick menu on right-click. RAIL and RAIL_MENUS stay as the tables that feed those.
-   */
+   * It was taken out for a while on the argument that a stack of three-letter codes is unreadable
+   * to anyone who does not already know them. That argument is true and it was still the wrong
+   * call: the people using this DO already know them, it is the reference tool's own grammar, and
+   * routing every flip through a search window turned a one-click habit into a hunt. Discovery and
+   * FREQUENCY are different problems - the Indicators window solves the first, and this column is
+   * the second. A tooltip on hover gives every button its full name, which is the cheap half of
+   * what removing it was trying to buy. */
+  for (const item of RAIL) {
+    const b = el('button', api.get(item.path) ? 'on' : '', item.label);
+    /* Left-click opens the item's menu, as the reference does. A bare toggle is a worse
+     * affordance: "CPL" says nothing about what CPL can do, and the two or three flips anyone
+     * actually reaches for should not require a trip to a settings window. */
+    b.addEventListener('click', () => {
+      hideTip();
+      const menu = RAIL_MENUS[item.id];
+      if (menu && api.railMenu) api.railMenu(b, item, menu);
+      else api.toggle(item.path);
+    });
+    b.addEventListener('mouseenter', () =>
+      showTip(b, (INDICATOR_META[item.id] || {}).name || item.title, 'click for options',
+        (INDICATOR_META[item.id] || {}).note));
+    b.addEventListener('mouseleave', hideTip);
+    b.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      hideTip();
+      api.openSettings(item.group);
+    });
+    host.appendChild(b);
+  }
 
   /* The object tree, at the foot of the rail rather than in the plugin block above it.
    *

@@ -144,9 +144,9 @@ export function defaults() {
       title: 'Chart settings',
       fields: {
         showMainChart: bool('Show main chart', true),
-        clusterMode: pick('Cluster type', 'Delta-Ladder Profile', CLUSTER_MODES),
-        candleMode: pick('Candle type', 'Bordered Candle', CANDLE_MODES),
-        textMode: pick('Cluster text', 'Bid-Ask', TEXT_MODES),
+        clusterMode: pick('Cluster type', 'Void', CLUSTER_MODES),
+        candleMode: pick('Candle type', 'Color Candle', CANDLE_MODES),
+        textMode: pick('Cluster text', 'None', TEXT_MODES),
         tickSize: num('Tick size', 1, 0.0001, 100000, 0.0001, 'Row height in quote currency. The toolbar shows it as a multiple of the instrument tick: 1.00 on a 0.1 tick reads as Tick x 10.'),
         timeframe: pick('Timeframe', '15m', TIMEFRAMES.map((t) => t.label)),
 
@@ -199,11 +199,11 @@ export function defaults() {
     va: {
       title: 'VA / POC / Imbalance',
       fields: {
-        showVa: bool('Show value area', true),
+        showVa: bool('Show value area', false),
         vaPerc: num('VA %', 68, 1, 100, 1),
         vaLines: bool('Show VA lines', false),
         outsideVaOpacity: num('Outside VA opacity', 100, 1, 100, 1),
-        showPoc: bool('Show POC', true),
+        showPoc: bool('Show POC', false),
         pocFill: bool('POC fill', false),
         pocBorder: bool('POC border', true),
         pocBorderWidth: num('POC border width', 1, 1, 5, 1),
@@ -213,7 +213,7 @@ export function defaults() {
         nakedPocLookBack: num('Naked POC look back', 10000, 100, 100000, 100),
         nakedPocLookForward: num('Naked POC look forward', 400, 10, 5000, 10),
         imbalancePerc: num('Imbalance %', 250, 100, 2000, 10),
-        showImbalanceBoxes: bool('Show imbalance boxes', true),
+        showImbalanceBoxes: bool('Show imbalance boxes', false),
         imbalanceIgnoreZeros: bool('Imbalance ignore zeros', false),
         showStackedImbalances: bool('Show stacked imbalances', false),
         minStack: num('Stacked imbalance min count', 3, 2, 20, 1),
@@ -226,7 +226,7 @@ export function defaults() {
     fpbs: {
       title: 'FPBS (Footprint bar statistics)',
       fields: {
-        show: bool('Show FPBS', true),
+        show: bool('Show FPBS', false),
         rowHeight: num('Row height', 20, 8, 50, 1, 'Manual: min 8, max 50'),
         hideZeros: bool('Hide zeros', false),
         legendLeft: bool('Legend on the left', false),
@@ -251,7 +251,7 @@ export function defaults() {
     dbars: {
       title: 'DBars (Delta bars)',
       fields: {
-        show: bool('Show delta bars', true),
+        show: bool('Show delta bars', false),
         mode: pick('Mode', 'CVD', ['CVD', 'Histogram']),
         cvdType: pick('CVD type', 'Visible range', ['Session', 'Visible range', 'Full data'],
           'Where the running sum starts. Session restarts at each session boundary; Visible range ' +
@@ -272,7 +272,7 @@ export function defaults() {
     oi: {
       title: 'OI (Open interest)',
       fields: {
-        show: bool('Show open interest', true),
+        show: bool('Show open interest', false),
         source: pick('Source', 'venue', ['venue', 'bybit', 'binance-cm', 'binance-um'],
           'Venue follows the chart: a Bybit chart shows Bybit open interest. Bybit publishes no ' +
           'bulk OI archive but its API pages backwards, so the history is walked rather than ' +
@@ -328,7 +328,7 @@ export function defaults() {
           + 'shorts covering mean opposite things and must not look alike.'),
         zigZag: bool('Show ZigZag', false),
         zigZagMinPct: num('ZigZag leg minimum %', 0.05, 0.01, 100, 0.01),
-        show: bool('Show NL', true,
+        show: bool('Show NL', false,
           'Long-side open interest. Up is longs opening - price rising while OI rises. Down is '
           + 'longs closing or being liquidated - price falling while OI falls.'),
         height: num('Indicator height', 70, 30, 300, 5),
@@ -361,7 +361,7 @@ export function defaults() {
           + 'shorts covering mean opposite things and must not look alike.'),
         zigZag: bool('Show ZigZag', false),
         zigZagMinPct: num('ZigZag leg minimum %', 0.05, 0.01, 100, 0.01),
-        show: bool('Show NS', true,
+        show: bool('Show NS', false,
           'Short-side open interest. Up is shorts opening - price falling while OI rises. Down is '
           + 'shorts covering - price rising while OI falls, which is the squeeze.'),
         height: num('Indicator height', 70, 30, 300, 5),
@@ -372,7 +372,7 @@ export function defaults() {
     vwap: {
       title: 'VWAP',
       fields: {
-        show: bool('Show VWAP', true),
+        show: bool('Show VWAP', false),
         anchor: pick('Anchor', 'UTC+00', VWAP_ANCHORS),
         lineWidth: num('Line width', 2, 1, 10, 1),
         showNaked: bool('Show naked VWAP', false),
@@ -405,7 +405,7 @@ export function defaults() {
     profile: {
       title: 'Volume profile (right)',
       fields: {
-        show: bool('Show profile', true),
+        show: bool('Show profile', false),
         mode: pick('Type', 'Bid-Ask Profile', ['Volume Profile', 'Delta Profile', 'Bid-Ask Profile']),
         widthPct: num('Profile max width %', 14, 5, 60, 1),
         showValues: bool('Show values', false),
@@ -456,7 +456,7 @@ export function defaults() {
     rekt: {
       title: 'Rekt (liquidations)',
       fields: {
-        show: bool('Show Rekt', true,
+        show: bool('Show Rekt', false,
           'Live only - Bybit publishes no liquidation archive, so the history is whatever this ' +
           'server has recorded since it started.'),
         mapToLastPrice: bool('Map Rekt to factual last price', true),
@@ -562,7 +562,7 @@ export function defaults() {
         zoomToCursor: bool('Zoom to cursor', true),
         inverseScrollZoom: bool('Inverse scroll zoom', false),
         mouseZoomSensitivity: num('Mouse zoom sensitivity', 12, 1, 50, 1),
-        showSessionMarks: bool('Show session marks', true),
+        showSessionMarks: bool('Show session marks', false),
         showMemoryUsage: bool('Show memory usage', false),
         priceAxisFontSize: num('Price axis font size', 10, 8, 18, 1),
         timeAxisFontSize: num('Time axis font size', 10, 8, 18, 1),
@@ -719,7 +719,21 @@ export function defaults() {
   };
 }
 
-const KEY = 'orderflow.settings.v6';
+/* v7: the default chart.
+ *
+ * v6 opened with the footprint clusters, the volume profile, VWAP, REKT, the value area, POC,
+ * imbalance boxes, the bar-statistics strip and four indicator panes all switched on at once. Every
+ * one of those is a real feature and the sum of them is unreadable: the first thing anyone saw was
+ * a chart with six horizontal lines across it and no way to tell which mattered.
+ *
+ * The default is now an ordinary candle chart, which is what every tool people already know opens
+ * with, and the order flow is one click away in Indicators. A tool's default is its argument about
+ * what matters; ours was arguing that everything did.
+ *
+ * The version bump is load-bearing. Defaults only apply to a browser that has never stored
+ * anything, so without it every existing workspace keeps the old wall and the change ships to
+ * nobody. */
+const KEY = 'orderflow.settings.v7';
 
 /** Merge stored values over defaults so a schema addition never breaks a saved config. */
 export function loadSettings() {
