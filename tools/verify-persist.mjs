@@ -18,7 +18,7 @@
  *   node tools/verify-persist.mjs
  */
 
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { persistClosed, resetPersisted } from '../src/live/persist.ts';
 import { datasetDir } from '../src/store/warehouse.ts';
@@ -32,6 +32,7 @@ const check = (name, cond, detail) => {
 const key = { venue: '_verify', symbol: 'TESTSYM', tickSize: 2, tfMs: 900_000 };
 const dir = datasetDir(key);
 const clean = () => { if (existsSync(dir)) rmSync(dir, { recursive: true, force: true }); };
+
 clean();
 
 const DAY = Date.UTC(2026, 7, 20);
@@ -42,6 +43,18 @@ const mk = (i, trades = 10) => ({
 });
 const file = join(dir, '2026-08-20.ndjson');
 const onDisk = () => (existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : []);
+
+/* THE RULE THAT MATTERS MOST: a live room is opened at whatever tick and timeframe the client asks
+   for, so writing unconditionally INVENTED datasets. Switching the tick control to 2 produced a
+   t2_1m holding three days and a t2_5m holding one, and the reader then picked one of those over
+   the real six-month grid - a chart with one day of bars and blank space where the rest should be.
+   That is what "gaps in the chart" turned out to be. A dataset earns its existence by being
+   backfilled from the exchange archive; this only ever tops one up. */
+check('it does not invent a dataset', persistClosed(key, [mk(0), mk(1), mk(2)]) === 0);
+check('and leaves no directory behind', !existsSync(dir));
+
+// from here on, a dataset a backfill would have created
+mkdirSync(dir, { recursive: true });
 
 resetPersisted();
 check('the forming bar is not written', persistClosed(key, [mk(0), mk(1), mk(2)]) === 2);
@@ -75,6 +88,7 @@ check('a window over midnight writes both days',
 /* Bars must come back in time order regardless of the order they arrived. */
 resetPersisted();
 clean();
+mkdirSync(dir, { recursive: true });
 persistClosed(key, [mk(3), mk(1), mk(2), mk(9)]);
 const times = onDisk().map((b) => b.timeStart);
 check('the file is written in time order',

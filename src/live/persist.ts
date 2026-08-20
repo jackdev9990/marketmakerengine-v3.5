@@ -53,6 +53,21 @@ const seen = new Map<string, Set<number>>();
  */
 export function persistClosed(key: DatasetKey, bars: FootprintBar[]): number {
   if (bars.length < 2) return 0;                 // nothing has closed yet
+
+  /* ONLY TOP UP A DATASET THAT ALREADY EXISTS. Never create one.
+   *
+   * A live room is opened at whatever tick and timeframe the client asks for, so writing
+   * unconditionally invented grids: switching the tick control to 2 produced a t2_1m holding three
+   * days and a t2_5m holding one, built entirely from however long the feed had been running. The
+   * reader then found them, picked one, and drew a chart with one day of bars and blank space
+   * where six months should have been. That is the "gap in the chart" - not missing data, a
+   * fabricated dataset being chosen over a real one.
+   *
+   * A dataset earns its existence by being backfilled from the exchange archive. This tops up
+   * today's edge on grids that have a history; it does not manufacture history. */
+  const dir = datasetDir(key);
+  if (!existsSync(dir)) return 0;
+
   const closed = bars.slice(0, -1);              // the last one is still forming
 
   const id = `${key.venue}:${key.symbol}:${key.tickSize}:${key.tfMs}`;
