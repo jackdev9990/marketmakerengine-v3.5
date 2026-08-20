@@ -17,6 +17,7 @@ import {
   drawStacks, drawSideProfile, drawVwap, drawLevels, drawTpo, drawVaLines, nakedPocs, drawNakedPocs,
 } from './lib/draw.js';
 import { drawDBars, drawOi, drawNetSide, drawFpbs, drawBigPane } from './lib/panes.js';
+import { maSeries, rsiSeries, macdSeries, drawRsi, drawMacd } from './lib/oscillators.js';
 import { drawLucide, lucide } from './lib/icons.js';
 import * as Tools from './lib/tools.js';
 import * as DrawBar from './lib/drawing-bar.js';
@@ -792,7 +793,7 @@ function paneHeight() {
  * everything about how this person likes their screen. Kept in its own key so it survives a
  * settings reset, and defaulted rather than validated on read - an unknown id is simply ignored. */
 const PANE_ORDER_KEY = 'orderflow.paneOrder.v1';
-const PANE_IDS = ['dbars', 'oi', 'nl', 'ns', 'btPane', 'fpbs'];
+const PANE_IDS = ['dbars', 'oi', 'nl', 'ns', 'btPane', 'rsi', 'macd', 'fpbs'];
 
 function paneOrder() {
   let saved = [];
@@ -842,12 +843,14 @@ function layout(H) {
     nl: () => (haveOi ? cfg('nl.height') : HEADER_ONLY),
     ns: () => (haveOi ? cfg('ns.height') : HEADER_ONLY),
     btPane: () => cfg('btPane.height'),
+    rsi: () => cfg('rsi.height'),
+    macd: () => cfg('macd.height'),
     fpbs: () => {
       const rows = cfg('fpbs.rows').length;
       return rows ? cfg('fpbs.rowHeight') * rows + 2 : HEADER_ONLY;
     },
   };
-  const LABEL = { dbars: 'DBars', oi: 'OI', nl: 'NL', ns: 'NS', btPane: 'Big Trades', fpbs: 'FPBS' };
+  const LABEL = { dbars: 'DBars', oi: 'OI', nl: 'NL', ns: 'NS', btPane: 'Big Trades', rsi: 'RSI', macd: 'MACD', fpbs: 'FPBS' };
   for (const id of paneOrder()) {
     if (cfg(`${id}.show`)) add(id, HEIGHT[id](), LABEL[id]);
   }
@@ -937,7 +940,7 @@ function infoNote(msg) {
   if (el) el.innerHTML = `<span class="muted">${String(msg).slice(0, 200)}</span>`;
 }
 
-const PANE_GROUP = { dbars: 'dbars', oi: 'oi', nl: 'nl', ns: 'ns', fpbs: 'fpbs' };
+const PANE_GROUP = { dbars: 'dbars', oi: 'oi', nl: 'nl', ns: 'ns', fpbs: 'fpbs', btPane: 'btPane', rsi: 'rsi', macd: 'macd' };
 let paneHits = [];
 let paneDrag = null;
 
@@ -1421,6 +1424,9 @@ function draw() {
     ['vwap.show', `VWAP ${cfg('vwap.anchor')}`, 'avwap'],
     ['vwap.vwap2Show', `VWAP 2 ${cfg('vwap.vwap2Mode')}`, 'avwap'],
     ['vwap.vwap3Show', `VWAP 3 ${cfg('vwap.vwap3Mode')}`, 'avwap'],
+    /* MA only: RSI and MACD are PANES with headers and gears of their own, and a second entry
+       point in the price pane's legend would just be the same door twice. */
+    ['ma.show', `MA ${cfg('ma.ma1Len')}/${cfg('ma.ma2Len')}/${cfg('ma.ma3Len')}`, 'ma'],
     ['profile.show', 'Volume Profile', 'profile'],
     ['tpo.show', 'TPO', 'tpo'],
     ['markers.show', 'Auto Markers', 'markers'],
@@ -1956,6 +1962,43 @@ function draw() {
     } catch { /* optional */ }
   }
 
+  /* The moving averages, on the price pane under the markers. Same window contract as every
+     series: computed over the loaded window, sliced for the frame, warm-up shown as absence. */
+  if (cfg('ma.show')) {
+    try {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, plotW, L.price.h);
+      ctx.clip();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      const MA_LINES = [
+        [cfg('ma.ma1Show'), cfg('ma.ma1Type'), cfg('ma.ma1Len'), cfg('ma.ma1Color'), cfg('ma.ma1Width')],
+        [cfg('ma.ma2Show'), cfg('ma.ma2Type'), cfg('ma.ma2Len'), cfg('ma.ma2Color'), cfg('ma.ma2Width')],
+        [cfg('ma.ma3Show'), cfg('ma.ma3Type'), cfg('ma.ma3Len'), cfg('ma.ma3Color'), cfg('ma.ma3Width')],
+      ];
+      MA_LINES.forEach(([on, type, len, colour, width], idx) => {
+        if (!on) return;
+        const all = memo(`ma${idx}`, [barsId, type, len], () => maSeries(SRC, type, len));
+        const seg = all.slice(view.from, view.to + 1);
+        ctx.strokeStyle = colour;
+        ctx.lineWidth = width;
+        ctx.beginPath();
+        let pen = false;
+        for (let i = 0; i < seg.length; i++) {
+          const v = seg[i];
+          if (v == null || !Number.isFinite(v)) { pen = false; continue; }
+          const x = barX(i);
+          if (pen) ctx.lineTo(x, yOf(v));
+          else ctx.moveTo(x, yOf(v));
+          pen = true;
+        }
+        ctx.stroke();
+      });
+      ctx.restore();
+    } catch (e) { overlayError('Moving averages', e); }
+  }
+
   // the default: over the price, which is where a level someone is trading against belongs
   drawMarkersNow();
 
@@ -2086,6 +2129,30 @@ function draw() {
         buyColor: cfg('colors.btPaneBuy'), sellColor: cfg('colors.btPaneSell'),
         error: S.big.error, loading: S.big.loading,
       }, feed);
+    } else if (pane.id === 'rsi') {
+      /* Computed over the WHOLE loaded window and sliced, like CVD: an oscillator whose warm-up
+         restarts at the viewport edge changes value when you pan, which is data lying. */
+      const rsiAll = memo('rsi', [barsId, cfg('rsi.length')],
+        () => rsiSeries(SRC, cfg('rsi.length')));
+      drawRsi(ctx, pane, bars, pg, {
+        length: cfg('rsi.length'), lineColor: cfg('rsi.lineColor'), lineWidth: cfg('rsi.lineWidth'),
+        levelHigh: cfg('rsi.levelHigh'), levelLow: cfg('rsi.levelLow'),
+        fillZone: cfg('rsi.fillZone'), showLastValue: cfg('rsi.showLastValue'),
+      }, rsiAll.slice(view.from, view.to + 1));
+    } else if (pane.id === 'macd') {
+      const macdAll = memo('macd', [barsId, cfg('macd.fast'), cfg('macd.slow'), cfg('macd.signal')],
+        () => macdSeries(SRC, cfg('macd.fast'), cfg('macd.slow'), cfg('macd.signal')));
+      drawMacd(ctx, pane, bars, pg, {
+        fast: cfg('macd.fast'), slow: cfg('macd.slow'), signal: cfg('macd.signal'),
+        histogram: cfg('macd.histogram'), macdColor: cfg('macd.macdColor'),
+        signalColor: cfg('macd.signalColor'), upColor: cfg('macd.upColor'),
+        downColor: cfg('macd.downColor'), lineWidth: cfg('macd.lineWidth'),
+        showLastValue: cfg('macd.showLastValue'),
+      }, {
+        macd: macdAll.macd.slice(view.from, view.to + 1),
+        signal: macdAll.signal.slice(view.from, view.to + 1),
+        hist: macdAll.hist.slice(view.from, view.to + 1),
+      });
     } else if (pane.id === 'fpbs') {
       drawFpbs(ctx, pane, bars, pg, {
         rows: cfg('fpbs.rows'), hideZeros: cfg('fpbs.hideZeros'), legendLeft: cfg('fpbs.legendLeft'),

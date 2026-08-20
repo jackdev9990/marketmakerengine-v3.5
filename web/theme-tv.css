@@ -1,0 +1,123 @@
+/* The TradingView-familiar look.
+ *
+ * The same principle theme-familiar.css states for Exocharts: this is a THEME, not a rewrite.
+ * Same layout, same controls, same positions - what changes is the palette, the radius, the
+ * density and where the emphasis goes. And for the same reason: a trained eye reads the shape of
+ * a toolbar before it reads the labels, so a familiar grammar is worth more than a novel one.
+ *
+ * What actually distinguishes their chrome, once you stop looking at the colours:
+ *
+ *   - A FLAT toolbar. No borders between controls, no raised buttons. A control announces itself
+ *     by its label and by what happens on hover, not by being drawn as a box. This is most of why
+ *     their chrome reads as calm and ours read as a form.
+ *   - One ACCENT, used sparingly, and only for the thing that is currently active or about to
+ *     happen. Everything else is a grey. A second accent colour would compete with the chart,
+ *     which is the only place colour is allowed to mean something.
+ *   - Small consistent radii on everything that is pressable, and none on anything that is not.
+ *   - Type that is a size larger than a desktop application would use, with more space around it.
+ *
+ * The values here are ours, in their grammar. Their exact hexes are not reproduced, which is the
+ * same line the Exocharts theme draws: use the vocabulary, not the assets.
+ */
+
+:root[data-appearance='tv'] {
+  --r: 4px;
+  --r-surface: 6px;
+  --ui: -apple-system, BlinkMacSystemFont, 'Trebuchet MS', 'Segoe UI', Roboto, sans-serif;
+  --ui-display: var(--ui);
+  --t-xs: 11px;
+  --t-sm: 12px;
+  --t-md: 13px;
+  --h-menu: 26px;
+  --h-bar: 40px;
+  --accent: #3179f5;
+}
+
+/* ------------------------------------------------------------- a flat toolbar */
+
+/* No boxes. A control is text until you touch it, and then it is text on a quiet ground. This one
+   rule does more for the resemblance than the palette does. */
+:root[data-appearance='tv'] .ctl,
+:root[data-appearance='tv'] .toggles button,
+:root[data-appearance='tv'] .tfq {
+  border: 0;
+  background: transparent;
+  border-radius: var(--r);
+}
+:root[data-appearance='tv'] .ctl:hover,
+:root[data-appearance='tv'] .toggles button:hover,
+:root[data-appearance='tv'] .tfq:hover {
+  background: var(--panel-3);
+  color: var(--ink);
+}
+/* Active is the accent, and only active. */
+:root[data-appearance='tv'] .tfq.on,
+:root[data-appearance='tv'] .toggles button.on {
+  background: transparent;
+  color: var(--accent);
+  border-bottom: 0;
+}
+:root[data-appearance='tv'] .ctl.strong { font-weight: 600; color: var(--ink); }
+
+/* The dividers between toolbar groups go. Spacing groups things; a rule between every pair of
+   controls is a table, and a toolbar is not a table. */
+:root[data-appearance='tv'] .bar .div { background: transparent; width: 8px; }
+
+/* ------------------------------------------------------------------ the rail */
+
+:root[data-appearance='tv'] .rail { background: var(--panel); border-right: 1px solid var(--line); }
+:root[data-appearance='tv'] .rail button { border: 0; border-radius: var(--r); }
+:root[data-appearance='tv'] .rail button:hover { background: var(--panel-3); }
+:root[data-appearance='tv'] .rail button.on { background: transparent; color: var(--accent); }
+
+/* ---------------------------------------------------------------- the windows */
+
+:root[data-appearance='tv'] .win {
+  border-radius: var(--r-surface);
+  box-shadow: 0 12px 48px rgba(0, 0, 0, .5);
+}
+:root[data-appearance='tv'] .win-head {
+  height: 44px;
+  font-size: var(--t-md);
+  font-weight: 600;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+
+/* Their settings rows are TALL and quiet: a label on the left, a control on the right, plenty of
+   air, and a hairline between rows rather than a box around each. */
+:root[data-appearance='tv'] .fld {
+  min-height: 38px;
+  padding: 7px 14px;
+  border-bottom: 1px solid var(--line);
+}
+:root[data-appearance='tv'] .fld:last-child { border-bottom: 0; }
+:root[data-appearance='tv'] .fld-label { font-size: var(--t-md); color: var(--ink-dim); }
+
+:root[data-appearance='tv'] .set-tab { border-radius: var(--r) var(--r) 0 0; }
+:root[data-appearance='tv'] .set-tab.on { color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
+:root[data-appearance='tv'] .set-navitem.on {
+  background: var(--panel-2);
+  border-left-color: var(--accent);
+  color: var(--ink);
+}
+
+/* The primary action is the accent, filled. The only filled button on screen, which is what makes
+   it findable without being loud. */
+:root[data-appearance='tv'] .btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  border-radius: var(--r);
+}
+:root[data-appearance='tv'] .btn { border-radius: var(--r); }
+
+/* ------------------------------------------------------------------- menus */
+
+:root[data-appearance='tv'] .ctxmenu {
+  border-radius: var(--r-surface);
+  padding: 4px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, .45);
+}
+:root[data-appearance='tv'] .ctx-item { border-radius: var(--r); min-height: 30px; }
+:root[data-appearance='tv'] .ctx-item:hover { background: var(--panel-3); }

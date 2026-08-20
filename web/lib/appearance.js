@@ -220,9 +220,11 @@ export function saveAppearance(name) {
  */
 export function applyAppearance(name, settings, opts = {}) {
   const theme = THEMES.includes(name) ? name : 'Win32';
-  document.documentElement.dataset.appearance = theme === 'Familiar' ? 'familiar' : 'own';
+  document.documentElement.dataset.appearance =
+    theme === 'Familiar' ? 'familiar' : theme === 'TradingView' ? 'tv' : 'own';
   try {
-    localStorage.setItem(BOOT_ATTR_KEY, theme === 'Familiar' ? 'familiar' : 'own');
+    localStorage.setItem(BOOT_ATTR_KEY,
+      theme === 'Familiar' ? 'familiar' : theme === 'TradingView' ? 'tv' : 'own');
   } catch { /* private mode */ }
 
   const palette = PALETTES[theme];
@@ -273,6 +275,11 @@ export function applyAppearance(name, settings, opts = {}) {
  * bg / panel / line / ink / inkDim / sel
  */
 export const CHROME_THEMES = {
+  /* The TradingView grammar: a blue-black ground rather than a neutral one, panels a step lighter
+   * than the chart, borders that are barely there, and text that is off-white rather than white.
+   * Our values, their vocabulary - the same line theme-familiar.css draws for Exocharts. */
+  'TradingView Dark':  ['#131722', '#1b1f2b', '#2b3040', '#d3d6de', '#8b90a0', '#2a2f3d'],
+  'TradingView Light': ['#ffffff', '#f6f7f9', '#dfe2e8', '#131722', '#5d6570', '#e8eaf0'],
   'Exo Dark':          ['#1f1f1f', '#252525', '#383838', '#dfdfe0', '#a9a9aa', '#2e2e2e'],
   'Exo Darker':        ['#141516', '#1b1c1d', '#2a2b2c', '#dfdfe0', '#9a9a9b', '#242526'],
   'Exo Light':         ['#f2f2f2', '#e8e8e8', '#d0d0d0', '#1f1f1f', '#5a5a5a', '#dcdcdc'],

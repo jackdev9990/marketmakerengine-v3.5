@@ -26,6 +26,11 @@ const WIN_ID = 'theme';
 const PRESETS = {
   Light: { theme: 'Win32', chrome: 'Windows' },
   Dark: { theme: 'Familiar', chrome: 'Windows Dark' },
+  /* Two TradingView presets rather than one, because the entire value of that look is that it is
+     FAMILIAR, and half the people who know it know it dark and half know it light. Offering only
+     one would make the other half convert it by hand, which is the opposite of familiar. */
+  'TV Dark': { theme: 'TradingView', chrome: 'TradingView Dark' },
+  'TV Light': { theme: 'TradingView', chrome: 'TradingView Light' },
 };
 
 const el = (tag, cls, text) => {
