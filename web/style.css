@@ -68,6 +68,14 @@
   --sel: #26262b;
   --focus: #9aa0a6;
 
+  /* The primary action is an INVERSION of the ground, which is what makes one button on a screen
+     unmissable without an accent colour. On a dark ground it is a near-white chip with dark ink;
+     on a light one the tokens flip. It was two frozen hexes - a #d8d8dc chip with #111113 ink -
+     which read as intended on dark and nearly vanished on white. */
+  --primary: #e8e8ec;
+  --primary-hover: #ffffff;
+  --primary-ink: #101013;
+
   /* Segoe UI Variable is the current native Windows face and the reason the chrome reads as part
      of the OS rather than as a web page; the rest of the stack covers everything else. */
   --ui: 'Inter', "Segoe UI Variable Text", "Segoe UI", -apple-system, system-ui, Roboto,
@@ -145,6 +153,9 @@
   --track: rgba(16, 20, 30, .07);
   --btn-on-top: #ffffff;
   --btn-on-bot: #eef0f4;
+  --primary: #1b1d22;
+  --primary-hover: #2a2d34;
+  --primary-ink: #ffffff;
 }
 
 /* Interaction feel: one fast linear transition everywhere. Eased or bouncy transitions on a
@@ -1073,12 +1084,16 @@ input.txt:focus { border-color: var(--line-2); outline: none; }
 .btn.ghost { border-color: transparent; }
 .btn.ghost:hover { border-color: var(--line); }
 .btn.primary {
-  background: #d8d8dc;
-  border-color: #d8d8dc;
-  color: #111113;
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-ink);
   font-weight: 600;
 }
-.btn.primary:hover { background: #ececf0; border-color: #ececf0; color: #111113; }
+.btn.primary:hover {
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
+  color: var(--primary-ink);
+}
 
 /* ----------------------------------------------------------- symbol picker */
 
@@ -1323,3 +1338,61 @@ body.panel { position: relative; }
 .dw-dash.on i { border-top-color: var(--ink); }
 .dw-dash-dashed { border-top-style: dashed !important; }
 .dw-dash-dotted { border-top-style: dotted !important; }
+
+/* ============================================================ elevation and motion
+
+   One recipe for every surface that floats, and one for every state that changes.
+
+   Before this, each popover had invented its own shadow and none of them moved: menus, the colour
+   picker, tooltips and the drawing bar all appeared fully formed at full opacity, which is the
+   single most reliable way to make an interface feel snapped-together rather than made. Motion is
+   not decoration here - it is what tells the eye that a thing came FROM somewhere, and an
+   interface where nothing arrives is one where everything is a jump cut.
+
+   Two shadows on every floating surface, always: a tight one that reads as the edge lifting off
+   the page, and a wide soft one that puts real distance behind it. One alone reads as a border.
+
+   The durations are deliberately short. 90-140ms is under the threshold where a transition starts
+   feeling like a wait; anything slower on a trading tool is an interface arguing with the hand. */
+:root {
+  --elev-pop: 0 2px 6px rgba(0, 0, 0, .34), 0 12px 32px rgba(0, 0, 0, .44);
+  --elev-win: 0 4px 12px rgba(0, 0, 0, .38), 0 24px 60px rgba(0, 0, 0, .5);
+  --ease: cubic-bezier(.2, .7, .3, 1);
+}
+:root[data-chrome-light] {
+  --elev-pop: 0 2px 6px rgba(16, 20, 30, .1), 0 12px 32px rgba(16, 20, 30, .14);
+  --elev-win: 0 4px 12px rgba(16, 20, 30, .12), 0 24px 60px rgba(16, 20, 30, .18);
+}
+
+@keyframes pop-in {
+  from { opacity: 0; transform: translateY(-5px) scale(.985); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* Everything that floats over the chart arrives the same way. */
+.ctxmenu,
+.cp,
+.set-ac,
+.railtip,
+.dw-pop {
+  box-shadow: var(--elev-pop);
+  animation: pop-in 120ms var(--ease);
+}
+.win { box-shadow: var(--elev-win); }
+
+/* And everything that reacts to a pointer does it over the same interval. A control that changes
+   instantly and one that fades over 200ms in the same window read as two different products. */
+.ctx-item,
+.cp-chip,
+.im-row,
+.wl-row,
+.set-navitem,
+.sb,
+.tab {
+  transition: background 110ms linear, color 110ms linear;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ctxmenu, .cp, .set-ac, .railtip, .dw-pop { animation: none; }
+  .ctx-item, .cp-chip, .im-row, .wl-row, .set-navitem, .sb, .tab { transition: none; }
+}

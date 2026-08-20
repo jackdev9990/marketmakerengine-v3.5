@@ -1205,7 +1205,7 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
 .fb-done-title { font-size: 14px; color: var(--ink); margin-bottom: 8px; }
 .fb-done-sub { font-size: var(--t-sm); color: var(--ink-dim); line-height: 1.5; }
 .btn:disabled, .btn.primary:disabled { opacity: .45; cursor: not-allowed; }
-.btn.primary:disabled:hover { background: #d8d8dc; border-color: #d8d8dc; }
+.btn.primary:disabled:hover { background: var(--primary); border-color: var(--primary); }
 
 /* ------------------------------------------- settings: search and the changed view
 
@@ -1348,8 +1348,7 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
   border-radius: var(--r-surface);
   /* Two shadows: a tight one that reads as the edge lifting, and a wide soft one that puts real
      distance between the sheet and the page. One alone reads as a border. */
-  box-shadow: 0 2px 6px rgba(0, 0, 0, .32), 0 12px 32px rgba(0, 0, 0, .42);
-  animation: set-ac-in 120ms cubic-bezier(.2, .7, .3, 1);
+  /* elevation and entrance come from the shared recipe in style.css */
 }
 .set-ac[hidden] { display: none; }
 @keyframes set-ac-in {

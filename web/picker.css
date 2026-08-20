@@ -50,7 +50,7 @@
   background: var(--panel-2);
   border: 1px solid var(--line-2);
   border-radius: var(--r-surface, 9px);
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, .5), 0 12px 32px rgba(0, 0, 0, .55);
+  /* elevation comes from the shared recipe in style.css */
   color: var(--ink);
   font: var(--t-sm) var(--ui);
   user-select: none;
@@ -190,6 +190,9 @@
   gap: 3px;
   margin-top: 11px;
 }
+/* The swatch lifts under the pointer, like every other swatch in the application. Consistency of
+   RESPONSE is most of what makes a set of controls feel like one product. */
+.cp-chip:hover { transform: scale(1.12); }
 .cp-chip {
   height: 16px;
   padding: 0;
