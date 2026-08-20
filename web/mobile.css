@@ -359,8 +359,8 @@
   .pp-orow { min-height: 44px; font-size: 15px; }
 
   /* ------------------------------------------------------- analysis hub */
-
-  .hub-root { padding: 6px 16px 16px; }
+  /* Phone sizing for the ONE hub. .hub-root and .hub-ic lived here too, from the second hub that
+     the thumb bar used to open - deleted with it. */
   .hub-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .hub-tile {
     display: flex;
@@ -376,7 +376,6 @@
     cursor: pointer;
   }
   .hub-tile:active { background: color-mix(in srgb, var(--ink) 12%, transparent); }
-  .hub-ic { display: inline-flex; width: 26px; height: 26px; align-items: center; justify-content: center; }
 
   /* ------------------------------------------------------------ tabstrip */
 
@@ -389,6 +388,16 @@
   body.panel > .tabs-show { order: 0; }
   .tabstrip { min-height: 40px; }
   body.panel .tabs { border-top: 0; border-bottom: 1px solid var(--line); }
-  .tabs-show { top: 0; bottom: auto; border-top-left-radius: 0; border-bottom-left-radius: var(--r); }
+  /* A real target. 26x11px is not tappable, and this is the ONLY way back once the strip is
+     hidden - which makes "Hide tabs" a one-way door on the device where it is hardest to undo. */
+  .tabs-show {
+    top: 0;
+    bottom: auto;
+    width: 44px;
+    height: 26px;
+    border-top-left-radius: 0;
+    border-bottom-left-radius: var(--r);
+  }
+  .tabs-hide { width: 40px; }
   .tab { border-radius: 8px 8px 0 0; }
 }

@@ -4902,7 +4902,7 @@ if (mobilebar && typeof matchMedia !== 'undefined' && matchMedia('(max-width: 64
     else if (act === 'draw') {
       /* The tool rail overlays on demand rather than living in a 26px gutter nobody can hit. */
       document.body.classList.toggle('show-rail');
-    } else if (act === 'more') openAnalysisHub();
+    } else if (act === 'more') openPhoneHub();
     else if (act === 'undo') { if (Tools.command('undo')) { chrome(); schedule(); } }
     else if (act === 'full') api.action('fullscreen');
   });
@@ -4911,38 +4911,22 @@ if (mobilebar && typeof matchMedia !== 'undefined' && matchMedia('(max-width: 64
 /* The reference's Analysis hub, from its own screenshot: a sheet of rounded tool tiles - the
  * doors that are real features here, none that are not. Every tile calls the SAME action its
  * desktop door calls. */
-function openAnalysisHub() {
-  const root = document.createElement('div');
-  root.className = 'hub-root';
-  const grid = document.createElement('div');
-  grid.className = 'hub-grid';
-  const TILES = [
-    ['clock', 'Select Period', () => api.action('period')],
-    ['trend', 'Indicators', () => openIndicatorsMenu(chromeApi)],
-    ['cross', 'Alerts', () => api.action('addAlert')],
-    ['undo', 'Bar Replay', () => api.action('replayHere')],
-    ['layers', 'Object Tree', () => keysApi.objects()],
-    ['maximize', 'Chart Settings', () => openAnySettings('chart')],
-    ['fib', 'Templates', () => api.action('templates')],
-    ['calendar', 'Go To Date', () => { const d = $('dateInput'); if (d && d.showPicker) d.showPicker(); else if (d) d.focus(); }],
-    ['toEnd', 'Jump to Now', () => api.action('now')],
-    ['settings', 'Theme', () => $('themeBtn').click()],
-    ['upload', 'Workspaces', () => api.action('workspaces')],
-    ['eye', 'Data Coverage', () => api.action('coverage')],
-  ];
-  for (const [ic, label, run] of TILES) {
-    const t = document.createElement('button');
-    t.className = 'hub-tile';
-    t.type = 'button';
-    const icw = document.createElement('span');
-    icw.className = 'hub-ic';
-    icw.appendChild(lucide(ic, 22));
-    t.append(icw, document.createTextNode(label));
-    t.addEventListener('click', () => { closeWindow('hub'); run(); });
-    grid.appendChild(t);
-  }
-  root.appendChild(grid);
-  openWindow({ id: 'hub', title: 'Analysis hub', body: root, w: 420, h: 520 });
+/* ONE hub, reached from both ellipsis buttons.
+ *
+ * There were two. The thumb bar opened a twelve-tile window whose icons were mislabelled - a gear
+ * for Theme, a maximise glyph for Chart Settings - and the header ellipsis opened a different,
+ * newer one. Two surfaces answering the same question, on the same screen, at the same time. */
+function openPhoneHub() {
+  openHub((id) => {
+    if (id === 'period') return $('tfBtn')?.click();
+    if (id === 'symbol') return $('symBtn')?.click();
+    if (id === 'clusterMode') return $('clusterBtn')?.click();
+    if (id === 'settings') return openAnySettings('chart');
+    if (id === 'indicators') return openIndicatorsMenu(chromeApi);
+    if (id === 'theme') return $('themeBtn')?.click();
+    if (id === 'frvp') return chromeApi.setTool('frvp');
+    return chromeApi.action(id);
+  });
 }
 
 if ($('indicatorsBtn')) {
@@ -4965,16 +4949,7 @@ if ($('moreBtn')) {
      * works because a mouse hits a 20px target and hovers to preview a submenu; a finger does
      * neither, so the same commands have to arrive as one flat labelled surface. */
     if (document.documentElement.hasAttribute('data-mobile')) {
-      openHub((id) => {
-        if (id === 'period') return $('tfBtn')?.click();
-        if (id === 'symbol') return $('symBtn')?.click();
-        if (id === 'clusterMode') return $('clusterBtn')?.click();
-        if (id === 'settings') return openAnySettings('chart');
-        if (id === 'indicators') return openIndicatorsMenu(chromeApi);
-        if (id === 'theme') return $('themeBtn')?.click();
-        if (id === 'frvp') return chromeApi.setTool('frvp');
-        return chromeApi.action(id);
-      });
+      openPhoneHub();
       return;
     }
     const entries = [];
