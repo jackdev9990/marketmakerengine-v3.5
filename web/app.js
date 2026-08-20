@@ -405,6 +405,27 @@ try {
   }
 } catch { /* private mode: the default simply stays */ }
 
+/* One-shot migration, second round: the shipped pair moved again ('Own identity' + 'Dark') before
+ * the TradingView look became the default for good. Same rule as every migration here: only an
+ * install still holding BOTH halves of the old shipped pair moves - either half hand-picked means
+ * the person chose it, and re-picking the old pair after this sticks. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.tvDefault2')) {
+    const onShipped = v(S.settings, 'appearance.theme') === 'Own identity'
+      && v(S.settings, 'appearance.chromeTheme') === 'Dark';
+    if (onShipped) {
+      setV(S.settings, 'appearance.theme', 'TradingView');
+      setV(S.settings, 'appearance.chromeTheme', 'TradingView Dark');
+      localStorage.removeItem('orderflow.chromeVars');
+      localStorage.removeItem('orderflow.appearance.attr');
+      localStorage.removeItem('orderflow.chromeNative');
+      localStorage.removeItem('orderflow.appearance.v1');
+    }
+    localStorage.setItem('orderflow.migrated.tvDefault2', '1');
+    saveSettings(S.settings);
+  }
+} catch { /* private mode: the default simply stays */ }
+
 /* One-shot migration: the tPOC ray shipped at width 4, which painted a red band across the chart
  * and was read as a bug by the first person who turned TPO on. Anyone still holding that old
  * default moves to the new one exactly once; a hand-picked width stays. */
@@ -1928,6 +1949,7 @@ function draw() {
   const cc = {
     clusterMode: cfg('chart.clusterMode'),
     textMode: dense ? 'None' : cfg('chart.textMode'),
+    hideZeroCells: cfg('chart.hideZeroCells'),
     // the Font page owns these; they were declared and never passed through
     font: cfg('chart.font'),
     minClusterHeightForText: cfg('chart.minClusterHeightForText'),
@@ -1960,6 +1982,11 @@ function draw() {
     boxBorderColor: cfg('cluster.boxBorderColor'),
     boxBorderOpacity: cfg('cluster.boxBorderOpacity'),
     directionCandleThick: cfg('chart.directionCandleThick'),
+    /* These two were declared in the settings tree and never passed through, so bodies always
+     * painted at the draw-time fallback of 85% while wicks painted at 100% - a wick more
+     * saturated than its own body, on every candle. */
+    candleBodyOpacity: cfg('chart.candleBodyOpacity'),
+    candleBorderWidth: cfg('chart.candleBorderWidth'),
     /* tintSteps and tintStop were set a second time here, from the FPBS colour-grade settings,
      * silently overwriting the cluster's own pair eighteen lines above. The last key in an object
      * literal wins, so the cluster shading was being driven by a control belonging to a different
@@ -2870,7 +2897,7 @@ function draw() {
   Tools.render(ctx, toolGeom);
   DrawBar.sync(cv, toolGeom, () => { chrome(); schedule(); refreshObjectTree(() => schedule()); });
 
-  if (cfg('chart.showTimer')) drawBarTimer(plotW, L);
+  if (cfg('chart.showTimer')) drawBarTimer(plotW, L, lastY);
 
   if (cfg('grid.showMemoryUsage') && performance.memory) {
     ctx.fillStyle = PALETTE.inkFaint;
@@ -2886,12 +2913,16 @@ function draw() {
  *
  * A trader times entries off this, so it reads in whole seconds and repaints once a second rather
  * than riding the render loop - a timer that only advances when something else moves is worse than
- * no timer. The pulse window turns it warm before the close. */
+ * no timer. The pulse window turns it warm before the close.
+ *
+ * It sits in the PRICE AXIS, directly under the last-price tag - the spot every charting tool
+ * people already know puts it. It used to float loose in the bottom-right of the plot, where it
+ * painted over the navigation strip's icons and read as a glitch rather than as a readout. */
 let timerTick = 0;
 
-function drawBarTimer(plotW, L) {
+function drawBarTimer(plotW, L, lastY) {
   const last = S.bars[S.bars.length - 1];
-  if (!last || !S.live) return;
+  if (!last || !S.live || !Number.isFinite(lastY)) return;
   const tfMs = tfMinutes() * 60_000;
   const closeAt = last.timeStart + tfMs;
   const left = closeAt - Date.now();
@@ -2906,15 +2937,23 @@ function drawBarTimer(plotW, L) {
   const pulseFor = cfg('chart.pulseBeforeCloseSec');
   const pulsing = pulseFor > 0 && secs <= pulseFor;
 
-  ctx.font = `${cfg('grid.priceAxisFontSize')}px ${fontStack(cfg('chart.font'))}`;
-  const w = ctx.measureText(label).width + 12;
-  const y = L.price.h - 20;
+  /* Same geometry as axisTag, so the pair reads as one object: the price above, the clock below. */
+  const size = cfg('grid.priceAxisFontSize') || 10;
+  const h = Math.max(15, Math.round(size * 1.6));
+  const w = axisWidth() - 3;
+  const tagTop = Math.round(lastY - h / 2);
+  let top = tagTop + h + 1;
+  if (top + h > L.price.h - 1) top = tagTop - h - 1; // pinned at the pane edge: flip above
+  if (top < 0) return;
+
+  ctx.font = `${size}px ${fontStack(cfg('chart.font'))}`;
   ctx.fillStyle = pulsing ? PALETTE.sell : PALETTE.panel2 || '#1b1b1e';
-  ctx.fillRect(plotW - w - 6, y, w, 16);
+  ctx.fillRect(plotW + 1, top, w, h);
   ctx.fillStyle = pulsing ? '#fff' : PALETTE.inkDim;
-  ctx.textAlign = 'center';
-  ctx.fillText(label, plotW - w / 2 - 6, y + 11);
   ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, plotW + 6, top + h / 2);
+  ctx.textBaseline = 'alphabetic';
 
   // one repaint per second, only while the timer is actually on screen
   if (!timerTick) {

@@ -95,6 +95,8 @@ export const LUCIDE = {
              'm5 8 4 4', 'm12 15 4 4'],
   camera:   ['M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z',
              { c: [12, 13, 3] }],
+  /* Lucide star, verbatim: the pickers' favourites toggle. */
+  star:     ['M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z'],
 };
 
 /**
@@ -168,10 +170,13 @@ export function drawLucide(ctx, name, cx, cy, size, color) {
   ctx.save();
   ctx.translate(cx - size / 2, cy - size / 2);
   ctx.scale(k, k);
+  /* The SAME stroke contract as the SVG build above: 2 at 24px, round caps, round joins. It ran
+     at 1.5 with butt caps for a while, which after the scale transform landed under a pixel and
+     rendered the canvas icons as spindly hairlines next to their DOM twins. One set, one weight. */
   ctx.strokeStyle = color;
-  ctx.lineWidth = 1.5;
-  ctx.lineCap = 'butt';
-  ctx.lineJoin = 'miter';
+  ctx.lineWidth = 2;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
   for (const part of parts) {
     if (typeof part === 'string') {
       if (hasPath2D) ctx.stroke(cachedPath(part));

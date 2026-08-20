@@ -820,30 +820,26 @@ function paintOne(ctx, d, g, selected, hovered) {
       break;
     }
     case 'measure': {
-      /* The reference measure: a shaded region between the anchors and a stats card - price
-       * delta, percent, bars spanned, elapsed time - green up, red down. A measurement is a
-       * REGION, and shading it is what makes the answer readable against the bars inside it. */
+      /* The measure every chart-literate eye knows: a translucent region between the anchors -
+       * blue when price rose, red when it fell - with a solid stats card in the same colour.
+       * No outline on the region: the wash IS the boundary, and a dashed rectangle around it
+       * read as a selection marquee rather than as a measurement. */
       const up = d.points[1].price >= d.points[0].price;
-      const col = up ? PALETTE.buy : PALETTE.sell;
-      const hiCol = up ? PALETTE.buyHi : PALETTE.sellHi;
+      const col = up ? '#2962ff' : PALETTE.sell;
       const x1 = Math.min(pts[0].x, pts[1].x);
       const x2 = Math.max(pts[0].x, pts[1].x);
       const y1 = Math.min(pts[0].y, pts[1].y);
       const y2 = Math.max(pts[0].y, pts[1].y);
 
       ctx.save();
-      ctx.globalAlpha = 0.12;
+      ctx.globalAlpha = 0.1;
       ctx.fillStyle = col;
       ctx.fillRect(x1, y1, x2 - x1, y2 - y1);
-      ctx.globalAlpha = 0.7;
-      ctx.strokeStyle = col;
-      ctx.setLineDash([4, 3]);
-      ctx.strokeRect(x1 + 0.5, y1 + 0.5, x2 - x1, y2 - y1);
-      ctx.setLineDash([]);
 
       // the direction arrow, vertical through the middle
       const mx = (x1 + x2) / 2;
       ctx.globalAlpha = 0.9;
+      ctx.strokeStyle = col;
       ctx.lineWidth = 1.4;
       ctx.beginPath();
       ctx.moveTo(mx, up ? y2 - 3 : y1 + 3);
@@ -870,26 +866,28 @@ function paintOne(ctx, d, g, selected, hovered) {
         `${dp >= 0 ? '+' : ''}${dp.toFixed(1)}  (${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%)`,
         `${nBars != null ? nBars + ' bars, ' : ''}${span}`,
       ];
-      ctx.font = `600 11px ${PALETTE.mono}`;
-      const wCard = maxOf(lines, (t) => ctx.measureText(t).width) + 18;
-      const hCard = 34;
+      ctx.font = `600 11px ${PALETTE.ui}`;
+      const wCard = maxOf(lines, (t) => ctx.measureText(t).width) + 20;
+      const hCard = 36;
       const cardX = Math.max(2, Math.min(mx - wCard / 2, W - wCard - 2));
-      const cardY = up ? y1 - hCard - 8 : y2 + 8;
+      /* Above a rise, below a fall - and clamped into the pane, so measuring to the top edge
+         does not park the card off screen. */
+      let cardY = up ? y1 - hCard - 8 : y2 + 8;
+      cardY = Math.max(2, Math.min(cardY, H - hCard - 2));
 
       ctx.globalAlpha = 1;
       ctx.fillStyle = col;
       ctx.beginPath();
-      ctx.roundRect(cardX, cardY, wCard, hCard, 5);
+      ctx.roundRect(cardX, cardY, wCard, hCard, 4);
       ctx.fill();
       ctx.fillStyle = '#ffffff';
       ctx.textAlign = 'center';
-      ctx.fillText(lines[0], cardX + wCard / 2, cardY + 14);
-      ctx.font = `10px ${PALETTE.mono}`;
+      ctx.fillText(lines[0], cardX + wCard / 2, cardY + 15);
+      ctx.font = `11px ${PALETTE.ui}`;
       ctx.globalAlpha = 0.85;
-      ctx.fillText(lines[1], cardX + wCard / 2, cardY + 27);
+      ctx.fillText(lines[1], cardX + wCard / 2, cardY + 28);
       ctx.textAlign = 'left';
       ctx.restore();
-      void hiCol;
       break;
     }
     case 'rect': {

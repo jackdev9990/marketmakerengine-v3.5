@@ -48,21 +48,25 @@ const PALETTES = {
   TradingView: {
     background: '#131722',
     grid: '#1e222d',
-    buy: '#0f9d76',
-    sell: '#e2453c',
-    candleUp: '#26a37b',
-    candleDown: '#e8544b',
-    volUp: '#26a37b',
-    volDown: '#e8544b',
+    /* The teal-green / coral-red pair every chart-literate eye already knows - Material's teal
+       400 and red 400, which is an open palette, not anyone's trade dress. One hue pair on the
+       whole pane: candle, volume, ladder wash and imbalance all agree, which is most of what
+       makes their chart read as calm. */
+    buy: '#26a69a',
+    sell: '#ef5350',
+    candleUp: '#26a69a',
+    candleDown: '#ef5350',
+    volUp: '#26a69a',
+    volDown: '#ef5350',
     poc: '#e3b341',
     pocFill: '#e3b341',
-    imbBuy: '#26a37b',
-    imbSell: '#e8544b',
+    imbBuy: '#26a69a',
+    imbSell: '#ef5350',
     vwap: '#7c9cf5',
     cvd: '#e3b341',
     oi: '#5b8ff9',
-    rektLong: '#e8544b',
-    rektShort: '#26a37b',
+    rektLong: '#ef5350',
+    rektShort: '#26a69a',
     sessionMarker: '#242835',
     dayMarker: '#454b5e',
   },
@@ -74,16 +78,16 @@ const PALETTES = {
   'TradingView Light': {
     background: '#ffffff',
     grid: '#e6e9ef',
-    buy: '#0f9d76',
-    sell: '#e2453c',
-    candleUp: '#26a37b',
-    candleDown: '#e8544b',
-    volUp: '#26a37b',
-    volDown: '#e8544b',
+    buy: '#26a69a',
+    sell: '#ef5350',
+    candleUp: '#26a69a',
+    candleDown: '#ef5350',
+    volUp: '#26a69a',
+    volDown: '#ef5350',
     poc: '#a17b12',
     pocFill: '#ffe9a8',
-    imbBuy: '#0f9d76',
-    imbSell: '#e2453c',
+    imbBuy: '#26a69a',
+    imbSell: '#ef5350',
     vwap: '#2962ff',
     cvd: '#a17b12',
     oi: '#2962ff',
@@ -203,8 +207,8 @@ const CHART_SETTINGS = {
     /* The wash. Low is a shade off the ground rather than a colour, so a quiet bar reads as quiet
        instead of as empty, and full strength is the same green and red as the candle. */
     'cluster.colorLow': '#232838',
-    'cluster.colorHighPos': '#26a37b',
-    'cluster.colorHighNeg': '#e8544b',
+    'cluster.colorHighPos': '#26a69a',
+    'cluster.colorHighNeg': '#ef5350',
     'cluster.boxBorderColor': '#131722',
     'cluster.boxBorderOpacity': 35,
   },
@@ -222,8 +226,8 @@ const CHART_SETTINGS = {
     /* Same rule as Win32 learned the hard way: the palest cell has to be VISIBLE on the ground it
        sits on, or a quiet bar paints nothing and the data looks missing. */
     'cluster.colorLow': '#e9edf4',
-    'cluster.colorHighPos': '#26a37b',
-    'cluster.colorHighNeg': '#e8544b',
+    'cluster.colorHighPos': '#26a69a',
+    'cluster.colorHighNeg': '#ef5350',
     'cluster.boxBorderColor': '#ffffff',
     'cluster.boxBorderOpacity': 35,
   },
@@ -309,9 +313,9 @@ const APPEARANCE_ATTR = {
 export function loadAppearance() {
   try {
     const v = localStorage.getItem(KEY);
-    return THEMES.includes(v) ? v : 'Own identity';
+    return THEMES.includes(v) ? v : 'TradingView';
   } catch {
-    return 'Own identity';
+    return 'TradingView';
   }
 }
 
@@ -331,7 +335,7 @@ export function saveAppearance(name) {
  * @param {object} [opts]    { force: overwrite hand-picked colours too }
  */
 export function applyAppearance(name, settings, opts = {}) {
-  const theme = THEMES.includes(name) ? name : 'Own identity';
+  const theme = THEMES.includes(name) ? name : 'TradingView';
   const attr = APPEARANCE_ATTR[theme] ?? 'own';
   document.documentElement.dataset.appearance = attr;
   try {

@@ -726,6 +726,8 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
         }
         continue;
       }
+      /* hideZeros already skipped the cell fill; the NUMBER is skipped with it. A row of "0"
+         across a quiet stretch is the same noise the cluster grid had. */
       if (cfg.hideZeros && !v) continue;
       const x = barX(i) - barW / 2;
       /* The strip stops where the bars stop. A bar in the live-edge padding has an x past the

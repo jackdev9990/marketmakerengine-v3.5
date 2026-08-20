@@ -147,6 +147,14 @@ export function defaults() {
         clusterMode: pick('Cluster type', 'Void', CLUSTER_MODES),
         candleMode: pick('Candle type', 'Color Candle', CANDLE_MODES),
         textMode: pick('Cluster text', 'None', TEXT_MODES),
+        /* A zero is not a reading, it is the absence of one.
+         *
+         * A footprint column is mostly empty at the extremes, and printing "0" in every empty cell
+         * fills the bar with digits that all say the same nothing - which is what makes a cluster
+         * look like noise rather than data. The reference tool leaves them blank, and the blank IS
+         * the information: no trade happened on that side at that price. */
+        hideZeroCells: bool('Hide zero cluster values', true,
+          'Leave a cell blank when nothing traded on that side, instead of printing 0'),
         tickSize: num('Tick size', 1, 0.0001, 100000, 0.0001, 'Row height in quote currency. The toolbar shows it as a multiple of the instrument tick: 1.00 on a 0.1 tick reads as Tick x 10.'),
         timeframe: pick('Timeframe', '15m', TIMEFRAMES.map((t) => t.label)),
 
@@ -179,7 +187,7 @@ export function defaults() {
         lastCandlePaddingRight: num('Last candle padding right (when locked)', 60, 0, 400, 10),
         yPaddingAutoScale: num('Chart Y padding when auto-scale', 4, 0, 30, 1),
         showToolsToolbar: bool('Show tools toolbar', true),
-        font: pick('Chart font', 'Monospace', ['Monospace', 'System', 'Condensed']),
+        font: pick('Chart font', 'System', ['Monospace', 'System', 'Condensed']),
         minClusterHeightForText: num('Min. cluster height to show text', 7, 3, 30, 1),
         clusterMaxFontSize: num('Cluster max font size', 11, 6, 40, 1),
         topInfoFontSize: num('Top info font size', 11, 9, 22, 1),
@@ -524,18 +532,18 @@ export function defaults() {
     colors: {
       title: 'Colours',
       fields: {
-        background: color('Chart background', '#0f0f11'),
-        grid: color('Grid', '#1a1a1d'),
-        buy: color('Buy / ask', '#21924f'),
-        sell: color('Sell / bid', '#c2382f'),
-        candleUp: color('Candle up', '#35c46f'),
-        candleDown: color('Candle down', '#e85449'),
-        volUp: color('Volume up', '#21924f'),
-        volDown: color('Volume down', '#c2382f'),
-        poc: color('POC border', '#e0b23c'),
-        pocFill: color('POC fill', '#8a7030'),
-        imbBuy: color('Imbalance ask', '#35c46f'),
-        imbSell: color('Imbalance bid', '#e85449'),
+        background: color('Chart background', '#131722'),
+        grid: color('Grid', '#1e222d'),
+        buy: color('Buy / ask', '#26a69a'),
+        sell: color('Sell / bid', '#ef5350'),
+        candleUp: color('Candle up', '#26a69a'),
+        candleDown: color('Candle down', '#ef5350'),
+        volUp: color('Volume up', '#26a69a'),
+        volDown: color('Volume down', '#ef5350'),
+        poc: color('POC border', '#e3b341'),
+        pocFill: color('POC fill', '#e3b341'),
+        imbBuy: color('Imbalance ask', '#26a69a'),
+        imbSell: color('Imbalance bid', '#ef5350'),
         vwap: color('VWAP', '#7f93ad'),
         cvd: color('CVD line', '#c99a3c'),
         oi: color('Open interest', '#5b8299'),

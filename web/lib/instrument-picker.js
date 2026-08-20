@@ -11,6 +11,7 @@
  */
 
 import { openWindow, closeWindow } from './window.js';
+import { lucide } from './icons.js';
 
 const WIN_ID = 'symbols';
 const FAV_KEY = 'orderflow.favourites.v1';
@@ -28,8 +29,8 @@ export const VENUES = [
   { id: 'binance-cm', label: 'Binance COIN-M' },
   { id: 'binance-spot', label: 'Binance Spot', have: true },
   { id: 'coinbase', label: 'Coinbase Spot' },
-  { id: 'okx-futures', label: 'Okx Futures' },
-  { id: 'okx-spot', label: 'Okx Spot' },
+  { id: 'okx-futures', label: 'OKX Futures' },
+  { id: 'okx-spot', label: 'OKX Spot' },
   { id: 'bitmex', label: 'BitMEX' },
 ];
 
@@ -102,7 +103,11 @@ export function openInstrumentPicker(pairs, current, handlers) {
     side.appendChild(search);
 
     const vlist = el('div', 'ip-venues');
-    const star = el('button', 'ip-venue ip-fav' + (favOnly ? ' on' : ''), '★');
+    /* A designed star with a word beside it, not a lone text glyph. A bare '★' as a full-width
+       row is exactly the kind of furniture that reads as generated. */
+    const star = el('button', 'ip-venue ip-fav' + (favOnly ? ' on' : ''));
+    star.appendChild(lucide('star', 13));
+    star.appendChild(el('span', null, 'Favourites'));
     star.title = 'Favourites only';
     star.addEventListener('click', () => {
       favOnly = !favOnly;
@@ -189,7 +194,8 @@ export function openInstrumentPicker(pairs, current, handlers) {
           const on = current && r.v.venueId === current.venue && r.v.symbol === current.symbol;
           const row = el('div', 'ip-row' + (on ? ' on' : ''));
 
-          const fav = el('button', 'ip-star' + (favs.has(r.key) ? ' on' : ''), favs.has(r.key) ? '★' : '☆');
+          const fav = el('button', 'ip-star' + (favs.has(r.key) ? ' on' : ''));
+          fav.appendChild(lucide('star', 12));
           fav.title = 'Favourite';
           fav.addEventListener('click', (ev) => {
             ev.stopPropagation();

@@ -11,39 +11,39 @@
  */
 
 export const PALETTE = {
-  bg: '#0f0f11',
-  panel: '#151517',
-  panel2: '#1b1b1e',
-  line: '#252529',
-  grid: '#1a1a1d',
-  ink: '#e6e6e8',
-  inkDim: '#8e8e95',
-  inkFaint: '#5a5a61',
-  buy: '#21924f',
-  buyHi: '#35c46f',
-  sell: '#c2382f',
-  sellHi: '#e85449',
-  poc: '#e0b23c',
+  bg: '#131722',
+  panel: '#1a1e29',
+  panel2: '#222634',
+  line: '#2a2e39',
+  grid: '#1e222d',
+  ink: '#d1d4dc',
+  inkDim: '#9598a1',
+  inkFaint: '#6a6d78',
+  buy: '#26a69a',
+  buyHi: '#3bc9bc',
+  sell: '#ef5350',
+  sellHi: '#ff7573',
+  poc: '#e3b341',
   pocHi: '#c99a3c',
-  vwap: '#7f93ad',
-  va: '#2a2a30',
-  cvd: '#c99a3c',
-  oi: '#5b8299',
+  vwap: '#7c9cf5',
+  va: '#232838',
+  cvd: '#e3b341',
+  oi: '#5b8ff9',
   /* Open interest gets its own pair. Rising OI is positions being OPENED and falling OI is
      positions being CLOSED - on either side - so it must not borrow the bid-ask colours. */
   oiUp: '#3f7fd4',
   oiDown: '#d8483c',
-  nl: '#21924f',
-  ns: '#c2382f',
-  candleUp: '#35c46f',
-  candleDown: '#e85449',
-  volUp: '#21924f',
-  volDown: '#c2382f',
-  pocFill: '#8a7030',
-  imbBuy: '#35c46f',
-  imbSell: '#e85449',
-  rektLong: '#c2382f',
-  rektShort: '#21924f',
+  nl: '#26a69a',
+  ns: '#ef5350',
+  candleUp: '#26a69a',
+  candleDown: '#ef5350',
+  volUp: '#26a69a',
+  volDown: '#ef5350',
+  pocFill: '#e3b341',
+  imbBuy: '#26a69a',
+  imbSell: '#ef5350',
+  rektLong: '#ef5350',
+  rektShort: '#26a69a',
   sessionMarker: '#5a5a61',
   dayMarker: '#7a7a82',
   mono: 'ui-monospace, "SF Mono", Menlo, Consolas, monospace',
@@ -89,6 +89,20 @@ function lighten(hex, amount) {
  * the profile gutter was a grey slab, the labels were near-white on cream, the gridlines
  * vanished. A theme that changes the ground has to change what sits on it, so these are derived
  * rather than declared, and any light theme works without a second table of neutrals. */
+/** Mix a hex toward black by a fraction - the counterpart of lighten(). */
+function shade(hex, amount) {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex || '');
+  if (!m) return hex;
+  const n = parseInt(m[1], 16);
+  const mix = (c) => Math.round(c * (1 - amount));
+  return (
+    '#' +
+    [(n >> 16) & 255, (n >> 8) & 255, n & 255]
+      .map((c) => mix(c).toString(16).padStart(2, '0'))
+      .join('')
+  );
+}
+
 function neutralsFor(bg) {
   const h = String(bg).replace('#', '');
   const n = parseInt(h.length === 3 ? h.split('').map((c) => c + c).join('') : h, 16);
@@ -97,12 +111,19 @@ function neutralsFor(bg) {
   const b = n & 255;
   // perceptual luminance: green carries most of it, which matters on tinted grounds
   const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+  /* The furniture is DERIVED from the ground, not a constant family. The constants were chosen
+     once for a neutral near-black, so a blue-black TradingView ground kept neutral-grey panels
+     and gridlines - furniture in a different hue than the room. Deriving keeps any ground and
+     its furniture in one family, which is also why the light branch works for cream as well as
+     white. Ink stays constant per side of the split: text contrast is not a place to be clever. */
   if (lum < 0.5) {
-    return { panel: '#151517', panel2: '#1b1b1e', line: '#252529', grid: '#1a1a1d',
-      ink: '#e6e6e8', inkDim: '#8e8e95', inkFaint: '#5a5a61', va: '#2a2a30' };
+    return { panel: lighten(bg, 0.03), panel2: lighten(bg, 0.07), line: lighten(bg, 0.10),
+      grid: lighten(bg, 0.05), va: lighten(bg, 0.09),
+      ink: '#d1d4dc', inkDim: '#9598a1', inkFaint: '#6a6d78' };
   }
-  return { panel: '#f2f2f0', panel2: '#e8e8e6', line: '#a8a8a4', grid: '#dcdcda',
-    ink: '#101010', inkDim: '#4a4a48', inkFaint: '#7c7c78', va: '#e4e4e0' };
+  return { panel: shade(bg, 0.05), panel2: shade(bg, 0.09), line: shade(bg, 0.34),
+    grid: shade(bg, 0.14), va: shade(bg, 0.11),
+    ink: '#101010', inkDim: '#4a4a48', inkFaint: '#7c7c78' };
 }
 
 export function applyPalette(fields) {
@@ -488,7 +509,9 @@ export function drawClusterText(ctx, bar, geom, cfg, marks) {
 
     switch (cfg.textMode) {
       case 'Volume': {
-        const txt = fitText(short(c.bidVol + c.askVol), fitsFull);
+        const total = c.bidVol + c.askVol;
+        if (!total && cfg.hideZeroCells !== false) break;
+        const txt = fitText(short(total), fitsFull);
         if (!txt) break;
         /* Neutral, deliberately: total volume at a price has no side, and colouring it green or
            red would be inventing a direction the number does not carry. */
@@ -498,6 +521,7 @@ export function drawClusterText(ctx, bar, geom, cfg, marks) {
         break;
       }
       case 'Delta': {
+        if (!c.delta && cfg.hideZeroCells !== false) break;
         const raw = fitText(short(Math.abs(c.delta)), fitsFull);
         if (!raw) break;
         ctx.fillStyle = textOverride ?? (c.delta >= 0 ? PALETTE.buyHi : PALETTE.sellHi);
@@ -516,10 +540,18 @@ export function drawClusterText(ctx, bar, geom, cfg, marks) {
           if (buyImb) ctx.fillRect(x + w / 2 + gutter, yTop + 1, w / 2 - gutter - 1, h - 2.5);
           ctx.globalAlpha = 0.95;
         }
-        const bidTxt = fitText(short(c.bidVol), fitsHalf);
-        const askTxt = fitText(short(c.askVol), fitsHalf);
-        // both sides or neither: one-sided text reads as a different value, not as truncation
-        if (!bidTxt || !askTxt) break;
+        /* Each side decides for itself. A cell where only one side traded should print that
+           side and leave the other blank - the blank IS the reading. Printing "0" beside it fills
+           the column with digits that all say the same nothing, which is most of what makes a
+           footprint look like noise. */
+        const hideZero = cfg.hideZeroCells !== false;
+        const bidTxt = (hideZero && !c.bidVol) ? '' : fitText(short(c.bidVol), fitsHalf);
+        const askTxt = (hideZero && !c.askVol) ? '' : fitText(short(c.askVol), fitsHalf);
+        // A value that does not FIT is different from one that is absent: if either side is too
+        // wide, neither is drawn, because half a cell reads as a different number rather than as
+        // truncation.
+        if (bidTxt === null || askTxt === null) break;
+        if (!bidTxt && !askTxt) break;
         /* The two numbers carry their SIDE in their colour: bid red, ask green.
          *
          * Both were drawn in the neutral ink, which meant a cell of "412  388" said nothing until
