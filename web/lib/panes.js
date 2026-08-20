@@ -64,7 +64,18 @@ export function paneFrame(ctx, pane, geom, label, rightText) {
   ctx.moveTo(0, pane.y + 0.5);
   ctx.lineTo(plotW, pane.y + 0.5);
   ctx.stroke();
-  ctx.font = `${PANE_FONT}px ${PALETTE.ui}`;
+  /* "Indicator label font size" was a DEAD control.
+   *
+   * app.js read the setting into a local, assigned it to ctx.font, and then drew no text with it -
+   * the pane chrome only paints a gear and three stroked icons. The label and its value are drawn
+   * HERE, and this hard-coded PANE_FONT, so the slider moved nothing.
+   *
+   * The size arrives on the geometry object, which already carries everything else this needs per
+   * frame, and the baseline is derived from it rather than fixed at 12 - otherwise raising the
+   * size just clips the descenders against the pane's top rule. */
+  const labelPx = geom && geom.labelFont ? geom.labelFont : PANE_FONT;
+  const baseY = pane.y + Math.round(labelPx * 1.15);
+  ctx.font = `${labelPx}px ${PALETTE.ui}`;
   ctx.textAlign = 'left';
   ctx.fillStyle = PALETTE.inkDim;
   const LABEL_X = 21; // clears the gear drawn by the pane chrome
@@ -73,14 +84,14 @@ export function paneFrame(ctx, pane, geom, label, rightText) {
      right-hand text goes entirely: a truncated name beats a name with buttons printed on it. */
   const room = limit - LABEL_X - 6;
   const shown = fitText(ctx, label, room);
-  ctx.fillText(shown, LABEL_X, pane.y + 12);
+  ctx.fillText(shown, LABEL_X, baseY);
   let end = LABEL_X + ctx.measureText(shown).width + 10;
   if (rightText) {
-    ctx.font = `${PANE_FONT}px ${PALETTE.mono}`;
+    ctx.font = `${labelPx}px ${PALETTE.mono}`;
     const rt = fitText(ctx, rightText, limit - end - 4);
     if (rt) {
       ctx.fillStyle = PALETTE.ink;
-      ctx.fillText(rt, end, pane.y + 12);
+      ctx.fillText(rt, end, baseY);
       end += ctx.measureText(rt).width + 10;
     }
   }
@@ -819,6 +830,12 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
     ctx.fillStyle = PALETTE.inkDim;
     ctx.fillText(name, lx, y + rowH / 2 + 3);
   });
+
+  /* Canvas text state is GLOBAL. This left textAlign on 'right' whenever the legend is on the
+     left, and the next thing to draw without setting its own - the UTC day label - inherited it
+     and printed backwards from its anchor. Every other renderer in this file resets; this one
+     returned dangling. */
+  ctx.textAlign = 'left';
 }
 
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);

@@ -209,12 +209,17 @@ export function render(ctx, g) {
   if (Number.isFinite(mid) && mid >= priceLo && mid <= priceHi) {
     const my = Math.round(yOf(mid)) + 0.5;
     ctx.setLineDash([4, 4]);
-    ctx.strokeStyle = 'rgba(215,222,232,0.5)';
+    /* Themed, with the alpha as alpha. This was a frozen rgba near-white sitting beside a label six
+     lines below that correctly uses PALETTE.inkDim - so on a light ground the line vanished while
+     its own caption stayed legible. */
+    ctx.strokeStyle = PALETTE.inkDim;
+    ctx.globalAlpha = 0.5;
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(0, my);
     ctx.lineTo(barsW, my);
     ctx.stroke();
+    ctx.globalAlpha = 1;
     ctx.setLineDash([]);
     ctx.font = `9px ${PALETTE.mono}`;
     ctx.textAlign = 'left';

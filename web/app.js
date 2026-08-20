@@ -1069,8 +1069,9 @@ function paneUnderCursor(list) {
 
 function drawPaneChrome(list, plotW) {
   paneHits = [];
-  const labelSize = cfg('chart.indicatorLabelFontSize');
-  ctx.font = `${labelSize}px ${fontStack(cfg('chart.font'))}`;
+  /* The pane label is drawn by paneFrame in panes.js, not here - this function paints a gear and
+     three stroked icons and no text at all. Setting a font for it was the whole reason
+     "Indicator label font size" moved nothing. The value is passed through the pane geometry. */
   ctx.lineWidth = Math.max(1, cfg('chart.indicatorBorderWidth'));
 
   /* The controls appear under the pointer, not permanently.
@@ -1747,6 +1748,22 @@ function draw() {
   /* ---- grid + price axis ---- */
   ctx.font = `${cfg('grid.priceAxisFontSize')}px ${fontStack(cfg('chart.font'))}`;
   const ticks = niceTicks(S.vp.priceLo, S.vp.priceHi, Math.max(4, Math.round(L.price.h / 56)));
+
+  /* ONE decimal count for the whole price column, taken from the axis STEP.
+   *
+   * Every price was formatted from its own value - `p >= 1000 ? 0 : 2` - which is wrong in two
+   * directions at once. An axis whose range straddles a thousand printed "998.50" beside "1,002",
+   * mixed precision in one column. Worse, on a coarse instrument above 1000 the ticks rounded to
+   * zero decimals and adjacent labels COLLAPSED to the same string: two gridlines both reading
+   * 72,500 with a real gap between them, which reads as a broken axis rather than as rounding.
+   *
+   * The step is what decides how many decimals carry information; the value never was. Derived
+   * once per frame and used by the axis, the last-price tag, the crosshair tag and the level tags
+   * so the whole column agrees with itself. */
+  const step = ticks.length > 1 ? Math.abs(ticks[1] - ticks[0]) : (cfg('chart.tickSize') || 1);
+  const priceDp = Math.max(0, Math.min(8, Math.ceil(-Math.log10(step))));
+  S.priceDp = priceDp;
+
   for (const p of ticks) {
     const y = Math.round(yOf(p)) + 0.5;
     if (cfg('grid.showYGrid')) {
@@ -1759,7 +1776,7 @@ function draw() {
     }
     ctx.fillStyle = PALETTE.inkFaint;
     ctx.textAlign = 'left';
-    ctx.fillText(full(p, p >= 1000 ? 0 : 2), plotW + 7, y + 3);
+    ctx.fillText(full(p, priceDp), plotW + 7, y + 3);
   }
 
   const tt = timeTicks(bars, Math.max(4, Math.round(plotW / 110)));
@@ -2356,7 +2373,7 @@ function draw() {
   /* Each marker's price on the axis, in its own colour, below the last-price tag so that one
      always wins the overlap - it is the only number on the axis that changes every tick. */
   for (const t of markerTags) {
-    if (t.y > 0 && t.y < L.price.h) axisTag(ctx, plotW, t.y, full(t.price, t.price >= 1000 ? 0 : 2), PALETTE.bg, PALETTE.ink, t.colour);
+    if (t.y > 0 && t.y < L.price.h) axisTag(ctx, plotW, t.y, full(t.price, S.priceDp ?? 1), PALETTE.bg, PALETTE.ink, t.colour);
   }
 
   /* ---- last price marker on the axis ---- */
@@ -2373,7 +2390,7 @@ function draw() {
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.globalAlpha = 1;
-    axisTag(ctx, plotW, lastY, full(last.close, 1), last.close >= last.open ? PALETTE.buy : PALETTE.sell, '#ffffff');
+    axisTag(ctx, plotW, lastY, full(last.close, S.priceDp ?? 1), last.close >= last.open ? PALETTE.buy : PALETTE.sell, '#ffffff');
   }
 
   /* ---- panes ---- */
@@ -2422,7 +2439,9 @@ function draw() {
     ctx.fillRect(0, y - 1, plotW, 2);
   }
 
-  const pg = { plotW: barsW, barX, barW: bw };
+  /* labelFont travels with the per-frame geometry every pane renderer already receives, which is
+     how the "Indicator label font size" setting reaches the only place that draws that label. */
+  const pg = { plotW: barsW, barX, barW: bw, labelFont: cfg('chart.indicatorLabelFontSize') };
   for (const pane of L.list) {
     if (pane.id === 'dbars') {
       drawDBars(ctx, pane, bars, pg, {
@@ -2631,7 +2650,7 @@ function draw() {
       if (y < L.price.h) {
         const price = S.vp.priceLo + ((L.price.h - y) / L.price.h) * (S.vp.priceHi - S.vp.priceLo);
         if (cfg('grid.showMouseCoordinate')) {
-          axisTag(ctx, plotW, y, full(price, 1), PALETTE.panel2 || '#1b1b1e', PALETTE.ink);
+          axisTag(ctx, plotW, y, full(price, S.priceDp ?? 1), PALETTE.panel2 || '#1b1b1e', PALETTE.ink);
         }
       }
       const hb = Replay.visible(S.bars)[S.hover];
