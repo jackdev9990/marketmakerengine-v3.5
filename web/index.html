@@ -63,6 +63,12 @@
      Session and Chart Timezone are dropdowns, the tick/bar chip opens Select Period, and the
      day's numbers open the settings of the thing they measure. -->
 <footer class="statusbar">
+  <!-- The connection, bottom LEFT, first thing in the bar.
+       It sat in the toolbar for a while, which is where a chart control belongs and this is not
+       one: it is a fact about the whole window, and the corner is where every terminal puts that
+       kind of fact. The shell already receives it from whichever panel has focus. -->
+  <span class="conn" id="conn"></span>
+  <span class="stat-sep"></span>
   <button class="sb" id="sbSession" type="button"
     title="Session &mdash; sets the day boundary used by session CVD, profiles and TPO splits. Click to change.">Session</button>
   <button class="sb" id="sbVolume" type="button"

@@ -52,9 +52,21 @@ export function renderTabs(el, state, handlers) {
       if (handlers.onMenu) handlers.onMenu(i, ev);
     });
 
+    /* The PERIOD leads, in its own chip, the way the reference terminal leads its tab with one.
+       It is the thing that differs between two tabs on the same instrument, which is the common
+       case - and reading "15m" out of the middle of "15m BTCUSD Bybit" takes a beat that a chip
+       does not. A renamed tab keeps its own name and drops the chip: someone who typed a name
+       meant that name to be the whole label. */
+    if (!t.name) {
+      const tf = document.createElement('span');
+      tf.className = 'tab-tf';
+      tf.textContent = period;
+      b.appendChild(tf);
+    }
+
     const label = document.createElement('span');
     label.className = 'tab-label';
-    label.textContent = t.name || tabLabel({ ...t, timeframe: period });
+    label.textContent = t.name || tabLabel({ ...t, timeframe: period }).replace(period + ' ', '');
     b.appendChild(label);
 
     if (state.tabs.length > 1) {

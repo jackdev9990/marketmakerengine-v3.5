@@ -528,49 +528,78 @@ button.sb:hover .sb-chev { color: var(--ink); }
 }
 .tabs::-webkit-scrollbar { display: none; }
 
+/* TABS AS PILLS IN A TRACK.
+ *
+ * They were classic chrome tabs: square, butted against each other, separated by rules, with the
+ * active one joined to the toolbar by a break in its border. That grammar is correct for a window
+ * whose tabs sit directly above the thing they switch - and ours sit at the FOOT now, joined to
+ * nothing, where a notched rectangle reads as a leftover rather than as a tab.
+ *
+ * So they take the shape the rest of the application already uses for "one of these is current":
+ * a recessed track holding pills, only the active one raised. Same treatment as the timeframe
+ * row, which means the two rows of the window that answer "which one" answer it the same way.
+ */
+.tabs {
+  padding: 3px 4px;
+  gap: 3px;
+  align-items: center;
+}
 .tab {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   flex: 0 0 auto;
   font: inherit;
   font-size: var(--t-sm);
   color: var(--ink-faint);
   background: transparent;
-  border: 0;
-  border-right: 1px solid var(--line);
-  padding: 0 11px;
+  border: 1px solid transparent;
+  border-radius: var(--r);
+  padding: 0 10px;
+  height: calc(var(--h-tabs, 25px) - 7px);
+  min-height: 22px;
   cursor: pointer;
   white-space: nowrap;
   position: relative;
+  transition: background 110ms linear, color 110ms linear, box-shadow 90ms linear;
 }
-.tab:hover { color: var(--ink-dim); background: var(--panel); }
-.tab.on { color: var(--ink); background: var(--panel); }
-/* the active tab is joined to the toolbar below it by a break in the border, the way a real
-   tab strip works - a coloured underline alone reads as a nav bar */
-.tab.on::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -1px;
-  height: 1px;
-  background: var(--panel);
+.tab:hover { color: var(--ink-dim); background: var(--btn-bot); }
+/* Raised, like every other current-thing in the window. */
+.tab.on {
+  color: var(--ink);
+  background: linear-gradient(180deg, var(--btn-on-top), var(--btn-on-bot));
+  border-color: var(--btn-edge);
+  border-bottom-color: var(--btn-edge-bot);
+  box-shadow: inset 0 1px 0 var(--btn-hi), 0 1px 2px var(--btn-drop);
 }
-/* The active tab is identified by being lifted out of the strip - lighter ground, joined to the
-   toolbar below - not by a coloured underline. A brand bar across the top of a tab is a nav
-   pattern from the web, not a tab pattern from an application. */
-.tab.on::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  height: 1px;
-  background: var(--line-2);
+.tab:active { transform: translateY(1px); }
+
+/* The period leads, as a chip, the way the reference terminal leads its own tab with one. It is
+   the thing that differs between two tabs on the same instrument, which is the common case. */
+.tab-tf {
+  flex: 0 0 auto;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--track);
+  color: var(--ink-dim);
+  font-size: var(--t-xs);
+  font-weight: 600;
+  letter-spacing: .02em;
 }
+.tab.on .tab-tf { color: var(--ink); }
+
 .tab-label { overflow: hidden; text-overflow: ellipsis; max-width: 190px; }
-.tab-x { color: var(--ink-faint); font-size: var(--t-md); line-height: 1; }
+/* The close only appears on the tab under the pointer, and on the active one. A row of crosses is
+   a row of invitations to lose work. */
+.tab-x {
+  color: var(--ink-faint);
+  font-size: var(--t-md);
+  line-height: 1;
+  opacity: 0;
+  transition: opacity 110ms linear, color 110ms linear;
+}
+.tab:hover .tab-x,
+.tab.on .tab-x { opacity: 1; }
 .tab-x:hover { color: var(--sell-hi); }
 .tab-add { color: var(--ink-faint); padding: 0 12px; font-size: var(--t-md); }
 

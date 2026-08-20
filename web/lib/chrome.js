@@ -228,40 +228,37 @@ export const RAIL_MENUS = {
 
 /** Menu bar contents. Actions are dispatched by name to the host. */
 export const MENUS = {
-  /* Adapted from the reference's own menu bar, minus everything that only makes sense for a
-   * desktop binary. It has Open Data Folder, Open Rithmic Folder, Log out and Quit; a browser tab
-   * has none of those, and a menu entry that cannot work is worse than a missing one. */
+  /* Cut to what people reach for.
+   *
+   * Settings used to list every indicator's own dialog - DBars, OI, FPBS, NL, NS, AVWAP, Rekt,
+   * CPL, CPR, Big Trades, TPO, Auto-Markers - seventeen entries in one menu. Every one of them is
+   * now reachable two better ways: the Indicators window puts a gear on the row beside the
+   * indicator's full name and description, and the settings search finds any of eight hundred
+   * fields by name, acronym or synonym. A menu that lists them as well is not a third route, it
+   * is noise in front of the four entries anyone actually opens this menu for.
+   *
+   * The test applied to every line: is this the FASTEST way to do the thing, or merely a way? If
+   * something else is faster and better labelled, the menu entry is weight.
+   */
   file: [
-    { label: 'Re-center all windows', action: 'recenterWindows', accel: 'Ctrl P' },
+    { label: 'New tab', action: 'newTab' },
+    { label: 'Close tab', action: 'closeTab' },
+    { sep: true },
+    { label: 'Workspaces…', action: 'workspaces' },
+    { label: 'Re-centre all windows', action: 'recenterWindows', accel: 'Ctrl P' },
     { sep: true },
     { label: 'Reload chart', action: 'reload' },
-    { label: 'Reset chart scale', action: 'resetScale' },
-    { sep: true },
-    { label: 'Reset all settings', action: 'resetSettings', danger: true },
   ],
   settings: [
     { label: 'Chart Settings…', dialog: 'chart' },
-    { label: 'TPO Settings…', dialog: 'tpo' },
-    { label: 'Auto-Markers…', dialog: 'markers' },
-    { sep: true },
-    /* Named outright rather than left to a gear. Every indicator here has its own settings window,
-       and an entry point nobody can find is the same as not having one. */
-    { label: 'DBars / CVD Settings…', dialog: 'dbars' },
-    { label: 'OI - Open Interest Settings…', dialog: 'oi' },
-    { label: 'FPBS - Footprint Bar Statistics…', dialog: 'fpbs' },
-    { label: 'NL Settings…', dialog: 'nl' },
-    { label: 'NS Settings…', dialog: 'ns' },
-    { label: 'Anchored VWAP Settings…', dialog: 'avwap' },
-    { label: 'Rekt Settings…', dialog: 'rekt' },
-    { label: 'CPL Settings…', dialog: 'cpl' },
-    { label: 'CPR Settings…', dialog: 'cprSettings' },
-    { label: 'Big Trades Settings…', dialog: 'btLimit' },
-    { sep: true },
-    { label: 'Session Manager…', dialog: 'data' },
     { label: 'Indicators, metrics and profiles…', action: 'indicators' },
+    { label: 'Session Manager…', dialog: 'data' },
+    { sep: true },
     { label: 'Key Reference Card', action: 'shortcuts' },
     { sep: true },
+    /* The two destructive ones, together and last, where a slip cannot reach them. */
     { label: 'Delete cached bars and reload', action: 'clearCache', danger: true },
+    { label: 'Reset all settings', action: 'resetSettings', danger: true },
   ],
   data: [
     { label: 'Select Instrument…', action: 'symbol' },
@@ -278,14 +275,7 @@ export const MENUS = {
     { label: 'Data coverage', action: 'coverage' },
     { sep: true },
     { label: 'Send feedback…', action: 'feedback' },
-    { sep: true },
     { label: 'About', action: 'about' },
-  ],
-  workspaces: [
-    { label: 'Workspaces…', action: 'workspaces' },
-    { sep: true },
-    { label: 'New tab', action: 'newTab' },
-    { label: 'Close tab', action: 'closeTab' },
   ],
 };
 
