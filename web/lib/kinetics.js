@@ -7,8 +7,11 @@
  * finger lifted, the edge was a wall, and a pinch zoomed about the right edge.
  *
  * The numbers here are not taste. They are the ones that make a glide read as inertia rather than
- * as an animation: below about 0.9985 per millisecond a flick stops too abruptly to feel like
- * momentum, above about 0.999 it drifts long enough to feel like it is not listening.
+ * as an animation. The first pass shipped 0.9985/ms, which integrates to 666x the release speed:
+ * an ordinary flick of 2px/ms coasted THIRTEEN HUNDRED pixels, most of a screen, long after the
+ * hand had stopped. That is not momentum, that is ice - and it is the one thing the reference
+ * tools do not do. Momentum is also TOUCH physics: a mouse has no mass, so a mouse drag ends where
+ * the button came up and nowhere else. Both corrections are applied, here and at the call site.
  *
  * Kept as pure functions over explicit state so the feel can be MEASURED - a glide is a curve, and
  * a curve is something you can assert about. Physics you cannot measure is physics you cannot
@@ -16,8 +19,12 @@
  */
 
 /* Velocity decay per millisecond. Applied as pow(DECAY, dt) rather than per frame, so a dropped
- * frame slows the glide by the right amount instead of by one frame's worth. */
-export const DECAY = 0.9985;
+ * frame slows the glide by the right amount instead of by one frame's worth.
+ *
+ * 0.995 integrates to 200x the release speed, so the same 2px/ms flick travels ~400px - about one
+ * screen - and is visibly finished inside 600ms. Anything closer to 1 and the chart keeps sailing
+ * after you have let go, which reads as the chart deciding where to stop rather than you. */
+export const DECAY = 0.995;
 
 /* Below this the glide is done. In pixels per millisecond: 0.02 is about one pixel every three
  * frames, which is motion nobody can see and everybody can feel as a chart that will not settle. */
