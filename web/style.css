@@ -174,7 +174,9 @@ input {
 ::selection { background: var(--sel); }
 
 /* thin, quiet scrollbars instead of the OS defaults */
-* { scrollbar-width: thin; scrollbar-color: #26303e transparent; }
+* { scrollbar-width: thin; /* The same token the WebKit thumb uses two rules below, so the two engines agree and both
+     flip with the theme. It was a frozen blue-slate. */
+  scrollbar-color: var(--line-2) transparent; }
 *::-webkit-scrollbar { width: 8px; height: 8px; }
 *::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 4px; }
 *::-webkit-scrollbar-thumb:hover { background: var(--ink-faint); }
@@ -1084,7 +1086,9 @@ input[type="checkbox"].fld-input:checked {
 }
 input[type="checkbox"].fld-input:checked::after { opacity: 1; }
 input[type="checkbox"].fld-input:hover { border-color: var(--sel); }
-input[type="checkbox"].fld-input:focus-visible { outline: 2px solid var(--sel); outline-offset: 1px; }
+input[type="checkbox"].fld-input:focus-visible { /* --sel is a near-black on the dark ground - a 2px ring at about 1.4:1, effectively
+     invisible. Every other control focuses in --focus. */
+  outline: 1px solid var(--focus); outline-offset: 1px; }
 input[type="number"].fld-input { width: 92px; text-align: right; }
 select.fld-input { min-width: 154px; cursor: pointer; }
 

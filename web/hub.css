@@ -129,7 +129,15 @@
    edge - which is slower than the menu it was meant to replace. Six or seven, chosen by the person
    using them, is a palette you aim at without reading. */
 
-.fav-grip {
+/* `.rail .fav-grip`, not `.fav-grip`.
+ *
+ * `.rail button { background: none }` is a more specific selector than a bare class, so the dot
+ * pattern this draws with background-image lost every time and the grip painted blank - which on a
+ * phone is the ONLY way into the tool picker, invisible. Full width and a real press state while
+ * we are here: a 16px sliver is not a target. */
+.rail .fav-grip {
+  width: 100%;
+  min-height: 40px;
   flex: 0 0 auto;
   align-self: center;
   width: 16px;

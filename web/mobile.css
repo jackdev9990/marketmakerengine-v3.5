@@ -139,7 +139,19 @@
     font: 600 16px var(--ui);
     cursor: pointer;
   }
-  .mobilebar .mb-text { font-weight: 700; letter-spacing: -.01em; }
+  /* The two TEXT buttons are the ones that give way. Symbols like 1000PEPEUSDT pushed undo and
+     fullscreen off a 390pt screen entirely, because every button was flex: 0 0 auto with a 44px
+     floor and the bar had no overflow. The icons stay fixed; the words truncate. */
+  .mobilebar .mb-text {
+    font-weight: 700;
+    letter-spacing: -.01em;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 32vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .mobilebar button:active { background: color-mix(in srgb, var(--ink) 8%, transparent); }
   .mb-ic { display: inline-flex; width: 24px; height: 24px; align-items: center; justify-content: center; color: var(--ink); }
   .mb-div { flex: 1 1 auto; }

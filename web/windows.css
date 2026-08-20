@@ -894,62 +894,11 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
 
 /* --------------------------------------------------------- object tree */
 
-.ot-root { padding: 5px 7px 12px; }
+/* The object tree's rules lived here, from when it was a floating window. It was rebuilt as a
+   docked panel with its own stylesheet (objects.css, "scoped to .objpanel and .ot-*") and these
+   were never deleted - so the newer panel inherited 48px icon buttons, a stray 2px left border
+   and a 7px radius from a layout that no longer exists. */
 
-.ot-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 8px;
-  border-left: 2px solid transparent;
-  border-radius: var(--r);
-  cursor: pointer;
-}
-.ot-row:hover { background: var(--panel-2); }
-.ot-row.on { background: var(--sel); border-left-color: #6d6d75; }
-
-.ot-dot { width: 9px; height: 9px; flex: 0 0 9px; border-radius: 2px; }
-.ot-name { flex: 0 0 auto; color: var(--ink); font-size: var(--t-sm); }
-.ot-where {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  color: var(--ink-faint);
-  font-size: var(--t-xs);
-  font-family: var(--mono);
-}
-
-/* State is spelled out rather than shown as an icon. Half these rows are read while looking for
-   something that went missing, and "hidden" answers that faster than a crossed-out eye. */
-.ot-btn {
-  flex: 0 0 auto;
-  min-width: 48px;
-  height: 19px;
-  padding: 0 6px;
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-  background: transparent;
-  color: var(--ink-faint);
-  font: var(--t-xs) var(--mono);
-  cursor: pointer;
-}
-.ot-btn:hover { border-color: var(--line-2); color: var(--ink); }
-.ot-btn.on { color: var(--ink-dim); }
-
-.ot-x {
-  flex: 0 0 auto;
-  width: 20px;
-  height: 19px;
-  border: 0;
-  border-radius: var(--r);
-  background: transparent;
-  color: var(--ink-faint);
-  font: var(--t-sm) var(--mono);
-  cursor: pointer;
-}
-.ot-x:hover { background: var(--sell); color: #fff; }
 
 /* ------------------------------------------------------------- templates */
 
@@ -1242,7 +1191,7 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
   margin: 0 0 0 6px;
   padding: 0 8px;
   border: 1px solid var(--line-2);
-  border-radius: 4px;
+  border-radius: var(--r);
   background: var(--bg);
   color: var(--ink);
   font: var(--t-sm) var(--ui);

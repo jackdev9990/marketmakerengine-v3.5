@@ -64,7 +64,7 @@
   height: 21px;
   padding: 0 6px 0 8px;
   border: 0;
-  border-radius: 2px;
+  border-radius: var(--r);
   background: var(--panel-2);
   color: var(--ink-dim);
   font: var(--t-md) var(--ui);
@@ -94,7 +94,7 @@
   height: 22px;
   padding: 0 8px;
   border: 0;
-  border-radius: 2px;
+  border-radius: var(--r);
   background: transparent;
   color: var(--ink-dim);
   font: var(--t-md) var(--ui);
@@ -107,7 +107,7 @@
   height: 22px;
   padding: 0 6px;
   border: 1px solid var(--line-2);
-  border-radius: 2px;
+  border-radius: var(--r);
   background: var(--bg);
   color: var(--ink);
   font: var(--t-md) var(--mono);
@@ -123,7 +123,7 @@
   height: 22px;
   padding: 0;
   border: 0;
-  border-radius: 2px;
+  border-radius: var(--r);
   background: transparent;
   color: var(--ink-faint);
   cursor: pointer;
@@ -176,7 +176,7 @@
   height: 22px;
   padding: 0 22px 0 7px;
   border: 1px solid var(--line-2);
-  border-radius: 3px;
+  border-radius: var(--r);
   background: var(--panel-2);
   color: var(--ink);
   font: var(--t-sm) var(--ui);
@@ -209,7 +209,7 @@
   padding: 0 6px;
   border: 1px solid var(--line-2);
   border-right: 0;
-  border-radius: 3px 0 0 3px;
+  border-radius: var(--r) 0 0 3px;
   background: var(--bg);
   color: var(--ink);
   font: var(--t-sm) var(--mono);
@@ -217,7 +217,7 @@
 }
 .pp-onum:focus { outline: none; border-color: var(--focus); }
 .pp-onum:disabled { opacity: .5; }
-.pp-spin { display: flex; flex-direction: column; width: 14px; border: 1px solid var(--line-2); border-radius: 0 3px 3px 0; overflow: hidden; }
+.pp-spin { display: flex; flex-direction: column; width: 14px; border: 1px solid var(--line-2); border-radius: 0 var(--r) var(--r) 0; overflow: hidden; }
 .pp-spinbtn {
   flex: 1 1 0;
   padding: 0;
@@ -242,7 +242,7 @@
   height: 22px;
   padding: 0;
   border: 1px solid var(--line-2);
-  border-radius: 3px;
+  border-radius: var(--r);
   background: var(--panel-2);
   color: var(--ink-dim);
   cursor: pointer;
@@ -271,7 +271,7 @@
   height: 26px;
   padding: 0 14px;
   border: 1px solid var(--line-2);
-  border-radius: 3px;
+  border-radius: var(--r);
   background: var(--panel-2);
   color: var(--ink-dim);
   font: var(--t-md) var(--ui);

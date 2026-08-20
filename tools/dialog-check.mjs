@@ -14,6 +14,12 @@ const mk = () => {
     checked: false, options: [], children: [],
     classList: { add: noop, remove: noop, toggle: noop, contains: () => false },
     append: (...c) => n.children.push(...c), appendChild: (c) => { n.children.push(c); return c; },
+    /* replaceChildren is how anything that re-renders its own contents does it - the replay
+       transport swaps its play/pause glyph this way every frame. A stub missing it fails a module
+       that is correct in every browser, which is the false alarm this file's header warns about. */
+    replaceChildren: (...c) => { n.children = c; },
+    prepend: (...c) => { n.children.unshift(...c); },
+    insertBefore: (c) => { n.children.push(c); return c; },
     addEventListener: noop, setAttribute: noop, removeAttribute: noop, remove: noop,
     querySelector: () => null, querySelectorAll: () => [], focus: noop,
     getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }),
