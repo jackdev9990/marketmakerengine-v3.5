@@ -7,6 +7,8 @@
  * Persisted, so the workspace survives a reload.
  */
 
+import { lucide } from './icons.js';
+
 const KEY = 'orderflow.tabs.v2';
 
 export function loadTabs(fallback) {
@@ -72,7 +74,7 @@ export function renderTabs(el, state, handlers) {
     if (state.tabs.length > 1) {
       const x = document.createElement('span');
       x.className = 'tab-x';
-      x.textContent = '×';
+      x.appendChild(lucide('x', 11));
       x.title = 'Close tab';
       x.addEventListener('click', (e) => {
         e.stopPropagation();

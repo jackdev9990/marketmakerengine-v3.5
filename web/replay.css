@@ -20,23 +20,28 @@
 .rb[hidden] { display: none; }
 
 .rb-btn {
-  height: 21px;
-  min-width: 26px;
-  padding: 0 8px;
-  border: 1px solid var(--line-2);
+  height: 24px;
+  min-width: 28px;
+  padding: 0 7px;
+  border: 0;
   border-radius: 4px;
-  background: var(--panel-2);
+  background: transparent;
   color: var(--ink-dim);
   font: var(--t-xs) var(--ui);
-  letter-spacing: .04em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   cursor: pointer;
 }
-.rb-btn:hover { color: var(--ink); border-color: #4d4d57; background: var(--panel-3); }
+.rb-btn:hover { color: var(--ink); background: var(--panel-3); }
 .rb-btn:active { background: var(--sel); }
+.rb-btn svg { fill: none; }
 
 /* Play is the one control that reports as well as acts, so it carries the state. */
-.rb-play { min-width: 56px; color: var(--ink); }
-.rb-play.on { background: var(--panel-3); border-color: #4d4d57; }
+.rb-play { color: var(--ink); }
+.rb-play svg { fill: currentColor; }
+.rb-play.on { background: var(--panel-3); }
 
 .rb-stop { color: var(--ink-dim); }
 .rb-stop:hover { color: var(--sell-hi); border-color: var(--sell); }

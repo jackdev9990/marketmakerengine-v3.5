@@ -8,6 +8,8 @@
  * One manager owns all of them so z-order, focus, clamping and persistence behave consistently.
  */
 
+import { lucide } from './icons.js';
+
 const LS_KEY = 'orderflow.windows.v1';
 const EDGE = 6; // grab band for resizing, px
 const MIN_W = 260;
@@ -165,12 +167,15 @@ export function openWindow(opts) {
   const titleEl = el('span', 'win-title', title);
   const controls = el('span', 'win-controls');
 
-  // top right: collapse, maximise, close
-  const bMin = el('button', 'win-btn', '–');
+  // top right: collapse, maximise, close - drawn glyphs, not typed ones
+  const bMin = el('button', 'win-btn');
+  bMin.appendChild(lucide('minus', 13));
   bMin.title = 'Collapse';
-  const bMax = el('button', 'win-btn', '□');
+  const bMax = el('button', 'win-btn');
+  bMax.appendChild(lucide('maximize', 12));
   bMax.title = 'Maximise';
-  const bClose = el('button', 'win-btn win-close', '×');
+  const bClose = el('button', 'win-btn win-close');
+  bClose.appendChild(lucide('x', 13));
   bClose.title = 'Close';
   controls.append(bMin, bMax, bClose);
   head.append(titleEl, controls);

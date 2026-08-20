@@ -97,6 +97,18 @@ export const LUCIDE = {
              { c: [12, 13, 3] }],
   /* Lucide star, verbatim: the pickers' favourites toggle. */
   star:     ['M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z'],
+  /* Lucide check and chevron-right, verbatim: menu ticks and submenu arrows. Text '✓' and '›'
+     rendered at whatever size and baseline the fallback font chose, which is the single most
+     repeated cheap tell in a menu system. */
+  check:        ['M20 6 9 17l-5-5'],
+  chevronRight: ['m9 6 6 6-6 6'],
+  chevronLeft:  ['m15 6-6 6 6 6'],
+  /* Lucide play / pause / skip-back / skip-forward, verbatim: the replay transport. Words and
+     text triangles ('PLAY', '◀') are what a transport looks like when nobody drew it. */
+  play:        ['M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z'],
+  pause:       [{ r: [14, 3, 5, 18, 1] }, { r: [5, 3, 5, 18, 1] }],
+  skipBack:    ['M17.971 4.285A2 2 0 0 1 21 6v12a2 2 0 0 1-3.029 1.715l-9.997-5.998a2 2 0 0 1-.003-3.432z', 'M3 20V4'],
+  skipForward: ['M21 4v16', 'M6.029 4.285A2 2 0 0 0 3 6v12a2 2 0 0 0 3.029 1.715l9.997-5.998a2 2 0 0 0 .003-3.432z'],
 };
 
 /**
@@ -136,6 +148,11 @@ export function lucide(name, size = 15) {
     svg.appendChild(n);
   }
   return svg;
+}
+
+/** The same icon as an HTML string, for the surfaces that compose with innerHTML. */
+export function lucideHTML(name, size = 15) {
+  return lucide(name, size).outerHTML;
 }
 
 /* The SAME icons on canvas.

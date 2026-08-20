@@ -110,7 +110,7 @@ export function openIndicatorsMenu(api) {
            anyone wants a thing on the toolbar is the moment they have just found it. */
         const star = el('button', 'im-star' + (favouriteIndicators().includes(ind.id) ? ' on' : ''));
         star.type = 'button';
-        star.textContent = '★';
+        star.appendChild(lucide('star', 12));
         star.title = 'Show this in the toolbar';
         star.addEventListener('click', (e) => {
           e.stopPropagation();
@@ -119,9 +119,11 @@ export function openIndicatorsMenu(api) {
           if (api.refreshChrome) api.refreshChrome();
         });
 
+        const imTick = el('span', 'im-tick');
+        if (on) imTick.appendChild(lucide('check', 11));
         row.append(
           star,
-          el('span', 'im-tick', on ? '✓' : ''),
+          imTick,
           el('span', 'im-name', ind.name),
           el('span', 'im-abbrev', ind.abbrev),
         );

@@ -16,6 +16,7 @@
  */
 
 import { openWindow, closeWindow } from './window.js';
+import { lucide } from './icons.js';
 
 const LS_KEY = 'orderflow.templates.v1';
 const WIN_ID = 'templates';
@@ -169,7 +170,8 @@ export function openTemplates(api, scope = 'chart', group) {
       });
       row.appendChild(apply);
 
-      const del = el('button', 'tpl-x', '×');
+      const del = el('button', 'tpl-x');
+      del.appendChild(lucide('x', 12));
       del.title = 'Delete template';
       del.addEventListener('click', () => {
         if (!confirm(`Delete template "${t.name}"?`)) return;

@@ -138,7 +138,9 @@ function build(id) {
     for (const it of Tools.menuFor(id) || []) {
       if (it.sep || it.action === 'settings' || it.action === 'delete') continue;
       const row = el('button', 'dw-mrow');
-      row.innerHTML = `<span class="tick">${it.checked ? '✓' : ''}</span><span>${it.label}</span>`;
+      const tick = el('span', 'tick');
+      if (it.checked) tick.appendChild(lucide('check', 11));
+      row.append(tick, el('span', null, it.label));
       row.addEventListener('click', () => {
         Tools.apply(id, it.action);
         closePop();

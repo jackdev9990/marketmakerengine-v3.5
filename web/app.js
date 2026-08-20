@@ -3116,14 +3116,18 @@ function statusFields() {
   for (const x of S.rekt) if (inDay(x.ts)) rektUsd += x.usd || 0;
   const clock = new Date().toISOString().slice(11, 19);
   const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-  const CHEV = '<span class="sb-chev">⌄</span>';
+  /* The chevron is drawn, not typed: the '⌄' glyph sat at whatever baseline the font chose,
+     which is the kind of detail a trained eye reads as generated. */
+  const CHEV = '<span class="sb-chev"></span>';
   const barLabel = periodLabel();
   return {
     sbSession: `Session <b>${esc(cfg('data.session') || 'UTC')}${S.date ? ' ' + S.date : ''}</b>${CHEV}`,
     sbVolume: `Volume <b>${vol ? short(vol) : '--'}</b>`,
     sbTrades: `Trades <b>${trades ? trades.toLocaleString() : '--'}</b>`,
-    sbRekt: `RektV <b>${rektUsd ? short(rektUsd) : '--'}</b>`,
-    sbTick: `[Tick: ${tickMult()}, Bar: ${esc(barLabel)}]`,
+    sbRekt: `Rekt <b>${rektUsd ? short(rektUsd) : '--'}</b>`,
+    /* The same label-and-value grammar as every other readout in the bar. The bracketed
+       "[Tick: 100, Bar: 15m]" form read as debug output that shipped. */
+    sbTick: `Tick <b>${tickMult()}</b> · <b>${esc(barLabel)}</b>`,
     sbZone: `<b>${esc(cfg('data.chartTimezone') || 'UTC')}</b>${CHEV}`,
     sbTz: `UTC <b>${clock}</b>`,
   };
@@ -3138,11 +3142,16 @@ function chrome() {
   /* When a non-time bar type is running, the timeframe is not what decides a bar - saying "15m"
    * there would be a lie. Show the type and its threshold instead. */
   paintTfQuick();
-  /* The caret stays a caret. When a NON-TIME type runs, nothing in the quick row is lit, so the
-   * caret carries the state as text - a tooltip alone would make the mode invisible. */
-  $('tfBtn').textContent = cfg('chart.barType') === 'Time'
-    ? '▾'
-    : `${cfg('chart.barType')} ${S.barParam || cfg('chart.barParam') || 'auto'} ▾`;
+  /* The caret stays a caret - a DRAWN one. When a NON-TIME type runs, nothing in the quick row
+   * is lit, so the label carries the state as text; the chevron is the same Lucide glyph as
+   * every other dropdown's, not a '▾' character at the font's mercy. */
+  {
+    const tfB = $('tfBtn');
+    tfB.textContent = cfg('chart.barType') === 'Time'
+      ? ''
+      : `${cfg('chart.barType')} ${S.barParam || cfg('chart.barParam') || 'auto'}`;
+    tfB.appendChild(lucide('chevronDown', 12));
+  }
   /* Show the multiplier, and put the resulting row height on the tooltip. When the stored grid
    * cannot deliver the requested row the readout shows what is really being drawn, not what was
    * asked for - a label that lies about the aggregate is worse than a coarse chart. */

@@ -132,7 +132,9 @@ const fmtNum = (n) => Number(n).toLocaleString('en-US');
 function item(label, on, onPick, off) {
   const b = el('button', 'pp-item' + (on ? ' on' : '') + (off ? ' off' : ''));
   b.type = 'button';
-  b.append(el('span', 'pp-tick', on ? '✓' : ''), el('span', 'pp-label', label));
+  const ppTick = el('span', 'pp-tick');
+  if (on) ppTick.appendChild(lucide('check', 11));
+  b.append(ppTick, el('span', 'pp-label', label));
   if (off) {
     b.title = off;
     b.disabled = true;
@@ -197,7 +199,9 @@ function selectFor(f, path, set, cls) {
   sel.value = f.value;
   sel.disabled = !!f.disabled;
   sel.addEventListener('change', () => set(path, sel.value));
-  wrap.append(sel, el('span', 'pp-selchev', '⌄'));
+  const chev = el('span', 'pp-selchev');
+  chev.appendChild(lucide('chevronDown', 12));
+  wrap.append(sel, chev);
   return wrap;
 }
 
@@ -219,8 +223,10 @@ function numberFor(f, path, set, thousands) {
   };
   inp.addEventListener('change', () => commit(inp.value));
   const spin = el('span', 'pp-spin');
-  const up = el('button', 'pp-spinbtn', '▴');
-  const dn = el('button', 'pp-spinbtn', '▾');
+  const up = el('button', 'pp-spinbtn');
+  up.appendChild(lucide('chevronUp', 10));
+  const dn = el('button', 'pp-spinbtn');
+  dn.appendChild(lucide('chevronDown', 10));
   up.type = dn.type = 'button';
   up.disabled = dn.disabled = !!f.disabled;
   const step = f.step || 1;

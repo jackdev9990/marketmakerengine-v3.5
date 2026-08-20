@@ -515,8 +515,19 @@ button.sb {
 }
 button.sb:hover { color: var(--ink); background: var(--panel-2); }
 button.sb:hover b { color: var(--ink); }
-.sb-chev { color: var(--ink-faint); font-size: 10px; margin-left: 3px; }
-button.sb:hover .sb-chev { color: var(--ink); }
+/* A drawn chevron: two hairline strokes, centred by geometry rather than by a glyph's baseline. */
+.sb-chev {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 5px;
+  margin-bottom: 1px;
+  border-right: 1px solid var(--ink-faint);
+  border-bottom: 1px solid var(--ink-faint);
+  transform: rotate(45deg);
+  vertical-align: middle;
+}
+button.sb:hover .sb-chev { border-color: var(--ink); }
 
 /* ------------------------------------------------------------------- tabs */
 
@@ -597,8 +608,9 @@ button.sb:hover .sb-chev { color: var(--ink); }
    a row of invitations to lose work. */
 .tab-x {
   color: var(--ink-faint);
-  font-size: var(--t-md);
-  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   opacity: 0;
   transition: opacity 110ms linear, color 110ms linear;
 }

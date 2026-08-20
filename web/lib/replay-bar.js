@@ -12,6 +12,7 @@
  */
 
 import { stamp, displayZone } from './timefmt.js';
+import { lucide } from './icons.js';
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -35,19 +36,22 @@ export function createReplayBar(Replay, read) {
   const bar = el('div', 'rb');
   bar.hidden = true;
 
-  const btn = (cls, title, text) => {
+  /* A drawn transport. 'REW' / '◀' / 'PLAY' as text is what a transport looks like when nobody
+     drew it; every player people know states these as glyphs and lets the tooltip carry words. */
+  const btn = (cls, title, icon, text) => {
     const b = el('button', `rb-btn ${cls}`, text);
+    if (icon) b.appendChild(lucide(icon, 13));
     b.title = title;
     b.type = 'button';
     return b;
   };
 
-  const toStart = btn('', 'Back to the start of the window', 'REW');
-  const back = btn('', 'Step back one bar', '◀');
-  const play = btn('rb-play', 'Play / pause', 'PLAY');
-  const fwd = btn('', 'Step forward one bar', '▶');
-  const toEnd = btn('', 'Forward to the newest bar', 'FF');
-  const stopBtn = btn('rb-stop', 'Leave replay', 'STOP');
+  const toStart = btn('', 'Back to the start of the window', 'skipBack');
+  const back = btn('', 'Step back one bar', 'chevronLeft');
+  const play = btn('rb-play', 'Play / pause', 'play');
+  const fwd = btn('', 'Step forward one bar', 'chevronRight');
+  const toEnd = btn('', 'Forward to the newest bar', 'skipForward');
+  const stopBtn = btn('rb-stop', 'Leave replay', 'x', 'Exit');
 
   const speed = el('select', 'rb-speed');
   for (const s of Replay.SPEEDS) {
@@ -105,7 +109,7 @@ export function createReplayBar(Replay, read) {
 
     const bars = read().bars;
     const i = Math.min(Replay.cursor(), bars.length);
-    play.textContent = Replay.isPlaying() ? 'PAUSE' : 'PLAY';
+    play.replaceChildren(lucide(Replay.isPlaying() ? 'pause' : 'play', 13));
     play.classList.toggle('on', Replay.isPlaying());
     if (document.activeElement !== speed) speed.value = String(Replay.speed());
     if (document.activeElement !== scrub) {

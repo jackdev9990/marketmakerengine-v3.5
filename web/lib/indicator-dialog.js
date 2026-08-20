@@ -16,6 +16,7 @@
 import { saveSettings, defaults } from './settings.js';
 import { renderPage } from './settings-dialog.js';
 import { openWindow, closeWindow } from './window.js';
+import { lucide } from './icons.js';
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -319,7 +320,11 @@ function paint(id, spec, api) {
 
   /* --- footer: Template, then OK, as the reference lays it out --- */
   const foot = el('div', 'set-foot');
-  const tpl = el('button', 'btn ghost', 'Template ⌄');
+  const tpl = el('button', 'btn ghost', 'Template');
+  tpl.appendChild(lucide('chevronDown', 12));
+  tpl.style.display = 'inline-flex';
+  tpl.style.alignItems = 'center';
+  tpl.style.gap = '5px';
   tpl.addEventListener('click', () => {
     const all = loadTemplates();
     const mine = all[id] || {};

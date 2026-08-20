@@ -74,6 +74,9 @@
   color: var(--ink-faint);
   font: var(--t-md)/1 var(--ui);
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   transition: background .09s linear, color .09s linear;
 }
 .win-btn:hover { background: var(--panel-3); color: var(--ink); }
@@ -1255,13 +1258,15 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
   border: 0;
   background: transparent;
   color: var(--line-2);
-  font-size: 12px;
-  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
   transition: color 120ms linear;
 }
 .im-star:hover { color: var(--ink-dim); }
 .im-star.on { color: #d0a05a; }
+.im-star.on svg { fill: currentColor; }
 
 /* ------------------------------------------------------------ alert dialog
 

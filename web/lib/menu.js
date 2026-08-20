@@ -10,6 +10,7 @@
 
 import { saveSettings, TIMEFRAMES } from './settings.js';
 import { openWindow, closeWindow } from './window.js';
+import { lucideHTML } from './icons.js';
 
 let openEl = null;
 
@@ -94,7 +95,7 @@ const ROOT_MENU = [
   { label: 'Copy price', action: 'copyPrice', dyn: 'copyPrice' },
   { sep: true },
   { label: 'Add alert', action: 'addAlert', dyn: 'addAlert', tone: 'act' },
-  { label: 'Replay from here »', action: 'replayHere', tone: 'act' },
+  { label: 'Replay from here', action: 'replayHere', tone: 'act' },
   { sep: true },
   { label: 'Show', sub: 'show' },
   /* The big searchable window, not a submenu. A forty-line hover submenu is the thing the
@@ -181,9 +182,9 @@ export function showMenuAt(at, entries, onPick) {
     const row = el('div', 'ctx-item' + (it.tone ? ' ' + it.tone : '')
       + (it.disabled ? ' ctx-off' : '') + (it.sub ? ' has-sub' : ''));
     row.innerHTML =
-      '<span class="tick">' + (it.checked ? '✓' : '') + '</span>' +
+      '<span class="tick">' + (it.checked ? lucideHTML('check', 11) : '') + '</span>' +
       '<span class="ctx-label">' + it.label + '</span>'
-      + (it.sub ? '<span class="ctx-arrow">›</span>' : '');
+      + (it.sub ? '<span class="ctx-arrow">' + lucideHTML('chevronRight', 12) + '</span>' : '');
     /* A row that cannot act says why on hover rather than pretending to work. The reference lists
      * OI-based cluster types; this build has no open-interest series at cluster granularity, so
      * the entry is shown and explained rather than silently missing. */
@@ -249,10 +250,10 @@ export function showContextMenu(at, api) {
       const row = el('div', 'ctx-item' + (it.tone ? ' ' + it.tone : '')
         + (it.danger ? ' danger' : '') + (it.sub ? ' has-sub' : ''));
       row.innerHTML =
-        '<span class="tick">' + (f && f.value ? '✓' : '') + '</span>' +
+        '<span class="tick">' + (f && f.value ? lucideHTML('check', 11) : '') + '</span>' +
         '<span class="ctx-label">' + label + '</span>' +
         (it.accel ? '<span class="ctx-accel">' + it.accel + '</span>' : '') +
-        (it.sub ? '<span class="ctx-arrow">›</span>' : '');
+        (it.sub ? '<span class="ctx-arrow">' + lucideHTML('chevronRight', 12) + '</span>' : '');
 
       if (it.sub) {
         /* Submenus open on hover and close when the pointer reaches a sibling, not on a timer.

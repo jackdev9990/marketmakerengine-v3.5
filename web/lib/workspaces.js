@@ -179,7 +179,9 @@ export function openWorkspaces() {
 
     for (const ws of list) {
       const row = el('div', 'ws-row' + (ws.name === active ? ' on' : ''));
-      row.appendChild(el('span', 'ws-tick', ws.name === active ? '✓' : ''));
+      const wsTick = el('span', 'ws-tick');
+      if (ws.name === active) wsTick.appendChild(lucide('check', 11));
+      row.appendChild(wsTick);
       const nameEl = el('span', 'ws-name', ws.name);
       nameEl.title = ws.savedAt ? `saved ${ws.savedAt.slice(0, 16).replace('T', ' ')} UTC` : '';
       row.appendChild(nameEl);

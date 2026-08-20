@@ -12,6 +12,7 @@
  */
 
 import { renderWebLinks } from './weblinks.js';
+import { lucide } from './icons.js';
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -50,7 +51,7 @@ export function showNewTab(handlers) {
   close.type = 'button';
   close.title = 'Close this tab';
   close.setAttribute('aria-label', 'Close this tab');
-  close.textContent = '✕';
+  close.appendChild(lucide('x', 15));
   close.addEventListener('click', () => { if (handlers.onClose) handlers.onClose(); });
   host.appendChild(close);
 
