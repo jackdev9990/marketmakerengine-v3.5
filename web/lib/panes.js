@@ -26,7 +26,7 @@ function fitText(ctx, text, max) {
   return lo > 0 ? text.slice(0, lo) + '…' : '';
 }
 
-function paneFrame(ctx, pane, geom, label, rightText) {
+export function paneFrame(ctx, pane, geom, label, rightText) {
   /* Callers used to pass a bare width; the geometry object carries the same thing plus the bar
      area the buttons are aligned to. Both shapes are accepted so nothing old breaks. */
   const plotW = typeof geom === 'number' ? geom : geom.plotW;

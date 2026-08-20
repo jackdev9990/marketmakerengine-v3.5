@@ -70,6 +70,14 @@ export const CATALOGUE = [
     blurb: 'Points of control price has not returned to.' },
   { group: 'Levels', name: 'Stacked imbalances', path: 'va.showStackedImbalances', dialog: 'va',
     blurb: 'Consecutive diagonal imbalances at the same side.' },
+
+  /* The classic set - the lines a TradingView hand reaches for first. */
+  { group: 'Classic', name: 'Moving averages', path: 'ma.show', dialog: 'ma',
+    blurb: 'Up to three EMA / SMA / WMA lines on the price pane.' },
+  { group: 'Classic', name: 'RSI', path: 'rsi.show', dialog: 'rsi',
+    blurb: 'Relative strength, Wilder smoothing, 30/70 levels in its own pane.' },
+  { group: 'Classic', name: 'MACD', path: 'macd.show', dialog: 'macd',
+    blurb: 'Two-EMA momentum with signal line and histogram in its own pane.' },
 ];
 
 const GROUPS = [...new Set(CATALOGUE.map((c) => c.group))];

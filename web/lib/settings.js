@@ -611,6 +611,62 @@ export function defaults() {
        colliding. Same shape, same storage, same audit. */
     ...exoGroups(),
 
+    /* The classic indicator set. Named MA 1/2/3 rather than fast/slow because the numbers are
+       the identity: a "fast MA" means nothing until you know it is the 20. */
+    ma: {
+      title: 'Moving Averages',
+      fields: {
+        show: bool('Show moving averages', false, 'Master switch for the three lines below'),
+        ma1Show: bool('MA 1', true),
+        ma1Type: pick('MA 1 type', 'EMA', ['EMA', 'SMA', 'WMA']),
+        ma1Len: num('MA 1 length', 20, 2, 500, 1),
+        ma1Color: color('MA 1 colour', '#5aa9e6'),
+        ma1Width: num('MA 1 width', 1.5, 1, 4, 0.5),
+        ma2Show: bool('MA 2', true),
+        ma2Type: pick('MA 2 type', 'EMA', ['EMA', 'SMA', 'WMA']),
+        ma2Len: num('MA 2 length', 50, 2, 500, 1),
+        ma2Color: color('MA 2 colour', '#d9a441'),
+        ma2Width: num('MA 2 width', 1.5, 1, 4, 0.5),
+        ma3Show: bool('MA 3', false),
+        ma3Type: pick('MA 3 type', 'SMA', ['EMA', 'SMA', 'WMA']),
+        ma3Len: num('MA 3 length', 200, 2, 500, 1),
+        ma3Color: color('MA 3 colour', '#c678dd'),
+        ma3Width: num('MA 3 width', 1.5, 1, 4, 0.5),
+      },
+    },
+    rsi: {
+      title: 'RSI',
+      fields: {
+        show: bool('Show RSI pane', false),
+        height: num('Pane height', 80, 40, 300, 10),
+        length: num('Length', 14, 2, 100, 1,
+          'Wilder smoothing, seeded with the first window - the same numbers TradingView prints.'),
+        lineColor: color('RSI colour', '#7aa2f7'),
+        lineWidth: num('Line width', 1.5, 1, 4, 0.5),
+        levelHigh: num('Upper level', 70, 50, 95, 1),
+        levelLow: num('Lower level', 30, 5, 50, 1),
+        fillZone: bool('Shade between levels', true),
+        showLastValue: bool('Show last value', true),
+      },
+    },
+    macd: {
+      title: 'MACD',
+      fields: {
+        show: bool('Show MACD pane', false),
+        height: num('Pane height', 90, 40, 300, 10),
+        fast: num('Fast length', 12, 2, 100, 1),
+        slow: num('Slow length', 26, 2, 200, 1),
+        signal: num('Signal length', 9, 1, 100, 1),
+        histogram: bool('Histogram', true),
+        macdColor: color('MACD line', '#5aa9e6'),
+        signalColor: color('Signal line', '#e08a4a'),
+        upColor: color('Histogram above zero', '#21a179'),
+        downColor: color('Histogram below zero', '#cf4a45'),
+        lineWidth: num('Line width', 1.5, 1, 4, 0.5),
+        showLastValue: bool('Show last value', true),
+      },
+    },
+
     liq: {
       title: 'Liquidity heatmap (Hyperliquid)',
       fields: {

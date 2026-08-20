@@ -26,6 +26,59 @@ const el = (tag, cls, text) => {
 
 /** id -> window title and its tab pages. Rows are the same `group.key` paths used everywhere. */
 export const INDICATORS = {
+  ma: {
+    title: 'Moving Averages',
+    tabs: [
+      { id: 'settings', label: 'Settings', rows: [
+        'ma.show',
+        { head: 'MA 1' },
+        'ma.ma1Show',
+        { row: ['ma.ma1Type', 'ma.ma1Len'], label: 'Type, length' },
+        { row: ['ma.ma1Color', 'ma.ma1Width'], label: 'Colour, width' },
+        { head: 'MA 2' },
+        'ma.ma2Show',
+        { row: ['ma.ma2Type', 'ma.ma2Len'], label: 'Type, length' },
+        { row: ['ma.ma2Color', 'ma.ma2Width'], label: 'Colour, width' },
+        { head: 'MA 3' },
+        'ma.ma3Show',
+        { row: ['ma.ma3Type', 'ma.ma3Len'], label: 'Type, length' },
+        { row: ['ma.ma3Color', 'ma.ma3Width'], label: 'Colour, width' },
+      ] },
+    ],
+  },
+
+  rsi: {
+    title: 'RSI - Relative Strength',
+    tabs: [
+      { id: 'settings', label: 'Settings', rows: [
+        'rsi.show',
+        'rsi.height',
+        'rsi.length',
+        { row: ['rsi.lineColor', 'rsi.lineWidth'], label: 'Colour, width' },
+        { row: ['rsi.levelHigh', 'rsi.levelLow'], label: 'Levels' },
+        'rsi.fillZone',
+        'rsi.showLastValue',
+      ] },
+    ],
+  },
+
+  macd: {
+    title: 'MACD',
+    tabs: [
+      { id: 'settings', label: 'Settings', rows: [
+        'macd.show',
+        'macd.height',
+        { row: ['macd.fast', 'macd.slow'], label: 'Fast, slow length' },
+        'macd.signal',
+        { row: ['macd.macdColor', 'macd.signalColor'], label: 'MACD, signal colour' },
+        'macd.histogram',
+        { row: ['macd.upColor', 'macd.downColor'], label: 'Histogram above, below zero' },
+        'macd.lineWidth',
+        'macd.showLastValue',
+      ] },
+    ],
+  },
+
   avwap: {
     title: 'Anchored VWAP',
     tabs: [

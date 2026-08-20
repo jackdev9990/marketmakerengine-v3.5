@@ -29,7 +29,7 @@ const el = (tag, cls, text) => {
 
 /* Full names and categories. The rail abbreviates; a search menu must not. */
 
-const CATS = ['All', 'Panes', 'Overlays', 'Profiles', 'Levels', 'Order flow', 'Chart'];
+const CATS = ['All', 'Classic', 'Panes', 'Overlays', 'Profiles', 'Levels', 'Order flow', 'Chart'];
 
 /* Some entries are TOOLS, not toggles. A fixed-range profile has no "on" state - it is drawn over
  * a range you choose, and you can have five of them - so picking it here arms the pointer and

@@ -60,6 +60,12 @@ export const INDICATOR_META = {
     note: 'Named patterns: absorption, exhaustion, initiative' },
   grid: { name: 'Grid Lines', cat: 'Chart',
     note: 'The price and time rules behind the bars' },
+  ma: { name: 'Moving Averages', cat: 'Classic',
+    note: 'Up to three EMA / SMA / WMA lines on the price pane' },
+  rsi: { name: 'RSI - Relative Strength', cat: 'Classic',
+    note: 'Wilder RSI with 30/70 levels, in its own pane' },
+  macd: { name: 'MACD', cat: 'Classic',
+    note: 'Two-EMA momentum with signal line and histogram' },
 };
 
 export const INDICATORS = [
@@ -71,6 +77,9 @@ export const INDICATORS = [
   { id: 'ns', label: 'NS', path: 'ns.show', group: 'ns' },
   { id: 'vwap', label: 'VWap', path: 'vwap.show', group: 'vwap' },
   { id: 'im', label: 'IM', path: 'va.showImbalanceBoxes', group: 'va' },
+  { id: 'ma', label: 'MA', path: 'ma.show', group: 'ma' },
+  { id: 'rsi', label: 'RSI', path: 'rsi.show', group: 'rsi' },
+  { id: 'macd', label: 'MACD', path: 'macd.show', group: 'macd' },
 ];
 
 /** Left rail: the plugin column. */
