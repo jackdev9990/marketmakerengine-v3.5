@@ -1184,6 +1184,84 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
 .set-search:hover { border-color: #4d4d57; }
 .set-search:focus { outline: none; border-color: var(--focus); }
 
+/* ------------------------------------------------------------ alert dialog
+
+   The reference tool's layout: a label column on the left, the control on the right, and the
+   destructive verb alone at the far left of the foot where it cannot be hit by someone reaching
+   for Save. */
+
+.al-root { padding: 14px 16px; display: flex; flex-direction: column; gap: 9px; }
+/* Labels align to the TOP of their cell, not its middle. Notifications is five stacked channels,
+   and a label centred against that block sits beside the third one, pointing at the wrong row. */
+.al-row { display: grid; grid-template-columns: 104px 1fr; align-items: start; gap: 12px; }
+.al-label { color: var(--ink-dim); font-size: var(--t-sm); line-height: 30px; }
+/* A label whose control is a checkbox list has no 30px control to line up with. */
+.al-row:has(.al-chans) .al-label { line-height: 1.5; padding-top: 2px; }
+.al-cell { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.al-help { color: var(--ink-faint); font-size: var(--t-xs); line-height: 1.45; }
+.al-sep { height: 1px; background: var(--line); margin: 5px 0; }
+
+.al-input,
+.al-select {
+  width: 100%;
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r);
+  background: var(--bg);
+  color: var(--ink);
+  font: var(--t-md) var(--ui);
+}
+.al-input:focus,
+.al-select:focus { outline: none; border-color: var(--focus); }
+.al-select { cursor: pointer; }
+/* The source is stated, not chosen - there is one kind of alert so far. Shown rather than hidden,
+   because a Condition row with no source reads as a missing field. */
+.al-fixed { color: var(--ink-dim); cursor: default; }
+.al-price { font-variant-numeric: tabular-nums; }
+.al-bad { border-color: var(--sell-hi); }
+.al-msg { height: auto; padding: 7px 9px; line-height: 1.45; resize: vertical; }
+
+.al-add {
+  align-self: flex-start;
+  border: 0;
+  background: transparent;
+  color: var(--ink-dim);
+  font: var(--t-sm) var(--ui);
+  padding: 2px 0;
+  cursor: pointer;
+}
+.al-add:disabled { color: var(--ink-faint); cursor: default; }
+
+.al-chans { display: flex; flex-direction: column; gap: 9px; }
+.al-chan {
+  display: grid;
+  grid-template-columns: 16px 1fr;
+  gap: 4px 8px;
+  align-items: center;
+  cursor: pointer;
+}
+.al-chan .al-help { grid-column: 2; }
+.al-chan-label { color: var(--ink); font-size: var(--t-md); }
+/* A channel that cannot work says why, in place, rather than being hidden. Hiding it would leave
+   someone hunting for the email option that every comparable tool has. */
+.al-off { cursor: default; }
+.al-off .al-chan-label { color: var(--ink-faint); }
+
+.al-foot { display: flex; align-items: center; gap: 8px; width: 100%; }
+.al-spacer { flex: 1 1 auto; }
+.al-del {
+  border: 1px solid color-mix(in srgb, var(--sell-hi) 45%, transparent);
+  border-radius: var(--r);
+  background: transparent;
+  color: var(--sell-hi);
+  font: var(--t-sm) var(--ui);
+  height: 28px;
+  padding: 0 11px;
+  cursor: pointer;
+}
+.al-del:hover { background: color-mix(in srgb, var(--sell-hi) 14%, transparent); }
+
 /* ------------------------------------------------- the search suggestions
 
    A dropdown, not a filtered page. Typing into a settings search is a request to GO somewhere,

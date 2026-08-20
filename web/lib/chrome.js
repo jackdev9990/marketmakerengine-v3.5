@@ -480,6 +480,33 @@ export function renderRail(host, api) {
     host.appendChild(b);
   }
 
+  /* The utility block, at the foot: things that act ON the drawings rather than making one.
+   *
+   * The reference charting tool people are switching FROM puts exactly this at the bottom of its
+   * rail - magnet, then the destructive verbs - and a rail that ends in the last drawing tool
+   * makes those look like features that do not exist. Separated by a rule because a toggle and a
+   * tool behave differently: one arms the pointer, the other changes how it lands. */
+  host.appendChild(el('div', 'rail-sep'));
+
+  if (api.magnet) {
+    const mag = el('button', 'tool' + (api.magnet() ? ' on' : ''));
+    mag.appendChild(icon('magnet'));
+    mag.addEventListener('click', () => { hideTip(); api.toggleMagnet(); });
+    mag.addEventListener('mouseenter', () => showTip(mag, 'Magnet', 'M',
+      'Snaps a new point to the nearest bar high, low, open or close'));
+    mag.addEventListener('mouseleave', hideTip);
+    host.appendChild(mag);
+  }
+
+  if (api.clearDrawings) {
+    const bin = el('button', 'tool');
+    bin.appendChild(icon('trash'));
+    bin.addEventListener('click', () => { hideTip(); api.clearDrawings(); });
+    bin.addEventListener('mouseenter', () => showTip(bin, 'Remove all drawings', ''));
+    bin.addEventListener('mouseleave', hideTip);
+    host.appendChild(bin);
+  }
+
   /* The object tree, at the foot of the rail rather than in the plugin block above it.
    *
    * It was reachable only by pressing "/", which is fine once you know and invisible until then -

@@ -90,6 +90,9 @@ export const LUCIDE = {
   sync:     ['m21 16-4 4-4-4', 'M17 20V4', 'm3 8 4-4 4 4', 'M7 4v16'],
   /* Lucide redo-2 and camera, verbatim: the toolbar's redo arrow and the snapshot button. */
   redo:     ['m15 14 5-5-5-5', 'M20 9H9.5A5.5 5.5 0 0 0 4 14.5v0A5.5 5.5 0 0 0 9.5 20H13'],
+  /* Lucide magnet, for the rail's snap toggle. */
+  magnet:   ['m6 15-4-4 6.75-6.77a7.79 7.79 0 0 1 11 11L13 22l-4-4 6.39-6.36a2.14 2.14 0 0 0-3-3L6 15',
+             'm5 8 4 4', 'm12 15 4 4'],
   camera:   ['M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z',
              { c: [12, 13, 3] }],
 };

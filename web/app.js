@@ -42,6 +42,7 @@ import { withAlpha } from './lib/tpo-render.js';
 import { openIndicatorDialog } from './lib/indicator-dialog.js';
 import { showNewTab, hideNewTab } from './lib/newtab.js';
 import { openThemePanel } from './lib/theme-panel.js';
+import { openAlertDialog } from './lib/alert-dialog.js';
 import { openIndicatorPicker } from './lib/indicator-picker.js';
 import { loadTabs, saveTabs, renderTabs } from './lib/tabs.js';
 import { renderToggles, renderRail, renderStatus, renderStatusBar, attachTip, MENUS, RAIL_MENUS, favouriteTools, setFavouriteTools } from './lib/chrome.js';
@@ -2986,6 +2987,9 @@ const chromeApi = {
     });
   },
   tools: () => Tools.TOOLS,
+  magnet: () => Tools.magnet(),
+  toggleMagnet() { Tools.selectTool('magnet'); paintChrome(); schedule(); },
+  clearDrawings() { Tools.clearAll(); paintChrome(); schedule(); refreshObjectTree(() => schedule()); },
   activeTool: () => Tools.active(),
   setTool(id) {
     /* Choosing the plain cursor means "done drawing", so the palette goes with it. Leaving it up
@@ -3539,6 +3543,16 @@ cv.addEventListener('contextmenu', (e) => {
 
   /* Remember where the right-click landed, so "Add alert" knows its price. */
   S.menuAt = S.toolGeom && y <= S.toolGeom.priceH ? S.toolGeom.priceOfY(y) : null;
+
+  /* An alert is checked FIRST. Its tag sits in the same left gutter drawings can occupy, and the
+   * drawing hit-test would otherwise swallow the click on a line that is not a drawing. */
+  if (S.toolGeom && y <= S.toolGeom.priceH) {
+    const aid = Alerts.hitTest(x, y, S.toolGeom);
+    if (aid) {
+      const a = Alerts.items().find((it) => it.id === aid);
+      if (a) { alertDialog(a); return; }
+    }
+  }
 
   /* A right-click ON a drawing edits that drawing. Anywhere else opens the chart menu, so the
    * chart menu is never in the way of the object under the pointer. */
@@ -4328,7 +4342,9 @@ const api = {
       const last = S.bars[S.bars.length - 1]?.close;
       const at = S.menuAt != null ? S.menuAt : last;
       if (Number.isFinite(at) && Number.isFinite(last)) {
-        Alerts.add(+at.toFixed(1), last);
+        /* Through the dialog, not straight into the store: the menu entry and the toolbar button
+           should place the same kind of alert, and only one of them used to offer a choice. */
+        alertDialog(null, +at.toFixed(1));
         schedule();
       }
     } else if (name === 'clearFiredAlerts') {
@@ -4926,7 +4942,28 @@ if ($('frvpBtn')) {
 }
 /* Alert, undo, redo and the snapshot. Wired to what already exists rather than reimplemented:
  * alerts have a store, the drawing tools have an undo stack, and the chart is a canvas. */
-if ($('alertBtn')) $('alertBtn').addEventListener('click', () => { api.action('addAlert'); chrome(); });
+
+/** Open the alert dialog, on an existing alert when given one and on the last price otherwise. */
+function alertDialog(existing, atPrice) {
+  const last = Replay.visible(S.bars).at(-1)?.close;
+  openAlertDialog({
+    symbol: S.symbol || '',
+    price: existing ? existing.price : (atPrice ?? last),
+    lastClose: last,
+    existing: existing || null,
+    save(draft) {
+      /* Edit is remove-then-add rather than a mutate: the store owns the shape of a record, and
+         one path that builds it is one path that can get it wrong. */
+      if (draft.id) Alerts.remove(draft.id);
+      Alerts.add(draft.price, last, draft);
+      chrome();
+      schedule();
+    },
+    remove(id) { Alerts.remove(id); chrome(); schedule(); },
+  });
+}
+
+if ($('alertBtn')) $('alertBtn').addEventListener('click', () => alertDialog(null));
 if ($('undoBtn')) $('undoBtn').addEventListener('click', () => { if (Tools.command('undo')) { chrome(); schedule(); } });
 if ($('redoBtn')) $('redoBtn').addEventListener('click', () => { if (Tools.command('redo')) { chrome(); schedule(); } });
 if ($('snapBtn')) {

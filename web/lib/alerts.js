@@ -47,9 +47,29 @@ export const items = () => state.items;
  * Add an alert at a price. Direction is derived from where price IS: an alert above the market
  * fires on crossing up, one below fires on crossing down - which is the only reading anyone means.
  */
-export function add(price, lastClose) {
-  const dir = price >= lastClose ? 'above' : 'below';
-  const a = { id: nextId(), price, dir, armed: true, firedAt: null };
+/**
+ * @param {number} price
+ * @param {number} lastClose
+ * @param {object} [opts] { mode: 'cross'|'above'|'below', once: boolean, note: string }
+ *
+ * `mode` defaults to inferring the side from where the price sits now, which is what a click on
+ * the chart means. The dialog states it outright instead, because "crossing" and "crossing up"
+ * are different alerts and only the person placing it knows which they meant.
+ */
+export function add(price, lastClose, opts = {}) {
+  const dir = opts.mode && opts.mode !== 'cross' ? opts.mode : (price >= lastClose ? 'above' : 'below');
+  const a = {
+    id: nextId(),
+    price,
+    dir,
+    /* 'cross' fires in EITHER direction; the inferred side does not. Kept separate from `dir` so
+       an alert that has fired still knows which way it was watching. */
+    mode: opts.mode || 'auto',
+    once: opts.once !== false,
+    note: opts.note || '',
+    armed: true,
+    firedAt: null,
+  };
   state.items.push(a);
   persist();
   // ask permission at the moment the user does the thing that needs it, never on page load
@@ -128,13 +148,19 @@ export function check(lastClose, prevClose) {
     if (!a.armed) continue;
     // crossing, not merely being beyond: an alert placed above yesterday's close must not fire
     // simply because the page loaded with price already past it and no movement at all
-    const crossedUp = a.dir === 'above' && prevClose < a.price && lastClose >= a.price;
-    const crossedDown = a.dir === 'below' && prevClose > a.price && lastClose <= a.price;
+    const up = prevClose < a.price && lastClose >= a.price;
+    const down = prevClose > a.price && lastClose <= a.price;
+    /* 'cross' watches BOTH directions; anything else watches the one it was placed for. */
+    const crossed = a.mode === 'cross' ? (up || down) : (a.dir === 'above' ? up : down);
     // ...but with no previous close to compare (first tick after load), beyond IS crossed
     const noPrev = !Number.isFinite(prevClose);
-    const beyond = a.dir === 'above' ? lastClose >= a.price : lastClose <= a.price;
-    if (crossedUp || crossedDown || (noPrev && beyond)) {
-      a.armed = false;
+    const beyond = a.mode === 'cross'
+      ? lastClose === a.price
+      : (a.dir === 'above' ? lastClose >= a.price : lastClose <= a.price);
+    if (crossed || (noPrev && beyond)) {
+      /* Fire ONCE and disarm, or fire every time and stay armed. An alert that re-arms itself has
+         to keep its fired stamp so the chart can still show that it went off. */
+      if (a.once !== false) a.armed = false;
       a.firedAt = Date.now();
       fired++;
       notify(a, state.symbol);
