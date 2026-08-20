@@ -409,7 +409,20 @@ export function drawClusterText(ctx, bar, geom, cfg, marks) {
    * Measuring a representative string at the current font answers the actual question - do these
    * digits fit in this cell - at any font size, in any mode. */
   const twoSided = cfg.textMode === 'Bid-Ask' || cfg.textMode === 'Imbalance';
-  const sample = twoSided ? '888.8k 888.8k' : '888.8k';
+
+  /* The guard is for HOPELESS widths, not for the worst case.
+   *
+   * It used to measure "888.8k" - six characters, the widest label this ever produces - and give
+   * up if the bar was narrower. But the per-cell fitter below already compacts: 1.07M becomes
+   * 1.1M, 35,412 becomes 35k, and "42" was never six characters to begin with. So the guard was
+   * rejecting, before trying, every cell whose value WOULD have fitted.
+   *
+   * On a desktop that cost the occasional short number. On a phone, where a bar is around
+   * twenty-seven pixels and the guard demanded forty-three, it hid every number on the chart -
+   * and the numbers are the whole reason to draw a footprint instead of a candle. Three
+   * characters is the floor at which no useful value can be shown; below that, skip. Above it,
+   * let the fitter decide per cell, which is what it is for. */
+  const sample = twoSided ? '888 888' : '888';
   if (w < ctx.measureText(sample).width + 6) return;
   ctx.textBaseline = 'middle';
   ctx.globalAlpha = 0.95;

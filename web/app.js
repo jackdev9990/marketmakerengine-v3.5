@@ -1140,9 +1140,20 @@ function drawNavStrip(plotW, priceBottom) {
   navHits = [];
   const ITEMS = navItems();
   const size = COARSE ? 30 : 22;
-  /* Bottom RIGHT, where the reference puts it. */
-  const y = priceBottom - size - 8;
-  let x = plotW - 10 - ITEMS.length * size;
+  /* Bottom right on a desktop, where the reference puts it. TOP right on a phone.
+   *
+   * The bottom right of a phone is the worst corner on the device: the drawing rail runs along the
+   * bottom, the browser puts its own address bar and back gesture there, and the home indicator
+   * takes the last few points - so a row of icons in that corner is competing with three other
+   * things for the same thumb. The top right is empty on this layout, out of the way of the rail,
+   * and still reachable.
+   *
+   * Vertically stacked there rather than in a row, because the right edge of a phone has height to
+   * spare and no width - a horizontal strip of six icons would run into the price axis. */
+  const phone = COARSE && plotW < 620;
+  const vertical = phone;
+  let y = vertical ? 10 : priceBottom - size - 8;
+  let x = vertical ? plotW - size - 8 : plotW - 10 - ITEMS.length * size;
 
   /* No panel, no border. A bordered tray floating over the chart is a web-app pattern; the
    * reference puts bare icons in the corner and lets the chart show through.
@@ -1152,7 +1163,8 @@ function drawNavStrip(plotW, priceBottom) {
    * through its numbers. A ground exactly the size of the strip keeps the "no tray" reading while
    * making the icons legible wherever the layout puts them. */
   ctx.fillStyle = PALETTE.bg;
-  ctx.fillRect(x - 6, y - 3, ITEMS.length * size + 12, size + 6);
+  if (vertical) ctx.fillRect(x - 3, y - 6, size + 6, ITEMS.length * size + 12);
+  else ctx.fillRect(x - 6, y - 3, ITEMS.length * size + 12, size + 6);
 
   for (const n of ITEMS) {
     navHits.push({ id: n.id, title: n.title, x, y, w: size, h: size });
@@ -1161,7 +1173,8 @@ function drawNavStrip(plotW, priceBottom) {
       ctx.fillRect(x, y, size, size);
     }
     drawNavIcon(n.id, x + size / 2, y + size / 2, navActive(n.id));
-    x += size;
+    if (vertical) y += size;
+    else x += size;
   }
 }
 
@@ -1664,6 +1677,23 @@ function draw() {
   const showClusters = cfg('chart.showMainChart')
     && cellH >= cfg('chart.minClusterPx') && bw >= 5;
   clustersSuppressed = showClusters || !cfg('chart.showMainChart') ? 0 : cellH;
+
+  /* Bid-Ask prints two numbers per cell and needs about twice the width of Volume or Delta. At a
+     phone's bar width that is the difference between a full footprint and none at all, and the
+     mode is one tap away on the toolbar - if you know that is the problem. */
+  textBlocked = '';
+  if (showClusters && cfg('chart.textMode') !== 'None') {
+    const mode = cfg('chart.textMode');
+    const twoSided = mode === 'Bid-Ask' || mode === 'Imbalance';
+    const needW = (twoSided ? 7 : 3) * 6.2 + 6;
+    if (cellH < Math.max(cfg('chart.minClusterHeightForText'), 7)) {
+      textBlocked = `cell numbers need taller rows - ${cellH.toFixed(1)}px now, zoom the price axis or raise Tick`;
+    } else if (bw < needW) {
+      textBlocked = twoSided
+        ? `${mode} needs ~${Math.ceil(needW)}px bars, these are ${bw.toFixed(0)}px - Volume or Delta fit here`
+        : `cell numbers need ~${Math.ceil(needW)}px bars, these are ${bw.toFixed(0)}px - zoom in`;
+    }
+  }
   /* The markers, as a callable, because WHERE in the frame they are drawn is a setting.
    *
    * "Marker rendering" offered three positions and nothing read it - the levels were always drawn
@@ -2609,6 +2639,13 @@ function clampTraced(why) {
 }
 
 let clustersSuppressed = 0;
+/* Why the numbers inside the cells are not there.
+ *
+ * "I cannot see the numbers" was asked five times, and every answer was a different guess, because
+ * the chart said nothing. There are two separate reasons - the cells are too SHORT, or the bar is
+ * too NARROW for the chosen text mode - and they need different actions: zoom the price axis, or
+ * switch to a mode that fits. A chart that knows which one applies should say so. */
+let textBlocked = '';
 
 let frames = 0;
 let fps = 0;
@@ -2634,7 +2671,7 @@ function paintChrome() {
        are the chart NOT doing what was asked; the third is only where the numbers came from. */
     sbSource: clustersSuppressed
       ? `clusters hidden - rows are ${clustersSuppressed.toFixed(1)}px, zoom the price axis in`
-      : S.windowNote || S.srcLabel || '',
+      : textBlocked || S.windowNote || S.srcLabel || '',
   });
 }
 
