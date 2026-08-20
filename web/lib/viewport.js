@@ -253,7 +253,18 @@ export function autoFitClusters(bars, priceH, tick, minCellPx = 11, plotW = 0, m
   /* Reaches into the hundreds now. The reference tool's normal working view is 200-300 bars of
      thin ladder, not 26 fat ones - and half of what makes a chart feel foreign is simply the
      number of bars on it: at 26 bars a CVD line is an angular polyline, at 300 it is a curve. */
-  const CANDIDATES = [12, 16, 20, 26, 34, 44, 58, 76, 100, 140, 190, 250, 320, 420];
+  /* The small end matters as much as the large one.
+   *
+   * This list started at TWELVE, and the loop keeps the largest count that still clears the floor
+   * - so when twelve bars already failed, `best` stayed twelve and the fit gave up while claiming
+   * to have succeeded. On a volatile BTC session twelve bars can span fifteen hundred points, and
+   * no tick makes those rows readable; the answer is fewer bars, which is exactly what a footprint
+   * reader does by hand. Four to eight bars of ladder is a normal working view in the reference
+   * tool, not a degenerate case.
+   *
+   * They cost nothing when the wider counts fit, because the loop only falls back to them when
+   * the ones above have already failed. */
+  const CANDIDATES = [4, 6, 8, 12, 16, 20, 26, 34, 44, 58, 76, 100, 140, 190, 250, 320, 420];
   let best = CANDIDATES[0];
   for (const n of CANDIDATES) {
     const window = bars.slice(Math.max(0, bars.length - n));
@@ -287,5 +298,7 @@ export function autoFitClusters(bars, priceH, tick, minCellPx = 11, plotW = 0, m
     const widest = Math.max(1, Math.floor(plotW / minBarPx));
     best = Math.min(best, widest);
   }
-  return Math.min(best, Math.max(12, bars.length));
+  /* Clamped to what EXISTS, not to twelve. The old floor put twelve back on top of a fit that
+     had deliberately chosen four, undoing it. */
+  return Math.max(1, Math.min(best, bars.length));
 }
