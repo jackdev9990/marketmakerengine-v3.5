@@ -834,24 +834,38 @@ export function drawVwap(ctx, series, bars, geom, cfg) {
   const DASHES = { Solid: [], Dashed: [8, 5], Dotted: [2, 3], ShortDash2: [4, 3] };
   const dash = DASHES[cfg.dash] ?? [];
 
+  /* One filled region PER ANCHOR BUCKET: a band closed across a daily reset sweeps a triangle
+     between yesterday's last deviation and today's first, shading price that was never inside
+     either day's band. */
   const band = (keyU, keyL, alpha) => {
     ctx.globalAlpha = alpha * ((cfg.bandOpacity ?? 30) / 30);
     ctx.fillStyle = colour;
-    ctx.beginPath();
+    let from = -1;
+    const flush = (to) => {
+      if (from < 0 || to <= from) return;
+      ctx.beginPath();
+      for (let i = from; i <= to; i++) {
+        const s = series[i];
+        if (!s || !Number.isFinite(s[keyU])) continue;
+        const x = barX(i);
+        if (i === from) ctx.moveTo(x, yOf(s[keyU]));
+        else ctx.lineTo(x, yOf(s[keyU]));
+      }
+      for (let i = to; i >= from; i--) {
+        const s = series[i];
+        if (!s || !Number.isFinite(s[keyL])) continue;
+        ctx.lineTo(barX(i), yOf(s[keyL]));
+      }
+      ctx.closePath();
+      ctx.fill();
+    };
     for (let i = 0; i < bars.length; i++) {
       const s = series[i];
       if (!s || !Number.isFinite(s[keyU])) continue;
-      const x = barX(i);
-      if (i === 0) ctx.moveTo(x, yOf(s[keyU]));
-      else ctx.lineTo(x, yOf(s[keyU]));
+      if (s.reset && from >= 0) { flush(i - 1); from = i; }
+      if (from < 0) from = i;
     }
-    for (let i = bars.length - 1; i >= 0; i--) {
-      const s = series[i];
-      if (!s || !Number.isFinite(s[keyL])) continue;
-      ctx.lineTo(barX(i), yOf(s[keyL]));
-    }
-    ctx.closePath();
-    ctx.fill();
+    flush(bars.length - 1);
     ctx.globalAlpha = 1;
   };
 
@@ -897,7 +911,11 @@ export function drawVwap(ctx, series, bars, geom, cfg) {
     const gap = i > 0 && step > 0 && bars[i].timeStart - bars[i - 1].timeStart > step * 1.5;
     const x = barX(i);
     const y = yOf(s.vwap);
-    if (!pen || gap) ctx.moveTo(x, y);
+    /* And never across an ANCHOR RESET. A daily VWAP restarts at each day's open; joining
+       yesterday's last value to today's first with a stroke turned the whole history into one
+       continuous line, which is why it read as "only today's VWAP" - every earlier day's was
+       there, hidden inside a polyline pretending to be an all-time average. */
+    if (!pen || gap || s.reset) ctx.moveTo(x, y);
     else ctx.lineTo(x, y);
     pen = true;
   }

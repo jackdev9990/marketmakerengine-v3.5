@@ -9,7 +9,8 @@ import { maxOf, minOf } from './extent.js';
 /* Where the pane's own buttons (close, up, down) begin: they are drawn by app.js at the right
    edge of the BAR area, three icons of 16px plus a chip behind them. Published here so the header
    text can stop short of them instead of printing underneath. */
-export const paneChromeLeft = (geom) => (geom.barsW ?? geom.plotW) - 3 * 17 - 14;
+const COARSE_UI = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+export const paneChromeLeft = (geom) => (geom.barsW ?? geom.plotW) - 3 * (COARSE_UI ? 26 : 17) - 14;
 
 /* Shorten a string until it fits `max` pixels in the current font, with an ellipsis. */
 function fitText(ctx, text, max) {

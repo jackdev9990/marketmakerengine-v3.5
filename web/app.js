@@ -350,6 +350,11 @@ const toShell = (msg) => {
   if (inShell) window.parent.postMessage({ ...msg, panel: PANEL }, '*');
 };
 
+/* Canvas chrome scales its HIT ZONES to the pointer the same way the DOM controls do: a 17px
+ * pane icon and a 22px nav cell are mouse furniture, and a thumb misses them four times out of
+ * five. The GLYPHS stay the same size - it is the touchable area that grows. */
+const COARSE = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+
 const cv = document.getElementById('chart');
 const ctx = cv.getContext('2d', { alpha: false });
 const $ = (id) => document.getElementById(id);
@@ -959,7 +964,7 @@ function drawPaneChrome(list, plotW) {
     // gear on the LEFT, ahead of the descriptive label the pane itself draws
     const gearHot = S.paneHover && S.paneHover.type === 'settings' && S.paneHover.id === pane.id;
     drawGear(10, pane.y + 8, 5, gearHot ? PALETTE.ink : PALETTE.inkFaint);
-    paneHits.push({ type: 'settings', id: pane.id, x: 2, y: pane.y + 1, w: 17, h: 15 });
+    paneHits.push({ type: 'settings', id: pane.id, x: 0, y: pane.y, w: COARSE ? 26 : 19, h: COARSE ? 22 : 16 });
 
     /* Move up / move down / close, right-aligned. Move is offered on every pane and simply does
      * nothing at the ends, which is steadier than controls that appear and disappear as panes are
@@ -968,16 +973,19 @@ function drawPaneChrome(list, plotW) {
        font ships at that size and lands blurry off the pixel grid. Two lines with round caps are
        crisp at any DPR and match the stroke weight of the icon set everywhere else. */
     const icons = ['close', 'up', 'down'];
-    let ix = plotW - 11;
+    /* Wider spacing under a coarse pointer, or the grown hit boxes overlap and the middle icon
+       becomes unhittable - three targets that share edges are one target with three pictures. */
+    const step = COARSE ? 26 : 16;
+    let ix = plotW - (COARSE ? 15 : 11);
     /* A chip behind the pane's own buttons. They sit at the right edge of the pane, which is
        exactly where the last cells of a full-width strip are - so without a ground of their own
        the close and move icons print through the numbers underneath them. */
     ctx.fillStyle = PALETTE.bg;
-    ctx.fillRect(plotW - 3 * 17 - 6, pane.y + 1, 3 * 17 + 6, 15);
+    ctx.fillRect(plotW - 3 * step - 10, pane.y + 1, 3 * step + 10, 15);
     ctx.lineWidth = 1.4;
     ctx.lineCap = 'round';
     for (const type of icons) {
-      paneHits.push({ type, id: pane.id, x: ix - 8, y: pane.y + 1, w: 17, h: 15 });
+      paneHits.push({ type, id: pane.id, x: ix - (COARSE ? 12 : 8), y: pane.y, w: COARSE ? 24 : 17, h: COARSE ? 22 : 16 });
       const hot = S.paneHover && S.paneHover.type === type && S.paneHover.id === pane.id;
       ctx.strokeStyle = hot ? PALETTE.ink : PALETTE.inkFaint;
       const cy = pane.y + 8;
@@ -991,7 +999,7 @@ function drawPaneChrome(list, plotW) {
         ctx.moveTo(ix - 4, cy - 2); ctx.lineTo(ix, cy + 2.5); ctx.lineTo(ix + 4, cy - 2);
       }
       ctx.stroke();
-      ix -= 16;
+      ix -= step;
     }
     ctx.lineCap = 'butt';
   }
@@ -1128,7 +1136,7 @@ function drawNavIcon(id, cx, cy, on) {
 function drawNavStrip(plotW, priceBottom) {
   navHits = [];
   const ITEMS = navItems();
-  const size = 22;
+  const size = COARSE ? 30 : 22;
   /* Bottom RIGHT, where the reference puts it. */
   const y = priceBottom - size - 8;
   let x = plotW - 10 - ITEMS.length * size;

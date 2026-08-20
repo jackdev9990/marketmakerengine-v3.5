@@ -95,11 +95,13 @@ export function vwap(bars, opts = {}) {
 
   for (const b of bars) {
     const k = bucket(b.timeStart);
+    let reset = false;
     if (k !== key) {
       key = k;
       pv = 0;
       vol = 0;
       pv2 = 0;
+      reset = true;
     }
     for (const c of b.cells) {
       const p = c.price + tick / 2;
@@ -116,6 +118,11 @@ export function vwap(bars, opts = {}) {
     const variance = Math.max(0, pv2 / vol - mean * mean);
     const sd = Math.sqrt(variance);
     out.push({
+      /* Marks the first bar of a new anchor bucket, so the renderer can LIFT THE PEN. Drawn as
+         one polyline, yesterday's close-of-VWAP connected to today's open with a steep joining
+         stroke - which reads as one all-time line and is exactly the "it only shows today's"
+         report: the daily resets were computed and then drawn over. */
+      reset,
       vwap: mean,
       upper1: mean + m1 * sd, lower1: mean - m1 * sd,
       upper2: mean + m2 * sd, lower2: mean - m2 * sd,

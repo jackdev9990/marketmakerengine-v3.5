@@ -883,12 +883,6 @@ input.txt:focus { border-color: var(--line-2); outline: none; }
   .rail { width: 26px; }
 }
 
-/* Coarse pointers need a bigger target than a mouse does, but only the ones you actually press. */
-@media (pointer: coarse) {
-  .ctl, .btn, .toggles button, .rail button { min-height: 28px; }
-  .win-btn { width: 38px; height: 34px; }
-}
-
 /* ------------------------------------------------------------- tab strip */
 
 .tabstrip { display: flex; align-items: stretch; min-width: 0; }
