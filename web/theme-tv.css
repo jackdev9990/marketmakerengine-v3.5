@@ -240,6 +240,12 @@
   padding: 4px 6px;
   gap: 2px;
 }
+/* ONE rule at the foot, not three. The canvas already draws its own hairline over the time axis,
+   and the status bar carries a top border - a third line on the tab strip stacked three rules
+   within twenty pixels, which is the "bunch of lines at the bottom" read. The strip sits on the
+   bare ground between the two. */
+:root[data-appearance='tv'] body.panel .tabs { border-top: 0; }
+:root[data-appearance='tv'] .tabs-hide { border-left: 0; }
 :root[data-appearance='tv'] .tab {
   color: var(--ink-dim);
   border: 0;

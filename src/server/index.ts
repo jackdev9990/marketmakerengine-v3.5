@@ -779,7 +779,36 @@ const server = createServer((req, res) => {
     p = normalize(p).replace(/^(\.\.[/\\])+/, '');
     const file = join(WEB, p);
     if (existsSync(file) && statSync(file).isFile()) {
-      return send(200, readFileSync(file), MIME[extname(file)] ?? 'application/octet-stream');
+      /* Static assets CACHE. Everything shipped `no-store`, so a refresh re-downloaded the whole
+       * fifty-module graph, the variable font and every stylesheet from a cold start - which is
+       * the two-plus seconds of black screen a reload showed before anything painted.
+       *
+       * The policy, by what the file is:
+       *  - HTML revalidates every time (no-cache + Last-Modified), so a deploy is visible on the
+       *    next refresh - but an unchanged page is one 304, not a download.
+       *  - JS and CSS are fresh for three minutes and served stale for an hour while the browser
+       *    revalidates in the background. A refresh inside the window paints from cache
+       *    immediately; a deploy reaches everyone within minutes without cache-busting names.
+       *  - Fonts and images cache for a week. They change by being renamed, if ever. */
+      const st = statSync(file);
+      const lastMod = st.mtime.toUTCString();
+      const ext = extname(file);
+      const cache =
+        ext === '.html' ? 'no-cache'
+        : ext === '.js' || ext === '.css' ? 'public, max-age=180, stale-while-revalidate=3600'
+        : 'public, max-age=604800';
+      if (req.headers['if-modified-since'] === lastMod) {
+        res.writeHead(304, { 'cache-control': cache, 'last-modified': lastMod });
+        res.end();
+        return;
+      }
+      res.writeHead(200, {
+        'content-type': MIME[ext] ?? 'application/octet-stream',
+        'cache-control': cache,
+        'last-modified': lastMod,
+      });
+      res.end(readFileSync(file));
+      return;
     }
     return send(404, 'not found', 'text/plain');
   } catch (e) {

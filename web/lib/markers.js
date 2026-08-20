@@ -97,6 +97,12 @@ export function drawMarkers(ctx, levels, geom, cfg) {
       roundRect(ctx, bx, by, Math.round(w) + 6, h, r);
       ctx.fill();
       ctx.stroke();
+    } else {
+      /* Bare text still needs GROUND: a label crossing a candle body is unreadable without it.
+         A translucent knockout of the chart's own background, not a box - the glyphs read as
+         printed on the chart rather than pinned to it. */
+      ctx.fillStyle = withAlpha(PALETTE.bg, 0.72);
+      ctx.fillRect(x - 2, y - cfg.fontSize + 1, w + 4, cfg.fontSize + 3);
     }
     /* White text in a bordered box, coloured text in a bare one. The reference only colours the
        glyphs when there is no border to carry the colour. */

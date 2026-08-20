@@ -426,6 +426,20 @@ try {
   }
 } catch { /* private mode: the default simply stays */ }
 
+/* One-shot migration: marker labels lose their boxes. The shipped default was bordered, so every
+ * saved install shows a column of hairline boxes stacked against the axis tags. Installs still
+ * holding the old default on EVERY period move together; any period someone touched stays. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.mrkBorders')) {
+    const groups = ['mrkDay', 'mrkPrevDay', 'mrkWeek', 'mrkPrevWeek', 'mrkMonth', 'mrkPrevMonth'];
+    if (groups.every((g) => v(S.settings, `${g}.labelsBordered`) === true)) {
+      for (const g of groups) setV(S.settings, `${g}.labelsBordered`, false);
+    }
+    localStorage.setItem('orderflow.migrated.mrkBorders', '1');
+    saveSettings(S.settings);
+  }
+} catch { /* private mode: the default simply stays */ }
+
 /* One-shot migration: the tPOC ray shipped at width 4, which painted a red band across the chart
  * and was read as a bug by the first person who turned TPO on. Anyone still holding that old
  * default moves to the new one exactly once; a hand-picked width stays. */

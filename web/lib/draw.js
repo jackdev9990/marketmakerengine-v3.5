@@ -323,12 +323,18 @@ export function drawClusters(ctx, bar, geom, cfg, basisFor) {
         ctx.fillRect(x, yTop, bw, h - margin);
         break;
       }
-      /* full-width shaded cells */
+      /* full-width shaded cells.
+       *
+       * Every traded level paints a VISIBLE cell. The alpha tint used to start at 0.12 over a
+       * low colour that is a shade off the ground, so a quiet level was invisible - and a ladder
+       * with invisible rungs cannot be counted, which is most of what made the cluster modes read
+       * as broken. The floor below is what the reference tools all do: the ladder is always
+       * there, intensity rides on top of it. */
       case 'Volume Cluster': {
         const t0 = cfg.calcMode === 'Delta based' ? Math.abs(c.delta) / basis : vol / basis;
-        ctx.globalAlpha = (cfg.fadeToOpacity === false ? 1 : tint(t0, steps, stop)) * dim;
+        ctx.globalAlpha = (cfg.fadeToOpacity === false ? 1 : Math.max(0.30, tint(t0, steps, stop))) * dim;
         ctx.fillStyle = filtered(c, cfg.fadeToOpacity === false
-          ? rampColor(t0, steps, stop, cfg, c.delta)
+          ? rampColor(0.08 + 0.92 * Math.min(1, t0), steps, stop, cfg, c.delta)
           : PALETTE.inkDim);
         ctx.fillRect(x, yTop, w, h - margin);
         break;
@@ -337,8 +343,8 @@ export function drawClusters(ctx, bar, geom, cfg, basisFor) {
         const t = cfg.calcMode === 'Delta based' || cfg.deltaShadeByDelta
           ? Math.abs(c.delta) / basis
           : vol / basis;
-        ctx.globalAlpha = (cfg.fadeToOpacity === false ? 1 : tint(t, steps, stop)) * dim;
-        ctx.fillStyle = filtered(c, rampColor(t, steps, stop, cfg, c.delta));
+        ctx.globalAlpha = (cfg.fadeToOpacity === false ? 1 : Math.max(0.30, tint(t, steps, stop))) * dim;
+        ctx.fillStyle = filtered(c, rampColor(0.08 + 0.92 * Math.min(1, t), steps, stop, cfg, c.delta));
         ctx.fillRect(x, yTop, w, h - margin);
         break;
       }
@@ -528,7 +534,14 @@ export function drawClusterText(ctx, bar, geom, cfg, marks) {
         if (!c.delta && cfg.hideZeroCells !== false) break;
         const raw = fitText(short(Math.abs(c.delta)), fitsFull);
         if (!raw) break;
-        ctx.fillStyle = textOverride ?? (c.delta >= 0 ? PALETTE.buyHi : PALETTE.sellHi);
+        /* On a FILLED cell the fill already carries the side, and green digits on a green cell
+           is the "cannot read the values" report verbatim. There the number is the neutral ink,
+           which contrasts with both the washed lows and the saturated highs. Side colour returns
+           on the modes that leave the cell unpainted, where it is the only carrier. */
+        const filledCell = cfg.clusterMode === 'Delta Cluster'
+          || cfg.clusterMode === 'Volume Cluster'
+          || cfg.clusterMode === 'Boxed Cluster';
+        ctx.fillStyle = textOverride ?? (filledCell ? PALETTE.ink : (c.delta >= 0 ? PALETTE.buyHi : PALETTE.sellHi));
         ctx.textAlign = 'center';
         ctx.fillText((c.delta > 0 ? '+' : c.delta < 0 ? '-' : '') + raw, x + w / 2, baseline);
         break;
@@ -636,11 +649,20 @@ export function drawCandle(ctx, bar, geom, cfg) {
     ctx.stroke();
   };
 
+  /* A slim body over FILLED cells goes translucent. The numbers live in the middle of the cell
+     and the body strip runs straight through them; at full strength it erases the centre of
+     every figure it crosses, which reads as a rendering bug rather than as a candle. Half
+     strength keeps the candle readable as shape while the digits stay legible through it. */
+  const filledCells = cfg.clusterMode === 'Delta Cluster'
+    || cfg.clusterMode === 'Volume Cluster'
+    || cfg.clusterMode === 'Boxed Cluster';
+  const slimAlpha = slim && filledCells ? 0.45 : 1;
+
   switch (mode) {
     case 'Color Candle':
       wick(col);
       ctx.fillStyle = col;
-      ctx.globalAlpha = bodyAlpha;
+      ctx.globalAlpha = bodyAlpha * slimAlpha;
       ctx.fillRect(bx, bodyTop, bw, bodyH);
       ctx.globalAlpha = 1;
       break;

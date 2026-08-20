@@ -382,7 +382,10 @@ function periodGroup(title, prefix, lineColor, on) {
   fields.lines = bool('Show Lines', true);
   fields.dashed = bool('Dashed', true);
   fields.labels = bool('Show Labels', true);
-  fields.labelsBordered = bool('Labels bordered', true);
+  /* Bare coloured text is the reference's own default: a row of bordered boxes down the right
+     edge reads as furniture stacked on furniture next to the axis tags. The box stays available
+     for anyone who wants it. */
+  fields.labelsBordered = bool('Labels bordered', false);
   /* Label only, by default. The reference's boxes read "dVAH" and "dPOC" - the price is already
      on the axis the line points at, and printing it inside the box doubles the box's width for
      information the eye can take from two centimetres away. */
