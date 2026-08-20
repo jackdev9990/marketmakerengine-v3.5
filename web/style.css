@@ -1425,3 +1425,39 @@ body.panel { position: relative; }
   .ctxmenu, .cp, .set-ac, .railtip, .dw-pop { animation: none; }
   .ctx-item, .cp-chip, .im-row, .wl-row, .set-navitem, .sb, .tab { transition: none; }
 }
+
+/* --------------------------------------------------- viewport controls
+
+   Reset scale, auto-scale, lock to last, scroll mode, zoom. They were painted on the chart in the
+   bottom-right corner - over the data, with their own hit-testing in canvas coordinates, and they
+   landed inside whichever indicator pane was at the bottom. Ordinary buttons at the end of the tab
+   strip: same row, off the plot, and they get real tooltips and focus for free. */
+.tabstrip-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  flex: 0 0 auto;
+  padding: 0 6px;
+  margin-left: auto;
+}
+.navbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 22px;
+  border: 0;
+  border-radius: var(--r);
+  background: transparent;
+  color: var(--ink-faint);
+  cursor: pointer;
+  transition: background 110ms linear, color 110ms linear;
+}
+.navbtn:hover { color: var(--ink); background: var(--btn-bot); }
+/* A latched control - auto-scale, lock-to-last - reads as held down, like every other toggle. */
+.navbtn.on {
+  color: var(--ink);
+  background: linear-gradient(180deg, var(--btn-on-top), var(--btn-on-bot));
+  box-shadow: inset 0 1px 0 var(--btn-hi);
+}
+.navbtn:active { transform: translateY(1px); }

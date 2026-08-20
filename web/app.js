@@ -1147,7 +1147,6 @@ function drawPaneChrome(list, plotW) {
 /* Navigation strip, bottom-right of the price pane - the control cluster Exocharts puts there.
  * Icons are drawn as vector paths rather than glyphs so they stay crisp at any DPR and do not
  * depend on a font shipping the right symbol. */
-let navHits = [];
 
 /* The overlay legend, top-left of the price pane: one row per active overlay, each with its own
  * gear - the reference's "VWAP Day ⚙" pattern. Panes carry their own gears already; this is the
@@ -1391,47 +1390,6 @@ function navActive(id) {
   return false;
 }
 
-function drawReplayIcon(id, cx, cy, c) {
-  ctx.strokeStyle = c;
-  ctx.fillStyle = c;
-  ctx.lineWidth = 1.25;
-  ctx.beginPath();
-  if (id === 'rPlay') {
-    if (Replay.isPlaying()) {
-      // pause
-      ctx.fillRect(cx - 3.5, cy - 4, 2.5, 8);
-      ctx.fillRect(cx + 1, cy - 4, 2.5, 8);
-    } else {
-      ctx.moveTo(cx - 3, cy - 4.5);
-      ctx.lineTo(cx + 4.5, cy);
-      ctx.lineTo(cx - 3, cy + 4.5);
-      ctx.closePath();
-      ctx.fill();
-    }
-  } else if (id === 'rStep' || id === 'rBack') {
-    const d = id === 'rStep' ? 1 : -1;
-    ctx.moveTo(cx - 3 * d, cy - 4.5);
-    ctx.lineTo(cx + 2 * d, cy);
-    ctx.lineTo(cx - 3 * d, cy + 4.5);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillRect(cx + 2.5 * d, cy - 4.5, 1.5, 9);
-  } else if (id === 'rExit') {
-    ctx.moveTo(cx - 4, cy - 4);
-    ctx.lineTo(cx + 4, cy + 4);
-    ctx.moveTo(cx + 4, cy - 4);
-    ctx.lineTo(cx - 4, cy + 4);
-    ctx.stroke();
-  } else if (id === 'rSpeed') {
-    // the multiplier itself, which is the only useful thing a speed control can show
-    ctx.font = `9px ${fontStack(cfg('chart.font'))}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(`${Replay.speed()}x`, cx, cy);
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'alphabetic';
-  }
-}
 
 /* Nav strip icons, from the shared Lucide set. These were hand-drawn corner brackets and
  * arrows; two icon sets in one window is what makes a toolbar look assembled rather than
@@ -1445,56 +1403,10 @@ const NAV_ICON = {
   zoomIn: 'plus',
 };
 
-function drawNavIcon(id, cx, cy, on) {
-  if (REPLAY_NAV.some((rn) => rn.id === id)) {
-    return drawReplayIcon(id, cx, cy, on ? PALETTE.buyHi : S.navHover === id ? PALETTE.ink : PALETTE.inkDim);
-  }
-  const c = on || S.navHover === id ? PALETTE.ink : PALETTE.inkFaint;
-  drawLucide(ctx, NAV_ICON[id] || 'cross', cx, cy, 13, c);
-}
 
 
-function drawNavStrip(plotW, priceBottom) {
-  navHits = [];
-  const ITEMS = navItems();
-  const size = COARSE ? 30 : 22;
-  /* Bottom right on a desktop, where the reference puts it. TOP right on a phone.
-   *
-   * The bottom right of a phone is the worst corner on the device: the drawing rail runs along the
-   * bottom, the browser puts its own address bar and back gesture there, and the home indicator
-   * takes the last few points - so a row of icons in that corner is competing with three other
-   * things for the same thumb. The top right is empty on this layout, out of the way of the rail,
-   * and still reachable.
-   *
-   * Vertically stacked there rather than in a row, because the right edge of a phone has height to
-   * spare and no width - a horizontal strip of six icons would run into the price axis. */
-  const phone = COARSE && plotW < 620;
-  const vertical = phone;
-  let y = vertical ? 10 : priceBottom - size - 8;
-  let x = vertical ? plotW - size - 8 : plotW - 10 - ITEMS.length * size;
-
-  /* No panel, no border. A bordered tray floating over the chart is a web-app pattern; the
-   * reference puts bare icons in the corner and lets the chart show through.
-   *
-   * But bare icons need something under them that is not data. At full height they land on empty
-   * chart; on a phone the bottom of the stage is the footprint strip, and they printed straight
-   * through its numbers. A ground exactly the size of the strip keeps the "no tray" reading while
-   * making the icons legible wherever the layout puts them. */
-  ctx.fillStyle = PALETTE.bg;
-  if (vertical) ctx.fillRect(x - 3, y - 6, size + 6, ITEMS.length * size + 12);
-  else ctx.fillRect(x - 6, y - 3, ITEMS.length * size + 12, size + 6);
-
-  for (const n of ITEMS) {
-    navHits.push({ id: n.id, title: n.title, x, y, w: size, h: size });
-    if (S.navHover === n.id) {
-      ctx.fillStyle = PALETTE.panel2;
-      ctx.fillRect(x, y, size, size);
-    }
-    drawNavIcon(n.id, x + size / 2, y + size / 2, navActive(n.id));
-    if (vertical) y += size;
-    else x += size;
-  }
-}
+/* drawNavStrip lived here. The viewport controls are DOM buttons in the tab strip now, so the
+ * canvas no longer paints them and no longer needs a hit table in chart coordinates for them. */
 
 /** The bars area, as the last frame drew it. Before the first draw there are no gutters yet. */
 /* An overlay that throws must not take the chart down - but it must not disappear in silence
@@ -1540,12 +1452,6 @@ function plotGeom() {
   return S.plot || { left: 0, width: Math.max(1, cv.clientWidth - axisWidth()) };
 }
 
-function navHitAt(x, y) {
-  for (const h of navHits) {
-    if (x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h) return h;
-  }
-  return null;
-}
 
 function navAction(id) {
   if (id === 'rPlay') return api.action('replayPlay');
@@ -2662,14 +2568,9 @@ function draw() {
    * DBars, OI and FPBS switched on the strip floated in the middle of the window. The horizontal
    * offset was correct every time it was adjusted; the edge it was measured from was not. It now
    * sits just above the time axis, at the bottom of everything. */
-  /* The nav icons sit above the PANES, not above the time axis.
-   *
-   * They were placed against L.timeY, which is the top of the time axis - the far side of every
-   * indicator pane. With the footprint statistics strip on, that put a row of icons and their
-   * opaque ground straight across its cells and its row names, so the one readout that is a table
-   * had a toolbar parked in it. The bottom of the price pane is the last row of pixels that is
-   * genuinely empty chart. */
-  if (cfg('chart.showToolsToolbar')) drawNavStrip(plotW, L.list.length ? L.price.h : L.timeY);
+  /* The viewport controls are DOM buttons in the tab strip now - see renderNavStrip. Painting
+     them on the canvas meant they sat over the data, carried their own hit-testing in canvas
+     coordinates, and moved into whichever indicator pane happened to be at the bottom. */
 
   /* ---- time axis ---- */
   ctx.strokeStyle = PALETTE.line;
@@ -3139,12 +3040,35 @@ let frames = 0;
 let fps = 0;
 let lastFpsAt = performance.now();
 
+/** The viewport controls, as buttons at the end of the tab strip. */
+function renderNavStrip() {
+  const host = $('navStrip');
+  if (!host) return;
+  if (!cfg('chart.showToolsToolbar')) { host.innerHTML = ''; return; }
+  const ICON = {
+    reset: 'maximize', auto: 'moveVert', lock: 'toEnd', mode: 'cross',
+    zoomOut: 'minus', zoomIn: 'plus',
+    rBack: 'undo', rPlay: 'trend', rStep: 'redo', rSpeed: 'clock', rExit: 'x',
+  };
+  host.innerHTML = '';
+  for (const n of navItems()) {
+    const b = document.createElement('button');
+    b.className = 'navbtn' + (navActive(n.id) ? ' on' : '');
+    b.type = 'button';
+    b.appendChild(lucide(ICON[n.id] || 'cross', 14));
+    attachTip(b, n.title.replace(/\s*\([^)]*\)$/, ''), n.key || '');
+    b.addEventListener('click', () => navAction(n.id));
+    host.appendChild(b);
+  }
+}
+
 function paintChrome() {
   /* The pencil reflects whether the palette is up. It can be closed by picking the cursor as well
      as by pressing the pencil, so the button cannot own that state - it has to read it. */
   const drawBtn = $('drawBtn');
   if (drawBtn) drawBtn.classList.toggle('on', document.documentElement.hasAttribute('data-tools'));
   renderToggles($('toggles'), chromeApi);
+  renderNavStrip();
   renderRail($('rail'), chromeApi);
   renderStatus({ fps: fps || '--', bars: S.bars.length || '--', lat: S.live ? 'live' : 'idle' }, chromeApi);
   /* The status bar totals are as-of-the-cursor during a replay, for the same reason the info row
@@ -3739,8 +3663,6 @@ cv.addEventListener('pointerdown', (e) => {
 
   {
     const r0 = rectOf();
-    const nav = navHitAt(e.clientX - r0.left, e.clientY - r0.top);
-    if (nav) { navAction(nav.id); return; }
     const leg = legendHitAt(e.clientX - r0.left, e.clientY - r0.top);
     if (leg) {
       /* The rail's per-item menu, rehomed. Right-click used to open the full settings window,
@@ -3962,11 +3884,6 @@ cv.addEventListener('pointermove', (e) => {
   /* A drawing under the pointer says so with the cursor, exactly as every other grabbable does.
      Without this the only way to learn a line was draggable was to drag it. */
   if (Tools.hoveredId && Tools.hoveredId()) { cv.style.cursor = 'move'; return; }
-
-  const nav = navHitAt(x, y);
-  const nextNav = nav ? nav.id : null;
-  if (nextNav !== S.navHover) { S.navHover = nextNav; schedule(); }
-  if (nav) { cv.style.cursor = 'pointer'; cv.title = nav.title; return; }
   cv.title = '';
 
   const leg = legendHitAt(x, y);

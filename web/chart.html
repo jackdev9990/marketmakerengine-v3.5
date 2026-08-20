@@ -40,6 +40,14 @@
 
 <div class="tabstrip" id="tabstrip">
   <nav class="tabs" id="tabs"></nav>
+  <!--
+    The viewport controls: reset scale, auto-scale, lock to last, scroll mode, zoom out and in.
+    They were painted ON the chart in the bottom-right corner, which is where a desktop terminal
+    puts them and where a web page should not: they sat over the data, they needed their own
+    hit-testing against canvas coordinates, and with an indicator pane on they landed inside it.
+    They are ordinary buttons at the end of the tab strip now - same row, off the plot.
+  -->
+  <span class="tabstrip-nav" id="navStrip"></span>
   <button id="hideTabs" class="tabs-hide" title="Hide tabs"><span class="ic" data-ic="chevronDown"></span></button>
 </div>
 <button id="showTabs" class="tabs-show" title="Show tabs" hidden><span class="ic" data-ic="chevronUp"></span></button>
