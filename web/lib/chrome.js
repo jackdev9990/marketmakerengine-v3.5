@@ -412,7 +412,13 @@ const FAV_DEFAULT = ['cursor', 'trend', 'hray', 'rect', 'position', 'frvp', 'mea
  * window deciding membership. Default is the handful that answer "what is the flow doing".
  */
 const FAV_IND_KEY = 'orderflow.favIndicators.v1';
-const FAV_IND_DEFAULT = ['fpbs', 'dbars', 'oi', 'vwap'];
+/* One list drives BOTH surfaces: the toolbar chips are the INDICATORS entries in it, the rail
+ * column is the RAIL entries. So a star in the Indicators window pins a thing wherever that thing
+ * lives, and there is one answer to "why is this on my screen" rather than two.
+ *
+ * The default is the handful that answer the two questions people open this for - what is the flow
+ * doing, and where has price spent its time. Everything else is a search away and named in full. */
+const FAV_IND_DEFAULT = ['fpbs', 'dbars', 'oi', 'vwap', 'vp', 'va', 'poc', 'mrk'];
 
 export function favouriteIndicators() {
   try {
@@ -490,7 +496,8 @@ export function renderRail(host, api) {
    * FREQUENCY are different problems - the Indicators window solves the first, and this column is
    * the second. A tooltip on hover gives every button its full name, which is the cheap half of
    * what removing it was trying to buy. */
-  for (const item of RAIL) {
+  const railFavs = favouriteIndicators();
+  for (const item of RAIL.filter((r) => railFavs.includes(r.id))) {
     const b = el('button', api.get(item.path) ? 'on' : '', item.label);
     /* Left-click opens the item's menu, as the reference does. A bare toggle is a worse
      * affordance: "CPL" says nothing about what CPL can do, and the two or three flips anyone
