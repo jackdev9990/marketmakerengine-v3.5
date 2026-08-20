@@ -939,12 +939,19 @@ function paintOne(ctx, d, g, selected, hovered) {
       const rows = vp.rows;
       if (!rows.length) break;
 
-      /* Width is a share of the SELECTION, not of the screen. A profile that is always 120px wide
-         swamps a narrow range and disappears inside a wide one; as a share it stays legible at
-         both, and two profiles side by side are directly comparable. */
-      const maxW = Math.max(18, boxW * ((d.frvpWidthPct ?? 45) / 100));
+      /* The PROFILE lives inside the visible part of its range. The bars used to anchor at the
+         raw left boundary, so the moment that boundary scrolled off-plot the whole histogram was
+         painted at negative x - a fixed-range profile that vanished exactly when you zoomed into
+         its range. The region tint and the dashed boundaries still mark the true range; the bars
+         are drawn where they can be read. */
+      const vx0 = Math.max(0, x0);
+      const vx1 = Math.min(g.plotW, x1);
+      /* Width is a share of what is ON SCREEN of the selection. As a share of the full selection
+         it stays comparable between profiles; clamped to the visible extent it cannot swamp the
+         plot when most of the range is scrolled away. */
+      const maxW = Math.max(18, Math.min(vx1 - vx0, boxW * ((d.frvpWidthPct ?? 45) / 100)));
       const flip = !!d.frvpFlip;
-      const baseX = flip ? x1 : x0;
+      const baseX = flip ? vx1 : vx0;
       const dir = flip ? -1 : 1;
 
       const priceStep = rows.length > 1 ? Math.abs(g.yOf(rows[0].price) - g.yOf(rows[1].price)) : 4;
@@ -988,8 +995,8 @@ function paintOne(ctx, d, g, selected, hovered) {
         ctx.strokeStyle = PALETTE.poc;
         ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.moveTo(x0, Math.round(yP) + 0.5);
-        ctx.lineTo(x1, Math.round(yP) + 0.5);
+        ctx.moveTo(vx0, Math.round(yP) + 0.5);
+        ctx.lineTo(vx1, Math.round(yP) + 0.5);
         ctx.stroke();
         ctx.lineWidth = d.width || 1;
       }
@@ -998,8 +1005,8 @@ function paintOne(ctx, d, g, selected, hovered) {
         ctx.setLineDash([2, 3]);
         ctx.beginPath();
         for (const p of [vp.vah, vp.val]) {
-          ctx.moveTo(x0, Math.round(g.yOf(p)) + 0.5);
-          ctx.lineTo(x1, Math.round(g.yOf(p)) + 0.5);
+          ctx.moveTo(vx0, Math.round(g.yOf(p)) + 0.5);
+          ctx.lineTo(vx1, Math.round(g.yOf(p)) + 0.5);
         }
         ctx.stroke();
         ctx.setLineDash([]);
@@ -1007,7 +1014,7 @@ function paintOne(ctx, d, g, selected, hovered) {
       if (d.frvpValues !== false) {
         /* Top-RIGHT of the range: the top-left corner of the plot belongs to the overlay legend,
            and a caption printed underneath it was a caption nobody had ever seen. */
-        pill(ctx, Math.min(x1, g.plotW) - 4, 14,
+        pill(ctx, vx1 - 4, 14,
           `${short(vp.totalVolume)}  POC ${vp.poc.toFixed(1)}  ${inRange.length} bars`,
           d.color || PALETTE.vwap, null, 'r');
       }
