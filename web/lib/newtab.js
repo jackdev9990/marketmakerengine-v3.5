@@ -12,6 +12,7 @@
  */
 
 import { renderWebLinks } from './weblinks.js';
+import { renderFlows, closeFlows } from './flows-view.js';
 import { lucide } from './icons.js';
 
 const el = (tag, cls, text) => {
@@ -60,6 +61,9 @@ export function showNewTab(handlers) {
 }
 
 export function hideNewTab() {
+  /* The feed holds a live stream; leaving the page has to close it, or a tab that became a chart
+     keeps a socket open for a view nobody can see. */
+  closeFlows();
   if (host) {
     host.remove();
     host = null;
@@ -90,6 +94,8 @@ function step1(handlers) {
     { label: 'Chart', icon: 'candles', what: 'Footprint, candles, TPO', live: true, go: () => step2(handlers) },
     { label: 'Liq Map', icon: 'vwap', what: 'Hyperliquid liquidation walls', live: true,
       go: () => { if (handlers.onLiqmap) handlers.onLiqmap(); } },
+    { label: 'Flows', icon: 'zap', what: 'Live liquidations, every market', live: true,
+      go: () => stepFlows(handlers) },
     { label: 'Web', icon: 'globe', what: 'The desk directory', live: true, go: () => stepWeb(handlers) },
     { label: 'TPO Flow', icon: 'tpoCol', what: 'Not built yet', live: false },
     { label: 'DOM', icon: 'dom', what: 'Needs the order-book panel', live: false },
@@ -106,6 +112,14 @@ function step1(handlers) {
     wrap.appendChild(b);
   }
   host.appendChild(wrap);
+}
+
+/* The liquidation feed. It replaces the page for the same reason the Web directory does - there
+   is no instrument to choose, the feed IS every instrument - and because a panel that IS the feed
+   is what makes the split-screen layout work: chart on one side, forced exits on the other. */
+function stepFlows(handlers) {
+  clearSteps();
+  renderFlows(host, { onBack: () => step1(handlers) });
 }
 
 /* The Web directory. It replaces the page rather than opening a chart, because there is no

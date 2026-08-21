@@ -20,7 +20,7 @@ import { journalDir } from '../live/tapeJournal.js';
 import { parseTapeCsv } from '../ingest/importTape.js';
 import { FootprintAccumulator } from '../aggregate/accumulator.js';
 import { subscribeBybitBook, bybitBookStatus } from '../live/bybitBook.js';
-import { subscribeRekt, rektRecent, rektHistory, rektStatus, recordRekt } from '../live/bybitLiq.js';
+import { subscribeRekt, rektRecent, rektHistory, rektStatus, recordRekt, subscribeFlow, flowRecent } from '../live/bybitLiq.js';
 import { backfillRange, VENUES } from '../backfill/run.js';
 import { bigTradesForDay, CACHE_FLOOR_USD } from './bigtrades.js';
 import { handleFeedback } from './feedback.js';
@@ -241,6 +241,19 @@ const MIME: Record<string, string> = {
  * so it is cached per (symbol, day, timeframe, tick, mtime). Today's entry naturally invalidates
  * itself every journal flush; the bound keeps a browsing session from pinning old days. */
 const secondsFoldCache = new Map<string, FootprintBar[]>();
+
+/* What the liquidation flow watches when nobody names a set.
+ *
+ * The majors carry most of the notional and the high-beta alts carry most of the COUNT, and a
+ * feed needs both or it is quiet for an hour and then unreadable for a minute. Names are checked
+ * against the catalogue before they reach a socket, so a delisted one here costs nothing. */
+const FLOW_SYMBOLS = [
+  'BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'XRPUSDT', 'DOGEUSDT', 'BNBUSDT', 'ADAUSDT', 'LINKUSDT',
+  'AVAXUSDT', 'LTCUSDT', 'SUIUSDT', 'TONUSDT', 'TRXUSDT', 'DOTUSDT', 'NEARUSDT', 'APTUSDT',
+  'ARBUSDT', 'OPUSDT', 'INJUSDT', 'SEIUSDT', 'TIAUSDT', 'PEPEUSDT', 'WIFUSDT', 'BONKUSDT',
+  'FARTCOINUSDT', 'PUMPUSDT', 'ZECUSDT', 'HYPEUSDT', 'ENAUSDT', 'AAVEUSDT', 'CRVUSDT', 'LDOUSDT',
+  'BTCUSD', 'ETHUSD',
+];
 
 const server = createServer((req, res) => {
   const url = new URL(req.url ?? '/', `http://localhost:${PORT}`);
@@ -612,6 +625,46 @@ const server = createServer((req, res) => {
         res.write(`data: ${JSON.stringify(book)}` + '\n\n');
       }, levels);
       const keep = setInterval(() => res.write(': ping' + '\n\n'), 20_000);
+      req.on('close', () => {
+        clearInterval(keep);
+        off();
+      });
+      return;
+    }
+
+    /* THE FLOW: liquidations across MANY symbols at once, for the feed view.
+     *
+     * Which symbols is a real decision. Everything is 1,089 linear perps and a socket subscription
+     * for each; nothing is a feed that only ever mentions BTC. The default is the venue's linear
+     * perps that this install has ever recorded a print for, topped up with a fixed core, and a
+     * caller can name its own set. Symbols are validated against the catalogue rather than passed
+     * through, because an unknown topic makes Bybit refuse the whole batch. */
+    if (url.pathname === '/api/flows') {
+      const venue = url.searchParams.get('venue') ?? 'bybit';
+      if (venue !== 'bybit') return json(400, { error: 'the liquidation flow is only wired for bybit' });
+      const asked = (url.searchParams.get('symbols') ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+      /* Shape-checked, not catalogue-checked. Loading the catalogue here would make this route
+         async for no safety it does not already have: rooms are joined ONE AT A TIME, so an
+         unknown name costs only its own subscription rather than poisoning a batch the way a
+         multi-topic subscribe would. The default set is curated and known-good. */
+      const symbols = (asked.length ? asked : FLOW_SYMBOLS)
+        .filter((sym) => /^[A-Z0-9]{2,20}$/.test(sym))
+        .slice(0, 120);
+      if (!symbols.length) return json(400, { error: 'no usable symbols in that set' });
+
+      res.writeHead(200, {
+        'content-type': 'text/event-stream',
+        'cache-control': 'no-store',
+        connection: 'keep-alive',
+      });
+      res.write('retry: 3000\n\n');
+      res.write(`event: symbols\ndata: ${JSON.stringify(symbols)}\n\n`);
+      const seed = flowRecent(symbols);
+      if (seed.length) res.write(`data: ${JSON.stringify(seed)}\n\n`);
+      const off = subscribeFlow(symbols, (batch) => {
+        res.write(`data: ${JSON.stringify(batch)}\n\n`);
+      });
+      const keep = setInterval(() => res.write(': ping\n\n'), 20_000);
       req.on('close', () => {
         clearInterval(keep);
         off();

@@ -240,3 +240,44 @@ export function rektStatus() {
 export function recordRekt(symbols: string[]): void {
   for (const s of symbols) subscribeRekt(s, () => {});
 }
+
+/* ------------------------------------------------------------------- the flow
+ *
+ * ONE stream carrying MANY symbols, for the liquidation feed.
+ *
+ * The per-symbol subscription above answers "what got liquidated on the chart I am looking at".
+ * A flow answers the other question - "what is getting liquidated anywhere" - and that is a
+ * different shape: the symbol has to travel WITH each print, because a row that says
+ * "Liquidated Short: $100K" without naming the coin is not a feed, it is noise.
+ *
+ * It reuses the rooms rather than opening its own sockets: a room already fans one upstream
+ * subscription out to any number of listeners, and the flow is just another listener on each.
+ * Bybit refuses a whole batch if one topic in it is bad, so symbols are subscribed one at a time
+ * through the existing path, which has already learned that lesson.
+ */
+export interface FlowPrint extends Liquidation {
+  symbol: string;
+}
+
+export function subscribeFlow(symbols: string[], fn: (batch: FlowPrint[]) => void): () => void {
+  const offs: Array<() => void> = [];
+  for (const symbol of symbols) {
+    offs.push(subscribeRekt(symbol, (batch) => {
+      if (!batch.length) return;
+      fn(batch.map((l) => ({ ...l, symbol })));
+    }));
+  }
+  return () => { for (const off of offs) off(); };
+}
+
+/** The most recent prints across a set of symbols, newest last - a joiner's seed. */
+export function flowRecent(symbols: string[], limit = 60): FlowPrint[] {
+  const out: FlowPrint[] = [];
+  for (const symbol of symbols) {
+    const room = rooms.get(symbol);
+    if (!room) continue;
+    for (const l of room.recent) out.push({ ...l, symbol });
+  }
+  out.sort((a, b) => a.ts - b.ts);
+  return out.slice(-limit);
+}

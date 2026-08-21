@@ -2346,6 +2346,8 @@ function draw() {
   /* ---- clusters, POC, text, candles ---- */
   const basisFor = shadeBasis(bars, cfg('chart.barWidthMode'), cfg('chart.barWidthSensitivity') * 1e5, cfg('cluster.adaptiveMemory'));
   const dense = cfg('chart.fastMode') && bw < cfg('chart.fastModeRatio');
+  /* Is a footprint ladder actually being drawn? Void means candles only. */
+  const clusterOn = cfg('chart.clusterMode') !== 'Void';
   const cellH = (tick / (S.vp.priceHi - S.vp.priceLo)) * L.price.h;
   const cc = {
     clusterMode: cfg('chart.clusterMode'),
@@ -2526,10 +2528,16 @@ function draw() {
        * drawn; only the width changes. */
       if (phase !== 'clusters') drawCandle(ctx, b, geom, { ...ccBar, slimBody: true });
       if (phase !== 'candles') {
-        /* The POC rectangle is a reading aid for INDIVIDUAL cells - at a zoom where a row is a
-           couple of pixels there are no individual cells to read, and the box outweighs the bar
-           it annotates. It comes back exactly when the cells become resolvable. */
-        if (cellH >= 4 && cw >= 14) drawPoc(ctx, b, geomClus, cc);
+        /* The POC rectangle belongs to the CLUSTERS, and only draws when there are some.
+         *
+         * Two ways it used to appear over nothing. With the cluster type on Void - which is the
+         * shipped default and what Reset all returns to - no cells are drawn at all, so the box
+         * marked the busiest row of a ladder that was not on screen: a yellow rectangle sitting
+         * on an otherwise ordinary candle, which is exactly what it looked like. And at a zoom
+         * where a row is a couple of pixels there are no individual cells to read either, so the
+         * box outweighs the bar it annotates. It comes back when there is a ladder AND the rows
+         * are tall enough to be read one by one. */
+        if (clusterOn && cellH >= 4 && cw >= 14) drawPoc(ctx, b, geomClus, cc);
         drawVaLines(ctx, geomClus, cc);
         if (!dense) drawClusterText(ctx, b, geomClus, ccBar, marks, basisFor(b));
         if (cfg('va.showStackedImbalances') && marks.stacks?.length) drawStacks(ctx, marks.stacks, b, geomClus);
