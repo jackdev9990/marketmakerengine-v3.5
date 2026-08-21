@@ -46,18 +46,32 @@ trap 'rm -f "$T"' EXIT
 echo "==> shipping"
 scp -i "$KEY" "$T" "$HOST:$RT"
 
-ssh -i "$KEY" "$HOST" "flock -w 300 /root/lc.deploy.lock bash -e -c '
-  cd $DIR
-  tar -cf /root/lc-backup-'$STAMP'-$$.tar web src package.json
-  tar -xf '$RT'
-  rm -f '$RT'
-  echo '$HASH $BUILT' > build.txt   # the statusbar chip reads this via /api/version
-  npm install --no-audit --no-fund 2>&1 | tail -2   # FULL install - see rule 2 above
-  systemctl restart liquiditycharts
-  sleep 6
-  systemctl is-active liquiditycharts
-  curl -s -o /dev/null -w \"local http %{http_code}\n\" http://127.0.0.1:8081/
-'"
+# Rule 4, learned twice in one evening: NO nested quoting into the remote shell. A printf with
+# inner double quotes killed every deploy; the repair with close/reopen single quotes silently
+# swallowed the whole block after its own echo. The remote half is now a SCRIPT, generated here
+# with an unquoted heredoc (locals expand at write time, nothing expands remotely), shipped and
+# executed by path. What runs on the box is exactly what you can read in /tmp before it ships.
+RSCRIPT=/root/lc-deploy.$$.sh
+cat > "$T.sh" <<EOS
+#!/usr/bin/env bash
+set -e
+cd $DIR
+tar -cf /root/lc-backup-$STAMP-$$.tar web src package.json
+tar -xf $RT
+rm -f $RT
+printf '%s %s
+' "$HASH" "$BUILT" > build.txt
+npm install --no-audit --no-fund 2>&1 | tail -2
+systemctl restart liquiditycharts
+sleep 6
+systemctl is-active liquiditycharts
+curl -s -o /dev/null -w 'local http %{http_code}
+' http://127.0.0.1:8081/
+rm -f $RSCRIPT
+EOS
+scp -i "$KEY" "$T.sh" "$HOST:$RSCRIPT"
+rm -f "$T.sh"
+ssh -i "$KEY" "$HOST" "flock -w 300 /root/lc.deploy.lock bash $RSCRIPT"
 
 echo "==> public check"
 curl -s -o /dev/null -w 'https://liquiditycharts.xyz %{http_code}\n' https://liquiditycharts.xyz/
