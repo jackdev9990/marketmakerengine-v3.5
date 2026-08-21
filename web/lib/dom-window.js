@@ -78,7 +78,8 @@ function paint() {
   ctx.textBaseline = 'middle';
 
   const showTape = !!api.get('domWin.showTape');
-  const tapeW = showTape ? Math.min(170, Math.max(120, W * 0.28)) : 0;
+  /* Wide enough for hh:mm:ss + a five-figure price + a size without the columns touching. */
+  const tapeW = showTape ? Math.min(200, Math.max(168, W * 0.3)) : 0;
   const ladderW = W - tapeW;
   const priceW = Math.min(92, Math.max(64, ladderW * 0.26));
   const sideW = (ladderW - priceW) / 2;
@@ -185,7 +186,7 @@ function paint() {
     ctx.textAlign = 'left';
     ctx.fillText('TIME', x0 + 8, headH / 2);
     ctx.textAlign = 'right';
-    ctx.fillText('PRICE', x0 + tapeW - 64, headH / 2);
+    ctx.fillText('PRICE', x0 + tapeW - 48, headH / 2);
     ctx.fillText('SIZE', x0 + tapeW - 8, headH / 2);
     ctx.font = `11px ${PALETTE.uiNum}`;
     const n = Math.floor((H - headH - 4) / 16);
@@ -197,7 +198,7 @@ function paint() {
       ctx.fillText(st.api.time(t.ts), x0 + 8, y);
       ctx.fillStyle = t.side === 'buy' ? PALETTE.buy : PALETTE.sell;
       ctx.textAlign = 'right';
-      ctx.fillText(full(t.price, 1), x0 + tapeW - 64, y);
+      ctx.fillText(full(t.price, 1), x0 + tapeW - 48, y);
       ctx.fillStyle = PALETTE.ink;
       ctx.fillText(short(t.size), x0 + tapeW - 8, y);
     }
