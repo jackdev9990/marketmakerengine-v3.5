@@ -993,15 +993,15 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
 .im-cat {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
   width: 100%;
-  height: 30px;
-  padding: 0 9px;
+  height: 32px;
+  padding: 0 10px;
   border: 0;
   border-radius: 6px;
   background: transparent;
   color: var(--ink-dim);
-  font: var(--t-md) var(--ui);
+  font: 14px var(--ui);
   text-align: left;
   cursor: pointer;
 }
@@ -1016,9 +1016,9 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
 .im-row {
   display: flex;
   align-items: center;
-  gap: 9px;
-  height: 34px;
-  padding: 0 9px;
+  gap: 10px;
+  height: 38px;
+  padding: 0 11px;
   border-radius: 6px;
   cursor: pointer;
 }
@@ -1027,10 +1027,10 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
    turns a list into a control panel. A STARRED one stays visible: state is not hover. */
 .im-row .im-star { opacity: 0; }
 .im-row:hover .im-star, .im-row .im-star.on { opacity: 1; }
-.im-tick { width: 13px; flex: 0 0 13px; color: var(--ink); font-size: var(--t-sm); }
+.im-tick { width: 16px; flex: 0 0 16px; color: var(--ink); font-size: var(--t-sm); }
 .im-row.on .im-name { color: var(--ink); }
-.im-name { flex: 1 1 auto; color: var(--ink-dim); font-size: var(--t-md); }
-.im-abbrev { color: var(--ink-faint); font-size: var(--t-xs); font-family: var(--mono); }
+.im-name { flex: 1 1 auto; color: var(--ink-dim); font-size: 14px; }
+.im-abbrev { color: var(--ink-faint); font-size: 12px; font-family: var(--mono); }
 
 /* the gear only invites itself when the row is under the pointer */
 .im-gear {
@@ -1204,10 +1204,11 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
    a decoration and the informative state is the chosen one. */
 .im-star {
   flex: 0 0 auto;
-  width: 20px;
+  width: 24px;
+  height: 24px;
   border: 0;
   background: transparent;
-  color: var(--line-2);
+  color: var(--ink-faint);
   display: inline-flex;
   align-items: center;
   justify-content: center;

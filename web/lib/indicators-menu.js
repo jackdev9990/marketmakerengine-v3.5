@@ -101,7 +101,7 @@ export function openIndicatorsMenu(api) {
       side.appendChild(el('div', 'im-cathead', 'CATEGORIES'));
       for (const c of CATS) {
         const b = el('button', 'im-cat' + (c.name === cat ? ' on' : ''));
-        b.appendChild(lucide(c.icon, 15));
+        b.appendChild(lucide(c.icon, 16));
         b.appendChild(el('span', null, c.name));
         b.addEventListener('click', () => {
           cat = c.name;
@@ -128,7 +128,7 @@ export function openIndicatorsMenu(api) {
            anyone wants a thing on the toolbar is the moment they have just found it. */
         const star = el('button', 'im-star' + (favouriteIndicators().includes(ind.id) ? ' on' : ''));
         star.type = 'button';
-        star.appendChild(lucide('star', 12));
+        star.appendChild(lucide('star', 16));
         star.title = 'Show this in the toolbar';
         star.addEventListener('click', (e) => {
           e.stopPropagation();
@@ -138,7 +138,7 @@ export function openIndicatorsMenu(api) {
         });
 
         const imTick = el('span', 'im-tick');
-        if (on) imTick.appendChild(lucide('check', 11));
+        if (on) imTick.appendChild(lucide('check', 14));
         row.append(
           star,
           imTick,
@@ -148,7 +148,7 @@ export function openIndicatorsMenu(api) {
 
         if (!ind.tool) {
           const gear = el('button', 'im-gear');
-          gear.appendChild(lucide('settings', 13));
+          gear.appendChild(lucide('settings', 15));
           gear.title = 'Settings';
           gear.addEventListener('click', (e) => {
             e.stopPropagation();
@@ -190,7 +190,7 @@ export function openIndicatorsMenu(api) {
 
     renderSide();
     renderList();
-    openWindow({ id: WIN_ID, title: 'Indicators, metrics & order flow', body: root, w: 720, h: 560 });
+    openWindow({ id: WIN_ID, title: 'Indicators, metrics & order flow', body: root, w: 780, h: 620 });
     search.focus();
   };
 
