@@ -2746,7 +2746,9 @@ function draw() {
    * cannot. */
   const tfGapMs = tfMinutes() * 60_000 * 1.5;
   const gapXs = [];
-  for (let i = 1; i < bars.length; i++) {
+  /* Marks off (the default) means an empty list, and everything downstream - the knockouts,
+     the slashes, the labels dodging them - no-ops with it. */
+  if (cfg('grid.gapMarks')) for (let i = 1; i < bars.length; i++) {
     if (bars[i].timeStart - bars[i - 1].timeStart <= tfGapMs) continue;
     const gx = Math.round(i * bw) + 0.5;
     if (gx > barsW) continue;
@@ -5306,6 +5308,7 @@ function alertDialog(existing, atPrice) {
 }
 
 if ($('alertBtn')) $('alertBtn').addEventListener('click', () => alertDialog(null));
+if ($('keysBtn')) $('keysBtn').addEventListener('click', () => openShortcuts());
 if ($('undoBtn')) $('undoBtn').addEventListener('click', () => { if (Tools.command('undo')) { chrome(); schedule(); } });
 if ($('redoBtn')) $('redoBtn').addEventListener('click', () => { if (Tools.command('redo')) { chrome(); schedule(); } });
 if ($('snapBtn')) {

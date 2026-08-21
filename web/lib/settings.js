@@ -625,6 +625,10 @@ export function defaults() {
         inverseScrollZoom: bool('Inverse scroll zoom', false),
         mouseZoomSensitivity: num('Mouse zoom sensitivity', 12, 1, 50, 1),
         showSessionMarks: bool('Show session marks', false),
+        /* OFF by default. On a 24/7 venue every gap is a recording seam, not a market fact, and
+           a row of slashes through the dates punishes the reader for plumbing. The mark is here
+           for anyone who wants the seams shown. */
+        gapMarks: bool('Mark data gaps on the time axis', false),
         showMemoryUsage: bool('Show memory usage', false),
         priceAxisFontSize: num('Price axis font size', 10, 8, 18, 1),
         timeAxisFontSize: num('Time axis font size', 10, 8, 18, 1),
