@@ -3268,9 +3268,13 @@ function chrome() {
    * every other dropdown's, not a '▾' character at the font's mercy. */
   {
     const tfB = $('tfBtn');
-    tfB.textContent = cfg('chart.barType') === 'Time'
-      ? ''
-      : `${cfg('chart.barType')} ${S.barParam || cfg('chart.barParam') || 'auto'}`;
+    /* A time period OUTSIDE the quick row (30m, 90m, 2h) lights nothing there, so the caret
+       carries it - the reference's own behaviour: the selector button reads the active period
+       whenever the row cannot. Quick-row periods leave the caret bare; the row already says it. */
+    const bt = cfg('chart.barType');
+    tfB.textContent = bt === 'Time'
+      ? (TF_QUICK.includes(cfg('chart.timeframe')) ? '' : cfg('chart.timeframe'))
+      : `${bt} ${S.barParam || cfg('chart.barParam') || 'auto'}`;
     tfB.appendChild(lucide('chevronDown', 12));
   }
   /* Show the multiplier, and put the resulting row height on the tooltip. When the stored grid

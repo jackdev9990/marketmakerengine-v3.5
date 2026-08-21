@@ -115,7 +115,7 @@ function build(id) {
   node.appendChild(el('span', 'dw-sep'));
 
   const lock = mkBtn('lock', d.locked ? 'Unlock' : 'Lock', d.locked ? 'on' : '');
-  lock.appendChild(lucide(d.locked ? 'lock' : 'unlock', 13));
+  lock.appendChild(lucide(d.locked ? 'lock' : 'unlock', 15));
   lock.addEventListener('click', () => set('locked', !d.locked));
   node.appendChild(lock);
 
@@ -123,7 +123,7 @@ function build(id) {
    * application - and using it for DESTROY teaches exactly the wrong reflex on the one control
    * whose result cannot be undone by reopening something. */
   const del = mkBtn('del', 'Delete', 'dw-del');
-  del.appendChild(lucide('trash', 13));
+  del.appendChild(lucide('trash', 15));
   del.addEventListener('click', () => {
     Tools.apply(id, 'delete');
     closePop();
@@ -132,7 +132,7 @@ function build(id) {
   node.appendChild(del);
 
   const more = mkBtn('more', 'More');
-  more.appendChild(lucide('ellipsis', 13));
+  more.appendChild(lucide('ellipsis', 15));
   more.addEventListener('click', () => popover(more, (p) => {
     const list = el('div', 'dw-list');
     for (const it of Tools.menuFor(id) || []) {

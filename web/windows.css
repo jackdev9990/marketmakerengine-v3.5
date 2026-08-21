@@ -540,8 +540,8 @@
   align-items: center;
   justify-content: center;
   gap: 5px;
-  min-width: 26px;
-  height: 24px;
+  min-width: 30px;
+  height: 28px;
   padding: 0 6px;
   border: 0;
   border-radius: var(--r);
