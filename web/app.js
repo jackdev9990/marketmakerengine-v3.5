@@ -3979,7 +3979,14 @@ function tzLabel() {
 
 let liveSrc = null;
 
+/* How long a dropped stream is allowed to be a reconnect rather than an outage. Long enough to
+   cover a service restart and its three-second EventSource retry, short enough that a genuinely
+   dead feed is named while it still matters. */
+const LIVE_GRACE_MS = 9000;
+let liveDownTimer = 0;
+
 function stopLive() {
+  if (liveDownTimer) { clearTimeout(liveDownTimer); liveDownTimer = 0; }
   if (liveSrc) {
     liveSrc.close();
     liveSrc = null;
@@ -4032,6 +4039,7 @@ function startLive() {
     }
     while (S.oi.length < S.bars.length) S.oi.push(null);
     if (!appended && !incoming.length) return;
+    if (liveDownTimer) { clearTimeout(liveDownTimer); liveDownTimer = 0; }
     if (!S.live) { S.live = true; chrome(); } // reconnected: put the badge back
     S.bars.sort((a, b) => a.timeStart - b.timeStart);
     const lastClose = S.bars[S.bars.length - 1]?.close;
@@ -4050,7 +4058,26 @@ function startLive() {
     infoRow(S.hover != null ? Replay.visible(S.bars)[S.hover] : null);
     schedule();
   };
-  liveSrc.onerror = () => { S.live = false; chrome(); };
+  /* A RECONNECT IS NOT AN OUTAGE.
+   *
+   * EventSource fires onerror for every dropped connection and then reconnects itself three
+   * seconds later, so a server restart - a deploy, a service reload - made the corner of the
+   * screen read "Disconnected" for a few seconds on every viewer's chart. That is a true
+   * statement about a socket and a false one about the product: nothing was lost, the stream
+   * came back on its own, and a warning that fires on routine events is one people learn to
+   * ignore before the day it matters.
+   *
+   * So the state is held for a grace window. If the stream is back before it expires - which is
+   * what a restart looks like - nothing on screen ever changed. If it is still down after, the
+   * readout says so, because by then it is real. */
+  liveSrc.onerror = () => {
+    if (liveDownTimer) return;
+    liveDownTimer = setTimeout(() => {
+      liveDownTimer = 0;
+      S.live = false;
+      chrome();
+    }, LIVE_GRACE_MS);
+  };
   S.live = true;
   chrome();
 }
