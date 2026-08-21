@@ -185,7 +185,7 @@
   height: 25px;
   padding: 0 10px 0 4px;
   border: 0;
-  border-left: 2px solid transparent;
+  border-left: 0;
   background: transparent;
   color: var(--ink-dim);
   font: var(--t-md)/1 var(--ui);
@@ -196,8 +196,9 @@
 }
 .set-navitem:hover { color: var(--ink); }
 .set-navitem.on {
-  background: var(--panel-2);
-  border-left-color: var(--accent);
+  /* the quiet pill, the same active grammar the indicators nav wears - the square block with
+     an accent stripe was the cheap version of this exact statement */
+  background: var(--sel);
   color: var(--ink);
 }
 
@@ -749,15 +750,16 @@ kbd {
 .ip-col { flex: 1 1 0; min-width: 168px; padding: 0 8px; }
 .ip-colhead {
   padding: 4px 6px 8px;
-  color: var(--ink-dim);
-  font-size: var(--t-sm);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .ip-row {
   display: flex;
   align-items: center;
-  gap: 7px;
-  height: 23px;
+  gap: 8px;
+  height: 28px;
   padding: 0 6px;
   border-radius: var(--r);
   cursor: pointer;
@@ -781,7 +783,7 @@ kbd {
 .ip-star:hover { color: var(--ink); }
 .ip-star.on { color: #d0a05a; }
 .ip-star.on svg { fill: currentColor; }
-.ip-sym { flex: 1 1 auto; color: var(--ink-dim); font-size: var(--t-sm); font-family: var(--mono); }
+.ip-sym { flex: 1 1 auto; color: var(--ink); font-size: 13px; font-weight: 600; font-family: var(--mono); letter-spacing: .01em; }
 /* Row states, wordlessly: fetchable rows carry the download glyph, live-only rows dim. */
 .ip-dl { color: var(--ink-faint); display: inline-flex; }
 .ip-row:hover .ip-dl { color: var(--ink-dim); }

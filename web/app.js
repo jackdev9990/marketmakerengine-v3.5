@@ -5822,7 +5822,9 @@ if ($('indicatorsBtn')) {
      here as well, so the button carried two. */
   $('indicatorsBtn').addEventListener('click', () => openIndicatorsMenu(chromeApi));
 }
-$('settingsBtn').addEventListener('click', () => openAnySettings('chart'));
+/* The toolbar gear is the BROWSER's door - tabs, nav, search. Group gears elsewhere open
+   their own coexisting windows; this one is where you go to wander. */
+$('settingsBtn').addEventListener('click', () => openSettingsDialog('chart', api));
 /* The shell's five menus, as one sheet.
  *
  * A phone loads the chart directly - the shell is a menu bar and a status bar wrapped around an
@@ -5856,7 +5858,7 @@ if ($('moreBtn')) {
     showMenuAt($('moreBtn').getBoundingClientRect(), entries, (picked) => {
       const [kind, ...rest] = picked.split(':');
       const name = rest.join(':');
-      if (kind === 'dialog') openAnySettings(name);
+      if (kind === 'dialog') openSettingsDialog(name, api); // menu dialogs are browser pages
       else if (name.startsWith('shell:')) toShell({ t: 'shell-action', name: name.slice(6) });
       else chromeApi.action(name);
     });
