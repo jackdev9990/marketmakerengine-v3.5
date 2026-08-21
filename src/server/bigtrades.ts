@@ -19,9 +19,10 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { Trade } from '../types.js';
 import { VENUES } from '../backfill/run.js';
+import { journalDir } from '../live/tapeJournal.js';
 
 export interface BigTrade {
   t: number;      // epoch ms
@@ -94,6 +95,37 @@ class TopN {
  * `mergeMs` are one order. Trades arrive in time order from every archive this project reads, so
  * a single running accumulator is enough - no buffering, no sort.
  */
+/**
+ * TODAY'S trades, from the recorder's own journal. The venue publishes its trade archive a day
+ * late, so the archive path can never answer for the current day - which meant the bubbles were
+ * a historical feature wearing a live product's toggle, and the owner's report was simply
+ * "I can't see them". The journal is the same deduped tape the forming bars are built from
+ * (epoch_ms,side,quantity,price), appended in arrival order, so the merge logic downstream can
+ * treat it exactly like an archive stream.
+ */
+function streamJournalDay(
+  venueId: string,
+  symbol: string,
+  date: string,
+  cb: (t: Trade) => void,
+): number | null {
+  const file = join(journalDir(venueId, symbol), `${date}.csv`);
+  if (!existsSync(file)) return null;
+  let n = 0;
+  for (const line of readFileSync(file, 'utf8').split('\n')) {
+    if (!line) continue;
+    const c = line.split(',');
+    if (c.length < 4) continue;
+    const ts = Number(c[0]);
+    const size = Number(c[2]);
+    const price = Number(c[3]);
+    if (!Number.isFinite(ts) || !Number.isFinite(size) || !Number.isFinite(price)) continue;
+    cb({ ts, side: c[1] === 'b' ? 'buy' : 'sell', size, price } as Trade);
+    n++;
+  }
+  return n;
+}
+
 export async function extractDay(
   venueId: string,
   symbol: string,
@@ -119,7 +151,8 @@ export async function extractDay(
     acc = null;
   };
 
-  const n = await venue.streamDay(symbol, date, (t: Trade) => {
+  const todayUtc = new Date().toISOString().slice(0, 10);
+  const onTrade = (t: Trade) => {
     scanned++;
     const usd = notionalOf(t, inverse);
     if (usd >= floor) limit.add({ t: t.ts, p: t.price, q: t.size, usd, side: t.side });
@@ -136,7 +169,11 @@ export async function extractDay(
       flush();
       acc = { t: t.ts, last: t.ts, p: t.price, q: t.size, usd, side: t.side, n: 1 };
     }
-  });
+  };
+
+  const n = date === todayUtc
+    ? streamJournalDay(venueId, symbol, date, onTrade)
+    : await venue.streamDay(symbol, date, onTrade);
   flush();
   if (n === null) return null;
 
@@ -149,6 +186,12 @@ export async function bigTradesForDay(
   symbol: string,
   date: string,
 ): Promise<BigTradeDay | null> {
+  /* TODAY is never cached, in either direction. It streams from the live journal and grows all
+     day - a cache hit would freeze the first request's partial view, and a cache WRITE would
+     shadow the real archive forever once the day completes and this key stops meaning "today". */
+  const todayUtc = new Date().toISOString().slice(0, 10);
+  if (date === todayUtc) return extractDay(venueId, symbol, date);
+
   const path = cachePath(venueId, symbol, date);
   if (existsSync(path)) {
     try {
