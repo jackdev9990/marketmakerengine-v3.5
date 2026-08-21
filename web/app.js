@@ -547,11 +547,15 @@ try {
 /* One-shot migration: the DOM column joins the chart's price axis. It shipped on its own scale,
    which is what made it sit still while the chart zoomed and refuse to line up with the candles
    beside it. Only installs still holding the shipped value move; turning it back on afterwards
-   sticks. */
+   sticks.
+
+   The key is `2` because the first attempt wrote to `cprDisplay.domOwnScale` and the field lives
+   at `cprSettings.domOwnScale` - so it moved nothing, and burned its own key doing it. Anyone who
+   loaded that build would have been skipped forever by a one-shot that never fired. */
 try {
-  if (!localStorage.getItem('orderflow.migrated.domChartScale')) {
-    if (v(S.settings, 'cprDisplay.domOwnScale') === true) setV(S.settings, 'cprDisplay.domOwnScale', false);
-    localStorage.setItem('orderflow.migrated.domChartScale', '1');
+  if (!localStorage.getItem('orderflow.migrated.domChartScale2')) {
+    if (v(S.settings, 'cprSettings.domOwnScale') === true) setV(S.settings, 'cprSettings.domOwnScale', false);
+    localStorage.setItem('orderflow.migrated.domChartScale2', '1');
     saveSettings(S.settings);
   }
 } catch { /* private mode: the default simply stays */ }
