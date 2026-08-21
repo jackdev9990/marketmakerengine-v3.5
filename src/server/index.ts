@@ -817,7 +817,7 @@ const server = createServer((req, res) => {
     if (url.pathname === '/api/bars') {
       const symbol = url.searchParams.get('symbol') ?? 'BTCUSD';
       const venue = url.searchParams.get('venue');
-      const tick = Number(url.searchParams.get('tick') ?? 10);
+      let tick = Number(url.searchParams.get('tick') ?? 10);
       const barType = (url.searchParams.get('type') ?? 'time') as BarType;
       const barParam = Number(url.searchParams.get('param') ?? 0);
       /* Non-time bars are MERGED from a base grid, so they need the FINEST timeframe rather than
@@ -996,9 +996,31 @@ const server = createServer((req, res) => {
       }
 
       const all = scanDatasets().filter((d) => d.symbol === symbol && (!venue || d.venue === venue));
-      const usable = all.filter((d) =>
+      let usable = all.filter((d) =>
         canRollup({ baseTfMs: d.tfMs, baseTick: d.tick, targetTfMs: tfMs, targetTick: tick }),
       );
+
+      /* An unservable tick must not 404 a symbol that has data. A saved tick of 1.5 on a
+         symbol whose grids store 1.0 divides into nothing, and the old answer was a dead
+         chart wearing an error - on the owner's own machine, against defaults that worked
+         everywhere else, which read as "works on other devices but not mine". Snap to the
+         nearest tick a stored grid can actually produce, serve that, and SAY that: the
+         response's tick is the served one, and the client adopts it. */
+      if (!usable.length && all.length) {
+        let best: number | null = null;
+        for (const d of all) {
+          if (!canRollup({ baseTfMs: d.tfMs, baseTick: d.tick, targetTfMs: tfMs, targetTick: d.tick })) continue;
+          const snapped = +Math.max(d.tick, Math.round(tick / d.tick) * d.tick).toFixed(9);
+          if (best === null || Math.abs(snapped - tick) < Math.abs(best - tick)
+            || (Math.abs(snapped - tick) === Math.abs(best - tick) && snapped < best)) best = snapped;
+        }
+        if (best !== null) {
+          tick = best;
+          usable = all.filter((d) =>
+            canRollup({ baseTfMs: d.tfMs, baseTick: d.tick, targetTfMs: tfMs, targetTick: tick }),
+          );
+        }
+      }
 
       /* Archives lag ~a day behind. A short window ending "today" can lie entirely past the
          newest published day (e.g. a 2-day 1m window at 01:00 UTC), which used to 404 with
