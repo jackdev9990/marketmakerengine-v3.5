@@ -20,10 +20,23 @@ export interface RollupSpec {
      that does not open on Monday 00:00 UTC contradicts every charting tool and the exchange
      week itself, so the weekly caller passes four days here. */
   alignOffsetMs?: number;
+  /* A bucket that is NOT a fixed duration.
+   *
+   * A month is between 28 and 31 days, so no `targetTfMs` describes it - dividing by a fixed
+   * bucket produced bars that drift a day further from the first of the month every quarter.
+   * When this is present it decides the grouping outright and the fixed arithmetic is skipped;
+   * the bar's end then comes from its last sub-bar rather than from start + duration. */
+  keyOf?: (timeStart: number) => number;
 }
 
-export function canRollup({ baseTfMs, baseTick, targetTfMs, targetTick }: RollupSpec): boolean {
-  if (targetTfMs < baseTfMs || targetTick < baseTick) return false;
+export function canRollup({ baseTfMs, baseTick, targetTfMs, targetTick, keyOf }: RollupSpec): boolean {
+  if (targetTick < baseTick) return false;
+  /* A calendar bucket is not a multiple of anything - only the TICK has to divide. */
+  if (keyOf) {
+    const r0 = targetTick / baseTick;
+    return Math.abs(r0 - Math.round(r0)) < 1e-9;
+  }
+  if (targetTfMs < baseTfMs) return false;
   const tfOk = Math.abs(targetTfMs % baseTfMs) < 1e-9;
   // tick sizes can be fractional, so compare on a scaled integer to dodge float error
   const ratio = targetTick / baseTick;
@@ -39,14 +52,16 @@ export function rollup(bars: readonly FootprintBar[], spec: RollupSpec): Footpri
         'both must be integer multiples of the base',
     );
   }
-  if (spec.targetTfMs === spec.baseTfMs && spec.targetTick === spec.baseTick) {
+  if (!spec.keyOf && spec.targetTfMs === spec.baseTfMs && spec.targetTick === spec.baseTick) {
     return bars as FootprintBar[];
   }
 
   const off = spec.alignOffsetMs ?? 0;
   const groups = new Map<number, FootprintBar[]>();
   for (const b of bars) {
-    const k = Math.floor((b.timeStart - off) / spec.targetTfMs) * spec.targetTfMs + off;
+    const k = spec.keyOf
+      ? spec.keyOf(b.timeStart)
+      : Math.floor((b.timeStart - off) / spec.targetTfMs) * spec.targetTfMs + off;
     const g = groups.get(k);
     if (g) g.push(b);
     else groups.set(k, [b]);
@@ -114,7 +129,8 @@ export function rollup(bars: readonly FootprintBar[], spec: RollupSpec): Footpri
     out.push({
       ...(pathOk ? { deltaMax: pathMax, deltaMin: pathMin } : {}),
       timeStart,
-      timeEnd: timeStart + spec.targetTfMs,
+      // a calendar bucket ends where its last sub-bar ended; a fixed one ends by arithmetic
+      timeEnd: spec.keyOf ? group[group.length - 1]!.timeEnd : timeStart + spec.targetTfMs,
       open: group[0]!.open,
       high,
       low,

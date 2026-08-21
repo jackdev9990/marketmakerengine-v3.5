@@ -6,7 +6,7 @@
  * still runs if one of them is missing.
  */
 
-import { loadSettings, saveSettings, v, setV, TIMEFRAMES, SESSIONS } from './lib/settings.js';
+import { loadSettings, saveSettings, v, setV, TIMEFRAMES, SESSIONS, SPAN_OF_TF } from './lib/settings.js';
 import { applyAppearance, loadAppearance, applyChromeTheme, applyUiType } from './lib/appearance.js';
 import { openShortcuts, handleKey } from './lib/shortcuts.js';
 import { openWindow, closeWindow } from './lib/window.js';
@@ -57,6 +57,7 @@ import * as FB from './lib/fallbacks.js';
 import * as Liq from './lib/heatmap.js';
 import * as LiqMap from './lib/liqmap.js';
 import { openLiqmapPanel, openLiqLevel } from './lib/liqmap-panel.js';
+import { openLiqmapView } from './lib/liqmap-view.js';
 import { openWallet } from './lib/wallet-window.js';
 import { askText, askConfirm, notice } from './lib/ask.js';
 
@@ -813,9 +814,10 @@ async function loadBars(extraDaysBack = 0) {
   const seq = ++loadSeq;
   // the dialog writes tick directly, bypassing setTick's snap - normalise here so a hand-typed
   // 2 on a $5 base becomes 5 instead of a 404
-  if (S.finestTick > 0) {
+  {
+    const ex = exchangeTick();
     const cur = cfg('chart.tickSize');
-    const snapped = +Math.max(S.finestTick, Math.round(cur / S.finestTick) * S.finestTick).toFixed(6);
+    const snapped = +Math.max(ex, Math.round(cur / ex) * ex).toFixed(6);
     if (snapped !== cur) setV(S.settings, 'chart.tickSize', snapped);
   }
   S.loading = true;
@@ -836,6 +838,14 @@ async function loadBars(extraDaysBack = 0) {
     symbol: S.symbol, venue: S.venue, tf: tfMinutes(), tick: cfg('chart.tickSize'),
     from, to: S.date,
   });
+  /* A calendar bucket cannot be expressed as a number of minutes, so it travels by NAME, with
+     the session boundary it is cut on. The minutes still go too: they size the window and space
+     the bars on this side. */
+  const span = SPAN_OF_TF[cfg('chart.timeframe')];
+  if (span) {
+    q.set('span', span);
+    if (span === 'session') q.set('sessionOffsetMs', String(sessionOffsetMs()));
+  }
   /* Non-time bars are built server side from the 1m grid, so the timeframe becomes irrelevant and
    * the threshold takes over. Sent only when in use, so the ordinary request is unchanged. */
   if (cfg('chart.barType') !== 'Time') {
@@ -5081,7 +5091,9 @@ let lastTheme = null;
 let lastChrome = null;
 let lastDomKey = '';
 let lastRektKey = '';
-const dataKey = () => JSON.stringify([S.venue, S.symbol, S.date, S.followNow, tfMinutes(),
+/* The LABEL, not just the minutes: '1d' and '1sess' are both 1440 minutes and are different
+   charts, so keying on minutes alone meant switching between them reloaded nothing. */
+const dataKey = () => JSON.stringify([S.venue, S.symbol, S.date, S.followNow, tfMinutes(), cfg('chart.timeframe'),
   cfg('chart.tickSize'), cfg('data.syntheticVolume'), cfg('oi.source'), cfg('oi.show'), cfg('nl.show'), cfg('ns.show')]);
 const liveKey = () => JSON.stringify([cfg('data.live'), S.venue, S.symbol, tfMinutes(), cfg('chart.tickSize'), S.date]);
 /* The Live big-trades flow reads the same stream as the tape panel, so it belongs in this key:
@@ -5283,6 +5295,8 @@ const api = {
       location.reload();
     } else if (name === 'refreshCatalogue') {
       loadCatalogue().then(() => notice('Catalogue refreshed', `${S.pairs.length} pairs available.`));
+    } else if (name === 'liqmapView') {
+      openLiqmapView(LiqMap.baseCoin(S.symbol));
     } else if (name === 'trackWallet') {
       /* Any Hyperliquid account, by address - the wallet inspector's front door. The liq-level
          rows open it on click; this is for the address you brought with you. */
@@ -5357,6 +5371,14 @@ function instrumentFetch(v, pair, row) {
 function openNewTabPage() {
   showNewTab({
     onClose: () => { hideNewTab(); chromeApi.action('closeTab'); },
+    /* The Liq Map tile: the map IS an instrument here - the HD page this product absorbed. The
+       fresh tab closes behind it, because the map lives in its own window over whatever chart
+       is active, not inside the tab that offered it. */
+    onLiqmap: () => {
+      hideNewTab();
+      chromeApi.action('closeTab');
+      openLiqmapView(LiqMap.baseCoin(S.symbol));
+    },
     onInstrument: async () => {
       if (!S.pairs.length) await loadCatalogue();
       openInstrumentPicker(S.pairs, null, {
@@ -5478,8 +5500,15 @@ if ($('replayTopBtn')) {
 const NICE = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 75, 100, 150, 200];
 
 function tickMults() {
-  const step = Math.max(1, Math.round((S.finestTick || 0) / exchangeTick()) || 1);
-  return NICE.map((n) => n * step);
+  /* THE LADDER STARTS AT THE EXCHANGE TICK, not at the stored grid.
+   *
+   * It used to be generated as multiples of the finest BACKFILLED grid, which on BTCUSD is a
+   * dollar - so the lowest rung the stepper would offer was x10 and a real 0.1 footprint was
+   * unreachable, on an instrument whose actual tick is 0.1. The journal holds raw prints and the
+   * server folds any row height from it for the days it covers, so the fine rungs are real; a
+   * window that reaches past the recording comes back clamped and SAYS so, which is the honest
+   * trade for being able to read the tape at its own resolution. */
+  return NICE.slice();
 }
 
 const exchangeTick = () => cfg('data.exchangeTick') || 0.1;
@@ -5500,9 +5529,9 @@ function tickMult() {
  */
 function setTickMult(mult) {
   const want = mult * exchangeTick();
-  const finest = S.finestTick;
-  let t = want;
-  if (finest > 0) t = Math.max(finest, Math.round(want / finest) * finest);
+  /* Floored at the instrument's own tick - below that there is nothing to aggregate, on any
+     source. The stored grid is no longer the floor: see tickMults. */
+  let t = Math.max(exchangeTick(), want);
   t = +t.toFixed(8);
   if (t === cfg('chart.tickSize')) return Math.round(t / exchangeTick());
   setV(S.settings, 'chart.tickSize', t);

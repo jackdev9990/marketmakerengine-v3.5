@@ -24,9 +24,14 @@
 
 import type { FootprintBar, FootprintCell } from '../types.js';
 
-export type BarType = 'time' | 'range' | 'volume' | 'tick' | 'delta' | 'renko';
+export type BarType =
+  | 'time' | 'range' | 'volume' | 'tick' | 'delta' | 'renko'
+  | 'rangey' | 'trendreverse' | 'pf' | 'tickimbalance' | 'entropy';
 
-export const NON_TIME_TYPES: BarType[] = ['range', 'volume', 'tick', 'delta', 'renko'];
+export const NON_TIME_TYPES: BarType[] = [
+  'range', 'volume', 'tick', 'delta', 'renko',
+  'rangey', 'trendreverse', 'pf', 'tickimbalance', 'entropy',
+];
 
 export interface BuildSpec {
   type: BarType;
@@ -94,6 +99,91 @@ function merge(run: readonly FootprintBar[]): FootprintBar {
   };
 }
 
+/* ------------------------------------------------------- the exotic measures
+ *
+ * Four of the types below cannot be expressed as "add up one column", so each gets a small
+ * function of its own. All of them inherit the file's honest limitation: they see BASE BARS, not
+ * individual trades, so a threshold trips at the first base bar whose inclusion crosses it.
+ */
+
+/** Signed TRADE COUNT for one bar, estimated.
+ *
+ * A true tick-imbalance bar sums +1 per buy print and -1 per sell print. The warehouse stores one
+ * trade COUNT per bar and volume split by side, not counts split by side - so the count is
+ * apportioned by the side split of the volume. On a bar where buyers did 70% of the volume, 70%
+ * of its prints are counted as buys. That is an estimate and it is stated: the alternative is
+ * either no such bar type at all, or silently reusing signed VOLUME, which is the Delta type
+ * wearing a different name. */
+function signedTrades(b: FootprintBar): number {
+  const vol = b.totalBid + b.totalAsk;
+  if (!(vol > 0) || !b.trades) return 0;
+  const buyShare = b.totalAsk / vol;
+  return b.trades * (2 * buyShare - 1);
+}
+
+/** Shannon entropy, in bits, of the up/down sequence a run of bars traced.
+ *
+ * The information content of a price path: a run that goes up, up, up, up is one bit-cheap story,
+ * and a run that alternates is an expensive one. Bars close on accumulated bits, so a trending
+ * market prints long bars and a chopping market prints short ones - which is the point of the
+ * type. Entropy per step is computed from the proportion of up steps in the run. */
+function pathEntropyBits(run: readonly FootprintBar[]): number {
+  let ups = 0;
+  let n = 0;
+  for (const b of run) {
+    if (b.close === b.open) continue;
+    n++;
+    if (b.close > b.open) ups++;
+  }
+  if (n < 2) return 0;
+  const p = ups / n;
+  if (p <= 0 || p >= 1) return 0;         // a pure run carries no surprise
+  const h = -(p * Math.log2(p) + (1 - p) * Math.log2(1 - p));
+  return h * n;
+}
+
+/** How far the run has RETRACED from its own extreme, in price.
+ *
+ * The trend-reverse measure: a bar runs while price keeps making progress and closes the moment
+ * it gives back the threshold from the best level reached in the direction it started in. */
+function retraceFromExtreme(run: readonly FootprintBar[]): number {
+  if (run.length < 2) return 0;
+  const first = run[0]!;
+  const last = run[run.length - 1]!;
+  let hi = -Infinity;
+  let lo = Infinity;
+  for (const b of run) {
+    if (b.high > hi) hi = b.high;
+    if (b.low < lo) lo = b.low;
+  }
+  // direction is set by where the run has travelled from its open, not by the first bar alone
+  const up = last.close >= first.open ? hi - first.open >= first.open - lo : false;
+  return up ? hi - last.close : last.close - lo;
+}
+
+/** Point & figure: how many boxes has this run travelled, and has it reversed?
+ *
+ * A P&F column runs while price keeps adding boxes in one direction and ends when it gives back
+ * REVERSAL boxes. Columns are what become bars here, which is what makes the type readable: time
+ * disappears and only committed movement is drawn. */
+const PF_REVERSAL = 3;
+function pfReversed(run: readonly FootprintBar[], box: number): boolean {
+  if (run.length < 2 || !(box > 0)) return false;
+  const first = run[0]!;
+  const last = run[run.length - 1]!;
+  let hi = -Infinity;
+  let lo = Infinity;
+  for (const b of run) {
+    if (b.high > hi) hi = b.high;
+    if (b.low < lo) lo = b.low;
+  }
+  const up = hi - first.open >= first.open - lo;
+  const given = up ? hi - last.close : last.close - lo;
+  const travelled = up ? hi - first.open : first.open - lo;
+  // a column has to exist before it can reverse
+  return travelled >= box && given >= PF_REVERSAL * box;
+}
+
 /** Has this run tripped the threshold for `type`? */
 function tripped(run: readonly FootprintBar[], spec: BuildSpec): boolean {
   const { type, param } = spec;
@@ -102,12 +192,14 @@ function tripped(run: readonly FootprintBar[], spec: BuildSpec): boolean {
   let vol = 0;
   let trades = 0;
   let delta = 0;
+  let sTrades = 0;
   let high = -Infinity;
   let low = Infinity;
   for (const b of run) {
     vol += b.volume;
     trades += b.trades;
     delta += b.delta;
+    sTrades += signedTrades(b);
     if (b.high > high) high = b.high;
     if (b.low < low) low = b.low;
   }
@@ -116,6 +208,11 @@ function tripped(run: readonly FootprintBar[], spec: BuildSpec): boolean {
     case 'range':
     case 'renko':
       return high - low >= param;
+    case 'rangey':
+      /* RangeY ignores the wicks: the bar closes on how far the BODY travelled from the run's
+         open, so a spike that comes straight back does not end the bar. Same threshold, a
+         different definition of "moved". */
+      return Math.abs(run[run.length - 1]!.close - run[0]!.open) >= param;
     case 'volume':
       return vol >= param;
     case 'tick':
@@ -123,6 +220,14 @@ function tripped(run: readonly FootprintBar[], spec: BuildSpec): boolean {
     case 'delta':
       // magnitude: a bar closes on conviction in EITHER direction
       return Math.abs(delta) >= param;
+    case 'tickimbalance':
+      return Math.abs(sTrades) >= param;
+    case 'entropy':
+      return pathEntropyBits(run) >= param;
+    case 'trendreverse':
+      return retraceFromExtreme(run) >= param;
+    case 'pf':
+      return pfReversed(run, param);
     default:
       return true;
   }
@@ -160,9 +265,16 @@ export function buildBars(base: readonly FootprintBar[], spec: BuildSpec): Build
         }
         return hi - lo;
       }
+      case 'rangey': return Math.abs(r[r.length - 1]!.close - r[0]!.open);
       case 'volume': return r.reduce((a, b) => a + b.volume, 0);
       case 'tick': return r.reduce((a, b) => a + b.trades, 0);
       case 'delta': return Math.abs(r.reduce((a, b) => a + b.delta, 0));
+      case 'tickimbalance': return Math.abs(r.reduce((a, b) => a + signedTrades(b), 0));
+      case 'entropy': return pathEntropyBits(r);
+      case 'trendreverse': return retraceFromExtreme(r);
+      /* A P&F column has no "amount past the threshold" - it ends on a reversal, which either
+         happened or did not - so it reports no overshoot rather than a meaningless number. */
+      case 'pf': return 0;
       default: return 0;
     }
   };
@@ -223,12 +335,27 @@ export function suggestParam(base: readonly FootprintBar[], type: BarType): numb
       // range does not add linearly - price wanders - so root-scale rather than multiply
       return Math.max(1, Math.round(r * Math.sqrt(TARGET)));
     }
+    /* Body travel and retracement are both smaller than the high-low range for the same number
+       of minutes, so they get their own, gentler multiples of the median bar. */
+    case 'rangey':
+      return Math.max(1, Math.round(med(base.map((b) => Math.abs(b.close - b.open))) * Math.sqrt(TARGET)));
+    case 'trendreverse':
+      return Math.max(1, Math.round(med(base.map((b) => b.high - b.low)) * 2));
+    case 'pf':
+      // the BOX, not the column: a column is three boxes of reversal wide by construction
+      return Math.max(1, Math.round(med(base.map((b) => b.high - b.low))));
     case 'volume':
       return Math.max(1, Math.round(mean(base.map((b) => b.volume)) * TARGET));
     case 'tick':
       return Math.max(1, Math.round(mean(base.map((b) => b.trades)) * TARGET));
     case 'delta':
       return Math.max(1, Math.round(mean(base.map((b) => Math.abs(b.delta))) * TARGET));
+    case 'tickimbalance':
+      return Math.max(1, Math.round(mean(base.map((b) => Math.abs(signedTrades(b)))) * TARGET));
+    /* Entropy is in BITS and does not scale with the instrument at all - a dozen mixed minutes
+       is about eight bits on anything. A fixed default is the honest one here. */
+    case 'entropy':
+      return 8;
     default:
       return 0;
   }

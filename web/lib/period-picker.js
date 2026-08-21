@@ -6,13 +6,13 @@
  * answer. Every row carries a leading check mark, the chosen one lit, so the current state reads
  * at a glance without a filled bar.
  *
- * The Type column lists every type the reference lists, in its order. The ones this build cannot
- * close a bar on - milliseconds and seconds (the stored grid is a 1-minute base), Session, Month,
- * Point & Figure, Trend-Reverse, Tick Imbalance, Shannon Entropy, RangeY - are shown disabled with
- * the reason on hover rather than left out: a missing row reads as a missing feature, a greyed one
- * reads as a stated boundary. Time is one bar type internally; the unit rows (Minutes, Hours, Day,
- * Week) are views over the same timeframe setting, which is why picking a unit switches the Period
- * column rather than the chart.
+ * The Type column lists every type the reference lists, in its order, and every one of them now
+ * closes a bar. Three groups: the UNIT rows (Milliseconds through Month) are views over the same
+ * timeframe setting, which is why picking one switches the Period column rather than the chart;
+ * the sub-minute units and any row height finer than the stored grid are folded from the raw-trade
+ * journal, so they reach as far back as the recording rather than as far back as the archive; the
+ * rest are non-time types built by merging base bars, each carrying a note that says exactly what
+ * closes it and what the merge costs in precision.
  *
  * The options panel is everything that changes how bars are BUILT rather than which bars are asked
  * for - session, time zone, the trade filters, tick override, synthetic volume, the build-time
@@ -52,32 +52,42 @@ const LOOKBACK = [
 /* Every row of the reference's Type column, in its order. `unit` rows are views over Time bars;
    `bar` rows are the non-time types the builder implements; `off` rows say why they are not. */
 const TYPES = [
-  { id: 'Milliseconds', off: 'The stored grid is a 1-minute base: nothing finer exists to roll up from.' },
+  { id: 'Milliseconds', unit: 'ms', periods: [100, 250, 500],
+    note: 'Folded from the raw-trade journal, which stamps every print to the millisecond. Reaches back as far as the recording, not the archive.' },
   { id: 'Seconds', unit: 's', periods: [1, 5, 15, 30],
     note: 'Folded from the raw-trade journal, so seconds reach only as far back as the recording - the archive grids start at 1m.' },
   { id: 'Minutes', unit: 'm', periods: [1, 2, 3, 5, 7, 10, 15, 30, 45, 60, 90] },
   { id: 'Hours', unit: 'h', periods: [1, 2, 3, 4, 6, 8, 12] },
-  { id: 'Session', off: 'One bar per session is not built yet.' },
+  { id: 'Session', unit: 'sess', periods: [1],
+    note: 'One bar per trading session, cut on the session boundary set in Data - not on UTC midnight.' },
   { id: 'Day', unit: 'd', periods: [1] },
   { id: 'Week', unit: 'w', periods: [1] },
-  { id: 'Month', off: 'A month is not a fixed duration; the roll-up is a fixed bucket.' },
-  { id: 'Point & Figure', off: 'Not built: needs a box-and-reversal builder.' },
-  { id: 'Trend-Reverse', off: 'Not built: needs a reversal-threshold builder.' },
+  { id: 'Month', unit: 'M', periods: [1],
+    note: 'Calendar months, cut on the first of the month - not 30-day buckets, which drift.' },
+  { id: 'Point & Figure', bar: 'PF', presets: [10, 20, 50, 100, 200],
+    note: 'One bar per column: price runs while it keeps adding boxes of the threshold and the column ends when it gives back three of them. Time disappears; only committed movement is drawn.' },
+  { id: 'Trend-Reverse', bar: 'TrendReverse', presets: [10, 20, 50, 100, 200],
+    note: 'A bar runs while price makes progress and closes the moment it gives back the threshold from the best level it reached.' },
   { id: 'Renko', bar: 'Renko', presets: [10, 20, 50, 100, 200], note: 'Close on a fixed price brick; time and volume are ignored entirely.' },
   { id: 'Delta', bar: 'Delta', presets: [5e5, 1e6, 2.5e6, 5e6, 10e6], note: 'Close when signed volume reaches the threshold in either direction.' },
-  { id: 'Tick Imbalance', off: 'Not built: needs a running bid/ask ratio at build time.' },
-  { id: 'Shannon Entropy', off: 'Not built.' },
+  { id: 'Tick Imbalance', bar: 'TickImbalance', presets: [100, 250, 500, 1000, 2500],
+    note: 'Closes when buy prints outnumber sell prints (or the reverse) by the threshold. The warehouse stores one trade count per bar, so the count is split by the side split of the volume - an estimate, not a per-print tally.' },
+  { id: 'Shannon Entropy', bar: 'Entropy', presets: [4, 6, 8, 12, 16],
+    note: 'Closes on accumulated BITS of information in the up/down path. A trending market prints long bars, a chopping one prints short bars.' },
   { id: 'Volume', bar: 'Volume', presets: [1e6, 5e6, 10e6, 25e6, 50e6, 100e6], note: 'Close when traded volume reaches the threshold. Every bar carries the same weight.' },
   { id: 'Range', bar: 'Range', presets: [10, 14, 20, 28, 34, 40, 50, 60, 100], note: 'Close when price moves the threshold in ticks from the open.' },
-  { id: 'RangeY', off: 'Not built: needs a range-with-gap-fill builder.' },
+  { id: 'RangeY', bar: 'RangeY', presets: [10, 14, 20, 28, 34, 40, 50, 60, 100],
+    note: 'Range measured on the BODY, so a spike that comes straight back does not end the bar. Wicks are ignored.' },
   { id: 'Ticks', bar: 'Tick', presets: [200, 500, 1000, 2500, 5000, 10000], note: 'Close after the threshold number of trades, regardless of their size.' },
 ];
 
-const MINUTES = { s: 1 / 60, m: 1, h: 60, d: 1440, w: 10080 };
+const MINUTES = { ms: 1 / 60_000, s: 1 / 60, m: 1, h: 60, d: 1440, w: 10080, M: 43_200, sess: 1440 };
 
-/* Which type row owns a given timeframe label: 5s -> Seconds, 15m -> Minutes, 1d -> Day. */
+/* Which type row owns a given timeframe label: 250ms -> Milliseconds, 5s -> Seconds, 15m ->
+   Minutes, 1M -> Month, 1sess -> Session. Multi-letter units come FIRST in the alternation, or
+   "250ms" would match the single-letter "m" and read as 250 minutes. */
 function unitOfTimeframe(label) {
-  const m = /^(\d+)([smhdw])$/.exec(label || '');
+  const m = /^(\d+)(ms|sess|[smhdwM])$/.exec(label || '');
   return m ? m[2] : 'm';
 }
 const tfLabel = (n, unit) => `${n}${unit}`;

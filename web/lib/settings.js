@@ -49,12 +49,17 @@ export const CANDLE_MODES = [
 
 export const TEXT_MODES = ['None', 'Volume', 'Delta', 'Bid-Ask', 'Imbalance'];
 
-/* The reference's own rungs, per unit: 1/2/3/5/7/10/15/30/45/60/90 minutes, the hours, the day
-   and the week. Every one rolls up from the 1-minute base grid. Month is not here because a month
-   is not a fixed duration and the roll-up is a fixed bucket. */
+/* The reference's own rungs, per unit: milliseconds and seconds folded from the raw-trade
+   journal, 1/2/3/5/7/10/15/30/45/60/90 minutes, the hours, the day and the week rolled up from
+   the 1-minute grid, and two CALENDAR buckets - the month and the session - which the server cuts
+   by boundary rather than by duration. */
 export const TIMEFRAMES = [
-  /* Seconds fold server-side from the raw-trade journal, so they reach only as far back as the
-     recording. The fractional minutes are rounded to whole milliseconds at every consumer. */
+  /* Milliseconds and seconds both fold server-side from the raw-trade journal, so they reach only
+     as far back as the recording. The fractional minutes are rounded to whole milliseconds at
+     every consumer. Below a second the bucket is the millisecond itself. */
+  { label: '100ms', minutes: 100 / 60_000 },
+  { label: '250ms', minutes: 250 / 60_000 },
+  { label: '500ms', minutes: 500 / 60_000 },
   { label: '1s', minutes: 1 / 60 },
   { label: '5s', minutes: 5 / 60 },
   { label: '15s', minutes: 15 / 60 },
@@ -79,7 +84,15 @@ export const TIMEFRAMES = [
   { label: '12h', minutes: 720 },
   { label: '1d', minutes: 1440 },
   { label: '1w', minutes: 10080 },
+  /* Two buckets that are not durations. The minutes here are only what the CLIENT uses to size
+     its window and space its bars; the server is told the span by name and cuts the real calendar
+     month, or the real session boundary, itself. */
+  { label: '1M', minutes: 43_200 },
+  { label: '1sess', minutes: 1440 },
 ];
+
+/** Buckets the server cuts by calendar rather than by duration. */
+export const SPAN_OF_TF = { '1M': 'month', '1sess': 'session' };
 
 /* Custom rungs added through the Select Period window's "+ Add...". Folded in HERE, before
    defaults() builds the timeframe pick's options - otherwise a saved "25m" fails the stored-value
@@ -89,7 +102,7 @@ export const TIMEFRAMES = [
 try {
   if (typeof localStorage !== 'undefined') {
     const c = JSON.parse(localStorage.getItem('orderflow.period.custom.v1') || 'null');
-    for (const [unit, mins] of [['s', 1 / 60], ['m', 1], ['h', 60]]) {
+    for (const [unit, mins] of [['ms', 1 / 60_000], ['s', 1 / 60], ['m', 1], ['h', 60]]) {
       for (const n of (c && c.period && c.period[unit]) || []) {
         const label = `${n}${unit}`;
         if (Number.isFinite(n) && n > 0 && !TIMEFRAMES.some((t) => t.label === label)) {
@@ -167,7 +180,9 @@ export function defaults() {
         tickSize: num('Tick size', 1, 0.0001, 100000, 0.0001, 'Row height in quote currency. The toolbar shows it as a multiple of the instrument tick: 1.00 on a 0.1 tick reads as Tick x 10.'),
         timeframe: pick('Timeframe', '15m', TIMEFRAMES.map((t) => t.label)),
 
-        barType: pick('Bar type', 'Time', ['Time', 'Range', 'Volume', 'Tick', 'Delta', 'Renko'],
+        barType: pick('Bar type', 'Time',
+          ['Time', 'Range', 'RangeY', 'Volume', 'Tick', 'Delta', 'Renko',
+            'TrendReverse', 'PF', 'TickImbalance', 'Entropy'],
           'Non-time bars are merged from 1m bars, so each is AT LEAST the threshold rather than '
           + 'exactly it. Exact non-time bars need the raw tape at query time.'),
         barParam: num('Bar threshold (0 = auto)', 0, 0, 1e9, 1,

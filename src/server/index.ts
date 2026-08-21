@@ -702,8 +702,12 @@ const server = createServer((req, res) => {
          the one the user picked: a range bar merged from 15m bars would be quantised to fifteen
          minutes and useless. 1m is the finest stored, and the overshoot that implies is reported
          back rather than hidden. */
+      /* `span` names a bucket that is not a duration: a calendar month, or one bar per trading
+         session. Both are TIME bars whose boundaries no `tf` can express. */
+      const span = url.searchParams.get('span') ?? '';
+      const sessionOffsetMs = Number(url.searchParams.get('sessionOffsetMs') ?? 0) || 0;
       const tfMs = barType === 'time'
-        ? Math.max(1000, Math.round(Number(url.searchParams.get('tf') ?? 15) * 60_000))
+        ? Math.max(1, Math.round(Number(url.searchParams.get('tf') ?? 15) * 60_000))
         : 60_000;
       const to = url.searchParams.get('to') ?? '';
       const from = url.searchParams.get('from') ?? to;
@@ -723,10 +727,27 @@ const server = createServer((req, res) => {
          clamped to the newest MAX_SECONDS_BARS so one request cannot ship a whole day of 1s
          bars. Folds are cached per file mtime: today's journal is parsed once per flush, not
          once per pan. */
-      if (barType === 'time' && tfMs < 60_000) {
+      /* THE JOURNAL PATH: sub-minute buckets, and rows finer than any stored grid.
+       *
+       * The warehouse's finest grid for a symbol is whatever was backfilled - $1 rows on BTCUSD -
+       * and no roll-up can go BELOW it, which is why the tick stepper used to clamp at x10. The
+       * journal has the raw prints, so for the days it covers any bucket and any row height can
+       * be folded exactly. Older days still answer from the grids, at the grid's own floor. */
+      const finestStored = (() => {
+        let f = Infinity;
+        for (const d of scanDatasets()) {
+          if (d.symbol === symbol && (!venue || d.venue === venue) && d.tick < f) f = d.tick;
+        }
+        return Number.isFinite(f) ? f : tick;
+      })();
+      const wantsFineTick = tick < finestStored - 1e-9;
+      if (barType === 'time' && !span && (tfMs < 60_000 || wantsFineTick)) {
         const v = venue ?? 'bybit';
-        if (v !== 'bybit') return json(400, { error: 'seconds bars need the trade journal, which is bybit only' });
-        const secTf = Math.max(1000, Math.round(tfMs / 1000) * 1000);
+        if (v !== 'bybit') {
+          return json(400, { error: 'sub-minute bars and sub-grid tick sizes need the trade journal, which is bybit only' });
+        }
+        // whole milliseconds below a second, whole seconds above it
+        const secTf = tfMs < 1000 ? Math.max(1, Math.round(tfMs)) : Math.round(tfMs / 1000) * 1000;
         const MAX_SECONDS_BARS = 7200;
         let secBars: FootprintBar[] = [];
         const servedDays: string[] = [];
@@ -769,11 +790,11 @@ const server = createServer((req, res) => {
           }
         }
         applyCvd(secBars, cvdSeed);
-        /* the finest stored grid still names the tick ladder; the journal itself is tickless */
-        let finestJ = tick;
-        for (const d of scanDatasets()) {
-          if (d.symbol === symbol && d.venue === v && d.tick < finestJ) finestJ = d.tick;
-        }
+        /* The journal is TICKLESS - it holds raw prints - so whatever row height was asked for
+           is what was served, and that is what the client's tick ladder should offer. Reporting
+           the stored grid's floor here is what made the stepper refuse to go below x10 even
+           while this path was answering at x1. */
+        const finestJ = tick;
         return json(200, {
           cvdAnchor, symbol, venue: v, tick,
           tfMinutes: secTf / 60_000,
@@ -887,7 +908,23 @@ const server = createServer((req, res) => {
         bars.push(...rollup(dayBars, { baseTfMs: src.tfMs, baseTick: src.tick, targetTfMs: dayTfMs, targetTick: tick }));
       }
       bars.sort((a, b) => a.timeStart - b.timeStart);
-      if (tfMs > DAY_MS) {
+      if (span === 'month') {
+        /* CALENDAR months, not 30-day buckets: a fixed bucket drifts a day further from the
+           first of the month every quarter, so by the end of a year its bars open mid-month. */
+        bars = rollup(bars, {
+          baseTfMs: dayTfMs, baseTick: tick, targetTfMs: DAY_MS, targetTick: tick,
+          keyOf: (ts) => Date.UTC(new Date(ts).getUTCFullYear(), new Date(ts).getUTCMonth(), 1),
+        });
+      } else if (span === 'session') {
+        /* One bar per trading session. The session's own boundary decides where a day starts -
+           the same offset the CVD, the TPO splits and the session markers already use - so a
+           CME-session chart does not open its bars at UTC midnight. */
+        const off = ((sessionOffsetMs % DAY_MS) + DAY_MS) % DAY_MS;
+        bars = rollup(bars, {
+          baseTfMs: dayTfMs, baseTick: tick, targetTfMs: DAY_MS, targetTick: tick,
+          keyOf: (ts) => Math.floor((ts - off) / DAY_MS) * DAY_MS + off,
+        });
+      } else if (tfMs > DAY_MS) {
         /* Monday 00:00 UTC for whole weeks - epoch zero was a Thursday - and epoch-aligned for
            anything else coarse. */
         const alignOffsetMs = tfMs % (7 * DAY_MS) === 0 ? 4 * DAY_MS : 0;
