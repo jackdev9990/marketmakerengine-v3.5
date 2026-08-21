@@ -506,41 +506,88 @@ body.chart-ready .boot {
   pointer-events: none;
 }
 
-.boot-inner {
+/* THE SKELETON IS THE LOADER.
+ *
+ * What was here before was a ring spinning at 900ms with an elapsed-seconds counter beside it,
+ * centred on an empty ground. Both are the furniture of a web page waiting on a request: a
+ * spinner is a duty cycle pretending to be progress, and a counter that ticks to "0.4s" and
+ * disappears reads as debug output nobody removed. Neither says anything about THIS product.
+ *
+ * A terminal arrives differently. The chrome is drawn at its real size first - toolbar band,
+ * rail, price axis, time axis - so the eye settles into the layout while the data is still in
+ * flight, and the first real frame lands on top of it without moving a single edge. The only
+ * motion is one hairline crossing under the toolbar, which is what a machine loading something
+ * looks like when it is not asking for attention.
+ */
+.boot-skel {
+  position: absolute;
+  inset: 0;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  color: var(--ink-dim);
-  font: var(--t-md) var(--ui);
-}
-/* The tab's own identity, above the loader: "15m BTCUSD". Empty on a fresh tab and takes no
-   space - a blank line under a name that is not there reads as a missing image. */
-.boot-sym { color: var(--ink); font-size: 15px; font-weight: 600; letter-spacing: .01em; }
-.boot-sym:empty { display: none; }
-.boot-row { display: flex; align-items: center; gap: 10px; }
-.boot-label { color: var(--ink-dim); }
-/* Tabular, because it changes ten times a second and a proportional face makes it jitter. */
-.boot-secs {
-  color: var(--ink-faint);
-  font-family: 'Inter Tabular', var(--ui);
-  min-width: 46px;
 }
 
-/* One ring, one revolution a second. Not a spinner of dots or a bouncing bar: those are decoration
-   with a duty cycle, and this has to read as "working" from the corner of the eye and nothing
-   more. */
-.boot-ring {
-  width: 16px;
-  height: 16px;
-  border: 2px solid var(--line-2);
-  border-top-color: var(--ink-dim);
-  border-radius: 50%;
-  animation: boot-spin 900ms linear infinite;
+/* The toolbar band, and the only moving thing on screen. */
+.boot-top {
+  position: relative;
+  flex: 0 0 var(--boot-top-h, 38px);
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  overflow: hidden;
 }
-@keyframes boot-spin { to { transform: rotate(360deg); } }
+.boot-scan {
+  position: absolute;
+  left: 0;
+  bottom: -1px;
+  width: 34%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--ink-faint), transparent);
+  animation: boot-scan 1400ms cubic-bezier(.45, 0, .25, 1) infinite;
+}
+@keyframes boot-scan {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(390%); }
+}
+
+.boot-mid { flex: 1 1 auto; display: flex; min-height: 0; }
+.boot-rail {
+  flex: 0 0 var(--boot-rail-w, 46px);
+  border-right: 1px solid var(--line);
+  background: var(--panel);
+}
+/* Where the candles will be. Left empty on purpose: drawn placeholder bars would be invented
+   data, and the one thing a chart must never do is show a shape that is not a price. */
+.boot-plot {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+}
+.boot-axis {
+  flex: 0 0 var(--boot-axis-w, 74px);
+  border-left: 1px solid var(--line);
+  background: var(--bg);
+}
+.boot-time {
+  flex: 0 0 20px;
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+}
+
+/* The tab's own identity, set where the watermark will be and at the watermark's weight, so the
+   name does not jump when the real one paints under it. Empty on a fresh tab and invisible - a
+   blank line under a name that is not there reads as a missing image. */
+.boot-sym {
+  color: var(--ink);
+  opacity: .07;
+  font: 700 44px 'Inter', -apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, sans-serif;
+  letter-spacing: .01em;
+  user-select: none;
+}
+.boot-sym:empty { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
-  .boot-ring { animation: none; }
+  .boot-scan { animation: none; opacity: .35; }
   .boot { transition: none; }
 }

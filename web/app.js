@@ -3479,12 +3479,13 @@ const bootStarted = performance.now();
   const t0 = activeTab();
   if (bs && t0 && !t0.fresh && t0.symbol) bs.textContent = `${t0.timeframe || ''} ${t0.symbol}`.trim();
 }
-const bootTick = setInterval(() => {
-  const el = document.getElementById('bootSecs');
-  if (!el) return clearInterval(bootTick);
-  if (bootPainted) return clearInterval(bootTick);
-  el.textContent = `${((performance.now() - bootStarted) / 1000).toFixed(1)}s`;
-}, 100);
+/* NO ELAPSED COUNTER.
+ *
+ * It ticked ten times a second and read as instrumentation that shipped: a number counting up is
+ * what a progress dialog does when it has nothing better to say, and on a fast load it flickered
+ * through three values and vanished. What replaced it is the skeleton itself - the chrome at its
+ * real size with one hairline sweeping under the toolbar - which answers "is it working" without
+ * a single digit, and stops costing a wakeup every hundred milliseconds behind a hidden layer. */
 
 /* Countdown to the close of the forming bar.
  *
@@ -3613,10 +3614,26 @@ function valueAreaOf(bar) {
 
 /* Chrome host API: toggles and rail rows read and write the settings tree directly, so a control
  * cannot drift out of sync with what the chart actually does. */
+/* Turning something on from a CHIP means the thing that name usually means.
+ *
+ * VWAP, to anyone who says the word, is the session's volume-weighted average: it starts at the
+ * open, it resets at the new day, and every prior day carries its own. Two of the anchors the
+ * dialog offers are not that - Visible Range restarts wherever the left edge happens to be, and
+ * Full data runs one line from the start of the archive - so a chip click could enable a line
+ * anchored to a point nobody chose, which is exactly what it looked like. A deliberate Week or
+ * Month anchor is left alone; only the two unanchored modes are moved to the day. */
+function normaliseOnEnable(path) {
+  if (path !== 'vwap.show') return;
+  const a = cfg('vwap.anchor');
+  if (a === 'Visible Range' || a === 'Full data') setV(S.settings, 'vwap.anchor', 'UTC+00');
+}
+
 const chromeApi = {
   get: (path) => cfg(path),
   toggle(path) {
-    setV(S.settings, path, !cfg(path));
+    const next = !cfg(path);
+    setV(S.settings, path, next);
+    if (next) normaliseOnEnable(path);
     saveSettings(S.settings);
     api.apply();
     paintChrome();
@@ -4866,7 +4883,9 @@ const keysApi = {
   openSettings: (g) => openAnySettings(g),
   action: (name) => api.action(name),
   toggle: (path) => {
-    setV(S.settings, path, !cfg(path));
+    const next = !cfg(path);
+    setV(S.settings, path, next);
+    if (next) normaliseOnEnable(path);
     saveSettings(S.settings);
     chrome();
     draw();

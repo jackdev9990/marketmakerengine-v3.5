@@ -185,13 +185,17 @@
   is the honest version and it still answers the only question being asked.
 -->
 <div class="boot" id="boot">
-  <div class="boot-inner">
-    <div class="boot-sym" id="bootSym"></div>
-    <div class="boot-row">
-      <span class="boot-ring"></span>
-      <span class="boot-label">Loading chart</span>
-      <span class="boot-secs" id="bootSecs">0.0s</span>
+  <!-- The SHAPE of the thing arriving, not a widget saying it is on its way. The bands are the
+       real chrome at its real size, so the first painted frame lands on top of them without a
+       single element moving; the hairline under the toolbar is the only thing in motion. -->
+  <div class="boot-skel" aria-hidden="true">
+    <div class="boot-top"><span class="boot-scan"></span></div>
+    <div class="boot-mid">
+      <div class="boot-rail"></div>
+      <div class="boot-plot"><div class="boot-sym" id="bootSym"></div></div>
+      <div class="boot-axis"></div>
     </div>
+    <div class="boot-time"></div>
   </div>
 </div>
 

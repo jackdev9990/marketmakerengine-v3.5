@@ -77,6 +77,11 @@
   /* Off-canvas until the Draw button asks for it, then an overlay panel with real targets.
      A 26px always-on gutter was unusable AND stole a tenth of a phone's width. */
   .rail { display: none; }
+  /* ...so the boot skeleton must not draw one either, or the layout it promises is a layout the
+     phone never lands on. Same reason its axis band narrows: the skeleton is only worth anything
+     if the first real frame arrives on exactly the geometry it drew. */
+  .boot-rail { display: none; }
+  .boot-axis { flex-basis: 60px; }
   body.show-rail .rail {
     display: flex;
     position: fixed;
