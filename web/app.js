@@ -986,6 +986,62 @@ function syncFeeds() {
   if (domKey() !== lastDomKey) { lastDomKey = domKey(); startDom(); }
   if (rektKey() !== lastRektKey) { lastRektKey = rektKey(); startRekt(); }
   if (domWinKey() !== lastDomWinKey) { lastDomWinKey = domWinKey(); syncDomWindow(); }
+  syncTpoMode();   // not a feed, but it rides the same "every settings door passes here" contract
+}
+
+/* TPO CHART mode: the reference's dedicated TPO view, as a preset over the one settings tree.
+ * Flipping it ON remembers how the chart is dressed and strips it to letters - candles None,
+ * clusters Void, cell text None, TPO on. Flipping it OFF puts the remembered dress back. The
+ * stash lives in localStorage so the OFF flip still restores after a reload; a stashed value
+ * that fails the field's own validation is simply not applied. */
+const TPO_STASH_KEY = 'orderflow.tpoMode.stash.v1';
+let lastTpoMode = null;
+
+function setValidated(path, value) {
+  const [g, k] = path.split('.');
+  const f = (S.settings[g] || { fields: {} }).fields[k];
+  if (!f) return;
+  if (f.kind === 'pick' && !f.options.includes(value)) return;
+  if (f.kind === 'bool' && typeof value !== 'boolean') return;
+  setV(S.settings, path, value);
+}
+
+function syncTpoMode() {
+  const on = !!cfg('tpo.chartMode');
+  if (lastTpoMode === null) {           // boot: the persisted settings already reflect the mode
+    lastTpoMode = on;
+    return;
+  }
+  if (on === lastTpoMode) return;
+  lastTpoMode = on;
+  if (on) {
+    try {
+      localStorage.setItem(TPO_STASH_KEY, JSON.stringify({
+        clusterMode: cfg('chart.clusterMode'),
+        candleMode: cfg('chart.candleMode'),
+        textMode: cfg('chart.textMode'),
+        tpoShow: cfg('tpo.show'),
+      }));
+    } catch { /* private mode: the OFF flip falls back to leaving things as they are */ }
+    setV(S.settings, 'tpo.show', true);
+    setValidated('chart.clusterMode', 'Void');
+    setValidated('chart.candleMode', 'None');
+    setValidated('chart.textMode', 'None');
+  } else {
+    let stash = null;
+    try {
+      stash = JSON.parse(localStorage.getItem(TPO_STASH_KEY) || 'null');
+    } catch { /* corrupt stash restores nothing */ }
+    if (stash && typeof stash === 'object') {
+      setValidated('chart.clusterMode', stash.clusterMode);
+      setValidated('chart.candleMode', stash.candleMode);
+      setValidated('chart.textMode', stash.textMode);
+      setValidated('tpo.show', !!stash.tpoShow);
+    }
+  }
+  saveSettings(S.settings);
+  chrome();
+  schedule();
 }
 
 /* The DOM & Tape window is a feed like the others: keyed on its toggle and the instrument, so a

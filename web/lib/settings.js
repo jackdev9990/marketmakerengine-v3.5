@@ -518,6 +518,10 @@ export function defaults() {
       title: 'TPO (Time price opportunity)',
       fields: {
         show: bool('Show TPO', false),
+        chartMode: bool('TPO Chart mode', false,
+          'The reference\'s dedicated TPO view: letters only. Turning this on remembers how the '
+          + 'chart is dressed, hides candles, clusters and cell text, and shows TPO; turning it '
+          + 'off puts everything back exactly as it was.'),
         periodMinutes: num('Period (minutes)', 30, 1, 1440, 1),
         splitBy: pick('Split by', 'Session', ['Session', 'UTC+00', 'Week', 'Month']),
         vaPerc: num('TPO VA %', 68, 1, 100, 1),

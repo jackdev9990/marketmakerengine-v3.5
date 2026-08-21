@@ -234,9 +234,24 @@ export const RAIL_MENUS = {
       { label: 'Exhaustion', path: 'ofa.showExhaustion' },
     ],
   },
+  /* The reference's quick-access menu, its items 1 and 7-16 - the ones that are booleans here.
+     The colour-scheme rows of its menu are one pick (tpoBlocks.colorMode) in the full window. */
   tpo: {
     settings: 'tpo',
-    items: [{ label: 'Show TPO', path: 'tpo.show' }],
+    items: [
+      { label: 'Show TPO', path: 'tpo.show' },
+      { label: 'TPO Chart mode', path: 'tpo.chartMode' },
+      { label: 'Show TPO Letters', path: 'tpoBlocks.showLetters' },
+      { label: 'Expand Blocks', path: 'tpoBlocks.expandBlocks' },
+      { label: 'Expand Letters', path: 'tpoBlocks.expandLetters' },
+      { label: 'Add cluster fading', path: 'tpoBlocks.clusterFading' },
+      { label: 'Initial balance', path: 'tpoIb.show' },
+      { label: 'Volume profile', path: 'tpoVp.show' },
+      { label: 'Sell Tail', path: 'tpoTails.sellTail' },
+      { label: 'Buy Tail', path: 'tpoTails.buyTail' },
+      { label: 'Single prints', path: 'tpoSingle.show' },
+      { label: 'POC ray', path: 'tpoPoc.timePocRay' },
+    ],
   },
   liqmap: {
     settings: 'liqmap',

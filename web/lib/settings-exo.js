@@ -944,6 +944,7 @@ export const EXO_PAGES = {
   tpo: [
     { id: 'tpoSettings', label: 'TPO Settings', rows: [
       { path: 'tpo.show', label: 'Enable TPO (Time Price Opportunity)' },
+      'tpo.chartMode',
       'tpoSet.ticksPerBarMult',
       'tpoSet.widthMultiplier',
       { path: 'tpo.periodMinutes', label: 'TPO period (minutes)' },
