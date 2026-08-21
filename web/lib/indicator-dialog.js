@@ -25,7 +25,13 @@ const el = (tag, cls, text) => {
   return n;
 };
 
-/** id -> window title and its tab pages. Rows are the same `group.key` paths used everywhere. */
+/** id -> window title and its tab pages. Rows are the same `group.key` paths used everywhere.
+ *
+ * PAGES CONTRACT (for anyone adding a multi-page indicator, DBars first): just add more entries
+ * to `tabs`. One entry renders flat - no chrome at all. Two or more render as a LEFT-NAV page
+ * list, the reference's own grammar for its per-indicator dialogs (DBars: Delta Bars / CVD Line
+ * / Delta Divergence / ... down the left edge), reusing the main settings window's nav classes
+ * so the two dialogs cannot drift apart visually. Nothing else to declare. */
 export const INDICATORS = {
   ma: {
     title: 'Moving Averages',
@@ -302,21 +308,29 @@ function paint(id, spec, api) {
 
   const root = el('div', 'set-root ind-root');
 
-  const tabs = el('div', 'set-tabs');
-  for (const t of spec.tabs) {
-    const b = el('button', 'set-tab' + (t.id === state[id] ? ' on' : ''), t.label);
-    b.addEventListener('click', () => {
-      state[id] = t.id;
-      paint(id, spec, api);
-    });
-    tabs.appendChild(b);
-  }
-
+  /* One page renders FLAT - a row of one tab is chrome with nothing to say. Two or more render
+     as the reference's left-nav page list, in the main settings window's own nav classes. */
+  const paged = spec.tabs.length > 1;
   const page = spec.tabs.find((t) => t.id === state[id]) || spec.tabs[0];
   const pane = el('div', 'set-pane');
   pane.appendChild(renderPage(page, S, commit, api, () => {}));
 
-  root.append(tabs, pane);
+  if (paged) {
+    const split = el('div', 'set-split ind-split');
+    const nav = el('nav', 'set-nav');
+    for (const t of spec.tabs) {
+      const b = el('button', 'set-navitem' + (t.id === page.id ? ' on' : ''), t.label);
+      b.addEventListener('click', () => {
+        state[id] = t.id;
+        paint(id, spec, api);
+      });
+      nav.appendChild(b);
+    }
+    split.append(nav, pane);
+    root.appendChild(split);
+  } else {
+    root.appendChild(pane);
+  }
 
   /* --- footer: Template, then OK, as the reference lays it out --- */
   const foot = el('div', 'set-foot');
@@ -372,5 +386,6 @@ function paint(id, spec, api) {
   ok.addEventListener('click', () => closeWindow(winId));
   foot.append(tpl, el('span', 'spacer'), ok);
 
-  openWindow({ id: winId, title: spec.title, body: root, foot, w: 640, h: 520 });
+  /* A page list needs the width it costs; a flat window keeps the compact frame. */
+  openWindow({ id: winId, title: spec.title, body: root, foot, w: paged ? 820 : 640, h: 520 });
 }

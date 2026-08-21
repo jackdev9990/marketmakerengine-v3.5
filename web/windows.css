@@ -161,6 +161,11 @@
   flex: 1 1 auto;
   min-height: 0;
 }
+/* Inside an indicator window the split IS the body: without its own height chain the nav and
+   pane collapse to content height and the page list stops reaching the foot. */
+.ind-root { display: flex; flex-direction: column; min-height: 0; height: 100%; }
+.ind-split { height: 100%; }
+.ind-split .set-pane { flex: 1 1 auto; min-width: 0; overflow: auto; }
 
 /* left nav tree */
 .set-nav {

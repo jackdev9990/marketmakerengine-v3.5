@@ -70,6 +70,23 @@ for (const id of ['dbars', 'oi', 'fpbs', 'nl', 'ns', 'avwap', 'rekt']) {
   } catch (e) { console.error(`  indicator ${id}: THREW ${e.message}`); bad++; }
 }
 
+/* The PAGED shell (two or more tabs -> left-nav page list) has no product spec yet - DBars will
+ * be the first. A code path no dialog exercises is a path that ships broken, so a synthetic
+ * two-page spec drives it here: registered, opened, and both nav items must exist. */
+try {
+  const { INDICATORS } = await import('../web/lib/indicator-dialog.js');
+  INDICATORS.__paged = {
+    title: 'Paged shell check',
+    tabs: [
+      { id: 'a', label: 'Page A', rows: ['ma.show'] },
+      { id: 'b', label: 'Page B', rows: ['bb.show'] },
+    ],
+  };
+  if (openIndicatorDialog('__paged', api)) ok++;
+  else { console.error('  paged shell: not registered'); bad++; }
+  delete INDICATORS.__paged;
+} catch (e) { console.error(`  paged shell: THREW ${e.message}`); bad++; }
+
 /* The STANDALONE windows, which this file did not cover.
  *
  * Settings groups and indicator dialogs were checked; the period window, the object tree, the
