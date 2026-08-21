@@ -68,6 +68,10 @@ interface RawAssetPosition {
     liquidationPx?: string | null;
     positionValue?: string;
     leverage?: { value?: number } | number;
+    entryPx?: string;
+    unrealizedPnl?: string;
+    returnOnEquity?: string;
+    marginUsed?: string;
   };
 }
 
@@ -117,6 +121,108 @@ export async function fetchPositions(address: string, dexes: string[] = []): Pro
     }
   }
   return all;
+}
+
+/* ---------------------------------------------------------------- wallet inspector */
+
+export interface AccountPosition {
+  coin: string;
+  szi: number;
+  entryPx: number;
+  positionValue: number;
+  unrealizedPnl: number;
+  returnOnEquity: number;
+  liquidationPx: number;   // NaN when fully margined - no level exists
+  leverage: number;
+  marginUsed: number;
+}
+
+export interface AccountView {
+  address: string;
+  accountValue: number;
+  totalMarginUsed: number;
+  totalNtlPos: number;
+  withdrawable: number;
+  positions: AccountPosition[];
+}
+
+/**
+ * One account, in full - the wallet-inspector read. Same clearinghouseState the map's sweep
+ * uses, but keeping the fields the sweep throws away: entry, unrealized PnL, margin, account
+ * value. Spans the main perps and every builder DEX given, like fetchPositions, and for the
+ * same reason: a HIP-3 stock position is invisible to an unscoped read.
+ */
+export async function fetchAccount(address: string, dexes: string[] = []): Promise<AccountView | null> {
+  interface RawCS {
+    marginSummary?: { accountValue?: string; totalMarginUsed?: string; totalNtlPos?: string };
+    withdrawable?: string;
+    assetPositions?: RawAssetPosition[];
+  }
+  const read = async (dex: string | null): Promise<RawCS | null> => {
+    const body: Record<string, unknown> = { type: 'clearinghouseState', user: address };
+    if (dex) body.dex = dex;
+    const res = await hlFetch(INFO_URL, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(10_000),
+    });
+    return res ? ((await res.json()) as RawCS) : null;
+  };
+
+  const main = await read(null);
+  if (!main) return null;
+
+  const positions: AccountPosition[] = [];
+  let accountValue = Number(main.marginSummary?.accountValue ?? NaN);
+  let totalMarginUsed = Number(main.marginSummary?.totalMarginUsed ?? NaN);
+  let totalNtlPos = Number(main.marginSummary?.totalNtlPos ?? NaN);
+  const collect = (cs: RawCS | null) => {
+    for (const ap of cs?.assetPositions ?? []) {
+      const p = ap?.position;
+      if (!p?.coin) continue;
+      const szi = Number(p.szi);
+      if (!Number.isFinite(szi) || szi === 0) continue;
+      const lev = typeof p.leverage === 'object' ? Number(p.leverage?.value) : Number(p.leverage);
+      positions.push({
+        coin: p.coin,
+        szi,
+        entryPx: Number(p.entryPx),
+        positionValue: Math.abs(Number(p.positionValue)),
+        unrealizedPnl: Number(p.unrealizedPnl),
+        returnOnEquity: Number(p.returnOnEquity),
+        /* null means fully margined - no level exists. Number(null) is 0, which would read as
+           "liquidates at zero"; NaN is the honest value and the client prints a dash. */
+        liquidationPx: p.liquidationPx == null ? NaN : Number(p.liquidationPx),
+        leverage: Number.isFinite(lev) ? lev : 0,
+        marginUsed: Number(p.marginUsed),
+      });
+    }
+  };
+  collect(main);
+  for (const dex of dexes) {
+    try {
+      const cs = await read(dex);
+      collect(cs);
+      /* Builder DEXs are separate clearinghouses with their own margin summaries: an account
+         whose whole book is HIP-3 stocks reads as $0 from the main summary alone. */
+      accountValue += Number(cs?.marginSummary?.accountValue ?? 0) || 0;
+      totalMarginUsed += Number(cs?.marginSummary?.totalMarginUsed ?? 0) || 0;
+      totalNtlPos += Number(cs?.marginSummary?.totalNtlPos ?? 0) || 0;
+    } catch {
+      /* a builder DEX hiccup must not cost the main view */
+    }
+  }
+  positions.sort((a, b) => b.positionValue - a.positionValue);
+
+  return {
+    address,
+    accountValue,
+    totalMarginUsed,
+    totalNtlPos,
+    withdrawable: Number(main.withdrawable ?? NaN),
+    positions,
+  };
 }
 
 /** Merge one DEX's { coin -> markPx } into `marks`. */

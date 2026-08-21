@@ -25,6 +25,10 @@ import { backfillRange, VENUES } from '../backfill/run.js';
 import { bigTradesForDay, CACHE_FLOOR_USD } from './bigtrades.js';
 import { handleFeedback } from './feedback.js';
 import { startLiqmap, liqmapCoins, liqmapFor, liqmapStatus } from '../liqmap/worker.js';
+import { fetchAccount, type AccountView } from '../liqmap/hl.js';
+
+/* wallet-inspector reads, cached briefly per address */
+const hlAccountCache = new Map<string, { at: number; view: AccountView }>();
 import { readDay, archivedDays, archivedCoins } from '../liqmap/archive.js';
 import { cvdSeedBefore, warmCvdIndex } from '../store/cvdIndex.js';
 import { scheduleCatchUp } from '../backfill/catchup.js';
@@ -261,6 +265,33 @@ const server = createServer((req, res) => {
        hash is not available here, and a restart is the event that matters anyway. */
     if (url.pathname === '/api/version') {
       return void json(200, { boot: BOOT_ID });
+    }
+
+    /* The wallet inspector: one Hyperliquid account in full. Ten-second cache per address keeps
+       repeated clicks cheap and the public API polite; the address is validated to the one shape
+       it can have before anything leaves this process. */
+    if (url.pathname === '/api/hl/account') {
+      const address = (url.searchParams.get('address') ?? '').toLowerCase();
+      if (!/^0x[0-9a-f]{40}$/.test(address)) {
+        return void json(400, { error: 'address must be 0x + 40 hex characters' });
+      }
+      const hit = hlAccountCache.get(address);
+      if (hit && Date.now() - hit.at < 10_000) return void json(200, hit.view);
+      return void (async () => {
+        try {
+          const view = await fetchAccount(address, String(process.env.LIQMAP_DEXES ?? 'xyz').split(',').filter(Boolean));
+          if (!view) return json(502, { error: 'Hyperliquid did not answer' });
+          hlAccountCache.set(address, { at: Date.now(), view });
+          /* the cache is per-click, not a registry: keep it from growing unbounded */
+          if (hlAccountCache.size > 500) {
+            const oldest = [...hlAccountCache.entries()].sort((a, b) => a[1].at - b[1].at)[0];
+            if (oldest) hlAccountCache.delete(oldest[0]);
+          }
+          return json(200, view);
+        } catch (e) {
+          return json(502, { error: String((e as Error).message ?? e) });
+        }
+      })();
     }
 
     /* Support tickets from the in-app "Send feedback" window. Handled in its own module; it is the

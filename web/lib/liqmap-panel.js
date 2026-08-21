@@ -13,6 +13,7 @@
 
 import { openWindow } from './window.js';
 import { summary, currentError, positionsAt, markPrice } from './liqmap.js';
+import { openWallet } from './wallet-window.js';
 
 const WIN_ID = 'liqmap-panel';
 
@@ -91,13 +92,13 @@ export function openLiqLevel(bucket) {
   }
   for (const r of rows) {
     const row = el('div', 'lm-row');
-    /* A real anchor: whose wall it is IS the question, and the public trackers answer it. */
-    const a = el('a', 'lm-addr');
+    /* Whose wall it is IS the question - and OUR tracker answers it now. The public trackers
+       are links inside the wallet window, not the destination. */
+    const a = el('button', 'lm-addr');
+    a.type = 'button';
     a.textContent = `${r.address.slice(0, 6)}…${r.address.slice(-4)}`;
-    a.href = `https://hypurrscan.io/address/${r.address}`;
-    a.target = '_blank';
-    a.rel = 'noopener noreferrer';
-    a.title = 'Open in Hypurrscan';
+    a.title = 'Open wallet inspector';
+    a.addEventListener('click', () => openWallet(r.address));
     row.appendChild(a);
     row.appendChild(el('span', `lm-side ${r.side}`, `${r.side} ${r.leverage ? r.leverage + 'x' : ''}`));
     if (mark) {
