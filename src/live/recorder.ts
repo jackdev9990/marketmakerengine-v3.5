@@ -16,6 +16,7 @@ import { join } from 'node:path';
 import { startRecording } from './bybitLive.js';
 import { flushJournal, sweepJournal, journalDir } from './tapeJournal.js';
 import { parseTapeCsv, importTrades } from '../ingest/importTape.js';
+import { startIntegrity } from './integrity.js';
 
 const IMPORT_EVERY_MS = 15 * 60_000;
 const VENUE = 'bybit'; // the one venue with a live feed today; extend the list as feeds land
@@ -92,6 +93,8 @@ export function startRecorder(): void {
   }
   for (const s of symbols) startRecording(s);
   console.log(`[recorder] recording ${symbols.join(', ')}`);
+  /* The hourly truth check rides the recorder: same symbols, same lifetime. */
+  startIntegrity(recordedSymbols);
 
   const run = () => {
     runJournalImport().catch((e) => console.warn(`[recorder] import failed: ${(e as Error).message}`));

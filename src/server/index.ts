@@ -16,6 +16,7 @@ import { rollup, canRollup, applyCvd } from '../aggregate/rollup.js';
 import { buildBars, suggestParam, type BarType } from '../aggregate/bartypes.js';
 import { subscribe, subscribeTape, liveStatus } from '../live/bybitLive.js';
 import { startRecorder, foldTodaySync } from '../live/recorder.js';
+import { integrityStatus } from '../live/integrity.js';
 import { journalDir } from '../live/tapeJournal.js';
 import { parseTapeCsv } from '../ingest/importTape.js';
 import { FootprintAccumulator } from '../aggregate/accumulator.js';
@@ -554,6 +555,8 @@ const server = createServer((req, res) => {
         tapeSockets: tape.sockets,
         books: book.books,
         bookSockets: book.sockets,
+        /* journal-vs-venue, last completed hour: 1.0 is truth, anything else is a page */
+        integrity: integrityStatus(),
         ...rektStatus(),
       });
     }
