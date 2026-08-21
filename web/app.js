@@ -289,6 +289,15 @@ function paintTabs() {
     onDragOut(i, e) {
       const t = TABS.tabs[i];
       if (t.fresh) { e.preventDefault(); return; } // an undecided tab has nothing to carry
+      /* A compact chip as the drag image. The default ghost snapshots whatever the browser
+         decides - reported as "it clones the chart and glitches at the top". A labelled chip
+         the size of the tab says what is being carried and nothing else. */
+      const ghost = document.createElement('div');
+      ghost.className = 'tab-ghost';
+      ghost.textContent = `${t.timeframe || ''} ${t.symbol || ''}`.trim() || 'tab';
+      document.body.appendChild(ghost);
+      e.dataTransfer.setDragImage(ghost, 12, 14);
+      setTimeout(() => ghost.remove(), 0);
       e.dataTransfer.setData('application/x-lc-tab', JSON.stringify({
         panel: PANEL,
         index: i,
@@ -1827,8 +1836,12 @@ function navAction(id) {
   if (id === 'rSpeed') return api.action('replaySpeed');
   if (id === 'rExit') return api.action('replayExit');
   if (id === 'reset') { S.autofit = true; S.vp.manualScale = false; loadBars(); return; }
-  if (id === 'auto') { S.vp.manualScale = false; }
-  else if (id === 'lock') { setRight(null, 'nav-lock'); }
+  /* Both latches are TOGGLES. 'lock' could only latch - pressing it again re-latched, so once
+     on it could never be turned off, and from history it "took me to the right side" with no
+     way back: the two halves of the report. Unlatching pins the right edge exactly where it
+     is, so nothing moves; only the following stops. */
+  if (id === 'auto') { S.vp.manualScale = !S.vp.manualScale; }
+  else if (id === 'lock') { setRight(S.vp.right == null ? S.bars.length - 1 : null, 'nav-lock'); }
   else if (id === 'mode') {
     /* The [C] cycle: both axis -> time axis -> pan, and back around. The tooltip re-renders with
        the strip, so the next hover states what the wheel now does. */
@@ -2193,48 +2206,51 @@ function draw() {
       .replace(/(^|[\s-])(\w)/g, (m, a, c) => a + c.toUpperCase())
       .replace(/-/g, ' ');
 
-    /* THE REFERENCE'S OWN WATERMARK, drawn the way it stays sharp.
+    /* THE REFERENCE'S WATERMARK, PORTED - layout first, then the face.
      *
-     * Three things decide whether huge faint type reads as crisp or as a smudge, and this had
-     * two of them wrong:
+     * What makes it read as Exocharts is not the letterforms, it is the ARRANGEMENT, and this had
+     * it wrong: both lines were centred on the same axis. In the reference the venue hangs off the
+     * RIGHT EDGE of the symbol - "Bybit" ends where the D of BTCUSD ends - and it sits close under
+     * it, roughly a tenth of the symbol's size away rather than a fifth. Centring the second line
+     * is what made ours read as a generic title block.
      *
-     * 1. DEVICE pixels, not CSS pixels. The frame runs under a dpr transform, so rounding a
-     *    coordinate to a whole CSS pixel still lands mid-pixel at 125% or 150% Windows scaling -
-     *    which is exactly the half-pixel blur that shows up worst on big glyphs. Positions AND
-     *    font sizes are snapped so they map to whole device pixels.
-     * 2. Alpha baked into the fill, not globalAlpha. Compositing a finished glyph at 6% crushes
-     *    its anti-aliased edge; painting in a 6% ink keeps the coverage the rasteriser computed.
-     * 3. A measured baseline. textBaseline 'middle' puts the line wherever the font's own metrics
-     *    fall, which is a fractional offset that differs per face; the cap height is measured and
-     *    the two-line block centred on it.
+     * The face is Segoe UI first. The rest of this product deliberately does NOT wear the
+     * operating system's typography - that was most of what "cheap" looked like - but this one
+     * element is a 1:1 port of a Windows desktop application's mark, and on the machine it is
+     * being compared against, Segoe UI is literally the face it is being compared to. Inter
+     * carries it everywhere else.
      *
-     * The face is TradingView's UI stack verbatim - system UI first, Trebuchet where that is what
-     * the platform means. The chart font setting governs the DATA; the watermark is pinned to the
-     * reference's typography, because looking like that chart is its whole job. */
-    const WM_FONT = '-apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, Ubuntu, sans-serif';
+     * Sharpness, unchanged and still load-bearing: positions and sizes land on whole DEVICE
+     * pixels (rounding to CSS pixels still lands mid-pixel at 125% or 150% Windows scaling), the
+     * alpha is baked into the fill rather than composited over a finished glyph, and the baseline
+     * comes from the measured cap height rather than from textBaseline 'middle', which falls
+     * wherever a given face's metrics put it. */
+    const WM_FONT = '"Segoe UI", "Segoe UI Variable Text", Inter, system-ui, -apple-system, sans-serif';
     const dpr = Math.min(2, devicePixelRatio || 1);
     const snap = (v) => Math.round(v * dpr) / dpr;
 
     const size = snap(Math.max(12, Math.min(cfg('chart.watermarkSize'), L.price.h * 0.4)));
-    const sub = snap(Math.max(11, size * 0.42));
+    const sub = snap(Math.max(11, size * 0.4));
     const ink = withAlpha(PALETTE.ink, (cfg('chart.watermarkOpacity') || 7) / 100);
 
     ctx.save();
-    ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
     ctx.fillStyle = ink;
 
     ctx.font = `400 ${size}px ${WM_FONT}`;
     const m1 = ctx.measureText(line1);
     const cap = m1.actualBoundingBoxAscent || size * 0.72;
-    const gap = snap(size * 0.2);
+    const gap = snap(size * 0.1);
     /* The BLOCK is centred, not the first line: with the venue underneath, centring line one
        leaves the pair sitting low. */
     const top = L.price.h / 2 - (cap + gap + sub) / 2;
     const cx = snap(cplW + barsW / 2);
+    ctx.textAlign = 'center';
     ctx.fillText(line1, cx, snap(top + cap));
+    /* Right edge of the symbol, which is where the reference hangs the venue. */
     ctx.font = `400 ${sub}px ${WM_FONT}`;
-    ctx.fillText(venue, cx, snap(top + cap + gap + sub));
+    ctx.textAlign = 'right';
+    ctx.fillText(venue, snap(cx + m1.width / 2), snap(top + cap + gap + sub));
     ctx.restore();
   }
 
@@ -3749,7 +3765,7 @@ function renderNavStrip() {
     const b = document.createElement('button');
     b.className = 'navbtn' + (navActive(n.id) ? ' on' : '');
     b.type = 'button';
-    b.appendChild(lucide(ICON[n.id] || 'cross', 16));
+    b.appendChild(lucide(ICON[n.id] || 'cross', 14));
     attachTip(b, n.id === 'mode' ? wheelModeTitle() : n.title.replace(/\s*\([^)]*\)$/, ''), n.key || '');
     b.addEventListener('click', () => navAction(n.id));
     host.appendChild(b);
