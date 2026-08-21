@@ -89,7 +89,7 @@ export const TIMEFRAMES = [
 try {
   if (typeof localStorage !== 'undefined') {
     const c = JSON.parse(localStorage.getItem('orderflow.period.custom.v1') || 'null');
-    for (const [unit, mins] of [['m', 1], ['h', 60]]) {
+    for (const [unit, mins] of [['s', 1 / 60], ['m', 1], ['h', 60]]) {
       for (const n of (c && c.period && c.period[unit]) || []) {
         const label = `${n}${unit}`;
         if (Number.isFinite(n) && n > 0 && !TIMEFRAMES.some((t) => t.label === label)) {

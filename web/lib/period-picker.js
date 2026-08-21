@@ -53,7 +53,8 @@ const LOOKBACK = [
    `bar` rows are the non-time types the builder implements; `off` rows say why they are not. */
 const TYPES = [
   { id: 'Milliseconds', off: 'The stored grid is a 1-minute base: nothing finer exists to roll up from.' },
-  { id: 'Seconds', off: 'The stored grid is a 1-minute base: nothing finer exists to roll up from.' },
+  { id: 'Seconds', unit: 's', periods: [1, 5, 15, 30],
+    note: 'Folded from the raw-trade journal, so seconds reach only as far back as the recording - the archive grids start at 1m.' },
   { id: 'Minutes', unit: 'm', periods: [1, 2, 3, 5, 7, 10, 15, 30, 45, 60, 90] },
   { id: 'Hours', unit: 'h', periods: [1, 2, 3, 4, 6, 8, 12] },
   { id: 'Session', off: 'One bar per session is not built yet.' },
@@ -72,11 +73,11 @@ const TYPES = [
   { id: 'Ticks', bar: 'Tick', presets: [200, 500, 1000, 2500, 5000, 10000], note: 'Close after the threshold number of trades, regardless of their size.' },
 ];
 
-const MINUTES = { m: 1, h: 60, d: 1440, w: 10080 };
+const MINUTES = { s: 1 / 60, m: 1, h: 60, d: 1440, w: 10080 };
 
-/* Which type row owns a given timeframe label: 15m -> Minutes, 4h -> Hours, 1d -> Day. */
+/* Which type row owns a given timeframe label: 5s -> Seconds, 15m -> Minutes, 1d -> Day. */
 function unitOfTimeframe(label) {
-  const m = /^(\d+)([mhdw])$/.exec(label || '');
+  const m = /^(\d+)([smhdw])$/.exec(label || '');
   return m ? m[2] : 'm';
 }
 const tfLabel = (n, unit) => `${n}${unit}`;
