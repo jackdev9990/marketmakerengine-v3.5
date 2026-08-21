@@ -26,7 +26,6 @@
 .keys-or { font-style: normal; color: var(--ink-faint); font-size: var(--t-xs); margin: 0 2px; }
 .keys-todo { font-size: var(--t-xs); color: var(--ink-faint); }
 .keys-unbound .keys-label { color: var(--ink-faint); }
-.keys-foot { margin-top: 12px; color: var(--ink-faint); font-size: var(--t-xs); }
 kbd {
   font: var(--t-xs) var(--mono);
   color: var(--ink);

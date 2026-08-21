@@ -813,13 +813,13 @@ kbd {
 
 /* ---------------------------------------------- keyboard reference card */
 
-.keys-root { padding: 16px 18px 10px; }
+.keys-root { padding: 18px 20px 12px; }
 
 /* Columns rather than one long list: the point of a reference card is that it is taken in at a
    glance. CSS columns balance the groups without the layout having to know how many there are. */
 .keys-cols {
   column-count: 3;
-  column-gap: 16px;
+  column-gap: 18px;
 }
 @media (max-width: 780px) { .keys-cols { column-count: 2; } }
 @media (max-width: 520px) { .keys-cols { column-count: 1; } }
@@ -828,34 +828,33 @@ kbd {
   break-inside: avoid;
   display: inline-block;
   width: 100%;
-  margin: 0 0 14px;
-  padding: 11px 12px 9px;
+  margin: 0 0 18px;
+  padding: 14px 16px 11px;
   background: var(--panel-2);
   border: 1px solid var(--line);
-  border-radius: var(--r);
+  border-radius: 8px;
 }
 .keys-group h3 {
-  margin: 0 0 9px;
-  color: var(--ink-faint);
-  font-size: var(--t-xs);
-  font-weight: 500;
-  
+  margin: 0 0 11px;
+  color: var(--ink-dim);
+  font-size: 11px;
+  font-weight: 600;
 }
 
 .keys-row {
   display: flex;
-  align-items: baseline;
-  gap: 10px;
-  padding: 3px 0;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 0;
 }
 .keys-combo {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   flex: 0 0 auto;
-  min-width: 96px;
+  min-width: 118px;
 }
-.keys-label { color: var(--ink-dim); font-size: var(--t-sm); line-height: 1.35; }
+.keys-label { color: var(--ink-dim); font-size: 13px; line-height: 1.4; }
 .keys-or { color: var(--ink-faint); font-size: var(--t-xs); font-style: normal; margin: 0 2px; }
 
 /* A shortcut with no handler is greyed and labelled rather than listed as though it worked. A
@@ -868,23 +867,20 @@ kbd {
   white-space: nowrap;
 }
 
-.keys-foot {
-  padding: 6px 2px 2px;
-  color: var(--ink-faint);
-  font-size: var(--t-xs);
-}
-
-/* A key chip, not a button: it tells you what to press, it does not offer to be pressed. */
+/* A keycap wears the SAME face as the product's pressable buttons - body, lit rim, thick bottom
+   edge - because a picture of a key drawn in someone else's physics is exactly what reads as
+   pasted-in. It tells you what to press; it does not offer to be pressed, so no hover, no travel. */
 kbd {
   display: inline-block;
-  min-width: 20px;
-  padding: 2px 6px;
-  background: var(--panel-3);
-  border: 1px solid #2f2f36;
-  border-bottom-width: 2px;
-  border-radius: 3px;
+  min-width: 24px;
+  padding: 3px 7px;
+  background: linear-gradient(180deg, var(--btn-top), var(--btn-bot));
+  border: 1px solid var(--btn-edge);
+  border-bottom-color: var(--btn-edge-bot);
+  border-radius: 4px;
+  box-shadow: inset 0 1px 0 var(--btn-hi);
   color: var(--ink);
-  font: var(--t-xs) var(--mono);
+  font: 600 12px var(--mono);
   text-align: center;
 }
 

@@ -119,7 +119,6 @@ export function shortcutsCard() {
     cols.appendChild(box);
   }
   root.appendChild(cols);
-  root.appendChild(el('div', 'keys-foot', 'Press Esc to close'));
   return root;
 }
 
@@ -179,12 +178,14 @@ export function openShortcuts() {
   ok.addEventListener('click', () => closeWindow('shortcuts'));
   foot.append(hint, spacer, ok);
 
+  /* Sized so the whole card is TAKEN IN, not scrolled: a reference card you scroll is a page,
+     and the reference's own card holds one screen. */
   openWindow({
     id: 'shortcuts',
     title: 'Keyboard Shortcuts',
     body: shortcutsCard(),
     foot,
-    w: 940,
-    h: 620,
+    w: 1180,
+    h: 900,
   });
 }
