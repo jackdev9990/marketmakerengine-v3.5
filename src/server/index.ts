@@ -757,6 +757,53 @@ const server = createServer((req, res) => {
       return json(200, { symbol, from, to, count: out.length, rekt: out });
     }
 
+    /* THE FLOW'S SCROLLBACK.
+     *
+     * The live stream answers "what is happening"; a feed also has to answer "what did I miss",
+     * which is the whole reason the channels people watch are scrollable. Everything here was
+     * recorded by this install from the moment it started listening - the venue publishes no
+     * liquidation archive, so what we kept is the only history that exists - and it is read
+     * across every symbol the recorder has ever opened a room for, merged in time order.
+     *
+     * `before` walks further back one page at a time, so scrolling up costs one request per page
+     * rather than shipping a day of cascades to a viewer who only wanted the last hour. */
+    if (url.pathname === '/api/flows/history') {
+      const days = Math.max(1, Math.min(7, Number(url.searchParams.get('days') ?? 2)));
+      const min = Math.max(0, Number(url.searchParams.get('min') ?? 0));
+      const limit = Math.max(10, Math.min(500, Number(url.searchParams.get('limit') ?? 200)));
+      const before = Number(url.searchParams.get('before') ?? 0) || Infinity;
+      const root = join('data', 'rekt', 'bybit');
+      let symbols: string[] = [];
+      try {
+        symbols = readdirSync(root);
+      } catch {
+        return json(200, { rekt: [], symbols: [], oldest: null });
+      }
+      const today = new Date();
+      const dates: string[] = [];
+      for (let i = 0; i < days; i++) {
+        dates.push(new Date(today.getTime() - i * 86_400_000).toISOString().slice(0, 10));
+      }
+      const out: Array<Record<string, unknown>> = [];
+      for (const symbol of symbols) {
+        for (const d of dates) {
+          for (const r of rektHistory(symbol, d)) {
+            if (r.usd < min || r.ts >= before) continue;
+            out.push({ ...r, symbol });
+          }
+        }
+      }
+      out.sort((x, y) => (x.ts as number) - (y.ts as number));
+      const page = out.slice(-limit);
+      return json(200, {
+        rekt: page,
+        symbols,
+        /* What the caller needs to ask for the NEXT page up, and how far back anything exists. */
+        oldest: page.length ? page[0]!.ts : null,
+        more: out.length > page.length,
+      });
+    }
+
     /* The Hyperliquid liquidation map.
      *
      * Served from the in-process cache the poller fills. It is a CACHE, so a miss is normal on a
@@ -1302,7 +1349,12 @@ scheduleCatchUp();
 /* Start recording liquidations the moment the server does, not the moment a browser opens one.
    This is the only copy of this data that will ever exist - Bybit sells no archive of it - so
    every minute the process is up and not listening is a minute permanently missing. */
-recordRekt((process.env.REKT_SYMBOLS ?? 'BTCUSD,BTCUSDT').split(',').map((s) => s.trim()).filter(Boolean));
+/* The whole flow set, not just BTC. The feed reads history back, and history only exists for
+   symbols something was listening to - so recording two of them meant scrolling back through a
+   feed that claimed to cover the market and showed Bitcoin. Liquidations are sparse enough that
+   thirty-four topics cost almost nothing to hold open, and the cost of NOT holding them is a
+   hole nobody can backfill. */
+recordRekt((process.env.REKT_SYMBOLS ?? FLOW_SYMBOLS.join(',')).split(',').map((s) => s.trim()).filter(Boolean));
 
 /* Close today's hole with our OWN recorder. This replaced the APEP-box sync: that box is being
    retired, and a recording pipeline that depends on someone else's machine staying reachable is a

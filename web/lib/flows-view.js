@@ -1,27 +1,51 @@
 /* FLOWS: the liquidation feed, as its own view.
  *
  * A chart answers "what is this instrument doing". This answers the other question a desk keeps a
- * second screen for: what is getting FORCED out, anywhere, right now. It is the shape of the
- * Telegram flow channels people already watch - one line per print, newest on top, the coin named
- * and the notional and the price it happened at - which is a format that survives being read out
- * of the corner of the eye while you are working on something else. That is the whole design
- * brief: nothing here is allowed to need a second look.
+ * second screen for: what is getting FORCED out, anywhere, right now.
  *
- * It replaces the page rather than floating over it, the same as the Web directory, so a panel
- * can BE the feed - split the window and you have a chart beside a live flow, which is the layout
- * this exists for.
+ * It is built as a CHAT LOG, not a table, because that is the thing people already read this data
+ * in and the reading habit is the product. Newest at the BOTTOM, older above, scroll up to walk
+ * backwards through the day - and the scroll sticks to the bottom while you are at the bottom, so
+ * a feed you are watching never scrolls itself out from under you, and a feed you have scrolled
+ * back into holds still while prints keep arriving behind your back. Days are separated the way a
+ * chat separates them. The only departure from the channels is that a big print gets weight and a
+ * tint rather than a row of fire emoji: a glyph in a column of figures is the single thing that
+ * would make a professional tool read as a chat window.
+ *
+ * SCROLLBACK IS REAL. Reaching the top pulls the next page out of the recorded archive
+ * (/api/flows/history), so the history goes back as far as the recorder has been running rather
+ * than as far as this tab has been open.
+ *
+ * It replaces the page rather than floating over it, the same as the Web directory, so a panel can
+ * BE the feed - split the window and you have a chart beside a live flow, which is the layout this
+ * exists for.
  *
  * The data is Bybit's `allLiquidation` stream across many symbols at once (/api/flows). One line
  * about what is NOT here, because it is the obvious question: Hyperliquid publishes no public
- * liquidation feed - its trades carry no liquidation flag and there is no such subscription - so
- * a row here is a real Bybit print rather than an inference dressed as one.
+ * liquidation feed - its trades carry no liquidation flag and there is no such subscription - so a
+ * row here is a real Bybit print rather than an inference dressed as one.
  */
 
 import { lucide } from './icons.js';
 
-const KEEP = 300;
-const MIN_KEY = 'orderflow.flows.min.v1';
-const MIN_STEPS = [0, 10_000, 50_000, 100_000, 500_000];
+/* Deep enough that a full day of majors fits without paging twice, bounded so a tab left open
+   overnight does not grow without limit. Trimming only ever happens at the OLD end, and only
+   while the reader is at the bottom - see add(). */
+const KEEP = 4000;
+const PAGE = 250;
+const HISTORY_DAYS = 7;
+
+const MIN_KEY = 'orderflow.flows.min.v2';
+const COINS_KEY = 'orderflow.flows.coins.v1';
+
+/* $50K is the floor because it is the floor the channel this copies uses: across fifty-eight
+   consecutive prints from Hyperdash's flow, nothing under fifty thousand dollars was published,
+   and the weight tiers below sit where that sample's own breaks fall. */
+const DEFAULT_MIN = 50_000;
+const MIN_STEPS = [0, 10_000, 25_000, 50_000, 100_000, 250_000, 1_000_000];
+const TIER_1 = 100_000;
+const TIER_2 = 150_000;
+const TIER_3 = 250_000;
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -55,30 +79,72 @@ const hhmm = (ts) => {
   return `${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;
 };
 
+const dayOf = (ts) => new Date(ts).toISOString().slice(0, 10);
+
+/** "Today", "Yesterday", then the date - a chat's own way of saying when. */
+const dayLabel = (day) => {
+  const today = dayOf(Date.now());
+  if (day === today) return 'Today';
+  if (day === dayOf(Date.now() - 86_400_000)) return 'Yesterday';
+  const d = new Date(`${day}T00:00:00Z`);
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+};
+
 /** Strip the quote so the row says ZEC, not ZECUSDT - the coin is the subject of the sentence. */
 const coinOf = (symbol) => String(symbol || '').replace(/(USDT|USDC|USD|PERP)$/, '') || symbol;
+
+/* Bybit lists BTC twice - BTCUSDT is the linear perp, BTCUSD the coin-margined inverse - and both
+ * strip to "BTC", so a plain coin label printed two identical buttons side by side in the filter
+ * and two identical names in the feed. Where a coin collapses from more than one symbol the quote
+ * is named; where it does not, it stays the bare coin, because "BTC USDT" everywhere would be
+ * noise for the sake of two rows. */
+const labelsFor = (symbols) => {
+  const byCoin = new Map();
+  for (const sym of symbols) {
+    const c = coinOf(sym);
+    if (!byCoin.has(c)) byCoin.set(c, []);
+    byCoin.get(c).push(sym);
+  }
+  const out = new Map();
+  for (const [coin, syms] of byCoin) {
+    for (const sym of syms) {
+      out.set(sym, syms.length > 1 ? `${coin} ${sym.slice(coin.length) || 'PERP'}` : coin);
+    }
+  }
+  return out;
+};
 
 /* A print has no id of its own, so it is keyed on the four things that make it that print. Two
    liquidations of the same size at the same price in the same millisecond on the same side are
    indistinguishable in the feed anyway - and the alternative is what this fixes: the server seeds
    a joiner from the recorded buffer AND each room replays its own buffer to a new listener, so
-   every row arrived twice. Deduping at the door is robust to both, and to a reconnect replaying
-   the overlap again. */
+   every row arrived twice. Deduping at the door is robust to both, to a reconnect replaying the
+   overlap, and to a history page overlapping what is already on screen. */
 const keyOf = (p) => `${p.ts}|${p.symbol}|${p.price}|${p.side}|${p.size}`;
 
-let state = null;   // { host, rows, seen, list, src, min }
+let state = null;
 
 export function closeFlows() {
   if (!state) return;
   state.src?.close();
+  document.removeEventListener('pointerdown', state.onDoc, true);
   state = null;
 }
 
 const loadMin = () => {
   try {
-    const v = Number(localStorage.getItem(MIN_KEY));
-    return MIN_STEPS.includes(v) ? v : 0;
-  } catch { return 0; }
+    const raw = localStorage.getItem(MIN_KEY);
+    if (raw == null) return DEFAULT_MIN;
+    const v = Number(raw);
+    return MIN_STEPS.includes(v) ? v : DEFAULT_MIN;
+  } catch { return DEFAULT_MIN; }
+};
+
+const loadCoins = () => {
+  try {
+    const raw = JSON.parse(localStorage.getItem(COINS_KEY) || '[]');
+    return new Set(Array.isArray(raw) ? raw : []);
+  } catch { return new Set(); }
 };
 
 /**
@@ -90,7 +156,7 @@ export function renderFlows(host, handlers = {}) {
   closeFlows();
   const root = el('div', 'fl-root');
 
-  /* ---- head: what this is, what it is watching, and the one filter that matters ---- */
+  /* ---- head ---- */
   const head = el('div', 'fl-head');
   if (handlers.onBack) {
     const back = el('button', 'newtab-back');
@@ -106,51 +172,159 @@ export function renderFlows(host, handlers = {}) {
   title.appendChild(status);
   head.appendChild(title);
 
-  /* The minimum is a stepper over a fixed ladder rather than a free number: a feed you have to
-     type into is a feed you stop tuning, and these five rungs are the ones that change what the
-     column is FOR - everything, real, big, cascade. */
-  const filter = el('div', 'fl-filter');
-  filter.appendChild(el('span', 'fl-flabel', 'Min'));
-  const minBtn = el('button', 'ctl fl-min');
-  minBtn.type = 'button';
-  filter.appendChild(minBtn);
-  head.appendChild(filter);
+  /* The filter is one button that opens one panel, top right. Two controls live in it - how big,
+     and which coins - because those are the two questions a reader of this feed actually has, and
+     a third would turn a feed into a query builder. */
+  const filterWrap = el('div', 'fl-filter');
+  const filterBtn = el('button', 'ctl fl-fbtn');
+  filterBtn.type = 'button';
+  filterBtn.appendChild(lucide('sliders', 13));
+  const filterLabel = el('span', 'fl-fbtn-label');
+  filterBtn.appendChild(filterLabel);
+  filterWrap.appendChild(filterBtn);
+  const panel = el('div', 'fl-panel');
+  panel.hidden = true;
+  filterWrap.appendChild(panel);
+  head.appendChild(filterWrap);
   root.appendChild(head);
 
-  const list = el('div', 'fl-list');
-  root.appendChild(list);
+  /* ---- list ---- */
+  const scroller = el('div', 'fl-list');
+  const stack = el('div', 'fl-stack');
+  const older = el('div', 'fl-older', '');
+  stack.appendChild(older);
+  scroller.appendChild(stack);
+  root.appendChild(scroller);
+
   const empty = el('div', 'fl-empty', 'Waiting for the next liquidation.');
-  list.appendChild(empty);
+  stack.appendChild(empty);
+
+  /* The pill only exists while you are scrolled away from now. It is how a chat tells you the
+     conversation moved on without yanking your view to it. */
+  const jump = el('button', 'fl-jump');
+  jump.type = 'button';
+  jump.hidden = true;
+  jump.appendChild(lucide('chevronDown', 13));
+  const jumpLabel = el('span', null, 'Latest');
+  jump.appendChild(jumpLabel);
+  root.appendChild(jump);
 
   host.appendChild(root);
 
-  state = { host, rows: [], seen: new Set(), list, src: null, min: loadMin(), empty };
-
-  const paintMin = () => {
-    minBtn.textContent = state.min ? money(state.min) : 'Any';
+  state = {
+    host, rows: [], seen: new Set(), scroller, stack, empty, src: null,
+    min: loadMin(), coins: loadCoins(), symbols: [], labels: new Map(), unseen: 0,
+    stuck: true, loading: false, exhausted: false, oldest: null, onDoc: null,
   };
-  minBtn.addEventListener('click', () => {
-    const i = MIN_STEPS.indexOf(state.min);
-    state.min = MIN_STEPS[(i + 1) % MIN_STEPS.length];
-    try { localStorage.setItem(MIN_KEY, String(state.min)); } catch { /* session only */ }
-    paintMin();
-    repaint();
+
+  /* ---- filter panel ---- */
+  const minRow = el('div', 'fl-prow');
+  minRow.appendChild(el('div', 'fl-plabel', 'Minimum size'));
+  const minSteps = el('div', 'fl-steps');
+  minRow.appendChild(minSteps);
+  panel.appendChild(minRow);
+
+  const coinRow = el('div', 'fl-prow');
+  const coinHead = el('div', 'fl-phead');
+  coinHead.appendChild(el('div', 'fl-plabel', 'Markets'));
+  const coinAll = el('button', 'fl-plink');
+  coinAll.type = 'button';
+  coinAll.textContent = 'All';
+  coinHead.appendChild(coinAll);
+  coinRow.appendChild(coinHead);
+  const coinWrap = el('div', 'fl-coins');
+  coinRow.appendChild(coinWrap);
+  panel.appendChild(coinRow);
+  /* Said plainly rather than left to be discovered: everything in this feed is a Bybit perp,
+     because it is the venue that publishes forced closes at all. */
+  panel.appendChild(el('div', 'fl-pnote', 'Bybit perpetuals. Hyperliquid publishes no liquidation feed.'));
+
+  const nameOf = (sym) => state.labels.get(sym) || coinOf(sym);
+
+  const paintFilterBtn = () => {
+    const n = state.coins.size;
+    const parts = [state.min ? money(state.min) : 'Any'];
+    if (n) parts.push(n === 1 ? nameOf([...state.coins][0]) : `${n} markets`);
+    filterLabel.textContent = parts.join(' · ');
+    filterBtn.classList.toggle('on', state.min !== DEFAULT_MIN || n > 0);
+  };
+
+  const paintSteps = () => {
+    minSteps.textContent = '';
+    for (const v of MIN_STEPS) {
+      const b = el('button', `fl-step${v === state.min ? ' on' : ''}`, v ? money(v) : 'Any');
+      b.type = 'button';
+      b.addEventListener('click', () => {
+        state.min = v;
+        try { localStorage.setItem(MIN_KEY, String(v)); } catch { /* session only */ }
+        paintSteps();
+        paintFilterBtn();
+        repaint(true);
+        void fill();
+      });
+      minSteps.appendChild(b);
+    }
+  };
+
+  const paintCoins = () => {
+    coinWrap.textContent = '';
+    coinAll.textContent = state.coins.size ? 'Clear' : 'All';
+    coinAll.classList.toggle('on', state.coins.size === 0);
+    for (const sym of state.symbols) {
+      const on = state.coins.has(sym);
+      const b = el('button', `fl-chip${on ? ' on' : ''}`, nameOf(sym));
+      b.type = 'button';
+      b.addEventListener('click', () => {
+        if (on) state.coins.delete(sym); else state.coins.add(sym);
+        try { localStorage.setItem(COINS_KEY, JSON.stringify([...state.coins])); } catch { /* ok */ }
+        paintCoins();
+        paintFilterBtn();
+        repaint(true);
+        void fill();
+      });
+      coinWrap.appendChild(b);
+    }
+    if (!state.symbols.length) coinWrap.appendChild(el('div', 'fl-pnote', 'Waiting for the market list.'));
+  };
+
+  coinAll.addEventListener('click', () => {
+    state.coins.clear();
+    try { localStorage.setItem(COINS_KEY, '[]'); } catch { /* ok */ }
+    paintCoins();
+    paintFilterBtn();
+    repaint(true);
   });
-  paintMin();
+
+  filterBtn.addEventListener('click', () => {
+    panel.hidden = !panel.hidden;
+    filterBtn.classList.toggle('open', !panel.hidden);
+  });
+  state.onDoc = (ev) => {
+    if (panel.hidden || filterWrap.contains(ev.target)) return;
+    panel.hidden = true;
+    filterBtn.classList.remove('open');
+  };
+  document.addEventListener('pointerdown', state.onDoc, true);
+
+  paintSteps();
+  paintCoins();
+  paintFilterBtn();
 
   /* ---- one row ----
    *
    * Reads as a sentence: a dot for the side, the coin, what happened to whom, the size and the
    * price it happened at. The dot is GREEN for a short being liquidated - forced buying, price
    * pushed up - and red for a long, which is the convention every flow channel uses and the
-   * opposite of what "short = red" would suggest, so it is spelled out in the words as well as
+   * opposite of what "short = red" would suggest, so it is spelled out in the words as well as in
    * the colour rather than left to the dot alone.
    */
+  const tierOf = (usd) => (usd >= TIER_3 ? 3 : usd >= TIER_2 ? 2 : usd >= TIER_1 ? 1 : 0);
+
   const rowEl = (p) => {
-    const big = p.usd >= 1_000_000;
-    const row = el('div', `fl-row ${p.side === 'short' ? 'up' : 'down'}${big ? ' big' : ''}`);
+    const t = tierOf(p.usd);
+    const row = el('div', `fl-row ${p.side === 'short' ? 'up' : 'down'}${t ? ` t${t}` : ''}`);
     row.appendChild(el('span', 'fl-dot'));
-    row.appendChild(el('span', 'fl-coin', coinOf(p.symbol)));
+    row.appendChild(el('span', 'fl-coin', nameOf(p.symbol)));
     row.appendChild(el('span', 'fl-what', `Liquidated ${p.side === 'short' ? 'Short' : 'Long'}`));
     row.appendChild(el('span', 'fl-size', money(p.usd)));
     row.appendChild(el('span', 'fl-at', 'at'));
@@ -159,43 +333,181 @@ export function renderFlows(host, handlers = {}) {
     return row;
   };
 
-  function repaint() {
-    const shown = state.rows.filter((p) => p.usd >= state.min);
-    state.list.textContent = '';
-    if (!shown.length) {
-      state.list.appendChild(state.empty);
-      return;
+  const passes = (p) => p.usd >= state.min && (!state.coins.size || state.coins.has(p.symbol));
+
+  const nearBottom = () => {
+    const gap = state.scroller.scrollHeight - state.scroller.scrollTop - state.scroller.clientHeight;
+    return gap <= 24;
+  };
+  const toBottom = () => {
+    state.scroller.scrollTop = state.scroller.scrollHeight;
+    state.stuck = true;
+    state.unseen = 0;
+    jump.hidden = true;
+  };
+
+  /* Append one print to the bottom, inserting a day separator when the date turns over. Appending
+     rather than repainting is what keeps the feed still: a full rebuild on every socket message
+     would reset scrollTop and throw a reader out of the history they were reading. */
+  const appendRow = (p) => {
+    const day = dayOf(p.ts);
+    if (state.stack.dataset.lastDay !== day) {
+      state.stack.dataset.lastDay = day;
+      state.stack.appendChild(el('div', 'fl-day', dayLabel(day)));
     }
-    // newest first: a feed is read from the top, and the eye should not have to travel to find now
-    for (let i = shown.length - 1; i >= 0; i--) state.list.appendChild(rowEl(shown[i]));
+    state.stack.appendChild(rowEl(p));
+  };
+
+  function repaint(keepView = false) {
+    const shown = state.rows.filter(passes);
+    const anchor = keepView && !state.stuck
+      ? state.scroller.scrollHeight - state.scroller.scrollTop
+      : null;
+    state.stack.textContent = '';
+    state.stack.dataset.lastDay = '';
+    state.stack.appendChild(older);
+    if (!shown.length) {
+      state.stack.appendChild(state.empty);
+    } else {
+      for (const p of shown) appendRow(p);
+    }
+    paintOlder();
+    if (anchor != null) state.scroller.scrollTop = state.scroller.scrollHeight - anchor;
+    else toBottom();
   }
+
+  const paintOlder = () => {
+    older.textContent = state.exhausted
+      ? (state.rows.length ? 'Beginning of the recording' : '')
+      : (state.loading ? 'Loading earlier prints' : '');
+    older.classList.toggle('on', !!older.textContent);
+  };
 
   function add(batch) {
     if (!Array.isArray(batch) || !batch.length) return;
-    let added = 0;
+    const fresh = [];
     for (const p of batch) {
       if (!p || !Number.isFinite(p.usd)) continue;
       const k = keyOf(p);
       if (state.seen.has(k)) continue;
       state.seen.add(k);
       state.rows.push(p);
-      added++;
+      fresh.push(p);
     }
-    if (!added) return;
-    state.rows.sort((a, b) => a.ts - b.ts);
-    if (state.rows.length > KEEP) {
-      for (const gone of state.rows.splice(0, state.rows.length - KEEP)) state.seen.delete(keyOf(gone));
+    if (!fresh.length) return;
+
+    /* A late print - a reconnect replaying its overlap - lands out of order. Rare enough that a
+       repaint is the honest fix, and cheap because it only happens on reconnect. */
+    const last = state.rows[state.rows.length - 1];
+    const outOfOrder = fresh.some((p, i) => i && p.ts < fresh[i - 1].ts) || fresh[0].ts < (last?.ts ?? 0) - 1;
+    if (outOfOrder) {
+      state.rows.sort((a, b) => a.ts - b.ts);
+      repaint(true);
+      return;
     }
-    repaint();
+
+    if (state.rows.length > KEEP && state.stuck) {
+      const gone = state.rows.splice(0, state.rows.length - KEEP);
+      for (const g of gone) state.seen.delete(keyOf(g));
+      repaint();
+      return;
+    }
+
+    const shown = fresh.filter(passes);
+    if (!shown.length) return;
+    if (state.empty.parentNode) state.empty.remove();
+    for (const p of shown) appendRow(p);
+
+    if (state.stuck) {
+      toBottom();
+    } else {
+      state.unseen += shown.length;
+      jumpLabel.textContent = `${state.unseen} new`;
+      jump.hidden = false;
+    }
   }
 
+  /* ---- scrollback ----
+   *
+   * The archive is the only copy of this data that exists - Bybit sells no liquidation history -
+   * so paging back is reading our own recording. `before` is exclusive, `min` is sent as zero so
+   * changing the on-screen filter does not require a refetch of what is already held. */
+  async function loadOlder() {
+    if (state.loading || state.exhausted) return;
+    state.loading = true;
+    paintOlder();
+    const before = state.oldest ?? state.rows[0]?.ts;
+    try {
+      const q = new URLSearchParams({ days: String(HISTORY_DAYS), min: '0', limit: String(PAGE) });
+      if (before) q.set('before', String(before));
+      const res = await fetch(`/api/flows/history?${q}`);
+      const j = await res.json();
+      const got = Array.isArray(j.rekt) ? j.rekt : [];
+      const add2 = got.filter((p) => p && Number.isFinite(p.usd) && !state.seen.has(keyOf(p)));
+      if (!j.more || !got.length) state.exhausted = true;
+      state.oldest = Number.isFinite(j.oldest) ? j.oldest : before;
+      if (add2.length) {
+        for (const p of add2) state.seen.add(keyOf(p));
+        const known = new Set(state.symbols);
+        let grew = false;
+        for (const p of add2) if (p.symbol && !known.has(p.symbol)) { known.add(p.symbol); grew = true; }
+        if (grew) {
+          state.symbols = [...known].sort();
+          state.labels = labelsFor(state.symbols);
+          paintCoins();
+        }
+        state.rows = add2.concat(state.rows).sort((a, b) => a.ts - b.ts);
+        /* Hold the reader's place: the page is inserted ABOVE what they are looking at, so the
+           view must move down by exactly as much as the content grew. */
+        state.stuck = false;
+        repaint(true);
+      }
+    } catch {
+      state.exhausted = true;   // no archive reachable; the live feed still runs
+    } finally {
+      state.loading = false;
+      paintOlder();
+    }
+  }
+
+  /* KEEP PULLING UNTIL THE SCREEN IS FULL.
+   *
+   * A page is 250 raw prints, but the feed shows the ones over the minimum - and at $50K that can
+   * be eleven of them. Eleven rows do not fill a window, so the list never overflows, so the
+   * scroll event that would fetch the next page can never fire: the feed opens looking like a
+   * quiet market and stays that way no matter how hard you scroll. So paging continues until
+   * there is something to scroll, or the recording runs out. Bounded, because a filter of $1M on
+   * a calm week would otherwise walk the whole archive in one go. */
+  async function fill(maxPages = 10) {
+    for (let i = 0; i < maxPages; i++) {
+      if (state.exhausted) break;
+      if (state.scroller.scrollHeight > state.scroller.clientHeight + 40) break;
+      const before = state.rows.length;
+      await loadOlder();
+      if (state.rows.length === before) break;
+    }
+  }
+
+  scroller.addEventListener('scroll', () => {
+    const wasStuck = state.stuck;
+    state.stuck = nearBottom();
+    if (state.stuck && !wasStuck) { state.unseen = 0; jump.hidden = true; }
+    if (scroller.scrollTop < 240) void loadOlder();
+  }, { passive: true });
+  jump.addEventListener('click', toBottom);
+
+  /* ---- feed ---- */
   const src = new EventSource('/api/flows');
   state.src = src;
   src.addEventListener('symbols', (ev) => {
     let list2 = [];
     try { list2 = JSON.parse(ev.data); } catch { return; }
+    state.symbols = list2.slice().sort();
+    state.labels = labelsFor(state.symbols);
     status.textContent = `${list2.length} markets`;
     status.classList.add('on');
+    paintCoins();
+    paintFilterBtn();
   });
   src.onmessage = (ev) => {
     let batch;
@@ -206,4 +518,8 @@ export function renderFlows(host, handlers = {}) {
     status.textContent = 'reconnecting';
     status.classList.remove('on');
   };
+
+  /* Open onto history rather than onto an empty room: pages load immediately so the feed has a
+     past the moment it appears, and the live socket appends onto the end of it. */
+  void fill();
 }

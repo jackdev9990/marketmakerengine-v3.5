@@ -625,21 +625,124 @@ body.chart-ready .boot {
 .fl-status { color: var(--ink-faint); font-size: var(--t-sm); }
 .fl-status.on { color: var(--ink-dim); }
 
-.fl-filter { margin-left: auto; display: flex; align-items: center; gap: 7px; }
-.fl-flabel { color: var(--ink-faint); font-size: var(--t-sm); }
-.fl-min { min-width: 66px; font-variant-numeric: tabular-nums; }
+.fl-filter { margin-left: auto; position: relative; }
+.fl-fbtn { display: inline-flex; align-items: center; gap: 6px; }
+.fl-fbtn-label { font-variant-numeric: tabular-nums; }
+.fl-fbtn.on { color: var(--ink); }
+.fl-fbtn.open { background: var(--sel); }
+
+/* The filter is a panel, not a menu: two named groups with room to breathe, because a dense strip
+   of controls in the corner of a feed is the thing that reads as unfinished. */
+.fl-panel {
+  position: absolute;
+  top: calc(100% + 7px);
+  right: 0;
+  z-index: 40;
+  width: 320px;
+  max-height: min(62vh, 520px);
+  overflow-y: auto;
+  padding: 13px 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  background: var(--panel);
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, .46);
+}
+/* An explicit `display` in an author rule BEATS the hidden attribute's UA `display:none`, so
+   both of these have to say it themselves - without these two lines the filter panel and the jump
+   pill are painted permanently, whatever the code believes about them. */
+.fl-panel[hidden], .fl-jump[hidden] { display: none; }
+
+.fl-prow { display: flex; flex-direction: column; gap: 8px; }
+.fl-phead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.fl-plabel {
+  color: var(--ink-faint);
+  font-size: var(--t-sm);
+  letter-spacing: .05em;
+  text-transform: uppercase;
+}
+.fl-plink {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--ink-dim);
+  font: inherit;
+  font-size: var(--t-sm);
+  cursor: pointer;
+}
+.fl-plink:hover { color: var(--ink); }
+.fl-plink.on { color: var(--ink-faint); cursor: default; }
+
+.fl-steps { display: flex; flex-wrap: wrap; gap: 5px; }
+.fl-step, .fl-chip {
+  padding: 4px 9px;
+  background: transparent;
+  border: 1px solid var(--line-2);
+  border-radius: 5px;
+  color: var(--ink-dim);
+  font: inherit;
+  font-size: var(--t-sm);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.fl-step:hover, .fl-chip:hover { border-color: var(--ink-faint); color: var(--ink); }
+.fl-step.on, .fl-chip.on {
+  background: var(--sel);
+  border-color: var(--ink-faint);
+  color: var(--ink);
+}
+.fl-coins { display: flex; flex-wrap: wrap; gap: 5px; }
+.fl-chip { font-weight: 600; letter-spacing: .01em; }
+.fl-pnote { color: var(--ink-faint); font-size: var(--t-sm); line-height: 1.45; }
 
 .fl-list {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  padding: 4px 0 10px;
+  overscroll-behavior: contain;
+}
+/* The stack is pushed to the BOTTOM of the scroller so a half-empty feed reads as a chat that has
+   only just started rather than as a table with a gap under it. */
+.fl-stack {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 6px 0 10px;
 }
 .fl-empty { padding: 22px 16px; color: var(--ink-faint); font-size: var(--t-md); }
 
+.fl-older {
+  padding: 0;
+  color: var(--ink-faint);
+  font-size: var(--t-sm);
+  text-align: center;
+}
+.fl-older.on { padding: 10px 0 8px; }
+
+/* A chat's date rule: a hairline through the width with the day sitting in it. */
+.fl-day {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 9px 14px 6px;
+  color: var(--ink-faint);
+  font-size: var(--t-sm);
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+.fl-day::before, .fl-day::after {
+  content: '';
+  flex: 1 1 auto;
+  height: 1px;
+  background: var(--line);
+}
+
 .fl-row {
   display: grid;
-  grid-template-columns: 10px 62px minmax(96px, auto) 84px 16px minmax(84px, 1fr) 44px;
+  grid-template-columns: 10px 86px minmax(96px, auto) 84px 16px minmax(84px, 1fr) 44px;
   align-items: center;
   gap: 8px;
   padding: 5px 14px;
@@ -681,19 +784,49 @@ body.chart-ready .boot {
 .fl-price { color: var(--ink-dim); font-variant-numeric: tabular-nums; }
 .fl-time { color: var(--ink-faint); font-variant-numeric: tabular-nums; text-align: right; }
 
-/* A million dollars in one print is the row you look up for, so it gets weight and a rule rather
-   than an emoji: the channels use a fire glyph, and a glyph in a column of figures is the thing
-   that makes a professional tool read as a chat window. */
-.fl-row.big {
-  background: linear-gradient(90deg, color-mix(in srgb, var(--buy) 12%, transparent), transparent 60%);
+/* THREE WEIGHTS, NOT A GLYPH. The channels mark size with rows of fire emoji; the breaks below
+   are where that channel's own sample breaks - a hundred thousand, then a hundred and fifty, then
+   a quarter million - carried as tint and weight instead, because a glyph in a column of figures
+   is the one thing that would make this read as a chat window rather than a tool. */
+.fl-row.t1 { background: linear-gradient(90deg, color-mix(in srgb, var(--buy) 7%, transparent), transparent 55%); }
+.fl-row.t1.down { background: linear-gradient(90deg, color-mix(in srgb, var(--sell) 8%, transparent), transparent 55%); }
+.fl-row.t2 { background: linear-gradient(90deg, color-mix(in srgb, var(--buy) 13%, transparent), transparent 62%); }
+.fl-row.t2.down { background: linear-gradient(90deg, color-mix(in srgb, var(--sell) 15%, transparent), transparent 62%); }
+.fl-row.t3 {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--buy) 22%, transparent), transparent 70%);
   border-bottom-color: var(--line);
 }
-.fl-row.big.down {
-  background: linear-gradient(90deg, color-mix(in srgb, var(--sell) 14%, transparent), transparent 60%);
+.fl-row.t3.down {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--sell) 25%, transparent), transparent 70%);
+  border-bottom-color: var(--line);
 }
-.fl-row.big .fl-size { color: var(--ink); }
+.fl-row.t2 .fl-size, .fl-row.t3 .fl-size { color: var(--ink); }
+.fl-row.t3 .fl-coin, .fl-row.t3 .fl-size { font-weight: 700; }
+
+/* Only present while the reader is away from the bottom. */
+.fl-jump {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 13px;
+  background: var(--panel);
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--t-sm);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .42);
+}
+.fl-jump:hover { border-color: var(--ink-faint); }
 
 @media (max-width: 640px) {
-  .fl-row { grid-template-columns: 8px 54px auto 74px 0 1fr 40px; gap: 6px; padding: 6px 10px; }
+  .fl-row { grid-template-columns: 8px 72px auto 74px 0 1fr 40px; gap: 6px; padding: 6px 10px; }
   .fl-at { display: none; }
+  .fl-panel { width: min(320px, calc(100vw - 24px)); }
 }

@@ -20,6 +20,18 @@ const WEB = fileURLToPath(new URL('../web/', import.meta.url));
 globalThis.localStorage = {
   getItem: () => null, setItem: () => {}, removeItem: () => {}, length: 0, key: () => null,
 };
+/* chrome.js registers its document-level singletons (the hover arbiter, the escape key) when the
+   module loads, which is right for a browser and fatal for a Node import. Stub what a module body
+   is allowed to touch at load time - not a DOM, just the surface that makes importing legal. This
+   gate reads exported tables; it never renders. */
+const noop = () => {};
+globalThis.document = {
+  addEventListener: noop, removeEventListener: noop,
+  createElement: () => ({ style: {}, classList: { add: noop, remove: noop, toggle: noop }, appendChild: noop, setAttribute: noop }),
+  querySelector: () => null, querySelectorAll: () => [],
+  body: { appendChild: noop, contains: () => false },
+};
+globalThis.window = globalThis;
 
 const { defaults } = await import('../web/lib/settings.js');
 const { RAIL, INDICATORS, RAIL_MENUS } = await import('../web/lib/chrome.js');
