@@ -117,7 +117,7 @@
 :root[data-appearance='tv'] .ctl:hover,
 :root[data-appearance='tv'] .toggles button:hover,
 :root[data-appearance='tv'] .tfq:hover {
-  background: var(--panel-3);
+  background: transparent;
   color: var(--ink);
 }
 :root[data-appearance='tv'] .ctl:active { background: var(--panel-3); }
@@ -129,7 +129,7 @@
   letter-spacing: 0;
   color: var(--ink);
 }
-:root[data-appearance='tv'] .ctl.strong:hover { background: var(--panel-3); }
+
 
 /* Values in the chrome wear the UI face, not a monospace. */
 :root[data-appearance='tv'] .ctl.tiny,
@@ -157,7 +157,7 @@
   font-weight: 600;
   background: transparent;
 }
-:root[data-appearance='tv'] .tfq.on:hover { background: var(--panel-3); }
+
 
 /* Indicator toggles are a set: on is ink on a quiet ground, never five accent words in a row. */
 :root[data-appearance='tv'] .toggles button {
@@ -185,8 +185,8 @@
   background: transparent;
   box-shadow: none;
 }
-:root[data-appearance='tv'] .stepper .ctl:hover { background: var(--panel-3); }
-:root[data-appearance='tv'] .stepper .ctl:active { transform: none; background: var(--panel-3); }
+:root[data-appearance='tv'] .stepper .ctl:hover { color: var(--ink); }
+:root[data-appearance='tv'] .stepper .ctl:active { transform: none; }
 :root[data-appearance='tv'] .val:focus { background: var(--panel-2); }
 
 /* The LIVE badge: a dot and a word, not a bordered chip. */
@@ -221,7 +221,7 @@
   padding: 6px 0;
   color: var(--ink-dim);
 }
-:root[data-appearance='tv'] .rail button:hover { background: var(--panel-3); color: var(--ink); }
+:root[data-appearance='tv'] .rail button:hover { color: var(--ink); }
 /* Active is the accent glyph on a quiet ground - their drawing bar's own grammar. */
 :root[data-appearance='tv'] .rail button.on,
 :root[data-appearance='tv'] .rail button.tool.on {
@@ -229,8 +229,7 @@
   color: var(--accent);
   border-left-color: transparent;
 }
-:root[data-appearance='tv'] .rail button.on:hover,
-:root[data-appearance='tv'] .rail button.tool.on:hover { background: var(--panel-3); }
+
 :root[data-appearance='tv'] .rail-sep { margin: 5px 8px; background: var(--line); }
 
 /* ------------------------------------------------------------------- tabs */
@@ -251,7 +250,7 @@
   border: 0;
   height: 24px;
 }
-:root[data-appearance='tv'] .tab:hover { background: var(--panel-2); color: var(--ink); }
+:root[data-appearance='tv'] .tab:hover { color: var(--ink); }
 :root[data-appearance='tv'] .tab.on {
   background: var(--panel-3);
   color: var(--ink);
@@ -276,7 +275,7 @@
   border: 0;
   background: transparent;
 }
-:root[data-appearance='tv'] .sb-btn:hover { background: var(--panel-3); color: var(--ink); }
+:root[data-appearance='tv'] .sb-btn:hover { color: var(--ink); }
 :root[data-appearance='tv'] .sb.dim { color: var(--ink-faint); }
 
 /* ---------------------------------------------------------------- the windows */
@@ -355,7 +354,7 @@
 
 /* The primary action is the accent, filled - the only filled button on screen. */
 :root[data-appearance='tv'] .btn { border-radius: var(--r); border-color: var(--line-2); height: 28px; }
-:root[data-appearance='tv'] .btn:hover { border-color: var(--ink-faint); background: var(--panel-2); }
+:root[data-appearance='tv'] .btn:hover { border-color: var(--ink-faint); }
 :root[data-appearance='tv'] .btn.primary {
   background: var(--accent);
   border-color: var(--accent);
@@ -380,7 +379,7 @@
   box-shadow: 0 2px 4px rgba(0, 0, 0, .2), 0 8px 32px rgba(0, 0, 0, .45);
 }
 :root[data-appearance='tv'] .ctx-item { border-radius: var(--r); min-height: 30px; }
-:root[data-appearance='tv'] .ctx-item:hover { background: var(--panel-3); }
+:root[data-appearance='tv'] .ctx-item:hover { color: var(--ink); }
 :root[data-appearance='tv'] .railtip {
   background: var(--panel-2);
   border-color: var(--line-2);

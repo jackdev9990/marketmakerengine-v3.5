@@ -392,7 +392,7 @@ input[type="number"] {
   padding: 6px 0 6px 2px;
   cursor: pointer;
 }
-.rail button:hover { color: var(--ink); background: var(--panel-2); }
+.rail button:hover { color: var(--ink); }
 .rail button.on {
   color: var(--ink);
   background: var(--sel);
@@ -408,7 +408,7 @@ input[type="number"] {
   padding: 5px 0 5px 2px;
   color: var(--ink-faint);
 }
-.rail button.tool:hover { color: var(--ink); background: var(--panel-2); }
+.rail button.tool:hover { color: var(--ink); }
 .rail button.tool.on {
   color: var(--ink);
   background: var(--sel);
@@ -478,7 +478,7 @@ input[type="number"] {
   padding: 5px 7px 3px;
   cursor: pointer;
 }
-.toggles button:hover { color: var(--ink-dim); background: var(--panel-2); }
+.toggles button:hover { color: var(--ink); }
 .toggles button.on { color: var(--ink); border-bottom-color: var(--line-2); }
 
 /* ------------------------------------------------------------- status bar */
@@ -514,7 +514,7 @@ input[type="number"] {
   font: inherit;
   cursor: pointer;
 }
-.sb-btn:hover { color: var(--ink); border-color: var(--line); background: var(--panel-2); }
+.sb-btn:hover { color: var(--ink); }
 .sb-btn svg { width: 11px; height: 11px; }
 .sb b { color: var(--ink-dim); font-weight: 400; }
 .sb.dim { color: #39424e; }
@@ -531,7 +531,7 @@ button.sb {
   font: inherit;
   cursor: pointer;
 }
-button.sb:hover { color: var(--ink); background: var(--panel-2); }
+button.sb:hover { color: var(--ink); }
 button.sb:hover b { color: var(--ink); }
 /* A drawn chevron: two hairline strokes, centred by geometry rather than by a glyph's baseline. */
 .sb-chev {
@@ -596,7 +596,7 @@ button.sb:hover .sb-chev { border-color: var(--ink); }
   position: relative;
   transition: background 110ms linear, color 110ms linear, box-shadow 90ms linear;
 }
-.tab:hover { color: var(--ink-dim); background: var(--btn-bot); }
+.tab:hover { color: var(--ink); }
 /* Raised, like every other current-thing in the window. */
 .tab.on {
   color: var(--ink);
@@ -666,8 +666,8 @@ button.sb:hover .sb-chev { border-color: var(--ink); }
   cursor: pointer;
   flex: 0 0 auto;
 }
-.ctl:hover { color: var(--ink); background: var(--panel-2); }
-.ctl:active { background: var(--panel-3); }
+.ctl:hover { color: var(--ink); }
+
 .ctl.strong {
   font-family: var(--ui-display);
   letter-spacing: -.01em;
@@ -676,11 +676,11 @@ button.sb:hover .sb-chev { border-color: var(--ink); }
   font-size: 13px;
   background: var(--panel-2);
 }
-.ctl.strong:hover { background: var(--panel-3); }
+
 .ctl.dim { color: var(--ink-faint); }
 .ctl.dim:hover { color: var(--ink-dim); }
 .ctl.tiny { padding: 0 5px; color: var(--ink-faint); font-family: var(--mono); }
-.ctl.tiny:hover { color: var(--ink); background: var(--panel-3); }
+.ctl.tiny:hover { color: var(--ink); }
 .ctl.icon { padding: 0 7px; font-size: var(--t-md); color: var(--ink-faint); }
 .ctl.icon:hover { color: var(--ink); }
 
@@ -744,7 +744,16 @@ button.sb:hover .sb-chev { border-color: var(--ink); }
   border-color: var(--btn-edge);
 }
 
-/* Toolbar verbs: text, with a quiet ground under the pointer. */
+/* THE HOVER LAW, stated once and applied everywhere:
+
+   A control that has no face at rest never gains one on hover. Its ink lights to full white and
+   NOTHING appears - no plate, no border, no ground. A control that has a face at rest keeps its
+   physics: the face lightens, the ink lights. Inputs brighten their border, because the border is
+   what an input is. ON-states keep their ground - a state is not a hover.
+
+   The plate-on-hover pattern this replaces is the single loudest default-UI tell: a grey square
+   materialising behind a small glyph, twenty times across one toolbar. The expensive version of
+   hover is luminance. */
 .ctl {
   background: transparent;
   border: 1px solid transparent;
@@ -752,7 +761,7 @@ button.sb:hover .sb-chev { border-color: var(--ink); }
   box-shadow: none;
   transition: background 120ms linear, color 120ms linear, transform 70ms linear;
 }
-.ctl:hover { background: var(--panel-2); border-color: transparent; box-shadow: none; }
+.ctl:hover { background: transparent; border-color: transparent; box-shadow: none; }
 
 /* The press. One pixel of travel; on a raised face the contact shadow collapses and the inner
    shadow inverts, so it goes INTO the surface rather than merely darkening. One pixel is the
@@ -780,7 +789,7 @@ button.sb:hover .sb-chev { border-color: var(--ink); }
   box-shadow: none;
   transition: background 120ms linear, color 120ms linear, box-shadow 70ms linear, transform 70ms linear;
 }
-.toggles button:hover { background: var(--panel-2); }
+
 
 /* -------------------------------------------------------- segmented groups
 
@@ -805,7 +814,7 @@ button.sb:hover .sb-chev { border-color: var(--ink); }
   color: var(--ink-dim);
   transition: background 120ms linear, color 120ms linear, box-shadow 70ms linear, transform 70ms linear;
 }
-.tfq:hover { color: var(--ink); background: var(--btn-bot); }
+.tfq:hover { color: var(--ink); }
 .tfq.on,
 .toggles button.on {
   background: linear-gradient(180deg, var(--btn-on-top), var(--btn-on-bot));
@@ -834,7 +843,8 @@ button.sb:hover .sb-chev { border-color: var(--ink); }
   border: 0;
   box-shadow: none;
 }
-.stepper .ctl:active { transform: none; background: var(--btn-sunk); }
+.stepper .ctl:active { transform: none; }
+.stepper:has(.ctl:active) { box-shadow: inset 0 2px 3px var(--btn-sunk); }
 
 
 @media (prefers-reduced-motion: reduce) {
@@ -887,7 +897,7 @@ button.sb:hover .sb-chev { border-color: var(--ink); }
   border: 0;
   outline: none;
 }
-.val:hover { background: var(--panel-2); }
+.val:hover { color: var(--ink); }
 .val:focus { background: var(--bg); color: var(--ink); }
 /* the native number spinners duplicate the +/- buttons either side of this */
 .val::-webkit-outer-spin-button,
@@ -1009,11 +1019,10 @@ canvas { display: block; height: 100%; touch-action: none; cursor: crosshair; }
   padding: 6px 9px;
   border-radius: var(--r);
   cursor: pointer;
-  color: var(--ink);
+  color: var(--ink-dim);
   font-size: var(--t-md);
 }
-/* a token, not a literal: a hardcoded dark bar is a black stripe on any light theme */
-.ctx-item:hover { background: var(--panel-3); }
+.ctx-item:hover { color: var(--ink); }
 .ctx-item.danger { color: var(--sell-hi); }
 .ctx-item .tick { width: 11px; color: var(--ink); flex: 0 0 auto; font-size: var(--t-sm); }
 .ctx-label { flex: 1 1 auto; }
@@ -1157,9 +1166,9 @@ input.txt:focus { border-color: var(--line-2); outline: none; }
   height: 24px;
   cursor: pointer;
 }
-.btn:hover { color: var(--ink); background: var(--panel-2); border-color: var(--line-2); }
+.btn:hover { color: var(--ink); border-color: var(--line-2); }
 .btn.ghost { border-color: transparent; }
-.btn.ghost:hover { border-color: var(--line); }
+.btn.ghost:hover { border-color: transparent; }
 .btn.primary {
   background: var(--primary);
   border-color: var(--primary);
@@ -1201,7 +1210,8 @@ input.txt:focus { border-color: var(--line-2); outline: none; }
   padding: 6px 9px;
   cursor: pointer;
 }
-.symrow:hover { background: var(--panel-2); }
+.symrow:hover .s-days, .symrow:hover .s-range { color: var(--ink-dim); }
+.symrow:hover .s-venue { color: var(--ink); }
 .symrow.on { background: var(--sel); border-left-color: #6d6d75; }
 .s-sym { grid-area: sym; font-weight: 600; font-size: var(--t-md); }
 .s-venue { grid-area: venue; color: var(--ink-dim); font-size: var(--t-sm); }
@@ -1257,7 +1267,7 @@ body.panel .tabs { border-bottom: 0; border-top: 1px solid var(--line); }
   font-size: 8px;
   cursor: pointer;
 }
-.tabs-hide:hover { color: var(--ink); background: var(--panel); }
+.tabs-hide:hover { color: var(--ink); }
 
 /* The reveal handle. Deliberately tiny and always present: a control that hides itself with no
    way back is a trap, and a full-width bar to un-hide something defeats the point of hiding it. */
@@ -1467,7 +1477,7 @@ body.panel { position: relative; }
   cursor: pointer;
   transition: background 110ms linear, color 110ms linear;
 }
-.navbtn:hover { color: var(--ink); background: var(--btn-bot); }
+.navbtn:hover { color: var(--ink); }
 /* A latched control - auto-scale, lock-to-last - reads as held down, like every other toggle. */
 .navbtn.on {
   color: var(--ink);

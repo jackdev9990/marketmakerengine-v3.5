@@ -50,7 +50,7 @@
   cursor: pointer;
   border-bottom: 1px solid transparent;
 }
-.ot-row:hover { background: var(--panel-2); }
+.ot-row:hover .ot-name { color: var(--ink); }
 .ot-row.on { background: var(--sel); }
 
 .ot-dot {
@@ -108,9 +108,9 @@
 .ot-btn.on,
 .ot-btn:focus-visible { opacity: 1; }
 .ot-head .ot-btn { opacity: 1; }
-.ot-btn:hover { background: var(--panel-3); color: var(--ink); }
+.ot-btn:hover { color: var(--ink); }
 .ot-btn.on { color: var(--ink-dim); }
-.ot-del:hover { color: var(--sell-hi); background: rgba(226, 84, 73, .12); }
+.ot-del:hover { color: var(--sell-hi); }
 
 .ot-foot {
   flex: 0 0 auto;
@@ -149,5 +149,5 @@
   align-items: center;
   justify-content: center;
 }
-.rail-obj:hover { color: var(--ink); background: var(--panel-2); }
+.rail-obj:hover { color: var(--ink); }
 .rail-obj.on { color: var(--ink); background: var(--sel); }

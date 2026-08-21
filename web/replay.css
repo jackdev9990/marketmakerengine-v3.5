@@ -34,7 +34,7 @@
   gap: 5px;
   cursor: pointer;
 }
-.rb-btn:hover { color: var(--ink); background: var(--panel-3); }
+.rb-btn:hover { color: var(--ink); }
 .rb-btn:active { background: var(--sel); }
 .rb-btn svg { fill: none; }
 

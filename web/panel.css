@@ -92,7 +92,7 @@ body.shell > .statusbar { flex: 0 0 auto; }
   font: var(--t-sm) var(--mono);
   cursor: pointer;
 }
-.sh-x:hover { background: var(--sell); color: #fff; }
+.sh-x:hover { color: var(--sell-hi); }
 
 /* dividers */
 .sh-div-row,
@@ -193,7 +193,7 @@ body.panel .statusbar { display: none; }
   font-size: 13px;
   cursor: pointer;
 }
-.newtab-close:hover { color: var(--ink); background: var(--panel-2); }
+.newtab-close:hover { color: var(--ink); }
 
 .newtab-view {
   display: flex;
@@ -271,7 +271,7 @@ body.panel .statusbar { display: none; }
   padding: 7px 9px;
   cursor: pointer;
 }
-.pick-cat:hover { background: var(--panel-2); color: var(--ink); }
+.pick-cat:hover { color: var(--ink); }
 .pick-cat.on { background: var(--sel); color: var(--ink); }
 
 .pick-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; }
@@ -283,14 +283,14 @@ body.panel .statusbar { display: none; }
   border-radius: var(--r);
   padding: 2px 6px 2px 2px;
 }
-.pick-row:hover { background: var(--panel-2); }
+.pick-row:hover .pick-name { color: var(--ink); }
 .pick-main {
   display: flex;
   flex-direction: column;
   gap: 1px;
   text-align: left;
   font: inherit;
-  color: var(--ink);
+  color: var(--ink-dim);
   background: transparent;
   border: 0;
   padding: 7px 8px;
@@ -312,7 +312,7 @@ body.panel .statusbar { display: none; }
   cursor: pointer;
   border-radius: var(--r);
 }
-.pick-gear:hover { color: var(--ink); background: var(--panel-3); }
+.pick-gear:hover { color: var(--ink); }
 
 /* ---------------------------------------------------------------- theme panel */
 
@@ -367,7 +367,7 @@ body.panel .statusbar { display: none; }
   padding: 5px 8px;
   cursor: pointer;
 }
-.th-item:hover { background: var(--panel-2); color: var(--ink); }
+.th-item:hover { color: var(--ink); }
 /* Themed ink. #fff on var(--sel) is white-on-near-white the moment a light theme is picked -
    in the one panel a user is guaranteed to be standing in when they pick it. */
 .th-item.on { background: var(--sel); color: var(--ink); }
@@ -414,11 +414,11 @@ body.panel .statusbar { display: none; }
   gap: 16px;
   padding: 7px 10px;
   border-radius: var(--r);
-  color: var(--ink);
+  color: var(--ink-dim);
   text-decoration: none;
   font-size: var(--t-md);
 }
-.wl-row:hover { background: var(--panel-2); }
+.wl-row:hover .wl-name { color: var(--ink); }
 .wl-name { flex: 0 0 190px; }
 /* What the tool IS, not a description. The reference prints one or two words here and that is
    exactly enough to pick from a list of twenty. */

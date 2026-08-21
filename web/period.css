@@ -100,7 +100,7 @@
   font: var(--t-md) var(--ui);
   cursor: pointer;
 }
-.pp-addbtn:hover { color: var(--ink); background: var(--panel-2); }
+.pp-addbtn:hover { color: var(--ink); }
 .pp-addbtn[hidden] { display: none; }
 .pp-custom {
   width: 100%;
@@ -128,7 +128,7 @@
   color: var(--ink-faint);
   cursor: pointer;
 }
-.pp-bin:hover:not(:disabled) { color: var(--ink); background: var(--panel-2); }
+.pp-bin:hover:not(:disabled) { color: var(--ink); }
 .pp-bin:disabled { opacity: .4; cursor: default; }
 
 /* ------------------------------------------------------------- the options */
@@ -229,7 +229,7 @@
   cursor: pointer;
 }
 .pp-spinbtn + .pp-spinbtn { border-top: 1px solid var(--line-2); }
-.pp-spinbtn:hover:not(:disabled) { background: var(--panel-3); color: var(--ink); }
+.pp-spinbtn:hover:not(:disabled) { color: var(--ink); }
 .pp-spinbtn:disabled { opacity: .5; cursor: default; }
 
 /* The small square buttons beside Session and Chart Timezone. */
@@ -277,7 +277,7 @@
   font: var(--t-md) var(--ui);
   cursor: pointer;
 }
-.pp-btn:hover { color: var(--ink); border-color: var(--focus); background: var(--panel-3); }
+.pp-btn:hover { color: var(--ink); background: var(--panel-3); }
 .pp-apply { color: var(--ink); }
 .pp-btn:disabled { opacity: .45; cursor: default; }
 .pp-btn:disabled:hover { color: var(--ink-dim); border-color: var(--line-2); background: var(--panel-2); }
