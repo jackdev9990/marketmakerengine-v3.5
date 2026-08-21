@@ -350,7 +350,10 @@ export function renderLiqmap(host, handlers = {}) {
 
     st.geom = { plotLeft, plotRight, plotTop, plotBottom, plotW, plotH, yOf, loP, hiP, span, t0f, t1f, vt0, vt1 };
 
-    // 1) the heat: flat full-width lines, thickness and opacity by notional, no halo
+    /* 1) the heat, hyperdash's own grammar this time - the owner's final word: "thick candles
+       coming out from the right side wall", not the flat full-width lines the HyperDiscipline
+       build drew. Each level is a chunky bar anchored at the wall, its length the notional,
+       red for the longs below the mark and green for the shorts above. */
     const rows = buckets
       .map((b) => ({
         price: b.price,
@@ -360,12 +363,13 @@ export function renderLiqmap(host, handlers = {}) {
       }))
       .filter((x) => Number.isFinite(x.price) && x.notional > 0 && x.price >= loP && x.price <= hiP);
     const maxN = rows.reduce((mx, x) => Math.max(mx, x.notional), 0) || 1;
+    const barH = Math.max(3, Math.min(9, Math.floor(plotH / Math.max(24, rows.length * 1.6))));
     for (const x of rows) {
-      const y = yOf(x.price);
+      const y = Math.round(yOf(x.price));
       const frac = x.notional / maxN;
-      const lw = frac > 0.55 ? 2 : 1;
-      ctx.fillStyle = hexA(x.isLong ? RED : GREEN, 0.22 + 0.5 * frac);
-      ctx.fillRect(plotLeft, Math.round(y) - lw / 2, plotW, lw);
+      const w = Math.max(4, Math.sqrt(frac) * plotW * 0.45);
+      ctx.fillStyle = hexA(x.isLong ? RED : GREEN, 0.5 + 0.45 * frac);
+      ctx.fillRect(plotRight - w, y - barH / 2, w, barH);
     }
 
     // 2) price on top - a line when the candle range is a sliver of the band, candles otherwise

@@ -109,17 +109,16 @@ export function renderTabs(el, state, handlers) {
     label.textContent = t.name || tabLabel({ ...t, timeframe: period }).replace(period + ' ', '');
     b.appendChild(label);
 
-    if (state.tabs.length > 1) {
-      const x = document.createElement('span');
-      x.className = 'tab-x';
-      x.appendChild(lucide('x', 11));
-      x.title = 'Close tab';
-      x.addEventListener('click', (e) => {
-        e.stopPropagation();
-        handlers.onClose(i);
-      });
-      b.appendChild(x);
-    }
+    /* The x shows on a lone tab too - closing it hands the tab back to the view-choice page. */
+    const x = document.createElement('span');
+    x.className = 'tab-x';
+    x.appendChild(lucide('x', 11));
+    x.title = 'Close tab';
+    x.addEventListener('click', (e) => {
+      e.stopPropagation();
+      handlers.onClose(i);
+    });
+    b.appendChild(x);
 
     /* A tab can be picked up and carried OUT - into the shell's grid, where dropping it on a
        pane edge makes a new panel. Native drag, because it is the only pointer gesture that

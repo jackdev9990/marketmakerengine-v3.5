@@ -433,13 +433,14 @@ try {
   }
 } catch { /* private mode: the default simply stays */ }
 
-/* One-shot migration: OI candles join the price palette. Only installs still holding the old
-   shipped blue/red move; a colour picked on purpose stays. */
+/* One-shot migration, the second word on OI colours: the owner tried the price pair for an
+   evening and called it back - "red and blue candles, like Exocharts." Installs the first
+   migration moved to teal/coral return to the reference pair; anything else stays. */
 try {
-  if (!localStorage.getItem('orderflow.migrated.oiPalette')) {
-    if (v(S.settings, 'colors.oiUp') === '#3f7fd4') setV(S.settings, 'colors.oiUp', '#26a69a');
-    if (v(S.settings, 'colors.oiDown') === '#d8483c') setV(S.settings, 'colors.oiDown', '#ef5350');
-    localStorage.setItem('orderflow.migrated.oiPalette', '1');
+  if (!localStorage.getItem('orderflow.migrated.oiPalette2')) {
+    if (v(S.settings, 'colors.oiUp') === '#26a69a') setV(S.settings, 'colors.oiUp', '#3f7fd4');
+    if (v(S.settings, 'colors.oiDown') === '#ef5350') setV(S.settings, 'colors.oiDown', '#d8483c');
+    localStorage.setItem('orderflow.migrated.oiPalette2', '1');
     saveSettings(S.settings);
   }
 } catch { /* private mode: the default simply stays */ }
@@ -5515,11 +5516,17 @@ const api = {
       if (TABS.tabs.length > 1) {
         TABS.tabs.splice(TABS.active, 1);
         TABS.active = Math.max(0, TABS.active - 1);
-        saveTabs(TABS);
-        tabToState();
-        paintTabs();
-        loadBars();
+      } else {
+        /* Closing the LAST tab is allowed too - the owner's ask: the tab becomes a fresh one
+           and the view-choice page takes the stage, the same place a brand-new install starts.
+           Refusing the close made the x on a lone tab a dead control. */
+        TABS.tabs[0] = { fresh: true, name: 'New Tab', timeframe: '15m', tick: 10, followNow: true };
+        TABS.active = 0;
       }
+      saveTabs(TABS);
+      tabToState();
+      paintTabs();
+      loadBars();
     } else if (name === 'resetWorkspace') {
       localStorage.removeItem('orderflow.tabs.v2');
       location.reload();
