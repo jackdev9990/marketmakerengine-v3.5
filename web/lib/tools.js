@@ -333,8 +333,15 @@ export function hitTest(x, y, g) {
 
 const find = (id) => state.items.find((d) => d.id === id);
 
+/* Snap a coordinate to the pixel grid FOR THE STROKE THAT DRAWS IT: odd widths live on the
+ * half-pixel, even widths on the integer - a 2px line at .5 lands astride two pixels and blurs,
+ * which reads as cheap at exactly the weight the reference defaults to. */
+const snapPx = (v, lw) => Math.round(v) + ((Math.round(lw) % 2) ? 0.5 : 0);
+
 function commit(type, points) {
-  const d = { id: nextId(), type, points, width: 1 };
+  /* The reference draws new lines at 2px - 1px at chart scale is a hairline, and the owner
+     called it exactly that. The brush gets a full pen body. */
+  const d = { id: nextId(), type, points, width: type === 'brush' ? 3 : 2 };
   if (type === 'text') d.label = 'note';
   if (type === 'position' && points.length === 2) {
     /* Seed the stop at half the reward, then let it be dragged. A sensible starting geometry that
@@ -791,7 +798,7 @@ function paintOne(ctx, d, g, selected, hovered) {
   switch (d.type) {
     case 'hline':
     case 'hray': {
-      const y = Math.round(pts[0].y) + 0.5;
+      const y = snapPx(pts[0].y, ctx.lineWidth);
       const x0 = d.type === 'hray' && !d.extendLeft ? pts[0].x : 0;
       ctx.beginPath();
       ctx.moveTo(x0, y);
@@ -801,7 +808,7 @@ function paintOne(ctx, d, g, selected, hovered) {
       break;
     }
     case 'vline': {
-      const x = Math.round(pts[0].x) + 0.5;
+      const x = snapPx(pts[0].x, ctx.lineWidth);
       ctx.beginPath();
       ctx.moveTo(x, 0);
       ctx.lineTo(x, H);
@@ -935,7 +942,7 @@ function paintOne(ctx, d, g, selected, hovered) {
         ctx.fillRect(x, y, w, h);
         ctx.globalAlpha = d.locked ? 0.65 : 1;
       }
-      ctx.strokeRect(x + 0.5, y + 0.5, w, h);
+      ctx.strokeRect(snapPx(x, ctx.lineWidth), snapPx(y, ctx.lineWidth), Math.round(w), Math.round(h));
       break;
     }
     case 'frvp': {
@@ -1283,7 +1290,7 @@ export function render(ctx, g) {
     if (pts && pts.length) {
       ctx.globalAlpha = 0.7;
       ctx.setLineDash([4, 3]);
-      paintOne(ctx, { type: state.draft.type, points: pts, width: 1 }, g, false);
+      paintOne(ctx, { type: state.draft.type, points: pts, width: state.draft.type === 'brush' ? 3 : 2 }, g, false);
       ctx.setLineDash([]);
       ctx.globalAlpha = 1;
     }
