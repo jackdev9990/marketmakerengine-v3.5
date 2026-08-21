@@ -292,18 +292,15 @@ export function cellGround(mode, c, vol, basis, cfg, side) {
       const color = rampColor(0.08 + 0.92 * t, steps, stop, cfg, s === 'ask' ? 1 : -1);
       return { color, alpha: fade ? Math.max(0.30, tint(t, steps, stop)) : 1 };
     }
-    /* The profile ladder: a full-width pale rung shaded by total volume in the delta's hue, with
-       the saturated centre bar carrying the delta's length - "delta displayed in two column
-       horizontal bars" over a printed ladder, which is the owner's daily view. A side sitting
-       under a LONG delta bar answers with the bar's own colour, so its ink flips to white. */
+    /* The profile ladder, photographed off the owner's install: two columns of horizontal bars,
+       one per side, on the bare ground - no backing wash. A side whose bar is long enough to
+       reach under its own number answers with the bar; otherwise the digits sit on dark. */
     case 'Delta Ladder Profile':
     case 'Delta-Ladder Profile': {
-      const dSide = c.delta >= 0 ? 'ask' : 'bid';
-      if (side === dSide && Math.min(1, Math.abs(c.delta) / basis) > 0.35) {
-        return { color: c.delta >= 0 ? PALETTE.buy : PALETTE.sell, alpha: 0.9 };
-      }
-      const t = Math.min(1, vol / basis);
-      return { color: rampColor(0.08 + 0.92 * t, steps, stop, cfg, c.delta), alpha: 1 };
+      if (!side) return null;
+      const v = side === 'bid' ? c.bidVol : c.askVol;
+      if (Math.min(1, v / basis) < 0.35) return null;
+      return { color: side === 'bid' ? PALETTE.sell : PALETTE.buy, alpha: 0.85 };
     }
     /* The bid-ask profile: length-encoded saturated bars from the centre. A side whose bar is
        long enough to sit under its digits answers with the bar; a short bar leaves the digits on
@@ -511,24 +508,23 @@ export function drawClusters(ctx, bar, geom, cfg, basisFor) {
         ctx.fillRect(x + half + 1, yTop + 1, half - 2, h - 2);
         break;
       }
-      /* ladder over a printed backing — the owner's mode.
-       *
-       * The backing is a FULL-WIDTH pale rung shaded by total volume in the delta's hue - the
-       * same white-to-base ramp as every cell on the pane, solid, so his daily view is the pale
-       * printed ladder his install shows and not faint grey bars floating on black. The centre
-       * bar keeps the length encoding the mode is named for: "delta displayed in two column
-       * horizontal bars", saturated, the one strong mark on the rung. */
+      /* the owner's mode, photographed off his running install: TWO columns of horizontal bars,
+       * one per side, each scaled by its own side's volume, the numbers printed over them - the
+       * manual's "delta displayed in two column horizontal bars". Bid grows left from the centre
+       * split, ask grows right, on the bare ground. */
       case 'Delta Ladder Profile':
     case 'Delta-Ladder Profile': {
-        const gnd = cellGround(mode, c, vol, basis, cfg, null);
-        ctx.globalAlpha = gnd.alpha * dim;
-        ctx.fillStyle = gnd.color;
-        ctx.fillRect(x, yTop, w, h - margin);
-        const len = Math.min(half, (Math.abs(c.delta) / basis) * half);
-        ctx.globalAlpha = 0.9 * dim;
-        ctx.fillStyle = c.delta >= 0 ? PALETTE.buy : PALETTE.sell;
-        if (c.delta >= 0) ctx.fillRect(x + half, yTop + 1.5, len, h - 3);
-        else ctx.fillRect(x + half - len, yTop + 1.5, len, h - 3);
+        const bLen = Math.min(half - 2, (c.bidVol / basis) * (half - 2));
+        const aLen = Math.min(half - 2, (c.askVol / basis) * (half - 2));
+        ctx.globalAlpha = 0.85 * dim;
+        if (bLen >= 0.5) {
+          ctx.fillStyle = PALETTE.sell;
+          ctx.fillRect(x + half - bLen, yTop + 1, bLen, h - 2);
+        }
+        if (aLen >= 0.5) {
+          ctx.fillStyle = PALETTE.buy;
+          ctx.fillRect(x + half, yTop + 1, aLen, h - 2);
+        }
         break;
       }
       default:
@@ -600,7 +596,9 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
   const charW = size * 0.62;
   /* The centre GUTTER: wide enough for the candle body plus a margin, so the two columns sit
      either side of it instead of underneath it. */
-  const gutter = slimBodyW(w) / 2 + 3;
+  /* In the split-slot layout the candle stands in its own left gutter, so the middle of the
+     cluster needs no clearance for it - the pair of columns closes up around a thin split. */
+  const gutter = cfg.noCenterGutter ? 3 : slimBodyW(w) / 2 + 3;
   const fitsHalf = (txt) => txt.length * charW <= w / 2 - gutter - 3;
   const fitsFull = (txt) => txt.length * charW <= w - 6;
   // tighter formatter for narrow cells: 1.07M -> 1.1M, 35.4k -> 35k. Blank cells lose the
@@ -764,15 +762,20 @@ export function drawCandle(ctx, bar, geom, cfg) {
    * Applied to whichever mode is chosen rather than by swapping the mode, so the user's choice of
    * candle type still decides how it is drawn - only the width changes. */
   const slim = !!cfg.slimBody;
-  const bw = slim ? slimBodyW(w) : w;
-  const bx = slim ? cx - bw / 2 : x;
+  /* In the split-slot layout the candle owns a LEFT gutter and never touches the cells, so it
+     stands at the gutter's centre at full strength - the reference's own arrangement. */
+  const inGutter = slim && (cfg.candleGutterW ?? 0) > 0;
+  const gcx = inGutter ? Math.round(x + cfg.candleGutterW / 2) + 0.5 : cx;
+  const bw = slim ? (inGutter ? Math.max(3, Math.min(12, cfg.candleGutterW - 8)) : slimBodyW(w)) : w;
+  const bx = slim ? gcx - bw / 2 : x;
 
+  const wx = inGutter ? gcx : cx;
   const wick = (color) => {
     ctx.strokeStyle = color;
     ctx.lineWidth = thin;
     ctx.beginPath();
-    ctx.moveTo(cx, yH);
-    ctx.lineTo(cx, yL);
+    ctx.moveTo(wx, yH);
+    ctx.lineTo(wx, yL);
     ctx.stroke();
   };
 
@@ -785,7 +788,9 @@ export function drawCandle(ctx, bar, geom, cfg) {
     || cfg.clusterMode === 'Boxed Cluster'
     || cfg.clusterMode === 'Delta Ladder' || cfg.clusterMode === 'Delta-Ladder Cluster'
     || cfg.clusterMode === 'Delta Ladder Profile' || cfg.clusterMode === 'Delta-Ladder Profile';
-  const slimAlpha = slim && filledCells ? 0.45 : 1;
+  /* In its own gutter the candle touches no cells, so it draws at full strength - the reference's
+     own look. Translucency is only for the centred body that runs through the digits. */
+  const slimAlpha = slim && filledCells && !inGutter ? 0.45 : 1;
 
   switch (mode) {
     case 'Color Candle':

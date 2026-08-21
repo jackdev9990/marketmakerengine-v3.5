@@ -2073,7 +2073,16 @@ function draw() {
     // order matters: clusters, then the candle, then POC, then text last so the numbers are
     // never occluded by the candle body drawn over them
     if (showClusters) {
-      if (phase !== 'candles') drawClusters(ctx, b, geom, cc, basisFor);
+      /* THE REFERENCE'S SLOT LAYOUT, photographed off the owner's running install: once a bar is
+       * wide enough, the candle stands in its own LEFT gutter and the cluster occupies the rest -
+       * "candles next to each other and cluster on the right side of every single one", his
+       * words. The candle is then never over the cells, so it draws at full strength; the
+       * centred-slim treatment stays for narrower bars, where a gutter would starve the numbers
+       * of the pixels they need. */
+      const gutterW = cw >= 90 ? Math.min(26, cw * 0.18) : 0;
+      const geomClus = gutterW ? { ...geom, x: geom.x + gutterW, w: cw - gutterW } : geom;
+      const ccBar = gutterW ? { ...cc, candleGutterW: gutterW, noCenterGutter: true } : cc;
+      if (phase !== 'candles') drawClusters(ctx, b, geomClus, ccBar, basisFor);
       /* A full-width body cannot sit on top of the thing it summarises - but the answer is a
        * NARROW body, not a hollow one.
        *
@@ -2085,12 +2094,12 @@ function draw() {
        * Every footprint tool solves this the same way: keep the body solid and make it thin, so
        * the columns either side of it stay clear. The chosen candle type still decides HOW it is
        * drawn; only the width changes. */
-      if (phase !== 'clusters') drawCandle(ctx, b, geom, { ...cc, slimBody: true });
+      if (phase !== 'clusters') drawCandle(ctx, b, geom, { ...ccBar, slimBody: true });
       if (phase !== 'candles') {
-        drawPoc(ctx, b, geom, cc);
-        drawVaLines(ctx, geom, cc);
-        if (!dense) drawClusterText(ctx, b, geom, cc, marks, basisFor(b));
-        if (cfg('va.showStackedImbalances') && marks.stacks?.length) drawStacks(ctx, marks.stacks, b, geom);
+        drawPoc(ctx, b, geomClus, cc);
+        drawVaLines(ctx, geomClus, cc);
+        if (!dense) drawClusterText(ctx, b, geomClus, ccBar, marks, basisFor(b));
+        if (cfg('va.showStackedImbalances') && marks.stacks?.length) drawStacks(ctx, marks.stacks, b, geomClus);
       }
     } else if (phase !== 'clusters') {
       // distance view: filled directional candles carry the structure without the cell noise
