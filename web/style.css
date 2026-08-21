@@ -1126,6 +1126,22 @@ input[type="checkbox"].fld-input:focus-visible { /* --sel is a near-black on the
   outline: 1px solid var(--focus); outline-offset: 1px; }
 input[type="number"].fld-input { width: 92px; text-align: right; }
 select.fld-input { min-width: 154px; cursor: pointer; }
+/* The pick trigger: the field grammar with the value on the left and the caret at the edge.
+   It is an input by role, so its face is its border, and hover brightens the border - the
+   caret and value light with it. */
+.fld-pick {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 154px;
+  cursor: pointer;
+}
+.fld-pick svg { color: var(--ink-faint); flex: 0 0 auto; }
+.fld-pick:hover svg { color: var(--ink); }
+.fld-pick-val { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The keyboard's place in a menu: the same ink language as the pointer's. */
+.ctx-item.kb { color: var(--ink); }
 
 /* short free-text fields: marker label prefixes and the like */
 input.txt {

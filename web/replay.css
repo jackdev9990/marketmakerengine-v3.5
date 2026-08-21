@@ -53,18 +53,14 @@
   background: var(--line-2);
 }
 
-.rb-speed {
+/* The shared pick control at the replay bar's own density. */
+.fld-pick.rb-speed {
   height: 21px;
-  padding: 0 4px;
-  border: 1px solid var(--line-2);
-  border-radius: 4px;
-  background: var(--panel-2);
-  color: var(--ink);
+  min-width: 64px;
+  padding: 0 6px;
   font: var(--t-xs) var(--mono);
-  cursor: pointer;
+  background: var(--panel-2);
 }
-.rb-speed:hover { border-color: #4d4d57; }
-.rb-speed:focus { outline: none; border-color: var(--focus); }
 
 /* The scrubber takes the slack, because it is the control that wants room: a wider track is
    literally more precision. */

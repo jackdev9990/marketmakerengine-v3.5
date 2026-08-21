@@ -1199,7 +1199,7 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
 .al-sep { height: 1px; background: var(--line); margin: 5px 0; }
 
 .al-input,
-.al-select {
+.fld-pick.al-select {
   width: 100%;
   height: 30px;
   padding: 0 9px;
@@ -1210,8 +1210,7 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
   font: var(--t-md) var(--ui);
 }
 .al-input:focus,
-.al-select:focus { outline: none; border-color: var(--focus); }
-.al-select { cursor: pointer; }
+.fld-pick.al-select:focus { outline: none; border-color: var(--focus); }
 /* The source is stated, not chosen - there is one kind of alert so far. Shown rather than hidden,
    because a Condition row with no source reads as a missing field. */
 .al-fixed { color: var(--ink-dim); cursor: default; }

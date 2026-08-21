@@ -42,8 +42,8 @@
   .ctx-item { min-height: 38px; }
   .pp-item { height: 34px; }
   .pp-addbtn, .pp-custom, .pp-bin { height: 32px; }
-  .pp-custom, .pp-osel, .pp-onum { font-size: 16px; }
-  .pp-osel, .pp-onum, .pp-ibtn { height: 32px; }
+  .pp-custom, .pp-selwrap .fld-pick, .pp-onum { font-size: 16px; }
+  .pp-selwrap .fld-pick, .pp-onum, .pp-ibtn { height: 32px; }
   .pp-orow { min-height: 36px; }
   .pp-orow input[type="checkbox"] { width: 22px; height: 22px; }
   .pp-spin { width: 22px; }

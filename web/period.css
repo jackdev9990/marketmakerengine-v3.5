@@ -169,38 +169,13 @@
 .pp-ogap { height: 10px; flex: 0 0 auto; }
 
 /* Selects with the reference's chevron, numbers with its spinner. */
-.pp-selwrap { position: relative; flex: 0 0 auto; display: inline-flex; }
+/* The row hosts the shared pick control; only the sizing is local. The absolutely-positioned
+   caret span this used to carry existed to fake a styled <select>, and the fake is gone. */
+.pp-selwrap { flex: 0 0 auto; display: inline-flex; }
 .pp-selwrap.wide { width: 200px; }
-.pp-osel {
-  width: 114px;
-  height: 22px;
-  padding: 0 22px 0 7px;
-  border: 1px solid var(--line-2);
-  border-radius: var(--r);
-  background: var(--panel-2);
-  color: var(--ink);
-  font: var(--t-sm) var(--ui);
-  appearance: none;
-  -webkit-appearance: none;
-  cursor: pointer;
-}
-.pp-selwrap.wide .pp-osel { width: 100%; }
-.pp-selchev {
-  position: absolute;
-  right: 6px;
-  top: 0;
-  bottom: 0;
-  display: inline-flex;
-  align-items: center;
-  color: var(--ink-dim);
-  font-size: 13px;
-  line-height: 1;
-  pointer-events: none;
-  transform: translateY(-2px);
-}
-.pp-osel:hover:not(:disabled) { border-color: var(--focus); }
-.pp-osel:focus { outline: none; border-color: var(--focus); }
-.pp-osel:disabled { opacity: .5; cursor: default; }
+.pp-selwrap .fld-pick { min-width: 114px; height: 22px; font: var(--t-sm) var(--ui); background: var(--panel-2); }
+.pp-selwrap.wide .fld-pick { width: 100%; }
+.pp-selwrap .fld-pick:disabled { opacity: .5; cursor: default; }
 
 .pp-numwrap { flex: 0 0 auto; display: inline-flex; align-items: stretch; height: 22px; }
 .pp-onum {

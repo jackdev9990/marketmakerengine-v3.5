@@ -13,6 +13,7 @@
 
 import { openWindow, closeWindow } from './window.js';
 import { lucide } from './icons.js';
+import { makePick } from './menu.js';
 
 const WIN_ID = 'alert-edit';
 
@@ -48,15 +49,9 @@ function row(label, control, help) {
 }
 
 function picker(options, value, onPick) {
-  const sel = el('select', 'al-select');
-  for (const o of options) {
-    const opt = el('option', null, o.label);
-    opt.value = o.id;
-    if (o.id === value) opt.selected = true;
-    sel.appendChild(opt);
-  }
-  sel.addEventListener('change', () => onPick(sel.value));
-  return sel;
+  /* The shared pick control - the OS <select> this replaced was the one platform surface in a
+     dialog whose buttons, fields and colours are all the product's own. */
+  return makePick(options, value, onPick, 'al-select');
 }
 
 /**

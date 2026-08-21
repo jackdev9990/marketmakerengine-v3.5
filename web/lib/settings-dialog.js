@@ -13,6 +13,7 @@
  */
 
 import { saveSettings, resetSettings, defaults } from './settings.js';
+import { makePick } from './menu.js';
 import { TABS, PAGES, GROUP_TO_PAGE } from './settings-layout.js';
 import { colorField } from './color-field.js';
 import { openWindow, closeWindow } from './window.js';
@@ -65,14 +66,11 @@ function buildControl(path, S, commit) {
       commit(g, k, v);
     });
   } else if (field.kind === 'pick') {
-    input = el('select');
-    for (const o of field.options) {
-      const opt = el('option', null, o);
-      opt.value = o;
-      if (o === field.value) opt.selected = true;
-      input.appendChild(opt);
-    }
-    input.addEventListener('change', () => commit(g, k, input.value));
+    /* The app's own menu, not the operating system's - see makePick, which every dialog shares. */
+    input = makePick(field.options.map(String), String(field.value), (v) => {
+      field.value = v;
+      commit(g, k, v);
+    });
   } else if (field.kind === 'rows') {
     input = el('div', 'rowpick');
     for (const o of field.options) {

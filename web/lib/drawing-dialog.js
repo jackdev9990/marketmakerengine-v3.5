@@ -6,6 +6,7 @@
  */
 
 import { openWindow, closeWindow } from './window.js';
+import { makePick } from './menu.js';
 import * as Tools from './tools.js';
 
 const WIN_ID = 'drawing';
@@ -167,16 +168,11 @@ export function openDrawingDialog(id, onChange) {
         body.appendChild(r);
         return r;
       };
-      const mode = el('select', 'fld-input');
-      for (const m of ['Total', 'Up/Down', 'Delta']) {
-        const o = el('option', null, m);
-        o.value = m;
-        mode.appendChild(o);
-      }
-      mode.value = d.frvpMode || 'Total';
+      const mode = makePick(['Total', 'Up/Down', 'Delta'], d.frvpMode || 'Total',
+        (v) => set('frvpMode', v));
+      mode.classList.add('fld-input');
       mode.title = 'Total is one bar per level. Up/Down splits buying from selling, which is what '
         + 'separates a fight from a queue at a level. Delta is the difference alone.';
-      mode.addEventListener('change', () => set('frvpMode', mode.value));
       row('Volume type').appendChild(mode);
 
       const numRow = (label, key, def, min, max, step, title) => {

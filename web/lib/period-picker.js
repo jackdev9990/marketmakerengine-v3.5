@@ -28,6 +28,7 @@
 import { openWindow, closeWindow } from './window.js';
 import { TIMEFRAMES, SESSIONS } from './settings.js';
 import { lucide } from './icons.js';
+import { makePick } from './menu.js';
 
 const WIN_ID = 'period';
 const CUSTOM_KEY = 'orderflow.period.custom.v1';
@@ -190,18 +191,9 @@ function column(title, build) {
    options panel. The no-undef tripwire is what caught it. */
 function selectFor(f, path, set, cls) {
   const wrap = el('span', 'pp-selwrap' + (cls ? ' ' + cls : ''));
-  const sel = el('select', 'pp-osel');
-  for (const opt of f.options) {
-    const n = el('option', null, opt);
-    n.value = opt;
-    sel.appendChild(n);
-  }
-  sel.value = f.value;
-  sel.disabled = !!f.disabled;
-  sel.addEventListener('change', () => set(path, sel.value));
-  const chev = el('span', 'pp-selchev');
-  chev.appendChild(lucide('chevronDown', 12));
-  wrap.append(sel, chev);
+  const pick = makePick(f.options, f.value, (v) => set(path, v));
+  pick.disabled = !!f.disabled;
+  wrap.appendChild(pick);
   return wrap;
 }
 

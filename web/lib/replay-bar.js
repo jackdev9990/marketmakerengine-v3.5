@@ -13,6 +13,7 @@
 
 import { stamp, displayZone } from './timefmt.js';
 import { lucide } from './icons.js';
+import { makePick } from './menu.js';
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -53,12 +54,12 @@ export function createReplayBar(Replay, read) {
   const toEnd = btn('', 'Forward to the newest bar', 'skipForward');
   const stopBtn = btn('rb-stop', 'Leave replay', 'x', 'Exit');
 
-  const speed = el('select', 'rb-speed');
-  for (const s of Replay.SPEEDS) {
-    const o = el('option', null, label(s));
-    o.value = String(s);
-    speed.appendChild(o);
-  }
+  const speed = makePick(
+    Replay.SPEEDS.map((s) => ({ id: String(s), label: label(s) })),
+    String(Replay.speed()),
+    (v) => Replay.setSpeed(Number(v), total()),
+    'rb-speed',
+  );
 
   const scrub = el('input', 'rb-scrub');
   scrub.type = 'range';
@@ -84,7 +85,6 @@ export function createReplayBar(Replay, read) {
   fwd.addEventListener('click', () => Replay.step(1, total()));
   toEnd.addEventListener('click', () => Replay.seekFraction(1, total()));
   stopBtn.addEventListener('click', () => Replay.exit());
-  speed.addEventListener('change', () => Replay.setSpeed(Number(speed.value), total()));
 
   /* Dragging the scrubber pauses. Scrubbing while playing means fighting the transport for the
      cursor, and the tape wins - you land somewhere, it moves on, and the control feels broken. */
@@ -111,7 +111,8 @@ export function createReplayBar(Replay, read) {
     const i = Math.min(Replay.cursor(), bars.length);
     play.replaceChildren(lucide(Replay.isPlaying() ? 'pause' : 'play', 13));
     play.classList.toggle('on', Replay.isPlaying());
-    if (document.activeElement !== speed) speed.value = String(Replay.speed());
+    // the pick shows the live speed even when it was changed by keyboard shortcut
+    { const v = speed.querySelector('.fld-pick-val'); if (v) v.textContent = label(Replay.speed()); }
     if (document.activeElement !== scrub) {
       scrub.value = String(Math.round(Replay.progress() * 1000));
     }

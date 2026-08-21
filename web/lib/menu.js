@@ -10,7 +10,7 @@
 
 import { saveSettings, TIMEFRAMES } from './settings.js';
 import { openWindow, closeWindow } from './window.js';
-import { lucideHTML } from './icons.js';
+import { lucideHTML, lucide as lucideEl } from './icons.js';
 
 let openEl = null;
 
@@ -199,11 +199,82 @@ export function showMenuAt(at, entries, onPick) {
     m.appendChild(row);
   }
   document.body.appendChild(m);
+  if (at.minW) m.style.minWidth = at.minW + 'px'; // a dropdown sits flush with its trigger
   const r = m.getBoundingClientRect();
   m.style.left = Math.min(at.x, innerWidth - r.width - 8) + 'px';
   m.style.top = Math.min(at.y, innerHeight - r.height - 8) + 'px';
   openEl = m;
+
+  /* Arrow keys travel the rows and Enter picks - a menu opened from the keyboard must be
+     drivable by it, and the native select this stands in for could do that much. The listener
+     dies with the menu: closeMenus removes the element, and the handler checks it is still
+     the open one before acting. */
+  const rows = [...m.querySelectorAll('.ctx-item')].filter((n) => !n.classList.contains('ctx-off'));
+  let kb = rows.findIndex((n) => n.querySelector('.tick')?.textContent || n.querySelector('.tick svg'));
+  const paint = () => rows.forEach((n, i) => n.classList.toggle('kb', i === kb));
+  if (kb >= 0) paint();
+  const onKey = (e) => {
+    if (openEl !== m) { document.removeEventListener('keydown', onKey, true); return; }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      e.stopPropagation();
+      kb = kb < 0 ? 0 : (kb + (e.key === 'ArrowDown' ? 1 : rows.length - 1)) % rows.length;
+      paint();
+      rows[kb]?.scrollIntoView?.({ block: 'nearest' });
+    } else if (e.key === 'Enter' && kb >= 0) {
+      e.preventDefault();
+      e.stopPropagation();
+      rows[kb].click();
+      document.removeEventListener('keydown', onKey, true);
+    }
+  };
+  document.addEventListener('keydown', onKey, true);
   arm();
+}
+
+/**
+ * ONE pick control for the whole product. A native <select> drops the operating system's list
+ * into chrome that styles everything else itself - it was in the settings window, the alert
+ * dialog, the drawing dialog and the replay bar, four platform surfaces in four of our windows.
+ * The trigger is a button in the field grammar; the options open in the same menu every
+ * right-click uses, flush with the trigger, keyboard-travelled like the select it replaces.
+ *
+ * @param {Array<string|{id:string,label:string}>} options
+ * @param {string} value    the currently-chosen id
+ * @param {(id:string)=>void} onPick
+ * @param {string} [cls]    extra class for context-specific sizing
+ */
+export function makePick(options, value, onPick, cls) {
+  const norm = options.map((o) => (typeof o === 'string' ? { id: o, label: o } : o));
+  const b = el('button', 'fld-pick' + (cls ? ' ' + cls : ''));
+  b.type = 'button';
+  let cur = norm.find((o) => o.id === value);
+  const val = el('span', 'fld-pick-val', cur ? cur.label : String(value));
+  b.appendChild(val);
+  b.appendChild(caretSvg());
+  b.setAttribute('aria-haspopup', 'menu');
+  b.addEventListener('click', () => {
+    const r = b.getBoundingClientRect();
+    showMenuAt(
+      { x: r.left, y: r.bottom + 3, minW: r.width },
+      norm.map((o) => ({ label: o.label, action: o.id, checked: cur && o.id === cur.id })),
+      (id) => {
+        cur = norm.find((o) => o.id === id);
+        val.textContent = cur ? cur.label : String(id);
+        onPick(id);
+      },
+    );
+  });
+  return b;
+}
+
+/* The caret, as an element: lucideHTML + innerHTML would work in a browser, but the dialog
+ * verifier's stub DOM only builds elements, and product code that cannot be exercised by the
+ * verifier is product code that ships broken. */
+function caretSvg() {
+  const host = el('span', 'ic');
+  host.appendChild(lucideEl('chevronDown', 13));
+  return host;
 }
 
 /**
