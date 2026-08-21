@@ -10,6 +10,13 @@
  * conversations and stay separate; the win is every case where the parameters agree - the
  * tape always, the book whenever column and window want the same depth. The last listener
  * out closes the socket.
+ *
+ * KNOWN LIMITS, both deliberate:
+ *   - onmessage only. A stream that speaks NAMED SSE events (the flow feed's `symbols`
+ *     header event) would lose them here - such consumers keep their own EventSource.
+ *   - per document. Panels are separate iframes and an EventSource cannot cross one, so
+ *     this dedupes within a panel, never across the grid. Within one document a module
+ *     singleton (the flow feed again) already has nothing to share.
  */
 
 const streams = new Map(); // url -> { es, subs: Set<fn> }
