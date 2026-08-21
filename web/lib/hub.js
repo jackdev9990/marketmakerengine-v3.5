@@ -45,6 +45,8 @@ const SECTIONS = [
       { id: 'replay', icon: 'rewind', label: 'Bar replay', hint: 'Watch it happen again' },
       { id: 'templates', icon: 'grid', label: 'Templates', hint: 'Saved setups' },
       { id: 'frvp', icon: 'frvp', label: 'Fixed range', hint: 'Profile over a range you pick' },
+      /* Routes through the panel's own action - the map opens as a full tab, same as desktop. */
+      { id: 'liqmapView', icon: 'vwap', label: 'Liq Map', hint: 'Hyperliquid liquidation heatmap' },
     ],
   },
   {
