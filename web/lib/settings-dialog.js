@@ -38,7 +38,15 @@ const el = (tag, cls, text) => {
 let state = { tab: 'chart', page: 'dataSource' };
 
 /** Build one control for a `group.key` path. Returns null when the path is unknown. */
-function buildControl(path, S, commit) {
+/** A preview writes the live tree and repaints - and never saves. */
+const previewOf = (S, ctx) => (g, k, v) => {
+  if (S[g] && S[g].fields[k] && ctx && typeof ctx.apply === 'function') {
+    S[g].fields[k].value = v;
+    ctx.apply();
+  }
+};
+
+function buildControl(path, S, commit, preview) {
   const [g, k] = path.split('.');
   const field = S[g] && S[g].fields[k];
   if (!field) return null;
@@ -97,7 +105,13 @@ function buildControl(path, S, commit) {
        need - but it is no longer the DEFAULT gesture, because a 250px operating-system panel
        landing in the middle of a settings dialog buries the thing most people came to do, which
        is type a hex code they already have. */
-    input = colorField(field.value, (v) => commit(g, k, v));
+    input = colorField(
+      field.value,
+      (v) => commit(g, k, v),
+      /* live preview: the tree value moves and the chart repaints, but nothing saves - commit
+         alone writes to disk, so Cancel simply replays the old value through the same door */
+      preview ? (v) => preview(g, k, v) : undefined,
+    );
   }
 
   if (!input) return null;
@@ -365,14 +379,14 @@ function isDefault(path, field, base) {
 }
 
 /** The flat results list that replaces the nav and page when searching or filtering. */
-function renderFlat(items, S, commit, onJump) {
+function renderFlat(items, S, commit, onJump, ctx) {
   const body = el('div', 'set-page set-results');
   if (!items.length) {
     body.appendChild(el('div', 'muted pad', 'nothing matches'));
     return body;
   }
   for (const it of items.slice(0, 220)) {
-    const built = buildControl(it.path, S, commit);
+    const built = buildControl(it.path, S, commit, previewOf(S, ctx));
     if (!built) continue;
     const row = el('div', 'fld' + (built.field.disabled ? ' fld-disabled' : ''));
     row.dataset.path = it.path;
@@ -445,7 +459,7 @@ export function renderPage(page, S, commit, ctx, onAction) {
 
     // several controls on one line - colour pairs and triples
     if (spec && spec.row) {
-      const built = spec.row.map((p) => buildControl(p, S, commit)).filter(Boolean);
+      const built = spec.row.map((p) => buildControl(p, S, commit, previewOf(S, ctx))).filter(Boolean);
       if (!built.length) continue;
       const row = el('div', 'fld');
       row.appendChild(el('label', 'fld-label', spec.label || built[0].field.label));
@@ -457,7 +471,7 @@ export function renderPage(page, S, commit, ctx, onAction) {
     }
 
     const path = typeof spec === 'string' ? spec : spec.path;
-    const built = buildControl(path, S, commit);
+    const built = buildControl(path, S, commit, previewOf(S, ctx));
     if (!built) {
       // Visible on purpose: a layout row naming a field that does not exist is a bug worth seeing.
       body.appendChild(el('div', 'set-missing', `${path} — not in settings tree`));
@@ -740,7 +754,7 @@ function paint(api, opts = {}) {
       state.tab = tabId;
       state.page = pageId;
       paint(api);
-    }));
+    }, api));
     split.append(flat);
   } else {
     split.append(nav, pane);

@@ -24,9 +24,12 @@ const isHex = (v) => /^#([0-9a-f]{6}|[0-9a-f]{8})$/i.test(v);
 /**
  * @param {string} value   current colour, '#rrggbb' or '#rrggbbaa'
  * @param {(v: string) => void} onChange  called on Apply, and only on Apply
+ * @param {(v: string) => void} [onPreview] paints the value live while the picker is open;
+ *   never persisted. On a close WITHOUT Apply the field replays the last applied colour
+ *   through it, so Cancel and clicking outside genuinely take the chart back.
  * @returns {HTMLElement}
  */
-export function colorField(value, onChange) {
+export function colorField(value, onChange, onPreview) {
   const wrap = el('span', 'cf');
   let current = isHex(value) ? value.toLowerCase() : '#ffffff';
 
@@ -42,15 +45,20 @@ export function colorField(value, onChange) {
       picker = null;
       return;
     }
-    /* Nothing is committed until Apply. The picker previews inside itself; the chart is not
-     * repainted on every pixel of a drag, and closing without applying leaves the setting exactly
-     * as it was. */
+    /* Nothing is SAVED until Apply. The chart previews live while the picker is open - seeing a
+     * background colour only after Apply made choosing one a guessing game - and a close without
+     * Apply reverts the preview to the colour that was applied last. */
+    let applied = false;
     picker = openColorPicker(swatch, current, (v) => {
+      applied = true;
       current = v;
       swatch.style.setProperty('--c', v);
       swatch.title = v;
       onChange(v);
-    }, () => { picker = null; });
+    }, () => {
+      picker = null;
+      if (!applied && onPreview) onPreview(current);
+    }, onPreview);
   });
 
   wrap.append(swatch);

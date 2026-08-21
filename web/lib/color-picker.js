@@ -78,9 +78,12 @@ export function toHex({ h, s, v, a }) {
  * @param {string} value        current colour
  * @param {(v: string) => void} onApply  called once, on Apply
  * @param {() => void} [onClose] called whenever the window goes away
+ * @param {(v: string) => void} [onPreview] called on EVERY colour change while the picker is
+ *   open, so the caller can paint the chart live behind the dialog. The caller owns reverting
+ *   on a close without Apply - the picker cannot know what the preview touched.
  * @returns {{close: () => void}}
  */
-export function openColorPicker(anchor, value, onApply, onClose) {
+export function openColorPicker(anchor, value, onApply, onClose, onPreview) {
   const start = parse(value) || { h: 0, s: 0, v: 1, a: 1 };
   let { h, s, v, a } = start;
   const initial = toHex(start);
@@ -146,6 +149,8 @@ export function openColorPicker(anchor, value, onApply, onClose) {
     alphaWrap.style.setProperty('--cp-solid', toHex({ h, s, v, a: 1 }));
     pctOut.textContent = `${Math.round(a * 100)}%`;
     if (document.activeElement !== hexIn) hexIn.value = out;
+    /* Every interaction funnels through here, so this one call IS the live preview. */
+    if (onPreview) onPreview(out);
   };
 
   const sync = () => {
