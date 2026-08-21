@@ -66,8 +66,14 @@ export const WEB_GROUPS = [
 export function renderWebLinks(host) {
   const root = el('div', 'weblinks');
 
+  /* Each group is its own BLOCK, read top to bottom. The first pass poured heads and rows into
+     one two-column grid, which interleaved neighbouring groups' rows side by side - two lists
+     shuffled together, and it read as exactly that. A block per group keeps every list vertical;
+     the blocks sit beside each other, which is how a directory fits one screen without a single
+     row of it running sideways. */
   for (const group of WEB_GROUPS) {
-    root.appendChild(el('div', 'wl-head', group.title));
+    const block = el('div', 'wl-group');
+    block.appendChild(el('div', 'wl-head', group.title));
     for (const l of group.links) {
       /* A real anchor, not a div with a click handler: middle-click, copy-link and open-in-window
          are things people do to a list of links, and only an anchor gives them away for free. */
@@ -77,8 +83,9 @@ export function renderWebLinks(host) {
       a.rel = 'noopener noreferrer';
       a.appendChild(el('span', 'wl-name', l.name));
       a.appendChild(el('span', 'wl-what', l.what));
-      root.appendChild(a);
+      block.appendChild(a);
     }
+    root.appendChild(block);
   }
 
   root.appendChild(el('div', 'wl-note',
