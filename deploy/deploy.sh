@@ -41,7 +41,23 @@ BUILT=$(date -u +%FT%TZ)
 
 echo "==> packing $(git rev-parse --short HEAD)"
 git archive --format=tar HEAD > "$T"
-trap 'rm -f "$T"' EXIT
+trap 'rm -f "$T"; rm -rf "$T.head"' EXIT
+
+# Rule 5, learned 2026-08-21 the expensive way: HEAD ITSELF CAN BE BROKEN. One session's
+# `git add web/app.js` swept the other's in-flight import of a symbol whose defining module
+# was still uncommitted - every gate passed, because gates run against the WORKING TREE where
+# both halves exist, and the deploy shipped a HEAD whose module graph could not load. The app
+# died with a blank page on prod. So the boot check runs HERE, against an extraction of the
+# exact archive being shipped, not against the tree.
+echo "==> boot-checking HEAD (not the tree)"
+mkdir -p "$T.head"
+tar -xf "$T" -C "$T.head"
+if ! (cd "$T.head" && node tools/boot-check.mjs >/dev/null 2>&1); then
+  echo "DEPLOY ABORTED: HEAD's module graph does not boot. A shared-file commit likely"
+  echo "swept half of the other session's in-flight feature. Diagnose with:"
+  echo "  (cd $T.head && node tools/boot-check.mjs)"
+  exit 1
+fi
 
 echo "==> shipping"
 scp -i "$KEY" "$T" "$HOST:$RT"
