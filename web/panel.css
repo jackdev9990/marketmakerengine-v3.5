@@ -508,11 +508,17 @@ body.chart-ready .boot {
 
 .boot-inner {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   color: var(--ink-dim);
   font: var(--t-md) var(--ui);
 }
+/* The tab's own identity, above the loader: "15m BTCUSD". Empty on a fresh tab and takes no
+   space - a blank line under a name that is not there reads as a missing image. */
+.boot-sym { color: var(--ink); font-size: 15px; font-weight: 600; letter-spacing: .01em; }
+.boot-sym:empty { display: none; }
+.boot-row { display: flex; align-items: center; gap: 10px; }
 .boot-label { color: var(--ink-dim); }
 /* Tabular, because it changes ten times a second and a proportional face makes it jitter. */
 .boot-secs {
@@ -525,8 +531,8 @@ body.chart-ready .boot {
    with a duty cycle, and this has to read as "working" from the corner of the eye and nothing
    more. */
 .boot-ring {
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
   border: 2px solid var(--line-2);
   border-top-color: var(--ink-dim);
   border-radius: 50%;

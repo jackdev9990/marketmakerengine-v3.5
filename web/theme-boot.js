@@ -19,6 +19,31 @@
   try {
     var root = document.documentElement;
 
+    /* Name what is loading, before the module graph arrives. app.js fills the same element, but
+       on a slow link the whole point of the boot screen is the seconds when app.js is not here
+       yet - and "Loading chart" over a blank ground is anyone's product. Same store the chart
+       will restore from, so the two can never disagree. */
+    try {
+      var tabs = JSON.parse(localStorage.getItem('orderflow.tabs.v2') || 'null');
+      var t = tabs && tabs.tabs && tabs.tabs[tabs.active];
+      if (t && !t.fresh && t.symbol) {
+        /* NOT DOMContentLoaded: module scripts defer it, so it fires exactly when app.js
+           arrives - the moment this fallback stops mattering. Poll for the element instead;
+           it exists as soon as the parser passes the boot div, long before the module graph. */
+        var label = ((t.timeframe || '') + ' ' + t.symbol).replace(/^\s+/, '');
+        var fill = function () {
+          var n = document.getElementById('bootSym');
+          if (!n) return false;
+          if (!n.textContent) n.textContent = label;
+          return true;
+        };
+        if (!fill()) {
+          var iv = setInterval(function () { if (fill()) clearInterval(iv); }, 50);
+          setTimeout(function () { clearInterval(iv); }, 10000);
+        }
+      }
+    } catch (e2) { /* a fresh profile has no tabs and no name to show */ }
+
     var appearance = localStorage.getItem('orderflow.appearance.attr');
     if (appearance) root.dataset.appearance = appearance;
     /* chromeNative is retired: a theme changes colour only. An entry left by an older build is

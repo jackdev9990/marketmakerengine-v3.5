@@ -3039,6 +3039,14 @@ let bootPainted = false;
  * frame, and then it stops - a timer left running behind a hidden overlay is a wakeup every
  * hundred milliseconds for the rest of the session. */
 const bootStarted = performance.now();
+/* The screen names WHAT is loading. A loader that says "Loading chart" over a blank ground is
+ * anyone's product; "15m BTCUSD" above it is this tab's. Filled here rather than in markup
+ * because only the restored tab state knows. */
+{
+  const bs = document.getElementById('bootSym');
+  const t0 = activeTab();
+  if (bs && t0 && !t0.fresh && t0.symbol) bs.textContent = `${t0.timeframe || ''} ${t0.symbol}`.trim();
+}
 const bootTick = setInterval(() => {
   const el = document.getElementById('bootSecs');
   if (!el) return clearInterval(bootTick);
