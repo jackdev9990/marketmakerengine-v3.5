@@ -53,11 +53,15 @@ wheelMode, seconds timeframes (1s/5s/15s/30s), viewport strip permanent, dom-win
 
 ## Open (older)
 
-1. DOM & Tape window - canvas lane mid-flight (dom-window.js, chip 'domw').
+1. DOM & Tape window - shipped; DEFENSIVE follow-up queued: reuse the chart's /api/dom +
+   /api/tape streams instead of opening its own pair (harmless on h2, fatal if anything ever
+   downgrades us to h1's 6-connection pool - that pool exhaustion WAS the "disconnected on
+   refresh" bug, fixed by nginx http2 on the vhost 08-21).
 2. Email for alerts - needs a mail-service/product decision from Gustav; dialog says "not built".
-2b. Delta-by-cell-volume vs Exocharts on Range 40 (his report): canvas lane checking
-   like-for-like AFTER noting Exo BTCUSD counts USD contracts vs our coin-unit pairs -
-   may be pure units. If units, the legend should SAY the unit.
+2b. Delta-vs-Exo: ROOT CAUSED 08-21 late - today's journal bars were inflated 2-4x by
+   restart re-seeds (in-memory dedupe dies with the process). Fixed: journalFloorMs seed
+   floor + tools/heal-journal.mjs ran on both boxes; archived days always matched Bybit's
+   kline exactly. Remaining Exo delta gaps, if any, are display/units (canvas lane).
 3. Wallet inspector nice-to-haves: click a position's coin -> switch chart; fills/history tabs
    (hyperdash /address has tabs we could mirror using userFillsByTime - see
    reference_hl_fills_history memory).
