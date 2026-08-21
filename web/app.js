@@ -1878,7 +1878,7 @@ function draw() {
   /* The gap-aware fit is for TIME bars only: a Range or Renko bar legitimately spans a quiet
      hour, and skipping the bar after every lull would scale the chart to nothing. */
   fitPrice(S.vp, bars, cfg('chart.tickSize'), cfg('chart.yPaddingAutoScale'), 0,
-    cfg('chart.barType') === 'Time' ? tfMinutes() * 60_000 : 0);
+    cfg('chart.barType') === 'Time' ? Math.round(tfMinutes() * 60_000) : 0);
 
   // the right-hand profile gets its own gutter; bars must not be drawn underneath it
   const profW = cfg('profile.show') ? Math.round((cfg('profile.widthPct') / 100) * plotW) : 0;
@@ -1912,7 +1912,7 @@ function draw() {
   /* Place a timestamp on the x axis: find its bar, then interpolate inside it. Trades land
      between bar boundaries, and rounding them to the bar centre would stack every print of a
      minute into one column. */
-  const tfMs = tfMinutes() * 60_000;
+  const tfMs = Math.round(tfMinutes() * 60_000);
   const xOfTime = (ms) => {
     if (!bars.length) return NaN;
     // Outside the visible window is NOT x=0. Clamping instead of rejecting stacks every earlier
@@ -3037,7 +3037,7 @@ function draw() {
    * knockout of the ground behind it, and a label that would collide with a mark is skipped -
    * the neighbouring ticks still date the axis, and a break you can read beats a date you
    * cannot. */
-  const tfGapMs = tfMinutes() * 60_000 * 1.5;
+  const tfGapMs = Math.round(tfMinutes() * 60_000) * 1.5;
   const gapXs = [];
   /* Marks off (the default) means an empty list, and everything downstream - the knockouts,
      the slashes, the labels dodging them - no-ops with it. */
@@ -3379,7 +3379,7 @@ let timerTick = 0;
 function drawBarTimer(plotW, L, lastY) {
   const last = S.bars[S.bars.length - 1];
   if (!last || !S.live || !Number.isFinite(lastY)) return;
-  const tfMs = tfMinutes() * 60_000;
+  const tfMs = Math.round(tfMinutes() * 60_000);
   const closeAt = last.timeStart + tfMs;
   const left = closeAt - Date.now();
   if (left < -tfMs || left > tfMs) return; // stale window: say nothing rather than something wrong
@@ -4818,9 +4818,9 @@ addEventListener('message', (e) => {
       S.autofit = true;
       loadBars();
     } else {
-      chrome();
-      syncFeeds();   // keyed no-op unless a feed-owning flag changed (e.g. the DOM window)
-      schedule();
+      /* One door for everything a settings write can imply: theme, feeds, a data reload when
+         the key changed (timeframe, tick), and the repaint. Same route the dialogs take. */
+      api.apply();
     }
     toShell({ t: 'status', fields: statusFields() });
     return;
