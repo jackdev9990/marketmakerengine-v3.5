@@ -577,7 +577,6 @@ wireChip('sbTz', zoneMenu);
 wireChip('sbTick', () => sendToFocused('period'));
 wireChip('sbVolume', () => sendToFocused('settings:dbars'));
 wireChip('sbTrades', () => sendToFocused('settings:fpbs'));
-wireChip('sbRekt', () => sendToFocused('settings:rekt'));
 
 render();
 setFocus(layout.rows[0].cols[0].id);

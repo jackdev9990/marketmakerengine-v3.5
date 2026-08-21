@@ -78,6 +78,8 @@ export const INDICATOR_META = {
     note: 'Number of trades per candle, in its own pane' },
   cs: { name: 'Candle Statistics', cat: 'Order flow',
     note: 'Total volume and delta printed above each candle' },
+  domw: { name: 'DOM & Tape', cat: 'Order flow',
+    note: 'The order-book ladder and the tape, in their own window. Live only' },
 };
 
 export const INDICATORS = [
@@ -86,6 +88,7 @@ export const INDICATORS = [
   { id: 'dbars', label: 'DBars', path: 'dbars.show', group: 'dbars' },
   { id: 'vol', label: 'Vol', path: 'vol.show', group: 'vol' },
   { id: 'tc', label: 'TC', path: 'tc.show', group: 'tc' },
+  { id: 'domw', label: 'DOM', path: 'domWin.show', group: 'domWin' },
   { id: 'oi', label: 'OI', path: 'oi.show', group: 'oi' },
   { id: 'nl', label: 'NL', path: 'nl.show', group: 'nl' },
   { id: 'ns', label: 'NS', path: 'ns.show', group: 'ns' },
@@ -450,7 +453,7 @@ const FAV_IND_KEY = 'orderflow.favIndicators.v1';
  *
  * The default is the handful that answer the two questions people open this for - what is the flow
  * doing, and where has price spent its time. Everything else is a search away and named in full. */
-const FAV_IND_DEFAULT = ['fpbs', 'dbars', 'vol', 'tc', 'oi', 'vwap', 'vp', 'va', 'poc', 'cs', 'mrk', 'cpl', 'cpr'];
+const FAV_IND_DEFAULT = ['fpbs', 'dbars', 'vol', 'tc', 'domw', 'oi', 'vwap', 'vp', 'va', 'poc', 'cs', 'mrk', 'cpl', 'cpr'];
 
 export function favouriteIndicators() {
   try {

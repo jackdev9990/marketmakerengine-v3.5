@@ -1,0 +1,308 @@
+/* DOM & Tape: the reference's standalone window, as a window here.
+ *
+ * LEFT: the ladder. Ask rows stack upward from the centre, bid rows downward, each row a price
+ * bucket (exchange tick times the grouping) with its resting size as a bar scaled against the
+ * largest level on screen. The centre strip carries the last traded price and the spread.
+ * RIGHT: the tape, newest first.
+ *
+ * One canvas for the ladder and the tape both: the book is conflated server-side to a few
+ * frames a second, but eighty DOM nodes churning at that rate is how a window starts feeling
+ * like a web page. The canvas repaints as one object, DPR-aware, rows on integer y.
+ */
+import { PALETTE, short, full } from './draw.js';
+import { withAlpha } from './tpo-render.js';
+import { openWindow, closeWindow } from './window.js';
+
+const WIN_ID = 'domtape';
+const GROUPS = [1, 2, 5, 10, 25, 50];
+const TAPE_KEEP = 120;
+
+let st = null; // { api, cv, ctx, book, tape:[], lastPrice, prevPrice, raf, ro, domSrc, tapeSrc, footSync }
+
+function stopStreams() {
+  if (!st) return;
+  st.domSrc?.close();
+  st.tapeSrc?.close();
+  st.domSrc = st.tapeSrc = null;
+}
+
+export function closeDomTape() {
+  if (!st) return;
+  stopStreams();
+  st.ro?.disconnect();
+  if (st.raf) cancelAnimationFrame(st.raf);
+  const s = st;
+  st = null;                    // before closeWindow: its onClose must not re-enter
+  closeWindow(WIN_ID);
+  s.closed = true;
+}
+
+function schedulePaint() {
+  if (!st || st.raf) return;
+  st.raf = requestAnimationFrame(() => {
+    if (!st) return;
+    st.raf = 0;
+    paint();
+  });
+}
+
+function groupMult(api) {
+  const g = parseInt(String(api.get('domWin.grouping') || 'x1').slice(1), 10);
+  return GROUPS.includes(g) ? g : 1;
+}
+
+/* Aggregate one side into buckets of `step`, bids rounded down and asks up, so a grouped row
+ * never claims liquidity at a better price than where it actually rests. */
+function bucket(side, levels, step, dir) {
+  const m = new Map();
+  for (const [p, s] of levels) {
+    const b = dir > 0 ? Math.ceil(p / step) * step : Math.floor(p / step) * step;
+    m.set(b, (m.get(b) || 0) + s);
+  }
+  return [...m.entries()].sort((x, y) => dir > 0 ? x[0] - y[0] : y[0] - x[0]);
+}
+
+function paint() {
+  if (!st) return;
+  const { cv, ctx, api } = st;
+  const dpr = Math.min(2, devicePixelRatio || 1);
+  const W = cv.clientWidth;
+  const H = cv.clientHeight;
+  if (!W || !H) return;
+  const bw = Math.round(W * dpr);
+  const bh = Math.round(H * dpr);
+  if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = PALETTE.panel || PALETTE.bg;
+  ctx.fillRect(0, 0, W, H);
+  ctx.textBaseline = 'middle';
+
+  const showTape = !!api.get('domWin.showTape');
+  const tapeW = showTape ? Math.min(170, Math.max(120, W * 0.28)) : 0;
+  const ladderW = W - tapeW;
+  const priceW = Math.min(92, Math.max(64, ladderW * 0.26));
+  const sideW = (ladderW - priceW) / 2;
+  const headH = 20;
+  const midH = 30;
+  const rowH = 19;
+  const fit = Math.max(3, Math.floor((H - headH - midH) / 2 / rowH));
+  const rows = Math.min(Math.max(3, api.get('domWin.rows') || 24), fit);
+
+  /* ---- header ---- */
+  ctx.font = `600 10px ${PALETTE.ui}`;
+  ctx.fillStyle = PALETTE.inkDim;
+  ctx.textAlign = 'right';
+  ctx.fillText('BID SIZE', sideW - 8, headH / 2);
+  ctx.textAlign = 'center';
+  ctx.fillText('PRICE', sideW + priceW / 2, headH / 2);
+  ctx.textAlign = 'left';
+  ctx.fillText('ASK SIZE', sideW + priceW + 8, headH / 2);
+  ctx.strokeStyle = PALETTE.line;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, headH + 0.5);
+  ctx.lineTo(W, headH + 0.5);
+  ctx.stroke();
+
+  const midY = headH + rows * rowH;
+
+  if (!st.book || st.venueWrong) {
+    ctx.font = `11px ${PALETTE.ui}`;
+    ctx.fillStyle = PALETTE.inkDim;
+    ctx.textAlign = 'center';
+    ctx.fillText(st.venueWrong ? 'The order book feed is Bybit only.' : 'Connecting to the book...',
+      ladderW / 2, midY + midH / 2);
+  } else {
+    const step = (st.tick || 0.5) * groupMult(api);
+    const asks = bucket('a', st.book.a, step, +1).slice(0, rows);
+    const bids = bucket('b', st.book.b, step, -1).slice(0, rows);
+    let maxSz = 1;
+    for (const [, s] of asks) if (s > maxSz) maxSz = s;
+    for (const [, s] of bids) if (s > maxSz) maxSz = s;
+
+    const dp = step >= 1 ? (Number.isInteger(step) ? 0 : 1) : Math.min(6, Math.ceil(-Math.log10(step)));
+    ctx.font = `11px ${PALETTE.uiNum}`;
+
+    /* asks stack UP from the centre: best ask on the row just above the mid strip */
+    for (let i = 0; i < asks.length; i++) {
+      const [p, s] = asks[i];
+      const y = midY - (i + 1) * rowH;
+      const w = Math.max(1, Math.round((s / maxSz) * (sideW - 12)));
+      ctx.fillStyle = withAlpha(PALETTE.sell, 0.16);
+      ctx.fillRect(sideW + priceW, y + 2, w, rowH - 4);
+      ctx.fillStyle = PALETTE.inkDim;
+      ctx.textAlign = 'center';
+      ctx.fillText(full(p, dp), sideW + priceW / 2, y + rowH / 2);
+      ctx.fillStyle = PALETTE.ink;
+      ctx.textAlign = 'left';
+      ctx.fillText(short(s), sideW + priceW + 6, y + rowH / 2);
+    }
+    /* bids stack DOWN from the centre */
+    for (let i = 0; i < bids.length; i++) {
+      const [p, s] = bids[i];
+      const y = midY + midH + i * rowH;
+      const w = Math.max(1, Math.round((s / maxSz) * (sideW - 12)));
+      ctx.fillStyle = withAlpha(PALETTE.buy, 0.16);
+      ctx.fillRect(sideW - w, y + 2, w, rowH - 4);
+      ctx.fillStyle = PALETTE.inkDim;
+      ctx.textAlign = 'center';
+      ctx.fillText(full(p, dp), sideW + priceW / 2, y + rowH / 2);
+      ctx.fillStyle = PALETTE.ink;
+      ctx.textAlign = 'right';
+      ctx.fillText(short(s), sideW - 6, y + rowH / 2);
+    }
+
+    /* ---- centre strip: last price and the spread ---- */
+    const bb = st.book.b[0]?.[0];
+    const ba = st.book.a[0]?.[0];
+    ctx.fillStyle = PALETTE.panel2 || withAlpha(PALETTE.ink, 0.06);
+    ctx.fillRect(0, midY, ladderW, midH);
+    if (st.lastPrice != null) {
+      const up = st.prevPrice == null || st.lastPrice >= st.prevPrice;
+      ctx.fillStyle = up ? PALETTE.buy : PALETTE.sell;
+      ctx.font = `600 14px ${PALETTE.uiNum}`;
+      ctx.textAlign = 'center';
+      ctx.fillText(full(st.lastPrice, dp), sideW + priceW / 2, midY + midH / 2);
+    }
+    if (bb != null && ba != null) {
+      ctx.font = `10px ${PALETTE.uiNum}`;
+      ctx.fillStyle = PALETTE.inkDim;
+      ctx.textAlign = 'right';
+      ctx.fillText(`spread ${full(ba - bb, dp)}`, ladderW - 10, midY + midH / 2);
+    }
+  }
+
+  /* ---- tape column ---- */
+  if (showTape) {
+    const x0 = ladderW;
+    ctx.strokeStyle = PALETTE.line;
+    ctx.beginPath();
+    ctx.moveTo(x0 + 0.5, 0);
+    ctx.lineTo(x0 + 0.5, H);
+    ctx.stroke();
+    ctx.font = `600 10px ${PALETTE.ui}`;
+    ctx.fillStyle = PALETTE.inkDim;
+    ctx.textAlign = 'left';
+    ctx.fillText('TIME', x0 + 8, headH / 2);
+    ctx.textAlign = 'right';
+    ctx.fillText('PRICE', x0 + tapeW - 64, headH / 2);
+    ctx.fillText('SIZE', x0 + tapeW - 8, headH / 2);
+    ctx.font = `11px ${PALETTE.uiNum}`;
+    const n = Math.floor((H - headH - 4) / 16);
+    for (let i = 0; i < n && i < st.tape.length; i++) {
+      const t = st.tape[st.tape.length - 1 - i];
+      const y = headH + 4 + i * 16 + 8;
+      ctx.fillStyle = PALETTE.inkDim;
+      ctx.textAlign = 'left';
+      ctx.fillText(st.api.time(t.ts), x0 + 8, y);
+      ctx.fillStyle = t.side === 'buy' ? PALETTE.buy : PALETTE.sell;
+      ctx.textAlign = 'right';
+      ctx.fillText(full(t.price, 1), x0 + tapeW - 64, y);
+      ctx.fillStyle = PALETTE.ink;
+      ctx.fillText(short(t.size), x0 + tapeW - 8, y);
+    }
+  }
+  ctx.textBaseline = 'alphabetic';
+  ctx.textAlign = 'left';
+}
+
+function startStreams() {
+  if (!st) return;
+  stopStreams();
+  const { api } = st;
+  st.venueWrong = api.venue() !== 'bybit';
+  if (st.venueWrong) { schedulePaint(); return; }
+
+  const levels = Math.min(200, Math.max(40, (api.get('domWin.rows') || 24) * groupMult(api) * 2));
+  st.domSrc = new EventSource('/api/dom?' + new URLSearchParams({
+    symbol: api.symbol(), venue: api.venue(), levels,
+  }));
+  st.domSrc.onmessage = (ev) => {
+    try { st.book = JSON.parse(ev.data); } catch { return; }
+    schedulePaint();
+  };
+
+  st.tapeSrc = new EventSource('/api/tape?' + new URLSearchParams({
+    symbol: api.symbol(), venue: api.venue(),
+  }));
+  st.tapeSrc.onmessage = (ev) => {
+    let batch;
+    try { batch = JSON.parse(ev.data); } catch { return; }
+    if (!Array.isArray(batch) || !batch.length) return;
+    for (const t of batch) st.tape.push(t);
+    if (st.tape.length > TAPE_KEEP) st.tape.splice(0, st.tape.length - TAPE_KEEP);
+    st.prevPrice = st.lastPrice;
+    st.lastPrice = batch[batch.length - 1].price;
+    schedulePaint();
+  };
+}
+
+/** Open (or re-point) the DOM & Tape window. Safe to call again on symbol change. */
+export function openDomTape(api) {
+  if (st) {
+    st.api = api;
+    st.tick = api.tick();
+    st.book = null;
+    st.tape = [];
+    st.lastPrice = st.prevPrice = null;
+    startStreams();
+    st.win?.setTitle?.(winTitle(api));
+    return;
+  }
+
+  const body = document.createElement('div');
+  body.style.cssText = 'display:flex;flex-direction:column;height:100%;min-height:0;';
+  const cv = document.createElement('canvas');
+  cv.style.cssText = 'flex:1 1 auto;min-height:0;width:100%;display:block;';
+  body.appendChild(cv);
+
+  /* Footer: the grouping stepper, the reference's own +/- control. Buttons, not a native
+     select, per the chrome rule. */
+  const foot = document.createElement('div');
+  foot.style.cssText = 'display:flex;align-items:center;gap:8px;';
+  const label = document.createElement('span');
+  label.style.cssText = 'font-size:11px;opacity:.75;';
+  const mk = (txt, delta) => {
+    const b = document.createElement('button');
+    b.className = 'ctl';
+    b.textContent = txt;
+    b.addEventListener('click', () => {
+      const cur = groupMult(api);
+      const next = GROUPS[Math.max(0, Math.min(GROUPS.length - 1, GROUPS.indexOf(cur) + delta))];
+      api.set('domWin.grouping', 'x' + next);
+      syncFootLabel();
+      startStreams();   // grouping changes how many raw levels are worth asking for
+      schedulePaint();
+    });
+    return b;
+  };
+  const syncFootLabel = () => { label.textContent = `Group x${groupMult(api)} · ${full(api.tick() * groupMult(api), api.tick() * groupMult(api) >= 1 ? 1 : 4)} per row`; };
+  foot.append(mk('−', -1), label, mk('+', +1));
+
+  st = { api, cv, ctx: cv.getContext('2d'), tick: api.tick(), book: null, tape: [], lastPrice: null, prevPrice: null, raf: 0, footSync: syncFootLabel };
+  syncFootLabel();
+
+  st.win = openWindow({
+    id: WIN_ID,
+    title: winTitle(api),
+    body,
+    foot,
+    w: 560,
+    h: 640,
+    onClose: () => {
+      if (!st) return;         // closed programmatically; nothing to unwind
+      stopStreams();
+      st.ro?.disconnect();
+      if (st.raf) cancelAnimationFrame(st.raf);
+      st = null;
+      api.closed();
+    },
+  });
+
+  st.ro = new ResizeObserver(() => schedulePaint());
+  st.ro.observe(cv);
+  startStreams();
+  schedulePaint();
+}
+
+const winTitle = (api) => `DOM & Tape - ${api.symbol()} ${api.venue()}`;

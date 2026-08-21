@@ -330,6 +330,19 @@ export function defaults() {
       },
     },
 
+    domWin: {
+      title: 'DOM & Tape',
+      fields: {
+        show: bool('Show DOM & Tape window', false,
+          'The order-book ladder and the tape in their own window. Live only, Bybit only - no '
+          + 'venue publishes an order-book archive.'),
+        grouping: pick('Price grouping', 'x1', ['x1', 'x2', 'x5', 'x10', 'x25', 'x50'],
+          'Rows are the exchange tick times this. The +/- in the window steps the same list.'),
+        rows: num('Ladder rows (each side)', 24, 8, 60, 2),
+        showTape: bool('Show tape column', true),
+      },
+    },
+
     cs: {
       title: 'Candle statistics',
       fields: {

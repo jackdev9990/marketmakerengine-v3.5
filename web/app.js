@@ -17,6 +17,7 @@ import {
   drawStacks, drawSideProfile, drawVwap, drawLevels, drawTpo, drawVaLines, nakedPocs, drawNakedPocs,
 } from './lib/draw.js';
 import { drawDBars, drawOi, drawNetSide, drawFpbs, drawBigPane, drawVol, drawTrades } from './lib/panes.js';
+import { openDomTape, closeDomTape } from './lib/dom-window.js';
 import { maSeries, rsiSeries, macdSeries, bollingerSeries, stochSeries, drawRsi, drawMacd, drawStoch } from './lib/oscillators.js';
 import { drawLucide, lucide } from './lib/icons.js';
 import * as Tools from './lib/tools.js';
@@ -465,6 +466,20 @@ try {
       localStorage.setItem(K, JSON.stringify(saved));
     }
     localStorage.setItem('orderflow.migrated.favTcCs', '1');
+  }
+} catch { /* private mode: the defaults simply stay */ }
+
+/* One-shot migration: the DOM & Tape chip joins saved favourite lists, same contract as the
+   others - injected once, unstarring it afterwards sticks. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.favDomw')) {
+    const K = 'orderflow.favIndicators.v1';
+    const saved = JSON.parse(localStorage.getItem(K) || 'null');
+    if (Array.isArray(saved) && !saved.includes('domw')) {
+      saved.push('domw');
+      localStorage.setItem(K, JSON.stringify(saved));
+    }
+    localStorage.setItem('orderflow.migrated.favDomw', '1');
   }
 } catch { /* private mode: the defaults simply stay */ }
 
@@ -970,6 +985,35 @@ function syncFeeds() {
   if (tapeKey() !== lastTapeKey) { lastTapeKey = tapeKey(); startTape(); }
   if (domKey() !== lastDomKey) { lastDomKey = domKey(); startDom(); }
   if (rektKey() !== lastRektKey) { lastRektKey = rektKey(); startRekt(); }
+  if (domWinKey() !== lastDomWinKey) { lastDomWinKey = domWinKey(); syncDomWindow(); }
+}
+
+/* The DOM & Tape window is a feed like the others: keyed on its toggle and the instrument, so a
+ * symbol switch re-points its streams and turning it off actually closes them. */
+let lastDomWinKey = '';
+const domWinKey = () => `${cfg('domWin.show')}|${S.venue}|${S.symbol}`;
+
+function syncDomWindow() {
+  if (!cfg('domWin.show')) {
+    closeDomTape();
+    return;
+  }
+  openDomTape({
+    symbol: () => S.symbol,
+    venue: () => S.venue,
+    tick: () => exchangeTick(),
+    get: (path) => cfg(path),
+    set: (path, value) => { setV(S.settings, path, value); saveSettings(S.settings); },
+    /* hh:mm follows the chart timezone; the seconds are timezone-invariant, and a tape without
+       seconds is a list of identical timestamps. */
+    time: (ts) => `${TF.hhmm(tz(), ts)}:${String(Math.floor(ts / 1000) % 60).padStart(2, '0')}`,
+    closed: () => {
+      setV(S.settings, 'domWin.show', false);
+      saveSettings(S.settings);
+      lastDomWinKey = domWinKey();
+      paintChrome();
+    },
+  });
 }
 
 async function loadOi() {
@@ -2298,7 +2342,10 @@ function draw() {
        * drawn; only the width changes. */
       if (phase !== 'clusters') drawCandle(ctx, b, geom, { ...ccBar, slimBody: true });
       if (phase !== 'candles') {
-        drawPoc(ctx, b, geomClus, cc);
+        /* The POC rectangle is a reading aid for INDIVIDUAL cells - at a zoom where a row is a
+           couple of pixels there are no individual cells to read, and the box outweighs the bar
+           it annotates. It comes back exactly when the cells become resolvable. */
+        if (cellH >= 4 && cw >= 14) drawPoc(ctx, b, geomClus, cc);
         drawVaLines(ctx, geomClus, cc);
         if (!dense) drawClusterText(ctx, b, geomClus, ccBar, marks, basisFor(b));
         if (cfg('va.showStackedImbalances') && marks.stacks?.length) drawStacks(ctx, marks.stacks, b, geomClus);
@@ -3101,18 +3148,22 @@ function draw() {
     const venue = String(S.venue || '')
       .replace(/(^|[\s-])(\w)/g, (m, a, c) => a + c.toUpperCase())
       .replace(/-/g, ' ');
-    const cx = cplW + barsW / 2;
-    const cy = L.price.h / 2;
+    /* The reference's own watermark face: Trebuchet, bold, on integer coordinates. The chart
+       font setting governs the DATA; the watermark is the one element deliberately pinned to
+       the reference's typography, because "looks like TradingView" is its whole job. */
+    const cx = Math.round(cplW + barsW / 2);
+    const cy = Math.round(L.price.h / 2);
+    const WM_FONT = '"Trebuchet MS", Tahoma, "Segoe UI", Roboto, sans-serif';
     ctx.save();
     ctx.fillStyle = PALETTE.ink;
     ctx.globalAlpha = 0.06;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = `600 ${size}px ${fontStack(cfg('chart.font'))}`;
-    ctx.fillText(line1, cx, cy - size * 0.22);
+    ctx.font = `700 ${Math.round(size)}px ${WM_FONT}`;
+    ctx.fillText(line1, cx, Math.round(cy - size * 0.22));
     const sub = Math.max(11, Math.round(size * 0.42));
-    ctx.font = `500 ${sub}px ${fontStack(cfg('chart.font'))}`;
-    ctx.fillText(venue, cx, cy + size * 0.52);
+    ctx.font = `400 ${sub}px ${WM_FONT}`;
+    ctx.fillText(venue, cx, Math.round(cy + size * 0.52));
     ctx.restore();
   }
 
@@ -3195,16 +3246,51 @@ function draw() {
      Drawn last, in the sell colour, because a stale ladder read as live is the single most
      expensive thing this application could do to someone. */
   const stale = staleFeeds();
-  if (stale.length) {
-    const label = `NOT LIVE - ${stale.join(', ')}`;
-    ctx.font = `11px ${fontStack(cfg('chart.font'))}`;
-    ctx.textAlign = 'right';
-    const w = ctx.measureText(label).width + 14;
-    ctx.fillStyle = PALETTE.sell;
-    ctx.fillRect(barsW - w - 6, 6, w, 18);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillText(label, barsW - 13, 19);
-    ctx.textAlign = 'left';
+  if (!stale.length) {
+    S.staleAt = 0;
+    if (S.staleTimer) { clearTimeout(S.staleTimer); S.staleTimer = 0; }
+  } else {
+    /* Entering the page and a tab waking from the background both pass through a few seconds of
+       "not connected yet", and an alarm that fires on the way in trains people to ignore it. So:
+       nothing at all while the outage is under eight seconds, a quiet reconnect pill under
+       thirty, and the red banner only once it is old enough to be a real outage. The timer
+       moves the stages along when no data arrives to schedule a frame - which is exactly the
+       situation being reported. */
+    if (!S.staleAt) S.staleAt = Date.now();
+    const age = Date.now() - S.staleAt;
+    if (age < 30_000 && !S.staleTimer) {
+      S.staleTimer = setTimeout(() => { S.staleTimer = 0; schedule(); },
+        (age < 8000 ? 8000 : 30_000) - age + 250);
+    }
+    if (age >= 30_000) {
+      const label = `NOT LIVE - ${stale.join(', ')}`;
+      ctx.font = `11px ${fontStack(cfg('chart.font'))}`;
+      ctx.textAlign = 'right';
+      const w = ctx.measureText(label).width + 14;
+      ctx.fillStyle = PALETTE.sell;
+      ctx.beginPath();
+      ctx.roundRect(barsW - w - 6, 6, w, 18, 4);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(label, barsW - 13, 19);
+      ctx.textAlign = 'left';
+    } else if (age >= 8000) {
+      const label = 'Reconnecting...';
+      ctx.font = `11px ${fontStack(cfg('chart.font'))}`;
+      ctx.textAlign = 'right';
+      const w = ctx.measureText(label).width + 26;
+      ctx.fillStyle = PALETTE.panel2;
+      ctx.beginPath();
+      ctx.roundRect(barsW - w - 6, 6, w, 18, 4);
+      ctx.fill();
+      ctx.fillStyle = '#d2a53f';
+      ctx.beginPath();
+      ctx.arc(barsW - w + 3, 15, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = PALETTE.inkDim;
+      ctx.fillText(label, barsW - 13, 19);
+      ctx.textAlign = 'left';
+    }
   }
 
   /* The liquidation map, under the legend and over the clusters: it is context for where price
@@ -3547,7 +3633,6 @@ function paintChrome() {
     sbSession: `Session <b>${cfg('data.session')}</b>`,
     sbVolume: `Volume <b>${vis && vis.bars.length ? short(vis.bars.reduce((a, b) => a + b.volume, 0)) : '--'}</b>`,
     sbTrades: `Trades <b>${vis && vis.bars.length ? full(vis.bars.reduce((a, b) => a + b.trades, 0)) : '--'}</b>`,
-    sbRekt: `Bars <b>${vis ? vis.count : '--'}</b>`,
     sbTz: Replay.isOn() ? `REPLAY ${Replay.cursor()}/${S.bars.length}` : tzLabel(),
     /* Clusters hidden because the rows are too short is a DECISION, and worth stating: the chart
      * silently swapping to plain candles when the tick multiplier goes up reads as a bug. */
@@ -3580,8 +3665,6 @@ function statusFields() {
     vol += b.volume || 0;
     trades += b.trades || 0;
   }
-  let rektUsd = 0;
-  for (const x of S.rekt) if (inDay(x.ts)) rektUsd += x.usd || 0;
   const clock = new Date().toISOString().slice(11, 19);
   const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
   /* The chevron is drawn, not typed: the '⌄' glyph sat at whatever baseline the font chose,
@@ -3592,7 +3675,6 @@ function statusFields() {
     sbSession: `Session <b>${esc(cfg('data.session') || 'UTC')}${S.date ? ' ' + S.date : ''}</b>${CHEV}`,
     sbVolume: `Volume <b>${vol ? short(vol) : '--'}</b>`,
     sbTrades: `Trades <b>${trades ? trades.toLocaleString() : '--'}</b>`,
-    sbRekt: `Rekt <b>${rektUsd ? short(rektUsd) : '--'}</b>`,
     /* The same label-and-value grammar as every other readout in the bar. The bracketed
        "[Tick: 100, Bar: 15m]" form read as debug output that shipped. */
     sbTick: `Tick <b>${tickMult()}</b> · <b>${esc(barLabel)}</b>`,
@@ -4608,8 +4690,14 @@ cv.addEventListener('wheel', (e) => {
   const sens = cfg('grid.mouseZoomSensitivity') / 12;
   let out = e.deltaY > 0;
   if (cfg('grid.inverseScrollZoom')) out = !out;
-  const step = 1.28; // per notch: decisive, not sticky
-  zoom(S.vp, S.bars.length, out ? step ** sens : (1 / step) ** sens, anchor);
+  /* One mouse notch is ~100px (or three lines); a trackpad fires dozens of small deltas for the
+     same gesture. Treating every event as a full notch made a flick zoom across half the day -
+     the "too much" half of the report - so the step scales with the distance actually scrolled,
+     clamped so one event can neither stall nor teleport. The base is the reference's feel:
+     ~15% per notch, not the 28% this used to jump. */
+  const mag = Math.min(3, Math.max(0.2, Math.abs(e.deltaMode === 1 ? e.deltaY / 3 : e.deltaY / 100)));
+  const step = 1.15 ** (sens * mag);
+  zoom(S.vp, S.bars.length, out ? step : 1 / step, anchor);
   if (wheelMode === 'Zoom both axis') {
     const span = S.vp.priceHi - S.vp.priceLo;
     if (span > 0) {
@@ -4713,6 +4801,7 @@ addEventListener('message', (e) => {
       loadBars();
     } else {
       chrome();
+      syncFeeds();   // keyed no-op unless a feed-owning flag changed (e.g. the DOM window)
       schedule();
     }
     toShell({ t: 'status', fields: statusFields() });

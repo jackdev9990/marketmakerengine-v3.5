@@ -167,6 +167,19 @@ export const INDICATORS = {
     ],
   },
 
+  domWin: {
+    title: 'DOM & Tape',
+    tabs: [
+      { id: 'domWin', label: 'DOM & Tape', rows: [
+        { note: 'The order-book ladder and the tape in their own window. Live only, Bybit only - no venue publishes an order-book archive.' },
+        'domWin.show',
+        'domWin.grouping',
+        'domWin.rows',
+        'domWin.showTape',
+      ] },
+    ],
+  },
+
   cs: {
     title: 'Candle Statistics',
     tabs: [
