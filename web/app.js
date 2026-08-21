@@ -422,6 +422,17 @@ try {
   }
 } catch { /* private mode: the default simply stays */ }
 
+/* One-shot migration: alerts turn white and dashed. Only the shipped amber-and-solid moves;
+   a colour or style picked on purpose stays. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.alertLook')) {
+    if (v(S.settings, 'alerts.color') === '#d0a05a') setV(S.settings, 'alerts.color', '#ffffff');
+    if (v(S.settings, 'alerts.dash') === 'Solid') setV(S.settings, 'alerts.dash', 'Dashed');
+    localStorage.setItem('orderflow.migrated.alertLook', '1');
+    saveSettings(S.settings);
+  }
+} catch { /* private mode: the default simply stays */ }
+
 /* One-shot migration: OI candles join the price palette. Only installs still holding the old
    shipped blue/red move; a colour picked on purpose stays. */
 try {
@@ -3539,6 +3550,7 @@ function draw() {
     width: cfg('alerts.width'),
     dash: cfg('alerts.dash'),
     showLabel: cfg('alerts.showLabel'),
+    hoverId: S.alertHover,
     fmt: (pr) => full(pr, S.priceDp ?? 1), // the tag speaks the axis's own language, commas and all
   });
   Tools.render(ctx, toolGeom);
@@ -4671,6 +4683,21 @@ cv.addEventListener('pointermove', (e) => {
   if (holdTimer && samples.length) {
     const s0 = samples[0];
     if (Math.hypot(e.clientX - s0.x, e.clientY - s0.y) > HOLD_SLOP) cancelHold();
+  }
+
+  /* Marker-mode hover: the triangle at the axis is the whole alert until the pointer finds
+     it - then the line and the price come back. Tracked only in marker mode, only in the
+     right-hand gutter, and only repainted on CHANGE, so the ordinary move path stays free. */
+  if (S.toolGeom && cfg('alerts.mode') !== 'Line' && !alertDrag) {
+    const r0 = rectOf();
+    const hx = e.clientX - r0.left;
+    const hy = e.clientY - r0.top;
+    const hid = hy <= S.toolGeom.priceH && hx >= S.toolGeom.plotW - 90
+      ? Alerts.hitLine(hx, hy, S.toolGeom, 'Marker') : null;
+    if (hid !== S.alertHover) {
+      S.alertHover = hid;
+      schedule();
+    }
   }
 
   /* Carrying an alert: the line follows the pointer, clamped to the price pane. */

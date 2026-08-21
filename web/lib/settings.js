@@ -581,9 +581,11 @@ export function defaults() {
         mode: pick('Alert style', 'Line', ['Line', 'Marker only'],
           'A line states the level across the plot. A marker is a triangle at the price axis, for '
           + 'when the chart already carries enough horizontal rules.'),
-        color: color('Alert colour', '#d0a05a'),
+        /* White and dashed, the reference's own grammar: an alert is a marker, not a drawing,
+           and the last thing it should do is out-ink the levels the trader actually drew. */
+        color: color('Alert colour', '#ffffff'),
         width: num('Line width', 1, 1, 5, 1),
-        dash: pick('Line style', 'Solid', ['Solid', 'Dashed', 'Dotted']),
+        dash: pick('Line style', 'Dashed', ['Solid', 'Dashed', 'Dotted']),
         showLabel: bool('Show price label', true),
         sound: bool('Play a sound when one fires', true),
         browserNotify: bool('Desktop notification when one fires', true),

@@ -191,9 +191,10 @@ let dragging = null;
 
 /** Anywhere on the line (or the marker's edge zone) within a finger's tolerance. */
 export function hitLine(x, y, g, mode = 'Line') {
+  const tol = mode === 'Line' ? 5 : 8; // the triangle is a taller target than a hairline
   for (const a of state.items) {
     const ay = g.yOf(a.price);
-    if (Math.abs(y - ay) > 5) continue;
+    if (Math.abs(y - ay) > tol) continue;
     if (mode === 'Line' || x >= g.plotW - 90) return a.id;
   }
   return null;
@@ -244,7 +245,7 @@ export function render(ctx, g, palette, font, style = {}) {
    * reads as an edge marker rather than as something drawn on the data. */
   const mode = style.mode || 'Line';
   const showLabel = style.showLabel !== false;
-  const dash = { Solid: [], Dashed: [5, 4], Dotted: [1, 3] }[style.dash || 'Solid'] || [];
+  const dash = { Solid: [], Dashed: [4, 4], Dotted: [1, 3] }[style.dash || 'Solid'] || [];
   const width = Number(style.width) || 1;
 
   ctx.save();
@@ -256,10 +257,15 @@ export function render(ctx, g, palette, font, style = {}) {
   for (const a of state.items) {
     const y = Math.round(g.yOf(a.price)) + 0.5;
     if (y < -20 || y > g.priceH + 20) continue;
-    const col = a.armed ? (style.color || '#d0a05a') : palette.inkFaint;
+    const col = a.armed ? (style.color || '#ffffff') : palette.inkFaint;
+    const hovered = a.id === style.hoverId || a.id === dragging;
     ctx.globalAlpha = a.id === dragging ? 1 : a.armed ? 0.9 : 0.45;
 
-    if (mode === 'Line') {
+    /* MARKER MODE, HOVERED: the line and the price come back for exactly this one alert -
+       the owner's spec verbatim: "hover on it and it shows the line and the price; if you
+       don't, it's just the triangle." Dragging counts as hovering, or the level being moved
+       would be invisible while it moves. */
+    if (mode === 'Line' || hovered) {
       ctx.strokeStyle = col;
       ctx.lineWidth = width;
       ctx.setLineDash(a.armed ? dash : [3, 4]);
@@ -268,21 +274,29 @@ export function render(ctx, g, palette, font, style = {}) {
       ctx.lineTo(g.plotW, y);
       ctx.stroke();
       ctx.setLineDash([]);
-    } else {
-      /* Pointing left, into the plot, from the right-hand edge: the axis is where a price lives,
-         and an arrow aimed at the data reads as "this level", not as a decoration. */
-      const size = 6;
-      const x = g.plotW - 2;
+    }
+    if (mode !== 'Line') {
+      /* The play-button triangle: base ON the right edge, tip pointing left into the plot -
+         a price lives at the axis, and an arrow aimed at the data reads as "this level".
+         It used to be drawn straddling plotW and the clip ate all but a 2px sliver, which is
+         why the mode looked broken. Rounded joins, per the spec: "round triangle". */
+      const size = 5.5;
+      const baseX = g.plotW - 3;
       ctx.fillStyle = col;
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 3;
+      ctx.lineJoin = 'round';
       ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x + size + 4, y - size);
-      ctx.lineTo(x + size + 4, y + size);
+      ctx.moveTo(baseX - size * 1.7, y);
+      ctx.lineTo(baseX, y - size);
+      ctx.lineTo(baseX, y + size);
       ctx.closePath();
       ctx.fill();
+      ctx.stroke();
+      ctx.lineJoin = 'miter';
     }
 
-    if (showLabel) {
+    if (showLabel && (mode === 'Line' || hovered)) {
       /* The tag lives at the RIGHT edge, beside the axis, where a price belongs - the reference
          puts its bell tag there and the left-hand flag it replaces was a puzzle: a label on the
          far side of the plot from the axis that gives it meaning. A solid chip in the alert
