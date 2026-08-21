@@ -17,6 +17,23 @@ const WIN_ID = 'wallet';
 const REFRESH_MS = 15_000;
 
 let timer = 0;
+/* Set by the app at boot: clicking a coin anywhere in this window opens its chart. The window
+   stays ignorant of tabs and state - it hands over a coin string and the app does what its own
+   picker would. Spot pairs (HYPE/USDC) stay plain text: the catalogue charts perps. */
+let chartOpener = null;
+export function registerChartOpener(fn) { chartOpener = fn; }
+
+function coinCell(coin) {
+  const openable = chartOpener && coin && !coin.includes('/');
+  const c = el(openable ? 'button' : 'span', 'wt-coin' + (openable ? ' wt-link' : ''), coin);
+  if (openable) {
+    c.type = 'button';
+    c.title = 'Open the chart';
+    c.addEventListener('click', () => chartOpener(coin));
+  }
+  return c;
+}
+
 let view = 'positions'; // 'positions' | 'orders' | 'twaps' | 'fills' - survives refreshes while the window lives
 
 const el = (tag, cls, text) => {
@@ -123,7 +140,7 @@ export function openWallet(address) {
     for (const p of acct.positions) {
       const long = p.szi > 0;
       const row = el('div', 'wt-row');
-      row.appendChild(el('span', 'wt-coin', p.coin));
+      row.appendChild(coinCell(p.coin));
       row.appendChild(el('span', long ? 'up' : 'down', `${long ? 'long' : 'short'} ${p.leverage ? p.leverage + 'x' : ''}`));
       const size = el('span', null, usd(p.positionValue));
       size.title = `${Math.abs(p.szi)} ${p.coin}`;
@@ -164,7 +181,7 @@ export function openWallet(address) {
         row.appendChild(el('span', null, o.time
           ? `${String(t.getUTCHours()).padStart(2, '0')}:${String(t.getUTCMinutes()).padStart(2, '0')} ${String(t.getUTCDate()).padStart(2, '0')}.${String(t.getUTCMonth() + 1).padStart(2, '0')}`
           : '—'));
-        row.appendChild(el('span', 'wt-coin', o.coin));
+        row.appendChild(coinCell(o.coin));
         row.appendChild(el('span', o.side === 'buy' ? 'up' : 'down', o.side));
         row.appendChild(el('span', null, `${o.kind}${o.reduceOnly ? ' · RO' : ''}${o.trigger ? ' · ' + o.trigger : ''}`));
         const size = el('span', null, String(o.sz));
@@ -202,7 +219,7 @@ export function openWallet(address) {
         row.appendChild(el('span', null, t.time
           ? `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')} ${String(d.getUTCDate()).padStart(2, '0')}.${String(d.getUTCMonth() + 1).padStart(2, '0')}`
           : '—'));
-        row.appendChild(el('span', 'wt-coin', t.coin));
+        row.appendChild(coinCell(t.coin));
         row.appendChild(el('span', t.side === 'buy' ? 'up' : 'down', t.side + (t.reduceOnly ? ' · RO' : '')));
         const pct = t.sz > 0 ? Math.min(100, (t.executedSz / t.sz) * 100) : 0;
         row.appendChild(el('span', null, `${pct.toFixed(0)}%`));
@@ -238,7 +255,7 @@ export function openWallet(address) {
         const t = new Date(f.time);
         row.appendChild(el('span', null,
           `${String(t.getUTCHours()).padStart(2, '0')}:${String(t.getUTCMinutes()).padStart(2, '0')} ${String(t.getUTCDate()).padStart(2, '0')}.${String(t.getUTCMonth() + 1).padStart(2, '0')}`));
-        row.appendChild(el('span', 'wt-coin', f.coin));
+        row.appendChild(coinCell(f.coin));
         row.appendChild(el('span', f.side === 'buy' ? 'up' : 'down', f.dir || f.side));
         row.appendChild(el('span', null, String(f.sz)));
         row.appendChild(el('span', null, px(f.px)));
