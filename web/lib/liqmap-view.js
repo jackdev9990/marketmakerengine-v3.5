@@ -132,6 +132,8 @@ export function renderLiqmap(host, handlers = {}) {
     coins: [],
     m: null,
     candles: [],
+    mode: 'wall',   // 'wall' (the live map) | 'heat' (the archive as time x price)
+    history: null,  // { snapshots } once loaded for the current coin
     tf: '1h',
     view: null,        // { t0, t1 } ms, null = full
     priceZoom: 1,
@@ -176,6 +178,25 @@ export function renderLiqmap(host, handlers = {}) {
   const cv = document.createElement('canvas');
   cv.className = 'lv-canvas';
   stage.appendChild(cv);
+
+  /* Wall or Heatmap: the live map answers "where are the walls NOW"; the heat view answers
+     "which walls did price walk into" - the archive the server has been writing every five
+     minutes since the sweep began, drawn as time x price. */
+  const moderow = el('div', 'lv-moderow');
+  for (const m of [['wall', 'Wall'], ['heat', 'Heatmap']]) {
+    const b = el('button', 'lv-tf' + (st.mode === m[0] ? ' on' : ''), m[1]);
+    b.type = 'button';
+    b.addEventListener('click', () => {
+      if (st.mode === m[0]) return;
+      st.mode = m[0];
+      for (const x of moderow.children) x.classList.toggle('on', x.textContent === m[1]);
+      tfrow.hidden = st.mode === 'heat';
+      if (st.mode === 'heat' && !st.history) loadHistory();
+      render();
+    });
+    moderow.appendChild(b);
+  }
+  stage.appendChild(moderow);
 
   // timeframe row, top-left on the plot - the reference's own placement
   const tfrow = el('div', 'lv-tfrow');
@@ -228,8 +249,11 @@ export function renderLiqmap(host, handlers = {}) {
         st.view = null;
         st.priceZoom = 1;
         st.priceOff = 0;
+        st.history = null;
+        st.heatCache = null;
         loadMap();
         loadCandles();
+        if (st.mode === 'heat') loadHistory();
         paintPills(inp.value);
       });
       pillrow.appendChild(b);
@@ -246,9 +270,12 @@ export function renderLiqmap(host, handlers = {}) {
     st.view = null;
     st.priceZoom = 1;
     st.priceOff = 0;
+    st.history = null;
+    st.heatCache = null;
     inp.value = '';
     loadMap();
     loadCandles();
+    if (st.mode === 'heat') loadHistory();
     paintPills('');
   });
 
@@ -298,6 +325,138 @@ export function renderLiqmap(host, handlers = {}) {
       + 'Click a line on the map to see whose it is.'));
   };
 
+  const loadHistory = async () => {
+    if (!st) return;
+    try {
+      const r = await fetch(`/api/liqmap/history?coin=${encodeURIComponent(st.coin)}`
+        + `&from=${new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10)}`
+        + `&to=${new Date().toISOString().slice(0, 10)}`);
+      const d = r.ok ? await r.json() : null;
+      if (!st) return;
+      st.history = d && Array.isArray(d.snapshots) && d.snapshots.length ? d : null;
+      st.heatCache = null;
+      render();
+    } catch {
+      if (st) { st.history = null; render(); }
+    }
+  };
+
+  /* The archive as a surface: x is snapshot time, y is price, ink is notional. Drawn once per
+     data load into an offscreen canvas at grid resolution - one cell per snapshot-bucket - and
+     blitted scaled, which keeps repaint free and the cells honestly blocky. Normalised against
+     the 95th percentile so one whale cannot fade the whole field. */
+  const renderHeat = (ctx, w, h) => {
+    const snaps = st.history?.snapshots || [];
+    if (!snaps.length) {
+      ctx.fillStyle = 'rgba(154,160,178,0.9)';
+      ctx.font = '12px Inter, system-ui';
+      ctx.fillText(st.history === null ? 'No archive for this coin yet - the sweep writes one snapshot every five minutes.' : 'Loading the archive…', 16, 28);
+      return;
+    }
+    const plotW = w - PRICE_AXIS_W;
+    const plotH = h - TIME_AXIS_H - TOP_PAD;
+    // price band: union of central-96%-by-notional across snapshots, plus every mark
+    let lo = Infinity;
+    let hi = -Infinity;
+    const vals = [];
+    for (const sn of snaps) {
+      if (Number.isFinite(sn.mark) && sn.mark > 0) { lo = Math.min(lo, sn.mark); hi = Math.max(hi, sn.mark); }
+      for (const b of sn.buckets) vals.push(b[1] + b[2]);
+    }
+    vals.sort((a, b) => a - b);
+    const p95 = vals[Math.floor(vals.length * 0.95)] || 1;
+    const fit = fitPriceRange([], snaps.flatMap((sn) => sn.buckets.map((b) => ({ price: b[0], longNotional: b[1], shortNotional: b[2] }))), null);
+    if (fit) { lo = Math.min(lo, fit[0]); hi = Math.max(hi, fit[1]); }
+    if (!Number.isFinite(lo) || lo >= hi) return;
+    const t0 = snaps[0].t;
+    const t1 = snaps[snaps.length - 1].t || t0 + 1;
+    const yOf = (pr) => TOP_PAD + (1 - (pr - lo) / (hi - lo)) * plotH;
+    const xOf = (ms) => ((ms - t0) / Math.max(1, t1 - t0)) * plotW;
+
+    if (!st.heatCache) {
+      const off = document.createElement('canvas');
+      off.width = Math.max(2, snaps.length);
+      // one row per bucketSize step across the band
+      const step = snaps[0].bucketSize || (hi - lo) / 200;
+      const rows = Math.max(2, Math.min(600, Math.round((hi - lo) / step)));
+      off.height = rows;
+      const octx = off.getContext('2d');
+      for (let i = 0; i < snaps.length; i++) {
+        for (const b of snaps[i].buckets) {
+          const v = (b[1] + b[2]) / p95;
+          if (v <= 0) continue;
+          const ri = Math.round((1 - (b[0] - lo) / (hi - lo)) * (rows - 1));
+          if (ri < 0 || ri >= rows) continue;
+          /* two-stop ramp in the house's own inks: OI blue into POC amber for the loudest */
+          const a = Math.min(1, 0.12 + v * 0.7);
+          octx.fillStyle = v > 0.85 ? `rgba(245,196,81,${Math.min(1, a)})` : `rgba(63,127,212,${a})`;
+          octx.fillRect(i, ri, 1, 1);
+        }
+      }
+      st.heatCache = { off, lo, hi, t0, t1 };
+    }
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(st.heatCache.off, 0, TOP_PAD, plotW, plotH);
+
+    // the mark's path through the field - the story line
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.lineWidth = 1.4;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    let started = false;
+    for (const sn of snaps) {
+      if (!Number.isFinite(sn.mark) || sn.mark <= 0) continue;
+      const x = xOf(sn.t);
+      const y = yOf(sn.mark);
+      if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+
+    // axes in the same grammar as the wall view
+    ctx.font = '10px Inter, system-ui';
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    for (let i = 0; i <= 6; i++) {
+      const pr = hi - ((hi - lo) * i) / 6;
+      const y = TOP_PAD + (plotH * i) / 6;
+      ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(plotW, y);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(154,160,178,0.9)';
+      ctx.fillText(fmtPx(pr), plotW + 7, y);
+    }
+    ctx.textAlign = 'center';
+    for (let i = 0; i <= 5; i++) {
+      const ms = t0 + ((t1 - t0) * i) / 5;
+      const dte = new Date(ms);
+      const lbl = `${String(dte.getUTCHours()).padStart(2, '0')}:${String(dte.getUTCMinutes()).padStart(2, '0')}`;
+      ctx.fillText(lbl, Math.min(Math.max(xOf(ms), 20), plotW - 20), h - TIME_AXIS_H / 2);
+    }
+    // hover readout: level + sides at the pointed snapshot
+    if (st.hover && st.hover.x <= plotW) {
+      const si = Math.max(0, Math.min(snaps.length - 1, Math.round((st.hover.x / plotW) * (snaps.length - 1))));
+      const sn = snaps[si];
+      const pr = lo + (1 - (st.hover.y - TOP_PAD) / plotH) * (hi - lo);
+      let best = null;
+      for (const b of sn.buckets) if (!best || Math.abs(b[0] - pr) < Math.abs(best[0] - pr)) best = b;
+      if (best && Math.abs(yOf(best[0]) - st.hover.y) < 14) {
+        const dte = new Date(sn.t);
+        const when = `${String(dte.getUTCHours()).padStart(2, '0')}:${String(dte.getUTCMinutes()).padStart(2, '0')}`;
+        const text = `$${fmtPx(best[0])}  L ${fmtUsd(best[1])}  S ${fmtUsd(best[2])}  ·  ${when}`;
+        ctx.font = '600 11px Inter, system-ui';
+        const tw = ctx.measureText(text).width;
+        const bx = Math.min(st.hover.x + 12, plotW - tw - 16);
+        ctx.fillStyle = 'rgba(20,24,34,0.92)';
+        ctx.fillRect(bx - 6, st.hover.y - 24, tw + 12, 18);
+        ctx.fillStyle = '#e4e1e9';
+        ctx.textAlign = 'left';
+        ctx.fillText(text, bx, st.hover.y - 15);
+      }
+    }
+  };
+
   /* The render, following the reference top to bottom: heat lines, price on top, mark,
      axes, crosshair. */
   const render = () => {
@@ -315,6 +474,11 @@ export function renderLiqmap(host, handlers = {}) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
 
+    if (st.mode === 'heat') {
+      reset.hidden = true;
+      renderHeat(ctx, w, h);
+      return;
+    }
     reset.hidden = !(st.view || st.priceZoom !== 1 || st.priceOff !== 0);
 
     const m = st.m;
@@ -507,6 +671,7 @@ export function renderLiqmap(host, handlers = {}) {
   };
 
   const paintCard = () => {
+    if (st.mode === 'heat') { card.hidden = true; return; } // the heat view draws its own readout
     const hv = st.hover;
     const b = hv ? nearestBucket(hv.y) : null;
     if (!b) { card.hidden = true; return; }
@@ -647,7 +812,14 @@ export function renderLiqmap(host, handlers = {}) {
 
   st.ro = new ResizeObserver(() => render());
   st.ro.observe(stage);
-  st.timer = setInterval(loadMap, REFRESH_MS);
+  st.timer = setInterval(() => {
+    loadMap();
+    /* the archive grows one snapshot per five minutes; a minute-ish refresh is plenty */
+    if (st && st.mode === 'heat' && Date.now() - (st.historyAt || 0) > 60_000) {
+      st.historyAt = Date.now();
+      loadHistory();
+    }
+  }, REFRESH_MS);
   paintPills('');
   loadMap();
   loadCandles();

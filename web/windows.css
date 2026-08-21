@@ -1229,7 +1229,8 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
 .lv-body { display: flex; gap: 0; flex: 1 1 auto; min-height: 0; }
 .lv-stage { position: relative; flex: 1 1 auto; min-width: 0; overflow: hidden; }
 .lv-canvas { display: block; position: absolute; inset: 0; touch-action: none; }
-.lv-tfrow { position: absolute; top: 8px; left: 8px; display: flex; gap: 2px; z-index: 4; }
+.lv-tfrow { position: absolute; top: 8px; left: 138px; display: flex; gap: 2px; z-index: 4; }
+.lv-moderow { position: absolute; top: 8px; left: 8px; display: flex; gap: 2px; z-index: 4; }
 .lv-tf {
   padding: 3px 8px;
   border: 0;
