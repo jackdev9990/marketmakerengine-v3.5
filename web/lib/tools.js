@@ -836,8 +836,11 @@ function paintOne(ctx, d, g, selected, hovered) {
       ctx.fillStyle = col;
       ctx.fillRect(x1, y1, x2 - x1, y2 - y1);
 
-      // the direction arrow, vertical through the middle
+      /* BOTH extent arrows, as the reference draws them: price through the vertical middle,
+         time through the horizontal - a measurement has two axes and the card quotes both. */
       const mx = (x1 + x2) / 2;
+      const my = (y1 + y2) / 2;
+      const rightward = d.points[1].t >= d.points[0].t;
       ctx.globalAlpha = 0.9;
       ctx.strokeStyle = col;
       ctx.lineWidth = 1.4;
@@ -846,20 +849,29 @@ function paintOne(ctx, d, g, selected, hovered) {
       ctx.lineTo(mx, up ? y1 + 3 : y2 - 3);
       ctx.stroke();
       arrowHead(ctx, mx, up ? y2 : y1, mx, up ? y1 + 3 : y2 - 3);
+      ctx.beginPath();
+      ctx.moveTo(rightward ? x1 + 3 : x2 - 3, my);
+      ctx.lineTo(rightward ? x2 - 3 : x1 + 3, my);
+      ctx.stroke();
+      arrowHead(ctx, rightward ? x1 : x2, my, rightward ? x2 - 3 : x1 + 3, my);
 
       // the stats card
       const dp = d.points[1].price - d.points[0].price;
       const pct = d.points[0].price ? (dp / d.points[0].price) * 100 : 0;
       const ms = Math.abs(d.points[1].t - d.points[0].t);
-      const mins = ms / 60000;
-      const span = mins >= 1440 ? `${(mins / 1440).toFixed(1)}d`
-        : mins >= 60 ? `${(mins / 60).toFixed(1)}h` : `${Math.round(mins)}m`;
+      /* Compound, the way a person says it: "1d 4h", "4h 25m", "25m" - "19.3h" is a number
+         nobody uses at a desk. */
+      const mins = Math.round(ms / 60000);
+      const span = mins >= 1440
+        ? `${Math.floor(mins / 1440)}d ${Math.round((mins % 1440) / 60)}h`
+        : mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins}m`;
       /* Counted over the loaded window: with the visible slice, an anchor past the edge clamped
          to the edge and the count shrank as you panned - a measurement that depends on where you
          are looking is not a measurement. */
+      /* SIGNED, as the reference counts them: measuring leftward reads "-77 bars". */
       const mSrc = g.allBars || g.bars;
       const nBars = mSrc && mSrc.length
-        ? Math.abs(barIndexAt(mSrc, d.points[1].t) - barIndexAt(mSrc, d.points[0].t))
+        ? barIndexAt(mSrc, d.points[1].t) - barIndexAt(mSrc, d.points[0].t)
         : null;
 
       const lines = [
@@ -1157,8 +1169,19 @@ function paintOne(ctx, d, g, selected, hovered) {
       break;
     }
     case 'brush': {
+      /* The reference draws a brush as a CURVE: segments join through midpoints with
+         quadratics, so the thinned capture reads as one stroke of a pen rather than a chain of
+         rulers. Two points stay a line - a curve needs a middle. */
       ctx.beginPath();
-      pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+      if (pts.length < 3) {
+        pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+      } else {
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < pts.length - 1; i++) {
+          ctx.quadraticCurveTo(pts[i].x, pts[i].y, (pts[i].x + pts[i + 1].x) / 2, (pts[i].y + pts[i + 1].y) / 2);
+        }
+        ctx.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y);
+      }
       ctx.stroke();
       break;
     }
