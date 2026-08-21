@@ -58,6 +58,13 @@ wheelMode, seconds timeframes (1s/5s/15s/30s), viewport strip permanent, dom-win
    downgrades us to h1's 6-connection pool - that pool exhaustion WAS the "disconnected on
    refresh" bug, fixed by nginx http2 on the vhost 08-21).
 2. Email for alerts - needs a mail-service/product decision from Gustav; dialog says "not built".
+2a. PROD JOURNAL WOUNDS, self-healing T+1: after the heal, prod BTCUSD reads 1.000 vs
+   Bybit's kline for every hour EXCEPT 00,02 (overnight socket loss, no source anywhere)
+   and 13-15 (flap window; local HAD the tape). A spliced day file sits ready at
+   data/journal-splice/BTCUSD-2026-08-21-spliced.csv - uploading over prod's live journal
+   was classifier-blocked (needs Gustav's go or a permission rule). The venue archive
+   replaces the whole day ~tomorrow noon UTC either way - after that the splice file is
+   garbage, delete it.
 2b. Delta-vs-Exo: ROOT CAUSED 08-21 late - today's journal bars were inflated 2-4x by
    restart re-seeds (in-memory dedupe dies with the process). Fixed: journalFloorMs seed
    floor + tools/heal-journal.mjs ran on both boxes; archived days always matched Bybit's
