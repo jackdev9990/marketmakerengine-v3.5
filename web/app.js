@@ -425,6 +425,7 @@ try {
 /* The pencil-lock and the magnet's strength survive the session. */
 try {
   Tools.setKeepDrawing(localStorage.getItem('orderflow.keepDrawing.v1') === '1');
+  Tools.setAllLocked(localStorage.getItem('orderflow.lockDrawings.v1') === '1');
   const mm = localStorage.getItem('orderflow.magnetMode.v1');
   if (mm === 'strong' || mm === 'weak') {
     const wasOn = Tools.magnet();
@@ -3847,6 +3848,13 @@ const chromeApi = {
     Tools.setKeepDrawing(on);
     try { localStorage.setItem('orderflow.keepDrawing.v1', on ? '1' : '0'); } catch { /* session only */ }
     paintChrome();
+  },
+  allLocked: () => Tools.allLocked(),
+  setAllLocked(on) {
+    Tools.setAllLocked(on);
+    try { localStorage.setItem('orderflow.lockDrawings.v1', on ? '1' : '0'); } catch { /* session only */ }
+    paintChrome();
+    schedule();
   },
   drawingsHidden: () => Tools.hidden(),
   setDrawingsHidden(on) {

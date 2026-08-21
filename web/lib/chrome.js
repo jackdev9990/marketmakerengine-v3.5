@@ -837,6 +837,18 @@ export function renderRail(host, api) {
     host.appendChild(keep);
   }
 
+  /* The padlock: everything stays visible, nothing already drawn can be grabbed. */
+  if (api.allLocked) {
+    const lk = el('button', 'tool' + (api.allLocked() ? ' on' : ''));
+    lk.appendChild(icon(api.allLocked() ? 'lock' : 'unlock'));
+    lk.addEventListener('click', () => { hideTip(); api.setAllLocked(!api.allLocked()); });
+    lk.addEventListener('mouseenter', () => showTip(lk,
+      api.allLocked() ? 'Unlock drawings' : 'Lock drawings', '',
+      'Locked drawings stay visible but cannot be moved; new drawings still work'));
+    lk.addEventListener('mouseleave', hideTip);
+    host.appendChild(lk);
+  }
+
   /* The eye: drawings invisible and untouchable, in one press. */
   if (api.drawingsHidden) {
     const eye = el('button', 'tool' + (api.drawingsHidden() ? ' on' : ''));

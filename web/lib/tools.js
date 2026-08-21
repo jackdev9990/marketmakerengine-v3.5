@@ -186,6 +186,10 @@ export const keepDrawing = () => !!state.keepDrawing;
    every call site. */
 export const hidden = () => !!state.hidden;
 export function setHidden(on) { state.hidden = !!on; }
+/* The global lock: everything stays visible, nothing can be grabbed. New drawings still work -
+   the reference locks the PAST, not the hand. */
+export const allLocked = () => !!state.lockAll;
+export function setAllLocked(on) { state.lockAll = !!on; }
 export function setKeepDrawing(on) { state.keepDrawing = !!on; }
 export function counts() {
   let locked = 0;
@@ -329,7 +333,7 @@ function dist2ToSegment(x, y, x1, y1, x2, y2) {
 
 /** Which drawing, and which handle of it, is under the pointer. Handles win over bodies. */
 export function hitTest(x, y, g) {
-  if (state.hidden) return null;
+  if (state.hidden || state.lockAll) return null;
   for (let i = state.items.length - 1; i >= 0; i--) {
     const d = state.items[i];
     if (d.hidden || d.locked) continue; // hidden cannot be seen, locked cannot be grabbed
