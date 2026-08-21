@@ -2110,15 +2110,21 @@ function draw() {
   const priceDp = Math.max(0, Math.min(8, Math.ceil(-Math.log10(step))));
   S.priceDp = priceDp;
 
+  /* Dotted, the owner's ask: "lines, but dots" - one dot with a two-pixel breath reads as a
+     line at arm's length and as texture up close, which is exactly the quietness a grid owes
+     the data on top of it. Solid stays one pick away. */
+  const gridDash = cfg('grid.style') === 'Solid' ? [] : [1, 2];
   for (const p of ticks) {
     const y = Math.round(yOf(p)) + 0.5;
     if (cfg('grid.showYGrid')) {
       ctx.strokeStyle = PALETTE.grid;
       ctx.lineWidth = 1;
+      ctx.setLineDash(gridDash);
       ctx.beginPath();
       ctx.moveTo(0, y);
       ctx.lineTo(plotW, y);
       ctx.stroke();
+      ctx.setLineDash([]);
     }
     ctx.fillStyle = PALETTE.inkFaint;
     ctx.textAlign = 'left';
@@ -2128,6 +2134,7 @@ function draw() {
   const tt = timeTicks(bars, Math.max(4, Math.round(plotW / 110)));
   if (cfg('grid.showXGrid')) {
     ctx.strokeStyle = PALETTE.grid;
+    ctx.setLineDash(gridDash);
     for (const t of tt) {
       /* The SAME x the candles use - the centre of the tick's bar, CPL gutter and sub-bar pan
          included. This pass had a private `i * bw`, which parted company with the pane grid
@@ -2140,7 +2147,71 @@ function draw() {
       ctx.lineTo(x, L.timeY);
       ctx.stroke();
     }
+    ctx.setLineDash([]);
   }
+
+  /* Watermark. Painted BEFORE the clusters and candles - the reference draws its mark behind
+   * the series, and ours sat on top of them, which is half of why it read as loud. Sized as a
+   * share of the pane rather than in points, so it stays proportionate in a small panel. */
+  function drawWatermark() {
+    if (!cfg('chart.showWatermark')) return;
+    /* Two lines, the reference's own layout: the symbol large with the venue small beneath it.
+       The long form keeps period and tick on the first line for screenshots that need to say
+       exactly which chart this was. Centred over the BARS, not the plot - the CPL gutter would
+       otherwise pull it off-centre whenever the composite is showing. */
+    const line1 = cfg('chart.watermarkShort')
+      ? S.symbol
+      : `${S.symbol} ${periodLabel()} tick x${tickMult()}`;
+    const venue = String(S.venue || '')
+      .replace(/(^|[\s-])(\w)/g, (m, a, c) => a + c.toUpperCase())
+      .replace(/-/g, ' ');
+
+    /* THE REFERENCE'S OWN WATERMARK, drawn the way it stays sharp.
+     *
+     * Three things decide whether huge faint type reads as crisp or as a smudge, and this had
+     * two of them wrong:
+     *
+     * 1. DEVICE pixels, not CSS pixels. The frame runs under a dpr transform, so rounding a
+     *    coordinate to a whole CSS pixel still lands mid-pixel at 125% or 150% Windows scaling -
+     *    which is exactly the half-pixel blur that shows up worst on big glyphs. Positions AND
+     *    font sizes are snapped so they map to whole device pixels.
+     * 2. Alpha baked into the fill, not globalAlpha. Compositing a finished glyph at 6% crushes
+     *    its anti-aliased edge; painting in a 6% ink keeps the coverage the rasteriser computed.
+     * 3. A measured baseline. textBaseline 'middle' puts the line wherever the font's own metrics
+     *    fall, which is a fractional offset that differs per face; the cap height is measured and
+     *    the two-line block centred on it.
+     *
+     * The face is TradingView's UI stack verbatim - system UI first, Trebuchet where that is what
+     * the platform means. The chart font setting governs the DATA; the watermark is pinned to the
+     * reference's typography, because looking like that chart is its whole job. */
+    const WM_FONT = '-apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, Ubuntu, sans-serif';
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    const snap = (v) => Math.round(v * dpr) / dpr;
+
+    const size = snap(Math.max(12, Math.min(cfg('chart.watermarkSize'), L.price.h * 0.4)));
+    const sub = snap(Math.max(11, size * 0.42));
+    const ink = withAlpha(PALETTE.ink, (cfg('chart.watermarkOpacity') || 7) / 100);
+
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = ink;
+
+    ctx.font = `400 ${size}px ${WM_FONT}`;
+    const m1 = ctx.measureText(line1);
+    const cap = m1.actualBoundingBoxAscent || size * 0.72;
+    const gap = snap(size * 0.2);
+    /* The BLOCK is centred, not the first line: with the venue underneath, centring line one
+       leaves the pair sitting low. */
+    const top = L.price.h / 2 - (cap + gap + sub) / 2;
+    const cx = snap(cplW + barsW / 2);
+    ctx.fillText(line1, cx, snap(top + cap));
+    ctx.font = `400 ${sub}px ${WM_FONT}`;
+    ctx.fillText(venue, cx, snap(top + cap + gap + sub));
+    ctx.restore();
+  }
+
+  drawWatermark();
 
   /* ---- liquidity heatmap (Hyperliquid), painted under the clusters ---- */
   if (cfg('liq.show') && bars.length) {
@@ -2568,14 +2639,13 @@ function draw() {
       REKT.drawRekt(ctx, S.rekt, {
         ...geomBase,
         barsW,
-        priceAt: (ms) => {
-          /* Binary search, NOT arithmetic off bars[0]: the loaded range has seams (recorder
-             gaps, archive boundaries), and index-by-division lands on the wrong bar past the
-             first seam. Every print after it then borrowed that wrong bar's close, which pinned
-             whole rows of bubbles to one false price line when zoomed out. Off-range returns
-             nothing, so the print falls back to its own price - and off-window prints never
-             draw anyway, because xOfTime already rejects them. */
-          if (!bars.length || ms < bars[0].timeStart) return undefined;
+        /* The BAR that contains a print, for the clamp. Binary search, NOT arithmetic off
+           bars[0]: the loaded range has seams (recorder gaps, archive boundaries), and
+           index-by-division lands on the wrong bar past the first seam - every print after it
+           then borrowed a wrong bar's range. Off-range returns nothing, so the print keeps its
+           own price; off-window prints never draw anyway, because xOfTime rejects them. */
+        barAt: (ms) => {
+          if (!bars.length || ms < bars[0].timeStart) return null;
           let lo = 0;
           let hi = bars.length - 1;
           while (lo < hi) {
@@ -2583,7 +2653,7 @@ function draw() {
             if (bars[m].timeStart <= ms) lo = m;
             else hi = m - 1;
           }
-          return bars[lo]?.close;
+          return bars[lo] ?? null;
         },
       }, REKT.buildRektConfig(cfg, fontStack(cfg('chart.font'))));
     } catch { /* an overlay must never take the chart down */ }
@@ -2838,6 +2908,7 @@ function draw() {
   if (cfg('grid.showXGrid')) {
     ctx.strokeStyle = PALETTE.grid;
     ctx.lineWidth = 1;
+    ctx.setLineDash(cfg('grid.style') === 'Solid' ? [] : [1, 2]);
     for (const t of tt) {
       /* Bar CENTRE, same as the price pane's pass above and the label below - the line, the
          candle it crosses and the timestamp under it are one object in three places. */
@@ -2850,6 +2921,7 @@ function draw() {
         ctx.stroke();
       }
     }
+    ctx.setLineDash([]);
   }
 
   for (const pane of L.list) {
@@ -3187,66 +3259,6 @@ function draw() {
         ctx.textBaseline = 'alphabetic';
       }
     }
-  }
-
-  /* Watermark, painted UNDER the drawings and over the grid: it names the chart in a screenshot
-   * without competing with anything on it. Sized as a share of the pane rather than in points, so
-   * it stays proportionate in a small panel as well as full screen. */
-  if (cfg('chart.showWatermark')) {
-    /* Two lines, the reference's own layout: the symbol large with the venue small beneath it.
-       The long form keeps period and tick on the first line for screenshots that need to say
-       exactly which chart this was. Centred over the BARS, not the plot - the CPL gutter would
-       otherwise pull it off-centre whenever the composite is showing. */
-    const line1 = cfg('chart.watermarkShort')
-      ? S.symbol
-      : `${S.symbol} ${periodLabel()} tick x${tickMult()}`;
-    const venue = String(S.venue || '')
-      .replace(/(^|[\s-])(\w)/g, (m, a, c) => a + c.toUpperCase())
-      .replace(/-/g, ' ');
-
-    /* THE REFERENCE'S OWN WATERMARK, drawn the way it stays sharp.
-     *
-     * Three things decide whether huge faint type reads as crisp or as a smudge, and this had
-     * two of them wrong:
-     *
-     * 1. DEVICE pixels, not CSS pixels. The frame runs under a dpr transform, so rounding a
-     *    coordinate to a whole CSS pixel still lands mid-pixel at 125% or 150% Windows scaling -
-     *    which is exactly the half-pixel blur that shows up worst on big glyphs. Positions AND
-     *    font sizes are snapped so they map to whole device pixels.
-     * 2. Alpha baked into the fill, not globalAlpha. Compositing a finished glyph at 6% crushes
-     *    its anti-aliased edge; painting in a 6% ink keeps the coverage the rasteriser computed.
-     * 3. A measured baseline. textBaseline 'middle' puts the line wherever the font's own metrics
-     *    fall, which is a fractional offset that differs per face; the cap height is measured and
-     *    the two-line block centred on it.
-     *
-     * The face is TradingView's UI stack verbatim - system UI first, Trebuchet where that is what
-     * the platform means. The chart font setting governs the DATA; the watermark is pinned to the
-     * reference's typography, because looking like that chart is its whole job. */
-    const WM_FONT = '-apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, Ubuntu, sans-serif';
-    const dpr = Math.min(2, devicePixelRatio || 1);
-    const snap = (v) => Math.round(v * dpr) / dpr;
-
-    const size = snap(Math.max(12, Math.min(cfg('chart.watermarkSize'), L.price.h * 0.4)));
-    const sub = snap(Math.max(11, size * 0.42));
-    const ink = withAlpha(PALETTE.ink, (cfg('chart.watermarkOpacity') || 7) / 100);
-
-    ctx.save();
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'alphabetic';
-    ctx.fillStyle = ink;
-
-    ctx.font = `700 ${size}px ${WM_FONT}`;
-    const m1 = ctx.measureText(line1);
-    const cap = m1.actualBoundingBoxAscent || size * 0.72;
-    const gap = snap(size * 0.2);
-    /* The BLOCK is centred, not the first line: with the venue underneath, centring line one
-       leaves the pair sitting low. */
-    const top = L.price.h / 2 - (cap + gap + sub) / 2;
-    const cx = snap(cplW + barsW / 2);
-    ctx.fillText(line1, cx, snap(top + cap));
-    ctx.font = `400 ${sub}px ${WM_FONT}`;
-    ctx.fillText(venue, cx, snap(top + cap + gap + sub));
-    ctx.restore();
   }
 
   /* OFA: readings taken off the footprint itself. Drawn over the clusters they describe and

@@ -44,7 +44,7 @@
 
 .cp {
   position: fixed;
-  z-index: 90;
+  z-index: var(--z-picker);
   width: 212px;
   padding: 10px;
   background: var(--panel-2);

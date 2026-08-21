@@ -184,7 +184,7 @@ export const RAIL_MENUS = {
     items: [
       { label: 'Show Rekt (liquidations)', path: 'rekt.show' },
       { label: 'Circle auto-size', path: 'rekt.circleAutoSize' },
-      { label: 'Map to factual price', path: 'rekt.mapToLastPrice' },
+      { label: 'Keep inside candle range', path: 'rekt.mapToLastPrice' },
       { label: 'Show volume and price', path: 'rekt.showOrderVolumeAndPrice' },
       { label: 'Box behind text', path: 'rekt.boxBehindText' },
       { label: 'Short numbers', path: 'rekt.shortNumbers' },

@@ -188,10 +188,13 @@ function buildIndex(S) {
         path,
         field,
         label: (w && w.label) || field.label || k,
-        tab: w ? w.tab : 'Not on a page',
+        /* No main-window page does NOT mean nowhere: most of these live in the indicator's own
+           window, which is a door the search can open. The group id travels so jumpTo can. */
+        tab: w ? w.tab : null,
         page: w ? w.page : (group.title || g),
         tabId: w ? w.tabId : null,
         pageId: w ? w.pageId : null,
+        groupId: g,
       });
     }
   }
@@ -403,11 +406,13 @@ function renderFlat(items, S, commit, onJump, ctx) {
       where.addEventListener('click', () => onJump(it.tabId, it.pageId));
       label.appendChild(where);
     } else {
-      /* No page owns this one. Editable here, and honest about it, rather than offering a button
-         that goes nowhere. */
-      const orphan = el('span', 'set-where set-orphan', `${it.page} · not on any page`);
-      orphan.title = 'This setting works but has no home in the settings tree yet';
-      label.appendChild(orphan);
+      /* No page in THIS window owns it - but its indicator's own window almost certainly does,
+         and that is a button worth offering rather than a shrug. */
+      const where = el('button', 'set-where', it.page);
+      where.type = 'button';
+      where.title = 'Open this setting where it lives';
+      where.addEventListener('click', () => onJump(null, null, it));
+      label.appendChild(where);
     }
     row.appendChild(label);
     row.appendChild(built.input);
@@ -600,25 +605,64 @@ function paint(api, opts = {}) {
 
   const closeAc = () => { ac.hidden = true; acItems = []; acSel = -1; };
 
+  /* Land ON the setting, not merely on its page. A page can hold forty controls and "it is
+     somewhere below" is most of the problem the search exists to solve. Returns whether the row
+     was actually there, because that is what decides if another door has to be tried. */
+  const landOn = (root, path) => {
+    const row = root && root.querySelector(`[data-path="${CSS.escape(path)}"]`);
+    if (!row) return false;
+    row.scrollIntoView({ block: 'center' });
+    row.classList.add('fld-found');
+    setTimeout(() => row.classList.remove('fld-found'), 1400);
+    return true;
+  };
+
   const jumpTo = (it) => {
     closeAc();
     state.query = '';
     state.changedOnly = false;
+
+    /* THE SETTING'S OWN WINDOW, when this one does not hold it.
+     *
+     * Two thirds of the tree is not laid out on a main-window page - the indicators keep their
+     * fields in their own dialogs - and search results for those used to do NOTHING when picked:
+     * no tab to switch to, so the click set no state, repainted the same page, and found no row.
+     * Typing "vwap", getting eight VWAP rows and having every one of them refuse to open is
+     * worse than not indexing them at all.
+     *
+     * api.openSettings is the door the rail and the pane gears already use: it opens the
+     * indicator's own window when one exists and falls back to this tree when it does not. The
+     * row is then searched for document-wide, because it is in a different window by design. */
+    const elsewhere = () => {
+      if (api.openSettings && it.groupId) api.openSettings(it.groupId);
+      requestAnimationFrame(() => {
+        if (!landOn(document, it.path)) {
+          /* Nothing anywhere owns it: fall back to the flat results page, which renders a live
+             control for every match - the setting is still changeable, just not re-homed. */
+          state.query = it.label;
+          paint(api);
+          requestAnimationFrame(() => landOn(api.root, it.path));
+        }
+      });
+    };
+
     if (it.tabId) {
       state.tab = it.tabId;
       state.page = it.pageId;
+      paint(api);
+      requestAnimationFrame(() => { if (!landOn(api.root, it.path)) elsewhere(); });
+      return;
     }
-    paint(api);
-    /* Land ON the setting, not merely on its page. A page can hold forty controls and "it is
-       somewhere below" is most of the problem the search exists to solve. */
-    requestAnimationFrame(() => {
-      const row = api.root && api.root.querySelector(`[data-path="${it.path}"]`);
-      if (row) {
-        row.scrollIntoView({ block: 'center' });
-        row.classList.add('fld-found');
-        setTimeout(() => row.classList.remove('fld-found'), 1400);
-      }
-    });
+    /* A group with a deep link but no row of its own: open that page first, then look. */
+    const deep = GROUP_TO_PAGE[it.groupId];
+    if (deep) {
+      state.tab = deep[0];
+      state.page = deep[1];
+      paint(api);
+      requestAnimationFrame(() => { if (!landOn(api.root, it.path)) elsewhere(); });
+      return;
+    }
+    elsewhere();
   };
 
   const paintAc = () => {
@@ -749,7 +793,10 @@ function paint(api, opts = {}) {
       ? `<b>Changed</b><i>›</i><span>${items.length} setting${items.length === 1 ? '' : 's'} differ from their default</span>`
       : `<b>Search</b><i>›</i><span>${items.length} match${items.length === 1 ? '' : 'es'}</span>`;
     const flat = el('div', 'set-pane');
-    flat.append(head, renderFlat(items, S, commit, (tabId, pageId) => {
+    flat.append(head, renderFlat(items, S, commit, (tabId, pageId, item) => {
+      /* A result whose home is another window hands the whole item over, because opening that
+         window is jumpTo's job and duplicating the routing here is how the two doors drift. */
+      if (!tabId && item) return jumpTo(item);
       state.query = '';
       state.changedOnly = false;
       state.tab = tabId;

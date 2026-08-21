@@ -57,10 +57,32 @@ function clamp(g) {
   return g;
 }
 
+/* THE WINDOW BAND IS BOUNDED.
+ *
+ * Focus used to be `++zTop` with no ceiling, so a session that opened and clicked between windows
+ * a few dozen times walked the top window's z-index past the MENU layer - and from then on every
+ * dropdown inside a dialog opened BEHIND it. That is the "I click the timezone and nothing pops
+ * up" report: the menu was there, underneath the window that had asked for it.
+ *
+ * Windows keep their relative order and get renumbered from the base whenever the counter climbs
+ * too far, so the band can never reach the layer above it. --z-menu and friends live at 1200 and
+ * up; nothing here goes past WIN_Z_MAX. */
+const WIN_Z_BASE = 40;
+const WIN_Z_MAX = 900;
+
+function renumber() {
+  const byDepth = [...open.values()].sort(
+    (a, b) => (Number(a.node.style.zIndex) || 0) - (Number(b.node.style.zIndex) || 0),
+  );
+  zTop = WIN_Z_BASE;
+  for (const r of byDepth) r.node.style.zIndex = ++zTop;
+}
+
 export function focusWindow(id) {
   const rec = open.get(id);
   if (!rec) return;
   rec.node.style.zIndex = ++zTop;
+  if (zTop >= WIN_Z_MAX) renumber();
   for (const r of open.values()) r.node.classList.toggle('focused', r === rec);
 }
 

@@ -110,6 +110,16 @@
   --t-sm: 11px;
   --t-md: 12px;
 
+  /* THE FLOATING STACK, named once.
+     Windows own 40-900 and renumber themselves inside it (lib/window.js). Everything a window
+     can SUMMON has to sit above the whole band, or a dropdown opens behind the dialog that
+     asked for it - which is exactly what an unbounded window counter used to cause. */
+  --z-menu: 1200;       /* context menus, pick dropdowns, the settings autocomplete */
+  --z-submenu: 1210;
+  --z-popover: 1250;    /* colour-field popouts hanging off a row */
+  --z-picker: 1300;     /* the full colour picker, which a popout can open */
+  --z-tooltip: 1400;    /* never covered by anything */
+
   /* Two radii, like a current native OS: small on controls, larger on floating surfaces.
      2px everywhere was the 2011 read - flat colour and quiet borders stay, the corners soften. */
   /* A nudge, not a change of geometry. The reference terminal's pills sit around 6-8px on a
@@ -425,7 +435,7 @@ input[type="number"] {
    on its own line, and a tool palette is exactly where someone is hunting for a shortcut. */
 .railtip {
   position: fixed;
-  z-index: 70;
+  z-index: var(--z-tooltip);
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1072,7 +1082,7 @@ canvas { display: block; height: 100%; touch-action: none; cursor: crosshair; }
 @keyframes menu-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 .ctxmenu {
   position: fixed;
-  z-index: 60;
+  z-index: var(--z-menu);
   min-width: 224px;
   max-height: 84vh;
   overflow-y: auto;
@@ -1112,7 +1122,7 @@ canvas { display: block; height: 100%; touch-action: none; cursor: crosshair; }
 .ctx-item.act:hover { color: #e8bd76; }
 
 /* A submenu is a sibling of the root on the body, so it needs its own stacking context. */
-.ctxsub { z-index: 61; }
+.ctxsub { z-index: var(--z-submenu); }
 
 .ctx-sep {
   margin: 5px 8px 3px;

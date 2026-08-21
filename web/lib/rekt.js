@@ -31,13 +31,34 @@ export function drawRekt(ctx, list, geom, cfg) {
     if (cfg.hideBelowUsd && r.usd < cfg.hideBelowUsd) continue;
     const x = geom.xOfTime(r.ts);
     if (!Number.isFinite(x)) continue;
-    /* Mapping to the chart price is OPTIONAL, so a geometry that does not offer it must fall back
-       to the print's own price rather than throw. The whole overlay used to die on a missing
-       helper, and an overlay that hard-crashes takes the liquidations off the chart entirely -
-       which reads as a dead feed rather than as a missing convenience. */
-    const price = cfg.mapToLastPrice && geom.priceAt
-      ? (geom.priceAt(r.ts) ?? r.price)
-      : r.price;
+    /* WHERE A LIQUIDATION IS DRAWN.
+     *
+     * Its own price, always, unless it lies outside the candle that contains it - and then only
+     * as far as that candle's edge.
+     *
+     * The venue reports a forced close at the price the position was closed at, which can sit
+     * outside the traded range: the exchange triggers within a percentage of the stated
+     * liquidation price, so a print can name a level the candle never reached. That is the case
+     * "map to factual price" exists for, and it used to be implemented by snapping to the
+     * candle's CLOSE - which threw away the price of every print, not just the off-market ones,
+     * and stacked a whole minute of liquidations into one bubble at one level. On a 1-minute
+     * chart that is the entire signal gone: which tick got hit is the thing being read.
+     *
+     * Clamping keeps every in-range print exactly where it happened and still pulls the
+     * off-market ones onto the chart, at the edge they were closest to.
+     *
+     * Mapping is OPTIONAL, so a geometry that offers no bar lookup falls back to the print's own
+     * price rather than throwing - an overlay that hard-crashes takes the liquidations off the
+     * chart entirely, which reads as a dead feed rather than a missing convenience. */
+    let price = r.price;
+    if (cfg.mapToLastPrice) {
+      const bar = geom.barAt ? geom.barAt(r.ts) : null;
+      if (bar && Number.isFinite(bar.high) && Number.isFinite(bar.low)) {
+        price = Math.min(bar.high, Math.max(bar.low, price));
+      } else if (geom.priceAt) {
+        price = geom.priceAt(r.ts) ?? r.price;
+      }
+    }
     const y = geom.yOf(price);
     if (!Number.isFinite(y) || y < geom.clipTop - 40 || y > geom.clipBottom + 40) continue;
     visible.push({ ...r, x, y });
