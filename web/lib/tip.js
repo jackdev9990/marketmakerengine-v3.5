@@ -24,7 +24,10 @@ const WARM_MS = 70;
 const WARM_WINDOW_MS = 450;
 
 export function installTips(doc) {
+  /* A document without a window - the boot verifier's stub DOM - has no pointer and will never
+     hover anything. Installing nothing there is the truthful behaviour, not an error path. */
   const win = doc.defaultView;
+  if (!win) return;
   let card = null;
   let timer = 0;
   let current = null;   // the element a card is showing (or pending) for
