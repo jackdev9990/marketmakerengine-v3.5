@@ -671,7 +671,7 @@ button.sb:hover .sb-chev { border-color: var(--ink); }
 .ctl.strong {
   font-family: var(--ui-display);
   letter-spacing: -.01em;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--ink);
   font-size: 13px;
   background: var(--panel-2);
