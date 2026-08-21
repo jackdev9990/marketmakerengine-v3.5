@@ -25,7 +25,7 @@ export function registerChartOpener(fn) { chartOpener = fn; }
 
 function coinCell(coin) {
   const openable = chartOpener && coin && !coin.includes('/');
-  const c = el(openable ? 'button' : 'span', 'wt-coin' + (openable ? ' wt-link' : ''), coin);
+  const c = el(openable ? 'button' : 'span', 'wt-coin' + (openable ? ' wt-open' : ''), coin);
   if (openable) {
     c.type = 'button';
     c.title = 'Open the chart';

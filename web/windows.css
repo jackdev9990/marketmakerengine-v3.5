@@ -1334,8 +1334,9 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
 .wt-row:hover .wt-coin { color: var(--ink); }
 .wt-cols { color: var(--ink-faint); font-size: var(--t-xs); height: 24px; border-bottom: 1px solid var(--line); border-radius: 0; }
 .wt-coin { color: var(--ink); font-weight: 600; }
-/* the in-app link grammar: same ink, underline only under the pointer */
-.wt-link {
+/* the in-app link grammar: same ink, underline only under the pointer. Named apart from
+   .wt-link, which is the header's OFF-SITE links in link-blue - two different promises. */
+.wt-open {
   padding: 0;
   border: 0;
   background: none;
@@ -1343,7 +1344,7 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
   cursor: pointer;
   text-decoration: none;
 }
-.wt-link:hover { text-decoration: underline; }
+.wt-open:hover { text-decoration: underline; }
 .wt-row .up { color: var(--buy-hi); }
 .wt-row .down { color: var(--sell-hi); }
 .wt-note { color: var(--ink-faint); font-size: var(--t-xs); line-height: 1.5; }
