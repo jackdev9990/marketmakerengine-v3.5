@@ -505,6 +505,103 @@ export function setFavouriteTools(ids) {
   } catch { /* private mode: the choice lasts the session */ }
 }
 
+/* ------------------------------------------------------- grouped drawing tools
+
+   The reference's rail packs its dozens of tools into a handful of GROUP buttons: the icon
+   shows the group's current tool, clicking arms it, and a small arrow opens a flyout listing
+   the whole category - names, shortcut hints, star-to-pin. Ours had one flat row per tool,
+   which is exactly the noise he asked to lose: "make it clean, no noise."
+
+   A group button remembers its last-used tool, so the rail reads as YOUR six tools rather
+   than our taxonomy. Starred tools get pinned as their own rows under the groups. */
+
+const TOOL_GROUPS = [
+  { id: 'gCursor', title: 'Cursor', tools: ['cursor'] },
+  { id: 'gLines', title: 'Trend lines', tools: ['trend', 'hray', 'hline', 'vline', 'linreg'] },
+  { id: 'gFib', title: 'Fibonacci', tools: ['fib'] },
+  { id: 'gShapes', title: 'Brushes and shapes', tools: ['rect', 'brush', 'text'] },
+  { id: 'gProject', title: 'Projection', tools: ['position', 'frvp', 'avwap'] },
+  { id: 'gMeasure', title: 'Measure', tools: ['measure'] },
+];
+
+const LAST_TOOL_KEY = 'orderflow.toolGroups.v1';
+const PIN_KEY = 'orderflow.railToolPins.v1';
+
+const loadJson = (k, fall) => {
+  try {
+    const v = JSON.parse(localStorage.getItem(k) || 'null');
+    return v ?? fall;
+  } catch {
+    return fall;
+  }
+};
+const saveJson = (k, v) => {
+  try {
+    localStorage.setItem(k, JSON.stringify(v));
+  } catch { /* private mode */ }
+};
+
+export const pinnedTools = () => loadJson(PIN_KEY, []);
+export function togglePinnedTool(id) {
+  const cur = pinnedTools();
+  saveJson(PIN_KEY, cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]);
+}
+
+let openFly = null;
+function closeToolFlyout() {
+  if (openFly) {
+    openFly.remove();
+    openFly = null;
+  }
+}
+document.addEventListener('pointerdown', (e) => {
+  if (openFly && !openFly.contains(e.target)) closeToolFlyout();
+}, true);
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeToolFlyout();
+});
+
+/** The category flyout beside a rail group button. */
+function openToolFlyout(btn, group, api) {
+  closeToolFlyout();
+  const specs = api.tools();
+  const fly = el('div', 'toolfly');
+  fly.appendChild(el('div', 'toolfly-head', group.title));
+  for (const tid of group.tools) {
+    const t = specs.find((x) => x.id === tid);
+    if (!t) continue;
+    const row = el('button', 'toolfly-row' + (api.activeTool() === t.id ? ' on' : ''));
+    row.appendChild(icon(t.icon));
+    row.appendChild(el('span', 'toolfly-name', t.title));
+    if (t.key) row.appendChild(el('kbd', null, t.key));
+    const star = el('span', 'toolfly-star' + (pinnedTools().includes(t.id) ? ' on' : ''));
+    star.appendChild(lucide('star', 13));
+    star.title = 'Pin to the toolbar';
+    star.addEventListener('pointerdown', (e) => e.stopPropagation());
+    star.addEventListener('click', (e) => {
+      e.stopPropagation();
+      togglePinnedTool(t.id);
+      star.classList.toggle('on');
+      if (api.refreshChrome) api.refreshChrome();
+    });
+    row.appendChild(star);
+    row.addEventListener('click', () => {
+      const last = loadJson(LAST_TOOL_KEY, {});
+      last[group.id] = t.id;
+      saveJson(LAST_TOOL_KEY, last);
+      closeToolFlyout();
+      api.setTool(t.id);
+    });
+    fly.appendChild(row);
+  }
+  document.body.appendChild(fly);
+  const r = btn.getBoundingClientRect();
+  const fr = fly.getBoundingClientRect();
+  fly.style.left = Math.round(r.right + 6) + 'px';
+  fly.style.top = Math.round(Math.min(r.top, innerHeight - fr.height - 8)) + 'px';
+  openFly = fly;
+}
+
 export function renderRail(host, api) {
   host.innerHTML = '';
   hideTip();
@@ -523,16 +620,81 @@ export function renderRail(host, api) {
    * reference uses. The two halves behave differently: a tool ARMS the pointer, a plugin toggles
    * something on the chart, and mixing them without a divider makes the rail unreadable. */
   const favs = palette ? favouriteTools() : null;
-  const tools = favs
-    ? api.tools().filter((t) => favs.includes(t.id)).sort((a, b) => favs.indexOf(a.id) - favs.indexOf(b.id))
-    : api.tools();
-  for (const t of tools) {
-    const b = el('button', 'tool' + (api.activeTool() === t.id ? ' on' : ''));
-    b.appendChild(icon(t.icon));
-    b.addEventListener('click', () => api.setTool(t.id));
-    b.addEventListener('mouseenter', () => showTip(b, t.title, t.key));
-    b.addEventListener('mouseleave', hideTip);
-    host.appendChild(b);
+  if (palette) {
+    /* the floating palette keeps its flat, personally-picked row */
+    const tools = api.tools().filter((t) => favs.includes(t.id)).sort((a, b) => favs.indexOf(a.id) - favs.indexOf(b.id));
+    for (const t of tools) {
+      const b = el('button', 'tool' + (api.activeTool() === t.id ? ' on' : ''));
+      b.appendChild(icon(t.icon));
+      b.addEventListener('click', () => api.setTool(t.id));
+      b.addEventListener('mouseenter', () => showTip(b, t.title, t.key));
+      b.addEventListener('mouseleave', hideTip);
+      host.appendChild(b);
+    }
+  } else {
+    /* THE RAIL: group buttons, the reference's grammar. The icon is the group's current tool,
+       the click arms it, the arrow (or a right-click) opens the category. */
+    const specs = api.tools();
+    const last = loadJson(LAST_TOOL_KEY, {});
+    const active = api.activeTool();
+    const grouped = new Set();
+    for (const g of TOOL_GROUPS) for (const tid of g.tools) grouped.add(tid);
+
+    for (const g of TOOL_GROUPS) {
+      const inGroup = g.tools.includes(active);
+      const curId = inGroup ? active : (g.tools.includes(last[g.id]) ? last[g.id] : g.tools[0]);
+      const t = specs.find((x) => x.id === curId);
+      if (!t) continue;
+      const b = el('button', 'tool grp' + (inGroup && active !== 'cursor' ? ' on' : '')
+        + (g.id === 'gCursor' && active === 'cursor' ? ' on' : ''));
+      b.appendChild(icon(t.icon));
+      if (g.tools.length > 1) {
+        const arrow = el('span', 'tool-arrow');
+        arrow.appendChild(lucide('chevronRight', 9));
+        arrow.addEventListener('pointerdown', (e) => e.stopPropagation());
+        arrow.addEventListener('click', (e) => {
+          e.stopPropagation();
+          hideTip();
+          openToolFlyout(b, g, api);
+        });
+        b.appendChild(arrow);
+      }
+      b.addEventListener('click', () => api.setTool(curId));
+      b.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        hideTip();
+        if (g.tools.length > 1) openToolFlyout(b, g, api);
+      });
+      b.addEventListener('mouseenter', () => showTip(b, t.title, t.key,
+        g.tools.length > 1 ? 'arrow or right-click for the set' : undefined));
+      b.addEventListener('mouseleave', hideTip);
+      host.appendChild(b);
+    }
+
+    /* pinned singles, the stars from the flyouts */
+    const pins = pinnedTools().filter((id) => specs.some((x) => x.id === id));
+    if (pins.length) host.appendChild(el('div', 'rail-sep'));
+    for (const id of pins) {
+      const t = specs.find((x) => x.id === id);
+      const b = el('button', 'tool' + (api.activeTool() === t.id ? ' on' : ''));
+      b.appendChild(icon(t.icon));
+      b.addEventListener('click', () => api.setTool(t.id));
+      b.addEventListener('mouseenter', () => showTip(b, t.title, t.key));
+      b.addEventListener('mouseleave', hideTip);
+      host.appendChild(b);
+    }
+
+    /* anything the taxonomy misses still gets a row - a tool must never become unreachable */
+    for (const t of specs) {
+      if (grouped.has(t.id) || pins.includes(t.id)) continue;
+      const b = el('button', 'tool' + (api.activeTool() === t.id ? ' on' : ''));
+      b.appendChild(icon(t.icon));
+      b.addEventListener('click', () => api.setTool(t.id));
+      b.addEventListener('mouseenter', () => showTip(b, t.title, t.key));
+      b.addEventListener('mouseleave', hideTip);
+      host.appendChild(b);
+    }
   }
 
   if (palette) return;   // the palette is drawing tools only; the rest lives in the hub
