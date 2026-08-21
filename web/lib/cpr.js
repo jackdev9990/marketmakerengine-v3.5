@@ -259,6 +259,46 @@ export function buildCprConfig(cfg, font) {
  *
  * @param {{b:[number,number][], a:[number,number][], ts:number}} book
  */
+/* THE COLUMN'S OWN MEMORY.
+ *
+ * A live book is redrawn several times a second, and everything a DOM derives per frame from the
+ * CURRENT snapshot becomes motion: the outermost level appears and disappears constantly, so a
+ * scale fitted to it rescaled on every tick and the whole ladder shifted under the eye. The
+ * largest order does the same to bar widths - one whale quote blinks and every bar in the column
+ * jumps. Neither is data changing; both are the drawing changing its mind about how to draw
+ * unchanged data, which is exactly what "glitchy" describes and what separates this from a
+ * professional ladder that sits still while its rows breathe.
+ *
+ * Keyed per symbol and per side of the flip, so switching instruments starts clean. */
+const domMemory = new Map();
+
+function domView(key, rawLo, rawHi, rowTick) {
+  const span = Math.max(rowTick, rawHi - rawLo);
+  /* Quantised to a coarse grid, so a level appearing at the edge cannot nudge the axis by a
+     fraction of a tick and move every row with it. */
+  const step = Math.max(rowTick, span / 24);
+  let lo = Math.floor(rawLo / step) * step;
+  let hi = Math.ceil(rawHi / step) * step;
+  const prev = domMemory.get(key)?.view;
+  /* HYSTERESIS: keep the window we already have while it still contains the book with room to
+     spare. It only changes when the book genuinely leaves it, or when it has become so much
+     larger than the book that the ladder is wasting half the column. */
+  if (prev && prev.lo <= rawLo && prev.hi >= rawHi
+      && (hi - lo) > (prev.hi - prev.lo) * 0.7) {
+    lo = prev.lo;
+    hi = prev.hi;
+  }
+  return { lo, hi };
+}
+
+/* The bar-width reference DECAYS rather than tracking the instant maximum: a large order that
+   blinks in and out cannot rescale the whole column, and when it genuinely leaves, the widths
+   recover over about a second instead of snapping. */
+function domPeak(key, now) {
+  const prev = domMemory.get(key)?.peak ?? 0;
+  return Math.max(now, prev * 0.93);
+}
+
 export function drawDom(ctx, book, geom, cfg) {
   if (!cfg.show || !book) return;
   const bidRows = book.b ?? [];
@@ -277,25 +317,35 @@ export function drawDom(ctx, book, geom, cfg) {
    * the ladder fills the column and every requote is visible. It stops being aligned with the
    * price axis, which is the honest trade and is what a DOM panel is for - so it labels its top
    * and bottom price, because a column off the chart's axis has to admit it. */
+  const rowTick = geom.tick * Math.max(1, cfg.tickSync ? 1 : cfg.tickMultiplier);
+  const memKey = `${book.symbol || '?'}|${cfg.domBarType}|${rowTick}`;
   const ownScale = cfg.domOwnScale !== false;
   let yOf = geom.yOf;
   let scaleSpan = null;
   if (ownScale) {
-    let lo = Infinity;
-    let hi = -Infinity;
-    for (const [p] of bidRows) { if (p < lo) lo = p; if (p > hi) hi = p; }
-    for (const [p] of askRows) { if (p < lo) lo = p; if (p > hi) hi = p; }
+    /* NOT min and max. A book's outermost quote is its least committed one - it appears,
+       disappears and moves constantly - so fitting the column to it handed the axis to the least
+       meaningful level on screen: one far order arrives and every row in the ladder jumps to make
+       room for it. The window is taken from the bulk of the depth instead, trimming a slice off
+       each tail, and anything beyond simply is not drawn. Same reasoning the liquidation map uses
+       for its own price range, and the reason a real ladder sits still while its rows breathe. */
+    const prices = [];
+    for (const [p] of bidRows) prices.push(p);
+    for (const [p] of askRows) prices.push(p);
+    prices.sort((x, y) => x - y);
+    const cut = Math.floor(prices.length * 0.04);
+    let lo = prices[cut] ?? prices[0];
+    let hi = prices[prices.length - 1 - cut] ?? prices[prices.length - 1];
     if (hi > lo) {
       const top = geom.clipTop + 14;
       const bottom = geom.clipBottom - 12;
       const pad = (hi - lo) * 0.04;
-      const yLo = lo - pad;
-      const yHi = hi + pad;
-      scaleSpan = { lo: yLo, hi: yHi };
-      yOf = (price) => bottom - ((price - yLo) / (yHi - yLo)) * (bottom - top);
+      const view = domView(memKey, lo - pad, hi + pad, rowTick);
+      scaleSpan = { lo: view.lo, hi: view.hi };
+      const denom = view.hi - view.lo || 1;
+      yOf = (price) => bottom - ((price - view.lo) / denom) * (bottom - top);
     }
   }
-  const rowTick = geom.tick * Math.max(1, cfg.tickSync ? 1 : cfg.tickMultiplier);
   const font = cfg.font || PALETTE.mono;
 
   if (cfg.background && !cfg.themeOverride) {
@@ -332,7 +382,23 @@ export function drawDom(ctx, book, geom, cfg) {
     for (const r of asks.sort((a, b) => a.price - b.price)) { run += r.size; r.size = run; }
   }
 
-  const maxSize = all.reduce((m, r) => Math.max(m, r.size), 1);
+  /* THE WIDTH REFERENCE IS A HIGH QUANTILE, NOT THE MAXIMUM.
+   *
+   * Scaling to the largest resting order means one whale quote decides the width of every other
+   * row: at a 5,000 lot against a book of 40-130, every ordinary level collapses to a single
+   * pixel and the ladder becomes one bar and a hundred hairlines. That is not what the column is
+   * for - the point of a DOM is reading the SHAPE of ordinary depth, and noticing when something
+   * abnormal parks in it.
+   *
+   * So ordinary depth sets the scale and anything above it simply maxes out: the whale is still
+   * unmistakable - it is the row pinned to full width - while the rows around it stay readable.
+   * The reference is smoothed by the same decay, so a big order arriving or leaving cannot snap
+   * the whole column to a new width. */
+  const sizes = all.map((r) => r.size).sort((x, y) => x - y);
+  const q = sizes[Math.min(sizes.length - 1, Math.floor(sizes.length * 0.9))] || 1;
+  const peak = domPeak(memKey, q);
+  const maxSize = peak;
+  domMemory.set(memKey, { view: scaleSpan ? { lo: scaleSpan.lo, hi: scaleSpan.hi } : undefined, peak });
   const half = cfg.domBarType === 'DOM Split bid/ask' ? gutterW / 2 : gutterW;
 
   for (const r of all) {
@@ -349,7 +415,10 @@ export function drawDom(ctx, book, geom, cfg) {
     const isBid = r.sign > 0;
     if (isBid ? !cfg.domBid : !cfg.domAsk) continue;
 
-    const w = Math.max(1, (r.size / maxSize) * (half - 2));
+    /* Whole pixels. A hairline ladder is the one place a fractional width shows: at 1-2px a
+       half-pixel spreads the row over two columns at partial alpha, so a hundred rows of book
+       read as a grey wash rather than as a hundred rows. */
+    const w = Math.max(1, Math.min(half - 2, Math.round((r.size / maxSize) * (half - 2))));
     let x;
     if (cfg.domBarType === 'DOM Split bid/ask') x = isBid ? gutterX : gutterX + gutterW / 2;
     else if (cfg.flipSide) x = gutterX + gutterW - w;
@@ -377,9 +446,12 @@ export function drawDom(ctx, book, geom, cfg) {
     /* Clipped, like everything else that lives in a pane. A hairline that begins a pixel above
        the bottom edge would otherwise draw its full height past it, repainted on every book
        update - which is the flicker along the bottom that reads as the column being broken. */
-    const rowH = cfg.removeClusterMargin ? hClipped : Math.max(1, hClipped - 1);
+    const rowTopPx = Math.round(yClipped);
+    const rowH = Math.max(1, cfg.removeClusterMargin
+      ? Math.round(yClipped + hClipped) - rowTopPx
+      : Math.round(yClipped + hClipped) - rowTopPx - 1);
     ctx.fillStyle = h <= 3 ? from : paint;
-    ctx.fillRect(x, yClipped + (cfg.removeClusterMargin ? 0 : 0.5), w, rowH);
+    ctx.fillRect(Math.round(x), rowTopPx, w, rowH);
 
     if (cfg.textType !== 'None' && h >= 8) {
       ctx.font = `${Math.max(7, Math.min(10, h - 2))}px ${font}`;
