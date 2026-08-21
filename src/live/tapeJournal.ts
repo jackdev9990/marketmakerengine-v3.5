@@ -18,6 +18,7 @@
  * and the official archive overwrites the whole day within about 24 hours either way.
  */
 import { appendFile, mkdir, readdir, unlink } from 'node:fs/promises';
+import { closeSync, fstatSync, openSync, readSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Trade } from '../types.js';
 
@@ -83,6 +84,41 @@ function scheduleFlush(): void {
   }, FLUSH_MS);
   /* Do not hold the process open for the journal alone (tests, CLIs that import the live layer). */
   flushTimer.unref?.();
+}
+
+/**
+ * The newest timestamp already ON DISK for a symbol-day.
+ *
+ * The in-memory dedupe set dies with the process, and every boot re-seeds a thousand recent
+ * trades - so across a restart the seed re-appended tape the file already held, and the day's
+ * volume grew by one seed block per boot (eight deploys on one evening read 4x on the legend).
+ * The file itself is the only dedupe that survives a restart: seeds drop everything at or
+ * before this floor. Reads only the tail - the journal is append-ordered, the last complete
+ * line is the newest.
+ */
+export function journalFloorMs(venue: string, symbol: string, day: string): number {
+  try {
+    const fd = openSync(join(journalDir(venue, symbol), `${day}.csv`), 'r');
+    try {
+      const size = fstatSync(fd).size;
+      if (!size) return 0;
+      const len = Math.min(65_536, size);
+      const buf = Buffer.alloc(len);
+      readSync(fd, buf, 0, len, size - len);
+      const lines = buf.toString('utf8').split('\n');
+      for (let i = lines.length - 1; i >= 0; i--) {
+        const line = lines[i];
+        if (!line) continue;
+        const ts = Number(line.slice(0, line.indexOf(',')));
+        if (Number.isFinite(ts) && ts > 0) return ts;
+      }
+    } finally {
+      closeSync(fd);
+    }
+  } catch {
+    /* no file yet - nothing to floor against */
+  }
+  return 0;
 }
 
 /** Record one live print. Called for every trade the live layer sees, viewer or no viewer. */

@@ -9,7 +9,7 @@
  * more bytes than any encoding change and it caps the client's repaint rate for free.
  */
 import { persistClosed } from './persist.js';
-import { journalTrade } from './tapeJournal.js';
+import { journalTrade, journalFloorMs } from './tapeJournal.js';
 import { FootprintAccumulator } from '../aggregate/accumulator.js';
 import { politeFetch } from '../util/http.js';
 import type { FootprintBar, Trade } from '../types.js';
@@ -55,10 +55,12 @@ const roomKey = (s: LiveSpec) => `${s.symbol}|${s.tickSize}|${s.tfMs}`;
 const isLinear = (symbol: string) => symbol.endsWith('USDT');
 
 /** Trades arrive here already normalized; fan them into every room watching that symbol. */
-function onTrade(t: Trade, execId?: string): void {
+function onTrade(t: Trade, execId?: string, journalFloor = 0): void {
   /* The journal sees everything, room or no room - it is the recorder, and it dedupes on the
-     exec id because the REST seed overlaps the socket by design. */
-  journalTrade(t, execId);
+     exec id because the REST seed overlaps the socket by design. The floor is the seed path's
+     second guard: the id set dies with the process, so across a restart only the FILE knows
+     what was already recorded - anything at or before its last timestamp stays out. */
+  if (t.ts > journalFloor) journalTrade(t, execId);
   const tape = tapes.get(t.symbol);
   if (tape) {
     tape.trades.push(t);
@@ -188,6 +190,18 @@ async function seedSymbol(symbol: string): Promise<void> {
     const body: any = await res.json();
     const list = body?.result?.list;
     if (!Array.isArray(list)) return;
+    /* One floor per day the seed touches (midnight boots span two files). Computed here, once -
+       not per trade - because it opens the journal file. */
+    const floors = new Map<string, number>();
+    const floorFor = (ts: number): number => {
+      const day = new Date(ts).toISOString().slice(0, 10);
+      let f = floors.get(day);
+      if (f === undefined) {
+        f = journalFloorMs('bybit', symbol, day);
+        floors.set(day, f);
+      }
+      return f;
+    };
     // newest first from Bybit; feed oldest first so the accumulator sees time moving forward
     for (let i = list.length - 1; i >= 0; i--) {
       const d = list[i];
@@ -203,7 +217,7 @@ async function seedSymbol(symbol: string): Promise<void> {
         side: (d.side ?? d.S) === 'Buy' ? 'buy' : 'sell',
         venue: 'bybit',
         symbol,
-      }, typeof id === 'string' ? id : undefined);
+      }, typeof id === 'string' ? id : undefined, floorFor(ts));
     }
     console.log(`[live] seeded ${symbol} with ${list.length} recent trades`);
   } catch (e) {
