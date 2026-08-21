@@ -73,6 +73,17 @@ export function barWidth(vp, plotW, total) {
  *  vp.right stays FLOAT here - rounding per wheel event makes the anchor wobble under the
  *  cursor, which is exactly the cheap-feeling jitter a chart must not have. range() rounds. */
 export function zoom(vp, total, factor, anchorFrac = 1) {
+  /* FOLLOWING LIVE, zoom is pure magnification: the count changes and the wall stays the
+     newest bar. The general path below pins vp.right, which both silently ends the follow and
+     - anchored at the cursor - walks the right edge into future overscroll on every zoom-out,
+     so the bars slide left and the report reads "I zoom out and it scrolls to the right".
+     Anchoring at the cursor is for HISTORY, where position is a choice already made; at the
+     live edge the only honest anchor is the edge itself. */
+  if (vp.right == null) {
+    vp.count = Math.max(ZOOM.min, Math.min(ZOOM.max, vp.count * factor));
+    clamp(vp, total);
+    return;
+  }
   const before = range(vp, total);
   const anchorIdx = before.from + anchorFrac * (before.count - 1);
   /* Empty space past the last bar is measured in SCREENS, and a zoom preserves that measure.
@@ -86,7 +97,7 @@ export function zoom(vp, total, factor, anchorFrac = 1) {
    * Screens are also the right unit on the face of it: a third of a screen of blank space looks
    * like a third of a screen of blank space at every zoom level, which is what makes zooming feel
    * like changing magnification rather than changing position. */
-  const over = vp.right == null ? 0 : (vp.right - (total - 1)) / Math.max(1, before.count);
+  const over = (vp.right - (total - 1)) / Math.max(1, before.count);
 
   vp.count = Math.max(ZOOM.min, Math.min(ZOOM.max, vp.count * factor));
   const after = Math.max(1, Math.min(vp.count, total));
