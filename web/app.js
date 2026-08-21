@@ -3751,7 +3751,22 @@ const chromeApi = {
   action: (name) => api.action(name),
   venues: () => {
     const names = [...new Set(S.catalogue.map((c) => c.venue))];
-    return names.map((n) => ({ name: n, up: n === S.venue ? S.live || S.venue !== 'bybit' : true }));
+    /* A TAB WITH NO INSTRUMENT HAS NO FEED TO BE DOWN.
+     *
+     * The readout describes the CHART's tape. On a fresh tab - and on the views that live in one,
+     * like the liquidation flow - there is no instrument, so nothing was ever asked to stream and
+     * `S.live` sits at its initial false. That painted "Disconnected" over a tab that was working
+     * perfectly, and because the active tab is restored on load, a refresh landed straight back on
+     * it: the exact "still disconnected" report, reproducible only by refreshing while a view tab
+     * had focus, which is why a chart tab always looked fine.
+     *
+     * Not applicable is not the same as broken, and the flow view carries its own live status in
+     * its own header, where it belongs. */
+    const applies = !S.freshTab && !!S.symbol;
+    return names.map((n) => ({
+      name: n,
+      up: n === S.venue ? (!applies || S.live || S.venue !== 'bybit') : true,
+    }));
   },
 };
 
