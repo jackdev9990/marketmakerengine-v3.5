@@ -49,6 +49,8 @@ trap 'rm -f "$T"; rm -rf "$T.head"' EXIT
 # both halves exist, and the deploy shipped a HEAD whose module graph could not load. The app
 # died with a blank page on prod. So the boot check runs HERE, against an extraction of the
 # exact archive being shipped, not against the tree.
+# Hand-testing note: do NOT pipe boot-check through tail/head when reproducing a failure -
+# the pipe's exit status masks the check's, and a broken tree reads as passing.
 echo "==> boot-checking HEAD (not the tree)"
 mkdir -p "$T.head"
 tar -xf "$T" -C "$T.head"
