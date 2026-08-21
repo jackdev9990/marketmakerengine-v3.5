@@ -1,60 +1,49 @@
-# liquiditycharts.xyz - where things stand, 2026-08-21 (evening)
+# liquiditycharts.xyz - where things stand, 2026-08-21 (night)
 
-Production is LIVE and current. `npm run check` passes. Two sessions worked in parallel today -
-chrome/CSS lane and canvas lane - committing by path in one shared tree.
+Production LIVE and current. Two sessions all day in one shared tree - chrome/dialogs lane and
+canvas lane - commit by PATH, check `git diff <file>` hunk ownership before staging shared files,
+never git add -A, never stash. Deploy ONLY via `bash deploy/deploy.sh` (PID archives + flock; the
+header explains why --omit=dev bricks the box). Stale tabs self-announce: /api/version beacon +
+"Updated - reload" pill.
 
-Read `STATUS.md` for the product; this file is only the open list.
+## The day's chrome-lane ships (all deployed, all verified live)
 
-## Deploy
+- HOVER LAW everywhere; TV SIZE SYSTEM (46px rail, 21px glyphs); TABLER icon set, generated
+  (tools/gen-icons.mjs - never hand-edit icons.js); size-aware stroke (1.5 >= 16px).
+- ONE pick control (makePick) - zero native <select>; then ZERO native prompt/confirm/alert:
+  web/lib/ask.js (askText/askConfirm/notice) + inline tab rename (dblclick or menu). The
+  indicator Template prompt-flow shared templates.js's localStorage KEY with a different shape
+  (mutual data corruption) - deleted, button now opens the real Templates window + Defaults.
+- Drag-out tabs -> shell grid splits; 2x2 preset; panel File menu carries layout verbs.
+- Alerts drag TV-style, bell tag at axis; live colour preview w/ cancel-revert; measure/brush/
+  FRVP at reference grade; press-drag-release on all 2-point tools; parity-aware snapPx.
+- Toolbar: welded value cluster (sym+venue | tf | tick as adjacent one-face boxes, both
+  appearances); overflow arrows on narrow windows; keyboard-icon door to the (rebuilt, no-scroll,
+  keycap-faced) reference card; boot screen names its chart via theme-boot poll.
+- BIG TRADES: chip now toggles the bubbles (was the tape panel), Rekt template exactly (wash +
+  ring + boxed size/price label), 3D opt-in, plain filter names, and TODAY streams from the
+  recorder journal server-side (venue archive is T+1 - today 404'd forever; never cache today).
+- LIQ MAP arc: click a wall bar -> Liquidation level window (whose, how big, % away) -> click
+  address -> WALLET INSPECTOR (/api/hl/account: clearinghouseState incl. builder DEXs summed -
+  stock-only whales read $0 before; liq null = fully margined = NaN = dash). "Track a wallet..."
+  in Data menu. Mirrored cumulative profile (Hyperdash widget form) in the Liquidations panel.
 
-`bash deploy/deploy.sh`. Ships `git archive HEAD` (never the working tree), FULL `npm install` -
-never `--omit=dev`, the unit runs `npx tsx` so tsx is runtime on the box. Host `root@72.5.42.132`
-(shared with atjliquidity), key `~/.ssh/atjliquidity_ed25519`.
+## Canvas lane shipped (theirs)
 
-## Parallel sessions
-
-Commit by PATH only. Never `git add -A`, never `git stash`. Before committing a shared file
-(app.js), check `git diff <file>` hunks are yours alone - the canvas session once committed my
-in-flight app.js edits inside its own commit because I left them uncommitted too long. Announce
-lanes via SendMessage when both sessions are up.
-
-## Shipped today (chrome lane)
-
-- HOVER LAW: ink lights, no plate materialises - everywhere, tv appearance included. The law is
-  written at the pressables block in style.css. tools/hover-probe.mjs verifies it live.
-- TV SIZE SYSTEM: rail 46px / 21px glyphs, controls 28px, toolbar icons 18, nav 30x26.
-  TradingView's icon FILES are proprietary and were not copied - their sizing system plus the
-  generated Lucide set (tools/gen-icons.mjs; never hand-edit web/lib/icons.js) is the recipe.
-- One PICK control (makePick in menu.js): zero native <select> left in the product. Keyboard
-  travel on all generated menus (arrows + Enter).
-- Draggable ALERT lines + bell tag at the axis in the axis's own number format; click opens the
-  dialog; crosshair hides while carrying. tools/alert-drag-probe.mjs verifies end to end.
-- NEW TAB page: centred rounded tiles; tv appearance renders them as flat cards.
-- MULTI-CHART terminal opened up: tabs DRAG OUT into the shell grid (edge bands split), and the
-  panel File menu carries Split right / Split down / 2 x 2 grid / Close panel - the shell-side
-  menu that once held these was dead code, so the terminal had no doors at all.
-- Caret reads off-row periods (30m, 2h); boot counter; Web directory heads de-eyebrowed.
-
-## Shipped today (canvas lane)
-
-Exo cluster recipe cell for cell, FPBS as the reference's heat table, //// time-axis artefact
-fixed, slot layout (candle in left gutter at wide widths), bid|ask delimiter. FRVP quality was
-next in that lane - check git log to see where it landed.
+Exo cluster recipe, FPBS heat table, slot layout, //// fix, Volume+TC+CS panes, watermark,
+wheelMode, seconds timeframes (1s/5s/15s/30s), viewport strip permanent, dom-window WIP.
 
 ## Open
 
-1. FRVP quality (canvas lane's, if unfinished).
-2. Email delivery for alerts - the dialog says "not built yet" honestly. Needs a mail service
-   decision (accounts? relay?) - a product call for Gustav, not an autonomous build.
-3. The gap-under-time-axis screenshot he circled - never reproduced on a default profile; needs
-   his saved theme/state.
-4. Remaining audit findings from the 31-item ultracode audit (list lost to compaction; re-run
-   the audit if wanted).
-5. Deferred polish: drop-zone preview could show a ghost of the chart; drag a PANE back into a
-   tab strip (reverse direction) is not built.
+1. DOM & Tape window - canvas lane mid-flight (dom-window.js, chip 'domw').
+2. Email for alerts - needs a mail-service/product decision from Gustav; dialog says "not built".
+3. Wallet inspector nice-to-haves: click a position's coin -> switch chart; fills/history tabs
+   (hyperdash /address has tabs we could mirror using userFillsByTime - see
+   reference_hl_fills_history memory).
+4. Gap-under-time-axis screenshot (his old red circle) - never reproduced; needs his state.
+5. Hyperdash reference shots live in the scratchpad if styling questions come back.
 
-## Standing quality bar
+## Standing
 
-Expensive, smooth, clean - Hyperdash-inspired, own identity. No AI tells: no eyebrow labels, no
-pulse dots, no hand-drawn glyphs, no plate-on-hover. Geometry identical across themes; themes
-change colour only. All buttons and selectors same geometry - stated as final.
+Gustav's rule (in auto-memory too): KEEP GOING - his asks, then this list, then quality gaps.
+Bar: expensive/smooth/clean, no AI tells, geometry identical across themes, PORT real DNA.

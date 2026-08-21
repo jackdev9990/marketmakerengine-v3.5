@@ -136,9 +136,11 @@ function importFile(onDone) {
 /* -------------------------------------------------------------- the window */
 
 function iconBtn(glyph, title, fn) {
-  // a glyph may be a string or an SVG node from the icon set
-  const b = el('button', 'ws-icon', typeof glyph === 'string' ? glyph : null);
-  if (typeof glyph !== 'string') b.appendChild(glyph);
+  /* Always an SVG from the set. The string branch existed for one '⧉' - a font glyph at the
+     mercy of whichever symbol font loads, which is exactly the furniture that reads as
+     generated. */
+  const b = el('button', 'ws-icon');
+  b.appendChild(glyph);
   b.title = title;
   b.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -199,7 +201,7 @@ export function openWorkspaces() {
           paint();
         });
       }));
-      acts.appendChild(iconBtn('⧉', 'Duplicate', () => {
+      acts.appendChild(iconBtn(lucide('copy', 13), 'Duplicate', () => {
         const next = load();
         let name = `${ws.name} copy`;
         while (next.some((w) => w.name === name)) name += ' copy';
