@@ -900,11 +900,31 @@ const DOLLAR_QUOTE = /^(USD|USDT|USDC|USDE|FDUSD|TUSD|BUSD|DAI)$/;
  * with no recognisable quote are skipped. Use this to build a picker over the FULL catalogue;
  * `DEFAULT_PAIRS` is the curated subset that ships offline.
  */
+/* Hyperliquid writes NO QUOTE AT ALL.
+ *
+ * Every other venue here spells the pair - BTCUSDT, BTC-USD - so the generic splitter works by
+ * finding a known quote on the end. Hyperliquid quotes everything in USD and says so nowhere: its
+ * core perps are bare (`BTC`, `HYPE`, `ZEC`) and its HIP-3 assets carry a dex prefix instead
+ * (`xyz:TSLA`). The bare ones therefore split to nothing and were dropped from the pair list
+ * entirely - 177 instruments, including the most liquid book on the venue, listed by discovery
+ * and then quietly filtered out one step later. The equities survived only because a colon is
+ * something to split ON.
+ *
+ * Venue-aware rather than a looser generic rule: teaching splitSymbol that a bare uppercase word
+ * is a base would make every unparseable symbol on every venue into a pair. */
+function splitListing(s: SymbolListing): { base: string; quote: string } | null {
+  if (s.venue === 'hyperliquid') {
+    const bare = s.symbol.includes(':') ? s.symbol.slice(s.symbol.indexOf(':') + 1) : s.symbol;
+    return bare ? { base: bare, quote: 'USD' } : null;
+  }
+  return splitSymbol(s.symbol);
+}
+
 export function groupIntoPairs(symbols: readonly SymbolListing[]): CataloguePair[] {
   const byId = new Map<string, CataloguePair>();
   for (const s of symbols) {
     if (s.market === 'other' || s.dated) continue;
-    const parts = splitSymbol(s.symbol);
+    const parts = splitListing(s);
     if (!parts || !parts.base || !parts.quote) continue;
     const quote = DOLLAR_QUOTE.test(parts.quote) ? 'USD' : parts.quote;
     const id = `${parts.base}-${quote}`;
