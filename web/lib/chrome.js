@@ -74,6 +74,10 @@ export const INDICATOR_META = {
     note: '%K / %D over the range of recent bars, 20/80 levels' },
   vol: { name: 'Volume', cat: 'Classic',
     note: 'Per-bar traded volume in its own pane, coloured by candle direction' },
+  tc: { name: 'Trade Count', cat: 'Order flow',
+    note: 'Number of trades per candle, in its own pane' },
+  cs: { name: 'Candle Statistics', cat: 'Order flow',
+    note: 'Total volume and delta printed above each candle' },
 };
 
 export const INDICATORS = [
@@ -81,6 +85,7 @@ export const INDICATORS = [
   { id: 'tape', label: 'TSize', path: 'tape.show', group: 'tape' },
   { id: 'dbars', label: 'DBars', path: 'dbars.show', group: 'dbars' },
   { id: 'vol', label: 'Vol', path: 'vol.show', group: 'vol' },
+  { id: 'tc', label: 'TC', path: 'tc.show', group: 'tc' },
   { id: 'oi', label: 'OI', path: 'oi.show', group: 'oi' },
   { id: 'nl', label: 'NL', path: 'nl.show', group: 'nl' },
   { id: 'ns', label: 'NS', path: 'ns.show', group: 'ns' },
@@ -104,11 +109,15 @@ export const RAIL = [
   { id: 'cpr', label: 'CPR', path: 'cprSettings.show', group: 'cprSettings', title: 'Composite profile right' },
   { id: 'vp', label: 'VP', path: 'profile.show', group: 'profile', title: 'Volume profile (right edge)' },
   { id: 'mrk', label: 'Mrk', path: 'markers.show', group: 'markers', title: 'Auto-markers' },
-  { id: 'big', label: 'Big', path: 'tape.show', group: 'tape', title: 'Big trades / TSize' },
+  /* The chip means the BUBBLES. Its meta has always said "large prints as bubbles", and it
+     toggled the tape PANEL - so the obvious click showed a sidebar and left the chart bare,
+     which read as "big trades is broken". The panel keeps its door in the quick menu. */
+  { id: 'big', label: 'Big', path: 'btMarket.show', group: 'btMarket', title: 'Big trades (bubbles)' },
   { id: 'rkt', label: 'Rkt', path: 'rekt.show', group: 'rekt', title: 'Rekt (liquidations)' },
   { id: 'ofa', label: 'OFA', path: 'ofa.showAbsorption', group: 'ofa', title: 'Order flow analyzer' },
   { id: 'va', label: 'VA', path: 'va.showVa', group: 'va', title: 'Value area' },
   { id: 'poc', label: 'POC', path: 'va.showPoc', group: 'va', title: 'Point of control' },
+  { id: 'cs', label: 'CS', path: 'cs.show', group: 'cs', title: 'Candle statistics' },
   { id: 'npoc', label: 'nPOC', path: 'va.showNakedPoc', group: 'va', title: 'Naked POC' },
   { id: 'sib', label: 'SIB', path: 'va.showStackedImbalances', group: 'va', title: 'Stacked imbalances' },
   { id: 'tpo', label: 'TPO', path: 'tpo.show', group: 'tpo', title: 'Time price opportunity' },
@@ -161,9 +170,10 @@ export const RAIL_MENUS = {
   big: {
     settings: 'btMarket',
     items: [
-      { label: 'Show big trades: Limit', path: 'btLimit.show' },
       { label: 'Show big trades: Market', path: 'btMarket.show' },
+      { label: 'Show big trades: Limit', path: 'btLimit.show' },
       { label: 'Show big trades: Live', path: 'btLive.show' },
+      { label: 'Tape panel (time & sales)', path: 'tape.show' },
     ],
   },
   rkt: {
@@ -175,6 +185,15 @@ export const RAIL_MENUS = {
       { label: 'Show volume and price', path: 'rekt.showOrderVolumeAndPrice' },
       { label: 'Box behind text', path: 'rekt.boxBehindText' },
       { label: 'Short numbers', path: 'rekt.shortNumbers' },
+    ],
+  },
+  cs: {
+    settings: 'cs',
+    items: [
+      { label: 'Show candle statistics', path: 'cs.show' },
+      { label: 'Show volume', path: 'cs.showVolume' },
+      { label: 'Show delta', path: 'cs.showDelta' },
+      { label: 'Short numbers', path: 'cs.shortNumbers' },
     ],
   },
   va: {
@@ -431,7 +450,7 @@ const FAV_IND_KEY = 'orderflow.favIndicators.v1';
  *
  * The default is the handful that answer the two questions people open this for - what is the flow
  * doing, and where has price spent its time. Everything else is a search away and named in full. */
-const FAV_IND_DEFAULT = ['fpbs', 'dbars', 'vol', 'oi', 'vwap', 'vp', 'va', 'poc', 'mrk', 'cpl', 'cpr'];
+const FAV_IND_DEFAULT = ['fpbs', 'dbars', 'vol', 'tc', 'oi', 'vwap', 'vp', 'va', 'poc', 'cs', 'mrk', 'cpl', 'cpr'];
 
 export function favouriteIndicators() {
   try {

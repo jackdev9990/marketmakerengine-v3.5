@@ -497,9 +497,11 @@ function bigTradeGroups() {
       fields: {
         show: bool('Show Big Trades (Reconstructed Market)', false),
         shape: pick('Shape', 'Circle', BT_SHAPES),
-        minRadius: num('Circle Min. radius', 2, 1, 40, 1),
-        maxRadius: num('Circle Max. radius', 10, 2, 100, 1),
-        hardCap: num('Hard cap', 15, 2, 200, 1),
+        minRadius: num('Circle Min. radius', 3, 1, 40, 1),
+        /* The Rekt markers' presence: these were 10/15 with near-black bodies, and the owner's
+           report was simply "I can't see them". */
+        maxRadius: num('Circle Max. radius', 22, 2, 100, 1),
+        hardCap: num('Hard cap', 30, 2, 200, 1),
         sensitivity: num('Primary Auto-Filter Sensitivity', 10, 0, 100, 1),
         mergeWindowMs: num('Merge window (ms)', 100, 1, 5000, 10,
           'Consecutive same-side fills inside this window are treated as one aggressive order.'),
@@ -509,8 +511,10 @@ function bigTradeGroups() {
         filterAbove: num('Secondary Custom-Filter > (USD)', 0, 0, 1e9, 1000),
         look3d: bool('Enable 3D look', false),
         body: bool('Body: Buy, Sell', true),
-        bodyBuy: color('Body buy', '#1a2b24'),
-        bodySell: color('Body sell', '#2b1c1b'),
+        /* The side colours, like Rekt - the dark washes (#1a2b24/#2b1c1b) were invisible on the
+           dark ground, which defeats a marker whose entire job is to be seen. */
+        bodyBuy: color('Body buy', C.buy),
+        bodySell: color('Body sell', C.sell),
         border: bool('Border: Buy, Sell, Width', true),
         borderBuy: color('Border buy', C.buyHi),
         borderSell: color('Border sell', C.sellHi),
@@ -519,7 +523,7 @@ function bigTradeGroups() {
         textBuy: color('Text buy', C.ink),
         textSell: color('Text sell', C.ink),
         textMaxSize: num('Text max size', 50, 6, 200, 1),
-        hideTextBelowRadius: num('Hide text if Radius less than', 15, 0, 100, 1),
+        hideTextBelowRadius: num('Hide text if Radius less than', 12, 0, 100, 1),
         smartOverlap: bool('Smart Overlap', true),
         smartOverlapDistance: num('Smart overlap distance', 3, 0, 40, 1),
         textPadding: num('Text Padding', 20, 0, 200, 1),
