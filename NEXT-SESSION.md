@@ -75,6 +75,14 @@ wheelMode, seconds timeframes (1s/5s/15s/30s), viewport strip permanent, dom-win
 4. Gap-under-time-axis screenshot (his old red circle) - never reproduced; needs his state.
 5. Hyperdash reference shots live in the scratchpad if styling questions come back.
 
+## Deploy discipline (NEW 08-21 late)
+
+BATCH DEPLOYS DURING MARKET HOURS. 246 restarts in one day each cut a hole in today's live
+tape. The seed+floor heals any gap up to 1000 trades (Bybit's recent-trade cap), so a quick
+restart on inverse BTCUSD is near-free - but heavy linear symbols print 100+/s and ANY restart
+can overrun the seed. Holes self-heal when the venue archive lands T+1. Watch /api/live/status
+integrity[] (journal vs venue kline, 15-min cadence, warns past 5%).
+
 ## Standing
 
 Gustav's rule (in auto-memory too): KEEP GOING - his asks, then this list, then quality gaps.
