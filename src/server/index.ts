@@ -25,7 +25,7 @@ import { backfillRange, VENUES } from '../backfill/run.js';
 import { bigTradesForDay, CACHE_FLOOR_USD } from './bigtrades.js';
 import { handleFeedback } from './feedback.js';
 import { startLiqmap, liqmapCoins, liqmapFor, liqmapStatus } from '../liqmap/worker.js';
-import { fetchAccount, fetchFills, type AccountView } from '../liqmap/hl.js';
+import { fetchAccount, fetchFills, type AccountView, fetchCandles } from '../liqmap/hl.js';
 
 /* wallet-inspector reads, cached briefly per address */
 const hlAccountCache = new Map<string, { at: number; view: AccountView }>();
@@ -241,6 +241,9 @@ const MIME: Record<string, string> = {
  * so it is cached per (symbol, day, timeframe, tick, mtime). Today's entry naturally invalidates
  * itself every journal flush; the bound keeps a browsing session from pinning old days. */
 const secondsFoldCache = new Map<string, FootprintBar[]>();
+
+/* /api/hl/candles: one short-lived snapshot per coin+interval serves every open map. */
+const candleCache = new Map<string, { at: number; rows: unknown[] }>();
 
 /* What the liquidation flow watches when nobody names a set.
  *
@@ -713,6 +716,26 @@ const server = createServer((req, res) => {
      * Served from the in-process cache the poller fills. It is a CACHE, so a miss is normal on a
      * cold start rather than an error - the status route says how far the sweep has got, and the
      * client can say "still filling" instead of "no data", which are very different claims. */
+    /* Candles for the Liquidation Map's own canvas. Proxied rather than fetched from the
+     * browser so one snapshot serves every open map, and so the page keeps its single-origin
+     * contract. Cached briefly: price context does not need to be fresher than the sweep. */
+    if (url.pathname === '/api/hl/candles') {
+      const coin = (url.searchParams.get('coin') ?? '').trim();
+      const interval = url.searchParams.get('interval') ?? '1h';
+      const lookbackMs = Math.min(400 * 86_400_000, Math.max(3_600_000, Number(url.searchParams.get('lookbackMs')) || 0));
+      if (!coin || !/^[A-Za-z0-9:_-]{1,24}$/.test(coin)) return json(400, { error: 'coin required' });
+      if (!/^(1m|3m|5m|15m|30m|1h|2h|4h|8h|12h|1d|3d|1w|1M)$/.test(interval)) return json(400, { error: 'bad interval' });
+      const key = `${coin}|${interval}|${lookbackMs}`;
+      const hit = candleCache.get(key);
+      if (hit && Date.now() - hit.at < 25_000) return json(200, { candles: hit.rows });
+      return void fetchCandles(coin, interval, lookbackMs).then((rows) => {
+        if (!rows) return json(502, { error: 'hyperliquid did not answer' });
+        candleCache.set(key, { at: Date.now(), rows });
+        if (candleCache.size > 200) candleCache.delete(candleCache.keys().next().value as string);
+        json(200, { candles: rows });
+      }).catch((e) => json(502, { error: String(e) }));
+    }
+
     if (url.pathname === '/api/liqmap/coins') {
       return json(200, { coins: liqmapCoins(), status: liqmapStatus() });
     }

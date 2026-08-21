@@ -58,7 +58,6 @@ import * as FB from './lib/fallbacks.js';
 import * as Liq from './lib/heatmap.js';
 import * as LiqMap from './lib/liqmap.js';
 import { openLiqmapPanel, openLiqLevel } from './lib/liqmap-panel.js';
-import { openLiqmapView } from './lib/liqmap-view.js';
 import { openWallet } from './lib/wallet-window.js';
 import { askText, askConfirm, notice } from './lib/ask.js';
 
@@ -5387,7 +5386,18 @@ const api = {
     } else if (name === 'refreshCatalogue') {
       loadCatalogue().then(() => notice('Catalogue refreshed', `${S.pairs.length} pairs available.`));
     } else if (name === 'liqmapView') {
-      openLiqmapView(LiqMap.baseCoin(S.symbol));
+      /* The map is a VIEW now, not a window: the door from a chart opens a fresh tab already
+         standing on the map, so the chart underneath stays a chart and split-screen works. */
+      pendingNewTabView = 'liqmap';
+      pendingLiqmapCoin = LiqMap.baseCoin(S.symbol);
+      /* a FRESH tab, the '+' flow - 'newTab' clones the chart, and a clone never
+         shows the page that hosts the map */
+      TABS.tabs.push({ fresh: true, name: 'Liq Map', timeframe: '15m', tick: 10, followNow: true });
+      TABS.active = TABS.tabs.length - 1;
+      saveTabs(TABS);
+      tabToState();
+      paintTabs();
+      draw();
     } else if (name === 'trackWallet') {
       /* Any Hyperliquid account, by address - the wallet inspector's front door. The liq-level
          rows open it on click; this is for the address you brought with you. */
@@ -5459,17 +5469,15 @@ function instrumentFetch(v, pair, row) {
 }
 
 /** The new-tab page: view choice, then the instrument picker fills THIS tab. */
+let pendingNewTabView = null;
+let pendingLiqmapCoin = null;
+
 function openNewTabPage() {
+  const initial = pendingNewTabView;
+  pendingNewTabView = null;
   showNewTab({
+    liqmapCoin: pendingLiqmapCoin,
     onClose: () => { hideNewTab(); chromeApi.action('closeTab'); },
-    /* The Liq Map tile: the map IS an instrument here - the HD page this product absorbed. The
-       fresh tab closes behind it, because the map lives in its own window over whatever chart
-       is active, not inside the tab that offered it. */
-    onLiqmap: () => {
-      hideNewTab();
-      chromeApi.action('closeTab');
-      openLiqmapView(LiqMap.baseCoin(S.symbol));
-    },
     onInstrument: async () => {
       if (!S.pairs.length) await loadCatalogue();
       openInstrumentPicker(S.pairs, null, {
@@ -5494,7 +5502,7 @@ function openNewTabPage() {
         onFetch: instrumentFetch,
       });
     },
-  });
+  }, initial);
 }
 
 $('symBtn').addEventListener('click', async () => {

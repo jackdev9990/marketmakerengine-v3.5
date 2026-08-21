@@ -298,3 +298,30 @@ export async function fetchMarks(dexes: string[] = []): Promise<Map<string, numb
   }
   return marks;
 }
+
+export interface HlCandle { t: number; o: number; h: number; l: number; c: number }
+
+/**
+ * Price candles for the heatmap's own canvas. The map draws its own chart because no charting
+ * library will scale its price axis to a liquidation band sitting 30-90% away from price - the
+ * HyperDiscipline build learned that against TradingView and hand-rolled the canvas, and this
+ * port keeps the shape: candles are CONTEXT here, so a bounded snapshot is all it ever needs.
+ */
+export async function fetchCandles(coin: string, interval: string, lookbackMs: number): Promise<HlCandle[] | null> {
+  const now = Date.now();
+  const res = await hlFetch(INFO_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      type: 'candleSnapshot',
+      req: { coin, interval, startTime: now - lookbackMs, endTime: now },
+    }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!res) return null;
+  const rows = (await res.json()) as Array<{ t: number; o: string; h: string; l: string; c: string }>;
+  if (!Array.isArray(rows)) return null;
+  return rows
+    .map((r) => ({ t: Number(r.t), o: Number(r.o), h: Number(r.h), l: Number(r.l), c: Number(r.c) }))
+    .filter((r) => Number.isFinite(r.t) && Number.isFinite(r.c));
+}

@@ -13,6 +13,7 @@
 
 import { renderWebLinks } from './weblinks.js';
 import { renderFlows, closeFlows } from './flows-view.js';
+import { renderLiqmap, closeLiqmapView } from './liqmap-view.js';
 import { lucide } from './icons.js';
 
 const el = (tag, cls, text) => {
@@ -27,7 +28,7 @@ let host = null;
 /**
  * @param {object} handlers { onInstrument(): opens the picker, onClose(): close this tab }
  */
-export function showNewTab(handlers) {
+export function showNewTab(handlers, initial) {
   hideNewTab();
   host = el('div', 'newtab');
 
@@ -56,14 +57,16 @@ export function showNewTab(handlers) {
   close.addEventListener('click', () => { if (handlers.onClose) handlers.onClose(); });
   host.appendChild(close);
 
-  step1(handlers);
+  if (initial === 'liqmap') stepLiqmap(handlers);
+  else step1(handlers);
   document.body.appendChild(host);
 }
 
 export function hideNewTab() {
-  /* The feed holds a live stream; leaving the page has to close it, or a tab that became a chart
-     keeps a socket open for a view nobody can see. */
+  /* The feed holds a live stream and the map holds a refresh timer; leaving the page has to
+     close both, or a tab that became a chart keeps working for a view nobody can see. */
   closeFlows();
+  closeLiqmapView();
   if (host) {
     host.remove();
     host = null;
@@ -92,8 +95,8 @@ function step1(handlers) {
      bigger. */
   const views = [
     { label: 'Chart', icon: 'candles', what: 'Footprint, candles, TPO', live: true, go: () => step2(handlers) },
-    { label: 'Liq Map', icon: 'vwap', what: 'Hyperliquid liquidation walls', live: true,
-      go: () => { if (handlers.onLiqmap) handlers.onLiqmap(); } },
+    { label: 'Liq Map', icon: 'vwap', what: 'Hyperliquid liquidation heatmap', live: true,
+      go: () => stepLiqmap(handlers) },
     { label: 'Flows', icon: 'zap', what: 'Live liquidations, every market', live: true,
       go: () => stepFlows(handlers) },
     { label: 'Web', icon: 'globe', what: 'The desk directory', live: true, go: () => stepWeb(handlers) },
@@ -120,6 +123,14 @@ function step1(handlers) {
 function stepFlows(handlers) {
   clearSteps();
   renderFlows(host, { onBack: () => step1(handlers) });
+}
+
+/* The Liquidation Map - the HyperDiscipline heatmap as a panel-filling view. It replaces the
+   page for the same reason Flows does: the map is not an overlay on a chart, it IS the view,
+   and a panel that is the map is what makes chart-beside-map layouts real. */
+function stepLiqmap(handlers, coin) {
+  clearSteps();
+  renderLiqmap(host, { onBack: () => step1(handlers), coin: coin || handlers.liqmapCoin });
 }
 
 /* The Web directory. It replaces the page rather than opening a chart, because there is no

@@ -1,26 +1,41 @@
-/* The Liquidation Map as its own VIEW - the HyperDiscipline page, reborn in this product.
+/* The Liquidation Map - the HyperDiscipline heatmap, ported 1:1, as a full view.
  *
- * The overlay decorates the price chart; this is the instrument on its own: pick any of the
- * tracked Hyperliquid coins, see the walls coming out of the right side against a price axis,
- * the mirrored cumulative profile, the totals and the largest single positions - and click
- * anything to see WHOSE it is, straight through to the wallet inspector.
+ * This was a floating window drawing bars out of the right edge; the owner's verdict was "very
+ * far off - copy it 1:1", and the reference is his own HyperDiscipline build, whose canvas code
+ * this file now follows line for line. The look that build settled on, in its own words: clean
+ * flat horizontal lines, red longs below and green shorts above, thickness and opacity by
+ * notional - the old Hyperdash style, not the CoinGlass glow. It hand-rolled the canvas for one
+ * reason that still holds: liquidation levels sit 30-90% away from price, and no chart library
+ * will scale its price axis to show them, so the axis here fits the candles UNION the central
+ * 96% of liq notional and both are always on screen.
  *
- * It fetches its own map rather than sharing the overlay's singleton, because the chart may be
- * watching BTC while this window walks the alt book. Refreshes on the worker's own cadence
- * while open; stops when closed.
+ * And it is a VIEW now, not a window: it takes the new-tab stage the way Flows does, so the map
+ * fills the panel and earns real split-screen - chart on one side, the map on the other. What
+ * the reference could not do, this keeps from the first port: click any level and the drill-in
+ * shows WHOSE it is, straight through to the wallet inspector.
  */
 
-import { openWindow } from './window.js';
 import { lucide } from './icons.js';
-import { openLiqLevel, profileCanvas } from './liqmap-panel.js';
+import { openLiqLevel } from './liqmap-panel.js';
 import { openWallet } from './wallet-window.js';
 
-const WIN_ID = 'liqmap-view';
 const REFRESH_MS = 20_000;
 
-let timer = 0;
-let coin = 'BTC';
-let coins = [];
+/* The reference's exact constants. */
+const PRICE_AXIS_W = 62;
+const TIME_AXIS_H = 22;
+const TOP_PAD = 10;
+const RED = '#ff7a8a';    // long liqs, below the mark
+const GREEN = '#4ade80';  // short liqs, above
+
+const DAY = 86_400_000;
+const TF_OPTS = [
+  { id: '5m', res: '5m', lookbackMs: 1.5 * DAY },
+  { id: '15m', res: '15m', lookbackMs: 4 * DAY },
+  { id: '1h', res: '1h', lookbackMs: 12 * DAY },
+  { id: '4h', res: '4h', lookbackMs: 45 * DAY },
+  { id: '1d', res: '1d', lookbackMs: 240 * DAY },
+];
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -29,168 +44,206 @@ const el = (tag, cls, text) => {
   return n;
 };
 
-const fmt = (v) => (v >= 1e9 ? `$${(v / 1e9).toFixed(2)}B`
+const clampN = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
+
+const fmtUsd = (v) => (v >= 1e9 ? `$${(v / 1e9).toFixed(2)}B`
   : v >= 1e6 ? `$${(v / 1e6).toFixed(2)}M` : `$${Math.round(v / 1e3)}k`);
 
-/** The wall chart: price on the vertical, liquidation notional as bars out of the right edge. */
-function wallCanvas(m, onPick) {
-  const W = 620;
-  const H = 430;
-  const cv = document.createElement('canvas');
-  const dpr = window.devicePixelRatio || 1;
-  cv.width = W * dpr;
-  cv.height = H * dpr;
-  cv.style.width = W + 'px';
-  cv.style.height = H + 'px';
-  cv.className = 'lv-wall';
-  const ctx = cv.getContext('2d');
-  ctx.scale(dpr, dpr);
+const fmtPx = (n) => {
+  if (!Number.isFinite(n)) return '--';
+  const dp = n >= 1000 ? 0 : n >= 1 ? 2 : 5;
+  return n.toLocaleString('en-US', { maximumFractionDigits: dp });
+};
 
-  const css = (name, fall) => (getComputedStyle(document.documentElement).getPropertyValue(name) || fall).trim() || fall;
-  const sell = css('--sell-hi', '#f2635c');
-  const buy = css('--buy-hi', '#2fd39b');
-  const ink = css('--ink', '#d3d6de');
-  const faint = css('--ink-faint', '#6a6d78');
-  const line = css('--line', '#2a2e39');
-
-  const bars = [];
-  if (!m || !m.buckets.length || !m.mark) return { cv, bars };
-
-  /* The band follows the DATA, clamped to +/-40% of mark: everything real stays visible, one
-     absurd outlier cannot flatten the map. */
-  const lo = Math.max(m.mark * 0.6, Math.min(...m.buckets.map((b) => b.price)));
-  const hi = Math.min(m.mark * 1.4, Math.max(...m.buckets.map((b) => b.price)));
-  const yOf = (p) => 14 + ((hi - p) / (hi - lo || 1)) * (H - 42);
-  const axisX = W - 64;
-
-  let peak = 1;
-  for (const b of m.buckets) {
-    if (b.price < lo || b.price > hi) continue;
-    peak = Math.max(peak, b.longNotional + b.shortNotional);
-  }
-
-  // grid whispers: three dotted rows
-  ctx.strokeStyle = line;
-  ctx.setLineDash([1, 2]);
-  for (const f of [0.25, 0.5, 0.75]) {
-    const y = Math.round(14 + f * (H - 42)) + 0.5;
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(axisX, y);
-    ctx.stroke();
-  }
-  ctx.setLineDash([]);
-
-  const rowH = Math.max(2, Math.min(9, (H - 42) / (m.buckets.length || 1) - 1));
-  for (const b of m.buckets) {
-    if (b.price < lo || b.price > hi) continue;
-    const total = b.longNotional + b.shortNotional;
-    const w = Math.max(2, (total / peak) * (axisX - 30));
-    const y = Math.round(yOf(b.price) - rowH / 2);
-    ctx.fillStyle = b.longNotional >= b.shortNotional ? sell : buy;
-    ctx.globalAlpha = 0.85;
-    ctx.fillRect(axisX - w, y, w, rowH);
-    bars.push({ x: axisX - w, y0: y - 2, y1: y + rowH + 2, bucket: b });
-  }
-  ctx.globalAlpha = 1;
-
-  // the mark, dashed across
-  const my = Math.round(yOf(m.mark)) + 0.5;
-  ctx.strokeStyle = faint;
-  ctx.setLineDash([3, 3]);
-  ctx.beginPath();
-  ctx.moveTo(0, my);
-  ctx.lineTo(axisX, my);
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  // price axis
-  ctx.font = `10px ${css('--mono', 'monospace')}`;
-  ctx.fillStyle = faint;
-  ctx.textAlign = 'left';
-  for (const f of [0, 0.25, 0.5, 0.75, 1]) {
-    const p = hi - f * (hi - lo);
-    ctx.fillText(Math.round(p).toLocaleString(), axisX + 6, Math.round(14 + f * (H - 42)) + 3);
-  }
-  ctx.fillStyle = ink;
-  ctx.fillText(Math.round(m.mark).toLocaleString(), axisX + 6, my + 3);
-
-  // the five loudest walls get their number
-  const top = [...m.buckets].filter((b) => b.price >= lo && b.price <= hi)
-    .sort((a, b) => (b.longNotional + b.shortNotional) - (a.longNotional + a.shortNotional))
-    .slice(0, 5);
-  ctx.textAlign = 'right';
-  for (const b of top) {
-    const total = b.longNotional + b.shortNotional;
-    const w = Math.max(2, (total / peak) * (axisX - 30));
-    ctx.fillStyle = ink;
-    ctx.fillText(fmt(total), axisX - w - 5, Math.round(yOf(b.price)) + 3);
-  }
-  ctx.textAlign = 'left';
-
-  cv.addEventListener('pointermove', (e) => {
-    const r = cv.getBoundingClientRect();
-    const x = e.clientX - r.left;
-    const y = e.clientY - r.top;
-    cv.style.cursor = bars.some((bb) => y >= bb.y0 && y <= bb.y1 && x >= bb.x - 4) ? 'pointer' : 'default';
-  });
-  cv.addEventListener('click', (e) => {
-    const r = cv.getBoundingClientRect();
-    const x = e.clientX - r.left;
-    const y = e.clientY - r.top;
-    const hit = bars.find((bb) => y >= bb.y0 && y <= bb.y1 && x >= bb.x - 4);
-    if (hit) onPick(hit.bucket);
-  });
-  return { cv, bars };
+function hexA(hex, a) {
+  const h = hex.replace('#', '');
+  return `rgba(${parseInt(h.slice(0, 2), 16)},${parseInt(h.slice(2, 4), 16)},${parseInt(h.slice(4, 6), 16)},${a})`;
 }
 
-export function openLiqmapView(startCoin) {
-  if (startCoin) coin = String(startCoin).toUpperCase();
-  const body = el('div', 'lv-root');
-  body.appendChild(el('div', 'muted pad', 'Loading map…'));
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
 
-  const paint = (m) => {
-    body.innerHTML = '';
+function fmtAxisDate(ms) {
+  const d = new Date(ms);
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
 
-    /* coin row: search + the pills that match */
-    const bar = el('div', 'lv-bar');
-    const wrap = el('span', 'im-searchwrap lv-search');
-    wrap.appendChild(lucide('search', 14));
-    const inp = el('input', 'search im-search');
-    inp.placeholder = 'Coin';
-    wrap.appendChild(inp);
-    bar.appendChild(wrap);
-    const pillrow = el('span', 'lv-pills');
-    const paintPills = (needle) => {
-      pillrow.innerHTML = '';
-      const q = (needle || '').trim().toUpperCase();
-      const list = coins.filter((c) => !q || c.includes(q));
-      for (const c of [coin, ...list.filter((c2) => c2 !== coin)].slice(0, 14)) {
-        const b = el('button', 'ip-pill' + (c === coin ? ' on' : ''), c);
-        b.addEventListener('click', () => {
-          coin = c;
-          load();
-        });
-        pillrow.appendChild(b);
-      }
-    };
-    paintPills('');
-    inp.addEventListener('input', () => paintPills(inp.value));
-    bar.appendChild(pillrow);
-    body.appendChild(bar);
+/* The reference's price fit: candles UNION the central 96% of liq notional (2% of notional
+   trimmed off each tail, so one far-out whale cannot flatten the map) UNION the mark, 4% pad. */
+function fitPriceRange(candles, buckets, mark) {
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const c of candles) {
+    if (c.l < lo) lo = c.l;
+    if (c.h > hi) hi = c.h;
+  }
+  const rows = buckets
+    .map((b) => ({ price: b.price, n: (b.longNotional || 0) + (b.shortNotional || 0) }))
+    .filter((b) => Number.isFinite(b.price) && b.n > 0)
+    .sort((a, b) => a.price - b.price);
+  const total = rows.reduce((s, r) => s + r.n, 0);
+  if (total > 0) {
+    const lim = total * 0.02;
+    let acc = 0;
+    let loIdx = 0;
+    let hiIdx = rows.length - 1;
+    for (let i = 0; i < rows.length; i++) { acc += rows[i].n; if (acc >= lim) { loIdx = i; break; } }
+    acc = 0;
+    for (let i = rows.length - 1; i >= 0; i--) { acc += rows[i].n; if (acc >= lim) { hiIdx = i; break; } }
+    lo = Math.min(lo, rows[loIdx].price);
+    hi = Math.max(hi, rows[hiIdx].price);
+  }
+  if (Number.isFinite(mark) && mark > 0) {
+    lo = Math.min(lo, mark);
+    hi = Math.max(hi, mark);
+  }
+  if (!Number.isFinite(lo) || !Number.isFinite(hi) || lo >= hi) return null;
+  const pad = (hi - lo) * 0.04;
+  return [Math.max(0, lo - pad), hi + pad];
+}
 
+/* ------------------------------------------------------------------ state */
+
+let st = null; // the whole live view; null when closed
+
+export function closeLiqmapView() {
+  if (!st) return;
+  clearInterval(st.timer);
+  st.ro?.disconnect();
+  st.root.remove();
+  st = null;
+}
+
+export function renderLiqmap(host, handlers = {}) {
+  closeLiqmapView();
+  const root = el('div', 'lv-root');
+  host.appendChild(root);
+
+  st = {
+    root,
+    coin: handlers.coin ? String(handlers.coin).toUpperCase() : (st?.coin || 'BTC'),
+    coins: [],
+    m: null,
+    candles: [],
+    tf: '1h',
+    view: null,        // { t0, t1 } ms, null = full
+    priceZoom: 1,
+    priceOff: 0,
+    hover: null,
+    drag: null,
+    priceDrag: null,
+    geom: null,
+    timer: 0,
+    ro: null,
+  };
+
+  /* ---- head: back, name, coin search + pills, tracked count ---- */
+  const head = el('div', 'lv-head');
+  if (handlers.onBack) {
+    const back = el('button', 'newtab-back');
+    back.type = 'button';
+    back.appendChild(lucide('chevronLeft', 14));
+    back.appendChild(el('span', null, 'Back'));
+    back.addEventListener('click', () => { closeLiqmapView(); handlers.onBack(); });
+    head.appendChild(back);
+  }
+  const title = el('div', 'lv-title');
+  title.appendChild(el('span', 'lv-name', 'Liquidation Map'));
+  const status = el('span', 'lv-status', '');
+  title.appendChild(status);
+  head.appendChild(title);
+
+  const wrap = el('span', 'im-searchwrap lv-search');
+  wrap.appendChild(lucide('search', 14));
+  const inp = el('input', 'search im-search');
+  inp.placeholder = 'Coin';
+  wrap.appendChild(inp);
+  head.appendChild(wrap);
+  const pillrow = el('span', 'lv-pills');
+  head.appendChild(pillrow);
+  root.appendChild(head);
+
+  /* ---- body: the map canvas with its overlays, and the wallet board beside it ---- */
+  const body = el('div', 'lv-body');
+  const stage = el('div', 'lv-stage');
+  const cv = document.createElement('canvas');
+  cv.className = 'lv-canvas';
+  stage.appendChild(cv);
+
+  // timeframe row, top-left on the plot - the reference's own placement
+  const tfrow = el('div', 'lv-tfrow');
+  for (const o of TF_OPTS) {
+    const b = el('button', 'lv-tf' + (o.id === st.tf ? ' on' : ''), o.id);
+    b.type = 'button';
+    b.addEventListener('click', () => {
+      st.tf = o.id;
+      st.view = null;
+      st.priceZoom = 1;
+      st.priceOff = 0;
+      for (const x of tfrow.children) x.classList.toggle('on', x === b);
+      loadCandles();
+    });
+    tfrow.appendChild(b);
+  }
+  stage.appendChild(tfrow);
+
+  const reset = el('button', 'lv-reset', 'Reset');
+  reset.type = 'button';
+  reset.hidden = true;
+  reset.addEventListener('click', () => {
+    st.view = null;
+    st.priceZoom = 1;
+    st.priceOff = 0;
+    render();
+  });
+  stage.appendChild(reset);
+
+  const card = el('div', 'lv-card');
+  card.hidden = true;
+  stage.appendChild(card);
+
+  body.appendChild(stage);
+
+  const side = el('div', 'lv-side');
+  body.appendChild(side);
+  root.appendChild(body);
+
+  /* ------------------------------------------------------------- painting */
+
+  const paintPills = (needle) => {
+    pillrow.innerHTML = '';
+    const q = (needle || '').trim().toUpperCase();
+    const list = st.coins.filter((c) => !q || c.includes(q));
+    for (const c of [st.coin, ...list.filter((c2) => c2 !== st.coin)].slice(0, 12)) {
+      const b = el('button', 'ip-pill' + (c === st.coin ? ' on' : ''), c);
+      b.addEventListener('click', () => {
+        st.coin = c;
+        st.view = null;
+        st.priceZoom = 1;
+        st.priceOff = 0;
+        loadMap();
+        loadCandles();
+        paintPills(inp.value);
+      });
+      pillrow.appendChild(b);
+    }
+  };
+  inp.addEventListener('input', () => paintPills(inp.value));
+
+  const paintSide = () => {
+    side.innerHTML = '';
+    const m = st.m;
     if (!m) {
-      body.appendChild(el('div', 'lm-empty', 'No map for this coin yet - the sweep may not have reached it.'));
+      side.appendChild(el('div', 'lm-empty', 'No map for this coin yet - the sweep may not have reached it.'));
       return;
     }
-
-    const split = el('div', 'lv-split');
-    const { cv } = wallCanvas(m, (bucket) => openLiqLevel(bucket, m));
-    split.appendChild(cv);
-
-    const side = el('div', 'lv-side');
-    side.appendChild(el('div', 'lm-title', 'Cumulative to reach price'));
-    side.appendChild(profileCanvas(m));
     let longUsd = 0;
     let shortUsd = 0;
     for (const b of m.buckets) {
@@ -199,13 +252,13 @@ export function openLiqmapView(startCoin) {
     }
     side.appendChild(el('div', 'lm-title', 'Totals'));
     const tot = el('div', 'lv-tot');
-    tot.appendChild(el('span', 'lm-side long', `Longs ${fmt(longUsd)}`));
-    tot.appendChild(el('span', 'lm-side short', `Shorts ${fmt(shortUsd)}`));
+    tot.appendChild(el('span', 'lm-side long', `Longs ${fmtUsd(longUsd)}`));
+    tot.appendChild(el('span', 'lm-side short', `Shorts ${fmtUsd(shortUsd)}`));
     side.appendChild(tot);
     side.appendChild(el('div', 'lm-title', 'Largest positions'));
     const rows = el('div', 'lm-rows');
     const biggest = [...(m.topLong || []), ...(m.topShort || [])]
-      .sort((a, b) => b.notional - a.notional).slice(0, 7);
+      .sort((a, b) => b.notional - a.notional).slice(0, 10);
     for (const r of biggest) {
       const row = el('div', 'lm-row');
       const a = el('button', 'lm-addr');
@@ -219,46 +272,362 @@ export function openLiqmapView(startCoin) {
         const away = ((r.liqPx - m.mark) / m.mark) * 100;
         row.appendChild(el('span', `lm-away ${away >= 0 ? 'up' : 'down'}`, `${away >= 0 ? '+' : ''}${away.toFixed(1)}%`));
       }
-      row.appendChild(el('span', `lm-usd ${r.side}`, fmt(r.notional)));
+      row.appendChild(el('span', `lm-usd ${r.side}`, fmtUsd(r.notional)));
       rows.appendChild(row);
     }
     side.appendChild(rows);
-    split.appendChild(side);
-    body.appendChild(split);
-
-    body.appendChild(el('div', 'lm-note',
-      `Hyperliquid - ${m.whaleCount} accounts tracked. Longs liquidate below price as forced `
-      + 'selling, shorts above as forced buying. Click a wall to see whose it is.'));
+    side.appendChild(el('div', 'lm-note',
+      'Longs liquidate below price as forced selling, shorts above as forced buying. '
+      + 'Click a line on the map to see whose it is.'));
   };
 
-  const load = async () => {
-    try {
-      if (!coins.length) {
-        const r0 = await fetch('/api/liqmap/coins');
-        const c = await r0.json();
-        coins = Array.isArray(c.coins) ? c.coins : [];
+  /* The render, following the reference top to bottom: heat lines, price on top, mark,
+     axes, crosshair. */
+  const render = () => {
+    if (!st) return;
+    const r = stage.getBoundingClientRect();
+    const w = Math.round(r.width);
+    const h = Math.round(r.height);
+    if (!w || !h) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.width = w * dpr;
+    cv.height = h * dpr;
+    cv.style.width = w + 'px';
+    cv.style.height = h + 'px';
+    const ctx = cv.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    reset.hidden = !(st.view || st.priceZoom !== 1 || st.priceOff !== 0);
+
+    const m = st.m;
+    const buckets = m?.buckets || [];
+    const mark = m?.mark;
+    const auto = fitPriceRange(st.candles, buckets, mark);
+    if (!auto) {
+      st.geom = null;
+      return;
+    }
+    // the user's stretch and pan, applied around the auto band's centre
+    const c0 = (auto[0] + auto[1]) / 2;
+    const half0 = (auto[1] - auto[0]) / 2 || 1;
+    const half = half0 / st.priceZoom;
+    const cMid = c0 + st.priceOff * half0;
+    const loP = cMid - half;
+    const hiP = cMid + half;
+
+    const plotLeft = 0;
+    const plotRight = w - PRICE_AXIS_W;
+    const plotTop = TOP_PAD;
+    const plotBottom = h - TIME_AXIS_H;
+    const plotW = plotRight - plotLeft;
+    const plotH = plotBottom - plotTop;
+    const span = hiP - loP || 1;
+    const yOf = (p) => plotTop + (1 - (p - loP) / span) * plotH;
+    const t0f = st.candles.length ? st.candles[0].t : 0;
+    const t1f = st.candles.length ? st.candles[st.candles.length - 1].t : 1;
+    const vt0 = st.view ? st.view.t0 : t0f;
+    const vt1 = st.view ? st.view.t1 : t1f;
+    const tSpan = (vt1 - vt0) || 1;
+    const xOf = (ms) => plotLeft + ((ms - vt0) / tSpan) * plotW;
+
+    st.geom = { plotLeft, plotRight, plotTop, plotBottom, plotW, plotH, yOf, loP, hiP, span, t0f, t1f, vt0, vt1 };
+
+    // 1) the heat: flat full-width lines, thickness and opacity by notional, no halo
+    const rows = buckets
+      .map((b) => ({
+        price: b.price,
+        notional: Math.max(b.longNotional || 0, b.shortNotional || 0),
+        isLong: (b.longNotional || 0) >= (b.shortNotional || 0),
+        b,
+      }))
+      .filter((x) => Number.isFinite(x.price) && x.notional > 0 && x.price >= loP && x.price <= hiP);
+    const maxN = rows.reduce((mx, x) => Math.max(mx, x.notional), 0) || 1;
+    for (const x of rows) {
+      const y = yOf(x.price);
+      const frac = x.notional / maxN;
+      const lw = frac > 0.55 ? 2 : 1;
+      ctx.fillStyle = hexA(x.isLong ? RED : GREEN, 0.22 + 0.5 * frac);
+      ctx.fillRect(plotLeft, Math.round(y) - lw / 2, plotW, lw);
+    }
+
+    // 2) price on top - a line when the candle range is a sliver of the band, candles otherwise
+    if (st.candles.length > 1) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(plotLeft, plotTop, plotW, plotH);
+      ctx.clip();
+      let cLo = Infinity;
+      let cHi = -Infinity;
+      for (const c of st.candles) {
+        if (c.l < cLo) cLo = c.l;
+        if (c.h > cHi) cHi = c.h;
       }
-      const r = await fetch(`/api/liqmap?coin=${encodeURIComponent(coin)}`);
-      const m = r.ok ? await r.json() : null;
-      paint(m && m.buckets ? m : null);
-    } catch {
-      paint(null);
+      if ((cHi - cLo) / span < 0.18) {
+        ctx.strokeStyle = 'rgba(255,255,255,0.72)';
+        ctx.lineWidth = 1.4;
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        st.candles.forEach((c, i) => {
+          const x = xOf(c.t);
+          const y = yOf(c.c);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+      } else {
+        const cw = Math.max(1, (plotW / st.candles.length) * 0.6);
+        for (const c of st.candles) {
+          const x = xOf(c.t);
+          const col = c.c >= c.o ? GREEN : RED;
+          ctx.strokeStyle = hexA(col, 0.9);
+          ctx.fillStyle = hexA(col, 0.9);
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(x, yOf(c.h));
+          ctx.lineTo(x, yOf(c.l));
+          ctx.stroke();
+          const yO = yOf(c.o);
+          const yC = yOf(c.c);
+          ctx.fillRect(x - cw / 2, Math.min(yO, yC), cw, Math.max(1, Math.abs(yC - yO)));
+        }
+      }
+      ctx.restore();
+    }
+
+    // 3) the mark, dashed, with its tag on the price axis
+    if (Number.isFinite(mark) && mark >= loP && mark <= hiP) {
+      const y = yOf(mark);
+      ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(plotLeft, y);
+      ctx.lineTo(plotRight, y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = 'rgba(255,255,255,0.16)';
+      roundRect(ctx, plotRight + 2, y - 9, PRICE_AXIS_W - 4, 18, 3);
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.font = '600 10px Inter, system-ui';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(fmtPx(mark), plotRight + 7, y + 0.5);
+    }
+
+    // 4) axes: six whisper rows with prices, five dates
+    ctx.font = '10px Inter, system-ui';
+    ctx.textBaseline = 'middle';
+    const TICKS = 6;
+    ctx.textAlign = 'left';
+    for (let i = 0; i <= TICKS; i++) {
+      const p = loP + (span * i) / TICKS;
+      const y = yOf(p);
+      ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(plotLeft, y);
+      ctx.lineTo(plotRight, y);
+      ctx.stroke();
+      if (!(Number.isFinite(mark) && Math.abs(p - mark) < span / (TICKS * 2))) {
+        const ly = Math.max(plotTop + 6, Math.min(plotBottom - 2, y));
+        ctx.fillStyle = 'rgba(154,160,178,0.9)';
+        ctx.fillText(fmtPx(p), plotRight + 7, ly + 0.5);
+      }
+    }
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(154,160,178,0.9)';
+    const TT = 5;
+    for (let i = 0; i <= TT; i++) {
+      const ms = vt0 + (tSpan * i) / TT;
+      ctx.fillText(fmtAxisDate(ms), Math.min(Math.max(xOf(ms), 24), plotRight - 24), plotBottom + TIME_AXIS_H / 2 + 1);
+    }
+
+    // 5) crosshair + price tag under the pointer
+    if (st.hover && st.hover.x <= plotRight && st.hover.y >= plotTop && st.hover.y <= plotBottom) {
+      const y = st.hover.y;
+      const p = loP + (1 - (y - plotTop) / plotH) * span;
+      ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(plotLeft, y);
+      ctx.lineTo(plotRight, y);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(st.hover.x, plotTop);
+      ctx.lineTo(st.hover.x, plotBottom);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = 'rgba(255,255,255,0.10)';
+      roundRect(ctx, plotRight + 2, y - 9, PRICE_AXIS_W - 4, 18, 3);
+      ctx.fill();
+      ctx.fillStyle = '#e4e1e9';
+      ctx.font = '600 10px Inter, system-ui';
+      ctx.textAlign = 'left';
+      ctx.fillText(fmtPx(p), plotRight + 7, y + 0.5);
     }
   };
 
-  clearInterval(timer);
-  timer = setInterval(load, REFRESH_MS);
-  load();
+  /* Nearest bucket to a y pixel. Hover snaps within 18px so the card only speaks near a line;
+     a click passes Infinity - anywhere in the band drills into the closest level. */
+  const nearestBucket = (y, tol = 18) => {
+    const g = st.geom;
+    const m = st.m;
+    if (!g || !m) return null;
+    let best = null;
+    let bestD = Infinity;
+    for (const b of m.buckets) {
+      if (!Number.isFinite(b.price)) continue;
+      const d = Math.abs(g.yOf(b.price) - y);
+      if (d < bestD) { bestD = d; best = b; }
+    }
+    return best && bestD < tol ? best : null;
+  };
 
-  openWindow({
-    id: WIN_ID,
-    title: 'Liquidation Map',
-    body,
-    w: 960,
-    h: 640,
-    onClose: () => {
-      clearInterval(timer);
-      timer = 0;
-    },
+  const paintCard = () => {
+    const hv = st.hover;
+    const b = hv ? nearestBucket(hv.y) : null;
+    if (!b) { card.hidden = true; return; }
+    card.innerHTML = '';
+    card.appendChild(el('div', 'lv-card-px', '$' + fmtPx(b.price)));
+    const line = el('div', 'lv-card-n');
+    if (b.longNotional > 0) line.appendChild(el('span', 'long', `Long ${fmtUsd(b.longNotional)}`));
+    if (b.longNotional > 0 && b.shortNotional > 0) line.appendChild(el('span', 'dim', ' · '));
+    if (b.shortNotional > 0) line.appendChild(el('span', 'short', `Short ${fmtUsd(b.shortNotional)}`));
+    card.appendChild(line);
+    const left = hv.x > stage.clientWidth * 0.6;
+    card.style.top = Math.max(6, hv.y - 28) + 'px';
+    card.style.left = left ? '' : (hv.x + 12) + 'px';
+    card.style.right = left ? (stage.clientWidth - hv.x + 12) + 'px' : '';
+    card.hidden = false;
+  };
+
+  /* --------------------------------------------------------- interactions */
+
+  cv.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const g = st.geom;
+    if (!g) return;
+    const r = cv.getBoundingClientRect();
+    const cx = e.clientX - r.left;
+    if (cx >= g.plotRight) {
+      st.priceZoom = clampN(st.priceZoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15), 0.25, 12);
+      render();
+      return;
+    }
+    const full = g.t1f - g.t0f;
+    if (full <= 0) return;
+    const frac = clampN((cx - g.plotLeft) / g.plotW, 0, 1);
+    const cursorT = g.vt0 + (g.vt1 - g.vt0) * frac;
+    const nspan = clampN((g.vt1 - g.vt0) * (e.deltaY < 0 ? 0.82 : 1 / 0.82), full * 0.04, full);
+    let nt0 = cursorT - (cursorT - g.vt0) * (nspan / (g.vt1 - g.vt0));
+    let nt1 = nt0 + nspan;
+    if (nt0 < g.t0f) { nt0 = g.t0f; nt1 = nt0 + nspan; }
+    if (nt1 > g.t1f) { nt1 = g.t1f; nt0 = nt1 - nspan; }
+    st.view = nspan >= full - 1 ? null : { t0: nt0, t1: nt1 };
+    render();
+  }, { passive: false });
+
+  cv.addEventListener('pointerdown', (e) => {
+    const g = st.geom;
+    if (!g) return;
+    const r = cv.getBoundingClientRect();
+    const cx = e.clientX - r.left;
+    cv.setPointerCapture(e.pointerId);
+    if (cx >= g.plotRight) st.priceDrag = { startY: e.clientY, zoom: st.priceZoom };
+    else st.drag = { startX: e.clientX, startY: e.clientY, vt0: g.vt0, vt1: g.vt1, off: st.priceOff, moved: false };
   });
+
+  cv.addEventListener('pointermove', (e) => {
+    const r = cv.getBoundingClientRect();
+    st.hover = { x: e.clientX - r.left, y: e.clientY - r.top };
+    const g = st.geom;
+    const pd = st.priceDrag;
+    if (pd) {
+      st.priceZoom = clampN(pd.zoom * Math.exp(-(e.clientY - pd.startY) * 0.004), 0.25, 12);
+      render();
+      return;
+    }
+    const d = st.drag;
+    if (d && g) {
+      const dx = e.clientX - d.startX;
+      const dy = e.clientY - d.startY;
+      if (Math.abs(dx) > 3 || Math.abs(dy) > 3) d.moved = true;
+      const dspan = d.vt1 - d.vt0;
+      const nt0 = clampN(d.vt0 - (dx / g.plotW) * dspan, g.t0f, Math.max(g.t0f, g.t1f - dspan));
+      st.view = { t0: nt0, t1: nt0 + dspan };
+      st.priceOff = clampN(d.off + (dy / g.plotH) * 1.5, -3, 3);
+    }
+    cv.style.cursor = st.priceDrag ? 'ns-resize'
+      : st.drag ? 'grabbing'
+        : (g && st.hover.x >= g.plotRight ? 'ns-resize' : 'crosshair');
+    render();
+    paintCard();
+  });
+
+  cv.addEventListener('pointerup', (e) => {
+    const d = st.drag;
+    const pd = st.priceDrag;
+    st.drag = null;
+    st.priceDrag = null;
+    if (d && !d.moved && !pd) {
+      const r = cv.getBoundingClientRect();
+      const b = nearestBucket(e.clientY - r.top, Infinity);
+      if (b && st.m) openLiqLevel(b, st.m);
+    }
+    render();
+  });
+
+  cv.addEventListener('pointerleave', () => {
+    st.hover = null;
+    st.drag = null;
+    st.priceDrag = null;
+    card.hidden = true;
+    render();
+  });
+
+  /* --------------------------------------------------------------- loads */
+
+  const loadMap = async () => {
+    if (!st) return;
+    try {
+      if (!st.coins.length) {
+        const r0 = await fetch('/api/liqmap/coins');
+        const c = await r0.json();
+        st.coins = Array.isArray(c.coins) ? c.coins : [];
+        paintPills(inp.value);
+      }
+      const r = await fetch(`/api/liqmap?coin=${encodeURIComponent(st.coin)}`);
+      const m = r.ok ? await r.json() : null;
+      if (!st) return;
+      st.m = m && m.buckets ? m : null;
+      status.textContent = st.m ? `Hyperliquid - ${st.m.whaleCount} accounts tracked` : '';
+      paintSide();
+      render();
+    } catch {
+      if (st) { st.m = null; paintSide(); render(); }
+    }
+  };
+
+  const loadCandles = async () => {
+    if (!st) return;
+    const opt = TF_OPTS.find((o) => o.id === st.tf) || TF_OPTS[2];
+    try {
+      const r = await fetch(`/api/hl/candles?coin=${encodeURIComponent(st.coin)}&interval=${opt.res}&lookbackMs=${opt.lookbackMs}`);
+      const d = r.ok ? await r.json() : null;
+      if (!st) return;
+      st.candles = Array.isArray(d?.candles) ? d.candles : [];
+      render();
+    } catch {
+      if (st) { st.candles = []; render(); }
+    }
+  };
+
+  st.ro = new ResizeObserver(() => render());
+  st.ro.observe(stage);
+  st.timer = setInterval(loadMap, REFRESH_MS);
+  paintPills('');
+  loadMap();
+  loadCandles();
 }
