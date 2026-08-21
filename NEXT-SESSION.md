@@ -96,6 +96,15 @@ wheelMode, seconds timeframes (1s/5s/15s/30s), viewport strip permanent, dom-win
 
 ## Deploy discipline (NEW 08-21 late)
 
+PUSH BEFORE DEPLOY, not after: deploy.sh ships `git archive HEAD` from the LOCAL tree, so an
+unpushed commit puts code on the box that origin has never seen (happened with 1f1fc0c).
+FREEZE WHILE HE IS LIVE: when Gustav is actively using the site, ship NOTHING non-critical -
+queue commits, one batched deploy in a quiet window; coordinate cross-session before touching
+deploy.sh. Every restart is a real "disconnected" for him (grace cannot save a page still
+fetching when the service drops). Since 1f1fc0c, HTML stamps the build onto every script/css
+URL - the stale-cached-app.js class is dead for good after one ordinary refresh.
+
+
 BATCH DEPLOYS DURING MARKET HOURS. 246 restarts in one day each cut a hole in today's live
 tape. The seed+floor heals any gap up to 1000 trades (Bybit's recent-trade cap), so a quick
 restart on inverse BTCUSD is near-free - but heavy linear symbols print 100+/s and ANY restart
