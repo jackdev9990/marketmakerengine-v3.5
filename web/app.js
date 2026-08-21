@@ -5970,7 +5970,18 @@ addEventListener('hashchange', applyHash);
    and then killed, which pagehide does not fire for on every platform. */
 addEventListener('pagehide', () => { try { commitView(); } catch { /* nothing to save */ } });
 addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') { try { commitView(); } catch { /* nothing to save */ } }
+  if (document.visibilityState === 'hidden') {
+    try { commitView(); } catch { /* nothing to save */ }
+    return;
+  }
+  /* Waking up. A tab asleep for hours kept its old bars and resumes the live stream from NOW,
+     which leaves the away period as a hole in the chart until someone reloads by hand - "gap in
+     chart after I went out for a couple hours" was the exact report. If the newest bar is more
+     than two periods stale, refetch; the server recorded the away hours all along. */
+  try {
+    const last = S.bars[S.bars.length - 1];
+    if (last && Date.now() - last.timeStart > tfMinutes() * 60_000 * 2 + 60_000) loadBars();
+  } catch { /* a failed refresh must never break the wake-up */ }
 });
 
 /* -------------------------------------------------------------------- boot */

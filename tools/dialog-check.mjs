@@ -63,7 +63,11 @@ for (const id of ALL_GROUPS) {
   try { openSettingsDialog(id, api); ok++; }
   catch (e) { console.error(`  settings group ${id}: THREW ${e.message}`); bad++; }
 }
-for (const id of ['dbars', 'oi', 'fpbs', 'nl', 'ns', 'avwap', 'rekt']) {
+/* EVERY registered indicator window, discovered rather than listed - the hand-kept list here
+   missed vol/tc/cs the day they were added, which is exactly the drift this file's own header
+   warns about. */
+const { INDICATORS: ALL_IND } = await import('../web/lib/indicator-dialog.js');
+for (const id of Object.keys(ALL_IND)) {
   try {
     if (openIndicatorDialog(id, api)) ok++;
     else { console.error(`  indicator ${id}: not registered`); bad++; }

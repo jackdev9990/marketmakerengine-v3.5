@@ -102,7 +102,25 @@ function connect(symbol: string): void {
     console.log(`[live] connected ${url} (${[...entry!.symbols].join(', ')})`);
   });
 
+  /* Liveness, not just closure. A half-open socket - a NAT timeout, a path change - fires
+     neither close nor error: it just swallows our pings forever, and the recorder goes silent
+     until a process restart happens to heal it. Today that cost three separate multi-minute
+     holes and one 154-minute one. Every message (trades or Bybit's pong) proves life; 45
+     seconds of silence on a stream that pongs every 15 is a corpse, and corpses get
+     terminated so the ordinary reconnect path can do its job. */
+  let lastMsg = Date.now();
+  const watchdog = setInterval(() => {
+    if (entry!.ws !== ws) { clearInterval(watchdog); return; }
+    if (Date.now() - lastMsg > 45_000) {
+      console.log(`[live] ${url} silent 45s - terminating half-open socket`);
+      clearInterval(watchdog);
+      try { (ws as any).terminate ? (ws as any).terminate() : ws.close(); } catch { /* already dead */ }
+      drop();
+    }
+  }, 10_000);
+
   ws.addEventListener('message', (ev: any) => {
+    lastMsg = Date.now();
     let msg: any;
     try {
       msg = JSON.parse(String(ev.data));
