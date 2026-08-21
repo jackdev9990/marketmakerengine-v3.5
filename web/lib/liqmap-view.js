@@ -16,7 +16,7 @@
  */
 
 import { lucide } from './icons.js';
-import { openLiqLevel } from './liqmap-panel.js';
+import { openLiqLevel, profileCanvas } from './liqmap-panel.js';
 import { openWallet } from './wallet-window.js';
 
 const REFRESH_MS = 20_000;
@@ -250,6 +250,8 @@ export function renderLiqmap(host, handlers = {}) {
       longUsd += b.longNotional;
       shortUsd += b.shortNotional;
     }
+    side.appendChild(el('div', 'lm-title', 'Cumulative to reach price'));
+    side.appendChild(profileCanvas(m, 266));
     side.appendChild(el('div', 'lm-title', 'Totals'));
     const tot = el('div', 'lv-tot');
     tot.appendChild(el('span', 'lm-side long', `Longs ${fmtUsd(longUsd)}`));

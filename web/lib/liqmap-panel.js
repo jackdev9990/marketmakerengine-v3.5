@@ -133,8 +133,8 @@ export function openLiqLevel(bucket, mapObj) {
  * much has to liquidate for price to REACH here" is the question, and per-level bars cannot
  * answer it.
  */
-export function profileCanvas(m) {
-  const W = 368;
+export function profileCanvas(m, width) {
+  const W = width || 368;
   const H = 132;
   const cv = document.createElement('canvas');
   const dpr = window.devicePixelRatio || 1;

@@ -68,6 +68,9 @@ export function installTips(doc) {
   };
 
   doc.addEventListener('pointerover', (e) => {
+    /* Touch taps fire pointerover too, and a card raised by a tap has no pointerout coming to
+       clear it - it would just stand there. Hover cards are for pointers that hover. */
+    if (e.pointerType === 'touch') return;
     const t = e.target.closest?.('[title], [data-tip]');
     if (!t || t === current) return;
     /* the rail's own card carries shortcuts and the set hint - leave it the room */
