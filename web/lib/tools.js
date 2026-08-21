@@ -965,19 +965,24 @@ function paintOne(ctx, d, g, selected, hovered) {
       const x1 = Math.max(pts[0].x, pts[1].x);
       const boxW = Math.max(2, x1 - x0);
 
-      // the selection itself, so the range is visible before the profile has anything to say
-      ctx.globalAlpha = (d.locked ? 0.65 : 1) * 0.07;
-      ctx.fillRect(x0, 0, boxW, g.priceH);
-      ctx.globalAlpha = d.locked ? 0.65 : 1;
-      ctx.strokeStyle = d.color || PALETTE.inkDim;
-      ctx.setLineDash([3, 3]);
-      ctx.beginPath();
-      ctx.moveTo(Math.round(x0) + 0.5, 0);
-      ctx.lineTo(Math.round(x0) + 0.5, g.priceH);
-      ctx.moveTo(Math.round(x1) + 0.5, 0);
-      ctx.lineTo(Math.round(x1) + 0.5, g.priceH);
-      ctx.stroke();
-      ctx.setLineDash([]);
+      /* The range chrome - tint and dashed boundaries - shows only while the drawing is being
+         WORKED ON: hovered, selected, or still empty. The reference leaves a finished profile
+         standing alone on the chart, and it is right - permanent scaffolding around every
+         profile is most of what read as cheap. */
+      if (hovered || selected || !inRange.length) {
+        ctx.globalAlpha = (d.locked ? 0.65 : 1) * 0.06;
+        ctx.fillRect(x0, 0, boxW, g.priceH);
+        ctx.globalAlpha = d.locked ? 0.65 : 1;
+        ctx.strokeStyle = d.color || PALETTE.inkDim;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(Math.round(x0) + 0.5, 0);
+        ctx.lineTo(Math.round(x0) + 0.5, g.priceH);
+        ctx.moveTo(Math.round(x1) + 0.5, 0);
+        ctx.lineTo(Math.round(x1) + 0.5, g.priceH);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
 
       if (!inRange.length) {
         pill(ctx, x0 + 4, 14, 'no bars in range', PALETTE.inkFaint);
@@ -1003,38 +1008,62 @@ function paintOne(ctx, d, g, selected, hovered) {
       const baseX = flip ? vx1 : vx0;
       const dir = flip ? -1 : 1;
 
-      const priceStep = rows.length > 1 ? Math.abs(g.yOf(rows[0].price) - g.yOf(rows[1].price)) : 4;
-      const rowH = Math.max(1, priceStep - (priceStep > 3 ? 1 : 0));
+      /* RE-BUCKET to a readable row count. Raw tick rows meant hundreds of hairline bars on any
+         wide range - the single biggest reason this read as cheap - where the reference defaults
+         to a couple dozen rows with a one-pixel gap. POC and the value area stay TICK-precise
+         from the full-resolution profile; only the drawn bars coarsen. */
+      const nRows = Math.max(6, Math.min(200, d.frvpRows ?? 24));
+      const lo = rows[rows.length - 1].price;
+      const hi = rows[0].price;
+      const span = Math.max(1e-9, hi - lo);
+      const buckets = Array.from({ length: nRows }, () => ({ total: 0, bidVol: 0, askVol: 0, delta: 0 }));
+      for (const r of rows) {
+        const bi = Math.min(nRows - 1, Math.floor(((hi - r.price) / span) * nRows));
+        const b = buckets[bi];
+        b.total += r.total;
+        b.bidVol += r.bidVol;
+        b.askVol += r.askVol;
+        b.delta += r.delta;
+      }
+      const maxTotal = Math.max(1, ...buckets.map((b) => b.total));
+      const maxDelta = Math.max(1, ...buckets.map((b) => Math.abs(b.delta)));
       const mode = d.frvpMode || 'Total';
       const inVa = (p) => p <= vp.vah && p >= vp.val;
 
-      for (const r of rows) {
-        const y = g.yOf(r.price) - rowH / 2;
-        if (y < -rowH || y > g.priceH) continue;
+      for (let i = 0; i < nRows; i++) {
+        const b = buckets[i];
+        if (!b.total) continue;
+        const pHi = hi - (span * i) / nRows;
+        const pLo = hi - (span * (i + 1)) / nRows;
+        const yT = Math.round(g.yOf(pHi));
+        const yB = Math.round(g.yOf(pLo));
+        if (yB < 0 || yT > g.priceH) continue;
+        /* One-pixel gap between rows - the gap is what makes a histogram read as ROWS rather
+           than as a smeared area fill - unless the rows are too fine to afford one. */
+        const rh = Math.max(1, yB - yT - (yB - yT >= 3 ? 1 : 0));
+        const pm = (pHi + pLo) / 2;
         if (mode === 'Up/Down') {
           /* Buying and selling as two bars from the same origin. The split is the reason to look:
              a level with equal volume can be a fight or a queue, and only the sides say which. */
-          const wA = (r.askVol / vp.maxTotal) * maxW;
-          const wB = (r.bidVol / vp.maxTotal) * maxW;
+          const wA = (b.askVol / maxTotal) * maxW;
+          const wB = (b.bidVol / maxTotal) * maxW;
           ctx.globalAlpha = (d.locked ? 0.65 : 1) * 0.85;
           ctx.fillStyle = PALETTE.buy;
-          ctx.fillRect(baseX, y, dir * wA, rowH);
+          ctx.fillRect(baseX, yT, dir * wA, rh);
           ctx.fillStyle = PALETTE.sell;
-          ctx.fillRect(baseX + dir * wA, y, dir * wB, rowH);
+          ctx.fillRect(baseX + dir * wA, yT, dir * wB, rh);
         } else if (mode === 'Delta') {
-          const w = (Math.abs(r.delta) / (vp.maxDelta || 1)) * maxW;
+          const w = (Math.abs(b.delta) / maxDelta) * maxW;
           ctx.globalAlpha = (d.locked ? 0.65 : 1) * 0.85;
-          ctx.fillStyle = r.delta >= 0 ? PALETTE.buy : PALETTE.sell;
-          ctx.fillRect(baseX, y, dir * w, rowH);
+          ctx.fillStyle = b.delta >= 0 ? PALETTE.buy : PALETTE.sell;
+          ctx.fillRect(baseX, yT, dir * w, rh);
         } else {
-          const w = (r.total / vp.maxTotal) * maxW;
-          /* The accent, not the ink. Ink-grey rows at 40% disappeared into the clusters on dark
-             and into the paper on light - a profile that has to be taken on faith. The VWAP accent
-             is the one colour every theme keeps legible over price, and the VA carries most of the
-             weight so the shape reads before the detail does. */
-          ctx.globalAlpha = (d.locked ? 0.65 : 1) * (inVa(r.price) ? 0.75 : 0.28);
+          const w = (b.total / maxTotal) * maxW;
+          /* The accent, not the ink. The VA carries the weight so the shape reads before the
+             detail does; outside rows are the same hue a step down, the reference's own split. */
+          ctx.globalAlpha = (d.locked ? 0.65 : 1) * (inVa(pm) ? 0.8 : 0.32);
           ctx.fillStyle = d.color || PALETTE.vwap;
-          ctx.fillRect(baseX, y, dir * w, rowH);
+          ctx.fillRect(baseX, yT, dir * w, rh);
         }
       }
       ctx.globalAlpha = d.locked ? 0.65 : 1;

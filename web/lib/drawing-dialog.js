@@ -189,6 +189,9 @@ export function openDrawingDialog(id, onChange) {
         });
         row(label).appendChild(inp);
       };
+      numRow('Rows', 'frvpRows', 24, 6, 200, 1,
+        'The profile re-buckets to this many rows. The reference defaults to about two dozen: '
+        + 'raw tick rows on a wide range are hundreds of hairlines nobody can read.');
       numRow('Width %', 'frvpWidthPct', 45, 5, 100, 1,
         'A share of the SELECTION, not of the screen: a fixed pixel width swamps a narrow range '
         + 'and vanishes inside a wide one.');
