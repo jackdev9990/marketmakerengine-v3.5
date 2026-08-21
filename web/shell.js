@@ -18,7 +18,7 @@
  * shell sends menu actions downward to whichever panel is focused.
  */
 
-import { MENUS, renderStatus, renderStatusBar } from './lib/chrome.js';
+import { renderStatus, renderStatusBar } from './lib/chrome.js';
 import { openWorkspaces } from './lib/workspaces.js';
 import { openShortcuts } from './lib/shortcuts.js';
 import { openFeedback } from './lib/feedback.js';
@@ -305,6 +305,26 @@ function splitAt(paneId, dir, src) {
   setFocus(id);
 }
 
+/**
+ * The four-chart terminal in one click. Every EXISTING pane keeps its chart and its frame -
+ * their iframes are reused by id, so nothing reloads - and the empty seats open on the focused
+ * pane's instrument, the same inheritance a split does. More than four panes is not a preset's
+ * business: the menu entry builds the shape people ask for by name.
+ */
+function gridPreset() {
+  const seed = paneById(focused)?.pane.src || layout.rows[0].cols[0].src || {};
+  const have = [];
+  for (const r of layout.rows) for (const c of r.cols) have.push(c);
+  while (have.length < 4) have.push({ id: newId(), src: { ...seed } });
+  const four = have.slice(0, 4).map((p) => ({ ...p, size: 1 }));
+  layout = { rows: [
+    { size: 1, cols: [four[0], four[1]] },
+    { size: 1, cols: [four[2], four[3]] },
+  ] };
+  saveLayout(layout);
+  render();
+}
+
 function removePane(id) {
   const found = paneById(id);
   if (!found) return;
@@ -332,6 +352,14 @@ addEventListener('message', (e) => {
 
   if (m.t === 'focus-request' && id) {
     setFocus(id);
+    return;
+  }
+  /* A panel asking for a LAYOUT change: split, grid, close. The panel's menu is the only door -
+     the shell has no menu bar of its own any more - and the sender becomes focused first, so
+     "split right" splits the pane whose menu was opened. */
+  if (m.t === 'shell-action' && typeof m.name === 'string') {
+    if (id) setFocus(id);
+    shellApi.action(m.name);
     return;
   }
   if (m.t === 'title' && id) {
@@ -449,19 +477,9 @@ function sendToFocused(name) {
 
 /* ---------------------------------------------------------------- menus */
 
-/* Panel management belongs to the shell; everything else is forwarded to the focused chart. */
-MENUS.file = [
-  { label: 'Split right', action: 'splitRight' },
-  { label: 'Split down', action: 'splitDown' },
-  { label: 'Close panel', action: 'closePanel' },
-  { sep: true },
-  { label: 'Re-center all windows', action: 'recenterWindows', accel: 'Ctrl P' },
-  { sep: true },
-  { label: 'Reload chart', action: 'reload' },
-  { label: 'Reset chart scale', action: 'resetScale' },
-  { sep: true },
-  { label: 'Reset all settings', action: 'resetSettings', danger: true },
-];
+/* Panel management belongs to the shell; everything else is forwarded to the focused chart.
+   The shell no longer renders a menu bar, so it keeps no MENUS table - the PANEL's File menu
+   carries the layout entries and routes them up as shell-action messages. */
 
 const shellApi = {
   get: () => false,
@@ -471,6 +489,7 @@ const shellApi = {
   action(name) {
     if (name === 'splitRight') splitPane('right');
     else if (name === 'splitDown') splitPane('down');
+    else if (name === 'grid2x2') gridPreset();
     else if (name === 'closePanel') removePane(focused);
     else if (name === 'workspaces') openWorkspaces();
     else if (name === 'shortcuts') openShortcuts();

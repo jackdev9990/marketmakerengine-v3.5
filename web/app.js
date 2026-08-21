@@ -5215,6 +5215,7 @@ if ($('moreBtn')) {
       entries.push({ head: key.toUpperCase() });
       for (const item of items) {
         if (item.sep) continue;   // the headings already separate the sections
+        if (item.shellOnly && !inShell) continue; // no grid to split outside the shell
         entries.push({
           label: item.label,
           action: item.dialog ? `dialog:${item.dialog}` : `action:${item.action}`,
@@ -5223,8 +5224,10 @@ if ($('moreBtn')) {
       }
     }
     showMenuAt($('moreBtn').getBoundingClientRect(), entries, (picked) => {
-      const [kind, name] = picked.split(':');
+      const [kind, ...rest] = picked.split(':');
+      const name = rest.join(':');
       if (kind === 'dialog') openAnySettings(name);
+      else if (name.startsWith('shell:')) toShell({ t: 'shell-action', name: name.slice(6) });
       else chromeApi.action(name);
     });
   });
