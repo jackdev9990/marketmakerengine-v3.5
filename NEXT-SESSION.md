@@ -82,6 +82,18 @@ wheelMode, seconds timeframes (1s/5s/15s/30s), viewport strip permanent, dom-win
 4. Gap-under-time-axis screenshot (his old red circle) - never reproduced; needs his state.
 5. Hyperdash reference shots live in the scratchpad if styling questions come back.
 
+## 22:0x UTC additions
+
+- COIN-CLICK -> CHART: LIVE. Every coin cell in the wallet inspector's four tabs opens its
+  Hyperliquid chart (core = coin verbatim, HIP-3 = dex:TICKER, spot pairs stay text). Opener
+  walks S.pairs' NESTED venues[] (flat find matches nothing). Over a view tab it claims the
+  tab like the picker; over a chart it switches in place. Class = .wt-open (NOT .wt-link,
+  which is the header's off-site blue links).
+- PROD OUTAGE ~10min (~21:51): c7f865e swept my in-flight app.js hunks while wallet-window's
+  export was uncommitted -> HEAD's module graph could not load -> blank page. Fixed by
+  committing the pair; ROOT-FIXED by deploy.sh RULE 5: extract git archive HEAD and run
+  tools/boot-check.mjs INSIDE it before scp - an inconsistent HEAD aborts the deploy.
+
 ## Deploy discipline (NEW 08-21 late)
 
 BATCH DEPLOYS DURING MARKET HOURS. 246 restarts in one day each cut a hole in today's live
