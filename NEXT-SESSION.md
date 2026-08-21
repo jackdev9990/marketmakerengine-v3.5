@@ -1,58 +1,60 @@
-# liquiditycharts.xyz - where things stand, 2026-08-21
+# liquiditycharts.xyz - where things stand, 2026-08-21 (evening)
 
-Production is LIVE and current: commit `91f3990`, public 200, liqmap serving 217 coins, Bybit
-feeds connected, recorder writing bars. `npm run check` passes 35/35.
+Production is LIVE and current. `npm run check` passes. Two sessions worked in parallel today -
+chrome/CSS lane and canvas lane - committing by path in one shared tree.
 
-Read `STATUS.md` first for the product; this file is only the open list.
+Read `STATUS.md` for the product; this file is only the open list.
 
 ## Deploy
 
-`bash deploy/deploy.sh`. It ships `git archive HEAD` (never the working tree) and runs a FULL
-`npm install` - **not** `--omit=dev`, because the unit runs `npx tsx src/server/index.ts` and tsx
-is therefore a runtime dependency of the box. Omitting dev deps crash-loops the service. The
-script's header explains both traps.
+`bash deploy/deploy.sh`. Ships `git archive HEAD` (never the working tree), FULL `npm install` -
+never `--omit=dev`, the unit runs `npx tsx` so tsx is runtime on the box. Host `root@72.5.42.132`
+(shared with atjliquidity), key `~/.ssh/atjliquidity_ed25519`.
 
-Host is `root@72.5.42.132`, key `~/.ssh/atjliquidity_ed25519` - the box is SHARED with the
-atjliquidity site, which is why the unit caps memory.
+## Parallel sessions
 
-## Careful: a second session edits this same directory
+Commit by PATH only. Never `git add -A`, never `git stash`. Before committing a shared file
+(app.js), check `git diff <file>` hunks are yours alone - the canvas session once committed my
+in-flight app.js edits inside its own commit because I left them uncommitted too long. Announce
+lanes via SendMessage when both sessions are up.
 
-Commit **by path**, never `git add -A`, and never `git stash` (it has already swallowed the other
-session's in-flight edits once).
+## Shipped today (chrome lane)
 
-## Just done
+- HOVER LAW: ink lights, no plate materialises - everywhere, tv appearance included. The law is
+  written at the pressables block in style.css. tools/hover-probe.mjs verifies it live.
+- TV SIZE SYSTEM: rail 46px / 21px glyphs, controls 28px, toolbar icons 18, nav 30x26.
+  TradingView's icon FILES are proprietary and were not copied - their sizing system plus the
+  generated Lucide set (tools/gen-icons.mjs; never hand-edit web/lib/icons.js) is the recipe.
+- One PICK control (makePick in menu.js): zero native <select> left in the product. Keyboard
+  travel on all generated menus (arrows + Enter).
+- Draggable ALERT lines + bell tag at the axis in the axis's own number format; click opens the
+  dialog; crosshair hides while carrying. tools/alert-drag-probe.mjs verifies end to end.
+- NEW TAB page: centred rounded tiles; tv appearance renders them as flat cards.
+- MULTI-CHART terminal opened up: tabs DRAG OUT into the shell grid (edge bands split), and the
+  panel File menu carries Split right / Split down / 2 x 2 grid / Close panel - the shell-side
+  menu that once held these was dead code, so the terminal had no doors at all.
+- Caret reads off-row periods (30m, 2h); boot counter; Web directory heads de-eyebrowed.
 
-- Icon set is now GENERATED from the installed `lucide-static` package by `tools/gen-icons.mjs`.
-  It used to be typed in by hand and several entries were geometry from memory. To add or change
-  an icon, edit `MAP` in that script and re-run it; do not hand-edit `web/lib/icons.js`.
-  TradingView's own set is proprietary and was not copied.
-- Boot screen with a live counter, stopping at first paint.
-- Themes are colour-only: no theme changes a size or a typeface.
+## Shipped today (canvas lane)
 
-## Open, roughly in the order he asked for it
+Exo cluster recipe cell for cell, FPBS as the reference's heat table, //// time-axis artefact
+fixed, slot layout (candle in left gutter at wide widths), bid|ask delimiter. FRVP quality was
+next in that lane - check git log to see where it landed.
 
-1. **Hover language.** Highlight the TEXT or NUMBER only - no square background plate - on every
-   button, selector and menu item, on every theme. He named the tick stepper `+` / `-` as the
-   example. This is the current "expensive, smooth, clean" thread and the biggest visible win.
-2. **New-tab page.** Clean, round, Hyperdash-weight. Same geometry for every button and selector
-   across all themes; that was stated as a hard, final requirement.
-3. **Draggable alert lines.** Drag to move, TradingView-style. He also called the current alert
-   line "ugly as hell" - restyle it, and the line-less right-pointing triangle style is already
-   spec'd in settings.
-4. **4x4 chart grid.** Drag a tab out into a multi-chart terminal layout, each pane adjustable.
-5. **FRVP quality** - he called it "glitched, really cheap and poor".
-6. **The `////` artefact** near the `08-20` date labels at the bottom of the chart. Not yet
-   reproduced - look at the time-axis label collision logic.
-7. **Gap under the time axis** (he circled it in red). Could not reproduce on a default profile;
-   likely needs his saved theme/state.
-8. **Left toolbar** still renders `VP`, `MRK`, `VA`, `POC` as TEXT labels rather than icons - the
-   icon fallback path. Visible in any screenshot of the rail.
-9. Settings "big clean" pass; email delivery for alerts; period-picker icon; favourite-tools star
-   bottom-left.
-10. ~11 remaining findings from the 31-item audit, mostly medium/low.
+## Open
+
+1. FRVP quality (canvas lane's, if unfinished).
+2. Email delivery for alerts - the dialog says "not built yet" honestly. Needs a mail service
+   decision (accounts? relay?) - a product call for Gustav, not an autonomous build.
+3. The gap-under-time-axis screenshot he circled - never reproduced on a default profile; needs
+   his saved theme/state.
+4. Remaining audit findings from the 31-item ultracode audit (list lost to compaction; re-run
+   the audit if wanted).
+5. Deferred polish: drop-zone preview could show a ghost of the chart; drag a PANE back into a
+   tab strip (reverse direction) is not built.
 
 ## Standing quality bar
 
-Expensive, smooth, clean - Hyperdash-inspired but our own identity. No AI tells: no eyebrow
-labels, no pulse dots, no hand-drawn glyphs, no invented typography. He has said "all buttons and
-selectors and geometry same" and meant it literally.
+Expensive, smooth, clean - Hyperdash-inspired, own identity. No AI tells: no eyebrow labels, no
+pulse dots, no hand-drawn glyphs, no plate-on-hover. Geometry identical across themes; themes
+change colour only. All buttons and selectors same geometry - stated as final.
