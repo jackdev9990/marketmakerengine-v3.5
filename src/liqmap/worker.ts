@@ -17,6 +17,8 @@
 import { fetchLeaderboardAddresses, fetchMarks, fetchPositions } from './hl.js';
 import { aggregateCoin, type LiqMap, type WhalePosition } from './aggregate.js';
 import { archive } from './archive.js';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 
 /** A cached position keeps its COIN: the aggregator is fed one coin at a time, but the cache
  *  holds every coin an account is in and has to group them again each tick. */
@@ -64,6 +66,55 @@ let started = false;
 let lastTickAt = 0;
 let lastError = '';
 let lastArchived = 0;
+
+/* ------------------------------------------------------------- warm boot
+ *
+ * The sweep needs twelve minutes to read three thousand accounts, and this process restarts on
+ * every deploy - which on a busy evening meant the map spent most of its life at 13% and the
+ * status line read "14 accounts tracked" on a product whose point is the other 2,986. So the
+ * position cache goes to disk: ONE rolling snapshot, overwritten in place (tmp + rename, never
+ * half a file), reloaded on boot with the same TTL the live cache enforces. A snapshot cache is
+ * not the per-wallet history the archive deliberately refuses to be - it holds only what the
+ * next tick would rebuild anyway, just without the twelve-minute hole.
+ */
+const CACHE_PATH = 'data/liqmap/positions-cache.json';
+let lastCacheSave = 0;
+
+function saveCache(now: number, force = false): void {
+  if (!force && now - lastCacheSave < 60_000) return;
+  lastCacheSave = now;
+  try {
+    mkdirSync(dirname(CACHE_PATH), { recursive: true });
+    const entries = [...posByAddr.entries()].map(([addr, e]) => [addr, e.at, e.positions]);
+    writeFileSync(CACHE_PATH + '.tmp', JSON.stringify({ addresses, addressesAt, entries }));
+    renameSync(CACHE_PATH + '.tmp', CACHE_PATH);
+  } catch {
+    /* a cache that fails to save is the pre-cache world, not an error worth a tick */
+  }
+}
+
+function loadCache(): void {
+  try {
+    if (!existsSync(CACHE_PATH)) return;
+    const raw = JSON.parse(readFileSync(CACHE_PATH, 'utf8')) as {
+      addresses?: string[]; addressesAt?: number;
+      entries?: Array<[string, number, CachedPosition[]]>;
+    };
+    const now = Date.now();
+    if (Array.isArray(raw.addresses) && raw.addresses.length) {
+      addresses = raw.addresses;
+      addressesAt = Number(raw.addressesAt) || 0;
+    }
+    for (const [addr, at, positions] of raw.entries ?? []) {
+      if (now - at > CFG.positionTtlMs) continue;
+      if (!Array.isArray(positions)) continue;
+      posByAddr.set(addr, { at, positions });
+    }
+  } catch {
+    /* a corrupt cache is one sweep of patience, same as no cache */
+  }
+}
+
 
 /** Run `jobs` with a bounded number in flight, because HL rate-limits per IP. */
 async function pool<T>(items: T[], limit: number, run: (item: T) => Promise<void>): Promise<void> {
@@ -148,12 +199,18 @@ async function tick(): Promise<void> {
   lastArchived = archived;
   lastTickAt = now;
   lastError = '';
+  saveCache(now);
 }
 
 /** Start the poller. Idempotent, and it never lets one bad tick stop the loop. */
 export function startLiqmap(): void {
   if (started) return;
   started = true;
+  loadCache();
+  /* systemd sends TERM on every deploy; the tail of the sweep since the last rolling save is
+     still only in memory, and this is the one moment it can be kept. */
+  process.once('SIGTERM', () => saveCache(Date.now(), true));
+  process.once('SIGINT', () => saveCache(Date.now(), true));
   let inFlight = false;
   const run = async () => {
     if (inFlight) return;      // a slow tick must not stack on the next one
