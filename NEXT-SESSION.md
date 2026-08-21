@@ -82,6 +82,32 @@ wheelMode, seconds timeframes (1s/5s/15s/30s), viewport strip permanent, dom-win
 4. Gap-under-time-axis screenshot (his old red circle) - never reproduced; needs his state.
 5. Hyperdash reference shots live in the scratchpad if styling questions come back.
 
+## 23:0x-00:3x UTC additions (the tool-menu night)
+
+ALL DEPLOYED + probed live. Sectioned flyouts (BRUSHES/ARROWS/SHAPES, FORECASTING/VOLUME-BASED,
+MEASURERS); Highlighter (brush variant, 12px 35% round caps) + Arrow (head in screen space);
+vline/linreg CUT from TOOLS (paint cases remain for old objects); shapes pack #1: circle,
+ellipse, triangle (faint fill + edge-only hits), amarkUp/amarkDown stamps (buy/sell), prange
+standing measurer (band + arrow + pill). Line TEXT: Add text… on hline/hray/trend/arrow via
+drawing-bar > askText; labelPos above/on/below (knockout on 'on'). Rail foot cluster: magnet
+weak/strong (right-click fly; strong=always-snap), keep-drawing pencil-lock, EYE (Tools.setHidden
+- invisible AND untouchable, one engine flag), trash = counting menu (drawings/indicators/both +
+always-remove-locked toggle, REMOVE_LOCKED_KEY). clearAll(opts) spares locked by default. CPL/CPR
+seams DRAG-RESIZE (4px splitter, S.colEdges + window.__colEdges diag, arbiter owns ew-resize).
+Hover singleton: hover-guard.js claims via window.top - one card ever. FRVP: pixel-led rows
+(~7px), 0.15/0.35 alphas, POC row lit. OI: blue/red RESTORED (counter-migration oiPalette2),
+candles<->line auto at barW<4, flats fuse full-slot. Liqmap view = hyperdash wall bars. textBlocked
+hint = 6s whisper. Single tab closes to the view page.
+
+QUEUED NEXT (his screenshots, uncovered): path/polyline/arc/curve/double-curve/rotated-rect;
+long/short position split; date range + date&price measurers; hide flyout variants (indicators/
+positions) + lock flyout (global drawing lock); drawings-sync layout/global; zoom-in rail tool;
+TV-style line dialog tabs (Style/Text/Coordinates/Visibility). HD BACKEND PORT (his "copy the
+whole backend incl. tracker + heatmap ARCHIVE"): we already run liqmap worker+archive+history
+routes; the missing face is a TIME-x-PRICE heat canvas over /api/liqmap/history (coinglass-style)
+- next session's big block. DOM 1000-level REST merge = elias-1c has it. Cell-number font-size
+ask ("need taller") partially open: hint quieted; row-height auto-fit unchanged.
+
 ## 22:0x UTC additions
 
 - COIN-CLICK -> CHART: LIVE. Every coin cell in the wallet inspector's four tabs opens its
