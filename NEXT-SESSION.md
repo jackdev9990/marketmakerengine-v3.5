@@ -49,8 +49,7 @@ wheelMode, seconds timeframes (1s/5s/15s/30s), viewport strip permanent, dom-win
    name (Liq Map / Flows) and give it back on Back.
 0d. PERIOD FAMILIES: all 18 verified end-to-end on prod through the real picker (headless).
    "Range 40 broken" was the POC/empty-cluster fresh-state bug (canvas lane fixed, live).
-   PARKED, real but subtle: '1w' folds epoch-aligned so weekly bars cut on THURSDAY -
-   reference products cut Monday. Needs a span=week alignment on the server fold.
+   (Checked: weekly bars already cut MONDAY - alignOffsetMs 4d handles the Thursday epoch.)
 
 ## Open (older)
 
