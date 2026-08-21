@@ -46,7 +46,9 @@ wheelMode, seconds timeframes (1s/5s/15s/30s), viewport strip permanent, dom-win
    line/candles, mark tag, tf row 5m-1d, wheel time-zoom + price stretch + pan + Reset,
    hover card), side wallet board, click-level drill-in kept. /api/hl/candles proxy (25s
    cache). Data-menu door opens a fresh tab standing on the map. Fresh tabs take the view's
-   name (Liq Map / Flows) and give it back on Back.
+   name (Liq Map / Flows) and give it back on Back; the view PERSISTS with the tab (t.view),
+   so reload restores the map/feed itself - composes with elias-1c's venues() not-applicable
+   chip fix (a symbol-less view tab is not a dead feed).
 0d. PERIOD FAMILIES: all 18 verified end-to-end on prod through the real picker (headless).
    "Range 40 broken" was the POC/empty-cluster fresh-state bug (canvas lane fixed, live).
    (Checked: weekly bars already cut MONDAY - alignOffsetMs 4d handles the Thursday epoch.)
