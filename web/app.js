@@ -1448,6 +1448,7 @@ const PANE_CHIP = { vol: 'Volume', tc: 'Trade Count', dbars: 'DBars', oi: 'OI', 
 const paneChipLabel = (id) => (id === 'fpbs' ? (cfg('fpbs.label') || 'FPBS') : PANE_CHIP[id] || id);
 let paneHits = [];
 let paneDrag = null;
+let colDrag = null; // { side: 'cpl' | 'cpr', x0, w0 } while a profile column edge is carried
 let alertDrag = null; // { id, y0, moved } while an alert line is being carried
 
 /* A gear, drawn rather than typed. The glyph fonts ship it at wildly different weights and some
@@ -2106,6 +2107,12 @@ function draw() {
      not tracking the hand, and zoom landing somewhere other than where you pointed. Published
      here rather than recomputed there, so the two can never drift again. */
   S.plot = { left: cplW, width: barsW };
+  S.colEdges = {
+    cpl: cplW > 0 ? cplW : null,
+    cpr: cprW > 0 ? plotW - cprW : null,
+    plotW,
+  };
+  window.__colEdges = S.colEdges; // diagnostic: cheap, read-only, useful in the field
 
   /* The overlay legend is computed HERE, next to the geometry, and not down in the overlays
      section where it used to live. TPO reads legendH to keep its badge line clear of the first
@@ -4355,11 +4362,34 @@ function startDom() {
     symbol: S.symbol, venue: S.venue, levels,
   }), (ev) => {
     feedAt.book = Date.now();
+    let next;
     try {
-      S.book = JSON.parse(ev.data);
+      next = JSON.parse(ev.data);
     } catch {
       return;
     }
+    /* The book arrives in two cadences: the touch at full rate, the whole ladder once a second,
+       because the far levels are refreshed from REST every thirty seconds and retransmitting them
+       ten times a second is pure waste. A fast frame therefore REPLACES the near rows and keeps
+       the deep tail already held - without this the column would collapse to the near book nine
+       frames out of ten and flicker between two depths. */
+    if (next.full === false && S.book) {
+      const keepTail = (held, fresh, dir) => {
+        if (!held || !held.length) return fresh;
+        const edge = fresh.length ? fresh[fresh.length - 1][0] : null;
+        if (edge == null) return held;
+        const tail = held.filter(([p]) => (dir < 0 ? p < edge : p > edge));
+        return fresh.concat(tail);
+      };
+      next = {
+        ...next,
+        b: keepTail(S.book.b, next.b, -1),
+        a: keepTail(S.book.a, next.a, +1),
+        lo: S.book.lo ?? next.lo,
+        hi: S.book.hi ?? next.hi,
+      };
+    }
+    S.book = next;
     schedule();
   });
 }
@@ -4668,6 +4698,20 @@ cv.addEventListener('pointerdown', (e) => {
   const x = e.clientX - r.left;
   const yInPlot = e.clientY - r.top;
 
+  /* The profile columns resize BY HAND: grab the seam. His spec for the CPR verbatim -
+     "stretch it, and the candles become bigger" - and the CPL earns the same. The seam wins
+     its four pixels; everything else keeps its usual meaning. */
+  if (S.colEdges && yInPlot <= (S.toolGeom ? S.toolGeom.priceH : Infinity)) {
+    for (const side of ['cpl', 'cpr']) {
+      const ex = S.colEdges[side];
+      if (ex != null && Math.abs(x - ex) <= 4) {
+        colDrag = { side, x0: e.clientX, w0: cfg(side === 'cpl' ? 'cpl.width' : 'cprDisplay.width') };
+        cv.setPointerCapture(e.pointerId);
+        return;
+      }
+    }
+  }
+
   /* A liquidation-map BAR answers the click before anything else in the pane: "click the wall,
      see whose it is" is the whole feature, and the bars live at the right edge where a click
      would otherwise start a pan nobody meant. */
@@ -4794,6 +4838,22 @@ cv.addEventListener('pointermove', (e) => {
     samples.push({ x: e.clientX, y: e.clientY, t: performance.now() });
     if (samples.length > 12) samples.shift();   // ninety milliseconds is a handful of frames
   }
+  if (colDrag) {
+    const dx = e.clientX - colDrag.x0;
+    const grow = colDrag.side === 'cpl' ? dx : -dx; // each column grows toward the bars
+    const next = Math.max(40, Math.min(420, Math.round(colDrag.w0 + grow)));
+    setV(S.settings, colDrag.side === 'cpl' ? 'cpl.width' : 'cprDisplay.width', next);
+    schedule();
+    return;
+  }
+  {
+    const rr = rectOf();
+    const hx = e.clientX - rr.left;
+    const hy = e.clientY - rr.top;
+    const nearSeam = S.colEdges && hy <= (S.toolGeom ? S.toolGeom.priceH : Infinity)
+      && ['cpl', 'cpr'].some((side) => S.colEdges[side] != null && Math.abs(hx - S.colEdges[side]) <= 4);
+    S.colSeamHot = nearSeam;
+  }
   if (paneDrag) {
     // dragging the divider DOWN shrinks the pane below it
     const next = Math.max(30, Math.min(300, paneDrag.h - (e.clientY - paneDrag.y)));
@@ -4900,6 +4960,9 @@ cv.addEventListener('pointermove', (e) => {
     schedule();
     if (Tools.active() !== 'cursor') { cv.style.cursor = 'crosshair'; return; }
   }
+  /* The profile-column seam outranks everything a pointer could grab: four pixels wide,
+     unmistakably a splitter. */
+  if (S.colSeamHot) { cv.style.cursor = 'ew-resize'; return; }
   /* A drawing under the pointer says so with the cursor, exactly as every other grabbable does.
      Without this the only way to learn a line was draggable was to drag it. */
   if (Tools.hoveredId && Tools.hoveredId()) { cv.style.cursor = 'move'; return; }
@@ -4967,6 +5030,7 @@ const endDrag = (e) => {
   const wasDragging = !!drag;
   const wasTouch = !!drag?.touch;
   if (paneDrag) saveSettings(S.settings);
+  if (colDrag) { saveSettings(S.settings); colDrag = null; }
 
   /* Hand the gesture's velocity to a glide. Horizontal only: a vertical fling on the price axis
      would keep re-scaling after release, and price is a scale rather than a surface - you place it
