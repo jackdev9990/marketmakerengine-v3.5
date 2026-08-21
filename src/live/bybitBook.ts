@@ -30,7 +30,10 @@ const DEPTHS = [500, 200, 50];
  * continuously, which is most of what makes it read as live. 80ms is 12 frames a second: still a
  * twelfth of the upstream rate, and past the point where the eye reads motion rather than
  * redraws. */
-const EMIT_MS = 200;
+/* 100ms, not 200: the parallel session measured the ladder at 1.3% of wall time, so the CPU
+   headroom is real, and a book that steps ten times a second is most of what "smooth" means
+   on a DOM column. ~20KB/s per viewer, which this box does not feel. */
+const EMIT_MS = 100;
 
 export interface BookLevel {
   price: number;
