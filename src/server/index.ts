@@ -1180,16 +1180,25 @@ const server = createServer((req, res) => {
        * The policy, by what the file is:
        *  - HTML revalidates every time (no-cache + Last-Modified), so a deploy is visible on the
        *    next refresh - but an unchanged page is one 304, not a download.
-       *  - JS and CSS are fresh for three minutes and served stale for an hour while the browser
-       *    revalidates in the background. A refresh inside the window paints from cache
-       *    immediately; a deploy reaches everyone within minutes without cache-busting names.
+       *  - JS and CSS revalidate every time, same as the HTML.
+       *
+       *    They used to be `max-age=180, stale-while-revalidate=3600`, which is a fine policy for
+       *    a finished product and the wrong one here. stale-while-revalidate means a refresh is
+       *    served the CACHED copy immediately and the new one is fetched in the background for
+       *    NEXT time - so for up to an hour after a deploy, refreshing did not pick up the fix,
+       *    however many times it was pressed. That turned "I fixed it, reload" into a lie, and
+       *    cost a full evening of chasing a bug that was already fixed on the server.
+       *
+       *    Revalidating is not the download it sounds like: an unchanged file is a 304 with no
+       *    body, and these are gzipped anyway. Correctness over a saved round trip, until the
+       *    assets carry content hashes in their names and the question stops existing.
        *  - Fonts and images cache for a week. They change by being renamed, if ever. */
       const st = statSync(file);
       const lastMod = st.mtime.toUTCString();
       const ext = extname(file);
       const cache =
         ext === '.html' ? 'no-cache'
-        : ext === '.js' || ext === '.css' ? 'public, max-age=180, stale-while-revalidate=3600'
+        : ext === '.js' || ext === '.css' ? 'no-cache'
         : 'public, max-age=604800';
       if (req.headers['if-modified-since'] === lastMod) {
         res.writeHead(304, { 'cache-control': cache, 'last-modified': lastMod });
