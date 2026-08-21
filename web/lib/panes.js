@@ -259,6 +259,22 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
 
   const inner = { y: pane.y + 16, h: pane.h - 20 };
 
+  /* CARRY-FORWARD. Open interest publishes every few minutes, so on a fine timeframe most bars
+     carry no sample and the pane degraded to scattered dots - candles invisible, line broken.
+     Between samples the last close is carried as a flat reading, which is exactly what "no new
+     figure" means, so the ribbon stays continuous at every zoom. A carried bar has no direction:
+     candle mode draws it as a hairline of the last value in the quiet ink, never the up/down
+     pair. */
+  const series = [];
+  {
+    let prev = null;
+    for (const o of oiBars) {
+      if (o) { series.push(o); prev = o; }
+      else if (prev) series.push({ open: prev.close, high: prev.close, low: prev.close, close: prev.close, carried: true });
+      else series.push(null);
+    }
+  }
+
   /* WHAT THE PANE IS SCALED AGAINST, which is the whole of the "Line type" control.
    *
    * It was passed to this function and never read, so the pane always fitted the visible bars and
@@ -275,11 +291,19 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
   const [lo, hi] = extent(src.flatMap((o) => (o ? [o.high, o.low] : [])));
   const y = (v) => inner.y + inner.h - ((v - lo) / (hi - lo || 1)) * inner.h;
 
-  for (let i = 0; i < oiBars.length; i++) {
-    const o = oiBars[i];
+  for (let i = 0; i < series.length; i++) {
+    const o = series[i];
     if (!o) continue;
     const x = barX(i);
     if (!cfg.candles) continue;
+    if (o.carried) {
+      // the step between readings: a hairline of the last value, directionless
+      ctx.fillStyle = PALETTE.inkFaint;
+      ctx.globalAlpha = 0.8;
+      ctx.fillRect(x - barW / 2 + 1, Math.round(y(o.close)), Math.max(1, barW - 2), 1);
+      ctx.globalAlpha = 1;
+      continue;
+    }
     const up = o.close >= o.open;
     /* Open interest is not buy and sell. Rising OI is new positions being opened, falling OI is
        positions being closed, on either side - so it gets its OWN pair (blue up, red down, as the
@@ -306,11 +330,11 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
      the candles both answer "where is OI"; the histogram answers "which way did it move", which
      is a different question and worth its own mode. */
   if (cfg.histogram) {
-    for (let i = 0; i < oiBars.length; i++) {
-      const o = oiBars[i];
+    for (let i = 0; i < series.length; i++) {
+      const o = series[i];
       if (!o) continue;
       const up = o.close >= o.open;
-      ctx.fillStyle = up ? PALETTE.oiUp : PALETTE.oiDown;
+      ctx.fillStyle = o.carried ? PALETTE.inkFaint : up ? PALETTE.oiUp : PALETTE.oiDown;
       ctx.globalAlpha = 0.75;
       const top = y(o.close);
       ctx.fillRect(barX(i) - barW / 2 + 1, top, Math.max(1, barW - 2), inner.y + inner.h - top);
@@ -320,8 +344,8 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
 
   if (!cfg.candles && !cfg.histogram) {
     const pts = [];
-    for (let i = 0; i < oiBars.length; i++) {
-      if (oiBars[i]) pts.push([barX(i), y(oiBars[i].close)]);
+    for (let i = 0; i < series.length; i++) {
+      if (series[i]) pts.push([barX(i), y(series[i].close)]);
     }
     if (pts.length > 1 && cfg.fillSession !== false) {
       // the fill is what makes an open-interest line read as a level rather than a squiggle
