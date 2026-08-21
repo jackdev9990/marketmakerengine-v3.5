@@ -236,34 +236,45 @@ export function drawDBars(ctx, pane, bars, geom, cfg, series) {
   }
 }
 
-/* ----------------------------------------------------------------- volume */
+/* ----------------------------------------------------- volume / trade count */
 
-/* Per-bar traded volume, the classic strip: bars grow up from the pane floor, coloured by the
- * candle's own direction so the pane and the price agree about which side the volume came in on.
- * Scaled to the visible window's maximum - a session open elsewhere in the archive must not
- * flatten the hour on screen. */
-export function drawVol(ctx, pane, bars, geom, cfg) {
+/* One shape, two datasets: bars grow up from the pane floor, coloured by the candle's own
+ * direction so the pane and the price agree about which side the activity came in on. Scaled to
+ * the visible window's maximum - a session peak elsewhere in the archive must not flatten the
+ * hour on screen. */
+function histPane(ctx, pane, bars, geom, cfg, label, valueOf) {
   const { barX, barW } = geom;
   const last = bars[bars.length - 1];
-  paneFrame(ctx, pane, geom, 'Volume',
-    cfg.showLastValue && last ? (cfg.shortNumbers ? short(last.volume) : full(last.volume, 0)) : '');
+  paneFrame(ctx, pane, geom, label,
+    cfg.showLastValue && last ? (cfg.shortNumbers ? short(valueOf(last)) : full(valueOf(last), 0)) : '');
 
   const inner = { y: pane.y + 16, h: pane.h - 20 };
   let max = 0;
-  for (const b of bars) if ((b.volume || 0) > max) max = b.volume;
+  for (const b of bars) if ((valueOf(b) || 0) > max) max = valueOf(b);
   if (!(max > 0) || inner.h < 4) return;
 
   const floor = Math.round(inner.y + inner.h);
   ctx.globalAlpha = 0.8;
   for (let i = 0; i < bars.length; i++) {
     const b = bars[i];
-    const h = ((b.volume || 0) / max) * inner.h;
+    const h = ((valueOf(b) || 0) / max) * inner.h;
     if (h < 0.5) continue;
     ctx.fillStyle = b.close >= b.open ? PALETTE.buy : PALETTE.sell;
     const rh = Math.max(1, Math.round(h));
     ctx.fillRect(barX(i) - barW / 2 + 1, floor - rh, Math.max(1, barW - 2), rh);
   }
   ctx.globalAlpha = 1;
+}
+
+export function drawVol(ctx, pane, bars, geom, cfg) {
+  histPane(ctx, pane, bars, geom, cfg, 'Volume', (b) => b.volume);
+}
+
+/* The reference splits the count by aggressor side; the warehouse keeps ONE count per bar, so
+ * the bar takes the candle's colour instead - the same rule the volume pane already uses. A
+ * per-side split needs the archive re-aggregated with buy and sell counts kept apart. */
+export function drawTrades(ctx, pane, bars, geom, cfg) {
+  histPane(ctx, pane, bars, geom, cfg, 'Trade Count', (b) => b.trades);
 }
 
 /* ------------------------------------------------------------ open interest */

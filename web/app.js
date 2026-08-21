@@ -16,7 +16,7 @@ import {
   PALETTE, applyPalette, fontStack, short, full, shadeBasis, drawClusters, drawClusterText, drawCandle, drawPoc,
   drawStacks, drawSideProfile, drawVwap, drawLevels, drawTpo, drawVaLines, nakedPocs, drawNakedPocs,
 } from './lib/draw.js';
-import { drawDBars, drawOi, drawNetSide, drawFpbs, drawBigPane, drawVol } from './lib/panes.js';
+import { drawDBars, drawOi, drawNetSide, drawFpbs, drawBigPane, drawVol, drawTrades } from './lib/panes.js';
 import { maSeries, rsiSeries, macdSeries, bollingerSeries, stochSeries, drawRsi, drawMacd, drawStoch } from './lib/oscillators.js';
 import { drawLucide, lucide } from './lib/icons.js';
 import * as Tools from './lib/tools.js';
@@ -406,6 +406,26 @@ try {
   }
 } catch { /* private mode: the default simply stays */ }
 
+/* One-shot migration: market big-trade bubbles become VISIBLE. They shipped with near-black
+ * bodies and a 10px radius cap - "I can't see them" was the whole bug report - so fields still
+ * holding those shipped values move to the Rekt-class look exactly once. Anything the person
+ * changed themselves is left alone, and changing anything back afterwards sticks. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.btRektLook')) {
+    const move = (path, from, to) => {
+      if (v(S.settings, path) === from) setV(S.settings, path, to);
+    };
+    move('btMarket.bodyBuy', '#1a2b24', '#21a179');
+    move('btMarket.bodySell', '#2b1c1b', '#cf4a45');
+    move('btMarket.minRadius', 2, 3);
+    move('btMarket.maxRadius', 10, 22);
+    move('btMarket.hardCap', 15, 30);
+    move('btMarket.hideTextBelowRadius', 15, 12);
+    localStorage.setItem('orderflow.migrated.btRektLook', '1');
+    saveSettings(S.settings);
+  }
+} catch { /* private mode: the defaults simply stay */ }
+
 /* One-shot migration: CPL, CPR and the new Volume pane join the favourites, so their buttons
    exist on installs whose favourite list was saved before these were defaults. A saved list is a
    choice about what existed then, not a veto on what did not; unstarring any of them afterwards
@@ -426,6 +446,21 @@ try {
       localStorage.setItem('orderflow.paneOrder.v1', JSON.stringify(['vol', ...order]));
     }
     localStorage.setItem('orderflow.migrated.favCplCprVol', '1');
+  }
+} catch { /* private mode: the defaults simply stay */ }
+
+/* One-shot migration: Trade Count and Candle Statistics join the favourites - the last two of
+   the reference's left-toolbar plug-ins we were missing. Same rule as above: membership is
+   injected once, removing them afterwards sticks. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.favTcCs')) {
+    const K = 'orderflow.favIndicators.v1';
+    const saved = JSON.parse(localStorage.getItem(K) || 'null');
+    if (Array.isArray(saved)) {
+      for (const id of ['tc', 'cs']) if (!saved.includes(id)) saved.push(id);
+      localStorage.setItem(K, JSON.stringify(saved));
+    }
+    localStorage.setItem('orderflow.migrated.favTcCs', '1');
   }
 } catch { /* private mode: the defaults simply stay */ }
 
@@ -1045,7 +1080,7 @@ function paneHeight() {
 const PANE_ORDER_KEY = 'orderflow.paneOrder.v1';
 /* Volume leads: the reference stacks it directly under price, above OI - which is also where a
    saved order from before it existed is moved once, by the favourites migration. */
-const PANE_IDS = ['vol', 'dbars', 'oi', 'nl', 'ns', 'btPane', 'rsi', 'macd', 'stoch', 'fpbs'];
+const PANE_IDS = ['vol', 'tc', 'dbars', 'oi', 'nl', 'ns', 'btPane', 'rsi', 'macd', 'stoch', 'fpbs'];
 
 function paneOrder() {
   let saved = [];
@@ -1091,6 +1126,7 @@ function layout(H) {
   const haveOi = S.oi.some(Boolean);
   const HEIGHT = {
     vol: () => cfg('vol.height'),
+    tc: () => cfg('tc.height'),
     dbars: () => cfg('dbars.height'),
     oi: () => (haveOi ? cfg('oi.height') : HEADER_ONLY),
     nl: () => (haveOi ? cfg('nl.height') : HEADER_ONLY),
@@ -1104,7 +1140,7 @@ function layout(H) {
       return rows ? cfg('fpbs.rowHeight') * rows + 2 : HEADER_ONLY;
     },
   };
-  const LABEL = { vol: 'Volume', dbars: 'DBars', oi: 'OI', nl: 'NL', ns: 'NS', btPane: 'Big Trades', rsi: 'RSI', macd: 'MACD', stoch: 'Stoch', fpbs: 'FPBS' };
+  const LABEL = { vol: 'Volume', tc: 'Trade Count', dbars: 'DBars', oi: 'OI', nl: 'NL', ns: 'NS', btPane: 'Big Trades', rsi: 'RSI', macd: 'MACD', stoch: 'Stoch', fpbs: 'FPBS' };
   for (const id of paneOrder()) {
     if (cfg(`${id}.show`)) add(id, HEIGHT[id](), LABEL[id]);
   }
@@ -1199,7 +1235,7 @@ function infoNote(msg) {
 const PANE_GROUP = { dbars: 'dbars', oi: 'oi', nl: 'nl', ns: 'ns', fpbs: 'fpbs', btPane: 'btPane', rsi: 'rsi', macd: 'macd', stoch: 'stoch' };
 /* The short name the settings chip wears, per pane. FPBS reads its own settable label - the strip
  * is the one pane people rename ("Stats", "Flow") because it is the one they keep open. */
-const PANE_CHIP = { vol: 'Volume', dbars: 'DBars', oi: 'OI', nl: 'NL', ns: 'NS', btPane: 'Big Trades', rsi: 'RSI', macd: 'MACD', stoch: 'Stoch' };
+const PANE_CHIP = { vol: 'Volume', tc: 'Trade Count', dbars: 'DBars', oi: 'OI', nl: 'NL', ns: 'NS', btPane: 'Big Trades', rsi: 'RSI', macd: 'MACD', stoch: 'Stoch' };
 const paneChipLabel = (id) => (id === 'fpbs' ? (cfg('fpbs.label') || 'FPBS') : PANE_CHIP[id] || id);
 let paneHits = [];
 let paneDrag = null;
@@ -2268,6 +2304,43 @@ function draw() {
   }
   ctx.restore();
 
+  /* ---- candle statistics: volume and delta printed above each candle ----
+     The reference's left-toolbar "CS" plug-in: total volume with the delta under it, delta in
+     the side colours. A bar is skipped as soon as the wider of its two figures no longer fits
+     the bar spacing - a half-printed number reads as damage, an absent one reads as zoom. */
+  if (cfg('cs.show') && (cfg('cs.showVolume') || cfg('cs.showDelta'))) {
+    const fsz = cfg('cs.fontSize') || 10;
+    const shorten = cfg('cs.shortNumbers');
+    const showV = cfg('cs.showVolume');
+    const showD = cfg('cs.showDelta');
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, plotW, L.price.h);
+    ctx.clip();
+    ctx.font = `${fsz}px ${PALETTE.uiNum}`;
+    ctx.textAlign = 'center';
+    for (let k = 0; k < bars.length; k++) {
+      const b = bars[k];
+      const vTxt = showV ? (shorten ? short(b.volume) : full(b.volume, 0)) : '';
+      const dTxt = showD ? (shorten ? short(b.delta) : full(b.delta, 0)) : '';
+      const w = Math.max(vTxt ? ctx.measureText(vTxt).width : 0, dTxt ? ctx.measureText(dTxt).width : 0);
+      if (w > bw - 2) continue;
+      const x = barX(k);
+      let yLine = Math.round(yOf(b.high)) - 4;
+      if (dTxt) {
+        ctx.fillStyle = b.delta >= 0 ? PALETTE.buy : PALETTE.sell;
+        ctx.fillText(dTxt, x, yLine);
+        yLine -= fsz + 2;
+      }
+      if (vTxt) {
+        ctx.fillStyle = cfg('colors.csVolume');
+        ctx.fillText(vTxt, x, yLine);
+      }
+    }
+    ctx.textAlign = 'left';
+    ctx.restore();
+  }
+
   /* ---- TPO, OVER the price ----
    *
    * It used to be painted here-but-earlier, before the clusters and the candles, and a footprint
@@ -2672,6 +2745,10 @@ function draw() {
       drawVol(ctx, pane, bars, pg, {
         showLastValue: cfg('vol.showLastValue'), shortNumbers: cfg('vol.shortNumbers'),
       });
+    } else if (pane.id === 'tc') {
+      drawTrades(ctx, pane, bars, pg, {
+        showLastValue: cfg('tc.showLastValue'), shortNumbers: cfg('tc.shortNumbers'),
+      });
     } else if (pane.id === 'dbars') {
       drawDBars(ctx, pane, bars, pg, {
         mode: cfg('dbars.mode'), showCvdLine: cfg('dbars.showCvdLine'),
@@ -2914,12 +2991,15 @@ function draw() {
         const size = cfg('grid.priceAxisFontSize') || 10;
         ctx.font = `${size}px ${fontStack(cfg('chart.font'))}`;
         const tw = ctx.measureText(label).width + 12;
+        /* Chip and glyphs land on the pixel grid: a fractional left edge softens both vertical
+           sides of the chip, which under a dashed crosshair reads as a rendering fault. */
+        const chipX = Math.round(snapX - tw / 2);
         ctx.fillStyle = PALETTE.panel2;
-        ctx.fillRect(snapX - tw / 2, L.timeY + 1, tw, TIME_H - 2);
+        ctx.fillRect(chipX, L.timeY + 1, Math.round(tw), TIME_H - 2);
         ctx.fillStyle = PALETTE.ink;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(label, snapX, L.timeY + TIME_H / 2);
+        ctx.fillText(label, chipX + Math.round(tw) / 2, L.timeY + TIME_H / 2);
         ctx.textAlign = 'left';
         ctx.textBaseline = 'alphabetic';
       }

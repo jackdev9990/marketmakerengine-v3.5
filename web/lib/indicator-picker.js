@@ -41,6 +41,10 @@ export const CATALOGUE = [
     blurb: 'The streaming tape as a flow beside the forming bar.' },
   { group: 'Order flow', name: 'Time and sales', path: 'tape.show', dialog: 'tape',
     blurb: 'Individual prints, as a list.' },
+  { group: 'Order flow', name: 'Trade count', path: 'tc.show', dialog: 'tc',
+    blurb: 'Number of trades per candle, in its own pane.' },
+  { group: 'Order flow', name: 'Candle statistics', path: 'cs.show', dialog: 'cs',
+    blurb: 'Total volume and delta printed above each candle.' },
 
   { group: 'Profiles', name: 'Volume profile (right)', path: 'profile.show', dialog: 'profile',
     blurb: 'Traded volume by price over the visible range.' },

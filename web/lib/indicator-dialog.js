@@ -154,6 +154,34 @@ export const INDICATORS = {
     ],
   },
 
+  tc: {
+    title: 'Trade Count',
+    tabs: [
+      { id: 'tc', label: 'Trade Count', rows: [
+        { note: 'Number of trades per candle, in its own pane. The bar takes the candle colour: the warehouse keeps one count per bar, so a buy/sell split of the count is not available.' },
+        'tc.show',
+        'tc.showLastValue',
+        'tc.shortNumbers',
+        'tc.height',
+      ] },
+    ],
+  },
+
+  cs: {
+    title: 'Candle Statistics',
+    tabs: [
+      { id: 'cs', label: 'Candle Statistics', rows: [
+        { note: 'Total volume and delta printed above each candle. Figures that no longer fit the bar spacing are skipped rather than clipped.' },
+        'cs.show',
+        'cs.showVolume',
+        'cs.showDelta',
+        'cs.shortNumbers',
+        'cs.fontSize',
+        { path: 'colors.csVolume', label: 'Volume colour' },
+      ] },
+    ],
+  },
+
   oi: {
     title: 'OI - Open Interest',
     tabs: [

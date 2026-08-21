@@ -303,6 +303,31 @@ export function defaults() {
       },
     },
 
+    tc: {
+      title: 'Trade Count',
+      fields: {
+        show: bool('Show trade count', false,
+          'Number of trades per candle. The bar takes the candle colour: the warehouse keeps one '
+          + 'count per bar, so a buy/sell split of the count is not available.'),
+        showLastValue: bool('Show last value', true),
+        shortNumbers: bool('Short numbers', true),
+        height: num('Pane height', 90, 40, 300, 10),
+      },
+    },
+
+    cs: {
+      title: 'Candle statistics',
+      fields: {
+        show: bool('Show candle statistics', false,
+          'Total volume and delta printed above each candle. Figures that no longer fit the bar '
+          + 'spacing are skipped rather than clipped.'),
+        showVolume: bool('Show volume', true),
+        showDelta: bool('Show delta', true),
+        shortNumbers: bool('Short numbers', true),
+        fontSize: num('Font size', 10, 7, 16, 1),
+      },
+    },
+
     oi: {
       title: 'OI (Open interest)',
       fields: {
@@ -578,6 +603,7 @@ export function defaults() {
         btPaneSell: color('Big trades pane, sell', '#e85449'),
         sessionMarker: color('Session marker', '#5a5a61'),
         dayMarker: color('Day marker', '#7a7a82'),
+        csVolume: color('Candle stats volume', '#c9a227'),
       },
     },
 
