@@ -55,7 +55,11 @@
   <span class="tabstrip-nav" id="navStrip"></span>
 </div>
 
-<header class="bar">
+<header class="bar" id="bar">
+  <!-- Overflow arrows, the reference's own affordance: a narrow window compresses the toolbar
+       into an invisible scroll, and an invisible scroll is a hidden toolbar. Sticky at the
+       ends; JS shows each only when there is somewhere to go in that direction. -->
+  <button id="barLeft" class="bar-scroll left" hidden aria-label="scroll toolbar left"><span class="ic" data-ic="chevronLeft" data-size="15"></span></button>
   <!--
     Five groups, left to right, in the order a chart is actually specified: WHAT (instrument),
     WHEN (period and tick), HOW it is drawn (cluster and text), WHAT ELSE is on it (indicators),
@@ -66,15 +70,19 @@
     even stream of controls at identical spacing, which states that everything is equally related
     to everything else - and nothing that has to be read quickly is arranged that way.
   -->
-  <button id="symBtn" class="ctl strong" title="Change symbol">BTCUSD</button>
-  <button id="venueBtn" class="ctl dim" title="Change venue">bybit</button>
-
-  <span class="div"></span>
+  <!-- The value cluster, welded: instrument, time, tick as three adjacent boxes wearing one
+       face - the reference's own left corner. The venue rides inside the instrument box. -->
+  <span class="sym-group">
+    <button id="symBtn" class="ctl strong" title="Change symbol">BTCUSD</button>
+    <button id="venueBtn" class="ctl dim" title="Change venue">bybit</button>
+  </span>
 
   <!-- favourite timeframes inline, TV-style: one click switches; the caret opens the full
        period picker with the non-time bar types -->
-  <span class="tf-quick" id="tfQuick"></span>
-  <button id="tfBtn" class="ctl tf-caret" title="All periods and bar types"><span class="ic" data-ic="chevronDown" data-size="14"></span></button>
+  <span class="tf-group">
+    <span class="tf-quick" id="tfQuick"></span>
+    <button id="tfBtn" class="ctl tf-caret" title="All periods and bar types"><span class="ic" data-ic="chevronDown" data-size="14"></span></button>
+  </span>
 
   <span class="stepper">
     <span class="cap">Tick &times;</span>
@@ -152,6 +160,7 @@
     off the edge. A door that can leave the room is not a door. This group sticks to the right edge
     and the chart controls scroll underneath it.
   -->
+  <button id="barRight" class="bar-scroll right" hidden aria-label="scroll toolbar right"><span class="ic" data-ic="chevronRight" data-size="15"></span></button>
   <span class="bar-end">
     <!-- Window verbs. Settings, appearance, and the menus the shell's bar used to hold - File,
          Data, Help, Workspaces. They act on the panel rather than on the chart. -->

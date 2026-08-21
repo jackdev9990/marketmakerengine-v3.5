@@ -639,6 +639,28 @@ button.sb:hover .sb-chev { border-color: var(--ink); }
 
 /* ---------------------------------------------------------------- toolbar */
 
+/* Overflow arrows: sticky at the scroll container's ends, over a fade so glyphs slide UNDER
+   rather than being guillotined at the edge. Hidden entirely when the bar fits. */
+/* `hidden` must actually hide: the display rule below would otherwise win over the attribute. */
+.bar-scroll[hidden] { display: none; }
+.bar-scroll {
+  position: sticky;
+  z-index: 6;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: var(--h-ctl, 28px);
+  border: 0;
+  background: var(--bg);
+  color: var(--ink-dim);
+  cursor: pointer;
+}
+.bar-scroll:hover { color: var(--ink); }
+.bar-scroll.left { left: 0; box-shadow: 8px 0 8px -4px var(--bg); }
+.bar-scroll.right { right: 0; box-shadow: -8px 0 8px -4px var(--bg); }
+
 .bar {
   display: flex;
   align-items: center;
@@ -834,6 +856,30 @@ button.sb:hover .sb-chev { border-color: var(--ink); }
   color: var(--ink);
 }
 .tfq:active { transform: translateY(1px); }
+
+/* The value cluster: instrument, time and tick are three ADJACENT boxes wearing one face each -
+   the reference's own left corner. Each is ONE face with zones inside, exactly the stepper's
+   recipe, so their children give up their own bodies. */
+.sym-group,
+.tf-group {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  background: linear-gradient(180deg, var(--btn-top), var(--btn-bot));
+  border: 1px solid var(--btn-edge);
+  border-bottom-color: var(--btn-edge-bot);
+  border-radius: var(--r);
+  box-shadow: inset 0 1px 0 var(--btn-hi), 0 1px 1.5px var(--btn-drop);
+  flex: 0 0 auto;
+}
+.sym-group .ctl,
+.tf-group .ctl,
+.tf-group .tfq {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+.sym-group .ctl.strong { background: transparent; }
 
 /* The stepper is ONE face with three zones, not three stacked faces, so its children give up
    their own body and keep only the press. */

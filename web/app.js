@@ -57,6 +57,8 @@ import * as FB from './lib/fallbacks.js';
 import * as Liq from './lib/heatmap.js';
 import * as LiqMap from './lib/liqmap.js';
 import { openLiqmapPanel, openLiqLevel } from './lib/liqmap-panel.js';
+import { openWallet } from './lib/wallet-window.js';
+import { askText } from './lib/ask.js';
 
 /* A thrown error used to leave the chart on "loading" with no explanation, which is the worst
  * possible failure for a tool someone is trying to trust. Surface it where they are already
@@ -5229,6 +5231,12 @@ const api = {
       location.reload();
     } else if (name === 'refreshCatalogue') {
       loadCatalogue().then(() => alert(`${S.pairs.length} pairs available`));
+    } else if (name === 'trackWallet') {
+      /* Any Hyperliquid account, by address - the wallet inspector's front door. The liq-level
+         rows open it on click; this is for the address you brought with you. */
+      askText('Track a wallet', 'Hyperliquid address (0x…)', '').then((addr) => {
+        if (addr) openWallet(addr.trim());
+      });
     } else if (name === 'shortcuts') {
       openShortcuts();
     } else if (name === 'shortcutsText') {
@@ -5833,6 +5841,25 @@ function alertDialog(existing, atPrice) {
 
 if ($('alertBtn')) $('alertBtn').addEventListener('click', () => alertDialog(null));
 if ($('keysBtn')) $('keysBtn').addEventListener('click', () => openShortcuts());
+
+/* Toolbar overflow arrows. The bar scrolls invisibly on a narrow window - which is a hidden
+ * toolbar - so each end grows an arrow exactly while there is somewhere to go that way. */
+{
+  const bar = $('bar');
+  const L = $('barLeft');
+  const R = $('barRight');
+  if (bar && L && R) {
+    const sync = () => {
+      L.hidden = bar.scrollLeft <= 2;
+      R.hidden = bar.scrollLeft >= bar.scrollWidth - bar.clientWidth - 2;
+    };
+    L.addEventListener('click', () => bar.scrollBy({ left: -240, behavior: 'smooth' }));
+    R.addEventListener('click', () => bar.scrollBy({ left: 240, behavior: 'smooth' }));
+    bar.addEventListener('scroll', sync, { passive: true });
+    new ResizeObserver(sync).observe(bar);
+    sync();
+  }
+}
 if ($('undoBtn')) $('undoBtn').addEventListener('click', () => { if (Tools.command('undo')) { chrome(); schedule(); } });
 if ($('redoBtn')) $('redoBtn').addEventListener('click', () => { if (Tools.command('redo')) { chrome(); schedule(); } });
 if ($('snapBtn')) {

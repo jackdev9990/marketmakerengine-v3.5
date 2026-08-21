@@ -159,7 +159,7 @@
 :root[data-appearance='tv'] .ctl.date { width: 100px; }
 
 /* The current period is the accent, and only the current one. */
-:root[data-appearance='tv'] .tf-quick { box-shadow: none; gap: 0; }
+:root[data-appearance='tv'] .tf-quick { box-shadow: none; gap: 0; border: 0; background: transparent; }
 :root[data-appearance='tv'] .tfq { color: var(--ink-dim); font-weight: 400; }
 :root[data-appearance='tv'] .tfq.on {
   color: var(--accent);
@@ -185,16 +185,18 @@
    VERBS (Indicators, Alert, Replay) stay text - framing every word turns a toolbar into a
    calculator; the frame marks the controls that carry a VALUE. */
 :root[data-appearance='tv'] .stepper,
-:root[data-appearance='tv'] .ctl.strong,
-:root[data-appearance='tv'] .tf-quick {
+:root[data-appearance='tv'] .sym-group,
+:root[data-appearance='tv'] .tf-group {
   border: 1px solid var(--line);
   border-radius: var(--r);
   background: transparent;
   height: 26px;
   overflow: hidden;
 }
-:root[data-appearance='tv'] .ctl.strong { padding: 0 11px; }
-:root[data-appearance='tv'] .tf-quick { padding: 0 2px; display: inline-flex; align-items: center; }
+:root[data-appearance='tv'] .sym-group { padding: 0 3px; display: inline-flex; align-items: center; }
+:root[data-appearance='tv'] .tf-group { padding: 0 2px; display: inline-flex; align-items: center; }
+:root[data-appearance='tv'] .sym-group .ctl,
+:root[data-appearance='tv'] .tf-group .ctl { border: 0; background: transparent; }
 :root[data-appearance='tv'] .stepper .ctl,
 :root[data-appearance='tv'] .stepper .val {
   border: 0;
