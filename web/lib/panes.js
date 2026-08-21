@@ -80,7 +80,9 @@ export function paneFrame(ctx, pane, geom, label, rightText) {
   ctx.font = `${labelPx}px ${PALETTE.ui}`;
   ctx.textAlign = 'left';
   ctx.fillStyle = PALETTE.inkDim;
-  const LABEL_X = 21; // clears the gear drawn by the pane chrome
+  /* Start where the pane chrome's CHIP ends, not where the gear ends - the chip carries the
+     pane's name at variable width ("OI" vs "Trade Count"), and 21 cleared only the gear. */
+  const LABEL_X = (geom && geom.chipW && geom.chipW[pane.id]) ? Math.round(geom.chipW[pane.id]) + 6 : 21;
   /* On a phone the bar area is ~200px and a label like "DBars: CVD, Line: Visible range, filled"
      ran straight under the close button. The label yields first to its own width, then the
      right-hand text goes entirely: a truncated name beats a name with buttons printed on it. */
@@ -89,7 +91,8 @@ export function paneFrame(ctx, pane, geom, label, rightText) {
   ctx.fillText(shown, LABEL_X, baseY);
   let end = LABEL_X + textW(ctx, shown) + 10;
   if (rightText) {
-    ctx.font = `${labelPx}px ${PALETTE.mono}`;
+    /* The house numerals - Consolas via PALETTE.mono is the one face banned from this chrome. */
+    ctx.font = `600 ${labelPx}px ${PALETTE.uiNum || PALETTE.ui}`;
     const rt = fitText(ctx, rightText, limit - end - 4);
     if (rt) {
       ctx.fillStyle = PALETTE.ink;
@@ -290,7 +293,7 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
   const oiSource =
     `${cfg.source === 'binance-um' ? 'Binance USD-M' : cfg.source === 'binance-cm' ? 'Binance COIN-M'
       : cfg.source}${cfg.sourceSymbol ? ' ' + cfg.sourceSymbol : ''}`;
-  const headerEnd = paneFrame(ctx, pane, geom, `Open Interest  ${oiSource}`,
+  const headerEnd = paneFrame(ctx, pane, geom, oiSource,
     lastOi ? short(lastOi.close) : '');
 
   if (!oiBars || !oiBars.some(Boolean)) {
@@ -344,8 +347,10 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
     if (o.carried) {
       // the step between readings: a hairline of the last value, directionless
       ctx.fillStyle = PALETTE.inkFaint;
-      ctx.globalAlpha = 0.8;
-      ctx.fillRect(x - barW / 2 + 1, Math.round(y(o.close)), Math.max(1, barW - 2), 1);
+      ctx.globalAlpha = 0.55;
+      /* full slot width: consecutive carried bars fuse into one continuous hairline instead of
+         the dash-per-bar that read as "weird dots" between real prints */
+      ctx.fillRect(x - barW / 2, Math.round(y(o.close)), Math.max(1, barW), 1);
       ctx.globalAlpha = 1;
       continue;
     }
@@ -363,11 +368,9 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
       ctx.lineTo(Math.round(x) + 0.5, y(o.low));
       ctx.stroke();
       const top = Math.min(y(o.open), y(o.close));
-      const h = Math.max(1, Math.abs(y(o.close) - y(o.open)));
+      const h = Math.max(2, Math.abs(y(o.close) - y(o.open)));
       ctx.fillStyle = col;
-      ctx.globalAlpha = 0.7;
-      ctx.fillRect(x - barW / 2 + 1.5, top, barW - 3, h);
-      ctx.globalAlpha = 1;
+      ctx.fillRect(x - barW / 2 + 1.5, top, Math.max(1, barW - 3), h);
     }
   }
 

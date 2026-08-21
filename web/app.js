@@ -422,6 +422,17 @@ try {
   }
 } catch { /* private mode: the default simply stays */ }
 
+/* One-shot migration: OI candles join the price palette. Only installs still holding the old
+   shipped blue/red move; a colour picked on purpose stays. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.oiPalette')) {
+    if (v(S.settings, 'colors.oiUp') === '#3f7fd4') setV(S.settings, 'colors.oiUp', '#26a69a');
+    if (v(S.settings, 'colors.oiDown') === '#d8483c') setV(S.settings, 'colors.oiDown', '#ef5350');
+    localStorage.setItem('orderflow.migrated.oiPalette', '1');
+    saveSettings(S.settings);
+  }
+} catch { /* private mode: the default simply stays */ }
+
 /* One-shot migration: the watermark turns ON. It shipped default-off; the two-line symbol-over-
    venue mark is part of reading like the reference, so an install still holding the old default
    moves once. Turning it off afterwards sticks. */
@@ -3044,6 +3055,15 @@ function draw() {
   /* labelFont travels with the per-frame geometry every pane renderer already receives, which is
      how the "Indicator label font size" setting reaches the only place that draws that label. */
   const pg = { plotW: barsW, barX, barW: bw, labelFont: cfg('chart.indicatorLabelFontSize') };
+  /* The chip's right edge, per pane, measured with the chip's own font - so paneFrame can start
+     its title where the chip actually ends instead of where the gear alone ends. 21px cleared
+     the gear and not the label, which is how "OI" printed over "Open Interest". */
+  {
+    ctx.font = `600 ${cfg('chart.indicatorLabelFontSize') || 11}px ${PALETTE.uiNum || PALETTE.ui}`;
+    const m = {};
+    for (const pane of L.list) m[pane.id] = 2 + 22 + ctx.measureText(paneChipLabel(pane.id)).width + 8;
+    pg.chipW = m;
+  }
 
   /* Delta divergence: computed once per frame, drawn twice - the tint on the DBars pane and the
      swing marks over the candles. Both doors belong to the DBars indicator, as in the reference. */

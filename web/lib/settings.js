@@ -662,8 +662,11 @@ export function defaults() {
         vwap: color('VWAP', '#7f93ad'),
         cvd: color('CVD line', '#c99a3c'),
         oi: color('Open interest', '#5b8299'),
-        oiUp: color('OI Color Up', '#3f7fd4'),
-        oiDown: color('OI Color Down', '#d8483c'),
+        /* The price chart's own pair. OI wore blue-up for a while on direction-purity grounds
+           and the owner's verdict was that it reads as noise - the reference OI candle charts
+           use the standard pair, and familiarity IS readability on a pane 90px tall. */
+        oiUp: color('OI Color Up', '#26a69a'),
+        oiDown: color('OI Color Down', '#ef5350'),
         rektLong: color('Rekt long', '#c2382f'),
         rektShort: color('Rekt short', '#21924f'),
         btPaneBuy: color('Big trades pane, buy', '#35c46f'),
