@@ -411,7 +411,7 @@ try {
  * holding those shipped values move to the Rekt-class look exactly once. Anything the person
  * changed themselves is left alone, and changing anything back afterwards sticks. */
 try {
-  if (!localStorage.getItem('orderflow.migrated.btRektLook')) {
+  if (!localStorage.getItem('orderflow.migrated.btRektLook2')) {
     const move = (path, from, to) => {
       if (v(S.settings, path) === from) setV(S.settings, path, to);
     };
@@ -421,7 +421,11 @@ try {
     move('btMarket.maxRadius', 10, 22);
     move('btMarket.hardCap', 15, 30);
     move('btMarket.hideTextBelowRadius', 15, 12);
-    localStorage.setItem('orderflow.migrated.btRektLook', '1');
+    /* Round two of the same decree ("exactly the same as rekt"): the sphere look and the solid
+       75% disc stop being the DEFAULT and become choices. Only shipped values move. */
+    move('btLimit.look3d', true, false);
+    move('btLive.look3d', true, false);
+    localStorage.setItem('orderflow.migrated.btRektLook2', '1');
     saveSettings(S.settings);
   }
 } catch { /* private mode: the defaults simply stay */ }

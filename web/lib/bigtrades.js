@@ -12,7 +12,7 @@
  * currently on screen, which is what keeps a quiet hour readable and a violent one honest.
  */
 
-import { PALETTE, short, markerPath } from './draw.js';
+import { PALETTE, short, full, markerPath } from './draw.js';
 import { withAlpha } from './tpo-render.js';
 
 /** Radius from notional. Area-proportional, clamped between the min radius and the hard cap. */
@@ -67,6 +67,7 @@ export function drawBigTrades(ctx, trades, geom, cfg) {
   else visible.sort((a, b) => a.t - b.t);
 
   const placed = [];
+  const drawnLabels = [];
   ctx.textAlign = 'center';
 
   for (const t of visible) {
@@ -100,7 +101,10 @@ export function drawBigTrades(ctx, trades, geom, cfg) {
           ctx.fillStyle = withAlpha(base, 0.75);
         }
       } else {
-        ctx.fillStyle = withAlpha(base, 0.75);
+        /* The Rekt recipe: the body is a WASH at the configured opacity, and the solid outline
+           below carries the shape. A solid 75% disc was a different species of marker from the
+           liquidation bubbles beside it, and the owner asked for one template, correctly. */
+        ctx.fillStyle = withAlpha(base, (cfg.fillOpacity ?? 28) / 100);
       }
       shapePath(ctx, cfg.shape, x, y, r);
       ctx.fill();
@@ -123,11 +127,27 @@ export function drawBigTrades(ctx, trades, geom, cfg) {
     }
 
     if (cfg.showText && r >= cfg.hideTextBelowRadius) {
-      const size = Math.max(7, Math.min(cfg.textMaxSize, r));
-      ctx.font = `${size}px ${cfg.font || PALETTE.mono}`;
-      ctx.fillStyle = buy ? cfg.textBuy : cfg.textSell;
-      const label = t.n && t.n > 1 ? `${short(t.usd)}·${t.n}` : short(t.usd);
-      ctx.fillText(label, x, y + size * 0.35);
+      /* The label is Rekt's, verbatim: size over price, 10px, right-aligned in a box to the
+         LEFT of the bubble, and never on top of a neighbour's label. Centring text inside the
+         circle hid it the moment a print was small, and small is what most prints are. */
+      if (!drawnLabels.some((b) => Math.abs(b.x - x) < 60 && Math.abs(b.y - y) < 24)) {
+        drawnLabels.push({ x, y });
+        const sizeText = cfg.shortNumbers ? short(t.usd) : full(t.usd, 0);
+        const priceText = full(t.p, t.p >= 1000 ? 0 : 2);
+        const fs = 10;
+        ctx.font = `${fs}px ${cfg.font || PALETTE.mono}`;
+        ctx.textAlign = 'right';
+        const w = Math.max(ctx.measureText(sizeText).width, ctx.measureText(priceText).width);
+        const bx = x - r - 4;
+        if (cfg.boxBehindText) {
+          ctx.fillStyle = cfg.backgroundColor;
+          ctx.fillRect(bx - w - 4, y - fs - 2, w + 8, fs * 2 + 4);
+        }
+        ctx.fillStyle = buy ? cfg.textBuy : cfg.textSell;
+        ctx.fillText(sizeText, bx, y - 1);
+        ctx.fillText(priceText, bx, y + fs - 1);
+        ctx.textAlign = 'center';
+      }
     }
   }
   ctx.textAlign = 'left';
@@ -223,6 +243,10 @@ export function buildBigTradeConfig(cfg, group, font) {
     filterBelow: g('filterBelow'),
     filterAbove: g('filterAbove'),
     look3d: g('look3d'),
+    fillOpacity: has('fillOpacity') ? g('fillOpacity') : 28,
+    shortNumbers: has('shortNumbers') ? g('shortNumbers') : true,
+    boxBehindText: has('boxBehindText') ? g('boxBehindText') : true,
+    backgroundColor: has('backgroundColor') ? g('backgroundColor') : '#111111',
     body: g('body'), bodyBuy: g('bodyBuy'), bodySell: g('bodySell'),
     border: g('border'), borderBuy: g('borderBuy'), borderSell: g('borderSell'), borderWidth: g('borderWidth'),
     line: has('line') ? g('line') : false,
