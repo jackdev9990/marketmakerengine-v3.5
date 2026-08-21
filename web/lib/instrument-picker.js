@@ -92,43 +92,42 @@ export function openInstrumentPicker(pairs, current, handlers) {
     const root = el('div', 'ip-root');
 
     /* ---------------- left: search + venues ---------------- */
-    const side = el('div', 'ip-side');
-    const search = el('input', 'search ip-search');
-    search.placeholder = 'Search…';
+    /* The reference's search dialog, not the desktop terminal's: the search is the headline
+       across the whole width, the venues are one row of pills beneath it, and the left column
+       is gone - a permanent sidebar to switch between twelve names was furniture, and the
+       owner called it that. */
+    const wrap = el('div', 'im-searchwrap ip-searchwrap');
+    wrap.appendChild(lucide('search', 16));
+    const search = el('input', 'search im-search');
+    search.placeholder = 'Search';
     search.value = query;
     search.addEventListener('input', () => {
       query = search.value;
       repaintList();
     });
-    side.appendChild(search);
+    wrap.appendChild(search);
 
-    const vlist = el('div', 'ip-venues');
-    /* A designed star with a word beside it, not a lone text glyph. A bare '★' as a full-width
-       row is exactly the kind of furniture that reads as generated. */
-    const star = el('button', 'ip-venue ip-fav' + (favOnly ? ' on' : ''));
+    const vrow = el('div', 'ip-pills');
+    const star = el('button', 'ip-pill ip-fav' + (favOnly ? ' on' : ''));
     star.appendChild(lucide('star', 13));
-    star.appendChild(el('span', null, 'Favourites'));
     star.title = 'Favourites only';
     star.addEventListener('click', () => {
       favOnly = !favOnly;
       paint();
     });
-    vlist.appendChild(star);
-
+    vrow.appendChild(star);
     for (const v of VENUES) {
-      const b = el('button', 'ip-venue' + (v.id === venueId ? ' on' : '') + (v.have ? '' : ' soon'));
-      b.appendChild(el('span', null, v.label));
-      // an honest marker beats a venue that looks selectable and then shows an empty column
-      if (!v.have) b.appendChild(el('em', 'ip-soon', 'no feed'));
+      const b = el('button', 'ip-pill' + (v.id === venueId ? ' on' : '') + (v.have ? '' : ' soon'));
+      b.textContent = v.label;
+      // honest, but quiet: a venue with no feed is dimmed and says so on hover, not in a badge
+      if (!v.have) b.title = 'No feed yet';
       b.addEventListener('click', () => {
         venueId = v.id;
         paint();
       });
-      vlist.appendChild(b);
+      vrow.appendChild(b);
     }
-    side.appendChild(vlist);
 
-    /* ---------------- right: class tabs + columns ---------------- */
     const main = el('div', 'ip-main');
     const tabs = el('div', 'ip-tabs');
     for (const c of CLASSES) {
@@ -205,10 +204,19 @@ export function openInstrumentPicker(pairs, current, handlers) {
           row.appendChild(fav);
 
           row.appendChild(el('span', 'ip-sym', r.v.symbol));
-          /* Three states, and they mean different things to the hand: on disk opens instantly,
-           * fetch downloads first, live only can never be charted historically. */
-          const meta = r.v.local ? 'on disk' : r.v.hasArchive ? 'fetch' : 'live only';
-          row.appendChild(el('span', `ip-meta ip-${r.v.local ? 'local' : r.v.hasArchive ? 'fetch' : 'none'}`, meta));
+          /* The states stay - they mean different things to the hand - but the words go. An
+             instant instrument says NOTHING, which is what instant looks like; one that needs a
+             download shows the glyph for it; live-only dims and says why on hover. "on disk" was
+             storage jargon in a trading product, and it read as exactly that. */
+          if (!r.v.local && r.v.hasArchive) {
+            const dl = el('span', 'ip-dl');
+            dl.appendChild(lucide('download', 13));
+            dl.title = 'Historical data downloads on first open';
+            row.appendChild(dl);
+          } else if (!r.v.local && !r.v.hasArchive) {
+            row.classList.add('ip-liveonly');
+            row.title = 'Live only - no historical archive exists';
+          }
 
           row.addEventListener('click', () => {
             if (r.v.local) {
@@ -225,7 +233,7 @@ export function openInstrumentPicker(pairs, current, handlers) {
     }
 
     repaintList();
-    root.append(side, main);
+    root.append(wrap, vrow, main);
     openWindow({ id: WIN_ID, title: 'Select Instrument', body: root, w: 880, h: 520 });
     search.focus();
   };

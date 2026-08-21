@@ -680,50 +680,42 @@ kbd {
 
 /* ---------------------------------------------------- select instrument */
 
-.ip-root { display: flex; height: 100%; min-height: 0; }
+/* The reference's search-dialog grammar: headline search, one row of venue pills, flat list.
+   The permanent left sidebar - twelve names in a column - is gone; the owner called it what it
+   was. */
+.ip-root { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 
-.ip-side {
-  flex: 0 0 210px;
+.ip-searchwrap { margin: 12px 14px 8px; }
+
+.ip-pills {
   display: flex;
-  flex-direction: column;
-  min-height: 0;
-  background: var(--bg);
-  border-right: 1px solid var(--line);
+  gap: 6px;
+  padding: 0 14px 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex: 0 0 auto;
 }
-.ip-search { margin: 10px 11px; }
-.ip-venues { flex: 1 1 auto; overflow-y: auto; padding: 0 6px 10px; }
-
-.ip-venue {
-  display: flex;
+.ip-pills::-webkit-scrollbar { display: none; }
+.ip-pill {
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  width: 100%;
-  height: 28px;
-  padding: 0 10px;
-  border: 0;
-  border-left: 2px solid transparent;
-  border-radius: var(--r);
+  gap: 6px;
+  height: 26px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
   background: transparent;
   color: var(--ink-dim);
-  font: var(--t-md) var(--ui);
-  text-align: left;
+  font: var(--t-sm) var(--ui);
+  white-space: nowrap;
   cursor: pointer;
+  flex: 0 0 auto;
 }
-.ip-venue:hover { color: var(--ink); }
-.ip-venue.on { background: var(--sel); border-left-color: var(--focus); color: var(--ink); }
-.ip-venue svg { flex: 0 0 auto; }
-.ip-fav { color: var(--ink-faint); }
+.ip-pill:hover { color: var(--ink); }
+.ip-pill.on { background: var(--sel); border-color: var(--line-2); color: var(--ink); }
+.ip-pill.soon { color: var(--ink-faint); }
 .ip-fav.on { color: #d0a05a; }
 .ip-fav.on svg { fill: currentColor; }
-
-/* A venue with no ingest says so rather than looking selectable and then showing nothing. */
-.ip-soon {
-  margin-left: auto;
-  color: var(--ink-faint);
-  font-size: var(--t-xs);
-  font-style: normal;
-}
-.ip-venue.soon { color: var(--ink-faint); }
 
 .ip-main { flex: 1 1 auto; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 
@@ -790,16 +782,14 @@ kbd {
 .ip-star.on { color: #d0a05a; }
 .ip-star.on svg { fill: currentColor; }
 .ip-sym { flex: 1 1 auto; color: var(--ink-dim); font-size: var(--t-sm); font-family: var(--mono); }
-.ip-meta { color: var(--ink-faint); font-size: var(--t-xs); font-family: var(--mono); }
-.ip-local { color: var(--buy); }
-.ip-fetch { color: var(--ink-dim); }
-.ip-none { color: var(--ink-faint); }
+/* Row states, wordlessly: fetchable rows carry the download glyph, live-only rows dim. */
+.ip-dl { color: var(--ink-faint); display: inline-flex; }
+.ip-row:hover .ip-dl { color: var(--ink-dim); }
+.ip-liveonly { opacity: .45; }
 
 @media (max-width: 640px) {
   .ip-root { flex-direction: column; }
-  .ip-side { flex: 0 0 auto; border-right: 0; border-bottom: 1px solid var(--line); }
-  .ip-venues { display: flex; gap: 4px; overflow-x: auto; padding: 0 8px 8px; }
-  .ip-venue { width: auto; flex: 0 0 auto; }
+  /* the pill row already scrolls horizontally; nothing extra to restage on a phone */
   .ip-cols { flex-direction: column; }
   /* Stacked, a column must be as tall as its rows and no taller. With the desktop flex-grow
      left on, two groups shared the window height between them - one symbol at the top, the
@@ -1218,6 +1208,12 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
 .im-star:hover { color: var(--ink-dim); }
 .im-star.on { color: #d0a05a; }
 .im-star.on svg { fill: currentColor; }
+
+/* ------------------------------------------------------- ask: text / confirm / notice */
+.ask-root { padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+.ask-label { color: var(--ink-dim); font-size: var(--t-md); }
+.ask-input { width: 100%; height: 30px; }
+.ask-msg { color: var(--ink); font-size: var(--t-md); line-height: 1.5; }
 
 /* ------------------------------------------------------------ alert dialog
 

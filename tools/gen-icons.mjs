@@ -34,7 +34,7 @@ const MAP = {
   sync: 'refresh', magnet: 'magnet', camera: 'camera', play: 'player-play', pause: 'player-pause',
   skipBack: 'player-skip-back', skipForward: 'player-skip-forward', check: 'check', star: 'star',
   /* new-tab tiles */
-  candles: 'chart-candle', globe: 'world', tpoCol: 'chart-histogram',
+  candles: 'chart-candle', globe: 'world', tpoCol: 'chart-histogram', download: 'download',
   dom: 'layout-rows',
 };
 
