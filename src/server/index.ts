@@ -41,6 +41,17 @@ import { subscribeBook, coinFromSymbol } from '../venues/hyperliquid.js';
 /* One id per process: see /api/version. Every deploy restarts the service, so a change in
    this value is the signal that the build underneath a long-lived tab has moved on. */
 const BOOT_ID = randomUUID();
+
+/* The build stamp deploy.sh writes next to the tree: "<short-hash> <iso-time>". A dev checkout
+   has no build.txt and honestly says so. Read once - it cannot change under a running process,
+   because writing it is what the restart is FOR. */
+const BUILD = (() => {
+  try {
+    const [hash, at] = readFileSync('build.txt', 'utf8').trim().split(/\s+/);
+    if (hash) return { hash, at: at ?? null };
+  } catch { /* dev tree */ }
+  return { hash: 'dev', at: null };
+})();
 import type { FootprintBar } from '../types.js';
 
 const PORT = Number(process.env.PORT ?? 8080);
@@ -265,7 +276,7 @@ const server = createServer((req, res) => {
        rather than a version string - the box runs from a tar, not a git checkout, so a commit
        hash is not available here, and a restart is the event that matters anyway. */
     if (url.pathname === '/api/version') {
-      return void json(200, { boot: BOOT_ID });
+      return void json(200, { boot: BOOT_ID, build: BUILD.hash, builtAt: BUILD.at });
     }
 
     /* The wallet inspector: one Hyperliquid account in full. Ten-second cache per address keeps

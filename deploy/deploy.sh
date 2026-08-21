@@ -36,6 +36,8 @@ fi
 T=/tmp/lc.$$.tar
 RT=/root/lc.$$.tar
 STAMP=$(date +%F-%H%M)   # computed here: inside the remote single-quoted block it would go literal
+HASH=$(git rev-parse --short HEAD)
+BUILT=$(date -u +%FT%TZ)
 
 echo "==> packing $(git rev-parse --short HEAD)"
 git archive --format=tar HEAD > "$T"
@@ -49,6 +51,7 @@ ssh -i "$KEY" "$HOST" "flock -w 300 /root/lc.deploy.lock bash -e -c '
   tar -cf /root/lc-backup-'$STAMP'-$$.tar web src package.json
   tar -xf '$RT'
   rm -f '$RT'
+  echo '$HASH $BUILT' > build.txt   # the statusbar chip reads this via /api/version
   npm install --no-audit --no-fund 2>&1 | tail -2   # FULL install - see rule 2 above
   systemctl restart liquiditycharts
   sleep 6

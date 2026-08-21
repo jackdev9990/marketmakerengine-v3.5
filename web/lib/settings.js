@@ -597,7 +597,12 @@ export function defaults() {
         show: bool('Show Rekt', false,
           'Live only - Bybit publishes no liquidation archive, so the history is whatever this ' +
           'server has recorded since it started.'),
-        mapToLastPrice: bool('Map Rekt to factual last price', true),
+        mapToLastPrice: bool('Keep Rekt inside the candle range', true,
+          'A forced close is reported at the price the position closed at, which can sit outside '
+          + 'the traded range - the venue triggers within a percentage of the stated liquidation '
+          + 'price. On, a print outside its candle is pulled to the nearest edge; prints inside '
+          + 'keep their exact price either way. Off draws every print exactly where the venue '
+          + 'reported it, which is what the reference does.'),
         shape: pick('Marker shape', 'Circle', ['Circle', 'Square', 'Diamond', 'Triangle'],
           'Triangle points the way the position was forced: down for longs being liquidated, up '
           + 'for shorts. The others carry the side in colour alone.'),
@@ -695,6 +700,8 @@ export function defaults() {
       title: 'Grid, cursor, scale',
       fields: {
         showXGrid: bool('Show X grid', true),
+        style: pick('Grid style', 'Dotted', ['Dotted', 'Solid'],
+          'Dotted is the reference look: reads as a line at distance, as quiet texture up close.'),
         showYGrid: bool('Show Y grid', true),
         showCrosshair: bool('Show crosshair', true),
         snapCrosshair: bool('Snap crosshair', true),

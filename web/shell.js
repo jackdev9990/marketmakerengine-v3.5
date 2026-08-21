@@ -391,11 +391,28 @@ addEventListener('message', (e) => {
 {
   let bootSeen = null;
   let pill = null;
+  const chip = document.getElementById('sbBuild');
+  const ago = (iso) => {
+    const m = Math.round((Date.now() - Date.parse(iso)) / 60_000);
+    if (!Number.isFinite(m)) return '';
+    if (m < 60) return `${m} min ago`;
+    if (m < 48 * 60) return `${Math.round(m / 60)} h ago`;
+    return `${Math.round(m / 1440)} days ago`;
+  };
   const check = async () => {
     try {
       const r = await fetch('/api/version');
       if (!r.ok) return;
-      const { boot } = await r.json();
+      const { boot, build, builtAt } = await r.json();
+      /* The corner stamp, the reference exchanges' own grammar: the short id visible, the
+         deploy time on hover. It doubles as the human face of the update beacon. */
+      if (chip && build) {
+        chip.hidden = false;
+        chip.textContent = build;
+        chip.title = builtAt
+          ? `UI deployed ${new Date(builtAt).toUTCString().replace(':00 GMT', ' UTC')} (${ago(builtAt)})`
+          : 'Development build';
+      }
       if (!boot) return;
       if (bootSeen == null) { bootSeen = boot; return; }
       if (boot !== bootSeen && !pill) {
