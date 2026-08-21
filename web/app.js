@@ -2648,26 +2648,43 @@ function draw() {
   ctx.moveTo(0, L.timeY + 0.5);
   ctx.lineTo(W, L.timeY + 0.5);
   ctx.stroke();
+  /* Honesty marks first, as POSITIONS: a gap in the data is drawn, not hidden by index-based
+   * layout. But the marks live in the same band as the date labels, and on a gap-riddled day
+   * every seam stacked another slash pair into the text - the "////" through the date. So the
+   * seams are coalesced (two within a few pixels are one break, not two), each mark gets a
+   * knockout of the ground behind it, and a label that would collide with a mark is skipped -
+   * the neighbouring ticks still date the axis, and a break you can read beats a date you
+   * cannot. */
+  const tfGapMs = tfMinutes() * 60_000 * 1.5;
+  const gapXs = [];
+  for (let i = 1; i < bars.length; i++) {
+    if (bars[i].timeStart - bars[i - 1].timeStart <= tfGapMs) continue;
+    const gx = Math.round(i * bw) + 0.5;
+    if (gx > barsW) continue;
+    if (gapXs.length && gx - gapXs[gapXs.length - 1] < 9) continue;
+    gapXs.push(gx);
+  }
+
   ctx.fillStyle = PALETTE.inkFaint;
   ctx.font = `${cfg('grid.timeAxisFontSize')}px ${fontStack(cfg('chart.font'))}`;
   ctx.textAlign = 'center';
   for (const t of tt) {
     const x = t.index * bw + bw / 2;
     if (x < 20 || x > barsW - 16) continue;
-    ctx.fillText(formatTick(t.ts, t.step, tz()), x, L.timeY + 14);
+    const label = formatTick(t.ts, t.step, tz());
+    const half = ctx.measureText(label).width / 2;
+    if (gapXs.some((gx) => Math.abs(gx - x) < half + 9)) continue;
+    ctx.fillText(label, x, L.timeY + 14);
   }
   ctx.textAlign = 'left';
   ctx.fillStyle = PALETTE.inkFaint;
   ctx.fillText('UTC', plotW + 7, L.timeY + 14);
 
-  // honesty marks: a gap in the data is drawn, not hidden by index-based layout
-  const tfGapMs = tfMinutes() * 60_000 * 1.5;
   ctx.strokeStyle = PALETTE.inkDim;
   ctx.lineWidth = 1;
-  for (let i = 1; i < bars.length; i++) {
-    if (bars[i].timeStart - bars[i - 1].timeStart <= tfGapMs) continue;
-    const gx = Math.round(i * bw) + 0.5;
-    if (gx > barsW) continue;
+  for (const gx of gapXs) {
+    ctx.fillStyle = PALETTE.bg;
+    ctx.fillRect(gx - 5, L.timeY + 2, 12, 14);
     ctx.globalAlpha = 0.8;
     ctx.beginPath();
     ctx.moveTo(gx - 3, L.timeY + 4);

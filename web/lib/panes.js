@@ -2,7 +2,7 @@
  * statistics strip. Each is a self-contained draw over a { y, h } band so panes can be reordered,
  * resized, collapsed or hidden without touching the others. */
 
-import { PALETTE, short, full, PANE_FONT } from './draw.js';
+import { PALETTE, short, full, PANE_FONT, inkFor } from './draw.js';
 
 /* The statistics strip keeps the COMPACT size while the rest of the pane chrome grows.
  *
@@ -599,6 +599,34 @@ function drawNetText(ctx, cfg, bars, flows, net, oiBars, barX, inner, isLong) {
   ctx.textAlign = 'left';
 }
 
+/* The FPBS cell grammar, 1:1 with the owner's running Exocharts (photographed, not remembered):
+ *
+ *  - VOLUME (and the other unsigned magnitudes) grade from near-white to BLUE - blue is the
+ *    reference's volume colour, and it is what keeps the strip readable next to a green/red
+ *    delta row: two rows answering different questions do not wear the same hue.
+ *  - DELTA and CVD grade from near-white to the buy/sell pair by sign.
+ *  - Both are OPAQUE: the ramp carries the weight, exactly like the cluster cells above, and the
+ *    ink flips per cell (dark on pale, white on saturated) through the same inkFor().
+ *  - DELTA MAX / DELTA MIN print as BARE coloured figures on the dark ground, weight carried by
+ *    the glyph's own alpha - the reference's fade-text grading, which is how his strip draws
+ *    exactly these two rows.
+ *  - TIME and POC are reference figures, not magnitudes: quiet ink, no heat.
+ */
+const FPBS_VOL_HIGH = '#3452d8';
+const FPBS_LOW = '#f2f3f5';
+const mixHex = (a, b, t) => {
+  if (a[0] !== '#' || b[0] !== '#') return b; // a non-hex palette entry: the high colour stands
+  const pa = parseInt(a.slice(1), 16);
+  const pb = parseInt(b.slice(1), 16);
+  const ch = (sa, sb) => Math.round(sa + (sb - sa) * t);
+  const r = ch((pa >> 16) & 255, (pb >> 16) & 255);
+  const g = ch((pa >> 8) & 255, (pb >> 8) & 255);
+  const bl = ch(pa & 255, pb & 255);
+  return `rgb(${r}, ${g}, ${bl})`;
+};
+const BARE_TEXT_ROWS = new Set(['Delta Max', 'Delta Min']);
+const NO_HEAT_ROWS = new Set(['Time', 'POC']);
+
 const ROW_GETTERS = {
   Volume: (b) => b.volume,
   Delta: (b) => b.delta,
@@ -710,10 +738,10 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
       const flush = () => {
         if (px < 0 || best == null) return;
         const q2 = steps > 1 ? Math.round(clamp01(Math.abs(best) / mx) * stop * (steps - 1)) / (steps - 1) : clamp01(Math.abs(best) / mx);
-        /* Nothing legible fits at this zoom, so the fill is the only signal there is and it
-           keeps more of its weight than the wide path above. */
-        ctx.globalAlpha = 0.08 + 0.5 * q2;
-        ctx.fillStyle = signed ? (best >= 0 ? PALETTE.buy : PALETTE.sell) : PALETTE.inkDim;
+        /* Nothing legible fits at this zoom, so the fill is the only signal there is: the same
+           white-to-colour ramp the wide cells use, opaque, one pixel per column. */
+        const high = signed ? (best >= 0 ? PALETTE.buy : PALETTE.sell) : FPBS_VOL_HIGH;
+        ctx.fillStyle = mixHex(FPBS_LOW, high, 0.12 + 0.88 * q2);
         ctx.fillRect(px, y + 1, 1, rowH - 2);
       };
       for (let i = 0; i < bars.length; i++) {
@@ -748,23 +776,29 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
          plot, and its cell was landing in the gutter on top of the row legend - which reads as a
          phantom extra column with different numbers in it. */
       if (x >= plotW) continue;
-      const raw = name === 'Time' ? 0.25 : Math.abs(v) / mx;
+      const raw = Math.abs(v) / mx;
       const q = steps > 1 ? Math.round(clamp01(raw) * stop * (steps - 1)) / (steps - 1) : clamp01(raw);
-      /* The cell is a TINT and the number carries the sign.
-       *
-       * At 0.1-0.8 alpha this strip was three rows of saturated red and green across the full
-       * width of the window - the loudest object on screen, under a chart whose own candles are
-       * the thing worth looking at. Two signals were being spent on one fact: the fill said
-       * "negative" in red, and the number beside it already had a minus in front of it.
-       *
-       * So the fill drops to a tint that still ranks magnitude at a glance, and the sign moves
-       * onto the glyphs, where a table normally puts it. Same two facts, a quarter of the ink. */
-      /* Inset by a pixel on every side so the grid rule underneath survives the fill. A tint that
-         runs to the cell boundary erases the boundary, and then it is swatches again. */
-      ctx.globalAlpha = 0.05 + 0.25 * q;
-      ctx.fillStyle = signed ? (v >= 0 ? PALETTE.buy : PALETTE.sell) : PALETTE.inkDim;
-      ctx.fillRect(Math.round(x) + 1, Math.round(y) + 1, Math.max(1, Math.round(barW) - 2), Math.round(rowH) - 2);
-      ctx.globalAlpha = 1;
+      /* The heat table, as the reference draws it: an OPAQUE cell running near-white to the
+       * row's own colour - blue for the magnitudes, buy/sell for the signed rows - with the ink
+       * flipped per cell. The extremes row prints as bare graded figures instead, and the
+       * reference rows (Time, POC) carry no heat at all: they are labels, not readings.
+       * Inset by a pixel on every side so the grid rule underneath survives the fill. */
+      let cellFill = null;
+      let textInk = PALETTE.inkDim;
+      if (BARE_TEXT_ROWS.has(name)) {
+        ctx.globalAlpha = 0.5 + 0.5 * q;
+        textInk = v >= 0 ? PALETTE.buyHi : PALETTE.sellHi;
+      } else if (NO_HEAT_ROWS.has(name)) {
+        textInk = PALETTE.inkDim;
+      } else {
+        const high = signed ? (v >= 0 ? PALETTE.buy : PALETTE.sell) : FPBS_VOL_HIGH;
+        cellFill = mixHex(FPBS_LOW, high, 0.06 + 0.94 * q);
+        textInk = inkFor({ color: cellFill, alpha: 1 });
+      }
+      if (cellFill) {
+        ctx.fillStyle = cellFill;
+        ctx.fillRect(Math.round(x) + 1, Math.round(y) + 1, Math.max(1, Math.round(barW) - 2), Math.round(rowH) - 2);
+      }
 
       /* MEASURE the number rather than guessing at a bar width.
        *
@@ -808,12 +842,13 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
         show = compact(v);
       }
       if (ctx.measureText(show).width <= room) {
-        /* Signed rows colour the figure; unsigned ones (volume, trades, POC) stay neutral,
-           because colouring a quantity that cannot be negative states nothing. */
-        ctx.fillStyle = signed ? (v >= 0 ? PALETTE.buyHi : PALETTE.sellHi) : PALETTE.ink;
+        /* The figure wears whatever the cell decided above: contrast ink on a heat fill, the
+           graded side colour on a bare row, quiet ink on a reference row. */
+        ctx.fillStyle = textInk;
         ctx.textAlign = 'center';
         ctx.fillText(show, barX(i), y + rowH / 2 + 3);
       }
+      ctx.globalAlpha = 1;
     }
 
     /* The row's NAME, in the interface face - these are words, and the cells beside them are the
