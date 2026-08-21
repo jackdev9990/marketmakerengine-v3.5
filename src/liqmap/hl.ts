@@ -125,6 +125,43 @@ export async function fetchPositions(address: string, dexes: string[] = []): Pro
 
 /* ---------------------------------------------------------------- wallet inspector */
 
+/* Spot assets travel as "@109" - a universe index, not a name. The wallet windows print coins
+ * for humans, so the index resolves through spotMeta to the pair it means (WOW/USDC), cached
+ * for an hour because listings change on listing days, not on ticks. Misses pass through:
+ * a raw "@109" is still truthful when the meta has not answered yet. */
+let spotNames: Map<string, string> | null = null;
+let spotNamesAt = 0;
+async function spotName(coin: string): Promise<string> {
+  if (!coin.startsWith('@')) return coin;
+  const now = Date.now();
+  if (!spotNames || now - spotNamesAt > 3_600_000) {
+    spotNamesAt = now; // set BEFORE the fetch so a failing meta is retried hourly, not per row
+    try {
+      const res = await hlFetch(INFO_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'spotMeta' }),
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (res) {
+        const meta = (await res.json()) as {
+          tokens?: Array<{ index: number; name: string }>;
+          universe?: Array<{ index: number; name: string; tokens: [number, number] }>;
+        };
+        const tok = new Map((meta.tokens ?? []).map((t) => [t.index, t.name]));
+        const m = new Map<string, string>();
+        for (const u of meta.universe ?? []) {
+          const base = tok.get(u.tokens?.[0]);
+          const quote = tok.get(u.tokens?.[1]);
+          if (base && quote) m.set(`@${u.index}`, `${base}/${quote}`);
+        }
+        spotNames = m;
+      }
+    } catch { /* keep whatever map we had */ }
+  }
+  return spotNames?.get(coin) ?? coin;
+}
+
 export interface AccountFill {
   coin: string;
   px: number;
@@ -153,7 +190,7 @@ export async function fetchFills(address: string, limit = 60): Promise<AccountFi
     closedPnl?: string; dir?: string;
   }>;
   if (!Array.isArray(raw)) return [];
-  return raw.slice(0, limit).map((f) => ({
+  const out = raw.slice(0, limit).map((f) => ({
     coin: String(f.coin ?? ''),
     px: Number(f.px),
     sz: Number(f.sz),
@@ -162,6 +199,8 @@ export async function fetchFills(address: string, limit = 60): Promise<AccountFi
     closedPnl: Number(f.closedPnl ?? 0),
     dir: String(f.dir ?? ''),
   })).filter((f) => f.coin && Number.isFinite(f.px));
+  for (const f of out) f.coin = await spotName(f.coin);
+  return out;
 }
 
 export interface AccountPosition {
@@ -349,7 +388,7 @@ export async function fetchOpenOrders(address: string): Promise<OpenOrder[] | nu
   if (!res) return null;
   const rows = (await res.json()) as Array<Record<string, unknown>>;
   if (!Array.isArray(rows)) return null;
-  return rows.map((r) => ({
+  const out = rows.map((r) => ({
     coin: String(r.coin ?? ''),
     side: r.side === 'B' ? 'buy' as const : 'sell' as const,
     px: Number(r.limitPx),
@@ -360,4 +399,6 @@ export async function fetchOpenOrders(address: string): Promise<OpenOrder[] | nu
     trigger: r.triggerCondition && r.triggerCondition !== 'N/A' ? String(r.triggerCondition) : '',
     time: Number(r.timestamp) || 0,
   })).sort((a, b) => b.time - a.time);
+  for (const o of out) o.coin = await spotName(o.coin);
+  return out;
 }
