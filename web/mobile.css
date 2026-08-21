@@ -394,3 +394,11 @@
   body.panel .tabs { border-top: 0; border-bottom: 1px solid var(--line); }
   .tab { border-radius: 8px 8px 0 0; }
 }
+
+/* The Liquidation Map view on a phone: the canvas IS the product; the wallet board and the
+   pill row would each cost a third of the height, so the board folds away and the search
+   stays. The drill-in still names every wallet - one tap deeper. */
+@media (max-width: 640px) {
+  .lv-side { display: none; }
+  .lv-pills { max-width: 50%; }
+}

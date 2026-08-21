@@ -236,6 +236,21 @@ export function renderLiqmap(host, handlers = {}) {
     }
   };
   inp.addEventListener('input', () => paintPills(inp.value));
+  /* Enter commits the first match - a search you can only click out of is half a control. */
+  inp.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    const q = inp.value.trim().toUpperCase();
+    const hit = st.coins.find((c) => c === q) || st.coins.find((c) => c.includes(q));
+    if (!hit) return;
+    st.coin = hit;
+    st.view = null;
+    st.priceZoom = 1;
+    st.priceOff = 0;
+    inp.value = '';
+    loadMap();
+    loadCandles();
+    paintPills('');
+  });
 
   const paintSide = () => {
     side.innerHTML = '';
