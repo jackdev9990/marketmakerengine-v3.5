@@ -2,7 +2,7 @@
  * statistics strip. Each is a self-contained draw over a { y, h } band so panes can be reordered,
  * resized, collapsed or hidden without touching the others. */
 
-import { PALETTE, short, full, PANE_FONT, inkFor } from './draw.js';
+import { PALETTE, short, full, PANE_FONT, inkFor, textW } from './draw.js';
 
 /* The statistics strip keeps the COMPACT size while the rest of the pane chrome grows.
  *
@@ -27,15 +27,17 @@ const COARSE_UI = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coa
 export const paneChromeLeft = (geom) =>
   (geom.barsW ?? geom.plotW) - (COARSE_UI ? 1 * 26 : 3 * 17) - 14;
 
-/* Shorten a string until it fits `max` pixels in the current font, with an ellipsis. */
+/* Shorten a string until it fits `max` pixels in the current font, with an ellipsis. Widths come
+ * from the shared measure cache: this runs per pane per frame, and the binary trim asks for the
+ * same prefixes every time. */
 function fitText(ctx, text, max) {
   if (max <= 0) return '';
-  if (ctx.measureText(text).width <= max) return text;
+  if (textW(ctx, text) <= max) return text;
   let lo = 0;
   let hi = text.length;
   while (lo < hi) {
     const mid = (lo + hi + 1) >> 1;
-    if (ctx.measureText(text.slice(0, mid) + '…').width <= max) lo = mid;
+    if (textW(ctx, text.slice(0, mid) + '…') <= max) lo = mid;
     else hi = mid - 1;
   }
   return lo > 0 ? text.slice(0, lo) + '…' : '';
@@ -85,14 +87,14 @@ export function paneFrame(ctx, pane, geom, label, rightText) {
   const room = limit - LABEL_X - 6;
   const shown = fitText(ctx, label, room);
   ctx.fillText(shown, LABEL_X, baseY);
-  let end = LABEL_X + ctx.measureText(shown).width + 10;
+  let end = LABEL_X + textW(ctx, shown) + 10;
   if (rightText) {
     ctx.font = `${labelPx}px ${PALETTE.mono}`;
     const rt = fitText(ctx, rightText, limit - end - 4);
     if (rt) {
       ctx.fillStyle = PALETTE.ink;
       ctx.fillText(rt, end, baseY);
-      end += ctx.measureText(rt).width + 10;
+      end += textW(ctx, rt) + 10;
     }
   }
   return end;
@@ -862,10 +864,10 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
          drop a digit of precision earlier, which is the right trade against fabricated numbers. */
       const room = barW - 3;
       let show = txt;
-      if (ctx.measureText(show).width > room && name !== 'Time' && name !== 'POC') {
+      if (textW(ctx, show) > room && name !== 'Time' && name !== 'POC') {
         show = compact(v);
       }
-      if (ctx.measureText(show).width <= room) {
+      if (textW(ctx, show) <= room) {
         /* The figure wears whatever the cell decided above: contrast ink on a heat fill, the
            graded side colour on a bare row, quiet ink on a reference row. */
         ctx.fillStyle = textInk;

@@ -806,6 +806,15 @@ async function loadBars(extraDaysBack = 0) {
     const cellFloor = wantsText
       ? Math.max(cfg('appearance.minCellPx'), cfg('chart.minClusterHeightForText'), 12)
       : cfg('appearance.minCellPx');
+
+    /* The SAME readable-tick guard the toolbar picker runs at enable time, at fit time: an
+     * install that LOADS with a cluster mode stored - which after the first session is every
+     * install - never passed the enable-time check, so a wide-range day still opened as a stripe
+     * wall with amber advice. This runs only on autofit loads, never per render or scale, which
+     * is the line the killed auto-raise crossed; and only ever RAISES. */
+    if (wantsText && readableTickRung()) {
+      return; // setTickMult inside the guard has already kicked off the replacement load
+    }
     S.vp.count = autoFitClusters(
       S.bars, priceH, cfg('chart.tickSize'), cellFloor,
       /* 26 rather than 22: the statistics strip prints values like "1.2M", which needs about
@@ -5062,6 +5071,38 @@ function setTickMult(mult) {
   return Math.round(t / exchangeTick());
 }
 
+/* The readable-tick guard, shared by cluster-enable and the autofit load path.
+ *
+ * A footprint needs rows tall enough to print into, and on a wide-range day the current tick can
+ * hand a candle hundreds of hair-thin rows that no zoom can save - the chart then honestly
+ * prints "raise Tick", but a first paint that is a stripe wall plus advice is not what anyone
+ * chose. The reference's answer is a coarser tick per tab (the owner's run x8 to x250), so this
+ * picks the smallest ladder rung that brings the MEDIAN bar under a readable row count. Median,
+ * not mean: a seam candle over a data gap spans thousands and dragged the mean into one-cell
+ * bars. Only ever RAISES; a tick that already reads stays exactly where it is.
+ *
+ * Returns true when it bumped - setTickMult reloads and autofits on its own, so the caller's
+ * load is superseded and should simply stop. */
+function readableTickRung() {
+  const ranges = S.bars.slice(-60)
+    .map((b) => b.high - b.low)
+    .filter((r) => Number.isFinite(r) && r > 0)
+    .sort((a, b) => a - b);
+  const range = ranges.length ? ranges[Math.floor(ranges.length / 2)] : 0;
+  const MAX_ROWS = 45;
+  if (!(range > 0) || range / cfg('chart.tickSize') <= MAX_ROWS) return false;
+  const ladder = tickMults();
+  const need = (range / MAX_ROWS) / exchangeTick();
+  let i = ladder.findIndex((m) => m >= need);
+  if (i < 0) i = ladder.length - 1;
+  /* A sparse ladder can overshoot into near-empty bars; step back until a typical bar keeps
+     enough rows to still be a footprint. */
+  while (i > 0 && range / (ladder[i] * exchangeTick()) < 10) i--;
+  if (ladder[i] <= tickMult()) return false;
+  setTickMult(ladder[i]);
+  return true;
+}
+
 const bumpTick = (d) => {
   const ladder = tickMults();
   const cur = tickMult();
@@ -5232,37 +5273,9 @@ function pickerMenu(btn, path, settingsGroup, settingsLabel) {
        * rows over the readable floor - it was simply never asked at the moment the question
        * arises. Asked now, so choosing a footprint SHOWS you one. */
       if (wasVoid && value !== 'Void') {
-        /* A footprint needs rows tall enough to print into, and on a wide-range day the current
-         * tick can hand a candle hundreds of hair-thin rows that no zoom can save - the chart
-         * then honestly prints "raise Tick", but a mode whose first paint is a wall of stripes
-         * plus advice is not a mode anyone chose. The reference's answer is a coarser tick per
-         * tab, so choosing a footprint picks one: the smallest rung on the tick ladder that
-         * brings the average bar under a readable row count. A tick that already reads stays
-         * exactly where it is. */
-        let bumped = false;
-        /* MEDIAN bar range, not mean: a seam candle over a data gap spans thousands of dollars
-           and one of them dragged the mean into picking a tick so coarse that a bar was a single
-           giant cell. The median does not listen to liars. */
-        const ranges = S.bars.slice(-60)
-          .map((b) => b.high - b.low)
-          .filter((r) => Number.isFinite(r) && r > 0)
-          .sort((a, b) => a - b);
-        const range = ranges.length ? ranges[Math.floor(ranges.length / 2)] : 0;
-        const MAX_ROWS = 45;
-        if (range > 0 && range / cfg('chart.tickSize') > MAX_ROWS) {
-          const ladder = tickMults();
-          const need = (range / MAX_ROWS) / exchangeTick();
-          let i = ladder.findIndex((m) => m >= need);
-          if (i < 0) i = ladder.length - 1;
-          /* A sparse ladder can overshoot into near-empty bars; step back until a typical bar
-             keeps enough rows to still be a footprint. */
-          while (i > 0 && range / (ladder[i] * exchangeTick()) < 10) i--;
-          if (ladder[i] > tickMult()) {
-            setTickMult(ladder[i]);   // autofits and reloads on its own
-            bumped = true;
-          }
-        }
-        if (!bumped) {
+        /* A footprint needs rows tall enough to print into - the shared guard picks a readable
+         * tick if the current one cannot deliver, and reloads on its own when it does. */
+        if (!readableTickRung()) {
           S.autofit = true;
           loadBars();
         }

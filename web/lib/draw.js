@@ -351,6 +351,21 @@ export function inkFor(ground) {
   return lum > 0.52 ? DARK_INK : '#ffffff';
 }
 
+/* Measured text widths, cached per font+string. The strip and the cluster grid re-measure the
+ * same few hundred short digit strings every frame, and measureText was the top self-time in the
+ * pan profile - the answer is a constant for a given font, so ask once. */
+const measureCache = new Map();
+export function textW(ctx, txt) {
+  const key = ctx.font + '|' + txt;
+  let v = measureCache.get(key);
+  if (v === undefined) {
+    v = ctx.measureText(txt).width;
+    if (measureCache.size > 8000) measureCache.clear();
+    measureCache.set(key, v);
+  }
+  return v;
+}
+
 const washCache = new Map();
 export function washed(hex, amount = 0.72) {
   const key = hex + amount;
@@ -560,35 +575,23 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
   const { x, w, yOf, tick, cellH } = geom;
   if (cellH < (cfg.minClusterHeightForText ?? 7)) return;
 
-  const size = Math.min(cfg.clusterMaxFontSize ?? 11, Math.max(6, Math.floor(cellH * 0.74)));
-  ctx.font = `${size}px ${fontStack(cfg.font)}`;
-
-  /* Fit is MEASURED, not guessed.
-   *
-   * This used to require 54px of bar for the two-number modes and 36px otherwise - numbers picked
-   * for an 11px font and never revisited. They are wrong in both directions: too strict for short
-   * values like "12", too loose for long ones like "1.24M". Worse, combined with the fast-mode
-   * threshold they meant cluster text almost never appeared at ordinary zoom, which reads as empty
-   * cells rather than as a deliberate density limit.
-   *
-   * Measuring a representative string at the current font answers the actual question - do these
-   * digits fit in this cell - at any font size, in any mode. */
   const twoSided = cfg.textMode === 'Bid-Ask' || cfg.textMode === 'Imbalance';
 
-  /* The guard is for HOPELESS widths, not for the worst case.
-   *
-   * It used to measure "888.8k" - six characters, the widest label this ever produces - and give
-   * up if the bar was narrower. But the per-cell fitter below already compacts: 1.07M becomes
-   * 1.1M, 35,412 becomes 35k, and "42" was never six characters to begin with. So the guard was
-   * rejecting, before trying, every cell whose value WOULD have fitted.
-   *
-   * On a desktop that cost the occasional short number. On a phone, where a bar is around
-   * twenty-seven pixels and the guard demanded forty-three, it hid every number on the chart -
-   * and the numbers are the whole reason to draw a footprint instead of a candle. Three
-   * characters is the floor at which no useful value can be shown; below that, skip. Above it,
-   * let the fitter decide per cell, which is what it is for. */
-  const sample = twoSided ? '888 888' : '888';
-  if (w < ctx.measureText(sample).width + 6) return;
+  /* The font follows the ROW and the COLUMN, not the row alone - Sierra documents exactly this
+   * ("Automatic with Minimum/Maximum Limits... varies font based on bar spacing"), and it is why
+   * the reference shows tiny legible digits several zoom levels before ours showed anything: as
+   * the bars narrow, the digits shrink to fit, down to a floor, and only BELOW the floor do they
+   * hide. Height cap: rows must hold their glyphs. Width cap: a half-column carries about four
+   * and a half glyphs ('888k'), a full cell about five and a half. */
+  const gutterEst = cfg.noCenterGutter ? 3 : slimBodyW(w) / 2 + 3;
+  const widthBudget = twoSided ? (w / 2 - gutterEst - 3) / (4.5 * 0.62) : (w - 6) / (5.5 * 0.62);
+  const size = Math.round(Math.min(
+    cfg.clusterMaxFontSize ?? 11,
+    Math.max(6, Math.floor(cellH * 0.74)),
+    widthBudget,
+  ));
+  if (size < 6) return; // below six pixels a digit is a smudge, not a number
+  ctx.font = `${size}px ${fontStack(cfg.font)}`;
   ctx.textBaseline = 'middle';
   ctx.globalAlpha = 0.95;
   // a number that does not fit its half-cell bleeds into the neighbour bar and turns the whole
@@ -983,12 +986,15 @@ export function drawPoc(ctx, bar, geom, cfg) {
     ctx.globalAlpha = 1;
   }
   if (cfg.pocBorder) {
+    /* On the pixel grid, exactly. A stroke at fractional coordinates antialiases into a soft
+       two-pixel smear, and the reference's POC box is the crispest single line on its pane -
+       thin and clean is the entire mark. */
     ctx.strokeStyle = PALETTE.poc;
-    ctx.globalAlpha = 0.9;
     ctx.lineWidth = cfg.pocBorderWidth || 1;
     const ww = cfg.pocBorderFullSpan ? w : w * 0.6;
-    ctx.strokeRect(x + 0.5, yTop + 0.5, ww - 1, h - 1);
-    ctx.globalAlpha = 1;
+    const bx = Math.round(x) + 0.5;
+    const by = Math.round(yTop) + 0.5;
+    ctx.strokeRect(bx, by, Math.max(1, Math.round(ww) - 1), Math.max(1, Math.round(h) - 1));
   }
 }
 
