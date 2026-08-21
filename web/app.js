@@ -500,6 +500,18 @@ try {
   }
 } catch { /* private mode: the default simply stays */ }
 
+/* One-shot migration: the toolbar's mode buttons became icons, so the info row must state the
+ * modes in words - installs still holding the old shipped false move to true once. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.clusterInfo')) {
+    if (v(S.settings, 'chart.showTopInfoClusterType') === false) {
+      setV(S.settings, 'chart.showTopInfoClusterType', true);
+    }
+    localStorage.setItem('orderflow.migrated.clusterInfo', '1');
+    saveSettings(S.settings);
+  }
+} catch { /* private mode: the default simply stays */ }
+
 /* One-shot migration: the tPOC ray shipped at width 4, which painted a red band across the chart
  * and was read as a bug by the first person who turned TPO on. Anyone still holding that old
  * default moves to the new one exactly once; a hand-picked width stays. */
@@ -3381,8 +3393,12 @@ function chrome() {
     `1 row = ${mult} x ${exchangeTick()} = ${rowUsd} ${quoteUnit()}` +
     (clamped ? `\nclamped: the finest grid stored for this symbol is ${finest}` : '');
   $('tickVal').classList.toggle('clamped', clamped);
-  $('clusterBtn').textContent = cfg('chart.clusterMode');
-  $('textBtn').textContent = cfg('chart.textMode');
+  /* Icon buttons carry the CURRENT mode on the tooltip; the info row states it in the legend,
+     which is where the reference prints it (CL: / TXT:). Setting textContent here would erase
+     the icons, the same way the timeframe caret was once erased. */
+  $('clusterBtn').title = `Cluster type - ${cfg('chart.clusterMode')}`;
+  if ($('candleBtn')) $('candleBtn').title = `Candle type - ${cfg('chart.candleMode')}`;
+  $('textBtn').title = `Cluster text - ${cfg('chart.textMode')}`;
   $('dateInput').value = S.date || '';
   const set = S.catalogue.find((c) => c.symbol === S.symbol && c.venue === S.venue);
   const di = $('dateInput');
@@ -5100,6 +5116,62 @@ const CLUSTER_GROUPS = [
   ['Bid-Ask Profile', 'Delta-Ladder Cluster', 'Delta-Ladder Profile'],
 ];
 
+/* A cluster mode's natural text - the reference's own pairing, used by the toolbar picker when
+ * text is None and by the menu's "Sync text with cluster type" entry. */
+const NATURAL_TEXT = {
+  'Volume Profile': 'Volume',
+  'Delta Profile': 'Delta',
+  'Volume Cluster': 'Volume',
+  'Delta Cluster': 'Delta',
+  'Bid-Ask Profile': 'Bid-Ask',
+  'Delta-Ladder Cluster': 'Bid-Ask',
+  'Delta-Ladder Profile': 'Bid-Ask',
+  'Boxed Cluster': 'Volume',
+};
+
+/* His CANDLE TYPE menu, photographed: Exo's display names for OUR modes, in Exo's groups. The
+ * four full-width Bar styles do not exist here yet - shown disabled with the reason, as every
+ * absent control is. */
+const CANDLE_MENU = [
+  [['Void', 'None'], ['Color', 'Color Candle'], ['Mono', 'Mono Candle'], ['Flat', 'Flat Candle'],
+    ['Flat Border', 'Bordered Candle'], ['Box Color', 'Color Box'], ['Box Mono', 'Mono Box'],
+    ['Exo Candle', 'Exo Candle']],
+  [['Side OHLC', 'OHCL'], ['Side HL', 'HL'], ['Side OC', 'OC']],
+  [['Bid-Ask Center', 'Embed']],
+];
+const CANDLE_UNBUILT = ['Bar', 'Bar Mono', 'Bar Side', 'Bar Side Mono'];
+
+function candleMenuEntries(field) {
+  const out = [{ head: 'CANDLE TYPE' }];
+  CANDLE_MENU.forEach((group, i) => {
+    if (i) out.push({ sep: true });
+    for (const [label, value] of group) {
+      if (!field.options.includes(value)) continue;
+      out.push({ label, action: `set:${value}`, checked: field.value === value });
+    }
+  });
+  out.push({ sep: true });
+  for (const label of CANDLE_UNBUILT) {
+    out.push({ label, disabled: 'Full-width bar styles are not built yet' });
+  }
+  return out;
+}
+
+function textMenuEntries(field) {
+  return [
+    { head: 'TEXT TYPE' },
+    { label: 'None', action: 'set:None', checked: field.value === 'None' },
+    { label: 'Sync text with cluster type', action: 'syncText' },
+    { label: 'OI Based', sub: true, disabled: 'Needs open interest at cluster granularity; the free feed is 5-minute totals' },
+    { sep: true },
+    { label: 'Volume', action: 'set:Volume', checked: field.value === 'Volume' },
+    { label: 'Delta', action: 'set:Delta', checked: field.value === 'Delta' },
+    { label: 'Bid-Ask', action: 'set:Bid-Ask', checked: field.value === 'Bid-Ask' },
+    { sep: true },
+    { label: 'Imbalance', action: 'set:Imbalance', checked: field.value === 'Imbalance' },
+  ];
+}
+
 function clusterMenuEntries(field) {
   const out = [{ head: 'CLUSTER TYPE' }];
   CLUSTER_GROUPS.forEach((group, i) => {
@@ -5130,12 +5202,22 @@ function clusterMenuEntries(field) {
 function pickerMenu(btn, path, settingsGroup, settingsLabel) {
   const r = btn.getBoundingClientRect();
   const field = (() => { const [g, k] = path.split('.'); return S.settings[g].fields[k]; })();
-  const entries = path === 'chart.clusterMode'
-    ? clusterMenuEntries(field)
-    : field.options.map((o) => ({ label: o, action: `set:${o}`, checked: field.value === o }));
+  const entries = path === 'chart.clusterMode' ? clusterMenuEntries(field)
+    : path === 'chart.candleMode' ? candleMenuEntries(field)
+      : path === 'chart.textMode' ? textMenuEntries(field)
+        : field.options.map((o) => ({ label: o, action: `set:${o}`, checked: field.value === o }));
   entries.push({ sep: true }, { label: settingsLabel, action: 'settings', tone: 'act' });
   showMenuAt({ x: r.left, y: r.bottom + 4 }, entries, (action) => {
     if (action === 'settings') return openSettingsDialog(settingsGroup, api);
+    if (action === 'syncText') {
+      const natural = NATURAL_TEXT[cfg('chart.clusterMode')];
+      if (natural) {
+        setV(S.settings, 'chart.textMode', natural);
+        saveSettings(S.settings);
+        api.apply();
+      }
+      return;
+    }
     if (action && action.startsWith('set:')) {
       const value = action.slice(4);
       const wasVoid = path === 'chart.clusterMode' && cfg('chart.clusterMode') === 'Void';
@@ -5191,16 +5273,7 @@ function pickerMenu(btn, path, settingsGroup, settingsLabel) {
        * someone has actually chosen is never overridden, and turning clusters off leaves the text
        * setting alone. */
       if (path === 'chart.clusterMode' && value !== 'Void' && cfg('chart.textMode') === 'None') {
-        const natural = {
-          'Volume Profile': 'Volume',
-          'Delta Profile': 'Delta',
-          'Volume Cluster': 'Volume',
-          'Delta Cluster': 'Delta',
-          'Bid-Ask Profile': 'Bid-Ask',
-          'Delta-Ladder Cluster': 'Bid-Ask',
-          'Delta-Ladder Profile': 'Bid-Ask',
-          'Boxed Cluster': 'Volume',
-        }[value];
+        const natural = NATURAL_TEXT[value];
         if (natural) {
           setV(S.settings, 'chart.textMode', natural);
           saveSettings(S.settings);
@@ -5211,8 +5284,9 @@ function pickerMenu(btn, path, settingsGroup, settingsLabel) {
   });
 }
 
-$('clusterBtn').addEventListener('click', () => pickerMenu($('clusterBtn'), 'chart.clusterMode', 'chart', 'Cluster Settings\u2026'));
-$('textBtn').addEventListener('click', () => pickerMenu($('textBtn'), 'chart.textMode', 'chart', 'Font / Text Settings\u2026'));
+$('clusterBtn').addEventListener('click', () => pickerMenu($('clusterBtn'), 'chart.clusterMode', 'clusterMenu', 'Cluster Settings\u2026'));
+if ($('candleBtn')) $('candleBtn').addEventListener('click', () => pickerMenu($('candleBtn'), 'chart.candleMode', 'candleMenu', 'Candle Settings\u2026'));
+$('textBtn').addEventListener('click', () => pickerMenu($('textBtn'), 'chart.textMode', 'textMenu', 'Text Settings\u2026'));
 /* The Indicators button carries its icon from the shared set rather than an inline SVG in the
  * markup: one icon vocabulary, one place to change it. */
 /* The phone action bar. Wired to the SAME actions every other door uses - it is a set of

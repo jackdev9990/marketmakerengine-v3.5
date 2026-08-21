@@ -196,10 +196,10 @@ export function defaults() {
         topInfoFontSize: num('Top info font size', 11, 9, 22, 1),
         showTopInfoOhlc: bool('Top info: OHLC', true),
         showTopInfoVolDelta: bool('Top info: Vol, Delta, Buys, Sells', true),
-        /* Off by default: the toolbar names the cluster type and the text type two rows above,
-           and repeating them here made the readout end in an echo of its own chrome. Still
-           offered, for anyone running the toolbar hidden. */
-        showTopInfoClusterType: bool('Top info: cluster type', false),
+        /* ON, since the toolbar's mode buttons became icons: the info row is now the one place
+           the current cluster and text types are stated in words - "CL: Delta Ladder Profile
+           TXT: Bid-Ask", exactly the reference's own readout. */
+        showTopInfoClusterType: bool('Top info: cluster type', true),
         showBottomInfo: bool('Bottom info bar', true),
         showWatermark: bool('Show chart watermark', false),
         watermarkShort: bool('Watermark: short form', true,

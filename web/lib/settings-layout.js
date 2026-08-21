@@ -259,6 +259,11 @@ export const GROUP_TO_PAGE = {
   chart: ['chart', 'cluster'],
   va: ['chart', 'imbalance'],
   fpbs: ['chart', 'fpbs'],
+  /* Aliases for the toolbar mode menus' amber Settings entries, so each lands on ITS page
+     rather than the tab's first. */
+  clusterMenu: ['chart', 'cluster'],
+  candleMenu: ['chart', 'candle'],
+  textMenu: ['chart', 'font'],
   dbars: ['chart', 'volume'],
   oi: ['chart', 'aggr'],
   nl: ['chart', 'aggr'],

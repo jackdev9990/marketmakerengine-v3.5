@@ -683,6 +683,14 @@ button.sb:hover .sb-chev { border-color: var(--ink); }
 .ctl.tiny:hover { color: var(--ink); }
 .ctl.icon { padding: 0 7px; font-size: var(--t-md); color: var(--ink-faint); }
 .ctl.icon:hover { color: var(--ink); }
+/* The reference's own text-type glyph is literally the string 123 in a small outlined box - a
+   designed mark there, so the same mark here rather than an invented pictogram. */
+.ctl.modeglyph {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  font-variant-numeric: tabular-nums;
+}
 
 /* One icon host, everywhere. The SVG inherits currentColor, so an icon takes the colour of the
    control it sits in and needs no state rules of its own. */

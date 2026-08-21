@@ -85,8 +85,11 @@
 
   <span class="div"></span>
 
-  <button id="clusterBtn" class="ctl" title="Cluster type (click to cycle)">Delta Ladder Profile</button>
-  <button id="textBtn" class="ctl" title="Cluster text (click to cycle)">Bid-Ask</button>
+  <!-- The reference's three mode buttons, as icons: cluster type, candle type, cluster text.
+       Each opens its 1:1 menu; the current mode lives on the tooltip and in the info row. -->
+  <button id="clusterBtn" class="ctl icon" title="Cluster type"><span class="ic" data-ic="frvp"></span></button>
+  <button id="candleBtn" class="ctl icon" title="Candle type"><span class="ic" data-ic="candles"></span></button>
+  <button id="textBtn" class="ctl icon modeglyph" title="Cluster text">123</button>
 
   <span class="div"></span>
 
