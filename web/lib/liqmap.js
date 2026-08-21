@@ -191,6 +191,11 @@ export function positionsAt(bucketPrice) {
 /** The current mark, for distance columns. */
 export const markPrice = () => (state.map ? state.map.mark : null);
 
+/** The raw buckets and mark, for the profile chart. */
+export const mapData = () => (state.map
+  ? { buckets: state.map.buckets, mark: state.map.mark, bucketSize: state.map.bucketSize }
+  : null);
+
 /** The legend row's text, which has to name the venue: these are Hyperliquid accounts. */
 export function legendLabel() {
   const m = state.map;

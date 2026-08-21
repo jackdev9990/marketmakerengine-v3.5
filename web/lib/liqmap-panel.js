@@ -12,7 +12,7 @@
  */
 
 import { openWindow } from './window.js';
-import { summary, currentError, positionsAt, markPrice } from './liqmap.js';
+import { summary, currentError, positionsAt, markPrice, mapData } from './liqmap.js';
 import { openWallet } from './wallet-window.js';
 
 const WIN_ID = 'liqmap-panel';
@@ -118,6 +118,92 @@ export function openLiqLevel(bucket) {
   openWindow({ id: 'liqmap-level', title: 'Liquidation level', body, w: 400, h: 480 });
 }
 
+/**
+ * The mirrored liquidation profile - the reference terminal's own widget form. Price runs along
+ * the x-axis with the mark at the centre line; every bar is CUMULATIVE liquidation notional
+ * from the mark outward, longs to the left in the sell colour (price falling reaches them,
+ * forcing sells), shorts to the right in the buy colour. Cumulative is the whole point: "how
+ * much has to liquidate for price to REACH here" is the question, and per-level bars cannot
+ * answer it.
+ */
+function profileCanvas(m) {
+  const W = 368;
+  const H = 132;
+  const cv = document.createElement('canvas');
+  const dpr = window.devicePixelRatio || 1;
+  cv.width = W * dpr;
+  cv.height = H * dpr;
+  cv.style.width = W + 'px';
+  cv.style.height = H + 'px';
+  cv.className = 'lm-profile';
+  const ctx = cv.getContext('2d');
+  ctx.scale(dpr, dpr);
+
+  const css = (name, fall) => (getComputedStyle(document.documentElement).getPropertyValue(name) || fall).trim() || fall;
+  const sell = css('--sell-hi', '#f2635c');
+  const buy = css('--buy-hi', '#2fd39b');
+  const faint = css('--ink-faint', '#6a6d78');
+  const line = css('--line', '#2a2e39');
+
+  const mark = m.mark;
+  if (!mark || !m.buckets.length) return cv;
+
+  /* The window is +/-25% around the mark: past that a level is a different market regime, and
+     one far whale would crush the readable middle into a sliver. */
+  const span = mark * 0.25;
+  const lo = mark - span;
+  const hi = mark + span;
+  const xOf = (p) => ((p - lo) / (hi - lo)) * W;
+
+  const longs = m.buckets.filter((b) => b.price < mark && b.price >= lo && b.longNotional > 0)
+    .sort((a, b) => b.price - a.price); // outward: mark -> down
+  const shorts = m.buckets.filter((b) => b.price > mark && b.price <= hi && b.shortNotional > 0)
+    .sort((a, b) => a.price - b.price); // outward: mark -> up
+
+  let acc = 0;
+  const longPts = longs.map((b) => ({ x: xOf(b.price), v: (acc += b.longNotional) }));
+  acc = 0;
+  const shortPts = shorts.map((b) => ({ x: xOf(b.price), v: (acc += b.shortNotional) }));
+  const peak = Math.max(1, longPts.at(-1)?.v ?? 0, shortPts.at(-1)?.v ?? 0);
+
+  const barW = Math.max(2, (W / (2 * span / m.bucketSize)) - 1);
+  ctx.fillStyle = sell;
+  for (const p of longPts) {
+    const h = Math.max(1, (p.v / peak) * (H - 18));
+    ctx.fillRect(p.x - barW / 2, H - 14 - h, barW, h);
+  }
+  ctx.fillStyle = buy;
+  for (const p of shortPts) {
+    const h = Math.max(1, (p.v / peak) * (H - 18));
+    ctx.fillRect(p.x - barW / 2, H - 14 - h, barW, h);
+  }
+
+  /* the mark, dashed down the centre */
+  ctx.strokeStyle = faint;
+  ctx.setLineDash([3, 3]);
+  ctx.beginPath();
+  ctx.moveTo(Math.round(xOf(mark)) + 0.5, 2);
+  ctx.lineTo(Math.round(xOf(mark)) + 0.5, H - 14);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  /* baseline and the three prices that anchor the axis */
+  ctx.strokeStyle = line;
+  ctx.beginPath();
+  ctx.moveTo(0, H - 13.5);
+  ctx.lineTo(W, H - 13.5);
+  ctx.stroke();
+  ctx.fillStyle = faint;
+  ctx.font = '9px Inter, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText(Math.round(lo).toLocaleString(), 2, H - 3);
+  ctx.textAlign = 'center';
+  ctx.fillText(Math.round(mark).toLocaleString(), xOf(mark), H - 3);
+  ctx.textAlign = 'right';
+  ctx.fillText(Math.round(hi).toLocaleString(), W - 2, H - 3);
+  return cv;
+}
+
 export function openLiqmapPanel() {
   const body = el('div', 'lm-root');
   const s = summary();
@@ -135,6 +221,12 @@ export function openLiqmapPanel() {
     el('span', 'lm-meta', `Hyperliquid - ${s.whaleCount} accounts`),
   );
   body.appendChild(head);
+
+  const m = mapData();
+  if (m && m.mark) {
+    body.appendChild(el('div', 'lm-title', 'Cumulative to reach price - 25% each way'));
+    body.appendChild(profileCanvas(m));
+  }
 
   body.appendChild(el('div', 'lm-title', 'Total liquidations'));
   body.appendChild(totalRow('Longs', s.longLabel, s.longShare, 'long'));

@@ -1209,6 +1209,9 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
 .im-star.on { color: #d0a05a; }
 .im-star.on svg { fill: currentColor; }
 
+/* the mirrored profile sits flush in the liq panel */
+.lm-profile { display: block; margin: 2px 0 6px; border-radius: 4px; background: var(--bg); }
+
 /* ------------------------------------------------------------- wallet inspector */
 .wt-root { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; min-height: 0; height: 100%; }
 .wt-head { display: flex; align-items: center; gap: 10px; }
