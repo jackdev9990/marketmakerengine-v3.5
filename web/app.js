@@ -1084,6 +1084,7 @@ function infoNote(msg) {
 const PANE_GROUP = { dbars: 'dbars', oi: 'oi', nl: 'nl', ns: 'ns', fpbs: 'fpbs', btPane: 'btPane', rsi: 'rsi', macd: 'macd', stoch: 'stoch' };
 let paneHits = [];
 let paneDrag = null;
+let alertDrag = null; // { id, y0, moved } while an alert line is being carried
 
 /* A gear, drawn rather than typed. The glyph fonts ship it at wildly different weights and some
  * ship it as a colour emoji, which would put a yellow cog in a monochrome header. */
@@ -2890,6 +2891,7 @@ function draw() {
     width: cfg('alerts.width'),
     dash: cfg('alerts.dash'),
     showLabel: cfg('alerts.showLabel'),
+    fmt: (pr) => full(pr, S.priceDp ?? 1), // the tag speaks the axis's own language, commas and all
   });
   Tools.render(ctx, toolGeom);
   DrawBar.sync(cv, toolGeom, () => { chrome(); schedule(); refreshObjectTree(() => schedule()); });
@@ -3832,6 +3834,23 @@ cv.addEventListener('pointerdown', (e) => {
   const x = e.clientX - r.left;
   const yInPlot = e.clientY - r.top;
 
+  /* An alert line is grabbed FIRST, for the same reason the right-click checks it first: the
+   * drawing hit-test would otherwise swallow the grab on a line that is not a drawing. Carrying
+   * it is the whole interaction - the reference's alerts are dragged, and ours only offered a
+   * dialog. A grab that never moves is a click, and a click opens the dialog on release. */
+  if (S.toolGeom && x <= cv.clientWidth - axisWidth() && yInPlot <= S.toolGeom.priceH
+      && Tools.active() === 'cursor') {
+    const aid = Alerts.hitLine(x, yInPlot, S.toolGeom, cfg('alerts.mode'));
+    if (aid) {
+      cancelHold();
+      alertDrag = { id: aid, y0: e.clientY, moved: false };
+      Alerts.beginDrag(aid);
+      cv.setPointerCapture(e.pointerId);
+      cv.style.cursor = 'ns-resize';
+      return;
+    }
+  }
+
   /* Drawings get first refusal on a click inside the price pane. They consume it when a tool is
    * armed or something was grabbed, and decline otherwise, which leaves panning exactly as it
    * was when no tool is in use. */
@@ -3884,6 +3903,20 @@ cv.addEventListener('pointermove', (e) => {
   if (holdTimer && samples.length) {
     const s0 = samples[0];
     if (Math.hypot(e.clientX - s0.x, e.clientY - s0.y) > HOLD_SLOP) cancelHold();
+  }
+
+  /* Carrying an alert: the line follows the pointer, clamped to the price pane. */
+  if (alertDrag && S.toolGeom) {
+    const r = rectOf();
+    const py = Math.max(0, Math.min(S.toolGeom.priceH, e.clientY - r.top));
+    if (Math.abs(e.clientY - alertDrag.y0) > 2) alertDrag.moved = true;
+    Alerts.dragTo(S.toolGeom.priceOfY(py));
+    /* The crosshair goes away while a line is carried - left alone it stays frozen at the grab
+       point, a ghost level nobody asked for. It returns with the next ordinary move. */
+    S.cursor = null;
+    S.hover = null;
+    schedule();
+    return;
   }
 
   /* In readout mode the finger moves the CROSSHAIR, not the chart. */
@@ -4009,6 +4042,12 @@ cv.addEventListener('pointermove', (e) => {
   /* A drawing under the pointer says so with the cursor, exactly as every other grabbable does.
      Without this the only way to learn a line was draggable was to drag it. */
   if (Tools.hoveredId && Tools.hoveredId()) { cv.style.cursor = 'move'; return; }
+  /* And an alert line says the same, in the vertical grammar it drags in. */
+  if (S.toolGeom && y <= S.toolGeom.priceH && Tools.active() === 'cursor'
+      && Alerts.hitLine(x, y, S.toolGeom, cfg('alerts.mode'))) {
+    cv.style.cursor = 'ns-resize';
+    return;
+  }
   cv.title = '';
 
   const leg = legendHitAt(x, y);
@@ -4044,6 +4083,15 @@ const endDrag = (e) => {
     timeDrag = null;
     samples = [];
     schedule();
+    return;
+  }
+  if (alertDrag) {
+    const moved = alertDrag.moved;
+    const a = Alerts.endDrag(S.bars.at(-1)?.close, (pr) => +pr.toFixed(S.priceDp ?? 1));
+    alertDrag = null;
+    cv.style.cursor = 'crosshair';
+    schedule();
+    if (a && !moved) alertDialog(a);
     return;
   }
   if (Tools.pointerUp()) schedule();

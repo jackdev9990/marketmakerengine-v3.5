@@ -10,6 +10,8 @@
  * themselves: "did it fire while I was gone" is exactly the question the list must answer.
  */
 
+import { drawLucide } from './icons.js';
+
 const LS_PREFIX = 'orderflow.alerts.';
 
 const state = {
@@ -180,6 +182,49 @@ export function check(lastClose, prevClose, prefs = {}) {
   return fired;
 }
 
+/* ---------------------------------------------------------------- dragging */
+
+/* An alert line is a thing you MOVE, exactly like the reference's: grab anywhere on it, carry it
+ * to the new level, let go. The state lives here so render can emphasise the carried line; the
+ * pointer plumbing stays in the chart, which owns the canvas. */
+let dragging = null;
+
+/** Anywhere on the line (or the marker's edge zone) within a finger's tolerance. */
+export function hitLine(x, y, g, mode = 'Line') {
+  for (const a of state.items) {
+    const ay = g.yOf(a.price);
+    if (Math.abs(y - ay) > 5) continue;
+    if (mode === 'Line' || x >= g.plotW - 90) return a.id;
+  }
+  return null;
+}
+
+export function beginDrag(id) { dragging = id; }
+export const draggingId = () => dragging;
+
+/** Live preview while the pointer moves; nothing persists until the release. */
+export function dragTo(price) {
+  const a = state.items.find((x) => x.id === dragging);
+  if (a && Number.isFinite(price)) a.price = price;
+}
+
+/**
+ * Release. Snaps through the caller's rounding, re-arms - a moved alert is a NEW intention, and
+ * a fired one being carried somewhere else is being reused - and re-derives the side for alerts
+ * whose side was inferred in the first place. An explicit above/below keeps its word.
+ */
+export function endDrag(refClose, snap) {
+  const a = state.items.find((x) => x.id === dragging);
+  dragging = null;
+  if (!a) return null;
+  if (snap) a.price = snap(a.price);
+  if (a.mode === 'auto' && Number.isFinite(refClose)) a.dir = a.price >= refClose ? 'above' : 'below';
+  a.armed = true;
+  a.firedAt = null;
+  persist();
+  return a;
+}
+
 /* ---------------------------------------------------------------- drawing */
 
 /**
@@ -212,7 +257,7 @@ export function render(ctx, g, palette, font, style = {}) {
     const y = Math.round(g.yOf(a.price)) + 0.5;
     if (y < -20 || y > g.priceH + 20) continue;
     const col = a.armed ? (style.color || '#d0a05a') : palette.inkFaint;
-    ctx.globalAlpha = a.armed ? 0.9 : 0.45;
+    ctx.globalAlpha = a.id === dragging ? 1 : a.armed ? 0.9 : 0.45;
 
     if (mode === 'Line') {
       ctx.strokeStyle = col;
@@ -238,16 +283,24 @@ export function render(ctx, g, palette, font, style = {}) {
     }
 
     if (showLabel) {
-      const label = `⚑ ${a.price}`;
-      const tw = ctx.measureText(label).width + 10;
-      /* The label follows the mark: beside the line at the left, beside the triangle at the
-         right. A tag on the far side of the plot from its own marker is a puzzle. */
-      const lx = mode === 'Line' ? 6 : Math.max(6, g.plotW - tw - 14);
+      /* The tag lives at the RIGHT edge, beside the axis, where a price belongs - the reference
+         puts its bell tag there and the left-hand flag it replaces was a puzzle: a label on the
+         far side of the plot from the axis that gives it meaning. A solid chip in the alert
+         colour with the ground's ink, the same grammar as the last-price tag. */
+      const label = style.fmt ? style.fmt(a.price) : String(a.price);
+      const tw = ctx.measureText(label).width;
+      const w = tw + 26;
+      const lx = g.plotW - w - 4;
       ctx.setLineDash([]);
-      ctx.fillStyle = palette.panel2;
-      ctx.fillRect(lx, y - 8, tw, 15);
       ctx.fillStyle = col;
-      ctx.fillText(label, lx + 5, y + 3);
+      if (ctx.roundRect) {
+        ctx.beginPath();
+        ctx.roundRect(lx, y - 9, w, 17, 3);
+        ctx.fill();
+      } else ctx.fillRect(lx, y - 9, w, 17);
+      drawLucide(ctx, 'bell', lx + 11, y - 0.5, 10, palette.bg);
+      ctx.fillStyle = palette.bg;
+      ctx.fillText(label, lx + 19, y + 3);
     }
   }
   ctx.globalAlpha = 1;
@@ -255,11 +308,7 @@ export function render(ctx, g, palette, font, style = {}) {
   ctx.restore();
 }
 
-/** Hit test for removing an alert by clicking its line region near the label. */
+/** Hit test for the context menu: the whole line is the alert. */
 export function hitTest(x, y, g) {
-  for (const a of state.items) {
-    const ay = g.yOf(a.price);
-    if (Math.abs(y - ay) <= 6 && x <= 90) return a.id;
-  }
-  return null;
+  return hitLine(x, y, g, 'Line');
 }
