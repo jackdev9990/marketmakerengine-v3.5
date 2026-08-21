@@ -11,6 +11,7 @@ import { applyAppearance, loadAppearance, applyChromeTheme, applyUiType } from '
 import { openShortcuts, handleKey } from './lib/shortcuts.js';
 import { openWindow, closeWindow } from './lib/window.js';
 import { installTips } from './lib/tip.js';
+import { acquireStream } from './lib/live-streams.js';
 import { showContextMenu, showMenuAt, openSettingsDialog, closeMenus } from './lib/menu.js';
 import { openInstrumentPicker } from './lib/instrument-picker.js';
 import {
@@ -4113,7 +4114,7 @@ function startLive() {
  * Individual prints rather than aggregates. Same SSE transport as the bar feed, batched at the
  * same cadence, and capped to the number of rows actually on screen. */
 
-let tapeSrc = null;
+let tapeRelease = null;
 let tapeRows = [];
 /* The live tape feeds two consumers: the tape panel, and the Live big-trades flow. One stream,
    one buffer - opening a second EventSource for the same trades would double the server's fan-out
@@ -4122,9 +4123,9 @@ let liveTrades = [];
 const LIVE_KEEP = 600;
 
 function stopTape() {
-  if (tapeSrc) {
-    tapeSrc.close();
-    tapeSrc = null;
+  if (tapeRelease) {
+    tapeRelease();
+    tapeRelease = null;
   }
   tapeRows = [];
   liveTrades = [];
@@ -4206,12 +4207,12 @@ function startRekt() {
 
 /* ---- live order book, for CPR's Live DOM period ---- */
 
-let domSrc = null;
+let domRelease = null;
 
 function stopDom() {
-  if (domSrc) {
-    domSrc.close();
-    domSrc = null;
+  if (domRelease) {
+    domRelease();
+    domRelease = null;
   }
   S.book = null;
 }
@@ -4222,10 +4223,9 @@ function startDom() {
   /* Ask for only the depth this column can show. Every level costs bytes five times a second to
      every viewer, and a 60px column cannot resolve two hundred of them. */
   const levels = Math.max(20, Math.min(200, Math.round(cfg('cprDisplay.width') * 1.5)));
-  domSrc = new EventSource('/api/dom?' + new URLSearchParams({
+  domRelease = acquireStream('/api/dom?' + new URLSearchParams({
     symbol: S.symbol, venue: S.venue, levels,
-  }));
-  domSrc.onmessage = (ev) => {
+  }), (ev) => {
     feedAt.book = Date.now();
     try {
       S.book = JSON.parse(ev.data);
@@ -4233,7 +4233,7 @@ function startDom() {
       return;
     }
     schedule();
-  };
+  });
 }
 
 function startTape() {
@@ -4250,8 +4250,7 @@ function startTape() {
     '<div class="tape-head"><span>Price</span><span>Size</span><span>Time</span></div>' +
     '<div class="tape-rows" id="tapeRows"></div>';
 
-  tapeSrc = new EventSource('/api/tape?' + new URLSearchParams({ symbol: S.symbol, venue: S.venue }));
-  tapeSrc.onmessage = (ev) => {
+  tapeRelease = acquireStream('/api/tape?' + new URLSearchParams({ symbol: S.symbol, venue: S.venue }), (ev) => {
     let batch;
     try {
       batch = JSON.parse(ev.data);
@@ -4275,7 +4274,7 @@ function startTape() {
     const max = cfg('tape.rows');
     if (tapeRows.length > max) tapeRows.splice(0, tapeRows.length - max);
     paintTape();
-  };
+  });
 }
 
 function paintTape() {

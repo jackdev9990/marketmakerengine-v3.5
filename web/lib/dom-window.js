@@ -10,6 +10,7 @@
  * like a web page. The canvas repaints as one object, DPR-aware, rows on integer y.
  */
 import { PALETTE, short, full } from './draw.js';
+import { acquireStream } from './live-streams.js';
 import { withAlpha } from './tpo-render.js';
 import { openWindow, closeWindow } from './window.js';
 
@@ -17,13 +18,13 @@ const WIN_ID = 'domtape';
 const GROUPS = [1, 2, 5, 10, 25, 50];
 const TAPE_KEEP = 120;
 
-let st = null; // { api, cv, ctx, book, tape:[], lastPrice, prevPrice, raf, ro, domSrc, tapeSrc, footSync }
+let st = null; // { api, cv, ctx, book, tape:[], lastPrice, prevPrice, raf, ro, relDom, relTape, footSync }
 
 function stopStreams() {
   if (!st) return;
-  st.domSrc?.close();
-  st.tapeSrc?.close();
-  st.domSrc = st.tapeSrc = null;
+  st.relDom?.();
+  st.relTape?.();
+  st.relDom = st.relTape = null;
 }
 
 export function closeDomTape() {
@@ -215,18 +216,19 @@ function startStreams() {
   if (st.venueWrong) { schedulePaint(); return; }
 
   const levels = Math.min(200, Math.max(40, (api.get('domWin.rows') || 24) * groupMult(api) * 2));
-  st.domSrc = new EventSource('/api/dom?' + new URLSearchParams({
+  /* Through the broker: when the chart's column already holds this exact book stream, the
+     window listens to the same socket instead of doubling it. The tape url matches the
+     chart's whenever the symbol does, so that one is shared almost always. */
+  st.relDom = acquireStream('/api/dom?' + new URLSearchParams({
     symbol: api.symbol(), venue: api.venue(), levels,
-  }));
-  st.domSrc.onmessage = (ev) => {
+  }), (ev) => {
     try { st.book = JSON.parse(ev.data); } catch { return; }
     schedulePaint();
-  };
+  });
 
-  st.tapeSrc = new EventSource('/api/tape?' + new URLSearchParams({
+  st.relTape = acquireStream('/api/tape?' + new URLSearchParams({
     symbol: api.symbol(), venue: api.venue(),
-  }));
-  st.tapeSrc.onmessage = (ev) => {
+  }), (ev) => {
     let batch;
     try { batch = JSON.parse(ev.data); } catch { return; }
     if (!Array.isArray(batch) || !batch.length) return;
@@ -235,7 +237,7 @@ function startStreams() {
     st.prevPrice = st.lastPrice;
     st.lastPrice = batch[batch.length - 1].price;
     schedulePaint();
-  };
+  });
 }
 
 /** Open (or re-point) the DOM & Tape window. Safe to call again on symbol change. */
