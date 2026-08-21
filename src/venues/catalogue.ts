@@ -161,7 +161,18 @@ export interface CataloguePair {
   venues: SymbolListing[];
 }
 
+/* SHAPE VERSION, not a build number.
+ *
+ * The catalogue is cached for a week, which is right for "did a venue list a new pair" and wrong
+ * for "does this file know that Hyperliquid exists": a box that refreshed yesterday would carry
+ * no equities for another six days and there would be nothing on screen to explain why. Bumping
+ * this whenever discovery starts producing something new forces exactly one refresh, everywhere,
+ * on the next request. */
+export const CATALOGUE_VERSION = 2;
+
 export interface FullCatalogue {
+  /** Shape version of the discovery that produced this file; see CATALOGUE_VERSION. */
+  version?: number;
   /** ISO timestamp of the discovery run. */
   fetchedAt: string;
   /** `${venue}` -> total, and `${venue}:${market}[:dated]` -> count. */
@@ -622,6 +633,7 @@ export async function refreshCatalogue(): Promise<FullCatalogue> {
     counts[key] = (counts[key] ?? 0) + 1;
   }
   return {
+    version: CATALOGUE_VERSION,
     fetchedAt: new Date().toISOString(),
     counts,
     dropped: {
@@ -652,7 +664,7 @@ export async function loadCatalogue(
   const maxAgeMs = opts.maxAgeMs ?? WEEK_MS;
   const cached = readCatalogue(path);
 
-  if (!opts.refresh && cached) {
+  if (!opts.refresh && cached && (cached.version ?? 1) >= CATALOGUE_VERSION) {
     const age = Date.now() - Date.parse(cached.fetchedAt);
     if (Number.isFinite(age) && age >= 0 && age < maxAgeMs) return cached;
   }
