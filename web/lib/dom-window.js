@@ -159,12 +159,23 @@ function paint() {
     const ba = st.book.a[0]?.[0];
     ctx.fillStyle = PALETTE.panel2 || withAlpha(PALETTE.ink, 0.06);
     ctx.fillRect(0, midY, ladderW, midH);
-    if (st.lastPrice != null) {
+    /* THE CENTRE ALWAYS CARRIES A PRICE.
+     *
+     * It only ever showed the last TRADE, so on a quiet instrument - and an inverse contract can
+     * go a minute between prints - the middle of the ladder was blank while a live book sat
+     * either side of it. That reads as a broken window rather than a quiet tape. The traded price
+     * is still the answer whenever there is one, coloured by its direction; until then the strip
+     * shows the book's own mid in neutral ink, which is the honest stand-in and is never mistaken
+     * for a print because it does not carry a side's colour. */
+    const mid = bb != null && ba != null ? (bb + ba) / 2 : null;
+    const shownPx = st.lastPrice != null ? st.lastPrice : mid;
+    if (shownPx != null) {
+      const traded = st.lastPrice != null;
       const up = st.prevPrice == null || st.lastPrice >= st.prevPrice;
-      ctx.fillStyle = up ? PALETTE.buy : PALETTE.sell;
+      ctx.fillStyle = traded ? (up ? PALETTE.buy : PALETTE.sell) : PALETTE.inkDim;
       ctx.font = `600 14px ${PALETTE.uiNum}`;
       ctx.textAlign = 'center';
-      ctx.fillText(full(st.lastPrice, dp), sideW + priceW / 2, midY + midH / 2);
+      ctx.fillText(full(shownPx, dp), sideW + priceW / 2, midY + midH / 2);
     }
     if (bb != null && ba != null) {
       ctx.font = `10px ${PALETTE.uiNum}`;
