@@ -14,6 +14,8 @@
  */
 
 import { saveSettings, defaults } from './settings.js';
+import { openTemplates } from './templates.js';
+import { askConfirm } from './ask.js';
 import { renderPage } from './settings-dialog.js';
 import { openWindow, closeWindow } from './window.js';
 import { lucide } from './icons.js';
@@ -314,31 +316,13 @@ export const INDICATORS = {
 
 /* --------------------------------------------------------------- templates */
 
-const TPL_KEY = 'orderflow.templates.v1';
-
-const loadTemplates = () => {
-  try {
-    return JSON.parse(localStorage.getItem(TPL_KEY) || '{}');
-  } catch {
-    return {};
-  }
-};
-
-const saveTemplates = (all) => {
-  try {
-    localStorage.setItem(TPL_KEY, JSON.stringify(all));
-  } catch {
-    /* private mode: templates simply do not persist */
-  }
-};
-
-/** Every settings path this indicator's tabs touch - which is exactly what a template stores. */
+/** Every settings path a spec touches - the capture set for defaults restoration. */
 function pathsOf(spec) {
   const out = new Set();
-  for (const tab of spec.tabs) {
-    for (const row of tab.rows) {
+  for (const t of spec.tabs) {
+    for (const row of t.rows) {
       if (typeof row === 'string') out.add(row);
-      else if (row.row) row.row.forEach((p) => out.add(p));
+      else if (row.row) for (const p of row.row) out.add(p);
       else if (row.path) out.add(row.path);
     }
   }
@@ -405,52 +389,31 @@ function paint(id, spec, api) {
   tpl.style.display = 'inline-flex';
   tpl.style.alignItems = 'center';
   tpl.style.gap = '5px';
-  tpl.addEventListener('click', () => {
-    const all = loadTemplates();
-    const mine = all[id] || {};
-    const names = Object.keys(mine);
-    const chosen = prompt(
-      `Templates for ${spec.title}\n\n` +
-      (names.length ? `Saved: ${names.join(', ')}\n\n` : 'None saved yet.\n\n') +
-      'Type a name to SAVE the current settings under it,\n' +
-      'type an existing name prefixed with ! to APPLY it,\n' +
-      'or type !defaults to restore the shipped defaults.',
-      '',
-    );
-    if (!chosen) return;
+  /* The REAL templates window, scoped to this indicator. A prompt() flow lived here with its
+     own store - which used THE SAME localStorage key as templates.js with a different shape,
+     so each silently wrecked the other's data. One store, one window, one door. */
+  tpl.addEventListener('click', () => openTemplates(api, 'indicator', id));
 
-    if (chosen === '!defaults') {
-      const base = defaults();
-      for (const path of pathsOf(spec)) {
-        const [g, k] = path.split('.');
-        if (S[g]?.fields[k] && base[g]?.fields[k]) S[g].fields[k].value = base[g].fields[k].value;
-      }
-    } else if (chosen.startsWith('!')) {
-      const snap = mine[chosen.slice(1)];
-      if (!snap) return alert(`No template called "${chosen.slice(1)}".`);
-      for (const [path, value] of Object.entries(snap)) {
-        const [g, k] = path.split('.');
-        if (S[g]?.fields[k]) S[g].fields[k].value = value;
-      }
-    } else {
-      const snap = {};
-      for (const path of pathsOf(spec)) {
-        const [g, k] = path.split('.');
-        if (S[g]?.fields[k]) snap[path] = S[g].fields[k].value;
-      }
-      all[id] = { ...mine, [chosen]: snap };
-      saveTemplates(all);
-      return alert(`Saved template "${chosen}".`);
-    }
-
-    saveSettings(S);
-    api.apply();
-    paint(id, spec, api);
+  const dflt = el('button', 'btn ghost', 'Defaults');
+  dflt.title = 'Restore this indicator’s shipped defaults';
+  dflt.addEventListener('click', () => {
+    askConfirm('Restore defaults', `Reset every ${spec.title} setting to its shipped default?`, 'Restore')
+      .then((yes) => {
+        if (!yes) return;
+        const base = defaults();
+        for (const path of pathsOf(spec)) {
+          const [g, k] = path.split('.');
+          if (S[g]?.fields[k] && base[g]?.fields[k]) S[g].fields[k].value = base[g].fields[k].value;
+        }
+        saveSettings(S);
+        api.apply();
+        paint(id, spec, api);
+      });
   });
 
   const ok = el('button', 'btn primary', 'Ok');
   ok.addEventListener('click', () => closeWindow(winId));
-  foot.append(tpl, el('span', 'spacer'), ok);
+  foot.append(tpl, dflt, el('span', 'spacer'), ok);
 
   /* A page list needs the width it costs; a flat window keeps the compact frame. */
   openWindow({ id: winId, title: spec.title, body: root, foot, w: paged ? 820 : 640, h: 520 });

@@ -17,6 +17,7 @@
 
 import { openWindow, closeWindow } from './window.js';
 import { lucide } from './icons.js';
+import { askText, askConfirm, notice } from './ask.js';
 
 const LS_KEY = 'orderflow.templates.v1';
 const WIN_ID = 'templates';
@@ -136,10 +137,11 @@ export function openTemplates(api, scope = 'chart', group) {
     bar.appendChild(el('span', 'spacer'));
     const saveBtn = el('button', 'btn ghost', 'Save current as…');
     saveBtn.addEventListener('click', () => {
-      const name = prompt('Template name', `${label} ${mine.length + 1}`);
-      if (!name) return;
-      saveTemplate(name.trim(), api.settings, scope, group);
-      paint();
+      askText('Save template', 'Template name', `${label} ${mine.length + 1}`).then((name) => {
+        if (!name) return;
+        saveTemplate(name, api.settings, scope, group);
+        paint();
+      });
     });
     bar.appendChild(saveBtn);
     root.appendChild(bar);
@@ -163,8 +165,8 @@ export function openTemplates(api, scope = 'chart', group) {
         const r = applyTemplate(t, api.settings);
         api.apply();
         if (r.skipped) {
-          alert(`Applied ${r.applied} settings. ${r.skipped} were skipped because they no longer `
-            + 'exist or no longer accept the stored value.');
+          notice('Template applied', `Applied ${r.applied} settings. ${r.skipped} were skipped `
+            + 'because they no longer exist or no longer accept the stored value.');
         }
         paint();
       });
@@ -174,9 +176,11 @@ export function openTemplates(api, scope = 'chart', group) {
       del.appendChild(lucide('x', 12));
       del.title = 'Delete template';
       del.addEventListener('click', () => {
-        if (!confirm(`Delete template "${t.name}"?`)) return;
-        removeTemplate(t);
-        paint();
+        askConfirm('Delete template', `Delete template "${t.name}"?`, 'Delete', true).then((yes) => {
+          if (!yes) return;
+          removeTemplate(t);
+          paint();
+        });
       });
       row.appendChild(del);
       rows.appendChild(row);

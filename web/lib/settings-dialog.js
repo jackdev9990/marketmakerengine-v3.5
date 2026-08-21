@@ -14,6 +14,7 @@
 
 import { saveSettings, resetSettings, defaults } from './settings.js';
 import { makePick } from './menu.js';
+import { askConfirm, notice } from './ask.js';
 import { TABS, PAGES, GROUP_TO_PAGE } from './settings-layout.js';
 import { colorField } from './color-field.js';
 import { openWindow, closeWindow } from './window.js';
@@ -767,21 +768,21 @@ function paint(api, opts = {}) {
   help.title = 'What am I looking at?';
   help.addEventListener('click', () => {
     const t = page ? `${tabLabel} › ${page.label}` : tabLabel;
-    alert(
-      `${t}\n\n` +
-        'Every control here writes straight into the chart - there is no Apply step, so you can ' +
-        'watch a change land while the window stays open.\n\n' +
-        'Drag the title bar to move this window, drag any edge or the bottom-right grip to resize, ' +
-        'and close it from the × in the top right.',
-    );
+    notice(t,
+      'Every control here writes straight into the chart - there is no Apply step, so you can '
+      + 'watch a change land while the window stays open. Drag the title bar to move this window, '
+      + 'drag any edge or the bottom-right grip to resize, and close it from the top-right X.');
   });
 
   const reset = el('button', 'btn ghost', 'Reset all to defaults');
   reset.addEventListener('click', () => {
-    if (!confirm('Reset every setting back to its default?')) return;
-    api.replaceSettings(resetSettings());
-    api.apply();
-    paint(api);
+    askConfirm('Reset all settings', 'Reset every setting back to its default?', 'Reset', true)
+      .then((yes) => {
+        if (!yes) return;
+        api.replaceSettings(resetSettings());
+        api.apply();
+        paint(api);
+      });
   });
 
   const ok = el('button', 'btn primary', 'OK');

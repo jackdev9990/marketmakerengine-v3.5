@@ -10,6 +10,7 @@
  */
 
 import { openWindow, closeWindow } from './window.js';
+import { askText, askConfirm, notice } from './ask.js';
 import { lucide } from './icons.js';
 
 const LS_KEY = 'orderflow.workspaces.v1';
@@ -112,12 +113,12 @@ function importFile(onDone) {
       try {
         ws = JSON.parse(String(reader.result));
       } catch {
-        alert('That file is not valid JSON.');
+        notice('Import failed', 'That file is not valid JSON.');
         return;
       }
       // a file claiming to be a workspace but carrying no captured keys would silently wipe state
       if (!ws || typeof ws !== 'object' || !ws.data || !Object.keys(ws.data).length) {
-        alert('That file does not contain a workspace.');
+        notice('Import failed', 'That file does not contain a workspace.');
         return;
       }
       const list = load();
@@ -159,13 +160,14 @@ export function openWorkspaces() {
     bExport.addEventListener('click', () => download(capture(active || 'workspace')));
     const bNew = el('button', 'btn ghost', 'New Workspace');
     bNew.addEventListener('click', () => {
-      const name = prompt('Name this workspace', `Workspace ${list.length + 1}`);
-      if (!name) return;
-      const next = load().filter((w) => w.name !== name);
-      next.push(capture(name));
-      save(next);
-      localStorage.setItem(ACTIVE_KEY, name);
-      paint();
+      askText('Save workspace', 'Workspace name', `Workspace ${list.length + 1}`).then((name) => {
+        if (!name) return;
+        const next = load().filter((w) => w.name !== name);
+        next.push(capture(name));
+        save(next);
+        localStorage.setItem(ACTIVE_KEY, name);
+        paint();
+      });
     });
     bar.append(bImport, bExport, bNew);
     root.appendChild(bar);
@@ -189,12 +191,13 @@ export function openWorkspaces() {
       const acts = el('span', 'ws-acts');
       acts.appendChild(iconBtn(lucide('upload', 13), 'Export to file', () => download(ws)));
       acts.appendChild(iconBtn(lucide('pencil', 13), 'Rename', () => {
-        const name = prompt('Rename workspace', ws.name);
-        if (!name || name === ws.name) return;
-        const next = load().map((w) => (w.name === ws.name ? { ...w, name } : w));
-        save(next);
-        if (activeName() === ws.name) localStorage.setItem(ACTIVE_KEY, name);
-        paint();
+        askText('Rename workspace', 'New name', ws.name).then((name) => {
+          if (!name || name === ws.name) return;
+          const next = load().map((w) => (w.name === ws.name ? { ...w, name } : w));
+          save(next);
+          if (activeName() === ws.name) localStorage.setItem(ACTIVE_KEY, name);
+          paint();
+        });
       }));
       acts.appendChild(iconBtn('⧉', 'Duplicate', () => {
         const next = load();
@@ -205,18 +208,21 @@ export function openWorkspaces() {
         paint();
       }));
       acts.appendChild(iconBtn(lucide('trash', 13), 'Delete', () => {
-        if (!confirm(`Delete workspace "${ws.name}"? This cannot be undone.`)) return;
-        save(load().filter((w) => w.name !== ws.name));
-        if (activeName() === ws.name) localStorage.removeItem(ACTIVE_KEY);
-        paint();
+        askConfirm('Delete workspace', `Delete workspace "${ws.name}"? This cannot be undone.`, 'Delete', true)
+          .then((yes) => {
+            if (!yes) return;
+            save(load().filter((w) => w.name !== ws.name));
+            if (activeName() === ws.name) localStorage.removeItem(ACTIVE_KEY);
+            paint();
+          });
       }));
       row.appendChild(acts);
 
       // the row itself loads the workspace; the icons stop propagation so they do not
       row.addEventListener('click', () => {
         if (ws.name === active) return;
-        if (!confirm(`Load "${ws.name}"? Unsaved changes to the current layout are lost.`)) return;
-        restore(ws);
+        askConfirm('Load workspace', `Load "${ws.name}"? Unsaved changes to the current layout are lost.`, 'Load')
+          .then((yes) => { if (yes) restore(ws); });
       });
       rows.appendChild(row);
     }

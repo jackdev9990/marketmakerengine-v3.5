@@ -38,7 +38,45 @@ export function tabLabel(t) {
  * @param {{tabs:Array,active:number}} state
  * @param {{onSelect:Function,onClose:Function,onAdd:Function,onRename:Function}} handlers
  */
+/* The last render's context, so the context menu can start a rename on any tab. */
+let last = null;
+
+/**
+ * Rename IN PLACE: the label swaps for an input inside the tab itself - the browser's own
+ * tab-rename grammar - instead of an operating-system prompt floating over the app. Enter
+ * commits, Escape cancels, clicking elsewhere commits what was typed.
+ */
+export function startRename(i) {
+  if (!last) return;
+  const tab = last.el.querySelectorAll('.tab:not(.tab-add)')[i];
+  const t = last.state.tabs[i];
+  if (!tab || !t) return;
+  const label = tab.querySelector('.tab-label');
+  if (!label) return;
+  const input = document.createElement('input');
+  input.className = 'tab-edit';
+  input.value = t.name || tabLabel(t);
+  label.replaceWith(input);
+  let done = false;
+  const commit = (keep) => {
+    if (done) return;
+    done = true;
+    const v = keep ? input.value.trim() : null;
+    if (v != null) last.handlers.onRename(i, v);
+    else last.handlers.onRename(i, t.name || '');
+  };
+  input.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Enter') commit(true);
+    else if (e.key === 'Escape') commit(false);
+  });
+  input.addEventListener('blur', () => commit(true));
+  input.addEventListener('click', (e) => e.stopPropagation());
+  setTimeout(() => { input.focus(); input.select(); }, 0);
+}
+
 export function renderTabs(el, state, handlers) {
+  last = { el, state, handlers };
   el.innerHTML = '';
   state.tabs.forEach((t, i) => {
     const b = document.createElement('button');
@@ -95,8 +133,7 @@ export function renderTabs(el, state, handlers) {
     b.addEventListener('click', () => handlers.onSelect(i));
     b.addEventListener('dblclick', (e) => {
       e.preventDefault();
-      const next = prompt('Tab name', tabLabel(t));
-      if (next != null) handlers.onRename(i, next.trim());
+      startRename(i);
     });
     el.appendChild(b);
   });

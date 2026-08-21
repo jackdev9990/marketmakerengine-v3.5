@@ -15,6 +15,7 @@
  */
 
 import * as Tools from './tools.js';
+import { askConfirm } from './ask.js';
 import { lucide } from './icons.js';
 import { stamp, displayZone } from './timefmt.js';
 
@@ -139,10 +140,12 @@ function paint() {
   clear.disabled = !list.length;
   clear.addEventListener('click', () => {
     if (!list.length) return;
-    if (!confirm(`Delete all ${list.length} drawing(s) on this instrument?`)) return;
-    Tools.clearAll();
-    notify();
-    paint();
+    askConfirm('Delete drawings', `Delete all ${list.length} drawing(s) on this instrument?`, 'Delete', true).then((yes) => {
+      if (!yes) return;
+      Tools.clearAll();
+      notify();
+      paint();
+    });
   });
   foot.appendChild(clear);
   root.appendChild(foot);

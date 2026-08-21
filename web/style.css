@@ -622,6 +622,17 @@ button.sb:hover .sb-chev { border-color: var(--ink); }
 .tab.on .tab-tf { color: var(--ink); }
 
 .tab-label { overflow: hidden; text-overflow: ellipsis; max-width: 190px; }
+/* The in-place rename field: the tab's own metrics, no chrome of its own. */
+.tab-edit {
+  font: inherit;
+  font-size: var(--t-sm);
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  outline: none;
+  width: 110px;
+  padding: 0;
+}
 /* The close only appears on the tab under the pointer, and on the active one. A row of crosses is
    a row of invitations to lose work. */
 .tab-x {

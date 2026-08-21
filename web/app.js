@@ -46,7 +46,7 @@ import { showNewTab, hideNewTab } from './lib/newtab.js';
 import { openThemePanel } from './lib/theme-panel.js';
 import { openAlertDialog } from './lib/alert-dialog.js';
 import { openIndicatorPicker } from './lib/indicator-picker.js';
-import { loadTabs, saveTabs, renderTabs } from './lib/tabs.js';
+import { loadTabs, saveTabs, renderTabs, startRename } from './lib/tabs.js';
 import { renderToggles, renderRail, renderStatus, renderStatusBar, attachTip, MENUS, RAIL_MENUS, favouriteTools, setFavouriteTools } from './lib/chrome.js';
 import {
   createViewport, slice, barWidth, zoom, pan, clamp, resetZoom, fitPrice, niceTicks,
@@ -58,7 +58,7 @@ import * as Liq from './lib/heatmap.js';
 import * as LiqMap from './lib/liqmap.js';
 import { openLiqmapPanel, openLiqLevel } from './lib/liqmap-panel.js';
 import { openWallet } from './lib/wallet-window.js';
-import { askText } from './lib/ask.js';
+import { askText, askConfirm, notice } from './lib/ask.js';
 
 /* A thrown error used to leave the chart on "loading" with no explanation, which is the worst
  * possible failure for a tool someone is trying to trust. Surface it where they are already
@@ -316,12 +316,7 @@ function paintTabs() {
         { label: 'Close Tab', action: 'close', tone: 'danger' },
       ], (action) => {
         if (action === 'rename') {
-          const name = prompt('Tab name', t.name || tabLabelOf(t));
-          if (name != null) {
-            TABS.tabs[i].name = name.trim();
-            saveTabs(TABS);
-            paintTabs();
-          }
+          startRename(i); // in place, on the tab itself - no operating-system prompt
         } else if (action === 'clone') {
           // a deep copy, so editing the clone cannot reach back into the original
           TABS.tabs.splice(i + 1, 0, JSON.parse(JSON.stringify({ ...t, name: '' })));
@@ -342,12 +337,15 @@ function paintTabs() {
           paintTabs();
           $('symBtn').click();
         } else if (action === 'reset') {
-          if (!confirm('Reset this tab to defaults? Its instrument and timeframe are kept.')) return;
-          TABS.tabs[i] = { ...activeTab(), symbol: t.symbol, venue: t.venue, name: '' };
-          saveTabs(TABS);
-          tabToState();
-          paintTabs();
-          loadBars();
+          askConfirm('Reset tab', 'Reset this tab to defaults? Its instrument and timeframe are kept.', 'Reset', true)
+            .then((yes) => {
+              if (!yes) return;
+              TABS.tabs[i] = { ...activeTab(), symbol: t.symbol, venue: t.venue, name: '' };
+              saveTabs(TABS);
+              tabToState();
+              paintTabs();
+              loadBars();
+            });
         } else if (action === 'close') {
           if (TABS.tabs.length < 2) return;
           TABS.tabs.splice(i, 1);
@@ -5170,25 +5168,24 @@ const api = {
       openWorkspaces();
     } else if (name === 'recenterWindows') {
       const n = recenterWindows();
-      if (!n) alert('No windows are open.');
+      if (!n) notice('Re-centre windows', 'No windows are open.');
     } else if (name === 'indicators') {
       openIndicatorPicker(api);
     } else if (name === 'about') {
-      alert(
-        'liquiditycharts\n\n'
-        + 'Footprint clusters, CVD, open interest and liquidity over a local multi-venue '
-        + 'trade archive with a live tape.\n\n'
-        + `${S.venue}:${S.symbol} - ${periodLabel()} - tick x${tickMult()}\n`
-        + `${S.bars.length} bars loaded${workspaceName() ? ' - workspace: ' + workspaceName() : ''}`,
-      );
+      notice('liquiditycharts',
+        'Footprint clusters, CVD, open interest and liquidity over a local multi-venue trade '
+        + `archive with a live tape. ${S.venue}:${S.symbol} - ${periodLabel()} - tick x${tickMult()} - `
+        + `${S.bars.length} bars loaded${workspaceName() ? ' - workspace: ' + workspaceName() : ''}.`);
     } else if (name === 'clearCache') {
-      if (confirm('Delete cached bars and reload? Settings and drawings are kept.')) {
-        S.bars = [];
-        loadSymbols().then(loadBars);
-      }
+      askConfirm('Delete cached bars', 'Delete cached bars and reload? Settings and drawings are kept.', 'Delete', true)
+        .then((yes) => {
+          if (!yes) return;
+          S.bars = [];
+          loadSymbols().then(loadBars);
+        });
     } else if (name === 'redownloadMonth') {
-      alert('Re-download runs server side:\n\n  delete the month under data/bars/<venue>/<symbol>/<grid>/\n'
-        + '  then re-run  npm run backfill:range  for those dates.');
+      notice('Re-download a month', 'This runs server side: delete the month under '
+        + 'data/bars/<venue>/<symbol>/<grid>/ then re-run "npm run backfill:range" for those dates.');
     } else if (name === 'tpoResetThis' || name === 'tpoResetAll') {
       // TPO is rebuilt from bars on every draw, so "reset" is just dropping any manual merge state
       setV(S.settings, 'tpo.show', cfg('tpo.show'));
@@ -5206,8 +5203,8 @@ const api = {
       loadSymbols().then(loadBars);
     }
     else if (name === 'redownloadDay' || name === 'redownloadWeek') {
-      alert('Re-download runs server side:\n\n  delete the day file under data/bars/<venue>/<symbol>/<grid>/\n' +
-        '  then re-run  npm run backfill:range  for that date.');
+      notice('Re-download a day', 'This runs server side: delete the day file under '
+        + 'data/bars/<venue>/<symbol>/<grid>/ then re-run "npm run backfill:range" for that date.');
     } else if (name === 'symbol') {
       $('symBtn').click();
     } else if (name === 'now') {
@@ -5230,7 +5227,7 @@ const api = {
       localStorage.removeItem('orderflow.tabs.v2');
       location.reload();
     } else if (name === 'refreshCatalogue') {
-      loadCatalogue().then(() => alert(`${S.pairs.length} pairs available`));
+      loadCatalogue().then(() => notice('Catalogue refreshed', `${S.pairs.length} pairs available.`));
     } else if (name === 'trackWallet') {
       /* Any Hyperliquid account, by address - the wallet inspector's front door. The liq-level
          rows open it on click; this is for the address you brought with you. */
@@ -5239,30 +5236,9 @@ const api = {
       });
     } else if (name === 'shortcuts') {
       openShortcuts();
-    } else if (name === 'shortcutsText') {
-      alert([
-        'Z  reset zoom and scale',
-        'X  auto price scale',
-        'C  lock / unlock price scale',
-        'V  toggle zoom-to-cursor',
-        'arrows  pan one bar',
-        'Home / End  jump to oldest / newest',
-        'Ctrl+R  reload data',
-        '',
-        'wheel  zoom (over the price axis: scale price)',
-        'shift+wheel  pan',
-        'drag price axis  scale   |   double-click it  auto',
-        'drag a pane edge  resize   |   right-click  full menu',
-        '',
-        'DRAWING TOOLS',
-        ...Tools.TOOLS.filter((t) => t.points).map((t) => `${t.key}  ${t.title}`),
-        'Esc  cancel drawing, then disarm the tool, then clear the selection',
-        'Delete  remove the selected drawing',
-        'hold shift when finishing  keep the tool armed for another',
-      ].join('\n'));
     } else if (name === 'coverage') {
-      const lines = S.catalogue.map((c) => `${c.venue}:${c.symbol}  ${c.days}d  ${c.first} → ${c.last}`);
-      alert('Local data:\n\n' + lines.join('\n'));
+      const lines = S.catalogue.map((c) => `${c.venue}:${c.symbol} - ${c.days}d - ${c.first} to ${c.last}`);
+      notice('Local data coverage', lines.join('  |  ') || 'Nothing archived yet.');
     } else if (name === 'resetSettings') {
       /* Clear whatever settings key is current rather than a hardcoded old one: this removed
        * orderflow.settings.v2 long after the tree had moved to v5, so "reset all settings" had
