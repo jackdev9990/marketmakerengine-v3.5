@@ -33,7 +33,13 @@ header explains why --omit=dev bricks the box). Stale tabs self-announce: /api/v
 Exo cluster recipe, FPBS heat table, slot layout, //// fix, Volume+TC+CS panes, watermark,
 wheelMode, seconds timeframes (1s/5s/15s/30s), viewport strip permanent, dom-window WIP.
 
-## Open
+## Open (updated 18:5x UTC)
+
+0. TV grouped drawing-tool FLYOUTS (his 4 screenshots, relayed via canvas lane): categorised
+   flyouts off rail icons - Trend / Fib+Gann / Brushes+Arrows+Shapes / Text - with star
+   favourites and shortcut hints. NEXT in the chrome lane.
+
+## Open (older)
 
 1. DOM & Tape window - canvas lane mid-flight (dom-window.js, chip 'domw').
 2. Email for alerts - needs a mail-service/product decision from Gustav; dialog says "not built".
