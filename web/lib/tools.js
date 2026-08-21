@@ -167,6 +167,25 @@ function redo() {
 export const items = () => state.items;
 export const active = () => state.active;
 export const magnet = () => state.magnet;
+/* Weak snaps only near an extreme (the shipped behaviour); strong always lands on one. */
+export const magnetMode = () => state.magnetMode || 'weak';
+export function setMagnetMode(m) {
+  state.magnetMode = m === 'strong' ? 'strong' : 'weak';
+  state.magnet = true;
+}
+/* Keep drawing: the reference's pencil-lock - a committed shape re-arms the same tool
+   instead of handing the pointer back. */
+export const keepDrawing = () => !!state.keepDrawing;
+/* Hidden: invisible AND untouchable - TV's eye. One flag in the engine beats gates at
+   every call site. */
+export const hidden = () => !!state.hidden;
+export function setHidden(on) { state.hidden = !!on; }
+export function setKeepDrawing(on) { state.keepDrawing = !!on; }
+export function counts() {
+  let locked = 0;
+  for (const d of state.items) if (d.locked) locked++;
+  return { drawings: state.items.length, locked };
+}
 export const selectedId = () => state.selected;
 export const hoveredId = () => state.hover;
 export const canUndo = () => state.undo.length > 0;
@@ -221,9 +240,11 @@ export function select(id) {
   state.selected = id;
 }
 
-export function clearAll() {
+export function clearAll(opts = {}) {
   mark();
-  state.items = [];
+  /* Locked drawings survive by default - a lock is a promise. The trash flyout's toggle is
+     the one place allowed to break it, explicitly. */
+  state.items = opts.includeLocked ? [] : state.items.filter((d) => d.locked);
   state.selected = null;
   persist();
 }
@@ -252,7 +273,11 @@ function snap(anchor, g) {
       best = p;
     }
   }
-  // only snap when genuinely near, or the magnet fights every deliberate placement
+  // weak: only snap when genuinely near, or the magnet fights every deliberate placement.
+  // strong: the point IS the extreme - distance stops mattering, the reference's own split.
+  if ((state.magnetMode || 'weak') === 'strong') {
+    return best != null ? { t: bar.timeStart, price: best } : anchor;
+  }
   const tolerance = Math.abs(g.priceOfY(0) - g.priceOfY(12));
   return best != null && bestD <= tolerance ? { t: bar.timeStart, price: best } : anchor;
 }
@@ -298,6 +323,7 @@ function dist2ToSegment(x, y, x1, y1, x2, y2) {
 
 /** Which drawing, and which handle of it, is under the pointer. Handles win over bodies. */
 export function hitTest(x, y, g) {
+  if (state.hidden) return null;
   for (let i = state.items.length - 1; i >= 0; i--) {
     const d = state.items[i];
     if (d.hidden || d.locked) continue; // hidden cannot be seen, locked cannot be grabbed
@@ -384,6 +410,7 @@ function commit(type, points) {
 
 /** @returns {boolean} true when this layer consumed the gesture, so the caller does not also pan */
 export function pointerDown(x, y, g, e) {
+  if (state.hidden) return false;
   const anchor = snap({ t: g.timeOfX(x), price: g.priceOfY(y) }, g);
 
   if (state.active === 'cursor') {
@@ -426,14 +453,15 @@ export function pointerDown(x, y, g, e) {
   if (state.draft.points.length >= sp.points) {
     commit(state.draft.type, state.draft.points);
     state.draft = null;
-    // one-shot: the reference returns to the cursor unless shift is held, so drawing three levels
-    // is three clicks rather than three trips to the rail
-    if (!e || !e.shiftKey) state.active = 'cursor';
+    // one-shot: the reference returns to the cursor unless shift is held - or unless the
+    // pencil-lock says keep drawing
+    if ((!e || !e.shiftKey) && !state.keepDrawing) state.active = 'cursor';
   }
   return true;
 }
 
 export function pointerMove(x, y, g) {
+  if (state.hidden) return false;
   if (state.drag) {
     const d = find(state.drag.id);
     if (!d) {
@@ -476,6 +504,7 @@ export function pointerMove(x, y, g) {
 }
 
 export function pointerUp() {
+  if (state.hidden) return false;
   if (state.draft && state.draft.freehand) {
     if (state.draft.points.length > 1) commit(state.draft.type, state.draft.points);
     state.draft = null;
@@ -494,7 +523,7 @@ export function pointerUp() {
     state.draft.points.push(state.draft.cursor);
     commit(state.draft.type, state.draft.points);
     state.draft = null;
-    state.active = 'cursor';
+    if (!state.keepDrawing) state.active = 'cursor';
     return true;
   }
   if (!state.drag) return false;
@@ -1376,6 +1405,7 @@ function paintOne(ctx, d, g, selected, hovered) {
 
 /** Paint every drawing plus whatever is mid-gesture. */
 export function render(ctx, g) {
+  if (state.hidden) return;
   if (!state.items.length && !state.draft) return;
   ctx.save();
   ctx.beginPath();

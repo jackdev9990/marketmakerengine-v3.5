@@ -575,6 +575,43 @@ document.addEventListener('keydown', (e) => {
 });
 
 /** The category flyout beside a rail group button. */
+/* A small popover of action rows off a rail button - the trash and magnet menus. Reuses the
+   toolfly dress. Rows: { label, checked, danger, keep, act }. `keep` rows do not close. */
+function openRailFly(btn, build) {
+  closeToolFlyout();
+  const fly = el('div', 'toolfly');
+  const paint = () => {
+    fly.innerHTML = '';
+    for (const row of build()) {
+      if (row.head) { fly.appendChild(el('div', 'toolfly-head', row.head)); continue; }
+      if (row.sep) { fly.appendChild(el('div', 'toolfly-sep')); continue; }
+      const r = el('button', 'toolfly-row' + (row.danger ? ' danger' : ''));
+      const name = el('span', 'toolfly-name', row.label);
+      r.appendChild(name);
+      if (row.checked !== undefined) {
+        const tick = el('span', 'toolfly-tick');
+        if (row.checked) tick.appendChild(lucide('check', 13));
+        r.appendChild(tick);
+      }
+      r.addEventListener('click', () => {
+        row.act();
+        if (row.keep) paint();
+        else closeToolFlyout();
+      });
+      fly.appendChild(r);
+    }
+  };
+  paint();
+  document.body.appendChild(fly);
+  const r = btn.getBoundingClientRect();
+  const fr = fly.getBoundingClientRect();
+  fly.style.left = Math.round(r.right + 6) + 'px';
+  fly.style.top = Math.round(Math.min(r.top, innerHeight - fr.height - 8)) + 'px';
+  openFly = fly;
+}
+
+const REMOVE_LOCKED_KEY = 'orderflow.removeLocked.v1';
+
 function openToolFlyout(btn, group, api) {
   closeToolFlyout();
   const specs = api.tools();
@@ -772,17 +809,76 @@ export function renderRail(host, api) {
     const mag = el('button', 'tool' + (api.magnet() ? ' on' : ''));
     mag.appendChild(icon('magnet'));
     mag.addEventListener('click', () => { hideTip(); api.toggleMagnet(); });
+    mag.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      hideTip();
+      openRailFly(mag, () => [
+        { label: 'Weak magnet', checked: api.magnetMode() === 'weak',
+          act: () => { api.setMagnetMode('weak'); api.refreshChrome?.(); } },
+        { label: 'Strong magnet', checked: api.magnetMode() === 'strong',
+          act: () => { api.setMagnetMode('strong'); api.refreshChrome?.(); } },
+      ]);
+    });
     mag.addEventListener('mouseenter', () => showTip(mag, 'Magnet', 'M',
-      'Snaps a new point to the nearest bar high, low, open or close'));
+      `${api.magnetMode() === 'strong' ? 'Strong: every point lands on an extreme'
+        : 'Weak: snaps only near a high, low, open or close'} - right-click to change`));
     mag.addEventListener('mouseleave', hideTip);
     host.appendChild(mag);
+  }
+
+  /* The pencil-lock: a committed shape re-arms its tool instead of handing the pointer back. */
+  if (api.keepDrawing) {
+    const keep = el('button', 'tool' + (api.keepDrawing() ? ' on' : ''));
+    keep.appendChild(icon('pencil'));
+    keep.addEventListener('click', () => { hideTip(); api.setKeepDrawing(!api.keepDrawing()); });
+    keep.addEventListener('mouseenter', () => showTip(keep, 'Keep drawing',
+      '', 'Stay on the same tool after each drawing instead of returning to the cursor'));
+    keep.addEventListener('mouseleave', hideTip);
+    host.appendChild(keep);
+  }
+
+  /* The eye: drawings invisible and untouchable, in one press. */
+  if (api.drawingsHidden) {
+    const eye = el('button', 'tool' + (api.drawingsHidden() ? ' on' : ''));
+    eye.appendChild(icon(api.drawingsHidden() ? 'eyeOff' : 'eye'));
+    eye.addEventListener('click', () => { hideTip(); api.setDrawingsHidden(!api.drawingsHidden()); });
+    eye.addEventListener('mouseenter', () => showTip(eye,
+      api.drawingsHidden() ? 'Show drawings' : 'Hide drawings', '',
+      'Hidden drawings are untouchable too - nothing to grab by accident'));
+    eye.addEventListener('mouseleave', hideTip);
+    host.appendChild(eye);
   }
 
   if (api.clearDrawings) {
     const bin = el('button', 'tool');
     bin.appendChild(icon('trash'));
-    bin.addEventListener('click', () => { hideTip(); api.clearDrawings(); });
-    bin.addEventListener('mouseenter', () => showTip(bin, 'Remove all drawings', ''));
+    bin.addEventListener('click', () => {
+      hideTip();
+      /* A MENU, not a nuke: the reference counts what each row will take with it, and the
+         locked-drawings promise is broken only by the explicit toggle at the foot. */
+      openRailFly(bin, () => {
+        const c = api.drawingCounts ? api.drawingCounts() : { drawings: 0, locked: 0 };
+        const removeLocked = localStorage.getItem(REMOVE_LOCKED_KEY) === '1';
+        const enabledInd = INDICATORS.filter((x) => {
+          try { return !!api.get(x.path); } catch { return false; }
+        });
+        const nDraw = removeLocked ? c.drawings : c.drawings - c.locked;
+        const nInd = enabledInd.length;
+        const wipeInd = () => { for (const x of enabledInd) api.toggle(x.path); };
+        return [
+          { label: `Remove ${nDraw} drawing${nDraw === 1 ? '' : 's'}`, danger: true,
+            act: () => api.clearDrawings({ includeLocked: removeLocked }) },
+          { label: `Remove ${nInd} indicator${nInd === 1 ? '' : 's'}`, danger: true, act: wipeInd },
+          { label: `Remove ${nDraw + nInd} drawings & indicators`, danger: true,
+            act: () => { api.clearDrawings({ includeLocked: removeLocked }); wipeInd(); } },
+          { sep: true },
+          { label: 'Always remove locked drawings', checked: removeLocked, keep: true,
+            act: () => localStorage.setItem(REMOVE_LOCKED_KEY, removeLocked ? '0' : '1') },
+        ];
+      });
+    });
+    bin.addEventListener('mouseenter', () => showTip(bin, 'Remove…', '',
+      'Drawings, indicators, or both - with the counts'));
     bin.addEventListener('mouseleave', hideTip);
     host.appendChild(bin);
   }

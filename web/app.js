@@ -422,6 +422,17 @@ try {
   }
 } catch { /* private mode: the default simply stays */ }
 
+/* The pencil-lock and the magnet's strength survive the session. */
+try {
+  Tools.setKeepDrawing(localStorage.getItem('orderflow.keepDrawing.v1') === '1');
+  const mm = localStorage.getItem('orderflow.magnetMode.v1');
+  if (mm === 'strong' || mm === 'weak') {
+    const wasOn = Tools.magnet();
+    Tools.setMagnetMode(mm);
+    if (!wasOn) Tools.selectTool('magnet'); // setMagnetMode arms it; keep the boot state honest
+  }
+} catch { /* defaults stand */ }
+
 /* One-shot migration: alerts turn white and dashed. Only the shipped amber-and-solid moves;
    a colour or style picked on purpose stays. */
 try {
@@ -531,6 +542,18 @@ try {
     localStorage.setItem('orderflow.migrated.favDomw', '1');
   }
 } catch { /* private mode: the defaults simply stay */ }
+
+/* One-shot migration: the DOM column joins the chart's price axis. It shipped on its own scale,
+   which is what made it sit still while the chart zoomed and refuse to line up with the candles
+   beside it. Only installs still holding the shipped value move; turning it back on afterwards
+   sticks. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.domChartScale')) {
+    if (v(S.settings, 'cprDisplay.domOwnScale') === true) setV(S.settings, 'cprDisplay.domOwnScale', false);
+    localStorage.setItem('orderflow.migrated.domChartScale', '1');
+    saveSettings(S.settings);
+  }
+} catch { /* private mode: the default simply stays */ }
 
 /* One-shot migration: delta divergence defaults OFF now that it actually draws. It shipped
    default-on but DEAD - the renderer read `series.divergence` and nothing ever attached it -
@@ -3805,7 +3828,27 @@ const chromeApi = {
   refreshChrome() { paintChrome(); },
   magnet: () => Tools.magnet(),
   toggleMagnet() { Tools.selectTool('magnet'); paintChrome(); schedule(); },
-  clearDrawings() { Tools.clearAll(); paintChrome(); schedule(); refreshObjectTree(() => schedule()); },
+  magnetMode: () => Tools.magnetMode(),
+  setMagnetMode(m) {
+    Tools.setMagnetMode(m);
+    try { localStorage.setItem('orderflow.magnetMode.v1', m); } catch { /* session only */ }
+    paintChrome();
+    schedule();
+  },
+  keepDrawing: () => Tools.keepDrawing(),
+  setKeepDrawing(on) {
+    Tools.setKeepDrawing(on);
+    try { localStorage.setItem('orderflow.keepDrawing.v1', on ? '1' : '0'); } catch { /* session only */ }
+    paintChrome();
+  },
+  drawingsHidden: () => Tools.hidden(),
+  setDrawingsHidden(on) {
+    Tools.setHidden(on);
+    paintChrome();
+    schedule();
+  },
+  drawingCounts: () => Tools.counts(),
+  clearDrawings(opts) { Tools.clearAll(opts); paintChrome(); schedule(); refreshObjectTree(() => schedule()); },
   activeTool: () => Tools.active(),
   setTool(id) {
     /* Choosing the plain cursor means "done drawing", so the palette goes with it. Leaving it up
@@ -4299,9 +4342,15 @@ function stopDom() {
 function startDom() {
   stopDom();
   if (cfg('cprSettings.period') !== 'Live DOM' || !cfg('cprSettings.show') || S.venue !== 'bybit') return;
-  /* Ask for only the depth this column can show. Every level costs bytes five times a second to
-     every viewer, and a 60px column cannot resolve two hundred of them. */
-  const levels = Math.max(20, Math.min(200, Math.round(cfg('cprDisplay.width') * 1.5)));
+  /* Depth is bounded by the PRICE RANGE the column can show, not by its width in pixels.
+   *
+   * The old rule tied levels to the column's width - sensible when the ladder had its own scale
+   * and one row meant one pixel, and wrong now that rows sit on the chart's price axis: at a wide
+   * zoom a thousand levels occupy the same column and describe a far larger slice of the book.
+   * 500 is where the socket itself stops on linear, and it is about eight times the price range
+   * of 200 on inverse (-1.65% against -0.19%), which is the difference between seeing the touch
+   * and seeing where size is parked. */
+  const levels = 500;
   domRelease = acquireStream('/api/dom?' + new URLSearchParams({
     symbol: S.symbol, venue: S.venue, levels,
   }), (ev) => {
