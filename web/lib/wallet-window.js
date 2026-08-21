@@ -17,7 +17,7 @@ const WIN_ID = 'wallet';
 const REFRESH_MS = 15_000;
 
 let timer = 0;
-let view = 'positions'; // 'positions' | 'orders' | 'fills' - survives refreshes while the window lives
+let view = 'positions'; // 'positions' | 'orders' | 'twaps' | 'fills' - survives refreshes while the window lives
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -85,7 +85,7 @@ export function openWallet(address) {
     /* Three rooms, the reference's own address tabs: what is OPEN, what the account is
        TRYING to do next, and what just HAPPENED. */
     const tabs = el('div', 'wt-tabs');
-    for (const [id, label] of [['positions', 'Positions'], ['orders', 'Open orders'], ['fills', 'Recent fills']]) {
+    for (const [id, label] of [['positions', 'Positions'], ['orders', 'Open orders'], ['twaps', 'TWAPs'], ['fills', 'Recent fills']]) {
       const b = el('button', 'wt-tab' + (view === id ? ' on' : ''), label);
       b.addEventListener('click', () => {
         view = id;
@@ -101,6 +101,10 @@ export function openWallet(address) {
     }
     if (view === 'orders') {
       paintOrders();
+      return;
+    }
+    if (view === 'twaps') {
+      paintTwaps();
       return;
     }
 
@@ -172,6 +176,44 @@ export function openWallet(address) {
     } catch (e) {
       table.innerHTML = '';
       table.appendChild(el('div', 'lm-empty', `Could not load orders - ${e.message}`));
+    }
+  };
+
+  const paintTwaps = async () => {
+    const table = el('div', 'wt-table');
+    table.appendChild(el('div', 'muted pad', 'Loading TWAPs…'));
+    body.appendChild(table);
+    body.appendChild(el('div', 'wt-note',
+      'How this account builds positions. A running TWAP is live accumulation; newest first.'));
+    try {
+      const r = await fetch(`/api/hl/twaps?address=${addr}`);
+      const twaps = await r.json();
+      if (twaps.error) throw new Error(twaps.error);
+      table.innerHTML = '';
+      const headRow = el('div', 'wt-row wt-cols');
+      for (const h of ['Time', 'Coin', 'Side', 'Filled', 'Notional', 'Over', 'Status']) {
+        headRow.appendChild(el('span', null, h));
+      }
+      table.appendChild(headRow);
+      if (!twaps.length) table.appendChild(el('div', 'muted pad', 'No TWAPs on record.'));
+      for (const t of twaps) {
+        const row = el('div', 'wt-row');
+        const d = new Date(t.time);
+        row.appendChild(el('span', null, t.time
+          ? `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')} ${String(d.getUTCDate()).padStart(2, '0')}.${String(d.getUTCMonth() + 1).padStart(2, '0')}`
+          : '—'));
+        row.appendChild(el('span', 'wt-coin', t.coin));
+        row.appendChild(el('span', t.side === 'buy' ? 'up' : 'down', t.side + (t.reduceOnly ? ' · RO' : '')));
+        const pct = t.sz > 0 ? Math.min(100, (t.executedSz / t.sz) * 100) : 0;
+        row.appendChild(el('span', null, `${pct.toFixed(0)}%`));
+        row.appendChild(el('span', null, usd(t.executedNtl)));
+        row.appendChild(el('span', null, t.minutes >= 60 ? `${(t.minutes / 60).toFixed(1)}h` : `${t.minutes}m`));
+        row.appendChild(el('span', t.status === 'activated' ? 'up' : '', t.status === 'activated' ? 'running' : t.status));
+        table.appendChild(row);
+      }
+    } catch (e) {
+      table.innerHTML = '';
+      table.appendChild(el('div', 'lm-empty', `Could not load TWAPs - ${e.message}`));
     }
   };
 

@@ -402,3 +402,49 @@ export async function fetchOpenOrders(address: string): Promise<OpenOrder[] | nu
   for (const o of out) o.coin = await spotName(o.coin);
   return out;
 }
+
+export interface TwapRow {
+  coin: string;
+  side: 'buy' | 'sell';
+  sz: number;
+  executedSz: number;
+  executedNtl: number;
+  minutes: number;
+  reduceOnly: boolean;
+  status: string;      // activated | finished | terminated - the venue's own words
+  time: number;        // epoch ms the record was stamped
+}
+
+/** TWAPs - how the big accounts actually build positions. Running ones are the live signal. */
+export async function fetchTwaps(address: string): Promise<TwapRow[] | null> {
+  const res = await hlFetch(INFO_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ type: 'twapHistory', user: address }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!res) return null;
+  const rows = (await res.json()) as Array<{
+    time?: number;
+    state?: Record<string, unknown>;
+    status?: { status?: string };
+  }>;
+  if (!Array.isArray(rows)) return null;
+  const out = rows.map((r) => {
+    const st = r.state ?? {};
+    return {
+      coin: String(st.coin ?? ''),
+      side: st.side === 'B' ? 'buy' as const : 'sell' as const,
+      sz: Number(st.sz),
+      executedSz: Number(st.executedSz),
+      executedNtl: Number(st.executedNtl),
+      minutes: Number(st.minutes) || 0,
+      reduceOnly: st.reduceOnly === true,
+      status: String(r.status?.status ?? ''),
+      time: (Number(r.time) || 0) * 1000,
+    };
+  }).filter((t) => t.coin && Number.isFinite(t.sz))
+    .sort((a, b) => b.time - a.time);
+  for (const t of out) t.coin = await spotName(t.coin);
+  return out;
+}
