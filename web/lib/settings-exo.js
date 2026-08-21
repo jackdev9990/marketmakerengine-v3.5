@@ -773,7 +773,10 @@ function clusterGroup() {
           'Quantises the shade into bands. Continuous shading reads as a gradient; bands read as ' +
           'levels, which is easier to compare across bars.'),
         tintStopPct: num('Delta tint stop %', 95, 10, 100, 1),
-        fadeToOpacity: bool('Fade to opacity', true,
+        /* Off is the reference's documented model - "the lower the volume, the more the colour
+           tends towards a white" - a solid ramp, not a transparency fade. On survives for anyone
+           who prefers tinted shadows. */
+        fadeToOpacity: bool('Fade to opacity', false,
           'On, weight is carried by transparency. Off, it is carried by the colour itself.'),
         colorLow: color('Delta cluster color Low', '#e8e8e8'),
         colorHighNeg: color('Delta cluster color High-', '#ef4444'),

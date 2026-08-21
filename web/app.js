@@ -440,6 +440,26 @@ try {
   }
 } catch { /* private mode: the default simply stays */ }
 
+/* One-shot migration: the ladder goes PALE - the reference's documented model, where a cell runs
+ * from near-white toward the base colour and opacity carries nothing. Installs still holding the
+ * short-lived dark-wash low (#232838) move to the pale table with the owner's POC-border style;
+ * the fadeToOpacity flip applies to everyone still on its old shipped default of true. Re-picking
+ * either afterwards sticks. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.exoLadder')) {
+    if (v(S.settings, 'cluster.colorLow') === '#232838') {
+      setV(S.settings, 'cluster.colorLow', '#eef0f4');
+      setV(S.settings, 'va.pocFill', false);
+      setV(S.settings, 'va.pocBorder', true);
+      setV(S.settings, 'va.pocBorderFullSpan', true);
+      setV(S.settings, 'va.outsideVaOpacity', 80);
+    }
+    if (v(S.settings, 'cluster.fadeToOpacity') === true) setV(S.settings, 'cluster.fadeToOpacity', false);
+    localStorage.setItem('orderflow.migrated.exoLadder', '1');
+    saveSettings(S.settings);
+  }
+} catch { /* private mode: the default simply stays */ }
+
 /* One-shot migration: the tPOC ray shipped at width 4, which painted a red band across the chart
  * and was read as a bug by the first person who turned TPO on. Anyone still holding that old
  * default moves to the new one exactly once; a hand-picked width stays. */
@@ -2069,7 +2089,7 @@ function draw() {
       if (phase !== 'candles') {
         drawPoc(ctx, b, geom, cc);
         drawVaLines(ctx, geom, cc);
-        if (!dense) drawClusterText(ctx, b, geom, cc, marks);
+        if (!dense) drawClusterText(ctx, b, geom, cc, marks, basisFor(b));
         if (cfg('va.showStackedImbalances') && marks.stacks?.length) drawStacks(ctx, marks.stacks, b, geom);
       }
     } else if (phase !== 'clusters') {

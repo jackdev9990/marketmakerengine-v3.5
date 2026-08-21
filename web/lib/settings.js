@@ -227,7 +227,10 @@ export function defaults() {
         nakedPocLookBack: num('Naked POC look back', 10000, 100, 100000, 100),
         nakedPocLookForward: num('Naked POC look forward', 400, 10, 5000, 10),
         imbalancePerc: num('Imbalance %', 250, 100, 2000, 10),
-        showImbalanceBoxes: bool('Show imbalance boxes', false),
+        /* On, as the owner's install runs it: the manual's "bordered box in black with the
+           imbalance in a green or red highlight". Without the box, an imbalance is just a
+           brighter digit on a pale cell, which is not a mark anyone spots at speed. */
+        showImbalanceBoxes: bool('Show imbalance boxes', true),
         imbalanceIgnoreZeros: bool('Imbalance ignore zeros', false),
         showStackedImbalances: bool('Show stacked imbalances', false),
         minStack: num('Stacked imbalance min count', 3, 2, 20, 1),

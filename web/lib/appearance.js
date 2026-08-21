@@ -198,41 +198,48 @@ const CHART_SETTINGS = {
      themes give it, and the cells need a floor of a few pixels or the wash turns into noise. */
   TradingView: {
     'chart.candleBodyOpacity': 100,
-    'va.pocFill': true,
-    'va.pocBorder': false,
-    'va.pocBorderFullSpan': false,
-    'va.outsideVaOpacity': 70,
-    /* The wash. Low is a shade off the ground rather than a colour, so a quiet bar reads as quiet
-       instead of as empty, and full strength is the same green and red as the candle. */
-    'cluster.colorLow': '#232838',
+    /* POC exactly as the owner's install runs it: a 1px border across the full row, not a fill.
+       And VA by dimming the outside, at the manual's default strength. */
+    'va.pocFill': false,
+    'va.pocBorder': true,
+    'va.pocBorderFullSpan': true,
+    'va.outsideVaOpacity': 80,
+    /* THE WASH, the reference's own documented model: "the lower the volume, the more the cluster
+       colour tends towards a white". Low is a near-white - pale cells on the dark ground are what
+       make the ladder read as printed paper rather than tinted shadow - and the ramp runs toward
+       the candle pair only at the extremes. A dark low here was the single biggest reason the
+       footprint read as cheap. */
+    'cluster.colorLow': '#eef0f4',
     'cluster.colorHighPos': '#26a69a',
     'cluster.colorHighNeg': '#ef5350',
     'cluster.boxBorderColor': '#131722',
     'cluster.boxBorderOpacity': 35,
+    /* Colour carries the weight, opacity does not: cells paint solid. */
+    'cluster.fadeToOpacity': false,
   },
   'TradingView Light': {
     'chart.candleBodyOpacity': 100,
-    'va.pocFill': true,
-    'va.pocBorder': false,
-    'va.pocBorderFullSpan': false,
-    'va.outsideVaOpacity': 70,
+    'va.pocFill': false,
+    'va.pocBorder': true,
+    'va.pocBorderFullSpan': true,
+    'va.outsideVaOpacity': 80,
     /* Same rule as Win32 learned the hard way: the palest cell has to be VISIBLE on the ground it
        sits on, or a quiet bar paints nothing and the data looks missing. */
-    'cluster.colorLow': '#e9edf4',
+    'cluster.colorLow': '#e6eaf1',
     'cluster.colorHighPos': '#26a69a',
     'cluster.colorHighNeg': '#ef5350',
     'cluster.boxBorderColor': '#ffffff',
     'cluster.boxBorderOpacity': 35,
+    'cluster.fadeToOpacity': false,
   },
   Familiar: {
     'chart.candleBodyOpacity': 100,
-    /* POC as a filled bar rather than an outlined box. A stroked rectangle round every cluster
-       cell is the single loudest cheap tell on the pane; the reference fills it. */
-    'va.pocFill': true,
-    'va.pocBorder': false,
-    /* The POC marker is the width of the bar's own cluster, not a band across it. */
-    'va.pocBorderFullSpan': false,
-    'va.outsideVaOpacity': 70,
+    /* The owner's install, read from its own store: pocBorder true, width 1, full span - a
+       hairline across the whole row, not a filled bar. */
+    'va.pocFill': false,
+    'va.pocBorder': true,
+    'va.pocBorderFullSpan': true,
+    'va.outsideVaOpacity': 80,
     /* The cluster ramp, stated. Win32's table paints a cream-to-amber ramp with black-on-cream
        text; a theme that says nothing about those keys leaves them as whatever the LAST theme set,
        which is how the Dark preset kept cream cells on a #1f1f1f ground - a light theme's clusters
@@ -242,6 +249,7 @@ const CHART_SETTINGS = {
     'cluster.colorHighNeg': '#ef4444',
     'cluster.boxBorderColor': '#1f1f1f',
     'cluster.boxBorderOpacity': 45,
+    'cluster.fadeToOpacity': false,
   },
   /* The cluster ramp goes cream -> amber for BOTH sides, which is what makes the native look
      legible: one quantity, one ramp. Text is black-on-cream, so the numbers are readable at 10px
@@ -262,6 +270,7 @@ const CHART_SETTINGS = {
     'va.pocBorder': false,
     'va.pocBorderFullSpan': false,
     'va.outsideVaOpacity': 100,
+    'cluster.fadeToOpacity': false,
   },
 
   'Own identity': {
@@ -275,6 +284,7 @@ const CHART_SETTINGS = {
     'cluster.colorHighNeg': '#ef4444',
     'cluster.boxBorderColor': '#0f0f11',
     'cluster.boxBorderOpacity': 45,
+    'cluster.fadeToOpacity': false,
   },
 };
 
