@@ -336,8 +336,12 @@ export function renderToggles(host, api) {
 function icon(name) {
   /* Delegates to the Lucide set. The hand-drawn 16px table that lived here is gone: hand-authored
      glyphs - a cursor sketched as a triangle, a brush as one wobbly curve - are precisely what
-     reads as machine-generated. A designed set carries the optical corrections a sketch cannot. */
-  return lucide(name, 15);
+     reads as machine-generated. A designed set carries the optical corrections a sketch cannot.
+
+     21 on the reference's own scale: their rail draws 28-grid glyphs in 40px rows, and 15px in a
+     28px column was the single loudest "too small" in the chrome. At 21 the 24-grid stroke lands
+     at ~1.75px, which is their optical weight too. */
+  return lucide(name, 21);
 }
 
 /* A tooltip that follows the rail rather than the OS title attribute: the native one takes a

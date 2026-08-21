@@ -153,7 +153,7 @@
   --h-bar: 32px;
   /* Control height, so the interface scale can move it with the type rather than leaving 26px
      buttons around 15px text. */
-  --h-ctl: 26px;
+  --h-ctl: 28px;
   --h-info: 22px;
   --h-status: 20px;
 }
@@ -356,7 +356,7 @@ input[type="number"] {
 
 .rail {
   flex: 0 0 auto;
-  width: 28px;
+  width: 44px;
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -381,7 +381,7 @@ input[type="number"] {
  * The source keeps its own spelling; this is presentation. */
 .rail button {
   font: inherit;
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 600;
   letter-spacing: .04em;
   text-transform: uppercase;
@@ -389,7 +389,7 @@ input[type="number"] {
   background: transparent;
   border: 0;
   border-left: 2px solid transparent;
-  padding: 6px 0 6px 2px;
+  padding: 8px 0 8px 2px;
   cursor: pointer;
 }
 .rail button:hover { color: var(--ink); }
@@ -405,7 +405,7 @@ input[type="number"] {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 5px 0 5px 2px;
+  padding: 7px 0 7px 2px;
   color: var(--ink-faint);
 }
 .rail button.tool:hover { color: var(--ink); }
@@ -1232,7 +1232,8 @@ input.txt:focus { border-color: var(--line-2); outline: none; }
   .fld { grid-template-columns: 1fr; }
   .fld-input, .rowpick { justify-self: start; }
   .ctl { height: 26px; }
-  .rail { width: 26px; }
+  /* Tighter than desktop, but never tighter than the glyphs: 21px icons need real room. */
+  .rail { width: 38px; }
 }
 
 /* ------------------------------------------------------------- tab strip */
@@ -1468,8 +1469,8 @@ body.panel { position: relative; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 22px;
+  width: 30px;
+  height: 26px;
   border: 0;
   border-radius: var(--r);
   background: transparent;
