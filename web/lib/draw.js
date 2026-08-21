@@ -710,6 +710,20 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
           ?? (markImb && buyImb ? PALETTE.imbBuy : grounded ? inkFor(askGround) : PALETTE.buy);
         ctx.textAlign = 'left';
         ctx.fillText(askTxt, x + w / 2 + gutter + 1, baseline);
+        /* The bid|ask DELIMITER, in the split-slot layout: the reference prints its pairs as
+           "276 |28k", and Sierra's Numbers Bars offer the same 'x' / '|' separators - the tick
+           at the split is what makes two columns read as one row of the same table. */
+        if (cfg.noCenterGutter && (bidTxt || askTxt)) {
+          const sx = Math.round(x + w / 2) + 0.5;
+          ctx.strokeStyle = PALETTE.inkFaint;
+          ctx.globalAlpha = 0.55;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(sx, yTop + 2);
+          ctx.lineTo(sx, yTop + h - 2);
+          ctx.stroke();
+          ctx.globalAlpha = 0.95;
+        }
         break;
       }
       default:
