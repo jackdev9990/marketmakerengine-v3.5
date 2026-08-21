@@ -340,45 +340,53 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
   const [lo, hi] = extent(src.flatMap((o) => (o ? [o.high, o.low] : [])));
   const y = (v) => inner.y + inner.h - ((v - lo) / (hi - lo || 1)) * inner.h;
 
+  /* Candles need room. Below ~4px a slot cannot hold a body and a gap, and the ribbon
+     degrades into the dotted debris the owner sent back twice - so past that density the pane
+     falls back to the LINE on its own. His spec was the permission: "either do a line or
+     candles." Candles when they can be read, the line when they cannot. */
+  const roomForCandles = barW >= 4;
   for (let i = 0; i < series.length; i++) {
     const o = series[i];
     if (!o) continue;
     const x = barX(i);
-    if (!cfg.candles) continue;
-    if (o.carried) {
-      // the step between readings: a hairline of the last value, directionless
-      ctx.fillStyle = PALETTE.inkFaint;
-      ctx.globalAlpha = 0.55;
-      /* full slot width: consecutive carried bars fuse into one continuous hairline instead of
-         the dash-per-bar that read as "weird dots" between real prints */
-      ctx.fillRect(x - barW / 2, Math.round(y(o.close)), Math.max(1, barW), 1);
-      ctx.globalAlpha = 1;
-      continue;
-    }
+    if (!cfg.candles || !roomForCandles) continue;
+    /* EVERY bar is a candle, carried or sampled - the reference's OI ribbon. Drawing carried
+       readings as faint hairlines made two species share one pane, and at a fine timeframe the
+       hairlines outnumbered the candles ten to one: the owner read it as "dashes and dots,
+       glitched, can't read it". A carried bar is a flat candle (open = close = last reading)
+       in neutral ink at the same width and weight as its sampled neighbours, so quiet stretches
+       read as a stepped ribbon instead of debris. */
+    const flat = o.carried || o.close === o.open;
     const up = o.close >= o.open;
     /* Open interest is not buy and sell. Rising OI is new positions being opened, falling OI is
        positions being closed, on either side - so it gets its OWN pair (blue up, red down, as the
        reference draws it) rather than borrowing the bid-ask colours and implying a direction the
        number does not carry. */
-    const col = up ? PALETTE.oiUp : PALETTE.oiDown;
+    const col = flat ? PALETTE.inkDim : up ? PALETTE.oiUp : PALETTE.oiDown;
     {
-      ctx.strokeStyle = col;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(Math.round(x) + 0.5, y(o.high));
-      ctx.lineTo(Math.round(x) + 0.5, y(o.low));
-      ctx.stroke();
+      if (!flat && o.high !== o.low) {
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(Math.round(x) + 0.5, y(o.high));
+        ctx.lineTo(Math.round(x) + 0.5, y(o.low));
+        ctx.stroke();
+      }
       const top = Math.min(y(o.open), y(o.close));
       const h = Math.max(2, Math.abs(y(o.close) - y(o.open)));
       ctx.fillStyle = col;
-      ctx.fillRect(x - barW / 2 + 1.5, top, Math.max(1, barW - 3), h);
+      /* Flat readings run the FULL slot and half a pixel over: consecutive flats fuse into one
+         stepped ribbon with no seams, which is the whole difference between "a line with steps"
+         and "dashes". Directional candles keep their inset - they are meant to stand apart. */
+      if (flat) ctx.fillRect(x - barW / 2, top, barW + 0.6, h);
+      else ctx.fillRect(x - barW / 2 + 1, top, Math.max(1, barW - 2), h);
     }
   }
 
   /* Histogram mode: one bar per candle from the pane floor, coloured by direction. The line and
      the candles both answer "where is OI"; the histogram answers "which way did it move", which
      is a different question and worth its own mode. */
-  if (cfg.histogram) {
+  if (cfg.histogram && roomForCandles) {
     for (let i = 0; i < series.length; i++) {
       const o = series[i];
       if (!o) continue;
@@ -391,7 +399,7 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
     }
   }
 
-  if (!cfg.candles && !cfg.histogram) {
+  if ((!cfg.candles && !cfg.histogram) || ((cfg.candles || cfg.histogram) && !roomForCandles)) {
     const pts = [];
     for (let i = 0; i < series.length; i++) {
       if (series[i]) pts.push([barX(i), y(series[i].close)]);
