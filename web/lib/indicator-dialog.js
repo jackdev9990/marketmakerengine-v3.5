@@ -221,8 +221,20 @@ export const INDICATORS = {
         { path: 'colors.cvd', label: 'CVD line color' },
       ] },
       { id: 'divergence', label: 'Delta Divergence', rows: [
-        { note: 'Delta divergence marks a bar whose price direction and delta disagree.' },
+        { note: 'Marks where price and its delta disagree: per bar (D), or between swings against the delta (LH-D) or the cumulative delta line (LH-CVD). Signals tint the pane and, if enabled, connect the two swings on the main chart.' },
         'dbars.showDeltaDivergence',
+        'dbars.divType',
+        'dbars.divLoose',
+        'dbars.divLookback',
+        'dbars.divOnMain',
+        'dbars.divLine',
+        'dbars.divNoRepaint',
+      ] },
+      { id: 'tsize', label: 'TSize Divergence', rows: [
+        { note: 'Divergence per trade-size bucket needs volume kept apart by order size, and the warehouse stores bid and ask volume only - so this is not built rather than shown as a control that does nothing. Re-aggregating the archive with size buckets is what would unlock it.' },
+      ] },
+      { id: 'legacy', label: 'Legacy Divergence', rows: [
+        { note: 'The reference keeps its pre-rewrite divergence engine under this tab for old templates. There is no old engine here to keep - Delta Divergence is the one implementation.' },
       ] },
     ],
   },

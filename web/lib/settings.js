@@ -288,7 +288,22 @@ export function defaults() {
         cvdLineWidth: num('CVD line width', 2, 1, 10, 1),
         fillSides: bool('Fill sides', true),
         fillOpacity: num('Side fill opacity', 35, 1, 100, 1),
-        showDeltaDivergence: bool('Show delta divergence', true),
+        showDeltaDivergence: bool('Show delta divergence', false),
+        divType: pick('Divergence type', 'LH-CVD', ['D', 'LH-D', 'LH-CVD'],
+          'D marks any bar whose direction and delta disagree. LH-D compares swing highs and '
+          + 'lows against the delta at those swings; LH-CVD compares them against the cumulative '
+          + 'delta line - the classic CVD divergence.'),
+        divLoose: num('Loose (swing bars)', 3, 1, 10, 1,
+          'Bars required on each side of a swing point. Larger reads only the slower, '
+          + 'structural swings.'),
+        divLookback: num('Lookback (bars)', 120, 20, 500, 10,
+          'How far back the previous swing may sit. Older pairs are stale structure, not '
+          + 'divergence.'),
+        divOnMain: bool('Marks on main chart', true),
+        divLine: bool('Connect swings with a line', true),
+        divNoRepaint: bool('Disable repaint', true,
+          'Only swings whose confirming bars have all closed are read, so a mark that has '
+          + 'printed never disappears.'),
         height: num('Indicator height', 120, 30, 300, 5),
       },
     },

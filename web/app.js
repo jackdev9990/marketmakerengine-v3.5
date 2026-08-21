@@ -464,6 +464,19 @@ try {
   }
 } catch { /* private mode: the defaults simply stay */ }
 
+/* One-shot migration: delta divergence defaults OFF now that it actually draws. It shipped
+   default-on but DEAD - the renderer read `series.divergence` and nothing ever attached it -
+   so every install holds true while having chosen nothing. Left at true, the first frame after
+   this update would sprinkle marks nobody asked for over every chart. Anyone who flips it on
+   afterwards keeps it. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.divergenceOff')) {
+    if (v(S.settings, 'dbars.showDeltaDivergence') === true) setV(S.settings, 'dbars.showDeltaDivergence', false);
+    localStorage.setItem('orderflow.migrated.divergenceOff', '1');
+    saveSettings(S.settings);
+  }
+} catch { /* private mode: the default simply stays */ }
+
 /* One-shot migration: the TradingView look becomes the default.
  *
  * Win32 with Windows chrome was the shipped pair, so every saved install is holding it whether or
@@ -2746,6 +2759,18 @@ function draw() {
   /* labelFont travels with the per-frame geometry every pane renderer already receives, which is
      how the "Indicator label font size" setting reaches the only place that draws that label. */
   const pg = { plotW: barsW, barX, barW: bw, labelFont: cfg('chart.indicatorLabelFontSize') };
+
+  /* Delta divergence: computed once per frame, drawn twice - the tint on the DBars pane and the
+     swing marks over the candles. Both doors belong to the DBars indicator, as in the reference. */
+  let frameDivergence = null;
+  if (cfg('dbars.show') && cfg('dbars.showDeltaDivergence')) {
+    frameDivergence = IND.deltaDivergence(bars, {
+      mode: cfg('dbars.divType'),
+      loose: cfg('dbars.divLoose'),
+      lookback: cfg('dbars.divLookback'),
+      noRepaint: cfg('dbars.divNoRepaint'),
+    });
+  }
   for (const pane of L.list) {
     if (pane.id === 'vol') {
       drawVol(ctx, pane, bars, pg, {
@@ -2763,7 +2788,13 @@ function draw() {
         cvdLineWidth: cfg('dbars.cvdLineWidth'), fillSides: cfg('dbars.fillSides'),
         fillOpacity: cfg('dbars.fillOpacity'), showDeltaDivergence: cfg('dbars.showDeltaDivergence'),
         showHistogram: cfg('dbars.mode') === 'Histogram',
-      }, bars.map((b) => b.cvdClose));
+      }, (() => {
+        /* The divergence rides the CVD series into the pane - the renderer has always read
+           `series.divergence`; this is the first time anything has put it there. */
+        const s = bars.map((b) => b.cvdClose);
+        if (frameDivergence) s.divergence = frameDivergence.perBar;
+        return s;
+      })());
     } else if (pane.id === 'oi') {
       drawOi(ctx, pane, bars, pg, {
         source: S.oiMeta ? `${S.oiMeta.venue} ${S.oiMeta.market}` : cfg('oi.source'),
@@ -2856,6 +2887,45 @@ function draw() {
         showTitleBackground: cfg('fpbs.showTitleBackground'),
       });
     }
+  }
+
+  /* ---- delta divergence on the MAIN chart: the swing pair, connected ----
+     The line joins the two pivots the signal compares (highs for bearish, lows for bullish),
+     with a small arrow at the confirming swing. Diagonals stay unsnapped - anti-aliasing is
+     correct for them - and everything clips to the price pane. */
+  if (frameDivergence && cfg('dbars.divOnMain') && frameDivergence.signals.length) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, plotW, L.price.h);
+    ctx.clip();
+    ctx.lineWidth = 1;
+    for (const s of frameDivergence.signals) {
+      const colour = s.kind === 'bull' ? PALETTE.buy : PALETTE.sell;
+      const yA = yOf(s.kind === 'bull' ? bars[s.from].low : bars[s.from].high);
+      const yB = yOf(s.kind === 'bull' ? bars[s.to].low : bars[s.to].high);
+      const xA = barX(s.from);
+      const xB = barX(s.to);
+      if (cfg('dbars.divLine')) {
+        ctx.strokeStyle = withAlpha(colour, 0.9);
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(xA, yA);
+        ctx.lineTo(xB, yB);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      // bull sits under the low pointing up; bear above the high pointing down
+      const dir = s.kind === 'bull' ? 1 : -1;
+      const ty = yB + dir * 8;
+      ctx.fillStyle = colour;
+      ctx.beginPath();
+      ctx.moveTo(xB, ty - dir * 4);
+      ctx.lineTo(xB - 4, ty + dir * 3);
+      ctx.lineTo(xB + 4, ty + dir * 3);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
   if (cfg('grid.showSessionMarks')) {

@@ -220,15 +220,83 @@ export function stackedImbalances(bar, opts = {}) {
   return { buy, sell, stacks };
 }
 
-/** Delta divergence: price and delta disagreeing on direction. */
-export function deltaDivergence(bars) {
-  return bars.map((b) => {
-    const up = b.close > b.open;
-    const down = b.close < b.open;
-    if (down && b.delta > 0) return 'bull';
-    if (up && b.delta < 0) return 'bear';
-    return null;
-  });
+/** Delta divergence, the reference's three modes.
+ *
+ * 'D'      - per-bar: the bar's direction and its delta disagree.
+ * 'LH-D'   - swings: price sets a higher high while the delta AT the swing is lower (bearish),
+ *            or a lower low while the swing's delta is higher (bullish).
+ * 'LH-CVD' - the same swing comparison against the cumulative delta line - the classic CVD
+ *            divergence.
+ *
+ * A swing is a fractal pivot: the extreme of `loose` bars on each side, so `loose` is the
+ * tolerance control - larger reads only the slower, structural swings. `lookback` bounds how
+ * far back the previous swing may sit; older pairs are stale structure, not divergence.
+ *
+ * With `noRepaint` a pivot whose confirming wing still contains the forming bar is not read
+ * yet, and in 'D' mode the forming bar itself is skipped - a mark that appears only to vanish
+ * teaches the eye to distrust every mark that stays.
+ *
+ * Returns { perBar, signals }: perBar is 'bull' | 'bear' | null per index (the pane tint),
+ * and each signal carries BOTH pivot indices so a renderer can draw the connecting line the
+ * reference draws between the swings.
+ */
+export function deltaDivergence(bars, opts = {}) {
+  const mode = opts.mode || 'D';
+  const perBar = new Array(bars.length).fill(null);
+  const signals = [];
+  if (!bars.length) return { perBar, signals };
+
+  if (mode === 'D') {
+    const end = opts.noRepaint !== false ? bars.length - 1 : bars.length;
+    for (let i = 0; i < end; i++) {
+      const b = bars[i];
+      if (b.close < b.open && b.delta > 0) perBar[i] = 'bull';
+      else if (b.close > b.open && b.delta < 0) perBar[i] = 'bear';
+    }
+    return { perBar, signals };
+  }
+
+  const loose = Math.max(1, Math.round(opts.loose ?? 3));
+  const lookback = Math.max(loose * 2 + 1, Math.round(opts.lookback ?? 120));
+  const val = mode === 'LH-CVD' ? (i) => bars[i].cvdClose : (i) => bars[i].delta;
+  /* A pivot at i needs `loose` closed bars on each side; with noRepaint the right wing must
+     not include the forming bar, which costs exactly one more index off the end. */
+  const last = bars.length - loose - (opts.noRepaint !== false ? 1 : 0);
+
+  const pivotHigh = (i) => {
+    for (let j = i - loose; j <= i + loose; j++) {
+      if (j !== i && bars[j].high > bars[i].high) return false;
+    }
+    return true;
+  };
+  const pivotLow = (i) => {
+    for (let j = i - loose; j <= i + loose; j++) {
+      if (j !== i && bars[j].low < bars[i].low) return false;
+    }
+    return true;
+  };
+
+  let prevHigh = null;
+  let prevLow = null;
+  for (let i = loose; i <= last; i++) {
+    if (pivotHigh(i)) {
+      if (prevHigh && i - prevHigh.i <= lookback
+          && bars[i].high > prevHigh.price && val(i) < prevHigh.v) {
+        signals.push({ kind: 'bear', from: prevHigh.i, to: i });
+        perBar[i] = 'bear';
+      }
+      prevHigh = { i, price: bars[i].high, v: val(i) };
+    }
+    if (pivotLow(i)) {
+      if (prevLow && i - prevLow.i <= lookback
+          && bars[i].low < prevLow.price && val(i) > prevLow.v) {
+        signals.push({ kind: 'bull', from: prevLow.i, to: i });
+        perBar[i] = 'bull';
+      }
+      prevLow = { i, price: bars[i].low, v: val(i) };
+    }
+  }
+  return { perBar, signals };
 }
 
 /** Basic TPO: letter occupancy per price level within the session. */
