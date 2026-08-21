@@ -1084,8 +1084,10 @@ function layout(H) {
     }
   }
 
-  const priceH = Math.max(120, H - TIME_H - used);
-  const out = { price: { y: 0, h: priceH }, list: [], timeY: H - TIME_H };
+  /* INTEGERS at the source. Every pane rule, header baseline and cell lattice downstream draws
+     from these; one fractional height here and the whole stack antialiases into soft seams. */
+  const priceH = Math.max(120, Math.floor(H - TIME_H - used));
+  const out = { price: { y: 0, h: priceH }, list: [], timeY: Math.round(H - TIME_H) };
   let y = priceH;
   for (const p of panes) { out.list.push({ ...p, y }); y += p.h; }
   return out;

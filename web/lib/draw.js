@@ -417,6 +417,15 @@ export function drawClusters(ctx, bar, geom, cfg, basisFor) {
     const inVa = !cfg.showVa || !geom.va || (c.price <= geom.va.high && c.price >= geom.va.low);
     const dim = inVa ? 1 : (cfg.outsideVaOpacity ?? 100) / 100;
 
+    /* ROWS SNAP to the pixel grid - the Y edges only. A cell whose top lands at a fractional
+       pixel antialiases into a soft seam, and a whole ladder of soft seams is the difference
+       between printed rows and a gradient someone squints at. X stays fractional on purpose:
+       the sub-pixel pan is what makes horizontal motion continuous, and snapping it would
+       reintroduce the choppy-squares drag. Adjacent rows share one rounded boundary, so the
+       lattice is crisp with no double lines and no gaps. */
+    const ry = Math.round(yTop);
+    const rh = Math.max(1, Math.round(yTop + h) - ry - margin);
+
     switch (mode) {
       /* two-sided: bid on the left, ask on the right */
       case 'Bid-Ask Profile': {
@@ -424,9 +433,9 @@ export function drawClusters(ctx, bar, geom, cfg, basisFor) {
         const aw = Math.min(half, (c.askVol / basis) * half);
         ctx.globalAlpha = 0.75 * dim;
         ctx.fillStyle = PALETTE.sell;
-        ctx.fillRect(x + half - bw, yTop, bw, h - margin);
+        ctx.fillRect(x + half - bw, ry, bw, rh);
         ctx.fillStyle = PALETTE.buy;
-        ctx.fillRect(x + half, yTop, aw, h - margin);
+        ctx.fillRect(x + half, ry, aw, rh);
         break;
       }
       /* one-sided horizontal histograms */
@@ -434,14 +443,14 @@ export function drawClusters(ctx, bar, geom, cfg, basisFor) {
         const bw = Math.min(w, (vol / basis) * w);
         ctx.globalAlpha = 0.7 * dim;
         ctx.fillStyle = c.delta >= 0 ? PALETTE.buy : PALETTE.sell;
-        ctx.fillRect(x, yTop, bw, h - margin);
+        ctx.fillRect(x, ry, bw, rh);
         break;
       }
       case 'Delta Profile': {
         const bw = Math.min(w, (Math.abs(c.delta) / basis) * w);
         ctx.globalAlpha = 0.75 * dim;
         ctx.fillStyle = c.delta >= 0 ? PALETTE.buy : PALETTE.sell;
-        ctx.fillRect(x, yTop, bw, h - margin);
+        ctx.fillRect(x, ry, bw, rh);
         break;
       }
       /* full-width shaded cells.
@@ -455,7 +464,7 @@ export function drawClusters(ctx, bar, geom, cfg, basisFor) {
         const gnd = cellGround(mode, c, vol, basis, cfg, null);
         ctx.globalAlpha = gnd.alpha * dim;
         ctx.fillStyle = filtered(c, gnd.color);
-        ctx.fillRect(x, yTop, w, h - margin);
+        ctx.fillRect(x, ry, w, rh);
         break;
       }
       /* NATIVE: every level is a drawn CELL - a heat fill inside a hairline border.
@@ -516,11 +525,11 @@ export function drawClusters(ctx, bar, geom, cfg, basisFor) {
         const gb = cellGround(mode, c, vol, basis, cfg, 'bid');
         ctx.globalAlpha = gb.alpha * dim;
         ctx.fillStyle = gb.color;
-        ctx.fillRect(x + 1, yTop + 1, half - 2, h - 2);
+        ctx.fillRect(x + 1, ry + 1, half - 2, Math.max(1, rh - 1));
         const ga = cellGround(mode, c, vol, basis, cfg, 'ask');
         ctx.globalAlpha = ga.alpha * dim;
         ctx.fillStyle = ga.color;
-        ctx.fillRect(x + half + 1, yTop + 1, half - 2, h - 2);
+        ctx.fillRect(x + half + 1, ry + 1, half - 2, Math.max(1, rh - 1));
         break;
       }
       /* the owner's mode, photographed off his running install: TWO columns of horizontal bars,
@@ -534,11 +543,11 @@ export function drawClusters(ctx, bar, geom, cfg, basisFor) {
         ctx.globalAlpha = 0.85 * dim;
         if (bLen >= 0.5) {
           ctx.fillStyle = PALETTE.sell;
-          ctx.fillRect(x + half - bLen, yTop + 1, bLen, h - 2);
+          ctx.fillRect(x + half - bLen, ry + 1, bLen, Math.max(1, rh - 1));
         }
         if (aLen >= 0.5) {
           ctx.fillStyle = PALETTE.buy;
-          ctx.fillRect(x + half, yTop + 1, aLen, h - 2);
+          ctx.fillRect(x + half, ry + 1, aLen, Math.max(1, rh - 1));
         }
         break;
       }
