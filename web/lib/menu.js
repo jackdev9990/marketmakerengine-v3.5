@@ -135,6 +135,7 @@ const INDICATOR_MENU = [
   { label: 'FPBS - Footprint Bar Statistics', path: 'fpbs.show' },
   { label: 'TSize - Trades By Size', path: 'tape.show' },
   { label: 'DBars - Delta Bars', path: 'dbars.show' },
+  { label: 'Volume', path: 'vol.show' },
   { sep: true },
   { label: 'OI - Open Interest', path: 'oi.show' },
   { label: 'NL - Net Longs', path: 'nl.show' },

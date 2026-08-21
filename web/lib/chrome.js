@@ -72,12 +72,15 @@ export const INDICATOR_META = {
     note: 'SMA basis with standard-deviation bands on the price pane' },
   stoch: { name: 'Stochastic', cat: 'Classic',
     note: '%K / %D over the range of recent bars, 20/80 levels' },
+  vol: { name: 'Volume', cat: 'Classic',
+    note: 'Per-bar traded volume in its own pane, coloured by candle direction' },
 };
 
 export const INDICATORS = [
   { id: 'fpbs', label: 'FPBS', path: 'fpbs.show', group: 'fpbs' },
   { id: 'tape', label: 'TSize', path: 'tape.show', group: 'tape' },
   { id: 'dbars', label: 'DBars', path: 'dbars.show', group: 'dbars' },
+  { id: 'vol', label: 'Vol', path: 'vol.show', group: 'vol' },
   { id: 'oi', label: 'OI', path: 'oi.show', group: 'oi' },
   { id: 'nl', label: 'NL', path: 'nl.show', group: 'nl' },
   { id: 'ns', label: 'NS', path: 'ns.show', group: 'ns' },
@@ -428,7 +431,7 @@ const FAV_IND_KEY = 'orderflow.favIndicators.v1';
  *
  * The default is the handful that answer the two questions people open this for - what is the flow
  * doing, and where has price spent its time. Everything else is a search away and named in full. */
-const FAV_IND_DEFAULT = ['fpbs', 'dbars', 'oi', 'vwap', 'vp', 'va', 'poc', 'mrk'];
+const FAV_IND_DEFAULT = ['fpbs', 'dbars', 'vol', 'oi', 'vwap', 'vp', 'va', 'poc', 'mrk', 'cpl', 'cpr'];
 
 export function favouriteIndicators() {
   try {

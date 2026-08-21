@@ -201,7 +201,7 @@ export function defaults() {
            TXT: Bid-Ask", exactly the reference's own readout. */
         showTopInfoClusterType: bool('Top info: cluster type', true),
         showBottomInfo: bool('Bottom info bar', true),
-        showWatermark: bool('Show chart watermark', false),
+        showWatermark: bool('Show chart watermark', true),
         watermarkShort: bool('Watermark: short form', true,
           'BTCUSD 15m rather than the venue and full instrument name'),
         watermarkSize: num('Watermark max. size', 50, 10, 200, 5),
@@ -290,6 +290,16 @@ export function defaults() {
         fillOpacity: num('Side fill opacity', 35, 1, 100, 1),
         showDeltaDivergence: bool('Show delta divergence', true),
         height: num('Indicator height', 120, 30, 300, 5),
+      },
+    },
+
+    vol: {
+      title: 'Volume',
+      fields: {
+        show: bool('Show volume', false),
+        showLastValue: bool('Show last value', true),
+        shortNumbers: bool('Short numbers', true),
+        height: num('Pane height', 90, 40, 300, 10),
       },
     },
 

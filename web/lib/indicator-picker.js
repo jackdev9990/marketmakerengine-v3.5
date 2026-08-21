@@ -72,6 +72,8 @@ export const CATALOGUE = [
     blurb: 'Consecutive diagonal imbalances at the same side.' },
 
   /* The classic set - the lines a TradingView hand reaches for first. */
+  { group: 'Classic', name: 'Volume', path: 'vol.show', dialog: 'vol',
+    blurb: 'Per-bar traded volume under the chart, coloured by candle direction.' },
   { group: 'Classic', name: 'Moving averages', path: 'ma.show', dialog: 'ma',
     blurb: 'Up to three EMA / SMA / WMA lines on the price pane.' },
   { group: 'Classic', name: 'RSI', path: 'rsi.show', dialog: 'rsi',

@@ -141,6 +141,19 @@ export const INDICATORS = {
     ],
   },
 
+  vol: {
+    title: 'Volume',
+    tabs: [
+      { id: 'vol', label: 'Volume', rows: [
+        { note: 'Per-bar traded volume in its own pane, coloured by the candle direction. Colours follow the chart candle colours.' },
+        'vol.show',
+        'vol.showLastValue',
+        'vol.shortNumbers',
+        'vol.height',
+      ] },
+    ],
+  },
+
   oi: {
     title: 'OI - Open Interest',
     tabs: [

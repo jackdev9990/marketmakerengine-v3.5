@@ -16,7 +16,7 @@ import {
   PALETTE, applyPalette, fontStack, short, full, shadeBasis, drawClusters, drawClusterText, drawCandle, drawPoc,
   drawStacks, drawSideProfile, drawVwap, drawLevels, drawTpo, drawVaLines, nakedPocs, drawNakedPocs,
 } from './lib/draw.js';
-import { drawDBars, drawOi, drawNetSide, drawFpbs, drawBigPane } from './lib/panes.js';
+import { drawDBars, drawOi, drawNetSide, drawFpbs, drawBigPane, drawVol } from './lib/panes.js';
 import { maSeries, rsiSeries, macdSeries, bollingerSeries, stochSeries, drawRsi, drawMacd, drawStoch } from './lib/oscillators.js';
 import { drawLucide, lucide } from './lib/icons.js';
 import * as Tools from './lib/tools.js';
@@ -394,6 +394,40 @@ try {
     saveSettings(S.settings);
   }
 } catch { /* private mode: the default simply stays */ }
+
+/* One-shot migration: the watermark turns ON. It shipped default-off; the two-line symbol-over-
+   venue mark is part of reading like the reference, so an install still holding the old default
+   moves once. Turning it off afterwards sticks. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.watermarkOn')) {
+    if (v(S.settings, 'chart.showWatermark') === false) setV(S.settings, 'chart.showWatermark', true);
+    localStorage.setItem('orderflow.migrated.watermarkOn', '1');
+    saveSettings(S.settings);
+  }
+} catch { /* private mode: the default simply stays */ }
+
+/* One-shot migration: CPL, CPR and the new Volume pane join the favourites, so their buttons
+   exist on installs whose favourite list was saved before these were defaults. A saved list is a
+   choice about what existed then, not a veto on what did not; unstarring any of them afterwards
+   sticks. The literal keys, not the constants - those are declared further down and this runs at
+   module load. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.favCplCprVol')) {
+    const K = 'orderflow.favIndicators.v1';
+    const saved = JSON.parse(localStorage.getItem(K) || 'null');
+    if (Array.isArray(saved)) {
+      for (const id of ['cpl', 'cpr', 'vol']) if (!saved.includes(id)) saved.push(id);
+      localStorage.setItem(K, JSON.stringify(saved));
+    }
+    /* The volume pane belongs on TOP of the pane stack, right under price. A saved pane order
+       predates it, so it is placed there once; dragging it elsewhere afterwards sticks. */
+    const order = JSON.parse(localStorage.getItem('orderflow.paneOrder.v1') || 'null');
+    if (Array.isArray(order) && !order.includes('vol')) {
+      localStorage.setItem('orderflow.paneOrder.v1', JSON.stringify(['vol', ...order]));
+    }
+    localStorage.setItem('orderflow.migrated.favCplCprVol', '1');
+  }
+} catch { /* private mode: the defaults simply stay */ }
 
 /* One-shot migration: the TradingView look becomes the default.
  *
@@ -1009,7 +1043,9 @@ function paneHeight() {
  * everything about how this person likes their screen. Kept in its own key so it survives a
  * settings reset, and defaulted rather than validated on read - an unknown id is simply ignored. */
 const PANE_ORDER_KEY = 'orderflow.paneOrder.v1';
-const PANE_IDS = ['dbars', 'oi', 'nl', 'ns', 'btPane', 'rsi', 'macd', 'stoch', 'fpbs'];
+/* Volume leads: the reference stacks it directly under price, above OI - which is also where a
+   saved order from before it existed is moved once, by the favourites migration. */
+const PANE_IDS = ['vol', 'dbars', 'oi', 'nl', 'ns', 'btPane', 'rsi', 'macd', 'stoch', 'fpbs'];
 
 function paneOrder() {
   let saved = [];
@@ -1054,6 +1090,7 @@ function layout(H) {
   const HEADER_ONLY = 18;
   const haveOi = S.oi.some(Boolean);
   const HEIGHT = {
+    vol: () => cfg('vol.height'),
     dbars: () => cfg('dbars.height'),
     oi: () => (haveOi ? cfg('oi.height') : HEADER_ONLY),
     nl: () => (haveOi ? cfg('nl.height') : HEADER_ONLY),
@@ -1067,7 +1104,7 @@ function layout(H) {
       return rows ? cfg('fpbs.rowHeight') * rows + 2 : HEADER_ONLY;
     },
   };
-  const LABEL = { dbars: 'DBars', oi: 'OI', nl: 'NL', ns: 'NS', btPane: 'Big Trades', rsi: 'RSI', macd: 'MACD', stoch: 'Stoch', fpbs: 'FPBS' };
+  const LABEL = { vol: 'Volume', dbars: 'DBars', oi: 'OI', nl: 'NL', ns: 'NS', btPane: 'Big Trades', rsi: 'RSI', macd: 'MACD', stoch: 'Stoch', fpbs: 'FPBS' };
   for (const id of paneOrder()) {
     if (cfg(`${id}.show`)) add(id, HEIGHT[id](), LABEL[id]);
   }
@@ -1162,7 +1199,7 @@ function infoNote(msg) {
 const PANE_GROUP = { dbars: 'dbars', oi: 'oi', nl: 'nl', ns: 'ns', fpbs: 'fpbs', btPane: 'btPane', rsi: 'rsi', macd: 'macd', stoch: 'stoch' };
 /* The short name the settings chip wears, per pane. FPBS reads its own settable label - the strip
  * is the one pane people rename ("Stats", "Flow") because it is the one they keep open. */
-const PANE_CHIP = { dbars: 'DBars', oi: 'OI', nl: 'NL', ns: 'NS', btPane: 'Big Trades', rsi: 'RSI', macd: 'MACD', stoch: 'Stoch' };
+const PANE_CHIP = { vol: 'Volume', dbars: 'DBars', oi: 'OI', nl: 'NL', ns: 'NS', btPane: 'Big Trades', rsi: 'RSI', macd: 'MACD', stoch: 'Stoch' };
 const paneChipLabel = (id) => (id === 'fpbs' ? (cfg('fpbs.label') || 'FPBS') : PANE_CHIP[id] || id);
 let paneHits = [];
 let paneDrag = null;
@@ -1439,20 +1476,19 @@ function drawLegend(ctx, originX, plotW) {
   for (const item of legendItems) {
     const hot = S.legendHover === item.dialog + item.label;
     const labelW = ctx.measureText(item.label).width;
-    /* The gear follows the name on hover instead of standing permanently in front of it. Leading
-       every row with a gear meant three gears stacked in the corner of the chart at all times,
-       which reads as clutter and pushes the names off their own left margin - and the names are
-       the thing the legend is for. Trailing it also keeps the label anchored: revealing an icon
-       AHEAD of text would shift the text sideways under the pointer. */
-    const w = 6 + labelW + (hot ? 20 : 6);
+    /* GEAR FIRST, ALWAYS - his words, and he is right: a control that only exists under the
+       pointer is a control nobody discovers, and because it is always there the label never
+       shifts. The gear is the door to the overlay's SETTINGS; the label opens its quick menu.
+       Two hit regions on one row, because they answer two different questions. */
+    const w = 6 + 14 + labelW + 8;
     ctx.fillStyle = PALETTE.bg;
     ctx.fillRect(originX + 2, y - 8, w, 16);
+    drawGear(originX + 12, y, 5, hot ? PALETTE.ink : PALETTE.inkDim);
     ctx.fillStyle = hot ? PALETTE.ink : PALETTE.inkDim;
-    ctx.fillText(item.label, originX + 6, y + 4);
-    if (hot) drawGear(originX + 6 + labelW + 9, y, 5, PALETTE.ink);
-    /* The hit box always spans the wider, hovered width, so moving along the row cannot fall out
-       of the region that is keeping the gear on screen. */
-    legendHits.push({ x: originX + 2, y: y - 8, w: 6 + labelW + 20, h: 16,
+    ctx.fillText(item.label, originX + 20, y + 4);
+    legendHits.push({ x: originX + 2, y: y - 8, w: 18, h: 16, part: 'gear',
+      dialog: item.dialog, menu: item.menu, label: item.label, key: item.dialog + item.label });
+    legendHits.push({ x: originX + 20, y: y - 8, w: labelW + 10, h: 16, part: 'label',
       dialog: item.dialog, menu: item.menu, label: item.label, key: item.dialog + item.label });
     y += 17;
   }
@@ -2336,8 +2372,21 @@ function draw() {
         ...geomBase,
         barsW,
         priceAt: (ms) => {
-          const i = Math.max(0, Math.min(bars.length - 1, Math.floor((ms - bars[0].timeStart) / tfMs)));
-          return bars[i]?.close;
+          /* Binary search, NOT arithmetic off bars[0]: the loaded range has seams (recorder
+             gaps, archive boundaries), and index-by-division lands on the wrong bar past the
+             first seam. Every print after it then borrowed that wrong bar's close, which pinned
+             whole rows of bubbles to one false price line when zoomed out. Off-range returns
+             nothing, so the print falls back to its own price - and off-window prints never
+             draw anyway, because xOfTime already rejects them. */
+          if (!bars.length || ms < bars[0].timeStart) return undefined;
+          let lo = 0;
+          let hi = bars.length - 1;
+          while (lo < hi) {
+            const m = (lo + hi + 1) >> 1;
+            if (bars[m].timeStart <= ms) lo = m;
+            else hi = m - 1;
+          }
+          return bars[lo]?.close;
         },
       }, REKT.buildRektConfig(cfg, fontStack(cfg('chart.font'))));
     } catch { /* an overlay must never take the chart down */ }
@@ -2619,7 +2668,11 @@ function draw() {
      how the "Indicator label font size" setting reaches the only place that draws that label. */
   const pg = { plotW: barsW, barX, barW: bw, labelFont: cfg('chart.indicatorLabelFontSize') };
   for (const pane of L.list) {
-    if (pane.id === 'dbars') {
+    if (pane.id === 'vol') {
+      drawVol(ctx, pane, bars, pg, {
+        showLastValue: cfg('vol.showLastValue'), shortNumbers: cfg('vol.shortNumbers'),
+      });
+    } else if (pane.id === 'dbars') {
       drawDBars(ctx, pane, bars, pg, {
         mode: cfg('dbars.mode'), showCvdLine: cfg('dbars.showCvdLine'),
         cvdType: cfg('dbars.cvdType'), cvdFullHeight: cfg('dbars.cvdFullHeight'),
@@ -2877,17 +2930,29 @@ function draw() {
    * without competing with anything on it. Sized as a share of the pane rather than in points, so
    * it stays proportionate in a small panel as well as full screen. */
   if (cfg('chart.showWatermark')) {
-    const text = cfg('chart.watermarkShort')
-      ? `${S.symbol} ${periodLabel()}`
-      : `${S.venue}:${S.symbol} ${periodLabel()} tick x${tickMult()}`;
+    /* Two lines, the reference's own layout: the symbol large with the venue small beneath it.
+       The long form keeps period and tick on the first line for screenshots that need to say
+       exactly which chart this was. Centred over the BARS, not the plot - the CPL gutter would
+       otherwise pull it off-centre whenever the composite is showing. */
     const size = Math.max(12, Math.min(cfg('chart.watermarkSize'), L.price.h * 0.4));
+    const line1 = cfg('chart.watermarkShort')
+      ? S.symbol
+      : `${S.symbol} ${periodLabel()} tick x${tickMult()}`;
+    const venue = String(S.venue || '')
+      .replace(/(^|[\s-])(\w)/g, (m, a, c) => a + c.toUpperCase())
+      .replace(/-/g, ' ');
+    const cx = cplW + barsW / 2;
+    const cy = L.price.h / 2;
     ctx.save();
-    ctx.font = `600 ${size}px ${fontStack(cfg('chart.font'))}`;
     ctx.fillStyle = PALETTE.ink;
     ctx.globalAlpha = 0.06;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(text, barsW / 2, L.price.h / 2);
+    ctx.font = `600 ${size}px ${fontStack(cfg('chart.font'))}`;
+    ctx.fillText(line1, cx, cy - size * 0.22);
+    const sub = Math.max(11, Math.round(size * 0.42));
+    ctx.font = `500 ${sub}px ${fontStack(cfg('chart.font'))}`;
+    ctx.fillText(venue, cx, cy + size * 0.52);
     ctx.restore();
   }
 
@@ -3934,6 +3999,10 @@ cv.addEventListener('pointerdown', (e) => {
          of that overlay and they cannot be read off the bars; the gear is still one right-click
          away in the rail. */
       if (leg.dialog === 'liqmap') { openLiqmapPanel(); return; }
+      /* The GEAR is the settings door, unconditionally - clicking a gear and getting a quick
+         menu instead was the "won't let me change settings" report. The label keeps the quick
+         menu, with settings at its foot for rows that have one. */
+      if (leg.part === 'gear') { openAnySettings(leg.dialog); return; }
       const quick = leg.menu && RAIL_MENUS[leg.menu];
       if (quick) chromeApi.railMenu({ getBoundingClientRect: () => ({ right: e.clientX, top: e.clientY }) },
         { title: leg.label }, quick);
