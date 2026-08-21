@@ -1065,9 +1065,13 @@ function paintOne(ctx, d, g, selected, hovered) {
          wide range - the single biggest reason this read as cheap - where the reference defaults
          to a couple dozen rows with a one-pixel gap. POC and the value area stay TICK-precise
          from the full-resolution profile; only the drawn bars coarsen. */
-      const nRows = Math.max(6, Math.min(200, d.frvpRows ?? 24));
       const lo = rows[rows.length - 1].price;
       const hi = rows[0].price;
+      /* Row count follows the RANGE'S PIXELS, aiming at the reference's ~7px row - a fixed 24
+         rows turned a tall range into 25px slabs, which was most of what read as cheap. An
+         explicit setting still wins. */
+      const rangePx = Math.abs(g.yOf(lo) - g.yOf(hi)) || 1;
+      const nRows = Math.max(12, Math.min(200, d.frvpRows ?? Math.round(rangePx / 7)));
       const span = Math.max(1e-9, hi - lo);
       const buckets = Array.from({ length: nRows }, () => ({ total: 0, bidVol: 0, askVol: 0, delta: 0 }));
       for (const r of rows) {
@@ -1112,10 +1116,12 @@ function paintOne(ctx, d, g, selected, hovered) {
           ctx.fillRect(baseX, yT, dir * w, rh);
         } else {
           const w = (b.total / maxTotal) * maxW;
-          /* The accent, not the ink. The VA carries the weight so the shape reads before the
-             detail does; outside rows are the same hue a step down, the reference's own split. */
-          ctx.globalAlpha = (d.locked ? 0.65 : 1) * (inVa(pm) ? 0.8 : 0.32);
-          ctx.fillStyle = d.color || PALETTE.vwap;
+          /* The accent, not the ink: airy fills, the VA a step up, and the POC row itself in
+             the POC colour - the reference's whole hierarchy in three alphas. Loud fills were
+             the last thing here that read as generated. */
+          const isPocRow = vp.poc >= pLo && vp.poc <= pHi;
+          ctx.globalAlpha = (d.locked ? 0.65 : 1) * (isPocRow ? 0.55 : inVa(pm) ? 0.35 : 0.15);
+          ctx.fillStyle = isPocRow ? PALETTE.poc : (d.color || PALETTE.vwap);
           ctx.fillRect(baseX, yT, dir * w, rh);
         }
       }

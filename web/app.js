@@ -1735,12 +1735,15 @@ function drawLegend(ctx, originX, plotW) {
    *
    * It goes next to the thing it is about. Amber rather than red: the chart is doing what was
    * asked, the rows are simply too short to print into, and that is one scroll away from fixed. */
-  if (textBlocked) {
+  /* ...and then the owner met it as a permanent amber nag ("why does it say that? remove
+     this") - so it says its piece ONCE: six seconds in quiet ink each time the reason changes,
+     then silence. The honesty stays at the moment it matters; the banner stops living there. */
+  if (textBlocked && Date.now() - textBlockedAt < 6000) {
     ctx.font = `${size}px ${PALETTE.ui}`;
     const w = ctx.measureText(textBlocked).width;
     ctx.fillStyle = PALETTE.bg;
     ctx.fillRect(originX + 2, y - 9, w + 10, 17);
-    ctx.fillStyle = PALETTE.poc;
+    ctx.fillStyle = PALETTE.inkFaint;
     ctx.fillText(textBlocked, originX + 6, y + 3);
   }
 }
@@ -2454,6 +2457,7 @@ function draw() {
   /* Bid-Ask prints two numbers per cell and needs about twice the width of Volume or Delta. At a
      phone's bar width that is the difference between a full footprint and none at all, and the
      mode is one tap away on the toolbar - if you know that is the problem. */
+  const prevBlocked = textBlocked;
   textBlocked = '';
   if (showClusters && cfg('chart.textMode') !== 'None') {
     const mode = cfg('chart.textMode');
@@ -2467,6 +2471,7 @@ function draw() {
         : `cell numbers need ~${Math.ceil(needW)}px bars, these are ${bw.toFixed(0)}px - zoom in`;
     }
   }
+  if (textBlocked !== prevBlocked && textBlocked) textBlockedAt = Date.now();
   /* The markers, as a callable, because WHERE in the frame they are drawn is a setting.
    *
    * "Marker rendering" offered three positions and nothing read it - the levels were always drawn
@@ -3878,6 +3883,7 @@ let clustersSuppressed = 0;
  * too NARROW for the chosen text mode - and they need different actions: zoom the price axis, or
  * switch to a mode that fits. A chart that knows which one applies should say so. */
 let textBlocked = '';
+let textBlockedAt = 0;
 
 let frames = 0;
 let fps = 0;
