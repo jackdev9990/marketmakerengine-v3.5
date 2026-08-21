@@ -23,6 +23,9 @@ const state = {
   at: 0,
   loading: false,
   error: '',
+  /* The bars the last render put on screen, in canvas space, so a click can find its level.
+     Rebuilt every frame the overlay draws; cleared when it does not. */
+  bars: [],
   /* What the last render actually put on screen. An indicator that is ON and draws nothing looks
      broken, and here it usually is not: the levels exist, they are simply outside the price range
      you are looking at. The legend has to be able to tell those two apart. */
@@ -118,6 +121,7 @@ export function render(ctx, g, palette, font, o = {}) {
 
   ctx.save();
   ctx.globalAlpha = alpha;
+  state.bars = [];
   for (const b of visible) {
     const total = b.longNotional + b.shortNotional;
     const w = Math.max(1, (total / peak) * maxW);
@@ -127,6 +131,7 @@ export function render(ctx, g, palette, font, o = {}) {
     const longer = b.longNotional >= b.shortNotional;
     ctx.fillStyle = longer ? (o.longColor || palette.sell) : (o.shortColor || palette.buy);
     ctx.fillRect(g.plotW - w, y, w, Math.max(1, rowH));
+    state.bars.push({ x: g.plotW - w, y0: y - 2, y1: y + Math.max(1, rowH) + 2, bucket: b });
   }
 
   /* The largest few get their size printed, because "there is a wall at 71,400" is only useful
@@ -156,6 +161,35 @@ export function render(ctx, g, palette, font, o = {}) {
   }
   ctx.restore();
 }
+
+/**
+ * The level under a pointer, if any - the click side of "click a bar and see whose it is".
+ * The hit band is the bar's row plus two pixels of grace, from the bar's left edge to the wall.
+ */
+export function levelAt(x, y) {
+  if (!state.bars.length) return null;
+  for (const r of state.bars) {
+    if (y >= r.y0 && y <= r.y1 && x >= r.x - 4) return r.bucket;
+  }
+  return null;
+}
+
+/**
+ * The accounts behind one bucket. The payload's top lists carry the 200 largest per side with
+ * address, liquidation price, notional and leverage - which is every position that can matter
+ * to a bar you can see - so the drill-in is a filter, not a second request.
+ */
+export function positionsAt(bucketPrice) {
+  const m = state.map;
+  if (!m) return [];
+  const half = (m.bucketSize || 1) / 2;
+  const near = (p) => Math.abs(p.liqPx - bucketPrice) <= half;
+  return [...m.topLong.filter(near), ...m.topShort.filter(near)]
+    .sort((a, b) => b.notional - a.notional);
+}
+
+/** The current mark, for distance columns. */
+export const markPrice = () => (state.map ? state.map.mark : null);
 
 /** The legend row's text, which has to name the venue: these are Hyperliquid accounts. */
 export function legendLabel() {

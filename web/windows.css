@@ -1442,7 +1442,17 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
   font-size: var(--t-sm);
 }
 .lm-row:last-child { border-bottom: 0; }
-.lm-addr { color: var(--ink-faint); font-family: var(--mono); font-size: var(--t-xs); }
+/* An address is one token: wrapped across lines it stops looking like one. As an anchor it
+   underlines on hover, the off-site link convention. */
+.lm-addr {
+  color: var(--ink-faint);
+  font-family: var(--mono);
+  font-size: var(--t-xs);
+  white-space: nowrap;
+  flex: 0 0 auto;
+  text-decoration: none;
+}
+a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 .lm-px { color: var(--ink-dim); }
 /* Coloured by DIRECTION, not by side: at a glance the question is whether this level is above you
    or below you. */

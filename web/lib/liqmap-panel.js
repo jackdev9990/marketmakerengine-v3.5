@@ -12,7 +12,7 @@
  */
 
 import { openWindow } from './window.js';
-import { summary, currentError } from './liqmap.js';
+import { summary, currentError, positionsAt, markPrice } from './liqmap.js';
 
 const WIN_ID = 'liqmap-panel';
 
@@ -58,6 +58,63 @@ function liqRows(rows, cls) {
     wrap.appendChild(row);
   }
   return wrap;
+}
+
+/**
+ * One LEVEL's accounts - the window a click on a bar opens. The reference's grammar: address,
+ * side, leverage, size, liquidation price, distance from mark; the address links out to the
+ * public trackers, because "whose is it" is exactly the question a wall raises.
+ */
+export function openLiqLevel(bucket) {
+  const rows = positionsAt(bucket.price);
+  const mark = markPrice();
+  const body = el('div', 'lm-root');
+
+  const head = el('div', 'lm-head');
+  head.append(
+    el('span', 'lm-coin', `@ ${bucket.price.toLocaleString(undefined, { maximumFractionDigits: 2 })}`),
+    el('span', 'lm-meta', `${rows.length} account${rows.length === 1 ? '' : 's'} - Hyperliquid`),
+  );
+  body.appendChild(head);
+
+  const totalL = bucket.longNotional;
+  const totalS = bucket.shortNotional;
+  const fmt = (v) => (v >= 1e9 ? `$${(v / 1e9).toFixed(2)}B` : v >= 1e6 ? `$${(v / 1e6).toFixed(2)}M` : `$${Math.round(v / 1e3)}k`);
+  body.appendChild(el('div', 'lm-title',
+    `${fmt(totalL + totalS)} at this level` +
+    (totalL && totalS ? ` - ${fmt(totalL)} long, ${fmt(totalS)} short` : totalL ? ' - longs' : ' - shorts')));
+
+  const wrap = el('div', 'lm-rows');
+  if (!rows.length) {
+    wrap.appendChild(el('div', 'lm-empty',
+      'No single account here is large enough for the top lists - this bar is many small positions.'));
+  }
+  for (const r of rows) {
+    const row = el('div', 'lm-row');
+    /* A real anchor: whose wall it is IS the question, and the public trackers answer it. */
+    const a = el('a', 'lm-addr');
+    a.textContent = `${r.address.slice(0, 6)}…${r.address.slice(-4)}`;
+    a.href = `https://hypurrscan.io/address/${r.address}`;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    a.title = 'Open in Hypurrscan';
+    row.appendChild(a);
+    row.appendChild(el('span', `lm-side ${r.side}`, `${r.side} ${r.leverage ? r.leverage + 'x' : ''}`));
+    if (mark) {
+      const away = ((r.liqPx - mark) / mark) * 100;
+      row.appendChild(el('span', `lm-away ${away >= 0 ? 'up' : 'down'}`,
+        `${away >= 0 ? '+' : ''}${away.toFixed(1)}%`));
+    }
+    row.appendChild(el('span', `lm-usd ${r.side}`, fmt(r.notional)));
+    wrap.appendChild(row);
+  }
+  body.appendChild(wrap);
+
+  body.appendChild(el('div', 'lm-note',
+    'The largest accounts liquidating at this price. Longs here exit as forced selling, shorts '
+    + 'as forced buying. Distances are from the Hyperliquid mark.'));
+
+  openWindow({ id: 'liqmap-level', title: 'Liquidation level', body, w: 400, h: 480 });
 }
 
 export function openLiqmapPanel() {

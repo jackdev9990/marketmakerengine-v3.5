@@ -56,7 +56,7 @@ import {
 import * as FB from './lib/fallbacks.js';
 import * as Liq from './lib/heatmap.js';
 import * as LiqMap from './lib/liqmap.js';
-import { openLiqmapPanel } from './lib/liqmap-panel.js';
+import { openLiqmapPanel, openLiqLevel } from './lib/liqmap-panel.js';
 
 /* A thrown error used to leave the chart on "loading" with no explanation, which is the worst
  * possible failure for a tool someone is trying to trust. Surface it where they are already
@@ -4278,6 +4278,18 @@ cv.addEventListener('pointerdown', (e) => {
   const x = e.clientX - r.left;
   const yInPlot = e.clientY - r.top;
 
+  /* A liquidation-map BAR answers the click before anything else in the pane: "click the wall,
+     see whose it is" is the whole feature, and the bars live at the right edge where a click
+     would otherwise start a pan nobody meant. */
+  if (cfg('liqmap.show') && S.toolGeom && Tools.active() === 'cursor'
+      && x <= cv.clientWidth - axisWidth() && yInPlot <= S.toolGeom.priceH) {
+    const lvl = LiqMap.levelAt(x, yInPlot);
+    if (lvl) {
+      openLiqLevel(lvl);
+      return;
+    }
+  }
+
   /* An alert line is grabbed FIRST, for the same reason the right-click checks it first: the
    * drawing hit-test would otherwise swallow the grab on a line that is not a drawing. Carrying
    * it is the whole interaction - the reference's alerts are dragged, and ours only offered a
@@ -4486,6 +4498,12 @@ cv.addEventListener('pointermove', (e) => {
   /* A drawing under the pointer says so with the cursor, exactly as every other grabbable does.
      Without this the only way to learn a line was draggable was to drag it. */
   if (Tools.hoveredId && Tools.hoveredId()) { cv.style.cursor = 'move'; return; }
+  /* A liquidation bar under the pointer offers itself: whose wall is this is one click away. */
+  if (cfg('liqmap.show') && S.toolGeom && y <= S.toolGeom.priceH && Tools.active() === 'cursor'
+      && LiqMap.levelAt(x, y)) {
+    cv.style.cursor = 'pointer';
+    return;
+  }
   /* And an alert line says the same, in the vertical grammar it drags in. */
   if (S.toolGeom && y <= S.toolGeom.priceH && Tools.active() === 'cursor'
       && Alerts.hitLine(x, y, S.toolGeom, cfg('alerts.mode'))) {
