@@ -55,10 +55,15 @@ wheelMode, seconds timeframes (1s/5s/15s/30s), viewport strip permanent, dom-win
 
 ## Open (older)
 
-1. DOM & Tape window - shipped; DEFENSIVE follow-up queued: reuse the chart's /api/dom +
-   /api/tape streams instead of opening its own pair (harmless on h2, fatal if anything ever
-   downgrades us to h1's 6-connection pool - that pool exhaustion WAS the "disconnected on
-   refresh" bug, fixed by nginx http2 on the vhost 08-21).
+1. SSE STREAM BROKER - DONE 08-21 late: lib/live-streams.js, acquireStream(url, handler) ->
+   release(); refcounted per exact url. Chart DOM column + tape panel + DOM & Tape window all
+   go through it. /api/live deliberately NOT brokered (carries reconnect-grace onerror logic).
+   Any new EventSource consumer of dom/tape-shaped endpoints should use the broker.
+1b. CACHE LESSON (elias-1c 50c0e48): js/css were stale-while-revalidate 1h - HIS BROWSER RAN
+   OLD CODE UP TO AN HOUR after every deploy; that was most "still broken" reports tonight.
+   Now no-cache + 304s. Before re-debugging a "fix didn't work": check the corner build stamp.
+   Headless probes have empty caches and CANNOT reproduce stale-asset bugs by construction.
+   Long-term: content-hashed asset names, then caching can return.
 2. Email for alerts - needs a mail-service/product decision from Gustav; dialog says "not built".
 2a. PROD JOURNAL WOUNDS, self-healing T+1: after the heal, prod BTCUSD reads 1.000 vs
    Bybit's kline for every hour EXCEPT 00,02 (overnight socket loss, no source anywhere)
