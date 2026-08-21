@@ -28,23 +28,33 @@ if [ -n "$(git status --porcelain -- src web package.json)" ]; then
   git status --short -- src web package.json
 fi
 
-echo "==> packing $(git rev-parse --short HEAD)"
-git archive --format=tar HEAD > /tmp/lc.tar
+# Rule 3, learned 2026-08-21: TWO SESSIONS DEPLOY FROM THIS CHECKOUT. Fixed names collided -
+# simultaneous runs overwrote /tmp/lc.tar and /root/lc.tar under each other and tar died
+# mid-extract on a half-replaced archive. So the archive carries this run's PID, and the box
+# side runs under flock: the second deploy WAITS instead of interleaving its writes into
+# /opt/liquiditycharts while the first is still extracting.
+T=/tmp/lc.$$.tar
+RT=/root/lc.$$.tar
+STAMP=$(date +%F-%H%M)   # computed here: inside the remote single-quoted block it would go literal
 
-echo "==> backing up the live tree"
-ssh -i "$KEY" "$HOST" "cd $DIR && tar -cf /root/lc-backup-\$(date +%F-%H%M).tar web src package.json"
+echo "==> packing $(git rev-parse --short HEAD)"
+git archive --format=tar HEAD > "$T"
+trap 'rm -f "$T"' EXIT
 
 echo "==> shipping"
-scp -i "$KEY" /tmp/lc.tar "$HOST:/root/lc.tar"
+scp -i "$KEY" "$T" "$HOST:$RT"
 
-ssh -i "$KEY" "$HOST" "set -e
+ssh -i "$KEY" "$HOST" "flock -w 300 /root/lc.deploy.lock bash -e -c '
   cd $DIR
-  tar -xf /root/lc.tar
+  tar -cf /root/lc-backup-'$STAMP'-$$.tar web src package.json
+  tar -xf '$RT'
+  rm -f '$RT'
   npm install --no-audit --no-fund 2>&1 | tail -2   # FULL install - see rule 2 above
   systemctl restart liquiditycharts
   sleep 6
   systemctl is-active liquiditycharts
-  curl -s -o /dev/null -w 'local http %{http_code}\n' http://127.0.0.1:8081/"
+  curl -s -o /dev/null -w \"local http %{http_code}\n\" http://127.0.0.1:8081/
+'"
 
 echo "==> public check"
 curl -s -o /dev/null -w 'https://liquiditycharts.xyz %{http_code}\n' https://liquiditycharts.xyz/
