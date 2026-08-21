@@ -19,6 +19,8 @@
  * skips anything the rail already owns.
  */
 
+import { claimHover, releaseHover } from './hover-guard.js';
+
 const COLD_MS = 420;
 const WARM_MS = 70;
 const WARM_WINDOW_MS = 450;
@@ -50,12 +52,14 @@ export function installTips(doc) {
       card.setAttribute('hidden', '');
       lastHide = Date.now();
     }
+    releaseHover(hide);
   };
 
   const show = (el) => {
     const text = el.getAttribute('data-tip');
     if (!text || !el.isConnected) return;
     const c = ensureCard();
+    claimHover(hide);
     c.textContent = text;
     c.removeAttribute('hidden');
     // measure, then place: centred under the element, clamped to the window, above if cramped

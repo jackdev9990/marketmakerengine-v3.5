@@ -1,4 +1,5 @@
 import { lucide } from './icons.js';
+import { claimHover, releaseHover } from './hover-guard.js';
 /* Application chrome: menu bar, left rail, indicator toggles, status bar.
  *
  * Every control here is generated from the settings tree, so the same invariant that governs the
@@ -407,6 +408,7 @@ const esc = (v) => String(v).replace(/[&<>]/g, (c) => ESCAPES[c]);
  * where a tip to the RIGHT would sit on the next button along. */
 function showTip(anchor, title, key, note, below) {
   hideTip();
+  claimHover(hideTip);
   tipEl = el('div', 'railtip' + (note ? ' has-note' : ''));
   tipEl.innerHTML = `<span>${esc(title)}</span>`
     + (key ? `<b>${esc(key)}</b>` : '')
@@ -442,7 +444,8 @@ function hideTip() {
   if (tipEl) {
     tipEl.remove();
     tipEl = null;
-  }
+    releaseHover(hideTip);
+}
 }
 
 /* Which drawing tools sit in the floating palette.
