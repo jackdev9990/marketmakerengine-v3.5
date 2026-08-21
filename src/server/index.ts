@@ -926,7 +926,32 @@ const server = createServer((req, res) => {
         return Number.isFinite(f) ? f : tick;
       })();
       const wantsFineTick = tick < finestStored - 1e-9;
-      if (barType === 'time' && !span && (tfMs < 60_000 || wantsFineTick)) {
+      /* A FINE TICK IS A PREFERENCE; A SUB-MINUTE BUCKET IS A REQUIREMENT.
+       *
+       * Both used to take this branch unconditionally, and that was a bug of the same shape as the
+       * unservable tick it was meant to enable: ask for 0.1 rows on a day the recording does not
+       * reach and the journal folds nothing, so the answer was an EMPTY chart - no error, no
+       * explanation, no bars - where the grids could have served the same window perfectly at the
+       * nearest producible row height.
+       *
+       * The two cases are genuinely different. Seconds and milliseconds have no coarser source to
+       * fall back to: 1m is the finest grid stored, and a second cannot be rolled DOWN from it, so
+       * those stay journal-only and report an honest empty window when the recording does not
+       * reach. A fine TICK on a minute-or-coarser bar is only a preference about row height, and
+       * the right answer when the journal cannot serve it is the grid at the nearest tick it CAN
+       * produce - which is exactly what the request below already does. */
+      const journalCovers = (() => {
+        const vv = venue ?? 'bybit';
+        if (vv !== 'bybit') return false;
+        for (const day of datesBetween(from, to)) {
+          try {
+            statSync(join(journalDir(vv, symbol), `${day}.csv`));
+            return true;
+          } catch { /* try the next day */ }
+        }
+        return false;
+      })();
+      if (barType === 'time' && !span && (tfMs < 60_000 || (wantsFineTick && journalCovers))) {
         const v = venue ?? 'bybit';
         if (v !== 'bybit') {
           return json(400, { error: 'sub-minute bars and sub-grid tick sizes need the trade journal, which is bybit only' });
