@@ -83,6 +83,15 @@ export function renderTabs(el, state, handlers) {
       b.appendChild(x);
     }
 
+    /* A tab can be picked up and carried OUT - into the shell's grid, where dropping it on a
+       pane edge makes a new panel. Native drag, because it is the only pointer gesture that
+       crosses an iframe boundary; the shell drops the frames' pointer-events while one is up. */
+    if (handlers.onDragOut) {
+      b.draggable = true;
+      b.addEventListener('dragstart', (e) => handlers.onDragOut(i, e));
+      b.addEventListener('dragend', () => handlers.onDragEnd && handlers.onDragEnd(i));
+    }
+
     b.addEventListener('click', () => handlers.onSelect(i));
     b.addEventListener('dblclick', (e) => {
       e.preventDefault();

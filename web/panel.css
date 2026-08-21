@@ -57,6 +57,19 @@ body.shell > .statusbar { flex: 0 0 auto; }
 /* While a divider is dragged the frames must not receive the pointer, or the iframe swallows it
    the moment the cursor crosses one and the divider sticks where it was. */
 .sh-grid.dragging .sh-frame { pointer-events: none; }
+/* While a TAB is carried the frames also give up the pointer, so the drag falls through to the
+   cells. Separate class: divider drags and tab drags start and end in different places. */
+.sh-grid.tabdrag .sh-frame { pointer-events: none; }
+/* The drop hint: which half of which pane the drop would become. A wash and a line, in the
+   product's own focus colour - the zone is a statement, not a decoration. */
+.sh-drop {
+  position: fixed;
+  z-index: 40;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--focus, #2962ff) 14%, transparent);
+  outline: 1px solid color-mix(in srgb, var(--focus, #2962ff) 55%, transparent);
+  border-radius: 3px;
+}
 
 /* Panel name strip. It only appears when there is more than one panel, because a label saying
    "chart" above a single chart is noise. */

@@ -278,6 +278,33 @@ function splitPane(dir) {
   setFocus(id);
 }
 
+/**
+ * Split at a specific pane, in any of four directions, opening `src`. This is the drop target's
+ * half of dragging a tab out of a chart: left/right insert a column beside the pane; top/bottom
+ * insert a full-width row, because the layout is rows-of-columns and a per-cell vertical split
+ * is not a shape it can say. That is also how the menu's own Split down behaves, so the two
+ * doors agree.
+ */
+function splitAt(paneId, dir, src) {
+  const found = paneById(paneId);
+  if (!found) return;
+  const { row, pane } = found;
+  const id = newId();
+
+  if (dir === 'left' || dir === 'right') {
+    pane.size /= 2;
+    const at = row.cols.indexOf(pane) + (dir === 'right' ? 1 : 0);
+    row.cols.splice(at, 0, { size: pane.size, id, src });
+  } else {
+    const ri = layout.rows.indexOf(row) + (dir === 'bottom' ? 1 : 0);
+    row.size /= 2;
+    layout.rows.splice(ri, 0, { size: row.size, cols: [{ size: 1, id, src }] });
+  }
+  saveLayout(layout);
+  render();
+  setFocus(id);
+}
+
 function removePane(id) {
   const found = paneById(id);
   if (!found) return;
@@ -324,6 +351,84 @@ addEventListener('message', (e) => {
     return;
   }
   if (m.t === 'status' && id === focused) renderStatusBar(m.fields || {});
+});
+
+/* ------------------------------------------------- dragging a tab out of a chart */
+
+/* While a tab is being carried, the frames give up the pointer (the same trick the dividers
+ * use) so the drag events fall through to the cells; a translucent zone shows which edge the
+ * drop would split. The zones are the pane's four edge bands - the middle is dead ground,
+ * because a drop with no direction has no meaning here. */
+const TAB_MIME = 'application/x-lc-tab';
+let dropHint = null;
+
+function clearDrop() {
+  grid().classList.remove('tabdrag');
+  if (dropHint) { dropHint.remove(); dropHint = null; }
+}
+
+addEventListener('message', (e) => {
+  if (e.data?.t === 'tab-drag') grid().classList.add('tabdrag');
+  else if (e.data?.t === 'tab-drag-end') clearDrop();
+});
+
+function zoneAt(cell, x, y) {
+  const r = cell.getBoundingClientRect();
+  const fx = (x - r.left) / r.width;
+  const fy = (y - r.top) / r.height;
+  if (fx < 0.25) return 'left';
+  if (fx > 0.75) return 'right';
+  if (fy < 0.3) return 'top';
+  if (fy > 0.7) return 'bottom';
+  return null;
+}
+
+addEventListener('dragover', (e) => {
+  if (![...e.dataTransfer.types].includes(TAB_MIME)) return;
+  const cell = e.target.closest && e.target.closest('.sh-cell');
+  if (!cell) { if (dropHint) { dropHint.remove(); dropHint = null; } return; }
+  const zone = zoneAt(cell, e.clientX, e.clientY);
+  if (!zone) { if (dropHint) { dropHint.remove(); dropHint = null; } return; }
+  e.preventDefault(); // this IS a drop target
+  e.dataTransfer.dropEffect = 'move';
+  const r = cell.getBoundingClientRect();
+  if (!dropHint) { dropHint = el('div', 'sh-drop'); document.body.appendChild(dropHint); }
+  const half = {
+    left:   { left: r.left, top: r.top, width: r.width / 2, height: r.height },
+    right:  { left: r.left + r.width / 2, top: r.top, width: r.width / 2, height: r.height },
+    top:    { left: r.left, top: r.top, width: r.width, height: r.height / 2 },
+    bottom: { left: r.left, top: r.top + r.height / 2, width: r.width, height: r.height / 2 },
+  }[zone];
+  Object.assign(dropHint.style, {
+    left: half.left + 'px', top: half.top + 'px',
+    width: half.width + 'px', height: half.height + 'px',
+  });
+  dropHint.dataset.zone = zone;
+  dropHint.dataset.cell = cell.dataset.id;
+});
+
+addEventListener('drop', (e) => {
+  if (![...e.dataTransfer.types].includes(TAB_MIME)) return;
+  e.preventDefault();
+  const raw = e.dataTransfer.getData(TAB_MIME);
+  const target = dropHint && dropHint.dataset.cell;
+  const zone = dropHint && dropHint.dataset.zone;
+  clearDrop();
+  if (!raw || !target || !zone) return;
+  let m;
+  try { m = JSON.parse(raw); } catch { return; }
+  if (!m || !m.src) return;
+  splitAt(target, zone, m.src);
+  /* The move half: the source chart closes the tab it just handed over - unless it was its
+     last, which was declared a copy. */
+  if (!m.single && m.panel != null) {
+    frames.get(m.panel)?.contentWindow?.postMessage({ t: 'tab-taken', index: m.index }, '*');
+  }
+});
+
+addEventListener('dragleave', (e) => {
+  // leaving the window entirely: the hint has nothing to point at
+  if (!e.relatedTarget && dropHint) { dropHint.remove(); dropHint = null; }
 });
 
 /* The reverse problem: a context menu open INSIDE a panel does not see a click on the shell's

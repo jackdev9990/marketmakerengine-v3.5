@@ -279,6 +279,23 @@ function paintTabs() {
       paintTabs();
     },
 
+    /* Dragging a tab out to the shell grid. The payload is everything a fresh panel needs to
+       open the same chart; `single` tells the shell this is the LAST tab here, so the drop
+       copies instead of moving - a chart cannot be left with no tabs at all. */
+    onDragOut(i, e) {
+      const t = TABS.tabs[i];
+      if (t.fresh) { e.preventDefault(); return; } // an undecided tab has nothing to carry
+      e.dataTransfer.setData('application/x-lc-tab', JSON.stringify({
+        panel: PANEL,
+        index: i,
+        single: TABS.tabs.length === 1,
+        src: { venue: t.venue, symbol: t.symbol, tf: t.timeframe, tick: t.tick },
+      }));
+      e.dataTransfer.effectAllowed = 'copyMove';
+      toShell({ t: 'tab-drag' });
+    },
+    onDragEnd() { toShell({ t: 'tab-drag-end' }); },
+
     /* Right-click on a tab. Clone Chart copies the ENTIRE tab record - instrument, timeframe,
      * tick, and every indicator and setting stored on it - because a clone that only carried the
      * symbol would be a new chart wearing an old name, which is the opposite of what cloning is
@@ -4330,6 +4347,18 @@ addEventListener('message', (e) => {
   /* The shell's own surface was clicked: a context menu open here has lost its claim on the
      pointer and goes, exactly as it would for a click anywhere in this document. */
   if (m.t === 'dismiss') { closeMenus(); return; }
+  /* The shell accepted a dropped tab as a new panel: the tab has moved house, so it leaves
+     here. Guarded to never empty the strip - the single-tab case was sent as a copy. */
+  if (m.t === 'tab-taken' && Number.isInteger(m.index) && TABS.tabs.length > 1 && TABS.tabs[m.index]) {
+    TABS.tabs.splice(m.index, 1);
+    if (TABS.active >= TABS.tabs.length) TABS.active = TABS.tabs.length - 1;
+    saveTabs(TABS);
+    tabToState();
+    S.autofit = true;
+    paintTabs();
+    loadBars();
+    return;
+  }
   /* A status-bar dropdown in the shell picked a value. Validated against the field exactly as the
      settings dialog validates it - the shell is a second door, not a second rulebook. */
   if (m.t === 'set' && typeof m.path === 'string') {
