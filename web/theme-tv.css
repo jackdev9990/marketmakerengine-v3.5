@@ -159,12 +159,7 @@
 :root[data-appearance='tv'] .ctl.date { width: 100px; }
 
 /* The current period is the accent, and only the current one. */
-:root[data-appearance='tv'] .tf-quick {
-  background: transparent;
-  box-shadow: none;
-  padding: 0;
-  gap: 0;
-}
+:root[data-appearance='tv'] .tf-quick { box-shadow: none; gap: 0; }
 :root[data-appearance='tv'] .tfq { color: var(--ink-dim); font-weight: 400; }
 :root[data-appearance='tv'] .tfq.on {
   color: var(--accent);
@@ -184,14 +179,22 @@
   color: var(--ink);
 }
 
-/* The tick stepper: one quiet outline, flat zones inside it. */
-:root[data-appearance='tv'] .stepper {
+/* ONE FRAME for the toolbar's control groups - the owner's words: "the box that is around the
+   tick size bar, I want that for the BTCUSD and all the things at the top, so it's matching."
+   The stepper's quiet outline becomes the shared treatment: symbol, timeframe row, tick. The
+   VERBS (Indicators, Alert, Replay) stay text - framing every word turns a toolbar into a
+   calculator; the frame marks the controls that carry a VALUE. */
+:root[data-appearance='tv'] .stepper,
+:root[data-appearance='tv'] .ctl.strong,
+:root[data-appearance='tv'] .tf-quick {
   border: 1px solid var(--line);
   border-radius: var(--r);
   background: transparent;
   height: 26px;
   overflow: hidden;
 }
+:root[data-appearance='tv'] .ctl.strong { padding: 0 11px; }
+:root[data-appearance='tv'] .tf-quick { padding: 0 2px; display: inline-flex; align-items: center; }
 :root[data-appearance='tv'] .stepper .ctl,
 :root[data-appearance='tv'] .stepper .val {
   border: 0;
@@ -211,13 +214,7 @@
 }
 
 /* The dividers are real rules between GROUPS, nothing between members of a group. */
-:root[data-appearance='tv'] .bar .div {
-  background: var(--line);
-  width: 1px;
-  height: 22px;
-  margin: 0 6px;
-  opacity: 1;
-}
+:root[data-appearance='tv'] .bar .div { width: 1px; height: 16px; background: var(--line); margin: 0 4px; }
 
 /* ------------------------------------------------------------------ the rail */
 
