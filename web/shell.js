@@ -381,6 +381,38 @@ addEventListener('message', (e) => {
   if (m.t === 'status' && id === focused) renderStatusBar(m.fields || {});
 });
 
+/* -------------------------------------------------------------- update beacon */
+
+/* A trading tab stays open for days; every deploy today was followed by "I still see the old
+ * thing". The server hands out one id per process boot, and a change in it means the build under
+ * this tab moved on: show a quiet pill, let the person reload when THEY are ready - never
+ * auto-reload someone mid-read. Checked on refocus (the exact moment staleness bites) and on a
+ * slow interval; both checks are try/catch because a beacon must never take anything down. */
+{
+  let bootSeen = null;
+  let pill = null;
+  const check = async () => {
+    try {
+      const r = await fetch('/api/version');
+      if (!r.ok) return;
+      const { boot } = await r.json();
+      if (!boot) return;
+      if (bootSeen == null) { bootSeen = boot; return; }
+      if (boot !== bootSeen && !pill) {
+        pill = el('button', 'up-pill', 'Updated - reload');
+        pill.title = 'The site was updated behind this tab. Reload to get the new build.';
+        pill.addEventListener('click', () => location.reload());
+        document.body.appendChild(pill);
+      }
+    } catch { /* offline or mid-deploy: try again next round */ }
+  };
+  check();
+  setInterval(check, 5 * 60_000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') check();
+  });
+}
+
 /* ------------------------------------------------- dragging a tab out of a chart */
 
 /* While a tab is being carried, the frames give up the pointer (the same trick the dividers

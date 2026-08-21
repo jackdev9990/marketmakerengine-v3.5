@@ -9,6 +9,7 @@
  * VPS will run, so the client only ever receives what it can actually draw.
  */
 import { createServer } from 'node:http';
+import { randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { join, extname, normalize } from 'node:path';
 import { rollup, canRollup, applyCvd } from '../aggregate/rollup.js';
@@ -28,6 +29,10 @@ import { scheduleOiCatchUp } from '../backfill/oiCatchUp.js';
 import { loadCatalogue, groupIntoPairs, type SymbolListing } from '../venues/catalogue.js';
 import { dateRange } from '../venues/types.js';
 import { subscribeBook, coinFromSymbol } from '../venues/hyperliquid.js';
+
+/* One id per process: see /api/version. Every deploy restarts the service, so a change in
+   this value is the signal that the build underneath a long-lived tab has moved on. */
+const BOOT_ID = randomUUID();
 import type { FootprintBar } from '../types.js';
 
 const PORT = Number(process.env.PORT ?? 8080);
@@ -242,6 +247,14 @@ const server = createServer((req, res) => {
   }
 
   try {
+    /* The boot beacon: the shell polls it and offers a reload when it changes, which ends the
+       "why do I still see the old thing" class of confusion for a tab open all day. A random id
+       rather than a version string - the box runs from a tar, not a git checkout, so a commit
+       hash is not available here, and a restart is the event that matters anyway. */
+    if (url.pathname === '/api/version') {
+      return void json(200, { boot: BOOT_ID });
+    }
+
     /* Support tickets from the in-app "Send feedback" window. Handled in its own module; it is the
        one route that takes a body. */
     if (url.pathname === '/api/feedback') {

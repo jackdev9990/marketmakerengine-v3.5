@@ -60,6 +60,23 @@ body.shell > .statusbar { flex: 0 0 auto; }
 /* While a TAB is carried the frames also give up the pointer, so the drag falls through to the
    cells. Separate class: divider drags and tab drags start and end in different places. */
 .sh-grid.tabdrag .sh-frame { pointer-events: none; }
+/* The update pill: one quiet capsule above the status bar. It appears only when the build under
+   this tab has moved on, and clicking it is the only thing it does. */
+.up-pill {
+  position: fixed;
+  right: 14px;
+  bottom: 34px;
+  z-index: 80;
+  padding: 7px 14px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  background: var(--panel-2);
+  color: var(--ink);
+  font: var(--t-sm) var(--ui);
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .35);
+}
+.up-pill:hover { border-color: var(--ink-faint); }
 /* The drop hint: which half of which pane the drop would become. A wash and a line, in the
    product's own focus colour - the zone is a statement, not a decoration. */
 .sh-drop {
