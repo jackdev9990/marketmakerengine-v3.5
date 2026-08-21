@@ -385,6 +385,12 @@ export function pointerDown(x, y, g, e) {
 
   if (!state.draft) state.draft = { type: state.active, points: [] };
   state.draft.points.push(anchor);
+  /* Arm the drag gesture: where the button went down, in SCREEN space. If the pointer travels
+     before release, the release IS the second point - the reference's press-drag-release - and
+     a release in place leaves the classic click-move-click flow untouched. */
+  if (sp.points === 2 && state.draft.points.length === 1) {
+    state.draft.px0 = { x, y };
+  }
 
   if (state.draft.points.length >= sp.points) {
     commit(state.draft.type, state.draft.points);
@@ -426,6 +432,7 @@ export function pointerMove(x, y, g) {
       }
     } else {
       state.draft.cursor = at;
+      state.draft.pxLast = { x, y };
     }
     return true;
   }
@@ -440,6 +447,17 @@ export function pointerMove(x, y, g) {
 export function pointerUp() {
   if (state.draft && state.draft.freehand) {
     if (state.draft.points.length > 1) commit('brush', state.draft.points);
+    state.draft = null;
+    state.active = 'cursor';
+    return true;
+  }
+  /* Press-drag-release on a two-point tool: the release is the second anchor. Six pixels of
+     slop separates a drag from a click, so the click-move-click flow is exactly as it was. */
+  if (state.draft && state.draft.px0 && state.draft.pxLast && state.draft.cursor
+      && state.draft.points.length === 1
+      && Math.hypot(state.draft.pxLast.x - state.draft.px0.x, state.draft.pxLast.y - state.draft.px0.y) > 6) {
+    state.draft.points.push(state.draft.cursor);
+    commit(state.draft.type, state.draft.points);
     state.draft = null;
     state.active = 'cursor';
     return true;
@@ -1196,10 +1214,14 @@ function paintOne(ctx, d, g, selected, hovered) {
   }
 
   ctx.globalAlpha = 1;
+  /* A brush stroke offers its ENDS. A handle on each of forty captured points renders the
+     stroke as a chain of beads and buries the ink under its own grips - and there is nothing
+     to grab mid-stroke anyway: freehand points move together, not one by one. */
+  const grips = d.type === 'brush' && pts.length > 2 ? [pts[0], pts[pts.length - 1]] : pts;
   // a locked drawing shows no handles, because there is nothing to grab
   if (hovered && !selected && !d.locked) {
     ctx.globalAlpha = 0.55;
-    for (const p of pts) {
+    for (const p of grips) {
       ctx.beginPath();
       ctx.arc(p.x, p.y, HANDLE + 0.5, 0, Math.PI * 2);
       ctx.fillStyle = '#ffffff';
@@ -1214,7 +1236,7 @@ function paintOne(ctx, d, g, selected, hovered) {
     /* Round handles with a white core and a coloured ring, not filled squares. A square block is
      * the single most recognisable hand-rolled-canvas tell, and a ring reads as a grab point at
      * any size while a square just reads as a mark on the chart. */
-    for (const p of pts) {
+    for (const p of grips) {
       ctx.beginPath();
       ctx.arc(p.x, p.y, HANDLE + 0.5, 0, Math.PI * 2);
       ctx.fillStyle = '#ffffff';
