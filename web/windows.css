@@ -1221,6 +1221,21 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
 .wt-link { color: #0088DD; font-size: var(--t-sm); text-decoration: none; }
 .wt-link:hover { text-decoration: underline; }
 
+/* the two rooms' tabs, in the settings window's own tab grammar */
+.wt-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); }
+.wt-tab {
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--ink-dim);
+  font: var(--t-sm) var(--ui);
+  cursor: pointer;
+}
+.wt-tab:hover { color: var(--ink); }
+.wt-tab.on { color: var(--ink); border-bottom-color: var(--accent, var(--ink)); }
+
 .wt-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .wt-stat { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; }
 .wt-stat i { font-style: normal; color: var(--ink-faint); font-size: var(--t-xs); }

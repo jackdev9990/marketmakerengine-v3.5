@@ -125,6 +125,45 @@ export async function fetchPositions(address: string, dexes: string[] = []): Pro
 
 /* ---------------------------------------------------------------- wallet inspector */
 
+export interface AccountFill {
+  coin: string;
+  px: number;
+  sz: number;
+  side: 'buy' | 'sell';
+  time: number;
+  closedPnl: number;
+  dir: string; // "Open Long", "Close Short", ...
+}
+
+/**
+ * The most recent fills for one account. userFills returns the latest ~2000 newest-first;
+ * the caller takes the slice it can show. (userFillsByTime walks to genesis and is a 30-second
+ * job - that is an export, not a window.)
+ */
+export async function fetchFills(address: string, limit = 60): Promise<AccountFill[] | null> {
+  const res = await hlFetch(INFO_URL, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ type: 'userFills', user: address }),
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!res) return null;
+  const raw = (await res.json()) as Array<{
+    coin?: string; px?: string; sz?: string; side?: string; time?: number;
+    closedPnl?: string; dir?: string;
+  }>;
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(0, limit).map((f) => ({
+    coin: String(f.coin ?? ''),
+    px: Number(f.px),
+    sz: Number(f.sz),
+    side: (f.side === 'B' ? 'buy' : 'sell') as 'buy' | 'sell',
+    time: Number(f.time),
+    closedPnl: Number(f.closedPnl ?? 0),
+    dir: String(f.dir ?? ''),
+  })).filter((f) => f.coin && Number.isFinite(f.px));
+}
+
 export interface AccountPosition {
   coin: string;
   szi: number;

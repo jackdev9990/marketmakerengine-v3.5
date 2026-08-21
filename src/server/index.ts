@@ -25,10 +25,11 @@ import { backfillRange, VENUES } from '../backfill/run.js';
 import { bigTradesForDay, CACHE_FLOOR_USD } from './bigtrades.js';
 import { handleFeedback } from './feedback.js';
 import { startLiqmap, liqmapCoins, liqmapFor, liqmapStatus } from '../liqmap/worker.js';
-import { fetchAccount, type AccountView } from '../liqmap/hl.js';
+import { fetchAccount, fetchFills, type AccountView } from '../liqmap/hl.js';
 
 /* wallet-inspector reads, cached briefly per address */
 const hlAccountCache = new Map<string, { at: number; view: AccountView }>();
+const hlFillsCache = new Map<string, { at: number; fills: unknown }>();
 import { readDay, archivedDays, archivedCoins } from '../liqmap/archive.js';
 import { cvdSeedBefore, warmCvdIndex } from '../store/cvdIndex.js';
 import { scheduleCatchUp } from '../backfill/catchup.js';
@@ -288,6 +289,31 @@ const server = createServer((req, res) => {
             if (oldest) hlAccountCache.delete(oldest[0]);
           }
           return json(200, view);
+        } catch (e) {
+          return json(502, { error: String((e as Error).message ?? e) });
+        }
+      })();
+    }
+
+    /* The inspector's second room: the account's most recent fills. Same address validation,
+       same short cache - a fills list two clicks deep must not hammer the public API. */
+    if (url.pathname === '/api/hl/fills') {
+      const address = (url.searchParams.get('address') ?? '').toLowerCase();
+      if (!/^0x[0-9a-f]{40}$/.test(address)) {
+        return void json(400, { error: 'address must be 0x + 40 hex characters' });
+      }
+      const hit = hlFillsCache.get(address);
+      if (hit && Date.now() - hit.at < 15_000) return void json(200, hit.fills);
+      return void (async () => {
+        try {
+          const fills = await fetchFills(address);
+          if (!fills) return json(502, { error: 'Hyperliquid did not answer' });
+          hlFillsCache.set(address, { at: Date.now(), fills });
+          if (hlFillsCache.size > 500) {
+            const oldest = [...hlFillsCache.entries()].sort((a, b) => a[1].at - b[1].at)[0];
+            if (oldest) hlFillsCache.delete(oldest[0]);
+          }
+          return json(200, fills);
         } catch (e) {
           return json(502, { error: String((e as Error).message ?? e) });
         }

@@ -17,6 +17,7 @@ const WIN_ID = 'wallet';
 const REFRESH_MS = 15_000;
 
 let timer = 0;
+let view = 'positions'; // 'positions' | 'fills' - survives refreshes while the window lives
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -46,7 +47,7 @@ export function openWallet(address) {
   const body = el('div', 'wt-root');
   body.appendChild(el('div', 'muted pad', 'Loading account…'));
 
-  const paint = (view) => {
+  const paint = (acct) => {
     body.innerHTML = '';
 
     const head = el('div', 'wt-head');
@@ -74,14 +75,31 @@ export function openWallet(address) {
       s.appendChild(el('b', cls || '', value));
       stats.appendChild(s);
     };
-    stat('Account value', usd(view.accountValue));
-    const pnl = view.positions.reduce((t, p) => t + (Number.isFinite(p.unrealizedPnl) ? p.unrealizedPnl : 0), 0);
+    stat('Account value', usd(acct.accountValue));
+    const pnl = acct.positions.reduce((t, p) => t + (Number.isFinite(p.unrealizedPnl) ? p.unrealizedPnl : 0), 0);
     stat('Unrealized PnL', signedUsd(pnl), pnl >= 0 ? 'up' : 'down');
-    stat('Margin used', usd(view.totalMarginUsed));
-    stat('Open notional', usd(view.totalNtlPos));
+    stat('Margin used', usd(acct.totalMarginUsed));
+    stat('Open notional', usd(acct.totalNtlPos));
     body.appendChild(stats);
 
-    if (!view.positions.length) {
+    /* Two rooms, the reference's own address tabs: what is OPEN, and what just HAPPENED. */
+    const tabs = el('div', 'wt-tabs');
+    for (const [id, label] of [['positions', 'Positions'], ['fills', 'Recent fills']]) {
+      const b = el('button', 'wt-tab' + (view === id ? ' on' : ''), label);
+      b.addEventListener('click', () => {
+        view = id;
+        load();
+      });
+      tabs.appendChild(b);
+    }
+    body.appendChild(tabs);
+
+    if (view === 'fills') {
+      paintFills(acct);
+      return;
+    }
+
+    if (!acct.positions.length) {
       body.appendChild(el('div', 'muted pad', 'No open positions.'));
       return;
     }
@@ -93,7 +111,7 @@ export function openWallet(address) {
     }
     table.appendChild(headRow);
 
-    for (const p of view.positions) {
+    for (const p of acct.positions) {
       const long = p.szi > 0;
       const row = el('div', 'wt-row');
       row.appendChild(el('span', 'wt-coin', p.coin));
@@ -114,12 +132,46 @@ export function openWallet(address) {
       + 'means the position is fully margined - no liquidation level exists.'));
   };
 
+  const paintFills = async (acct) => {
+    const table = el('div', 'wt-table');
+    table.appendChild(el('div', 'muted pad', 'Loading fills…'));
+    body.appendChild(table);
+    body.appendChild(el('div', 'wt-note', `Most recent fills, newest first. Account value ${usd(acct.accountValue)}.`));
+    try {
+      const r = await fetch(`/api/hl/fills?address=${addr}`);
+      const fills = await r.json();
+      if (fills.error) throw new Error(fills.error);
+      table.innerHTML = '';
+      const headRow = el('div', 'wt-row wt-cols');
+      for (const h of ['Time', 'Coin', 'Action', 'Size', 'Price', 'Closed PnL']) {
+        headRow.appendChild(el('span', null, h));
+      }
+      table.appendChild(headRow);
+      if (!fills.length) table.appendChild(el('div', 'muted pad', 'No fills yet.'));
+      for (const f of fills) {
+        const row = el('div', 'wt-row');
+        const t = new Date(f.time);
+        row.appendChild(el('span', null,
+          `${String(t.getUTCHours()).padStart(2, '0')}:${String(t.getUTCMinutes()).padStart(2, '0')} ${String(t.getUTCDate()).padStart(2, '0')}.${String(t.getUTCMonth() + 1).padStart(2, '0')}`));
+        row.appendChild(el('span', 'wt-coin', f.coin));
+        row.appendChild(el('span', f.side === 'buy' ? 'up' : 'down', f.dir || f.side));
+        row.appendChild(el('span', null, String(f.sz)));
+        row.appendChild(el('span', null, px(f.px)));
+        row.appendChild(el('span', f.closedPnl > 0 ? 'up' : f.closedPnl < 0 ? 'down' : '', f.closedPnl ? signedUsd(f.closedPnl) : '—'));
+        table.appendChild(row);
+      }
+    } catch (e) {
+      table.innerHTML = '';
+      table.appendChild(el('div', 'lm-empty', `Could not load fills - ${e.message}`));
+    }
+  };
+
   const load = async () => {
     try {
       const r = await fetch(`/api/hl/account?address=${addr}`);
-      const view = await r.json();
-      if (view.error) throw new Error(view.error);
-      paint(view);
+      const acct = await r.json();
+      if (acct.error) throw new Error(acct.error);
+      paint(acct);
     } catch (e) {
       body.innerHTML = '';
       body.appendChild(el('div', 'lm-empty', `Could not load the account - ${e.message}`));
