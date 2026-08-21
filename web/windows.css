@@ -953,13 +953,37 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
 /* --------------------------------------------------------- indicators menu */
 
 .im-root { display: flex; flex-direction: column; height: 100%; min-height: 0; }
-.im-search { margin: 10px 12px 8px; }
+/* The reference's search is the headline: large, rounded, magnifier set INTO the field. */
+.im-searchwrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin: 12px 14px 10px;
+}
+.im-searchwrap > svg {
+  position: absolute;
+  left: 12px;
+  color: var(--ink-faint);
+  pointer-events: none;
+}
+.im-search {
+  width: 100%;
+  height: 38px;
+  padding: 0 12px 0 36px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--ink);
+  font: var(--t-md) var(--ui);
+}
+.im-search:hover { border-color: var(--line-2); }
+.im-search:focus { outline: none; border-color: var(--focus); }
 
 .im-split { display: flex; flex: 1 1 auto; min-height: 0; }
 
 .im-side {
-  flex: 0 0 128px;
-  padding: 2px 6px 10px;
+  flex: 0 0 156px;
+  padding: 2px 8px 10px;
   border-right: 1px solid var(--line);
   overflow-y: auto;
 }
@@ -969,20 +993,27 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
   font-size: var(--t-xs);
   
 }
+/* Icon + label rows; the active one sits on a quiet pill, the reference's own nav grammar. */
 .im-cat {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 9px;
   width: 100%;
-  padding: 6px 9px;
+  height: 30px;
+  padding: 0 9px;
   border: 0;
-  border-radius: var(--r);
+  border-radius: 6px;
   background: transparent;
   color: var(--ink-dim);
   font: var(--t-md) var(--ui);
   text-align: left;
   cursor: pointer;
 }
+.im-cat svg { color: var(--ink-faint); flex: 0 0 auto; }
 .im-cat:hover { color: var(--ink); }
+.im-cat:hover svg { color: var(--ink); }
 .im-cat.on { background: var(--sel); color: var(--ink); }
+.im-cat.on svg { color: var(--ink); }
 
 .im-list { flex: 1 1 auto; overflow-y: auto; padding: 4px 8px 12px; }
 
@@ -990,11 +1021,16 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
   display: flex;
   align-items: center;
   gap: 9px;
-  padding: 7px 9px;
-  border-radius: var(--r);
+  height: 34px;
+  padding: 0 9px;
+  border-radius: 6px;
   cursor: pointer;
 }
 .im-row:hover .im-name { color: var(--ink); }
+/* The star waits for the pointer, exactly like the gear - a column of stars ahead of every name
+   turns a list into a control panel. A STARRED one stays visible: state is not hover. */
+.im-row .im-star { opacity: 0; }
+.im-row:hover .im-star, .im-row .im-star.on { opacity: 1; }
 .im-tick { width: 13px; flex: 0 0 13px; color: var(--ink); font-size: var(--t-sm); }
 .im-row.on .im-name { color: var(--ink); }
 .im-name { flex: 1 1 auto; color: var(--ink-dim); font-size: var(--t-md); }

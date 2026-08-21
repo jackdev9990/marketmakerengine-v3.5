@@ -29,7 +29,18 @@ const el = (tag, cls, text) => {
 
 /* Full names and categories. The rail abbreviates; a search menu must not. */
 
-const CATS = ['All', 'Classic', 'Panes', 'Overlays', 'Profiles', 'Levels', 'Order flow', 'Chart'];
+/* Category rows carry an icon, as the reference's left nav does. Every glyph is one the set
+   already ships - no category earns an invented picture. */
+const CATS = [
+  { name: 'All', icon: 'grid' },
+  { name: 'Classic', icon: 'trend' },
+  { name: 'Panes', icon: 'position' },
+  { name: 'Overlays', icon: 'layers' },
+  { name: 'Profiles', icon: 'frvp' },
+  { name: 'Levels', icon: 'hline' },
+  { name: 'Order flow', icon: 'vwap' },
+  { name: 'Chart', icon: 'candles' },
+];
 
 /* Some entries are TOOLS, not toggles. A fixed-range profile has no "on" state - it is drawn over
  * a range you choose, and you can have five of them - so picking it here arms the pointer and
@@ -69,10 +80,15 @@ export function openIndicatorsMenu(api) {
   const paint = () => {
     const root = el('div', 'im-root');
 
+    /* The reference's search is the dialog's headline: large, rounded, magnifier set into the
+       field. Everything below answers it. */
+    const wrap = el('div', 'im-searchwrap');
+    wrap.appendChild(lucide('search', 16));
     const search = el('input', 'search im-search');
-    search.placeholder = 'Search indicators…';
+    search.placeholder = 'Search';
     search.value = query;
-    root.appendChild(search);
+    wrap.appendChild(search);
+    root.appendChild(wrap);
 
     const split = el('div', 'im-split');
     const side = el('div', 'im-side');
@@ -84,9 +100,11 @@ export function openIndicatorsMenu(api) {
       side.innerHTML = '';
       side.appendChild(el('div', 'im-cathead', 'CATEGORIES'));
       for (const c of CATS) {
-        const b = el('button', 'im-cat' + (c === cat ? ' on' : ''), c);
+        const b = el('button', 'im-cat' + (c.name === cat ? ' on' : ''));
+        b.appendChild(lucide(c.icon, 15));
+        b.appendChild(el('span', null, c.name));
         b.addEventListener('click', () => {
-          cat = c;
+          cat = c.name;
           renderSide();
           renderList();
         });
@@ -172,7 +190,7 @@ export function openIndicatorsMenu(api) {
 
     renderSide();
     renderList();
-    openWindow({ id: WIN_ID, title: 'Indicators, metrics & order flow', body: root, w: 640, h: 520 });
+    openWindow({ id: WIN_ID, title: 'Indicators, metrics & order flow', body: root, w: 720, h: 560 });
     search.focus();
   };
 
