@@ -1,37 +1,41 @@
-/* Generate web/lib/icons.js's path table from the real Lucide package.
+/* Generate web/lib/icons.js's path table from a real, human-designed icon package.
  *
- * The table used to be hand-transcribed. Some entries were genuine Lucide path data and some were
- * geometry written from memory - a ray as two strokes, a linear-regression tool as two parallel
- * diagonals - and hand-drawn glyphs are precisely what reads as machine-generated: no optical
- * correction, inconsistent stroke logic, terminals that do not match the rest of the set.
+ * The table used to be hand-transcribed, and hand-drawn glyphs are precisely what reads as
+ * machine-generated: no optical correction, inconsistent stroke logic, terminals that do not
+ * match the rest of the set. Everything below is the designers' own data, verbatim.
  *
- * This reads the installed package, so every path below is the designers' own data. Add a name to
- * MAP and re-run; it rewrites the LUCIDE block in place and touches nothing else in the file.
+ * SOURCE: Tabler Icons (MIT, tabler.io/icons). It replaced Lucide on 2026-08-21: both are
+ * designed 24-grid stroke sets, but Lucide's Feather ancestry is round and friendly where
+ * Tabler is drawn sharper and more technical - and "friendly kit" was exactly the residue the
+ * owner kept reading as generated. The reference terminal's own files are proprietary and are
+ * NOT copied; Tabler is the closest properly-licensed thing to that instrument feel.
+ *
+ * Add a name to MAP and re-run; it rewrites the LUCIDE block in place and touches nothing else.
  */
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 
-const DIR = 'node_modules/lucide-static/icons';
+const DIR = 'node_modules/@tabler/icons/icons/outline';
 
 /* Our name -> the icon's real name in the set. Where a charting tool has no natural counterpart,
  * the closest true member of the set is used rather than something invented. */
 const MAP = {
-  cursor: 'mouse-pointer-2', cross: 'crosshair', trend: 'trending-up', ray: 'move-right',
-  hline: 'minus', vline: 'separator-vertical', rect: 'square', fib: 'align-justify',
-  linreg: 'chart-spline', vwap: 'activity', position: 'rows-2', frvp: 'align-left',
-  measure: 'ruler', brush: 'brush', text: 'type', settings: 'settings', pencil: 'pencil',
-  trash: 'trash-2', x: 'x', lock: 'lock', unlock: 'lock-open', ellipsis: 'ellipsis',
-  layers: 'layers', clock: 'clock', search: 'search', bell: 'bell', rewind: 'rewind',
+  cursor: 'pointer', cross: 'crosshair', trend: 'trending-up', ray: 'arrow-move-right',
+  hline: 'minus', vline: 'separator-vertical', rect: 'square', fib: 'align-justified',
+  linreg: 'chart-line', vwap: 'activity', position: 'layout-rows', frvp: 'align-left',
+  measure: 'ruler-2', brush: 'brush', text: 'typography', settings: 'settings', pencil: 'pencil',
+  trash: 'trash', x: 'x', lock: 'lock', unlock: 'lock-open', ellipsis: 'dots',
+  layers: 'layers-subtract', clock: 'clock', search: 'search', bell: 'bell', rewind: 'history',
   grid: 'layout-grid', sun: 'sun', keyboard: 'keyboard', send: 'send', eye: 'eye',
   eyeOff: 'eye-off', upload: 'upload', minus: 'minus', maximize: 'maximize',
   chevronUp: 'chevron-up', chevronDown: 'chevron-down', chevronLeft: 'chevron-left',
-  chevronRight: 'chevron-right', plus: 'plus', moveVert: 'move-vertical',
-  toEnd: 'arrow-right-to-line', calendar: 'calendar', undo: 'undo-2', redo: 'redo-2',
-  sync: 'refresh-cw', magnet: 'magnet', camera: 'camera', play: 'play', pause: 'pause',
-  skipBack: 'skip-back', skipForward: 'skip-forward', check: 'check', star: 'star',
+  chevronRight: 'chevron-right', plus: 'plus', moveVert: 'arrows-vertical',
+  toEnd: 'arrow-bar-to-right', calendar: 'calendar', undo: 'arrow-back-up', redo: 'arrow-forward-up',
+  sync: 'refresh', magnet: 'magnet', camera: 'camera', play: 'player-play', pause: 'player-pause',
+  skipBack: 'player-skip-back', skipForward: 'player-skip-forward', check: 'check', star: 'star',
   /* new-tab tiles */
-  candles: 'chart-candlestick', globe: 'globe', tpoCol: 'bar-chart-horizontal',
-  dom: 'rows-3',
+  candles: 'chart-candle', globe: 'world', tpoCol: 'chart-histogram',
+  dom: 'layout-rows',
 };
 
 /* Attribute ORDER is not stable across the set - pause writes x/y/width/height while square writes
@@ -47,7 +51,10 @@ function parts(svg) {
   const out = [];
   for (const m of svg.matchAll(/<(path|circle|rect|line)\s+([^>]*?)\/?>/g)) {
     const a = attrs(m[2]);
-    if (m[1] === 'path' && a.d) out.push(JSON.stringify(a.d));
+    /* Tabler opens every outline icon with an invisible bounding path (stroke="none",
+       M0 0h24v24H0z). Our renderer strokes everything it is given, so that path must be
+       dropped here or every glyph ships inside a 24px box. */
+    if (m[1] === 'path' && a.d && a.stroke !== 'none') out.push(JSON.stringify(a.d));
     else if (m[1] === 'circle' && a.r) out.push(`{ c: [${+a.cx}, ${+a.cy}, ${+a.r}] }`);
     else if (m[1] === 'rect' && a.width) {
       out.push(`{ r: [${+(a.x ?? 0)}, ${+(a.y ?? 0)}, ${+a.width}, ${+a.height}, ${+(a.rx ?? 0)}] }`);

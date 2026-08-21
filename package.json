@@ -60,6 +60,7 @@
     "verify:menus": "node tools/verify-menus.mjs"
   },
   "devDependencies": {
+    "@tabler/icons": "^3.46.0",
     "@types/node": "^22.10.2",
     "canvas": "^3.2.3",
     "eslint": "^10.8.1",
