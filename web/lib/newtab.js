@@ -88,6 +88,8 @@ function step1(handlers) {
      bigger. */
   const views = [
     { label: 'Chart', icon: 'candles', what: 'Footprint, candles, TPO', live: true, go: () => step2(handlers) },
+    { label: 'Liq Map', icon: 'vwap', what: 'Hyperliquid liquidation walls', live: true,
+      go: () => { if (handlers.onLiqmap) handlers.onLiqmap(); } },
     { label: 'Web', icon: 'globe', what: 'The desk directory', live: true, go: () => stepWeb(handlers) },
     { label: 'TPO Flow', icon: 'tpoCol', what: 'Not built yet', live: false },
     { label: 'DOM', icon: 'dom', what: 'Needs the order-book panel', live: false },

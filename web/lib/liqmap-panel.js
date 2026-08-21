@@ -66,9 +66,16 @@ function liqRows(rows, cls) {
  * side, leverage, size, liquidation price, distance from mark; the address links out to the
  * public trackers, because "whose is it" is exactly the question a wall raises.
  */
-export function openLiqLevel(bucket) {
-  const rows = positionsAt(bucket.price);
-  const mark = markPrice();
+export function openLiqLevel(bucket, mapObj) {
+  /* With an explicit map (the standalone view's own fetch) the positions come from IT; without
+     one, from the chart overlay's singleton - the two callers can watch different coins. */
+  const half = mapObj ? (mapObj.bucketSize || 1) / 2 : null;
+  const near = (p) => Math.abs(p.liqPx - bucket.price) <= half;
+  const rows = mapObj
+    ? [...(mapObj.topLong || []).filter(near), ...(mapObj.topShort || []).filter(near)]
+        .sort((a, b) => b.notional - a.notional)
+    : positionsAt(bucket.price);
+  const mark = mapObj ? mapObj.mark : markPrice();
   const body = el('div', 'lm-root');
 
   const head = el('div', 'lm-head');
@@ -126,7 +133,7 @@ export function openLiqLevel(bucket) {
  * much has to liquidate for price to REACH here" is the question, and per-level bars cannot
  * answer it.
  */
-function profileCanvas(m) {
+export function profileCanvas(m) {
   const W = 368;
   const H = 132;
   const cv = document.createElement('canvas');

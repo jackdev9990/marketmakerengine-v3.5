@@ -319,6 +319,7 @@ export const MENUS = {
   data: [
     { label: 'Select Instrument…', action: 'symbol' },
     { label: 'Track a wallet…', action: 'trackWallet' },
+    { label: 'Liquidation map…', action: 'liqmapView' },
     { label: 'Jump to now', action: 'now' },
     { sep: true },
     { label: 'Data coverage…', action: 'coverage' },
