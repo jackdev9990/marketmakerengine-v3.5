@@ -41,7 +41,7 @@ import { recenterWindows } from './lib/window.js';
    import list during a refactor and every call site kept compiling - the failure only appears
    when someone clicks, which is why it survived a full check run. */
 import { withAlpha } from './lib/tpo-render.js';
-import { openIndicatorDialog } from './lib/indicator-dialog.js';
+import { openIndicatorDialog, openGroupWindow } from './lib/indicator-dialog.js';
 import { showNewTab, hideNewTab } from './lib/newtab.js';
 import { openThemePanel } from './lib/theme-panel.js';
 import { openAlertDialog } from './lib/alert-dialog.js';
@@ -392,6 +392,19 @@ try {
   if (!localStorage.getItem('orderflow.migrated.oiVenue')) {
     if (v(S.settings, 'oi.source') === 'binance-cm') setV(S.settings, 'oi.source', 'venue');
     localStorage.setItem('orderflow.migrated.oiVenue', '1');
+    saveSettings(S.settings);
+  }
+} catch { /* private mode: the default simply stays */ }
+
+/* One-shot migration: the DEFAULT theme becomes Dark - the plain near-black the owner
+ * canonised, not TradingView's blue-black, which a fresh profile landed on ("it sent me to the
+ * blue one"). Only the old shipped default moves; a palette anyone picked on purpose stays. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.darkDefault')) {
+    if (v(S.settings, 'appearance.chromeTheme') === 'TradingView Dark') {
+      setV(S.settings, 'appearance.chromeTheme', 'Dark');
+    }
+    localStorage.setItem('orderflow.migrated.darkDefault', '1');
     saveSettings(S.settings);
   }
 } catch { /* private mode: the default simply stays */ }
@@ -1322,8 +1335,12 @@ function memo(name, deps, compute) {
  * not exist. Falling back still gets them to the same fields by another route.
  */
 function openAnySettings(group) {
+  /* Gears get their own COEXISTING window per group - curated spec or synthesised from the
+     tree - so two indicators' settings can sit side by side. The one main settings window
+     (openSettingsDialog) remains the browser that navigates in place, reached from its own
+     doors; falling through to it here is only for a group the tree does not know. */
   try {
-    if (openIndicatorDialog(group, api)) return;
+    if (openGroupWindow(group, api)) return;
   } catch (e) {
     console.error('indicator settings failed:', e);
     infoErr(`indicator settings (${group}): ${e.message}`);

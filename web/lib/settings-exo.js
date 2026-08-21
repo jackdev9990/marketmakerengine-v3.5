@@ -838,7 +838,7 @@ function appearanceGroup() {
           'How small a footprint cell may get before the auto-fit stops widening the view. Low ' +
           'values give the reference tool’s dense 200-300 bar working view; high values give ' +
           'fewer, fatter bars with readable numbers at all times.'),
-        chromeTheme: pick('Theme', 'TradingView Dark', CHROME_THEME_NAMES,
+        chromeTheme: pick('Theme', 'Dark', CHROME_THEME_NAMES,
           'Sets the application chrome only. Buy, sell, POC and VWAP are deliberately left alone: ' +
           'a theme that repaints what buy means is a theme that gets someone hurt. Windows and ' +
           'Windows Classic also change the SHAPE of controls - square corners, system type, inset ' +

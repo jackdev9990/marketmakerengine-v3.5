@@ -345,6 +345,28 @@ export function openIndicatorDialog(id, api) {
   return true;
 }
 
+/**
+ * A window for ANY settings group, synthesised from the tree when no curated spec exists.
+ *
+ * The gears used to fall through to the ONE main settings window, which navigates rather than
+ * stacks - so opening VWAP's settings and then anything else REPLACED it, and comparing two
+ * indicators' settings side by side was impossible ("so hassle, it replaces it" - the report,
+ * verbatim). A synthesised spec gives every group its own window id, so gear windows coexist
+ * like the curated ones always did. The main settings window keeps its own door and its own
+ * navigate-in-place behaviour - that is what a settings BROWSER should do; a gear is a request
+ * for one indicator's panel.
+ */
+export function openGroupWindow(group, api) {
+  if (openIndicatorDialog(group, api)) return true;
+  const g = api.settings[group];
+  if (!g || !g.fields) return false;
+  paint(group, {
+    title: g.title || group,
+    tabs: [{ id: 'settings', label: 'Settings', rows: Object.keys(g.fields).map((k) => `${group}.${k}`) }],
+  }, api);
+  return true;
+}
+
 function paint(id, spec, api) {
   const S = api.settings;
   const winId = `ind:${id}`;
