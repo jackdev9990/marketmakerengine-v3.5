@@ -44,6 +44,23 @@ function defaultContext() {
     if (t) ctx.chart = `${t.venue}:${t.symbol} ${t.timeframe} tick ${t.tick} ${t.date || ''}`.trim();
     ctx.appearance = localStorage.getItem('orderflow.appearance.v1') || '';
   } catch { /* context is a courtesy, never a requirement */ }
+
+  /* WHAT THE CONNECTION IS ACTUALLY DOING.
+   *
+   * "It says disconnected" is unanswerable from the outside: the readout is one word, the state
+   * behind it lives in a document nobody else can reach, and a fresh automated browser cannot
+   * reproduce a stale cache or a blocked stream by construction. So the ticket carries the state
+   * itself - what the chip says, whether the live stream is open, what the last frame served, and
+   * how long since anything arrived. Every field is about THIS page's plumbing; none of it is
+   * about the person. */
+  try {
+    const doc = window.parent && window.parent !== window ? window.parent.document : document;
+    ctx.conn = doc.getElementById('conn')?.textContent?.trim() || '(no readout)';
+  } catch { ctx.conn = '(cross-document)'; }
+  try {
+    const d = window.__connDiag && window.__connDiag();
+    if (d) ctx.diag = d;
+  } catch { /* diagnostics are a courtesy too */ }
   return ctx;
 }
 

@@ -59,7 +59,7 @@ import * as FB from './lib/fallbacks.js';
 import * as Liq from './lib/heatmap.js';
 import * as LiqMap from './lib/liqmap.js';
 import { openLiqmapPanel, openLiqLevel } from './lib/liqmap-panel.js';
-import { openWallet } from './lib/wallet-window.js';
+import { openWallet, registerChartOpener } from './lib/wallet-window.js';
 import { askText, askConfirm, notice } from './lib/ask.js';
 
 installTips(document);
@@ -4007,6 +4007,29 @@ function tzLabel() {
 
 let liveSrc = null;
 
+/* THE CONNECTION, EXPLAINED, for a support ticket.
+ *
+ * The readout is one word by design - a lamp per feed is a monitoring dashboard and this is a
+ * chart - but one word is unanswerable when it is wrong. This hands the feedback form the state
+ * behind it: what the chart is showing, whether a live stream was even asked for, whether it is
+ * open, and how long since data arrived. It is attached to a ticket only when someone presses
+ * Send feedback; nothing is sent on its own. */
+window.__connDiag = () => ({
+  build: (document.getElementById('appver')?.getAttribute('data-tip') || '').slice(0, 40),
+  venue: S.venue,
+  symbol: S.symbol,
+  date: S.date,
+  today: todayUtc(),
+  freshTab: !!S.freshTab,
+  live: !!S.live,
+  liveWanted: !!cfg('data.live') && S.venue === 'bybit' && S.date === todayUtc() && !S.freshTab,
+  srcState: liveSrc ? liveSrc.readyState : 'none',        // 0 connecting, 1 open, 2 closed
+  msSinceTrade: feedAt.trades ? Date.now() - feedAt.trades : null,
+  msSinceBook: feedAt.book ? Date.now() - feedAt.book : null,
+  bars: S.bars.length,
+  venuesKnown: [...new Set(S.catalogue.map((c) => c.venue))].join(','),
+});
+
 /* How long a dropped stream is allowed to be a reconnect rather than an outage. Long enough to
    cover a service restart and its three-second EventSource retry, short enough that a genuinely
    dead feed is named while it still matters. */
@@ -5577,26 +5600,67 @@ function openNewTabPage() {
   }, initial);
 }
 
+/** Switch the ACTIVE chart to another instrument - the toolbar picker's own routine. */
+function switchInstrument(row) {
+  S.windowBack = 0; // the grown window belonged to the previous instrument
+  S.historyDone = false;
+  S.venue = row.venue;
+  S.symbol = row.symbol;
+  S.market = row.market;
+  S.date = todayUtc();
+  S.followNow = true;
+  S.autofit = true;
+  S.finestTick = 0;
+  const m = row.symbol.match(/^[A-Z0-9]+?(?=USD|_PERP|-)/);
+  setV(S.settings, 'chart.tickSize', defaultTickFor(m ? m[0] : row.symbol.slice(0, 3)));
+  commitView();
+  loadBars();
+}
+
 $('symBtn').addEventListener('click', async () => {
   if (!S.pairs.length) await loadCatalogue();
   openInstrumentPicker(S.pairs, { venue: S.venue, symbol: S.symbol, market: S.market }, {
-    onPick(row) {
-      S.windowBack = 0; // the grown window belonged to the previous instrument
-      S.historyDone = false;
-      S.venue = row.venue;
-      S.symbol = row.symbol;
-      S.market = row.market;
-      S.date = todayUtc();
-      S.followNow = true;
-      S.autofit = true;
-      S.finestTick = 0;
-      const m = row.symbol.match(/^[A-Z0-9]+?(?=USD|_PERP|-)/);
-      setV(S.settings, 'chart.tickSize', defaultTickFor(m ? m[0] : row.symbol.slice(0, 3)));
-      commitView();
-      loadBars();
-    },
+    onPick: switchInstrument,
     onFetch: instrumentFetch,
   });
+});
+
+/* A coin named in a wallet window becomes the chart on click. The row is looked up in the
+   real catalogue rather than guessed at: Hyperliquid core perps are their coin name verbatim
+   and HIP-3 assets are dex:TICKER, so a position's own string is already the symbol - and a
+   zero-volume asset is deliberately unlisted, which deserves a straight answer, not a blank
+   chart. A wallet window can float over a VIEW tab too; then the click claims the tab the way
+   the picker would, instead of retuning a chart nobody can see. */
+registerChartOpener(async (coin) => {
+  if (!S.pairs.length) await loadCatalogue();
+  const row = S.pairs.find((r) => r.venue === 'hyperliquid' && r.symbol === coin)
+    ?? S.pairs.find((r) => r.venue === 'hyperliquid' && r.symbol.toUpperCase() === String(coin).toUpperCase());
+  if (!row) {
+    notice('No chart for ' + coin,
+      'Hyperliquid lists no tradeable market for it right now - assets with zero volume are not served.');
+    return;
+  }
+  if (S.freshTab) {
+    const t = activeTab();
+    delete t.fresh;
+    delete t.view;
+    t.venue = row.venue;
+    t.symbol = row.symbol;
+    t.market = row.market;
+    t.name = '';
+    saveTabs(TABS);
+    hideNewTab();
+    S.freshTab = false;
+    tabToState();
+    S.autofit = true;
+    const m = row.symbol.match(/^[A-Z0-9]+?(?=USD|_PERP|-)/);
+    setV(S.settings, 'chart.tickSize', defaultTickFor(m ? m[0] : row.symbol.slice(0, 3)));
+    commitView();
+    paintTabs();
+    loadBars();
+    return;
+  }
+  switchInstrument(row);
 });
 
 /** A sane starting tick for an unknown pair: roughly 1/5000 of price, rounded to a nice step. */
