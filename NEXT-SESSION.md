@@ -99,14 +99,18 @@ Hover singleton: hover-guard.js claims via window.top - one card ever. FRVP: pix
 candles<->line auto at barW<4, flats fuse full-slot. Liqmap view = hyperdash wall bars. textBlocked
 hint = 6s whisper. Single tab closes to the view page.
 
-QUEUED NEXT (his screenshots, uncovered): path/polyline/arc/curve/double-curve/rotated-rect;
-long/short position split; date range + date&price measurers; hide flyout variants (indicators/
-positions) + lock flyout (global drawing lock); drawings-sync layout/global; zoom-in rail tool;
-TV-style line dialog tabs (Style/Text/Coordinates/Visibility). HD BACKEND PORT (his "copy the
-whole backend incl. tracker + heatmap ARCHIVE"): we already run liqmap worker+archive+history
-routes; the missing face is a TIME-x-PRICE heat canvas over /api/liqmap/history (coinglass-style)
-- next session's big block. DOM 1000-level REST merge = elias-1c has it. Cell-number font-size
-ask ("need taller") partially open: hint quieted; row-height auto-fit unchanged.
+DONE IN THE SAME NIGHT since that list: date range + date&price measurers; GLOBAL PADLOCK
+(Tools.setAllLocked - visible, ungrabbable, new drawings still work); and the HD ARCHIVE
+HEATMAP ITSELF - Liq Map gained Wall | Heatmap, rendering /api/liqmap/history as time x price
+(offscreen snapshot-x-bucket grid, p95 normalisation, blue->amber ramp, mark path, hover
+readout; lv-moderow CSS). Archive deepens daily on its own.
+
+STILL QUEUED (next session): path/polyline/arc/curve/double-curve/rotated-rect; long/short
+position split (needs REAL behavioural difference or it is a dead distinction); hide flyout
+variants (indicators/positions - needs a master gate at the pane/overlay choke); drawings-sync
+layout/global; zoom-in rail tool; TV line dialog tabs (Style/Text/Coordinates/Visibility);
+heatmap pan/zoom + band trim option. DOM 1000-level REST merge = elias-1c. Their flows rebuild
+WIP trips verify:css (fl-coins/fl-day/fl-fbtn*) until their CSS lands - not ours.
 
 ## 22:0x UTC additions
 
