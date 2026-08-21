@@ -659,7 +659,14 @@ export function renderRail(host, api) {
         });
         b.appendChild(arrow);
       }
-      b.addEventListener('click', () => api.setTool(curId));
+      /* CLICK OPENS THE SET - his ask, pointing at the reference's own flyout: "when I click
+         on one it should deploy a hover menu." Arming happens by choosing a row; a group of
+         one just arms. The corner arrow and right-click stay as the same door. */
+      b.addEventListener('click', () => {
+        hideTip();
+        if (g.tools.length > 1) openToolFlyout(b, g, api);
+        else api.setTool(curId);
+      });
       b.addEventListener('contextmenu', (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -667,7 +674,7 @@ export function renderRail(host, api) {
         if (g.tools.length > 1) openToolFlyout(b, g, api);
       });
       b.addEventListener('mouseenter', () => showTip(b, t.title, t.key,
-        g.tools.length > 1 ? 'arrow or right-click for the set' : undefined));
+        g.tools.length > 1 ? 'click for the set' : undefined));
       b.addEventListener('mouseleave', hideTip);
       host.appendChild(b);
     }

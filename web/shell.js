@@ -19,6 +19,7 @@
  */
 
 import { renderStatus, renderStatusBar } from './lib/chrome.js';
+import { installTips } from './lib/tip.js';
 import { openWorkspaces } from './lib/workspaces.js';
 import { openShortcuts } from './lib/shortcuts.js';
 import { openFeedback } from './lib/feedback.js';
@@ -606,3 +607,5 @@ addEventListener('keydown', (e) => {
     recenterWindows();
   }
 });
+
+installTips(document);

@@ -31,7 +31,7 @@ function defaultContext() {
        "liquiditycharts" without a number is a ticket nobody can place. */
     version: (() => {
       const n = document.getElementById('appver');
-      return n?.getAttribute('title') || n?.textContent || document.title || '';
+      return n?.getAttribute('data-tip') || n?.getAttribute('title') || n?.textContent || document.title || '';
     })(),
     url: location.pathname + location.hash,
     viewport: `${innerWidth}x${innerHeight}@${devicePixelRatio || 1}`,

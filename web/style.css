@@ -447,7 +447,14 @@ input[type="number"] {
   border-radius: 8px;
   box-shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 10px 28px rgba(0, 0, 0, .45);
 }
-.toolfly-head { padding: 5px 9px 7px; color: var(--ink-faint); font-size: 11px; font-weight: 600; }
+.toolfly-head {
+  padding: 6px 9px 7px;
+  color: var(--ink-faint);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: .5px;
+  text-transform: uppercase;
+}
 .toolfly-row {
   display: flex;
   align-items: center;
@@ -463,8 +470,8 @@ input[type="number"] {
   text-align: left;
   cursor: pointer;
 }
-.toolfly-row:hover { color: var(--ink); }
-.toolfly-row.on { color: var(--ink); }
+.toolfly-row:hover { background: var(--sel); color: var(--ink); }
+.toolfly-row.on { background: var(--sel); color: var(--ink); }
 .toolfly-row.on svg:first-child { color: var(--accent, var(--ink)); }
 .toolfly-name { flex: 1 1 auto; }
 .toolfly-row kbd { min-width: 0; padding: 2px 6px; font: 600 10px var(--mono); }
@@ -1637,3 +1644,22 @@ body.panel { position: relative; }
   overflow: hidden;
   white-space: nowrap;
 }
+
+/* ---- the product's tooltip (lib/tip.js) - every `title` renders as this card, never as the
+        operating system's bubble ---- */
+.tipcard {
+  position: fixed;
+  z-index: 90;
+  max-width: 300px;
+  padding: 5px 9px;
+  background: var(--panel-2);
+  border: 1px solid var(--line-2);
+  border-radius: 4px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 6px 18px rgba(0, 0, 0, .4);
+  color: var(--ink);
+  font: var(--t-sm) var(--ui);
+  line-height: 1.45;
+  white-space: pre-line;
+  pointer-events: none;
+}
+.tipcard[hidden] { display: none; }

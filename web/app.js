@@ -10,6 +10,7 @@ import { loadSettings, saveSettings, v, setV, TIMEFRAMES, SESSIONS, SPAN_OF_TF }
 import { applyAppearance, loadAppearance, applyChromeTheme, applyUiType } from './lib/appearance.js';
 import { openShortcuts, handleKey } from './lib/shortcuts.js';
 import { openWindow, closeWindow } from './lib/window.js';
+import { installTips } from './lib/tip.js';
 import { showContextMenu, showMenuAt, openSettingsDialog, closeMenus } from './lib/menu.js';
 import { openInstrumentPicker } from './lib/instrument-picker.js';
 import {
@@ -60,6 +61,8 @@ import { openLiqmapPanel, openLiqLevel } from './lib/liqmap-panel.js';
 import { openLiqmapView } from './lib/liqmap-view.js';
 import { openWallet } from './lib/wallet-window.js';
 import { askText, askConfirm, notice } from './lib/ask.js';
+
+installTips(document);
 
 /* A thrown error used to leave the chart on "loading" with no explanation, which is the worst
  * possible failure for a tool someone is trying to trust. Surface it where they are already
