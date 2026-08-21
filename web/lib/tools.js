@@ -64,6 +64,12 @@ export const TOOLS = [
   { id: 'highlight', title: 'Highlighter', key: 'Alt B', points: -1, icon: 'highlighter' },
   { id: 'arrow', title: 'Arrow', key: 'A', points: 2, icon: 'arrowTool' },
   { id: 'text', title: 'Text tool', key: 'T', points: 1, icon: 'text' },
+  { id: 'circle', title: 'Circle', points: 2, icon: 'circleTool' },
+  { id: 'ellipse', title: 'Ellipse', points: 2, icon: 'ellipseTool' },
+  { id: 'triangle', title: 'Triangle', points: 3, icon: 'triangleTool' },
+  { id: 'amarkUp', title: 'Arrow mark up', points: 1, icon: 'arrowMarkUp' },
+  { id: 'amarkDown', title: 'Arrow mark down', points: 1, icon: 'arrowMarkDown' },
+  { id: 'prange', title: 'Price range', points: 2, icon: 'moveVert' },
 ];
 
 const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
@@ -364,12 +370,35 @@ export function hitTest(x, y, g) {
       }
     } else if (d.type === 'text') {
       if (Math.abs(x - pts[0].x) <= 40 && Math.abs(y - pts[0].y) <= 9) return { id: d.id, handle: -1 };
-    } else if (d.type === 'brush') {
+    } else if (d.type === 'brush' || d.type === 'highlight') {
       for (let k = 1; k < pts.length; k++) {
         if (dist2ToSegment(x, y, pts[k - 1].x, pts[k - 1].y, pts[k].x, pts[k].y) <= GRAB * GRAB) {
           return { id: d.id, handle: -1 };
         }
       }
+    } else if (d.type === 'circle') {
+      const r = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      const dd = Math.hypot(x - pts[0].x, y - pts[0].y);
+      if (Math.abs(dd - r) <= GRAB) return { id: d.id, handle: -1 };
+    } else if (d.type === 'ellipse') {
+      const cx = (pts[0].x + pts[1].x) / 2;
+      const cy = (pts[0].y + pts[1].y) / 2;
+      const rx = Math.max(1, Math.abs(pts[1].x - pts[0].x) / 2);
+      const ry = Math.max(1, Math.abs(pts[1].y - pts[0].y) / 2);
+      const v = Math.sqrt(((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2);
+      if (Math.abs(v - 1) * Math.min(rx, ry) <= GRAB) return { id: d.id, handle: -1 };
+    } else if (d.type === 'triangle') {
+      for (let k = 0; k < pts.length; k++) {
+        const a = pts[k];
+        const b = pts[(k + 1) % pts.length];
+        if (dist2ToSegment(x, y, a.x, a.y, b.x, b.y) <= GRAB * GRAB) return { id: d.id, handle: -1 };
+      }
+    } else if (d.type === 'amarkUp' || d.type === 'amarkDown') {
+      const dy = d.type === 'amarkUp' ? y - pts[0].y : pts[0].y - y;
+      if (Math.abs(x - pts[0].x) <= 10 && dy >= -4 && dy <= 20) return { id: d.id, handle: -1 };
+    } else if (d.type === 'prange') {
+      const cxm = (pts[0].x + pts[1].x) / 2;
+      if (dist2ToSegment(x, y, cxm, pts[0].y, cxm, pts[1].y) <= GRAB * GRAB) return { id: d.id, handle: -1 };
     } else if (pts.length >= 2) {
       if (dist2ToSegment(x, y, pts[0].x, pts[0].y, pts[1].x, pts[1].y) <= GRAB * GRAB) {
         return { id: d.id, handle: -1 };
@@ -1356,6 +1385,112 @@ function paintOne(ctx, d, g, selected, hovered) {
       } else {
         ctx.stroke();
       }
+      break;
+    }
+    case 'circle': {
+      const r = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      ctx.beginPath();
+      ctx.arc(pts[0].x, pts[0].y, r, 0, Math.PI * 2);
+      ctx.save();
+      ctx.globalAlpha *= 0.1;
+      ctx.fillStyle = col;
+      ctx.fill();
+      ctx.restore();
+      ctx.stroke();
+      break;
+    }
+    case 'ellipse': {
+      const cx = (pts[0].x + pts[1].x) / 2;
+      const cy = (pts[0].y + pts[1].y) / 2;
+      const rx = Math.max(1, Math.abs(pts[1].x - pts[0].x) / 2);
+      const ry = Math.max(1, Math.abs(pts[1].y - pts[0].y) / 2);
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.save();
+      ctx.globalAlpha *= 0.1;
+      ctx.fillStyle = col;
+      ctx.fill();
+      ctx.restore();
+      ctx.stroke();
+      break;
+    }
+    case 'triangle': {
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k].x, pts[k].y);
+      if (pts.length >= 3) ctx.closePath();
+      if (pts.length >= 3) {
+        ctx.save();
+        ctx.globalAlpha *= 0.1;
+        ctx.fillStyle = col;
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.stroke();
+      break;
+    }
+    case 'amarkUp':
+    case 'amarkDown': {
+      /* The stamp: a solid pointer at the price, bullish below in the buy colour, bearish
+         above in the sell colour - the reference's own bar-marking pair. Screen-sized. */
+      const up = d.type === 'amarkUp';
+      const c = d.color || (up ? PALETTE.buy : PALETTE.sell);
+      const x0 = pts[0].x;
+      const y0 = pts[0].y;
+      const s2 = 7;
+      ctx.fillStyle = c;
+      ctx.beginPath();
+      if (up) {
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x0 - s2, y0 + s2 * 1.5);
+        ctx.lineTo(x0 - s2 / 2, y0 + s2 * 1.5);
+        ctx.lineTo(x0 - s2 / 2, y0 + s2 * 2.6);
+        ctx.lineTo(x0 + s2 / 2, y0 + s2 * 2.6);
+        ctx.lineTo(x0 + s2 / 2, y0 + s2 * 1.5);
+        ctx.lineTo(x0 + s2, y0 + s2 * 1.5);
+      } else {
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x0 - s2, y0 - s2 * 1.5);
+        ctx.lineTo(x0 - s2 / 2, y0 - s2 * 1.5);
+        ctx.lineTo(x0 - s2 / 2, y0 - s2 * 2.6);
+        ctx.lineTo(x0 + s2 / 2, y0 - s2 * 2.6);
+        ctx.lineTo(x0 + s2 / 2, y0 - s2 * 1.5);
+        ctx.lineTo(x0 + s2, y0 - s2 * 1.5);
+      }
+      ctx.closePath();
+      ctx.fill();
+      break;
+    }
+    case 'prange': {
+      /* The measurer that STAYS: a band between the anchors, the move spelled out in the
+         middle. The measure tool answers and vanishes; this one is for marking the answer. */
+      const xa = Math.min(pts[0].x, pts[1].x);
+      const xb = Math.max(pts[0].x, pts[1].x);
+      const ya = pts[0].y;
+      const yb = pts[1].y;
+      ctx.save();
+      ctx.globalAlpha *= 0.08;
+      ctx.fillStyle = col;
+      ctx.fillRect(xa, Math.min(ya, yb), Math.max(2, xb - xa), Math.abs(yb - ya) || 1);
+      ctx.restore();
+      const cxm = (xa + xb) / 2;
+      ctx.beginPath();
+      ctx.moveTo(cxm, ya);
+      ctx.lineTo(cxm, yb);
+      ctx.stroke();
+      const dirDown = yb > ya;
+      const ah = 5;
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.moveTo(cxm, yb);
+      ctx.lineTo(cxm - ah, yb + (dirDown ? -ah * 1.6 : ah * 1.6));
+      ctx.lineTo(cxm + ah, yb + (dirDown ? -ah * 1.6 : ah * 1.6));
+      ctx.closePath();
+      ctx.fill();
+      const dp = d.points[1].price - d.points[0].price;
+      const pct = d.points[0].price ? (dp / d.points[0].price) * 100 : 0;
+      const label = `${dp >= 0 ? '+' : ''}${dp.toFixed(1)}  (${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%)`;
+      pill(ctx, cxm, (ya + yb) / 2, label, col, null, 'c');
       break;
     }
     case 'text': {

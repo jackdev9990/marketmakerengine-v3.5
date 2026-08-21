@@ -24,7 +24,7 @@ const MAP = {
   zap: 'bolt',
   hline: 'minus', vline: 'separator-vertical', rect: 'square', fib: 'align-justified',
   linreg: 'chart-line', vwap: 'activity', position: 'layout-rows', frvp: 'align-left',
-  measure: 'ruler-2', brush: 'brush', highlighter: 'highlight', arrowTool: 'arrow-up-right', text: 'typography', settings: 'settings', pencil: 'pencil',
+  measure: 'ruler-2', brush: 'brush', highlighter: 'highlight', arrowTool: 'arrow-up-right', circleTool: 'circle', ellipseTool: 'oval-vertical', triangleTool: 'triangle', arrowMarkUp: 'arrow-big-up', arrowMarkDown: 'arrow-big-down', text: 'typography', settings: 'settings', pencil: 'pencil',
   trash: 'trash', x: 'x', lock: 'lock', unlock: 'lock-open', ellipsis: 'dots',
   layers: 'layers-subtract', clock: 'clock', search: 'search', bell: 'bell', rewind: 'history',
   grid: 'layout-grid', sun: 'sun', keyboard: 'keyboard', send: 'send', eye: 'eye',

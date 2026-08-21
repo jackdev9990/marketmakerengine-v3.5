@@ -526,14 +526,14 @@ const TOOL_GROUPS = [
      A group with `sections` derives its flat tool list below. */
   { id: 'gShapes', title: 'Brushes and shapes', sections: [
     { title: 'Brushes', tools: ['brush', 'highlight'] },
-    { title: 'Arrows', tools: ['arrow'] },
-    { title: 'Shapes', tools: ['rect', 'text'] },
+    { title: 'Arrows', tools: ['arrow', 'amarkUp', 'amarkDown'] },
+    { title: 'Shapes', tools: ['rect', 'circle', 'ellipse', 'triangle', 'text'] },
   ] },
   { id: 'gProject', title: 'Forecasting and volume', sections: [
     { title: 'Forecasting', tools: ['position'] },
     { title: 'Volume-based', tools: ['avwap', 'frvp'] },
   ] },
-  { id: 'gMeasure', title: 'Measure', tools: ['measure'] },
+  { id: 'gMeasure', title: 'Measurers', tools: ['measure', 'prange'] },
 ];
 for (const g of TOOL_GROUPS) if (g.sections) g.tools = g.sections.flatMap((sec) => sec.tools);
 
