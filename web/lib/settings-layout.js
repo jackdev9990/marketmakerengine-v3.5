@@ -145,6 +145,7 @@ export const PAGES = {
       'chart.showWatermark',
       'chart.watermarkShort',
       'chart.watermarkSize',
+      'chart.watermarkOpacity',
       'grid.showMemoryUsage',
     ] },
 

@@ -211,6 +211,9 @@ export function defaults() {
         watermarkShort: bool('Watermark: short form', true,
           'BTCUSD 15m rather than the venue and full instrument name'),
         watermarkSize: num('Watermark max. size', 50, 10, 200, 5),
+        watermarkOpacity: num('Watermark opacity', 7, 1, 40, 1,
+          'How strongly the symbol shows through the chart. The reference keeps it low enough to '
+          + 'read past; above about 15 it starts competing with the bars.'),
         showTimer: bool('Show countdown to bar close', true),
         pulseBeforeCloseSec: num('Pulse before close (s)', 0, 0, 60, 1),
       },

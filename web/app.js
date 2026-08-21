@@ -3197,29 +3197,55 @@ function draw() {
        The long form keeps period and tick on the first line for screenshots that need to say
        exactly which chart this was. Centred over the BARS, not the plot - the CPL gutter would
        otherwise pull it off-centre whenever the composite is showing. */
-    const size = Math.max(12, Math.min(cfg('chart.watermarkSize'), L.price.h * 0.4));
     const line1 = cfg('chart.watermarkShort')
       ? S.symbol
       : `${S.symbol} ${periodLabel()} tick x${tickMult()}`;
     const venue = String(S.venue || '')
       .replace(/(^|[\s-])(\w)/g, (m, a, c) => a + c.toUpperCase())
       .replace(/-/g, ' ');
-    /* The reference's own watermark face: Trebuchet, bold, on integer coordinates. The chart
-       font setting governs the DATA; the watermark is the one element deliberately pinned to
-       the reference's typography, because "looks like TradingView" is its whole job. */
-    const cx = Math.round(cplW + barsW / 2);
-    const cy = Math.round(L.price.h / 2);
-    const WM_FONT = '"Trebuchet MS", Tahoma, "Segoe UI", Roboto, sans-serif';
+
+    /* THE REFERENCE'S OWN WATERMARK, drawn the way it stays sharp.
+     *
+     * Three things decide whether huge faint type reads as crisp or as a smudge, and this had
+     * two of them wrong:
+     *
+     * 1. DEVICE pixels, not CSS pixels. The frame runs under a dpr transform, so rounding a
+     *    coordinate to a whole CSS pixel still lands mid-pixel at 125% or 150% Windows scaling -
+     *    which is exactly the half-pixel blur that shows up worst on big glyphs. Positions AND
+     *    font sizes are snapped so they map to whole device pixels.
+     * 2. Alpha baked into the fill, not globalAlpha. Compositing a finished glyph at 6% crushes
+     *    its anti-aliased edge; painting in a 6% ink keeps the coverage the rasteriser computed.
+     * 3. A measured baseline. textBaseline 'middle' puts the line wherever the font's own metrics
+     *    fall, which is a fractional offset that differs per face; the cap height is measured and
+     *    the two-line block centred on it.
+     *
+     * The face is TradingView's UI stack verbatim - system UI first, Trebuchet where that is what
+     * the platform means. The chart font setting governs the DATA; the watermark is pinned to the
+     * reference's typography, because looking like that chart is its whole job. */
+    const WM_FONT = '-apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, Ubuntu, sans-serif';
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    const snap = (v) => Math.round(v * dpr) / dpr;
+
+    const size = snap(Math.max(12, Math.min(cfg('chart.watermarkSize'), L.price.h * 0.4)));
+    const sub = snap(Math.max(11, size * 0.42));
+    const ink = withAlpha(PALETTE.ink, (cfg('chart.watermarkOpacity') || 7) / 100);
+
     ctx.save();
-    ctx.fillStyle = PALETTE.ink;
-    ctx.globalAlpha = 0.06;
     ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = `700 ${Math.round(size)}px ${WM_FONT}`;
-    ctx.fillText(line1, cx, Math.round(cy - size * 0.22));
-    const sub = Math.max(11, Math.round(size * 0.42));
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = ink;
+
+    ctx.font = `700 ${size}px ${WM_FONT}`;
+    const m1 = ctx.measureText(line1);
+    const cap = m1.actualBoundingBoxAscent || size * 0.72;
+    const gap = snap(size * 0.2);
+    /* The BLOCK is centred, not the first line: with the venue underneath, centring line one
+       leaves the pair sitting low. */
+    const top = L.price.h / 2 - (cap + gap + sub) / 2;
+    const cx = snap(cplW + barsW / 2);
+    ctx.fillText(line1, cx, snap(top + cap));
     ctx.font = `400 ${sub}px ${WM_FONT}`;
-    ctx.fillText(venue, cx, Math.round(cy + size * 0.52));
+    ctx.fillText(venue, cx, snap(top + cap + gap + sub));
     ctx.restore();
   }
 
