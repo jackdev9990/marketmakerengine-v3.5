@@ -33,11 +33,11 @@ header explains why --omit=dev bricks the box). Stale tabs self-announce: /api/v
 Exo cluster recipe, FPBS heat table, slot layout, //// fix, Volume+TC+CS panes, watermark,
 wheelMode, seconds timeframes (1s/5s/15s/30s), viewport strip permanent, dom-window WIP.
 
-## Open (updated 18:5x UTC)
+## Open (updated 19:1x UTC)
 
-0. TV grouped drawing-tool FLYOUTS (his 4 screenshots, relayed via canvas lane): categorised
-   flyouts off rail icons - Trend / Fib+Gann / Brushes+Arrows+Shapes / Text - with star
-   favourites and shortcut hints. NEXT in the chrome lane.
+0. FLYOUTS: DONE - rail is 6 group buttons (Cursor/Trend/Fib/Brushes/Projection/Measure),
+   arrow or right-click opens the category flyout (icon+name+keycap+star-to-pin), last-used
+   per group, pins persist (orderflow.railToolPins.v1). Chrome-lane parked list is EMPTY.
 
 ## Open (older)
 
