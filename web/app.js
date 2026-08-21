@@ -5515,7 +5515,8 @@ let pendingNewTabView = null;
 let pendingLiqmapCoin = null;
 
 function openNewTabPage() {
-  const initial = pendingNewTabView;
+  /* An explicit door wins; otherwise the tab's own saved view - the reload path. */
+  const initial = pendingNewTabView ?? activeTab().view;
   pendingNewTabView = null;
   showNewTab({
     liqmapCoin: pendingLiqmapCoin,
@@ -5525,6 +5526,12 @@ function openNewTabPage() {
       const t = activeTab();
       if (!t.fresh) return;
       t.name = name || 'New Tab';
+      /* The choice persists WITH the tab: a tab that says Liq Map reopens ON the map after a
+         reload, not on the tile page that once led there. Back hands the tab back to the tiles
+         in the saved state too. */
+      if (name === 'Liq Map') t.view = 'liqmap';
+      else if (name === 'Flows') t.view = 'flows';
+      else delete t.view;
       saveTabs(TABS);
       paintTabs();
     },

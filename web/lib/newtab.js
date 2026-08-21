@@ -58,6 +58,7 @@ export function showNewTab(handlers, initial) {
   host.appendChild(close);
 
   if (initial === 'liqmap') stepLiqmap(handlers);
+  else if (initial === 'flows') stepFlows(handlers);
   else step1(handlers);
   document.body.appendChild(host);
 }
