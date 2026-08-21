@@ -2012,8 +2012,12 @@ function draw() {
   if (cfg('grid.showXGrid')) {
     ctx.strokeStyle = PALETTE.grid;
     for (const t of tt) {
-      const x = Math.round(t.index * bw) + 0.5;
-      if (x > barsW) continue;
+      /* The SAME x the candles use - the centre of the tick's bar, CPL gutter and sub-bar pan
+         included. This pass had a private `i * bw`, which parted company with the pane grid
+         below (which did include them) whenever the gutter was open or a drag held a fraction
+         of a bar: one tick, two gridlines, a dogleg at every pane boundary. */
+      const x = Math.round(barX(t.index)) + 0.5;
+      if (x > cplW + barsW) continue;
       ctx.beginPath();
       ctx.moveTo(x, 0);
       ctx.lineTo(x, L.timeY);
@@ -2715,7 +2719,9 @@ function draw() {
     ctx.strokeStyle = PALETTE.grid;
     ctx.lineWidth = 1;
     for (const t of tt) {
-      const x = Math.round(cplW + t.index * bw - panOff) + 0.5;
+      /* Bar CENTRE, same as the price pane's pass above and the label below - the line, the
+         candle it crosses and the timestamp under it are one object in three places. */
+      const x = Math.round(barX(t.index)) + 0.5;
       if (x > cplW + barsW) continue;
       for (const pane of L.list) {
         ctx.beginPath();
@@ -2926,8 +2932,8 @@ function draw() {
   ctx.font = `${cfg('grid.timeAxisFontSize')}px ${fontStack(cfg('chart.font'))}`;
   ctx.textAlign = 'center';
   for (const t of tt) {
-    const x = t.index * bw + bw / 2;
-    if (x < 20 || x > barsW - 16) continue;
+    const x = barX(t.index);
+    if (x < cplW + 20 || x > cplW + barsW - 16) continue;
     const label = formatTick(t.ts, t.step, tz());
     const half = ctx.measureText(label).width / 2;
     if (gapXs.some((gx) => Math.abs(gx - x) < half + 9)) continue;
@@ -2957,7 +2963,7 @@ function draw() {
     const { x, y } = S.cursor;
     if (x <= barsW) {
       const snapX = cfg('grid.snapCrosshair') && S.hover != null
-        ? (S.hover - view.from) * bw + bw / 2
+        ? barX(S.hover - view.from)
         : x;
       ctx.strokeStyle = PALETTE.inkDim;
       ctx.globalAlpha = 0.5;
