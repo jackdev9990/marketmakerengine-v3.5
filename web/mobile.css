@@ -384,20 +384,8 @@
    * The desktop reason for moving it to the foot - four chrome bands stacked above the plot - was
    * never true here: the phone has two, and its bottom edge belongs to the thumb bar, which is
    * `position: fixed` and would simply cover the tabs. */
-  body.panel > .tabstrip,
-  body.panel > .tabs-show { order: 0; }
+  body.panel > .tabstrip { order: 0; }
   .tabstrip { min-height: 40px; }
   body.panel .tabs { border-top: 0; border-bottom: 1px solid var(--line); }
-  /* A real target. 26x11px is not tappable, and this is the ONLY way back once the strip is
-     hidden - which makes "Hide tabs" a one-way door on the device where it is hardest to undo. */
-  .tabs-show {
-    top: 0;
-    bottom: auto;
-    width: 44px;
-    height: 26px;
-    border-top-left-radius: 0;
-    border-bottom-left-radius: var(--r);
-  }
-  .tabs-hide { width: 40px; }
   .tab { border-radius: 8px 8px 0 0; }
 }

@@ -1457,14 +1457,23 @@ function drawLegend(ctx, originX, plotW) {
 const legendHitAt = (x, y) => legendHits.find((h) => x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h) || null;
 
 
+/* The reference's own tooltip wording, with OUR keys in the badge. The wheel-mode button's title
+ * is dynamic - it states what the wheel WILL do right now, which is the whole reason to hover it. */
 const NAV = [
-  { id: 'reset', key: 'Z', title: 'Reset scale + zoom (Z)' },
-  { id: 'auto', key: 'X', title: 'Auto price scale (X)' },
-  { id: 'lock', key: 'C', title: 'Lock to last bar (C)' },
-  { id: 'mode', key: 'V', title: 'Scroll mode: zoom / pan (V)' },
+  { id: 'reset', key: 'Z', title: 'Reset Chart Scale' },
+  { id: 'auto', key: 'X', title: 'Auto price scale' },
+  { id: 'lock', key: 'C', title: 'Lock last candle to the right' },
+  { id: 'mode', key: 'V', title: 'Mouse wheel mode' },
   { id: 'zoomOut', key: '-', title: 'Zoom out' },
   { id: 'zoomIn', key: '+', title: 'Zoom in' },
 ];
+const WHEEL_MODES = ['Zoom both axis', 'Zoom time axis', 'Pan chart left-right'];
+const wheelModeTitle = () => {
+  const m = cfg('grid.wheelMode');
+  return m === 'Pan chart left-right' ? 'Mouse wheel will pan chart left-right'
+    : m === 'Zoom both axis' ? 'Mouse wheel will zoom both axis'
+      : 'Mouse wheel will zoom time axis';
+};
 
 const REPLAY_NAV = [
   { id: 'rBack', key: '', title: 'Step back one bar' },
@@ -1494,7 +1503,7 @@ function navActive(id) {
   if (id === 'rPlay') return Replay.isPlaying();
   if (id === 'auto') return !S.vp.manualScale;
   if (id === 'lock') return S.vp.right == null;
-  if (id === 'mode') return cfg('grid.zoomToCursor');
+  // the wheel-mode button is a cycle, not a latch: its state lives in the tooltip
   return false;
 }
 
@@ -1582,8 +1591,12 @@ function navAction(id) {
   if (id === 'auto') { S.vp.manualScale = false; }
   else if (id === 'lock') { setRight(null, 'nav-lock'); }
   else if (id === 'mode') {
-    setV(S.settings, 'grid.zoomToCursor', !cfg('grid.zoomToCursor'));
+    /* The [C] cycle: both axis -> time axis -> pan, and back around. The tooltip re-renders with
+       the strip, so the next hover states what the wheel now does. */
+    const cur = WHEEL_MODES.indexOf(cfg('grid.wheelMode'));
+    setV(S.settings, 'grid.wheelMode', WHEEL_MODES[(cur + 1) % WHEEL_MODES.length]);
     saveSettings(S.settings);
+    chrome();
   } else if (id === 'zoomIn') { zoom(S.vp, S.bars.length, 1 / 1.35, 1); }
   else if (id === 'zoomOut') { zoom(S.vp, S.bars.length, 1.35, 1); }
   draw();
@@ -3257,7 +3270,7 @@ function renderNavStrip() {
     b.className = 'navbtn' + (navActive(n.id) ? ' on' : '');
     b.type = 'button';
     b.appendChild(lucide(ICON[n.id] || 'cross', 16));
-    attachTip(b, n.title.replace(/\s*\([^)]*\)$/, ''), n.key || '');
+    attachTip(b, n.id === 'mode' ? wheelModeTitle() : n.title.replace(/\s*\([^)]*\)$/, ''), n.key || '');
     b.addEventListener('click', () => navAction(n.id));
     host.appendChild(b);
   }
@@ -4313,6 +4326,17 @@ cv.addEventListener('wheel', (e) => {
     return;
   }
 
+  /* The wheel MODE - the reference's [C] cycle. Pan turns the notch into horizontal travel;
+     both-axis adds a price-scale zoom around the cursor to the time zoom below. */
+  const wheelMode = cfg('grid.wheelMode');
+  if (wheelMode === 'Pan chart left-right') {
+    const px = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * plotW : e.deltaY;
+    const bwPan = Math.max(0.5, barWidth(S.vp, plotGeom().width, S.bars.length));
+    pan(S.vp, S.bars.length, px / bwPan);
+    schedule();
+    return;
+  }
+
   const g = plotGeom();
   const anchor = cfg('grid.zoomToCursor')
     ? Math.max(0, Math.min(1, (x - g.left) / g.width))
@@ -4322,6 +4346,17 @@ cv.addEventListener('wheel', (e) => {
   if (cfg('grid.inverseScrollZoom')) out = !out;
   const step = 1.28; // per notch: decisive, not sticky
   zoom(S.vp, S.bars.length, out ? step ** sens : (1 / step) ** sens, anchor);
+  if (wheelMode === 'Zoom both axis') {
+    const span = S.vp.priceHi - S.vp.priceLo;
+    if (span > 0) {
+      const f = out ? 1.12 : 1 / 1.12;
+      const frac = Math.max(0, Math.min(1, y / Math.max(1, cv.clientHeight * 0.66)));
+      const anchorPrice = S.vp.priceHi - frac * span;
+      S.vp.priceLo = anchorPrice - (anchorPrice - S.vp.priceLo) * f;
+      S.vp.priceHi = anchorPrice + (S.vp.priceHi - anchorPrice) * f;
+      S.vp.manualScale = true;
+    }
+  }
   schedule();
 }, { passive: false });
 
@@ -5463,27 +5498,15 @@ if (PANEL) {
 
 tabToState();
 paintTabs();
-/* Hiding the tab strip is a workspace preference, so it persists and is restored on load. It
- * leaves a thin reveal handle behind rather than vanishing entirely - a control that hides itself
- * with no way back is a trap. */
-const TABS_HIDDEN_KEY = 'orderflow.tabsHidden.v1';
-
-function applyTabsHidden(hidden) {
+/* The hide-tabs chevron is GONE, and deliberately: it sat at the end of the strip that carries
+ * the viewport controls, so one mis-click made the reset/lock/zoom set - controls a chart cannot
+ * be driven without - vanish behind an 11px handle. An install that stored the hidden state is
+ * un-hidden once here and the stored flag cleared. */
+try { localStorage.removeItem('orderflow.tabsHidden.v1'); } catch { /* private mode */ }
+{
   const strip = $('tabstrip');
-  const show = $('showTabs');
-  if (strip) strip.hidden = hidden;
-  if (show) show.hidden = !hidden;
-  try {
-    localStorage.setItem(TABS_HIDDEN_KEY, hidden ? '1' : '0');
-  } catch {
-    /* private mode: the preference lasts the session */
-  }
-  schedule();
+  if (strip) strip.hidden = false;
 }
-
-if ($('hideTabs')) $('hideTabs').addEventListener('click', () => applyTabsHidden(true));
-if ($('showTabs')) $('showTabs').addEventListener('click', () => applyTabsHidden(false));
-applyTabsHidden(localStorage.getItem(TABS_HIDDEN_KEY) === '1');
 
 paintChrome();
 

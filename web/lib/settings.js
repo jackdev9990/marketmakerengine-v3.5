@@ -622,6 +622,11 @@ export function defaults() {
         showCrosshair: bool('Show crosshair', true),
         snapCrosshair: bool('Snap crosshair', true),
         zoomToCursor: bool('Zoom to cursor', true),
+        /* The reference's [C] cycle, stated as a setting: what one wheel notch means. Time-axis
+           zoom is the default because the price axis is auto-fitted here by default, and a
+           both-axis zoom takes the price scale manual on the first notch. */
+        wheelMode: pick('Mouse wheel', 'Zoom time axis',
+          ['Zoom both axis', 'Zoom time axis', 'Pan chart left-right']),
         inverseScrollZoom: bool('Inverse scroll zoom', false),
         mouseZoomSensitivity: num('Mouse zoom sensitivity', 12, 1, 50, 1),
         showSessionMarks: bool('Show session marks', false),

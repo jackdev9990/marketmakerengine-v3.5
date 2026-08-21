@@ -1278,42 +1278,12 @@ input.txt:focus { border-color: var(--line-2); outline: none; }
 body.panel > .bar { order: 1; }
 body.panel > .stage { order: 2; }
 body.panel > #replayBar { order: 3; }
-body.panel > .tabs-show { order: 4; }
 body.panel > .mobilebar { order: 5; }
 /* A strip at the bottom is bounded by the thing ABOVE it. */
 body.panel .tabs { border-bottom: 0; border-top: 1px solid var(--line); }
 
-.tabs-hide {
-  flex: 0 0 auto;
-  width: 24px;
-  border: 0;
-  border-left: 1px solid var(--line);
-  background: var(--bg);
-  color: var(--ink-faint);
-  font-size: 8px;
-  cursor: pointer;
-}
-.tabs-hide:hover { color: var(--ink); }
-
-/* The reveal handle. Deliberately tiny and always present: a control that hides itself with no
-   way back is a trap, and a full-width bar to un-hide something defeats the point of hiding it. */
-.tabs-show {
-  position: absolute;
-  bottom: 0;
-  right: 0;
-  z-index: 5;
-  width: 26px;
-  height: 11px;
-  border: 0;
-  border-top-left-radius: var(--r);
-  background: var(--bg);
-  color: var(--ink-faint);
-  font-size: 7px;
-  line-height: 1;
-  cursor: pointer;
-}
-.tabs-show:hover { color: var(--ink); }
-.tabs-show[hidden] { display: none; }
+/* The hide-tabs chevron and its reveal handle are gone: they sat beside the viewport controls,
+   and one mis-click vanished the whole set. The strip is permanent chrome now. */
 
 body.panel { position: relative; }
 

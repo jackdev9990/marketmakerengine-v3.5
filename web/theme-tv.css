@@ -260,7 +260,6 @@
    within twenty pixels, which is the "bunch of lines at the bottom" read. The strip sits on the
    bare ground between the two. */
 :root[data-appearance='tv'] body.panel .tabs { border-top: 0; }
-:root[data-appearance='tv'] .tabs-hide { border-left: 0; }
 :root[data-appearance='tv'] .tab {
   color: var(--ink-dim);
   border: 0;
@@ -277,8 +276,25 @@
   font-weight: 600;
 }
 :root[data-appearance='tv'] .tab.on .tab-tf { color: var(--ink); }
-:root[data-appearance='tv'] .tabs-hide,
-:root[data-appearance='tv'] .tabs-show { background: var(--bg); }
+
+/* The viewport controls at the strip's end: flat, latched-quiet, seated flush to the corner
+   behind a hairline - the reference's own arrangement, in this grammar. */
+:root[data-appearance='tv'] .tabstrip-nav {
+  border-left: 1px solid var(--line);
+  padding: 0 4px 0 8px;
+  gap: 0;
+}
+:root[data-appearance='tv'] .navbtn {
+  color: var(--ink-dim);
+  border-radius: var(--r);
+}
+:root[data-appearance='tv'] .navbtn:hover { color: var(--ink); background: transparent; }
+:root[data-appearance='tv'] .navbtn.on {
+  background: var(--panel-3);
+  color: var(--ink);
+  box-shadow: none;
+}
+:root[data-appearance='tv'] .navbtn:active { transform: none; }
 
 /* ------------------------------------------------------------- status bar */
 
