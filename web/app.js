@@ -4944,8 +4944,40 @@ function pickerMenu(btn, path, settingsGroup, settingsLabel) {
        * rows over the readable floor - it was simply never asked at the moment the question
        * arises. Asked now, so choosing a footprint SHOWS you one. */
       if (wasVoid && value !== 'Void') {
-        S.autofit = true;
-        loadBars();
+        /* A footprint needs rows tall enough to print into, and on a wide-range day the current
+         * tick can hand a candle hundreds of hair-thin rows that no zoom can save - the chart
+         * then honestly prints "raise Tick", but a mode whose first paint is a wall of stripes
+         * plus advice is not a mode anyone chose. The reference's answer is a coarser tick per
+         * tab, so choosing a footprint picks one: the smallest rung on the tick ladder that
+         * brings the average bar under a readable row count. A tick that already reads stays
+         * exactly where it is. */
+        let bumped = false;
+        /* MEDIAN bar range, not mean: a seam candle over a data gap spans thousands of dollars
+           and one of them dragged the mean into picking a tick so coarse that a bar was a single
+           giant cell. The median does not listen to liars. */
+        const ranges = S.bars.slice(-60)
+          .map((b) => b.high - b.low)
+          .filter((r) => Number.isFinite(r) && r > 0)
+          .sort((a, b) => a - b);
+        const range = ranges.length ? ranges[Math.floor(ranges.length / 2)] : 0;
+        const MAX_ROWS = 45;
+        if (range > 0 && range / cfg('chart.tickSize') > MAX_ROWS) {
+          const ladder = tickMults();
+          const need = (range / MAX_ROWS) / exchangeTick();
+          let i = ladder.findIndex((m) => m >= need);
+          if (i < 0) i = ladder.length - 1;
+          /* A sparse ladder can overshoot into near-empty bars; step back until a typical bar
+             keeps enough rows to still be a footprint. */
+          while (i > 0 && range / (ladder[i] * exchangeTick()) < 10) i--;
+          if (ladder[i] > tickMult()) {
+            setTickMult(ladder[i]);   // autofits and reloads on its own
+            bumped = true;
+          }
+        }
+        if (!bumped) {
+          S.autofit = true;
+          loadBars();
+        }
       }
       /* A footprint with no numbers is half a footprint. Choosing a cluster mode while the text
        * mode is still None brings the mode's own natural text with it - Exocharts' pairing - so
