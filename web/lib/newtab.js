@@ -112,7 +112,7 @@ function step1(handlers) {
     b.appendChild(el('span', 'newtab-name', v.label));
     b.appendChild(el('span', 'newtab-why', v.what));
     if (v.live) b.addEventListener('click', v.go);
-    else { b.disabled = true; b.title = v.what; }
+    else { b.disabled = true; } // the tile's own 'what' line already says why
     wrap.appendChild(b);
   }
   host.appendChild(wrap);

@@ -119,8 +119,12 @@ export function openAlertDialog(api) {
   const addCond = el('button', 'al-add', '+ Add condition');
   addCond.type = 'button';
   addCond.disabled = true;
-  addCond.title = 'Multi-condition alerts need a rules engine; not built yet';
-  body.appendChild(row('', addCond));
+  /* The title rides a WRAPPER: a disabled button swallows pointer events, so a tooltip set on
+     the button itself is a tooltip nobody can raise - and this one carries the honesty. */
+  const addWrap = el('span', 'al-addwrap');
+  addWrap.title = 'Multi-condition alerts need a rules engine; not built yet';
+  addWrap.appendChild(addCond);
+  body.appendChild(row('', addWrap));
 
   body.appendChild(el('div', 'al-sep'));
 
