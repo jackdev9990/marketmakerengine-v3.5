@@ -121,6 +121,21 @@ export const PAGES = {
       'chart.directionCandleThick',
     ] },
 
+    /* The statistics strip's own page: rows in and out (Volume, Delta, CVD, POC, the extremes),
+       the label its chip wears, and the grading controls. It was reachable only through search,
+       which for the one pane people customise most read as "you cannot change it". */
+    { id: 'fpbs', label: 'FPBS', rows: [
+      'fpbs.show',
+      'fpbs.label',
+      'fpbs.rows',
+      'fpbs.rowHeight',
+      'fpbs.hideZeros',
+      'fpbs.legendLeft',
+      'fpbs.showTitleBackground',
+      'fpbs.colorGradeSteps',
+      'fpbs.colorGradeStopPct',
+    ] },
+
     { id: 'info', label: 'Info', rows: [
       'chart.topInfoFontSize',
       'chart.showTopInfoOhlc',
@@ -243,7 +258,7 @@ export const PAGES = {
 export const GROUP_TO_PAGE = {
   chart: ['chart', 'cluster'],
   va: ['chart', 'imbalance'],
-  fpbs: ['chart', 'font'],
+  fpbs: ['chart', 'fpbs'],
   dbars: ['chart', 'volume'],
   oi: ['chart', 'aggr'],
   nl: ['chart', 'aggr'],

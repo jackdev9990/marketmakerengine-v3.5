@@ -1137,6 +1137,10 @@ function infoNote(msg) {
 }
 
 const PANE_GROUP = { dbars: 'dbars', oi: 'oi', nl: 'nl', ns: 'ns', fpbs: 'fpbs', btPane: 'btPane', rsi: 'rsi', macd: 'macd', stoch: 'stoch' };
+/* The short name the settings chip wears, per pane. FPBS reads its own settable label - the strip
+ * is the one pane people rename ("Stats", "Flow") because it is the one they keep open. */
+const PANE_CHIP = { dbars: 'DBars', oi: 'OI', nl: 'NL', ns: 'NS', btPane: 'Big Trades', rsi: 'RSI', macd: 'MACD', stoch: 'Stoch' };
+const paneChipLabel = (id) => (id === 'fpbs' ? (cfg('fpbs.label') || 'FPBS') : PANE_CHIP[id] || id);
 let paneHits = [];
 let paneDrag = null;
 let alertDrag = null; // { id, y0, moved } while an alert line is being carried
@@ -1180,14 +1184,24 @@ function drawPaneChrome(list, plotW) {
     paneHits.push({ type: 'resize', id: pane.id, x: 0, y: pane.y - 3, w: plotW, h: 7 });
 
     const show = COARSE || revealed === pane.id;
-    /* The hit boxes are registered whether or not the icons are painted. The pointer is inside
-       this pane for a whole frame before the next one is drawn, and a button that is visible but
-       not yet clickable is a button that ignores the first click. */
-    paneHits.push({ type: 'settings', id: pane.id, x: 0, y: pane.y, w: COARSE ? 26 : 19, h: COARSE ? 22 : 16 });
 
-    // gear on the LEFT, ahead of the descriptive label the pane itself draws
+    /* The settings affordance is a CHIP: gear plus the pane's name, always visible - a gear that
+       only exists under the pointer is a control nobody discovers, which was the complaint in so
+       many words. It sits on a knockout of the ground so it reads over whatever the pane draws,
+       and the whole chip is the hit target. */
     const gearHot = S.paneHover && S.paneHover.type === 'settings' && S.paneHover.id === pane.id;
-    if (show) drawGear(10, pane.y + 8, 5, gearHot ? PALETTE.ink : PALETTE.inkFaint);
+    const chipLabel = paneChipLabel(pane.id);
+    ctx.font = `600 ${cfg('chart.indicatorLabelFontSize') || 11}px ${PALETTE.uiNum || PALETTE.ui}`;
+    const chipW = 22 + ctx.measureText(chipLabel).width + 8;
+    paneHits.push({ type: 'settings', id: pane.id, x: 0, y: pane.y, w: Math.max(chipW, COARSE ? 26 : 19), h: COARSE ? 22 : 16 });
+    ctx.fillStyle = withAlpha(PALETTE.bg, 0.72);
+    ctx.fillRect(2, pane.y + 2, chipW, 13);
+    drawGear(10, pane.y + 8, 5, gearHot ? PALETTE.ink : PALETTE.inkDim);
+    ctx.fillStyle = gearHot ? PALETTE.ink : PALETTE.inkDim;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(chipLabel, 20, pane.y + 9);
+    ctx.textBaseline = 'alphabetic';
 
     /* Move up / move down / close, right-aligned. Move is offered on every pane and simply does
      * nothing at the ends, which is steadier than controls that appear and disappear as panes are
@@ -2166,6 +2180,13 @@ function draw() {
     }
   };
 
+  /* The bar passes are CLIPPED to the price pane. A wick can legitimately compute far off the
+     scale now - a seam bar over a data gap is excluded from the autoscale on purpose - and
+     without the clip it painted straight down through the indicator band below. */
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, plotW, L.price.h);
+  ctx.clip();
   if (split) {
     bars.forEach((b, k) => drawBar(b, k, 'candles'));
     drawMarkersNow();
@@ -2173,6 +2194,7 @@ function draw() {
   } else {
     bars.forEach((b, k) => drawBar(b, k, 'all'));
   }
+  ctx.restore();
 
   /* ---- TPO, OVER the price ----
    *
@@ -2519,13 +2541,12 @@ function draw() {
      THIS pixel row rather than somewhere near it. The band lights up across the full width and the
      cursor is already ns-resize, so the affordance and the hit area agree - a highlight narrower
      than the grab zone teaches the wrong target. */
-  /* Each pane paints its OWN ground first. Without this the panes are transparent: the canvas is
-     cleared once, the price pane draws over the whole width, and anything that reaches past its
-     clip - a grid line, a level, an overlay - shows through what should be a separate instrument.
-     A pane you can see the chart through does not read as a pane. */
-  for (const pane of L.list) {
+  /* ONE clean ground for the whole band below the price pane - the panes AND the seams between
+     them. Per-pane fills left the spacer rows transparent, so whatever the price pane had painted
+     showed through the gaps and the band read as a hole with candles in it. */
+  if (L.list.length) {
     ctx.fillStyle = PALETTE.bg;
-    ctx.fillRect(0, pane.y, plotW, pane.h);
+    ctx.fillRect(0, L.price.h, plotW, Math.max(0, L.timeY - L.price.h));
   }
 
   /* The vertical grid is drawn once, top to bottom, BEFORE the panes exist - so filling each pane

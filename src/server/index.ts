@@ -14,7 +14,7 @@ import { join, extname, normalize } from 'node:path';
 import { rollup, canRollup, applyCvd } from '../aggregate/rollup.js';
 import { buildBars, suggestParam, type BarType } from '../aggregate/bartypes.js';
 import { subscribe, subscribeTape, liveStatus } from '../live/bybitLive.js';
-import { startRecorder } from '../live/recorder.js';
+import { startRecorder, foldTodaySync } from '../live/recorder.js';
 import { subscribeBybitBook, bybitBookStatus } from '../live/bybitBook.js';
 import { subscribeRekt, rektRecent, rektHistory, rektStatus, recordRekt } from '../live/bybitLiq.js';
 import { backfillRange, VENUES } from '../backfill/run.js';
@@ -615,6 +615,12 @@ const server = createServer((req, res) => {
         : 60_000;
       const to = url.searchParams.get('to') ?? '';
       const from = url.searchParams.get('from') ?? to;
+      /* A request that includes TODAY folds today's journal first (debounced), so the answer
+         never carries the lag between two scheduled imports - the "gap ten minutes back" on a
+         1-minute chart. Failure-soft: a fold problem must not take the read path down. */
+      if (venue === 'bybit' && to >= new Date().toISOString().slice(0, 10)) {
+        try { foldTodaySync('bybit', symbol); } catch { /* the scheduled import will catch up */ }
+      }
       if (!to) return json(400, { error: 'from/to required as YYYY-MM-DD' });
 
       const all = scanDatasets().filter((d) => d.symbol === symbol && (!venue || d.venue === venue));

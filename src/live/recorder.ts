@@ -62,6 +62,27 @@ export async function runJournalImport(): Promise<void> {
   await sweepJournal();
 }
 
+/* On-demand fold, synchronous, for the request path: a viewer asking for TODAY must not see the
+ * lag between two scheduled imports - that lag is exactly the "gap ten minutes back" a 1-minute
+ * chart shows when the last fold ran at :00 and it is :12 now. Reading today's journal for one
+ * symbol is a few megabytes of sync IO at worst, debounced so a busy chart pays it at most once
+ * per interval. The in-memory append buffer (a second or two of tape) is deliberately not
+ * flushed here - the live room already carries the forming edge. */
+const lastFold = new Map<string, number>();
+const FOLD_DEBOUNCE_MS = 10_000;
+
+export function foldTodaySync(venue: string, symbol: string): void {
+  const key = `${venue}:${symbol}`;
+  const now = Date.now();
+  if (now - (lastFold.get(key) ?? 0) < FOLD_DEBOUNCE_MS) return;
+  lastFold.set(key, now);
+  const day = utcDay(now);
+  const file = join(journalDir(venue, symbol), `${day}.csv`);
+  if (!existsSync(file)) return;
+  const byDay = parseTapeCsv(file, venue, symbol);
+  importTrades(venue, symbol, byDay);
+}
+
 /** Start recording every stored symbol and keep the warehouse topped up. */
 export function startRecorder(): void {
   const symbols = recordedSymbols();

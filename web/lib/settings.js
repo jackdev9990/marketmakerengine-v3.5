@@ -249,6 +249,8 @@ export function defaults() {
       title: 'FPBS (Footprint bar statistics)',
       fields: {
         show: bool('Show FPBS', false),
+        /* The chip on the pane wears this, so the strip can be called what its owner calls it. */
+        label: { kind: 'text', label: 'Pane label', value: 'FPBS' },
         rowHeight: num('Row height', 20, 8, 50, 1, 'Manual: min 8, max 50'),
         hideZeros: bool('Hide zeros', false),
         legendLeft: bool('Legend on the left', false),

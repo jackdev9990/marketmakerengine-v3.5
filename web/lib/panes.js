@@ -699,7 +699,7 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
    * text of any kind fits under six pixels of bar. */
   /* CELL_FONT, not PANE_FONT: the numbers in this row are drawn at CELL_FONT, and PANE_FONT is
      larger - so a missing value printed a dash twenty per cent bigger than the digits beside it. */
-  ctx.font = `${CELL_FONT}px ${PALETTE.mono}`;
+  ctx.font = `500 ${CELL_FONT}px ${PALETTE.uiNum}`;
   const dashW = ctx.measureText('–').width;
   const anyTextFits = barW - 1 >= 6;
 
@@ -761,7 +761,7 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
         // no honest value for this bar; a dash is information, an empty cell is a rendering bug
         // the same room the numbers demand, so one row is set at one size with one margin
         if (dashW <= barW - 3) {
-          ctx.font = `${CELL_FONT}px ${PALETTE.mono}`;
+          ctx.font = `500 ${CELL_FONT}px ${PALETTE.uiNum}`;
           ctx.fillStyle = PALETTE.inkFaint;
           ctx.textAlign = 'center';
           ctx.fillText('–', barX(i), y + rowH / 2 + 3);
@@ -814,7 +814,7 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
          it already has a gap from its neighbour - spending two more pixels on air was the
          difference between "1.2M" appearing on a phone bar and not appearing at all. */
       if (!anyTextFits) continue;
-      ctx.font = `${CELL_FONT}px ${PALETTE.mono}`;
+      ctx.font = `500 ${CELL_FONT}px ${PALETTE.uiNum}`;
       const txt =
         name === 'Time'
           ? hhmm(cfg.zone || 'UTC', v)

@@ -16,7 +16,11 @@ import type { FootprintBar, Trade } from '../types.js';
 
 const WS_URL = 'wss://stream.bybit.com/v5/public/inverse';
 const LINEAR_WS_URL = 'wss://stream.bybit.com/v5/public/linear';
-const EMIT_MS = 250;
+/* 100, down from 250. The forming bar, the FPBS strip and the tape all repaint on this cadence,
+ * and a quarter second reads as laggy next to the venue's own feed (Bybit batches around
+ * 100-200ms upstream). Ten frames a second is where "live" starts feeling live; the fan-out is
+ * SSE with conflation, so the cost scales with viewers, not trades. */
+const EMIT_MS = 100;
 
 export interface LiveSpec {
   symbol: string;
