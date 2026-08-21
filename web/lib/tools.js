@@ -455,7 +455,11 @@ export function pointerUp() {
   if (state.draft && state.draft.freehand) {
     if (state.draft.points.length > 1) commit('brush', state.draft.points);
     state.draft = null;
-    state.active = 'cursor';
+    /* THE BRUSH STAYS ARMED. Every other tool draws ONE object and hands the pointer back, which
+       is right for a level or a rectangle - you place it and you are done. A brush is not one
+       object: annotating a chart is half a dozen strokes, and disarming after each one means
+       going back to the rail between every stroke of the same drawing. It is released the way
+       every paint tool is released - by picking another tool, or Escape. */
     return true;
   }
   /* Press-drag-release on a two-point tool: the release is the second anchor. Six pixels of
