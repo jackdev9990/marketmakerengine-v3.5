@@ -1205,6 +1205,35 @@ const server = createServer((req, res) => {
         res.end();
         return;
       }
+      /* THE HTML STAMPS THE BUILD ONTO EVERY ASSET IT ASKS FOR.
+       *
+       * Changing a cache header only governs responses fetched AFTER the change: a copy already
+       * in a browser keeps the rules it was stored with. So the evening's earlier policy - three
+       * minutes fresh, then an hour of serve-stale-while-revalidating - could keep handing a
+       * returning visitor yesterday's JavaScript no matter how many times they pressed refresh,
+       * and no server-side header change can reach back and evict it. That is not a theory: it
+       * cost an evening of fixes that could not reach the page reporting the bug.
+       *
+       * A URL, though, is not cached - a DIFFERENT url is simply a different resource. The HTML
+       * itself always revalidates, so stamping the build onto each script and stylesheet it
+       * references means one ordinary refresh moves the whole page onto the new code, for
+       * everyone, without anyone being told to clear anything. It also gives assets back their
+       * long cache life later, since a changed build changes the name.
+       *
+       * Only LOCAL js and css are stamped; anything absolute belongs to someone else. */
+      if (ext === '.html' && BUILD.hash) {
+        const stamped = readFileSync(file, 'utf8').replace(
+          /(\s(?:src|href)=")(\/[^"?#]+\.(?:js|css))(")/g,
+          (_m, pre, url, post) => `${pre}${url}?v=${BUILD.hash}${post}`,
+        );
+        res.writeHead(200, {
+          'content-type': MIME[ext] ?? 'text/html',
+          'cache-control': cache,
+          'last-modified': lastMod,
+        });
+        res.end(stamped);
+        return;
+      }
       res.writeHead(200, {
         'content-type': MIME[ext] ?? 'application/octet-stream',
         'cache-control': cache,
