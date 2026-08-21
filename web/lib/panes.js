@@ -64,7 +64,8 @@ export function paneFrame(ctx, pane, geom, label, rightText) {
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(0, pane.y + 0.5);
-  ctx.lineTo(plotW, pane.y + 0.5);
+  /* to the wall when the geometry knows where the wall is - the windowed frame */
+  ctx.lineTo(typeof geom === 'object' && geom.fullW ? geom.fullW : plotW, pane.y + 0.5);
   ctx.stroke();
   /* "Indicator label font size" was a DEAD control.
    *

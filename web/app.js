@@ -3060,12 +3060,14 @@ function draw() {
       ctx.fillRect(0, y - 3, plotW, 7);
     }
     ctx.fillStyle = hot ? PALETTE.inkDim : PALETTE.line;
-    ctx.fillRect(0, y - 1, plotW, 2);
+    /* through the axis gutter to the wall - a pane is a window, and its sill does not stop
+       where the numbers start */
+    ctx.fillRect(0, y - 1, hot ? plotW : W, 2);
   }
 
   /* labelFont travels with the per-frame geometry every pane renderer already receives, which is
      how the "Indicator label font size" setting reaches the only place that draws that label. */
-  const pg = { plotW: barsW, barX, barW: bw, labelFont: cfg('chart.indicatorLabelFontSize') };
+  const pg = { plotW: barsW, barX, barW: bw, labelFont: cfg('chart.indicatorLabelFontSize'), fullW: W };
   /* The chip's right edge, per pane, measured with the chip's own font - so paneFrame can start
      its title where the chip actually ends instead of where the gear alone ends. 21px cleared
      the gear and not the label, which is how "OI" printed over "Open Interest". */
@@ -3294,6 +3296,14 @@ function draw() {
   ctx.beginPath();
   ctx.moveTo(0, L.timeY + 0.5);
   ctx.lineTo(W, L.timeY + 0.5);
+  ctx.stroke();
+  /* The WINDOWED frame, the reference's own carpentry: the price axis is a gutter with a wall,
+     not a margin where labels float. One hairline the full height turns "text hanging in space"
+     into "a framed scale" - the owner's words for the difference were "lines and boxes" versus
+     "horizontal lines that don't touch the walls". */
+  ctx.beginPath();
+  ctx.moveTo(Math.round(plotW) + 0.5, 0);
+  ctx.lineTo(Math.round(plotW) + 0.5, L.timeY);
   ctx.stroke();
   /* Honesty marks first, as POSITIONS: a gap in the data is drawn, not hidden by index-based
    * layout. But the marks live in the same band as the date labels, and on a gap-riddled day

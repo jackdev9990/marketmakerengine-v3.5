@@ -1426,20 +1426,22 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 
 .al-foot { display: flex; align-items: center; gap: 8px; width: 100%; }
 .al-spacer { flex: 1 1 auto; }
+/* Quiet glyph, no box: a bordered red square at the foot is exactly the chrome this product
+   bans. The bin sits in the corner in faint ink and only speaks its colour under the pointer. */
 .al-del {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
-  border: 1px solid color-mix(in srgb, var(--sell-hi) 40%, transparent);
+  width: 28px;
+  height: 28px;
+  border: 0;
   border-radius: var(--r);
   background: transparent;
-  color: var(--sell-hi);
+  color: var(--ink-faint);
   cursor: pointer;
-  transition: background 120ms linear;
+  transition: color 120ms linear;
 }
-.al-del:hover { border-color: var(--sell-hi); }
+.al-del:hover { color: var(--sell-hi); background: var(--sel); }
 
 /* ------------------------------------------------- the search suggestions
 
