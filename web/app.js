@@ -695,6 +695,11 @@ async function loadBars(extraDaysBack = 0) {
   S.loading = true;
   S.err = null;
   chrome();
+  /* The reload FADES instead of blanking: the old frame sinks to a dim glow while the fetch
+     runs, the new frame paints underneath it - already fitted - and then rises through. The
+     hard blank-and-pop read as a glitch; a graded fade reads as the chart breathing. The class
+     comes off in endLoadFade(), on the frame after the new bars have drawn. */
+  document.body.classList.add('chart-loading');
   /* A plain loadBars() used to shrink the window back to the base size, throwing away history
    * that earlier drags had grown - and the position pointing into the discarded part snapped to
    * the edge. The window only ever grows for a given instrument; switching instruments resets it
@@ -720,7 +725,9 @@ async function loadBars(extraDaysBack = 0) {
        two copies of one error, one of them in a band that no longer exists. */
     S.err = r.error;
     chrome();
-    return draw(); // keep the previous bars on screen rather than blanking the chart
+    draw(); // keep the previous bars on screen rather than blanking the chart
+    endLoadFade();
+    return;
   }
   /* A response without a bars array is a malformed response, not an empty day. Assigning it
      straight through used to take the whole boot down inside autoFitClusters, and a crash during
@@ -832,6 +839,14 @@ async function loadBars(extraDaysBack = 0) {
   lastDataKey = dataKey();
   chrome();
   draw();
+  endLoadFade();
+}
+
+/* Lift the reload dim on the frame AFTER the new bars have painted, so the fade-up reveals a
+ * finished chart rather than racing it. Also called from the error path: a failed load keeps the
+ * old bars on screen, and those must not stay stuck at a glow. */
+function endLoadFade() {
+  requestAnimationFrame(() => document.body.classList.remove('chart-loading'));
 }
 
 /* Open or close every live connection to match the current settings.

@@ -933,9 +933,18 @@ main canvas { width: 100%; }
 /* The first frame ARRIVES. The canvas is held invisible until the chart has completed one real
    draw, then fades in over one breath - so boot reads as a single arrival instead of bars popping
    and the auto-fit jumping. An invisible EMPTY canvas looks identical to a visible one (both are
-   the ground colour), so nothing is lost if scripts never run. Data never animates after this. */
+   the ground colour), so nothing is lost if scripts never run.
+
+   And a RELOAD breathes the same way: while bars are being fetched the old frame sinks to a dim
+   glow - an eased fade the eye rides down through the shades rather than a hard blank - and once
+   the new frame has painted underneath it, it rises back. The auto-fit jump happens while dimmed,
+   so what fades up is a finished chart. Data itself never animates; this is the PAGE of it. */
 main canvas { opacity: 0; }
-body.chart-ready main canvas { opacity: 1; transition: opacity 140ms linear; }
+body.chart-ready main canvas {
+  opacity: 1;
+  transition: opacity 220ms cubic-bezier(.25, .46, .45, .94);
+}
+body.chart-ready.chart-loading main canvas { opacity: 0.12; }
 @media (prefers-reduced-motion: reduce) {
   body.chart-ready main canvas { transition: none; }
 }
