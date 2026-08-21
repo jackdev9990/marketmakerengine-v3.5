@@ -82,6 +82,7 @@ function clearSteps() {
 
 function step1(handlers) {
   clearSteps();
+  if (handlers.onView) handlers.onView(null);
   /* Four TILES, centred on the empty stage.
 
      The first pass stacked four skinny text buttons in the top-left corner, which read as a
@@ -122,6 +123,7 @@ function step1(handlers) {
    is what makes the split-screen layout work: chart on one side, forced exits on the other. */
 function stepFlows(handlers) {
   clearSteps();
+  if (handlers.onView) handlers.onView('Flows');
   renderFlows(host, { onBack: () => step1(handlers) });
 }
 
@@ -130,6 +132,7 @@ function stepFlows(handlers) {
    and a panel that is the map is what makes chart-beside-map layouts real. */
 function stepLiqmap(handlers, coin) {
   clearSteps();
+  if (handlers.onView) handlers.onView('Liq Map');
   renderLiqmap(host, { onBack: () => step1(handlers), coin: coin || handlers.liqmapCoin });
 }
 

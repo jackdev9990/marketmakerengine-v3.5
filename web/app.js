@@ -5477,6 +5477,15 @@ function openNewTabPage() {
   pendingNewTabView = null;
   showNewTab({
     liqmapCoin: pendingLiqmapCoin,
+    /* The tab strip should say what the tab shows. A fresh tab that becomes the map or the
+       feed takes the view's name; stepping back to the tiles hands it back. */
+    onView: (name) => {
+      const t = activeTab();
+      if (!t.fresh) return;
+      t.name = name || 'New Tab';
+      saveTabs(TABS);
+      paintTabs();
+    },
     onClose: () => { hideNewTab(); chromeApi.action('closeTab'); },
     onInstrument: async () => {
       if (!S.pairs.length) await loadCatalogue();

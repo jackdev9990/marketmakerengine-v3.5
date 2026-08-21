@@ -33,16 +33,32 @@ header explains why --omit=dev bricks the box). Stale tabs self-announce: /api/v
 Exo cluster recipe, FPBS heat table, slot layout, //// fix, Volume+TC+CS panes, watermark,
 wheelMode, seconds timeframes (1s/5s/15s/30s), viewport strip permanent, dom-window WIP.
 
-## Open (updated 19:1x UTC)
+## Open (updated 20:2x UTC)
 
-0. FLYOUTS: DONE - rail is 6 group buttons (Cursor/Trend/Fib/Brushes/Projection/Measure),
-   arrow or right-click opens the category flyout (icon+name+keycap+star-to-pin), last-used
-   per group, pins persist (orderflow.railToolPins.v1). Chrome-lane parked list is EMPTY.
+0. FLYOUTS: DONE - and per his TV screenshot, PLAIN CLICK on a multi-tool group now opens the
+   set (arming = choosing a row); uppercase header + --sel row highlight. Single-tool groups
+   still arm directly. Pins persist (orderflow.railToolPins.v1).
+0b. TIP SYSTEM: lib/tip.js owns every [title] in BOTH documents (moved to data-tip at hover
+   time; 420ms cold/70ms warm). His rule: NEVER native OS hover. Keep setting title= as
+   normal - the system takes it over. The rail keeps its own richer card.
+0c. LIQ MAP = HD 1:1 FULL VIEW: liqmap-view.js rewritten - newtab-stage view (like Flows),
+   HD LiqHeatmapChart canvas ported line-for-line (flat lines, 96%-notional Y fit, price
+   line/candles, mark tag, tf row 5m-1d, wheel time-zoom + price stretch + pan + Reset,
+   hover card), side wallet board, click-level drill-in kept. /api/hl/candles proxy (25s
+   cache). Data-menu door opens a fresh tab standing on the map. Fresh tabs take the view's
+   name (Liq Map / Flows) and give it back on Back.
+0d. PERIOD FAMILIES: all 18 verified end-to-end on prod through the real picker (headless).
+   "Range 40 broken" was the POC/empty-cluster fresh-state bug (canvas lane fixed, live).
+   PARKED, real but subtle: '1w' folds epoch-aligned so weekly bars cut on THURSDAY -
+   reference products cut Monday. Needs a span=week alignment on the server fold.
 
 ## Open (older)
 
 1. DOM & Tape window - canvas lane mid-flight (dom-window.js, chip 'domw').
 2. Email for alerts - needs a mail-service/product decision from Gustav; dialog says "not built".
+2b. Delta-by-cell-volume vs Exocharts on Range 40 (his report): canvas lane checking
+   like-for-like AFTER noting Exo BTCUSD counts USD contracts vs our coin-unit pairs -
+   may be pure units. If units, the legend should SAY the unit.
 3. Wallet inspector nice-to-haves: click a position's coin -> switch chart; fills/history tabs
    (hyperdash /address has tabs we could mirror using userFillsByTime - see
    reference_hl_fills_history memory).
