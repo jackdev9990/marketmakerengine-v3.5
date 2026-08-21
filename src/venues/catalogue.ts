@@ -83,7 +83,7 @@ import { HttpGaveUp, politeFetch, pool } from '../util/http.js';
 // Types
 // ---------------------------------------------------------------------------------------------
 
-export type VenueId = 'bybit' | 'binance' | 'coinbase';
+export type VenueId = 'bybit' | 'binance' | 'coinbase' | 'hyperliquid';
 
 /**
  * How the contract settles, which is what changes the maths:
@@ -94,6 +94,15 @@ export type VenueId = 'bybit' | 'binance' | 'coinbase';
  * `dated: true` marks an expiring contract rather than a perpetual; the picker hides those.
  */
 export type MarketKind = 'inverse' | 'linear' | 'spot' | 'other';
+
+/* What an instrument IS, when the venue lists more than crypto.
+ *
+ * Hyperliquid's HIP-3 dexes put equities, indices, metals, energy and FX on the same exchange as
+ * the perps, and "linear perp" is true of all of them and useful about none: someone looking for
+ * Tesla is not browsing a list of perpetual swaps. The asset class travels beside the market kind
+ * rather than replacing it, because the CONTRACT is still a perp and the fee, funding and size
+ * rules follow from that. */
+export type AssetClass = 'crypto' | 'equity' | 'index' | 'commodity' | 'fx' | 'rates';
 
 /** What a trade's `size` field is denominated in for this symbol. */
 export type SizeUnit =
@@ -116,6 +125,22 @@ export interface SymbolListing {
   archiveEnd?: string | null;
   /** Expiring contract (quarterly / weekly), not a perpetual. */
   dated?: boolean;
+  /** What the instrument tracks, when the venue lists more than crypto. */
+  assetClass?: AssetClass;
+  /** HIP-3 builder dex this asset belongs to; absent for a venue's core universe. */
+  dex?: string;
+  /** The ticker without its dex prefix - what a person calls it. */
+  display?: string;
+  /** 24h notional at discovery, in quote currency. Used to rank and to prove it trades. */
+  dayNotional?: number;
+  /* Bars come from the venue's API per request rather than from a backfilled archive.
+   *
+   * The catalogue used to describe two states - on disk, or downloadable - and an instrument that
+   * is neither was unopenable by construction. Hyperliquid is a third: it publishes no bulk
+   * archive to download AND answers a candle request for any window, so it is fully chartable
+   * with nothing stored. Without this flag every equity, index and metal on it rendered as a
+   * greyed live-only row that did nothing when clicked. */
+  onDemand?: boolean;
   sizeUnit?: SizeUnit;
   /** Earliest trade reachable at all when there is no bulk archive (Coinbase REST paging). */
   historyStart?: string | null;
@@ -253,6 +278,14 @@ const QUOTES = [
 
 /** Split a venue-native symbol into base/quote. Null when no known quote suffix matches. */
 export function splitSymbol(symbol: string): { base: string; quote: string } | null {
+  /* Hyperliquid quotes everything in USD and writes no quote at all: the core perps are `BTC`,
+     and the HIP-3 dexes namespace theirs as `xyz:TSLA`. Both split to base + an implied USD, or
+     the whole venue - every equity, index and metal on it - would be dropped here for the crime
+     of not spelling out a quote nobody trades against. */
+  if (symbol.includes(':')) {
+    const bare = symbol.slice(symbol.indexOf(':') + 1);
+    return bare ? { base: bare, quote: 'USD' } : null;
+  }
   if (symbol.includes('-')) {
     // Coinbase products are already split: BTC-USD.
     const [base, quote] = symbol.split('-');
@@ -465,14 +498,122 @@ export async function discoverCoinbase(): Promise<{ listings: SymbolListing[]; d
   return { listings, dropped };
 }
 
+/* ------------------------------------------------------------------ hyperliquid
+ *
+ * One venue, three universes: the 232 core perps, the HIP-3 builder dexes - which is where the
+ * equities, indices and metals live - and spot. Everything comes from two POSTs per dex against
+ * the public info endpoint, and each asset arrives with its 24h notional, which is the only
+ * honest way to decide what to LIST: a builder can deploy a dex and never trade a contract on it,
+ * and five of the ten currently have exactly zero volume. Those are kept out rather than shipped
+ * as instruments that open an empty chart.
+ */
+const HL_INFO = 'https://api.hyperliquid.xyz/info';
+
+async function hlInfo(body: unknown): Promise<any> {
+  const res = await fetch(HL_INFO, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`hyperliquid info ${res.status}`);
+  return res.json();
+}
+
+/* The asset class, read off the ticker. The dexes do not declare one, and the names are the only
+   signal there is - so this is a best-effort labelling that fails toward 'crypto' rather than
+   inventing certainty. Wrong on a handful is fine; the label is a filter, not a fact anyone
+   trades on. */
+const HL_COMMODITY = /^(GOLD|SILVER|OIL|USOIL|GAS|COPPER|PALLADIUM|PLATINUM|WHEAT|CORN|BRENT|WTI|NATGAS)$/;
+const HL_INDEX = /^(US500|USA500|SP500|USTECH|SMALL2000|MAG7|SEMIS|XYZ100|H100|TOTAL2|OTHERS|BTCD|US30|NAS100|DAX|NIKKEI|INFOTECH|ROBOT|NUCLEAR|DEFENSE|ENERGY|BIOTECH|USENERGY)$/;
+const HL_FX = /^(EUR|GBP|JPY|CHF|AUD|CAD|NZD|CNH|MXN|USDJPY|EURUSD|GBPUSD)$/;
+const HL_RATES = /^(USBOND|US10Y|US2Y|BOND)$/;
+
+/* WHAT A DEX IS FOR is a better signal than what a ticker looks like.
+ *
+ * Guessing per-ticker got `hyna:BASED` and `hyna:XPL` filed as equities - they are memecoins on a
+ * crypto dex - because any short uppercase string that is not a known major looks like a stock.
+ * The builder, though, has already made the decision: a dex is deployed to list equities, or
+ * indices, or crypto, and its whole universe follows. So the DEX sets the default and the ticker
+ * only overrides it when the name is unambiguous (gold is gold on any venue). Unknown dexes fall
+ * back to crypto, which is what the rest of this catalogue is. */
+const HL_DEX_CLASS: Record<string, AssetClass> = {
+  xyz: 'equity', para: 'equity', cash: 'equity', io: 'equity', vntl: 'equity',
+  mkts: 'index', km: 'index', abcd: 'index',
+  flx: 'commodity',
+  hyna: 'crypto',
+};
+const HL_CRYPTO_TICKER = /^(BTC|ETH|SOL|HYPE|XRP|DOGE|BNB|LTC|ZEC|SUI|PUMP|LIT|AVAX|LINK|ADA|TRX|DOT|NEAR|APT|ARB|OP|INJ|SEI|TIA|PEPE|WIF|BONK|ENA|AAVE|CRV|LDO|XMR|LIGHTER|BASED|XPL|TOTAL2|OTHERS|BTCD)$/;
+
+function hlClassOf(bare: string, dex: string): AssetClass {
+  if (HL_COMMODITY.test(bare)) return 'commodity';
+  if (HL_FX.test(bare)) return 'fx';
+  if (HL_RATES.test(bare)) return 'rates';
+  if (HL_INDEX.test(bare)) return 'index';
+  if (!dex) return 'crypto';                 // the core universe is crypto by construction
+  if (HL_CRYPTO_TICKER.test(bare)) return 'crypto';
+  return HL_DEX_CLASS[dex] ?? 'crypto';
+}
+
+export async function discoverHyperliquid(): Promise<{ listings: SymbolListing[]; dropped: number }> {
+  let dexNames: string[] = [];
+  try {
+    const dexs = (await hlInfo({ type: 'perpDexs' })) as Array<{ name?: string } | null>;
+    dexNames = (dexs || []).map((d) => d?.name).filter((n): n is string => !!n);
+  } catch {
+    /* the core universe is still worth having if the dex list is unavailable */
+  }
+
+  const listings: SymbolListing[] = [];
+  let dropped = 0;
+
+  for (const dex of ['', ...dexNames]) {
+    let meta: any;
+    let ctxs: any[];
+    try {
+      [meta, ctxs] = await hlInfo(dex ? { type: 'metaAndAssetCtxs', dex } : { type: 'metaAndAssetCtxs' });
+    } catch {
+      continue;
+    }
+    const universe: Array<{ name: string; szDecimals?: number }> = meta?.universe ?? [];
+    universe.forEach((u, i) => {
+      const vol = Number(ctxs?.[i]?.dayNtlVlm) || 0;
+      /* No volume in 24 hours means no candles either - the snapshot endpoint answers with an
+         empty array - so listing it would put an instrument in the picker that opens a blank
+         chart. Counted rather than silently skipped. */
+      if (vol <= 0) {
+        dropped++;
+        return;
+      }
+      const bare = u.name.includes(':') ? u.name.slice(u.name.indexOf(':') + 1) : u.name;
+      listings.push({
+        venue: 'hyperliquid',
+        market: 'linear',
+        symbol: u.name,
+        hasArchive: false,
+        archiveStart: null,
+        sizeUnit: 'base',
+        assetClass: hlClassOf(bare, dex),
+        onDemand: true,
+        dex: dex || undefined,
+        display: bare,
+        dayNotional: Math.round(vol),
+      });
+    });
+  }
+  return { listings, dropped };
+}
+
 /** Run every venue's discovery and fold it into one catalogue. 9 HTTP requests total. */
 export async function refreshCatalogue(): Promise<FullCatalogue> {
-  const [bybit, binance, coinbase] = await Promise.all([
+  const [bybit, binance, coinbase, hyperliquid] = await Promise.all([
     discoverBybit(),
     discoverBinance(),
     discoverCoinbase(),
+    /* Hyperliquid is allowed to fail without taking the catalogue with it: it is the newest
+       source here and the only one whose shape is set by third-party builders. */
+    discoverHyperliquid().catch(() => ({ listings: [] as SymbolListing[], dropped: 0 })),
   ]);
-  const symbols = [...bybit, ...binance.listings, ...coinbase.listings];
+  const symbols = [...bybit, ...binance.listings, ...coinbase.listings, ...hyperliquid.listings];
 
   const counts: Record<string, number> = {};
   for (const s of symbols) {
@@ -486,6 +627,7 @@ export async function refreshCatalogue(): Promise<FullCatalogue> {
     dropped: {
       'binance:non-ascii-test-symbols': binance.dropped,
       'coinbase:offline-or-delisted': coinbase.dropped,
+      'hyperliquid:no-24h-volume': hyperliquid.dropped,
     },
     symbols,
   };

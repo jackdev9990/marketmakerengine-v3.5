@@ -34,7 +34,13 @@ export const VENUES = [
   { id: 'bitmex', label: 'BitMEX' },
 ];
 
-const CLASSES = ['Crypto', 'Futures', 'Stocks', 'ETFs'];
+/* The classes a venue can actually offer. Stocks, indices, metals and FX arrived with
+   Hyperliquid's HIP-3 dexes - builders deploy their own perp markets there, and that is where
+   TSLA, the S&P and gold live - so these tabs stopped being decoration and started being
+   filters. An instrument's class travels on the catalogue listing; anything unlabelled is
+   crypto, which is what every other venue here lists. */
+const CLASSES = ['Crypto', 'Stocks', 'Index', 'Commodities', 'FX', 'Futures'];
+const CLASS_OF = { Crypto: 'crypto', Stocks: 'equity', Index: 'index', Commodities: 'commodity', FX: 'fx' };
 const COLUMNS = ['Inverse USD', 'Linear USDT', 'Linear USDC', 'Inverse Futures'];
 
 /** Which column an instrument belongs in, from how it is quoted. */
@@ -47,6 +53,9 @@ function columnOf(v) {
 }
 
 /* Current scope. Everything else is reachable through the search box rather than the columns. */
+/* What the columns show before anyone types. BTC on the crypto tab, because that is the book
+   this install actually stores; on the other classes there is no equivalent default, so the whole
+   class is listed - a few dozen names is a browsable list, not a wall. */
 const IN_SCOPE = (base) => base === 'BTC';
 
 const el = (tag, cls, text) => {
@@ -146,12 +155,15 @@ export function openInstrumentPicker(pairs, current, handlers) {
     function repaintList() {
       cols.innerHTML = '';
 
-      if (cls !== 'Crypto') {
+      /* Futures is still a shape rather than a class - dated contracts land in their own column
+         under Crypto - so it is the one tab with nothing of its own to list. */
+      if (cls === 'Futures') {
         cols.appendChild(el('div', 'muted pad',
-          `${cls} are not ingested. This project carries crypto trade archives only; the tab is `
-          + 'here because the layout is, not because the data is.'));
+          'Dated contracts appear in the Inverse Futures column under Crypto, beside the perp '
+          + 'they expire against.'));
         return;
       }
+      const wantClass = CLASS_OF[cls] || 'crypto';
 
       const needle = query.trim().toLowerCase();
       // a search reaches the WHOLE catalogue; the columns show only what is in scope
@@ -159,11 +171,13 @@ export function openInstrumentPicker(pairs, current, handlers) {
       for (const p of pairs) {
         for (const v of p.venues) {
           if (v.venueId !== venueId) continue;
+          /* Unlabelled means crypto: every venue but Hyperliquid lists nothing else. */
+          if ((v.assetClass || 'crypto') !== wantClass) continue;
           const key = `${v.venueId}:${v.symbol}`;
           if (favOnly && !favs.has(key)) continue;
           const matches = needle
             ? `${p.base} ${p.quote} ${v.symbol} ${v.venue}`.toLowerCase().includes(needle)
-            : IN_SCOPE(p.base) || favs.has(key);
+            : (wantClass !== 'crypto' || IN_SCOPE(p.base) || favs.has(key));
           if (!matches) continue;
           rows.push({ pair: p, v, key });
         }
@@ -203,12 +217,21 @@ export function openInstrumentPicker(pairs, current, handlers) {
           });
           row.appendChild(fav);
 
-          row.appendChild(el('span', 'ip-sym', r.v.symbol));
+          /* The name a person uses. Hyperliquid's HIP-3 assets are spelled `xyz:TSLA` because the
+             dex namespaces them; the row says TSLA and keeps the full id on the tooltip, since the
+             prefix is routing rather than identity. */
+          const shown = r.v.display || r.v.symbol;
+          const sym = el('span', 'ip-sym', shown);
+          if (shown !== r.v.symbol) sym.title = r.v.symbol;
+          row.appendChild(sym);
           /* The states stay - they mean different things to the hand - but the words go. An
              instant instrument says NOTHING, which is what instant looks like; one that needs a
              download shows the glyph for it; live-only dims and says why on hover. "on disk" was
              storage jargon in a trading product, and it read as exactly that. */
-          if (!r.v.local && r.v.hasArchive) {
+          if (!r.v.local && r.v.onDemand) {
+            /* Nothing to download and nothing missing: the venue answers for any window. */
+            row.title = `${r.v.symbol} - candles served live from the venue`;
+          } else if (!r.v.local && r.v.hasArchive) {
             const dl = el('span', 'ip-dl');
             dl.appendChild(lucide('download', 13));
             dl.title = 'Historical data downloads on first open';
@@ -219,7 +242,7 @@ export function openInstrumentPicker(pairs, current, handlers) {
           }
 
           row.addEventListener('click', () => {
-            if (r.v.local) {
+            if (r.v.local || r.v.onDemand) {
               closeWindow(WIN_ID);
               handlers.onPick({ venue: r.v.venueId, symbol: r.v.symbol, market: r.v.market });
             } else if (r.v.hasArchive) {

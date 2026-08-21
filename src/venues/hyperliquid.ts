@@ -258,3 +258,47 @@ export function liqStatus() {
     pollMs: POLL_MS,
   }));
 }
+
+
+/* --------------------------------------------------------------- candles
+ *
+ * OHLCV for any Hyperliquid asset, core or HIP-3, from the public snapshot endpoint.
+ *
+ * THE HONEST LIMITATION, stated where it is introduced: these are CANDLES, not footprints. The
+ * venue publishes no per-price bid/ask breakdown and no bulk trade archive, so a Hyperliquid bar
+ * arrives with no cells - which means clusters, imbalances, value areas and the POC have nothing
+ * to compute from and the chart says so rather than drawing an invented ladder. Volume, delta-free
+ * candles, VWAP-by-close and every drawing tool work normally. Live footprint could be built
+ * forward from the trades socket the same way the Bybit journal is; the history cannot.
+ */
+export interface HlCandle {
+  t: number; T: number; s: string; i: string;
+  o: string; h: string; l: string; c: string; v: string; n: number;
+}
+
+/** Hyperliquid's own interval spellings. Anything finer than a minute is not published. */
+const HL_INTERVALS = ['1m', '3m', '5m', '15m', '30m', '1h', '2h', '4h', '8h', '12h', '1d', '3d', '1w', '1M'] as const;
+
+export function hlIntervalFor(tfMs: number): string {
+  const mins = tfMs / 60_000;
+  const table: Array<[number, string]> = [
+    [1, '1m'], [3, '3m'], [5, '5m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'],
+    [240, '4h'], [480, '8h'], [720, '12h'], [1440, '1d'], [4320, '3d'], [10080, '1w'],
+  ];
+  let best = '1m';
+  for (const [m, id] of table) if (mins >= m) best = id;
+  return HL_INTERVALS.includes(best as any) ? best : '1m';
+}
+
+export async function fetchHlCandles(
+  coin: string, interval: string, startMs: number, endMs: number,
+): Promise<HlCandle[]> {
+  const res = await fetch(INFO_URL, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ type: 'candleSnapshot', req: { coin, interval, startTime: startMs, endTime: endMs } }),
+  });
+  if (!res.ok) throw new Error(`hyperliquid candleSnapshot ${res.status}`);
+  const rows = (await res.json()) as HlCandle[];
+  return Array.isArray(rows) ? rows : [];
+}

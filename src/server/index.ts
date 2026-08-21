@@ -36,7 +36,7 @@ import { scheduleCatchUp } from '../backfill/catchup.js';
 import { scheduleOiCatchUp } from '../backfill/oiCatchUp.js';
 import { loadCatalogue, groupIntoPairs, type SymbolListing } from '../venues/catalogue.js';
 import { dateRange } from '../venues/types.js';
-import { subscribeBook, coinFromSymbol } from '../venues/hyperliquid.js';
+import { subscribeBook, coinFromSymbol, fetchHlCandles, hlIntervalFor } from '../venues/hyperliquid.js';
 
 /* One id per process: see /api/version. Every deploy restarts the service, so a change in
    this value is the signal that the build underneath a long-lived tab has moved on. */
@@ -145,6 +145,11 @@ interface OiPoint {
 
 /** Catalogue venue+market -> the venue id the backfill and warehouse use. */
 function venueIdOf(v: { venue: string; market: string }): string {
+  /* Hyperliquid is one venue with one market kind - everything on it is a USD-margined perp,
+     including the equities and metals its HIP-3 dexes list - so there is nothing to disambiguate
+     and the id is the venue's own name. Without this line every Hyperliquid listing resolved to
+     an empty id and was filtered straight back out of the catalogue the picker reads. */
+  if (v.venue === 'hyperliquid') return 'hyperliquid';
   if (v.venue === 'bybit') return v.market === 'inverse' || v.market === 'linear' ? 'bybit' : '';
   if (v.venue === 'binance') {
     if (v.market === 'spot') return 'binance-spot';
@@ -274,8 +279,13 @@ const server = createServer((req, res) => {
    * kind of thing that is fine on a laptop and indefensible on a public site.
    *
    * An allow-list, not an escape: a real instrument is letters, digits, dash and underscore, so
-   * anything else is not a symbol we could serve even if it were safe. */
-  const SAFE_ID = /^[A-Za-z0-9_-]{1,32}$/;
+   * anything else is not a symbol we could serve even if it were safe.
+   *
+   * ONE COLON is allowed, in the middle, because Hyperliquid's HIP-3 dexes namespace their assets
+   * that way - `xyz:TSLA`, `mkts:USTECH` - and that is the venue's own spelling for the equities
+   * and indices. It stays an allow-list: a colon cannot climb a directory, cannot start or end the
+   * name, and cannot appear twice, so nothing about the path-safety argument changes. */
+  const SAFE_ID = /^[A-Za-z0-9_-]{1,32}(:[A-Za-z0-9_-]{1,32})?$/;
   const unsafe = (...ids: (string | null | undefined)[]) =>
     ids.some((v) => v != null && v !== '' && !SAFE_ID.test(v));
 
@@ -794,6 +804,69 @@ const server = createServer((req, res) => {
         try { foldTodaySync('bybit', symbol); } catch { /* the scheduled import will catch up */ }
       }
       if (!to) return json(400, { error: 'from/to required as YYYY-MM-DD' });
+
+      /* HYPERLIQUID: candles, and honest about being only candles.
+       *
+       * This is where the equities, indices and metals live - the HIP-3 dexes list them beside
+       * the perps - and the venue publishes OHLCV and nothing finer. A bar therefore arrives with
+       * NO CELLS, so the clusters, imbalances, value area and POC have nothing to compute from,
+       * and the response says `footprint: false` so the chart can state that rather than draw an
+       * invented ladder. Everything that reads bars rather than cells works normally. */
+      if (venue === 'hyperliquid') {
+        if (barType !== 'time') return json(400, { error: 'hyperliquid serves time bars only' });
+        const startMs = Date.parse(`${from}T00:00:00Z`);
+        const endMs = Date.parse(`${to}T00:00:00Z`) + 86_400_000;
+        if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) {
+          return json(400, { error: 'from/to must be YYYY-MM-DD' });
+        }
+        return void (async () => {
+          try {
+            const rows = await fetchHlCandles(symbol, hlIntervalFor(tfMs), startMs, endMs);
+            const bars: FootprintBar[] = rows.map((r) => {
+              const open = Number(r.o);
+              const close = Number(r.c);
+              const volume = Number(r.v);
+              return {
+                timeStart: Number(r.t),
+                timeEnd: Number(r.T),
+                open,
+                high: Number(r.h),
+                low: Number(r.l),
+                close,
+                cells: [],
+                /* No side split exists, so neither is claimed: an even split would put a delta of
+                   zero on every bar, which reads as measured rather than absent. */
+                totalBid: 0,
+                totalAsk: 0,
+                delta: 0,
+                volume: Number.isFinite(volume) ? volume : 0,
+                trades: Number(r.n) || 0,
+                poc: close,
+                cvdClose: 0,
+              };
+            }).filter((b) => Number.isFinite(b.timeStart) && Number.isFinite(b.close));
+            bars.sort((a, b) => a.timeStart - b.timeStart);
+            json(200, {
+              cvdAnchor: 'window',
+              symbol,
+              venue,
+              tick,
+              tfMinutes: tfMs / 60_000,
+              source: { tick, tfMinutes: tfMs / 60_000, finest: tick, barType, barParam: 0, footprint: false },
+              window: {
+                from, to,
+                servedFrom: bars.length ? new Date(bars[0]!.timeStart).toISOString().slice(0, 10) : from,
+                servedTo: to,
+                clamped: false,
+                newestArchived: null,
+              },
+              bars,
+            });
+          } catch (e) {
+            json(502, { error: `hyperliquid: ${(e as Error).message}` });
+          }
+        })();
+      }
 
       /* SECONDS timeframes fold straight from the raw-trade journal. The warehouse's finest
          grid is 1m and a second bar cannot be rolled DOWN from it; the journal holds real
