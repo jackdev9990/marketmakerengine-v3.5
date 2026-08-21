@@ -5633,8 +5633,18 @@ $('symBtn').addEventListener('click', async () => {
    the picker would, instead of retuning a chart nobody can see. */
 registerChartOpener(async (coin) => {
   if (!S.pairs.length) await loadCatalogue();
-  const row = S.pairs.find((r) => r.venue === 'hyperliquid' && r.symbol === coin)
-    ?? S.pairs.find((r) => r.venue === 'hyperliquid' && r.symbol.toUpperCase() === String(coin).toUpperCase());
+  /* S.pairs is PAIRS with nested venue rows, not flat listings - the picker flattens on its
+     own; here the walk is explicit. Exact symbol first, case-blind second. */
+  let row = null;
+  const up = String(coin).toUpperCase();
+  for (const pair of S.pairs) {
+    for (const v of pair.venues || []) {
+      if (v.venue !== 'hyperliquid') continue;
+      if (v.symbol === coin) { row = v; break; }
+      if (!row && v.symbol.toUpperCase() === up) row = v;
+    }
+    if (row && row.symbol === coin) break;
+  }
   if (!row) {
     notice('No chart for ' + coin,
       'Hyperliquid lists no tradeable market for it right now - assets with zero volume are not served.');
