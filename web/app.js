@@ -1637,7 +1637,10 @@ function draw() {
    * go. Readability degrades; the data does not. First open stays readable because the INITIAL
    * zoom picks a bar count sized for text-height rows - a decision about count, not about
    * cropping the price axis. */
-  fitPrice(S.vp, bars, cfg('chart.tickSize'), cfg('chart.yPaddingAutoScale'));
+  /* The gap-aware fit is for TIME bars only: a Range or Renko bar legitimately spans a quiet
+     hour, and skipping the bar after every lull would scale the chart to nothing. */
+  fitPrice(S.vp, bars, cfg('chart.tickSize'), cfg('chart.yPaddingAutoScale'), 0,
+    cfg('chart.barType') === 'Time' ? tfMinutes() * 60_000 : 0);
 
   // the right-hand profile gets its own gutter; bars must not be drawn underneath it
   const profW = cfg('profile.show') ? Math.round((cfg('profile.widthPct') / 100) * plotW) : 0;
@@ -3175,7 +3178,7 @@ function renderNavStrip() {
     const b = document.createElement('button');
     b.className = 'navbtn' + (navActive(n.id) ? ' on' : '');
     b.type = 'button';
-    b.appendChild(lucide(ICON[n.id] || 'cross', 14));
+    b.appendChild(lucide(ICON[n.id] || 'cross', 16));
     attachTip(b, n.title.replace(/\s*\([^)]*\)$/, ''), n.key || '');
     b.addEventListener('click', () => navAction(n.id));
     host.appendChild(b);
@@ -5264,7 +5267,7 @@ for (const [id, title, key] of [
  *
  * One set, drawn at one weight, on every platform. Same pattern the phone bar already used. */
 for (const host of document.querySelectorAll('.ic[data-ic]')) {
-  host.replaceChildren(lucide(host.dataset.ic, Number(host.dataset.size) || 15));
+  host.replaceChildren(lucide(host.dataset.ic, Number(host.dataset.size) || 18));
 }
 
 $('themeBtn').addEventListener('click', () => openThemePanel({

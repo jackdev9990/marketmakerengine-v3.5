@@ -157,14 +157,33 @@ export function resetZoom(vp, defaults = {}) {
 }
 
 /** Fit the price axis to the visible bars, with headroom. */
-export function fitPrice(vp, visibleBars, fallbackTick = 10, padPercent = 4, maxSpan = 0) {
+export function fitPrice(vp, visibleBars, fallbackTick = 10, padPercent = 4, maxSpan = 0, tfMs = 0) {
   if (vp.manualScale || !visibleBars.length) return;
+  /* A bar that follows a DATA GAP does not own the axis.
+   *
+   * When the recorder resumes after a hole, the first stitched bar spans the whole unrecorded
+   * move - thousands of dollars in one synthetic candle. Fitting the scale to it crushed every
+   * real row below the height a digit needs, so a gap day rendered as coloured bands with no
+   * numbers: the axis was owned by the one bar that describes data we do not have. Such a bar
+   * still draws - its wick simply runs off-scale - but the fit reads the bars around it. Only
+   * bars AFTER a time gap are excluded, never a merely large candle, and never the only bars
+   * there are. */
+  let skip = null;
+  if (tfMs > 0 && visibleBars.length > 2) {
+    for (let i = 1; i < visibleBars.length; i++) {
+      if (visibleBars[i].timeStart - visibleBars[i - 1].timeStart > tfMs * 1.5) {
+        (skip ??= new Set()).add(i);
+      }
+    }
+    if (skip && skip.size >= visibleBars.length - 1) skip = null;
+  }
   let lo = Infinity;
   let hi = -Infinity;
-  for (const b of visibleBars) {
+  visibleBars.forEach((b, i) => {
+    if (skip && skip.has(i)) return;
     if (b.low < lo) lo = b.low;
     if (b.high > hi) hi = b.high;
-  }
+  });
   if (!Number.isFinite(lo)) return;
   const span = hi - lo || fallbackTick * 6;
   const pad = span * (Math.max(0, padPercent) / 100);
