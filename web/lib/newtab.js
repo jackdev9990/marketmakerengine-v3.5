@@ -75,30 +75,45 @@ function clearSteps() {
 
 function step1(handlers) {
   clearSteps();
+  /* Four TILES, centred on the empty stage.
+
+     The first pass stacked four skinny text buttons in the top-left corner, which read as a
+     debug menu on a blank page. A fresh tab is a decision not yet made, and the decision
+     deserves the middle of the room: each choice is a rounded tile carrying its icon, its name,
+     and one quiet line of what it is - the same tile grammar as the phone hub, because a grid of
+     large choices is the same problem there and here.
+
+     The two that are not built stay on the page, dimmed, saying so. A menu that hides them
+     pretends the product is smaller than the reference's; a tile that fakes them pretends it is
+     bigger. */
   const views = [
-    { label: 'CHART', live: true, go: () => step2(handlers) },
-    { label: 'WEB', live: true, go: () => stepWeb(handlers) },
-    { label: 'TPO Flow', live: false, why: 'not built yet' },
-    { label: 'DOM', live: false, why: 'needs the order-book panel, not built yet' },
+    { label: 'Chart', icon: 'candles', what: 'Footprint, candles, TPO', live: true, go: () => step2(handlers) },
+    { label: 'Web', icon: 'globe', what: 'The desk directory', live: true, go: () => stepWeb(handlers) },
+    { label: 'TPO Flow', icon: 'tpoCol', what: 'Not built yet', live: false },
+    { label: 'DOM', icon: 'dom', what: 'Needs the order-book panel', live: false },
   ];
+  const wrap = el('div', 'newtab-tiles');
   for (const v of views) {
-    const b = el('button', 'newtab-view' + (v.live ? '' : ' off'), v.label);
-    if (v.live) {
-      b.addEventListener('click', v.go);
-    } else {
-      b.title = v.why;
-      const note = el('span', 'newtab-why', v.why);
-      b.appendChild(note);
-    }
-    host.appendChild(b);
+    const b = el('button', 'newtab-view' + (v.live ? '' : ' off'));
+    b.type = 'button';
+    b.appendChild(lucide(v.icon, 20));
+    b.appendChild(el('span', 'newtab-name', v.label));
+    b.appendChild(el('span', 'newtab-why', v.what));
+    if (v.live) b.addEventListener('click', v.go);
+    else { b.disabled = true; b.title = v.what; }
+    wrap.appendChild(b);
   }
+  host.appendChild(wrap);
 }
 
 /* The Web directory. It replaces the page rather than opening a chart, because there is no
    instrument to choose: it is a list of other people's tools. */
 function stepWeb(handlers) {
   clearSteps();
-  const back = el('button', 'newtab-back', 'Back…');
+  const back = el('button', 'newtab-back');
+  back.type = 'button';
+  back.appendChild(lucide('chevronLeft', 14));
+  back.appendChild(el('span', null, 'Back'));
   back.addEventListener('click', () => step1(handlers));
   host.appendChild(back);
   renderWebLinks(host);
@@ -106,11 +121,21 @@ function stepWeb(handlers) {
 
 function step2(handlers) {
   clearSteps();
-  host.appendChild(el('div', 'newtab-hint', '^ Please select Instrument…'));
-  const pick = el('button', 'newtab-view', 'Instrument…');
+  /* The picker opens itself; this page is what shows behind it and after a cancel. One centred
+     tile to reopen it, one quiet line saying where you are, one way back. */
+  const wrap = el('div', 'newtab-tiles');
+  const pick = el('button', 'newtab-view');
+  pick.type = 'button';
+  pick.appendChild(lucide('search', 20));
+  pick.appendChild(el('span', 'newtab-name', 'Instrument'));
+  pick.appendChild(el('span', 'newtab-why', 'Choose what to chart'));
   pick.addEventListener('click', () => handlers.onInstrument());
-  host.appendChild(pick);
-  const back = el('button', 'newtab-back', 'Back…');
+  wrap.appendChild(pick);
+  host.appendChild(wrap);
+  const back = el('button', 'newtab-back');
+  back.type = 'button';
+  back.appendChild(lucide('chevronLeft', 14));
+  back.appendChild(el('span', null, 'Back'));
   back.addEventListener('click', () => step1(handlers));
   host.appendChild(back);
   // the picker is the point of this page; open it without demanding a second click

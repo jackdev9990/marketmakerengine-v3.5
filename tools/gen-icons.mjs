@@ -29,6 +29,9 @@ const MAP = {
   toEnd: 'arrow-right-to-line', calendar: 'calendar', undo: 'undo-2', redo: 'redo-2',
   sync: 'refresh-cw', magnet: 'magnet', camera: 'camera', play: 'play', pause: 'pause',
   skipBack: 'skip-back', skipForward: 'skip-forward', check: 'check', star: 'star',
+  /* new-tab tiles */
+  candles: 'chart-candlestick', globe: 'globe', tpoCol: 'bar-chart-horizontal',
+  dom: 'rows-3',
 };
 
 /* Attribute ORDER is not stable across the set - pause writes x/y/width/height while square writes

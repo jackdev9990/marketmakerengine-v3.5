@@ -166,9 +166,20 @@ body.panel .statusbar { display: none; }
   background: var(--bg);
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
   padding: 28px 32px;
+  overflow: auto;
+}
+/* The Web step is a directory, not a choice: it hangs from the top and uses the width it needs. */
+.newtab:has(.weblinks) { justify-content: flex-start; align-items: flex-start; }
+
+/* The choices live in the middle of the room, as a grid of equal tiles. */
+.newtab-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, 200px);
+  gap: 10px;
 }
 /* The view choices on a blank tab carry the button face, like every other standalone button. They
    are the entire point of this page - four choices on an empty surface - so leaving them as text
@@ -195,17 +206,27 @@ body.panel .statusbar { display: none; }
 }
 .newtab-close:hover { color: var(--ink); }
 
+/* A tile is the shared pressable face - body, rim, thickness, contact shadow all come from
+   style.css - wearing tile geometry: taller, rounder, contents stacked. The radius is the one
+   deliberate departure from the 26px-control value, because a 96px tile at a 4px radius reads
+   as a crate; geometry is NOT themed, so this is identical on every theme. */
 .newtab-view {
   display: flex;
-  align-items: center;
-  gap: 10px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
   font: inherit;
   font-size: 13px;
   color: var(--ink);
-  padding: 11px 18px;
-  min-width: 150px;
+  padding: 14px 16px 12px;
+  min-height: 96px;
+  border-radius: 12px;
   cursor: pointer;
+  text-align: left;
 }
+.newtab-view svg { margin-bottom: 5px; color: var(--ink-dim); }
+.newtab-view:hover svg { color: var(--ink); }
+.newtab-name { font-weight: 600; }
 /* A choice that does not exist yet is not pressable, so it does not get a face. */
 .newtab-view.off {
   color: var(--ink-faint);
@@ -214,11 +235,15 @@ body.panel .statusbar { display: none; }
   border: 1px dashed var(--line-2);
   box-shadow: none;
 }
+.newtab-view.off svg { color: var(--ink-faint); }
 .newtab-view.off:hover { background: transparent; border-color: var(--line-2); }
+.newtab-view.off:hover svg { color: var(--ink-faint); }
 .newtab-view.off:active { transform: none; box-shadow: none; }
-.newtab-why { font-size: var(--t-xs); color: var(--ink-faint); }
-.newtab-hint { color: var(--ink-dim); font-size: 13px; padding: 4px 14px 10px; }
+.newtab-why { font-size: var(--t-xs); color: var(--ink-faint); font-weight: 400; }
 .newtab-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font: inherit;
   font-size: var(--t-sm);
   color: var(--ink-faint);
@@ -226,7 +251,6 @@ body.panel .statusbar { display: none; }
   border: 0;
   padding: 8px 14px;
   cursor: pointer;
-  text-align: left;
 }
 .newtab-back:hover { color: var(--ink); }
 
@@ -401,10 +425,9 @@ body.panel .statusbar { display: none; }
   margin: 18px 0 6px;
   padding-bottom: 5px;
   border-bottom: 1px solid var(--line);
-  color: var(--ink-dim);
-  font-size: var(--t-sm);
-  letter-spacing: .06em;
-  text-transform: uppercase;
+  color: var(--ink);
+  font-size: var(--t-md);
+  font-weight: 600;
 }
 .wl-head:first-child { margin-top: 0; }
 .wl-head { grid-column: 1 / -1; }
@@ -424,6 +447,7 @@ body.panel .statusbar { display: none; }
    exactly enough to pick from a list of twenty. */
 .wl-what { flex: 1 1 auto; color: var(--ink-faint); font-size: var(--t-sm); }
 .wl-note {
+  grid-column: 1 / -1;
   margin-top: 20px;
   max-width: 560px;
   color: var(--ink-faint);

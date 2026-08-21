@@ -87,6 +87,20 @@
   border-radius: var(--r);
   transition: background 90ms linear, color 90ms linear;
 }
+/* A new-tab TILE is the one pressable that stays an object under flatness: their own grammar
+ * gives cards a body and a hairline, not a gradient. Fully transparent it is simply invisible. */
+:root[data-appearance='tv'] .newtab-view {
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+:root[data-appearance='tv'] .newtab-view:hover { background: var(--panel-3); }
+:root[data-appearance='tv'] .newtab-view.off,
+:root[data-appearance='tv'] .newtab-view.off:hover {
+  background: transparent;
+  border: 1px dashed var(--line-2);
+}
+
 /* And the press travel. Their controls change ground; they do not move. */
 :root[data-appearance='tv'] .ctl:active,
 :root[data-appearance='tv'] .tfq:active,
@@ -120,7 +134,7 @@
   background: transparent;
   color: var(--ink);
 }
-:root[data-appearance='tv'] .ctl:active { background: var(--panel-3); }
+
 
 /* The symbol button: their toolbar leads with the instrument in a plain strong face. */
 :root[data-appearance='tv'] .ctl.strong {
