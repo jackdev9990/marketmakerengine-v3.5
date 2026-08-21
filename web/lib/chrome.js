@@ -517,12 +517,22 @@ export function setFavouriteTools(ids) {
 
 const TOOL_GROUPS = [
   { id: 'gCursor', title: 'Cursor', tools: ['cursor'] },
-  { id: 'gLines', title: 'Trend lines', tools: ['trend', 'hray', 'hline', 'vline', 'linreg'] },
+  { id: 'gLines', title: 'Trend lines', tools: ['trend', 'hray', 'hline'] },
   { id: 'gFib', title: 'Fibonacci', tools: ['fib'] },
-  { id: 'gShapes', title: 'Brushes and shapes', tools: ['rect', 'brush', 'text'] },
-  { id: 'gProject', title: 'Projection', tools: ['position', 'frvp', 'avwap'] },
+  /* Sectioned flyouts, the reference's own taxonomy: uppercase section heads inside one menu.
+     A group with `sections` derives its flat tool list below. */
+  { id: 'gShapes', title: 'Brushes and shapes', sections: [
+    { title: 'Brushes', tools: ['brush', 'highlight'] },
+    { title: 'Arrows', tools: ['arrow'] },
+    { title: 'Shapes', tools: ['rect', 'text'] },
+  ] },
+  { id: 'gProject', title: 'Forecasting and volume', sections: [
+    { title: 'Forecasting', tools: ['position'] },
+    { title: 'Volume-based', tools: ['avwap', 'frvp'] },
+  ] },
   { id: 'gMeasure', title: 'Measure', tools: ['measure'] },
 ];
+for (const g of TOOL_GROUPS) if (g.sections) g.tools = g.sections.flatMap((sec) => sec.tools);
 
 const LAST_TOOL_KEY = 'orderflow.toolGroups.v1';
 const PIN_KEY = 'orderflow.railToolPins.v1';
@@ -566,8 +576,12 @@ function openToolFlyout(btn, group, api) {
   closeToolFlyout();
   const specs = api.tools();
   const fly = el('div', 'toolfly');
-  fly.appendChild(el('div', 'toolfly-head', group.title));
-  for (const tid of group.tools) {
+  /* A sectioned group speaks through its section heads alone, as the reference's flyout does;
+     a plain group keeps its single title. */
+  const sections = group.sections ?? [{ title: group.title, tools: group.tools }];
+  for (const sec of sections) {
+  fly.appendChild(el('div', 'toolfly-head', sec.title));
+  for (const tid of sec.tools) {
     const t = specs.find((x) => x.id === tid);
     if (!t) continue;
     const row = el('button', 'toolfly-row' + (api.activeTool() === t.id ? ' on' : ''));
@@ -593,6 +607,7 @@ function openToolFlyout(btn, group, api) {
       api.setTool(t.id);
     });
     fly.appendChild(row);
+  }
   }
   document.body.appendChild(fly);
   const r = btn.getBoundingClientRect();

@@ -46,20 +46,23 @@ const HISTORY_MAX = 60;
 
 /* The rail and the keymap, in the reference's order. `points` is how many clicks the tool needs;
  * 0 means it is a mode rather than a shape. */
+/* vline and linreg have no TOOLS entry any more - the owner cut them from the menu ("we don't
+   need vertical line... I don't know what linear regression is"). Their paint cases stay below:
+   an object someone drew last month must keep rendering even after its tool loses its door. */
 export const TOOLS = [
   { id: 'cursor', title: 'Cursor', key: 'Esc', points: 0, icon: 'cursor' },
   { id: 'trend', title: 'Line tool', key: 'L', points: 2, icon: 'trend' },
   { id: 'hray', title: 'Horizontal Ray', key: 'H', points: 1, icon: 'ray' },
   { id: 'hline', title: 'Draw Horizontal Line', key: 'Alt H', points: 1, icon: 'hline' },
-  { id: 'vline', title: 'Vertical Line', key: 'Alt V', points: 1, icon: 'vline' },
   { id: 'rect', title: 'Rectangle tool', key: 'R', points: 2, icon: 'rect' },
   { id: 'fib', title: 'Fibonacci tool', key: 'F', points: 2, icon: 'fib' },
-  { id: 'linreg', title: 'Linear regression tool', key: 'E', points: 2, icon: 'linreg' },
   { id: 'avwap', title: 'VWAP tool (anchored)', key: 'W', points: 1, icon: 'vwap' },
   { id: 'position', title: 'Position Long / Short', key: 'O', points: 2, icon: 'position' },
   { id: 'frvp', title: 'Fixed Range Volume Profile', key: 'Alt R', points: 2, icon: 'frvp' },
   { id: 'measure', title: 'Measure tool', key: 'M', points: 2, icon: 'measure' },
   { id: 'brush', title: 'Brush tool', key: 'B', points: -1, icon: 'brush' },
+  { id: 'highlight', title: 'Highlighter', key: 'Alt B', points: -1, icon: 'highlighter' },
+  { id: 'arrow', title: 'Arrow', key: 'A', points: 2, icon: 'arrowTool' },
   { id: 'text', title: 'Text tool', key: 'T', points: 1, icon: 'text' },
 ];
 
@@ -341,7 +344,7 @@ const snapPx = (v, lw) => Math.round(v) + ((Math.round(lw) % 2) ? 0.5 : 0);
 function commit(type, points) {
   /* The reference draws new lines at 2px - 1px at chart scale is a hairline, and the owner
      called it exactly that. The brush gets a full pen body. */
-  const d = { id: nextId(), type, points, width: type === 'brush' ? 3 : 2 };
+  const d = { id: nextId(), type, points, width: type === 'brush' ? 3 : type === 'highlight' ? 12 : 2 };
   if (type === 'text') d.label = 'note';
   if (type === 'position' && points.length === 2) {
     /* Seed the stop at half the reward, then let it be dragged. A sensible starting geometry that
@@ -386,7 +389,7 @@ export function pointerDown(x, y, g, e) {
 
   // freehand: the gesture IS the shape, so it starts here and grows on move
   if (sp.points === -1) {
-    state.draft = { type: 'brush', points: [anchor], freehand: true };
+    state.draft = { type: state.active, points: [anchor], freehand: true };
     return true;
   }
 
@@ -453,7 +456,7 @@ export function pointerMove(x, y, g) {
 
 export function pointerUp() {
   if (state.draft && state.draft.freehand) {
-    if (state.draft.points.length > 1) commit('brush', state.draft.points);
+    if (state.draft.points.length > 1) commit(state.draft.type, state.draft.points);
     state.draft = null;
     /* THE BRUSH STAYS ARMED. Every other tool draws ONE object and hands the pointer back, which
        is right for a level or a rectangle - you place it and you are done. A brush is not one
@@ -1226,6 +1229,26 @@ function paintOne(ctx, d, g, selected, hovered) {
       ctx.globalAlpha = d.locked ? 0.65 : 1;
       break;
     }
+    case 'arrow': {
+      /* A trend line that says which way it means. The head is drawn in screen space from the
+         segment's own angle, so it stays the same size at every zoom. */
+      const [a, b] = pts;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+      const ang = Math.atan2(b.y - a.y, b.x - a.x);
+      const HEAD = 9 + (d.width || 2) * 2;
+      ctx.beginPath();
+      ctx.moveTo(b.x, b.y);
+      ctx.lineTo(b.x - HEAD * Math.cos(ang - 0.45), b.y - HEAD * Math.sin(ang - 0.45));
+      ctx.lineTo(b.x - HEAD * Math.cos(ang + 0.45), b.y - HEAD * Math.sin(ang + 0.45));
+      ctx.closePath();
+      ctx.fillStyle = col;
+      ctx.fill();
+      break;
+    }
+    case 'highlight':
     case 'brush': {
       /* The reference draws a brush as a CURVE: segments join through midpoints with
          quadratics, so the thinned capture reads as one stroke of a pen rather than a chain of
@@ -1240,7 +1263,17 @@ function paintOne(ctx, d, g, selected, hovered) {
         }
         ctx.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y);
       }
-      ctx.stroke();
+      if (d.type === 'highlight') {
+        /* the marker pen: wide, translucent, round-ended - ink you can read through */
+        ctx.save();
+        ctx.globalAlpha *= 0.35;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        ctx.stroke();
+      }
       break;
     }
     case 'text': {
@@ -1257,7 +1290,7 @@ function paintOne(ctx, d, g, selected, hovered) {
   /* A brush stroke offers its ENDS. A handle on each of forty captured points renders the
      stroke as a chain of beads and buries the ink under its own grips - and there is nothing
      to grab mid-stroke anyway: freehand points move together, not one by one. */
-  const grips = d.type === 'brush' && pts.length > 2 ? [pts[0], pts[pts.length - 1]] : pts;
+  const grips = (d.type === 'brush' || d.type === 'highlight') && pts.length > 2 ? [pts[0], pts[pts.length - 1]] : pts;
   // a locked drawing shows no handles, because there is nothing to grab
   if (hovered && !selected && !d.locked) {
     ctx.globalAlpha = 0.55;
@@ -1323,7 +1356,7 @@ export function render(ctx, g) {
     if (pts && pts.length) {
       ctx.globalAlpha = 0.7;
       ctx.setLineDash([4, 3]);
-      paintOne(ctx, { type: state.draft.type, points: pts, width: state.draft.type === 'brush' ? 3 : 2 }, g, false);
+      paintOne(ctx, { type: state.draft.type, points: pts, width: state.draft.type === 'brush' ? 3 : state.draft.type === 'highlight' ? 12 : 2 }, g, false);
       ctx.setLineDash([]);
       ctx.globalAlpha = 1;
     }
