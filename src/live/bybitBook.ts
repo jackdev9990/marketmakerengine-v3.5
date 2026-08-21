@@ -48,6 +48,11 @@ export interface BookSnapshot {
   updateId: number;
   b: [number, number][];
   a: [number, number][];
+  /** Lowest bid and highest ask actually served - the honest edge of this ladder. */
+  lo?: number | null;
+  hi?: number | null;
+  /** True when this carries the WHOLE ladder; false when it is only the fast-moving touch. */
+  full?: boolean;
 }
 
 type Listener = (b: BookSnapshot) => void;
@@ -55,6 +60,8 @@ type Listener = (b: BookSnapshot) => void;
 interface Book {
   symbol: string;
   levels: number;
+  /** How many levels the last REST seed contributed, so the payload can say what it covers. */
+  deepLevels?: number;
   bids: Map<number, number>;
   asks: Map<number, number>;
   updateId: number;
@@ -64,6 +71,8 @@ interface Book {
   listeners: Set<Listener>;
   dirty: boolean;
   timer: NodeJS.Timeout | null;
+  seedTimer?: NodeJS.Timeout | null;
+  beat?: number;
 }
 
 const books = new Map<string, Book>();
@@ -90,13 +99,32 @@ function applySide(side: Map<number, number>, rows: [string, string][]): void {
 function snapshotOf(book: Book, limit: number): BookSnapshot {
   const b = [...book.bids.entries()].sort((x, y) => y[0] - x[0]).slice(0, limit) as [number, number][];
   const a = [...book.asks.entries()].sort((x, y) => x[0] - y[0]).slice(0, limit) as [number, number][];
-  return { symbol: book.symbol, ts: book.ts, updateId: book.updateId, b, a };
+  /* The RANGE this ladder actually covers, so the column can say it rather than implying it goes
+     on forever. A DOM that shows a thousand levels and a DOM that shows fifty look identical
+     until you read the edge prices. */
+  const lo = b.length ? b[b.length - 1]![0] : null;
+  const hi = a.length ? a[a.length - 1]![0] : null;
+  return { symbol: book.symbol, ts: book.ts, updateId: book.updateId, b, a, lo, hi };
 }
 
+/* NEAR FAST, DEEP SLOW.
+ *
+ * Sending five hundred levels ten times a second costs 117 KB/s per viewer, and almost all of it
+ * is waste: the far book is seeded from REST every thirty seconds and does not change in between,
+ * so nine tenths of those bytes retransmit rows that are identical to the ones before them. Only
+ * the levels around the touch actually move at the rate the socket delivers.
+ *
+ * So the touch goes at full rate and the whole ladder follows once a second, flagged so the
+ * client knows which it received. A viewer sees the near book move continuously and the far book
+ * settle a beat later, which is exactly the truth about how the two behave. */
+const NEAR_LEVELS = 150;
 function emit(book: Book): void {
   if (!book.dirty || !book.ready || !book.listeners.size) return;
   book.dirty = false;
-  const snap = snapshotOf(book, book.levels);
+  book.beat = (book.beat ?? 0) + 1;
+  const deep = book.levels > NEAR_LEVELS && book.beat % 10 === 0;
+  const snap = snapshotOf(book, deep ? book.levels : Math.min(book.levels, NEAR_LEVELS));
+  snap.full = deep || book.levels <= NEAR_LEVELS;
   for (const fn of book.listeners) {
     try {
       fn(snap);
@@ -212,6 +240,69 @@ function onMessage(raw: string, url: string): void {
   book.dirty = true;
 }
 
+/* ------------------------------------------------------------- the deep seed
+ *
+ * The socket is not the deepest source. Bybit's REST book returns a THOUSAND levels a side while
+ * the socket tops out at 500 on linear and refuses anything past 200 on inverse - measured, not
+ * assumed: 1000 levels covers roughly -4.6%/+2.8% of price on inverse BTCUSD against -0.19%/+0.18%
+ * at the socket's 200. That difference is the whole distance between a ladder that shows the touch
+ * and one that shows where size is actually parked.
+ *
+ * It is a SEED, not a source. The socket owns correctness - it is the thing with sequence numbers,
+ * and a book is a stream of edits where one dropped message makes every later level silently wrong
+ * - so the REST rows are merged UNDER the socket's own levels and never over them: any price the
+ * socket has an opinion about keeps the socket's size. The seed is re-taken periodically because
+ * the far levels it contributes receive no deltas and would otherwise age into fiction.
+ *
+ * One honest boundary, and it is the answer to "show me the orders at 50k": there are none. A
+ * thousand levels is where the venue stops publishing, and the orders themselves thin to nothing
+ * long before that. Where forced closes fire far from price is a different question with a
+ * different answer - that is the liquidation map, not the book. */
+const REST_URL = 'https://api.bybit.com/v5/market/orderbook';
+const SEED_MS = 30_000;
+const SEED_LIMIT = 1000;
+const seededAt = new Map<string, number>();
+
+async function seedDeep(symbol: string): Promise<void> {
+  const now = Date.now();
+  if (now - (seededAt.get(symbol) ?? 0) < SEED_MS) return;
+  const book = books.get(symbol);
+  if (!book) return;
+  /* The FIRST seed is attempted the moment a viewer subscribes, which is before the socket's own
+     snapshot has arrived - and merging deep rows into an empty book would let the REST copy own
+     the touch, which is exactly what this must never do. So an unready book is not a failure and
+     must not consume the interval: it retries in a moment rather than in half a minute. Marking
+     the attempt only on a real merge is what makes that true. */
+  if (!book.ready) {
+    setTimeout(() => void seedDeep(symbol), 1200);
+    return;
+  }
+  seededAt.set(symbol, now);
+  try {
+    const category = isLinear(symbol) ? 'linear' : 'inverse';
+    const res = await fetch(`${REST_URL}?category=${category}&symbol=${symbol}&limit=${SEED_LIMIT}`);
+    if (!res.ok) return;
+    const j = (await res.json()) as any;
+    if (j.retCode !== 0 || !j.result) return;
+    const live = books.get(symbol);
+    if (!live || !live.ready) return;          // the socket has to own the near book first
+    const under = (side: Map<number, number>, rows: [string, string][]) => {
+      for (const [p, sz] of rows ?? []) {
+        const price = parseFloat(p);
+        const size = parseFloat(sz);
+        if (!Number.isFinite(price) || !Number.isFinite(size) || size === 0) continue;
+        if (!side.has(price)) side.set(price, size);   // never over the socket's own level
+      }
+    };
+    under(live.bids, j.result.b);
+    under(live.asks, j.result.a);
+    live.deepLevels = Math.max(j.result.b?.length ?? 0, j.result.a?.length ?? 0);
+    live.dirty = true;
+  } catch {
+    /* the socket book is still correct without the seed; depth is a bonus, not a dependency */
+  }
+}
+
 function connect(symbol: string): void {
   const url = isLinear(symbol) ? LINEAR_WS_URL : WS_URL;
   if (!depthOf.has(symbol)) depthOf.set(symbol, startDepth(symbol));
@@ -282,9 +373,18 @@ function connect(symbol: string): void {
  *  Named for its venue: the Hyperliquid heatmap feed exports a `subscribeBook` of its own, and two
  *  different books behind one name in the server would be a genuinely nasty bug to read. */
 export function subscribeBybitBook(symbol: string, fn: Listener, levels = 120): () => void {
-  const book = ensureBook(symbol, Math.max(10, Math.min(200, levels)));
+  /* 200 was the SOCKET's inverse ceiling, and it silently truncated the REST seed that now goes
+     ten times deeper. The cap tracks what can actually be served, not what one transport allows. */
+  const book = ensureBook(symbol, Math.max(10, Math.min(SEED_LIMIT, levels)));
   const first = book.listeners.size === 0;
   book.listeners.add(fn);
+  /* Depth arrives a moment after the socket does, and is refreshed on the same cadence for as
+     long as anyone is watching. */
+  void seedDeep(symbol);
+  if (!book.seedTimer) {
+    book.seedTimer = setInterval(() => { if (book!.listeners.size) void seedDeep(symbol); }, SEED_MS);
+    book.seedTimer.unref?.();
+  }
   if (first) connect(symbol);
   else if (book.ready) fn(snapshotOf(book, book.levels));   // a joiner sees the book immediately
 

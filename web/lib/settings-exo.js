@@ -654,11 +654,19 @@ function cprGroups() {
         period: pick('Profile period', 'Live DOM', CPR_PERIODS,
           'Traded-volume periods come from the chart cells; Live DOM streams the book.'),
         domBarType: pick('DOM bar type', 'DOM Single', DOM_BAR_TYPES),
-        domOwnScale: bool('DOM uses its own price scale', true,
-          'On, the loaded depth fills the column height so the ladder is readable and visibly '
-          + 'moves; the top and bottom prices are printed in the column. Off, rows sit at the '
-          + 'the chart price, which keeps rows aligned with the candles and, on a wide view, '
-          + 'squeezes the whole book into a few pixels.'),
+        /* OFF by default: the column belongs to the chart's price axis.
+         *
+         * Own-scale makes the ladder readable at any zoom by giving the column its own vertical
+         * range - and that is exactly what makes it feel detached: it does not shrink when you
+         * zoom out, its rows do not line up with the candles beside them, and a level cannot be
+         * read against the price it would actually fill at. On the chart's own scale the book is
+         * WHERE IT IS: zoom out and it compresses toward the touch, because that is the truth
+         * about a book - the resting orders sit within a fraction of a per cent of price. */
+        domOwnScale: bool('DOM uses its own price scale', false,
+          'Off, rows sit at the chart price: the ladder lines up with the candles, shrinks as you '
+          + 'zoom out and grows as you zoom in, which is what a book overlay is for. On, the '
+          + 'loaded depth fills the column height instead - readable at any zoom, but detached '
+          + 'from the axis beside it, so it prints its own top and bottom price.'),
         domAccumulate: bool('Accumulate DOM', false,
           'On, each row shows the depth UP TO that price - the curve a taker eats through - rather ' +
           'than the size resting at that one level.'),
