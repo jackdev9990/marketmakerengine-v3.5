@@ -1851,6 +1851,7 @@ function navAction(id) {
     chrome();
   } else if (id === 'zoomIn') { zoom(S.vp, S.bars.length, 1 / 1.35, 1); }
   else if (id === 'zoomOut') { zoom(S.vp, S.bars.length, 1.35, 1); }
+  chrome(); // the latches just changed state, and a toggle that does not repaint reads as stuck
   draw();
 }
 

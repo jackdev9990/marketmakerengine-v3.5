@@ -91,6 +91,7 @@ const el = (tag, cls, text) => {
  */
 const ROOT_MENU = [
   { label: 'Reset chart view', action: 'resetScale', accel: 'Alt R' },
+  { label: 'Reload chart', action: 'reload', accel: 'Ctrl R' },
   { sep: true },
   { label: 'Copy price', action: 'copyPrice', dyn: 'copyPrice' },
   { sep: true },
