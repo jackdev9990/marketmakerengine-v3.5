@@ -83,6 +83,19 @@ await step('wallet inspector', async () => {
   await frame.locator('.win .btn.primary', { hasText: 'OK' }).click();
   await page.waitForTimeout(3000);
 });
+await step('liq map view', async () => {
+  await frame.locator('.tab-add').click();
+  await page.waitForTimeout(400);
+  await page.keyboard.press('Escape');
+  await frame.locator('.newtab-view', { hasText: 'Liq Map' }).click();
+  await page.waitForTimeout(3500);
+  const n = await frame.locator('.lv-canvas').count();
+  if (!n) throw new Error('map canvas missing');
+  await frame.locator('.newtab-back').click(); // back to tiles
+  await page.waitForTimeout(300);
+  const close = frame.locator('.newtab-close');
+  if (await close.count()) await close.click();
+});
 await step('workspaces', async () => {
   await frame.locator('#moreBtn').click();
   await page.waitForTimeout(300);
