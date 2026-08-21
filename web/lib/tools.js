@@ -70,6 +70,8 @@ export const TOOLS = [
   { id: 'amarkUp', title: 'Arrow mark up', points: 1, icon: 'arrowMarkUp' },
   { id: 'amarkDown', title: 'Arrow mark down', points: 1, icon: 'arrowMarkDown' },
   { id: 'prange', title: 'Price range', points: 2, icon: 'moveVert' },
+  { id: 'drange', title: 'Date range', points: 2, icon: 'calendar' },
+  { id: 'dprange', title: 'Date and price range', points: 2, icon: 'rect' },
 ];
 
 const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
@@ -403,6 +405,20 @@ export function hitTest(x, y, g) {
     } else if (d.type === 'prange') {
       const cxm = (pts[0].x + pts[1].x) / 2;
       if (dist2ToSegment(x, y, cxm, pts[0].y, cxm, pts[1].y) <= GRAB * GRAB) return { id: d.id, handle: -1 };
+    } else if (d.type === 'drange') {
+      const cym = (pts[0].y + pts[1].y) / 2;
+      if (dist2ToSegment(x, y, pts[0].x, cym, pts[1].x, cym) <= GRAB * GRAB) return { id: d.id, handle: -1 };
+    } else if (d.type === 'dprange') {
+      const x1 = Math.min(pts[0].x, pts[1].x);
+      const x2 = Math.max(pts[0].x, pts[1].x);
+      const y1 = Math.min(pts[0].y, pts[1].y);
+      const y2 = Math.max(pts[0].y, pts[1].y);
+      const nearX = x >= x1 - GRAB && x <= x2 + GRAB;
+      const nearY = y >= y1 - GRAB && y <= y2 + GRAB;
+      if ((nearY && (Math.abs(x - x1) <= GRAB || Math.abs(x - x2) <= GRAB))
+        || (nearX && (Math.abs(y - y1) <= GRAB || Math.abs(y - y2) <= GRAB))) {
+        return { id: d.id, handle: -1 };
+      }
     } else if (pts.length >= 2) {
       if (dist2ToSegment(x, y, pts[0].x, pts[0].y, pts[1].x, pts[1].y) <= GRAB * GRAB) {
         return { id: d.id, handle: -1 };
@@ -1495,6 +1511,58 @@ function paintOne(ctx, d, g, selected, hovered) {
       const pct = d.points[0].price ? (dp / d.points[0].price) * 100 : 0;
       const label = `${dp >= 0 ? '+' : ''}${dp.toFixed(1)}  (${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%)`;
       pill(ctx, cxm, (ya + yb) / 2, label, col, null, 'c');
+      break;
+    }
+    case 'drange': {
+      /* The horizontal sibling: a band between two moments, the span spelled out - bars and
+         wall time - at the middle. */
+      const xa = Math.min(pts[0].x, pts[1].x);
+      const xb = Math.max(pts[0].x, pts[1].x);
+      const cym = (pts[0].y + pts[1].y) / 2;
+      ctx.save();
+      ctx.globalAlpha *= 0.08;
+      ctx.fillStyle = col;
+      ctx.fillRect(xa, 0, Math.max(2, xb - xa), g.priceH);
+      ctx.restore();
+      ctx.beginPath();
+      ctx.moveTo(xa, cym);
+      ctx.lineTo(xb, cym);
+      ctx.stroke();
+      const ah = 5;
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.moveTo(xb, cym);
+      ctx.lineTo(xb - ah * 1.6, cym - ah);
+      ctx.lineTo(xb - ah * 1.6, cym + ah);
+      ctx.closePath();
+      ctx.fill();
+      const src = g.allBars || g.bars || [];
+      const nBars = src.length ? Math.abs(barIndexAt(src, d.points[1].t) - barIndexAt(src, d.points[0].t)) : 0;
+      const ms = Math.abs(d.points[1].t - d.points[0].t);
+      const hrs = Math.floor(ms / 3_600_000);
+      const mins = Math.round((ms % 3_600_000) / 60_000);
+      pill(ctx, (xa + xb) / 2, cym - 14, `${nBars} bars  ·  ${hrs ? hrs + 'h ' : ''}${mins}m`, col, null, 'c');
+      break;
+    }
+    case 'dprange': {
+      /* Both at once: the box, with the move and the time in one pill - the reference's
+         combined measurer. */
+      const xa = Math.min(pts[0].x, pts[1].x);
+      const xb = Math.max(pts[0].x, pts[1].x);
+      const ya = Math.min(pts[0].y, pts[1].y);
+      const yb = Math.max(pts[0].y, pts[1].y);
+      ctx.save();
+      ctx.globalAlpha *= 0.08;
+      ctx.fillStyle = col;
+      ctx.fillRect(xa, ya, Math.max(2, xb - xa), Math.max(2, yb - ya));
+      ctx.restore();
+      ctx.strokeRect(xa + 0.5, ya + 0.5, Math.max(2, xb - xa) - 1, Math.max(2, yb - ya) - 1);
+      const dp = d.points[1].price - d.points[0].price;
+      const pct = d.points[0].price ? (dp / d.points[0].price) * 100 : 0;
+      const src = g.allBars || g.bars || [];
+      const nBars = src.length ? Math.abs(barIndexAt(src, d.points[1].t) - barIndexAt(src, d.points[0].t)) : 0;
+      pill(ctx, (xa + xb) / 2, ya - 12,
+        `${dp >= 0 ? '+' : ''}${dp.toFixed(1)} (${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%)  ·  ${nBars} bars`, col, null, 'c');
       break;
     }
     case 'text': {

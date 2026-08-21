@@ -533,7 +533,7 @@ const TOOL_GROUPS = [
     { title: 'Forecasting', tools: ['position'] },
     { title: 'Volume-based', tools: ['avwap', 'frvp'] },
   ] },
-  { id: 'gMeasure', title: 'Measurers', tools: ['measure', 'prange'] },
+  { id: 'gMeasure', title: 'Measurers', tools: ['measure', 'prange', 'drange', 'dprange'] },
 ];
 for (const g of TOOL_GROUPS) if (g.sections) g.tools = g.sections.flatMap((sec) => sec.tools);
 
