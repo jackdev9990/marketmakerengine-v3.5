@@ -16,6 +16,9 @@ import { rollup, canRollup, applyCvd } from '../aggregate/rollup.js';
 import { buildBars, suggestParam, type BarType } from '../aggregate/bartypes.js';
 import { subscribe, subscribeTape, liveStatus } from '../live/bybitLive.js';
 import { startRecorder, foldTodaySync } from '../live/recorder.js';
+import { journalDir } from '../live/tapeJournal.js';
+import { parseTapeCsv } from '../ingest/importTape.js';
+import { FootprintAccumulator } from '../aggregate/accumulator.js';
 import { subscribeBybitBook, bybitBookStatus } from '../live/bybitBook.js';
 import { subscribeRekt, rektRecent, rektHistory, rektStatus, recordRekt } from '../live/bybitLiq.js';
 import { backfillRange, VENUES } from '../backfill/run.js';
@@ -217,6 +220,11 @@ const MIME: Record<string, string> = {
   '.woff2': 'font/woff2',
   '.woff': 'font/woff',
 };
+
+/* Seconds bars are folded from journal CSVs on request; the fold is pure in the file's content,
+ * so it is cached per (symbol, day, timeframe, tick, mtime). Today's entry naturally invalidates
+ * itself every journal flush; the bound keeps a browsing session from pinning old days. */
+const secondsFoldCache = new Map<string, FootprintBar[]>();
 
 const server = createServer((req, res) => {
   const url = new URL(req.url ?? '/', `http://localhost:${PORT}`);
@@ -445,7 +453,10 @@ const server = createServer((req, res) => {
       const symbol = url.searchParams.get('symbol') ?? 'BTCUSD';
       const venue = url.searchParams.get('venue') ?? 'bybit';
       const tick = Number(url.searchParams.get('tick') ?? 10);
-      const tfMs = Number(url.searchParams.get('tf') ?? 15) * 60_000;
+      /* Rounded: a seconds timeframe arrives as a fractional minute (1s = 0.01666...), and
+         0.01666 * 60000 is 999.99-something. A room keyed on a non-integer tfMs would never be
+         shared and would bucket trades on a boundary no clock has. */
+      const tfMs = Math.max(1000, Math.round(Number(url.searchParams.get('tf') ?? 15) * 60_000));
       if (venue !== 'bybit') {
         return json(400, { error: `live feed is only wired for bybit, not ${venue}` });
       }
@@ -624,7 +635,7 @@ const server = createServer((req, res) => {
          minutes and useless. 1m is the finest stored, and the overshoot that implies is reported
          back rather than hidden. */
       const tfMs = barType === 'time'
-        ? Number(url.searchParams.get('tf') ?? 15) * 60_000
+        ? Math.max(1000, Math.round(Number(url.searchParams.get('tf') ?? 15) * 60_000))
         : 60_000;
       const to = url.searchParams.get('to') ?? '';
       const from = url.searchParams.get('from') ?? to;
@@ -635,6 +646,80 @@ const server = createServer((req, res) => {
         try { foldTodaySync('bybit', symbol); } catch { /* the scheduled import will catch up */ }
       }
       if (!to) return json(400, { error: 'from/to required as YYYY-MM-DD' });
+
+      /* SECONDS timeframes fold straight from the raw-trade journal. The warehouse's finest
+         grid is 1m and a second bar cannot be rolled DOWN from it; the journal holds real
+         per-trade days for a rolling window (today always, recent days per retention), which is
+         also what the reference keeps for its own tick charts. Days outside the journal are
+         simply not served - the client already names data boundaries - and the response is
+         clamped to the newest MAX_SECONDS_BARS so one request cannot ship a whole day of 1s
+         bars. Folds are cached per file mtime: today's journal is parsed once per flush, not
+         once per pan. */
+      if (barType === 'time' && tfMs < 60_000) {
+        const v = venue ?? 'bybit';
+        if (v !== 'bybit') return json(400, { error: 'seconds bars need the trade journal, which is bybit only' });
+        const secTf = Math.max(1000, Math.round(tfMs / 1000) * 1000);
+        const MAX_SECONDS_BARS = 7200;
+        let secBars: FootprintBar[] = [];
+        const servedDays: string[] = [];
+        for (const day of datesBetween(from, to)) {
+          const file = join(journalDir(v, symbol), `${day}.csv`);
+          let stat;
+          try {
+            stat = statSync(file);
+          } catch {
+            continue;
+          }
+          const ck = `${v}|${symbol}|${day}|${secTf}|${tick}|${stat.mtimeMs}`;
+          let dayBars = secondsFoldCache.get(ck);
+          if (!dayBars) {
+            const trades = parseTapeCsv(file, v, symbol).get(day) ?? [];
+            const acc = new FootprintAccumulator(tick, secTf);
+            for (const t of trades) acc.add(t);
+            dayBars = acc.finish(0).bars;
+            secondsFoldCache.set(ck, dayBars);
+            if (secondsFoldCache.size > 12) {
+              secondsFoldCache.delete(secondsFoldCache.keys().next().value!);
+            }
+          }
+          if (dayBars.length) {
+            // clones: applyCvd writes cvdClose, and the cache must not carry one request's sums
+            for (const b of dayBars) secBars.push({ ...b });
+            servedDays.push(day);
+          }
+        }
+        secBars.sort((a, b) => a.timeStart - b.timeStart);
+        const clippedTail = secBars.length > MAX_SECONDS_BARS;
+        if (clippedTail) secBars = secBars.slice(secBars.length - MAX_SECONDS_BARS);
+        let cvdSeed = 0;
+        let cvdAnchor: 'archive' | 'window' = 'window';
+        if (servedDays.length) {
+          const seed = cvdSeedBefore(join('data', 'bars', v, symbol), servedDays[0]!);
+          if (seed !== null) {
+            cvdSeed = seed;
+            cvdAnchor = 'archive';
+          }
+        }
+        applyCvd(secBars, cvdSeed);
+        /* the finest stored grid still names the tick ladder; the journal itself is tickless */
+        let finestJ = tick;
+        for (const d of scanDatasets()) {
+          if (d.symbol === symbol && d.venue === v && d.tick < finestJ) finestJ = d.tick;
+        }
+        return json(200, {
+          cvdAnchor, symbol, venue: v, tick,
+          tfMinutes: secTf / 60_000,
+          source: { tick, tfMinutes: secTf / 60_000, finest: finestJ, barType, barParam: 0, journal: true },
+          window: {
+            from, to,
+            servedFrom: servedDays[0] ?? from,
+            servedTo: servedDays[servedDays.length - 1] ?? to,
+            clamped: clippedTail || (servedDays[0] ?? from) !== from,
+            newestArchived: servedDays[servedDays.length - 1] ?? null,
+          },
+          bars: secBars,
+        });
+      }
 
       const all = scanDatasets().filter((d) => d.symbol === symbol && (!venue || d.venue === venue));
       const usable = all.filter((d) =>

@@ -22,7 +22,10 @@ import { join } from 'node:path';
 import type { Trade } from '../types.js';
 
 const JOURNAL_ROOT = join('data', 'journal');
-const RETENTION_DAYS = 4;
+/* Thirty days, up from four: the journal stopped being only a healing buffer for the 1m
+ * warehouse the day seconds timeframes started folding from it - it is now the seconds archive,
+ * and its depth is exactly how far back a seconds chart can go. ~10-25MB per symbol-day. */
+const RETENTION_DAYS = 30;
 const FLUSH_MS = 2000;
 const SEEN_MAX = 60_000;
 

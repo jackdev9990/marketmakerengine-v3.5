@@ -53,6 +53,12 @@ export const TEXT_MODES = ['None', 'Volume', 'Delta', 'Bid-Ask', 'Imbalance'];
    and the week. Every one rolls up from the 1-minute base grid. Month is not here because a month
    is not a fixed duration and the roll-up is a fixed bucket. */
 export const TIMEFRAMES = [
+  /* Seconds fold server-side from the raw-trade journal, so they reach only as far back as the
+     recording. The fractional minutes are rounded to whole milliseconds at every consumer. */
+  { label: '1s', minutes: 1 / 60 },
+  { label: '5s', minutes: 5 / 60 },
+  { label: '15s', minutes: 15 / 60 },
+  { label: '30s', minutes: 30 / 60 },
   { label: '1m', minutes: 1 },
   { label: '2m', minutes: 2 },
   { label: '3m', minutes: 3 },

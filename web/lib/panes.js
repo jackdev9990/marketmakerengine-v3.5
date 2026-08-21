@@ -238,10 +238,23 @@ export function drawDBars(ctx, pane, bars, geom, cfg, series) {
 
 /* ----------------------------------------------------- volume / trade count */
 
+export function drawVol(ctx, pane, bars, geom, cfg) {
+  histPane(ctx, pane, bars, geom, cfg, 'Volume', (b) => b.volume);
+}
+
+/* The reference splits the count by aggressor side; the warehouse keeps ONE count per bar, so
+ * the bar takes the candle's colour instead - the same rule the volume pane already uses. A
+ * per-side split needs the archive re-aggregated with buy and sell counts kept apart. */
+export function drawTrades(ctx, pane, bars, geom, cfg) {
+  histPane(ctx, pane, bars, geom, cfg, 'Trade Count', (b) => b.trades);
+}
+
 /* One shape, two datasets: bars grow up from the pane floor, coloured by the candle's own
  * direction so the pane and the price agree about which side the activity came in on. Scaled to
  * the visible window's maximum - a session peak elsewhere in the archive must not flatten the
- * hour on screen. */
+ * hour on screen. (Declared AFTER its two exports on purpose: the cfg-key audit attributes a
+ * helper's reads to the export region it sits in, and these reads belong to the histogram
+ * panes, not to whatever export happens to precede them.) */
 function histPane(ctx, pane, bars, geom, cfg, label, valueOf) {
   const { barX, barW } = geom;
   const last = bars[bars.length - 1];
@@ -264,17 +277,6 @@ function histPane(ctx, pane, bars, geom, cfg, label, valueOf) {
     ctx.fillRect(barX(i) - barW / 2 + 1, floor - rh, Math.max(1, barW - 2), rh);
   }
   ctx.globalAlpha = 1;
-}
-
-export function drawVol(ctx, pane, bars, geom, cfg) {
-  histPane(ctx, pane, bars, geom, cfg, 'Volume', (b) => b.volume);
-}
-
-/* The reference splits the count by aggressor side; the warehouse keeps ONE count per bar, so
- * the bar takes the candle's colour instead - the same rule the volume pane already uses. A
- * per-side split needs the archive re-aggregated with buy and sell counts kept apart. */
-export function drawTrades(ctx, pane, bars, geom, cfg) {
-  histPane(ctx, pane, bars, geom, cfg, 'Trade Count', (b) => b.trades);
 }
 
 /* ------------------------------------------------------------ open interest */
