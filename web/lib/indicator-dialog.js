@@ -125,6 +125,8 @@ export const INDICATORS = {
         'vwap.show',
         { row: ['colors.vwap', 'vwap.lineWidth'], label: 'VWAP Color, Line width' },
         'vwap.anchor',
+        'vwap.showAxisLabel',
+        'vwap.extendRight',
         'vwap.showNaked',
         'vwap.fillBands',
       ] },

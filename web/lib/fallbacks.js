@@ -92,6 +92,7 @@ export function vwap(bars, opts = {}) {
   let pv = 0;
   let vol = 0;
   let pv2 = 0;
+  let last = null;
 
   for (const b of bars) {
     const k = bucket(b.timeStart);
@@ -102,6 +103,7 @@ export function vwap(bars, opts = {}) {
       vol = 0;
       pv2 = 0;
       reset = true;
+      last = null;
     }
     for (const c of b.cells) {
       const p = c.price + tick / 2;
@@ -111,13 +113,20 @@ export function vwap(bars, opts = {}) {
       vol += v;
     }
     if (vol <= 0) {
-      out.push(null);
+      /* A BAR THAT TRADED NOTHING DOES NOT BREAK THE LINE.
+       *
+       * This pushed null, and null lifts the renderer's pen - so every quiet bar punched a hole
+       * in the VWAP and the line arrived in pieces. That is not what a zero-volume bar means: a
+       * volume-weighted average with no new volume is unchanged, so the honest value is the one
+       * it already had. Only a bucket that has not traded AT ALL yet has no value to show, and
+       * that is the one case still left blank. */
+      out.push(last ? { ...last, reset } : null);
       continue;
     }
     const mean = pv / vol;
     const variance = Math.max(0, pv2 / vol - mean * mean);
     const sd = Math.sqrt(variance);
-    out.push({
+    last = {
       /* Marks the first bar of a new anchor bucket, so the renderer can LIFT THE PEN. Drawn as
          one polyline, yesterday's close-of-VWAP connected to today's open with a steep joining
          stroke - which reads as one all-time line and is exactly the "it only shows today's"
@@ -127,7 +136,8 @@ export function vwap(bars, opts = {}) {
       upper1: mean + m1 * sd, lower1: mean - m1 * sd,
       upper2: mean + m2 * sd, lower2: mean - m2 * sd,
       upper3: mean + m3 * sd, lower3: mean - m3 * sd,
-    });
+    };
+    out.push(last);
   }
   return out;
 }

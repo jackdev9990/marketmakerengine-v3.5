@@ -485,6 +485,12 @@ export function defaults() {
       fields: {
         show: bool('Show VWAP', false),
         anchor: pick('Anchor', 'UTC+00', VWAP_ANCHORS),
+        showAxisLabel: bool('Show VWAP price label', true,
+          'A tag on the price axis carrying the current VWAP, in the same grammar as the last '
+          + 'price tag - a level you trade against should be readable without hovering it.'),
+        extendRight: bool('Extend VWAP to the right edge', true,
+          'A dashed ray from the newest bar to the edge, so the level stays visible in the space '
+          + 'ahead of price.'),
         lineWidth: num('Line width', 2, 1, 10, 1),
         showNaked: bool('Show naked VWAP', false),
         stDev1: bool('StDev 1', false),

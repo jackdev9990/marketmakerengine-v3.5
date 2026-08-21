@@ -1509,6 +1509,16 @@ function drawPaneChrome(list, plotW) {
 const legendItems = [];
 let legendHits = [];
 
+/* What the legend calls each anchor. 'UTC+00' is the field's stored value and it is the wrong
+   word for a row that has to be read at a glance: the thing on screen is the DAY's volume-weighted
+   average, and that is what a trader calls it. The settings field keeps the reference's own
+   vocabulary; only the label is translated. */
+const VWAP_PERIOD_NAME = {
+  'UTC+00': 'Day', Session: 'Day', 'Chart day': 'Day',
+  'Chart Week': 'Week', 'Chart Month': 'Month',
+  'Visible Range': 'Visible', 'Full data': 'All',
+};
+
 function legendHeadLines() {
   /* The chart's own identity and its numbers, as the FIRST rows of the legend.
    *
@@ -2048,7 +2058,7 @@ function draw() {
   /* The fourth column is the quick menu this row's right-click opens - the same table the rail
      used to host. A row without one falls through to its full settings window. */
   const legendRows = [
-    ['vwap.show', `VWAP ${cfg('vwap.anchor')}`, 'avwap'],
+    ['vwap.show', `VWAP ${VWAP_PERIOD_NAME[cfg('vwap.anchor')] || cfg('vwap.anchor')}`, 'avwap'],
     ['vwap.vwap2Show', `VWAP 2 ${cfg('vwap.vwap2Mode')}`, 'avwap'],
     ['vwap.vwap3Show', `VWAP 3 ${cfg('vwap.vwap3Mode')}`, 'avwap'],
     /* MA only: RSI and MACD are PANES with headers and gears of their own, and a second entry
@@ -2778,6 +2788,40 @@ function draw() {
         showNaked: cfg('vwap.showNaked'), dash: cfg('vwap.dash'), bandOpacity: cfg('vwap.bandOpacity'),
         stDev1: cfg('vwap.stDev1'), stDev2: cfg('vwap.stDev2'), stDev3: cfg('vwap.stDev3'),
       });
+
+      /* THE VWAP'S OWN PRICE TAG, in the last price tag's grammar.
+       *
+       * A level you trade against has to be readable without hovering it - the last price gets a
+       * tag on the axis and a line reaching the edge, and the session VWAP is the other number on
+       * a footprint chart people size positions off. It carries the level's colour on the tag's
+       * BORDER with white figures, which is how every other level tag here is drawn; only the
+       * last price is a solid fill, because there is only one of those. */
+      const vwapCol = cfg('colors.vwap') || PALETTE.vwap;
+      let lastVwap = null;
+      for (let i = series.length - 1; i >= 0; i--) {
+        if (series[i] && Number.isFinite(series[i].vwap)) { lastVwap = series[i].vwap; break; }
+      }
+      if (lastVwap != null) {
+        const vy = yOf(lastVwap);
+        if (vy >= 0 && vy <= L.price.h) {
+          if (cfg('vwap.extendRight') && bars.length) {
+            ctx.save();
+            ctx.strokeStyle = vwapCol;
+            ctx.globalAlpha = 0.7;
+            ctx.setLineDash([4, 4]);
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            const ry = Math.round(vy) + 0.5;
+            ctx.moveTo(barX(bars.length - 1), ry);
+            ctx.lineTo(barsW, ry);
+            ctx.stroke();
+            ctx.restore();
+          }
+          if (cfg('vwap.showAxisLabel')) {
+            axisTag(ctx, plotW, vy, full(lastVwap, S.priceDp ?? 1), PALETTE.panel2, '#ffffff', vwapCol);
+          }
+        }
+      }
     } catch (e) { overlayError('VWAP', e); }
   }
 
