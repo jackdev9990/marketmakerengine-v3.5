@@ -107,12 +107,15 @@ export function importTrades(venue: string, symbol: string, byDay: Map<string, T
       for (const t of trades) acc.add(t);
       const { bars } = acc.finish(prior ? prior[1].cvdClose : 0);
 
-      /* The merge: keep whichever version of each bar saw more trades. */
+      /* The merge: the tape is AUTHORITATIVE for every bar it produced; what is already held
+         survives only where the tape has nothing (bars from before the recording began, kept
+         alive by room persistence). It used to keep whichever version saw more trades, which
+         sounded safe and meant a corrupted day could never heal: room-persisted bars carrying
+         seed-overlap duplicates were "fuller" than the deduped journal rebuild, so the fat
+         version won every import. Fuller is not truer - the journal is the deduped record,
+         and a bar built from it beats any accumulation that merely saw more prints. */
       const held = readDayFile(key, date);
-      for (const b of bars) {
-        const prev = held.get(b.timeStart);
-        if (!prev || (b.trades ?? 0) >= (prev.trades ?? 0)) held.set(b.timeStart, b);
-      }
+      for (const b of bars) held.set(b.timeStart, b);
       const ordered = [...held.values()].sort((a, b) => a.timeStart - b.timeStart);
       writeDayBars(key, date, ordered);
       results.push({
