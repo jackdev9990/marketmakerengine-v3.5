@@ -325,3 +325,39 @@ export async function fetchCandles(coin: string, interval: string, lookbackMs: n
     .map((r) => ({ t: Number(r.t), o: Number(r.o), h: Number(r.h), l: Number(r.l), c: Number(r.c) }))
     .filter((r) => Number.isFinite(r.t) && Number.isFinite(r.c));
 }
+
+export interface OpenOrder {
+  coin: string;
+  side: 'buy' | 'sell';
+  px: number;
+  sz: number;
+  origSz: number;
+  kind: string;        // the venue's own order-type label
+  reduceOnly: boolean;
+  trigger: string;     // trigger condition text, when the order has one
+  time: number;
+}
+
+/** The wallet inspector's third room: what the account is TRYING to do next. */
+export async function fetchOpenOrders(address: string): Promise<OpenOrder[] | null> {
+  const res = await hlFetch(INFO_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ type: 'frontendOpenOrders', user: address }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!res) return null;
+  const rows = (await res.json()) as Array<Record<string, unknown>>;
+  if (!Array.isArray(rows)) return null;
+  return rows.map((r) => ({
+    coin: String(r.coin ?? ''),
+    side: r.side === 'B' ? 'buy' as const : 'sell' as const,
+    px: Number(r.limitPx),
+    sz: Number(r.sz),
+    origSz: Number(r.origSz),
+    kind: String(r.orderType ?? ''),
+    reduceOnly: r.reduceOnly === true,
+    trigger: r.triggerCondition && r.triggerCondition !== 'N/A' ? String(r.triggerCondition) : '',
+    time: Number(r.timestamp) || 0,
+  })).sort((a, b) => b.time - a.time);
+}

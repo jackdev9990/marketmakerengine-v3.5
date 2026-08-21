@@ -25,7 +25,7 @@ import { backfillRange, VENUES } from '../backfill/run.js';
 import { bigTradesForDay, CACHE_FLOOR_USD } from './bigtrades.js';
 import { handleFeedback } from './feedback.js';
 import { startLiqmap, liqmapCoins, liqmapFor, liqmapStatus } from '../liqmap/worker.js';
-import { fetchAccount, fetchFills, type AccountView, fetchCandles } from '../liqmap/hl.js';
+import { fetchAccount, fetchFills, type AccountView, fetchCandles, fetchOpenOrders } from '../liqmap/hl.js';
 
 /* wallet-inspector reads, cached briefly per address */
 const hlAccountCache = new Map<string, { at: number; view: AccountView }>();
@@ -249,6 +249,7 @@ const secondsFoldCache = new Map<string, FootprintBar[]>();
 
 /* /api/hl/candles: one short-lived snapshot per coin+interval serves every open map. */
 const candleCache = new Map<string, { at: number; rows: unknown[] }>();
+const ordersCache = new Map<string, { at: number; rows: unknown[] }>();
 
 /* What the liquidation flow watches when nobody names a set.
  *
@@ -359,6 +360,22 @@ const server = createServer((req, res) => {
 
     /* Support tickets from the in-app "Send feedback" window. Handled in its own module; it is the
        one route that takes a body. */
+    /* The inspector's third tab: resting intent. Same shape as the fills route - address in,
+     * short cache out - because a wallet window on refresh cadence must not be a request
+     * amplifier against the venue. */
+    if (url.pathname === '/api/hl/orders') {
+      const address = (url.searchParams.get('address') ?? '').toLowerCase();
+      if (!/^0x[0-9a-f]{40}$/.test(address)) return json(400, { error: 'address required' });
+      const hit = ordersCache.get(address);
+      if (hit && Date.now() - hit.at < 12_000) return json(200, hit.rows);
+      return void fetchOpenOrders(address).then((rows) => {
+        if (!rows) return json(502, { error: 'hyperliquid did not answer' });
+        ordersCache.set(address, { at: Date.now(), rows });
+        if (ordersCache.size > 300) ordersCache.delete(ordersCache.keys().next().value as string);
+        json(200, rows.slice(0, 200));
+      }).catch((e) => json(502, { error: String(e) }));
+    }
+
     if (url.pathname === '/api/feedback') {
       return void handleFeedback(req, res).catch((e) => json(500, { error: (e as Error).message }));
     }

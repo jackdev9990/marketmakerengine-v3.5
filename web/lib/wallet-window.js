@@ -17,7 +17,7 @@ const WIN_ID = 'wallet';
 const REFRESH_MS = 15_000;
 
 let timer = 0;
-let view = 'positions'; // 'positions' | 'fills' - survives refreshes while the window lives
+let view = 'positions'; // 'positions' | 'orders' | 'fills' - survives refreshes while the window lives
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -82,9 +82,10 @@ export function openWallet(address) {
     stat('Open notional', usd(acct.totalNtlPos));
     body.appendChild(stats);
 
-    /* Two rooms, the reference's own address tabs: what is OPEN, and what just HAPPENED. */
+    /* Three rooms, the reference's own address tabs: what is OPEN, what the account is
+       TRYING to do next, and what just HAPPENED. */
     const tabs = el('div', 'wt-tabs');
-    for (const [id, label] of [['positions', 'Positions'], ['fills', 'Recent fills']]) {
+    for (const [id, label] of [['positions', 'Positions'], ['orders', 'Open orders'], ['fills', 'Recent fills']]) {
       const b = el('button', 'wt-tab' + (view === id ? ' on' : ''), label);
       b.addEventListener('click', () => {
         view = id;
@@ -96,6 +97,10 @@ export function openWallet(address) {
 
     if (view === 'fills') {
       paintFills(acct);
+      return;
+    }
+    if (view === 'orders') {
+      paintOrders();
       return;
     }
 
@@ -130,6 +135,44 @@ export function openWallet(address) {
     body.appendChild(el('div', 'wt-note',
       'Live from Hyperliquid, main perps and builder DEXs together. A dash under Liq. price '
       + 'means the position is fully margined - no liquidation level exists.'));
+  };
+
+  const paintOrders = async () => {
+    const table = el('div', 'wt-table');
+    table.appendChild(el('div', 'muted pad', 'Loading orders…'));
+    body.appendChild(table);
+    body.appendChild(el('div', 'wt-note',
+      'Resting orders, newest first. Trigger orders show their condition; RO is reduce-only.'));
+    try {
+      const r = await fetch(`/api/hl/orders?address=${addr}`);
+      const orders = await r.json();
+      if (orders.error) throw new Error(orders.error);
+      table.innerHTML = '';
+      const headRow = el('div', 'wt-row wt-cols');
+      for (const h of ['Time', 'Coin', 'Side', 'Type', 'Size', 'Price']) {
+        headRow.appendChild(el('span', null, h));
+      }
+      table.appendChild(headRow);
+      if (!orders.length) table.appendChild(el('div', 'muted pad', 'No resting orders.'));
+      for (const o of orders) {
+        const row = el('div', 'wt-row');
+        const t = new Date(o.time);
+        row.appendChild(el('span', null, o.time
+          ? `${String(t.getUTCHours()).padStart(2, '0')}:${String(t.getUTCMinutes()).padStart(2, '0')} ${String(t.getUTCDate()).padStart(2, '0')}.${String(t.getUTCMonth() + 1).padStart(2, '0')}`
+          : '—'));
+        row.appendChild(el('span', 'wt-coin', o.coin));
+        row.appendChild(el('span', o.side === 'buy' ? 'up' : 'down', o.side));
+        row.appendChild(el('span', null, `${o.kind}${o.reduceOnly ? ' · RO' : ''}${o.trigger ? ' · ' + o.trigger : ''}`));
+        const size = el('span', null, String(o.sz));
+        if (o.origSz && o.origSz !== o.sz) size.title = `of ${o.origSz} originally`;
+        row.appendChild(size);
+        row.appendChild(el('span', null, px(o.px)));
+        table.appendChild(row);
+      }
+    } catch (e) {
+      table.innerHTML = '';
+      table.appendChild(el('div', 'lm-empty', `Could not load orders - ${e.message}`));
+    }
   };
 
   const paintFills = async (acct) => {
