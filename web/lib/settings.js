@@ -213,11 +213,16 @@ export function defaults() {
     va: {
       title: 'VA / POC / Imbalance',
       fields: {
-        showVa: bool('Show value area', false),
+        /* ON, as the owner's install runs it: the value area IS how a footprint states where the
+           business happened, and the ends of the candle outside it dim rather than colour. */
+        showVa: bool('Show value area', true),
         vaPerc: num('VA %', 68, 1, 100, 1),
         vaLines: bool('Show VA lines', false),
-        outsideVaOpacity: num('Outside VA opacity', 100, 1, 100, 1),
-        showPoc: bool('Show POC', false),
+        /* 60, not 100: at 100 the control is on and does nothing, and the whole point of the
+           value area on a ladder is that the ends visibly recede. */
+        outsideVaOpacity: num('Outside VA opacity', 60, 1, 100, 1),
+        /* ON: the POC row's rectangle is the one landmark every footprint reader looks for. */
+        showPoc: bool('Show POC', true),
         pocFill: bool('POC fill', false),
         pocBorder: bool('POC border', true),
         pocBorderWidth: num('POC border width', 1, 1, 5, 1),

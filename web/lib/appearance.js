@@ -203,7 +203,7 @@ const CHART_SETTINGS = {
     'va.pocFill': false,
     'va.pocBorder': true,
     'va.pocBorderFullSpan': true,
-    'va.outsideVaOpacity': 80,
+    'va.outsideVaOpacity': 60,
     /* THE WASH, the reference's own documented model: "the lower the volume, the more the cluster
        colour tends towards a white". Low is a near-white - pale cells on the dark ground are what
        make the ladder read as printed paper rather than tinted shadow - and the ramp runs toward
@@ -222,7 +222,7 @@ const CHART_SETTINGS = {
     'va.pocFill': false,
     'va.pocBorder': true,
     'va.pocBorderFullSpan': true,
-    'va.outsideVaOpacity': 80,
+    'va.outsideVaOpacity': 60,
     /* Same rule as Win32 learned the hard way: the palest cell has to be VISIBLE on the ground it
        sits on, or a quiet bar paints nothing and the data looks missing. */
     'cluster.colorLow': '#e6eaf1',
@@ -239,7 +239,7 @@ const CHART_SETTINGS = {
     'va.pocFill': false,
     'va.pocBorder': true,
     'va.pocBorderFullSpan': true,
-    'va.outsideVaOpacity': 80,
+    'va.outsideVaOpacity': 60,
     /* The cluster ramp, stated. Win32's table paints a cream-to-amber ramp with black-on-cream
        text; a theme that says nothing about those keys leaves them as whatever the LAST theme set,
        which is how the Dark preset kept cream cells on a #1f1f1f ground - a light theme's clusters
@@ -269,7 +269,7 @@ const CHART_SETTINGS = {
     'va.pocFill': true,
     'va.pocBorder': false,
     'va.pocBorderFullSpan': false,
-    'va.outsideVaOpacity': 100,
+    'va.outsideVaOpacity': 75,
     'cluster.fadeToOpacity': false,
   },
 
@@ -278,7 +278,7 @@ const CHART_SETTINGS = {
     'va.pocFill': false,
     'va.pocBorder': true,
     'va.pocBorderFullSpan': true,
-    'va.outsideVaOpacity': 100,
+    'va.outsideVaOpacity': 75,
     'cluster.colorLow': '#e8e8e8',
     'cluster.colorHighPos': '#22c55e',
     'cluster.colorHighNeg': '#ef4444',

@@ -460,6 +460,29 @@ try {
   }
 } catch { /* private mode: the default simply stays */ }
 
+/* One-shot migration: the POC rectangle and the value area go ON, and the ends actually dim.
+ * Both shipped off, so every install renders a footprint with no POC box and no dimmed ends -
+ * the two landmarks the owner's install (and every reference tool) leads with. Installs still
+ * holding BOTH off move together; either one hand-enabled means a choice was made and stands.
+ * The POC style also moves fill->border wherever the old shipped fill pair is still stored. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.vaPoc')) {
+    if (v(S.settings, 'va.showPoc') === false && v(S.settings, 'va.showVa') === false) {
+      setV(S.settings, 'va.showPoc', true);
+      setV(S.settings, 'va.showVa', true);
+    }
+    const dim = v(S.settings, 'va.outsideVaOpacity');
+    if (dim === 100 || dim === 80) setV(S.settings, 'va.outsideVaOpacity', 60);
+    if (v(S.settings, 'va.pocFill') === true && v(S.settings, 'va.pocBorder') === false) {
+      setV(S.settings, 'va.pocFill', false);
+      setV(S.settings, 'va.pocBorder', true);
+      setV(S.settings, 'va.pocBorderFullSpan', true);
+    }
+    localStorage.setItem('orderflow.migrated.vaPoc', '1');
+    saveSettings(S.settings);
+  }
+} catch { /* private mode: the default simply stays */ }
+
 /* One-shot migration: the tPOC ray shipped at width 4, which painted a red band across the chart
  * and was read as a bug by the first person who turned TPO on. Anyone still holding that old
  * default moves to the new one exactly once; a hand-picked width stays. */
