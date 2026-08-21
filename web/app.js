@@ -3520,10 +3520,7 @@ function draw() {
 
   /* First completed frame: reveal the canvas. It is held at opacity 0 until here so the boot
      sequence reads as one arrival instead of bars popping in and then the auto-fit jumping. */
-  if (!bootPainted) {
-    bootPainted = true;
-    document.body.classList.add('chart-ready');
-  }
+  bootDone();
 
   if (cfg('grid.showMemoryUsage') && performance.memory) {
     ctx.fillStyle = PALETTE.inkFaint;
@@ -3537,6 +3534,21 @@ function draw() {
 
 /* One reveal per page life: see the chart-ready block in the render loop. */
 let bootPainted = false;
+
+/* THE BOOT SCREEN MUST LIFT EVEN WHEN NO CHART IS COMING.
+ *
+ * It was tied to the first completed FRAME, which is the right signal for a chart and no signal
+ * at all for a tab that has none: a fresh tab, or a view that lives in one - the liquidation
+ * flow, the map. Reloading straight onto one of those left the skeleton standing over a page
+ * that had actually finished, and because the skeleton draws the chrome at its real size it
+ * looked like a chart that never arrived rather than an overlay that never left.
+ *
+ * The signal is not "a frame painted", it is "this tab has decided what it is". */
+function bootDone() {
+  if (bootPainted) return;
+  bootPainted = true;
+  document.body.classList.add('chart-ready');
+}
 
 /* The boot counter. Ten times a second, from the moment the module runs to the first completed
  * frame, and then it stops - a timer left running behind a hidden overlay is a wakeup every
@@ -5515,6 +5527,9 @@ let pendingNewTabView = null;
 let pendingLiqmapCoin = null;
 
 function openNewTabPage() {
+  /* This tab has decided what it is - there is no chart coming, so the boot screen's job is
+     done. Without this a reload landing on a view tab kept the skeleton over a finished page. */
+  bootDone();
   /* An explicit door wins; otherwise the tab's own saved view - the reload path. */
   const initial = pendingNewTabView ?? activeTab().view;
   pendingNewTabView = null;
