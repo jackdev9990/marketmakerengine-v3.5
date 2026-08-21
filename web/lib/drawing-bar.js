@@ -10,6 +10,7 @@
  */
 
 import * as Tools from './tools.js';
+import { askText } from './ask.js';
 import { lucide } from './icons.js';
 
 const SWATCHES = [
@@ -141,9 +142,17 @@ function build(id) {
       const tick = el('span', 'tick');
       if (it.checked) tick.appendChild(lucide('check', 11));
       row.append(tick, el('span', null, it.label));
-      row.addEventListener('click', () => {
-        Tools.apply(id, it.action);
+      row.addEventListener('click', async () => {
         closePop();
+        /* Text needs words, and words need the ask dialog - the one action here that is not a
+           toggle. Everything else goes straight through the engine. */
+        if (it.action === 'textEdit') {
+          const t = await askText('Line text', 'Shown on the line - clear it to remove', Tools.labelOf(id));
+          if (t !== null) Tools.setLabel(id, t);
+          onChange();
+          return;
+        }
+        Tools.apply(id, it.action);
         onChange();
       });
       list.appendChild(row);

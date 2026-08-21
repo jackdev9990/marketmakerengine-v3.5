@@ -109,6 +109,27 @@ export function loadFor(symbol) {
   }
 }
 
+/* The words a line carries: centred on the line's own middle, above it by default, on it with
+   a knockout so the stroke does not strike the text through, or below - the owner's spec for
+   his R.VAH-style levels. Screen-space, constant size at every zoom. */
+function lineLabel(ctx, d, cx, cy, col) {
+  if (!d.label) return;
+  const pos = d.labelPos || 'above';
+  ctx.save();
+  ctx.font = `600 11px ${PALETTE.ui}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = pos === 'below' ? 'top' : pos === 'on' ? 'middle' : 'bottom';
+  const y = pos === 'above' ? cy - 5 : pos === 'below' ? cy + 6 : cy;
+  if (pos === 'on') {
+    const w = ctx.measureText(d.label).width;
+    ctx.fillStyle = PALETTE.bg;
+    ctx.fillRect(cx - w / 2 - 5, cy - 8, w + 10, 16);
+  }
+  ctx.fillStyle = col;
+  ctx.fillText(d.label, cx, y);
+  ctx.restore();
+}
+
 function persist() {
   if (!state.symbol) return;
   try {
@@ -519,6 +540,18 @@ export function setProp(id, k, v) {
   return true;
 }
 
+/** The text a line carries, and the door that sets it. Empty clears. */
+export const labelOf = (id) => find(id)?.label ?? '';
+export function setLabel(id, text) {
+  const d = find(id);
+  if (!d) return false;
+  mark();
+  if (text) d.label = text;
+  else delete d.label;
+  persist();
+  return true;
+}
+
 export function menuFor(id) {
   const d = find(id);
   if (!d) return null;
@@ -531,6 +564,15 @@ export function menuFor(id) {
     { label: 'Clone', action: 'clone' },
     { label: 'Delete', action: 'delete', tone: 'danger' },
     { sep: true },
+    ...(['hline', 'hray', 'trend', 'arrow'].includes(d.type) ? [
+      { label: d.label ? 'Edit text…' : 'Add text…', action: 'textEdit' },
+      ...(d.label ? [
+        { label: 'Text above', action: 'textAbove', checked: (d.labelPos || 'above') === 'above' },
+        { label: 'Text on line', action: 'textOn', checked: d.labelPos === 'on' },
+        { label: 'Text below', action: 'textBelow', checked: d.labelPos === 'below' },
+      ] : []),
+      { sep: true },
+    ] : []),
     ...(twoPoint || d.type === 'hray' ? [
       { label: 'Extend Left', action: 'extendLeft', checked: !!d.extendLeft },
       { label: 'Extend Right', action: 'extendRight', checked: !!d.extendRight },
@@ -549,6 +591,9 @@ export function apply(id, action) {
   if (!d) return false;
   mark();
   switch (action) {
+    case 'textAbove': d.labelPos = 'above'; break;
+    case 'textOn': d.labelPos = 'on'; break;
+    case 'textBelow': d.labelPos = 'below'; break;
     case 'lock': d.locked = !d.locked; break;
     case 'hide': d.hidden = !d.hidden; break;
     case 'extendLeft': d.extendLeft = !d.extendLeft; break;
@@ -812,6 +857,7 @@ function paintOne(ctx, d, g, selected, hovered) {
       ctx.lineTo(W, y);
       ctx.stroke();
       pill(ctx, W - 2, y, d.points[0].price.toFixed(1), col, null, 'r');
+      lineLabel(ctx, d, (x0 + W) / 2, y, col);
       break;
     }
     case 'vline': {
@@ -1237,6 +1283,7 @@ function paintOne(ctx, d, g, selected, hovered) {
       ctx.moveTo(a.x, a.y);
       ctx.lineTo(b.x, b.y);
       ctx.stroke();
+      lineLabel(ctx, d, (a.x + b.x) / 2, (a.y + b.y) / 2, col);
       const ang = Math.atan2(b.y - a.y, b.x - a.x);
       const HEAD = 9 + (d.width || 2) * 2;
       ctx.beginPath();
