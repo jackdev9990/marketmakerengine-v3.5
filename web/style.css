@@ -1831,13 +1831,17 @@ body.panel { position: relative; }
    anywhere in the slot lights the square and reveals the strip; only the pointer's own half
    takes the stronger state. */
 .slot:hover button.tool { background: var(--sel); }
-.rail .slot button.tool {
+/* :root in front: the TV appearance's `:root[data-appearance] .rail button` margin rule ties
+   on specificity and lives in a later sheet, so a plain selector loses the tie. */
+:root .rail .slot button.tool {
   flex: 0 0 30px;
   width: 30px;
   height: 30px;
+  margin: 0;
   padding: 0;
   border-radius: 6px;
 }
+:root .rail .slot button.tool-side { margin: 0; padding: 0; }
 .tool-side {
   flex: 0 0 9px;
   height: 30px;
