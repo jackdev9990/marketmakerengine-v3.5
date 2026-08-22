@@ -27,6 +27,7 @@ import { subscribeDepth, depthStatus } from '../live/depthHeat.js';
 import { backfillRange, VENUES } from '../backfill/run.js';
 import { bigTradesForDay, CACHE_FLOOR_USD } from './bigtrades.js';
 import { handleFeedback } from './feedback.js';
+import { tickers } from './tickers.js';
 import { startLiqmap, liqmapCoins, liqmapFor, liqmapStatus } from '../liqmap/worker.js';
 import { fetchAccount, fetchFills, type AccountView, fetchCandles, fetchOpenOrders, fetchTwaps } from '../liqmap/hl.js';
 
@@ -402,6 +403,27 @@ const server = createServer((req, res) => {
 
     /* The full discovered catalogue, with a flag for what is already on disk. The picker shows
        everything; anything without local data can be fetched on demand below. */
+    /* TICKERS: last price and the day's move, for every symbol at once.
+     *
+     * The watchlist needs a price for twenty instruments and refreshing them one at a time is
+     * twenty requests for numbers the venue publishes in one. Bybit's tickers endpoint returns a
+     * whole category, so a watchlist of any length costs the same three calls, cached for a few
+     * seconds and shared by every panel - a four-cell layout with a watchlist in each must not be
+     * four times the upstream traffic.
+     *
+     * Cached rather than streamed on purpose. A watchlist is read at a glance and a value that
+     * changes every 100ms is harder to read, not easier; the tape and the book are where live
+     * belongs. */
+    if (url.pathname === '/api/tickers') {
+      return void (async () => {
+        try {
+          json(200, { fetchedAt: new Date().toISOString(), ...(await tickers()) });
+        } catch (e) {
+          json(500, { error: (e as Error).message });
+        }
+      })();
+    }
+
     if (url.pathname === '/api/catalogue') {
       return void (async () => {
         try {

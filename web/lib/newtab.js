@@ -15,6 +15,8 @@ import { renderWebLinks } from './weblinks.js';
 import { renderFlows, closeFlows } from './flows-view.js';
 import { renderWalletView, closeWalletView } from './wallet-view.js';
 import { renderLiqmap, closeLiqmapView } from './liqmap-view.js';
+import { renderBookView, closeBookView } from './book-view.js';
+import { renderWatchlist, closeWatchlist } from './watchlist-view.js';
 import { lucide } from './icons.js';
 
 const el = (tag, cls, text) => {
@@ -66,6 +68,8 @@ export function showNewTab(handlers, initial) {
   if (initial && initial.startsWith('wallet:')) stepWallet(handlers, initial.slice(7));
   else if (initial === 'liqmap') stepLiqmap(handlers);
   else if (initial === 'flows') stepFlows(handlers);
+  else if (initial === 'book') stepBook(handlers);
+  else if (initial === 'watchlist') stepWatchlist(handlers);
   else step1(handlers);
   document.body.appendChild(host);
 }
@@ -77,6 +81,8 @@ export function hideNewTab() {
      close both, or a tab that became a chart keeps working for a view nobody can see. */
   closeFlows();
   closeLiqmapView();
+  closeBookView();
+  closeWatchlist();
   if (host) {
     host.remove();
     host = null;
@@ -97,25 +103,82 @@ function step1(handlers) {
      "not a box" - where each row is a view. The centred tile grid read as a landing page;
      this reads as a chart waiting to be told what it is. */
   const menu = el('div', 'newtab-menu');
-  const views = [
-    { label: 'Chart', icon: 'candles', live: true, go: () => step2(handlers) },
-    { label: 'Liq Map', icon: 'vwap', live: true, go: () => stepLiqmap(handlers) },
-    { label: 'Flows', icon: 'zap', live: true, go: () => stepFlows(handlers) },
-    { label: 'Web', icon: 'globe', live: true, go: () => stepWeb(handlers) },
-    { label: 'TPO Flow', icon: 'tpoCol', live: false, why: 'not built yet' },
-    { label: 'DOM', icon: 'dom', live: false, why: 'needs the order-book panel' },
+
+  /* GROUPED, because the list stopped being four rows.
+   *
+   * A flat column of a dozen views is a column you read from the top every time; three or four
+   * named groups is one you learn the shape of and then jump into. The grammar is unchanged and
+   * deliberately so - it is still quiet rows in the corner, not a centred tile grid, because the
+   * page is a panel waiting to be told what it is rather than a landing page.
+   *
+   * The groups are by QUESTION, not by data source. "What is the market doing", "what is resting
+   * and what got hit", "what am I holding" - which is how someone decides what to put in a cell,
+   * and it is also the order they would build a layout in. */
+  const groups = [
+    ['Chart', [
+      { label: 'Chart', icon: 'candles', live: true, go: () => step2(handlers) },
+      { label: 'TPO Flow', icon: 'tpoCol', live: false, why: 'not built yet' },
+    ]],
+    ['Order flow', [
+      { label: 'Order book', icon: 'dom', live: true, go: () => stepBook(handlers) },
+      { label: 'Liq Map', icon: 'vwap', live: true, go: () => stepLiqmap(handlers) },
+      { label: 'Liquidations', icon: 'zap', live: true, go: () => stepFlows(handlers) },
+    ]],
+    ['Watch', [
+      { label: 'Watchlist', icon: 'star', live: true, go: () => stepWatchlist(handlers) },
+      { label: 'Wallet', icon: 'search', live: true, go: () => stepWallet(handlers, '') },
+      { label: 'Web', icon: 'globe', live: true, go: () => stepWeb(handlers) },
+    ]],
   ];
-  for (const v of views) {
-    const row = el('button', 'newtab-mrow' + (v.live ? '' : ' off'));
-    row.type = 'button';
-    row.appendChild(lucide(v.icon, 16));
-    row.appendChild(el('span', 'newtab-mlabel', v.label));
-    if (!v.live) row.appendChild(el('span', 'newtab-mwhy', v.why));
-    if (v.live) row.addEventListener('click', v.go);
-    else row.disabled = true;
-    menu.appendChild(row);
+
+  for (const [title, views] of groups) {
+    menu.appendChild(el('div', 'newtab-mgroup', title));
+    for (const v of views) {
+      const row = el('button', 'newtab-mrow' + (v.live ? '' : ' off'));
+      row.type = 'button';
+      row.appendChild(lucide(v.icon, 16));
+      row.appendChild(el('span', 'newtab-mlabel', v.label));
+      if (!v.live) row.appendChild(el('span', 'newtab-mwhy', v.why));
+      if (v.live) row.addEventListener('click', v.go);
+      else row.disabled = true;
+      menu.appendChild(row);
+    }
   }
   host.appendChild(menu);
+}
+
+/* The order book, given the whole cell. It needs an instrument the way the chart does, and it
+   asks for one the same way - but picking here must NOT turn the tab into a chart, which is what
+   the chart's own picker landing does. */
+function stepBook(handlers) {
+  clearSteps();
+  if (handlers.onView) handlers.onView('Order book');
+  if (!handlers.bookApi || !handlers.onInstrumentForView || !handlers.bookApi().symbol()) {
+    const hint = el('div', 'newtab-hint', 'Please select an instrument…');
+    host.appendChild(hint);
+    const back = el('button', 'newtab-back');
+    back.type = 'button';
+    back.appendChild(lucide('chevronLeft', 14));
+    back.appendChild(el('span', null, 'Back'));
+    back.addEventListener('click', () => step1(handlers));
+    host.appendChild(back);
+    handlers.onInstrumentForView('book', {
+      onPicked: () => { if (newTabVisible()) stepBook(handlers); },
+      onCancel: () => { if (newTabVisible()) step1(handlers); },
+    });
+    return;
+  }
+  renderBookView(host, { onBack: () => step1(handlers), api: handlers.bookApi() });
+}
+
+function stepWatchlist(handlers) {
+  clearSteps();
+  if (handlers.onView) handlers.onView('Watchlist');
+  renderWatchlist(host, {
+    onBack: () => step1(handlers),
+    onOpen: (row) => handlers.onOpenInstrument && handlers.onOpenInstrument(row),
+    onAdd: (cb) => handlers.onPickInstrument && handlers.onPickInstrument(cb),
+  });
 }
 
 /* The wallet tracker is a PAGE in the build this is ported from, not a floating window - a

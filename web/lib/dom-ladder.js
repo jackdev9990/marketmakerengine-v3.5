@@ -218,7 +218,14 @@ export function createLadder(host, api) {
     /* The tape has a floor as well as a share, because below about 150px it has to start
        dropping columns and the first one to go is the clock - which is most of what a tape is
        for. The floor yields on a genuinely narrow panel rather than eating the ladder. */
-    const tapeW = showTape ? Math.round(clamp(W * st.split, Math.min(152, W * 0.45), W * 0.6)) : 0;
+    /* The tape has a floor AND a ceiling. A floor because below about 150px it starts dropping
+       columns, and the first to go is the clock, which is most of what a tape is for. A ceiling
+       because a share of the width is the wrong rule once the panel is the whole cell: a third of
+       1500px is five hundred pixels of three narrow columns and a lot of nothing, next to a
+       ladder that could have used it. Both yield to a genuinely narrow panel. */
+    const tapeW = showTape
+      ? Math.round(clamp(W * st.split, Math.min(152, W * 0.45), Math.min(360, W * 0.6)))
+      : 0;
     const ladderW = W - tapeW;
     st.layout = { W, H, ladderW, tapeW };
 
