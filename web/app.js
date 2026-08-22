@@ -1924,13 +1924,31 @@ const legendHitAt = (x, y) => legendHits.find((h) => x >= h.x && x <= h.x + h.w 
 
 /* The reference's own tooltip wording, with OUR keys in the badge. The wheel-mode button's title
  * is dynamic - it states what the wheel WILL do right now, which is the whole reason to hover it. */
+/* THE NAVIGATION CLUSTER.
+ *
+ * Two things were wrong with it and they are different kinds of wrong.
+ *
+ * The icons did not say what the buttons did. A bare plus and a bare minus are the glyphs a tab
+ * strip uses for "add" and "remove", not for zoom; the wheel-mode cycle wore a CROSSHAIR, which
+ * in a charting tool means the crosshair; and "reset" wore a maximise box, which everywhere else
+ * means full screen. These are magnifiers, a mouse and a focus reticle now - the icons the rest
+ * of the industry uses for exactly these actions, because a navigation control someone has to
+ * learn is a navigation control they will not press.
+ *
+ * And two of the four things a chart's navigation is FOR were missing: there was no way to scroll
+ * left or right without dragging. Those are the first two buttons in every other tool's cluster.
+ *
+ * Titles are full sentences rather than labels, because these live in a tooltip and there is room
+ * to say what will happen. */
 const NAV = [
-  { id: 'reset', key: 'Z', title: 'Reset Chart Scale' },
-  { id: 'auto', key: 'X', title: 'Auto price scale' },
-  { id: 'lock', key: 'C', title: 'Lock last candle to the right' },
+  { id: 'scrollLeft', title: 'Scroll back in time' },
+  { id: 'scrollRight', title: 'Scroll forward in time' },
+  { id: 'zoomOut', key: '-', title: 'Zoom out - more bars, narrower' },
+  { id: 'zoomIn', key: '+', title: 'Zoom in - fewer bars, wider' },
+  { id: 'auto', key: 'X', title: 'Auto price scale - keep every bar in view' },
+  { id: 'lock', key: 'C', title: 'Lock the last candle to the right edge' },
   { id: 'mode', key: 'V', title: 'Mouse wheel mode' },
-  { id: 'zoomOut', key: '-', title: 'Zoom out' },
-  { id: 'zoomIn', key: '+', title: 'Zoom in' },
+  { id: 'reset', key: 'Z', title: 'Reset the view - default zoom, auto scale, back to the live edge' },
 ];
 const WHEEL_MODES = ['Zoom both axis', 'Zoom time axis', 'Pan chart left-right'];
 const wheelModeTitle = () => {
@@ -1949,7 +1967,7 @@ const wheelModeTitle = () => {
  * them redundant and one inert, is most of what made that column read as clutter over the chart.
  *
  * Reset, auto-scale and lock-to-last stay: there is no gesture for any of them. */
-const TOUCH_NAV = new Set(['reset', 'auto', 'lock']);
+const TOUCH_NAV = new Set(['reset', 'auto', 'lock', 'scrollLeft', 'scrollRight']);
 
 /** The strip, plus the replay controls when a replay is running. */
 const navItems = () => {
@@ -1973,12 +1991,18 @@ function navActive(id) {
  * arrows; two icon sets in one window is what makes a toolbar look assembled rather than
  * designed. */
 const NAV_ICON = {
-  reset: 'maximize',
-  auto: 'moveVert',
+  scrollLeft: 'scrollLeft',
+  scrollRight: 'scrollRight',
+  zoomOut: 'zoomOutIcon',
+  zoomIn: 'zoomIn',
+  auto: 'fitHeight',
   lock: 'toEnd',
-  mode: 'cross',
-  zoomOut: 'minus',
-  zoomIn: 'plus',
+  mode: 'mouse',
+  reset: 'resetView',
+  /* The replay transport owns its own bar now, but these ids can still reach the strip through
+     navItems, and a missing entry falls back to a crosshair - which is how a set of buttons ends
+     up all wearing the same glyph. */
+  rBack: 'undo', rPlay: 'play', rStep: 'redo', rSpeed: 'clock', rExit: 'x',
 };
 
 
@@ -2048,7 +2072,32 @@ function navAction(id) {
   if (id === 'rBack') return api.action('replayBack');
   if (id === 'rSpeed') return api.action('replaySpeed');
   if (id === 'rExit') return api.action('replayExit');
-  if (id === 'reset') { S.autofit = true; S.vp.manualScale = false; loadBars(); return; }
+  /* RESET IS A VIEW OPERATION, and it used to refetch the data.
+   *
+   * Pressing a button called "reset chart scale" made the chart blank, fade and reload from the
+   * archive - a network round trip, a loading state and a second of dead chart to undo a zoom
+   * that lives entirely in four numbers on the client. Reloading the DATA is its own action and
+   * it already has its own door, in the right-click menu. This one now does what it says and
+   * does it in a frame. */
+  if (id === 'reset') {
+    resetZoom(S.vp);
+    S.vp.manualScale = false;
+    S.autofit = true;
+    setRight(null, 'nav-reset');
+    chrome();
+    draw();
+    return;
+  }
+  /* A fifth of the visible window per press: enough to feel like travel, small enough that the
+     bar under the cursor is still findable afterwards. */
+  if (id === 'scrollLeft' || id === 'scrollRight') {
+    const bars = Replay.visible(S.bars);
+    const stepBars = Math.max(1, Math.round(S.vp.count * 0.2));
+    pan(S.vp, bars.length, id === 'scrollLeft' ? -stepBars : stepBars);
+    chrome();
+    draw();
+    return;
+  }
   /* Both latches are TOGGLES. 'lock' could only latch - pressing it again re-latched, so once
      on it could never be turned off, and from history it "took me to the right side" with no
      way back: the two halves of the report. Unlatching pins the right edge exactly where it
@@ -3045,6 +3094,16 @@ function draw() {
         showNaked: cfg('vwap.showNaked'), dash: cfg('vwap.dash'), lineCap: cfg('vwap.lineCap'),
         bandOpacity: cfg('vwap.bandOpacity'),
         stDev1: cfg('vwap.stDev1'), stDev2: cfg('vwap.stDev2'), stDev3: cfg('vwap.stDev3'),
+        /* The reference's own window, control for control - every one of these is read by
+           drawVwap, which the cfgkeys gate enforces in both directions. */
+        showLine: cfg('vwap.showLine'), color: cfg('vwap.color'),
+        customDash: cfg('vwap.customDash'), customDashGap: cfg('vwap.customDashGap'),
+        nakedWidth: cfg('vwap.nakedWidth'),
+        stDev1Fill: cfg('vwap.stDev1Fill'), stDev2Fill: cfg('vwap.stDev2Fill'),
+        stDev3Fill: cfg('vwap.stDev3Fill'),
+        stDevUpColor: cfg('vwap.stDevUpColor'), stDevDownColor: cfg('vwap.stDevDownColor'),
+        stDevWidth: cfg('vwap.stDevWidth'),
+        stDevDashCustom: cfg('vwap.stDevDashCustom'), stDevDashGap: cfg('vwap.stDevDashGap'),
       });
 
       /* THE VWAP'S OWN PRICE TAG, in the last price tag's grammar.
@@ -4204,17 +4263,16 @@ function renderNavStrip() {
   const host = $('navStrip');
   if (!host) return;
   if (!cfg('chart.showToolsToolbar')) { host.innerHTML = ''; return; }
-  const ICON = {
-    reset: 'maximize', auto: 'moveVert', lock: 'toEnd', mode: 'cross',
-    zoomOut: 'minus', zoomIn: 'plus',
-    rBack: 'undo', rPlay: 'trend', rStep: 'redo', rSpeed: 'clock', rExit: 'x',
-  };
+  /* ONE icon table, not two. There was a second copy of this map inline here, and it SHADOWED
+     the module-level one - so editing the named table changed nothing and the buttons kept the
+     glyphs this copy gave them. Exactly the failure the duplicate-key check exists to catch,
+     committed in a place it could not see. The replay glyphs join the same table. */
   host.innerHTML = '';
   for (const n of navItems()) {
     const b = document.createElement('button');
     b.className = 'navbtn' + (navActive(n.id) ? ' on' : '');
     b.type = 'button';
-    b.appendChild(lucide(ICON[n.id] || 'cross', 12));
+    b.appendChild(lucide(NAV_ICON[n.id] || 'cross', 13));
     attachTip(b, n.id === 'mode' ? wheelModeTitle() : n.title.replace(/\s*\([^)]*\)$/, ''), n.key || '');
     b.addEventListener('click', () => navAction(n.id));
     host.appendChild(b);
@@ -5967,7 +6025,13 @@ const api = {
       setV(S.settings, 'tpo.show', cfg('tpo.show'));
       saveSettings(S.settings);
       api.apply();
-    } else if (name === 'resetScale') { S.autofit = true; S.vp.manualScale = false; loadBars(); }
+    } else if (name === 'resetScale') {
+      /* Same fix as the navigation cluster's own reset, and the same reason: 'Reset chart view'
+         is a VIEW operation. It refetched the archive, which is a network round trip and a
+         second of blank chart to undo four numbers. Reloading the data is the next entry in
+         this very menu. */
+      navAction('reset');
+    }
     else if (name === 'reload') {
       /* A reload that leaves the old chart on screen looks like nothing happened. Clear it, show
          the loading state, then fetch - the blank moment IS the feedback. */

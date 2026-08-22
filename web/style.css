@@ -740,7 +740,15 @@ button.sb:hover .sb-chev { border-color: var(--ink); }
 .tab:hover .tab-x,
 .tab.on .tab-x { opacity: 1; }
 .tab-x:hover { color: var(--sell-hi); }
-.tab-add { color: var(--ink-faint); padding: 0 12px; font-size: var(--t-md); }
+.tab-add {
+  color: var(--ink-faint);
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 110ms linear;
+}
+.tab-add:hover { color: var(--ink); }
 
 /* ---------------------------------------------------------------- toolbar */
 
