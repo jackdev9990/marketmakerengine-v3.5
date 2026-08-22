@@ -29,6 +29,7 @@ const MIN_COL_W = 2;  // minimum column width in px so the grid is always visibl
 /* Stream state only. User-facing settings come from g.liq each frame. */
 const state = {
   coin: '',
+  symbol: '',
   on: false,
   q: '',
   step: 10,
@@ -46,8 +47,9 @@ function coinFromSymbol(sym) {
 function sync(symbol, liveDay, liq) {
   const coin = coinFromSymbol(symbol);
   const wantOn = liq.show && liveDay;
-  const want = `coin=${coin}&step=${liq.step}&range=${liq.rangePct}&on=${wantOn}`;
-  if (coin === state.coin && state.on === wantOn && state.q === want) return;
+  const want = `sym=${symbol}&step=${liq.step}&range=${liq.rangePct}&on=${wantOn}`;
+  if (state.symbol === symbol && state.on === wantOn && state.q === want) return;
+  state.symbol = symbol;
   state.coin = coin;
   state.on = wantOn;
   state.q = want;
@@ -59,7 +61,12 @@ function sync(symbol, liveDay, liq) {
 
 function startStream() {
   stopStream();
+  /* Bybit, not Hyperliquid. HL's public L2 is twenty levels a side at a bucketing chosen for you,
+     which is a picture of nothing at heatmap resolution; Bybit publishes the ladder the DOM
+     already reads. `coin` still travels so the server can fall back for a venue we have no book
+     for. */
   const q = new URLSearchParams({
+    venue: 'bybit', symbol: state.symbol || 'BTCUSD',
     coin: state.coin, step: String(state.step), range: String(state.rangePct),
   });
   state.src = new EventSource('/api/liquidity?' + q);
@@ -100,17 +107,49 @@ function ringMax(ring) {
   return m || 1;
 }
 
+/* THE SCALE IS A HIGH QUANTILE, AND IT IS NOT LOGARITHMIC.
+ *
+ * A log ramp against the maximum makes everything bright: ordinary depth of ten against a peak of
+ * thirty-five lands at log(11)/log(36) = 0.67, two thirds up a thermal gradient, so the map came
+ * out as two saturated fields of colour with the walls indistinguishable inside them. Depth is not
+ * log-distributed the way volume is - resting size clusters, and the interesting thing is the
+ * cluster, not the spread.
+ *
+ * Linear against the 98th percentile with a gamma above one puts ordinary depth near the floor
+ * and lets only real size glow, which is what this picture is for: a dark ground you read the
+ * walls out of. The percentile rather than the max so one whale quote cannot dim everything else. */
+function ringScale(ring) {
+  const vals = [];
+  for (const s of ring) {
+    if (!s || !s.bins) continue;
+    for (const b of s.bins) {
+      const v = Math.max(b[1], b[2]);
+      if (v > 0) vals.push(v);
+    }
+  }
+  if (!vals.length) return 1;
+  vals.sort((a2, b2) => a2 - b2);
+  return vals[Math.min(vals.length - 1, Math.floor(vals.length * 0.98))] || 1;
+}
+/* 1.35, not 1.7. Ordinary depth has to sit low WITHOUT losing its gradation - at 1.7 the fixture
+   collapsed to three distinct colours, which is a dark map you also cannot read sizes out of. */
+const GAMMA = 1.35;
+
 /* ---- thermal colour gradients: solid RGB computed from intensity, NOT alpha ----
  * This is the key visual difference from the old renderer. Instead of globalAlpha = opacity * size
  * (which made small orders invisible at 0.6% alpha), the COLOR itself encodes the size through a
  * thermal gradient (dark → bright), and every cell is painted as a SOLID block. Bids lean green,
  * asks lean red, so you see support/resistance walls at a glance. */
+/* The DARKEST stop already leans to its side. Both ramps used to start from the same blue-grey,
+   so a small resting order painted a colour that named neither side - present on the map and
+   unreadable, which is worse than absent. A cell should say which book it belongs to at any
+   size; brightness says how much. */
 const BID_STOPS = [
-  [0.00, 10, 14, 20], [0.15, 15, 40, 35], [0.30, 20, 70, 55], [0.50, 25, 120, 90],
+  [0.00, 12, 28, 22], [0.15, 15, 44, 36], [0.30, 20, 70, 55], [0.50, 25, 120, 90],
   [0.70, 35, 180, 130], [0.85, 47, 211, 155], [1.00, 90, 255, 195],
 ];
 const ASK_STOPS = [
-  [0.00, 10, 14, 20], [0.15, 40, 20, 20], [0.30, 70, 30, 30], [0.50, 120, 45, 40],
+  [0.00, 34, 15, 19], [0.15, 48, 20, 22], [0.30, 70, 30, 30], [0.50, 120, 45, 40],
   [0.70, 180, 60, 55], [0.85, 242, 99, 92], [1.00, 255, 140, 130],
 ];
 function heat(t, stops) {
@@ -144,10 +183,15 @@ export function render(ctx, g) {
   const { plotW, barsW, priceH, yOf, priceLo, priceHi } = g;
   const step = liq.step;
   const gMax = ringMax(ring);
-  const logMax = Math.log(1 + gMax);
+  const scale = ringScale(ring);
 
-  // aggregate the ring into 36 wide columns that fill the full bars area
-  const nCols = Math.min(36, ring.length);
+  /* ONE COLUMN PER SNAPSHOT, not thirty-six.
+   *
+   * Thirty-six columns across a chart is a column every forty pixels - blocks, not a heatmap, and
+   * grouping several snapshots into one meant a column drawn at the coarsest step in its group.
+   * The ring holds a snapshot every two seconds; each gets its own column down to two pixels
+   * wide, which is where a reader stops being able to tell them apart anyway. */
+  const nCols = Math.max(1, Math.min(ring.length, Math.floor(barsW / 2)));
   const colW = barsW / nCols;
   const snapsPerCol = Math.max(1, Math.ceil(ring.length / nCols));
 
@@ -189,8 +233,12 @@ export function render(ctx, g) {
       const val = Math.max(bid, ask);
       if (val <= 0) continue;
 
-      // log-scale intensity → solid thermal colour (NOT alpha). Every cell is a visible block.
-      const intensity = Math.log(1 + val) / logMax;
+      /* Linear against a high quantile, gamma'd so ordinary depth sits near the floor - but with
+         a floor of its own. At pure zero the two ramps meet at the same near-black, so a small
+         ask became indistinguishable from empty ground: present in the book, invisible on the
+         map, and the side no longer readable. A twelfth of the way up is enough to carry the
+         colour without lighting the field. */
+      const intensity = Math.max(0.06, Math.pow(Math.min(1, val / scale), GAMMA));
       const isBid = bid >= ask;
 
       const yTop = yOf(px + binStep);
@@ -247,7 +295,7 @@ export function render(ctx, g) {
   ctx.font = `8px ${PALETTE.mono}`;
   ctx.textAlign = 'left';
   ctx.fillStyle = PALETTE.inkFaint;
-  const ticks = [gMax, gMax * 0.5, gMax * 0.1, 0];
+  const ticks = [scale, scale * 0.5, scale * 0.1, 0];
   for (let k = 0; k < ticks.length; k++) {
     const ty = ly + lh - (k / (ticks.length - 1)) * lh;
     ctx.fillText(short(ticks[k]), lx + lw + 3, ty + 3);
@@ -255,7 +303,7 @@ export function render(ctx, g) {
 
   ctx.font = `9px ${PALETTE.mono}`;
   ctx.fillStyle = PALETTE.inkFaint;
-  ctx.fillText(`HL ${state.coin}  ${step}$/bin  ${ring.length} snaps  ${nCols} cols`, 14, priceH - 5);
+  ctx.fillText(`${state.symbol || state.coin}  ${step}/bin  ${ring.length} snaps`, 14, priceH - 5);
 }
 
 export function status() {
@@ -277,8 +325,13 @@ export function __setRingForTest(snaps, liq) {
   state.coin = 'BTC';
   /* Match the key sync() will compute for these options, so the next render treats the stream as
      already established and does not tear the seeded ring down before drawing it. */
+  /* The key must be byte-identical to what sync() computes for these options, or the next render
+     re-syncs and stopStream() wipes the ring before anything is drawn - which is exactly what
+     happened when the stream key gained the symbol: the gate reported an empty map and the
+     renderer was fine. If sync's key changes, this changes with it. */
+  state.symbol = 'BTCUSD';
   state.q = liq
-    ? `coin=BTC&step=${liq.step}&range=${liq.rangePct}&on=true`
+    ? `sym=BTCUSD&step=${liq.step}&range=${liq.rangePct}&on=true`
     : 'test';
   state.step = liq ? liq.step : 10;
   state.rangePct = liq ? liq.rangePct : 0.01;

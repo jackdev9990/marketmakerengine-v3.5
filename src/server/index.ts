@@ -23,6 +23,7 @@ import { FootprintAccumulator } from '../aggregate/accumulator.js';
 import { subscribeBybitBook, bybitBookStatus } from '../live/bybitBook.js';
 import { subscribeRekt, rektRecent, rektHistory, rektStatus, recordRekt, subscribeFlow, flowRecent } from '../live/bybitLiq.js';
 import { startHlLiq, subscribeHlLiq, hlLiqRecent, hlLiqHistory, hlLiqStatus } from '../live/hlLiq.js';
+import { subscribeDepth, depthStatus } from '../live/depthHeat.js';
 import { backfillRange, VENUES } from '../backfill/run.js';
 import { bigTradesForDay, CACHE_FLOOR_USD } from './bigtrades.js';
 import { handleFeedback } from './feedback.js';
@@ -646,6 +647,31 @@ const server = createServer((req, res) => {
       const step = Number(url.searchParams.get('step') ?? 10);
       const rangePct = Number(url.searchParams.get('range') ?? 0.03);
       if (!Number.isFinite(step) || step <= 0) return json(400, { error: 'step must be a positive number' });
+
+      /* A DEPTH HEATMAP NEEDS A DEEP BOOK.
+       *
+       * Hyperliquid's public L2 returns twenty levels per side at a bucketing chosen by nSigFigs,
+       * so covering three per cent of price puts each bucket a hundred dollars tall and the map
+       * draws six enormous blocks. That is a data ceiling, not a rendering fault. Bybit publishes
+       * five hundred levels on the socket and a thousand over REST - the same ladder the DOM
+       * already maintains - so a real heatmap comes from there, binned at a FIXED step. */
+      const lvenue = url.searchParams.get('venue') ?? 'bybit';
+      if (lvenue === 'bybit') {
+        const lsymbol = url.searchParams.get('symbol') ?? 'BTCUSD';
+        if (!/^[A-Z0-9]{2,20}$/.test(lsymbol)) return json(400, { error: 'bad symbol' });
+        res.writeHead(200, {
+          'content-type': 'text/event-stream',
+          'cache-control': 'no-store',
+          connection: 'keep-alive',
+        });
+        res.write('retry: 3000\n\n');
+        const offD = subscribeDepth(lsymbol, step, (snaps, seed) => {
+          res.write(`event: ${seed ? 'seed' : 'message'}\ndata: ${JSON.stringify(snaps)}\n\n`);
+        });
+        const keepD = setInterval(() => res.write(': ping\n\n'), 20_000);
+        req.on('close', () => { clearInterval(keepD); offD(); });
+        return;
+      }
 
       res.writeHead(200, {
         'content-type': 'text/event-stream',

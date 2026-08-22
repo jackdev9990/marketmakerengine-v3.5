@@ -642,22 +642,22 @@ export function renderLiqmap(host, handlers = {}) {
 
     st.geom = { plotLeft, plotRight, plotTop, plotBottom, plotW, plotH, yOf, loP, hiP, span, t0f, t1f, vt0, vt1 };
 
-    /* 1) THE HEAT, AS HYPERDISCIPLINE DREW IT.
+    /* 1) BARS FROM THE WALL, LENGTH BY SIZE.
      *
-     * This was right-anchored bars for a while - "thick candles coming out from the right side
-     * wall" - and the owner has asked for the original back twice. So it is the original: each
-     * level is a FULL-WIDTH horizontal line across the plot, a hairline at one pixel and two for
-     * the big walls, its opacity ramped by notional rather than its length. Red where the longs
-     * dominate, green where the shorts do.
+     * This has been both ways and the owner has now been explicit twice: "there shouldn't be
+     * horizontal rays, they should be proportionate to what the size of the liquidation is...
+     * like volume candles from the wall from the right side."
      *
-     * The difference is not decoration. A bar growing from the right edge reads as a quantity you
-     * compare against its neighbours; a line drawn clean across the chart reads as a PRICE THE
-     * MARKET HAS TO PASS THROUGH, which is what a liquidation level is. Weight carries the size,
-     * and the level stays a level.
+     * Worth recording honestly, because it will come up again: HyperDiscipline's own source draws
+     * FULL-WIDTH lines with opacity carrying the size (LiqHeatmapChart.jsx, `fillRect(plotLeft, y,
+     * plotW, lw)`). I switched to that on a "make it HyperDiscipline" instruction and it was the
+     * wrong read - what he remembers wanting and what that file does are not the same thing, and
+     * the instruction that counts is the specific one. Bars anchored at the right wall, length by
+     * notional, sqrt-scaled so an ordinary level is still visible beside a whale.
      *
      * Notional is max(long, short) rather than their sum, and the scale is the largest level ON
-     * SCREEN, both as the reference had them - a bucket is nearly always one-sided, and scaling to
-     * something off-screen would flatten everything in view. */
+     * SCREEN - a bucket is nearly always one-sided, and scaling to something off-screen would
+     * flatten everything in view. */
     const rows = buckets
       .map((b) => ({
         price: b.price,
@@ -668,12 +668,13 @@ export function renderLiqmap(host, handlers = {}) {
       .filter((x) => Number.isFinite(x.price) && x.notional > 0 && x.price >= loP && x.price <= hiP)
       .sort((a2, b2) => a2.price - b2.price);
     const maxN = rows.reduce((mx, x) => Math.max(mx, x.notional), 0) || 1;
+    const barH = Math.max(3, Math.min(9, Math.floor(plotH / Math.max(24, rows.length * 1.6))));
     for (const x of rows) {
-      const y = yOf(x.price);
+      const y = Math.round(yOf(x.price));
       const frac = x.notional / maxN;
-      const lw = frac > 0.55 ? 2 : 1;
-      ctx.fillStyle = hexA(x.isLong ? RED : GREEN, 0.22 + 0.5 * frac);
-      ctx.fillRect(plotLeft, Math.round(y) - lw / 2, plotW, lw);
+      const w = Math.max(4, Math.sqrt(frac) * plotW * 0.45);
+      ctx.fillStyle = hexA(x.isLong ? RED : GREEN, 0.5 + 0.45 * frac);
+      ctx.fillRect(plotRight - w, y - barH / 2, w, barH);
     }
 
     // 2) price on top - a line when the candle range is a sliver of the band, candles otherwise
