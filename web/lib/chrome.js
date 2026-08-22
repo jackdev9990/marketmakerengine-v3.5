@@ -526,15 +526,17 @@ const TOOL_GROUPS = [
   { id: 'gFib', title: 'Fibonacci', tools: ['fib'] },
   /* Sectioned flyouts, the reference's own taxonomy: uppercase section heads inside one menu.
      A group with `sections` derives its flat tool list below. */
-  { id: 'gShapes', title: 'Brushes and shapes', sections: [
-    { title: 'Brushes', tools: ['brush', 'highlight'] },
-    { title: 'Arrows', tools: ['arrow', 'amarkUp', 'amarkDown'] },
-    { title: 'Shapes', tools: ['rect', 'rotrect', 'circle', 'ellipse', 'triangle', 'polyline', 'arc', 'curve', 'dcurve', 'text'] },
-  ] },
   { id: 'gProject', title: 'Forecasting and volume', sections: [
     { title: 'Forecasting', tools: ['position'] },
     { title: 'Volume-based', tools: ['avwap', 'frvp'] },
   ] },
+  { id: 'gShapes', title: 'Brushes and shapes', sections: [
+    { title: 'Brushes', tools: ['brush', 'highlight'] },
+    { title: 'Arrows', tools: ['arrow', 'amarkUp', 'amarkDown'] },
+    { title: 'Shapes', tools: ['rect', 'rotrect', 'circle', 'ellipse', 'triangle', 'polyline', 'arc', 'curve', 'dcurve'] },
+  ] },
+  /* Text wears its own rail slot - the T every reference user reaches for without looking. */
+  { id: 'gText', title: 'Text', tools: ['text'] },
   { id: 'gMeasure', title: 'Measurers', tools: ['measure', 'prange', 'drange', 'dprange'] },
 ];
 for (const g of TOOL_GROUPS) if (g.sections) g.tools = g.sections.flatMap((sec) => sec.tools);

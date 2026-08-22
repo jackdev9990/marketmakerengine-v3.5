@@ -10,6 +10,7 @@
  */
 
 import * as Tools from './tools.js';
+import { openDrawingDialog } from './drawing-dialog.js';
 import { askText } from './ask.js';
 import { lucide } from './icons.js';
 
@@ -136,6 +137,16 @@ function build(id) {
   more.appendChild(lucide('ellipsis', 15));
   more.addEventListener('click', () => popover(more, (p) => {
     const list = el('div', 'dw-list');
+    /* Settings... at the top of the menu - the same window the double-click opens. */
+    {
+      const st = el('button', 'dw-mrow');
+      st.append(el('span', 'tick'), el('span', null, 'Settings…'));
+      st.addEventListener('click', () => {
+        closePop();
+        openDrawingDialog(id, onChange);
+      });
+      list.appendChild(st);
+    }
     for (const it of Tools.menuFor(id) || []) {
       if (it.sep || it.action === 'settings' || it.action === 'delete') continue;
       const row = el('button', 'dw-mrow');

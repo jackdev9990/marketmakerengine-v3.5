@@ -12,6 +12,7 @@ import { openShortcuts, handleKey } from './lib/shortcuts.js';
 import { openWindow, closeWindow } from './lib/window.js';
 import { installTips } from './lib/tip.js';
 import { acquireStream } from './lib/live-streams.js';
+import { openDrawingDialog } from './lib/drawing-dialog.js';
 import { showContextMenu, showMenuAt, openSettingsDialog, closeMenus } from './lib/menu.js';
 import { openInstrumentPicker } from './lib/instrument-picker.js';
 import {
@@ -36,7 +37,6 @@ import { openIndicatorsMenu } from './lib/indicators-menu.js';
 import { openHub } from './lib/hub.js';
 import * as Alerts from './lib/alerts.js';
 import { openPeriodPicker } from './lib/period-picker.js';
-import { openDrawingDialog } from './lib/drawing-dialog.js';
 import { openWorkspaces, activeName as workspaceName } from './lib/workspaces.js';
 import { recenterWindows } from './lib/window.js';
 /* The per-indicator settings windows and the searchable picker. These were dropped from the
@@ -5278,6 +5278,20 @@ cv.addEventListener('dblclick', (e) => {
     paintChrome();
     schedule();
     return;
+  }
+  /* Then: a drawing under the double-click opens ITS settings - the reference's own gesture,
+     asked for twice in one night. */
+  {
+    const r0 = rectOf();
+    const hx = e.clientX - r0.left;
+    const hy = e.clientY - r0.top;
+    if (S.toolGeom && hy <= S.toolGeom.priceH) {
+      const hit = Tools.hitTest(hx, liftY ? liftY(hy, e) : hy, S.toolGeom);
+      if (hit) {
+        openDrawingDialog(hit.id, () => { chrome(); schedule(); refreshObjectTree(() => schedule()); });
+        return;
+      }
+    }
   }
   const r = rectOf();
   if (e.clientX - r.left > cv.clientWidth - axisWidth()) {
