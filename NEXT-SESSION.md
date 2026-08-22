@@ -55,6 +55,15 @@
 - Passenger record: the cells commit carried the third session's newtab-mgroup/bookview CSS
   in panel.css (self-contained).
 
+## HYPERLIQUID API BUDGET (08-22, from the liquidations lane - applies to every lane)
+
+- Hyperliquid's per-IP weight budget (~1200/min) is shared by EVERYTHING on the box: liqmap
+  sweep, wallet lookups, feed, the third session's DOM/book. Lookups are capped at 40/min and
+  429s are not retried. Any NEW polling HL call must fit inside that budget or it silently
+  starves the feed (31% refusals before the cap, 0% after).
+- New gates from that lane: verify:dashes, verify:flows, verify:hlliq. `npm run check` green
+  end to end at 22:3x.
+
 ## 08-22 LATER (prod e0ba3c0)
 
 - ICON SET = ICONOIR (MIT, npm devDependency `iconoir`, 24-grid stroke 1.5px). gen-icons MAP2
