@@ -503,7 +503,13 @@ export function defaults() {
         stDev3: bool('StDev 3', false),
         stDev3Mult: num('StDev 3 multiplier', 3, 0.1, 10, 0.1),
         fillBands: bool('Fill bands', true),
-        dash: pick('VWAP dash', 'Solid', ['Solid', 'Dashed', 'Dotted', 'ShortDash2']),
+        dash: pick('VWAP dash', 'Solid', ['Solid', 'Dashed', 'Dotted', 'ShortDash2', 'Long dash', 'Dash dot', 'Fine dot', 'Wide gap'],
+          'The line pattern. The first four are the shipped set; the rest are longer dashes, a '
+          + 'dot-and-dash, a fine dot that reads as truly dotted rather than dashed, and a wide '
+          + 'gap for a level you want present but quiet.'),
+        lineCap: pick('Line ends', 'Flat', ['Flat', 'Round'],
+          'Round turns a dot pattern into circles and takes the cut ends off a dash. It applies '
+          + 'to the line and its deviation bands together.'),
         bandOpacity: num('Band opacity', 30, 1, 100, 1,
           'How strongly the StDev envelope fills. 30 is the shipped weight.'),
         /* The second and third VWAP lines the reference offers: same maths, their own anchor,
@@ -513,12 +519,12 @@ export function defaults() {
         vwap2Mode: pick('VWAP 2 Mode', 'Chart Week', VWAP_ANCHORS),
         vwap2Width: num('VWAP 2 line width', 2, 1, 10, 0.5),
         vwap2Color: color('VWAP 2 colour', '#4a9ba5'),
-        vwap2Dash: pick('VWAP 2 dash', 'ShortDash2', ['Solid', 'Dashed', 'Dotted', 'ShortDash2']),
+        vwap2Dash: pick('VWAP 2 dash', 'ShortDash2', ['Solid', 'Dashed', 'Dotted', 'ShortDash2', 'Long dash', 'Dash dot', 'Fine dot', 'Wide gap']),
         vwap3Show: bool('Show VWAP 3', false),
         vwap3Mode: pick('VWAP 3 Mode', 'Visible Range', VWAP_ANCHORS),
         vwap3Width: num('VWAP 3 line width', 2, 1, 10, 0.5),
         vwap3Color: color('VWAP 3 colour', '#3f7fd4'),
-        vwap3Dash: pick('VWAP 3 dash', 'ShortDash2', ['Solid', 'Dashed', 'Dotted', 'ShortDash2']),
+        vwap3Dash: pick('VWAP 3 dash', 'ShortDash2', ['Solid', 'Dashed', 'Dotted', 'ShortDash2', 'Long dash', 'Dash dot', 'Fine dot', 'Wide gap']),
       },
     },
 

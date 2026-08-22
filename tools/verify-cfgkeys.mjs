@@ -132,9 +132,17 @@ function keysOfCall(at) {
     if (!last) return null;
   }
 
+  /* COMMENTS ARE NOT KEYS. The literal is read as text, so a comment inside it that happens to
+     contain "word:" was picked up as a config key - "One choice for all three lines: the cap is a
+     look" reported `lines` as passed-but-never-read, and the gate failed on prose. Strip them
+     first; a string containing a colon is still possible but far rarer than an explanatory
+     sentence, and the shape of a real key is checked below anyway. */
+  const code = last
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
   const keys = new Set();
-  for (const m of last.matchAll(/(?:^|[{,\s])([A-Za-z_$][\w$]*)\s*:/g)) keys.add(m[1]);
-  for (const m of last.matchAll(/[{,]\s*([A-Za-z_$][\w$]*)\s*[,}]/g)) keys.add(m[1]);
+  for (const m of code.matchAll(/(?:^|[{,\s])([A-Za-z_$][\w$]*)\s*:/g)) keys.add(m[1]);
+  for (const m of code.matchAll(/[{,]\s*([A-Za-z_$][\w$]*)\s*[,}]/g)) keys.add(m[1]);
   return keys;
 }
 

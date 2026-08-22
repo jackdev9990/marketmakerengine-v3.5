@@ -494,8 +494,20 @@ export function drawDom(ctx, book, geom, cfg) {
       ctx.font = `${Math.max(7, Math.min(10, h - 2))}px ${font}`;
       ctx.fillStyle = cfg.overrideTextColor ? cfg.textColorVolume
         : isBid ? cfg.textColorDeltaPos : cfg.textColorDeltaNeg;
+      /* BIDS READ FROM THE LEFT EDGE, ASKS FROM THE RIGHT.
+       *
+       * Both sides used to print at their own bar's left edge, which is the same place for both
+       * of them at the touch - so at the spread, where the two sides are a row apart and the rows
+       * are only a few pixels tall, the sell number was drawn straight over the buy number. Red
+       * on top of green, unreadable, at exactly the price anyone is looking at.
+       *
+       * Anchoring each side to its own edge of the column means the two can never occupy the same
+       * pixels however close their rows get, and it is the ladder's own convention besides: bid
+       * size down one side, ask size down the other. */
+      const tx = isBid ? gutterX + 3 : gutterX + gutterW - 3;
+      ctx.textAlign = isBid ? 'left' : 'right';
+      ctx.fillText(cfg.domShortNumbers ? short(r.size) : full(r.size, 0), tx, yTop + h - Math.max(0, (h - 8) / 2));
       ctx.textAlign = 'left';
-      ctx.fillText(cfg.domShortNumbers ? short(r.size) : full(r.size, 0), x + 2, yTop + h - Math.max(0, (h - 8) / 2));
     }
   }
 

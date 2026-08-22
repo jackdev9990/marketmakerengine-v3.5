@@ -1120,8 +1120,25 @@ export function drawVwap(ctx, series, bars, geom, cfg) {
   /* One renderer serves the whole VWAP family - the daily line and the second and third lines the
      reference offers - so colour and dash arrive per call rather than being welded to the palette. */
   const colour = cfg.color || PALETTE.vwap;
-  const DASHES = { Solid: [], Dashed: [8, 5], Dotted: [2, 3], ShortDash2: [4, 3] };
+  /* The pattern table. The first four are the shipped values and keep their exact names, because
+     saved settings reference them by string - renaming one silently resets somebody's chart. The
+     rest are the ones the owner asked for: longer dashes, dot-and-dash, and a fine dot that reads
+     as a true dotted line rather than a dashed one at small widths. */
+  const DASHES = {
+    Solid: [],
+    Dashed: [8, 5],
+    Dotted: [2, 3],
+    ShortDash2: [4, 3],
+    'Long dash': [16, 7],
+    'Dash dot': [10, 4, 2, 4],
+    'Fine dot': [1, 4],
+    'Wide gap': [6, 10],
+  };
   const dash = DASHES[cfg.dash] ?? [];
+  /* ROUND CAPS. "Round lines and dashes" - with a round cap a dot pattern draws as circles rather
+     than as tiny rectangles, and a dashed line loses its cut ends. It applies to the line and its
+     bands alike, so one choice describes the whole indicator. */
+  const cap = cfg.lineCap === 'Round' ? 'round' : 'butt';
 
   /* One filled region PER ANCHOR BUCKET: a band closed across a daily reset sweeps a triangle
      between yesterday's last deviation and today's first, shading price that was never inside
@@ -1189,6 +1206,8 @@ export function drawVwap(ctx, series, bars, geom, cfg) {
 
   ctx.strokeStyle = colour;
   ctx.lineWidth = cfg.lineWidth || 2;
+  ctx.lineCap = cap;
+  ctx.lineJoin = cap === 'round' ? 'round' : 'miter';
   if (dash.length) ctx.setLineDash(dash);
   ctx.beginPath();
   const step = bars.length > 1 ? bars[1].timeStart - bars[0].timeStart : 0;
@@ -1210,6 +1229,8 @@ export function drawVwap(ctx, series, bars, geom, cfg) {
   }
   ctx.stroke();
   if (dash.length) ctx.setLineDash([]);
+  ctx.lineCap = 'butt';
+  ctx.lineJoin = 'miter';
 }
 
 export function drawLevels(ctx, levels, geom, cfg) {

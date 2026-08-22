@@ -218,7 +218,11 @@ export function renderLiqmap(host, handlers = {}) {
      "which walls did price walk into" - the archive the server has been writing every five
      minutes since the sweep began, drawn as time x price. */
   const moderow = el('div', 'lv-moderow');
-  for (const m of [['wall', 'Wall'], ['heat', 'Heatmap']]) {
+  /* The words follow the owner's, and the reference's. The liquidation chart he asks for by name
+     - levels drawn across the plot with price on top - is what HyperDiscipline called the HEATMAP,
+     so that is what the tab says. The other view is the recorded sweep played back over time,
+     which is a history, and calling THAT the heatmap is what sent him to the wrong tab. */
+  for (const m of [['wall', 'Heatmap'], ['heat', 'History']]) {
     const b = el('button', 'lv-tf' + (st.mode === m[0] ? ' on' : ''), m[1]);
     b.type = 'button';
     b.addEventListener('click', () => {

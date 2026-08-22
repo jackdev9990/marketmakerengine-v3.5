@@ -435,6 +435,14 @@ try {
 try {
   const ct = localStorage.getItem('orderflow.cursorType.v1');
   if (ct === 'cross' || ct === 'dot' || ct === 'arrow') S.cursorType = ct;
+  /* One-shot reset: "I click once to place the ray, and then I click again... it places one
+     more." The pencil-lock had been left ON, so every line tool re-armed after placing - his
+     spec is one line per arm, brush excepted (the brush always keeps, in pointerUp). Clears
+     the stored flag ONCE; anyone who wants keep-drawing turns it back on knowingly. */
+  if (!localStorage.getItem('orderflow.migrated.keepOnce')) {
+    localStorage.setItem('orderflow.keepDrawing.v1', '0');
+    localStorage.setItem('orderflow.migrated.keepOnce', '1');
+  }
   Tools.setKeepDrawing(localStorage.getItem('orderflow.keepDrawing.v1') === '1');
   Tools.setAllLocked(localStorage.getItem('orderflow.lockDrawings.v1') === '1');
   const mm = localStorage.getItem('orderflow.magnetMode.v1');
@@ -2916,7 +2924,8 @@ function draw() {
       })));
       drawVwap(ctx, series, bars, { ...geomBase, barsW }, {
         show: true, lineWidth: cfg('vwap.lineWidth'), fillBands: cfg('vwap.fillBands'),
-        showNaked: cfg('vwap.showNaked'), dash: cfg('vwap.dash'), bandOpacity: cfg('vwap.bandOpacity'),
+        showNaked: cfg('vwap.showNaked'), dash: cfg('vwap.dash'), lineCap: cfg('vwap.lineCap'),
+        bandOpacity: cfg('vwap.bandOpacity'),
         stDev1: cfg('vwap.stDev1'), stDev2: cfg('vwap.stDev2'), stDev3: cfg('vwap.stDev3'),
       });
 
@@ -2980,6 +2989,8 @@ function draw() {
         lineWidth: cfg(v.width),
         color: cfg(v.color),
         dash: cfg(v.dash),
+        /* One choice for all three lines: the cap is a look, not a per-line fact. */
+        lineCap: cfg('vwap.lineCap'),
         fillBands: false, showNaked: false,
       });
     } catch { /* optional */ }
@@ -6437,7 +6448,7 @@ if ($('moreBtn')) {
         if (item.shellOnly && !inShell) continue; // no grid to split outside the shell
         entries.push({
           label: item.label,
-          action: item.dialog ? `dialog:${item.dialog}` : `action:${item.action}`,
+          action: item.dialog !== undefined ? `dialog:${item.dialog}` : `action:${item.action}`,
           tone: item.danger ? 'danger' : '',
         });
       }
