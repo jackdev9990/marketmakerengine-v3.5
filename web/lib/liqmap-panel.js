@@ -97,23 +97,44 @@ export function openLiqLevel(bucket, mapObj) {
     wrap.appendChild(el('div', 'lm-empty',
       'No single account here is large enough for the top lists - this bar is many small positions.'));
   }
+  /* THE WHOLE ROW IS THE BUTTON.
+   *
+   * Only the six-character address was clickable before, which is a target about forty pixels
+   * wide in a row four hundred wide - so "click a level to see whose it is" ended at a row that
+   * looked inert. Whose wall it is IS the question, and our own tracker answers it; the public
+   * trackers are links inside the wallet window, not the destination.
+   *
+   * The layout follows the one this is a port of: what they hold and where it goes on the left,
+   * what it is worth and how far away on the right, with the distance carried as a tinted chip so
+   * a column of them can be read down. */
+  const coinName = (mapObj && mapObj.coin) || '';
+  const szText = (v) => (v >= 1000 ? Math.round(v).toLocaleString('en-US')
+    : v >= 1 ? v.toFixed(2) : v.toPrecision(3));
   for (const r of rows) {
-    const row = el('div', 'lm-row');
-    /* Whose wall it is IS the question - and OUR tracker answers it now. The public trackers
-       are links inside the wallet window, not the destination. */
-    const a = el('button', 'lm-addr');
-    a.type = 'button';
-    a.textContent = `${r.address.slice(0, 6)}…${r.address.slice(-4)}`;
-    a.title = 'Open wallet inspector';
-    a.addEventListener('click', () => openWallet(r.address));
-    row.appendChild(a);
-    row.appendChild(el('span', `lm-side ${r.side}`, `${r.side} ${r.leverage ? r.leverage + 'x' : ''}`));
+    const row = el('button', 'lm-drow');
+    row.type = 'button';
+    row.title = 'Open wallet inspector';
+    row.addEventListener('click', () => openWallet(r.address));
+
+    const left = el('span', 'lm-rleft');
+    const size = r.liqPx ? r.notional / r.liqPx : null;
+    const lead = el('span', 'lm-rsize');
+    lead.appendChild(el('span', null, size != null ? `${szText(size)}${coinName ? ' ' + coinName : ''}` : '--'));
+    lead.appendChild(el('span', 'lm-rat', ` @ ${r.liqPx.toLocaleString('en-US', { maximumFractionDigits: 2 })}`));
+    left.appendChild(lead);
+    left.appendChild(el('span', 'lm-addr', `${r.address.slice(0, 6)}…${r.address.slice(-4)}`));
+    row.appendChild(left);
+
+    const right = el('span', 'lm-rright');
+    right.appendChild(el('span', 'lm-usd', fmt(r.notional)));
     if (mark) {
       const away = ((r.liqPx - mark) / mark) * 100;
-      row.appendChild(el('span', `lm-away ${away >= 0 ? 'up' : 'down'}`,
+      right.appendChild(el('span', `lm-away ${r.side}`,
         `${away >= 0 ? '+' : ''}${away.toFixed(1)}%`));
+    } else if (r.leverage) {
+      right.appendChild(el('span', `lm-away ${r.side}`, `${r.leverage}x`));
     }
-    row.appendChild(el('span', `lm-usd ${r.side}`, fmt(r.notional)));
+    row.appendChild(right);
     wrap.appendChild(row);
   }
   body.appendChild(wrap);
@@ -122,7 +143,9 @@ export function openLiqLevel(bucket, mapObj) {
     'The largest accounts liquidating at this price. Longs here exit as forced selling, shorts '
     + 'as forced buying. Distances are from the Hyperliquid mark.'));
 
-  openWindow({ id: 'liqmap-level', title: 'Liquidation level', body, w: 400, h: 480 });
+  /* Bigger than it was. At 400x480 this is the "little window I can't see" - a drill-down whose
+     whole job is a readable list of accounts needs room for the list. */
+  openWindow({ id: 'liqmap-level', title: 'Liquidation level', body, w: 540, h: 640 });
 }
 
 /**

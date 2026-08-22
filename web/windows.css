@@ -1594,6 +1594,7 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 .lm-share i.short { background: var(--buy); }
 
 .lm-rows { display: flex; flex-direction: column; }
+/* The side panel's list: four columns on one baseline, scanned down. */
 .lm-row {
   display: grid;
   /* The address column is sized to its content. At a fixed 62px the elided form - eleven mono
@@ -1605,9 +1606,46 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
   gap: 8px;
   padding: 5px 0;
   border-bottom: 1px solid var(--line);
-  font-size: var(--t-sm);
 }
+
+/* THE DRILL-DOWN ROW IS A BUTTON, and it reads as two columns rather than four: what they hold and
+   where it goes on the left, what it is worth and how far away on the right. Only the six-character
+   address used to be clickable - a forty-pixel target in a four-hundred-pixel row - so "click a
+   level to see whose it is" ended at a row that looked inert. This is the shape of the drill-down
+   it is a port of, and it is a separate class from .lm-row because the side panel's four-column
+   list is a different object that happens to live next door. */
+.lm-drow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: calc(100% + 16px);
+  margin: 0 -8px;
+  padding: 7px 8px;
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 100ms ease;
+}
+.lm-drow:hover { background: var(--sel); }
+.lm-rleft { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.lm-rsize {
+  color: var(--ink);
+  font-size: var(--t-md);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lm-rat { color: var(--ink-faint); font-weight: 400; }
+.lm-rright { flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .lm-row:last-child { border-bottom: 0; }
+.lm-rows > .lm-drow + .lm-drow { border-top: 1px solid var(--line); border-radius: 0; }
 /* An address is one token: wrapped across lines it stops looking like one. As an anchor it
    underlines on hover, the off-site link convention. */
 .lm-addr {
@@ -1622,9 +1660,20 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 .lm-px { color: var(--ink-dim); }
 /* Coloured by DIRECTION, not by side: at a glance the question is whether this level is above you
    or below you. */
-.lm-away { text-align: right; font-size: var(--t-xs); }
-.lm-away.up { color: var(--buy-hi); }
-.lm-away.down { color: var(--sell-hi); }
+/* The distance is a tinted chip, not loose text: a column of them is meant to be read straight
+   down, and the tint carries the side without a second word. Long liquidations are the sell
+   colour - a long being forced out IS selling - and shorts the buy colour. */
+.lm-away {
+  align-self: flex-end;
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: var(--t-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.lm-away.up, .lm-away.short { color: var(--buy-hi); background: color-mix(in srgb, var(--buy) 14%, transparent); }
+.lm-away.down, .lm-away.long { color: var(--sell-hi); background: color-mix(in srgb, var(--sell) 14%, transparent); }
 .lm-usd { text-align: right; font-weight: 600; }
 .lm-usd.long { color: var(--sell-hi); }
 .lm-usd.short { color: var(--buy-hi); }
