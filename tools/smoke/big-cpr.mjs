@@ -132,6 +132,62 @@ for (const barType of ['DOM Single', 'DOM Split bid/ask', 'DOM Stacked']) {
     }
   }
 }
+/* LEVELS SHARING A PIXEL ROW MUST ADD UP.
+ *
+ * Rows are binned to the CPR tick, which is a PRICE step. Riding the chart's own price scale, a
+ * zoomed-out pixel row is worth many ticks - so several already-binned rows land on the same
+ * rounded y and overwrite each other, and the bar that survives is whichever drew last. The
+ * column then reports one arbitrary tick instead of the depth resting across that whole row,
+ * which zoomed out is most of the ladder.
+ *
+ * The geometry below is deliberately coarse: 60,000 price units over 700 pixels puts about
+ * eighty-five units in a pixel against a ten-unit tick, so four bid ticks spanning thirty units
+ * share one row. Their eight hundred lots must draw as wide as a single ask of eight hundred
+ * sitting alone in its own row. Before the fold the bid row drew two hundred and came out at a
+ * quarter of the width.
+ */
+{
+  const widths = [];
+  const probe = new Proxy({}, {
+    get(_, k) {
+      if (k === 'measureText') return () => ({ width: 30 });
+      if (k === 'createRadialGradient' || k === 'createLinearGradient') return () => ({ addColorStop() {} });
+      if (['globalAlpha','fillStyle','strokeStyle','lineWidth','font','textAlign'].includes(k)) return 1;
+      if (k === 'fillRect') return (x, y, w, h) => { if (w > 0 && h > 0 && w < 60) widths.push(Math.round(w)); };
+      return () => {};
+    },
+    set() { return true; },
+  });
+  const wideGeom = { ...geom, yOf: (p) => 700 - ((p - 40000) / 60000) * 700 };
+  /* Four bid ticks thirty units apart all round to the same pixel row at this scale; the ask sits
+     two thousand units above, far outside it. Both sides therefore hold exactly eight hundred. */
+  /* Its own symbol, so it gets its own width memory. The DOM's scale reference is smoothed
+     ACROSS calls and keyed on symbol+bar type+tick - sharing a key with the three hundred level
+     book drawn above carried that book's peak in, and against a peak that large both sides simply
+     clamped to full width, which made the assertion below unable to tell the two cases apart. */
+  const tight = {
+    symbol: 'PIXELFOLDTEST',
+    ts: 1787000000000,
+    b: Array.from({ length: 4 }, (_, i) => [64000 - i * 10, 200]),
+    a: [[66000, 800]],
+  };
+  S.cprSettings.fields.domBarType.value = 'DOM Single';
+  S.cprSettings.fields.domAccumulate.value = false;
+  S.cprSettings.fields.domRangeTicks.value = 10000;
+  S.cprSettings.fields.tickMultiplier.value = 1;
+  S.cprSettings.fields.domOwnScale.value = false;   // the chart's scale is where this happens
+  drawDom(probe, tight, wideGeom, buildCprConfig(cfg, 'monospace'));
+  checked++;
+  const drawn = widths.filter((w) => w > 0);
+  const widest = Math.max(0, ...drawn);
+  const narrowest = drawn.length ? Math.min(...drawn) : 0;
+  if (!(drawn.length >= 2 && narrowest >= widest * 0.9)) {
+    failed++;
+    console.log(`FAIL dom/pixel-row-fold: widths ${JSON.stringify(drawn)} - ticks sharing a pixel row did not combine`);
+  }
+  S.cprSettings.fields.domOwnScale.value = true;
+}
+
 /* One side switched off must halve the ladder, not leave it unchanged. */
 S.cprSettings.fields.domBid.value = false;
 const asksOnly = ops;

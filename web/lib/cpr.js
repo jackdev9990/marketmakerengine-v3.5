@@ -387,6 +387,33 @@ export function drawDom(ctx, book, geom, cfg) {
     for (const r of asks.sort((a, b) => a.price - b.price)) { run += r.size; r.size = run; }
   }
 
+  /* ONE BAR PER PIXEL ROW, CARRYING EVERYTHING IN IT.
+   *
+   * Rows are binned to the CPR tick, which is a PRICE step - and on the chart's own scale a pixel
+   * row can hold many of them. Drawn one at a time they land on the same rounded y and overwrite
+   * each other, so the surviving bar is whichever happened to draw last: the ladder shows one
+   * arbitrary level's size and reports a fraction of the depth actually sitting there. Zoomed out
+   * far enough that the whole book is a band, that is most of the column.
+   *
+   * So levels that share a pixel row are folded into one bar before anything is measured. SUM is
+   * right for resting size - the depth in that row is the sum of what rests in it - and MAX is
+   * right when accumulating, because those values are already running totals and adding them
+   * would count the same orders once per level. Bids and asks never fold together.
+   *
+   * Measuring AFTER the fold matters as much as drawing after it: the quantile below sets bar
+   * width from the sizes it is given, and mixing per-level sizes with per-row sums would scale
+   * the column against a reference that no longer describes it. */
+  const folded = new Map();
+  for (const r of all) {
+    const py = Math.round(yOf(r.price + rowTick));
+    const key = `${r.sign}|${py}`;
+    const prev = folded.get(key);
+    if (!prev) folded.set(key, r);
+    else if (cfg.domAccumulate) prev.size = Math.max(prev.size, r.size);
+    else prev.size += r.size;
+  }
+  const drawRows = [...folded.values()];
+
   /* THE WIDTH REFERENCE IS A HIGH QUANTILE, NOT THE MAXIMUM.
    *
    * Scaling to the largest resting order means one whale quote decides the width of every other
@@ -399,14 +426,14 @@ export function drawDom(ctx, book, geom, cfg) {
    * unmistakable - it is the row pinned to full width - while the rows around it stay readable.
    * The reference is smoothed by the same decay, so a big order arriving or leaving cannot snap
    * the whole column to a new width. */
-  const sizes = all.map((r) => r.size).sort((x, y) => x - y);
+  const sizes = drawRows.map((r) => r.size).sort((x, y) => x - y);
   const q = sizes[Math.min(sizes.length - 1, Math.floor(sizes.length * 0.9))] || 1;
   const peak = domPeak(memKey, q);
   const maxSize = peak;
   domMemory.set(memKey, { view: scaleSpan ? { lo: scaleSpan.lo, hi: scaleSpan.hi } : undefined, peak });
   const half = cfg.domBarType === 'DOM Split bid/ask' ? gutterW / 2 : gutterW;
 
-  for (const r of all) {
+  for (const r of drawRows) {
     const yTop = yOf(r.price + rowTick);
     const h = Math.max(1, yOf(r.price) - yTop);
     /* Skip what is fully outside, CLAMP what straddles the edge. Skipping alone let a row

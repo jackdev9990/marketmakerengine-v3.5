@@ -140,8 +140,11 @@ export const FPBS_ROW_TYPES = ['Volume', 'Delta', 'CVD', 'POC', 'High-Low', 'Tim
 const bool = (label, value, help) => ({ kind: 'bool', label, value, help });
 /** A control that exists in Exocharts but cannot act on precomputed bars. Shown, explained, and
  *  disabled - which is more useful than hiding it or leaving it silently inert. */
-const blocked = (label, value, why) => ({ kind: 'bool', label, value, help: why, disabled: true });
-const blockedNum = (label, value, why) => ({ kind: 'num', label, value, min: 0, help: why, disabled: true });
+/* `disabled` carries the REASON, not just `true`. The panel prints whatever string it finds there
+   on the control itself and falls back to a flat "Not available yet" when it finds a boolean - so
+   these four were the only blocked fields in the app that went dark without saying why. */
+const blocked = (label, value, why) => ({ kind: 'bool', label, value, help: why, disabled: why });
+const blockedNum = (label, value, why) => ({ kind: 'num', label, value, min: 0, help: why, disabled: why });
 const num = (label, value, min, max, step, help) => ({ kind: 'num', label, value, min, max, step, help });
 const pick = (label, value, options, help) => ({ kind: 'pick', label, value, options, help });
 const color = (label, value, help) => ({ kind: 'color', label, value, help });
