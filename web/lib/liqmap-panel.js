@@ -107,7 +107,10 @@ export function openLiqLevel(bucket, mapObj) {
    * The layout follows the one this is a port of: what they hold and where it goes on the left,
    * what it is worth and how far away on the right, with the distance carried as a tinted chip so
    * a column of them can be read down. */
-  const coinName = (mapObj && mapObj.coin) || '';
+  /* The ticker, not the dex that lists it: "xyz:SP500" reads as SP500 in a size like
+     "12.4 SP500". The namespace belongs to the id, not to the sentence. */
+  const rawCoin = (mapObj && mapObj.coin) || '';
+  const coinName = rawCoin.includes(':') ? rawCoin.split(':').slice(1).join(':') : rawCoin;
   const szText = (v) => (v >= 1000 ? Math.round(v).toLocaleString('en-US')
     : v >= 1 ? v.toFixed(2) : v.toPrecision(3));
   for (const r of rows) {

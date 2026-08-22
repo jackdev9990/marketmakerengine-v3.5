@@ -274,12 +274,19 @@ export function renderLiqmap(host, handlers = {}) {
 
   /* ------------------------------------------------------------- painting */
 
+  /* Hyperliquid's HIP-3 builder dexes namespace their assets - the S&P index arrives as
+     "xyz:SP500", crude as "xyz:CL". The prefix names the dex that lists it, which is not what a
+     chip is for, so the ticker shows and the full id stays on the control for anyone who needs
+     it. Same rule the reference build used. */
+  const dispTicker = (c) => (c && String(c).includes(':') ? String(c).split(':').slice(1).join(':') : c);
+
   const paintPills = (needle) => {
     pillrow.innerHTML = '';
     const q = (needle || '').trim().toUpperCase();
     const list = st.coins.filter((c) => !q || c.includes(q));
     for (const c of [st.coin, ...list.filter((c2) => c2 !== st.coin)].slice(0, 12)) {
-      const b = el('button', 'ip-pill' + (c === st.coin ? ' on' : ''), c);
+      const b = el('button', 'ip-pill' + (c === st.coin ? ' on' : ''), dispTicker(c));
+      if (c !== dispTicker(c)) b.title = c;
       b.addEventListener('click', () => {
         st.coin = c;
         st.view = null;
