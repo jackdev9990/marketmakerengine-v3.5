@@ -4609,6 +4609,20 @@ cv.addEventListener('contextmenu', (e) => {
   /* Remember where the right-click landed, so "Add alert" knows its price. */
   S.menuAt = S.toolGeom && y <= S.toolGeom.priceH ? S.toolGeom.priceOfY(y) : null;
 
+  /* Right-click ON THE PRICE AXIS gets the axis's own little menu, as the reference gives it:
+     scale questions belong to the scale, not to the chart menu. */
+  if (S.toolGeom && x > S.toolGeom.plotW && y <= S.toolGeom.priceH) {
+    showMenuAt({ x: e.clientX, y: e.clientY }, [
+      { label: 'Auto scale', action: 'axisAuto', checked: !S.vp.manualScale },
+      { label: 'Reset price scale', action: 'axisReset' },
+    ], (action) => {
+      if (action === 'axisAuto') S.vp.manualScale = !S.vp.manualScale;
+      if (action === 'axisReset') S.vp.manualScale = false;
+      schedule();
+    });
+    return;
+  }
+
   /* An alert is checked FIRST. Its tag sits in the same left gutter drawings can occupy, and the
    * drawing hit-test would otherwise swallow the click on a line that is not a drawing. */
   if (S.toolGeom && y <= S.toolGeom.priceH) {
