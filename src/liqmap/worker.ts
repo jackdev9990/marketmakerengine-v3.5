@@ -229,7 +229,22 @@ export function startLiqmap(): void {
   if (typeof t.unref === 'function') t.unref();
 }
 
-export const liqmapCoins = (): string[] => [...maps.keys()].sort();
+/* Ordered by what is actually at stake, not by name.
+ *
+ * Alphabetical put 0G, 2Z, AAVE and ACE in front of BTC, ETH and SOL, so the first twelve chips
+ * on the map were mostly tickers nobody came looking for and the coins people open this page FOR
+ * were behind a search. Total liquidation notional is the honest measure of which map is worth
+ * showing first, and it is already in memory. Ties fall back to the name so the order is stable. */
+export const liqmapCoins = (): string[] => {
+  const weight = (coin: string): number => {
+    const m = maps.get(coin);
+    if (!m || !Array.isArray(m.buckets)) return 0;
+    let n = 0;
+    for (const b of m.buckets) n += (b.longNotional || 0) + (b.shortNotional || 0);
+    return n;
+  };
+  return [...maps.keys()].sort((a, b) => (weight(b) - weight(a)) || a.localeCompare(b));
+};
 export const liqmapFor = (coin: string): LiqMap | null => maps.get(coin) ?? null;
 
 /** What the sweep is doing, so a client can say "still filling" rather than "no data". */
