@@ -362,7 +362,7 @@ input[type="number"] {
 
 /* ------------------------------------------------------- stage + left rail */
 
-.stage { display: flex; min-height: 0; overflow: hidden; }
+.stage { display: flex; min-height: 0; overflow: hidden; position: relative; }
 
 .rail {
   flex: 0 0 auto;
@@ -1126,6 +1126,101 @@ body.chart-ready main canvas {
 body.chart-ready.chart-loading main canvas { opacity: 0.55; }
 @media (prefers-reduced-motion: reduce) {
   body.chart-ready main canvas { transition: none; }
+}
+
+/* ------------------------------------------------------- the book column
+
+   Docked to the right of the chart, its left edge draggable. The grip is absolutely positioned
+   inside the aside rather than being a flex child of the stage: a 5px flex item is width the
+   layout has to reserve and every other panel then has to know about, and a handle that is not
+   ON the border it drags always ends up a pixel off it. */
+
+.dompanel {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 200px;
+  background: var(--panel);
+  border-left: 1px solid var(--line);
+  overflow: hidden;
+}
+.dompanel-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.dompanel-grip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 5px;
+  cursor: ew-resize;
+  z-index: 2;
+  /* Invisible until it is wanted. A permanent stripe down the edge of a panel is chrome nobody
+     asked for; a hairline that appears under the pointer says "this edge moves" at the moment
+     the question is being asked. */
+  background: transparent;
+  transition: background .12s ease;
+}
+.dompanel-grip:hover,
+body.resizing-col .dompanel-grip { background: var(--accent); opacity: .7; }
+/* While a column is being dragged the pointer belongs to the drag, not to whatever it happens
+   to be over - without this the chart's own crosshair fights the resize for the cursor. */
+body.resizing-col { cursor: ew-resize; user-select: none; }
+body.resizing-col canvas { cursor: ew-resize !important; }
+
+/* The ladder itself: one strip of real buttons, then canvas to the floor. */
+.ladder-host {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+.ladder-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 5px;
+  border-bottom: 1px solid var(--line);
+  --h-ctl: 22px;
+}
+.ladder-bar .ctl { padding: 0 7px; font-size: var(--t-xs); }
+.ladder-bar .ctl.on { color: var(--ink); background: var(--panel-2); }
+.ladder-sp { flex: 1 1 auto; }
+.ladder-group {
+  font-family: var(--mono);
+  font-size: var(--t-xs);
+  color: var(--ink-dim);
+  min-width: 54px;
+  text-align: center;
+}
+.ladder-cv {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  display: block;
+  cursor: crosshair;
+}
+.domwin-body { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+
+/* On a phone the book REPLACES the chart rather than sharing the row with it. A 200px column
+   beside a chart on a 390px screen is two unusable panels where there could be one usable one,
+   and giving the column 100% width as a flex sibling just pushes the chart off the stage. So it
+   lifts out of the flow entirely and covers the stage, which is what a phone terminal does with
+   its book too - one surface at a time, and the indicator toggle is how you swap. */
+@media (max-width: 640px) {
+  .dompanel {
+    position: absolute;
+    inset: 0;
+    width: auto !important;
+    border-left: 0;
+    z-index: 30;
+  }
+  .dompanel-grip { display: none; }
 }
 
 /* ------------------------------------------------------------------- tape */

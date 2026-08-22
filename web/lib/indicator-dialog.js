@@ -186,11 +186,16 @@ export const INDICATORS = {
     title: 'DOM & Tape',
     tabs: [
       { id: 'domWin', label: 'DOM & Tape', rows: [
-        { note: 'The order-book ladder and the tape in their own window. Live only, Bybit only - no venue publishes an order-book archive.' },
+        { note: 'The resting order book and the tape - docked to the right of the chart, or floating. Live only, Bybit only: no venue publishes an order-book archive. Bybit publishes aggregated depth (size per price), never order-by-order, and its book stops at 1000 levels a side - which on inverse BTCUSD is about three percent either way and on a linear USDT perp only a third of one. Auto grouping is how you see all of it at once.' },
         'domWin.show',
+        'domWin.dock',
         'domWin.grouping',
-        'domWin.rows',
+        'domWin.rowHeight',
+        'domWin.width',
         'domWin.showTape',
+        'domWin.cumulative',
+        'domWin.flash',
+        'domWin.shortNumbers',
       ] },
     ],
   },
@@ -277,8 +282,7 @@ export const INDICATORS = {
         'fpbs.legendLeft',
       ] },
       { id: 'rows', label: 'Rows', rows: [
-        { note: 'Each row is one statistic per bar, colour-graded within its own row.' },
-        'fpbs.rows',
+        { note: 'Rows are built in the FPBS window: each slot has its own type, source, colours, grading and filter.' },
         'fpbs.colorGradeSteps',
         'fpbs.colorGradeStopPct',
       ] },

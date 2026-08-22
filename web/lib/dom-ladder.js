@@ -41,6 +41,19 @@ import { withAlpha } from './tpo-render.js';
 export const GROUPS = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000, 10000];
 export const GROUP_OPTIONS = ['Auto', ...GROUPS.map((g) => 'x' + g)];
 
+/* AUTO is not restricted to the stepper's rungs, and it matters more than it sounds. Snapping to
+   the manual list meant a book that wanted x1128 got x2000, so the column drew twice the price
+   range it needed and half of it was empty shadow. A 1-2-5 decade ladder with the halves in it
+   lands within about a tenth of what was asked for, which is the difference between a full column
+   and a column with the book squeezed into the middle of it. */
+const NICE = [1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6, 8];
+function niceStep(want) {
+  if (!(want > 0)) return 1;
+  const decade = 10 ** Math.floor(Math.log10(want));
+  for (const n of NICE) if (n * decade >= want) return n * decade;
+  return 10 * decade;
+}
+
 const TAPE_KEEP = 200;
 const FLASH_MS = 420;
 const HEAD_H = 46;
@@ -202,7 +215,10 @@ export function createLadder(host, api) {
     ctx.textBaseline = 'middle';
 
     const showTape = !!api.get('domWin.showTape');
-    const tapeW = showTape ? Math.round(clamp(W * st.split, 110, W * 0.6)) : 0;
+    /* The tape has a floor as well as a share, because below about 150px it has to start
+       dropping columns and the first one to go is the clock - which is most of what a tape is
+       for. The floor yields on a genuinely narrow panel rather than eating the ladder. */
+    const tapeW = showTape ? Math.round(clamp(W * st.split, Math.min(152, W * 0.45), W * 0.6)) : 0;
     const ladderW = W - tapeW;
     st.layout = { W, H, ladderW, tapeW };
 
@@ -256,10 +272,7 @@ export function createLadder(host, api) {
        the column, so one screen holds the whole book instead of the touch. */
     if (isAuto()) {
       const span = Math.max(bookHi - mid, mid - bookLo) * 2;
-      const want = span / rows / (st.tick || 0.5);
-      let g = GROUPS[GROUPS.length - 1];
-      for (const cand of GROUPS) if (cand >= want) { g = cand; break; }
-      st.autoGroup = g;
+      st.autoGroup = niceStep(span / rows / (st.tick || 0.5));
     }
     const s = step();
     const dp = decimals(s);
@@ -428,8 +441,9 @@ export function createLadder(host, api) {
          bidding there; an empty row outside it means nobody told us. Those are opposite facts
          and a ladder that draws them identically is lying by omission, so everything beyond the
          venue's last level is dropped into shadow. */
-      if (r.p > bookHi || r.p < bookLo) {
-        ctx.fillStyle = withAlpha(PALETTE.bg, 0.55);
+      const beyond = r.p > bookHi || r.p < bookLo;
+      if (beyond) {
+        ctx.fillStyle = withAlpha(PALETTE.bg, 0.8);
         ctx.fillRect(0, y, ladderW, rowH);
       }
       if (r.i === lastRowIdx) {
@@ -473,7 +487,8 @@ export function createLadder(host, api) {
         }
       }
 
-      ctx.fillStyle = r.i === lastRowIdx ? PALETTE.ink : PALETTE.inkDim;
+      ctx.fillStyle = beyond ? withAlpha(PALETTE.inkFaint, 0.5)
+        : r.i === lastRowIdx ? PALETTE.ink : PALETTE.inkDim;
       ctx.textAlign = 'center';
       ctx.fillText(full(r.p, dp), px + priceW / 2, y + rowH / 2);
     }
@@ -524,6 +539,7 @@ export function createLadder(host, api) {
   }
 
   function drawTape(x0, tapeW, H) {
+    const dpT = clamp(decimals(st.tick || 0.5), 1, 4);
     ctx.save();
     ctx.beginPath();
     ctx.rect(x0, 0, tapeW, H);
@@ -543,12 +559,28 @@ export function createLadder(host, api) {
        read is worth less than a price you can. */
     const padX = 6;
     const inner = tapeW - padX * 2;
-    const showTime = inner >= 132;
-    const sizeW = Math.max(38, Math.round(inner * (showTime ? 0.28 : 0.42)));
-    const priceW = Math.max(44, Math.round(inner * (showTime ? 0.34 : 0.58)));
+    /* MEASURED, not guessed. Percentage splits are a guess about how wide "18:48:08" and
+       "77,174.0" render, and the guess was wrong by a few pixels at exactly the width someone
+       docks this at - which is how the clock ended up touching the price. The three columns are
+       sized from what the strings actually measure in this font, and the clock is dropped whole
+       when the sum stops fitting: a time you cannot read is worth less than a price you can. */
+    ctx.font = `10px ${PALETTE.uiNum}`;
+    const sizeW = Math.max(34, Math.ceil(ctx.measureText('888.8k').width) + 6);
+    const priceProbe = Math.ceil(ctx.measureText(full(st.lastPrice ?? 88888.8, dpT)).width) + 8;
+    const room = inner - sizeW - priceProbe;
+    /* Three tiers rather than two. When the full clock will not fit, the hour is the part worth
+       losing - anyone reading a tape knows what hour it is, and mm:ss is what they are actually
+       comparing between prints. Dropping the column entirely is the last resort, not the first. */
+    const clock = room >= Math.ceil(ctx.measureText('00:00:00').width) + 8 ? 'full'
+      : room >= Math.ceil(ctx.measureText('00:00').width) + 8 ? 'short' : 'none';
     const sizeX = x0 + tapeW - padX;
     const priceX = sizeX - sizeW;
-    const timeX = showTime ? x0 + padX : null;
+    const timeX = clock === 'none' ? null : x0 + padX;
+    const showTime = clock !== 'none';
+    const stamp = (ts) => {
+      const t = api.time(ts);
+      return clock === 'full' ? t : t.slice(-5);
+    };
 
     ctx.fillStyle = withAlpha(PALETTE.ink, 0.04);
     ctx.fillRect(x0 + 1, HEAD_H, tapeW, COLHEAD_H);
@@ -569,7 +601,6 @@ export function createLadder(host, api) {
     const recent = st.tape.slice(-Math.max(n, 40)).map((t) => t.size).sort((a, b) => a - b);
     const ref = recent.length ? recent[Math.floor(recent.length * 0.9)] || 1 : 1;
     const shortN = api.get('domWin.shortNumbers') !== false;
-    const dpT = clamp(decimals(st.tick || 0.5), 1, 4);
     ctx.font = `10px ${PALETTE.uiNum}`;
     for (let i = 0; i < n && i < st.tape.length; i++) {
       const t = st.tape[st.tape.length - 1 - i];
@@ -581,7 +612,7 @@ export function createLadder(host, api) {
       if (timeX != null) {
         ctx.fillStyle = PALETTE.inkFaint;
         ctx.textAlign = 'left';
-        ctx.fillText(api.time(t.ts), timeX, y + TAPE_ROW_H / 2);
+        ctx.fillText(stamp(t.ts), timeX, y + TAPE_ROW_H / 2);
       }
       ctx.fillStyle = col;
       ctx.textAlign = 'right';

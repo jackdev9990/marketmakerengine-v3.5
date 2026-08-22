@@ -80,7 +80,7 @@ export const INDICATOR_META = {
   cs: { name: 'Candle Statistics', cat: 'Order flow',
     note: 'Total volume and delta printed above each candle' },
   domw: { name: 'DOM & Tape', cat: 'Order flow',
-    note: 'The order-book ladder and the tape, in their own window. Live only' },
+    note: 'The resting book and the tape, docked right or floating. Live only' },
 };
 
 export const INDICATORS = [

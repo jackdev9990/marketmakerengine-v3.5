@@ -63,7 +63,7 @@ export function openDomPanel(api) {
 
   let stored = NaN;
   try { stored = Number(localStorage.getItem(KEY)); } catch { /* private mode: the default */ }
-  panel.width = applyWidth(Number.isFinite(stored) && stored > 0 ? stored : (api.get('domWin.width') || 320));
+  panel.width = applyWidth(Number.isFinite(stored) && stored > 0 ? stored : (api.get('domWin.width') || 400));
 
   /* Drag the left edge. Pointer capture, so the drag survives the pointer crossing the canvas -
      without it the gesture dies the moment the cursor enters the chart, which is exactly where

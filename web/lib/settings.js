@@ -12,6 +12,7 @@ import { ZONES } from './timefmt.js';
  */
 
 import { exoGroups } from './settings-exo.js';
+import { GROUP_OPTIONS } from './dom-ladder.js';
 
 export const CLUSTER_MODES = [
   'Void',
@@ -134,7 +135,64 @@ export const SESSIONS = {
   'CME USA': 13.5,
 };
 
-export const FPBS_ROW_TYPES = ['Volume', 'Delta', 'CVD', 'POC', 'High-Low', 'Time', 'Trades', 'Delta Max', 'Delta Min'];
+export const FPBS_ROW_TYPES = ['Volume', 'Delta', 'CVD', 'POC', 'High-Low', 'Time', 'Trades'];
+/* Sources per row type. Only what this build can actually compute is live; the reference's other
+   sources are named and dimmed in the window so nobody wonders where they went. */
+export const FPBS_SOURCES = {
+  Volume: [{ id: 'Candle volume' }],
+  Delta: [
+    { id: 'Candle delta' },
+    { id: 'Max. delta' },
+    { id: 'Min. delta' },
+    { id: 'OI delta', off: 'needs open interest at bar granularity' },
+    { id: 'NL delta new vs exit', off: 'needs net-longs at bar granularity' },
+    { id: 'NS delta new vs exit', off: 'needs net-shorts at bar granularity' },
+    { id: 'TSize 7 delta', off: 'needs per-trade size classes' },
+  ],
+  CVD: [{ id: 'Candle CVD' }],
+  POC: [{ id: 'Candle POC' }],
+  'High-Low': [{ id: 'Candle range' }],
+  Time: [{ id: 'Bar open time' }],
+  Trades: [{ id: 'Trade count' }],
+};
+export const FPBS_CVD_TYPES = ['Full data', 'Visible range', 'Session'];
+/** One row slot, the reference's record, with its shipped defaults. */
+export function fpbsRowDefaults(type = 'Volume', over = {}) {
+  return {
+    on: true,
+    type,
+    source: (FPBS_SOURCES[type] || [{ id: '' }])[0].id,
+    cvdType: 'Full data',
+    bgUp: type === 'Volume' ? '#3452d8' : '#7ed3a0',
+    bgDown: '#f08080',
+    steps: 20,
+    stopPct: 90,
+    shadeClusters: false,
+    showText: true,
+    overrideTextColor: false,
+    textColor: '#ffffff',
+    shortNumbers: true,
+    inverse: false,
+    shadeText: false,
+    pct: false,
+    pocGrow: false,
+    pocSteps: 8,
+    filterOn: false,
+    filterUsd: 0,
+    filterBg: false,
+    filterBorder: false,
+    filterBorderW: 1,
+    filterText: false,
+    filterHideCells: false,
+    filterHideText: false,
+    ...over,
+  };
+}
+export const FPBS_DEFAULT_ROWS = () => [
+  fpbsRowDefaults('Volume'),
+  fpbsRowDefaults('Delta'),
+  fpbsRowDefaults('CVD'),
+];
 
 /** field kinds the dialog knows how to render */
 const bool = (label, value, help) => ({ kind: 'bool', label, value, help });
@@ -283,18 +341,20 @@ export function defaults() {
         legendLeft: bool('Legend on the left', false),
         colorGradeSteps: num('Color grade steps', 20, 2, 100, 1),
         colorGradeStopPct: num('Color grade stop %', 90, 10, 100, 1),
-        rows: {
-          kind: 'rows',
-          label: 'Rows',
-          /* The reference's own strip runs Volume, Delta, Delta Max, Delta Min - but the delta
-             PATH only exists on bars accumulated since the field was added, and the warehouse
-             holds 2,514 days written before that. Shipping his four as the default would put two
-             rows of dashes on every historical day, so the default stays on rows that have data
-             everywhere and the extremes are one click away. They fill in for every day from
-             2026-08-19 forward, and for all of history if the archive is ever re-imported. */
-          value: ['Volume', 'Delta', 'CVD'],
-          options: FPBS_ROW_TYPES,
-        },
+        /* The strip is a list of ROW SLOTS, each a record of its own - type, source, colours,
+           grading, text, filter - ordered by hand in its window, the reference's form. The old
+           `rows` name list migrates into this once (see app.js). Kind 'json': the main browser
+           never renders it; the FPBS window owns it. */
+        rowSpec: { kind: 'json', label: 'Rows', value: FPBS_DEFAULT_ROWS() },
+        minTextWidth: num('Min width to show text', 5, 1, 40, 1),
+        textAlign: pick('Text align', 'Right', ['Left', 'Center', 'Right']),
+        showLabel: bool('Show indicator label', true),
+        showLabelBg: bool('Show indicator label background', true),
+        /* Global override - the reference's page: one switch that wins over every row. */
+        overrideTextSize: bool('Override text size (all rows)', false),
+        overrideTextSizePx: num('Text size (all rows)', 10, 7, 18, 1),
+        overrideShowText: bool('Override Show Text (all rows)', false),
+        overrideSteps: bool('Override Color grade steps (all rows)', false),
       },
     },
 
@@ -359,13 +419,29 @@ export function defaults() {
     domWin: {
       title: 'DOM & Tape',
       fields: {
-        show: bool('Show DOM & Tape window', false,
-          'The order-book ladder and the tape in their own window. Live only, Bybit only - no '
-          + 'venue publishes an order-book archive.'),
-        grouping: pick('Price grouping', 'x1', ['x1', 'x2', 'x5', 'x10', 'x25', 'x50'],
-          'Rows are the exchange tick times this. The +/- in the window steps the same list.'),
-        rows: num('Ladder rows (each side)', 24, 8, 60, 2),
+        show: bool('Show DOM & Tape', false,
+          'The resting order book and the tape. Live only, Bybit only - no venue publishes an '
+          + 'order-book archive.'),
+        dock: pick('Where it lives', 'Right panel', ['Right panel', 'Floating window'],
+          'The panel docks to the right of the chart and its left edge drags to resize. The '
+          + 'window floats over it. Same ladder either way.'),
+        grouping: pick('Price grouping', 'Auto', GROUP_OPTIONS,
+          'Rows are the exchange tick times this, and the +/- above the ladder steps the same '
+          + 'list. Auto picks the rung that puts the WHOLE loaded book in the column - which is '
+          + 'the setting to use when the question is where size is parked rather than what is '
+          + 'happening at the touch.'),
+        rowHeight: num('Row height', 18, 10, 40, 1,
+          'Ctrl or shift with the wheel over the ladder changes this without opening anything.'),
         showTape: bool('Show tape column', true),
+        cumulative: bool('Cumulative depth', false,
+          'Each row also carries the total size between it and the spread - what a taker would '
+          + 'have to eat through to reach that price.'),
+        flash: bool('Flash on change', true,
+          'A level brightens when size is added and washes out when size is pulled. On a book '
+          + 'the change is the signal; the standing number is only where it got to.'),
+        shortNumbers: bool('Short numbers', true),
+        width: num('Panel width', 400, 200, 900, 10,
+          'Docked panel only, and the drag handle on its left edge writes the same value.'),
       },
     },
 

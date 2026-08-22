@@ -46,7 +46,7 @@ export const CATALOGUE = [
   { group: 'Order flow', name: 'Candle statistics', path: 'cs.show', dialog: 'cs',
     blurb: 'Total volume and delta printed above each candle.' },
   { group: 'Order flow', name: 'DOM & Tape', path: 'domWin.show', dialog: 'domWin',
-    blurb: 'The order-book ladder and the tape, in their own window. Live only.' },
+    blurb: 'The resting book and the tape, docked right or floating. Live only.' },
 
   { group: 'Profiles', name: 'Volume profile (right)', path: 'profile.show', dialog: 'profile',
     blurb: 'Traded volume by price over the visible range.' },

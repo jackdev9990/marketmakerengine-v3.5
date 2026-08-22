@@ -64,6 +64,20 @@ interface Book {
   deepLevels?: number;
   bids: Map<number, number>;
   asks: Map<number, number>;
+  /* THE SEED IS KEPT APART FROM THE SOCKET'S OWN BOOK, and that separation is the whole fix for
+   * a book that printed a NEGATIVE spread.
+   *
+   * The seed used to be merged straight into these maps, under the socket's levels. That is fine
+   * for one snapshot and wrong over time: a seeded level receives no deltas, so it is never
+   * deleted, and thirty seconds later - after price has walked through it - a bid seeded above
+   * the current best ask is still sitting there. The book crosses itself, the ladder shows a
+   * negative spread, and nothing upstream is wrong.
+   *
+   * Held separately, the seed is REPLACED wholesale on every refresh and only ever contributes
+   * levels BEYOND the range the socket itself covers - so the socket owns the touch absolutely,
+   * a stale seeded level cannot outlive its snapshot, and a crossed book is not representable. */
+  seedBids: Map<number, number>;
+  seedAsks: Map<number, number>;
   updateId: number;
   ts: number;
   ready: boolean;
@@ -97,8 +111,24 @@ function applySide(side: Map<number, number>, rows: [string, string][]): void {
 
 /** Bids descend, asks ascend: the two halves of the ladder read outward from the spread. */
 function snapshotOf(book: Book, limit: number): BookSnapshot {
-  const b = [...book.bids.entries()].sort((x, y) => y[0] - x[0]).slice(0, limit) as [number, number][];
-  const a = [...book.asks.entries()].sort((x, y) => x[0] - y[0]).slice(0, limit) as [number, number][];
+  const sb = [...book.bids.entries()].sort((x, y) => y[0] - x[0]) as [number, number][];
+  const sa = [...book.asks.entries()].sort((x, y) => x[0] - y[0]) as [number, number][];
+
+  /* The seed extends the ladder; it never edits it. Only levels past the socket's own deepest
+     level are taken, and never one that would sit on the wrong side of the touch. */
+  const bestBid = sb.length ? sb[0]![0] : null;
+  const bestAsk = sa.length ? sa[0]![0] : null;
+  const floorBid = sb.length ? sb[sb.length - 1]![0] : Infinity;
+  const ceilAsk = sa.length ? sa[sa.length - 1]![0] : -Infinity;
+  const extraB = [...book.seedBids.entries()]
+    .filter(([p]) => p < floorBid && (bestAsk === null || p < bestAsk))
+    .sort((x, y) => y[0] - x[0]) as [number, number][];
+  const extraA = [...book.seedAsks.entries()]
+    .filter(([p]) => p > ceilAsk && (bestBid === null || p > bestBid))
+    .sort((x, y) => x[0] - y[0]) as [number, number][];
+
+  const b = sb.concat(extraB).slice(0, limit);
+  const a = sa.concat(extraA).slice(0, limit);
   /* The RANGE this ladder actually covers, so the column can say it rather than implying it goes
      on forever. A DOM that shows a thousand levels and a DOM that shows fifty look identical
      until you read the edge prices. */
@@ -145,6 +175,8 @@ function ensureBook(symbol: string, levels: number): Book {
     levels,
     bids: new Map(),
     asks: new Map(),
+    seedBids: new Map(),
+    seedAsks: new Map(),
     updateId: 0,
     ts: 0,
     ready: false,
@@ -286,17 +318,20 @@ async function seedDeep(symbol: string): Promise<void> {
     if (j.retCode !== 0 || !j.result) return;
     const live = books.get(symbol);
     if (!live || !live.ready) return;          // the socket has to own the near book first
-    const under = (side: Map<number, number>, rows: [string, string][]) => {
+    /* REPLACED, not merged. Anything the last snapshot contained and this one does not is gone
+       from the venue, and keeping it would be inventing depth. */
+    const fill = (side: Map<number, number>, rows: [string, string][]) => {
+      side.clear();
       for (const [p, sz] of rows ?? []) {
         const price = parseFloat(p);
         const size = parseFloat(sz);
         if (!Number.isFinite(price) || !Number.isFinite(size) || size === 0) continue;
-        if (!side.has(price)) side.set(price, size);   // never over the socket's own level
+        side.set(price, size);
       }
     };
-    under(live.bids, j.result.b);
-    under(live.asks, j.result.a);
-    live.deepLevels = Math.max(j.result.b?.length ?? 0, j.result.a?.length ?? 0);
+    fill(live.seedBids, j.result.b);
+    fill(live.seedAsks, j.result.a);
+    live.deepLevels = Math.max(live.seedBids.size, live.seedAsks.size);
     live.dirty = true;
   } catch {
     /* the socket book is still correct without the seed; depth is a bonus, not a dependency */
