@@ -171,6 +171,16 @@ function applyDash(ctx, d) {
   else if (d.dash === 'dotted') ctx.setLineDash([1, 3]);
 }
 
+/* The fill a closed shape wears: its own colour at its own opacity when set, otherwise the old
+   quiet tenth of the stroke. The reference's bucket button writes these two. */
+function shapeFill(ctx, d, col, fn) {
+  ctx.save();
+  ctx.globalAlpha *= d.fillOpacity != null ? Math.max(0, Math.min(1, d.fillOpacity / 100)) : 0.1;
+  ctx.fillStyle = d.fill || col;
+  fn();
+  ctx.restore();
+}
+
 /* A segment pushed to the plot edges: through both points, one way (ray) or both (extended). */
 function extendSeg(a, b, W, H, both) {
   const dx = b.x - a.x;
@@ -199,7 +209,7 @@ function lineLabel(ctx, d, cx, cy, col) {
     const bx = align === 'left' ? x - 5 : align === 'right' ? x - w - 5 : x - w / 2 - 5;
     ctx.fillRect(bx, cy - size / 2 - 3, w + 10, size + 6);
   }
-  ctx.fillStyle = col;
+  ctx.fillStyle = d.labelColor || col;
   ctx.fillText(d.label, x, y);
   ctx.restore();
 }
@@ -918,6 +928,10 @@ export function propsOf(id) {
     /* Anchored-VWAP extras; harmless nulls on every other type. */
     source: d.source || 'hlc3',
     caps: d.caps || null,
+    fill: d.fill || null,
+    fillOpacity: d.fillOpacity == null ? null : d.fillOpacity,
+    opacity: d.opacity == null ? null : d.opacity,
+    labelColor: d.labelColor || null,
     bands: d.bands ? JSON.parse(JSON.stringify(d.bands)) : null,
     bandFill: !!d.bandFill,
     vis: d.vis ? JSON.parse(JSON.stringify(d.vis)) : null,
@@ -1449,9 +1463,7 @@ function paintOne(ctx, d, g, selected, hovered) {
         ctx.fillRect(x, y, w, h);
         ctx.restore();
       } else {
-        ctx.globalAlpha = (d.locked ? 0.65 : 1) * 0.1;
-        ctx.fillRect(x, y, w, h);
-        ctx.globalAlpha = d.locked ? 0.65 : 1;
+        shapeFill(ctx, d, col, () => ctx.fillRect(x, y, w, h));
       }
       ctx.strokeRect(snapPx(x, ctx.lineWidth), snapPx(y, ctx.lineWidth), Math.round(w), Math.round(h));
       break;
@@ -1840,11 +1852,7 @@ function paintOne(ctx, d, g, selected, hovered) {
       const r = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
       ctx.beginPath();
       ctx.arc(pts[0].x, pts[0].y, r, 0, Math.PI * 2);
-      ctx.save();
-      ctx.globalAlpha *= 0.1;
-      ctx.fillStyle = col;
-      ctx.fill();
-      ctx.restore();
+      shapeFill(ctx, d, col, () => ctx.fill());
       ctx.stroke();
       break;
     }
@@ -1855,11 +1863,7 @@ function paintOne(ctx, d, g, selected, hovered) {
       const ry = Math.max(1, Math.abs(pts[1].y - pts[0].y) / 2);
       ctx.beginPath();
       ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-      ctx.save();
-      ctx.globalAlpha *= 0.1;
-      ctx.fillStyle = col;
-      ctx.fill();
-      ctx.restore();
+      shapeFill(ctx, d, col, () => ctx.fill());
       ctx.stroke();
       break;
     }
@@ -1868,13 +1872,7 @@ function paintOne(ctx, d, g, selected, hovered) {
       ctx.moveTo(pts[0].x, pts[0].y);
       for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k].x, pts[k].y);
       if (pts.length >= 3) ctx.closePath();
-      if (pts.length >= 3) {
-        ctx.save();
-        ctx.globalAlpha *= 0.1;
-        ctx.fillStyle = col;
-        ctx.fill();
-        ctx.restore();
-      }
+      if (pts.length >= 3) shapeFill(ctx, d, col, () => ctx.fill());
       ctx.stroke();
       break;
     }

@@ -2107,3 +2107,46 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 .fp-link.danger:hover { color: var(--sell-hi); opacity: .85; }
 .fld-pair { display: inline-flex; align-items: center; gap: 8px; }
 .fld-why { margin-left: 10px; color: var(--ink-faint); font: var(--t-xs) var(--ui); }
+
+/* ------------------------------------------- the selected drawing's bar, the reference's set
+   Colour buttons wear their colour as a bar under the glyph; the colour pop is the palette
+   grid with a custom "+" and a drawn opacity slider. */
+.dw-colbtn { position: relative; flex-direction: column; gap: 2px; padding: 0 7px; }
+.dw-colbar { display: block; width: 14px; height: 3px; border-radius: 1px; }
+.dw-pal { display: flex; flex-direction: column; gap: 3px; padding: 2px; }
+.dw-palrow { display: flex; gap: 3px; }
+.dw-palsw {
+  width: 18px; height: 18px; border: 0; border-radius: 3px; padding: 0; cursor: pointer;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .35);
+}
+.dw-palsw.on { outline: 2px solid var(--ink); outline-offset: 1px; }
+.dw-palrule { height: 1px; margin: 6px 2px; background: var(--line-2); }
+.dw-palcustom { display: flex; align-items: center; gap: 8px; padding: 0 2px; }
+.dw-palcur { width: 18px; height: 18px; border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .35); }
+.dw-palplus {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px; border: 0; border-radius: 4px; padding: 0;
+  background: transparent; color: var(--ink-dim); cursor: pointer;
+}
+.dw-palplus:hover { background: var(--sel); color: var(--ink); }
+.dw-pallabel { margin: 8px 2px 4px; color: var(--ink-dim); font: var(--t-xs) var(--ui); }
+.dw-opa { display: flex; align-items: center; gap: 8px; padding: 0 2px 2px; }
+.dw-opatrack { position: relative; flex: 1 1 auto; height: 14px; min-width: 150px; cursor: pointer; touch-action: none; }
+.dw-opatrack::before {
+  content: ''; position: absolute; left: 0; right: 0; top: 5px; height: 4px; border-radius: 2px;
+  background: var(--line-2);
+}
+.dw-opafill { position: absolute; left: 0; top: 5px; height: 4px; border-radius: 2px; background: var(--ink-dim); pointer-events: none; }
+.dw-opathumb {
+  position: absolute; top: 2px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%;
+  background: var(--ink); box-shadow: 0 0 0 1px var(--bg); pointer-events: none;
+}
+.dw-opaval {
+  min-width: 40px; padding: 2px 6px; text-align: right;
+  border: 1px solid var(--line-2); border-radius: 4px; color: var(--ink); font: var(--t-xs) var(--uiNum, var(--ui));
+}
+.dw-dashbtn { min-width: 36px; }
+.dw-dashsample { display: block; width: 18px; border-top: 2px solid currentColor; }
+.dw-dashsample[data-dash="Dashed"], .dw-dashsample[data-dash="dashed"] { border-top-style: dashed; }
+.dw-dashsample[data-dash="Dotted"], .dw-dashsample[data-dash="dotted"] { border-top-style: dotted; }
+.dw-wrow svg { flex: 0 0 auto; }

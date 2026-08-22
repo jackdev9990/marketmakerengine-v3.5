@@ -27,7 +27,7 @@ const MAP = {
   pChannel: 'equal', regTrend: 'chart-line', flatChan: 'border-horizontal', dChannel: 'arrows-right-left',
   pitchforkIcon: 'arrow-fork-triple',
   longPos: 'trending-up-2', shortPos: 'trending-down-2',
-  pathTool: 'vector', zoomIn: 'zoom-in', gripVertical: 'grip-vertical',
+  pathTool: 'vector', zoomIn: 'zoom-in', gripVertical: 'grip-vertical', paintBucket: 'bucket-droplet',
   zap: 'bolt',
   hline: 'minus', vline: 'separator-vertical', rect: 'square', fib: 'align-justified',
   linreg: 'chart-line', vwap: 'activity', position: 'layout-rows', frvp: 'align-left',
@@ -37,7 +37,12 @@ const MAP = {
   grid: 'layout-grid', sun: 'sun', keyboard: 'keyboard', send: 'send', eye: 'eye',
   eyeOff: 'eye-off', upload: 'upload', minus: 'minus', maximize: 'maximize',
   chevronUp: 'chevron-up', chevronDown: 'chevron-down', chevronLeft: 'chevron-left',
-  chevronRight: 'chevron-right', plus: 'plus', moveVert: 'arrows-vertical',
+  chevronRight: 'chevron-right', plus: 'plus', squarePlus: 'square-plus', moveVert: 'arrows-vertical',
+  /* The chart's own navigation cluster. Every one of these is the icon the rest of the industry
+     uses for the same action, because a navigation control someone has to learn is a navigation
+     control they will not press. */
+  zoomOutIcon: 'zoom-out', mouse: 'mouse', scrollLeft: 'arrow-narrow-left',
+  scrollRight: 'arrow-narrow-right', resetView: 'focus-centered', fitHeight: 'arrow-autofit-height',
   toEnd: 'arrow-bar-to-right', calendar: 'calendar', undo: 'arrow-back-up', redo: 'arrow-forward-up',
   sync: 'refresh', magnet: 'magnet', camera: 'camera', play: 'player-play', pause: 'player-pause',
   skipBack: 'player-skip-back', skipForward: 'player-skip-forward', check: 'check', star: 'star',
