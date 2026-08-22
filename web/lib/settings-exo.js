@@ -382,10 +382,10 @@ function periodGroup(title, prefix, lineColor, on) {
   fields.lines = bool('Show Lines', true);
   fields.dashed = bool('Dashed', true);
   fields.labels = bool('Show Labels', true);
-  /* Bare coloured text is the reference's own default: a row of bordered boxes down the right
-     edge reads as furniture stacked on furniture next to the axis tags. The box stays available
-     for anyone who wants it. */
-  fields.labelsBordered = bool('Labels bordered', false);
+  /* Bordered, matching the axis price tags - the owner's word after a spell of bare text:
+     "the same box around it as on the number, so they match." Same fill, same hairline in the
+     level's colour, same ink. */
+  fields.labelsBordered = bool('Labels bordered', true);
   /* Label only, by default. The reference's boxes read "dVAH" and "dPOC" - the price is already
      on the axis the line points at, and printing it inside the box doubles the box's width for
      information the eye can take from two centimetres away. */
@@ -412,7 +412,10 @@ function markerGroups() {
         fontSize: num('Markers font size', 11, 7, 28, 1),
         roundedBorders: bool('All markers with Rounded Borders', false),
         rendering: pick('Marker rendering', 'Above Chart', MARKER_RENDERING),
-        lastPrice: bool('Show Last price', true),
+        /* OFF: the chart already draws its own last-price line and axis pill; the markers
+           module drawing a second one put a white dashed stranger on every chart ("remove the
+           white line") - it stays available for anyone who wants the marker-styled one. */
+        lastPrice: bool('Show Last price', false),
         lastPriceColor: color('Last price colour', C.ink),
         lastPriceLine: bool('Show line', true),
         lastPriceDashed: bool('Dashed', true),

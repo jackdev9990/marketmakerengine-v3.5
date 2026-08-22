@@ -419,7 +419,9 @@ check('fpbs:cvd-is-readable', (ctx) => {
     if (!Array.isArray(tags)) throw new Error('drawMarkers must return its axis tags');
   });
   check('markers:last-price', (ctx) => {
-    const c = MRK.buildMarkerConfig(readCfg, 10, 'monospace');
+    /* lastPrice ships OFF now (the chart draws its own line); the CAPABILITY is what this
+       verifies, so the test turns it on explicitly. */
+    const c = { ...MRK.buildMarkerConfig(readCfg, 10, 'monospace'), lastPrice: true };
     MRK.drawLastPrice(ctx, last.close, { ...rektGeom, barsW: 900 }, c);
     if (!ctx.ops) throw new Error('the last price drew nothing');
   });
@@ -427,7 +429,7 @@ check('fpbs:cvd-is-readable', (ctx) => {
      the top of the pane claims the market is at a price it is not at, which is the one number on
      the chart nobody double-checks. */
   check('markers:last-price-offscreen', (ctx) => {
-    const c = MRK.buildMarkerConfig(readCfg, 10, 'monospace');
+    const c = { ...MRK.buildMarkerConfig(readCfg, 10, 'monospace'), lastPrice: true };
     MRK.drawLastPrice(ctx, 200_000, { ...rektGeom, barsW: 900 }, c);
     if (ctx.ops) throw new Error(`drew ${ctx.ops} operations for a price off the pane`);
     ctx.ops = 1;   // drawing nothing is the pass; tell the harness the case ran

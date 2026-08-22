@@ -473,7 +473,9 @@ const FAV_IND_KEY = 'orderflow.favIndicators.v1';
  *
  * The default is the handful that answer the two questions people open this for - what is the flow
  * doing, and where has price spent its time. Everything else is a search away and named in full. */
-const FAV_IND_DEFAULT = ['fpbs', 'dbars', 'vol', 'tc', 'domw', 'oi', 'vwap', 'vp', 'va', 'poc', 'cs', 'mrk', 'cpl', 'cpr'];
+/* vp left the default set at the owner's word ("not a good tool") - still a star away in the
+   Indicators menu for anyone who wants it back. */
+const FAV_IND_DEFAULT = ['fpbs', 'dbars', 'vol', 'tc', 'domw', 'oi', 'vwap', 'va', 'poc', 'cs', 'mrk', 'cpl', 'cpr'];
 
 export function favouriteIndicators() {
   try {

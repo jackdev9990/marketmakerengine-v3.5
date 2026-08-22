@@ -434,6 +434,31 @@ try {
   }
 } catch { /* defaults stand */ }
 
+/* One-shot migration: vp leaves saved favourite lists too - it was in the shipped default,
+   so every install carries it without having chosen it. Starring it again sticks. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.vpUnpin')) {
+    const raw = JSON.parse(localStorage.getItem('orderflow.favIndicators.v1') || 'null');
+    if (Array.isArray(raw) && raw.includes('vp')) {
+      localStorage.setItem('orderflow.favIndicators.v1', JSON.stringify(raw.filter((x) => x !== 'vp')));
+    }
+    localStorage.setItem('orderflow.migrated.vpUnpin', '1');
+  }
+} catch { /* private mode: the default simply stays */ }
+
+/* One-shot migration: marker labels take the axis-tag box, and the markers' own last-price
+   line goes dark. Only shipped defaults move; explicit choices stay. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.mrkMatch')) {
+    for (const g of ['mrkDay', 'mrkPrevDay', 'mrkWeek', 'mrkPrevWeek', 'mrkMonth', 'mrkPrevMonth']) {
+      if (v(S.settings, `${g}.labelsBordered`) === false) setV(S.settings, `${g}.labelsBordered`, true);
+    }
+    if (v(S.settings, 'mrk.lastPrice') === true) setV(S.settings, 'mrk.lastPrice', false);
+    localStorage.setItem('orderflow.migrated.mrkMatch', '1');
+    saveSettings(S.settings);
+  }
+} catch { /* private mode: the default simply stays */ }
+
 /* One-shot migration: alerts turn white and dashed. Only the shipped amber-and-solid moves;
    a colour or style picked on purpose stays. */
 try {
