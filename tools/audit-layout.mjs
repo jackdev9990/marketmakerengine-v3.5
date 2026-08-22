@@ -25,7 +25,11 @@ const exe = process.env.CHROME_PATH
   || 'C:/Users/elias/AppData/Local/ms-playwright/chromium-1228/chrome-win64/chrome.exe';
 const URL = process.argv[2] || 'http://localhost:8080/';
 const WIDTHS = [1440, 900, 460];
-const VIEWS = ['Flows', 'Liq Map', 'Web'];
+/* The views are DISCOVERED from the new-tab menu, not listed here. A hard-coded list has now gone
+   stale twice - "Flows" became "Liquidations" in someone else's session and this reported the view
+   as unopenable, which reads as a product defect and is really a stale string in the tool. Whatever
+   the menu offers is what gets audited, so a view added tomorrow is covered without touching this. */
+const VIEW_ROW = '.newtab-mrow, button.newtab-view';
 /* The floating windows, opened by the id of the control that raises them. They are surfaces
    people spend real time in - the settings tree especially - and nothing else looks at them. */
 const WINDOWS = [
@@ -210,13 +214,28 @@ for (const width of WIDTHS) {
 
   report('chart', await fr.evaluate(AUDIT));
 
-  for (const view of VIEWS) {
+  /* Read the menu once to learn what exists, then open them one at a time. The tile grid became a
+     menu of rows; both selectors are accepted so this keeps working across a redesign. */
+  let views = [];
+  try {
+    await fr.locator('.tab-add').first().click({ timeout: 6000 });
+    await page.waitForTimeout(900);
+    views = await fr.locator(VIEW_ROW).evaluateAll((ns) => ns
+      .map((n) => (n.querySelector('.newtab-mtitle, .newtab-title')?.textContent || n.textContent || '')
+        .trim())
+      .filter(Boolean));
+    await fr.locator('body').press('Escape').catch(() => {});
+  } catch (e) {
+    console.log(`  --   ${width}px  could not read the new-tab menu (${e.message.slice(0, 40)})`);
+  }
+  if (!views.length) console.log(`  --   ${width}px  new-tab menu offered nothing to audit`);
+  else console.log(`       ${width}px  views: ${views.join(', ')}`);
+
+  for (const view of views) {
     try {
       await fr.locator('.tab-add').first().click({ timeout: 6000 });
       await page.waitForTimeout(900);
-      /* The tile grid became a menu of rows; accept either, so this tool keeps working across a
-         redesign instead of quietly reporting every view as unopenable. */
-      const entry = fr.locator('.newtab-mrow, button.newtab-view').filter({ hasText: view }).first();
+      const entry = fr.locator(VIEW_ROW).filter({ hasText: view }).first();
       await entry.click({ timeout: 6000 });
       await page.waitForTimeout(6500);
       report(view, await fr.evaluate(AUDIT));

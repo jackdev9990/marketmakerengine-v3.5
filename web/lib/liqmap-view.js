@@ -184,6 +184,9 @@ export function renderLiqmap(host, handlers = {}) {
     priceDrag: null,
     geom: null,
     timer: 0,
+    /* null = not read yet; { empty: true } = read and there are none. The panel says different
+       things for those two and must be able to tell them apart. */
+    stops: null,
     ro: null,
   };
 
@@ -200,6 +203,15 @@ export function renderLiqmap(host, handlers = {}) {
   const title = el('div', 'lv-title');
   title.appendChild(el('span', 'lv-name', 'Liquidation Map'));
   const status = el('span', 'lv-status', '');
+  /* ONE place decides what this says. It was set only inside loadMap, so switching tabs left the
+     other tab's sentence sitting over the panel until the next twenty-second refresh. */
+  const syncStatus = () => {
+    status.textContent = st.mode === 'stops'
+      ? (st.stops && !st.stops.empty
+        ? `Hyperliquid - ${st.stops.walletCount} account${st.stops.walletCount === 1 ? '' : 's'} with resting stops`
+        : 'Hyperliquid - resting stops')
+      : (st.m ? `Hyperliquid - ${st.m.whaleCount} accounts tracked` : '');
+  };
   title.appendChild(status);
   head.appendChild(title);
 
@@ -228,7 +240,10 @@ export function renderLiqmap(host, handlers = {}) {
      - levels drawn across the plot with price on top - is what HyperDiscipline called the HEATMAP,
      so that is what the tab says. The other view is the recorded sweep played back over time,
      which is a history, and calling THAT the heatmap is what sent him to the wrong tab. */
-  for (const m of [['wall', 'Heatmap'], ['heat', 'History']]) {
+  /* STOPS is the third: where traders have said they will get out, against the other two, which
+     say where the venue will do it for them. The reference carries it as a sibling tab and it is
+     the same question asked one step earlier, so it sits beside them rather than in a window. */
+  for (const m of [['wall', 'Heatmap'], ['heat', 'History'], ['stops', 'Stops']]) {
     const b = el('button', 'lv-tf' + (st.mode === m[0] ? ' on' : ''), m[1]);
     b.type = 'button';
     b.addEventListener('click', () => {
@@ -237,11 +252,21 @@ export function renderLiqmap(host, handlers = {}) {
       for (const x of moderow.children) x.classList.toggle('on', x.textContent === m[1]);
       tfrow.hidden = st.mode === 'heat';
       if (st.mode === 'heat' && !st.history) loadHistory();
+      if (st.mode === 'stops' && !st.stops) loadStops();
       render();
+      paintSide();
+      syncStatus();
     });
     moderow.appendChild(b);
   }
-  stage.appendChild(moderow);
+  /* ONE ROW HOLDS BOTH. They were positioned independently, the mode tabs at left:8 and the
+     timeframes at a hard-coded left:138 - which is the width two mode tabs happened to occupy. A
+     third tab overflowed under the timeframe pills, and because the pills sit on top they SWALLOWED
+     the click: the Stops tab rendered perfectly and could not be pressed. A flex row with a gap
+     cannot develop that problem again whatever either group grows to hold. */
+  const toprow = el('div', 'lv-toprow');
+  toprow.appendChild(moderow);
+  stage.appendChild(toprow);
 
   // timeframe row, top-left on the plot - the reference's own placement
   const tfrow = el('div', 'lv-tfrow');
@@ -258,7 +283,7 @@ export function renderLiqmap(host, handlers = {}) {
     });
     tfrow.appendChild(b);
   }
-  stage.appendChild(tfrow);
+  toprow.appendChild(tfrow);
 
   const reset = el('button', 'lv-reset', 'Reset');
   reset.type = 'button';
@@ -304,9 +329,11 @@ export function renderLiqmap(host, handlers = {}) {
         st.priceOff = 0;
         st.history = null;
         st.heatCache = null;
+        st.stops = null;
         loadMap();
         loadCandles();
         if (st.mode === 'heat') loadHistory();
+        if (st.mode === 'stops') loadStops();
         paintPills(inp.value);
       });
       pillrow.appendChild(b);
@@ -325,10 +352,12 @@ export function renderLiqmap(host, handlers = {}) {
     st.priceOff = 0;
     st.history = null;
     st.heatCache = null;
+    st.stops = null;
     inp.value = '';
     loadMap();
     loadCandles();
     if (st.mode === 'heat') loadHistory();
+    if (st.mode === 'stops') loadStops();
     paintPills('');
   });
 
@@ -393,8 +422,142 @@ export function renderLiqmap(host, handlers = {}) {
     return wrap;
   };
 
+  /* The stop list. Same row as the liquidation list - what it holds and where it goes over the
+     wallet, notional and distance on the right - because it is the same act of reading, and two
+     lists that answer the same shape of question should not need to be learned twice. The size
+     comes from the order itself rather than being divided out of a notional, which is the one real
+     difference: a stop states its own size. */
+  const stopList = (rows, mark, coin) => {
+    const wrap = el('div', 'lvs-list');
+    if (!rows.length) {
+      wrap.appendChild(el('div', 'lvs-none', 'No tracked stops on this side.'));
+      return wrap;
+    }
+    let expanded = false;
+    const paint = () => {
+      wrap.innerHTML = '';
+      for (const r of (expanded ? rows : rows.slice(0, LIQ_PREVIEW))) {
+        const row = el('button', 'lvs-row');
+        row.type = 'button';
+        row.title = 'Open wallet inspector';
+        row.addEventListener('click', () => openWallet(r.address));
+
+        const left = el('span', 'lvs-left');
+        const lead = el('span', 'lvs-sz');
+        lead.appendChild(el('span', null, `${szText(r.sz)} ${dispCoin(coin)}`));
+        lead.appendChild(el('span', 'lvs-at', ` @ ${pxText(r.triggerPx)}`));
+        left.appendChild(lead);
+        left.appendChild(el('span', 'lvs-addr', `${r.address.slice(0, 6)}…${r.address.slice(-4)}`));
+        row.appendChild(left);
+
+        const right = el('span', 'lvs-right');
+        right.appendChild(el('span', 'lvs-usd', fmtUsd(r.notional)));
+        if (Number.isFinite(mark) && mark > 0) {
+          const away = ((r.triggerPx - mark) / mark) * 100;
+          /* The chip's tint follows the DIRECTION, matching the bars and the totals above: a sell
+             stop is the red side, a buy stop the green one, on every element. */
+          right.appendChild(el('span', `lvs-away ${r.side === 'sell' ? 'down' : 'up'}`,
+            `${away >= 0 ? '+' : ''}${away.toFixed(Math.abs(away) >= 10 ? 0 : 1)}%`));
+        }
+        row.appendChild(right);
+        wrap.appendChild(row);
+      }
+      if (rows.length > LIQ_PREVIEW) {
+        const more = el('button', 'lvs-more', expanded ? 'Show less' : `Show ${rows.length - LIQ_PREVIEW} more`);
+        more.type = 'button';
+        more.addEventListener('click', () => { expanded = !expanded; paint(); });
+        wrap.appendChild(more);
+      }
+    };
+    paint();
+    return wrap;
+  };
+
+  const paintStopsSide = () => {
+    const m = st.stops;
+    if (!m) {
+      side.appendChild(el('div', 'lvs-msg', 'Reading resting stops…'));
+      return;
+    }
+    const buyUsd = m.buy?.notional || 0;
+    const sellUsd = m.sell?.notional || 0;
+    if (!buyUsd && !sellUsd) {
+      side.appendChild(el('div', 'lvs-msg',
+        `No resting stops tracked on ${dispCoin(st.coin)} yet.`));
+      side.appendChild(el('div', 'lm-note',
+        'Stops are read from the accounts the sweep is already visiting, and only from those '
+        + 'holding a position. They are a far thinner dataset than liquidations - most coins carry '
+        + 'a handful and a full pass of the board takes about twelve minutes.'));
+      return;
+    }
+
+    side.appendChild(el('div', 'lvs-section first', 'Total Stop Orders'));
+    const totalUsd = buyUsd + sellUsd || 1;
+    const sideRow = (label, arrow, tot, cls) => {
+      const wrap = el('div', 'lvs-trow');
+      const top = el('div', 'lvs-tline');
+      const name = el('span', `lvs-tname ${cls}`);
+      name.appendChild(el('span', 'lvs-arrow', arrow));
+      name.appendChild(el('span', null, label));
+      top.appendChild(name);
+      const amt = tot.sz || 0;
+      top.appendChild(el('span', 'lvs-tsize',
+        `${amt >= 1000 ? Math.round(amt).toLocaleString('en-US') : amt.toFixed(2)} ${dispCoin(st.coin)}`));
+      wrap.appendChild(top);
+      const sub = el('div', 'lvs-tsub');
+      sub.appendChild(el('span', null, `${tot.orders} order${tot.orders === 1 ? '' : 's'}`));
+      sub.appendChild(el('span', 'lvs-tusd', fmtUsd(tot.notional || 0)));
+      wrap.appendChild(sub);
+      const bar = el('div', 'lvs-tbar');
+      const fill = el('div', `lvs-tfill ${cls}`);
+      fill.style.width = `${Math.max(2, ((tot.notional || 0) / totalUsd) * 100)}%`;
+      bar.appendChild(fill);
+      wrap.appendChild(bar);
+      return wrap;
+    };
+    /* Buy stops arm ABOVE and sell stops BELOW, so the arrows point the way price has to travel to
+       reach them - the same reading as the Longs/Shorts rows on the other tab. */
+    side.appendChild(sideRow('Buy Stops', '↗', m.buy || { orders: 0, sz: 0, notional: 0 }, 'up'));
+    side.appendChild(sideRow('Sell Stops', '↘', m.sell || { orders: 0, sz: 0, notional: 0 }, 'down'));
+
+    const bySize = (a, b) => (Number(b.notional) || 0) - (Number(a.notional) || 0);
+    const mk = st.m?.mark ?? m.mark;
+    side.appendChild(el('div', 'lvs-section', 'Top Buy Stops'));
+    side.appendChild(stopList([...(m.topBuy || [])].sort(bySize), mk, st.coin));
+    side.appendChild(el('div', 'lvs-section', 'Top Sell Stops'));
+    side.appendChild(stopList([...(m.topSell || [])].sort(bySize), mk, st.coin));
+
+    side.appendChild(el('div', 'lm-note',
+      'A sell stop sits below price and fires as forced selling; a buy stop sits above and fires as '
+      + 'forced buying. Take-profit orders are excluded - they rest on the opposite side and would '
+      + 'cancel the picture out.'));
+  };
+
+  /* WHICH MAP THE CANVAS IS SHOWING - asked in one place, because three separate readers of it
+   * disagreeing is precisely how a hover card ends up describing the other tab's data.
+   *
+   * STOPS reuse this canvas whole: same price axis, same candles, same bars from the wall. They are
+   * the same KIND of thing drawn from a different source - resting size at a price that fires
+   * without anyone deciding to send it - so only the bucket source changes, and the sides map onto
+   * the liq map's colours by meaning rather than by convention. A SELL stop arms below the mark and
+   * is forced selling, which is what a long liquidation is, so it takes the long side's red; a BUY
+   * stop arms above and is forced buying, the short side's green. Anything else would paint the
+   * same event two colours on two tabs. */
+  const activeMap = () => (st.mode === 'stops' ? st.stops : st.m);
+  const activeBuckets = () => {
+    const m = activeMap();
+    if (st.mode !== 'stops') return m?.buckets || [];
+    return (m?.buckets || []).map((b) => ({
+      price: b.price,
+      longNotional: b.sellNotional || 0,
+      shortNotional: b.buyNotional || 0,
+      count: b.count,
+    }));
+  };
+
   const paintSide = () => {
     side.innerHTML = '';
+    if (st.mode === 'stops') return paintStopsSide();
     const m = st.m;
     if (!m) {
       side.appendChild(el('div', 'lvs-msg', `No liquidation map for ${dispCoin(st.coin)} yet - the index is still building this market.`));
@@ -450,6 +613,33 @@ export function renderLiqmap(host, handlers = {}) {
     side.appendChild(el('div', 'lm-note',
       'Longs liquidate below price as forced selling, shorts above as forced buying. '
       + 'Click a line on the map to see whose it is.'));
+  };
+
+  /* The stop map for this coin.
+   *
+   * A 404 is ORDINARY here in a way it is not for the liq map: stops are a far thinner dataset -
+   * a few hundred orders across the whole board - and plenty of coins carry positions without a
+   * single resting stop. So a miss sets an empty marker rather than leaving null, and the panel
+   * says "none tracked" instead of "still loading", which are different claims and only one of
+   * them is true. */
+  const loadStops = async () => {
+    if (!st) return;
+    const coin = st.coin;
+    try {
+      const r = await fetch(`/api/stops?coin=${encodeURIComponent(coin)}`);
+      const d = r.ok ? await r.json() : null;
+      if (!st || st.coin !== coin) return;   // the coin changed while this was in flight
+      st.stops = d && Array.isArray(d.buckets) ? d : { empty: true, buckets: [], topBuy: [], topSell: [] };
+      render();
+      paintSide();
+      syncStatus();
+    } catch {
+      if (st && st.coin === coin) {
+        st.stops = { empty: true, buckets: [], topBuy: [], topSell: [] };
+        render();
+        paintSide();
+      }
+    }
   };
 
   const loadHistory = async () => {
@@ -650,9 +840,12 @@ export function renderLiqmap(host, handlers = {}) {
     }
     reset.hidden = !(st.view || st.priceZoom !== 1 || st.priceOff !== 0);
 
-    const m = st.m;
-    const buckets = m?.buckets || [];
-    const mark = m?.mark;
+    const m = activeMap();
+    const buckets = activeBuckets();
+    /* The mark comes from the LIQ map even in stops mode: both are built from the same sweep on the
+       same tick, and a coin can carry positions with no stops, so st.stops alone can be null while
+       the price context is perfectly well known. */
+    const mark = st.m?.mark ?? m?.mark;
     const auto = fitPriceRange(st.candles, buckets, mark);
     if (!auto) {
       st.geom = null;
@@ -914,11 +1107,11 @@ export function renderLiqmap(host, handlers = {}) {
      a click passes Infinity - anywhere in the band drills into the closest level. */
   const nearestBucket = (y, tol = 18) => {
     const g = st.geom;
-    const m = st.m;
-    if (!g || !m) return null;
+    const buckets = activeBuckets();
+    if (!g || !buckets.length) return null;
     let best = null;
     let bestD = Infinity;
-    for (const b of m.buckets) {
+    for (const b of buckets) {
       if (!Number.isFinite(b.price)) continue;
       const d = Math.abs(g.yOf(b.price) - y);
       if (d < bestD) { bestD = d; best = b; }
@@ -936,14 +1129,19 @@ export function renderLiqmap(host, handlers = {}) {
        then the dominant side named in full on the second: "Long Liquidations: $27.28M". Ours read
        "$73,845  Long 27.28M · Short 0", which is the same numbers arranged as a debug print. */
     card.innerHTML = '';
-    const width = st.m?.bucketSize || 0;
+    const width = activeMap()?.bucketSize || 0;
     card.appendChild(el('div', 'lv-card-px',
       width > 0 ? `Price: $${fmtPx(b.price)} - $${fmtPx(b.price + width)}` : `Price: $${fmtPx(b.price)}`));
     const isLong = (b.longNotional || 0) >= (b.shortNotional || 0);
     const total = isLong ? b.longNotional : b.shortNotional;
     const line = el('div', 'lv-card-n');
-    line.appendChild(el('span', isLong ? 'long' : 'short',
-      `${isLong ? 'Long' : 'Short'} Liquidations: ${fmtUsd(total)}`));
+    /* The card names what this tab is showing. On the stops tab the same red band is a resting sell
+       stop, not a long liquidation, and calling it the latter would be the one place the two
+       datasets are confusable. */
+    const what = st.mode === 'stops'
+      ? `${isLong ? 'Sell' : 'Buy'} Stops`
+      : `${isLong ? 'Long' : 'Short'} Liquidations`;
+    line.appendChild(el('span', isLong ? 'long' : 'short', `${what}: ${fmtUsd(total)}`));
     card.appendChild(line);
     const left = hv.x > stage.clientWidth * 0.6;
     card.style.top = Math.max(6, hv.y - 28) + 'px';
@@ -1062,7 +1260,23 @@ export function renderLiqmap(host, handlers = {}) {
     if (d && !d.moved && !pd) {
       const r = cv.getBoundingClientRect();
       const b = nearestBucket(e.clientY - r.top, Infinity);
-      if (b && st.m) openLiqLevel(b, st.m);
+      if (b && st.mode === 'stops') {
+        const s = st.stops;
+        /* Normalised onto the liquidation window's own field names, so one window serves both.
+           A SELL stop is the red side there, the same way a long liquidation is - see activeMap. */
+        if (s && !s.empty) {
+          const conv = (rows, side) => (rows || []).map((r) => ({
+            address: r.address, liqPx: r.triggerPx, notional: r.notional, side, leverage: 0,
+          }));
+          openLiqLevel(b, {
+            coin: s.coin,
+            bucketSize: s.bucketSize,
+            mark: st.m?.mark ?? s.mark,
+            topLong: conv(s.topSell, 'long'),
+            topShort: conv(s.topBuy, 'short'),
+          }, { kind: 'stops' });
+        }
+      } else if (b && st.m) openLiqLevel(b, st.m);
     }
     render();
   });
@@ -1090,7 +1304,9 @@ export function renderLiqmap(host, handlers = {}) {
       const m = r.ok ? await r.json() : null;
       if (!st) return;
       st.m = m && m.buckets ? m : null;
-      status.textContent = st.m ? `Hyperliquid - ${st.m.whaleCount} accounts tracked` : '';
+      /* The status line names what the ACTIVE tab is built from. On the stops tab, "3000 accounts
+         tracked" would be describing the liq map's sample while the panel shows a dozen orders. */
+      syncStatus();
       paintSide();
       render();
     } catch {
@@ -1121,6 +1337,10 @@ export function renderLiqmap(host, handlers = {}) {
       st.historyAt = Date.now();
       loadHistory();
     }
+    /* Stops change when the sweep next visits the account holding them, which is a twelve-minute
+       cycle - so they refresh with the map rather than on a cadence of their own, and only while
+       the tab that shows them is up. */
+    if (st && st.mode === 'stops') loadStops();
   }, REFRESH_MS);
   paintPills('');
   loadMap();

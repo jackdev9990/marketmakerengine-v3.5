@@ -14,8 +14,9 @@
  * Read-only throughout. Nothing here signs, and no key is needed.
  */
 
-import { fetchLeaderboardAddresses, fetchMarks, fetchPositions } from './hl.js';
+import { fetchLeaderboardAddresses, fetchMarks, fetchPositions, fetchTriggerOrders, type RawStop } from './hl.js';
 import { aggregateCoin, type LiqMap, type WhalePosition } from './aggregate.js';
+import { aggregateStops, capToPosition, type StopMap, type StopOrder } from './stops.js';
 import { archive } from './archive.js';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -23,6 +24,8 @@ import { dirname } from 'node:path';
 /** A cached position keeps its COIN: the aggregator is fed one coin at a time, but the cache
  *  holds every coin an account is in and has to group them again each tick. */
 type CachedPosition = WhalePosition & { coin: string };
+/** Same shape of cache for the account's resting stops, which are read on the same visit. */
+type CachedStop = RawStop & { address: string };
 
 const CFG = {
   /**
@@ -55,10 +58,38 @@ const CFG = {
   leaderboardRefreshMs: Number(process.env.LIQMAP_LEADERBOARD_MS ?? 30 * 60_000),
   /** HIP-3 builder DEXs to include. `xyz` is the stocks and commodities dex. */
   dexes: String(process.env.LIQMAP_DEXES ?? 'xyz').split(',').map((s) => s.trim()).filter(Boolean),
+  /**
+   * Read each swept account's resting stop orders as well as its positions.
+   *
+   * A second request per account would double the sweep's request rate, which is why it is not one:
+   * the read is made only for an account that HOLDS a position. Measured across the board, that is
+   * about a third of them, so the sweep goes from four requests a second to roughly five rather
+   * than to eight.
+   *
+   * The gate is also the honest boundary of the dataset. A stop is placed to close something, so
+   * the account holding one nearly always has the position it protects - but an account that is
+   * FLAT and resting a stop-entry to get in is not covered here, and cannot be without reading
+   * orders for every address on the board.
+   */
+  stops: String(process.env.LIQMAP_STOPS ?? 'on') !== 'off',
+  /**
+   * Skip the stop read for accounts whose whole book is smaller than this.
+   *
+   * Rate first: the sweep already runs at roughly eight requests a second against a per-IP budget
+   * that is not far above it, and stops are a SECOND request per qualifying account. The floor is
+   * what keeps the addition modest rather than proportional.
+   *
+   * But it costs nothing visible, which is the part worth stating. Reduce-only stops are capped at
+   * the position they close, so an account holding twenty-five thousand dollars can contribute at
+   * most twenty-five thousand dollars of resting stops - against panels whose top rows run to tens
+   * of millions. Every row this drops would have sorted below the fold on every coin.
+   */
+  stopsMinUsd: Number(process.env.LIQMAP_STOPS_MIN_USD ?? 25_000),
 };
 
 const maps = new Map<string, LiqMap>();
-const posByAddr = new Map<string, { positions: CachedPosition[]; at: number }>();
+const stopMaps = new Map<string, StopMap>();
+const posByAddr = new Map<string, { positions: CachedPosition[]; stops?: CachedStop[]; at: number }>();
 let addresses: string[] = [];
 let addressesAt = 0;
 let cursor = 0;
@@ -85,7 +116,10 @@ function saveCache(now: number, force = false): void {
   lastCacheSave = now;
   try {
     mkdirSync(dirname(CACHE_PATH), { recursive: true });
-    const entries = [...posByAddr.entries()].map(([addr, e]) => [addr, e.at, e.positions]);
+    /* A FOURTH element, appended. The reader destructures the first three positionally, so a
+       snapshot written before stops existed still loads - it simply carries none, and the next
+       sweep of that account fills them in. */
+    const entries = [...posByAddr.entries()].map(([addr, e]) => [addr, e.at, e.positions, e.stops ?? []]);
     writeFileSync(CACHE_PATH + '.tmp', JSON.stringify({ addresses, addressesAt, entries }));
     renameSync(CACHE_PATH + '.tmp', CACHE_PATH);
   } catch {
@@ -98,17 +132,17 @@ function loadCache(): void {
     if (!existsSync(CACHE_PATH)) return;
     const raw = JSON.parse(readFileSync(CACHE_PATH, 'utf8')) as {
       addresses?: string[]; addressesAt?: number;
-      entries?: Array<[string, number, CachedPosition[]]>;
+      entries?: Array<[string, number, CachedPosition[], CachedStop[]?]>;
     };
     const now = Date.now();
     if (Array.isArray(raw.addresses) && raw.addresses.length) {
       addresses = raw.addresses;
       addressesAt = Number(raw.addressesAt) || 0;
     }
-    for (const [addr, at, positions] of raw.entries ?? []) {
+    for (const [addr, at, positions, stops] of raw.entries ?? []) {
       if (now - at > CFG.positionTtlMs) continue;
       if (!Array.isArray(positions)) continue;
-      posByAddr.set(addr, { at, positions });
+      posByAddr.set(addr, { at, positions, stops: Array.isArray(stops) ? stops : undefined });
     }
   } catch {
     /* a corrupt cache is one sweep of patience, same as no cache */
@@ -158,6 +192,18 @@ async function tick(): Promise<void> {
     fetchMarks(CFG.dexes).catch(() => new Map<string, number>()),
     pool(chunk, CFG.concurrency, async (addr) => {
       const raw = await fetchPositions(addr, CFG.dexes);
+      /* Only an account that holds something is asked for its stops - see CFG.stops. A failure
+         here must not cost the positions already read, which are the map's whole point, so the
+         stop read is isolated and an account simply carries no stops this round. */
+      let stops: CachedStop[] | undefined;
+      const bookUsd = raw.reduce((n, p) => n + (Number.isFinite(p.notional) ? p.notional : 0), 0);
+      if (CFG.stops && raw.length && bookUsd >= CFG.stopsMinUsd) {
+        try {
+          stops = (await fetchTriggerOrders(addr)).map((s) => ({ ...s, address: addr }));
+        } catch {
+          /* one account's orders failing is not a tick failing, nor a position lost */
+        }
+      }
       posByAddr.set(addr, {
         at: Date.now(),
         positions: raw.map((p) => ({
@@ -168,6 +214,7 @@ async function tick(): Promise<void> {
           notional: p.notional,
           leverage: p.leverage,
         })),
+        stops,
       });
     }),
   ]);
@@ -179,11 +226,38 @@ async function tick(): Promise<void> {
   }
 
   const byCoin = new Map<string, CachedPosition[]>();
+  const stopsByCoin = new Map<string, StopOrder[]>();
   for (const e of posByAddr.values()) {
     for (const p of e.positions) {
       const arr = byCoin.get(p.coin);
       if (arr) arr.push(p);
       else byCoin.set(p.coin, [p]);
+    }
+    /* CAPPED PER WALLET PER COIN, against the position read on the same visit.
+     *
+     * A reduce-only stop cannot put more through the book than the position it closes, and traders
+     * ladder far more than they hold - one account was long 370 BTC behind 2,189 BTC of stops. The
+     * position and the stops come from the same account entry and the same sweep, so they are
+     * consistent with each other, which is the only reason this can be done accurately here. */
+    if (e.stops?.length) {
+      const szByCoin = new Map<string, number>();
+      for (const p of e.positions) szByCoin.set(p.coin, (szByCoin.get(p.coin) ?? 0) + p.szi);
+      const byCoinForWallet = new Map<string, StopOrder[]>();
+      for (const s of e.stops) {
+        /* Notional is computed HERE, from the trigger price, rather than being carried: it is the
+           size that would hit the book if the level arms, which is the only number the panel shows. */
+        const row: StopOrder = { ...s, notional: s.sz * s.triggerPx };
+        const arr = byCoinForWallet.get(s.coin);
+        if (arr) arr.push(row);
+        else byCoinForWallet.set(s.coin, [row]);
+      }
+      for (const [coin, rows] of byCoinForWallet) {
+        for (const row of capToPosition(rows, szByCoin.get(coin) ?? 0)) {
+          const arr = stopsByCoin.get(coin);
+          if (arr) arr.push(row);
+          else stopsByCoin.set(coin, [row]);
+        }
+      }
     }
   }
 
@@ -196,6 +270,17 @@ async function tick(): Promise<void> {
        and whether the coin is big enough to be worth keeping; the poller just offers it. */
     if (archive(map, now)) archived++;
   }
+
+  /* Stops are their own map per coin, rebuilt from the same cache on the same tick. A coin whose
+     stops have all been cancelled must lose its map rather than keep the last one it had, so the
+     stale entries go - the liq map above is spared this only because a coin with no positions
+     stops appearing in byCoin at all, whereas a coin can very well have positions and no stops. */
+  for (const [coin, orders] of stopsByCoin) {
+    const map = aggregateStops(coin, marks.get(coin) ?? null, orders, now);
+    if (map.buckets.length) stopMaps.set(coin, map);
+    else stopMaps.delete(coin);
+  }
+  for (const coin of [...stopMaps.keys()]) if (!stopsByCoin.has(coin)) stopMaps.delete(coin);
   lastArchived = archived;
   lastTickAt = now;
   lastError = '';
@@ -247,6 +332,17 @@ export const liqmapCoins = (): string[] => {
 };
 export const liqmapFor = (coin: string): LiqMap | null => maps.get(coin) ?? null;
 
+/* The stop maps, ordered the same way and for the same reason - by what is at stake rather than by
+   name. Far fewer coins carry stops than carry positions, so this list is its own. */
+export const stopCoins = (): string[] => {
+  const weight = (coin: string): number => {
+    const m = stopMaps.get(coin);
+    return m ? m.buy.notional + m.sell.notional : 0;
+  };
+  return [...stopMaps.keys()].sort((a, b) => (weight(b) - weight(a)) || a.localeCompare(b));
+};
+export const stopsFor = (coin: string): StopMap | null => stopMaps.get(coin) ?? null;
+
 /** What the sweep is doing, so a client can say "still filling" rather than "no data". */
 export function liqmapStatus() {
   return {
@@ -259,5 +355,14 @@ export function liqmapStatus() {
     lastError,
     archivedLastTick: lastArchived,
     dexes: CFG.dexes,
+    /* Stops are a DERIVED, thin dataset - a few hundred orders across the whole board - so quiet
+       and broken look identical from outside. These counters are how the difference is told. */
+    stops: {
+      on: CFG.stops,
+      coins: stopMaps.size,
+      orders: [...stopMaps.values()].reduce((n, m) => n + m.buy.orders + m.sell.orders, 0),
+      accountsWithStops: [...posByAddr.values()].filter((e) => e.stops && e.stops.length).length,
+      minUsd: CFG.stopsMinUsd,
+    },
   };
 }

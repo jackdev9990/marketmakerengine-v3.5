@@ -66,7 +66,12 @@ function liqRows(rows, cls) {
  * side, leverage, size, liquidation price, distance from mark; the address links out to the
  * public trackers, because "whose is it" is exactly the question a wall raises.
  */
-export function openLiqLevel(bucket, mapObj) {
+/* `opts.kind` names WHICH dataset the click landed in. The stops tab reuses this window because the
+   act is identical - "whose is this level" - but every sentence in it would otherwise say
+   "liquidating" over a list of resting stop orders, which is the one place the two are confusable.
+   The rows arrive already normalised onto liqPx by the caller, so only the words differ. */
+export function openLiqLevel(bucket, mapObj, opts = {}) {
+  const stops = opts.kind === 'stops';
   /* With an explicit map (the standalone view's own fetch) the positions come from IT; without
      one, from the chart overlay's singleton - the two callers can watch different coins. */
   const half = mapObj ? (mapObj.bucketSize || 1) / 2 : null;
@@ -81,21 +86,25 @@ export function openLiqLevel(bucket, mapObj) {
   const head = el('div', 'lm-head');
   head.append(
     el('span', 'lm-coin', `@ ${bucket.price.toLocaleString(undefined, { maximumFractionDigits: 2 })}`),
-    el('span', 'lm-meta', `${rows.length} account${rows.length === 1 ? '' : 's'} - Hyperliquid`),
+    el('span', 'lm-meta', `${rows.length} ${stops ? (rows.length === 1 ? 'order' : 'orders') : (rows.length === 1 ? 'account' : 'accounts')} - Hyperliquid`),
   );
   body.appendChild(head);
 
   const totalL = bucket.longNotional;
   const totalS = bucket.shortNotional;
   const fmt = (v) => (v >= 1e9 ? `$${(v / 1e9).toFixed(2)}B` : v >= 1e6 ? `$${(v / 1e6).toFixed(2)}M` : `$${Math.round(v / 1e3)}k`);
+  const lName = stops ? 'sell stops' : 'long';
+  const sName = stops ? 'buy stops' : 'short';
   body.appendChild(el('div', 'lm-title',
     `${fmt(totalL + totalS)} at this level` +
-    (totalL && totalS ? ` - ${fmt(totalL)} long, ${fmt(totalS)} short` : totalL ? ' - longs' : ' - shorts')));
+    (totalL && totalS ? ` - ${fmt(totalL)} ${lName}, ${fmt(totalS)} ${sName}`
+      : totalL ? ` - ${stops ? 'sell stops' : 'longs'}` : ` - ${stops ? 'buy stops' : 'shorts'}`)));
 
   const wrap = el('div', 'lm-rows');
   if (!rows.length) {
-    wrap.appendChild(el('div', 'lm-empty',
-      'No single account here is large enough for the top lists - this bar is many small positions.'));
+    wrap.appendChild(el('div', 'lm-empty', stops
+      ? 'No single order here is large enough for the top lists - this bar is many small stops.'
+      : 'No single account here is large enough for the top lists - this bar is many small positions.'));
   }
   /* THE WHOLE ROW IS THE BUTTON.
    *
@@ -142,13 +151,16 @@ export function openLiqLevel(bucket, mapObj) {
   }
   body.appendChild(wrap);
 
-  body.appendChild(el('div', 'lm-note',
-    'The largest accounts liquidating at this price. Longs here exit as forced selling, shorts '
-    + 'as forced buying. Distances are from the Hyperliquid mark.'));
+  body.appendChild(el('div', 'lm-note', stops
+    ? 'The largest resting stop orders at this price. A sell stop here fires as forced selling, a '
+      + 'buy stop as forced buying. Reduce-only stops are capped at the position they close, so a '
+      + 'laddered account counts once. Distances are from the Hyperliquid mark.'
+    : 'The largest accounts liquidating at this price. Longs here exit as forced selling, shorts '
+      + 'as forced buying. Distances are from the Hyperliquid mark.'));
 
   /* Bigger than it was. At 400x480 this is the "little window I can't see" - a drill-down whose
      whole job is a readable list of accounts needs room for the list. */
-  openWindow({ id: 'liqmap-level', title: 'Liquidation level', body, w: 540, h: 640 });
+  openWindow({ id: 'liqmap-level', title: stops ? 'Stop level' : 'Liquidation level', body, w: 540, h: 640 });
 }
 
 /**

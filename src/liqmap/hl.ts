@@ -123,6 +123,53 @@ export async function fetchPositions(address: string, dexes: string[] = []): Pro
   return all;
 }
 
+/**
+ * One account's resting TRIGGER orders - the stop map's raw material.
+ *
+ * `frontendOpenOrders` is the endpoint that carries the trigger fields at all; the plain
+ * `openOrders` reply omits them, so a stop read from there is indistinguishable from a limit.
+ *
+ * Take-profits are dropped HERE rather than downstream. They arrive through the same door and look
+ * identical apart from `orderType`, and they sit on the opposite side of the mark - see stops.ts -
+ * so letting them travel any further just means every consumer has to remember to exclude them.
+ *
+ * The trigger price, not the limit price. On a stop-market the two agree; on a stop-limit the limit
+ * is the worst fill the trader will accept AFTER it arms, which is not the level anyone is watching.
+ */
+export interface RawStop {
+  coin: string;
+  side: 'buy' | 'sell';
+  triggerPx: number;
+  sz: number;
+  kind: string;
+  /** Carried because it BOUNDS the order: see capToPosition in stops.ts. */
+  reduceOnly: boolean;
+}
+
+export async function fetchTriggerOrders(address: string): Promise<RawStop[]> {
+  const res = await hlFetch(INFO_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ type: 'frontendOpenOrders', user: address }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!res) return [];
+  const rows = (await res.json()) as Array<Record<string, unknown>>;
+  if (!Array.isArray(rows)) return [];
+  const out: RawStop[] = [];
+  for (const r of rows) {
+    if (r.isTrigger !== true) continue;
+    const kind = String(r.orderType ?? '');
+    if (!kind.startsWith('Stop')) continue;      // Take Profit Market / Limit - see the header
+    const triggerPx = Number(r.triggerPx);
+    const sz = Math.abs(Number(r.sz));
+    if (!Number.isFinite(triggerPx) || triggerPx <= 0 || !Number.isFinite(sz) || sz <= 0) continue;
+    out.push({ coin: String(r.coin ?? ''), side: r.side === 'B' ? 'buy' : 'sell', triggerPx, sz, kind,
+      reduceOnly: r.reduceOnly === true });
+  }
+  return out;
+}
+
 /* ---------------------------------------------------------------- wallet inspector */
 
 /* Spot assets travel as "@109" - a universe index, not a name. The wallet windows print coins

@@ -30,7 +30,7 @@ import { backfillRange, VENUES } from '../backfill/run.js';
 import { bigTradesForDay, CACHE_FLOOR_USD } from './bigtrades.js';
 import { handleFeedback } from './feedback.js';
 import { tickers } from './tickers.js';
-import { startLiqmap, liqmapCoins, liqmapFor, liqmapStatus } from '../liqmap/worker.js';
+import { startLiqmap, liqmapCoins, liqmapFor, liqmapStatus, stopCoins, stopsFor } from '../liqmap/worker.js';
 import { fetchAccount, fetchFills, type AccountView, fetchCandles, fetchOpenOrders, fetchTwaps,
   fetchBalances, fetchTransfers, fetchOrderHistory } from '../liqmap/hl.js';
 
@@ -1009,6 +1009,23 @@ const server = createServer((req, res) => {
       if (!coin) return json(400, { error: 'coin required' });
       const map = liqmapFor(coin);
       if (!map) return json(404, { error: 'no liquidation map for that coin yet', status: liqmapStatus() });
+      return json(200, map);
+    }
+
+    /* Resting STOP orders - where traders have said they will close, as against the liq map's
+     * where the venue will close them. Same cache, same sweep, its own aggregation.
+     *
+     * The coin list is separate from the liq map's: far fewer coins carry stops than carry
+     * positions, so offering the liq map's chips here would mean most of them opening an empty
+     * panel. A miss is normal rather than an error, exactly as above. */
+    if (url.pathname === '/api/stops/coins') {
+      return json(200, { coins: stopCoins(), status: liqmapStatus() });
+    }
+    if (url.pathname === '/api/stops') {
+      const coin = (url.searchParams.get('coin') ?? '').trim();
+      if (!coin) return json(400, { error: 'coin required' });
+      const map = stopsFor(coin);
+      if (!map) return json(404, { error: 'no resting stops for that coin yet', status: liqmapStatus() });
       return json(200, map);
     }
 

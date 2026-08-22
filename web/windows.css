@@ -1268,11 +1268,16 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
 .lv-body { display: flex; gap: 0; flex: 1 1 auto; min-height: 0; }
 .lv-stage { position: relative; flex: 1 1 auto; min-width: 0; overflow: hidden; }
 .lv-canvas { display: block; position: absolute; inset: 0; touch-action: none; }
-.lv-tfrow { position: absolute; top: 8px; left: 138px; display: flex; gap: 2px; z-index: 4; }
+.lv-toprow { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; gap: 12px;
+  align-items: flex-start; z-index: 4; pointer-events: none; }
+/* The strip spans the plot so the groups can flow, but only the CONTROLS take the pointer - a
+   full-width bar over the canvas would otherwise eat every drag that began near the top. */
+.lv-toprow > * { pointer-events: auto; }
+.lv-tfrow { display: flex; gap: 2px; }
 /* An author `display` outranks the UA's `[hidden] { display: none }`, so the attribute this row
    is toggled with only works if the rule says so itself. Gated by tools/verify-hidden.mjs. */
 .lv-tfrow[hidden] { display: none; }
-.lv-moderow { position: absolute; top: 8px; left: 8px; display: flex; gap: 2px; z-index: 4; }
+.lv-moderow { display: flex; gap: 2px; }
 .lv-tf {
   padding: 3px 8px;
   border: 0;
@@ -1891,6 +1896,20 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 }
 .lvs-away.long { color: var(--sell-hi); background: color-mix(in srgb, var(--sell) 12%, transparent); }
 .lvs-away.short { color: var(--buy-hi); background: color-mix(in srgb, var(--buy) 12%, transparent); }
+
+/* STOPS HAVE A DIRECTION, NOT A SIDE - and reusing .long/.short here would have been a trap, so
+   they get their own names. On these rows `.long` means two different colours depending on the
+   element it lands on: .lvs-tname.long is GREEN, because a long position is green, while
+   .lvs-away.long is RED, because reaching a long's liquidation means selling. Both are right for
+   the liquidation panel. A stop has no such duality - a buy stop fires as buying and is green
+   wherever it appears - so .up and .down say exactly that, on every element, with no exceptions to
+   remember. */
+.lvs-tname.up { color: var(--buy-hi); }
+.lvs-tname.down { color: var(--sell-hi); }
+.lvs-tfill.up { background: var(--buy-hi); }
+.lvs-tfill.down { background: var(--sell-hi); }
+.lvs-away.up { color: var(--buy-hi); background: color-mix(in srgb, var(--buy) 12%, transparent); }
+.lvs-away.down { color: var(--sell-hi); background: color-mix(in srgb, var(--sell) 12%, transparent); }
 .lvs-more {
   display: block;
   width: 100%;
