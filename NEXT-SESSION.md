@@ -55,6 +55,18 @@
 - Passenger record: the cells commit carried the third session's newtab-mgroup/bookview CSS
   in panel.css (self-contained).
 
+## 08-22 CLOSE-OUT (prod 98780d8, certified: chart-ready in 2s, 2184 bars, zero errors)
+
+- LESSON: `:root[data-appearance="tv"] .rail button { margin: 0 4px }` in a later sheet TIES a
+  `.rail .slot button.tool` selector and wins; any inset/slot rule that must hold under the
+  appearance themes needs `:root` in front. audit:layout's child-escapes-parent check caught
+  the 12px strip overflow this caused.
+- audit:layout "Flows: could not open" = its own stale locator (the third session renamed the
+  new-tab row to "Liquidations"); every view fits at every width otherwise.
+- Probe note: waiting on `iframe.contentDocument` for chart-ready is flaky against prod;
+  use `page.frames()` and evaluate in the chart frame (the 60s "not ready" was the probe).
+- `npm run check` red at close only on the third session's in-flight `wv-single` class.
+
 ## PROBE DISCIPLINE (08-22, both lanes agreed)
 
 - Wait on `body.chart-ready` - the app's own canvas-reveal gate - NEVER on the boot skeleton
