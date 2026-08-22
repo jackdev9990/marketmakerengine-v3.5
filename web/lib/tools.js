@@ -932,7 +932,7 @@ export function onKey(e) {
 
   // Alt chords first, so Alt-H reaches the horizontal LINE and bare H the horizontal RAY
   const want = e.altKey ? `alt ${k}` : k;
-  const sp = TOOLS.find((t) => t.key.toLowerCase() === want);
+  const sp = TOOLS.find((t) => t.key && t.key.toLowerCase() === want);
   if (sp) {
     setActive(sp.id);
     return true;

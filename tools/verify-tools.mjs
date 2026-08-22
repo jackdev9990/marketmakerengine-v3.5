@@ -154,6 +154,12 @@ check('Escape disarms the tool',
 /* Alt chords must not be shadowed by their bare letter: R is the rectangle and Alt R is the fixed
    range profile, exactly as H is the ray and Alt H the horizontal line. */
 check('R arms the rectangle', Tools.onKey({ key: 'r' }) && Tools.active() === 'rect');
+/* A letter bound to NO tool must fall through quietly. The specs added with the shapes pack
+   carry no key, and a find() that dereferences t.key.toLowerCase() dies on the first of them -
+   which killed EVERY bare-letter shortcut on the page, not just the unbound one. */
+check('an unbound letter is declined, not thrown', (() => {
+  try { return Tools.onKey({ key: 'q' }) === false; } catch { return false; }
+})());
 check('Alt R arms the fixed range profile',
   Tools.onKey({ key: 'r', altKey: true }) && Tools.active() === 'frvp');
 
