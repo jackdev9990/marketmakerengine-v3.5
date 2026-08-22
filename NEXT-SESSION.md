@@ -1,4 +1,23 @@
-# liquiditycharts.xyz - where things stand, 2026-08-21 (night)
+# liquiditycharts.xyz - where things stand, 2026-08-22 (midday)
+
+## 08-22 morning batch (all deployed, prod verified)
+
+- CRITICAL FIX: the shapes pack's keyless TOOLS specs crashed onKey's `t.key.toLowerCase()`
+  find on EVERY bare letter - the whole keyboard-shortcut layer was dead since the pack landed.
+  Guarded (`t.key && ...`), regression case in verify-tools ("an unbound letter is declined,
+  not thrown"). Lesson: a spec-list consumer dies on the first optional field it dereferences.
+- Shortcut card is now the truth: P opens Templates (was unbound), dead linreg/dynprofile rows
+  dropped, TV chords added as real rows (Alt+T trend, Alt+F fib, A arrow, Alt+B highlighter,
+  M/B relabelled) - labels say "(alternate)", never the competitor's name.
+- Pane gutters: intermediate readings at nice steps (1/2/2.5/5 ladder) between hi/lo for
+  CVD-line, OI, big-trades Range and Cumulative - gutterRungs() in panes.js; >=10px clear of
+  the extreme prints, panes under 72px stay hi/lo-only.
+- surface-smoke follows the newtab redesign (.newtab-mrow; exits via first chart tab because
+  view pages hide the toolbar) - 13/13 green again.
+- Swept 1280/1024/light-theme by eye: whole-word toolbar cuts, tabs-top healthy, theme panel
+  clean. audit:settings 0 dead fields. Replay bar verified non-native (makePick).
+
+# Previous - where things stood, 2026-08-21 (night)
 
 Production LIVE and current. Two sessions all day in one shared tree - chrome/dialogs lane and
 canvas lane - commit by PATH, check `git diff <file>` hunk ownership before staging shared files,
