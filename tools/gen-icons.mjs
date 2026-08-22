@@ -1,78 +1,202 @@
-/* Generate web/lib/icons.js's path table from a real, human-designed icon package.
+/* Generate web/lib/icons.js's path table.
  *
- * The table used to be hand-transcribed, and hand-drawn glyphs are precisely what reads as
- * machine-generated: no optical correction, inconsistent stroke logic, terminals that do not
- * match the rest of the set. Everything below is the designers' own data, verbatim.
+ * ONE SET. That is the whole point of this file.
  *
- * SOURCE: Tabler Icons (MIT, tabler.io/icons). It replaced Lucide on 2026-08-21: both are
- * designed 24-grid stroke sets, but Lucide's Feather ancestry is round and friendly where
- * Tabler is drawn sharper and more technical - and "friendly kit" was exactly the residue the
- * owner kept reading as generated. The reference terminal's own files are proprietary and are
- * NOT copied; Tabler is the closest properly-licensed thing to that instrument feel.
+ * The table used to be pulled from three places at once - Iconoir for part of the chrome, Tabler
+ * for whatever Iconoir's map had missed, and a block of hand-plotted geometry for the charting
+ * tools - and mixing three drawing languages in one toolbar is exactly what reads as machine-made.
+ * Iconoir draws a 1.5px stroke on a 24 grid with 0.6 corner radii and solid r=1 control dots;
+ * Tabler draws 2px with different terminals; the hand-plotted block obeyed neither. Put them in a
+ * row and the seams are visible without knowing why.
  *
- * Add a name to MAP and re-run; it rewrites the LUCIDE block in place and touches nothing else.
+ * SOURCE: Iconoir 7 (MIT, iconoir.com), path data verbatim. 1383 icons, which is deep enough that
+ * almost every slot in this app can be filled by a real member of the set rather than by something
+ * approximated. Everything that CAN come from Iconoir does.
+ *
+ * AUTHORED is the short remainder: the instruments no general icon set contains - a Fibonacci
+ * retracement, a fixed-range volume profile, a pitchfork, a parallel channel, a long position.
+ * Every charting terminal draws these itself for the same reason. They are authored to Iconoir's
+ * measured contract (see CONTRACT below), not sketched, and tools/verify-icons.mjs enforces it.
+ *
+ * Add a name to CHROME/AUTHORED and re-run; it rewrites the ICONS block in web/lib/icons.js in
+ * place and touches nothing else.
  */
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 
-const DIR = 'node_modules/@tabler/icons/icons/outline';
-/* The chrome's set: Iconoir (MIT, iconoir.com) - a 24-grid stroke set at 1.5px, crisp and
-   uncommon, which is what the owner asked for after the generic sets and the hand-drawn pass
-   both read as machine-made. Charting-only glyphs (fib, channels, forks, the rail faces)
-   stay authored in CUSTOM; everything Iconoir has, Iconoir draws. */
-const DIR2 = 'node_modules/iconoir/icons/regular';
-const MAP2 = {
-  cursor: 'cursor-pointer', rect: 'square', position: 'position', measure: 'ruler',
-  arrowTool: 'arrow-up-right', text: 'text',
-  settings: 'settings', pencil: 'edit-pencil', trash: 'trash', x: 'xmark', lock: 'lock',
-  ellipsis: 'more-horiz', clock: 'clock', search: 'search', bell: 'bell', rewind: 'clock-rotate-right',
-  grid: 'view-grid', sun: 'sun-light', send: 'send', eye: 'eye', eyeOff: 'eye-closed',
-  upload: 'upload', minus: 'minus', maximize: 'expand',
-  chevronUp: 'nav-arrow-up', chevronDown: 'nav-arrow-down', chevronLeft: 'nav-arrow-left', chevronRight: 'nav-arrow-right',
-  plus: 'plus', moveVert: 'text-arrows-up-down', calendar: 'calendar', undo: 'undo', redo: 'redo',
-  sync: 'refresh-double', magnet: 'magnet', camera: 'camera', play: 'play', pause: 'pause',
-  skipBack: 'skip-prev', skipForward: 'skip-next', check: 'check', star: 'star',
-  candles: 'candlestick-chart', globe: 'globe', download: 'download', copy: 'copy',
-  circleTool: 'circle', triangleTool: 'triangle', zoomIn: 'zoom-in', eraserIcon: 'erase',
-  paintBucket: 'fill-color', squarePlus: 'plus-square', zap: 'flash',
-  arrowMarkUp: 'arrow-up', arrowMarkDown: 'arrow-down', sliders: 'filter-list', layers: 'align-justify',
+const DIR = 'node_modules/iconoir/icons/regular';
+
+/* ------------------------------------------------------------------ CONTRACT
+ * Measured off Iconoir's own files, not invented, and quoted here so an authored glyph has
+ * something to be correct against:
+ *
+ *   grid          24 x 24, viewBox 0 0 24 24
+ *   stroke        1.5, round cap, round join         (icons.js scales it per display size)
+ *   ink window    2 .. 22; boxes and frames sit at 3 .. 21
+ *   box corner    0.6                                 (its rects are drawn 3.6 / 20.4)
+ *   control dot   r = 1, FILLED - square-3d-corner-to-corner and arc-3d both mark their
+ *                 endpoints this way, and a filled dot is the one anchor mark that survives 16px
+ *   anchor ring   r = 2, stroked - dot-arrow-right's origin handle
+ *
+ * Two rules of our own, which are why the old set could not be read:
+ *
+ *   SILHOUETTE    two tools in the same menu must differ in OUTLINE, not in detail. The five
+ *                 channel and regression glyphs used to be five sets of parallel diagonals.
+ *   MINIATURE     a drawing tool's icon is a small picture of what the tool draws.
+ */
+
+/* ------------------------------------------------------------------- CHROME
+ * Window furniture, menus, the navigation cluster, the new-tab tiles, and every drawing tool
+ * Iconoir has an honest member for. ours: 'their-file-name'. */
+const CHROME = {
+  /* pointer and window */
+  cursor: 'cursor-pointer', x: 'xmark', check: 'check', plus: 'plus', minus: 'minus',
+  maximize: 'maximize', ellipsis: 'more-horiz', squarePlus: 'plus-square',
+  chevronUp: 'nav-arrow-up', chevronDown: 'nav-arrow-down',
+  chevronLeft: 'nav-arrow-left', chevronRight: 'nav-arrow-right',
+
+  /* actions */
+  settings: 'settings', pencil: 'edit-pencil', trash: 'trash', copy: 'copy',
+  search: 'search', star: 'star', bell: 'bell', calendar: 'calendar', clock: 'clock',
+  /* send-diagonal is the paper plane; plain `send` is a flat pennant that reads as nothing */
+  send: 'send-diagonal', upload: 'upload', download: 'download', camera: 'camera',
+  lock: 'lock', eye: 'eye', eyeOff: 'eye-closed',
+  /* a single revolving arrow stays legible at 13px where refresh-double's two arcs merge */
+  sync: 'refresh', rewind: 'clock-rotate-right', undo: 'undo', redo: 'redo',
+  zap: 'flash', magnet: 'magnet', grid: 'view-grid', sun: 'sun-light',
+  /* two overlapping planes: the object tree, the overlay list, the cluster stack. It used to be
+     align-justify - five equal rules, which is a text-alignment icon and means nothing here. */
+  layers: 'combine', sliders: 'filter-list', globe: 'globe',
+
+  /* transport */
+  play: 'play', pause: 'pause', skipBack: 'skip-prev', skipForward: 'skip-next',
+
+  /* the chart's navigation cluster */
+  mouse: 'pc-mouse', scrollLeft: 'arrow-left', scrollRight: 'arrow-right',
+  zoomIn: 'zoom-in', zoomOutIcon: 'zoom-out',
+  /* reset the view = put it back the way it started */
+  resetView: 'restart',
+  /* auto-scale the height = let the top and bottom move apart on their own */
+  fitHeight: 'arrow-separate-vertical',
+  /* lock to the newest bar. skipForward already owns skip-next, so this is the chevron pair */
+  toEnd: 'fast-arrow-right',
+
+  /* new-tab tiles and hub rows */
+  candles: 'candlestick-chart', dom: 'table-rows', tpoCol: 'reports',
+  /* chart panes: one big region over two small ones. This used to borrow the position tool's
+     glyph, so "Panes" and "Position Long / Short" were the same picture in two different menus. */
+  panes: 'view-structure-up',
+
+  /* cursor faces */
+  eraserIcon: 'erase', demoCursor: 'selective-tool',
+
+  /* drawing tools Iconoir draws better than we would */
+  rect: 'square-3d-corner-to-corner',        // dragged corner to corner, both handles shown
+  rotrectTool: 'square-3d-three-points',
+  circleTool: 'two-points-circle', ellipseTool: 'ellipse-3d',
+  triangleTool: 'triangle', arcTool: 'arc-3d',
+  curveTool: 'ease-in-control-point', dcurveTool: 'ease-curve-control-points',
+  polylineTool: 'curve-array', pathTool: 'path-arrow',
+  ray: 'dot-arrow-right',                    // an anchor, then a ray to the right
+  trendAngle: 'angle-tool', arrowTool: 'arrow-up-right',
+  arrowMarkUp: 'arrow-up', arrowMarkDown: 'arrow-down',
+  text: 'text', brush: 'design-nib', paintBucket: 'fill-color',
+  measure: 'ruler-arrows',
+  prange: 'align-vertical-spacing',          // the extent between two horizontal bounds
+  drange: 'align-horizontal-spacing',        // the same reading, turned ninety degrees
+  dprange: 'frame-tool',                     // both at once: a region
 };
 
-/* Our name -> the icon's real name in the set. Where a charting tool has no natural counterpart,
- * the closest true member of the set is used rather than something invented. */
-const MAP = {
-  cursor: 'pointer', cross: 'crosshair', dotCursor: 'point', trend: 'trending-up', ray: 'arrow-move-right',
-  eraserIcon: 'eraser', demoCursor: 'live-photo',
-  rayIcon: 'arrow-up-right', extLine: 'arrows-horizontal', infoLine: 'ruler-2',
-  trendAngle: 'angle', crossLine: 'crosshair',
-  pChannel: 'equal', regTrend: 'chart-line', flatChan: 'border-horizontal', dChannel: 'arrows-right-left',
-  pitchforkIcon: 'arrow-fork-triple',
-  longPos: 'trending-up-2', shortPos: 'trending-down-2',
-  pathTool: 'vector', zoomIn: 'zoom-in', gripVertical: 'grip-vertical', paintBucket: 'bucket-droplet',
-  zap: 'bolt',
-  hline: 'minus', vline: 'separator-vertical', rect: 'square', fib: 'align-justified',
-  linreg: 'chart-line', vwap: 'activity', position: 'layout-rows', frvp: 'align-left',
-  measure: 'ruler-2', brush: 'brush', highlighter: 'highlight', arrowTool: 'arrow-up-right', circleTool: 'circle', ellipseTool: 'oval-vertical', triangleTool: 'triangle', arcTool: 'vector-spline', curveTool: 'vector-bezier-2', dcurveTool: 'vector-bezier', rotrectTool: 'perspective', polylineTool: 'timeline', arrowMarkUp: 'arrow-big-up', arrowMarkDown: 'arrow-big-down', text: 'typography', settings: 'settings', pencil: 'pencil',
-  trash: 'trash', x: 'x', lock: 'lock', unlock: 'lock-open', ellipsis: 'dots',
-  layers: 'layers-subtract', clock: 'clock', search: 'search', bell: 'bell', rewind: 'history',
-  grid: 'layout-grid', sun: 'sun', keyboard: 'keyboard', send: 'send', eye: 'eye',
-  eyeOff: 'eye-off', upload: 'upload', minus: 'minus', maximize: 'maximize',
-  chevronUp: 'chevron-up', chevronDown: 'chevron-down', chevronLeft: 'chevron-left',
-  chevronRight: 'chevron-right', plus: 'plus', squarePlus: 'square-plus', moveVert: 'arrows-vertical',
-  /* The chart's own navigation cluster. Every one of these is the icon the rest of the industry
-     uses for the same action, because a navigation control someone has to learn is a navigation
-     control they will not press. */
-  zoomOutIcon: 'zoom-out', mouse: 'mouse', scrollLeft: 'arrow-narrow-left',
-  scrollRight: 'arrow-narrow-right', resetView: 'focus-centered', fitHeight: 'arrow-autofit-height',
-  toEnd: 'arrow-bar-to-right', calendar: 'calendar', undo: 'arrow-back-up', redo: 'arrow-forward-up',
-  sync: 'refresh', magnet: 'magnet', camera: 'camera', play: 'player-play', pause: 'player-pause',
-  skipBack: 'player-skip-back', skipForward: 'player-skip-forward', check: 'check', star: 'star',
-  /* new-tab tiles */
-  candles: 'chart-candle', globe: 'world', tpoCol: 'chart-histogram', download: 'download', copy: 'copy',
-  dom: 'layout-rows',
+/* ----------------------------------------------------------------- AUTHORED
+ * The instruments. Every entry below is a picture of the thing the tool draws, at the contract
+ * above, and every entry differs from its menu neighbours in SILHOUETTE.
+ *
+ * A part is a path `d` string, { c: [cx, cy, r] } for a circle, { r: [x, y, w, h, rx] } for a
+ * rectangle, or any of those plus `f: 1` to fill instead of stroke. */
+const D = (x, y, r = 1) => `{ c: [${x}, ${y}, ${r}], f: 1 }`;   // control dot
+const RING = (x, y, r = 2) => `{ c: [${x}, ${y}, ${r}] }`;      // anchor handle
+/* A filled direction marker: up when dir is 1, down when it is -1. Filled, because a stroked
+   chevron inside a box is the upload icon. */
+const TRI = (x, y, dir) => `{ d: "M${x} ${y - 2.5 * dir}l${2.6} ${3.5 * dir}h${-5.2}z", f: 1 }`;
+
+const AUTHORED = {
+  /* -- cursor faces ------------------------------------------------------ */
+  /* The crosshair, gapped at the centre so the pixel under it stays visible - which is the only
+     reason a charting crosshair has a gap at all. */
+  cross: ['"M12 3v6"', '"M12 15v6"', '"M3 12h6"', '"M15 12h6"'],
+  dotCursor: [D(12, 12, 2.5)],
+
+  /* -- single lines ------------------------------------------------------ */
+  /* Two points, both handles shown: the two-click grammar every tool below inherits. */
+  trend: ['"M6.2 17.8L17.8 6.2"', D(5, 19), D(19, 5)],
+  /* A ray leaves one anchor and never comes back, so it wears an arrow head. */
+  rayIcon: [RING(4.5, 19.5), '"M6.9 17.1L19 5"', '"M13.5 5H19V10.5"'],
+  /* Extended both ways - two heads, and no anchor to see. */
+  extLine: ['"M3 21L21 3"', '"M15.5 3H21V8.5"', '"M8.5 21H3V15.5"'],
+  /* The line plus the span it reports on. The bracket IS the information. */
+  infoLine: ['"M5 16L19 4"', D(5, 16), D(19, 4), '"M5 20h14"', '"M5 18.5v3"', '"M19 18.5v3"'],
+  /* A level across the whole chart, grabbed at one handle. */
+  hline: ['"M2 12h20"', RING(8, 12)],
+  vline: ['"M12 2v20"', RING(12, 8)],
+  crossLine: ['"M12 2v20"', '"M2 12h20"', RING(12, 12)],
+
+  /* -- channels and regression -------------------------------------------
+     Four tools that used to be four sets of parallel diagonals, indistinguishable at any size.
+     Now: a closed parallelogram, a converging wedge, two staggered open segments, and an axis
+     with a fit line through a scatter. Four outlines. */
+  pChannel: ['"M3 16L13 4L21 8L11 20Z"'],
+  flatChan: ['"M3 7h18"', '"M3 19L21 11"'],
+  dChannel: ['"M4.2 11.8L10.8 5.2"', '"M13.2 18.8L19.8 12.2"', D(3, 13), D(12, 4), D(12, 20), D(21, 11)],
+  regTrend: ['"M4 4v16h16"', '"M7 17L19 7"', D(8.5, 14), D(12.5, 15), D(16.5, 8)],
+
+  /* A fork, stood up: handle, head, three prongs. Drawn at the angle the tool is actually used at
+     it is three short parallels crossed by a fourth line, which reads as hatching and not as an
+     object - that version was tried twice. Laid flat it makes a capital E. Upright, nothing else
+     in the set is shaped like it, and the row it sits in says Pitchfork. */
+  pitchforkIcon: ['"M12 4v17"', '"M5 16h14"', '"M5 4v12"', '"M19 4v12"'],
+
+  /* -- levels and profiles ----------------------------------------------- */
+  /* Fibonacci: the two anchor levels run the full width, the retracements between them are
+     inset, and the vertical spacing is deliberately uneven. Four equal rules were an alignment
+     icon, and a diagonal ruled through them was a strikethrough. */
+  fib: ['"M3 4h18"', '"M6.5 10h11"', '"M6.5 13.5h11"', '"M3 20h18"'],
+  /* Fixed range volume profile: a price axis with the volume at each level lying off it. Four
+     clearly unequal bars - a histogram is the one thing a stack of rules cannot be mistaken for. */
+  frvp: ['"M4 3v18"', '"M6 7h7"', '"M6 11h12"', '"M6 15h5"', '"M6 19h9"'],
+  /* Anchored VWAP: one anchor, and a curve - a volume-weighted average is never a straight line,
+     which is also what tells it apart from the line tool. */
+  vwap: [RING(4.5, 19.5), '"M7 18C12 17 16 12 20 5"'],
+
+  /* -- positions ---------------------------------------------------------
+     The entry sits low with the target above it (long) or high with the target below (short), so
+     the two are mirror silhouettes rather than two identical boxes with a letter in the corner.
+     The box is TALLER than it is wide, which is both how the tool is dragged and what stops it
+     reading as a window control. */
+  position: ['"M5 3h14v18H5z"', '"M5 12h14"', TRI(12, 7.5, 1), TRI(12, 16.5, -1)],
+  longPos: ['"M5 3h14v18H5z"', '"M5 15h14"', TRI(12, 9.5, 1)],
+  shortPos: ['"M5 3h14v18H5z"', '"M5 9h14"', TRI(12, 14.5, -1)],
+
+  /* -- brush and marker ---------------------------------------------------
+     design-nib draws the brush. A highlighter has to differ from that AND from the pencil, and a
+     third pen-shaped outline would not: the tell is the flat chisel end and the solid band it has
+     laid down, which is the only filled bar anywhere in the set. */
+  highlighter: ['"M15.5 3.5l3.5 3.5-9 9H6.5v-3.5z"', '"M12 7l3.5 3.5"', '{ r: [3, 18.5, 18, 3, 1.5], f: 1 }'],
+
+  /* -- window furniture Iconoir has no member for ------------------------ */
+  /* Iconoir ships a lock and no unlock. This is its lock's own body, its own shackle radius and
+     its own numbers - the shackle is simply swung open on one side. */
+  unlock: [
+    '"M6 12.6C6 12.2686 6.26863 12 6.6 12H17.4C17.7314 12 18 12.2686 18 12.6V19.4C18 19.7314 17.7314 20 17.4 20H6.6C6.26863 20 6 19.7314 6 19.4V12.6Z"',
+    '"M8 12V8C8 6.66667 8.8 4 12 4C15.2 4 16 6.66667 16 8"',
+  ],
+  keyboard: ['{ r: [2, 7, 20, 10, 1] }', D(7.5, 11, 0.9), D(12, 11, 0.9), D(16.5, 11, 0.9), '"M8.5 15h7"'],
+  /* dots-grid-3x3 at two columns. Its own r=0.5 dot disappears at the 10px this is drawn at, so
+     the dot carries the grip's weight instead. */
+  gripVertical: [D(9, 7, 1.2), D(15, 7, 1.2), D(9, 12, 1.2), D(15, 12, 1.2), D(9, 17, 1.2), D(15, 17, 1.2)],
 };
 
-/* Attribute ORDER is not stable across the set - pause writes x/y/width/height while square writes
+/* ---------------------------------------------------------------- EXTRACTION
+ * Attribute ORDER is not stable across the set - pause writes x/y/width/height while square writes
  * width/height/x/y - so every element is reduced to a name->value map first and read by name. */
 function attrs(chunk) {
   const a = {};
@@ -80,160 +204,41 @@ function attrs(chunk) {
   return a;
 }
 
-/** Pull the drawable children out of one SVG, in the shapes icons.js already understands. */
+/** Pull the drawable children out of one SVG, in the shapes icons.js understands. */
 function parts(svg) {
   const out = [];
   for (const m of svg.matchAll(/<(path|circle|rect|line)\s+([^>]*?)\/?>/g)) {
     const a = attrs(m[2]);
-    /* Tabler opens every outline icon with an invisible bounding path (stroke="none",
-       M0 0h24v24H0z). Our renderer strokes everything it is given, so that path must be
-       dropped here or every glyph ships inside a 24px box. */
-    if (m[1] === 'path' && a.d && a.stroke !== 'none') out.push(JSON.stringify(a.d));
-    else if (m[1] === 'circle' && a.r) out.push(`{ c: [${+a.cx}, ${+a.cy}, ${+a.r}] }`);
+    if (a.stroke === 'none' && a.fill !== 'currentColor') continue;
+    /* Iconoir marks a path's control points by FILLING a tiny circular path rather than stroking
+       it. Dropping that fill - which this script used to do - turned every anchor in the set into
+       a hollow ring, and a 1px ring at 16px is a smudge. The flag is carried through. */
+    const filled = a.fill === 'currentColor';
+    if (m[1] === 'path' && a.d) out.push(filled ? `{ d: ${JSON.stringify(a.d)}, f: 1 }` : JSON.stringify(a.d));
+    else if (m[1] === 'circle' && a.r) out.push(`{ c: [${+a.cx}, ${+a.cy}, ${+a.r}]${filled ? ', f: 1' : ''} }`);
     else if (m[1] === 'rect' && a.width) {
-      out.push(`{ r: [${+(a.x ?? 0)}, ${+(a.y ?? 0)}, ${+a.width}, ${+a.height}, ${+(a.rx ?? 0)}] }`);
+      out.push(`{ r: [${+(a.x ?? 0)}, ${+(a.y ?? 0)}, ${+a.width}, ${+a.height}, ${+(a.rx ?? 0)}]${filled ? ', f: 1' : ''} }`);
     } else if (m[1] === 'line') {
-      /* A line is a two-point path. Emitting it as one keeps every entry a single shape kind and
-         lets the renderer stroke the whole icon in one pass. */
+      /* A line is a two-point path. Emitting it as one keeps every entry a single shape kind. */
       out.push(JSON.stringify(`M${+a.x1} ${+a.y1}L${+a.x2} ${+a.y2}`));
     }
   }
   return out;
 }
 
-/* Faces the reference terminal's users know by SHAPE, authored on the same 24-grid and stroke
- * contract as the set. The reference's files are proprietary and are not copied - these are
- * drawn here to the same conventions its glyphs follow (gapped cross, dotted-end diagonal,
- * anchored line), which is the vocabulary, not the asset. */
-const CUSTOM = {
-  cross: ['"M12 4v5"', '"M12 15v5"', '"M4 12h5"', '"M15 12h5"'],
-  trend: ['{ c: [5.5, 18.5, 1.4] }', '{ c: [18.5, 5.5, 1.4] }', '"M7 17L17 7"'],
-  fib: ['"M4 5h13"', '"M4 12h16"', '"M4 19h13"', '{ c: [19.6, 5, 1.1] }', '{ c: [19.6, 19, 1.1] }'],
-  vwap: ['{ c: [5, 19, 1.7] }', '"M6.7 17.3L20 4"'],
-  rect: ['"M6 6h12v12H6z"', '{ c: [6, 6, 1.2] }', '{ c: [18, 6, 1.2] }', '{ c: [18, 18, 1.2] }', '{ c: [6, 18, 1.2] }'],
-  text: ['"M5 5h14"', '"M12 5v14"', '"M9 19h6"'],
-
-  /* ---- the chrome: toolbar, corner cluster, menus, new-tab rows, hub tiles ---- */
-  undo: ['"M9 14L4 9l5-5"', '"M4 9h10a6 6 0 0 1 0 12h-3"'],
-  redo: ['"M15 14l5-5-5-5"', '"M20 9H10a6 6 0 0 0 0 12h3"'],
-  ellipsis: ['{ c: [5, 12, 1.3] }', '{ c: [12, 12, 1.3] }', '{ c: [19, 12, 1.3] }'],
-  /* A GEAR, teeth and all - a circle with ticks reads as a sun beside the theme button. */
-  settings: ['"M12 2.5l1.6 2.6 3 .6.2 3 2.6 1.6-1.2 2.8 1.2 2.8-2.6 1.6-.2 3-3 .6L12 21.5l-1.6-2.6-3-.6-.2-3-2.6-1.6 1.2-2.8L4.6 10.3l2.6-1.6.2-3 3-.6z"', '{ c: [12, 12, 3.2] }'],
-  sun: ['{ c: [12, 12, 4] }', '"M12 2v2"', '"M12 20v2"', '"M2 12h2"', '"M20 12h2"', '"M5 5l1.5 1.5"', '"M17.5 17.5L19 19"', '"M5 19l1.5-1.5"', '"M17.5 6.5L19 5"'],
-  rewind: ['"M12 5a7 7 0 1 1-7 7"', '"M5 12V7"', '"M5 12h5"', '"M12 9v3l2 2"'],
-  maximize: ['"M4 9V4h5"', '"M20 9V4h-5"', '"M4 15v5h5"', '"M20 15v5h-5"'],
-  keyboard: ['{ r: [2, 6, 20, 12, 2] }', '"M6 10h.01"', '"M10 10h.01"', '"M14 10h.01"', '"M18 10h.01"', '"M8 14h8"'],
-  camera: ['"M4 8h3l2-3h6l2 3h3v11H4z"', '{ c: [12, 13, 3.2] }'],
-  bell: ['"M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15z"', '"M10 21h4"'],
-  /* Two candlesticks, bodies wide enough to read as candles at 16px - the sliders glyph is
-     what a thin version turned into. */
-  candles: ['"M8 3v3"', '{ r: [5, 6, 6, 9, 0] }', '"M8 15v6"', '"M16 3v5"', '{ r: [13, 8, 6, 7, 0] }', '"M16 15v6"', '"M6.5 10.5h3"', '"M14.5 11.5h3"'],
-  frvp: ['"M4 5v14"', '"M20 5v14"', '"M7 9h6"', '"M7 12h10"', '"M7 15h4"'],
-  sliders: ['"M4 7h16"', '"M4 12h16"', '"M4 17h16"', '{ c: [9, 7, 1.6] }', '{ c: [15, 12, 1.6] }', '{ c: [8, 17, 1.6] }'],
-  pencil: ['"M4 20l4-1L19 8l-3-3L5 16z"', '"M14 7l3 3"'],
-  search: ['{ c: [10.5, 10.5, 6] }', '"M15 15l5.5 5.5"'],
-  trash: ['"M5 7h14"', '"M9 7V4h6v3"', '"M7 7l1 13h8l1-13"', '"M10 11v6"', '"M14 11v6"'],
-  x: ['"M6 6l12 12"', '"M18 6L6 18"'],
-  check: ['"M5 12.5l4 4L19 7"'],
-  plus: ['"M12 5v14"', '"M5 12h14"'],
-  minus: ['"M5 12h14"'],
-  star: ['"M12 3.5l2.6 5.5 6 .8-4.4 4.2 1.1 6-5.3-2.9L6.7 20l1.1-6L3.4 9.8l6-.8z"'],
-  chevronLeft: ['"M14.5 6L8.5 12l6 6"'],
-  chevronRight: ['"M9.5 6l6 6-6 6"'],
-  chevronDown: ['"M6 9.5l6 6 6-6"'],
-  chevronUp: ['"M6 14.5l6-6 6 6"'],
-  calendar: ['{ r: [3, 5, 18, 16, 1] }', '"M3 10h18"', '"M8 3v4"', '"M16 3v4"'],
-  copy: ['{ r: [9, 9, 11, 11, 1] }', '"M5 15V5a1 1 0 0 1 1-1h10"'],
-  download: ['"M12 4v12"', '"M7 11l5 5 5-5"', '"M4 20h16"'],
-  upload: ['"M12 16V4"', '"M7 9l5-5 5 5"', '"M4 20h16"'],
-  sync: ['"M20 11a8 8 0 0 0-14.5-3.5"', '"M4 5v4h4"', '"M4 13a8 8 0 0 0 14.5 3.5"', '"M20 19v-4h-4"'],
-  globe: ['{ c: [12, 12, 9] }', '"M3 12h18"', '"M12 3a14 14 0 0 1 0 18"', '"M12 3a14 14 0 0 0 0 18"'],
-  zap: ['"M13 3L5 14h6l-1 7 8-11h-6z"'],
-  tpoCol: ['"M6 4v16"', '"M9 7h5"', '"M9 10h8"', '"M9 13h10"', '"M9 16h6"'],
-  dom: ['{ r: [3, 4, 18, 16, 1] }', '"M3 12h18"', '"M7 8h5"', '"M7 16h8"'],
-  layers: ['"M12 4l8 4.5-8 4.5-8-4.5z"', '"M4 13l8 4.5 8-4.5"', '"M4 17l8 4.5 8-4.5"'],
-  clock: ['{ c: [12, 12, 9] }', '"M12 7v5l3 2"'],
-  lock: ['{ r: [5, 11, 14, 10, 1.5] }', '"M8 11V7a4 4 0 0 1 8 0v4"'],
-  unlock: ['{ r: [5, 11, 14, 10, 1.5] }', '"M8 11V7a4 4 0 0 1 7.5-1.8"'],
-  eye: ['"M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z"', '{ c: [12, 12, 3] }'],
-  eyeOff: ['"M3 3l18 18"', '"M10.6 6.3A10 10 0 0 1 21.5 12s-1 2-3.2 3.8"', '"M6.6 6.6C3.9 8.4 2.5 12 2.5 12s3.5 6 9.5 6a9.7 9.7 0 0 0 3.4-.6"', '"M9.9 9.9a3 3 0 0 0 4.2 4.2"'],
-  magnet: ['"M6 4v8a6 6 0 0 0 12 0V4"', '"M6 4h4v8a2 2 0 0 0 4 0V4h4"'],
-  grid: ['{ r: [3, 3, 8, 8, 1] }', '{ r: [13, 3, 8, 8, 1] }', '{ r: [3, 13, 8, 8, 1] }', '{ r: [13, 13, 8, 8, 1] }'],
-  send: ['"M21 3L3 10.5l7.5 2.5L13 20.5z"', '"M10.5 13L21 3"'],
-  play: ['"M7 4l13 8-13 8z"'],
-  pause: ['"M7 5v14"', '"M17 5v14"'],
-  skipBack: ['"M5 5v14"', '"M19 5l-11 7 11 7z"'],
-  skipForward: ['"M19 5v14"', '"M5 5l11 7-11 7z"'],
-  moveVert: ['"M12 3v18"', '"M8 7l4-4 4 4"', '"M8 17l4 4 4-4"'],
-  toEnd: ['"M4 12h12"', '"M12 7l5 5-5 5"', '"M20 5v14"'],
-  squarePlus: ['{ r: [3, 3, 18, 18, 2] }', '"M12 8v8"', '"M8 12h8"'],
-  gripVertical: ['{ c: [9, 6, 1.2] }', '{ c: [15, 6, 1.2] }', '{ c: [9, 12, 1.2] }', '{ c: [15, 12, 1.2] }', '{ c: [9, 18, 1.2] }', '{ c: [15, 18, 1.2] }'],
-  zoomIn: ['{ c: [10.5, 10.5, 6] }', '"M15 15l5.5 5.5"', '"M10.5 8v5"', '"M8 10.5h5"'],
-  paintBucket: ['"M4 11l7-7 8 8-7 7z"', '"M3 11h16"', '"M20 14c1.2 1.5 2 2.7 2 3.8a2 2 0 0 1-4 0c0-1.1.8-2.3 2-3.8z"'],
-  eraserIcon: ['"M5 16l9-9 5 5-9 9H5z"', '"M11 10l5 5"', '"M4 21h16"'],
-  demoCursor: ['{ c: [12, 12, 8] }', '{ c: [12, 12, 2.5] }'],
-  dotCursor: ['{ c: [12, 12, 2.6] }'],
-  cursor: ['"M5 4l5 15 2.5-6 6-2.5z"'],
-  ray: ['{ c: [5, 12, 1.6] }', '"M7 12h13"', '"M17 9l3 3-3 3"'],
-  hline: ['"M4 12h16"'],
-  brush: ['"M5 19c2-1 2-4 4-5l8-8 2 2-8 8c-1 2-4 2-5 4z"', '"M14 6l4 4"'],
-  highlighter: ['"M5 18l6-6 5 5-6 6H5z"', '"M11 12l6-6 5 5-6 6"', '"M3 21h6"'],
-  measure: ['"M3 16L16 3l5 5L8 21z"', '"M7 13l2 2"', '"M10 10l2 2"', '"M13 7l2 2"'],
-  position: ['"M4 7h16"', '"M4 12h16"', '"M4 17h16"', '{ r: [9, 9, 6, 6, 0] }'],
-  arrowTool: ['"M5 19L19 5"', '"M11 5h8v8"'],
-  circleTool: ['{ c: [12, 12, 8] }'],
-  ellipseTool: ['"M12 4c4.4 0 8 3.6 8 8s-3.6 8-8 8-8-3.6-8-8 3.6-8 8-8z"', '"M4 12h16"'],
-  triangleTool: ['"M12 4l9 16H3z"'],
-  arcTool: ['"M4 18a9 9 0 0 1 16 0"', '{ c: [4, 18, 1.4] }', '{ c: [20, 18, 1.4] }'],
-  curveTool: ['"M4 18c4-12 12-12 16 0"', '{ c: [4, 18, 1.4] }', '{ c: [20, 18, 1.4] }', '{ c: [12, 9, 1.4] }'],
-  dcurveTool: ['"M4 16c4-10 6 10 8 2s4-12 8 0"', '{ c: [4, 16, 1.3] }', '{ c: [20, 18, 1.3] }'],
-  rotrectTool: ['"M7 4l13 7-7 9L3 13z"', '{ c: [7, 4, 1.3] }', '{ c: [20, 11, 1.3] }', '{ c: [13, 20, 1.3] }', '{ c: [3, 13, 1.3] }'],
-  polylineTool: ['"M4 18l5-8 5 4 6-10"', '{ c: [4, 18, 1.3] }', '{ c: [9, 10, 1.3] }', '{ c: [14, 14, 1.3] }', '{ c: [20, 4, 1.3] }'],
-  arrowMarkUp: ['"M12 4v16"', '"M6 10l6-6 6 6"'],
-  arrowMarkDown: ['"M12 4v16"', '"M6 14l6 6 6-6"'],
-  rayIcon: ['{ c: [5, 18, 1.5] }', '"M6.5 16.5L19 4"', '"M14 4h5v5"'],
-  extLine: ['"M3 21L21 3"', '"M3 17v4h4"', '"M17 3h4v4"'],
-  infoLine: ['"M5 19L19 5"', '"M9 5h2"', '"M10 4v2"', '"M13 19h2"', '"M14 18v2"'],
-  trendAngle: ['"M4 18L18 6"', '"M4 18h14"', '"M10 18a8 8 0 0 0-2-5"'],
-  crossLine: ['"M12 3v18"', '"M3 12h18"'],
-  pChannel: ['"M3 16L17 5"', '"M7 20L21 9"'],
-  regTrend: ['"M3 17L21 7"', '"M3 13L21 3"', '"M3 21L21 11"'],
-  flatChan: ['"M3 15L19 7"', '"M3 19h18"'],
-  dChannel: ['"M3 15L15 5"', '"M9 19L21 9"'],
-  pitchforkIcon: ['"M3 20l9-9"', '"M9 5l10 10"', '"M14 4l6 6"', '"M5 13l6 6"'],
-  /* The reference's position faces: the entry line with the target box above (long) or the
-     stop box above (short), a small L / S in the corner. */
-  longPos: ['"M3 13h18"', '{ r: [3, 6, 18, 7, 0] }', '"M3 13v5h18v-5"', '"M17 8v3h2"'],
-  shortPos: ['"M3 11h18"', '{ r: [3, 11, 18, 7, 0] }', '"M3 11V6h18v5"', '"M19 7c-1 0-2 .5-2 1.2s2 .8 2 1.6-1 1.2-2 1.2"'],
-  pathTool: ['"M4 19l5-9 5 4 4-8"', '"M15 5h4v4"'],
-  vline: ['"M12 4v16"'],
-  linreg: ['"M3 17L21 7"', '"M3 13L21 3"', '"M3 21L21 11"'],
-  vwap: ['{ c: [5, 19, 1.7] }', '"M6.7 17.3L20 4"'],
-};
-
 const rows = [];
 const missing = [];
-for (const [ours, theirs] of Object.entries(MAP2)) {
-  const f = join(DIR2, `${theirs}.svg`);
+for (const [ours, theirs] of Object.entries(CHROME)) {
+  if (AUTHORED[ours]) { missing.push(`${ours} is in BOTH CHROME and AUTHORED`); continue; }
+  const f = join(DIR, `${theirs}.svg`);
   if (!existsSync(f)) { missing.push(`${ours} -> iconoir/${theirs} (no such icon)`); continue; }
   const p = parts(readFileSync(f, 'utf8'));
   if (!p.length) { missing.push(`${ours} -> iconoir/${theirs} (no drawable parts)`); continue; }
   rows.push(`  ${ours}: [${p.join(', ')}],`);
 }
-for (const [ours, theirs] of Object.entries(MAP)) {
-  if (MAP2[ours]) continue;   // Iconoir draws it
-  if (CUSTOM[ours]) continue; // authored below, not pulled from the set
-  const f = join(DIR, `${theirs}.svg`);
-  if (!existsSync(f)) { missing.push(`${ours} -> ${theirs} (no such icon)`); continue; }
-  const p = parts(readFileSync(f, 'utf8'));
-  if (!p.length) { missing.push(`${ours} -> ${theirs} (no drawable parts)`); continue; }
-  rows.push(`  ${ours}: [${p.join(', ')}],`);
-}
-
-for (const [ours, prims] of Object.entries(CUSTOM)) {
-  if (MAP2[ours]) continue;   // Iconoir draws it
-  rows.push(`  ${ours}: [${prims.join(', ')}],`);
-}
+rows.push('');
+rows.push('  /* AUTHORED - the instruments no general icon set contains. See gen-icons.mjs. */');
+for (const [ours, prims] of Object.entries(AUTHORED)) rows.push(`  ${ours}: [${prims.join(', ')}],`);
 
 if (missing.length) {
   console.error('MISSING or unparsed:');
@@ -241,18 +246,30 @@ if (missing.length) {
   process.exit(1);
 }
 
-const START = 'export const LUCIDE = {';
+/* The authored names are exported alongside the table. The contract check in
+   tools/verify-icons.mjs is strict about the ink window for THESE and loose for the rest: Iconoir's
+   own data cannot violate Iconoir's own contract, and a loose path scan cannot tell a curve's
+   control point from a point on the curve. */
+const AUTHORED_LIST = `export const AUTHORED_NAMES = [
+  ${Object.keys(AUTHORED).map((n) => `'${n}'`).join(', ')},
+];`;
+
+const START = 'export const ICONS = {';
 const src = readFileSync('web/lib/icons.js', 'utf8');
 const a = src.indexOf(START);
 const b = src.indexOf('\n};', a);
-if (a < 0 || b < 0) throw new Error('LUCIDE block not found in web/lib/icons.js');
+if (a < 0 || b < 0) throw new Error('ICONS block not found in web/lib/icons.js');
 
 const block = `${START}\n`
-  + `  /* GENERATED by tools/gen-icons.mjs from the lucide-static package - do not hand-edit.\n`
-  + `     Every path below is the designers' own data, at their 24x24 grid and their stroke\n`
-  + `     contract. Add a name to MAP in that script and re-run it. Hand-transcribed geometry is\n`
-  + `     what made this set read as machine-drawn in the first place. */\n`
+  + `  /* GENERATED by tools/gen-icons.mjs - do not hand-edit. Everything above the AUTHORED\n`
+  + `     divider is Iconoir's own data, verbatim, at its own 24 grid. Add a name to CHROME or\n`
+  + `     AUTHORED in that script and re-run it. */\n`
   + rows.join('\n');
 
-writeFileSync('web/lib/icons.js', src.slice(0, a) + block + src.slice(b));
-console.log(`wrote ${rows.length} icons`);
+let out = src.slice(0, a) + block + src.slice(b);
+const LSTART = out.indexOf('export const AUTHORED_NAMES = [');
+const LEND = out.indexOf('];', LSTART);
+if (LSTART < 0 || LEND < 0) throw new Error('AUTHORED_NAMES block not found in web/lib/icons.js');
+out = out.slice(0, LSTART) + AUTHORED_LIST + out.slice(LEND + 2);
+writeFileSync('web/lib/icons.js', out);
+console.log(`wrote ${rows.length - 2} icons (${Object.keys(CHROME).length} Iconoir, ${Object.keys(AUTHORED).length} authored)`);
