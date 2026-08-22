@@ -43,11 +43,17 @@
   last tab closes the panel, layout-request handshake.
 - Corner: nav cluster bare glyphs in the axis dead zone; UTC stamp gone; time strip is panel
   grey; feedback/build-stamp left of the spacer. Volume pane chromeless. OI bodies >=3px.
-- OPEN (mine): authored icon sweep for every remaining generic glyph (toolbar, menus,
-  newtab rows, hub tiles); views-in-cells + the Hyperdash-style "Add widget" drawer on the
-  split grid (host contract from the liquidations lane is in the 08-22 messages: mount
-  returns a handle with destroy(); host must be positioned with a definite size; one liq map
-  per grid for now; cell serialises as 'flows' | 'liqmap' | 'wallet:0x...').
+- VIEWS IN CELLS + ADD WIDGET DRAWER - LIVE: a cell whose src carries `view` boots a chart
+  frame on `?panel=pX&view=flows|liqmap|wallet:0x..&bare=1` (one instance per cell, so the
+  liquidations lane's singleton caveat does not apply across cells); the shell gives view
+  cells a corner close and keeps their identity across title reports; File menu > Add
+  widget... opens the drawer (cards with skeletons, Added marks, categories, search) and
+  places beside the focused panel; the layout record is the save.
+- ICON SET AUTHORED (gen-icons CUSTOM): every chrome glyph drawn to the reference's geometry.
+  Add a name to CUSTOM (path strings / {c:[cx,cy,r]} / {r:[x,y,w,h,rx]} on the 24-grid) and
+  re-run; CUSTOM wins over MAP for the same name.
+- Passenger record: the cells commit carried the third session's newtab-mgroup/bookview CSS
+  in panel.css (self-contained).
 
 ## PROBE DISCIPLINE (08-22, both lanes agreed)
 
