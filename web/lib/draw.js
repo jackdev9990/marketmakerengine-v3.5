@@ -506,7 +506,7 @@ export function textW(ctx, txt) {
  */
 const dimCache = new Map();
 let dimGround = '';
-export function dimmed(color, weight) {
+export function dimmed(color, weight, ground) {
   if (weight >= 0.999) return color;
   /* Quantised to 128 steps and keyed on a NUMBER rather than a formatted string. This runs once
      per cell per frame - several thousand times at a dense zoom - and toFixed() on that path was
@@ -515,11 +515,14 @@ export function dimmed(color, weight) {
   /* The ground is part of the answer, so a theme change has to invalidate the cache. Keying every
      entry on it would pay for that on every lookup; noticing the change once does not. */
   if (dimGround !== PALETTE.bg) { dimGround = PALETTE.bg; dimCache.clear(); }
-  const key = color + q;
+  /* A gutter that paints its own panel is a different GROUND, and a colour mixed toward the chart
+     instead comes out a shade off the thing it is sitting on. The hot path - the cluster grid -
+     passes nothing and keeps the two-part key. */
+  const key = ground ? color + q + ground : color + q;
   const hit = dimCache.get(key);
   if (hit) return hit;
   const [r, g, b] = rgbOf(color);
-  const [gr, gg, gb] = rgbOf(PALETTE.bg);
+  const [gr, gg, gb] = rgbOf(ground || PALETTE.bg);
   const w = q / 128;
   const mix = (c, d) => Math.round(d + (c - d) * w);
   const out = `rgb(${mix(r, gr)}, ${mix(g, gg)}, ${mix(b, gb)})`;
@@ -1263,10 +1266,11 @@ export function drawSideProfile(ctx, profile, geom, cfg) {
   const width = geom.gutterW ?? (cfg.widthPct / 100) * plotW;
   const x0 = cfg.flipSide ? 0 : (geom.gutterX ?? plotW - width);
 
-  ctx.fillStyle = PALETTE.panel;
-  ctx.globalAlpha = 0.5;
+  /* The gutter's own ground, painted opaque so everything drawn on it can be mixed toward a
+     colour that is actually there. */
+  const gutterBg = dimmed(PALETTE.panel, 0.5);
+  ctx.fillStyle = gutterBg;
   ctx.fillRect(x0, geom.clipTop, width, geom.clipBottom - geom.clipTop);
-  ctx.globalAlpha = 1;
   ctx.strokeStyle = PALETTE.line;
   ctx.lineWidth = 1;
   ctx.beginPath();
@@ -1274,32 +1278,42 @@ export function drawSideProfile(ctx, profile, geom, cfg) {
   ctx.lineTo(Math.round(x0) + 0.5, geom.clipBottom);
   ctx.stroke();
 
+  /* The SAME lattice the cluster grid uses. This gutter sits directly beside it and it had the
+     older recipe: a fractional top, a height half a pixel short of its own boundary, translucent
+     fills. Every row carried a soft edge and every pair of touching rows blended twice along it,
+     so the profile column read as a gradient beside a grid - half of why the two never looked
+     like one instrument. */
   for (const r of profile.rows) {
     const yTop = yOf(r.price + tick);
-    const h = Math.max(1, yOf(r.price) - yTop);
-    if (yTop + h < geom.clipTop || yTop > geom.clipBottom) continue;
+    const yBot = yOf(r.price);
+    if (yBot < geom.clipTop || yTop > geom.clipBottom) continue;
+    const ry = Math.round(yTop);
+    const rowH = Math.max(1, Math.round(yBot) - ry);
+    const rh = Math.max(1, rowH - (rowH >= 4 ? 1 : 0));
 
     if (cfg.mode === 'Bid-Ask Profile') {
-      const bw = (r.bidVol / profile.maxTotal) * width;
-      const aw = (r.askVol / profile.maxTotal) * width;
-      ctx.globalAlpha = 0.38;
-      ctx.fillStyle = PALETTE.sell;
-      ctx.fillRect(cfg.flipSide ? x0 : x0 + width - bw - aw, yTop, bw, h - 0.5);
-      ctx.fillStyle = PALETTE.buy;
-      ctx.fillRect(cfg.flipSide ? x0 + bw : x0 + width - aw, yTop, aw, h - 0.5);
+      const bw = Math.round((r.bidVol / profile.maxTotal) * width);
+      const aw = Math.round((r.askVol / profile.maxTotal) * width);
+      if (bw >= 1) {
+        ctx.fillStyle = dimmed(PALETTE.sell, 0.55, gutterBg);
+        ctx.fillRect(cfg.flipSide ? x0 : x0 + width - bw - aw, ry, bw, rh);
+      }
+      if (aw >= 1) {
+        ctx.fillStyle = dimmed(PALETTE.buy, 0.55, gutterBg);
+        ctx.fillRect(cfg.flipSide ? x0 + bw : x0 + width - aw, ry, aw, rh);
+      }
     } else if (cfg.mode === 'Delta Profile') {
-      const bw = (Math.abs(r.delta) / profile.maxTotal) * width;
-      ctx.globalAlpha = 0.55;
-      ctx.fillStyle = r.delta >= 0 ? PALETTE.buy : PALETTE.sell;
-      ctx.fillRect(cfg.flipSide ? x0 : x0 + width - bw, yTop, bw, h - 0.5);
+      const bw = Math.round((Math.abs(r.delta) / profile.maxTotal) * width);
+      if (bw < 1) continue;
+      ctx.fillStyle = dimmed(r.delta >= 0 ? PALETTE.buy : PALETTE.sell, 0.68, gutterBg);
+      ctx.fillRect(cfg.flipSide ? x0 : x0 + width - bw, ry, bw, rh);
     } else {
-      const bw = (r.total / profile.maxTotal) * width;
-      ctx.globalAlpha = 0.45;
-      ctx.fillStyle = PALETTE.inkDim;
-      ctx.fillRect(cfg.flipSide ? x0 : x0 + width - bw, yTop, bw, h - 0.5);
+      const bw = Math.round((r.total / profile.maxTotal) * width);
+      if (bw < 1) continue;
+      ctx.fillStyle = dimmed(PALETTE.inkDim, 0.6, gutterBg);
+      ctx.fillRect(cfg.flipSide ? x0 : x0 + width - bw, ry, bw, rh);
     }
   }
-  ctx.globalAlpha = 1;
 
   if (cfg.showValues) {
     ctx.font = `9px ${PALETTE.mono}`;

@@ -1113,9 +1113,15 @@ export function renderLiqmap(host, handlers = {}) {
     ctx.textAlign = 'center';
     for (const tk of tTicks) {
       const x = xOf(tk.ms);
-      if (x < plotLeft + 14 || x > plotRight - 14) continue;
+      if (x < plotLeft - 2 || x > plotRight - 8) continue;
+      /* A DATE IS NEVER DROPPED FOR BEING NEAR THE EDGE. Midnight usually lands within a few
+         pixels of the left edge on a twenty-four hour window, and skipping it left an axis of bare
+         clock times with nothing anywhere saying which day they belong to. Clock times still give
+         way at the margins - one of them missing costs nothing. */
+      if (!tk.major && x < plotLeft + 16) continue;
       ctx.fillStyle = tk.major ? 'rgba(226,229,238,0.85)' : 'rgba(154,160,178,0.8)';
-      ctx.fillText(tk.label, x, plotBottom + TIME_AXIS_H / 2 + 1);
+      const lw = ctx.measureText(tk.label).width;
+      ctx.fillText(tk.label, Math.max(plotLeft + lw / 2 + 2, x), plotBottom + TIME_AXIS_H / 2 + 1);
     }
 
     /* ---- what the picture is of, and what its brightest end is worth ---- */
@@ -1135,8 +1141,15 @@ export function renderLiqmap(host, handlers = {}) {
       put(`C${fmtPx(lastC.c)}`, up ? inkShort() : inkLong());
     }
     if (field.vmax > 0) {
-      /* Bottom left, clear of the axis, and only when there is room for its two labels. */
-      if (plotW > 420) liqheat.drawColorbar(ctx, plotLeft + 116, plotBottom - 18, 108, 7, st.ramp, field.vmax, fmtUsd);
+      /* Bottom left, clear of the axis, and only when there is room for its two labels. It gets a
+         backing plate because the field runs to white-hot and a legend printed straight onto a
+         yellow band is unreadable exactly when the map is most worth reading. */
+      if (plotW > 420) {
+        ctx.fillStyle = 'rgba(10,12,18,0.72)';
+        roundRect(ctx, plotLeft + 6, plotBottom - 26, 300, 20, 5);
+        ctx.fill();
+        liqheat.drawColorbar(ctx, plotLeft + 122, plotBottom - 20, 108, 7, st.ramp, field.vmax, fmtUsd);
+      }
     }
 
     /* ---- crosshair and the reading under it ---- */

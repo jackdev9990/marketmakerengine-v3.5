@@ -12,7 +12,7 @@
  * periods it genuinely has.
  */
 
-import { PALETTE, short, full } from './draw.js';
+import { PALETTE, short, full, dimmed } from './draw.js';
 import { maxOf, minOf } from './extent.js';
 import { volumeProfile } from './profile.js';
 import { withAlpha } from './tpo-render.js';
@@ -79,31 +79,42 @@ export function drawCpr(ctx, profile, geom, cfg) {
     const hClipped = Math.min(geom.clipBottom, yTop + h) - yClipped;
     if (hClipped <= 0) continue;
 
-    const w = Math.max(1, (r.total / profile.maxTotal) * (gutterW - 2));
+    const w = Math.max(1, Math.round((r.total / profile.maxTotal) * (gutterW - 2)));
     const x = cfg.flipSide ? gutterX + gutterW - w : gutterX;
     const isPoc = r.price === profile.poc;
 
-    ctx.globalAlpha = inVa(r.price) ? 1 : cfg.outsideVaOpacity / 100;
-    ctx.fillStyle = cfg.textType === 'Text Split' && r.delta !== 0
+    /* THE SAME LATTICE the cluster grid uses, and the same opaque fill.
+     *
+     * This column stands right beside the footprint, and it was drawing every row half a pixel
+     * short of its own boundary - an antialiased edge under all of them - and quieting the rows
+     * outside the value area with globalAlpha, which drains a colour toward the ground instead of
+     * lowering its contrast. Two renderers with two different answers to the same question read
+     * as two different products in one window. */
+    const ry = Math.round(yClipped);
+    const rowH = Math.max(1, Math.round(yClipped + hClipped) - ry);
+    const rh = Math.max(1, rowH - (margin && rowH >= 4 ? 1 : 0));
+    const quiet = inVa(r.price) ? 1 : cfg.outsideVaOpacity / 100;
+    ctx.fillStyle = dimmed(cfg.textType === 'Text Split' && r.delta !== 0
       ? (r.delta > 0 ? cfg.colorDeltaPos : cfg.colorDeltaNeg)
-      : cfg.colorVolume;
-    ctx.fillRect(x, yClipped + margin / 2, w, Math.max(1, hClipped - margin));
+      : cfg.colorVolume, quiet);
+    ctx.fillRect(x, ry, w, rh);
+    ctx.globalAlpha = quiet;
 
     if (cfg.showVa && inVa(r.price)) {
       ctx.strokeStyle = withAlpha(cfg.vaLineColor, 0.6);
       ctx.lineWidth = 1;
-      ctx.strokeRect(x + 0.5, yClipped + 0.5, w - 1, Math.max(1, hClipped - 1));
+      ctx.strokeRect(x + 0.5, ry + 0.5, Math.max(1, w - 1), Math.max(1, rh - 1));
     }
 
     if (isPoc) {
       if (cfg.pocFill) {
         ctx.fillStyle = withAlpha(cfg.pocBorderColor, 0.35);
-        ctx.fillRect(x, yTop, w, Math.max(1, h - margin));
+        ctx.fillRect(x, ry, w, rh);
       }
       if (cfg.pocBorder) {
         ctx.strokeStyle = cfg.pocBorderColor;
         ctx.lineWidth = cfg.pocBorderWidth;
-        ctx.strokeRect(x + 0.5, yTop + 0.5, Math.max(1, w - 1), Math.max(1, h - 1));
+        ctx.strokeRect(x + 0.5, ry + 0.5, Math.max(1, w - 1), Math.max(1, rh - 1));
       }
     }
     ctx.globalAlpha = 1;
