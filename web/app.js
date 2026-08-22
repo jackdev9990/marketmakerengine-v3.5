@@ -3072,8 +3072,16 @@ function draw() {
 
   /* Each marker's price on the axis, in its own colour, below the last-price tag so that one
      always wins the overlap - it is the only number on the axis that changes every tick. */
-  for (const t of markerTags) {
-    if (t.y > 0 && t.y < L.price.h) axisTag(ctx, plotW, t.y, full(t.price, S.priceDp ?? 1), PALETTE.bg, PALETTE.ink, t.colour);
+  {
+    /* The last price OWNS its band of the axis: a level tag sliding under the live chip left
+       a grey sliver peeking out, which read as a rendering fault rather than two facts. The
+       weaker tag yields, exactly as the reference resolves the same collision. */
+    const lastBandY = yOf(bars[bars.length - 1]?.close);
+    for (const t of markerTags) {
+      if (t.y <= 0 || t.y >= L.price.h) continue;
+      if (Number.isFinite(lastBandY) && Math.abs(t.y - lastBandY) < 12) continue;
+      axisTag(ctx, plotW, t.y, full(t.price, S.priceDp ?? 1), PALETTE.bg, PALETTE.ink, t.colour);
+    }
   }
 
   /* ---- last price marker on the axis ---- */
