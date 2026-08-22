@@ -65,12 +65,15 @@ const money = (v) => {
 };
 
 /* The price is printed at the instrument's OWN resolution: $674.2352 and $0.00402608 are both
-   right, and rounding either to two decimals would throw away the thing being reported. */
+   right, and rounding either to two decimals would throw away the thing being reported.
+   Three significant figures turned PUMP's 0.00439971 into 0.0044 - a sub-cent coin has all of its
+   information in those digits, and the reference channel prints every one of them. Eight decimal
+   places with the trailing zeros dropped keeps what was reported without inventing precision. */
 const priceText = (p) => {
   if (!Number.isFinite(p)) return '--';
   if (p >= 1000) return p.toLocaleString('en-US', { maximumFractionDigits: 4 });
   if (p >= 1) return String(Number(p.toFixed(4)));
-  return String(Number(p.toPrecision(3)));
+  return String(Number(p.toFixed(8)));
 };
 
 const hhmm = (ts) => {
@@ -120,7 +123,11 @@ const labelsFor = (symbols) => {
    a joiner from the recorded buffer AND each room replays its own buffer to a new listener, so
    every row arrived twice. Deduping at the door is robust to both, to a reconnect replaying the
    overlap, and to a history page overlapping what is already on screen. */
-const keyOf = (p) => `${p.ts}|${p.symbol}|${p.price}|${p.side}|${p.size}`;
+const keyOf = (p) => `${p.ts}|${p.symbol ?? p.coin}|${p.address ?? ''}|${p.price}|${p.side}|${p.size}`;
+
+/** Hyperliquid rows name their coin directly; Bybit rows carry an exchange symbol. */
+const marketOf = (p) => p.coin ?? p.symbol ?? '';
+const shortAddr = (a) => (typeof a === 'string' && a.length > 12 ? `${a.slice(0, 6)}…${a.slice(-4)}` : a || '');
 
 let state = null;
 
@@ -324,16 +331,31 @@ export function renderFlows(host, handlers = {}) {
     const t = tierOf(p.usd);
     const row = el('div', `fl-row ${p.side === 'short' ? 'up' : 'down'}${t ? ` t${t}` : ''}`);
     row.appendChild(el('span', 'fl-dot'));
-    row.appendChild(el('span', 'fl-coin', nameOf(p.symbol)));
+    row.appendChild(el('span', 'fl-coin', nameOf(marketOf(p))));
     row.appendChild(el('span', 'fl-what', `Liquidated ${p.side === 'short' ? 'Short' : 'Long'}`));
     row.appendChild(el('span', 'fl-size', money(p.usd)));
     row.appendChild(el('span', 'fl-at', 'at'));
     row.appendChild(el('span', 'fl-price', priceText(p.price)));
+    /* THE WALLET. Bybit publishes that a long was closed and never whose; Hyperliquid publishes
+       the account, which is the whole reason this feed moved venue. A row you can click through
+       to a position is a different object from a row you can only read. */
+    if (p.address) {
+      const who = el('button', 'fl-who', shortAddr(p.address));
+      who.type = 'button';
+      who.title = p.address;
+      who.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        if (handlers.onWallet) handlers.onWallet(p.address);
+      });
+      row.appendChild(who);
+    } else {
+      row.appendChild(el('span', 'fl-who'));
+    }
     row.appendChild(el('span', 'fl-time', hhmm(p.ts)));
     return row;
   };
 
-  const passes = (p) => p.usd >= state.min && (!state.coins.size || state.coins.has(p.symbol));
+  const passes = (p) => p.usd >= state.min && (!state.coins.size || state.coins.has(marketOf(p)));
 
   const nearBottom = () => {
     const gap = state.scroller.scrollHeight - state.scroller.scrollTop - state.scroller.clientHeight;
@@ -406,6 +428,17 @@ export function renderFlows(host, handlers = {}) {
       return;
     }
 
+    /* The market chips are built from what has actually printed, since Hyperliquid announces no
+       list. A coin appearing for the first time joins the filter without a refresh. */
+    let grewLive = false;
+    const seenM = new Set(state.symbols);
+    for (const p of fresh) { const m = marketOf(p); if (m && !seenM.has(m)) { seenM.add(m); grewLive = true; } }
+    if (grewLive) {
+      state.symbols = [...seenM].sort();
+      state.labels = labelsFor(state.symbols);
+      paintCoins();
+    }
+
     if (state.rows.length > KEEP && state.stuck) {
       const gone = state.rows.splice(0, state.rows.length - KEEP);
       for (const g of gone) state.seen.delete(keyOf(g));
@@ -450,7 +483,7 @@ export function renderFlows(host, handlers = {}) {
         for (const p of add2) state.seen.add(keyOf(p));
         const known = new Set(state.symbols);
         let grew = false;
-        for (const p of add2) if (p.symbol && !known.has(p.symbol)) { known.add(p.symbol); grew = true; }
+        for (const p of add2) { const m = marketOf(p); if (m && !known.has(m)) { known.add(m); grew = true; } }
         if (grew) {
           state.symbols = [...known].sort();
           state.labels = labelsFor(state.symbols);
@@ -499,6 +532,17 @@ export function renderFlows(host, handlers = {}) {
   /* ---- feed ---- */
   const src = new EventSource('/api/flows');
   state.src = src;
+  /* Hyperliquid does not hand over a symbol list - the feed is every coin it watches, and the
+     market list is simply what has printed. Bybit still announces its set, so both are accepted. */
+  src.addEventListener('source', (ev) => {
+    let info = {};
+    try { info = JSON.parse(ev.data); } catch { return; }
+    state.venue = info.venue || 'hyperliquid';
+    status.textContent = info.venue === 'hyperliquid'
+      ? `Hyperliquid · ${info.coins || 0} markets`
+      : `${info.coins || 0} markets`;
+    status.classList.add('on');
+  });
   src.addEventListener('symbols', (ev) => {
     let list2 = [];
     try { list2 = JSON.parse(ev.data); } catch { return; }

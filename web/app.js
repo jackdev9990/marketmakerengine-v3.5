@@ -5876,6 +5876,9 @@ function openNewTabPage() {
   pendingNewTabView = null;
   showNewTab({
     liqmapCoin: pendingLiqmapCoin,
+    /* The liquidation feed names the wallet that took each one; the inspector is already built,
+       so clicking the address opens it here rather than sending anyone to an explorer. */
+    onWallet: (addr) => { if (addr) openWallet(String(addr).trim()); },
     /* The tab strip should say what the tab shows. A fresh tab that becomes the map or the
        feed takes the view's name; stepping back to the tiles hands it back. */
     onView: (name) => {

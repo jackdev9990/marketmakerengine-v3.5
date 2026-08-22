@@ -118,7 +118,12 @@ function step1(handlers) {
 function stepFlows(handlers) {
   clearSteps();
   if (handlers.onView) handlers.onView('Flows');
-  renderFlows(host, { onBack: () => step1(handlers) });
+  /* A row names the wallet that took the liquidation, and the wallet inspector is already here -
+     so the feed hands the address straight to it rather than making that a copy-paste. */
+  renderFlows(host, {
+    onBack: () => step1(handlers),
+    onWallet: (addr) => { if (handlers.onWallet) handlers.onWallet(addr); },
+  });
 }
 
 /* The Liquidation Map - the HyperDiscipline heatmap as a panel-filling view. It replaces the

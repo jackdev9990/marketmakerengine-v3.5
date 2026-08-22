@@ -22,6 +22,7 @@ import { parseTapeCsv } from '../ingest/importTape.js';
 import { FootprintAccumulator } from '../aggregate/accumulator.js';
 import { subscribeBybitBook, bybitBookStatus } from '../live/bybitBook.js';
 import { subscribeRekt, rektRecent, rektHistory, rektStatus, recordRekt, subscribeFlow, flowRecent } from '../live/bybitLiq.js';
+import { startHlLiq, subscribeHlLiq, hlLiqRecent, hlLiqHistory, hlLiqStatus } from '../live/hlLiq.js';
 import { backfillRange, VENUES } from '../backfill/run.js';
 import { bigTradesForDay, CACHE_FLOOR_USD } from './bigtrades.js';
 import { handleFeedback } from './feedback.js';
@@ -690,8 +691,35 @@ const server = createServer((req, res) => {
      * caller can name its own set. Symbols are validated against the catalogue rather than passed
      * through, because an unknown topic makes Bybit refuse the whole batch. */
     if (url.pathname === '/api/flows') {
-      const venue = url.searchParams.get('venue') ?? 'bybit';
-      if (venue !== 'bybit') return json(400, { error: 'the liquidation flow is only wired for bybit' });
+      const venue = url.searchParams.get('venue') ?? 'hyperliquid';
+
+      /* HYPERLIQUID IS THE DEFAULT, because it is the one with a wallet attached.
+       *
+       * Bybit publishes a liquidation topic and no identity: a row says a long was closed, never
+       * whose. Hyperliquid publishes no liquidation stream at all, but every fill carries the
+       * account it belonged to, so a row here names the wallet and can be clicked through to it.
+       * That is the feed people actually read. Bybit stays on ?venue=bybit for the chart's own
+       * REKT overlay, which is per-symbol and wants the exchange's own prints. */
+      if (venue === 'hyperliquid') {
+        res.writeHead(200, {
+          'content-type': 'text/event-stream',
+          'cache-control': 'no-store',
+          connection: 'keep-alive',
+        });
+        res.write('retry: 3000\n\n');
+        const st = hlLiqStatus();
+        res.write(`event: source\ndata: ${JSON.stringify({ venue: 'hyperliquid', coins: st.coins })}\n\n`);
+        const seed = hlLiqRecent(150);
+        if (seed.length) res.write(`data: ${JSON.stringify(seed)}\n\n`);
+        const offHl = subscribeHlLiq((batch) => {
+          res.write(`data: ${JSON.stringify(batch)}\n\n`);
+        });
+        const keepHl = setInterval(() => res.write(': ping\n\n'), 20_000);
+        req.on('close', () => { clearInterval(keepHl); offHl(); });
+        return;
+      }
+
+      if (venue !== 'bybit') return json(400, { error: 'the liquidation flow is wired for hyperliquid and bybit' });
       const asked = (url.searchParams.get('symbols') ?? '').split(',').map((x) => x.trim()).filter(Boolean);
       /* Shape-checked, not catalogue-checked. Loading the catalogue here would make this route
          async for no safety it does not already have: rooms are joined ONE AT A TIME, so an
@@ -773,7 +801,11 @@ const server = createServer((req, res) => {
       const min = Math.max(0, Number(url.searchParams.get('min') ?? 0));
       const limit = Math.max(10, Math.min(500, Number(url.searchParams.get('limit') ?? 200)));
       const before = Number(url.searchParams.get('before') ?? 0) || Infinity;
-      const root = join('data', 'rekt', 'bybit');
+      /* Same default as the live route: the feed is Hyperliquid unless asked otherwise, so the
+         scrollback has to read the same recording the stream is writing. */
+      const hvenue = url.searchParams.get('venue') ?? 'hyperliquid';
+      const hl = hvenue !== 'bybit';
+      const root = join('data', 'rekt', hl ? 'hyperliquid' : 'bybit');
       let symbols: string[] = [];
       try {
         symbols = readdirSync(root);
@@ -788,9 +820,12 @@ const server = createServer((req, res) => {
       const out: Array<Record<string, unknown>> = [];
       for (const symbol of symbols) {
         for (const d of dates) {
-          for (const r of rektHistory(symbol, d)) {
+          const rows = hl ? hlLiqHistory(symbol, d) : rektHistory(symbol, d);
+          for (const r of rows) {
             if (r.usd < min || r.ts >= before) continue;
-            out.push({ ...r, symbol });
+            /* One shape either way. Hyperliquid rows already name their coin and their wallet;
+               Bybit rows carry the exchange symbol and no identity at all. */
+            out.push(hl ? { ...r, symbol: (r as unknown as { coin: string }).coin } : { ...r, symbol });
           }
         }
       }
@@ -1393,6 +1428,10 @@ scheduleCatchUp();
    thirty-four topics cost almost nothing to hold open, and the cost of NOT holding them is a
    hole nobody can backfill. */
 recordRekt((process.env.REKT_SYMBOLS ?? FLOW_SYMBOLS.join(',')).split(',').map((s) => s.trim()).filter(Boolean));
+
+/* The Hyperliquid watcher, running whether or not a browser is open - same reason as above. This
+   is a derived feed: nobody publishes it, so what we do not record now cannot be recovered. */
+void startHlLiq();
 
 /* Close today's hole with our OWN recorder. This replaced the APEP-box sync: that box is being
    retired, and a recording pipeline that depends on someone else's machine staying reachable is a
