@@ -105,11 +105,69 @@ const AUDIT = () => {
   return { gridMismatch: dedupe(out.gridMismatch), overflow: dedupe(out.overflow).slice(0, 6), zeroTrack: dedupe(out.zeroTrack) };
 };
 
+/* OPEN THE DOOR BEFORE CALLING IT LOCKED.
+ *
+ * This reported settings, symbols and indicators as unopenable at 900px and 460px, which read as a
+ * product bug and was not one: at 900 the toolbar has scrolled them behind its `>` chevron - whole
+ * buttons, cut cleanly, by design - and at 460 the phone layout puts them behind the bottom bar's
+ * "..." door. A check that cannot reach its subject and says "broken" is worse than no check,
+ * because the next real failure reads like more of the same noise. So it works the controls a
+ * person would work, and only then reports.
+ */
+/* WAIT FOR THE APP TO SAY IT IS READY, not for a shape to disappear.
+ *
+ * The boot overlay covers the whole stage, so a click before it lifts is aimed at a sheet - which
+ * is what made three windows look unopenable at 900px while the buttons underneath were plainly
+ * visible and plainly clickable. Two wrong ways to wait, both tried: the skeleton is never removed
+ * from the DOM, and its own box keeps a size forever because the overlay is hidden with
+ * `visibility` on the PARENT. `body.chart-ready` is the signal the app itself uses to reveal the
+ * canvas, so it cannot disagree with what is on screen. */
+async function settled(fr, page, width) {
+  await fr.waitForFunction(() => document.body.classList.contains('chart-ready'), null, { timeout: 25_000 })
+    .catch(() => console.log(`  --   ${width}px: never reached chart-ready`));
+  await page.waitForTimeout(2000);
+}
+
+async function reach(page, fr, sel) {
+  const visible = async () => {
+    const el = fr.locator(sel).first();
+    if (!(await el.count())) return false;
+    try { return await el.isVisible({ timeout: 500 }); } catch { return false; }
+  };
+  if (await visible()) return;
+  const chevron = fr.locator('#barRight');
+  for (let i = 0; i < 8; i++) {
+    if (!(await chevron.count())) break;
+    if (!(await chevron.isVisible().catch(() => false))) break;
+    await chevron.click({ timeout: 2000 }).catch(() => {});
+    await page.waitForTimeout(220);
+    if (await visible()) return;
+  }
+  const door = fr.locator('[data-act="more"]').first();
+  if ((await door.count()) && (await door.isVisible().catch(() => false))) {
+    await door.click({ timeout: 2000 }).catch(() => {});
+    await page.waitForTimeout(500);
+  }
+}
+
 const browser = await chromium.launch({ executablePath: exe });
 let problems = 0;
+let thrown = 0;
 
 for (const width of WIDTHS) {
-  const page = await (await browser.newContext({ viewport: { width, height: 860 } })).newPage();
+  let page = await (await browser.newContext({ viewport: { width, height: 860 } })).newPage();
+  /* A THROWN HANDLER LOOKS EXACTLY LIKE A WORKING PAGE in a screenshot. The parallel session lost
+     the entire keyboard-shortcut layer for a day to one exception nobody's probes listened for, so
+     anything that drives this app watches for them. */
+  page.on('pageerror', (e) => {
+    thrown++;
+    console.log(`  FAIL  ${String(width).padStart(4)}px  pageerror: ${e.message.slice(0, 110)}`);
+  });
+  page.on('console', (m) => {
+    if (m.type() !== 'error') return;
+    thrown++;
+    console.log(`  FAIL  ${String(width).padStart(4)}px  console: ${m.text().slice(0, 110)}`);
+  });
   await page.goto(URL, { waitUntil: 'domcontentloaded' });
 
   let fr = null;
@@ -118,7 +176,11 @@ for (const width of WIDTHS) {
     if (!fr) await page.waitForTimeout(700);
   }
   if (!fr) { console.log(`  --   ${width}px: no chart frame at ${URL}`); await page.close(); continue; }
-  await page.waitForTimeout(5000);
+  /* WAIT FOR THE BOOT SKELETON TO LEAVE. It covers the whole stage, so every click before it goes
+     is aimed at a sheet - which is the real reason this reported three windows as unopenable at
+     900px while the buttons underneath were plainly visible and plainly clickable. A fixed sleep
+     was a guess; this is the actual condition. */
+  await settled(fr, page, width);
 
   const report = (label, r) => {
     const n = r.gridMismatch.length + r.overflow.length + r.zeroTrack.length;
@@ -144,15 +206,34 @@ for (const width of WIDTHS) {
   }
   /* Windows are raised from the chart, so this runs after the view loop has left a new-tab page
      open; reload first so the chart's own chrome is back. */
+  /* A CLEAN CONTEXT for the windows.
+   *
+   * The view loop leaves a VIEW tab open and tabs persist, so reloading landed straight back on
+   * the map or the feed - pages that deliberately have no chart toolbar - and every control read
+   * as missing when it was simply on the wrong page. Clicking a tab to get back was a guess about
+   * which tab; a fresh context has no history to guess about. */
+  await page.close();
+  page = await (await browser.newContext({ viewport: { width, height: 860 } })).newPage();
+  page.on('pageerror', (e) => {
+    thrown++;
+    console.log(`  FAIL  ${String(width).padStart(4)}px  pageerror: ${e.message.slice(0, 110)}`);
+  });
   await page.goto(URL, { waitUntil: 'domcontentloaded' });
   fr = null;
   for (let i = 0; i < 30 && !fr; i++) {
     fr = page.frames().find((f) => f.url().includes('chart.html'));
     if (!fr) await page.waitForTimeout(700);
   }
-  await page.waitForTimeout(4500);
+  await settled(fr, page, width);
   for (const [name, sel] of WINDOWS) {
     try {
+      /* Whatever the last attempt opened, close it. reach() may have opened the phone's "..."
+         door for a control that turned out to be folded, and that menu then sits over the next
+         button - so the second window reported as blocked when it was merely covered by the
+         tool's own last move. */
+      await page.keyboard.press('Escape').catch(() => {});
+      await page.waitForTimeout(400);
+      await reach(page, fr, sel);
       await fr.locator(sel).first().click({ timeout: 6000 });
       await page.waitForTimeout(2600);
       const open = await fr.evaluate(() => document.querySelectorAll('.win').length);
@@ -166,7 +247,20 @@ for (const width of WIDTHS) {
       });
       await page.waitForTimeout(700);
     } catch (e) {
-      console.log(`  --   ${width}px  ${name}: could not open (${e.message.slice(0, 40)})`);
+      /* Say WHICH: a control the layout deliberately folds away at this width is not a failure,
+         and calling it one teaches everyone to ignore this column. */
+      const hidden = await fr.evaluate((q) => {
+        const el = document.querySelector(q);
+        if (!el) return 'absent';
+        const r = el.getBoundingClientRect();
+        return (r.width < 2 || r.height < 2) ? 'folded' : 'blocked';
+      }, sel).catch(() => 'unknown');
+      if (hidden === 'folded') {
+        console.log(`  n/a  ${String(width).padStart(4)}px  ${name.padEnd(8)}  folded into this width's menu, not a defect`);
+      } else {
+        problems++;
+        console.log(`  FAIL  ${String(width).padStart(4)}px  ${name.padEnd(8)}  unreachable (${hidden}): ${e.message.slice(0, 40)}`);
+      }
     }
   }
   await page.close();
@@ -174,4 +268,5 @@ for (const width of WIDTHS) {
 
 await browser.close();
 console.log(problems ? `\n${problems} layout problem(s)` : '\nevery view fits at every width');
-process.exitCode = problems ? 1 : 0;
+console.log(thrown ? `${thrown} thrown error(s) - a screenshot would have shown none of them` : 'no page errors thrown');
+process.exitCode = (problems || thrown) ? 1 : 0;
