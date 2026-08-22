@@ -61,8 +61,19 @@ let busyResetAt = 0;
    there is no sense asking twice for fills we already hold. */
 const ADDR_TTL_MS = 20_000;
 /* A hard ceiling on outbound lookups, so a violent minute cannot spend the whole rate budget.
-   Measured need is ~18/min; this leaves headroom without ever running away. */
-const MAX_LOOKUPS_PER_MIN = 90;
+ *
+ * NINETY WAS OVER THE BUDGET BY ITSELF. Hyperliquid meters /info by weight against roughly 1200 a
+ * minute per IP, and userFillsByTime is one of the heavy ones - ninety of them is more than the
+ * whole allowance before the liquidation-map sweep asks for anything. The observable was a steady
+ * quarter to a third of lookups coming back 429, which is worse than not asking: a refused lookup
+ * costs the budget and returns nothing, so the ceiling was buying misses with the very requests
+ * that were meant to prevent them.
+ *
+ * Forty leaves room for the sweep on the same IP. It is well above the ~18/min this actually needs
+ * in a normal minute, and in a cascade - the only time the ceiling binds - the queue now spends it
+ * biggest-print-first, so what gets dropped is the least likely to be a liquidation worth showing.
+ */
+const MAX_LOOKUPS_PER_MIN = Number(process.env.HL_MAX_LOOKUPS_PER_MIN ?? 40);
 const EMIT_MS = 500;
 const KEEP = 600;
 const SEEN_MAX = 20_000;
