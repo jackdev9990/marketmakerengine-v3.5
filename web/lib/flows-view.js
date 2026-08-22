@@ -134,13 +134,19 @@ const keyOf = (p) => `${p.ts}|${p.symbol ?? p.coin}|${p.address ?? ''}|${p.price
 const marketOf = (p) => p.coin ?? p.symbol ?? '';
 const shortAddr = (a) => (typeof a === 'string' && a.length > 12 ? `${a.slice(0, 6)}…${a.slice(-4)}` : a || '');
 
-let state = null;
+/* ONE FEED PER MOUNT, not one per module.
+ *
+ * This kept its state in a module-level `state`, which is fine while a view owns a whole tab and
+ * fatal the moment two can exist: the split grid is meant to hold a chart beside a feed, or three
+ * feeds at once, and a second mount would have silently taken the first one's socket, scroll
+ * position and filters. The state lives in the mount's closure now; the module only keeps a set of
+ * what is live so a caller with no handle can still shut everything down.
+ */
+const live = new Set();
 
+/** Close every mounted feed. The per-mount `destroy()` is the precise one; this is the sweep. */
 export function closeFlows() {
-  if (!state) return;
-  state.src?.close();
-  document.removeEventListener('pointerdown', state.onDoc, true);
-  state = null;
+  for (const inst of [...live]) inst.destroy();
 }
 
 const loadMin = () => {
@@ -182,7 +188,8 @@ const loadCoins = () => {
  * @param {{ onBack?: () => void }} handlers
  */
 export function renderFlows(host, handlers = {}) {
-  closeFlows();
+  /* Declared before the chrome so the Back button can release exactly this mount. */
+  let inst = null;
   const root = el('div', 'fl-root');
 
   /* ---- head ---- */
@@ -192,7 +199,10 @@ export function renderFlows(host, handlers = {}) {
     back.type = 'button';
     back.appendChild(lucide('chevronLeft', 14));
     back.appendChild(el('span', null, 'Back'));
-    back.addEventListener('click', () => { closeFlows(); handlers.onBack(); });
+    /* THIS mount, not every mount. Back used to call the module-wide close, which was the
+       same thing while only one could exist and would shut every other cell's view in a
+       grid. */
+    back.addEventListener('click', () => { inst?.destroy(); handlers.onBack(); });
     head.appendChild(back);
   }
   const title = el('div', 'fl-title');
@@ -246,7 +256,7 @@ export function renderFlows(host, handlers = {}) {
 
   host.appendChild(root);
 
-  state = {
+  const state = {
     host, rows: [], seen: new Set(), scroller, stack, empty, src: null,
     min: loadMin(), coins: loadCoins(), kinds: loadKinds(), symbols: [], labels: new Map(), unseen: 0,
     stuck: true, loading: false, exhausted: false, oldest: null, onDoc: null,
@@ -655,4 +665,19 @@ export function renderFlows(host, handlers = {}) {
   /* Open onto history rather than onto an empty room: pages load immediately so the feed has a
      past the moment it appears, and the live socket appends onto the end of it. */
   void fill();
+
+  /* Everything this mount owns, released together: its stream, its document-level listener, and
+     its own DOM. Leaving the root behind was survivable when a view owned the tab and the tab was
+     thrown away with it; in a grid cell that is a leak with a live socket attached. */
+  inst = {
+    destroy() {
+      if (!live.has(inst)) return;
+      live.delete(inst);
+      state.src?.close();
+      document.removeEventListener('pointerdown', state.onDoc, true);
+      root.remove();
+    },
+  };
+  live.add(inst);
+  return inst;
 }

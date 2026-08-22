@@ -87,12 +87,13 @@ const sz = (v) => {
 const ticker = (c) => (c && String(c).includes(':') ? String(c).split(':').slice(1).join(':') : c || '');
 const dexOf = (c) => (c && String(c).includes(':') ? String(c).split(':')[0] : null);
 
-let state = null;
+/* One tracker per mount - see the note in flows-view: a module-level singleton is fine while a
+   view owns a tab and wrong the moment two can exist side by side. */
+const live = new Set();
 
+/** Close every mounted tracker. The per-mount `destroy()` is the precise one. */
 export function closeWalletView() {
-  if (!state) return;
-  clearInterval(state.timer);
-  state = null;
+  for (const inst of [...live]) inst.destroy();
 }
 
 /**
@@ -100,8 +101,9 @@ export function closeWalletView() {
  * @param {{ address: string, onBack?: () => void }} opts
  */
 export function renderWalletView(host, opts = {}) {
-  closeWalletView();
   const address = String(opts.address || '').toLowerCase();
+  /* Declared before the chrome so the Back button can release exactly this mount. */
+  let inst = null;
   const root = el('div', 'wv-root');
 
   /* ---- header: back, the address as the title, and the off-site link ---- */
@@ -111,7 +113,10 @@ export function renderWalletView(host, opts = {}) {
     back.type = 'button';
     back.appendChild(lucide('chevronLeft', 14));
     back.appendChild(el('span', null, 'Back'));
-    back.addEventListener('click', () => { closeWalletView(); opts.onBack(); });
+    /* THIS mount, not every mount. Back used to call the module-wide close, which was the
+       same thing while only one could exist and would shut every other cell's view in a
+       grid. */
+    back.addEventListener('click', () => { inst?.destroy(); opts.onBack(); });
     head.appendChild(back);
   }
   const title = el('div', 'wv-title');
@@ -147,7 +152,7 @@ export function renderWalletView(host, opts = {}) {
   root.appendChild(body);
   host.appendChild(root);
 
-  state = { address, view: 'positions', account: null, orders: [], fills: [], timer: null };
+  const state = { address, view: 'positions', account: null, orders: [], fills: [], timer: null, dead: false };
 
   const kpi = (label, value, sub, o = {}) => {
     const cell = el('div', `wv-kpi${o.right ? ' right' : ''}`);
@@ -302,7 +307,7 @@ export function renderWalletView(host, opts = {}) {
         fetch(`/api/hl/orders?address=${address}`).then((r) => r.json()).catch(() => null),
         fetch(`/api/hl/fills?address=${address}`).then((r) => r.json()).catch(() => null),
       ]);
-      if (!state) return;
+      if (state.dead) return;
       if (acc && !acc.error) state.account = acc;
       state.orders = Array.isArray(ord) ? ord : (ord && Array.isArray(ord.orders) ? ord.orders : []);
       state.fills = Array.isArray(fil) ? fil : (fil && Array.isArray(fil.fills) ? fil.fills : []);
@@ -320,4 +325,18 @@ export function renderWalletView(host, opts = {}) {
   void load();
   /* The reference's own cadence, named in its footer: "Wallet data refreshes every 15 seconds". */
   state.timer = setInterval(load, 15_000);
+
+  /* A fetch in flight outlives a destroy, so the mount is marked dead as well as unhooked - a
+     late response painting into a detached tree is a memory leak that also throws. */
+  inst = {
+    destroy() {
+      if (!live.has(inst)) return;
+      live.delete(inst);
+      state.dead = true;
+      clearInterval(state.timer);
+      root.remove();
+    },
+  };
+  live.add(inst);
+  return inst;
 }

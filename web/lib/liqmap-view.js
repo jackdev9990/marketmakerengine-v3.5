@@ -147,7 +147,13 @@ function fitPriceRange(candles, buckets, mark) {
 
 let st = null; // the whole live view; null when closed
 
+/* One map per mount - see the note in flows-view. `st` stays for the single-tab path that every
+   handler in this module already closes over; the set is what lets a caller with no handle sweep,
+   and what will let the grid hold two maps at once. */
+const live = new Set();
+
 export function closeLiqmapView() {
+  for (const inst of [...live]) inst.destroy();
   if (!st) return;
   clearInterval(st.timer);
   st.ro?.disconnect();
