@@ -1294,6 +1294,8 @@ function syncDomWindow() {
     /* hh:mm follows the chart timezone; the seconds are timezone-invariant, and a tape without
        seconds is a list of identical timestamps. */
     time: (ts) => `${TF.hhmm(tz(), ts)}:${String(Math.floor(ts / 1000) % 60).padStart(2, '0')}`,
+    /* The row size is a PRICE, so it prints with the unit prices are quoted in here. */
+    quote: () => quoteUnit(),
     closed: () => {
       setV(S.settings, 'domWin.show', false);
       saveSettings(S.settings);
@@ -6232,6 +6234,8 @@ function openNewTabPage() {
       get: (path) => cfg(path),
       set: (path, value) => { setV(S.settings, path, value); saveSettings(S.settings); },
       time: (ts) => `${TF.hhmm(tz(), ts)}:${String(Math.floor(ts / 1000) % 60).padStart(2, '0')}`,
+      /* The row size is a PRICE, so it prints with the unit prices are quoted in here. */
+      quote: () => quoteUnit(),
     }),
 
     /* Pick an instrument FOR A VIEW rather than for a chart. The chart's own landing clears the

@@ -36,10 +36,18 @@ import { PALETTE, short, full } from './draw.js';
 import { acquireStream } from './live-streams.js';
 import { withAlpha } from './tpo-render.js';
 
-/* Every rung the reference offers and then some. x1 is one exchange tick; x10000 exists because
-   on a 0.1-tick linear perp nothing coarser shows a whole book in one screen. */
-export const GROUPS = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000, 10000];
-export const GROUP_OPTIONS = ['Auto', ...GROUPS.map((g) => 'x' + g)];
+/* THE CONTROL IS HOW FAR THE COLUMN REACHES, not how many ticks are in a row.
+ *
+ * It used to read "Auto x1500", and the owner's verdict on that was exact: "I don't even know how
+ * to operate that thing." He is right, and the reason is that a tick multiple is an implementation
+ * detail wearing the clothes of a control. Nobody looks at a book wanting fifteen hundred ticks a
+ * row; they want to see one per cent either side, or five, or everything there is. So the setting
+ * is the REACH, in the unit the question is asked in, and the row size is derived from it and the
+ * height available - which is the arithmetic the reader should never have had to do.
+ *
+ * `Fit` is the whole loaded book, however far the venue publishes. */
+export const RANGES = [0.1, 0.25, 0.5, 1, 2, 3, 5, 10, 25];
+export const RANGE_OPTIONS = ['Fit', ...RANGES.map((r) => `${r}%`)];
 
 /* AUTO is not restricted to the stepper's rungs, and it matters more than it sounds. Snapping to
    the manual list meant a book that wanted x1128 got x2000, so the column drew twice the price
@@ -133,19 +141,22 @@ export function createLadder(host, api) {
   const groupLabel = document.createElement('span');
   groupLabel.className = 'ladder-group';
 
-  const stepGroup = (delta) => {
-    const cur = groupMult();
-    let i = GROUPS.indexOf(cur);
-    if (i < 0) i = 0;
-    api.set('domWin.grouping', 'x' + GROUPS[clamp(i + delta, 0, GROUPS.length - 1)]);
+  /* Minus reaches LESS far, plus reaches further, and Fit sits past the widest rung - so the
+     stepper runs in one direction from "close in" to "everything", which is the order the reach
+     itself runs in. */
+  const stepRange = (delta) => {
+    const cur = rangePct();
+    const i = cur == null ? RANGES.length : RANGES.indexOf(cur);
+    const next = clamp(i + delta, 0, RANGES.length);
+    api.set('domWin.range', next === RANGES.length ? 'Fit' : `${RANGES[next]}%`);
     st.follow = true;
     sync();
   };
 
-  const btnMinus = mkBtn('\u2212', 'Finer rows - fewer ticks in each row', () => stepGroup(-1));
-  const btnPlus = mkBtn('+', 'Coarser rows - more ticks in each row, so the column reaches further', () => stepGroup(+1));
-  const btnFit = mkBtn('Fit', 'Size the rows so the whole loaded book fits the column', () => {
-    api.set('domWin.grouping', 'Auto');
+  const btnMinus = mkBtn('\u2212', 'Zoom in - a narrower slice of price, in finer rows', () => stepRange(-1));
+  const btnPlus = mkBtn('+', 'Zoom out - a wider slice of price, in coarser rows', () => stepRange(+1));
+  const btnFit = mkBtn('Fit', 'Show the whole book the venue publishes, however far that reaches', () => {
+    api.set('domWin.range', 'Fit');
     st.follow = true;
     sync();
   });
@@ -154,6 +165,16 @@ export function createLadder(host, api) {
     st.center = null;
     schedulePaint();
   });
+  /* The filter cycles rather than opening anything: four useful values, and a control you can
+     hold down beats a control you have to go and find. */
+  const FILTERS = [0, 2, 5, 10];
+  const btnFilter = mkBtn('Filter', 'Hide levels below a share of the biggest one on screen - press to cycle off / 2% / 5% / 10%',
+    () => {
+      const cur = Number(api.get('domWin.hideBelow')) || 0;
+      const i = FILTERS.indexOf(cur);
+      api.set('domWin.hideBelow', FILTERS[(i < 0 ? 0 : i + 1) % FILTERS.length]);
+      sync();
+    });
   const btnCum = mkBtn('Cum', 'Cumulative depth - the size a taker eats through to reach each level',
     () => { api.set('domWin.cumulative', !api.get('domWin.cumulative')); sync(); });
   const btnTape = mkBtn('Tape', 'Show the tape beside the ladder',
@@ -177,19 +198,24 @@ export function createLadder(host, api) {
 
   const toggles = document.createElement('div');
   toggles.className = 'ladder-grp';
-  toggles.append(btnCum, btnTape);
+  toggles.append(btnFilter, btnCum, btnTape);
 
   bar.append(stepper, actions, spacer(), toggles);
 
   /* ------------------------------------------------------------ book maths */
 
-  function groupMult() {
-    const raw = String(api.get('domWin.grouping') || 'Auto');
-    if (raw === 'Auto') return st.autoGroup;
-    const g = parseInt(raw.slice(1), 10);
-    return GROUPS.includes(g) ? g : 1;
+  /** The chosen reach as a percent, or null for Fit. */
+  function rangePct() {
+    const raw = String(api.get('domWin.range') || 'Fit');
+    if (raw === 'Fit') return null;
+    const n = parseFloat(raw);
+    return RANGES.includes(n) ? n : null;
   }
-  const isAuto = () => String(api.get('domWin.grouping') || 'Auto') === 'Auto';
+  const isFit = () => rangePct() == null;
+  /* The row size the current reach works out to. Derived every frame rather than stored, because
+     it depends on the panel's height as much as on the setting - a taller column at the same
+     reach is a finer ladder, which is exactly what someone dragging it taller is asking for. */
+  const groupMult = () => st.autoGroup;
   const step = () => (st.tick || 0.5) * groupMult();
   const rowHeight = () => clamp(Number(api.get('domWin.rowHeight')) || 18, 10, 40);
 
@@ -319,13 +345,17 @@ export function createLadder(host, api) {
     const bodyH = H - top - FOOT_H;
     const rows = Math.max(3, Math.floor(bodyH / rowH));
 
-    /* AUTO GROUPING is the answer to "I want to see the orders at 80k". It is not a zoom: it
-       picks a row size such that the far edge of what the venue actually published lands inside
-       the column, so one screen holds the whole book instead of the touch. */
-    if (isAuto()) {
-      const span = Math.max(bookHi - mid, mid - bookLo) * 2;
-      st.autoGroup = niceStep(span / rows / (st.tick || 0.5));
-    }
+    /* THE ROW SIZE FALLS OUT OF THE REACH AND THE HEIGHT, every frame.
+     *
+     * Fit takes the span from what the venue actually published, which is the answer to "show me
+     * the orders at 80k" - one screen holding the whole book rather than the touch. Any other
+     * setting takes it from the percentage asked for. Either way it is snapped to a nice number
+     * of ticks, because a row size of 1,137 ticks prints prices nobody can read down a column. */
+    const wantPct = rangePct();
+    const span = wantPct == null
+      ? Math.max(bookHi - mid, mid - bookLo) * 2
+      : mid * (wantPct / 100) * 2;
+    st.autoGroup = niceStep(span / rows / (st.tick || 0.5));
     const s = step();
     const dp = decimals(s);
     const tickDp = decimals(st.tick || 0.5);
@@ -384,6 +414,22 @@ export function createLadder(host, api) {
       }
       visible.push({ i, p, key, bSz, aSz, cum: cumBid ? (cumBid.get(p) ?? cumAsk.get(p) ?? 0) : 0 });
     }
+    /* HIDE THE DUST. A book is hundreds of levels and most of them are a lot or two parked for a
+       second; at a coarse reach they are a grey fringe along the whole ladder. The threshold is a
+       share of the largest level ON SCREEN rather than an absolute size, so one control works on
+       a contract quoted in thousands and one quoted in tenths, and it does not need re-setting
+       every time the reach changes. */
+    const hideBelow = Math.max(0, Number(api.get('domWin.hideBelow')) || 0);
+    if (hideBelow > 0) {
+      let biggest = 0;
+      for (const r of visible) biggest = Math.max(biggest, r.bSz, r.aSz);
+      const floor = biggest * (hideBelow / 100);
+      for (const r of visible) {
+        if (r.bSz < floor) r.bSz = 0;
+        if (r.aSz < floor) r.aSz = 0;
+      }
+    }
+
     const nextPrev = new Map();
     for (const r of visible) {
       if (r.bSz > 0) nextPrev.set(r.key, r.bSz);
@@ -595,17 +641,42 @@ export function createLadder(host, api) {
       ctx.lineWidth = 1;
       ctx.strokeRect(0.5, hy + 0.5, ladderW - 1, rowH - 1);
     } else {
+      /* THE FOOTER IS THE MANUAL. Nobody reads a help page for a ladder, and the two gestures
+         that make this thing usable - the wheel moves through price, a modifier stretches the
+         rows - are invisible until someone tries them. Stating them where the eye already goes
+         for the row size costs a line and removes the whole "I do not know how to operate that"
+         problem. It gives way to the hovered row's numbers, which are worth more once the
+         pointer is actually in the ladder. */
       ctx.fillStyle = PALETTE.inkFaint;
-      ctx.fillText(`x${groupMult()}${isAuto() ? ' auto' : ''} - ${full(s, dp)} per row`
-        + (st.follow ? '' : ' - held'), 8, H - FOOT_H / 2);
+      const covered = ((rows * s) / 2 / (mid || 1)) * 100;
+      const bits = [
+        /* "covers", because this number is what the column ACTUALLY shows while the control above
+           says what was asked for. Row sizes snap to a readable step, so the two differ by a
+           fraction - and two bare percentages that disagree read as a bug rather than as the
+           difference between a request and a result. */
+        `covers ${'\u00b1'}${covered.toFixed(covered < 1 ? 2 : 1)}%`,
+        `${full(s, dp)} ${api.quote ? api.quote() : ''}`.trim() + ' per row',
+      ];
+      if (!st.follow) bits.push('held - press Follow');
+      else bits.push('scroll to move, ctrl+scroll to stretch');
+      ctx.fillText(bits.join('  \u00b7  '), 8, H - FOOT_H / 2);
     }
     ctx.restore();
 
-    groupLabel.textContent = isAuto() ? `Auto x${groupMult()}` : `x${groupMult()}`;
+    /* The control says how far the column reaches, because that is the question. On Fit the
+       reach is whatever the venue published, so it reports the number rather than promising
+       one. */
+    const covered = ((rows * s) / 2 / (mid || 1)) * 100;
+    groupLabel.textContent = isFit()
+      ? `Fit ${'\u00b1'}${covered.toFixed(covered < 1 ? 2 : 1)}%`
+      : `${'\u00b1'}${rangePct()}%`;
     btnCum.classList.toggle('on', !!api.get('domWin.cumulative'));
     btnTape.classList.toggle('on', !!api.get('domWin.showTape'));
-    btnFit.classList.toggle('on', isAuto());
+    btnFit.classList.toggle('on', isFit());
     btnCentre.classList.toggle('on', !st.follow);
+    btnFilter.classList.toggle('on', (Number(api.get('domWin.hideBelow')) || 0) > 0);
+    btnFilter.textContent = (Number(api.get('domWin.hideBelow')) || 0) > 0
+      ? `Filter ${api.get('domWin.hideBelow')}%` : 'Filter';
   }
 
   function drawTape(x0, tapeW, H) {
@@ -666,6 +737,16 @@ export function createLadder(host, api) {
 
     const top = HEAD_H + COLHEAD_H;
     const n = Math.floor((H - top - 2) / TAPE_ROW_H);
+    /* A BLANK COLUMN IS AMBIGUOUS. An empty tape means either "this market has not traded yet"
+       or "this panel is broken", and for the first few seconds after opening it is always the
+       first - so it says so instead of leaving a third of the panel to be interpreted. */
+    if (!st.tape.length) {
+      ctx.font = `11px ${PALETTE.ui}`;
+      ctx.fillStyle = PALETTE.inkFaint;
+      ctx.textAlign = 'center';
+      ctx.fillText('Waiting for prints\u2026', x0 + tapeW / 2, top + 26);
+      ctx.textAlign = 'left';
+    }
     /* Prints are scaled against the recent tape rather than an absolute number, so the same
        column reads on a contract that trades in thousands and one that trades in tenths. */
     const recent = st.tape.slice(-Math.max(n, 40)).map((t) => t.size).sort((a, b) => a - b);

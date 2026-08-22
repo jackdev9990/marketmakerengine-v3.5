@@ -98,6 +98,7 @@ export function openDomPanel(api) {
     get: (path) => panel.api.get(path),
     set: (path, value) => panel.api.set(path, value),
     time: (ts) => panel.api.time(ts),
+    quote: () => (panel.api.quote ? panel.api.quote() : ''),
   });
 }
 

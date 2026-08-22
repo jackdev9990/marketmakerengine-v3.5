@@ -244,10 +244,11 @@ export const INDICATORS = {
     title: 'DOM & Tape',
     tabs: [
       { id: 'domWin', label: 'DOM & Tape', rows: [
-        { note: 'The resting order book and the tape - docked to the right of the chart, or floating. Live only, Bybit only: no venue publishes an order-book archive. Bybit publishes aggregated depth (size per price), never order-by-order, and its book stops at 1000 levels a side - which on inverse BTCUSD is about three percent either way and on a linear USDT perp only a third of one. Auto grouping is how you see all of it at once.' },
+        { note: 'The resting order book and the tape - docked to the right of the chart, floating, or filling a cell of its own. Live only. Bybit and Hyperliquid publish aggregated depth (size per price), never order-by-order, so there is no level-3 view to build. How far it reaches is set by the venue, not by us: Bybit stops at 1000 levels a side - about three percent either way on inverse BTCUSD, only a third of one on a linear USDT perp - while Hyperliquid aggregates and reaches twenty-five percent. Fit shows whichever of those you actually have.' },
         'domWin.show',
         'domWin.dock',
-        'domWin.grouping',
+        'domWin.range',
+        'domWin.hideBelow',
         'domWin.rowHeight',
         'domWin.width',
         'domWin.showTape',

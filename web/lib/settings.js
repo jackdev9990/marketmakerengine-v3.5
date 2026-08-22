@@ -13,7 +13,7 @@ import { DASH_NAMES } from './draw.js';
  */
 
 import { exoGroups } from './settings-exo.js';
-import { GROUP_OPTIONS } from './dom-ladder.js';
+import { RANGE_OPTIONS } from './dom-ladder.js';
 import { EXTENTS as BOOK_EXTENTS, WEIGHTS as BOOK_WEIGHTS, BINS as BOOK_BINS } from './booklines.js';
 
 export const CLUSTER_MODES = [
@@ -432,11 +432,16 @@ export function defaults() {
         dock: pick('Where it lives', 'Right panel', ['Right panel', 'Floating window'],
           'The panel docks to the right of the chart and its left edge drags to resize. The '
           + 'window floats over it. Same ladder either way.'),
-        grouping: pick('Price grouping', 'Auto', GROUP_OPTIONS,
-          'Rows are the exchange tick times this, and the +/- above the ladder steps the same '
-          + 'list. Auto picks the rung that puts the WHOLE loaded book in the column - which is '
-          + 'the setting to use when the question is where size is parked rather than what is '
-          + 'happening at the touch.'),
+        range: pick('How far it reaches', 'Fit', RANGE_OPTIONS,
+          'The slice of price the column covers, above and below the spread. The row size is '
+          + 'worked out from this and the height available, rather than being set directly - a '
+          + 'tick multiple is an implementation detail, not a control. Fit shows the whole book '
+          + 'the venue publishes, which is the setting for "where is size actually parked".'),
+        hideBelow: num('Hide levels below (% of biggest)', 0, 0, 50, 1,
+          'A book is mostly a lot or two parked for a second. This drops anything smaller than '
+          + 'the given share of the largest level on screen, so what is left is the size worth '
+          + 'looking at. Measured against what is on screen, so it needs no resetting when the '
+          + 'reach changes.'),
         rowHeight: num('Row height', 18, 10, 40, 1,
           'Ctrl or shift with the wheel over the ladder changes this without opening anything.'),
         showTape: bool('Show tape column', true),

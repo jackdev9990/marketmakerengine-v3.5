@@ -50,6 +50,7 @@ export function openDomTape(api) {
     get: (path) => st.api.get(path),
     set: (path, value) => st.api.set(path, value),
     time: (ts) => st.api.time(ts),
+    quote: () => (st.api.quote ? st.api.quote() : ''),
   });
 }
 

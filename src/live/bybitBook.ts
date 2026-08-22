@@ -86,6 +86,19 @@ interface Book {
   dirty: boolean;
   timer: NodeJS.Timeout | null;
   seedTimer?: NodeJS.Timeout | null;
+  /* WHEN THIS BOOK WAS LAST SEEDED, and it lives on the book on purpose.
+   *
+   * It used to be a module-level map keyed by symbol, which outlived the book it described - and
+   * the book is thrown away the moment the last viewer leaves. So closing the panel and reopening
+   * it inside half a minute produced a NEW book whose seed maps were empty and whose throttle
+   * said "already done", and the ladder served the socket's own depth alone until the interval
+   * came round: on inverse BTCUSD that is plus or minus a fifth of one per cent instead of three,
+   * for up to thirty seconds, with Fit dutifully reporting the shallow number. The state and the
+   * thing it is about now have the same lifetime, which is the only arrangement that cannot
+   * drift. */
+  seededAt?: number;
+  /** Set when a seed lands, so the next frame carries the new depth instead of the next tenth. */
+  freshSeed?: boolean;
   beat?: number;
 }
 
@@ -152,7 +165,13 @@ function emit(book: Book): void {
   if (!book.dirty || !book.ready || !book.listeners.size) return;
   book.dirty = false;
   book.beat = (book.beat ?? 0) + 1;
-  const deep = book.levels > NEAR_LEVELS && book.beat % 10 === 0;
+  /* A SEED THAT HAS JUST LANDED GOES OUT AT ONCE. Deep frames are one in ten by default, which
+     is right for a book that only breathes - but the moment the far levels arrive, the ladder is
+     holding a picture that is a hundred times shallower than the one available, and waiting up to
+     a second to say so is the difference between a column that opens deep and one that visibly
+     jumps. */
+  const deep = book.levels > NEAR_LEVELS && (book.freshSeed || book.beat % 10 === 0);
+  book.freshSeed = false;
   const snap = snapshotOf(book, deep ? book.levels : Math.min(book.levels, NEAR_LEVELS));
   snap.full = deep || book.levels <= NEAR_LEVELS;
   for (const fn of book.listeners) {
@@ -293,13 +312,12 @@ function onMessage(raw: string, url: string): void {
 const REST_URL = 'https://api.bybit.com/v5/market/orderbook';
 const SEED_MS = 30_000;
 const SEED_LIMIT = 1000;
-const seededAt = new Map<string, number>();
 
 async function seedDeep(symbol: string): Promise<void> {
   const now = Date.now();
-  if (now - (seededAt.get(symbol) ?? 0) < SEED_MS) return;
   const book = books.get(symbol);
   if (!book) return;
+  if (now - (book.seededAt ?? 0) < SEED_MS) return;
   /* The FIRST seed is attempted the moment a viewer subscribes, which is before the socket's own
      snapshot has arrived - and merging deep rows into an empty book would let the REST copy own
      the touch, which is exactly what this must never do. So an unready book is not a failure and
@@ -309,7 +327,7 @@ async function seedDeep(symbol: string): Promise<void> {
     setTimeout(() => void seedDeep(symbol), 1200);
     return;
   }
-  seededAt.set(symbol, now);
+  book.seededAt = now;
   try {
     const category = isLinear(symbol) ? 'linear' : 'inverse';
     const res = await fetch(`${REST_URL}?category=${category}&symbol=${symbol}&limit=${SEED_LIMIT}`);
@@ -333,6 +351,7 @@ async function seedDeep(symbol: string): Promise<void> {
     fill(live.seedAsks, j.result.a);
     live.deepLevels = Math.max(live.seedBids.size, live.seedAsks.size);
     live.dirty = true;
+    live.freshSeed = true;
   } catch {
     /* the socket book is still correct without the seed; depth is a bonus, not a dependency */
   }
@@ -438,6 +457,10 @@ export function subscribeBybitBook(symbol: string, fn: Listener, levels = 120): 
     }
     entry?.symbols.delete(symbol);
     if (book.timer) clearInterval(book.timer);
+    /* The seed interval was left running against a book nobody holds - it did no damage because
+       it looks the symbol up again each time, but a timer with no owner is a leak waiting to
+       become one. */
+    if (book.seedTimer) clearInterval(book.seedTimer);
     books.delete(symbol);
   };
 }
