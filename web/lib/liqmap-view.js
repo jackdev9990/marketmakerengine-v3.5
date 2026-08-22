@@ -401,8 +401,23 @@ export function renderLiqmap(host, handlers = {}) {
     }
     vals.sort((a, b) => a - b);
     const p95 = vals[Math.floor(vals.length * 0.95)] || 1;
-    const fit = fitPriceRange([], snaps.flatMap((sn) => sn.buckets.map((b) => ({ price: b[0], longNotional: b[1], shortNotional: b[2] }))), null);
-    if (fit) { lo = Math.min(lo, fit[0]); hi = Math.max(hi, fit[1]); }
+    /* PASS THE MARK. Without it the sanity filter and the band cap in fitPriceRange both sit out -
+       they are guarded on a finite mark - so the heatmap inherited the raw spread that the wall
+       view had just been fixed for, and its price path flattened into the same white line. The
+       newest snapshot's mark is the right one to measure against. */
+    let hMark = null;
+    for (let i = snaps.length - 1; i >= 0 && hMark == null; i--) {
+      if (Number.isFinite(snaps[i].mark) && snaps[i].mark > 0) hMark = snaps[i].mark;
+    }
+    const fit = fitPriceRange([], snaps.flatMap((sn) => sn.buckets.map((b) => ({ price: b[0], longNotional: b[1], shortNotional: b[2] }))), hMark);
+    if (fit) { lo = fit[0]; hi = fit[1]; }
+    /* The mark's own path is the story line through the field, so every point of it stays on
+       screen even where price ran past the capped band. */
+    for (const sn of snaps) {
+      if (!Number.isFinite(sn.mark) || sn.mark <= 0) continue;
+      if (sn.mark < lo) lo = sn.mark;
+      if (sn.mark > hi) hi = sn.mark;
+    }
     if (!Number.isFinite(lo) || lo >= hi) return;
     const i0 = st.heatView ? st.heatView.i0 : 0;
     const i1 = st.heatView ? st.heatView.i1 : snaps.length - 1;
@@ -411,6 +426,7 @@ export function renderLiqmap(host, handlers = {}) {
     const yOf = (pr) => TOP_PAD + (1 - (pr - lo) / (hi - lo)) * plotH;
     const xOf = (ms) => ((ms - t0) / Math.max(1, t1 - t0)) * plotW;
 
+    if (st.heatCache && (st.heatCache.lo !== lo || st.heatCache.hi !== hi)) st.heatCache = null;
     if (!st.heatCache) {
       const off = document.createElement('canvas');
       off.width = Math.max(2, snaps.length);
