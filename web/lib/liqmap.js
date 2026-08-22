@@ -115,6 +115,18 @@ export function render(ctx, g, palette, font, o = {}) {
   }
   state.drew = visible.length;
   state.total = map.buckets.length;
+
+  /* WHAT IS JUST OFF THE TOP AND BOTTOM.
+   *
+   * Liquidation levels sit five to sixty per cent from price; a chart showing a two-per-cent band
+   * contains none of them, and the overlay's honest answer was an empty column and a legend
+   * reading "none in view of 196". True, and useless - the reason to put this on a chart is to
+   * know what is waiting, and "nothing here" is not the same as "nothing".
+   *
+   * BEFORE the early return, deliberately: nothing in view is precisely when this is the only
+   * thing worth drawing, and behind the return it could never once have run. */
+  drawEdges(ctx, g, map, palette, font, o, minUsd);
+
   if (!visible.length || peak <= 0) return;
 
   const rowH = Math.max(1, Math.min(10, (g.priceH / Math.max(12, visible.length)) * 0.8));
@@ -133,18 +145,6 @@ export function render(ctx, g, palette, font, o = {}) {
     ctx.fillRect(g.plotW - w, y, w, Math.max(1, rowH));
     state.bars.push({ x: g.plotW - w, y0: y - 2, y1: y + Math.max(1, rowH) + 2, bucket: b });
   }
-
-  /* WHAT IS JUST OFF THE TOP AND BOTTOM.
-   *
-   * Liquidation levels sit five to sixty per cent from price; a chart showing a two-per-cent band
-   * contains none of them, and the overlay's honest answer was an empty column and a legend
-   * reading "none in view of 196". True, and useless - the reason to put this on a chart is to
-   * know what is waiting, and "nothing here" is not the same as "nothing".
-   *
-   * So the nearest cluster in each direction is named at the edge it lies beyond: size, and how
-   * far you would have to travel to reach it. Off-screen depth is exactly what a trader is asking
-   * about when the visible band is empty. */
-  drawEdges(ctx, g, map, palette, font, o, minUsd);
 
   /* The largest few get their size printed, because "there is a wall at 71,400" is only useful
      with the number beside it. Drawn after every bar so no bar can cover a label. */
@@ -213,9 +213,11 @@ function drawEdges(ctx, g, map, palette, font, o, minUsd) {
     ctx.fillStyle = up ? (o.shortColor || palette.buy) : (o.longColor || palette.sell);
     ctx.fillText(txt, x - 6, y);
   };
-  /* Pinned just inside the pane so they read as edges of THIS view rather than as levels. */
-  draw(above, 10, true);
-  draw(below, g.priceH - 10, false);
+  /* Pinned just inside the pane so they read as edges of THIS view rather than as levels. The
+     lower one sits further in than the upper: the price pane's bottom runs to the time axis, and
+     at ten pixels the chip printed across the hour labels. */
+  draw(above, 12, true);
+  draw(below, g.priceH - 26, false);
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
   ctx.restore();
