@@ -3811,9 +3811,11 @@ function drawBarTimer(plotW, L, lastY) {
    * For a plain time timeframe the boundary is arithmetic and needs no bar at all. Non-time bar
    * types - range, ticks, volume - have no scheduled close, and calendar spans are cut on a
    * session boundary this cannot infer, so both keep the old reading. */
-  const timeTf = !SPAN_OF_TF[cfg('chart.timeframe')] && !isNonTimeBars();
+  const timeTf = cfg('chart.barType') === 'Time' && !SPAN_OF_TF[cfg('chart.timeframe')];
   const now = Date.now();
-  const closeAt = timeTf ? Math.ceil(now / tfMs) * tfMs : last.timeStart + tfMs;
+  /* floor+1 rather than ceil: at the exact boundary ceil returns the instant itself, so the timer
+     blinks 0:00 on the tick it should read a full period. */
+  const closeAt = timeTf ? (Math.floor(now / tfMs) + 1) * tfMs : last.timeStart + tfMs;
   const left = closeAt - now;
   if (left < -tfMs || left > tfMs) return; // stale window: say nothing rather than something wrong
 
