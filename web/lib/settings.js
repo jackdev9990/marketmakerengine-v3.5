@@ -281,7 +281,6 @@ export function defaults() {
         rowHeight: num('Row height', 20, 8, 50, 1, 'Manual: min 8, max 50'),
         hideZeros: bool('Hide zeros', false),
         legendLeft: bool('Legend on the left', false),
-        showTitleBackground: bool('Show title background', true),
         colorGradeSteps: num('Color grade steps', 20, 2, 100, 1),
         colorGradeStopPct: num('Color grade stop %', 90, 10, 100, 1),
         rows: {

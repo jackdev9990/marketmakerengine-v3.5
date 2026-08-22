@@ -421,7 +421,13 @@ input[type="number"] {
 .rail button.tool:hover { color: var(--ink); }
 /* Buttons that stand alone (search, the pencil-lock, pinned tools) wear the same pill the
    slots do - one hover language down the whole rail. */
-.rail > button.tool { margin: 1px 3px; border-radius: 6px; }
+.rail > button.tool {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  margin: 2px auto;
+  border-radius: 6px;
+}
 .rail > button.tool:hover { background: var(--sel); }
 
 /* The category flyout: the reference's tool list - icon, name, shortcut, star. */
@@ -1713,17 +1719,25 @@ body.panel { position: relative; }
 .slot {
   position: relative;
   display: flex;
-  align-items: stretch;
+  align-items: center;
   gap: 2px;
-  margin: 1px 2px 1px 3px;
+  margin: 2px 1px 2px 3px;
 }
-/* Two rounded squares with a hair of daylight between them, the reference's own anatomy:
-   hovering ANYWHERE in the slot lights the main square and reveals the strip; the strip only
-   takes a background of its own under its own pointer. */
+/* The reference's crop, taken literally: a 30px INSET square (never full-rail width), the
+   skinny strip outside it with a hair of daylight, the strip's own hover label. Hovering
+   anywhere in the slot lights the square and reveals the strip; only the pointer's own half
+   takes the stronger state. */
 .slot:hover button.tool { background: var(--sel); }
-.rail .slot button.tool { flex: 1 1 auto; min-width: 0; border-radius: 6px; }
+.rail .slot button.tool {
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 6px;
+}
 .tool-side {
-  flex: 0 0 10px;
+  flex: 0 0 9px;
+  height: 30px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1753,3 +1767,20 @@ body.panel { position: relative; }
 /* dash-preview rows: the sample IS the label, sized to sit like text in the row */
 .ctx-dash { display: block; margin: 4px 2px; color: var(--ink); }
 .fld-pick-val .ctx-dash { margin: 0; }
+
+/* ------------------------------------------------------------- bare chart
+
+   The chart embedded inside a view: no rail, no toolbar, no tab strip - the things that belong to
+   a chart which OWNS a tab. Timeframes stay, because the one control the owner asked to keep is
+   the one that changes what the chart is showing. Everything else the host view provides. */
+body.bare-chart .rail,
+body.bare-chart .tabstrip,
+body.bare-chart .statusbar { display: none !important; }
+body.bare-chart .bar > *:not(.tfq):not(.tfgroup):not(#tfBtn) { display: none; }
+body.bare-chart .bar {
+  padding: 4px 8px;
+  min-height: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+}
+body.bare-chart .stage { inset: 0; }

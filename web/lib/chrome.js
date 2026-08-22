@@ -360,7 +360,7 @@ export function renderToggles(host, api) {
      * names them, and a native title arrives after a second and cannot say two things. */
     const meta = INDICATOR_META[ind.id] || {};
     b.addEventListener('mouseenter', () =>
-      showTip(b, meta.name || ind.label, 'right-click for settings', meta.note, true));
+      showTip(b, meta.name || ind.title || ind.label, 'right-click for settings', meta.note, true));
     b.addEventListener('mouseleave', hideTip);
     b.addEventListener('click', () => api.toggle(ind.path));
     b.addEventListener('contextmenu', (e) => {
@@ -547,6 +547,14 @@ const TOOL_GROUPS = [
   { id: 'gZoom', title: 'Zoom in', tools: ['zoomin'] },
 ];
 for (const g of TOOL_GROUPS) if (g.sections) g.tools = g.sections.flatMap((sec) => sec.tools);
+
+/* The rail's plugin column is GONE - "there should be less, like the reference" - and its
+   entries live as toolbar chips instead: same favourites list, same star, same quick menus.
+   Anyone who could see CPL or POC on the rail had them in favourites already, so the chips
+   appear in the top strip for exactly those people with no migration at all. */
+for (const r of RAIL) {
+  if (!INDICATORS.some((i) => i.id === r.id)) INDICATORS.push(r);
+}
 
 const LAST_TOOL_KEY = 'orderflow.toolGroups.v1';
 const PIN_KEY = 'orderflow.railToolPins.v1';
@@ -865,184 +873,6 @@ export function renderRail(host, api) {
     host.appendChild(sr);
   }
 
-  host.appendChild(el('div', 'rail-sep'));
-
-  /* The plugin column, restored.
-   *
-   * It was taken out for a while on the argument that a stack of three-letter codes is unreadable
-   * to anyone who does not already know them. That argument is true and it was still the wrong
-   * call: the people using this DO already know them, it is the reference tool's own grammar, and
-   * routing every flip through a search window turned a one-click habit into a hunt. Discovery and
-   * FREQUENCY are different problems - the Indicators window solves the first, and this column is
-   * the second. A tooltip on hover gives every button its full name, which is the cheap half of
-   * what removing it was trying to buy. */
-  const railFavs = favouriteIndicators();
-  for (const item of RAIL.filter((r) => railFavs.includes(r.id))) {
-    const b = el('button', api.get(item.path) ? 'on' : '', item.label);
-    /* Left-click opens the item's menu, as the reference does. A bare toggle is a worse
-     * affordance: "CPL" says nothing about what CPL can do, and the two or three flips anyone
-     * actually reaches for should not require a trip to a settings window. */
-    b.addEventListener('click', () => {
-      hideTip();
-      const menu = RAIL_MENUS[item.id];
-      if (menu && api.railMenu) api.railMenu(b, item, menu);
-      else api.toggle(item.path);
-    });
-    b.addEventListener('mouseenter', () =>
-      showTip(b, (INDICATOR_META[item.id] || {}).name || item.title, 'click for options',
-        (INDICATOR_META[item.id] || {}).note));
-    b.addEventListener('mouseleave', hideTip);
-    b.addEventListener('contextmenu', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      hideTip();
-      api.openSettings(item.group);
-    });
-    host.appendChild(b);
-  }
-
-  /* The utility block, at the foot: things that act ON the drawings rather than making one.
-   *
-   * The reference charting tool people are switching FROM puts exactly this at the bottom of its
-   * rail - magnet, then the destructive verbs - and a rail that ends in the last drawing tool
-   * makes those look like features that do not exist. Separated by a rule because a toggle and a
-   * tool behave differently: one arms the pointer, the other changes how it lands. */
-  host.appendChild(el('div', 'rail-sep'));
-
-  if (api.magnet) {
-    const mag = el('button', 'tool' + (api.magnet() ? ' on' : ''));
-    mag.appendChild(icon('magnet'));
-    /* CLICK opens the set, as the reference does - choosing the armed strength again turns
-       the magnet off, so on/off never needs a second control. */
-    const magFly = () => {
-      hideTip();
-      openRailFly(mag, () => [
-        { label: 'Weak magnet', checked: api.magnet() && api.magnetMode() === 'weak',
-          act: () => {
-            if (api.magnet() && api.magnetMode() === 'weak') api.toggleMagnet();
-            else api.setMagnetMode('weak');
-            api.refreshChrome?.();
-          } },
-        { label: 'Strong magnet', checked: api.magnet() && api.magnetMode() === 'strong',
-          act: () => {
-            if (api.magnet() && api.magnetMode() === 'strong') api.toggleMagnet();
-            else api.setMagnetMode('strong');
-            api.refreshChrome?.();
-          } },
-        { sep: true },
-        { label: 'Snap to indicators', off: true, why: 'not built yet' },
-      ]);
-    };
-    mag.addEventListener('click', () => { hideTip(); api.toggleMagnet(); api.refreshChrome?.(); });
-    mag.addEventListener('contextmenu', (e) => { e.preventDefault(); magFly(); });
-    mag.addEventListener('mouseenter', () => showTip(mag, 'Magnet', 'M',
-      api.magnet()
-        ? (api.magnetMode() === 'strong' ? 'Strong: every point lands on an extreme' : 'Weak: snaps only near an extreme')
-        : 'Off - click to turn on'));
-    mag.addEventListener('mouseleave', hideTip);
-    slotWith(host, mag, 'Magnet mode', magFly);
-  }
-
-  /* The pencil-lock: a committed shape re-arms its tool instead of handing the pointer back. */
-  if (api.keepDrawing) {
-    const keep = el('button', 'tool' + (api.keepDrawing() ? ' on' : ''));
-    keep.appendChild(icon('pencil'));
-    keep.addEventListener('click', () => { hideTip(); api.setKeepDrawing(!api.keepDrawing()); });
-    keep.addEventListener('mouseenter', () => showTip(keep, 'Keep drawing',
-      '', 'Stay on the same tool after each drawing instead of returning to the cursor'));
-    keep.addEventListener('mouseleave', hideTip);
-    host.appendChild(keep);
-  }
-
-  /* The padlock: click opens the set, the reference's own grammar. Rows that need systems
-     this product does not have yet say so instead of pretending. */
-  if (api.allLocked) {
-    const lk = el('button', 'tool' + (api.allLocked() ? ' on' : ''));
-    lk.appendChild(icon(api.allLocked() ? 'lock' : 'unlock'));
-    const lkFly = () => openRailFly(lk, () => [
-      { label: 'Lock drawings', checked: api.allLocked(),
-        act: () => { api.setAllLocked(!api.allLocked()); api.refreshChrome?.(); } },
-      { label: 'Lock indicators', off: true, why: 'not built yet' },
-      { label: 'Lock all', off: true, why: 'needs indicator locking' },
-    ]);
-    lk.addEventListener('click', () => {
-      hideTip();
-      api.setAllLocked(!api.allLocked());
-      api.refreshChrome?.();
-    });
-    lk.addEventListener('contextmenu', (e) => { e.preventDefault(); lkFly(); });
-    lk.addEventListener('mouseenter', () => showTip(lk,
-      api.allLocked() ? 'Drawings locked' : 'Lock drawings', '',
-      'Locked drawings stay visible but cannot be moved; new drawings still work'));
-    lk.addEventListener('mouseleave', hideTip);
-    slotWith(host, lk, 'Lock…', lkFly);
-  }
-
-  /* The eye: same set shape. Hiding drawings is real; the rest is named and dimmed until the
-     systems behind them exist. */
-  if (api.drawingsHidden) {
-    const eye = el('button', 'tool' + (api.drawingsHidden() ? ' on' : ''));
-    eye.appendChild(icon(api.drawingsHidden() ? 'eyeOff' : 'eye'));
-    const eyeFly = () => openRailFly(eye, () => [
-      { label: api.drawingsHidden() ? 'Show drawings' : 'Hide drawings', checked: api.drawingsHidden(),
-        act: () => { api.setDrawingsHidden(!api.drawingsHidden()); api.refreshChrome?.(); } },
-      { label: 'Hide indicators', off: true, why: 'not built yet' },
-      { label: 'Hide positions and orders', off: true, why: 'no positions here' },
-    ]);
-    eye.addEventListener('click', () => {
-      hideTip();
-      api.setDrawingsHidden(!api.drawingsHidden());
-      api.refreshChrome?.();
-    });
-    eye.addEventListener('contextmenu', (e) => { e.preventDefault(); eyeFly(); });
-    eye.addEventListener('mouseenter', () => showTip(eye,
-      api.drawingsHidden() ? 'Drawings hidden' : 'Hide drawings', '',
-      'Hidden drawings are untouchable too - nothing to grab by accident'));
-    eye.addEventListener('mouseleave', hideTip);
-    slotWith(host, eye, 'Hide…', eyeFly);
-  }
-
-  if (api.clearDrawings) {
-    const bin = el('button', 'tool');
-    bin.appendChild(icon('trash'));
-    /* The square REMOVES DRAWINGS - the reference's main-trash action - honouring the
-       locked-drawings promise unless the set's own toggle says otherwise. The counting menu
-       lives behind the side strip. */
-    bin.addEventListener('click', () => {
-      hideTip();
-      api.clearDrawings({ includeLocked: localStorage.getItem(REMOVE_LOCKED_KEY) === '1' });
-    });
-    const binFly = () => {
-      hideTip();
-      /* A MENU, not a nuke: the reference counts what each row will take with it, and the
-         locked-drawings promise is broken only by the explicit toggle at the foot. */
-      openRailFly(bin, () => {
-        const c = api.drawingCounts ? api.drawingCounts() : { drawings: 0, locked: 0 };
-        const removeLocked = localStorage.getItem(REMOVE_LOCKED_KEY) === '1';
-        const enabledInd = INDICATORS.filter((x) => {
-          try { return !!api.get(x.path); } catch { return false; }
-        });
-        const nDraw = removeLocked ? c.drawings : c.drawings - c.locked;
-        const nInd = enabledInd.length;
-        const wipeInd = () => { for (const x of enabledInd) api.toggle(x.path); };
-        return [
-          { label: `Remove ${nDraw} drawing${nDraw === 1 ? '' : 's'}`, danger: true,
-            act: () => api.clearDrawings({ includeLocked: removeLocked }) },
-          { label: `Remove ${nInd} indicator${nInd === 1 ? '' : 's'}`, danger: true, act: wipeInd },
-          { label: `Remove ${nDraw + nInd} drawings & indicators`, danger: true,
-            act: () => { api.clearDrawings({ includeLocked: removeLocked }); wipeInd(); } },
-          { sep: true },
-          { label: 'Always remove locked drawings', checked: removeLocked, keep: true,
-            act: () => localStorage.setItem(REMOVE_LOCKED_KEY, removeLocked ? '0' : '1') },
-        ];
-      });
-    };
-    bin.addEventListener('contextmenu', (e) => { e.preventDefault(); binFly(); });
-    bin.addEventListener('mouseenter', () => showTip(bin, 'Remove drawings', '',
-      'The side strip counts drawings and indicators before it takes them'));
-    bin.addEventListener('mouseleave', hideTip);
-    slotWith(host, bin, 'Remove…', binFly);
-  }
 
   /* The object tree, at the foot of the rail rather than in the plugin block above it.
    *

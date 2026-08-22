@@ -975,29 +975,16 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
 
   });
 
-  /* The row names as ONE BOX, the reference's own strip legend: every name stacked inside a
-     single quiet panel with an X at its head, not a chip floating beside each row. "Ours looks
-     like labels for each thing - this one is clean." */
+  /* The row names live IN THE GUTTER COLUMN, exactly where CVD and OI print their values:
+     same x, same size, same ink - one straight stack down the right side, which is what makes
+     the whole edge read as one instrument. The X above the first name closes the strip. */
   {
-    ctx.font = `${CELL_FONT}px ${PALETTE.ui}`;
-    ctx.textAlign = 'left';
     const names = rows;
-    let wMax = 0;
-    for (const n of names) wMax = Math.max(wMax, textW(ctx, n));
-    const XW = 13; // the close glyph's seat on the first line
-    const boxW = Math.ceil(wMax) + 14 + XW;
-    const bx = cfg.legendLeft ? 2 : gutterXOf(geom, plotW) - 4;
-    const by = Math.round(pane.y) + 1;
-    const bh = Math.round(pane.h) - 2;
-    if (cfg.showTitleBackground) {
-      ctx.fillStyle = PALETTE.panel2;
-      ctx.strokeStyle = PALETTE.line;
-      ctx.lineWidth = 1;
-      ctx.fillRect(bx + 0.5, by + 0.5, boxW, bh);
-      ctx.strokeRect(bx + 0.5, by + 0.5, boxW, bh);
-    }
-    // the X, first-line left, exactly where the reference seats it
-    const xx = bx + 7;
+    const lx = cfg.legendLeft ? 6 : gutterXOf(geom, plotW);
+    ctx.font = `${PANE_FONT}px ${PALETTE.ui}`;
+    ctx.textAlign = 'left';
+    // the X, seated on the first line ahead of the first name
+    const xx = lx + 3;
     const xy = pane.y + rowH / 2;
     ctx.strokeStyle = PALETTE.inkFaint;
     ctx.lineWidth = 1.3;
@@ -1010,11 +997,11 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
     ctx.stroke();
     ctx.lineCap = 'butt';
     if (geom && typeof geom.paneHit === 'function') {
-      geom.paneHit({ type: 'close', id: 'fpbs', x: bx, y: pane.y + 2, w: XW + 6, h: Math.min(18, rowH) });
+      geom.paneHit({ type: 'close', id: 'fpbs', x: lx - 3, y: pane.y + 2, w: 15, h: Math.min(18, rowH) });
     }
-    ctx.fillStyle = PALETTE.inkDim;
+    ctx.fillStyle = PALETTE.inkFaint;
     names.forEach((n, ri) => {
-      ctx.fillText(n, bx + 7 + (ri === 0 ? XW : 0), pane.y + ri * rowH + rowH / 2 + 3);
+      ctx.fillText(n, lx + (ri === 0 ? 12 : 0), pane.y + ri * rowH + rowH / 2 + 3);
     });
   }
 

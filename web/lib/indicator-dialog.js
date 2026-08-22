@@ -35,6 +35,17 @@ const el = (tag, cls, text) => {
  * / Delta Divergence / ... down the left edge), reusing the main settings window's nav classes
  * so the two dialogs cannot drift apart visually. Nothing else to declare. */
 export const INDICATORS = {
+  liqmap: {
+    title: 'Liquidation Map',
+    tabs: [
+      { id: 'settings', label: 'Settings', rows: [
+        'liqmap.show',
+        { row: ['liqmap.longColor', 'liqmap.shortColor'], label: 'Long, short colour' },
+        { row: ['liqmap.width', 'liqmap.opacity'], label: 'Bar width, opacity' },
+        'liqmap.minUsd',
+      ] },
+    ],
+  },
   ma: {
     title: 'Moving Averages',
     tabs: [
@@ -264,7 +275,6 @@ export const INDICATORS = {
         'fpbs.rowHeight',
         'fpbs.hideZeros',
         'fpbs.legendLeft',
-        'fpbs.showTitleBackground',
       ] },
       { id: 'rows', label: 'Rows', rows: [
         { note: 'Each row is one statistic per bar, colour-graded within its own row.' },
