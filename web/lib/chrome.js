@@ -527,7 +527,7 @@ const TOOL_GROUPS = [
   { id: 'gShapes', title: 'Brushes and shapes', sections: [
     { title: 'Brushes', tools: ['brush', 'highlight'] },
     { title: 'Arrows', tools: ['arrow', 'amarkUp', 'amarkDown'] },
-    { title: 'Shapes', tools: ['rect', 'circle', 'ellipse', 'triangle', 'text'] },
+    { title: 'Shapes', tools: ['rect', 'rotrect', 'circle', 'ellipse', 'triangle', 'polyline', 'arc', 'curve', 'dcurve', 'text'] },
   ] },
   { id: 'gProject', title: 'Forecasting and volume', sections: [
     { title: 'Forecasting', tools: ['position'] },

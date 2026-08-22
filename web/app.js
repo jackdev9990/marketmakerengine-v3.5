@@ -5213,6 +5213,13 @@ cv.addEventListener('wheel', (e) => {
 
 /* double click on the price axis returns to auto-scale, as every charting tool does */
 cv.addEventListener('dblclick', (e) => {
+  /* A double-click finishes a variable-point drawing first; the axis reset keeps its double
+     click only when no polyline is waiting on one. */
+  if (Tools.finishMulti && Tools.finishMulti()) {
+    paintChrome();
+    schedule();
+    return;
+  }
   const r = rectOf();
   if (e.clientX - r.left > cv.clientWidth - axisWidth()) {
     S.vp.manualScale = false;

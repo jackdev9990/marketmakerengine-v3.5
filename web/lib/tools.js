@@ -72,6 +72,11 @@ export const TOOLS = [
   { id: 'prange', title: 'Price range', points: 2, icon: 'moveVert' },
   { id: 'drange', title: 'Date range', points: 2, icon: 'calendar' },
   { id: 'dprange', title: 'Date and price range', points: 2, icon: 'rect' },
+  { id: 'arc', title: 'Arc', points: 3, icon: 'arcTool' },
+  { id: 'curve', title: 'Curve', points: 3, icon: 'curveTool' },
+  { id: 'dcurve', title: 'Double curve', points: 4, icon: 'dcurveTool' },
+  { id: 'rotrect', title: 'Rotated rectangle', points: 3, icon: 'rotrectTool' },
+  { id: 'polyline', title: 'Polyline', points: -3, icon: 'polylineTool' },
 ];
 
 const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
@@ -408,6 +413,31 @@ export function hitTest(x, y, g) {
     } else if (d.type === 'drange') {
       const cym = (pts[0].y + pts[1].y) / 2;
       if (dist2ToSegment(x, y, pts[0].x, cym, pts[1].x, cym) <= GRAB * GRAB) return { id: d.id, handle: -1 };
+    } else if (d.type === 'polyline' || d.type === 'arc' || d.type === 'curve' || d.type === 'dcurve') {
+      /* Curves are hit by sampling: two dozen points along the drawn path, segment-tested.
+         Cheap, exact enough at GRAB, and one rule for every bent stroke. */
+      const path = sampleShape(d, pts);
+      for (let k = 1; k < path.length; k++) {
+        if (dist2ToSegment(x, y, path[k - 1].x, path[k - 1].y, path[k].x, path[k].y) <= GRAB * GRAB) {
+          return { id: d.id, handle: -1 };
+        }
+      }
+    } else if (d.type === 'rotrect') {
+      if (pts.length >= 3) {
+        const [A, B, C] = pts;
+        const ex = B.x - A.x;
+        const ey = B.y - A.y;
+        const el2 = ex * ex + ey * ey || 1;
+        const tp = ((C.x - A.x) * ex + (C.y - A.y) * ey) / el2;
+        const wx = C.x - (A.x + tp * ex);
+        const wy = C.y - (A.y + tp * ey);
+        const corners = [A, B, { x: B.x + wx, y: B.y + wy }, { x: A.x + wx, y: A.y + wy }];
+        for (let k = 0; k < 4; k++) {
+          const a = corners[k];
+          const b = corners[(k + 1) % 4];
+          if (dist2ToSegment(x, y, a.x, a.y, b.x, b.y) <= GRAB * GRAB) return { id: d.id, handle: -1 };
+        }
+      }
     } else if (d.type === 'dprange') {
       const x1 = Math.min(pts[0].x, pts[1].x);
       const x2 = Math.max(pts[0].x, pts[1].x);
@@ -426,6 +456,68 @@ export function hitTest(x, y, g) {
     }
   }
   return null;
+}
+
+/** Sample a bent stroke into a short polyline for hit-testing. */
+function sampleShape(d, pts) {
+  if (d.type === 'polyline' || pts.length < 3) return pts;
+  const out = [];
+  const N = 24;
+  if (d.type === 'curve') {
+    const [A, C, B] = pts;
+    const cx = 2 * C.x - (A.x + B.x) / 2;
+    const cy = 2 * C.y - (A.y + B.y) / 2;
+    for (let i = 0; i <= N; i++) {
+      const t = i / N;
+      const mt = 1 - t;
+      out.push({ x: mt * mt * A.x + 2 * mt * t * cx + t * t * B.x, y: mt * mt * A.y + 2 * mt * t * cy + t * t * B.y });
+    }
+    return out;
+  }
+  if (d.type === 'dcurve' && pts.length >= 4) {
+    for (let k = 0; k < 3; k++) {
+      const p0 = pts[Math.max(0, k - 1)];
+      const p1 = pts[k];
+      const p2 = pts[k + 1];
+      const p3 = pts[Math.min(3, k + 2)];
+      for (let i = 0; i <= 8; i++) {
+        const t = i / 8;
+        const mt = 1 - t;
+        const c1x = p1.x + (p2.x - p0.x) / 6;
+        const c1y = p1.y + (p2.y - p0.y) / 6;
+        const c2x = p2.x - (p3.x - p1.x) / 6;
+        const c2y = p2.y - (p3.y - p1.y) / 6;
+        out.push({
+          x: mt ** 3 * p1.x + 3 * mt * mt * t * c1x + 3 * mt * t * t * c2x + t ** 3 * p2.x,
+          y: mt ** 3 * p1.y + 3 * mt * mt * t * c1y + 3 * mt * t * t * c2y + t ** 3 * p2.y,
+        });
+      }
+    }
+    return out;
+  }
+  if (d.type === 'arc') {
+    const [A, C, B] = pts;
+    const dnm = 2 * (A.x * (C.y - B.y) + C.x * (B.y - A.y) + B.x * (A.y - C.y));
+    if (Math.abs(dnm) < 1e-6) return [A, B];
+    const a2 = A.x * A.x + A.y * A.y;
+    const c2 = C.x * C.x + C.y * C.y;
+    const b2 = B.x * B.x + B.y * B.y;
+    const ux = (a2 * (C.y - B.y) + c2 * (B.y - A.y) + b2 * (A.y - C.y)) / dnm;
+    const uy = (a2 * (B.x - C.x) + c2 * (A.x - B.x) + b2 * (C.x - A.x)) / dnm;
+    const rr = Math.hypot(A.x - ux, A.y - uy);
+    const aA = Math.atan2(A.y - uy, A.x - ux);
+    const aB = Math.atan2(B.y - uy, B.x - ux);
+    const aC = Math.atan2(C.y - uy, C.x - ux);
+    const fwd = (aB - aA + Math.PI * 2) % (Math.PI * 2);
+    const mid = (aC - aA + Math.PI * 2) % (Math.PI * 2);
+    const sweep = mid <= fwd ? fwd : fwd - Math.PI * 2;
+    for (let i = 0; i <= N; i++) {
+      const ang = aA + (sweep * i) / N;
+      out.push({ x: ux + rr * Math.cos(ang), y: uy + rr * Math.sin(ang) });
+    }
+    return out;
+  }
+  return pts;
 }
 
 /* ------------------------------------------------------------- interaction */
@@ -458,6 +550,19 @@ function commit(type, points) {
 }
 
 /** @returns {boolean} true when this layer consumed the gesture, so the caller does not also pan */
+/** Commit a variable-point draft (polyline). Two vertices make a shape; fewer cancel. */
+export function finishMulti() {
+  const d = state.draft;
+  if (!d || !d.multi) return false;
+  state.draft = null;
+  if (d.points.length >= 2) {
+    commit(d.type, d.points);
+    if (!state.keepDrawing) state.active = 'cursor';
+    return true;
+  }
+  return false;
+}
+
 export function pointerDown(x, y, g, e) {
   if (state.hidden) return false;
   const anchor = snap({ t: g.timeOfX(x), price: g.priceOfY(y) }, g);
@@ -487,6 +592,24 @@ export function pointerDown(x, y, g, e) {
   // freehand: the gesture IS the shape, so it starts here and grows on move
   if (sp.points === -1) {
     state.draft = { type: state.active, points: [anchor], freehand: true };
+    return true;
+  }
+
+  /* Variable-point: clicks add vertices until the shape is finished - by clicking the last
+     vertex again, double-clicking, or Enter. Escape still cancels, as everywhere. */
+  if (sp.points === -3) {
+    if (!state.draft) {
+      state.draft = { type: state.active, points: [anchor], multi: true };
+      return true;
+    }
+    const last = state.draft.points[state.draft.points.length - 1];
+    const lx = g.xOfTime(last.t);
+    const ly = g.yOf(last.price);
+    if (Math.abs(x - lx) <= GRAB && Math.abs(y - ly) <= GRAB) {
+      finishMulti();
+      return true;
+    }
+    state.draft.points.push(anchor);
     return true;
   }
 
@@ -742,6 +865,9 @@ export function onKey(e) {
     return false;
   }
 
+  if (e.key === 'Enter' && state.draft && state.draft.multi) {
+    return finishMulti();
+  }
   if (e.key === 'Escape') {
     if (state.draft) { state.draft = null; return true; }
     if (state.active !== 'cursor') { state.active = 'cursor'; return true; }
@@ -1563,6 +1689,120 @@ function paintOne(ctx, d, g, selected, hovered) {
       const nBars = src.length ? Math.abs(barIndexAt(src, d.points[1].t) - barIndexAt(src, d.points[0].t)) : 0;
       pill(ctx, (xa + xb) / 2, ya - 12,
         `${dp >= 0 ? '+' : ''}${dp.toFixed(1)} (${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%)  ·  ${nBars} bars`, col, null, 'c');
+      break;
+    }
+    case 'arc': {
+      /* A circular arc through three points: circumcentre, then the sweep that contains the
+         middle click. Two points preview as a line; the third bends it. */
+      if (pts.length < 3) {
+        ctx.beginPath();
+        pts.forEach((pp, i) => (i ? ctx.lineTo(pp.x, pp.y) : ctx.moveTo(pp.x, pp.y)));
+        ctx.stroke();
+        break;
+      }
+      const [A, C, B] = pts; // start, through, end - click order start/end/bulge feels wrong; start/through/end reads as drawn
+      const dnm = 2 * (A.x * (C.y - B.y) + C.x * (B.y - A.y) + B.x * (A.y - C.y));
+      if (Math.abs(dnm) < 1e-6) {
+        ctx.beginPath();
+        ctx.moveTo(A.x, A.y);
+        ctx.lineTo(B.x, B.y);
+        ctx.stroke();
+        break;
+      }
+      const a2 = A.x * A.x + A.y * A.y;
+      const c2 = C.x * C.x + C.y * C.y;
+      const b2 = B.x * B.x + B.y * B.y;
+      const ux = (a2 * (C.y - B.y) + c2 * (B.y - A.y) + b2 * (A.y - C.y)) / dnm;
+      const uy = (a2 * (B.x - C.x) + c2 * (A.x - B.x) + b2 * (C.x - A.x)) / dnm;
+      const rr = Math.hypot(A.x - ux, A.y - uy);
+      const aA = Math.atan2(A.y - uy, A.x - ux);
+      const aC = Math.atan2(C.y - uy, C.x - ux);
+      const aB = Math.atan2(B.y - uy, B.x - ux);
+      const ccw = ((aC - aA + Math.PI * 2) % (Math.PI * 2)) > ((aB - aA + Math.PI * 2) % (Math.PI * 2));
+      ctx.beginPath();
+      ctx.arc(ux, uy, rr, aA, aB, ccw);
+      ctx.stroke();
+      break;
+    }
+    case 'curve': {
+      /* Quadratic through the middle click: control = 2C - (A+B)/2, so the stroke passes
+         where the hand pointed rather than somewhere near it. */
+      if (pts.length < 3) {
+        ctx.beginPath();
+        pts.forEach((pp, i) => (i ? ctx.lineTo(pp.x, pp.y) : ctx.moveTo(pp.x, pp.y)));
+        ctx.stroke();
+        break;
+      }
+      const [A, C, B] = pts;
+      ctx.beginPath();
+      ctx.moveTo(A.x, A.y);
+      ctx.quadraticCurveTo(2 * C.x - (A.x + B.x) / 2, 2 * C.y - (A.y + B.y) / 2, B.x, B.y);
+      ctx.stroke();
+      break;
+    }
+    case 'dcurve': {
+      /* Catmull-Rom through all four clicks, as two cubic segments - the S the reference
+         draws. Fewer points preview as the polyline so far. */
+      if (pts.length < 4) {
+        ctx.beginPath();
+        pts.forEach((pp, i) => (i ? ctx.lineTo(pp.x, pp.y) : ctx.moveTo(pp.x, pp.y)));
+        ctx.stroke();
+        break;
+      }
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let k = 0; k < 3; k++) {
+        const p0 = pts[Math.max(0, k - 1)];
+        const p1 = pts[k];
+        const p2 = pts[k + 1];
+        const p3 = pts[Math.min(3, k + 2)];
+        ctx.bezierCurveTo(
+          p1.x + (p2.x - p0.x) / 6, p1.y + (p2.y - p0.y) / 6,
+          p2.x - (p3.x - p1.x) / 6, p2.y - (p3.y - p1.y) / 6,
+          p2.x, p2.y,
+        );
+      }
+      ctx.stroke();
+      break;
+    }
+    case 'rotrect': {
+      /* Two clicks lay the edge, the third gives it width - the whole reason it beats the
+         axis-aligned rectangle on a trend. */
+      if (pts.length < 2) break;
+      if (pts.length < 3) {
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        ctx.lineTo(pts[1].x, pts[1].y);
+        ctx.stroke();
+        break;
+      }
+      const [A, B, C] = pts;
+      const ex = B.x - A.x;
+      const ey = B.y - A.y;
+      const el2 = ex * ex + ey * ey || 1;
+      const tproj = ((C.x - A.x) * ex + (C.y - A.y) * ey) / el2;
+      const fx = A.x + tproj * ex;
+      const fy = A.y + tproj * ey;
+      const wx = C.x - fx;
+      const wy = C.y - fy;
+      ctx.beginPath();
+      ctx.moveTo(A.x, A.y);
+      ctx.lineTo(B.x, B.y);
+      ctx.lineTo(B.x + wx, B.y + wy);
+      ctx.lineTo(A.x + wx, A.y + wy);
+      ctx.closePath();
+      ctx.save();
+      ctx.globalAlpha *= 0.1;
+      ctx.fillStyle = col;
+      ctx.fill();
+      ctx.restore();
+      ctx.stroke();
+      break;
+    }
+    case 'polyline': {
+      ctx.beginPath();
+      pts.forEach((pp, i) => (i ? ctx.lineTo(pp.x, pp.y) : ctx.moveTo(pp.x, pp.y)));
+      ctx.stroke();
       break;
     }
     case 'text': {
