@@ -34,7 +34,7 @@ const el = (tag, cls, text) => {
 const CATS = [
   { name: 'All', icon: 'grid' },
   { name: 'Classic', icon: 'trend' },
-  { name: 'Panes', icon: 'position' },
+  { name: 'Panes', icon: 'panes' },
   { name: 'Overlays', icon: 'layers' },
   { name: 'Profiles', icon: 'frvp' },
   { name: 'Levels', icon: 'hline' },
@@ -47,7 +47,8 @@ const CATS = [
  * closes the window, which is what the reference tools do with the same entry. Listed alongside
  * the toggles because nobody searching for "volume profile" cares which of the two it is. */
 const TOOL_ROWS = [
-  { id: 'frvp', abbrev: 'FRVP', name: 'Fixed Range Volume Profile', cat: 'Profiles', tool: 'frvp' },
+  { id: 'frvp', abbrev: 'FRVP', name: 'Fixed Range Volume Profile', cat: 'Profiles', tool: 'frvp',
+    note: 'Volume by price over a range you drag. Arms the pointer' },
 ];
 
 /** One deduplicated catalogue from the rail and the toolbar toggles. */
@@ -63,6 +64,10 @@ function catalogue() {
       abbrev: item.label || item.id,
       name: meta.name || item.title || item.label,
       cat: meta.cat || 'Chart',
+      /* The sentence saying what the thing IS. It has always existed in INDICATOR_META and has
+         always been dropped here, which left a list of thirty-four names and their acronyms and
+         no answer to the only question anyone opens this window with. */
+      note: meta.note || '',
       path: item.path,
       group: item.group,
     });
@@ -118,7 +123,7 @@ export function openIndicatorsMenu(api) {
       let shown = 0;
       for (const ind of catalogue()) {
         if (cat !== 'All' && ind.cat !== cat) continue;
-        if (needle && !`${ind.name} ${ind.abbrev} ${ind.group}`.toLowerCase().includes(needle)) continue;
+        if (needle && !`${ind.name} ${ind.abbrev} ${ind.group} ${ind.note}`.toLowerCase().includes(needle)) continue;
         shown++;
         const on = ind.tool ? false : !!api.get(ind.path);
         const row = el('div', 'im-row' + (on ? ' on' : ''));
@@ -139,12 +144,13 @@ export function openIndicatorsMenu(api) {
 
         const imTick = el('span', 'im-tick');
         if (on) imTick.appendChild(lucide('check', 14));
-        row.append(
-          star,
-          imTick,
-          el('span', 'im-name', ind.name),
-          el('span', 'im-abbrev', ind.abbrev),
-        );
+        /* Name and note in one column: the name in the row's own weight, the sentence under it in
+           the dim ink. Two lines rather than one, because a note appended to a name reads as part
+           of the name and every row of thirty-four then has to be parsed rather than scanned. */
+        const label = el('div', 'im-label');
+        label.appendChild(el('span', 'im-name', ind.name));
+        if (ind.note) label.appendChild(el('span', 'im-note', ind.note));
+        row.append(star, imTick, label, el('span', 'im-abbrev', ind.abbrev));
 
         if (!ind.tool) {
           const gear = el('button', 'im-gear');

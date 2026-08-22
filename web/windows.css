@@ -1013,8 +1013,10 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 38px;
-  padding: 0 11px;
+  /* min-height rather than height: the row now carries a name AND the sentence describing it,
+     and a fixed 38 would clip the second line rather than admit it did not fit. */
+  min-height: 44px;
+  padding: 5px 11px;
   border-radius: 6px;
   cursor: pointer;
 }
@@ -1025,7 +1027,20 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
 .im-row:hover .im-star, .im-row .im-star.on { opacity: 1; }
 .im-tick { width: 16px; flex: 0 0 16px; color: var(--ink); font-size: var(--t-sm); }
 .im-row.on .im-name { color: var(--ink); }
-.im-name { flex: 1 1 auto; color: var(--ink-dim); font-size: 14px; }
+.im-label { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.im-name { color: var(--ink-dim); font-size: 14px; }
+/* The sentence, in the dim ink and one step down: present when you are reading a row, quiet
+   enough to disappear when you are scanning names. One line, clipped rather than wrapped, so
+   thirty-four rows keep one rhythm. */
+.im-note {
+  color: var(--ink-faint);
+  font-size: 12px;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.im-row:hover .im-note { color: var(--ink-dim); }
 .im-abbrev { color: var(--ink-faint); font-size: 12px; font-family: var(--mono); }
 
 /* the gear only invites itself when the row is under the pointer */
@@ -1289,6 +1304,61 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
   cursor: pointer;
 }
 .lv-tf.on { background: var(--sel); color: var(--ink); }
+/* ---- the heatmap's own control line: window, ramp, intensity ----
+        A second row under the tabs rather than a third group beside them: the tab row is already
+        the widest thing on this canvas once a panel is split, and controls that reflow under each
+        other at some widths and not others are the kind of detail that reads as unfinished. */
+.lv-heatrow {
+  position: absolute;
+  top: 34px;
+  left: 8px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 3px 8px 3px 4px;
+  border-radius: 7px;
+  background: rgba(10, 12, 18, .58);
+  backdrop-filter: blur(3px);
+}
+.lv-heatrow[hidden] { display: none; }
+.lv-hsep { width: 1px; height: 14px; background: var(--line-2); }
+.lv-ramprow { display: flex; gap: 3px; }
+.lv-ramp {
+  width: 26px;
+  height: 13px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  cursor: pointer;
+}
+.lv-ramp:hover { border-color: rgba(255, 255, 255, .35); }
+.lv-ramp.on { border-color: var(--ink); }
+.lv-gain { display: flex; align-items: center; gap: 7px; }
+.lv-gainlbl { font: 10.5px var(--ui); color: var(--ink-dim); }
+.lv-gaintrack {
+  position: relative;
+  width: 68px;
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, .16);
+  cursor: pointer;
+}
+/* The hit area is the row, not the hairline: a 3px track is a fair target for a mouse and no
+   target at all for a finger. */
+.lv-gaintrack::before { content: ''; position: absolute; inset: -8px -4px; }
+.lv-gainfill { position: absolute; left: 0; top: 0; height: 100%; border-radius: 2px; background: var(--ink-dim); }
+.lv-gainthumb {
+  position: absolute;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  margin-left: -4.5px;
+  border-radius: 50%;
+  background: var(--ink);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
 .lv-reset {
   position: absolute;
   right: 70px;
@@ -1844,7 +1914,9 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 .lvs-tname { display: flex; align-items: baseline; gap: 6px; font-size: 13px; font-weight: 600; }
 .lvs-tname.long { color: var(--buy-hi); }
 .lvs-tname.short { color: var(--sell-hi); }
-.lvs-arrow { font-size: 12px; }
+/* The chevron takes the row's own colour, and sits on the text's baseline rather than being
+   centred against a line box it does not belong to. */
+.lvs-tname svg { flex: 0 0 auto; align-self: center; opacity: .85; }
 .lvs-tsize { font-size: 13px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
 .lvs-tsub {
   display: flex;
@@ -1856,14 +1928,18 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
   font-variant-numeric: tabular-nums;
 }
 .lvs-tusd { color: var(--ink-dim); }
+/* A RULE, NOT A PROGRESS BAR. Five pixels of rounded pill in a saturated brand colour is the
+   single most recognisable piece of dashboard furniture there is, and it was carrying one number -
+   this side's share of the total. A share is a length; it does not need a capsule around it, a
+   track behind it, or a radius. Two pixels, square ends, on a hairline of ground: the same fact,
+   read the same way, without the row looking like a download in progress. */
 .lvs-tbar {
   margin-top: 8px;
-  height: 5px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.05);
+  height: 2px;
+  background: rgba(255, 255, 255, 0.06);
   overflow: hidden;
 }
-.lvs-tfill { height: 100%; border-radius: 999px; transition: width 220ms ease; }
+.lvs-tfill { height: 100%; transition: width 220ms ease; }
 .lvs-tfill.long { background: var(--buy-hi); }
 .lvs-tfill.short { background: var(--sell-hi); }
 /* The rows bleed eight pixels either side so a hover highlight reaches into the panel's padding -
@@ -1902,15 +1978,18 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 .lvs-addr { margin-top: 2px; font-size: var(--t-xs); color: var(--ink-faint); }
 .lvs-right { flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .lvs-usd { font-size: 12px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+/* HOW FAR AWAY, AS A NUMBER, not as a badge. This was a tinted pill - padding, a radius and a
+   ground mixed from the side's own colour - which is the shape a web application uses for a STATUS:
+   something categorical, one of a small set, worth stopping on. This is none of those. It is a
+   continuous measurement, it is on every row, and a column of forty coloured capsules is a column
+   nobody can read down. The colour already says which side; the figure says how far. */
 .lvs-away {
-  padding: 1px 6px;
-  border-radius: 5px;
   font-size: var(--t-xs);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-.lvs-away.long { color: var(--sell-hi); background: color-mix(in srgb, var(--sell) 12%, transparent); }
-.lvs-away.short { color: var(--buy-hi); background: color-mix(in srgb, var(--buy) 12%, transparent); }
+.lvs-away.long { color: var(--sell-hi); }
+.lvs-away.short { color: var(--buy-hi); }
 
 /* STOPS HAVE A DIRECTION, NOT A SIDE - and reusing .long/.short here would have been a trap, so
    they get their own names. On these rows `.long` means two different colours depending on the
@@ -1923,8 +2002,8 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 .lvs-tname.down { color: var(--sell-hi); }
 .lvs-tfill.up { background: var(--buy-hi); }
 .lvs-tfill.down { background: var(--sell-hi); }
-.lvs-away.up { color: var(--buy-hi); background: color-mix(in srgb, var(--buy) 12%, transparent); }
-.lvs-away.down { color: var(--sell-hi); background: color-mix(in srgb, var(--sell) 12%, transparent); }
+.lvs-away.up { color: var(--buy-hi); }
+.lvs-away.down { color: var(--sell-hi); }
 .lvs-more {
   display: block;
   width: 100%;
