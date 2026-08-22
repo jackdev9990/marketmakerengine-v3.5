@@ -19,7 +19,7 @@ export const GROUPS = [
     title: 'Chart',
     items: [
       { keys: ['S'], label: 'Open Settings', run: (a) => a.openSettings('chart') },
-      { keys: ['P'], label: 'Open Templates' },
+      { keys: ['P'], label: 'Open Templates', run: (a) => a.action('templates') },
       { keys: ['Enter'], label: 'Select symbol', run: (a) => a.action('symbol') },
       { keys: ['*'], label: 'Select Period', run: (a) => a.action('period') },
       { keys: ['+'], label: 'Tick multiplier +', run: (a) => a.action('tickUp') },
