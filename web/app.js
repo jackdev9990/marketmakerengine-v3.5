@@ -615,6 +615,17 @@ try {
    at `cprSettings.domOwnScale` - so it moved nothing, and burned its own key doing it. Anyone who
    loaded that build would have been skipped forever by a one-shot that never fired. */
 try {
+  /* Anyone who already opened the feed has 'liq,close' stored; the new default cannot reach them,
+     so the one-shot moves them to liquidations only. Turning closes back on afterwards sticks. */
+  if (!localStorage.getItem('orderflow.migrated.flowsLiqOnly')) {
+    try {
+      const raw = JSON.parse(localStorage.getItem('orderflow.flows.kinds.v1') || 'null');
+      if (Array.isArray(raw) && raw.includes('close')) {
+        localStorage.setItem('orderflow.flows.kinds.v1', JSON.stringify(['liq']));
+      }
+    } catch { /* private mode: the new default simply applies */ }
+    localStorage.setItem('orderflow.migrated.flowsLiqOnly', '1');
+  }
   if (!localStorage.getItem('orderflow.migrated.domChartScale2')) {
     if (v(S.settings, 'cprSettings.domOwnScale') === true) setV(S.settings, 'cprSettings.domOwnScale', false);
     localStorage.setItem('orderflow.migrated.domChartScale2', '1');
@@ -3195,7 +3206,9 @@ function draw() {
 
   /* labelFont travels with the per-frame geometry every pane renderer already receives, which is
      how the "Indicator label font size" setting reaches the only place that draws that label. */
-  const pg = { plotW: barsW, barX, barW: bw, labelFont: cfg('chart.indicatorLabelFontSize'), fullW: W, axisX: plotW };
+  const pg = { plotW: barsW, barX, barW: bw, labelFont: cfg('chart.indicatorLabelFontSize'), fullW: W, axisX: plotW,
+    /* Painters that carry their own controls (the FPBS legend's X) register the hit here. */
+    paneHit: (h) => paneHits.push(h) };
   /* The chip's right edge, per pane, measured with the chip's own font - so paneFrame can start
      its title where the chip actually ends instead of where the gear alone ends. 21px cleared
      the gear and not the label, which is how "OI" printed over "Open Interest". */
@@ -4107,7 +4120,7 @@ function renderNavStrip() {
     const b = document.createElement('button');
     b.className = 'navbtn' + (navActive(n.id) ? ' on' : '');
     b.type = 'button';
-    b.appendChild(lucide(ICON[n.id] || 'cross', 14));
+    b.appendChild(lucide(ICON[n.id] || 'cross', 12));
     attachTip(b, n.id === 'mode' ? wheelModeTitle() : n.title.replace(/\s*\([^)]*\)$/, ''), n.key || '');
     b.addEventListener('click', () => navAction(n.id));
     host.appendChild(b);

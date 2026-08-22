@@ -784,7 +784,7 @@ body.view-page .bar { display: none; }
 
 .fl-row {
   display: grid;
-  grid-template-columns: 10px 86px minmax(96px, max-content) 84px 16px minmax(84px, 1fr) 92px 44px;
+  grid-template-columns: 14px 86px minmax(96px, max-content) 84px 16px minmax(84px, 1fr) 92px 44px;
   align-items: center;
   gap: 8px;
   padding: 5px 14px;
@@ -804,6 +804,11 @@ body.view-page .bar { display: none; }
   background: var(--buy-hi);
 }
 .fl-row.down .fl-dot { background: var(--sell-hi); }
+/* The venue mark sits where the side dot used to. The side is still said twice - in the words and
+   in their colour - so the pixel that was carrying it is better spent on whose book this is. */
+.fl-venue { width: 13px; height: 13px; display: block; opacity: 0.9; }
+.fl-row:hover .fl-venue { opacity: 1; }
+.fl-venue-lg { width: 16px; height: 16px; display: block; }
 
 .fl-coin {
   color: var(--ink);
@@ -916,7 +921,7 @@ body.view-page .bar { display: none; }
     /* The price needs room for its longest real value - 0.00439971 and 77,270.7399 both occur -
        so it gets a floor of 76px and the wallet gives way instead; an address is already elided,
        and losing two characters of it costs nothing a price cannot afford to lose. */
-    grid-template-columns: 8px 72px minmax(0, auto) 74px minmax(76px, 1fr) 64px 40px;
+    grid-template-columns: 14px 72px minmax(0, auto) 74px minmax(76px, 1fr) 64px 40px;
     gap: 6px;
     padding: 6px 10px;
   }

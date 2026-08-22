@@ -154,12 +154,19 @@ const loadMin = () => {
 
 const KINDS_KEY = 'orderflow.flows.kinds.v1';
 const KIND_LABEL = { liq: 'Liquidations', close: 'Large closes' };
+/* LIQUIDATIONS ONLY, by default.
+ *
+ * The feed carries large voluntary closes too - the reference channel publishes both - and the
+ * owner's read of it was immediate: a column that mixes forced exits with somebody deciding to
+ * take profit is answering two questions at once, and only one of them is why anyone opens a
+ * liquidation feed. Closes stay a switch rather than a deletion: they are real events, cheap to
+ * carry, and off is a better default than gone. */
 const loadKinds = () => {
   try {
     const raw = JSON.parse(localStorage.getItem(KINDS_KEY) || 'null');
-    const set = new Set(Array.isArray(raw) && raw.length ? raw : ['liq', 'close']);
-    return set.size ? set : new Set(['liq', 'close']);
-  } catch { return new Set(['liq', 'close']); }
+    const set = new Set(Array.isArray(raw) && raw.length ? raw : ['liq']);
+    return set.size ? set : new Set(['liq']);
+  } catch { return new Set(['liq']); }
 };
 
 const loadCoins = () => {
@@ -189,6 +196,12 @@ export function renderFlows(host, handlers = {}) {
     head.appendChild(back);
   }
   const title = el('div', 'fl-title');
+  const hmark = el('img', 'fl-venue-lg');
+  hmark.src = '/hl-mark.png';
+  hmark.alt = 'Hyperliquid';
+  hmark.width = 16;
+  hmark.height = 16;
+  title.appendChild(hmark);
   title.appendChild(el('span', 'fl-name', 'Liquidations'));
   const status = el('span', 'fl-status', 'connecting');
   title.appendChild(status);
@@ -383,9 +396,21 @@ export function renderFlows(host, handlers = {}) {
     const won = isClose && (p.pnl ?? 0) >= 0;
     const tone = isClose ? (won ? 'up' : 'down') : (p.side === 'short' ? 'up' : 'down');
     const row = el('div', `fl-row ${tone}${t ? ` t${t}` : ''}${isClose ? ' close' : ''}`);
-    row.appendChild(el('span', 'fl-dot'));
-    row.appendChild(el('span', 'fl-coin', nameOf(marketOf(p))));
-    const what = el('span', 'fl-what', `${isClose ? 'Closed' : 'Liquidated'} ${p.side === 'short' ? 'Short' : 'Long'}`);
+    /* THE VENUE'S OWN MARK, downloaded rather than drawn.
+     *
+     * A coloured dot said which SIDE was taken out, which the words beside it already say. What a
+     * row could not tell you is whose book this is - and every row in this feed is Hyperliquid's,
+     * which is the fact that makes the wallet clickable. The file is their published app icon with
+     * its white ground keyed out; nothing here is an illustration of a logo. */
+    const mark = el('img', 'fl-venue');
+    mark.src = '/hl-mark.png';
+    mark.alt = 'Hyperliquid';
+    mark.width = 13;
+    mark.height = 13;
+    row.appendChild(mark);
+    /* The reference channel's own grammar: "#BTC Liquidated Long: $120.52K at $76,624.00". */
+    row.appendChild(el('span', 'fl-coin', `#${nameOf(marketOf(p))}`));
+    const what = el('span', 'fl-what', `${isClose ? 'Closed' : 'Liquidated'} ${p.side === 'short' ? 'Short' : 'Long'}:`);
     if (isClose && Number.isFinite(p.pnl)) {
       /* `fl-win` / `fl-loss`, NOT `win` / `loss`. A bare `win` modifier lands on `.win` - the
          floating-window class - which is `position: fixed; display: flex`, so the chip was laid
@@ -397,7 +422,7 @@ export function renderFlows(host, handlers = {}) {
     row.appendChild(what);
     row.appendChild(el('span', 'fl-size', money(p.usd)));
     row.appendChild(el('span', 'fl-at', 'at'));
-    row.appendChild(el('span', 'fl-price', priceText(p.price)));
+    row.appendChild(el('span', 'fl-price', `$${priceText(p.price)}`));
     /* THE WALLET. Bybit publishes that a long was closed and never whose; Hyperliquid publishes
        the account, which is the whole reason this feed moved venue. A row you can click through
        to a position is a different object from a row you can only read. */

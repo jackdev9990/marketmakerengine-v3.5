@@ -1131,41 +1131,66 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
 
 /* ---------------------------------------------------------- send feedback */
 
-.fb-root { display: flex; flex-direction: column; padding: 14px 16px 10px; }
-.fb-label {
-  font-size: var(--t-md);
-  color: var(--ink);
-  margin: 0 0 6px;
+/* ---------------------------------------------- feedback (HyperDiscipline port)
+
+   Its values, not ours: 22/600 title, a 14/500 question, fields that carry a 1px box-SHADOW ring
+   rather than a border (so focus brightens the ring instead of shifting the box), 10px field radius
+   against an 8px button, and the reference's own cyan send. Its copy too - "How should we reach out
+   to you?", "X, Telegram, or email * (Required)", "Tell us what you think", "Thanks. We'll read
+   it." - because the wording is as much of the thing as the type is. */
+.fb-root { display: flex; flex-direction: column; padding: 24px 22px 22px; }
+.fb-title {
+  font-size: 22px;
+  font-weight: 600;
+  color: #e4e1e9;
+  line-height: 1.1;
+  margin-bottom: 18px;
 }
-.fb-label + .fb-label { margin-top: 12px; }
+.fb-label {
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+  color: #e4e1e9;
+  margin-bottom: 8px;
+}
 .fb-input {
-  font: var(--t-md) var(--ui);
-  color: var(--ink);
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-  padding: 6px 9px;
-  height: 30px;
   width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  background: transparent;
+  border: none;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  color: #e4e1e9;
+  font-size: 16px;
+  font-family: inherit;
+  outline: none;
+  transition: box-shadow 150ms ease;
   box-sizing: border-box;
 }
-.fb-input:hover { border-color: var(--line-2); }
-.fb-input:focus { border-color: var(--focus); outline: none; }
+.fb-input:focus { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25); }
 .fb-input:disabled { opacity: .6; }
-.fb-input::placeholder { color: var(--ink-faint); }
+.fb-input::placeholder { color: #86868d; }
 .fb-text {
   height: auto;
-  min-height: 120px;
+  min-height: 132px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  line-height: 1.55;
   resize: none;
-  line-height: 1.45;
-  margin-bottom: 12px;
 }
-.fb-input + .fb-label { margin-top: 12px; }
-.fb-error { color: var(--sell-hi); font-size: var(--t-sm); line-height: 1.4; margin: -4px 0 8px; }
+.fb-input + .fb-label { margin-top: 14px; }
+.fb-error {
+  margin-top: 10px;
+  font-size: 12px;
+  color: #ff7a8a;
+  line-height: 1.5;
+  text-align: center;
+}
 .fb-error[hidden] { display: none; }
-.fb-done { padding: 28px 6px 10px; }
-.fb-done-title { font-size: 14px; color: var(--ink); margin-bottom: 8px; }
-.fb-done-sub { font-size: var(--t-sm); color: var(--ink-dim); line-height: 1.5; }
+.fb-done { padding: 16px 0 6px; }
+.fb-done-title { font-size: 13px; color: #e4e1e9; line-height: 1.55; }
+.fb-done-sub { margin-top: 6px; font-size: 11px; color: #8f8e8e; line-height: 1.5; }
 .btn:disabled, .btn.primary:disabled { opacity: .45; cursor: not-allowed; }
 .btn.primary:disabled:hover { background: var(--primary); border-color: var(--primary); }
 

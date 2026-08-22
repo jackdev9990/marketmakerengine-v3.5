@@ -88,23 +88,29 @@ export function openFeedback(getContext) {
   if (isOpen(WIN_ID)) { focusWindow(WIN_ID); return; }
 
   const root = el('div', 'fb-root');
+  /* The reference carries its own title INSIDE the sheet rather than relying on the frame's, at
+     22/600 - the frame's title bar is chrome, this is the first line of the thing you came to do. */
+  root.appendChild(el('div', 'fb-title', 'Feedback'));
 
-  const contactLabel = el('label', 'fb-label', 'How should we reach you?');
+  const contactLabel = el('label', 'fb-label', 'How should we reach out to you?');
   contactLabel.htmlFor = 'fb-contact';
   const contact = el('input', 'fb-input');
   contact.id = 'fb-contact';
   contact.type = 'text';
   contact.autocomplete = 'off';
   contact.spellcheck = false;
-  contact.placeholder = 'Email, X or Telegram';
+  contact.placeholder = 'X, Telegram, or email * (Required)';
   contact.maxLength = 200;
 
-  const bodyLabel = el('label', 'fb-label', 'What happened, or what would you change?');
+  /* The reference asks ONE question and lets the textarea's placeholder carry the second - two
+     bold questions stacked is a form, one is a conversation. The label element stays for the
+     textarea's htmlFor binding and is simply empty. */
+  const bodyLabel = el('span');
   bodyLabel.htmlFor = 'fb-body';
   const body = el('textarea', 'fb-input fb-text');
   body.id = 'fb-body';
   body.rows = 7;
-  body.placeholder = 'Bugs, missing data, something that looks wrong, something you want…';
+  body.placeholder = 'Tell us what you think…';
   body.maxLength = 4000;
 
   const err = el('div', 'fb-error');
@@ -179,8 +185,10 @@ export function openFeedback(getContext) {
     title: 'Send feedback',
     body: root,
     foot,
-    w: 440,
-    h: 372,
+    /* Taller: the reference's fields are 40px and its textarea six rows at 16px with a 1.55
+       leading, which does not fit a 372px sheet without the send button falling off. */
+    w: 460,
+    h: 470,
     resizable: false,
   });
   setTimeout(() => contact.focus(), 0);
