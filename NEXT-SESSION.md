@@ -1,5 +1,20 @@
 # liquiditycharts.xyz - where things stand, 2026-08-22 (midday)
 
+## PROBE DISCIPLINE (08-22, both lanes agreed)
+
+- Wait on `body.chart-ready` - the app's own canvas-reveal gate - NEVER on the boot skeleton
+  (it stays in the DOM forever and keeps a measured size; parent hides it with `visibility`).
+- Attach pageerror + console-error listeners on EVERY page a probe drives, and fail on them.
+  A silent screenshot sails past thrown handlers (that is exactly how the keyboard-layer
+  outage stayed invisible).
+- Tabs PERSIST: a probe that inherits a prior pass's context can reload onto a view page
+  (map/feed) that has no chart toolbar and misread every control as missing. Fresh context
+  per pass, or click the first chart tab before asserting.
+- After forcing open an overflow/phone menu to reach a folded control, press Escape before
+  the next assertion - the menu you opened covers the next target.
+- audit:layout since b849c5d does all of the above itself and reports deliberately folded
+  controls as "n/a", not FAIL.
+
 ## 08-22 afternoon: ANCHORED VWAP dialog (his direct ask, shipped + live)
 
 - Double-click the aVWAP (anywhere ALONG THE CURVE now - hit-test samples the memoized series;
