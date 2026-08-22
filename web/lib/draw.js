@@ -68,6 +68,18 @@ export function fontStack(name) {
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
+/* One parser for a colour. Three copies of this existed inline - in lighten, in shade and in the
+ * luminance cache - each accepting a slightly different set of spellings, which is how a value
+ * that works in one place silently fails in another. */
+function rgbOf(color) {
+  const m = /rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/.exec(color);
+  if (m) return [+m[1], +m[2], +m[3]];
+  const h = String(color).replace('#', '');
+  const n = parseInt(h.length === 3 ? h.split('').map((ch) => ch + ch).join('') : h, 16);
+  if (!Number.isFinite(n)) return [0, 0, 0];
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
 /* The palette is a live object rather than a frozen constant: every draw call reads it at the
  * moment it paints, so pushing user colours into it repaints the whole chart with no other wiring.
  * `buyHi` / `sellHi` are derived rather than exposed, because two separate controls for a colour
@@ -202,11 +214,85 @@ export function shadeBasis(bars, mode, fixedVolume, memory = 0) {
   /* Adaptive: one basis over the last `memory` bars rather than the whole window. The lookback
      matters more than it sounds - a short memory makes a quiet stretch look busy and a long one
      flattens a busy stretch, because every cell is shaded relative to whatever the loudest cell
-     in that window was. */
+     in that window was.
+     
+     And the basis is a PERCENTILE, not the maximum. Taking the maximum let one outlying print -
+     a cascade, a single 1.2M level - set the scale for every other cell on screen: the whole
+     ladder shaded to the bottom of the ramp and the footprint came out uniformly pale with one
+     bright cell in it, which is exactly how it looked. Every heat scale that has to survive real
+     market data clips its top end. The busy levels stay bright and the genuine outlier simply
+     saturates, which is the correct reading of an outlier. */
   const window = memory > 0 ? bars.slice(-memory) : bars;
-  let max = 1;
-  for (const b of window) for (const c of b.cells) max = Math.max(max, c.bidVol + c.askVol);
+  const vols = [];
+  /* Sampled above a few thousand cells: the answer is a distribution statistic, it does not
+     change when it is read from every other cell, and this runs once per frame. */
+  let total = 0;
+  for (const b of window) total += b.cells.length;
+  const stride = total > 6000 ? Math.ceil(total / 6000) : 1;
+  let n = 0;
+  for (const b of window) {
+    for (const c of b.cells) {
+      if (n++ % stride) continue;
+      const v = c.bidVol + c.askVol;
+      if (v > 0) vols.push(v);
+    }
+  }
+  if (!vols.length) return () => 1;
+  vols.sort((a, b) => a - b);
+  const max = Math.max(1, vols[Math.min(vols.length - 1, Math.floor(vols.length * 0.9))]);
   return () => max;
+}
+
+/* --------------------------------------------------- the bases a bar needs
+ *
+ * A cluster and a profile ask different questions, and they were being answered with one number.
+ *
+ *  - SHADE is normalised across neighbouring candles. That is the whole point of comparing heat
+ *    between bars, and it is what `shadeBasis` above returns.
+ *  - LENGTH belongs to the bar. A profile bar has to fill the slot it is drawn in or it says
+ *    nothing, and the renderer was scaling it by the shade basis: one loud print anywhere in the
+ *    last fifty candles turned every other candle's profile into a two-pixel stub sitting beside
+ *    a centred number with nothing under it. That is the "the profiles are chopped" report, and
+ *    it is why the profile modes looked broken while the cluster modes only looked wrong.
+ *  - SIDE is the largest single side in the bar, for the two-column profile, so a one-sided bar
+ *    still fills its half.
+ *
+ * The reference keeps the two controls apart for exactly this reason - "bar width sensitivity ...
+ * can be adjusted for any cluster mode that utilises a profile" is a separate setting from the
+ * shade calculation. Resolved once per bar and handed to both the fill pass and the text pass,
+ * because a threshold answered differently in the two is a number printed as though it were on a
+ * bar that was never drawn.
+ */
+export function clusterBases(bar, cfg, shade) {
+  let level = 1;
+  let side = 1;
+  let delta = 1;
+  for (const c of bar.cells) {
+    const v = c.bidVol + c.askVol;
+    if (v > level) level = v;
+    if (c.bidVol > side) side = c.bidVol;
+    if (c.askVol > side) side = c.askVol;
+    const d = Math.abs(c.delta);
+    if (d > delta) delta = d;
+  }
+  /* "Higher = less sensitive": a larger basis makes every bar shorter. Three - the shipped value
+     - is unity, so the default is the honest length and the control moves either way from it. */
+  const s = Math.max(1, Math.min(20, cfg.barWidthSensitivity || 3));
+  const sens = 0.55 + 0.15 * s;
+  const mode = cfg.barWidthMode ?? 'Current rotation';
+  const adaptive = mode === 'Adaptive' || mode === 'Fixed volume';
+  const base = adaptive ? shade : level;
+  return {
+    shade,
+    len: Math.max(1, base * sens),
+    side: Math.max(1, side * sens),
+    /* DELTA has its own scale. It is a difference, not a total: on ordinary tape it runs at a
+       few per cent of the volume at the same level, so measuring a delta bar against the volume
+       basis drew every one of them at a few pixels - a column of specks where a profile should
+       be. Delta Profile was in the "chopped" list for exactly this reason, and it is not the same
+       bug as the shade basis: this one survives even when every candle is scaled to itself. */
+    delta: Math.max(1, (adaptive ? Math.max(delta, shade * 0.25) : delta) * sens),
+  };
 }
 
 /** Quantise intensity into `steps` bands, capped at `stopPct`, as Exo's tint controls describe. */
@@ -228,21 +314,25 @@ function tint(t, steps, stopPct) {
 /* Low-to-high ramp with the same quantisation the alpha tint uses, so "20 steps" means the same
  * thing whether weight is carried by transparency or by colour. Low is a single neutral; the two
  * high ends are the sides, which is why there are three stops and not two. */
+const rampCache = new Map();
 export function rampColor(t, steps, stopPct, cfg, delta) {
-  const low = cfg.colorLow ?? '#e8e8e8';
+  const low = lowColor(cfg);
   const high = (delta >= 0 ? cfg.colorHighPos : cfg.colorHighNeg)
     ?? (delta >= 0 ? PALETTE.buy : PALETTE.sell);
   const capped = Math.max(0, Math.min(1, t)) * ((stopPct ?? 90) / 100);
   const q = steps > 1 ? Math.round(capped * (steps - 1)) / (steps - 1) : capped;
-  const hex = (v) => {
-    const h = String(v).replace('#', '');
-    const n = parseInt(h.length === 3 ? h.split('').map((ch) => ch + ch).join('') : h, 16);
-    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-  };
-  const [r1, g1, b1] = hex(low);
-  const [r2, g2, b2] = hex(high);
+  /* The ramp is QUANTISED, so a frame only ever asks for a few dozen distinct colours out of
+     several thousand cells. Building the string every time was measurable in the pan profile. */
+  const key = low + high + q.toFixed(4);
+  const hit = rampCache.get(key);
+  if (hit) return hit;
+  const [r1, g1, b1] = rgbOf(low);
+  const [r2, g2, b2] = rgbOf(high);
   const mix = (a, b) => Math.round(a + (b - a) * q);
-  return `rgb(${mix(r1, r2)}, ${mix(g1, g2)}, ${mix(b1, b2)})`;
+  const out = `rgb(${mix(r1, r2)}, ${mix(g1, g2)}, ${mix(b1, b2)})`;
+  if (rampCache.size > 512) rampCache.clear();
+  rampCache.set(key, out);
+  return out;
 }
 
 /* ------------------------------------------------- one truth for a cell's ground
@@ -262,10 +352,19 @@ export function cellGround(mode, c, vol, basis, cfg, side) {
   const stop = cfg.tintStop ?? 90;
   const fade = cfg.fadeToOpacity === true;
   switch (mode) {
+    /* ONE base colour, which is what separates this mode from Delta Cluster.
+     *
+     * The manual names them differently for a reason - "Volume cluster color: select a base
+     * colour" against "Delta cluster color +/-" - and the renderer was shading both by the sign
+     * of the delta, so the two menu entries drew the same picture and the calmer of the two modes
+     * was never available. Total volume at a price has no side; colouring it green or red invents
+     * a direction the number does not carry, and it is what turns a footprint into a red-green
+     * checkerboard nobody can read a shape out of. */
     case 'Volume Cluster': {
       const t = cfg.calcMode === 'Delta based' ? Math.abs(c.delta) / basis : vol / basis;
       if (fade) return { color: PALETTE.inkDim, alpha: Math.max(0.30, tint(t, steps, stop)) };
-      return { color: rampColor(0.08 + 0.92 * Math.min(1, t), steps, stop, cfg, c.delta), alpha: 1 };
+      const one = { ...cfg, colorHighPos: cfg.volumeColor, colorHighNeg: cfg.volumeColor };
+      return { color: rampColor(0.08 + 0.92 * Math.min(1, t), steps, stop, one, 1), alpha: 1 };
     }
     case 'Delta Cluster': {
       const t = cfg.calcMode === 'Delta based' || cfg.deltaShadeByDelta
@@ -292,24 +391,40 @@ export function cellGround(mode, c, vol, basis, cfg, side) {
       const color = rampColor(0.08 + 0.92 * t, steps, stop, cfg, s === 'ask' ? 1 : -1);
       return { color, alpha: fade ? Math.max(0.30, tint(t, steps, stop)) : 1 };
     }
-    /* The profile ladder, photographed off the owner's install: two columns of horizontal bars,
-       one per side, on the bare ground - no backing wash. A side whose bar is long enough to
-       reach under its own number answers with the bar; otherwise the digits sit on dark. */
-    case 'Delta Ladder Profile':
-    case 'Delta-Ladder Profile': {
-      if (!side) return null;
-      const v = side === 'bid' ? c.bidVol : c.askVol;
-      if (Math.min(1, v / basis) < 0.35) return null;
-      return { color: side === 'bid' ? PALETTE.sell : PALETTE.buy, alpha: 0.85 };
+    /* The one-sided profiles. The bar grows from the LEFT edge and the digits are printed at the
+       middle of the slot, so the question "is this number on the bar" is "has the bar passed the
+       digit column" - a little past halfway. Under that the digits sit on bare chart and the side
+       colour carries them; over it they take the contrast ink, because side-coloured digits on a
+       side-coloured bar is the "I cannot read the values" report verbatim. */
+    case 'Volume Profile':
+    case 'Delta Profile': {
+      const v = mode === 'Delta Profile' ? Math.abs(c.delta) : vol;
+      if (Math.min(1, v / basis) < 0.62) return null;
+      return {
+        color: c.delta >= 0 ? PALETTE.buy : PALETTE.sell,
+        alpha: mode === 'Delta Profile' ? 0.78 : 0.72,
+      };
     }
-    /* The bid-ask profile: length-encoded saturated bars from the centre. A side whose bar is
-       long enough to sit under its digits answers with the bar; a short bar leaves the digits on
-       bare chart, where the side colour carries them. */
+    /* The two length-encoded ladders. Both grow from the centre split, so a bar always covers the
+       part of its half-column nearest the middle - which is exactly where that side's digits are
+       printed. A side whose bar reaches under its own number answers with the bar; a shorter one
+       leaves the digits on bare chart, where the side colour carries them.
+       
+       `basis` here is the basis for THAT mode - the level basis for the bid-ask profile, the side
+       basis for the ladder profile - passed in by the caller, so the fraction below is the same
+       fraction the fill pass drew. It was a different one in each, which is how a number came to
+       be inked for a bar that was never drawn under it. */
+    case 'Delta Ladder Profile':
+    case 'Delta-Ladder Profile':
     case 'Bid-Ask Profile': {
       if (!side) return null;
       const v = side === 'bid' ? c.bidVol : c.askVol;
-      if (Math.min(0.5, (v / basis) * 0.5) < 0.16) return null;
-      return { color: side === 'bid' ? PALETTE.sell : PALETTE.buy, alpha: 0.75 };
+      /* The bid-ask profile measures its bar against the whole slot and the ladder profile
+         against its half, so the fraction that means "this bar reaches under its own digits" is
+         twice as large in one as in the other. */
+      const reach = (v / basis) * (mode === 'Bid-Ask Profile' ? 2 : 1);
+      if (Math.min(1, reach) < 0.7) return null;
+      return { color: side === 'bid' ? PALETTE.sell : PALETTE.buy, alpha: mode === 'Bid-Ask Profile' ? 0.8 : 0.85 };
     }
     default:
       return null;
@@ -324,15 +439,7 @@ const lumCache = new Map();
 function luminanceOf(color) {
   let l = lumCache.get(color);
   if (l !== undefined) return l;
-  let r = 0, g = 0, b = 0;
-  const rgb = /rgb\((\d+),\s*(\d+),\s*(\d+)\)/.exec(color);
-  if (rgb) {
-    r = +rgb[1]; g = +rgb[2]; b = +rgb[3];
-  } else {
-    const h = String(color).replace('#', '');
-    const n = parseInt(h.length === 3 ? h.split('').map((ch) => ch + ch).join('') : h, 16);
-    if (Number.isFinite(n)) { r = (n >> 16) & 255; g = (n >> 8) & 255; b = n & 255; }
-  }
+  const [r, g, b] = rgbOf(color);
   l = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
   if (lumCache.size > 256) lumCache.clear();
   lumCache.set(color, l);
@@ -343,12 +450,27 @@ const DARK_INK = '#11161d';
 
 export function inkFor(ground) {
   if (!ground) return PALETTE.ink;
-  const a = ground.alpha ?? 1;
-  const lum = a * luminanceOf(ground.color) + (1 - a) * luminanceOf(PALETTE.bg);
+  /* A ground is either the {color, alpha} a mode describes or the finished colour it was painted
+     in. Both spellings resolve to one luminance, so the ink is always chosen against the pixel
+     that is actually on the canvas. */
+  const color = typeof ground === 'string' ? ground : ground.color;
+  const a = typeof ground === 'string' ? 1 : (ground.alpha ?? 1);
+  const lum = a * luminanceOf(color) + (1 - a) * luminanceOf(PALETTE.bg);
   /* PURE white on the dark side, not the interface's soft ink: a saturated red cell sits right
      at the contrast dead zone, and #d1d4dc on it measured 1.9:1 where #ffffff clears 3:1. On a
      PAINTED ground the digits are data on a field, and data gets the full range. */
   return lum > 0.52 ? DARK_INK : '#ffffff';
+}
+
+/* The finished colour a cell was painted in: the mode's ground, the mode's own weight and the
+ * value-area dim, resolved once. The fill pass and the text pass both come through here, which is
+ * the only way the ink chosen to contrast with a fill is chosen against the fill that was really
+ * drawn. Two copies of the formula is how they drift, and drifting shows up as black digits on a
+ * dark cell. */
+export function groundOf(mode, c, vol, basis, cfg, side, dim) {
+  const g = cellGround(mode, c, vol, basis, cfg, side);
+  if (!g) return null;
+  return dimmed(g.color, (g.alpha ?? 1) * (dim ?? 1));
 }
 
 /* Measured text widths, cached per font+string. The strip and the cluster grid re-measure the
@@ -364,6 +486,58 @@ export function textW(ctx, txt) {
     measureCache.set(key, v);
   }
   return v;
+}
+
+/* ---------------------------------------------------------- quieting a cell
+ *
+ * Outside the value area a cell has to RECEDE without stopping being the cell it is. Doing that
+ * with globalAlpha composites the fill over the chart ground, and a pale fill at sixty per cent
+ * over a dark ground is grey - so the outside-VA half of every ladder came out as a run of opaque
+ * grey slabs beside pale ones. That is most of what "the clusters look glitchy and AI-generated"
+ * was pointing at, and it is visible in every screenshot of the mode.
+ *
+ * Mixing the colour toward the GROUND instead lowers its contrast and keeps its hue: a quiet cell
+ * reads as the same cell, quieter. It also removes the per-rect alpha blending entirely, which is
+ * worth as much again - two translucent rectangles sharing an edge blend twice along that edge,
+ * and a whole ladder of those is the soft seam between rows that no amount of pixel snapping
+ * could fix while the fills were transparent.
+ */
+const dimCache = new Map();
+export function dimmed(color, weight) {
+  if (weight >= 0.999) return color;
+  const key = color + '|' + weight.toFixed(3) + '|' + PALETTE.bg;
+  const hit = dimCache.get(key);
+  if (hit) return hit;
+  const [r, g, b] = rgbOf(color);
+  const [gr, gg, gb] = rgbOf(PALETTE.bg);
+  const w = Math.max(0, Math.min(1, weight));
+  const mix = (c, d) => Math.round(d + (c - d) * w);
+  const out = `rgb(${mix(r, gr)}, ${mix(g, gg)}, ${mix(b, gb)})`;
+  if (dimCache.size > 1024) dimCache.clear();
+  dimCache.set(key, out);
+  return out;
+}
+
+/* The ramp's LOW end belongs to the GROUND, not to a constant.
+ *
+ * The reference's recipe - "the lower the volume, the more the cluster colour tends towards a
+ * white" - is written for a white chart. Shipped as a constant on a dark one it inverts the whole
+ * instrument: every traded level paints a near-white slab, the footprint becomes a bright block
+ * on a dark pane, and nothing about it reads as the tool people arrived from. Deriving the low
+ * end from the background gives the same recipe on either ground - start at the chart and climb
+ * toward the side colour - and is why one ramp can serve a dark theme and a light one.
+ *
+ * A user who picks their own low colour turns the switch off and keeps it. */
+const LOW_LIGHT = '#e8e8e8';
+export function lowColor(cfg) {
+  if (cfg && cfg.autoLowColor === false && cfg.colorLow) return cfg.colorLow;
+  const [r, g, b] = rgbOf(PALETTE.bg);
+  if ((0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 > 0.5) return LOW_LIGHT;
+  /* Lifted off the ground by just enough that a quiet level is still a countable rung and not a
+     hole in the ladder. Below about five per cent the row disappears; above about twelve the
+     empty end of the ramp starts competing with the busy end. */
+  const lift = (c) => Math.round(c + (255 - c) * 0.075);
+  return `rgb(${lift(r)}, ${lift(g)}, ${lift(b)})`;
 }
 
 const washCache = new Map();
@@ -386,12 +560,14 @@ export function drawClusters(ctx, bar, geom, cfg, basisFor) {
 
   const { x, w, yOf, tick } = geom;
   const basis = basisFor(bar);
-  const steps = cfg.tintSteps ?? 20;
-  const stop = cfg.tintStop ?? 90;
+  /* Two bases, because a cluster and a profile ask different questions. The SHADE basis is
+     normalised across neighbouring candles - that is the whole point of comparing heat between
+     bars - while a profile bar has to fill the slot it is drawn in, or it says nothing. */
+  const B = clusterBases(bar, cfg, basis);
   const half = w / 2;
   /* A hairline between rows is what makes them read as separate price levels rather than one
      block; removing it is a deliberate choice, not the default. */
-  const margin = cfg.removeMargin ? 0 : 0.5;
+  const margin = cfg.removeMargin ? 0 : 1;
   const passes = (c) => {
     if (!cfg.filterEnable || !cfg.filterThreshold) return true;
     const v = cfg.filterBy === 'Delta' ? Math.abs(c.delta)
@@ -407,63 +583,95 @@ export function drawClusters(ctx, bar, geom, cfg, basisFor) {
     return cfg.filterColorVolume;
   };
 
+  /* EVERY fill on this pane is opaque. Weight is carried by the colour, mixed toward the chart
+     ground, rather than by globalAlpha - see dimmed(). Two consequences, and both are the
+     difference between this reading as printed cells and reading as a smear: a pale fill dimmed
+     for the value area no longer composites to grey, and two rows sharing an edge no longer
+     blend twice along it. */
+  ctx.globalAlpha = 1;
+
   for (let i = 0; i < bar.cells.length; i++) {
     const c = bar.cells[i];
     const yTop = yOf(c.price + tick);
-    const h = Math.max(1, yOf(c.price) - yTop);
-    if (yTop + h < geom.clipTop || yTop > geom.clipBottom) continue;
+    const yBot = yOf(c.price);
+    if (yBot < geom.clipTop || yTop > geom.clipBottom) continue;
     const vol = c.bidVol + c.askVol;
     if (!vol && !cfg.showZeroClusters) continue;
     const inVa = !cfg.showVa || !geom.va || (c.price <= geom.va.high && c.price >= geom.va.low);
     const dim = inVa ? 1 : (cfg.outsideVaOpacity ?? 100) / 100;
 
-    /* ROWS SNAP to the pixel grid - the Y edges only. A cell whose top lands at a fractional
-       pixel antialiases into a soft seam, and a whole ladder of soft seams is the difference
-       between printed rows and a gradient someone squints at. X stays fractional on purpose:
-       the sub-pixel pan is what makes horizontal motion continuous, and snapping it would
-       reintroduce the choppy-squares drag. Adjacent rows share one rounded boundary, so the
-       lattice is crisp with no double lines and no gaps. */
+    /* ONE INTEGER LATTICE. Both edges are rounded, so adjacent rows share a boundary exactly:
+       no overlap, no gap, no fractional height. The previous version subtracted the half-pixel
+       margin AFTER rounding, which put the bottom edge of every single row on a half pixel - a
+       soft antialiased line under all of them, on every bar, at every zoom. That is a ladder of
+       blurred seams, and it is what the comment above it was trying to prevent.
+
+       The margin is an integer pixel now, and only taken when the row can spare it: below four
+       pixels a row that gives one up is a third shorter, and the ladder starts to flicker as
+       rows cross the threshold at different moments through a zoom.
+
+       X stays fractional on purpose - sub-pixel horizontal position is what makes a pan look
+       continuous, and snapping it brings back the choppy-squares drag. */
     const ry = Math.round(yTop);
-    const rh = Math.max(1, Math.round(yTop + h) - ry - margin);
+    const rowH = Math.max(1, Math.round(yBot) - ry);
+    const gap = margin && rowH >= 4 ? 1 : 0;
+    const rh = Math.max(1, rowH - gap);
+    const paint = (color, weight) => dimmed(color, (weight ?? 1) * dim);
 
     switch (mode) {
-      /* two-sided: bid on the left, ask on the right */
+      /* Two-sided: bid grows LEFT from the centre, ask grows right, both against the same basis -
+         the manual's "divides the volume profile into two columns where one shows the amount of
+         bids and the other the asks". One basis for both sides is what makes the split readable:
+         the two halves of a level together span what that level would have spanned as a volume
+         profile, so a lopsided level is visibly lopsided instead of two bars scaled
+         independently to look alike. */
       case 'Bid-Ask Profile': {
-        const bw = Math.min(half, (c.bidVol / basis) * half);
-        const aw = Math.min(half, (c.askVol / basis) * half);
-        ctx.globalAlpha = 0.75 * dim;
-        ctx.fillStyle = PALETTE.sell;
-        ctx.fillRect(x + half - bw, ry, bw, rh);
-        ctx.fillStyle = PALETTE.buy;
-        ctx.fillRect(x + half, ry, aw, rh);
+        /* Scaled against the FULL width, not the half. The busiest level's two bars together span
+           the whole slot - which is what "divides the volume profile into two columns" means, and
+           what makes the split readable: an even level meets the middle of each half, a one-sided
+           one runs one bar out to the edge with nothing opposite it. Scaling each side against
+           the half width instead quartered every bar and gave the row of stubs. */
+        /* Lengths ROUND to whole pixels. A bar computed at six tenths of a pixel is drawn by the
+           canvas as an antialiased sliver, and a ladder of those is a column of grey specks down
+           the middle of every bar - which is most of what made the two-column modes look like a
+           rendering fault. A level either gets a pixel of bar or it gets none. */
+        const bw = Math.round(Math.min(half, (c.bidVol / B.len) * w));
+        const aw = Math.round(Math.min(half, (c.askVol / B.len) * w));
+        if (bw >= 1) {
+          ctx.fillStyle = paint(PALETTE.sell, 0.8);
+          ctx.fillRect(x + half - bw, ry, bw, rh);
+        }
+        if (aw >= 1) {
+          ctx.fillStyle = paint(PALETTE.buy, 0.8);
+          ctx.fillRect(x + half, ry, aw, rh);
+        }
         break;
       }
       /* one-sided horizontal histograms */
       case 'Volume Profile': {
-        const bw = Math.min(w, (vol / basis) * w);
-        ctx.globalAlpha = 0.7 * dim;
-        ctx.fillStyle = c.delta >= 0 ? PALETTE.buy : PALETTE.sell;
+        const bw = Math.round(Math.min(w, (vol / B.len) * w));
+        if (bw < 1) break;
+        ctx.fillStyle = paint(filtered(c, c.delta >= 0 ? PALETTE.buy : PALETTE.sell), 0.72);
         ctx.fillRect(x, ry, bw, rh);
         break;
       }
       case 'Delta Profile': {
-        const bw = Math.min(w, (Math.abs(c.delta) / basis) * w);
-        ctx.globalAlpha = 0.75 * dim;
-        ctx.fillStyle = c.delta >= 0 ? PALETTE.buy : PALETTE.sell;
+        const bw = Math.round(Math.min(w, (Math.abs(c.delta) / B.delta) * w));
+        if (bw < 1) break;
+        ctx.fillStyle = paint(filtered(c, c.delta >= 0 ? PALETTE.buy : PALETTE.sell), 0.78);
         ctx.fillRect(x, ry, bw, rh);
         break;
       }
-      /* full-width shaded cells.
+      /* Full-width shaded cells.
        *
        * The recipe is the reference's own, documented in its manual: the cell colour runs from
-       * near-white at low volume toward the base colour at high, at FULL opacity - colour carries
-       * the weight. Every traded level paints a visible, countable rung. The alpha path survives
-       * behind the "Fade to opacity" switch for anyone who prefers tinted shadows. */
+       * the chart's own ground at low volume toward the base colour at high, at FULL opacity -
+       * colour carries the weight. Every traded level paints a visible, countable rung. The alpha
+       * path survives behind the "Fade to opacity" switch for anyone who prefers tinted shadows. */
       case 'Volume Cluster':
       case 'Delta Cluster': {
         const gnd = cellGround(mode, c, vol, basis, cfg, null);
-        ctx.globalAlpha = gnd.alpha * dim;
-        ctx.fillStyle = filtered(c, gnd.color);
+        ctx.fillStyle = paint(filtered(c, gnd.color), gnd.alpha);
         ctx.fillRect(x, ry, w, rh);
         break;
       }
@@ -471,83 +679,67 @@ export function drawClusters(ctx, bar, geom, cfg, basisFor) {
        *
        * The identity this belongs to is a desk instrument, not a web page: the cell is the unit,
        * the border is what makes a column of levels read as a ladder you can count rather than a
-       * gradient you squint at, and colour is spent only where it carries a value. A profile mode
-       * asks "what is the shape"; a boxed cell asks "what is the number at this price", which is
-       * the question the numbers are there to answer.
-       *
-       * The border is drawn INSIDE the cell on the pixel grid, so two adjacent levels share one
-       * crisp line rather than producing a two-pixel smear at fractional heights. */
+       * gradient you squint at, and colour is spent only where it carries a value. */
       case 'Boxed Cluster': {
-        const bx = Math.round(x) + 0.5;
-        const by = Math.round(yTop) + 0.5;
-        const bw2 = Math.max(1, Math.round(w) - 1);
-        const bh = Math.max(1, Math.round(h) - 1);
-
-        /* A floor, then the heat, through the SAME ramp every other mode uses - so the low
-           colour, the high colours and the number of steps are one set of settings rather than a
-           second private scale. The floor is what makes it a ladder: a quiet level still paints a
-           cell, and a row that fades out cannot be counted.
-           
-           Blending toward the panel colour was the first attempt and it produced mud - a light
-           ground gave khaki, a dark one gave brown. The ramp's own low colour is the right floor
-           in both. */
-        ctx.globalAlpha = dim;
-        ctx.fillStyle = filtered(c, cellGround(mode, c, vol, basis, cfg, null).color);
-        ctx.fillRect(bx, by, bw2, bh);
+        const bx = Math.round(x);
+        const bw2 = Math.max(1, Math.round(x + w) - bx);
+        ctx.fillStyle = paint(filtered(c, cellGround(mode, c, vol, basis, cfg, null).color), 1);
+        ctx.fillRect(bx, ry, bw2, rh);
 
         /* The hairline separates levels. Drawn in the CHART background rather than a grey rule,
-           so it reads as space between cells instead of as a table someone laid over the data. */
-        if (bh >= 3) {
-          ctx.globalAlpha = dim * ((cfg.boxBorderOpacity ?? 45) / 100);
-          ctx.strokeStyle = cfg.boxBorderColor || PALETTE.bg;
+           so it reads as space between cells instead of as a table someone laid over the data.
+           At a half-pixel offset, which for a one-pixel stroke is the only position that gives
+           one crisp line rather than a two-pixel smear. */
+        if (rh >= 4) {
+          ctx.strokeStyle = dimmed(cfg.boxBorderColor || PALETTE.bg, ((cfg.boxBorderOpacity ?? 45) / 100) * dim);
           ctx.lineWidth = 1;
-          ctx.strokeRect(bx, by, bw2, bh);
+          ctx.strokeRect(bx + 0.5, ry + 0.5, bw2 - 1, rh - 1);
         }
-        ctx.globalAlpha = 1;
         break;
       }
 
-      /* CLUSTER, not profile: the cell is filled and its INTENSITY encodes delta.
-       *
-       * This drew a length-encoded bar at 85% alpha anchored at the centre, which is a profile -
-       * and a profile drawn in the same place the numbers go. A bar reaching half the slot covers
-       * the whole column, so the digits it is supposed to accompany were painted over. That is the
-       * "clusters are glitched" report, and the mode name says which of the two this is: the
-       * reference manual defines Delta Ladder as "delta clusters displayed in two columns" and
-       * Delta Ladder Profile as "delta displayed in two column horizontal bars".
-       *
-       * So the cell is a background: full column width, alpha carrying the magnitude, the number
-       * legible on top of it. Length encoding belongs to the Profile mode below, which keeps it. */
+      /* CLUSTER, not profile: the cell is filled and its INTENSITY encodes the side's volume.
+       * The manual defines Delta Ladder as "delta clusters displayed in two columns", against
+       * Delta Ladder Profile's "delta displayed in two column horizontal bars" - so this one is
+       * a background the numbers stay legible on, and length encoding belongs to the profile
+       * below, which keeps it. */
       case 'Delta Ladder':
-    case 'Delta-Ladder Cluster': {
-        /* Both halves, each by its own side, inset by a pixel so the cell edges stay visible as
-           a grid rather than fusing into a solid block. */
+      case 'Delta-Ladder Cluster': {
+        /* Two halves on the SAME lattice, meeting at one rounded centre line. They used to be
+           inset by a pixel each, which left a two-pixel trench down the middle of every row and
+           another around every cell: the two columns floated rather than reading as one row of
+           one table, and at small row heights the insets ate the row. The split is a single
+           background pixel now, and only where there is height to spare. */
+        const lx = Math.round(x);
+        const mx = Math.round(x + half);
+        const rx = Math.round(x + w);
         const gb = cellGround(mode, c, vol, basis, cfg, 'bid');
-        ctx.globalAlpha = gb.alpha * dim;
-        ctx.fillStyle = gb.color;
-        ctx.fillRect(x + 1, ry + 1, half - 2, Math.max(1, rh - 1));
+        ctx.fillStyle = paint(gb.color, gb.alpha);
+        ctx.fillRect(lx, ry, Math.max(1, mx - lx - (rh >= 4 ? 1 : 0)), rh);
         const ga = cellGround(mode, c, vol, basis, cfg, 'ask');
-        ctx.globalAlpha = ga.alpha * dim;
-        ctx.fillStyle = ga.color;
-        ctx.fillRect(x + half + 1, ry + 1, half - 2, Math.max(1, rh - 1));
+        ctx.fillStyle = paint(ga.color, ga.alpha);
+        ctx.fillRect(mx, ry, Math.max(1, rx - mx), rh);
         break;
       }
-      /* the owner's mode, photographed off his running install: TWO columns of horizontal bars,
-       * one per side, each scaled by its own side's volume, the numbers printed over them - the
+      /* TWO columns of horizontal bars, one per side, each scaled by its own side's volume - the
        * manual's "delta displayed in two column horizontal bars". Bid grows left from the centre
-       * split, ask grows right, on the bare ground. */
+       * split, ask grows right, on the bare ground.
+       *
+       * Scaling both sides against the largest SIDE in the bar is what separates this from
+       * Bid-Ask Profile above, which scales against the largest LEVEL: here a bar whose volume
+       * is one-sided still fills its half, so the mode answers "how did each side develop up the
+       * ladder" rather than "how was this level split". */
       case 'Delta Ladder Profile':
-    case 'Delta-Ladder Profile': {
-        const bLen = Math.min(half - 2, (c.bidVol / basis) * (half - 2));
-        const aLen = Math.min(half - 2, (c.askVol / basis) * (half - 2));
-        ctx.globalAlpha = 0.85 * dim;
-        if (bLen >= 0.5) {
-          ctx.fillStyle = PALETTE.sell;
-          ctx.fillRect(x + half - bLen, ry + 1, bLen, Math.max(1, rh - 1));
+      case 'Delta-Ladder Profile': {
+        const bLen = Math.round(Math.min(half, (c.bidVol / B.side) * half));
+        const aLen = Math.round(Math.min(half, (c.askVol / B.side) * half));
+        if (bLen >= 1) {
+          ctx.fillStyle = paint(PALETTE.sell, 0.85);
+          ctx.fillRect(x + half - bLen, ry, bLen, rh);
         }
-        if (aLen >= 0.5) {
-          ctx.fillStyle = PALETTE.buy;
-          ctx.fillRect(x + half, ry + 1, aLen, Math.max(1, rh - 1));
+        if (aLen >= 1) {
+          ctx.fillStyle = paint(PALETTE.buy, 0.85);
+          ctx.fillRect(x + half, ry, aLen, rh);
         }
         break;
       }
@@ -574,15 +766,32 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
      pale washes, light digits on the dark and saturated ends - the reference's black-on-cream.
      Side colour returns only where the cell is unpainted and colour is the only carrier. When no
      basis reaches here (older harnesses), the neutral ink stands. */
-  const grounded = basis != null && (
-    cfg.clusterMode === 'Volume Cluster' || cfg.clusterMode === 'Delta Cluster'
-    || cfg.clusterMode === 'Boxed Cluster'
-    || cfg.clusterMode === 'Delta Ladder' || cfg.clusterMode === 'Delta-Ladder Cluster'
-    || cfg.clusterMode === 'Delta Ladder Profile' || cfg.clusterMode === 'Delta-Ladder Profile'
-    || cfg.clusterMode === 'Bid-Ask Profile'
-  );
+  const grounded = basis != null && cfg.clusterMode !== 'Void';
   const { x, w, yOf, tick, cellH } = geom;
   if (cellH < (cfg.minClusterHeightForText ?? 7)) return;
+  /* The SAME bases the fill pass used. A profile mode's ink depends on whether that side's bar
+     reached under its digits, and that is a fraction of a basis - so the two passes have to be
+     reading one number. */
+  const B = grounded ? clusterBases(bar, cfg, basis) : null;
+  const M = cfg.clusterMode;
+  const inkBasis = M === 'Bid-Ask Profile' || M === 'Volume Profile' ? (B && B.len)
+    : M === 'Delta Profile' ? (B && B.delta)
+      : M === 'Delta Ladder Profile' || M === 'Delta-Ladder Profile' ? (B && B.side)
+        : (B && B.shade);
+
+  /* ONE ink decision for the whole pass.
+   *
+   * A number is legible because of what is UNDER it, and the modes differ only in what that is:
+   * a heat cell, a length-encoded bar that may or may not have reached this row, or bare chart.
+   * So the ground is resolved for the cell that was actually painted, and the mode's own fallback
+   * stands only where nothing was. Three copies of this decision is how a mode ends up printing
+   * green digits on a green bar. */
+  const inkAt = (c, vol, side, dim, bare) => {
+    if (textOverride) return textOverride;
+    if (!grounded) return bare;
+    const g = groundOf(M, c, vol, inkBasis, cfg, side, dim);
+    return g ? inkFor(g) : bare;
+  };
 
   const twoSided = cfg.textMode === 'Bid-Ask' || cfg.textMode === 'Imbalance';
 
@@ -633,9 +842,19 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
   for (let i = 0; i < bar.cells.length; i++) {
     const c = bar.cells[i];
     const yTop = yOf(c.price + tick);
-    const h = Math.max(1, yOf(c.price) - yTop);
-    if (yTop + h < geom.clipTop || yTop > geom.clipBottom) continue;
-    const baseline = Math.round(yTop + h / 2);
+    const yBot = yOf(c.price);
+    const h = Math.max(1, yBot - yTop);
+    if (yBot < geom.clipTop || yTop > geom.clipBottom) continue;
+    /* The SAME integer lattice the fill pass uses, so a digit is centred in the cell that was
+       actually painted rather than in the fractional one it was computed from. Half a pixel out
+       is enough to make a column of numbers look like it is drifting against its own rows. */
+    const ry = Math.round(yTop);
+    const rh = Math.max(1, Math.round(yBot) - ry);
+    const baseline = ry + Math.round(rh / 2);
+    /* The value-area dim reaches the INK too. Resolving the ink against the undimmed colour was
+       giving black digits on cells that had been dimmed most of the way to a dark ground. */
+    const inVa = !cfg.showVa || !geom.va || (c.price <= geom.va.high && c.price >= geom.va.low);
+    const dim = inVa ? 1 : (cfg.outsideVaOpacity ?? 100) / 100;
 
     switch (cfg.textMode) {
       case 'Volume': {
@@ -646,8 +865,7 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
         /* Neutral, deliberately: total volume at a price has no side, and colouring it green or
            red would be inventing a direction the number does not carry. On a painted cell the
            neutral is whichever ink survives that cell's ground. */
-        ctx.fillStyle = textOverride
-          ?? (grounded ? inkFor(cellGround(cfg.clusterMode, c, total, basis, cfg, null)) : PALETTE.ink);
+        ctx.fillStyle = inkAt(c, total, null, dim, PALETTE.ink);
         ctx.textAlign = 'center';
         ctx.fillText(txt, x + w / 2, baseline);
         break;
@@ -664,10 +882,8 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
           || cfg.clusterMode === 'Volume Cluster'
           || cfg.clusterMode === 'Boxed Cluster';
         const total = c.bidVol + c.askVol;
-        ctx.fillStyle = textOverride
-          ?? (grounded && filledCell ? inkFor(cellGround(cfg.clusterMode, c, total, basis, cfg, null))
-            : filledCell ? PALETTE.ink
-            : (c.delta >= 0 ? PALETTE.buyHi : PALETTE.sellHi));
+        ctx.fillStyle = inkAt(c, total, null, dim,
+          filledCell ? PALETTE.ink : c.delta >= 0 ? PALETTE.buyHi : PALETTE.sellHi);
         ctx.textAlign = 'center';
         ctx.fillText((c.delta > 0 ? '+' : c.delta < 0 ? '-' : '') + raw, x + w / 2, baseline);
         break;
@@ -681,8 +897,12 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
              through and every crossed box read as a smear rather than as a mark. */
           ctx.globalAlpha = 1;
           ctx.fillStyle = '#000';
-          if (sellImb) ctx.fillRect(x + 1, yTop + 1, w / 2 - gutter - 1, h - 2.5);
-          if (buyImb) ctx.fillRect(x + w / 2 + gutter, yTop + 1, w / 2 - gutter - 1, h - 2.5);
+          /* On the lattice, like the cells. A box computed from the fractional row sat a fraction
+             of a pixel off the cell it marks, which at a four-pixel row is a visible shadow along
+             one edge of every mark on the pane. */
+          const bh = Math.max(1, rh - (rh >= 4 ? 1 : 0));
+          if (sellImb) ctx.fillRect(Math.round(x), ry, Math.max(1, Math.round(w / 2 - gutter)), bh);
+          if (buyImb) ctx.fillRect(Math.round(x + w / 2 + gutter), ry, Math.max(1, Math.round(w / 2 - gutter)), bh);
           ctx.globalAlpha = 0.95;
         }
         /* Each side decides for itself. A cell where only one side traded should print that
@@ -708,18 +928,14 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
          * Imbalanced sides keep the BRIGHT pair everywhere: they sit on the black imbalance box,
          * where the highlight colour is both readable and the mark itself. */
         const vol2 = c.bidVol + c.askVol;
-        const bidGround = grounded ? cellGround(cfg.clusterMode, c, vol2, basis, cfg, 'bid') : undefined;
-        const askGround = grounded ? cellGround(cfg.clusterMode, c, vol2, basis, cfg, 'ask') : undefined;
         /* The bright imbalance pair belongs to the IMBALANCE text mode, where it sits on its
            opaque black box. In plain Bid-Ask it leaked bright red onto pale pink cells - the
            least readable pairing on the pane, on exactly the cells that matter. */
         const markImb = cfg.textMode === 'Imbalance' && cfg.showImbalanceBoxes;
-        ctx.fillStyle = textOverride
-          ?? (markImb && sellImb ? PALETTE.imbSell : grounded ? inkFor(bidGround) : PALETTE.sell);
+        ctx.fillStyle = markImb && sellImb ? PALETTE.imbSell : inkAt(c, vol2, 'bid', dim, PALETTE.sell);
         ctx.textAlign = 'right';
         ctx.fillText(bidTxt, x + w / 2 - gutter - 1, baseline);
-        ctx.fillStyle = textOverride
-          ?? (markImb && buyImb ? PALETTE.imbBuy : grounded ? inkFor(askGround) : PALETTE.buy);
+        ctx.fillStyle = markImb && buyImb ? PALETTE.imbBuy : inkAt(c, vol2, 'ask', dim, PALETTE.buy);
         ctx.textAlign = 'left';
         ctx.fillText(askTxt, x + w / 2 + gutter + 1, baseline);
         /* The bid|ask DELIMITER, in the split-slot layout: the reference prints its pairs as
@@ -731,8 +947,8 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
           ctx.globalAlpha = 0.55;
           ctx.lineWidth = 1;
           ctx.beginPath();
-          ctx.moveTo(sx, yTop + 2);
-          ctx.lineTo(sx, yTop + h - 2);
+          ctx.moveTo(sx, ry + 2);
+          ctx.lineTo(sx, ry + rh - 2);
           ctx.stroke();
           ctx.globalAlpha = 0.95;
         }

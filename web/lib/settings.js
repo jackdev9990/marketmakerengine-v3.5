@@ -255,8 +255,23 @@ export function defaults() {
           + 'exactly it. Exact non-time bars need the raw tape at query time.'),
         barParam: num('Bar threshold (0 = auto)', 0, 0, 1e9, 1,
           'Price distance for Range and Renko, volume for Volume, trade count for Tick, delta '
-          + 'size for Delta. Zero picks a value from the data.'),        barWidthMode: pick('Bar width calculation', 'Adaptive', ['Adaptive', 'Current rotation', 'Fixed volume']),
-        barWidthSensitivity: num('Bar width sensitivity', 3, 1, 20, 1, 'Higher = less sensitive'),
+          + 'size for Delta. Zero picks a value from the data.'),        /* PER CANDLE, not across the screen.
+         *
+         * This drives how long a profile mode's bar is drawn, and it shipped on Adaptive - one
+         * scale for the last fifty candles. A single loud level anywhere in that window made
+         * every other candle's profile a two-pixel stub beside a number with nothing under it,
+         * which is what "the profiles look chopped and glitchy" was describing. Scaling each
+         * candle against its own loudest level is what makes a profile fill the slot it is drawn
+         * in, and it is the only setting at which the mode answers its own question. Adaptive is
+         * still here for anyone comparing sizes between candles. */
+        barWidthMode: pick('Bar width calculation', 'Current rotation',
+          ['Adaptive', 'Current rotation', 'Fixed volume'],
+          'How long a profile mode draws its bars. Current rotation scales each candle against '
+          + 'its own busiest level, so every candle fills its slot; Adaptive scales them all '
+          + 'against the candles around them, so length is comparable across the screen.'),
+        barWidthSensitivity: num('Bar width sensitivity', 3, 1, 20, 1,
+          'Higher = less sensitive: the same volume draws a shorter bar. Three is the natural '
+          + 'length, where the busiest level fills the slot exactly.'),
         fastMode: bool('Fast mode', true, 'Drops cluster text when bars get dense'),
         fastModeRatio: num('Fast mode ratio', 12, 2, 200, 1,
           'Bar width in pixels below which cluster text is dropped. Fast mode exists to stop text '

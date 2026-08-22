@@ -2662,7 +2662,11 @@ function draw() {
   drawBigTradePanels(true, geomBase, barsW);
 
   /* ---- clusters, POC, text, candles ---- */
-  const basisFor = shadeBasis(bars, cfg('chart.barWidthMode'), cfg('chart.barWidthSensitivity') * 1e5, cfg('cluster.adaptiveMemory'));
+  /* The SHADE basis, from the shade control. It used to be built from `chart.barWidthMode` - the
+     profile BAR LENGTH setting - so one control drove two unrelated things and the reference's
+     own pair of controls behaved as one. Bar length is resolved per bar inside the renderer now,
+     from that same setting, which is where it belongs. */
+  const basisFor = shadeBasis(bars, cfg('cluster.shadeCalc'), cfg('chart.barWidthSensitivity') * 1e5, cfg('cluster.adaptiveMemory'));
   const dense = cfg('chart.fastMode') && bw < cfg('chart.fastModeRatio');
   /* Is a footprint ladder actually being drawn? Void means candles only. */
   const clusterOn = cfg('chart.clusterMode') !== 'Void';
@@ -2685,6 +2689,11 @@ function draw() {
     pocBorderFullSpan: cfg('va.pocBorderFullSpan'),
     showImbalanceBoxes: cfg('va.showImbalanceBoxes'),
     calcMode: cfg('cluster.calcMode'),
+    /* The profile modes normalise their bar LENGTH per bar, from these two. */
+    barWidthMode: cfg('chart.barWidthMode'),
+    barWidthSensitivity: cfg('chart.barWidthSensitivity'),
+    autoLowColor: cfg('cluster.autoLowColor'),
+    volumeColor: cfg('cluster.volumeColor'),
     tintSteps: cfg('cluster.tintSteps'),
     tintStop: cfg('cluster.tintStopPct'),
     fadeToOpacity: cfg('cluster.fadeToOpacity'),
@@ -3691,8 +3700,8 @@ function draw() {
         : x;
       /* The cursor SET, as the reference offers it: Cross draws the full crosshair; Dot, Arrow,
          Demonstration and Eraser replace the pointer instead.
-         Only Cross draws anything here: the other three ARE the pointer (lib/cursors.js), so
-         painting a second mark would put a one-frame-late copy under the real one. */
+         Only Cross draws anything: the other cursor types ARE the pointer (lib/cursors.js), so
+         painting a second mark here would put a one-frame-late copy under the real one. */
       if ((S.cursorType || 'cross') === 'cross') {
         ctx.strokeStyle = PALETTE.inkDim;
         ctx.globalAlpha = 0.5;
@@ -6937,6 +6946,8 @@ if ($('keysBtn')) $('keysBtn').addEventListener('click', () => openShortcuts());
     L.addEventListener('click', () => bar.scrollBy({ left: -240, behavior: 'smooth' }));
     R.addEventListener('click', () => bar.scrollBy({ left: 240, behavior: 'smooth' }));
     bar.addEventListener('scroll', sync, { passive: true });
+    /* One observer per concern, and the fit's runs first because it was registered first -
+       the arrows have to read the width the fit settled on, not the one before it. */
     new ResizeObserver(sync).observe(bar);
     sync();
   }

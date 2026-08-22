@@ -799,6 +799,15 @@ function clusterGroup() {
         calcMode: pick('Calculation mode', 'Volume based', CLUSTER_CALC_MODES,
           'Volume based shades a cell by how much traded there; Delta based shades it by how ' +
           'one-sided that trade was.'),
+        /* The manual's "Volume cluster shade calculation", which had no control here at all - the
+           renderer was reading the BAR WIDTH setting for it. One number was driving both how long
+           a profile bar is drawn and how hot a cell is shaded, so neither could be set without
+           moving the other, and the pair the reference ships as two controls behaved as one. */
+        shadeCalc: pick('Cluster shade calculation', 'Adaptive',
+          ['Adaptive', 'Current rotation', 'Fixed volume'],
+          'Adaptive shades a cell against the candles around it, so heat is comparable across the '
+          + 'screen. Current rotation shades it against its own candle, so every candle shows its '
+          + 'own hot level.'),
         adaptiveMemory: num('Adaptive memory (candles back)', 50, 1, 1000, 5,
           'How many bars the adaptive scale looks back over. Short memory makes a quiet stretch ' +
           'look busy; long memory makes a busy one look flat.'),
@@ -811,7 +820,21 @@ function clusterGroup() {
            who prefers tinted shadows. */
         fadeToOpacity: bool('Fade to opacity', false,
           'On, weight is carried by transparency. Off, it is carried by the colour itself.'),
+        /* The reference's recipe - "the lower the volume, the more the colour tends towards a
+           white" - is written for a WHITE chart. Shipped as a constant on a dark one it inverts
+           the instrument: every traded level paints a near-white slab and the footprint becomes a
+           bright block on a dark pane. On, the low end starts at whatever ground is set and climbs
+           toward the side colour, which is the same recipe on either theme. */
+        autoLowColor: bool('Low colour follows the chart background', true,
+          'On, a quiet cell starts at the chart background and the heat climbs from there. Off, '
+          + 'it starts at the Low colour below.'),
         colorLow: color('Delta cluster color Low', '#e8e8e8'),
+        /* The manual's "Volume cluster color" - one base colour, singular, against the delta
+           cluster's signed pair. It had no control here, and the renderer shaded the volume
+           cluster by the sign of the delta instead, which made it a copy of Delta Cluster. */
+        volumeColor: color('Volume cluster color', '#3f74ee',
+          'Total volume at a price has no side, so the volume cluster shades one hue by how much '
+          + 'traded. The signed pair below belongs to the delta modes.'),
         colorHighNeg: color('Delta cluster color High-', '#ef4444'),
         colorHighPos: color('Delta cluster color High+', '#22c55e'),
         filterEnable: bool('Enable Cluster Filter', false),

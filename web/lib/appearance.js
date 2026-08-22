@@ -204,11 +204,20 @@ const CHART_SETTINGS = {
     'va.pocBorder': true,
     'va.pocBorderFullSpan': true,
     'va.outsideVaOpacity': 60,
-    /* THE WASH, the reference's own documented model: "the lower the volume, the more the cluster
-       colour tends towards a white". Low is a near-white - pale cells on the dark ground are what
-       make the ladder read as printed paper rather than tinted shadow - and the ramp runs toward
-       the candle pair only at the extremes. A dark low here was the single biggest reason the
-       footprint read as cheap. */
+    /* THE RAMP STARTS AT THE GROUND.
+     *
+     * The reference's model - "the lower the volume, the more the cluster colour tends towards a
+     * white" - is written for a WHITE chart, and it was shipped here as a literal near-white on a
+     * blue-black one. That inverts the instrument: every traded level paints a pale slab, the
+     * footprint becomes a bright block on a dark pane, and the value-area dim composites those
+     * pale fills to opaque grey. Photographed beside any other footprint tool's dark theme it is
+     * the one thing that does not match, and it is what "it looks nothing like the other venues"
+     * was pointing at.
+     *
+     * On a dark ground the same RECIPE - start at the chart, climb toward the side colour - is
+     * what every other tool draws, so the low end is derived rather than stated. The literal
+     * value below is what a user gets back by turning the switch off. */
+    'cluster.autoLowColor': true,
     'cluster.colorLow': '#eef0f4',
     'cluster.colorHighPos': '#26a69a',
     'cluster.colorHighNeg': '#ef5350',
@@ -224,7 +233,10 @@ const CHART_SETTINGS = {
     'va.pocBorderFullSpan': true,
     'va.outsideVaOpacity': 60,
     /* Same rule as Win32 learned the hard way: the palest cell has to be VISIBLE on the ground it
-       sits on, or a quiet bar paints nothing and the data looks missing. */
+       sits on, or a quiet bar paints nothing and the data looks missing. On paper that is a stated
+       near-white rather than a derived one - the derivation would give the same family, and this
+       theme has a chosen tint. */
+    'cluster.autoLowColor': false,
     'cluster.colorLow': '#e6eaf1',
     'cluster.colorHighPos': '#26a69a',
     'cluster.colorHighNeg': '#ef5350',
@@ -244,6 +256,7 @@ const CHART_SETTINGS = {
        text; a theme that says nothing about those keys leaves them as whatever the LAST theme set,
        which is how the Dark preset kept cream cells on a #1f1f1f ground - a light theme's clusters
        wearing a dark theme's chrome. These are the shipped dark values. */
+    'cluster.autoLowColor': true,
     'cluster.colorLow': '#e8e8e8',
     'cluster.colorHighPos': '#22c55e',
     'cluster.colorHighNeg': '#ef4444',
@@ -259,6 +272,9 @@ const CHART_SETTINGS = {
     /* The ramp's low end has to be VISIBLE on the ground it sits on. #fffdf0 on white is white:
        a quiet bar painted no cells at all, so on a busy day most of the chart was empty and the
        data looked missing. The reference terminal's palest cell is a cream you can plainly see. */
+    /* Stated, not derived: this theme's ramp is a cream-to-amber table of its own and the whole
+       look depends on that particular cream. */
+    'cluster.autoLowColor': false,
     'cluster.colorLow': '#fff4c2',
     'cluster.colorHighPos': '#f08c00',
     'cluster.colorHighNeg': '#f08c00',
@@ -279,6 +295,7 @@ const CHART_SETTINGS = {
     'va.pocBorder': true,
     'va.pocBorderFullSpan': true,
     'va.outsideVaOpacity': 75,
+    'cluster.autoLowColor': true,
     'cluster.colorLow': '#e8e8e8',
     'cluster.colorHighPos': '#22c55e',
     'cluster.colorHighNeg': '#ef4444',
