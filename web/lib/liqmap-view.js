@@ -606,17 +606,39 @@ export function renderLiqmap(host, handlers = {}) {
 
   /* The render, following the reference top to bottom: heat lines, price on top, mark,
      axes, crosshair. */
-  const render = () => {
+  /* ONE REDRAW PER FRAME.
+   *
+   * render() was called straight from pointermove, which fires far faster than the screen
+   * refreshes - so a drag queued several full redraws per frame and the browser painted whichever
+   * finished, which reads as lag and stutter rather than as motion. The chart engine next door has
+   * always done this; the map was the one surface still drawing synchronously. */
+  let rafId = 0;
+  const schedule = () => {
+    if (rafId) return;
+    rafId = requestAnimationFrame(() => { rafId = 0; renderNow(); });
+  };
+
+  const renderNow = () => {
     if (!st) return;
     const r = stage.getBoundingClientRect();
     const w = Math.round(r.width);
     const h = Math.round(r.height);
     if (!w || !h) return;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    cv.width = w * dpr;
-    cv.height = h * dpr;
-    cv.style.width = w + 'px';
-    cv.style.height = h + 'px';
+    /* ONLY WHEN IT CHANGED.
+     *
+     * Assigning to canvas.width reallocates the backing store and clears it - even when the value
+     * is identical. This ran on every render, and render ran on every pointermove, so dragging
+     * threw away and rebuilt a full-size buffer a hundred times a second. That is most of what
+     * "I can't move around much, it has glitches" was. */
+    const cw = Math.round(w * dpr);
+    const ch = Math.round(h * dpr);
+    if (cv.width !== cw || cv.height !== ch) {
+      cv.width = cw;
+      cv.height = ch;
+      cv.style.width = w + 'px';
+      cv.style.height = h + 'px';
+    }
     const ctx = cv.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
@@ -883,6 +905,10 @@ export function renderLiqmap(host, handlers = {}) {
       ctx.fillText(fmtPx(p), plotRight + 7, y + 0.5);
     }
   };
+
+
+  /* Every existing caller keeps calling render(); it just no longer paints synchronously. */
+  const render = schedule;
 
   /* Nearest bucket to a y pixel. Hover snaps within 18px so the card only speaks near a line;
      a click passes Infinity - anywhere in the band drills into the closest level. */
