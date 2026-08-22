@@ -577,10 +577,22 @@ export function renderLiqmap(host, handlers = {}) {
 
     st.geom = { plotLeft, plotRight, plotTop, plotBottom, plotW, plotH, yOf, loP, hiP, span, t0f, t1f, vt0, vt1 };
 
-    /* 1) the heat, hyperdash's own grammar this time - the owner's final word: "thick candles
-       coming out from the right side wall", not the flat full-width lines the HyperDiscipline
-       build drew. Each level is a chunky bar anchored at the wall, its length the notional,
-       red for the longs below the mark and green for the shorts above. */
+    /* 1) THE HEAT, AS HYPERDISCIPLINE DREW IT.
+     *
+     * This was right-anchored bars for a while - "thick candles coming out from the right side
+     * wall" - and the owner has asked for the original back twice. So it is the original: each
+     * level is a FULL-WIDTH horizontal line across the plot, a hairline at one pixel and two for
+     * the big walls, its opacity ramped by notional rather than its length. Red where the longs
+     * dominate, green where the shorts do.
+     *
+     * The difference is not decoration. A bar growing from the right edge reads as a quantity you
+     * compare against its neighbours; a line drawn clean across the chart reads as a PRICE THE
+     * MARKET HAS TO PASS THROUGH, which is what a liquidation level is. Weight carries the size,
+     * and the level stays a level.
+     *
+     * Notional is max(long, short) rather than their sum, and the scale is the largest level ON
+     * SCREEN, both as the reference had them - a bucket is nearly always one-sided, and scaling to
+     * something off-screen would flatten everything in view. */
     const rows = buckets
       .map((b) => ({
         price: b.price,
@@ -588,15 +600,15 @@ export function renderLiqmap(host, handlers = {}) {
         isLong: (b.longNotional || 0) >= (b.shortNotional || 0),
         b,
       }))
-      .filter((x) => Number.isFinite(x.price) && x.notional > 0 && x.price >= loP && x.price <= hiP);
+      .filter((x) => Number.isFinite(x.price) && x.notional > 0 && x.price >= loP && x.price <= hiP)
+      .sort((a2, b2) => a2.price - b2.price);
     const maxN = rows.reduce((mx, x) => Math.max(mx, x.notional), 0) || 1;
-    const barH = Math.max(3, Math.min(9, Math.floor(plotH / Math.max(24, rows.length * 1.6))));
     for (const x of rows) {
-      const y = Math.round(yOf(x.price));
+      const y = yOf(x.price);
       const frac = x.notional / maxN;
-      const w = Math.max(4, Math.sqrt(frac) * plotW * 0.45);
-      ctx.fillStyle = hexA(x.isLong ? RED : GREEN, 0.5 + 0.45 * frac);
-      ctx.fillRect(plotRight - w, y - barH / 2, w, barH);
+      const lw = frac > 0.55 ? 2 : 1;
+      ctx.fillStyle = hexA(x.isLong ? RED : GREEN, 0.22 + 0.5 * frac);
+      ctx.fillRect(plotLeft, Math.round(y) - lw / 2, plotW, lw);
     }
 
     // 2) price on top - a line when the candle range is a sliver of the band, candles otherwise
