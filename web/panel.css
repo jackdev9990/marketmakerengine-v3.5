@@ -316,6 +316,10 @@ body.panel .statusbar { display: none; }
   color: var(--ink);
 }
 .wl-title { flex: 1 1 auto; }
+/* The head is the panel's own frame, so it carries the panel's ground rather than sitting on the
+   same flat field as the rows - a header that is only bolder text is a header the eye scrolls
+   straight past. */
+.wl-head { background: var(--panel); }
 .bookview-body {
   flex: 1 1 auto;
   min-height: 0;
@@ -326,22 +330,29 @@ body.panel .statusbar { display: none; }
 /* ----------------------------------------------------------------- watchlist */
 
 .wl-body { flex: 1 1 auto; min-height: 0; overflow: auto; }
+/* THE NUMBERS ARE THE TABLE, so they get fixed columns and tabular figures and the name gets
+   whatever is left. Proportional digits were the reason this read as a web page: every price
+   change reflowed its own column by a pixel or two, which the eye registers as the whole list
+   twitching even when it cannot say why. */
 .wl-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 92px 74px 74px 24px;
+  grid-template-columns: minmax(0, 1fr) 88px 68px 68px 22px;
   align-items: center;
-  gap: 8px;
-  padding: 7px 10px;
+  gap: 10px;
+  padding: 0 12px;
+  height: 38px;
   border-bottom: 1px solid var(--line);
-  font: var(--t-sm) var(--ui-num);
+  font: var(--t-md) var(--ui);
+  font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
 .wl-row:hover { background: var(--sel); }
 .wl-colhead {
+  height: 28px;
   color: var(--ink-faint);
   font: 600 var(--t-xs) var(--ui);
   text-transform: uppercase;
-  letter-spacing: .05em;
+  letter-spacing: .06em;
   cursor: default;
   position: sticky;
   top: 0;
@@ -349,14 +360,39 @@ body.panel .statusbar { display: none; }
   z-index: 1;
 }
 .wl-colhead:hover { background: var(--panel); }
-.wl-sym { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
-.wl-sym b { font: 600 var(--t-sm) var(--ui); color: var(--ink); }
-.wl-sym i { font: var(--t-xs) var(--ui); font-style: normal; color: var(--ink-faint); }
+
+.wl-sym { display: flex; align-items: center; gap: 9px; min-width: 0; }
+/* A square, not a circle: the rest of this application's marks are square-cornered, and one
+   round token in a table of right angles is the sort of stray decision that reads as generated. */
+.wl-mark {
+  flex: 0 0 auto;
+  width: 26px;
+  height: 22px;
+  border-radius: 5px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  color: var(--ink-dim);
+  font: 600 9px var(--ui);
+  letter-spacing: .02em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.wl-names { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.wl-names b {
+  font: 600 var(--t-md) var(--ui);
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wl-names i { font: var(--t-xs) var(--ui); font-style: normal; color: var(--ink-faint); }
 .wl-last { text-align: right; color: var(--ink); }
 .wl-chg { text-align: right; color: var(--ink-dim); }
 .wl-chg.up { color: var(--buy-hi); }
 .wl-chg.down { color: var(--sell-hi); }
-.wl-vol { text-align: right; color: var(--ink-faint); }
+/* Turnover is context, not a reading, so it sits a step back from the price and the move. */
+.wl-vol { text-align: right; color: var(--ink-faint); font-size: var(--t-sm); }
 /* The remove cross behaves like the tab strip's: invisible until the row is under the pointer,
    because a column of crosses is a column of invitations to delete something. */
 .wl-del {

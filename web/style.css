@@ -1191,20 +1191,59 @@ body.resizing-col canvas { cursor: ew-resize !important; }
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 2px;
-  padding: 3px 5px;
+  gap: 8px;
+  padding: 5px 8px;
   border-bottom: 1px solid var(--line);
   --h-ctl: 22px;
 }
-.ladder-bar .ctl { padding: 0 7px; font-size: var(--t-xs); }
-.ladder-bar .ctl.on { color: var(--ink); background: var(--panel-2); }
+.ladder-bar .ctl { padding: 0 8px; font-size: var(--t-sm); }
+/* An ON toggle keeps a ground, like every other latch in this application - see the hover law
+   above. It is the state that has a face; hover only lights the ink. The inset rim is what makes
+   it legible at 22px: a ground alone is four points of luminance against the panel, which is a
+   difference you can measure and not one you can see across a room. */
+.ladder-bar .ctl.on {
+  color: var(--ink);
+  background: var(--sel);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
 .ladder-sp { flex: 1 1 auto; }
-.ladder-group {
-  font-family: var(--mono);
-  font-size: var(--t-xs);
+
+/* The row-size stepper is ONE control with three parts, so it wears one track and one rim rather
+   than three loose buttons that happen to sit next to each other. The arrows are flush to the
+   value, which is what makes it read as a stepper and not as a sentence. */
+.ladder-step {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--panel-2);
+  overflow: hidden;
+}
+.ladder-step .ctl {
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 0;
   color: var(--ink-dim);
-  min-width: 54px;
+}
+.ladder-step .ctl:hover { color: var(--ink); background: var(--sel); }
+.ladder-grp { display: inline-flex; align-items: center; gap: 2px; }
+.ladder-group {
+  /* Tabular figures and a fixed box: the value changes as the stepper is held, and a proportional
+     face makes the arrows either side of it jump on every press. */
+  font-family: var(--ui);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--t-sm);
+  color: var(--ink);
+  min-width: 68px;
   text-align: center;
+  padding: 0 2px;
+  border-left: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  align-self: stretch;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 .ladder-cv {
   flex: 1 1 auto;

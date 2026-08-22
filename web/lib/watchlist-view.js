@@ -28,6 +28,11 @@ const SEED = [
   { venue: 'hyperliquid', symbol: 'HYPE-USD', market: 'perp' },
 ];
 
+/** The base asset, for the row's mark. BTCUSD, BTCUSDT and BTC-USD are all BTC. */
+const baseOf = (symbol) => String(symbol)
+  .replace(/[-_/]?(USDT|USDC|USDE|USDH|PERP|USD)$/i, '')
+  .replace(/[-_/].*$/, '') || String(symbol);
+
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
   if (cls) n.className = cls;
@@ -124,9 +129,16 @@ function paint() {
     row.tabIndex = 0;
     row.title = `Open ${r.symbol} on ${r.venue}`;
 
+    /* A MARK BEFORE THE NAME, the way every trading table does it. Not a logo - this app ships no
+       coin artwork and inventing some is exactly the tell to avoid - but the base ticker's own
+       first letters set in a small square. It gives the column a left edge to line up against,
+       which is most of what makes a list of instruments read as a table rather than as text. */
     const sym = el('span', 'wl-sym');
-    sym.appendChild(el('b', null, r.symbol));
-    sym.appendChild(el('i', null, r.venue));
+    sym.appendChild(el('span', 'wl-mark', baseOf(r.symbol).slice(0, 4)));
+    const names = el('span', 'wl-names');
+    names.appendChild(el('b', null, r.symbol));
+    names.appendChild(el('i', null, r.venue));
+    sym.appendChild(names);
     row.appendChild(sym);
 
     /* A price that has not arrived prints a dash, never a zero. A watchlist showing 0.00 for an

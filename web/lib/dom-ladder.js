@@ -142,7 +142,7 @@ export function createLadder(host, api) {
     sync();
   };
 
-  const btnMinus = mkBtn('-', 'Finer rows - fewer ticks in each row', () => stepGroup(-1));
+  const btnMinus = mkBtn('\u2212', 'Finer rows - fewer ticks in each row', () => stepGroup(-1));
   const btnPlus = mkBtn('+', 'Coarser rows - more ticks in each row, so the column reaches further', () => stepGroup(+1));
   const btnFit = mkBtn('Fit', 'Size the rows so the whole loaded book fits the column', () => {
     api.set('domWin.grouping', 'Auto');
@@ -159,7 +159,27 @@ export function createLadder(host, api) {
   const btnTape = mkBtn('Tape', 'Show the tape beside the ladder',
     () => { api.set('domWin.showTape', !api.get('domWin.showTape')); sync(); });
 
-  bar.append(btnMinus, groupLabel, btnPlus, spacer(), btnFit, btnCentre, spacer(), btnCum, btnTape);
+  /* GROUPED INTO CLUSTERS, not strung across the strip.
+   *
+   * Six bare words spaced apart by flex is a row of links, and on a wide panel the gaps grew
+   * until the controls had no relationship to each other at all. Three groups instead, each a
+   * thing: the row size is a stepper on its own track with the value between its arrows, the two
+   * view actions sit together, and the two toggles hold the right edge. That is the arrangement
+   * every real ladder uses, and it is readable at a glance because the grouping carries the
+   * meaning rather than the labels having to. */
+  const stepper = document.createElement('div');
+  stepper.className = 'ladder-step';
+  stepper.append(btnMinus, groupLabel, btnPlus);
+
+  const actions = document.createElement('div');
+  actions.className = 'ladder-grp';
+  actions.append(btnFit, btnCentre);
+
+  const toggles = document.createElement('div');
+  toggles.className = 'ladder-grp';
+  toggles.append(btnCum, btnTape);
+
+  bar.append(stepper, actions, spacer(), toggles);
 
   /* ------------------------------------------------------------ book maths */
 
