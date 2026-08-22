@@ -10,10 +10,14 @@
 import { lucide } from './icons.js';
 
 const KEY = 'orderflow.tabs.v2';
+/* Every PANEL owns its tabs. The first panel keeps the legacy key, so nothing anyone had is
+   lost; any other panel has its own - which is what stops a split from waking up wearing a
+   copy of the whole strip ("four close icons at the top"). */
+const keyFor = (panel) => (!panel || panel === 'p1' ? KEY : `${KEY}.${panel}`);
 
-export function loadTabs(fallback) {
+export function loadTabs(fallback, panel) {
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
+    const raw = JSON.parse(localStorage.getItem(keyFor(panel)) || 'null');
     if (raw && Array.isArray(raw.tabs) && raw.tabs.length) {
       return { tabs: raw.tabs, active: Math.min(raw.active ?? 0, raw.tabs.length - 1) };
     }
@@ -23,8 +27,8 @@ export function loadTabs(fallback) {
   return { tabs: [fallback], active: 0 };
 }
 
-export function saveTabs(state) {
-  localStorage.setItem(KEY, JSON.stringify({ tabs: state.tabs, active: state.active }));
+export function saveTabs(state, panel) {
+  localStorage.setItem(keyFor(panel), JSON.stringify({ tabs: state.tabs, active: state.active }));
 }
 
 export function tabLabel(t) {

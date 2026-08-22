@@ -20,7 +20,8 @@ import {
   drawStacks, drawSideProfile, drawVwap, drawLevels, drawTpo, drawVaLines, nakedPocs, drawNakedPocs,
 } from './lib/draw.js';
 import { drawDBars, drawOi, drawNetSide, drawFpbs, drawBigPane, drawVol, drawTrades } from './lib/panes.js';
-import { openDomTape, closeDomTape } from './lib/dom-window.js';
+import { openDomTape, closeDomTape, syncDomTape } from './lib/dom-window.js';
+import { openDomPanel, closeDomPanel, syncDomPanel } from './lib/dom-panel.js';
 import { maSeries, rsiSeries, macdSeries, bollingerSeries, stochSeries, drawRsi, drawMacd, drawStoch } from './lib/oscillators.js';
 import { drawLucide, lucide } from './lib/icons.js';
 import * as Tools from './lib/tools.js';
@@ -74,7 +75,7 @@ function openWallet(address) {
   pendingWalletView = `wallet:${addr}`;
   TABS.tabs.push({ fresh: true, name: 'Wallet', timeframe: '15m', tick: 10, followNow: true });
   TABS.active = TABS.tabs.length - 1;
-  saveTabs(TABS);
+  saveTabs(TABS, PANEL);
   tabToState();
 }
 registerWalletOpener(openWallet);
@@ -180,7 +181,7 @@ const S = {
 let TABS = loadTabs({
   venue: 'bybit', symbol: 'BTCUSD', market: 'inverse perp',
   timeframe: '15m', tick: 10, date: null, name: '',
-});
+}, new URLSearchParams(location.search).get('panel') || null); // PANEL is declared further down
 
 const activeTab = () => TABS.tabs[TABS.active];
 
@@ -254,7 +255,7 @@ function stateToTab() {
   t.followNow = S.followNow;
   t.timeframe = cfg('chart.timeframe');
   t.tick = cfg('chart.tickSize');
-  saveTabs(TABS);
+  saveTabs(TABS, PANEL);
   paintTabs();
 }
 
@@ -273,7 +274,7 @@ function paintTabs() {
     onSelect(i) {
       if (i === TABS.active) return;
       TABS.active = i;
-      saveTabs(TABS);
+      saveTabs(TABS, PANEL);
       tabToState();
       S.autofit = true;
       paintTabs();
@@ -295,7 +296,7 @@ function paintTabs() {
         TABS.tabs.splice(i, 1);
         if (TABS.active >= TABS.tabs.length) TABS.active = TABS.tabs.length - 1;
       }
-      saveTabs(TABS);
+      saveTabs(TABS, PANEL);
       tabToState();
       S.autofit = true;
       paintTabs();
@@ -307,14 +308,14 @@ function paintTabs() {
          tab here read as "it copied my chart" with a picker floated on top. */
       TABS.tabs.push({ fresh: true, name: 'New Tab', timeframe: '15m', tick: 10, followNow: true });
       TABS.active = TABS.tabs.length - 1;
-      saveTabs(TABS);
+      saveTabs(TABS, PANEL);
       tabToState();
       paintTabs();
       draw();
     },
     onRename(i, name) {
       TABS.tabs[i].name = name;
-      saveTabs(TABS);
+      saveTabs(TABS, PANEL);
       paintTabs();
     },
 
@@ -366,13 +367,13 @@ function paintTabs() {
           // a deep copy, so editing the clone cannot reach back into the original
           TABS.tabs.splice(i + 1, 0, JSON.parse(JSON.stringify({ ...t, name: '' })));
           TABS.active = i + 1;
-          saveTabs(TABS);
+          saveTabs(TABS, PANEL);
           tabToState();
           paintTabs();
           loadBars();
         } else if (action === 'reload') {
           TABS.active = i;
-          saveTabs(TABS);
+          saveTabs(TABS, PANEL);
           tabToState();
           paintTabs();
           loadBars();
@@ -386,7 +387,7 @@ function paintTabs() {
             .then((yes) => {
               if (!yes) return;
               TABS.tabs[i] = { ...activeTab(), symbol: t.symbol, venue: t.venue, name: '' };
-              saveTabs(TABS);
+              saveTabs(TABS, PANEL);
               tabToState();
               paintTabs();
               loadBars();
@@ -395,7 +396,7 @@ function paintTabs() {
           if (TABS.tabs.length < 2) return;
           TABS.tabs.splice(i, 1);
           if (TABS.active >= TABS.tabs.length) TABS.active = TABS.tabs.length - 1;
-          saveTabs(TABS);
+          saveTabs(TABS, PANEL);
           tabToState();
           paintTabs();
           loadBars();
@@ -1169,7 +1170,7 @@ function syncFeeds() {
   if (tapeKey() !== lastTapeKey) { lastTapeKey = tapeKey(); startTape(); }
   if (domKey() !== lastDomKey) { lastDomKey = domKey(); startDom(); }
   if (rektKey() !== lastRektKey) { lastRektKey = rektKey(); startRekt(); }
-  if (domWinKey() !== lastDomWinKey) { lastDomWinKey = domWinKey(); syncDomWindow(); }
+  if (domWinKey() !== lastDomWinKey) { lastDomWinKey = domWinKey(); syncDomWindow(); } else refreshDomLadder();
   syncTpoMode();   // not a feed, but it rides the same "every settings door passes here" contract
 }
 
@@ -1228,17 +1229,27 @@ function syncTpoMode() {
   schedule();
 }
 
-/* The DOM & Tape window is a feed like the others: keyed on its toggle and the instrument, so a
- * symbol switch re-points its streams and turning it off actually closes them. */
+/* The DOM is a feed like the others: keyed on its toggle, where it is docked and the instrument,
+ * so a symbol switch re-points its streams and turning it off actually closes them.
+ *
+ * The dock belongs in the key rather than in a separate watcher. Moving the book from the docked
+ * column to the floating window is a teardown and a rebuild of the same thing, which is exactly
+ * what this function already does for a symbol change - a second mechanism for it would be a
+ * second place for the streams to leak. */
 let lastDomWinKey = '';
-const domWinKey = () => `${cfg('domWin.show')}|${S.venue}|${S.symbol}`;
+const domWinKey = () => `${cfg('domWin.show')}|${cfg('domWin.dock')}|${S.venue}|${S.symbol}`;
 
 function syncDomWindow() {
   if (!cfg('domWin.show')) {
     closeDomTape();
+    closeDomPanel();
+    schedule();
     return;
   }
-  openDomTape({
+  const docked = cfg('domWin.dock') !== 'Floating window';
+  if (docked) closeDomTape();
+  else closeDomPanel();
+  (docked ? openDomPanel : openDomTape)({
     symbol: () => S.symbol,
     venue: () => S.venue,
     tick: () => exchangeTick(),
@@ -1252,8 +1263,18 @@ function syncDomWindow() {
       saveSettings(S.settings);
       lastDomWinKey = domWinKey();
       paintChrome();
+      schedule();
     },
   });
+  /* The docked column takes width off the chart, so the canvas has to be measured again. */
+  if (docked) schedule();
+}
+
+/* Settings changed in a dialog rather than on the ladder's own strip: the book re-reads them
+   without being torn down, because a grouping change must not drop the subscription. */
+function refreshDomLadder() {
+  syncDomPanel();
+  syncDomTape();
 }
 
 async function loadOi() {
@@ -5523,7 +5544,7 @@ addEventListener('message', (e) => {
   if (m.t === 'tab-taken' && Number.isInteger(m.index) && TABS.tabs.length > 1 && TABS.tabs[m.index]) {
     TABS.tabs.splice(m.index, 1);
     if (TABS.active >= TABS.tabs.length) TABS.active = TABS.tabs.length - 1;
-    saveTabs(TABS);
+    saveTabs(TABS, PANEL);
     tabToState();
     S.autofit = true;
     paintTabs();
@@ -5558,7 +5579,8 @@ addEventListener('message', (e) => {
      and everything it asks for arrives here, so this is the route MOST settings actually take. */
   if (m.name.startsWith('settings:')) openAnySettings(m.name.slice(9));
   else api.action(m.name);
-});
+});if (inShell) toShell({ t: 'layout-request' });
+
 
 /* Clicking anywhere in a panel makes it the one the menu bar commands. Capture phase, so it
  * registers even when the click is consumed by the canvas or a control. */
@@ -5901,7 +5923,7 @@ const api = {
     } else if (name === 'newTab') {
       TABS.tabs.push({ ...activeTab(), name: '' });
       TABS.active = TABS.tabs.length - 1;
-      saveTabs(TABS);
+      saveTabs(TABS, PANEL);
       paintTabs();
     } else if (name === 'closeTab') {
       if (TABS.tabs.length <= 1 && inShell && (S.shellPanels || 1) > 1) {
@@ -5919,7 +5941,7 @@ const api = {
         TABS.tabs[0] = { fresh: true, name: 'New Tab', timeframe: '15m', tick: 10, followNow: true };
         TABS.active = 0;
       }
-      saveTabs(TABS);
+      saveTabs(TABS, PANEL);
       tabToState();
       paintTabs();
       loadBars();
@@ -5937,7 +5959,7 @@ const api = {
          shows the page that hosts the map */
       TABS.tabs.push({ fresh: true, name: 'Liq Map', timeframe: '15m', tick: 10, followNow: true });
       TABS.active = TABS.tabs.length - 1;
-      saveTabs(TABS);
+      saveTabs(TABS, PANEL);
       tabToState();
       paintTabs();
       draw();
@@ -5994,7 +6016,7 @@ function instrumentFetch(v, pair, row) {
         t.venue = v.venueId;
         t.symbol = v.symbol;
         t.market = v.market;
-        saveTabs(TABS);
+        saveTabs(TABS, PANEL);
         hideNewTab();
         S.freshTab = false;
         tabToState();
@@ -6044,7 +6066,7 @@ function openNewTabPage() {
          tab that lost the thing it was for. */
       else if (name === 'Wallet') t.view = pendingWalletView || t.view;
       else delete t.view;
-      saveTabs(TABS);
+      saveTabs(TABS, PANEL);
       paintTabs();
     },
     onClose: () => { hideNewTab(); chromeApi.action('closeTab'); },
@@ -6059,7 +6081,7 @@ function openNewTabPage() {
           t.symbol = row.symbol;
           t.market = row.market;
           t.name = '';
-          saveTabs(TABS);
+          saveTabs(TABS, PANEL);
           hideNewTab();
           S.freshTab = false;
           tabToState();
@@ -6134,7 +6156,7 @@ registerChartOpener(async (coin) => {
     t.symbol = row.symbol;
     t.market = row.market;
     t.name = '';
-    saveTabs(TABS);
+    saveTabs(TABS, PANEL);
     hideNewTab();
     S.freshTab = false;
     tabToState();

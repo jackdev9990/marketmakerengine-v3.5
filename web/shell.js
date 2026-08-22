@@ -329,6 +329,8 @@ function removePane(id) {
   if (!found) return;
   const { row } = found;
   if (layout.rows.length === 1 && row.cols.length === 1) return; // never leave an empty shell
+  // the panel's own tab strip goes with it, or a reused id would wake up wearing old tabs
+  if (id !== 'p1') { try { localStorage.removeItem(`orderflow.tabs.v2.${id}`); } catch { /* private mode */ } }
   row.cols = row.cols.filter((c) => c.id !== id);
   if (!row.cols.length) layout.rows = layout.rows.filter((r) => r !== row);
   // sizes must re-normalise or the survivors keep the gaps the removed pane left
@@ -351,6 +353,14 @@ addEventListener('message', (e) => {
 
   if (m.t === 'focus-request' && id) {
     setFocus(id);
+    return;
+  }
+  /* A chart that just booted asks how many panels there are - the broadcast at render time
+     can land before its listener exists. */
+  if (m.t === 'layout-request' && id) {
+    let panels = 0;
+    for (const r of layout.rows) panels += r.cols.length;
+    frames.get(id)?.contentWindow?.postMessage({ t: 'layout', panels }, '*');
     return;
   }
   /* A panel asking for a LAYOUT change: split, grid, close. The panel's menu is the only door -
