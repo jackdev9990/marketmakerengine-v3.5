@@ -452,8 +452,13 @@ export function drawDom(ctx, book, geom, cfg) {
        read as a grey wash rather than as a hundred rows. */
     const w = Math.max(1, Math.min(half - 2, Math.round((r.size / maxSize) * (half - 2))));
     let x;
-    if (cfg.domBarType === 'DOM Split bid/ask') x = isBid ? gutterX : gutterX + gutterW / 2;
-    else if (cfg.flipSide) x = gutterX + gutterW - w;
+    if (cfg.domBarType === 'DOM Split bid/ask') {
+      /* Mirrored at the spine - the owner's "one pointing left, one pointing right". Both
+         halves used to grow rightward from their own edge, which read as two ladders glued
+         together rather than one book folded at the spread. */
+      const spine = gutterX + gutterW / 2;
+      x = isBid ? spine - w : spine;
+    } else if (cfg.flipSide) x = gutterX + gutterW - w;
     else x = gutterX;
 
     const from = isBid ? cfg.domBidColor : cfg.domAskColor;
