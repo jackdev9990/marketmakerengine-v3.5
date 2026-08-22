@@ -30,6 +30,7 @@ import { backfillRange, VENUES } from '../backfill/run.js';
 import { bigTradesForDay, CACHE_FLOOR_USD } from './bigtrades.js';
 import { handleFeedback } from './feedback.js';
 import { tickers } from './tickers.js';
+import { sparks } from './sparks.js';
 import { startLiqmap, liqmapCoins, liqmapFor, liqmapStatus, stopCoins, stopsFor } from '../liqmap/worker.js';
 import { fetchAccount, fetchFills, type AccountView, fetchCandles, fetchOpenOrders, fetchTwaps,
   fetchBalances, fetchTransfers, fetchOrderHistory } from '../liqmap/hl.js';
@@ -463,6 +464,26 @@ const server = createServer((req, res) => {
           json(500, { error: (e as Error).message });
         }
       })();
+    }
+
+    /* THE 24-HOUR SHAPE for a whole watchlist in one call.
+     *
+     * Per-row requests would have been one fetch per instrument per panel; this takes the list and
+     * answers with the lines it has, sharing one upstream request per instrument across every
+     * panel that asks. A key the process cannot price is simply absent - see sparks.ts on why a
+     * missing line beats an invented one. */
+    if (url.pathname === '/api/spark') {
+      const raw = url.searchParams.get('keys') ?? '';
+      /* `keys` carries colons and commas, so the blanket id guard above does not cover it: it is
+         validated here, to the one shape a key can have, before any of it reaches a venue URL. */
+      if (raw.length > 2000 || !/^[A-Za-z0-9_,:-]*$/.test(raw)) {
+        return void json(400, { error: 'keys must be comma-separated venue:market:symbol' });
+      }
+      const keys = raw.split(',').map((k) => k.trim()).filter(Boolean);
+      if (!keys.length) return void json(200, { spark: {} });
+      return void sparks(keys)
+        .then((spark) => json(200, { spark }))
+        .catch((e) => json(500, { error: (e as Error).message }));
     }
 
     if (url.pathname === '/api/catalogue') {

@@ -69,23 +69,23 @@ export function renderWebLinks(host) {
      the blocks sit beside each other, which is how a directory fits one screen without a single
      row of it running sideways. */
   for (const group of WEB_GROUPS) {
-    const block = el('div', 'wl-group');
-    block.appendChild(el('div', 'wl-head', group.title));
+    const block = el('div', 'wd-group');
+    block.appendChild(el('div', 'wd-head', group.title));
     for (const l of group.links) {
       /* A real anchor, not a div with a click handler: middle-click, copy-link and open-in-window
          are things people do to a list of links, and only an anchor gives them away for free. */
-      const a = el('a', 'wl-row');
+      const a = el('a', 'wd-row');
       a.href = l.url;
       a.target = '_blank';
       a.rel = 'noopener noreferrer';
-      a.appendChild(el('span', 'wl-name', l.name));
-      a.appendChild(el('span', 'wl-what', l.what));
+      a.appendChild(el('span', 'wd-name', l.name));
+      a.appendChild(el('span', 'wd-what', l.what));
       block.appendChild(a);
     }
     root.appendChild(block);
   }
 
-  root.appendChild(el('div', 'wl-note',
+  root.appendChild(el('div', 'wd-note',
     'These open in a new tab. The desktop terminal this borrows from embeds a browser and opens '
     + 'them inside itself; a web page cannot, because almost every site here refuses to be framed.'));
 

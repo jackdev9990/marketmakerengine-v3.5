@@ -16,6 +16,9 @@ const H = Number(process.argv[4] ?? 950);
 const VIEW = process.argv[5] ?? '';
 const WAIT = Number(process.argv[6] ?? 8000);
 const TABS_KEY = 'orderflow.tabs.v2';
+/* A second server on another port is how a session tests a new route without restarting the one
+   the other sessions are using: URL=http://localhost:8090/ node tools/shot-view.mjs ... */
+const URL = process.env.URL ?? 'http://localhost:8080/';
 
 function findChromium() {
   const root = join(process.env.LOCALAPPDATA ?? '', 'ms-playwright');
@@ -37,7 +40,7 @@ const errors = [];
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 page.on('pageerror', (e) => errors.push(String(e)));
 
-await page.goto('http://localhost:8080/', { waitUntil: 'domcontentloaded' });
+await page.goto(URL, { waitUntil: 'domcontentloaded' });
 await page.evaluate(([key, view]) => {
   const tab = {
     fresh: true, name: view ? 'View' : 'New Tab',

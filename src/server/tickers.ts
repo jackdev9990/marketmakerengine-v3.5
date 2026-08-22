@@ -36,8 +36,20 @@ export interface Ticker {
  * most likely instrument, preferring derivatives over spot because that is what this tool is for.
  * A caller that knows its market should always pass it. */
 const TTL_MS = 5000;
+/* HOW LONG A PRICE OUTLIVES THE VENUE THAT STOPPED ANSWERING.
+ *
+ * A refused round used to blank every row of that venue: Hyperliquid rate-limits this box for
+ * three seconds and the whole Hyperliquid half of someone's watchlist reads as dashes, then comes
+ * back, then goes again. Dashes mean "no such price", and a price two seconds old is not that -
+ * so the last good reading is carried forward for two minutes, which is long enough to ride out
+ * every refusal seen here and far short of the point where a stale price could be mistaken for a
+ * live one. Past that it does go to dashes, because a delisted instrument must eventually stop
+ * printing a number. */
+const CARRY_MS = 120_000;
 let cache: { at: number; rows: Map<string, Ticker>; alias: Map<string, string> } | null = null;
 let inflight: Promise<{ rows: Map<string, Ticker>; alias: Map<string, string> }> | null = null;
+/** Every key this process has ever priced, with when it was last priced. */
+const lastGood = new Map<string, { t: Ticker; at: number }>();
 
 const num = (v: unknown): number => {
   const n = typeof v === 'number' ? v : parseFloat(String(v));
@@ -130,6 +142,15 @@ export async function tickers(): Promise<{ tickers: Record<string, Ticker>; alia
         bybitCategory('spot', out),
         hyperliquid(out),
       ]);
+      /* Carry the recent past over the gaps this round left - see CARRY_MS. */
+      const now2 = Date.now();
+      for (const t of out.values()) lastGood.set(t.key, { t, at: now2 });
+      for (const [key, held] of lastGood) {
+        if (out.has(key)) continue;
+        if (now2 - held.at > CARRY_MS) { lastGood.delete(key); continue; }
+        out.set(key, held.t);
+      }
+
       const alias = new Map<string, string>();
       const rankOf = (m: string) => {
         const i = MARKET_RANK.indexOf(m);
