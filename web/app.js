@@ -59,7 +59,25 @@ import * as FB from './lib/fallbacks.js';
 import * as Liq from './lib/heatmap.js';
 import * as LiqMap from './lib/liqmap.js';
 import { openLiqmapPanel, openLiqLevel } from './lib/liqmap-panel.js';
-import { openWallet, registerChartOpener } from './lib/wallet-window.js';
+import { registerChartOpener, registerWalletOpener } from './lib/wallet-window.js';
+
+/* THE WALLET TRACKER IS A PAGE, not a panel.
+ *
+ * It was a floating window of three hundred lines against a reference page of six and a half
+ * thousand - a header, four KPI tiles, a segmented tab bar and an eleven-column positions table -
+ * and no amount of restyling closes that. It opens a fresh tab already standing on the tracker,
+ * the same door the liquidation map uses, so the chart underneath stays a chart. */
+function openWallet(address) {
+  const addr = String(address || '').toLowerCase();
+  if (!/^0x[0-9a-f]{40}$/.test(addr)) return;
+  pendingNewTabView = `wallet:${addr}`;
+  pendingWalletView = `wallet:${addr}`;
+  TABS.tabs.push({ fresh: true, name: 'Wallet', timeframe: '15m', tick: 10, followNow: true });
+  TABS.active = TABS.tabs.length - 1;
+  saveTabs(TABS);
+  tabToState();
+}
+registerWalletOpener(openWallet);
 import { askText, askConfirm, notice } from './lib/ask.js';
 
 installTips(document);
@@ -434,7 +452,7 @@ try {
 /* The pencil-lock and the magnet's strength survive the session. */
 try {
   const ct = localStorage.getItem('orderflow.cursorType.v1');
-  if (['cross', 'dot', 'arrow', 'demo', 'magic', 'eraser'].includes(ct)) S.cursorType = ct;
+  if (['cross', 'dot', 'arrow', 'demo', 'eraser'].includes(ct)) S.cursorType = ct;
   /* One-shot reset: "I click once to place the ray, and then I click again... it places one
      more." The pencil-lock had been left ON, so every line tool re-armed after placing - his
      spec is one line per arm, brush excepted (the brush always keeps, in pointerUp). Clears
@@ -3511,29 +3529,6 @@ function draw() {
         ctx.arc(x, y, 10, 0, Math.PI * 2);
         ctx.stroke();
         ctx.globalAlpha = 1;
-      } else if (ctype === 'magic') {
-        /* The fun one: a sparkle at the pointer and a fading trail behind it. The trail is
-           the last few pointer stops, so it costs nothing and never animates on its own. */
-        const trail = S.magicTrail || [];
-        const star = (sx, sy, r, a) => {
-          ctx.globalAlpha = a;
-          ctx.beginPath();
-          ctx.moveTo(sx - r, sy); ctx.lineTo(sx + r, sy);
-          ctx.moveTo(sx, sy - r); ctx.lineTo(sx, sy + r);
-          ctx.moveTo(sx - r * 0.6, sy - r * 0.6); ctx.lineTo(sx + r * 0.6, sy + r * 0.6);
-          ctx.moveTo(sx + r * 0.6, sy - r * 0.6); ctx.lineTo(sx - r * 0.6, sy + r * 0.6);
-          ctx.stroke();
-        };
-        ctx.strokeStyle = PALETTE.accent || PALETTE.ink;
-        ctx.lineWidth = 1.2;
-        ctx.lineCap = 'round';
-        trail.forEach((pt, i) => {
-          const age = trail.length - i;
-          star(pt.x, pt.y, Math.max(1.5, 4 - age * 0.5), Math.max(0.08, 0.5 - age * 0.07));
-        });
-        star(x, y, 5, 0.95);
-        ctx.globalAlpha = 1;
-        ctx.lineCap = 'butt';
       } else if (ctype === 'eraser') {
         // the tool announces itself at the pointer; the click does the erasing
         drawLucide(ctx, 'eraserIcon', x + 12, y + 12, 14, PALETTE.inkDim);
@@ -5096,14 +5091,6 @@ cv.addEventListener('pointermove', (e) => {
   const y = e.clientY - r.top;
   S.cursor = { x, y };
 
-  if (S.cursorType === 'magic' && S.cursor) {
-    const tr = S.magicTrail || (S.magicTrail = []);
-    const lastPt = tr[tr.length - 1];
-    if (!lastPt || Math.hypot(S.cursor.x - lastPt.x, S.cursor.y - lastPt.y) > 14) {
-      tr.push({ x: S.cursor.x, y: S.cursor.y });
-      if (tr.length > 6) tr.shift();
-    }
-  }
   if (timeDrag) {
     /* Drag LEFT to see more time, right to see less - the axis stretches under the finger, the
        same way the price axis does. Anchored at the right edge rather than the cursor, because
@@ -5990,6 +5977,8 @@ function instrumentFetch(v, pair, row) {
 
 /** The new-tab page: view choice, then the instrument picker fills THIS tab. */
 let pendingNewTabView = null;
+/* Held so the tab record can keep the address after openNewTabPage has consumed the pending view. */
+let pendingWalletView = null;
 let pendingLiqmapCoin = null;
 
 function openNewTabPage() {
@@ -6015,6 +6004,9 @@ function openNewTabPage() {
          in the saved state too. */
       if (name === 'Liq Map') t.view = 'liqmap';
       else if (name === 'Flows') t.view = 'flows';
+      /* The tracker remembers WHICH wallet: a tab that says Wallet and reopens on a chooser is a
+         tab that lost the thing it was for. */
+      else if (name === 'Wallet') t.view = pendingWalletView || t.view;
       else delete t.view;
       saveTabs(TABS);
       paintTabs();

@@ -21,7 +21,7 @@ const DIR = 'node_modules/@tabler/icons/icons/outline';
  * the closest true member of the set is used rather than something invented. */
 const MAP = {
   cursor: 'pointer', cross: 'crosshair', dotCursor: 'point', trend: 'trending-up', ray: 'arrow-move-right',
-  wand: 'wand', eraserIcon: 'eraser', demoCursor: 'live-photo',
+  eraserIcon: 'eraser', demoCursor: 'live-photo',
   rayIcon: 'arrow-up-right', extLine: 'arrows-horizontal', infoLine: 'ruler-2',
   trendAngle: 'angle', crossLine: 'crosshair',
   pChannel: 'equal', regTrend: 'chart-line', flatChan: 'border-horizontal', dChannel: 'arrows-right-left',
@@ -75,14 +75,32 @@ function parts(svg) {
   return out;
 }
 
+/* Faces the reference terminal's users know by SHAPE, authored on the same 24-grid and stroke
+ * contract as the set. The reference's files are proprietary and are not copied - these are
+ * drawn here to the same conventions its glyphs follow (gapped cross, dotted-end diagonal,
+ * anchored line), which is the vocabulary, not the asset. */
+const CUSTOM = {
+  cross: ['"M12 4v5"', '"M12 15v5"', '"M4 12h5"', '"M15 12h5"'],
+  trend: ['{ c: [5.5, 18.5, 1.4] }', '{ c: [18.5, 5.5, 1.4] }', '"M7 17L17 7"'],
+  fib: ['"M4 5h13"', '"M4 12h16"', '"M4 19h13"', '{ c: [19.6, 5, 1.1] }', '{ c: [19.6, 19, 1.1] }'],
+  vwap: ['{ c: [5, 19, 1.7] }', '"M6.7 17.3L20 4"'],
+  rect: ['"M6 6h12v12H6z"', '{ c: [6, 6, 1.2] }', '{ c: [18, 6, 1.2] }', '{ c: [18, 18, 1.2] }', '{ c: [6, 18, 1.2] }'],
+  text: ['"M5 5h14"', '"M12 5v14"', '"M9 19h6"'],
+};
+
 const rows = [];
 const missing = [];
 for (const [ours, theirs] of Object.entries(MAP)) {
+  if (CUSTOM[ours]) continue; // authored below, not pulled from the set
   const f = join(DIR, `${theirs}.svg`);
   if (!existsSync(f)) { missing.push(`${ours} -> ${theirs} (no such icon)`); continue; }
   const p = parts(readFileSync(f, 'utf8'));
   if (!p.length) { missing.push(`${ours} -> ${theirs} (no drawable parts)`); continue; }
   rows.push(`  ${ours}: [${p.join(', ')}],`);
+}
+
+for (const [ours, prims] of Object.entries(CUSTOM)) {
+  rows.push(`  ${ours}: [${prims.join(', ')}],`);
 }
 
 if (missing.length) {

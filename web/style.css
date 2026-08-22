@@ -1705,26 +1705,29 @@ body.panel { position: relative; }
   position: relative;
   display: flex;
   align-items: stretch;
-  margin: 1px 3px;
-  border-radius: 6px;
-  overflow: hidden;
+  gap: 2px;
+  margin: 1px 2px 1px 3px;
 }
-.slot:hover { background: var(--sel); }
-.rail .slot button.tool { flex: 1 1 auto; min-width: 0; }
+/* Two rounded squares with a hair of daylight between them, the reference's own anatomy:
+   hovering ANYWHERE in the slot lights the main square and reveals the strip; the strip only
+   takes a background of its own under its own pointer. */
+.slot:hover button.tool { background: var(--sel); }
+.rail .slot button.tool { flex: 1 1 auto; min-width: 0; border-radius: 6px; }
 .tool-side {
-  flex: 0 0 11px;
+  flex: 0 0 10px;
   display: flex;
   align-items: center;
   justify-content: center;
   background: none;
   border: 0;
+  border-radius: 4px;
   padding: 0;
   color: var(--ink-faint);
   opacity: 0;
   cursor: pointer;
 }
 .slot:hover .tool-side, .tool-side:focus-visible { opacity: 1; }
-.tool-side:hover { background: var(--line-2); color: var(--ink); }
+.tool-side:hover { background: var(--sel); color: var(--ink); }
 
 /* the tool-search flyout: a field on top, the catalogue under it */
 .toolfly-searchwrap { display: flex; flex-direction: column; max-height: min(560px, 78vh); }

@@ -749,7 +749,6 @@ function openCursorFly(btn, api) {
     { label: 'Dot', icon: 'dotCursor', checked: api.cursorType() === 'dot', act: pick('dot') },
     { label: 'Arrow', icon: 'cursor', checked: api.cursorType() === 'arrow', act: pick('arrow') },
     { label: 'Demonstration', icon: 'demoCursor', checked: api.cursorType() === 'demo', act: pick('demo') },
-    { label: 'Magic', icon: 'wand', checked: api.cursorType() === 'magic', act: pick('magic') },
     { sep: true },
     { label: 'Eraser', icon: 'eraserIcon', checked: api.cursorType() === 'eraser', act: pick('eraser') },
     { sep: true },
