@@ -1085,6 +1085,7 @@ async function loadBars(extraDaysBack = 0) {
   stateToTab();
   syncFeeds();
   lastDataKey = dataKey();
+  lastOiKey = oiKey();
   chrome();
   draw();
   endLoadFade();
@@ -5488,6 +5489,7 @@ async function maybeLoadMore() {
 /* --------------------------------------------------------------------- api */
 
 let lastDataKey = '';
+let lastOiKey = '';
 let lastLiveKey = '';
 let lastTapeKey = '';
 let lastTheme = null;
@@ -5497,7 +5499,16 @@ let lastRektKey = '';
 /* The LABEL, not just the minutes: '1d' and '1sess' are both 1440 minutes and are different
    charts, so keying on minutes alone meant switching between them reloaded nothing. */
 const dataKey = () => JSON.stringify([S.venue, S.symbol, S.date, S.followNow, tfMinutes(), cfg('chart.timeframe'),
-  cfg('chart.tickSize'), cfg('data.syntheticVolume'), cfg('oi.source'), cfg('oi.show'), cfg('nl.show'), cfg('ns.show')]);
+  cfg('chart.tickSize'), cfg('data.syntheticVolume')]);
+/* THE OI PANES ARE NOT PART OF THE BARS.
+ *
+ * These four used to sit in dataKey, so turning Open Interest on re-fetched the entire bar grid -
+ * about a second of dimmed chart and two requests - purely to reach the loadOi() call that happens
+ * to live at the end of loadBars. Nothing in the bars request depends on them: loadBars does not
+ * mention oi, nl or ns anywhere in its three hundred lines. They get their own key and their own
+ * reload, and the chart stays lit while it runs. */
+const oiKey = () => JSON.stringify([S.venue, S.symbol, S.date, tfMinutes(),
+  cfg('oi.source'), cfg('oi.show'), cfg('nl.show'), cfg('ns.show'), cfg('data.enableOiData')]);
 const liveKey = () => JSON.stringify([cfg('data.live'), S.venue, S.symbol, tfMinutes(), cfg('chart.tickSize'), S.date]);
 /* The Live big-trades flow reads the same stream as the tape panel, so it belongs in this key:
    turning the flow on has to open the stream even when the panel stays closed. */
@@ -5538,6 +5549,11 @@ const api = {
     applyPalette(S.settings.colors && S.settings.colors.fields);
     chrome();
     if (dataKey() !== lastDataKey) return void loadBars();
+    /* A pane appearing is a pane appearing, not a new dataset. */
+    if (oiKey() !== lastOiKey) {
+      lastOiKey = oiKey();
+      void loadOi().then(() => { chrome(); draw(); });
+    }
     syncFeeds();
     loadBigTrades();
     draw();

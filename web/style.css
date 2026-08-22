@@ -980,6 +980,15 @@ button.sb:hover .sb-chev { border-color: var(--ink); }
   border: 0;
   box-shadow: none;
 }
+/* Inside the welded group the ACTIVE cell is a flat tinted zone, not a raised chip - a
+   button-on-button read as "bulky, almost glitched". Crisp is a tint and the accent ink. */
+.tf-group .tfq.on {
+  background: var(--sel);
+  border: 0;
+  box-shadow: none;
+  color: var(--accent, var(--ink));
+  font-weight: 600;
+}
 .sym-group .ctl.strong { background: transparent; }
 
 /* The stepper is ONE face with three zones, not three stacked faces, so its children give up
@@ -1101,9 +1110,16 @@ main canvas { width: 100%; }
 main canvas { opacity: 0; }
 body.chart-ready main canvas {
   opacity: 1;
-  transition: opacity 220ms cubic-bezier(.25, .46, .45, .94);
+  transition: opacity 130ms cubic-bezier(.25, .46, .45, .94);
 }
-body.chart-ready.chart-loading main canvas { opacity: 0.12; }
+/* A RELOAD DIMS; IT DOES NOT BLANK.
+ *
+ * At 0.12 the chart is gone - the screen goes dark, and since a reload takes the better part of a
+ * second the impression is of the application stalling rather than of it fetching. Held at 0.55
+ * the old frame is still readable underneath, which is what it is FOR: the prices you were looking
+ * at stay on screen while the new grid arrives. The fade is shorter to match, because 220ms each
+ * way was itself a third of the wait. */
+body.chart-ready.chart-loading main canvas { opacity: 0.55; }
 @media (prefers-reduced-motion: reduce) {
   body.chart-ready main canvas { transition: none; }
 }
@@ -1611,13 +1627,21 @@ body.panel { position: relative; }
    bottom-right corner - over the data, with their own hit-testing in canvas coordinates, and they
    landed inside whichever indicator pane was at the bottom. Ordinary buttons at the end of the tab
    strip: same row, off the plot, and they get real tooltips and focus for free. */
+/* ...and when the strip moved to the TOP, the nav went with it and the owner sent it back:
+   "those should be at the bottom right corner like it was before." It leaves the strip's flow
+   and pins to the panel's own corner, over the axis gutter's foot where every charting tool
+   keeps these. */
 .tabstrip-nav {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  z-index: 30;
   display: inline-flex;
   align-items: center;
   gap: 1px;
-  flex: 0 0 auto;
-  padding: 0 6px;
-  margin-left: auto;
+  padding: 2px 4px;
+  border-radius: var(--r);
+  background: var(--bg);
 }
 .navbtn {
   display: inline-flex;
