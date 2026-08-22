@@ -1,0 +1,777 @@
+/* THE LADDER: a resting order book, drawn the way a scalper reads one.
+ *
+ * This is the engine. It knows nothing about where it lives - the docked column on the right of
+ * the chart and the floating DOM window both mount the same thing into a host element, so there
+ * is one implementation of the book and two places to put it.
+ *
+ * WHAT A DOM HAS TO DO THAT A PROFILE DOES NOT
+ *
+ * A volume profile is a picture of the past and it is allowed to sit still. A book is a picture
+ * of intent and it is allowed to lie: every level can be pulled a millisecond after it appears.
+ * So the three things this has to get right are not the three things a profile gets right.
+ *
+ *   1. IT MUST NOT MOVE WHEN THE DATA DOES NOT.  Anything derived per frame from the current
+ *      snapshot - the price window, the bar scale - becomes motion. Both are held: the window
+ *      recentres only when price leaves a dead zone, and the width reference decays rather than
+ *      tracking the instant maximum.
+ *   2. IT MUST SHOW CHANGE, NOT JUST STATE.  Size arriving at a level and size being pulled from
+ *      it are the whole signal, and a ladder that only paints the current number throws it away.
+ *      Every level carries a short flash: brighter when it grows, washed when it is cut.
+ *   3. IT MUST REACH.  The owner's complaint, verbatim: "I can only see one percent down, one
+ *      percent up." That was ours, not the exchange's - the old ladder drew a fixed 24 rows at up
+ *      to x50 grouping, which on a half-dollar tick is +/- $600. The grouping ladder now runs to
+ *      x10000 and Fit sizes it so the entire loaded book lands in the column at once.
+ *
+ * WHAT THE FEED ACTUALLY CONTAINS - and this is a real ceiling, not a setting.
+ *
+ * Bybit publishes AGGREGATED depth: size per price level, no order ids, no queue. There is no
+ * public order-by-order ("level 3") feed for these contracts anywhere, so the deepest honest
+ * thing that can be drawn is every level the venue publishes, which is what this draws. The REST
+ * book stops at 1000 levels a side. Measured 2026-08-22 with BTC at 77.3k: inverse BTCUSD covers
+ * -3.0% / +3.4%, linear BTCUSDT only -0.30% / +0.28%, because a 0.1 tick spends its thousand
+ * levels inside a hundred dollars. The header prints the range it actually has, so the column can
+ * never imply depth it was not given.
+ */
+import { PALETTE, short, full } from './draw.js';
+import { acquireStream } from './live-streams.js';
+import { withAlpha } from './tpo-render.js';
+
+/* Every rung the reference offers and then some. x1 is one exchange tick; x10000 exists because
+   on a 0.1-tick linear perp nothing coarser shows a whole book in one screen. */
+export const GROUPS = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000, 10000];
+export const GROUP_OPTIONS = ['Auto', ...GROUPS.map((g) => 'x' + g)];
+
+const TAPE_KEEP = 200;
+const FLASH_MS = 420;
+const HEAD_H = 46;
+const COLHEAD_H = 15;
+const FOOT_H = 16;
+const TAPE_ROW_H = 15;
+
+const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+const lsGet = (k, d) => {
+  try {
+    const v = Number(localStorage.getItem(k));
+    return Number.isFinite(v) && v !== 0 ? v : d;
+  } catch { return d; }
+};
+const lsSet = (k, v) => { try { localStorage.setItem(k, String(v)); } catch { /* private mode */ } };
+
+/**
+ * Mount a ladder into `host`. Returns the handle its panel or window drives it with.
+ *
+ * @param {HTMLElement} host   filled edge to edge; gets a controls strip and a canvas
+ * @param {{symbol:Function, venue:Function, tick:Function, get:Function, set:Function, time:Function}} api
+ */
+export function createLadder(host, api) {
+  const st = {
+    book: null,
+    tape: [],
+    lastPrice: null,
+    prevPrice: null,
+    venueWrong: false,
+    raf: 0,
+    relDom: null,
+    relTape: null,
+    /* The held view. `center` is the price in the middle of the column; `follow` re-arms it. */
+    center: null,
+    follow: true,
+    peak: 0,
+    prevSizes: new Map(),
+    flash: new Map(),
+    flashDir: new Map(),
+    hoverY: null,
+    hoverX: null,
+    autoGroup: 1,
+    tick: api.tick(),
+    groupKey: 0,
+    split: clamp(lsGet('orderflow.domSplit.v2', 0.34), 0.15, 0.6),
+    dead: false,
+    layout: null,
+    dragSplit: false,
+    panFrom: null,
+    centerAtGrab: null,
+  };
+
+  /* ---------------------------------------------------------------- markup */
+  host.classList.add('ladder-host');
+  const bar = document.createElement('div');
+  bar.className = 'ladder-bar';
+  const cv = document.createElement('canvas');
+  cv.className = 'ladder-cv';
+  host.append(bar, cv);
+  const ctx = cv.getContext('2d');
+
+  const mkBtn = (label, title, onClick) => {
+    const b = document.createElement('button');
+    b.className = 'ctl';
+    b.type = 'button';
+    b.textContent = label;
+    b.title = title;
+    b.addEventListener('click', onClick);
+    return b;
+  };
+  const spacer = () => {
+    const s = document.createElement('span');
+    s.className = 'ladder-sp';
+    return s;
+  };
+
+  const groupLabel = document.createElement('span');
+  groupLabel.className = 'ladder-group';
+
+  const stepGroup = (delta) => {
+    const cur = groupMult();
+    let i = GROUPS.indexOf(cur);
+    if (i < 0) i = 0;
+    api.set('domWin.grouping', 'x' + GROUPS[clamp(i + delta, 0, GROUPS.length - 1)]);
+    st.follow = true;
+    sync();
+  };
+
+  const btnMinus = mkBtn('-', 'Finer rows - fewer ticks in each row', () => stepGroup(-1));
+  const btnPlus = mkBtn('+', 'Coarser rows - more ticks in each row, so the column reaches further', () => stepGroup(+1));
+  const btnFit = mkBtn('Fit', 'Size the rows so the whole loaded book fits the column', () => {
+    api.set('domWin.grouping', 'Auto');
+    st.follow = true;
+    sync();
+  });
+  const btnCentre = mkBtn('Centre', 'Recentre on price and follow it again', () => {
+    st.follow = true;
+    st.center = null;
+    schedulePaint();
+  });
+  const btnCum = mkBtn('Cum', 'Cumulative depth - the size a taker eats through to reach each level',
+    () => { api.set('domWin.cumulative', !api.get('domWin.cumulative')); sync(); });
+  const btnTape = mkBtn('Tape', 'Show the tape beside the ladder',
+    () => { api.set('domWin.showTape', !api.get('domWin.showTape')); sync(); });
+
+  bar.append(btnMinus, groupLabel, btnPlus, spacer(), btnFit, btnCentre, spacer(), btnCum, btnTape);
+
+  /* ------------------------------------------------------------ book maths */
+
+  function groupMult() {
+    const raw = String(api.get('domWin.grouping') || 'Auto');
+    if (raw === 'Auto') return st.autoGroup;
+    const g = parseInt(raw.slice(1), 10);
+    return GROUPS.includes(g) ? g : 1;
+  }
+  const isAuto = () => String(api.get('domWin.grouping') || 'Auto') === 'Auto';
+  const step = () => (st.tick || 0.5) * groupMult();
+  const rowHeight = () => clamp(Number(api.get('domWin.rowHeight')) || 18, 10, 40);
+
+  /* Decimals for a price printed at this row size. A $25 row wants no decimal point; a 0.0001
+     row wants four. */
+  const decimals = (s) => (s >= 1 ? 0 : Math.min(6, Math.ceil(-Math.log10(s))));
+
+  /** Bucket one side. Bids round DOWN and asks UP, so a grouped row never claims liquidity at a
+   *  better price than where it actually rests - the one rounding rule a book must not get
+   *  backwards, because these rows are read as "size I have to get through". */
+  function bucketSide(levels, s, dir) {
+    const m = new Map();
+    for (let i = 0; i < levels.length; i++) {
+      const p = levels[i][0];
+      const b = dir > 0 ? Math.ceil(p / s) * s : Math.floor(p / s) * s;
+      m.set(b, (m.get(b) || 0) + levels[i][1]);
+    }
+    return m;
+  }
+
+  /* --------------------------------------------------------------- painting */
+
+  function schedulePaint() {
+    if (st.dead || st.raf) return;
+    st.raf = requestAnimationFrame(() => {
+      st.raf = 0;
+      paint();
+    });
+  }
+
+  function paint() {
+    if (st.dead) return;
+    const W = cv.clientWidth;
+    const H = cv.clientHeight;
+    if (!W || !H) return;
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    const bw = Math.round(W * dpr);
+    const bh = Math.round(H * dpr);
+    if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = PALETTE.panel || PALETTE.bg;
+    ctx.fillRect(0, 0, W, H);
+    ctx.textBaseline = 'middle';
+
+    const showTape = !!api.get('domWin.showTape');
+    const tapeW = showTape ? Math.round(clamp(W * st.split, 110, W * 0.6)) : 0;
+    const ladderW = W - tapeW;
+    st.layout = { W, H, ladderW, tapeW };
+
+    if (st.venueWrong) {
+      empty(ladderW, H, 'The order book feed is Bybit only.');
+    } else if (!st.book || (!st.book.b?.length && !st.book.a?.length)) {
+      empty(ladderW, H, 'Connecting to the book...');
+    } else {
+      drawLadder(ladderW, H);
+    }
+    if (showTape) drawTape(ladderW, tapeW, H);
+
+    ctx.textBaseline = 'alphabetic';
+    ctx.textAlign = 'left';
+
+    /* A flash is animation, so it owns the next frame until it has burnt out. */
+    if (st.flash.size) {
+      const now = performance.now();
+      let alive = false;
+      for (const [k, t] of st.flash) {
+        if (now - t > FLASH_MS) { st.flash.delete(k); st.flashDir.delete(k); } else alive = true;
+      }
+      if (alive) schedulePaint();
+    }
+  }
+
+  function empty(w, H, msg) {
+    ctx.font = `11px ${PALETTE.ui}`;
+    ctx.fillStyle = PALETTE.inkDim;
+    ctx.textAlign = 'center';
+    ctx.fillText(msg, w / 2, H / 2);
+    ctx.textAlign = 'left';
+  }
+
+  function drawLadder(ladderW, H) {
+    const bids = st.book.b || [];
+    const asks = st.book.a || [];
+    const bb = bids.length ? bids[0][0] : null;
+    const ba = asks.length ? asks[0][0] : null;
+    const mid = bb != null && ba != null ? (bb + ba) / 2 : (bb ?? ba ?? 0);
+    const bookLo = bids.length ? bids[bids.length - 1][0] : mid;
+    const bookHi = asks.length ? asks[asks.length - 1][0] : mid;
+
+    const rowH = rowHeight();
+    const top = HEAD_H + COLHEAD_H;
+    const bodyH = H - top - FOOT_H;
+    const rows = Math.max(3, Math.floor(bodyH / rowH));
+
+    /* AUTO GROUPING is the answer to "I want to see the orders at 80k". It is not a zoom: it
+       picks a row size such that the far edge of what the venue actually published lands inside
+       the column, so one screen holds the whole book instead of the touch. */
+    if (isAuto()) {
+      const span = Math.max(bookHi - mid, mid - bookLo) * 2;
+      const want = span / rows / (st.tick || 0.5);
+      let g = GROUPS[GROUPS.length - 1];
+      for (const cand of GROUPS) if (cand >= want) { g = cand; break; }
+      st.autoGroup = g;
+    }
+    const s = step();
+    const dp = decimals(s);
+    const tickDp = decimals(st.tick || 0.5);
+
+    /* THE WINDOW HOLDS STILL until price leaves the middle half of it. A ladder that recentres
+       on every tick is a ladder nobody can read a level off. */
+    const midBucket = Math.floor(mid / s) * s;
+    if (st.center == null) st.center = midBucket;
+    if (st.follow && Math.abs(midBucket - st.center) > rows * s * 0.25) st.center = midBucket;
+    st.center = Math.round(st.center / s) * s;
+
+    const topPrice = st.center + Math.floor(rows / 2) * s;
+    const bidMap = bucketSide(bids, s, -1);
+    const askMap = bucketSide(asks, s, +1);
+
+    /* Cumulative depth is measured from the TOUCH outward over the whole book, never over what
+       happens to be on screen: the number means "size between here and the spread", and a
+       version that restarted at the top of the column would be a different, useless number
+       wearing the same label. */
+    let cumBid = null;
+    let cumAsk = null;
+    if (api.get('domWin.cumulative')) {
+      cumBid = new Map();
+      cumAsk = new Map();
+      let run = 0;
+      for (const p of [...bidMap.keys()].sort((x, y) => y - x)) { run += bidMap.get(p); cumBid.set(p, run); }
+      run = 0;
+      for (const p of [...askMap.keys()].sort((x, y) => x - y)) { run += askMap.get(p); cumAsk.set(p, run); }
+    }
+
+    const nowT = performance.now();
+    const doFlash = api.get('domWin.flash') !== false;
+    const sameGroup = st.groupKey === s;
+    const sizes = [];
+    const visible = [];
+    for (let i = 0; i < rows; i++) {
+      const p = Math.round((topPrice - i * s) / s) * s;
+      const key = p.toFixed(8);
+      const bSz = bidMap.get(p) || 0;
+      const aSz = askMap.get(p) || 0;
+      const sz = bSz || aSz;
+      if (sz > 0) sizes.push(sz);
+      /* Only compare like with like: a x1 size against a x100 size would flash the whole
+         column on every group change, which is noise wearing the costume of signal. */
+      if (doFlash && sameGroup && sz > 0) {
+        const prev = st.prevSizes.get(key);
+        if (prev != null && Math.abs(sz - prev) / Math.max(prev, 1e-9) > 0.02) {
+          st.flash.set(key, nowT);
+          st.flashDir.set(key, sz > prev ? 1 : -1);
+        }
+      }
+      visible.push({ i, p, key, bSz, aSz, cum: cumBid ? (cumBid.get(p) ?? cumAsk.get(p) ?? 0) : 0 });
+    }
+    const nextPrev = new Map();
+    for (const r of visible) if (r.bSz || r.aSz) nextPrev.set(r.key, r.bSz || r.aSz);
+    st.prevSizes = nextPrev;
+    st.groupKey = s;
+
+    /* WIDTH REFERENCE: a high quantile of what is on screen, decayed. Scaling to the maximum
+       hands the column to one whale quote and turns every ordinary level into a hairline;
+       decaying it means a big order arriving or leaving cannot snap every other bar. */
+    sizes.sort((x, y) => x - y);
+    const q = sizes.length ? sizes[Math.min(sizes.length - 1, Math.floor(sizes.length * 0.92))] : 1;
+    st.peak = Math.max(q || 1, st.peak * 0.94);
+    const ref = Math.max(st.peak, 1e-9);
+    let cumRef = 1e-9;
+    if (cumBid) for (const r of visible) if (r.cum > cumRef) cumRef = r.cum;
+
+    const priceW = clamp(Math.round(ladderW * 0.3), 58, 116);
+    const px = (ladderW - priceW) / 2;
+    const sideW = px;
+    const shortN = api.get('domWin.shortNumbers') !== false;
+    const fmtSize = (v) => (shortN ? short(v) : full(v, 0));
+    const fpx = clamp(Math.round(rowH * 0.62), 8, 13);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, ladderW, H);
+    ctx.clip();
+
+    /* -------- header: what this column is looking at, and how far it reaches --------
+     *
+     * THREE LINES, NOT TWO. The reach line and the imbalance bar shared a row and collided the
+     * moment the column was narrower than about three hundred pixels - the exact width someone
+     * docks a book at. A header that only fits at one width is a header that is wrong at every
+     * other one, so each fact gets its own line and the line either fits or is dropped whole. */
+    ctx.font = `600 12px ${PALETTE.uiNum}`;
+    ctx.textAlign = 'left';
+    const up = st.prevPrice == null || st.lastPrice == null || st.lastPrice >= st.prevPrice;
+    const shown = st.lastPrice ?? mid;
+    ctx.fillStyle = st.lastPrice != null ? (up ? PALETTE.buy : PALETTE.sell) : PALETTE.ink;
+    ctx.fillText(full(shown, tickDp), 8, 12);
+    ctx.font = `10px ${PALETTE.uiNum}`;
+    ctx.fillStyle = PALETTE.inkDim;
+    ctx.textAlign = 'right';
+    if (bb != null && ba != null) ctx.fillText(`spread ${full(ba - bb, tickDp)}`, ladderW - 8, 12);
+
+    /* The reach, in the two units that matter: where the book stops, and how far that is from
+       price. Anyone asking "why can I not see 80k" reads the answer off this line. */
+    const pct = (p) => `${p >= mid ? '+' : ''}${(((p - mid) / (mid || 1)) * 100).toFixed(2)}%`;
+    ctx.font = `9px ${PALETTE.uiNum}`;
+    ctx.fillStyle = PALETTE.inkFaint;
+    ctx.textAlign = 'left';
+    ctx.fillText(`book ${full(bookLo, 0)} - ${full(bookHi, 0)}`, 8, 26);
+    ctx.textAlign = 'right';
+    ctx.fillText(`${pct(bookLo)} / ${pct(bookHi)}`, ladderW - 8, 26);
+
+    /* Depth imbalance over the loaded book, as one bar on its own line. Not decoration: it is
+       the only figure here that says which side is actually carrying size. */
+    let sumB = 0;
+    let sumA = 0;
+    for (const v of bidMap.values()) sumB += v;
+    for (const v of askMap.values()) sumA += v;
+    const tot = sumB + sumA || 1;
+    const ratio = `${Math.round((sumB / tot) * 100)}/${Math.round((sumA / tot) * 100)}`;
+    const ratioW = ctx.measureText(ratio).width;
+    const barX = 8;
+    const barW = ladderW - 8 - barX - ratioW - 6;
+    if (barW > 40) {
+      ctx.fillStyle = withAlpha(PALETTE.buy, 0.55);
+      ctx.fillRect(barX, 34, barW * (sumB / tot), 5);
+      ctx.fillStyle = withAlpha(PALETTE.sell, 0.55);
+      ctx.fillRect(barX + barW * (sumB / tot), 34, barW * (sumA / tot), 5);
+      ctx.fillStyle = PALETTE.inkFaint;
+      ctx.textAlign = 'right';
+      ctx.fillText(ratio, ladderW - 8, 37);
+    }
+
+    /* -------- column heads -------- */
+    ctx.fillStyle = withAlpha(PALETTE.ink, 0.04);
+    ctx.fillRect(0, HEAD_H, ladderW, COLHEAD_H);
+    ctx.font = `600 9px ${PALETTE.ui}`;
+    ctx.fillStyle = PALETTE.inkDim;
+    ctx.textAlign = 'right';
+    ctx.fillText('BID', px - 6, HEAD_H + COLHEAD_H / 2);
+    ctx.textAlign = 'center';
+    ctx.fillText('PRICE', px + priceW / 2, HEAD_H + COLHEAD_H / 2);
+    ctx.textAlign = 'left';
+    ctx.fillText('ASK', px + priceW + 6, HEAD_H + COLHEAD_H / 2);
+    ctx.strokeStyle = PALETTE.line;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, HEAD_H + COLHEAD_H + 0.5);
+    ctx.lineTo(ladderW, HEAD_H + COLHEAD_H + 0.5);
+    ctx.stroke();
+
+    /* -------- the rows -------- */
+    ctx.font = `${fpx}px ${PALETTE.uiNum}`;
+    let maxRow = 0;
+    for (const r of visible) maxRow = Math.max(maxRow, r.bSz, r.aSz);
+    const lastRowIdx = st.lastPrice != null
+      ? Math.round((topPrice - Math.floor(st.lastPrice / s) * s) / s) : -1;
+
+    for (const r of visible) {
+      const y = top + r.i * rowH;
+      if (y + rowH < top || y > top + bodyH) continue;
+      const isBid = r.bSz > 0;
+      const sz = r.bSz || r.aSz;
+
+      if (r.i % 2 === 1) {
+        ctx.fillStyle = withAlpha(PALETTE.ink, 0.015);
+        ctx.fillRect(0, y, ladderW, rowH);
+      }
+      /* PAST THE EDGE OF WHAT WAS PUBLISHED. An empty row inside the book means nobody is
+         bidding there; an empty row outside it means nobody told us. Those are opposite facts
+         and a ladder that draws them identically is lying by omission, so everything beyond the
+         venue's last level is dropped into shadow. */
+      if (r.p > bookHi || r.p < bookLo) {
+        ctx.fillStyle = withAlpha(PALETTE.bg, 0.55);
+        ctx.fillRect(0, y, ladderW, rowH);
+      }
+      if (r.i === lastRowIdx) {
+        ctx.fillStyle = withAlpha(up ? PALETTE.buy : PALETTE.sell, 0.14);
+        ctx.fillRect(0, y, ladderW, rowH);
+      }
+      /* The touch gets a seam, so the eye lands on the spread without hunting for it. */
+      if (bb != null && r.p <= bb && r.p + s > bb) {
+        ctx.fillStyle = withAlpha(PALETTE.ink, 0.35);
+        ctx.fillRect(0, y, ladderW, 1);
+      }
+
+      if (sz > 0) {
+        const col = isBid ? PALETTE.buy : PALETTE.sell;
+        const w = Math.max(2, Math.min(sideW - 6, Math.round((sz / ref) * (sideW - 6))));
+        const capped = w >= sideW - 6;
+        const age = st.flash.get(r.key);
+        const k = age != null ? 1 - (nowT - age) / FLASH_MS : 0;
+        const grew = (st.flashDir.get(r.key) ?? 1) > 0;
+
+        if (cumBid) {
+          const cw = Math.max(1, Math.round((r.cum / cumRef) * (sideW - 6)));
+          ctx.fillStyle = withAlpha(col, 0.1);
+          ctx.fillRect(isBid ? px - cw : px + priceW, y + 1, cw, rowH - 2);
+        }
+        ctx.fillStyle = k > 0 && !grew
+          ? withAlpha(PALETTE.ink, 0.14 + 0.22 * k)
+          : withAlpha(col, 0.34 + (k > 0 ? 0.44 * k : 0));
+        ctx.fillRect(isBid ? px - w : px + priceW, y + 1, w, rowH - 2);
+        /* The biggest resting level in the column is outlined rather than recoloured: it is the
+           one row being watched for a pull, and it has to stay findable at a glance. */
+        if (sz === maxRow && maxRow > 0) {
+          ctx.strokeStyle = withAlpha(col, 0.95);
+          ctx.lineWidth = 1;
+          ctx.strokeRect((isBid ? px - w : px + priceW) + 0.5, y + 1.5, Math.max(1, w - 1), Math.max(1, rowH - 3));
+        }
+        if (rowH >= 12) {
+          ctx.fillStyle = capped || sz === maxRow ? PALETTE.ink : PALETTE.inkDim;
+          ctx.textAlign = isBid ? 'right' : 'left';
+          ctx.fillText(fmtSize(sz), isBid ? px - 5 : px + priceW + 5, y + rowH / 2);
+        }
+      }
+
+      ctx.fillStyle = r.i === lastRowIdx ? PALETTE.ink : PALETTE.inkDim;
+      ctx.textAlign = 'center';
+      ctx.fillText(full(r.p, dp), px + priceW / 2, y + rowH / 2);
+    }
+
+    /* Column rules over the rows, so the ladder reads as three columns rather than as a
+       gradient somebody spilled. */
+    ctx.strokeStyle = withAlpha(PALETTE.line, 0.9);
+    ctx.beginPath();
+    ctx.moveTo(Math.round(px) + 0.5, top);
+    ctx.lineTo(Math.round(px) + 0.5, top + bodyH);
+    ctx.moveTo(Math.round(px + priceW) + 0.5, top);
+    ctx.lineTo(Math.round(px + priceW) + 0.5, top + bodyH);
+    ctx.stroke();
+
+    /* -------- footer: the hovered row, in full -------- */
+    ctx.fillStyle = withAlpha(PALETTE.ink, 0.04);
+    ctx.fillRect(0, H - FOOT_H, ladderW, FOOT_H);
+    ctx.font = `9px ${PALETTE.uiNum}`;
+    ctx.textAlign = 'left';
+    const idx = st.hoverY != null && st.hoverX != null && st.hoverX < ladderW
+      ? Math.floor((st.hoverY - top) / rowH) : -1;
+    const hovered = idx >= 0 && idx < visible.length ? visible[idx] : null;
+    if (hovered) {
+      const dist = ((hovered.p - mid) / (mid || 1)) * 100;
+      const sz = hovered.bSz || hovered.aSz;
+      ctx.fillStyle = PALETTE.inkDim;
+      ctx.fillText(
+        `${full(hovered.p, dp)}  ${dist >= 0 ? '+' : ''}${dist.toFixed(3)}%  ${sz ? fmtSize(sz) : '-'}`
+        + (cumBid && hovered.cum ? `  cum ${fmtSize(hovered.cum)}` : ''),
+        8, H - FOOT_H / 2,
+      );
+      const hy = top + idx * rowH;
+      ctx.strokeStyle = withAlpha(PALETTE.ink, 0.28);
+      ctx.lineWidth = 1;
+      ctx.strokeRect(0.5, hy + 0.5, ladderW - 1, rowH - 1);
+    } else {
+      ctx.fillStyle = PALETTE.inkFaint;
+      ctx.fillText(`x${groupMult()}${isAuto() ? ' auto' : ''} - ${full(s, dp)} per row`
+        + (st.follow ? '' : ' - held'), 8, H - FOOT_H / 2);
+    }
+    ctx.restore();
+
+    groupLabel.textContent = isAuto() ? `Auto x${groupMult()}` : `x${groupMult()}`;
+    btnCum.classList.toggle('on', !!api.get('domWin.cumulative'));
+    btnTape.classList.toggle('on', !!api.get('domWin.showTape'));
+    btnFit.classList.toggle('on', isAuto());
+    btnCentre.classList.toggle('on', !st.follow);
+  }
+
+  function drawTape(x0, tapeW, H) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x0, 0, tapeW, H);
+    ctx.clip();
+    ctx.strokeStyle = PALETTE.line;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x0 + 0.5, 0);
+    ctx.lineTo(x0 + 0.5, H);
+    ctx.stroke();
+
+    /* THREE COLUMNS SIZED FROM THE COLUMN, not from three fixed offsets. The old geometry put
+       price at a constant 52px from the right edge and time at a constant 8px from the left, so
+       below about 170px of tape the timestamp ran straight through the price - the two most
+       important numbers on the strip, overlapping. Widths come out of the width available, and
+       the clock is the first thing dropped when there is not enough of it: a time you cannot
+       read is worth less than a price you can. */
+    const padX = 6;
+    const inner = tapeW - padX * 2;
+    const showTime = inner >= 132;
+    const sizeW = Math.max(38, Math.round(inner * (showTime ? 0.28 : 0.42)));
+    const priceW = Math.max(44, Math.round(inner * (showTime ? 0.34 : 0.58)));
+    const sizeX = x0 + tapeW - padX;
+    const priceX = sizeX - sizeW;
+    const timeX = showTime ? x0 + padX : null;
+
+    ctx.fillStyle = withAlpha(PALETTE.ink, 0.04);
+    ctx.fillRect(x0 + 1, HEAD_H, tapeW, COLHEAD_H);
+    ctx.font = `600 9px ${PALETTE.ui}`;
+    ctx.fillStyle = PALETTE.inkDim;
+    if (timeX != null) {
+      ctx.textAlign = 'left';
+      ctx.fillText('TIME', timeX, HEAD_H + COLHEAD_H / 2);
+    }
+    ctx.textAlign = 'right';
+    ctx.fillText('PRICE', priceX, HEAD_H + COLHEAD_H / 2);
+    ctx.fillText('SIZE', sizeX, HEAD_H + COLHEAD_H / 2);
+
+    const top = HEAD_H + COLHEAD_H;
+    const n = Math.floor((H - top - 2) / TAPE_ROW_H);
+    /* Prints are scaled against the recent tape rather than an absolute number, so the same
+       column reads on a contract that trades in thousands and one that trades in tenths. */
+    const recent = st.tape.slice(-Math.max(n, 40)).map((t) => t.size).sort((a, b) => a - b);
+    const ref = recent.length ? recent[Math.floor(recent.length * 0.9)] || 1 : 1;
+    const shortN = api.get('domWin.shortNumbers') !== false;
+    const dpT = clamp(decimals(st.tick || 0.5), 1, 4);
+    ctx.font = `10px ${PALETTE.uiNum}`;
+    for (let i = 0; i < n && i < st.tape.length; i++) {
+      const t = st.tape[st.tape.length - 1 - i];
+      const y = top + i * TAPE_ROW_H;
+      const col = t.side === 'buy' ? PALETTE.buy : PALETTE.sell;
+      const w = Math.min(tapeW - 2, Math.round((t.size / ref) * (tapeW - 2)));
+      ctx.fillStyle = withAlpha(col, t.size >= ref ? 0.22 : 0.1);
+      ctx.fillRect(x0 + 1, y, Math.max(1, w), TAPE_ROW_H - 1);
+      if (timeX != null) {
+        ctx.fillStyle = PALETTE.inkFaint;
+        ctx.textAlign = 'left';
+        ctx.fillText(api.time(t.ts), timeX, y + TAPE_ROW_H / 2);
+      }
+      ctx.fillStyle = col;
+      ctx.textAlign = 'right';
+      ctx.fillText(full(t.price, dpT), priceX, y + TAPE_ROW_H / 2);
+      ctx.fillStyle = t.size >= ref ? PALETTE.ink : PALETTE.inkDim;
+      ctx.fillText(shortN ? short(t.size) : full(t.size, 2), sizeX, y + TAPE_ROW_H / 2);
+    }
+    ctx.restore();
+  }
+
+  /* ----------------------------------------------------------- interaction */
+
+  const seamHit = (x) => !!st.layout && st.layout.tapeW > 0 && Math.abs(x - st.layout.ladderW) <= 4;
+
+  cv.addEventListener('pointermove', (e) => {
+    const r = cv.getBoundingClientRect();
+    const x = e.clientX - r.left;
+    const y = e.clientY - r.top;
+    if (st.dragSplit) {
+      st.split = clamp((r.width - x) / r.width, 0.15, 0.6);
+      schedulePaint();
+      return;
+    }
+    if (st.panFrom != null) {
+      const moved = Math.round((y - st.panFrom) / rowHeight());
+      if (moved !== 0) {
+        st.center = (st.centerAtGrab ?? st.center) + moved * step();
+        st.follow = false;
+        schedulePaint();
+      }
+      return;
+    }
+    st.hoverX = x;
+    st.hoverY = y;
+    cv.style.cursor = seamHit(x) ? 'ew-resize' : 'crosshair';
+    schedulePaint();
+  });
+
+  cv.addEventListener('pointerleave', () => {
+    st.hoverX = null;
+    st.hoverY = null;
+    schedulePaint();
+  });
+
+  cv.addEventListener('pointerdown', (e) => {
+    const r = cv.getBoundingClientRect();
+    const x = e.clientX - r.left;
+    if (seamHit(x)) {
+      st.dragSplit = true;
+      cv.setPointerCapture(e.pointerId);
+      return;
+    }
+    if (st.layout && x < st.layout.ladderW) {
+      st.panFrom = e.clientY - r.top;
+      st.centerAtGrab = st.center;
+      cv.setPointerCapture(e.pointerId);
+    }
+  });
+
+  const endDrag = () => {
+    if (st.dragSplit) lsSet('orderflow.domSplit.v2', st.split);
+    st.dragSplit = false;
+    st.panFrom = null;
+  };
+  cv.addEventListener('pointerup', endDrag);
+  cv.addEventListener('pointercancel', endDrag);
+
+  /* Double-click anywhere in the ladder is the universal "put it back": recentre and follow. */
+  cv.addEventListener('dblclick', () => {
+    st.follow = true;
+    st.center = null;
+    schedulePaint();
+  });
+
+  /* WHEEL IS SCROLL, MODIFIER IS ZOOM. The vertical axis of a DOM is price, and the reflex over
+     a price ladder is to move through price - so the plain wheel does that and stops following,
+     the way scrolling a chart stops it auto-panning. Ctrl, shift or cmd stretches the rows. */
+  cv.addEventListener('wheel', (e) => {
+    const r = cv.getBoundingClientRect();
+    if (!st.layout || e.clientX - r.left > st.layout.ladderW) return;  // the tape keeps native feel
+    e.preventDefault();
+    if (e.ctrlKey || e.shiftKey || e.metaKey) {
+      api.set('domWin.rowHeight', clamp(Math.round(rowHeight() + (e.deltaY < 0 ? 1 : -1)), 10, 40));
+      schedulePaint();
+      return;
+    }
+    const rowsMoved = Math.sign(e.deltaY) * Math.max(1, Math.round(Math.abs(e.deltaY) / 40));
+    st.center = (st.center ?? 0) - rowsMoved * step();
+    st.follow = false;
+    schedulePaint();
+  }, { passive: false });
+
+  /* -------------------------------------------------------------- streams */
+
+  function stopStreams() {
+    if (st.relDom) st.relDom();
+    if (st.relTape) st.relTape();
+    st.relDom = null;
+    st.relTape = null;
+  }
+
+  function startStreams() {
+    stopStreams();
+    st.venueWrong = api.venue() !== 'bybit';
+    if (st.venueWrong) { schedulePaint(); return; }
+
+    /* ASK FOR EVERYTHING THE SERVER HAS. The old rule scaled depth to the row count, which was
+       backwards twice over: rows are a display choice, and grouping multiplies how many raw
+       levels one row consumes. 1000 is the REST book's own ceiling and reaching it is the
+       entire point of this column. */
+    st.relDom = acquireStream('/api/dom?' + new URLSearchParams({
+      symbol: api.symbol(), venue: api.venue(), levels: 1000,
+    }), (ev) => {
+      let next;
+      try { next = JSON.parse(ev.data); } catch { return; }
+      /* THE BOOK ARRIVES IN TWO CADENCES and the fast one is not the whole book: the server
+         sends the near 150 levels ten times a second and the full ladder once, because the far
+         levels are re-seeded from REST every thirty seconds and retransmitting them is waste.
+         Replacing state with a fast frame therefore threw the deep tail away nine frames out of
+         ten - which is most of why this only ever showed a percent either side. The tail already
+         held is kept beyond the fresh frame's own edge. */
+      if (next.full === false && st.book) {
+        const keepTail = (held, fresh, dir) => {
+          if (!held || !held.length) return fresh;
+          const edge = fresh.length ? fresh[fresh.length - 1][0] : null;
+          if (edge == null) return held;
+          return fresh.concat(held.filter(([p]) => (dir < 0 ? p < edge : p > edge)));
+        };
+        next = {
+          ...next,
+          b: keepTail(st.book.b, next.b, -1),
+          a: keepTail(st.book.a, next.a, +1),
+        };
+      }
+      st.book = next;
+      schedulePaint();
+    });
+
+    st.relTape = acquireStream('/api/tape?' + new URLSearchParams({
+      symbol: api.symbol(), venue: api.venue(),
+    }), (ev) => {
+      let batch;
+      try { batch = JSON.parse(ev.data); } catch { return; }
+      if (!Array.isArray(batch) || !batch.length) return;
+      for (const t of batch) st.tape.push(t);
+      if (st.tape.length > TAPE_KEEP) st.tape.splice(0, st.tape.length - TAPE_KEEP);
+      st.prevPrice = st.lastPrice;
+      st.lastPrice = batch[batch.length - 1].price;
+      schedulePaint();
+    });
+  }
+
+  /* --------------------------------------------------------------- handle */
+
+  function sync() {
+    st.tick = api.tick();
+    schedulePaint();
+  }
+
+  const ro = new ResizeObserver(() => schedulePaint());
+  ro.observe(cv);
+  startStreams();
+  schedulePaint();
+
+  return {
+    /** Point at a different instrument. Everything held is per-instrument, so all of it goes. */
+    repoint() {
+      st.book = null;
+      st.tape = [];
+      st.lastPrice = null;
+      st.prevPrice = null;
+      st.center = null;
+      st.follow = true;
+      st.peak = 0;
+      st.prevSizes = new Map();
+      st.flash.clear();
+      st.flashDir.clear();
+      st.tick = api.tick();
+      startStreams();
+      schedulePaint();
+    },
+    sync,
+    destroy() {
+      st.dead = true;
+      stopStreams();
+      ro.disconnect();
+      if (st.raf) cancelAnimationFrame(st.raf);
+      host.classList.remove('ladder-host');
+      bar.remove();
+      cv.remove();
+    },
+  };
+}
