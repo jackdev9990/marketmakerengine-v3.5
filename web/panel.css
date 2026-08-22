@@ -784,7 +784,7 @@ body.view-page .bar { display: none; }
 
 .fl-row {
   display: grid;
-  grid-template-columns: 10px 86px minmax(96px, auto) 84px 16px minmax(84px, 1fr) 92px 44px;
+  grid-template-columns: 10px 86px minmax(96px, max-content) 84px 16px minmax(84px, 1fr) 92px 44px;
   align-items: center;
   gap: 8px;
   padding: 5px 14px;
@@ -812,7 +812,29 @@ body.view-page .bar { display: none; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.fl-what { color: var(--ink-dim); }
+/* One line. With a PnL chip beside it the phrase outgrew its track and wrapped, and because the
+   row is a grid the wrapped chip painted outside its cell and across the row beneath. */
+.fl-what {
+  color: var(--ink-dim);
+  display: flex;
+  align-items: baseline;
+  white-space: nowrap;
+}
+/* Realised PnL rides with the phrase rather than taking a column of its own: only closes carry
+   one, and a track that is empty on most rows is a gap down the middle of the feed. */
+.fl-pnl {
+  margin-left: 7px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: var(--t-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.fl-pnl.fl-win { color: var(--buy-hi); background: color-mix(in srgb, var(--buy) 14%, transparent); }
+.fl-pnl.fl-loss { color: var(--sell-hi); background: color-mix(in srgb, var(--sell) 14%, transparent); }
+/* A close is a decision, not an accident - it does not get the alarm tint a big liquidation wears. */
+.fl-row.close { background: none; }
+.fl-row.close .fl-what { color: var(--ink-dim); }
 .fl-row.up .fl-what { color: var(--buy-hi); }
 .fl-row.down .fl-what { color: var(--sell-hi); }
 
@@ -891,7 +913,10 @@ body.view-page .bar { display: none; }
      time took the flexible track meant for the price, and the last track sat empty. The narrow
      layout names exactly the columns it actually has - seven now, with the wallet. */
   .fl-row {
-    grid-template-columns: 8px 72px minmax(0, auto) 74px minmax(56px, 1fr) 78px 40px;
+    /* The price needs room for its longest real value - 0.00439971 and 77,270.7399 both occur -
+       so it gets a floor of 76px and the wallet gives way instead; an address is already elided,
+       and losing two characters of it costs nothing a price cannot afford to lose. */
+    grid-template-columns: 8px 72px minmax(0, auto) 74px minmax(76px, 1fr) 64px 40px;
     gap: 6px;
     padding: 6px 10px;
   }
@@ -899,5 +924,7 @@ body.view-page .bar { display: none; }
   /* The phrase is the only elastic thing in the row, so it is the one that gives - a grid item
      will not shrink below its content without this. */
   .fl-what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fl-who { min-width: 0; }
+  .fl-price { min-width: 0; }
   .fl-panel { width: min(320px, calc(100vw - 24px)); }
 }

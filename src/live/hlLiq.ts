@@ -35,6 +35,10 @@ const INFO_URL = 'https://api.hyperliquid.xyz/info';
    often split, so this sits well below the feed's own display floor - the cost of looking is one
    cached request, the cost of not looking is a missed cascade. */
 const PROBE_USD = Number(process.env.HL_LIQ_PROBE_USD ?? 15_000);
+/* A voluntary close has to be BIG to be interesting - a liquidation at fifty thousand is news
+   because it was forced, while a fifty-thousand-dollar exit is a Tuesday. The reference publishes
+   these in the millions, so that is where this sits. */
+const CLOSE_USD = Number(process.env.HL_CLOSE_USD ?? 1_000_000);
 /* An address is asked about at most this often. A cascade hits the same wallet repeatedly and
    there is no sense asking twice for fills we already hold. */
 const ADDR_TTL_MS = 20_000;
@@ -56,6 +60,13 @@ export interface HlLiquidation {
   /** the wallet that took it - the whole point of sourcing this from Hyperliquid */
   address: string;
   method: string;
+  /* A forced exit and a chosen one are different events and the feed says which. The reference
+     channel prints both - "Liquidated Long" and "trader closed $9.32M long, realizing +$2.03M" -
+     and they come off the same fills, so reading only one of them left half the story inside a
+     response we had already paid for. */
+  kind?: 'liq' | 'close';
+  /** realised PnL, on a close */
+  pnl?: number;
 }
 
 type Listener = (batch: HlLiquidation[]) => void;
@@ -136,17 +147,26 @@ function collect(f: HlLiquidation): void {
     held.liq.size += f.size;
     held.notional += f.usd;
     held.liq.usd = held.notional;
+    if (f.kind === 'close') held.liq.pnl = (held.liq.pnl ?? 0) + (f.pnl ?? 0);
     /* volume-weighted: the price the whole position came off at, not the last shred of it */
     held.liq.price = held.liq.size > 0 ? held.notional / held.liq.size : f.price;
     held.liq.ts = Math.max(held.liq.ts, f.ts);
-    held.timer = setTimeout(() => { bursts.delete(key); push(held.liq); }, BURST_MS);
+    held.timer = setTimeout(() => { bursts.delete(key); release(held.liq); }, BURST_MS);
     held.timer.unref?.();
     return;
   }
   const liq: HlLiquidation = { ...f };
-  const timer = setTimeout(() => { bursts.delete(key); push(liq); }, BURST_MS);
+  const timer = setTimeout(() => { bursts.delete(key); release(liq); }, BURST_MS);
   timer.unref?.();
   bursts.set(key, { liq, notional: f.usd, timer });
+}
+
+/* The floor applies to the WHOLE event, not to its pieces. A close is worked through the book the
+   same way a liquidation is, so judging each fill would drop a five-million-dollar exit for having
+   arrived in forty parts. */
+function release(liq: HlLiquidation): void {
+  if (liq.kind === 'close' && liq.usd < CLOSE_USD) return;
+  push(liq);
 }
 
 function push(liq: HlLiquidation): void {
@@ -231,7 +251,32 @@ async function lookup(address: string): Promise<void> {
     const fills = await res.json() as Array<Record<string, any>>;
     if (!Array.isArray(fills)) return;
     for (const f of fills) {
-      if (!f?.liquidation) continue;
+      if (!f?.liquidation) {
+        /* A voluntary close, out of the same response. `dir` names it, `closedPnl` prices it. */
+        const dir = String(f?.dir ?? '');
+        if (!/^Close /i.test(dir)) continue;
+        const ts2 = Number(f.time);
+        if (!Number.isFinite(ts2) || ts2 < startedAt) continue;
+        const tid2 = String(f.tid ?? `${f.hash}:${f.oid}`);
+        if (seenFills.has(tid2)) continue;
+        seenFills.add(tid2);
+        const px2 = Number(f.px);
+        const sz2 = Math.abs(Number(f.sz));
+        if (!Number.isFinite(px2) || !Number.isFinite(sz2) || sz2 <= 0) continue;
+        collect({
+          ts: ts2,
+          coin: String(f.coin),
+          price: px2,
+          size: sz2,
+          usd: px2 * sz2,
+          side: sideOf(dir, String(f.side ?? '')),
+          address: address.toLowerCase(),
+          method: 'close',
+          kind: 'close',
+          pnl: Number(f.closedPnl) || 0,
+        });
+        continue;
+      }
       const tid = String(f.tid ?? `${f.hash}:${f.oid}`);
       if (seenFills.has(tid)) continue;
       /* Only the fill's OWN victim. The same tid reaches us from the counterparty too, and
@@ -260,6 +305,7 @@ async function lookup(address: string): Promise<void> {
         side: sideOf(String(f.dir ?? ''), String(f.side ?? '')),
         address: victim,
         method: String(f.liquidation.method ?? 'market'),
+        kind: 'liq',
       });
     }
   } catch {

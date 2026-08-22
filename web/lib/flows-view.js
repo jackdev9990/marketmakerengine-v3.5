@@ -147,6 +147,16 @@ const loadMin = () => {
   } catch { return DEFAULT_MIN; }
 };
 
+const KINDS_KEY = 'orderflow.flows.kinds.v1';
+const KIND_LABEL = { liq: 'Liquidations', close: 'Large closes' };
+const loadKinds = () => {
+  try {
+    const raw = JSON.parse(localStorage.getItem(KINDS_KEY) || 'null');
+    const set = new Set(Array.isArray(raw) && raw.length ? raw : ['liq', 'close']);
+    return set.size ? set : new Set(['liq', 'close']);
+  } catch { return new Set(['liq', 'close']); }
+};
+
 const loadCoins = () => {
   try {
     const raw = JSON.parse(localStorage.getItem(COINS_KEY) || '[]');
@@ -220,7 +230,7 @@ export function renderFlows(host, handlers = {}) {
 
   state = {
     host, rows: [], seen: new Set(), scroller, stack, empty, src: null,
-    min: loadMin(), coins: loadCoins(), symbols: [], labels: new Map(), unseen: 0,
+    min: loadMin(), coins: loadCoins(), kinds: loadKinds(), symbols: [], labels: new Map(), unseen: 0,
     stuck: true, loading: false, exhausted: false, oldest: null, onDoc: null,
   };
 
@@ -230,6 +240,15 @@ export function renderFlows(host, handlers = {}) {
   const minSteps = el('div', 'fl-steps');
   minRow.appendChild(minSteps);
   panel.appendChild(minRow);
+
+  /* Two kinds of event share this feed and they answer different questions, so either can be
+     turned off. Hyperdash carries both; a reader watching for forced exits does not always want
+     nine-figure profit-taking in the same column. */
+  const kindRow = el('div', 'fl-prow');
+  kindRow.appendChild(el('div', 'fl-plabel', 'Events'));
+  const kindSteps = el('div', 'fl-steps');
+  kindRow.appendChild(kindSteps);
+  panel.appendChild(kindRow);
 
   const coinRow = el('div', 'fl-prow');
   const coinHead = el('div', 'fl-phead');
@@ -270,6 +289,25 @@ export function renderFlows(host, handlers = {}) {
         void fill();
       });
       minSteps.appendChild(b);
+    }
+  };
+
+  const paintKinds = () => {
+    kindSteps.textContent = '';
+    for (const k of ['liq', 'close']) {
+      const on = state.kinds.has(k);
+      const b = el('button', `fl-step${on ? ' on' : ''}`, KIND_LABEL[k]);
+      b.type = 'button';
+      b.addEventListener('click', () => {
+        if (on && state.kinds.size > 1) state.kinds.delete(k);
+        else state.kinds.add(k);
+        try { localStorage.setItem(KINDS_KEY, JSON.stringify([...state.kinds])); } catch { /* ok */ }
+        paintKinds();
+        paintFilterBtn();
+        repaint(true);
+        void fill();
+      });
+      kindSteps.appendChild(b);
     }
   };
 
@@ -314,6 +352,7 @@ export function renderFlows(host, handlers = {}) {
   document.addEventListener('pointerdown', state.onDoc, true);
 
   paintSteps();
+  paintKinds();
   paintCoins();
   paintFilterBtn();
 
@@ -329,10 +368,24 @@ export function renderFlows(host, handlers = {}) {
 
   const rowEl = (p) => {
     const t = tierOf(p.usd);
-    const row = el('div', `fl-row ${p.side === 'short' ? 'up' : 'down'}${t ? ` t${t}` : ''}`);
+    const isClose = p.kind === 'close';
+    /* A close is coloured by its RESULT, not by its side. A liquidation's colour says which side
+       was forced out; a voluntary exit's only interesting fact is whether it made money. */
+    const won = isClose && (p.pnl ?? 0) >= 0;
+    const tone = isClose ? (won ? 'up' : 'down') : (p.side === 'short' ? 'up' : 'down');
+    const row = el('div', `fl-row ${tone}${t ? ` t${t}` : ''}${isClose ? ' close' : ''}`);
     row.appendChild(el('span', 'fl-dot'));
     row.appendChild(el('span', 'fl-coin', nameOf(marketOf(p))));
-    row.appendChild(el('span', 'fl-what', `Liquidated ${p.side === 'short' ? 'Short' : 'Long'}`));
+    const what = el('span', 'fl-what', `${isClose ? 'Closed' : 'Liquidated'} ${p.side === 'short' ? 'Short' : 'Long'}`);
+    if (isClose && Number.isFinite(p.pnl)) {
+      /* `fl-win` / `fl-loss`, NOT `win` / `loss`. A bare `win` modifier lands on `.win` - the
+         floating-window class - which is `position: fixed; display: flex`, so the chip was laid
+         out as a WINDOW: a 260px box floating across the rows beneath it. A modifier that is not
+         namespaced is a modifier waiting to collide with a component. */
+      const pnl = el('span', `fl-pnl ${won ? 'fl-win' : 'fl-loss'}`, `${won ? '+' : '-'}${money(Math.abs(p.pnl))}`);
+      what.appendChild(pnl);
+    }
+    row.appendChild(what);
     row.appendChild(el('span', 'fl-size', money(p.usd)));
     row.appendChild(el('span', 'fl-at', 'at'));
     row.appendChild(el('span', 'fl-price', priceText(p.price)));
@@ -355,7 +408,9 @@ export function renderFlows(host, handlers = {}) {
     return row;
   };
 
-  const passes = (p) => p.usd >= state.min && (!state.coins.size || state.coins.has(marketOf(p)));
+  const passes = (p) => p.usd >= state.min
+    && (!state.coins.size || state.coins.has(marketOf(p)))
+    && state.kinds.has(p.kind === 'close' ? 'close' : 'liq');
 
   const nearBottom = () => {
     const gap = state.scroller.scrollHeight - state.scroller.scrollTop - state.scroller.clientHeight;

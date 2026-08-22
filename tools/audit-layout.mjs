@@ -58,6 +58,31 @@ const AUDIT = () => {
       }
     }
 
+    /* A CHILD THAT ESCAPES ITS PARENT.
+     *
+     * The overflow test below asks whether an element's own content fits inside itself. It cannot
+     * see the other shape: a child laid out so wrongly that it spills across its parent's
+     * neighbours. That is what a class collision looks like - the liquidation feed's PnL chip
+     * carried a bare `win` modifier, which landed on `.win`, the floating-window class, so an
+     * eight-character chip was laid out as `position: fixed` and painted a 260px box across the
+     * rows beneath it. Everything measured fine individually; only the relationship was wrong. */
+    const par = el.parentElement;
+    if (par && cs.position !== 'absolute' && cs.position !== 'sticky') {
+      const ps = getComputedStyle(par);
+      if (ps.overflow === 'visible' && ps.overflowX === 'visible' && ps.display !== 'block') {
+        const r = el.getBoundingClientRect();
+        const pr = par.getBoundingClientRect();
+        const spill = Math.round(Math.max(0, r.right - pr.right, pr.left - r.left));
+        if (spill > 8 && pr.width > 0 && r.width > 0) {
+          out.overflow.push({
+            cls: `${String(el.className).slice(0, 24)} escapes ${String(par.className).slice(0, 18)}`,
+            by: spill,
+            txt: (el.textContent || '').trim().slice(0, 16),
+          });
+        }
+      }
+    }
+
     const over = el.scrollWidth - el.clientWidth;
     if (over > 1 && cs.overflowX === 'visible' && el.clientWidth > 0 && !/^(HTML|BODY)$/.test(el.tagName)) {
       out.overflow.push({
