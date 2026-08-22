@@ -238,5 +238,50 @@ ops.length = 0;
 Tools.render(stub, { ...geom, bars: [], allBars: all });
 check('an empty range renders without throwing', ops.length > 0 && !!empty);
 
+/* ----------------------------------------------------- anchored VWAP dialog contract */
+
+/* Source changes the series: same anchor, different source function - the render must not
+   throw and must keep painting. Op-shape equality pins the band-less baseline. */
+reset();
+Tools.loadFor('test:AV1');
+Tools.selectTool('avwap');
+Tools.pointerDown(100, 300, geom, { shiftKey: false });
+Tools.pointerUp(100, 300, geom, { shiftKey: false });
+const avId = Tools.items()[0].id;
+ops.length = 0;
+Tools.render(stub, { ...geom, bars: all, allBars: all });
+const hlc3Ops = ops.length;
+Tools.patch(avId, { source: 'open' });
+ops.length = 0;
+Tools.render(stub, { ...geom, bars: all, allBars: all });
+check('aVWAP source is honoured without changing the op shape', ops.length === hlc3Ops,
+  hlc3Ops + ' then ' + ops.length);
+
+/* The Visibility gate: with minutes off, a 15m render paints NOTHING of the drawing, and the
+   hit-test refuses it too - invisible must also be ungrabbable. */
+Tools.patch(avId, { vis: { min: { on: false } } });
+ops.length = 0;
+Tools.render(stub, { ...geom, bars: all, allBars: all, barKind: 'Time', tfMs: 900000 });
+/* render() itself clips and resets state (~6 wrapper ops); the DRAWING contributes stroke and
+   lineTo ops, so their absence is what "paints nothing" means. */
+check('visibility off for minutes paints nothing on a 15m chart',
+  !ops.includes('stroke') && !ops.includes('lineTo') && !ops.includes('fillText'),
+  ops.join(','));
+check('an invisible drawing is not grabbable either',
+  Tools.hitTest(100, 300, { ...geom, bars: all, allBars: all, barKind: 'Time', tfMs: 900000 }) === null);
+ops.length = 0;
+Tools.render(stub, { ...geom, bars: all, allBars: all, barKind: 'Time', tfMs: 3600000 });
+check('the same drawing still paints on a 1h chart', ops.length > 0);
+
+/* Silent patch: a preview must not add an undo step. After one real edit and one silent one,
+   a single undo returns PAST the silent change to the state before the real edit. */
+Tools.patch(avId, { vis: null });
+Tools.patch(avId, { color: '#abcdef' });          // real edit (marks undo)
+Tools.patch(avId, { color: '#123456' }, { silent: true }); // preview (must not mark)
+Tools.onKey({ key: 'z', ctrlKey: true });
+const colNow = Tools.items()[0].color || null;
+check('a silent preview leaves no undo step', colNow !== '#abcdef' && colNow !== '#123456',
+  'color is ' + colNow);
+
 console.log(`\n${failed ? failed + ' FAILING' : 'all drawing-tool checks pass'}`);
 process.exitCode = failed ? 1 : 0;
