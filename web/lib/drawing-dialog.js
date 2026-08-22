@@ -10,6 +10,7 @@
 
 import { openWindow, closeWindow } from './window.js';
 import { makePick } from './menu.js';
+import { colorField } from './color-field.js';
 import * as Tools from './tools.js';
 
 /* How many decimals a price deserves here comes from the symbol's finest tick - the chart
@@ -196,18 +197,20 @@ function openAvwapDialog(id, onChange) {
           next[k].on = on;
           apply({ bands: next });
         }));
-        const sw = el('button', 'dd-swatch dd-bandsw');
-        sw.type = 'button';
-        sw.style.background = bands[k].color;
-        sw.title = 'Cycle colour';
-        sw.addEventListener('click', () => {
-          const next = bandsOf();
-          const i = SWATCHES.indexOf(next[k].color);
-          next[k].color = SWATCHES[(i + 1) % SWATCHES.length];
-          sw.style.background = next[k].color;
-          apply({ bands: next });
-        });
-        wrap.appendChild(sw);
+        wrap.appendChild(colorField(
+          bands[k].color,
+          (v) => {
+            const next = bandsOf();
+            next[k].color = v;
+            apply({ bands: next });
+          },
+          (v) => {
+            const next = bandsOf();
+            next[k].color = v;
+            Tools.patch(id, { bands: next }, { silent: true });
+            onChange();
+          },
+        ));
         page.appendChild(row((side === 'l' ? 'Lower' : 'Upper') + ' band #' + n, wrap));
       }
     }

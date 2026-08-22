@@ -797,10 +797,12 @@ export function propsOf(id) {
     points: d.points.map((pt) => ({ ...pt })),
   };
 }
-export function patch(id, changes) {
+export function patch(id, changes, opts = {}) {
   const d = find(id);
   if (!d) return false;
-  mark();
+  /* silent: a live PREVIEW (colour picker drags). No undo mark - Ctrl+Z must not walk back
+     through shades - and no persist churn; the Apply that follows does both. */
+  if (!opts.silent) mark();
   for (const [k, val] of Object.entries(changes)) {
     if (val === undefined) continue;
     if (k === 'points' && Array.isArray(val)) {
@@ -808,7 +810,7 @@ export function patch(id, changes) {
     } else if (val === null || val === '') delete d[k];
     else d[k] = val;
   }
-  persist();
+  if (!opts.silent) persist();
   return true;
 }
 export const typeOf = (id) => find(id)?.type ?? null;
@@ -1621,7 +1623,12 @@ function paintOne(ctx, d, g, selected, hovered) {
         const last = series[series.length - 1];
         ctx.font = `10px ${PALETTE.mono}`;
         ctx.fillStyle = d.color || PALETTE.vwap;
-        ctx.fillText(`aVWAP ${last.price.toFixed(1)}`, g.xOfTime(last.t) + 4, g.yOf(last.price) - 3);
+        const text = `aVWAP ${last.price.toFixed(1)}`;
+        /* Clamped inside the plot: a line that reaches the live edge used to push its own
+           name under the price axis. */
+        const lx = Math.min(g.xOfTime(last.t) + 4,
+          (g.plotW || ctx.canvas.clientWidth) - ctx.measureText(text).width - 4);
+        ctx.fillText(text, lx, g.yOf(last.price) - 3);
       }
       break;
     }

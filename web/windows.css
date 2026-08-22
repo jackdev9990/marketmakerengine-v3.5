@@ -1739,5 +1739,4 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 
 /* Anchored-VWAP dialog rows: checkbox + fields sit together on the value side. */
 .dd-bandrow { display: inline-flex; align-items: center; gap: 8px; }
-.dd-bandsw { border-radius: 3px; }
 .dd-visnum { width: 52px; text-align: right; }
