@@ -973,23 +973,50 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
       ctx.globalAlpha = 1;
     }
 
-    /* The row's NAME, in the interface face - these are words, and the cells beside them are the
-       numbers. Same split as the pane headers. */
-    /* The row NAME, in a legend column that reads as one - its own ground for the full height of
-       the strip and a rule against the data, rather than a word floating in the gutter. Same
-       split as a spreadsheet's header column, and the reason the reference tool's strip scans as
-       a table at a glance. */
+  });
+
+  /* The row names as ONE BOX, the reference's own strip legend: every name stacked inside a
+     single quiet panel with an X at its head, not a chip floating beside each row. "Ours looks
+     like labels for each thing - this one is clean." */
+  {
     ctx.font = `${CELL_FONT}px ${PALETTE.ui}`;
-    ctx.textAlign = cfg.legendLeft ? 'right' : 'left';
-    const lx = cfg.legendLeft ? -6 : gutterXOf(geom, plotW);
+    ctx.textAlign = 'left';
+    const names = rows;
+    let wMax = 0;
+    for (const n of names) wMax = Math.max(wMax, textW(ctx, n));
+    const XW = 13; // the close glyph's seat on the first line
+    const boxW = Math.ceil(wMax) + 14 + XW;
+    const bx = cfg.legendLeft ? 2 : gutterXOf(geom, plotW) - 4;
+    const by = Math.round(pane.y) + 1;
+    const bh = Math.round(pane.h) - 2;
     if (cfg.showTitleBackground) {
-      const tw = ctx.measureText(name).width + 10;
       ctx.fillStyle = PALETTE.panel2;
-      ctx.fillRect(cfg.legendLeft ? lx - tw : lx - 4, Math.round(y) + 1, tw, Math.round(rowH) - 2);
+      ctx.strokeStyle = PALETTE.line;
+      ctx.lineWidth = 1;
+      ctx.fillRect(bx + 0.5, by + 0.5, boxW, bh);
+      ctx.strokeRect(bx + 0.5, by + 0.5, boxW, bh);
+    }
+    // the X, first-line left, exactly where the reference seats it
+    const xx = bx + 7;
+    const xy = pane.y + rowH / 2;
+    ctx.strokeStyle = PALETTE.inkFaint;
+    ctx.lineWidth = 1.3;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(xx - 3, xy - 3);
+    ctx.lineTo(xx + 3, xy + 3);
+    ctx.moveTo(xx + 3, xy - 3);
+    ctx.lineTo(xx - 3, xy + 3);
+    ctx.stroke();
+    ctx.lineCap = 'butt';
+    if (geom && typeof geom.paneHit === 'function') {
+      geom.paneHit({ type: 'close', id: 'fpbs', x: bx, y: pane.y + 2, w: XW + 6, h: Math.min(18, rowH) });
     }
     ctx.fillStyle = PALETTE.inkDim;
-    ctx.fillText(name, lx, y + rowH / 2 + 3);
-  });
+    names.forEach((n, ri) => {
+      ctx.fillText(n, bx + 7 + (ri === 0 ? XW : 0), pane.y + ri * rowH + rowH / 2 + 3);
+    });
+  }
 
   /* Canvas text state is GLOBAL. This left textAlign on 'right' whenever the legend is on the
      left, and the next thing to draw without setting its own - the UTC day label - inherited it

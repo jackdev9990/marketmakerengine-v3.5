@@ -82,6 +82,13 @@
     title="Chart View Timezone. Note: this option is for the visual time axis only, it does not affect candle start or session calculations."></button>
   <button class="sb" id="sbTz" type="button"
     title="UTC clock. Click to change the chart view timezone.">UTC</button>
+  <!-- Feedback and the build stamp sit LEFT of the spacer: the bottom-right corner belongs to
+       the chart's navigation cluster now, and nothing else stands under it. -->
+  <button class="sb-btn" id="sbFeedback" type="button" title="Report a bug or ask for something">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+    Send feedback
+  </button>
+  <span class="sb dim build" id="sbBuild" hidden></span>
   <span class="spacer"></span>
   <!-- Frame rate, bar count and feed latency. Hidden unless asked for.
        A status bar reading "FPS 2" is the first thing a visitor sees and it reads as broken, not
@@ -91,13 +98,6 @@
   <span class="sb dim diag" id="statBars">BARS <b>--</b></span>
   <span class="sb dim diag" id="statLat">LAT <b>--</b></span>
   <span class="sb dim" id="sbSource"></span>
-  <!-- The build stamp, the reference exchanges' own grammar: the short id in the corner, the
-       deploy time on hover. It doubles as the human face of the update beacon. -->
-  <span class="sb dim build" id="sbBuild" hidden></span>
-  <button class="sb-btn" id="sbFeedback" type="button" title="Report a bug or ask for something">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-    Send feedback
-  </button>
 </footer>
 
 <script type="module" src="/shell.js"></script>

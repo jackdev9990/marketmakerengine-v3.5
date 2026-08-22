@@ -1629,37 +1629,46 @@ body.panel { position: relative; }
    "those should be at the bottom right corner like it was before." It leaves the strip's flow
    and pins to the panel's own corner, over the axis gutter's foot where every charting tool
    keeps these. */
+/* Bare glyphs in the corner - no plate under the strip and none under each icon. "The
+   background, it's like a rectangle that the tool set sits on... just remove that, add the
+   icons white." Tucked to the very corner and a notch smaller, so it stops standing on the
+   axis numbers. */
 .tabstrip-nav {
   position: absolute;
-  right: 4px;
-  bottom: 4px;
+  right: 64px; /* clear of the axis corner's UTC stamp */
+  bottom: 1px;
   z-index: 30;
   display: inline-flex;
   align-items: center;
-  gap: 1px;
-  padding: 2px 4px;
-  border-radius: var(--r);
-  background: var(--bg);
+  gap: 0;
+  padding: 0;
 }
 .navbtn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 22px;
+  width: 21px;
+  height: 18px;
   border: 0;
-  border-radius: var(--r);
   background: transparent;
-  color: var(--ink-faint);
+  color: var(--ink-dim);
   cursor: pointer;
-  transition: background 110ms linear, color 110ms linear;
+  transition: color 110ms linear;
+  position: relative;
 }
 .navbtn:hover { color: var(--ink); }
-/* A latched control - auto-scale, lock-to-last - reads as held down, like every other toggle. */
-.navbtn.on {
-  color: var(--ink);
-  background: linear-gradient(180deg, var(--btn-on-top), var(--btn-on-bot));
-  box-shadow: inset 0 1px 0 var(--btn-hi);
+/* A latched control - auto-scale, lock-to-last - shows as ink with a hairline underneath;
+   no plate, per the owner's corner spec. */
+.navbtn.on { color: var(--ink); }
+.navbtn.on::after {
+  content: '';
+  position: absolute;
+  left: 5px;
+  right: 5px;
+  bottom: 1px;
+  height: 1.5px;
+  background: currentColor;
+  border-radius: 1px;
 }
 .navbtn:active { transform: translateY(1px); }
 
