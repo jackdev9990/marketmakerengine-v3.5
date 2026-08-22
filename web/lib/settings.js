@@ -567,7 +567,7 @@ export function defaults() {
         showAxisLabel: bool('Show VWAP price label', true,
           'A tag on the price axis carrying the current VWAP, in the same grammar as the last '
           + 'price tag - a level you trade against should be readable without hovering it.'),
-        extendRight: bool('Extend VWAP to the right edge', true,
+        extendRight: bool('Extend to price', true,
           'A dashed ray from the newest bar to the edge, so the level stays visible in the space '
           + 'ahead of price.'),
         lineWidth: num('Line width', 2, 1, 10, 1),
@@ -579,6 +579,47 @@ export function defaults() {
         stDev3: bool('StDev 3', false),
         stDev3Mult: num('StDev 3 multiplier', 3, 0.1, 10, 0.1),
         fillBands: bool('Fill bands', true),
+
+        /* ---- the reference's own VWAP window, page by page ----
+         *
+         * Transcribed from its five pages rather than invented. Every field below is READ by
+         * drawVwap - a settings window copied control for control from somewhere else is only
+         * worth having if the controls do the thing their labels claim, and a faithful row of
+         * dead switches is a worse copy than an honest short one. */
+        showLine: bool('Show VWAP line', true,
+          'Off leaves the deviation bands and the price label without the line itself, which is '
+          + 'how some people read a VWAP envelope.'),
+        color: color('VWAP line colour', '#e8b14d'),
+        customDash: bool('VWAP custom dash', false,
+          'Sets the dash from a NUMBER rather than a named pattern - the reference offers both, '
+          + 'and the number is the one you reach for when you want a specific gap.'),
+        customDashGap: num('Custom dash spacing', 2, 1, 40, 1),
+        nakedWidth: num('Naked VWAP line width', 1, 1, 6, 1),
+        labelFontSize: num('Font size labels', 13, 8, 24, 1),
+
+        stDev1Fill: bool('Fill StDev 1', true),
+        stDev2Fill: bool('Fill StDev 2', true),
+        stDev3Fill: bool('Fill StDev 3', true),
+        stDevUpColor: color('StDev colour up', '#2fd39b'),
+        stDevDownColor: color('StDev colour down', '#f2635c'),
+        stDevWidth: num('StDev line width', 1, 1, 6, 1),
+        stDevDashCustom: bool('StDev custom dash', false),
+        stDevDashGap: num('StDev dash spacing', 0, 0, 40, 1),
+
+        vwap2DashCustom: bool('VWAP 2 custom dash', false),
+        vwap3DashCustom: bool('VWAP 3 custom dash', false),
+
+        /* VWAP SPLIT BY TRADE SIZE cannot be computed from what we store.
+         *
+         * The reference's TSize page draws seven VWAPs, one per trade-size band. That needs the
+         * NOTIONAL OF EVERY INDIVIDUAL TRADE at bar resolution, and the stored grid is already
+         * aggregated - a cell carries bid and ask volume at a price, not the trades that made it.
+         * Shown, disabled, with the reason on it, rather than seven colour pickers that would
+         * change nothing. */
+        tsizeSplit: blocked('VWAP split by trade size', false,
+          'Needs the notional of every individual trade at bar resolution. The stored grid is '
+          + 'aggregated - a cell holds bid and ask volume at a price, not the trades behind it - '
+          + 'so the seven size bands cannot be separated after the fact.'),
         dash: pick('VWAP dash', 'Solid', ['Solid', 'Dashed', 'Dotted', 'ShortDash2', 'Long dash', 'Dash dot', 'Fine dot', 'Wide gap'],
           'The line pattern. The first four are the shipped set; the rest are longer dashes, a '
           + 'dot-and-dash, a fine dot that reads as truly dotted rather than dashed, and a wide '

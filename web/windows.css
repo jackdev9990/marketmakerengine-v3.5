@@ -349,6 +349,10 @@
 .set-page .fld-disabled .fld-help { color: #5b6472; }
 
 .fld-multi { display: flex; gap: 6px; align-items: center; }
+/* A CHECKBOX DOES NOT SHRINK. In a mixed row - a switch beside the number it enables - the number
+   input takes the flexible width and squeezed the switch down to a sliver you could see but not
+   read as a checkbox. Its size is fixed by what it IS, not by what is left over. */
+.fld-multi > .cf { flex: 0 0 auto; }
 
 /* colour swatch: a native input styled down to a chip, because the OS picker is better than
    anything worth hand-rolling */

@@ -35,6 +35,64 @@ const el = (tag, cls, text) => {
  * / Delta Divergence / ... down the left edge), reusing the main settings window's nav classes
  * so the two dialogs cannot drift apart visually. Nothing else to declare. */
 export const INDICATORS = {
+  /* THE VWAP WINDOW, page for page.
+   *
+   * Transcribed from the reference's own five pages so a reader moving across finds each control
+   * where their hands expect it. Without a curated spec this group fell through to the synthesised
+   * flat list - every field in one column, in declaration order - which is the same settings with
+   * none of the shape.
+   *
+   * The TSize page is present and says why it is empty rather than being dropped: a window that
+   * silently has four pages where the reference has five reads as an older version of it, and the
+   * honest answer ("the stored grid is aggregated, the size bands cannot be separated after the
+   * fact") is more useful than a page that is not there. */
+  vwap: {
+    title: 'VWAP',
+    tabs: [
+      { id: 'vwap', label: 'VWAP', rows: [
+        'vwap.show',
+        'vwap.anchor',
+        { row: ['vwap.showLine', 'vwap.color'], label: 'Show VWAP line' },
+        'vwap.lineWidth',
+        { row: ['vwap.dash', 'vwap.lineCap'], label: 'Dash, line ends' },
+        { row: ['vwap.customDash', 'vwap.customDashGap'], label: 'Custom dash' },
+        { row: ['vwap.showNaked', 'vwap.extendRight'], label: 'Naked VWAP, extend to price' },
+        'vwap.nakedWidth',
+        'vwap.showAxisLabel',
+        'vwap.labelFontSize',
+      ] },
+      { id: 'stdev', label: 'StDev', rows: [
+        { row: ['vwap.stDev1', 'vwap.stDev1Fill'], label: 'StDev 1, fill' },
+        { row: ['vwap.stDev2', 'vwap.stDev2Fill'], label: 'StDev 2, fill' },
+        { row: ['vwap.stDev3', 'vwap.stDev3Fill'], label: 'StDev 3, fill' },
+        { row: ['vwap.stDevUpColor', 'vwap.stDevDownColor'], label: 'Band colour up, down' },
+        'vwap.fillBands',
+        'vwap.bandOpacity',
+        'vwap.stDevWidth',
+        { row: ['vwap.stDevDashCustom', 'vwap.stDevDashGap'], label: 'Band dash' },
+        'vwap.stDev1Mult',
+        'vwap.stDev2Mult',
+        'vwap.stDev3Mult',
+      ] },
+      { id: 'tsize', label: 'TSize VWAP', rows: [
+        { head: 'VWAP split by trade size' },
+        'vwap.tsizeSplit',
+        { note: 'The reference draws seven VWAPs, one per trade-size band. That needs the notional of every individual trade at bar resolution; the stored grid is aggregated, so a cell holds bid and ask volume at a price rather than the trades behind it.' },
+      ] },
+      { id: 'vwap2', label: 'VWAP 2', rows: [
+        { row: ['vwap.vwap2Show', 'vwap.vwap2Color'], label: 'Show VWAP 2' },
+        'vwap.vwap2Mode',
+        'vwap.vwap2Width',
+        { row: ['vwap.vwap2Dash', 'vwap.vwap2DashCustom'], label: 'Dash, custom spacing' },
+      ] },
+      { id: 'vwap3', label: 'VWAP 3', rows: [
+        { row: ['vwap.vwap3Show', 'vwap.vwap3Color'], label: 'Show VWAP 3' },
+        'vwap.vwap3Mode',
+        'vwap.vwap3Width',
+        { row: ['vwap.vwap3Dash', 'vwap.vwap3DashCustom'], label: 'Dash, custom spacing' },
+      ] },
+    ],
+  },
   liqmap: {
     title: 'Liquidation Map',
     tabs: [

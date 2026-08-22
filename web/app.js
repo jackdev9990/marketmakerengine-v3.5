@@ -195,6 +195,15 @@ function tabToState() {
     S.freshTab = true;
     S.bars = [];
     S.oi = [];
+    /* A view can have an INSTRUMENT without being a chart - the order book is one - so a fresh
+       tab that already chose one adopts it here. Without this the tab remembered which market
+       it was for and the view opened on whatever the last chart happened to be looking at:
+       the right title over the wrong book. */
+    if (t.symbol && t.venue) {
+      S.venue = t.venue;
+      S.symbol = t.symbol;
+      S.market = t.market;
+    }
     openNewTabPage();
     return;
   }
@@ -3135,7 +3144,7 @@ function draw() {
             ctx.restore();
           }
           if (cfg('vwap.showAxisLabel')) {
-            axisTag(ctx, plotW, vy, full(lastVwap, S.priceDp ?? 1), PALETTE.panel2, '#ffffff', vwapCol);
+            axisTag(ctx, plotW, vy, full(lastVwap, S.priceDp ?? 1), PALETTE.panel2, '#ffffff', vwapCol, cfg('vwap.labelFontSize'));
           }
         }
       }
@@ -3168,6 +3177,10 @@ function draw() {
         dash: cfg(v.dash),
         /* One choice for all three lines: the cap is a look, not a per-line fact. */
         lineCap: cfg('vwap.lineCap'),
+        /* Each extra line owns whether it takes the numeric spacing; the spacing itself is shared,
+           because two different custom gaps on one chart is a preference nobody has. */
+        customDash: cfg(v.n === 2 ? 'vwap.vwap2DashCustom' : 'vwap.vwap3DashCustom'),
+        customDashGap: cfg('vwap.customDashGap'),
         fillBands: false, showNaked: false,
       });
     } catch { /* optional */ }
@@ -4025,8 +4038,11 @@ function drawBarTimer(plotW, L, lastY) {
  *
  * Sized from the font rather than a fixed 16px, so raising the axis font size grows the tag with
  * it instead of clipping the digits. */
-function axisTag(ctx, plotW, y, text, bg, fg, border) {
-  const size = cfg('grid.priceAxisFontSize') || 10;
+function axisTag(ctx, plotW, y, text, bg, fg, border, sizeOverride) {
+  /* The axis font is the default; a caller that owns its own label size may say so. The VWAP does
+     - the reference gives its window a "Font size labels" control, and a level you size positions
+     off is exactly the one someone wants bigger than the axis furniture around it. */
+  const size = Number(sizeOverride) > 0 ? Number(sizeOverride) : (cfg('grid.priceAxisFontSize') || 10);
   const h = Math.max(15, Math.round(size * 1.6));
   const w = axisWidth() - 3;
   const top = Math.round(y - h / 2);
@@ -6190,7 +6206,12 @@ function openNewTabPage() {
          reload, not on the tile page that once led there. Back hands the tab back to the tiles
          in the saved state too. */
       if (name === 'Liq Map') t.view = 'liqmap';
-      else if (name === 'Flows') t.view = 'flows';
+      else if (name === 'Flows' || name === 'Liquidations') t.view = 'flows';
+      /* A view tab that reopens on the chooser is a tab that lost the thing it was for, so the
+         book remembers it is a book. The INSTRUMENT is already on the tab - the picker below
+         writes it without clearing `fresh` - so a reload has everything it needs. */
+      else if (name === 'Order book') t.view = 'book';
+      else if (name === 'Watchlist') t.view = 'watchlist';
       /* The tracker remembers WHICH wallet: a tab that says Wallet and reopens on a chooser is a
          tab that lost the thing it was for. */
       else if (name === 'Wallet') t.view = pendingWalletView || t.view;
@@ -6199,6 +6220,69 @@ function openNewTabPage() {
       paintTabs();
     },
     onClose: () => { hideNewTab(); chromeApi.action('closeTab'); },
+
+    /* THE LADDER'S OWN CONTRACT, handed to whichever surface wants one. Identical to what the
+       docked column and the floating window are given, because it is the same ladder. */
+    bookApi: () => ({
+      symbol: () => S.symbol,
+      venue: () => S.venue,
+      tick: () => exchangeTick(),
+      get: (path) => cfg(path),
+      set: (path, value) => { setV(S.settings, path, value); saveSettings(S.settings); },
+      time: (ts) => `${TF.hhmm(tz(), ts)}:${String(Math.floor(ts / 1000) % 60).padStart(2, '0')}`,
+    }),
+
+    /* Pick an instrument FOR A VIEW rather than for a chart. The chart's own landing clears the
+       tab's fresh flag and calls loadBars, which is exactly right for a chart and exactly wrong
+       for a book: the tab would stop being a view mid-pick and a day of bars would be fetched to
+       be thrown away. This writes the instrument and leaves the tab a view. */
+    onInstrumentForView: async (view, hooks) => {
+      if (!S.pairs.length) await loadCatalogue();
+      openInstrumentPicker(S.pairs, null, {
+        onCancel: hooks && hooks.onCancel,
+        onPick(row) {
+          const t = activeTab();
+          t.venue = row.venue;
+          t.symbol = row.symbol;
+          t.market = row.market;
+          t.view = view;
+          saveTabs(TABS, PANEL);
+          S.venue = row.venue;
+          S.symbol = row.symbol;
+          S.market = row.market;
+          paintTabs();
+          if (hooks && hooks.onPicked) hooks.onPicked(row);
+        },
+        onFetch: instrumentFetch,
+      });
+    },
+
+    /* The watchlist adds rows through the same picker and opens them through the same door the
+       liquidation feed uses - one instrument-choosing surface in the app, not three. */
+    onPickInstrument: async (cb) => {
+      if (!S.pairs.length) await loadCatalogue();
+      openInstrumentPicker(S.pairs, null, { onPick: (row) => cb(row), onFetch: instrumentFetch });
+    },
+    onOpenInstrument: (row) => {
+      const t = activeTab();
+      delete t.fresh;
+      delete t.view;
+      t.venue = row.venue;
+      t.symbol = row.symbol;
+      t.market = row.market;
+      t.name = '';
+      saveTabs(TABS, PANEL);
+      hideNewTab();
+      S.freshTab = false;
+      tabToState();
+      S.autofit = true;
+      const m = row.symbol.match(/^[A-Z0-9]+?(?=USD|_PERP|-)/);
+      setV(S.settings, 'chart.tickSize', defaultTickFor(m ? m[0] : row.symbol.slice(0, 3)));
+      commitView();
+      paintTabs();
+      loadBars();
+    },
+
     onInstrument: async (hooks) => {
       if (!S.pairs.length) await loadCatalogue();
       openInstrumentPicker(S.pairs, null, {
@@ -6968,6 +7052,16 @@ if (PANEL) {
   if (QS.get('venue')) t.venue = QS.get('venue');
   if (QS.get('tf')) t.timeframe = QS.get('tf');
   if (QS.get('tick')) t.tick = Number(QS.get('tick')) || t.tick;
+  /* A cell that IS a view: this frame boots as a fresh tab already on it, and the view page
+     takes the stage the moment the tab is read. */
+  if (QS.get('view')) {
+    const view = QS.get('view');
+    t.fresh = true;
+    t.view = view;
+    t.name = view.startsWith('wallet:') ? 'Wallet' : view === 'liqmap' ? 'Liq Map' : view === 'flows' ? 'Flows' : 'New Tab';
+    delete t.symbol;
+    saveTabs(TABS, PANEL);
+  }
 }
 
 tabToState();

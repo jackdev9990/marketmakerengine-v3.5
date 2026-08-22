@@ -1135,7 +1135,12 @@ export function drawVwap(ctx, series, bars, geom, cfg) {
     'Fine dot': [1, 4],
     'Wide gap': [6, 10],
   };
-  const dash = DASHES[cfg.dash] ?? [];
+  /* A NUMBER beats a name. The reference offers both a named pattern and a numeric spacing, and
+     when the numeric one is switched on it is the one you meant - it exists precisely for the gap
+     the named list does not have. */
+  const dash = cfg.customDash && cfg.customDashGap > 0
+    ? [cfg.customDashGap, cfg.customDashGap]
+    : (DASHES[cfg.dash] ?? []);
   /* ROUND CAPS. "Round lines and dashes" - with a round cap a dot pattern draws as circles rather
      than as tiny rectangles, and a dashed line loses its cut ends. It applies to the line and its
      bands alike, so one choice describes the whole indicator. */
@@ -1176,10 +1181,45 @@ export function drawVwap(ctx, series, bars, geom, cfg) {
     ctx.globalAlpha = 1;
   };
 
+  /* Each band's fill is its own switch. "Fill bands" stays as the master, so turning it off still
+     hides all three, but a reader who wants the first band shaded and the outer two as lines only
+     could not say so before. */
   if (cfg.fillBands) {
-    if (cfg.stDev3) band('upper3', 'lower3', 0.05);
-    if (cfg.stDev2) band('upper2', 'lower2', 0.06);
-    if (cfg.stDev1) band('upper1', 'lower1', 0.08);
+    if (cfg.stDev3 && cfg.stDev3Fill !== false) band('upper3', 'lower3', 0.05);
+    if (cfg.stDev2 && cfg.stDev2Fill !== false) band('upper2', 'lower2', 0.06);
+    if (cfg.stDev1 && cfg.stDev1Fill !== false) band('upper1', 'lower1', 0.08);
+  }
+
+  /* THE BAND EDGES, in their own colours and weight.
+   *
+   * The bands were fill only, so "StDev colour up/down" and "StDev line width" had nowhere to
+   * land. An edge is also the thing you actually trade against - the fill says where the envelope
+   * is, the line says exactly where its boundary sits. Up and down carry different colours because
+   * the two sides answer different questions. */
+  const edge = (key, up) => {
+    ctx.strokeStyle = (up ? cfg.stDevUpColor : cfg.stDevDownColor) || colour;
+    ctx.lineWidth = Math.max(1, Number(cfg.stDevWidth) || 1);
+    const gap = cfg.stDevDashCustom && cfg.stDevDashGap > 0 ? [cfg.stDevDashGap, cfg.stDevDashGap] : null;
+    if (gap) ctx.setLineDash(gap);
+    ctx.beginPath();
+    let on = false;
+    for (let i = 0; i < bars.length; i++) {
+      const sv = series[i];
+      if (!sv || !Number.isFinite(sv[key])) { on = false; continue; }
+      const x = barX(i);
+      const y = yOf(sv[key]);
+      if (!on || sv.reset) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      on = true;
+    }
+    ctx.stroke();
+    if (gap) ctx.setLineDash([]);
+  };
+  if (cfg.stDevUpColor || cfg.stDevDownColor) {
+    ctx.globalAlpha = 0.75;
+    if (cfg.stDev3) { edge('upper3', true); edge('lower3', false); }
+    if (cfg.stDev2) { edge('upper2', true); edge('lower2', false); }
+    if (cfg.stDev1) { edge('upper1', true); edge('lower1', false); }
+    ctx.globalAlpha = 1;
   }
 
   /* NAKED VWAP: the levels price never came back to.
@@ -1253,7 +1293,7 @@ export function drawVwap(ctx, series, bars, geom, cfg) {
     ctx.strokeStyle = colour;
     ctx.globalAlpha = 0.35;
     ctx.setLineDash([1, 3]);
-    ctx.lineWidth = 1;
+    ctx.lineWidth = Math.max(1, Number(cfg.nakedWidth) || 1);
     ctx.beginPath();
     for (const lv of kept) {
       /* Off-screen levels cost a moveTo/lineTo each and paint nothing. The geometry does not carry
@@ -1275,6 +1315,9 @@ export function drawVwap(ctx, series, bars, geom, cfg) {
   ctx.lineCap = cap;
   ctx.lineJoin = cap === 'round' ? 'round' : 'miter';
   if (dash.length) ctx.setLineDash(dash);
+  /* showLine is undefined for the second and third VWAPs, which have no such switch - absent
+     means draw, so only an explicit false hides it. */
+  const drawLine = cfg.showLine !== false;
   ctx.beginPath();
   const step = bars.length > 1 ? bars[1].timeStart - bars[0].timeStart : 0;
   let pen = false;
@@ -1293,7 +1336,10 @@ export function drawVwap(ctx, series, bars, geom, cfg) {
     else ctx.lineTo(x, y);
     pen = true;
   }
-  ctx.stroke();
+  /* The path is built either way and stroked only if the line is wanted - building it costs
+     nothing and keeps one code path, where an early return would have skipped the dash and cap
+     teardown below and leaked both onto whatever drew next. */
+  if (drawLine) ctx.stroke();
   if (dash.length) ctx.setLineDash([]);
   ctx.lineCap = 'butt';
   ctx.lineJoin = 'miter';
