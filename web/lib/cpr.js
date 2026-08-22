@@ -202,6 +202,11 @@ export function buildCprConfig(cfg, font) {
     domRotateGradient: cfg('cprSettings.domRotateGradient'),
     domTipGradient: cfg('cprSettings.domTipGradient'),
     domRangeTicks: cfg('cprSettings.domRangeTicks'),
+    /* Never forwarded until now, so `cfg.domOwnScale` was undefined at the one place that reads
+       it - and `undefined !== false` meant the column has been on its own scale since the option
+       existed, whatever the setting said. Changing the default and migrating installs both did
+       nothing without this line. */
+    domOwnScale: cfg('cprSettings.domOwnScale'),
     tickSync: cfg('cprSettings.tickSync'),
     tickMultiplier: cfg('cprSettings.tickMultiplier'),
     removeClusterMargin: cfg('cprSettings.removeClusterMargin'),

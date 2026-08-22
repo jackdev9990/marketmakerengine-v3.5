@@ -133,6 +133,37 @@ function readKeys(file, fnName, param) {
   return keys;
 }
 
+/* BUILDER-MADE CONFIGS.
+ *
+ * The list above only sees configs written as a literal at the app.js call site. Some are built by
+ * a helper instead - buildCprConfig(cfg, font) returns one object that every CPR and DOM draw
+ * shares - and a key MISSING from that builder is invisible to the check above, because there is
+ * no literal at the call site to compare against.
+ *
+ * That gap shipped: drawDom reads `cfg.domOwnScale`, the builder never forwarded it, so the value
+ * was undefined and `undefined !== false` pinned the column to its own price scale no matter what
+ * the setting said. The option existed, the settings audit was happy that it was declared and
+ * read, and moving it did nothing at all.
+ *
+ * Each entry is the builder, the file it lives in, and the readers whose `cfg.` reads it must
+ * satisfy.
+ */
+const BUILDERS = [
+  ['buildCprConfig', 'lib/cpr.js', ['drawCpr', 'drawDom']],
+];
+
+/** The keys a builder's returned object literal defines. */
+function builtKeys(file, fnName) {
+  const src = readFileSync(resolve(ROOT, file), 'utf8');
+  const at = src.indexOf(`export function ${fnName}(`);
+  if (at < 0) return null;
+  const nextExport = src.indexOf('\nexport function', at + 1);
+  const body = src.slice(at, nextExport < 0 ? src.length : nextExport);
+  const keys = new Set();
+  for (const m of body.matchAll(/(?:^|[{,\s])([A-Za-z_$][\w$]*)\s*:/gm)) keys.add(m[1]);
+  return keys;
+}
+
 let bad = 0;
 for (const [fn, file, param] of RENDERERS) {
   if (!existsSync(resolve(ROOT, file))) continue;
@@ -158,6 +189,27 @@ for (const [fn, file, param] of RENDERERS) {
   }
   if (!inert.length && !missing.length) {
     console.log(`  ok  ${fn.padEnd(14)} ${read.size} keys, passed and read`);
+  }
+}
+
+for (const [builder, file, readers] of BUILDERS) {
+  const built = builtKeys(file, builder);
+  if (!built) { console.log(`  SKIP  ${builder} not found in ${file}`); continue; }
+  for (const reader of readers) {
+    const read = readKeys(file, reader, 'cfg');
+    if (!read) { console.log(`  SKIP  ${reader} not found in ${file}`); continue; }
+    const missing = [...read].filter((k) => !built.has(k)
+      /* Only settings-shaped keys. A renderer also reads scratch it hangs on the config itself and
+         geometry it was handed; neither is the builder's to provide. */
+      && /^(dom|cpr|poc|va|text|color|show|filter|tick|period|remove|override)/i.test(k));
+    if (missing.length) {
+      for (const k of missing) {
+        console.log(`${reader}: reads cfg.${k}, ${builder} never sets it - undefined at every call site, so its fallback always wins`);
+      }
+      bad += missing.length;
+    } else {
+      console.log(`  ok  ${reader.padEnd(14)} every settings key it reads is built by ${builder}`);
+    }
   }
 }
 
