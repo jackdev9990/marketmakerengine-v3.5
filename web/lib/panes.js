@@ -108,6 +108,23 @@ export function paneFrame(ctx, pane, geom, label, rightText) {
    geom.axisX is the wall's x; older callers that pass a bare width fall back beside the bars. */
 const gutterXOf = (geom, plotW) => (typeof geom === 'object' && geom.axisX ? geom.axisX + 7 : plotW + 6);
 
+/* Intermediate scale readings between a pane's hi and lo, at nice numbers - the reference
+   shows "500M / 0 / -20,000" down its gutter, not just the two extremes. Rungs keep 10px
+   clear of the hi/lo prints; the caller has already painted those two. */
+function gutterRungs(ctx, gx, inner, lo, hi, yOf, fmtFn) {
+  const span = hi - lo;
+  if (!(span > 0) || inner.h < 72) return;
+  const raw = span / Math.max(1, Math.floor(inner.h / 34));
+  const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((v) => v >= raw) || 10 * mag;
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) {
+    const rung = Math.abs(v) < step / 1e6 ? 0 : v;
+    const yy = yOf(rung);
+    if (yy < inner.y + 19 || yy > inner.h + inner.y - 13) continue;
+    ctx.fillText(fmtFn(rung), gx, yy + 3);
+  }
+}
+
 const extent = (vals) => {
   let lo = Infinity;
   let hi = -Infinity;
@@ -230,6 +247,7 @@ export function drawDBars(ctx, pane, bars, geom, cfg, series) {
     ctx.textAlign = 'left';
     ctx.fillText(short(hi), gutterXOf(geom, plotW), inner.y + 9);
     ctx.fillText(short(lo), gutterXOf(geom, plotW), inner.y + inner.h - 1);
+    gutterRungs(ctx, gutterXOf(geom, plotW), inner, lo, hi, y, short);
   }
 
   if (cfg.showDeltaDivergence && series && series.divergence) {
@@ -486,6 +504,7 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
     ctx.textAlign = 'left';
     ctx.fillText(fmt(hi), gutterXOf(geom, plotW), inner.y + 9);
     ctx.fillText(fmt(lo), gutterXOf(geom, plotW), inner.y + inner.h - 1);
+    gutterRungs(ctx, gutterXOf(geom, plotW), inner, lo, hi, y, fmt);
   }
 }
 
@@ -1045,6 +1064,7 @@ export function drawBigPane(ctx, pane, bars, geom, cfg, trades) {
     ctx.font = `${PANE_FONT}px ${PALETTE.mono}`;
     ctx.fillText(short(top), gutterXOf(geom, plotW), inner.y + 9);
     ctx.fillText(short(bot), gutterXOf(geom, plotW), inner.y + inner.h - 1);
+    gutterRungs(ctx, gutterXOf(geom, plotW), inner, bot, top, y, short);
     return;
   }
 
@@ -1077,6 +1097,7 @@ export function drawBigPane(ctx, pane, bars, geom, cfg, trades) {
     ctx.font = `${PANE_FONT}px ${PALETTE.mono}`;
     ctx.fillText(short(top), gutterXOf(geom, plotW), inner.y + 9);
     ctx.fillText(short(bot), gutterXOf(geom, plotW), inner.y + inner.h - 1);
+    gutterRungs(ctx, gutterXOf(geom, plotW), inner, bot, top, y, short);
     return;
   }
 
