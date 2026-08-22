@@ -1812,6 +1812,36 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 .lvs-bar-short { flex: 1; background: var(--buy-hi); }
 
 .lvs-section { margin: 16px 0 2px; font-size: 13px; font-weight: 600; color: var(--ink); }
+.lvs-section.first { margin-top: 2px; }
+/* The reference gives each side its own block: name and size on one line, count and value under
+   it, then a bar carrying that side's share of the whole. */
+.lvs-trow { margin: 10px 0 14px; }
+.lvs-tline { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.lvs-tname { display: flex; align-items: baseline; gap: 6px; font-size: 13px; font-weight: 600; }
+.lvs-tname.long { color: var(--buy-hi); }
+.lvs-tname.short { color: var(--sell-hi); }
+.lvs-arrow { font-size: 12px; }
+.lvs-tsize { font-size: 13px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.lvs-tsub {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 2px;
+  font-size: var(--t-sm);
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+}
+.lvs-tusd { color: var(--ink-dim); }
+.lvs-tbar {
+  margin-top: 8px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  overflow: hidden;
+}
+.lvs-tfill { height: 100%; border-radius: 999px; transition: width 220ms ease; }
+.lvs-tfill.long { background: var(--buy-hi); }
+.lvs-tfill.short { background: var(--sell-hi); }
 /* The rows bleed eight pixels either side so a hover highlight reaches into the panel's padding -
    the reference's own trick. Declared on the LIST rather than left to the rows, so the bleed is
    the container's intention instead of every child overflowing it. */

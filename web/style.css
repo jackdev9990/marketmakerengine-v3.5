@@ -366,7 +366,7 @@ input[type="number"] {
 
 .rail {
   flex: 0 0 auto;
-  width: 44px;
+  width: 46px;
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -509,12 +509,12 @@ input[type="number"] {
   z-index: var(--z-tooltip);
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 4px 8px;
+  gap: 8px;
+  padding: 3px 7px;
   background: var(--panel-2);
   border: 1px solid var(--line-2);
-  border-radius: var(--r);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 6px 18px rgba(0, 0, 0, .4);
+  border-radius: 4px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .45), 0 4px 10px rgba(0, 0, 0, .3);
   color: var(--ink);
   font-size: var(--t-sm);
   white-space: nowrap;
@@ -1641,7 +1641,7 @@ body.panel { position: relative; }
    axis numbers. */
 .tabstrip-nav {
   position: absolute;
-  right: 64px; /* clear of the axis corner's UTC stamp */
+  right: 3px; /* the corner is the cluster's now - the stamp that lived here is gone */
   bottom: 1px;
   z-index: 30;
   display: inline-flex;

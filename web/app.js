@@ -407,6 +407,17 @@ function paintTabs() {
  * without a second code path to keep correct. */
 const QS = new URLSearchParams(location.search);
 const PANEL = QS.get('panel') || null;
+
+/* BARE MODE: the chart, and nothing that owns it.
+ *
+ * The liquidation map drew its own candles - a small renderer with its own pan and zoom - and the
+ * verdict was "I can't move around much, it has glitches". There is no reason for a second chart
+ * engine to exist in this application: the real one already pans, zooms, scales its axis and
+ * draws a crosshair, and all the map ever needed was that WITHOUT the rail, the toolbar and the
+ * tab strip, which belong to a chart that owns its tab rather than one embedded in a view.
+ *
+ * A body class rather than a build flag, so the same page serves both and nothing forks. */
+if (QS.get('bare') === '1') document.body.classList.add('bare-chart');
 const inShell = PANEL != null && window.parent !== window;
 
 const toShell = (msg) => {
@@ -3343,7 +3354,6 @@ function draw() {
         rows: cfg('fpbs.rows'), hideZeros: cfg('fpbs.hideZeros'), legendLeft: cfg('fpbs.legendLeft'),
         zone: tz(),
         colorGradeSteps: cfg('fpbs.colorGradeSteps'), colorGradeStopPct: cfg('fpbs.colorGradeStopPct'),
-        showTitleBackground: cfg('fpbs.showTitleBackground'),
       });
     }
   }
@@ -3433,6 +3443,10 @@ function draw() {
      coordinates, and moved into whichever indicator pane happened to be at the bottom. */
 
   /* ---- time axis ---- */
+  /* The strip is CHROME, not chart: it wears the panel grey like every other frame piece.
+     "Only the chart backgrounds black - make the other things gray, so it's matching." */
+  ctx.fillStyle = PALETTE.panel || PALETTE.panel2;
+  ctx.fillRect(0, L.timeY + 1, W, H - L.timeY);
   ctx.strokeStyle = PALETTE.line;
   ctx.beginPath();
   ctx.moveTo(0, L.timeY + 0.5);
@@ -3477,8 +3491,6 @@ function draw() {
     ctx.fillText(label, x, L.timeY + 14);
   }
   ctx.textAlign = 'left';
-  ctx.fillStyle = PALETTE.inkFaint;
-  ctx.fillText('UTC', plotW + 7, L.timeY + 14);
 
   ctx.strokeStyle = PALETTE.inkDim;
   ctx.lineWidth = 1;

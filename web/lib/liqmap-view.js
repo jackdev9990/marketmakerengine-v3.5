@@ -407,26 +407,39 @@ export function renderLiqmap(host, handlers = {}) {
       shortUsd += b.shortNotional;
     }
 
-    const head = el('div', 'lvs-head');
-    head.appendChild(el('span', 'lvs-hlabel', `Total liquidations · ${dispCoin(st.coin)}`));
-    if (m.whaleCount) head.appendChild(el('span', 'lvs-whales', `${m.whaleCount} whales`));
-    side.appendChild(head);
-    side.appendChild(el('div', 'lvs-total', fmtUsd(longUsd + shortUsd)));
-
-    /* One divided bar, not two stacked ones. */
-    const legend = el('div', 'lvs-legend');
-    const lg = el('span', 'lvs-lg-long', 'Long ');
-    lg.appendChild(el('b', null, fmtUsd(longUsd)));
-    const sg = el('span', 'lvs-lg-short', 'Short ');
-    sg.appendChild(el('b', null, fmtUsd(shortUsd)));
-    legend.append(lg, sg);
-    side.appendChild(legend);
-    const bar = el('div', 'lvs-bar');
-    const lpart = el('div', 'lvs-bar-long');
-    lpart.style.width = `${(longUsd / (longUsd + shortUsd || 1)) * 100}%`;
-    bar.appendChild(lpart);
-    bar.appendChild(el('div', 'lvs-bar-short'));
-    side.appendChild(bar);
+    /* TWO ROWS, NOT ONE DIVIDED BAR.
+     *
+     * The single split bar was HyperDiscipline's own arrangement and it is not what the reference
+     * he is comparing against does. Hyperdash gives each side a row of its own: an arrow and the
+     * side name, the size in COIN on the right, the count of liquidations underneath on the left
+     * and the dollar value underneath on the right, then a bar carrying that side's share. A split
+     * bar answers "which side is bigger"; two rows answer "how much, how many, and how far" -
+     * which is three questions, and they are the ones being asked. */
+    side.appendChild(el('div', 'lvs-section first', 'Total Liquidations'));
+    const totalUsd = longUsd + shortUsd || 1;
+    const sideRow = (label, arrow, usdVal, rows, cls) => {
+      const wrap = el('div', 'lvs-trow');
+      const top = el('div', 'lvs-tline');
+      const name = el('span', `lvs-tname ${cls}`);
+      name.appendChild(el('span', 'lvs-arrow', arrow));
+      name.appendChild(el('span', null, label));
+      top.appendChild(name);
+      const coinAmt = rows.reduce((n, r) => n + (r.liqPx > 0 ? r.notional / r.liqPx : 0), 0);
+      top.appendChild(el('span', 'lvs-tsize', `${coinAmt >= 1000 ? Math.round(coinAmt).toLocaleString('en-US') : coinAmt.toFixed(2)} ${dispCoin(st.coin)}`));
+      wrap.appendChild(top);
+      const sub = el('div', 'lvs-tsub');
+      sub.appendChild(el('span', null, `${rows.length} liquidation${rows.length === 1 ? '' : 's'}`));
+      sub.appendChild(el('span', 'lvs-tusd', fmtUsd(usdVal)));
+      wrap.appendChild(sub);
+      const bar = el('div', 'lvs-tbar');
+      const fill = el('div', `lvs-tfill ${cls}`);
+      fill.style.width = `${Math.max(2, (usdVal / totalUsd) * 100)}%`;
+      bar.appendChild(fill);
+      wrap.appendChild(bar);
+      return wrap;
+    };
+    side.appendChild(sideRow('Longs', '↗', longUsd, m.topLong || [], 'long'));
+    side.appendChild(sideRow('Shorts', '↘', shortUsd, m.topShort || [], 'short'));
 
     const bySize = (a, b) => (Number(b.notional) || 0) - (Number(a.notional) || 0);
     side.appendChild(el('div', 'lvs-section', 'Top Long Liquidations'));
@@ -674,12 +687,22 @@ export function renderLiqmap(host, handlers = {}) {
       .filter((x) => Number.isFinite(x.price) && x.notional > 0 && x.price >= loP && x.price <= hiP)
       .sort((a2, b2) => a2.price - b2.price);
     const maxN = rows.reduce((mx, x) => Math.max(mx, x.notional), 0) || 1;
-    const barH = Math.max(3, Math.min(9, Math.floor(plotH / Math.max(24, rows.length * 1.6))));
+    /* THICKER, AND LINEAR.
+     *
+     * Measured against the reference: its bars are chunky and a handful of them run right across
+     * the plot while the rest stay short. Ours were thin and sqrt-scaled, which is the opposite
+     * argument - sqrt lifts every small level toward the middle so a hundred ordinary bars all
+     * look similar and the two that matter do not stand out. Linear against the largest ON SCREEN
+     * lets the clusters dominate, which is the whole reading: where is the wall.
+     *
+     * A floor keeps the ordinary ones visible rather than invisible, and the row height grows
+     * with the space available instead of being capped at nine pixels. */
+    const barH = Math.max(4, Math.min(14, Math.floor(plotH / Math.max(18, rows.length * 1.25))));
     for (const x of rows) {
       const y = Math.round(yOf(x.price));
       const frac = x.notional / maxN;
-      const w = Math.max(4, Math.sqrt(frac) * plotW * 0.45);
-      ctx.fillStyle = hexA(x.isLong ? RED : GREEN, 0.5 + 0.45 * frac);
+      const w = Math.max(3, frac * plotW * 0.92);
+      ctx.fillStyle = hexA(x.isLong ? RED : GREEN, 0.55 + 0.4 * frac);
       ctx.fillRect(plotRight - w, y - barH / 2, w, barH);
     }
 
@@ -724,6 +747,66 @@ export function renderLiqmap(host, handlers = {}) {
         }
       }
       ctx.restore();
+    }
+
+    /* 2b) WHERE PRICE HAS BEEN: the visible high and low, tagged where they happened.
+     *
+     * "Some things on the chart that show the price, bottom and lows when you zoom in and out, to
+     * make it more clear and easy to know where price was." Zoomed out, a candle body is a pixel
+     * and the extremes are unreadable - the axis says what range is on screen but not WHEN it was
+     * touched. Two small tags, at the bar that made each. */
+    if (st.candles.length > 1) {
+      let hiC = null;
+      let loC = null;
+      for (const c of st.candles) {
+        const x = xOf(c.t);
+        if (x < plotLeft - 2 || x > plotRight + 2) continue;
+        if (!hiC || c.h > hiC.h) hiC = c;
+        if (!loC || c.l < loC.l) loC = c;
+      }
+      ctx.font = '600 10px Inter, system-ui';
+      ctx.textBaseline = 'middle';
+      const tag = (c, price, above) => {
+        if (!c || !Number.isFinite(price)) return;
+        const y = yOf(price);
+        if (y < plotTop || y > plotBottom) return;
+        const txt = fmtPx(price);
+        const tw = ctx.measureText(txt).width;
+        let x = xOf(c.t);
+        x = Math.max(plotLeft + 4, Math.min(plotRight - tw - 14, x));
+        ctx.fillStyle = 'rgba(154,160,178,0.85)';
+        ctx.textAlign = 'left';
+        /* A small elbow pointing at the bar, the reference's own mark. */
+        ctx.fillText(above ? '⌐' : '└', x, y + (above ? -7 : 7));
+        ctx.fillText(txt, x + 9, y + (above ? -7 : 7));
+      };
+      tag(hiC, hiC ? hiC.h : NaN, true);
+      tag(loC, loC ? loC.l : NaN, false);
+      ctx.textBaseline = 'alphabetic';
+    }
+
+    /* 2c) The OHLC line, in the reference's own order and grammar. */
+    if (st.candles.length) {
+      const last = st.candles[st.candles.length - 1];
+      const chg = last.c - last.o;
+      const pct = last.o ? (chg / last.o) * 100 : 0;
+      ctx.font = '10px Inter, system-ui';
+      ctx.textAlign = 'left';
+      let x = plotLeft + 8;
+      /* BELOW the control row, not through it. The mode tabs and timeframe pills are DOM sitting
+         over this canvas, so drawing the legend at the top pad put it straight underneath them -
+         "Heatmap History" and the OHLC in the same pixels. The reference puts its legend on the
+         line under the controls, which is also the only place it fits. */
+      const legendY = TOP_PAD + 34;
+      const put = (t, col) => { ctx.fillStyle = col; ctx.fillText(t, x, legendY); x += ctx.measureText(t).width + 5; };
+      put(`${dispTicker(st.coin)}/USD`, 'rgba(154,160,178,0.9)');
+      put(`· ${st.tf.toUpperCase()} · Hyperliquid`, 'rgba(154,160,178,0.55)');
+      const up = chg >= 0;
+      put(`O${fmtPx(last.o)}`, 'rgba(154,160,178,0.9)');
+      put(`H${fmtPx(last.h)}`, 'rgba(154,160,178,0.9)');
+      put(`L${fmtPx(last.l)}`, 'rgba(154,160,178,0.9)');
+      put(`C${fmtPx(last.c)}`, up ? GREEN : RED);
+      put(`${up ? '+' : ''}${chg.toFixed(2)} (${up ? '+' : ''}${pct.toFixed(2)}%)`, up ? GREEN : RED);
     }
 
     // 3) the mark, dashed, with its tag on the price axis
@@ -822,12 +905,19 @@ export function renderLiqmap(host, handlers = {}) {
     const hv = st.hover;
     const b = hv ? nearestBucket(hv.y) : null;
     if (!b) { card.hidden = true; return; }
+    /* THE REFERENCE'S OWN CARD, word for word: a price RANGE on the first line - the bucket is a
+       band, not a price, and saying "$73,800" for a band that runs to $73,900 is a small lie - and
+       then the dominant side named in full on the second: "Long Liquidations: $27.28M". Ours read
+       "$73,845  Long 27.28M · Short 0", which is the same numbers arranged as a debug print. */
     card.innerHTML = '';
-    card.appendChild(el('div', 'lv-card-px', '$' + fmtPx(b.price)));
+    const width = st.m?.bucketSize || 0;
+    card.appendChild(el('div', 'lv-card-px',
+      width > 0 ? `Price: $${fmtPx(b.price)} - $${fmtPx(b.price + width)}` : `Price: $${fmtPx(b.price)}`));
+    const isLong = (b.longNotional || 0) >= (b.shortNotional || 0);
+    const total = isLong ? b.longNotional : b.shortNotional;
     const line = el('div', 'lv-card-n');
-    if (b.longNotional > 0) line.appendChild(el('span', 'long', `Long ${fmtUsd(b.longNotional)}`));
-    if (b.longNotional > 0 && b.shortNotional > 0) line.appendChild(el('span', 'dim', ' · '));
-    if (b.shortNotional > 0) line.appendChild(el('span', 'short', `Short ${fmtUsd(b.shortNotional)}`));
+    line.appendChild(el('span', isLong ? 'long' : 'short',
+      `${isLong ? 'Long' : 'Short'} Liquidations: ${fmtUsd(total)}`));
     card.appendChild(line);
     const left = hv.x > stage.clientWidth * 0.6;
     card.style.top = Math.max(6, hv.y - 28) + 'px';
