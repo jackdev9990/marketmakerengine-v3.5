@@ -20,10 +20,15 @@
  * BE the feed - split the window and you have a chart beside a live flow, which is the layout this
  * exists for.
  *
- * The data is Bybit's `allLiquidation` stream across many symbols at once (/api/flows). One line
- * about what is NOT here, because it is the obvious question: Hyperliquid publishes no public
- * liquidation feed - its trades carry no liquidation flag and there is no such subscription - so a
- * row here is a real Bybit print rather than an inference dressed as one.
+ * The data is HYPERLIQUID (/api/flows), and the reason is identity. Bybit publishes a liquidation
+ * topic that says a long was closed and never whose; Hyperliquid publishes no liquidation stream at
+ * all, but every fill carries the account it belonged to - so a row here names the wallet and can
+ * be clicked through to it. That is the difference between a row you read and a row you follow.
+ *
+ * This header used to say Hyperliquid publishes no liquidation feed, full stop. It was wrong, it
+ * shipped, and Gustav caught it by reading one. What is true is narrower: no STREAM. See
+ * src/live/hlLiq.ts for how the events are derived, and for the three dead ends that look like
+ * answers.
  */
 
 import { lucide } from './icons.js';
@@ -261,9 +266,13 @@ export function renderFlows(host, handlers = {}) {
   const coinWrap = el('div', 'fl-coins');
   coinRow.appendChild(coinWrap);
   panel.appendChild(coinRow);
-  /* Said plainly rather than left to be discovered: everything in this feed is a Bybit perp,
-     because it is the venue that publishes forced closes at all. */
-  panel.appendChild(el('div', 'fl-pnote', 'Bybit perpetuals. Hyperliquid publishes no liquidation feed.'));
+  /* Said plainly rather than left to be discovered - and corrected: this note used to claim
+     Hyperliquid publishes no liquidation feed, which is what I believed when the feed was Bybit's.
+     It publishes no liquidation STREAM; every fill carries the account it belonged to, which is
+     both how these rows exist and why they name a wallet. */
+  panel.appendChild(el('div', 'fl-pnote',
+    'Hyperliquid perpetuals. Forced exits and large closes, each with the wallet that took it - '
+    + 'click an address to open it.'));
 
   const nameOf = (sym) => state.labels.get(sym) || coinOf(sym);
 
