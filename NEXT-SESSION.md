@@ -264,6 +264,50 @@ restart on inverse BTCUSD is near-free - but heavy linear symbols print 100+/s a
 can overrun the seed. Holes self-heal when the venue archive lands T+1. Watch /api/live/status
 integrity[] (journal vs venue kline, 15-min cadence, warns past 5%).
 
+## 08-22 evening - the DOM / widgets lane (third session)
+
+Shipped and pushed:
+- **DOM as a real book**: `web/lib/dom-ladder.js` is the one engine; `dom-panel.js` docks it
+  right of the chart with a draggable left edge, `dom-window.js` floats it, `book-view.js`
+  gives it a whole cell. Grouping runs to x10000 plus **Auto** (nice-number step so the WHOLE
+  loaded book fits the column). Wheel scrolls price, ctrl/shift stretches rows, drag pans,
+  double-click recentres, hover prints distance-from-mid and cumulative depth, levels flash on
+  add and wash on pull. Settings: `domWin.*` (dock/grouping/rowHeight/width/cumulative/flash).
+- **Book reach, the actual answer to "show me the orders at 80k"**: Bybit REST caps at 1000
+  levels a side - inverse BTCUSD -3.0/+3.4%, linear BTCUSDT only -0.30/+0.28%. **Hyperliquid
+  goes to +/-25%**: 20 levels a side but nSigFigs sets the bucket, so `src/live/hlBook.ts`
+  subscribes to four tiers and merges outward (fine tier owns its prices, coarse only extends).
+  `src/live/hlTape.ts` gives that venue a tape so the panel has no dead column.
+- **Server book fix**: the REST seed is held APART from the socket book now. A seeded level gets
+  no deltas, so a bid seeded above the current best ask survived and the ladder printed a
+  spread of -9.2 with nothing upstream wrong.
+- **Order book levels on the chart** (`dbook.*`, `web/lib/booklines.js`): resting size as lines
+  on the chart's own price axis, threshold as a percentage of the largest level on screen.
+- **Widgets**: grouped new-tab menu; Order book + Watchlist as cells and as Add Widget cards
+  (`/api/tickers`, keyed venue:market:symbol - Bybit lists BTCUSD on BOTH inverse and spot and
+  the unqualified key gave spot's $21k turnover next to ETH's $4.33B).
+- **The whole HL account, seven rooms**: positions / balances / open orders / TWAP / fills /
+  history / transfers, each also placeable as its own cell (`wallet:<addr>:<room>`). New reads
+  `/api/hl/balances|transfers|orderhistory`. Watch the three data traps recorded in that
+  commit: USDC is ONE balance reported twice, order history is a status LOG not a list, and a
+  transfer's direction is only implied.
+- Navigation cluster: real icons, scroll left/right added, reset no longer refetches the day.
+  New-tab button is the drawn square-plus.
+
+PASSENGER RECORD: commit 8d91804 ("One grey frame...") carries this lane's Hyperliquid book,
+HL tape, index.ts routing and dom-ladder both-sides/size-format work. The staged index was
+swept; nothing is lost, the message simply does not mention it.
+
+OPEN in this lane:
+- **DESIGN PASS** (his words, 08-22 late): "cleaner design of everything, it looks too AI - I
+  would like the design like Hyperdash". Surfaces to take first: the new-tab widget menu, the
+  watchlist, the book panel chrome, Add Widget cards. Real DNA is already captured in
+  `wallet-view.js` (HD_GREEN/HD_RED/HD_TEXT/HD_MUTED/HD_BORDER/HD_SEG_TRACK) - port that, do
+  not invent.
+- Binance has no book here: `fapi` depth is 1000 levels / +/-0.18%, and doing it properly means
+  the diff-stream + snapshot sequencing the Bybit module already has.
+- Copytrade is deliberately NOT built: Hyperdash's own product, not a venue feed.
+
 ## Standing
 
 Gustav's rule (in auto-memory too): KEEP GOING - his asks, then this list, then quality gaps.
