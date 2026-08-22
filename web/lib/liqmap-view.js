@@ -16,6 +16,12 @@
  */
 
 import { lucide } from './icons.js';
+/* THE CHART'S OWN CANDLE, not a second implementation of one. This drew its own wick-and-body with
+   its own two colours, which is why it never looked like the chart the owner spends his day in -
+   different proportions, different palette, no candle MODE at all. drawCandle is what app.js calls
+   for every bar it paints, and PALETTE is module state that app.js has already applied the user's
+   theme to, so importing them here means this pane inherits both by construction. */
+import { drawCandle, PALETTE } from './draw.js';
 import { openLiqLevel, profileCanvas } from './liqmap-panel.js';
 import { openWallet } from './wallet-window.js';
 
@@ -96,8 +102,14 @@ export function saneBuckets(buckets, mark) {
 /* How far from the mark the DEFAULT view reaches. The levels genuinely run to -64%/+78% on BTC, and
  * showing all of it means price moves a couple of pixels - the band has to be readable first and
  * complete second, because the far tail is what the cumulative panel is for. Stretch and pan reach
- * the rest, and Reset comes back here. */
-const DEFAULT_AWAY = 0.28;
+ * the rest, and Reset comes back here.
+ *
+ * TIGHTENED from 0.28. At plus and minus twenty-eight per cent the price action occupied about a
+ * third of the pane and the candles were a thin ribbon through the middle - which is what "not the
+ * same chart" meant. Fifteen puts the candles across roughly two thirds of it while still carrying
+ * the dense part of the ladder above and below, and the floor below never crops the candles
+ * whatever this is set to. */
+const DEFAULT_AWAY = 0.15;
 
 function fitPriceRange(candles, buckets, mark) {
   let lo = Infinity;
@@ -933,33 +945,28 @@ export function renderLiqmap(host, handlers = {}) {
         if (c.l < cLo) cLo = c.l;
         if (c.h > cHi) cHi = c.h;
       }
-      if ((cHi - cLo) / span < 0.18) {
-        ctx.strokeStyle = 'rgba(255,255,255,0.72)';
-        ctx.lineWidth = 1.4;
-        ctx.lineJoin = 'round';
-        ctx.beginPath();
-        st.candles.forEach((c, i) => {
-          const x = xOf(c.t);
-          const y = yOf(c.c);
-          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-        });
-        ctx.stroke();
-      } else {
-        const cw = Math.max(1, (plotW / st.candles.length) * 0.6);
-        for (const c of st.candles) {
-          const x = xOf(c.t);
-          const col = c.c >= c.o ? GREEN : RED;
-          ctx.strokeStyle = hexA(col, 0.9);
-          ctx.fillStyle = hexA(col, 0.9);
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          ctx.moveTo(x, yOf(c.h));
-          ctx.lineTo(x, yOf(c.l));
-          ctx.stroke();
-          const yO = yOf(c.o);
-          const yC = yOf(c.c);
-          ctx.fillRect(x - cw / 2, Math.min(yO, yC), cw, Math.max(1, Math.abs(yC - yO)));
-        }
+      /* CANDLES, ALWAYS, and the chart's own.
+       *
+       * There used to be a line here whenever the price range covered less than a fifth of the
+       * band, which is most of the time on a liquidation map - so the pane the owner compared
+       * against his BTCUSD chart was usually not showing candles at all. The real chart has no such
+       * mode; when its bars get narrow it draws HL, and it draws it through the same function. That
+       * rule is copied exactly rather than approximated, so the two panes agree at every width. */
+      const cellW = plotW / Math.max(1, st.candles.length);
+      const bodyW = Math.max(1, cellW * 0.62);
+      const cfg = {
+        candleMode: cellW < 3 ? 'HL' : 'Color Candle',
+        candleBodyOpacity: 100,
+        candleBorderWidth: 1,
+        directionCandleThick: false,
+        slimBody: false,
+        candleGutterW: 0,
+      };
+      for (const c of st.candles) {
+        const cx = xOf(c.t);
+        /* drawCandle takes the CELL, not the centre: x is its left edge and w its width. */
+        drawCandle(ctx, { open: c.o, high: c.h, low: c.l, close: c.c },
+          { x: cx - bodyW / 2, w: bodyW, yOf }, cfg);
       }
       ctx.restore();
     }
@@ -1048,10 +1055,18 @@ export function renderLiqmap(host, handlers = {}) {
     // 4) axes: six whisper rows with prices, five dates
     ctx.font = '10px Inter, system-ui';
     ctx.textBaseline = 'middle';
-    const TICKS = 6;
     ctx.textAlign = 'left';
-    for (let i = 0; i <= TICKS; i++) {
-      const p = loP + (span * i) / TICKS;
+    /* ROUND NUMBERS, like every chart. This stepped the band into six equal slices and printed
+       wherever they landed - 100,329 / 92,564 / 84,799 - which is arithmetically fine and reads as
+       a debug axis: nothing to anchor on, and the labels move as you pan because they are tied to
+       the viewport rather than to the price. A 1/2/2.5/5 step lands on prices somebody would say
+       out loud, and holds still while the band moves under it. */
+    const rawStep = span / 6;
+    const pow = Math.pow(10, Math.floor(Math.log10(rawStep)));
+    const f = rawStep / pow;
+    const step = (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * pow;
+    const first = Math.ceil(loP / step) * step;
+    for (let p = first; p <= hiP; p += step) {
       const y = yOf(p);
       ctx.strokeStyle = 'rgba(255,255,255,0.04)';
       ctx.lineWidth = 1;
@@ -1059,7 +1074,10 @@ export function renderLiqmap(host, handlers = {}) {
       ctx.moveTo(plotLeft, y);
       ctx.lineTo(plotRight, y);
       ctx.stroke();
-      if (!(Number.isFinite(mark) && Math.abs(p - mark) < span / (TICKS * 2))) {
+      /* Suppressed by PIXELS, not by price. Half a step is a distance in dollars that has nothing
+         to do with whether two labels touch - at a 5,000 step it hid 75,000 for a mark at 77,123,
+         two thousand dollars and forty pixels away. What matters is whether the ink overlaps. */
+      if (!(Number.isFinite(mark) && Math.abs(y - yOf(mark)) < 14)) {
         const ly = Math.max(plotTop + 6, Math.min(plotBottom - 2, y));
         ctx.fillStyle = 'rgba(154,160,178,0.9)';
         ctx.fillText(fmtPx(p), plotRight + 7, ly + 0.5);
