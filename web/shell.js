@@ -137,18 +137,9 @@ function render() {
       keep.add(pane.id);
       cell.appendChild(frame);
 
-      // a thin strip that reports which panel commands the menu bar
-      const tag = el('div', 'sh-tag');
-      tag.appendChild(el('span', 'sh-name', pane.title || 'chart'));
-      const close = el('button', 'sh-x', '×');
-      close.title = 'Close panel';
-      close.addEventListener('click', (e) => {
-        e.stopPropagation();
-        removePane(pane.id);
-      });
-      tag.appendChild(close);
-      cell.appendChild(tag);
-
+      /* No per-cell name/close strip: "you should only be able to close them by the top tab
+         thing." A panel closes when its last tab closes (the chart asks the shell), or from the
+         panel's File menu. */
       cell.addEventListener('pointerdown', () => setFocus(pane.id), true);
       rowEl.appendChild(cell);
 
@@ -168,10 +159,17 @@ function render() {
       frames.delete(id);
     }
   }
+  /* The panel count, pushed to every chart: a chart whose LAST tab closes asks to close its
+     panel when it is one of several, and falls back to the fresh page when it is alone. */
+  const panels = keep.size;
+  for (const f of frames.values()) {
+    const send = () => f.contentWindow?.postMessage({ t: 'layout', panels }, '*');
+    send();
+    f.addEventListener('load', send, { once: true });
+  }
 
   /* The per-panel name strip only earns its row of pixels once there is more than one panel; a
    * label reading "chart" above a single chart is noise. */
-  host.classList.toggle('multi', keep.size > 1);
 
   if (!focused || !keep.has(focused)) setFocus([...keep][0] || null);
 }
@@ -497,10 +495,12 @@ addEventListener('drop', (e) => {
   try { m = JSON.parse(raw); } catch { return; }
   if (!m || !m.src) return;
   splitAt(target, zone, m.src);
-  /* The move half: the source chart closes the tab it just handed over - unless it was its
-     last, which was declared a copy. */
-  if (!m.single && m.panel != null) {
-    frames.get(m.panel)?.contentWindow?.postMessage({ t: 'tab-taken', index: m.index }, '*');
+  /* The move half, without exception: "it shouldn't clone when I drag it - only when I
+     right-click and pick Clone." A tab that was its panel's only one takes the panel with it;
+     any other hands itself over and the source strip drops it. */
+  if (m.panel != null) {
+    if (m.single) removePane(m.panel);
+    else frames.get(m.panel)?.contentWindow?.postMessage({ t: 'tab-taken', index: m.index }, '*');
   }
 });
 

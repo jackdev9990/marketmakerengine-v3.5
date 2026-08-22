@@ -280,9 +280,14 @@ function paintTabs() {
       loadBars();
     },
     onClose(i) {
-      /* The LAST tab closes too: it becomes a fresh one and the view page takes the stage.
-         The old unconditional splice left zero tabs and an active index of -1, and the throw
-         that followed read as "it won't let me close the tab". */
+      /* The LAST tab closes too: in a split it takes its PANEL with it - the only close there
+         is ("only by the top tab thing") - and alone it becomes a fresh tab with the view page
+         on the stage. The old unconditional splice left zero tabs and an active index of -1,
+         and the throw that followed read as "it won't let me close the tab". */
+      if (TABS.tabs.length <= 1 && inShell && (S.shellPanels || 1) > 1) {
+        toShell({ t: 'shell-action', name: 'closePanel' });
+        return;
+      }
       if (TABS.tabs.length <= 1) {
         TABS.tabs[0] = { fresh: true, name: 'New Tab', timeframe: '15m', tick: 10, followNow: true };
         TABS.active = 0;
@@ -5512,6 +5517,7 @@ addEventListener('message', (e) => {
   /* The shell's own surface was clicked: a context menu open here has lost its claim on the
      pointer and goes, exactly as it would for a click anywhere in this document. */
   if (m.t === 'dismiss') { closeMenus(); return; }
+  if (m.t === 'layout' && Number.isFinite(m.panels)) { S.shellPanels = m.panels; return; }
   /* The shell accepted a dropped tab as a new panel: the tab has moved house, so it leaves
      here. Guarded to never empty the strip - the single-tab case was sent as a copy. */
   if (m.t === 'tab-taken' && Number.isInteger(m.index) && TABS.tabs.length > 1 && TABS.tabs[m.index]) {
@@ -5898,6 +5904,11 @@ const api = {
       saveTabs(TABS);
       paintTabs();
     } else if (name === 'closeTab') {
+      if (TABS.tabs.length <= 1 && inShell && (S.shellPanels || 1) > 1) {
+        // the last tab of one panel among several: the panel goes with it
+        toShell({ t: 'shell-action', name: 'closePanel' });
+        return;
+      }
       if (TABS.tabs.length > 1) {
         TABS.tabs.splice(TABS.active, 1);
         TABS.active = Math.max(0, TABS.active - 1);

@@ -90,39 +90,6 @@ body.shell > .statusbar { flex: 0 0 auto; }
 
 /* Panel name strip. It only appears when there is more than one panel, because a label saying
    "chart" above a single chart is noise. */
-.sh-tag {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  display: none;
-  align-items: center;
-  gap: 6px;
-  height: 18px;
-  padding: 0 2px 0 8px;
-  background: color-mix(in srgb, var(--panel) 80%, transparent);
-  border-top: 1px solid var(--line);
-  border-left: 1px solid var(--line);
-  border-top-left-radius: var(--r);
-  color: var(--ink-faint);
-  font-size: var(--t-xs);
-  pointer-events: auto;
-}
-.sh-grid.multi .sh-tag { display: flex; }
-.sh-cell.focused .sh-tag { color: var(--ink-dim); }
-
-.sh-name { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-.sh-x {
-  width: 18px;
-  height: 16px;
-  border: 0;
-  border-radius: 2px;
-  background: transparent;
-  color: var(--ink-faint);
-  font: var(--t-sm) var(--mono);
-  cursor: pointer;
-}
-.sh-x:hover { color: var(--sell-hi); }
 
 /* dividers */
 .sh-div-row,
