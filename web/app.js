@@ -261,8 +261,16 @@ function paintTabs() {
       loadBars();
     },
     onClose(i) {
-      TABS.tabs.splice(i, 1);
-      if (TABS.active >= TABS.tabs.length) TABS.active = TABS.tabs.length - 1;
+      /* The LAST tab closes too: it becomes a fresh one and the view page takes the stage.
+         The old unconditional splice left zero tabs and an active index of -1, and the throw
+         that followed read as "it won't let me close the tab". */
+      if (TABS.tabs.length <= 1) {
+        TABS.tabs[0] = { fresh: true, name: 'New Tab', timeframe: '15m', tick: 10, followNow: true };
+        TABS.active = 0;
+      } else {
+        TABS.tabs.splice(i, 1);
+        if (TABS.active >= TABS.tabs.length) TABS.active = TABS.tabs.length - 1;
+      }
       saveTabs(TABS);
       tabToState();
       S.autofit = true;

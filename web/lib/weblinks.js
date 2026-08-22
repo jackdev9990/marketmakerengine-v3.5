@@ -25,19 +25,14 @@ const el = (tag, cls, text) => {
 /* Grouped as the reference groups them, with Hyperliquid first because that is what this site is
  * for. Every entry is a tool someone reading order flow plausibly has open; none of them are
  * affiliate links and none of them are ours. */
+/* Three groups, not four: the owner cut the Hyperliquid section - "just add them under the
+ * other ones" - so the exchange lives with the exchanges and its tools live with their kinds. */
 export const WEB_GROUPS = [
-  {
-    title: 'Hyperliquid',
-    links: [
-      { name: 'Hyperliquid', what: 'The exchange', url: 'https://app.hyperliquid.xyz/trade' },
-      { name: 'Hyperdash', what: 'Positions, leaderboard, analytics', url: 'https://hyperdash.info' },
-      { name: 'Hypurrscan', what: 'On-chain explorer', url: 'https://hypurrscan.io' },
-    ],
-  },
   {
     title: 'Charting and analytics',
     links: [
       { name: 'TradingView', what: 'Charting', url: 'https://www.tradingview.com/chart/' },
+      { name: 'Hyperdash', what: 'Hyperliquid positions and leaderboard', url: 'https://hyperdash.info' },
       { name: 'Aggr.trade', what: 'Aggregated tape', url: 'https://aggr.trade' },
       { name: 'Coinglass', what: 'Liquidations, funding, OI', url: 'https://www.coinglass.com' },
       { name: 'Velo', what: 'Futures data', url: 'https://velo.xyz' },
@@ -48,6 +43,7 @@ export const WEB_GROUPS = [
     title: 'Research and on-chain',
     links: [
       { name: 'Arkham', what: 'Entity attribution', url: 'https://intel.arkm.com' },
+      { name: 'Hypurrscan', what: 'Hyperliquid explorer', url: 'https://hypurrscan.io' },
       { name: 'DefiLlama', what: 'TVL and chain data', url: 'https://defillama.com' },
       { name: 'Glassnode', what: 'On-chain metrics', url: 'https://studio.glassnode.com' },
     ],
@@ -55,6 +51,7 @@ export const WEB_GROUPS = [
   {
     title: 'Exchanges',
     links: [
+      { name: 'Hyperliquid', what: 'Perps DEX', url: 'https://app.hyperliquid.xyz/trade' },
       { name: 'Bybit', what: 'Futures', url: 'https://www.bybit.com/trade/usdt/BTCUSDT' },
       { name: 'Binance Futures', what: 'Futures', url: 'https://www.binance.com/en/futures/BTCUSDT' },
       { name: 'Coinbase', what: 'Spot', url: 'https://www.coinbase.com/advanced-trade/spot/BTC-USD' },
