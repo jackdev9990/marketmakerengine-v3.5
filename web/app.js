@@ -6186,6 +6186,12 @@ let pendingNewTabView = null;
 const VIEW_NAMES = {
   liqmap: 'Liq Map', flows: 'Liquidations', book: 'Order book', watchlist: 'Watchlist',
 };
+/* A wallet room names itself after the table it is, not after the wallet: four cells all called
+   "Wallet" is a tab strip that tells you nothing. */
+const ROOM_NAMES = {
+  positions: 'Positions', balances: 'Balances', orders: 'Open Orders', twaps: 'TWAP',
+  fills: 'Fills', history: 'History', transfers: 'Transfers',
+};
 const INSTRUMENT_VIEWS = new Set(['book']);
 /* Held so the tab record can keep the address after openNewTabPage has consumed the pending view. */
 let pendingWalletView = null;
@@ -7065,7 +7071,7 @@ if (PANEL) {
     const view = QS.get('view');
     t.fresh = true;
     t.view = view;
-    t.name = VIEW_NAMES[view] || (view.startsWith('wallet:') ? 'Wallet' : 'New Tab');
+    t.name = VIEW_NAMES[view] || (view.startsWith('wallet:') ? ROOM_NAMES[view.split(':')[2]] || 'Wallet' : 'New Tab');
     /* SOME VIEWS HAVE AN INSTRUMENT and some cannot have one, and clearing the symbol for all of
        them was right while every view was market-wide. The order book is per instrument: a cell
        placed from the widget drawer carries the symbol it was opened beside, and deleting it here

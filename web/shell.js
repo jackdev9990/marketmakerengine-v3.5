@@ -586,8 +586,27 @@ const WIDGETS = [
     skel: 'rows' },
   { id: 'watchlist', section: 'Tools', title: 'Watchlist', desc: 'Prices for the instruments you follow',
     src: () => ({ view: 'watchlist' }), skel: 'table' },
-  { id: 'wallet', section: 'Tools', title: 'Wallet Tracker', desc: 'Positions, orders, fills for an address',
-    src: () => null, skel: 'table', ask: true },
+  { id: 'wallet', section: 'Tools', title: 'Wallet Tracker', desc: 'The whole account: seven tables and the tiles',
+    src: () => null, skel: 'table', ask: true, room: '' },
+  /* THE ACCOUNT, ONE TABLE PER CELL. The tracker page answers "show me everything about this
+     address"; a cell answers something narrower - "did money move", "what is resting" - and that
+     is a question someone wants beside a chart rather than two clicks into a page. Every one of
+     these is the SAME view opened on one room with the tiles and the segmented bar put away, so
+     there is no second positions table to drift from the first. */
+  { id: 'positions', section: 'Portfolio', title: 'Positions', desc: 'Open perp positions and their PnL',
+    src: () => null, skel: 'table', ask: true, room: 'positions' },
+  { id: 'balances', section: 'Portfolio', title: 'Balances', desc: 'Perp margin, spot holdings, vault equity',
+    src: () => null, skel: 'table', ask: true, room: 'balances' },
+  { id: 'openorders', section: 'Portfolio', title: 'Open Orders', desc: 'Resting limit and trigger orders',
+    src: () => null, skel: 'rows', ask: true, room: 'orders' },
+  { id: 'twaps', section: 'Portfolio', title: 'TWAP', desc: 'Running and finished TWAP orders',
+    src: () => null, skel: 'rows', ask: true, room: 'twaps' },
+  { id: 'fills', section: 'Portfolio', title: 'Fills', desc: 'Recent executions and closed PnL',
+    src: () => null, skel: 'rows', ask: true, room: 'fills' },
+  { id: 'history', section: 'Portfolio', title: 'History', desc: 'Orders that filled, cancelled or triggered',
+    src: () => null, skel: 'table', ask: true, room: 'history' },
+  { id: 'transfers', section: 'Portfolio', title: 'Transfers', desc: 'Deposits, withdrawals and account moves',
+    src: () => null, skel: 'rows', ask: true, room: 'transfers' },
 ];
 let drawer = null;
 function closeDrawer() {
@@ -595,9 +614,16 @@ function closeDrawer() {
 }
 function widgetCount(id) {
   let n = 0;
+  const w = WIDGETS.find((x) => x.id === id);
   for (const r of layout.rows) for (const c of r.cols) {
-    const v = c.src && c.src.view;
-    if (id === 'chart' ? !v : id === 'wallet' ? (v || '').startsWith('wallet:') : v === id) n++;
+    const v = (c.src && c.src.view) || '';
+    /* A wallet widget is identified by its ROOM, not by the address in the middle of the string -
+       every one of them starts with "wallet:", so matching the prefix marked all seven Added the
+       moment any one of them was placed. */
+    const hit = id === 'chart' ? !v
+      : w && w.room !== undefined ? (v.startsWith('wallet:') && (v.split(':')[2] || '') === w.room)
+        : v === id;
+    if (hit) n++;
   }
   return n;
 }
@@ -626,7 +652,7 @@ function openAddWidget() {
   const body = el('div', 'aw-body');
   const paint = () => {
     cats.innerHTML = '';
-    for (const c of ['ALL', 'CHARTS', 'ORDER FLOW', 'FEED', 'TOOLS']) {
+    for (const c of ['ALL', 'CHARTS', 'ORDER FLOW', 'FEED', 'PORTFOLIO', 'TOOLS']) {
       const b = el('button', 'aw-cat' + (cat === c ? ' on' : ''), c);
       b.addEventListener('click', () => { cat = c; paint(); });
       cats.appendChild(b);
@@ -652,7 +678,7 @@ function openAddWidget() {
           if (w.ask) {
             const addr = await askText('Track a wallet', 'Address (0x…)', '');
             if (!addr || !/^0x[0-9a-fA-F]{6,}$/.test(addr.trim())) return;
-            src = { view: `wallet:${addr.trim()}` };
+            src = { view: `wallet:${addr.trim()}${w.room ? `:${w.room}` : ''}` };
           }
           if (!src) return;
           splitAt(focused || layout.rows[0].cols[0].id, 'right', src);

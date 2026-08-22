@@ -275,6 +275,19 @@ body.panel .statusbar { display: none; }
 }
 .newtab-mgroup:first-child { padding-top: 0; }
 
+/* A wallet room as a WIDGET: one table, no tiles, no segmented bar. The page's own header stays,
+   because a table of somebody's positions has to say whose - a cell showing an account with no
+   address on it is a cell you cannot trust. It gets tighter, not removed.
+ *
+ * A CLASS, not the hidden attribute. Both of these are given `display: grid` and `display: flex`
+ * by their own rules, and a class rule beats the user agent's [hidden] - so setting the property
+ * in JS did exactly nothing and the widget shipped wearing the whole page's furniture. This file
+ * loads after windows.css, so the rule below is the one that wins. */
+.wv-single .wv-kpis,
+.wv-single .wv-tabs { display: none; }
+.wv-single .wv-head { padding-top: 8px; padding-bottom: 8px; }
+.wv-single .wv-body { padding-top: 0; }
+
 /* ------------------------------------------------------- the book, as a panel */
 
 /* A view fills the cell. The new-tab page centres its contents, which is right for a menu and

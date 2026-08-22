@@ -36,11 +36,51 @@ const COLS = ['Asset', 'Type', 'Position Value / Size', '', 'Unrealized PnL', 'E
   'Mark Price', 'Liq. Price', 'Margin Used', 'Funding', 'TP / SL'];
 const RIGHT_FROM = 5;   // Entry Price onward is right-aligned
 
+/* SEVEN ROOMS, and each of them is also a widget.
+ *
+ * The page answers "show me everything about this account". A cell in the grid answers something
+ * narrower - "did money move", "what is resting" - and those are different questions someone
+ * wants beside a chart rather than two clicks into a page. Same tables either way: a widget is
+ * this view opened on one tab with the tab bar and the tiles put away, not a second
+ * implementation of a positions table that will drift from this one.
+ *
+ * Copytrade is deliberately absent. It is a product of the tool this borrows its shape from, not
+ * a thing the venue publishes, and a tab that cannot be filled is worse than one that is not
+ * offered. */
 const TABS = [
   ['positions', 'Positions'],
+  ['balances', 'Balances'],
   ['orders', 'Open Orders'],
-  ['fills', 'Recent Fills'],
+  ['twaps', 'TWAP'],
+  ['fills', 'Fills'],
+  ['history', 'History'],
+  ['transfers', 'Transfers'],
 ];
+
+/** Where each room's rows come from. Positions ride on the account read the tiles already need. */
+const SOURCE = {
+  balances: '/api/hl/balances',
+  orders: '/api/hl/orders',
+  twaps: '/api/hl/twaps',
+  fills: '/api/hl/fills',
+  history: '/api/hl/orderhistory',
+  transfers: '/api/hl/transfers',
+};
+
+/** hh:mm:ss on the day, and the date once it is not today. A ledger without times is a list. */
+function when(ts) {
+  const n = num(ts);
+  if (!n) return '--';
+  const d = new Date(n);
+  const today = new Date();
+  const sameDay = d.getUTCFullYear() === today.getUTCFullYear()
+    && d.getUTCMonth() === today.getUTCMonth() && d.getUTCDate() === today.getUTCDate();
+  const hh = String(d.getUTCHours()).padStart(2, '0');
+  const mm = String(d.getUTCMinutes()).padStart(2, '0');
+  const ss = String(d.getUTCSeconds()).padStart(2, '0');
+  if (sameDay) return `${hh}:${mm}:${ss}`;
+  return `${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')} ${hh}:${mm}`;
+}
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -98,10 +138,13 @@ export function closeWalletView() {
 
 /**
  * @param {HTMLElement} host
- * @param {{ address: string, onBack?: () => void }} opts
+ * @param {{ address: string, onBack?: () => void, tab?: string, single?: boolean }} opts
+ *        `tab` opens on one room; `single` is the widget shape - that room and nothing else.
  */
 export function renderWalletView(host, opts = {}) {
   const address = String(opts.address || '').toLowerCase();
+  const single = !!opts.single;
+  const startTab = TABS.some(([id]) => id === opts.tab) ? opts.tab : 'positions';
   /* Declared before the chrome so the Back button can release exactly this mount. */
   let inst = null;
   const root = el('div', 'wv-root');
@@ -152,7 +195,21 @@ export function renderWalletView(host, opts = {}) {
   root.appendChild(body);
   host.appendChild(root);
 
-  const state = { address, view: 'positions', account: null, orders: [], fills: [], timer: null, dead: false };
+  /* One bag of rows keyed by room, rather than a field per room. Adding a room used to mean
+     adding a field, a fetch and a branch; it is a table entry now. */
+  const state = {
+    address,
+    view: startTab,
+    account: null,
+    rows: { balances: [], orders: [], twaps: [], fills: [], history: [], transfers: [] },
+    timer: null,
+    dead: false,
+  };
+  /* A widget cell is ONE table. The tiles and the segmented bar are the page's furniture and in a
+     200px-tall cell they would leave no room for the thing the cell is for. */
+  /* The class does the hiding - see the note in panel.css. Setting `hidden` here as well would
+     be a second mechanism that does nothing, and the next person would have to prove that. */
+  if (single) root.classList.add('wv-single');
 
   const kpi = (label, value, sub, o = {}) => {
     const cell = el('div', `wv-kpi${o.right ? ' right' : ''}`);
@@ -188,7 +245,15 @@ export function renderWalletView(host, opts = {}) {
     for (const [id, label] of TABS) {
       const b = el('button', `wv-tab${state.view === id ? ' on' : ''}`, label);
       b.type = 'button';
-      b.addEventListener('click', () => { state.view = id; paintTabs(); paintBody(); });
+      b.addEventListener('click', () => {
+        state.view = id;
+        paintTabs();
+        paintBody();
+        /* A room's rows are fetched when it is opened, not up front - so switching to a tab that
+           has never been shown has to ask for them rather than render an empty table and wait
+           fifteen seconds for the timer. */
+        void load();
+      });
       tabbar.appendChild(b);
     }
   };
@@ -282,36 +347,100 @@ export function renderWalletView(host, opts = {}) {
     return wrap;
   };
 
+  /* Side is the venue's own letter on one route and a word on another, because the routes were
+     built at different times against different endpoints. Read both rather than picking one and
+     printing "undefined" on the other. */
+  const sideCell = (v) => {
+    const buy = v === 'B' || v === 'buy';
+    return { text: buy ? 'Buy' : 'Sell', cls: buy ? 'long' : 'short' };
+  };
+
+  const short0x = (a) => (a ? a.slice(0, 6) + '\u2026' + a.slice(-4) : '--');
+
+  const ROOMS = {
+    orders: {
+      cols: ['Asset', 'Side', 'Size', 'Price', 'Value'],
+      cell: (o) => [ticker(o.coin), sideCell(o.side), sz(o.sz), px(o.px ?? o.limitPx),
+        usd(Number(o.sz) * Number(o.px ?? o.limitPx), true)],
+      empty: 'No open orders.',
+    },
+    twaps: {
+      cols: ['Asset', 'Side', 'Size', 'Filled', 'Over', 'Status'],
+      /* Progress as a percentage rather than two raw numbers: a TWAP is read as "how far through
+         is it", and the pair of figures makes that a subtraction the reader has to do. */
+      cell: (t) => [ticker(t.coin), sideCell(t.side), sz(t.sz),
+        (t.sz > 0 ? Math.round((t.executedSz / t.sz) * 100) : 0) + '%',
+        t.minutes + 'm', t.status || '--'],
+      empty: 'No TWAP orders.',
+    },
+    fills: {
+      cols: ['Asset', 'Direction', 'Size', 'Price', 'Closed PnL'],
+      cell: (f) => [ticker(f.coin), f.dir || '--', sz(f.sz), px(f.px),
+        { text: usd(f.closedPnl, true), cls: Number(f.closedPnl) >= 0 ? 'up' : 'down' }],
+      empty: 'No recent fills.',
+    },
+    history: {
+      cols: ['Asset', 'Side', 'Size', 'Price', 'Status', 'When'],
+      cell: (o) => [ticker(o.coin), sideCell(o.side), sz(o.origSz || o.sz), px(o.px),
+        o.status || '--', when(o.statusTime || o.time)],
+      empty: 'No order history.',
+    },
+    balances: {
+      cols: ['Asset', 'Where', 'Total', 'Available', 'Value'],
+      cell: (b) => [ticker(b.coin), b.kind, sz(b.total), sz(b.available),
+        b.usd == null ? '--' : usd(b.usd, true)],
+      empty: 'No balances.',
+    },
+    transfers: {
+      cols: ['When', 'Type', 'Asset', 'Amount', 'Counterparty'],
+      /* The sign is the point of this table and the record states it only indirectly, so the
+         mark and the colour come from the direction the server worked out. A movement the venue
+         does not take a side on - perp to spot - gets neither. */
+      cell: (t) => [when(t.time), t.kind, ticker(t.coin),
+        { text: (t.dir > 0 ? '+' : t.dir < 0 ? '-' : '') + sz(t.amount),
+          cls: t.dir > 0 ? 'up' : t.dir < 0 ? 'down' : '' },
+        short0x(t.who)],
+      empty: 'No transfers.',
+    },
+  };
+
   const paintBody = () => {
     body.innerHTML = '';
     if (state.view === 'positions') { body.appendChild(positionsTable()); return; }
-    if (state.view === 'orders') {
-      body.appendChild(simpleTable(state.orders,
-        ['Asset', 'Side', 'Size', 'Price', 'Value'],
-        (o) => [ticker(o.coin), { text: o.side === 'B' ? 'Buy' : 'Sell', cls: o.side === 'B' ? 'long' : 'short' },
-          sz(o.sz), px(o.limitPx), usd(Number(o.sz) * Number(o.limitPx), true)],
-        'No open orders.'));
-      return;
-    }
-    body.appendChild(simpleTable(state.fills,
-      ['Asset', 'Direction', 'Size', 'Price', 'Closed PnL'],
-      (f) => [ticker(f.coin), f.dir || '--', sz(f.sz), px(f.px),
-        { text: usd(f.closedPnl, true), cls: Number(f.closedPnl) >= 0 ? 'up' : 'down' }],
-      'No recent fills.'));
+    const room = ROOMS[state.view];
+    if (!room) { body.appendChild(el('div', 'wv-msg', 'Nothing here.')); return; }
+    body.appendChild(simpleTable(state.rows[state.view] || [], room.cols, room.cell, room.empty));
   };
 
+  /* FETCH WHAT IS ON SCREEN, not everything.
+   *
+   * This used to pull the account, the orders and the fills every fifteen seconds whichever tab
+   * was open - two of the three thrown away every time. With seven rooms that arithmetic stops
+   * being merely wasteful: it would be seven public-API calls per wallet per refresh, times a
+   * grid of cells. The account read is kept unconditional only while the tiles are on screen,
+   * because they are what it is for. */
   async function load() {
     try {
-      const [acc, ord, fil] = await Promise.all([
-        fetch(`/api/hl/account?address=${address}`).then((r) => r.json()).catch(() => null),
-        fetch(`/api/hl/orders?address=${address}`).then((r) => r.json()).catch(() => null),
-        fetch(`/api/hl/fills?address=${address}`).then((r) => r.json()).catch(() => null),
-      ]);
+      const want = [];
+      const wantAccount = !single || state.view === 'positions';
+      if (wantAccount) {
+        want.push(fetch(`/api/hl/account?address=${address}`).then((r) => r.json())
+          .then((acc) => { if (acc && !acc.error) state.account = acc; }).catch(() => {}));
+      }
+      const url = SOURCE[state.view];
+      const room = state.view;
+      if (url) {
+        want.push(fetch(`${url}?address=${address}`).then((r) => r.json()).then((rows) => {
+          /* A route can answer with a bare array or with the array under its own name, and one
+             that answers with an ERROR object must not be spread into the table as rows. */
+          state.rows[room] = Array.isArray(rows) ? rows
+            : (rows && Array.isArray(rows[room]) ? rows[room] : []);
+        }).catch(() => {}));
+      }
+      await Promise.all(want);
       if (state.dead) return;
-      if (acc && !acc.error) state.account = acc;
-      state.orders = Array.isArray(ord) ? ord : (ord && Array.isArray(ord.orders) ? ord.orders : []);
-      state.fills = Array.isArray(fil) ? fil : (fil && Array.isArray(fil.fills) ? fil.fills : []);
-      status.textContent = state.account ? 'Hyperliquid · refreshes every 15s' : 'Could not read this wallet';
+      status.textContent = (state.account || !wantAccount)
+        ? 'Hyperliquid · refreshes every 15s' : 'Could not read this wallet';
       paintKpis();
       paintBody();
     } catch {

@@ -448,3 +448,220 @@ export async function fetchTwaps(address: string): Promise<TwapRow[] | null> {
   for (const t of out) t.coin = await spotName(t.coin);
   return out;
 }
+
+/* ---------------------------------------------------------------- balances
+ *
+ * PERP MARGIN AND SPOT ARE TWO DIFFERENT ACCOUNTS on Hyperliquid, and a balances panel that only
+ * reads one of them is wrong in the direction that matters: someone who moved their stack to spot
+ * looks broke. The perp side is already in AccountView; this is the other half, plus the vault
+ * deposits, which are neither and which a wallet showing "everything" has to name rather than
+ * quietly leave out.
+ */
+export interface BalanceRow {
+  /** perp | spot | vault - what KIND of balance this is, not just where it sits. */
+  kind: 'perp' | 'spot' | 'vault';
+  coin: string;
+  total: number;
+  /** What can be moved right now. Perp margin behind a position cannot. */
+  available: number;
+  /** In USD, when the venue prices it; null for a coin with no quoted market. */
+  usd: number | null;
+}
+
+export async function fetchBalances(address: string): Promise<BalanceRow[] | null> {
+  const post = async (body: unknown) => {
+    const res = await hlFetch(INFO_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(15_000),
+    });
+    return res ? await res.json() : null;
+  };
+
+  const [perp, spot, vaults] = await Promise.all([
+    post({ type: 'clearinghouseState', user: address }).catch(() => null),
+    post({ type: 'spotClearinghouseState', user: address }).catch(() => null),
+    post({ type: 'userVaultEquities', user: address }).catch(() => null),
+  ]);
+  if (!perp && !spot && !vaults) return null;
+
+  const out: BalanceRow[] = [];
+  const accountValue = Number((perp as any)?.marginSummary?.accountValue);
+  const withdrawable = Number((perp as any)?.withdrawable);
+  if (Number.isFinite(accountValue) && accountValue !== 0) {
+    out.push({
+      kind: 'perp',
+      coin: 'USDC',
+      total: accountValue,
+      available: Number.isFinite(withdrawable) ? withdrawable : 0,
+      usd: accountValue,
+    });
+  }
+
+  /* USDC IS ONE BALANCE ON THIS VENUE, reported twice.
+   *
+   * The spot read returns a USDC row whose total equals the perp account value to the cent -
+   * measured, not assumed: 398,270.745664 on both sides of the same account at the same second.
+   * It is the same money seen through the other account's lens, and listing both rows tells
+   * somebody they have twice what they have, which is the worst kind of wrong a balances panel
+   * can be. The perp row wins because it is the one that also knows what is withdrawable; the
+   * spot row is only kept for an account that has never touched perps and so has no perp row. */
+  const havePerpUsd = out.some((r) => r.kind === 'perp');
+  for (const b of ((spot as any)?.balances ?? []) as Array<Record<string, unknown>>) {
+    const total = Number(b.total);
+    if (!Number.isFinite(total) || total === 0) continue;
+    if (havePerpUsd && String(b.coin ?? '') === 'USDC') continue;
+    const hold = Number(b.hold);
+    out.push({
+      kind: 'spot',
+      coin: await spotName(String(b.coin ?? '')),
+      total,
+      available: Number.isFinite(hold) ? total - hold : total,
+      /* The venue reports entryNtl - what the holding COST - and not what it is worth now. A
+         balances panel quoting an entry price as a valuation is the kind of wrong that looks
+         right, so anything that is not a dollar already prints no dollar figure at all. */
+      usd: /^(USDC|USDT|USDE|USDH)$/.test(String(b.coin ?? '')) ? total : null,
+    });
+  }
+
+  for (const v of (Array.isArray(vaults) ? vaults : []) as Array<Record<string, unknown>>) {
+    const eq = Number(v.equity);
+    if (!Number.isFinite(eq) || eq === 0) continue;
+    out.push({ kind: 'vault', coin: String(v.name ?? v.vaultAddress ?? 'vault'), total: eq, available: 0, usd: eq });
+  }
+
+  return out;
+}
+
+/* --------------------------------------------------------------- transfers
+ *
+ * Everything that moved money WITHOUT being a trade: deposits, withdrawals, transfers between the
+ * perp and spot accounts, vault moves, referral payouts. Funding is deliberately not here - it is
+ * continuous, it would be most of the rows, and it is a different question ("what did carrying
+ * this cost") to the one a transfers panel is asked ("where did the money go").
+ */
+export interface TransferRow {
+  time: number;
+  /** The venue's own word for the movement: deposit, withdraw, accountClassTransfer, ... */
+  kind: string;
+  coin: string;
+  amount: number;
+  /** +1 money arriving, -1 money leaving, 0 when the record does not say. */
+  dir: number;
+  /** Counterparty or destination, where the record names one. */
+  who: string;
+  hash: string;
+}
+
+export async function fetchTransfers(address: string): Promise<TransferRow[] | null> {
+  const res = await hlFetch(INFO_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ type: 'userNonFundingLedgerUpdates', user: address }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!res) return null;
+  const rows = (await res.json()) as Array<Record<string, any>>;
+  if (!Array.isArray(rows)) return null;
+
+  /* The delta is a tagged union and the amount field is named differently per tag, which is why
+     this reads them by name rather than reaching for one key. A row whose amount cannot be found
+     is dropped: a transfer of an unknown size is not information. */
+  const amountOf = (d: Record<string, any>): number => {
+    for (const k of ['usdc', 'amount', 'usdcValue', 'usdcAmount']) {
+      const n = Number(d?.[k]);
+      if (Number.isFinite(n)) return n;
+    }
+    return NaN;
+  };
+  /* WHICH WAY THE MONEY WENT, which the record states only indirectly. A deposit is in and a
+     withdraw is out by name. A transfer names both ends, so the direction is whichever end this
+     address is at - and getting that backwards would print an outgoing million as income. An
+     internal perp/spot move is neither, and says so with a zero rather than picking a side. */
+  const me = address.toLowerCase();
+  const dirOf = (d: Record<string, any>): number => {
+    const t = String(d.type ?? '');
+    if (/^(deposit|spotGenesis)$/.test(t)) return 1;
+    if (t === 'withdraw') return -1;
+    if (d.destination && String(d.destination).toLowerCase() === me) return 1;
+    if (d.user && String(d.user).toLowerCase() === me && d.destination) return -1;
+    if (t === 'cStakingTransfer') return d.isDeposit === true ? -1 : 1;
+    return 0;
+  };
+  const out = rows.map((r) => {
+    const d = r.delta ?? {};
+    const amount = amountOf(d);
+    return {
+      time: Number(r.time) || 0,
+      kind: String(d.type ?? ''),
+      coin: String(d.token ?? d.coin ?? 'USDC'),
+      amount,
+      dir: dirOf(d),
+      who: String(d.destination ?? d.user ?? d.vault ?? ''),
+      hash: String(r.hash ?? ''),
+    };
+  }).filter((t) => t.kind && Number.isFinite(t.amount))
+    .sort((a, b) => b.time - a.time);
+  return out.slice(0, 300);
+}
+
+/* ----------------------------------------------------------- order history
+ *
+ * Open orders say what the account is trying to do; this says what it TRIED. Filled, cancelled,
+ * rejected and triggered orders, with the venue's own status word kept rather than mapped, because
+ * "marginCanceled" and "canceled" are different facts and flattening them would hide the
+ * interesting one.
+ */
+export interface HistoricalOrder extends OpenOrder {
+  status: string;
+  statusTime: number;
+  oid: number;
+}
+
+export async function fetchOrderHistory(address: string): Promise<HistoricalOrder[] | null> {
+  const res = await hlFetch(INFO_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ type: 'historicalOrders', user: address }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!res) return null;
+  const rows = (await res.json()) as Array<Record<string, any>>;
+  if (!Array.isArray(rows)) return null;
+  const out = rows.map((r) => {
+    const o = r.order ?? {};
+    return {
+      coin: String(o.coin ?? ''),
+      side: o.side === 'B' ? 'buy' as const : 'sell' as const,
+      px: Number(o.limitPx),
+      sz: Number(o.sz),
+      origSz: Number(o.origSz),
+      kind: String(o.orderType ?? ''),
+      reduceOnly: o.reduceOnly === true,
+      trigger: o.triggerCondition && o.triggerCondition !== 'N/A' ? String(o.triggerCondition) : '',
+      time: Number(o.timestamp) || 0,
+      status: String(r.status ?? ''),
+      statusTime: Number(r.statusTimestamp) || 0,
+      oid: Number(o.oid) || 0,
+    };
+  }).filter((o) => o.coin)
+    .sort((a, b) => b.statusTime - a.statusTime);
+
+  /* ONE ROW PER ORDER, not one per status transition.
+   *
+   * The venue's history is a LOG: an order that filled appears twice, once as `open` and once as
+   * `filled`, at the same timestamp with the same size and price. A history table that prints
+   * both reads as though the account traded twice - and at a glance, with two identical BTC rows
+   * a millisecond apart, that is exactly what it looks like. Sorted newest first, the first
+   * record for an id is its latest state, which is the one worth keeping. */
+  const seen = new Set<number>();
+  const deduped = out.filter((o) => {
+    if (!o.oid) return true;              // no id to key on: keep it rather than guess
+    if (seen.has(o.oid)) return false;
+    seen.add(o.oid);
+    return true;
+  }).slice(0, 300);
+  for (const o of deduped) o.coin = await spotName(o.coin);
+  return deduped;
+}

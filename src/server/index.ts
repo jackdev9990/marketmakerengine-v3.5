@@ -29,7 +29,8 @@ import { bigTradesForDay, CACHE_FLOOR_USD } from './bigtrades.js';
 import { handleFeedback } from './feedback.js';
 import { tickers } from './tickers.js';
 import { startLiqmap, liqmapCoins, liqmapFor, liqmapStatus } from '../liqmap/worker.js';
-import { fetchAccount, fetchFills, type AccountView, fetchCandles, fetchOpenOrders, fetchTwaps } from '../liqmap/hl.js';
+import { fetchAccount, fetchFills, type AccountView, fetchCandles, fetchOpenOrders, fetchTwaps,
+  fetchBalances, fetchTransfers, fetchOrderHistory } from '../liqmap/hl.js';
 
 /* wallet-inspector reads, cached briefly per address */
 const hlAccountCache = new Map<string, { at: number; view: AccountView }>();
@@ -256,6 +257,13 @@ const secondsFoldCache = new Map<string, FootprintBar[]>();
 const candleCache = new Map<string, { at: number; rows: unknown[] }>();
 const ordersCache = new Map<string, { at: number; rows: unknown[] }>();
 const twapsCache = new Map<string, { at: number; rows: unknown[] }>();
+/* One cache per room rather than one shared one: the rooms have genuinely different lifetimes -
+   a balance moves when money moves, an order book of one account moves every few seconds - and a
+   single TTL would either hammer the venue for the slow rooms or serve stale numbers for the fast
+   one. */
+const balancesCache = new Map<string, { at: number; rows: unknown[] }>();
+const transfersCache = new Map<string, { at: number; rows: unknown[] }>();
+const orderHistCache = new Map<string, { at: number; rows: unknown[] }>();
 
 /* What the liquidation flow watches when nobody names a set.
  *
@@ -394,6 +402,37 @@ const server = createServer((req, res) => {
         twapsCache.set(address, { at: Date.now(), rows });
         if (twapsCache.size > 300) twapsCache.delete(twapsCache.keys().next().value as string);
         json(200, rows.slice(0, 100));
+      }).catch((e) => json(502, { error: String(e) }));
+    }
+
+    /* THE REST OF THE ACCOUNT, one room per question, all on the same contract as the four
+     * above: an address in, a validated shape out, a short cache so a panel on a refresh cadence
+     * is not a request amplifier against a public API.
+     *
+     * They exist because a cell in the grid should be able to BE one of these. A wallet page with
+     * six tabs answers "show me everything about this account"; a cell that is only the transfers
+     * answers "did money move", which is a different question and one someone wants beside a
+     * chart rather than two clicks into a page. */
+    if (url.pathname === '/api/hl/balances' || url.pathname === '/api/hl/transfers'
+        || url.pathname === '/api/hl/orderhistory') {
+      const address = (url.searchParams.get('address') ?? '').toLowerCase();
+      if (!/^0x[0-9a-f]{40}$/.test(address)) return json(400, { error: 'address required' });
+      const room = url.pathname === '/api/hl/balances' ? 'balances'
+        : url.pathname === '/api/hl/transfers' ? 'transfers' : 'orderhistory';
+      const cache = room === 'balances' ? balancesCache
+        : room === 'transfers' ? transfersCache : orderHistCache;
+      /* Balances move when money moves, which is rarely; a transfer list even less often. Both
+         are cached far longer than the orders route, which is seconds-scale by nature. */
+      const ttl = room === 'balances' ? 15_000 : 60_000;
+      const hit = cache.get(address);
+      if (hit && Date.now() - hit.at < ttl) return json(200, hit.rows);
+      const fetcher = room === 'balances' ? fetchBalances
+        : room === 'transfers' ? fetchTransfers : fetchOrderHistory;
+      return void fetcher(address).then((rows) => {
+        if (!rows) return json(502, { error: 'hyperliquid did not answer' });
+        cache.set(address, { at: Date.now(), rows });
+        if (cache.size > 300) cache.delete(cache.keys().next().value as string);
+        json(200, rows);
       }).catch((e) => json(502, { error: String(e) }));
     }
 

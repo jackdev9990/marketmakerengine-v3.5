@@ -65,7 +65,13 @@ export function showNewTab(handlers, initial) {
   close.addEventListener('click', () => { if (handlers.onClose) handlers.onClose(); });
   host.appendChild(close);
 
-  if (initial && initial.startsWith('wallet:')) stepWallet(handlers, initial.slice(7));
+  /* `wallet:<address>` is the whole page; `wallet:<address>:<room>` is one of its tables as a
+     widget. Split rather than sliced, because the room is optional and an address never contains
+     a colon. */
+  if (initial && initial.startsWith('wallet:')) {
+    const parts = initial.split(':');
+    stepWallet(handlers, parts[1] || '', parts[2] || '');
+  }
   else if (initial === 'liqmap') stepLiqmap(handlers);
   else if (initial === 'flows') stepFlows(handlers);
   else if (initial === 'book') stepBook(handlers);
@@ -184,11 +190,20 @@ function stepWatchlist(handlers) {
 /* The wallet tracker is a PAGE in the build this is ported from, not a floating window - a
    header, four tiles, a segmented tab bar and an eleven-column table do not fit in a panel, and
    trying was the reason it read as a different product. It is a view, like the map and the feed. */
-export function stepWallet(handlers, address) {
+export function stepWallet(handlers, address, tab) {
   clearSteps();
-  if (handlers.onView) handlers.onView('Wallet');
-  renderWalletView(host, { address, onBack: () => step1(handlers) });
+  if (handlers.onView) handlers.onView(tab ? ROOM_NAMES[tab] || 'Wallet' : 'Wallet');
+  /* A named room is the WIDGET shape: that table and nothing else. The page keeps its tiles and
+     its segmented bar, because "show me everything about this account" is what the page is for
+     and "did money move" is what a cell is for. */
+  renderWalletView(host, { address, tab, single: !!tab, onBack: () => step1(handlers) });
 }
+
+/** What each room calls itself in the tab strip. */
+const ROOM_NAMES = {
+  positions: 'Positions', balances: 'Balances', orders: 'Open Orders', twaps: 'TWAP',
+  fills: 'Fills', history: 'History', transfers: 'Transfers',
+};
 
 function stepFlows(handlers) {
   clearSteps();
