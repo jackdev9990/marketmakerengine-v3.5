@@ -1934,3 +1934,7 @@ body.bare-chart .bar {
   background: transparent;
 }
 body.bare-chart .stage { inset: 0; }
+
+/* The corner cluster stands on a ground the same grey as the strip it sits in, so the last
+   time label never prints through its glyphs. Invisible by design - it is not a plate. */
+.tabstrip-nav { background: var(--panel); padding-left: 6px; }

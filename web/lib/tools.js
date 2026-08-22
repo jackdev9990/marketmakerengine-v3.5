@@ -1550,7 +1550,9 @@ function paintOne(ctx, d, g, selected, hovered) {
       }
       const maxTotal = Math.max(1, ...buckets.map((b) => b.total));
       const maxDelta = Math.max(1, ...buckets.map((b) => Math.abs(b.delta)));
-      const mode = d.frvpMode || 'Total';
+      /* Up/Down is the reference's default face: each row split into the volume that traded
+         on the up side and the down side, so the profile reads direction as well as size. */
+      const mode = d.frvpMode || 'Up/Down';
       const inVa = (p) => p <= vp.vah && p >= vp.val;
 
       for (let i = 0; i < nRows; i++) {
@@ -1570,7 +1572,12 @@ function paintOne(ctx, d, g, selected, hovered) {
              a level with equal volume can be a fight or a queue, and only the sides say which. */
           const wA = (b.askVol / maxTotal) * maxW;
           const wB = (b.bidVol / maxTotal) * maxW;
-          ctx.globalAlpha = (d.locked ? 0.65 : 1) * 0.85;
+          /* The reference's hierarchy in alpha: the value area bright, everything outside it
+             faded, the POC row brighter still - the profile's shape and its centre read at
+             a glance without a single loud fill. */
+          const isPocRow = vp.poc >= pLo && vp.poc <= pHi;
+          const rowA = isPocRow ? 1 : inVa(pm) ? 0.8 : 0.32;
+          ctx.globalAlpha = (d.locked ? 0.65 : 1) * rowA;
           ctx.fillStyle = PALETTE.buy;
           ctx.fillRect(baseX, yT, dir * wA, rh);
           ctx.fillStyle = PALETTE.sell;
@@ -1639,33 +1646,47 @@ function paintOne(ctx, d, g, selected, hovered) {
       const yT = g.yOf(target);
       const yS = g.yOf(stop);
 
-      ctx.globalAlpha = 0.13 * (d.locked ? 0.65 : 1);
-      ctx.fillStyle = PALETTE.buy;
-      ctx.fillRect(x, Math.min(yE, yT), w, Math.abs(yT - yE));
-      ctx.fillStyle = PALETTE.sell;
-      ctx.fillRect(x, Math.min(yE, yS), w, Math.abs(yS - yE));
-
-      ctx.globalAlpha = d.locked ? 0.65 : 1;
-      ctx.lineWidth = 1;
-      for (const [yy, col] of [[yT, PALETTE.buyHi], [yS, PALETTE.sellHi], [yE, PALETTE.ink]]) {
+      /* The reference's position tool: two outlined, quietly filled zones - profit and risk -
+         sharing the entry line, the labels seated in the middle of each zone's far edge. Thin
+         outlines and a light wash are what separate "instrument" from "painted blocks". */
+      const profitCol = PALETTE.buy;
+      const riskCol = PALETTE.sell;
+      const zone = (yA, yB, col) => {
+        const top = Math.min(yA, yB);
+        const h = Math.abs(yB - yA);
+        ctx.globalAlpha = 0.11 * (d.locked ? 0.65 : 1);
+        ctx.fillStyle = col;
+        ctx.fillRect(x, top, w, h);
+        ctx.globalAlpha = 0.75 * (d.locked ? 0.65 : 1);
         ctx.strokeStyle = col;
-        ctx.beginPath();
-        ctx.moveTo(x, Math.round(yy) + 0.5);
-        ctx.lineTo(x + w, Math.round(yy) + 0.5);
-        ctx.stroke();
-      }
+        ctx.lineWidth = 1;
+        ctx.strokeRect(Math.round(x) + 0.5, Math.round(top) + 0.5, Math.round(w), Math.round(h));
+      };
+      zone(yE, yT, profitCol);
+      zone(yE, yS, riskCol);
+      ctx.globalAlpha = d.locked ? 0.65 : 1;
+      ctx.strokeStyle = PALETTE.ink;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x, Math.round(yE) + 0.5);
+      ctx.lineTo(x + w, Math.round(yE) + 0.5);
+      ctx.stroke();
 
       const risk = Math.abs(entry - stop);
       const reward = Math.abs(target - entry);
       const rr = risk > 0 ? (reward / risk) : 0;
       const pct = entry ? (reward / entry) * 100 : 0;
 
-      pill(ctx, x + w, yT, `target ${target.toFixed(1)}`, PALETTE.buy, null, 'r');
-      pill(ctx, x + w, yS, `stop ${stop.toFixed(1)}`, PALETTE.sell, null, 'r');
-      pill(ctx, x + w, yE, `entry ${entry.toFixed(1)}`, PALETTE.panel2, PALETTE.ink, 'r');
-      pill(ctx, x + w / 2, long ? Math.min(yE, yT) - 12 : Math.max(yE, yT) + 12,
-        `${long ? 'LONG' : 'SHORT'}   R:R ${rr.toFixed(2)}   ${pct.toFixed(2)}%`,
-        long ? PALETTE.buy : PALETTE.sell, null, 'c', `600 10px ${PALETTE.mono}`);
+      /* Labels the reference's way: the target on the profit edge, the stop on the risk edge,
+         the ratio at the entry - each centred on its own line, one quiet face. */
+      const pctS = (v) => `${v >= 0 ? '+' : ''}${v.toFixed(2)}%`;
+      const tPct = entry ? ((target - entry) / entry) * 100 : 0;
+      const sPct = entry ? ((stop - entry) / entry) * 100 : 0;
+      const labelFont = `500 10px ${PALETTE.uiNum || PALETTE.ui}`;
+      pill(ctx, x + w / 2, yT, `Target: ${target.toFixed(1)} (${pctS(tPct)})`, profitCol, '#ffffff', 'c', labelFont);
+      pill(ctx, x + w / 2, yS, `Stop: ${stop.toFixed(1)} (${pctS(sPct)})`, riskCol, '#ffffff', 'c', labelFont);
+      pill(ctx, x + w / 2, yE, `${long ? 'Long' : 'Short'} ${entry.toFixed(1)}   Risk/Reward ${rr.toFixed(2)}`,
+        PALETTE.panel2, PALETTE.ink, 'c', labelFont);
       break;
     }
     case 'fib': {

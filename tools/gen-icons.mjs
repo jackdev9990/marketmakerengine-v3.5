@@ -16,6 +16,27 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 const DIR = 'node_modules/@tabler/icons/icons/outline';
+/* The chrome's set: Iconoir (MIT, iconoir.com) - a 24-grid stroke set at 1.5px, crisp and
+   uncommon, which is what the owner asked for after the generic sets and the hand-drawn pass
+   both read as machine-made. Charting-only glyphs (fib, channels, forks, the rail faces)
+   stay authored in CUSTOM; everything Iconoir has, Iconoir draws. */
+const DIR2 = 'node_modules/iconoir/icons/regular';
+const MAP2 = {
+  cursor: 'cursor-pointer', rect: 'square', position: 'position', measure: 'ruler',
+  arrowTool: 'arrow-up-right', text: 'text',
+  settings: 'settings', pencil: 'edit-pencil', trash: 'trash', x: 'xmark', lock: 'lock',
+  ellipsis: 'more-horiz', clock: 'clock', search: 'search', bell: 'bell', rewind: 'clock-rotate-right',
+  grid: 'view-grid', sun: 'sun-light', send: 'send', eye: 'eye', eyeOff: 'eye-closed',
+  upload: 'upload', minus: 'minus', maximize: 'expand',
+  chevronUp: 'nav-arrow-up', chevronDown: 'nav-arrow-down', chevronLeft: 'nav-arrow-left', chevronRight: 'nav-arrow-right',
+  plus: 'plus', moveVert: 'text-arrows-up-down', calendar: 'calendar', undo: 'undo', redo: 'redo',
+  sync: 'refresh-double', magnet: 'magnet', camera: 'camera', play: 'play', pause: 'pause',
+  skipBack: 'skip-prev', skipForward: 'skip-next', check: 'check', star: 'star',
+  candles: 'candlestick-chart', globe: 'globe', download: 'download', copy: 'copy',
+  circleTool: 'circle', triangleTool: 'triangle', zoomIn: 'zoom-in', eraserIcon: 'erase',
+  paintBucket: 'fill-color', squarePlus: 'plus-square', zap: 'flash',
+  arrowMarkUp: 'arrow-up', arrowMarkDown: 'arrow-down', sliders: 'filter-list', layers: 'align-justify',
+};
 
 /* Our name -> the icon's real name in the set. Where a charting tool has no natural counterpart,
  * the closest true member of the set is used rather than something invented. */
@@ -192,7 +213,15 @@ const CUSTOM = {
 
 const rows = [];
 const missing = [];
+for (const [ours, theirs] of Object.entries(MAP2)) {
+  const f = join(DIR2, `${theirs}.svg`);
+  if (!existsSync(f)) { missing.push(`${ours} -> iconoir/${theirs} (no such icon)`); continue; }
+  const p = parts(readFileSync(f, 'utf8'));
+  if (!p.length) { missing.push(`${ours} -> iconoir/${theirs} (no drawable parts)`); continue; }
+  rows.push(`  ${ours}: [${p.join(', ')}],`);
+}
 for (const [ours, theirs] of Object.entries(MAP)) {
+  if (MAP2[ours]) continue;   // Iconoir draws it
   if (CUSTOM[ours]) continue; // authored below, not pulled from the set
   const f = join(DIR, `${theirs}.svg`);
   if (!existsSync(f)) { missing.push(`${ours} -> ${theirs} (no such icon)`); continue; }
@@ -202,6 +231,7 @@ for (const [ours, theirs] of Object.entries(MAP)) {
 }
 
 for (const [ours, prims] of Object.entries(CUSTOM)) {
+  if (MAP2[ours]) continue;   // Iconoir draws it
   rows.push(`  ${ours}: [${prims.join(', ')}],`);
 }
 
