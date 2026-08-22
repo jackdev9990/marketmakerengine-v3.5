@@ -27,6 +27,7 @@ export const GROUPS = [
       { keys: ['['], label: 'Top options previous combo', run: (a) => a.action('prevCluster') },
       { keys: [']'], label: 'Top options next combo', run: (a) => a.action('nextCluster') },
       { keys: ['End'], label: 'Reset Chart', run: (a) => a.action('resetScale') },
+      { keys: ['Space'], label: 'Replay: play / pause', run: (a) => a.action('replayPlay') },
       { keys: ['Ctrl', 'F'], label: 'Maximize / Restore window', run: (a) => a.action('fullscreen') },
     ],
   },
@@ -137,7 +138,7 @@ function tokensOf(e) {
     pageup: 'PgUp', pagedown: 'PgDn', delete: 'Del', escape: 'Esc',
     enter: 'Enter', home: 'Home', end: 'End',
   };
-  const k = e.key.length === 1 ? e.key.toUpperCase() : e.key.toLowerCase();
+  const k = e.key === ' ' ? 'Space' : e.key.length === 1 ? e.key.toUpperCase() : e.key.toLowerCase();
   out.push(map[e.key.toLowerCase()] ?? k);
   return out;
 }

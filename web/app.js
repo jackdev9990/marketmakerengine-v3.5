@@ -1918,13 +1918,6 @@ const wheelModeTitle = () => {
       : 'Mouse wheel will zoom time axis';
 };
 
-const REPLAY_NAV = [
-  { id: 'rBack', key: '', title: 'Step back one bar' },
-  { id: 'rPlay', key: '', title: 'Play / pause' },
-  { id: 'rStep', key: '', title: 'Step forward one bar' },
-  { id: 'rSpeed', key: '', title: 'Playback speed' },
-  { id: 'rExit', key: '', title: 'Leave replay' },
-];
 
 /* What a TOUCH device is offered.
  *
@@ -1939,7 +1932,10 @@ const TOUCH_NAV = new Set(['reset', 'auto', 'lock']);
 /** The strip, plus the replay controls when a replay is running. */
 const navItems = () => {
   const base = COARSE ? NAV.filter((n) => TOUCH_NAV.has(n.id)) : NAV;
-  return Replay.isOn() ? [...REPLAY_NAV, ...base] : base;
+  /* The transport bar is replay's ONE control surface; the corner cluster no longer grows a
+     second set of play/step/speed glyphs. Two play buttons with different rules was how
+     "I paused it and it came back fast" happened. */
+  return base;
 };
 
 function navActive(id) {
@@ -4764,6 +4760,9 @@ cv.addEventListener('contextmenu', (e) => {
 
   /* Remember where the right-click landed, so "Add alert" knows its price. */
   S.menuAt = S.toolGeom && y <= S.toolGeom.priceH ? S.toolGeom.priceOfY(y) : null;
+  /* ...and which BAR, so "Replay from here" starts where the click was. Reading S.hover when
+     the row is picked was a lottery: the menu had taken the pointer and the hover was stale. */
+  S.menuBar = S.hover != null ? S.hover : null;
 
   /* Right-click ON THE PRICE AXIS gets the axis's own little menu, as the reference gives it:
      scale questions belong to the scale, not to the chart menu. */
@@ -5803,7 +5802,8 @@ const api = {
       setRight(S.vp.right == null ? Math.max(0, S.bars.length - 1) : null, 'lock-last');
       schedule();
     } else if (name === 'replayHere') {
-      const at = S.hover != null ? S.hover : S.bars.length - 1;
+      const at = S.menuBar != null ? S.menuBar : (S.hover != null ? S.hover : S.bars.length - 1);
+      S.menuBar = null;
       Replay.start(at + 1, () => { chrome(); schedule(); }, S.bars.length);
       S.autofit = true;
     } else if (name === 'replayExit') {

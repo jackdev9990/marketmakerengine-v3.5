@@ -65,33 +65,42 @@
 /* The scrubber takes the slack, because it is the control that wants room: a wider track is
    literally more precision. */
 .rb-scrub {
-  -webkit-appearance: none;
-  appearance: none;
+  position: relative;
   flex: 1 1 auto;
   min-width: 80px;
-  height: 4px;
+  height: 14px;
   margin: 0 6px;
+  cursor: pointer;
+  touch-action: none;
+}
+.rb-scrub::before {
+  content: '';
+  position: absolute;
+  left: 0; right: 0; top: 5px;
+  height: 4px;
   border-radius: 2px;
   background: var(--line-2);
-  cursor: pointer;
 }
-.rb-scrub::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  width: 11px;
-  height: 11px;
-  margin-top: -3.5px;
-  border: 0;
+.rb-fill {
+  position: absolute;
+  left: 0; top: 5px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--ink-dim);
+  pointer-events: none;
+}
+.rb-thumb {
+  position: absolute;
+  top: 2px;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
   border-radius: 50%;
   background: var(--ink);
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, .5);
+  box-shadow: 0 0 0 1px var(--bg);
+  pointer-events: none;
 }
-.rb-scrub::-moz-range-thumb {
-  width: 11px;
-  height: 11px;
-  border: 0;
-  border-radius: 50%;
-  background: var(--ink);
-}
+.rb-scrub:hover .rb-thumb, .rb-scrub:focus-visible .rb-thumb { transform: scale(1.15); }
 .rb-scrub:focus { outline: none; }
 .rb-scrub:focus::-webkit-slider-thumb { box-shadow: 0 0 0 2px var(--focus); }
 
@@ -105,3 +114,7 @@
   text-align: right;
   white-space: pre;
 }
+
+/* While replay's transport is up, the corner cluster steps above it instead of sitting on its
+   readout and Exit. */
+body.replay-on .tabstrip-nav { bottom: 30px; }

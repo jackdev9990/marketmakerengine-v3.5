@@ -14,6 +14,7 @@
 import { stamp, displayZone } from './timefmt.js';
 import { lucide } from './icons.js';
 import { makePick } from './menu.js';
+import { attachTip } from './chrome.js';
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -42,7 +43,8 @@ export function createReplayBar(Replay, read) {
   const btn = (cls, title, icon, text) => {
     const b = el('button', `rb-btn ${cls}`, text);
     if (icon) b.appendChild(lucide(icon, 13));
-    b.title = title;
+    /* The product's own tip, ABOVE the bar (it sits at the foot) - never the platform's. */
+    attachTip(b, title, '', null, false);
     b.type = 'button';
     return b;
   };
@@ -61,12 +63,26 @@ export function createReplayBar(Replay, read) {
     'rb-speed',
   );
 
-  const scrub = el('input', 'rb-scrub');
-  scrub.type = 'range';
-  scrub.min = 0;
-  scrub.max = 1000;
-  scrub.step = 1;
-  scrub.title = 'Drag to any point in the loaded window';
+  /* The scrubber is DRAWN - a track, a fill and a thumb - not a native range: the operating
+     system's slider is the one control on this bar that could never match the rest. Pointer
+     capture makes the drag honest to the edges of the track. */
+  const scrub = el('div', 'rb-scrub');
+  attachTip(scrub, 'Drag to any point in the loaded window', '', null, false);
+  scrub.setAttribute('role', 'slider');
+  scrub.tabIndex = 0;
+  const fill = el('div', 'rb-fill');
+  const thumb = el('div', 'rb-thumb');
+  scrub.append(fill, thumb);
+  let scrubFrac = 0;
+  const paintScrub = (f) => {
+    scrubFrac = Math.max(0, Math.min(1, f));
+    fill.style.width = `${scrubFrac * 100}%`;
+    thumb.style.left = `${scrubFrac * 100}%`;
+  };
+  const fracAt = (clientX) => {
+    const r = scrub.getBoundingClientRect();
+    return r.width > 0 ? (clientX - r.left) / r.width : 0;
+  };
 
   const pos = el('span', 'rb-pos');
 
@@ -89,22 +105,38 @@ export function createReplayBar(Replay, read) {
   /* Dragging the scrubber pauses. Scrubbing while playing means fighting the transport for the
      cursor, and the tape wins - you land somewhere, it moves on, and the control feels broken. */
   let wasPlaying = false;
-  scrub.addEventListener('pointerdown', () => {
+  let scrubbing = false;
+  scrub.addEventListener('pointerdown', (e) => {
     wasPlaying = Replay.isPlaying();
     if (wasPlaying) Replay.stop();
+    scrubbing = true;
+    scrub.setPointerCapture(e.pointerId);
+    Replay.seekFraction(fracAt(e.clientX), total());
   });
-  scrub.addEventListener('input', () => {
-    Replay.seekFraction(Number(scrub.value) / 1000, total());
+  scrub.addEventListener('pointermove', (e) => {
+    if (!scrubbing) return;
+    Replay.seekFraction(fracAt(e.clientX), total());
   });
-  scrub.addEventListener('change', () => {
+  const endScrub = (e) => {
+    if (!scrubbing) return;
+    scrubbing = false;
+    try { scrub.releasePointerCapture(e.pointerId); } catch { /* already released */ }
     if (wasPlaying) Replay.play(total());
     wasPlaying = false;
+  };
+  scrub.addEventListener('pointerup', endScrub);
+  scrub.addEventListener('pointercancel', endScrub);
+  scrub.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowLeft') { e.preventDefault(); Replay.step(-1, total()); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); Replay.step(1, total()); }
   });
 
   /** Repaint the bar from engine state. Called on every replay tick. */
   function sync() {
     const on = Replay.isOn();
     bar.hidden = !on;
+    // the corner cluster lifts above the transport while it is up
+    document.body.classList.toggle('replay-on', on);
     if (!on) return;
 
     const bars = read().bars;
@@ -113,9 +145,7 @@ export function createReplayBar(Replay, read) {
     play.classList.toggle('on', Replay.isPlaying());
     // the pick shows the live speed even when it was changed by keyboard shortcut
     { const v = speed.querySelector('.fld-pick-val'); if (v) v.textContent = label(Replay.speed()); }
-    if (document.activeElement !== scrub) {
-      scrub.value = String(Math.round(Replay.progress() * 1000));
-    }
+    if (!scrubbing) paintScrub(Replay.progress());
     const b = bars[i - 1];
     pos.textContent = b ? `${i} / ${bars.length}   ${stampAt(b.timeStart)}` : `${i} / ${bars.length}`;
   }
