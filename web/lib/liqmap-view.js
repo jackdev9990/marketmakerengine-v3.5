@@ -134,6 +134,7 @@ export function renderLiqmap(host, handlers = {}) {
     candles: [],
     mode: 'wall',   // 'wall' (the live map) | 'heat' (the archive as time x price)
     history: null,  // { snapshots } once loaded for the current coin
+    heatView: null, // { i0, i1 } visible snapshot-index window; null = everything
     tf: '1h',
     view: null,        // { t0, t1 } ms, null = full
     priceZoom: 1,
@@ -222,6 +223,7 @@ export function renderLiqmap(host, handlers = {}) {
     st.view = null;
     st.priceZoom = 1;
     st.priceOff = 0;
+    st.heatView = null;
     render();
   });
   stage.appendChild(reset);
@@ -368,8 +370,10 @@ export function renderLiqmap(host, handlers = {}) {
     const fit = fitPriceRange([], snaps.flatMap((sn) => sn.buckets.map((b) => ({ price: b[0], longNotional: b[1], shortNotional: b[2] }))), null);
     if (fit) { lo = Math.min(lo, fit[0]); hi = Math.max(hi, fit[1]); }
     if (!Number.isFinite(lo) || lo >= hi) return;
-    const t0 = snaps[0].t;
-    const t1 = snaps[snaps.length - 1].t || t0 + 1;
+    const i0 = st.heatView ? st.heatView.i0 : 0;
+    const i1 = st.heatView ? st.heatView.i1 : snaps.length - 1;
+    const t0 = snaps[Math.max(0, Math.floor(i0))].t;
+    const t1 = snaps[Math.min(snaps.length - 1, Math.ceil(i1))].t || t0 + 1;
     const yOf = (pr) => TOP_PAD + (1 - (pr - lo) / (hi - lo)) * plotH;
     const xOf = (ms) => ((ms - t0) / Math.max(1, t1 - t0)) * plotW;
 
@@ -396,7 +400,9 @@ export function renderLiqmap(host, handlers = {}) {
       st.heatCache = { off, lo, hi, t0, t1 };
     }
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(st.heatCache.off, 0, TOP_PAD, plotW, plotH);
+    ctx.drawImage(st.heatCache.off,
+      i0, 0, Math.max(1, i1 - i0), st.heatCache.off.height,
+      0, TOP_PAD, plotW, plotH);
 
     // the mark's path through the field - the story line
     ctx.strokeStyle = 'rgba(255,255,255,0.85)';
@@ -436,7 +442,7 @@ export function renderLiqmap(host, handlers = {}) {
     }
     // hover readout: level + sides at the pointed snapshot
     if (st.hover && st.hover.x <= plotW) {
-      const si = Math.max(0, Math.min(snaps.length - 1, Math.round((st.hover.x / plotW) * (snaps.length - 1))));
+      const si = Math.max(0, Math.min(snaps.length - 1, Math.round(i0 + (st.hover.x / plotW) * Math.max(1, i1 - i0))));
       const sn = snaps[si];
       const pr = lo + (1 - (st.hover.y - TOP_PAD) / plotH) * (hi - lo);
       let best = null;
@@ -475,7 +481,7 @@ export function renderLiqmap(host, handlers = {}) {
     ctx.clearRect(0, 0, w, h);
 
     if (st.mode === 'heat') {
-      reset.hidden = true;
+      reset.hidden = !st.heatView;
       renderHeat(ctx, w, h);
       return;
     }
@@ -693,6 +699,24 @@ export function renderLiqmap(host, handlers = {}) {
 
   cv.addEventListener('wheel', (e) => {
     e.preventDefault();
+    if (st.mode === 'heat') {
+      const snaps = st.history?.snapshots || [];
+      if (snaps.length < 3) return;
+      const r = cv.getBoundingClientRect();
+      const plotW = r.width - PRICE_AXIS_W;
+      const frac = Math.max(0, Math.min(1, (e.clientX - r.left) / plotW));
+      const i0 = st.heatView ? st.heatView.i0 : 0;
+      const i1 = st.heatView ? st.heatView.i1 : snaps.length - 1;
+      const cur = i0 + (i1 - i0) * frac;
+      const span = Math.max(6, Math.min(snaps.length - 1, (i1 - i0) * (e.deltaY < 0 ? 0.82 : 1 / 0.82)));
+      let n0 = cur - (cur - i0) * (span / (i1 - i0));
+      let n1 = n0 + span;
+      if (n0 < 0) { n0 = 0; n1 = span; }
+      if (n1 > snaps.length - 1) { n1 = snaps.length - 1; n0 = n1 - span; }
+      st.heatView = span >= snaps.length - 1.5 ? null : { i0: n0, i1: n1 };
+      render();
+      return;
+    }
     const g = st.geom;
     if (!g) return;
     const r = cv.getBoundingClientRect();
@@ -716,6 +740,12 @@ export function renderLiqmap(host, handlers = {}) {
   }, { passive: false });
 
   cv.addEventListener('pointerdown', (e) => {
+    if (st.mode === 'heat') {
+      if (!st.heatView) return;
+      cv.setPointerCapture(e.pointerId);
+      st.heatDrag = { x0: e.clientX, i0: st.heatView.i0, i1: st.heatView.i1 };
+      return;
+    }
     const g = st.geom;
     if (!g) return;
     const r = cv.getBoundingClientRect();
@@ -728,6 +758,20 @@ export function renderLiqmap(host, handlers = {}) {
   cv.addEventListener('pointermove', (e) => {
     const r = cv.getBoundingClientRect();
     st.hover = { x: e.clientX - r.left, y: e.clientY - r.top };
+    if (st.mode === 'heat') {
+      const hd = st.heatDrag;
+      if (hd) {
+        const snaps = st.history?.snapshots || [];
+        const plotW = r.width - PRICE_AXIS_W;
+        const span = hd.i1 - hd.i0;
+        const di = -((e.clientX - hd.x0) / Math.max(1, plotW)) * span;
+        let n0 = Math.max(0, Math.min(snaps.length - 1 - span, hd.i0 + di));
+        st.heatView = { i0: n0, i1: n0 + span };
+      }
+      cv.style.cursor = st.heatDrag ? 'grabbing' : 'crosshair';
+      render();
+      return;
+    }
     const g = st.geom;
     const pd = st.priceDrag;
     if (pd) {
@@ -753,6 +797,7 @@ export function renderLiqmap(host, handlers = {}) {
   });
 
   cv.addEventListener('pointerup', (e) => {
+    if (st.heatDrag) { st.heatDrag = null; return; }
     const d = st.drag;
     const pd = st.priceDrag;
     st.drag = null;
