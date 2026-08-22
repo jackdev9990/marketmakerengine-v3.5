@@ -780,7 +780,7 @@ button.sb:hover .sb-chev { border-color: var(--ink); }
   gap: 4px;
   height: var(--h-bar, 38px);
   padding: 0 7px;
-  background: var(--bg);
+  background: var(--panel);
   overflow-x: auto;
   scrollbar-width: none;
   white-space: nowrap;

@@ -2414,6 +2414,12 @@ function draw() {
   S.toolGeom = toolGeom;
 
   /* ---- grid + price axis ---- */
+  /* The axis column is FRAME, not chart: the same panel grey as the rail, the tabs and the
+     status bar, so the chart sits in one grey frame instead of a mix of black and grey.
+     "Shouldn't the frame around it be all gray?" Painted first; labels, tags and the wall
+     hairline go over it. */
+  ctx.fillStyle = PALETTE.panel || PALETTE.panel2;
+  ctx.fillRect(plotW, 0, W - plotW, L.timeY + 1);
   ctx.font = `${cfg('grid.priceAxisFontSize')}px ${fontStack(cfg('chart.font'))}`;
   const ticks = niceTicks(S.vp.priceLo, S.vp.priceHi, Math.max(4, Math.round(L.price.h / 56)));
 

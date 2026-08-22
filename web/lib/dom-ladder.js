@@ -177,14 +177,39 @@ export function createLadder(host, api) {
      row wants four. */
   const decimals = (s) => (s >= 1 ? 0 : Math.min(6, Math.ceil(-Math.log10(s))));
 
-  /** Bucket one side. Bids round DOWN and asks UP, so a grouped row never claims liquidity at a
-   *  better price than where it actually rests - the one rounding rule a book must not get
-   *  backwards, because these rows are read as "size I have to get through". */
-  function bucketSide(levels, s, dir) {
+  /* SIZE IS NOT ALWAYS A BIG NUMBER, and the shared short-number formatter assumes it is: it
+     rounds anything under a thousand to a whole figure, so a Hyperliquid book quoted in BTC
+     printed every ordinary level as "0". A tape of zeroes next to a live chart is the most
+     obviously broken a panel can look, and the data was fine. Below one, the decimals are what
+     the number IS. */
+  function sizeFormatter() {
+    const shortN = api.get('domWin.shortNumbers') !== false;
+    return (v) => {
+      const a = Math.abs(v);
+      if (a > 0 && a < 1) return a < 0.001 ? v.toExponential(1) : String(Number(v.toFixed(4)));
+      if (a < 1000) return String(Number(v.toFixed(a < 10 ? 2 : 1)));
+      return shortN ? short(v) : full(v, 0);
+    };
+  }
+
+  /** Bucket one side. BOTH sides floor to the bucket's base price, and the row is labelled with
+   *  that base - which is what "rows are 1,250 wide" already means.
+   *
+   *  Asks used to round UP, on the reasoning that a row must never claim liquidity at a better
+   *  price than where it rests. That rule is right at the touch and wrong everywhere else, and on
+   *  a coarse grouping it was visibly wrong: with $1,250 rows, a best bid of 77,508 floored to
+   *  77,500 while a best ask of 77,509 ceiled to 78,750, so the two halves of the same dollar sat
+   *  a full row apart with a hole between them. Every ask above it was shifted a bucket too, which
+   *  turns "a wall at 80,000" into a wall that actually rests anywhere from 78,751 upward - a
+   *  distortion of the one thing the ladder is being read for.
+   *
+   *  One base per row means the touch bucket holds both sides at once, which is what it is: the
+   *  exact spread is printed in the header, where a number that precise belongs. */
+  function bucketSide(levels, s) {
     const m = new Map();
     for (let i = 0; i < levels.length; i++) {
       const p = levels[i][0];
-      const b = dir > 0 ? Math.ceil(p / s) * s : Math.floor(p / s) * s;
+      const b = Math.floor(p / s) * s;
       m.set(b, (m.get(b) || 0) + levels[i][1]);
     }
     return m;
@@ -230,7 +255,7 @@ export function createLadder(host, api) {
     st.layout = { W, H, ladderW, tapeW };
 
     if (st.venueWrong) {
-      empty(ladderW, H, 'The order book feed is Bybit only.');
+      empty(ladderW, H, 'The order book feed is Bybit and Hyperliquid.');
     } else if (!st.book || (!st.book.b?.length && !st.book.a?.length)) {
       empty(ladderW, H, 'Connecting to the book...');
     } else {
@@ -293,8 +318,8 @@ export function createLadder(host, api) {
     st.center = Math.round(st.center / s) * s;
 
     const topPrice = st.center + Math.floor(rows / 2) * s;
-    const bidMap = bucketSide(bids, s, -1);
-    const askMap = bucketSide(asks, s, +1);
+    const bidMap = bucketSide(bids, s);
+    const askMap = bucketSide(asks, s);
 
     /* Cumulative depth is measured from the TOUCH outward over the whole book, never over what
        happens to be on screen: the number means "size between here and the spread", and a
@@ -321,21 +346,29 @@ export function createLadder(host, api) {
       const key = p.toFixed(8);
       const bSz = bidMap.get(p) || 0;
       const aSz = askMap.get(p) || 0;
-      const sz = bSz || aSz;
-      if (sz > 0) sizes.push(sz);
-      /* Only compare like with like: a x1 size against a x100 size would flash the whole
-         column on every group change, which is noise wearing the costume of signal. */
-      if (doFlash && sameGroup && sz > 0) {
-        const prev = st.prevSizes.get(key);
-        if (prev != null && Math.abs(sz - prev) / Math.max(prev, 1e-9) > 0.02) {
-          st.flash.set(key, nowT);
-          st.flashDir.set(key, sz > prev ? 1 : -1);
+      if (bSz > 0) sizes.push(bSz);
+      if (aSz > 0) sizes.push(aSz);
+      /* Per SIDE, because a row can now carry both and one key for the pair would let a bid
+         growing hide an ask being pulled at the same price. Only like is compared with like: a x1
+         size against a x100 size would flash the whole column on every group change, which is
+         noise wearing the costume of signal. */
+      if (doFlash && sameGroup) {
+        for (const [k2, v] of [[key, bSz], [`a${key}`, aSz]]) {
+          if (!(v > 0)) continue;
+          const prev = st.prevSizes.get(k2);
+          if (prev != null && Math.abs(v - prev) / Math.max(prev, 1e-9) > 0.02) {
+            st.flash.set(k2, nowT);
+            st.flashDir.set(k2, v > prev ? 1 : -1);
+          }
         }
       }
       visible.push({ i, p, key, bSz, aSz, cum: cumBid ? (cumBid.get(p) ?? cumAsk.get(p) ?? 0) : 0 });
     }
     const nextPrev = new Map();
-    for (const r of visible) if (r.bSz || r.aSz) nextPrev.set(r.key, r.bSz || r.aSz);
+    for (const r of visible) {
+      if (r.bSz > 0) nextPrev.set(r.key, r.bSz);
+      if (r.aSz > 0) nextPrev.set(`a${r.key}`, r.aSz);
+    }
     st.prevSizes = nextPrev;
     st.groupKey = s;
 
@@ -352,8 +385,7 @@ export function createLadder(host, api) {
     const priceW = clamp(Math.round(ladderW * 0.3), 58, 116);
     const px = (ladderW - priceW) / 2;
     const sideW = px;
-    const shortN = api.get('domWin.shortNumbers') !== false;
-    const fmtSize = (v) => (shortN ? short(v) : full(v, 0));
+    const fmtSize = sizeFormatter();
     const fpx = clamp(Math.round(rowH * 0.62), 8, 13);
 
     ctx.save();
@@ -437,9 +469,6 @@ export function createLadder(host, api) {
     for (const r of visible) {
       const y = top + r.i * rowH;
       if (y + rowH < top || y > top + bodyH) continue;
-      const isBid = r.bSz > 0;
-      const sz = r.bSz || r.aSz;
-
       if (r.i % 2 === 1) {
         ctx.fillStyle = withAlpha(PALETTE.ink, 0.015);
         ctx.fillRect(0, y, ladderW, rowH);
@@ -463,13 +492,21 @@ export function createLadder(host, api) {
         ctx.fillRect(0, y, ladderW, 1);
       }
 
-      if (sz > 0) {
+      /* BOTH SIDES OF A ROW, not whichever happened to be larger.
+       *
+       * A row used to draw one side - the bid if it had any, otherwise the ask - which was
+       * invisible while the two sides never shared a bucket. They share the touch bucket now, and
+       * that is the single most-watched row on the ladder: showing only its bid there would hide
+       * the offer being lifted. Each side keeps its own column, so they cannot collide. */
+      const drawSide = (sz, isBid) => {
+        if (!(sz > 0)) return;
         const col = isBid ? PALETTE.buy : PALETTE.sell;
         const w = Math.max(2, Math.min(sideW - 6, Math.round((sz / ref) * (sideW - 6))));
         const capped = w >= sideW - 6;
-        const age = st.flash.get(r.key);
+        const key = isBid ? r.key : `a${r.key}`;
+        const age = st.flash.get(key);
         const k = age != null ? 1 - (nowT - age) / FLASH_MS : 0;
-        const grew = (st.flashDir.get(r.key) ?? 1) > 0;
+        const grew = (st.flashDir.get(key) ?? 1) > 0;
 
         if (cumBid) {
           const cw = Math.max(1, Math.round((r.cum / cumRef) * (sideW - 6)));
@@ -492,7 +529,9 @@ export function createLadder(host, api) {
           ctx.textAlign = isBid ? 'right' : 'left';
           ctx.fillText(fmtSize(sz), isBid ? px - 5 : px + priceW + 5, y + rowH / 2);
         }
-      }
+      };
+      drawSide(r.bSz, true);
+      drawSide(r.aSz, false);
 
       ctx.fillStyle = beyond ? withAlpha(PALETTE.inkFaint, 0.5)
         : r.i === lastRowIdx ? PALETTE.ink : PALETTE.inkDim;
@@ -520,10 +559,14 @@ export function createLadder(host, api) {
     const hovered = idx >= 0 && idx < visible.length ? visible[idx] : null;
     if (hovered) {
       const dist = ((hovered.p - mid) / (mid || 1)) * 100;
-      const sz = hovered.bSz || hovered.aSz;
+      /* A row that carries both sides has to name them, or the number is ambiguous at exactly
+         the row where it matters most. */
+      const parts = [];
+      if (hovered.bSz > 0) parts.push(`bid ${fmtSize(hovered.bSz)}`);
+      if (hovered.aSz > 0) parts.push(`ask ${fmtSize(hovered.aSz)}`);
       ctx.fillStyle = PALETTE.inkDim;
       ctx.fillText(
-        `${full(hovered.p, dp)}  ${dist >= 0 ? '+' : ''}${dist.toFixed(3)}%  ${sz ? fmtSize(sz) : '-'}`
+        `${full(hovered.p, dp)}  ${dist >= 0 ? '+' : ''}${dist.toFixed(3)}%  ${parts.join('  ') || '-'}`
         + (cumBid && hovered.cum ? `  cum ${fmtSize(hovered.cum)}` : ''),
         8, H - FOOT_H / 2,
       );
@@ -607,7 +650,7 @@ export function createLadder(host, api) {
        column reads on a contract that trades in thousands and one that trades in tenths. */
     const recent = st.tape.slice(-Math.max(n, 40)).map((t) => t.size).sort((a, b) => a - b);
     const ref = recent.length ? recent[Math.floor(recent.length * 0.9)] || 1 : 1;
-    const shortN = api.get('domWin.shortNumbers') !== false;
+    const fmtSz = sizeFormatter();
     ctx.font = `10px ${PALETTE.uiNum}`;
     for (let i = 0; i < n && i < st.tape.length; i++) {
       const t = st.tape[st.tape.length - 1 - i];
@@ -625,7 +668,7 @@ export function createLadder(host, api) {
       ctx.textAlign = 'right';
       ctx.fillText(full(t.price, dpT), priceX, y + TAPE_ROW_H / 2);
       ctx.fillStyle = t.size >= ref ? PALETTE.ink : PALETTE.inkDim;
-      ctx.fillText(shortN ? short(t.size) : full(t.size, 2), sizeX, y + TAPE_ROW_H / 2);
+      ctx.fillText(fmtSz(t.size), sizeX, y + TAPE_ROW_H / 2);
     }
     ctx.restore();
   }
@@ -723,7 +766,9 @@ export function createLadder(host, api) {
 
   function startStreams() {
     stopStreams();
-    st.venueWrong = api.venue() !== 'bybit';
+    /* Two venues publish a book here and they publish very different ones - see the server's
+       own note. Anything else says so plainly rather than showing an empty ladder. */
+    st.venueWrong = api.venue() !== 'bybit' && api.venue() !== 'hyperliquid';
     if (st.venueWrong) { schedulePaint(); return; }
 
     /* ASK FOR EVERYTHING THE SERVER HAS. The old rule scaled depth to the row count, which was

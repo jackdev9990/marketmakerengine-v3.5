@@ -21,6 +21,8 @@ import { journalDir } from '../live/tapeJournal.js';
 import { parseTapeCsv } from '../ingest/importTape.js';
 import { FootprintAccumulator } from '../aggregate/accumulator.js';
 import { subscribeBybitBook, bybitBookStatus } from '../live/bybitBook.js';
+import { subscribeHlBook, hlBookStatus } from '../live/hlBook.js';
+import { subscribeHlTape } from '../live/hlTape.js';
 import { subscribeRekt, rektRecent, rektHistory, rektStatus, recordRekt, subscribeFlow, flowRecent } from '../live/bybitLiq.js';
 import { startHlLiq, subscribeHlLiq, hlLiqRecent, hlLiqHistory, hlLiqStatus } from '../live/hlLiq.js';
 import { subscribeDepth, depthStatus } from '../live/depthHeat.js';
@@ -635,6 +637,10 @@ const server = createServer((req, res) => {
         tapeSockets: tape.sockets,
         books: book.books,
         bookSockets: book.sockets,
+        /* The second book, reported separately rather than folded in: it has a different shape -
+           four aggregation tiers per coin rather than one ladder - and flattening it into the same
+           list would hide the one thing worth checking, which is whether every tier is arriving. */
+        hlBook: hlBookStatus(),
         /* journal-vs-venue, last completed hour: 1.0 is truth, anything else is a page */
         integrity: integrityStatus(),
         ...rektStatus(),
@@ -683,15 +689,21 @@ const server = createServer((req, res) => {
     if (url.pathname === '/api/tape') {
       const symbol = url.searchParams.get('symbol') ?? 'BTCUSD';
       const venue = url.searchParams.get('venue') ?? 'bybit';
-      if (venue !== 'bybit') return json(400, { error: 'tape is only wired for bybit' });
+      /* The book panel is a ladder AND a tape, so a venue with a book and no tape ships a panel
+         with a dead column - which reads as broken rather than as unbuilt. The two routes are
+         wired for the same set for that reason. */
+      if (venue !== 'bybit' && venue !== 'hyperliquid') {
+        return json(400, { error: 'tape is wired for bybit and hyperliquid' });
+      }
       res.writeHead(200, {
         'content-type': 'text/event-stream',
         'cache-control': 'no-store',
         connection: 'keep-alive',
       });
-      const off = subscribeTape(symbol, (trades) => {
-        res.write(`data: ${JSON.stringify(trades)}` + '\n\n');
-      });
+      const send = (trades: unknown) => res.write(`data: ${JSON.stringify(trades)}` + '\n\n');
+      const off = venue === 'hyperliquid'
+        ? subscribeHlTape(symbol, send)
+        : subscribeTape(symbol, send);
       const keep = setInterval(() => res.write(': ping' + '\n\n'), 20_000);
       req.on('close', () => {
         clearInterval(keep);
@@ -759,15 +771,25 @@ const server = createServer((req, res) => {
       const symbol = url.searchParams.get('symbol') ?? 'BTCUSD';
       const venue = url.searchParams.get('venue') ?? 'bybit';
       const levels = Number(url.searchParams.get('levels') ?? 120);
-      if (venue !== 'bybit') return json(400, { error: 'the order book is only wired for bybit' });
+      /* TWO VENUES, TWO COMPLETELY DIFFERENT BOOKS, one wire shape.
+       *
+       * Bybit publishes a thousand levels at one granularity and stops; Hyperliquid publishes
+       * twenty levels at a granularity you choose, so its module subscribes four times and merges
+       * outward. Which is deeper depends on what you are asking: Bybit is dollar-precise for three
+       * per cent, Hyperliquid reaches twenty-five. Neither client cares - the snapshot shape is
+       * the same and the header prints the range it actually got. */
+      if (venue !== 'bybit' && venue !== 'hyperliquid') {
+        return json(400, { error: 'the order book is wired for bybit and hyperliquid' });
+      }
       res.writeHead(200, {
         'content-type': 'text/event-stream',
         'cache-control': 'no-store',
         connection: 'keep-alive',
       });
-      const off = subscribeBybitBook(symbol, (book) => {
-        res.write(`data: ${JSON.stringify(book)}` + '\n\n');
-      }, levels);
+      const send = (book: unknown) => res.write(`data: ${JSON.stringify(book)}` + '\n\n');
+      const off = venue === 'hyperliquid'
+        ? subscribeHlBook(symbol, send)
+        : subscribeBybitBook(symbol, send, levels);
       const keep = setInterval(() => res.write(': ping' + '\n\n'), 20_000);
       req.on('close', () => {
         clearInterval(keep);
