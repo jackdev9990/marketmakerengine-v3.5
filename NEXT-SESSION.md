@@ -1,5 +1,54 @@
 # liquiditycharts.xyz - where things stand, 2026-08-22 (midday)
 
+## SHARED-TREE RULES (08-22 evening - three sessions in one tree now)
+
+- A THIRD session works in this tree (commits "The DOM becomes a real book", "Resting limit
+  orders...", the dbook/booklines work). Neither chrome nor liquidations lane wrote those. Any
+  `git status` can show three people's hunks.
+- THE PASSENGER SCAN ENDS THE COMMAND. Scan app.js (or any shared file) for foreign hunks,
+  read the result, THEN stage in a separate command. A `&&` chain from scan into `git add`
+  is how the sweep happened twice today.
+- UNTRACKED IMPORTS: before committing anything that imports, `git status --porcelain |
+  grep '^??'` and check whether the commit depends on an untracked file. Both HEAD breaks
+  today were untracked NEW FILES a committed import needed - invisible to every tree gate.
+- PRE-COMMIT BOOT-CHECK OF THE INDEX: `git archive $(git write-tree) | tar -x -C tmp && node
+  tools/boot-check.mjs` there. Seconds. It answers "would main boot if I stopped here" -
+  the only check that looks at what you are about to ship rather than at the tree.
+- MID-WRITE SNAPSHOTS: a gate failure in the OTHER session's file may be a python rewrite
+  caught between read and write. Re-check before reporting (settings.js:992 was this).
+- CRLF + autocrlf makes `git apply --cached` slicing unreliable here. To slice a shared file:
+  copy the working file aside, `git show HEAD:file > file`, re-apply ONLY your replacements
+  with a script, `git add`, copy the working file back.
+- Whoever commits first names the passenger hunk in the message; the other verifies HEAD.
+
+## 08-22 evening ships (all live on prod)
+
+- Rail at the reference's proportions: 30px inset squares, gapped side strip with its own
+  label, two-part slots everywhere, plugin column gone (its entries are toolbar chips via the
+  same favourites), search door, reference-geometry glyphs (gen-icons CUSTOM), no scrolling.
+- Cursor set real: Cross/Dot/Arrow/Demonstration/Eraser (Magic removed at his word).
+- Reference drawing taxonomy: Ray/Info/Extended/Trend angle/Crossline, 4 channels, 4
+  pitchforks, Long+Short positions, Path, Zoom-in tool; shared 8-name dash vocabulary
+  (Tools.DASH_PATTERNS) + caps; dashPreview in makePick.
+- Selected-drawing bar = the reference's: pencil/bucket/T colour buttons with underline,
+  palette grid pop + custom + drawn opacity slider (stays open), width/dash sample menus.
+  Shapes carry fill/fillOpacity; labels carry labelColor.
+- FPBS ROW SLOTS (his 9 Exo screenshots): fpbs.rowSpec (kind 'json') = ordered records;
+  web/lib/fpbs-dialog.js = the window (nav: FPBS Settings / Global Override / one entry per
+  slot, drag-reorder, dimmed when off; per-row pages; Insert/Clone/Delete); drawFpbs paints
+  per slot (type+source, colours, grade, text options, cluster filter); names in the gutter
+  column aligned with CVD/OI values. Old `fpbs.rows` names migrate once.
+- Replay proper: from-here at the clicked bar, one transport surface, drawn scrubber, Space.
+- Shell: drag = move (lone tab takes its panel), no per-cell strips, per-panel tab storage,
+  last tab closes the panel, layout-request handshake.
+- Corner: nav cluster bare glyphs in the axis dead zone; UTC stamp gone; time strip is panel
+  grey; feedback/build-stamp left of the spacer. Volume pane chromeless. OI bodies >=3px.
+- OPEN (mine): authored icon sweep for every remaining generic glyph (toolbar, menus,
+  newtab rows, hub tiles); views-in-cells + the Hyperdash-style "Add widget" drawer on the
+  split grid (host contract from the liquidations lane is in the 08-22 messages: mount
+  returns a handle with destroy(); host must be positioned with a definite size; one liq map
+  per grid for now; cell serialises as 'flows' | 'liqmap' | 'wallet:0x...').
+
 ## PROBE DISCIPLINE (08-22, both lanes agreed)
 
 - Wait on `body.chart-ready` - the app's own canvas-reveal gate - NEVER on the boot skeleton
