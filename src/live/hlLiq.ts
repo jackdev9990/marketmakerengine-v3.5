@@ -39,6 +39,24 @@ const PROBE_USD = Number(process.env.HL_LIQ_PROBE_USD ?? 15_000);
    because it was forced, while a fifty-thousand-dollar exit is a Tuesday. The reference publishes
    these in the millions, so that is where this sits. */
 const CLOSE_USD = Number(process.env.HL_CLOSE_USD ?? 1_000_000);
+
+/* SIZE IS NOT THE ONLY TELL, AND ON ITS OWN IT MISSES THE BIG ONES.
+ *
+ * A forced close is worked through the book in pieces, and the pieces can all be small: the HYPE
+ * liquidation measured at $182,475 arrived as 136 fills whose LARGEST was nine thousand dollars.
+ * Nothing in it would ever have tripped a fifteen-thousand-dollar probe threshold, so the whole
+ * event was invisible - a detector that only looks at large trades is blind to precisely the
+ * cascades worth reporting.
+ *
+ * The other tell is FREQUENCY. Measured over ninety seconds across twenty coins: 3,687 trades,
+ * 811 distinct addresses, 93 of them printing something over $15K - but 47 addresses traded
+ * twenty-plus times without ever printing one. A wallet hitting the tape twenty-five times in
+ * half a minute is either a market maker, which the cache answers once and forgets, or someone
+ * being taken apart. */
+const BUSY_TRADES = Number(process.env.HL_BUSY_TRADES ?? 25);
+const BUSY_WINDOW_MS = 30_000;
+const busy = new Map<string, number>();
+let busyResetAt = 0;
 /* An address is asked about at most this often. A cascade hits the same wallet repeatedly and
    there is no sense asking twice for fills we already hold. */
 const ADDR_TTL_MS = 20_000;
@@ -211,10 +229,23 @@ const queued = new Set<string>();
 let running = 0;
 const CONCURRENCY = 3;
 
+/* Spaced, not just capped. Adding the frequency trigger doubled the probe rate and errors came
+   back - not because the total is too high (fifty-five lookups a minute against a budget of
+   ninety) but because they arrive in bursts: a cascade names the same dozen wallets in the same
+   second. A minimum gap between requests smooths the burst without dropping any of it. */
+const MIN_GAP_MS = 120;
+let lastSentAt = 0;
+
 function pump(): void {
   while (running < CONCURRENCY && queue.length) {
+    const wait = Math.max(0, lastSentAt + MIN_GAP_MS - Date.now());
+    if (wait > 0) {
+      setTimeout(pump, wait).unref?.();
+      return;
+    }
     const addr = queue.shift()!;
     queued.delete(addr);
+    lastSentAt = Date.now();
     running++;
     void lookup(addr).finally(() => { running--; pump(); });
   }
@@ -349,14 +380,22 @@ function connect(coins: string[]): void {
     let msg: any;
     try { msg = JSON.parse(String(ev.data)); } catch { return; }
     if (msg?.channel !== 'trades' || !Array.isArray(msg.data)) return;
+    const now = Date.now();
+    if (now - busyResetAt > BUSY_WINDOW_MS) { busy.clear(); busyResetAt = now; }
     for (const t of msg.data) {
       status.trades++;
       const usd = Number(t.px) * Number(t.sz);
-      if (!Number.isFinite(usd) || usd < PROBE_USD) continue;
-      status.probes++;
+      const big = Number.isFinite(usd) && usd >= PROBE_USD;
       /* BOTH sides. Either one of them may be the wallet that was forced out. */
       for (const u of (t.users ?? [])) {
-        if (typeof u === 'string' && /^0x[0-9a-f]{40}$/i.test(u)) enqueue(u.toLowerCase());
+        if (typeof u !== 'string' || !/^0x[0-9a-f]{40}$/i.test(u)) continue;
+        const addr = u.toLowerCase();
+        const n = (busy.get(addr) ?? 0) + 1;
+        busy.set(addr, n);
+        if (big || n === BUSY_TRADES) {
+          status.probes++;
+          enqueue(addr);
+        }
       }
     }
   });
