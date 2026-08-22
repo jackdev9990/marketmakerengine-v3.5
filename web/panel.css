@@ -329,41 +329,73 @@ body.panel .statusbar { display: none; }
   flex-direction: column;
 }
 
-/* ----------------------------------------------------------------- watchlist */
+/* ----------------------------------------------------------------- watchlist
 
-.wl-body { flex: 1 1 auto; min-height: 0; overflow: auto; }
-/* THE NUMBERS ARE THE TABLE, so they get fixed columns and tabular figures and the name gets
-   whatever is left. Proportional digits were the reason this read as a web page: every price
-   change reflowed its own column by a pixel or two, which the eye registers as the whole list
-   twitching even when it cannot say why. */
+   FLEX, NOT GRID, and the reason is the column menu. Three of the five columns can be turned off
+   and two more fold themselves in a narrow cell, which as a grid is eight templates to keep in
+   agreement with each other. As a row of fixed-basis cells there is one rule per column, a hidden
+   cell simply leaves, and the header - built from the same classes - cannot drift out of line with
+   the rows the way the old one did.
+
+   The numbers are the table, so they get fixed widths and tabular figures. Proportional digits
+   were part of why this read as a web page: every price change reflowed its own column by a pixel
+   or two, which the eye registers as the whole list twitching even when it cannot say why. */
+
+.wl-body { flex: 1 1 auto; min-height: 0; overflow: auto; outline: 0; }
 .wl-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 88px 68px 68px 22px;
+  display: flex;
   align-items: center;
   gap: 10px;
-  padding: 0 12px;
-  height: 38px;
+  padding: 0 10px 0 12px;
+  height: 40px;
   border-bottom: 1px solid var(--line);
   font: var(--t-md) var(--ui);
   font-variant-numeric: tabular-nums;
   cursor: pointer;
+  user-select: none;
 }
 .wl-row:hover { background: var(--sel); }
+/* The selected row is marked on its EDGE rather than by a fill, so a selection and a hover can be
+   read at the same time - which is what keyboard navigation over a list under a pointer needs. */
+.wl-row.on { box-shadow: inset 2px 0 0 var(--ink-dim); }
+.wl-row.dragging { opacity: .55; background: var(--panel-2); }
+.wl-dragging .wl-row { cursor: grabbing; }
+
 .wl-colhead {
-  height: 28px;
+  height: 26px;
   color: var(--ink-faint);
   font: 600 var(--t-xs) var(--ui);
   text-transform: uppercase;
   letter-spacing: .06em;
   cursor: default;
-  position: sticky;
-  top: 0;
   background: var(--panel);
-  z-index: 1;
+  border-bottom: 1px solid var(--line);
+  flex: 0 0 auto;
 }
 .wl-colhead:hover { background: var(--panel); }
+.wl-sortable { cursor: pointer; display: flex; align-items: center; gap: 3px; }
+.wl-last.wl-sortable, .wl-chg.wl-sortable, .wl-vol.wl-sortable { justify-content: flex-end; }
+.wl-sortable:hover { color: var(--ink); }
+.wl-caret { opacity: .8; }
 
-.wl-sym { display: flex; align-items: center; gap: 9px; min-width: 0; }
+/* ---- the columns themselves; every width lives here and nowhere else ---- */
+.wl-sym { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 9px; }
+.wl-last { flex: 0 0 88px; text-align: right; color: var(--ink); }
+.wl-chg { flex: 0 0 66px; text-align: right; color: var(--ink-dim); }
+.wl-spark { flex: 0 0 62px; height: 20px; }
+.wl-spark canvas { display: block; width: 100%; height: 100%; }
+.wl-vol { flex: 0 0 72px; text-align: right; color: var(--ink-faint); font-size: var(--t-sm); }
+.wl-chg.up { color: var(--buy-hi); }
+.wl-chg.down { color: var(--sell-hi); }
+
+/* Turned off in the menu, or folded because the cell is too narrow to hold them. The price is
+   never in this list: a watchlist without prices is a list of names. */
+.wl.no-chg .wl-chg,
+.wl.no-spark .wl-spark,
+.wl.no-turnover .wl-vol,
+.wl.narrow .wl-vol,
+.wl.tiny .wl-spark { display: none; }
+
 /* A square, not a circle: the rest of this application's marks are square-cornered, and one
    round token in a table of right angles is the sort of stray decision that reads as generated. */
 .wl-mark {
@@ -389,15 +421,11 @@ body.panel .statusbar { display: none; }
   white-space: nowrap;
 }
 .wl-names i { font: var(--t-xs) var(--ui); font-style: normal; color: var(--ink-faint); }
-.wl-last { text-align: right; color: var(--ink); }
-.wl-chg { text-align: right; color: var(--ink-dim); }
-.wl-chg.up { color: var(--buy-hi); }
-.wl-chg.down { color: var(--sell-hi); }
-/* Turnover is context, not a reading, so it sits a step back from the price and the move. */
-.wl-vol { text-align: right; color: var(--ink-faint); font-size: var(--t-sm); }
+
 /* The remove cross behaves like the tab strip's: invisible until the row is under the pointer,
    because a column of crosses is a column of invitations to delete something. */
 .wl-del {
+  flex: 0 0 16px;
   border: 0;
   background: transparent;
   color: var(--ink-faint);
@@ -411,8 +439,83 @@ body.panel .statusbar { display: none; }
 }
 .wl-row:hover .wl-del { opacity: 1; }
 .wl-del:hover { color: var(--sell-hi); }
-.wl-colhead .wl-del { display: none; }
+/* The header keeps the column's WIDTH and shows nothing in it: drop the cell and every number in
+   the rows below sits 16px to the right of its own heading. */
+.wl-colhead .wl-del { opacity: 0; pointer-events: none; }
 .wl-empty { padding: 18px 12px; color: var(--ink-dim); font: var(--t-sm) var(--ui); }
+
+/* ---- head furniture: the count, the filter, the overflow ---- */
+.wl-count {
+  color: var(--ink-faint);
+  font: var(--t-sm) var(--ui);
+  font-variant-numeric: tabular-nums;
+  margin-left: -4px;
+}
+.wl-head .wl-title { flex: 0 0 auto; }
+.wl-search {
+  flex: 1 1 auto;
+  min-width: 60px;
+  max-width: 190px;
+  height: 24px;
+  margin-left: auto;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--panel-2);
+  color: var(--ink);
+  font: var(--t-md) var(--ui);
+  outline: 0;
+}
+.wl-search::placeholder { color: var(--ink-faint); }
+.wl-search:focus { border-color: var(--line-2); }
+/* The engine's own clear button is a different shape and inset in every browser; the field takes
+   Escape instead. */
+.wl-search::-webkit-search-cancel-button { display: none; }
+.wl-more {
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: var(--r);
+  background: transparent;
+  color: var(--ink-dim);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.wl-more:hover { background: var(--sel); color: var(--ink); }
+
+/* ---- the foot: when these numbers are from ---- */
+.wl-foot {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 22px;
+  padding: 0 12px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink-faint);
+  font: var(--t-xs) var(--ui);
+  font-variant-numeric: tabular-nums;
+}
+.wl-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--buy-hi);
+}
+/* Amber, not red: the list is not broken, it is behind. Red here would read as an outage on the
+   first poll a phone drops. */
+.wl-dot.stale { background: #d0a017; }
+
+/* A finger needs a taller row, and the filter field would take the whole width of the head on a
+   phone - the list is short enough there to read without one. */
+@media (pointer: coarse) {
+  .wl-row { height: 46px; }
+  .wl-search { display: none; }
+}
 
 .newtab-hint {
   position: absolute;
@@ -604,8 +707,11 @@ body.panel .statusbar { display: none; }
   width: 100%;
   max-width: 860px;
 }
-.wl-group { display: flex; flex-direction: column; }
-.wl-head {
+/* The directory's rows are `wd-`. They were `wl-`, the watchlist's own prefix, and because this
+   block sits later in the file its flex rule beat the watchlist table's layout - which is why
+   that list's columns never lined up with its header. Two features cannot share a prefix. */
+.wd-group { display: flex; flex-direction: column; }
+.wd-head {
   margin: 18px 0 6px;
   padding-bottom: 5px;
   border-bottom: 1px solid var(--line);
@@ -613,8 +719,8 @@ body.panel .statusbar { display: none; }
   font-size: var(--t-md);
   font-weight: 600;
 }
-.wl-group .wl-head { margin-top: 0; }
-.wl-row {
+.wd-group .wd-head { margin-top: 0; }
+.wd-row {
   display: flex;
   align-items: baseline;
   gap: 16px;
@@ -624,12 +730,12 @@ body.panel .statusbar { display: none; }
   text-decoration: none;
   font-size: var(--t-md);
 }
-.wl-row:hover .wl-name { color: var(--ink); }
-.wl-name { flex: 0 0 190px; }
+.wd-row:hover .wd-name { color: var(--ink); }
+.wd-name { flex: 0 0 190px; }
 /* What the tool IS, not a description. The reference prints one or two words here and that is
    exactly enough to pick from a list of twenty. */
-.wl-what { flex: 1 1 auto; color: var(--ink-faint); font-size: var(--t-sm); }
-.wl-note {
+.wd-what { flex: 1 1 auto; color: var(--ink-faint); font-size: var(--t-sm); }
+.wd-note {
   grid-column: 1 / -1;
   margin-top: 20px;
   max-width: 560px;
@@ -776,11 +882,31 @@ body.view-page .bar { display: none; }
   border-bottom: 1px solid var(--line);
 }
 .fl-title { display: flex; align-items: baseline; gap: 9px; min-width: 0; }
-.fl-name { color: var(--ink); font-size: 15px; font-weight: 600; letter-spacing: .01em; }
+.fl-name {
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: .01em;
+  /* The name holds its full length and the status beside it gives way, which is the right order
+     to lose them in - both children declare nowrap, so without this the title would shrink first
+     and the feed would be headed "Liquidati...". */
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
 /* Says what it is watching once it knows, and admits it when the stream drops. A feed that has
    gone quiet because the socket died looks exactly like a calm market, which is the one thing it
    must never be mistaken for. */
-.fl-status { color: var(--ink-faint); font-size: var(--t-sm); }
+.fl-status {
+  color: var(--ink-faint);
+  font-size: var(--t-sm);
+  /* ONE LINE, AND IT SHORTENS RATHER THAN WRAPS. On a 390px phone "Hyperliquid - 40 markets" broke
+     across three lines and pushed the feed a header's worth down the screen. A subtitle is the
+     lowest-priority thing in a header; it should lose characters before it takes rows. */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
 .fl-status.on { color: var(--ink-dim); }
 
 .fl-filter { margin-left: auto; position: relative; }
@@ -1197,7 +1323,17 @@ body.view-page .bar { display: none; }
     /* Seven columns here, not eight. At this width the connective "at" is the one cell that can
        go: it is grammar rather than information, and the price it separated is still hard against
        the size it belongs to. Everything else in the sentence survives. */
-    grid-template-columns: 14px 62px 44px 74px minmax(72px, 1fr) 76px 36px;
+    /* THE WALLET IS THE TRACK THAT GIVES, and it has to be ABLE to. Every track here was a fixed
+       width except the price, so at a real phone width - 390px, not the 640 this query opens at -
+       the fixed ones summed past the row and the timestamp was drawn twenty-eight pixels outside
+       it, off the screen. A grid does not shrink a fixed track to make its row fit; it overflows.
+
+       minmax(0, 76px) is the fix and it is the honest one: the address is the only cell here that
+       is already elided, so it is the only cell that can lose characters without losing a fact.
+       It holds its full 76px wherever there is room and gives way where there is not, and the
+       time, which is four characters and cannot be abbreviated, stops being the thing pushed off
+       the edge. */
+    grid-template-columns: 14px 56px 44px 74px minmax(64px, 1fr) minmax(0, 76px) 34px;
     gap: 5px;
     padding: 6px 10px;
   }
@@ -1211,6 +1347,14 @@ body.view-page .bar { display: none; }
   .fl-who { min-width: 0; }
   .fl-price { min-width: 0; }
   .fl-panel { width: min(320px, calc(100vw - 24px)); }
+}
+
+/* A TRUNCATED WORD IS WORSE THAN NO WORD. Below this the subtitle has room for "Hyperliq...",
+   which reads as a header that broke rather than as a header that was shortened - and the venue
+   is named on every row of the feed underneath it anyway. The size filter stays, because that one
+   is a control and says what is being hidden. */
+@media (max-width: 460px) {
+  .fl-status { display: none; }
 }
 
 /* ------------------------------------------------------------ add widget drawer
