@@ -676,7 +676,16 @@ button.sb:hover .sb-chev { border-color: var(--ink); }
   display: flex;
   align-items: stretch;
   gap: 0;
-  height: var(--h-tabs);
+  /* The strip is sized by what it HOLDS, not by a number that has to be kept in step with it.
+     It was `height: var(--h-tabs)` - 25px - while the TV appearance sizes its pill at 24px and
+     pads the strip 4px top and bottom, which needs 32. The pill did not fit its own strip: its
+     rounded top corners were clipped flat against the window edge and the row could be nudged
+     4px vertically by a stray trackpad gesture, because an overflowing `overflow-x: auto` box
+     scrolls in BOTH directions. min-height keeps the empty strip's presence; auto lets any
+     appearance set whatever pill height it wants and have the strip agree. */
+  height: auto;
+  min-height: var(--h-tabs);
+  overflow-y: hidden;
   background: var(--panel);
   border-bottom: 1px solid var(--line);
   overflow-x: auto;

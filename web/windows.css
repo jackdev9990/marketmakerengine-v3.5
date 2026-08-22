@@ -1769,6 +1769,21 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 }
 .dd-text:focus { outline: 0; border-color: var(--focus); }
 .dd-price { width: 130px; }
+/* A pick inside a drawing dialog wears the FIELD face. `.fld-pick` is a button and carries only
+   its layout, so anywhere that does not dress it renders the browser's own light grey chip - and
+   a white chip next to a dark number field is the loudest thing in the window. Every other host
+   of this control dresses it the same way; this is the drawing dialog's turn. */
+.dd-page .fld-pick {
+  min-width: 148px;
+  height: 24px;
+  padding: 3px 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--bg);
+  color: var(--ink);
+  font: var(--t-sm) var(--ui);
+}
+.dd-page .fld-pick:hover { border-color: var(--line-2); }
 .dd-foot { display: flex; justify-content: flex-end; gap: 8px; width: 100%; }
 
 /* Anchored-VWAP dialog rows: checkbox + fields sit together on the value side. */

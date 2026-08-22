@@ -13,6 +13,7 @@ import { makePick } from './menu.js';
 import { colorField } from './color-field.js';
 import * as Tools from './tools.js';
 import { DASH_NAMES } from './draw.js';
+import { BAR_TYPES, PLACEMENTS, ROW_LAYOUTS, DEFAULTS as FRVP_DEFAULTS, optOf as frvpOpt } from './frvp.js';
 
 /* How many decimals a price deserves here comes from the symbol's finest tick - the chart
    learns it from every bars response and tells us. The stored anchor keeps full precision;
@@ -168,6 +169,23 @@ function paintVisibilityPage(page, id, apply) {
     }
     page.appendChild(row(r.label, wrap));
   }
+}
+
+/* A typed number, for the settings a stepper would make you click thirty times. Out-of-range or
+   unparseable snaps back to what the drawing actually has - the field never lies about the value
+   in force. */
+function numField(value, lo, hi, onSet) {
+  const inp = el('input', 'fld-input dd-visnum');
+  inp.type = 'text';
+  inp.inputMode = 'numeric';
+  inp.value = String(value);
+  inp.addEventListener('change', () => {
+    const v = Number(inp.value.replace(',', '.'));
+    if (!Number.isFinite(v) || v < lo || v > hi) { inp.value = String(value); return; }
+    value = v;
+    onSet(v);
+  });
+  return inp;
 }
 
 function checkbox(on, onFlip) {
@@ -327,10 +345,128 @@ function openAvwapDialog(id, onChange) {
   openWindow({ id: winId, title: 'Anchored VWAP', body, foot, w: 400, h: 460 });
 }
 
+/* THE FIXED-RANGE PROFILE'S OWN WINDOW.
+ *
+ * Every control here writes a key the painter reads, and the painter reads no key that has no
+ * control - the profile shipped with eight stored settings and not one door to any of them, which
+ * is the same thing as not having them. The vocabulary is the reference's: profile bar type, rows
+ * layout, value area percent, POC and its border, the VA lines, the gradient triple.
+ */
+function openFrvpDialog(id, onChange) {
+  const snapshot = Tools.propsOf(id);
+  const winId = `draw:${id}`;
+  const apply = (changes) => {
+    Tools.patch(id, changes);
+    onChange();
+  };
+  const body = el('div', 'dd-root');
+  const tabsRow = el('div', 'dd-tabs');
+  const page = el('div', 'dd-page');
+  body.append(tabsRow, page);
+
+  /* A setting equal to its default is DELETED rather than stored, so a drawing carries only what
+     was actually chosen and a later change of default reaches every profile that never disagreed
+     with it. `patch` treats null as delete. */
+  const set = (k, v) => apply({ ['frvp' + k[0].toUpperCase() + k.slice(1)]: v === FRVP_DEFAULTS[k] ? null : v });
+  const get = (k) => frvpOpt(Tools.propsOf(id), k);
+
+  const pick = (k, options) => makePick(options.map((o) => ({ id: o, label: o })), get(k), (v) => set(k, v));
+  const flag = (k) => checkbox(get(k), (on) => set(k, on));
+
+  const paintInputs = () => {
+    page.innerHTML = '';
+    page.appendChild(row('Profile bar type', pick('barType', BAR_TYPES)));
+    page.appendChild(row('Rows layout', makePick(
+      ROW_LAYOUTS.map((o) => ({ id: o, label: o })), get('rowsLayout'),
+      (v) => { set('rowsLayout', v); paintInputs(); },
+    )));
+    if (get('rowsLayout') === 'Ticks per row') {
+      page.appendChild(row('Ticks per row', numField(get('ticksPerRow'), 1, 500, (v) => set('ticksPerRow', v))));
+    } else {
+      page.appendChild(row('Number of rows', numField(get('rows'), 4, 400, (v) => set('rows', v))));
+    }
+    page.appendChild(row('Value area %', numField(get('vaPct'), 5, 99, (v) => set('vaPct', v))));
+    page.appendChild(row('Placement', seg(
+      PLACEMENTS.map((p) => ({ value: p, label: p })), get('placement'), (v) => set('placement', v),
+    )));
+    page.appendChild(row('Width %', numField(get('widthPct'), 5, 100, (v) => set('widthPct', v))));
+    page.appendChild(row('Statistics', flag('showStats')));
+    page.appendChild(row('Range candle', flag('showOhlc')));
+  };
+
+  const paintStyle = () => {
+    page.innerHTML = '';
+    const cur = Tools.propsOf(id);
+    const swatches = el('span', 'dd-swatches');
+    for (const c of SWATCHES) {
+      const b = el('button', 'dd-swatch' + ((cur.color || SWATCHES[0]) === c ? ' on' : ''));
+      b.type = 'button';
+      b.style.background = c;
+      b.addEventListener('click', () => { apply({ color: c }); paintStyle(); });
+      swatches.appendChild(b);
+    }
+    page.appendChild(row('Volume colour', swatches));
+    page.appendChild(row('Gradient', flag('gradient')));
+    page.appendChild(row('Rotate gradient', flag('rotateGradient')));
+    page.appendChild(row('TIP gradient', flag('tipGradient')));
+    page.appendChild(row('Show POC', flag('showPoc')));
+    page.appendChild(row('POC border', flag('pocBorder')));
+    page.appendChild(row('POC full span', flag('pocFullSpan')));
+    page.appendChild(row('Raw POC', flag('rawPoc')));
+    page.appendChild(row('Show VA', flag('showVa')));
+    page.appendChild(row('VA line', flag('vaLine')));
+  };
+
+  const paints = {
+    inputs: paintInputs,
+    style: paintStyle,
+    vis: () => paintVisibilityPage(page, id, apply),
+  };
+  const tabs = [
+    { key: 'inputs', label: 'Inputs' },
+    { key: 'style', label: 'Style' },
+    { key: 'vis', label: 'Visibility' },
+  ];
+  let active = 'inputs';
+  const paintTabs = () => {
+    tabsRow.innerHTML = '';
+    for (const t of tabs) {
+      const b = el('button', 'dd-tab' + (t.key === active ? ' on' : ''), t.label);
+      b.type = 'button';
+      b.addEventListener('click', () => { active = t.key; paintTabs(); paints[active](); });
+      tabsRow.appendChild(b);
+    }
+  };
+  paintTabs();
+  paintInputs();
+
+  const foot = el('div', 'dd-foot');
+  const cancel = el('button', 'btn ghost', 'Cancel');
+  const ok = el('button', 'btn primary', 'Ok');
+  cancel.addEventListener('click', () => {
+    /* Cancel's way home is every frvp key the snapshot had, plus an explicit null for every key
+       it did NOT have - otherwise a setting turned on inside the dialog survives the Cancel that
+       was supposed to undo it. */
+    const back = { color: snapshot.color, vis: snapshot.vis, points: snapshot.points };
+    for (const k of Object.keys(FRVP_DEFAULTS)) {
+      const key = 'frvp' + k[0].toUpperCase() + k.slice(1);
+      back[key] = snapshot[key] === undefined ? null : snapshot[key];
+    }
+    Tools.patch(id, back);
+    onChange();
+    closeWindow(winId);
+  });
+  ok.addEventListener('click', () => closeWindow(winId));
+  foot.append(cancel, ok);
+
+  openWindow({ id: winId, title: 'Fixed Range Volume Profile', body, foot, w: 400, h: 470 });
+}
+
 export function openDrawingDialog(id, onChange = () => {}) {
   const props = Tools.propsOf(id);
   if (!props) return;
   if (props.type === 'avwap') return openAvwapDialog(id, onChange);
+  if (props.type === 'frvp') return openFrvpDialog(id, onChange);
   const spec = Tools.TOOLS.find((t) => t.id === props.type);
   const title = spec ? spec.title.replace(/ tool$/i, '') : 'Drawing';
   const snapshot = Tools.propsOf(id); // Cancel's way home

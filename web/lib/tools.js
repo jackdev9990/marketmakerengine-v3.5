@@ -21,8 +21,8 @@
  *   menuFor / apply         the right-click menu on a drawing, and its actions
  */
 
-import { PALETTE, short, DASH_PATTERNS as NAMED_DASHES } from './draw.js';
-import { volumeProfile } from './profile.js';
+import { PALETTE, DASH_PATTERNS as NAMED_DASHES } from './draw.js';
+import { drawFrvp, optOf as frvpOpt } from './frvp.js';
 import { maxOf } from './extent.js';
 
 const LS_PREFIX = 'orderflow.drawings.';
@@ -452,6 +452,12 @@ export function hitTest(x, y, g) {
       const xa = Math.min(pts[0].x, pts[1].x);
       const xb = Math.max(pts[0].x, pts[1].x);
       if (Math.abs(x - xa) <= GRAB || Math.abs(x - xb) <= GRAB) return { id: d.id, handle: -1 };
+      /* ...and the HISTOGRAM ITSELF, which is the part of this drawing anyone would actually aim
+         at. Only the band the bars occupy, so the rest of the range stays a window onto the chart
+         underneath - the same bargain the rectangle strikes, drawn where the ink is. */
+      const w = Math.max(14, (xb - xa) * (Math.max(5, Math.min(100, frvpOpt(d, 'widthPct'))) / 100));
+      const ba = frvpOpt(d, 'placement') === 'Right' ? xb - w : xa;
+      if (x >= ba - GRAB && x <= ba + w + GRAB) return { id: d.id, handle: -1 };
     } else if (d.type === 'rect' || d.type === 'fib' || d.type === 'position') {
       const x1 = Math.min(pts[0].x, pts[1].x);
       const x2 = Math.max(pts[0].x, pts[1].x);
@@ -932,6 +938,10 @@ export function propsOf(id) {
     bandFill: !!d.bandFill,
     vis: d.vis ? JSON.parse(JSON.stringify(d.vis)) : null,
     points: d.points.map((pt) => ({ ...pt })),
+    /* Everything the fixed-range profile stores, passed through untouched. Listing them one by
+       one here is how a setting ends up drawn but not editable: the painter reads `frvp*` off the
+       drawing, so the dialog has to see the same keys or the control it draws is dead. */
+    ...Object.fromEntries(Object.entries(d).filter(([k]) => k.startsWith('frvp'))),
   };
 }
 export function patch(id, changes, opts = {}) {
@@ -1467,215 +1477,13 @@ function paintOne(ctx, d, g, selected, hovered) {
     case 'frvp': {
       /* Fixed Range Volume Profile.
        *
-       * Two anchors set a TIME range and the profile is built from every bar inside it - the price
-       * of the anchors is deliberately ignored, exactly as the reference tools do it, because the
-       * question is "where did volume trade between these two moments", and letting a sloppy
-       * vertical drag crop the profile would silently answer a different one.
-       *
-       * It is a drawing rather than an indicator because the range is the whole point: a profile
-       * of the visible window already exists on the right edge, and it moves when you scroll. This
-       * one is nailed to two timestamps and stays there.
+       * The whole instrument lives in frvp.js - the row grid, the value area, the bar types, the
+       * statistics. This case is only the drawing's half of the contract: two anchors and the
+       * screen points they resolve to. It is a DRAWING rather than an indicator because the range
+       * is the point - a profile of the visible window already exists on the right edge and it
+       * moves when you scroll; this one is nailed to two timestamps and stays there.
        */
-      const t0 = Math.min(d.points[0].t, d.points[1].t);
-      const t1 = Math.max(d.points[0].t, d.points[1].t);
-      const inRange = (g.allBars || g.bars || []).filter((b) => b.timeStart >= t0 && b.timeStart <= t1);
-
-      const x0 = Math.min(pts[0].x, pts[1].x);
-      const x1 = Math.max(pts[0].x, pts[1].x);
-      const boxW = Math.max(2, x1 - x0);
-
-      /* The range chrome - tint and dashed boundaries - shows only while the drawing is being
-         WORKED ON: hovered, selected, or still empty. The reference leaves a finished profile
-         standing alone on the chart, and it is right - permanent scaffolding around every
-         profile is most of what read as cheap. */
-      if (hovered || selected || !inRange.length) {
-        ctx.globalAlpha = (d.locked ? 0.65 : 1) * 0.06;
-        ctx.fillRect(x0, 0, boxW, g.priceH);
-        ctx.globalAlpha = d.locked ? 0.65 : 1;
-        ctx.strokeStyle = d.color || PALETTE.inkDim;
-        ctx.setLineDash([3, 3]);
-        ctx.beginPath();
-        ctx.moveTo(Math.round(x0) + 0.5, 0);
-        ctx.lineTo(Math.round(x0) + 0.5, g.priceH);
-        ctx.moveTo(Math.round(x1) + 0.5, 0);
-        ctx.lineTo(Math.round(x1) + 0.5, g.priceH);
-        ctx.stroke();
-        ctx.setLineDash([]);
-      }
-
-      if (!inRange.length) {
-        pill(ctx, x0 + 4, 14, 'no bars in range', PALETTE.inkFaint);
-        break;
-      }
-
-      const vp = volumeProfile(inRange, { valueAreaPct: (d.frvpVaPct ?? 68) / 100 });
-      const rows = vp.rows;
-      if (!rows.length) break;
-
-      /* The PROFILE lives inside the visible part of its range. The bars used to anchor at the
-         raw left boundary, so the moment that boundary scrolled off-plot the whole histogram was
-         painted at negative x - a fixed-range profile that vanished exactly when you zoomed into
-         its range. The region tint and the dashed boundaries still mark the true range; the bars
-         are drawn where they can be read. */
-      const vx0 = Math.max(0, x0);
-      const vx1 = Math.min(g.plotW, x1);
-      /* Width is a share of what is ON SCREEN of the selection. As a share of the full selection
-         it stays comparable between profiles; clamped to the visible extent it cannot swamp the
-         plot when most of the range is scrolled away. */
-      const maxW = Math.max(18, Math.min(vx1 - vx0, boxW * ((d.frvpWidthPct ?? 45) / 100)));
-      const flip = !!d.frvpFlip;
-      const baseX = flip ? vx1 : vx0;
-      const dir = flip ? -1 : 1;
-
-      /* RE-BUCKET to a readable row count. Raw tick rows meant hundreds of hairline bars on any
-         wide range - the single biggest reason this read as cheap - where the reference defaults
-         to a couple dozen rows with a one-pixel gap. POC and the value area stay TICK-precise
-         from the full-resolution profile; only the drawn bars coarsen. */
-      const lo = rows[rows.length - 1].price;
-      const hi = rows[0].price;
-      /* Row count follows the RANGE'S PIXELS, aiming at the reference's ~7px row - a fixed 24
-         rows turned a tall range into 25px slabs, which was most of what read as cheap. An
-         explicit setting still wins. */
-      const rangePx = Math.abs(g.yOf(lo) - g.yOf(hi)) || 1;
-      const nRows = Math.max(12, Math.min(200, d.frvpRows ?? Math.round(rangePx / 7)));
-      const span = Math.max(1e-9, hi - lo);
-      const buckets = Array.from({ length: nRows }, () => ({ total: 0, bidVol: 0, askVol: 0, delta: 0 }));
-      for (const r of rows) {
-        const bi = Math.min(nRows - 1, Math.floor(((hi - r.price) / span) * nRows));
-        const b = buckets[bi];
-        b.total += r.total;
-        b.bidVol += r.bidVol;
-        b.askVol += r.askVol;
-        b.delta += r.delta;
-      }
-      const maxTotal = Math.max(1, ...buckets.map((b) => b.total));
-      const maxDelta = Math.max(1, ...buckets.map((b) => Math.abs(b.delta)));
-      /* Up/Down is the reference's default face: each row split into the volume that traded
-         on the up side and the down side, so the profile reads direction as well as size. */
-      const mode = d.frvpMode || 'Up/Down';
-      const inVa = (p) => p <= vp.vah && p >= vp.val;
-
-      for (let i = 0; i < nRows; i++) {
-        const b = buckets[i];
-        if (!b.total) continue;
-        const pHi = hi - (span * i) / nRows;
-        const pLo = hi - (span * (i + 1)) / nRows;
-        const yT = Math.round(g.yOf(pHi));
-        const yB = Math.round(g.yOf(pLo));
-        if (yB < 0 || yT > g.priceH) continue;
-        /* One-pixel gap between rows - the gap is what makes a histogram read as ROWS rather
-           than as a smeared area fill - unless the rows are too fine to afford one. */
-        const rh = Math.max(1, yB - yT - (yB - yT >= 3 ? 1 : 0));
-        const pm = (pHi + pLo) / 2;
-        if (mode === 'Up/Down') {
-          /* Buying and selling as two bars from the same origin. The split is the reason to look:
-             a level with equal volume can be a fight or a queue, and only the sides say which. */
-          const wA = (b.askVol / maxTotal) * maxW;
-          const wB = (b.bidVol / maxTotal) * maxW;
-          /* The reference's hierarchy in alpha: the value area bright, everything outside it
-             faded, the POC row brighter still - the profile's shape and its centre read at
-             a glance without a single loud fill. */
-          const isPocRow = vp.poc >= pLo && vp.poc <= pHi;
-          const rowA = isPocRow ? 1 : inVa(pm) ? 0.8 : 0.32;
-          ctx.globalAlpha = (d.locked ? 0.65 : 1) * rowA;
-          ctx.fillStyle = PALETTE.buy;
-          ctx.fillRect(baseX, yT, dir * wA, rh);
-          ctx.fillStyle = PALETTE.sell;
-          ctx.fillRect(baseX + dir * wA, yT, dir * wB, rh);
-        } else if (mode === 'Delta') {
-          const w = (Math.abs(b.delta) / maxDelta) * maxW;
-          ctx.globalAlpha = (d.locked ? 0.65 : 1) * 0.85;
-          ctx.fillStyle = b.delta >= 0 ? PALETTE.buy : PALETTE.sell;
-          ctx.fillRect(baseX, yT, dir * w, rh);
-        } else {
-          const w = (b.total / maxTotal) * maxW;
-          /* The accent, not the ink: airy fills, the VA a step up, and the POC row itself in
-             the POC colour - the reference's whole hierarchy in three alphas. Loud fills were
-             the last thing here that read as generated. */
-          const isPocRow = vp.poc >= pLo && vp.poc <= pHi;
-          ctx.globalAlpha = (d.locked ? 0.65 : 1) * (isPocRow ? 0.55 : inVa(pm) ? 0.35 : 0.15);
-          ctx.fillStyle = isPocRow ? PALETTE.poc : (d.color || PALETTE.vwap);
-          ctx.fillRect(baseX, yT, dir * w, rh);
-        }
-      }
-      ctx.globalAlpha = d.locked ? 0.65 : 1;
-
-      if (d.frvpPoc !== false) {
-        const yP = g.yOf(vp.poc);
-        ctx.strokeStyle = PALETTE.poc;
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(vx0, Math.round(yP) + 0.5);
-        ctx.lineTo(vx1, Math.round(yP) + 0.5);
-        ctx.stroke();
-        ctx.lineWidth = d.width || 1;
-      }
-      if (d.frvpVa !== false) {
-        ctx.strokeStyle = PALETTE.inkFaint;
-        ctx.setLineDash([2, 3]);
-        ctx.beginPath();
-        for (const p of [vp.vah, vp.val]) {
-          ctx.moveTo(vx0, Math.round(g.yOf(p)) + 0.5);
-          ctx.lineTo(vx1, Math.round(g.yOf(p)) + 0.5);
-        }
-        ctx.stroke();
-        ctx.setLineDash([]);
-      }
-      if (d.frvpValues !== false) {
-        /* The reference's statistics card, on the profile: volume, delta and its share, the
-           buy/sell split, trades, POC and the value-area bounds. One quiet panel in the house
-           numerals, seated at the top of the range - the reading that makes the tool familiar. */
-        let vol = 0;
-        let delta = 0;
-        let trades = 0;
-        for (const b of inRange) {
-          vol += b.volume || 0;
-          delta += b.delta || 0;
-          trades += b.trades || 0;
-        }
-        const buyV = (vol + delta) / 2;
-        const sellV = (vol - delta) / 2;
-        const dPct = vol ? (delta / vol) * 100 : 0;
-        const lines = [
-          ['Vol', short(vol)],
-          ['Delta', `${delta >= 0 ? '+' : ''}${short(delta)}  (${dPct >= 0 ? '+' : ''}${dPct.toFixed(1)}%)`],
-          ['Buy / Sell', `${short(buyV)} / ${short(sellV)}`],
-          ['Trades', short(trades)],
-          ['POC', vp.poc.toFixed(1)],
-          ['VA', `${vp.val.toFixed(1)} - ${vp.vah.toFixed(1)}`],
-          ['Bars', String(inRange.length)],
-        ];
-        ctx.font = `10px ${PALETTE.uiNum || PALETTE.ui}`;
-        let wL = 0;
-        let wV = 0;
-        for (const [k, v] of lines) {
-          wL = Math.max(wL, ctx.measureText(k).width);
-          wV = Math.max(wV, ctx.measureText(v).width);
-        }
-        const pad = 7;
-        const lineH = 14;
-        const cw = Math.ceil(wL + wV + pad * 3);
-        const chh = lines.length * lineH + pad * 2 - 4;
-        const cx0 = Math.round(Math.min(Math.max(vx0 + 2, 0), g.plotW - cw - 2));
-        const cy0 = Math.max(2, Math.round(Math.min(g.yOf(hi), g.yOf(lo))) - chh - 6);
-        ctx.globalAlpha = (d.locked ? 0.65 : 1) * 0.96;
-        ctx.fillStyle = PALETTE.panel2;
-        ctx.fillRect(cx0 + 0.5, cy0 + 0.5, cw, chh);
-        ctx.strokeStyle = PALETTE.line;
-        ctx.lineWidth = 1;
-        ctx.strokeRect(cx0 + 0.5, cy0 + 0.5, cw, chh);
-        ctx.textAlign = 'left';
-        lines.forEach(([k, v], i) => {
-          const yy = cy0 + pad + 7 + i * lineH;
-          ctx.fillStyle = PALETTE.inkDim;
-          ctx.fillText(k, cx0 + pad, yy);
-          ctx.fillStyle = k === 'Delta' ? (delta >= 0 ? PALETTE.buyHi || PALETTE.buy : PALETTE.sellHi || PALETTE.sell) : PALETTE.ink;
-          ctx.textAlign = 'right';
-          ctx.fillText(v, cx0 + cw - pad, yy);
-          ctx.textAlign = 'left';
-        });
-        ctx.globalAlpha = d.locked ? 0.65 : 1;
-      }
+      drawFrvp(ctx, d, pts, g, { hovered, selected });
       break;
     }
     case 'position': {

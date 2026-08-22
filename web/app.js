@@ -2420,6 +2420,12 @@ function draw() {
    * range off-screen would silently halve the profile, which is the one thing a FIXED range must
    * never do. Replay-truncated, so it cannot reach past the cursor either. */
   toolGeom.allBars = SRC;
+  /* The instrument's own grid. A fixed-range profile buckets on WHOLE TICKS of the chart, the way
+   * the reference does it, so it needs the tick and the precision to print prices at - deriving
+   * either from pixels is what turns a profile into a sawtooth that redraws itself at every zoom. */
+  toolGeom.tickSize = cfg('chart.tickSize');
+  toolGeom.priceDecimals = S.finestTick > 0
+    ? Math.max(0, Math.min(8, -Math.floor(Math.log10(S.finestTick)))) : 1;
   S.toolGeom = toolGeom;
 
   /* ---- grid + price axis ---- */

@@ -14,6 +14,10 @@
  *   than as a bug. Every wallet address in the liquidation map ran seven pixels past its column,
  *   and at split-screen width its title ran 217px past the header.
  *
+ *   THE TOOLBAR SCROLLING SIDEWAYS. Invisible to the test above, which skips real scrollers on
+ *   purpose. The top bar carried 358px of itself off the right edge at 1440 for weeks: every gate
+ *   passed, and a third of the toolbar was behind a chevron.
+ *
  * Needs a running build and a browser, so it is not part of `npm run check`.
  *
  *   npm run serve
@@ -40,7 +44,7 @@ const WINDOWS = [
 
 /* Runs inside the page. Kept in one function so it can be handed to evaluate() as-is. */
 const AUDIT = () => {
-  const out = { gridMismatch: [], overflow: [], zeroTrack: [] };
+  const out = { gridMismatch: [], overflow: [], zeroTrack: [], barScroll: [] };
   for (const el of document.querySelectorAll('*')) {
     const cs = getComputedStyle(el);
     if (cs.display === 'none' || cs.visibility === 'hidden') continue;
@@ -116,6 +120,22 @@ const AUDIT = () => {
       });
     }
   }
+  /* THE TOOLBAR IS NOT ALLOWED TO SCROLL SIDEWAYS.
+   *
+   * The overflow test above deliberately skips anything whose overflow-x is `auto`, because a
+   * scroller that scrolls is doing its job. The top toolbar is the exception: it scrolls, and a
+   * toolbar with 358px of itself off the right edge behind a chevron is a toolbar with controls
+   * hidden in it. That shipped, unnoticed by every gate, for exactly this reason.
+   *
+   * It compresses now (see .fit-1/2/3), so the honest test is whether the compression was enough.
+   * Below 900 nothing can be - a chart in a quarter of a 2x2 grid has to give something up - so
+   * that is where the rule stops rather than where it starts lying. */
+  const bar = document.getElementById('bar');
+  if (bar && innerWidth >= 900) {
+    const by = bar.scrollWidth - bar.clientWidth;
+    if (by > 1) out.barScroll.push({ cls: 'toolbar scrolls', by, txt: bar.className });
+  }
+
   /* One example per shape: a list of forty addresses overflowing by seven pixels is one bug. */
   const dedupe = (a) => {
     const seen = new Set();
@@ -126,7 +146,7 @@ const AUDIT = () => {
       return true;
     });
   };
-  return { gridMismatch: dedupe(out.gridMismatch), overflow: dedupe(out.overflow).slice(0, 6), zeroTrack: dedupe(out.zeroTrack) };
+  return { gridMismatch: dedupe(out.gridMismatch), overflow: dedupe(out.overflow).slice(0, 6), zeroTrack: dedupe(out.zeroTrack), barScroll: out.barScroll };
 };
 
 /* OPEN THE DOOR BEFORE CALLING IT LOCKED.
@@ -207,7 +227,7 @@ for (const width of WIDTHS) {
   await settled(fr, page, width);
 
   const report = (label, r) => {
-    const n = r.gridMismatch.length + r.overflow.length + r.zeroTrack.length;
+    const n = r.gridMismatch.length + r.overflow.length + r.zeroTrack.length + (r.barScroll?.length || 0);
     problems += n;
     console.log(`  ${n ? 'FAIL' : ' ok '}  ${String(width).padStart(4)}px  ${label.padEnd(8)}  ${n ? JSON.stringify(r) : 'fits, every cell in its own track'}`);
   };
