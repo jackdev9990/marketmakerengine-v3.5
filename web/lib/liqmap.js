@@ -134,6 +134,18 @@ export function render(ctx, g, palette, font, o = {}) {
     state.bars.push({ x: g.plotW - w, y0: y - 2, y1: y + Math.max(1, rowH) + 2, bucket: b });
   }
 
+  /* WHAT IS JUST OFF THE TOP AND BOTTOM.
+   *
+   * Liquidation levels sit five to sixty per cent from price; a chart showing a two-per-cent band
+   * contains none of them, and the overlay's honest answer was an empty column and a legend
+   * reading "none in view of 196". True, and useless - the reason to put this on a chart is to
+   * know what is waiting, and "nothing here" is not the same as "nothing".
+   *
+   * So the nearest cluster in each direction is named at the edge it lies beyond: size, and how
+   * far you would have to travel to reach it. Off-screen depth is exactly what a trader is asking
+   * about when the visible band is empty. */
+  drawEdges(ctx, g, map, palette, font, o, minUsd);
+
   /* The largest few get their size printed, because "there is a wall at 71,400" is only useful
      with the number beside it. Drawn after every bar so no bar can cover a label. */
   if (o.showLabels !== false) {
@@ -159,6 +171,53 @@ export function render(ctx, g, palette, font, o = {}) {
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
   }
+  ctx.restore();
+}
+
+const compact = (v) => (v >= 1e9 ? `${(v / 1e9).toFixed(1)}B`
+  : v >= 1e6 ? `${(v / 1e6).toFixed(1)}M`
+  : `${Math.round(v / 1e3)}k`);
+
+/**
+ * Name the nearest cluster above the top of the pane and below the bottom, with its distance.
+ * Drawn only when there IS something out there - an edge chip on an empty market would be noise.
+ */
+function drawEdges(ctx, g, map, palette, font, o, minUsd) {
+  const mark = Number(map.mark);
+  let above = null;
+  let below = null;
+  for (const b of map.buckets) {
+    const total = b.longNotional + b.shortNotional;
+    if (total < minUsd) continue;
+    if (b.price > g.priceHi) { if (!above || b.price < above.price) above = { price: b.price, total }; }
+    else if (b.price < g.priceLo) { if (!below || b.price > below.price) below = { price: b.price, total }; }
+  }
+  if (!above && !below) return;
+
+  ctx.save();
+  ctx.font = `10px ${font}`;
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  const draw = (side, y, up) => {
+    if (!side) return;
+    const pct = Number.isFinite(mark) && mark > 0 ? ((side.price - mark) / mark) * 100 : null;
+    const txt = pct == null
+      ? `${up ? '▲' : '▼'} $${compact(side.total)}`
+      : `${up ? '▲' : '▼'} $${compact(side.total)}  ${pct >= 0 ? '+' : ''}${pct.toFixed(1)}%`;
+    const w = ctx.measureText(txt).width + 12;
+    const x = g.plotW - 4;
+    ctx.globalAlpha = 0.9;
+    ctx.fillStyle = palette.bg;
+    ctx.fillRect(x - w, y - 8, w, 16);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = up ? (o.shortColor || palette.buy) : (o.longColor || palette.sell);
+    ctx.fillText(txt, x - 6, y);
+  };
+  /* Pinned just inside the pane so they read as edges of THIS view rather than as levels. */
+  draw(above, 10, true);
+  draw(below, g.priceH - 10, false);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
   ctx.restore();
 }
 
