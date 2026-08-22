@@ -28,6 +28,7 @@ import { SESSIONS } from './lib/settings.js';
 import { ZONES } from './lib/timefmt.js';
 import { recenterWindows } from './lib/window.js';
 import { askText } from './lib/ask.js';
+import { lucide } from './lib/icons.js';
 import { loadSettings, v as settingV } from './lib/settings.js';
 import { applyAppearance, applyChromeTheme } from './lib/appearance.js';
 
@@ -583,9 +584,9 @@ const WIDGETS = [
         market: from.view ? null : from.market,
       };
     },
-    skel: 'rows' },
+    skel: 'book' },
   { id: 'watchlist', section: 'Tools', title: 'Watchlist', desc: 'Prices for the instruments you follow',
-    src: () => ({ view: 'watchlist' }), skel: 'table' },
+    src: () => ({ view: 'watchlist' }), skel: 'watch' },
   { id: 'wallet', section: 'Tools', title: 'Wallet Tracker', desc: 'The whole account: seven tables and the tiles',
     src: () => null, skel: 'table', ask: true, room: '' },
   /* THE ACCOUNT, ONE TABLE PER CELL. The tracker page answers "show me everything about this
@@ -627,10 +628,28 @@ function widgetCount(id) {
   }
   return n;
 }
+/* A PREVIEW THAT SAYS WHICH WIDGET IT IS.
+ *
+ * Four of these were the same stack of grey bars, so the book, the feed, the watchlist and the
+ * wallet all previewed identically - a picture that distinguishes nothing is decoration, and a
+ * decorative placeholder is exactly the generated-dashboard tell this panel is meant to avoid.
+ * The book gets a two-sided ladder because that is what a book looks like from across a room,
+ * and the watchlist gets a name-and-number row because that is what a watchlist looks like. */
+const SKEL_ROWS = { chart: 6, bars: 6, rows: 5, table: 4, book: 5, watch: 4 };
+
 function skeleton(kind) {
   const k = el('div', `aw-skel aw-skel-${kind}`);
-  const n = kind === 'rows' ? 5 : kind === 'table' ? 4 : 6;
-  for (let i = 0; i < n; i++) k.appendChild(el('i'));
+  const n = SKEL_ROWS[kind] ?? 5;
+  for (let i = 0; i < n; i++) {
+    const row = el('i');
+    /* The two-part kinds build a row out of parts rather than being one bar, so the shape can
+       carry a left side and a right side. */
+    if (kind === 'book' || kind === 'watch') {
+      row.appendChild(el('u'));
+      row.appendChild(el('s'));
+    }
+    k.appendChild(row);
+  }
   return k;
 }
 function openAddWidget() {
@@ -644,9 +663,17 @@ function openAddWidget() {
   drawer.appendChild(head);
   drawer.appendChild(el('p', 'aw-sub', 'Pick a widget to place it beside the focused panel. Changes are saved automatically.'));
   const cats = el('div', 'aw-cats');
+  /* The field wears the magnifier rather than sitting beside one. A search input whose only
+     signal is the word "Search" in placeholder grey is the shape every generated dashboard
+     uses; the glyph inside the box is what the reference does and what every tool people
+     already know does. */
+  const searchWrap = el('div', 'aw-searchwrap');
+  searchWrap.appendChild(lucide('search', 12));
   const search = el('input', 'aw-search');
   search.type = 'text';
   search.placeholder = 'Search';
+  search.setAttribute('aria-label', 'Search widgets');
+  searchWrap.appendChild(search);
   let cat = 'ALL';
   let q = '';
   const body = el('div', 'aw-body');
@@ -690,9 +717,17 @@ function openAddWidget() {
     }
   };
   search.addEventListener('input', () => { q = search.value.trim().toLowerCase(); paint(); });
+  /* THE SEARCH GETS ITS OWN ROW, because the categories cannot give up any.
+   *
+   * The reference puts both on one line and has eight hundred pixels to do it in. This is a
+   * three-hundred-and-something drawer, and sharing the line meant the category strip was
+   * clipped mid-word - "ALL CHARTS OF" - which is worse than either arrangement. A row that
+   * cannot fit is not a layout decision, it is a bug wearing one. */
   const tools = el('div', 'aw-tools');
-  tools.append(cats, search);
-  drawer.append(tools, body);
+  tools.append(cats);
+  const searchRow = el('div', 'aw-searchrow');
+  searchRow.appendChild(searchWrap);
+  drawer.append(tools, searchRow, body);
   paint();
   document.body.appendChild(drawer);
 }
