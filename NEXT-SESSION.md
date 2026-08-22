@@ -55,6 +55,53 @@
 - Passenger record: the cells commit carried the third session's newtab-mgroup/bookview CSS
   in panel.css (self-contained).
 
+## 08-23 01:xx - FIXED RANGE PROFILE REBUILT (his "not so AI ... same quality as the DOM")
+
+SUPERSEDES the stats-card note below. The tool is now an engine plus a painter in its own
+module, the way the ladder is, rather than a case in the drawing switch.
+
+- `web/lib/frvp.js` is the whole instrument: row grid, value area, three bar types, the
+  gradients, the statistics. `tools.js` case 'frvp' is nine lines that hand it two anchors.
+- THE ROW GRID WAS THE BUG. It was one row per seven pixels of range, so the same data drew a
+  different profile at every zoom and a tall range came out as 232 buckets over 45 bars - a
+  sawtooth with a value area drawn on it, which is what read as generated. Rows are whole
+  multiples of the CHART'S TICK now (the reference's own rule), coarsened only far enough that
+  no row is under 4px. Two layouts, both real: Number of rows (default 24, TradingView's) and
+  Ticks per row (Exocharts'). `toolGeom.tickSize` / `.priceDecimals` are new in app.js.
+- The bordered statistics CARD is gone - a dashboard panel pasted on a chart was the loudest
+  thing about it. Same numbers, in the chart's own legend grammar: dim label, bright value,
+  pairs on a line, wrapping at the range's width, never above the legend's top band, seated on
+  the side the profile is drawn from.
+- Reference vocabulary, all wired: profile bar type (Volume default / Delta / Bid-Ask), value
+  area %, placement, width %, gradient + rotate + TIP, show POC / POC border / full span / raw
+  POC, show VA, VA line, statistics, range candle. Outside the VA gets its OWN colour, not the
+  same colour dimmed. Each side of a Bid-Ask row ramps over its own length, or the buy half
+  reads dark and the sell half bright on every row regardless of what traded.
+- IT HAD NO SETTINGS WINDOW AT ALL - eight stored options, zero doors. `openFrvpDialog` in
+  drawing-dialog.js (Inputs / Style / Visibility), and `.dd-page .fld-pick` in windows.css,
+  because an undressed `.fld-pick` renders as the browser's white chip.
+- The histogram body is grabbable now, not just the two boundary lines.
+- GATE: `npm run verify:frvp` (in `npm run check`) - every setting has a control and the
+  painter reads it, the grid is a whole tick multiple and only ever coarsens, every mode draws.
+  Shots: `tools/shot-frvp.mjs` (chart + the dialog), `tools/shot-frvp-modes.mjs` (every face).
+
+## SWEEP + HEAD BREAK, 08-23 01:2x - READ BEFORE BLAMING A GATE
+
+- Commit `9ef1d44 "The tab pill fits the strip that holds it"` is NOT the tab pill. It swept the
+  entire FRVP rebuild above - frvp.js, verify-frvp.mjs, both shot drivers, the dialog, the
+  tools.js and app.js hunks. The message names none of it. This is the third sweep in two days;
+  the scan-then-stage-in-a-separate-command rule exists for exactly this.
+- Slicing my hunks out of the shared files dropped three other sessions' UNCOMMITTED work from
+  the working tree (the clusters lane's shadeCalc/barWidthMode hunks in app.js, the icon lane's
+  prange/drange/dprange glyph names in tools.js, the liquidation lane's `.lv-heatrow` block in
+  windows.css). All three were restored byte-exact from a `.slice/` copy and verified with diff.
+  If you slice a shared file, KEEP THE COPY until you have diffed the restore.
+- HEAD'S `npm run check` IS BROKEN and it is not the FRVP gate. package.json at HEAD calls
+  `verify:icons`, and `tools/verify-icons.mjs` needs the icon lane's still-uncommitted
+  `web/lib/icons.js` / `tools/gen-icons.mjs`. Verified by archiving HEAD to a temp tree: the
+  icons gate throws there, `verify:frvp` passes there. The icon lane owns the fix - land the
+  three files together. Nothing was changed to work around it.
+
 ## 08-23 00:xx - FRVP STATS CARD (his "as close to Exocharts as possible, with the stats")
 
 - The fixed-range profile carries the reference's statistics card above the range: Vol, Delta
