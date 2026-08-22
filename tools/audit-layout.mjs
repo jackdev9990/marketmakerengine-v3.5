@@ -26,6 +26,13 @@ const exe = process.env.CHROME_PATH
 const URL = process.argv[2] || 'http://localhost:8080/';
 const WIDTHS = [1440, 900, 460];
 const VIEWS = ['Flows', 'Liq Map', 'Web'];
+/* The floating windows, opened by the id of the control that raises them. They are surfaces
+   people spend real time in - the settings tree especially - and nothing else looks at them. */
+const WINDOWS = [
+  ['settings', '#settingsBtn'],
+  ['symbols', '#symBtn'],
+  ['indicators', '#indicatorsBtn'],
+];
 
 /* Runs inside the page. Kept in one function so it can be handed to evaluate() as-is. */
 const AUDIT = () => {
@@ -105,6 +112,33 @@ for (const width of WIDTHS) {
       report(view, await fr.evaluate(AUDIT));
     } catch (e) {
       console.log(`  --   ${width}px  ${view}: could not open (${e.message.slice(0, 40)})`);
+    }
+  }
+  /* Windows are raised from the chart, so this runs after the view loop has left a new-tab page
+     open; reload first so the chart's own chrome is back. */
+  await page.goto(URL, { waitUntil: 'domcontentloaded' });
+  fr = null;
+  for (let i = 0; i < 30 && !fr; i++) {
+    fr = page.frames().find((f) => f.url().includes('chart.html'));
+    if (!fr) await page.waitForTimeout(700);
+  }
+  await page.waitForTimeout(4500);
+  for (const [name, sel] of WINDOWS) {
+    try {
+      await fr.locator(sel).first().click({ timeout: 6000 });
+      await page.waitForTimeout(2600);
+      const open = await fr.evaluate(() => document.querySelectorAll('.win').length);
+      if (!open) { console.log(`  --   ${width}px  ${name}: did not open`); continue; }
+      report(name, await fr.evaluate(AUDIT));
+      await fr.evaluate(() => {
+        for (const w of document.querySelectorAll('.win')) {
+          const x = w.querySelector('.win-btn:last-child, .win-close, [class*="close"]');
+          if (x) x.click(); else w.remove();
+        }
+      });
+      await page.waitForTimeout(700);
+    } catch (e) {
+      console.log(`  --   ${width}px  ${name}: could not open (${e.message.slice(0, 40)})`);
     }
   }
   await page.close();
