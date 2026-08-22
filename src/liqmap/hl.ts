@@ -17,20 +17,45 @@ export interface RawPosition {
   leverage: number;
 }
 
+/* ------------------------------------------------------- the rate governor
+ *
+ * A 429 USED TO COST THREE REQUESTS INSTEAD OF ONE.
+ *
+ * Retrying a rate-limit rejection is retrying the one failure that retrying makes worse: under
+ * sustained limiting every request here became three, so the sweep pushed hardest at the exact
+ * moment the budget was already gone. Measured on the box, a quarter of the liquidation feed's
+ * lookups were coming back 429 - and the feed is the surface someone is actually reading, while
+ * this sweep is background that can always catch up on the next pass.
+ *
+ * So a 429 is no longer retried; it sets a shared cooldown that every caller here observes. 5xx
+ * still retries, because that is a real blip rather than a signal to stop asking.
+ */
+const RATE_COOLDOWN_MS = 3_000;
+let rateLimitedUntil = 0;
+
+/** True while Hyperliquid has recently refused us, so background work can stand down. */
+export const hlRateLimited = (): boolean => Date.now() < rateLimitedUntil;
+
 /**
  * One request with bounded retries.
  *
- * 429 and 5xx are transient and must not drop a tick; a 4xx that is not 429 is a bad request and
- * retrying it just spends the rate limit twice. Backoff is linear rather than exponential because
- * the poll interval is the real ceiling here - a request that has not succeeded in three tries
- * inside one tick should yield to the next tick rather than stack.
+ * 5xx is transient and must not drop a tick; a 4xx that is not 429 is a bad request and retrying it
+ * just spends the rate limit twice. Backoff is linear rather than exponential because the poll
+ * interval is the real ceiling here - a request that has not succeeded in three tries inside one
+ * tick should yield to the next tick rather than stack.
  */
 async function hlFetch(url: string, init: RequestInit, tries = 3): Promise<Response | null> {
+  /* Already refused: yield the whole request rather than joining the queue that caused it. */
+  if (hlRateLimited()) return null;
   for (let i = 0; i < tries; i++) {
     try {
       const res = await fetch(url, init);
       if (res.ok) return res;
-      if (res.status !== 429 && res.status < 500) return null;
+      if (res.status === 429) {
+        rateLimitedUntil = Date.now() + RATE_COOLDOWN_MS;
+        return null;
+      }
+      if (res.status < 500) return null;
     } catch {
       /* network blip: fall through to the backoff */
     }

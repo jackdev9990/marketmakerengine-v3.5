@@ -396,7 +396,18 @@ async function lookup(address: string): Promise<void> {
       body: JSON.stringify({ type: 'userFillsByTime', user: address, startTime: Date.now() - FILL_WINDOW_MS }),
       signal: AbortSignal.timeout(12_000),
     });
-    if (!res.ok) { status.errors++; status.lastErrStatus = res.status; return; }
+    if (!res.ok) {
+      status.errors++;
+      status.lastErrStatus = res.status;
+      /* A REFUSED LOOKUP IS NOT AN ANSWERED ONE.
+       *
+       * The address was stamped into the cache before the request went out, so a 429 used to retire
+       * that wallet for the full twenty seconds - during a cascade, which is when the venue refuses
+       * and when the wallet matters. Its fills stay visible for three minutes, so forgetting the
+       * stamp lets the next qualifying trade ask again, which in a cascade is immediately. */
+      askedAt.delete(address);
+      return;
+    }
     const fills = await res.json() as Array<Record<string, any>>;
     if (!Array.isArray(fills)) return;
     for (const f of fills) {

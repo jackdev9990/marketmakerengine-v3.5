@@ -14,7 +14,7 @@
  * Read-only throughout. Nothing here signs, and no key is needed.
  */
 
-import { fetchLeaderboardAddresses, fetchMarks, fetchPositions, fetchTriggerOrders, type RawStop } from './hl.js';
+import { fetchLeaderboardAddresses, fetchMarks, fetchPositions, fetchTriggerOrders, hlRateLimited, type RawStop } from './hl.js';
 import { aggregateCoin, type LiqMap, type WhalePosition } from './aggregate.js';
 import { aggregateStops, capToPosition, type StopMap, type StopOrder } from './stops.js';
 import { archive } from './archive.js';
@@ -169,6 +169,13 @@ async function pool<T>(items: T[], limit: number, run: (item: T) => Promise<void
 
 async function tick(): Promise<void> {
   const now = Date.now();
+  /* STAND DOWN WHILE THE VENUE IS REFUSING.
+   *
+   * This sweep is background: a tick skipped costs a slightly older map, and the cursor simply
+   * resumes where it was. The liquidation feed is not background - somebody is reading it - and it
+   * shares one per-IP budget with this. Yielding the tick is how the reading surface gets its
+   * requests through. */
+  if (hlRateLimited()) { lastError = 'rate limited, tick skipped'; return; }
 
   if (!addresses.length || now - addressesAt > CFG.leaderboardRefreshMs) {
     try {
@@ -357,6 +364,7 @@ export function liqmapStatus() {
     dexes: CFG.dexes,
     /* Stops are a DERIVED, thin dataset - a few hundred orders across the whole board - so quiet
        and broken look identical from outside. These counters are how the difference is told. */
+    rateLimited: hlRateLimited(),
     stops: {
       on: CFG.stops,
       coins: stopMaps.size,
