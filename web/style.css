@@ -419,22 +419,10 @@ input[type="number"] {
   color: var(--ink-faint);
 }
 .rail button.tool:hover { color: var(--ink); }
-/* Group buttons: the tiny arrow appears with the pointer, the reference's own reveal. */
-.rail button.tool.grp { position: relative; }
-.tool-arrow {
-  position: absolute;
-  right: 1px;
-  bottom: 1px;
-  display: none;
-  align-items: center;
-  justify-content: center;
-  width: 12px;
-  height: 12px;
-  color: var(--ink-faint);
-  cursor: pointer;
-}
-.rail button.tool.grp:hover .tool-arrow { display: inline-flex; }
-.tool-arrow:hover { color: var(--ink); }
+/* Buttons that stand alone (search, the pencil-lock, pinned tools) wear the same pill the
+   slots do - one hover language down the whole rail. */
+.rail > button.tool { margin: 1px 3px; border-radius: 6px; }
+.rail > button.tool:hover { background: var(--sel); }
 
 /* The category flyout: the reference's tool list - icon, name, shortcut, star. */
 .toolfly {
@@ -498,7 +486,8 @@ input[type="number"] {
 .rail button.tool.on {
   color: var(--ink);
   background: var(--sel);
-  border-left-color: var(--line-2);
+  border-left-color: transparent;
+  border-radius: 6px;
 }
 .rail-sep {
   height: 1px;
@@ -1707,16 +1696,35 @@ body.panel { position: relative; }
 }
 .tipcard[hidden] { display: none; }
 
-/* --------------------------------------------- two-part rail slots, the reference's anatomy */
-.slot { position: relative; display: flex; align-items: center; width: 100%; justify-content: center; }
+/* --------------------------------------------- two-part rail slots, the reference's anatomy
+   ONE pill. The square and the strip are flex siblings stretched to the same height, and the
+   hover background lives on the SLOT, so the two halves light up as a single control - "the
+   hover effect kinda goes into the other icon". The strip's own hover adds a second, slightly
+   stronger tint inside the shared pill, exactly the reference's layering. */
+.slot {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  margin: 1px 3px;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.slot:hover { background: var(--sel); }
+.rail .slot button.tool { flex: 1 1 auto; min-width: 0; }
 .tool-side {
-  position: absolute; right: 0; top: 3px; bottom: 3px; width: 11px;
-  display: flex; align-items: center; justify-content: center;
-  background: none; border: 0; border-radius: 3px; padding: 0;
-  color: var(--ink-faint); opacity: 0; cursor: pointer;
+  flex: 0 0 11px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--ink-faint);
+  opacity: 0;
+  cursor: pointer;
 }
 .slot:hover .tool-side, .tool-side:focus-visible { opacity: 1; }
-.tool-side:hover { background: var(--sel); color: var(--ink); }
+.tool-side:hover { background: var(--line-2); color: var(--ink); }
 
 /* the tool-search flyout: a field on top, the catalogue under it */
 .toolfly-searchwrap { display: flex; flex-direction: column; max-height: min(560px, 78vh); }

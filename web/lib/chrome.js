@@ -804,7 +804,7 @@ export function renderRail(host, api) {
         t = { ...t, icon: ct === 'cross' ? 'cross' : ct === 'dot' ? 'dotCursor' : 'cursor' };
       }
       if (!t) continue;
-      const b = el('button', 'tool grp' + (inGroup && active !== 'cursor' ? ' on' : '')
+      const b = el('button', 'tool' + (inGroup && active !== 'cursor' ? ' on' : '')
         + (g.id === 'gCursor' && active === 'cursor' ? ' on' : ''));
       b.appendChild(icon(t.icon));
       /* TWO-PART SLOT, his spec against the reference's own anatomy: "main button to click
