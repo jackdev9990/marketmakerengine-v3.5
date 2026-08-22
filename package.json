@@ -44,6 +44,7 @@
     "verify:css": "node tools/verify-css.mjs",
     "verify:hidden": "node tools/verify-hidden.mjs",
     "verify:setpaths": "node tools/verify-setpaths.mjs",
+    "audit:layout": "node tools/audit-layout.mjs",
     "verify:shell": "node tools/verify-shell.mjs",
     "verify:replay": "node tools/verify-replay.mjs",
     "verify:templates": "node tools/verify-templates.mjs",

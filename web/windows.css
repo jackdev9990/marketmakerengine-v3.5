@@ -1219,9 +1219,19 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
         new-tab stage for the same reason: the map IS the panel. ---- */
 .lv-root { position: absolute; inset: 0; display: flex; flex-direction: column; min-height: 0; background: var(--bg); }
 .lv-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px 8px; flex: 0 0 auto; }
-.lv-title { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+/* min-width on the title alone was not enough: both children declare nowrap, so the title grew
+   past the header instead of shrinking - at split-screen width it ran 217px off the edge. The
+   name holds its full length and the status gives way, which is the right order to lose them. */
+.lv-title { display: flex; align-items: baseline; gap: 10px; min-width: 0; overflow: hidden; }
 .lv-name { font: 600 var(--t-md) var(--ui); color: var(--ink); white-space: nowrap; }
-.lv-status { font: var(--t-xs) var(--ui); color: var(--ink-faint); white-space: nowrap; }
+.lv-status {
+  font: var(--t-xs) var(--ui);
+  color: var(--ink-faint);
+  white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .lv-search { margin: 0 0 0 auto; flex: 0 0 150px; }
 .lv-search .im-search { height: 28px; border-radius: 6px; padding-left: 30px; }
 .lv-pills { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; max-width: 40%; }
@@ -1586,7 +1596,11 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 .lm-rows { display: flex; flex-direction: column; }
 .lm-row {
   display: grid;
-  grid-template-columns: 62px 1fr 58px 66px;
+  /* The address column is sized to its content. At a fixed 62px the elided form - eleven mono
+     characters - needed about sixty-nine, so every address in the list overran its track by a few
+     pixels and sat under the column beside it. max-content is safe here because the elision is
+     done before the text reaches the DOM, so the widest possible value is a known short string. */
+  grid-template-columns: max-content 1fr 58px 66px;
   align-items: baseline;
   gap: 8px;
   padding: 5px 0;
