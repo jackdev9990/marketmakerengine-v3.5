@@ -188,6 +188,57 @@ for (const barType of ['DOM Single', 'DOM Split bid/ask', 'DOM Stacked']) {
   S.cprSettings.fields.domOwnScale.value = true;
 }
 
+/* THE TWO SIDES' NUMBERS MUST NEVER SHARE A SPOT.
+ *
+ * Both sides printed their size at their own bar's left edge, which at the touch is the same place
+ * for both - so at the spread, where the sides are one row apart and rows are a few pixels tall,
+ * the sell number drew straight over the buy number. Red on green, unreadable, at exactly the
+ * price anyone is looking at. Bids anchor to the column's left edge and asks to its right, so no
+ * pair can overlap however close their rows get.
+ */
+{
+  const texts = [];
+  let align = 'left';
+  const probe = new Proxy({}, {
+    get(_, k) {
+      if (k === 'measureText') return () => ({ width: 24 });
+      if (k === 'createLinearGradient' || k === 'createRadialGradient') return () => ({ addColorStop() {} });
+      if (k === 'fillText') return (t, x, y) => texts.push({ x: Math.round(x), y: Math.round(y), align });
+      if (['globalAlpha', 'fillStyle', 'strokeStyle', 'lineWidth', 'font', 'textBaseline'].includes(k)) return 1;
+      if (k === 'textAlign') return align;
+      return () => {};
+    },
+    set(_, k, val) { if (k === 'textAlign') align = val; return true; },
+  });
+  const gx = 1100;
+  const gw = 120;
+  const domGeom = { ...geom, gutterX: gx, gutterW: gw, yOf: (p) => 700 - ((p - 76000) / 400) * 700 };
+  /* Six levels each side, ten apart, straddling the touch - where they used to collide. */
+  const tight = {
+    symbol: 'DOMTEXTTEST',
+    ts: 1787000000000,
+    b: Array.from({ length: 6 }, (_, i) => [76200 - i * 10, 40 + i]),
+    a: Array.from({ length: 6 }, (_, i) => [76210 + i * 10, 40 + i]),
+  };
+  S.cprSettings.fields.domBarType.value = 'DOM Single';
+  S.cprSettings.fields.textType.value = 'Text Single';
+  S.cprSettings.fields.domAccumulate.value = false;
+  S.cprSettings.fields.domRangeTicks.value = 10000;
+  S.cprSettings.fields.tickMultiplier.value = 1;
+  S.cprSettings.fields.domOwnScale.value = false;
+  drawDom(probe, tight, domGeom, buildCprConfig(cfg, 'monospace'));
+  checked++;
+  const lefts = texts.filter((t) => t.align === 'left');
+  const rights = texts.filter((t) => t.align === 'right');
+  const collide = lefts.some((l) => rights.some((r) => Math.abs(l.y - r.y) < 8 && Math.abs(l.x - r.x) < 30));
+  if (!lefts.length || !rights.length || collide) {
+    failed++;
+    console.log(`FAIL dom/side-text: left=${lefts.length} right=${rights.length} collide=${collide}`);
+  }
+  S.cprSettings.fields.textType.value = 'None';
+  S.cprSettings.fields.domOwnScale.value = true;
+}
+
 /* One side switched off must halve the ladder, not leave it unchanged. */
 S.cprSettings.fields.domBid.value = false;
 const asksOnly = ops;
