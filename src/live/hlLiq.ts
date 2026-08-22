@@ -204,17 +204,7 @@ function seedFromDisk(): void {
   if (!rows.length) return;
   rows.sort((a, b) => a.ts - b.ts);
   for (const r of rows.slice(-KEEP)) {
-    /* LEGACY ROWS, recorded before the price was rounded at the source, carry the raw average -
-       0.19241258 where the venue quoted six decimals. They sit in the same column as corrected
-       rows, so the ragged precision is visible for as long as they are on screen.
-       The test is deliberately narrow: only a value carrying MORE than seven significant digits is
-       touched, which is the signature of an average rather than a quote. ZEC's genuine 845.9809 has
-       seven and is left exactly as recorded. Display only - the recording on disk is not rewritten,
-       because it is what was actually observed. */
-    if (r.dp == null && Number.isFinite(r.price) && r.price > 0) {
-      const sig = r.price.toPrecision(12).replace(/0+$/, '').replace(/[.-]/g, '').replace(/^0+/, '').length;
-      if (sig > 7) r.price = Number(r.price.toPrecision(6));
-    }
+    normaliseLegacyPrice(r);
     recent.push(r);
   }
   status.seeded = recent.length;
@@ -224,13 +214,36 @@ function seedFromDisk(): void {
      lost rather than duplicated, which is the right way round. */
 }
 
+/* LEGACY ROWS, recorded before the price was rounded at the source, carry the raw average -
+ * 0.19241258 where the venue quoted six decimals. They sit in the same column as corrected rows,
+ * so the ragged precision is visible for as long as they are on screen.
+ *
+ * The test is deliberately narrow: only a value carrying MORE than seven significant digits is
+ * touched, which is the signature of an average rather than a quote. ZEC's genuine 845.9809 has
+ * seven and is left exactly as recorded. Display only - the recording on disk is not rewritten,
+ * because it is what was actually observed.
+ *
+ * IT HAS TO RUN ON EVERY ROUTE OUT OF HERE, and that is what this being a function is for. It
+ * lived inline in the boot seed, so one liquidation left by two doors wearing two different
+ * prices: the live feed served it rounded, the scrollback served it raw. The feed identified a
+ * print partly BY its price, so it could not tell the two were one event - and the reader saw
+ * every row twice over, with the last digit different between the copies.
+ */
+function normaliseLegacyPrice(r: HlLiquidation): HlLiquidation {
+  if (r.dp == null && Number.isFinite(r.price) && r.price > 0) {
+    const sig = r.price.toPrecision(12).replace(/0+$/, '').replace(/[.-]/g, '').replace(/^0+/, '').length;
+    if (sig > 7) r.price = Number(r.price.toPrecision(6));
+  }
+  return r;
+}
+
 /** Read a recorded day back. [] for a day nobody was listening on, which is honest. */
 export function hlLiqHistory(coin: string, date: string): HlLiquidation[] {
   const path = filePath(coin, date);
   if (!existsSync(path)) return [];
   try {
     return readFileSync(path, 'utf8').split('\n').filter(Boolean)
-      .map((l) => JSON.parse(l) as HlLiquidation);
+      .map((l) => normaliseLegacyPrice(JSON.parse(l) as HlLiquidation));
   } catch {
     return [];
   }

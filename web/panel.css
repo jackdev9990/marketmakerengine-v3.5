@@ -912,25 +912,54 @@ body.view-page .bar { display: none; }
      right-aligned: the sentence stays tight and continuous, the metadata sits against the right
      edge, and the one gap in the row is the one that separates them. Fixed rather than max-content
      because each row is its OWN grid, so a content-sized track aligns with nothing above it. */
-  grid-template-columns: 14px 84px minmax(116px, max-content) 82px 14px 98px 34px 1fr 46px;
+  grid-template-columns: 14px 84px minmax(116px, max-content) 82px 14px 98px 1fr 46px;
   align-items: center;
   gap: 8px;
   padding: 5px 16px;
   font-size: var(--t-md);
   line-height: 1.2;
   border-bottom: 1px solid transparent;
+  /* EIGHT COLUMNS, not nine: the marker track went with the emoji.
+
+     THE GROUND IS THE SIZE, mixed from one number the row carries - see --fl-heat in
+     flows-view.js. SQUARED, and that part took a look at the rendered feed to get right. The ramp
+     itself is honest - log of notional, see heatOf - but painting it straight put a $70K print,
+     which is an ordinary Tuesday, on a solid dark band: at the feed's own $50K floor the ramp
+     already starts a third of the way up, so nearly every row arrived pre-shouted and the size
+     that mattered had nothing left to be louder than. Squaring holds the bottom two thirds quiet
+     and spends the ink where the ramp is nearly full - $50K lands at 9%, $100K at 18%, $377K at
+     45%, and a million at all of it.
+
+     78% rather than 100% at the top. A row mixed to the full ink is a solid block of brand colour
+     with white text on it, which is a notification banner; at seventy-eight the biggest print in
+     the feed is unmistakably the biggest and the page is still a page. */
+  background: color-mix(in srgb, var(--sell) calc(var(--fl-heat, 0) * var(--fl-heat, 0) * 78%), transparent);
+  /* The whale's backdrop is absolutely positioned inside this, and the cells sit over it. */
+  position: relative;
+  isolation: isolate;
 }
+.fl-row.up {
+  background: color-mix(in srgb, var(--buy) calc(var(--fl-heat, 0) * var(--fl-heat, 0) * 78%), transparent);
+}
+.fl-row > * { position: relative; z-index: 1; }
+/* THE LEADING EDGE, at full strength from the first pixel of heat. The ground says how big; this
+   says which side, and it has to be legible on a row that is barely tinted at all - so it is not
+   on the squared ramp. Reaching full by a sixth of the way up, and absent at zero rather than
+   drawn in a colour nobody can see. */
+.fl-row { box-shadow: inset 2px 0 0 color-mix(in srgb, var(--sell-hi) calc(min(1, var(--fl-heat, 0) * 6) * 100%), transparent); }
+.fl-row.up { box-shadow: inset 2px 0 0 color-mix(in srgb, var(--buy-hi) calc(min(1, var(--fl-heat, 0) * 6) * 100%), transparent); }
 /* HOVER LAYERS OVER THE TINT, it does not replace it. `background` alone wiped a tiered row's
    colour on the way in and put it back on the way out, so passing the cursor down a cascade made
    every row flash from red to grey and back - the size of a print is not something that should
    change because the mouse went past it. A box-shadow overlay leaves the tint underneath, and
    inset_0 after the edge rule keeps the leading bar visible on the row being pointed at. */
-.fl-row:hover { box-shadow: inset 0 0 0 100vmax var(--sel); }
-.fl-row.t1:hover, .fl-row.t2:hover, .fl-row.t3:hover {
-  box-shadow: inset 0 0 0 100vmax var(--sel), inset 2px 0 0 var(--buy-hi);
+.fl-row:hover {
+  box-shadow: inset 0 0 0 100vmax var(--sel),
+    inset 2px 0 0 color-mix(in srgb, var(--sell-hi) calc(min(1, var(--fl-heat, 0) * 6) * 100%), transparent);
 }
-.fl-row.t1.down:hover, .fl-row.t2.down:hover, .fl-row.t3.down:hover {
-  box-shadow: inset 0 0 0 100vmax var(--sel), inset 2px 0 0 var(--sell-hi);
+.fl-row.up:hover {
+  box-shadow: inset 0 0 0 100vmax var(--sel),
+    inset 2px 0 0 color-mix(in srgb, var(--buy-hi) calc(min(1, var(--fl-heat, 0) * 6) * 100%), transparent);
 }
 
 /* GREEN is a short being liquidated - forced buying, price pushed up - and red is a long. That is
@@ -1018,55 +1047,120 @@ body.view-page .bar { display: none; }
 .fl-time { color: var(--ink-faint); font-variant-numeric: tabular-nums; text-align: right;
   font-size: var(--t-sm); opacity: 0.8; }
 
-/* THREE WEIGHTS, AND THE GLYPH. The breaks are where the reference channel's own sample breaks -
-   a hundred thousand, then a hundred and fifty, then a quarter million. This carried them as tint
-   and weight ALONE, on the argument that a glyph in a column of figures would make the feed read
-   as a chat window rather than a tool; the owner compared the two feeds and asked for the markers,
-   and he is right that the tint alone is easy to look past while scrolling a cascade. Both now run
-   off one function so the shading and the markers cannot disagree - see tierOf in flows-format.js.
+/* ------------------------------------------------------ how big it was, as ink
 
-   The marker is sized DOWN and set at low opacity: it is a landmark to find a row by, not a
-   decoration, and at full weight three of them next to a figure would out-ink the figure. */
-.fl-boom {
-  /* NAME THE EMOJI FONT. The row inherits the interface stack, which on a machine without emoji
-     coverage renders these as tofu boxes - three grey rectangles beside a figure, which reads as a
-     rendering fault rather than as a marker. Every platform's colour-emoji face is named so the
-     glyph is drawn by something that actually has it. */
-  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", "Segoe UI Symbol", sans-serif;
-  /* BIG ENOUGH TO BE A GLYPH. At 9px the emoji stops being readable as anything and degrades to
-     three orange dots, which is worse than no marker: a reader sees coloured specks and looks for
-     what is wrong with the rendering. Eleven is the smallest size at which it still reads as the
-     thing it is, with the letters pulled together so three of them still fit one column. */
-  font-size: 11px;
-  line-height: 1;
-  opacity: 0.9;
-  letter-spacing: -2px;
-  flex: 0 0 auto;
-  /* Hard against the price it belongs to. The markers describe THIS print, so they read as part of
-     the sentence rather than as a column of their own sitting in the gap. */
-  margin-left: -4px;
-  /* Never the reason a row wraps or a column moves: the feed is a grid and this is a guest in it. */
-  white-space: nowrap;
+   There were three tiers here, each a flat tint at 4 / 8 / 12 per cent with a hard rule at the
+   leading edge, plus up to three emoji in a column of their own. The owner removed both after
+   putting Coinglass's real-time feed beside ours, and the reasons hold up: emoji are the loudest
+   AI tell a trading tool can wear, they render as tofu boxes wherever colour-emoji coverage is
+   missing - which reads as a broken font rather than as a marker - and three steps flatten a
+   quantity that is genuinely smooth. A $180K print and a $900K print were the same row.
+
+   Size is the continuous ground above now. What is left here is only what a ramp CANNOT carry.
+
+   TYPE AND CONTRAST, which do not interpolate. Past HOT_AT the ground is dark enough that the
+   feed's dimmed inks stop being readable on it, so the whole row comes up to full ink at once;
+   the size takes the extra weight because that is the thing being read. */
+.fl-row.hot .fl-what,
+.fl-row.hot .fl-price { color: var(--ink); }
+.fl-row.hot .fl-at,
+.fl-row.hot .fl-who,
+.fl-row.hot .fl-time { color: var(--ink-dim); opacity: 1; }
+.fl-row.hot .fl-venue { opacity: 0.8; }
+.fl-row.hot .fl-size { font-weight: 700; }
+.fl-row.hot { border-bottom-color: var(--line); }
+
+/* -------------------------------------------------------------------- the whale
+
+   A million dollars, forced out of one account in one print. It happens a handful of times a day,
+   and the owner's instruction was that it should not read as the row above it with more colour on
+   it - "some background gif, a whale swimming in the ocean, and then it is super high opacity,
+   bright, vibrant". So the row stops being a line of a feed and becomes an event: full ground,
+   white text on it, a hairline top and bottom, and something moving behind the words.
+
+   WHY THE BACKDROP IS DRAWN AND NOT A STOCK CLIP. Every clip that could go here is either
+   somebody else's licensed footage or generated art, and this product's rule is human brand assets
+   or nothing. What is drawn instead is what a clip of water would give you anyway - slow light
+   moving across a dark surface. If the owner picks a real clip it drops in without touching this
+   file:
+
+       :root { --fl-whale-media: url("/media/whale.webp"); }
+
+   and the drawn sweep stands down for it. Any still or animated format the browser will accept in
+   a background-image works, gif and webp included. */
+.fl-row.whale {
+  --fl-heat: 1;
+  border-top: 1px solid color-mix(in srgb, var(--sell-hi) 55%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--sell-hi) 55%, transparent);
 }
-/* AN EDGE, NOT A WASH. These were 90deg gradients fading out across the middle of the row, which
-   at three tiers and two sides put six different smears down the feed - a block of consecutive
-   liquidations read as one murky slab and the figures sat inside the murk. A flat tint at a quarter
-   of the strength, plus a hard two-pixel rule at the leading edge, says the same thing and leaves
-   the numbers on a clean ground. The rule is where the eye already is when scanning a column, and
-   being crisp it survives being small in a way a gradient does not. */
-.fl-row.t1 { background: color-mix(in srgb, var(--buy) 4%, transparent); }
-.fl-row.t1.down { background: color-mix(in srgb, var(--sell) 4%, transparent); }
-.fl-row.t2 { background: color-mix(in srgb, var(--buy) 7%, transparent); }
-.fl-row.t2.down { background: color-mix(in srgb, var(--sell) 8%, transparent); }
-.fl-row.t3 { background: color-mix(in srgb, var(--buy) 11%, transparent); }
-.fl-row.t3.down { background: color-mix(in srgb, var(--sell) 12%, transparent); }
-.fl-row.t1, .fl-row.t2, .fl-row.t3 { box-shadow: inset 2px 0 0 var(--buy-hi); }
-.fl-row.t1.down, .fl-row.t2.down, .fl-row.t3.down { box-shadow: inset 2px 0 0 var(--sell-hi); }
-/* Only the top tier earns a separator; below that the rule would be a third stripe competing with
-   the edge and the tint for the same statement. */
-.fl-row.t3 { border-bottom-color: var(--line); }
-.fl-row.t2 .fl-size, .fl-row.t3 .fl-size { color: var(--ink); }
-.fl-row.t3 .fl-coin, .fl-row.t3 .fl-size { font-weight: 700; }
+.fl-row.whale.up {
+  border-top-color: color-mix(in srgb, var(--buy-hi) 55%, transparent);
+  border-bottom-color: color-mix(in srgb, var(--buy-hi) 55%, transparent);
+}
+/* WHITE, not brightened dim. At full ground there is one legible ink and this is it - a whale row
+   is the only place in the feed where the text is lighter than its ground is dark. */
+.fl-row.whale .fl-coin,
+.fl-row.whale .fl-what,
+.fl-row.whale .fl-size,
+.fl-row.whale .fl-price,
+.fl-row.whale .fl-at,
+.fl-row.whale .fl-who,
+.fl-row.whale .fl-time { color: #fff; opacity: 1; }
+.fl-row.whale .fl-coin,
+.fl-row.whale .fl-size { font-weight: 700; }
+.fl-row.whale .fl-at { opacity: 0.7; }
+.fl-row.whale .fl-venue { opacity: 0.9; }
+
+.fl-media {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  /* The clip, when there is one. `none` is a valid background-image and paints nothing, so the
+     default costs a layer and no pixels. */
+  background-image: var(--fl-whale-media, none);
+  background-size: cover;
+  background-position: center;
+  /* TEXTURE, NOT GLARE - and this was set by looking at the render rather than by taste. The
+     first pass ran a 55%-white band at three-tenths opacity in screen blend, which put a bright
+     smear through the middle of the row and took the size and the price down with it. A backdrop
+     a reader has to look past has taken the row away from the number on it. */
+  opacity: 0.5;
+  /* Soft-light rather than screen: it lifts and drops the ground the sweep crosses instead of
+     adding white to it, so the row keeps its own colour and the movement is in the shading. */
+  mix-blend-mode: soft-light;
+}
+/* Two broad, soft bands crossing at rates that do not divide into each other, so there is no loop
+   to catch. Wide and heavily blurred on purpose: a narrow band is a highlight travelling over a
+   surface, which reads as a loading shimmer, and a wide one is the surface itself moving. */
+.fl-media::before,
+.fl-media::after {
+  content: '';
+  position: absolute;
+  top: -70%;
+  bottom: -70%;
+  width: 55%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .62) 45%, transparent);
+  filter: blur(16px);
+}
+.fl-media::before { animation: fl-swim 11s linear infinite; }
+.fl-media::after {
+  width: 30%;
+  opacity: .55;
+  /* A negative delay starts it mid-crossing, so a whale row that has only just arrived is already
+     in motion rather than beginning on an empty ground. */
+  animation: fl-swim 17s linear infinite -6s;
+}
+@keyframes fl-swim {
+  from { transform: translateX(-160%) skewX(-14deg); }
+  to { transform: translateX(400%) skewX(-14deg); }
+}
+/* The one moving thing in the application, so it is also the one thing that has to be able to
+   stop. Nothing is lost when it does - the row is still the brightest in the feed. */
+@media (prefers-reduced-motion: reduce) {
+  .fl-media::before, .fl-media::after { animation: none; }
+}
 
 /* Only present while the reader is away from the bottom. */
 .fl-jump {
@@ -1095,21 +1189,19 @@ body.view-page .bar { display: none; }
      a template holding a 0-width slot for the "at" it hides shifted every cell after it one track
      left: the price landed in the zero-width slot and only showed because nothing clipped it, the
      time took the flexible track meant for the price, and the last track sat empty. The narrow
-     layout names exactly the columns it actually has - seven now, with the wallet. */
+     layout names exactly the columns it actually has - seven, with the wallet. */
   .fl-row {
     /* The price needs room for its longest real value - 0.00439971 and 77,270.7399 both occur -
        so it gets a floor of 76px and the wallet gives way instead; an address is already elided,
        and losing two characters of it costs nothing a price cannot afford to lose. */
-    /* Seven columns here, not nine. At this width an eleven-character sub-cent price, three
-       markers and an address cannot all be true at once - they were overlapping, which is the one
-       outcome worse than dropping something. The MARKERS give way, because the leading accent bar
-       and the row tint already say the same thing and they cost no width; the price and the wallet
-       are information nothing else carries. */
+    /* Seven columns here, not eight. At this width the connective "at" is the one cell that can
+       go: it is grammar rather than information, and the price it separated is still hard against
+       the size it belongs to. Everything else in the sentence survives. */
     grid-template-columns: 14px 62px 44px 74px minmax(72px, 1fr) 76px 36px;
     gap: 5px;
     padding: 6px 10px;
   }
-  .fl-at, .fl-boom { display: none; }
+  .fl-at { display: none; }
   /* Overflow, not just shrink: min-width alone lets a grid item paint outside its own track. */
   .fl-price { overflow: hidden; text-overflow: ellipsis; }
   /* The verb goes, the side stays - see fl-what-abbr. */

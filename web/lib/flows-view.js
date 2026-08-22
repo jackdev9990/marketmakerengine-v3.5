@@ -8,14 +8,20 @@
  * backwards through the day - and the scroll sticks to the bottom while you are at the bottom, so
  * a feed you are watching never scrolls itself out from under you, and a feed you have scrolled
  * back into holds still while prints keep arriving behind your back. Days are separated the way a
- * chat separates them. A big print gets weight and a tint AND the reference's own markers.
+ * chat separates them.
  *
- * That last part was argued the other way here for a while - "a glyph in a column of figures is the
- * single thing that would make a professional tool read as a chat window" - and the owner settled
- * it by comparing the two feeds side by side and asking for them to be the same. He is right about
- * what the markers are for: scrolling a cascade, the eye finds them before it reads any number, and
- * the tint alone does not survive being looked past. The tint stays, on the same thresholds, so the
- * two say one thing rather than two - see tierOf.
+ * SIZE IS THE ONLY THING PAINTED, and it is painted continuously. There were emoji markers here -
+ * up to three per row, copied from Hyperdash - and the owner removed them after putting Coinglass's
+ * real-time feed beside ours: a pale wash for a small print, a saturated band for a big one, and
+ * nothing else. Three arguments, all of them right. Emoji are the loudest AI tell a trading tool
+ * can wear. They render as tofu boxes wherever colour-emoji coverage is missing, which reads as a
+ * broken font rather than as a marker. And a three-step staircase flattens a quantity that is
+ * genuinely smooth - $180K and $900K both came out "very large" and drew identically.
+ *
+ * The ramp is in flows-format.js, log-scaled so every doubling of size costs the same amount of
+ * ink. At the top of it a print is a WHALE, and a whale row is not merely the brightest row: it
+ * carries a backdrop behind its text, which is the one place in this feed where something moves.
+ * A million-dollar liquidation happens a handful of times a day and should stop the eye dead.
  *
  * SCROLLBACK IS REAL. Reaching the top pulls the next page out of the recorded archive
  * (/api/flows/history), so the history goes back as far as the recorder has been running rather
@@ -37,7 +43,7 @@
  */
 
 import { lucide } from './icons.js';
-import { money, priceText, boomFor, tierOf } from './flows-format.js';
+import { money, priceText, heatOf, weightOf, sizeWord } from './flows-format.js';
 
 /* Deep enough that a full day of majors fits without paging twice, bounded so a tab left open
    overnight does not grow without limit. Trimming only ever happens at the OLD end, and only
@@ -110,7 +116,17 @@ const labelsFor = (symbols) => {
    a joiner from the recorded buffer AND each room replays its own buffer to a new listener, so
    every row arrived twice. Deduping at the door is robust to both, to a reconnect replaying the
    overlap, and to a history page overlapping what is already on screen. */
-const keyOf = (p) => `${p.ts}|${p.symbol ?? p.coin}|${p.address ?? ''}|${p.price}|${p.side}|${p.size}`;
+/* WHAT MAKES TWO ROWS THE SAME PRINT.
+ *
+ * Deliberately NOT the price. A liquidation reaches this feed by two routes - the live stream and
+ * the recorded scrollback - and a float that has been through a rounding step on one path and not
+ * the other is a different string on each, so the same event arrived twice with 0.2142744 and
+ * 0.214274 and the reader saw a double feed. The source of that is fixed (see normaliseLegacyPrice
+ * in src/live/hlLiq.ts), and identity should not have depended on a value that can be re-derived
+ * anyway.
+ *
+ * What is left is enough on its own: one wallet, one coin, one side, one size, one millisecond. */
+const keyOf = (p) => `${p.ts}|${p.symbol ?? p.coin}|${p.address ?? ''}|${p.side}|${p.size}`;
 
 /** Hyperliquid rows name their coin directly; Bybit rows carry an exchange symbol. */
 const marketOf = (p) => p.coin ?? p.symbol ?? '';
@@ -379,13 +395,32 @@ export function renderFlows(host, handlers = {}) {
    * the colour rather than left to the dot alone.
    */
   const rowEl = (p) => {
-    const t = tierOf(p.usd);
     const isClose = p.kind === 'close';
     /* A close is coloured by its RESULT, not by its side. A liquidation's colour says which side
        was forced out; a voluntary exit's only interesting fact is whether it made money. */
     const won = isClose && (p.pnl ?? 0) >= 0;
     const tone = isClose ? (won ? 'up' : 'down') : (p.side === 'short' ? 'up' : 'down');
-    const row = el('div', `fl-row ${tone}${t ? ` t${t}` : ''}${isClose ? ' close' : ''}`);
+    /* A voluntary close is a decision, not an accident, so it never takes the size paint - see the
+       `close` rule in panel.css. Its heat is zero and it says so, rather than being tinted and
+       then untinted by a later rule. */
+    const heat = isClose ? 0 : heatOf(p.usd);
+    const wt = isClose ? 0 : weightOf(p.usd);
+    const row = el('div', `fl-row ${tone}${wt === 2 ? ' whale' : wt === 1 ? ' hot' : ''}${isClose ? ' close' : ''}`);
+    /* THE SIZE, HANDED TO CSS AS A NUMBER. The stylesheet mixes the tint from it, so there is one
+       ramp rather than a JavaScript colour string that has to be kept in step with a theme it
+       cannot see. Rounded to two places because a custom property that changes in the fourth
+       decimal invalidates style for no visible difference. */
+    row.style.setProperty('--fl-heat', heat.toFixed(2));
+    if (!isClose) row.title = `${money(p.usd)} - ${sizeWord(p.usd)}`;
+    /* THE WHALE'S BACKDROP. Its own element rather than a pseudo, because it holds a background
+       IMAGE the owner can swap for a clip of his choosing (--fl-whale-media) and a pseudo cannot
+       be given one per side. It is inert to the pointer and carries no text, so a screen reader
+       walks straight past it to the sentence. */
+    if (wt === 2) {
+      const media = el('div', 'fl-media');
+      media.setAttribute('aria-hidden', 'true');
+      row.appendChild(media);
+    }
     /* THE VENUE'S OWN MARK, downloaded rather than drawn.
      *
      * A coloured dot said which SIDE was taken out, which the words beside it already say. What a
@@ -421,16 +456,6 @@ export function renderFlows(host, handlers = {}) {
     row.appendChild(el('span', 'fl-size', money(p.usd)));
     row.appendChild(el('span', 'fl-at', 'at'));
     row.appendChild(el('span', 'fl-price', `$${priceText(p.price)}`));
-    /* THE SIZE MARKER, after the price, where the reference puts it. Scrolling a cascade, the eye
-       finds these before it reads any number - which is the whole function: the rows that matter
-       are findable without reading the column. Only on liquidations; a voluntary close is not the
-       event this marks. */
-    /* ALWAYS appended, empty when there is nothing to mark. A grid column that only some rows fill
-       is a column every other row shifts past - the same defect that once moved every cell in this
-       feed one track left when a cell was hidden. */
-    const boomEl = el('span', 'fl-boom', isClose ? '' : boomFor(p.usd));
-    if (boomEl.textContent) boomEl.title = `${money(p.usd)} - ${['', 'large', 'very large', 'huge'][tierOf(p.usd)]}`;
-    row.appendChild(boomEl);
     /* THE WALLET. Bybit publishes that a long was closed and never whose; Hyperliquid publishes
        the account, which is the whole reason this feed moved venue. A row you can click through
        to a position is a different object from a row you can only read. */

@@ -14,17 +14,25 @@
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
-const { money, priceText, boomFor } = await import(pathToFileURL('web/lib/flows-format.js').href);
+const { money, priceText, heatOf, weightOf, HEAT_FLOOR, WHALE } = await import(pathToFileURL('web/lib/flows-format.js').href);
 
 const lines = readFileSync('tools/fixtures/hyperdash-flows.txt', 'utf8')
   .split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 
-/* Their grammar, as a shape: side dot, #COIN, what happened, size, price, optional markers. */
+/* Their grammar, as a shape: side dot, #COIN, what happened, size, price, optional markers.
+   The markers are still PARSED - the fixture is their verbatim output and it has them in it - but
+   they are no longer reproduced. Ours were removed in favour of a continuous size ramp; what is
+   still checked against this fixture is the part that was always the point, which is that a size
+   and a price print character for character the way the channel prints them. */
 const RE = /^(\u{1F7E2}|\u{1F534}) #(\S+) Liquidated (Short|Long): \$([\d.]+)([KMB]) at \$([\d,.]+)(?: (\u{1F4A5}+))?$/u;
 const MULT = { K: 1e3, M: 1e6, B: 1e9 };
 
 let bad = 0;
 const fail = (msg) => { console.error(`  ${msg}`); bad++; };
+/* The lowest heat seen at each of the reference's marker counts, so the two scales can be checked
+   for agreeing about ORDER even though ours is continuous and theirs is not. */
+const byMarks = {};
+const marked = [];
 
 for (const line of lines) {
   const m = RE.exec(line);
@@ -42,10 +50,11 @@ for (const line of lines) {
   const ourPrice = priceText(price);
   if (ourPrice !== px) fail(`${coin} price: we print ${ourPrice}, they print ${px}`);
 
-  const ourBoom = boomFor(usd);
-  if (ourBoom !== (boom || '')) {
-    fail(`${coin} at ${ourSize}: we mark "${ourBoom}", they mark "${boom || ''}"`);
-  }
+  /* Their marker count is a coarse reading of the same quantity our ramp carries, so it still
+     has something to say: a row they marked must come out hotter than a row they did not. */
+  const marks = (boom || '').length ? [...boom].length : 0;
+  byMarks[marks] = Math.min(byMarks[marks] ?? Infinity, heatOf(usd));
+  if (marks > 0) marked.push([coin, usd, marks]);
 
   /* The dot encodes the SIDE, and it has to agree with the words beside it or the fixture itself is
      misread - a short liquidation is a forced BUY, which is the green one. */
@@ -53,16 +62,47 @@ for (const line of lines) {
   if (dot !== expectDot) fail(`${coin}: ${side} carries ${dot}, expected ${expectDot}`);
 }
 
-/* The marker rule, stated as a boundary rather than only as the samples that happened to occur.
-   These are the edges the fixture pins down; a change that moves them is a change of behaviour. */
-const EDGES = [
-  [99_999, ''], [100_000, '\u{1F4A5}'], [129_980, '\u{1F4A5}'],
-  [249_690, '\u{1F4A5}\u{1F4A5}'], [268_140, '\u{1F4A5}\u{1F4A5}\u{1F4A5}'],
-  [9_999_999, '\u{1F4A5}\u{1F4A5}\u{1F4A5}'],
+/* THE RAMP, pinned where it matters. It is the only thing painting a row now, so the shape of it
+   is behaviour: monotonic, flat below the floor, full at a million, and never outside 0..1.
+   These are the edges a change would have to be deliberate about. */
+const RAMP = [
+  [0, 0], [1_000, 0], [HEAT_FLOOR, 0],
+  [WHALE, 1], [9_999_999, 1], [Infinity, 1],
 ];
-for (const [usd, want] of EDGES) {
-  const got = boomFor(usd);
-  if (got !== want) fail(`marker at $${usd}: got "${got}", want "${want}"`);
+for (const [usd, want] of RAMP) {
+  const got = heatOf(usd);
+  if (got !== want) fail(`heat at $${usd}: got ${got}, want ${want}`);
+}
+if (heatOf(NaN) !== 0) fail(`heat of NaN = ${heatOf(NaN)}`);
+
+let prev = -1;
+for (let usd = HEAT_FLOOR; usd <= WHALE; usd *= 1.2) {
+  const h = heatOf(usd);
+  if (!(h >= prev)) fail(`heat is not monotonic: $${Math.round(usd)} fell from ${prev} to ${h}`);
+  if (h < 0 || h > 1) fail(`heat out of range at $${Math.round(usd)}: ${h}`);
+  prev = h;
+}
+
+/* LOG, NOT LINEAR - checked rather than asserted in a comment. Every doubling of notional must
+   move the ramp by the same amount, which is the whole reason the small end of the feed is
+   readable at all. */
+const perDouble = [];
+for (let usd = HEAT_FLOOR * 2; usd <= WHALE; usd *= 2) perDouble.push(heatOf(usd) - heatOf(usd / 2));
+const spread = Math.max(...perDouble) - Math.min(...perDouble);
+if (spread > 1e-9) fail(`the ramp is not log-scaled: doublings differ by ${spread}`);
+
+/* The two discrete steps are exactly where they claim to be. */
+if (weightOf(WHALE) !== 2) fail('a million dollars is not a whale');
+if (weightOf(WHALE - 1) === 2) fail('just under a million is a whale');
+if (weightOf(HEAT_FLOOR) !== 0) fail('the floor is not ordinary');
+
+/* And ours agrees with theirs about order: everything they marked is hotter than everything they
+   did not, which is the one claim both scales can make. */
+const counts = Object.keys(byMarks).map(Number).sort((a, b) => a - b);
+for (let i = 1; i < counts.length; i++) {
+  if (!(byMarks[counts[i]] > byMarks[counts[i - 1]])) {
+    fail(`rows they marked ${counts[i]}x are not hotter than rows they marked ${counts[i - 1]}x`);
+  }
 }
 
 /* Sizes below a thousand keep whole dollars, and a bad number must never print as text. */
@@ -72,5 +112,6 @@ if (priceText(NaN) !== '--') fail(`priceText(NaN) = ${priceText(NaN)}`);
 
 console.log(bad
   ? `feed grammar: ${bad} difference(s) from the reference`
-  : `feed grammar: ${lines.length} reference rows reproduced exactly, markers pinned at 6 edges`);
+  : `feed grammar: ${lines.length} reference rows reproduced exactly; size ramp log-scaled, `
+    + `pinned at 6 edges, and ordered the same way as their ${marked.length} marked rows`);
 process.exitCode = bad ? 1 : 0;

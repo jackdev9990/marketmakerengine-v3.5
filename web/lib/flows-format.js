@@ -34,29 +34,69 @@ export const priceText = (p) => {
 };
 
 /**
- * The reference's size markers.
+ * HOW BIG THIS IS, on one continuous scale.
  *
- * Hyperdash appends 💥 to a liquidation that is large in absolute dollars, up to three. Fitted to
- * its own published output rather than guessed: across a sample of twenty, every row under $100K
- * carried none, $129.98K carried one, $249.69K carried two, and $268.14K carried three. That is a
- * $100K floor and then the nearest hundred thousand, capped at three - the one rule that reproduces
- * all twenty, and notably NOT a simple floor(), which puts $268.14K at two.
+ * This used to be three tiers and up to three emoji per row, fitted to Hyperdash's own published
+ * output. The owner replaced it after looking at Coinglass's real-time feed beside ours, and he
+ * was right: emoji are the loudest AI tell a trading tool can wear, they render as tofu boxes on
+ * a machine without colour-emoji coverage, and three tiers is a staircase where the underlying
+ * quantity is smooth. A cascade of $180K prints and a cascade of $900K prints both came out
+ * "very large" and looked identical.
  *
- * It is deliberately about absolute size rather than about the coin: the marker exists to make a
- * cascade visible while scrolling, and half a million dollars is worth noticing whichever ticker it
- * happened on.
+ * So size is now ONE number the row is painted with, and nothing else. Small prints are barely
+ * tinted, large ones are saturated, and there is no step in between for the eye to mistake for a
+ * category boundary.
+ *
+ * LOG, NOT LINEAR, and this is the whole reason it reads: notional in this feed spans four orders
+ * of magnitude. Linear against a million puts every print under $100K in the bottom tenth of the
+ * ramp - which is most of the feed, rendered as one indistinguishable wash. A log ramp gives each
+ * DOUBLING the same amount of ink, so $50K, $100K and $200K are three visibly different rows,
+ * which is how a trader actually reads size.
  */
-export const TIER_1 = 100_000;
-export const TIER_2 = 150_000;
-export const TIER_3 = 250_000;
+
+/* The bottom of the ramp. Below this a print is drawn flat - the feed's own minimum filter can go
+   lower than this and should still show those rows, just without claiming they are notable. */
+export const HEAT_FLOOR = 10_000;
+
+/* THE TOP, and it is a round number on purpose. A million dollars is the figure people say out
+   loud, it is the filter step Coinglass tops out at, and it is where this feed's own whale
+   treatment begins - so the ramp reaching full strength and the row becoming a whale are the same
+   event rather than two nearby ones. */
+export const WHALE = 1_000_000;
+
+const SPAN = Math.log(WHALE / HEAT_FLOOR);
 
 /**
- * How big this is, 0-3.
- *
- * The row's TINT and its MARKERS are the same scale rather than two scales that happen to agree - a
- * row shaded as large while marked as ordinary would be the tool arguing with itself. The
- * thresholds fitted to the reference channel's own output land exactly on the tiers these rows were
- * already tinted by, which is the reason one function can serve both.
+ * 0 to 1: how hard to paint this row.
+ * @param {number} usd notional
  */
-export const tierOf = (usd) => (usd >= TIER_3 ? 3 : usd >= TIER_2 ? 2 : usd >= TIER_1 ? 1 : 0);
-export const boomFor = (usd) => (Number.isFinite(usd) ? '💥'.repeat(tierOf(usd)) : '');
+export const heatOf = (usd) => {
+  /* NOT `!Number.isFinite`, which was the first spelling and is wrong in the one direction that
+     matters. Infinity is not finite, so an unbounded notional fell through to 0 and the largest
+     value the type can hold was painted as the smallest thing in the feed. A number this function
+     cannot read is unknown and gets nothing; a number too big to represent is still too big, and
+     the clamp below is the right answer to it. */
+  if (typeof usd !== 'number' || Number.isNaN(usd)) return 0;
+  if (usd >= WHALE) return 1;
+  if (usd <= HEAT_FLOOR) return 0;
+  return Math.log(usd / HEAT_FLOOR) / SPAN;
+};
+
+/**
+ * The two DISCRETE steps, for the things a continuous ramp cannot carry.
+ *
+ * Type weight and ink colour cannot be interpolated - a font is 600 or it is 700, and text either
+ * has enough contrast against its ground or it does not. So there are exactly two switches, and
+ * they are placed where the ramp has already made the ground dark enough to need them:
+ *
+ *   1  HOT    the tint is strong enough that dimmed ink stops being readable on it
+ *   2  WHALE  full saturation, and the row earns the backdrop
+ *
+ * 0.55 of the ramp is $135K. Below that the row is a tint on the page's own ground and the feed's
+ * normal ink is correct on it.
+ */
+export const HOT_AT = 0.55;
+export const weightOf = (usd) => (heatOf(usd) >= 1 ? 2 : heatOf(usd) >= HOT_AT ? 1 : 0);
+
+/** What the row's tooltip says about its size, in words. */
+export const sizeWord = (usd) => ['ordinary', 'large', 'whale'][weightOf(usd)];
