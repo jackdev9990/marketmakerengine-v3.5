@@ -359,7 +359,9 @@ export function showContextMenu(at, api) {
           f.value = !f.value;
           saveSettings(S);
           api.apply();
-        } else if (it.dialog) {
+        } else if (it.dialog !== undefined) {
+          /* '' is a real destination - the settings browser's FRONT page. A truthiness check
+             here made "Chart Settings..." a row that closed the menu and did nothing. */
           api.openSettings(it.dialog);
         } else {
           api.action(it.action);
