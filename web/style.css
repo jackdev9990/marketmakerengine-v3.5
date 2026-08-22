@@ -1749,3 +1749,7 @@ body.panel { position: relative; }
 .toolfly-search:focus { border-color: var(--ink-faint); }
 .toolfly-list { overflow-y: auto; min-height: 0; }
 .toolfly-none { padding: 10px 12px; color: var(--ink-faint); font: var(--t-md) var(--ui); }
+
+/* dash-preview rows: the sample IS the label, sized to sit like text in the row */
+.ctx-dash { display: block; margin: 4px 2px; color: var(--ink); }
+.fld-pick-val .ctx-dash { margin: 0; }

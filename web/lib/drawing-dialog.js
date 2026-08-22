@@ -35,6 +35,7 @@ const DASHED_FAMILY = new Set(['hline', 'hray', 'trend', 'arrow', 'ray', 'extlin
 /* The full vocabulary, shared with the VWAP settings - the stored value IS the name. The two
    lowercase entries are what older drawings carry; they read back as their capitalised kin. */
 const DASH_OPTS = ['Solid', 'Dashed', 'Dotted', 'ShortDash2', 'Long dash', 'Dash dot', 'Fine dot', 'Wide gap'];
+const dashOptRows = () => DASH_OPTS.map((n) => ({ id: n, label: n, dashPreview: Tools.DASH_PATTERNS[n] }));
 const dashShown = (v) => (!v || v === 'solid' ? 'Solid' : v === 'dashed' ? 'Dashed' : v === 'dotted' ? 'Dotted' : v);
 
 const el = (tag, cls, text) => {
@@ -232,7 +233,7 @@ function openAvwapDialog(id, onChange) {
     page.appendChild(row('VWAP', swatches));
     page.appendChild(row('Width', stepper(cur.width, 1, 6, (v) => apply({ width: v }))));
     page.appendChild(row('Line style', makePick(
-      DASH_OPTS.map((n) => ({ id: n, label: n })),
+      dashOptRows(),
       dashShown(cur.dash),
       (v) => apply({ dash: v === 'Solid' ? null : v }),
     )));
@@ -371,7 +372,7 @@ export function openDrawingDialog(id, onChange = () => {}) {
     page.appendChild(row('Width', stepper(cur.width, 1, 6, (v) => apply({ width: v }))));
     if (DASHED_FAMILY.has(props.type)) {
       page.appendChild(row('Line style', makePick(
-        DASH_OPTS.map((n) => ({ id: n, label: n })),
+        dashOptRows(),
         dashShown(cur.dash),
         (v) => apply({ dash: v === 'Solid' ? null : v }),
       )));

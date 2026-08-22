@@ -189,10 +189,19 @@ export function showMenuAt(at, entries, onPick) {
     if (it.head) { m.appendChild(el('div', 'ctx-head', it.head)); continue; }
     const row = el('div', 'ctx-item' + (it.tone ? ' ' + it.tone : '')
       + (it.disabled ? ' ctx-off' : '') + (it.sub ? ' has-sub' : ''));
+    /* dashPreview: the row IS the stroke, the reference's own dash dropdown - a drawn sample
+       instead of a word. The pattern array is the dash itself; [] draws solid. */
+    const body = it.dashPreview
+      ? `<svg class="ctx-dash" width="86" height="10" viewBox="0 0 86 10" aria-label="${it.label}">`
+        + `<line x1="2" y1="5" x2="84" y2="5" stroke="currentColor" stroke-width="1.6"`
+        + (it.dashPreview.length ? ` stroke-dasharray="${it.dashPreview.join(' ')}"` : '')
+        + ' stroke-linecap="round"/></svg>'
+      : '<span class="ctx-label">' + it.label + '</span>';
     row.innerHTML =
       '<span class="tick">' + (it.checked ? lucideHTML('check', 11) : '') + '</span>' +
-      '<span class="ctx-label">' + it.label + '</span>'
+      body
       + (it.sub ? '<span class="ctx-arrow">' + lucideHTML('chevronRight', 12) + '</span>' : '');
+    if (it.dashPreview) row.title = it.label;
     /* A row that cannot act says why on hover rather than pretending to work. The reference lists
      * OI-based cluster types; this build has no open-interest series at cluster granularity, so
      * the entry is shown and explained rather than silently missing. */
@@ -257,7 +266,22 @@ export function makePick(options, value, onPick, cls) {
   const b = el('button', 'fld-pick' + (cls ? ' ' + cls : ''));
   b.type = 'button';
   let cur = norm.find((o) => o.id === value);
-  const val = el('span', 'fld-pick-val', cur ? cur.label : String(value));
+  const facing = (o) => {
+    if (o && o.dashPreview) {
+      return `<svg class="ctx-dash" width="64" height="10" viewBox="0 0 64 10">`
+        + `<line x1="2" y1="5" x2="62" y2="5" stroke="currentColor" stroke-width="1.6"`
+        + (o.dashPreview.length ? ` stroke-dasharray="${o.dashPreview.join(' ')}"` : '')
+        + ' stroke-linecap="round"/></svg>';
+    }
+    return null;
+  };
+  const val = el('span', 'fld-pick-val');
+  const paintFace = () => {
+    const f = facing(cur);
+    if (f) { val.innerHTML = f; val.title = cur.label; }
+    else val.textContent = cur ? cur.label : String(value);
+  };
+  paintFace();
   b.appendChild(val);
   b.appendChild(caretSvg());
   b.setAttribute('aria-haspopup', 'menu');
@@ -265,10 +289,11 @@ export function makePick(options, value, onPick, cls) {
     const r = b.getBoundingClientRect();
     showMenuAt(
       { x: r.left, y: r.bottom + 3, minW: r.width },
-      norm.map((o) => ({ label: o.label, action: o.id, checked: cur && o.id === cur.id })),
+      norm.map((o) => ({ label: o.label, action: o.id, checked: cur && o.id === cur.id,
+        dashPreview: o.dashPreview })),
       (id) => {
         cur = norm.find((o) => o.id === id);
-        val.textContent = cur ? cur.label : String(id);
+        paintFace();
         onPick(id);
       },
     );
