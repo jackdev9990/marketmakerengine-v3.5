@@ -88,7 +88,15 @@ export function mmdd(zone, ms) {
 }
 
 /** MM-DD HH:MM - what a crosshair or an object list needs to identify a moment. */
-export function stamp(zone, ms) {
+export function stamp(zone, ms, style = 'iso') {
+  if (style === 'tv') {
+    /* The reference's own crosshair stamp: "Sat, Aug 22, 11:48" - weekday first, because the
+       question at the axis is usually "which session was that". */
+    const p = parts(zone, ms, {
+      weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
+    });
+    return `${p.weekday}, ${p.month} ${p.day}, ${p.hour}:${p.minute}`;
+  }
   const p = parts(zone, ms, {
     month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
   });

@@ -749,6 +749,8 @@ export function defaults() {
         gapMarks: bool('Mark data gaps on the time axis', false),
         showMemoryUsage: bool('Show memory usage', false),
         priceAxisFontSize: num('Price axis font size', 10, 8, 18, 1),
+        dateFormat: pick('Crosshair date format', 'TradingView', ['TradingView', 'ISO'],
+          'TradingView reads "Sat, Aug 22, 11:48"; ISO reads "08-22 11:48".'),
         timeAxisFontSize: num('Time axis font size', 10, 8, 18, 1),
         priceAxisWidth: num('Price axis width', 74, 40, 160, 2),
         showMouseCoordinate: bool('Show mouse coordinate', true),

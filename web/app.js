@@ -3482,7 +3482,7 @@ function draw() {
          * a black box with dark text in it, which is unreadable rather than merely inconsistent.
          * It also fixed its own font at 10px monospace while the price tag honours the axis font
          * size, so raising that grew one tag and not the other. */
-        const label = TF.stamp(tz(), hb.timeStart);
+        const label = TF.stamp(tz(), hb.timeStart, cfg('grid.dateFormat') === 'ISO' ? 'iso' : 'tv');
         const size = cfg('grid.priceAxisFontSize') || 10;
         ctx.font = `${size}px ${fontStack(cfg('chart.font'))}`;
         const tw = ctx.measureText(label).width + 12;
