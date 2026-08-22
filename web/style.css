@@ -478,6 +478,9 @@ input[type="number"] {
 .toolfly-sep { height: 1px; margin: 4px 6px; background: var(--line); }
 .toolfly-tick { display: inline-flex; width: 15px; justify-content: center; color: var(--accent, var(--ink)); }
 .toolfly-row.danger:hover { color: var(--sell-hi); }
+.toolfly-row.off { color: var(--ink-faint); cursor: default; }
+.toolfly-row.off:hover { background: transparent; color: var(--ink-faint); }
+.toolfly-why { margin-left: auto; color: var(--ink-faint); font-size: 10px; }
 .toolfly-star { display: inline-flex; color: var(--ink-faint); opacity: 0; }
 .toolfly-row:hover .toolfly-star, .toolfly-star.on { opacity: 1; }
 .toolfly-star.on { color: #d0a05a; }
@@ -1422,21 +1425,21 @@ input.txt:focus { border-color: var(--line-2); outline: none; }
 /* The tab strip sits at the FOOT of the panel.
  *
  * At the top it was the second of four bands stacked above the plot, and it is the one with the
- * least claim to the space: a tab is where you were, not what you are doing. Every charting tool
- * people already know puts its tabs along the bottom edge, next to the status bar, and reading
- * them there costs nothing because the eye is already at the axis.
+ * ...at the TOP now, at the owner's word, matching the reference he sits in front of all day:
+ * "put our tabs at the top so we can do the same as Exo." The strip leads, the toolbar follows,
+ * the chart gets everything below.
  *
- * `order` rather than moving the markup: the strip has to stay ahead of the toolbar in the
- * document so that tab order and screen readers still meet the panel's own identity first. */
-.tabstrip { display: flex; align-items: stretch; min-width: 0; order: 4; }
+ * `order` rather than moving the markup: the strip is already first in the document, so tab
+ * order and screen readers meet the panel's identity first either way. */
+.tabstrip { display: flex; align-items: stretch; min-width: 0; order: 0; }
 .tabstrip .tabs { flex: 1 1 auto; min-width: 0; }
 .tabstrip[hidden] { display: none; }
 body.panel > .bar { order: 1; }
 body.panel > .stage { order: 2; }
 body.panel > #replayBar { order: 3; }
 body.panel > .mobilebar { order: 5; }
-/* A strip at the bottom is bounded by the thing ABOVE it. */
-body.panel .tabs { border-bottom: 0; border-top: 1px solid var(--line); }
+/* A strip at the top is bounded by the thing BELOW it. */
+body.panel .tabs { border-top: 0; border-bottom: 1px solid var(--line); }
 
 /* The hide-tabs chevron and its reveal handle are gone: they sat beside the viewport controls,
    and one mis-click vanished the whole set. The strip is permanent chrome now. */

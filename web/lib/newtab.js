@@ -84,44 +84,31 @@ function clearSteps() {
 function step1(handlers) {
   clearSteps();
   if (handlers.onView) handlers.onView(null);
-  /* Four TILES, centred on the empty stage.
-
-     The first pass stacked four skinny text buttons in the top-left corner, which read as a
-     debug menu on a blank page. A fresh tab is a decision not yet made, and the decision
-     deserves the middle of the room: each choice is a rounded tile carrying its icon, its name,
-     and one quiet line of what it is - the same tile grammar as the phone hub, because a grid of
-     large choices is the same problem there and here.
-
-     The two that are not built stay on the page, dimmed, saying so. A menu that hides them
-     pretends the product is smaller than the reference's; a tile that fakes them pretends it is
-     bigger. */
+  /* The reference's own new-tab grammar, at the owner's word: a compact menu in the corner -
+     "not a box" - where each row is a view. The centred tile grid read as a landing page;
+     this reads as a chart waiting to be told what it is. */
+  const menu = el('div', 'newtab-menu');
   const views = [
-    { label: 'Chart', icon: 'candles', what: 'Footprint, candles, TPO', live: true, go: () => step2(handlers) },
-    { label: 'Liq Map', icon: 'vwap', what: 'Hyperliquid liquidation heatmap', live: true,
-      go: () => stepLiqmap(handlers) },
-    { label: 'Flows', icon: 'zap', what: 'Live liquidations, every market', live: true,
-      go: () => stepFlows(handlers) },
-    { label: 'Web', icon: 'globe', what: 'The desk directory', live: true, go: () => stepWeb(handlers) },
-    { label: 'TPO Flow', icon: 'tpoCol', what: 'Not built yet', live: false },
-    { label: 'DOM', icon: 'dom', what: 'Needs the order-book panel', live: false },
+    { label: 'Chart', icon: 'candles', live: true, go: () => step2(handlers) },
+    { label: 'Liq Map', icon: 'vwap', live: true, go: () => stepLiqmap(handlers) },
+    { label: 'Flows', icon: 'zap', live: true, go: () => stepFlows(handlers) },
+    { label: 'Web', icon: 'globe', live: true, go: () => stepWeb(handlers) },
+    { label: 'TPO Flow', icon: 'tpoCol', live: false, why: 'not built yet' },
+    { label: 'DOM', icon: 'dom', live: false, why: 'needs the order-book panel' },
   ];
-  const wrap = el('div', 'newtab-tiles');
   for (const v of views) {
-    const b = el('button', 'newtab-view' + (v.live ? '' : ' off'));
-    b.type = 'button';
-    b.appendChild(lucide(v.icon, 20));
-    b.appendChild(el('span', 'newtab-name', v.label));
-    b.appendChild(el('span', 'newtab-why', v.what));
-    if (v.live) b.addEventListener('click', v.go);
-    else { b.disabled = true; } // the tile's own 'what' line already says why
-    wrap.appendChild(b);
+    const row = el('button', 'newtab-mrow' + (v.live ? '' : ' off'));
+    row.type = 'button';
+    row.appendChild(lucide(v.icon, 16));
+    row.appendChild(el('span', 'newtab-mlabel', v.label));
+    if (!v.live) row.appendChild(el('span', 'newtab-mwhy', v.why));
+    if (v.live) row.addEventListener('click', v.go);
+    else row.disabled = true;
+    menu.appendChild(row);
   }
-  host.appendChild(wrap);
+  host.appendChild(menu);
 }
 
-/* The liquidation feed. It replaces the page for the same reason the Web directory does - there
-   is no instrument to choose, the feed IS every instrument - and because a panel that IS the feed
-   is what makes the split-screen layout work: chart on one side, forced exits on the other. */
 function stepFlows(handlers) {
   clearSteps();
   if (handlers.onView) handlers.onView('Flows');
@@ -152,23 +139,16 @@ function stepWeb(handlers) {
 
 function step2(handlers) {
   clearSteps();
-  /* The picker opens itself; this page is what shows behind it and after a cancel. One centred
-     tile to reopen it, one quiet line saying where you are, one way back. */
-  const wrap = el('div', 'newtab-tiles');
-  const pick = el('button', 'newtab-view');
-  pick.type = 'button';
-  pick.appendChild(lucide('search', 20));
-  pick.appendChild(el('span', 'newtab-name', 'Instrument'));
-  pick.appendChild(el('span', 'newtab-why', 'Choose what to chart'));
-  pick.addEventListener('click', () => handlers.onInstrument());
-  wrap.appendChild(pick);
-  host.appendChild(wrap);
+  /* Slim, like the reference: a quiet prompt and a way back - no boxed tile standing in an
+     empty room. The picker opens itself; CANCELLING it returns to the menu instead of
+     stranding this page ("only a single box and Back underneath - I don't want that flow"). */
+  const hint = el('div', 'newtab-hint', 'Please select an instrument…');
+  host.appendChild(hint);
   const back = el('button', 'newtab-back');
   back.type = 'button';
   back.appendChild(lucide('chevronLeft', 14));
   back.appendChild(el('span', null, 'Back'));
   back.addEventListener('click', () => step1(handlers));
   host.appendChild(back);
-  // the picker is the point of this page; open it without demanding a second click
-  handlers.onInstrument();
+  handlers.onInstrument({ onCancel: () => { if (newTabVisible()) step1(handlers); } });
 }

@@ -167,6 +167,13 @@ export function openIndicatorsMenu(api) {
             return;
           }
           api.toggle(ind.path);
+          /* The search empties after each add - "I typed OI, clicked it, now I want CVD" -
+             so the next indicator starts from a clean box instead of a backspace ritual. */
+          if (query) {
+            query = '';
+            search.value = '';
+            search.focus();
+          }
           renderList(); // repaint in place so several can be toggled without reopening
         });
         list.appendChild(row);

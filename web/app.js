@@ -3142,7 +3142,7 @@ function draw() {
 
   /* labelFont travels with the per-frame geometry every pane renderer already receives, which is
      how the "Indicator label font size" setting reaches the only place that draws that label. */
-  const pg = { plotW: barsW, barX, barW: bw, labelFont: cfg('chart.indicatorLabelFontSize'), fullW: W };
+  const pg = { plotW: barsW, barX, barW: bw, labelFont: cfg('chart.indicatorLabelFontSize'), fullW: W, axisX: plotW };
   /* The chip's right edge, per pane, measured with the chip's own font - so paneFrame can start
      its title where the chip actually ends instead of where the gear alone ends. 21px cleared
      the gear and not the label, which is how "OI" printed over "Open Interest". */
@@ -5816,9 +5816,10 @@ function openNewTabPage() {
       paintTabs();
     },
     onClose: () => { hideNewTab(); chromeApi.action('closeTab'); },
-    onInstrument: async () => {
+    onInstrument: async (hooks) => {
       if (!S.pairs.length) await loadCatalogue();
       openInstrumentPicker(S.pairs, null, {
+        onCancel: hooks && hooks.onCancel,
         onPick(row) {
           const t = activeTab();
           delete t.fresh;

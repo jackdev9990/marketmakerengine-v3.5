@@ -191,7 +191,7 @@ body.panel .statusbar { display: none; }
 /* Both edges are set from the stage in JS; these are the fallbacks for the first frame. */
 .newtab {
   position: fixed;
-  inset: var(--newtab-top, 96px) 0 0 0;
+  inset: var(--newtab-top, 123px) 0 0 0; /* tab strip + toolbar now both sit above the stage */
   z-index: 30;
   background: var(--bg);
   display: flex;
@@ -270,6 +270,43 @@ body.panel .statusbar { display: none; }
 .newtab-view.off:hover svg { color: var(--ink-faint); }
 .newtab-view.off:active { transform: none; box-shadow: none; }
 .newtab-why { font-size: var(--t-xs); color: var(--ink-faint); font-weight: 400; }
+/* The corner menu - the reference's own new-tab: quiet rows top-left, each a view. */
+.newtab-menu {
+  position: absolute;
+  top: 18px;
+  left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 200px;
+}
+.newtab-mrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  font: 600 var(--t-md) var(--ui);
+  text-align: left;
+  cursor: pointer;
+}
+.newtab-mrow:hover { background: var(--sel); }
+.newtab-mrow.off { color: var(--ink-faint); cursor: default; }
+.newtab-mrow.off:hover { background: transparent; }
+.newtab-mlabel { flex: 0 0 auto; }
+.newtab-mwhy { margin-left: 8px; color: var(--ink-faint); font: var(--t-xs) var(--ui); }
+.newtab-hint {
+  position: absolute;
+  top: 22px;
+  left: 20px;
+  color: var(--ink-dim);
+  font: var(--t-md) var(--ui);
+}
+.newtab-hint + .newtab-back { position: absolute; top: 52px; left: 12px; }
+
 .newtab-back {
   display: inline-flex;
   align-items: center;

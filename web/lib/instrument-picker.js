@@ -91,6 +91,7 @@ function toggleFav(key) {
  * @param {object} handlers { onPick, onFetch }
  */
 export function openInstrumentPicker(pairs, current, handlers) {
+  let picked = false;
   let venueId = (current && current.venue) || 'bybit';
   let cls = 'Crypto';
   let query = '';
@@ -244,7 +245,7 @@ export function openInstrumentPicker(pairs, current, handlers) {
           row.addEventListener('click', () => {
             if (r.v.local || r.v.onDemand) {
               closeWindow(WIN_ID);
-              handlers.onPick({ venue: r.v.venueId, symbol: r.v.symbol, market: r.v.market });
+              picked = true; handlers.onPick({ venue: r.v.venueId, symbol: r.v.symbol, market: r.v.market });
             } else if (r.v.hasArchive) {
               handlers.onFetch(r.v, r.pair, row);
             }
@@ -257,7 +258,17 @@ export function openInstrumentPicker(pairs, current, handlers) {
 
     repaintList();
     root.append(wrap, vrow, main);
-    openWindow({ id: WIN_ID, title: 'Select Instrument', body: root, w: 880, h: 520 });
+    openWindow({
+      id: WIN_ID,
+      title: 'Select Instrument',
+      body: root,
+      w: 880,
+      h: 520,
+      /* A close without a pick is a CANCEL, and the caller may want to unwind a page that
+         only existed to host this window. Repaints reopen under the same id and must not
+         fire it - hence the picked flag over in onPick's path. */
+      onClose: () => { if (!picked && handlers.onCancel) handlers.onCancel(); },
+    });
     search.focus();
   };
 

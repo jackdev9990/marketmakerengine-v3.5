@@ -587,15 +587,18 @@ function openRailFly(btn, build) {
     for (const row of build()) {
       if (row.head) { fly.appendChild(el('div', 'toolfly-head', row.head)); continue; }
       if (row.sep) { fly.appendChild(el('div', 'toolfly-sep')); continue; }
-      const r = el('button', 'toolfly-row' + (row.danger ? ' danger' : ''));
+      const r = el('button', 'toolfly-row' + (row.danger ? ' danger' : '') + (row.off ? ' off' : ''));
       const name = el('span', 'toolfly-name', row.label);
       r.appendChild(name);
-      if (row.checked !== undefined) {
+      if (row.off) {
+        r.disabled = true;
+        if (row.why) r.appendChild(el('span', 'toolfly-why', row.why));
+      } else if (row.checked !== undefined) {
         const tick = el('span', 'toolfly-tick');
         if (row.checked) tick.appendChild(lucide('check', 13));
         r.appendChild(tick);
       }
-      r.addEventListener('click', () => {
+      if (!row.off) r.addEventListener('click', () => {
         row.act();
         if (row.keep) paint();
         else closeToolFlyout();
@@ -810,20 +813,33 @@ export function renderRail(host, api) {
   if (api.magnet) {
     const mag = el('button', 'tool' + (api.magnet() ? ' on' : ''));
     mag.appendChild(icon('magnet'));
-    mag.addEventListener('click', () => { hideTip(); api.toggleMagnet(); });
-    mag.addEventListener('contextmenu', (e) => {
-      e.preventDefault();
+    /* CLICK opens the set, as the reference does - choosing the armed strength again turns
+       the magnet off, so on/off never needs a second control. */
+    const magFly = () => {
       hideTip();
       openRailFly(mag, () => [
-        { label: 'Weak magnet', checked: api.magnetMode() === 'weak',
-          act: () => { api.setMagnetMode('weak'); api.refreshChrome?.(); } },
-        { label: 'Strong magnet', checked: api.magnetMode() === 'strong',
-          act: () => { api.setMagnetMode('strong'); api.refreshChrome?.(); } },
+        { label: 'Weak magnet', checked: api.magnet() && api.magnetMode() === 'weak',
+          act: () => {
+            if (api.magnet() && api.magnetMode() === 'weak') api.toggleMagnet();
+            else api.setMagnetMode('weak');
+            api.refreshChrome?.();
+          } },
+        { label: 'Strong magnet', checked: api.magnet() && api.magnetMode() === 'strong',
+          act: () => {
+            if (api.magnet() && api.magnetMode() === 'strong') api.toggleMagnet();
+            else api.setMagnetMode('strong');
+            api.refreshChrome?.();
+          } },
+        { sep: true },
+        { label: 'Snap to indicators', off: true, why: 'not built yet' },
       ]);
-    });
+    };
+    mag.addEventListener('click', magFly);
+    mag.addEventListener('contextmenu', (e) => { e.preventDefault(); magFly(); });
     mag.addEventListener('mouseenter', () => showTip(mag, 'Magnet', 'M',
-      `${api.magnetMode() === 'strong' ? 'Strong: every point lands on an extreme'
-        : 'Weak: snaps only near a high, low, open or close'} - right-click to change`));
+      api.magnet()
+        ? (api.magnetMode() === 'strong' ? 'Strong: every point lands on an extreme' : 'Weak: snaps only near an extreme')
+        : 'Off - click for weak or strong'));
     mag.addEventListener('mouseleave', hideTip);
     host.appendChild(mag);
   }
@@ -839,25 +855,43 @@ export function renderRail(host, api) {
     host.appendChild(keep);
   }
 
-  /* The padlock: everything stays visible, nothing already drawn can be grabbed. */
+  /* The padlock: click opens the set, the reference's own grammar. Rows that need systems
+     this product does not have yet say so instead of pretending. */
   if (api.allLocked) {
     const lk = el('button', 'tool' + (api.allLocked() ? ' on' : ''));
     lk.appendChild(icon(api.allLocked() ? 'lock' : 'unlock'));
-    lk.addEventListener('click', () => { hideTip(); api.setAllLocked(!api.allLocked()); });
+    lk.addEventListener('click', () => {
+      hideTip();
+      openRailFly(lk, () => [
+        { label: 'Lock drawings', checked: api.allLocked(),
+          act: () => { api.setAllLocked(!api.allLocked()); api.refreshChrome?.(); } },
+        { label: 'Lock indicators', off: true, why: 'not built yet' },
+        { label: 'Lock all', off: true, why: 'needs indicator locking' },
+      ]);
+    });
     lk.addEventListener('mouseenter', () => showTip(lk,
-      api.allLocked() ? 'Unlock drawings' : 'Lock drawings', '',
+      api.allLocked() ? 'Drawings locked' : 'Lock…', '',
       'Locked drawings stay visible but cannot be moved; new drawings still work'));
     lk.addEventListener('mouseleave', hideTip);
     host.appendChild(lk);
   }
 
-  /* The eye: drawings invisible and untouchable, in one press. */
+  /* The eye: same set shape. Hiding drawings is real; the rest is named and dimmed until the
+     systems behind them exist. */
   if (api.drawingsHidden) {
     const eye = el('button', 'tool' + (api.drawingsHidden() ? ' on' : ''));
     eye.appendChild(icon(api.drawingsHidden() ? 'eyeOff' : 'eye'));
-    eye.addEventListener('click', () => { hideTip(); api.setDrawingsHidden(!api.drawingsHidden()); });
+    eye.addEventListener('click', () => {
+      hideTip();
+      openRailFly(eye, () => [
+        { label: api.drawingsHidden() ? 'Show drawings' : 'Hide drawings', checked: api.drawingsHidden(),
+          act: () => { api.setDrawingsHidden(!api.drawingsHidden()); api.refreshChrome?.(); } },
+        { label: 'Hide indicators', off: true, why: 'not built yet' },
+        { label: 'Hide positions and orders', off: true, why: 'no positions here' },
+      ]);
+    });
     eye.addEventListener('mouseenter', () => showTip(eye,
-      api.drawingsHidden() ? 'Show drawings' : 'Hide drawings', '',
+      api.drawingsHidden() ? 'Drawings hidden' : 'Hide…', '',
       'Hidden drawings are untouchable too - nothing to grab by accident'));
     eye.addEventListener('mouseleave', hideTip);
     host.appendChild(eye);

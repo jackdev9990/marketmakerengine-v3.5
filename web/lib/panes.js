@@ -104,6 +104,10 @@ export function paneFrame(ctx, pane, geom, label, rightText) {
   return end;
 }
 
+/* Pane scale numbers live IN THE AXIS GUTTER, beside the price labels - not inside the plot.
+   geom.axisX is the wall's x; older callers that pass a bare width fall back beside the bars. */
+const gutterXOf = (geom, plotW) => (typeof geom === 'object' && geom.axisX ? geom.axisX + 7 : plotW + 6);
+
 const extent = (vals) => {
   let lo = Infinity;
   let hi = -Infinity;
@@ -224,8 +228,8 @@ export function drawDBars(ctx, pane, bars, geom, cfg, series) {
     ctx.fillStyle = PALETTE.inkFaint;
     ctx.font = `${PANE_FONT}px ${PALETTE.mono}`;
     ctx.textAlign = 'left';
-    ctx.fillText(short(hi), plotW + 6, inner.y + 9);
-    ctx.fillText(short(lo), plotW + 6, inner.y + inner.h - 1);
+    ctx.fillText(short(hi), gutterXOf(geom, plotW), inner.y + 9);
+    ctx.fillText(short(lo), gutterXOf(geom, plotW), inner.y + inner.h - 1);
   }
 
   if (cfg.showDeltaDivergence && series && series.divergence) {
@@ -340,11 +344,11 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
   const [lo, hi] = extent(src.flatMap((o) => (o ? [o.high, o.low] : [])));
   const y = (v) => inner.y + inner.h - ((v - lo) / (hi - lo || 1)) * inner.h;
 
-  /* Candles need room. Below ~4px a slot cannot hold a body and a gap, and the ribbon
-     degrades into the dotted debris the owner sent back twice - so past that density the pane
-     falls back to the LINE on its own. His spec was the permission: "either do a line or
-     candles." Candles when they can be read, the line when they cannot. */
-  const roomForCandles = barW >= 4;
+  /* Candles ALWAYS when candles are chosen - the auto line under 4px lasted one evening
+     before the owner sent it back: "I want candles constantly, I don't want that line."
+     At extreme density a candle is one honest pixel; the flats-fuse below keeps the ribbon
+     continuous either way. */
+  const roomForCandles = true;
   for (let i = 0; i < series.length; i++) {
     const o = series[i];
     if (!o) continue;
@@ -480,8 +484,8 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
     ctx.fillStyle = PALETTE.inkFaint;
     ctx.font = `${PANE_FONT}px ${PALETTE.mono}`;
     ctx.textAlign = 'left';
-    ctx.fillText(fmt(hi), plotW + 6, inner.y + 9);
-    ctx.fillText(fmt(lo), plotW + 6, inner.y + inner.h - 1);
+    ctx.fillText(fmt(hi), gutterXOf(geom, plotW), inner.y + 9);
+    ctx.fillText(fmt(lo), gutterXOf(geom, plotW), inner.y + inner.h - 1);
   }
 }
 
@@ -567,7 +571,7 @@ export function drawNetSide(ctx, pane, bars, geom, cfg, oiBars, side) {
       ctx.fillStyle = PALETTE.inkFaint;
       ctx.font = `${PANE_FONT}px ${PALETTE.mono}`;
       ctx.fillText(cfg.shortNumbers === false ? String(Math.round(net[net.length - 1]))
-        : short(net[net.length - 1]), plotW + 6, y(net[net.length - 1]) + 3);
+        : short(net[net.length - 1]), gutterXOf(geom, plotW), y(net[net.length - 1]) + 3);
     }
     if (cfg.zigZag) drawZigZag(ctx, net, barX, y, cfg.zigZagMinPct);
     drawNetText(ctx, cfg, bars, flows, net, oiBars, barX, inner, isLong);
@@ -593,7 +597,7 @@ export function drawNetSide(ctx, pane, bars, geom, cfg, oiBars, side) {
     ctx.fillStyle = PALETTE.inkFaint;
     ctx.font = `${PANE_FONT}px ${PALETTE.mono}`;
     ctx.fillText(cfg.shortNumbers === false ? String(Math.round(span)) : short(span),
-      plotW + 6, inner.y + 9);
+      gutterXOf(geom, plotW), inner.y + 9);
   }
   if (cfg.zigZag) {
     /* Over the running total even here: the bars themselves have no trend to zig against, each one
@@ -940,7 +944,7 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
        a table at a glance. */
     ctx.font = `${CELL_FONT}px ${PALETTE.ui}`;
     ctx.textAlign = cfg.legendLeft ? 'right' : 'left';
-    const lx = cfg.legendLeft ? -6 : plotW + 6;
+    const lx = cfg.legendLeft ? -6 : gutterXOf(geom, plotW);
     if (cfg.showTitleBackground) {
       const tw = ctx.measureText(name).width + 10;
       ctx.fillStyle = PALETTE.panel2;
@@ -1039,8 +1043,8 @@ export function drawBigPane(ctx, pane, bars, geom, cfg, trades) {
     ctx.globalAlpha = 1;
     ctx.fillStyle = PALETTE.inkFaint;
     ctx.font = `${PANE_FONT}px ${PALETTE.mono}`;
-    ctx.fillText(short(top), plotW + 6, inner.y + 9);
-    ctx.fillText(short(bot), plotW + 6, inner.y + inner.h - 1);
+    ctx.fillText(short(top), gutterXOf(geom, plotW), inner.y + 9);
+    ctx.fillText(short(bot), gutterXOf(geom, plotW), inner.y + inner.h - 1);
     return;
   }
 
@@ -1071,8 +1075,8 @@ export function drawBigPane(ctx, pane, bars, geom, cfg, trades) {
     ctx.stroke();
     ctx.fillStyle = PALETTE.inkFaint;
     ctx.font = `${PANE_FONT}px ${PALETTE.mono}`;
-    ctx.fillText(short(top), plotW + 6, inner.y + 9);
-    ctx.fillText(short(bot), plotW + 6, inner.y + inner.h - 1);
+    ctx.fillText(short(top), gutterXOf(geom, plotW), inner.y + 9);
+    ctx.fillText(short(bot), gutterXOf(geom, plotW), inner.y + inner.h - 1);
     return;
   }
 
@@ -1117,5 +1121,5 @@ export function drawBigPane(ctx, pane, bars, geom, cfg, trades) {
   }
   ctx.fillStyle = PALETTE.inkFaint;
   ctx.font = `${PANE_FONT}px ${PALETTE.mono}`;
-  ctx.fillText(short(peak), plotW + 6, inner.y + 9);
+  ctx.fillText(short(peak), gutterXOf(geom, plotW), inner.y + 9);
 }
