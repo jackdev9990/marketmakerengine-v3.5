@@ -1020,6 +1020,10 @@ button.sb:hover .sb-chev { border-color: var(--ink); }
   padding-left: 8px;
   background: var(--bg);
 }
+/* When the bar clips, whatever slides under this cluster FADES under it instead of being
+   guillotined mid-word - "FPB" reads as broken; a dissolve reads as "there's more". Same soft
+   shadow the scroll arrows already wear, wider. */
+#bar.clip-r .bar-end { box-shadow: -26px 0 18px -6px var(--bg); }
 
 /* the tick stepper reads as one object, not three loose buttons */
 .stepper {

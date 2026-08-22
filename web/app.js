@@ -6366,8 +6366,15 @@ if ($('keysBtn')) $('keysBtn').addEventListener('click', () => openShortcuts());
   const R = $('barRight');
   if (bar && L && R) {
     const sync = () => {
-      L.hidden = bar.scrollLeft <= 2;
-      R.hidden = bar.scrollLeft >= bar.scrollWidth - bar.clientWidth - 2;
+      const atL = bar.scrollLeft <= 2;
+      const atR = bar.scrollLeft >= bar.scrollWidth - bar.clientWidth - 2;
+      L.hidden = atL;
+      R.hidden = atR;
+      /* The clipped edge FADES instead of slicing a word in half - "FPB" reads as broken,
+         a fade reads as "there's more", which is the truth. The mask lives on whichever
+         side actually clips. */
+      bar.classList.toggle('clip-l', !atL);
+      bar.classList.toggle('clip-r', !atR);
     };
     L.addEventListener('click', () => bar.scrollBy({ left: -240, behavior: 'smooth' }));
     R.addEventListener('click', () => bar.scrollBy({ left: 240, behavior: 'smooth' }));
