@@ -203,7 +203,20 @@ function seedFromDisk(): void {
   }
   if (!rows.length) return;
   rows.sort((a, b) => a.ts - b.ts);
-  for (const r of rows.slice(-KEEP)) recent.push(r);
+  for (const r of rows.slice(-KEEP)) {
+    /* LEGACY ROWS, recorded before the price was rounded at the source, carry the raw average -
+       0.19241258 where the venue quoted six decimals. They sit in the same column as corrected
+       rows, so the ragged precision is visible for as long as they are on screen.
+       The test is deliberately narrow: only a value carrying MORE than seven significant digits is
+       touched, which is the signature of an average rather than a quote. ZEC's genuine 845.9809 has
+       seven and is left exactly as recorded. Display only - the recording on disk is not rewritten,
+       because it is what was actually observed. */
+    if (r.dp == null && Number.isFinite(r.price) && r.price > 0) {
+      const sig = r.price.toPrecision(12).replace(/0+$/, '').replace(/[.-]/g, '').replace(/^0+/, '').length;
+      if (sig > 7) r.price = Number(r.price.toPrecision(6));
+    }
+    recent.push(r);
+  }
   status.seeded = recent.length;
   /* Nothing here can be shown twice, and it needs no guard of its own: a probe reaches three
      minutes back, but every fill it returns is dropped unless `ts >= startedAt`, and everything on
