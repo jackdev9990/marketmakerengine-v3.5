@@ -826,7 +826,19 @@ body.chart-ready .boot {
 .fl-jump:hover { border-color: var(--ink-faint); }
 
 @media (max-width: 640px) {
-  .fl-row { grid-template-columns: 8px 72px auto 74px 0 1fr 40px; gap: 6px; padding: 6px 10px; }
+  /* SIX TRACKS FOR SIX CHILDREN. `display: none` takes a grid item out of the flow completely, so
+     the old seven-track template with a 0-width slot for "at" shifted every cell after it one
+     track left: the price landed in the zero-width slot and only showed because nothing clipped
+     it, the time took the flexible track meant for the price, and the last track sat empty. The
+     narrow layout names exactly the columns it actually has. */
+  .fl-row {
+    grid-template-columns: 8px 72px minmax(0, auto) 74px minmax(56px, 1fr) 40px;
+    gap: 6px;
+    padding: 6px 10px;
+  }
   .fl-at { display: none; }
+  /* The phrase is the only elastic thing in the row, so it is the one that gives - a grid item
+     will not shrink below its content without this. */
+  .fl-what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .fl-panel { width: min(320px, calc(100vw - 24px)); }
 }
