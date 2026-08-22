@@ -349,9 +349,9 @@ const el = (tag, cls, text) => {
   return n;
 };
 
-/* The toolbar's indicator toggles. Restored alongside the rail, for the same reason: these are
- * the fast path for someone who already knows what they want. The host is still guarded, because
- * the phone hides the row entirely. */
+/* The toolbar's pinned-indicator chips: whatever has been starred in the Indicators window, in
+ * the reference tool's order, and nothing when nothing has been starred. The host is still
+ * guarded, because the phone hides the row entirely. */
 export function renderToggles(host, api) {
   if (!host) return;
   host.innerHTML = '';
@@ -462,24 +462,23 @@ function hideTip() {
 const FAV_KEY = 'orderflow.favTools.v1';
 const FAV_DEFAULT = ['cursor', 'trend', 'hray', 'rect', 'position', 'frvp', 'measure'];
 
-/* Which INDICATORS get a chip in the toolbar.
+/* Which INDICATORS get a chip in the toolbar - EMPTY, deliberately.
  *
- * All thirteen were shown, and thirteen abbreviations is a wall - the row was longer than the rest
- * of the toolbar put together and most of it was never touched. Removing the row entirely was
- * tried and was worse: the two or three anyone flips constantly became a trip through a search
- * window. So it is a CHOSEN few, like the drawing palette above, with the star in the Indicators
- * window deciding membership. Default is the handful that answer "what is the flow doing".
+ * Thirteen were pinned by default - fpbs, dbars, vol, tc, domw, oi, vwap, va, poc, cs, mrk, cpl,
+ * cpr. That is 459px of abbreviation, longer than the rest of the toolbar put together, and on
+ * its own enough to make the row scroll sideways at 1440. A default set of favourites is a
+ * contradiction anyway: it is our list wearing the word "yours".
+ *
+ * The star on any row of the Indicators window decides membership, and one list drives BOTH
+ * surfaces - the toolbar chips are the INDICATORS entries in it, the rail column is the RAIL
+ * entries - so there is one answer to "why is this on my screen" rather than two.
+ *
+ * The key is v2 so the thirteen do not survive in anyone's localStorage as a choice they never
+ * made. Nothing is lost: every indicator is one search away in the window, named in full, with
+ * a sentence saying what it is for.
  */
-const FAV_IND_KEY = 'orderflow.favIndicators.v1';
-/* One list drives BOTH surfaces: the toolbar chips are the INDICATORS entries in it, the rail
- * column is the RAIL entries. So a star in the Indicators window pins a thing wherever that thing
- * lives, and there is one answer to "why is this on my screen" rather than two.
- *
- * The default is the handful that answer the two questions people open this for - what is the flow
- * doing, and where has price spent its time. Everything else is a search away and named in full. */
-/* vp left the default set at the owner's word ("not a good tool") - still a star away in the
-   Indicators menu for anyone who wants it back. */
-const FAV_IND_DEFAULT = ['fpbs', 'dbars', 'vol', 'tc', 'domw', 'oi', 'vwap', 'va', 'poc', 'cs', 'mrk', 'cpl', 'cpr'];
+const FAV_IND_KEY = 'orderflow.favIndicators.v2';
+const FAV_IND_DEFAULT = [];
 
 export function favouriteIndicators() {
   try {

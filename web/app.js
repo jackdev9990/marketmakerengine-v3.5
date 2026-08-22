@@ -4286,10 +4286,18 @@ function renderNavStrip() {
   }
 }
 
+/* The toolbar's re-fit, assigned by the overflow block further down and a no-op until then.
+ * Declared HERE rather than beside its assignment: paintChrome runs during boot, long before
+ * that block is evaluated, and a `let` referenced above its own declaration is a TDZ throw that
+ * blanks the module silently. */
+let fitBar = () => {};
+
 function paintChrome() {
   /* The pencil reflects whether the palette is up. It can be closed by picking the cursor as well
      as by pressing the pencil, so the button cannot own that state - it has to read it. */
   renderToggles($('toggles'), chromeApi);
+  /* The chip row just changed width; the toolbar re-measures against it. */
+  fitBar();
   renderNavStrip();
   renderRail($('rail'), chromeApi);
   /* The zoom-in tool's landing: the dragged corners become the viewport. Bars are found by
@@ -6873,12 +6881,42 @@ function alertDialog(existing, atPrice) {
 if ($('alertBtn')) $('alertBtn').addEventListener('click', () => alertDialog(null));
 if ($('keysBtn')) $('keysBtn').addEventListener('click', () => openShortcuts());
 
-/* Toolbar overflow arrows. The bar scrolls invisibly on a narrow window - which is a hidden
- * toolbar - so each end grows an arrow exactly while there is somewhere to go that way. */
+/* The toolbar FITS, and only scrolls when it has run out of ways to fit.
+ *
+ * It used to simply scroll: at 1440 - a 14-inch laptop - 358 pixels of it lived off the right
+ * edge behind an arrow, which is a hidden toolbar. Now the bar compresses in three ordered steps
+ * (see .fit-1/2/3 in style.css: words off buttons that already carry an icon, then the controls
+ * that have a second equally fast route) and the smallest step that fits is the one worn.
+ *
+ * Measured rather than guessed at breakpoints, because the row's width depends on the symbol, the
+ * bar type and how many indicators are pinned - none of which a media query can see. Three forced
+ * layouts on a resize, ~0.1ms each, and none at all while nothing changes size.
+ *
+ * The arrows stay for the case that no amount of compression answers: a chart in a quarter of a
+ * 2x2 grid is 700px wide and something has to give. */
 {
   const bar = $('bar');
   const L = $('barLeft');
   const R = $('barRight');
+  /* Spelled out rather than built from an index: the class audit reads these files literally, and
+     a name assembled at runtime is a class it cannot see and reports as unstyled. */
+  const FIT_STEPS = ['fit-1', 'fit-2', 'fit-3'];
+  if (bar) {
+    const fit = () => {
+      /* The steps STACK - fit-2 is worn on top of fit-1, not instead of it - so each one only
+         has to describe what it gives up rather than repeat everything above it. */
+      bar.classList.remove(...FIT_STEPS);
+      for (const step of FIT_STEPS) {
+        if (bar.scrollWidth <= bar.clientWidth + 1) break;
+        bar.classList.add(step);
+      }
+    };
+    /* Pinning an indicator or switching symbol changes the row's CONTENT without changing the
+       bar's own size, and a ResizeObserver cannot see that - so paintChrome calls this too. */
+    fitBar = fit;
+    new ResizeObserver(fit).observe(bar);
+    fit();
+  }
   if (bar && L && R) {
     const sync = () => {
       const atL = bar.scrollLeft <= 2;

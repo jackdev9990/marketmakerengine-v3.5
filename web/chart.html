@@ -85,7 +85,7 @@
   </span>
 
   <span class="stepper">
-    <span class="cap">Tick &times;</span>
+    <span class="cap">Tick<span class="lbl"> &times;</span></span>
     <button id="tickDown" class="ctl tiny" aria-label="decrease tick">&minus;</button>
     <input id="tickVal" class="val" type="number" min="1" step="1" value="10" aria-label="tick multiplier">
     <button id="tickUp" class="ctl tiny" aria-label="increase tick">+</button>
@@ -114,12 +114,12 @@
     Icon then word, which is the grammar every charting tool people already know uses for its
     verbs. A row of bare words is a menu; a row of icons is a puzzle; the pair is a toolbar.
   -->
-  <button id="indicatorsBtn" class="ctl"><span class="ic" data-ic="trend"></span>Indicators</button>
+  <button id="indicatorsBtn" class="ctl"><span class="ic" data-ic="trend"></span><span class="lbl">Indicators</span></button>
   <!-- FRVP arms a drag rather than toggling something, so it is a button and not one of the
        toggles: there is no state for it to be in until a range has been chosen. -->
   <button id="frvpBtn" class="ctl">FRVP</button>
-  <button id="alertBtn" class="ctl"><span class="ic" data-ic="bell"></span>Alert</button>
-  <button id="replayTopBtn" class="ctl"><span class="ic" data-ic="rewind"></span>Replay</button>
+  <button id="alertBtn" class="ctl"><span class="ic" data-ic="bell"></span><span class="lbl">Alert</span></button>
+  <button id="replayTopBtn" class="ctl"><span class="ic" data-ic="rewind"></span><span class="lbl">Replay</span></button>
 
   <span class="div"></span>
 
@@ -130,9 +130,17 @@
   <span class="div"></span>
 
   <!--
-    The indicator toggles. Hover names each one in full; the Indicators window beside them is for
-    finding something you cannot name yet. Nothing here is on by default any more, so the row reads
-    as a set of switches rather than as a wall of lit chips.
+    YOUR pinned indicators, and nothing else.
+
+    This row shipped with thirteen chips in it by default - FPBS, DBars, Vol, TC, DOM, OI, VWAP,
+    VA, POC, CS, Mrk, CPL, CPR - 459 pixels of abbreviation, which was both the loudest thing in
+    the window and the single reason the toolbar scrolled sideways on a 1440-wide screen. Those
+    are not names. Nobody reads a row of them; they are read once, on the day someone works out
+    what each one stands for, and never again.
+    
+    So it starts EMPTY. The star on any row of the Indicators window puts that one here, which
+    makes the row a record of what this person reaches for rather than a table of contents we
+    wrote for them. Empty, it and its rule take no space at all.
   -->
   <span class="toggles" id="toggles"></span>
 

@@ -562,6 +562,48 @@ input[type="number"] {
 .toggles button:hover { color: var(--ink); }
 .toggles button.on { color: var(--ink); border-bottom-color: var(--line-2); }
 
+/* Nothing starred means no row and no rule. `:empty` rather than a JS class: the row's own
+   emptiness is the condition, so there is no second piece of state to keep in step with it. */
+.toggles:empty { display: none; }
+.toggles:empty + .div { display: none; }
+
+/* ------------------------------------------------------- the toolbar FITS
+
+   A toolbar that scrolls sideways is a toolbar with things hidden in it, and the arrows at each
+   end are an apology rather than a fix. So the bar measures itself and COMPRESSES in three
+   ordered steps until it fits, and only a genuinely tiny panel - a quarter of a 2x2 grid - ever
+   reaches the arrows.
+
+   The order is the order of what can be given up, cheapest first.
+
+     fit-1  Alert and Replay keep their icon and lose their word. The icon still says which
+            button it is, the tooltip still says it in full, and nothing moves.
+     fit-2  The four controls that have a second, equally fast route: FRVP (in the rail, under
+            volume-based tools), the shortcut card (Settings menu and Help menu), Now (Data >
+            Jump to now), and the fifth and sixth quick timeframes, which the caret beside them
+            opens along with every other period.
+     fit-3  Indicators loses its word - last, because it is the door to everything the chart can
+            plot and a bare glyph is a puzzle - the quick row trims to three, and the tick
+            stepper drops its multiplication sign, keeping the word that names it.
+
+   Nothing is ever REMOVED. Every control in every step is still reachable, and the active
+   timeframe is exempt from the trim - :not(.on) - because hiding the pill that says where you
+   are is the one thing this must not do. */
+.bar.fit-1 #alertBtn .lbl,
+.bar.fit-1 #replayTopBtn .lbl { display: none; }
+.bar.fit-1 #alertBtn,
+.bar.fit-1 #replayTopBtn { padding: 0 7px; gap: 0; }
+
+.bar.fit-2 #frvpBtn,
+.bar.fit-2 #keysBtn,
+.bar.fit-2 #nowBtn { display: none; }
+.bar.fit-2 .tf-quick .tfq:nth-child(n+5):not(.on) { display: none; }
+
+.bar.fit-3 #indicatorsBtn .lbl { display: none; }
+.bar.fit-3 #indicatorsBtn { padding: 0 7px; gap: 0; }
+.bar.fit-3 .stepper .cap .lbl { display: none; }
+.bar.fit-3 .tf-quick .tfq:nth-child(n+4):not(.on) { display: none; }
+
 /* ------------------------------------------------------------- status bar */
 
 .statusbar {
