@@ -354,6 +354,10 @@ body.panel .statusbar { display: none; }
   cursor: pointer;
   user-select: none;
 }
+/* `display: flex` on the row beats the browser's own `[hidden] { display: none }`, so the filter
+   set .hidden on rows that then stayed on screen - the search box looked broken while doing
+   exactly what it was told. Any class that sets display has to answer hidden itself. */
+.wl-row[hidden] { display: none; }
 .wl-row:hover { background: var(--sel); }
 /* The selected row is marked on its EDGE rather than by a fill, so a selection and a hover can be
    read at the same time - which is what keyboard navigation over a list under a pointer needs. */
