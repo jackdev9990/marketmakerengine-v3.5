@@ -27,6 +27,7 @@ import { showMenuAt, closeMenus } from './lib/menu.js';
 import { SESSIONS } from './lib/settings.js';
 import { ZONES } from './lib/timefmt.js';
 import { recenterWindows } from './lib/window.js';
+import { askText } from './lib/ask.js';
 import { loadSettings, v as settingV } from './lib/settings.js';
 import { applyAppearance, applyChromeTheme } from './lib/appearance.js';
 
@@ -103,6 +104,10 @@ const newId = () => {
 const panelSrc = (pane) => {
   const q = new URLSearchParams({ panel: pane.id });
   for (const [k, v] of Object.entries(pane.src || {})) if (v != null) q.set(k, v);
+  /* A VIEW cell - the liquidation feed, the map, a wallet - is a chart frame told to open on
+     that view with the chart chrome stripped. One frame per cell keeps every view its own
+     instance, which is what "three liquidation feeds at the same time" needs. */
+  if (pane.src && pane.src.view) q.set('bare', '1');
   return `/chart.html?${q}`;
 };
 
@@ -140,6 +145,14 @@ function render() {
       /* No per-cell name/close strip: "you should only be able to close them by the top tab
          thing." A panel closes when its last tab closes (the chart asks the shell), or from the
          panel's File menu. */
+      /* A VIEW cell boots bare - no tab strip - so the shell gives it the one control it
+         lacks: a quiet close in its corner, shown under the pointer. */
+      if (pane.src && pane.src.view) {
+        const vx = el('button', 'sh-viewx', '×');
+        vx.title = 'Close';
+        vx.addEventListener('click', (e) => { e.stopPropagation(); removePane(pane.id); });
+        cell.appendChild(vx);
+      }
       cell.addEventListener('pointerdown', () => setFocus(pane.id), true);
       rowEl.appendChild(cell);
 
@@ -375,7 +388,9 @@ addEventListener('message', (e) => {
     const f = paneById(id);
     if (f) {
       f.pane.title = m.text;
-      f.pane.src = m.src || f.pane.src;
+      /* A VIEW cell keeps its identity: the frame's title report carries the chart's src,
+         and taking it would turn the feed back into a chart on the next render or reload. */
+      if (!(f.pane.src && f.pane.src.view)) f.pane.src = m.src || f.pane.src;
       saveLayout(layout);
       const cell = document.querySelector(`.sh-cell[data-id="${id}"] .sh-name`);
       if (cell) cell.textContent = m.text;
@@ -541,6 +556,103 @@ function sendToFocused(name) {
    The shell no longer renders a menu bar, so it keeps no MENUS table - the PANEL's File menu
    carries the layout entries and routes them up as shell-action messages. */
 
+/* ------------------------------------------------------------ add widget
+ * The reference dashboard's door onto the grid: a right-hand drawer of cards, each a title
+ * and a small skeleton of what it looks like, "Added" on the ones already in the layout.
+ * Choosing one puts it in a new cell beside the focused pane; the layout is saved as it
+ * changes, which is the promise the drawer states. */
+const WIDGETS = [
+  { id: 'chart', section: 'Charts', title: 'Chart', desc: 'Footprint / candles on any instrument',
+    src: () => ({ ...(paneById(focused)?.pane.src || {}) }), skel: 'chart' },
+  { id: 'liqmap', section: 'Charts', title: 'Liquidations Map', desc: 'Hyperliquid liquidation levels',
+    src: () => ({ view: 'liqmap' }), skel: 'bars' },
+  { id: 'flows', section: 'Feed', title: 'Liquidation Feed', desc: 'Live liquidations and large closes',
+    src: () => ({ view: 'flows' }), skel: 'rows' },
+  { id: 'wallet', section: 'Tools', title: 'Wallet Tracker', desc: 'Positions, orders, fills for an address',
+    src: () => null, skel: 'table', ask: true },
+];
+let drawer = null;
+function closeDrawer() {
+  if (drawer) { drawer.remove(); drawer = null; }
+}
+function widgetCount(id) {
+  let n = 0;
+  for (const r of layout.rows) for (const c of r.cols) {
+    const v = c.src && c.src.view;
+    if (id === 'chart' ? !v : id === 'wallet' ? (v || '').startsWith('wallet:') : v === id) n++;
+  }
+  return n;
+}
+function skeleton(kind) {
+  const k = el('div', `aw-skel aw-skel-${kind}`);
+  const n = kind === 'rows' ? 5 : kind === 'table' ? 4 : 6;
+  for (let i = 0; i < n; i++) k.appendChild(el('i'));
+  return k;
+}
+function openAddWidget() {
+  if (drawer) { closeDrawer(); return; }
+  drawer = el('aside', 'aw');
+  const head = el('div', 'aw-head');
+  head.appendChild(el('h2', 'aw-title', 'Add Widget'));
+  const x = el('button', 'aw-x', '×');
+  x.addEventListener('click', closeDrawer);
+  head.appendChild(x);
+  drawer.appendChild(head);
+  drawer.appendChild(el('p', 'aw-sub', 'Pick a widget to place it beside the focused panel. Changes are saved automatically.'));
+  const cats = el('div', 'aw-cats');
+  const search = el('input', 'aw-search');
+  search.type = 'text';
+  search.placeholder = 'Search';
+  let cat = 'ALL';
+  let q = '';
+  const body = el('div', 'aw-body');
+  const paint = () => {
+    cats.innerHTML = '';
+    for (const c of ['ALL', 'CHARTS', 'FEED', 'TOOLS']) {
+      const b = el('button', 'aw-cat' + (cat === c ? ' on' : ''), c);
+      b.addEventListener('click', () => { cat = c; paint(); });
+      cats.appendChild(b);
+    }
+    body.innerHTML = '';
+    const sections = [...new Set(WIDGETS.map((w) => w.section))];
+    for (const sec of sections) {
+      const items = WIDGETS.filter((w) => w.section === sec
+        && (cat === 'ALL' || w.section.toUpperCase() === cat)
+        && (!q || w.title.toLowerCase().includes(q) || w.desc.toLowerCase().includes(q)));
+      if (!items.length) continue;
+      body.appendChild(el('div', 'aw-section', sec));
+      const grid = el('div', 'aw-grid');
+      for (const w of items) {
+        const card = el('button', 'aw-card');
+        const n = widgetCount(w.id);
+        const top = el('div', 'aw-cardhead');
+        top.appendChild(el('span', 'aw-cardtitle', w.title));
+        if (n) top.appendChild(el('span', 'aw-added', 'Added'));
+        card.append(top, skeleton(w.skel), el('span', 'aw-desc', w.desc));
+        card.addEventListener('click', async () => {
+          let src = w.src();
+          if (w.ask) {
+            const addr = await askText('Track a wallet', 'Address (0x…)', '');
+            if (!addr || !/^0x[0-9a-fA-F]{6,}$/.test(addr.trim())) return;
+            src = { view: `wallet:${addr.trim()}` };
+          }
+          if (!src) return;
+          splitAt(focused || layout.rows[0].cols[0].id, 'right', src);
+          paint();
+        });
+        grid.appendChild(card);
+      }
+      body.appendChild(grid);
+    }
+  };
+  search.addEventListener('input', () => { q = search.value.trim().toLowerCase(); paint(); });
+  const tools = el('div', 'aw-tools');
+  tools.append(cats, search);
+  drawer.append(tools, body);
+  paint();
+  document.body.appendChild(drawer);
+}
+
 const shellApi = {
   get: () => false,
   toggle: () => {},
@@ -551,6 +663,7 @@ const shellApi = {
     else if (name === 'splitDown') splitPane('down');
     else if (name === 'grid2x2') gridPreset();
     else if (name === 'closePanel') removePane(focused);
+    else if (name === 'addWidget') openAddWidget();
     else if (name === 'workspaces') openWorkspaces();
     else if (name === 'shortcuts') openShortcuts();
     else if (name === 'feedback') openFeedback(feedbackContext);

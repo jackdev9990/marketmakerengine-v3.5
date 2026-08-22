@@ -265,6 +265,104 @@ body.panel .statusbar { display: none; }
 .newtab-mrow.off:hover { background: transparent; }
 .newtab-mlabel { flex: 0 0 auto; }
 .newtab-mwhy { margin-left: 8px; color: var(--ink-faint); font: var(--t-xs) var(--ui); }
+/* A group heading in the corner menu. Quiet: it is a signpost, not a row. */
+.newtab-mgroup {
+  padding: 10px 10px 3px;
+  color: var(--ink-faint);
+  font: 600 var(--t-xs) var(--ui);
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+.newtab-mgroup:first-child { padding-top: 0; }
+
+/* ------------------------------------------------------- the book, as a panel */
+
+/* A view fills the cell. The new-tab page centres its contents, which is right for a menu and
+   wrong for anything that IS the panel - so these take the whole area back. */
+.bookview,
+.wl {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--panel);
+}
+.bookview-head,
+.wl-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.bookview-sym,
+.wl-title {
+  font: 600 var(--t-md) var(--ui);
+  color: var(--ink);
+}
+.wl-title { flex: 1 1 auto; }
+.bookview-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ----------------------------------------------------------------- watchlist */
+
+.wl-body { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.wl-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 92px 74px 74px 24px;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--line);
+  font: var(--t-sm) var(--ui-num);
+  cursor: pointer;
+}
+.wl-row:hover { background: var(--sel); }
+.wl-colhead {
+  color: var(--ink-faint);
+  font: 600 var(--t-xs) var(--ui);
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  cursor: default;
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+  z-index: 1;
+}
+.wl-colhead:hover { background: var(--panel); }
+.wl-sym { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
+.wl-sym b { font: 600 var(--t-sm) var(--ui); color: var(--ink); }
+.wl-sym i { font: var(--t-xs) var(--ui); font-style: normal; color: var(--ink-faint); }
+.wl-last { text-align: right; color: var(--ink); }
+.wl-chg { text-align: right; color: var(--ink-dim); }
+.wl-chg.up { color: var(--buy-hi); }
+.wl-chg.down { color: var(--sell-hi); }
+.wl-vol { text-align: right; color: var(--ink-faint); }
+/* The remove cross behaves like the tab strip's: invisible until the row is under the pointer,
+   because a column of crosses is a column of invitations to delete something. */
+.wl-del {
+  border: 0;
+  background: transparent;
+  color: var(--ink-faint);
+  cursor: pointer;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 110ms linear, color 110ms linear;
+}
+.wl-row:hover .wl-del { opacity: 1; }
+.wl-del:hover { color: var(--sell-hi); }
+.wl-colhead .wl-del { display: none; }
+.wl-empty { padding: 18px 12px; color: var(--ink-dim); font: var(--t-sm) var(--ui); }
+
 .newtab-hint {
   position: absolute;
   top: 22px;
@@ -900,3 +998,65 @@ body.view-page .bar { display: none; }
   .fl-price { min-width: 0; }
   .fl-panel { width: min(320px, calc(100vw - 24px)); }
 }
+
+/* ------------------------------------------------------------ add widget drawer
+   The reference dashboard's right-hand drawer: categories, a search, cards with a skeleton
+   of the widget and an "Added" mark on the ones already placed. */
+.aw {
+  position: fixed; top: 0; right: 0; bottom: 0; width: 380px; z-index: 60;
+  display: flex; flex-direction: column;
+  background: var(--panel); border-left: 1px solid var(--line);
+  box-shadow: -8px 0 24px rgba(0, 0, 0, .35);
+}
+.aw-head { display: flex; align-items: center; padding: 14px 16px 4px; }
+.aw-title { margin: 0; flex: 1 1 auto; font: 600 15px var(--ui); color: var(--ink); }
+.aw-x { background: none; border: 0; color: var(--ink-dim); font-size: 20px; cursor: pointer; line-height: 1; }
+.aw-x:hover { color: var(--ink); }
+.aw-sub { margin: 0 16px 10px; color: var(--ink-dim); font: var(--t-sm) var(--ui); }
+.aw-tools { display: flex; align-items: center; gap: 8px; padding: 0 16px 10px; border-bottom: 1px solid var(--line); }
+.aw-cats { display: flex; gap: 2px; flex: 1 1 auto; overflow-x: auto; }
+.aw-cat {
+  background: none; border: 0; padding: 5px 8px; border-radius: 4px;
+  color: var(--ink-dim); font: 600 11px var(--ui); letter-spacing: .02em; cursor: pointer; white-space: nowrap;
+}
+.aw-cat.on { color: var(--ink); background: var(--sel); }
+.aw-search {
+  flex: 0 0 110px; padding: 5px 8px; background: var(--bg); color: var(--ink);
+  border: 1px solid var(--line); border-radius: 4px; font: var(--t-sm) var(--ui); outline: none;
+}
+.aw-body { flex: 1 1 auto; overflow-y: auto; padding: 10px 16px 16px; }
+.aw-section { margin: 10px 0 8px; color: var(--ink-dim); font: 600 11px var(--ui); letter-spacing: .04em; text-transform: uppercase; }
+.aw-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.aw-card {
+  display: flex; flex-direction: column; gap: 8px; text-align: left;
+  padding: 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px;
+  color: var(--ink); cursor: pointer;
+}
+.aw-card:hover { border-color: var(--line-2); background: var(--sel); }
+.aw-cardhead { display: flex; align-items: center; justify-content: space-between; }
+.aw-cardtitle { font: 600 12px var(--ui); }
+.aw-added { color: var(--ink-faint); font: var(--t-xs) var(--ui); }
+.aw-desc { color: var(--ink-dim); font: var(--t-xs) var(--ui); }
+.aw-skel { display: flex; gap: 3px; height: 46px; padding: 4px; border-radius: 4px; background: var(--panel-2); }
+.aw-skel i { display: block; background: var(--line-2); border-radius: 2px; flex: 1 1 0; }
+.aw-skel-chart { align-items: flex-end; }
+.aw-skel-chart i:nth-child(1) { height: 40%; } .aw-skel-chart i:nth-child(2) { height: 70%; }
+.aw-skel-chart i:nth-child(3) { height: 55%; } .aw-skel-chart i:nth-child(4) { height: 90%; }
+.aw-skel-chart i:nth-child(5) { height: 65%; } .aw-skel-chart i:nth-child(6) { height: 80%; }
+.aw-skel-bars { flex-direction: column; align-items: flex-end; }
+.aw-skel-bars i { width: 60%; height: 4px; flex: 0 0 auto; }
+.aw-skel-bars i:nth-child(odd) { width: 35%; }
+.aw-skel-rows { flex-direction: column; }
+.aw-skel-rows i { height: 5px; flex: 0 0 auto; }
+.aw-skel-table { flex-direction: column; }
+.aw-skel-table i { height: 7px; flex: 0 0 auto; }
+.aw-skel-table i:first-child { background: var(--ink-faint); }
+
+.sh-viewx {
+  position: absolute; top: 6px; right: 6px; z-index: 3;
+  width: 22px; height: 22px; border: 0; border-radius: 4px;
+  background: color-mix(in srgb, var(--panel) 85%, transparent); color: var(--ink-dim);
+  font-size: 16px; line-height: 1; cursor: pointer; opacity: 0;
+}
+.sh-cell:hover .sh-viewx { opacity: 1; }
+.sh-viewx:hover { color: var(--ink); background: var(--sel); }

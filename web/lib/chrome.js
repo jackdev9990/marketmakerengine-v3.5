@@ -299,6 +299,7 @@ export const MENUS = {
        routed up with a shell: prefix. The shell once carried them in a menu bar of its own; that
        bar is gone, and entries no surface offered were entries that did not exist. The flat menu
        hides them when the chart runs outside the shell, where there is no grid to split. */
+    { label: 'Add widget…', action: 'shell:addWidget', shellOnly: true },
     { label: 'Split right', action: 'shell:splitRight', shellOnly: true },
     { label: 'Split down', action: 'shell:splitDown', shellOnly: true },
     { label: '2 x 2 grid', action: 'shell:grid2x2', shellOnly: true },
