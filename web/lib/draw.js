@@ -320,10 +320,12 @@ export function rampColor(t, steps, stopPct, cfg, delta) {
   const high = (delta >= 0 ? cfg.colorHighPos : cfg.colorHighNeg)
     ?? (delta >= 0 ? PALETTE.buy : PALETTE.sell);
   const capped = Math.max(0, Math.min(1, t)) * ((stopPct ?? 90) / 100);
-  const q = steps > 1 ? Math.round(capped * (steps - 1)) / (steps - 1) : capped;
-  /* The ramp is QUANTISED, so a frame only ever asks for a few dozen distinct colours out of
-     several thousand cells. Building the string every time was measurable in the pan profile. */
-  const key = low + high + q.toFixed(4);
+  /* The band INDEX is the cache key, not the fraction it works out to: it is already an integer,
+     and formatting a float for a key on a path that runs per cell per frame costs more than the
+     mix it saves. */
+  const band = steps > 1 ? Math.round(capped * (steps - 1)) : Math.round(capped * 1000);
+  const q = steps > 1 ? band / (steps - 1) : capped;
+  const key = low + high + band;
   const hit = rampCache.get(key);
   if (hit) return hit;
   const [r1, g1, b1] = rgbOf(low);
@@ -503,17 +505,25 @@ export function textW(ctx, txt) {
  * could fix while the fills were transparent.
  */
 const dimCache = new Map();
+let dimGround = '';
 export function dimmed(color, weight) {
   if (weight >= 0.999) return color;
-  const key = color + '|' + weight.toFixed(3) + '|' + PALETTE.bg;
+  /* Quantised to 128 steps and keyed on a NUMBER rather than a formatted string. This runs once
+     per cell per frame - several thousand times at a dense zoom - and toFixed() on that path was
+     costing more than the mix it was guarding. 128 steps is finer than a screen can show. */
+  const q = weight <= 0 ? 0 : (weight * 128) | 0;
+  /* The ground is part of the answer, so a theme change has to invalidate the cache. Keying every
+     entry on it would pay for that on every lookup; noticing the change once does not. */
+  if (dimGround !== PALETTE.bg) { dimGround = PALETTE.bg; dimCache.clear(); }
+  const key = color + q;
   const hit = dimCache.get(key);
   if (hit) return hit;
   const [r, g, b] = rgbOf(color);
   const [gr, gg, gb] = rgbOf(PALETTE.bg);
-  const w = Math.max(0, Math.min(1, weight));
+  const w = q / 128;
   const mix = (c, d) => Math.round(d + (c - d) * w);
   const out = `rgb(${mix(r, gr)}, ${mix(g, gg)}, ${mix(b, gb)})`;
-  if (dimCache.size > 1024) dimCache.clear();
+  if (dimCache.size > 2048) dimCache.clear();
   dimCache.set(key, out);
   return out;
 }
