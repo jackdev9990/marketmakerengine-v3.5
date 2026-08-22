@@ -362,9 +362,30 @@ export function hitTest(x, y, g) {
       }
     }
 
-    if (d.type === 'hline' || d.type === 'hray' || d.type === 'avwap') {
+    if (d.type === 'hline' || d.type === 'hray') {
       const after = d.type === 'hline' ? true : x >= pts[0].x - GRAB;
       if (after && Math.abs(y - pts[0].y) <= GRAB) return { id: d.id, handle: -1 };
+    } else if (d.type === 'avwap') {
+      /* The line people see is the CURVE; the anchor row was only where the curve begins.
+       * Sampled against the memoized series, clipped to the bars actually on screen. */
+      if (avwapVisible(d, g)) {
+        const series = avwapSeries(d.points[0].t, g, d.source);
+        const vis = g.bars && g.bars.length
+          ? { a: g.bars[0].timeStart, b: g.bars[g.bars.length - 1].timeStart } : null;
+        let px0 = null;
+        let py0 = null;
+        for (const sPt of series) {
+          if (vis && (sPt.t < vis.a || sPt.t > vis.b)) continue;
+          const sx = g.xOfTime(sPt.t);
+          const sy = g.yOf(sPt.price);
+          if (px0 != null
+            && dist2ToSegment(x, y, px0, py0, sx, sy) <= GRAB * GRAB) {
+            return { id: d.id, handle: -1 };
+          }
+          px0 = sx;
+          py0 = sy;
+        }
+      }
     } else if (d.type === 'vline') {
       if (Math.abs(x - pts[0].x) <= GRAB) return { id: d.id, handle: -1 };
     } else if (d.type === 'frvp') {
@@ -768,6 +789,11 @@ export function propsOf(id) {
     labelSize: d.labelSize || 11,
     labelBold: d.labelBold !== false,
     labelItalic: !!d.labelItalic,
+    /* Anchored-VWAP extras; harmless nulls on every other type. */
+    source: d.source || 'hlc3',
+    bands: d.bands ? JSON.parse(JSON.stringify(d.bands)) : null,
+    bandFill: !!d.bandFill,
+    vis: d.vis ? JSON.parse(JSON.stringify(d.vis)) : null,
     points: d.points.map((pt) => ({ ...pt })),
   };
 }
@@ -949,21 +975,71 @@ export function onKey(e) {
  * anchor scrolled off-screen - so zooming or panning moved the line to different prices, which
  * is the one thing an ANCHORED average must never do. Same rule the fixed-range profile already
  * follows, for the same reason. */
-function avwapSeries(startT, g) {
+const AVWAP_SOURCES = {
+  open: (b) => b.open,
+  high: (b) => b.high,
+  low: (b) => b.low,
+  close: (b) => b.close,
+  hl2: (b) => (b.high + b.low) / 2,
+  hlc3: (b) => (b.high + b.low + b.close) / 3,
+  ohlc4: (b) => (b.open + b.high + b.low + b.close) / 4,
+  hlcc4: (b) => (b.high + b.low + b.close + b.close) / 4,
+};
+
+/* Paint and hit-test both need the series every frame; computing it twice over the whole loaded
+   window doubles the one genuinely heavy drawing. Keyed by everything that changes the answer. */
+const avwapMemo = new Map();
+
+function avwapSeries(startT, g, source) {
   const src = g.allBars || g.bars;
   if (!src || !src.length) return [];
+  const srcFn = AVWAP_SOURCES[source] || AVWAP_SOURCES.hlc3;
+  const key = `${startT}|${source || 'hlc3'}|${src.length}|${src[src.length - 1].timeStart}`;
+  const hit = avwapMemo.get(key);
+  if (hit) return hit;
   const out = [];
   let pv = 0;
   let vol = 0;
+  let p2v = 0;
   for (const b of src) {
     if (b.timeStart < startT) continue;
-    const typical = (b.high + b.low + b.close) / 3;
+    const typical = srcFn(b);
     pv += typical * b.volume;
+    p2v += typical * typical * b.volume;
     vol += b.volume;
     // a bar with no volume must not blank the line; carry the running average instead
-    out.push({ t: b.timeStart, price: vol > 0 ? pv / vol : typical });
+    const mean = vol > 0 ? pv / vol : typical;
+    const sd = vol > 0 ? Math.sqrt(Math.max(0, p2v / vol - mean * mean)) : 0;
+    out.push({ t: b.timeStart, price: mean, sd });
   }
+  if (avwapMemo.size > 24) avwapMemo.clear();
+  avwapMemo.set(key, out);
   return out;
+}
+
+/* The reference's per-drawing Visibility tab: which bar kinds, and which spans of them, show
+   this drawing. Absent config means visible everywhere - old drawings never blink out. */
+function avwapVisible(d, g) {
+  const v = d.vis;
+  if (!v) return true;
+  const kind = g.barKind || 'Time';
+  const inBand = (o, val) => !o || (o.on !== false && val >= (o.lo ?? 0) && val <= (o.hi ?? Infinity));
+  const onOnly = (o) => !o || o.on !== false;
+  if (kind === 'Time') {
+    if (g.span === 'month') return onOnly(v.mo);
+    if (g.span === 'session') return inBand(v.day, 1);
+    const ms = g.tfMs || 0;
+    if (!ms) return true;
+    const m = ms / 60_000;
+    if (m < 1) return inBand(v.sec, ms / 1000);
+    if (m < 60) return inBand(v.min, m);
+    if (m < 1440) return inBand(v.hr, m / 60);
+    if (m < 10_080) return inBand(v.day, m / 1440);
+    if (m < 44_640) return inBand(v.wk, m / 10_080);
+    return inBand(v.mo, m / 44_640);
+  }
+  if (kind === 'Tick' || kind === 'TickImbalance') return onOnly(v.ticks);
+  return onOnly(v.ranges);
 }
 
 /** Least-squares fit over the bars between two anchors - ALL loaded bars, for the same reason as
@@ -1491,21 +1567,62 @@ function paintOne(ctx, d, g, selected, hovered) {
       break;
     }
     case 'avwap': {
-      const series = avwapSeries(d.points[0].t, g);
+      if (!avwapVisible(d, g)) break;
+      const series = avwapSeries(d.points[0].t, g, d.source);
       if (series.length < 2) break;
+      const trace = (off) => {
+        ctx.beginPath();
+        series.forEach((s, i) => {
+          const sx = g.xOfTime(s.t);
+          const sy = g.yOf(s.price + off * s.sd);
+          if (i) ctx.lineTo(sx, sy);
+          else ctx.moveTo(sx, sy);
+        });
+      };
+      /* Background first, under everything: the area between band #1's two edges. */
+      if (d.bandFill && d.bands) {
+        const c = (d.bands.u1 && d.bands.u1.color) || '#35c46f';
+        ctx.beginPath();
+        series.forEach((s, i) => {
+          const sx = g.xOfTime(s.t);
+          if (i) ctx.lineTo(sx, g.yOf(s.price + s.sd));
+          else ctx.moveTo(sx, g.yOf(s.price + s.sd));
+        });
+        for (let i = series.length - 1; i >= 0; i--) {
+          ctx.lineTo(g.xOfTime(series[i].t), g.yOf(series[i].price - series[i].sd));
+        }
+        ctx.closePath();
+        ctx.fillStyle = c;
+        ctx.globalAlpha = 0.07;
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+      if (d.bands) {
+        const BAND_DEFAULTS = { 1: '#35c46f', 2: '#c99a3c', 3: '#5fc4c0' };
+        ctx.lineWidth = 1;
+        for (let n = 1; n <= 3; n++) {
+          for (const side of ['l', 'u']) {
+            const b = d.bands[side + n];
+            if (!b || !b.on) continue;
+            ctx.strokeStyle = b.color || BAND_DEFAULTS[n];
+            ctx.globalAlpha = 0.85;
+            trace(side === 'u' ? n : -n);
+            ctx.stroke();
+          }
+        }
+        ctx.globalAlpha = 1;
+      }
       ctx.strokeStyle = d.color || PALETTE.vwap;
-      ctx.beginPath();
-      series.forEach((s, i) => {
-        const sx = g.xOfTime(s.t);
-        const sy = g.yOf(s.price);
-        if (i) ctx.lineTo(sx, sy);
-        else ctx.moveTo(sx, sy);
-      });
+      ctx.lineWidth = d.width || 1;
+      trace(0);
       ctx.stroke();
-      const last = series[series.length - 1];
-      ctx.font = `10px ${PALETTE.mono}`;
-      ctx.fillStyle = d.color || PALETTE.vwap;
-      ctx.fillText(`aVWAP ${last.price.toFixed(1)}`, g.xOfTime(last.t) + 4, g.yOf(last.price) - 3);
+      ctx.lineWidth = 1;
+      if (d.priceLabel !== false) {
+        const last = series[series.length - 1];
+        ctx.font = `10px ${PALETTE.mono}`;
+        ctx.fillStyle = d.color || PALETTE.vwap;
+        ctx.fillText(`aVWAP ${last.price.toFixed(1)}`, g.xOfTime(last.t) + 4, g.yOf(last.price) - 3);
+      }
       break;
     }
     case 'linreg': {

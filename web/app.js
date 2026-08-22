@@ -2245,6 +2245,10 @@ function draw() {
     },
   };
   toolGeom.bars = bars; // anchored VWAP, regression and magnet read data, not just geometry
+  /* What KIND of bars are on screen, for the per-drawing Visibility rules. */
+  toolGeom.tfMs = tfMs;
+  toolGeom.barKind = cfg('chart.barType');
+  toolGeom.span = SPAN_OF_TF[cfg('chart.timeframe')] || '';
   /* ...and the WHOLE loaded window for anything measuring a fixed range. A fixed-range profile
    * built from the visible slice would recompute itself every time the chart scrolled - half the
    * range off-screen would silently halve the profile, which is the one thing a FIXED range must

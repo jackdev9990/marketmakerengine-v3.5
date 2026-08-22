@@ -9,6 +9,7 @@
  */
 
 import { openWindow, closeWindow } from './window.js';
+import { makePick } from './menu.js';
 import * as Tools from './tools.js';
 
 /* How many decimals a price deserves here comes from the symbol's finest tick - the chart
@@ -82,9 +83,225 @@ function stepper(value, lo, hi, onSet) {
   return wrap;
 }
 
+/* ------------------------------------------------------- anchored VWAP */
+
+const AVWAP_SOURCE_OPTS = [
+  { id: 'open', label: 'Open' },
+  { id: 'high', label: 'High' },
+  { id: 'low', label: 'Low' },
+  { id: 'close', label: 'Close' },
+  { id: 'hl2', label: '(H + L)/2' },
+  { id: 'hlc3', label: '(H + L + C)/3' },
+  { id: 'ohlc4', label: '(O + H + L + C)/4' },
+  { id: 'hlcc4', label: '(H + L + C + C)/4' },
+];
+
+const BAND_DEFAULT_COLOR = { 1: '#35c46f', 2: '#c99a3c', 3: '#5fc4c0' };
+
+const VIS_ROWS = [
+  { key: 'ticks', label: 'Ticks' },
+  { key: 'sec', label: 'Seconds', lo: 1, hi: 59 },
+  { key: 'min', label: 'Minutes', lo: 1, hi: 59 },
+  { key: 'hr', label: 'Hours', lo: 1, hi: 24 },
+  { key: 'day', label: 'Days', lo: 1, hi: 366 },
+  { key: 'wk', label: 'Weeks', lo: 1, hi: 52 },
+  { key: 'mo', label: 'Months', lo: 1, hi: 12 },
+  { key: 'ranges', label: 'Ranges' },
+];
+
+function checkbox(on, onFlip) {
+  const c = el('input');
+  c.type = 'checkbox';
+  c.checked = !!on;
+  c.addEventListener('change', () => onFlip(c.checked));
+  return c;
+}
+
+/* The full reference window for the anchored VWAP: source, the line and its sigma bands, and
+   which bar kinds show it at all. Same live-apply / Ok / Cancel contract as the generic dialog. */
+function openAvwapDialog(id, onChange) {
+  const snapshot = Tools.propsOf(id);
+  const winId = `draw:${id}`;
+  const apply = (changes) => {
+    Tools.patch(id, changes);
+    onChange();
+  };
+  const bandsOf = () => {
+    const cur = Tools.propsOf(id).bands || {};
+    const out = {};
+    for (let n = 1; n <= 3; n++) {
+      for (const side of ['l', 'u']) {
+        const k = side + n;
+        out[k] = {
+          on: !!(cur[k] && cur[k].on),
+          color: (cur[k] && cur[k].color) || BAND_DEFAULT_COLOR[n],
+        };
+      }
+    }
+    return out;
+  };
+  const visOf = () => {
+    const cur = Tools.propsOf(id).vis || {};
+    const out = {};
+    for (const r of VIS_ROWS) {
+      const c = cur[r.key] || {};
+      out[r.key] = { on: c.on !== false };
+      if (r.lo != null) {
+        out[r.key].lo = Number.isFinite(c.lo) ? c.lo : r.lo;
+        out[r.key].hi = Number.isFinite(c.hi) ? c.hi : r.hi;
+      }
+    }
+    return out;
+  };
+
+  const body = el('div', 'dd-root');
+  const tabsRow = el('div', 'dd-tabs');
+  const page = el('div', 'dd-page');
+  body.append(tabsRow, page);
+
+  const paintInputs = () => {
+    page.innerHTML = '';
+    const cur = Tools.propsOf(id);
+    page.appendChild(row('Source', makePick(
+      AVWAP_SOURCE_OPTS, cur.source,
+      (v) => apply({ source: v === 'hlc3' ? null : v }),
+    )));
+  };
+
+  const paintStyle = () => {
+    page.innerHTML = '';
+    const cur = Tools.propsOf(id);
+
+    const swatches = el('span', 'dd-swatches');
+    for (const c of SWATCHES) {
+      const b = el('button', 'dd-swatch' + ((cur.color || SWATCHES[0]) === c ? ' on' : ''));
+      b.type = 'button';
+      b.style.background = c;
+      b.addEventListener('click', () => {
+        apply({ color: c });
+        paintStyle();
+      });
+      swatches.appendChild(b);
+    }
+    page.appendChild(row('VWAP', swatches));
+    page.appendChild(row('Width', stepper(cur.width, 1, 6, (v) => apply({ width: v }))));
+
+    for (let n = 1; n <= 3; n++) {
+      for (const side of ['l', 'u']) {
+        const k = side + n;
+        const bands = bandsOf();
+        const wrap = el('span', 'dd-bandrow');
+        wrap.appendChild(checkbox(bands[k].on, (on) => {
+          const next = bandsOf();
+          next[k].on = on;
+          apply({ bands: next });
+        }));
+        const sw = el('button', 'dd-swatch dd-bandsw');
+        sw.type = 'button';
+        sw.style.background = bands[k].color;
+        sw.title = 'Cycle colour';
+        sw.addEventListener('click', () => {
+          const next = bandsOf();
+          const i = SWATCHES.indexOf(next[k].color);
+          next[k].color = SWATCHES[(i + 1) % SWATCHES.length];
+          sw.style.background = next[k].color;
+          apply({ bands: next });
+        });
+        wrap.appendChild(sw);
+        page.appendChild(row((side === 'l' ? 'Lower' : 'Upper') + ' band #' + n, wrap));
+      }
+    }
+
+    const cur2 = Tools.propsOf(id);
+    page.appendChild(row('Background #1', checkbox(cur2.bandFill,
+      (on) => apply({ bandFill: on || null }))));
+    page.appendChild(row('Price label', checkbox(cur2.priceLabel,
+      (on) => apply({ priceLabel: on ? null : false }))));
+  };
+
+  const paintVis = () => {
+    page.innerHTML = '';
+    for (const r of VIS_ROWS) {
+      const vis = visOf();
+      const wrap = el('span', 'dd-bandrow');
+      wrap.appendChild(checkbox(vis[r.key].on, (on) => {
+        const next = visOf();
+        next[r.key].on = on;
+        apply({ vis: next });
+      }));
+      if (r.lo != null) {
+        for (const end of ['lo', 'hi']) {
+          const inp = el('input', 'fld-input dd-visnum');
+          inp.type = 'text';
+          inp.inputMode = 'numeric';
+          inp.value = String(vis[r.key][end]);
+          inp.addEventListener('change', () => {
+            const v = Math.round(Number(inp.value));
+            if (!Number.isFinite(v) || v < 1 || v > r.hi) {
+              inp.value = String(visOf()[r.key][end]);
+              return;
+            }
+            const next = visOf();
+            next[r.key][end] = v;
+            if (next[r.key].lo > next[r.key].hi) next[r.key][end === 'lo' ? 'hi' : 'lo'] = v;
+            apply({ vis: next });
+          });
+          wrap.appendChild(inp);
+        }
+      }
+      page.appendChild(row(r.label, wrap));
+    }
+  };
+
+  const tabs = [
+    { key: 'inputs', label: 'Inputs', paint: paintInputs },
+    { key: 'style', label: 'Style', paint: paintStyle },
+    { key: 'vis', label: 'Visibility', paint: paintVis },
+  ];
+  let active = 'inputs';
+  const paintTabs = () => {
+    tabsRow.innerHTML = '';
+    for (const t of tabs) {
+      const b = el('button', 'dd-tab' + (t.key === active ? ' on' : ''), t.label);
+      b.type = 'button';
+      b.addEventListener('click', () => {
+        active = t.key;
+        paintTabs();
+        t.paint();
+      });
+      tabsRow.appendChild(b);
+    }
+  };
+  paintTabs();
+  paintInputs();
+
+  const foot = el('div', 'dd-foot');
+  const cancel = el('button', 'btn ghost', 'Cancel');
+  const ok = el('button', 'btn primary', 'Ok');
+  cancel.addEventListener('click', () => {
+    Tools.patch(id, {
+      color: snapshot.color,
+      width: snapshot.width,
+      source: snapshot.source === 'hlc3' ? null : snapshot.source,
+      bands: snapshot.bands,
+      bandFill: snapshot.bandFill || null,
+      priceLabel: snapshot.priceLabel ? null : false,
+      vis: snapshot.vis,
+      points: snapshot.points,
+    });
+    onChange();
+    closeWindow(winId);
+  });
+  ok.addEventListener('click', () => closeWindow(winId));
+  foot.append(cancel, ok);
+
+  openWindow({ id: winId, title: 'Anchored VWAP', body, foot, w: 400, h: 460 });
+}
+
 export function openDrawingDialog(id, onChange = () => {}) {
   const props = Tools.propsOf(id);
   if (!props) return;
+  if (props.type === 'avwap') return openAvwapDialog(id, onChange);
   const spec = Tools.TOOLS.find((t) => t.id === props.type);
   const title = spec ? spec.title.replace(/ tool$/i, '') : 'Drawing';
   const snapshot = Tools.propsOf(id); // Cancel's way home
