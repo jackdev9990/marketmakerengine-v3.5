@@ -6370,10 +6370,9 @@ if ($('keysBtn')) $('keysBtn').addEventListener('click', () => openShortcuts());
       const atR = bar.scrollLeft >= bar.scrollWidth - bar.clientWidth - 2;
       L.hidden = atL;
       R.hidden = atR;
-      /* The clipped edge FADES instead of slicing a word in half - "FPB" reads as broken,
-         a fade reads as "there's more", which is the truth. The mask lives on whichever
-         side actually clips. */
-      bar.classList.toggle('clip-l', !atL);
+      /* Right-clip only: content sliding under the sticky window-verbs cluster fades
+         beneath it (see .bar-end's shadow). The left edge is already covered - the left
+         arrow wears its own soft shadow whenever it is standing. */
       bar.classList.toggle('clip-r', !atR);
     };
     L.addEventListener('click', () => bar.scrollBy({ left: -240, behavior: 'smooth' }));
