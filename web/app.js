@@ -1485,7 +1485,9 @@ function infoNote(msg) {
   if (el) el.innerHTML = `<span class="muted">${String(msg).slice(0, 200)}</span>`;
 }
 
-const PANE_GROUP = { dbars: 'dbars', oi: 'oi', nl: 'nl', ns: 'ns', fpbs: 'fpbs', btPane: 'btPane', rsi: 'rsi', macd: 'macd', stoch: 'stoch' };
+/* vol and tc were MISSING here, so their close buttons wrote `undefined.show` and the panes
+   never closed - "won't let me close the volume indicator", verbatim. */
+const PANE_GROUP = { vol: 'vol', tc: 'tc', dbars: 'dbars', oi: 'oi', nl: 'nl', ns: 'ns', fpbs: 'fpbs', btPane: 'btPane', rsi: 'rsi', macd: 'macd', stoch: 'stoch' };
 /* The short name the settings chip wears, per pane. FPBS reads its own settable label - the strip
  * is the one pane people rename ("Stats", "Flow") because it is the one they keep open. */
 const PANE_CHIP = { vol: 'Volume', tc: 'Trade Count', dbars: 'DBars', oi: 'OI', nl: 'NL', ns: 'NS', btPane: 'Big Trades', rsi: 'RSI', macd: 'MACD', stoch: 'Stoch' };
@@ -1532,6 +1534,11 @@ function drawPaneChrome(list, plotW) {
   for (const pane of list) {
     // resize handle along the top edge
     paneHits.push({ type: 'resize', id: pane.id, x: 0, y: pane.y - 3, w: plotW, h: 7 });
+
+    /* Volume wears NO chrome at all - no chip, no close, no reorder. It is an add-on strip,
+       not an indicator pane; it opens and closes from the Vol toggle and the indicators hub,
+       and its settings sit behind a right-click on that toggle. The owner's spec. */
+    if (pane.id === 'vol') continue;
 
     const show = COARSE || revealed === pane.id;
 

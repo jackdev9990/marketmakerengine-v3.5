@@ -265,7 +265,9 @@ export function drawDBars(ctx, pane, bars, geom, cfg, series) {
 /* ----------------------------------------------------- volume / trade count */
 
 export function drawVol(ctx, pane, bars, geom, cfg) {
-  histPane(ctx, pane, bars, geom, cfg, 'Volume', (b) => b.volume);
+  /* Frameless on purpose: no top rule, no label, no header row. The volume strip is an add-on
+     under the price, not a windowed indicator - the reading already lives in the OHLC legend. */
+  histPane(ctx, pane, bars, geom, cfg, 'Volume', (b) => b.volume, true);
 }
 
 /* The reference splits the count by aggressor side; the warehouse keeps ONE count per bar, so
@@ -281,13 +283,17 @@ export function drawTrades(ctx, pane, bars, geom, cfg) {
  * hour on screen. (Declared AFTER its two exports on purpose: the cfg-key audit attributes a
  * helper's reads to the export region it sits in, and these reads belong to the histogram
  * panes, not to whatever export happens to precede them.) */
-function histPane(ctx, pane, bars, geom, cfg, label, valueOf) {
+function histPane(ctx, pane, bars, geom, cfg, label, valueOf, frameless) {
   const { barX, barW } = geom;
   const last = bars[bars.length - 1];
-  paneFrame(ctx, pane, geom, label,
-    cfg.showLastValue && last ? (cfg.shortNumbers ? short(valueOf(last)) : full(valueOf(last), 0)) : '');
+  if (!frameless) {
+    paneFrame(ctx, pane, geom, label,
+      cfg.showLastValue && last ? (cfg.shortNumbers ? short(valueOf(last)) : full(valueOf(last), 0)) : '');
+  }
 
-  const inner = { y: pane.y + 16, h: pane.h - 20 };
+  const inner = frameless
+    ? { y: pane.y + 2, h: pane.h - 4 }
+    : { y: pane.y + 16, h: pane.h - 20 };
   let max = 0;
   for (const b of bars) if ((valueOf(b) || 0) > max) max = valueOf(b);
   if (!(max > 0) || inner.h < 4) return;
