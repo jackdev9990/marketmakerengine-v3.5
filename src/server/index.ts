@@ -1019,7 +1019,25 @@ const server = createServer((req, res) => {
       if (!from) return json(200, { coin, days, snapshots: [] });
       const snapshots = [];
       for (const d of dateRange(from, to)) snapshots.push(...readDay(coin, d));
-      return json(200, { coin, from, to, days, count: snapshots.length, snapshots });
+      /* max= thins the series EVENLY before it is serialised. A month of five-minute snapshots is
+         eight and a half thousand of them carrying a couple of hundred buckets each - tens of
+         megabytes of JSON to draw a picture that is at most two thousand pixels wide. Three days
+         already weigh 2.3MB. Thinning here rather than in the browser means the wire carries what
+         the plot can show and nothing more; the newest snapshot is always kept, because that is
+         the one the reader is looking at the right-hand edge of. */
+      const max = Math.max(0, Math.min(20_000, Number(url.searchParams.get('max')) || 0));
+      let out = snapshots;
+      if (max && snapshots.length > max) {
+        const stride = snapshots.length / max;
+        out = [];
+        for (let i = 0; i < max; i++) {
+          const sn = snapshots[Math.floor(i * stride)];
+          if (sn) out.push(sn);
+        }
+        const newest = snapshots[snapshots.length - 1];
+        if (newest && out[out.length - 1] !== newest) out[out.length - 1] = newest;
+      }
+      return json(200, { coin, from, to, days, count: out.length, total: snapshots.length, snapshots: out });
     }
     if (url.pathname === '/api/liqmap/archive') {
       return json(200, { coins: archivedCoins() });
