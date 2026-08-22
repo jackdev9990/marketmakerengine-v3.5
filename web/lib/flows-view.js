@@ -417,8 +417,12 @@ export function renderFlows(host, handlers = {}) {
        finds these before it reads any number - which is the whole function: the rows that matter
        are findable without reading the column. Only on liquidations; a voluntary close is not the
        event this marks. */
-    const boom = isClose ? '' : boomFor(p.usd);
-    if (boom) row.appendChild(el('span', 'fl-boom', boom));
+    /* ALWAYS appended, empty when there is nothing to mark. A grid column that only some rows fill
+       is a column every other row shifts past - the same defect that once moved every cell in this
+       feed one track left when a cell was hidden. */
+    const boomEl = el('span', 'fl-boom', isClose ? '' : boomFor(p.usd));
+    if (boomEl.textContent) boomEl.title = `${money(p.usd)} - ${['', 'large', 'very large', 'huge'][tierOf(p.usd)]}`;
+    row.appendChild(boomEl);
     /* THE WALLET. Bybit publishes that a long was closed and never whose; Hyperliquid publishes
        the account, which is the whole reason this feed moved venue. A row you can click through
        to a position is a different object from a row you can only read. */

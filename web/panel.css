@@ -898,7 +898,11 @@ body.view-page .bar { display: none; }
 
 .fl-row {
   display: grid;
-  grid-template-columns: 14px 86px minmax(96px, max-content) 84px 16px minmax(84px, 1fr) 92px 44px;
+  /* Nine columns, and the MARKER HAS ONE OF ITS OWN. It was appended into an eight-column grid,
+     which does not widen a grid - it wraps: every marked row pushed its timestamp onto a second
+     line and the rows stopped being the same height. A fixed width rather than auto so the wallet
+     and the time stay aligned down the column whether a row carries markers or not. */
+  grid-template-columns: 14px 86px minmax(96px, max-content) 84px 16px minmax(84px, 1fr) 34px 92px 44px;
   align-items: center;
   gap: 8px;
   padding: 5px 14px;
@@ -994,10 +998,19 @@ body.view-page .bar { display: none; }
    The marker is sized DOWN and set at low opacity: it is a landmark to find a row by, not a
    decoration, and at full weight three of them next to a figure would out-ink the figure. */
 .fl-boom {
-  font-size: 9px;
+  /* NAME THE EMOJI FONT. The row inherits the interface stack, which on a machine without emoji
+     coverage renders these as tofu boxes - three grey rectangles beside a figure, which reads as a
+     rendering fault rather than as a marker. Every platform's colour-emoji face is named so the
+     glyph is drawn by something that actually has it. */
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", "Segoe UI Symbol", sans-serif;
+  /* BIG ENOUGH TO BE A GLYPH. At 9px the emoji stops being readable as anything and degrades to
+     three orange dots, which is worse than no marker: a reader sees coloured specks and looks for
+     what is wrong with the rendering. Eleven is the smallest size at which it still reads as the
+     thing it is, with the letters pulled together so three of them still fit one column. */
+  font-size: 11px;
   line-height: 1;
-  opacity: 0.75;
-  letter-spacing: -1px;
+  opacity: 0.9;
+  letter-spacing: -2px;
   flex: 0 0 auto;
   /* Never the reason a row wraps or a column moves: the feed is a grid and this is a guest in it. */
   white-space: nowrap;
@@ -1049,7 +1062,7 @@ body.view-page .bar { display: none; }
     /* The price needs room for its longest real value - 0.00439971 and 77,270.7399 both occur -
        so it gets a floor of 76px and the wallet gives way instead; an address is already elided,
        and losing two characters of it costs nothing a price cannot afford to lose. */
-    grid-template-columns: 14px 72px minmax(0, auto) 74px minmax(76px, 1fr) 64px 40px;
+    grid-template-columns: 14px 72px minmax(0, auto) 74px minmax(76px, 1fr) 24px 64px 40px;
     gap: 6px;
     padding: 6px 10px;
   }
