@@ -984,10 +984,24 @@ body.view-page .bar { display: none; }
 .fl-price { color: var(--ink-dim); font-variant-numeric: tabular-nums; }
 .fl-time { color: var(--ink-faint); font-variant-numeric: tabular-nums; text-align: right; }
 
-/* THREE WEIGHTS, NOT A GLYPH. The channels mark size with rows of fire emoji; the breaks below
-   are where that channel's own sample breaks - a hundred thousand, then a hundred and fifty, then
-   a quarter million - carried as tint and weight instead, because a glyph in a column of figures
-   is the one thing that would make this read as a chat window rather than a tool. */
+/* THREE WEIGHTS, AND THE GLYPH. The breaks are where the reference channel's own sample breaks -
+   a hundred thousand, then a hundred and fifty, then a quarter million. This carried them as tint
+   and weight ALONE, on the argument that a glyph in a column of figures would make the feed read
+   as a chat window rather than a tool; the owner compared the two feeds and asked for the markers,
+   and he is right that the tint alone is easy to look past while scrolling a cascade. Both now run
+   off one function so the shading and the markers cannot disagree - see tierOf in flows-format.js.
+
+   The marker is sized DOWN and set at low opacity: it is a landmark to find a row by, not a
+   decoration, and at full weight three of them next to a figure would out-ink the figure. */
+.fl-boom {
+  font-size: 9px;
+  line-height: 1;
+  opacity: 0.75;
+  letter-spacing: -1px;
+  flex: 0 0 auto;
+  /* Never the reason a row wraps or a column moves: the feed is a grid and this is a guest in it. */
+  white-space: nowrap;
+}
 .fl-row.t1 { background: linear-gradient(90deg, color-mix(in srgb, var(--buy) 7%, transparent), transparent 55%); }
 .fl-row.t1.down { background: linear-gradient(90deg, color-mix(in srgb, var(--sell) 8%, transparent), transparent 55%); }
 .fl-row.t2 { background: linear-gradient(90deg, color-mix(in srgb, var(--buy) 13%, transparent), transparent 62%); }

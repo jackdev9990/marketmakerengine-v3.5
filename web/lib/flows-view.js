@@ -8,9 +8,14 @@
  * backwards through the day - and the scroll sticks to the bottom while you are at the bottom, so
  * a feed you are watching never scrolls itself out from under you, and a feed you have scrolled
  * back into holds still while prints keep arriving behind your back. Days are separated the way a
- * chat separates them. The only departure from the channels is that a big print gets weight and a
- * tint rather than a row of fire emoji: a glyph in a column of figures is the single thing that
- * would make a professional tool read as a chat window.
+ * chat separates them. A big print gets weight and a tint AND the reference's own markers.
+ *
+ * That last part was argued the other way here for a while - "a glyph in a column of figures is the
+ * single thing that would make a professional tool read as a chat window" - and the owner settled
+ * it by comparing the two feeds side by side and asking for them to be the same. He is right about
+ * what the markers are for: scrolling a cascade, the eye finds them before it reads any number, and
+ * the tint alone does not survive being looked past. The tint stays, on the same thresholds, so the
+ * two say one thing rather than two - see tierOf.
  *
  * SCROLLBACK IS REAL. Reaching the top pulls the next page out of the recorded archive
  * (/api/flows/history), so the history goes back as far as the recorder has been running rather
@@ -32,6 +37,7 @@
  */
 
 import { lucide } from './icons.js';
+import { money, priceText, boomFor, tierOf } from './flows-format.js';
 
 /* Deep enough that a full day of majors fits without paging twice, bounded so a tab left open
    overnight does not grow without limit. Trimming only ever happens at the OLD end, and only
@@ -48,9 +54,6 @@ const COINS_KEY = 'orderflow.flows.coins.v1';
    and the weight tiers below sit where that sample's own breaks fall. */
 const DEFAULT_MIN = 50_000;
 const MIN_STEPS = [0, 10_000, 25_000, 50_000, 100_000, 250_000, 1_000_000];
-const TIER_1 = 100_000;
-const TIER_2 = 150_000;
-const TIER_3 = 250_000;
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -59,27 +62,6 @@ const el = (tag, cls, text) => {
   return n;
 };
 
-/* $100.39K, $1.24M - the flow channels' own grammar, and the reason is legibility rather than
-   taste: a column of full notionals is a column nobody can compare down. */
-const money = (v) => {
-  if (!Number.isFinite(v)) return '--';
-  if (v >= 1e9) return `$${(v / 1e9).toFixed(2)}B`;
-  if (v >= 1e6) return `$${(v / 1e6).toFixed(2)}M`;
-  if (v >= 1e3) return `$${(v / 1e3).toFixed(2)}K`;
-  return `$${v.toFixed(0)}`;
-};
-
-/* The price is printed at the instrument's OWN resolution: $674.2352 and $0.00402608 are both
-   right, and rounding either to two decimals would throw away the thing being reported.
-   Three significant figures turned PUMP's 0.00439971 into 0.0044 - a sub-cent coin has all of its
-   information in those digits, and the reference channel prints every one of them. Eight decimal
-   places with the trailing zeros dropped keeps what was reported without inventing precision. */
-const priceText = (p) => {
-  if (!Number.isFinite(p)) return '--';
-  if (p >= 1000) return p.toLocaleString('en-US', { maximumFractionDigits: 4 });
-  if (p >= 1) return String(Number(p.toFixed(4)));
-  return String(Number(p.toFixed(8)));
-};
 
 const hhmm = (ts) => {
   const d = new Date(ts);
@@ -396,8 +378,6 @@ export function renderFlows(host, handlers = {}) {
    * opposite of what "short = red" would suggest, so it is spelled out in the words as well as in
    * the colour rather than left to the dot alone.
    */
-  const tierOf = (usd) => (usd >= TIER_3 ? 3 : usd >= TIER_2 ? 2 : usd >= TIER_1 ? 1 : 0);
-
   const rowEl = (p) => {
     const t = tierOf(p.usd);
     const isClose = p.kind === 'close';
@@ -433,6 +413,12 @@ export function renderFlows(host, handlers = {}) {
     row.appendChild(el('span', 'fl-size', money(p.usd)));
     row.appendChild(el('span', 'fl-at', 'at'));
     row.appendChild(el('span', 'fl-price', `$${priceText(p.price)}`));
+    /* THE SIZE MARKER, after the price, where the reference puts it. Scrolling a cascade, the eye
+       finds these before it reads any number - which is the whole function: the rows that matter
+       are findable without reading the column. Only on liquidations; a voluntary close is not the
+       event this marks. */
+    const boom = isClose ? '' : boomFor(p.usd);
+    if (boom) row.appendChild(el('span', 'fl-boom', boom));
     /* THE WALLET. Bybit publishes that a long was closed and never whose; Hyperliquid publishes
        the account, which is the whole reason this feed moved venue. A row you can click through
        to a position is a different object from a row you can only read. */

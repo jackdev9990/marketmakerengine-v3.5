@@ -25,7 +25,7 @@
  * Eighteen lookups a minute is nothing against the rate budget, and it gets the victim's address,
  * which is the part that makes a row worth clicking.
  */
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 const WS_URL = 'wss://api.hyperliquid.xyz/ws';
@@ -85,6 +85,43 @@ export interface HlLiquidation {
   kind?: 'liq' | 'close';
   /** realised PnL, on a close */
   pnl?: number;
+  /** decimals the venue quoted this instrument in; the averaged price is rounded back to it */
+  dp?: number;
+}
+
+/* How many decimals the VENUE published for this price.
+ *
+ * A volume-weighted average invents precision: eleven fills at 0.191585 average to
+ * 0.19158514... and printing that says the price was known to eight decimals when the venue
+ * quoted six. The reference channel prints six because that is what Hyperliquid published, and the
+ * tick differs per asset - ZEC quotes four decimals, PUMP eight - so this is read off the fill
+ * rather than assumed. */
+const decimalsOf = (px: string): number => {
+  const dot = px.indexOf('.');
+  return dot < 0 ? 0 : px.length - dot - 1;
+};
+
+/**
+ * How many decimals to print an averaged price at.
+ *
+ * Neither half of this is enough alone, which is why it is fitted to the reference's own output
+ * rather than assumed. Rounding to the FILLS' precision loses real information: FARTCOIN fills quote
+ * five decimals, and eleven of them average to 0.19158514, which the reference published as
+ * 0.191585 - six. But six significant figures alone is too few the other way: ZEC quotes four
+ * decimals at 845.9809, and six figures would round that to 845.981, which the reference did not do.
+ *
+ * So it is the GREATER of the two - never coarser than the venue quoted, never fewer than six
+ * significant figures for a number that is genuinely an average. That reproduces all twenty of the
+ * reference rows, across four instruments quoting four, five and eight decimals.
+ */
+export function quoteDecimals(price: number, fillDp: number): number {
+  if (!Number.isFinite(price) || price <= 0) return fillDp;
+  /* Below one, the leading zeros after the point are not significant figures, so they are added on
+     top of the six. At or above one, the integer digits use them up. */
+  const sigDp = price < 1
+    ? 6 + Math.max(0, -Math.floor(Math.log10(price)) - 1)
+    : Math.max(0, 6 - (Math.floor(Math.log10(price)) + 1));
+  return Math.min(12, Math.max(fillDp, sigDp));
 }
 
 type Listener = (batch: HlLiquidation[]) => void;
@@ -102,7 +139,13 @@ let minuteStartedAt = 0;
 let started = false;
 let ws: WebSocket | null = null;
 let retry = 0;
-const status = { coins: 0, trades: 0, probes: 0, lookups: 0, found: 0, errors: 0, connected: false };
+const status = {
+  coins: 0, trades: 0, probes: 0, lookups: 0, found: 0, errors: 0, connected: false,
+  /* Why probes did not become lookups, and what the endpoint said when one failed. Without these a
+     quiet feed and a throttled one are the same two numbers. */
+  cappedMin: 0, cachedTtl: 0, alreadyQueued: 0, seeded: 0,
+  lastErrStatus: 0,
+};
 
 const filePath = (coin: string, date: string) => `data/rekt/hyperliquid/${coin}/${date}.ndjson`;
 
@@ -115,6 +158,46 @@ function record(liq: HlLiquidation): void {
   } catch {
     /* a full disk must not take the feed down */
   }
+}
+
+/**
+ * Refill the live ring from what was recorded, so a restart does not blank the feed.
+ *
+ * The rows were already going to disk; only the ring anyone READS was memory-only, so every deploy
+ * served an empty feed while the reference channel showed hours of scrollback. That is the most
+ * visible way the two differ, and it is not a detection problem at all - the liquidations were
+ * caught, recorded, and then not shown.
+ *
+ * Two days rather than one, because a deploy just after midnight UTC would otherwise seed almost
+ * nothing. Sorted by time across coins and trimmed to the ring, which is what a feed reads.
+ */
+function seedFromDisk(): void {
+  const root = 'data/rekt/hyperliquid';
+  if (!existsSync(root)) return;
+  const days = new Set([
+    new Date().toISOString().slice(0, 10),
+    new Date(Date.now() - 86_400_000).toISOString().slice(0, 10),
+  ]);
+  const rows: HlLiquidation[] = [];
+  try {
+    for (const coin of readdirSync(root)) {
+      for (const day of days) {
+        for (const r of hlLiqHistory(coin, day)) {
+          if (Number.isFinite(r?.ts)) rows.push(r);
+        }
+      }
+    }
+  } catch {
+    /* an unreadable recording is a thinner feed, not a dead one */
+  }
+  if (!rows.length) return;
+  rows.sort((a, b) => a.ts - b.ts);
+  for (const r of rows.slice(-KEEP)) recent.push(r);
+  status.seeded = recent.length;
+  /* Nothing here can be shown twice, and it needs no guard of its own: a probe reaches three
+     minutes back, but every fill it returns is dropped unless `ts >= startedAt`, and everything on
+     disk is by definition older than this boot. A burst still in flight when the process stopped is
+     lost rather than duplicated, which is the right way round. */
 }
 
 /** Read a recorded day back. [] for a day nobody was listening on, which is honest. */
@@ -157,8 +240,21 @@ const BURST_MS = 2500;
 interface Burst { liq: HlLiquidation; notional: number; timer: NodeJS.Timeout }
 const bursts = new Map<string, Burst>();
 
-function collect(f: HlLiquidation): void {
-  const key = `${f.address}|${f.coin}|${f.side}`;
+function collect(f: HlLiquidation, oid = ''): void {
+  /* THE ORDER IS THE EVENT, and the gap timer never measured what it looked like it measured.
+   *
+   * A forced close is ONE order worked through the book, so its fills all carry the same oid and
+   * land in the same millisecond - checked against a live cascade: three liquidations on one wallet
+   * came back as 164 fills across three oids, each oid spanning 0.0 seconds, and summing each oid
+   * on its own reproduced the reference channel's three rows to the cent ($335.02K at 0.191585,
+   * $270.62K at 0.193447).
+   *
+   * Keying on wallet|coin|side alone merged all three into one, and BURST_MS did not save it: the
+   * fills of a whole three-minute response are processed in one tight loop, so the 2.5s timer was
+   * measuring OUR loop rather than the distance between the fills. Two liquidations sixty-six
+   * seconds apart merged because nothing waited in between. The timer still exists, for the fills
+   * of one order that arrive across two probes; it just no longer decides what an event IS. */
+  const key = `${f.address}|${f.coin}|${f.side}|${oid}`;
   const held = bursts.get(key);
   if (held) {
     clearTimeout(held.timer);
@@ -168,6 +264,7 @@ function collect(f: HlLiquidation): void {
     if (f.kind === 'close') held.liq.pnl = (held.liq.pnl ?? 0) + (f.pnl ?? 0);
     /* volume-weighted: the price the whole position came off at, not the last shred of it */
     held.liq.price = held.liq.size > 0 ? held.notional / held.liq.size : f.price;
+    held.liq.dp = Math.max(held.liq.dp ?? 0, f.dp ?? 0);
     held.liq.ts = Math.max(held.liq.ts, f.ts);
     held.timer = setTimeout(() => { bursts.delete(key); release(held.liq); }, BURST_MS);
     held.timer.unref?.();
@@ -184,6 +281,12 @@ function collect(f: HlLiquidation): void {
    arrived in forty parts. */
 function release(liq: HlLiquidation): void {
   if (liq.kind === 'close' && liq.usd < CLOSE_USD) return;
+  /* Back to the precision the venue actually quoted - see decimalsOf. Done here rather than in the
+     formatter because it is a fact about the DATUM, not about how it is displayed: every consumer
+     of this row, including the recording on disk, should carry the honest number. */
+  if (liq.dp != null && Number.isFinite(liq.price)) {
+    liq.price = Number(liq.price.toFixed(quoteDecimals(liq.price, liq.dp)));
+  }
   push(liq);
 }
 
@@ -224,7 +327,14 @@ const FILL_WINDOW_MS = 180_000;
 /* Lookups run through a short queue rather than all at once. Twenty large trades can land in the
  * same second and each carries two addresses; forty simultaneous requests is what the endpoint
  * refused, not the volume itself. */
-const queue: string[] = [];
+/* WEIGHTED, not first-come.
+ *
+ * A cascade puts thousands of qualifying trades on the tape in a minute, far more than the lookup
+ * ceiling allows, and FIFO spends the whole budget on whoever printed first - which in a busy
+ * market is the market makers, since they are in every trade. The wallets being taken apart arrive
+ * throughout the minute and were simply dropped. Ordering by the size of the print that raised the
+ * probe means the ceiling, when it bites, bites the least interesting candidates. */
+const queue: Array<{ addr: string; usd: number }> = [];
 const queued = new Set<string>();
 let running = 0;
 const CONCURRENCY = 3;
@@ -243,7 +353,11 @@ function pump(): void {
       setTimeout(pump, wait).unref?.();
       return;
     }
-    const addr = queue.shift()!;
+    /* Biggest first. The queue is short - it drains at eight a second - so a linear pick costs
+       nothing and avoids a heap for a list that rarely holds more than a few dozen. */
+    let bi = 0;
+    for (let i = 1; i < queue.length; i++) if (queue[i]!.usd > queue[bi]!.usd) bi = i;
+    const addr = queue.splice(bi, 1)[0]!.addr;
     queued.delete(addr);
     lastSentAt = Date.now();
     running++;
@@ -252,20 +366,24 @@ function pump(): void {
 }
 
 /** Ask about this address soon, at most once per TTL, without blocking the socket. */
-function enqueue(address: string): void {
+function enqueue(address: string, usd = 0): void {
   const now = Date.now();
   if (now - minuteStartedAt > 60_000) { minuteStartedAt = now; lookupsThisMinute = 0; }
-  if (lookupsThisMinute >= MAX_LOOKUPS_PER_MIN) return;
+  /* WHY a probe was refused, counted separately. "probes 195, lookups 127" says sixty-eight were
+     dropped and nothing about which reason, and the two want opposite fixes: the ceiling biting
+     means the budget is too small for a cascade, while the address cache biting means the same
+     wallets are simply being named over and over, which is correct and costs nothing. */
+  if (lookupsThisMinute >= MAX_LOOKUPS_PER_MIN) { status.cappedMin++; return; }
   const last = askedAt.get(address) ?? 0;
-  if (now - last < ADDR_TTL_MS) return;
-  if (queued.has(address)) return;
+  if (now - last < ADDR_TTL_MS) { status.cachedTtl++; return; }
+  if (queued.has(address)) { status.alreadyQueued++; return; }
   askedAt.set(address, now);
   if (askedAt.size > 5000) {
     for (const [k, t] of askedAt) { if (now - t > ADDR_TTL_MS * 4) askedAt.delete(k); }
   }
   lookupsThisMinute++;
   queued.add(address);
-  queue.push(address);
+  queue.push({ addr: address, usd });
   pump();
 }
 
@@ -278,7 +396,7 @@ async function lookup(address: string): Promise<void> {
       body: JSON.stringify({ type: 'userFillsByTime', user: address, startTime: Date.now() - FILL_WINDOW_MS }),
       signal: AbortSignal.timeout(12_000),
     });
-    if (!res.ok) { status.errors++; return; }
+    if (!res.ok) { status.errors++; status.lastErrStatus = res.status; return; }
     const fills = await res.json() as Array<Record<string, any>>;
     if (!Array.isArray(fills)) return;
     for (const f of fills) {
@@ -305,7 +423,8 @@ async function lookup(address: string): Promise<void> {
           method: 'close',
           kind: 'close',
           pnl: Number(f.closedPnl) || 0,
-        });
+          dp: decimalsOf(String(f.px)),
+        }, String(f.oid ?? ''));
         continue;
       }
       const tid = String(f.tid ?? `${f.hash}:${f.oid}`);
@@ -337,7 +456,8 @@ async function lookup(address: string): Promise<void> {
         address: victim,
         method: String(f.liquidation.method ?? 'market'),
         kind: 'liq',
-      });
+        dp: decimalsOf(String(f.px)),
+      }, String(f.oid ?? ''));
     }
   } catch {
     status.errors++;
@@ -394,7 +514,9 @@ function connect(coins: string[]): void {
         busy.set(addr, n);
         if (big || n === BUSY_TRADES) {
           status.probes++;
-          enqueue(addr);
+          /* The trade's size travels with the address, so a capped minute spends its lookups on the
+             biggest prints rather than on whoever happened to arrive first. */
+          enqueue(addr, Number.isFinite(usd) ? usd : 0);
         }
       }
     }
@@ -415,6 +537,9 @@ export async function startHlLiq(coinLimit = Number(process.env.HL_LIQ_COINS ?? 
   if (started) return;
   started = true;
   startedAt = Date.now();
+  /* Before the socket, so the first reader to connect is served the scrollback rather than an
+     empty feed that fills over the following hour. */
+  seedFromDisk();
   const coins = await topCoins(coinLimit);
   status.coins = coins.length;
   connect(coins);
