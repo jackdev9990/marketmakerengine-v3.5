@@ -1112,6 +1112,34 @@ export function drawSideProfile(ctx, profile, geom, cfg) {
   }
 }
 
+/* --------------------------------------------------------- line patterns
+ *
+ * ONE table, exported, because a dash pattern is drawn in two places that must agree: the stroke on
+ * the chart and the little sample the dropdown draws beside each option. They were separate copies
+ * of the same eight entries in draw.js and tools.js, with the option NAMES written out a third time
+ * in the drawing dialog - so editing a pattern in one file would leave the menu previewing a line
+ * the chart no longer draws, and the divergence would look like a rendering bug rather than what it
+ * is. Everything that offers a line style now reads from here.
+ *
+ * The first four keep their exact names because saved settings reference them by string - renaming
+ * one silently resets somebody's chart. The rest are the ones the owner asked for: longer dashes,
+ * dot-and-dash, and a fine dot that reads as a true dotted line rather than a dashed one at small
+ * widths.
+ */
+export const DASH_PATTERNS = {
+  Solid: [],
+  Dashed: [8, 5],
+  Dotted: [2, 3],
+  ShortDash2: [4, 3],
+  'Long dash': [16, 7],
+  'Dash dot': [10, 4, 2, 4],
+  'Fine dot': [1, 4],
+  'Wide gap': [6, 10],
+};
+
+/** The patterns in menu order, for anything building a line-style dropdown. */
+export const DASH_NAMES = Object.keys(DASH_PATTERNS);
+
 /* -------------------------------------------------------------- overlays */
 
 export function drawVwap(ctx, series, bars, geom, cfg) {
@@ -1121,26 +1149,12 @@ export function drawVwap(ctx, series, bars, geom, cfg) {
   /* One renderer serves the whole VWAP family - the daily line and the second and third lines the
      reference offers - so colour and dash arrive per call rather than being welded to the palette. */
   const colour = cfg.color || PALETTE.vwap;
-  /* The pattern table. The first four are the shipped values and keep their exact names, because
-     saved settings reference them by string - renaming one silently resets somebody's chart. The
-     rest are the ones the owner asked for: longer dashes, dot-and-dash, and a fine dot that reads
-     as a true dotted line rather than a dashed one at small widths. */
-  const DASHES = {
-    Solid: [],
-    Dashed: [8, 5],
-    Dotted: [2, 3],
-    ShortDash2: [4, 3],
-    'Long dash': [16, 7],
-    'Dash dot': [10, 4, 2, 4],
-    'Fine dot': [1, 4],
-    'Wide gap': [6, 10],
-  };
   /* A NUMBER beats a name. The reference offers both a named pattern and a numeric spacing, and
      when the numeric one is switched on it is the one you meant - it exists precisely for the gap
      the named list does not have. */
   const dash = cfg.customDash && cfg.customDashGap > 0
     ? [cfg.customDashGap, cfg.customDashGap]
-    : (DASHES[cfg.dash] ?? []);
+    : (DASH_PATTERNS[cfg.dash] ?? []);
   /* ROUND CAPS. "Round lines and dashes" - with a round cap a dot pattern draws as circles rather
      than as tiny rectangles, and a dashed line loses its cut ends. It applies to the line and its
      bands alike, so one choice describes the whole indicator. */

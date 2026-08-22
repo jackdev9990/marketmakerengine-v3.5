@@ -69,7 +69,16 @@ for (const file of FILES) {
         const isDeclName = parent && ts.isVariableDeclaration(parent) && parent.name === node;
         const isProperty = parent && ts.isPropertyAccessExpression(parent) && parent.name === node;
         const isKey = parent && ts.isPropertyAssignment(parent) && parent.name === node;
-        if (at !== undefined && node.pos < at && !isDeclName && !isProperty && !isKey) {
+        /* An IMPORT or EXPORT clause is never a dead-zone reference, in either half. Import
+           bindings are hoisted, so the local name is live before the first statement runs; and in
+           `import { A as B }` the token `A` names the OTHER module's export and creates no local
+           binding at all - so a module that imports someone else's `A` while exporting its own
+           read as using its own `A` sixty lines early. It compiles, it runs, and the gate cried
+           wolf, which is worse than silence: a red anyone has learned to wave through stops
+           carrying information. */
+        const isModuleClause = parent && (ts.isImportSpecifier(parent) || ts.isExportSpecifier(parent)
+          || ts.isImportClause(parent) || ts.isNamespaceImport(parent));
+        if (at !== undefined && node.pos < at && !isDeclName && !isProperty && !isKey && !isModuleClause) {
           const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
           const dline = sf.getLineAndCharacterOfPosition(at).line + 1;
           console.error(`  ${file}:${line}  '${node.text}' is used before its declaration on line ${dline}`);

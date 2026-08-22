@@ -17,6 +17,7 @@ import { makePick } from './menu.js';
 import { askConfirm, notice } from './ask.js';
 import { TABS, PAGES, GROUP_TO_PAGE } from './settings-layout.js';
 import { colorField } from './color-field.js';
+import { DASH_PATTERNS } from './draw.js';
 import { openWindow, closeWindow } from './window.js';
 
 const WIN_ID = 'settings';
@@ -75,8 +76,14 @@ function buildControl(path, S, commit, preview) {
       commit(g, k, v);
     });
   } else if (field.kind === 'pick') {
-    /* The app's own menu, not the operating system's - see makePick, which every dialog shares. */
-    input = makePick(field.options.map(String), String(field.value), (v) => {
+    /* The app's own menu, not the operating system's - see makePick, which every dialog shares.
+       A field marked `dash` hands makePick the pattern for each option, so the menu and the closed
+       face DRAW the line instead of spelling out "ShortDash2". Same door either way: the value
+       committed is still the pattern's name. */
+    const opts = field.dash
+      ? field.options.map((o) => ({ id: String(o), label: String(o), dashPreview: DASH_PATTERNS[o] || [] }))
+      : field.options.map(String);
+    input = makePick(opts, String(field.value), (v) => {
       field.value = v;
       commit(g, k, v);
     });

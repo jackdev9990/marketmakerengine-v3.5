@@ -1,4 +1,5 @@
 import { ZONES } from './timefmt.js';
+import { DASH_NAMES } from './draw.js';
 /* The settings tree.
  *
  * This is the single source of truth for the whole UI: the settings dialogs, the right-click
@@ -206,6 +207,11 @@ const blocked = (label, value, why) => ({ kind: 'bool', label, value, help: why,
 const blockedNum = (label, value, why) => ({ kind: 'num', label, value, min: 0, help: why, disabled: why });
 const num = (label, value, min, max, step, help) => ({ kind: 'num', label, value, min, max, step, help });
 const pick = (label, value, options, help) => ({ kind: 'pick', label, value, options, help });
+/* A line-style dropdown DRAWS its options rather than naming them. "ShortDash2" and "Wide gap" are
+   two words that mean nothing until you see the stroke, and picking a pattern is a visual decision
+   the whole way down - the reference draws its samples, and every drawing dialog here already does.
+   The option list is the pattern table's own key order, so a pattern added there appears here. */
+const dashPick = (label, value, help) => ({ kind: 'pick', label, value, options: DASH_NAMES, help, dash: true });
 const color = (label, value, help) => ({ kind: 'color', label, value, help });
 
 /* A control whose backend does not exist yet is shown, disabled, with the reason on it. Hiding it
@@ -620,7 +626,7 @@ export function defaults() {
           'Needs the notional of every individual trade at bar resolution. The stored grid is '
           + 'aggregated - a cell holds bid and ask volume at a price, not the trades behind it - '
           + 'so the seven size bands cannot be separated after the fact.'),
-        dash: pick('VWAP dash', 'Solid', ['Solid', 'Dashed', 'Dotted', 'ShortDash2', 'Long dash', 'Dash dot', 'Fine dot', 'Wide gap'],
+        dash: dashPick('VWAP dash', 'Solid',
           'The line pattern. The first four are the shipped set; the rest are longer dashes, a '
           + 'dot-and-dash, a fine dot that reads as truly dotted rather than dashed, and a wide '
           + 'gap for a level you want present but quiet.'),
@@ -636,12 +642,12 @@ export function defaults() {
         vwap2Mode: pick('VWAP 2 Mode', 'Chart Week', VWAP_ANCHORS),
         vwap2Width: num('VWAP 2 line width', 2, 1, 10, 0.5),
         vwap2Color: color('VWAP 2 colour', '#4a9ba5'),
-        vwap2Dash: pick('VWAP 2 dash', 'ShortDash2', ['Solid', 'Dashed', 'Dotted', 'ShortDash2', 'Long dash', 'Dash dot', 'Fine dot', 'Wide gap']),
+        vwap2Dash: dashPick('VWAP 2 dash', 'ShortDash2'),
         vwap3Show: bool('Show VWAP 3', false),
         vwap3Mode: pick('VWAP 3 Mode', 'Visible Range', VWAP_ANCHORS),
         vwap3Width: num('VWAP 3 line width', 2, 1, 10, 0.5),
         vwap3Color: color('VWAP 3 colour', '#3f7fd4'),
-        vwap3Dash: pick('VWAP 3 dash', 'ShortDash2', ['Solid', 'Dashed', 'Dotted', 'ShortDash2', 'Long dash', 'Dash dot', 'Fine dot', 'Wide gap']),
+        vwap3Dash: dashPick('VWAP 3 dash', 'ShortDash2'),
       },
     },
 
@@ -711,7 +717,7 @@ export function defaults() {
            and the last thing it should do is out-ink the levels the trader actually drew. */
         color: color('Alert colour', '#ffffff'),
         width: num('Line width', 1, 1, 5, 1),
-        dash: pick('Line style', 'Dashed', ['Solid', 'Dashed', 'Dotted']),
+        dash: dashPick('Line style', 'Dashed'),
         showLabel: bool('Show price label', true),
         sound: bool('Play a sound when one fires', true),
         browserNotify: bool('Desktop notification when one fires', true),

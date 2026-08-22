@@ -21,7 +21,7 @@
  *   menuFor / apply         the right-click menu on a drawing, and its actions
  */
 
-import { PALETTE, short } from './draw.js';
+import { PALETTE, short, DASH_PATTERNS as NAMED_DASHES } from './draw.js';
 import { volumeProfile } from './profile.js';
 import { maxOf } from './extent.js';
 
@@ -100,17 +100,13 @@ export const TOOLS = [
   { id: 'zoomin', title: 'Zoom in', points: 2, icon: 'zoomIn' },
 ];
 
-/* The full dash vocabulary, shared with the VWAP settings - names are the stored values, so
-   the two surfaces can never drift. The two lowercase names are this module's own legacy. */
+/* The full dash vocabulary, shared with the VWAP settings - names are the stored values, so the
+   two surfaces can never drift. That was written of a second COPY of the table, which could drift
+   and would have done so silently; the eight named patterns now come from draw.js, the module that
+   strokes them. The two lowercase names are this module's own legacy: older drawings stored them,
+   so they still have to resolve. */
 export const DASH_PATTERNS = {
-  Solid: [],
-  Dashed: [8, 5],
-  Dotted: [2, 3],
-  ShortDash2: [4, 3],
-  'Long dash': [16, 7],
-  'Dash dot': [10, 4, 2, 4],
-  'Fine dot': [1, 4],
-  'Wide gap': [6, 10],
+  ...NAMED_DASHES,
   dashed: [6, 5],
   dotted: [1, 3],
 };

@@ -12,6 +12,7 @@ import { openWindow, closeWindow } from './window.js';
 import { makePick } from './menu.js';
 import { colorField } from './color-field.js';
 import * as Tools from './tools.js';
+import { DASH_NAMES } from './draw.js';
 
 /* How many decimals a price deserves here comes from the symbol's finest tick - the chart
    learns it from every bars response and tells us. The stored anchor keeps full precision;
@@ -32,10 +33,10 @@ const DASHED_FAMILY = new Set(['hline', 'hray', 'trend', 'arrow', 'ray', 'extlin
   'infoline', 'trendangle', 'pchannel', 'regtrend', 'flatchan', 'dchannel',
   'pitchfork', 'schiff', 'mschiff', 'insidefork', 'path', 'polyline']);
 
-/* The full vocabulary, shared with the VWAP settings - the stored value IS the name. The two
+/* The full vocabulary, shared with the VWAP settings - the stored value IS the name, and the list
+   comes from the table that strokes them rather than being spelled out a third time. The two
    lowercase entries are what older drawings carry; they read back as their capitalised kin. */
-const DASH_OPTS = ['Solid', 'Dashed', 'Dotted', 'ShortDash2', 'Long dash', 'Dash dot', 'Fine dot', 'Wide gap'];
-const dashOptRows = () => DASH_OPTS.map((n) => ({ id: n, label: n, dashPreview: Tools.DASH_PATTERNS[n] }));
+const dashOptRows = () => DASH_NAMES.map((n) => ({ id: n, label: n, dashPreview: Tools.DASH_PATTERNS[n] }));
 const dashShown = (v) => (!v || v === 'solid' ? 'Solid' : v === 'dashed' ? 'Dashed' : v === 'dotted' ? 'Dotted' : v);
 
 const el = (tag, cls, text) => {

@@ -11,6 +11,7 @@
  */
 
 import { drawLucide } from './icons.js';
+import { DASH_PATTERNS } from './draw.js';
 
 const LS_PREFIX = 'orderflow.alerts.';
 
@@ -245,7 +246,12 @@ export function render(ctx, g, palette, font, style = {}) {
    * reads as an edge marker rather than as something drawn on the data. */
   const mode = style.mode || 'Line';
   const showLabel = style.showLabel !== false;
-  const dash = { Solid: [], Dashed: [4, 4], Dotted: [1, 3] }[style.dash || 'Solid'] || [];
+  /* The shared vocabulary, not a private three-entry copy of it. This held its own table whose
+     'Dashed' was [4,4] against the canonical [8,5] and whose 'Dotted' was [1,3] against [2,3] - so
+     the same word named a visibly different line depending on whether it was an alert, a drawing or
+     the VWAP. Reading from the one table also means an alert can use the whole vocabulary rather
+     than the three patterns that happened to be written out here. */
+  const dash = DASH_PATTERNS[style.dash || 'Solid'] || [];
   const width = Number(style.width) || 1;
 
   ctx.save();
