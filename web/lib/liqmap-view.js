@@ -1135,7 +1135,8 @@ export function renderLiqmap(host, handlers = {}) {
       put(`C${fmtPx(lastC.c)}`, up ? inkShort() : inkLong());
     }
     if (field.vmax > 0) {
-      liqheat.drawColorbar(ctx, plotLeft + 44, plotBottom - 18, 116, 7, st.ramp, field.vmax, fmtUsd);
+      /* Bottom left, clear of the axis, and only when there is room for its two labels. */
+      if (plotW > 420) liqheat.drawColorbar(ctx, plotLeft + 116, plotBottom - 18, 108, 7, st.ramp, field.vmax, fmtUsd);
     }
 
     /* ---- crosshair and the reading under it ---- */
@@ -1535,12 +1536,25 @@ export function renderLiqmap(host, handlers = {}) {
         ctx.fillText(fmtPx(p), plotRight + 7, ly + 0.5);
       }
     }
+    /* NO CANDLES, NO TIME AXIS - and it has to be said, not left to the arithmetic.
+     *
+     * The window falls back to t0f = 0 and t1f = 1 when the candle fetch has not answered, which
+     * is the epoch, so the strip printed "Jan 1" six times under a map of live liquidation levels.
+     * That is worse than an empty axis: it is a confident wrong answer, and it is exactly what the
+     * pane looked like the afternoon the Hyperliquid candle proxy started returning 502s. The
+     * levels are still true with no price context, so they keep drawing; the axis says what is
+     * missing instead of inventing a date. */
     ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(154,160,178,0.9)';
-    const TT = 5;
-    for (let i = 0; i <= TT; i++) {
-      const ms = vt0 + (tSpan * i) / TT;
-      ctx.fillText(fmtAxisDate(ms), Math.min(Math.max(xOf(ms), 24), plotRight - 24), plotBottom + TIME_AXIS_H / 2 + 1);
+    if (!st.candles.length) {
+      ctx.fillText('price unavailable - liquidation levels only',
+        plotLeft + plotW / 2, plotBottom + TIME_AXIS_H / 2 + 1);
+    } else {
+      const TT = 5;
+      for (let i = 0; i <= TT; i++) {
+        const ms = vt0 + (tSpan * i) / TT;
+        ctx.fillText(fmtAxisDate(ms), Math.min(Math.max(xOf(ms), 24), plotRight - 24), plotBottom + TIME_AXIS_H / 2 + 1);
+      }
     }
 
     // 5) crosshair + price tag under the pointer
