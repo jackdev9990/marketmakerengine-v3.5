@@ -55,6 +55,20 @@
 - Passenger record: the cells commit carried the third session's newtab-mgroup/bookview CSS
   in panel.css (self-contained).
 
+## 08-22 LATER (prod e0ba3c0)
+
+- ICON SET = ICONOIR (MIT, npm devDependency `iconoir`, 24-grid stroke 1.5px). gen-icons MAP2
+  maps our names to iconoir file names and WINS over CUSTOM and MAP; CUSTOM keeps the
+  charting-only glyphs (fib, channels, forks, rays, brush, highlighter, keyboard, measure,
+  the rail faces). To add an icon: MAP2 first, CUSTOM only if the set has nothing true.
+  His verdicts so far: tabler "ugly", authored "not gonna cut it", Iconoir shipped on his
+  "download some pack" - watch for his reaction.
+- The position tool and the FRVP wear the reference's form (outlined profit/risk zones with
+  centred Target/Stop/Risk-Reward labels; Up/Down split rows, VA bright, POC brightest).
+- ONE GREY FRAME: toolbar + price-axis column + time strip + rail + tabs + status bar are all
+  --panel; only the plot is --bg. The corner cluster stands on the strip grey so time labels
+  never print through it.
+
 ## 08-22 CLOSE-OUT (prod 98780d8, certified: chart-ready in 2s, 2184 bars, zero errors)
 
 - LESSON: `:root[data-appearance="tv"] .rail button { margin: 0 4px }` in a later sheet TIES a
