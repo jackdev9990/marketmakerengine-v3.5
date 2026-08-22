@@ -110,6 +110,57 @@ const VIS_ROWS = [
   { key: 'ranges', label: 'Ranges' },
 ];
 
+/* Normalised visibility config for a drawing: every row present, defaults filled in. */
+function visOfDrawing(id) {
+  const cur = Tools.propsOf(id).vis || {};
+  const out = {};
+  for (const r of VIS_ROWS) {
+    const c = cur[r.key] || {};
+    out[r.key] = { on: c.on !== false };
+    if (r.lo != null) {
+      out[r.key].lo = Number.isFinite(c.lo) ? c.lo : r.lo;
+      out[r.key].hi = Number.isFinite(c.hi) ? c.hi : r.hi;
+    }
+  }
+  return out;
+}
+
+/* One Visibility page, shared by the anchored-VWAP window and the generic drawing window:
+   the same rows do the same thing on every drawing. */
+function paintVisibilityPage(page, id, apply) {
+  page.innerHTML = '';
+  for (const r of VIS_ROWS) {
+    const vis = visOfDrawing(id);
+    const wrap = el('span', 'dd-bandrow');
+    wrap.appendChild(checkbox(vis[r.key].on, (on) => {
+      const next = visOfDrawing(id);
+      next[r.key].on = on;
+      apply({ vis: next });
+    }));
+    if (r.lo != null) {
+      for (const end of ['lo', 'hi']) {
+        const inp = el('input', 'fld-input dd-visnum');
+        inp.type = 'text';
+        inp.inputMode = 'numeric';
+        inp.value = String(vis[r.key][end]);
+        inp.addEventListener('change', () => {
+          const v = Math.round(Number(inp.value));
+          if (!Number.isFinite(v) || v < 1 || v > r.hi) {
+            inp.value = String(visOfDrawing(id)[r.key][end]);
+            return;
+          }
+          const next = visOfDrawing(id);
+          next[r.key][end] = v;
+          if (next[r.key].lo > next[r.key].hi) next[r.key][end === 'lo' ? 'hi' : 'lo'] = v;
+          apply({ vis: next });
+        });
+        wrap.appendChild(inp);
+      }
+    }
+    page.appendChild(row(r.label, wrap));
+  }
+}
+
 function checkbox(on, onFlip) {
   const c = el('input');
   c.type = 'checkbox';
@@ -137,19 +188,6 @@ function openAvwapDialog(id, onChange) {
           on: !!(cur[k] && cur[k].on),
           color: (cur[k] && cur[k].color) || BAND_DEFAULT_COLOR[n],
         };
-      }
-    }
-    return out;
-  };
-  const visOf = () => {
-    const cur = Tools.propsOf(id).vis || {};
-    const out = {};
-    for (const r of VIS_ROWS) {
-      const c = cur[r.key] || {};
-      out[r.key] = { on: c.on !== false };
-      if (r.lo != null) {
-        out[r.key].lo = Number.isFinite(c.lo) ? c.lo : r.lo;
-        out[r.key].hi = Number.isFinite(c.hi) ? c.hi : r.hi;
       }
     }
     return out;
@@ -222,39 +260,7 @@ function openAvwapDialog(id, onChange) {
       (on) => apply({ priceLabel: on ? null : false }))));
   };
 
-  const paintVis = () => {
-    page.innerHTML = '';
-    for (const r of VIS_ROWS) {
-      const vis = visOf();
-      const wrap = el('span', 'dd-bandrow');
-      wrap.appendChild(checkbox(vis[r.key].on, (on) => {
-        const next = visOf();
-        next[r.key].on = on;
-        apply({ vis: next });
-      }));
-      if (r.lo != null) {
-        for (const end of ['lo', 'hi']) {
-          const inp = el('input', 'fld-input dd-visnum');
-          inp.type = 'text';
-          inp.inputMode = 'numeric';
-          inp.value = String(vis[r.key][end]);
-          inp.addEventListener('change', () => {
-            const v = Math.round(Number(inp.value));
-            if (!Number.isFinite(v) || v < 1 || v > r.hi) {
-              inp.value = String(visOf()[r.key][end]);
-              return;
-            }
-            const next = visOf();
-            next[r.key][end] = v;
-            if (next[r.key].lo > next[r.key].hi) next[r.key][end === 'lo' ? 'hi' : 'lo'] = v;
-            apply({ vis: next });
-          });
-          wrap.appendChild(inp);
-        }
-      }
-      page.appendChild(row(r.label, wrap));
-    }
-  };
+  const paintVis = () => paintVisibilityPage(page, id, apply);
 
   const tabs = [
     { key: 'inputs', label: 'Inputs', paint: paintInputs },
@@ -324,6 +330,7 @@ export function openDrawingDialog(id, onChange = () => {}) {
     { key: 'style', label: 'Style' },
     ...(LINE_FAMILY.has(props.type) || props.type === 'text' ? [{ key: 'text', label: 'Text' }] : []),
     { key: 'coords', label: 'Coordinates' },
+    { key: 'vis', label: 'Visibility' },
   ];
   let active = 'style';
 
@@ -441,7 +448,12 @@ export function openDrawingDialog(id, onChange = () => {}) {
     });
   };
 
-  const paints = { style: paintStyle, text: paintText, coords: paintCoords };
+  const paints = {
+    style: paintStyle,
+    text: paintText,
+    coords: paintCoords,
+    vis: () => paintVisibilityPage(page, id, apply),
+  };
   const paintTabs = () => {
     tabsRow.innerHTML = '';
     for (const t of tabs) {
@@ -472,6 +484,7 @@ export function openDrawingDialog(id, onChange = () => {}) {
       labelSize: snapshot.labelSize === 11 ? null : snapshot.labelSize,
       labelBold: snapshot.labelBold ? null : false,
       labelItalic: snapshot.labelItalic ? true : null,
+      vis: snapshot.vis,
       points: snapshot.points,
     });
     onChange();
@@ -480,5 +493,5 @@ export function openDrawingDialog(id, onChange = () => {}) {
   ok.addEventListener('click', () => closeWindow(winId));
   foot.append(cancel, ok);
 
-  openWindow({ id: winId, title, body, foot, w: 380, h: 380 });
+  openWindow({ id: winId, title, body, foot, w: 380, h: 430 });
 }

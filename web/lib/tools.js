@@ -354,6 +354,7 @@ export function hitTest(x, y, g) {
   for (let i = state.items.length - 1; i >= 0; i--) {
     const d = state.items[i];
     if (d.hidden || d.locked) continue; // hidden cannot be seen, locked cannot be grabbed
+    if (!drawingVisible(d, g)) continue; // not on THIS kind of chart right now
     const pts = d.points.map((p) => px(g, p));
 
     for (let h = 0; h < pts.length; h++) {
@@ -368,23 +369,21 @@ export function hitTest(x, y, g) {
     } else if (d.type === 'avwap') {
       /* The line people see is the CURVE; the anchor row was only where the curve begins.
        * Sampled against the memoized series, clipped to the bars actually on screen. */
-      if (avwapVisible(d, g)) {
-        const series = avwapSeries(d.points[0].t, g, d.source);
-        const vis = g.bars && g.bars.length
-          ? { a: g.bars[0].timeStart, b: g.bars[g.bars.length - 1].timeStart } : null;
-        let px0 = null;
-        let py0 = null;
-        for (const sPt of series) {
-          if (vis && (sPt.t < vis.a || sPt.t > vis.b)) continue;
-          const sx = g.xOfTime(sPt.t);
-          const sy = g.yOf(sPt.price);
-          if (px0 != null
-            && dist2ToSegment(x, y, px0, py0, sx, sy) <= GRAB * GRAB) {
-            return { id: d.id, handle: -1 };
-          }
-          px0 = sx;
-          py0 = sy;
+      const series = avwapSeries(d.points[0].t, g, d.source);
+      const vis = g.bars && g.bars.length
+        ? { a: g.bars[0].timeStart, b: g.bars[g.bars.length - 1].timeStart } : null;
+      let px0 = null;
+      let py0 = null;
+      for (const sPt of series) {
+        if (vis && (sPt.t < vis.a || sPt.t > vis.b)) continue;
+        const sx = g.xOfTime(sPt.t);
+        const sy = g.yOf(sPt.price);
+        if (px0 != null
+          && dist2ToSegment(x, y, px0, py0, sx, sy) <= GRAB * GRAB) {
+          return { id: d.id, handle: -1 };
         }
+        px0 = sx;
+        py0 = sy;
       }
     } else if (d.type === 'vline') {
       if (Math.abs(x - pts[0].x) <= GRAB) return { id: d.id, handle: -1 };
@@ -1021,7 +1020,7 @@ function avwapSeries(startT, g, source) {
 
 /* The reference's per-drawing Visibility tab: which bar kinds, and which spans of them, show
    this drawing. Absent config means visible everywhere - old drawings never blink out. */
-function avwapVisible(d, g) {
+function drawingVisible(d, g) {
   const v = d.vis;
   if (!v) return true;
   const kind = g.barKind || 'Time';
@@ -1163,6 +1162,7 @@ function extended(pts, d, W) {
 
 function paintOne(ctx, d, g, selected, hovered) {
   if (d.hidden) return;
+  if (!drawingVisible(d, g)) return;
   const pts = d.points.map((p) => px(g, p));
   const W = g.plotW;
   const H = g.priceH;
@@ -1569,7 +1569,6 @@ function paintOne(ctx, d, g, selected, hovered) {
       break;
     }
     case 'avwap': {
-      if (!avwapVisible(d, g)) break;
       const series = avwapSeries(d.points[0].t, g, d.source);
       if (series.length < 2) break;
       const trace = (off) => {
