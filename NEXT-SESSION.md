@@ -105,7 +105,11 @@ HEATMAP ITSELF - Liq Map gained Wall | Heatmap, rendering /api/liqmap/history as
 (offscreen snapshot-x-bucket grid, p95 normalisation, blue->amber ramp, mark path, hover
 readout; lv-moderow CSS). Archive deepens daily on its own.
 
-STILL QUEUED (next session): path/polyline/arc/curve/double-curve/rotated-rect; long/short
+DONE since: arc/curve/double-curve/rotated-rect/polyline (variable-point mode: clicks add,
+dblclick/Enter/click-last commits, Escape cancels; sampled hit-tests); heatmap wheel-zoom +
+drag-pan + Reset (source-slice blit).
+
+STILL QUEUED (next session): long/short
 position split (needs REAL behavioural difference or it is a dead distinction); hide flyout
 variants (indicators/positions - needs a master gate at the pane/overlay choke); drawings-sync
 layout/global; zoom-in rail tool; TV line dialog tabs (Style/Text/Coordinates/Visibility);
