@@ -125,21 +125,31 @@ export function loadFor(symbol) {
 /* The words a line carries: centred on the line's own middle, above it by default, on it with
    a knockout so the stroke does not strike the text through, or below - the owner's spec for
    his R.VAH-style levels. Screen-space, constant size at every zoom. */
+/* The dash vocabulary every line in the family shares. */
+function applyDash(ctx, d) {
+  if (d.dash === 'dashed') ctx.setLineDash([6, 5]);
+  else if (d.dash === 'dotted') ctx.setLineDash([1, 3]);
+}
+
 function lineLabel(ctx, d, cx, cy, col) {
   if (!d.label) return;
   const pos = d.labelPos || 'above';
+  const size = d.labelSize || 11;
   ctx.save();
-  ctx.font = `600 11px ${PALETTE.ui}`;
-  ctx.textAlign = 'center';
+  ctx.font = `${d.labelItalic ? 'italic ' : ''}${d.labelBold === false ? 400 : 600} ${size}px ${PALETTE.ui}`;
+  const align = d.labelAlign || 'center';
+  ctx.textAlign = align === 'left' ? 'left' : align === 'right' ? 'right' : 'center';
+  const x = align === 'left' ? 8 : align === 'right' ? ctx.canvas.clientWidth - 8 : cx;
   ctx.textBaseline = pos === 'below' ? 'top' : pos === 'on' ? 'middle' : 'bottom';
   const y = pos === 'above' ? cy - 5 : pos === 'below' ? cy + 6 : cy;
   if (pos === 'on') {
     const w = ctx.measureText(d.label).width;
     ctx.fillStyle = PALETTE.bg;
-    ctx.fillRect(cx - w / 2 - 5, cy - 8, w + 10, 16);
+    const bx = align === 'left' ? x - 5 : align === 'right' ? x - w - 5 : x - w / 2 - 5;
+    ctx.fillRect(bx, cy - size / 2 - 3, w + 10, size + 6);
   }
   ctx.fillStyle = col;
-  ctx.fillText(d.label, cx, y);
+  ctx.fillText(d.label, x, y);
   ctx.restore();
 }
 
@@ -741,6 +751,42 @@ export function setProp(id, k, v) {
   return true;
 }
 
+/** The dialog's window into an object: read its editable face, write patches through it. */
+export function propsOf(id) {
+  const d = find(id);
+  if (!d) return null;
+  return {
+    id: d.id,
+    type: d.type,
+    color: d.color || null,
+    width: d.width || 2,
+    dash: d.dash || 'solid',
+    priceLabel: d.priceLabel !== false,
+    label: d.label || '',
+    labelPos: d.labelPos || 'above',
+    labelAlign: d.labelAlign || 'center',
+    labelSize: d.labelSize || 11,
+    labelBold: d.labelBold !== false,
+    labelItalic: !!d.labelItalic,
+    points: d.points.map((pt) => ({ ...pt })),
+  };
+}
+export function patch(id, changes) {
+  const d = find(id);
+  if (!d) return false;
+  mark();
+  for (const [k, val] of Object.entries(changes)) {
+    if (val === undefined) continue;
+    if (k === 'points' && Array.isArray(val)) {
+      d.points = val.map((pt) => ({ ...pt }));
+    } else if (val === null || val === '') delete d[k];
+    else d[k] = val;
+  }
+  persist();
+  return true;
+}
+export const typeOf = (id) => find(id)?.type ?? null;
+
 /** The text a line carries, and the door that sets it. Empty clears. */
 export const labelOf = (id) => find(id)?.label ?? '';
 export function setLabel(id, text) {
@@ -1056,11 +1102,13 @@ function paintOne(ctx, d, g, selected, hovered) {
     case 'hray': {
       const y = snapPx(pts[0].y, ctx.lineWidth);
       const x0 = d.type === 'hray' && !d.extendLeft ? pts[0].x : 0;
+      applyDash(ctx, d);
       ctx.beginPath();
       ctx.moveTo(x0, y);
       ctx.lineTo(W, y);
       ctx.stroke();
-      pill(ctx, W - 2, y, d.points[0].price.toFixed(1), col, null, 'r');
+      ctx.setLineDash([]);
+      if (d.priceLabel !== false) pill(ctx, W - 2, y, d.points[0].price.toFixed(1), col, null, 'r');
       lineLabel(ctx, d, (x0 + W) / 2, y, col);
       break;
     }
@@ -1489,10 +1537,12 @@ function paintOne(ctx, d, g, selected, hovered) {
       /* A trend line that says which way it means. The head is drawn in screen space from the
          segment's own angle, so it stays the same size at every zoom. */
       const [a, b] = pts;
+      applyDash(ctx, d);
       ctx.beginPath();
       ctx.moveTo(a.x, a.y);
       ctx.lineTo(b.x, b.y);
       ctx.stroke();
+      ctx.setLineDash([]);
       lineLabel(ctx, d, (a.x + b.x) / 2, (a.y + b.y) / 2, col);
       const ang = Math.atan2(b.y - a.y, b.x - a.x);
       const HEAD = 9 + (d.width || 2) * 2;

@@ -632,7 +632,7 @@ function openToolFlyout(btn, group, api) {
     const row = el('button', 'toolfly-row' + (api.activeTool() === t.id ? ' on' : ''));
     row.appendChild(icon(t.icon));
     row.appendChild(el('span', 'toolfly-name', t.title));
-    if (t.key) row.appendChild(el('kbd', null, t.key));
+    if (t.key) row.appendChild(el('kbd', null, t.key.replace(' ', ' + ')));
     const star = el('span', 'toolfly-star' + (pinnedTools().includes(t.id) ? ' on' : ''));
     star.appendChild(lucide('star', 13));
     star.title = 'Pin to the toolbar';
@@ -703,7 +703,11 @@ export function renderRail(host, api) {
     for (const g of TOOL_GROUPS) {
       const inGroup = g.tools.includes(active);
       const curId = inGroup ? active : (g.tools.includes(last[g.id]) ? last[g.id] : g.tools[0]);
-      const t = specs.find((x) => x.id === curId);
+      let t = specs.find((x) => x.id === curId);
+      if (g.id === 'gCursor' && api.cursorType) {
+        const ct = api.cursorType();
+        t = { ...t, icon: ct === 'cross' ? 'cross' : ct === 'dot' ? 'dotCursor' : 'cursor' };
+      }
       if (!t) continue;
       const b = el('button', 'tool grp' + (inGroup && active !== 'cursor' ? ' on' : '')
         + (g.id === 'gCursor' && active === 'cursor' ? ' on' : ''));

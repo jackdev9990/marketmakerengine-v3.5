@@ -184,6 +184,7 @@ function tabToState() {
   S.market = t.market;
   S.followNow = t.followNow !== false;
   S.finestTick = 0; // re-learned from the next response; symbols have different base grids
+  S.userTick = false; // a hand-picked tick belongs to the symbol it was picked on
   Tools.loadFor(`${S.venue}:${S.symbol}`); // a level on BTC means nothing on ETH
   Alerts.loadFor(`${S.venue}:${S.symbol}`); // and neither does an alert
   S.date = S.followNow ? todayUtc() : t.date;
@@ -432,6 +433,8 @@ try {
 
 /* The pencil-lock and the magnet's strength survive the session. */
 try {
+  const ct = localStorage.getItem('orderflow.cursorType.v1');
+  if (ct === 'cross' || ct === 'dot' || ct === 'arrow') S.cursorType = ct;
   Tools.setKeepDrawing(localStorage.getItem('orderflow.keepDrawing.v1') === '1');
   Tools.setAllLocked(localStorage.getItem('orderflow.lockDrawings.v1') === '1');
   const mm = localStorage.getItem('orderflow.magnetMode.v1');
@@ -3437,18 +3440,32 @@ function draw() {
       const snapX = cfg('grid.snapCrosshair') && S.hover != null
         ? barX(S.hover - view.from)
         : x;
-      ctx.strokeStyle = PALETTE.inkDim;
-      ctx.globalAlpha = 0.5;
-      ctx.setLineDash([3, 4]);
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(Math.round(snapX) + 0.5, 0);
-      ctx.lineTo(Math.round(snapX) + 0.5, L.timeY);
-      ctx.moveTo(0, Math.round(y) + 0.5);
-      ctx.lineTo(plotW, Math.round(y) + 0.5);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.globalAlpha = 1;
+      /* The cursor SET, as the reference offers it: Cross draws the full crosshair, Dot puts a
+         quiet point at the pointer and keeps the axis readouts, Arrow leaves the pointer alone
+         entirely. The rail's cursor icon shows the same choice, which was the whole complaint -
+         a crosshair on the chart under an arrow on the rail read as a glitch. */
+      const ctype = S.cursorType || 'cross';
+      if (ctype === 'cross') {
+        ctx.strokeStyle = PALETTE.inkDim;
+        ctx.globalAlpha = 0.5;
+        ctx.setLineDash([3, 4]);
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(Math.round(snapX) + 0.5, 0);
+        ctx.lineTo(Math.round(snapX) + 0.5, L.timeY);
+        ctx.moveTo(0, Math.round(y) + 0.5);
+        ctx.lineTo(plotW, Math.round(y) + 0.5);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.globalAlpha = 1;
+      } else if (ctype === 'dot') {
+        ctx.fillStyle = PALETTE.inkDim;
+        ctx.globalAlpha = 0.9;
+        ctx.beginPath();
+        ctx.arc(snapX, y, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      }
 
       if (y < L.price.h) {
         const price = S.vp.priceLo + ((L.price.h - y) / L.price.h) * (S.vp.priceHi - S.vp.priceLo);
@@ -3873,6 +3890,13 @@ const chromeApi = {
   },
   tools: () => Tools.TOOLS,
   refreshChrome() { paintChrome(); },
+  cursorType: () => S.cursorType || 'cross',
+  setCursorType(t) {
+    S.cursorType = t;
+    try { localStorage.setItem('orderflow.cursorType.v1', t); } catch { /* session only */ }
+    paintChrome();
+    schedule();
+  },
   magnet: () => Tools.magnet(),
   toggleMagnet() { Tools.selectTool('magnet'); paintChrome(); schedule(); },
   magnetMode: () => Tools.magnetMode(),
@@ -6059,6 +6083,11 @@ function setTickMult(mult) {
  * Returns true when it bumped - setTickMult reloads and autofits on its own, so the caller's
  * load is superseded and should simply stop. */
 function readableTickRung() {
+  /* HIS HAND WINS. The guard exists to rescue installs that LOAD into an unreadable wall -
+     it must never fight a tick the user just chose ("it won't let me do twenty ticks... we
+     should be able to do one tick if we want to"). The flag clears on symbol switch, where
+     the old choice stops meaning anything. */
+  if (S.userTick) return false;
   const ranges = S.bars.slice(-60)
     .map((b) => b.high - b.low)
     .filter((r) => Number.isFinite(r) && r > 0)
@@ -6079,6 +6108,7 @@ function readableTickRung() {
 }
 
 const bumpTick = (d) => {
+  S.userTick = true; // stepping is choosing - the readable-tick guard stands down
   const ladder = tickMults();
   const cur = tickMult();
   let i = ladder.findIndex((v) => v >= cur - 1e-9);
@@ -6093,6 +6123,7 @@ $('tickDown').addEventListener('click', () => bumpTick(-1));
 /* Typed straight in, as well as stepped. Committing on Enter or blur rather than on every
  * keystroke: reloading the grid on the "2" of "20" would fetch twice and land on the wrong one. */
 function commitTypedTick() {
+  S.userTick = true; // typing a tick is choosing one
   const want = Number($('tickVal').value);
   if (!Number.isFinite(want) || want <= 0) {
     $('tickVal').value = tickMult();

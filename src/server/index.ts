@@ -36,6 +36,7 @@ import { cvdSeedBefore, warmCvdIndex } from '../store/cvdIndex.js';
 import { scheduleCatchUp } from '../backfill/catchup.js';
 import { scheduleOiCatchUp } from '../backfill/oiCatchUp.js';
 import { loadCatalogue, groupIntoPairs, type SymbolListing } from '../venues/catalogue.js';
+import { loadManifest } from '../store/warehouse.js';
 import { dateRange } from '../venues/types.js';
 import { subscribeBook, coinFromSymbol, fetchHlCandles, hlIntervalFor } from '../venues/hyperliquid.js';
 
@@ -1164,10 +1165,47 @@ const server = createServer((req, res) => {
          old days only in a coarse one; a single choice leaves a hole either way. Day boundaries
          align with every timeframe up to 1d, so each day can be rolled up independently and
          joined - the result is bar-identical to a single-source load. */
+      /* A day being PRESENT in a dataset says nothing about being WHOLE in it: the deep
+         backfill can leave a coarse grid holding half of 08-20 while the fine grid holds all
+         of it, and first-present-wins served the holes. Each candidate day is scored by its
+         manifest's own bar count against what a complete day at that grid would hold; the
+         fullest wins, rank order breaks ties. Manifests are read once per dataset, not per
+         day, and the cache lives only for this request. */
       const dayIndex = new Map<string, Dataset>();
-      for (const { d } of ranked) {
+      {
+        const manifests = new Map<Dataset, Record<string, { bars?: number } | undefined>>();
+        const daysOf = (d: Dataset) => {
+          let m = manifests.get(d);
+          if (!m) {
+            try {
+              m = loadManifest({ venue: d.venue, symbol: d.symbol, tickSize: d.tick, tfMs: d.tfMs }).days ?? {};
+            } catch {
+              m = {};
+            }
+            manifests.set(d, m);
+          }
+          return m;
+        };
+        const completeness = (d: Dataset, w: string) => {
+          const rec = daysOf(d)[w];
+          const expected = 86_400_000 / d.tfMs;
+          const c = rec && Number.isFinite(rec.bars) ? Math.min(1, (rec.bars as number) / expected) : 0;
+          /* an unrecorded manifest entry for a listed day still counts a whisker above zero,
+             so a dataset with no manifest at all keeps its old rank-order place */
+          return c || 0.001;
+        };
         for (const w of wanted) {
-          if (!dayIndex.has(w) && d.dates.includes(w)) dayIndex.set(w, d);
+          let bestD: Dataset | null = null;
+          let bestC = -1;
+          for (const { d } of ranked) {
+            if (!d.dates.includes(w)) continue;
+            const c = completeness(d, w);
+            if (c > bestC + 1e-9) {
+              bestC = c;
+              bestD = d;
+            }
+          }
+          if (bestD) dayIndex.set(w, bestD);
         }
       }
       /* The per-day pass rolls no coarser than a day: a week does not fit inside a day file, and

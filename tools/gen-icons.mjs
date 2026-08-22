@@ -20,7 +20,7 @@ const DIR = 'node_modules/@tabler/icons/icons/outline';
 /* Our name -> the icon's real name in the set. Where a charting tool has no natural counterpart,
  * the closest true member of the set is used rather than something invented. */
 const MAP = {
-  cursor: 'pointer', cross: 'crosshair', trend: 'trending-up', ray: 'arrow-move-right',
+  cursor: 'pointer', cross: 'crosshair', dotCursor: 'point', trend: 'trending-up', ray: 'arrow-move-right',
   zap: 'bolt',
   hline: 'minus', vline: 'separator-vertical', rect: 'square', fib: 'align-justified',
   linreg: 'chart-line', vwap: 'activity', position: 'layout-rows', frvp: 'align-left',

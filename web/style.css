@@ -474,7 +474,16 @@ input[type="number"] {
 .toolfly-row.on { background: var(--sel); color: var(--ink); }
 .toolfly-row.on svg:first-child { color: var(--accent, var(--ink)); }
 .toolfly-name { flex: 1 1 auto; }
-.toolfly-row kbd { min-width: 0; padding: 2px 6px; font: 600 10px var(--mono); }
+/* Clean text, the owner's rule: "Alt + F in white text" - not a chip. */
+.toolfly-row kbd {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--ink-dim);
+  font: 11px var(--ui);
+}
 .toolfly-sep { height: 1px; margin: 4px 6px; background: var(--line); }
 .toolfly-tick { display: inline-flex; width: 15px; justify-content: center; color: var(--accent, var(--ink)); }
 .toolfly-row.danger:hover { color: var(--sell-hi); }

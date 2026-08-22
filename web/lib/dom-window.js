@@ -129,6 +129,13 @@ function paint() {
 
   const midY = headH + rows * rowH;
 
+  /* Everything the ladder prints stays INSIDE the ladder: at high zoom the size column's
+     type grew past the seam and landed on the tape - red text over blue rows, unreadable.
+     Same clip for the tape zone below. */
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, ladderW - 1, H);
+  ctx.clip();
   if (!st.book || st.venueWrong) {
     ctx.font = `11px ${PALETTE.ui}`;
     ctx.fillStyle = PALETTE.inkDim;
@@ -208,6 +215,11 @@ function paint() {
 
   /* ---- tape column ---- */
   if (showTape) {
+    ctx.restore();
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(ladderW, 0, W - ladderW, H);
+    ctx.clip();
     const x0 = ladderW;
     ctx.strokeStyle = PALETTE.line;
     ctx.beginPath();
@@ -236,6 +248,7 @@ function paint() {
       ctx.fillText(short(t.size), x0 + tapeW - 8, y);
     }
   }
+  ctx.restore();
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'left';
 }
