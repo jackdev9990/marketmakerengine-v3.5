@@ -11,6 +11,16 @@
 import { openWindow, closeWindow } from './window.js';
 import * as Tools from './tools.js';
 
+/* How many decimals a price deserves here comes from the symbol's finest tick - the chart
+   learns it from every bars response and tells us. The stored anchor keeps full precision;
+   only the FIELD rounds, exactly like the axis pill on the line itself. */
+let priceDecimals = 2;
+export function setPriceDecimals(n) {
+  /* Floor at 1: every pill in the tools layer prints toFixed(1) today, and the field must
+     say what the pill says. Symbols finer than 0.1 raise it. */
+  priceDecimals = Number.isFinite(n) ? Math.max(1, Math.min(8, n)) : 2;
+}
+
 const SWATCHES = [
   '#e6e6e8', '#8e8e95', '#35c46f', '#e85449', '#c99a3c', '#5b8299', '#a97fd0', '#5fc4c0',
 ];
@@ -178,11 +188,11 @@ export function openDrawingDialog(id, onChange = () => {}) {
       const inp = el('input', 'fld-input dd-price');
       inp.type = 'text';
       inp.inputMode = 'decimal';
-      inp.value = String(pt.price);
+      inp.value = pt.price.toFixed(priceDecimals);
       inp.addEventListener('change', () => {
         const v = Number(inp.value.replace(',', '.'));
         if (!Number.isFinite(v)) {
-          inp.value = String(Tools.propsOf(id).points[i].price);
+          inp.value = Tools.propsOf(id).points[i].price.toFixed(priceDecimals);
           return;
         }
         const pts = Tools.propsOf(id).points;
@@ -190,9 +200,24 @@ export function openDrawingDialog(id, onChange = () => {}) {
         apply({ points: pts });
       });
       page.appendChild(row(cur.points.length > 1 ? `#${i + 1} price` : 'Price', inp));
+      /* Time is editable too, the reference's way: type a UTC stamp, the anchor moves. A value
+         that does not parse just snaps back - same contract as the price field above. */
       const when = new Date(pt.t);
-      page.appendChild(row('', el('span', 'dd-when',
-        `${when.toISOString().slice(0, 10)} ${when.toISOString().slice(11, 16)} UTC`)));
+      const tInp = el('input', 'fld-input dd-price');
+      tInp.type = 'text';
+      tInp.value = `${when.toISOString().slice(0, 10)} ${when.toISOString().slice(11, 16)}`;
+      tInp.addEventListener('change', () => {
+        const ms = Date.parse(tInp.value.trim().replace(' ', 'T') + ':00Z');
+        if (!Number.isFinite(ms)) {
+          const back = new Date(Tools.propsOf(id).points[i].t);
+          tInp.value = `${back.toISOString().slice(0, 10)} ${back.toISOString().slice(11, 16)}`;
+          return;
+        }
+        const pts = Tools.propsOf(id).points;
+        pts[i] = { ...pts[i], t: ms };
+        apply({ points: pts });
+      });
+      page.appendChild(row('Time (UTC)', tInp));
     });
   };
 

@@ -74,6 +74,11 @@ wheelMode, seconds timeframes (1s/5s/15s/30s), viewport strip permanent, dom-win
 
 ## Open (older)
 
+0c. FINE-TICK PRICE FORMAT DEBT: web/lib/tools.js hardcodes .toFixed(1) in ~8 pill/label
+   sites (hline pill, measure, position target/stop/entry, fib levels, aVWAP). Right on BTC,
+   wrong on sub-0.1-tick symbols ("0.0"). Centralise on one decimals source (drawing-dialog's
+   setPriceDecimals already learns it from S.finestTick) in a dedicated pass with render tests.
+
 1. SSE STREAM BROKER - DONE 08-21 late: lib/live-streams.js, acquireStream(url, handler) ->
    release(); refcounted per exact url. Chart DOM column + tape panel + DOM & Tape window all
    go through it. /api/live deliberately NOT brokered (carries reconnect-grace onerror logic).

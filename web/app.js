@@ -12,7 +12,7 @@ import { openShortcuts, handleKey } from './lib/shortcuts.js';
 import { openWindow, closeWindow } from './lib/window.js';
 import { installTips } from './lib/tip.js';
 import { acquireStream } from './lib/live-streams.js';
-import { openDrawingDialog } from './lib/drawing-dialog.js';
+import { openDrawingDialog, setPriceDecimals } from './lib/drawing-dialog.js';
 import { showContextMenu, showMenuAt, openSettingsDialog, closeMenus } from './lib/menu.js';
 import { openInstrumentPicker } from './lib/instrument-picker.js';
 import {
@@ -981,6 +981,7 @@ async function loadBars(extraDaysBack = 0) {
   }
   // the ladder is built from the finest grid AVAILABLE, not the one that answered
   if (r.source && r.source.tick > 0) S.finestTick = r.source.finest || r.source.tick;
+  if (S.finestTick > 0) setPriceDecimals(Math.max(0, -Math.floor(Math.log10(S.finestTick))));
   /* The server serves the nearest tick a grid can produce when the asked-for one divides into
      nothing. ADOPT it: keeping 1.5 in settings while drawing 1.0 rows makes every readout lie,
      and re-asks the impossible on the next load. */

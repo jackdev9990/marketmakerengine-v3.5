@@ -1735,5 +1735,4 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 }
 .dd-text:focus { outline: 0; border-color: var(--focus); }
 .dd-price { width: 130px; }
-.dd-when { color: var(--ink-faint); font: var(--t-xs) var(--ui); }
 .dd-foot { display: flex; justify-content: flex-end; gap: 8px; width: 100%; }
