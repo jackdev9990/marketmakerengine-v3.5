@@ -420,7 +420,7 @@ function showTip(anchor, title, key, note, below) {
     tipEl.style.left = Math.max(4, Math.min(r.left, innerWidth - t.width - 4)) + 'px';
     tipEl.style.top = r.bottom + 5 + 'px';
   } else {
-    tipEl.style.left = r.right + 6 + 'px';
+    tipEl.style.left = r.right + 3 + 'px';
     tipEl.style.top = Math.min(r.top + (r.height - t.height) / 2, innerHeight - t.height - 4) + 'px';
   }
 }
