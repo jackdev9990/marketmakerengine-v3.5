@@ -77,6 +77,28 @@ function fmtAxisDate(ms) {
 
 /* The reference's price fit: candles UNION the central 96% of liq notional (2% of notional
    trimmed off each tail, so one far-out whale cannot flatten the map) UNION the mark, 4% pad. */
+/* A liquidation price this far from the mark is not a liquidation price.
+ *
+ * Hyperliquid reports a `liquidationPx` per position and some of them are nonsense - BTC's map
+ * carries a bucket at 163 BILLION against a mark of 77,000. One row like that is enough to defeat
+ * a trim-by-weight, because the trim walks in from the ends by notional and a garbage row can
+ * carry real notional. It set the top of the axis, the whole map was drawn into the bottom
+ * fortieth of the canvas, and the price path flattened into a single white line - which is exactly
+ * what a chart looks like when its scale has been hijacked by one bad number.
+ *
+ * Twenty times either way is far past any real liquidation and nowhere near 2,000,000x. */
+const SANE_MULT = 20;
+export function saneBuckets(buckets, mark) {
+  if (!Number.isFinite(mark) || mark <= 0) return buckets;
+  return buckets.filter((b) => Number.isFinite(b.price) && b.price > mark / SANE_MULT && b.price < mark * SANE_MULT);
+}
+
+/* How far from the mark the DEFAULT view reaches. The levels genuinely run to -64%/+78% on BTC, and
+ * showing all of it means price moves a couple of pixels - the band has to be readable first and
+ * complete second, because the far tail is what the cumulative panel is for. Stretch and pan reach
+ * the rest, and Reset comes back here. */
+const DEFAULT_AWAY = 0.28;
+
 function fitPriceRange(candles, buckets, mark) {
   let lo = Infinity;
   let hi = -Infinity;
@@ -84,13 +106,16 @@ function fitPriceRange(candles, buckets, mark) {
     if (c.l < lo) lo = c.l;
     if (c.h > hi) hi = c.h;
   }
-  const rows = buckets
+  const rows = saneBuckets(buckets, mark)
     .map((b) => ({ price: b.price, n: (b.longNotional || 0) + (b.shortNotional || 0) }))
     .filter((b) => Number.isFinite(b.price) && b.n > 0)
     .sort((a, b) => a.price - b.price);
   const total = rows.reduce((s, r) => s + r.n, 0);
   if (total > 0) {
-    const lim = total * 0.02;
+    /* A tenth from each end rather than a fiftieth. At 2% the band still reached -90%/+175%,
+       because the notional really is spread that wide; the trim has to be strong enough to
+       describe where the WEIGHT is. */
+    const lim = total * 0.10;
     let acc = 0;
     let loIdx = 0;
     let hiIdx = rows.length - 1;
@@ -103,6 +128,15 @@ function fitPriceRange(candles, buckets, mark) {
   if (Number.isFinite(mark) && mark > 0) {
     lo = Math.min(lo, mark);
     hi = Math.max(hi, mark);
+    /* Never open wider than the default reach - but never crop the candles either. The price
+       action is the thing the levels are read AGAINST; a band that hides it is not a chart. */
+    let cLo = Infinity;
+    let cHi = -Infinity;
+    for (const c of candles) { if (c.l < cLo) cLo = c.l; if (c.h > cHi) cHi = c.h; }
+    const capLo = Math.min(mark * (1 - DEFAULT_AWAY), Number.isFinite(cLo) ? cLo : Infinity);
+    const capHi = Math.max(mark * (1 + DEFAULT_AWAY), Number.isFinite(cHi) ? cHi : -Infinity);
+    lo = Math.max(lo, capLo);
+    hi = Math.min(hi, capHi);
   }
   if (!Number.isFinite(lo) || !Number.isFinite(hi) || lo >= hi) return null;
   const pad = (hi - lo) * 0.04;

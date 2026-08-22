@@ -31,6 +31,11 @@ let host = null;
 export function showNewTab(handlers, initial) {
   hideNewTab();
   host = el('div', 'newtab');
+  /* The chart's toolbar belongs to the chart. A symbol, a set of timeframes, a tick size and a
+     row of indicator chips describe something this page does not have, and leaving them standing
+     over the map or the feed makes a view look like a chart that failed to load. The tab strip
+     stays - that is how you leave. */
+  document.body.classList.add('view-page');
 
   /* It covers the STAGE, and only the stage.
    *
@@ -64,6 +69,7 @@ export function showNewTab(handlers, initial) {
 }
 
 export function hideNewTab() {
+  document.body.classList.remove('view-page');
   /* The feed holds a live stream and the map holds a refresh timer; leaving the page has to
      close both, or a tab that became a chart keeps working for a view nobody can see. */
   closeFlows();

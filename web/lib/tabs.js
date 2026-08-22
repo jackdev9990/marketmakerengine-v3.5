@@ -85,7 +85,12 @@ export function renderTabs(el, state, handlers) {
        tabs persist a timeframe only. The caller passes the truthful phrase for the running view
        and the strip prefers it, so the tab stops saying "15m" while Range bars are on screen. */
     const period = (i === state.active && handlers.activePeriod) ? handlers.activePeriod() : t.timeframe;
-    b.title = `${t.symbol} · ${t.venue} · ${period} · tick ${t.tick}`;
+    /* A fresh tab has no instrument yet, and a tooltip reading "undefined · undefined · 15m" is
+       worse than no tooltip: it is the tab telling you it is broken when it is simply empty. It
+       says what it IS until it is something. */
+    b.title = t.symbol && t.venue
+      ? `${t.symbol} · ${t.venue} · ${period} · tick ${t.tick}`
+      : 'Empty tab - pick a chart or a view';
     b.addEventListener('contextmenu', (ev) => {
       ev.preventDefault();
       ev.stopPropagation();

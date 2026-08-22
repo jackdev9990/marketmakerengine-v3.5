@@ -637,6 +637,11 @@ body.chart-ready .boot {
    Every decision here is about the COLUMN rather than the row: the coin, the size and the price
    are set in tabular figures at fixed widths so the eye runs straight down them, and the words
    between them are the quiet part. A feed where the numbers wander is a feed nobody scans. */
+/* A view page is not a chart. The chart's own toolbar - symbol, timeframes, tick, indicator
+   chips - describes an instrument this page has not got, so it goes; the tab strip stays, because
+   that is the way back. */
+body.view-page .bar { display: none; }
+
 .fl-root {
   position: absolute;
   inset: 0;

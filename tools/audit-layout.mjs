@@ -107,7 +107,10 @@ for (const width of WIDTHS) {
     try {
       await fr.locator('.tab-add').first().click({ timeout: 6000 });
       await page.waitForTimeout(900);
-      await fr.locator('button.newtab-view', { hasText: view }).first().click({ timeout: 6000 });
+      /* The tile grid became a menu of rows; accept either, so this tool keeps working across a
+         redesign instead of quietly reporting every view as unopenable. */
+      const entry = fr.locator('.newtab-mrow, button.newtab-view').filter({ hasText: view }).first();
+      await entry.click({ timeout: 6000 });
       await page.waitForTimeout(6500);
       report(view, await fr.evaluate(AUDIT));
     } catch (e) {
