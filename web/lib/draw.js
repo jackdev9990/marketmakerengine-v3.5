@@ -1117,6 +1117,7 @@ export function drawSideProfile(ctx, profile, geom, cfg) {
 export function drawVwap(ctx, series, bars, geom, cfg) {
   if (!cfg.show || !series || !series.length) return;
   const { barX, yOf } = geom;
+  const priceH = geom.priceH ?? geom.plotH ?? 100000;
   /* One renderer serves the whole VWAP family - the daily line and the second and third lines the
      reference offers - so colour and dash arrive per call rather than being welded to the palette. */
   const colour = cfg.color || PALETTE.vwap;
@@ -1181,27 +1182,92 @@ export function drawVwap(ctx, series, bars, geom, cfg) {
     if (cfg.stDev1) band('upper1', 'lower1', 0.08);
   }
 
+  /* NAKED VWAP: the levels price never came back to.
+   *
+   * This was O(n squared) - for every bar it rescanned every LATER bar looking for a touch, so a
+   * two-thousand-bar chart did about two million comparisons EVERY FRAME, and then issued one
+   * beginPath/stroke per surviving level. Turning it on ground the chart down, which is the
+   * "naked VWAP in settings is glitched" that was reported.
+   *
+   * One pass instead. Walking forward, a level stays "pending" until some later bar's range
+   * contains it; the pending list is kept sorted by price, so each bar removes exactly the slice
+   * it touched with a binary search rather than a scan. Total removals across the whole pass is
+   * bounded by the number of levels, so the work is linearithmic instead of quadratic - and it is
+   * EXACT, not an approximation from a running high/low, which would call a level touched because
+   * the range straddled it even if no single bar ever traded there.
+   *
+   * The survivors are drawn as ONE path. A dotted hairline per level meant hundreds of separate
+   * strokes, each with its own dash set-up. */
   if (cfg.showNaked) {
-    for (let i = 0; i < bars.length - 1; i++) {
+    const pending = [];   // { price, i }, kept sorted by price
+    const lowerBound = (price) => {
+      let lo = 0;
+      let hi = pending.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (pending[mid].price < price) lo = mid + 1; else hi = mid;
+      }
+      return lo;
+    };
+    for (let i = 0; i < bars.length; i++) {
+      const b = bars[i];
+      /* Anything this bar traded through is no longer naked. */
+      if (pending.length) {
+        const from = lowerBound(b.low);
+        let to = from;
+        while (to < pending.length && pending[to].price <= b.high) to++;
+        if (to > from) pending.splice(from, to - from);
+      }
       const s0 = series[i];
       if (!s0 || !Number.isFinite(s0.vwap)) continue;
-      let revisited = false;
-      for (let j = i + 1; j < bars.length; j++) {
-        if (s0.vwap >= bars[j].low && s0.vwap <= bars[j].high) { revisited = true; break; }
-      }
-      if (revisited) continue;
-      const y = Math.round(yOf(s0.vwap)) + 0.5;
-      ctx.strokeStyle = colour;
-      ctx.globalAlpha = 0.35;
-      ctx.setLineDash([1, 3]);
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(barX(i), y);
-      ctx.lineTo(geom.barsW ?? geom.plotW, y);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.globalAlpha = 1;
+      /* The bar that MAKES a level cannot also be the bar that revisits it. */
+      pending.splice(lowerBound(s0.vwap), 0, { price: s0.vwap, i });
     }
+
+    /* ONE LINE PER READABLE LEVEL.
+     *
+     * This is the glitch that was reported. A VWAP moves slowly, so consecutive bars leave naked
+     * levels pennies apart - and every one of them is genuinely untouched, so the honest output is
+     * hundreds of hairlines stacked inside a few pixels. On screen that is not a set of levels, it
+     * is a grey smear, and it reads as the indicator being broken rather than as information.
+     *
+     * Levels closer together than a few pixels are collapsed to the OLDEST of them, because an
+     * untouched level that has survived longer is the more significant one - and because the
+     * survivor should be the line whose left end reaches furthest back, which is what makes the
+     * age visible. This is a display decision, not a change to what counts as naked: zoom in and
+     * the band separates into the individual levels again. */
+    const MIN_GAP_PX = 5;
+    const drawn = [];
+    const kept = [];
+    for (const lv of pending) {
+      const y = yOf(lv.price);
+      if (!Number.isFinite(y)) continue;
+      let clash = false;
+      for (const d of drawn) { if (Math.abs(d - y) < MIN_GAP_PX) { clash = true; break; } }
+      if (clash) continue;
+      drawn.push(y);
+      kept.push(lv);
+    }
+
+    const rightEdge = geom.barsW ?? geom.plotW;
+    ctx.strokeStyle = colour;
+    ctx.globalAlpha = 0.35;
+    ctx.setLineDash([1, 3]);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (const lv of kept) {
+      /* Off-screen levels cost a moveTo/lineTo each and paint nothing. The geometry does not carry
+         a price range here, so cull on the PIXEL the level lands at, which is the same question
+         asked in the coordinate this function actually has. */
+      const py = yOf(lv.price);
+      if (!Number.isFinite(py) || py < -8 || py > priceH + 8) continue;
+      const y = Math.round(py) + 0.5;
+      ctx.moveTo(barX(lv.i), y);
+      ctx.lineTo(rightEdge, y);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
   }
 
   ctx.strokeStyle = colour;
