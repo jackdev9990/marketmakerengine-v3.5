@@ -4,7 +4,7 @@
  * open the view but cannot reach the tab. This seeds the tab record the same way, then clicks
  * the mode button by its label and waits for the fetch behind it.
  *
- *   node tools/shot-liq.mjs out.png 1600 1000 Heatmap|History|Stops [coin] [waitMs]
+ *   node tools/shot-liq.mjs out.png 1600 1000 Map|Heatmap|Stops [coin] [waitMs]
  */
 import { chromium } from 'playwright-core';
 import { readdirSync, existsSync } from 'node:fs';
@@ -13,7 +13,7 @@ import { join } from 'node:path';
 const OUT = process.argv[2] ?? 'liq.png';
 const W = Number(process.argv[3] ?? 1600);
 const H = Number(process.argv[4] ?? 1000);
-const TAB = process.argv[5] ?? 'Heatmap';
+const TAB = process.argv[5] ?? 'Map';
 const COIN = process.argv[6] ?? '';
 const WAIT = Number(process.argv[7] ?? 9000);
 
@@ -55,7 +55,7 @@ if (COIN) {
   await frame.locator('.lv-pill', { hasText: COIN }).first().click().catch(() => {});
   await page.waitForTimeout(4000);
 }
-if (TAB && TAB !== 'Heatmap') {
+if (TAB && TAB !== 'Map') {
   await frame.locator('.lv-moderow button', { hasText: TAB }).first().click();
 }
 await page.waitForTimeout(WAIT);
