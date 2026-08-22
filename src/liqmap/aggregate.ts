@@ -65,9 +65,22 @@ export function aggregateCoin(
   now: number,
   topN = 200,
 ): LiqMap {
+  /* A LIQUIDATION PRICE THIS FAR FROM THE MARK IS NOT ONE.
+   *
+   * Hyperliquid reports a `liquidationPx` per position and some of them are nonsense: BTC's map
+   * carried a bucket at a hundred and sixty-three BILLION against a mark of seventy-seven
+   * thousand. The notional attached to it is ordinary - it is the PRICE that is impossible - so
+   * totals were never wrong, but anything that scales to the range was: the map's price axis was
+   * set by that one row, and every real level drew into the bottom fortieth of the canvas.
+   *
+   * It was filtered where it was drawn first, which fixed the picture and left the bad datum in
+   * the payload, the archive and every future consumer. Twenty times either way is far past any
+   * real liquidation and nowhere near two-million-times, so it goes at the source. */
+  const SANE_MULT = 20;
+  const sane = (px: number) => !mark || mark <= 0 || (px > mark / SANE_MULT && px < mark * SANE_MULT);
   const valid = positions.filter(
     (p) =>
-      Number.isFinite(p.liqPx) && p.liqPx > 0 &&
+      Number.isFinite(p.liqPx) && p.liqPx > 0 && sane(p.liqPx) &&
       Number.isFinite(p.notional) && p.notional > 0 &&
       Number.isFinite(p.szi) && p.szi !== 0,
   );
