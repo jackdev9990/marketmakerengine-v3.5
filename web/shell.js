@@ -568,6 +568,24 @@ const WIDGETS = [
     src: () => ({ view: 'liqmap' }), skel: 'bars' },
   { id: 'flows', section: 'Feed', title: 'Liquidation Feed', desc: 'Live liquidations and large closes',
     src: () => ({ view: 'flows' }), skel: 'rows' },
+  /* The book is the one widget that is PER INSTRUMENT, so it opens on whatever the focused panel
+     is looking at rather than sending a fresh cell to the instrument picker. Somebody placing a
+     book beside a chart wants that chart's book; if they wanted another one they can change it in
+     the cell, and if the focused panel is itself a view there is nothing to inherit and the cell
+     asks. */
+  { id: 'book', section: 'Order flow', title: 'Order Book', desc: 'The resting ladder and the tape',
+    src: () => {
+      const from = paneById(focused)?.pane.src || {};
+      return {
+        view: 'book',
+        symbol: from.view ? null : from.symbol,
+        venue: from.view ? null : from.venue,
+        market: from.view ? null : from.market,
+      };
+    },
+    skel: 'rows' },
+  { id: 'watchlist', section: 'Tools', title: 'Watchlist', desc: 'Prices for the instruments you follow',
+    src: () => ({ view: 'watchlist' }), skel: 'table' },
   { id: 'wallet', section: 'Tools', title: 'Wallet Tracker', desc: 'Positions, orders, fills for an address',
     src: () => null, skel: 'table', ask: true },
 ];
@@ -608,7 +626,7 @@ function openAddWidget() {
   const body = el('div', 'aw-body');
   const paint = () => {
     cats.innerHTML = '';
-    for (const c of ['ALL', 'CHARTS', 'FEED', 'TOOLS']) {
+    for (const c of ['ALL', 'CHARTS', 'ORDER FLOW', 'FEED', 'TOOLS']) {
       const b = el('button', 'aw-cat' + (cat === c ? ' on' : ''), c);
       b.addEventListener('click', () => { cat = c; paint(); });
       cats.appendChild(b);

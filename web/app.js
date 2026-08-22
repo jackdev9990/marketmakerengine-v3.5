@@ -6180,6 +6180,13 @@ function instrumentFetch(v, pair, row) {
 
 /** The new-tab page: view choice, then the instrument picker fills THIS tab. */
 let pendingNewTabView = null;
+
+/* What a view cell calls itself in the tab strip, and which views need an instrument. Both used
+   to be inline ternaries at the boot site, which is why adding a view meant editing a chain. */
+const VIEW_NAMES = {
+  liqmap: 'Liq Map', flows: 'Liquidations', book: 'Order book', watchlist: 'Watchlist',
+};
+const INSTRUMENT_VIEWS = new Set(['book']);
 /* Held so the tab record can keep the address after openNewTabPage has consumed the pending view. */
 let pendingWalletView = null;
 let pendingLiqmapCoin = null;
@@ -7058,8 +7065,16 @@ if (PANEL) {
     const view = QS.get('view');
     t.fresh = true;
     t.view = view;
-    t.name = view.startsWith('wallet:') ? 'Wallet' : view === 'liqmap' ? 'Liq Map' : view === 'flows' ? 'Flows' : 'New Tab';
-    delete t.symbol;
+    t.name = VIEW_NAMES[view] || (view.startsWith('wallet:') ? 'Wallet' : 'New Tab');
+    /* SOME VIEWS HAVE AN INSTRUMENT and some cannot have one, and clearing the symbol for all of
+       them was right while every view was market-wide. The order book is per instrument: a cell
+       placed from the widget drawer carries the symbol it was opened beside, and deleting it here
+       sent that cell to the instrument picker instead of to the book it was asked for. */
+    if (INSTRUMENT_VIEWS.has(view)) {
+      if (QS.get('market')) t.market = QS.get('market');
+    } else {
+      delete t.symbol;
+    }
     saveTabs(TABS, PANEL);
   }
 }

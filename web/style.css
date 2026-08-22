@@ -1876,8 +1876,12 @@ body.panel { position: relative; }
    The chart embedded inside a view: no rail, no toolbar, no tab strip - the things that belong to
    a chart which OWNS a tab. Timeframes stay, because the one control the owner asked to keep is
    the one that changes what the chart is showing. Everything else the host view provides. */
+/* The phone action bar belongs to a chart that owns its tab, exactly like the rail and the tab
+   strip do - it carries the symbol, the timeframe, the drawing tools and undo. A view cell in a
+   narrow column was showing it under a watchlist, offering to draw on a table. */
 body.bare-chart .rail,
 body.bare-chart .tabstrip,
+body.bare-chart .mobilebar,
 body.bare-chart .statusbar { display: none !important; }
 body.bare-chart .bar > *:not(.tfq):not(.tfgroup):not(#tfBtn) { display: none; }
 body.bare-chart .bar {
