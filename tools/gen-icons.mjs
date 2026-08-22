@@ -27,7 +27,7 @@ const MAP = {
   pChannel: 'equal', regTrend: 'chart-line', flatChan: 'border-horizontal', dChannel: 'arrows-right-left',
   pitchforkIcon: 'arrow-fork-triple',
   longPos: 'trending-up-2', shortPos: 'trending-down-2',
-  pathTool: 'vector', zoomIn: 'zoom-in',
+  pathTool: 'vector', zoomIn: 'zoom-in', gripVertical: 'grip-vertical',
   zap: 'bolt',
   hline: 'minus', vline: 'separator-vertical', rect: 'square', fib: 'align-justified',
   linreg: 'chart-line', vwap: 'activity', position: 'layout-rows', frvp: 'align-left',

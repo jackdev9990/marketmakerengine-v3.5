@@ -749,6 +749,17 @@ const mixHex = (a, b, t) => {
 const BARE_TEXT_ROWS = new Set(['Delta Max', 'Delta Min']);
 const NO_HEAT_ROWS = new Set(['Time', 'POC']);
 
+/** The value a ROW SLOT reads off a bar: its type, refined by its source. */
+function rowGetter(row) {
+  const t = row.type;
+  if (t === 'Delta') {
+    if (row.source === 'Max. delta') return (b) => b.deltaMax;
+    if (row.source === 'Min. delta') return (b) => b.deltaMin;
+    return (b) => b.delta;
+  }
+  return ROW_GETTERS[t] || null;
+}
+
 const ROW_GETTERS = {
   Volume: (b) => b.volume,
   Delta: (b) => b.delta,
@@ -775,7 +786,10 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
   ctx.lineTo(plotW, pane.y + 0.5);
   ctx.stroke();
 
-  const rows = cfg.rows.filter((r) => ROW_GETTERS[r]);
+  /* Row SLOTS - the reference's record per row. Each carries its own type, source, colours,
+     grading and text options; the strip is whatever is switched on, in the order built. */
+  const slots = (cfg.rowSpec || []).filter((r) => r && r.on && rowGetter(r));
+  const rows = slots.map((r) => r.type);
   if (!rows.length) return;
   const rowH = pane.h / rows.length;
 
@@ -808,8 +822,9 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
   }
   ctx.stroke();
   ctx.globalAlpha = 1;
-  const steps = cfg.colorGradeSteps ?? 20;
-  const stop = (cfg.colorGradeStopPct ?? 90) / 100;
+  const gSteps = cfg.colorGradeSteps ?? 20;
+  const gStop = (cfg.colorGradeStopPct ?? 90) / 100;
+  const textPx = cfg.overrideTextSize && cfg.overrideTextSizePx ? cfg.overrideTextSizePx : CELL_FONT;
 
   /* The width gates, decided ONCE per frame instead of once per cell.
    *
@@ -821,13 +836,24 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
    * text of any kind fits under six pixels of bar. */
   /* CELL_FONT, not PANE_FONT: the numbers in this row are drawn at CELL_FONT, and PANE_FONT is
      larger - so a missing value printed a dash twenty per cent bigger than the digits beside it. */
-  ctx.font = `500 ${CELL_FONT}px ${PALETTE.uiNum}`;
+  ctx.font = `500 ${textPx}px ${PALETTE.uiNum}`;
   const dashW = ctx.measureText('–').width;
-  const anyTextFits = barW - 1 >= 6;
+  const anyTextFits = barW - 1 >= Math.max(1, cfg.minTextWidth ?? 5);
 
-  rows.forEach((name, ri) => {
-    const get = ROW_GETTERS[name];
+  slots.forEach((row, ri) => {
+    const name = row.type;
+    const get = rowGetter(row);
     let vals = bars.map(get);
+    /* Per-row grading, or the global override when that page says so. */
+    const steps = cfg.overrideSteps ? gSteps : (row.steps ?? gSteps);
+    const stop = ((row.stopPct ?? cfg.colorGradeStopPct ?? 90) / 100) || gStop;
+    const showText = cfg.overrideShowText ? true : row.showText !== false;
+    const shortNums = row.shortNumbers !== false;
+    const upCol = row.bgUp || (name === 'Volume' ? FPBS_VOL_HIGH : PALETTE.buy);
+    const downCol = row.bgDown || PALETTE.sell;
+    const inverse = !!row.inverse;
+    const filterOn = !!row.filterOn && (row.filterUsd || 0) > 0;
+    const passes = (v) => !filterOn || Math.abs(v) >= row.filterUsd;
 
     /* CVD is REBASED on the first bar in view.
      *
@@ -841,8 +867,17 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
      * total that a per-bar strip can carry. The colour was always honest - it is signed against
      * zero - but the number was not, and a number that never changes reads as a broken feed. */
     if (name === 'CVD') {
-      const base = vals.find((v) => v != null) ?? 0;
-      vals = vals.map((v) => (v == null ? v : v - base));
+      /* CVD type, per slot: Visible range rebases on the first bar in view (the old default
+         behaviour), Session on the session's first bar, Full data prints the running total. */
+      const ct = row.cvdType || 'Full data';
+      if (ct === 'Visible range') {
+        const base = vals.find((v) => v != null) ?? 0;
+        vals = vals.map((v) => (v == null ? v : v - base));
+      } else if (ct === 'Session') {
+        const si = sessionStartIndex(bars);
+        const base = (si > 0 && si < vals.length ? vals[si] : vals.find((v) => v != null)) ?? 0;
+        vals = vals.map((v) => (v == null ? v : v - base));
+      }
     }
 
     const mx = Math.max(maxOf(vals.filter((v) => v != null), (v) => Math.abs(v - (name === 'Time' ? vals[0] : 0))), 1);
@@ -862,8 +897,8 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
         const q2 = steps > 1 ? Math.round(clamp01(Math.abs(best) / mx) * stop * (steps - 1)) / (steps - 1) : clamp01(Math.abs(best) / mx);
         /* Nothing legible fits at this zoom, so the fill is the only signal there is: the same
            white-to-colour ramp the wide cells use, opaque, one pixel per column. */
-        const high = signed ? (best >= 0 ? PALETTE.buy : PALETTE.sell) : FPBS_VOL_HIGH;
-        ctx.fillStyle = mixHex(FPBS_LOW, high, 0.12 + 0.88 * q2);
+        const high = signed ? (best >= 0 ? upCol : downCol) : upCol;
+        ctx.fillStyle = inverse ? mixHex(high, FPBS_LOW, 0.12 + 0.88 * q2) : mixHex(FPBS_LOW, high, 0.12 + 0.88 * q2);
         ctx.fillRect(px, y + 1, 1, rowH - 2);
       };
       for (let i = 0; i < bars.length; i++) {
@@ -893,6 +928,8 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
       /* hideZeros already skipped the cell fill; the NUMBER is skipped with it. A row of "0"
          across a quiet stretch is the same noise the cluster grid had. */
       if (cfg.hideZeros && !v) continue;
+      const pass = passes(v);
+      if (!pass && row.filterHideCells) continue;
       const x = barX(i) - barW / 2;
       /* The strip stops where the bars stop. A bar in the live-edge padding has an x past the
          plot, and its cell was landing in the gutter on top of the row legend - which reads as a
@@ -913,14 +950,26 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
       } else if (NO_HEAT_ROWS.has(name)) {
         textInk = PALETTE.inkDim;
       } else {
-        const high = signed ? (v >= 0 ? PALETTE.buy : PALETTE.sell) : FPBS_VOL_HIGH;
-        cellFill = mixHex(FPBS_LOW, high, 0.06 + 0.94 * q);
+        const high = signed ? (v >= 0 ? upCol : downCol) : upCol;
+        cellFill = inverse ? mixHex(high, FPBS_LOW, 0.06 + 0.94 * q) : mixHex(FPBS_LOW, high, 0.06 + 0.94 * q);
         textInk = inkFor({ color: cellFill, alpha: 1 });
       }
+      /* The cluster filter, the reference's: a reading under the threshold can lose its ground,
+         wear a border, or change its ink - each a separate switch on the row. */
+      if (!pass && row.filterBg) cellFill = null;
       if (cellFill) {
         ctx.fillStyle = cellFill;
         ctx.fillRect(Math.round(x) + 1, Math.round(y) + 1, Math.max(1, Math.round(barW) - 2), Math.round(rowH) - 2);
       }
+      if (!pass && row.filterBorder) {
+        ctx.strokeStyle = signed ? (v >= 0 ? upCol : downCol) : upCol;
+        ctx.lineWidth = row.filterBorderW || 1;
+        ctx.strokeRect(Math.round(x) + 1.5, Math.round(y) + 1.5, Math.max(1, Math.round(barW) - 3), Math.round(rowH) - 3);
+      }
+      if (!pass && row.filterHideText) continue;
+      if (!showText) continue;
+      if (row.overrideTextColor && row.textColor) textInk = row.textColor;
+      if (!pass && row.filterText) textInk = signed ? (v >= 0 ? upCol : downCol) : upCol;
 
       /* MEASURE the number rather than guessing at a bar width.
        *
@@ -936,13 +985,15 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
          it already has a gap from its neighbour - spending two more pixels on air was the
          difference between "1.2M" appearing on a phone bar and not appearing at all. */
       if (!anyTextFits) continue;
-      ctx.font = `500 ${CELL_FONT}px ${PALETTE.uiNum}`;
+      ctx.font = `500 ${textPx}px ${PALETTE.uiNum}`;
       const txt =
         name === 'Time'
           ? hhmm(cfg.zone || 'UTC', v)
           : name === 'POC'
             ? full(v, 0)
-            : short(v);
+            : row.pct && mx
+              ? `${Math.round((Math.abs(v) / mx) * 100)}%`
+              : shortNums ? short(v) : full(v, 0);
       /* Compact before giving up, exactly as the cluster text does.
        *
        * short() produces "1.24M" - five characters - and a 27px phone bar fits four. Dropping the
@@ -967,8 +1018,10 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
         /* The figure wears whatever the cell decided above: contrast ink on a heat fill, the
            graded side colour on a bare row, quiet ink on a reference row. */
         ctx.fillStyle = textInk;
-        ctx.textAlign = 'center';
-        ctx.fillText(show, barX(i), y + rowH / 2 + 3);
+        const al = cfg.textAlign || 'Right';
+        ctx.textAlign = al === 'Left' ? 'left' : al === 'Right' ? 'right' : 'center';
+        const tx = al === 'Left' ? x + 2 : al === 'Right' ? x + barW - 2 : barX(i);
+        ctx.fillText(show, tx, y + rowH / 2 + 3);
       }
       ctx.globalAlpha = 1;
     }
@@ -978,9 +1031,17 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
   /* The row names live IN THE GUTTER COLUMN, exactly where CVD and OI print their values:
      same x, same size, same ink - one straight stack down the right side, which is what makes
      the whole edge read as one instrument. The X above the first name closes the strip. */
-  {
-    const names = rows;
+  if (cfg.showLabel !== false) {
+    const names = slots.map((r) => (r.type === 'Delta' && r.source === 'Max. delta' ? 'Max. delta'
+      : r.type === 'Delta' && r.source === 'Min. delta' ? 'Min. delta' : r.type));
     const lx = cfg.legendLeft ? 6 : gutterXOf(geom, plotW);
+    if (cfg.showLabelBg !== false) {
+      ctx.font = `${PANE_FONT}px ${PALETTE.ui}`;
+      let wMax = 0;
+      for (const n of names) wMax = Math.max(wMax, textW(ctx, n));
+      ctx.fillStyle = PALETTE.panel;
+      ctx.fillRect(lx - 5, Math.round(pane.y) + 1, Math.ceil(wMax) + 22, Math.round(pane.h) - 2);
+    }
     ctx.font = `${PANE_FONT}px ${PALETTE.ui}`;
     ctx.textAlign = 'left';
     // the X, seated on the first line ahead of the first name

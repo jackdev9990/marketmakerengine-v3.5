@@ -75,16 +75,24 @@ export function vwap(bars, opts = {}) {
   const tick = opts.tickSize ?? 1;
   const [m1, m2, m3] = opts.mult ?? [1, 2, 3];
   const anchor = opts.anchor ?? 'utc-day';
+  /* THE SESSION ANCHOR HAS TO MOVE THE BOUNDARY, or it is not an anchor.
+   *
+   * "Session", "UTC+00" and "Chart day" all mapped to the same utc-day bucket, so three options in
+   * the list produced one identical line - a control that moves and changes nothing, which is
+   * worse than an absent one because it teaches you the setting does not matter. A session anchor
+   * means the day is cut where THAT session starts, so the boundary is shifted by the session's
+   * offset before the calendar is consulted and shifted back after. */
+  const offsetMs = Number(opts.offsetMs) || 0;
 
   const bucket = (ts) => {
-    const d = new Date(ts);
+    const d = new Date(ts - offsetMs);
     if (anchor === 'utc-week') {
       const day = (d.getUTCDay() + 6) % 7; // Monday = 0
-      return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - day);
+      return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - day) + offsetMs;
     }
-    if (anchor === 'utc-month') return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1);
+    if (anchor === 'utc-month') return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) + offsetMs;
     if (anchor === 'full' || anchor === 'visible') return 0;
-    return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+    return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) + offsetMs;
   };
 
   const out = [];

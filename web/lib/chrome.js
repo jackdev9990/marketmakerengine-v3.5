@@ -81,6 +81,8 @@ export const INDICATOR_META = {
     note: 'Total volume and delta printed above each candle' },
   domw: { name: 'DOM & Tape', cat: 'Order flow',
     note: 'The resting book and the tape, docked right or floating. Live only' },
+  dbook: { name: 'Order book levels', cat: 'Order flow',
+    note: 'Where limit orders are resting, drawn on the chart. Live only' },
 };
 
 export const INDICATORS = [
@@ -90,6 +92,7 @@ export const INDICATORS = [
   { id: 'vol', label: 'Vol', path: 'vol.show', group: 'vol' },
   { id: 'tc', label: 'TC', path: 'tc.show', group: 'tc' },
   { id: 'domw', label: 'DOM', path: 'domWin.show', group: 'domWin' },
+  { id: 'dbook', label: 'Book', path: 'dbook.show', group: 'dbook' },
   { id: 'oi', label: 'OI', path: 'oi.show', group: 'oi' },
   { id: 'nl', label: 'NL', path: 'nl.show', group: 'nl' },
   { id: 'ns', label: 'NS', path: 'ns.show', group: 'ns' },

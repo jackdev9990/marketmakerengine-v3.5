@@ -290,7 +290,7 @@ export function makePick(options, value, onPick, cls) {
     showMenuAt(
       { x: r.left, y: r.bottom + 3, minW: r.width },
       norm.map((o) => ({ label: o.label, action: o.id, checked: cur && o.id === cur.id,
-        dashPreview: o.dashPreview })),
+        dashPreview: o.dashPreview, disabled: o.off ? (o.why || true) : false })),
       (id) => {
         cur = norm.find((o) => o.id === id);
         paintFace();

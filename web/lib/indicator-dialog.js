@@ -200,6 +200,28 @@ export const INDICATORS = {
     ],
   },
 
+  dbook: {
+    title: 'Order book levels',
+    tabs: [
+      { id: 'dbook', label: 'Order book levels', rows: [
+        { note: 'The live order book on the price axis of the chart itself: a line where size is resting, brighter the bigger it is. Different question to the DOM column (the ladder now) and to the heatmap (where size has rested over time). Live only, Bybit only, and it does not draw during a replay or on a chart wound back to an earlier day - the book has no archive, so painting the current book over last Tuesday would be showing the future.' },
+        'dbook.show',
+        'dbook.bin',
+        'dbook.minPercent',
+        'dbook.maxLines',
+        'dbook.rangePercent',
+        'dbook.extend',
+        'dbook.weight',
+        'dbook.maxThickness',
+        'dbook.opacity',
+        'dbook.showLabels',
+        'dbook.labelCount',
+        'dbook.bidColor',
+        'dbook.askColor',
+      ] },
+    ],
+  },
+
   cs: {
     title: 'Candle Statistics',
     tabs: [

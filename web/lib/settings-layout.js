@@ -127,7 +127,6 @@ export const PAGES = {
     { id: 'fpbs', label: 'FPBS', rows: [
       'fpbs.show',
       'fpbs.label',
-      'fpbs.rows',
       'fpbs.rowHeight',
       'fpbs.hideZeros',
       'fpbs.legendLeft',

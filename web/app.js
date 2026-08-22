@@ -6,13 +6,14 @@
  * still runs if one of them is missing.
  */
 
-import { loadSettings, saveSettings, v, setV, TIMEFRAMES, SESSIONS, SPAN_OF_TF } from './lib/settings.js';
+import { loadSettings, saveSettings, v, setV, TIMEFRAMES, SESSIONS, SPAN_OF_TF, fpbsRowDefaults } from './lib/settings.js';
 import { applyAppearance, loadAppearance, applyChromeTheme, applyUiType } from './lib/appearance.js';
 import { openShortcuts, handleKey } from './lib/shortcuts.js';
 import { openWindow, closeWindow } from './lib/window.js';
 import { installTips } from './lib/tip.js';
 import { acquireStream } from './lib/live-streams.js';
 import { openDrawingDialog, setPriceDecimals } from './lib/drawing-dialog.js';
+import { openFpbsDialog } from './lib/fpbs-dialog.js';
 import { showContextMenu, showMenuAt, openSettingsDialog, closeMenus } from './lib/menu.js';
 import { openInstrumentPicker } from './lib/instrument-picker.js';
 import {
@@ -21,6 +22,7 @@ import {
 } from './lib/draw.js';
 import { drawDBars, drawOi, drawNetSide, drawFpbs, drawBigPane, drawVol, drawTrades } from './lib/panes.js';
 import { openDomTape, closeDomTape, syncDomTape } from './lib/dom-window.js';
+import { drawBookLines } from './lib/booklines.js';
 import { openDomPanel, closeDomPanel, syncDomPanel } from './lib/dom-panel.js';
 import { maSeries, rsiSeries, macdSeries, bollingerSeries, stochSeries, drawRsi, drawMacd, drawStoch } from './lib/oscillators.js';
 import { drawLucide, lucide } from './lib/icons.js';
@@ -474,6 +476,24 @@ try {
      more." The pencil-lock had been left ON, so every line tool re-armed after placing - his
      spec is one line per arm, brush excepted (the brush always keeps, in pointerUp). Clears
      the stored flag ONCE; anyone who wants keep-drawing turns it back on knowingly. */
+  /* FPBS rows were a list of NAMES; they are slots now. Anyone's chosen set carries over once
+     as slots with the shipped per-row defaults, Delta Max/Min becoming Delta rows on the
+     max/min source. The raw saved tree is read because loadSettings no longer knows `rows`. */
+  if (!localStorage.getItem('orderflow.migrated.fpbsRowSpec')) {
+    try {
+      const raw = JSON.parse(localStorage.getItem('orderflow.settings.v7') || 'null');
+      const names = raw && raw.fpbs && Array.isArray(raw.fpbs.rows) ? raw.fpbs.rows : null;
+      if (names && names.length) {
+        const spec = names.map((n) => (
+          n === 'Delta Max' ? fpbsRowDefaults('Delta', { source: 'Max. delta' })
+            : n === 'Delta Min' ? fpbsRowDefaults('Delta', { source: 'Min. delta' })
+              : fpbsRowDefaults(n)));
+        setV(S.settings, 'fpbs.rowSpec', spec);
+        saveSettings(S.settings);
+      }
+    } catch { /* nothing stored, the shipped rows apply */ }
+    localStorage.setItem('orderflow.migrated.fpbsRowSpec', '1');
+  }
   if (!localStorage.getItem('orderflow.migrated.keepOnce')) {
     localStorage.setItem('orderflow.keepDrawing.v1', '0');
     localStorage.setItem('orderflow.migrated.keepOnce', '1');
@@ -1392,7 +1412,7 @@ function paneHeight() {
   if (cfg('oi.show')) h += cfg('oi.height');
   if (cfg('nl.show')) h += cfg('nl.height');
   if (cfg('ns.show')) h += cfg('ns.height');
-  if (cfg('fpbs.show')) h += cfg('fpbs.rowHeight') * cfg('fpbs.rows').length + 2;
+  if (cfg('fpbs.show')) h += cfg('fpbs.rowHeight') * (cfg('fpbs.rowSpec') || []).filter((r) => r && r.on).length + 2;
   return h;
 }
 
@@ -1458,7 +1478,7 @@ function layout(H) {
     macd: () => cfg('macd.height'),
     stoch: () => cfg('stoch.height'),
     fpbs: () => {
-      const rows = cfg('fpbs.rows').length;
+      const rows = (cfg('fpbs.rowSpec') || []).filter((r) => r && r.on).length;
       return rows ? cfg('fpbs.rowHeight') * rows + 2 : HEADER_ONLY;
     },
   };
@@ -1527,6 +1547,8 @@ function memo(name, deps, compute) {
  * not exist. Falling back still gets them to the same fields by another route.
  */
 function openAnySettings(group) {
+  /* FPBS has the reference's own window - row slots in a drag-ordered nav, a page per slot. */
+  if (group === 'fpbs') { openFpbsDialog(api); return; }
   /* Gears get their own COEXISTING window per group - curated spec or synthesised from the
      tree - so two indicators' settings can sit side by side. The one main settings window
      (openSettingsDialog) remains the browser that navigates in place, reached from its own
@@ -2476,6 +2498,35 @@ function draw() {
     });
   }
 
+  /* ---- resting limit orders, on the chart's own price axis ----
+   *
+   * Under the clusters, like the heatmap: this is context for the candles, not a thing to read
+   * instead of them. Hidden entirely on a replay or on a chart wound back to an earlier day -
+   * the book is live and has no archive, so today's depth over last Tuesday's candles would be
+   * showing the future in the most direct way available. */
+  if (cfg('dbook.show') && S.book && S.date === todayUtc() && !Replay.isOn()) {
+    try {
+      drawBookLines(ctx, S.book, {
+        yOf, tick, left: cplW, barsW, clipTop: 0, clipBottom: L.price.h,
+        priceLo: S.vp.priceLo, priceHi: S.vp.priceHi,
+      }, {
+        show: true,
+        bin: cfg('dbook.bin'),
+        minPercent: cfg('dbook.minPercent'),
+        maxLines: cfg('dbook.maxLines'),
+        rangePercent: cfg('dbook.rangePercent'),
+        extend: cfg('dbook.extend'),
+        weight: cfg('dbook.weight'),
+        maxThickness: cfg('dbook.maxThickness'),
+        opacity: cfg('dbook.opacity'),
+        showLabels: cfg('dbook.showLabels'),
+        labelCount: cfg('dbook.labelCount'),
+        bidColor: cfg('dbook.bidColor'),
+        askColor: cfg('dbook.askColor'),
+      });
+    } catch (e) { overlayError('Order book levels', e); }
+  }
+
   /* ---- right-hand volume profile, under the clusters ---- */
   if (cfg('profile.show') && PRO.volumeProfile) {
     try {
@@ -2968,11 +3019,16 @@ function draw() {
    * array is nanoseconds; that is the part that belongs in the frame. */
   const vwapSeries = (anchorMode, opts) => {
     const overVisible = anchorMode === 'visible';
-    return IND.vwap(overVisible ? bars : SRC, { anchor: anchorMode, ...opts });
+    /* Only the Session anchor shifts the day boundary; every other mode is a calendar one and
+       must stay on the calendar, or changing the session would silently move a UTC VWAP. */
+    const offsetMs = cfg('vwap.anchor') === 'Session' ? sessionOffsetMs() : 0;
+    return IND.vwap(overVisible ? bars : SRC, { anchor: anchorMode, offsetMs, ...opts });
   };
   const vwapKey = (anchorMode) => (anchorMode === 'visible'
-    ? [barsId, view.from, view.to, anchorMode]
-    : [barsId, anchorMode]);
+    ? [barsId, view.from, view.to, anchorMode, cfg('data.session')]
+    /* The session belongs in the key: without it, switching session leaves the memo holding a
+       series cut on the old boundary and the line does not move until something else invalidates. */
+    : [barsId, anchorMode, cfg('data.session')]);
   const vwapSlice = (anchorMode, out) => (anchorMode === 'visible' ? out : out.slice(view.from, view.to + 1));
 
   if (cfg('vwap.show') && IND.vwap) {
@@ -3373,9 +3429,13 @@ function draw() {
       });
     } else if (pane.id === 'fpbs') {
       drawFpbs(ctx, pane, bars, pg, {
-        rows: cfg('fpbs.rows'), hideZeros: cfg('fpbs.hideZeros'), legendLeft: cfg('fpbs.legendLeft'),
+        rowSpec: cfg('fpbs.rowSpec'), hideZeros: cfg('fpbs.hideZeros'), legendLeft: cfg('fpbs.legendLeft'),
         zone: tz(),
         colorGradeSteps: cfg('fpbs.colorGradeSteps'), colorGradeStopPct: cfg('fpbs.colorGradeStopPct'),
+        minTextWidth: cfg('fpbs.minTextWidth'), textAlign: cfg('fpbs.textAlign'),
+        showLabel: cfg('fpbs.showLabel'), showLabelBg: cfg('fpbs.showLabelBg'),
+        overrideTextSize: cfg('fpbs.overrideTextSize'), overrideTextSizePx: cfg('fpbs.overrideTextSizePx'),
+        overrideShowText: cfg('fpbs.overrideShowText'), overrideSteps: cfg('fpbs.overrideSteps'),
       });
     }
   }
@@ -4571,7 +4631,12 @@ function stopDom() {
 
 function startDom() {
   stopDom();
-  if (cfg('cprSettings.period') !== 'Live DOM' || !cfg('cprSettings.show') || S.venue !== 'bybit') return;
+  /* TWO CONSUMERS NOW, one subscription. The CPR column asked for the book when its period was
+     Live DOM; the on-chart resting levels want the same book with no column at all. Either one
+     opens it and only both being off closes it - a second EventSource for the same URL would be
+     the same bytes twice, and the broker only dedupes what is asked for identically. */
+  const wantCpr = cfg('cprSettings.period') === 'Live DOM' && cfg('cprSettings.show');
+  if ((!wantCpr && !cfg('dbook.show')) || S.venue !== 'bybit') return;
   /* Depth is bounded by the PRICE RANGE the column can show, not by its width in pixels.
    *
    * The old rule tied levels to the column's width - sensible when the ladder had its own scale
@@ -5737,7 +5802,7 @@ const liveKey = () => JSON.stringify([cfg('data.live'), S.venue, S.symbol, tfMin
 /* The Live big-trades flow reads the same stream as the tape panel, so it belongs in this key:
    turning the flow on has to open the stream even when the panel stays closed. */
 const tapeKey = () => JSON.stringify([cfg('tape.show'), cfg('btLive.show'), cfg('tape.width'), S.venue, S.symbol]);
-const domKey = () => JSON.stringify([cfg('cprSettings.show'), cfg('cprSettings.period'), S.venue, S.symbol]);
+const domKey = () => JSON.stringify([cfg('cprSettings.show'), cfg('cprSettings.period'), cfg('dbook.show'), S.venue, S.symbol]);
 const rektKey = () => JSON.stringify([cfg('rekt.show'), S.venue, S.symbol]);
 
 const api = {

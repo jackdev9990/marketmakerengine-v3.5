@@ -13,6 +13,7 @@ import { ZONES } from './timefmt.js';
 
 import { exoGroups } from './settings-exo.js';
 import { GROUP_OPTIONS } from './dom-ladder.js';
+import { EXTENTS as BOOK_EXTENTS, WEIGHTS as BOOK_WEIGHTS, BINS as BOOK_BINS } from './booklines.js';
 
 export const CLUSTER_MODES = [
   'Void',
@@ -981,6 +982,38 @@ export function defaults() {
         rangePct: num('Range from mid (%)', 3, 0.5, 20, 0.5,
           'How far above and below the mid to keep bins'),
         opacity: num('Opacity', 60, 5, 100, 5),
+      },
+    },
+
+    dbook: {
+      title: 'Order book levels',
+      fields: {
+        show: bool('Show resting order levels', false,
+          'The live order book drawn on the price axis of the chart itself: a line at each price where '
+          + 'size is actually resting, brighter the bigger it is. Different question to the DOM '
+          + 'column, which shows the ladder now, and to the heatmap, which shows where size has '
+          + 'rested over time. Live only, Bybit only.'),
+        bin: pick('Price bin', 'Auto', BOOK_BINS,
+          'Levels are summed into bins this wide before anything is drawn. Auto keeps about three '
+          + 'hundred bins across whatever price range is on screen.'),
+        minPercent: num('Hide below (% of largest)', 8, 0, 100, 1,
+          'A book is hundreds of levels and nearly all of them are one lot parked for a second. '
+          + 'This is the control that turns a grey wash into "there is a wall at 79,500".'),
+        maxLines: num('Most lines drawn', 120, 5, 600, 5),
+        rangePercent: num('Range from mid (%)', 0, 0, 20, 0.5,
+          'Zero draws everything on screen. Any other value hides levels further than this from '
+          + 'the mid, whether or not the chart is showing them.'),
+        extend: pick('Line length', 'Right half', BOOK_EXTENTS,
+          'A resting order exists at its price for the whole time the chart is showing, so full '
+          + 'width is the honest drawing. The shorter lengths park the lines against the axis '
+          + 'where price is heading, so they compete less with the candles.'),
+        weight: pick('Line weight', 'By size', BOOK_WEIGHTS),
+        maxThickness: num('Thickest line (px)', 3, 1, 8, 1),
+        opacity: num('Opacity', 70, 5, 100, 5),
+        showLabels: bool('Label the biggest', true),
+        labelCount: num('How many labels', 6, 1, 30, 1),
+        bidColor: color('Bid colour', '#26a69a'),
+        askColor: color('Ask colour', '#ef5350'),
       },
     },
   };
