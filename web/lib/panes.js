@@ -365,7 +365,12 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
     : cfg.lineType === 'Session' ? oiBars.slice(sessionStartIndex(bars))
       : (fullOi && fullOi.length ? fullOi : oiBars);
   const src = scaleFrom.some(Boolean) ? scaleFrom : oiBars;
-  const [lo, hi] = extent(src.flatMap((o) => (o ? [o.high, o.low] : [])));
+  let [lo, hi] = extent(src.flatMap((o) => (o ? [o.high, o.low] : [])));
+  /* Breathing room: fitted EXACTLY, the biggest candle of the window touches both edges and
+     its body gets crushed against the frame. Six percent a side keeps every body inside. */
+  const fitPad = (hi - lo || 1) * 0.06;
+  lo -= fitPad;
+  hi += fitPad;
   const y = (v) => inner.y + inner.h - ((v - lo) / (hi - lo || 1)) * inner.h;
 
   /* Candles ALWAYS when candles are chosen - the auto line under 4px lasted one evening
@@ -384,7 +389,8 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
        glitched, can't read it". A carried bar is a flat candle (open = close = last reading)
        in neutral ink at the same width and weight as its sampled neighbours, so quiet stretches
        read as a stepped ribbon instead of debris. */
-    const flat = o.carried || o.close === o.open;
+    const carried = !!o.carried;
+    const flat = carried || o.close === o.open;
     const up = o.close >= o.open;
     /* Open interest is not buy and sell. Rising OI is new positions being opened, falling OI is
        positions being closed, on either side - so it gets its OWN pair (blue up, red down, as the
@@ -400,13 +406,19 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
         ctx.lineTo(Math.round(x) + 0.5, y(o.low));
         ctx.stroke();
       }
+      /* Two species, two weights - "there's no candles, it's more like a line" was this
+         exact pane with every body clamped to the same 2px as the carried ribbon between
+         samples. A DIRECTIONAL body now never drops under 3px, and a CARRIED stretch thins
+         to a hairline: the ribbon recedes, the candles stand. A sampled bar that truly
+         closed where it opened keeps candle weight - it is a reading, not a gap. */
       const top = Math.min(y(o.open), y(o.close));
-      const h = Math.max(2, Math.abs(y(o.close) - y(o.open)));
+      const h = carried ? 1.5 : Math.max(flat ? 2 : 3, Math.abs(y(o.close) - y(o.open)));
       ctx.fillStyle = col;
-      /* Flat readings run the FULL slot and half a pixel over: consecutive flats fuse into one
-         stepped ribbon with no seams, which is the whole difference between "a line with steps"
-         and "dashes". Directional candles keep their inset - they are meant to stand apart. */
-      if (flat) ctx.fillRect(x - barW / 2, top, barW + 0.6, h);
+      /* Carried readings run the FULL slot and half a pixel over: consecutive flats fuse into
+         one stepped ribbon with no seams. Directional candles keep their inset - they are
+         meant to stand apart. */
+      if (carried) ctx.fillRect(x - barW / 2, top, barW + 0.6, h);
+      else if (flat) ctx.fillRect(x - barW / 2, top, barW + 0.6, h);
       else ctx.fillRect(x - barW / 2 + 1, top, Math.max(1, barW - 2), h);
     }
   }
