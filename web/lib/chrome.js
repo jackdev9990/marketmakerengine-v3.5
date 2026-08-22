@@ -522,22 +522,29 @@ export function setFavouriteTools(ids) {
 
 const TOOL_GROUPS = [
   { id: 'gCursor', title: 'Cursor', tools: ['cursor'] },
-  { id: 'gLines', title: 'Trend lines', tools: ['trend', 'hray', 'hline'] },
-  { id: 'gFib', title: 'Fibonacci', tools: ['fib'] },
   /* Sectioned flyouts, the reference's own taxonomy: uppercase section heads inside one menu.
-     A group with `sections` derives its flat tool list below. */
+     A group with `sections` derives its flat tool list below. The owner's brief, verbatim:
+     "my user base is trading view people... make so they feel at home." Same sections, same
+     order, and every row a working tool. (Vertical line stays out at his word.) */
+  { id: 'gLines', title: 'Trend lines', sections: [
+    { title: 'Trend lines', tools: ['trend', 'ray', 'infoline', 'extline', 'trendangle', 'hline', 'hray', 'crossline'] },
+    { title: 'Channels', tools: ['pchannel', 'regtrend', 'flatchan', 'dchannel'] },
+    { title: 'Pitchforks', tools: ['pitchfork', 'schiff', 'mschiff', 'insidefork'] },
+  ] },
+  { id: 'gFib', title: 'Fibonacci', tools: ['fib'] },
   { id: 'gProject', title: 'Forecasting and volume', sections: [
-    { title: 'Forecasting', tools: ['position'] },
+    { title: 'Forecasting', tools: ['plong', 'pshort'] },
     { title: 'Volume-based', tools: ['avwap', 'frvp'] },
   ] },
   { id: 'gShapes', title: 'Brushes and shapes', sections: [
     { title: 'Brushes', tools: ['brush', 'highlight'] },
     { title: 'Arrows', tools: ['arrow', 'amarkUp', 'amarkDown'] },
-    { title: 'Shapes', tools: ['rect', 'rotrect', 'circle', 'ellipse', 'triangle', 'polyline', 'arc', 'curve', 'dcurve'] },
+    { title: 'Shapes', tools: ['rect', 'rotrect', 'path', 'circle', 'ellipse', 'polyline', 'triangle', 'arc', 'curve', 'dcurve'] },
   ] },
   /* Text wears its own rail slot - the T every reference user reaches for without looking. */
   { id: 'gText', title: 'Text', tools: ['text'] },
   { id: 'gMeasure', title: 'Measurers', tools: ['measure', 'prange', 'drange', 'dprange'] },
+  { id: 'gZoom', title: 'Zoom in', tools: ['zoomin'] },
 ];
 for (const g of TOOL_GROUPS) if (g.sections) g.tools = g.sections.flatMap((sec) => sec.tools);
 
@@ -837,7 +844,7 @@ export function renderRail(host, api) {
 
     /* anything the taxonomy misses still gets a row - a tool must never become unreachable */
     for (const t of specs) {
-      if (grouped.has(t.id) || pins.includes(t.id)) continue;
+      if (grouped.has(t.id) || pins.includes(t.id) || t.legacy) continue;
       const b = el('button', 'tool' + (api.activeTool() === t.id ? ' on' : ''));
       b.appendChild(icon(t.icon));
       b.addEventListener('click', () => api.setTool(t.id));

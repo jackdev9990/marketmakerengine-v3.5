@@ -4125,6 +4125,29 @@ function paintChrome() {
   renderToggles($('toggles'), chromeApi);
   renderNavStrip();
   renderRail($('rail'), chromeApi);
+  /* The zoom-in tool's landing: the dragged corners become the viewport. Bars are found by
+     time, the price band is taken as dragged, and the scale goes manual so autofit does not
+     immediately undo the whole gesture. */
+  Tools.onZoomRange((p1, p2) => {
+    const bars = Replay.visible(S.bars);
+    if (!bars.length) return;
+    const tLo = Math.min(p1.t, p2.t);
+    const tHi = Math.max(p1.t, p2.t);
+    let i1 = bars.findIndex((bb) => bb.timeStart >= tLo);
+    if (i1 < 0) i1 = 0;
+    let i2 = bars.length - 1;
+    for (let i = bars.length - 1; i >= 0; i--) {
+      if (bars[i].timeStart <= tHi) { i2 = i; break; }
+    }
+    if (i2 < i1) [i1, i2] = [i2, i1];
+    S.vp.count = Math.max(ZOOM.min, Math.min(ZOOM.max, i2 - i1 + 3));
+    setRight(Math.min(bars.length - 1, i2 + 1), 'zoom-tool');
+    S.vp.priceLo = Math.min(p1.price, p2.price);
+    S.vp.priceHi = Math.max(p1.price, p2.price);
+    S.vp.manualScale = true;
+    chrome();
+    schedule();
+  });
   renderStatus({ fps: fps || '--', bars: S.bars.length || '--', lat: S.live ? 'live' : 'idle' }, chromeApi);
   /* The status bar totals are as-of-the-cursor during a replay, for the same reason the info row
    * is: volume and trade counts that include bars the chart is withholding are a leak. */

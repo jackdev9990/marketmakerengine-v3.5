@@ -57,7 +57,9 @@ export const TOOLS = [
   { id: 'rect', title: 'Rectangle tool', key: 'R', points: 2, icon: 'rect' },
   { id: 'fib', title: 'Fibonacci tool', key: 'F', points: 2, icon: 'fib' },
   { id: 'avwap', title: 'VWAP tool (anchored)', key: 'W', points: 1, icon: 'vwap' },
-  { id: 'position', title: 'Position Long / Short', key: 'O', points: 2, icon: 'position' },
+  /* legacy: true = old objects keep their spec (menus, dialogs), but the rail's fallback
+     "anything ungrouped gets a row" loop skips it - Long and Short are its doors now. */
+  { id: 'position', title: 'Position Long / Short', key: 'O', points: 2, icon: 'position', legacy: true },
   { id: 'frvp', title: 'Fixed Range Volume Profile', key: 'Alt R', points: 2, icon: 'frvp' },
   { id: 'measure', title: 'Measure tool', key: 'M', points: 2, icon: 'measure' },
   { id: 'brush', title: 'Brush tool', key: 'B', points: -1, icon: 'brush' },
@@ -77,7 +79,45 @@ export const TOOLS = [
   { id: 'dcurve', title: 'Double curve', points: 4, icon: 'dcurveTool' },
   { id: 'rotrect', title: 'Rotated rectangle', points: 3, icon: 'rotrectTool' },
   { id: 'polyline', title: 'Polyline', points: -3, icon: 'polylineTool' },
+  /* The reference's taxonomy, filled out for the users who live there. Every entry below is a
+     WORKING tool - nothing on this list is a placeholder. */
+  { id: 'ray', title: 'Ray', points: 2, icon: 'rayIcon' },
+  { id: 'extline', title: 'Extended line', points: 2, icon: 'extLine' },
+  { id: 'infoline', title: 'Info line', points: 2, icon: 'infoLine' },
+  { id: 'trendangle', title: 'Trend angle', points: 2, icon: 'trendAngle' },
+  { id: 'crossline', title: 'Crossline', key: 'Alt C', points: 1, icon: 'crossLine' },
+  { id: 'pchannel', title: 'Parallel channel', points: 3, icon: 'pChannel' },
+  { id: 'regtrend', title: 'Regression trend', points: 2, icon: 'regTrend' },
+  { id: 'flatchan', title: 'Flat top / bottom', points: 3, icon: 'flatChan' },
+  { id: 'dchannel', title: 'Disjoint channel', points: 3, icon: 'dChannel' },
+  { id: 'pitchfork', title: 'Pitchfork', points: 3, icon: 'pitchforkIcon' },
+  { id: 'schiff', title: 'Schiff Pitchfork', points: 3, icon: 'pitchforkIcon' },
+  { id: 'mschiff', title: 'Modified Schiff Pitchfork', points: 3, icon: 'pitchforkIcon' },
+  { id: 'insidefork', title: 'Inside Pitchfork', points: 3, icon: 'pitchforkIcon' },
+  { id: 'plong', title: 'Long position', points: 3, icon: 'longPos' },
+  { id: 'pshort', title: 'Short position', points: 3, icon: 'shortPos' },
+  { id: 'path', title: 'Path', points: -3, icon: 'pathTool' },
+  { id: 'zoomin', title: 'Zoom in', points: 2, icon: 'zoomIn' },
 ];
+
+/* The full dash vocabulary, shared with the VWAP settings - names are the stored values, so
+   the two surfaces can never drift. The two lowercase names are this module's own legacy. */
+export const DASH_PATTERNS = {
+  Solid: [],
+  Dashed: [8, 5],
+  Dotted: [2, 3],
+  ShortDash2: [4, 3],
+  'Long dash': [16, 7],
+  'Dash dot': [10, 4, 2, 4],
+  'Fine dot': [1, 4],
+  'Wide gap': [6, 10],
+  dashed: [6, 5],
+  dotted: [1, 3],
+};
+
+/* Where the zoom-in tool reports its dragged range; the app maps it onto the viewport. */
+let zoomHandler = null;
+export function onZoomRange(cb) { zoomHandler = cb; }
 
 const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
 const spec = (id) => TOOLS.find((t) => t.id === id);
@@ -129,6 +169,17 @@ export function loadFor(symbol) {
 function applyDash(ctx, d) {
   if (d.dash === 'dashed') ctx.setLineDash([6, 5]);
   else if (d.dash === 'dotted') ctx.setLineDash([1, 3]);
+}
+
+/* A segment pushed to the plot edges: through both points, one way (ray) or both (extended). */
+function extendSeg(a, b, W, H, both) {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const f = (Math.hypot(W, H) * 2) / len;
+  const eb = { x: a.x + dx * (1 + f), y: a.y + dy * (1 + f) };
+  const ea = both ? { x: a.x - dx * f, y: a.y - dy * f } : a;
+  return [ea, eb];
 }
 
 function lineLabel(ctx, d, cx, cy, col) {
@@ -230,7 +281,6 @@ export function setActive(id) {
  * arming something unrelated. */
 const TOOL_ALIASES = {
   line: 'trend',
-  ray: 'hray',
   vwap: 'avwap',
   dynprofile: null, // needs a profile over a dragged range: that is the CPL/CPR work, not a tool
 };
@@ -411,6 +461,69 @@ export function hitTest(x, y, g) {
       }
     } else if (d.type === 'text') {
       if (Math.abs(x - pts[0].x) <= 40 && Math.abs(y - pts[0].y) <= 9) return { id: d.id, handle: -1 };
+    } else if (d.type === 'ray' || d.type === 'extline') {
+      const [ea, eb] = extendSeg(pts[0], pts[1], g.plotW || 4000, g.priceH || 3000, d.type === 'extline');
+      if (dist2ToSegment(x, y, ea.x, ea.y, eb.x, eb.y) <= GRAB * GRAB) return { id: d.id, handle: -1 };
+    } else if (d.type === 'infoline' || d.type === 'trendangle') {
+      if (dist2ToSegment(x, y, pts[0].x, pts[0].y, pts[1].x, pts[1].y) <= GRAB * GRAB) {
+        return { id: d.id, handle: -1 };
+      }
+    } else if (d.type === 'crossline') {
+      if (Math.abs(x - pts[0].x) <= GRAB || Math.abs(y - pts[0].y) <= GRAB) return { id: d.id, handle: -1 };
+    } else if (d.type === 'pchannel' || d.type === 'flatchan' || d.type === 'dchannel') {
+      const [a, b, c] = pts;
+      if (dist2ToSegment(x, y, a.x, a.y, b.x, b.y) <= GRAB * GRAB) return { id: d.id, handle: -1 };
+      if (c) {
+        let c2a;
+        let c2b;
+        if (d.type === 'pchannel') {
+          const off = c.y - (a.y + ((b.y - a.y) * (c.x - a.x)) / ((b.x - a.x) || 1));
+          c2a = { x: a.x, y: a.y + off };
+          c2b = { x: b.x, y: b.y + off };
+        } else if (d.type === 'flatchan') {
+          c2a = { x: Math.min(a.x, b.x), y: c.y };
+          c2b = { x: Math.max(a.x, b.x), y: c.y };
+        } else {
+          c2a = c;
+          c2b = { x: c.x + (b.x - a.x), y: c.y + (b.y - a.y) };
+        }
+        if (dist2ToSegment(x, y, c2a.x, c2a.y, c2b.x, c2b.y) <= GRAB * GRAB) return { id: d.id, handle: -1 };
+      }
+    } else if (d.type === 'regtrend') {
+      if (dist2ToSegment(x, y, pts[0].x, pts[0].y, pts[1].x, pts[1].y) <= GRAB * GRAB) {
+        return { id: d.id, handle: -1 };
+      }
+    } else if (d.type === 'pitchfork' || d.type === 'schiff' || d.type === 'mschiff' || d.type === 'insidefork') {
+      const [pa, pb, pc] = pts;
+      if (pb && pc) {
+        let hx = pa.x;
+        let hy = pa.y;
+        if (d.type === 'schiff') hy = (pa.y + pb.y) / 2;
+        if (d.type === 'mschiff') { hx = (pa.x + pb.x) / 2; hy = (pa.y + pb.y) / 2; }
+        const mx = (pb.x + pc.x) / 2;
+        const my = (pb.y + pc.y) / 2;
+        const dx2 = mx - hx;
+        const dy2 = my - hy;
+        const scale = d.type === 'insidefork' ? 0.5 : 1;
+        const oBx = (pb.x - mx) * scale;
+        const oBy = (pb.y - my) * scale;
+        const rails = [
+          [hx, hy, hx + dx2 * 4, hy + dy2 * 4],
+          [mx + oBx, my + oBy, mx + oBx + dx2 * 4, my + oBy + dy2 * 4],
+          [mx - oBx, my - oBy, mx - oBx + dx2 * 4, my - oBy + dy2 * 4],
+        ];
+        for (const [x1, y1, x2, y2] of rails) {
+          if (dist2ToSegment(x, y, x1, y1, x2, y2) <= GRAB * GRAB) return { id: d.id, handle: -1 };
+        }
+      } else if (pb && dist2ToSegment(x, y, pa.x, pa.y, pb.x, pb.y) <= GRAB * GRAB) {
+        return { id: d.id, handle: -1 };
+      }
+    } else if (d.type === 'path') {
+      for (let k = 1; k < pts.length; k++) {
+        if (dist2ToSegment(x, y, pts[k - 1].x, pts[k - 1].y, pts[k].x, pts[k].y) <= GRAB * GRAB) {
+          return { id: d.id, handle: -1 };
+        }
+      }
     } else if (d.type === 'brush' || d.type === 'highlight') {
       for (let k = 1; k < pts.length; k++) {
         if (dist2ToSegment(x, y, pts[k - 1].x, pts[k - 1].y, pts[k].x, pts[k].y) <= GRAB * GRAB) {
@@ -560,16 +673,30 @@ const find = (id) => state.items.find((d) => d.id === id);
 const snapPx = (v, lw) => Math.round(v) + ((Math.round(lw) % 2) ? 0.5 : 0);
 
 function commit(type, points) {
+  /* The zoom tool leaves nothing behind: the dragged range goes to the viewport and the
+     "drawing" never exists. */
+  if (type === 'zoomin') {
+    if (zoomHandler && points.length >= 2) zoomHandler(points[0], points[1]);
+    return;
+  }
+  /* Long and Short are ONE object type wearing a side: the geometry rules the colours either
+     way, but the side decides where the seeded stop goes when only two anchors were given. */
+  let side = null;
+  if (type === 'plong') { type = 'position'; side = 'long'; }
+  if (type === 'pshort') { type = 'position'; side = 'short'; }
   /* The reference draws new lines at 2px - 1px at chart scale is a hairline, and the owner
      called it exactly that. The brush gets a full pen body. */
   const d = { id: nextId(), type, points, width: type === 'brush' ? 3 : type === 'highlight' ? 12 : 2 };
+  if (side) d.side = side;
   if (type === 'text') d.label = 'note';
   if (type === 'position' && points.length === 2) {
     /* Seed the stop at half the reward, then let it be dragged. A sensible starting geometry that
-     * the user can correct beats asking for a third click before anything is on screen. */
+     * the user can correct beats asking for a third click before anything is on screen. The
+     * SHORT tool seeds it mirrored - above the entry - which is the whole point of the split. */
     const entry = points[0].price;
     const target = points[1].price;
-    d.points = [...points, { t: points[1].t, price: entry - (target - entry) / 2 }];
+    const stop = side === 'short' ? entry + (entry - target) / 2 : entry - (target - entry) / 2;
+    d.points = [...points, { t: points[1].t, price: stop }];
   }
   if (type === 'hray') d.extendRight = true;
   mark();
@@ -790,6 +917,7 @@ export function propsOf(id) {
     labelItalic: !!d.labelItalic,
     /* Anchored-VWAP extras; harmless nulls on every other type. */
     source: d.source || 'hlc3',
+    caps: d.caps || null,
     bands: d.bands ? JSON.parse(JSON.stringify(d.bands)) : null,
     bandFill: !!d.bandFill,
     vis: d.vis ? JSON.parse(JSON.stringify(d.vis)) : null,
@@ -1615,8 +1743,10 @@ function paintOne(ctx, d, g, selected, hovered) {
       }
       ctx.strokeStyle = d.color || PALETTE.vwap;
       ctx.lineWidth = d.width || 1;
+      if (d.caps === 'flat') ctx.lineCap = 'butt';
       trace(0);
       ctx.stroke();
+      ctx.lineCap = 'round';
       ctx.lineWidth = 1;
       if (d.priceLabel !== false) {
         const last = series[series.length - 1];
@@ -1984,6 +2114,260 @@ function paintOne(ctx, d, g, selected, hovered) {
       ctx.fillText(d.label || 'note', pts[0].x + 4, pts[0].y);
       break;
     }
+    case 'zoomin': {
+      // only ever a DRAFT: the marquee for the range being chosen; commit zooms and leaves nothing
+      if (pts.length > 1) {
+        const x1 = Math.min(pts[0].x, pts[1].x);
+        const y1 = Math.min(pts[0].y, pts[1].y);
+        const w2 = Math.abs(pts[1].x - pts[0].x);
+        const h2 = Math.abs(pts[1].y - pts[0].y);
+        ctx.globalAlpha = 0.08;
+        ctx.fillStyle = col;
+        ctx.fillRect(x1, y1, w2, h2);
+        ctx.globalAlpha = 0.9;
+        ctx.setLineDash([4, 4]);
+        ctx.strokeRect(x1 + 0.5, y1 + 0.5, w2, h2);
+        ctx.setLineDash([]);
+        ctx.globalAlpha = 1;
+      }
+      break;
+    }
+    case 'path': {
+      // a polyline that says which way it went: the arrowhead rides the LAST segment
+      ctx.beginPath();
+      pts.forEach((pp, i) => (i ? ctx.lineTo(pp.x, pp.y) : ctx.moveTo(pp.x, pp.y)));
+      ctx.stroke();
+      if (pts.length > 1) {
+        const a = pts[pts.length - 2];
+        const b = pts[pts.length - 1];
+        const ang = Math.atan2(b.y - a.y, b.x - a.x);
+        const HEAD = 9 + (d.width || 2) * 2;
+        ctx.beginPath();
+        ctx.moveTo(b.x, b.y);
+        ctx.lineTo(b.x - HEAD * Math.cos(ang - 0.45), b.y - HEAD * Math.sin(ang - 0.45));
+        ctx.lineTo(b.x - HEAD * Math.cos(ang + 0.45), b.y - HEAD * Math.sin(ang + 0.45));
+        ctx.closePath();
+        ctx.fillStyle = col;
+        ctx.fill();
+      }
+      break;
+    }
+    case 'ray':
+    case 'extline': {
+      /* Ray runs from A through B to the edge; Extended runs out BOTH ways. The segment the
+         hand drew stays exact - only the overshoot is synthetic. */
+      const [a, b] = pts;
+      const [ea, eb] = extendSeg(a, b, W, H, d.type === 'extline');
+      applyDash(ctx, d);
+      ctx.beginPath();
+      ctx.moveTo(ea.x, ea.y);
+      ctx.lineTo(eb.x, eb.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      lineLabel(ctx, d, (a.x + b.x) / 2, (a.y + b.y) / 2, col);
+      break;
+    }
+    case 'infoline': {
+      /* The line that answers the questions a measure needs a second tool for: distance,
+         percent, bars and angle, in one label that follows the midpoint. */
+      const [a, b] = pts;
+      applyDash(ctx, d);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      const dp = d.points[1].price - d.points[0].price;
+      const pct = d.points[0].price ? (dp / d.points[0].price) * 100 : 0;
+      const nb = g.tfMs ? Math.round(Math.abs(d.points[1].t - d.points[0].t) / g.tfMs) : null;
+      const ang = Math.round(Math.atan2(a.y - b.y, b.x - a.x) * 180 / Math.PI);
+      const parts = [`${dp >= 0 ? '+' : ''}${dp.toFixed(1)} (${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%)`];
+      if (nb != null) parts.push(`${nb} bars`);
+      parts.push(`${ang}°`);
+      pill(ctx, (a.x + b.x) / 2, (a.y + b.y) / 2 - 10, parts.join('  '), PALETTE.panel2, PALETTE.ink);
+      break;
+    }
+    case 'trendangle': {
+      /* The angle against the horizontal, with the horizontal shown - the number without its
+         reference line reads as noise. */
+      const [a, b] = pts;
+      applyDash(ctx, d);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+      ctx.setLineDash([2, 4]);
+      ctx.globalAlpha = 0.5;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(a.x + Math.sign(b.x - a.x || 1) * Math.min(70, Math.abs(b.x - a.x) || 70), a.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+      const ang = Math.round(Math.atan2(a.y - b.y, b.x - a.x) * 180 / Math.PI);
+      pill(ctx, a.x + 12, a.y - 12, `${ang}°`, PALETTE.panel2, PALETTE.ink);
+      break;
+    }
+    case 'crossline': {
+      // the full cross through one point: vertical to the time axis, horizontal to the wall
+      const px0 = Math.round(pts[0].x) + 0.5;
+      const py0 = Math.round(pts[0].y) + 0.5;
+      applyDash(ctx, d);
+      ctx.beginPath();
+      ctx.moveTo(px0, 0);
+      ctx.lineTo(px0, H);
+      ctx.moveTo(0, py0);
+      ctx.lineTo(W, py0);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      if (d.priceLabel !== false) pill(ctx, W - 2, py0, d.points[0].price.toFixed(1), col, null, 'r');
+      break;
+    }
+    case 'pchannel':
+    case 'flatchan':
+    case 'dchannel': {
+      /* Three channels, one recipe: a base line and a second line, with the space between
+         them washed. Parallel copies the base through the third anchor; Flat lays a level
+         through it; Disjoint gives the second line the base's slope from the third anchor
+         onwards, and every handle stays draggable afterwards. */
+      const [a, b, c] = pts;
+      if (!c) {
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+        break;
+      }
+      let c2a;
+      let c2b;
+      if (d.type === 'pchannel') {
+        const off = c.y - (a.y + ((b.y - a.y) * (c.x - a.x)) / ((b.x - a.x) || 1));
+        c2a = { x: a.x, y: a.y + off };
+        c2b = { x: b.x, y: b.y + off };
+      } else if (d.type === 'flatchan') {
+        c2a = { x: Math.min(a.x, b.x), y: c.y };
+        c2b = { x: Math.max(a.x, b.x), y: c.y };
+      } else {
+        c2a = c;
+        c2b = { x: c.x + (b.x - a.x), y: c.y + (b.y - a.y) };
+      }
+      ctx.globalAlpha = 0.08 * (d.locked ? 0.65 : 1);
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.lineTo(c2b.x, c2b.y);
+      ctx.lineTo(c2a.x, c2a.y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.globalAlpha = d.locked ? 0.65 : 1;
+      applyDash(ctx, d);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.moveTo(c2a.x, c2a.y);
+      ctx.lineTo(c2b.x, c2b.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      break;
+    }
+    case 'regtrend': {
+      /* The regression trend the owner's users know: least squares over the dragged range,
+         with the two-sigma rails. Computed from ALL loaded bars in the range - the fit must
+         not change because the chart scrolled. */
+      const r = regression(d.points[0].t, d.points[1].t, g);
+      if (!r) break;
+      const src = (g.allBars || g.bars || []);
+      const lo2 = Math.min(d.points[0].t, d.points[1].t);
+      const hi2 = Math.max(d.points[0].t, d.points[1].t);
+      const inR = src.filter((bb) => bb.timeStart >= lo2 && bb.timeStart <= hi2);
+      let sd = 0;
+      if (inR.length > 2) {
+        const n = inR.length;
+        const slope = (r.b.price - r.a.price) / Math.max(1, n - 1);
+        let sum2 = 0;
+        inR.forEach((bb, i) => {
+          const fit = r.a.price + slope * i;
+          sum2 += (bb.close - fit) * (bb.close - fit);
+        });
+        sd = Math.sqrt(sum2 / n);
+      }
+      const ax = g.xOfTime(r.a.t);
+      const bx = g.xOfTime(r.b.t);
+      const line = (p1, p2, alpha) => {
+        ctx.globalAlpha = alpha;
+        ctx.beginPath();
+        ctx.moveTo(ax, g.yOf(p1));
+        ctx.lineTo(bx, g.yOf(p2));
+        ctx.stroke();
+      };
+      ctx.globalAlpha = 0.07;
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.moveTo(ax, g.yOf(r.a.price + 2 * sd));
+      ctx.lineTo(bx, g.yOf(r.b.price + 2 * sd));
+      ctx.lineTo(bx, g.yOf(r.b.price - 2 * sd));
+      ctx.lineTo(ax, g.yOf(r.a.price - 2 * sd));
+      ctx.closePath();
+      ctx.fill();
+      applyDash(ctx, d);
+      line(r.a.price, r.b.price, 0.95);
+      line(r.a.price + 2 * sd, r.b.price + 2 * sd, 0.55);
+      line(r.a.price - 2 * sd, r.b.price - 2 * sd, 0.55);
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+      break;
+    }
+    case 'pitchfork':
+    case 'schiff':
+    case 'mschiff':
+    case 'insidefork': {
+      /* Median-line work, all four schools from one construction: the handle point (shifted
+         per school), the median through the midpoint of B-C, and the two prongs running
+         parallel through B and C (at half offset for the Inside fork). */
+      const [pa, pb, pc] = pts;
+      if (!pb || !pc) {
+        if (pb) {
+          ctx.beginPath();
+          ctx.moveTo(pa.x, pa.y);
+          ctx.lineTo(pb.x, pb.y);
+          ctx.stroke();
+        }
+        break;
+      }
+      let hx = pa.x;
+      let hy = pa.y;
+      if (d.type === 'schiff') hy = (pa.y + pb.y) / 2;
+      if (d.type === 'mschiff') { hx = (pa.x + pb.x) / 2; hy = (pa.y + pb.y) / 2; }
+      const mx = (pb.x + pc.x) / 2;
+      const my = (pb.y + pc.y) / 2;
+      const dx = mx - hx;
+      const dy = my - hy;
+      const far = 4; // extend the fork well past the median point
+      const scale = d.type === 'insidefork' ? 0.5 : 1;
+      const offBx = (pb.x - mx) * scale;
+      const offBy = (pb.y - my) * scale;
+      applyDash(ctx, d);
+      ctx.beginPath();
+      ctx.moveTo(hx, hy);
+      ctx.lineTo(hx + dx * far, hy + dy * far);
+      ctx.moveTo(mx + offBx, my + offBy);
+      ctx.lineTo(mx + offBx + dx * far, my + offBy + dy * far);
+      ctx.moveTo(mx - offBx, my - offBy);
+      ctx.lineTo(mx - offBx + dx * far, my - offBy + dy * far);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // the handle's own geometry, quiet, so the construction is legible while dragging
+      ctx.globalAlpha = 0.35;
+      ctx.setLineDash([2, 4]);
+      ctx.beginPath();
+      ctx.moveTo(pb.x, pb.y);
+      ctx.lineTo(pc.x, pc.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+      break;
+    }
     default:
       break;
   }
@@ -2043,8 +2427,7 @@ export function render(ctx, g) {
        each so one drawing's style can never leak into the next. */
     const alpha = Number.isFinite(d.opacity) ? Math.max(0.05, d.opacity / 100) : 1;
     if (alpha !== 1) ctx.globalAlpha = alpha;
-    if (d.dash === 'dashed') ctx.setLineDash([6, 4]);
-    else if (d.dash === 'dotted') ctx.setLineDash([1, 3]);
+    if (d.dash && DASH_PATTERNS[d.dash]) ctx.setLineDash(DASH_PATTERNS[d.dash]);
     paintOne(ctx, d, g, d.id === state.selected, d.id === state.hover);
     ctx.setLineDash([]);
     ctx.globalAlpha = 1;

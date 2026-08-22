@@ -283,5 +283,71 @@ const colNow = Tools.items()[0].color || null;
 check('a silent preview leaves no undo step', colNow !== '#abcdef' && colNow !== '#123456',
   'color is ' + colNow);
 
+/* ------------------------------------------------ the reference-taxonomy family */
+
+/* Every new tool: draws, is grabbable somewhere on its body, and deletes. One loop, so a
+   future spec change cannot silently orphan one of them. */
+const FAMILY = [
+  { type: 'ray', pts: [[100, 300], [200, 250]], probe: [300, 200] },
+  { type: 'extline', pts: [[100, 300], [200, 250]], probe: [50, 325] },
+  { type: 'infoline', pts: [[100, 300], [220, 240]], probe: [160, 270] },
+  { type: 'trendangle', pts: [[100, 300], [220, 240]], probe: [160, 270] },
+  { type: 'pchannel', pts: [[100, 300], [300, 260], [140, 340]], probe: [200, 280] },
+  { type: 'flatchan', pts: [[100, 300], [300, 260], [200, 350]], probe: [250, 350] },
+  { type: 'dchannel', pts: [[100, 300], [300, 260], [150, 350]], probe: [200, 280] },
+  { type: 'regtrend', pts: [[3, 300], [12, 260]], probe: null },
+  { type: 'pitchfork', pts: [[100, 340], [200, 260], [240, 330]], probe: null },
+  { type: 'schiff', pts: [[100, 340], [200, 260], [240, 330]], probe: null },
+  { type: 'mschiff', pts: [[100, 340], [200, 260], [240, 330]], probe: null },
+  { type: 'insidefork', pts: [[100, 340], [200, 260], [240, 330]], probe: null },
+];
+for (const f of FAMILY) {
+  reset();
+  Tools.selectTool(f.type);
+  for (const [x, y] of f.pts) {
+    Tools.pointerDown(x, y, geom, { shiftKey: false });
+    Tools.pointerUp(x, y, geom, { shiftKey: false });
+  }
+  const drew = Tools.items().length === 1;
+  let ok = drew;
+  if (drew && f.probe) {
+    ok = !!Tools.hitTest(f.probe[0], f.probe[1], { ...geom, bars: all, allBars: all });
+  }
+  if (drew) {
+    ops.length = 0;
+    Tools.render(stub, { ...geom, bars: all, allBars: all });
+    ok = ok && ops.length > 0;
+  }
+  check(`${f.type} draws${f.probe ? ', grabs' : ''} and renders`, ok,
+    drew ? 'hit or render failed' : 'no object committed');
+}
+
+/* Long and Short are position objects wearing a side; the seeded stop mirrors. */
+reset();
+Tools.selectTool('plong');
+Tools.pointerDown(100, 300, geom, { shiftKey: false });
+Tools.pointerUp(100, 300, geom, { shiftKey: false });
+Tools.pointerDown(150, 250, geom, { shiftKey: false });
+Tools.pointerUp(150, 250, geom, { shiftKey: false });
+Tools.pointerDown(150, 330, geom, { shiftKey: false });
+Tools.pointerUp(150, 330, geom, { shiftKey: false });
+const lp = Tools.items()[0];
+check('Long position commits as a position with side long',
+  !!lp && lp.type === 'position' && lp.side === 'long', lp && `${lp.type}/${lp.side}`);
+
+/* The zoom tool reports its range and leaves NOTHING on the chart. */
+reset();
+let zoomed = null;
+Tools.onZoomRange((a, b) => { zoomed = [a, b]; });
+Tools.selectTool('zoomin');
+Tools.pointerDown(100, 300, geom, { shiftKey: false });
+Tools.pointerUp(100, 300, geom, { shiftKey: false });
+Tools.pointerDown(220, 240, geom, { shiftKey: false });
+Tools.pointerUp(220, 240, geom, { shiftKey: false });
+check('zoom-in reports the range and commits no drawing',
+  !!zoomed && Tools.items().length === 0,
+  `items ${Tools.items().length}, handler ${zoomed ? 'fired' : 'silent'}`);
+Tools.onZoomRange(null);
+
 console.log(`\n${failed ? failed + ' FAILING' : 'all drawing-tool checks pass'}`);
 process.exitCode = failed ? 1 : 0;

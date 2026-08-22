@@ -27,8 +27,15 @@ const SWATCHES = [
   '#e6e6e8', '#8e8e95', '#35c46f', '#e85449', '#c99a3c', '#5b8299', '#a97fd0', '#5fc4c0',
 ];
 
-const LINE_FAMILY = new Set(['hline', 'hray', 'trend', 'arrow']);
-const DASHED_FAMILY = new Set(['hline', 'hray', 'trend', 'arrow']);
+const LINE_FAMILY = new Set(['hline', 'hray', 'trend', 'arrow', 'ray', 'extline']);
+const DASHED_FAMILY = new Set(['hline', 'hray', 'trend', 'arrow', 'ray', 'extline', 'crossline',
+  'infoline', 'trendangle', 'pchannel', 'regtrend', 'flatchan', 'dchannel',
+  'pitchfork', 'schiff', 'mschiff', 'insidefork', 'path', 'polyline']);
+
+/* The full vocabulary, shared with the VWAP settings - the stored value IS the name. The two
+   lowercase entries are what older drawings carry; they read back as their capitalised kin. */
+const DASH_OPTS = ['Solid', 'Dashed', 'Dotted', 'ShortDash2', 'Long dash', 'Dash dot', 'Fine dot', 'Wide gap'];
+const dashShown = (v) => (!v || v === 'solid' ? 'Solid' : v === 'dashed' ? 'Dashed' : v === 'dotted' ? 'Dotted' : v);
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -224,6 +231,15 @@ function openAvwapDialog(id, onChange) {
     }
     page.appendChild(row('VWAP', swatches));
     page.appendChild(row('Width', stepper(cur.width, 1, 6, (v) => apply({ width: v }))));
+    page.appendChild(row('Line style', makePick(
+      DASH_OPTS.map((n) => ({ id: n, label: n })),
+      dashShown(cur.dash),
+      (v) => apply({ dash: v === 'Solid' ? null : v }),
+    )));
+    page.appendChild(row('Caps', seg([
+      { value: 'round', label: 'Round' },
+      { value: 'flat', label: 'Flat' },
+    ], Tools.propsOf(id).caps || 'round', (v) => apply({ caps: v === 'round' ? null : v }))));
 
     for (let n = 1; n <= 3; n++) {
       for (const side of ['l', 'u']) {
@@ -291,6 +307,8 @@ function openAvwapDialog(id, onChange) {
     Tools.patch(id, {
       color: snapshot.color,
       width: snapshot.width,
+      dash: snapshot.dash === 'solid' ? null : snapshot.dash,
+      caps: snapshot.caps || null,
       source: snapshot.source === 'hlc3' ? null : snapshot.source,
       bands: snapshot.bands,
       bandFill: snapshot.bandFill || null,
@@ -352,11 +370,11 @@ export function openDrawingDialog(id, onChange = () => {}) {
     page.appendChild(row('Colour', swatches));
     page.appendChild(row('Width', stepper(cur.width, 1, 6, (v) => apply({ width: v }))));
     if (DASHED_FAMILY.has(props.type)) {
-      page.appendChild(row('Line style', seg([
-        { value: 'solid', label: 'Solid' },
-        { value: 'dashed', label: 'Dashed' },
-        { value: 'dotted', label: 'Dotted' },
-      ], cur.dash, (v) => apply({ dash: v === 'solid' ? null : v }))));
+      page.appendChild(row('Line style', makePick(
+        DASH_OPTS.map((n) => ({ id: n, label: n })),
+        dashShown(cur.dash),
+        (v) => apply({ dash: v === 'Solid' ? null : v }),
+      )));
     }
     if (props.type === 'hline' || props.type === 'hray') {
       page.appendChild(row('Price label', seg([

@@ -60,7 +60,7 @@ export const GROUPS = [
     items: [
       { keys: ['L'], label: 'Line tool', run: (a) => a.tool('line') },
       { keys: ['Alt', 'T'], label: 'Line tool (alternate)', run: (a) => a.tool('line') },
-      { keys: ['H'], label: 'Horizontal Ray', run: (a) => a.tool('ray') },
+      { keys: ['H'], label: 'Horizontal Ray', run: (a) => a.tool('hray') },
       { keys: ['Alt', 'H'], label: 'Draw Horizontal Line', run: (a) => a.tool('hline') },
       { keys: ['F'], label: 'Fibonacci tool', run: (a) => a.tool('fib') },
       { keys: ['Alt', 'F'], label: 'Fibonacci (alternate)', run: (a) => a.tool('fib') },

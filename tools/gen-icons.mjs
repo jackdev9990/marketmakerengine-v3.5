@@ -22,6 +22,12 @@ const DIR = 'node_modules/@tabler/icons/icons/outline';
 const MAP = {
   cursor: 'pointer', cross: 'crosshair', dotCursor: 'point', trend: 'trending-up', ray: 'arrow-move-right',
   wand: 'wand', eraserIcon: 'eraser', demoCursor: 'live-photo',
+  rayIcon: 'arrow-up-right', extLine: 'arrows-horizontal', infoLine: 'ruler-2',
+  trendAngle: 'angle', crossLine: 'crosshair',
+  pChannel: 'equal', regTrend: 'chart-line', flatChan: 'border-horizontal', dChannel: 'arrows-right-left',
+  pitchforkIcon: 'arrow-fork-triple',
+  longPos: 'trending-up-2', shortPos: 'trending-down-2',
+  pathTool: 'vector', zoomIn: 'zoom-in',
   zap: 'bolt',
   hline: 'minus', vline: 'separator-vertical', rect: 'square', fib: 'align-justified',
   linreg: 'chart-line', vwap: 'activity', position: 'layout-rows', frvp: 'align-left',
