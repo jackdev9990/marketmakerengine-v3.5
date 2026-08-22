@@ -576,6 +576,12 @@ const server = createServer((req, res) => {
         /* journal-vs-venue, last completed hour: 1.0 is truth, anything else is a page */
         integrity: integrityStatus(),
         ...rektStatus(),
+        /* The Hyperliquid watcher is DERIVED - it infers liquidations from the public tape rather
+           than reading a feed - so "quiet" and "broken" look identical from outside. These counters
+           are the difference: trades climbing with zero probes means the threshold is wrong, probes
+           climbing with errors means the lookups are failing, and everything climbing with no finds
+           is simply a calm market. */
+        hlLiq: hlLiqStatus(),
       });
     }
 
