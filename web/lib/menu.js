@@ -107,7 +107,11 @@ const ROOT_MENU = [
   { label: 'Object tree', action: 'objects', accel: '/' },
   { label: 'Remove drawings', action: 'clearDrawings', dyn: 'clearDrawings', danger: true },
   { sep: true },
-  { label: 'Chart Settings…', dialog: 'chart' },
+  /* The BROWSER at its front page. 'chart' is also the name of the settings GROUP that holds
+     the cluster fields, so passing it jumped the dialog to Cluster - "why does chart settings
+     open cluster?" Passing nothing opens the main window where it last stood, front page
+     first time. */
+  { label: 'Chart Settings…', dialog: '' },
 ];
 
 /* Chart furniture: every entry is a boolean about what is drawn AROUND the data. */

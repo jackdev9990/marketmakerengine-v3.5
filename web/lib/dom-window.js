@@ -79,14 +79,21 @@ function paint() {
   ctx.textBaseline = 'middle';
 
   const showTape = !!api.get('domWin.showTape');
-  /* Wide enough for hh:mm:ss + a five-figure price + a size without the columns touching. */
-  const tapeW = showTape ? Math.min(200, Math.max(168, W * 0.3)) : 0;
+  /* Wide enough for hh:mm:ss + a five-figure price + a size without the columns touching -
+     unless the hand has dragged the divider, which wins within sane bounds. */
+  const tapeW = showTape
+    ? Math.round(Math.min(W * 0.55, Math.max(140, st.split ? W * st.split : Math.min(200, Math.max(168, W * 0.3)))))
+    : 0;
   const ladderW = W - tapeW;
   const priceW = Math.min(92, Math.max(64, ladderW * 0.26));
   const sideW = (ladderW - priceW) / 2;
   const headH = 20;
   const midH = 30;
-  const rowH = 19;
+  /* The ladder stretches under the wheel: rows and their type grow together. */
+  const zoom = st.zoom || 1;
+  const rowH = Math.round(19 * zoom);
+  const fpx = Math.max(9, Math.min(16, Math.round(11 * zoom ** 0.75)));
+  st.lastLayout = { tapeW, ladderW, W, H };
   const fit = Math.max(3, Math.floor((H - headH - midH) / 2 / rowH));
   const rows = Math.min(Math.max(3, api.get('domWin.rows') || 24), fit);
 
@@ -99,6 +106,20 @@ function paint() {
   ctx.fillText('PRICE', sideW + priceW / 2, headH / 2);
   ctx.textAlign = 'left';
   ctx.fillText('ASK SIZE', sideW + priceW + 8, headH / 2);
+  /* What the venue actually publishes, said plainly: the book's own edges. Orders beyond
+     them exist on the exchange but no public feed carries them - that is the liquidation
+     map's question, not the DOM's. */
+  if (st.book && st.book.b?.length && st.book.a?.length) {
+    const lo = st.book.b[st.book.b.length - 1][0];
+    const hi = st.book.a[st.book.a.length - 1][0];
+    ctx.fillStyle = PALETTE.inkFaint;
+    ctx.font = `10px ${PALETTE.uiNum}`;
+    ctx.textAlign = 'right';
+    ctx.fillText(`book ${Math.round(lo).toLocaleString('en-US')} - ${Math.round(hi).toLocaleString('en-US')}`, ladderW - 8, headH / 2);
+    ctx.textAlign = 'left';
+    ctx.font = `600 10px ${PALETTE.ui}`;
+    ctx.fillStyle = PALETTE.inkDim;
+  }
   ctx.strokeStyle = PALETTE.line;
   ctx.lineWidth = 1;
   ctx.beginPath();
@@ -123,7 +144,7 @@ function paint() {
     for (const [, s] of bids) if (s > maxSz) maxSz = s;
 
     const dp = step >= 1 ? (Number.isInteger(step) ? 0 : 1) : Math.min(6, Math.ceil(-Math.log10(step)));
-    ctx.font = `11px ${PALETTE.uiNum}`;
+    ctx.font = `${fpx}px ${PALETTE.uiNum}`;
 
     /* asks stack UP from the centre: best ask on the row just above the mid strip */
     for (let i = 0; i < asks.length; i++) {
@@ -226,7 +247,9 @@ function startStreams() {
   st.venueWrong = api.venue() !== 'bybit';
   if (st.venueWrong) { schedulePaint(); return; }
 
-  const levels = Math.min(200, Math.max(40, (api.get('domWin.rows') || 24) * groupMult(api) * 2));
+  /* Ask deep: the server's REST-seeded merge holds up to a thousand levels, and grouping
+     eats raw levels fast - a x10 group over 40 rows wants 400 of them. */
+  const levels = Math.min(1000, Math.max(200, (api.get('domWin.rows') || 24) * groupMult(api) * 4));
   /* Through the broker: when the chart's column already holds this exact book stream, the
      window listens to the same socket instead of doubling it. The tape url matches the
      chart's whenever the symbol does, so that one is shared almost always. */
@@ -294,7 +317,52 @@ export function openDomTape(api) {
   foot.append(mk('−', -1), label, mk('+', +1));
 
   st = { api, cv, ctx: cv.getContext('2d'), tick: api.tick(), book: null, tape: [], lastPrice: null, prevPrice: null, raf: 0, footSync: syncFootLabel };
+  try {
+    st.zoom = Math.max(0.7, Math.min(2, Number(localStorage.getItem('orderflow.domZoom.v1')) || 1));
+    const sp = Number(localStorage.getItem('orderflow.domSplit.v1'));
+    if (Number.isFinite(sp) && sp > 0) st.split = Math.max(0.15, Math.min(0.55, sp));
+  } catch { /* defaults stand */ }
   syncFootLabel();
+
+  /* The divider is a HANDLE and the ladder is a dial: drag the grey seam to reapportion
+     ladder and tape, wheel anywhere over the ladder to stretch the rows and their type -
+     his ask verbatim: "stretch the candles and everything else, make them bigger and
+     smaller". Both survive the session. */
+  cv.addEventListener('pointermove', (e) => {
+    if (!st || !st.lastLayout) return;
+    const r = cv.getBoundingClientRect();
+    const x = e.clientX - r.left;
+    if (st.dragSplit) {
+      st.split = Math.max(0.15, Math.min(0.55, (r.width - x) / r.width));
+      schedulePaint();
+      return;
+    }
+    const seam = st.lastLayout.ladderW;
+    cv.style.cursor = st.lastLayout.tapeW > 0 && Math.abs(x - seam) <= 4 ? 'ew-resize' : '';
+  });
+  cv.addEventListener('pointerdown', (e) => {
+    if (!st || !st.lastLayout || !(st.lastLayout.tapeW > 0)) return;
+    const r = cv.getBoundingClientRect();
+    if (Math.abs((e.clientX - r.left) - st.lastLayout.ladderW) <= 4) {
+      st.dragSplit = true;
+      cv.setPointerCapture(e.pointerId);
+    }
+  });
+  cv.addEventListener('pointerup', () => {
+    if (st && st.dragSplit) {
+      st.dragSplit = false;
+      try { localStorage.setItem('orderflow.domSplit.v1', String(st.split || 0.3)); } catch { /* session only */ }
+    }
+  });
+  cv.addEventListener('wheel', (e) => {
+    if (!st || !st.lastLayout) return;
+    const r = cv.getBoundingClientRect();
+    if (e.clientX - r.left > st.lastLayout.ladderW) return; // the tape keeps native scroll feel
+    e.preventDefault();
+    st.zoom = Math.max(0.7, Math.min(2, (st.zoom || 1) * (e.deltaY < 0 ? 1.08 : 1 / 1.08)));
+    try { localStorage.setItem('orderflow.domZoom.v1', String(st.zoom)); } catch { /* session only */ }
+    schedulePaint();
+  }, { passive: false });
 
   st.win = openWindow({
     id: WIN_ID,

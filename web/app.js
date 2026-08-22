@@ -1418,9 +1418,10 @@ function openAnySettings(group) {
   /* Gears get their own COEXISTING window per group - curated spec or synthesised from the
      tree - so two indicators' settings can sit side by side. The one main settings window
      (openSettingsDialog) remains the browser that navigates in place, reached from its own
-     doors; falling through to it here is only for a group the tree does not know. */
+     doors; falling through to it here is only for a group the tree does not know. An EMPTY
+     group skips straight to the browser at its front. */
   try {
-    if (openGroupWindow(group, api)) return;
+    if (group && openGroupWindow(group, api)) return;
   } catch (e) {
     console.error('indicator settings failed:', e);
     infoErr(`indicator settings (${group}): ${e.message}`);
