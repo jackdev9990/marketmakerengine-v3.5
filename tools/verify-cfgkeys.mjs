@@ -69,6 +69,7 @@ function passedKeys(fnName) {
 
   const all = new Set();
   let sawLiteral = false;
+  sharedConfig = false;
   for (const at of sites) {
     const keys = keysOfCall(at);
     if (!keys) continue;
@@ -77,6 +78,11 @@ function passedKeys(fnName) {
   }
   return sawLiteral ? all : null;
 }
+
+/* Set while resolving a config passed by name. A shared config legitimately carries keys any one
+   reader ignores - drawPoc does not read the imbalance-box colours - so for those the "passed but
+   never read" half is noise and only the dangerous half is reported. */
+let sharedConfig = false;
 
 function keysOfCall(at) {
   let depth = 0;
@@ -104,8 +110,27 @@ function keysOfCall(at) {
      array after the config - drawOi(ctx, pane, bars, geom, {cfg}, oiBars, fullOi) - so a strict
      last-argument rule skipped exactly the functions this gate was written for. */
   const literals = parts.map((p) => p.trim()).filter((p) => p.startsWith('{'));
-  const last = literals.length > 1 ? literals[literals.length - 1] : literals[0];
-  if (!last) return null;   // a shared config object; not readable from here
+  let last = literals.length > 1 ? literals[literals.length - 1] : literals[0];
+
+  /* A shared config passed by NAME - drawPoc(ctx, b, geomClus, cc) - used to be skipped, and a
+     skip is where this bug class lives: the cluster config is built once and handed to several
+     renderers, so nothing was checking the widest config in the file. If the last argument is a
+     plain identifier declared as an object literal in app.js, resolve it and check that. */
+  if (!last) {
+    const names = parts.map((p) => p.trim()).filter((p) => /^[A-Za-z_$][\w$]*$/.test(p));
+    const name = names[names.length - 1];
+    if (!name) return null;
+    sharedConfig = true;
+    const decl = APP.indexOf(`const ${name} = {`);
+    if (decl < 0) return null;
+    let d2 = 0;
+    const open2 = APP.indexOf('{', decl);
+    for (let i = open2; i < APP.length; i++) {
+      if (APP[i] === '{') d2++;
+      else if (APP[i] === '}') { d2--; if (!d2) { last = APP.slice(open2, i + 1); break; } }
+    }
+    if (!last) return null;
+  }
 
   const keys = new Set();
   for (const m of last.matchAll(/(?:^|[{,\s])([A-Za-z_$][\w$]*)\s*:/g)) keys.add(m[1]);
@@ -164,10 +189,14 @@ function builtKeys(file, fnName) {
   return keys;
 }
 
+/** Which renderers were resolved through a config passed by name rather than a literal. */
+const sharedFor = new Map();
+
 let bad = 0;
 for (const [fn, file, param] of RENDERERS) {
   if (!existsSync(resolve(ROOT, file))) continue;
   const passed = passedKeys(fn);
+  sharedFor.set(fn, sharedConfig);
   const read = readKeys(file, fn, param);
   if (!read) {
     console.log(`  --  ${fn}: body not found, check skipped`);
@@ -177,7 +206,8 @@ for (const [fn, file, param] of RENDERERS) {
     console.log(`  --  ${fn}: config is a shared object, not a literal - check skipped`);
     continue;
   }
-  const inert = [...passed].filter((k) => !read.has(k));
+  const shared = sharedFor.get(fn);
+  const inert = shared ? [] : [...passed].filter((k) => !read.has(k));
   const missing = [...read].filter((k) => !passed.has(k));
   if (inert.length) {
     console.log(`${fn}: passed but never read - ${inert.join(', ')}`);
@@ -188,7 +218,9 @@ for (const [fn, file, param] of RENDERERS) {
     bad += missing.length;
   }
   if (!inert.length && !missing.length) {
-    console.log(`  ok  ${fn.padEnd(14)} ${read.size} keys, passed and read`);
+    console.log(shared
+      ? `  ok  ${fn.padEnd(14)} ${read.size} keys read, all supplied by the shared config`
+      : `  ok  ${fn.padEnd(14)} ${read.size} keys, passed and read`);
   }
 }
 
