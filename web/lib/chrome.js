@@ -812,7 +812,10 @@ export function renderRail(host, api) {
       let t = specs.find((x) => x.id === curId);
       if (g.id === 'gCursor' && api.cursorType) {
         const ct = api.cursorType();
-        t = { ...t, icon: ct === 'cross' ? 'cross' : ct === 'dot' ? 'dotCursor' : 'cursor' };
+        /* the square wears the CHOSEN cursor - an eraser reading as an arrow is the same
+           lie the painted cursors told */
+        const face = { cross: 'cross', dot: 'dotCursor', demo: 'demoCursor', eraser: 'eraserIcon' };
+        t = { ...t, icon: face[ct] || 'cursor' };
       }
       if (!t) continue;
       const b = el('button', 'tool' + (inGroup && active !== 'cursor' ? ' on' : '')

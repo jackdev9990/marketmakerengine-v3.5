@@ -26,6 +26,7 @@ import { drawBookLines } from './lib/booklines.js';
 import { openDomPanel, closeDomPanel, syncDomPanel } from './lib/dom-panel.js';
 import { maSeries, rsiSeries, macdSeries, bollingerSeries, stochSeries, drawRsi, drawMacd, drawStoch } from './lib/oscillators.js';
 import { drawLucide, lucide } from './lib/icons.js';
+import { cursorCss } from './lib/cursors.js';
 import * as Tools from './lib/tools.js';
 import * as DrawBar from './lib/drawing-bar.js';
 import * as Replay from './lib/replay.js';
@@ -447,6 +448,12 @@ const toShell = (msg) => {
 const COARSE = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 
 const cv = document.getElementById('chart');
+
+/* THE canvas cursor. Every idle path ends here rather than hard-coding 'crosshair', so the choice
+   in the rail's cursor flyout is the pointer you actually get. An ARMED drawing tool keeps the
+   crosshair whatever the choice: you are placing a point, and a point wants a cross. */
+const pointerCursor = () => (Tools.active() !== 'cursor' ? 'crosshair' : cursorCss(S.cursorType || 'cross'));
+const applyCursor = () => { cv.style.cursor = pointerCursor(); };
 const ctx = cv.getContext('2d', { alpha: false });
 const $ = (id) => document.getElementById(id);
 const cfg = (p) => v(S.settings, p);
@@ -480,7 +487,7 @@ try {
 /* The pencil-lock and the magnet's strength survive the session. */
 try {
   const ct = localStorage.getItem('orderflow.cursorType.v1');
-  if (['cross', 'dot', 'arrow', 'demo', 'eraser'].includes(ct)) S.cursorType = ct;
+  if (['cross', 'dot', 'arrow', 'demo', 'eraser'].includes(ct)) { S.cursorType = ct; applyCursor(); }
   /* One-shot reset: "I click once to place the ray, and then I click again... it places one
      more." The pencil-lock had been left ON, so every line tool re-armed after placing - his
      spec is one line per arm, brush excepted (the brush always keeps, in pointerUp). Clears
@@ -3674,12 +3681,11 @@ function draw() {
       const snapX = cfg('grid.snapCrosshair') && S.hover != null
         ? barX(S.hover - view.from)
         : x;
-      /* The cursor SET, as the reference offers it: Cross draws the full crosshair, Dot puts a
-         quiet point at the pointer and keeps the axis readouts, Arrow leaves the pointer alone
-         entirely. The rail's cursor icon shows the same choice, which was the whole complaint -
-         a crosshair on the chart under an arrow on the rail read as a glitch. */
-      const ctype = S.cursorType || 'cross';
-      if (ctype === 'cross') {
+      /* The cursor SET, as the reference offers it: Cross draws the full crosshair; Dot, Arrow,
+         Demonstration and Eraser replace the pointer instead.
+         Only Cross draws anything here: the other three ARE the pointer (lib/cursors.js), so
+         painting a second mark would put a one-frame-late copy under the real one. */
+      if ((S.cursorType || 'cross') === 'cross') {
         ctx.strokeStyle = PALETTE.inkDim;
         ctx.globalAlpha = 0.5;
         ctx.setLineDash([3, 4]);
@@ -3692,31 +3698,6 @@ function draw() {
         ctx.stroke();
         ctx.setLineDash([]);
         ctx.globalAlpha = 1;
-      } else if (ctype === 'dot') {
-        ctx.fillStyle = PALETTE.inkDim;
-        ctx.globalAlpha = 0.9;
-        ctx.beginPath();
-        ctx.arc(snapX, y, 2.5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.globalAlpha = 1;
-      } else if (ctype === 'demo') {
-        /* The presenter's spotlight: a ring everyone in the recording can follow, and no
-           crosshair lines to fight it. */
-        ctx.strokeStyle = PALETTE.accent || PALETTE.ink;
-        ctx.globalAlpha = 0.28;
-        ctx.lineWidth = 6;
-        ctx.beginPath();
-        ctx.arc(x, y, 14, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.globalAlpha = 0.95;
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.arc(x, y, 10, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.globalAlpha = 1;
-      } else if (ctype === 'eraser') {
-        // the tool announces itself at the pointer; the click does the erasing
-        drawLucide(ctx, 'eraserIcon', x + 12, y + 12, 14, PALETTE.inkDim);
       }
 
       if (y < L.price.h) {
@@ -4164,6 +4145,7 @@ const chromeApi = {
   setCursorType(t) {
     S.cursorType = t;
     try { localStorage.setItem('orderflow.cursorType.v1', t); } catch { /* session only */ }
+    applyCursor();   // the pointer changes on the pick, not on the next mouse move
     paintChrome();
     schedule();
   },
@@ -4204,6 +4186,7 @@ const chromeApi = {
     /* Choosing the plain cursor means "done drawing", so the phone's rail closes with it. */
     if (id === 'cursor') document.body.classList.remove('show-rail');
     Tools.setActive(id);
+    applyCursor();   // arming a tool takes the crosshair; disarming gives the chosen cursor back
     paintChrome();
     schedule();
   },
@@ -5393,7 +5376,7 @@ cv.addEventListener('pointermove', (e) => {
   }
   cv.style.cursor = hit
     ? (hit.type === 'resize' ? 'ns-resize' : 'pointer')
-    : 'crosshair';
+    : pointerCursor();
 
   hoverAt(x, y);
   schedule();
@@ -5419,7 +5402,7 @@ const endDrag = (e) => {
     const moved = alertDrag.moved;
     const a = Alerts.endDrag(S.bars.at(-1)?.close, (pr) => +pr.toFixed(S.priceDp ?? 1));
     alertDrag = null;
-    cv.style.cursor = 'crosshair';
+    applyCursor();
     schedule();
     if (a && !moved) alertDialog(a);
     return;
@@ -5460,7 +5443,7 @@ const endDrag = (e) => {
       scaleDrag = null;
       timeDrag = null;
       paneDrag = null;
-      cv.style.cursor = 'crosshair';
+      applyCursor();
       return;
     }
     S.vp.slack = 0;
@@ -5489,7 +5472,7 @@ const endDrag = (e) => {
   scaleDrag = null;
   timeDrag = null;
   paneDrag = null;
-  cv.style.cursor = 'crosshair';
+  applyCursor();
   if (wasDragging) maybeLoadMore();
 };
 cv.addEventListener('pointerup', endDrag);
