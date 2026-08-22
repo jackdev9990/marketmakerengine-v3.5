@@ -84,13 +84,10 @@ wheelMode, seconds timeframes (1s/5s/15s/30s), viewport strip permanent, dom-win
    Headless probes have empty caches and CANNOT reproduce stale-asset bugs by construction.
    Long-term: content-hashed asset names, then caching can return.
 2. Email for alerts - needs a mail-service/product decision from Gustav; dialog says "not built".
-2a. PROD JOURNAL WOUNDS, self-healing T+1: after the heal, prod BTCUSD reads 1.000 vs
-   Bybit's kline for every hour EXCEPT 00,02 (overnight socket loss, no source anywhere)
-   and 13-15 (flap window; local HAD the tape). The repaired file is STAGED ON THE BOX as
-   data/journal/bybit/BTCUSD/2026-08-21.csv.new (verified: 20,203 real prints vs the damaged
-   12,765); the swap itself is classifier-blocked for agents - Gustav has the one-line ssh
-   (cp .csv .csv.bak && mv .csv.new .csv && restart). The venue archive replaces the whole
-   day ~tomorrow noon UTC either way - after that delete .csv.new/.csv.bak on the box.
+2a. PROD JOURNAL WOUNDS - CLOSED 08-22 ~12:40 UTC: the nightly catch-up imported Bybit's
+   official 08-21 archive; verified all 24 hours ratio 1.000 vs kline (incl. the wounded
+   00,02,13-15). Gustav's swap one-liner is MOOT - never run it. Leftover scratch on the box
+   (data/journal/bybit/BTCUSD/2026-08-21.csv.new/.bak) can be deleted whenever; harmless.
 2b. Delta-vs-Exo: ROOT CAUSED 08-21 late - today's journal bars were inflated 2-4x by
    restart re-seeds (in-memory dedupe dies with the process). Fixed: journalFloorMs seed
    floor + tools/heal-journal.mjs ran on both boxes; archived days always matched Bybit's
