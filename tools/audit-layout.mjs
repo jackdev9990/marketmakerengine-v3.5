@@ -83,6 +83,26 @@ const AUDIT = () => {
       }
     }
 
+    /* PAINTED, BUT PAINTING NOTHING.
+     *
+     * An element carrying a background and a real width but ZERO height is invisible, and it is
+     * invisible in a screenshot too - there is nothing to notice missing. The liquidation panel's
+     * long/short split bar did this: declared six pixels tall, collapsed to zero because it is a
+     * fixed-height child of a column flex container whose content overflows, and the default
+     * flex-shrink squeezed it away. It was in the DOM, it had a colour, it had width, and it
+     * drew no pixels at all. */
+    const bg = cs.backgroundColor;
+    if (bg && bg !== 'transparent' && !/rgba\(0, 0, 0, 0\)/.test(bg)) {
+      const r2 = el.getBoundingClientRect();
+      if (r2.width > 2 && r2.height === 0) {
+        out.overflow.push({
+          cls: `${String(el.className).slice(0, 26)} has colour and width but zero height`,
+          by: 0,
+          txt: (el.textContent || '').trim().slice(0, 14),
+        });
+      }
+    }
+
     const over = el.scrollWidth - el.clientWidth;
     if (over > 1 && cs.overflowX === 'visible' && el.clientWidth > 0 && !/^(HTML|BODY)$/.test(el.tagName)) {
       out.overflow.push({

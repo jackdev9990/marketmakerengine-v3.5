@@ -326,11 +326,72 @@ export function renderLiqmap(host, handlers = {}) {
     paintPills('');
   });
 
+  /* THE SIDE PANEL, PORTED FROM LiqSidePanel.jsx.
+   *
+   * What stood here was ours, not the reference's: a cumulative profile, a Totals row and one
+   * merged "Largest positions" list. HyperDiscipline's panel is a different object and the owner
+   * asked for that one - the total, then ONE split bar carrying the long/short share, then the two
+   * sides as SEPARATE ranked lists. The split bar is the point: two stacked bars make you compare
+   * lengths, one divided bar shows the balance in a single glance, which is the question.
+   *
+   * The rows are its rows too: what they hold and where it goes, in white, over the wallet in
+   * small grey; the notional and a tinted distance chip on the right. Five a side, the rest behind
+   * a toggle, because a ranked list nobody scrolls is a list of five. */
+  const LIQ_PREVIEW = 5;
+  const dispCoin = (c) => (c && String(c).includes(':') ? String(c).split(':').slice(1).join(':') : c || '');
+  const szText = (v) => (v >= 1000 ? Math.round(v).toLocaleString('en-US') : v >= 1 ? v.toFixed(2) : v.toPrecision(3));
+  const pxText = (v) => (v >= 1000 ? Math.round(v).toLocaleString('en-US') : v >= 1 ? v.toFixed(2) : v.toPrecision(5));
+
+  const liqList = (rows, mark, coin) => {
+    const wrap = el('div', 'lvs-list');
+    if (!rows.length) {
+      wrap.appendChild(el('div', 'lvs-none', 'No tracked liquidations on this side.'));
+      return wrap;
+    }
+    let expanded = false;
+    const paint = () => {
+      wrap.innerHTML = '';
+      for (const r of (expanded ? rows : rows.slice(0, LIQ_PREVIEW))) {
+        const row = el('button', 'lvs-row');
+        row.type = 'button';
+        row.title = 'Open wallet inspector';
+        row.addEventListener('click', () => openWallet(r.address));
+
+        const left = el('span', 'lvs-left');
+        const sz = r.liqPx ? r.notional / r.liqPx : null;
+        const lead = el('span', 'lvs-sz');
+        lead.appendChild(el('span', null, sz != null ? `${szText(sz)} ${dispCoin(coin)}` : '--'));
+        lead.appendChild(el('span', 'lvs-at', sz != null ? ` @ ${pxText(r.liqPx)}` : ''));
+        left.appendChild(lead);
+        left.appendChild(el('span', 'lvs-addr', `${r.address.slice(0, 6)}…${r.address.slice(-4)}`));
+        row.appendChild(left);
+
+        const right = el('span', 'lvs-right');
+        right.appendChild(el('span', 'lvs-usd', fmtUsd(r.notional)));
+        if (Number.isFinite(mark) && mark > 0) {
+          const away = ((r.liqPx - mark) / mark) * 100;
+          right.appendChild(el('span', `lvs-away ${r.side}`,
+            `${away >= 0 ? '+' : ''}${away.toFixed(Math.abs(away) >= 10 ? 0 : 1)}%`));
+        }
+        row.appendChild(right);
+        wrap.appendChild(row);
+      }
+      if (rows.length > LIQ_PREVIEW) {
+        const more = el('button', 'lvs-more', expanded ? 'Show less' : `Show ${rows.length - LIQ_PREVIEW} more`);
+        more.type = 'button';
+        more.addEventListener('click', () => { expanded = !expanded; paint(); });
+        wrap.appendChild(more);
+      }
+    };
+    paint();
+    return wrap;
+  };
+
   const paintSide = () => {
     side.innerHTML = '';
     const m = st.m;
     if (!m) {
-      side.appendChild(el('div', 'lm-empty', 'No map for this coin yet - the sweep may not have reached it.'));
+      side.appendChild(el('div', 'lvs-msg', `No liquidation map for ${dispCoin(st.coin)} yet - the index is still building this market.`));
       return;
     }
     let longUsd = 0;
@@ -339,34 +400,34 @@ export function renderLiqmap(host, handlers = {}) {
       longUsd += b.longNotional;
       shortUsd += b.shortNotional;
     }
-    side.appendChild(el('div', 'lm-title', 'Cumulative to reach price'));
-    side.appendChild(profileCanvas(m, 266));
-    side.appendChild(el('div', 'lm-title', 'Totals'));
-    const tot = el('div', 'lv-tot');
-    tot.appendChild(el('span', 'lm-side long', `Longs ${fmtUsd(longUsd)}`));
-    tot.appendChild(el('span', 'lm-side short', `Shorts ${fmtUsd(shortUsd)}`));
-    side.appendChild(tot);
-    side.appendChild(el('div', 'lm-title', 'Largest positions'));
-    const rows = el('div', 'lm-rows');
-    const biggest = [...(m.topLong || []), ...(m.topShort || [])]
-      .sort((a, b) => b.notional - a.notional).slice(0, 10);
-    for (const r of biggest) {
-      const row = el('div', 'lm-row');
-      const a = el('button', 'lm-addr');
-      a.type = 'button';
-      a.textContent = `${r.address.slice(0, 6)}…${r.address.slice(-4)}`;
-      a.title = 'Open wallet inspector';
-      a.addEventListener('click', () => openWallet(r.address));
-      row.appendChild(a);
-      row.appendChild(el('span', `lm-side ${r.side}`, `${r.side} ${r.leverage ? r.leverage + 'x' : ''}`));
-      if (m.mark) {
-        const away = ((r.liqPx - m.mark) / m.mark) * 100;
-        row.appendChild(el('span', `lm-away ${away >= 0 ? 'up' : 'down'}`, `${away >= 0 ? '+' : ''}${away.toFixed(1)}%`));
-      }
-      row.appendChild(el('span', `lm-usd ${r.side}`, fmtUsd(r.notional)));
-      rows.appendChild(row);
-    }
-    side.appendChild(rows);
+
+    const head = el('div', 'lvs-head');
+    head.appendChild(el('span', 'lvs-hlabel', `Total liquidations · ${dispCoin(st.coin)}`));
+    if (m.whaleCount) head.appendChild(el('span', 'lvs-whales', `${m.whaleCount} whales`));
+    side.appendChild(head);
+    side.appendChild(el('div', 'lvs-total', fmtUsd(longUsd + shortUsd)));
+
+    /* One divided bar, not two stacked ones. */
+    const legend = el('div', 'lvs-legend');
+    const lg = el('span', 'lvs-lg-long', 'Long ');
+    lg.appendChild(el('b', null, fmtUsd(longUsd)));
+    const sg = el('span', 'lvs-lg-short', 'Short ');
+    sg.appendChild(el('b', null, fmtUsd(shortUsd)));
+    legend.append(lg, sg);
+    side.appendChild(legend);
+    const bar = el('div', 'lvs-bar');
+    const lpart = el('div', 'lvs-bar-long');
+    lpart.style.width = `${(longUsd / (longUsd + shortUsd || 1)) * 100}%`;
+    bar.appendChild(lpart);
+    bar.appendChild(el('div', 'lvs-bar-short'));
+    side.appendChild(bar);
+
+    const bySize = (a, b) => (Number(b.notional) || 0) - (Number(a.notional) || 0);
+    side.appendChild(el('div', 'lvs-section', 'Top Long Liquidations'));
+    side.appendChild(liqList([...(m.topLong || [])].sort(bySize), m.mark, st.coin));
+    side.appendChild(el('div', 'lvs-section', 'Top Short Liquidations'));
+    side.appendChild(liqList([...(m.topShort || [])].sort(bySize), m.mark, st.coin));
+
     side.appendChild(el('div', 'lm-note',
       'Longs liquidate below price as forced selling, shorts above as forced buying. '
       + 'Click a line on the map to see whose it is.'));

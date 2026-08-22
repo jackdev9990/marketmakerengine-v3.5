@@ -1740,3 +1740,113 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 /* Anchored-VWAP dialog rows: checkbox + fields sit together on the value side. */
 .dd-bandrow { display: inline-flex; align-items: center; gap: 8px; }
 .dd-visnum { width: 52px; text-align: right; }
+
+/* ------------------------------------------------ liq map side panel (HD port)
+
+   Ported from HyperDiscipline's LiqSidePanel: the total, ONE divided bar carrying the long/short
+   balance, then the two sides as separate ranked lists. Its own `lvs-` namespace rather than the
+   view's `lm-`/`lv-` classes, because a modifier landing on a component class is exactly how the
+   feed's PnL chip ended up laid out as a floating window. */
+.lvs-msg { padding: 14px; font-size: var(--t-sm); color: var(--ink-dim); line-height: 1.5; }
+.lvs-head { flex: 0 0 auto; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.lvs-hlabel { font-size: var(--t-sm); color: var(--ink-dim); }
+.lvs-whales { font-size: var(--t-xs); color: var(--ink-faint); }
+.lvs-total {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--ink);
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+.lvs-legend {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: space-between;
+  margin: 12px 0 7px;
+  font-size: var(--t-sm);
+  font-variant-numeric: tabular-nums;
+}
+.lvs-lg-long { color: var(--sell-hi); }
+.lvs-lg-short { color: var(--buy-hi); }
+.lvs-legend b { color: var(--ink); font-weight: 500; }
+/* Long left, short right - the same hands as the map above it. */
+.lvs-bar {
+  display: flex;
+  /* The panel is a column flex container and its content overflows it, so the default
+     flex-shrink squeezed a declared 6px bar to ZERO - present in the DOM, painted nowhere. A
+     fixed-height child of a flex column has to say it will not shrink. */
+  flex: 0 0 6px;
+  height: 6px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.05);
+}
+.lvs-bar-long { background: var(--sell-hi); transition: width 220ms ease; }
+.lvs-bar-short { flex: 1; background: var(--buy-hi); }
+
+.lvs-section { margin: 16px 0 2px; font-size: 13px; font-weight: 600; color: var(--ink); }
+/* The rows bleed eight pixels either side so a hover highlight reaches into the panel's padding -
+   the reference's own trick. Declared on the LIST rather than left to the rows, so the bleed is
+   the container's intention instead of every child overflowing it. */
+.lvs-list { margin: 2px -8px 0; }
+.lvs-none { margin: 8px 0 4px; font-size: var(--t-xs); color: var(--ink-faint); }
+.lvs-row {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 100ms ease;
+}
+.lvs-row:hover { background: rgba(255, 255, 255, 0.03); }
+.lvs-left { min-width: 0; display: flex; flex-direction: column; }
+.lvs-sz {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lvs-at { color: var(--ink-faint); font-weight: 400; }
+.lvs-addr { margin-top: 2px; font-size: var(--t-xs); color: var(--ink-faint); }
+.lvs-right { flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.lvs-usd { font-size: 12px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.lvs-away {
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: var(--t-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.lvs-away.long { color: var(--sell-hi); background: color-mix(in srgb, var(--sell) 12%, transparent); }
+.lvs-away.short { color: var(--buy-hi); background: color-mix(in srgb, var(--buy) 12%, transparent); }
+.lvs-more {
+  display: block;
+  width: 100%;
+  padding-left: 8px;
+  padding-right: 8px;
+  margin-top: 4px;
+  padding: 6px 0;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--t-xs);
+  font-weight: 500;
+  color: var(--ink-dim);
+  text-align: center;
+  transition: color 120ms ease;
+}
+.lvs-more:hover { color: var(--ink); }
