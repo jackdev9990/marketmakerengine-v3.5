@@ -87,14 +87,16 @@ await step('liq map view', async () => {
   await frame.locator('.tab-add').click();
   await page.waitForTimeout(400);
   await page.keyboard.press('Escape');
-  await frame.locator('.newtab-view', { hasText: 'Liq Map' }).click();
+  /* the fresh-tab page became the corner MENU (.newtab-mrow) in the reference redesign */
+  await frame.locator('.newtab-mrow', { hasText: 'Liq Map' }).click();
   await page.waitForTimeout(3500);
   const n = await frame.locator('.lv-canvas').count();
   if (!n) throw new Error('map canvas missing');
-  await frame.locator('.newtab-back').click(); // back to tiles
+  await frame.locator('.newtab-back').click(); // back to the menu
   await page.waitForTimeout(300);
-  const close = frame.locator('.newtab-close');
-  if (await close.count()) await close.click();
+  /* land back on the CHART tab - view pages hide the toolbar, and the next step needs it */
+  await frame.locator('.tab').first().click();
+  await page.waitForTimeout(600);
 });
 await step('workspaces', async () => {
   await frame.locator('#moreBtn').click();
