@@ -434,7 +434,7 @@ try {
 /* The pencil-lock and the magnet's strength survive the session. */
 try {
   const ct = localStorage.getItem('orderflow.cursorType.v1');
-  if (ct === 'cross' || ct === 'dot' || ct === 'arrow') S.cursorType = ct;
+  if (['cross', 'dot', 'arrow', 'demo', 'magic', 'eraser'].includes(ct)) S.cursorType = ct;
   /* One-shot reset: "I click once to place the ray, and then I click again... it places one
      more." The pencil-lock had been left ON, so every line tool re-armed after placing - his
      spec is one line per arm, brush excepted (the brush always keeps, in pointerUp). Clears
@@ -3496,6 +3496,47 @@ function draw() {
         ctx.arc(snapX, y, 2.5, 0, Math.PI * 2);
         ctx.fill();
         ctx.globalAlpha = 1;
+      } else if (ctype === 'demo') {
+        /* The presenter's spotlight: a ring everyone in the recording can follow, and no
+           crosshair lines to fight it. */
+        ctx.strokeStyle = PALETTE.accent || PALETTE.ink;
+        ctx.globalAlpha = 0.28;
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.arc(x, y, 14, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 0.95;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(x, y, 10, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      } else if (ctype === 'magic') {
+        /* The fun one: a sparkle at the pointer and a fading trail behind it. The trail is
+           the last few pointer stops, so it costs nothing and never animates on its own. */
+        const trail = S.magicTrail || [];
+        const star = (sx, sy, r, a) => {
+          ctx.globalAlpha = a;
+          ctx.beginPath();
+          ctx.moveTo(sx - r, sy); ctx.lineTo(sx + r, sy);
+          ctx.moveTo(sx, sy - r); ctx.lineTo(sx, sy + r);
+          ctx.moveTo(sx - r * 0.6, sy - r * 0.6); ctx.lineTo(sx + r * 0.6, sy + r * 0.6);
+          ctx.moveTo(sx + r * 0.6, sy - r * 0.6); ctx.lineTo(sx - r * 0.6, sy + r * 0.6);
+          ctx.stroke();
+        };
+        ctx.strokeStyle = PALETTE.accent || PALETTE.ink;
+        ctx.lineWidth = 1.2;
+        ctx.lineCap = 'round';
+        trail.forEach((pt, i) => {
+          const age = trail.length - i;
+          star(pt.x, pt.y, Math.max(1.5, 4 - age * 0.5), Math.max(0.08, 0.5 - age * 0.07));
+        });
+        star(x, y, 5, 0.95);
+        ctx.globalAlpha = 1;
+        ctx.lineCap = 'butt';
+      } else if (ctype === 'eraser') {
+        // the tool announces itself at the pointer; the click does the erasing
+        drawLucide(ctx, 'eraserIcon', x + 12, y + 12, 14, PALETTE.inkDim);
       }
 
       if (y < L.price.h) {
@@ -3759,8 +3800,21 @@ function drawBarTimer(plotW, L, lastY) {
   const last = S.bars[S.bars.length - 1];
   if (!last || !S.live || !Number.isFinite(lastY)) return;
   const tfMs = Math.round(tfMinutes() * 60_000);
-  const closeAt = last.timeStart + tfMs;
-  const left = closeAt - Date.now();
+
+  /* COUNT THE CLOCK, NOT THE LAST BAR.
+   *
+   * This read `last.timeStart + tfMs`, which is only the truth once the bar EXISTS - and a bar
+   * comes into being on its first trade, not on the minute. On a sparse market the first print of
+   * a one-minute candle can land thirty seconds in, so the timer sat at 0:00 until then and
+   * started counting from whatever was left: "only thirty seconds for the one minute candle".
+   *
+   * For a plain time timeframe the boundary is arithmetic and needs no bar at all. Non-time bar
+   * types - range, ticks, volume - have no scheduled close, and calendar spans are cut on a
+   * session boundary this cannot infer, so both keep the old reading. */
+  const timeTf = !SPAN_OF_TF[cfg('chart.timeframe')] && !isNonTimeBars();
+  const now = Date.now();
+  const closeAt = timeTf ? Math.ceil(now / tfMs) * tfMs : last.timeStart + tfMs;
+  const left = closeAt - now;
   if (left < -tfMs || left > tfMs) return; // stale window: say nothing rather than something wrong
 
   const secs = Math.max(0, Math.ceil(left / 1000));
@@ -4840,6 +4894,21 @@ cv.addEventListener('pointerdown', (e) => {
     }
   }
 
+  /* THE ERASER: with it chosen, a click on any drawing takes that drawing and nothing else -
+   * no grab, no dialog. Everything that is not a drawing keeps its usual meaning, so panning
+   * with the eraser armed still works. */
+  if (S.cursorType === 'eraser' && Tools.active() === 'cursor'
+      && S.toolGeom && x <= cv.clientWidth - axisWidth() && yInPlot <= S.toolGeom.priceH) {
+    const hit = Tools.hitTest(x, liftY(yInPlot, e), S.toolGeom);
+    if (hit) {
+      Tools.select(hit.id);
+      Tools.command('delete');
+      chrome();
+      schedule();
+      return;
+    }
+  }
+
   /* An alert line is grabbed FIRST, for the same reason the right-click checks it first: the
    * drawing hit-test would otherwise swallow the grab on a line that is not a drawing. Carrying
    * it is the whole interaction - the reference's alerts are dragged, and ours only offered a
@@ -5002,6 +5071,14 @@ cv.addEventListener('pointermove', (e) => {
   const y = e.clientY - r.top;
   S.cursor = { x, y };
 
+  if (S.cursorType === 'magic' && S.cursor) {
+    const tr = S.magicTrail || (S.magicTrail = []);
+    const lastPt = tr[tr.length - 1];
+    if (!lastPt || Math.hypot(S.cursor.x - lastPt.x, S.cursor.y - lastPt.y) > 14) {
+      tr.push({ x: S.cursor.x, y: S.cursor.y });
+      if (tr.length > 6) tr.shift();
+    }
+  }
   if (timeDrag) {
     /* Drag LEFT to see more time, right to see less - the axis stretches under the finger, the
        same way the price axis does. Anchored at the right edge rather than the cursor, because

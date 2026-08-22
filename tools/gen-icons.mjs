@@ -21,6 +21,7 @@ const DIR = 'node_modules/@tabler/icons/icons/outline';
  * the closest true member of the set is used rather than something invented. */
 const MAP = {
   cursor: 'pointer', cross: 'crosshair', dotCursor: 'point', trend: 'trending-up', ray: 'arrow-move-right',
+  wand: 'wand', eraserIcon: 'eraser', demoCursor: 'live-photo',
   zap: 'bolt',
   hline: 'minus', vline: 'separator-vertical', rect: 'square', fib: 'align-justified',
   linreg: 'chart-line', vwap: 'activity', position: 'layout-rows', frvp: 'align-left',

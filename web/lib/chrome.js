@@ -590,6 +590,7 @@ function openRailFly(btn, build) {
       if (row.head) { fly.appendChild(el('div', 'toolfly-head', row.head)); continue; }
       if (row.sep) { fly.appendChild(el('div', 'toolfly-sep')); continue; }
       const r = el('button', 'toolfly-row' + (row.danger ? ' danger' : '') + (row.off ? ' off' : ''));
+      if (row.icon) r.appendChild(icon(row.icon));
       const name = el('span', 'toolfly-name', row.label);
       r.appendChild(name);
       if (row.off) {
@@ -619,6 +620,35 @@ function openRailFly(btn, build) {
 
 const REMOVE_LOCKED_KEY = 'orderflow.removeLocked.v1';
 
+/* One tool row, shared by the group flyouts and the search panel: icon, name, chord, star. */
+function toolRow(t, api, groupId) {
+  const row = el('button', 'toolfly-row' + (api.activeTool() === t.id ? ' on' : ''));
+  row.appendChild(icon(t.icon));
+  row.appendChild(el('span', 'toolfly-name', t.title));
+  if (t.key) row.appendChild(el('kbd', null, t.key.replace(' ', ' + ')));
+  const star = el('span', 'toolfly-star' + (pinnedTools().includes(t.id) ? ' on' : ''));
+  star.appendChild(lucide('star', 13));
+  star.title = 'Pin to the toolbar';
+  star.addEventListener('pointerdown', (e) => e.stopPropagation());
+  star.addEventListener('click', (e) => {
+    e.stopPropagation();
+    togglePinnedTool(t.id);
+    star.classList.toggle('on');
+    if (api.refreshChrome) api.refreshChrome();
+  });
+  row.appendChild(star);
+  row.addEventListener('click', () => {
+    if (groupId) {
+      const last = loadJson(LAST_TOOL_KEY, {});
+      last[groupId] = t.id;
+      saveJson(LAST_TOOL_KEY, last);
+    }
+    closeToolFlyout();
+    api.setTool(t.id);
+  });
+  return row;
+}
+
 function openToolFlyout(btn, group, api) {
   closeToolFlyout();
   const specs = api.tools();
@@ -627,34 +657,12 @@ function openToolFlyout(btn, group, api) {
      a plain group keeps its single title. */
   const sections = group.sections ?? [{ title: group.title, tools: group.tools }];
   for (const sec of sections) {
-  fly.appendChild(el('div', 'toolfly-head', sec.title));
-  for (const tid of sec.tools) {
-    const t = specs.find((x) => x.id === tid);
-    if (!t) continue;
-    const row = el('button', 'toolfly-row' + (api.activeTool() === t.id ? ' on' : ''));
-    row.appendChild(icon(t.icon));
-    row.appendChild(el('span', 'toolfly-name', t.title));
-    if (t.key) row.appendChild(el('kbd', null, t.key.replace(' ', ' + ')));
-    const star = el('span', 'toolfly-star' + (pinnedTools().includes(t.id) ? ' on' : ''));
-    star.appendChild(lucide('star', 13));
-    star.title = 'Pin to the toolbar';
-    star.addEventListener('pointerdown', (e) => e.stopPropagation());
-    star.addEventListener('click', (e) => {
-      e.stopPropagation();
-      togglePinnedTool(t.id);
-      star.classList.toggle('on');
-      if (api.refreshChrome) api.refreshChrome();
-    });
-    row.appendChild(star);
-    row.addEventListener('click', () => {
-      const last = loadJson(LAST_TOOL_KEY, {});
-      last[group.id] = t.id;
-      saveJson(LAST_TOOL_KEY, last);
-      closeToolFlyout();
-      api.setTool(t.id);
-    });
-    fly.appendChild(row);
-  }
+    fly.appendChild(el('div', 'toolfly-head', sec.title));
+    for (const tid of sec.tools) {
+      const t = specs.find((x) => x.id === tid);
+      if (!t) continue;
+      fly.appendChild(toolRow(t, api, group.id));
+    }
   }
   document.body.appendChild(fly);
   const r = btn.getBoundingClientRect();
@@ -662,6 +670,84 @@ function openToolFlyout(btn, group, api) {
   fly.style.left = Math.round(r.right + 6) + 'px';
   fly.style.top = Math.round(Math.min(r.top, innerHeight - fr.height - 8)) + 'px';
   openFly = fly;
+}
+
+/* Search across EVERY tool, the ask behind "how else are they gonna know what tool is what":
+   type a few letters, see the matches under their section names, star or arm from the row. */
+function openToolSearch(btn, api) {
+  closeToolFlyout();
+  const specs = api.tools();
+  const fly = el('div', 'toolfly toolfly-searchwrap');
+  const inp = el('input', 'toolfly-search');
+  inp.type = 'text';
+  inp.placeholder = 'Search tools';
+  fly.appendChild(inp);
+  const list = el('div', 'toolfly-list');
+  fly.appendChild(list);
+  const paint = () => {
+    list.innerHTML = '';
+    const q = inp.value.trim().toLowerCase();
+    for (const g of TOOL_GROUPS) {
+      const sections = g.sections ?? [{ title: g.title, tools: g.tools }];
+      for (const sec of sections) {
+        const hits = sec.tools
+          .map((tid) => specs.find((x) => x.id === tid))
+          .filter((t) => t && (!q || t.title.toLowerCase().includes(q)
+            || sec.title.toLowerCase().includes(q)));
+        if (!hits.length) continue;
+        list.appendChild(el('div', 'toolfly-head', sec.title));
+        for (const t of hits) list.appendChild(toolRow(t, api, g.id));
+      }
+    }
+    if (!list.childElementCount) list.appendChild(el('div', 'toolfly-none', 'Nothing matches'));
+  };
+  inp.addEventListener('input', paint);
+  paint();
+  document.body.appendChild(fly);
+  const r = btn.getBoundingClientRect();
+  fly.style.left = Math.round(r.right + 6) + 'px';
+  fly.style.top = Math.round(Math.max(8, Math.min(r.top, innerHeight - fly.getBoundingClientRect().height - 8))) + 'px';
+  openFly = fly;
+  inp.focus();
+}
+
+/* The reference's two-part slot: the SQUARE is the action, the skinny strip on its right edge
+   opens the options - each half with its own hover label. The strip appears on slot hover. */
+function slotWith(host, mainBtn, sideLabel, openSet) {
+  const slot = el('div', 'slot');
+  slot.appendChild(mainBtn);
+  if (openSet) {
+    const side = el('button', 'tool-side');
+    side.appendChild(lucide('chevronRight', 8));
+    side.addEventListener('pointerdown', (e) => e.stopPropagation());
+    side.addEventListener('click', (e) => {
+      e.stopPropagation();
+      hideTip();
+      openSet();
+    });
+    side.addEventListener('mouseenter', () => showTip(side, sideLabel));
+    side.addEventListener('mouseleave', hideTip);
+    slot.appendChild(side);
+  }
+  host.appendChild(slot);
+  return slot;
+}
+
+/* The cursor SET as the reference offers it - and every row is real: Demonstration is the
+   presenter's spotlight ring, Magic trails sparkles, Eraser deletes what it clicks. */
+function openCursorFly(btn, api) {
+  const pick = (t) => () => { api.setCursorType(t); api.setTool('cursor'); api.refreshChrome?.(); };
+  openRailFly(btn, () => [
+    { label: 'Cross', icon: 'cross', checked: api.cursorType() === 'cross', act: pick('cross') },
+    { label: 'Dot', icon: 'dotCursor', checked: api.cursorType() === 'dot', act: pick('dot') },
+    { label: 'Arrow', icon: 'cursor', checked: api.cursorType() === 'arrow', act: pick('arrow') },
+    { label: 'Demonstration', icon: 'demoCursor', checked: api.cursorType() === 'demo', act: pick('demo') },
+    { label: 'Magic', icon: 'wand', checked: api.cursorType() === 'magic', act: pick('magic') },
+    { sep: true },
+    { label: 'Eraser', icon: 'eraserIcon', checked: api.cursorType() === 'eraser', act: pick('eraser') },
+    { sep: true },
+    { label: 'Values tooltip on long press', off: true, why: 'not built yet' },
+  ]);
 }
 
 export function renderRail(host, api) {
@@ -714,35 +800,26 @@ export function renderRail(host, api) {
       const b = el('button', 'tool grp' + (inGroup && active !== 'cursor' ? ' on' : '')
         + (g.id === 'gCursor' && active === 'cursor' ? ' on' : ''));
       b.appendChild(icon(t.icon));
-      if (g.tools.length > 1) {
-        const arrow = el('span', 'tool-arrow');
-        arrow.appendChild(lucide('chevronRight', 9));
-        arrow.addEventListener('pointerdown', (e) => e.stopPropagation());
-        arrow.addEventListener('click', (e) => {
-          e.stopPropagation();
-          hideTip();
-          openToolFlyout(b, g, api);
-        });
-        b.appendChild(arrow);
-      }
-      /* CLICK OPENS THE SET - his ask, pointing at the reference's own flyout: "when I click
-         on one it should deploy a hover menu." Arming happens by choosing a row; a group of
-         one just arms. The corner arrow and right-click stay as the same door. */
+      /* TWO-PART SLOT, his spec against the reference's own anatomy: "main button to click
+         that icon itself. And then a small tiny button on the right side of it." The square
+         ARMS the group's current tool; the strip - with its own hover label naming the set -
+         opens the flyout. Right-click on the square is the same door as the strip. */
+      const openSet = g.id === 'gCursor'
+        ? () => openCursorFly(b, api)
+        : (g.tools.length > 1 ? () => openToolFlyout(b, g, api) : null);
       b.addEventListener('click', () => {
         hideTip();
-        if (g.tools.length > 1) openToolFlyout(b, g, api);
-        else api.setTool(curId);
+        api.setTool(curId);
       });
       b.addEventListener('contextmenu', (e) => {
         e.preventDefault();
         e.stopPropagation();
         hideTip();
-        if (g.tools.length > 1) openToolFlyout(b, g, api);
+        if (openSet) openSet();
       });
-      b.addEventListener('mouseenter', () => showTip(b, t.title, t.key,
-        g.tools.length > 1 ? 'click for the set' : undefined));
+      b.addEventListener('mouseenter', () => showTip(b, t.title, t.key));
       b.addEventListener('mouseleave', hideTip);
-      host.appendChild(b);
+      slotWith(host, b, g.title, openSet);
     }
 
     /* pinned singles, the stars from the flyouts */
@@ -771,6 +848,16 @@ export function renderRail(host, api) {
   }
 
   if (palette) return;   // the palette is drawing tools only; the rest lives in the hub
+
+  {
+    const sr = el('button', 'tool');
+    sr.appendChild(icon('search'));
+    sr.addEventListener('click', () => { hideTip(); openToolSearch(sr, api); });
+    sr.addEventListener('mouseenter', () => showTip(sr, 'Search tools', '',
+      'Every drawing tool by name - star one to pin it here'));
+    sr.addEventListener('mouseleave', hideTip);
+    host.appendChild(sr);
+  }
 
   host.appendChild(el('div', 'rail-sep'));
 
@@ -840,14 +927,14 @@ export function renderRail(host, api) {
         { label: 'Snap to indicators', off: true, why: 'not built yet' },
       ]);
     };
-    mag.addEventListener('click', magFly);
+    mag.addEventListener('click', () => { hideTip(); api.toggleMagnet(); api.refreshChrome?.(); });
     mag.addEventListener('contextmenu', (e) => { e.preventDefault(); magFly(); });
     mag.addEventListener('mouseenter', () => showTip(mag, 'Magnet', 'M',
       api.magnet()
         ? (api.magnetMode() === 'strong' ? 'Strong: every point lands on an extreme' : 'Weak: snaps only near an extreme')
-        : 'Off - click for weak or strong'));
+        : 'Off - click to turn on'));
     mag.addEventListener('mouseleave', hideTip);
-    host.appendChild(mag);
+    slotWith(host, mag, 'Magnet mode', magFly);
   }
 
   /* The pencil-lock: a committed shape re-arms its tool instead of handing the pointer back. */
@@ -866,20 +953,23 @@ export function renderRail(host, api) {
   if (api.allLocked) {
     const lk = el('button', 'tool' + (api.allLocked() ? ' on' : ''));
     lk.appendChild(icon(api.allLocked() ? 'lock' : 'unlock'));
+    const lkFly = () => openRailFly(lk, () => [
+      { label: 'Lock drawings', checked: api.allLocked(),
+        act: () => { api.setAllLocked(!api.allLocked()); api.refreshChrome?.(); } },
+      { label: 'Lock indicators', off: true, why: 'not built yet' },
+      { label: 'Lock all', off: true, why: 'needs indicator locking' },
+    ]);
     lk.addEventListener('click', () => {
       hideTip();
-      openRailFly(lk, () => [
-        { label: 'Lock drawings', checked: api.allLocked(),
-          act: () => { api.setAllLocked(!api.allLocked()); api.refreshChrome?.(); } },
-        { label: 'Lock indicators', off: true, why: 'not built yet' },
-        { label: 'Lock all', off: true, why: 'needs indicator locking' },
-      ]);
+      api.setAllLocked(!api.allLocked());
+      api.refreshChrome?.();
     });
+    lk.addEventListener('contextmenu', (e) => { e.preventDefault(); lkFly(); });
     lk.addEventListener('mouseenter', () => showTip(lk,
-      api.allLocked() ? 'Drawings locked' : 'Lock…', '',
+      api.allLocked() ? 'Drawings locked' : 'Lock drawings', '',
       'Locked drawings stay visible but cannot be moved; new drawings still work'));
     lk.addEventListener('mouseleave', hideTip);
-    host.appendChild(lk);
+    slotWith(host, lk, 'Lock…', lkFly);
   }
 
   /* The eye: same set shape. Hiding drawings is real; the rest is named and dimmed until the
@@ -887,26 +977,36 @@ export function renderRail(host, api) {
   if (api.drawingsHidden) {
     const eye = el('button', 'tool' + (api.drawingsHidden() ? ' on' : ''));
     eye.appendChild(icon(api.drawingsHidden() ? 'eyeOff' : 'eye'));
+    const eyeFly = () => openRailFly(eye, () => [
+      { label: api.drawingsHidden() ? 'Show drawings' : 'Hide drawings', checked: api.drawingsHidden(),
+        act: () => { api.setDrawingsHidden(!api.drawingsHidden()); api.refreshChrome?.(); } },
+      { label: 'Hide indicators', off: true, why: 'not built yet' },
+      { label: 'Hide positions and orders', off: true, why: 'no positions here' },
+    ]);
     eye.addEventListener('click', () => {
       hideTip();
-      openRailFly(eye, () => [
-        { label: api.drawingsHidden() ? 'Show drawings' : 'Hide drawings', checked: api.drawingsHidden(),
-          act: () => { api.setDrawingsHidden(!api.drawingsHidden()); api.refreshChrome?.(); } },
-        { label: 'Hide indicators', off: true, why: 'not built yet' },
-        { label: 'Hide positions and orders', off: true, why: 'no positions here' },
-      ]);
+      api.setDrawingsHidden(!api.drawingsHidden());
+      api.refreshChrome?.();
     });
+    eye.addEventListener('contextmenu', (e) => { e.preventDefault(); eyeFly(); });
     eye.addEventListener('mouseenter', () => showTip(eye,
-      api.drawingsHidden() ? 'Drawings hidden' : 'Hide…', '',
+      api.drawingsHidden() ? 'Drawings hidden' : 'Hide drawings', '',
       'Hidden drawings are untouchable too - nothing to grab by accident'));
     eye.addEventListener('mouseleave', hideTip);
-    host.appendChild(eye);
+    slotWith(host, eye, 'Hide…', eyeFly);
   }
 
   if (api.clearDrawings) {
     const bin = el('button', 'tool');
     bin.appendChild(icon('trash'));
+    /* The square REMOVES DRAWINGS - the reference's main-trash action - honouring the
+       locked-drawings promise unless the set's own toggle says otherwise. The counting menu
+       lives behind the side strip. */
     bin.addEventListener('click', () => {
+      hideTip();
+      api.clearDrawings({ includeLocked: localStorage.getItem(REMOVE_LOCKED_KEY) === '1' });
+    });
+    const binFly = () => {
       hideTip();
       /* A MENU, not a nuke: the reference counts what each row will take with it, and the
          locked-drawings promise is broken only by the explicit toggle at the foot. */
@@ -930,11 +1030,12 @@ export function renderRail(host, api) {
             act: () => localStorage.setItem(REMOVE_LOCKED_KEY, removeLocked ? '0' : '1') },
         ];
       });
-    });
-    bin.addEventListener('mouseenter', () => showTip(bin, 'Remove…', '',
-      'Drawings, indicators, or both - with the counts'));
+    };
+    bin.addEventListener('contextmenu', (e) => { e.preventDefault(); binFly(); });
+    bin.addEventListener('mouseenter', () => showTip(bin, 'Remove drawings', '',
+      'The side strip counts drawings and indicators before it takes them'));
     bin.addEventListener('mouseleave', hideTip);
-    host.appendChild(bin);
+    slotWith(host, bin, 'Remove…', binFly);
   }
 
   /* The object tree, at the foot of the rail rather than in the plugin block above it.
