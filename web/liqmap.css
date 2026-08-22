@@ -1,0 +1,80 @@
+/* The liquidation map's own stylesheet.
+ *
+ * It has one, rather than another block at the end of windows.css, because three sessions write
+ * this tree at once and windows.css is the busiest shared file in it - a block appended there was
+ * overwritten twice inside an hour by an unrelated rewrite, and the loss is silent: the classes
+ * simply stop matching and the controls stack down the left edge looking like a broken page.
+ * A file this lane owns outright cannot develop that problem.
+ *
+ * The older .lv-* rules still live in windows.css and are left where they are; moving a hundred
+ * lines of live CSS between sheets while other people are editing the same file is exactly the
+ * kind of load-bearing churn that belongs in its own pass.
+ */
+
+/* ---- the heatmap's control line: how far back, which ramp, how hot ----
+
+   A second row under the tabs rather than a third group beside them: the tab row is already the
+   widest thing on this canvas once a panel is split, and controls that reflow under each other at
+   some widths and not others read as unfinished. The strip carries its own dimmed backing because
+   it stands on the field, and the field runs from deep violet to white-hot. */
+.lv-heatrow {
+  position: absolute;
+  top: 34px;
+  left: 8px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 3px 9px 3px 5px;
+  border-radius: 7px;
+  background: rgba(10, 12, 18, .62);
+  backdrop-filter: blur(3px);
+}
+.lv-heatrow[hidden] { display: none; }
+
+.lv-hsep { width: 1px; height: 14px; background: var(--line-2); }
+
+.lv-ramprow { display: flex; gap: 3px; }
+.lv-ramp {
+  width: 26px;
+  height: 13px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  cursor: pointer;
+}
+.lv-ramp:hover { border-color: rgba(255, 255, 255, .35); }
+.lv-ramp.on { border-color: var(--ink); }
+
+.lv-gain { display: flex; align-items: center; gap: 7px; }
+.lv-gainlbl { font: 10.5px var(--ui); color: var(--ink-dim); }
+.lv-gaintrack {
+  position: relative;
+  width: 68px;
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, .16);
+  cursor: pointer;
+}
+/* The hit area is the row, not the hairline: three pixels is a fair target for a mouse and no
+   target at all for a finger. */
+.lv-gaintrack::before { content: ''; position: absolute; inset: -9px -5px; }
+.lv-gainfill { position: absolute; left: 0; top: 0; height: 100%; border-radius: 2px; background: var(--ink-dim); }
+.lv-gainthumb {
+  position: absolute;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  margin-left: -4.5px;
+  border-radius: 50%;
+  background: var(--ink);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+/* Narrow panels: the ramp swatches are the first thing to go. The window and the intensity both
+   change what the reader can SEE; the ramp only changes which colours it is seen in. */
+@media (max-width: 620px) {
+  .lv-ramprow, .lv-heatrow .lv-hsep:first-of-type { display: none; }
+  .lv-gainlbl { display: none; }
+}
