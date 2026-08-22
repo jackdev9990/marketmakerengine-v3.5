@@ -400,7 +400,15 @@ export function renderFlows(host, handlers = {}) {
     row.appendChild(mark);
     /* The reference channel's own grammar: "#BTC Liquidated Long: $120.52K at $76,624.00". */
     row.appendChild(el('span', 'fl-coin', `#${nameOf(marketOf(p))}`));
-    const what = el('span', 'fl-what', `${isClose ? 'Closed' : 'Liquidated'} ${p.side === 'short' ? 'Short' : 'Long'}:`);
+    /* TWO SPELLINGS OF THE SAME PHRASE, one shown at a time by width.
+       Narrow, the track cannot hold "Liquidated Short:" and CSS truncation made it "Liquid" - a
+       word that is not the word, on every row. The side is the one thing this cell exists to say,
+       so the short form drops the verb and keeps it. Both are in the DOM and neither is a tenth
+       grid child, because they live INSIDE the phrase cell. */
+    const side = p.side === 'short' ? 'Short' : 'Long';
+    const what = el('span', 'fl-what');
+    what.appendChild(el('span', 'fl-what-full', `${isClose ? 'Closed' : 'Liquidated'} ${side}:`));
+    what.appendChild(el('span', 'fl-what-abbr', side));
     if (isClose && Number.isFinite(p.pnl)) {
       /* `fl-win` / `fl-loss`, NOT `win` / `loss`. A bare `win` modifier lands on `.win` - the
          floating-window class - which is `position: fixed; display: flex`, so the chip was laid

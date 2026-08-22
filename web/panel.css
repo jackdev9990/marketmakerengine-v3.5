@@ -266,11 +266,13 @@ body.panel .statusbar { display: none; }
 .newtab-mlabel { flex: 0 0 auto; }
 .newtab-mwhy { margin-left: 8px; color: var(--ink-faint); font: var(--t-xs) var(--ui); }
 /* A group heading in the corner menu. Quiet: it is a signpost, not a row. */
+/* Same treatment as the widget drawer's section labels, deliberately: two surfaces that both
+   answer "what can this panel be" should not caption themselves in two different voices. */
 .newtab-mgroup {
-  padding: 10px 10px 3px;
-  color: var(--ink-faint);
-  font: 600 var(--t-xs) var(--ui);
-  letter-spacing: .06em;
+  padding: 12px 10px 4px;
+  color: var(--ink-dim);
+  font: 600 var(--t-sm) var(--ui);
+  letter-spacing: .05em;
   text-transform: uppercase;
 }
 .newtab-mgroup:first-child { padding-top: 0; }
@@ -901,16 +903,35 @@ body.view-page .bar { display: none; }
   /* Nine columns, and the MARKER HAS ONE OF ITS OWN. It was appended into an eight-column grid,
      which does not widen a grid - it wraps: every marked row pushed its timestamp onto a second
      line and the rows stopped being the same height. A fixed width rather than auto so the wallet
-     and the time stay aligned down the column whether a row carries markers or not. */
-  grid-template-columns: 14px 86px minmax(96px, max-content) 84px 16px minmax(84px, 1fr) 34px 92px 44px;
+     and the time stay aligned down the column whether a row carries markers or not.
+
+     THE SLACK BELONGS TO ONE PLACE, AND IT IS NOT THE MIDDLE OF THE SENTENCE. The price track held
+     the 1fr, so at any real panel width the row broke into two islands with six hundred pixels of
+     nothing between the price and the markers - the markers in particular read as floating rather
+     than as belonging to the print. Every text column is fixed now and the WALLET carries the 1fr,
+     right-aligned: the sentence stays tight and continuous, the metadata sits against the right
+     edge, and the one gap in the row is the one that separates them. Fixed rather than max-content
+     because each row is its OWN grid, so a content-sized track aligns with nothing above it. */
+  grid-template-columns: 14px 84px minmax(116px, max-content) 82px 14px 98px 34px 1fr 46px;
   align-items: center;
   gap: 8px;
-  padding: 5px 14px;
+  padding: 5px 16px;
   font-size: var(--t-md);
   line-height: 1.2;
   border-bottom: 1px solid transparent;
 }
-.fl-row:hover { background: var(--sel); }
+/* HOVER LAYERS OVER THE TINT, it does not replace it. `background` alone wiped a tiered row's
+   colour on the way in and put it back on the way out, so passing the cursor down a cascade made
+   every row flash from red to grey and back - the size of a print is not something that should
+   change because the mouse went past it. A box-shadow overlay leaves the tint underneath, and
+   inset_0 after the edge rule keeps the leading bar visible on the row being pointed at. */
+.fl-row:hover { box-shadow: inset 0 0 0 100vmax var(--sel); }
+.fl-row.t1:hover, .fl-row.t2:hover, .fl-row.t3:hover {
+  box-shadow: inset 0 0 0 100vmax var(--sel), inset 2px 0 0 var(--buy-hi);
+}
+.fl-row.t1.down:hover, .fl-row.t2.down:hover, .fl-row.t3.down:hover {
+  box-shadow: inset 0 0 0 100vmax var(--sel), inset 2px 0 0 var(--sell-hi);
+}
 
 /* GREEN is a short being liquidated - forced buying, price pushed up - and red is a long. That is
    the convention every flow channel uses and it is the opposite of what "short = red" would
@@ -924,7 +945,11 @@ body.view-page .bar { display: none; }
 .fl-row.down .fl-dot { background: var(--sell-hi); }
 /* The venue mark sits where the side dot used to. The side is still said twice - in the words and
    in their colour - so the pixel that was carrying it is better spent on whose book this is. */
-.fl-venue { width: 13px; height: 13px; display: block; opacity: 0.9; }
+/* QUIET, because it is the same mark on every row. It says whose book this is, which is worth
+   saying once at the top of a column and not shouting twenty-eight times - at nine-tenths opacity a
+   feed of one venue was a stripe of identical teal glyphs down the left edge competing with the
+   accent bars beside them. It comes up to full on hover, where it is the row you are actually on. */
+.fl-venue { width: 13px; height: 13px; display: block; opacity: 0.45; }
 .fl-row:hover .fl-venue { opacity: 1; }
 .fl-venue-lg { width: 16px; height: 16px; display: block; }
 
@@ -943,6 +968,8 @@ body.view-page .bar { display: none; }
   align-items: baseline;
   white-space: nowrap;
 }
+/* Wide shows the whole phrase, narrow shows the side alone. */
+.fl-what-abbr { display: none; }
 /* Realised PnL rides with the phrase rather than taking a column of its own: only closes carry
    one, and a track that is empty on most rows is a gap down the middle of the feed. */
 .fl-pnl {
@@ -967,7 +994,9 @@ body.view-page .bar { display: none; }
   font-weight: 600;
   text-align: right;
 }
-.fl-at { color: var(--ink-faint); text-align: center; }
+/* The connective words are the quietest thing in the row: "at" is grammar, not information, and at
+   full dim weight a column of them was a stripe of its own down the feed. */
+.fl-at { color: var(--ink-faint); text-align: center; opacity: 0.65; }
 /* The wallet. Sourcing the feed from Hyperliquid is what makes this column possible at all, so it
    is a control rather than a label: it goes somewhere. */
 .fl-who {
@@ -986,7 +1015,8 @@ body.view-page .bar { display: none; }
 }
 .fl-who:hover { color: var(--ink); text-decoration: underline; }
 .fl-price { color: var(--ink-dim); font-variant-numeric: tabular-nums; }
-.fl-time { color: var(--ink-faint); font-variant-numeric: tabular-nums; text-align: right; }
+.fl-time { color: var(--ink-faint); font-variant-numeric: tabular-nums; text-align: right;
+  font-size: var(--t-sm); opacity: 0.8; }
 
 /* THREE WEIGHTS, AND THE GLYPH. The breaks are where the reference channel's own sample breaks -
    a hundred thousand, then a hundred and fifty, then a quarter million. This carried them as tint
@@ -1012,21 +1042,29 @@ body.view-page .bar { display: none; }
   opacity: 0.9;
   letter-spacing: -2px;
   flex: 0 0 auto;
+  /* Hard against the price it belongs to. The markers describe THIS print, so they read as part of
+     the sentence rather than as a column of their own sitting in the gap. */
+  margin-left: -4px;
   /* Never the reason a row wraps or a column moves: the feed is a grid and this is a guest in it. */
   white-space: nowrap;
 }
-.fl-row.t1 { background: linear-gradient(90deg, color-mix(in srgb, var(--buy) 7%, transparent), transparent 55%); }
-.fl-row.t1.down { background: linear-gradient(90deg, color-mix(in srgb, var(--sell) 8%, transparent), transparent 55%); }
-.fl-row.t2 { background: linear-gradient(90deg, color-mix(in srgb, var(--buy) 13%, transparent), transparent 62%); }
-.fl-row.t2.down { background: linear-gradient(90deg, color-mix(in srgb, var(--sell) 15%, transparent), transparent 62%); }
-.fl-row.t3 {
-  background: linear-gradient(90deg, color-mix(in srgb, var(--buy) 22%, transparent), transparent 70%);
-  border-bottom-color: var(--line);
-}
-.fl-row.t3.down {
-  background: linear-gradient(90deg, color-mix(in srgb, var(--sell) 25%, transparent), transparent 70%);
-  border-bottom-color: var(--line);
-}
+/* AN EDGE, NOT A WASH. These were 90deg gradients fading out across the middle of the row, which
+   at three tiers and two sides put six different smears down the feed - a block of consecutive
+   liquidations read as one murky slab and the figures sat inside the murk. A flat tint at a quarter
+   of the strength, plus a hard two-pixel rule at the leading edge, says the same thing and leaves
+   the numbers on a clean ground. The rule is where the eye already is when scanning a column, and
+   being crisp it survives being small in a way a gradient does not. */
+.fl-row.t1 { background: color-mix(in srgb, var(--buy) 4%, transparent); }
+.fl-row.t1.down { background: color-mix(in srgb, var(--sell) 4%, transparent); }
+.fl-row.t2 { background: color-mix(in srgb, var(--buy) 7%, transparent); }
+.fl-row.t2.down { background: color-mix(in srgb, var(--sell) 8%, transparent); }
+.fl-row.t3 { background: color-mix(in srgb, var(--buy) 11%, transparent); }
+.fl-row.t3.down { background: color-mix(in srgb, var(--sell) 12%, transparent); }
+.fl-row.t1, .fl-row.t2, .fl-row.t3 { box-shadow: inset 2px 0 0 var(--buy-hi); }
+.fl-row.t1.down, .fl-row.t2.down, .fl-row.t3.down { box-shadow: inset 2px 0 0 var(--sell-hi); }
+/* Only the top tier earns a separator; below that the rule would be a third stripe competing with
+   the edge and the tint for the same statement. */
+.fl-row.t3 { border-bottom-color: var(--line); }
 .fl-row.t2 .fl-size, .fl-row.t3 .fl-size { color: var(--ink); }
 .fl-row.t3 .fl-coin, .fl-row.t3 .fl-size { font-weight: 700; }
 
@@ -1062,14 +1100,22 @@ body.view-page .bar { display: none; }
     /* The price needs room for its longest real value - 0.00439971 and 77,270.7399 both occur -
        so it gets a floor of 76px and the wallet gives way instead; an address is already elided,
        and losing two characters of it costs nothing a price cannot afford to lose. */
-    grid-template-columns: 14px 72px minmax(0, auto) 74px minmax(76px, 1fr) 24px 64px 40px;
-    gap: 6px;
+    /* Seven columns here, not nine. At this width an eleven-character sub-cent price, three
+       markers and an address cannot all be true at once - they were overlapping, which is the one
+       outcome worse than dropping something. The MARKERS give way, because the leading accent bar
+       and the row tint already say the same thing and they cost no width; the price and the wallet
+       are information nothing else carries. */
+    grid-template-columns: 14px 62px 44px 74px minmax(72px, 1fr) 76px 36px;
+    gap: 5px;
     padding: 6px 10px;
   }
-  .fl-at { display: none; }
-  /* The phrase is the only elastic thing in the row, so it is the one that gives - a grid item
-     will not shrink below its content without this. */
-  .fl-what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fl-at, .fl-boom { display: none; }
+  /* Overflow, not just shrink: min-width alone lets a grid item paint outside its own track. */
+  .fl-price { overflow: hidden; text-overflow: ellipsis; }
+  /* The verb goes, the side stays - see fl-what-abbr. */
+  .fl-what-full { display: none; }
+  .fl-what-abbr { display: inline; }
+  .fl-what { min-width: 0; overflow: hidden; white-space: nowrap; }
   .fl-who { min-width: 0; }
   .fl-price { min-width: 0; }
   .fl-panel { width: min(320px, calc(100vw - 24px)); }
@@ -1079,41 +1125,116 @@ body.view-page .bar { display: none; }
    The reference dashboard's right-hand drawer: categories, a search, cards with a skeleton
    of the widget and an "Added" mark on the ones already placed. */
 .aw {
-  position: fixed; top: 0; right: 0; bottom: 0; width: 380px; z-index: 60;
+  position: fixed; top: 0; right: 0; bottom: 0; width: 412px; z-index: 60;
   display: flex; flex-direction: column;
   background: var(--panel); border-left: 1px solid var(--line);
   box-shadow: -8px 0 24px rgba(0, 0, 0, .35);
 }
-.aw-head { display: flex; align-items: center; padding: 14px 16px 4px; }
-.aw-title { margin: 0; flex: 1 1 auto; font: 600 15px var(--ui); color: var(--ink); }
-.aw-x { background: none; border: 0; color: var(--ink-dim); font-size: 20px; cursor: pointer; line-height: 1; }
+.aw-head { display: flex; align-items: baseline; padding: 16px 16px 2px; }
+.aw-title { margin: 0; flex: 1 1 auto; font: 600 16px var(--ui); color: var(--ink); letter-spacing: -.01em; }
+.aw-x {
+  background: none; border: 0; color: var(--ink-faint); font-size: 18px; cursor: pointer;
+  line-height: 1; padding: 0 2px; align-self: flex-start;
+}
 .aw-x:hover { color: var(--ink); }
-.aw-sub { margin: 0 16px 10px; color: var(--ink-dim); font: var(--t-sm) var(--ui); }
-.aw-tools { display: flex; align-items: center; gap: 8px; padding: 0 16px 10px; border-bottom: 1px solid var(--line); }
-.aw-cats { display: flex; gap: 2px; flex: 1 1 auto; overflow-x: auto; }
+.aw-sub { margin: 0 16px 12px; color: var(--ink-dim); font: var(--t-md) var(--ui); }
+
+/* THE CATEGORY BAR IS A RULE WITH A MARKER ON IT, not a row of pills.
+ *
+ * The reference dashboard puts its categories on a hairline and slides a two-pixel marker under
+ * the live one. Pills were the wrong grammar for the same set of words: a pill is a button you
+ * press, and these are places you are - so the pill's ground competed with the cards below it for
+ * the one piece of emphasis on the panel.
+ *
+ * The marker is INK, not a brand colour. The reference underlines in orange; this application's
+ * tokens say no brand accent in the chrome and colour spent on data only, and one orange rule at
+ * the top of a grey frame is enough to make the whole thing read as a web app. Ink at full
+ * strength against dimmed neighbours is the same signal without the cost. */
+.aw-tools {
+  display: flex; align-items: stretch; gap: 10px;
+  padding: 0 16px; border-bottom: 1px solid var(--line);
+}
+/* Six categories in a four-hundred-pixel drawer is a genuinely tight fit, so the strip scrolls -
+   and SAYS it does, by fading its last few pixels instead of guillotining a word. A cut-off
+   "TOOL" reads as a layout that broke; a fade reads as a strip with more on it. */
+.aw-cats {
+  display: flex; gap: 12px; flex: 1 1 auto;
+  overflow-x: auto; scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent);
+}
+.aw-cats::-webkit-scrollbar { display: none; }
 .aw-cat {
-  background: none; border: 0; padding: 5px 8px; border-radius: 4px;
-  color: var(--ink-dim); font: 600 11px var(--ui); letter-spacing: .02em; cursor: pointer; white-space: nowrap;
+  position: relative;
+  background: none; border: 0; padding: 9px 0 10px;
+  color: var(--ink-faint); font: 600 var(--t-sm) var(--ui);
+  letter-spacing: .05em; text-transform: uppercase;
+  cursor: pointer; white-space: nowrap;
+  transition: color 110ms linear;
 }
-.aw-cat.on { color: var(--ink); background: var(--sel); }
+.aw-cat:hover { color: var(--ink-dim); }
+.aw-cat.on { color: var(--ink); }
+/* Drawn on the tab and pulled down onto the container's own hairline, so the marker sits IN the
+   rule rather than above it. */
+.aw-cat.on::after {
+  content: '';
+  position: absolute;
+  left: 0; right: 0; bottom: -1px;
+  height: 2px;
+  background: var(--ink);
+  border-radius: 1px;
+}
+
+.aw-searchrow { padding: 10px 16px; border-bottom: 1px solid var(--line); }
+.aw-searchwrap {
+  align-self: center;
+  flex: 1 1 auto;
+  display: flex; align-items: center; gap: 6px;
+  padding: 0 8px; height: 26px;
+  background: var(--bg); border: 1px solid var(--line); border-radius: var(--r);
+  color: var(--ink-faint);
+}
+.aw-searchwrap:focus-within { border-color: var(--line-2); color: var(--ink-dim); }
+.aw-searchwrap svg { flex: 0 0 auto; }
 .aw-search {
-  flex: 0 0 110px; padding: 5px 8px; background: var(--bg); color: var(--ink);
-  border: 1px solid var(--line); border-radius: 4px; font: var(--t-sm) var(--ui); outline: none;
+  flex: 1 1 auto; min-width: 0;
+  padding: 0; background: none; color: var(--ink);
+  border: 0; font: var(--t-md) var(--ui); outline: none;
 }
-.aw-body { flex: 1 1 auto; overflow-y: auto; padding: 10px 16px 16px; }
-.aw-section { margin: 10px 0 8px; color: var(--ink-dim); font: 600 11px var(--ui); letter-spacing: .04em; text-transform: uppercase; }
+.aw-search::placeholder { color: var(--ink-faint); }
+
+.aw-body { flex: 1 1 auto; overflow-y: auto; padding: 14px 16px 18px; }
+.aw-section {
+  margin: 16px 0 9px; color: var(--ink-dim);
+  font: 600 var(--t-sm) var(--ui); letter-spacing: .07em; text-transform: uppercase;
+}
+.aw-section:first-child { margin-top: 0; }
 .aw-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+/* A card has a face at rest, so on hover its face lightens and its ink lights - the hover law in
+   style.css, applied rather than restated. The ground does NOT change to the selection colour,
+   which was reading as "this one is chosen" on a surface where nothing is chosen yet. */
 .aw-card {
-  display: flex; flex-direction: column; gap: 8px; text-align: left;
-  padding: 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px;
+  display: flex; flex-direction: column; gap: 9px; text-align: left;
+  padding: 11px 11px 12px; background: var(--panel-2);
+  border: 1px solid var(--line); border-radius: 8px;
   color: var(--ink); cursor: pointer;
+  transition: border-color 110ms linear, background 110ms linear;
 }
-.aw-card:hover { border-color: var(--line-2); background: var(--sel); }
-.aw-cardhead { display: flex; align-items: center; justify-content: space-between; }
-.aw-cardtitle { font: 600 12px var(--ui); }
-.aw-added { color: var(--ink-faint); font: var(--t-xs) var(--ui); }
-.aw-desc { color: var(--ink-dim); font: var(--t-xs) var(--ui); }
-.aw-skel { display: flex; gap: 3px; height: 46px; padding: 4px; border-radius: 4px; background: var(--panel-2); }
+.aw-card:hover { border-color: var(--line-2); background: var(--panel-3); }
+.aw-cardhead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.aw-cardtitle { font: 600 var(--t-md) var(--ui); }
+/* "Added" is a STATE, so it gets a chip - a bare grey word at the end of a title reads as part of
+   the title. */
+.aw-added {
+  flex: 0 0 auto;
+  padding: 1px 6px; border-radius: 999px;
+  background: var(--sel); color: var(--ink-dim);
+  font: 600 9px var(--ui); letter-spacing: .04em; text-transform: uppercase;
+}
+.aw-desc { color: var(--ink-dim); font: var(--t-sm) var(--ui); line-height: 1.35; }
+/* The preview sits on the panel's own ground rather than on the card's, so the card reads as a
+   frame around a picture instead of as two flat rectangles. */
+.aw-skel { display: flex; gap: 3px; height: 50px; padding: 5px; border-radius: 5px; background: var(--bg); }
 .aw-skel i { display: block; background: var(--line-2); border-radius: 2px; flex: 1 1 0; }
 .aw-skel-chart { align-items: flex-end; }
 .aw-skel-chart i:nth-child(1) { height: 40%; } .aw-skel-chart i:nth-child(2) { height: 70%; }
@@ -1124,6 +1245,39 @@ body.view-page .bar { display: none; }
 .aw-skel-bars i:nth-child(odd) { width: 35%; }
 .aw-skel-rows { flex-direction: column; }
 .aw-skel-rows i { height: 5px; flex: 0 0 auto; }
+
+/* A BOOK, from across the room: sizes running out from a spine, sells above and buys below. The
+   colours are the application's own buy and sell at a quarter strength - this is the one place a
+   preview may carry colour, because the colour IS the distinguishing fact. */
+.aw-skel-book { flex-direction: column; gap: 2px; }
+.aw-skel-book i {
+  display: flex; align-items: center; justify-content: center;
+  gap: 2px; height: 5px; flex: 0 0 auto; background: none;
+}
+.aw-skel-book u, .aw-skel-book s {
+  display: block; height: 100%; border-radius: 1px; text-decoration: none;
+}
+.aw-skel-book u { flex: 0 0 auto; background: var(--line-2); }
+.aw-skel-book s { flex: 0 0 auto; background: var(--line-2); }
+.aw-skel-book i:nth-child(1) u { width: 12%; } .aw-skel-book i:nth-child(1) s { width: 30%; background: color-mix(in srgb, var(--sell) 55%, transparent); }
+.aw-skel-book i:nth-child(2) u { width: 8%; }  .aw-skel-book i:nth-child(2) s { width: 46%; background: color-mix(in srgb, var(--sell) 55%, transparent); }
+.aw-skel-book i:nth-child(3) u { width: 22%; } .aw-skel-book i:nth-child(3) s { width: 18%; background: color-mix(in srgb, var(--sell) 40%, transparent); }
+.aw-skel-book i:nth-child(4) u { width: 40%; background: color-mix(in srgb, var(--buy) 55%, transparent); } .aw-skel-book i:nth-child(4) s { width: 10%; }
+.aw-skel-book i:nth-child(5) u { width: 26%; background: color-mix(in srgb, var(--buy) 45%, transparent); } .aw-skel-book i:nth-child(5) s { width: 6%; }
+
+/* A WATCHLIST: a name on the left, a number on the right, four times. */
+.aw-skel-watch { flex-direction: column; gap: 4px; justify-content: center; }
+.aw-skel-watch i {
+  display: flex; align-items: center; justify-content: space-between;
+  height: 5px; flex: 0 0 auto; background: none;
+}
+.aw-skel-watch u, .aw-skel-watch s {
+  display: block; height: 100%; border-radius: 1px; background: var(--line-2); text-decoration: none;
+}
+.aw-skel-watch u { width: 34%; }
+.aw-skel-watch s { width: 22%; }
+.aw-skel-watch i:nth-child(even) u { width: 44%; }
+.aw-skel-watch i:nth-child(even) s { width: 17%; }
 .aw-skel-table { flex-direction: column; }
 .aw-skel-table i { height: 7px; flex: 0 0 auto; }
 .aw-skel-table i:first-child { background: var(--ink-faint); }
