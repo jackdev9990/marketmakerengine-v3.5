@@ -1,5 +1,21 @@
 # liquiditycharts.xyz - where things stand, 2026-08-22 (midday)
 
+## 08-22 afternoon: ANCHORED VWAP dialog (his direct ask, shipped + live)
+
+- Double-click the aVWAP (anywhere ALONG THE CURVE now - hit-test samples the memoized series;
+  before, only the anchor's flat y answered) -> "Anchored VWAP" window, the reference's three
+  tabs: Inputs (Source pick: Open/High/Low/Close/(H+L)/2/(H+L+C)/3/(O+H+L+C)/4/(H+L+C+C)/4),
+  Style (VWAP colour+width, Lower/Upper sigma bands #1-#3 each with checkbox + REAL colour
+  picker, Background #1 fill, Price label), Visibility (Ticks/Sec/Min/Hr/Day/Wk/Mo/Ranges with
+  ranges).
+- Engine: avwapSeries(source-aware, running stdev, memoized - paint+hitTest share); bands drawn
+  +/- n*sd; Tools.patch(id, changes, {silent}) = preview without undo-mark/persist (colour drags).
+- VISIBILITY IS ON EVERY DRAWING: shared page in the generic dialog (Style/Text/Coordinates/
+  Visibility), gate in paintOne + hitTest (drawingVisible); d.vis absent = everywhere (old
+  drawings unaffected). Buckets: Time tf -> sec/min/hr/day/wk/mo (span month/session mapped),
+  Tick+TickImbalance -> Ticks, every other non-time bar -> Ranges.
+- aVWAP label clamps inside the plot (was sliding under the price axis at the live edge).
+
 ## 08-22 morning batch (all deployed, prod verified)
 
 - CRITICAL FIX: the shapes pack's keyless TOOLS specs crashed onKey's `t.key.toLowerCase()`
