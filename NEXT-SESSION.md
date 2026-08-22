@@ -55,6 +55,13 @@
 - Passenger record: the cells commit carried the third session's newtab-mgroup/bookview CSS
   in panel.css (self-contained).
 
+## 08-23 00:xx - FRVP STATS CARD (his "as close to Exocharts as possible, with the stats")
+
+- The fixed-range profile carries the reference's statistics card above the range: Vol, Delta
+  (+share, tinted), Buy / Sell split, Trades, POC, VA bounds, Bars. Up/Down split rows, VA
+  bright, POC brightest. Standing direction from him: the chart and its stats should read like
+  EXOCHARTS (that is what he knows); the drawing tools like TradingView.
+
 ## HYPERLIQUID API BUDGET (08-22, from the liquidations lane - applies to every lane)
 
 - Hyperliquid's per-IP weight budget (~1200/min) is shared by EVERYTHING on the box: liqmap

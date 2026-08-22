@@ -1622,11 +1622,59 @@ function paintOne(ctx, d, g, selected, hovered) {
         ctx.setLineDash([]);
       }
       if (d.frvpValues !== false) {
-        /* Top-RIGHT of the range: the top-left corner of the plot belongs to the overlay legend,
-           and a caption printed underneath it was a caption nobody had ever seen. */
-        pill(ctx, vx1 - 4, 14,
-          `${short(vp.totalVolume)}  POC ${vp.poc.toFixed(1)}  ${inRange.length} bars`,
-          d.color || PALETTE.vwap, null, 'r');
+        /* The reference's statistics card, on the profile: volume, delta and its share, the
+           buy/sell split, trades, POC and the value-area bounds. One quiet panel in the house
+           numerals, seated at the top of the range - the reading that makes the tool familiar. */
+        let vol = 0;
+        let delta = 0;
+        let trades = 0;
+        for (const b of inRange) {
+          vol += b.volume || 0;
+          delta += b.delta || 0;
+          trades += b.trades || 0;
+        }
+        const buyV = (vol + delta) / 2;
+        const sellV = (vol - delta) / 2;
+        const dPct = vol ? (delta / vol) * 100 : 0;
+        const lines = [
+          ['Vol', short(vol)],
+          ['Delta', `${delta >= 0 ? '+' : ''}${short(delta)}  (${dPct >= 0 ? '+' : ''}${dPct.toFixed(1)}%)`],
+          ['Buy / Sell', `${short(buyV)} / ${short(sellV)}`],
+          ['Trades', short(trades)],
+          ['POC', vp.poc.toFixed(1)],
+          ['VA', `${vp.val.toFixed(1)} - ${vp.vah.toFixed(1)}`],
+          ['Bars', String(inRange.length)],
+        ];
+        ctx.font = `10px ${PALETTE.uiNum || PALETTE.ui}`;
+        let wL = 0;
+        let wV = 0;
+        for (const [k, v] of lines) {
+          wL = Math.max(wL, ctx.measureText(k).width);
+          wV = Math.max(wV, ctx.measureText(v).width);
+        }
+        const pad = 7;
+        const lineH = 14;
+        const cw = Math.ceil(wL + wV + pad * 3);
+        const chh = lines.length * lineH + pad * 2 - 4;
+        const cx0 = Math.round(Math.min(Math.max(vx0 + 2, 0), g.plotW - cw - 2));
+        const cy0 = Math.max(2, Math.round(Math.min(g.yOf(hi), g.yOf(lo))) - chh - 6);
+        ctx.globalAlpha = (d.locked ? 0.65 : 1) * 0.96;
+        ctx.fillStyle = PALETTE.panel2;
+        ctx.fillRect(cx0 + 0.5, cy0 + 0.5, cw, chh);
+        ctx.strokeStyle = PALETTE.line;
+        ctx.lineWidth = 1;
+        ctx.strokeRect(cx0 + 0.5, cy0 + 0.5, cw, chh);
+        ctx.textAlign = 'left';
+        lines.forEach(([k, v], i) => {
+          const yy = cy0 + pad + 7 + i * lineH;
+          ctx.fillStyle = PALETTE.inkDim;
+          ctx.fillText(k, cx0 + pad, yy);
+          ctx.fillStyle = k === 'Delta' ? (delta >= 0 ? PALETTE.buyHi || PALETTE.buy : PALETTE.sellHi || PALETTE.sell) : PALETTE.ink;
+          ctx.textAlign = 'right';
+          ctx.fillText(v, cx0 + cw - pad, yy);
+          ctx.textAlign = 'left';
+        });
+        ctx.globalAlpha = d.locked ? 0.65 : 1;
       }
       break;
     }
