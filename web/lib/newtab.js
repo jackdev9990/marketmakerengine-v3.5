@@ -13,6 +13,7 @@
 
 import { renderWebLinks } from './weblinks.js';
 import { renderFlows, closeFlows } from './flows-view.js';
+import { renderWalletView, closeWalletView } from './wallet-view.js';
 import { renderLiqmap, closeLiqmapView } from './liqmap-view.js';
 import { lucide } from './icons.js';
 
@@ -62,7 +63,8 @@ export function showNewTab(handlers, initial) {
   close.addEventListener('click', () => { if (handlers.onClose) handlers.onClose(); });
   host.appendChild(close);
 
-  if (initial === 'liqmap') stepLiqmap(handlers);
+  if (initial && initial.startsWith('wallet:')) stepWallet(handlers, initial.slice(7));
+  else if (initial === 'liqmap') stepLiqmap(handlers);
   else if (initial === 'flows') stepFlows(handlers);
   else step1(handlers);
   document.body.appendChild(host);
@@ -70,6 +72,7 @@ export function showNewTab(handlers, initial) {
 
 export function hideNewTab() {
   document.body.classList.remove('view-page');
+  closeWalletView();
   /* The feed holds a live stream and the map holds a refresh timer; leaving the page has to
      close both, or a tab that became a chart keeps working for a view nobody can see. */
   closeFlows();
@@ -113,6 +116,15 @@ function step1(handlers) {
     menu.appendChild(row);
   }
   host.appendChild(menu);
+}
+
+/* The wallet tracker is a PAGE in the build this is ported from, not a floating window - a
+   header, four tiles, a segmented tab bar and an eleven-column table do not fit in a panel, and
+   trying was the reason it read as a different product. It is a view, like the map and the feed. */
+export function stepWallet(handlers, address) {
+  clearSteps();
+  if (handlers.onView) handlers.onView('Wallet');
+  renderWalletView(host, { address, onBack: () => step1(handlers) });
 }
 
 function stepFlows(handlers) {

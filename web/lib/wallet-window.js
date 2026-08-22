@@ -23,6 +23,15 @@ let timer = 0;
 let chartOpener = null;
 export function registerChartOpener(fn) { chartOpener = fn; }
 
+/* WHERE A WALLET ACTUALLY OPENS.
+ *
+ * Every surface that names an address - the liquidation map's panel, its level drill-down, the
+ * flows feed - imports openWallet from this module, so changing what a wallet opens has to happen
+ * HERE or those callers keep landing on the old window while the app thinks they do not. The app
+ * registers the page at boot; without one, this window remains the answer. */
+let walletOpener = null;
+export function registerWalletOpener(fn) { walletOpener = fn; }
+
 function coinCell(coin) {
   const openable = chartOpener && coin && !coin.includes('/');
   const c = el(openable ? 'button' : 'span', 'wt-coin' + (openable ? ' wt-open' : ''), coin);
@@ -60,6 +69,7 @@ function signedUsd(v) {
 export function openWallet(address) {
   const addr = String(address || '').toLowerCase();
   if (!/^0x[0-9a-f]{40}$/.test(addr)) return;
+  if (walletOpener) return void walletOpener(addr);
 
   const body = el('div', 'wt-root');
   body.appendChild(el('div', 'muted pad', 'Loading account…'));

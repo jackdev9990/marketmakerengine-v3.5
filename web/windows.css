@@ -1850,3 +1850,180 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
   transition: color 120ms ease;
 }
 .lvs-more:hover { color: var(--ink); }
+
+/* ------------------------------------------ wallet tracker (HyperDiscipline port)
+
+   Its values, not ours. The reference's type scale (27/600 hero, 17/500 value, 10.5/500 uppercase
+   label, 11.5/400 sub), its palette (#4ade80 / #ff7a8a / #8f8e8e / rgba(255,255,255,0.06)), its
+   16px row inset and its eleven-column positions grid. Matching this application's theme instead
+   would produce a page that resembles the reference rather than one that IS it, and one-to-one was
+   the instruction. */
+.wv-root {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--bg);
+  --hd-green: #4ade80;
+  --hd-red: #ff7a8a;
+  --hd-text: #e4e1e9;
+  --hd-muted: #8f8e8e;
+  --hd-dim: #86868d;
+  --hd-border: rgba(255, 255, 255, 0.06);
+}
+.wv-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px 10px;
+}
+.wv-title { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.wv-addr {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+.wv-copy, .wv-ext {
+  padding: 0;
+  background: none;
+  border: 0;
+  font: inherit;
+  font-size: 11.5px;
+  color: var(--hd-muted);
+  cursor: pointer;
+  text-decoration: none;
+}
+.wv-copy:hover, .wv-ext:hover { color: var(--hd-text); }
+.wv-status { margin-left: auto; font-size: 11.5px; color: var(--hd-dim); }
+
+/* Four tiles across, the last right-aligned - the reference's own arrangement. */
+.wv-kpis {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 24px;
+  padding: 6px 16px 18px;
+  border-bottom: 1px solid var(--hd-border);
+}
+.wv-kpi.right { text-align: right; }
+.wv-klabel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--hd-muted);
+  line-height: 1.3;
+}
+.wv-kpi.right .wv-klabel { justify-content: flex-end; }
+/* A plain badge is quiet metadata - no pill, no border. Only the red warning keeps a chip,
+   because a leverage above ten times is a signal worth colouring. */
+.wv-badge { font-size: 10.5px; font-weight: 500; color: var(--hd-muted); font-variant-numeric: tabular-nums; }
+.wv-badge.red {
+  color: #fca5a5;
+  background: rgba(255, 122, 138, 0.10);
+  border: 1px solid rgba(255, 122, 138, 0.30);
+  padding: 2px 8px;
+  border-radius: 999px;
+  line-height: 1.2;
+}
+.wv-kvalue {
+  font-size: 17px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  color: #f4f3f5;
+  font-variant-numeric: tabular-nums;
+}
+.wv-kvalue.hero { font-size: 27px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.1; color: #fff; }
+.wv-ksub { margin-top: 6px; font-size: 11.5px; font-weight: 400; color: var(--hd-muted); line-height: 1.4; }
+
+.wv-tabs {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 2px;
+  margin: 12px 16px 0;
+  padding: 3px;
+  background: #02141B;
+  border-radius: 8px;
+  align-self: flex-start;
+}
+.wv-tab {
+  padding: 6px 14px;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--hd-muted);
+  cursor: pointer;
+}
+.wv-tab:hover { background: rgba(255, 255, 255, 0.05); color: var(--hd-text); }
+.wv-tab.on { background: rgba(255, 255, 255, 0.09); color: #fff; }
+
+.wv-body { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; }
+.wv-table { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.wv-msg { padding: 24px 16px; font-size: 12px; color: var(--hd-muted); }
+/* The grid is wider than most windows, so it scrolls itself rather than the page. */
+.wv-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.wv-inner { width: max-content; min-width: 100%; }
+.wv-hrow, .wv-row {
+  display: grid;
+  align-items: center;
+  gap: 6px;
+  padding: 16px;
+  border-bottom: 1px solid var(--hd-border);
+}
+.wv-hrow {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg);
+}
+.wv-h {
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--hd-muted);
+}
+.wv-h.right, .wv-n.right { text-align: right; }
+.wv-row { font-size: 13px; color: var(--hd-text); }
+.wv-row:hover { background: rgba(255, 255, 255, 0.02); }
+.wv-asset { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
+.wv-coin { font-size: 14px; font-weight: 600; color: #fff; }
+.wv-dex {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 9.5px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--hd-muted);
+}
+.wv-side { font-size: 12px; font-weight: 500; }
+.wv-side.long, .long { color: var(--hd-green); }
+.wv-side.short, .short { color: var(--hd-red); }
+.wv-val { display: flex; flex-direction: column; gap: 2px; }
+.wv-val-usd { font-size: 13px; font-weight: 500; color: #fff; font-variant-numeric: tabular-nums; }
+.wv-val-sz { font-size: 11px; color: var(--hd-muted); font-variant-numeric: tabular-nums; }
+.wv-pnl { display: flex; flex-direction: column; gap: 2px; font-variant-numeric: tabular-nums; font-weight: 500; }
+.wv-pnl.up, .up { color: var(--hd-green); }
+.wv-pnl.down, .down { color: var(--hd-red); }
+.wv-roe { font-size: 11px; opacity: 0.85; }
+.wv-n { font-variant-numeric: tabular-nums; }
+.wv-n.liq { color: #e8b14d; }
+.wv-n.dim { color: var(--hd-dim); }
+
+@media (max-width: 900px) {
+  .wv-kpis { grid-template-columns: repeat(2, 1fr); gap: 16px; }
+}
