@@ -45,7 +45,7 @@
    plain buttons - search, the foot switches - occupy the same row box so the whole column keeps
    one rhythm whether or not a button has a set behind it. */
 .rail .slot,
-.rail > button {
+.rail > button.tool {
   position: relative;
   flex: 0 0 auto;
   width: 52px;
@@ -133,6 +133,8 @@
    desktop is not a phone, and gating on `pointer: coarse` alone turns a touchscreen laptop's rail
    into one. Its box is in mobile.css, which owns everything about the phone layout. */
 @media (max-width: 640px) and (pointer: coarse) {
+  /* The row first, then the ground inside it - the two selectors weigh the same, so the order is
+     what decides, and a ground the full height of its row leaves two neighbours touching. */
+  .rail .slot, .rail > button.tool { width: 44px; height: 44px; }
   .rail button.tool { width: 40px; height: 40px; border-radius: 8px; }
-  .rail .slot, .rail > button { width: 44px; height: 44px; }
 }

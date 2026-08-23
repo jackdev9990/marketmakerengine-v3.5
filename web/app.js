@@ -4729,6 +4729,34 @@ function normaliseOnEnable(path) {
   if (a === 'Visible Range' || a === 'Full data') setV(S.settings, 'vwap.anchor', 'UTC+00');
 }
 
+/* The grip on the phone's palette: every tool, ticked if it is a favourite.
+ *
+ * A palette of favourites is only better than a scrolling strip if the favourites are YOURS -
+ * otherwise it is the same guess about what people use, with fewer of them. Tapping a row adds or
+ * removes it and the palette repaints underneath, so the effect is visible without closing
+ * anything. Order follows the full tool list rather than the order things were ticked, so the
+ * palette does not rearrange itself every time you change your mind.
+ *
+ * It is a FUNCTION rather than a method because two apis offer it - the chrome the rail is built
+ * from, and the keyboard api - and the version that lived only on the second one meant the grip
+ * the rail draws had nothing behind it on a phone, which is where the palette lives. */
+function openToolPicker(anchor) {
+  const favs = favouriteTools();
+  const entries = [{ head: 'TOOLS IN THE PALETTE' }];
+  for (const t of Tools.TOOLS) {
+    entries.push({ label: t.title, action: `f:${t.id}`, checked: favs.includes(t.id) });
+  }
+  showMenuAt(anchor.getBoundingClientRect(), entries, (action) => {
+    if (!action || !action.startsWith('f:')) return;
+    const id = action.slice(2);
+    const next = favs.includes(id) ? favs.filter((x) => x !== id) : [...favs, id];
+    // never leave it empty: a palette with nothing in it is a palette nobody can undo
+    setFavouriteTools(next.length ? Tools.TOOLS.map((t) => t.id).filter((x) => next.includes(x)) : favs);
+    paintChrome();
+    schedule();
+  });
+}
+
 const chromeApi = {
   get: (path) => cfg(path),
   toggle(path) {
@@ -4843,6 +4871,7 @@ const chromeApi = {
      was asking for a function this api never carried and quietly rendered nothing. */
   objects: () => openObjectTree(() => { paintChrome(); schedule(); }),
   objectsOpen: isObjectTreeOpen,
+  toolPicker: openToolPicker,
   activeTool: () => Tools.active(),
   setTool(id) {
     /* Choosing the plain cursor means "done drawing", so the palette goes with it. Leaving it up
@@ -6348,29 +6377,7 @@ const keysApi = {
   tools: (what) => { if (Tools.command(what)) { chrome(); schedule(); } },
   tool: (name) => { if (Tools.selectTool(name)) { chrome(); schedule(); } },
   objects: () => openObjectTree(() => { chrome(); schedule(); }),
-  /* The grip on the palette: every tool, ticked if it is a favourite.
-   *
-   * A palette of favourites is only better than a scrolling strip if the favourites are YOURS -
-   * otherwise it is the same guess about what people use, with fewer of them. Tapping a row adds
-   * or removes it and the palette repaints underneath, so the effect is visible without closing
-   * anything. Order follows the full tool list rather than the order things were ticked, so the
-   * palette does not rearrange itself every time you change your mind. */
-  toolPicker(anchor) {
-    const favs = favouriteTools();
-    const entries = [{ head: 'TOOLS IN THE PALETTE' }];
-    for (const t of Tools.TOOLS) {
-      entries.push({ label: t.title, action: `f:${t.id}`, checked: favs.includes(t.id) });
-    }
-    showMenuAt(anchor.getBoundingClientRect(), entries, (action) => {
-      if (!action || !action.startsWith('f:')) return;
-      const id = action.slice(2);
-      const next = favs.includes(id) ? favs.filter((x) => x !== id) : [...favs, id];
-      // never leave it empty: a palette with nothing in it is a palette nobody can undo
-      setFavouriteTools(next.length ? Tools.TOOLS.map((t) => t.id).filter((x) => next.includes(x)) : favs);
-      chrome();
-      schedule();
-    });
-  },
+  toolPicker: openToolPicker,
   objectsOpen: isObjectTreeOpen,
 };
 
