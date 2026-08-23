@@ -21,6 +21,7 @@ import { colorField } from './color-field.js';
 import { posField } from './pos-field.js';
 import { DASH_PATTERNS } from './draw.js';
 import { openWindow, closeWindow } from './window.js';
+import { lucide } from './icons.js';
 
 const WIN_ID = 'settings';
 
@@ -740,9 +741,21 @@ export function renderPage(page, S, commit, ctx, onAction) {
     }
 
     if (spec && spec.button) {
-      const b = el('button', 'btn ghost set-btn', spec.button);
+      /* A BUTTON THAT LOOKS LIKE ONE, in a row with the buttons beside it.
+
+         These were ghost buttons - no border, no ground, a line of dim text with a hover - laid
+         out one per line by nothing more than being inline elements that happened to wrap. Five
+         presets rendered as five phrases adrift on the page, and the only way to find out they
+         were clickable was to point at one. A group of actions is a group: one strip, one gap,
+         real edges. */
+      let strip = body.lastElementChild;
+      if (!strip || !strip.classList.contains('set-btnrow')) {
+        strip = el('div', 'set-btnrow');
+        body.appendChild(strip);
+      }
+      const b = el('button', 'btn set-btn', spec.button);
       b.addEventListener('click', () => onAction(spec.action));
-      body.appendChild(b);
+      strip.appendChild(b);
       continue;
     }
 
@@ -911,11 +924,18 @@ function paint(api, opts = {}) {
   const wrap = el('div', 'set-searchwrap');
   const search = el('input', 'set-search');
   search.type = 'search';
-  search.placeholder = 'Search all settings';
+  /* "all settings" was a boast about the size of the tree, which is the reader s problem
+     rather than a feature. */
+  search.placeholder = 'Search settings';
   search.value = state.query || '';
+  /* The glyph is what makes a text box read as a search box before it is read at all - and
+     this one is the door to sixty pages, so it should be the most obviously usable thing in
+     the strip rather than the smallest control in the window. */
+  const glyph = lucide('search', 13);
+  glyph.classList.add('set-searchicon');
   const ac = el('div', 'set-ac');
   ac.hidden = true;
-  wrap.append(search, ac);
+  wrap.append(glyph, search, ac);
   tabs.appendChild(wrap);
 
   let acItems = [];

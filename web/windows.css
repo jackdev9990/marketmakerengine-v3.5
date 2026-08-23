@@ -168,7 +168,11 @@
   flex: 0 0 176px;
   display: flex;
   flex-direction: column;
-  padding: 5px 0;
+  gap: 1px;
+  /* Inset, so the selected row is a PILL sitting in a column rather than a band bleeding into
+     the border on one side and the window edge on the other. The band is what made this read as
+     a table of contents somebody forgot to style. */
+  padding: 6px;
   background: var(--bg);
   border-right: 1px solid var(--line);
   overflow-y: auto;
@@ -177,11 +181,11 @@
 .set-navitem {
   display: flex;
   align-items: center;
-  gap: 2px;
-  height: 25px;
-  padding: 0 10px 0 4px;
+  gap: 3px;
+  height: 27px;
+  padding: 0 9px 0 5px;
   border: 0;
-  border-left: 0;
+  border-radius: var(--r);
   background: transparent;
   color: var(--ink-dim);
   font: var(--t-md)/1 var(--ui);
@@ -190,7 +194,7 @@
   white-space: nowrap;
   transition: background .09s linear, color .09s linear;
 }
-.set-navitem:hover { color: var(--ink); }
+.set-navitem:hover { color: var(--ink); background: var(--sel); }
 .set-navitem.on {
   /* the quiet pill, the same active grammar the indicators nav wears - the square block with
      an accent stripe was the cheap version of this exact statement */
@@ -257,13 +261,16 @@
 
 /* A section heading, not an error. Red at the top of a settings page reads as something being
    wrong; these lines are context. */
+/* The space ABOVE a heading is what does the work: four pixels off the row before it makes a
+   line of bold text, not a division. The weight was also declared twice, which is the sort of
+   thing that accumulates in a sheet nobody reads back. */
 .set-head {
-  padding: 12px 0 5px;
+  padding: 20px 0 6px;
   color: var(--ink-dim);
   font-weight: var(--w-semi);
   font-size: var(--t-sm);
-  font-weight: var(--w-semi);
 }
+.set-page > .set-head:first-child { padding-top: 10px; }
 
 /* A heading or a note belonging to rows their master switch has turned off. It fades with them,
    so a switched-off period reads as one dimmed block rather than live headings over dead rows. */
@@ -901,15 +908,12 @@ kbd {
   letter-spacing: var(--tr-ticker);
   font-variant-numeric: tabular-nums;
 }
-/* The asset half carries the row's ink, so hover and selection reach it through .ip-sym and it
-   needs no colour of its own - but it is named rather than left as a bare span, because the pair
-   only reads as a pair when both halves are addressable. */
-.ip-base { color: inherit; }
-/* The settlement half. It is the same string, one step back in the ink ramp - so BTC / USDT is
-   legible as two things without a separator, a second size or a second weight. */
-.ip-quote { color: var(--ink-faint); }
-.ip-row:hover .ip-quote,
-.ip-row.on .ip-quote { color: var(--ink-dim); }
+/* The halves themselves are defined once, in style.css, next to the module that fills them. What
+   belongs to the LIST is that a row under the cursor, or the row you are already on, brings its
+   settlement half up one step - so the ticker gets louder with the row rather than staying half
+   dimmed inside a lit one. */
+.ip-row:hover .tk-quote,
+.ip-row.on .tk-quote { color: var(--ink-dim); }
 /* Row states, wordlessly: fetchable rows carry the download glyph, live-only rows dim. */
 .ip-dl { color: var(--ink-faint); display: inline-flex; }
 .ip-row:hover .ip-dl { color: var(--ink-dim); }
@@ -1344,19 +1348,23 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
    fixes that. These two views answer the two questions a settings window is actually asked -
    "where is the thing that does X", and "what have I changed". */
 
+/* The size says what it is for. At 180 by 22 this was the SMALLEST control in a window of
+   eight hundred, and it is the one that reaches all sixty pages - the rest of the strip read
+   as the way around and the search as an afterthought bolted to the end of it. */
 .set-search {
   flex: 0 0 auto;
   align-self: center;
-  width: 180px;
-  height: 22px;
-  margin: 0 0 0 6px;
-  padding: 0 8px;
+  width: 232px;
+  height: 26px;
+  margin: 0 0 0 8px;
+  padding: 0 8px 0 26px;
   border: 1px solid var(--line-2);
   border-radius: var(--r);
   background: var(--bg);
   color: var(--ink);
-  font: var(--t-sm) var(--ui);
+  font: var(--t-md) var(--ui);
 }
+.set-search::placeholder { color: var(--ink-faint); }
 .set-search:hover { border-color: #4d4d57; }
 .set-search:focus { outline: none; border-color: var(--focus); }
 
@@ -1659,7 +1667,21 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
    Fixed rather than absolute: the tab strip it sits in is a horizontal scroll container, and a
    scroll container clips its children on both axes - inside it this would be cut off at
    twenty-nine pixels. */
-.set-searchwrap { display: inline-flex; align-items: center; flex: 0 0 auto; }
+.set-searchwrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+.set-searchicon {
+  position: absolute;
+  left: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--ink-faint);
+  pointer-events: none;
+}
+.set-searchwrap:focus-within .set-searchicon { color: var(--ink-dim); }
 
 .set-ac {
   position: fixed;
@@ -1755,7 +1777,27 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 }
 
 /* The Changed filter sits with the tabs because it IS a view of the same thing, not a control. */
-.set-filter { flex: 0 0 auto; }
+/* NOT A TAB. It wears the tab class for its type and its metrics, and it is a FILTER: it does
+   not take you anywhere, it changes what the page shows. As bare text at the end of the strip
+   it read as a seventh tab that had been disabled. A chip that fills in when it is on says
+   both things - that it is pressable, and which state it is in. */
+.set-filter {
+  flex: 0 0 auto;
+  align-self: center;
+  height: 22px;
+  margin-right: 2px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-bottom-color: var(--line);
+  border-radius: 999px;
+  font-size: var(--t-sm);
+}
+.set-filter:hover { border-color: var(--line-2); color: var(--ink-dim); }
+.set-filter.on {
+  border-color: transparent;
+  background: var(--sel);
+  color: var(--ink);
+}
 
 .set-results { padding-top: 2px; }
 
@@ -1776,7 +1818,7 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 .set-where:hover { color: var(--accent, var(--ink)); text-decoration: underline; }
 
 /* On a phone the search box takes the width it needs and the tab strip scrolls past it. */
-[data-mobile] .set-search { width: 132px; }
+[data-mobile] .set-search { width: 148px; }
 
 /* A setting that works but has no page. Dimmed rather than hidden: it is reachable from search,
    which is better than invisible, and saying so is better than a jump button that goes nowhere. */

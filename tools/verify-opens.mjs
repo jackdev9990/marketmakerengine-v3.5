@@ -25,7 +25,15 @@ const check = (name, cond, detail) => {
   console.log(`${cond ? '  ok  ' : ' FAIL '}${name}${cond || !detail ? '' : `\n        ${detail}`}`);
 };
 
-const app = readFileSync('web/app.js', 'utf8');
+/* NORMALISED, because this file is sliced by hand below and the working tree is CRLF.
+ *
+ * core.autocrlf is true on the machine this repository is worked from, so every checked-out
+ * source file carries CR while the blob in the object store does not. Searching for a newline
+ * followed by a closing brace therefore found nothing, the slice came back empty, and the gate
+ * failed with "applyCandleOpens is not defined" - which reads as the function having been
+ * renamed rather than as the reader never having seen it. It passed for whoever wrote it
+ * because their copy had not been through a checkout yet. */
+const app = readFileSync('web/app.js', 'utf8').split('\r\n').join('\n');
 const start = app.indexOf('function applyCandleOpens(');
 if (start < 0) {
   console.error('verify-opens: applyCandleOpens is gone from web/app.js - has it moved or been renamed?');

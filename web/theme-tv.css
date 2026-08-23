@@ -133,7 +133,7 @@
 :root[data-appearance='tv'] .ctl.strong {
   font-weight: var(--w-semi);
   font-size: var(--t-md);
-  letter-spacing: var(--tr-none);
+  letter-spacing: var(--tr-ticker);
   color: var(--ink);
 }
 
