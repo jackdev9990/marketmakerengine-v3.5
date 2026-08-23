@@ -646,7 +646,9 @@ export function renderLiqmap(host, handlers = {}) {
     const rw = root.getBoundingClientRect().width;
     if (!rw) return;
     root.classList.toggle('lv-narrow', rw < 720);
-    root.classList.toggle('lv-tight', rw < 460);
+    /* 560, not 460: at exactly the old threshold the long title was still on and still did not
+       fit, so the header read "Liquidati". A truncated name is worse than a short one. */
+    root.classList.toggle('lv-tight', rw < 560);
   };
 
 

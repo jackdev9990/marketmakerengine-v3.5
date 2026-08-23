@@ -180,3 +180,10 @@
    "$634.46M long liqs below" - the two drew on top of each other the moment you panned, which is
    also the only moment the button exists. */
 .lv-root .lv-reset { bottom: 46px; }
+
+/* THE TITLE IS NEVER THE THING THAT GIVES WAY, at any width. It is the one label that says what
+   you are looking at, and `.lv-title` is allowed to shrink with `overflow: hidden` on it - so the
+   header ellipsised its own name to "Liquidati" while a row of coin chips beside it kept every
+   pixel it asked for. The chips already scroll; they can take the squeeze. */
+.lv-root .lv-title { flex: 0 0 auto; }
+.lv-root .lv-pills { min-width: 0; }
