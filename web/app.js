@@ -6990,15 +6990,22 @@ const api = {
       location.reload();
     } else if (name === 'refreshCatalogue') {
       loadCatalogue().then(() => notice('Catalogue refreshed', `${S.pairs.length} pairs available.`));
-    } else if (name === 'newsView' || name === 'flowsView' || name === 'watchlistView' || name === 'bookView') {
+    } else if (name === 'newsView' || name === 'flowsView' || name === 'watchlistView'
+        || name === 'bookView' || name === 'tpoflowView') {
       /* ONE DOOR FOR EVERY VIEW, which the phone hub needs and the desktop menu can use too.
        *
        * The map and the tracked-wallet board each grew their own copy of this eight-line dance;
        * the news feed, the liquidation feed, the book and the watchlist had no door at all
        * outside the tab strip's "+", which a phone does not show. Same flow as the '+': a FRESH
        * tab, because cloning the chart never shows the page that hosts a view. */
-      const view = { newsView: 'news', flowsView: 'flows', watchlistView: 'watchlist', bookView: 'book' }[name];
-      const label = { news: 'News', flows: 'Liquidations feed', watchlist: 'Watchlist', book: 'Order book' }[view];
+      const view = {
+        newsView: 'news', flowsView: 'flows', watchlistView: 'watchlist',
+        bookView: 'book', tpoflowView: 'tpoflow',
+      }[name];
+      const label = {
+        news: 'News', flows: 'Liquidations feed', watchlist: 'Watchlist',
+        book: 'Order book', tpoflow: 'TPO Flow',
+      }[view];
       pendingNewTabView = view;
       TABS.tabs.push({
         fresh: true, name: label, view, timeframe: S.timeframe || '15m', tick: S.tick || 10,

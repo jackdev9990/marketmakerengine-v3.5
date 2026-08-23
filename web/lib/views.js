@@ -23,6 +23,8 @@ export const VIEWS = [
     hint: 'Hyperliquid liquidation heatmap' },
   { action: 'bookView', view: 'book', icon: 'dom', label: 'Order book',
     hint: 'The resting ladder and the tape' },
+  { action: 'tpoflowView', view: 'tpoflow', icon: 'tpoCol', label: 'TPO Flow',
+    hint: 'Market profile, session by session' },
   { action: 'watchlistView', view: 'watchlist', icon: 'star', label: 'Watchlist',
     hint: 'Prices for what you follow' },
   { action: 'trackedWallets', view: 'wallet:', icon: 'search', label: 'Wallets',
