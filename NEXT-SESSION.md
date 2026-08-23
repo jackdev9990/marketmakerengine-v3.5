@@ -56,6 +56,52 @@
 
 # liquiditycharts.xyz - where things stand, 2026-08-22 (midday)
 
+## 08-23 midday - THE HEATMAP DRAWS WHAT ACTUALLY HAPPENED (the HITS layer)
+
+LIVE. The field was a map of what COULD happen - open positions and where the venue closes
+them. It could not say whether any of it ever burned, so a bright band looked the same whether
+it had stood all week or price had walked into it an hour ago.
+
+- We already recorded the other half and were not drawing it: every Hyperliquid liquidation this
+  install sees, with the wallet attached, in `data/rekt/hyperliquid/<COIN>/<day>.ndjson`. Those
+  are now plotted at the price and minute they printed. Hover names the size, the side, which way
+  it hit the tape and the wallet; click opens the inspector on that account. `Hits` toggles it,
+  remembered with the window / side / ramp / intensity.
+- ONLY FORCED EXITS. The same recording carries chosen closes ("trader closed $9.32M long,
+  realizing +$2.03M"); a mark for one of those on a liquidation map would be a lie in the only
+  place it matters. Filtered on `kind !== 'close'`.
+- A CASCADE IS ONE MARK. Twelve liquidations in a minute drew twelve overlapping circles and the
+  twelfth covered the rest, so the blob's size said nothing. `liqheat.clusterHits` merges by
+  PIXEL - two hits are one mark exactly when a reader could not have told them apart, which
+  depends on the zoom. The mark carries the summed notional, the count, and its largest hit (so a
+  click goes to the biggest wallet), and sits where the WEIGHT is. The two sides never merge.
+  One list drives the picture, the readout and the click target, cached on the geometry.
+- `/api/flows/history` takes `coin=` now (one directory, matched case-insensitively against what
+  is on disk, higher row cap). It was built for the feed, which merges every symbol and pages
+  backwards; the heatmap wants one market over a window in one go.
+
+**Neither reference can put these two things on one surface.** CoinGlass infers levels from
+volume and an assumed leverage and shows no realised events on the heatmap; Hyperdash has the
+feed and no time-by-price field to put it on.
+
+### Also fixed in this pass
+
+- PHONE. The board is a fixed 290px column, so at phone width the whole instrument was a
+  hundred-pixel sliver of colour beside a list. `fitBody` measures the ROOT (not the viewport -
+  this view is a panel in a split grid) and stacks the board under the map below 720px; below
+  460px the title takes its short spelling and holds its width while the chip rail squeezes.
+- CANDLES. Hyperliquid's refusals are bursty and GLOBAL - one 429 anywhere puts hlFetch into a
+  cooldown where every read yields null. `/api/hl/candles` is stale-while-revalidate now: a
+  cached path goes out immediately however old, one in-flight refresh per key. And the view asks
+  again on its ordinary 20s tick while the path is missing, because every deploy restarts with a
+  cold cache and the first viewers were getting a field with no price on it.
+- `window.__liqMarks` and `window.__liqDiag` are published for probes (what the field was built
+  from, how many columns had no snapshot behind them). Nothing in the app reads them back.
+  `__liqDiag` settled a half-empty field at phone width: a twelve-hour hole in this MACHINE'S
+  archive, drawn correctly. Prod reads `gaps: 0`.
+- CLOSED from the previous list: the Map tab's floating hi/lo tags are drawn, not typed (another
+  lane), and `loadCandles` got the same one-shot retry the heatmap's loader has.
+
 ## 08-23 - THE LIQUIDATION HEATMAP REBUILT (his "looks AI generated ... could barely be useful")
 
 LIVE on prod. The tab that says **Heatmap** is now the time-by-price field - what the whole
