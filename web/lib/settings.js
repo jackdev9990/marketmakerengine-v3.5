@@ -566,7 +566,10 @@ export function defaults() {
            million contracts while a session moves one - every candle rendered as a one-pixel dash
            floating in empty space, which on a phone read as a broken pane. Full data remains a
            choice for reading the macro level; it is no longer the first impression. */
-        lineType: pick('Line type', 'Visible range', ['Full data', 'Session', 'Visible range']),
+        // Full data, matching his install (OI_LineType, uniform across all 25 tabs). Open interest
+        // is a running total, so a line rebased to whatever is on screen shows a shape that changes
+        // as you pan. The full series is the honest one.
+        lineType: pick('Line type', 'Full data', ['Full data', 'Session', 'Visible range']),
         shortNumbers: bool('Short numbers', true),
         showLastValue: bool('Show last value', true),
         fillSession: bool('Fill session histogram', true),
@@ -864,7 +867,11 @@ export function defaults() {
           + 'for shorts. The others carry the side in colour alone.'),
         fillOpacity: num('Fill opacity', 28, 0, 100, 1,
           'The outline stays solid at every value, so a marker never disappears entirely.'),
-        circleAutoSize: bool('Circle auto-size', true),
+        circleAutoSize: bool('Circle auto-size', true,
+          'On, the largest print in the loaded feed draws at the maximum radius and the rest '
+          + 'follow it - measured over the whole feed, so zooming does not resize anything. Off '
+          + 'uses the fixed notional below, which is the only way a size means the same thing on '
+          + 'two different days.'),
         maxCircleRadius: num('Max. circle radius', 25, 4, 120, 1),
         maxRadiusUsd: num('Fixed scale: notional at max radius (USD)', 5000000, 1000, 1e9, 1000,
           'Used when auto-size is off.'),

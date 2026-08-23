@@ -97,6 +97,17 @@ export const MP_BLOCK_TYPES = [
 ];
 export const BT_SHAPES = ['Circle', 'Square', 'Diamond', 'Triangle'];
 export const BT_SORTING = ['Last On Top', 'First On Top', 'Largest On Top'];
+/* HOW DOLLARS BECOME A RADIUS.
+ *   Day      the biggest print of the loaded day is the biggest circle. Steady while you zoom and
+ *            pan, and it retunes itself per symbol - the default for that reason.
+ *   Fixed    a stated dollar range, so the same circle means the same money on every chart and
+ *            every day. This is Exocharts' vmin/vmax pair, and the only basis that lets two days
+ *            be compared by eye.
+ *   Visible  normalise against what is on screen. Honest about the hour you are looking at, and
+ *            the reason the markers used to resize every time the view moved. */
+export const BT_SIZE_BASIS = ['Day', 'Fixed (USD)', 'Visible'];
+export const BT_LABEL_CONTENT = ['Size + Price', 'Size', 'Price', 'Size + Time'];
+export const BT_LABEL_PLACE = ['Left', 'Right', 'Above', 'Inside'];
 export const FLOW_DIRECTIONS = ['Right To Left', 'Left To Right'];
 export const DOM_BAR_TYPES = ['DOM Single', 'DOM Split bid/ask', 'DOM Stacked'];
 export const CPR_TEXT_TYPES = ['None', 'Text Single', 'Text Split'];
@@ -695,8 +706,18 @@ function bigTradeGroups() {
         minRadius: num('Circle Min. radius', 2, 1, 40, 1),
         maxRadius: num('Circle Max. radius', 25, 2, 100, 1),
         hardCap: num('Hard cap', 35, 2, 200, 1),
-        sensitivity: num('Primary Auto-Filter Sensitivity', 5, 0, 100, 1),
-        autoScale: bool('Auto-Scale', true),
+        sensitivity: num('Primary Auto-Filter Sensitivity', 5, 0, 100, 1,
+          'Keep the top N% of the day by size. 0 keeps every print above the dollar filters. '
+          + 'Measured over the whole day, so zooming never changes which prints qualify.'),
+        sizeBasis: pick('Size scale', 'Day', BT_SIZE_BASIS,
+          'What the biggest circle means. Day and Fixed hold still while you zoom; Visible '
+          + 'rescales every mark whenever the view moves.'),
+        sizeMinUsd: num('Smallest circle at (USD)', 0, 0, 1e9, 1000,
+          'Fixed scale only.'),
+        sizeMaxUsd: num('Largest circle at (USD)', 2000000, 1000, 1e9, 1000,
+          'Fixed scale only. Anything above this draws at the hard cap.'),
+        sizeKey: bool('Show size key', false,
+          'Three reference circles in the corner, stating what a size is worth.'),
         fillOpacity: num('Fill opacity', 28, 0, 100, 1,
           'The Rekt recipe: a wash inside a solid outline. The outline never fades, so a marker '
           + 'cannot be turned invisible by accident.'),
@@ -715,16 +736,24 @@ function bigTradeGroups() {
         textBuy: color('Text buy', C.ink),
         textSell: color('Text sell', C.ink),
         textMaxSize: num('Text max size', 50, 6, 200, 1),
+        labelContent: pick('Label shows', 'Size + Price', BT_LABEL_CONTENT),
+        labelPlace: pick('Label position', 'Left', BT_LABEL_PLACE,
+          'Where the caption sits beside its circle. The circle itself never moves.'),
         shortNumbers: bool('Short numbers', true),
         boxBehindText: bool('Box behind text', true),
         backgroundColor: color('Label background color', '#111111'),
         hideTextBelowRadius: num('Hide text if Radius less than', 15, 0, 100, 1),
-        smartOverlap: bool('Smart Overlap', true),
-        smartOverlapDistance: num('Smart overlap distance', 3, 0, 40, 1),
+        smartOverlap: bool('Declutter labels', true,
+          'Drop a caption that would print on top of one already drawn. It hides TEXT only - a '
+          + 'circle is never moved off the price it happened at.'),
+        smartOverlapDistance: num('Label spacing', 3, 0, 40, 1),
         textPadding: num('Text Padding', 20, 0, 200, 1),
         behindCandles: bool('Behind Candles', false),
-        offsetPct: num('% Offset from candle center', 65, -200, 200, 5),
-        splitHorizontally: num('Split horizontally Buy-Sell', 3, 0, 40, 1),
+        nudgePx: num('Vertical nudge (px)', 0, -100, 100, 1,
+          'Zero draws every print exactly on its own price, which is the point of the marker. '
+          + 'Anything else moves it off, in pixels that do not change with zoom.'),
+        splitHorizontally: num('Split horizontally Buy-Sell', 0, 0, 40, 1,
+          'Pixels apart for a buy and a sell at the same instant, so they read as two marks.'),
       },
     },
 
@@ -738,10 +767,20 @@ function bigTradeGroups() {
            report was simply "I can't see them". */
         maxRadius: num('Circle Max. radius', 22, 2, 100, 1),
         hardCap: num('Hard cap', 30, 2, 200, 1),
-        sensitivity: num('Primary Auto-Filter Sensitivity', 10, 0, 100, 1),
+        sensitivity: num('Primary Auto-Filter Sensitivity', 10, 0, 100, 1,
+          'Keep the top N% of the day by size. 0 keeps every print above the dollar filters. '
+          + 'Measured over the whole day, so zooming never changes which prints qualify.'),
         mergeWindowMs: num('Merge window (ms)', 100, 1, 5000, 10,
           'Consecutive same-side fills inside this window are treated as one aggressive order.'),
-        autoScale: bool('Auto-Scale', true),
+        sizeBasis: pick('Size scale', 'Day', BT_SIZE_BASIS,
+          'What the biggest circle means. Day and Fixed hold still while you zoom; Visible '
+          + 'rescales every mark whenever the view moves.'),
+        sizeMinUsd: num('Smallest circle at (USD)', 0, 0, 1e9, 1000,
+          'Fixed scale only.'),
+        sizeMaxUsd: num('Largest circle at (USD)', 2000000, 1000, 1e9, 1000,
+          'Fixed scale only. Anything above this draws at the hard cap.'),
+        sizeKey: bool('Show size key', false,
+          'Three reference circles in the corner, stating what a size is worth.'),
         fillOpacity: num('Fill opacity', 28, 0, 100, 1,
           'The Rekt recipe: a wash inside a solid outline. The outline never fades, so a marker '
           + 'cannot be turned invisible by accident.'),
@@ -762,16 +801,24 @@ function bigTradeGroups() {
         textBuy: color('Text buy', C.ink),
         textSell: color('Text sell', C.ink),
         textMaxSize: num('Text max size', 50, 6, 200, 1),
+        labelContent: pick('Label shows', 'Size + Price', BT_LABEL_CONTENT),
+        labelPlace: pick('Label position', 'Left', BT_LABEL_PLACE,
+          'Where the caption sits beside its circle. The circle itself never moves.'),
         shortNumbers: bool('Short numbers', true),
         boxBehindText: bool('Box behind text', true),
         backgroundColor: color('Label background color', '#111111'),
         hideTextBelowRadius: num('Hide text if Radius less than', 12, 0, 100, 1),
-        smartOverlap: bool('Smart Overlap', true),
-        smartOverlapDistance: num('Smart overlap distance', 3, 0, 40, 1),
+        smartOverlap: bool('Declutter labels', true,
+          'Drop a caption that would print on top of one already drawn. It hides TEXT only - a '
+          + 'circle is never moved off the price it happened at.'),
+        smartOverlapDistance: num('Label spacing', 3, 0, 40, 1),
         textPadding: num('Text Padding', 20, 0, 200, 1),
         behindCandles: bool('Behind Candles', false),
-        offsetPct: num('% Offset from candle center', -65, -200, 200, 5),
-        splitHorizontally: num('Split horizontally Sell-Buy', 3, 0, 40, 1),
+        nudgePx: num('Vertical nudge (px)', 0, -100, 100, 1,
+          'Zero draws every print exactly on its own price, which is the point of the marker. '
+          + 'Anything else moves it off, in pixels that do not change with zoom.'),
+        splitHorizontally: num('Split horizontally Sell-Buy', 0, 0, 40, 1,
+          'Pixels apart for a buy and a sell at the same instant, so they read as two marks.'),
       },
     },
 
@@ -783,7 +830,10 @@ function bigTradeGroups() {
         minRadius: num('Circle Min. radius', 2, 1, 40, 1),
         maxRadius: num('Circle Max. radius', 30, 2, 100, 1),
         hardCap: num('Hard cap', 50, 2, 200, 1),
-        autoScale: bool('Auto-Scale', true),
+        sizeBasis: pick('Size scale', 'Day', BT_SIZE_BASIS,
+          'Day and Visible both mean the live buffer here; Fixed states the dollars outright.'),
+        sizeMinUsd: num('Smallest circle at (USD)', 0, 0, 1e9, 1000, 'Fixed scale only.'),
+        sizeMaxUsd: num('Largest circle at (USD)', 2000000, 1000, 1e9, 1000, 'Fixed scale only.'),
         fillOpacity: num('Fill opacity', 28, 0, 100, 1,
           'The Rekt recipe: a wash inside a solid outline. The outline never fades, so a marker '
           + 'cannot be turned invisible by accident.'),
@@ -809,8 +859,10 @@ function bigTradeGroups() {
         boxBehindText: bool('Box behind text', true),
         backgroundColor: color('Label background color', '#111111'),
         hideTextBelowRadius: num('Hide text if Radius less than', 20, 0, 100, 1),
-        smartOverlap: bool('Smart Overlap', true),
-        smartOverlapDistance: num('Smart overlap distance', 3, 0, 40, 1),
+        smartOverlap: bool('Declutter labels', true,
+          'Drop a caption that would print on top of one already drawn. It hides TEXT only - a '
+          + 'circle is never moved off the price it happened at.'),
+        smartOverlapDistance: num('Label spacing', 3, 0, 40, 1),
         textPadding: num('Text Padding', 30, 0, 200, 1),
       },
     },
@@ -989,11 +1041,15 @@ function cplGroup() {
         colorDeltaNeg: color('Delta - colour', C.sell),
         textColor: color('Text colour', C.ink),
         pocFill: bool('POC fill', true),
-        pocBorder: bool('POC border', false),
+        // His install runs CPL_pocBorder true and CPL_VALine false, uniformly across all 25 of his
+        // chart tabs, while the RIGHT profile has the border off (CPR_pocBorder false). The two
+        // sides are deliberately not symmetric: the left one parks a finished period you trade
+        // against, so its POC is outlined and its VA lines stay out of the way.
+        pocBorder: bool('POC border', true),
         pocColor: color('POC colour', '#fff978'),
         rawPoc: bool('Use Raw POC', false),
         showVa: bool('Show VA', true),
-        vaLine: bool('VA lines', true),
+        vaLine: bool('VA lines', false),
         vaLineColor: color('VA line colour', C.va),
         outsideVaOpacity: num('Outside VA opacity %', 55, 1, 100, 1),
         vaPerc: num('VA %', 68, 1, 100, 1),
@@ -1688,7 +1744,12 @@ export const EXO_PAGES = {
       'btLimit.minRadius',
       { row: ['btLimit.maxRadius', 'btLimit.hardCap'], label: 'Circle Max. radius, Hard cap.' },
       'btLimit.sensitivity',
-      'btLimit.autoScale',
+      { head: 'Size' },
+      'btLimit.sizeBasis',
+      { row: ['btLimit.sizeMinUsd', 'btLimit.sizeMaxUsd'], label: 'Fixed scale: smallest, largest (USD)' },
+      'btLimit.sizeKey',
+      { note: 'Day and Fixed hold their size while you zoom. Visible rescales with the view.' },
+      { head: 'Order' },
       'btLimit.sorting',
       'btLimit.filterBelow',
       'btLimit.filterAbove',
@@ -1696,12 +1757,16 @@ export const EXO_PAGES = {
       { row: ['btLimit.body', 'btLimit.bodyBuy', 'btLimit.bodySell'], label: 'Body: Buy, Sell' },
       { row: ['btLimit.border', 'btLimit.borderBuy', 'btLimit.borderSell', 'btLimit.borderWidth'], label: 'Border: Buy, Sell, Width' },
       { row: ['btLimit.showText', 'btLimit.textBuy', 'btLimit.textSell', 'btLimit.textMaxSize'], label: 'Text: Buy, Sell, Max. Size' },
+      'btLimit.labelContent',
+      'btLimit.labelPlace',
       'btLimit.hideTextBelowRadius',
-      { row: ['btLimit.smartOverlap', 'btLimit.smartOverlapDistance'], label: 'Smart Overlap, Distance' },
+      { row: ['btLimit.smartOverlap', 'btLimit.smartOverlapDistance'], label: 'Declutter labels, spacing' },
       'btLimit.textPadding',
+      { head: 'Placement' },
       'btLimit.behindCandles',
-      'btLimit.offsetPct',
+      'btLimit.nudgePx',
       'btLimit.splitHorizontally',
+      { note: 'A print is drawn on its own price and its own time. Both of these move it off.' },
       { button: 'Reset to defaults From Limit (passive)', action: 'resetGroup:btLimit' },
     ] },
 
@@ -1714,7 +1779,12 @@ export const EXO_PAGES = {
       'btMarket.sensitivity',
       { note: '0 to disable the pre-filter, and receive all trades.' },
       'btMarket.mergeWindowMs',
-      'btMarket.autoScale',
+      { head: 'Size' },
+      'btMarket.sizeBasis',
+      { row: ['btMarket.sizeMinUsd', 'btMarket.sizeMaxUsd'], label: 'Fixed scale: smallest, largest (USD)' },
+      'btMarket.sizeKey',
+      { note: 'Day and Fixed hold their size while you zoom. Visible rescales with the view.' },
+      { head: 'Order' },
       'btMarket.sorting',
       'btMarket.filterBelow',
       'btMarket.filterAbove',
@@ -1722,12 +1792,16 @@ export const EXO_PAGES = {
       { row: ['btMarket.body', 'btMarket.bodyBuy', 'btMarket.bodySell'], label: 'Body: Buy, Sell' },
       { row: ['btMarket.border', 'btMarket.borderBuy', 'btMarket.borderSell', 'btMarket.borderWidth'], label: 'Border: Buy, Sell, Width' },
       { row: ['btMarket.showText', 'btMarket.textBuy', 'btMarket.textSell', 'btMarket.textMaxSize'], label: 'Text: Buy, Sell, Max. Size' },
+      'btMarket.labelContent',
+      'btMarket.labelPlace',
       'btMarket.hideTextBelowRadius',
-      { row: ['btMarket.smartOverlap', 'btMarket.smartOverlapDistance'], label: 'Smart Overlap, Distance' },
+      { row: ['btMarket.smartOverlap', 'btMarket.smartOverlapDistance'], label: 'Declutter labels, spacing' },
       'btMarket.textPadding',
+      { head: 'Placement' },
       'btMarket.behindCandles',
-      'btMarket.offsetPct',
+      'btMarket.nudgePx',
       'btMarket.splitHorizontally',
+      { note: 'A print is drawn on its own price and its own time. Both of these move it off.' },
       { button: 'Reset to defaults Reconstructed Market', action: 'resetGroup:btMarket' },
     ] },
 
@@ -1737,7 +1811,8 @@ export const EXO_PAGES = {
       'btLive.show',
       'btLive.minRadius',
       { row: ['btLive.maxRadius', 'btLive.hardCap'], label: 'Circle Max. radius, Hard cap.' },
-      'btLive.autoScale',
+      'btLive.sizeBasis',
+      { row: ['btLive.sizeMinUsd', 'btLive.sizeMaxUsd'], label: 'Fixed scale: smallest, largest (USD)' },
       'btLive.filterBelow',
       'btLive.filterAbove',
       { note: '0 to disable filter' },
@@ -1747,7 +1822,7 @@ export const EXO_PAGES = {
       { row: ['btLive.line', 'btLive.lineBuy', 'btLive.lineSell', 'btLive.lineWidth'], label: 'Line: Buy, Sell, Width' },
       { row: ['btLive.showText', 'btLive.textBuy', 'btLive.textSell', 'btLive.textMaxSize'], label: 'Text: Buy, Sell, Max. size' },
       'btLive.hideTextBelowRadius',
-      { row: ['btLive.smartOverlap', 'btLive.smartOverlapDistance'], label: 'Smart Overlap, Distance' },
+      { row: ['btLive.smartOverlap', 'btLive.smartOverlapDistance'], label: 'Declutter labels, spacing' },
       'btLive.textPadding',
     ] },
 

@@ -231,6 +231,26 @@ for (const [name, , status] of [...FAMILIES, ['Other', null, 'reported']]) {
 }
 
 writeFileSync('EXO-SETTINGS-FULL.md', out.join('\n'));
+
+// Machine-readable twin of the markdown, so a check can compare our defaults against his install
+// instead of a human reading two documents side by side. Markdown is for people; this is the gate.
+const machine = {};
+for (const [name] of [...FAMILIES, ['Other']]) {
+  const list = members.get(name);
+  if (!list || !list.length) continue;
+  const seen = collect(list);
+  for (const [path, m] of seen) {
+    const f = fmt(m);
+    machine[path] = {
+      family: name,
+      value: f.majority,
+      uniform: f.uniform,
+      observed: [...new Set([...m.keys()].map((j) => JSON.parse(j)))],
+    };
+  }
+}
+writeFileSync('exo-settings.json', JSON.stringify(machine, null, 1));
+console.log('machine-readable keys: ' + Object.keys(machine).length);
 console.log('blobs assigned: ' + assigned + '/' + objs.length);
 console.log('total settings: ' + totalSettings);
 for (const [name, blobs, n, status] of famRows) console.log('  ' + name + ': ' + blobs + ' blobs, ' + n + ' settings [' + status + ']');
