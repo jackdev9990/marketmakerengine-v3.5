@@ -106,7 +106,9 @@
     "verify:tape": "tsx src/cli/verify-tape.ts",
     "verify:type": "node tools/verify-type.mjs",
     "verify:rows": "tsx src/cli/verify-rows.ts",
-    "verify:exoparity": "node tools/verify-exo-parity.mjs"
+    "verify:exoparity": "node tools/verify-exo-parity.mjs",
+    "exo:refresh": "node tools/exo-refresh.mjs",
+    "exo:gaps": "node tools/exo-gap-report.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
