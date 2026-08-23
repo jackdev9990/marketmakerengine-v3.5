@@ -13,7 +13,7 @@ import { DASH_NAMES } from './draw.js';
  */
 
 import { exoGroups } from './settings-exo.js';
-import { RANGE_OPTIONS } from './dom-ladder.js';
+import { RANGE_OPTIONS } from './dom-ranges.js';
 import { EXTENTS as BOOK_EXTENTS, WEIGHTS as BOOK_WEIGHTS, BINS as BOOK_BINS } from './booklines.js';
 
 export const CLUSTER_MODES = [

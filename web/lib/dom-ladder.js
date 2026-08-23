@@ -35,27 +35,8 @@
 import { PALETTE, short, full } from './draw.js';
 import { acquireStream } from './live-streams.js';
 import { withAlpha } from './tpo-render.js';
-
-/* THE CONTROL IS HOW FAR THE COLUMN REACHES, not how many ticks are in a row.
- *
- * It used to read "Auto x1500", and the owner's verdict on that was exact: "I don't even know how
- * to operate that thing." He is right, and the reason is that a tick multiple is an implementation
- * detail wearing the clothes of a control. Nobody looks at a book wanting fifteen hundred ticks a
- * row; they want to see one per cent either side, or five, or everything there is. So the setting
- * is the REACH, in the unit the question is asked in, and the row size is derived from it and the
- * height available - which is the arithmetic the reader should never have had to do.
- *
- * `Fit` is the whole loaded book, however far the venue publishes. */
-export const RANGES = [0.1, 0.25, 0.5, 1, 2, 3, 5, 10, 25];
-/* CHART TICK sits at the fine end of the same stepper, before the percentages.
- *
- * The reach control derives a row size from a percentage and the height available, which is the
- * right question when you are looking for where size is parked - and the wrong one when the book
- * is open beside the chart and the two are meant to be read together. The owner's words: "the
- * tick size in the DOM isn't even the same as the tick size I have on the chart, it should
- * match". On this setting one ladder row is one footprint row, so a level in the book and a
- * cluster on the chart name the same price bucket and can be compared directly. */
-export const RANGE_OPTIONS = ['Chart tick', 'Fit', ...RANGES.map((r) => `${r}%`)];
+import { showMenuAt } from './menu.js';
+import { RANGES, RANGE_OPTIONS } from './dom-ranges.js';
 
 /* AUTO is not restricted to the stepper's rungs, and it matters more than it sounds. Snapping to
    the manual list meant a book that wanted x1128 got x2000, so the column drew twice the price
@@ -180,68 +161,119 @@ export function createLadder(host, api) {
 
   const btnMinus = mkBtn('\u2212', 'Zoom in - a narrower slice of price, in finer rows', () => stepRange(-1));
   const btnPlus = mkBtn('+', 'Zoom out - a wider slice of price, in coarser rows', () => stepRange(+1));
-  const btnFit = mkBtn('Fit', 'Show the whole book the venue publishes, however far that reaches', () => {
-    api.set('domWin.range', 'Fit');
-    st.follow = true;
-    sync();
+  /* The one door to everything else. An icon rather than a word, because it is chrome and the
+     words belong to the things behind it. */
+  const btnMenu = mkBtn('⋯', 'Book settings', (e) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    openLadderMenu(r.left, r.bottom + 4);
   });
-  const btnCentre = mkBtn('Centre', 'Recentre on price and follow it again', () => {
+
+  /* Appears only when the view has been dragged off price, and then says what it does. A verb
+     that is meaningless until you are lost should not be on screen while you are not - which is
+     precisely what "Centre" was, sitting there permanently next to a book that was already
+     centred. */
+  const btnBack = mkBtn('Back to price', 'Recentre on the last traded price and follow it again', () => {
     st.follow = true;
     st.center = null;
     schedulePaint();
   });
-  /* The filter cycles rather than opening anything: four useful values, and a control you can
-     hold down beats a control you have to go and find. */
-  const FILTERS = [0, 2, 5, 10];
-  const btnFilter = mkBtn('Filter', 'Hide levels below a share of the biggest one on screen - press to cycle off / 2% / 5% / 10%',
-    () => {
-      const cur = Number(api.get('domWin.hideBelow')) || 0;
-      const i = FILTERS.indexOf(cur);
-      api.set('domWin.hideBelow', FILTERS[(i < 0 ? 0 : i + 1) % FILTERS.length]);
-      sync();
-    });
-  /* ONE CONCEPT WITH A LOOKBACK, not two features that overlap.
-   *
-   * "Where has size traded" and "where is it trading right now" are the same question asked over
-   * different spans, so they are the same control: off, the whole session, the last five minutes,
-   * the last one. Two separate toggles for them would have been two things to learn and a pair of
-   * columns fighting for the same pixels. */
-  const TRADED = ['Off', 'Session', '5m', '1m'];
-  const btnTraded = mkBtn('Traded', 'Volume that has actually traded at each price - press to cycle off / session / 5m / 1m',
-    () => {
-      const i = TRADED.indexOf(String(api.get('domWin.traded') || 'Off'));
-      api.set('domWin.traded', TRADED[(i < 0 ? 0 : i + 1) % TRADED.length]);
-      loadVap();
-      sync();
-    });
-  const btnLevels = mkBtn('Levels', "The session's own marks - high, low, point of control and VWAP - drawn across the ladder",
-    () => { api.set('domWin.levels', !api.get('domWin.levels')); loadVap(); sync(); });
-  const btnCum = mkBtn('Cum', 'Cumulative depth - the size a taker eats through to reach each level',
-    () => { api.set('domWin.cumulative', !api.get('domWin.cumulative')); sync(); });
-  const btnTape = mkBtn('Tape', 'Show the tape beside the ladder',
-    () => { api.set('domWin.showTape', !api.get('domWin.showTape')); sync(); });
+  btnBack.classList.add('ladder-back');
+  btnBack.hidden = true;
 
-  /* GROUPED INTO CLUSTERS, not strung across the strip.
-   *
-   * Six bare words spaced apart by flex is a row of links, and on a wide panel the gaps grew
-   * until the controls had no relationship to each other at all. Three groups instead, each a
-   * thing: the row size is a stepper on its own track with the value between its arrows, the two
-   * view actions sit together, and the two toggles hold the right edge. That is the arrangement
-   * every real ladder uses, and it is readable at a glance because the grouping carries the
-   * meaning rather than the labels having to. */
   const stepper = document.createElement('div');
   stepper.className = 'ladder-step';
   stepper.append(btnMinus, groupLabel, btnPlus);
 
-  const actions = document.createElement('div');
-  actions.className = 'ladder-grp';
-  actions.append(btnFit, btnCentre);
+  /* WHAT STAYS ON THE SURFACE, and it is almost nothing.
+   *
+   * Users reported this as hard to use and named the reason: "they don't understand the top thing,
+   * like the Fit and the Centre button." They were right, and so was the reading behind it - the
+   * strip carried eight equally-weighted words, which is a row of verbs to decode before you can
+   * look at a book. Bookmap's own guidance for a professional ladder is a clean layout without
+   * cluttered grids, minimal visual clutter, and configuration reached by right-clicking the thing
+   * you want to configure; every serious ladder is built that way, and this one now is too.
+   *
+   * So the bar keeps the ONE control that is touched constantly - how far the column reaches -
+   * and everything else moves to the right-click menu, where it is a labelled sentence with a
+   * tick beside it rather than an abbreviation.
+   *
+   * "Fit" as a separate button is gone outright. The stepper already reads "Fit +/-3.9%", so a
+   * button of the same name beside it was two controls with one name - which is most of why that
+   * pair was the thing people asked about.
+   *
+   * "Centre" is gone from the bar too, but not from the panel: it appears only once you have
+   * actually scrolled away from price, and then it says what it does. A verb that is meaningless
+   * until you are lost should not be on screen while you are not. */
+  bar.append(stepper, btnBack, spacer(), btnMenu);
 
-  const toggles = document.createElement('div');
-  toggles.className = 'ladder-grp';
-  toggles.append(btnTraded, btnLevels, btnFilter, btnCum, btnTape);
+  /* EVERY SETTING AS A SENTENCE WITH A TICK BESIDE IT.
+   *
+   * This is where the eight abbreviations went. A menu row can afford to say "Traded volume -
+   * this session" where a button could only say "Traded", and the tick carries the state so
+   * nothing has to be inferred from a highlight. It is also the convention the reference tools
+   * use - configuration is reached by right-clicking the thing you want to configure - which
+   * means someone arriving from one of them already knows where to look.
+   *
+   * Opened from the strip's one icon, and from a right-click anywhere on the ladder.
+   */
+  const TRADED = ['Off', 'Session', '5m', '1m'];
+  const FILTERS = [0, 2, 5, 10];
+  const UNITS = ['Venue', 'Coin', 'USD'];
 
-  bar.append(stepper, actions, spacer(), toggles);
+  function openLadderMenu(x, y) {
+    const tmode = String(api.get('domWin.traded') || 'Off');
+    const hide = Number(api.get('domWin.hideBelow')) || 0;
+    const unit = String(api.get('domWin.sizeUnit') || 'Venue');
+    const entries = [
+      { head: 'Traded volume at price' },
+      ...TRADED.map((m) => ({
+        label: m === 'Off' ? "Don't show" : m === 'Session' ? 'This session' : `Last ${m}`,
+        action: 'traded:' + m,
+        checked: tmode === m,
+        disabled: m === 'Session' && api.venue() !== 'bybit'
+          ? 'This venue publishes no buy/sell split to read'
+          : false,
+      })),
+      { sep: true },
+      { head: 'Show' },
+      { label: "Session high, low, POC and VWAP", action: 'levels', checked: !!api.get('domWin.levels') },
+      { label: 'Depth to each level (cumulative)', action: 'cum', checked: !!api.get('domWin.cumulative') },
+      { label: 'Mark size that has been resting', action: 'held', checked: api.get('domWin.held') !== false },
+      { label: 'Highlight levels as they change', action: 'flash', checked: api.get('domWin.flash') !== false },
+      { label: 'Time and sales beside the ladder', action: 'tape', checked: !!api.get('domWin.showTape') },
+      { sep: true },
+      { head: 'Hide small levels' },
+      ...FILTERS.map((f) => ({
+        label: f === 0 ? 'Show everything' : `Under ${f}% of the biggest`,
+        action: 'hide:' + f,
+        checked: hide === f,
+      })),
+      { sep: true },
+      { head: 'Sizes counted in' },
+      ...UNITS.map((u) => ({
+        label: u === 'Venue' ? `As the venue quotes them (${unitLabel()})`
+          : u === 'Coin' ? baseName() : (api.quote ? api.quote() : 'USD'),
+        action: 'unit:' + u,
+        checked: unit === u,
+      })),
+      { sep: true },
+      { label: 'All book settings…', action: 'settings', tone: 'act' },
+    ];
+    showMenuAt({ x, y }, entries, (action) => {
+      if (!action) return;
+      const [k, v] = action.split(':');
+      if (k === 'traded') { api.set('domWin.traded', v); loadVap(); }
+      else if (k === 'hide') api.set('domWin.hideBelow', Number(v));
+      else if (k === 'unit') api.set('domWin.sizeUnit', v);
+      else if (k === 'levels') { api.set('domWin.levels', !api.get('domWin.levels')); loadVap(); }
+      else if (k === 'cum') api.set('domWin.cumulative', !api.get('domWin.cumulative'));
+      else if (k === 'held') api.set('domWin.held', api.get('domWin.held') === false);
+      else if (k === 'flash') api.set('domWin.flash', api.get('domWin.flash') === false);
+      else if (k === 'tape') api.set('domWin.showTape', !api.get('domWin.showTape'));
+      else if (k === 'settings' && api.openSettings) { api.openSettings('domWin'); return; }
+      sync();
+    });
+  }
 
   /* ------------------------------------------------------------ book maths */
 
@@ -1142,7 +1174,7 @@ export function createLadder(host, api) {
         `covers ${'\u00b1'}${covered.toFixed(covered < 1 ? 2 : 1)}%`,
         `${full(s, dp)} ${api.quote ? api.quote() : ''}`.trim() + ' per row',
       ];
-      if (!st.follow) bits.push('held - press Centre');
+      if (!st.follow) bits.push('held - press Back to price');
       else bits.push('scroll to move, ctrl+scroll to stretch');
       /* THE HINT IS THE PART THAT GIVES WAY. On a narrow column the whole line did not fit and
          ran off the edge mid-word, which turns a line meant to teach the controls into evidence
@@ -1179,17 +1211,8 @@ export function createLadder(host, api) {
     groupLabel.textContent = isChartTick() ? `Chart ${full(s, dp)}`
       : isFit() ? `Fit ${'\u00b1'}${covered.toFixed(covered < 1 ? 2 : 1)}%`
         : `${'\u00b1'}${rangePct()}%`;
-    btnCum.classList.toggle('on', !!api.get('domWin.cumulative'));
-    btnTape.classList.toggle('on', !!api.get('domWin.showTape'));
-    btnFit.classList.toggle('on', isFit());
-    btnCentre.classList.toggle('on', !st.follow);
-    const tmode = tradedMode();
-    btnTraded.classList.toggle('on', tmode !== 'Off');
-    btnTraded.textContent = tmode === 'Off' ? 'Traded' : `Traded ${tmode}`;
-    btnLevels.classList.toggle('on', !!api.get('domWin.levels'));
-    btnFilter.classList.toggle('on', (Number(api.get('domWin.hideBelow')) || 0) > 0);
-    btnFilter.textContent = (Number(api.get('domWin.hideBelow')) || 0) > 0
-      ? `Filter ${api.get('domWin.hideBelow')}%` : 'Filter';
+    /* The only state the bar still carries: the reach, and the way back if you have left it. */
+    btnBack.hidden = st.follow;
   }
 
   function drawTape(x0, tapeW, H) {
@@ -1345,6 +1368,14 @@ export function createLadder(host, api) {
   cv.addEventListener('pointercancel', endDrag);
 
   /* Double-click anywhere in the ladder is the universal "put it back": recentre and follow. */
+  /* Right-click anywhere on the ladder opens the same menu - the convention every professional
+     ladder uses, and the reason someone arriving from one of them can configure this without
+     being taught where anything is. */
+  cv.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    openLadderMenu(e.clientX, e.clientY);
+  });
+
   cv.addEventListener('dblclick', () => {
     st.follow = true;
     st.center = null;

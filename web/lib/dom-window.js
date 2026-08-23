@@ -52,6 +52,7 @@ export function openDomTape(api) {
     time: (ts) => st.api.time(ts),
     quote: () => (st.api.quote ? st.api.quote() : ''),
     market: () => (st.api.market ? st.api.market() : ''),
+    openSettings: (g) => st.api.openSettings && st.api.openSettings(g),
   });
 }
 

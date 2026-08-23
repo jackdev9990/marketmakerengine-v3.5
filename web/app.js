@@ -1560,6 +1560,8 @@ function syncDomWindow() {
     quote: () => quoteUnit(),
     /* Which size convention this contract uses - inverse quotes in USD, linear in the coin. */
     market: () => S.market,
+    /* The menu's last row is a door to the full settings page for this group. */
+    openSettings: (g) => openAnySettings(g),
     closed: () => {
       setV(S.settings, 'domWin.show', false);
       saveSettings(S.settings);
@@ -5845,6 +5847,16 @@ cv.addEventListener('pointermove', (e) => {
 
   /* Tool drags and the rubber-band preview take priority over hover chrome. */
   if (S.toolGeom && Tools.pointerMove(x, liftY(y, e), S.toolGeom)) {
+    /* THE CROSSHAIR KEEPS FOLLOWING THE HAND while a drawing is carried.
+     *
+     * It used to freeze at the bar the grab started on. The drawing under the pointer is still
+     * the hovered one throughout a drag, so the `cursor = 'move'` early return below fired every
+     * frame and hoverAt() never ran - and the crosshair's time chip, the price tag and the legend
+     * row all read from that hover. So the one readout that says WHERE you are about to drop the
+     * thing stopped saying it at precisely the moment it was the only thing you wanted to know.
+     * The owner, of an anchored VWAP being dragged across the chart: "my crosshair and the
+     * coordinates at the bottom should follow when I hold and drag it." */
+    hoverAt(x, y);
     schedule();
     if (Tools.active() !== 'cursor') { cv.style.cursor = 'crosshair'; return; }
   }
@@ -6902,6 +6914,8 @@ function openNewTabPage() {
       quote: () => quoteUnit(),
       /* Which size convention this contract uses - inverse quotes in USD, linear in the coin. */
       market: () => S.market,
+      /* The menu's last row is a door to the full settings page for this group. */
+      openSettings: (g) => openAnySettings(g),
     }),
 
     /* Pick an instrument FOR A VIEW rather than for a chart. The chart's own landing clears the
