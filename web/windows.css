@@ -379,6 +379,14 @@
   font-weight: 400;
 }
 .set-page .fld:hover .fld-gloss { color: var(--ink-dim); }
+/* On a phone the label column is about 130px, so an inline gloss wraps mid-phrase and reads as a
+   broken label - "dHigh highest / trade". Given its own line it reads as what it is. */
+@media (max-width: 560px) {
+  .set-page .fld-gloss {
+    display: block;
+    margin: 2px 0 0;
+  }
+}
 .set-page .fld-disabled .fld-label { color: var(--ink-faint); }
 .set-page .fld-disabled .fld-gloss { color: #5b6472; }
 .set-page .fld-disabled .fld-help { color: #5b6472; }

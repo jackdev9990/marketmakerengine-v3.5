@@ -71,7 +71,8 @@ export const CATALOGUE = [
   { group: 'Levels', name: 'Anchored VWAP', path: 'vwap.show', dialog: 'avwap',
     blurb: 'Volume-weighted average price from an anchor, with deviation bands.' },
   { group: 'Levels', name: 'Auto-markers', path: 'markers.show', dialog: 'markers',
-    blurb: 'Day, week and month open, high, low, POC and value area.' },
+    blurb: 'The horizontal lines you would draw every morning - yesterday’s high and low, '
+      + 'today’s open, the week and month behind them - kept up to date for you.' },
   { group: 'Levels', name: 'Value area', path: 'va.showVa', dialog: 'va',
     blurb: 'The rows around the POC covering most of the bar.' },
   { group: 'Levels', name: 'Naked POC', path: 'va.showNakedPoc', dialog: 'va',
