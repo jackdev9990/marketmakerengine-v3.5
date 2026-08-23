@@ -590,6 +590,15 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
    *
    * Neutral ink, not the buy/sell pair: the candles behind them already carry the colour, and two
    * colour languages in one pane is what made the numbers read as a separate broken layer. */
+  /* AND ONLY WHEN THE BARS ARE WIDE, which is the owner's own rule: "they should only be when
+   * it's, like, very zoomed in".
+   *
+   * Packing by measured width alone is not that rule. An abbreviated figure is six glyphs, so it
+   * keeps fitting between 40-pixel bars, and the pane fills with a continuous row of numbers that
+   * differ in their fourth digit - readable one at a time and wallpaper as a set. A label earns
+   * its place when it fits INSIDE THE BAR IT DESCRIBES, which is a zoom where the candle under it
+   * is worth reading too; the packing rule below then only has to stop the survivors touching. */
+  const labelFits = (txt) => textW(ctx, txt) <= barW - 6;
   if (cfg.textType && cfg.textType !== 'None') {
     ctx.font = `${PANE_FONT - 1}px ${PALETTE.mono}`;
     ctx.textAlign = 'center';
@@ -606,6 +615,7 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
       if (cfg.textType === 'OI Close') txt = num(o.close);
       else if (cfg.textType === 'OI Delta') txt = (d >= 0 ? '+' : '') + num(d);
       else txt = (d >= 0 ? '+' : '') + (prev.close ? ((d / prev.close) * 100).toFixed(2) : '0') + '%';
+      if (!labelFits(txt)) continue;
       const x = barX(i);
       const half = ctx.measureText(txt).width / 2;
       /* A label that runs off either end of the plot is drawn as a fragment - the left edge showed
