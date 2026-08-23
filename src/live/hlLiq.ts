@@ -50,6 +50,10 @@ import { liqmapAtRisk, imminentLiquidations } from '../liqmap/worker.js';
    and costs nothing from the /info weight budget this box is already spending on the map sweep.
    See hlFillsWs.ts for what was measured before it was built. */
 import { startHlFillsWs, hlAskFills, hlWatchFills, hlFillsWsReady, hlFillsWsStatus } from './hlFillsWs.js';
+/* THE OTHER HALF OF THIS FEED. A quarter of the public tape carries a zero hash, which is a TWAP
+   slice - see hlTwap.ts. The tape loop below hands those over; what comes back is an announced
+   order, which travels the same pipe as everything else here. */
+import { startHlTwap, noteTwapSlice, hlTwapStatus, type TwapStart } from './hlTwap.js';
 
 
 
@@ -239,9 +243,11 @@ export interface HlLiquidation {
      within a per cent of being closed out. The reference channel publishes it in the same stream
      and it is the more useful of the two, because a liquidation is news while a position about to
      be liquidated is a thing you can still act on. */
-  kind?: 'liq' | 'close' | 'imminent';
+  kind?: 'liq' | 'close' | 'imminent' | 'twap';
   /** imminent only: how far the mark still has to travel, as a fraction. */
   away?: number;
+  /** twap only: how many minutes the order runs for. 150 is the reference's "2.5h". */
+  minutes?: number;
   /** realised PnL, on a close */
   pnl?: number;
   /** decimals the venue quoted this instrument in; the averaged price is rounded back to it */
@@ -423,7 +429,7 @@ export function hlLiqHistory(coin: string, date: string): HlLiquidation[] {
   }
 }
 
-export const hlLiqStatus = () => ({ ...status, recent: recent.length, fillsWs: hlFillsWsStatus() });
+export const hlLiqStatus = () => ({ ...status, recent: recent.length, fillsWs: hlFillsWsStatus(), twap: hlTwapStatus() });
 
 function flush(): void {
   if (!pending.length) return;
@@ -822,18 +828,40 @@ let startedAt = 0;
 async function topCoins(limit: number, tries = 4): Promise<string[]> {
   for (let i = 0; i < tries; i++) {
     const got = await topCoinsOnce(limit);
-    if (got) return got;
+    if (got) return got.concat(await dexCoins());
     await new Promise((r) => setTimeout(r, 3000 * (i + 1)));
   }
   return [];
 }
 
-async function topCoinsOnce(limit: number): Promise<string[] | null> {
+/* THE BUILDER DEXES BELONG ON THE TAPE TOO.
+ *
+ * `xyz` is the stocks and commodities book, and it is not a curiosity: the reference channel
+ * publishes its liquidations and its TWAPs beside everything else, and this feed has recorded
+ * xyz liquidations for weeks - found the roundabout way, through a victim who also traded a coin
+ * we were watching. Watching the book directly is what makes them arrive on their own.
+ *
+ * A dozen rather than forty. The whole dex turns over less than the fifth-largest perp, so the
+ * tail of it is quiet enough that subscribing to it would spend candidate lookups on nothing. */
+const DEX_COINS = Number(process.env.HL_LIQ_DEX_COINS ?? 12);
+const DEXES = String(process.env.HL_LIQ_DEXES ?? 'xyz').split(',').map((s) => s.trim()).filter(Boolean);
+
+async function dexCoins(): Promise<string[]> {
+  if (!DEX_COINS || !DEXES.length) return [];
+  const out: string[] = [];
+  for (const dex of DEXES) {
+    const got = await topCoinsOnce(DEX_COINS, dex);
+    if (got) out.push(...got);
+  }
+  return out;
+}
+
+async function topCoinsOnce(limit: number, dex = ''): Promise<string[] | null> {
   try {
     const res = await fetch(INFO_URL, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ type: 'metaAndAssetCtxs' }),
+      body: JSON.stringify(dex ? { type: 'metaAndAssetCtxs', dex } : { type: 'metaAndAssetCtxs' }),
       signal: AbortSignal.timeout(20_000),
     });
     if (!res.ok) return null;
@@ -860,16 +888,34 @@ const subscribed = new Set<string>();
 
 function connect(coins: string[]): void {
   for (const c of coins) subscribed.add(c);
-  ws = new WebSocket(WS_URL);
-  ws.addEventListener('open', () => {
+  /* THE SOCKET THIS HANDLER BELONGS TO, not whatever `ws` points at by the time it fires.
+   *
+   * This crashed the server, repeatedly and silently: a reconnect reassigns the module-level `ws`
+   * while the previous socket is still opening, so the old socket's open handler ran and sent its
+   * subscriptions down the NEW one - which had not finished connecting. undici throws
+   * "Sent before connected" from inside an event listener, and a throw there is not caught by
+   * anything: it reaches process.nextTick and takes the whole process down, live tape, recorder
+   * and all. It is why the dev server was found dead twice today.
+   *
+   * So the handler talks to its own socket, does nothing if that socket has been superseded, and
+   * a send failure is a dead socket rather than a fatal error. */
+  const sock = new WebSocket(WS_URL);
+  ws = sock;
+  sock.addEventListener('open', () => {
+    if (ws !== sock) { try { sock.close(); } catch { /* already gone */ } return; }
     retry = 0;
     status.connected = true;
     for (const c of subscribed) {
-      ws?.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'trades', coin: c } }));
+      try {
+        sock.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'trades', coin: c } }));
+      } catch {
+        /* the reconnect path resubscribes everything */
+      }
     }
     status.coins = subscribed.size;
   });
-  ws.addEventListener('message', (ev: MessageEvent) => {
+  sock.addEventListener('message', (ev: MessageEvent) => {
+    if (ws !== sock) return;
     let msg: any;
     try { msg = JSON.parse(String(ev.data)); } catch { return; }
     if (msg?.channel !== 'trades' || !Array.isArray(msg.data)) return;
@@ -914,6 +960,11 @@ function connect(coins: string[]): void {
       const aggressor = typeof t.side === 'string' && (t.users ?? []).length === 2
         ? String(t.users[t.side === 'B' ? 0 : 1] ?? '').toLowerCase()
         : null;
+      /* A ZERO HASH IS A TWAP SLICE, and the wallet working it is the one that crossed. Nothing
+         else in this loop can see a TWAP: a slice is not placed by a signed action, so it names no
+         transaction, and its fills are absent from `userFills` entirely - which is also why these
+         trades used to look like a detector bug. See hlTwap.ts. */
+      if (aggressor && /^0x0+$/.test(hash)) noteTwapSlice(aggressor, String(t.coin ?? ''));
       /* Is anyone in this order standing at their liquidation price? Asked once per fill rather
          than per participant, because it also lowers the threshold the ORDER has to clear. */
       let risky = false;
@@ -965,15 +1016,19 @@ function connect(coins: string[]): void {
       }
     }
   });
+  /* Only the CURRENT socket may schedule a reconnect. A superseded one closing - which is the
+     normal end of every reconnect - would otherwise null the live socket and queue a second
+     connect, and two connects each spawn their own, which is a socket storm from one bounce. */
   const bounce = () => {
+    if (ws !== sock) return;
     status.connected = false;
-    try { ws?.close(); } catch { /* already gone */ }
+    try { sock.close(); } catch { /* already gone */ }
     ws = null;
     const wait = Math.min(30_000, 1000 * 2 ** Math.min(retry++, 5));
     setTimeout(() => connect(coins), wait).unref?.();
   };
-  ws.addEventListener('close', bounce);
-  ws.addEventListener('error', bounce);
+  sock.addEventListener('close', bounce);
+  sock.addEventListener('error', bounce);
 }
 
 /* SAYING IT ONCE. The sweep re-reads the same position every twelve minutes and the mark moves
@@ -1046,6 +1101,16 @@ export async function startHlLiq(coinLimit = Number(process.env.HL_LIQ_COINS ?? 
   setInterval(announceImminent, 30_000).unref?.();
   /* THE SOCKET CHANNEL, which is what this feed's coverage now rests on. */
   startHlFillsWs();
+  /* TWAP STARTS, straight to the ring: an announced order is one event with an id of its own, so
+     it needs none of collect()'s burst machinery - that exists to glue the many fills of one
+     forced close back together. */
+  startHlTwap((e: TwapStart) => push({
+    ...e,
+    /* The price a TWAP row carries is the mark it was PRICED at, not a print - the order has not
+       traded through it yet. It is what makes the notional mean anything, so it is carried rather
+       than left for the reader to divide. */
+    price: e.size > 0 ? e.usd / e.size : 0,
+  }));
   /* AND THE ONE THING BETTER THAN ASKING: NOT HAVING TO.
    *
    * A wallet the map has measured standing at its own liquidation price is the single most likely
