@@ -23,3 +23,5 @@ _soak/
 
 # The backfill's resume point: a run cursor, not a fixture.
 tools/fixtures/.hyperdash-backfill-cursor
+# Exocharts settings snapshots: the store carries the owner personal risk settings.
+*.mv.db

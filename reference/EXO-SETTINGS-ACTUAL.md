@@ -5,10 +5,22 @@ while Exocharts was closed. The original was never opened or modified.
 
 ## How to read it again
 
-`java.exe` is stripped from the jpackage runtime at `C:\Exocharts\system\bin`, so H2's own tools
-cannot be run. Not needed: **MVStore keeps these blobs as uncompressed JSON**, so a balanced-brace
-scan over the raw file recovers them without H2. Scripts are in the session scratchpad
-(`extract.mjs` -> `parsed.json`, then `values.mjs` / `parity.mjs` / `stacked.mjs`).
+CORRECTED 2026-08-23: the earlier note here claimed `java.exe` was stripped from the jpackage
+runtime and that H2 own tools could not be run. That was wrong.
+`C:\Exocharts\system\bin\Exocharts.exe` IS the JDK 25 launcher - it answers `-version` and runs
+`org.h2.tools.Shell` / `org.h2.tools.Script` against `lib\h2-1.4.200.jar`. Use it: the SQL route
+yields TABLE NAMES, so each settings blob can be attributed to the entity that owns it, which the
+blob scan alone cannot do.
+
+The connection is `jdbc:h2:file:<db>`, user `SA`, no password, no cipher (read from
+`C:\Exocharts\log\Exocharts_runtime.log`). Always open a COPY with `ACCESS_MODE_DATA=r`.
+
+The blob scan still works and is kept as a cross-check: MVStore keeps these blobs as uncompressed
+JSON, so a balanced-brace scan recovers them without H2. If the two routes disagree on a value,
+that is a bug to investigate, not a number to average.
+
+The database is exclusively locked while Exocharts runs, so the snapshot must be taken with the
+app closed. `tools/exo-snapshot.ps1` waits for exit, copies, and relaunches via Safe Launch.
 
 Result: **64 JSON blobs, 1,957 distinct setting keys, 23 chart-tab settings objects.**
 
