@@ -912,6 +912,35 @@ kbd {
  * instead is what every venue's own screen gives it: the asset in full ink, the settlement half
  * a step back, and one hair of tracking so the capitals do not touch. Medium rather than
  * semibold, because the row is already the loudest thing in the list and 600 was shouting. */
+/* THE MARK, before the name. Same rule as the watchlist's: the art is its own shape, so the box
+   is drawn only for the initials an asset with no art falls back to - a coin's disc set inside a
+   bordered square is the double container that reads as a template rather than as a list. */
+.ip-mark {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.ip-initials {
+  width: 100%;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  color: var(--ink-faint);
+  font: var(--w-medium) var(--t-2xs) var(--ui);
+  letter-spacing: var(--tr-ticker);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.ip-mark.art .ip-initials { display: none; }
+.ip-logo { width: 16px; height: 16px; border-radius: 50%; object-fit: contain; display: block; }
+.ip-liveonly .ip-mark { opacity: .8; }
+
 .ip-sym {
   flex: 1 1 auto;
   min-width: 0;
@@ -1175,9 +1204,15 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
 }
 /* The pointer's row and the keyboard's row sit on the same quiet plate the category rail uses.
    Ink lift alone was the grammar here, and on a 34-row list it is not enough: the eye tracks the
-   plate, and every reference dialog this window is modelled on highlights the whole row. */
-.im-row:hover, .im-row.kb { background: var(--sel); }
-.im-row:hover .im-name, .im-row.kb .im-name { color: var(--ink); }
+   plate, and every reference dialog this window is modelled on highlights the whole row.
+   Pointer devices only: a touch screen's "hover" is the last tap, and a plate that stays under
+   the finger after a toggle reads as a selection nobody made. */
+@media (hover: hover) {
+  .im-row:hover { background: var(--sel); }
+  .im-row:hover .im-name { color: var(--ink); }
+}
+.im-row.kb { background: var(--sel); }
+.im-row.kb .im-name { color: var(--ink); }
 /* The keyboard's row shows everything hover would - the star, the gear - or arrow-walking the
    list would land on controls the mouse can see and the keyboard cannot. */
 .im-row.kb .im-star, .im-row.kb .im-gear { opacity: 1; }
