@@ -29,6 +29,7 @@ import { learnAvatar, warmMarks, mark } from './marks.js';
 import { warmLogos } from './logos.js';
 import { fetchKalshi, fetchPolymarket } from './odds.js';
 import { fetchBinanceListings, fetchUpbitListings } from './exchange.js';
+import { fetchBsky } from './bsky.js';
 import type { NewsItem, Source, SourceHealth } from './types.js';
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
@@ -152,7 +153,7 @@ function toItem(src: Source, raw: RawItem, now: number): NewsItem {
     url: raw.url,
     cats,
     assets,
-    ...(src.kind === 'x' || src.kind === 'tg' || src.kind === 'odds' ? { author: src.name } : {}),
+    ...(['x', 'tg', 'odds', 'bsky'].includes(src.kind) ? { author: src.name } : {}),
   };
 }
 
@@ -182,7 +183,13 @@ async function poll(st: State): Promise<void> {
   const now = Date.now();
   try {
     let raws: RawItem[] | null;
-    if (st.src.kind === 'exchange') {
+    if (st.src.kind === 'bsky') {
+      /* The public read API - no key, no account - see bsky.ts. Two of the accounts X would only
+         sell us publish here as well. */
+      const got = await fetchBsky(st.src.url);
+      if (got.avatar) void learnAvatar(st.src.id, got.avatar);
+      raws = got.posts;
+    } else if (st.src.kind === 'exchange') {
       /* The exchanges' own announcement boards - see exchange.ts. This is the part of a licensed
          aggregator's coverage that is better first-hand: the listing arrives when the exchange
          publishes it, not when a vendor relays it. */

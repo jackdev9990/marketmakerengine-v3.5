@@ -74,6 +74,9 @@ export const SOURCES: Source[] = [
   { id: 'cramer', name: 'Jim Cramer', kind: 'rss', url: 'https://www.cnbc.com/id/15838459/device/rss/rss.html',
     home: 'https://www.cnbc.com/mad-money', cats: ['stocks'], every: 300,
     note: 'CNBC Mad Money. His own account is on X, which rate limits this address, and the show carries the same calls.' },
+  { id: 'theinformation', name: 'The Information', kind: 'bsky', url: 'theinformation.com',
+    home: 'https://bsky.app/profile/theinformation.com', cats: ['stocks'], every: 120,
+    note: 'Their site is paywalled and publishes no feed; this is their own Bluesky account, which posts within the hour.' },
   { id: 'wsj', name: 'Wall Street Journal', kind: 'rss', url: 'https://feeds.content.dowjones.io/public/rss/RSSWorldNews',
     home: 'https://www.wsj.com', cats: ['macro'], every: 120,
     note: 'Their markets feed answers with items days old; this is the world desk, which is current.', marketsOnly: true },
@@ -186,9 +189,9 @@ export const SOURCES: Source[] = [
   { id: 'firstsquawk', name: 'First Squawk', kind: 'x', url: 'FirstSquawk',
     home: 'https://x.com/FirstSquawk', cats: ['macro'], every: 600, off: true,
     note: 'X only, and X rate limits this endpoint per address. FinancialJuice and Walter Bloomberg carry the same macro squawk on Telegram and are on by default.' },
-  { id: 'unusualwhales', beat: true, name: 'Unusual Whales', kind: 'x', url: 'unusual_whales',
-    home: 'https://x.com/unusual_whales', cats: ['stocks'], every: 600, off: true,
-    note: 'X answers for this handle with a snapshot that was seven weeks old when measured, and their site publishes no feed. Polymarket, which they mostly quote, is read directly instead.' },
+  { id: 'unusualwhales', beat: true, name: 'Unusual Whales', kind: 'bsky', url: 'unusualwhales.bsky.social',
+    home: 'https://bsky.app/profile/unusualwhales.bsky.social', cats: ['stocks'], every: 120,
+    note: 'Read from Bluesky, where they publish without a key. Their X account posts more often; this runs a few hours behind it.' },
 ];
 
 export const BY_ID = new Map(SOURCES.map((s) => [s.id, s]));
