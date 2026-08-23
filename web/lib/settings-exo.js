@@ -448,7 +448,9 @@ function periodGroup(title, prefix, lineColor, on, enabled) {
   const fields = {
     enable: bool(`Enable ${title.toLowerCase()}`, enabled !== false),
     color: color('Period colour', lineColor),
-    /* OFF, and off does NOT mean the staircase any more - see mrk.lineStart.
+    /* ON: the tag is at the RIGHT end now - see mrk.labelSide - so the line runs the width of the
+     * chart and ends at the tag, which is the shape every terminal draws a level with. Off does
+     * NOT mean the staircase any more - see mrk.lineStart.
      *
      * Three looks, and only one of them is right. Where each period began is correct and is not
      * uniform: today starts at today s open and last month starts off the left of the window, so
@@ -460,7 +462,7 @@ function periodGroup(title, prefix, lineColor, on, enabled) {
      *
      * So this switch now means "this period, and only this one, spans the whole chart"; where
      * every line STARTS when it is off is one chart-wide answer. */
-    extendLeft: bool('Extend this period across the whole chart', false),
+    extendLeft: bool('Extend this period across the whole chart', true),
   };
   for (const lv of MARKER_LEVELS) {
     fields[lv.key] = bool(`${prefix}${lv.tag}`, on.includes(lv.key), MARKER_LEVEL_HELP[lv.key]);
@@ -527,10 +529,20 @@ function markerGroups() {
         /* THE LEFT END, astride the line. The right-hand edge is where the price axis and its
            tags already are, so a name tag there is a third thing competing for the same inch -
            and the left end of a level line is empty on every chart. */
-        labelSide: pick('Name tags sit at the', 'Left end', MARKER_LABEL_SIDES,
+        /* THE RIGHT END, which is where they were before a migration moved them and where the
+           owner put them back: "right, against the price scale... like it was before".
+
+           The argument for the left end was that the price axis and its tags already live on the
+           right and a name tag there is a third thing competing for the same inch. What that
+           misses is that a tag at the LEFT end has nothing to hold it: it sits over whatever
+           candles happen to be under it, and it moves across them as the chart is panned. Against
+           the scale it lands in the same column as the number it belongs to - dVAH beside 77,595 -
+           which is one object read in one glance, and the newest bars are the ones a level is
+           being read against anyway. */
+        labelSide: pick('Name tags sit at the', 'Right end', MARKER_LABEL_SIDES,
           'Which end of the level line the tag is attached to. The line stops where its tag '
-          + 'starts either way, so the two never overprint. The left end keeps the tags away from '
-          + 'the price axis and the tags already on it.'),
+          + 'starts either way, so the two never overprint. The right end puts the name in the '
+          + 'same column as the price on the scale; the left end keeps it away from them.'),
         labelAlign: pick('Name tags sit', 'On the line', MARKER_LABEL_ALIGNS,
           'Above and below clear the line so it runs unbroken past the text; on the line puts the '
           + 'tag astride it, which is tighter and reads better when levels are far apart.'),

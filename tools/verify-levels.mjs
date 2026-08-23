@@ -309,11 +309,12 @@ check('while the periods that are whole are not flagged',
     `${posFields.length} position fields on mrkDay`);
   check('they ship following the chart-wide default',
     posFields.every((k) => t.mrkDay.fields[k].value === 'Default'));
-  /* The shipped look is the reference terminal's, read off its own settings panel: name tags at
-     the LEFT end astride the line, rounded, 13px. The right-hand edge is where the price axis and
-     its tags already live, so a name tag there is a third thing competing for the same inch. */
-  check('name tags ship at the left end, astride the line',
-    t.mrk.fields.labelSide.value === 'Left end' && t.mrk.fields.labelAlign.value === 'On the line',
+  /* THE RIGHT END, astride the line, rounded, 13px - the owner s own answer, twice: the tags were
+     there before a migration moved them, and "right, against the price scale" put them back. A tag
+     at the left end has nothing to hold it - it sits over whatever candles happen to be under it
+     and moves across them as the chart is panned. */
+  check('name tags ship at the right end, astride the line',
+    t.mrk.fields.labelSide.value === 'Right end' && t.mrk.fields.labelAlign.value === 'On the line',
     `${t.mrk.fields.labelSide.value} / ${t.mrk.fields.labelAlign.value}`);
   check('and a price tag, when shown, does not land on top of the name',
     t.mrk.fields.priceSide.value !== t.mrk.fields.labelSide.value

@@ -1043,6 +1043,26 @@ try {
   }
 } catch { /* private mode: the default simply stays */ }
 
+/* One-shot migration: the name tags go back to the price scale.
+ *
+ * "Right, against the price scale... like it was before" - and before is right: an earlier
+ * migration moved them to the left end, which is how they came to sit over the candles and to
+ * crawl across them as the chart was panned. A tag at the scale is in the same column as the
+ * number it belongs to, and the line runs the width of the chart and ends at it.
+ *
+ * Total, not conditional: the left-end tag and the part-way column are both being replaced.
+ * Everything is still a control - the Markers page has both ends and three line starts. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.mrkRightTags')) {
+    setV(S.settings, 'mrk.labelSide', 'Right end');
+    for (const g of ['mrkDay', 'mrkPrevDay', 'mrkWeek', 'mrkPrevWeek', 'mrkMonth', 'mrkPrevMonth']) {
+      setV(S.settings, `${g}.extendLeft`, true);
+    }
+    localStorage.setItem('orderflow.migrated.mrkRightTags', '1');
+    saveSettings(S.settings);
+  }
+} catch { /* private mode: the default simply stays */ }
+
 /* One-shot migration: every level line starts at the same point, part way across.
  *
  * Its own key rather than a change to mrkStarter, which has already run on any install that saw
@@ -4978,7 +4998,7 @@ const chromeApi = {
     const applies = !S.freshTab && !!S.symbol;
     return names.map((n) => ({
       name: n,
-      up: n === S.venue ? (!applies || S.live || S.venue !== 'bybit') : true,
+      up: n === S.venue ? (!applies || S.live || !LIVE_VENUES.has(S.venue)) : true,
     }));
   },
 };
@@ -5293,6 +5313,11 @@ window.__connDiag = () => ({
 /* How long a dropped stream is allowed to be a reconnect rather than an outage. Long enough to
    cover a service restart and its three-second EventSource retry, short enough that a genuinely
    dead feed is named while it still matters. */
+/* The venues with a live socket upstream. Kept as a set rather than a chain of !== tests so
+   adding a feed is one line here and one line in the server, and so the tape column and the LIVE
+   badge cannot end up disagreeing about which venues are live. */
+const LIVE_VENUES = new Set(['bybit', 'binance-um']);
+
 const LIVE_GRACE_MS = 9000;
 let liveDownTimer = 0;
 
@@ -5309,7 +5334,7 @@ function stopLive() {
 function startLive() {
   stopLive();
   if (!cfg('data.live')) return;
-  if (S.venue !== 'bybit') return;          // only the bybit tape is wired upstream
+  if (!LIVE_VENUES.has(S.venue)) return;    // nothing upstream is recording this venue
   if (S.date !== todayUtc()) return;        // a historical day has nothing to stream
 
   const q = new URLSearchParams({
@@ -5570,7 +5595,7 @@ function startTape() {
   stopTape();
   const wantPanel = cfg('tape.show');
   const wantFlow = cfg('btLive.show');
-  if ((!wantPanel && !wantFlow) || S.venue !== 'bybit') return;
+  if ((!wantPanel && !wantFlow) || !LIVE_VENUES.has(S.venue)) return;
   const el = $('tape');
   const wasHidden = el.hidden;
   el.hidden = !wantPanel;
@@ -7206,6 +7231,8 @@ function openNewTabPage() {
          book remembers it is a book. The INSTRUMENT is already on the tab - the picker below
          writes it without clearing `fresh` - so a reload has everything it needs. */
       else if (name === 'Order book') t.view = 'book';
+      /* The profile board remembers it is the profile board, the same way the ladder does. */
+      else if (name === 'TPO Flow') t.view = 'tpoflow';
       else if (name === 'Watchlist') t.view = 'watchlist';
       /* The wire, and the wire narrowed to one category. A tab that says Crypto News reopens on
          crypto news rather than on the whole feed, the same way a Liq Map tab reopens on the map:
