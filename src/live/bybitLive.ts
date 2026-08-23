@@ -9,7 +9,7 @@
  * more bytes than any encoding change and it caps the client's repaint rate for free.
  */
 import { persistClosed } from './persist.js';
-import { journalTrade, journalFloorMs } from './tapeJournal.js';
+import { journalTrade, journalCounts, heldAlready } from './tapeJournal.js';
 import { FootprintAccumulator } from '../aggregate/accumulator.js';
 import { politeFetch } from '../util/http.js';
 import type { FootprintBar, Trade } from '../types.js';
@@ -55,12 +55,17 @@ const roomKey = (s: LiveSpec) => `${s.symbol}|${s.tickSize}|${s.tfMs}`;
 const isLinear = (symbol: string) => symbol.endsWith('USDT');
 
 /** Trades arrive here already normalized; fan them into every room watching that symbol. */
-function onTrade(t: Trade, execId?: string, journalFloor = 0): void {
+function onTrade(t: Trade, execId?: string, already?: Map<string, number>): void {
   /* The journal sees everything, room or no room - it is the recorder, and it dedupes on the
-     exec id because the REST seed overlaps the socket by design. The floor is the seed path's
-     second guard: the id set dies with the process, so across a restart only the FILE knows
-     what was already recorded - anything at or before its last timestamp stays out. */
-  if (t.ts > journalFloor) journalTrade(t, execId);
+     exec id because the REST seed overlaps the socket by design.
+
+     `already` is the seed path's second guard, and the only one that survives a restart: the id
+     set dies with the process, so across one nothing in memory knows what the previous process
+     wrote. It is a multiset of the lines the FILE already holds, so a print is skipped only when
+     the file holds that many copies of it - which keeps the venue's own repeated fills and still
+     writes anything genuinely absent. See journalCounts(). */
+  if (heldAlready(already, t)) return;
+  journalTrade(t, execId);
   const tape = tapes.get(t.symbol);
   if (tape) {
     tape.trades.push(t);
@@ -239,18 +244,24 @@ async function seedSymbol(symbol: string): Promise<void> {
     const body: any = await res.json();
     const list = body?.result?.list;
     if (!Array.isArray(list)) return;
-    /* One floor per day the seed touches (midnight boots span two files). Computed here, once -
-       not per trade - because it opens the journal file. */
-    const floors = new Map<string, number>();
-    const floorFor = (ts: number): number => {
+    /* One multiset per day the seed touches (midnight boots span two files). Built here, once -
+       not per trade - because it reads the journal file. */
+    const held = new Map<string, Map<string, number>>();
+    const heldFor = (ts: number): Map<string, number> => {
       const day = new Date(ts).toISOString().slice(0, 10);
-      let f = floors.get(day);
-      if (f === undefined) {
-        f = journalFloorMs('bybit', symbol, day);
-        floors.set(day, f);
+      let m = held.get(day);
+      if (m === undefined) {
+        m = journalCounts('bybit', symbol, day);
+        held.set(day, m);
       }
-      return f;
+      return m;
     };
+    /* Every day-file the seed will touch, read once up front, so the total below is taken
+       before a single print has been skipped against it. */
+    for (const d of list) heldFor(Number(d.time ?? d.T) || Date.now());
+    let heldTotal = 0;
+    for (const m of held.values()) for (const c of m.values()) heldTotal += c;
+
     // newest first from Bybit; feed oldest first so the accumulator sees time moving forward
     for (let i = list.length - 1; i >= 0; i--) {
       const d = list[i];
@@ -266,9 +277,15 @@ async function seedSymbol(symbol: string): Promise<void> {
         side: (d.side ?? d.S) === 'Buy' ? 'buy' : 'sell',
         venue: 'bybit',
         symbol,
-      }, typeof id === 'string' ? id : undefined, floorFor(ts));
+      }, typeof id === 'string' ? id : undefined, heldFor(ts));
     }
-    console.log(`[live] seeded ${symbol} with ${list.length} recent trades`);
+    /* Report what LANDED, not what was fetched. "seeded with 1000 recent trades" while writing
+       nothing is the kind of line that makes a stalled recorder look healthy. Every skip
+       decremented the multiset by one, so the drop in its total IS the number already held. */
+    let remaining = 0;
+    for (const m of held.values()) for (const c of m.values()) remaining += c;
+    const already = heldTotal - remaining;
+    console.log(`[live] seeded ${symbol}: ${list.length} fetched, ${already} already recorded, ${list.length - already} new`);
   } catch (e) {
     console.warn(`[live] seed failed for ${symbol}: ${(e as Error).message}`);
   }

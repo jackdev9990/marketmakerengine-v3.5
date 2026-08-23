@@ -87,14 +87,87 @@ function scheduleFlush(): void {
 }
 
 /**
- * The newest timestamp already ON DISK for a symbol-day.
+ * What the file ALREADY HOLDS, as a multiset of prints.
  *
- * The in-memory dedupe set dies with the process, and every boot re-seeds a thousand recent
- * trades - so across a restart the seed re-appended tape the file already held, and the day's
- * volume grew by one seed block per boot (eight deploys on one evening read 4x on the legend).
- * The file itself is the only dedupe that survives a restart: seeds drop everything at or
- * before this floor. Reads only the tail - the journal is append-ordered, the last complete
- * line is the newest.
+ * The in-memory dedupe set dies with the process, so across a restart nothing in memory knows
+ * what the previous process wrote. The guard used to be a single floor timestamp - the last line
+ * of the file - and it was wrong in both directions at once:
+ *
+ *  - LEAKY, because the journal is not time-ordered. A seed appends the downtime window AFTER
+ *    the newer tape the socket has already written, so "the last line" is not the newest print,
+ *    and the next seed floors against a stale value and re-writes tape the file already held.
+ *    Measured on 2026-08-23: our journal carried 17.6% identical prints against the venue's own
+ *    1.70% baseline of genuinely-separate fills, concentrated on the days with the most restarts.
+ *    A duplicated print is doubled volume in a cluster cell that looks exactly like real volume.
+ *  - OVER-STRICT, because it also drops every print at or before the floor - including the ones
+ *    the recorder genuinely missed while it was down, which is the tape a seed exists to recover.
+ *
+ * A multiset of the lines already on disk answers both exactly. A print is skipped only when the
+ * file already holds that many copies of it, so the venue's own repeated fills - one taker
+ * sweeping several makers at one price, same millisecond, same size, same price, different exec
+ * ids - are preserved rather than collapsed, and anything genuinely absent is written.
+ *
+ * Reads a bounded TAIL. A seed carries a thousand prints, a few tens of kilobytes; four megabytes
+ * covers that many times over on any instrument, and this runs only when a socket connects.
+ */
+const TAIL_BYTES = 4 << 20;
+
+export function journalCounts(venue: string, symbol: string, day: string): Map<string, number> {
+  const counts = new Map<string, number>();
+  try {
+    const fd = openSync(join(journalDir(venue, symbol), `${day}.csv`), 'r');
+    try {
+      const size = fstatSync(fd).size;
+      if (!size) return counts;
+      const len = Math.min(TAIL_BYTES, size);
+      const buf = Buffer.alloc(len);
+      readSync(fd, buf, 0, len, size - len);
+      const text = buf.toString('utf8');
+      /* The first line of a mid-file read is a fragment; dropping it can only make the guard
+         more permissive, which costs at most one re-written print. */
+      const lines = text.split('\n');
+      for (let i = size > len ? 1 : 0; i < lines.length; i++) {
+        const line = lines[i];
+        if (!line) continue;
+        counts.set(line, (counts.get(line) ?? 0) + 1);
+      }
+    } finally {
+      closeSync(fd);
+    }
+  } catch {
+    /* no file yet - the seed writes everything, which is correct for a fresh day */
+  }
+  return counts;
+}
+
+/** The line the journal writes for a trade. One definition, so the dedupe and the writer agree. */
+export function journalLine(t: Trade): string {
+  return `${t.ts},${t.side === 'buy' ? 'b' : 's'},${t.size},${t.price}`;
+}
+
+/**
+ * Is this print ALREADY on disk, according to the multiset journalCounts() built?
+ *
+ * Consuming: each hit decrements, so three identical prints in the feed against two on disk
+ * writes exactly one. That is what keeps the venue's own repeated fills - one taker sweeping
+ * several makers at one price, same millisecond, same size, different exec ids - from being
+ * collapsed into a single print by a guard meant to catch duplicates.
+ *
+ * Lives here rather than in the seed so the writer and the guard cannot drift apart on what a
+ * line is, and so it can be tested without a socket.
+ */
+export function heldAlready(already: Map<string, number> | undefined, t: Trade): boolean {
+  if (!already) return false;
+  const key = journalLine(t);
+  const n = already.get(key) ?? 0;
+  if (n <= 0) return false;
+  already.set(key, n - 1);
+  return true;
+}
+
+/**
+ * The newest timestamp already ON DISK for a symbol-day. Kept for callers that only need a cheap
+ * high-water mark; the seed path uses journalCounts() instead, for the reasons above.
  */
 export function journalFloorMs(venue: string, symbol: string, day: string): number {
   try {
@@ -140,7 +213,7 @@ export function journalTrade(t: Trade, execId?: string): void {
       }
     }
   }
-  b.lines.push(`${t.ts},${t.side === 'buy' ? 'b' : 's'},${t.size},${t.price}\n`);
+  b.lines.push(journalLine(t) + '\n');
   scheduleFlush();
 }
 
