@@ -28,13 +28,24 @@
   --r: 4px;
   --r-surface: 6px;
   /* The product's own face, not the host platform's. See the note in style.css. */
-  --ui: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --ui: 'Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --ui-display: var(--ui);
-  /* The chrome never uses a monospace: values are the same face with tabular figures. */
-  --mono: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  /* The chrome never uses a monospace: values are the same face with tabular figures. That is
+     their grammar and it is right for a toolbar - but it is NOT a licence to set an instrument's
+     name in it and call the result typography. A ticker is a name, so it is set as one, in the
+     UI face with its own tracking, in every appearance; `--mono` here reaches tick fields and
+     accelerators, which are columns of digits and belong in the column. */
+  --mono: 'Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  /* One rung larger than the base look, all the way up the scale: their chrome is roomier and
+     the type carries that, so every rung moves rather than the three that used to be named. */
+  --t-2xs: 10px;
   --t-xs: 11px;
   --t-sm: 12px;
   --t-md: 13px;
+  --t-lg: 15px;
+  --t-xl: 18px;
+  --t-2xl: 24px;
+  --t-3xl: 29px;
   --h-menu: 26px;
   --h-bar: 38px;
   --h-status: 22px;
@@ -65,30 +76,20 @@
 
 /* ------------------------------------------------------------------ flatness
  *
- * The base stylesheet raises its "pressable" controls with a gradient body, a lit rim, a thick
- * bottom edge and a contact shadow, and presses them with a 1px translate. All of it goes. One
- * block, every raised recipe, so a control added to the base list later fails flat rather than
- * failing raised. */
-:root[data-appearance='tv'] .ctl,
-:root[data-appearance='tv'] .ctl.strong,
-:root[data-appearance='tv'] .th-preset,
-:root[data-appearance='tv'] .newtab-view,
-:root[data-appearance='tv'] .sb-btn,
-:root[data-appearance='tv'] .toggles button,
-:root[data-appearance='tv'] .tfq,
-:root[data-appearance='tv'] .tfq.on,
-:root[data-appearance='tv'] .toggles button.on,
-:root[data-appearance='tv'] .stepper,
-:root[data-appearance='tv'] .tab,
-:root[data-appearance='tv'] .tab.on {
-  background: transparent;
-  border: 0;
-  box-shadow: none;
-  border-radius: var(--r);
-  transition: background 90ms linear, color 90ms linear;
-}
-/* A new-tab TILE is the one pressable that stays an object under flatness: their own grammar
- * gives cards a body and a hairline, not a gradient. Fully transparent it is simply invisible. */
+ * This is where a forty-line block used to live that un-did the base stylesheet's raised button:
+ * its gradient body, its lit rim, its thick bottom edge, its contact shadow and its pixel of
+ * press travel, listed control by control. It is gone because the thing it was fighting is gone -
+ * controls.css defines a flat control for every appearance, so this theme has nothing to remove.
+ *
+ * It is worth naming what that block cost while it existed, because it is the reason this work
+ * was asked for. It named the controls it flattened, and the toolbar's welded groups - the symbol
+ * box and the period box, the two most-looked-at controls in the window - were not on the list.
+ * So the SHIPPING look, this one, carried a lit rim and a contact shadow on exactly those two
+ * boxes: a raised 2008 button sitting in the middle of an otherwise flat modern chrome. A theme
+ * that has to un-do a default by name will always eventually miss one.
+ *
+ * A tile keeps a body here, which is not skeuomorphism: their own grammar gives a CARD a ground
+ * and a hairline, and a 96px tile with no ground is simply invisible. */
 :root[data-appearance='tv'] .newtab-view {
   background: var(--panel-2);
   border: 1px solid var(--line);
@@ -99,18 +100,6 @@
 :root[data-appearance='tv'] .newtab-view.off:hover {
   background: transparent;
   border: 1px dashed var(--line-2);
-}
-
-/* And the press travel. Their controls change ground; they do not move. */
-:root[data-appearance='tv'] .ctl:active,
-:root[data-appearance='tv'] .tfq:active,
-:root[data-appearance='tv'] .toggles button:active,
-:root[data-appearance='tv'] .th-preset:active,
-:root[data-appearance='tv'] .newtab-view:active,
-:root[data-appearance='tv'] .sb-btn:active,
-:root[data-appearance='tv'] .tab:active {
-  transform: none;
-  box-shadow: none;
 }
 
 /* ------------------------------------------------------------- the toolbar */
@@ -128,9 +117,13 @@
 }
 
 :root[data-appearance='tv'] .ctl { color: var(--ink-dim); }
-:root[data-appearance='tv'] .ctl:hover,
-:root[data-appearance='tv'] .toggles button:hover,
-:root[data-appearance='tv'] .tfq:hover {
+/* The hover law again, at this appearance's specificity. `:not(.on)` is load-bearing: an
+   appearance-scoped selector out-ranks the system's two-class latch, so without it hovering a
+   control that is currently ON took its ground away - the state blinking off under the pointer,
+   which reads as the control failing. */
+:root[data-appearance='tv'] .ctl:not(.on):hover,
+:root[data-appearance='tv'] .toggles button:not(.on):hover,
+:root[data-appearance='tv'] .tfq:not(.on):hover {
   background: transparent;
   color: var(--ink);
 }
@@ -138,9 +131,9 @@
 
 /* The symbol button: their toolbar leads with the instrument in a plain strong face. */
 :root[data-appearance='tv'] .ctl.strong {
-  font-weight: 600;
+  font-weight: var(--w-semi);
   font-size: var(--t-md);
-  letter-spacing: 0;
+  letter-spacing: var(--tr-none);
   color: var(--ink);
 }
 
@@ -160,10 +153,10 @@
 
 /* The current period is the accent, and only the current one. */
 :root[data-appearance='tv'] .tf-quick { box-shadow: none; gap: 0; border: 0; background: transparent; }
-:root[data-appearance='tv'] .tfq { color: var(--ink-dim); font-weight: 400; }
+:root[data-appearance='tv'] .tfq { color: var(--ink-dim); font-weight: var(--w-regular); }
 :root[data-appearance='tv'] .tfq.on {
   color: var(--accent);
-  font-weight: 600;
+  font-weight: var(--w-semi);
   background: transparent;
 }
 
@@ -173,10 +166,6 @@
   color: var(--ink-dim);
   border-bottom: 0;
   padding: 5px 7px;
-}
-:root[data-appearance='tv'] .toggles button.on {
-  background: var(--panel-3);
-  color: var(--ink);
 }
 
 /* The book's control strip is a set of LATCHES, like the indicator toggles above, so it gets the
@@ -198,13 +187,7 @@
    calculator; the frame marks the controls that carry a VALUE. */
 :root[data-appearance='tv'] .stepper,
 :root[data-appearance='tv'] .sym-group,
-:root[data-appearance='tv'] .tf-group {
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-  background: transparent;
-  height: 26px;
-  overflow: hidden;
-}
+:root[data-appearance='tv'] .tf-group { height: 26px; }
 :root[data-appearance='tv'] .sym-group { padding: 0 3px; display: inline-flex; align-items: center; }
 :root[data-appearance='tv'] .tf-group { padding: 0 2px; display: inline-flex; align-items: center; }
 :root[data-appearance='tv'] .sym-group .ctl,
@@ -232,32 +215,9 @@
 
 /* ------------------------------------------------------------------ the rail */
 
-:root[data-appearance='tv'] .rail {
-  /* The reference's rail is 52px of room; 46 here because our margins are inside it. 34 was the
-     loudest of the "everything too small" sins - the tools were postage stamps. */
-  width: 46px;
-  background: var(--bg);
-  border-right: 1px solid var(--line);
-  padding: 4px 0;
-}
-:root[data-appearance='tv'] .rail button {
-  border: 0;
-  border-left: 0;
-  border-radius: var(--r);
-  margin: 0 4px;
-  padding: 8px 0;
-  color: var(--ink-dim);
-}
-:root[data-appearance='tv'] .rail button:hover { color: var(--ink); }
-/* Active is the accent glyph on a quiet ground - their drawing bar's own grammar. */
-:root[data-appearance='tv'] .rail button.on,
-:root[data-appearance='tv'] .rail button.tool.on {
-  background: transparent;
-  color: var(--accent);
-  border-left-color: transparent;
-}
-
-:root[data-appearance='tv'] .rail-sep { margin: 5px 8px; background: var(--line); }
+/* The rail is not themed here. Its ramp is written once, in rail.css, in --panel / --sel /
+   --line-2 - which are exactly this appearance's own three greys - so there is nothing left to
+   override and no second place for the column's colours to drift out of step. */
 
 /* ------------------------------------------------------------------- tabs */
 
@@ -277,14 +237,10 @@
   height: 24px;
 }
 :root[data-appearance='tv'] .tab:hover { color: var(--ink); }
-:root[data-appearance='tv'] .tab.on {
-  background: var(--panel-3);
-  color: var(--ink);
-}
 :root[data-appearance='tv'] .tab-tf {
   background: var(--track);
   color: var(--ink-dim);
-  font-weight: 600;
+  font-weight: var(--w-semi);
 }
 :root[data-appearance='tv'] .tab.on .tab-tf { color: var(--ink); }
 
@@ -314,10 +270,6 @@
   border-top: 1px solid var(--line);
   height: var(--h-status);
 }
-:root[data-appearance='tv'] .sb-btn {
-  border: 0;
-  background: transparent;
-}
 :root[data-appearance='tv'] .sb-btn:hover { color: var(--ink); }
 :root[data-appearance='tv'] .sb.dim { color: var(--ink-faint); }
 
@@ -330,8 +282,8 @@
 }
 :root[data-appearance='tv'] .win-head {
   height: 44px;
-  font-size: 14px;
-  font-weight: 600;
+  font-size: var(--t-lg);
+  font-weight: var(--w-semi);
   background: transparent;
   border-bottom: 1px solid var(--line);
 }
@@ -346,7 +298,11 @@
 :root[data-appearance='tv'] .fld:last-child { border-bottom: 0; }
 :root[data-appearance='tv'] .fld-label { font-size: var(--t-md); color: var(--ink); }
 
-:root[data-appearance='tv'] .fld-input {
+/* Twenty-eight is the height of a FIELD - a text box, a number, a picker. It was applied to
+   every .fld-input, and a checkbox is one: sixteen pixels wide by twenty-eight tall, a tall
+   thin rectangle, on every one of the eight hundred rows in this window. Nothing about it looks
+   deliberate, which is most of what "cheaply built" means. */
+:root[data-appearance='tv'] .fld-input:not([type='checkbox']) {
   background: transparent;
   border-color: var(--line-2);
   border-radius: var(--r);
@@ -361,6 +317,8 @@
 
 /* Checked is the accent. A grey checkbox cannot answer "is it on" from across the room. */
 :root[data-appearance='tv'] input[type="checkbox"].fld-input {
+  width: 16px;
+  height: 16px;
   border-radius: 3px;
   border-color: var(--line-2);
   background: transparent;
@@ -376,16 +334,7 @@
   outline-offset: 1px;
 }
 
-:root[data-appearance='tv'] .chip {
-  background: transparent;
-  border-color: var(--line-2);
-}
 :root[data-appearance='tv'] .chip:hover { border-color: var(--ink-faint); color: var(--ink); }
-:root[data-appearance='tv'] .chip.on {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
-}
 
 :root[data-appearance='tv'] .set-tab { border-radius: var(--r) var(--r) 0 0; }
 :root[data-appearance='tv'] .set-tab.on { color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
@@ -395,9 +344,9 @@
   color: var(--ink);
 }
 
-/* The primary action is the accent, filled - the only filled button on screen. */
-:root[data-appearance='tv'] .btn { border-radius: var(--r); border-color: var(--line-2); height: 28px; }
-:root[data-appearance='tv'] .btn:hover { border-color: var(--ink-faint); }
+/* The primary action is the accent, filled - the only filled button on screen. The outline
+   button's own frame, radius and height are the system's; this theme only says what its primary
+   is filled with. */
 :root[data-appearance='tv'] .btn.primary {
   background: var(--accent);
   border-color: var(--accent);

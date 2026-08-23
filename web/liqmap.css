@@ -82,7 +82,7 @@
 .lv-ramp.on { border-color: var(--ink); }
 
 .lv-gain { display: flex; align-items: center; gap: 7px; }
-.lv-gainlbl { font: 10.5px var(--ui); color: var(--ink-dim); }
+.lv-gainlbl { font: var(--t-xs) var(--ui); color: var(--ink-dim); }
 .lv-gaintrack {
   position: relative;
   width: 68px;
@@ -163,12 +163,12 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
+  width: var(--c-sm);
   height: 22px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, .05);
+  border-radius: var(--r);
+  background: var(--track);
   color: var(--ink-dim);
   cursor: pointer;
 }
@@ -203,21 +203,21 @@
 
 .lp-head { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
 .lp-icon { display: inline-flex; color: var(--ink-dim); }
-.lp-title { font: 650 20px/1.2 var(--ui); margin: 0; }
-.lp-coin { font: 12px var(--ui); color: var(--ink-faint); margin-left: 2px; }
-.lp-mark { margin-left: auto; font: 13px var(--ui); color: var(--ink-faint); }
-.lp-markval { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.lp-title { font: var(--w-semi) var(--t-2xl)/var(--lh-tight) var(--ui); letter-spacing: var(--tr-tight); margin: 0; }
+.lp-coin { font: var(--t-md) var(--ui); color: var(--ink-faint); margin-left: 2px; }
+.lp-mark { margin-left: auto; font: var(--t-md) var(--ui); color: var(--ink-faint); }
+.lp-markval { color: var(--ink); font-weight: var(--w-medium); font-variant-numeric: tabular-nums; }
 
 /* One sentence, at a 640px measure. A paragraph that runs the full width of a 1100px column is
    the single clearest tell that nobody set the type. */
-.lp-lede { font: 12.5px/1.5 var(--ui); color: var(--ink-faint); margin: 0 0 18px; max-width: 640px; }
+.lp-lede { font: var(--t-md)/var(--lh-text) var(--ui); color: var(--ink-faint); margin: 0 0 18px; max-width: 640px; }
 
 .lp-empty {
   padding: 28px;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--panel);
-  font: 14px/1.6 var(--ui);
+  font: var(--t-lg)/var(--lh-text) var(--ui);
   color: var(--ink-faint);
 }
 
@@ -230,11 +230,11 @@
   border-radius: 10px;
   background: var(--panel);
 }
-.lp-cardlbl { font: 10.5px var(--ui); color: var(--ink-faint); margin-bottom: 3px; }
-.lp-cardpx { display: flex; align-items: baseline; gap: 7px; font: 600 15px var(--ui); font-variant-numeric: tabular-nums; }
+.lp-cardlbl { font: var(--t-xs) var(--ui); color: var(--ink-faint); margin-bottom: 3px; }
+.lp-cardpx { display: flex; align-items: baseline; gap: 7px; font: var(--w-medium) var(--t-lg) var(--ui); font-variant-numeric: tabular-nums; }
 /* How far away, on the card, so nobody has to subtract two prices to find out. */
-.lp-carddist { font: 500 11px var(--ui); color: var(--ink-faint); }
-.lp-cardsub { font: 12px var(--ui); margin-top: 2px; font-variant-numeric: tabular-nums; }
+.lp-carddist { font: var(--w-medium) var(--t-sm) var(--ui); color: var(--ink-faint); }
+.lp-cardsub { font: var(--t-md) var(--ui); margin-top: 2px; font-variant-numeric: tabular-nums; }
 .lp-cardsub.long { color: var(--pos); }
 .lp-cardsub.short { color: var(--neg); }
 
@@ -249,7 +249,7 @@
 }
 .lp-hdr {
   padding: 10px 16px;
-  font: 10.5px var(--ui);
+  font: var(--t-xs) var(--ui);
   color: var(--ink-faint);
   border-bottom: 1px solid var(--line);
 }
@@ -264,7 +264,7 @@
   border-bottom: 1px solid var(--line);
   background: transparent;
   cursor: pointer;
-  font: 12.5px var(--ui);
+  font: var(--t-md) var(--ui);
   color: var(--ink-dim);
 }
 .lp-lrow:hover { background: rgba(255, 255, 255, .03); }
@@ -282,15 +282,15 @@
 .lp-who { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .lp-badge {
   flex-shrink: 0;
-  font: 700 8.5px var(--ui);
-  letter-spacing: .04em;
+  font: var(--w-semi) var(--t-2xs) var(--ui);
+  letter-spacing: var(--tr-micro);
   padding: 1.5px 4px;
   border-radius: 3px;
 }
 .lp-badge.long { color: var(--pos); background: rgba(74, 222, 128, .12); }
 .lp-badge.short { color: var(--neg); background: rgba(255, 122, 138, .12); }
-.lp-addr { color: var(--ink); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lp-lev { font: 10px var(--ui); color: var(--ink-faint); flex-shrink: 0; }
+.lp-addr { color: var(--ink); font-weight: var(--w-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lp-lev { font: var(--t-xs) var(--ui); color: var(--ink-faint); flex-shrink: 0; }
 /* The liquidation price is the one number on the row that is a PRICE rather than a size, and his
    page gave it the warn ink to say so. It is also its own target: the row opens the wallet, this
    cell opens everyone sitting at that level. */
@@ -300,21 +300,22 @@
 .lp-dist.near { color: var(--neg); }
 .lp-size, .lp-not { color: var(--ink-dim); }
 
+/* "Show more" under the table: an outline button, so it wears the system's frame and corner. */
 .lp-more {
   display: block;
   margin: 14px auto 0;
   padding: 7px 14px;
   border: 1px solid var(--line-2);
-  border-radius: 8px;
+  border-radius: var(--r);
   background: transparent;
   color: var(--ink-dim);
-  font: 600 11.5px var(--ui);
+  font: var(--w-medium) var(--t-sm) var(--ui);
   cursor: pointer;
 }
 .lp-more:hover { background: var(--panel-2); color: var(--ink); }
 .lp-more[hidden] { display: none; }
 
-.lp-foot { font: 11px/1.5 var(--ui); color: var(--ink-faint); margin-top: 14px; max-width: 640px; }
+.lp-foot { font: var(--t-sm)/var(--lh-text) var(--ui); color: var(--ink-faint); margin-top: 14px; max-width: 640px; }
 
 @media (max-width: 720px) {
   .lp-row { grid-template-columns: minmax(110px, 1.3fr) 84px 64px; }

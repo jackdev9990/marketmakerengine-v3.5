@@ -490,7 +490,20 @@
 }
 
 /* a page-level action, not a row control, so it sits on its own line */
-.set-btn { margin: 9px 0 4px; }
+/* One strip of actions, wrapping, with the same gap between them in both directions - so five
+   presets read as five choices of one thing rather than as five loose links. */
+.set-btnrow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 4px 0 10px;
+}
+.set-btn {
+  height: 28px;
+  margin: 0;
+  color: var(--ink-dim);
+}
+.set-btn:hover { color: var(--ink); background: var(--sel); }
 
 /* footer */
 .set-foot {
@@ -987,7 +1000,7 @@ kbd {
   border-bottom-width: 2px;
   border-radius: 4px;
   color: var(--ink);
-  font: var(--w-medium) var(--t-md)None var(--mono);
+  font: var(--w-medium) var(--t-md) var(--mono);
   text-align: center;
 }
 
@@ -1108,7 +1121,7 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
   border-radius: 6px;
   background: transparent;
   color: var(--ink-dim);
-  font: var(--t-lg)None var(--ui);
+  font: var(--t-lg) var(--ui);
   text-align: left;
   cursor: pointer;
 }
@@ -1413,7 +1426,7 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
   border-radius: var(--r);
   background: var(--track);
   color: var(--ink-dim);
-  font: var(--w-medium) var(--t-sm)None var(--ui);
+  font: var(--w-medium) var(--t-sm) var(--ui);
   font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
@@ -1438,7 +1451,7 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
   border-radius: var(--r);
   background: var(--panel-2);
   color: var(--ink);
-  font: var(--w-semi) var(--t-sm)None var(--ui);
+  font: var(--w-semi) var(--t-sm) var(--ui);
   cursor: pointer;
 }
 .lv-card {
@@ -1455,9 +1468,9 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
 }
 /* The dim label over the band, HD's own first line - it is the quietest thing in the card because
    it is the only part that never changes. */
-.lv-card-lbl { font: var(--t-xs)None var(--ui); color: var(--ink-faint); letter-spacing: var(--tr-ticker); }
-.lv-card-px { font: var(--w-medium) var(--t-md)None var(--ui); color: var(--ink); font-variant-numeric: tabular-nums; margin-top: 1px; }
-.lv-card-n { font: var(--w-medium) var(--t-md)None var(--ui); margin-top: 3px; font-variant-numeric: tabular-nums; }
+.lv-card-lbl { font: var(--t-xs) var(--ui); color: var(--ink-faint); letter-spacing: var(--tr-ticker); }
+.lv-card-px { font: var(--w-medium) var(--t-md) var(--ui); color: var(--ink); font-variant-numeric: tabular-nums; margin-top: 1px; }
+.lv-card-n { font: var(--w-medium) var(--t-md) var(--ui); margin-top: 3px; font-variant-numeric: tabular-nums; }
 /* THE SAME INKS THE BARS ARE DRAWN IN. These were '#ff7a8a' and '#4ade80' - Tailwind's rose-400
    and green-400 - which is the pair the canvas was moved off precisely because this product uses
    it nowhere else. The card floats a few pixels above the bar it describes, so it was the one
@@ -1709,7 +1722,8 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
   padding: 8px 10px 4px;
   color: var(--ink-faint);
   font-size: var(--t-xs);
-  letter-spacing: .06em;
+  font-weight: var(--w-semi);
+  letter-spacing: var(--tr-label);
   text-transform: uppercase;
 }
 .set-ac-cap:first-child { padding-top: 4px; }
@@ -2389,7 +2403,7 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
   border-radius: var(--r);
   background: transparent;
   color: var(--ink-dim);
-  font: var(--w-semi) var(--t-sm)None var(--ui);
+  font: var(--w-semi) var(--t-sm) var(--ui);
   font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
@@ -2401,9 +2415,9 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 /* The headline is the number the chart exists to state, so it sits at the far end where a reader
    lands last and stays. */
 .wc-headline { margin-left: auto; text-align: right; min-width: 0; }
-.wc-hlabel { font: var(--t-sm)None var(--ui); color: var(--ink-faint); letter-spacing: var(--tr-ticker); }
+.wc-hlabel { font: var(--t-sm) var(--ui); color: var(--ink-faint); letter-spacing: var(--tr-ticker); }
 .wc-hvalue {
-  font: var(--w-medium) var(--t-xl)None var(--ui);
+  font: var(--w-medium) var(--t-xl) var(--ui);
   color: var(--ink);
   font-variant-numeric: tabular-nums;
   letter-spacing: var(--tr-tight);
@@ -2426,8 +2440,8 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
   white-space: nowrap;
 }
 .wc-card[hidden] { display: none; }
-.wc-card-t { font: var(--t-xs)None var(--ui); color: var(--ink-faint); }
-.wc-card-v { font: var(--w-medium) var(--t-md)None var(--ui); font-variant-numeric: tabular-nums; margin-top: 1px; }
+.wc-card-t { font: var(--t-xs) var(--ui); color: var(--ink-faint); }
+.wc-card-v { font: var(--w-medium) var(--t-md) var(--ui); font-variant-numeric: tabular-nums; margin-top: 1px; }
 .wc-card-v.up { color: var(--buy-hi); }
 .wc-card-v.down { color: var(--sell-hi); }
 

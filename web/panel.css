@@ -198,22 +198,22 @@ body.panel .statusbar { display: none; }
   border-radius: var(--r);
   background: transparent;
   color: var(--ink-faint);
-  font-size: 13px;
+  font-size: var(--t-md);
   cursor: pointer;
 }
 .newtab-close:hover { color: var(--ink); }
 
-/* A tile is the shared pressable face - body, rim, thickness, contact shadow all come from
-   style.css - wearing tile geometry: taller, rounder, contents stacked. The radius is the one
-   deliberate departure from the 26px-control value, because a 96px tile at a 4px radius reads
-   as a crate; geometry is NOT themed, so this is identical on every theme. */
+/* A tile is the shared FIELD - hairline frame, transparent body, from controls.css - wearing
+   tile geometry: taller, rounder, contents stacked. The radius is the one deliberate departure
+   from the control value, because a 96px tile at a 4px radius reads as a crate; geometry is NOT
+   themed, so this is identical on every appearance. */
 .newtab-view {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 3px;
   font: inherit;
-  font-size: 13px;
+  font-size: var(--t-md);
   color: var(--ink);
   padding: 14px 16px 12px;
   min-height: 96px;
@@ -223,20 +223,19 @@ body.panel .statusbar { display: none; }
 }
 .newtab-view svg { margin-bottom: 5px; color: var(--ink-dim); }
 .newtab-view:hover svg { color: var(--ink); }
-.newtab-name { font-weight: 600; }
+.newtab-name { font-weight: var(--w-semi); }
 /* A choice that does not exist yet is not pressable, so it does not get a face. */
 .newtab-view.off {
   color: var(--ink-faint);
   cursor: default;
   background: transparent;
   border: 1px dashed var(--line-2);
-  box-shadow: none;
 }
 .newtab-view.off svg { color: var(--ink-faint); }
 .newtab-view.off:hover { background: transparent; border-color: var(--line-2); }
 .newtab-view.off:hover svg { color: var(--ink-faint); }
-.newtab-view.off:active { transform: none; box-shadow: none; }
-.newtab-why { font-size: var(--t-xs); color: var(--ink-faint); font-weight: 400; }
+.newtab-view.off:active { background: transparent; }
+.newtab-why { font-size: var(--t-xs); color: var(--ink-faint); font-weight: var(--w-regular); }
 /* The corner menu - the reference's own new-tab: quiet rows top-left, each a view. */
 .newtab-menu {
   position: absolute;
@@ -256,7 +255,7 @@ body.panel .statusbar { display: none; }
   border-radius: 6px;
   background: transparent;
   color: var(--ink);
-  font: 600 var(--t-md) var(--ui);
+  font: var(--w-semi) var(--t-md) var(--ui);
   text-align: left;
   cursor: pointer;
 }
@@ -271,8 +270,8 @@ body.panel .statusbar { display: none; }
 .newtab-mgroup {
   padding: 12px 10px 4px;
   color: var(--ink-dim);
-  font: 600 var(--t-sm) var(--ui);
-  letter-spacing: .05em;
+  font: var(--w-semi) var(--t-sm) var(--ui);
+  letter-spacing: var(--tr-label);
   text-transform: uppercase;
 }
 .newtab-mgroup:first-child { padding-top: 0; }
@@ -314,7 +313,7 @@ body.panel .statusbar { display: none; }
 }
 .bookview-sym,
 .wl-title {
-  font: 600 var(--t-md) var(--ui);
+  font: var(--w-semi) var(--t-md) var(--ui);
   color: var(--ink);
 }
 .wl-title { flex: 1 1 auto; }
@@ -368,9 +367,9 @@ body.panel .statusbar { display: none; }
 .wl-colhead {
   height: 26px;
   color: var(--ink-faint);
-  font: 600 var(--t-xs) var(--ui);
+  font: var(--w-semi) var(--t-xs) var(--ui);
   text-transform: uppercase;
-  letter-spacing: .06em;
+  letter-spacing: var(--tr-label);
   cursor: default;
   background: var(--panel);
   border-bottom: 1px solid var(--line);
@@ -410,15 +409,15 @@ body.panel .statusbar { display: none; }
   background: var(--panel-2);
   border: 1px solid var(--line);
   color: var(--ink-dim);
-  font: 600 9px var(--ui);
-  letter-spacing: .02em;
+  font: var(--w-medium) var(--t-2xs) var(--ui);
+  letter-spacing: var(--tr-ticker);
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
 .wl-names { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .wl-names b {
-  font: 600 var(--t-md) var(--ui);
+  font: var(--w-medium) var(--t-md) var(--ui);
   color: var(--ink);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -469,7 +468,7 @@ body.panel .statusbar { display: none; }
   border-radius: var(--r);
   background: transparent;
   color: var(--ink);
-  font: 600 var(--t-md) var(--ui);
+  font: var(--w-semi) var(--t-md) var(--ui);
   cursor: pointer;
 }
 .wl-listname:hover { background: var(--sel); }
@@ -589,7 +588,9 @@ body.panel .statusbar { display: none; }
 .pick-side-head {
   color: var(--ink-faint);
   font-size: var(--t-xs);
-  letter-spacing: .08em;
+  font-weight: var(--w-semi);
+  letter-spacing: var(--tr-label);
+  text-transform: uppercase;
   padding: 6px 8px 4px;
 }
 .pick-cat {
@@ -629,7 +630,7 @@ body.panel .statusbar { display: none; }
   cursor: pointer;
 }
 .pick-name { font-size: var(--t-md); }
-.pick-blurb { font-size: var(--t-xs); color: var(--ink-faint); line-height: 1.4; }
+.pick-blurb { font-size: var(--t-xs); color: var(--ink-faint); line-height: var(--lh-ui); }
 /* An indicator that is ON says so in words. A coloured dot alone makes the reader guess which
    state the colour means. */
 .pick-state { font-size: var(--t-xs); color: var(--buy-hi); min-width: 18px; text-align: right; }
@@ -652,23 +653,17 @@ body.panel .statusbar { display: none; }
 
 /* The pair that does the job people actually came for. */
 .th-quick { display: flex; gap: 6px; }
-/* Geometry only. Declaring background and border here re-opted this button out of the shared
-   face defined in style.css - a later sheet quietly winning against the system it belongs to. */
+/* Geometry only - the face, the hover and the latch are the control system's, in controls.css.
+   Declaring background and border here re-opted this button out of the system it belongs to,
+   which is how it kept a gradient after the gradient was removed everywhere else. */
 .th-preset {
   font: inherit;
   font-size: var(--t-md);
-  color: var(--ink);
-  border-radius: var(--r);
-  padding: 6px 16px;
+  height: var(--c-md);
+  padding: 0 16px;
   cursor: pointer;
 }
-.th-preset:hover { }
-/* The shared active face, like every other current-thing in the window. */
-.th-preset.on {
-  background: linear-gradient(180deg, var(--btn-on-top), var(--btn-on-bot));
-  border-color: var(--btn-edge);
-  color: var(--ink);
-}
+.th-preset.on { color: var(--ink); }
 
 .th-split { display: flex; gap: 12px; flex: 1; min-height: 0; }
 .th-col { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
@@ -739,7 +734,7 @@ body.panel .statusbar { display: none; }
   border-bottom: 1px solid var(--line);
   color: var(--ink);
   font-size: var(--t-md);
-  font-weight: 600;
+  font-weight: var(--w-semi);
 }
 .wd-group .wd-head { margin-top: 0; }
 .wd-row {
@@ -763,7 +758,7 @@ body.panel .statusbar { display: none; }
   max-width: 560px;
   color: var(--ink-faint);
   font-size: var(--t-sm);
-  line-height: 1.55;
+  line-height: var(--lh-text);
 }
 
 /* ---------------------------------------------------------------- boot screen
@@ -862,8 +857,13 @@ body.chart-ready .boot {
 .boot-sym {
   color: var(--ink);
   opacity: .07;
-  font: 700 44px 'Inter', -apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, sans-serif;
-  letter-spacing: .01em;
+  /* type-exempt: this is the WATERMARK's size and face, not the interface's. It stands in for the
+     mark app.js draws on the canvas, so it has to be set in the same stack that mark uses -
+     Segoe UI first, deliberately, because that element alone is a 1:1 port of a Windows desktop
+     application's watermark. It named Inter, so the placeholder changed face the instant the
+     real mark painted under it, which is exactly the jump this element exists to prevent. */
+  font: var(--w-bold) 44px "Segoe UI", "Segoe UI Variable Text", "Plex Sans", system-ui, -apple-system, sans-serif;
+  letter-spacing: var(--tr-ticker);
   user-select: none;
 }
 .boot-sym:empty { display: none; }
@@ -906,9 +906,9 @@ body.view-page .bar { display: none; }
 .fl-title { display: flex; align-items: baseline; gap: 9px; min-width: 0; }
 .fl-name {
   color: var(--ink);
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: .01em;
+  font-size: var(--t-lg);
+  font-weight: var(--w-semi);
+  letter-spacing: var(--tr-ticker);
   /* The name holds its full length and the status beside it gives way, which is the right order
      to lose them in - both children declare nowrap, so without this the title would shrink first
      and the feed would be headed "Liquidati...". */
@@ -966,7 +966,7 @@ body.view-page .bar { display: none; }
 .fl-plabel {
   color: var(--ink-faint);
   font-size: var(--t-sm);
-  letter-spacing: .05em;
+  letter-spacing: var(--tr-label);
   text-transform: uppercase;
 }
 .fl-plink {
@@ -982,26 +982,12 @@ body.view-page .bar { display: none; }
 .fl-plink.on { color: var(--ink-faint); cursor: default; }
 
 .fl-steps { display: flex; flex-wrap: wrap; gap: 5px; }
-.fl-step, .fl-chip {
-  padding: 4px 9px;
-  background: transparent;
-  border: 1px solid var(--line-2);
-  border-radius: 5px;
-  color: var(--ink-dim);
-  font: inherit;
-  font-size: var(--t-sm);
-  font-variant-numeric: tabular-nums;
-  cursor: pointer;
-}
-.fl-step:hover, .fl-chip:hover { border-color: var(--ink-faint); color: var(--ink); }
-.fl-step.on, .fl-chip.on {
-  background: var(--sel);
-  border-color: var(--ink-faint);
-  color: var(--ink);
-}
+/* The feed's filters are chips like every other chip: the field, the latch and the radius are the
+   control system's. They sat at a fifth radius of their own - 5px, which followed no appearance. */
+.fl-step, .fl-chip { font-variant-numeric: tabular-nums; }
 .fl-coins { display: flex; flex-wrap: wrap; gap: 5px; }
-.fl-chip { font-weight: 600; letter-spacing: .01em; }
-.fl-pnote { color: var(--ink-faint); font-size: var(--t-sm); line-height: 1.45; }
+.fl-chip { font-weight: var(--w-medium); letter-spacing: var(--tr-ticker); }
+.fl-pnote { color: var(--ink-faint); font-size: var(--t-sm); line-height: var(--lh-ui); }
 
 .fl-list {
   flex: 1 1 auto;
@@ -1036,7 +1022,7 @@ body.view-page .bar { display: none; }
   margin: 9px 14px 6px;
   color: var(--ink-faint);
   font-size: var(--t-sm);
-  letter-spacing: .04em;
+  letter-spacing: var(--tr-label);
   text-transform: uppercase;
 }
 .fl-day::before, .fl-day::after {
@@ -1065,7 +1051,7 @@ body.view-page .bar { display: none; }
   gap: 8px;
   padding: 5px 16px;
   font-size: var(--t-md);
-  line-height: 1.2;
+  line-height: var(--lh-tight);
   border-bottom: 1px solid transparent;
   /* EIGHT COLUMNS, not nine: the marker track went with the emoji.
 
@@ -1132,8 +1118,8 @@ body.view-page .bar { display: none; }
 
 .fl-coin {
   color: var(--ink);
-  font-weight: 600;
-  letter-spacing: .01em;
+  font-weight: var(--w-medium);
+  letter-spacing: var(--tr-ticker);
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -1154,7 +1140,7 @@ body.view-page .bar { display: none; }
   padding: 1px 5px;
   border-radius: 4px;
   font-size: var(--t-sm);
-  font-weight: 600;
+  font-weight: var(--w-medium);
   font-variant-numeric: tabular-nums;
 }
 .fl-pnl.fl-win { color: var(--buy-hi); background: color-mix(in srgb, var(--buy) 14%, transparent); }
@@ -1180,7 +1166,7 @@ body.view-page .bar { display: none; }
   padding: 1px 5px;
   border-radius: 4px;
   font-size: var(--t-sm);
-  font-weight: 600;
+  font-weight: var(--w-medium);
   font-variant-numeric: tabular-nums;
   color: #e8b14d;
   background: color-mix(in srgb, #e8b14d 14%, transparent);
@@ -1195,7 +1181,7 @@ body.view-page .bar { display: none; }
 .fl-size {
   color: var(--ink);
   font-variant-numeric: tabular-nums;
-  font-weight: 600;
+  font-weight: var(--w-medium);
   text-align: right;
 }
 /* The connective words are the quietest thing in the row: "at" is grammar, not information, and at
@@ -1242,7 +1228,7 @@ body.view-page .bar { display: none; }
 .fl-row.hot .fl-who,
 .fl-row.hot .fl-time { color: var(--ink-dim); opacity: 1; }
 .fl-row.hot .fl-venue { opacity: 0.8; }
-.fl-row.hot .fl-size { font-weight: 700; }
+.fl-row.hot .fl-size { font-weight: var(--w-semi); }
 .fl-row.hot { border-bottom-color: var(--line); }
 
 /* -------------------------------------------------------------------- the whale
@@ -1282,7 +1268,7 @@ body.view-page .bar { display: none; }
 .fl-row.whale .fl-who,
 .fl-row.whale .fl-time { color: #fff; opacity: 1; }
 .fl-row.whale .fl-coin,
-.fl-row.whale .fl-size { font-weight: 700; }
+.fl-row.whale .fl-size { font-weight: var(--w-semi); }
 .fl-row.whale .fl-at { opacity: 0.7; }
 .fl-row.whale .fl-venue { opacity: 0.9; }
 
@@ -1416,9 +1402,9 @@ body.view-page .bar { display: none; }
   box-shadow: -8px 0 24px rgba(0, 0, 0, .35);
 }
 .aw-head { display: flex; align-items: baseline; padding: 16px 16px 2px; }
-.aw-title { margin: 0; flex: 1 1 auto; font: 600 16px var(--ui); color: var(--ink); letter-spacing: -.01em; }
+.aw-title { margin: 0; flex: 1 1 auto; font: var(--w-semi) var(--t-lg) var(--ui); color: var(--ink); letter-spacing: var(--tr-tight); }
 .aw-x {
-  background: none; border: 0; color: var(--ink-faint); font-size: 18px; cursor: pointer;
+  background: none; border: 0; color: var(--ink-faint); font-size: var(--t-xl); cursor: pointer;
   line-height: 1; padding: 0 2px; align-self: flex-start;
 }
 .aw-x:hover { color: var(--ink); }
@@ -1452,8 +1438,8 @@ body.view-page .bar { display: none; }
 .aw-cat {
   position: relative;
   background: none; border: 0; padding: 9px 0 10px;
-  color: var(--ink-faint); font: 600 var(--t-sm) var(--ui);
-  letter-spacing: .05em; text-transform: uppercase;
+  color: var(--ink-faint); font: var(--w-semi) var(--t-sm) var(--ui);
+  letter-spacing: var(--tr-label); text-transform: uppercase;
   cursor: pointer; white-space: nowrap;
   transition: color 110ms linear;
 }
@@ -1491,7 +1477,7 @@ body.view-page .bar { display: none; }
 .aw-body { flex: 1 1 auto; overflow-y: auto; padding: 14px 16px 18px; }
 .aw-section {
   margin: 16px 0 9px; color: var(--ink-dim);
-  font: 600 var(--t-sm) var(--ui); letter-spacing: .07em; text-transform: uppercase;
+  font: var(--w-semi) var(--t-sm) var(--ui); letter-spacing: var(--tr-label); text-transform: uppercase;
 }
 .aw-section:first-child { margin-top: 0; }
 .aw-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -1507,16 +1493,16 @@ body.view-page .bar { display: none; }
 }
 .aw-card:hover { border-color: var(--line-2); background: var(--panel-3); }
 .aw-cardhead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.aw-cardtitle { font: 600 var(--t-md) var(--ui); }
+.aw-cardtitle { font: var(--w-semi) var(--t-md) var(--ui); }
 /* "Added" is a STATE, so it gets a chip - a bare grey word at the end of a title reads as part of
    the title. */
 .aw-added {
   flex: 0 0 auto;
   padding: 1px 6px; border-radius: 999px;
   background: var(--sel); color: var(--ink-dim);
-  font: 600 9px var(--ui); letter-spacing: .04em; text-transform: uppercase;
+  font: var(--w-semi) var(--t-2xs) var(--ui); letter-spacing: var(--tr-label); text-transform: uppercase;
 }
-.aw-desc { color: var(--ink-dim); font: var(--t-sm) var(--ui); line-height: 1.35; }
+.aw-desc { color: var(--ink-dim); font: var(--t-sm) var(--ui); line-height: var(--lh-ui); }
 /* The preview sits on the panel's own ground rather than on the card's, so the card reads as a
    frame around a picture instead of as two flat rectangles. */
 .aw-skel { display: flex; gap: 3px; height: 50px; padding: 5px; border-radius: 5px; background: var(--bg); }
@@ -1587,7 +1573,8 @@ body.view-page .bar { display: none; }
   position: absolute; top: 6px; right: 6px; z-index: 3;
   width: 22px; height: 22px; border: 0; border-radius: 4px;
   background: color-mix(in srgb, var(--panel) 85%, transparent); color: var(--ink-dim);
-  font-size: 16px; line-height: 1; cursor: pointer; opacity: 0;
+  font-size: 16px; /* type-exempt: the close glyph in a 22px button - glyph sizing, not type */
+  line-height: 1; cursor: pointer; opacity: 0;
 }
 .sh-cell:hover .sh-viewx { opacity: 1; }
 .sh-viewx:hover { color: var(--ink); background: var(--sel); }

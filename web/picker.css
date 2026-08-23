@@ -206,19 +206,12 @@
 .cp-foot { display: flex; align-items: center; gap: 6px; margin-top: 11px; }
 .cp-foot .spacer { flex: 1 1 auto; }
 
-/* The picker's own buttons rather than the shared .btn, so a restyle of the chrome cannot make
-   Apply look like something other than the commit. */
-.cp-btn {
-  height: 24px;
-  padding: 0 11px;
-  border: 1px solid var(--line-2);
-  border-radius: 4px;
-  background: var(--panel-3);
-  color: var(--ink-dim);
-  font: var(--t-sm) var(--ui);
-  cursor: pointer;
-}
-.cp-btn:hover { color: var(--ink); border-color: #4d4d57; }
+/* This used to say: the picker's own buttons rather than the shared .btn, so a restyle of the
+   chrome cannot make Apply look like something other than the commit. That reasoning is how a
+   product ends up with four outlined buttons - and it did not even work, because the hard 4px
+   radius and the literal #4d4d57 could not follow an appearance, so on the condensed theme this
+   footer was the one place still sitting at 4px. Apply is a PRIMARY; the system has a role for
+   that, and it is stated once. */
 /* The primary tokens, not --ink.
  *
  * This was `background: var(--ink); color: #0f0f11`, which is correct on a dark ground and
@@ -244,7 +237,9 @@
   padding: 5px 9px 4px;
   color: var(--ink-faint);
   font-size: var(--t-xs);
-  letter-spacing: .06em;
+  font-weight: var(--w-semi);
+  letter-spacing: var(--tr-label);
+  text-transform: uppercase;
 }
 
 /* A row that cannot act. Shown rather than hidden, because the reference has the entry and its

@@ -39,7 +39,7 @@
   padding: 12px 10px;
   color: var(--ink-faint);
   font-size: var(--t-xs);
-  line-height: 1.5;
+  line-height: var(--lh-text);
 }
 
 .ot-row {
@@ -88,19 +88,16 @@
 /* The row's controls stay out of the way until the row is under the cursor, because three
    permanent icons per row turn a list of drawings into a list of buttons. The selected row keeps
    them, since that is the row being worked on. */
+/* A row control: the system's quiet role at the row height, square, and invisible until the row
+   it belongs to is under the pointer. */
 .ot-btn {
-  width: 21px;
-  height: 21px;
+  width: var(--c-row);
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   padding: 0;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
   color: var(--ink-faint);
-  cursor: pointer;
   opacity: 0;
 }
 .ot-row:hover .ot-btn,
@@ -108,7 +105,6 @@
 .ot-btn.on,
 .ot-btn:focus-visible { opacity: 1; }
 .ot-head .ot-btn { opacity: 1; }
-.ot-btn:hover { color: var(--ink); }
 .ot-btn.on { color: var(--ink-dim); }
 .ot-del:hover { color: var(--sell-hi); }
 
@@ -119,9 +115,9 @@
 }
 .ot-clear {
   width: 100%;
-  height: 24px;
+  height: var(--c-sm);
   border: 1px solid var(--line-2);
-  border-radius: 4px;
+  border-radius: var(--r);
   background: var(--panel-2);
   color: var(--ink-dim);
   font: var(--t-sm) var(--ui);
@@ -134,20 +130,3 @@
 }
 .ot-clear:disabled { opacity: .4; cursor: default; }
 
-/* The rail has two blocks and a foot: tools, plugins, and the object tree pinned to the bottom.
-   The spacer is what pins it, and it must not collapse when the rail is short. */
-.rail-grow { flex: 1 1 auto; min-height: 8px; }
-.rail-obj {
-  flex: 0 0 auto;
-  height: 28px;
-  border: 0;
-  border-top: 1px solid var(--line);
-  background: transparent;
-  color: var(--ink-faint);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.rail-obj:hover { color: var(--ink); }
-.rail-obj.on { color: var(--ink); background: var(--sel); }

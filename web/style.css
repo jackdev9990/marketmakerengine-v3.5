@@ -200,8 +200,15 @@
   --t-sm: 11px;   /* the workhorse: toolbar, menus, most labels */
   --t-md: 12px;   /* emphasis inside chrome, data rows, field values */
   --t-lg: 14px;   /* dialog titles, section heads */
-  --t-xl: 18px;   /* empty-state and page headings */
-  --t-2xl: 22px;  /* the one display size, used twice */
+  --t-xl: 17px;   /* big readouts: a KPI value, a total */
+  --t-2xl: 22px;  /* dialog headlines, a wallet's own address */
+  --t-3xl: 27px;  /* the hero readout, and nothing else */
+
+  /* NOT part of the scale, and deliberately fixed in pixels: iOS Safari zooms the whole page
+     into any focused input whose type is smaller than 16px, and "the settings zoomed my chart
+     in" is that behaviour rather than a bug of ours. A rung that moves with the interface size
+     would re-open it the moment somebody chose Compact, so this one does not move. */
+  --t-input-touch: 16px;
 
   /* WEIGHT.
    *
@@ -210,9 +217,11 @@
    * 500 is what the whole chrome should have been sitting on, and it is now the default weight
    * for anything that carries a value. Plex is variable, so 500 costs nothing.
    */
-  --w-regular: 400;  /* prose, secondary labels */
-  --w-medium: 500;   /* values, active states, tickers - the workhorse */
-  --w-semi: 600;     /* headings and the one thing on a surface that must be found first */
+  --w-regular: 400;  /* it says a sentence: prose, help text, secondary labels */
+  --w-medium: 500;   /* it states a value: prices, sizes, tickers, active states - the workhorse */
+  --w-semi: 600;     /* it NAMES something: titles, section heads, the one thing found first */
+  --w-bold: 700;     /* drawn marks and display only - a monogram, the boot watermark. Never
+                        chrome: 700 at 11px is a highlighter, not an emphasis. */
 
   /* TRACKING.
    *
@@ -225,10 +234,27 @@
    *   - uppercase micro-labels are the only thing that genuinely needs opening up
    *   - a ticker is read as a shape, and one hair of space stops BTCUSDT reading as a word
    */
-  --tr-tight: -.012em;  /* --t-lg and above */
-  --tr-none: 0;
-  --tr-ticker: .015em;
-  --tr-label: .07em;    /* uppercase only */
+  --tr-tight: -.012em;  /* --t-lg and above, where the face's own spacing is too open */
+  --tr-none: 0;         /* text sizes: the face is already right */
+  --tr-ticker: .015em;  /* tickers, chips, values - one hair so capitals do not touch */
+  --tr-micro: .04em;    /* badges and drawn marks: LONG, SHORT, the 123 glyph */
+  --tr-label: .07em;    /* THE MICRO-LABEL, which is always uppercase - see below */
+
+  /* THE MICRO-LABEL.
+   *
+   * One role, and it is the second tier this interface did not have. Everything that NAMES a
+   * group rather than belonging to one - a column head, a section head, a category head, a menu
+   * heading - is set here: small, semibold, uppercase, tracked, and in the faintest ink.
+   *
+   * It was fifteen near-misses instead. Section heads ran at 10, 11, 12 and 13px, at 500 and 600,
+   * tracked at .04, .05, .06, .07, .08, .1em and once at half a pixel, some uppercase and some
+   * title case, in three different inks - so a head and the rows beneath it were often the same
+   * size and weight and the eye had nothing to hold on to. Type that is almost consistent is what
+   * "generated" actually looks like; this is the rule that ends it.
+   *
+   * Uppercase is not decoration here. At 10px a title-case head and a title-case row differ only
+   * in colour, and colour is the first thing a dim panel takes away.
+   */
 
   /* LEADING. Three, and the interface one is the default on body. */
   --lh-tight: 1.2;   /* headings, single-line chrome */
@@ -319,7 +345,7 @@ html, body {
   height: 100%;
   background: var(--bg);
   color: var(--ink);
-  font: var(--t-md)/1.5 var(--ui);
+  font: var(--t-md)/var(--lh-text) var(--ui);
   font-synthesis-weight: none;
   /* Tabular figures across the whole interface. Nearly every string here is a quantity, and a
      price whose digits change width as it ticks is the difference between a readout and a
@@ -470,77 +496,15 @@ input[type="number"] {
   flex: 0 0 auto;
   margin-left: 11px;
 }
-.stat b { color: var(--ink-dim); font-weight: 400; }
+.stat b { color: var(--ink-dim); font-weight: var(--w-regular); }
 
 /* ------------------------------------------------------- stage + left rail */
 
 .stage { display: flex; min-height: 0; overflow: hidden; position: relative; }
 
-.rail {
-  flex: 0 0 auto;
-  width: 46px;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 0;
-  padding: 2px 0;
-  background: var(--panel);
-  border-right: 1px solid var(--line);
-  overflow-y: auto;
-  scrollbar-width: none;
-}
-.rail::-webkit-scrollbar { display: none; }
+/* The rail's own geometry, states and strip live in rail.css - one file, because four was
+   how it ended up with a 30px button inside a 41px slot inside a 46px column. */
 
-/* The plugin letters.
- *
- * The abbreviations stay - VA, POC, TPO, CPR are what these things are CALLED, and replacing the
- * vocabulary of the trade with a column of invented pictograms would be less legible, not more.
- * What was sloppy was the typography: CPL, Mrk, Big, nPOC, Liq, Grid set as written is four
- * different casings down one 28px column, and ragged casing is the thing the eye reads as
- * carelessness before it reads any of the words.
- *
- * One case, one size, tracked out slightly so three and four letter forms sit on the same rhythm.
- * The source keeps its own spelling; this is presentation. */
-.rail button {
-  font: inherit;
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: .04em;
-  text-transform: uppercase;
-  color: var(--ink-faint);
-  background: transparent;
-  border: 0;
-  border-left: 2px solid transparent;
-  padding: 8px 0 8px 2px;
-  cursor: pointer;
-}
-.rail button:hover { color: var(--ink); }
-.rail button.on {
-  color: var(--ink);
-  background: var(--sel);
-  border-left-color: var(--line-2);
-}
-
-/* Drawing tools sit above the plugin toggles; the rule keeps two different kinds of control from
-   reading as one list. A tool ARMS the pointer, a plugin toggles something on the chart. */
-.rail button.tool {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 7px 0 7px 2px;
-  color: var(--ink-faint);
-}
-.rail button.tool:hover { color: var(--ink); }
-/* Buttons that stand alone (search, the pencil-lock, pinned tools) wear the same pill the
-   slots do - one hover language down the whole rail. */
-.rail > button.tool {
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  margin: 2px auto;
-  border-radius: 6px;
-}
-.rail > button.tool:hover { background: var(--sel); }
 
 /* The category flyout: the reference's tool list - icon, name, shortcut, star. */
 .toolfly {
@@ -556,9 +520,9 @@ input[type="number"] {
 .toolfly-head {
   padding: 6px 9px 7px;
   color: var(--ink-faint);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: .5px;
+  font-size: var(--t-xs);
+  font-weight: var(--w-semi);
+  letter-spacing: var(--tr-label);
   text-transform: uppercase;
 }
 .toolfly-row {
@@ -588,31 +552,19 @@ input[type="number"] {
   background: none;
   box-shadow: none;
   color: var(--ink-dim);
-  font: 11px var(--ui);
+  font: var(--t-sm) var(--ui);
 }
 .toolfly-sep { height: 1px; margin: 4px 6px; background: var(--line); }
 .toolfly-tick { display: inline-flex; width: 15px; justify-content: center; color: var(--accent, var(--ink)); }
 .toolfly-row.danger:hover { color: var(--sell-hi); }
 .toolfly-row.off { color: var(--ink-faint); cursor: default; }
 .toolfly-row.off:hover { background: transparent; color: var(--ink-faint); }
-.toolfly-why { margin-left: auto; color: var(--ink-faint); font-size: 10px; }
+.toolfly-why { margin-left: auto; color: var(--ink-faint); font-size: var(--t-xs); }
 .toolfly-star { display: inline-flex; color: var(--ink-faint); opacity: 0; }
 .toolfly-row:hover .toolfly-star, .toolfly-star.on { opacity: 1; }
 .toolfly-star.on { color: #d0a05a; }
 .toolfly-star.on svg { fill: currentColor; }
 .toolfly-star:hover { color: var(--ink); }
-.rail button.tool.on {
-  color: var(--ink);
-  background: var(--sel);
-  border-left-color: transparent;
-  border-radius: 6px;
-}
-.rail-sep {
-  height: 1px;
-  margin: 5px 5px 5px 4px;
-  background: var(--line);
-  flex: 0 0 auto;
-}
 
 /* Rail tooltip. The native title attribute takes a second to appear and cannot put the shortcut
    on its own line, and a tool palette is exactly where someone is hunting for a shortcut. */
@@ -634,7 +586,7 @@ input[type="number"] {
 }
 .railtip b {
   color: var(--ink-faint);
-  font-weight: 400;
+  font-weight: var(--w-regular);
   font-family: var(--mono);
   font-size: var(--t-xs);
 }
@@ -656,7 +608,7 @@ input[type="number"] {
   color: var(--ink-dim);
   font-size: var(--t-xs);
   font-style: normal;
-  line-height: 1.45;
+  line-height: var(--lh-ui);
 }
 
 /* indicator toggles in the toolbar */
@@ -751,7 +703,7 @@ input[type="number"] {
 }
 .sb-btn:hover { color: var(--ink); }
 .sb-btn svg { width: 11px; height: 11px; }
-.sb b { color: var(--ink-dim); font-weight: 400; }
+.sb b { color: var(--ink-dim); font-weight: var(--w-regular); }
 .sb.dim { color: #39424e; }
 /* The readouts are BUTTONS: same type and colour as the labels they replaced, plus a hover lift
    and a chevron on the two that open dropdowns - the reference's own status bar grammar. */
@@ -863,8 +815,8 @@ button.sb:hover .sb-sub { color: var(--ink-dim); }
   background: var(--track);
   color: var(--ink-dim);
   font-size: var(--t-xs);
-  font-weight: 600;
-  letter-spacing: .02em;
+  font-weight: var(--w-medium);
+  letter-spacing: var(--tr-ticker);
 }
 .tab.on .tab-tf { color: var(--ink); }
 
@@ -877,7 +829,7 @@ button.sb:hover .sb-sub { color: var(--ink-dim); }
   padding: 5px 12px;
   background: var(--panel-3);
   border: 1px solid var(--line-2);
-  border-radius: 6px;
+  border-radius: var(--r);
   color: var(--ink);
   font: var(--t-sm) var(--ui);
   white-space: nowrap;
@@ -971,10 +923,10 @@ button.sb:hover .sb-sub { color: var(--ink-dim); }
 
 .ctl.strong {
   font-family: var(--ui-display);
-  letter-spacing: -.01em;
-  font-weight: 600;
+  letter-spacing: var(--tr-tight);
+  font-weight: var(--w-semi);
   color: var(--ink);
-  font-size: 13px;
+  font-size: var(--t-md);
   background: var(--panel-2);
 }
 
@@ -987,9 +939,9 @@ button.sb:hover .sb-sub { color: var(--ink-dim); }
 /* The reference's own text-type glyph is literally the string 123 in a small outlined box - a
    designed mark there, so the same mark here rather than an invented pictogram. */
 .ctl.modeglyph {
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: .04em;
+  font-size: var(--t-xs);
+  font-weight: var(--w-semi);
+  letter-spacing: var(--tr-micro);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1373,7 +1325,7 @@ body.resizing-col canvas { cursor: ew-resize !important; }
 }
 .tape-row.buy { color: var(--buy-hi); }
 .tape-row.sell { color: var(--sell-hi); }
-.tape-row.big { background: var(--panel-3); font-weight: 600; }
+.tape-row.big { background: var(--panel-3); font-weight: var(--w-medium); }
 .tape-row .t { color: var(--ink-faint); }
 canvas { display: block; height: 100%; touch-action: none; cursor: crosshair; }
 
@@ -1465,8 +1417,8 @@ canvas { display: block; height: 100%; touch-action: none; cursor: crosshair; }
 .fld:last-child { border-bottom: 0; }
 .fld-disabled .fld-label { color: var(--ink-faint); }
 .fld-disabled .fld-input { opacity: .35; cursor: not-allowed; }
-.fld-label { color: var(--ink); font-size: 14px; }
-.fld-help { grid-column: 1 / -1; color: var(--ink-faint); font-size: 12px; line-height: 1.55; }
+.fld-label { color: var(--ink); font-size: var(--t-lg); }
+.fld-help { grid-column: 1 / -1; color: var(--ink-faint); font-size: var(--t-md); line-height: var(--lh-text); }
 
 .fld-input {
   font: inherit;
@@ -1586,7 +1538,7 @@ input.txt:focus { border-color: var(--line-2); outline: none; }
   background: var(--primary);
   border-color: var(--primary);
   color: var(--primary-ink);
-  font-weight: 600;
+  font-weight: var(--w-semi);
 }
 .btn.primary:hover {
   background: var(--primary-hover);
@@ -1626,11 +1578,11 @@ input.txt:focus { border-color: var(--line-2); outline: none; }
 .symrow:hover .s-days, .symrow:hover .s-range { color: var(--ink-dim); }
 .symrow:hover .s-venue { color: var(--ink); }
 .symrow.on { background: var(--sel); border-left-color: #6d6d75; }
-.s-sym { grid-area: sym; font-weight: 600; font-size: var(--t-md); }
+.s-sym { grid-area: sym; font-weight: var(--w-semi); font-size: var(--t-md); }
 .s-venue { grid-area: venue; color: var(--ink-dim); font-size: var(--t-sm); }
 .s-days { grid-area: days; color: var(--ink-faint); font-size: var(--t-xs); }
 .s-range { grid-area: range; color: var(--ink-faint); font-size: var(--t-xs); text-align: right; }
-.s-quote { color: var(--ink-faint); font-weight: 400; }
+.s-quote { color: var(--ink-faint); font-weight: var(--w-regular); }
 .s-range em { font-style: normal; }
 .s-range .ok { color: var(--buy-hi); }
 .s-range .fetch { color: var(--ink-dim); }
@@ -1645,8 +1597,6 @@ input.txt:focus { border-color: var(--line-2); outline: none; }
   .fld { grid-template-columns: 1fr; }
   .fld-input, .rowpick { justify-self: start; }
   .ctl { height: 26px; }
-  /* Tighter than desktop, but never tighter than the glyphs: 21px icons need real room. */
-  .rail { width: 38px; }
 }
 
 /* ------------------------------------------------------------- tab strip */
@@ -1885,7 +1835,8 @@ body.panel { position: relative; }
   background: currentColor;
   border-radius: 1px;
 }
-.navbtn:active { transform: translateY(1px); }
+/* No travel here either - the corner buttons sit half inside the price axis, where a moving
+   glyph reads as the axis itself jumping. The system presses them by ground. */
 
 /* Present to the platform, absent to the eye. Used by the date input, which Go To Date drives
    through showPicker() - and showPicker() throws on a display:none element. */
@@ -1914,56 +1865,11 @@ body.panel { position: relative; }
   box-shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 6px 18px rgba(0, 0, 0, .4);
   color: var(--ink);
   font: var(--t-sm) var(--ui);
-  line-height: 1.45;
+  line-height: var(--lh-ui);
   white-space: pre-line;
   pointer-events: none;
 }
 .tipcard[hidden] { display: none; }
-
-/* --------------------------------------------- two-part rail slots, the reference's anatomy
-   ONE pill. The square and the strip are flex siblings stretched to the same height, and the
-   hover background lives on the SLOT, so the two halves light up as a single control - "the
-   hover effect kinda goes into the other icon". The strip's own hover adds a second, slightly
-   stronger tint inside the shared pill, exactly the reference's layering. */
-.slot {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  margin: 2px 1px 2px 3px;
-}
-/* The reference's crop, taken literally: a 30px INSET square (never full-rail width), the
-   skinny strip outside it with a hair of daylight, the strip's own hover label. Hovering
-   anywhere in the slot lights the square and reveals the strip; only the pointer's own half
-   takes the stronger state. */
-.slot:hover button.tool { background: var(--sel); }
-/* :root in front: the TV appearance's `:root[data-appearance] .rail button` margin rule ties
-   on specificity and lives in a later sheet, so a plain selector loses the tie. */
-:root .rail .slot button.tool {
-  flex: 0 0 30px;
-  width: 30px;
-  height: 30px;
-  margin: 0;
-  padding: 0;
-  border-radius: 6px;
-}
-:root .rail .slot button.tool-side { margin: 0; padding: 0; }
-.tool-side {
-  flex: 0 0 9px;
-  height: 30px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: none;
-  border: 0;
-  border-radius: 4px;
-  padding: 0;
-  color: var(--ink-faint);
-  opacity: 0;
-  cursor: pointer;
-}
-.slot:hover .tool-side, .tool-side:focus-visible { opacity: 1; }
-.tool-side:hover { background: var(--sel); color: var(--ink); }
 
 /* the tool-search flyout: a field on top, the catalogue under it */
 .toolfly-searchwrap { display: flex; flex-direction: column; max-height: min(560px, 78vh); }

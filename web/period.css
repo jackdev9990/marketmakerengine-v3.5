@@ -37,7 +37,7 @@
   padding: 6px 0 8px;
   color: var(--ink);
   font-size: var(--t-md);
-  font-weight: 600;
+  font-weight: var(--w-semi);
   text-align: center;
 }
 
@@ -146,7 +146,7 @@
 
 /* Session and time zone: the caption on its own line, bold, the control below with its button. */
 .pp-ostack { display: flex; flex-direction: column; gap: 4px; margin-bottom: 4px; }
-.pp-olabel { color: var(--ink); font-size: var(--t-md); font-weight: 600; }
+.pp-olabel { color: var(--ink); font-size: var(--t-md); font-weight: var(--w-semi); }
 .pp-oline { display: flex; align-items: center; gap: 6px; }
 
 .pp-orow {
@@ -199,6 +199,7 @@
   border: 0;
   background: var(--panel-2);
   color: var(--ink-dim);
+  /* type-exempt: the caret drawn in a 10px spin button - glyph sizing, not type. */
   font-size: 8px;
   line-height: 1;
   cursor: pointer;
@@ -207,22 +208,13 @@
 .pp-spinbtn:hover:not(:disabled) { color: var(--ink); }
 .pp-spinbtn:disabled { opacity: .5; cursor: default; }
 
-/* The small square buttons beside Session and Chart Timezone. */
+/* The small square buttons beside Session and Chart Timezone: a field, square, at the dense
+   height. Face and hover are the control system's. */
 .pp-ibtn {
   flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 22px;
+  width: var(--c-sm);
   padding: 0;
-  border: 1px solid var(--line-2);
-  border-radius: var(--r);
-  background: var(--panel-2);
-  color: var(--ink-dim);
-  cursor: pointer;
 }
-.pp-ibtn:hover { color: var(--ink); border-color: var(--focus); }
 
 /* The instrument's own numbers, bottom right, italic, as the reference prints them. */
 .pp-instr {
@@ -239,23 +231,10 @@
 .pp-foot { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 12px; }
 .pp-spacer { flex: 1 1 auto; }
 
-.pp-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: 26px;
-  padding: 0 14px;
-  border: 1px solid var(--line-2);
-  border-radius: var(--r);
-  background: var(--panel-2);
-  color: var(--ink-dim);
-  font: var(--t-md) var(--ui);
-  cursor: pointer;
-}
-.pp-btn:hover { color: var(--ink); background: var(--panel-3); }
-.pp-apply { color: var(--ink); }
-.pp-btn:disabled { opacity: .45; cursor: default; }
-.pp-btn:disabled:hover { color: var(--ink-dim); border-color: var(--line-2); background: var(--panel-2); }
+/* The footer's two buttons are the system's field; Apply is the system's primary. This dialog
+   sets the type one size up, because its footer is the one place a period picker asks its
+   question in full words. */
+.pp-btn { font-size: var(--t-md); }
 
 /* Narrow: the columns stack over the options rather than squeezing them to nothing. */
 @media (max-width: 640px) {

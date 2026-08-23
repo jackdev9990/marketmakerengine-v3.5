@@ -1,0 +1,439 @@
+/* THE CONTROL SYSTEM.
+ *
+ * ------------------------------------------------------------------ why this file exists
+ *
+ * Forty pressable things had grown up in this application, each one styled where it happened to
+ * be written: seven heights between 17 and 30 pixels, three capsule radii, two radii hard-coded
+ * at 4 and 5 pixels that could not follow a theme, five different answers to "this one is
+ * currently ON", and four different outlined buttons. Every one of them was defensible on its own
+ * and the row they made together was not. That is what a stranger means when they say an
+ * interface looks machine-made: not one ugly button, but no two buttons agreeing on anything.
+ *
+ * And underneath them sat a skeuomorphic recipe - a gradient body, a lit rim along the top, a
+ * darker bottom edge, a contact shadow, a pixel of press travel. It is the 2008 web button. Two
+ * of the five appearances wore it in full, and it leaked into the other three through the welded
+ * toolbar groups, because the theme that removes it listed the controls to flatten by hand and
+ * the list had drifted. A recipe that has to be un-done by every theme is the wrong default.
+ *
+ * ------------------------------------------------------------------ what it is instead
+ *
+ * The grammar every current professional tool converged on - TradingView's chrome, which this
+ * product's default appearance already ports, and equally Linear's, Figma's, Stripe's: a control
+ * is FLAT. It is a ground, a hairline and a label. Depth is carried by the palette - a control's
+ * ground is one step off its surround - never by a gradient or a shadow. Nothing about it is
+ * pretending to be a physical object.
+ *
+ * FOUR ROLES, and every pressable thing in the product is exactly one of them:
+ *
+ *   quiet    A verb. Transparent at rest, and hover LIGHTS ITS INK rather than putting a plate
+ *            behind it. Toolbar verbs, icon buttons, window controls, row controls.
+ *   field    A control that carries a VALUE or commits something: a hairline frame around a
+ *            transparent body. Buttons, chips, steppers, the welded toolbar groups, tiles.
+ *   on       The one answer to "this is currently selected": the quiet ground, full-strength ink.
+ *            The accent is NOT this - it is reserved, below.
+ *   primary  The single committing action on a surface. Filled, and the only filled thing on it.
+ *
+ * THE ACCENT is spent on four things and nothing else: the current period, the armed drawing
+ * tool, a checked box, and a focused field - and only in an appearance that HAS an accent. The
+ * base palette's is a grey on purpose, so there the period is stated in weight and ink instead.
+ * A colour that marks everything marks nothing.
+ *
+ * THREE HEIGHTS: 20 for an icon inside a list row, 24 for dense chrome, 28 for the default
+ * control and for every button that commits. Nothing in between, so a row of controls lines up
+ * without anyone measuring.
+ *
+ * ONE RADIUS - var(--r), which is themed, so controls follow the appearance instead of sitting at
+ * 4px inside a 1px-radius theme. The capsule survives in exactly one place, on a TAG: a thing
+ * that labels rather than acts.
+ *
+ * ------------------------------------------------------------------ how it is arranged
+ *
+ * Paint lives here; geometry stays with the component that owns it. A file that draws a panel
+ * keeps its layout, spacing and structure, and does not restate what a button looks like - the
+ * comment at each site says so. This sheet loads directly after style.css, so an appearance can
+ * still tune the system and a component can still override a single value deliberately.
+ */
+
+:root {
+  /* Three heights. */
+  --c-row: 20px;
+  --c-sm: 24px;
+  --c-md: 28px;
+
+  /* Two paddings, matched to them: dense, and wide enough for a word that commits. */
+  --c-pad-sm: 8px;
+  --c-pad-wide: 14px;
+
+  /* The one capsule, for tags. */
+  --r-tag: 999px;
+
+  /* State grounds, derived from the palette rather than picked per control, so they are correct
+     on a light appearance without a second table. */
+  --c-press: color-mix(in srgb, var(--ink) 12%, var(--panel-2));
+  --c-line: var(--line-2);
+  --c-line-hover: var(--ink-faint);
+}
+
+/* One transition for every control, so the whole chrome responds at one speed. Linear, and fast:
+   an eased or bouncy control that reports market state makes the state look uncertain. */
+.ctl,
+.btn,
+.chip,
+.tab,
+.tfq,
+.navbtn,
+.sb-btn,
+button.sb,
+.win-btn,
+.dw-btn,
+.ot-btn,
+.rb-btn,
+.th-preset,
+.newtab-view,
+.toggles button,
+.ip-pill,
+.cp-btn,
+.pp-btn,
+.pp-ibtn,
+.pp-addbtn,
+.pp-spinbtn,
+.nw-chip,
+.nw-segbtn,
+.nw-srcbtn,
+.fl-step,
+.fl-chip,
+.up-pill {
+  transition: background-color 90ms linear, border-color 90ms linear, color 90ms linear;
+}
+
+/* =============================================================== the quiet role
+ *
+ * A verb, and nothing more. THE HOVER LAW, stated once and applied everywhere: a control with no
+ * face at rest never gains one on hover. Its ink lights and NOTHING appears - no plate, no
+ * border, no ground. The grey square materialising behind a small glyph, twenty times across one
+ * toolbar, is the single loudest default-UI tell; the expensive version of hover is luminance. */
+.ctl,
+.tab,
+.tfq,
+.navbtn,
+.sb-btn,
+button.sb,
+.win-btn,
+.dw-btn,
+.ot-btn,
+.rb-btn,
+.toggles button,
+.nw-chip,
+.nw-segbtn,
+.pp-addbtn {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--r);
+  box-shadow: none;
+  color: var(--ink-dim);
+  cursor: pointer;
+}
+
+.ctl:hover,
+.tab:hover,
+.tfq:hover,
+.navbtn:hover,
+.sb-btn:hover,
+button.sb:hover,
+.win-btn:hover,
+.dw-btn:hover,
+.ot-btn:hover,
+.rb-btn:hover,
+.toggles button:hover,
+.nw-chip:hover,
+.nw-segbtn:hover,
+.pp-addbtn:hover {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--ink);
+}
+
+/* =============================================================== the field role
+ *
+ * A control that carries a value or commits something: a hairline around a transparent body. The
+ * hairline is what says "there is a control here" without a plate saying it louder. */
+.btn,
+.chip,
+.th-preset,
+.newtab-view,
+.ip-pill,
+.cp-btn,
+.pp-btn,
+.pp-ibtn,
+.nw-srcbtn,
+.fl-step,
+.fl-chip,
+.sym-group,
+.tf-group,
+.stepper,
+.nw-seg {
+  background: transparent;
+  border: 1px solid var(--c-line);
+  border-radius: var(--r);
+  box-shadow: none;
+  color: var(--ink-dim);
+}
+
+.btn:hover,
+.chip:hover,
+.th-preset:hover,
+.newtab-view:hover,
+.ip-pill:hover,
+.cp-btn:hover,
+.pp-btn:hover,
+.pp-ibtn:hover,
+.nw-srcbtn:hover,
+.fl-step:hover,
+.fl-chip:hover {
+  background: transparent;
+  border-color: var(--c-line-hover);
+  color: var(--ink);
+}
+
+/* A welded group is one field with zones inside it, not a row of fields: its children give up
+   their own body and keep only their type and their ink. */
+.sym-group > *,
+.tf-group > *,
+.tf-group .tf-quick > *,
+.stepper > * {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+/* =============================================================== the on role
+ *
+ * ONE answer, everywhere, to "this is currently selected": the quiet ground and full-strength
+ * ink. It was five answers - an accent fill here, --sel there, --panel-3 in a third place - and a
+ * reader had to learn each surface separately to know what was on. */
+.tab.on,
+.chip.on,
+.toggles button.on,
+.dw-btn.on,
+.ip-pill.on,
+.nw-chip.on,
+.nw-segbtn.on,
+.nw-srcbtn.on,
+.fl-step.on,
+.fl-chip.on,
+.fl-fbtn.open,
+.ladder-bar .ctl.on {
+  background: var(--sel);
+  border-color: var(--c-line);
+  color: var(--ink);
+  box-shadow: none;
+}
+/* A latch with no frame at rest does not grow one when it latches - the ground is the whole
+   statement. */
+.tab.on,
+.toggles button.on,
+.dw-btn.on,
+.nw-chip.on,
+.nw-segbtn.on,
+.ladder-bar .ctl.on {
+  border-color: transparent;
+}
+
+/* The viewport buttons at the end of the tab strip are the owner's own exception, and a correct
+   one: a latched auto-scale shows as ink with a hairline UNDER it, no plate at all, because they
+   sit half inside the price axis where a plate would read as part of the chart. style.css draws
+   that underline; the system only has to not put a ground behind it. */
+
+/* The current period is a latch like any other, and it is the one latch that also carries weight:
+   a period is read at a glance from across a desk. An appearance with a real accent spends it
+   here - theme-tv.css does, which is where TradingView puts its blue - and the base palette,
+   whose "accent" is a grey by design, states it in ink instead. */
+.tfq.on,
+.tf-group .tfq.on {
+  background: var(--sel);
+  border-color: transparent;
+  color: var(--ink);
+  font-weight: var(--w-semi);
+}
+
+/* The tool rail is deliberately NOT in this system. It is a palette, not a toolbar: an icon
+   column whose latch is the armed tool, whose hover is a pill on the standalone buttons, and
+   whose geometry is set by the icon rather than by a text height. It is internally consistent
+   already, style.css owns it, and each appearance themes it - dragging it in here would trade a
+   coherent component for a uniform one. */
+
+/* =============================================================== the primary role
+ *
+ * The one committing action on a surface, and the only filled thing on it. */
+.btn.primary,
+.cp-apply,
+.pp-apply {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-ink);
+  font-weight: var(--w-semi);
+}
+.btn.primary:hover,
+.cp-apply:hover,
+.pp-apply:hover {
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
+  color: var(--primary-ink);
+}
+
+/* Destructive: the sell colour as INK, filling only under the pointer. A permanently red button
+   in a toolbar is a warning nobody reads by the second day. */
+.btn.danger {
+  border-color: color-mix(in srgb, var(--sell) 45%, transparent);
+  color: var(--sell-hi);
+}
+.btn.danger:hover {
+  background: var(--sell);
+  border-color: var(--sell);
+  color: #fff;
+}
+
+/* A verb with no frame at all - the third button in a footer, next to a primary and an outline. */
+.btn.ghost {
+  border-color: transparent;
+  background: transparent;
+}
+.btn.ghost:hover { border-color: transparent; background: transparent; color: var(--ink); }
+
+/* =============================================================== press, disabled, focus
+ *
+ * THE PRESS. No travel. A control that moves is a control pretending to be a physical object,
+ * which is the whole tell this file removes; the ground steps one shade instead. Travel also
+ * costs a repaint of whatever sits under it, which on a live tape is not free. */
+.ctl:active,
+.btn:active,
+.chip:active,
+.tab:active,
+.tfq:active,
+.navbtn:active,
+.sb-btn:active,
+button.sb:active,
+.win-btn:active,
+.dw-btn:active,
+.ot-btn:active,
+.rb-btn:active,
+.th-preset:active,
+.newtab-view:active,
+.toggles button:active,
+.ip-pill:active,
+.cp-btn:active,
+.pp-btn:active,
+.pp-ibtn:active,
+.pp-addbtn:active,
+.pp-spinbtn:active,
+.nw-chip:active,
+.nw-segbtn:active,
+.nw-srcbtn:active,
+.fl-step:active,
+.fl-chip:active,
+.up-pill:active {
+  transform: none;
+  box-shadow: none;
+  background: var(--c-press);
+}
+/* Except the two that are already filled, where a grey press would read as the button breaking. */
+.btn.primary:active,
+.cp-apply:active,
+.pp-apply:active { background: var(--primary-hover); }
+
+/* Disabled says so once, in opacity, and stops answering the pointer. Every control that can be
+   disabled used to do this its own way, or not at all. */
+.ctl:disabled,
+.btn:disabled,
+.chip:disabled,
+.tfq:disabled,
+.navbtn:disabled,
+.sb-btn:disabled,
+.win-btn:disabled,
+.dw-btn:disabled,
+.ot-btn:disabled,
+.rb-btn:disabled,
+.th-preset:disabled,
+.toggles button:disabled,
+.ip-pill:disabled,
+.cp-btn:disabled,
+.pp-btn:disabled,
+.pp-ibtn:disabled,
+.pp-addbtn:disabled,
+.pp-spinbtn:disabled,
+.nw-chip:disabled,
+.nw-segbtn:disabled,
+.nw-srcbtn:disabled,
+.fl-step:disabled,
+.fl-chip:disabled {
+  opacity: .45;
+  cursor: default;
+  pointer-events: none;
+}
+
+/* Focus is the accent, one hairline, inside the control's own edge so it cannot change the
+   layout. Declared in style.css for every element; restated here only so a control that draws its
+   own border cannot lose it. */
+.btn:focus-visible,
+.chip:focus-visible,
+.ctl:focus-visible,
+.ip-pill:focus-visible,
+.nw-srcbtn:focus-visible,
+.fl-step:focus-visible,
+.fl-chip:focus-visible {
+  outline: 1px solid var(--focus);
+  outline-offset: -1px;
+}
+
+/* =============================================================== the three heights
+ *
+ * Applied by role, not per component, so a row of mixed controls lines up. Where a component
+ * needs a different metric for a real reason - a tile, a tag - it says so at its own site. */
+.btn,
+.cp-btn,
+.pp-btn,
+.ip-pill,
+.nw-srcbtn {
+  height: var(--c-md);
+  padding: 0 var(--c-pad-wide);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font: inherit;
+  font-size: var(--t-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+/* A committing word gets the wide padding; a chip in a dense strip does not. */
+.chip,
+.nw-chip,
+.nw-segbtn,
+.pp-ibtn,
+.fl-step,
+.fl-chip {
+  height: var(--c-sm);
+  padding: 0 var(--c-pad-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font: inherit;
+  font-size: var(--t-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ot-btn { height: var(--c-row); }
+
+/* The capsule, kept for the one thing it is right for: a TAG, which labels rather than acts. */
+.nw-pill,
+.nw-symchip,
+.up-pill { border-radius: var(--r-tag); }
+
+/* =============================================================== reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .ctl, .btn, .chip, .tab, .tfq, .navbtn, .sb-btn, button.sb, .win-btn, .dw-btn, .ot-btn,
+  .rb-btn, .th-preset, .newtab-view, .toggles button, .ip-pill, .cp-btn,
+  .pp-btn, .pp-ibtn, .pp-addbtn, .pp-spinbtn, .nw-chip, .nw-segbtn, .nw-srcbtn, .fl-step,
+  .fl-chip, .up-pill { transition: none; }
+}

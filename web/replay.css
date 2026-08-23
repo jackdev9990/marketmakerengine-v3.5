@@ -19,29 +19,24 @@
 }
 .rb[hidden] { display: none; }
 
+/* Transport verbs: the system's quiet role, at the dense height, in this bar's smaller type. */
 .rb-btn {
-  height: 24px;
+  height: var(--c-sm);
   min-width: 28px;
   padding: 0 7px;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--ink-dim);
   font: var(--t-xs) var(--ui);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 5px;
-  cursor: pointer;
 }
-.rb-btn:hover { color: var(--ink); }
-.rb-btn:active { background: var(--sel); }
 .rb-btn svg { fill: none; }
 
-/* Play is the one control that reports as well as acts, so it carries the state. */
+/* Play is the one control that reports as well as acts, so it carries the state - and it latches
+   the way every latch in the product does. */
 .rb-play { color: var(--ink); }
 .rb-play svg { fill: currentColor; }
-.rb-play.on { background: var(--panel-3); }
+.rb-play.on { background: var(--sel); }
 
 .rb-stop { color: var(--ink-dim); }
 .rb-stop:hover { color: var(--sell-hi); border-color: var(--sell); }
