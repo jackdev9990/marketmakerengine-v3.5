@@ -74,6 +74,67 @@
 
 # liquiditycharts.xyz - where things stand, 2026-08-22 (midday)
 
+## 08-23 pm - IT MOVES LIKE A CHART, AND THE BARS ARE HIS BUILD'S
+
+His report: "I still cannot move around like on the BTCUSD chart ... it will not even scroll to
+the right", and "the candles from the right side are better but still not the best - it should be
+like hyperdash - just copy hyperdiscipline", and "a yellow rectangle highlight when you hover".
+
+### Navigation (this was the blocker)
+
+- The pan and zoom BOTH RAN the whole time. The right edge was welded to the newest point
+  (`if (nt1 > t1f) nt1 = t1f`), so there was nowhere to push price TO and the thing felt locked.
+  `lib/liqheat.js` now owns the window arithmetic - `clampWindow` / `zoomWindow` / `panWindow`,
+  `OVERSCROLL = 1`, the same constant the chart settled on in lib/viewport.js - so the two views
+  and the keyboard cannot drift apart.
+- Right edge goes a WHOLE SCREEN past the newest point; the left edge does not, because there is
+  no data there. shift+wheel and trackpad deltaX pan. Arrows pan (shift = half screen), up/down
+  zoom, Home / End, 0 resets - armed only while the pointer is over the map, since it can sit in
+  a split beside the chart and two surfaces taking the arrows is worse than one. Two fingers pinch.
+- DOUBLE-CLICK AN AXIS, not the plot. On the plot it could never fire: a click there opens the
+  level drill-in, so the first click of the pair put a window under the second.
+- A CANDLE'S WIDTH COMES FROM TIME (`candleWidth` / `candleStepMs`), not plotW/count. Bars that do
+  not widen when you zoom are the clearest tell that a pane is not really a chart, and under
+  overscroll the count included off-screen bars so they got THINNER as you scrolled into space.
+- GATE: `tools/probe-liqnav.mjs [Map|Heatmap]` asserts the SHAPE of the window after each gesture.
+  A probe that only checked "did the view change" would have passed all the way through the
+  report. `verify:liqheat` covers the arithmetic headlessly.
+
+### The bars
+
+- Ported from his old build: `HyperDiscipline/src/components/trade/LiqOverlay.jsx` - flat fill at
+  0.6, a one-pixel rim at 0.9, 2px radius on the TIP only. The gradient that was here has no edge,
+  so a run of neighbouring levels blurred into one smear and the ladder could not be counted.
+  Length alone carries size, which is what he asked for originally.
+- HOVER = GOLD `#e8b14d` (his HD.warn), fill and rim, and the level whose drill-in is open stays
+  lit so it is findable after the window is dragged aside.
+- Off-range markers are back: "$613.94M long liqs below", plain coloured text - his own note in
+  that file says a pill or an arrow glyph there reads as AI chrome.
+- The crosshair also marks the hovered CANDLE, tags the time on the strip, and the OHLC legend
+  follows the crosshair instead of always printing the last bar.
+
+### Chrome
+
+- ONE toolbar strip (`.lv-toprow.lv-strip`) holding tabs | timeframes-or-heat-controls | camera,
+  sectioned by hairlines, chips with no panels of their own. It was three floating groups and, on
+  the heatmap, two rows - which cost the field 20px of height as well as looking unfinished.
+- LESSON: a COPY of this lane's control CSS was still in windows.css from an old slicing restore.
+  liqmap.css loads later and won every property it declared - but it never declared `position`, so
+  the stale `position: absolute` went on applying and the row kept floating out of the toolbar it
+  had been moved into. Two copies of a rule set conflict in whatever NEITHER of them mentions.
+  The copy is deleted and the live rule states its own position.
+
+### Two flicker bugs that were most of "it has glitches"
+
+- `loadMap` wrote null on ANY failure, and it refreshes every 20s: one refused tick emptied the
+  panel and, with no mark, the axis fit stopped capping - the whole ladder from 40,000 to 140,000
+  at once, candles as a hairline - then the next tick put it back. It keeps the last good map now;
+  only a coin CHANGE clears it.
+- `fitPriceRange` caps at a percentage OF THE MARK and that cap is guarded on the mark being
+  finite, so EVERY FIRST PAINT before the map lands had no cap at all. Reproduced one run in three
+  by a probe that simply opened the pane. The fit falls back to the last traded price; the mark
+  LINE and its tag still say what the venue says, or say nothing.
+
 ## 08-23 - THE PICTURE CAN LEAVE THE SITE (share image)
 
 LIVE. `web/lib/liqshot.js` + a camera button on the liq map's tab row, so Map / Heatmap / Stops
