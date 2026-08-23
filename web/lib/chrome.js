@@ -1,4 +1,5 @@
 import { lucide } from './icons.js';
+import { drawIcon, hasDrawIcon } from './draw-icons.js';
 import { claimHover, releaseHover } from './hover-guard.js';
 /* Application chrome: menu bar, left rail, indicator toggles, status bar.
  *
@@ -401,25 +402,21 @@ export function renderToggles(host, api) {
 /* Tool glyphs as inline SVG paths in a 16x16 box. Drawn rather than typed for the same reason the
  * pane gear is: the symbol fonts render these at wildly inconsistent weights and some ship them as
  * colour emoji, which puts a cartoon in a monochrome rail. */
-/* Tool glyphs: 16x16, one stroke weight, one idea each.
+/* One glyph, from whichever of the two families owns the name.
  *
- * Drawn rather than typed because the symbol fonts render these at wildly inconsistent weights and
- * some ship them as colour emoji, which puts a cartoon in a monochrome rail.
- *
- * Kept strictly geometric - a bare diagonal for a trend line, a bare rule for a horizontal - with
- * no end-caps, dots or flourishes. Decorated icons are the thing that makes a toolbar look
- * generated: the reference's rail is plain line geometry and reads instantly at 15px, which
- * ornamented versions of the same shapes do not.
+ * There are two on purpose. The chrome set (web/lib/icons.js) dresses menus, dialogs and the
+ * status bar. The DRAWING set (web/lib/draw-icons.js) dresses the rail and the tool flyouts, and
+ * it exists because a charting instrument - a pitchfork, a disjoint channel, a fixed-range volume
+ * profile - is in no general icon set, and because the rail's glyphs have to be hairlines on the
+ * 28 box or the column reads as a strip of small solid shapes instead of an instrument.
  */
-function icon(name) {
-  /* Delegates to the Lucide set. The hand-drawn 16px table that lived here is gone: hand-authored
-     glyphs - a cursor sketched as a triangle, a brush as one wobbly curve - are precisely what
-     reads as machine-generated. A designed set carries the optical corrections a sketch cannot.
-
-     21 on the reference's own scale: their rail draws 28-grid glyphs in 40px rows, and 15px in a
-     28px column was the single loudest "too small" in the chrome. At 21 the 24-grid stroke lands
-     at ~1.75px, which is their optical weight too. */
-  return lucide(name, 21);
+function icon(name, size = 28) {
+  /* THE DRAWING FAMILY FIRST. web/lib/draw-icons.js draws the instruments on the reference's own
+     28 box as filled one-unit hairlines - see tools/gen-draw-icons.mjs for why that grid and that
+     weight, both of which are measured off the running product rather than remembered. Anything
+     the family does not have is chrome, and falls through to the chrome set at a size that
+     matches: a 28-grid hairline and a 24-grid glyph are not the same number of pixels. */
+  return hasDrawIcon(name) ? drawIcon(name, size) : lucide(name, Math.round(size * 0.75));
 }
 
 /* A tooltip that follows the rail rather than the OS title attribute: the native one takes a
@@ -446,7 +443,12 @@ function showTip(anchor, title, key, note, below) {
     tipEl.style.left = Math.max(4, Math.min(r.left, innerWidth - t.width - 4)) + 'px';
     tipEl.style.top = r.bottom + 5 + 'px';
   } else {
-    tipEl.style.left = r.right + 3 + 'px';
+    /* Clear of the COLUMN, not of the button. A rail button is 34 wide inside a 52 wide rail with
+       an 11px strip on its edge, so a tip placed three pixels off the button lands on top of the
+       strip it is describing. The tip leaves from the rail's own right edge when there is one. */
+    const host = anchor.closest ? anchor.closest('.rail') : null;
+    const left = (host ? host.getBoundingClientRect().right : r.right) + 4;
+    tipEl.style.left = left + 'px';
     tipEl.style.top = Math.min(r.top + (r.height - t.height) / 2, innerHeight - t.height - 4) + 'px';
   }
 }
@@ -630,7 +632,7 @@ function openRailFly(btn, build) {
       if (row.head) { fly.appendChild(el('div', 'toolfly-head', row.head)); continue; }
       if (row.sep) { fly.appendChild(el('div', 'toolfly-sep')); continue; }
       const r = el('button', 'toolfly-row' + (row.danger ? ' danger' : '') + (row.off ? ' off' : ''));
-      if (row.icon) r.appendChild(icon(row.icon));
+      if (row.icon) r.appendChild(icon(row.icon, 24));
       const name = el('span', 'toolfly-name', row.label);
       r.appendChild(name);
       if (row.off) {
@@ -663,7 +665,7 @@ const REMOVE_LOCKED_KEY = 'orderflow.removeLocked.v1';
 /* One tool row, shared by the group flyouts and the search panel: icon, name, chord, star. */
 function toolRow(t, api, groupId) {
   const row = el('button', 'toolfly-row' + (api.activeTool() === t.id ? ' on' : ''));
-  row.appendChild(icon(t.icon));
+  row.appendChild(icon(t.icon, 24));
   row.appendChild(el('span', 'toolfly-name', t.title));
   if (t.key) row.appendChild(el('kbd', null, t.key.replace(' ', ' + ')));
   const star = el('span', 'toolfly-star' + (pinnedTools().includes(t.id) ? ' on' : ''));
@@ -758,7 +760,8 @@ function slotWith(host, mainBtn, sideLabel, openSet) {
   slot.appendChild(mainBtn);
   if (openSet) {
     const side = el('button', 'tool-side');
-    side.appendChild(lucide('chevronRight', 8));
+    side.setAttribute('aria-label', sideLabel || 'More');
+    side.appendChild(icon('caretRight', 11));
     side.addEventListener('pointerdown', (e) => e.stopPropagation());
     side.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -828,6 +831,9 @@ export function renderRail(host, api) {
     for (const g of TOOL_GROUPS) for (const tid of g.tools) grouped.add(tid);
 
     for (const g of TOOL_GROUPS) {
+      /* The reference rules off its measurers and its zoom from the instruments above them, and
+         it is right to: those two answer questions about the chart, the rest put marks on it. */
+      if (g.id === 'gMeasure') host.appendChild(el('div', 'rail-sep'));
       const inGroup = g.tools.includes(active);
       const curId = inGroup ? active : (g.tools.includes(last[g.id]) ? last[g.id] : g.tools[0]);
       let t = specs.find((x) => x.id === curId);
@@ -841,6 +847,7 @@ export function renderRail(host, api) {
       if (!t) continue;
       const b = el('button', 'tool' + (inGroup && active !== 'cursor' ? ' on' : '')
         + (g.id === 'gCursor' && active === 'cursor' ? ' on' : ''));
+      b.setAttribute('aria-label', t.title);
       b.appendChild(icon(t.icon));
       /* TWO-PART SLOT, his spec against the reference's own anatomy: "main button to click
          that icon itself. And then a small tiny button on the right side of it." The square
@@ -870,51 +877,116 @@ export function renderRail(host, api) {
     for (const id of pins) {
       const t = specs.find((x) => x.id === id);
       const b = el('button', 'tool' + (api.activeTool() === t.id ? ' on' : ''));
+      b.setAttribute('aria-label', t.title);
       b.appendChild(icon(t.icon));
       b.addEventListener('click', () => api.setTool(t.id));
       b.addEventListener('mouseenter', () => showTip(b, t.title, t.key));
       b.addEventListener('mouseleave', hideTip);
-      host.appendChild(b);
+      slotWith(host, b, null, null);
     }
 
     /* anything the taxonomy misses still gets a row - a tool must never become unreachable */
     for (const t of specs) {
       if (grouped.has(t.id) || pins.includes(t.id) || t.legacy) continue;
       const b = el('button', 'tool' + (api.activeTool() === t.id ? ' on' : ''));
+      b.setAttribute('aria-label', t.title);
       b.appendChild(icon(t.icon));
       b.addEventListener('click', () => api.setTool(t.id));
       b.addEventListener('mouseenter', () => showTip(b, t.title, t.key));
       b.addEventListener('mouseleave', hideTip);
-      host.appendChild(b);
+      slotWith(host, b, null, null);
     }
   }
 
   if (palette) return;   // the palette is drawing tools only; the rest lives in the hub
 
+  host.appendChild(el('div', 'rail-sep'));
   {
     const sr = el('button', 'tool');
+    sr.setAttribute('aria-label', 'Search tools');
     sr.appendChild(icon('search'));
     sr.addEventListener('click', () => { hideTip(); openToolSearch(sr, api); });
     sr.addEventListener('mouseenter', () => showTip(sr, 'Search tools', '',
       'Every drawing tool by name - star one to pin it here'));
     sr.addEventListener('mouseleave', hideTip);
-    host.appendChild(sr);
+    slotWith(host, sr, null, null);
   }
 
-
-  /* The object tree, at the foot of the rail rather than in the plugin block above it.
+  /* THE FOOT OF THE COLUMN: the switches that act ON drawings rather than making one.
    *
-   * It was reachable only by pressing "/", which is fine once you know and invisible until then -
-   * and it is not a plugin: it does not put anything on the chart, it lists what is already
-   * there. Bottom of the rail, under a rule, next to the panel it opens. */
+   * Magnet, stay-in-drawing-mode, lock all, hide all, the object tree and remove-all were all
+   * BUILT - state, persistence, the lot - and none of them had a door. The magnet had a keyboard
+   * path and a settings key and no button anywhere in the window; "stay in drawing mode" could
+   * only be turned on by editing local storage. That is worse than missing: the work is paid for
+   * and nobody can reach it.
+   *
+   * They live where the reference puts them, under a rule at the bottom of the rail, because they
+   * are modes rather than instruments and mixing the two makes the column unreadable. */
   host.appendChild(el('div', 'rail-grow'));
+  host.appendChild(el('div', 'rail-sep'));
+
+  const footBtn = (name, on, title, key, note, act) => {
+    const b = el('button', 'tool' + (on ? ' on' : ''));
+    b.setAttribute('aria-label', title);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    b.appendChild(icon(name));
+    b.addEventListener('click', () => { hideTip(); act(); });
+    b.addEventListener('mouseenter', () => showTip(b, title, key, note));
+    b.addEventListener('mouseleave', hideTip);
+    slotWith(host, b, null, null);
+    return b;
+  };
+
+  if (api.magnet) {
+    const strong = api.magnetMode && api.magnetMode() === 'strong';
+    const mg = el('button', 'tool' + (api.magnet() ? ' on' : ''));
+    mg.setAttribute('aria-label', 'Magnet mode');
+    mg.setAttribute('aria-pressed', api.magnet() ? 'true' : 'false');
+    mg.appendChild(icon('magnet'));
+    mg.addEventListener('click', () => { hideTip(); api.toggleMagnet(); });
+    mg.addEventListener('mouseenter', () => showTip(mg, 'Magnet mode', '',
+      strong ? 'Snaps every point to the nearest OHLC' : 'Snaps a point dropped near an OHLC'));
+    mg.addEventListener('mouseleave', hideTip);
+    slotWith(host, mg, 'Magnet strength', api.setMagnetMode ? () => openRailFly(mg, () => [
+      { label: 'Weak magnet', icon: 'magnet', checked: !strong,
+        act: () => api.setMagnetMode('weak') },
+      { label: 'Strong magnet', icon: 'magnet', checked: strong,
+        act: () => api.setMagnetMode('strong') },
+    ]) : null);
+  }
+  if (api.setKeepDrawing) {
+    footBtn('keepTool', api.keepDrawing(), 'Stay in drawing mode', '',
+      'The tool stays armed after a drawing is finished',
+      () => api.setKeepDrawing(!api.keepDrawing()));
+  }
+  if (api.setAllLocked) {
+    footBtn('lockTool', api.allLocked(), 'Lock all drawings', '',
+      'Locked drawings cannot be moved or grabbed',
+      () => api.setAllLocked(!api.allLocked()));
+  }
+  if (api.setDrawingsHidden) {
+    footBtn('hideTool', api.drawingsHidden(), 'Hide all drawings', '',
+      'They stay on the chart - they just stop being painted',
+      () => api.setDrawingsHidden(!api.drawingsHidden()));
+  }
+
+  /* The object tree. It was reachable only by pressing "/", which is fine once you know and
+     invisible until then - and it is not a plugin: it does not put anything on the chart, it
+     lists what is already there. */
   if (api.objects) {
-    const ob = el('button', 'rail-obj' + (api.objectsOpen && api.objectsOpen() ? ' on' : ''));
-    ob.appendChild(icon('layers'));
-    ob.addEventListener('click', () => { hideTip(); api.objects(); });
-    ob.addEventListener('mouseenter', () => showTip(ob, 'Objects', '/'));
-    ob.addEventListener('mouseleave', hideTip);
-    host.appendChild(ob);
+    footBtn('objects', api.objectsOpen && api.objectsOpen(), 'Objects', '/',
+      'Everything drawn on this chart, by name', () => api.objects());
+  }
+  if (api.clearDrawings) {
+    const total = api.drawingCounts ? (api.drawingCounts().drawings || 0) : 0;
+    const rm = footBtn('trashTool', false, 'Remove drawings', '',
+      total ? `${total} on this chart` : 'Nothing drawn yet', () => {
+        if (!total) return;
+        openRailFly(rm, () => [
+          { label: 'Remove drawings', danger: true, act: () => api.clearDrawings() },
+        ]);
+      });
+    if (!total) rm.disabled = true;
   }
 }
 

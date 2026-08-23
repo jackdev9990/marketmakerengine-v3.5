@@ -16,6 +16,7 @@ import { openDrawingDialog, setPriceDecimals } from './lib/drawing-dialog.js';
 import { openFpbsDialog } from './lib/fpbs-dialog.js';
 import { showContextMenu, showMenuAt, openSettingsDialog, closeMenus } from './lib/menu.js';
 import { openInstrumentPicker } from './lib/instrument-picker.js';
+import { setTicker } from './lib/ticker.js';
 import {
   PALETTE, applyPalette, fontStack, short, full, shadeBasis, drawClusters, drawClusterText, drawCandle, drawPoc,
   drawStacks, drawSideProfile, drawVwap, drawLevels, drawTpo, drawVaLines, nakedPocs, drawNakedPocs,
@@ -4838,6 +4839,10 @@ const chromeApi = {
   },
   drawingCounts: () => Tools.counts(),
   clearDrawings(opts) { Tools.clearAll(opts); paintChrome(); schedule(); refreshObjectTree(() => schedule()); },
+  /* The object tree's door. It was on keysApi only - the "/" shortcut - so the rail's own button
+     was asking for a function this api never carried and quietly rendered nothing. */
+  objects: () => openObjectTree(() => { paintChrome(); schedule(); }),
+  objectsOpen: isObjectTreeOpen,
   activeTool: () => Tools.active(),
   setTool(id) {
     /* Choosing the plain cursor means "done drawing", so the palette goes with it. Leaving it up
@@ -5052,7 +5057,14 @@ function chrome() {
      document that still has them keeps them current. */
   if ($('mbSymbol')) $('mbSymbol').textContent = S.symbol;
   if ($('mbPeriod')) $('mbPeriod').textContent = periodLabel();
-  $('symBtn').textContent = S.symbol;
+  /* The toolbar says the same name the picker does, so it is set the same way - asset in full
+     ink, settlement one step back. Two different treatments of one string across two surfaces of
+     one product is the kind of near-miss that reads as nobody having decided.
+
+     No base is passed: the toolbar holds a symbol, not a catalogue row, and looking the pair up
+     on every repaint to learn a fact the string already carries is work for nothing. ticker.js
+     falls back to its own tail list, which is right for every name this venue set contains. */
+  setTicker($('symBtn'), S.symbol);
   $('venueBtn').textContent = `${S.venue}${S.market ? ' · ' + S.market : ''}`;
   /* When a non-time bar type is running, the timeframe is not what decides a bar - saying "15m"
    * there would be a lie. Show the type and its threshold instead. */

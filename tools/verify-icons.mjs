@@ -12,6 +12,7 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { ICONS, FRAME, AUTHORED_NAMES, INSTRUMENT_STROKE } from '../web/lib/icons.js';
+import { DRAW_ICONS } from '../web/lib/draw-icons.js';
 
 const fail = [];
 const bad = (msg) => fail.push(msg);
@@ -173,12 +174,20 @@ const CALLS = [
   /\bicon:\s*'([A-Za-z]+)'/g,
   /\biconBtn\(\s*'([A-Za-z]+)'/g,
 ];
+/* THE OTHER FAMILY. The drawing system - the rail and the tool flyouts - resolves its names from
+   web/lib/draw-icons.js first and falls through to this set only for chrome, so an instrument
+   name that lives there is covered, not missing. That module has its own generator and its own
+   verifier (tools/verify-draw-icons.mjs); this rule only needs to know the names. */
+const DRAWN = new Set(Object.keys(DRAW_ICONS));
+
 for (const file of walk('web')) {
-  if (file.endsWith(join('lib', 'icons.js'))) continue;
+  if (file.endsWith(join('lib', 'icons.js')) || file.endsWith(join('lib', 'draw-icons.js'))) continue;
   const src = readFileSync(file, 'utf8');
   for (const re of CALLS) {
     for (const m of src.matchAll(re)) {
-      if (!(m[1] in ICONS)) bad(`${file}: asks for icon '${m[1]}', which the set does not have`);
+      if (!(m[1] in ICONS) && !DRAWN.has(m[1])) {
+        bad(`${file}: asks for icon '${m[1]}', which neither set has`);
+      }
     }
   }
 }
