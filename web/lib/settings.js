@@ -817,7 +817,18 @@ export function defaults() {
     markers: {
       title: 'Auto-Markers',
       fields: {
-        show: bool('Show markers', false),
+        /* ON out of the box, which was the open question left on this feature.
+         *
+         * The reference terminal draws these on an empty chart and so does every desk that uses
+         * one: yesterday s high, today s open and the value area are the lines a trader would
+         * otherwise draw by hand before doing anything else. Off by default meant the single most
+         * useful thing on the chart was behind a window somebody had to know existed.
+         *
+         * What that costs is now nine lines rather than seventeen - the week and the month ship
+         * switched off - and every one of them spans the same way. See periodGroup in
+         * settings-exo.js. Existing installs keep whatever they last chose; only a new one opens
+         * with them on. */
+        show: bool('Show markers', true),
         sessionLabelFontSize: num('Session label font size', 10, 8, 16, 1),
         utcDayLabel: bool('UTC day label + marker', true),
         dashStyle: pick('Marker dash style', 'Dashed 4x4', ['Solid', 'Dashed 4x4', 'Dashed 6x6', 'Dashed 10x6']),
