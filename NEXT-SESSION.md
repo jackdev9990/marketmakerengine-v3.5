@@ -275,6 +275,72 @@ table under the chart and he has not complained about it. Ask before changing it
 TOOLING NOTE: the SHELL does not pass `?set=` through to its panel iframe - drive `/chart.html`
 directly. `?panel=pX&tick=N` is how to reach a tab-level value like the tick multiplier.
 
+## 08-23 - MISSING CANDLES, SPLIT-SCREEN CONTROLS, AND THE DEFAULT
+
+All live on prod.
+
+### The archive stopped healing (this is the important one)
+
+`git archive` APPLIES core.autocrlf, which is `true` on the Windows machine we deploy from. So
+`deploy.sh` shipped **CRLF** shell scripts to a Linux box while every check here read LF and
+passed - `git show HEAD:file` is LF, `git ls-files --eol` says i/lf, only the extracted archive is
+wrong. bash rejects `set -euo pipefail\r`, so liquiditycharts-catchup.service exited 2 the instant
+it started, EVERY NIGHT FROM 08-21. Catch-up is what repairs holes in the bar archive from Bybit's
+published data, so three days of gaps became permanent. The user's report was "candles are
+missing".
+
+- `.gitattributes` pins `text eol=lf` for *.sh, *.service, *.timer, nginx.conf. An `eol` attribute
+  is the only thing that overrides core.autocrlf inside git archive.
+- `npm run verify:eol` (tools/verify-eol.mjs) reads bytes for 0x0d; deploy.sh runs it against the
+  EXTRACTED ARCHIVE, beside the boot-check, because the tree is not what ships.
+- DO NOT write that guard in shell. The first version was `grep -rlU $'\r'`, Git Bash mangled the
+  CR out of the pattern, grep ran with an EMPTY pattern and aborted a correct deploy. It is in
+  node, which the deploy already requires.
+- Aug 20/21/22 re-fetched and now hold 96/96 bars each.
+
+### The live recorder lost hours at a time
+
+Three holes on 08-23 (60, 60, 90 min) with a HEALTHY socket through all of them: it reconnected in
+two seconds and kept answering pings for the next hour while delivering no trades. The watchdog
+fed its clock from every message INCLUDING PONGS, so a live connection with a dead subscription
+was invisible to it. Venue traded 21.9M in one of those hours against our 2.3M.
+
+Two clocks in bybitLive.ts now: `lastMsg` (45s, dead connection) and `lastTrade`, fed only by an
+actual publicTrade payload - resubscribe at 90s, recycle the socket at 240s only if that did not
+help. Reconnects also RESEED from REST, which they never did, so a reconnect no longer permanently
+loses its own downtime. Integrity ratio went 0.107 -> 0.901 within the hour. Watch
+`/api/live/status` `integrity[]`: 1.0 is truth, and it has been logging the disagreement hourly
+into a journal nobody reads for days - worth wiring to hd-notify.
+
+### A narrow PANEL is not a phone
+
+mobile.css gated the ENTIRE phone chrome on `max-width: 640px`, and the width a panel frame
+reports is the PANEL'S. A desktop split screen (feed left, chart right) handed the chart a 481px
+frame and it became the phone app: #clusterBtn, #textBtn, .stepper (Tick) and #settingsBtn all
+display:none - exactly the controls that decide whether cluster numbers can be drawn. Report was
+"it won't let me zoom in to see the cluster, I can only see the colours". Both mobile.css blocks
+and the mobilebar's JS switch now also require `pointer: coarse`, the way touch.css always did.
+THE TWO MUST AGREE - a bar without the layout that makes room for it is worse than either.
+
+NOTE: this gate was swept out of app.js once by another session's app.js commit while mobile.css
+kept it. If the phone bar shows up on a desktop panel again, that is what happened.
+
+### The chart opens on a footprint
+
+Was `Void / None` - a site selling footprint clusters opening on a plain candle chart. Now
+**Delta Cluster + Delta text** (single figure per cell stays legible at the width it opens at;
+two-column Bid-Ask needs roughly twice the bar). Carried to EXISTING users by a one-shot migration
+`orderflow.migrated.clusterDefault`, not a settings-key bump - a bump would have thrown away
+everyone's colours, theme and layout. Choosing Void again sticks.
+
+TESTING NOTE: do not test settings by poking localStorage. The live page re-saves its in-memory
+tree seconds after load and clobbers the edit, so the test lies in both directions. Drive the real
+control (`#clusterBtn` -> menu item) or use `?set=` on chart.html.
+
+OPEN: the auto-fitter lands on ~6 bars on a wide-range BTC day at tick x100, because it keeps the
+largest bar count whose rows still clear 12px. Legible, but thin as a first impression. Untouched
+- it was tuned against his own past complaint about coarse ticks, so it is his call.
+
 ## SHARED-TREE RULES (08-22 evening - three sessions in one tree now)
 
 - A THIRD session works in this tree (commits "The DOM becomes a real book", "Resting limit
