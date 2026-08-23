@@ -20,6 +20,14 @@
  *    same millisecond, price and size. Counting them adds 0.65% of volume that the venue's own
  *    trade archive does not have. So the comparison is run both ways and the ex-liquidation one
  *    is the one that has to pass.
+ *
+ * 3. MICROSECONDS. Coinbase stamps a trade to the microsecond and a millisecond is as fine as
+ *    anything downstream goes, so a print at .9995 of a second lands in one bar here and can land
+ *    in the next one there. On 2026-08-22 that is the whole remaining difference: 4 cells short,
+ *    5 cells over, -0.026% on the day - and the walk is provably complete, because the first
+ *    trade id of that day and the first of the next differ by exactly the 1,909,790 trades it
+ *    wrote. A handful of prints moving across a bar edge is not missing data, which is what the
+ *    short/extra split below exists to tell apart.
  */
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
