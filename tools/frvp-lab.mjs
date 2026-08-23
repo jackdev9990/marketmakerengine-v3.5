@@ -233,7 +233,7 @@ writeFileSync(OUT, canvas.toBuffer('image/png'));
   const dg = globalThis.window && globalThis.window.__frvpDiag;
   if (dg) {
     const pad = 40;
-    const x = Math.max(0, Math.round((xOf(rangeFrom) - pad) * SCALE));
+    const x = Math.max(0, Math.round((dg.x0 - pad) * SCALE));
     const y = Math.max(0, Math.round((yOf(dg.hi) - 120) * SCALE));
     const w2 = Math.min(canvas.width - x, Math.round((dg.maxW + pad * 4) * SCALE));
     const h2 = Math.min(canvas.height - y, Math.round((yOf(dg.lo) - yOf(dg.hi) + 180) * SCALE));

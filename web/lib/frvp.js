@@ -1116,7 +1116,11 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer } = {}) {
     const close = bars[bars.length - 1].close;
     const up = close >= open;
     const col = up ? PALETTE.candleUp : PALETTE.candleDown;
-    const cx = Math.round(baseX + dir * (maxW + 9)) + 0.5;
+    /* Tucked against the histogram rather than standing out in the candle field. At arm's length
+       it reads as one more price bar - a very tall one in the middle of the chart - which is the
+       opposite of what a summary of the range is for. Narrower than a chart candle too, for the
+       same reason. */
+    const cx = Math.round(baseX + dir * (maxW + 6)) + 0.5;
     const yo = g.yOf(open);
     const yc = g.yOf(close);
     const bodyY = Math.round(Math.min(yo, yc));
@@ -1139,20 +1143,20 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer } = {}) {
     if (t === 'OHLC' || t === 'OC') {
       /* The bar form: open ticks left, close ticks right, no body at all. */
       ctx.beginPath();
-      ctx.moveTo(cx - 5, Math.round(yo) + 0.5);
+      ctx.moveTo(cx - 4, Math.round(yo) + 0.5);
       ctx.lineTo(cx, Math.round(yo) + 0.5);
       ctx.moveTo(cx, Math.round(yc) + 0.5);
-      ctx.lineTo(cx + 5, Math.round(yc) + 0.5);
+      ctx.lineTo(cx + 4, Math.round(yc) + 0.5);
       if (t === 'OC') {
         ctx.moveTo(cx, Math.round(yo) + 0.5);
         ctx.lineTo(cx, Math.round(yc) + 0.5);
       }
       ctx.stroke();
     } else {
-      ctx.fillRect(cx - 3, bodyY, 7, bodyH);
+      ctx.fillRect(cx - 2.5, bodyY, 5, bodyH);
       if (t === 'Bordered Candle') {
         ctx.strokeStyle = PALETTE.ink;
-        ctx.strokeRect(cx - 3.5, bodyY + 0.5, 7, bodyH);
+        ctx.strokeRect(cx - 3, bodyY + 0.5, 5, bodyH);
       }
     }
     ctx.globalAlpha = dim;
@@ -1163,7 +1167,10 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer } = {}) {
   if (typeof window !== 'undefined') {
     window.__frvpDiag = {
       tick: g.tickSize, step, rows: vp.rows.length, bars: bars.length, i0, i1,
-      lo: vp.lo, hi: vp.hi, poc, vah: vp.vah, val: vp.val, maxW, volume: o.volume,
+      lo: vp.lo, hi: vp.hi, poc, vah: vp.vah, val: vp.val, volume: o.volume,
+      /* Where the histogram actually IS, not just how wide: a right-placed profile lives at the
+         far end of its range, and anything cropping to the drawing needs the origin as well. */
+      maxW, baseX, dir, x0: Math.min(baseX, baseX + dir * maxW),
     };
   }
 
