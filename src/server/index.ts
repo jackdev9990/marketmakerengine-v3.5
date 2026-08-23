@@ -18,6 +18,7 @@ import { subscribe, subscribeTape, liveStatus } from '../live/bybitLive.js';
 import { startRecorder, foldTodaySync } from '../live/recorder.js';
 import { integrityStatus } from '../live/integrity.js';
 import { recorderLockStatus, recorderLockFile } from '../live/recorderLock.js';
+import { instrumentTick, warmInstrumentTicks } from '../venues/instrumentTick.js';
 import { journalDir } from '../live/tapeJournal.js';
 import { parseTapeCsv } from '../ingest/importTape.js';
 import { FootprintAccumulator } from '../aggregate/accumulator.js';
@@ -1766,6 +1767,10 @@ const server = createServer((req, res) => {
       return json(200, {
         cvdAnchor,
         symbol,
+        /* The instrument's OWN price step, so the client's Tick control means twenty ticks when it
+           says x20 rather than twenty tenths of a dollar on an instrument that steps by a cent.
+           Null while the venue table is still warming; the client keeps its configured value. */
+        exchangeTick: instrumentTick(ds.venue, symbol),
         venue: ds.venue,
         tick,
         tfMinutes: tfMs / 60_000,
@@ -1925,6 +1930,9 @@ server.listen(PORT, () => {
      the recorder lock on its way to dying, or the machine's real recorder waits out a ninety
      second staleness window for a claim that lasted an instant. */
   startRecorder(PORT);
+  /* Pull the venue's instrument table once at boot, so the first chart of the session already
+     knows what one tick is on its symbol rather than assuming a tenth of a dollar. */
+  warmInstrumentTicks();
   for (const d of scanDatasets()) {
     console.log(
       `  ${d.venue}:${d.symbol}  tick $${d.tick}  ${d.tfMs / 60_000}m  ` +

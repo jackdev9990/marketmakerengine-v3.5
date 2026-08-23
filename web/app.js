@@ -182,6 +182,7 @@ const S = {
   live: false,
   followNow: true,
   finestTick: 0,
+  exchangeTick: 0,   // the venue's own price step for the current symbol; 0 until it answers
   historyDone: false,
   oiMeta: null,
   toolGeom: null,
@@ -233,6 +234,7 @@ function tabToState() {
   S.market = t.market;
   S.followNow = t.followNow !== false;
   S.finestTick = 0; // re-learned from the next response; symbols have different base grids
+  S.exchangeTick = 0; // and different price steps - a cent on one coin, a thousandth on the next
   S.userTick = false; // a hand-picked tick belongs to the symbol it was picked on
   Tools.loadFor(`${S.venue}:${S.symbol}`); // a level on BTC means nothing on ETH
   Alerts.loadFor(`${S.venue}:${S.symbol}`); // and neither does an alert
@@ -1244,6 +1246,13 @@ async function loadBars(extraDaysBack = 0) {
     setRight(at + (S.vp.rightFrac || 0), 'time-anchor');
     S.vpAnchored = true;
   }
+  /* THE INSTRUMENT'S OWN TICK, from the venue rather than from a number somebody typed in
+     Settings once. The Tick control is a multiplier of it - "x20" is twenty of the instrument's
+     steps - which is only true if the base is the instrument's. One hand-set 0.10 for all 8,441
+     symbols made x20 mean two dollars on BTCUSD and two cents' worth of steps on a coin that
+     ticks by 0.001, so the same number in this chart and in another tool drew different ladders.
+     Absent (an older server, a venue with no table) leaves the configured value in charge. */
+  if (r.exchangeTick > 0) S.exchangeTick = r.exchangeTick;
   // the ladder is built from the finest grid AVAILABLE, not the one that answered
   if (r.source && r.source.tick > 0) S.finestTick = r.source.finest || r.source.tick;
   if (S.finestTick > 0) setPriceDecimals(Math.max(0, -Math.floor(Math.log10(S.finestTick))));
@@ -1345,6 +1354,18 @@ async function loadBars(extraDaysBack = 0) {
     setRight(null, 'autofit');
     S.vp.manualScale = false; // a new dataset at a different price range must not stay off-screen
     S.autofit = false;
+    /* A ZOOM ASKED FOR BEFORE THE DATA EXISTED, applied now that it does.
+     *
+     * Opening the liquidation map wants a week of bars on screen, not the autofit's hour and a
+     * half: the axis has to span the ladder, and over ninety minutes price moves half a per cent,
+     * so the candles arrive as a flat line against a wall of levels. Setting the count at the
+     * click cannot work - the autofit above runs after the bars land and overwrites it - so the
+     * request is parked and spent here, once. */
+    if (S.pendingBarCount) {
+      S.vp.count = S.pendingBarCount;
+      S.pendingBarCount = 0;
+      setRight(null, 'liqmap');
+    }
   }
   clampTraced('app');
   await loadOi();
@@ -6758,6 +6779,34 @@ function openNewTabPage() {
 
     onOpenInstrument: (row) => openInstrumentRow(row),
 
+    /* "Liq Map" gives you THIS chart with the levels on it.
+     *
+     * The tab keeps whatever instrument it is already on - opening the map from an ETH chart
+     * should not drag you to BTC - and only falls back to the venue and symbol he actually reads
+     * when the tab has never been given one. Turning the overlay on is the other half: an
+     * indicator that has to be found in a menu after the thing that needs it has been opened is
+     * an indicator nobody turns on. */
+    onLiqOnChart: () => {
+      const t = activeTab();
+      if (!t.symbol) {
+        t.venue = 'bybit';
+        t.symbol = 'BTCUSD';
+        t.market = 'inverse';
+      }
+      setV(S.settings, 'liqmap.show', true);
+      saveSettings(S.settings);
+      openInstrumentRow({ venue: t.venue, symbol: t.symbol, market: t.market });
+      /* AND OPEN IT AT A ZOOM WHERE THE LADDER READS.
+       *
+       * The axis has to span the levels - tens of per cent - and over the default hour and a half
+       * of bars price moves half of one, so the candles arrive as a flat line against a wall of
+       * levels and the first impression is of a broken chart. Over a week they cross most of the
+       * ladder and the picture is the one this is for. Ordinary zoom state, so the first scroll
+       * takes it wherever he wants. */
+      /* Parked rather than set: the autofit that runs when the bars land would overwrite it. */
+      S.pendingBarCount = 500;
+    },
+
     /* Same instrument, a tab of its own - the watchlist stays where it is. A new tab is pushed
        first and made active, so the row lands on a tab that has nothing to lose rather than
        overwriting the one the list is standing on. */
@@ -6807,6 +6856,9 @@ function switchInstrument(row) {
   S.followNow = true;
   S.autofit = true;
   S.finestTick = 0;
+  /* A new instrument steps by its own amount - a cent, a thousandth, a tenth of a dollar - so the
+     old one's is dropped rather than carried across. The next response names it. */
+  S.exchangeTick = 0;
   const m = row.symbol.match(/^[A-Z0-9]+?(?=USD|_PERP|-)/);
   setV(S.settings, 'chart.tickSize', defaultTickFor(m ? m[0] : row.symbol.slice(0, 3)));
   commitView();
@@ -6972,7 +7024,9 @@ function gridMult() {
   return Math.max(1, Math.round(grid / base));
 }
 
-const exchangeTick = () => cfg('data.exchangeTick') || 0.1;
+/* The venue's answer wins; Settings is the fallback and the override for anything it cannot
+   name. See the adoption in the bars response. */
+const exchangeTick = () => S.exchangeTick || cfg('data.exchangeTick') || 0.1;
 
 /* Inverse contracts are quoted in USD; the label should not claim otherwise. */
 const quoteUnit = () => (S.symbol && /USDT$/.test(S.symbol) ? 'USDT' : 'USD');

@@ -81,7 +81,8 @@
     "verify:news": "npx tsx tools/verify-news.mjs",
     "icons": "node tools/gen-icons.mjs && node tools/verify-icons.mjs",
     "repair:journal": "tsx src/cli/repair-journal.ts",
-    "verify:tape": "tsx src/cli/verify-tape.ts"
+    "verify:tape": "tsx src/cli/verify-tape.ts",
+    "verify:rows": "tsx src/cli/verify-rows.ts"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
