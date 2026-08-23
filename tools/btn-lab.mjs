@@ -12,6 +12,7 @@
  * stylesheets load through the real cascade and nothing here is a copy that can drift.
  */
 import { chromium } from 'playwright-core';
+import { execFileSync } from 'node:child_process';
 import { readdirSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -30,7 +31,11 @@ function findChromium() {
 }
 
 const OUT = process.argv[2] ?? 'btn-lab';
-const LIST = process.argv.slice(3).length ? process.argv.slice(3) : ['tv', 'own', 'familiar'];
+const LIST = (process.argv.slice(3).length ? process.argv.slice(3) : ['tv', 'own', 'familiar'])
+  .filter((a) => !a.startsWith('--'));
+/* `--rev=<sha>` serves web/*.css out of a git revision while the running server serves today's
+   markup, so a before/after pair differs only by the stylesheet under test. */
+const REV = (process.argv.find((a) => a.startsWith('--rev=')) ?? '').slice(6);
 const ORIGIN = process.env.LC_ORIGIN ?? 'http://localhost:8080';
 mkdirSync(OUT, { recursive: true });
 
@@ -77,6 +82,8 @@ const ROWS = [
   ['fl-fbtn', '<button class="ctl fl-fbtn"><span class="fl-fbtn-label">Venue</span></button>'],
   ['fl-chip', '<button class="fl-chip">1m</button> <button class="fl-chip on">5m</button>'],
   ['up-pill', '<button class="up-pill">Update ready</button>'],
+  ['-- disabled', '<button class="btn" disabled>Cancel</button> <button class="btn primary" disabled>OK</button> <button class="chip" disabled>Auto</button> <button class="ctl" disabled>Indicators</button> <button class="pp-btn" disabled>Apply</button>'],
+  ['-- focused', '<button class="btn" id="focusme">Cancel</button> <button class="chip">Auto</button> <button class="ip-pill">Price</button>'],
 ];
 
 const SHEETS = ['style', 'controls', 'windows', 'panel', 'panels', 'picker', 'news', 'period', 'objects',
@@ -111,10 +118,23 @@ const report = [];
 for (const appearance of LIST) {
   const ctx = await browser.newContext({ viewport: { width: 1100, height: 1700 }, deviceScaleFactor: 2 });
   const page = await ctx.newPage();
+  if (REV) {
+    /* The dev server appends `?v=dev`, so a `*.css` glob matches nothing - match the PATH. */
+    await ctx.route((url) => url.pathname.endsWith('.css'), (route) => {
+      const name = new URL(route.request().url()).pathname.replace(/^\//, '');
+      let body = null;
+      try { body = execFileSync('git', ['show', `${REV}:web/${name}`], { encoding: 'utf8', maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'ignore'] }); } catch { /* absent at that revision */ }
+      if (process.env.LAB_DEBUG) console.log('  rev css', name, body === null ? 'ABSENT' : body.length);
+      return body === null
+        ? route.fulfill({ status: 404, body: '' })
+        : route.fulfill({ status: 200, contentType: 'text/css; charset=utf-8', body });
+    });
+  }
   await page.route('**/__btnlab', (route) => route.fulfill({
     status: 200,
     contentType: 'text/html; charset=utf-8',
-    body: PAGE.replace('__ROWS__', JSON.stringify(ROWS)),
+    body: (REV ? PAGE.replace(/href="\/([a-z-]+)\.css"/g, 'href="/$1.css?v=rev"') : PAGE)
+      .replace('__ROWS__', JSON.stringify(ROWS)),
   }));
   await page.goto(`${ORIGIN}/__btnlab`, { waitUntil: 'networkidle' });
   /* After load, not before: documentElement does not exist yet when an init script runs, and a
@@ -137,6 +157,15 @@ for (const appearance of LIST) {
   }
   await page.waitForTimeout(200);
   await page.screenshot({ path: join(OUT, `lab-${appearance}-hover.png`), fullPage: true });
+  for (const nodeId of nodeIds) {
+    await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] }).catch(() => {});
+  }
+  /* focus-visible needs a KEYBOARD focus - clicking a button focuses it without painting the
+     ring, which is exactly why a broken focus ring survives every mouse-driven review. */
+  await page.keyboard.press('Tab');
+  await page.evaluate(() => { document.getElementById('focusme')?.focus({ focusVisible: true }); });
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: join(OUT, `lab-${appearance}-focus.png`), fullPage: true });
 
   /* A control the system forgot falls back to the BROWSER's own button face - a light plate in
      the middle of a dark tool. Nothing may reach the user styled by the user agent. */
