@@ -24,8 +24,9 @@ import { createHash } from 'node:crypto';
 import { parseFeed, parseX, parseTelegram, trimPublisher, type RawItem } from './parse.js';
 import { SOURCES, BY_ID, isJunk, publicSources } from './sources.js';
 import { tag } from './tag.js';
-import { add, canonicalUrl, loadRecent, ringSize } from './store.js';
+import { add, canonicalUrl, loadRecent, ringSize, setSourceFilter } from './store.js';
 import { learnAvatar, warmMarks, mark } from './marks.js';
+import { warmLogos } from './logos.js';
 import { fetchKalshi, fetchPolymarket } from './odds.js';
 import type { NewsItem, Source, SourceHealth } from './types.js';
 
@@ -268,8 +269,14 @@ function tick(): void {
 
 export function startNews(): void {
   if (timer) return;
+  /* Before the ring is filled, so a source turned off is absent from the seed as well as from the
+     stream - see setSourceFilter in store.ts. */
+  setSourceFilter((src) => enabled.has(src));
   loadRecent();
   void warmMarks();
+  /* The asset art, from the venues that list them - see logos.ts. One pass at boot, then never
+     again: the files stay on disk. */
+  void warmLogos();
   /* The first pass is spread over the first minute rather than fired at once: twenty-two feeds in
      the same second is a spike that some hosts answer with a refusal, and it is also the moment a
      restart is busiest with everything else this server starts. */

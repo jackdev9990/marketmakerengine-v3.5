@@ -16,8 +16,11 @@ export interface NewsAsset {
   /** What the pill says: BTC, NVDA, CL, BRENTOIL, JPY. */
   sym: string;
   kind: AssetKind;
-  /** How the price is fetched. Crypto carries a venue key, everything else a Yahoo symbol. */
-  quote: string;
+  /** Where it trades - which decides where its price and its logo come from. */
+  venue: 'hl' | 'xyz' | 'cex';
+  /** The venue's own market string: `BTC`, `xyz:AAPL`, `BTCUSDT`. Every pill resolves to one,
+   *  because a pill that names no market is decoration. */
+  market: string;
   /** How sure the tagger is. A name match is 1, a topic match ("oil" -> CL) is lower. */
   score: number;
 }

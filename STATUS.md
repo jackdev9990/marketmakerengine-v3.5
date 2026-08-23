@@ -78,22 +78,32 @@ labelled as such.
 **A wire, as a view.** File > New tab > News, or Add Widget > News, or drag it into a split - it is
 a panel like any other, so a chart beside a live feed is one drag.
 
-Twenty-nine sources are polled by the server, not the browser: Bloomberg (markets, economics,
+Twenty sources are polled by default and fifteen more wait in the settings panel; the server does the polling, not the browser: Bloomberg (markets, economics,
 technology), CNBC, Reuters, Associated Press, Benzinga, MarketWatch, Yahoo Finance, Investing.com,
 ForexLive, the FT, Seeking Alpha, BBC, Al Jazeera, SEC press, CoinDesk, The Block, Cointelegraph,
 Decrypt, CryptoSlate, the squawk accounts the owner named - Watcher Guru, Walter Bloomberg,
 FinancialJuice, Wu Blockchain, The Kobeissi Letter - and two prediction markets, Kalshi and
 Polymarket, read from their own APIs.
 
-**Every row says what it moves.** A headline is tagged with the instruments it is about, and each
-one shows as a pill carrying the percentage AND the price. "Saudi oil logistics roiled by Houthis'
-Red Sea threat" tags CL and BRENTOIL; "a historic stock selloff in South Korea" tags EWY. The
-tagger runs once per story on the server, over a dictionary of 157 instruments and 73 topics, and
-`npm run verify:news` holds it to 31 real headlines with the instruments a trader would name -
-including six that must tag NOTHING, because "Amazon rainforest" is not a story about AMZN.
+**Every row says what it moves, and only in markets you can take.** A headline is tagged with the
+instruments it is about, each shown as a pill carrying the venue's own logo, the percentage AND the
+price. The universe is deliberately narrow: 155 instruments, every one of them listed on
+Hyperliquid, its HIP-3 `xyz` dex, or Bybit. That is the owner's rule - "the assets should be only
+assets that are available on Bybit, Binance and Hyperliquid, because traders on ours are either
+Hyperliquid or other CEX traders" - and it is why the equities are Apple, Nvidia, Samsung, SK
+Hynix and the rest of the HIP-3 list rather than the S&P 500 by name. A story about JPMorgan tags
+nothing, because nobody here can trade it.
 
-Crypto prices come from our own tickers (Bybit + Hyperliquid, the same numbers the watchlist
-shows); shares, ETFs, futures, FX and indices come from Yahoo's chart endpoint, cached a minute.
+Prices come from the venue that lists the market: crypto from our own tickers (Bybit +
+Hyperliquid, the same numbers the watchlist shows), and every HIP-3 equity, commodity, index and
+currency from one `metaAndAssetCtxs` call against the xyz dex - which is one request for all 116
+markets, is the price this reader would actually trade at, and does not go stale over a weekend the
+way an exchange close does. Logos are the venue's own art, downloaded once into `data/news/logos`.
+
+`npm run news:universe` asks the venues whether every instrument in the dictionary is still listed,
+and prints the HIP-3 markets the dictionary does not yet know. `npm run verify:news` holds the
+tagger to 32 real headlines - including six that must tag NOTHING, because "Amazon rainforest" is
+not a story about AMZN and Wells Fargo is not a market here.
 
 **Filters.** Category chips (Crypto / Stocks / Macro / World), per-source on-off with each source's
 health printed beside it, "only stories with a market", search with a veto grammar (`fed -opinion`),

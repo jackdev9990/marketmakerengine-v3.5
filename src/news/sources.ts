@@ -53,13 +53,15 @@ export const SOURCES: Source[] = [
     note: 'AP\'s own feed answers 401. This is their copy through Google News.' },
   { id: 'benzinga', name: 'Benzinga', kind: 'rss', url: 'https://www.benzinga.com/feed',
     home: 'https://www.benzinga.com', cats: ['stocks'], every: 60,
-    note: 'Benzinga Lightning is a paid squawk with no public endpoint; this is their open newsroom feed.' },
+    note: 'Benzinga Lightning is a paid squawk with no public endpoint; this is their open newsroom feed.', off: true },
   { id: 'marketwatch', name: 'MarketWatch', kind: 'rss', url: 'https://feeds.content.dowjones.io/public/rss/mw_topstories',
     home: 'https://www.marketwatch.com', cats: ['stocks'], every: 60 },
   { id: 'yahoo-finance', name: 'Yahoo Finance', kind: 'rss', url: 'https://finance.yahoo.com/news/rssindex',
-    home: 'https://finance.yahoo.com', cats: ['stocks'], every: 90 },
+    home: 'https://finance.yahoo.com', cats: ['stocks'], every: 90, off: true,
+    note: 'Off by default: Shopping copy and listicles down the same pipe as market news. Turn it on here if you want it.' },
   { id: 'investing', name: 'Investing.com', kind: 'rss', url: 'https://www.investing.com/rss/news.rss',
-    home: 'https://www.investing.com', cats: ['stocks'], every: 90 },
+    home: 'https://www.investing.com', cats: ['stocks'], every: 90, off: true,
+    note: 'Off by default: Aggregated wire copy that arrives here through better sources first. Turn it on here if you want it.' },
   { id: 'forexlive', beat: true, name: 'ForexLive', kind: 'rss', url: 'https://www.forexlive.com/feed/news',
     home: 'https://www.forexlive.com', cats: ['macro'], every: 60 },
   { id: 'ft', name: 'Financial Times', kind: 'rss', url: 'https://www.ft.com/rss/home',
@@ -71,7 +73,8 @@ export const SOURCES: Source[] = [
 
   /* ------------------------------------------------------------------ world */
   { id: 'bbc-world', beat: true, name: 'BBC World', kind: 'rss', url: 'https://feeds.bbci.co.uk/news/world/rss.xml',
-    home: 'https://www.bbc.com/news', cats: ['world'], every: 180 },
+    home: 'https://www.bbc.com/news', cats: ['world'], every: 180, off: true,
+    note: 'Off by default: General news; the wires above carry the market-moving half. Turn it on here if you want it.' },
   { id: 'bbc-business', beat: true, name: 'BBC Business', kind: 'rss', url: 'https://feeds.bbci.co.uk/news/business/rss.xml',
     home: 'https://www.bbc.com/news/business', cats: ['macro'], every: 180, off: true },
   { id: 'aljazeera', beat: true, name: 'Al Jazeera', kind: 'rss', url: 'https://www.aljazeera.com/xml/rss/all.xml',
@@ -81,7 +84,8 @@ export const SOURCES: Source[] = [
 
   /* ----------------------------------------------------------------- crypto */
   { id: 'coindesk', beat: true, name: 'CoinDesk', kind: 'rss', url: 'https://www.coindesk.com/arc/outboundfeeds/rss/?outputType=xml',
-    home: 'https://www.coindesk.com', cats: ['crypto'], every: 90 },
+    home: 'https://www.coindesk.com', cats: ['crypto'], every: 90, off: true,
+    note: 'Off by default: Overlaps The Block and Cointelegraph almost item for item. Turn it on here if you want it.' },
   { id: 'theblock', beat: true, name: 'The Block', kind: 'rss', url: 'https://www.theblock.co/rss.xml',
     home: 'https://www.theblock.co', cats: ['crypto'], every: 90 },
   { id: 'cointelegraph', beat: true, name: 'Cointelegraph', kind: 'rss', url: 'https://cointelegraph.com/rss',
@@ -89,7 +93,7 @@ export const SOURCES: Source[] = [
   { id: 'decrypt', beat: true, name: 'Decrypt', kind: 'rss', url: 'https://decrypt.co/feed',
     home: 'https://decrypt.co', cats: ['crypto'], every: 120 },
   { id: 'cryptoslate', beat: true, name: 'CryptoSlate', kind: 'rss', url: 'https://cryptoslate.com/feed/',
-    home: 'https://cryptoslate.com', cats: ['crypto'], every: 120 },
+    home: 'https://cryptoslate.com', cats: ['crypto'], every: 120, off: true },
   { id: 'beincrypto', beat: true, name: 'BeInCrypto', kind: 'rss', url: 'https://beincrypto.com/feed/',
     home: 'https://beincrypto.com', cats: ['crypto'], every: 120, off: true },
   { id: 'cryptopotato', beat: true, name: 'CryptoPotato', kind: 'rss', url: 'https://cryptopotato.com/feed/',
@@ -136,7 +140,8 @@ export const SOURCES: Source[] = [
   { id: 'kalshi', name: 'Kalshi', kind: 'odds', url: 'kalshi',
     home: 'https://kalshi.com', cats: ['macro'], every: 300 },
   { id: 'polymarket', name: 'Polymarket', kind: 'odds', url: 'polymarket',
-    home: 'https://polymarket.com', cats: ['macro'], every: 300 },
+    home: 'https://polymarket.com', cats: ['macro'], every: 300, off: true,
+    note: 'Off by default: Kalshi already carries the prediction-market lane. Turn it on here if you want it.' },
 
   /* ------------------------------------------------------- what X still has
    *

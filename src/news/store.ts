@@ -125,7 +125,18 @@ export interface Query {
   limit?: number;
 }
 
+/* WHICH SOURCES THIS INSTALL IS ACTUALLY READING.
+ *
+ * Turning a source off stops the poller; it does not erase what that source already filed, and the
+ * scrollback went on serving it - so after trimming the default set to a clean twenty, the feed
+ * still opened on rows from the five that had just been turned off. A source that is off is off in
+ * the archive too. Installed by the poller rather than read from it, because the poller imports
+ * this module and a cycle between them is how a module graph stops loading. */
+let polled: (src: string) => boolean = () => true;
+export const setSourceFilter = (fn: (src: string) => boolean): void => { polled = fn; };
+
 function matches(it: NewsItem, q: Query): boolean {
+  if (!polled(it.src)) return false;
   /* THE JUNK RULES APPLY TO THE PAST TOO. They are matched on read, not only on ingest, for the
      same reason the tagger is: a rule added tomorrow because a wire started filing eleven "price
      prediction" rows an hour should clean what is already on disk, not only what arrives next.

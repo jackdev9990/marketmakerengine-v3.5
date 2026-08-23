@@ -59,6 +59,7 @@ import { startNews, subscribeNews, newsHealth, newsStatus, newsSourceList as new
 import { recent as newsRecent, history as newsHistory } from '../news/store.js';
 import { quotes as newsQuotes } from '../news/quotes.js';
 import { mark as newsMark } from '../news/marks.js';
+import { logo as newsLogo, logoSyms } from '../news/logos.js';
 import type { NewsCategory } from '../news/types.js';
 
 /* One id per process: see /api/version. Every deploy restarts the service, so a change in
@@ -244,9 +245,40 @@ function oiBars(venue: string, market: string, symbol: string, from: string, to:
       }
     }
   }
-  return [...buckets.entries()]
-    .sort((a, b) => a[0] - b[0])
-    .map(([ts, b]) => ({ ts, open: b.open, high: b.high, low: b.low, close: b.close, longShortRatio: b.lsr / b.n }));
+  /* OPEN INTEREST IS A LEVEL, NOT A TRADE SERIES, and that decides where a bar opens.
+   *
+   * Bucketed naively - open = the first sample INSIDE the bucket - every bar on a timeframe at or
+   * below the publish interval collapses to a point. Bybit publishes once every five minutes, so
+   * at 5m each bucket holds exactly one reading and open === high === low === close on 100% of
+   * bars. The pane then draws every one of them through the `flat` branch: a 2px dash in neutral
+   * ink, never the up/down pair. That is the "weird dash line" - the candles were switched on the
+   * whole time and had nothing to open from.
+   *
+   * A level series opens where it last was. The bar's open is the PREVIOUS bucket's close, which
+   * is what the reference draws and what makes close-vs-open mean something: closing above the
+   * previous reading is open interest rising (positions opened), below it is falling (positions
+   * closed). Across a gap the carry is still correct - an unsampled stretch is "no new figure",
+   * not a reset.
+   *
+   * High and low must be widened to include that open, or a bucket whose samples all sit under the
+   * previous close would draw a body hanging outside its own range. */
+  const ordered = [...buckets.entries()].sort((a, b) => a[0] - b[0]);
+  let prevClose: number | null = null;
+  return ordered.map(([ts, b]) => {
+    /* The first bar in the range has no reading before it, so it opens at its own first sample and
+       is legitimately flat. One neutral bar at the left edge is honest; inventing an open for it
+       would draw a move that was never sampled. */
+    const open = prevClose ?? b.open;
+    prevClose = b.close;
+    return {
+      ts,
+      open,
+      high: Math.max(b.high, open),
+      low: Math.min(b.low, open),
+      close: b.close,
+      longShortRatio: b.lsr / b.n,
+    };
+  });
 }
 
 /* ---------------------------------------------------------------- routing */
@@ -1203,7 +1235,7 @@ const server = createServer((req, res) => {
     /* The registry and its health, which is what the settings panel prints. A source that is
        failing says so there rather than being quietly absent from the feed. */
     if (url.pathname === '/api/news/sources') {
-      return json(200, { sources: newsSources(), health: newsHealth(), status: newsStatus() });
+      return json(200, { sources: newsSources(), health: newsHealth(), status: newsStatus(), logos: logoSyms() });
     }
 
     /* Prices for the pills under the headlines on screen. The client asks for the symbols it can
@@ -1214,6 +1246,21 @@ const server = createServer((req, res) => {
       return void newsQuotes(syms)
         .then((q) => json(200, { quotes: q }))
         .catch((e) => json(502, { error: String(e) }));
+    }
+
+    /* An asset's own logo, from the venue that lists it. Same contract as a source's mark: cached
+       on disk, served from this origin, and a 404 is a normal answer the client draws around. */
+    if (url.pathname.startsWith('/api/news/logo/')) {
+      const sym = decodeURIComponent(url.pathname.slice('/api/news/logo/'.length));
+      const l = /^[A-Za-z0-9._-]{1,16}$/.test(sym) ? newsLogo(sym) : null;
+      if (!l) return json(404, { error: 'no logo for that asset' });
+      res.writeHead(200, {
+        'content-type': l.type,
+        'content-length': l.bytes.length,
+        'cache-control': 'public, max-age=86400',
+      });
+      res.end(l.bytes);
+      return;
     }
 
     /* A source's own mark, cached on disk here rather than hot-linked from sixteen other hosts.

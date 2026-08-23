@@ -1,39 +1,40 @@
-/* THE DICTIONARY: the words a headline uses, and the instrument each one means.
+/* THE DICTIONARY: the words a headline uses, and the TRADEABLE market each one means.
  *
- * This is the part of a news feed that is either useful or decorative. "Nvidia is planning to use
- * a $6 billion deal to build open-weight AI models" is a story about NVDA; "Saudi oil logistics
- * roiled again by Houthis' Red Sea threat" is a story about crude, and the reference tool tags it
- * with BOTH grades because Brent and WTI answer that headline differently. A feed that cannot do
- * that is a list of sentences.
+ * Two rules, and the second one is the owner's, given after seeing the first version live:
  *
- * THREE WAYS A HEADLINE NAMES AN INSTRUMENT, and they need different rules:
+ *   1. A headline names an instrument in three ways - by ticker ($NVDA), by name (Nvidia), or by
+ *      subject ("OPEC", "the Fed"). Each needs its own matcher; see tag.ts.
+ *   2. THE INSTRUMENT HAS TO BE ONE THIS AUDIENCE CAN TRADE. "The assets should be only assets
+ *      that are available on Bybit, Binance and Hyperliquid ... because traders on ours are either
+ *      Hyperliquid or other CEX traders." So every entry carries the market it resolves to, and
+ *      nothing is in this file that is not listed on one of those venues.
  *
- *   the ticker      "$NVDA", or NVDA standing alone in caps. Direct, and the only one that can be
- *                   trusted from a bare token - but only for tickers that are not also words. ON,
- *                   ALL, IT, GO, AI and CEO are real listings and real English, so a bare-token
- *                   match is allowed only from SAFE_TICKERS below.
- *   the name        "Nvidia", "Alibaba", "Bitcoin", "the yen". Matched as a phrase with word
- *                   boundaries, longest phrase first, because "Bank of America" must not be found
- *                   as "America" and "Ether" must not be found inside "Ethereum".
- *   the topic       "OPEC", "crude", "rate cut", "CPI". Not a name at all: it is a subject that
- *                   moves a known set of instruments. These carry a lower score, so a reader who
- *                   only wants stories that name their instrument can filter on it.
+ * WHICH IS WHY THE EQUITIES ARE THE HIP-3 LIST. Hyperliquid's `xyz` dex lists 116 perpetuals -
+ * Apple, Nvidia, Tesla, Samsung, SK Hynix, gold, crude, Brent, natural gas, copper, the S&P, the
+ * VIX, the dollar index, yen, euro - and that IS the tradeable universe for this audience. It is
+ * also why a pill can be pressed: every one of these has a price from the venue's own API and a
+ * logo the venue publishes, rather than a number from a data vendor and no picture.
  *
- * SCORES exist because a pill is a claim. 1.0 means the headline said this instrument's name or
- * its ticker. 0.6 means the headline is about a subject this instrument tracks. Pills are ordered
- * by score, so the thing the story actually named leads.
+ * The cost of the rule is real and worth stating: a story about JPMorgan or Walmart now tags
+ * nothing, because neither is listed anywhere this audience trades. A pill that cannot be acted on
+ * was decoration, and decoration is what made the first cut read as cheap.
  *
- * WHAT IS DELIBERATELY ABSENT: a general company-name database. There are eight thousand listed US
- * companies and no headline feed mentions most of them in a year. What is here is what the wires
- * in sources.ts actually print, plus every instrument this application can price. Adding a name is
- * one line; adding a scraped universe would mean tagging "Amazon" in a story about the rainforest.
+ * VENUES
+ *   hl    Hyperliquid perpetual, priced from the main dex under its own name.
+ *   xyz   Hyperliquid HIP-3 equity, commodity or FX perpetual; market `xyz:SYM`.
+ *   cex   listed on Bybit or Binance but not on Hyperliquid; priced from Bybit.
  */
 import type { AssetKind, NewsCategory } from './types.js';
 
+export type Venue = 'hl' | 'xyz' | 'cex';
+
 export interface AssetDef {
+  /** What the pill says, and the venue's own ticker for it. */
   sym: string;
-  /** Crypto carries its coin; everything else carries the symbol its price is fetched under. */
-  quote: string;
+  /** Where it trades, which decides where its price and its logo come from. */
+  venue: Venue;
+  /** The market string the venue knows it by: `BTC`, `xyz:AAPL`, `BTCUSDT`. */
+  market: string;
   kind: AssetKind;
   /** The categories a story inherits from mentioning this instrument. */
   cats: NewsCategory[];
@@ -47,207 +48,205 @@ export interface AssetDef {
 }
 
 /* ------------------------------------------------------------------- crypto
- * Every coin here is one this install can price from Hyperliquid or Bybit, which is what makes a
- * pill a number rather than a label. */
+ * Listed on Hyperliquid's main dex unless marked `cex`, where Bybit carries it. Both are prices
+ * this install already holds open. */
 const CRYPTO: AssetDef[] = [
-  { sym: 'BTC', quote: 'BTC', kind: 'crypto', cats: ['crypto'], safe: true, names: ['bitcoin'] },
-  { sym: 'ETH', quote: 'ETH', kind: 'crypto', cats: ['crypto'], safe: true, names: ['ethereum', 'ether'] },
-  { sym: 'SOL', quote: 'SOL', kind: 'crypto', cats: ['crypto'], safe: true, names: ['solana'] },
-  { sym: 'XRP', quote: 'XRP', kind: 'crypto', cats: ['crypto'], safe: true, names: ['ripple'] },
-  { sym: 'BNB', quote: 'BNB', kind: 'crypto', cats: ['crypto'], safe: true, names: ['binance coin', 'bnb chain'] },
-  { sym: 'DOGE', quote: 'DOGE', kind: 'crypto', cats: ['crypto'], safe: true, names: ['dogecoin'] },
-  { sym: 'ADA', quote: 'ADA', kind: 'crypto', cats: ['crypto'], safe: true, names: ['cardano'] },
-  { sym: 'AVAX', quote: 'AVAX', kind: 'crypto', cats: ['crypto'], safe: true, names: ['avalanche'] },
-  { sym: 'LINK', quote: 'LINK', kind: 'crypto', cats: ['crypto'], names: ['chainlink'] },
-  { sym: 'LTC', quote: 'LTC', kind: 'crypto', cats: ['crypto'], safe: true, names: ['litecoin'] },
-  { sym: 'TRX', quote: 'TRX', kind: 'crypto', cats: ['crypto'], safe: true, names: ['tron'] },
-  { sym: 'DOT', quote: 'DOT', kind: 'crypto', cats: ['crypto'], names: ['polkadot'] },
-  { sym: 'TON', quote: 'TON', kind: 'crypto', cats: ['crypto'], names: ['toncoin'] },
-  { sym: 'SUI', quote: 'SUI', kind: 'crypto', cats: ['crypto'], safe: true, names: ['sui network'] },
-  { sym: 'APT', quote: 'APT', kind: 'crypto', cats: ['crypto'], names: ['aptos'] },
-  { sym: 'ARB', quote: 'ARB', kind: 'crypto', cats: ['crypto'], names: ['arbitrum'] },
-  { sym: 'OP', quote: 'OP', kind: 'crypto', cats: ['crypto'], names: ['optimism'] },
-  { sym: 'ATOM', quote: 'ATOM', kind: 'crypto', cats: ['crypto'], safe: true, names: ['cosmos'] },
-  { sym: 'NEAR', quote: 'NEAR', kind: 'crypto', cats: ['crypto'], names: ['near protocol'] },
-  { sym: 'HYPE', quote: 'HYPE', kind: 'crypto', cats: ['crypto'], safe: true, names: ['hyperliquid'] },
-  { sym: 'INJ', quote: 'INJ', kind: 'crypto', cats: ['crypto'], safe: true, names: ['injective'] },
-  { sym: 'TIA', quote: 'TIA', kind: 'crypto', cats: ['crypto'], safe: true, names: ['celestia'] },
-  { sym: 'SEI', quote: 'SEI', kind: 'crypto', cats: ['crypto'], names: ['sei network'] },
-  { sym: 'WIF', quote: 'WIF', kind: 'crypto', cats: ['crypto'], names: ['dogwifhat'] },
-  { sym: 'BONK', quote: 'BONK', kind: 'crypto', cats: ['crypto'], safe: true },
-  { sym: 'PEPE', quote: 'PEPE', kind: 'crypto', cats: ['crypto'], safe: true },
-  { sym: 'SHIB', quote: 'SHIB', kind: 'crypto', cats: ['crypto'], safe: true, names: ['shiba inu'] },
-  { sym: 'ENA', quote: 'ENA', kind: 'crypto', cats: ['crypto'], names: ['ethena'] },
-  { sym: 'ONDO', quote: 'ONDO', kind: 'crypto', cats: ['crypto'], safe: true, names: ['ondo finance'] },
-  { sym: 'JUP', quote: 'JUP', kind: 'crypto', cats: ['crypto'], names: ['jupiter exchange'] },
-  { sym: 'PYTH', quote: 'PYTH', kind: 'crypto', cats: ['crypto'], names: ['pyth network'] },
-  { sym: 'AAVE', quote: 'AAVE', kind: 'crypto', cats: ['crypto'], safe: true },
-  { sym: 'UNI', quote: 'UNI', kind: 'crypto', cats: ['crypto'], names: ['uniswap'] },
-  { sym: 'MKR', quote: 'MKR', kind: 'crypto', cats: ['crypto'], names: ['makerdao'] },
-  { sym: 'LDO', quote: 'LDO', kind: 'crypto', cats: ['crypto'], names: ['lido finance'] },
-  { sym: 'CRV', quote: 'CRV', kind: 'crypto', cats: ['crypto'], names: ['curve finance'] },
-  { sym: 'DYDX', quote: 'DYDX', kind: 'crypto', cats: ['crypto'], safe: true },
-  { sym: 'WLD', quote: 'WLD', kind: 'crypto', cats: ['crypto'], names: ['worldcoin'] },
-  { sym: 'TAO', quote: 'TAO', kind: 'crypto', cats: ['crypto'], names: ['bittensor'] },
-  { sym: 'FIL', quote: 'FIL', kind: 'crypto', cats: ['crypto'], names: ['filecoin'] },
-  { sym: 'ICP', quote: 'ICP', kind: 'crypto', cats: ['crypto'], safe: true, names: ['internet computer'] },
-  { sym: 'HBAR', quote: 'HBAR', kind: 'crypto', cats: ['crypto'], safe: true, names: ['hedera'] },
-  { sym: 'XLM', quote: 'XLM', kind: 'crypto', cats: ['crypto'], safe: true, names: ['stellar lumens'] },
-  { sym: 'BCH', quote: 'BCH', kind: 'crypto', cats: ['crypto'], safe: true, names: ['bitcoin cash'] },
-  { sym: 'ETC', quote: 'ETC', kind: 'crypto', cats: ['crypto'], names: ['ethereum classic'] },
-  { sym: 'XMR', quote: 'XMR', kind: 'crypto', cats: ['crypto'], safe: true, names: ['monero'] },
-  { sym: 'ZEC', quote: 'ZEC', kind: 'crypto', cats: ['crypto'], safe: true, names: ['zcash'] },
-  { sym: 'KAS', quote: 'KAS', kind: 'crypto', cats: ['crypto'], names: ['kaspa'] },
-  { sym: 'RUNE', quote: 'RUNE', kind: 'crypto', cats: ['crypto'], names: ['thorchain'] },
-  { sym: 'STX', quote: 'STX', kind: 'crypto', cats: ['crypto'], names: ['stacks protocol'] },
-  { sym: 'POL', quote: 'POL', kind: 'crypto', cats: ['crypto'], names: ['polygon network'] },
-  { sym: 'FET', quote: 'FET', kind: 'crypto', cats: ['crypto'], names: ['fetch.ai'] },
-  { sym: 'TRUMP', quote: 'TRUMP', kind: 'crypto', cats: ['crypto'], names: ['official trump', 'trump coin'] },
+  { sym: 'BTC', venue: 'hl', market: 'BTC', kind: 'crypto', cats: ['crypto'], safe: true, names: ['bitcoin'] },
+  { sym: 'ETH', venue: 'hl', market: 'ETH', kind: 'crypto', cats: ['crypto'], safe: true, names: ['ethereum', 'ether'] },
+  { sym: 'SOL', venue: 'hl', market: 'SOL', kind: 'crypto', cats: ['crypto'], safe: true, names: ['solana'] },
+  { sym: 'XRP', venue: 'hl', market: 'XRP', kind: 'crypto', cats: ['crypto'], safe: true, names: ['ripple'] },
+  { sym: 'BNB', venue: 'hl', market: 'BNB', kind: 'crypto', cats: ['crypto'], safe: true, names: ['binance coin', 'bnb chain'] },
+  { sym: 'DOGE', venue: 'hl', market: 'DOGE', kind: 'crypto', cats: ['crypto'], safe: true, names: ['dogecoin'] },
+  { sym: 'ADA', venue: 'hl', market: 'ADA', kind: 'crypto', cats: ['crypto'], safe: true, names: ['cardano'] },
+  { sym: 'AVAX', venue: 'hl', market: 'AVAX', kind: 'crypto', cats: ['crypto'], safe: true, names: ['avalanche'] },
+  { sym: 'LINK', venue: 'hl', market: 'LINK', kind: 'crypto', cats: ['crypto'], names: ['chainlink'] },
+  { sym: 'LTC', venue: 'hl', market: 'LTC', kind: 'crypto', cats: ['crypto'], safe: true, names: ['litecoin'] },
+  { sym: 'TRX', venue: 'hl', market: 'TRX', kind: 'crypto', cats: ['crypto'], safe: true, names: ['tron'] },
+  { sym: 'DOT', venue: 'hl', market: 'DOT', kind: 'crypto', cats: ['crypto'], names: ['polkadot'] },
+  { sym: 'TON', venue: 'hl', market: 'TON', kind: 'crypto', cats: ['crypto'], names: ['toncoin'] },
+  { sym: 'SUI', venue: 'hl', market: 'SUI', kind: 'crypto', cats: ['crypto'], safe: true, names: ['sui network'] },
+  { sym: 'APT', venue: 'hl', market: 'APT', kind: 'crypto', cats: ['crypto'], names: ['aptos'] },
+  { sym: 'ARB', venue: 'hl', market: 'ARB', kind: 'crypto', cats: ['crypto'], names: ['arbitrum'] },
+  { sym: 'OP', venue: 'hl', market: 'OP', kind: 'crypto', cats: ['crypto'], names: ['optimism'] },
+  { sym: 'ATOM', venue: 'hl', market: 'ATOM', kind: 'crypto', cats: ['crypto'], safe: true, names: ['cosmos'] },
+  { sym: 'NEAR', venue: 'hl', market: 'NEAR', kind: 'crypto', cats: ['crypto'], names: ['near protocol'] },
+  { sym: 'HYPE', venue: 'hl', market: 'HYPE', kind: 'crypto', cats: ['crypto'], safe: true, names: ['hyperliquid'] },
+  { sym: 'INJ', venue: 'hl', market: 'INJ', kind: 'crypto', cats: ['crypto'], safe: true, names: ['injective'] },
+  { sym: 'TIA', venue: 'hl', market: 'TIA', kind: 'crypto', cats: ['crypto'], safe: true, names: ['celestia'] },
+  { sym: 'SEI', venue: 'hl', market: 'SEI', kind: 'crypto', cats: ['crypto'], names: ['sei network'] },
+  { sym: 'WIF', venue: 'hl', market: 'WIF', kind: 'crypto', cats: ['crypto'], names: ['dogwifhat'] },
+  { sym: 'BONK', venue: 'hl', market: 'kBONK', kind: 'crypto', cats: ['crypto'], safe: true },
+  { sym: 'PEPE', venue: 'hl', market: 'kPEPE', kind: 'crypto', cats: ['crypto'], safe: true },
+  { sym: 'SHIB', venue: 'hl', market: 'kSHIB', kind: 'crypto', cats: ['crypto'], safe: true, names: ['shiba inu'] },
+  { sym: 'ENA', venue: 'hl', market: 'ENA', kind: 'crypto', cats: ['crypto'], names: ['ethena'] },
+  { sym: 'ONDO', venue: 'hl', market: 'ONDO', kind: 'crypto', cats: ['crypto'], safe: true, names: ['ondo finance'] },
+  { sym: 'JUP', venue: 'hl', market: 'JUP', kind: 'crypto', cats: ['crypto'], names: ['jupiter exchange'] },
+  { sym: 'PYTH', venue: 'hl', market: 'PYTH', kind: 'crypto', cats: ['crypto'], names: ['pyth network'] },
+  { sym: 'AAVE', venue: 'hl', market: 'AAVE', kind: 'crypto', cats: ['crypto'], safe: true },
+  { sym: 'UNI', venue: 'hl', market: 'UNI', kind: 'crypto', cats: ['crypto'], names: ['uniswap'] },
+  { sym: 'MKR', venue: 'hl', market: 'MKR', kind: 'crypto', cats: ['crypto'], names: ['makerdao'] },
+  { sym: 'LDO', venue: 'hl', market: 'LDO', kind: 'crypto', cats: ['crypto'], names: ['lido finance'] },
+  { sym: 'CRV', venue: 'hl', market: 'CRV', kind: 'crypto', cats: ['crypto'], names: ['curve finance'] },
+  { sym: 'DYDX', venue: 'hl', market: 'DYDX', kind: 'crypto', cats: ['crypto'], safe: true },
+  { sym: 'WLD', venue: 'hl', market: 'WLD', kind: 'crypto', cats: ['crypto'], names: ['worldcoin'] },
+  { sym: 'TAO', venue: 'hl', market: 'TAO', kind: 'crypto', cats: ['crypto'], names: ['bittensor'] },
+  { sym: 'FIL', venue: 'hl', market: 'FIL', kind: 'crypto', cats: ['crypto'], names: ['filecoin'] },
+  { sym: 'HBAR', venue: 'hl', market: 'HBAR', kind: 'crypto', cats: ['crypto'], safe: true, names: ['hedera'] },
+  { sym: 'XLM', venue: 'hl', market: 'XLM', kind: 'crypto', cats: ['crypto'], safe: true, names: ['stellar lumens'] },
+  { sym: 'BCH', venue: 'hl', market: 'BCH', kind: 'crypto', cats: ['crypto'], safe: true, names: ['bitcoin cash'] },
+  { sym: 'ETC', venue: 'hl', market: 'ETC', kind: 'crypto', cats: ['crypto'], names: ['ethereum classic'] },
+  { sym: 'KAS', venue: 'hl', market: 'KAS', kind: 'crypto', cats: ['crypto'], names: ['kaspa'] },
+  { sym: 'RUNE', venue: 'hl', market: 'RUNE', kind: 'crypto', cats: ['crypto'], names: ['thorchain'] },
+  { sym: 'STX', venue: 'hl', market: 'STX', kind: 'crypto', cats: ['crypto'], names: ['stacks protocol'] },
+  { sym: 'POL', venue: 'hl', market: 'POL', kind: 'crypto', cats: ['crypto'], names: ['polygon network'] },
+  { sym: 'FET', venue: 'hl', market: 'FET', kind: 'crypto', cats: ['crypto'], names: ['fetch.ai'] },
+  { sym: 'TRUMP', venue: 'hl', market: 'TRUMP', kind: 'crypto', cats: ['crypto'], names: ['official trump', 'trump coin'] },
+  { sym: 'FARTCOIN', venue: 'hl', market: 'FARTCOIN', kind: 'crypto', cats: ['crypto'], safe: true },
+  { sym: 'PENGU', venue: 'hl', market: 'PENGU', kind: 'crypto', cats: ['crypto'], names: ['pudgy penguins'] },
+  { sym: 'VIRTUAL', venue: 'hl', market: 'VIRTUAL', kind: 'crypto', cats: ['crypto'], names: ['virtuals protocol'] },
+  /* On Bybit and Binance but not on Hyperliquid - still tradeable for this audience, priced from
+     Bybit's linear book. */
+  { sym: 'ICP', venue: 'cex', market: 'ICPUSDT', kind: 'crypto', cats: ['crypto'], safe: true, names: ['internet computer'] },
+  { sym: 'XMR', venue: 'cex', market: 'XMRUSDT', kind: 'crypto', cats: ['crypto'], safe: true, names: ['monero'] },
+  { sym: 'ZEC', venue: 'cex', market: 'ZECUSDT', kind: 'crypto', cats: ['crypto'], safe: true, names: ['zcash'] },
 ];
 
-/* ----------------------------------------------------------------- equities
- * The names these wires print. A US listing is preferred wherever a company has one, because the
- * price beside the pill has to be a price the reader can act on. */
+/* ------------------------------------------------------- equities, HIP-3 only
+ * Every one of these is a live market on Hyperliquid's xyz dex. Anything a wire mentions that is
+ * NOT listed there tags nothing, on purpose - see the header. */
 const EQUITY: AssetDef[] = [
-  { sym: 'NVDA', quote: 'NVDA', kind: 'equity', cats: ['stocks'], safe: true, names: ['nvidia'] },
-  { sym: 'AAPL', quote: 'AAPL', kind: 'equity', cats: ['stocks'], safe: true, names: ['apple inc', 'apple'],
+  { sym: 'NVDA', venue: 'xyz', market: 'xyz:NVDA', kind: 'equity', cats: ['stocks'], safe: true, names: ['nvidia'] },
+  { sym: 'AAPL', venue: 'xyz', market: 'xyz:AAPL', kind: 'equity', cats: ['stocks'], safe: true, names: ['apple inc', 'apple'],
     veto: ['apple orchard', 'apple harvest', 'apple tree', 'apple pie', 'apple cider'] },
-  { sym: 'MSFT', quote: 'MSFT', kind: 'equity', cats: ['stocks'], safe: true, names: ['microsoft'] },
-  { sym: 'AMZN', quote: 'AMZN', kind: 'equity', cats: ['stocks'], safe: true, names: ['amazon.com', 'amazon'],
+  { sym: 'MSFT', venue: 'xyz', market: 'xyz:MSFT', kind: 'equity', cats: ['stocks'], safe: true, names: ['microsoft'] },
+  { sym: 'AMZN', venue: 'xyz', market: 'xyz:AMZN', kind: 'equity', cats: ['stocks'], safe: true, names: ['amazon.com', 'amazon'],
     veto: ['amazon rainforest', 'amazon river', 'amazon basin', 'amazon jungle', 'amazon forest'] },
-  { sym: 'GOOGL', quote: 'GOOGL', kind: 'equity', cats: ['stocks'], safe: true, names: ['alphabet', 'google'],
+  { sym: 'GOOGL', venue: 'xyz', market: 'xyz:GOOGL', kind: 'equity', cats: ['stocks'], safe: true, names: ['alphabet', 'google'],
     veto: ['google news', 'google search results', 'google it'] },
-  { sym: 'META', quote: 'META', kind: 'equity', cats: ['stocks'], names: ['meta platforms', 'facebook', 'instagram'] },
-  { sym: 'TSLA', quote: 'TSLA', kind: 'equity', cats: ['stocks'], safe: true, names: ['tesla'] },
-  { sym: 'PLTR', quote: 'PLTR', kind: 'equity', cats: ['stocks'], safe: true, names: ['palantir'] },
-  { sym: 'BABA', quote: 'BABA', kind: 'equity', cats: ['stocks'], safe: true, names: ['alibaba'] },
-  { sym: 'AMD', quote: 'AMD', kind: 'equity', cats: ['stocks'], safe: true, names: ['advanced micro devices'] },
-  { sym: 'INTC', quote: 'INTC', kind: 'equity', cats: ['stocks'], safe: true, names: ['intel'] },
-  { sym: 'AVGO', quote: 'AVGO', kind: 'equity', cats: ['stocks'], safe: true, names: ['broadcom'] },
-  { sym: 'TSM', quote: 'TSM', kind: 'equity', cats: ['stocks'], safe: true, names: ['tsmc', 'taiwan semiconductor'] },
-  { sym: 'MU', quote: 'MU', kind: 'equity', cats: ['stocks'], names: ['micron'] },
-  { sym: 'ARM', quote: 'ARM', kind: 'equity', cats: ['stocks'], names: ['arm holdings'] },
-  { sym: 'SMCI', quote: 'SMCI', kind: 'equity', cats: ['stocks'], safe: true, names: ['super micro'] },
-  { sym: 'QCOM', quote: 'QCOM', kind: 'equity', cats: ['stocks'], safe: true, names: ['qualcomm'] },
-  { sym: 'ORCL', quote: 'ORCL', kind: 'equity', cats: ['stocks'], safe: true, names: ['oracle'] },
-  { sym: 'CRM', quote: 'CRM', kind: 'equity', cats: ['stocks'], names: ['salesforce'] },
-  { sym: 'ADBE', quote: 'ADBE', kind: 'equity', cats: ['stocks'], safe: true, names: ['adobe'] },
-  { sym: 'NFLX', quote: 'NFLX', kind: 'equity', cats: ['stocks'], safe: true, names: ['netflix'] },
-  { sym: 'DIS', quote: 'DIS', kind: 'equity', cats: ['stocks'], names: ['walt disney', 'disney'] },
-  { sym: 'CSCO', quote: 'CSCO', kind: 'equity', cats: ['stocks'], safe: true, names: ['cisco'] },
-  { sym: 'IBM', quote: 'IBM', kind: 'equity', cats: ['stocks'], safe: true },
-  { sym: 'COIN', quote: 'COIN', kind: 'equity', cats: ['stocks', 'crypto'], names: ['coinbase'] },
-  { sym: 'MSTR', quote: 'MSTR', kind: 'equity', cats: ['stocks', 'crypto'], safe: true, names: ['microstrategy'] },
-  { sym: 'HOOD', quote: 'HOOD', kind: 'equity', cats: ['stocks', 'crypto'], safe: true, names: ['robinhood'] },
-  { sym: 'MARA', quote: 'MARA', kind: 'equity', cats: ['stocks', 'crypto'], safe: true, names: ['marathon digital', 'mara holdings'] },
-  { sym: 'RIOT', quote: 'RIOT', kind: 'equity', cats: ['stocks', 'crypto'], safe: true, names: ['riot platforms'] },
-  { sym: 'CRCL', quote: 'CRCL', kind: 'equity', cats: ['stocks', 'crypto'], safe: true, names: ['circle internet'] },
-  { sym: 'JPM', quote: 'JPM', kind: 'equity', cats: ['stocks'], safe: true, names: ['jpmorgan', 'jp morgan'] },
-  { sym: 'GS', quote: 'GS', kind: 'equity', cats: ['stocks'], names: ['goldman sachs', 'goldman'] },
-  { sym: 'MS', quote: 'MS', kind: 'equity', cats: ['stocks'], names: ['morgan stanley'] },
-  { sym: 'BAC', quote: 'BAC', kind: 'equity', cats: ['stocks'], safe: true, names: ['bank of america'] },
-  { sym: 'WFC', quote: 'WFC', kind: 'equity', cats: ['stocks'], safe: true, names: ['wells fargo'] },
-  { sym: 'C', quote: 'C', kind: 'equity', cats: ['stocks'], names: ['citigroup', 'citibank'] },
-  { sym: 'V', quote: 'V', kind: 'equity', cats: ['stocks'], names: ['visa inc'] },
-  { sym: 'HSBC', quote: 'HSBC', kind: 'equity', cats: ['stocks'], safe: true },
-  { sym: 'DB', quote: 'DB', kind: 'equity', cats: ['stocks'], names: ['deutsche bank'] },
-  { sym: 'BLK', quote: 'BLK', kind: 'equity', cats: ['stocks'], names: ['blackrock'] },
-  { sym: 'BRK-B', quote: 'BRK-B', kind: 'equity', cats: ['stocks'], names: ['berkshire hathaway', 'berkshire'] },
-  { sym: 'MA', quote: 'MA', kind: 'equity', cats: ['stocks'], names: ['mastercard'] },
-  { sym: 'PYPL', quote: 'PYPL', kind: 'equity', cats: ['stocks'], safe: true, names: ['paypal'] },
-  { sym: 'XOM', quote: 'XOM', kind: 'equity', cats: ['stocks'], safe: true, names: ['exxon', 'exxonmobil'] },
-  { sym: 'CVX', quote: 'CVX', kind: 'equity', cats: ['stocks'], safe: true, names: ['chevron'] },
-  { sym: 'BA', quote: 'BA', kind: 'equity', cats: ['stocks'], names: ['boeing'] },
-  { sym: 'LMT', quote: 'LMT', kind: 'equity', cats: ['stocks'], safe: true, names: ['lockheed martin'] },
-  { sym: 'RTX', quote: 'RTX', kind: 'equity', cats: ['stocks'], safe: true, names: ['raytheon'] },
-  { sym: 'F', quote: 'F', kind: 'equity', cats: ['stocks'], names: ['ford motor'] },
-  { sym: 'GM', quote: 'GM', kind: 'equity', cats: ['stocks'], names: ['general motors'] },
-  { sym: 'RIVN', quote: 'RIVN', kind: 'equity', cats: ['stocks'], safe: true, names: ['rivian'] },
-  { sym: 'LCID', quote: 'LCID', kind: 'equity', cats: ['stocks'], safe: true, names: ['lucid group'] },
-  { sym: 'NIO', quote: 'NIO', kind: 'equity', cats: ['stocks'], safe: true },
-  { sym: 'BIDU', quote: 'BIDU', kind: 'equity', cats: ['stocks'], safe: true, names: ['baidu'] },
-  { sym: 'JD', quote: 'JD', kind: 'equity', cats: ['stocks'], names: ['jd.com'] },
-  { sym: 'PDD', quote: 'PDD', kind: 'equity', cats: ['stocks'], safe: true, names: ['pinduoduo', 'temu'] },
-  { sym: 'WMT', quote: 'WMT', kind: 'equity', cats: ['stocks'], safe: true, names: ['walmart'] },
-  { sym: 'COST', quote: 'COST', kind: 'equity', cats: ['stocks'], names: ['costco'] },
-  { sym: 'NKE', quote: 'NKE', kind: 'equity', cats: ['stocks'], safe: true, names: ['nike'] },
-  { sym: 'SBUX', quote: 'SBUX', kind: 'equity', cats: ['stocks'], safe: true, names: ['starbucks'] },
-  { sym: 'MCD', quote: 'MCD', kind: 'equity', cats: ['stocks'], safe: true, names: ["mcdonald's", 'mcdonalds'] },
-  { sym: 'UBER', quote: 'UBER', kind: 'equity', cats: ['stocks'], safe: true, names: ['uber technologies'] },
-  { sym: 'ABNB', quote: 'ABNB', kind: 'equity', cats: ['stocks'], safe: true, names: ['airbnb'] },
-  { sym: 'LLY', quote: 'LLY', kind: 'equity', cats: ['stocks'], safe: true, names: ['eli lilly'] },
-  { sym: 'PFE', quote: 'PFE', kind: 'equity', cats: ['stocks'], safe: true, names: ['pfizer'] },
-  { sym: 'MRNA', quote: 'MRNA', kind: 'equity', cats: ['stocks'], safe: true, names: ['moderna'] },
-  { sym: 'NVO', quote: 'NVO', kind: 'equity', cats: ['stocks'], names: ['novo nordisk'] },
-  { sym: 'UNH', quote: 'UNH', kind: 'equity', cats: ['stocks'], safe: true, names: ['unitedhealth'] },
+  { sym: 'META', venue: 'xyz', market: 'xyz:META', kind: 'equity', cats: ['stocks'], names: ['meta platforms', 'facebook', 'instagram'] },
+  { sym: 'TSLA', venue: 'xyz', market: 'xyz:TSLA', kind: 'equity', cats: ['stocks'], safe: true, names: ['tesla'] },
+  { sym: 'PLTR', venue: 'xyz', market: 'xyz:PLTR', kind: 'equity', cats: ['stocks'], safe: true, names: ['palantir'] },
+  { sym: 'BABA', venue: 'xyz', market: 'xyz:BABA', kind: 'equity', cats: ['stocks'], safe: true, names: ['alibaba'] },
+  { sym: 'AMD', venue: 'xyz', market: 'xyz:AMD', kind: 'equity', cats: ['stocks'], safe: true, names: ['advanced micro devices'] },
+  { sym: 'INTC', venue: 'xyz', market: 'xyz:INTC', kind: 'equity', cats: ['stocks'], safe: true, names: ['intel'] },
+  { sym: 'AVGO', venue: 'xyz', market: 'xyz:AVGO', kind: 'equity', cats: ['stocks'], safe: true, names: ['broadcom'] },
+  { sym: 'TSM', venue: 'xyz', market: 'xyz:TSM', kind: 'equity', cats: ['stocks'], safe: true, names: ['tsmc', 'taiwan semiconductor'] },
+  { sym: 'MU', venue: 'xyz', market: 'xyz:MU', kind: 'equity', cats: ['stocks'], names: ['micron'] },
+  { sym: 'ARM', venue: 'xyz', market: 'xyz:ARM', kind: 'equity', cats: ['stocks'], names: ['arm holdings'] },
+  { sym: 'QCOM', venue: 'xyz', market: 'xyz:QCOM', kind: 'equity', cats: ['stocks'], safe: true, names: ['qualcomm'] },
+  { sym: 'ORCL', venue: 'xyz', market: 'xyz:ORCL', kind: 'equity', cats: ['stocks'], safe: true, names: ['oracle'] },
+  { sym: 'NFLX', venue: 'xyz', market: 'xyz:NFLX', kind: 'equity', cats: ['stocks'], safe: true, names: ['netflix'] },
+  { sym: 'IBM', venue: 'xyz', market: 'xyz:IBM', kind: 'equity', cats: ['stocks'], safe: true },
+  { sym: 'DELL', venue: 'xyz', market: 'xyz:DELL', kind: 'equity', cats: ['stocks'], safe: true },
+  { sym: 'NOW', venue: 'xyz', market: 'xyz:NOW', kind: 'equity', cats: ['stocks'], names: ['servicenow'] },
+  { sym: 'NET', venue: 'xyz', market: 'xyz:NET', kind: 'equity', cats: ['stocks'], names: ['cloudflare'] },
+  { sym: 'CRWD', venue: 'xyz', market: 'xyz:CRWD', kind: 'equity', cats: ['stocks'], safe: true, names: ['crowdstrike'] },
+  { sym: 'RDDT', venue: 'xyz', market: 'xyz:RDDT', kind: 'equity', cats: ['stocks'], safe: true, names: ['reddit'] },
+  { sym: 'COIN', venue: 'xyz', market: 'xyz:COIN', kind: 'equity', cats: ['stocks', 'crypto'], names: ['coinbase'] },
+  { sym: 'MSTR', venue: 'xyz', market: 'xyz:MSTR', kind: 'equity', cats: ['stocks', 'crypto'], safe: true, names: ['microstrategy'] },
+  { sym: 'HOOD', venue: 'xyz', market: 'xyz:HOOD', kind: 'equity', cats: ['stocks', 'crypto'], safe: true, names: ['robinhood'] },
+  { sym: 'CRCL', venue: 'xyz', market: 'xyz:CRCL', kind: 'equity', cats: ['stocks', 'crypto'], safe: true, names: ['circle internet'] },
+  { sym: 'IREN', venue: 'xyz', market: 'xyz:IREN', kind: 'equity', cats: ['stocks', 'crypto'], safe: true, names: ['iris energy'] },
+  { sym: 'RIVN', venue: 'xyz', market: 'xyz:RIVN', kind: 'equity', cats: ['stocks'], safe: true, names: ['rivian'] },
+  { sym: 'COST', venue: 'xyz', market: 'xyz:COST', kind: 'equity', cats: ['stocks'], names: ['costco'] },
+  { sym: 'LLY', venue: 'xyz', market: 'xyz:LLY', kind: 'equity', cats: ['stocks'], safe: true, names: ['eli lilly'] },
+  { sym: 'MRNA', venue: 'xyz', market: 'xyz:MRNA', kind: 'equity', cats: ['stocks'], safe: true, names: ['moderna'] },
+  { sym: 'HIMS', venue: 'xyz', market: 'xyz:HIMS', kind: 'equity', cats: ['stocks'], safe: true, names: ['hims & hers'] },
+  { sym: 'MRVL', venue: 'xyz', market: 'xyz:MRVL', kind: 'equity', cats: ['stocks'], safe: true, names: ['marvell'] },
+  { sym: 'AMAT', venue: 'xyz', market: 'xyz:AMAT', kind: 'equity', cats: ['stocks'], safe: true, names: ['applied materials'] },
+  { sym: 'ASML', venue: 'xyz', market: 'xyz:ASML', kind: 'equity', cats: ['stocks'], safe: true },
+  { sym: 'WDC', venue: 'xyz', market: 'xyz:WDC', kind: 'equity', cats: ['stocks'], safe: true, names: ['western digital'] },
+  { sym: 'SNDK', venue: 'xyz', market: 'xyz:SNDK', kind: 'equity', cats: ['stocks'], safe: true, names: ['sandisk'] },
+  { sym: 'GME', venue: 'xyz', market: 'xyz:GME', kind: 'equity', cats: ['stocks'], safe: true, names: ['gamestop'] },
+  { sym: 'DKNG', venue: 'xyz', market: 'xyz:DKNG', kind: 'equity', cats: ['stocks'], safe: true, names: ['draftkings'] },
+  { sym: 'EBAY', venue: 'xyz', market: 'xyz:EBAY', kind: 'equity', cats: ['stocks'], safe: true },
+  { sym: 'ZM', venue: 'xyz', market: 'xyz:ZM', kind: 'equity', cats: ['stocks'], names: ['zoom video'] },
+  { sym: 'RKLB', venue: 'xyz', market: 'xyz:RKLB', kind: 'equity', cats: ['stocks'], safe: true, names: ['rocket lab'] },
+  { sym: 'GEV', venue: 'xyz', market: 'xyz:GEV', kind: 'equity', cats: ['stocks'], safe: true, names: ['ge vernova'] },
+  { sym: 'BX', venue: 'xyz', market: 'xyz:BX', kind: 'equity', cats: ['stocks'], names: ['blackstone'] },
+  { sym: 'NBIS', venue: 'xyz', market: 'xyz:NBIS', kind: 'equity', cats: ['stocks'], safe: true, names: ['nebius'] },
+  { sym: 'CRWV', venue: 'xyz', market: 'xyz:CRWV', kind: 'equity', cats: ['stocks'], safe: true, names: ['coreweave'] },
+  { sym: 'NOK', venue: 'xyz', market: 'xyz:NOK', kind: 'equity', cats: ['stocks'], names: ['nokia'] },
+  { sym: 'SMSN', venue: 'xyz', market: 'xyz:SMSN', kind: 'equity', cats: ['stocks'], names: ['samsung electronics', 'samsung'] },
+  { sym: 'SKHX', venue: 'xyz', market: 'xyz:SKHX', kind: 'equity', cats: ['stocks'], names: ['sk hynix'] },
+  { sym: 'KIOXIA', venue: 'xyz', market: 'xyz:KIOXIA', kind: 'equity', cats: ['stocks'], names: ['kioxia'] },
+  { sym: 'SOFTBANK', venue: 'xyz', market: 'xyz:SOFTBANK', kind: 'equity', cats: ['stocks'], names: ['softbank'] },
+  { sym: 'HYUNDAI', venue: 'xyz', market: 'xyz:HYUNDAI', kind: 'equity', cats: ['stocks'], names: ['hyundai'] },
+  { sym: 'UNITREE', venue: 'xyz', market: 'xyz:UNITREE', kind: 'equity', cats: ['stocks'], names: ['unitree'] },
+  /* The rest of the HIP-3 list that a wire actually writes about. Names only, no bare-ticker
+     matching: BB, BE and BOT are all real markets and all ordinary English in a headline. */
+  { sym: 'SPCX', venue: 'xyz', market: 'xyz:SPCX', kind: 'equity', cats: ['stocks'], names: ['spacex'] },
+  { sym: 'ZHIPU', venue: 'xyz', market: 'xyz:ZHIPU', kind: 'equity', cats: ['stocks'], names: ['zhipu'] },
+  { sym: 'MINIMAX', venue: 'xyz', market: 'xyz:MINIMAX', kind: 'equity', cats: ['stocks'], names: ['minimax'] },
+  { sym: 'BB', venue: 'xyz', market: 'xyz:BB', kind: 'equity', cats: ['stocks'], names: ['blackberry'] },
+  { sym: 'BE', venue: 'xyz', market: 'xyz:BE', kind: 'equity', cats: ['stocks'], names: ['bloom energy'] },
+  { sym: 'AAOI', venue: 'xyz', market: 'xyz:AAOI', kind: 'equity', cats: ['stocks'], names: ['applied optoelectronics'] },
+  { sym: 'IBIDEN', venue: 'xyz', market: 'xyz:IBIDEN', kind: 'equity', cats: ['stocks'], names: ['ibiden'] },
+  { sym: 'CXMT', venue: 'xyz', market: 'xyz:CXMT', kind: 'equity', cats: ['stocks'], names: ['changxin memory'] },
 ];
 
-/* --------------------------------------------------------------------- ETFs
- * The baskets a wire reaches for when a story is about a SECTOR or a COUNTRY rather than a
- * company. The reference tool tags a Korean selloff EWY and a chip rout SMH, which is the right
- * instinct: those are the tradeable expressions of those sentences. */
-const ETF: AssetDef[] = [
-  { sym: 'SPY', quote: 'SPY', kind: 'etf', cats: ['stocks'], safe: true },
-  { sym: 'QQQ', quote: 'QQQ', kind: 'etf', cats: ['stocks'], safe: true },
-  { sym: 'SMH', quote: 'SMH', kind: 'etf', cats: ['stocks'], safe: true, names: ['semiconductor etf'] },
-  { sym: 'EWY', quote: 'EWY', kind: 'etf', cats: ['stocks'], safe: true, names: ['south korea etf'] },
-  { sym: 'EWJ', quote: 'EWJ', kind: 'etf', cats: ['stocks'], safe: true, names: ['japan etf'] },
-  { sym: 'FXI', quote: 'FXI', kind: 'etf', cats: ['stocks'], safe: true, names: ['china large-cap etf'] },
-  { sym: 'IBIT', quote: 'IBIT', kind: 'etf', cats: ['stocks', 'crypto'], safe: true, names: ['ishares bitcoin trust'] },
-  { sym: 'TLT', quote: 'TLT', kind: 'etf', cats: ['macro'], safe: true, names: ['long treasury etf'] },
-  { sym: 'GLD', quote: 'GLD', kind: 'etf', cats: ['macro'], safe: true, names: ['gold etf'] },
+/* ------------------------------------------------------------- baskets, HIP-3
+ * The index and sector perpetuals the same dex lists. A story about a chip rout or a Korean
+ * selloff is about one of these, and each is a MARKET here rather than a reference index. */
+const BASKET: AssetDef[] = [
+  { sym: 'SP500', venue: 'xyz', market: 'xyz:SP500', kind: 'index', cats: ['stocks'], safe: true, names: ['s&p 500', 's&p500'] },
+  { sym: 'VIX', venue: 'xyz', market: 'xyz:VIX', kind: 'index', cats: ['stocks'], safe: true, names: ['volatility index'] },
+  { sym: 'SMH', venue: 'xyz', market: 'xyz:SMH', kind: 'etf', cats: ['stocks'], safe: true, names: ['semiconductor etf'] },
+  { sym: 'MAGS', venue: 'xyz', market: 'xyz:MAGS', kind: 'etf', cats: ['stocks'], safe: true, names: ['magnificent seven'] },
+  { sym: 'XLE', venue: 'xyz', market: 'xyz:XLE', kind: 'etf', cats: ['stocks'], safe: true, names: ['energy sector etf'] },
+  { sym: 'XBI', venue: 'xyz', market: 'xyz:XBI', kind: 'etf', cats: ['stocks'], safe: true, names: ['biotech etf'] },
+  { sym: 'EWY', venue: 'xyz', market: 'xyz:EWY', kind: 'etf', cats: ['stocks'], safe: true, names: ['south korea etf'] },
+  { sym: 'EWJ', venue: 'xyz', market: 'xyz:EWJ', kind: 'etf', cats: ['stocks'], safe: true, names: ['japan etf'] },
+  { sym: 'EWZ', venue: 'xyz', market: 'xyz:EWZ', kind: 'etf', cats: ['stocks'], safe: true, names: ['brazil etf'] },
+  { sym: 'EWT', venue: 'xyz', market: 'xyz:EWT', kind: 'etf', cats: ['stocks'], safe: true, names: ['taiwan etf'] },
+  { sym: 'JP225', venue: 'xyz', market: 'xyz:JP225', kind: 'index', cats: ['stocks'], names: ['nikkei'] },
+  { sym: 'KR200', venue: 'xyz', market: 'xyz:KR200', kind: 'index', cats: ['stocks'], names: ['kospi'] },
+  { sym: 'NIFTY', venue: 'xyz', market: 'xyz:NIFTY', kind: 'index', cats: ['stocks'], names: ['nifty 50'] },
+  { sym: 'IBOV', venue: 'xyz', market: 'xyz:IBOV', kind: 'index', cats: ['stocks'], names: ['bovespa'] },
+  { sym: 'SOXL', venue: 'xyz', market: 'xyz:SOXL', kind: 'etf', cats: ['stocks'], safe: true, names: ['semiconductor bull etf'] },
+  { sym: 'KORU', venue: 'xyz', market: 'xyz:KORU', kind: 'etf', cats: ['stocks'], safe: true, names: ['korea bull etf'] },
+  { sym: 'URNM', venue: 'xyz', market: 'xyz:URNM', kind: 'etf', cats: ['stocks'], safe: true, names: ['uranium miners etf'] },
+  { sym: 'XYZ100', venue: 'xyz', market: 'xyz:XYZ100', kind: 'index', cats: ['stocks'], names: ['xyz 100'] },
 ];
 
-/* -------------------------------------------------- commodities, FX, indices
- * Named the way the reference feed names them, because those labels are what a reader recognises
- * on a pill: CL and BRENTOIL rather than "Crude Oil WTI Front Month". */
+/* -------------------------------------------------- commodities and currencies
+ * Also HIP-3 markets, named the way the venue names them - CL and BRENTOIL rather than "Crude Oil
+ * WTI Front Month", which is both the venue's label and the one a reader recognises. */
 const MACRO: AssetDef[] = [
-  { sym: 'CL', quote: 'CL=F', kind: 'commodity', cats: ['macro'], names: ['wti', 'west texas intermediate'],
+  { sym: 'CL', venue: 'xyz', market: 'xyz:CL', kind: 'commodity', cats: ['macro'], names: ['wti', 'west texas intermediate'],
     veto: ['olive oil', 'palm oil', 'cooking oil', 'oil painting', 'snake oil', 'castor oil'] },
-  { sym: 'BRENTOIL', quote: 'BZ=F', kind: 'commodity', cats: ['macro'], names: ['brent crude', 'brent'] },
-  { sym: 'NATGAS', quote: 'NG=F', kind: 'commodity', cats: ['macro'], names: ['natural gas', 'nat gas'] },
-  { sym: 'GOLD', quote: 'GC=F', kind: 'commodity', cats: ['macro'], names: ['gold', 'bullion'],
+  { sym: 'BRENTOIL', venue: 'xyz', market: 'xyz:BRENTOIL', kind: 'commodity', cats: ['macro'], names: ['brent crude', 'brent'] },
+  { sym: 'NATGAS', venue: 'xyz', market: 'xyz:NATGAS', kind: 'commodity', cats: ['macro'], names: ['natural gas', 'nat gas'] },
+  { sym: 'TTF', venue: 'xyz', market: 'xyz:TTF', kind: 'commodity', cats: ['macro'], names: ['european gas', 'dutch ttf'] },
+  { sym: 'GOLD', venue: 'xyz', market: 'xyz:GOLD', kind: 'commodity', cats: ['macro'], names: ['gold', 'bullion'],
     veto: ['gold medal', 'gold rush', 'gold cup', 'golden globe'] },
-  { sym: 'SILVER', quote: 'SI=F', kind: 'commodity', cats: ['macro'], names: ['silver'] },
-  { sym: 'COPPER', quote: 'HG=F', kind: 'commodity', cats: ['macro'], names: ['copper'] },
-  { sym: 'WHEAT', quote: 'ZW=F', kind: 'commodity', cats: ['macro'], names: ['wheat'] },
-  { sym: 'DXY', quote: 'DX-Y.NYB', kind: 'fx', cats: ['macro'], safe: true, names: ['dollar index', 'greenback'] },
-  { sym: 'JPY', quote: 'JPY=X', kind: 'fx', cats: ['macro'], safe: true, names: ['yen', 'japanese yen'] },
-  { sym: 'EUR', quote: 'EURUSD=X', kind: 'fx', cats: ['macro'], names: ['the euro'] },
-  { sym: 'GBP', quote: 'GBPUSD=X', kind: 'fx', cats: ['macro'], names: ['sterling'] },
-  { sym: 'CNY', quote: 'CNY=X', kind: 'fx', cats: ['macro'], names: ['yuan', 'renminbi'] },
-  { sym: 'CHF', quote: 'CHF=X', kind: 'fx', cats: ['macro'], names: ['swiss franc'] },
-  { sym: 'KRW', quote: 'KRW=X', kind: 'fx', cats: ['macro'], names: ['korean won'] },
-  { sym: 'MXN', quote: 'MXN=X', kind: 'fx', cats: ['macro'], names: ['mexican peso'] },
-  { sym: 'TRY', quote: 'TRY=X', kind: 'fx', cats: ['macro'], names: ['turkish lira'] },
-  { sym: 'SPX', quote: '^GSPC', kind: 'index', cats: ['stocks'], safe: true, names: ['s&p 500', 's&p500'] },
-  { sym: 'NDX', quote: '^NDX', kind: 'index', cats: ['stocks'], safe: true, names: ['nasdaq 100'] },
-  { sym: 'DJI', quote: '^DJI', kind: 'index', cats: ['stocks'], names: ['dow jones', 'the dow'] },
-  { sym: 'RUT', quote: '^RUT', kind: 'index', cats: ['stocks'], names: ['russell 2000'] },
-  { sym: 'VIX', quote: '^VIX', kind: 'index', cats: ['stocks'], safe: true, names: ['volatility index'] },
-  { sym: 'N225', quote: '^N225', kind: 'index', cats: ['stocks'], names: ['nikkei'] },
-  { sym: 'HSI', quote: '^HSI', kind: 'index', cats: ['stocks'], names: ['hang seng'] },
-  { sym: 'DAX', quote: '^GDAXI', kind: 'index', cats: ['stocks'], safe: true },
-  { sym: 'KOSPI', quote: '^KS11', kind: 'index', cats: ['stocks'], names: ['kospi'] },
-  { sym: 'US10Y', quote: '^TNX', kind: 'rate', cats: ['macro'], names: ['10-year treasury', '10 year treasury', 'ten-year yield'] },
-  { sym: 'US02Y', quote: '^IRX', kind: 'rate', cats: ['macro'], names: ['2-year treasury', 'two-year yield'] },
+  { sym: 'SILVER', venue: 'xyz', market: 'xyz:SILVER', kind: 'commodity', cats: ['macro'], names: ['silver'] },
+  { sym: 'PLATINUM', venue: 'xyz', market: 'xyz:PLATINUM', kind: 'commodity', cats: ['macro'], names: ['platinum'] },
+  { sym: 'PALLADIUM', venue: 'xyz', market: 'xyz:PALLADIUM', kind: 'commodity', cats: ['macro'], names: ['palladium'] },
+  { sym: 'COPPER', venue: 'xyz', market: 'xyz:COPPER', kind: 'commodity', cats: ['macro'], names: ['copper'] },
+  { sym: 'ALUMINIUM', venue: 'xyz', market: 'xyz:ALUMINIUM', kind: 'commodity', cats: ['macro'], names: ['aluminium', 'aluminum'] },
+  { sym: 'URANIUM', venue: 'xyz', market: 'xyz:URANIUM', kind: 'commodity', cats: ['macro'], names: ['uranium'] },
+  { sym: 'WHEAT', venue: 'xyz', market: 'xyz:WHEAT', kind: 'commodity', cats: ['macro'], names: ['wheat'] },
+  { sym: 'CORN', venue: 'xyz', market: 'xyz:CORN', kind: 'commodity', cats: ['macro'], names: ['corn'] },
+  { sym: 'DXY', venue: 'xyz', market: 'xyz:DXY', kind: 'fx', cats: ['macro'], safe: true, names: ['dollar index', 'greenback'] },
+  { sym: 'JPY', venue: 'xyz', market: 'xyz:JPY', kind: 'fx', cats: ['macro'], safe: true, names: ['yen', 'japanese yen'] },
+  { sym: 'EUR', venue: 'xyz', market: 'xyz:EUR', kind: 'fx', cats: ['macro'], names: ['the euro'] },
+  { sym: 'GBP', venue: 'xyz', market: 'xyz:GBP', kind: 'fx', cats: ['macro'], names: ['sterling', 'the pound'] },
+  { sym: 'KRW', venue: 'xyz', market: 'xyz:KRW', kind: 'fx', cats: ['macro'], names: ['korean won'] },
 ];
 
-export const ASSETS: AssetDef[] = [...CRYPTO, ...EQUITY, ...ETF, ...MACRO];
+export const ASSETS: AssetDef[] = [...CRYPTO, ...EQUITY, ...BASKET, ...MACRO];
 
 export const BY_SYM = new Map(ASSETS.map((a) => [a.sym, a]));
 
 /* ------------------------------------------------------------------- topics
- * A subject and the instruments it moves. Lower score than a name, and the reason the reference
- * tool can put CL and BRENTOIL under a Houthi headline that mentions neither.
+ * A subject and the instruments it moves. Lower score than a name, and the reason a Houthi
+ * headline that mentions neither can still carry crude.
  *
- * Every entry earns its place by being a phrase that is ABOUT the instrument rather than one that
- * merely co-occurs with it. "opec" is oil. "supply chain" is not. */
+ * Every symbol here is now a tradeable market, which changed several of them: rate and inflation
+ * stories used to point at a ten-year Treasury nobody on these venues can trade, and now point at
+ * the dollar index and gold, which is where this audience expresses the same view. */
 export const TOPICS: Array<{ phrase: string; syms: string[]; cats?: NewsCategory[] }> = [
-  /* Bare 'oil' is the single highest-yield topic on these wires and the one most likely to be
-     wrong, so it carries the vetoes for its other senses on CL itself. Everything a wire writes
-     about crude - output, exports, logistics, a refiner's profit - reads as oil and nothing
-     else. */
   { phrase: 'oil', syms: ['CL', 'BRENTOIL'] },
   { phrase: 'opec', syms: ['CL', 'BRENTOIL'] },
   { phrase: 'crude', syms: ['CL', 'BRENTOIL'] },
@@ -262,59 +261,57 @@ export const TOPICS: Array<{ phrase: string; syms: string[]; cats?: NewsCategory
   { phrase: 'strait of hormuz', syms: ['CL', 'BRENTOIL'], cats: ['world'] },
   { phrase: 'red sea', syms: ['CL', 'BRENTOIL'], cats: ['world'] },
   { phrase: 'houthi', syms: ['CL', 'BRENTOIL'], cats: ['world'] },
+  { phrase: 'iran', syms: ['CL', 'BRENTOIL'], cats: ['world'] },
+  { phrase: 'venezuela', syms: ['CL', 'BRENTOIL'], cats: ['world'] },
   { phrase: 'lng', syms: ['NATGAS'] },
   { phrase: 'gas output', syms: ['NATGAS'] },
   { phrase: 'gas flow', syms: ['NATGAS'] },
   { phrase: 'gas supply', syms: ['NATGAS'] },
   { phrase: 'gas pipeline', syms: ['NATGAS'] },
-  { phrase: 'iran', syms: ['CL', 'BRENTOIL'], cats: ['world'] },
-  { phrase: 'venezuela', syms: ['CL', 'BRENTOIL'], cats: ['world'] },
-  { phrase: 'taiwan', syms: ['TSM', 'SMH'], cats: ['world'] },
+  { phrase: 'taiwan', syms: ['TSM', 'EWT'], cats: ['world'] },
   { phrase: 'chip export', syms: ['SMH', 'NVDA'], cats: ['stocks'] },
   { phrase: 'ukraine', syms: [], cats: ['world'] },
   { phrase: 'gaza', syms: [], cats: ['world'] },
   { phrase: 'sanction', syms: [], cats: ['world'] },
   { phrase: 'ceasefire', syms: [], cats: ['world'] },
-  { phrase: 'federal reserve', syms: ['DXY', 'US10Y', 'SPX'], cats: ['macro'] },
-  { phrase: 'the fed', syms: ['DXY', 'US10Y', 'SPX'], cats: ['macro'] },
-  { phrase: 'fomc', syms: ['DXY', 'US10Y', 'SPX'], cats: ['macro'] },
-  { phrase: 'powell', syms: ['DXY', 'US10Y', 'SPX'], cats: ['macro'] },
-  { phrase: 'rate cut', syms: ['DXY', 'US10Y'], cats: ['macro'] },
-  { phrase: 'rate hike', syms: ['DXY', 'US10Y'], cats: ['macro'] },
-  { phrase: 'interest rate', syms: ['US10Y'], cats: ['macro'] },
-  { phrase: 'inflation', syms: ['US10Y', 'GOLD'], cats: ['macro'] },
-  { phrase: 'cpi', syms: ['US10Y', 'DXY'], cats: ['macro'] },
-  { phrase: 'nonfarm payroll', syms: ['DXY', 'US10Y'], cats: ['macro'] },
-  { phrase: 'jobless claims', syms: ['DXY', 'US10Y'], cats: ['macro'] },
-  { phrase: 'treasury yield', syms: ['US10Y'], cats: ['macro'] },
-  { phrase: 'treasury bill', syms: ['US10Y'], cats: ['macro'] },
-  { phrase: 'bond market', syms: ['US10Y', 'TLT'], cats: ['macro'] },
-  { phrase: 'bond yield', syms: ['US10Y', 'TLT'], cats: ['macro'] },
-  { phrase: 'debt ceiling', syms: ['US10Y', 'SPX'], cats: ['macro'] },
-  { phrase: 'government shutdown', syms: ['SPX', 'US10Y'], cats: ['macro'] },
-  { phrase: 'jobs report', syms: ['DXY', 'US10Y'], cats: ['macro'] },
-  { phrase: 'retail sales', syms: ['SPX'], cats: ['macro'] },
-  { phrase: 'ppi', syms: ['US10Y'], cats: ['macro'] },
-  { phrase: 'earnings season', syms: ['SPX'], cats: ['stocks'] },
-  { phrase: 'ai boom', syms: ['NVDA', 'SMH'], cats: ['stocks'] },
-  { phrase: 'ai capex', syms: ['NVDA', 'SMH'], cats: ['stocks'] },
+  { phrase: 'federal reserve', syms: ['DXY', 'GOLD', 'SP500'], cats: ['macro'] },
+  { phrase: 'the fed', syms: ['DXY', 'GOLD', 'SP500'], cats: ['macro'] },
+  { phrase: 'fomc', syms: ['DXY', 'GOLD', 'SP500'], cats: ['macro'] },
+  { phrase: 'powell', syms: ['DXY', 'GOLD', 'SP500'], cats: ['macro'] },
+  { phrase: 'rate cut', syms: ['DXY', 'GOLD'], cats: ['macro'] },
+  { phrase: 'rate hike', syms: ['DXY', 'GOLD'], cats: ['macro'] },
+  { phrase: 'interest rate', syms: ['DXY'], cats: ['macro'] },
+  { phrase: 'inflation', syms: ['GOLD', 'DXY'], cats: ['macro'] },
+  { phrase: 'cpi', syms: ['DXY', 'GOLD'], cats: ['macro'] },
+  { phrase: 'ppi', syms: ['DXY'], cats: ['macro'] },
+  { phrase: 'nonfarm payroll', syms: ['DXY', 'SP500'], cats: ['macro'] },
+  { phrase: 'jobless claims', syms: ['DXY', 'SP500'], cats: ['macro'] },
+  { phrase: 'jobs report', syms: ['DXY', 'SP500'], cats: ['macro'] },
+  { phrase: 'treasury yield', syms: ['DXY', 'GOLD'], cats: ['macro'] },
+  { phrase: 'bond market', syms: ['DXY', 'GOLD'], cats: ['macro'] },
+  { phrase: 'bond yield', syms: ['DXY', 'GOLD'], cats: ['macro'] },
+  { phrase: 'debt ceiling', syms: ['DXY', 'SP500'], cats: ['macro'] },
+  { phrase: 'government shutdown', syms: ['SP500', 'DXY'], cats: ['macro'] },
+  { phrase: 'retail sales', syms: ['SP500'], cats: ['macro'] },
   { phrase: 'boj', syms: ['JPY'], cats: ['macro'] },
   { phrase: 'bank of japan', syms: ['JPY'], cats: ['macro'] },
+  { phrase: 'carry trade', syms: ['JPY'], cats: ['macro'] },
   { phrase: 'ecb', syms: ['EUR'], cats: ['macro'] },
   { phrase: 'european central bank', syms: ['EUR'], cats: ['macro'] },
   { phrase: 'bank of england', syms: ['GBP'], cats: ['macro'] },
-  { phrase: "people's bank of china", syms: ['CNY'], cats: ['macro'] },
-  { phrase: 'carry trade', syms: ['JPY'], cats: ['macro'] },
-  { phrase: 'tariff', syms: ['SPX', 'DXY'], cats: ['macro', 'world'] },
-  { phrase: 'trade talks', syms: ['SPX'], cats: ['macro', 'world'] },
-  { phrase: 'stock market', syms: ['SPX'], cats: ['stocks'] },
-  { phrase: 'wall street', syms: ['SPX'], cats: ['stocks'] },
+  { phrase: 'tariff', syms: ['SP500', 'DXY'], cats: ['macro', 'world'] },
+  { phrase: 'trade talks', syms: ['SP500'], cats: ['macro', 'world'] },
+  { phrase: 'stock market', syms: ['SP500'], cats: ['stocks'] },
+  { phrase: 'wall street', syms: ['SP500'], cats: ['stocks'] },
+  { phrase: 'earnings season', syms: ['SP500'], cats: ['stocks'] },
   { phrase: 'chip stocks', syms: ['SMH'], cats: ['stocks'] },
   { phrase: 'chip rout', syms: ['SMH'], cats: ['stocks'] },
   { phrase: 'semiconductor', syms: ['SMH'], cats: ['stocks'] },
+  { phrase: 'ai boom', syms: ['NVDA', 'SMH'], cats: ['stocks'] },
+  { phrase: 'ai capex', syms: ['NVDA', 'SMH'], cats: ['stocks'] },
   { phrase: 'south korea', syms: ['EWY', 'KRW'], cats: ['world'] },
-  { phrase: 'spot bitcoin etf', syms: ['BTC', 'IBIT'], cats: ['crypto'] },
-  { phrase: 'bitcoin etf', syms: ['BTC', 'IBIT'], cats: ['crypto'] },
+  { phrase: 'spot bitcoin etf', syms: ['BTC'], cats: ['crypto'] },
+  { phrase: 'bitcoin etf', syms: ['BTC'], cats: ['crypto'] },
   { phrase: 'ether etf', syms: ['ETH'], cats: ['crypto'] },
   { phrase: 'stablecoin', syms: ['CRCL'], cats: ['crypto'] },
   { phrase: 'defi', syms: ['ETH'], cats: ['crypto'] },

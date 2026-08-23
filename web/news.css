@@ -494,7 +494,7 @@
 .nw-pill {
   display: inline-flex;
   align-items: baseline;
-  gap: 5px;
+  gap: 4px;
   font: inherit;
   font-size: var(--t-xs);
   color: var(--ink-dim);
@@ -511,6 +511,17 @@
 /* A pill the story IMPLIED rather than named - "Red Sea" meaning crude - is drawn quieter, so a
    reader can tell a claim from an inference without reading the tooltip. */
 .nw-pill.soft { background: transparent; }
+
+/* The venue's own mark, at the size a pill can carry one: big enough to be recognised, small
+   enough that the row is still a line of text with a chip on it rather than a card. */
+.nw-pill-logo {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  display: block;
+  align-self: center;
+  flex: 0 0 auto;
+}
 
 .nw-pill-sym { font-weight: 700; letter-spacing: .02em; color: var(--ink); }
 .nw-pill.soft .nw-pill-sym { color: var(--ink-dim); font-weight: 600; }

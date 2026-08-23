@@ -153,7 +153,7 @@ export function tag(
   const assets: NewsAsset[] = [...hits.entries()]
     .map(([sym, score]) => {
       const def = BY_SYM.get(sym)!;
-      return { sym, kind: def.kind, quote: def.quote, score };
+      return { sym, kind: def.kind, venue: def.venue, market: def.market, score };
     })
     /* Score first, then the kind, then the symbol, so a row's pills are stable between renders
        and between panels. Sorting by insertion order would reorder the same story's pills

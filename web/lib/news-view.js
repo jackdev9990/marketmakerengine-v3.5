@@ -133,6 +133,8 @@ export function renderNews(host, handlers = {}) {
     seen: new Set(),
     sources: new Map(),
     health: new Map(),
+    /* Which assets have a downloaded logo, so a pill draws one only where one exists. */
+    logos: new Set(),
     quotes: new Map(),
     /* The category filter can be handed in by the door that opened this view, which is how a
        "Crypto News" widget differs from a "News" widget without being a second implementation. */
@@ -321,9 +323,24 @@ export function renderNews(host, handlers = {}) {
     const q = state.quotes.get(a.sym);
     const b = el('button', `nw-pill${a.score < 1 ? ' soft' : ''}`);
     b.type = 'button';
-    b.title = a.score < 1
-      ? `${a.sym} - implied by the subject of this story. Click to see every story tagged ${a.sym}.`
-      : `${a.sym} - named in this story. Click to see every story tagged ${a.sym}.`;
+    /* The market, not just the symbol: `xyz:AAPL` is what this pill can be traded as, and naming
+       it is the difference between a label and an instrument. */
+    b.title = `${a.market} - ${a.score < 1 ? 'implied by the subject of' : 'named in'} this story.`
+      + ` Click to see every story tagged ${a.sym}.`;
+    /* THE VENUE'S OWN ART. Hyperliquid publishes a mark for every market it lists, including the
+       HIP-3 equities, and `logos` says which ones this install has - so a pill never asks for a
+       picture that is known not to exist. Three coins here are Bybit-only and have none; those
+       show the symbol alone, which is what the pill was before. */
+    if (state.logos.has(a.sym)) {
+      const img = el('img', 'nw-pill-logo');
+      img.src = `/api/news/logo/${encodeURIComponent(a.sym)}`;
+      img.alt = '';
+      img.width = 12;
+      img.height = 12;
+      img.loading = 'lazy';
+      img.addEventListener('error', () => img.remove(), { once: true });
+      b.appendChild(img);
+    }
     b.appendChild(el('span', 'nw-pill-sym', a.sym));
     if (q) {
       const t = tone(q.changePct);
@@ -985,6 +1002,10 @@ export function renderNews(host, handlers = {}) {
       const j = await res.json();
       for (const s of j.sources || []) state.sources.set(s.id, s);
       for (const h of j.health || []) state.health.set(h.id, h);
+      if (Array.isArray(j.logos) && j.logos.length) {
+        state.logos = new Set(j.logos);
+        paintPills();
+      }
       if (!filterPanel.hidden) paintFilterPanel();
     } catch { /* the names still come down the stream */ }
   };

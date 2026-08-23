@@ -44,14 +44,18 @@ const FIXTURES = [
   { t: 'Nvidia customers reportedly warned about AI-related price hikes', must: ['NVDA'] },
   { t: 'There is a 43% chance that Bitcoin hits $90,000 by December 31, 2026, per Polymarket.com', must: ['BTC'] },
   { t: "A historic stock selloff has driven South Korea's retail investors toward complex structured products", must: ['EWY'] },
-  { t: 'Wells Fargo and Citigroup have room to buy a big bank. These 5 regionals fit the bill', must: ['WFC', 'C'] },
-  { t: "The Treasury's bond-market intervention isn't working. So what comes next?", must: ['US10Y'] },
-  { t: 'Trump accuses Canada of charging tariffs on farmers for years', must: ['SPX'] },
+  /* WHAT IS NOT TRADEABLE IS NOT TAGGED. Wells Fargo and Citigroup are not listed on Bybit,
+     Binance or Hyperliquid, so the story about them carries no pill at all - which is the owner's
+     rule, and worth a fixture because it looks like a regression from the outside. */
+  { t: 'Wells Fargo and Citigroup have room to buy a big bank. These 5 regionals fit the bill', must: [] },
+  { t: "The Treasury's bond-market intervention isn't working. So what comes next?", must: ['DXY'] },
+  { t: 'Trump accuses Canada of charging tariffs on farmers for years', must: ['SP500'] },
   { t: 'Earnings Week Ahead: NVDA, MRVL, ZM, XPEV, and more', must: ['NVDA'] },
   { t: 'Bitcoin and ether ETFs draw $2.6 billion in strongest inflows since January', must: ['BTC', 'ETH'] },
+  { t: 'Samsung and SK Hynix lift the Kospi as memory prices climb', must: ['SMSN', 'SKHX'] },
   { t: 'Solana cuts mainnet slot time to 350 milliseconds in first step toward faster finality', must: ['SOL'] },
   { t: 'Hyperliquid open interest hits a record as HYPE breaks out', must: ['HYPE'] },
-  { t: 'Fed officials signal one more rate cut this year, minutes show', must: ['US10Y'] },
+  { t: 'Fed officials signal one more rate cut this year, minutes show', must: ['DXY', 'GOLD'] },
   { t: 'Israel strikes targets near the Strait of Hormuz as tankers reroute', must: ['CL', 'BRENTOIL'] },
   { t: 'Russia halts gas flows through the pipeline as Ukraine talks stall', must: ['NATGAS'] },
   { t: 'Gold tops $4,700 an ounce on haven demand', must: ['GOLD'] },
@@ -109,6 +113,17 @@ for (const a of ASSETS) {
     byName.set(n, a.sym);
   }
 }
+/* EVERY ASSET IS A MARKET. The owner's rule after the first live day: "the assets should be only
+   assets that are available on Bybit, Binance and Hyperliquid". A pill with no market behind it is
+   decoration, so the shape of that promise is checked here - the universe itself is checked
+   against the live venues by tools/news-universe.mjs, which needs the network. */
+for (const a of ASSETS) {
+  if (!['hl', 'xyz', 'cex'].includes(a.venue)) bad(`dictionary: ${a.sym} has no venue`);
+  if (!a.market) bad(`dictionary: ${a.sym} names no market`);
+  if (a.venue === 'xyz' && !a.market.startsWith('xyz:')) bad(`dictionary: ${a.sym} is HIP-3 but its market is ${a.market}`);
+  if (a.venue === 'hl' && a.market.includes(':')) bad(`dictionary: ${a.sym} is a perp; its market is just the coin`);
+}
+
 /* A bare token in caps is trusted only for these, so an English word among them is a bug that
    shows up as a pill on an unrelated story. */
 const ENGLISH = new Set(['ALL', 'AND', 'ARE', 'BUT', 'CAN', 'FOR', 'GO', 'HAS', 'IT', 'ITS', 'NEW', 'NOW',
@@ -198,6 +213,13 @@ if (tg.posts[0]?.url !== 'https://t.me/Chan/12') bad('parse: a telegram post mus
 const signed = parseTelegram(`<div class="tgme_widget_message js" data-post="C/1">
   <div class="tgme_widget_message_text js-message_text">IRAN OIL MINISTER SAYS X - STATE MEDIA<br/>(<a href="#">@WalterBloomberg</a>)</div>
   <time datetime="2026-08-23T12:31:06+00:00"></time></div>`, 'C');
+const piped = parseTelegram(`<div class="tgme_widget_message js" data-post="C/3">
+  <div class="tgme_widget_message_text js-message_text">Israel warns Hamas: Gaza strikes will escalate| FJ</div>
+  <time datetime="2026-08-23T12:31:06+00:00"></time></div>`, 'C');
+if (piped.posts[0]?.title !== 'Israel warns Hamas: Gaza strikes will escalate') {
+  bad(`parse: a piped channel mark must come off, got "${piped.posts[0]?.title}"`);
+}
+
 if (signed.posts[0]?.title !== 'IRAN OIL MINISTER SAYS X - STATE MEDIA') {
   bad(`parse: a channel signature with spaces inside the brackets must come off, got "${signed.posts[0]?.title}"`);
 }

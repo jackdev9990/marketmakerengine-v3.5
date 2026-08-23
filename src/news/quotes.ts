@@ -1,16 +1,24 @@
-/* The number on a pill.
+/* The number on a pill, from the venue that lists the market.
  *
- * The reference tool prints a percentage under each headline. The owner asked for the price too -
- * "so you have the percentage and price like they have, but we add just the price" - which is the
- * right call for a reason worth writing down: a percentage answers "did this move", a price
- * answers "from where", and a headline about oil is unreadable without the second one.
+ * The first cut priced shares, commodities and currencies from Yahoo, because that was the only
+ * free source that answered for all of them. Then the universe changed: the owner's rule is that
+ * a pill must be an instrument this audience can trade, so the equities became Hyperliquid's HIP-3
+ * perpetuals and the commodities and currencies with them. Which makes the price question much
+ * better than it was:
  *
- * TWO SOURCES, because this install already is one. Crypto comes from our own tickers(), which is
- * a single cached read of every Bybit and Hyperliquid market - the same numbers the watchlist and
- * the chart show, so a pill can never disagree with the chart beside it. Everything else - shares,
- * ETFs, futures, currencies, indices - comes from Yahoo's chart endpoint, one request per symbol,
- * cached: it is the only free source measured that answers for all five of those at once, and it
- * carries the previous close, which is what makes a percentage possible.
+ *   ONE REQUEST FOR ALL OF THEM. `metaAndAssetCtxs` with `dex: 'xyz'` returns the mark and the
+ *   previous day's price for all 116 HIP-3 markets in a single call. A screen of headlines naming
+ *   a dozen different shares costs one request, not a dozen.
+ *
+ *   IT IS THE PRICE THEY WOULD TRADE AT. Yahoo's NVDA is the last print on Nasdaq; xyz:NVDA is
+ *   the perpetual this reader can actually take. When they disagree - and around a gap they do -
+ *   the venue's own number is the honest one to print beside a headline.
+ *
+ *   AND IT NEVER GOES STALE OVERNIGHT. These perpetuals trade around the clock, so a Sunday
+ *   headline about Nvidia carries a live number rather than Friday's close.
+ *
+ * Crypto comes from our own tickers() - the same numbers the watchlist and the chart show, so a
+ * pill can never disagree with the chart beside it.
  *
  * CACHED FOR A MINUTE. A pill is read at a glance beside a headline that is already minutes old;
  * a number that ticks under a sentence is noise. The chart is where live belongs.
@@ -21,7 +29,7 @@ import { BY_SYM } from './assets.js';
 export interface Quote {
   sym: string;
   last: number;
-  /** Percent move against the previous close, or the venue's 24h window for crypto. */
+  /** Percent move against the venue's previous-day price. */
   changePct: number | null;
   /** What the price is quoted in, so a pill can print 158.94 as yen rather than dollars. */
   ccy: string;
@@ -35,51 +43,82 @@ const TTL_MS = 60_000;
    changed. Past ten minutes it does go blank, because a stale price under a breaking headline is
    worse than no price. */
 const CARRY_MS = 600_000;
-const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
 
 const cache = new Map<string, Quote>();
-const inflight = new Map<string, Promise<Quote | null>>();
 
-async function yahoo(sym: string, quoteSym: string): Promise<Quote | null> {
-  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(quoteSym)}?range=1d&interval=1d`;
-  try {
-    const res = await fetch(url, { headers: { 'user-agent': UA, accept: 'application/json' }, signal: AbortSignal.timeout(12_000) });
-    if (!res.ok) return null;
-    const j = await res.json() as { chart?: { result?: Array<{ meta?: Record<string, unknown> }> } };
-    const meta = j.chart?.result?.[0]?.meta;
-    if (!meta) return null;
-    const last = Number(meta.regularMarketPrice);
-    const prev = Number(meta.chartPreviousClose ?? meta.previousClose);
-    if (!Number.isFinite(last)) return null;
-    return {
-      sym,
+const num = (v: unknown): number => {
+  const n = typeof v === 'number' ? v : parseFloat(String(v ?? ''));
+  return Number.isFinite(n) ? n : NaN;
+};
+
+/* ------------------------------------------------------------- the HIP-3 dex */
+
+interface XyzCtx { markPx?: string; prevDayPx?: string }
+let xyzAt = 0;
+let xyzRows = new Map<string, Quote>();
+let xyzInflight: Promise<void> | null = null;
+
+async function loadXyz(): Promise<void> {
+  const res = await fetch('https://api.hyperliquid.xyz/info', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ type: 'metaAndAssetCtxs', dex: 'xyz' }),
+    signal: AbortSignal.timeout(12_000),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const j = await res.json() as [{ universe?: Array<{ name?: string }> }, XyzCtx[]];
+  const universe = j?.[0]?.universe ?? [];
+  const ctxs = j?.[1] ?? [];
+  const next = new Map<string, Quote>();
+  for (let i = 0; i < universe.length; i++) {
+    const name = universe[i]?.name;
+    const c = ctxs[i];
+    if (!name || !c) continue;
+    const last = num(c.markPx);
+    const prev = num(c.prevDayPx);
+    if (!Number.isFinite(last)) continue;
+    next.set(name, {
+      sym: name.replace(/^xyz:/, ''),
       last,
       changePct: Number.isFinite(prev) && prev !== 0 ? ((last - prev) / prev) * 100 : null,
-      ccy: typeof meta.currency === 'string' ? meta.currency : 'USD',
+      /* Every HIP-3 market on this dex is quoted in dollars, including the currency pairs - JPY is
+         a dollar price of yen exposure, not a yen price. */
+      ccy: 'USD',
       at: Date.now(),
-    };
-  } catch { return null; }
+    });
+  }
+  if (next.size) {
+    xyzRows = next;
+    xyzAt = Date.now();
+  }
 }
 
-/* Crypto is priced from what this install already holds open. Preference order is the venue this
-   application is about first: a HYPE pill has no Bybit listing to fall back to, and a BTC pill
-   should agree with the Hyperliquid mark the rest of the product quotes. */
-function fromTickers(coin: string, all: Awaited<ReturnType<typeof tickers>>): Quote | null {
-  const keys = [
-    `hyperliquid:perp:${coin}-USD`,
-    `bybit:linear:${coin}USDT`,
-    `bybit:inverse:${coin}USD`,
-    `bybit:spot:${coin}USDT`,
-  ];
+/** Shared across callers: a screen of headlines is one request, not one per symbol. */
+function xyz(): Promise<void> {
+  if (Date.now() - xyzAt < TTL_MS) return Promise.resolve();
+  if (!xyzInflight) {
+    xyzInflight = loadXyz()
+      .catch(() => { /* the carry below answers */ })
+      .finally(() => { xyzInflight = null; });
+  }
+  return xyzInflight;
+}
+
+/* --------------------------------------------------------------- the coins */
+
+function fromTickers(market: string, venue: 'hl' | 'cex', all: Awaited<ReturnType<typeof tickers>>): Quote | null {
+  const keys = venue === 'hl'
+    ? [`hyperliquid:perp:${market}-USD`, `bybit:linear:${market}USDT`]
+    : [`bybit:linear:${market}`, `bybit:spot:${market}`];
   for (const k of keys) {
     const t = all.tickers[k];
     if (t && Number.isFinite(t.last)) {
-      return { sym: coin, last: t.last, changePct: t.changePct, ccy: 'USD', at: Date.now() };
+      return { sym: market, last: t.last, changePct: t.changePct, ccy: 'USD', at: Date.now() };
     }
   }
-  const aliased = all.alias[`bybit:${coin}USDT`];
+  const aliased = all.alias[`bybit:${market}`] ?? all.alias[`bybit:${market}USDT`];
   const t = aliased ? all.tickers[aliased] : undefined;
-  if (t) return { sym: coin, last: t.last, changePct: t.changePct, ccy: 'USD', at: Date.now() };
+  if (t) return { sym: market, last: t.last, changePct: t.changePct, ccy: 'USD', at: Date.now() };
   return null;
 }
 
@@ -90,7 +129,7 @@ function fromTickers(coin: string, all: Awaited<ReturnType<typeof tickers>>): Qu
  */
 export async function quotes(syms: string[]): Promise<Record<string, Quote>> {
   const now = Date.now();
-  const want = [...new Set(syms.filter((s) => BY_SYM.has(s)))].slice(0, 60);
+  const want = [...new Set(syms.filter((s) => BY_SYM.has(s)))].slice(0, 80);
   const out: Record<string, Quote> = {};
   const stale: string[] = [];
   for (const s of want) {
@@ -100,42 +139,28 @@ export async function quotes(syms: string[]): Promise<Record<string, Quote>> {
   }
   if (!stale.length) return out;
 
-  const cryptoWanted = stale.filter((s) => BY_SYM.get(s)!.kind === 'crypto');
-  const rest = stale.filter((s) => BY_SYM.get(s)!.kind !== 'crypto');
+  const needXyz = stale.some((s) => BY_SYM.get(s)!.venue === 'xyz');
+  const needCoins = stale.some((s) => BY_SYM.get(s)!.venue !== 'xyz');
 
-  const jobs: Array<Promise<void>> = [];
-  if (cryptoWanted.length) {
-    jobs.push((async () => {
-      try {
-        const all = await tickers();
-        for (const s of cryptoWanted) {
-          const q = fromTickers(BY_SYM.get(s)!.quote, all);
-          if (q) { cache.set(s, q); out[s] = q; }
-        }
-      } catch { /* carried below */ }
-    })());
-  }
-  /* Four at a time. Yahoo answers a single symbol per request and a screen of headlines can name
-     a dozen; firing them all at once is the shape of request burst that got the X endpoint to
-     refuse this address, and there is no reason to learn that twice. */
-  const queue = [...rest];
-  const worker = async () => {
-    for (;;) {
-      const s = queue.shift();
-      if (!s) return;
-      const held = inflight.get(s) ?? yahoo(s, BY_SYM.get(s)!.quote);
-      inflight.set(s, held);
-      const q = await held.finally(() => inflight.delete(s));
-      if (q) { cache.set(s, q); out[s] = q; }
-    }
-  };
-  for (let i = 0; i < Math.min(4, queue.length); i++) jobs.push(worker());
+  const jobs: Array<Promise<unknown>> = [];
+  if (needXyz) jobs.push(xyz());
+  let all: Awaited<ReturnType<typeof tickers>> | null = null;
+  if (needCoins) jobs.push(tickers().then((t) => { all = t; }).catch(() => { /* carried below */ }));
   await Promise.all(jobs);
 
-  /* Whatever could not be refreshed falls back to the last good reading, until it is too old to
-     stand behind. */
   for (const s of stale) {
-    if (out[s]) continue;
+    const def = BY_SYM.get(s)!;
+    let q: Quote | null = null;
+    if (def.venue === 'xyz') {
+      const row = xyzRows.get(def.market);
+      q = row ? { ...row, sym: s } : null;
+    } else if (all) {
+      q = fromTickers(def.market.replace(/USDT$/, ''), def.venue, all);
+      if (q) q = { ...q, sym: s };
+    }
+    if (q) { cache.set(s, q); out[s] = q; continue; }
+    /* Whatever could not be refreshed falls back to the last good reading, until it is too old to
+       stand behind. */
     const held = cache.get(s);
     if (held && now - held.at < CARRY_MS) out[s] = held;
   }

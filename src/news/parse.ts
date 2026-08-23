@@ -194,6 +194,10 @@ export function parseTelegram(html: string, channel: string): { posts: TgPost[];
        the end of every one of that channel's headlines. */
     const clean = (l: string) => l
       .replace(/[\s\u2014-]*\(\s*@[A-Za-z0-9_]+\s*\)[.]?\s*$/, '')
+      /* And the other shape of the same thing: FinancialJuice signs every line "| FJ", which
+         printed on the end of every headline from that channel. Two to four capitals after a
+         pipe at the end of a line is a channel mark, never a word. */
+      .replace(/\s*\|\s*[A-Z]{1,4}\s*$/, '')
       .replace(/^[*\s]+/, '')
       .trim();
     let head = clean(lines[0] ?? '');
