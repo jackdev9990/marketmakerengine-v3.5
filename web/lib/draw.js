@@ -970,6 +970,29 @@ export function isOneSided(mode) {
 
 /* ------------------------------------------------------------------- text */
 
+/** True when any rect in `rects` lands on the GLYPHS that would be printed in the band given.
+ *
+ *  Not on the cell - on the band the digits actually occupy. A cell is much wider than its
+ *  number, and testing the cell suppressed readings a bar was nowhere near: a profile reaching
+ *  sixty pixels into a hundred-and-fifty-pixel cell still leaves a centred four-glyph number
+ *  completely clear, and blanking it is the same fault as printing half of it, from the other
+ *  side. The band is passed in by the caller, which is the only place that knows where the text
+ *  for that mode sits.
+ *
+ *  It lives here rather than beside the profile that produces the rects: this file is the bottom
+ *  of the import graph and the profile already reads from it, so the other direction would be a
+ *  cycle. The shape is plain geometry either way.
+ */
+export function frvpCovers(rects, bx0, bx1, y0, y1) {
+  if (!rects || !rects.length) return false;
+  const cy = (y0 + y1) / 2;
+  for (const r of rects) {
+    if (cy < r.y0 || cy > r.y1) continue;
+    if (bx1 >= r.x0 && bx0 <= r.x1) return true;
+  }
+  return false;
+}
+
 export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
   /* The cluster page can override the text colour outright. Without it the numbers inherit the
      imbalance colours, which is right until someone wants the figures readable on every cell. */
@@ -1065,12 +1088,44 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
     return m[2] === 'B' ? v * 1e9 : m[2] === 'M' ? v * 1e6 : m[2] === 'k' ? v * 1e3 : v;
   };
 
+  /* THE CELLS A FIXED-RANGE PROFILE IS SITTING ON DO NOT PRINT THEIR NUMBER.
+   *
+   * That profile is opaque and drawn in front - on this chart it has to be, because behind an
+   * opaque cluster grid it cannot be seen at all - so its bars land across these digits. Half a
+   * digit is the state this file already refuses elsewhere: "a half-printed number reads as
+   * damage, an absent one reads as zoom". The mask is per ROW at each row's own length, so a
+   * short bar at the top of a profile suppresses nothing, and the whole test is skipped on the
+   * ordinary chart that has no profile on it. */
+  const mask = cfg.frvpMask;
+  /* One rejection for the whole bar before any cell is measured: a profile covers a handful of
+     columns and this pass runs over every one on screen. */
+  let maskHere = null;
+  if (mask && mask.length) {
+    for (const r of mask) {
+      if (r.x1 < x || r.x0 > x + w) continue;
+      (maskHere || (maskHere = [])).push(r);
+    }
+  }
+
   for (let i = 0; i < bar.cells.length; i++) {
     const c = bar.cells[i];
     const yTop = yOf(c.price + tick);
     const yBot = yOf(c.price);
     const h = Math.max(1, yBot - yTop);
     if (yBot < geom.clipTop || yTop > geom.clipBottom) continue;
+    /* THE BAND THE DIGITS WILL OCCUPY, not the cell.
+       short() tops out around five glyphs ("1.07M"), and the two-sided modes hug the centre
+       gutter with one number on each side of it. Estimating from the glyph width the pass has
+       already computed is a pixel or two out at worst, and being a pixel out here costs nothing:
+       the answer either way is a number that is fully drawn or fully absent. */
+    if (maskHere) {
+      const half = Math.min(5 * charW, w - 6) / 2;
+      const covered = twoSided
+        ? frvpCovers(maskHere, x + w / 2 - gutter - half * 2, x + w / 2 - gutter, yTop, yBot)
+          || frvpCovers(maskHere, x + w / 2 + gutter, x + w / 2 + gutter + half * 2, yTop, yBot)
+        : frvpCovers(maskHere, x + w / 2 - half, x + w / 2 + half, yTop, yBot);
+      if (covered) continue;
+    }
     /* The SAME integer lattice the fill pass uses, so a digit is centred in the cell that was
        actually painted rather than in the fractional one it was computed from. Half a pixel out
        is enough to make a column of numbers look like it is drifting against its own rows. */

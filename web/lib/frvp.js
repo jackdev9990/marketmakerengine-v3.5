@@ -848,6 +848,91 @@ export function axisLevelsOf(d) {
   return lastLevels.get(d.id) || null;
 }
 
+/* ---------------------------------------------------------- what it covers */
+
+/* WHAT THE PROFILE HIDES, so the chart can stop half-printing it.
+ *
+ * The histogram is opaque and it is drawn IN FRONT, which is the only stacking that works on a
+ * footprint chart - behind the cluster cells it is simply invisible, and the reference's answer
+ * does not survive contact with an opaque grid. The cost is that a bar lands across the numbers
+ * printed in the cells underneath, and half a number is the worst of the three possible states.
+ * This file's neighbour says so in its own words about the candle statistics: "a half-printed
+ * number reads as damage, an absent one reads as zoom."
+ *
+ * So the cluster text asks first. This returns the rectangles the histogram will actually fill -
+ * per ROW, at each row's own length, not the bounding box, because a short row at the top of the
+ * profile hides nothing and a column of numbers suppressed on its account would be the same fault
+ * from the other side.
+ *
+ * It is pure geometry over the same cached profile the painter uses, so asking costs a map lookup
+ * rather than a second build, and it can be called BEFORE the drawings are painted - which is the
+ * whole point, since the cells are drawn first.
+ */
+export function occlusionRects(d, g) {
+  if (!d || d.type !== 'frvp' || d.hidden) return null;
+  /* A profile that draws BEHIND price hides nothing: the cells are painted over it. */
+  if (optOf(d, 'behindPrice') !== false) return null;
+  if (!optOf(d, 'showProfile')) return null;
+  if (!g || !g.yOf || !g.xOfTime) return null;
+
+  const t0 = Math.min(d.points[0].t, d.points[1].t);
+  const t1 = Math.max(d.points[0].t, d.points[1].t);
+  const all = g.allBars || g.bars || [];
+  const bars = all.filter((b) => b.timeStart >= t0 && b.timeStart <= t1);
+  if (!bars.length) return null;
+
+  let plo = Infinity;
+  let phi = -Infinity;
+  for (const b of bars) {
+    if (b.low < plo) plo = b.low;
+    if (b.high > phi) phi = b.high;
+  }
+  if (!Number.isFinite(plo) || !Number.isFinite(phi)) return null;
+
+  const x0 = Math.min(g.xOfTime(t0), g.xOfTime(t1));
+  const x1 = Math.max(g.xOfTime(t0), g.xOfTime(t1));
+  const vx0 = Math.max(0, x0);
+  const vx1 = Math.min(g.plotW, x1);
+  if (vx1 - vx0 < 2) return null;
+
+  const step = rowStepFor(g, d, plo, phi);
+  const last = bars[bars.length - 1];
+  const key = `${t0}|${t1}|${step}|${optOf(d, 'vaPct')}|${bars.length}|${last.volume}|${last.timeEnd}`;
+  const vp = profileFor(bars, step, optOf(d, 'vaPct'), key);
+  if (!vp) return null;
+
+  const boxW = Math.max(2, x1 - x0);
+  let maxW = Math.max(14, Math.min(vx1 - vx0,
+    boxW * (Math.max(5, Math.min(100, optOf(d, 'widthPct'))) / 100)));
+  if (optOf(d, 'maxWidthOn')) maxW = Math.max(14, Math.min(maxW, optOf(d, 'maxWidthPx')));
+  const right = optOf(d, 'placement') === 'Right';
+  const baseX = right ? vx1 : vx0;
+  const dir = right ? -1 : 1;
+  const volume = optOf(d, 'volume');
+
+  const out = [];
+  for (const r of vp.rows) {
+    /* The LADDER fills from both ends, so what it covers is the whole width wherever either
+       column reaches - taking the total's share of it would leave the far column's numbers
+       reported as clear when they are not. */
+    const w = volume === 'Bid-Ask Ladder'
+      ? Math.max((r.bidVol / vp.maxSide), (r.askVol / vp.maxSide)) * maxW
+      : volume === 'Delta'
+        ? (Math.abs(r.delta) / vp.maxDelta) * maxW
+        : (r.total / vp.maxTotal) * maxW;
+    if (w < 1) continue;
+    const yT = g.yOf(r.price + step);
+    const yB = g.yOf(r.price);
+    out.push({
+      x0: Math.min(baseX, baseX + dir * w),
+      x1: Math.max(baseX, baseX + dir * w),
+      y0: Math.min(yT, yB),
+      y1: Math.max(yT, yB),
+    });
+  }
+  return out.length ? out : null;
+}
+
 /* ------------------------------------------------------------------ paint */
 
 /** Every setting the painter consults, read once. */

@@ -42,6 +42,7 @@ import { openFeedback } from './lib/feedback.js';
 import { openIndicatorsMenu } from './lib/indicators-menu.js';
 import { openHub } from './lib/hub.js';
 import { openPeriodSheet } from './lib/period-sheet.js';
+import { renderMobileTabs, openViewSheet } from './lib/mobile-chrome.js';
 import * as Alerts from './lib/alerts.js';
 import { openPeriodPicker } from './lib/period-picker.js';
 import { openWorkspaces, activeName as workspaceName } from './lib/workspaces.js';
@@ -359,7 +360,7 @@ function paintTabs() {
    * makes hiding it safe - before that, the "+" on this strip was the only door on a phone to the
    * news feed, the book and the watchlist. */
   document.body.classList.toggle('one-tab', TABS.tabs.length <= 1);
-  renderTabs(document.getElementById('tabs'), TABS, {
+  const tabHandlers = {
     activePeriod: () => periodLabel(),
     onSelect(i) {
       if (i === TABS.active) return;
@@ -555,6 +556,25 @@ function paintTabs() {
         }
       });
     },
+  };
+  renderTabs(document.getElementById('tabs'), TABS, tabHandlers);
+
+  /* THE SAME RECORD, THROUGH THE SAME HANDLERS, in the phone's own row.
+   *
+   * Not a second tab system: renderMobileTabs is a different DRAWING of `TABS`, and every verb it
+   * offers is one of the four already defined above. A tab opened on a phone is the tab the
+   * desktop comes back to, in the same order, on the same view - which is the whole reason this
+   * is a render and not a feature. */
+  renderMobileTabs(document.getElementById('mtabs'), TABS, {
+    activePeriod: tabHandlers.activePeriod,
+    onSelect: tabHandlers.onSelect,
+    onClose: tabHandlers.onClose,
+    /* "+" asks WHAT, then opens it through the doors that already exist. 'chartTab' is the
+       strip's own add; everything else is a view action the hub already calls. */
+    onAdd: () => openViewSheet((id) => {
+      if (id === 'chartTab') tabHandlers.onAdd();
+      else chromeApi.action(id);
+    }),
   });
 }
 
@@ -1498,18 +1518,6 @@ async function loadBars(extraDaysBack = 0) {
     setRight(null, 'autofit');
     S.vp.manualScale = false; // a new dataset at a different price range must not stay off-screen
     S.autofit = false;
-    /* A ZOOM ASKED FOR BEFORE THE DATA EXISTED, applied now that it does.
-     *
-     * Opening the liquidation map wants a week of bars on screen, not the autofit's hour and a
-     * half: the axis has to span the ladder, and over ninety minutes price moves half a per cent,
-     * so the candles arrive as a flat line against a wall of levels. Setting the count at the
-     * click cannot work - the autofit above runs after the bars land and overwrites it - so the
-     * request is parked and spent here, once. */
-    if (S.pendingBarCount) {
-      S.vp.count = S.pendingBarCount;
-      S.pendingBarCount = 0;
-      setRight(null, 'liqmap');
-    }
   }
   clampTraced('app');
   await loadOi();
@@ -3154,7 +3162,21 @@ function draw() {
   /* Is a footprint ladder actually being drawn? Void means candles only. */
   const clusterOn = cfg('chart.clusterMode') !== 'Void';
   const cellH = (tick / (S.vp.priceHi - S.vp.priceLo)) * L.price.h;
+  /* WHICH NUMBERS A FIXED-RANGE PROFILE IS ABOUT TO COVER.
+   *
+   * The profile is opaque and draws IN FRONT - the only stacking that works here, because behind
+   * an opaque cluster grid it is invisible. The cost is that its bars land across the digits in
+   * the cells underneath, and a digit with a bar through it is the worst of the three states this
+   * chart can be in. The candle-statistics pass a few dozen lines down states the rule the whole
+   * file follows: a half-printed number reads as damage, an absent one reads as zoom.
+   *
+   * Asked HERE, before a single bar is drawn, because the bar pass runs before the drawings' own.
+   * It is pure geometry over the profile cache - no paint, no second build - and it is null in
+   * the ordinary case where nothing is placed, so the per-cell test below costs nothing at all
+   * on a chart with no profile on it. */
+  const frvpMask = Tools.occlusion(toolGeom);
   const cc = {
+    frvpMask,
     clusterMode: cfg('chart.clusterMode'),
     textMode: dense ? 'None' : cfg('chart.textMode'),
     hideZeroCells: cfg('chart.hideZeroCells'),
@@ -3559,7 +3581,16 @@ function draw() {
         const tpoGeom = { ...geomBase, barsW, legendH, barX: (i) => geomBase.barX(i - view.from) };
         const tcfg = TPO.buildTpoConfig(cfg, fontStack(cfg('chart.font')));
         if (tpoAuto) tcfg.ticksPerBarMult = `${tpoMult} auto`;
+        /* Clipped to the price pane, which is what lets a session that begins off-screen be drawn
+           at its TRUE x and simply run out of the left edge. The renderer used to clamp such a
+           session to x=0 instead, and every off-screen session then stacked on that same column:
+           three days of letters superimposed in one smear at the left margin. */
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, 0, plotW, L.price.h);
+        ctx.clip();
         TPO.drawTpoSessions(ctx, model, tpoGeom, tcfg);
+        ctx.restore();
       } else {
         // baseline renderer: fewer panels honoured, but never a blank overlay
         drawTpo(ctx, model, { ...geomBase, tpoX: 0 }, {
@@ -5153,8 +5184,15 @@ function chrome() {
        carries it - the reference's own behaviour: the selector button reads the active period
        whenever the row cannot. Quick-row periods leave the caret bare; the row already says it. */
     const bt = cfg('chart.barType');
+    /* ON A PHONE THE CARET IS THE WHOLE PERIOD CONTROL, so it always says the period.
+     *
+     * The quick row costs 162 points of a 390-point bar to answer one question, and the tick
+     * multiplier - the control a footprint is actually read through, and the one people said was
+     * missing - needs a hundred of them. So the row stands down on a phone and this button takes
+     * its job: it names the running period and opens the sheet where every period is a chip. A
+     * bare chevron beside a hidden row would say nothing at all. */
     tfB.textContent = bt === 'Time'
-      ? (TF_QUICK.includes(cfg('chart.timeframe')) ? '' : cfg('chart.timeframe'))
+      ? ((!PHONE && TF_QUICK.includes(cfg('chart.timeframe'))) ? '' : cfg('chart.timeframe'))
       : `${bt} ${S.barParam || cfg('chart.barParam') || 'auto'}`;
     tfB.appendChild(lucide('chevronDown', 12));
   }
@@ -7372,7 +7410,15 @@ function defaultTickFor(base) {
 }
 $('venueBtn').addEventListener('click', () => $('symBtn').click());
 
-$('tfBtn').addEventListener('click', () => api.action('period'));
+/* THE CARET OPENS THE PHONE'S OWN PERIOD SHEET on a phone.
+ *
+ * It opened the desktop Select Period window, which is three sub-forty-point columns of Look
+ * Back / Type / Period plus a session picker, a timezone picker and two disabled trade filters,
+ * rendered into a 390pt sheet. The phone sheet - the one the hub's Period tile already opens - is
+ * the same decision as rows of thumb-sized chips, and it was one door away from the control
+ * everybody actually presses. Two doors to the same question, one of them unusable, is the
+ * navigation complaint in miniature. */
+$('tfBtn').addEventListener('click', () => (PHONE ? openPhonePeriod() : api.action('period')));
 
 /* The favourite timeframes, inline. Fixed set rather than user-curated for now: these six cover
  * what footprint traders actually run, and a curation UI is not worth its weight until someone
@@ -7786,6 +7832,12 @@ const mobilebar = $('mobilebar');
 if (mobilebar && typeof matchMedia !== 'undefined'
     && matchMedia('(max-width: 640px)').matches && COARSE) {
   mobilebar.hidden = false;
+  /* The view bar comes up with it, gated on exactly the same test - the stylesheet is gated that
+     way too, and a bar that appears without the layout that makes room for it lands on the
+     chart. paintTabs() has already run once by here and will run again on the next change; the
+     row is drawn empty until then rather than absent, so nothing moves when it fills. */
+  { const mt = $('mtabs'); if (mt) mt.hidden = false; }
+  paintTabs();
   for (const ic of mobilebar.querySelectorAll('.mb-ic')) {
     ic.appendChild(lucide(ic.dataset.ic, 18));
   }

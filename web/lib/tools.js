@@ -22,7 +22,7 @@
  */
 
 import { PALETTE, DASH_PATTERNS as NAMED_DASHES } from './draw.js';
-import { drawFrvp, optOf as frvpOpt, axisLevelsOf, drawsUnderPrice } from './frvp.js';
+import { drawFrvp, optOf as frvpOpt, axisLevelsOf, drawsUnderPrice, occlusionRects } from './frvp.js';
 import { maxOf } from './extent.js';
 
 const LS_PREFIX = 'orderflow.drawings.';
@@ -2840,6 +2840,32 @@ export function axisLevels() {
  * Every other drawing is a mark the user made deliberately and stays where they put it: on top.
  */
 const UNDER_PRICE = new Set(['frvp']);
+
+/* WHAT THE PROFILES ON THIS CHART COVER, asked BEFORE anything is painted.
+ *
+ * The cluster numbers are drawn in the bar pass, which runs before the drawings' over-pass, so a
+ * profile in front of them cannot tell them it is coming - and what it lands on is half a digit,
+ * which is the one state worse than either showing the number or not. This is pure geometry over
+ * the profile cache, so it can be asked at the top of a frame and answered without a paint.
+ *
+ * Empty when nothing is placed, when drawings are hidden, and when every profile is behind price:
+ * the caller can then skip the test per cell entirely, which is the common case.
+ */
+export function occlusion(g) {
+  if (state.hidden || !state.items.length) return null;
+  let out = null;
+  for (const d of state.items) {
+    if (d.type !== 'frvp' || d.hidden) continue;
+    if (!drawingVisible(d, g)) continue; // not on THIS kind of chart right now
+    const rects = occlusionRects(d, g);
+    if (!rects) continue;
+    if (!out) out = [];
+    /* One at a time rather than a spread: the row cap is three hundred and a chart can carry
+       several profiles, and push(...arr) puts every element on the call stack. */
+    for (let i = 0; i < rects.length; i++) out.push(rects[i]);
+  }
+  return out;
+}
 
 /**
  * @param {CanvasRenderingContext2D} ctx
