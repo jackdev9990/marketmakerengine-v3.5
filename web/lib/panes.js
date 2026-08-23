@@ -522,14 +522,20 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
        number does not carry. */
     const col = flat ? PALETTE.inkDim : up ? PALETTE.oiUp : PALETTE.oiDown;
     {
-      /* NO WICK. The candle used to draw its high-low as a one-pixel vertical up the middle of the
-         slot, and at this pane height that line is longer than the body it hangs off: what reads
-         is not a candle with a range, it is a stripe standing inside a block and another dropping
-         out from underneath it. His words on the screenshot: "there were vertical lines in the red
-         block and the blue block when it goes up and down underneath it, remove those".
-         Nothing measured is lost. Open interest between two samples does not travel - it is a
-         level that steps - so the intrabar high and low of a reading are the closes either side of
-         it, which are the two bodies already on screen. */
+      /* THE WICK STAYS. Taking it away was tried and sent straight back - "not a line chart,
+         candles like it was before". Without a high-low a body of three or four pixels is a dash,
+         and a row of dashes at slightly different heights is a stepped line, whatever the setting
+         is called. The range is most of what makes a candle read as a candle here.
+         It is drawn on a half-pixel centre so a one-pixel stroke lands on one pixel column rather
+         than smeared across two - the same reason every other edge in this pane is rounded. */
+      if (!flat && o.high !== o.low) {
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(Math.round(x) + 0.5, Math.round(y(o.high)));
+        ctx.lineTo(Math.round(x) + 0.5, Math.round(y(o.low)));
+        ctx.stroke();
+      }
       /* Two species, two weights - "there's no candles, it's more like a line" was this
          exact pane with every body clamped to the same 2px as the carried ribbon between
          samples. A DIRECTIONAL body now never drops under 3px, and a CARRIED stretch thins
