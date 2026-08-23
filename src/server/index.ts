@@ -210,6 +210,17 @@ function liveFor(venue: string) {
   return feed ? { subscribe: feed.subscribe, subscribeTape: feed.subscribeTape } : null;
 }
 
+/** Symbols this install stores bars for on one venue. */
+function storedSymbols(venue: string): string[] {
+  const dir = join('data', 'bars', venue);
+  if (!existsSync(dir)) return [];
+  try {
+    return readdirSync(dir).filter((s) => statSync(join(dir, s)).isDirectory());
+  } catch {
+    return [];
+  }
+}
+
 /** Contract family, derived from the venue id rather than guessed from the symbol suffix. */
 function marketOf(venue: string, symbol: string): string {
   if (venue === 'binance-spot' || venue === 'bybit-spot' || venue === 'coinbase') return 'spot';
@@ -742,7 +753,15 @@ const server = createServer((req, res) => {
     if (url.pathname === '/api/fetch') {
       const venueId = url.searchParams.get('venueId') ?? '';
       const symbol = url.searchParams.get('symbol') ?? '';
-      const days = Math.max(1, Math.min(400, Number(url.searchParams.get('days') ?? 30)));
+      /* THE CEILING IS PER VENUE, because a day does not cost the same everywhere. Every other
+         venue publishes a day as one gzip file and a thirty-day window is a couple of minutes.
+         Coinbase publishes no archive at all, so a day is 1.9 million trades walked a thousand at
+         a time - about eight minutes - and a thirty-day click would have held this stream open
+         for four hours while the picker showed "1/30". Two days is what a click is worth; the
+         nightly catch-up then adds one more every night, and a deeper window is a CLI run
+         somebody chooses to start rather than one they trip over. */
+      const maxDays = venueId === 'coinbase' ? 2 : 400;
+      const days = Math.max(1, Math.min(maxDays, Number(url.searchParams.get('days') ?? 30)));
       const tick = Number(url.searchParams.get('tick') ?? 10);
       const tfMs = Number(url.searchParams.get('tf') ?? 5) * 60_000;
       if (!VENUES[venueId] || !symbol) return json(400, { error: 'venueId and symbol required' });
@@ -1991,8 +2010,14 @@ void startHlLiq();
    boot instead of on someone's first request. */
 warmCvdIndex(join('data', 'bars', 'bybit', 'BTCUSD'));
 
+/* EVERY BYBIT PERP WE HOLD BARS FOR, not only the ones that already have an open-interest file.
+   The list used to be seeded from the OI sets themselves, which cannot start: a symbol with no OI
+   history never recorded any, so it never got one, so it never recorded any. A chart of a pair
+   this install stores should have its OI pane fill in from the day the pair arrives.
+   `bybit-spot` is a different venue id and is correctly absent - spot has no open interest. */
 const BYBIT_OI_SYMBOLS = [...new Set([
   ...listOiSets().filter((s) => s.venue === 'bybit').map((s) => s.symbol),
+  ...storedSymbols('bybit'),
   ...(process.env.REKT_SYMBOLS ?? 'BTCUSD').split(',').map((s) => s.trim()).filter(Boolean),
 ])];
 
