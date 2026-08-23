@@ -185,12 +185,23 @@ if (publicSources().some((s) => 'url' in s)) bad('sources: the public list must 
 /* The junk rules must eat the listicles and nothing else. */
 for (const t of ['Best Stocks Under $5', 'Top Financial Stocks for the Week', 'Best Energy Stocks',
   'Toncoin (TON) Price Prediction 2025, 2026, 2027-2030', 'Uniswap (UNI) Price Prediction: 2025, 2026, 2030',
-  'Opinion | The Syria Disaster Washington Helped Create', 'Grammy Award nominations are out']) {
+  'Opinion | The Syria Disaster Washington Helped Create', 'Grammy Award nominations are out',
+  /* An account advertising itself, which is what the X accounts file between headlines. Both of
+     these are verbatim from the first timelines read on 2026-08-23. */
+  "We're on Telegram, follow us for 24/7 news alerts.",
+  'We have just launched a free trial of the Unusual Whales API. The Unusual Whales API is now open',
+  'Introducing our new options flow dashboard']) {
   if (!isJunk(t)) bad(`junk: "${t}" should have been dropped`);
 }
 for (const t of ['Best Buy cuts guidance', 'Top executives leave Intel', 'Stocks rise as yields fall',
   'Goldman raises its 2026 oil price forecast', 'Fed officials predict two cuts in 2026',
-  'Opinions divided on the Fed path', 'Sony beats on box office revenue guidance']) {
+  'Opinions divided on the Fed path', 'Sony beats on box office revenue guidance',
+  /* The self-promotion rule must not eat a quote or a company doing something real. Each of these
+     contains the words the rule looks for and is a headline a trader wants. */
+  'Nvidia says we are in the early innings of the AI build-out',
+  'OpenAI announces the launch of a new reasoning model',
+  'Coinbase launches perpetual futures for US customers',
+  'We Company files for bankruptcy']) {
   if (isJunk(t)) bad(`junk: "${t}" is a real headline and must not be dropped`);
 }
 

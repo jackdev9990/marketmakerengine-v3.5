@@ -81,9 +81,6 @@ export const SOURCES: Source[] = [
   { id: 'cramer', name: 'Jim Cramer', kind: 'rss', url: 'https://www.cnbc.com/id/15838459/device/rss/rss.html',
     home: 'https://www.cnbc.com/mad-money', cats: ['stocks'], every: 300,
     note: 'CNBC Mad Money. His own account is on X, which rate limits this address, and the show carries the same calls.' },
-  { id: 'theinformation', name: 'The Information', kind: 'bsky', url: 'theinformation.com',
-    home: 'https://bsky.app/profile/theinformation.com', cats: ['stocks'], every: 120,
-    note: 'Their site is paywalled and publishes no feed; this is their own Bluesky account, which posts within the hour.' },
   { id: 'wsj', name: 'Wall Street Journal', kind: 'rss', url: 'https://feeds.content.dowjones.io/public/rss/RSSWorldNews',
     home: 'https://www.wsj.com', cats: ['macro'], every: 120,
     note: 'Their markets feed answers with items days old; this is the world desk, which is current.', marketsOnly: true },
@@ -114,8 +111,6 @@ export const SOURCES: Source[] = [
     note: 'Off by default: Overlaps The Block and Cointelegraph almost item for item. Turn it on here if you want it.' },
   { id: 'theblock', beat: true, name: 'The Block', kind: 'rss', url: 'https://www.theblock.co/rss.xml',
     home: 'https://www.theblock.co', cats: ['crypto'], every: 90 },
-  { id: 'cointelegraph', beat: true, name: 'Cointelegraph', kind: 'rss', url: 'https://cointelegraph.com/rss',
-    home: 'https://cointelegraph.com', cats: ['crypto'], every: 90 },
   { id: 'decrypt', beat: true, name: 'Decrypt', kind: 'rss', url: 'https://decrypt.co/feed',
     home: 'https://decrypt.co', cats: ['crypto'], every: 120, off: true,
     note: 'Off by default: Overlaps The Block and Cointelegraph on nearly every story.' },
@@ -212,6 +207,9 @@ export const SOURCES: Source[] = [
   { id: 'x-kobeissi', name: 'The Kobeissi Letter (X)', display: 'The Kobeissi Letter', kind: 'x', url: 'KobeissiLetter',
     home: 'https://x.com/KobeissiLetter', cats: ['macro'], every: 150, off: true,
     note: 'Read from X, which needs a session on this install. Their Telegram channel carries the same posts and is read without one.' },
+  { id: 'x-theinformation', beat: true, name: 'The Information', kind: 'x', url: 'theinformation',
+    home: 'https://x.com/theinformation', cats: ['stocks'], every: 150, off: true,
+    note: 'Read from X, which needs a session on this install. They have no public RSS.' },
   /* THESE TWO STAY OFF EVEN WITH A SESSION, and the reason is the budget rather than the account.
    *
    * X allows fifty timeline reads a quarter of an hour and this install spends three fifths of them
@@ -228,20 +226,17 @@ export const SOURCES: Source[] = [
   { id: 'x-deitaone', name: 'Walter Bloomberg (X)', display: 'Walter Bloomberg', kind: 'x', url: 'DeItaone',
     home: 'https://x.com/DeItaone', cats: ['stocks'], every: 150, off: true,
     note: 'Off even with a session: the Telegram channel mirrors this account and costs no X quota. Turn it on if that mirror ever stops.' },
-  { id: 'unusualwhales', beat: true, name: 'Unusual Whales', kind: 'bsky', url: 'unusualwhales.bsky.social',
-    home: 'https://bsky.app/profile/unusualwhales.bsky.social', cats: ['stocks'], every: 120,
-    note: 'Read from Bluesky, where they publish without a key. Their X account posts more often; this runs a few hours behind it.' },
 ];
 
 /* WHICH X ACCOUNTS A SESSION TURNS ON, named rather than "everything on the X adapter".
  *
  * The list is short because the quota is: fifty timeline reads a quarter of an hour, three fifths
- * of them spent, which is three accounts at a poll every two and a half minutes. These three are
- * the ones that publish nowhere this feed can otherwise reach; the other two mirror to Telegram,
- * which costs nothing and arrives just as fast.
+ * of them spent, which is thirty. Four accounts at a poll every two and a half minutes costs
+ * twenty-four of those. These four are the ones that publish nowhere else this feed can reach; the
+ * two that mirror to Telegram stay off, because that route costs nothing and arrives just as fast.
  *
  * An operator turning one of those on by hand still works. This is the DEFAULT, not a rule. */
-export const X_DEFAULT_ON = ['firstsquawk', 'x-unusualwhales', 'x-kobeissi'];
+export const X_DEFAULT_ON = ['firstsquawk', 'x-unusualwhales', 'x-kobeissi', 'x-theinformation'];
 
 export const BY_ID = new Map(SOURCES.map((s) => [s.id, s]));
 
@@ -293,6 +288,18 @@ export const JUNK: RegExp[] = [
      a rule that eats it is worse than the row it was written for - which the marketsOnly
      filter on the wide wires drops anyway, because a Spider-Man story tags no instrument. */
   /\b(red carpet|film festival|grammy award|the oscars|super bowl halftime)\b/i,
+
+  /* AN ACCOUNT ADVERTISING ITSELF IS NOT NEWS, and this arrived with the X sources: the first
+     thing Watcher Guru's timeline filed was "We're on Telegram, follow us for 24/7 news alerts",
+     and Unusual Whales' was "We have just launched a free trial of the Unusual Whales API". Both
+     are the account talking about the account. A wire never does this; an account does it daily.
+
+     FIRST PERSON PLURAL IS THE TEST, not the subject. "We have launched", "we're on Telegram",
+     "our new dashboard" - the rule needs the speaker to be the publisher, which is why it is
+     anchored at the start of the line. "Nvidia says we are in the early innings" survives, and
+     so does anything quoting somebody: the pattern would have to begin the headline. */
+  /^(we|our)\b[^.!?]{0,70}\b(launch(ed|ing)?|introduc(e|ed|ing)|announc(e|ed|ing) (our|the launch)|now available|free trial|sign up|subscribe|follow us|join (us|our)|are on telegram|discount|promo|giveaway)\b/i,
+  /^(introducing|announcing)\b.{0,40}\b(our|the new)\b/i,
 ];
 
 export const isJunk = (title: string): boolean => JUNK.some((re) => re.test(title));

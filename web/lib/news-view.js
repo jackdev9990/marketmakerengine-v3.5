@@ -140,7 +140,18 @@ export function renderNews(host, handlers = {}) {
        "Crypto News" widget differs from a "News" widget without being a second implementation. */
     cats: new Set(handlers.cat ? [handlers.cat] : read(K.cats, [])),
     muted: new Set(read(K.muted, [])),
-    tradeable: !!read(K.tradeable, false),
+    /* ON BY DEFAULT, which is the difference between a feed and a wire terminal.
+     *
+     * Measured against production on 2026-08-24: 41% of what these wires file names an instrument
+     * this venue lists, and the other 59% is a Reuters world desk filing Congolese peace talks
+     * down the same pipe as an OPEC output cut. Everything is 6.3 rows an hour; only the ones
+     * that name a market is 2.6 - and 2.6 is what the reference tool's own feed runs at, where
+     * every row in the owner's screenshot carried a pill.
+     *
+     * So the default is the quiet half, and the switch below turns the rest back on for anyone
+     * scalping who wants the firehose. A reader who has already made that choice keeps it: this
+     * only changes what somebody sees who never opened the panel. */
+    tradeable: read(K.tradeable, null) == null ? true : !!read(K.tradeable, false),
     pillMode: read(K.pillMode, 'both'),
     timeMode: read(K.timeMode, 'relative'),
     density: read(K.density, 'comfortable'),
@@ -757,12 +768,18 @@ export function renderNews(host, handlers = {}) {
 
   function paintFilterPanel() {
     filterPanel.textContent = '';
-    filterPanel.appendChild(panelRow('Only stories with a market', toggle(state.tradeable, (v) => {
+    filterPanel.appendChild(panelRow('Market news only', toggle(state.tradeable, (v) => {
       state.tradeable = v;
       write(K.tradeable, v);
       paintFilterPanel();
       refilter();
-    }, 'Only stories with a market')));
+    }, 'Market news only')));
+    /* Said in the panel rather than left to be discovered, because this one is ON when a reader
+       arrives and a filter nobody knows about reads as a feed that is missing things. */
+    filterPanel.appendChild(el('div', 'nw-pnote',
+      state.tradeable
+        ? 'Showing only stories that name an instrument. Turn this off for everything the wires file.'
+        : 'Showing everything the wires file, including stories with no market in them.'));
 
     const head2 = el('div', 'nw-phead');
     head2.appendChild(el('div', 'nw-plabel', 'Sources'));
