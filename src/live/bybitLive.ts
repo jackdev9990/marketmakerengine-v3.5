@@ -97,27 +97,74 @@ function connect(symbol: string): void {
 
   const ws = new WebSocket(url);
   entry.ws = ws;
+  let opened = false;
 
   ws.addEventListener('open', () => {
+    const reconnect = entry!.retry > 0 || opened;
+    opened = true;
     entry!.retry = 0;
+    lastTrade = Date.now();      // do not judge a socket for the silence that preceded it
+    resubAt = 0;
     ws.send(JSON.stringify({ op: 'subscribe', args: [...entry!.symbols].map((s) => `publicTrade.${s}`) }));
     console.log(`[live] connected ${url} (${[...entry!.symbols].join(', ')})`);
+    /* RESEED after a reconnect, not just at boot. The socket carries nothing from the window it
+       was away for, and the journal is the archive until the venue publishes the day - so the
+       minutes lost to a reconnect were lost for good, twice a day, forever. seedSymbol floors
+       every print against the journal file's own last timestamp, so this cannot double-count. */
+    if (reconnect) for (const sym of entry!.symbols) void seedSymbol(sym);
   });
 
   /* Liveness, not just closure. A half-open socket - a NAT timeout, a path change - fires
      neither close nor error: it just swallows our pings forever, and the recorder goes silent
-     until a process restart happens to heal it. Today that cost three separate multi-minute
-     holes and one 154-minute one. Every message (trades or Bybit's pong) proves life; 45
-     seconds of silence on a stream that pongs every 15 is a corpse, and corpses get
-     terminated so the ordinary reconnect path can do its job. */
+     until a process restart happens to heal it. Every message (trades or Bybit's pong) proves
+     the CONNECTION is alive; 45 seconds of silence on a stream that pongs every 15 is a corpse,
+     and corpses get terminated so the ordinary reconnect path can do its job.
+
+     But a live connection is not a live SUBSCRIPTION, and that distinction cost 2026-08-23 three
+     holes of 60, 60 and 90 minutes. The socket reconnected in two seconds each time, kept
+     answering our pings for the next hour, and delivered no trades at all: `lastMsg` was fed by
+     the pongs, so the watchdog was satisfied while the recorder wrote nothing and the journal
+     came out with the day punched through. Bybit's own volume for one of those hours was 21.9M
+     against the 2.3M we recorded - the integrity check said so, hourly, into a log.
+
+     So there are TWO clocks. `lastMsg` still catches the dead connection. `lastTrade` catches the
+     live connection that has stopped carrying data, and escalates: resubscribe first, because it
+     is a few bytes and fixes a dropped subscription without disturbing anything, and only recycle
+     the socket if that did not bring the tape back. A genuinely quiet symbol costs one idempotent
+     resubscribe every ninety seconds, which is the right price for never losing an hour again. */
   let lastMsg = Date.now();
+  let lastTrade = Date.now();
+  let resubAt = 0;
+  const RESUB_MS = 90_000;
+  const DEAD_MS = 240_000;
   const watchdog = setInterval(() => {
     if (entry!.ws !== ws) { clearInterval(watchdog); return; }
-    if (Date.now() - lastMsg > 45_000) {
+    const now = Date.now();
+    if (now - lastMsg > 45_000) {
       console.log(`[live] ${url} silent 45s - terminating half-open socket`);
       clearInterval(watchdog);
       try { (ws as any).terminate ? (ws as any).terminate() : ws.close(); } catch { /* already dead */ }
       drop();
+      return;
+    }
+    /* Nothing subscribed means nothing is expected: an empty socket must not recycle itself. */
+    if (!entry!.symbols.size) return;
+    const quiet = now - lastTrade;
+    if (quiet > DEAD_MS && resubAt && now - resubAt > RESUB_MS) {
+      console.log(`[live] ${url} no trades for ${Math.round(quiet / 1000)}s after a resubscribe - recycling`);
+      clearInterval(watchdog);
+      try { (ws as any).terminate ? (ws as any).terminate() : ws.close(); } catch { /* already dead */ }
+      drop();
+      return;
+    }
+    if (quiet > RESUB_MS && now - resubAt > RESUB_MS) {
+      resubAt = now;
+      console.log(`[live] ${url} no trades for ${Math.round(quiet / 1000)}s - resubscribing ${[...entry!.symbols].join(', ')}`);
+      try {
+        ws.send(JSON.stringify({ op: 'subscribe', args: [...entry!.symbols].map((sym) => `publicTrade.${sym}`) }));
+      } catch {
+        /* a socket that cannot be written to is dead; the 45s clock will take it */
+      }
     }
   }, 10_000);
 
@@ -130,6 +177,8 @@ function connect(symbol: string): void {
       return;
     }
     if (!msg.topic?.startsWith('publicTrade.') || !Array.isArray(msg.data)) return;
+    /* Only a real trade payload moves this clock. A pong proves the connection, not the feed. */
+    if (msg.data.length) lastTrade = Date.now();
     for (const d of msg.data) {
       // Bybit v5 publicTrade: S = side of the TAKER, v = size, p = price, T = ms
       const size = parseFloat(d.v);
