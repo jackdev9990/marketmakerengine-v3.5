@@ -205,11 +205,24 @@ export const SOURCES: Source[] = [
     home: 'https://x.com/unusual_whales', cats: ['stocks'], every: 150, off: true,
     note: 'Read from X, which needs a session on this install. Their Bluesky account is read without one and runs a few hours behind this.' },
   { id: 'x-kobeissi', name: 'The Kobeissi Letter (X)', display: 'The Kobeissi Letter', kind: 'x', url: 'KobeissiLetter',
-    home: 'https://x.com/KobeissiLetter', cats: ['macro'], every: 150, off: true,
+    home: 'https://x.com/KobeissiLetter', cats: ['macro'], every: 180, off: true,
     note: 'Read from X, which needs a session on this install. Their Telegram channel carries the same posts and is read without one.' },
   { id: 'x-theinformation', beat: true, name: 'The Information', kind: 'x', url: 'theinformation',
-    home: 'https://x.com/theinformation', cats: ['stocks'], every: 150, off: true,
+    home: 'https://x.com/theinformation', cats: ['stocks'], every: 240, off: true,
     note: 'Read from X, which needs a session on this install. They have no public RSS.' },
+  /* A COMMENTATOR RATHER THAN A WIRE, and carried differently because of it.
+   *
+   * @zephyr_z9 reads Nvidia's own benchmarks against what the silicon actually does - the post the
+   * owner pointed at was "The Rubin will 10x Blackwell tokens. This isn't true. Nvidia always likes
+   * to cherry-pick their benchmarks". That is worth a row on a day NVDA reports, and it is the
+   * only source here that is one person with an opinion.
+   *
+   * So `marketsOnly`: the account also posts memory-timing detail and laughing emoji, and a story
+   * from it has to reach an instrument before it enters the feed. A wire earns the benefit of the
+   * doubt because a newsroom files news; a person on X files their afternoon. */
+  { id: 'x-zephyr', name: 'Zephyr', kind: 'x', url: 'zephyr_z9',
+    home: 'https://x.com/zephyr_z9', cats: ['stocks'], every: 300, off: true, marketsOnly: true,
+    note: 'Read from X, which needs a session on this install. Semiconductor and AI hardware analysis; carried only when a post names an instrument.' },
   /* THESE TWO STAY OFF EVEN WITH A SESSION, and the reason is the budget rather than the account.
    *
    * X allows fifty timeline reads a quarter of an hour and this install spends three fifths of them
@@ -231,12 +244,14 @@ export const SOURCES: Source[] = [
 /* WHICH X ACCOUNTS A SESSION TURNS ON, named rather than "everything on the X adapter".
  *
  * The list is short because the quota is: fifty timeline reads a quarter of an hour, three fifths
- * of them spent, which is thirty. Four accounts at a poll every two and a half minutes costs
- * twenty-four of those. These four are the ones that publish nowhere else this feed can reach; the
- * two that mirror to Telegram stay off, because that route costs nothing and arrives just as fast.
+ * of them spent, which is thirty. These five cost twenty-four, because each one is polled at the
+ * rate it actually posts rather than at one rate for all: a squawk every two and a half minutes, a
+ * newsletter every four, an analyst every five. They are the accounts that publish nowhere else
+ * this feed can reach; the two that mirror to Telegram stay off, because that route costs nothing
+ * and arrives just as fast.
  *
  * An operator turning one of those on by hand still works. This is the DEFAULT, not a rule. */
-export const X_DEFAULT_ON = ['firstsquawk', 'x-unusualwhales', 'x-kobeissi', 'x-theinformation'];
+export const X_DEFAULT_ON = ['firstsquawk', 'x-unusualwhales', 'x-kobeissi', 'x-theinformation', 'x-zephyr'];
 
 export const BY_ID = new Map(SOURCES.map((s) => [s.id, s]));
 
@@ -302,7 +317,24 @@ export const JUNK: RegExp[] = [
   /^(introducing|announcing)\b.{0,40}\b(our|the new)\b/i,
 ];
 
-export const isJunk = (title: string): boolean => JUNK.some((re) => re.test(title));
+/* A REACTION IS NOT A HEADLINE.
+ *
+ * An account is a person as well as a publisher, and the person laughs at things: @zephyr_z9 filed
+ * a post that is five crying-laughing faces and nothing else. A wire never does this, which is why
+ * it arrived with the X sources and not before.
+ *
+ * TWO TESTS, both deliberately blunt, because the alternative eats real ones. A squawk line is
+ * routinely short - "OPEC SAYS OUTPUT RISES" is twenty-two characters and is a complete headline -
+ * so LENGTH alone must not decide. What decides is whether there are LETTERS in it at all, and how
+ * many: a row with no letters is punctuation or emoji, and a row with fewer than six is a ticker
+ * shouted at a chart rather than a story about one. */
+const LETTERS = /\p{L}/gu;
+export const isReaction = (title: string): boolean => {
+  const letters = (title.match(LETTERS) ?? []).length;
+  return letters < 6;
+};
+
+export const isJunk = (title: string): boolean => isReaction(title) || JUNK.some((re) => re.test(title));
 
 /* What the client is told about a source. The poll URL stays here: a browser cannot fetch these
    anyway (the page is single-origin by policy), and a handle or a Google query string in a

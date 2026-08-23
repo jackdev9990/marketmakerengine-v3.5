@@ -190,7 +190,9 @@ for (const t of ['Best Stocks Under $5', 'Top Financial Stocks for the Week', 'B
      these are verbatim from the first timelines read on 2026-08-23. */
   "We're on Telegram, follow us for 24/7 news alerts.",
   'We have just launched a free trial of the Unusual Whales API. The Unusual Whales API is now open',
-  'Introducing our new options flow dashboard']) {
+  'Introducing our new options flow dashboard',
+  /* A reaction, verbatim from @zephyr_z9. An account is a person as well as a publisher. */
+  '\u{1F923}\u{1F923}\u{1F923}\u{1F923}\u{1F923}', '!!!', '...', '\u{1F44F}']) {
   if (!isJunk(t)) bad(`junk: "${t}" should have been dropped`);
 }
 for (const t of ['Best Buy cuts guidance', 'Top executives leave Intel', 'Stocks rise as yields fall',
@@ -201,7 +203,10 @@ for (const t of ['Best Buy cuts guidance', 'Top executives leave Intel', 'Stocks
   'Nvidia says we are in the early innings of the AI build-out',
   'OpenAI announces the launch of a new reasoning model',
   'Coinbase launches perpetual futures for US customers',
-  'We Company files for bankruptcy']) {
+  'We Company files for bankruptcy',
+  /* SHORT IS NOT THE SAME AS EMPTY. Every one of these is a complete headline a trader acts on,
+     and the shortest is twenty-two characters. The rule counts LETTERS, not length. */
+  'OPEC SAYS OUTPUT RISES', 'FED HOLDS', 'BOJ HIKES TO 1%', 'NVDA HALTED', 'US CPI 3.1% VS 3.0% EXP']) {
   if (isJunk(t)) bad(`junk: "${t}" is a real headline and must not be dropped`);
 }
 
