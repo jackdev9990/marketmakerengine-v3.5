@@ -13,6 +13,7 @@
 /** @typedef {{keys: string[], label: string, run?: (api: object) => void, alt?: string[]}} Binding */
 
 import { openWindow, closeWindow } from './window.js';
+import { PHONE } from './device.js';
 
 export const GROUPS = [
   {
@@ -77,6 +78,19 @@ export const GROUPS = [
       { keys: ['/'], label: 'Drawing Tools Tree', run: (a) => a.objects() },
     ],
   },
+  /* THE GRID'S OWN GESTURES. Not keys, but the same promise the mouse rows make: every one of
+     these is implemented and checked - the drops by tools/verify-grid.mjs, which measures the
+     shape each one produces. A layout you cannot find out about is a layout nobody builds. */
+  {
+    title: 'Panels & layout',
+    items: [
+      { keys: ['Drag', 'tab'], label: 'Open it in a split - drop on any edge of a panel', mouse: true },
+      { keys: ['Drag', 'strip'], label: 'Move the whole panel, tabs and all', mouse: true },
+      { keys: ['Drag', 'header'], label: 'Move a view - the feed, the wire, the book', mouse: true },
+      { keys: ['Drop', 'at the edge'], label: 'That whole side of the window, full height', mouse: true },
+      { keys: ['Drag', 'divider'], label: 'Resize the two panes it sits between', mouse: true },
+    ],
+  },
   {
     title: 'Mouse, wheel & trackpad',
     items: [
@@ -86,6 +100,61 @@ export const GROUPS = [
       { keys: ['Swipe'], label: 'Pan left / right', mouse: true },
       { keys: ['Middle', 'Drag'], label: 'Zoom time axis (X)', mouse: true },
       { keys: ['Middle', 'Drag'], label: 'Zoom price axis (Y)', mouse: true },
+    ],
+  },
+];
+
+/* WHAT A FINGER CAN DO, which is a different list entirely.
+ *
+ * The card above is a KEYMAP, and a phone has no keys. Opening "Keyboard Shortcuts" on one gave a
+ * screen of Ctrl+Z, PgUp and Home - forty rows of controls the device does not have, which is
+ * worse than an empty page: it reads as an application built for something else and left here.
+ *
+ * These are the gestures this build actually implements, and every one of them is checked against
+ * the code that handles it rather than aspirational: the hold is HOLD_MS in app.js, the pinch on
+ * the ladder is the touchmove handler in dom-ladder.js, the axis drags are scaleDrag and timeDrag.
+ * A card that lists a gesture which does nothing is the same lie as a key that is not bound.
+ */
+const GESTURES = [
+  {
+    title: 'The chart',
+    items: [
+      { keys: ['Drag'], label: 'Move through time' },
+      { keys: ['Flick'], label: 'Keep moving, and slow to a stop' },
+      { keys: ['Pinch'], label: 'More bars, or fewer' },
+      { keys: ['Hold'], label: 'Crosshair - hold, then drag to read a price' },
+      { keys: ['Double tap'], label: 'On a drawing: open its settings' },
+    ],
+  },
+  {
+    title: 'The price axis',
+    items: [
+      { keys: ['Drag'], label: 'Stretch or squash the prices' },
+      { keys: ['Double tap'], label: 'Auto-scale again' },
+      { keys: ['Menu', '>', 'Reset'], label: 'Put the scale back where it started' },
+    ],
+  },
+  {
+    title: 'The time axis',
+    items: [
+      { keys: ['Drag'], label: 'Zoom in and out of time' },
+    ],
+  },
+  {
+    title: 'The order book',
+    items: [
+      { keys: ['Drag'], label: 'Walk up and down the ladder' },
+      { keys: ['Pinch'], label: 'Taller rows, or more of them' },
+      { keys: ['Double tap'], label: 'Back to the last traded price' },
+      { keys: ['Tap', '⋯'], label: 'Everything else the book can do' },
+    ],
+  },
+  {
+    title: 'Getting around',
+    items: [
+      { keys: ['Tap', '+'], label: 'Open a view beside this one' },
+      { keys: ['Tap', '⋯'], label: 'The menu, on every screen' },
+      { keys: ['Swipe'], label: 'Scroll the view bar when there are more tabs than fit' },
     ],
   },
 ];
@@ -100,10 +169,10 @@ const el = (tag, cls, text) => {
 };
 
 /** The reference card, rendered from the same table that binds the keys. */
-export function shortcutsCard() {
+export function shortcutsCard(groups) {
   const root = el('div', 'keys-root');
   const cols = el('div', 'keys-cols');
-  for (const g of GROUPS) {
+  for (const g of (groups || GROUPS)) {
     const box = el('section', 'keys-group');
     box.appendChild(el('h3', null, g.title.toUpperCase()));
     for (const item of g.items) {
@@ -185,8 +254,8 @@ export function openShortcuts() {
      and the reference's own card holds one screen. */
   openWindow({
     id: 'shortcuts',
-    title: 'Keyboard Shortcuts',
-    body: shortcutsCard(),
+    title: PHONE ? 'Gestures' : 'Keyboard Shortcuts',
+    body: shortcutsCard(PHONE ? GESTURES : GROUPS),
     foot,
     w: 1180,
     h: 900,
