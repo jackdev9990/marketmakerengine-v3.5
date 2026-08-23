@@ -78,11 +78,12 @@ labelled as such.
 **A wire, as a view.** File > New tab > News, or Add Widget > News, or drag it into a split - it is
 a panel like any other, so a chart beside a live feed is one drag.
 
-Twenty-eight sources are polled by the server, not the browser: Bloomberg (markets, economics,
+Twenty-nine sources are polled by the server, not the browser: Bloomberg (markets, economics,
 technology), CNBC, Reuters, Associated Press, Benzinga, MarketWatch, Yahoo Finance, Investing.com,
 ForexLive, the FT, Seeking Alpha, BBC, Al Jazeera, SEC press, CoinDesk, The Block, Cointelegraph,
-Decrypt, CryptoSlate, and the squawk accounts the owner named - Watcher Guru, Walter Bloomberg,
-FinancialJuice, Wu Blockchain, First Squawk, Unusual Whales, Kalshi, The Kobeissi Letter.
+Decrypt, CryptoSlate, the squawk accounts the owner named - Watcher Guru, Walter Bloomberg,
+FinancialJuice, Wu Blockchain, The Kobeissi Letter - and two prediction markets, Kalshi and
+Polymarket, read from their own APIs.
 
 **Every row says what it moves.** A headline is tagged with the instruments it is about, and each
 one shows as a pill carrying the percentage AND the price. "Saudi oil logistics roiled by Houthis'
@@ -107,12 +108,22 @@ instant; only the scrollback goes back to the server.
 | RSS / Atom | the publishers | their own feeds, polled every 45s to 5 min with conditional GETs |
 | Google News | Reuters, AP | both retired their public RSS; theirs answers 404 and 401 |
 | Telegram | Watcher Guru, Walter Bloomberg, FinancialJuice, Wu Blockchain, Kobeissi | public channel pages, no key, no quota |
-| X embed | First Squawk, Unusual Whales, Kalshi | the only free route, rate limited per address |
+| exchange API | Kalshi, Polymarket | the forecast at the source, before anyone tweets it |
+| X embed | First Squawk, Unusual Whales | off by default: the only free route, rate limited per address |
 
 X's embed endpoint is quota'd hard enough that eight handles polled in parallel refuse the whole
-IP for minutes - measured twice, from two directions. So everything that could move to Telegram
-did, four accounts remain on X at ten-minute intervals two minutes apart, and a refusal is printed
-against the source rather than looking like a quiet day. The Kobeissi Letter has TWO Telegram channels: `KobeissiLetter`,
+IP for minutes - measured from this machine and from the production box. Some handles also answer
+a POLITE poll with a frozen timeline: unusual_whales came back seven weeks old with no error at
+all, which is worse than a refusal because it reads as a quiet account. So everything that could
+move off X did, and the two accounts that publish nowhere else ship OFF with the reason on them.
+
+**Kalshi is read from its own exchange rather than from its account**, which is better than the
+tweet it replaces: their public API carries the price, and the price IS the forecast the account
+posts minutes later. Polymarket comes with it - the venue the reference tool quotes second-hand
+through someone else's screenshot. A market becomes a headline only when it MOVES at least four
+points since the last thing this feed said about it, on volume, five a poll at most: "Will Bitcoin
+dip to $75,000 in August: 60%, down 9 points". Sport is filtered by the tagger rather than by a
+list, because a question naming no instrument and no macro subject is not for this feed. The Kobeissi Letter has TWO Telegram channels: `KobeissiLetter`,
 the obvious guess from the X handle, which parses cleanly and stopped posting in May 2024, and
 `thekobeissiletter`, which is live. A dead channel is indistinguishable from a quiet one except by
 its newest timestamp, so the poller measures that and the settings panel prints it.
