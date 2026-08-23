@@ -90,6 +90,24 @@ const CFG = {
 const maps = new Map<string, LiqMap>();
 const stopMaps = new Map<string, StopMap>();
 const posByAddr = new Map<string, { positions: CachedPosition[]; stops?: CachedStop[]; at: number }>();
+
+/* ACCOUNTS STANDING NEXT TO THE CLIFF.
+ *
+ * The sweep reads three thousand accounts' positions and every one of them carries the price the
+ * venue will close it at. That is a list of who is about to be liquidated, and the liquidation
+ * FEED - which cannot see a liquidation directly and has to spend a metered lookup guessing whom
+ * to ask about - was not being told any of it.
+ *
+ * Rebuilt at the end of each tick, from marks and positions this tick already paid for, so it
+ * costs no requests at all. Deliberately a plain set of addresses rather than the positions: the
+ * feed's question is only "is this wallet worth a lookup", and handing it the book invites it to
+ * start reasoning about a snapshot that is up to twelve minutes old.
+ */
+const NEAR_PCT = Number(process.env.LIQMAP_NEAR_PCT ?? 0.03);
+let atRisk = new Set<string>();
+
+/** Addresses holding a position within NEAR_PCT of its liquidation price. */
+export const liqmapAtRisk = (): ReadonlySet<string> => atRisk;
 let addresses: string[] = [];
 let addressesAt = 0;
 let cursor = 0;
@@ -288,6 +306,22 @@ async function tick(): Promise<void> {
     else stopMaps.delete(coin);
   }
   for (const coin of [...stopMaps.keys()]) if (!stopsByCoin.has(coin)) stopMaps.delete(coin);
+  /* Who is close, recomputed from what this tick already read. A position counts when the mark
+     has come within NEAR_PCT of its liquidation price on the side that would trigger it: a long
+     is in danger from BELOW, a short from above, and treating the distance as an absolute would
+     put every short on the list every time price fell. */
+  const near = new Set<string>();
+  for (const [addr, entry] of posByAddr) {
+    if (now - entry.at > CFG.positionTtlMs) continue;
+    for (const p of entry.positions) {
+      const mark = marks.get(p.coin);
+      if (!Number.isFinite(mark) || !mark || !(p.liqPx > 0)) continue;
+      const away = p.szi > 0 ? (mark - p.liqPx) / mark : (p.liqPx - mark) / mark;
+      if (away >= 0 && away <= NEAR_PCT) { near.add(addr); break; }
+    }
+  }
+  atRisk = near;
+
   lastArchived = archived;
   lastTickAt = now;
   lastError = '';
@@ -351,6 +385,8 @@ export const stopCoins = (): string[] => {
 export const stopsFor = (coin: string): StopMap | null => stopMaps.get(coin) ?? null;
 
 /** What the sweep is doing, so a client can say "still filling" rather than "no data". */
+export const liqmapAtRiskCount = (): number => atRisk.size;
+
 export function liqmapStatus() {
   return {
     running: started,
@@ -362,6 +398,10 @@ export function liqmapStatus() {
     lastError,
     archivedLastTick: lastArchived,
     dexes: CFG.dexes,
+    /* How many swept accounts are within NEAR_PCT of being closed out. It is the liquidation
+       feed's targeting list, so a zero here explains a quiet feed - and would otherwise look
+       like a quiet market. */
+    atRisk: atRisk.size,
     /* Stops are a DERIVED, thin dataset - a few hundred orders across the whole board - so quiet
        and broken look identical from outside. These counters are how the difference is told. */
     rateLimited: hlRateLimited(),

@@ -20,7 +20,7 @@
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-const FIXTURE = 'tools/fixtures/hyperdash-flows-window.txt';
+const FIXTURE = process.env.FLOWS_FIXTURE || 'tools/fixtures/hyperdash-flows-window.txt';
 const OFFSET_H = Number(process.env.FLOWS_UTC_OFFSET ?? 2);
 const ORIGIN = process.env.LC_ORIGIN || '';
 

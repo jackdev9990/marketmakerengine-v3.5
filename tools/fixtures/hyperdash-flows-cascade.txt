@@ -1,0 +1,13 @@
+# Hyperdash's Flows channel, 2026-08-23 13:19-13:37 local (UTC+2), forwarded by the owner as "the
+# most recent liquidations". A BTC short cascade, and the first sample carrying their IMMINENT
+# warning - a large position measured close to its liquidation price, published before it goes.
+[2026-08-23 13:19] Hyperdash Flows: 🟢 #BTC Liquidated Short: $55.19K at $76,989.00
+[2026-08-23 13:19] Hyperdash Flows: 🟢 #BTC Liquidated Short: $128.66K at $77,013.45
+[2026-08-23 13:20] Hyperdash Flows: 🟢 #BTC Liquidated Short: $243.46K at $77,169.00
+[2026-08-23 13:20] Hyperdash Flows: 🟢 #BTC Liquidated Short: $92.60K at $77,170.00
+[2026-08-23 13:20] Hyperdash Flows: 🟢 #BTC Liquidated Short: $93.17K at $77,153.33
+[2026-08-23 13:20] Hyperdash Flows: 🟢 #BTC Liquidated Short: $71.63K at $77,249.32
+[2026-08-23 13:20] Hyperdash Flows: 🟢 #BTC Liquidated Short: $52.07K at $77,258.00
+[2026-08-23 13:20] Hyperdash Flows: ⚠️ 🟢 #BTC Imminent Short Liquidation: $10.94M @ 0.9% away (liq: $77,887.36)
+[2026-08-23 13:26] Hyperdash Flows: 🟢 #TRUMP Liquidated Short: $50.96K at $2.581
+[2026-08-23 13:37] Hyperdash Flows: 🟢 #ETH Liquidated Short: $73.71K at $2,437.33

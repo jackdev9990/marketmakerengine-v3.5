@@ -27,6 +27,11 @@
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname } from 'node:path';
+/* WHO THE MAP SAYS IS ABOUT TO BE LIQUIDATED. The sweep next door already reads three thousand
+   accounts' positions and every one carries the price the venue will close it at, so this costs
+   no request - it is a list this process has already paid for and was throwing away. */
+import { liqmapAtRisk } from '../liqmap/worker.js';
+
 
 const WS_URL = 'wss://api.hyperliquid.xyz/ws';
 const INFO_URL = 'https://api.hyperliquid.xyz/info';
@@ -106,6 +111,25 @@ let ordersSweptAt = 0;
  * instead of a set of hashes per wallet.
  */
 const MAKER_ORDERS = Number(process.env.HL_MAKER_ORDERS ?? 12);
+
+/* WHAT AN AT-RISK WALLET IS WORTH ASKING ABOUT.
+ *
+ * Selection was the reason this feed found nothing, and grouping fills into orders fixed the half
+ * of it that was blind. The other half is that the budget is small - userFillsByTime is the heavy
+ * endpoint and forty a minute already outweighs the whole liquidation-map sweep on the same IP -
+ * so the question is not how to ask more, it is whom to ask about.
+ *
+ * An account the map has already measured as sitting within a few per cent of its liquidation
+ * price is the best answer available, and it is free. Such a wallet gets asked about on a far
+ * smaller order, is never dismissed as a market maker, and jumps the queue - because when the
+ * ceiling binds, spending a lookup on somebody standing at the cliff edge beats spending it on
+ * the largest trade of the minute.
+ *
+ * The bonus is additive on the queue's own ordering by size, so at-risk wallets sort ahead of
+ * everyone and still sort sensibly among themselves.
+ */
+const RISK_USD = Number(process.env.HL_RISK_USD ?? 5_000);
+const RISK_BONUS = 1e12;
 const seenOrders = new Map<string, { last: string; n: number }>();
 /* An address is asked about at most this often. A cascade hits the same wallet repeatedly and
    there is no sense asking twice for fills we already hold. */
@@ -201,7 +225,8 @@ let started = false;
 let ws: WebSocket | null = null;
 let retry = 0;
 const status = {
-  coins: 0, trades: 0, probes: 0, lookups: 0, found: 0, errors: 0, makers: 0, connected: false,
+  coins: 0, trades: 0, probes: 0, lookups: 0, found: 0, errors: 0, makers: 0, risky: 0,
+  fallbackCoins: false, connected: false,
   /* Why probes did not become lookups, and what the endpoint said when one failed. Without these a
      quiet feed and a throttled one are the same two numbers. */
   cappedMin: 0, cachedTtl: 0, alreadyQueued: 0, seeded: 0,
@@ -570,7 +595,27 @@ async function lookup(address: string): Promise<void> {
 let startedAt = 0;
 
 /** The coins worth watching: the busiest, since a trade has to be large to be worth a lookup. */
-async function topCoins(limit: number): Promise<string[]> {
+/* WHICH COINS TO LISTEN TO, and it must not be decided once by a request that can be refused.
+ *
+ * This asked the venue for the universe by volume, and on any failure returned a hardcoded ten.
+ * The failure it hits in practice is a 429 at boot - this process starts the liquidation-map sweep
+ * at the same moment, so the first seconds are exactly when the budget is tightest - and the
+ * consequence was silent and permanent: the feed spent the rest of its life watching ten coins
+ * with no ENA, no ZRO and no FARTCOIN, three of the names the reference channel published that
+ * day. Nothing said so; the status line read `coins: 10` and nobody was looking at it.
+ *
+ * Now it retries before giving up, and startHlLiq re-asks later if it had to fall back - so a
+ * refused boot costs a few minutes of narrow coverage instead of a whole run. */
+async function topCoins(limit: number, tries = 4): Promise<string[]> {
+  for (let i = 0; i < tries; i++) {
+    const got = await topCoinsOnce(limit);
+    if (got) return got;
+    await new Promise((r) => setTimeout(r, 3000 * (i + 1)));
+  }
+  return [];
+}
+
+async function topCoinsOnce(limit: number): Promise<string[] | null> {
   try {
     const res = await fetch(INFO_URL, {
       method: 'POST',
@@ -578,26 +623,38 @@ async function topCoins(limit: number): Promise<string[]> {
       body: JSON.stringify({ type: 'metaAndAssetCtxs' }),
       signal: AbortSignal.timeout(20_000),
     });
+    if (!res.ok) return null;
     const [meta, ctxs] = await res.json() as [{ universe: Array<{ name: string }> }, Array<Record<string, any>>];
     const rows = (meta?.universe ?? []).map((u, i) => ({
       name: u.name,
       vol: Number(ctxs?.[i]?.dayNtlVlm ?? 0),
     }));
-    return rows.filter((r) => r.name && Number.isFinite(r.vol))
+    const out = rows.filter((r) => r.name && Number.isFinite(r.vol))
       .sort((a, b) => b.vol - a.vol).slice(0, limit).map((r) => r.name);
+    return out.length ? out : null;
   } catch {
-    return ['BTC', 'ETH', 'SOL', 'HYPE', 'XRP', 'DOGE', 'PUMP', 'TRUMP', 'ZEC', 'SUI'];
+    return null;
   }
 }
 
+/* The names to watch while the real list is being refused. Ten majors is better than nothing and
+   worse than the forty this wants; startHlLiq keeps asking until it has the real one. */
+const FALLBACK_COINS = ['BTC', 'ETH', 'SOL', 'HYPE', 'XRP', 'DOGE', 'PUMP', 'TRUMP', 'ZEC', 'SUI'];
+
+/* Everything the socket is listening to, so a reconnect restores the list the refresh grew rather
+   than the one the process booted with. */
+const subscribed = new Set<string>();
+
 function connect(coins: string[]): void {
+  for (const c of coins) subscribed.add(c);
   ws = new WebSocket(WS_URL);
   ws.addEventListener('open', () => {
     retry = 0;
     status.connected = true;
-    for (const c of coins) {
+    for (const c of subscribed) {
       ws?.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'trades', coin: c } }));
     }
+    status.coins = subscribed.size;
   });
   ws.addEventListener('message', (ev: MessageEvent) => {
     let msg: any;
@@ -624,6 +681,15 @@ function connect(coins: string[]): void {
         if (Number.isFinite(usd)) order.usd += usd;
         order.at = now;
       }
+      /* Is anyone in this order standing at their liquidation price? Asked once per fill rather
+         than per participant, because it also lowers the threshold the ORDER has to clear. */
+      let risky = false;
+      if (order) {
+        const risk = liqmapAtRisk();
+        if (risk.size) for (const u of (t.users ?? [])) {
+          if (typeof u === 'string' && risk.has(u.toLowerCase())) { risky = true; break; }
+        }
+      }
       /* BOTH sides. Either one of them may be the wallet that was forced out. */
       for (const u of (t.users ?? [])) {
         if (typeof u !== 'string' || !/^0x[0-9a-f]{40}$/i.test(u)) continue;
@@ -649,12 +715,16 @@ function connect(coins: string[]): void {
          is what stops a hundred fills of one trade spending a hundred probes on it. Everyone who
          was in the order is asked about, carrying the order's own size so a capped minute spends
          what it has on the biggest events rather than the earliest. */
-      if (order && !order.probed && order.usd >= PROBE_USD) {
+      if (order && !order.probed && order.usd >= (risky ? RISK_USD : PROBE_USD)) {
         order.probed = true;
+        const risk = liqmapAtRisk();
         for (const addr of order.users) {
-          if ((seenOrders.get(addr)?.n ?? 0) >= MAKER_ORDERS) { status.makers++; continue; }
+          const atRisk = risk.has(addr);
+          /* A wallet at the cliff edge is never a maker, whatever the tape makes it look like. */
+          if (!atRisk && (seenOrders.get(addr)?.n ?? 0) >= MAKER_ORDERS) { status.makers++; continue; }
           status.probes++;
-          enqueue(addr, order.usd);
+          if (atRisk) status.risky++;
+          enqueue(addr, order.usd + (atRisk ? RISK_BONUS : 0));
         }
       }
     }
@@ -678,9 +748,28 @@ export async function startHlLiq(coinLimit = Number(process.env.HL_LIQ_COINS ?? 
   /* Before the socket, so the first reader to connect is served the scrollback rather than an
      empty feed that fills over the following hour. */
   seedFromDisk();
-  const coins = await topCoins(coinLimit);
+  const asked = await topCoins(coinLimit);
+  const coins = asked.length ? asked : FALLBACK_COINS.slice();
   status.coins = coins.length;
+  status.fallbackCoins = !asked.length;
   connect(coins);
+  /* KEEP ASKING. On a fallback boot this is the difference between a few narrow minutes and a
+     whole run watching ten coins; on a good boot it is the daily drift of the volume table, which
+     is worth following since the list is what the feed can see at all. */
+  const refresh = async () => {
+    const fresh = await topCoins(coinLimit, status.fallbackCoins ? 4 : 1);
+    if (!fresh.length) return;
+    status.fallbackCoins = false;
+    const added = fresh.filter((c) => !subscribed.has(c));
+    if (!added.length) return;
+    for (const c of added) {
+      subscribed.add(c);
+      try { ws?.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'trades', coin: c } })); } catch { /* the socket will resubscribe on reconnect */ }
+    }
+    status.coins = subscribed.size;
+  };
+  setInterval(() => { void refresh(); }, 5 * 60_000).unref?.();
+  setTimeout(() => { void refresh(); }, 45_000).unref?.();
 }
 
 /** Live prints, newest last. Returns an unsubscribe. */
