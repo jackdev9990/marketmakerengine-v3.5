@@ -44,7 +44,7 @@ const shortSymbol = (sym) => String(sym || '')
 /**
  * @param {HTMLElement} host
  * @param {{tabs:Array,active:number}} state
- * @param {{onSelect:Function,onClose:Function,onAdd:Function,activePeriod:Function}} handlers
+ * @param {{onSelect:Function,onClose:Function,onAdd:Function,onMenu:Function,activePeriod:Function}} handlers
  */
 export function renderMobileTabs(host, state, handlers) {
   if (!host) return;
@@ -90,12 +90,27 @@ export function renderMobileTabs(host, state, handlers) {
   });
   host.appendChild(scroller);
 
-  const add = el('button', 'mtabs-add');
+  const add = el('button', 'mtabs-btn mtabs-add');
   add.type = 'button';
   add.setAttribute('aria-label', 'Open a view');
   add.appendChild(lucide('plus', 17));
   add.addEventListener('click', () => handlers.onAdd());
   host.appendChild(add);
+
+  /* THE MENU LIVES ON THE BAR THAT IS ALWAYS THERE.
+   *
+   * The hub's other door is in the action bar at the thumb, which belongs to the chart and stands
+   * down on a view - correctly, since draw, undo and full screen are all about a chart that is
+   * not on screen. The toolbar goes with it for the same reason. So while the news feed or the
+   * liquidation feed was open there was no way to reach the theme, the shortcuts, feedback, or
+   * anything else in the hub without switching back to a chart tab first. This row is the only
+   * chrome that is drawn on every surface, which makes it the place the app menu belongs. */
+  const menu = el('button', 'mtabs-btn mtabs-more');
+  menu.type = 'button';
+  menu.setAttribute('aria-label', 'Menu');
+  menu.appendChild(lucide('ellipsis', 17));
+  menu.addEventListener('click', () => handlers.onMenu());
+  host.appendChild(menu);
 
   /* Put the active tab where a thumb can see it. Without this, opening a fifth view leaves the
      bar showing the first three and the thing you just asked for off the right edge. */

@@ -58,6 +58,7 @@ function survey() {
     tabs: box('#mtabs'),
     activeTab: box('.mtab.on'),
     add: box('.mtabs-add'),
+    menu: box('.mtabs-more'),
     sym: box('#symBtn'),
     period: box('#tfBtn'),
     tickDown: box('#tickDown'),
@@ -111,13 +112,14 @@ async function run(label, viewport, screen) {
   big(s.tickDown, 'the tick steps down');
   big(s.tickUp, 'the tick steps up');
   big(s.theme, 'the theme is one tap from the chart');
-  big(s.more, 'the menus are one tap from the chart');
+  is(!s.more, 'the toolbar does not carry a third door to the menu');
   is(s.tickReadonly, 'the tick value opens the ladder rather than a keypad');
 
   /* THE VIEW BAR, which is how a phone answers "chart beside the liquidation feed". */
   is(!!s.tabs && s.tabs.h > 20, 'the view bar is drawn', s.tabs ? `${s.tabs.h}px tall` : 'absent');
   big(s.activeTab, 'the open view is a target');
   big(s.add, 'a new view is one tap away');
+  big(s.menu, 'the menu is on the bar that is always drawn');
   is(!s.deskTabs, 'the desktop tab strip is not drawn as well');
 
   /* THE ACTION BAR, and that it is not sitting on the chart's own time axis. */
@@ -148,6 +150,20 @@ async function run(label, viewport, screen) {
     await page.waitForTimeout(450);
     is(await page.locator('.msheet, .ctxmenu.sheet').count() === 0, `${name} closes on a tap outside`);
   }
+
+  /* AND FROM A VIEW. The chart's toolbar and its action bar both stand down when a feed is on
+     screen - correctly, since every verb on them is about a chart that is not - which for a
+     while meant the theme, the shortcuts and the feedback form could not be reached at all
+     without switching back to a chart tab first. */
+  await page.locator('.mtabs-add').click({ timeout: 4000 }).catch(() => {});
+  await page.waitForTimeout(400);
+  await page.locator('.msheet-row', { hasText: 'News' }).first().click({ timeout: 4000 }).catch(() => {});
+  await page.waitForTimeout(2500);
+  const onView = await page.evaluate(() => document.body.classList.contains('view-page'));
+  is(onView, 'a view opens from the view bar');
+  await page.locator('.mtabs-more').click({ timeout: 4000 }).catch(() => {});
+  await page.waitForTimeout(500);
+  is(await page.locator('.msheet').count() > 0, 'the menu is reachable while a view is open');
 
   await ctx.close();
 }

@@ -108,6 +108,12 @@
   #nowBtn,
   #candleBtn,
   #drawBtn,
+  /* THREE DOORS TO ONE SHEET ON ONE SCREEN. The action bar's ellipsis is the thumb-reachable one
+     and the view bar's is the one that survives a view opening; a third on the toolbar, one row
+     above the second and wearing the same glyph, is a control whose only distinguishing feature
+     is which of two identical buttons you happened to press. Its forty points go to the
+     instrument, which is the control that yields when a symbol is long. */
+  #moreBtn,
   .conn,
   .tf-quick,
   .toggles,
@@ -119,11 +125,12 @@
    * silently hide the next control anybody adds instead of showing that it no longer fits. The
    * five that are left are measured against the narrowest phone still shipping in volume:
    *
-   *   360 - 20 padding = 340 available
-   *   symbol 78 + period 58 + tick 100 + theme 40 + menu 40 = 316, and four 6pt gaps = 340.
+   *   360 - 16 padding = 344 available
+   *   symbol + period 54 + tick 122 + theme 40 = 216 fixed, and three 6pt gaps, leaves the
+   *   instrument 110 - which is every ticker this venue lists, spelled out.
    *
-   * Exactly the budget, which is the point: the instrument yields first if a symbol is long,
-   * because it is the only one of the five whose meaning survives being shortened. */
+   * The instrument is the one that yields, because it is the only one of the four whose meaning
+   * survives being shortened. */
   header.bar { overflow-x: hidden; }
   #symBtn {
     font-weight: var(--w-semi);
@@ -211,6 +218,9 @@
     justify-content: center;
     font-size: var(--t-xl);
     font-weight: var(--w-medium);
+    /* One glyph, so there is nothing for tracking to sit between - said rather than left blank,
+       because a display size with no tracking declared is usually an oversight. */
+    letter-spacing: var(--tr-none);
     line-height: 1;
     padding: 0;
   }
@@ -329,7 +339,7 @@
     color: var(--ink-faint);
   }
   .mtab-x:active { background: var(--line-2); color: var(--ink); }
-  .mtabs-add {
+  .mtabs-btn {
     flex: 0 0 auto;
     display: inline-flex;
     align-items: center;
@@ -343,7 +353,12 @@
     color: var(--ink-dim);
     cursor: pointer;
   }
-  .mtabs-add:active { background: var(--sel); }
+  .mtabs-btn:active { background: var(--sel); }
+  /* THE PAIR AT THE END OF THE ROW is one control with two halves - add a surface, or open the
+     menu - welded the way the tick stepper is, with a hairline between them. Two loose identical
+     icon buttons a thumb's width apart is two ways to press the wrong one. */
+  .mtabs-add { border-radius: 8px 0 0 8px; }
+  .mtabs-more { border-radius: 0 8px 8px 0; box-shadow: inset 1px 0 0 var(--line); }
   /* It leads the column and never shrinks. `order` because body.panel is a flex column that
      places its children by number (see style.css) - the markup order alone would put it after
      the strip it replaces, which is fine, but leaving the number implicit is how a band ends up
@@ -447,7 +462,7 @@
     border-radius: 0;
     background: transparent;
     color: var(--ink);
-    font: var(--w-medium) var(--t-lg)/1.3 var(--ui);
+    font: var(--w-medium) var(--t-lg)/var(--lh-tight) var(--ui);
     text-align: left;
     cursor: pointer;
   }

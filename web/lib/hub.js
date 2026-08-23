@@ -22,6 +22,10 @@
  * so this is a table of what belongs here plus one call, rather than a fourth surface with its
  * own idea of what a sheet looks like.
  *
+ * It is called "Menu" rather than "Chart tools" because it is reached from the view bar as well
+ * as from the chart's own action bar - and on the news feed a sheet titled Chart tools, holding
+ * the theme and the feedback form, is a sheet naming something that is not on screen.
+ *
  * WHAT THIS IS NOT: a copy of anyone's icon set or their exact spacing. The arrangement - a
  * summoned sheet, sections, labelled rows - is how the problem is solved on this form factor.
  * The drawing inside each row is ours.
@@ -87,5 +91,5 @@ export const closeHub = closeSheet;
  */
 export function openHub(onPick) {
   if (isSheetOpen()) { closeSheet(); return; }
-  openListSheet({ title: 'Chart tools', groups: SECTIONS(), onPick });
+  openListSheet({ title: 'Menu', groups: SECTIONS(), onPick });
 }

@@ -572,6 +572,9 @@ function paintTabs() {
       if (id === 'chartTab') tabHandlers.onAdd();
       else chromeApi.action(id);
     }),
+    /* The same hub the thumb bar opens. The thumb bar belongs to the chart and stands down on a
+       view, which left the theme, the shortcuts and feedback unreachable while a feed was open. */
+    onMenu: () => openPhoneHub(),
   });
 }
 
