@@ -327,6 +327,14 @@ function releaseDraggedTab(i) {
 }
 
 function paintTabs() {
+  /* ONE TAB ON A PHONE NEEDS NO STRIP.
+   *
+   * The strip is forty points of a 844pt screen spent saying "you have one chart open", above a
+   * chart that was already short of room. With two or more tabs it is navigation and it comes
+   * back; with one it is a label. The views are reachable from the hub either way, which is what
+   * makes hiding it safe - before that, the "+" on this strip was the only door on a phone to the
+   * news feed, the book and the watchlist. */
+  document.body.classList.toggle('one-tab', TABS.tabs.length <= 1);
   renderTabs(document.getElementById('tabs'), TABS, {
     activePeriod: () => periodLabel(),
     onSelect(i) {
@@ -554,6 +562,11 @@ const toShell = (msg) => {
  * pane icon and a 22px nav cell are mouse furniture, and a thumb misses them four times out of
  * five. The GLYPHS stay the same size - it is the touchable area that grows. */
 const COARSE = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+/* THE PHONE, decided once. mobile-boot.js stamps data-mobile before the first paint using width
+   AND a coarse pointer AND not-inside-the-shell, which is the only test that separates a phone
+   from a narrow desktop panel. Everything phone-specific in this file reads this rather than
+   re-deriving it, because the three places that used to re-derive it disagreed. */
+const PHONE = typeof document !== 'undefined' && !!document.documentElement?.hasAttribute?.('data-mobile');
 
 const cv = document.getElementById('chart');
 
@@ -910,6 +923,37 @@ try {
     }
     for (const k of ['daily', 'weekly', 'monthly']) setV(S.settings, `mrk.${k}TickSync`, false);
     localStorage.setItem('orderflow.migrated.mrkGrid', '1');
+    saveSettings(S.settings);
+  }
+} catch { /* private mode: the default simply stays */ }
+
+/* One-shot migration: the markers take the reference's own look.
+ *
+ * Name tags move to the LEFT end of the line and sit astride it, the boxes round, the type goes to
+ * 13, and yesterday goes back to teal against today's green. Every one of these is read off the
+ * reference install's own settings panel rather than guessed at from a chart - "Markers font size
+ * 13", "All markers with Rounded Borders" ticked - and the right-hand edge was never a good home
+ * for a name tag anyway: the price axis and its tags are already there, and the left end of a
+ * level line is empty on every chart.
+ *
+ * Only the shipped values move. Anyone who has already placed their tags keeps them. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.mrkExoLook')) {
+    if (v(S.settings, 'mrk.labelSide') === 'Right end') setV(S.settings, 'mrk.labelSide', 'Left end');
+    if (v(S.settings, 'mrk.labelAlign') === 'Above the line') setV(S.settings, 'mrk.labelAlign', 'On the line');
+    if (v(S.settings, 'mrk.roundedBorders') === false) setV(S.settings, 'mrk.roundedBorders', true);
+    if (v(S.settings, 'mrk.fontSize') === 11) setV(S.settings, 'mrk.fontSize', 13);
+    if (v(S.settings, 'mrkPrevDay.color') === '#1f8f6b') setV(S.settings, 'mrkPrevDay.color', '#4a9ba5');
+    /* the per-level line and label colours were generated from the period colour, so they moved
+       with it and have to move back together or the panel and the chart disagree */
+    for (const k of ['open', 'high', 'low', 'close', 'vwap', 'eq', 'poc', 'vah', 'val']) {
+      for (const which of ['Line', 'Label']) {
+        if (v(S.settings, `mrkPrevDay.${k}${which}`) === '#1f8f6b') {
+          setV(S.settings, `mrkPrevDay.${k}${which}`, '#4a9ba5');
+        }
+      }
+    }
+    localStorage.setItem('orderflow.migrated.mrkExoLook', '1');
     saveSettings(S.settings);
   }
 } catch { /* private mode: the default simply stays */ }
@@ -1300,6 +1344,20 @@ async function loadBars(extraDaysBack = 0) {
      * footprint of coloured bands with no digits, which is the whole complaint. If a text mode is
      * on, the text floor is the floor. */
     const wantsText = cfg('chart.textMode') !== 'None' && cfg('chart.clusterMode') !== 'Void';
+    /* A PHONE OPENS ON AN OVERVIEW, and this is the single biggest thing that made the phone build
+     * unusable. Fitting a phone to the width a two-column footprint needs is arithmetically
+     * correct - fifty-eight points a bar - and it puts FOUR BARS on a 390pt screen. Four bars is
+     * not a chart: you cannot see where price has been, you cannot find the level you came to
+     * look at, and every gesture lands on a wall of digits. That is the "I can't navigate" report
+     * almost verbatim.
+     *
+     * So the opening fit on a phone is about forty bars, the way every chart on a phone opens, and
+     * the numbers come back on the way IN: the per-cell text gates each measure their own string,
+     * so pinching progressively reveals bid-ask, then delta, then the full ladder. Nothing is
+     * taken away - the footprint is one pinch from the overview instead of being the only thing
+     * you are ever shown. Autofit runs on load and on a dataset change, never after a gesture, so
+     * this is the OPENING view and not a cap on what a phone can display. */
+    const phoneOverview = phone;
     /* READABLE, not merely possible.
      *
      * Seven pixels is the floor at which a digit can be drawn at all, and fitting to it produced
@@ -1308,7 +1366,7 @@ async function loadBars(extraDaysBack = 0) {
      * Twelve is the compromise - comfortably readable, and coarse enough that the tick it implies
      * is still a tick anyone would have chosen. */
     const twoCol = cfg('chart.textMode') === 'Bid-Ask' || cfg('chart.textMode') === 'Imbalance';
-    const cellFloor = wantsText
+    const cellFloor = wantsText && !phoneOverview
       ? Math.max(cfg('appearance.minCellPx'), cfg('chart.minClusterHeightForText'), 12)
       : cfg('appearance.minCellPx');
 
@@ -1317,7 +1375,7 @@ async function loadBars(extraDaysBack = 0) {
      * install - never passed the enable-time check, so a wide-range day still opened as a stripe
      * wall with amber advice. This runs only on autofit loads, never per render or scale, which
      * is the line the killed auto-raise crossed; and only ever RAISES. */
-    if (wantsText && readableTickRung()) {
+    if (wantsText && !phoneOverview && readableTickRung()) {
       return; // setTickMult inside the guard has already kicked off the replacement load
     }
     S.vp.count = autoFitClusters(
@@ -1336,7 +1394,10 @@ async function loadBars(extraDaysBack = 0) {
          the glyphs: the two-column text gate wants about fifty drawn pixels, which is fifty-eight
          of budget. Ask for exactly fifty and the fit lands at forty and the numbers vanish for
          the sake of eight pixels. */
-      cv.clientWidth || 0, wantsText ? (twoCol ? 58 : 36) : (phone ? 26 : 5),
+      /* Nine points a bar on a phone: about forty bars on a 390pt screen, which is the density
+         every phone chart opens at and enough market to orient in. Desktop keeps the width the
+         text it is drawing actually needs. */
+      cv.clientWidth || 0, phoneOverview ? 9 : (wantsText ? (twoCol ? 58 : 36) : 5),
     );
     /* The tick is NOT auto-raised any more.
      *
@@ -2127,11 +2188,26 @@ function drawLegend(ctx, originX, plotW) {
      then silence. The honesty stays at the moment it matters; the banner stops living there. */
   if (textBlocked && Date.now() - textBlockedAt < 6000) {
     ctx.font = `${size}px ${PALETTE.ui}`;
-    const w = ctx.measureText(textBlocked).width;
-    ctx.fillStyle = PALETTE.bg;
-    ctx.fillRect(originX + 2, y - 9, w + 10, 17);
-    ctx.fillStyle = PALETTE.inkFaint;
-    ctx.fillText(textBlocked, originX + 6, y + 3);
+    /* IT HAS TO FIT THE CANVAS IT IS DRAWN ON. A sentence measured for a desktop plot ran off the
+       right edge of a phone mid-word, which is the exact texture people call generated: text that
+       stops in the middle of a thought. Where the whole sentence does not fit, the clause before
+       the dash - the actionable half - is drawn instead, and if even that does not fit, nothing
+       is drawn: a truncated warning is worse than no warning.
+       
+       Into a LOCAL, never back into `textBlocked`: that is module state read on the next frame
+       too, so trimming it in place shortened the same message by four more characters every
+       animation frame until it vanished a letter at a time. */
+    const room = Math.max(40, (plotW || innerWidth) - 16);
+    let note = textBlocked;
+    if (ctx.measureText(note).width > room) note = note.split(' - ')[0] || note;
+    if (ctx.measureText(note).width > room) note = '';
+    if (note) {
+      const w = ctx.measureText(note).width;
+      ctx.fillStyle = PALETTE.bg;
+      ctx.fillRect(originX + 2, y - 9, w + 10, 17);
+      ctx.fillStyle = PALETTE.inkFaint;
+      ctx.fillText(note, originX + 6, y + 3);
+    }
   }
 }
 
@@ -2471,7 +2547,13 @@ function draw() {
   }
 
   // the right-hand profile gets its own gutter; bars must not be drawn underneath it
-  const profW = cfg('profile.show') ? Math.round((cfg('profile.widthPct') / 100) * plotW) : 0;
+  /* THE PROFILE GUTTER IS A SHARE OF THE PLOT, and on a phone a share is the wrong unit. Eighteen
+     per cent of 1400 points is a readable histogram; eighteen per cent of a 330pt phone plot is
+     sixty points of near-empty column taking a fifth of the chart, which is what the right-hand
+     dead zone on the phone build was. Capped at a third of the desktop's pixel budget - still a
+     profile, no longer a margin. */
+  const profWant = cfg('profile.show') ? Math.round((cfg('profile.widthPct') / 100) * plotW) : 0;
+  const profW = PHONE ? Math.min(profWant, 34) : profWant;
   /* CPR is its own column, in pixels rather than a percentage, because it is an indicator with a
      fixed width rather than a share of the chart. */
   const cprW = cfg('cprSettings.show') && CPR.drawCpr
@@ -2485,7 +2567,13 @@ function draw() {
    * candle is not welded to the price axis. Taken off the bar area rather than the plot, which
    * keeps the axis and every overlay in place. */
   const atLiveEdge = S.vp.right == null || S.vp.right >= SRC.length - 1.001;
-  const edgePad = atLiveEdge ? Math.min(cfg('chart.lastCandlePaddingRight'), plotW * 0.4) : 0;
+  /* Sixty points of breathing room is four per cent of a desktop plot and EIGHTEEN of a phone's,
+     which is what the empty right-hand fifth of the phone chart was: not a profile, not a gutter,
+     just padding sized for a monitor. On a phone the same idea is expressed as a share. */
+  const edgeWant = cfg('chart.lastCandlePaddingRight');
+  const edgePad = atLiveEdge
+    ? Math.min(edgeWant, plotW * (PHONE ? 0.06 : 0.4))
+    : 0;
   const barsW = plotW - profW - cprW - cplW - edgePad;
   const bw = barWidth(S.vp, barsW, SRC.length);
   const gap = bw > 6 ? Math.min(6, bw * 0.16) : 0;
@@ -2574,6 +2662,18 @@ function draw() {
      as well as the overlay rows now, or the TPO badge line prints straight through the OHLC. */
   const headH = cfg('chart.showBottomInfo') ? 3 * ((cfg('chart.topInfoFontSize') || 11) + 5) + 4 : 0;
   const legendH = legendItems.length || headH ? legendItems.length * 17 + headH + 12 : 0;
+  /* How far the top-left block reaches ACROSS, so anything drawn at the left edge can step past
+     it. Measured from the longest row rather than assumed, because the rows are instrument names
+     and indicator labels and their width is not a constant. */
+  const legendWidth = (() => {
+    if (!legendItems.length && !headH) return 0;
+    ctx.save();
+    ctx.font = `${cfg('chart.topInfoFontSize') || 11}px ${fontStack(cfg('chart.font'))}`;
+    let w = 0;
+    for (const it of legendItems) w = Math.max(w, ctx.measureText(it.label).width);
+    ctx.restore();
+    return w ? w + 34 : 0;   // the gear, the padding and the chip's own box
+  })();
 
   /* Drawings need a mapping that works OUTSIDE the loaded range and can be inverted.
    *
@@ -2699,7 +2799,10 @@ function draw() {
     ctx.fillText(full(p, priceDp), plotW + 7, y + 3);
   }
 
-  const tt = timeTicks(bars, Math.max(4, Math.round(plotW / 110)));
+  /* A LABEL EVERY ~78 POINTS ON A PHONE, ~110 on a desktop. The divisor is how much room a label
+     is given, and 110 on a 330pt phone plot asks for three - which the step-alignment rule then
+     rounds down to ONE label for eleven hours of bars, an axis that dates nothing. */
+  const tt = timeTicks(bars, Math.max(4, Math.round(plotW / (PHONE ? 78 : 110))));
   if (cfg('grid.showXGrid')) {
     ctx.strokeStyle = PALETTE.grid;
     ctx.setLineDash(gridDash);
@@ -2982,7 +3085,12 @@ function draw() {
      mode is one tap away on the toolbar - if you know that is the problem. */
   const prevBlocked = textBlocked;
   textBlocked = '';
-  if (showClusters && cfg('chart.textMode') !== 'None') {
+  /* A PHONE OVERVIEW IS NOT A PROBLEM TO REPORT. The opening fit on a phone is about forty bars
+     on purpose, and at forty bars a cell is three pixels tall - so this advice fired on every
+     phone load, in amber, clipped at the right edge of a 390pt canvas mid-word. It is advice for
+     someone who has zoomed IN and still cannot get numbers, so that is when it speaks. */
+  const phoneOverview = PHONE && (S.vp?.count ?? 0) > 20;
+  if (showClusters && !phoneOverview && cfg('chart.textMode') !== 'None') {
     const mode = cfg('chart.textMode');
     const twoSided = mode === 'Bid-Ask' || mode === 'Imbalance';
     const needW = (twoSided ? 7 : 3) * 6.2 + 6;
@@ -3075,8 +3183,19 @@ function draw() {
       }
       void seriesKey;
       markerPartial = MRK.partialPeriods ? MRK.partialPeriods(levels) : null;
+      /* A level's line starts where its PERIOD started. Off the left of the loaded window - the
+         usual case, since a day's levels are watched from inside that day - means the left edge. */
+      const startX = (ms) => {
+        if (!Number.isFinite(ms) || !bars.length || ms <= bars[0].timeStart) return 0;
+        const x = xOfTime(ms);
+        return Number.isFinite(x) ? Math.max(0, x) : 0;
+      };
       if (mcfg && MRK.drawMarkers) {
-        markerTags = MRK.drawMarkers(ctx, levels, { ...geomBase, barsW }, mcfg) || [];
+        /* The legend owns the top-left column and is painted after this, so a name tag at the left
+           end of a high level landed underneath it. TPO already reads legendH for the same reason;
+           the markers now step around the same block rather than under it. */
+        markerTags = MRK.drawMarkers(ctx, levels,
+          { ...geomBase, barsW, startX, legendH, legendW: legendWidth }, mcfg) || [];
         MRK.drawLastPrice(ctx, bars[bars.length - 1]?.close, { ...geomBase, barsW }, mcfg);
       } else {
         /* Baseline: every level at one colour rather than none at all. This runs only when the
@@ -3974,11 +4093,22 @@ function draw() {
   ctx.textAlign = 'center';
   for (const t of tt) {
     const x = barX(t.index);
-    if (x < cplW + 20 || x > cplW + barsW - 16) continue;
     const label = formatTick(t.ts, t.step, tz());
     const half = ctx.measureText(label).width / 2;
-    if (gapXs.some((gx) => Math.abs(gx - x) < half + 9)) continue;
-    ctx.fillText(label, x, L.timeY + 14);
+    /* NUDGED IN, NOT DROPPED.
+     *
+     * These used to be skipped whenever they fell within twenty points of either edge, which is
+     * fine on a desktop where a dozen labels are competing and losing the outer two costs
+     * nothing. On a phone there are THREE, and two of them land in those margins - so an eleven
+     * hour axis printed one label and dated nothing. A label that would hang off the edge is
+     * pushed back inside instead; the tick it belongs to is still drawn where it belongs, which
+     * is what the gridline is for. */
+    if (barsW < half * 2 + 8) continue;
+    let lx = x;
+    if (lx - half < cplW + 2) lx = cplW + 2 + half;
+    if (lx + half > cplW + barsW - 2) lx = cplW + barsW - 2 - half;
+    if (gapXs.some((gx) => Math.abs(gx - lx) < half + 9)) continue;
+    ctx.fillText(label, lx, L.timeY + 14);
   }
   ctx.textAlign = 'left';
 
@@ -4733,6 +4863,9 @@ function statusFields() {
 
 function chrome() {
   replayBar.sync();
+  /* The thumb bar no longer carries the symbol or the period - the header above it does, and two
+     copies of the same two facts was half of that strip. Guarded rather than deleted: a panel
+     document that still has them keeps them current. */
   if ($('mbSymbol')) $('mbSymbol').textContent = S.symbol;
   if ($('mbPeriod')) $('mbPeriod').textContent = periodLabel();
   $('symBtn').textContent = S.symbol;
@@ -6446,6 +6579,27 @@ const api = {
       location.reload();
     } else if (name === 'refreshCatalogue') {
       loadCatalogue().then(() => notice('Catalogue refreshed', `${S.pairs.length} pairs available.`));
+    } else if (name === 'newsView' || name === 'flowsView' || name === 'watchlistView' || name === 'bookView') {
+      /* ONE DOOR FOR EVERY VIEW, which the phone hub needs and the desktop menu can use too.
+       *
+       * The map and the tracked-wallet board each grew their own copy of this eight-line dance;
+       * the news feed, the liquidation feed, the book and the watchlist had no door at all
+       * outside the tab strip's "+", which a phone does not show. Same flow as the '+': a FRESH
+       * tab, because cloning the chart never shows the page that hosts a view. */
+      const view = { newsView: 'news', flowsView: 'flows', watchlistView: 'watchlist', bookView: 'book' }[name];
+      const label = { news: 'News', flows: 'Liquidations', watchlist: 'Watchlist', book: 'Order book' }[view];
+      pendingNewTabView = view;
+      TABS.tabs.push({
+        fresh: true, name: label, view, timeframe: S.timeframe || '15m', tick: S.tick || 10,
+        /* The book is per instrument; the rest are market-wide. Carrying the symbol costs
+           nothing for the others and saves the book a trip to the picker. */
+        symbol: S.symbol, venue: S.venue, market: S.market, followNow: true,
+      });
+      TABS.active = TABS.tabs.length - 1;
+      saveTabs(TABS, PANEL);
+      tabToState();
+      paintTabs();
+      draw();
     } else if (name === 'liqmapView') {
       /* The map is a VIEW now, not a window: the door from a chart opens a fresh tab already
          standing on the map, so the chart underneath stays a chart and split-screen works. */

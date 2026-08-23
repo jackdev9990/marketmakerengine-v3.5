@@ -308,9 +308,20 @@ check('while the periods that are whole are not flagged',
     `${posFields.length} position fields on mrkDay`);
   check('they ship following the chart-wide default',
     posFields.every((k) => t.mrkDay.fields[k].value === 'Default'));
-  check('the chart-wide default puts names and prices on opposite sides of the line',
-    t.mrk.fields.labelAlign.value === 'Above the line'
-      && t.mrk.fields.priceAlign.value === 'Below the line');
+  /* The shipped look is the reference terminal's, read off its own settings panel: name tags at
+     the LEFT end astride the line, rounded, 13px. The right-hand edge is where the price axis and
+     its tags already live, so a name tag there is a third thing competing for the same inch. */
+  check('name tags ship at the left end, astride the line',
+    t.mrk.fields.labelSide.value === 'Left end' && t.mrk.fields.labelAlign.value === 'On the line',
+    `${t.mrk.fields.labelSide.value} / ${t.mrk.fields.labelAlign.value}`);
+  check('and a price tag, when shown, does not land on top of the name',
+    t.mrk.fields.priceSide.value !== t.mrk.fields.labelSide.value
+      || t.mrk.fields.priceAlign.value !== t.mrk.fields.labelAlign.value,
+    `name ${t.mrk.fields.labelSide.value}/${t.mrk.fields.labelAlign.value}, `
+      + `price ${t.mrk.fields.priceSide.value}/${t.mrk.fields.priceAlign.value}`);
+  check('the boxes are rounded and set at the size the reference runs',
+    t.mrk.fields.roundedBorders.value === true && t.mrk.fields.fontSize.value === 13,
+    `rounded ${t.mrk.fields.roundedBorders.value}, ${t.mrk.fields.fontSize.value}px`);
 }
 
 /* ------------------------------------- the value area is the markers' own */

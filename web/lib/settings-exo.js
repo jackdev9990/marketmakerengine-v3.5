@@ -46,11 +46,14 @@ const C = {
    * few degrees of hue apart, at one pixel, on a dark ground. Nobody can hold "teal means
    * yesterday, blue means this week" in their head while reading price.
    *
-   * One hue per timeframe instead - green day, blue week, violet month - and inside each hue the
-   * developing period is the bright one and the finished period the deep one. That is two facts
-   * carried by two independent channels, which is the only way a six-colour legend is readable
-   * without a legend. */
-  day: '#2fd39b', prevDay: '#1f8f6b',
+   * One hue per timeframe - green day, blue week, violet month - and inside each hue the
+   * developing period is the bright one and the finished period the deep one, so two facts travel
+   * on two independent channels.
+   *
+   * THE DAY PAIR IS THE EXCEPTION, and it is deliberate: the reference draws yesterday in teal
+   * against today's green, and those two are the levels anyone actually reads off a chart. Parity
+   * on the pair people look at beats a tidier system on the four they rarely enable. */
+  day: '#2fd39b', prevDay: '#4a9ba5',
   week: '#5aa9e6', prevWeek: '#3f74b0',
   month: '#c678dd', prevMonth: '#8b5fae',
 };
@@ -482,19 +485,26 @@ function markerGroups() {
         /* 11px square boxes, not 13px rounded ones. The reference draws a marker as a hairline
            rectangle the height of its own text - the label reads as part of the chart furniture
            rather than as a designed badge sitting on top of it. */
-        fontSize: num('Markers font size', 11, 7, 28, 1),
-        roundedBorders: bool('All markers with Rounded Borders', false),
+        /* 13 and rounded, which is what the reference install actually runs - its own settings
+           panel reads "Markers font size 13" and "All markers with Rounded Borders" ticked. An
+           earlier note here asserted 11 and square on the strength of a look at a chart rather
+           than at the panel, and this tool is measured against that one. */
+        fontSize: num('Markers font size', 13, 7, 28, 1),
+        roundedBorders: bool('All markers with Rounded Borders', true),
         rendering: pick('Marker rendering', 'Above Chart', MARKER_RENDERING),
         /* THE DEFAULT EVERY LEVEL FOLLOWS until it is told otherwise. Fifty-four labels and
            fifty-four prices is the right amount of control and the wrong amount of work: almost
            everybody wants one answer for the whole chart, and the handful who want dPOC on the
            left want it for dPOC only. So these two decide it for everything, and a level's own
            grid overrides them - see the position control on each level row. */
-        labelSide: pick('Name tags sit at the', 'Right end', MARKER_LABEL_SIDES,
+        /* THE LEFT END, astride the line. The right-hand edge is where the price axis and its
+           tags already are, so a name tag there is a third thing competing for the same inch -
+           and the left end of a level line is empty on every chart. */
+        labelSide: pick('Name tags sit at the', 'Left end', MARKER_LABEL_SIDES,
           'Which end of the level line the tag is attached to. The line stops where its tag '
           + 'starts either way, so the two never overprint. The left end keeps the tags away from '
           + 'the price axis and the tags already on it.'),
-        labelAlign: pick('Name tags sit', 'Above the line', MARKER_LABEL_ALIGNS,
+        labelAlign: pick('Name tags sit', 'On the line', MARKER_LABEL_ALIGNS,
           'Above and below clear the line so it runs unbroken past the text; on the line puts the '
           + 'tag astride it, which is tighter and reads better when levels are far apart.'),
         /* THE MARKER VALUE AREA'S OWN PERCENTAGE.

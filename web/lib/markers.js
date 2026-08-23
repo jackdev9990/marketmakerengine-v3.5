@@ -190,7 +190,17 @@ export function drawMarkers(ctx, levels, geom, cfg) {
    * three floating pieces. Above and below now run the full width, and astride stops flush at the
    * box, which is the reference's own look. */
   for (const s of shown) {
-    s.x0 = s.P.extendLeft ? 0 : Math.max(0, geom.barsW * 0.55);
+    /* WHERE A LEVEL'S LINE BEGINS is where its period did.
+     *
+     * It began at 55% of the pane, which is not a fact about anything - a number chosen so the
+     * line would be short. So yesterday's high started in the middle of the screen and moved when
+     * the pane was resized, and on a view that sits entirely inside today it stopped short of the
+     * left edge for no reason a reader could name. A period that started before the loaded window
+     * gives x = 0 and the line spans, which is what the reference draws and what puts the tag hard
+     * against the left edge. `Extend left` still overrides it, which is the only thing that
+     * control could ever have meant. */
+    s.x0 = s.P.extendLeft ? 0
+      : (typeof geom.startX === 'function' ? geom.startX(s.period) : Math.max(0, geom.barsW * 0.55));
     s.x1 = geom.barsW;
     s.lead = 0;
     s.trail = 0;
@@ -231,7 +241,13 @@ export function drawMarkers(ctx, levels, geom, cfg) {
       }
       lane.push(y);
 
-      const box = labelBox(s.x0, s.x1, y, t.w, {
+      /* Step past the top-left block rather than under it - the legend is painted after this. */
+      let x0 = s.x0;
+      if (t.pos.side === 'left' && geom.legendH && geom.legendW
+        && y - cfg.fontSize < geom.legendH && x0 < geom.legendW) {
+        x0 = geom.legendW;
+      }
+      const box = labelBox(x0, s.x1, y, t.w, {
         fontSize: cfg.fontSize,
         labelSide: t.pos.side === 'left' ? 'Left end' : 'Right end',
         labelAlign: t.pos.align === 'on' ? 'On the line'
