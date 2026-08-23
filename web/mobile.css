@@ -947,6 +947,43 @@
   header.bar .ctl.icon { min-width: var(--m-ctl); justify-content: center; }
   .hub-close { width: 40px; height: 40px; }
 
+  /* ------------------------------------------------ the object tree, and the drawing bar
+
+     A PHONE HAS NO RIGHT-CLICK, so the object tree is its only route to a drawing's colour, its
+     width and its delete - which makes it a primary surface here and not the side panel it is on
+     a desktop. At 226 points docked to the left of a 390-point stage it left the chart 164, with
+     the drawing palette floating on top of it and the one row it was opened to show reading
+     "to 77329..." from behind a tool rail.
+
+     Full width, over the stage. And the palette stands down with it: two overlays claiming the
+     same corner is the shape of "I opened something and something else was in the way". */
+  .objpanel {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    /* NOT `bottom: 0`. An absolutely positioned child resolves against its container's PADDING
+       box, and the stage's padding-bottom is the room the action bar stands in - so bottom: 0 put
+       the panel's own footer, which is the Delete all button, underneath the thumb bar. */
+    bottom: calc(56px + env(safe-area-inset-bottom));
+    z-index: 30;
+    width: auto;
+    border-right: 0;
+  }
+  body.show-obj .rail { display: none; }
+  .ot-row { min-height: 48px; }
+  .ot-head { min-height: var(--m-ctl); padding: 0 8px 0 16px; }
+  .ot-head .ot-btn { min-width: var(--m-ctl); min-height: var(--m-ctl); }
+  .ot-title { font-size: var(--t-lg); font-weight: var(--w-semi); }
+  .ot-row { padding: 0 8px 0 16px; }
+  .ot-foot .btn, .objpanel .btn { min-height: var(--m-ctl); }
+
+  /* The floating drawing palette must fit the screen it floats over. Its left edge is clamped in
+     JS; this is the other half - a bar wider than the phone cannot be positioned into it. */
+  .dw-bar { max-width: calc(100vw - 8px); overflow-x: auto; scrollbar-width: none; }
+  .dw-bar::-webkit-scrollbar { display: none; }
+  .dw-btn { min-height: 34px; }
+
   /* -------------------------------------------------- back to the live edge
 
      A chip, floating above the action bar, present only while the view has left the live edge.
@@ -1247,6 +1284,7 @@
   .mobilebar button { height: 34px; }
   .stage { padding-bottom: calc(42px + env(safe-area-inset-bottom)); }
   .mb-now { bottom: calc(50px + env(safe-area-inset-bottom)); height: 30px; }
+  .objpanel { bottom: calc(42px + env(safe-area-inset-bottom)); }
   /* A SHEET COMES IN FROM THE SIDE HERE, NOT FROM THE BOTTOM.
    *
    * A bottom sheet works because it is a shape rising out of the edge nearest the thumb into a

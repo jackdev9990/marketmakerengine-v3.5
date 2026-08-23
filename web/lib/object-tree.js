@@ -158,6 +158,11 @@ export function setObjectTreeOpen(next, onChange) {
   if (!root) return;
   visible = next;
   root.hidden = !visible;
+  /* The stylesheet needs to know, because on a phone this panel covers the whole stage and the
+     drawing palette - which is also an overlay, in the same corner - has to stand down while it
+     does. Two overlays claiming one corner is the shape of "I opened something and something
+     else was in the way". */
+  document.body.classList.toggle('show-obj', visible);
   if (visible) paint();
   notify();
 }

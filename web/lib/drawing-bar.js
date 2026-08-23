@@ -339,14 +339,28 @@ export function sync(canvas, geom, change) {
     document.body.appendChild(bar);
   }
 
-  const r = canvas.getBoundingClientRect();
-  const w = bar.offsetWidth;
-  const cx = r.left + (bounds.x1 + bounds.x2) / 2;
-  let top = r.top + bounds.y1 - bar.offsetHeight - 10;
-  // flip below when the drawing sits against the top of the pane
-  if (top < r.top + 4) top = r.top + bounds.y2 + 10;
-  bar.style.left = Math.max(r.left + 4, Math.min(cx - w / 2, r.right - w - 4)) + 'px';
-  bar.style.top = top + 'px';
+  place();
+  /* AND AGAIN ON THE NEXT FRAME. The bar is measured with offsetWidth the instant it is built,
+     and its width is not final then: the icons are appended as SVG and the thickness button
+     carries a label whose text lands with them. Measured too early it comes out narrower than it
+     ends up, the right-hand clamp lets it start too far across, and on a 390-point screen the
+     last two controls are off the edge - which is where the phone build had them. */
+  requestAnimationFrame(place);
+
+  function place() {
+    const r = canvas.getBoundingClientRect();
+    const w = bar.offsetWidth;
+    const cx = r.left + (bounds.x1 + bounds.x2) / 2;
+    let top = r.top + bounds.y1 - bar.offsetHeight - 10;
+    // flip below when the drawing sits against the top of the pane
+    if (top < r.top + 4) top = r.top + bounds.y2 + 10;
+    /* Clamped to the WINDOW as well as to the canvas. The bar is `position: fixed`, so the window
+       is the frame it actually lives in - and on a phone the canvas can be pushed right by the
+       object panel, which makes the canvas's own right edge the wrong ceiling. */
+    const right = Math.min(r.right, window.innerWidth) - w - 4;
+    bar.style.left = Math.max(4, Math.min(cx - w / 2, right)) + 'px';
+    bar.style.top = top + 'px';
+  }
 }
 
 document.addEventListener('click', (e) => {
