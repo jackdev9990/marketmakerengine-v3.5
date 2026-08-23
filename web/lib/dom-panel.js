@@ -15,6 +15,11 @@ const MIN_W = 200;
 const KEY = 'orderflow.domPanelWidth.v1';
 
 let panel = null;      // { el, handle, ladder, api }
+/* Held at module scope so it can be taken off again. A window listener added per panel and never
+   removed is the quietest kind of leak: nothing looks wrong, the count just climbs every time the
+   book is toggled off and on, and each stale copy measures a panel that no longer exists on every
+   resize event for the rest of the session. */
+let onViewportResize = null;
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
@@ -89,7 +94,8 @@ export function openDomPanel(api) {
   });
 
   /* A stored width from a wider monitor must not eat half of a narrow one. */
-  addEventListener('resize', () => { if (panel) applyWidth(panel.el.getBoundingClientRect().width); });
+  onViewportResize = () => { if (panel) applyWidth(panel.el.getBoundingClientRect().width); };
+  addEventListener('resize', onViewportResize);
 
   panel.ladder = createLadder(body, {
     symbol: () => panel.api.symbol(),
@@ -107,6 +113,10 @@ export function closeDomPanel() {
   if (!panel) return;
   panel.ladder?.destroy();
   panel.el.remove();
+  if (onViewportResize) {
+    removeEventListener('resize', onViewportResize);
+    onViewportResize = null;
+  }
   panel = null;
 }
 
