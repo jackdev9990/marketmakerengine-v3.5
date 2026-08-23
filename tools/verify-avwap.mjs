@@ -1,0 +1,251 @@
+/* The anchored VWAP, as an instrument rather than as a polyline.
+ *
+ * Everything asserted here was wrong at some point and none of it threw. The anchor was stored
+ * wherever the pointer happened to be, so the line began at the next bar boundary while its grab
+ * handle floated in open space at the price of the click. The samples were plotted on bar OPENING
+ * stamps, which put the whole curve half a bar to the left of the candles it was computed from.
+ * And the series was memoized on a key that could not see the forming bar, so the live tip froze
+ * for a whole bar at a time - on a chart whose entire point is that it is live.
+ *
+ * A line drawn slightly wrong looks exactly like a line drawn right, which is why these are
+ * properties rather than screenshots.
+ *
+ *   node tools/verify-avwap.mjs
+ */
+
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+  get length() { return store.size; },
+  key: (i) => [...store.keys()][i] ?? null,
+};
+
+const Tools = await import('../web/lib/tools.js');
+
+let failed = 0;
+const check = (name, cond, detail) => {
+  if (!cond) failed++;
+  console.log(`${cond ? '  ok  ' : ' FAIL '}${name}${cond || !detail ? '' : `\n        ${detail}`}`);
+};
+const near = (a, b, eps = 1e-6) => Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) <= eps;
+
+/* One minute per pixel, one dollar per pixel, so a screen coordinate and a data coordinate are
+ * the same number and every assertion below reads plainly. */
+const T0 = 1_700_000_000_000;
+const TF = 60_000;
+const geomOf = (bars, allBars) => ({
+  plotW: 800,
+  priceH: 400,
+  tfMs: TF,
+  bars,
+  allBars,
+  priceDecimals: 1,
+  xOfTime: (t) => (t - T0) / TF,
+  timeOfX: (x) => T0 + x * TF,
+  yOf: (p) => 400 - (p - 64_000),
+  priceOfY: (y) => 64_000 + (400 - y),
+});
+
+/* Volume VARIES across the series. With a flat volume a volume-weighted mean is an arithmetic
+   mean, and every weighting bug in the file would pass. */
+const mkBar = (i) => {
+  const price = 64_000 + i * 10;
+  return {
+    timeStart: T0 + i * TF,
+    open: price,
+    high: price + 30,
+    low: price - 12,
+    close: price + 6,
+    volume: 100 + (i % 7) * 250,
+    trades: 20,
+    cells: [{ price, bidVol: 10, askVol: 12, delta: 2, trades: 4 }],
+  };
+};
+const hlc3 = (b) => (b.high + b.low + b.close) / 3;
+const expected = (bars, from) => {
+  let pv = 0;
+  let vol = 0;
+  for (let i = from; i < bars.length; i++) {
+    pv += hlc3(bars[i]) * bars[i].volume;
+    vol += bars[i].volume;
+  }
+  return pv / vol;
+};
+
+let runId = 0;
+const reset = () => {
+  store.clear();
+  Tools.loadFor(`avwap:SYM${++runId}`);
+  Tools.setActive('cursor');
+};
+
+/* A ctx that records the path it is asked to draw, and refuses a coordinate that is not a
+   number - a NaN vertex silently ends the stroke and leaves a line that just stops. */
+const recorder = () => {
+  const path = [];
+  const ops = [];
+  /* Grouped by beginPath, because one drawing strokes several: the casing under the line, the
+     line, and the short dashed run to the axis. Ungrouped, "the last vertex" is the end of the
+     dashes rather than the end of the curve, and the middle of the list is the anchor. */
+  const groups = [];
+  let cur = null;
+  return {
+    path,
+    groups,
+    /** The stroke the eye reads as the line: the last one with more than a segment in it. */
+    curve: () => [...groups].reverse().find((gp) => gp.length > 2) || [],
+    ops,
+    ctx: new Proxy({
+      globalAlpha: 1,
+      fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 1,
+      lineCap: 'round',
+      lineJoin: 'round',
+      font: '',
+      textAlign: 'left',
+      textBaseline: 'alphabetic',
+      measureText: () => ({ width: 20 }),
+      canvas: { clientWidth: 800, clientHeight: 400 },
+    }, {
+      get: (t, k) => (k in t ? t[k] : (...a) => {
+        for (const v of a) {
+          if (typeof v === 'number' && !Number.isFinite(v)) {
+            throw new Error(`non-finite coordinate: ${String(k)}(${a.join(',')})`);
+          }
+        }
+        ops.push(String(k));
+        if (k === 'beginPath') { cur = []; groups.push(cur); }
+        if (k === 'moveTo' || k === 'lineTo') {
+          const pt = { op: k, x: a[0], y: a[1] };
+          path.push(pt);
+          if (cur) cur.push(pt);
+        }
+      }),
+      set: (t, k, v) => { t[k] = v; return true; },
+    }),
+  };
+};
+
+const paint = (g) => {
+  const r = recorder();
+  Tools.render(r.ctx, g, 'under');
+  Tools.render(r.ctx, g, 'over');
+  return r;
+};
+
+/* ---------------------------------------------- 1. the anchor is pinned to a bar */
+
+reset();
+{
+  const all = Array.from({ length: 40 }, (_, i) => mkBar(i));
+  const g = geomOf(all, all);
+  Tools.setActive('avwap');
+  // 20.4 bars in: inside bar 20, at a price no bar ever printed
+  Tools.pointerDown(20.4, 130, g, null);
+  const d = Tools.items()[0];
+  check('one anchored VWAP was placed', !!d && d.type === 'avwap');
+  check('its anchor sits on a bar, not where the pointer was',
+    d.points[0].t === all[20].timeStart, `stored ${d.points[0].t}, bar ${all[20].timeStart}`);
+  check('its anchor price is that bar own value, not the price under the cursor',
+    near(d.points[0].price, hlc3(all[20])), `${d.points[0].price} vs ${hlc3(all[20])}`);
+
+  /* ------------------------------------------ 2. the line starts at the handle */
+  const r = paint(g);
+  const first = r.path[0];
+  check('the curve starts at the anchor bar CENTRE, not its opening edge',
+    !!first && near(first.x, g.xOfTime(all[20].timeStart) + 0.5),
+    `first vertex x=${first && first.x}, want ${g.xOfTime(all[20].timeStart) + 0.5}`);
+  check('and at the anchor own price, so the handle is on the line',
+    !!first && near(first.y, g.yOf(hlc3(all[20])), 0.001), `y=${first && first.y}`);
+
+  /* ------------------------------------------ 3. the arithmetic */
+  const curve = r.curve();
+  const last = curve[curve.length - 1];
+  const want = expected(all, 20);
+  check('the last value is the volume-weighted mean from the anchor',
+    !!last && near(last.y, g.yOf(want), 0.001), `y=${last && last.y}, want ${g.yOf(want)}`);
+
+  /* ------------------------------------------ 4. it does not move when you scroll */
+  const scrolled = paint(geomOf(all.slice(30), all));
+  const sCurve = scrolled.curve();
+  const sLast = sCurve[sCurve.length - 1];
+  check('scrolling the anchor off screen does not move the line',
+    !!sLast && near(sLast.y, g.yOf(want), 0.001), `y=${sLast && sLast.y}, want ${g.yOf(want)}`);
+  check('and off-screen samples are not stroked', sCurve.length < curve.length,
+    `${sCurve.length} vertices visible vs ${curve.length} total`);
+
+  /* ------------------------------------------ 5. the tip is live */
+  const before = last.y;
+  all[all.length - 1] = {
+    ...all[all.length - 1],
+    volume: all[all.length - 1].volume * 40,
+    high: 70_000,
+    low: 69_000,
+    close: 69_500,
+  };
+  const afterCurve = paint(geomOf(all, all)).curve();
+  const after = afterCurve[afterCurve.length - 1].y;
+  check('the forming bar moves the tip within its own bar', !near(after, before, 0.001),
+    `${before} then ${after}`);
+
+  /* ------------------------------------------ 6. the axis tag is settled before the axis */
+  const r2 = recorder();
+  Tools.render(r2.ctx, geomOf(all, all), 'under');
+  const levels = Tools.axisLevels();
+  check('the axis level is published by the first pass, not the paint', levels.length === 1,
+    `${levels.length} levels after the under pass`);
+  check('and it carries a real price', !!levels[0] && Number.isFinite(levels[0].price));
+}
+
+/* ---------------------------------------------- 7. grabbing it */
+
+reset();
+{
+  const all = Array.from({ length: 40 }, (_, i) => mkBar(i));
+  const g = geomOf(all, all);
+  Tools.setActive('avwap');
+  Tools.pointerDown(10.5, 200, g, null);
+  const d = Tools.items()[0];
+  const t0 = d.points[0].t;
+  const r = paint(g);
+  const curve = r.curve();
+  const mid = curve[Math.floor(curve.length / 2)];
+  Tools.setActive('cursor');
+  const onCurve = Tools.hitTest(mid.x, mid.y, g);
+  check('the curve itself is grabbable away from the anchor',
+    !!onCurve && onCurve.id === d.id && onCurve.handle === -1, JSON.stringify(onCurve));
+  const onHandle = Tools.hitTest(curve[0].x, curve[0].y, g);
+  check('and the handle is where the line begins',
+    !!onHandle && onHandle.id === d.id && onHandle.handle === 0, JSON.stringify(onHandle));
+
+  /* ------------------------------------------ 8. dragging re-anchors to a bar */
+  Tools.pointerDown(curve[0].x, curve[0].y, g, null);
+  Tools.pointerMove(curve[0].x + 4.3, curve[0].y - 17, g);
+  Tools.pointerUp();
+  const moved = Tools.items()[0];
+  check('a dragged anchor lands on a bar, never between two',
+    all.some((b) => b.timeStart === moved.points[0].t), `t=${moved.points[0].t}`);
+  const bar = all.find((b) => b.timeStart === moved.points[0].t);
+  check('and takes that bar own value with it', !!bar && near(moved.points[0].price, hlc3(bar)),
+    `${moved.points[0].price} vs ${bar && hlc3(bar)}`);
+  check('the drag actually moved it', moved.points[0].t !== t0);
+}
+
+/* ---------------------------------------------- 9. an anchor with no bars after it */
+
+reset();
+{
+  const all = Array.from({ length: 6 }, (_, i) => mkBar(i));
+  const g = geomOf(all, all);
+  Tools.setActive('avwap');
+  Tools.pointerDown(200, 200, g, null); // far past the last bar
+  let threw = null;
+  try { paint(g); } catch (e) { threw = e; }
+  check('an anchor past the last bar paints without throwing', !threw, String(threw));
+}
+
+console.log(failed ? `\n${failed} anchored-VWAP check(s) failed` : '\nall anchored-VWAP checks pass');
+process.exit(failed ? 1 : 0);

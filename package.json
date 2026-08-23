@@ -79,7 +79,9 @@
     "verify:wallet": "node tools/verify-wallet.mjs",
     "verify:icons": "node tools/verify-icons.mjs",
     "verify:news": "npx tsx tools/verify-news.mjs",
-    "icons": "node tools/gen-icons.mjs && node tools/verify-icons.mjs"
+    "icons": "node tools/gen-icons.mjs && node tools/verify-icons.mjs",
+    "repair:journal": "tsx src/cli/repair-journal.ts",
+    "verify:tape": "tsx src/cli/verify-tape.ts"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

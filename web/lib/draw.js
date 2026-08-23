@@ -1396,6 +1396,18 @@ export const DASH_PATTERNS = {
 /** The patterns in menu order, for anything building a line-style dropdown. */
 export const DASH_NAMES = Object.keys(DASH_PATTERNS);
 
+/* The colours a drawing can be set to, in one place.
+ *
+ * The list existed twice - once in the settings window, once in the floating bar over a selected
+ * drawing - and two copies of one list can only drift. The VWAP blue leads it because an anchored
+ * VWAP is drawn in it by default, and a swatch row with no swatch for a drawing's actual colour
+ * marks the wrong one as current: that window opened with WHITE selected over a line that was
+ * visibly blue. */
+export const SWATCHES = [
+  PALETTE.vwap, '#e6e6e8', PALETTE.inkDim, '#35c46f', '#e85449', '#c99a3c', '#5b8299', '#a97fd0',
+  '#5fc4c0',
+];
+
 /* -------------------------------------------------------------- overlays */
 
 export function drawVwap(ctx, series, bars, geom, cfg) {

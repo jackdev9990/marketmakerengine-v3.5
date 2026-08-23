@@ -106,10 +106,7 @@ function colourPop(p, current, opacity, onColour, onOpacity, onPreview) {
 }
 import { askText } from './ask.js';
 import { lucide } from './icons.js';
-
-const SWATCHES = [
-  '#e6e6e8', '#8e8e95', '#35c46f', '#e85449', '#c99a3c', '#5b8299', '#a97fd0', '#5fc4c0',
-];
+import { SWATCHES } from './draw.js';
 
 let bar = null;
 let pop = null;
@@ -180,9 +177,10 @@ function build(id) {
   };
 
   // stroke colour + opacity
-  const pencil = colourBtn('stroke', 'Line colour', 'pencil', d.color || '#e6e6e8');
+  const drawnIn = d.color || Tools.defaultColorFor(d.type);
+  const pencil = colourBtn('stroke', 'Line colour', 'pencil', drawnIn);
   pencil.addEventListener('click', () => popover(pencil, (p) => colourPop(
-    p, d.color || '#e6e6e8', d.opacity == null ? 100 : d.opacity,
+    p, drawnIn, d.opacity == null ? 100 : d.opacity,
     (c) => setKeep('color', c),
     (o, live) => { if (live) preview({ opacity: o }); else setKeep('opacity', o >= 100 ? null : Math.round(o)); },
     (c) => preview({ color: c }),

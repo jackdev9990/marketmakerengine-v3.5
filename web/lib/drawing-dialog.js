@@ -13,7 +13,8 @@ import { makePick, showMenuAt } from './menu.js';
 import { askText, askConfirm } from './ask.js';
 import { colorField } from './color-field.js';
 import * as Tools from './tools.js';
-import { DASH_NAMES } from './draw.js';
+import { DASH_NAMES, SWATCHES } from './draw.js';
+import { stamp, displayZone } from './timefmt.js';
 import {
   VOLUME_MODES, PLACEMENTS, ROW_LAYOUTS, LINE_STYLES, TEXT_TYPES, CANDLE_TYPES,
   DEFAULTS as FRVP_DEFAULTS, optOf as frvpOpt,
@@ -28,10 +29,6 @@ export function setPriceDecimals(n) {
      say what the pill says. Symbols finer than 0.1 raise it. */
   priceDecimals = Number.isFinite(n) ? Math.max(1, Math.min(8, n)) : 2;
 }
-
-const SWATCHES = [
-  '#e6e6e8', '#8e8e95', '#35c46f', '#e85449', '#c99a3c', '#5b8299', '#a97fd0', '#5fc4c0',
-];
 
 const LINE_FAMILY = new Set(['hline', 'hray', 'trend', 'arrow', 'ray', 'extline']);
 const DASHED_FAMILY = new Set(['hline', 'hray', 'trend', 'arrow', 'ray', 'extline', 'crossline',
@@ -111,7 +108,12 @@ const AVWAP_SOURCE_OPTS = [
   { id: 'hlcc4', label: '(H + L + C + C)/4' },
 ];
 
-const BAND_DEFAULT_COLOR = { 1: '#35c46f', 2: '#c99a3c', 3: '#5fc4c0' };
+/** Sigma, as every VWAP draws it until someone says otherwise. */
+const DEFAULT_BAND_MULT = [1, 2, 3];
+
+/* A band with no colour of its own is drawn in the LINE's colour - see the paint. The window has
+   to say the same thing, or its swatch offers to "change" a green the chart never drew. */
+const bandDefaultColor = (lineColor) => lineColor || Tools.defaultColorFor('avwap');
 
 const VIS_ROWS = [
   { key: 'ticks', label: 'Ticks' },
@@ -227,14 +229,15 @@ function openAvwapDialog(id, onChange) {
     onChange();
   };
   const bandsOf = () => {
-    const cur = Tools.propsOf(id).bands || {};
+    const props = Tools.propsOf(id);
+    const cur = props.bands || {};
     const out = {};
     for (let n = 1; n <= 3; n++) {
       for (const side of ['l', 'u']) {
         const k = side + n;
         out[k] = {
           on: !!(cur[k] && cur[k].on),
-          color: (cur[k] && cur[k].color) || BAND_DEFAULT_COLOR[n],
+          color: (cur[k] && cur[k].color) || bandDefaultColor(props.color),
         };
       }
     }
@@ -253,6 +256,25 @@ function openAvwapDialog(id, onChange) {
       AVWAP_SOURCE_OPTS, cur.source,
       (v) => apply({ source: v === 'hlc3' ? null : v }),
     )));
+    /* WHICH BAR the average starts from. Read-only on purpose: the anchor is dragged, the way
+       every other anchor in this tool is, and a date field parsed back through the display zone
+       would be a second way to set one thing that can disagree with the first. It is printed
+       because a window about this line ought to be able to say which line it is - with three of
+       them on a chart, that is the only question the window cannot otherwise answer. */
+    const at = cur.points && cur.points[0] ? cur.points[0].t : null;
+    page.appendChild(row('Anchor', el('span', 'dd-note',
+      at ? stamp(displayZone(), at, 'tv') : '-')));
+    /* How far out each band sits, in standard deviations. They were nailed to 1, 2 and 3 - the
+       right defaults and the wrong only choice: someone who works a 1.5 band had no way to say
+       so, on the one instrument whose bands are its whole second half. */
+    const mult = cur.bandMult || DEFAULT_BAND_MULT;
+    for (let n = 1; n <= 3; n++) {
+      page.appendChild(row(`Band #${n} multiplier`, numField(mult[n - 1], 0.1, 10, (v) => {
+        const next = (Tools.propsOf(id).bandMult || DEFAULT_BAND_MULT).slice();
+        next[n - 1] = v;
+        apply({ bandMult: next.join() === DEFAULT_BAND_MULT.join() ? null : next });
+      })));
+    }
   };
 
   const paintStyle = () => {
@@ -261,7 +283,7 @@ function openAvwapDialog(id, onChange) {
 
     const swatches = el('span', 'dd-swatches');
     for (const c of SWATCHES) {
-      const b = el('button', 'dd-swatch' + ((cur.color || SWATCHES[0]) === c ? ' on' : ''));
+      const b = el('button', 'dd-swatch' + ((cur.color || Tools.defaultColorFor('avwap')) === c ? ' on' : ''));
       b.type = 'button';
       b.style.background = c;
       b.addEventListener('click', () => {
@@ -352,6 +374,7 @@ function openAvwapDialog(id, onChange) {
       caps: snapshot.caps || null,
       source: snapshot.source === 'hlc3' ? null : snapshot.source,
       bands: snapshot.bands,
+      bandMult: snapshot.bandMult,
       bandFill: snapshot.bandFill || null,
       priceLabel: snapshot.priceLabel ? null : false,
       vis: snapshot.vis,
@@ -363,7 +386,7 @@ function openAvwapDialog(id, onChange) {
   ok.addEventListener('click', () => closeWindow(winId));
   foot.append(cancel, ok);
 
-  openWindow({ id: winId, title: 'Anchored VWAP', body, foot, w: 400, h: 460 });
+  openWindow({ id: winId, title: 'Anchored VWAP', body, foot, w: 400, h: 505 });
 }
 
 /* THE FIXED-RANGE PROFILE'S OWN WINDOW - the reference's, tab for tab and row for row.
@@ -633,7 +656,7 @@ export function openDrawingDialog(id, onChange = () => {}) {
 
     const swatches = el('span', 'dd-swatches');
     for (const c of SWATCHES) {
-      const b = el('button', 'dd-swatch' + ((cur.color || SWATCHES[0]) === c ? ' on' : ''));
+      const b = el('button', 'dd-swatch' + ((cur.color || Tools.defaultColorFor(props.type)) === c ? ' on' : ''));
       b.type = 'button';
       b.style.background = c;
       b.addEventListener('click', () => {

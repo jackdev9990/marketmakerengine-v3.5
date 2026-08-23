@@ -276,6 +276,15 @@ export const hoveredId = () => state.hover;
 export const canUndo = () => state.undo.length > 0;
 export const canRedo = () => state.redo.length > 0;
 
+/* THE COLOUR A DRAWING IS ACTUALLY DRAWN IN when it carries none of its own.
+ *
+ * The paint has always had these fallbacks. The two surfaces that offer to CHANGE a colour did
+ * not: both assumed the first swatch, so the floating bar showed a white chip under a visibly
+ * blue VWAP and its settings window opened with white marked as current. A control that
+ * misreports the value in force is worse than no control - you cannot tell whether clicking
+ * changed anything. */
+export const defaultColorFor = (type) => (type === 'avwap' ? PALETTE.vwap : PALETTE.inkDim);
+
 export function setActive(id) {
   state.active = id;
   state.draft = null;
@@ -945,6 +954,7 @@ export function propsOf(id) {
     opacity: d.opacity == null ? null : d.opacity,
     labelColor: d.labelColor || null,
     bands: d.bands ? JSON.parse(JSON.stringify(d.bands)) : null,
+    bandMult: d.bandMult ? d.bandMult.slice() : null,
     bandFill: !!d.bandFill,
     vis: d.vis ? JSON.parse(JSON.stringify(d.vis)) : null,
     points: d.points.map((pt) => ({ ...pt })),
@@ -1147,38 +1157,64 @@ const AVWAP_SOURCES = {
 
 /* Paint and hit-test both need the series every frame; computing it twice over the whole loaded
    window doubles the one genuinely heavy drawing. Keyed by everything that changes the answer. */
+/* Memoized over the CLOSED bars only, with the forming bar folded in fresh on every read.
+ *
+ * The memo used to be keyed on the bar count and the last bar's timestamp - neither of which
+ * changes while a bar is forming. So from the moment a bar opened, the anchored VWAP was served
+ * a cached series that had already absorbed that bar at whatever volume it happened to hold when
+ * the frame was cached, and the line's tip stopped moving until the bar closed: on a 15-minute
+ * chart, a quarter of an hour of a live average that was not live. Nothing threw, and a frozen
+ * line looks exactly like a line.
+ *
+ * Keying on the live bar's volume instead would have been correct and would also have rebuilt the
+ * whole series - up to a quarter of a million points - four times a second. So the cache holds the
+ * closed prefix plus its running totals, and the tip is one arithmetic step on top of it. */
 const avwapMemo = new Map();
 
 function avwapSeries(startT, g, source) {
   const src = g.allBars || g.bars;
   if (!src || !src.length) return [];
   const srcFn = AVWAP_SOURCES[source] || AVWAP_SOURCES.hlc3;
-  const key = `${startT}|${source || 'hlc3'}|${src.length}|${src[src.length - 1].timeStart}`;
-  const hit = avwapMemo.get(key);
-  if (hit) return hit;
-  const out = [];
-  let pv = 0;
-  let vol = 0;
-  let p2v = 0;
-  /* Walk from the anchor, not from the start of the archive. The loaded window is up to a
-     quarter of a million bars and the anchor is usually near its right-hand end, so scanning
-     from bar zero to skip everything before it was the whole cost of this function. */
-  let i = barIndexAt(src, startT);
-  if (src[i].timeStart < startT) i++;
-  for (; i < src.length; i++) {
-    const b = src[i];
-    const typical = srcFn(b);
-    pv += typical * b.volume;
-    p2v += typical * typical * b.volume;
-    vol += b.volume;
-    // a bar with no volume must not blank the line; carry the running average instead
+  const cut = src.length - 1; // everything before the bar still being written
+  const key = `${startT}|${source || 'hlc3'}|${cut}|${cut ? src[cut - 1].timeStart : 0}`;
+  let head = avwapMemo.get(key);
+  if (!head) {
+    head = { out: [], pv: 0, p2v: 0, vol: 0, live: false };
+    /* Walk from the anchor, not from the start of the archive. The loaded window is up to a
+       quarter of a million bars and the anchor is usually near its right-hand end, so scanning
+       from bar zero to skip everything before it was the whole cost of this function. */
+    let i = barIndexAt(src, startT);
+    if (src[i].timeStart < startT) i++;
+    for (; i < cut; i++) {
+      const b = src[i];
+      const typical = srcFn(b);
+      head.pv += typical * b.volume;
+      head.p2v += typical * typical * b.volume;
+      head.vol += b.volume;
+      // a bar with no volume must not blank the line; carry the running average instead
+      const mean = head.vol > 0 ? head.pv / head.vol : typical;
+      const sd = head.vol > 0
+        ? Math.sqrt(Math.max(0, head.p2v / head.vol - mean * mean)) : 0;
+      head.out.push({ t: b.timeStart, price: mean, sd });
+    }
+    if (avwapMemo.size > 8) avwapMemo.clear();
+    avwapMemo.set(key, head);
+  }
+
+  const last = src[cut];
+  if (last && last.timeStart >= startT) {
+    const typical = srcFn(last);
+    const pv = head.pv + typical * last.volume;
+    const p2v = head.p2v + typical * typical * last.volume;
+    const vol = head.vol + last.volume;
     const mean = vol > 0 ? pv / vol : typical;
     const sd = vol > 0 ? Math.sqrt(Math.max(0, p2v / vol - mean * mean)) : 0;
-    out.push({ t: b.timeStart, price: mean, sd });
+    const tip = { t: last.timeStart, price: mean, sd };
+    // rewritten in place rather than appended, or every frame would grow the series by one
+    if (head.live) head.out[head.out.length - 1] = tip;
+    else { head.out.push(tip); head.live = true; }
   }
-  if (avwapMemo.size > 24) avwapMemo.clear();
-  avwapMemo.set(key, out);
-  return out;
+  return head.out;
 }
 
 /** Index of the last sample at or before `t` - barIndexAt, for a series of {t, price}. */
@@ -1213,7 +1249,7 @@ function sIndexAt(series, t) {
  */
 function avwapScreen(d, g) {
   const series = avwapSeries(d.points[0].t, g, d.source);
-  if (series.length < 2) return null;
+  if (!series.length) return null;
   const half = (g.tfMs || 0) / 2;
   const xAt = (s) => g.xOfTime(s.t + half);
   let i0 = 0;
@@ -1254,7 +1290,7 @@ function publishAvwapLevels(g) {
     if (!drawingVisible(d, g)) continue;
     const scr = avwapScreen(d, g);
     if (!scr) continue;
-    avwapTags.push({ price: scr.series[scr.i1].price, color: d.color || PALETTE.vwap });
+    avwapTags.push({ price: scr.series[scr.i1].price, color: d.color || defaultColorFor('avwap') });
   }
 }
 
@@ -1430,7 +1466,7 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
   if (d.type === 'avwap') applyAvwapAnchor(d, g, pts);
   const W = g.plotW;
   const H = g.priceH;
-  const col = d.color || (selected ? PALETTE.ink : PALETTE.inkDim);
+  const col = d.color || (selected ? PALETTE.ink : defaultColorFor(d.type));
   ctx.strokeStyle = col;
   ctx.fillStyle = col;
   /* Hover thickens the stroke a hair and shows the handles faintly: the drawing answers the
@@ -1711,7 +1747,7 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
       if (!scr) break;
       const { series, i0, i1, xAt } = scr;
       const n = i1 - i0 + 1;
-      const lineCol = d.color || PALETTE.vwap;
+      const lineCol = d.color || defaultColorFor('avwap');
       const lw = (d.width || 2) + (selected ? 0.5 : hovered ? 0.4 : 0);
       const dim = d.locked ? 0.65 : 1;
 
@@ -1735,17 +1771,18 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
       };
 
       /* Background first, under everything: the area between band #1's two edges. */
+      const m1 = (d.bandMult || [1, 2, 3])[0];
       if (d.bandFill && d.bands && n > 1) {
         ctx.beginPath();
         for (let i = 0; i < n; i++) {
           const s = series[i0 + i];
-          const y = g.yOf(s.price + s.sd);
+          const y = g.yOf(s.price + m1 * s.sd);
           if (i) ctx.lineTo(xs[i], y);
           else ctx.moveTo(xs[i], y);
         }
         for (let i = n - 1; i >= 0; i--) {
           const s = series[i0 + i];
-          ctx.lineTo(xs[i], g.yOf(s.price - s.sd));
+          ctx.lineTo(xs[i], g.yOf(s.price - m1 * s.sd));
         }
         ctx.closePath();
         ctx.fillStyle = (d.bands.u1 && d.bands.u1.color) || lineCol;
@@ -1758,6 +1795,7 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
          one fainter than the band inside it. They wear the LINE's colour rather than a green, a
          gold and a teal invented for them - one instrument should read as one instrument, and
          which band is which is answered by how far it sits from the line, not by hue. */
+      const mult = d.bandMult || [1, 2, 3];
       if (d.bands && n > 1) {
         ctx.lineWidth = 1;
         for (let k = 3; k >= 1; k--) {
@@ -1766,7 +1804,7 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
             if (!b || !b.on) continue;
             ctx.strokeStyle = b.color || lineCol;
             ctx.globalAlpha = (k === 1 ? 0.85 : k === 2 ? 0.6 : 0.45) * dim;
-            trace(side === 'u' ? k : -k);
+            trace(side === 'u' ? mult[k - 1] : -mult[k - 1]);
             ctx.stroke();
           }
         }
@@ -2598,7 +2636,7 @@ export function axisLevels() {
   for (const d of state.items) {
     if (d.hidden) continue;
     const tags = axisLevelsOf(d);
-    if (tags) out.push(...tags);
+    if (tags) for (const t of tags) out.push(t);
   }
   return out;
 }
