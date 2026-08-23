@@ -19,6 +19,17 @@ import { withAlpha } from './tpo-render.js';
 
 const DASH = [4, 4];
 
+/** How a level's price is spelled, in one place, because the axis compares against it. */
+const priceText = (price) => full(price, price >= 1000 ? 0 : 2);
+
+/* ONE CORNER RADIUS, SHARED WITH THE AXIS.
+ *
+ * A level's name tag was drawn with rounded corners and the tag on the price axis carrying that
+ * same level was drawn square, an inch apart, in the same colour - so the pair read as two
+ * unrelated objects and the softer one read as the mistake. They are one object seen at two ends
+ * of the same line, and app.js draws the axis half from this constant for exactly that reason. */
+export const TAG_RADIUS = 3;
+
 /* Below this, the period is missing enough of itself that its high, low and value area are not
  * the period's - they are the high, low and value area of whatever survived. Half a percent of a
  * day is seven minutes: quiet enough to be a genuinely empty stretch on a thin instrument, and
@@ -59,8 +70,37 @@ export function roundTo(price, step) {
 /* Text padding inside a tag. There is deliberately NO gap between a tag and the line it belongs
    to: the box meets the line, and the line meets the price axis. A few pixels of air at each join
    turned one level into three floating pieces. */
-const PAD_X = 3;
-const PAD_Y = 2;
+const PAD_X = 5;
+const PAD_Y = 3;
+
+/* WHOLE DEVICE PIXELS, WHICH IS WHY THIS LOOKS SHARP.
+ *
+ * Canvas is scaled by the device pixel ratio, and on Windows at 125% or 150% display scaling that
+ * ratio is 1.25 or 1.5 - so a box rounded to a whole CSS pixel lands a quarter of a pixel into the
+ * next device pixel, and the renderer resolves that by smearing the edge across two. Every hairline
+ * softened and every glyph fringed, with nothing in the code looking wrong: it WAS rounding, just
+ * to the wrong grid. The watermark already worked this way and the markers did not, which is why
+ * the price tag read as blurry beside an axis tag that did not.
+ *
+ * snap() puts a coordinate on a whole device pixel. hair is one device pixel expressed in the CSS
+ * units the context is scaled to - the width that strokes a true hairline, and, halved, the offset
+ * that centres that stroke inside a pixel rather than across the seam between two.
+ */
+export function pixelGrid(dprIn) {
+  const dpr = Number(dprIn) > 0 ? Number(dprIn)
+    : Math.min(2, (typeof devicePixelRatio === "number" && devicePixelRatio) || 1);
+  return { dpr, snap: (v) => Math.round(v * dpr) / dpr, hair: 1 / dpr };
+}
+
+/* A tag is an EVEN number of device pixels tall.
+ *
+ * Odd put the centre line - where the text sits, where a leader meets the box - on a half pixel,
+ * which is a blurred glyph and a soft join that nobody chose. Even heights make every centred
+ * thing inside the tag land on the same grid the tag was drawn on. */
+export function tagHeight(fontSize, grid) {
+  const px = Math.max(2, Math.round((fontSize + PAD_Y * 2) * grid.dpr));
+  return (px % 2 ? px + 1 : px) / grid.dpr;
+}
 
 /**
  * WHERE A LABEL SITS, worked out once and drawn from.
@@ -82,8 +122,9 @@ const PAD_Y = 2;
  * @returns {{bx,by,bw,bh,tx,ty,side}} box, text origin, and which end it took
  */
 export function labelBox(x0, x1, y, w, cfg) {
-  const bw = Math.round(w) + PAD_X * 2;
-  const bh = cfg.fontSize + PAD_Y * 2;
+  const grid = cfg.grid || pixelGrid();
+  const bw = grid.snap(w + PAD_X * 2);
+  const bh = tagHeight(cfg.fontSize, grid);
   const left = cfg.labelSide === 'Left end';
   /* Tagged to the END OF THE LINE, not to the edge of the pane. With "extend left" off the line
      starts halfway across, and a label pinned to x=0 would float in empty space with nothing
@@ -94,15 +135,33 @@ export function labelBox(x0, x1, y, w, cfg) {
   const by = cfg.labelAlign === 'On the line' ? y - bh / 2
     : cfg.labelAlign === 'Below the line' ? y
       : y - bh;
+  const sx = grid.snap(bx);
+  const sy = grid.snap(by);
   return {
-    bx: Math.round(bx),
-    by: Math.round(by),
+    bx: sx,
+    by: sy,
     bw,
     bh,
-    tx: Math.round(bx) + PAD_X,
-    ty: Math.round(by) + bh / 2,   // drawn with textBaseline 'middle'
+    tx: sx + PAD_X,
+    ty: sy + bh / 2,   // the box's centre line; the drawn baseline is set off it - see capBaseline
     side: left ? 'left' : 'right',
   };
+}
+
+/**
+ * THE BASELINE, from the face's own cap height rather than from textBaseline 'middle'.
+ *
+ * 'middle' centres the EM BOX, which includes the descender space under a row of digits that has
+ * no descenders - so a price tag drew its number a pixel low in its own box, and the fraction left
+ * over landed the glyphs off the pixel grid. Measuring the run and centring its cap height puts
+ * the digits where the eye expects them and on a whole device pixel, which is the difference
+ * between a crisp number and a soft one. The watermark has done this since it was written.
+ *
+ * @param {number} cap  actualBoundingBoxAscent for this run, when the browser gave one
+ */
+export function capBaseline(box, cap, fontSize, grid) {
+  const rise = Number(cap) > 0 ? Number(cap) : fontSize * 0.72;
+  return grid.snap(box.by + (box.bh + rise) / 2);
 }
 
 /**
@@ -133,6 +192,9 @@ export function resolvePos(value, side, align) {
 export function drawMarkers(ctx, levels, geom, cfg) {
   if (!levels || !levels.length) return;
   const font = cfg.font || PALETTE.mono;
+  /* Everything below measures in CSS units and lands on device pixels - see pixelGrid. */
+  const grid = pixelGrid(geom.dpr);
+  const radius = cfg.rounded ? grid.snap(TAG_RADIUS) : 0;
   /* One lane of taken heights per END of the line: see the collision note below. */
   const taken = { left: [], right: [] };
 
@@ -159,7 +221,9 @@ export function drawMarkers(ctx, levels, geom, cfg) {
    */
   ctx.font = `${cfg.fontSize}px ${font}`;
   ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';   // every box is positioned by its centre - see labelBox
+  /* Alphabetic, and the baseline is computed per run - see capBaseline. 'middle' is the reason a
+     row of digits sat low in its own box. */
+  ctx.textBaseline = 'alphabetic';
 
   for (const s of shown) {
     s.tags = [];
@@ -173,13 +237,17 @@ export function drawMarkers(ctx, levels, geom, cfg) {
     }
     if (s.P.prices) {
       s.tags.push({
-        text: full(s.price, s.price >= 1000 ? 0 : 2),
+        text: priceText(s.price),
         pos: resolvePos(s.P.pricePos[s.level], cfg.priceSide, cfg.priceAlign),
         bordered: s.P.pricesBordered,
         colour: s.P.lineColors[s.level] || s.P.color,
       });
     }
-    for (const t of s.tags) t.w = ctx.measureText(t.text).width;
+    for (const t of s.tags) {
+      const m = ctx.measureText(t.text);
+      t.w = m.width;
+      t.cap = m.actualBoundingBoxAscent;
+    }
   }
 
   /* ONLY A TAG THAT SITS ON THE LINE INTERRUPTS IT.
@@ -221,13 +289,17 @@ export function drawMarkers(ctx, levels, geom, cfg) {
   for (const s of shown) {
     if (!s.P.lines) continue;
     ctx.strokeStyle = s.P.lineColors[s.level] || s.P.color;
-    ctx.lineWidth = 1;
+    /* One device pixel wide, centred inside that pixel. A "1px" line at 125% display scaling is
+       1.25 device pixels and cannot be anything but grey mush; this is the same line the price
+       grid behind it is drawn with. */
+    ctx.lineWidth = grid.hair;
     if (s.P.dashed) ctx.setLineDash(DASH);
     ctx.beginPath();
-    const a = s.x0 + s.lead;
-    const b = s.x1 - s.trail;
-    ctx.moveTo(Math.min(a, b), Math.round(s.y) + 0.5);
-    ctx.lineTo(Math.max(a, b), Math.round(s.y) + 0.5);
+    const a = grid.snap(s.x0 + s.lead);
+    const b = grid.snap(s.x1 - s.trail);
+    const ly = grid.snap(s.y) + grid.hair / 2;
+    ctx.moveTo(Math.min(a, b), ly);
+    ctx.lineTo(Math.max(a, b), ly);
     ctx.stroke();
     if (s.P.dashed) ctx.setLineDash([]);
   }
@@ -241,11 +313,14 @@ export function drawMarkers(ctx, levels, geom, cfg) {
          chart do not overlap, and pushing one of them down for the other's sake was an invented
          problem - it was one list of taken heights for the whole pane. */
       const lane = taken[t.pos.side] || (taken[t.pos.side] = []);
+      /* One tag height plus a hairline of air, measured the way the tag itself is measured, so a
+         nudged tag clears its neighbour by exactly one row rather than by a guess that drifts
+         whenever the padding changes. */
+      const step = tagHeight(cfg.fontSize, grid) + grid.hair;
       let y = s.y;
-      while (lane.some((v) => Math.abs(v - y) < cfg.fontSize + PAD_Y * 2 + 1)) {
-        y += cfg.fontSize + PAD_Y * 2 + 1;
-      }
-      lane.push(y);
+      while (lane.some((v) => Math.abs(v - y) < step)) y += step;
+      lane.push(grid.snap(y));
+      y = grid.snap(y);
 
       /* Step past the top-left block rather than under it - the legend is painted after this. */
       let x0 = s.x0;
@@ -254,6 +329,7 @@ export function drawMarkers(ctx, levels, geom, cfg) {
         x0 = geom.legendW;
       }
       const box = labelBox(x0, s.x1, y, t.w, {
+        grid,
         fontSize: cfg.fontSize,
         labelSide: t.pos.side === 'left' ? 'Left end' : 'Right end',
         labelAlign: t.pos.align === 'on' ? 'On the line'
@@ -266,27 +342,33 @@ export function drawMarkers(ctx, levels, geom, cfg) {
          actually is costs nothing and keeps the two facts attached. It runs from the box's OUTER
          edge, which is the side facing away from the chart, so it never crosses the text. */
       if (Math.abs(y - s.y) > 1.5) {
-        const lx = t.pos.side === 'left' ? box.bx + box.bw + 1 : box.bx - 1;
+        const lx = grid.snap(t.pos.side === 'left' ? box.bx + box.bw : box.bx - grid.hair)
+          + grid.hair / 2;
         ctx.strokeStyle = t.colour;
         ctx.globalAlpha = 0.55;
-        ctx.lineWidth = 1;
+        ctx.lineWidth = grid.hair;
         ctx.beginPath();
-        ctx.moveTo(Math.round(lx) + 0.5, Math.round(s.y) + 0.5);
-        ctx.lineTo(Math.round(lx) + 0.5, Math.round(box.by + box.bh / 2) + 0.5);
+        ctx.moveTo(lx, grid.snap(s.y) + grid.hair / 2);
+        ctx.lineTo(lx, grid.snap(box.by + box.bh / 2) + grid.hair / 2);
         ctx.stroke();
         ctx.globalAlpha = 1;
       }
 
       if (t.bordered) {
         /* A hairline box the height of its own text, on the pixel grid, filled opaque. The
-           reference's markers are chart furniture: 1px border in the line's colour, a few pixels
-           of padding, and a fill solid enough that a candle behind the tag never shows through
-           it. The previous version was a rounded, translucent, thickly padded badge - which is
-           what made a row of them read as decoration rather than as levels. */
+           reference's markers are chart furniture: one pixel of border in the line's colour, a
+           few pixels of padding, and a fill solid enough that a candle behind the tag never shows
+           through it. The previous version was a rounded, translucent, thickly padded badge -
+           which is what made a row of them read as decoration rather than as levels.
+
+           The border is INSET by half a device pixel rather than by half a CSS pixel, so the
+           stroke fills one whole pixel instead of half-covering two, and the box is exactly as
+           wide as it measured itself to be. */
+        const off = grid.hair / 2;
         ctx.fillStyle = PALETTE.bg;
         ctx.strokeStyle = t.colour;
-        ctx.lineWidth = 1;
-        roundRect(ctx, box.bx + 0.5, box.by + 0.5, box.bw, box.bh, cfg.rounded ? 3 : 0);
+        ctx.lineWidth = grid.hair;
+        roundRect(ctx, box.bx + off, box.by + off, box.bw - grid.hair, box.bh - grid.hair, radius);
         ctx.fill();
         ctx.stroke();
       } else {
@@ -294,14 +376,25 @@ export function drawMarkers(ctx, levels, geom, cfg) {
            A translucent knockout of the chart's own background, not a box - the glyphs read as
            printed on the chart rather than pinned to it. */
         ctx.fillStyle = withAlpha(PALETTE.bg, 0.72);
-        ctx.fillRect(box.bx + 1, box.by, box.bw - 2, box.bh);
+        ctx.fillRect(grid.snap(box.bx + 1), box.by, grid.snap(box.bw - 2), box.bh);
       }
       /* White text in a bordered box, coloured text in a bare one. The reference only colours the
          glyphs when there is no border to carry the colour. */
       ctx.fillStyle = t.bordered ? PALETTE.ink : t.colour;
-      ctx.fillText(t.text, box.tx, box.ty);
+      ctx.fillText(t.text, box.tx, capBaseline(box, t.cap, cfg.fontSize, grid));
+      t.drawn = box;
     }
-    tagged.push({ price: s.price, y: s.y, colour: s.P.labelColors[s.level] || s.P.color });
+    /* WHAT THE AXIS STILL HAS TO SAY.
+     *
+     * A level whose price is already printed at the right-hand end of its own line does not need
+     * the same number repeated two pixels further right on the axis: that was two boxes, two
+     * shapes and one fact, which is the doubling that made a chart with prices switched on look
+     * cluttered rather than informative. The axis keeps every level that is NOT already spelled
+     * out against it. */
+    const spelled = s.tags.some((t) => t.drawn && t.pos.side === 'right' && t.text === priceText(s.price));
+    if (!spelled) {
+      tagged.push({ price: s.price, y: s.y, colour: s.P.labelColors[s.level] || s.P.color });
+    }
   }
 
   /* The prices belong on the AXIS, in the level's own colour - which is what the reference does,
@@ -329,43 +422,48 @@ export function drawLastPrice(ctx, price, geom, cfg) {
   if (!cfg.lastPrice || !Number.isFinite(price)) return;
   const y = geom.yOf(price);
   if (y < geom.clipTop || y > geom.clipBottom) return;
+  const grid = pixelGrid(geom.dpr);
 
   if (cfg.lastPriceLine) {
     ctx.strokeStyle = cfg.lastPriceColor;
-    ctx.lineWidth = 1;
+    ctx.lineWidth = grid.hair;
     if (cfg.lastPriceDashed) ctx.setLineDash([3, 3]);
     ctx.beginPath();
-    ctx.moveTo(cfg.lastPriceExtendLeft ? 0 : geom.barsW * 0.6, Math.round(y) + 0.5);
-    ctx.lineTo(geom.barsW, Math.round(y) + 0.5);
+    const ly = grid.snap(y) + grid.hair / 2;
+    ctx.moveTo(grid.snap(cfg.lastPriceExtendLeft ? 0 : geom.barsW * 0.6), ly);
+    ctx.lineTo(grid.snap(geom.barsW), ly);
     ctx.stroke();
     if (cfg.lastPriceDashed) ctx.setLineDash([]);
   }
 
   if (cfg.lastPriceChartLabel) {
-    const label = full(price, price >= 1000 ? 0 : 2);
+    const label = priceText(price);
     ctx.font = `${cfg.fontSize}px ${cfg.font || PALETTE.mono}`;
     ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
+    ctx.textBaseline = 'alphabetic';
     /* The same box every other tag uses, rather than a fourth set of hand-tuned offsets - this
        one had its own padding and its own baseline nudge and sat two pixels off the level tags
        it shares an edge with. It follows the price-tag position, because that is what it is. */
+    const m = ctx.measureText(label);
     const box = labelBox(
       cfg.lastPriceExtendLeft ? 0 : geom.barsW * 0.6,
       geom.barsW,
       y,
-      ctx.measureText(label).width,
-      { fontSize: cfg.fontSize, labelSide: cfg.priceSide, labelAlign: cfg.priceAlign },
+      m.width,
+      { grid, fontSize: cfg.fontSize, labelSide: cfg.priceSide, labelAlign: cfg.priceAlign },
     );
     if (cfg.lastPriceChartLabelBordered) {
+      const off = grid.hair / 2;
       ctx.fillStyle = withAlpha(PALETTE.bg, 0.85);
       ctx.strokeStyle = cfg.lastPriceColor;
-      ctx.lineWidth = 1;
-      roundRect(ctx, box.bx + 0.5, box.by + 0.5, box.bw, box.bh, cfg.rounded ? 3 : 0);
+      ctx.lineWidth = grid.hair;
+      roundRect(ctx, box.bx + off, box.by + off, box.bw - grid.hair, box.bh - grid.hair,
+        cfg.rounded ? grid.snap(TAG_RADIUS) : 0);
       ctx.fill();
       ctx.stroke();
     }
     ctx.fillStyle = cfg.lastPriceColor;
-    ctx.fillText(label, box.tx, box.ty);
+    ctx.fillText(label, box.tx, capBaseline(box, m.actualBoundingBoxAscent, cfg.fontSize, grid));
   }
 }
 
