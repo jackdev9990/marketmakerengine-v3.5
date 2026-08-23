@@ -1115,8 +1115,43 @@
   .mobilebar button { height: 34px; }
   .stage { padding-bottom: calc(42px + env(safe-area-inset-bottom)); }
   #replayBar { bottom: calc(42px + env(safe-area-inset-bottom)); }
-  /* A sheet may take the whole screen here - 84% of 390 is 327 points, which is four rows. */
-  .msheet { max-height: 94%; }
-  .ctxmenu.sheet { max-height: 88%; }
-  .win.sheet { height: 94% !important; }
+  /* A SHEET COMES IN FROM THE SIDE HERE, NOT FROM THE BOTTOM.
+   *
+   * A bottom sheet works because it is a shape rising out of the edge nearest the thumb into a
+   * screen that is mostly taller than it. Lying down, that screen is 390 points tall: a sheet
+   * with any content in it takes nearly all of them, which leaves no chart to see it against and
+   * about twenty points of backdrop to tap to get rid of it. That is a modal dialog with a
+   * hairline of escape at the top, and it is exactly the shape people mean by "I open something
+   * and then I am stuck in it".
+   *
+   * From the right instead: the sheet is as tall as the screen, the chart keeps its left half,
+   * and the half of the screen that is not the sheet is somewhere to tap. It is also the side a
+   * right thumb is already on when a phone is held sideways. */
+  .msheet, .ctxmenu.sheet {
+    left: auto !important;
+    right: 0 !important;
+    top: 0 !important;
+    bottom: 0 !important;
+    width: min(420px, 55%) !important;
+    max-width: 55%;
+    max-height: none;
+    border-radius: 18px 0 0 18px;
+    border-top: 0;
+    border-left: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);
+    box-shadow: -12px 0 40px rgba(0, 0, 0, .38);
+    animation: msheet-in .28s cubic-bezier(.32, .72, 0, 1);
+  }
+  @keyframes msheet-in { from { transform: translateX(100%); } to { transform: translateX(0); } }
+  /* The grab bar says "this goes DOWN", and this one does not. */
+  .msheet-grip { display: none; }
+  .win.sheet {
+    left: auto !important;
+    right: 0 !important;
+    top: 0 !important;
+    bottom: 0 !important;
+    width: min(460px, 62%) !important;
+    height: 100% !important;
+    border-radius: 18px 0 0 18px !important;
+  }
+  .win.sheet .win-head::before { display: none; }
 }

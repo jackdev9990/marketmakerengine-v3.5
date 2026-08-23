@@ -28,6 +28,10 @@ console.log(await page.evaluate(() => {
   const r = (s) => { const n = document.querySelector(s); if (!n) return null; const b = n.getBoundingClientRect(); return `${Math.round(b.width)}x${Math.round(b.height)} @${Math.round(b.y)}`; };
   return { mtabs: r('#mtabs'), bar: r('header.bar'), stage: r('.stage'), mobilebar: r('.mobilebar'), scrollW: document.documentElement.scrollWidth };
 }));
+await page.locator('.mobilebar [data-act="more"]').click();
+await page.waitForTimeout(700);
+await page.screenshot({ path: '_mob/landscape-sheet.png' });
+await page.mouse.click(200, 200); await page.waitForTimeout(500);
 await page.screenshot({ path: '_mob/landscape.png' });
 console.log('ERRORS:', errs.slice(0, 4).join(' | ') || 'none');
 await b.close();

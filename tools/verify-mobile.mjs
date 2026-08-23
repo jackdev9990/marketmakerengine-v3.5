@@ -1,0 +1,163 @@
+/* THE PHONE BUILD'S CONTRACT, as assertions.
+ *
+ *   npm run serve
+ *   npm run verify:mobile
+ *
+ * audit:mobile is the SURVEY - it walks every surface, screenshots each one and prints what it
+ * measured, which is what you read while fixing something. This is the GATE: a short list of
+ * things that were each individually broken at some point, each of which is invisible to every
+ * other check in this repo, and every one of which turns the phone build back into a desktop
+ * application seen through a keyhole.
+ *
+ * It is deliberately not "no tap target under 40 anywhere". That number belongs in the survey,
+ * where the exceptions can be read and argued with. What is here is structural: does the phone
+ * get the phone, can it reach the four controls a chart is driven by, and does it still do both
+ * when the phone is turned on its side.
+ */
+import { chromium } from 'playwright-core';
+import { readdirSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+
+const URL = process.argv[2] || 'http://localhost:8080/chart.html';
+
+function findChromium() {
+  if (process.env.CHROME_PATH) return process.env.CHROME_PATH;
+  const root = join(process.env.LOCALAPPDATA ?? '', 'ms-playwright');
+  for (const d of readdirSync(root).filter((x) => /^chromium-\d+$/.test(x))
+    .sort((a, b) => Number(b.split('-')[1]) - Number(a.split('-')[1]))) {
+    for (const sub of readdirSync(join(root, d))) {
+      if (!sub.startsWith('chrome-')) continue;
+      const exe = join(root, d, sub, 'chrome.exe');
+      if (existsSync(exe)) return exe;
+    }
+  }
+  throw new Error('no playwright chromium found; set CHROME_PATH');
+}
+
+let failed = 0;
+const ok = (name) => console.log(`  ok  ${name}`);
+const bad = (name, detail) => { failed++; console.log(`  FAIL ${name}${detail ? ` - ${detail}` : ''}`); };
+const is = (cond, name, detail) => (cond ? ok(name) : bad(name, detail));
+
+/* Runs in the page. One function so it can be handed to evaluate() whole. */
+function survey() {
+  const box = (sel) => {
+    const n = document.querySelector(sel);
+    if (!n) return null;
+    const r = n.getBoundingClientRect();
+    const st = getComputedStyle(n);
+    if (st.display === 'none' || st.visibility === 'hidden') return null;
+    return { w: Math.round(r.width), h: Math.round(r.height), y: Math.round(r.y), x: Math.round(r.x) };
+  };
+  return {
+    mobile: document.documentElement.hasAttribute('data-mobile'),
+    overflow: document.documentElement.scrollWidth - window.innerWidth,
+    barOverflow: (document.querySelector('header.bar')?.scrollWidth || 0) - window.innerWidth,
+    vw: window.innerWidth,
+    vh: window.innerHeight,
+    tabs: box('#mtabs'),
+    activeTab: box('.mtab.on'),
+    add: box('.mtabs-add'),
+    sym: box('#symBtn'),
+    period: box('#tfBtn'),
+    tickDown: box('#tickDown'),
+    tickVal: box('#tickVal'),
+    tickUp: box('#tickUp'),
+    theme: box('#themeBtn'),
+    more: box('#moreBtn'),
+    barMore: box('.mobilebar [data-act="more"]'),
+    barStyle: box('.mobilebar [data-act="style"]'),
+    /* The desktop strip must NOT be drawn: two tab strips at once is two answers to "which of
+       these am I looking at". */
+    deskTabs: box('.tabstrip'),
+    /* The tick value is a door on a phone, not a field - a keypad here resizes the whole chart. */
+    tickReadonly: !!document.querySelector('#tickVal')?.readOnly,
+    stage: box('.stage'),
+    thumb: box('.mobilebar'),
+  };
+}
+
+const browser = await chromium.launch({ executablePath: findChromium() });
+
+/** One phone, one orientation, one set of assertions. */
+async function run(label, viewport, screen) {
+  console.log(`\n${label} ${viewport.width}x${viewport.height}`);
+  const ctx = await browser.newContext({
+    viewport, screen, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
+  });
+  const page = await ctx.newPage();
+  const errs = [];
+  page.on('pageerror', (e) => errs.push(String(e)));
+  page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
+  await page.goto(URL, { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(6000);
+  const s = await page.evaluate(survey);
+
+  is(s.mobile, 'the boot script calls this a phone');
+  is(errs.length === 0, 'nothing throws on the way in', errs.slice(0, 2).join(' | '));
+
+  /* THE PAGE DOES NOT SCROLL SIDEWAYS. On a phone that is not a smudge at the edge - it is a
+     control nobody can reach, and the reason the toolbar budget is written down in mobile.css. */
+  is(s.overflow <= 1, 'the page does not scroll sideways', `${s.overflow}px over`);
+  is(s.barOverflow <= 1, 'the toolbar fits without scrolling', `${s.barOverflow}px over`);
+
+  /* THE FOUR CONTROLS A CHART IS DRIVEN BY, each a real target. Every one of these was missing
+     from the phone at some point and each absence was reported as a separate complaint. */
+  const target = viewport.height <= 500 ? 34 : 40;
+  const big = (b, n) => is(b && b.w >= target - 1 && b.h >= target - 1, n,
+    b ? `${b.w}x${b.h}, want ${target}` : 'not drawn');
+  big(s.sym, 'the instrument is on the bar');
+  big(s.period, 'the period is on the bar and names itself');
+  big(s.tickDown, 'the tick steps down');
+  big(s.tickUp, 'the tick steps up');
+  big(s.theme, 'the theme is one tap from the chart');
+  big(s.more, 'the menus are one tap from the chart');
+  is(s.tickReadonly, 'the tick value opens the ladder rather than a keypad');
+
+  /* THE VIEW BAR, which is how a phone answers "chart beside the liquidation feed". */
+  is(!!s.tabs && s.tabs.h > 20, 'the view bar is drawn', s.tabs ? `${s.tabs.h}px tall` : 'absent');
+  big(s.activeTab, 'the open view is a target');
+  big(s.add, 'a new view is one tap away');
+  is(!s.deskTabs, 'the desktop tab strip is not drawn as well');
+
+  /* THE ACTION BAR, and that it is not sitting on the chart's own time axis. */
+  big(s.barMore, 'the hub is at the thumb');
+  big(s.barStyle, 'chart style is at the thumb');
+  is(!!s.stage && !!s.thumb && s.stage.y + s.stage.h >= s.thumb.y + s.thumb.h - 2,
+    'the stage reserves the room the action bar stands in',
+    s.stage && s.thumb ? `stage ends ${s.stage.y + s.stage.h}, bar ends ${s.thumb.y + s.thumb.h}` : '');
+
+  /* EVERY DOOR OPENS AND EVERY DOOR CLOSES. A surface you can reach and not leave is the whole
+     of "I cannot navigate", and it is the one failure a screenshot never shows. */
+  for (const [name, open] of [
+    ['the hub', '.mobilebar [data-act="more"]'],
+    ['chart style', '.mobilebar [data-act="style"]'],
+    ['the period sheet', '#tfBtn'],
+    ['the row-size ladder', '#tickVal'],
+    ['the view menu', '.mtabs-add'],
+  ]) {
+    await page.locator(open).click({ timeout: 4000 }).catch(() => {});
+    await page.waitForTimeout(450);
+    const up = await page.locator('.msheet, .ctxmenu.sheet').count();
+    if (!up) { bad(`${name} opens`); continue; }
+    ok(`${name} opens`);
+    /* A TAP NEAR THE TOP OF THE SCREEN, which is what a thumb does to dismiss a sheet - not a
+       click on the centre of the backdrop, which is behind the sheet and would be testing
+       whether Playwright can click through an element rather than whether the sheet closes. */
+    await page.mouse.click(Math.round(viewport.width / 2), 30).catch(() => {});
+    await page.waitForTimeout(450);
+    is(await page.locator('.msheet, .ctxmenu.sheet').count() === 0, `${name} closes on a tap outside`);
+  }
+
+  await ctx.close();
+}
+
+/* Portrait and landscape, from the same device: the screen's shorter side is what mobile-boot
+   reads, and a context whose `screen` rotates with the viewport would not test the thing that
+   was broken. */
+await run('portrait', { width: 390, height: 844 }, { width: 390, height: 844 });
+await run('landscape', { width: 844, height: 390 }, { width: 390, height: 844 });
+
+await browser.close();
+console.log(failed ? `\n${failed} phone check(s) failing` : '\nthe phone gets the phone, both ways up');
+process.exit(failed ? 1 : 0);
