@@ -961,10 +961,16 @@ export function renderNews(host, handlers = {}) {
     paintFilterPanel();
     repaint();
   });
+  /* THE FIRST BATCH IS THE SEED, NOT NEWS. The stream opens by writing the last hundred and fifty
+     stories down the same channel it later writes arrivals on, and treating those as arrivals
+     flashed the whole screen as new the moment a panel opened - fifty highlighted rows announcing
+     headlines from four hours ago. Everything after the first message is genuinely live. */
+  let seeded = false;
   src.onmessage = (ev) => {
     let batch;
     try { batch = JSON.parse(ev.data); } catch { return; }
-    add(batch);
+    add(batch, { live: seeded });
+    seeded = true;
   };
   src.onerror = () => {
     status.textContent = 'reconnecting';
