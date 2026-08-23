@@ -1,0 +1,252 @@
+/* What has already been said, and what has not.
+ *
+ * A news feed's hardest problem is not fetching, it is REPEATS. Fifteen wires carry the same
+ * Reuters copy; Google News republishes a headline when the publisher edits a comma; a squawk
+ * account posts the same line twice in four minutes; and every poll re-reads items it has already
+ * seen, because that is what polling is. The reference tool has this bug visibly - the owner's own
+ * screenshot has one CNBC headline printed twice, seven minutes apart, in a column eight rows
+ * long - so getting it right is a difference a reader can see on the first screen.
+ *
+ * THREE KEYS, in order of how much they can be trusted:
+ *
+ *   id        source id + the source's own guid. Exact, and enough on its own for a re-poll.
+ *   url       the article, canonicalised: tracking parameters off, trailing slash off. This is
+ *             what catches the same story from a feed that changed its guid scheme.
+ *   title     titleKey() from tag.ts, within a window. This is what catches the same wire copy
+ *             arriving through two publishers, and the squawk that posts twice.
+ *
+ * The title key is windowed rather than permanent because headlines legitimately recur: "Bitcoin
+ * tops $100,000" is one story in January and a different story in November. Six hours is longer
+ * than any news cycle this feed is for and short enough that a genuine recurrence is not eaten.
+ *
+ * THE RING IS WHAT THE STREAM SEEDS FROM, and the day files are what the scrollback reads. Both
+ * exist because they answer different questions: a tab that opens wants the last hour instantly,
+ * and a reader scrolling back wants yesterday at a request per page.
+ */
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { tag, titleKey } from './tag.js';
+import { BY_ID } from './sources.js';
+import type { NewsCategory, NewsItem } from './types.js';
+
+const ROOT = join('data', 'news');
+/* Deep enough that a panel opening after an idle night has a full screen before its first poll
+   returns, bounded so a process up for a month does not hold a month of headlines in memory. */
+const RING = 4000;
+const DUP_WINDOW_MS = 6 * 3600_000;
+
+const ring: NewsItem[] = [];
+const byId = new Set<string>();
+const byUrl = new Map<string, number>();
+const byTitle = new Map<string, number>();
+
+/** Strip what makes two links to the same article look different. */
+export function canonicalUrl(raw: string): string {
+  if (!raw) return '';
+  try {
+    const u = new URL(raw);
+    for (const k of [...u.searchParams.keys()]) {
+      if (/^(utm_|ref|ref_src|ref_url|cmpid|smid|partner|guccounter|__source|taid|yptr)/i.test(k)) {
+        u.searchParams.delete(k);
+      }
+    }
+    u.hash = '';
+    let s = u.toString();
+    if (s.endsWith('/')) s = s.slice(0, -1);
+    return s;
+  } catch { return raw.trim(); }
+}
+
+function prune(map: Map<string, number>, now: number) {
+  if (map.size < 20_000) return;
+  for (const [k, at] of map) if (now - at > DUP_WINDOW_MS) map.delete(k);
+}
+
+/** True when this story is one the feed has already carried. */
+export function isDuplicate(item: NewsItem): boolean {
+  if (byId.has(item.id)) return true;
+  const url = canonicalUrl(item.url);
+  if (url && byUrl.has(url)) return true;
+  const key = titleKey(item.title);
+  const at = key.length > 12 ? byTitle.get(key) : undefined;
+  return at != null && Math.abs(item.ts - at) < DUP_WINDOW_MS;
+}
+
+function remember(item: NewsItem) {
+  byId.add(item.id);
+  const url = canonicalUrl(item.url);
+  if (url) byUrl.set(url, item.ts);
+  const key = titleKey(item.title);
+  if (key.length > 12) byTitle.set(key, item.ts);
+  prune(byUrl, item.ts);
+  prune(byTitle, item.ts);
+}
+
+/* One file per UTC day, appended as it happens. NDJSON rather than a database for the same reason
+   the liquidation recorder uses it: the file is readable with `tail`, a truncated write loses one
+   line rather than an index, and nothing has to be running to read it. */
+function persist(item: NewsItem) {
+  try {
+    if (!existsSync(ROOT)) mkdirSync(ROOT, { recursive: true });
+    appendFileSync(join(ROOT, `${new Date(item.ts).toISOString().slice(0, 10)}.ndjson`), `${JSON.stringify(item)}\n`);
+  } catch { /* a feed that cannot write its archive still serves its stream */ }
+}
+
+/**
+ * Add what a poll returned. Returns only what was new, newest first, which is exactly what the
+ * stream fans out - so a poll that found nothing costs every connected browser nothing.
+ */
+export function add(items: NewsItem[]): NewsItem[] {
+  const fresh: NewsItem[] = [];
+  for (const it of items) {
+    if (isDuplicate(it)) continue;
+    remember(it);
+    fresh.push(it);
+    persist(it);
+  }
+  if (!fresh.length) return fresh;
+  ring.push(...fresh);
+  ring.sort((a, b) => b.ts - a.ts);
+  if (ring.length > RING) ring.length = RING;
+  return fresh.sort((a, b) => b.ts - a.ts);
+}
+
+export interface Query {
+  /** Only these sources. Empty means every source. */
+  srcs?: Set<string>;
+  cats?: Set<NewsCategory>;
+  /** Only stories that tagged at least one instrument. */
+  tradeable?: boolean;
+  /** Only stories tagging one of these symbols. */
+  syms?: Set<string>;
+  /** Free text, matched against the headline and the body. */
+  q?: string;
+  before?: number;
+  limit?: number;
+}
+
+function matches(it: NewsItem, q: Query): boolean {
+  if (q.srcs && q.srcs.size && !q.srcs.has(it.src)) return false;
+  if (q.cats && q.cats.size && !it.cats.some((c) => q.cats!.has(c))) return false;
+  if (q.tradeable && !it.assets.length) return false;
+  if (q.syms && q.syms.size && !it.assets.some((a) => q.syms!.has(a.sym))) return false;
+  if (q.q) {
+    const hay = `${it.title} ${it.body ?? ''}`.toLowerCase();
+    /* Every word, not the phrase: "fed rate" should find "the Fed left rates", which a substring
+       match does not. Anything a reader types with a leading minus is a veto, which is the same
+       grammar the keyword triggers use so there is one search language in the view. */
+    for (const wRaw of q.q.toLowerCase().split(/\s+/).filter(Boolean)) {
+      const veto = wRaw.startsWith('-');
+      const w = veto ? wRaw.slice(1) : wRaw;
+      if (!w) continue;
+      if (hay.includes(w) === veto) return false;
+    }
+  }
+  return true;
+}
+
+/** The newest rows a browser should open on. */
+export function recent(q: Query = {}): NewsItem[] {
+  const limit = Math.max(1, Math.min(500, q.limit ?? 120));
+  const before = q.before ?? Infinity;
+  const out: NewsItem[] = [];
+  for (const it of ring) {
+    if (it.ts >= before) continue;
+    if (!matches(it, q)) continue;
+    out.push(it);
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+/** How far back memory goes, so the view knows when to start reading files instead. */
+export function oldestInRing(): number | null {
+  const last = ring[ring.length - 1];
+  return last ? last.ts : null;
+}
+
+const dayNames = (): string[] => {
+  try { return readdirSync(ROOT).filter((f) => f.endsWith('.ndjson')).sort().reverse(); }
+  catch { return []; }
+};
+
+/**
+ * The scrollback. Reads the ring first, then walks day files backwards until the page is full or
+ * the archive runs out. Paged on `before`, so scrolling back costs one request per screen rather
+ * than shipping a week to a reader who wanted an hour.
+ */
+export function history(q: Query = {}): { items: NewsItem[]; exhausted: boolean } {
+  const limit = Math.max(1, Math.min(300, q.limit ?? 100));
+  const out = recent({ ...q, limit });
+  if (out.length >= limit) return { items: out, exhausted: false };
+
+  const before = out.length ? out[out.length - 1]!.ts : (q.before ?? Infinity);
+  const seen = new Set(out.map((i) => i.id));
+  let exhausted = true;
+  for (const file of dayNames()) {
+    /* A day file whose whole day is newer than the cursor cannot contribute; one whose day is
+       older still can, so only the obvious skip is taken. */
+    const day = file.slice(0, 10);
+    if (Number.isFinite(before) && Date.parse(`${day}T00:00:00Z`) > before) continue;
+    let lines: string[];
+    try { lines = readFileSync(join(ROOT, file), 'utf8').split('\n'); } catch { continue; }
+    const day_: NewsItem[] = [];
+    for (const line of lines) {
+      if (!line) continue;
+      let it: NewsItem;
+      try { it = retag(JSON.parse(line) as NewsItem); } catch { continue; }
+      if (it.ts >= before || seen.has(it.id)) continue;
+      if (!matches(it, q)) continue;
+      day_.push(it);
+    }
+    day_.sort((a, b) => b.ts - a.ts);
+    for (const it of day_) {
+      out.push(it);
+      seen.add(it.id);
+      if (out.length >= limit) return { items: out, exhausted: false };
+    }
+    exhausted = false;
+  }
+  return { items: out, exhausted };
+}
+
+/* RE-TAGGED ON THE WAY BACK IN.
+ *
+ * The dictionary grows: a name is added, a topic is corrected, a veto stops "Amazon rainforest"
+ * being a story about AMZN. Everything already written to disk carries the tags it had when it
+ * arrived, so without this the feed's oldest rows are permanently worse than its newest ones - and
+ * the day someone adds Citigroup, the Citigroup story from an hour ago still shows one pill.
+ *
+ * Cheap enough to do on every read: a headline is a short string and the matcher is two regexes.
+ * The stored copy is left alone, because the archive is a record of what was published, not of
+ * what this build believed about it. */
+function retag(it: NewsItem): NewsItem {
+  const src = BY_ID.get(it.src);
+  if (!src) return it;
+  const { assets, cats } = tag(it.title, it.body, src.beat ? { always: src.cats } : { fallback: src.cats });
+  return { ...it, assets, cats };
+}
+
+/** Rebuild the dedupe keys and the ring from today's and yesterday's files after a restart. */
+export function loadRecent(): void {
+  const files = dayNames().slice(0, 2).reverse();
+  const items: NewsItem[] = [];
+  for (const f of files) {
+    let lines: string[];
+    try { lines = readFileSync(join(ROOT, f), 'utf8').split('\n'); } catch { continue; }
+    for (const line of lines) {
+      if (!line) continue;
+      try { items.push(retag(JSON.parse(line) as NewsItem)); } catch { /* a half-written last line */ }
+    }
+  }
+  items.sort((a, b) => a.ts - b.ts);
+  for (const it of items.slice(-RING)) {
+    if (isDuplicate(it)) continue;
+    remember(it);
+    ring.push(it);
+  }
+  ring.sort((a, b) => b.ts - a.ts);
+}
+
+/** Everything held in memory, for the counters in the status line. */
+export const ringSize = () => ring.length;

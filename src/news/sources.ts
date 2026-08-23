@@ -1,0 +1,205 @@
+/* THE REGISTRY: every wire this feed reads, and how often.
+ *
+ * Nothing is in this list that was not fetched and parsed from this machine on 2026-08-23. That
+ * rule is the whole point of the file: a news feed whose source list is aspirational is a feed
+ * with dead rows in its settings dialog, and the owner's standing rule here is that a control
+ * which cannot work is shown disabled with the reason printed on it rather than quietly offered.
+ * What was measured, verbatim:
+ *
+ *   answering and current   Bloomberg markets/economics/technology, CNBC top, Benzinga, FT,
+ *                           MarketWatch top stories, Yahoo Finance, Investing.com, ForexLive,
+ *                           Seeking Alpha market currents, ZeroHedge, BBC world/business,
+ *                           Al Jazeera, SEC press, CoinDesk, Cointelegraph, The Block, Decrypt,
+ *                           CryptoSlate, BeInCrypto, CryptoPotato.
+ *   404 or paywalled        Reuters' own RSS, AP's own RSS, Benzinga's Lightning endpoint,
+ *                           firstsquawk.com, tradingeconomics.
+ *   answering but STALE     WSJ markets (573 days), MarketWatch realtime (438), Blockworks (228),
+ *                           DL News (108). Off by default, with the measurement in the note.
+ *
+ * REUTERS AND AP therefore come through Google News' own `site:` feed, which answers in 0.3s and
+ * was 18 minutes behind the wire when measured. The row still says Reuters, because Reuters wrote
+ * it; the link goes through Google's redirect, which is what that feed publishes.
+ *
+ * THE X ACCOUNTS are the squawk half of what the owner asked for by name: Watcher Guru, First
+ * Squawk, Kalshi, The Kobeissi Letter, Unusual Whales. They are read through the public embed
+ * payload - see parse.ts - because there is no free API and no working RSS bridge: xcancel, three
+ * nitter instances and two RSSHub instances were tried and all six returned an error document.
+ * Some handles answer that endpoint with a frozen snapshot rather than a live timeline, which
+ * cannot be told from a quiet account except by watching it, so the poller MEASURES each one's
+ * newest post and the settings panel prints it. A source that has gone stale says so.
+ */
+import type { NewsCategory, Source, SourceKind } from './types.js';
+
+/* Google News' `site:` query as a feed. `when:2d` bounds it, otherwise the query walks back weeks
+   and the first poll of a restart floods the feed with a fortnight of old wire copy. */
+const gnews = (site: string) =>
+  `https://news.google.com/rss/search?q=when:2d+site:${site}&hl=en-US&gl=US&ceid=US:en`;
+
+export const SOURCES: Source[] = [
+  /* ------------------------------------------------------------------ wires */
+  { id: 'bloomberg', name: 'Bloomberg', kind: 'rss', url: 'https://feeds.bloomberg.com/markets/news.rss',
+    home: 'https://www.bloomberg.com', cats: ['stocks'], every: 45 },
+  { id: 'bloomberg-econ', name: 'Bloomberg Economics', kind: 'rss', url: 'https://feeds.bloomberg.com/economics/news.rss',
+    home: 'https://www.bloomberg.com', cats: ['macro'], every: 60 },
+  { id: 'bloomberg-tech', name: 'Bloomberg Technology', kind: 'rss', url: 'https://feeds.bloomberg.com/technology/news.rss',
+    home: 'https://www.bloomberg.com', cats: ['stocks'], every: 120 },
+  { id: 'cnbc', name: 'CNBC', kind: 'rss', url: 'https://www.cnbc.com/id/100003114/device/rss/rss.html',
+    home: 'https://www.cnbc.com', cats: ['stocks'], every: 45 },
+  { id: 'reuters', name: 'Reuters', kind: 'gnews', url: gnews('reuters.com'),
+    home: 'https://www.reuters.com', cats: ['world'], every: 60,
+    note: 'Reuters retired its public RSS. This is their copy through Google News, which is the only free route that answers.' },
+  { id: 'ap', name: 'Associated Press', kind: 'gnews', url: gnews('apnews.com'),
+    home: 'https://apnews.com', cats: ['world'], every: 90,
+    note: 'AP\'s own feed answers 401. This is their copy through Google News.' },
+  { id: 'benzinga', name: 'Benzinga', kind: 'rss', url: 'https://www.benzinga.com/feed',
+    home: 'https://www.benzinga.com', cats: ['stocks'], every: 60,
+    note: 'Benzinga Lightning is a paid squawk with no public endpoint; this is their open newsroom feed.' },
+  { id: 'marketwatch', name: 'MarketWatch', kind: 'rss', url: 'https://feeds.content.dowjones.io/public/rss/mw_topstories',
+    home: 'https://www.marketwatch.com', cats: ['stocks'], every: 60 },
+  { id: 'yahoo-finance', name: 'Yahoo Finance', kind: 'rss', url: 'https://finance.yahoo.com/news/rssindex',
+    home: 'https://finance.yahoo.com', cats: ['stocks'], every: 90 },
+  { id: 'investing', name: 'Investing.com', kind: 'rss', url: 'https://www.investing.com/rss/news.rss',
+    home: 'https://www.investing.com', cats: ['stocks'], every: 90 },
+  { id: 'forexlive', beat: true, name: 'ForexLive', kind: 'rss', url: 'https://www.forexlive.com/feed/news',
+    home: 'https://www.forexlive.com', cats: ['macro'], every: 60 },
+  { id: 'ft', name: 'Financial Times', kind: 'rss', url: 'https://www.ft.com/rss/home',
+    home: 'https://www.ft.com', cats: ['macro'], every: 180 },
+  { id: 'seekingalpha', name: 'Seeking Alpha', kind: 'rss', url: 'https://seekingalpha.com/market_currents.xml',
+    home: 'https://seekingalpha.com', cats: ['stocks'], every: 90 },
+  { id: 'zerohedge', name: 'ZeroHedge', kind: 'rss', url: 'https://feeds.feedburner.com/zerohedge/feed',
+    home: 'https://www.zerohedge.com', cats: ['macro'], every: 120, off: true },
+
+  /* ------------------------------------------------------------------ world */
+  { id: 'bbc-world', beat: true, name: 'BBC World', kind: 'rss', url: 'https://feeds.bbci.co.uk/news/world/rss.xml',
+    home: 'https://www.bbc.com/news', cats: ['world'], every: 180 },
+  { id: 'bbc-business', beat: true, name: 'BBC Business', kind: 'rss', url: 'https://feeds.bbci.co.uk/news/business/rss.xml',
+    home: 'https://www.bbc.com/news/business', cats: ['macro'], every: 180, off: true },
+  { id: 'aljazeera', beat: true, name: 'Al Jazeera', kind: 'rss', url: 'https://www.aljazeera.com/xml/rss/all.xml',
+    home: 'https://www.aljazeera.com', cats: ['world'], every: 180, off: true },
+  { id: 'sec', beat: true, name: 'SEC Press', kind: 'rss', url: 'https://www.sec.gov/news/pressreleases.rss',
+    home: 'https://www.sec.gov/news/pressreleases', cats: ['macro'], every: 300 },
+
+  /* ----------------------------------------------------------------- crypto */
+  { id: 'coindesk', beat: true, name: 'CoinDesk', kind: 'rss', url: 'https://www.coindesk.com/arc/outboundfeeds/rss/?outputType=xml',
+    home: 'https://www.coindesk.com', cats: ['crypto'], every: 90 },
+  { id: 'theblock', beat: true, name: 'The Block', kind: 'rss', url: 'https://www.theblock.co/rss.xml',
+    home: 'https://www.theblock.co', cats: ['crypto'], every: 90 },
+  { id: 'cointelegraph', beat: true, name: 'Cointelegraph', kind: 'rss', url: 'https://cointelegraph.com/rss',
+    home: 'https://cointelegraph.com', cats: ['crypto'], every: 90 },
+  { id: 'decrypt', beat: true, name: 'Decrypt', kind: 'rss', url: 'https://decrypt.co/feed',
+    home: 'https://decrypt.co', cats: ['crypto'], every: 120 },
+  { id: 'cryptoslate', beat: true, name: 'CryptoSlate', kind: 'rss', url: 'https://cryptoslate.com/feed/',
+    home: 'https://cryptoslate.com', cats: ['crypto'], every: 120 },
+  { id: 'beincrypto', beat: true, name: 'BeInCrypto', kind: 'rss', url: 'https://beincrypto.com/feed/',
+    home: 'https://beincrypto.com', cats: ['crypto'], every: 120, off: true },
+  { id: 'cryptopotato', beat: true, name: 'CryptoPotato', kind: 'rss', url: 'https://cryptopotato.com/feed/',
+    home: 'https://cryptopotato.com', cats: ['crypto'], every: 120, off: true },
+  { id: 'blockworks', beat: true, name: 'Blockworks', kind: 'rss', url: 'https://blockworks.co/feed',
+    home: 'https://blockworks.co', cats: ['crypto'], every: 300, off: true,
+    note: 'Answered on 2026-08-23 with a newest item 228 days old. Left here, off, in case they restart it.' },
+
+  /* -------------------------------------------------------------- the squawk
+   *
+   * The accounts the owner named, read from TELEGRAM wherever they publish there. That is not a
+   * preference, it is what works: X's public embed endpoint is quota'd per IP so tightly that a
+   * poller cycling eight handles spends most of its life refused (measured 2026-08-23, from two
+   * directions - curl succeeded while this server's own request was refused seconds later, and no
+   * combination of headers changed it). Telegram serves the same posts as plain HTML with no key
+   * and no quota, so the accounts that publish there are polled as hard as the fast wires.
+   *
+   * The three that do not are still here on the X adapter, polled slowly, with their health
+   * printed in the settings panel. A source that is being refused says so. */
+  { id: 'watcherguru', name: 'Watcher Guru', kind: 'tg', url: 'WatcherGuru',
+    home: 'https://t.me/WatcherGuru', cats: ['crypto'], every: 60 },
+  { id: 'walterbloomberg', name: 'Walter Bloomberg', kind: 'tg', url: 'walterbloomberg',
+    home: 'https://t.me/walterbloomberg', cats: ['stocks'], every: 60 },
+  { id: 'financialjuice', name: 'FinancialJuice', kind: 'tg', url: 'financialjuice',
+    home: 'https://t.me/financialjuice', cats: ['macro'], every: 60 },
+  /* Their Telegram exists and STOPPED: sixty-three posts, the last one in May 2024, which is the
+     failure a channel name alone cannot show you. So this account is read from X with the rest of
+     the slow lane. Checked, not assumed - the channel parses fine and its newest message is two
+     years old. */
+  { id: 'kobeissi', name: 'The Kobeissi Letter', kind: 'x', url: 'KobeissiLetter',
+    home: 'https://x.com/KobeissiLetter', cats: ['macro'], every: 600,
+    note: 'X only. Their Telegram channel stopped publishing in May 2024, and X rate limits this endpoint per address, so it is polled slowly.' },
+  { id: 'wublockchain', beat: true, name: 'Wu Blockchain', kind: 'tg', url: 'WuBlockchainEnglish',
+    home: 'https://t.me/WuBlockchainEnglish', cats: ['crypto'], every: 120 },
+  { id: 'firstsquawk', name: 'First Squawk', kind: 'x', url: 'FirstSquawk',
+    home: 'https://x.com/FirstSquawk', cats: ['macro'], every: 600,
+    note: 'X only. Their public embed endpoint is rate limited per address, so this one is polled slowly and can fall behind.' },
+  { id: 'unusualwhales', beat: true, name: 'Unusual Whales', kind: 'x', url: 'unusual_whales',
+    home: 'https://x.com/unusual_whales', cats: ['stocks'], every: 600,
+    note: 'X only, and rate limited per address. Polled slowly.' },
+  { id: 'kalshi', name: 'Kalshi', kind: 'x', url: 'Kalshi',
+    home: 'https://x.com/Kalshi', cats: ['world'], every: 600,
+    note: 'X only, and rate limited per address. Polled slowly.' },
+];
+
+export const BY_ID = new Map(SOURCES.map((s) => [s.id, s]));
+
+/** Sources that poll unless the operator turned them off. */
+export const DEFAULT_ON = SOURCES.filter((s) => !s.off).map((s) => s.id);
+
+/** Where a source's mark is downloaded from. X accounts carry no favicon; their avatar arrives
+ *  with their posts and is stored the first time it is seen (see marks.ts). */
+export function faviconUrl(s: Source): string | null {
+  /* An account's mark is its own avatar, which arrives with its posts - see marks.ts. t.me's
+     favicon is Telegram's logo, which would make five different channels one identical picture. */
+  if (s.kind === 'x' || s.kind === 'tg') return null;
+  try {
+    const host = new URL(s.home).hostname;
+    /* Google's favicon service rather than each site's own /favicon.ico: half of these publish an
+       .ico that is a 16px bitmap from 2011, and the service returns a clean 64px PNG for all of
+       them. One request per source, once, then it lives on disk. */
+    return `https://www.google.com/s2/favicons?sz=64&domain=${host}`;
+  } catch { return null; }
+}
+
+/* ------------------------------------------------------------------- rubbish
+ *
+ * Two of these wires pay their bills with listicles. Benzinga's open feed files "Best Stocks Under
+ * $5" and "Top Financial Stocks for the Week" every morning; Yahoo runs shopping copy through the
+ * same pipe as market news. None of it is news and all of it would sit at the top of the feed,
+ * because it is published on a schedule that never sleeps.
+ *
+ * A drop rule is deliberately narrow and deliberately visible: it matches a HEADLINE SHAPE, not a
+ * subject. "Best Stocks Under $5" goes; "Best Buy cuts guidance" stays, because the rule requires
+ * the plural class noun at the end of the phrase. Anything broader would silently eat real
+ * stories, which is the worse failure - a missing headline cannot be noticed.
+ */
+export const JUNK: RegExp[] = [
+  /^(the\s+)?(best|top)\b[^.?!]{0,60}\b(stocks|etfs|funds|coins|cryptos|brokers|picks)\b/i,
+  /\b(horoscope|coupon|black friday|prime day|gift guide|deals? of the (day|week))\b/i,
+  /\b(sponsored|press release|advertorial|partner content)\b/i,
+  /^(zacks|motley fool)\b/i,
+  /\bshould you (buy|sell)\b.*\?$/i,
+];
+
+export const isJunk = (title: string): boolean => JUNK.some((re) => re.test(title));
+
+/* What the client is told about a source. The poll URL stays here: a browser cannot fetch these
+   anyway (the page is single-origin by policy), and a handle or a Google query string in a
+   settings list is noise beside the name and the mark. */
+export interface PublicSource {
+  id: string;
+  name: string;
+  kind: SourceKind;
+  home: string;
+  cats: NewsCategory[];
+  beat: boolean;
+  every: number;
+  polled: boolean;
+  note: string | null;
+}
+
+export const publicSources = (): PublicSource[] => SOURCES.map((s) => ({
+  id: s.id,
+  name: s.name,
+  kind: s.kind,
+  home: s.home,
+  cats: s.cats,
+  beat: !!s.beat,
+  every: s.every,
+  polled: !s.off,
+  note: s.note ?? null,
+}));

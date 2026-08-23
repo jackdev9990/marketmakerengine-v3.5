@@ -1,0 +1,221 @@
+/* Turning what a source publishes into rows.
+ *
+ * Two shapes, because the sources are two kinds of thing. A publisher's wire is RSS or Atom, and
+ * both are handled by one reader because half the feeds here disagree with their own doctype:
+ * Bloomberg's markets feed is RSS 2.0 with Atom links in it, and Google News answers an Atom-style
+ * query with RSS.
+ *
+ * An account's posts are HTML with a JSON island in it, which is what Twitter's own embed widget
+ * reads. That is the only route that exists without a paid key, and it has a rate limit that this
+ * project measured the hard way: twenty-four handles requested at once returns 429 for the whole
+ * IP. See poller.ts, which is why every X request goes through one queue.
+ *
+ * NO XML LIBRARY. Feed XML is not trustworthy enough for a schema-driven parser to help and the
+ * dependency is not worth it: the fields wanted here are five, the CDATA rules are simple, and a
+ * regex reader that skips a malformed item is exactly the failure mode a feed reader should have.
+ */
+
+/** What both readers produce. The store adds ids, tags and categories. */
+export interface RawItem {
+  title: string;
+  url: string;
+  ts: number;
+  body?: string;
+  /** The source's own identifier where it publishes one, preferred for dedupe. */
+  guid?: string;
+  author?: string;
+}
+
+const ENTITIES: Record<string, string> = {
+  amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ndash: '-', mdash: '-',
+  lsquo: "'", rsquo: "'", ldquo: '"', rdquo: '"', hellip: '...', trade: 'TM', reg: 'R', copy: 'C',
+  eacute: 'e', egrave: 'e', uuml: 'u', ouml: 'o', auml: 'a', szlig: 'ss',
+};
+
+/** Decode twice: feeds routinely double-encode, so "&amp;#39;" is a real thing that arrives. */
+export function decode(s: string): string {
+  const once = (t: string) => t.replace(/&(#x?[0-9a-fA-F]+|[a-zA-Z]+);/g, (m, g: string) => {
+    if (g.startsWith('#x') || g.startsWith('#X')) {
+      const n = parseInt(g.slice(2), 16);
+      return Number.isFinite(n) ? String.fromCodePoint(n) : m;
+    }
+    if (g.startsWith('#')) {
+      const n = parseInt(g.slice(1), 10);
+      return Number.isFinite(n) ? String.fromCodePoint(n) : m;
+    }
+    return ENTITIES[g] ?? ENTITIES[g.toLowerCase()] ?? m;
+  });
+  return once(once(s));
+}
+
+/* DECODE, THEN STRIP, THEN DECODE. A feed's description is HTML inside XML, so the markup arrives
+   entity-encoded: stripping first leaves "&lt;p&gt;" untouched and then decodes it INTO a visible
+   tag, which is how "<p>Body text</p>" ends up printed under a headline. */
+const strip = (s: string) => decode(decode(s).replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
+
+const inner = (xml: string, tag: string): string | null => {
+  const m = xml.match(new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)</${tag}>`, 'i'));
+  if (!m || m[1] == null) return null;
+  return m[1].replace(/^\s*<!\[CDATA\[/, '').replace(/\]\]>\s*$/, '').trim();
+};
+
+/* Atom writes the link as an attribute and can carry several: alternate is the article, self is
+   the feed itself, and picking the wrong one sends every row of a source to the same page. */
+const atomLink = (xml: string): string | null => {
+  const links = [...xml.matchAll(/<link\b([^>]*)\/?>/gi)].map((m) => m[1] ?? '');
+  const pick = links.find((a) => /rel=["']?alternate/i.test(a)) ?? links.find((a) => !/rel=/i.test(a));
+  const href = pick?.match(/href=["']([^"']+)["']/i);
+  return href?.[1] ?? null;
+};
+
+export function parseFeed(xml: string): RawItem[] {
+  const out: RawItem[] = [];
+  for (const m of xml.matchAll(/<(item|entry)\b[\s\S]*?<\/\1>/gi)) {
+    const it = m[0];
+    const title = inner(it, 'title');
+    if (!title) continue;
+    const rawLink = inner(it, 'link');
+    const url = rawLink && !/^\s*$/.test(rawLink) ? decode(rawLink.trim()) : (atomLink(it) ?? '');
+    const when = inner(it, 'pubDate') ?? inner(it, 'published') ?? inner(it, 'updated')
+      ?? inner(it, 'dc:date') ?? inner(it, 'date');
+    const ts = when ? Date.parse(decode(when)) : NaN;
+    const bodyRaw = inner(it, 'description') ?? inner(it, 'summary') ?? inner(it, 'content:encoded');
+    const body = bodyRaw ? strip(bodyRaw).slice(0, 400) : '';
+    const guid = inner(it, 'guid') ?? inner(it, 'id') ?? '';
+    out.push({
+      title: strip(title),
+      url,
+      /* A feed with no date on an item is not a feed with a story from 1970. Undated items are
+         stamped with NOW, which is what every reader does, and the source's own health line
+         records that its dates are missing so it is visible rather than silent. */
+      ts: Number.isFinite(ts) ? ts : Date.now(),
+      ...(body ? { body } : {}),
+      ...(guid ? { guid: decode(guid) } : {}),
+    });
+  }
+  return out;
+}
+
+/* Google News answers a `site:` query as a feed of its own redirects, with the publisher's name
+ * appended to every title: "Norway to give over $9 billion to Ukraine in 2027 - Reuters". That
+ * suffix is noise once the row already carries the source's mark and name, so it comes off - but
+ * only when it matches the source we asked for, because a headline can legitimately end in a
+ * dash and a word. */
+export function trimPublisher(title: string, publisher: string): string {
+  const tail = new RegExp(`\\s+[-|]\\s+${publisher.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`, 'i');
+  return title.replace(tail, '').trim();
+}
+
+/* ------------------------------------------------------------------------ X
+ *
+ * The embed widget's own payload. `__NEXT_DATA__` is a JSON island in the returned HTML; the
+ * entries under it are the account's timeline, each with the full tweet object - text, time,
+ * permalink, expanded urls, and the account's avatar, which is where a source's mark comes from
+ * for the accounts that have no favicon to take one from.
+ */
+export interface XPost extends RawItem {
+  /** The account's avatar, full size rather than the _normal thumbnail. */
+  avatar?: string;
+  handle?: string;
+}
+
+interface XTweet {
+  id_str?: string;
+  created_at?: string;
+  full_text?: string;
+  text?: string;
+  permalink?: string;
+  user?: { screen_name?: string; name?: string; profile_image_url_https?: string };
+  entities?: { urls?: Array<{ url?: string; expanded_url?: string }> };
+  retweeted_status?: unknown;
+}
+
+/* ----------------------------------------------------------------- TELEGRAM
+ *
+ * WHY THIS EXISTS, measured rather than assumed. X's embed endpoint is quota'd per IP and the
+ * quota is small: a handful of requests and the address is refused for minutes, which was checked
+ * from two directions - curl succeeded while this server's own polling was refused seconds apart,
+ * and every header combination tried made no difference. A feed whose squawk lane spends most of
+ * its life rate limited is not a feed.
+ *
+ * The same accounts publish to public Telegram channels, and Telegram serves those as plain HTML
+ * at t.me/s/<channel> with no key, no quota and a timestamp on every message. Watcher Guru, The
+ * Kobeissi Letter, Walter Bloomberg, FinancialJuice and Wu Blockchain all publish there. That is
+ * the fast lane; X stays for the three accounts that do not, with its health printed honestly.
+ *
+ * The page is oldest-first and every message is wrapped in its own div, so the block is parsed as
+ * a whole rather than by matching three global lists and hoping they line up - a channel that
+ * posts a photo with no caption is enough to shift one of those lists by one and hang every
+ * headline off the wrong clock.
+ */
+export interface TgPost extends RawItem {
+  channel?: string;
+}
+
+export function parseTelegram(html: string, channel: string): { posts: TgPost[]; avatar: string | null } {
+  const posts: TgPost[] = [];
+  for (const m of html.matchAll(/<div class="tgme_widget_message[ "][\s\S]*?(?=<div class="tgme_widget_message[ "]|<\/main>|$)/g)) {
+    const block = m[0];
+    const post = block.match(/data-post="([^"]+)"/)?.[1];
+    const when = block.match(/datetime="([^"]+)"/)?.[1];
+    const textRaw = block.match(/<div class="tgme_widget_message_text[^"]*"[^>]*>([\s\S]*?)<\/div>/)?.[1];
+    if (!post || !when || !textRaw) continue;
+    const ts = Date.parse(when);
+    if (!Number.isFinite(ts)) continue;
+    /* Line breaks become sentence breaks rather than disappearing: these accounts write two-line
+       posts where the second line is the source, and "X SAYS YCNBC" is not a headline. */
+    let text = strip(textRaw.replace(/<br\s*\/?>/gi, ' — '));
+    /* Every channel signs its own posts - "(@WalterBloomberg)" - which is the row's own source
+       name repeated inside the sentence. */
+    text = text.replace(/[\s—-]*\(@[A-Za-z0-9_]+\)\s*$/, '').replace(/^\*+/, '').trim();
+    if (!text) continue;
+    posts.push({
+      title: text.length > 240 ? `${text.slice(0, 237)}...` : text,
+      ...(text.length > 240 ? { body: text } : {}),
+      url: `https://t.me/${post}`,
+      ts,
+      guid: post,
+      channel,
+    });
+  }
+  /* The channel's own picture, which is what a row's mark is. Telegram publishes it as the page's
+     open-graph image, which is the only place on the page it appears at a usable size. */
+  const avatar = html.match(/property="og:image" content="([^"]+)"/)?.[1] ?? null;
+  return { posts, avatar };
+}
+
+export function parseX(html: string): XPost[] {
+  const m = html.match(/<script id="__NEXT_DATA__" type="application\/json">([\s\S]*?)<\/script>/);
+  if (!m || !m[1]) return [];
+  let data: unknown;
+  try { data = JSON.parse(m[1]); } catch { return []; }
+  const entries = (data as { props?: { pageProps?: { timeline?: { entries?: Array<{ content?: { tweet?: XTweet } }> } } } })
+    ?.props?.pageProps?.timeline?.entries ?? [];
+  const out: XPost[] = [];
+  for (const e of entries) {
+    const t = e?.content?.tweet;
+    if (!t || !t.created_at) continue;
+    const ts = Date.parse(t.created_at);
+    if (!Number.isFinite(ts)) continue;
+    let text = t.full_text ?? t.text ?? '';
+    /* t.co links in the body are unreadable and duplicate the row's own link. Expanded where the
+       payload says what they expand to, dropped where it does not. */
+    for (const u of t.entities?.urls ?? []) {
+      if (!u.url) continue;
+      text = text.split(u.url).join(u.expanded_url && !u.expanded_url.includes('twitter.com/') ? u.expanded_url : '');
+    }
+    text = decode(text).replace(/\s+/g, ' ').trim();
+    if (!text) continue;
+    const avatar = t.user?.profile_image_url_https?.replace(/_normal(\.\w+)$/, '$1');
+    out.push({
+      title: text.length > 240 ? `${text.slice(0, 237)}...` : text,
+      ...(text.length > 240 ? { body: text } : {}),
+      url: t.permalink ? `https://x.com${t.permalink}` : '',
+      ts,
+      ...(t.id_str ? { guid: t.id_str } : {}),
+      ...(avatar ? { avatar } : {}),
+      ...(t.user?.screen_name ? { handle: t.user.screen_name } : {}),
+    });
+  }
+  return out;
+}

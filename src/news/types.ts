@@ -1,0 +1,95 @@
+/* What a headline IS by the time this server hands it to a browser.
+ *
+ * Every field here is either published by the source or derived once, on the way in. Nothing is
+ * derived in the client: four panels can each be showing this feed, and a tagger that ran per
+ * panel would run four times over the same three hundred rows and could disagree with itself
+ * between them.
+ */
+
+/** Which question a story belongs to. A story can sit in more than one. */
+export type NewsCategory = 'crypto' | 'stocks' | 'macro' | 'world';
+
+/** What kind of thing a tagged asset is, which decides where its price comes from. */
+export type AssetKind = 'crypto' | 'equity' | 'etf' | 'commodity' | 'fx' | 'index' | 'rate';
+
+export interface NewsAsset {
+  /** What the pill says: BTC, NVDA, CL, BRENTOIL, JPY. */
+  sym: string;
+  kind: AssetKind;
+  /** How the price is fetched. Crypto carries a venue key, everything else a Yahoo symbol. */
+  quote: string;
+  /** How sure the tagger is. A name match is 1, a topic match ("oil" -> CL) is lower. */
+  score: number;
+}
+
+export interface NewsItem {
+  /** Stable across restarts: the source id and a hash of the canonical link or the text. */
+  id: string;
+  /** Publication time in ms. Never the time we FETCHED it - see poller.ts on lag. */
+  ts: number;
+  /** When this process first saw it, so "how late were we" is answerable after the fact. */
+  seen: number;
+  /** The source's registry id. */
+  src: string;
+  /** The headline, plain text, entities decoded, whitespace collapsed. */
+  title: string;
+  /** The first paragraph or the tweet's remainder, where the source publishes one. */
+  body?: string;
+  /** Where to read it. Empty for sources that publish text with no article behind it. */
+  url: string;
+  cats: NewsCategory[];
+  assets: NewsAsset[];
+  /** Set when the source is one account's posts rather than a publisher's wire. */
+  author?: string;
+}
+
+/* Four ways a source is read, and they are genuinely different problems: a publisher's feed, a
+ * Google News query standing in for a publisher who retired theirs, a public Telegram channel, and
+ * X's embed payload. See parse.ts for what each one costs. */
+export type SourceKind = 'rss' | 'x' | 'gnews' | 'tg';
+
+export interface Source {
+  id: string;
+  /** What the row says. The owner's words where he named one: "First Squawk", "Watcher Guru". */
+  name: string;
+  kind: SourceKind;
+  url: string;
+  /** Where the mark comes from, and where "open the source" goes. */
+  home: string;
+  /** What this source is ABOUT.
+   *
+   * Read two ways, and the difference matters more than it looks. For a source with a beat -
+   * CoinDesk is crypto, BBC World is world - every story it files belongs there whatever the
+   * tagger finds, so `beat` is set and these are always applied. For a broad wire, they are a
+   * FALLBACK used only when nothing in the story itself said what it was about: Bloomberg files
+   * Korean equities and Ukrainian politics down the same pipe, and stamping both "stocks" is how
+   * a category filter stops meaning anything. */
+  cats: NewsCategory[];
+  /** True when this source's categories are definitional rather than a fallback. */
+  beat?: boolean;
+  /** Seconds between polls when healthy. The fast wires are polled hardest. */
+  every: number;
+  /** Off unless the operator turns it on: paid wires, and anything measured stale. */
+  off?: boolean;
+  /** Printed in the UI wherever a source cannot be served. Honest, not hidden. */
+  note?: string;
+}
+
+export interface SourceHealth {
+  id: string;
+  /** Last successful poll, ms. */
+  ok: number | null;
+  /** Last failure and what it was. */
+  err: string | null;
+  errAt: number | null;
+  /** Consecutive failures, which is what the backoff is computed from. */
+  fails: number;
+  /** Newest publication time this source has ever handed us. */
+  newest: number | null;
+  /** How many stories it has contributed this process. */
+  count: number;
+  /** Milliseconds between the newest story's publication and our seeing it, median of the last 20. */
+  lagMs: number | null;
+  /** When the next poll is due. */
+  next: number;
+}
