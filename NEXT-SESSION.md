@@ -246,6 +246,59 @@ directly. `?panel=pX&tick=N` is how to reach a tab-level value like the tick mul
 - Passenger record: the cells commit carried the third session's newtab-mgroup/bookview CSS
   in panel.css (self-contained).
 
+## 08-23 02:xx - FRVP: THE REFERENCE'S LABEL AND THE REFERENCE'S DIALOG
+
+His two asks, from the two screenshots he sent: the info label should carry the fields his
+Exocharts measure tool carries, and the settings should be TradingView's FRVP dialog with
+every control actually working. Both done; 41 settings, all live, all gated.
+
+- INFO LABEL = the measure tool's ten fields in its two columns (manual 7393 documents them
+  one by one): From / To / Vol / CVD / dOI down the left, H / L / dRng (value + %) /
+  LRekt / SRekt down the right. Long liquidations print NEGATIVE - a long being liquidated
+  is a forced sell. With no OI or rekt series loaded it prints a dash, never a zero.
+  dOI and the rekt rows need `S.oi` / `S.rekt`, which only load when the OI or REKT
+  indicator is on - so they read "-" on a bare chart. That is correct, not a bug; do not
+  add a fetch for them (the venue budget note above).
+- "Show Info, Background" is the reference's row: two checkboxes and a colour, one decision.
+- DIALOG = TradingView's, tab for tab. Inputs: Rows Layout / Row Size / Volume / Value Area
+  Volume / Extend Right. Style: Volume profile with Values, Width (% of the box), Placement
+  and the four volume colours indented under it, then VAH / VAL / POC / Developing POC /
+  Developing VA each as checkbox + colour + dash pick, then Histogram Box; the Info label
+  and Exocharts groups sit under those. COORDINATES IS IN BAR INDEX, not price - the tool
+  ignores its anchors' prices on purpose, so a price field there would edit nothing.
+  `Tools.barClock()` / `barIndexOfTime()` / `timeOfBarIndex()` are new, kept from the last
+  frame's geometry in render().
+- VOLUME SPLITS FOUR WAYS. Up/Down (by the direction of the bar that traded the level -
+  TradingView's, and the only one a tool without a footprint can do), Total, Delta, and
+  Bid-Ask (by aggressor - ours). The gate proves the two splits are DIFFERENT numbers and
+  that each pair sums back to the row, because a split that is secretly the other split
+  renamed is the easiest lie to ship here.
+- DEVELOPING POC / VA: where the level stood at each bar as the range built. Cached against
+  the exact question (`developingSeries(bars, step, vaPct, key)`) or a still frame recomputes
+  a thousand value areas.
+- Old keys migrate on read (`RENAMED` / `LEGACY_VALUES` in frvp.js): frvpBarType -> volume,
+  frvpRows/frvpTicksPerRow -> rowSize, frvpShowStats -> showInfo, frvpVaLine -> showVah+showVal,
+  and the sentence-case row layouts. Gated.
+- `toolGeom.oiSeries` / `.rekt` are new in app.js - by reference, read-only, index-parallel
+  to allBars.
+
+## SWEEP #2, 08-23 02:xx - AND A COMMIT THAT SHIPPED WITHOUT ITS OWN HALF
+
+- `1bcb79d "A narrow PANEL is not a phone"` swept the whole FRVP rebuild above - frvp.js,
+  drawing-dialog.js, tools.js, app.js, windows.css, verify-frvp.mjs, shot-frvp.mjs. Second
+  sweep of this lane's work in one session (the first was 9ef1d44), fourth in two days.
+- WORSE: that commit's OWN app.js hunk is missing from it. My slice had reduced app.js to
+  my hunk only; the sweep committed the sliced file, so mobile.css shipped gated on COARSE
+  while app.js still showed the mobile bar on width alone. Restored to the working tree here
+  and verified - the mobile lane needs to COMMIT web/app.js to finish its own change.
+- Also restored after the slice: the clusters lane's POC-rectangle hunk (drawPoc at every
+  zoom, no cellH/cw thresholds) and the wallet lane's `.wv-liq` block in windows.css. The
+  watchlist lane had already re-added its own hook by then.
+- THE LESSON, again and more sharply: DO NOT SLICE A SHARED FILE IN THIS TREE. Staging is not
+  atomic here - another session's `git add -A` or `git commit` will take whatever is in the
+  index, and a sliced working file is a loaded gun pointed at their uncommitted work. If your
+  hunks must be separated, do it in a scratch clone, not in place.
+
 ## 08-23 01:xx - FIXED RANGE PROFILE REBUILT (his "not so AI ... same quality as the DOM")
 
 SUPERSEDES the stats-card note below. The tool is now an engine plus a painter in its own
