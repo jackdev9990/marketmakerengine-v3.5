@@ -92,6 +92,23 @@ npm run x:login -- --test FirstSquawk       read one timeline and print what the
 `--test` prints the newest post's age, which is the number that matters: it is how far behind the
 account this feed is running.
 
+## One session, one account, one machine
+
+The quota belongs to the ACCOUNT, not to the process, so two machines holding the same session
+share one budget and neither of them knows it. That happened on the day this shipped: the session
+file was left in the working tree, a developer server picked it up alongside production, and the
+account was being read 36 times a window instead of 18. Nothing failed. Nothing said anything.
+
+So:
+
+- **On the box, the session file is right.** It lives in `data/`, which deploys do not touch.
+- **In a working tree, use the environment instead** - `X_AUTH_TOKEN` and `X_CT0` for the one
+  command that needs it. A file in a shared tree is picked up by every server anybody starts in it,
+  and deleting the file does not stop a process that has already read it. Restart it.
+- The server prints which account it is reading as, and where the session came from, at boot.
+  `[news] X: reading 3 accounts as @name (session from ...)`. If two machines print that line, they
+  are sharing one budget.
+
 ## On the box
 
 The session lives in `data/`, and `deploy/deploy.sh` ships `git archive HEAD` - which does not carry

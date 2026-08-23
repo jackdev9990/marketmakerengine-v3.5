@@ -325,7 +325,20 @@ export function startNews(): void {
    * THREE OF THE FIVE, not all of them: X's budget is fifty timeline reads a quarter of an hour and
    * this spends three fifths of it, which is what three accounts cost at a poll every two and a
    * half minutes. The other two mirror to Telegram within seconds for nothing. See X_DEFAULT_ON. */
-  if (xConfigured()) for (const id of X_DEFAULT_ON) if (BY_ID.has(id)) enabled.add(id);
+  if (xConfigured()) {
+    for (const id of X_DEFAULT_ON) if (BY_ID.has(id)) enabled.add(id);
+    /* SAID OUT LOUD AT BOOT, because a session is per ACCOUNT and this process is not the only one
+       that can find it.
+     *
+       Measured the day this shipped: the session file was left in a working tree that nine sessions
+       restart servers in, the developer box picked it up alongside production, and one account was
+       being polled by two machines - 36 reads a window instead of 18. Nothing failed and nothing
+       said anything, which is the problem. A line at boot naming the account and where the session
+       came from turns that into something you notice in the log you are already reading. */
+    const who = xStatus();
+    console.log(`[news] X: reading ${X_DEFAULT_ON.length} accounts as @${who.account ?? 'unknown'} `
+      + `(session from ${who.from}), one read every ${Math.round(xSpacingMs() / 1000)}s`);
+  }
   /* Before the ring is filled, so a source turned off is absent from the seed as well as from the
      stream - see setSourceFilter in store.ts. */
   setSourceFilter((src) => enabled.has(src));
