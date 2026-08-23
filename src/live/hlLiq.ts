@@ -1065,7 +1065,18 @@ function announceImminent(): void {
 }
 
 /** Start watching. Safe to call more than once. */
-export async function startHlLiq(coinLimit = Number(process.env.HL_LIQ_COINS ?? 40)): Promise<void> {
+/* HOW MANY MARKETS THE TAPE COVERS, and forty was another number set by the old budget.
+ *
+ * A liquidation is only seen if the wallet that took it turns up as an aggressor on a coin this
+ * process is listening to - or, by luck, on some other coin the same wallet happened to trade,
+ * since a fills lookup returns everything. Luck is what was carrying the small markets: measured
+ * over two and a half hours against a second instance of this build, each one missed about one in
+ * six of the other's finds, and the clearest example was a $53K CASHCAT liquidation that one box
+ * saw only because the victim also traded a major.
+ *
+ * The tape names 251 distinct aggressors a minute across the top forty. The socket channel answers
+ * 240 a minute and is currently spending 110 of them, so the room is there for the tail. */
+export async function startHlLiq(coinLimit = Number(process.env.HL_LIQ_COINS ?? 100)): Promise<void> {
   if (started) return;
   started = true;
   startedAt = Date.now();
