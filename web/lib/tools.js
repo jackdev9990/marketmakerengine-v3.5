@@ -1844,8 +1844,13 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
         }
       };
 
+      /* Sigma, unless the drawing says otherwise - and only if it says it properly. A stored list
+         of the wrong shape would put `undefined` into a band offset, which reads as zero and draws
+         a second copy of the line rather than a band. */
+      const mult = Array.isArray(d.bandMult) && d.bandMult.length === 3
+        && d.bandMult.every((v) => Number.isFinite(v) && v > 0) ? d.bandMult : [1, 2, 3];
       /* Background first, under everything: the area between band #1's two edges. */
-      const m1 = (d.bandMult || [1, 2, 3])[0];
+      const m1 = mult[0];
       /* Background #1 does not wait for a band to be switched on. It used to require a `bands`
          object, which only appears once one of the six band rows is touched - so ticking just the
          Background box in the settings window was a control that did nothing at all. */
@@ -1875,7 +1880,6 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
          one fainter than the band inside it. They wear the LINE's colour rather than a green, a
          gold and a teal invented for them - one instrument should read as one instrument, and
          which band is which is answered by how far it sits from the line, not by hue. */
-      const mult = d.bandMult || [1, 2, 3];
       if (d.bands && n > 1) {
         ctx.lineWidth = 1;
         for (let k = 3; k >= 1; k--) {

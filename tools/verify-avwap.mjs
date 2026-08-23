@@ -269,7 +269,26 @@ reset();
     `${lifts} pen-downs`);
 }
 
-/* ---------------------------- 10. the controls that change how it looks reach the canvas */
+/* ---------------------------- 10. a stored setting of the wrong shape is not trusted */
+
+reset();
+{
+  const all = Array.from({ length: 30 }, (_, i) => mkBar(i));
+  const g = geomOf(all, all);
+  Tools.setActive('avwap');
+  Tools.pointerDown(5.5, 200, g, null);
+  const id = Tools.items()[0].id;
+  const bands = {};
+  for (let k = 1; k <= 3; k++) for (const side of ['l', 'u']) bands[side + k] = { on: true };
+  Tools.patch(id, { bands });
+  const proper = paint(g).groups.filter((gp) => gp.length > 2).length;
+  Tools.patch(id, { bandMult: [1] });   // a list of the wrong shape, from anywhere
+  const junk = paint(g).groups.filter((gp) => gp.length > 2).length;
+  check('a malformed band multiplier falls back to sigma rather than drawing nothing',
+    junk === proper, `${proper} strokes with a good list, ${junk} with a broken one`);
+}
+
+/* ---------------------------- 11. the controls that change how it looks reach the canvas */
 
 reset();
 {
@@ -299,7 +318,7 @@ reset();
   Tools.patch(id, { opacity: null });
 }
 
-/* ------------------------------- 11. it does not stroke across a hole in the data */
+/* ------------------------------- 12. it does not stroke across a hole in the data */
 
 reset();
 {
@@ -316,7 +335,7 @@ reset();
     `${jumps} pen-downs in the stroke, want 2 - one per side of the hole`);
 }
 
-/* ------------------------------- 12. the anchor survives a change of timeframe */
+/* ------------------------------- 13. the anchor survives a change of timeframe */
 
 reset();
 {
@@ -337,7 +356,7 @@ reset();
   check('and the anchor did not move', Tools.items()[0].points[0].t === anchorT);
 }
 
-/* ---------------------------------------------- 13. cloning it produces a SECOND line */
+/* ---------------------------------------------- 14. cloning it produces a SECOND line */
 
 reset();
 {
@@ -359,7 +378,7 @@ reset();
   check('it carries the drawing menu', Array.isArray(menu) && menu.some((m) => m.action === 'settings'));
 }
 
-/* ---------------------------------------------- 14. an anchor with no bars after it */
+/* ---------------------------------------------- 15. an anchor with no bars after it */
 
 reset();
 {
