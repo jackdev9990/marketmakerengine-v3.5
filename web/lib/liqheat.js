@@ -1,48 +1,18 @@
-/* The liquidation heatmap: the archive drawn as one continuous field of time x price.
+/* THE PLOT'S OWN MATHS: candles against a window, zoom and pan, and the ticks on both axes.
  *
- * Follows CoinGlass's grammar - a filled plot, levels as thin horizontal streaks running forward
- * through time, a perceptual ramp so brightness alone says size, candles on top, a colour bar
- * naming what the bright end is worth. Their field is modelled from volume and an assumed
- * leverage; every streak here is the real liquidationPx of a real account the sweep read that
- * minute, which is why a level can be clicked through to the wallet behind it.
+ * It began as the liquidation heatmap's module - a field of time by price, built from the recorded
+ * sweep - and outlived it. The field went on 2026-08-23 with the tab it drew: the archive behind it
+ * is sampled every few minutes, so every level arrived as a row of dashes with holes in it, and the
+ * holes were not quiet minutes but minutes nobody wrote. What is left here is what both remaining
+ * tabs use, and it is the part that was never about heat: where a candle sits in a window, how wide
+ * it should be, what happens to that window when somebody scrolls, and where the labelled lines go.
  *
- * Pure apart from the offscreen canvas it fills, so tools/verify-liqheat.mjs drives it in node.
+ * Pure, so tools/verify-liqheat.mjs can drive it in node.
  */
 
 import { cfont } from './draw.js';
 
 /* ------------------------------------------------------------------ colour */
-
-/* Evenly-spaced stops, expanded to a 256-entry lookup once. Stop zero is the FLOOR - what an
-   empty cell is painted - so none of these begins at black: a field whose background is the page
-   has no surface and every gap in it looks like data. */
-export const RAMPS = {
-  /* The default, in this product's own colours: the chart's ground, through the teal it draws
-     buys with, to the amber of its point of control. Viridis floors at #3b0f52, so an empty field
-     was a saturated purple rectangle beside a near-black chart - the loudest thing on screen was
-     the part with no data in it. Luminance still climbs monotonically, which is what makes a
-     heatmap readable. */
-  slate: {
-    label: 'Slate',
-    stops: ['#151a26', '#1b2a41', '#1e3f5c', '#1e5c72', '#20867f', '#26a69a', '#6fc17f', '#b9c95a', '#e3b341'],
-  },
-  viridis: {
-    label: 'Viridis',
-    stops: ['#3b0f52', '#472d7b', '#3b528b', '#2c728e', '#21918c', '#28ae80', '#5ec962', '#addc30', '#fde725'],
-  },
-  inferno: {
-    label: 'Inferno',
-    stops: ['#1b0c41', '#4a0c6b', '#781c6d', '#a52c60', '#cf4446', '#ed6925', '#fb9b06', '#f7d13d', '#fcffa4'],
-  },
-  ice: {
-    label: 'Ice',
-    stops: ['#08132b', '#102a54', '#14487c', '#1a6ea3', '#2b95c0', '#57bcd4', '#93d9e3', '#c9edf1', '#ffffff'],
-  },
-  ember: {
-    label: 'Ember',
-    stops: ['#180c14', '#3a1020', '#5f142a', '#8a1c30', '#b52f2c', '#d75524', '#ee8420', '#f8b53a', '#ffe08a'],
-  },
-};
 
 const LUTS = new Map();
 
@@ -51,55 +21,7 @@ const hexRgb = (h) => {
   return [parseInt(s.slice(0, 2), 16), parseInt(s.slice(2, 4), 16), parseInt(s.slice(4, 6), 16)];
 };
 
-/** 256 x RGB for a named ramp, built once. */
-export function rampLut(name) {
-  const key = RAMPS[name] ? name : 'slate';
-  let lut = LUTS.get(key);
-  if (lut) return lut;
-  const stops = RAMPS[key].stops.map(hexRgb);
-  lut = new Uint8Array(256 * 3);
-  const segs = stops.length - 1;
-  for (let i = 0; i < 256; i++) {
-    const t = (i / 255) * segs;
-    const s = Math.min(segs - 1, Math.floor(t));
-    const f = t - s;
-    for (let c = 0; c < 3; c++) lut[i * 3 + c] = Math.round(stops[s][c] + (stops[s + 1][c] - stops[s][c]) * f);
-  }
-  LUTS.set(key, lut);
-  return lut;
-}
-
-/** The ramp's floor colour as a CSS string - what the plot is cleared to. */
-export const rampFloor = (name) => (RAMPS[name] ? RAMPS[name] : RAMPS.slate).stops[0];
-
 /* ---------------------------------------------------------------- hygiene */
-
-/**
- * Drop the snapshots that are a measurement of OUR sweep rather than of the market.
- *
- * The poller rebuilds its whale set on every restart, and for a few minutes afterwards it is
- * holding a third of the accounts it normally does. Those snapshots are real files with real
- * numbers in them, and drawn as-is they print a vertical seam straight down the field - every
- * level dimmer, several missing - at whatever minute the service happened to bounce. On a
- * liquidation map that is not a cosmetic problem: a column where the whole book thinned at once
- * is exactly what a cascade looks like, so the artefact tells the reader something that did not
- * happen.
- *
- * A snapshot carrying well under the window's usual account count is not a thin market, it is a
- * half-warmed sweep, so it is left out and the column before it holds. The threshold is generous
- * because a genuinely quieter hour still samples nearly every whale.
- */
-export function usableSnaps(snaps) {
-  if (snaps.length < 8) return snaps;
-  const whales = snaps.map((s) => Number(s.whales) || 0).sort((a, b) => a - b);
-  const med = whales[whales.length >> 1];
-  if (!med) return snaps;
-  const floor = med * 0.72;
-  const kept = snaps.filter((s) => (Number(s.whales) || 0) >= floor);
-  /* Never hand back so little that the picture changes character - if most of the window was
-     swept thin, that IS the window, and saying so is better than showing an hour of it. */
-  return kept.length >= snaps.length * 0.5 ? kept : snaps;
-}
 
 /* ------------------------------------------------------------------- band */
 
@@ -107,90 +29,6 @@ export function usableSnaps(snaps) {
    at 163 billion against a 77,000 mark, and one of those sets the top of the axis and draws
    everything else into the bottom fortieth of the canvas. */
 const SANE_MULT = 20;
-
-/**
- * The price band the field is drawn over.
- *
- * The price PATH is the spine of the picture, so it is always inside the band with room to
- * breathe; the levels are the reason to look, so the band opens out to cover the dense part of
- * the ladder; and a cap keeps one far-out whale from flattening the rest. That order matters -
- * fitting to the levels first is how the earlier version ended up with the candles as a white
- * thread across the middle.
- *
- * @param {Array} snaps    archived snapshots, oldest first
- * @param {Array} candles  optional OHLC over the same window
- * @param {number} awayCap how far past the last mark the band may reach, as a fraction. The wall
- *   view settled on fifteen per cent for the same reason: the ladder genuinely runs to minus sixty
- *   and plus eighty, and showing all of it turns the candles into a thread across the middle.
- */
-export function fitHeatBand(snaps, candles = [], awayCap = 0.14) {
-  let mark = null;
-  for (let i = snaps.length - 1; i >= 0 && mark == null; i--) {
-    if (Number.isFinite(snaps[i].mark) && snaps[i].mark > 0) mark = snaps[i].mark;
-  }
-  let lo = Infinity;
-  let hi = -Infinity;
-  for (const sn of snaps) {
-    if (Number.isFinite(sn.mark) && sn.mark > 0) { lo = Math.min(lo, sn.mark); hi = Math.max(hi, sn.mark); }
-  }
-  for (const c of candles) {
-    if (Number.isFinite(c.l)) lo = Math.min(lo, c.l);
-    if (Number.isFinite(c.h)) hi = Math.max(hi, c.h);
-  }
-  if (!Number.isFinite(lo) || !Number.isFinite(hi) || lo > hi) return null;
-
-  /* Where the notional actually is: walk in from both ends by weight and stop once a tenth of it
-     has been trimmed off each tail. That is a much steadier reading than min/max, which one
-     account with a 4,000-dollar liquidation price can own outright. */
-  const rows = [];
-  let total = 0;
-  for (const sn of snaps) {
-    for (const b of sn.buckets) {
-      const p = b[0];
-      if (!Number.isFinite(p) || p <= 0) continue;
-      if (mark && (p < mark / SANE_MULT || p > mark * SANE_MULT)) continue;
-      const v = (b[1] || 0) + (b[2] || 0);
-      if (v <= 0) continue;
-      rows.push([p, v]);
-      total += v;
-    }
-  }
-  if (rows.length) {
-    rows.sort((a, b) => a[0] - b[0]);
-    const cut = total * 0.10;
-    let acc = 0;
-    let bLo = rows[0][0];
-    for (const r of rows) { acc += r[1]; if (acc >= cut) { bLo = r[0]; break; } }
-    acc = 0;
-    let bHi = rows[rows.length - 1][0];
-    for (let i = rows.length - 1; i >= 0; i--) { acc += rows[i][1]; if (acc >= cut) { bHi = rows[i][0]; break; } }
-    lo = Math.min(lo, bLo);
-    hi = Math.max(hi, bHi);
-  }
-
-  /* The cap, measured from the last mark, but it may never crop the price path - a heatmap whose
-     candles run off the top is broken in a way no amount of pretty field makes up for. */
-  if (mark) {
-    let pLo = Infinity;
-    let pHi = -Infinity;
-    for (const sn of snaps) {
-      if (Number.isFinite(sn.mark) && sn.mark > 0) { pLo = Math.min(pLo, sn.mark); pHi = Math.max(pHi, sn.mark); }
-    }
-    for (const c of candles) {
-      if (Number.isFinite(c.l)) pLo = Math.min(pLo, c.l);
-      if (Number.isFinite(c.h)) pHi = Math.max(pHi, c.h);
-    }
-    if (Number.isFinite(pLo)) {
-      lo = Math.max(lo, Math.min(pLo, mark * (1 - awayCap)));
-      hi = Math.min(hi, Math.max(pHi, mark * (1 + awayCap)));
-    }
-  }
-  const pad = (hi - lo) * 0.03;
-  lo -= pad;
-  hi += pad;
-  if (!(hi > lo)) return null;
-  return [lo, hi];
-}
 
 /* ------------------------------------------------------------------ field */
 
@@ -205,203 +43,7 @@ const nearestBelow = (arr, t) => {
   return out;
 };
 
-/** Median gap between snapshots - the cadence, used to tell an ordinary interval from an outage. */
-export function cadenceMs(snaps) {
-  if (snaps.length < 3) return 5 * 60_000;
-  const gaps = [];
-  for (let i = 1; i < snaps.length; i++) {
-    const g = snaps[i].t - snaps[i - 1].t;
-    if (g > 0) gaps.push(g);
-  }
-  if (!gaps.length) return 5 * 60_000;
-  gaps.sort((a, b) => a - b);
-  return gaps[gaps.length >> 1];
-}
-
-/**
- * Turn the snapshots into a coloured raster.
- *
- * Each snapshot becomes one column of intensities. A bucket does not fill its cell edge to edge -
- * it is splatted with a raised-cosine kernel about its own price, spanning the bucket's height,
- * which is honest (the bucket IS a rounding of real prices to that step) and is what makes the
- * result read as streaks rather than as bricks. Columns are then sampled onto the pixel grid by
- * TIME, holding the last snapshot forward, so the ordinary five-minute cadence draws a continuous
- * surface while a real outage - a gap several cadences wide - stays visibly empty.
- *
- * @returns {{canvas:HTMLCanvasElement|null, vmax:number, cols:number, rows:number, gaps:number}}
- */
-export function buildField(snaps, opts) {
-  const {
-    lo, hi, t0, t1,
-    cols = 900, rows = 480,
-    quantile = 0.985, gamma = 0.62, gain = 1,
-    /* 'both' | 'long' | 'short' - which side of the book the field is a picture of. */
-    side = 'both',
-    ramp = 'slate',
-    makeCanvas,
-  } = opts;
-  const out = { canvas: null, vmax: 0, cols, rows, gaps: 0 };
-  if (!snaps.length || !(hi > lo) || !(t1 > t0)) return out;
-
-  const span = hi - lo;
-  const n = snaps.length;
-  const acc = new Float32Array(n * rows);
-  const times = new Float64Array(n);
-
-  /* ONE STREAK HEIGHT FOR THE WHOLE FIELD, taken from the MEDIAN bucket step.
-   *
-   * The server picks the step per sweep, and it wobbles - BTC's day carries 312 snapshots at $500
-   * and three at $1,000. Sizing each column's kernel from its own snapshot made those three twice
-   * as tall at the same brightness, and they printed as a bright vertical seam straight down the
-   * plot at whatever minute the sweep happened to widen. A seam like that is indistinguishable
-   * from a real market event, which makes it worse than ugly. The step is a property of the coin,
-   * not of the minute, so the median across the window is the honest one to draw with. */
-  const steps = snaps.map((sn) => (sn.bucketSize > 0 ? sn.bucketSize : span / 200)).sort((a, b) => a - b);
-  const step = steps[steps.length >> 1] || span / 200;
-  /* Half the streak's height in rows, floored so a very fine bucket still lights a pixel and its
-     neighbours rather than aliasing in and out as the band is stretched, and capped so a coarse
-     one cannot wash the plot. */
-  const hs = Math.min(rows / 24, Math.max(0.9, (step / span) * rows * 0.55));
-  const ihs = Math.ceil(hs);
-
-  for (let i = 0; i < n; i++) {
-    const sn = snaps[i];
-    times[i] = sn.t;
-    const base = i * rows;
-    for (const b of sn.buckets) {
-      const p = b[0];
-      if (!Number.isFinite(p) || p < lo || p > hi) continue;
-      const v = side === 'long' ? (b[1] || 0) : side === 'short' ? (b[2] || 0) : (b[1] || 0) + (b[2] || 0);
-      if (v <= 0) continue;
-      const rc = (1 - (p - lo) / span) * (rows - 1);
-      const r0 = Math.max(0, Math.floor(rc - ihs));
-      const r1 = Math.min(rows - 1, Math.ceil(rc + ihs));
-      for (let r = r0; r <= r1; r++) {
-        const d = Math.abs(r - rc) / hs;
-        if (d >= 1) continue;
-        acc[base + r] += v * 0.5 * (1 + Math.cos(Math.PI * d));
-      }
-    }
-  }
-
-  /* The brightest end. A straight maximum hands the whole ramp to one whale and leaves the rest of
-     the field in the floor colour, so the top is a high quantile of what is actually lit. */
-  const lit = [];
-  const stride = Math.max(1, Math.floor((n * rows) / 240_000));
-  for (let k = 0; k < acc.length; k += stride) if (acc[k] > 0) lit.push(acc[k]);
-  if (!lit.length) return out;
-  lit.sort((a, b) => a - b);
-  /* GAIN is the reader's control, and it moves the top of the ramp rather than the colours: turn
-     it up and less notional is needed to reach the bright end, so the faint ladder either side of
-     price comes out of the floor. Dividing here means the colour bar keeps telling the truth -
-     what it prints is what the brightest pixel is actually worth. */
-  const vmax = (lit[Math.min(lit.length - 1, Math.floor(lit.length * quantile))] || lit[lit.length - 1])
-    / Math.max(0.05, gain);
-  out.vmax = vmax;
-
-  const cv = makeCanvas ? makeCanvas(cols, rows) : (typeof document !== 'undefined' ? document.createElement('canvas') : null);
-  if (!cv) return out;
-  cv.width = cols;
-  cv.height = rows;
-  const octx = cv.getContext('2d');
-  const img = octx.createImageData(cols, rows);
-  const px = img.data;
-  const lut = rampLut(ramp);
-  const cad = cadenceMs(snaps);
-  /* HOW LONG A COLUMN MAY HOLD THE READING BEFORE IT.
-   *
-   * A liquidation level is an account's position, not a print - it is there for hours, and the
-   * sweep sampling it every five minutes is a convenience, not the resolution of the thing being
-   * measured. So a column with no snapshot of its own carries the last one forward, and only a
-   * real outage - three quarters of an hour with nothing behind it - shows through as empty.
-   * Without the generous floor here, filtering out a fifteen-minute run of half-warmed sweeps
-   * simply moved the seam rather than removing it. */
-  const holdMs = Math.max(cad * 2.5, 45 * 60_000);
-  const inv = 1 / vmax;
-
-  /* Column -> snapshot, by time. */
-  const src = new Int32Array(cols);
-  for (let x = 0; x < cols; x++) {
-    const tx = t0 + ((x + 0.5) / cols) * (t1 - t0);
-    const i = nearestBelow(times, tx);
-    src[x] = i >= 0 && tx - times[i] <= holdMs ? i : -1;
-    if (src[x] < 0) out.gaps++;
-  }
-
-  for (let y = 0; y < rows; y++) {
-    const rowOff = y * cols * 4;
-    for (let x = 0; x < cols; x++) {
-      const i = src[x];
-      let t = 0;
-      if (i >= 0) {
-        const v = acc[i * rows + y] * inv;
-        t = v <= 0 ? 0 : v >= 1 ? 1 : Math.pow(v, gamma);
-      }
-      const li = (t * 255) | 0;
-      const o = rowOff + x * 4;
-      px[o] = lut[li * 3];
-      px[o + 1] = lut[li * 3 + 1];
-      px[o + 2] = lut[li * 3 + 2];
-      px[o + 3] = 255;
-    }
-  }
-  octx.putImageData(img, 0, 0);
-  out.canvas = cv;
-  return out;
-}
-
 /* ----------------------------------------------------------------- hits */
-
-/**
- * Merge liquidations that land on the same spot of the plot into one mark.
- *
- * A cascade is not twelve events a reader wants to count, it is one event - and drawn as twelve
- * overlapping discs it is a blob whose size says nothing, because the twelfth circle covers the
- * first eleven and the ink stops accumulating. Merging by PIXEL rather than by price or by minute
- * is the honest rule here: two liquidations are the same mark exactly when a reader could not have
- * told them apart anyway, which depends on the zoom, which is the thing that changes.
- *
- * The merged mark carries the summed notional, the count, and the largest single hit inside it -
- * so the disc is sized by what the cascade was worth, and clicking it goes to the biggest wallet
- * in it rather than to whichever one happened to be last.
- *
- * @param hits  rows with { ts, price, usd, side, address }
- * @param toXY  (hit) => [x, y] in plot pixels, or null if it is off the plot
- * @param cell  how many pixels apart two marks must be to stay separate
- */
-export function clusterHits(hits, toXY, cell = 7) {
-  const out = [];
-  const byCell = new Map();
-  for (const h of hits) {
-    const xy = toXY(h);
-    if (!xy) continue;
-    const usd = Number(h.usd) || 0;
-    /* Sides never merge. A long being force-sold and a short being force-bought at the same price
-       in the same minute is two markets meeting, not one event, and averaging their colours would
-       say something that did not happen. */
-    const key = `${h.side}|${Math.round(xy[0] / cell)}|${Math.round(xy[1] / cell)}`;
-    let m = byCell.get(key);
-    if (!m) {
-      m = { x: xy[0], y: xy[1], usd: 0, n: 0, side: h.side, top: h, ts: h.ts, price: h.price };
-      byCell.set(key, m);
-      out.push(m);
-    }
-    m.usd += usd;
-    m.n += 1;
-    if (usd > (Number(m.top.usd) || 0)) m.top = h;
-    /* The mark sits where the WEIGHT is, so a big liquidation with a small one beside it does not
-       drag the disc off the price that mattered. */
-    if (m.usd > 0) {
-      const w = usd / m.usd;
-      m.x += (xy[0] - m.x) * w;
-      m.y += (xy[1] - m.y) * w;
-    }
-    if (h.ts < m.ts) m.ts = h.ts;
-  }
-  /* Biggest last, so the loudest mark is the one on top and the one a click finds first. */
-  out.sort((a, b) => a.usd - b.usd);
-  return out;
-}
 
 /* --------------------------------------------------------------- candles */
 
@@ -585,30 +227,3 @@ export function timeTicks(t0, t1, target = 6) {
 
 /* --------------------------------------------------------------- colourbar */
 
-/**
- * The scale, drawn small in a corner of the plot: what the ramp's two ends are worth. Without it
- * the field is a picture; with it the field is a reading.
- */
-export function drawColorbar(ctx, x, y, w, h, ramp, vmax, fmtUsd) {
-  const lut = rampLut(ramp);
-  const g = ctx.createLinearGradient(x, 0, x + w, 0);
-  for (let i = 0; i <= 8; i++) {
-    const li = Math.round((i / 8) * 255);
-    g.addColorStop(i / 8, `rgb(${lut[li * 3]},${lut[li * 3 + 1]},${lut[li * 3 + 2]})`);
-  }
-  ctx.fillStyle = g;
-  ctx.fillRect(x, y, w, h);
-  ctx.strokeStyle = 'rgba(255,255,255,0.18)';
-  ctx.lineWidth = 1;
-  ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
-  ctx.font = cfont(10);
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = 'rgba(226,229,238,0.72)';
-  ctx.textAlign = 'right';
-  /* NAME THE QUANTITY. A bar reading "less ... $69.2M" says which end is bigger and not what the
-     number counts, which on a map with three plausible units - accounts, coins, dollars - is the
-     one thing the reader has to guess. */
-  ctx.fillText('Notional at a level', x - 6, y + h / 2);
-  ctx.textAlign = 'left';
-  ctx.fillText(fmtUsd(vmax), x + w + 6, y + h / 2);
-}
