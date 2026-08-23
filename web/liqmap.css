@@ -111,3 +111,13 @@
 .lv-root.lv-tight .lv-search { flex: 0 1 108px; }
 .lv-root.lv-tight .lv-pills { max-width: 52%; }
 .lv-root.lv-tight .lv-head { gap: 6px; padding: 8px 10px 6px; }
+/* The short spelling of the title only exists below phone width; the long one only above.
+   And at that width the TITLE stops being the thing that gives way - it is the one label on the
+   screen that says what you are looking at, so the chip rail shrinks instead. A header that
+   ellipsises its own name to "Liq M" is worse than a short name: the reader gets a word that is
+   not a word and still learns nothing. */
+.lv-name-short { display: none; }
+.lv-root.lv-tight .lv-name { display: none; }
+.lv-root.lv-tight .lv-name-short { display: inline; }
+.lv-root.lv-tight .lv-title { flex: 0 0 auto; overflow: visible; }
+.lv-root.lv-tight .lv-pills { min-width: 0; max-width: none; flex: 1 1 auto; }

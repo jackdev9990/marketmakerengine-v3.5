@@ -306,7 +306,11 @@ export function renderLiqmap(host, handlers = {}) {
     head.appendChild(back);
   }
   const title = el('div', 'lv-title');
-  title.appendChild(el('span', 'lv-name', 'Liquidation Map'));
+  /* Two spellings of one name, and the CSS picks. A title that ellipsises to "Liquida" is worse
+     than a short one: the reader gets a word that is not a word and still learns nothing. */
+  const nameEl = el('span', 'lv-name', 'Liquidation Map');
+  const shortEl = el('span', 'lv-name lv-name-short', 'Liq Map');
+  title.append(nameEl, shortEl);
   const status = el('span', 'lv-status', '');
   /* ONE place decides what this says. It was set only inside loadMap, so switching tabs left the
      other tab's sentence sitting over the panel until the next twenty-second refresh. */
