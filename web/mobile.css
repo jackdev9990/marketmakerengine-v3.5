@@ -657,8 +657,21 @@
     bottom: 0 !important;
     top: auto !important;
     width: 100% !important;
-    height: min(82%, 640px) !important;
-    max-height: none;
+    /* IT IS AS TALL AS WHAT IS IN IT, up to a ceiling.
+     *
+     * This was a flat `height: min(82%, 640px)`. Every sheet in the application therefore opened
+     * at the same height whatever it held, and most of them hold three rows: the instrument
+     * picker came up as three lines of text and four hundred points of empty ground, the row-size
+     * ladder the same, the alert dialog the same. A surface that is always the same size
+     * regardless of its contents is the single most reliable sign that nobody looked at it, and
+     * it is most of what "AI generated" means when someone says it about a layout.
+     *
+     * `height: auto` with a `max-height` ceiling: short sheets shrink to their rows, long ones
+     * stop at 88% and scroll inside. The body is what scrolls, which is why it gets the min-height
+     * of zero - without it a flex child refuses to shrink below its content and the ceiling does
+     * nothing. */
+    height: auto !important;
+    max-height: min(88%, 680px);
     border: 0;
     border-top: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);
     border-radius: 18px 18px 0 0 !important;
@@ -671,6 +684,14 @@
     box-shadow: 0 -12px 40px rgba(0, 0, 0, .35);
     animation: sheet-up .32s cubic-bezier(.32, .72, 0, 1);
   }
+  .win.sheet { display: flex; flex-direction: column; }
+  .win.sheet .win-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .win.sheet .win-head, .win.sheet .win-foot { flex: 0 0 auto; }
   .win.sheet .win-body, .win.sheet .win-foot { background: transparent; }
   @keyframes sheet-up {
     from { transform: translateY(100%); }
@@ -907,7 +928,49 @@
 
   /* ------------------------------------------------ settings rows on phone */
 
-  .set-nav { gap: 4px; }
+  /* ------------------------------------- a settings window's page list, on a phone
+
+     THE NAV IS A COLUMN, AND A COLUMN COSTS THE WHOLE SCREEN HERE. Every indicator's own window
+     is a 176-point page list beside its content: on a 390-point sheet that leaves 214 for the
+     content, so Auto-Markers - nine pages of it - printed its sentences four words to a line
+     beside a rail of nine one-word rows. It is the clearest example in the build of a desktop
+     layout put on a phone rather than a phone layout.
+
+     Across the top instead, as a strip of chips that scrolls sideways: the same nine pages, one
+     tap each, and the content gets all 390. It is the same shape the indicator menu's categories
+     wear and the same shape the wire's do, so the third list a reader meets is one they already
+     know how to drive. */
+  .set-split, .ind-split { flex-direction: column; min-height: 0; }
+  .set-nav {
+    flex: 0 0 auto;
+    flex-direction: row;
+    gap: 6px;
+    padding: 8px 16px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    background: transparent;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    /* The strip is the thing that scrolls sideways; the page under it must not. */
+    scroll-snap-type: x proximity;
+  }
+  .set-nav::-webkit-scrollbar { display: none; }
+  .set-navitem {
+    flex: 0 0 auto;
+    scroll-snap-align: start;
+    height: 34px;
+    padding: 0 14px;
+    border-radius: 17px;
+    background: var(--panel-2);
+    font-size: var(--t-md);
+    font-weight: var(--w-semi);
+  }
+  .set-navitem.on { background: var(--sel); color: var(--ink); }
+  /* The chevron and the star that mark a group in the desktop tree have no column to sit in
+     here, and a caret on a chip points at nothing. */
+  .set-navitem > svg:first-child { display: none; }
+  .set-pane, .ind-split .set-pane { padding: 0; min-width: 0; }
   .fld {
     min-height: 52px;
     padding: 6px 16px;
@@ -1124,7 +1187,20 @@
    * else. They had drifted to 32, 34 and 36 across five files, all of them under the floor and
    * none of them agreeing. They sit in a horizontal scroller, so the whole cost of fixing this is
    * six points of height on one row. */
-  .ip-pill, .ip-tab, .nw-chip, .im-cat, .chip.tpf-chip { min-height: var(--m-ctl); }
+  .ip-pill, .ip-tab, .nw-chip, .im-cat { min-height: var(--m-ctl); }
+  /* THE PROFILE BOARD'S CONTROLS ARE ONE STRIP, NOT THREE ROWS. Eleven chips wrapping at thumb
+     height took three hundred points off the top of an 844-point screen before the profile it is
+     all for got a pixel. A row that scrolls sideways costs one row whatever is in it, and the
+     first four chips - which are the ones anybody presses - are the four that are on screen. */
+  .tpf-controls {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .tpf-controls::-webkit-scrollbar { display: none; }
+  .tpf-seg { flex: 0 0 auto; }
+  .chip.tpf-chip { min-height: 34px; flex: 0 0 auto; }
+  .ctl.tpf-fit { flex: 0 0 auto; }
   .ctl.tpf-fit { min-width: var(--m-ctl); min-height: var(--m-ctl); }
   /* Inside a 44-point row, and secondary to it: a miss lands on the row, which opens the
      instrument the star belongs to. */
@@ -1144,8 +1220,10 @@
   input[type="checkbox"].fld-input { width: 28px; height: 28px; min-height: 28px; }
   .set-foot .btn, .th-foot .btn, .win-foot .btn { min-height: var(--m-ctl); }
 
-  /* The news wire's own chrome - the source and search buttons; its chips are above. */
-  .nw-chip { padding: 0 12px; }
+  /* The news wire's own chrome - the source and search buttons; its chips are above.
+     NOT the padding: news.css narrows these deliberately below 420 so that all five categories
+     fit the strip, and re-widening them here pushed World off the end. Height is this file's
+     business; width is that rule's. */
   .ctl.nw-tool { min-width: var(--m-ctl); min-height: var(--m-ctl); }
   /* The pill stays a word in a headline; the press area grows around it instead. */
   .nw-pill { padding: 5px 8px; }
@@ -1154,12 +1232,24 @@
   .ctl.fl-fbtn, .fl-step { min-height: var(--m-ctl); }
   .wl-listname, .wl-tool { min-height: 34px; min-width: 34px; }
 
+  /* ---------------------------------------------------------- the alert dialog
+
+     A LABEL COLUMN AND A FIELD COLUMN is a desktop form. At 390 points the labels took 104 and
+     the fields got 240, so "Fires when price passes the level either way" wrapped to two lines
+     beside a one-word label and the whole dialog read as a table that had been squeezed. Stacked:
+     the label above its field, full width, which is how every phone form is built.
+
+     And the notification checkboxes sit in a 16-point grid column - they carry no class of their
+     own, so the settings floor never reached them and they were the browser's 13-point default.
+     Raising the box without the column meant the box grew INTO its own label: "Notify in this
+     browser" printed underneath a tick. The column and the box are one number now. */
   .al-input { min-height: 44px; font-size: var(--t-input-touch); }
-  /* The alert dialog's notification checkboxes carry no class of their own, so the settings rule
-     above never reached them and they stayed at the browser's 13-point default. The row IS a
-     label and so it is tappable, but a 13-point box beside a 40-point field is the "cheap" tell
-     as much as it is a miss. */
-  .al-chan input[type="checkbox"] { width: 26px; height: 26px; }
+  .al-row { grid-template-columns: 1fr; gap: 4px; }
+  .al-label { line-height: var(--lh-ui); font-size: var(--t-md); }
+  .al-chan { grid-template-columns: 26px 1fr; }
+  .al-chan input[type="checkbox"] { width: 26px; height: 26px; margin: 0; }
+  .al-chan-label { font-size: var(--t-lg); }
+  .al-msg { min-height: 72px; }
 
   /* The liquidation map's own strip: period, market and the camera. Twenty points tall, on the
      view a phone reaches for when it wants to know where the stops are. */
@@ -1189,6 +1279,29 @@
      children lose the group's own hairline top and bottom. */
   :root[data-mobile] .stepper { height: calc(var(--m-ctl) + 2px); }
   .mtab-x { width: 32px; height: 32px; border-radius: 16px; }
+
+  /* --------------------------------------------- the gestures card, on a phone
+
+     The desktop card is a three-column reference sheet sized so the whole thing is taken in at
+     once. One column here, rows at reading size. */
+  .keys-cols { display: flex; flex-direction: column; gap: 0; }
+  .keys-group { min-width: 0; padding: 0; border: 0; background: transparent; border-radius: 0; }
+  .keys-group h3 {
+    padding: 14px 16px 6px;
+    font-size: var(--t-xs);
+    letter-spacing: var(--tr-label);
+  }
+  .keys-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 44px;
+    padding: 4px 16px;
+    box-shadow: inset 0 1px 0 var(--line);
+  }
+  .keys-combo { flex: 0 0 auto; min-width: 96px; }
+  .keys-label { flex: 1 1 auto; font-size: var(--t-md); }
+  .keys-row kbd { font-size: var(--t-md); }
 
   /* ------------------------------------------------------------ tabstrip */
 
@@ -1257,6 +1370,14 @@
      "Short so". "Liquidated Short:" is the reference channel's own wording. */
   .fl-what-full { display: inline; }
   .fl-what-abbr { display: none; }
+  /* EXCEPT WHERE THE ROW CARRIES A CHIP. An imminent row is "Imminent Short Liquidation:" plus
+     "0.4% away", and the chip is the half that matters - it is the whole reason the row is on
+     screen before anything has happened. The phrase is what gives, and it has a short form that
+     says the same thing: "Short soon". Without this the cell clipped its own chip to "0.4% aw",
+     which is a number ending mid-word on the one row that exists to state it. */
+  .fl-row.imminent .fl-what-full { display: none; }
+  .fl-row.imminent .fl-what-abbr { display: inline; }
+  .fl-away, .fl-pnl { flex: 0 0 auto; }
 
   /* The second line is metadata, so it reads as metadata. */
   .fl-price, .fl-who, .fl-time { font-size: var(--t-sm); color: var(--ink-faint); }

@@ -117,6 +117,8 @@ export const GROUPS = [
  */
 const GESTURES = [
   {
+    /* Every row here is a gesture the code actually implements - see the note above. */
+    gestures: true,
     title: 'The chart',
     items: [
       { keys: ['Drag'], label: 'Move through time' },
@@ -127,6 +129,8 @@ const GESTURES = [
     ],
   },
   {
+    /* Every row here is a gesture the code actually implements - see the note above. */
+    gestures: true,
     title: 'The price axis',
     items: [
       { keys: ['Drag'], label: 'Stretch or squash the prices' },
@@ -135,12 +139,16 @@ const GESTURES = [
     ],
   },
   {
+    /* Every row here is a gesture the code actually implements - see the note above. */
+    gestures: true,
     title: 'The time axis',
     items: [
       { keys: ['Drag'], label: 'Zoom in and out of time' },
     ],
   },
   {
+    /* Every row here is a gesture the code actually implements - see the note above. */
+    gestures: true,
     title: 'The order book',
     items: [
       { keys: ['Drag'], label: 'Walk up and down the ladder' },
@@ -150,6 +158,8 @@ const GESTURES = [
     ],
   },
   {
+    /* Every row here is a gesture the code actually implements - see the note above. */
+    gestures: true,
     title: 'Getting around',
     items: [
       { keys: ['Tap', '+'], label: 'Open a view beside this one' },
@@ -176,7 +186,11 @@ export function shortcutsCard(groups) {
     const box = el('section', 'keys-group');
     box.appendChild(el('h3', null, g.title.toUpperCase()));
     for (const item of g.items) {
-      const bound = !!(item.run || item.mouse);
+      /* A GESTURE IS BOUND BY BEING A GESTURE. The keymap marks a row unbound when it has no
+         `run`, which is right for a key that does nothing yet and wrong for "drag to pan" - that
+         is handled in a pointer listener, not in this table, and printing "not bound yet" beside
+         every line of the gestures card said the whole of the touch build did nothing. */
+      const bound = !!(item.run || item.mouse || g.gestures);
       const row = el('div', 'keys-row' + (bound ? '' : ' keys-unbound'));
       const keys = el('span', 'keys-combo');
       item.keys.forEach((k) => keys.appendChild(el('kbd', null, k)));
