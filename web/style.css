@@ -1459,9 +1459,13 @@ canvas { display: block; height: 100%; touch-action: none; cursor: crosshair; }
 .fld-label { color: var(--ink); font-size: var(--t-lg); }
 .fld-help { grid-column: 1 / -1; color: var(--ink-faint); font-size: var(--t-md); line-height: var(--lh-text); }
 
+/* A field's VALUE, so it takes the value weight. Label and value both ran at regular and were
+   separated by size and colour alone; in a tree of eight hundred rows the one thing you are
+   actually scanning for is what each row is SET TO, and it was the quietest thing in the row. */
 .fld-input {
   font: inherit;
   font-size: var(--t-sm);
+  font-weight: var(--w-medium);
   color: var(--ink);
   background: var(--bg);
   border: 1px solid var(--line);
@@ -1527,7 +1531,8 @@ select.fld-input { min-width: 154px; cursor: pointer; }
 }
 .fld-pick svg { color: var(--ink-faint); flex: 0 0 auto; }
 .fld-pick:hover svg { color: var(--ink); }
-.fld-pick-val { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The same, for a chosen option: it is a value, not the name of one. */
+.fld-pick-val { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--w-medium); }
 /* The keyboard's place in a menu: the same ink language as the pointer's. */
 .ctx-item.kb { color: var(--ink); }
 

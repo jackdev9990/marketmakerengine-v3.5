@@ -30,6 +30,9 @@ const page = await browser.newPage({ viewport: { width: 1680, height: 1000 } });
 await page.goto('http://localhost:8080/chart.html', { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(9000);
 if (SCENE === 'picker') { await page.click('#symBtn'); await page.waitForTimeout(1500); }
+if (SCENE === 'settings') { await page.click('#settingsBtn'); await page.waitForTimeout(2500); }
+if (SCENE === 'indicators') { await page.click('#indicatorsBtn'); await page.waitForTimeout(2000); }
+if (SCENE === 'keys') { await page.click('#keysBtn'); await page.waitForTimeout(1500); }
 
 /* Tag every element that owns visible text, so the CDP walk has a stable handle on it. */
 const nodes = await page.evaluate(() => {
