@@ -1419,10 +1419,18 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
   white-space: nowrap;
   line-height: 1.4;
 }
-.lv-card-px { font: 600 12px var(--ui); color: var(--ink); font-variant-numeric: tabular-nums; }
-.lv-card-n { font: 10.5px var(--ui); margin-top: 2px; font-variant-numeric: tabular-nums; }
-.lv-card-n .long { color: #ff7a8a; }
-.lv-card-n .short { color: #4ade80; }
+/* The dim label over the band, HD's own first line - it is the quietest thing in the card because
+   it is the only part that never changes. */
+.lv-card-lbl { font: 10px var(--ui); color: var(--ink-faint); letter-spacing: .02em; }
+.lv-card-px { font: 600 13px var(--ui); color: var(--ink); font-variant-numeric: tabular-nums; margin-top: 1px; }
+.lv-card-n { font: 600 12px var(--ui); margin-top: 3px; font-variant-numeric: tabular-nums; }
+/* THE SAME INKS THE BARS ARE DRAWN IN. These were '#ff7a8a' and '#4ade80' - Tailwind's rose-400
+   and green-400 - which is the pair the canvas was moved off precisely because this product uses
+   it nowhere else. The card floats a few pixels above the bar it describes, so it was the one
+   place the old palette and the new one could be seen touching. Red is a LONG being liquidated,
+   because reaching a long's liquidation price means forced selling. */
+.lv-card-n .long { color: var(--sell-hi); }
+.lv-card-n .short { color: var(--buy-hi); }
 .lv-card-n .dim { color: var(--ink-faint); }
 .lv-side {
   flex: 0 0 290px;

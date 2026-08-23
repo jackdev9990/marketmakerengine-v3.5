@@ -37,6 +37,10 @@ const TOP_PAD = 10;
 /* The heatmap's controls sit ON the plot the way the wall view's do, but it carries two rows of
    them - tabs above, window and ramp below - so its field starts lower. */
 const HEAT_HEAD = 66;
+/* And the same for the map and the stops, which carry ONE row of controls. Without it the plot
+   started at the very top of the canvas, so a level near the top of the band was drawn underneath
+   the tab row, and the "$X short liqs above" marker printed through the timeframe pills. */
+const WALL_HEAD = 34;
 /* THE APPLICATION'S OWN INKS, read at draw time.
  *
  * These were '#ff7a8a' and '#4ade80' - Tailwind's rose-400 and green-400, which is a palette this
@@ -134,11 +138,6 @@ function drawAxisFrame(ctx, w, h, plotRight, plotBottom) {
   ctx.lineTo(plotRight + 0.5, plotBottom + 0.5);
   ctx.lineTo(0, plotBottom + 0.5);
   ctx.stroke();
-}
-
-function fmtAxisDate(ms) {
-  const d = new Date(ms);
-  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
 /* The reference's price fit: candles UNION the central 96% of liq notional (2% of notional
@@ -239,6 +238,7 @@ export function closeLiqmapView() {
   for (const inst of [...live]) inst.destroy();
   if (!st) return;
   clearInterval(st.timer);
+  st.offKey?.();
   st.ro?.disconnect();
   st.root.remove();
   st = null;
@@ -276,6 +276,10 @@ export function renderLiqmap(host, handlers = {}) {
     hits: null,    // realised liquidations over the heat window; null = not read yet
     marks: null,   // those hits merged in pixel space, keyed on the geometry that made them
     flash: null,   // a short-lived confirmation drawn on the canvas
+    selectedPrice: null, // the level the drill-in window is open on, lit like a hover
+    pinch: null,   // a two-finger gesture in progress
+    overCanvas: false, // the pointer is over the plot, which is what arms the keyboard
+    offKey: null,
     showHits: read(K_HITS, '1') !== '0',
     heatDays: null, // which UTC days the archive holds for this coin
     heatField: null,// the built raster, keyed on everything it is a picture of
@@ -682,6 +686,7 @@ export function renderLiqmap(host, handlers = {}) {
         st.heatField = null;
         st.heatCandles = [];
         st.hits = null;
+        st.selectedPrice = null;
         st.marks = null;
         st.stops = null;
         loadMap();
@@ -1240,6 +1245,7 @@ export function renderLiqmap(host, handlers = {}) {
     const xOf = (ms) => plotLeft + ((ms - t0) / tSpan) * plotW;
     st.geom = { plotLeft, plotRight, plotTop, plotBottom, plotW, plotH, yOf, loP, hiP, span,
       t0f: fullT0, t1f: fullT1, vt0: t0, vt1: t1 };
+    try { window.__liqGeom = st.geom; } catch { /* not a browser */ }
 
     /* The raster. Rebuilt only when what it is a picture OF changes - band, window, ramp,
        intensity, size - because building it walks every bucket of every snapshot. */
@@ -1304,8 +1310,12 @@ export function renderLiqmap(host, handlers = {}) {
       ctx.rect(plotLeft, plotTop, plotW, plotH);
       ctx.clip();
       const vis = candles.filter((c) => c.t >= t0 - tSpan * 0.02 && c.t <= t1 + tSpan * 0.02);
-      const cellW = plotW / Math.max(1, vis.length);
-      const bodyW = Math.max(1, cellW * 0.6);
+      /* WIDTH COMES FROM TIME, NOT FROM A COUNT. Sized as plotWidth / howManyCandles, the bodies
+         stayed the same width however far you zoomed in - and once the view could be pushed past
+         the newest data, the count included bars that were off screen, so they got THINNER as you
+         scrolled into empty space. */
+      const bodyW = liqheat.candleWidth(candles, tSpan, plotW, 0.62);
+      const cellW = bodyW / 0.62;
       const cfg = {
         candleMode: cellW < 3 ? 'HL' : 'Color Candle',
         candleBodyOpacity: 100,
@@ -1617,7 +1627,7 @@ export function renderLiqmap(host, handlers = {}) {
 
     const plotLeft = 0;
     const plotRight = w - PRICE_AXIS_W;
-    const plotTop = TOP_PAD;
+    const plotTop = TOP_PAD + WALL_HEAD;
     const plotBottom = h - TIME_AXIS_H;
     const plotW = plotRight - plotLeft;
     const plotH = plotBottom - plotTop;
@@ -1631,6 +1641,10 @@ export function renderLiqmap(host, handlers = {}) {
     const xOf = (ms) => plotLeft + ((ms - vt0) / tSpan) * plotW;
 
     st.geom = { plotLeft, plotRight, plotTop, plotBottom, plotW, plotH, yOf, loP, hiP, span, t0f, t1f, vt0, vt1 };
+    /* Published for probes. A navigation gesture is only testable against the SHAPE of the window
+       it produced - "did something change" would have passed all the way through the report that
+       this thing could not be scrolled to the right. */
+    try { window.__liqGeom = st.geom; } catch { /* not a browser */ }
 
     drawAxisFrame(ctx, w, h, plotRight, plotBottom);
 
@@ -1681,40 +1695,108 @@ export function renderLiqmap(host, handlers = {}) {
       ? (m.bucketSize / span) * plotH
       : plotH / Math.max(18, rows.length * 1.25);
     const barH = Math.max(1, bandPx);
+    /* Published on the geometry so the click rule can ask "is the pointer inside a band" with the
+       same number the renderer used to draw it. Assigned rather than passed into the literal above:
+       it is derived from the rows, which are not known until here. */
+    st.geom.bandPx = bandPx;
     /* A HAIRLINE OF GROUND BETWEEN NEIGHBOURS, but only once there is room for one. Tiling
        perfectly is right for the data and slightly wrong for the eye: a run of adjacent buckets
        becomes one block and the ladder inside it disappears. One pixel back, taken only when the
        band is at least four, keeps each level countable without ever opening a gap that reads as
        an empty price. */
     const drawH = barH >= 4 ? barH - 1 : barH;
+    /* Published so the hover test can be ONE function - see bandAt. */
+    st.geom.barH = barH;
 
+    const hotPrice = st.hover && st.hover.x <= plotRight ? bandAt(st.hover.y)?.price ?? null : null;
+
+    /* THE BAR'S FACE, ported from the build he is comparing against.
+     *
+     * HyperDiscipline's LiqOverlay drew these as right-flush bars with a FLAT fill and a one-pixel
+     * rim in the same ink one step brighter, rounded on the left tip and square against the axis:
+     *
+     *     background: hexA(solid, 0.6)
+     *     boxShadow:  inset 0 0 0 1px hexA(solid, 0.9)
+     *     borderRadius: 2px 0 0 2px
+     *
+     * What stood here instead was a gradient fading off the wall. It is a defensible idea and it
+     * is not the reference - "still not the best, it should be like hyperdash" - and the reason the
+     * flat face wins is that a gradient has no edge, so a run of neighbouring levels blurs into one
+     * smear and you cannot count the ladder. The rim gives every level a boundary; LENGTH alone
+     * carries the size, which is what was asked for in the first place.
+     *
+     * LIT is the other half of his ask: "a yellow rectangle highlight when you hover". His build
+     * used HD.warn - #e8b14d - for both the fill and the rim, on hover and on the selected level,
+     * and that is the colour here. */
+    const GOLD = '#e8b14d';
+    /* Published for probes, so a headless pass can put the pointer on a real bar rather than at a
+       fraction of the plot that happens to have one today. */
+    try { window.__liqBars = rows.map((x) => ({ price: x.price, n: x.notional })); } catch { /* not a browser */ }
     for (const x of rows) {
       const yc = yOf(x.price);
       const y = yc - barH / 2;
       const frac = x.notional / maxN;
-      const w = Math.max(3, frac * plotW * 0.92);
-      const base = x.isLong ? inkLong() : inkShort();
-      /* DENSEST AT THE WALL, thinning toward the tip.
-       *
-       * A flat rectangle carries its size in its length and then shouts it a second time in its
-       * area, so a handful of long bars became slabs across the plot and the candles were behind a
-       * curtain. The level itself is AT the price on the right; how far the bar reaches is how much
-       * is stacked there. Painting it as a gradient off the wall says exactly that, and gives back
-       * the left two thirds of every long bar to the price action drawn over it.
-       *
-       * The alpha ramp is still driven by `frac`, so a big level is denser at every point along it
-       * than a small one - length and density agree rather than competing. */
-      const g = ctx.createLinearGradient(plotRight - w, 0, plotRight, 0);
-      g.addColorStop(0, hexA(base, 0.04 + 0.10 * frac));
-      g.addColorStop(0.55, hexA(base, 0.16 + 0.34 * frac));
-      g.addColorStop(1, hexA(base, 0.30 + 0.52 * frac));
-      ctx.fillStyle = g;
-      ctx.fillRect(plotRight - w, y, w, drawH);
-      /* THE CAP. A gradient has no edge, and the one pixel that has to be exact is the one naming
-         the price - so the wall end gets a hard bright line. It is what a level actually IS: the
-         reading is "there is a wall here", and the bar behind it is only how deep. */
-      ctx.fillStyle = hexA(base, 0.55 + 0.45 * frac);
-      ctx.fillRect(plotRight - 2, y, 2, drawH);
+      const w = Math.max(6, frac * plotW * 0.92);
+      const lit = (hotPrice != null && x.price === hotPrice)
+        || (Number.isFinite(st.selectedPrice) && x.price === st.selectedPrice);
+      const base = lit ? GOLD : (x.isLong ? inkLong() : inkShort());
+      const x0 = plotRight - w;
+      /* Rounded at the tip, square against the axis - the bar is anchored there, and a radius on
+         that end would leave a sliver of ground between it and the price it names. */
+      const r = drawH >= 5 ? 2 : 0;
+      ctx.beginPath();
+      ctx.moveTo(plotRight, y);
+      ctx.lineTo(x0 + r, y);
+      if (r) ctx.arcTo(x0, y, x0, y + r, r);
+      ctx.lineTo(x0, y + drawH - r);
+      if (r) ctx.arcTo(x0, y + drawH, x0 + r, y + drawH, r);
+      ctx.lineTo(plotRight, y + drawH);
+      ctx.closePath();
+      ctx.fillStyle = hexA(base, lit ? 0.88 : 0.6);
+      ctx.fill();
+      /* The rim is drawn INSIDE the shape, which is what an inset box-shadow does and what keeps
+         a one-pixel band from disappearing into its own outline. */
+      if (drawH >= 3) {
+        ctx.save();
+        ctx.clip();
+        ctx.strokeStyle = hexA(base, lit ? 1 : 0.9);
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    /* OFF-RANGE MARKERS, his build's own. When the band is zoomed in, most of the ladder is
+       outside it - and a map that simply stops at its edges reads as a map with nothing there.
+       Plain coloured text, no pill, no arrow glyph, no "zoom out" call to action: his note on that
+       line says those read as AI chrome. */
+    if (buckets.length) {
+      let aboveUsd = 0;
+      let belowUsd = 0;
+      for (const b of buckets) {
+        const nUsd = (b.longNotional || 0) + (b.shortNotional || 0);
+        if (!(nUsd > 0)) continue;
+        if (b.price > hiP) aboveUsd += nUsd;
+        else if (b.price < loP) belowUsd += nUsd;
+      }
+      ctx.font = '600 10px Inter, system-ui';
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      ctx.shadowColor = 'rgba(0,0,0,0.75)';
+      ctx.shadowBlur = 4;
+      ctx.shadowOffsetY = 1;
+      if (aboveUsd > 0) {
+        ctx.fillStyle = inkShort();
+        ctx.fillText(`${fmtUsd(aboveUsd)} short liqs above`, plotRight - 10, plotTop + 14);
+      }
+      if (belowUsd > 0) {
+        ctx.fillStyle = inkLong();
+        ctx.fillText(`${fmtUsd(belowUsd)} long liqs below`, plotRight - 10, plotBottom - 14);
+      }
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetY = 0;
+      ctx.textBaseline = 'alphabetic';
+      ctx.textAlign = 'left';
     }
 
     // 2) price on top - a line when the candle range is a sliver of the band, candles otherwise
@@ -1736,8 +1818,9 @@ export function renderLiqmap(host, handlers = {}) {
        * against his BTCUSD chart was usually not showing candles at all. The real chart has no such
        * mode; when its bars get narrow it draws HL, and it draws it through the same function. That
        * rule is copied exactly rather than approximated, so the two panes agree at every width. */
-      const cellW = plotW / Math.max(1, st.candles.length);
-      const bodyW = Math.max(1, cellW * 0.62);
+      /* Same rule as the heatmap's: a candle is as wide as the time it covers. */
+      const bodyW = liqheat.candleWidth(st.candles, tSpan, plotW, 0.62);
+      const cellW = bodyW / 0.62;
       const cfg = {
         candleMode: cellW < 3 ? 'HL' : 'Color Candle',
         candleBodyOpacity: 100,
@@ -1819,7 +1902,9 @@ export function renderLiqmap(host, handlers = {}) {
          over this canvas, so drawing the legend at the top pad put it straight underneath them -
          "Heatmap History" and the OHLC in the same pixels. The reference puts its legend on the
          line under the controls, which is also the only place it fits. */
-      const legendY = TOP_PAD + 34;
+      /* On the head band now, not inside the plot. It used to be drawn over the levels, which is
+         where the reference puts it only because the reference had nothing else up there. */
+      const legendY = plotTop - 11;
       const put = (t, col) => { ctx.fillStyle = col; ctx.fillText(t, x, legendY); x += ctx.measureText(t).width + 5; };
       put(`${dispTicker(st.coin)}/USD`, 'rgba(154,160,178,0.9)');
       put(`· ${st.tf.toUpperCase()} · Hyperliquid`, 'rgba(154,160,178,0.55)');
@@ -1897,10 +1982,17 @@ export function renderLiqmap(host, handlers = {}) {
       ctx.fillText('price unavailable - liquidation levels only',
         plotLeft + plotW / 2, plotBottom + TIME_AXIS_H / 2 + 1);
     } else {
-      const TT = 5;
-      for (let i = 0; i <= TT; i++) {
-        const ms = vt0 + (tSpan * i) / TT;
-        ctx.fillText(fmtAxisDate(ms), Math.min(Math.max(xOf(ms), 24), plotRight - 24), plotBottom + TIME_AXIS_H / 2 + 1);
+      /* THE SAME RUNGS THE HEATMAP USES: round clock times, the date only where the day turns.
+         This sliced the window five ways and printed whatever the slices landed on, so the labels
+         moved as you panned - and once the view could be pushed into empty space past the newest
+         candle, they went on printing dates over a region with nothing in it. */
+      for (const tk of liqheat.timeTicks(vt0, vt1, Math.max(3, Math.round(plotW / 150)))) {
+        const x = xOf(tk.ms);
+        if (x < plotLeft - 2 || x > plotRight - 8) continue;
+        if (!tk.major && x < plotLeft + 16) continue;
+        ctx.fillStyle = tk.major ? 'rgba(226,229,238,0.85)' : 'rgba(154,160,178,0.8)';
+        const lw = ctx.measureText(tk.label).width;
+        ctx.fillText(tk.label, Math.max(plotLeft + lw / 2 + 2, x), plotBottom + TIME_AXIS_H / 2 + 1);
       }
     }
 
@@ -1973,6 +2065,34 @@ export function renderLiqmap(host, handlers = {}) {
     return best;
   };
 
+  /* WHICH BAND THE POINTER IS IN, asked once and answered once.
+   *
+   * The lit bar and the hover card were each doing their own hit test and disagreeing. The bar
+   * measured against the band's own height; the card used a flat eighteen pixels. A band is
+   * usually far thinner than that, so there was a ring around every level where the card appeared,
+   * named a price and a size, and nothing on the map was highlighted - the reading pointed at
+   * nothing. The card also searched EVERY bucket including ones outside the visible price range,
+   * so it could name a level that is not drawn at all.
+   *
+   * Both go through this now, so the card is visible exactly when a bar is lit, by construction
+   * rather than by keeping two numbers in step.
+   */
+  const bandAt = (y) => {
+    const g = st.geom;
+    if (!g || !Number.isFinite(g.barH)) return null;
+    if (y < g.plotTop || y > g.plotBottom) return null;
+    let best = null;
+    let bestD = g.barH / 2 + 1;
+    for (const b of activeBuckets()) {
+      if (!Number.isFinite(b.price) || b.price < g.loP || b.price > g.hiP) continue;
+      const d = Math.abs(g.yOf(b.price) - y);
+      if (d <= bestD) { bestD = d; best = b; }
+    }
+    return best;
+  };
+
+  /* A CLICK reaches further than a hover on purpose: anywhere in the band drills into the closest
+     level, because clicking is a decision and the pointer is already where you meant it. */
   const nearestBucket = (y, tol = 18) => {
     const g = st.geom;
     const buckets = activeBuckets();
@@ -1990,7 +2110,7 @@ export function renderLiqmap(host, handlers = {}) {
   const paintCard = () => {
     if (st.mode === 'heat') { card.hidden = true; return; } // the heat view draws its own readout
     const hv = st.hover;
-    const b = hv ? nearestBucket(hv.y) : null;
+    const b = hv ? bandAt(hv.y) : null;
     if (!b) { card.hidden = true; return; }
     /* THE REFERENCE'S OWN CARD, word for word: a price RANGE on the first line - the bucket is a
        band, not a price, and saying "$73,800" for a band that runs to $73,900 is a small lie - and
@@ -1998,21 +2118,34 @@ export function renderLiqmap(host, handlers = {}) {
        "$73,845  Long 27.28M · Short 0", which is the same numbers arranged as a debug print. */
     card.innerHTML = '';
     const width = activeMap()?.bucketSize || 0;
+    /* HD's own three lines, checked against LiqOverlay.jsx rather than remembered: a dim label,
+       the band, then the side and its size. Ours had the label inline as "Price: $78,000 -
+       $78,100", which makes the longest line in the card the one carrying the least. */
+    card.appendChild(el('div', 'lv-card-lbl', 'Price range'));
     card.appendChild(el('div', 'lv-card-px',
-      width > 0 ? `Price: $${fmtPx(b.price)} - $${fmtPx(b.price + width)}` : `Price: $${fmtPx(b.price)}`));
+      width > 0 ? `$${fmtPx(b.price)} - $${fmtPx(b.price + width)}` : `$${fmtPx(b.price)}`));
     const isLong = (b.longNotional || 0) >= (b.shortNotional || 0);
     const total = isLong ? b.longNotional : b.shortNotional;
     const line = el('div', 'lv-card-n');
-    /* The card names what this tab is showing. On the stops tab the same red band is a resting sell
-       stop, not a long liquidation, and calling it the latter would be the one place the two
-       datasets are confusable. */
+    /* NOTHING HERE HAS BEEN LIQUIDATED, and the card was the last place still saying it had. It
+       read "Short Liquidations: $25.98M" for open positions and the price the venue would close
+       them at - which is the exact error the side panel was corrected for, left standing on the
+       same screen, so one surface disagreed with itself a hand's width apart. HD says "Short liqs"
+       here; this product decided the honest noun is the position, and the panel beside it already
+       counts them that way.
+
+       The tab matters too: on Stops the same red band is a resting sell order, not a long's
+       liquidation, which is the one place the two datasets could be confused for each other. */
     const what = st.mode === 'stops'
-      ? `${isLong ? 'Sell' : 'Buy'} Stops`
-      : `${isLong ? 'Long' : 'Short'} Liquidations`;
-    line.appendChild(el('span', isLong ? 'long' : 'short', `${what}: ${fmtUsd(total)}`));
+      ? `${isLong ? 'Sell' : 'Buy'} stops`
+      : `${isLong ? 'Long' : 'Short'} positions`;
+    line.appendChild(el('span', isLong ? 'long' : 'short', `${what}  ${fmtUsd(total)}`));
     card.appendChild(line);
     const left = hv.x > stage.clientWidth * 0.6;
-    card.style.top = Math.max(6, hv.y - 28) + 'px';
+    /* Clamped BELOW the control band, not to the top of the canvas: hovering the highest level
+       used to slide the card up under the tab row, where it covered the very controls you would
+       reach for next. */
+    card.style.top = Math.max((st.geom?.plotTop ?? TOP_PAD) + 2, hv.y - 28) + 'px';
     card.style.left = left ? '' : (hv.x + 12) + 'px';
     card.style.right = left ? (stage.clientWidth - hv.x + 12) + 'px' : '';
     card.hidden = false;
@@ -2020,34 +2153,152 @@ export function renderLiqmap(host, handlers = {}) {
 
   /* --------------------------------------------------------- interactions */
 
+  /* ------------------------------------------------------- moving around
+
+     THE SAME GESTURES THE CHART NEXT DOOR HAS, and for the same reasons.
+
+     What was here could pan and zoom, and still felt locked, because the right edge was welded to
+     the newest data: `if (nt1 > t1f) nt1 = t1f`. Every real charting tool lets the last bar be
+     dragged left into empty space, and on a liquidation map that space is the entire question -
+     the walls are AHEAD of price. lib/liqheat.js owns the arithmetic (clampWindow / zoomWindow /
+     panWindow, one whole screen of overscroll, the same constant the chart settled on), so the two
+     views and the keyboard cannot drift apart. */
+
+  /* Following, or a window. null means "pinned to the live edge", which is what keeps the view on
+     the newest data as the sweep writes more of it. */
+  const setWindow = (w) => {
+    const g = st.geom;
+    if (!g) return;
+    st.view = liqheat.isFullWindow(w, g.t0f, g.t1f) ? null : w;
+    render();
+  };
+
+  const zoomTime = (factor, anchorFrac) => {
+    const g = st.geom;
+    if (!g || !(g.t1f > g.t0f)) return;
+    setWindow(liqheat.zoomWindow(g.vt0, g.vt1, g.t0f, g.t1f, factor, anchorFrac));
+  };
+
+  /* A step is a fraction of what is on screen, not a fixed number of minutes: an arrow key has to
+     move the same amount of PICTURE whether the window is an hour or a month. */
+  const panTime = (frac) => {
+    const g = st.geom;
+    if (!g || !(g.t1f > g.t0f)) return;
+    setWindow(liqheat.panWindow(g.vt0, g.vt1, g.t0f, g.t1f, (g.vt1 - g.vt0) * frac));
+  };
+
+  const goLive = () => {
+    const g = st.geom;
+    if (!g) return;
+    if (!st.view) return;
+    const span = g.vt1 - g.vt0;
+    setWindow(liqheat.clampWindow(g.t1f - span, g.t1f, g.t0f, g.t1f));
+  };
+
+  const goOldest = () => {
+    const g = st.geom;
+    if (!g) return;
+    const span = g.vt1 - g.vt0;
+    setWindow(liqheat.clampWindow(g.t0f, g.t0f + span, g.t0f, g.t1f));
+  };
+
+  const resetView = () => {
+    st.view = null;
+    st.priceZoom = 1;
+    st.priceOff = 0;
+    render();
+  };
+
   cv.addEventListener('wheel', (e) => {
     e.preventDefault();
-    /* ONE SET OF GESTURES FOR BOTH VIEWS. The heatmap used to pan and zoom by SNAPSHOT INDEX in
-       its own branch here, which meant its wheel behaved differently from the wall view's, its
-       drag needed a zoom first before it would do anything, and the field and the price path
-       disagreed about x whenever the sweep skipped a beat. Both views now publish the same
-       st.geom - a time window and a price band - so the handlers below drive either one. */
     const g = st.geom;
     if (!g) return;
     const r = cv.getBoundingClientRect();
     const cx = e.clientX - r.left;
+    /* Over the price axis the wheel is the price scale, which is where every chart puts it. */
     if (cx >= g.plotRight) {
       st.priceZoom = clampN(st.priceZoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15), 0.25, 12);
       render();
       return;
     }
-    const full = g.t1f - g.t0f;
-    if (full <= 0) return;
-    const frac = clampN((cx - g.plotLeft) / g.plotW, 0, 1);
-    const cursorT = g.vt0 + (g.vt1 - g.vt0) * frac;
-    const nspan = clampN((g.vt1 - g.vt0) * (e.deltaY < 0 ? 0.82 : 1 / 0.82), full * 0.04, full);
-    let nt0 = cursorT - (cursorT - g.vt0) * (nspan / (g.vt1 - g.vt0));
-    let nt1 = nt0 + nspan;
-    if (nt0 < g.t0f) { nt0 = g.t0f; nt1 = nt0 + nspan; }
-    if (nt1 > g.t1f) { nt1 = g.t1f; nt0 = nt1 - nspan; }
-    st.view = nspan >= full - 1 ? null : { t0: nt0, t1: nt1 };
-    render();
+    /* SHIFT, OR A TRACKPAD'S SIDEWAYS SWIPE, PANS. Holding shift to scroll horizontally is the
+       convention everywhere, and a trackpad that reports deltaX means the user's fingers already
+       moved sideways - zooming on that is the thing that makes a map feel like it is fighting
+       back. deltaX wins outright when it is the larger of the two. */
+    const sideways = e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY);
+    if (sideways) {
+      const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      panTime((d / Math.max(1, g.plotW)) * 1.4);
+      return;
+    }
+    zoomTime(e.deltaY < 0 ? 0.82 : 1 / 0.82, clampN((cx - g.plotLeft) / g.plotW, 0, 1));
   }, { passive: false });
+
+  /* DOUBLE-CLICK AN AXIS TO RESET THAT AXIS - which is where every chart puts it, and the only
+     place it can go here.
+     *
+     * It was on the plot first, and it could never fire: a single click on the plot opens the
+     * level drill-in, so the first click of the pair put a window under the second. Axes have no
+     * competing gesture, and "double-click the time strip to see everything again" is a thing
+     * people already know from every other chart they use. */
+  cv.addEventListener('dblclick', (e) => {
+    const g = st.geom;
+    if (!g) return;
+    const r = cv.getBoundingClientRect();
+    const cx = e.clientX - r.left;
+    const cy = e.clientY - r.top;
+    if (cx >= g.plotRight) {
+      st.priceZoom = 1;
+      st.priceOff = 0;
+      render();
+      return;
+    }
+    if (cy >= g.plotBottom) {
+      st.view = null;
+      render();
+    }
+  });
+
+  /* ---- keyboard, the chart's own bindings ----
+
+     A canvas takes no keys of its own, so this listens on the document and only acts while the
+     pointer is over the map and nothing is being typed into. That is deliberately narrower than
+     the chart's global handler: this view can sit in a split beside one, and two surfaces both
+     answering the arrow keys is worse than one that sometimes does not. */
+  const isTyping = (t) => !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
+  const onKey = (e) => {
+    if (!st || !st.overCanvas || isTyping(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+    const big = e.shiftKey;
+    switch (e.key) {
+      case 'ArrowLeft': panTime(big ? -0.5 : -0.12); break;
+      case 'ArrowRight': panTime(big ? 0.5 : 0.12); break;
+      case 'ArrowUp': zoomTime(0.82, 0.5); break;
+      case 'ArrowDown': zoomTime(1 / 0.82, 0.5); break;
+      case 'Home': goOldest(); break;
+      case 'End': goLive(); break;
+      case '+': case '=': zoomTime(0.72, 0.5); break;
+      case '-': case '_': zoomTime(1 / 0.72, 0.5); break;
+      case '0': resetView(); break;
+      default: return;
+    }
+    e.preventDefault();
+  };
+  document.addEventListener('keydown', onKey);
+  st.offKey = () => document.removeEventListener('keydown', onKey);
+
+  /* ---- touch: one finger drags, two pinch ----
+
+     Pointer events give this for free as long as the second finger is tracked; the map had none of
+     it, so on a phone the whole instrument was a picture you could look at and not move. */
+  const touches = new Map();
+  const pinchSpan = () => {
+    const [a, b] = [...touches.values()];
+    return Math.abs(a.x - b.x);
+  };
+  const pinchMid = () => {
+    const [a, b] = [...touches.values()];
+    return (a.x + b.x) / 2;
+  };
 
   cv.addEventListener('pointerdown', (e) => {
     const g = st.geom;
@@ -2055,6 +2306,14 @@ export function renderLiqmap(host, handlers = {}) {
     const r = cv.getBoundingClientRect();
     const cx = e.clientX - r.left;
     cv.setPointerCapture(e.pointerId);
+    touches.set(e.pointerId, { x: cx, y: e.clientY - r.top });
+    if (touches.size === 2) {
+      /* A second finger cancels the drag it interrupted and starts a pinch from where the two
+         are NOW, so the picture does not jump on the frame the gesture changes kind. */
+      st.drag = null;
+      st.pinch = { span: pinchSpan(), mid: pinchMid(), vt0: g.vt0, vt1: g.vt1 };
+      return;
+    }
     if (cx >= g.plotRight) st.priceDrag = { startY: e.clientY, zoom: st.priceZoom };
     else st.drag = { startX: e.clientX, startY: e.clientY, vt0: g.vt0, vt1: g.vt1, off: st.priceOff, moved: false };
   });
@@ -2062,7 +2321,20 @@ export function renderLiqmap(host, handlers = {}) {
   cv.addEventListener('pointermove', (e) => {
     const r = cv.getBoundingClientRect();
     st.hover = { x: e.clientX - r.left, y: e.clientY - r.top };
+    st.overCanvas = true;
     const g = st.geom;
+    if (touches.has(e.pointerId)) touches.set(e.pointerId, { x: st.hover.x, y: st.hover.y });
+    /* PINCH. Two fingers set the span from how far apart they are and keep the midpoint pinned,
+       which is the same contract the wheel has - what is under you stays under you. */
+    if (st.pinch && touches.size === 2 && g) {
+      const span = pinchSpan();
+      if (span > 8 && st.pinch.span > 8) {
+        const factor = st.pinch.span / span;
+        const frac = clampN(st.pinch.mid / Math.max(1, g.plotW), 0, 1);
+        setWindow(liqheat.zoomWindow(st.pinch.vt0, st.pinch.vt1, g.t0f, g.t1f, factor, frac));
+      }
+      return;
+    }
     const pd = st.priceDrag;
     if (pd) {
       st.priceZoom = clampN(pd.zoom * Math.exp(-(e.clientY - pd.startY) * 0.004), 0.25, 12);
@@ -2075,8 +2347,12 @@ export function renderLiqmap(host, handlers = {}) {
       const dy = e.clientY - d.startY;
       if (Math.abs(dx) > 3 || Math.abs(dy) > 3) d.moved = true;
       const dspan = d.vt1 - d.vt0;
-      const nt0 = clampN(d.vt0 - (dx / g.plotW) * dspan, g.t0f, Math.max(g.t0f, g.t1f - dspan));
-      st.view = { t0: nt0, t1: nt0 + dspan };
+      /* THE DRAG MAY RUN PAST THE NEWEST DATA. This clamped the right edge to the last candle,
+         which is the whole of "it will not even scroll to the right": the gesture ran, the
+         picture stopped, and there was no way to put price anywhere but hard against the axis. */
+      const w = liqheat.clampWindow(d.vt0 - (dx / g.plotW) * dspan,
+        d.vt0 - (dx / g.plotW) * dspan + dspan, g.t0f, g.t1f);
+      st.view = liqheat.isFullWindow(w, g.t0f, g.t1f) ? null : w;
       st.priceOff = clampN(d.off + (dy / g.plotH) * 1.5, -3, 3);
     }
     cv.style.cursor = st.priceDrag ? 'ns-resize'
@@ -2089,6 +2365,8 @@ export function renderLiqmap(host, handlers = {}) {
   });
 
   cv.addEventListener('pointerup', (e) => {
+    touches.delete(e.pointerId);
+    if (touches.size < 2) st.pinch = null;
     const d = st.drag;
     const pd = st.priceDrag;
     st.drag = null;
@@ -2100,7 +2378,17 @@ export function renderLiqmap(host, handlers = {}) {
          the inspector rather than through a list of one. */
       const hh = hitAt(e.clientX - r.left, e.clientY - r.top);
       if (hh && hh.top && hh.top.address) { openWallet(hh.top.address); return; }
-      const b = nearestBucket(e.clientY - r.top, Infinity);
+      /* ONLY WHEN THE POINTER IS ACTUALLY ON A LEVEL.
+       *
+       * This passed Infinity, so a click anywhere on the plot opened the nearest level however far
+       * away it was. Two things followed: a window appeared over the map on every stray click, and
+       * a DOUBLE-click could never reach the canvas at all - the first click put a window under the
+       * second - so the double-click-to-reset gesture every chart has was unreachable here.
+       *
+       * The tolerance is the level's own band plus a couple of pixels of forgiveness, which is the
+       * same rule that decides which bar lights up under the pointer. If it is lit, it is
+       * clickable; if it is not, the click belongs to the chart. */
+      const b = nearestBucket(e.clientY - r.top, st.geom?.bandPx ? st.geom.bandPx / 2 + 3 : 10);
       if (b && st.mode === 'stops') {
         const s = st.stops;
         /* Normalised onto the liquidation window's own field names, so one window serves both.
@@ -2118,6 +2406,9 @@ export function renderLiqmap(host, handlers = {}) {
           }, { kind: 'stops' });
         }
       } else if (b && st.m) openLiqLevel(b, st.m, st.mode === 'heat' ? { asOf: 'now' } : {});
+      /* The level whose window is open stays lit, so it is findable again after the window has
+         been dragged aside - his build did the same with the same gold. */
+      st.selectedPrice = b ? b.price : null;
     }
     render();
   });
@@ -2126,8 +2417,21 @@ export function renderLiqmap(host, handlers = {}) {
     st.hover = null;
     st.drag = null;
     st.priceDrag = null;
+    st.pinch = null;
+    /* The keyboard only answers while the pointer is over this map: it can sit in a split beside
+       the chart, and two surfaces both taking the arrow keys is worse than one that sometimes
+       does not. */
+    st.overCanvas = false;
+    touches.clear();
     card.hidden = true;
     render();
+  });
+  cv.addEventListener('pointerenter', () => { st.overCanvas = true; });
+  cv.addEventListener('pointercancel', (e) => {
+    touches.delete(e.pointerId);
+    st.pinch = null;
+    st.drag = null;
+    st.priceDrag = null;
   });
 
   /* --------------------------------------------------------------- loads */
