@@ -6286,6 +6286,29 @@ const INSTRUMENT_VIEWS = new Set(['book']);
 let pendingWalletView = null;
 let pendingLiqmapCoin = null;
 
+/* Turn this tab into a chart of one instrument. Two doors reach it - a watchlist row and a wallet
+   position's coin - and both have to leave the tab in exactly the same state, which is why this is
+   a function rather than a copied block. */
+function openInstrumentRow(row) {
+  const t = activeTab();
+  delete t.fresh;
+  delete t.view;
+  t.venue = row.venue;
+  t.symbol = row.symbol;
+  t.market = row.market;
+  t.name = '';
+  saveTabs(TABS, PANEL);
+  hideNewTab();
+  S.freshTab = false;
+  tabToState();
+  S.autofit = true;
+  const m = row.symbol.match(/^[A-Z0-9]+?(?=USD|_PERP|-)/);
+  setV(S.settings, 'chart.tickSize', defaultTickFor(m ? m[0] : row.symbol.slice(0, 3)));
+  commitView();
+  paintTabs();
+  loadBars();
+}
+
 function openNewTabPage() {
   /* This tab has decided what it is - there is no chart coming, so the boot screen's job is
      done. Without this a reload landing on a view tab kept the skeleton over a finished page. */
@@ -6370,24 +6393,22 @@ function openNewTabPage() {
       if (!S.pairs.length) await loadCatalogue();
       openInstrumentPicker(S.pairs, null, { onPick: (row) => cb(row), onFetch: instrumentFetch });
     },
-    onOpenInstrument: (row) => {
-      const t = activeTab();
-      delete t.fresh;
-      delete t.view;
-      t.venue = row.venue;
-      t.symbol = row.symbol;
-      t.market = row.market;
-      t.name = '';
-      saveTabs(TABS, PANEL);
-      hideNewTab();
-      S.freshTab = false;
-      tabToState();
-      S.autofit = true;
-      const m = row.symbol.match(/^[A-Z0-9]+?(?=USD|_PERP|-)/);
-      setV(S.settings, 'chart.tickSize', defaultTickFor(m ? m[0] : row.symbol.slice(0, 3)));
-      commitView();
-      paintTabs();
-      loadBars();
+    onOpenInstrument: (row) => openInstrumentRow(row),
+
+    /* THE COIN FROM A WALLET'S POSITION, opened as a chart.
+     *
+     * The picker rather than a guess: the account is on Hyperliquid, the chart wants an
+     * instrument, and which venue's BTC someone means is not ours to decide - this install
+     * carries Bybit inverse, Bybit linear, both Binance markets and Hyperliquid's perp for the
+     * same coin. The search opens holding the coin, so the choice stays theirs and is one click
+     * away rather than a name to retype. */
+    onCoinPick: async (coin) => {
+      if (!S.pairs.length) await loadCatalogue();
+      openInstrumentPicker(S.pairs, null, {
+        query: String(coin || ''),
+        onPick: (row) => openInstrumentRow(row),
+        onFetch: instrumentFetch,
+      });
     },
 
     onInstrument: async (hooks) => {

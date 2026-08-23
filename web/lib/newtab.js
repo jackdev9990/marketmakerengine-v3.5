@@ -198,7 +198,15 @@ export function stepWallet(handlers, address, tab) {
   /* A named room is the WIDGET shape: that table and nothing else. The page keeps its tiles and
      its segmented bar, because "show me everything about this account" is what the page is for
      and "did money move" is what a cell is for. */
-  renderWalletView(host, { address, tab, single: !!tab, onBack: () => step1(handlers) });
+  renderWalletView(host, {
+    address,
+    tab,
+    single: !!tab,
+    onBack: () => step1(handlers),
+    /* A position's coin is a door. This is a charting application, and the obvious question about
+       a position someone is looking at is what its chart looks like. */
+    onCoin: (coin) => handlers.onCoinPick && handlers.onCoinPick(coin),
+  });
 }
 
 /** What each room calls itself in the tab strip. */

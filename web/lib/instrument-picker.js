@@ -90,11 +90,16 @@ function toggleFav(key) {
  * @param {object} current { venue, symbol }
  * @param {object} handlers { onPick, onFetch }
  */
+/**
+ * @param {object} handlers  onPick, onCancel, onFetch, and `query` - what the search box opens
+ *        with. A caller that already knows the subject (a position's coin, say) should not make
+ *        somebody type it again; the search still reaches the whole catalogue from there.
+ */
 export function openInstrumentPicker(pairs, current, handlers) {
   let picked = false;
   let venueId = (current && current.venue) || 'bybit';
   let cls = 'Crypto';
-  let query = '';
+  let query = (handlers && handlers.query) || '';
   let favOnly = false;
 
   const paint = () => {
@@ -111,6 +116,9 @@ export function openInstrumentPicker(pairs, current, handlers) {
     const search = el('input', 'search im-search');
     search.placeholder = 'Search';
     search.value = query;
+    /* Seeded, not committed: the box opens holding the coin with it selected, so typing replaces
+       it and nobody has to clear someone else's text first. */
+    if (query) setTimeout(() => { search.focus(); search.select(); }, 0);
     search.addEventListener('input', () => {
       query = search.value;
       repaintList();

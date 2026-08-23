@@ -162,6 +162,58 @@ ok(sorted.order.length > 1
   ? sorted.order.every((v, i) => i === 0 || sorted.order[i - 1].localeCompare(v) <= 0)
   : true, 'sorting by asset puts them in name order', sorted.order.join(' '));
 
+/* ---- a position's coin opens that coin's chart ----
+ *
+ * The hook existed for a day with nothing wired to it, which is the failure mode this catches: the
+ * cell is clickable, the picker opens holding the coin, and choosing a row turns the tab into a
+ * chart of it rather than leaving the wallet page standing there.
+ */
+const coin = await fr.evaluate(() => document.querySelector('.wv-asset .wv-coin')?.textContent ?? '');
+await fr.locator('.wv-row .wv-asset').first().click();
+await fr.waitForSelector('.im-search, .ip-searchwrap input', { timeout: 10_000 })
+  .catch(() => console.log('  note  the picker did not open'));
+const seeded = await fr.evaluate(() => document.querySelector('.im-search')?.value ?? '');
+ok(seeded.toUpperCase() === coin.toUpperCase(), 'the picker opens holding that coin', `"${seeded}" for ${coin}`);
+
+const opened = await (async () => {
+  const row = fr.locator('.ip-row, .ip-item, .ip-col button').first();
+  if (!(await row.count())) return null;
+  await row.click({ timeout: 5000 }).catch(() => {});
+  await fr.waitForTimeout(2500);
+  return fr.evaluate(() => ({
+    onChart: !document.body.classList.contains('view-page'),
+    symbol: document.querySelector('.tab.on .tab-name, .tabs .on')?.textContent ?? '',
+  }));
+})();
+if (opened) {
+  ok(opened.onChart, 'choosing an instrument leaves the wallet page for a chart');
+  ok(opened.symbol.toUpperCase().includes(coin.toUpperCase()) || opened.symbol === '',
+    'the tab names the instrument that was chosen', opened.symbol);
+} else {
+  console.log('  note  the picker listed nothing for this coin on the default venue');
+}
+
+/* Back to the wallet for the star, which is the last thing this gate touches. A fresh goto rather
+   than history: going back can land on about:blank, where reading localStorage is a SecurityError
+   rather than an empty list. */
+await page.goto(URL, { waitUntil: 'domcontentloaded' });
+await page.evaluate(([tabsKey, wallets]) => {
+  localStorage.setItem(tabsKey, JSON.stringify({
+    tabs: [{
+      fresh: true, name: 'Wallet', view: `wallet:${wallets[0]}`,
+      venue: 'bybit', symbol: 'BTCUSD', market: 'inverse', timeframe: '15m', tick: 100, date: null,
+    }],
+    active: 0,
+  }));
+}, [TABS_KEY, WALLETS]);
+await page.reload({ waitUntil: 'domcontentloaded' });
+fr = null;
+for (let i = 0; i < 30 && !fr; i++) {
+  fr = page.frames().find((f) => f.url().includes('chart.html'));
+  if (!fr) await page.waitForTimeout(600);
+}
+await fr.waitForSelector('.wv-star', { timeout: 20_000 });
+
 /* ---- the star is the tracker ---- */
 await fr.click('.wv-star');
 await fr.waitForTimeout(300);
