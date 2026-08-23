@@ -209,6 +209,38 @@ browser, which is how two bugs were found that no counting test would have caugh
 precomputed bars — they change how bars are aggregated — so they are shown **disabled with that
 explanation** rather than left silently inert.
 
+## The numbers are the venue's numbers, enforced
+
+`npm run verify:tape` reads the warehouse day files - the exact bars `/api/bars` serves - and
+compares every one against Bybit's own kline for the same interval. Inflation fails the run. A
+shortfall is reported and does not: that is a recording gap, and the venue's daily archive
+overwrites it within about a day.
+
+It exists because of 2026-08-23. A second server process on port 8099 - a dev instance another
+session started and nobody stopped - held its own Bybit socket and appended its own copy of every
+print to the same journal. From 12:26 UTC every trade was in the file twice, so every cluster cell
+read double: right candles, right highs and lows, right POC, every volume in the ladder wrong. The
+13:30 five-minute bar served 5,152,912 contracts where Bybit saw 2,576,456. Nothing crashed and no
+test failed; the only symptom was that the figures did not match the reference tool's.
+
+Three things came out of it:
+
+- **One recorder per machine.** `data/journal/.recorder.lock`, taken at boot, heartbeat every 30s,
+  re-verified on every beat. A process that does not hold it still serves charts and opens sockets;
+  it just does not write to the record. The gate sits where a line becomes a byte on disk, not in
+  the recorder, because a viewer's socket writes through the same path. `/api/live/status` says who
+  is holding it.
+- **The journal carries the exec id.** Fifth CSV column, and the fold drops repeats by id. Four
+  fields describe a print and do not identify it - one taker sweeping several makers emits prints
+  identical in timestamp, side, size and price, 1.70% of Bybit's own tape - so without an id a
+  duplicate is a suspicion rather than a fact. Older four-field files still read.
+- **`npm run repair:journal -- BTCUSD 2026-08-23 --apply`** walks a day minute by minute against
+  the venue's klines and removes only what it can prove: a whole multiple where every print
+  divides, a timestamp boundary inside the minute a second recorder started or stopped in, or a
+  divide with the odd prints rounded up. Every candidate is re-summed against the venue and
+  discarded unless it lands on it. Originals go to `data/journal/_backup/`, and the day's grids are
+  re-folded on the way out.
+
 ## Decisions worth remembering
 
 - **One $1/1m base grid, rolled up at query time.** Measured: the heaviest day in the whole archive
