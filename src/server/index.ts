@@ -1208,14 +1208,30 @@ const server = createServer((req, res) => {
       /* Matched case-insensitively against what is on disk rather than trusted as a path segment:
          the coin arrives from a query string and a directory name is not a place to take one. */
       if (coinFilter) symbols = symbols.filter((sym) => sym.toUpperCase() === coinFilter);
-      const today = new Date();
+      /* THE WINDOW HANGS OFF `before`, NOT OFF TODAY.
+       *
+       * This always read the last `days` days from now, capped at seven - so paging up eventually
+       * asked for older rows out of files it was never going to open, returned nothing, and the
+       * scrollback stopped dead a week back however much archive was underneath it. That was
+       * invisible while the recording was two days old. It is not invisible now: the backfill
+       * (tools/hyperdash-backfill.mjs) reaches three weeks.
+       *
+       * Anchoring on the page's own cursor makes each request read the window ENDING where the
+       * last one ran out, which is what paging means. With no cursor the anchor is today, so the
+       * first page is unchanged. */
+      const anchor = Number.isFinite(before) ? new Date(before) : new Date();
       const dates: string[] = [];
       for (let i = 0; i < days; i++) {
-        dates.push(new Date(today.getTime() - i * 86_400_000).toISOString().slice(0, 10));
+        dates.push(new Date(anchor.getTime() - i * 86_400_000).toISOString().slice(0, 10));
       }
+      /* AND A QUIET STRETCH IS NOT THE END OF THE ARCHIVE. A window that lands on days nobody was
+       * liquidated - or on the one day the sweep was down - returns an empty page, and an empty
+       * page reads to the client as "there is nothing older". So when the window comes up empty,
+       * keep stepping back a day at a time until something is found or the lookback is spent. */
+      const MAX_LOOKBACK_DAYS = 45;
       const out: Array<Record<string, unknown>> = [];
-      for (const symbol of symbols) {
-        for (const d of dates) {
+      const readDay = (d: string) => {
+        for (const symbol of symbols) {
           const rows = hl ? hlLiqHistory(symbol, d) : rektHistory(symbol, d);
           for (const r of rows) {
             if (r.usd < min || r.ts >= before) continue;
@@ -1223,6 +1239,14 @@ const server = createServer((req, res) => {
                Bybit rows carry the exchange symbol and no identity at all. */
             out.push(hl ? { ...r, symbol: (r as unknown as { coin: string }).coin } : { ...r, symbol });
           }
+        }
+      };
+      for (const d of dates) readDay(d);
+      /* Only a page that is asking for OLDER rows keeps looking: the first page of a market with
+         nothing in it today should say so at once rather than reading a month of empty days. */
+      if (!out.length && Number.isFinite(before)) {
+        for (let i = days; i < MAX_LOOKBACK_DAYS && !out.length; i++) {
+          readDay(new Date(anchor.getTime() - i * 86_400_000).toISOString().slice(0, 10));
         }
       }
       out.sort((x, y) => (x.ts as number) - (y.ts as number));

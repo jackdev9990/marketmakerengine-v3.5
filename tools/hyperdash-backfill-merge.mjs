@@ -66,15 +66,28 @@ for (const r of staged) {
 }
 
 let added = 0;
+let skipped = 0;
 for (const [path, rows] of [...byPath].sort()) {
   rows.sort((a, b) => a.ts - b.ts);
-  added += rows.length;
-  console.log(`  ${String(rows.length).padStart(5)}  ${path}`);
-  if (DRY) continue;
-  mkdirSync(path.slice(0, path.lastIndexOf('/')), { recursive: true });
-  appendFileSync(path, rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
+  if (DRY) { added += rows.length; console.log(`  ${String(rows.length).padStart(5)}  ${path}`); continue; }
+  try {
+    mkdirSync(path.slice(0, path.lastIndexOf('/')), { recursive: true });
+    /* One append per file, so a recorder writing the same day from the other side of the box
+       interleaves between files rather than inside one. */
+    appendFileSync(path, rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
+    added += rows.length;
+    console.log(`  ${String(rows.length).padStart(5)}  ${path}`);
+  } catch (e) {
+    /* A HIP-3 asset's id carries a colon, which is a legal directory name on the box that serves
+       this archive and an illegal one on Windows. Report and carry on rather than abandoning the
+       merge two hundred coins in - the run is meant to be repeatable, and a partial merge on a
+       developer's machine is not a reason to lose the rest. */
+    skipped += rows.length;
+    console.log(`  SKIP ${String(rows.length).padStart(4)}  ${path}  (${e.code || e.message})`);
+  }
 }
-console.log(`\n${added} rows ${DRY ? 'would be added' : 'added'}, ${dupes} already present`);
+console.log(`\n${added} rows ${DRY ? 'would be added' : 'added'}, ${dupes} already present`
+  + (skipped ? `, ${skipped} unwritable here` : ''));
 /* The archive is read by date and served in time order, but a day's file is appended to as events
    arrive - so a backfill appending older rows to a day the recorder also wrote leaves that file out
    of order. Nothing downstream depends on file order (the server sorts), and rewriting a file the
