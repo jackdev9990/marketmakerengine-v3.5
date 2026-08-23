@@ -426,6 +426,7 @@ export function hitTest(x, y, g) {
     if (!drawingVisible(d, g)) continue; // not on THIS kind of chart right now
     const pts = d.points.map((p) => px(g, p));
     if (d.type === 'avwap') applyAvwapAnchor(d, g, pts);
+    if (d.type === 'frvp') applyFrvpRail(d, g, pts);
 
     for (let h = 0; h < pts.length; h++) {
       if (Math.abs(x - pts[h].x) <= GRAB && Math.abs(y - pts[h].y) <= GRAB) {
@@ -909,6 +910,9 @@ export function boundsOf(id, g) {
   const d = find(id);
   if (!d || d.hidden) return null;
   const pts = d.points.map((p) => px(g, p));
+  /* The selection toolbar sits above the drawing, so it has to be told where the drawing actually
+     IS - and for a profile that is where its handles ride, not where they were dropped. */
+  if (d.type === 'frvp') applyFrvpRail(d, g, pts);
   let x1 = Infinity;
   let y1 = Infinity;
   let x2 = -Infinity;
@@ -1340,6 +1344,34 @@ function applyAvwapAnchor(d, g, pts) {
   if (a) pts[0] = a;
 }
 
+/* THE FIXED-RANGE PROFILE'S HANDLES RIDE THE CHART.
+ *
+ * Its two anchors are TIMESTAMPS - the price they were dropped at is deliberately ignored, because
+ * the question is "what traded between these two moments" and letting a sloppy vertical drag crop
+ * the answer would answer a different one. Which left the handles floating at whatever height the
+ * mouse happened to be at: two dots in open space, at prices that mean nothing, on a drawing whose
+ * whole point is that price does not enter into it.
+ *
+ * So they are pinned to the candle they sit on, at its middle. Drag one sideways and it runs along
+ * the chart like a bead on a wire, rising and falling because the market did - which is the only
+ * honest thing for a handle on a time-only anchor to do, and it makes the pair readable as a span
+ * rather than as two unrelated marks.
+ */
+function frvpRailPx(g, t) {
+  const src = g && (g.allBars || g.bars);
+  if (!src || !src.length || !g.yOf || !g.xOfTime) return null;
+  const b = src[barIndexAt(src, t)];
+  if (!b) return null;
+  return { x: g.xOfTime(t), y: g.yOf((b.high + b.low) / 2) };
+}
+
+function applyFrvpRail(d, g, pts) {
+  for (let i = 0; i < pts.length && i < d.points.length; i++) {
+    const r = frvpRailPx(g, d.points[i].t);
+    if (r) pts[i] = { ...pts[i], y: r.y };
+  }
+}
+
 /* An anchored VWAP is anchored TO A BAR, so that is what its stored anchor has to be.
  *
  * A click lands somewhere inside a bar, at whatever price the pointer was over - a price that has
@@ -1502,6 +1534,7 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
   if (!drawingVisible(d, g)) return;
   const pts = d.points.map((p) => px(g, p));
   if (d.type === 'avwap') applyAvwapAnchor(d, g, pts);
+  if (d.type === 'frvp') applyFrvpRail(d, g, pts);
   const W = g.plotW;
   const H = g.priceH;
   const col = d.color || (selected ? PALETTE.ink : defaultColorFor(d.type));
@@ -1684,6 +1717,24 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
        * moves when you scroll; this one is nailed to two timestamps and stays there.
        */
       drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha: A() });
+      /* THE SPAN, drawn as a line between the two handles.
+       *
+       * Two dots on two boundaries are two marks; a line between them is one object, and the
+       * reference draws exactly that. It also gives the pair somewhere to be while the profile
+       * itself is behind the candles - without it a selected profile has no visible body to grab,
+       * which is the state anyone dragging one is in. Only while it is being worked on, because a
+       * finished profile standing alone on the chart is the point of everything else here. */
+      if ((hovered || selected) && layer !== 'under' && pts.length >= 2) {
+        ctx.save();
+        ctx.globalAlpha = A() * 0.85;
+        ctx.strokeStyle = d.color || PALETTE.inkDim;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, Math.round(pts[0].y) + 0.5);
+        ctx.lineTo(pts[1].x, Math.round(pts[1].y) + 0.5);
+        ctx.stroke();
+        ctx.restore();
+      }
       break;
     }
     case 'position': {

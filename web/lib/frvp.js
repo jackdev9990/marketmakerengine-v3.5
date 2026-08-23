@@ -89,34 +89,35 @@ export const DEFAULTS = {
   valuesColor: '#9598a1',
   widthPct: 30,
   placement: 'Left',
-  /* THE PALETTE, and it is the difference between an instrument and a second chart.
+  /* THE PALETTE, and a default is not a preference.
    *
-   * Outside the value area the rows are NEUTRAL. They are context - where the market has been -
-   * and painting them in the candle colours put a teal-and-red object behind a teal-and-red chart,
-   * which is the mud that made this look generated no matter how correct the maths under it were.
+   * The first version of this shipped the owner's own desktop palette - a warm amber and
+   * terracotta pair - which is correct for his install and wrong as the thing every user meets
+   * the first time they drop the tool on a chart. A default has to be nobody's opinion.
    *
-   * Inside the value area they are WARM: amber for the volume that traded while the market rose,
-   * terracotta for the volume that traded while it fell. Two neighbouring hues read as one object
-   * in two states; two opposite hues read as two objects arguing. The warm family also belongs to
-   * nothing else on the chart, so the profile can be seen without being loud - and it is the pair
-   * the owner's own desktop install uses.
+   * So: GREY and BLUE. Outside the value area the rows are neutral grey - they are context, where
+   * the market has been, and in the candle colours they put a teal-and-red object behind a
+   * teal-and-red chart. Inside it they are blue, a hue nothing else on the chart uses, in two
+   * shades so the up and down split still reads. Nothing else. Every one of these is a control,
+   * and anyone who wants their own palette is one dialog away from it.
    *
-   * The POC is the peak of that family lifted bright, because it is the summit of the shape rather
-   * than a different kind of fact. VAH and VAL are neutral and DASHED: they are structure, they
-   * bound the shape, and a solid saturated line across the range for each of them was shouting
-   * over the price it was supposed to annotate. */
-  upColor: '#7983963d',
-  downColor: '#6a73863d',
-  vaUpColor: '#d08a3ebb',
-  vaDownColor: '#b8563fbb',
-  showVah: true,
+   * THE LEVEL LINES ARE OFF. A profile drawn straight onto a chart should be a profile, not a
+   * profile plus three lines across the range and three tags on the axis that nobody asked for.
+   * The busiest row is the longest bar; that is what a POC looks like without drawing one. VAH,
+   * VAL and POC are each one switch away for anyone who wants them, which is where a decision
+   * like that belongs. */
+  upColor: '#7c879926',
+  downColor: '#6c768826',
+  vaUpColor: '#7aa7cfcc',
+  vaDownColor: '#5b83abcc',
+  showVah: false,
   vahColor: '#68768f',
   vahStyle: 'Dashed',
-  showVal: true,
+  showVal: false,
   valColor: '#68768f',
   valStyle: 'Dashed',
-  showPoc: true,
-  pocColor: '#f5cf7a',
+  showPoc: false,
+  pocColor: '#e0c07a',
   pocStyle: 'Solid',
   showDevPoc: false,
   devPocColor: '#a9863f',
@@ -185,9 +186,11 @@ export const DEFAULTS = {
  * is that it follows the chart, and the point of a set one is that it does not.
  */
 const LIGHT_DEFAULTS = {
-  pocColor: '#c07f14',
-  upColor: '#5c667d33',
-  downColor: '#4e576d33',
+  pocColor: '#a8760f',
+  upColor: '#5c667d2e',
+  downColor: '#4e576d2e',
+  vaUpColor: '#3f7cadd6',
+  vaDownColor: '#2f5f8ad6',
 };
 
 /* Two of them are not a light/dark pair at all - they are FURNITURE, and the product already
@@ -622,8 +625,16 @@ export function infoRows(vp, bars, ctx2) {
   ];
 }
 
-const toneInk = (tone) => (tone === 'buy' ? PALETTE.buyHi || PALETTE.buy
-  : tone === 'sell' ? PALETTE.sellHi || PALETTE.sell : PALETTE.ink);
+/* THE LABEL IS MONOCHROME.
+ *
+ * Five of its ten values used to be tinted - two greens, two reds and a gold - which in a panel
+ * this size is not information, it is decoration, and decoration is most of what "looks AI"
+ * means. Every one of those numbers already carries its own sign, and a minus is a stronger
+ * signal than a hue because it survives a colourblind reader, a light theme and a screenshot.
+ *
+ * The tone argument stays in the row data. It is what a future hover card or object tree would
+ * want, and removing it would mean re-deriving direction somewhere else later. */
+const toneInk = () => PALETTE.ink;
 
 /**
  * The info label: two columns, `label: value`, on its own background.
@@ -636,17 +647,18 @@ const toneInk = (tone) => (tone === 'buy' ? PALETTE.buyHi || PALETTE.buy
  */
 function drawInfo(ctx, cols, anchorX, alignRight, yTop, yBot, plotW, priceH, o, dim) {
   const PAD_X = 9;
-  const PAD_Y = 7;
-  const LH = 15;
-  const GUTTER = 22;   // between the two columns
+  const PAD_Y = 6;
+  const LH = 14;
+  const GUTTER = 20;   // between the two columns
   const KEYGAP = 14;   // the least air between a label and the number it belongs to
 
-  /* TWO TYPE SIZES AND TWO WEIGHTS, and that is the whole system. The label is small and quiet,
-     the number is the reading. Both in the tabular face, or the columns reflow every time a digit
-     changes width - which on a live chart is constantly, and which is exactly the shimmer that
-     makes a readout feel unfinished. */
-  const KEY_FONT = `10px ${PALETTE.uiNum || PALETTE.ui}`;
-  const VAL_FONT = `11px ${PALETTE.uiNum || PALETTE.ui}`;
+  /* ONE TYPE SIZE, ONE FACE, and the difference between a label and a number carried by ink alone.
+     Two sizes in a panel this small is a designed card rather than a readout - a terminal prints
+     one size and lets the eye find the numbers because they are brighter and right-aligned. The
+     tabular face on both, or the columns reflow every time a digit changes width, which on a live
+     chart is constantly and is exactly the shimmer that makes a readout feel unfinished. */
+  const KEY_FONT = `11px ${PALETTE.uiNum || PALETTE.ui}`;
+  const VAL_FONT = KEY_FONT;
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'left';
 

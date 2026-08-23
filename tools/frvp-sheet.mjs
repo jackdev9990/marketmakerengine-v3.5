@@ -22,35 +22,38 @@ if (!existsSync(CACHE)) throw new Error('run tools/frvp-lab.mjs once first to ca
 const all = JSON.parse(readFileSync(CACHE, 'utf8'));
 
 /* Each candidate is a WHOLE palette, named for what it is trying to be. */
-/* The profile is settled: neutral tails, a warm value area. What is being judged now is the
-   LEVELS over it - the POC especially, whose gold sits inside the same warm family as the bars
-   and so has nothing to be an accent against. */
-const PROFILE = {
-  frvpUpColor: '#79839626', frvpDownColor: '#6a738626',
-  frvpVaUpColor: '#d08a3ebb', frvpVaDownColor: '#b8563fbb',
-};
+/* GREY AND BLUE, plainly, and no lines. The warm pair that went in last round was the owner's
+   own desktop palette - correct for his install, wrong as the thing every user meets the first
+   time they drop the tool on a chart. What is being judged here is a DEFAULT: quiet enough to be
+   nobody's opinion, and clear enough that the shape reads without anything drawn over it. */
+const NOLINES = { frvpShowVah: false, frvpShowVal: false, frvpShowPoc: false, frvpShowInfo: false };
 const CANDIDATES = [
-  ['A  POC gold (current)', { ...PROFILE }],
-  ['B  POC bright gold, VA lines dashed', {
-    ...PROFILE, frvpPocColor: '#f5cf7a', frvpVahStyle: 'Dashed', frvpValStyle: 'Dashed',
+  ['A  current: warm, with lines', { frvpShowInfo: false }],
+  ['B  grey tails, one blue value area', {
+    ...NOLINES,
+    frvpUpColor: '#7c879926', frvpDownColor: '#6c768826',
+    frvpVaUpColor: '#5b8db8cc', frvpVaDownColor: '#4a6f96cc',
   }],
-  ['C  POC near-white', {
-    ...PROFILE, frvpPocColor: '#e6e9f0', frvpVahStyle: 'Dashed', frvpValStyle: 'Dashed',
+  ['C  grey tails, lighter blue', {
+    ...NOLINES,
+    frvpUpColor: '#7c879926', frvpDownColor: '#6c768826',
+    frvpVaUpColor: '#7aa7cfcc', frvpVaDownColor: '#5b83abcc',
   }],
-  ['D  POC rose, VA lines quiet slate', {
-    ...PROFILE, frvpPocColor: '#e2657a',
-    frvpVahColor: '#5f6d86', frvpValColor: '#5f6d86',
-    frvpVahStyle: 'Dashed', frvpValStyle: 'Dashed',
+  ['D  all one blue-grey family', {
+    ...NOLINES,
+    frvpUpColor: '#8b98ad30', frvpDownColor: '#78859a30',
+    frvpVaUpColor: '#8fb4d6d0', frvpVaDownColor: '#6d92b6d0',
   }],
-  ['E  POC bright gold, VA lines quiet slate', {
-    ...PROFILE, frvpPocColor: '#f5cf7a',
-    frvpVahColor: '#5f6d86', frvpValColor: '#5f6d86',
-    frvpVahStyle: 'Dashed', frvpValStyle: 'Dashed',
+  ['E  grey tails, steel blue, no up/down split', {
+    ...NOLINES,
+    frvpVolume: 'Total',
+    frvpUpColor: '#7c879926', frvpDownColor: '#6c768826',
+    frvpVaUpColor: '#6a9ac2cc', frvpVaDownColor: '#6a9ac2cc',
   }],
-  ['F  POC white line, VA lines cool blue dashed', {
-    ...PROFILE, frvpPocColor: '#ffffff',
-    frvpVahColor: '#5c86b8', frvpValColor: '#5c86b8',
-    frvpVahStyle: 'Dashed', frvpValStyle: 'Dashed',
+  ['F  cool grey only, value area brighter grey', {
+    ...NOLINES,
+    frvpUpColor: '#8892a626', frvpDownColor: '#77808f26',
+    frvpVaUpColor: '#aab6c9cc', frvpVaDownColor: '#8895a8cc',
   }],
 ];
 

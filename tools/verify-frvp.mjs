@@ -558,11 +558,22 @@ for (const [label, extra] of combos) {
  * it shipped and exactly what nothing caught. */
 {
   const geom = geomFor(0.4, { oiSeries, rekt });
-  const d = drawing();
+  /* The levels are OFF by default now - a profile dropped on a chart is a profile, not a profile
+     plus three lines and three tags nobody asked for - so the tag contract is checked with them
+     switched on, which is the state the contract is about. */
+  const ALL = { frvpShowVah: true, frvpShowVal: true, frvpShowPoc: true };
+  const d = drawing(ALL);
   drawFrvp(stubCtx(), d, pts, geom, { layer: 'under' });
   const tags = axisLevelsOf(d);
-  if (tags && tags.length === 3) ok('the under pass alone leaves three axis levels');
-  else bad('the under pass alone leaves three axis levels', JSON.stringify(tags));
+  if (tags && tags.length === 3) ok('three shown levels leave three axis tags');
+  else bad('three shown levels leave three axis tags', JSON.stringify(tags));
+
+  /* ...and the default itself: nothing on the axis until someone asks for it. */
+  const bareD = drawing();
+  drawFrvp(stubCtx(), bareD, pts, geom, { layer: 'under' });
+  const bareTags = axisLevelsOf(bareD);
+  if (!bareTags || bareTags.length === 0) ok('a default profile puts nothing on the axis');
+  else bad('a default profile puts nothing on the axis', JSON.stringify(bareTags));
 
   /* Checked against what the PAINTER computed, not against a second computation with a second
      row grid - a test that rebuilds the profile its own way is testing its own arithmetic. */
@@ -579,14 +590,14 @@ for (const [label, extra] of combos) {
   else bad('each tag wears the colour of the line it labels', JSON.stringify(off));
 
   /* A level that is switched off must not be tagged. */
-  const bare = drawing({ frvpShowVah: false, frvpShowVal: false });
+  const bare = drawing({ ...ALL, frvpShowVah: false, frvpShowVal: false });
   drawFrvp(stubCtx(), bare, pts, geom, { layer: 'under' });
   const one = axisLevelsOf(bare);
   if (one && one.length === 1) ok('a hidden level is not tagged');
   else bad('a hidden level is not tagged', JSON.stringify(one));
 
   /* ...and neither is a profile that painted nothing. */
-  const gone = drawing();
+  const gone = drawing(ALL);
   drawFrvp(stubCtx(), gone, [{ x: -900, y: 0 }, { x: -400, y: 0 }], geom, { layer: 'under' });
   if (!axisLevelsOf(gone)) ok('a profile scrolled off the plot tags nothing');
   else bad('a profile scrolled off the plot tags nothing', JSON.stringify(axisLevelsOf(gone)));
