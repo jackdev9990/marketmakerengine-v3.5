@@ -248,6 +248,8 @@ export const INDICATORS = {
         'domWin.show',
         'domWin.dock',
         'domWin.range',
+        'domWin.traded',
+        'domWin.levels',
         'domWin.hideBelow',
         'domWin.rowHeight',
         'domWin.width',

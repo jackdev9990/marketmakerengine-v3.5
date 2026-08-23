@@ -249,6 +249,7 @@ const K_WIN = 'orderflow.liqheat.window';
 const K_RAMP = 'orderflow.liqheat.ramp';
 const K_GAIN = 'orderflow.liqheat.gain';
 const K_SIDE = 'orderflow.liqheat.side';
+const K_HITS = 'orderflow.liqheat.hits';
 const read = (k, dflt) => {
   try { return localStorage.getItem(k) ?? dflt; } catch { return dflt; }
 };
@@ -270,6 +271,8 @@ export function renderLiqmap(host, handlers = {}) {
     mode: 'wall',   // 'wall' (the live map) | 'heat' (the archive as time x price)
     history: null,  // { snapshots } once loaded for the current coin
     heatCandles: [],// the price path over the heat window, at that window's resolution
+    hits: null,    // realised liquidations over the heat window; null = not read yet
+    showHits: read(K_HITS, '1') !== '0',
     heatDays: null, // which UTC days the archive holds for this coin
     heatField: null,// the built raster, keyed on everything it is a picture of
     heatWin: read(K_WIN, '24h'),
@@ -371,6 +374,8 @@ export function renderLiqmap(host, handlers = {}) {
       if (st.mode === 'heat') {
         if (!st.history) loadHistory();
         if (!st.heatCandles.length) loadHeatCandles();
+
+        if (st.showHits && st.hits == null) loadHits();
       }
       if (st.mode === 'stops' && !st.stops) loadStops();
       render();
@@ -430,6 +435,7 @@ export function renderLiqmap(host, handlers = {}) {
       render();
       loadHistory();
       loadHeatCandles();
+      loadHits();
     });
     winrow.appendChild(b);
   }
@@ -458,6 +464,20 @@ export function renderLiqmap(host, handlers = {}) {
     siderow.appendChild(b2);
   }
   heatrow.appendChild(siderow);
+
+  /* The one control that turns the two halves of the instrument on and off against each other:
+     the levels are what COULD happen, the hits are what did. */
+  const hitsBtn = el('button', 'lv-tf lv-hits' + (st.showHits ? ' on' : ''), 'Hits');
+  hitsBtn.type = 'button';
+  hitsBtn.title = 'Liquidations that actually happened, at the price and minute they printed';
+  hitsBtn.addEventListener('click', () => {
+    st.showHits = !st.showHits;
+    write(K_HITS, st.showHits ? '1' : '0');
+    hitsBtn.classList.toggle('on', st.showHits);
+    if (st.showHits && st.hits == null) loadHits();
+    render();
+  });
+  heatrow.appendChild(hitsBtn);
 
   heatrow.appendChild(el('span', 'lv-hsep'));
 
@@ -590,10 +610,11 @@ export function renderLiqmap(host, handlers = {}) {
         st.history = null;
         st.heatField = null;
         st.heatCandles = [];
+        st.hits = null;
         st.stops = null;
         loadMap();
         loadCandles();
-        if (st.mode === 'heat') { loadHistory(); loadHeatCandles(); }
+        if (st.mode === 'heat') { loadHistory(); loadHeatCandles(); loadHits(); }
         if (st.mode === 'stops') loadStops();
         paintPills(inp.value);
       });
@@ -614,11 +635,12 @@ export function renderLiqmap(host, handlers = {}) {
     st.history = null;
     st.heatField = null;
     st.heatCandles = [];
+    st.hits = null;
     st.stops = null;
     inp.value = '';
     loadMap();
     loadCandles();
-    if (st.mode === 'heat') { loadHistory(); loadHeatCandles(); }
+    if (st.mode === 'heat') { loadHistory(); loadHeatCandles(); loadHits(); }
     if (st.mode === 'stops') loadStops();
     paintPills('');
   });
@@ -966,6 +988,41 @@ export function renderLiqmap(host, handlers = {}) {
   /* The heatmap draws the same candles the chart next door would, over its own window - the price
      path was a bare white polyline before, which is the one thing on a trading surface that reads
      as a placeholder. */
+  /* WHAT ACTUALLY HAPPENED, drawn on the picture of what could.
+   *
+   * The field is a map of liquidation LEVELS - positions and the price at which the venue would
+   * close them. It says where the fuel is. It cannot say whether any of it ever burned, and a
+   * reader looking at a bright band has no way to tell a wall that has stood all week from one
+   * that price walked into an hour ago.
+   *
+   * We have the other half already: this install records every Hyperliquid liquidation it sees,
+   * with the wallet attached, to data/rekt/hyperliquid. Plotting those at the price and the minute
+   * they happened puts the two halves on one surface - the wall, and the marks where it was hit.
+   *
+   * Neither reference can do this. CoinGlass infers its levels from volume and an assumed leverage
+   * and has no realised events on the heatmap at all; Hyperdash has a liquidation feed and no
+   * time-by-price field to put it on. */
+  const loadHits = async () => {
+    if (!st) return;
+    const win = heatWin();
+    const coin = st.coin;
+    try {
+      const days = Math.max(1, Math.min(7, Math.ceil(win.ms / 86_400_000)));
+      const r = await fetch(`/api/flows/history?coin=${encodeURIComponent(coin)}&days=${days}&limit=5000`);
+      const d = r.ok ? await r.json() : null;
+      if (!st || st.coin !== coin) return;
+      const cut = Date.now() - win.ms;
+      /* Forced exits only. The same recording carries chosen closes - "trader closed $9.32M long,
+         realizing +$2.03M" - and those are a different event: nobody was liquidated, so a mark for
+         one on a liquidation map would be a lie in the only place it matters. */
+      st.hits = Array.isArray(d?.rekt)
+        ? d.rekt.filter((h) => h && h.kind !== 'close' && h.ts >= cut && Number.isFinite(h.price) && h.price > 0)
+        : [];
+      render();
+    } catch {
+      if (st) { st.hits = []; render(); }
+    }
+  };
   const loadHeatCandles = async () => {
     if (!st) return;
     const win = heatWin();
@@ -1016,6 +1073,31 @@ export function renderLiqmap(host, handlers = {}) {
   const sideOf = (b) => (st.heatSide === 'long' ? (b[1] || 0)
     : st.heatSide === 'short' ? (b[2] || 0)
       : (b[1] || 0) + (b[2] || 0));
+
+  /* ONE CARD, wherever the reading comes from. The first line is the quiet one - a timestamp or a
+     kind - and the rest are the facts; it is clamped inside the plot on both axes, because a
+     readout that slides under the price axis at the live edge is a readout nobody reads. */
+  const drawCard = (ctx, lines, hv, plotLeft, plotRight, plotTop, plotBottom) => {
+    ctx.font = '600 11px Inter, system-ui';
+    let tw = 0;
+    for (const l of lines) tw = Math.max(tw, ctx.measureText(l).width);
+    const bw = tw + 16;
+    const bh = 14 + lines.length * 14;
+    const bx = Math.max(plotLeft + 4, Math.min(hv.x + 14, plotRight - bw - 4));
+    const by = Math.min(Math.max(plotTop + 4, hv.y - bh - 10), plotBottom - bh - 4);
+    ctx.fillStyle = 'rgba(14,17,24,0.94)';
+    roundRect(ctx, bx, by, bw, bh, 6);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.textAlign = 'left';
+    for (let i = 0; i < lines.length; i++) {
+      ctx.fillStyle = i === 0 ? 'rgba(154,160,178,0.85)' : '#e4e1e9';
+      ctx.font = i === 0 ? '10px Inter, system-ui' : '600 11px Inter, system-ui';
+      ctx.fillText(lines[i], bx + 8, by + 14 + i * 14);
+    }
+  };
 
   const renderHeat = (ctx, w, h) => {
     const snaps = st.history?.snapshots || [];
@@ -1147,6 +1229,55 @@ export function renderLiqmap(host, handlers = {}) {
       ctx.restore();
     }
 
+    /* ---- the hits: liquidations that actually happened, where and when ----
+
+       Drawn after the candles and before the mark, so a hit sits on the price action it belongs
+       to rather than under it. Radius by notional on a cube root - the range across one day runs
+       from four figures to eight, and a linear or even square-root radius makes every ordinary
+       hit a dot and every cascade a disc that covers the plot. */
+    if (st.showHits && Array.isArray(st.hits) && st.hits.length) {
+      const vis = st.hits.filter((h) => h.ts >= t0 && h.ts <= t1 && h.price >= loP && h.price <= hiP);
+      let hiUsd = 0;
+      for (const h of vis) hiUsd = Math.max(hiUsd, Number(h.usd) || 0);
+      const rOf = (usd) => {
+        if (!(hiUsd > 0)) return 2.5;
+        const f = Math.cbrt(Math.max(0, usd) / hiUsd);
+        return 2.2 + f * 7.5;
+      };
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(plotLeft, plotTop, plotW, plotH);
+      ctx.clip();
+      /* A dark seat under every mark. The field runs to white-hot and these are drawn in the
+         product's own two inks; without a seat a red dot on a yellow band disappears exactly
+         where the story is. */
+      for (const h of vis) {
+        const x = xOf(h.ts);
+        const y = yOf(h.price);
+        const r = rOf(Number(h.usd) || 0);
+        ctx.beginPath();
+        ctx.arc(x, y, r + 1.4, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(6,8,13,0.72)';
+        ctx.fill();
+      }
+      for (const h of vis) {
+        const x = xOf(h.ts);
+        const y = yOf(h.price);
+        const r = rOf(Number(h.usd) || 0);
+        /* A LIQUIDATED LONG IS FORCED SELLING. The colour says what hit the tape, which is the
+           same convention the map's own bars and the feed both use - not the colour of the
+           position that died. */
+        const ink = h.side === 'long' ? inkLong() : inkShort();
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fillStyle = hexA(ink, 0.34);
+        ctx.fill();
+        ctx.lineWidth = 1.3;
+        ctx.strokeStyle = hexA(ink, 0.95);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
     /* The mark, and its tag on the axis. */
     let mark = st.m?.mark;
     for (let i = snaps.length - 1; i >= 0 && !Number.isFinite(mark); i--) {
@@ -1264,6 +1395,25 @@ export function renderLiqmap(host, handlers = {}) {
       const dte = new Date(sn.t);
       const when = `${dte.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })} `
         + `${String(dte.getUTCHours()).padStart(2, '0')}:${String(dte.getUTCMinutes()).padStart(2, '0')}`;
+      /* A HIT OUTRANKS THE LEVEL UNDER IT. If the pointer is on a liquidation that actually
+         happened, that is the more specific fact and the one worth printing - who, how much, and
+         which way it hit the tape - with the level it landed on as context underneath. */
+      const hh = hitAt(hv.x, hv.y);
+      if (hh) {
+        const hd = new Date(hh.ts);
+        const hwhen = `${hd.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })} `
+          + `${String(hd.getUTCHours()).padStart(2, '0')}:${String(hd.getUTCMinutes()).padStart(2, '0')}`
+          + `:${String(hd.getUTCSeconds()).padStart(2, '0')}`;
+        const hl = [
+          `${hwhen} · liquidated`,
+          `${fmtUsd(Number(hh.usd) || 0)} ${hh.side} at ${fmtPx(hh.price)}`,
+          `${hh.side === 'long' ? 'forced selling' : 'forced buying'}`
+            + (hh.address ? ` · ${String(hh.address).slice(0, 6)}…${String(hh.address).slice(-4)}` : ''),
+        ];
+        drawCard(ctx, hl, hv, plotLeft, plotRight, plotTop, plotBottom);
+        ctx.textBaseline = 'alphabetic';
+        return;
+      }
       const lines = [when];
       if (best && Math.abs(yOf(best[0]) - hv.y) < 16) {
         lines.push(`${fmtPx(best[0])}`);
@@ -1296,24 +1446,7 @@ export function renderLiqmap(host, handlers = {}) {
           lines.push(`${up ? 'forced buying' : 'forced selling'} · ${hits} level${hits === 1 ? '' : 's'}`);
         }
       }
-      ctx.font = '600 11px Inter, system-ui';
-      let tw = 0;
-      for (const l of lines) tw = Math.max(tw, ctx.measureText(l).width);
-      const bw = tw + 16;
-      const bh = 14 + lines.length * 14;
-      const bx = Math.min(hv.x + 14, plotRight - bw - 4);
-      const by = Math.min(Math.max(plotTop + 4, hv.y - bh - 10), plotBottom - bh - 4);
-      ctx.fillStyle = 'rgba(14,17,24,0.94)';
-      roundRect(ctx, bx, by, bw, bh, 6);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.12)';
-      ctx.stroke();
-      ctx.textAlign = 'left';
-      for (let i = 0; i < lines.length; i++) {
-        ctx.fillStyle = i === 0 ? 'rgba(154,160,178,0.85)' : '#e4e1e9';
-        ctx.font = i === 0 ? '10px Inter, system-ui' : '600 11px Inter, system-ui';
-        ctx.fillText(lines[i], bx + 8, by + 14 + i * 14);
-      }
+      drawCard(ctx, lines, hv, plotLeft, plotRight, plotTop, plotBottom);
     }
     ctx.textBaseline = 'alphabetic';
   };
@@ -1705,6 +1838,27 @@ export function renderLiqmap(host, handlers = {}) {
 
   /* Nearest bucket to a y pixel. Hover snaps within 18px so the card only speaks near a line;
      a click passes Infinity - anywhere in the band drills into the closest level. */
+  /* WHICH HIT IS UNDER THE POINTER, in pixels rather than in price.
+   *
+   * A hit is a point in time AND price, so proximity has to be measured on the plot: two
+   * liquidations a dollar apart are the same dot on a band twenty thousand wide, and two an hour
+   * apart at the same price are not. Only ever consulted on the heatmap, where hits are drawn. */
+  const hitAt = (px, py, tol = 11) => {
+    const g = st.geom;
+    if (st.mode !== 'heat' || !g || !st.showHits || !Array.isArray(st.hits)) return null;
+    const span = Math.max(1, g.vt1 - g.vt0);
+    let best = null;
+    let bestD = tol * tol;
+    for (const h of st.hits) {
+      if (h.ts < g.vt0 || h.ts > g.vt1 || h.price < g.loP || h.price > g.hiP) continue;
+      const dx = g.plotLeft + ((h.ts - g.vt0) / span) * g.plotW - px;
+      const dy = g.yOf(h.price) - py;
+      const d = dx * dx + dy * dy;
+      if (d <= bestD) { bestD = d; best = h; }
+    }
+    return best;
+  };
+
   const nearestBucket = (y, tol = 18) => {
     const g = st.geom;
     const buckets = activeBuckets();
@@ -1813,7 +1967,9 @@ export function renderLiqmap(host, handlers = {}) {
     }
     cv.style.cursor = st.priceDrag ? 'ns-resize'
       : st.drag ? 'grabbing'
-        : (g && st.hover.x >= g.plotRight ? 'ns-resize' : 'crosshair');
+        : (g && st.hover.x >= g.plotRight) ? 'ns-resize'
+          : hitAt(st.hover.x, st.hover.y) ? 'pointer'
+            : 'crosshair';
     render();
     paintCard();
   });
@@ -1825,6 +1981,11 @@ export function renderLiqmap(host, handlers = {}) {
     st.priceDrag = null;
     if (d && !d.moved && !pd) {
       const r = cv.getBoundingClientRect();
+      /* A HIT IS THE MORE SPECIFIC TARGET. Clicking a level asks "who is sitting here"; clicking a
+         mark asks "who was that", and the mark already names one wallet - so it goes straight to
+         the inspector rather than through a list of one. */
+      const hh = hitAt(e.clientX - r.left, e.clientY - r.top);
+      if (hh && hh.address) { openWallet(hh.address); return; }
       const b = nearestBucket(e.clientY - r.top, Infinity);
       if (b && st.mode === 'stops') {
         const s = st.stops;
@@ -1880,17 +2041,53 @@ export function renderLiqmap(host, handlers = {}) {
     }
   };
 
+  /* The Map tab's price path, on the same terms the heat field's already had.
+   *
+   * This was three defects the heat loader had already been taught about, kept apart only because
+   * they are two functions:
+   *
+   *   NO RETRY. Hyperliquid's per-IP weight budget is shared by every lane on this box, so a
+   *   refusal is nearly always one unlucky request rather than an outage. One retry after a beat
+   *   is inside the budget; a loop would not be.
+   *
+   *   IT BLANKED THE PRICE ON ANY FAILURE. `st.candles = []` on a refused refresh is how a working
+   *   chart comes to look intermittent - and it is what put the map behind "price unavailable"
+   *   with no candles at all while the proxy was returning 502s. A refusal is not news about the
+   *   market, so the last good set stays.
+   *
+   *   AND NO COIN GUARD. Nothing checked that the coin was still the one asked for, so a response
+   *   arriving after the user had moved on overwrote the new market's price path with the old
+   *   one's - the one failure here that is worse than showing nothing, because it is wrong rather
+   *   than missing. Keeping the last good set makes that guard load-bearing rather than tidy:
+   *   `candlesCoin` is what says whether the candles on hand belong to the coin being drawn.
+   */
   const loadCandles = async () => {
     if (!st) return;
     const opt = TF_OPTS.find((o) => o.id === st.tf) || TF_OPTS[2];
+    const coin = st.coin;
+    /* A new market starts with no price rather than the previous one's. */
+    if (st.candlesCoin !== coin) {
+      st.candles = [];
+      st.candlesCoin = null;
+    }
+    const url = `/api/hl/candles?coin=${encodeURIComponent(coin)}&interval=${opt.res}`
+      + `&lookbackMs=${opt.lookbackMs}`;
     try {
-      const r = await fetch(`/api/hl/candles?coin=${encodeURIComponent(st.coin)}&interval=${opt.res}&lookbackMs=${opt.lookbackMs}`);
+      let r = await fetch(url);
+      if (!r.ok) {
+        await new Promise((res) => setTimeout(res, 1200));
+        if (!st || st.coin !== coin) return;
+        r = await fetch(url);
+      }
       const d = r.ok ? await r.json() : null;
-      if (!st) return;
-      st.candles = Array.isArray(d?.candles) ? d.candles : [];
+      if (!st || st.coin !== coin) return;   // the coin changed while this was in flight
+      if (Array.isArray(d?.candles) && d.candles.length) {
+        st.candles = d.candles;
+        st.candlesCoin = coin;
+      }
       render();
     } catch {
-      if (st) { st.candles = []; render(); }
+      if (st && st.coin === coin) render();
     }
   };
 
@@ -1903,6 +2100,7 @@ export function renderLiqmap(host, handlers = {}) {
       st.historyAt = Date.now();
       loadHistory();
       loadHeatCandles();
+      if (st.showHits) loadHits();
     }
     /* Stops change when the sweep next visits the account holding them, which is a twelve-minute
        cycle - so they refresh with the map rather than on a cadence of their own, and only while

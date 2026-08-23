@@ -452,6 +452,15 @@ export function defaults() {
           + 'worked out from this and the height available, rather than being set directly - a '
           + 'tick multiple is an implementation detail, not a control. Fit shows the whole book '
           + 'the venue publishes, which is the setting for "where is size actually parked".'),
+        traded: pick('Traded volume at price', 'Off', ['Off', 'Session', '5m', '1m'],
+          'Volume that has actually TRADED at each price, drawn behind the price column. The book '
+          + 'says who is willing; this says who did - a wall nobody has traded into is a very '
+          + 'different object from one price has been sawing at. Session reads the day from the '
+          + 'archive; the short spans are summed from the live tape, so they only reach back as '
+          + 'far as this panel has been open. Bybit only: Hyperliquid publishes no side split.'),
+        levels: bool('Session levels', false,
+          "The day's high, low, point of control and VWAP, drawn across the ladder. Four prices a "
+          + 'book cannot tell you and that change what every level on it means.'),
         hideBelow: num('Hide levels below (% of biggest)', 0, 0, 50, 1,
           'A book is mostly a lot or two parked for a second. This drops anything smaller than '
           + 'the given share of the largest level on screen, so what is left is the size worth '

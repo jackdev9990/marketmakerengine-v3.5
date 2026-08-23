@@ -1241,6 +1241,11 @@ body.resizing-col canvas { cursor: ew-resize !important; }
 .ladder-bar {
   flex: 0 0 auto;
   display: flex;
+  /* WRAPS RATHER THAN CLIPS. The strip carries eight controls and the column it lives in can be
+     dragged to two hundred pixels; a second row of buttons is honest, a row that runs off the
+     edge is not. */
+  flex-wrap: wrap;
+  row-gap: 2px;
   align-items: center;
   gap: 8px;
   padding: 5px 8px;

@@ -63,6 +63,9 @@ function niceStep(want) {
 }
 
 const TAPE_KEEP = 200;
+/* Long enough for the widest short lookback with room to spare, short enough that a busy
+   contract cannot grow the array without bound. */
+const PRINT_KEEP_MS = 330_000;
 const FLASH_MS = 420;
 const HEAD_H = 46;
 const COLHEAD_H = 15;
@@ -112,6 +115,16 @@ export function createLadder(host, api) {
     dragSplit: false,
     panFrom: null,
     centerAtGrab: null,
+    /* WHAT TRADED, as against what is resting. The book answers "who is willing"; this answers
+       "who actually did", and reading one without the other is half the picture - a wall nobody
+       has traded into is a very different object from a wall price has already been sawing at. */
+    vap: null,          // { cells: Map(price -> {buy, sell}), tick, high, low, poc, vwap, at }
+    vapTimer: 0,
+    vapBusy: false,
+    vapAt: 0,
+    /* Raw prints, kept long enough for the short lookbacks. The tape strip keeps its own much
+       shorter list; this one exists to be summed by price, not to be read. */
+    prints: [],
   };
 
   /* ---------------------------------------------------------------- markup */
@@ -175,6 +188,22 @@ export function createLadder(host, api) {
       api.set('domWin.hideBelow', FILTERS[(i < 0 ? 0 : i + 1) % FILTERS.length]);
       sync();
     });
+  /* ONE CONCEPT WITH A LOOKBACK, not two features that overlap.
+   *
+   * "Where has size traded" and "where is it trading right now" are the same question asked over
+   * different spans, so they are the same control: off, the whole session, the last five minutes,
+   * the last one. Two separate toggles for them would have been two things to learn and a pair of
+   * columns fighting for the same pixels. */
+  const TRADED = ['Off', 'Session', '5m', '1m'];
+  const btnTraded = mkBtn('Traded', 'Volume that has actually traded at each price - press to cycle off / session / 5m / 1m',
+    () => {
+      const i = TRADED.indexOf(String(api.get('domWin.traded') || 'Off'));
+      api.set('domWin.traded', TRADED[(i < 0 ? 0 : i + 1) % TRADED.length]);
+      loadVap();
+      sync();
+    });
+  const btnLevels = mkBtn('Levels', "The session's own marks - high, low, point of control and VWAP - drawn across the ladder",
+    () => { api.set('domWin.levels', !api.get('domWin.levels')); loadVap(); sync(); });
   const btnCum = mkBtn('Cum', 'Cumulative depth - the size a taker eats through to reach each level',
     () => { api.set('domWin.cumulative', !api.get('domWin.cumulative')); sync(); });
   const btnTape = mkBtn('Tape', 'Show the tape beside the ladder',
@@ -198,7 +227,7 @@ export function createLadder(host, api) {
 
   const toggles = document.createElement('div');
   toggles.className = 'ladder-grp';
-  toggles.append(btnFilter, btnCum, btnTape);
+  toggles.append(btnTraded, btnLevels, btnFilter, btnCum, btnTape);
 
   bar.append(stepper, actions, spacer(), toggles);
 
@@ -260,6 +289,121 @@ export function createLadder(host, api) {
     }
     return m;
   }
+
+  /* ------------------------------------------------------- what actually traded
+   *
+   * TWO SOURCES, because the two spans genuinely have two answers.
+   *
+   * The SESSION profile comes from the archive: one day-long bar, whose cells are the day's
+   * volume by price with the buy/sell split already made. That is a real footprint, it includes
+   * everything that happened before this panel was opened, and it costs one request.
+   *
+   * The SHORT spans come from the live tape this ladder is already subscribed to, summed by price
+   * over the window asked for. They cannot reach back before the panel opened, and they do not
+   * need to - a one-minute lookback is about the last minute by construction.
+   *
+   * Hyperliquid publishes candles and no side split, so there is no footprint to read; the column
+   * says so rather than drawing an invented one. */
+  const tradedMode = () => String(api.get('domWin.traded') || 'Off');
+  const wantsSession = () => tradedMode() === 'Session' || !!api.get('domWin.levels');
+
+  /** A row height for the session profile: fine enough to be a profile, coarse enough to ship. */
+  function vapTick(mid) {
+    const t = st.tick || 0.5;
+    if (!(mid > 0)) return t;
+    return Math.max(t, niceStep((mid * 0.00015) / t) * t);
+  }
+
+  async function loadVap() {
+    if (st.dead || st.vapBusy) return;
+    if (!wantsSession()) return;
+    if (api.venue() !== 'bybit') return;      // no cells exist to read
+    const mid = midOf();
+    if (!(mid > 0)) return;                    // wait for the book to name a price
+    /* ITS OWN THROTTLE, so the call site does not have to be careful.
+     *
+     * The first attempt happens before the book has arrived and returns without doing anything,
+     * and the refresh timer is twenty seconds out - so the profile did not appear for twenty
+     * seconds after opening, which reads as the feature being broken. It is retried on book
+     * frames instead, and the throttle lives here because that is the only place that knows
+     * whether an attempt was real. */
+    if (Date.now() - (st.vapAt || 0) < 5000) return;
+    st.vapAt = Date.now();
+    st.vapBusy = true;
+    try {
+      const day = new Date().toISOString().slice(0, 10);
+      const q = new URLSearchParams({
+        symbol: api.symbol(), venue: api.venue(),
+        tick: String(vapTick(mid)), tf: '1440', from: day, to: day,
+      });
+      const r = await fetch('/api/bars?' + q);
+      if (!r.ok) return;
+      const j = await r.json();
+      const b = j.bars && j.bars[j.bars.length - 1];
+      if (!b || !Array.isArray(b.cells) || !b.cells.length) return;
+      const cells = new Map();
+      let poc = null;
+      let pocVol = 0;
+      let notional = 0;
+      let vol = 0;
+      for (const c of b.cells) {
+        const total = (c.bidVol || 0) + (c.askVol || 0);
+        cells.set(c.price, { buy: c.askVol || 0, sell: c.bidVol || 0 });
+        if (total > pocVol) { pocVol = total; poc = c.price; }
+        notional += c.price * total;
+        vol += total;
+      }
+      st.vap = {
+        cells,
+        tick: j.tick || vapTick(mid),
+        high: b.high, low: b.low,
+        poc,
+        vwap: vol > 0 ? notional / vol : null,
+        at: Date.now(),
+      };
+      schedulePaint();
+    } catch {
+      /* the ladder is a book first; a missing profile must not take it down */
+    } finally {
+      st.vapBusy = false;
+    }
+  }
+
+  /** The traded profile for the CURRENT mode, bucketed to the ladder's own rows. */
+  function tradedRows(s) {
+    const mode = tradedMode();
+    if (mode === 'Off') return null;
+    const out = new Map();
+    if (mode === 'Session') {
+      if (!st.vap) return null;
+      for (const [price, v] of st.vap.cells) {
+        const b = Math.floor(price / s) * s;
+        const cur = out.get(b) || { buy: 0, sell: 0 };
+        cur.buy += v.buy;
+        cur.sell += v.sell;
+        out.set(b, cur);
+      }
+      return out;
+    }
+    const windowMs = mode === '5m' ? 300_000 : 60_000;
+    const from = Date.now() - windowMs;
+    for (let i = st.prints.length - 1; i >= 0; i--) {
+      const t = st.prints[i];
+      if (t.ts < from) break;
+      const b = Math.floor(t.price / s) * s;
+      const cur = out.get(b) || { buy: 0, sell: 0 };
+      if (t.side === 'buy') cur.buy += t.size; else cur.sell += t.size;
+      out.set(b, cur);
+    }
+    return out;
+  }
+
+  const midOf = () => {
+    if (!st.book) return 0;
+    const bb = st.book.b && st.book.b.length ? st.book.b[0][0] : null;
+    const ba = st.book.a && st.book.a.length ? st.book.a[0][0] : null;
+    return bb != null && ba != null ? (bb + ba) / 2 : (bb ?? ba ?? 0);
+  };
 
   /* --------------------------------------------------------------- painting */
 
@@ -529,6 +673,26 @@ export function createLadder(host, api) {
     ctx.font = `${fpx}px ${PALETTE.uiNum}`;
     let maxRow = 0;
     for (const r of visible) maxRow = Math.max(maxRow, r.bSz, r.aSz);
+
+    /* WHAT TRADED, in the price column's own ground.
+     *
+     * It goes BEHIND the prices rather than in a fourth column, and that is a width decision as
+     * much as a design one: a book column is often three hundred pixels and a fourth column would
+     * have taken its width from the two that matter. Behind the price it costs nothing, and the
+     * reading it supports - "price is sitting on a wall nobody has traded into" - only needs the
+     * shape, not a number to two decimal places.
+     *
+     * Scaled against the busiest row ON SCREEN, so the profile fills the column at every reach
+     * instead of collapsing to a hairline the moment the ladder is zoomed out past the day's
+     * range. */
+    const traded = tradedRows(s);
+    let tradedRef = 0;
+    if (traded) {
+      for (const r of visible) {
+        const t = traded.get(r.p);
+        if (t) tradedRef = Math.max(tradedRef, t.buy + t.sell);
+      }
+    }
     const lastRowIdx = st.lastPrice != null
       ? Math.round((topPrice - Math.floor(st.lastPrice / s) * s) / s) : -1;
 
@@ -599,10 +763,82 @@ export function createLadder(host, api) {
       drawSide(r.bSz, true);
       drawSide(r.aSz, false);
 
+      if (traded && tradedRef > 0) {
+        const t = traded.get(r.p);
+        if (t && t.buy + t.sell > 0) {
+          const w = Math.max(1, Math.round(((t.buy + t.sell) / tradedRef) * (priceW - 2)));
+          const buyW = Math.round(w * (t.buy / (t.buy + t.sell)));
+          /* Buys from the left, sells from the right, meeting where the split is - so a row that
+             traded mostly into offers leans one way and the eye reads the balance without a
+             number. Kept faint: this is ground for the price, never a competitor to it. */
+          ctx.fillStyle = withAlpha(PALETTE.buy, 0.3);
+          ctx.fillRect(px + 1, y + 1, buyW, rowH - 2);
+          ctx.fillStyle = withAlpha(PALETTE.sell, 0.3);
+          ctx.fillRect(px + 1 + buyW, y + 1, w - buyW, rowH - 2);
+        }
+      }
+
       ctx.fillStyle = beyond ? withAlpha(PALETTE.inkFaint, 0.5)
         : r.i === lastRowIdx ? PALETTE.ink : PALETTE.inkDim;
       ctx.textAlign = 'center';
       ctx.fillText(full(r.p, dp), px + priceW / 2, y + rowH / 2);
+    }
+
+    /* -------- the session's own marks --------
+     *
+     * Four prices that a book alone cannot tell you and that change what every level on it means:
+     * where the day has been, where it has spent its time, and what the average filled price is.
+     * Drawn across the whole ladder as hairlines with a tag on the left, so they read as
+     * horizons rather than as rows. */
+    if ((api.get('domWin.levels') || tradedMode() === 'Session') && !st.vap && api.venue() !== 'bybit') {
+      /* Hyperliquid publishes candles with no side split, so there is no footprint to read. Said
+         once, quietly, rather than leaving two controls looking broken. */
+      ctx.font = `9px ${PALETTE.ui}`;
+      ctx.fillStyle = PALETTE.inkFaint;
+      ctx.textAlign = 'center';
+      ctx.fillText('No traded profile on this venue', ladderW / 2, top + bodyH - 6);
+    }
+    if (api.get('domWin.levels') && st.vap) {
+      const marks = [
+        ['HIGH', st.vap.high, PALETTE.inkDim],
+        ['LOW', st.vap.low, PALETTE.inkDim],
+        ['POC', st.vap.poc, PALETTE.poc],
+        ['VWAP', st.vap.vwap, PALETTE.vwap],
+      ];
+      ctx.font = `600 8px ${PALETTE.ui}`;
+      /* TAGS THAT COLLIDE STEP SIDEWAYS. At a coarse reach the day's POC and its VWAP are often
+         the same two hundred dollars apart as the row height, so the later tag simply covered the
+         earlier one - and a mark you cannot see is a mark that is not there. Each tag remembers
+         where the last one on its line ended and starts after it. */
+      const placed = [];
+      for (const [label, price, col] of marks) {
+        if (!(price > 0)) continue;
+        const rowIdx = Math.round((topPrice - Math.floor(price / s) * s) / s);
+        if (rowIdx < 0 || rowIdx >= rows) continue;
+        /* Placed at the price WITHIN its row rather than at the row's edge: at a coarse reach one
+           row is hundreds of dollars, and a mark drawn at the row boundary can sit a long way
+           from the price it names. */
+        const frac = (topPrice - price) / s - rowIdx;
+        const my = Math.round(top + (rowIdx + clamp(frac, 0, 1)) * rowH) + 0.5;
+        if (my < top || my > top + bodyH) continue;
+        ctx.strokeStyle = withAlpha(col, 0.55);
+        ctx.lineWidth = 1;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(0, my);
+        ctx.lineTo(ladderW, my);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        const tw = ctx.measureText(label).width + 6;
+        let tx = 0;
+        for (const q of placed) if (Math.abs(q.y - my) < 9 && tx < q.end) tx = q.end + 2;
+        placed.push({ y: my, end: tx + tw });
+        ctx.fillStyle = withAlpha(col, 0.85);
+        ctx.fillRect(tx, my - 5, tw, 10);
+        ctx.fillStyle = PALETTE.bg;
+        ctx.textAlign = 'left';
+        ctx.fillText(label, tx + 3, my);
+      }
     }
 
     /* Column rules over the rows, so the ladder reads as three columns rather than as a
@@ -674,6 +910,10 @@ export function createLadder(host, api) {
     btnTape.classList.toggle('on', !!api.get('domWin.showTape'));
     btnFit.classList.toggle('on', isFit());
     btnCentre.classList.toggle('on', !st.follow);
+    const tmode = tradedMode();
+    btnTraded.classList.toggle('on', tmode !== 'Off');
+    btnTraded.textContent = tmode === 'Off' ? 'Traded' : `Traded ${tmode}`;
+    btnLevels.classList.toggle('on', !!api.get('domWin.levels'));
     btnFilter.classList.toggle('on', (Number(api.get('domWin.hideBelow')) || 0) > 0);
     btnFilter.textContent = (Number(api.get('domWin.hideBelow')) || 0) > 0
       ? `Filter ${api.get('domWin.hideBelow')}%` : 'Filter';
@@ -901,6 +1141,9 @@ export function createLadder(host, api) {
         };
       }
       st.book = next;
+      /* The book naming a price is what unblocks the session profile; ask again now rather than
+         waiting out the refresh interval. loadVap throttles itself. */
+      if (!st.vap) void loadVap();
       schedulePaint();
     });
 
@@ -912,6 +1155,14 @@ export function createLadder(host, api) {
       if (!Array.isArray(batch) || !batch.length) return;
       for (const t of batch) st.tape.push(t);
       if (st.tape.length > TAPE_KEEP) st.tape.splice(0, st.tape.length - TAPE_KEEP);
+      /* The same prints, kept long enough to be summed by price over the short lookbacks. Pruned
+         by TIME rather than by count: a count that is generous on a quiet contract is five
+         minutes short on a busy one, and the window is what the reading is about. */
+      for (const t of batch) st.prints.push(t);
+      const cutoff = Date.now() - PRINT_KEEP_MS;
+      let drop = 0;
+      while (drop < st.prints.length && st.prints[drop].ts < cutoff) drop++;
+      if (drop > 0) st.prints.splice(0, drop);
       st.prevPrice = st.lastPrice;
       st.lastPrice = batch[batch.length - 1].price;
       schedulePaint();
@@ -925,9 +1176,15 @@ export function createLadder(host, api) {
     schedulePaint();
   }
 
+  /* The session profile is re-read on a timer rather than on every frame: it is a day's worth of
+     trading and it does not change meaningfully in twenty seconds, while the book underneath it
+     changes ten times a second. */
+  st.vapTimer = setInterval(() => { void loadVap(); }, 20_000);
+
   const ro = new ResizeObserver(() => schedulePaint());
   ro.observe(cv);
   startStreams();
+  void loadVap();
   schedulePaint();
 
   return {
@@ -944,12 +1201,16 @@ export function createLadder(host, api) {
       st.flash.clear();
       st.flashDir.clear();
       st.tick = api.tick();
+      st.vap = null;
+      st.prints = [];
       startStreams();
+      void loadVap();
       schedulePaint();
     },
     sync,
     destroy() {
       st.dead = true;
+      if (st.vapTimer) clearInterval(st.vapTimer);
       stopStreams();
       ro.disconnect();
       if (st.raf) cancelAnimationFrame(st.raf);

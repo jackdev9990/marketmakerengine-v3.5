@@ -179,6 +179,18 @@
   color: var(--ink);
 }
 
+/* The book's control strip is a set of LATCHES, like the indicator toggles above, so it gets the
+   same answer here: on is ink on a quiet ground. The flattening rule at the top of this file
+   strips every control's ground in this appearance - correct for the verbs in a toolbar, wrong
+   for a state, and it was silently winning over the strip's own on-rule because the two have
+   identical specificity and this sheet loads second. Stated rather than fought with a specificity
+   trick, which is how every other on-state in this theme is handled. */
+:root[data-appearance='tv'] .ladder-bar .ctl.on {
+  background: var(--panel-3);
+  color: var(--ink);
+  box-shadow: none;
+}
+
 /* ONE FRAME for the toolbar's control groups - the owner's words: "the box that is around the
    tick size bar, I want that for the BTCUSD and all the things at the top, so it's matching."
    The stepper's quiet outline becomes the shared treatment: symbol, timeframe row, tick. The
