@@ -458,9 +458,12 @@ function periodGroup(title, prefix, lineColor, on, enabled) {
   const fields = {
     enable: bool(`Enable ${title.toLowerCase()}`, enabled !== false),
     color: color('Period colour', lineColor),
-    /* ON: the tag is at the RIGHT end now - see mrk.labelSide - so the line runs the width of the
-     * chart and ends at the tag, which is the shape every terminal draws a level with. Off does
-     * NOT mean the staircase any more - see mrk.lineStart.
+    /* OFF, and off does NOT mean the staircase any more - see mrk.lineStart.
+     *
+     * On, the line is a ray across the whole window - "a dash is a horizontal ray and it goes
+     * through my whole left side". A level is furniture; it does not need to cross everything to
+     * be read. Off starts every line at one point part way across, so the tags stand in one
+     * column and the left half of the chart stays clear.
      *
      * Three looks, and only one of them is right. Where each period began is correct and is not
      * uniform: today starts at today s open and last month starts off the left of the window, so
@@ -472,7 +475,7 @@ function periodGroup(title, prefix, lineColor, on, enabled) {
      *
      * So this switch now means "this period, and only this one, spans the whole chart"; where
      * every line STARTS when it is off is one chart-wide answer. */
-    extendLeft: bool('Extend this period across the whole chart', true),
+    extendLeft: bool('Extend this period across the whole chart', false),
   };
   for (const lv of MARKER_LEVELS) {
     fields[lv.key] = bool(`${prefix}${lv.tag}`, on.includes(lv.key), MARKER_LEVEL_HELP[lv.key]);
@@ -536,23 +539,15 @@ function markerGroups() {
            everybody wants one answer for the whole chart, and the handful who want dPOC on the
            left want it for dPOC only. So these two decide it for everything, and a level's own
            grid overrides them - see the position control on each level row. */
-        /* THE LEFT END, astride the line. The right-hand edge is where the price axis and its
-           tags already are, so a name tag there is a third thing competing for the same inch -
-           and the left end of a level line is empty on every chart. */
-        /* THE RIGHT END, which is where they were before a migration moved them and where the
-           owner put them back: "right, against the price scale... like it was before".
-
-           The argument for the left end was that the price axis and its tags already live on the
-           right and a name tag there is a third thing competing for the same inch. What that
-           misses is that a tag at the LEFT end has nothing to hold it: it sits over whatever
-           candles happen to be under it, and it moves across them as the chart is panned. Against
-           the scale it lands in the same column as the number it belongs to - dVAH beside 77,595 -
-           which is one object read in one glance, and the newest bars are the ones a level is
-           being read against anyway. */
-        labelSide: pick('Name tags sit at the', 'Right end', MARKER_LABEL_SIDES,
+        /* THE LEFT END, and this one has been round the houses. Tried at the right, against the
+           scale, on the strength of the pairing it makes with the price tag - and seen on a real
+           chart it was wrong: "the label daily POC is on the right side now, it is not like it was
+           before when it was correct". The price axis and its tags are already there; the left end
+           of a level line is empty on every chart, which is why it is where the tag goes. */
+        labelSide: pick('Name tags sit at the', 'Left end', MARKER_LABEL_SIDES,
           'Which end of the level line the tag is attached to. The line stops where its tag '
-          + 'starts either way, so the two never overprint. The right end puts the name in the '
-          + 'same column as the price on the scale; the left end keeps it away from them.'),
+          + 'starts either way, so the two never overprint. The left end keeps the tags clear of '
+          + 'the price axis and the tags already on it.'),
         labelAlign: pick('Name tags sit', 'On the line', MARKER_LABEL_ALIGNS,
           'Above and below clear the line so it runs unbroken past the text; on the line puts the '
           + 'tag astride it, which is tighter and reads better when levels are far apart.'),
@@ -1282,10 +1277,38 @@ export function markerSpanValues(id) {
  * @returns {Record<string, boolean>|null} settings path -> value, or null for an action that is
  *   not one of these - which the caller passes on to its host.
  */
+/**
+ * PUT EVERY TAG BACK, which is a thing that has to be reachable without a migration.
+ *
+ * A level can carry its own position - one of six - and a stray click on one of the little
+ * position grids leaves that level pointing somewhere else for good. There are a hundred and
+ * eight of those grids and nothing says which have been touched, so "the labels are on the right
+ * and now on the left, can you reset it" is a question the panel should be able to answer itself.
+ *
+ * Total: the chart-wide answer goes back to the shipped one and every override goes back to
+ * Default, which means "follow the chart".
+ */
+export function markerTagReset() {
+  const out = {
+    'mrk.labelSide': 'Left end',
+    'mrk.labelAlign': 'On the line',
+    'mrk.priceSide': 'Right end',
+    'mrk.priceAlign': 'Below the line',
+  };
+  for (const p of MARKER_PERIODS) {
+    for (const key of ALL_LEVEL_KEYS) {
+      out[`${p.id}.${key}LabelPos`] = 'Default';
+      out[`${p.id}.${key}PricePos`] = 'Default';
+    }
+  }
+  return out;
+}
+
 export function markerActionValues(action) {
   const a = String(action || '');
   if (a.startsWith('mrkPreset:')) return markerPresetValues(a.slice('mrkPreset:'.length));
   if (a.startsWith('mrkSpan:')) return markerSpanValues(a.slice('mrkSpan:'.length));
+  if (a === 'mrkTagsReset') return markerTagReset();
   return null;
 }
 
@@ -1342,6 +1365,10 @@ export function markerPages() {
       { button: 'Every line spans the whole chart', action: 'mrkSpan:full' },
       { button: 'Each line starts where its period began', action: 'mrkSpan:period' },
       'mrk.lineStart',
+
+      { head: 'Where the tags sit' },
+      { note: 'A level can be given its own tag position on its own page, which is easy to do by accident on a row of small controls and impossible to spot afterwards. This puts every one of them back to following the chart.' },
+      { button: 'Put every tag back where it started', action: 'mrkTagsReset' },
 
       { head: 'How they are drawn' },
       'mrk.lineStyle',

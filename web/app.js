@@ -1053,21 +1053,37 @@ try {
   }
 } catch { /* private mode: the default simply stays */ }
 
-/* One-shot migration: the name tags go back to the price scale.
+/* One-shot migration: PUT THE TAGS BACK. All of them, wherever they have been left.
  *
- * "Right, against the price scale... like it was before" - and before is right: an earlier
- * migration moved them to the left end, which is how they came to sit over the candles and to
- * crawl across them as the chart was panned. A tag at the scale is in the same column as the
- * number it belongs to, and the line runs the width of the chart and ends at it.
+ * "The labels are on the right side and now on the left side, it is weird, can you reset it" -
+ * and it was weird, because a level can carry its OWN position, one of six, and a stray click on
+ * one of the little position grids on a level row leaves that one level pointing somewhere else
+ * for good. Six periods times nine levels is a hundred and eight of those grids, and nothing
+ * anywhere said which of them had been touched.
  *
- * Total, not conditional: the left-end tag and the part-way column are both being replaced.
- * Everything is still a control - the Markers page has both ends and three line starts. */
+ * So this is a reset, not a nudge: the chart-wide answer goes back to the left end astride the
+ * line, every line starts at the one column part way across rather than crossing the whole
+ * window, and every per-level override goes back to Default - which means "follow the chart".
+ * Nothing is lost that cannot be set again in one place.
+ *
+ * The migration it replaces put the tags at the scale. That was tried, seen on a real chart and
+ * rejected in the same breath as the ray across the window; its key is planted so it can never
+ * run on an install that has not seen it. */
 try {
-  if (!localStorage.getItem('orderflow.migrated.mrkRightTags')) {
-    setV(S.settings, 'mrk.labelSide', 'Right end');
-    for (const g of ['mrkDay', 'mrkPrevDay', 'mrkWeek', 'mrkPrevWeek', 'mrkMonth', 'mrkPrevMonth']) {
-      setV(S.settings, `${g}.extendLeft`, true);
+  if (!localStorage.getItem('orderflow.migrated.mrkTagsReset')) {
+    const GROUPS = ['mrkDay', 'mrkPrevDay', 'mrkWeek', 'mrkPrevWeek', 'mrkMonth', 'mrkPrevMonth'];
+    const LEVELS = ['open', 'high', 'low', 'close', 'vwap', 'eq', 'poc', 'vah', 'val'];
+    setV(S.settings, 'mrk.labelSide', 'Left end');
+    setV(S.settings, 'mrk.labelAlign', 'On the line');
+    setV(S.settings, 'mrk.lineStart', 'The same point on every line');
+    for (const g of GROUPS) {
+      setV(S.settings, `${g}.extendLeft`, false);
+      for (const k of LEVELS) {
+        setV(S.settings, `${g}.${k}LabelPos`, 'Default');
+        setV(S.settings, `${g}.${k}PricePos`, 'Default');
+      }
     }
+    localStorage.setItem('orderflow.migrated.mrkTagsReset', '1');
     localStorage.setItem('orderflow.migrated.mrkRightTags', '1');
     saveSettings(S.settings);
   }
@@ -5366,12 +5382,48 @@ const LIVE_VENUES = new Set(['bybit', 'binance-um', 'binance-spot', 'bybit-spot'
 const LIVE_GRACE_MS = 9000;
 let liveDownTimer = 0;
 
+/* THE FORMING OI CANDLE, which until now never moved.
+ *
+ * Open interest arrives over its own path - a file the server records, read through /api/oi - and
+ * loadOi() only ran on a chart load or a symbol, timeframe or date change. So the newest OI bar
+ * was however stale the last load left it: on a live chart the price candle grew in front of you
+ * and the OI candle beside it sat frozen until you touched something.
+ *
+ * The server now records open interest from the venue socket rather than polling a five-minute
+ * history endpoint, so there IS something new to fetch between bars. This asks for it on a slow
+ * timer while the chart is live - slow because open interest moves about once a minute, and
+ * refetching a whole window every second to redraw the same numbers is someone else's bandwidth
+ * and our own main thread.
+ *
+ * It rides on startLive/stopLive rather than its own lifecycle: the conditions for streaming a
+ * forming bar and for refreshing its open interest are the same conditions, and two timers that
+ * can disagree about whether the chart is live is a bug waiting for a slow network. */
+const OI_REFRESH_MS = 20_000;
+let oiTimer = 0;
+
+function stopOiRefresh() {
+  if (oiTimer) { clearInterval(oiTimer); oiTimer = 0; }
+}
+
+function startOiRefresh() {
+  stopOiRefresh();
+  if (!cfg('oi.show') && !cfg('nl.show') && !cfg('ns.show')) return;
+  oiTimer = setInterval(() => {
+    /* A tab in the background gets no forming bar either - the browser throttles the timer - so
+       this is not a guard against work so much as against a burst of catch-up fetches when the
+       tab comes forward. */
+    if (document.hidden) return;
+    void loadOi().then(() => { draw(); });
+  }, OI_REFRESH_MS);
+}
+
 function stopLive() {
   if (liveDownTimer) { clearTimeout(liveDownTimer); liveDownTimer = 0; }
   if (liveSrc) {
     liveSrc.close();
     liveSrc = null;
   }
+  stopOiRefresh();
   S.live = false;
   chrome();
 }
@@ -5386,6 +5438,7 @@ function startLive() {
     symbol: S.symbol, venue: S.venue, tf: tfMinutes(), tick: cfg('chart.tickSize'),
   });
   liveSrc = new EventSource('/api/live?' + q);
+  startOiRefresh();
   liveSrc.onmessage = (ev) => {
     feedAt.trades = Date.now();
     let incoming;
