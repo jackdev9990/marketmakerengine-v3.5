@@ -126,6 +126,17 @@ function roundRect(ctx, x, y, w, h, r) {
  * the wall and the heat field are the same instrument in two moods, and an axis that is drawn one
  * way in one and another way in the other is the tell that they were built separately.
  */
+/* Does this legend fit between where it starts and the price axis?
+ *
+ * Measured from the LEFT INSET the legend actually begins at, which the first version left out -
+ * so a line that overflowed by exactly the inset was judged to fit, printed, and then lost its
+ * last field to the per-field guard anyway. Both checks have to be measuring the same space or the
+ * shorter form never runs. */
+function legendFits(ctx, rows, startX, plotRight) {
+  const need = rows.reduce((n, r) => n + ctx.measureText(r[0]).width + 5, 0);
+  return startX + need <= plotRight - 4;
+}
+
 function drawAxisFrame(ctx, w, h, plotRight, plotBottom) {
   ctx.fillStyle = PALETTE.panel;
   ctx.fillRect(plotRight, 0, w - plotRight, h);
@@ -1510,16 +1521,42 @@ export function renderLiqmap(host, handlers = {}) {
     const lastC = atC || (candles.length ? candles[candles.length - 1] : null);
     ctx.font = '10px Inter, system-ui';
     let lx = plotLeft + 8;
-    const put = (t, col) => { ctx.fillStyle = col; ctx.fillText(t, lx, plotTop - 11); lx += ctx.measureText(t).width + 5; };
-    put(`${dispTicker(st.coin)}/USD`, 'rgba(226,229,238,0.9)');
-    put(`· ${heatWin().label} · Hyperliquid`, 'rgba(154,160,178,0.55)');
-    if (lastC) {
-      const up = lastC.c >= lastC.o;
-      put(`O${fmtPx(lastC.o)}`, 'rgba(154,160,178,0.9)');
-      put(`H${fmtPx(lastC.h)}`, 'rgba(154,160,178,0.9)');
-      put(`L${fmtPx(lastC.l)}`, 'rgba(154,160,178,0.9)');
-      put(`C${fmtPx(lastC.c)}`, up ? inkShort() : inkLong());
-    }
+    /* IT STOPS RATHER THAN RUNS OFF. On a phone the plot is a third of the width it was designed
+       against, and this printed straight through the price-axis column and off the canvas - the
+       last thing visible was "C77,495 -36.00 (-0.", a number cut mid-digit, which reads as a
+       broken chart rather than a narrow one. Fields are already in order of importance, so
+       dropping from the end is the right thing to lose. */
+    const put = (t, col) => {
+      const wNeeded = ctx.measureText(t).width;
+      if (lx + wNeeded > plotRight - 4) return;
+      ctx.fillStyle = col;
+      ctx.fillText(t, lx, plotTop - 11);
+      lx += wNeeded + 5;
+    };
+    /* WHAT TO DROP IS NOT "THE END".
+     *
+     * The fields are written in the order a chart legend is always written - ticker, window, open,
+     * high, low, close - and that is the order of PLACEMENT, not of importance. Dropping from the
+     * end on a narrow plot threw away the close, which is the one number anybody reads, and kept
+     * the open, which almost nobody does. So a plot too narrow for the full line does not truncate
+     * it: it prints a different, shorter line that still answers the question. */
+    const dim = 'rgba(154,160,178,0.9)';
+    const up = lastC ? lastC.c >= lastC.o : true;
+    const full = [
+      [`${dispTicker(st.coin)}/USD`, 'rgba(226,229,238,0.9)'],
+      [`· ${heatWin().label} · Hyperliquid`, 'rgba(154,160,178,0.55)'],
+      ...(lastC ? [
+        [`O${fmtPx(lastC.o)}`, dim],
+        [`H${fmtPx(lastC.h)}`, dim],
+        [`L${fmtPx(lastC.l)}`, dim],
+        [`C${fmtPx(lastC.c)}`, up ? inkShort() : inkLong()],
+      ] : []),
+    ];
+    const short2 = [
+      [`${dispTicker(st.coin)}/USD`, 'rgba(226,229,238,0.9)'],
+      ...(lastC ? [[`${fmtPx(lastC.c)}`, up ? inkShort() : inkLong()]] : []),
+    ];
+    for (const [t, col] of (legendFits(ctx, full, lx, plotRight) ? full : short2)) put(t, col);
     if (field.vmax > 0) {
       /* Bottom left, clear of the axis, and only when there is room for its two labels. It gets a
          backing plate because the field runs to white-hot and a legend printed straight onto a
@@ -1882,13 +1919,20 @@ export function renderLiqmap(host, handlers = {}) {
       ctx.shadowColor = 'rgba(0,0,0,0.75)';
       ctx.shadowBlur = 4;
       ctx.shadowOffsetY = 1;
-      if (aboveUsd > 0) {
-        ctx.fillStyle = inkShort();
-        ctx.fillText(`${fmtUsd(aboveUsd)} short liqs above`, plotRight - 10, plotTop + 14);
-      }
-      if (belowUsd > 0) {
-        ctx.fillStyle = inkLong();
-        ctx.fillText(`${fmtUsd(belowUsd)} long liqs below`, plotRight - 10, plotBottom - 14);
+      /* ONLY WHERE THERE IS ROOM. These are right-aligned to the axis and about 170px wide, so on
+         a phone they reached back across half the plot and printed over the bars they were
+         describing. The bars and the side panel below already say which way the book leans; this
+         is the precise figure, and a precise figure lying on top of the picture is worse than no
+         figure. Same threshold the colour bar uses. */
+      if (plotW > 420) {
+        if (aboveUsd > 0) {
+          ctx.fillStyle = inkShort();
+          ctx.fillText(`${fmtUsd(aboveUsd)} short liqs above`, plotRight - 10, plotTop + 14);
+        }
+        if (belowUsd > 0) {
+          ctx.fillStyle = inkLong();
+          ctx.fillText(`${fmtUsd(belowUsd)} long liqs below`, plotRight - 10, plotBottom - 14);
+        }
       }
       ctx.shadowBlur = 0;
       ctx.shadowOffsetY = 0;
@@ -2007,15 +2051,36 @@ export function renderLiqmap(host, handlers = {}) {
       /* On the head band now, not inside the plot. It used to be drawn over the levels, which is
          where the reference puts it only because the reference had nothing else up there. */
       const legendY = plotTop - 11;
-      const put = (t, col) => { ctx.fillStyle = col; ctx.fillText(t, x, legendY); x += ctx.measureText(t).width + 5; };
-      put(`${dispTicker(st.coin)}/USD`, 'rgba(154,160,178,0.9)');
-      put(`· ${st.tf.toUpperCase()} · Hyperliquid`, 'rgba(154,160,178,0.55)');
+      /* Same rule as the heat view's legend: drop from the end rather than paint past the axis. */
+      const put = (t, col) => {
+        const wNeeded = ctx.measureText(t).width;
+        if (x + wNeeded > plotRight - 4) return;
+        ctx.fillStyle = col;
+        ctx.fillText(t, x, legendY);
+        x += wNeeded + 5;
+      };
+      /* A SHORTER LINE, NOT A CUT ONE. The fields are in the order a legend is written, which is
+         not the order they matter in: dropping from the end on a phone threw away the close and
+         the change and kept the open, which almost nobody reads. */
       const up = chg >= 0;
-      put(`O${fmtPx(last.o)}`, 'rgba(154,160,178,0.9)');
-      put(`H${fmtPx(last.h)}`, 'rgba(154,160,178,0.9)');
-      put(`L${fmtPx(last.l)}`, 'rgba(154,160,178,0.9)');
-      put(`C${fmtPx(last.c)}`, up ? PALETTE.candleUp : PALETTE.candleDown);
-      put(`${up ? '+' : ''}${chg.toFixed(2)} (${up ? '+' : ''}${pct.toFixed(2)}%)`, up ? PALETTE.candleUp : PALETTE.candleDown);
+      const dirCol = up ? PALETTE.candleUp : PALETTE.candleDown;
+      const dimCol = 'rgba(154,160,178,0.9)';
+      const chgText = `${up ? '+' : ''}${chg.toFixed(2)} (${up ? '+' : ''}${pct.toFixed(2)}%)`;
+      const fullLegend = [
+        [`${dispTicker(st.coin)}/USD`, dimCol],
+        [`· ${st.tf.toUpperCase()} · Hyperliquid`, 'rgba(154,160,178,0.55)'],
+        [`O${fmtPx(last.o)}`, dimCol],
+        [`H${fmtPx(last.h)}`, dimCol],
+        [`L${fmtPx(last.l)}`, dimCol],
+        [`C${fmtPx(last.c)}`, dirCol],
+        [chgText, dirCol],
+      ];
+      const briefLegend = [
+        [`${dispTicker(st.coin)}/USD`, dimCol],
+        [fmtPx(last.c), dirCol],
+        [chgText, dirCol],
+      ];
+      for (const [t, col] of (legendFits(ctx, fullLegend, x, plotRight) ? fullLegend : briefLegend)) put(t, col);
     }
 
     // 3) the mark, dashed, with its tag on the price axis
