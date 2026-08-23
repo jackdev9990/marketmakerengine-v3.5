@@ -331,6 +331,9 @@ export function createLadder(host, api) {
   async function loadVap() {
     if (st.dead || st.vapBusy) return;
     if (!wantsSession()) return;
+    /* Already holding a profile and nobody watching: leave it. A first fetch still runs while
+       hidden, so a panel restored into a background tab is not blank when it is looked at. */
+    if (st.vap && typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
     if (api.venue() !== 'bybit') return;      // no cells exist to read
     const mid = midOf();
     if (!(mid > 0)) return;                    // wait for the book to name a price
@@ -1252,6 +1255,21 @@ export function createLadder(host, api) {
      changes ten times a second. */
   st.vapTimer = setInterval(() => { void loadVap(); }, 20_000);
 
+  /* NOBODY IS LOOKING, SO NOBODY NEEDS A REFRESH.
+   *
+   * The soak made the cost concrete: two open panels asked for the day's profile a hundred and
+   * twenty times in twenty minutes, and each of those folds today's journal on the server before
+   * rolling a day of bars into one. On this box that is fine; on a public install it is three
+   * requests a minute per open panel for as long as the tab exists, most of them for a tab
+   * sitting behind six others.
+   *
+   * A background tab is not reading anything, so it does not refresh - and it re-reads the moment
+   * it comes back, so returning to the tab never shows a stale profile. The book itself is
+   * untouched by this: its stream is cheap and stopping it would mean coming back to a ladder
+   * that has to rebuild from nothing. */
+  st.onVisible = () => { if (document.visibilityState === 'visible') void loadVap(); };
+  document.addEventListener('visibilitychange', st.onVisible);
+
   const ro = new ResizeObserver(() => schedulePaint());
   ro.observe(cv);
   startStreams();
@@ -1286,6 +1304,7 @@ export function createLadder(host, api) {
     destroy() {
       st.dead = true;
       if (st.vapTimer) clearInterval(st.vapTimer);
+      if (st.onVisible) document.removeEventListener('visibilitychange', st.onVisible);
       stopStreams();
       ro.disconnect();
       if (st.raf) cancelAnimationFrame(st.raf);
