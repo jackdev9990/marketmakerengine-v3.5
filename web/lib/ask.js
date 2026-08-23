@@ -16,6 +16,7 @@
  */
 
 import { openWindow, closeWindow } from './window.js';
+import { softFocus } from './device.js';
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -60,7 +61,7 @@ export function askText(title, label, value = '') {
     ok.addEventListener('click', () => done(input.value.trim() || null));
     foot.append(el('span', 'spacer'), cancel, ok);
     /* Focus after the window mounts; selecting the text makes "type a new name" one gesture. */
-    setTimeout(() => { input.focus(); input.select(); }, 0);
+    setTimeout(() => softFocus(input, true), 0);
   });
 }
 

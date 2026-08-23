@@ -12,6 +12,7 @@
  */
 
 import { openWindow, closeWindow, isOpen, focusWindow } from './window.js';
+import { softFocus } from './device.js';
 
 const WIN_ID = 'feedback';
 
@@ -191,5 +192,5 @@ export function openFeedback(getContext) {
     h: 470,
     resizable: false,
   });
-  setTimeout(() => contact.focus(), 0);
+  setTimeout(() => softFocus(contact), 0);
 }

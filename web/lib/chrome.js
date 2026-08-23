@@ -1,6 +1,7 @@
 import { lucide } from './icons.js';
 import { drawIcon, hasDrawIcon } from './draw-icons.js';
 import { claimHover, releaseHover } from './hover-guard.js';
+import { softFocus } from './device.js';
 /* Application chrome: menu bar, left rail, indicator toggles, status bar.
  *
  * Every control here is generated from the settings tree, so the same invariant that governs the
@@ -763,7 +764,7 @@ function openToolSearch(btn, api) {
   fly.style.left = Math.round(r.right + 6) + 'px';
   fly.style.top = Math.round(Math.max(8, Math.min(r.top, innerHeight - fly.getBoundingClientRect().height - 8))) + 'px';
   openFly = fly;
-  inp.focus();
+  softFocus(inp);
 }
 
 /* The reference's two-part slot: the SQUARE is the action, the skinny strip on its right edge

@@ -189,7 +189,16 @@ export function labelBox(x0, x1, y, w, cfg) {
   /* Tagged to the END OF THE LINE, not to the edge of the pane. With "extend left" off the line
      starts halfway across, and a label pinned to x=0 would float in empty space with nothing
      under it - which is the bug this parameterisation exists to make impossible. */
-  const bx = left ? x0 : x1 - bw;
+  /* AND IT NEVER LEAVES THE PLOT.
+   *
+   * A left-end tag is placed where its line BEGINS, which for a period that started recently is
+   * near the right edge - so `dHigh` on a chart mostly showing yesterday was laid out at x=303 on
+   * a 331-point plot and ran 16 points into the price axis, where the axis tag for the same level
+   * is drawn afterwards and painted over it. On screen: a box reading "dHi", every time, on the
+   * one level that is hardest to place. Clamped rather than dropped, because the tag is still the
+   * name of a line that is on screen; it slides left until it fits, and only a tag wider than the
+   * whole plot starts at zero. */
+  const bx = left ? Math.max(0, Math.min(x0, x1 - bw)) : x1 - bw;
   /* Above and below SIT ON the line - the box's edge lands on it, so the tag hangs off the level
      rather than floating near it. Astride is centred on it. */
   const by = cfg.labelAlign === 'On the line' ? y - bh / 2

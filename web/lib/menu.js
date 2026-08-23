@@ -11,6 +11,7 @@
 import { saveSettings, TIMEFRAMES } from './settings.js';
 import { openWindow, closeWindow } from './window.js';
 import { lucideHTML, lucide as lucideEl } from './icons.js';
+import { PHONE, softFocus } from './device.js';
 
 let openEl = null;
 /* THE SAME MENU, AS A SHEET, ON A PHONE.
@@ -25,8 +26,6 @@ let openEl = null;
  * So on a phone the same entries are drawn as a bottom sheet, with the same rows, the same ticks
  * and the same actions. Not a second menu: `sheet` is a class, the rest of this function is
  * unchanged, and every caller keeps its contract. */
-const PHONE = typeof document !== 'undefined'
-  && !!document.documentElement?.hasAttribute?.('data-mobile');
 let menuBack = null;
 
 /* A menu must not be closed by the very click that opened it.
@@ -519,7 +518,7 @@ export function openSymbolPicker(pairs, current, handlers) {
 
   root.append(search, list);
   openWindow({ id: 'symbols', title: 'Select Instrument', body: root, w: 560, h: 520 });
-  search.focus();
+  softFocus(search);
   return { close: () => closeWindow('symbols') };
 }
 

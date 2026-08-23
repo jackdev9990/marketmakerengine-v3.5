@@ -13,6 +13,7 @@ import { saveSettings } from './settings.js';
 import { openWindow, closeWindow } from './window.js';
 import { lucide } from './icons.js';
 import { tokenise, rankOne } from './search-match.js';
+import { softFocus } from './device.js';
 
 const WIN = 'indicators';
 
@@ -206,5 +207,5 @@ export function openIndicatorPicker(api) {
   root.append(search, body);
 
   openWindow({ id: WIN, title: 'Indicators, metrics and profiles', body: root, w: 780, h: 560 });
-  search.focus();
+  softFocus(search);
 }

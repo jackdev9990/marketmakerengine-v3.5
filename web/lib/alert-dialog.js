@@ -14,6 +14,7 @@
 import { openWindow, closeWindow } from './window.js';
 import { lucide } from './icons.js';
 import { makePick } from './menu.js';
+import { softFocus } from './device.js';
 
 const WIN_ID = 'alert-edit';
 
@@ -211,7 +212,7 @@ export function openAlertDialog(api) {
   save.addEventListener('click', () => {
     if (!Number.isFinite(draft.price) || draft.price <= 0) {
       price.classList.add('al-bad');
-      price.focus();
+      softFocus(price);
       return;
     }
     api.save({ ...draft, id: cur ? cur.id : null });
@@ -227,5 +228,5 @@ export function openAlertDialog(api) {
     w: 460,
     h: 600,
   });
-  requestAnimationFrame(() => price.focus());
+  requestAnimationFrame(() => softFocus(price));
 }

@@ -18,14 +18,11 @@ import { openWindow, closeWindow } from './window.js';
 import { lucide } from './icons.js';
 import { tokenise, rankOne } from './search-match.js';
 import { RAIL, INDICATORS, INDICATOR_META as META, favouriteIndicators, toggleFavouriteIndicator } from './chrome.js';
+import { PHONE, softFocus } from './device.js';
 
 const WIN_ID = 'indicators';
 
-/* The same test the rest of the phone build reads - mobile-boot.js stamps it before the first
- * paint. Two things in here depend on it and both are about a finger rather than a screen size,
- * which is why this is the attribute and not a media query. */
-const PHONE = typeof document !== 'undefined'
-  && !!document.documentElement?.hasAttribute?.('data-mobile');
+
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -273,7 +270,7 @@ export function openIndicatorsMenu(api) {
        covers the list this window exists to show - so it opens showing four rows of thirty-four
        and an answer to a question nobody asked yet. On a desktop the focus costs nothing and
        saves a click, which is why it stays there. */
-    if (!PHONE) search.focus();
+    softFocus(search);
   };
 
   paint();

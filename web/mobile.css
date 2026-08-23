@@ -719,10 +719,10 @@
   .im-cat {
     flex: 0 0 auto;
     width: auto;
-    height: 34px;
+    height: var(--m-ctl);
     padding: 0 14px;
     border: 0;
-    border-radius: 17px;
+    border-radius: 20px;
     background: var(--panel-2);
     color: var(--ink-dim);
     font-size: var(--t-md);
@@ -958,9 +958,18 @@
 
   .im-gear { width: var(--m-ctl); height: var(--m-ctl); border-radius: 20px; }
 
-  /* The instrument picker: venue pills, asset-class tabs and the rows under them. */
-  .ip-pill { min-height: 36px; }
-  .ip-tab { min-height: var(--m-ctl); }
+  /* A CHIP THAT FILTERS A LIST IS A PRIMARY CONTROL.
+   *
+   * The venue pills on the instrument picker, the asset-class tabs beside them, the category
+   * strip on the wire, the indicator categories and the profile board's own row are how each of
+   * those surfaces is actually driven - they are the first thing pressed on the way to anything
+   * else. They had drifted to 32, 34 and 36 across five files, all of them under the floor and
+   * none of them agreeing. They sit in a horizontal scroller, so the whole cost of fixing this is
+   * six points of height on one row. */
+  .ip-pill, .ip-tab, .nw-chip, .im-cat, .chip.tpf-chip { min-height: var(--m-ctl); }
+  .ctl.tpf-fit { min-width: var(--m-ctl); min-height: var(--m-ctl); }
+  /* Inside a 44-point row, and secondary to it: a miss lands on the row, which opens the
+     instrument the star belongs to. */
   .ip-star { width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; }
 
   /* Settings rows. touch.css gives them 36 and a 24pt checkbox; a checkbox is the smallest
@@ -970,8 +979,8 @@
   input[type="checkbox"].fld-input { width: 28px; height: 28px; min-height: 28px; }
   .set-foot .btn, .th-foot .btn, .win-foot .btn { min-height: var(--m-ctl); }
 
-  /* The news wire's own chrome - the category chips, the source and search buttons. */
-  .nw-chip { min-height: 34px; padding: 0 12px; }
+  /* The news wire's own chrome - the source and search buttons; its chips are above. */
+  .nw-chip { padding: 0 12px; }
   .ctl.nw-tool { min-width: var(--m-ctl); min-height: var(--m-ctl); }
   /* The pill stays a word in a headline; the press area grows around it instead. */
   .nw-pill { padding: 5px 8px; }

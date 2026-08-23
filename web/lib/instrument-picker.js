@@ -13,6 +13,7 @@
 import { openWindow, closeWindow } from './window.js';
 import { lucide } from './icons.js';
 import { setTicker } from './ticker.js';
+import { softFocus } from './device.js';
 
 const WIN_ID = 'symbols';
 const FAV_KEY = 'orderflow.favourites.v1';
@@ -119,7 +120,7 @@ export function openInstrumentPicker(pairs, current, handlers) {
     search.value = query;
     /* Seeded, not committed: the box opens holding the coin with it selected, so typing replaces
        it and nobody has to clear someone else's text first. */
-    if (query) setTimeout(() => { search.focus(); search.select(); }, 0);
+    if (query) setTimeout(() => softFocus(search, true), 0);
     search.addEventListener('input', () => {
       query = search.value;
       repaintList();
@@ -278,7 +279,7 @@ export function openInstrumentPicker(pairs, current, handlers) {
          fire it - hence the picked flag over in onPick's path. */
       onClose: () => { if (!picked && handlers.onCancel) handlers.onCancel(); },
     });
-    search.focus();
+    softFocus(search);
   };
 
   paint();
