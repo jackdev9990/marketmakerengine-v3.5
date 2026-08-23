@@ -231,9 +231,26 @@ export function defaults() {
       title: 'Chart settings',
       fields: {
         showMainChart: bool('Show main chart', true),
-        clusterMode: pick('Cluster type', 'Void', CLUSTER_MODES),
+        /* THE PRODUCT IS ON WHEN IT OPENS.
+         *
+         * This shipped as Void, and Void draws no footprint at all - so liquiditycharts.xyz, a
+         * site whose whole pitch is footprint clusters, opened on a plain candle chart with
+         * "Void / None" in the legend. A visitor had to know the tool existed, find the cluster
+         * button, and pick from eight names before seeing the thing they came for. That is most
+         * of "the users are not familiar with it".
+         *
+         * It got there honestly: the default used to be the opposite extreme - clusters, the
+         * volume profile, VWAP, REKT, the value area, POC, imbalance boxes, the statistics strip
+         * and four indicator panes, all at once, which read as noise. The correction went to
+         * zero. The middle is the right place: ONE footprint, nothing else layered over it.
+         *
+         * Delta Cluster with Delta text rather than the two-column Bid-Ask, because a single
+         * figure per cell stays legible at the width the chart actually opens at - a pair needs
+         * roughly twice the bar. Bid-Ask is one tap away on the toolbar for anyone who wants it,
+         * and the chart says so when a mode does not fit. */
+        clusterMode: pick('Cluster type', 'Delta Cluster', CLUSTER_MODES),
         candleMode: pick('Candle type', 'Color Candle', CANDLE_MODES),
-        textMode: pick('Cluster text', 'None', TEXT_MODES),
+        textMode: pick('Cluster text', 'Delta', TEXT_MODES),
         /* OFF by default, because the reference tool prints them.
          *
          * The argument for blanks is that a zero is the absence of a reading rather than a

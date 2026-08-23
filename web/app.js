@@ -600,6 +600,23 @@ try {
     } catch { /* nothing stored, the shipped rows apply */ }
     localStorage.setItem('orderflow.migrated.fpbsRowSpec', '1');
   }
+  /* The footprint comes ON for the people who arrived while it shipped OFF.
+   *
+   * Defaults only ever reach a browser that has stored nothing, so changing the shipped cluster
+   * type would have left every existing visitor on the Void they were given rather than chose -
+   * which is precisely the audience the change is for. Bumping the settings key would have
+   * carried it, and thrown away everyone's colours, theme and layout to do it.
+   *
+   * So: one shot, one field. Anyone still sitting on Void gets the shipped pair once, and anyone
+   * who genuinely wants a plain candle chart sets it back and is never asked again. */
+  if (!localStorage.getItem('orderflow.migrated.clusterDefault')) {
+    if (cfg('chart.clusterMode') === 'Void') {
+      setV(S.settings, 'chart.clusterMode', 'Delta Cluster');
+      if (cfg('chart.textMode') === 'None') setV(S.settings, 'chart.textMode', 'Delta');
+      saveSettings(S.settings);
+    }
+    localStorage.setItem('orderflow.migrated.clusterDefault', '1');
+  }
   if (!localStorage.getItem('orderflow.migrated.keepOnce')) {
     localStorage.setItem('orderflow.keepDrawing.v1', '0');
     localStorage.setItem('orderflow.migrated.keepOnce', '1');
@@ -7035,7 +7052,12 @@ $('textBtn').addEventListener('click', () => pickerMenu($('textBtn'), 'chart.tex
 /* The phone action bar. Wired to the SAME actions every other door uses - it is a set of
  * shortcuts, not a second implementation. Shown only where the desktop toolbar is hidden. */
 const mobilebar = $('mobilebar');
-if (mobilebar && typeof matchMedia !== 'undefined' && matchMedia('(max-width: 640px)').matches) {
+/* COARSE as well as narrow, for the reason written at the top of mobile.css: the width a panel
+   frame reports is the panel's, so a split screen on a desktop was handing the chart the phone
+   app - and with it the loss of the cluster and Tick controls. The stylesheet is gated the same
+   way, and the two have to agree or the bar appears without the layout that makes room for it. */
+if (mobilebar && typeof matchMedia !== 'undefined'
+    && matchMedia('(max-width: 640px)').matches && COARSE) {
   mobilebar.hidden = false;
   for (const ic of mobilebar.querySelectorAll('.mb-ic')) {
     ic.appendChild(lucide(ic.dataset.ic, 18));
