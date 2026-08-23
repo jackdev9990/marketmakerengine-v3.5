@@ -2361,6 +2361,28 @@ function drawLegend(ctx, originX, plotW) {
 
 const legendHitAt = (x, y) => legendHits.find((h) => x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h) || null;
 
+/* The TPO layer's own on-chart controls. It publishes its hit rectangles per frame rather than
+   the chart guessing where they are, so moving the stepper is a change in ONE file. */
+const tpoHitAt = (x, y) => (cfg('tpo.show') && TPO.tpoControlHits
+  ? TPO.tpoControlHits().find((h) => x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h) || null
+  : null);
+
+/** Act on a press inside a TPO control. Returns true when it consumed the press. */
+function tpoControlAt(x, y) {
+  const h = tpoHitAt(x, y);
+  if (!h) return false;
+  const now = cfg('tpoSet.widthMultiplier');
+  const next = h.act === 'widthReset' ? 1
+    : TPO.stepWidth ? TPO.stepWidth(now, h.act === 'widthUp' ? 1 : -1)
+      : now;
+  if (next !== now) {
+    setV(S.settings, 'tpoSet.widthMultiplier', next);
+    saveSettings(S.settings);
+    schedule();
+  }
+  return true;
+}
+
 
 /* The reference's own tooltip wording, with OUR keys in the badge. The wheel-mode button's title
  * is dynamic - it states what the wheel WILL do right now, which is the whole reason to hover it. */
@@ -5839,6 +5861,9 @@ cv.addEventListener('pointerdown', (e) => {
       openLiqmapPanel();
       return;
     }
+    /* The TPO width stepper the profile layer draws on the chart. Same contract as a legend row:
+       the renderer says where its targets are, the chart routes the press. */
+    if (tpoControlAt(e.clientX - r0.left, e.clientY - r0.top)) return;
   }
 
   /* The first thing any new touch does is cancel the old glide. A chart still coasting when you
@@ -6256,6 +6281,9 @@ cv.addEventListener('pointermove', (e) => {
   const nextLeg = leg ? leg.key : null;
   if (nextLeg !== S.legendHover) { S.legendHover = nextLeg; schedule(); }
   if (leg) { cv.style.cursor = 'pointer'; return; }
+
+  const tpoCtl = tpoHitAt(x, y);
+  if (tpoCtl) { cv.style.cursor = 'pointer'; cv.title = tpoCtl.title; return; }
 
   const hit = paneHitAt(x, y);
   const nextHover = hit && hit.type !== 'resize' ? { type: hit.type, id: hit.id } : null;

@@ -260,17 +260,30 @@ export const RAIL_MENUS = {
       { label: 'Exhaustion', path: 'ofa.showExhaustion' },
     ],
   },
-  /* The reference's quick-access menu, its items 1 and 7-16 - the ones that are booleans here.
-     The colour-scheme rows of its menu are one pick (tpoBlocks.colorMode) in the full window. */
+  /* The reference's quick-access menu, all eighteen of its rows that mean something here.
+   *
+   * It used to carry only the booleans, on the grounds that the four colour-scheme rows are one
+   * pick in the full settings window. That is true and it was the wrong call: choosing how the
+   * profile is coloured is the most-used TPO action there is - it is why the reference gives it
+   * four of its eighteen rows - and sending it to a settings tree made the quick menu a menu that
+   * does not do the quick thing. They are here as a one-of-four group. */
   tpo: {
     settings: 'tpo',
     items: [
       { label: 'Show TPO', path: 'tpo.show' },
       { label: 'TPO Chart mode', path: 'tpo.chartMode' },
+      { head: 'Colour' },
+      { label: 'Mono', set: 'tpoBlocks.colorMode', value: 'TPO Mono Color' },
+      { label: 'Heat map', set: 'tpoBlocks.colorMode', value: 'TPO HeatMap' },
+      { label: 'Candle up / down', set: 'tpoBlocks.colorMode', value: 'TPO Candle Up/Down' },
+      { label: 'Delta per price', set: 'tpoBlocks.colorMode', value: 'TPO Delta Per Price' },
+      { label: 'No fill', set: 'tpoBlocks.colorMode', value: 'None' },
+      { head: 'Profile' },
       { label: 'Show TPO Letters', path: 'tpoBlocks.showLetters' },
       { label: 'Expand Blocks', path: 'tpoBlocks.expandBlocks' },
       { label: 'Expand Letters', path: 'tpoBlocks.expandLetters' },
       { label: 'Add cluster fading', path: 'tpoBlocks.clusterFading' },
+      { head: 'Structure' },
       { label: 'Initial balance', path: 'tpoIb.show' },
       { label: 'Volume profile', path: 'tpoVp.show' },
       { label: 'Sell Tail', path: 'tpoTails.sellTail' },
