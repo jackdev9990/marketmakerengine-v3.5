@@ -868,11 +868,19 @@ export function axisLevelsOf(d) {
  * rather than a second build, and it can be called BEFORE the drawings are painted - which is the
  * whole point, since the cells are drawn first.
  */
-export function occlusionRects(d, g) {
-  if (!d || d.type !== 'frvp' || d.hidden) return null;
-  /* A profile that draws BEHIND price hides nothing: the cells are painted over it. */
-  if (optOf(d, 'behindPrice') !== false) return null;
-  if (!optOf(d, 'showProfile')) return null;
+/* THE HISTOGRAM'S GEOMETRY, ONCE.
+ *
+ * Three callers need to agree on where the bars are: the painter, the cluster text that must not
+ * be printed under them, and the hit test that decides whether a click landed on the drawing.
+ * They did not - the hit test worked the width out from `widthPct` alone and knew nothing about
+ * the pixel cap, so the moment that cap shipped ON a long range had a grabbable band far wider
+ * than the shape drawn in it, and clicks on empty chart selected the profile. A second copy of a
+ * geometry is a second answer, and this is the one place it is computed.
+ *
+ * Null whenever there is nothing to hit: no bars in the range, or the range scrolled off.
+ */
+export function histogramLayout(d, g) {
+  if (!d || d.type !== 'frvp' || !d.points || d.points.length < 2) return null;
   if (!g || !g.yOf || !g.xOfTime) return null;
 
   const t0 = Math.min(d.points[0].t, d.points[1].t);
@@ -908,6 +916,26 @@ export function occlusionRects(d, g) {
   const right = optOf(d, 'placement') === 'Right';
   const baseX = right ? vx1 : vx0;
   const dir = right ? -1 : 1;
+  return {
+    vp, step, maxW, baseX, dir,
+    /* The band the bars live in, as a plain rectangle: the widest a row can reach, over the price
+       extent the profile actually covers. */
+    bx0: Math.min(baseX, baseX + dir * maxW),
+    bx1: Math.max(baseX, baseX + dir * maxW),
+    by0: Math.min(g.yOf(vp.hi), g.yOf(vp.lo)),
+    by1: Math.max(g.yOf(vp.hi), g.yOf(vp.lo)),
+  };
+}
+
+export function occlusionRects(d, g) {
+  if (!d || d.type !== 'frvp' || d.hidden) return null;
+  /* A profile that draws BEHIND price hides nothing: the cells are painted over it. */
+  if (optOf(d, 'behindPrice') !== false) return null;
+  if (!optOf(d, 'showProfile')) return null;
+
+  const lay = histogramLayout(d, g);
+  if (!lay) return null;
+  const { vp, step, maxW, baseX, dir } = lay;
   const volume = optOf(d, 'volume');
 
   const out = [];

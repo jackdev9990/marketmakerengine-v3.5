@@ -22,7 +22,7 @@
  */
 
 import { PALETTE, DASH_PATTERNS as NAMED_DASHES } from './draw.js';
-import { drawFrvp, optOf as frvpOpt, axisLevelsOf, drawsUnderPrice, occlusionRects } from './frvp.js';
+import { drawFrvp, optOf as frvpOpt, axisLevelsOf, drawsUnderPrice, occlusionRects, histogramLayout } from './frvp.js';
 import { maxOf } from './extent.js';
 
 const LS_PREFIX = 'orderflow.drawings.';
@@ -472,10 +472,16 @@ export function hitTest(x, y, g) {
       if (Math.abs(x - xa) <= GRAB || Math.abs(x - xb) <= GRAB) return { id: d.id, handle: -1 };
       /* ...and the HISTOGRAM ITSELF, which is the part of this drawing anyone would actually aim
          at. Only the band the bars occupy, so the rest of the range stays a window onto the chart
-         underneath - the same bargain the rectangle strikes, drawn where the ink is. */
-      const w = Math.max(14, (xb - xa) * (Math.max(5, Math.min(100, frvpOpt(d, 'widthPct'))) / 100));
-      const ba = frvpOpt(d, 'placement') === 'Right' ? xb - w : xa;
-      if (x >= ba - GRAB && x <= ba + w + GRAB) return { id: d.id, handle: -1 };
+         underneath - the same bargain the rectangle strikes, drawn where the ink is.
+         FROM THE PAINTER'S OWN GEOMETRY. This worked the width out from widthPct alone, which was
+         a second answer to a question the painter had already answered: it knew nothing about the
+         pixel cap, so with the cap on a long range was grabbable a long way past the shape drawn
+         in it and clicks on bare chart selected the profile. Bounded vertically too - the bars
+         cover the range's price extent and not the whole pane, and a full-height strip that
+         swallows every click is exactly what the comment above refuses. */
+      const lay = histogramLayout(d, g);
+      if (lay && x >= lay.bx0 - GRAB && x <= lay.bx1 + GRAB
+        && y >= lay.by0 - GRAB && y <= lay.by1 + GRAB) return { id: d.id, handle: -1 };
     } else if (d.type === 'rect' || d.type === 'fib' || d.type === 'position') {
       const x1 = Math.min(pts[0].x, pts[1].x);
       const x2 = Math.max(pts[0].x, pts[1].x);

@@ -24,7 +24,9 @@ import { PALETTE } from '../web/lib/draw.js';
 import {
   VOLUME_MODES, PLACEMENTS, ROW_LAYOUTS, LINE_STYLES, TEXT_TYPES, CANDLE_TYPES,
   DEFAULTS, optOf, rowStepFor, buildProfile, developingSeries, infoRows, drawFrvp, axisLevelsOf, profileBuilds,
+  histogramLayout, occlusionRects,
 } from '../web/lib/frvp.js';
+import { frvpCovers } from '../web/lib/draw.js';
 
 /* The painter leaves a diagnostic on `window` and node has none. Standing one up is not a
    convenience here - it is the only way to read the grid and the width the painter actually chose,
@@ -740,6 +742,81 @@ for (const [label, extra] of combos) {
     ok('a range with no bars is survivable');
   } catch (e) {
     bad('a range with no bars is survivable', e.message);
+  }
+}
+
+/* ------------------------------- 5. one geometry, three readers -------------
+ *
+ * The painter, the cluster text that must not print under the bars, and the hit test that decides
+ * whether a click landed on the drawing all have to agree on where the histogram IS. They did not
+ * once: the hit test worked its width out from widthPct alone and knew nothing about the pixel
+ * cap, so with the cap on, a long range was grabbable well past the shape drawn in it. A geometry
+ * computed in two places is two answers, and this is what catches the drift.
+ */
+{
+  /* xOfTime, which histogramLayout needs and the paint geometry above does not carry. */
+  const geomT = geomFor(0.4, {
+    xOfTime: (ms) => 300 + ((ms - T0) / (T1 - T0)) * 480,
+  });
+
+  /* A range far wider than the pixel cap: 30% of it is well over 180px, so the cap is the term
+     that decides, which is exactly the case the hit test used to get wrong. */
+  const wide = drawing();
+  const geomWide = geomFor(0.4, { xOfTime: (ms) => ((ms - T0) / (T1 - T0)) * 1180 });
+  const layWide = histogramLayout(wide, geomWide);
+  if (!layWide) {
+    bad('the pixel cap reaches the grabbable band', 'no layout for a full-width range');
+  } else {
+    const share = 1180 * (DEFAULTS.widthPct / 100);
+    const bandW = layWide.bx1 - layWide.bx0;
+    if (bandW <= DEFAULTS.maxWidthPx + 0.5 && share > DEFAULTS.maxWidthPx) {
+      ok(`the pixel cap reaches the grabbable band (${Math.round(bandW)}px, not ${Math.round(share)})`);
+    } else {
+      bad('the pixel cap reaches the grabbable band', `band ${bandW} vs share ${share}`);
+    }
+  }
+
+  /* Everything the profile hides is inside the band the hit test offers: a rect outside it would
+     be text suppressed where no bar is drawn, which is the fault this feature exists to remove. */
+  const lay = histogramLayout(drawing(), geomT);
+  const rects = occlusionRects(drawing(), geomT);
+  if (!lay || !rects || !rects.length) {
+    bad('the mask lies inside the histogram', `layout=${!!lay} rects=${rects ? rects.length : 0}`);
+  } else {
+    const stray = rects.find((r) => r.x0 < lay.bx0 - 0.5 || r.x1 > lay.bx1 + 0.5
+      || r.y0 < lay.by0 - 0.5 || r.y1 > lay.by1 + 0.5);
+    if (!stray) ok(`every one of the ${rects.length} masked rows is inside the histogram`);
+    else bad('the mask lies inside the histogram', JSON.stringify(stray));
+  }
+
+  /* A row's rect is its OWN length. If the mask were the bounding box, every row would be the
+     widest one - and a column of numbers beside a short row would be blanked for nothing. */
+  if (rects && rects.length > 2) {
+    const widths = rects.map((r) => r.x1 - r.x0);
+    const spread = Math.max(...widths) - Math.min(...widths);
+    if (spread > 1) ok("the mask follows each row's own length, not the bounding box");
+    else bad("the mask follows each row's own length", `every row is ${widths[0]}px wide`);
+  }
+
+  /* Behind price, the cells are painted OVER the profile, so it hides nothing. */
+  const behind = occlusionRects(drawing({ frvpBehindPrice: true }), geomT);
+  if (behind === null) ok('a profile behind price masks nothing');
+  else bad('a profile behind price masks nothing', `${behind.length} rects`);
+
+  /* ...and with the histogram switched off there is no shape to hide behind. */
+  const noShape = occlusionRects(drawing({ frvpShowProfile: false }), geomT);
+  if (noShape === null) ok('a profile with no histogram masks nothing');
+  else bad('a profile with no histogram masks nothing', `${noShape.length} rects`);
+
+  /* The overlap test itself: a band clear of every rect must survive, one across a rect must not.
+     This is what stands between "the number is absent" and "the number is absent for no reason". */
+  if (rects && rects.length) {
+    const r0 = rects.reduce((a, b) => ((b.x1 - b.x0) > (a.x1 - a.x0) ? b : a));
+    const midY = (r0.y0 + r0.y1) / 2;
+    const hit = frvpCovers(rects, r0.x0 + 1, r0.x1 - 1, midY - 1, midY + 1);
+    const miss = frvpCovers(rects, r0.x1 + 40, r0.x1 + 80, midY - 1, midY + 1);
+    if (hit && !miss) ok('the cover test hits the bar and clears the chart beside it');
+    else bad('the cover test hits the bar and clears the chart beside it', `hit=${hit} miss=${miss}`);
   }
 }
 
