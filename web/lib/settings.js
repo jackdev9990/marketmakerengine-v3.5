@@ -1186,6 +1186,55 @@ export function defaults() {
  * nobody. */
 const KEY = 'orderflow.settings.v7';
 
+/* ONE-TIME PATCHES, and the first one exists to undo damage this file did.
+ *
+ * A default only ever reaches a browser that has never stored anything. An attempt at redesigning
+ * the OI pane flipped `oi.candles` to false and shipped a patch that dropped the stored key so the
+ * new default would land. The redesign was reverted in the same afternoon - but a browser that had
+ * opened the settings dialog in between had already written `candles: false` back to disk, because
+ * saveSettings flattens EVERY field, not the ones that were touched. The code said candles and the
+ * pane drew a line, and no amount of reverting source was going to change that.
+ *
+ * So: drop those three stored keys once more, under a NEW id so the browsers that ran the first
+ * patch run this one too. After it, the pane reads its defaults again - candles on - and anything
+ * set deliberately from here stays set.
+ *
+ * The general lesson is in the mechanism, not the incident: bumping KEY re-defaults EVERYTHING, so
+ * changing one pane would cost everyone their whole workspace. A patch names the handful of stored
+ * keys a change has made stale, drops exactly those, and records that it ran. */
+const PATCH_KEY = 'orderflow.settings.patched';
+const PATCHES = [
+  { id: 'oi-restore-candles-2026-08-23', drop: { oi: ['candles', 'textType', 'fillOpacity'] } },
+];
+
+function applyPatches(saved) {
+  if (!saved) return saved;
+  let done = [];
+  try {
+    const raw = JSON.parse(localStorage.getItem(PATCH_KEY) || '[]');
+    if (Array.isArray(raw)) done = raw;
+  } catch { done = []; }
+  let ran = false;
+  for (const patch of PATCHES) {
+    if (done.includes(patch.id)) continue;
+    for (const [group, keys] of Object.entries(patch.drop)) {
+      if (!saved[group]) continue;
+      for (const k of keys) delete saved[group][k];
+    }
+    done.push(patch.id);
+    ran = true;
+  }
+  if (ran) {
+    /* Written back, or the patch runs on every load and keeps overriding a choice made since. A
+       blocked or full store is not worth losing the session over. */
+    try {
+      localStorage.setItem(PATCH_KEY, JSON.stringify(done));
+      localStorage.setItem(KEY, JSON.stringify(saved));
+    } catch { /* private mode, quota */ }
+  }
+  return saved;
+}
+
 /** Merge stored values over defaults so a schema addition never breaks a saved config. */
 export function loadSettings() {
   /* A stored value using the old spelling is remapped rather than rejected: a hyphen should not
@@ -1198,6 +1247,7 @@ export function loadSettings() {
   } catch {
     saved = null;
   }
+  saved = applyPatches(saved);
   if (saved) {
     for (const [group, g] of Object.entries(base)) {
       const sg = saved[group];
