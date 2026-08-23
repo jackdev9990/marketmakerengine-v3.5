@@ -18,6 +18,7 @@ import { renderLiqmap, closeLiqmapView } from './liqmap-view.js';
 import { renderBookView, closeBookView } from './book-view.js';
 import { renderWatchlist, closeWatchlist } from './watchlist-view.js';
 import { renderNews, closeNews } from './news-view.js';
+import { renderTpoFlow, closeTpoFlow } from './tpoflow-view.js';
 import { lucide } from './icons.js';
 
 const el = (tag, cls, text) => {
@@ -73,6 +74,7 @@ export function showNewTab(handlers, initial) {
     const parts = initial.split(':');
     stepWallet(handlers, parts[1] || '', parts[2] || '');
   }
+  else if (initial === 'tpoflow') stepTpoFlow(handlers);
   else if (initial === 'liqmap') stepLiqmap(handlers);
   else if (initial === 'flows') stepFlows(handlers);
   else if (initial === 'book') stepBook(handlers);
@@ -96,6 +98,7 @@ export function hideNewTab() {
   closeBookView();
   closeWatchlist();
   closeNews();
+  closeTpoFlow();
   if (host) {
     host.remove();
     host = null;
@@ -130,7 +133,7 @@ function step1(handlers) {
   const groups = [
     ['Chart', [
       { label: 'Chart', icon: 'candles', live: true, go: () => step2(handlers) },
-      { label: 'TPO Flow', icon: 'tpoCol', live: false, why: 'not built yet' },
+      { label: 'TPO Flow', icon: 'tpoCol', live: true, go: () => stepTpoFlow(handlers) },
     ]],
     ['Order flow', [
       { label: 'Order book', icon: 'dom', live: true, go: () => stepBook(handlers) },
@@ -195,6 +198,30 @@ function stepBook(handlers) {
     return;
   }
   renderBookView(host, { onBack: () => step1(handlers), api: handlers.bookApi() });
+}
+
+/* TPO FLOW: market profile as a board of its own.
+ *
+ * It needs an instrument for the same reason the order book does - a profile is a profile OF
+ * something - and it asks for one the same way, without turning the tab into a chart. */
+function stepTpoFlow(handlers) {
+  clearSteps();
+  if (handlers.onView) handlers.onView('TPO Flow');
+  if (!handlers.bookApi || !handlers.onInstrumentForView || !handlers.bookApi().symbol()) {
+    host.appendChild(el('div', 'newtab-hint', 'Please select an instrument…'));
+    const back = el('button', 'newtab-back');
+    back.type = 'button';
+    back.appendChild(lucide('chevronLeft', 14));
+    back.appendChild(el('span', null, 'Back'));
+    back.addEventListener('click', () => step1(handlers));
+    host.appendChild(back);
+    handlers.onInstrumentForView('tpoflow', {
+      onPicked: () => { if (newTabVisible()) stepTpoFlow(handlers); },
+      onCancel: () => { if (newTabVisible()) step1(handlers); },
+    });
+    return;
+  }
+  renderTpoFlow(host, { onBack: () => step1(handlers), api: handlers.bookApi() });
 }
 
 /* THE WIRE, as a view. It replaces the page the same way the map and the liquidation feed do, so
