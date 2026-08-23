@@ -5,7 +5,7 @@
  * that never asks looks exactly like a quiet market, which is how this feed came to publish three
  * of the twenty-one liquidations the reference channel did on 2026-08-23.
  *
- * So this asks about EVERY wallet that takes liquidity on the top forty coins, with no floor and
+ * So this asks about EVERY wallet that takes liquidity on the top hundred coins, with no floor and
  * no filter, over its own sockets on this machine - which is a different IP from production, so it
  * costs the live feed nothing. What it finds is the census. What production published over the same
  * minutes is read back out of its own recording, and the difference is the coverage number.
@@ -18,7 +18,7 @@ const WS_URL = 'wss://api.hyperliquid.xyz/ws';
 const INFO = 'https://api.hyperliquid.xyz/info';
 const SOCKETS = 4;
 const SLOTS = 12;
-const SUBS_PER_MIN = 300;
+const SUBS_PER_MIN = 360;
 const MIN_USD = 50_000;
 
 const post = (body) => fetch(INFO, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
@@ -135,7 +135,7 @@ const ask = (addr) => {
 const res = await post({ type: 'metaAndAssetCtxs' });
 const coins = Array.isArray(res)
   ? res[0].universe.map((u, i) => ({ n: u.name, v: Number(res[1][i]?.dayNtlVlm ?? 0) }))
-      .sort((a, b) => b.v - a.v).slice(0, 40).map((x) => x.n)
+      .sort((a, b) => b.v - a.v).slice(0, 100).map((x) => x.n)
   : ['BTC', 'ETH', 'SOL', 'HYPE', 'XRP', 'DOGE', 'PUMP', 'TRUMP', 'ZEC', 'SUI'];
 
 for (let i = 0; i < SOCKETS; i++) connect(i);
