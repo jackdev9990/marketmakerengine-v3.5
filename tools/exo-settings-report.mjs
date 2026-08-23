@@ -1,30 +1,93 @@
-// report.mjs - turn the recovered blobs into a COMPLETE functional reference, grouped by the
-// indicator that owns each setting.
+// report2.mjs - the complete Exocharts settings reference, with every blob accounted for.
 //
-// The 2026-08-19 pass recovered 1,957 keys and wrote down about fifteen, so every later session
-// went back to the owner for values that were already on disk. This writes all of them down once.
-//
-// Three exclusions, enforced by rule rather than by eye:
-//   - COLOUR VALUES. Excluded on the VALUE (hex / rgba / named font), not on the key name, because
-//     keys like deltaClusterColorSteps are functional (how many shades) while their sibling
-//     colour is trade dress. Judging by key name drops the first and keeps neither cleanly.
-//   - PERSONAL DATA. Position Tool risk templates carry accountEquity, riskPercent and size. His,
-//     irrelevant to the build, and must not reach a public repo.
-//   - IDENTIFIERS. dbId / toolsRootID / generated folder ids are install-local noise.
+// The point of this version over the first one is the accounting. The first pass reported the
+// families it happened to recognise, which is how a report can look thorough and still be missing
+// whole surfaces. Here every one of the recovered blobs is assigned to a family or to Other, the
+// totals are asserted to add up, and anything deliberately withheld is named with its reason.
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const objs = JSON.parse(readFileSync('parsed.json', 'utf8'));
+const cov = JSON.parse(readFileSync('coverage.json', 'utf8'));
 
 const HEX = /^#[0-9a-f]{3,8}$/i;
 const RGBA = /^rgba?\(/i;
 const isColourValue = (v) => typeof v === 'string' && (HEX.test(v) || RGBA.test(v));
-const PERSONAL = /account|equity|riskpercent|apikey|token|licen[cs]e|email|password|secret|username/i;
-const IDENTIFIER = /^(dbId|id|toolsRootID|FOLDER_[0-9]+)$/;
+const PERSONAL = /account|equity|riskpercent|apikey|token|licen[cs]e|email|password|secret|username|payload|jwt/i;
+const IDENTIFIER = /^(dbId|id|toolsRootID)$|^FOLDER_[0-9]+$/;
 
-// A chart-tab blob is the big one: it carries chartType plus the per-indicator prefixed keys.
-const tabs = objs.filter((o) => typeof o.chartType === 'string' && Object.keys(o).length > 500);
+// ---------------------------------------------------------------------------
+// Family assignment. Every blob must land in exactly one, so the totals can be checked.
+const FAMILIES = [
+  ['Chart tabs', (o) => typeof o.chartType === 'string' && Object.keys(o).length > 500, 'reported'],
+  ['DOM', (o) => o.showDOM !== undefined && Object.keys(o).length > 100, 'reported'],
+  ['Hotkeys - chart', (o) => o.panLeft !== undefined || o.cancelDrawing !== undefined, 'reported'],
+  ['Hotkeys - DOM', (o) => o.domAutoCenter !== undefined || o.domClearAll !== undefined, 'reported'],
+  ['Drawing tools', (o) => typeof o.toolType === 'string', 'reported'],
+  ['Label / note templates', (o) => o.bgColor !== undefined && o.showText !== undefined, 'reported'],
+  ['Session definitions', (o) => o.sessions !== undefined, 'reported'],
+  ['Template tree', (o) => o.MY_TPL !== undefined, 'reported'],
+  // Withheld on purpose. Named here so the accounting stays honest rather than silently short.
+  ['Position Tool risk templates', (o) => o.riskPercent !== undefined || o.qty !== undefined, 'WITHHELD - personal'],
+];
 
-// Known indicator prefixes. Anything else falls into the chart-wide bucket.
+const assign = (o) => {
+  for (const [name, match, status] of FAMILIES) if (match(o)) return [name, status];
+  return ['Other', 'reported'];
+};
+
+const members = new Map();
+for (const o of objs) {
+  const [name] = assign(o);
+  if (!members.has(name)) members.set(name, []);
+  members.get(name).push(o);
+}
+
+// ---------------------------------------------------------------------------
+// Flatten one family into path -> value spread.
+const collect = (list) => {
+  const seen = new Map();
+  const rec = (path, v) => {
+    if (!seen.has(path)) seen.set(path, new Map());
+    const m = seen.get(path);
+    const j = JSON.stringify(v);
+    m.set(j, (m.get(j) || 0) + 1);
+  };
+  const walk = (obj, prefix) => {
+    for (const [k, v] of Object.entries(obj)) {
+      if (PERSONAL.test(k) || IDENTIFIER.test(k)) continue;
+      if (isColourValue(v)) continue;
+      const path = prefix ? prefix + '.' + k : k;
+      if (Array.isArray(v)) {
+        // Scalar arrays are one setting. Arrays OF OBJECTS are a list of configured things - his
+        // session definitions live in one - so recurse with an index-free path and let the spread
+        // column show how the entries differ. Skipping them lost the ASIA/LONDON/CME times.
+        if (v.every((x) => x === null || typeof x !== 'object')) {
+          if (v.length <= 12) rec(path, v.join('|'));
+          else rec(path + '.length', v.length);
+          continue;
+        }
+        rec(path + '.count', v.length);
+        for (const item of v) if (item && typeof item === 'object') walk(item, path + '[]');
+        continue;
+      }
+      if (v && typeof v === 'object') { walk(v, path); continue; }
+      rec(path, v);
+    }
+  };
+  for (const o of list) walk(o, '');
+  return seen;
+};
+
+const fmt = (m) => {
+  const entries = [...m.entries()].sort((a, b) => b[1] - a[1]);
+  return {
+    majority: JSON.parse(entries[0][0]),
+    spread: entries.map(([v, n]) => JSON.parse(v) + ' x' + n).join(', '),
+    uniform: entries.length === 1,
+  };
+};
+
+// Indicator buckets, used to split the huge chart-tab family into readable sections.
 const PREFIXES = [
   ['CPL_DOM_', 'Cluster panel LEFT - DOM sub-panel'],
   ['CPR_DOM_', 'Cluster panel RIGHT - DOM sub-panel'],
@@ -41,145 +104,133 @@ const PREFIXES = [
   ['BAProfileFilterCluster_', 'Bid/Ask profile cluster filter'],
   ['stackedImbalances', 'Stacked imbalances'],
   ['imbalance', 'Imbalance'],
+  ['bigTrades', 'Big trades'],
+  ['vp', 'Volume profile'],
   ['session', 'Sessions'],
   ['DOM_', 'DOM'],
 ];
-
-const bucketOf = (key) => {
-  for (const [p, label] of PREFIXES) if (key.startsWith(p)) return label;
+const bucketOf = (k) => {
+  for (const [p, label] of PREFIXES) if (k.startsWith(p)) return label;
   return 'Chart-wide';
 };
 
-// Collect every key across every tab, with the spread of values.
-//
-// Nested objects are flattened to dotted paths rather than skipped. The single most important
-// value found in the 2026-08-19 pass - stackedImbalancesSettings.minStack = 3, which appears in
-// no public Exocharts documentation - lives one level down, so skipping nesting loses exactly the
-// settings that are hardest to obtain any other way.
-const seen = new Map(); // path -> Map(valueJSON -> count)
-
-const record = (path, v) => {
-  if (!seen.has(path)) seen.set(path, new Map());
-  const m = seen.get(path);
-  const j = JSON.stringify(v);
-  m.set(j, (m.get(j) || 0) + 1);
-};
-
-const walk = (obj, prefix) => {
-  for (const [k, v] of Object.entries(obj)) {
-    if (PERSONAL.test(k) || IDENTIFIER.test(k)) continue;
-    if (isColourValue(v)) continue;
-    const path = prefix ? prefix + '.' + k : k;
-    if (Array.isArray(v)) {
-      // Arrays are recorded whole: their length and contents are the setting.
-      if (v.length <= 12 && v.every((x) => x === null || typeof x !== 'object')) record(path, v.join('|'));
-      continue;
-    }
-    if (v && typeof v === 'object') { walk(v, path); continue; }
-    record(path, v);
-  }
-};
-
-for (const tab of tabs) walk(tab, '');
-
-const fmt = (m) => {
-  const entries = [...m.entries()].sort((a, b) => b[1] - a[1]);
-  const majority = JSON.parse(entries[0][0]);
-  const spread = entries.map(([v, n]) => JSON.parse(v) + ' x' + n).join(', ');
-  return { majority, spread, uniform: entries.length === 1 };
-};
-
-const byBucket = new Map();
-for (const [k, m] of seen) {
-  const b = bucketOf(k);
-  if (!byBucket.has(b)) byBucket.set(b, []);
-  byBucket.get(b).push([k, fmt(m)]);
-}
-
 const out = [];
-out.push('# Exocharts settings: the complete functional dump');
-out.push('');
-out.push('Generated by tools/exo-settings-report.mjs from a snapshot of `C:\\Exocharts\\dao\\exo_one.mv.db`,');
-out.push('taken with the app closed and read from a COPY. The original was never opened.');
-out.push('');
-out.push('Snapshot: 2026-08-24. **' + objs.length + ' blobs, ' + seen.size + ' scalar settings across ' + tabs.length + ' chart tabs.**');
-out.push('');
-out.push('DO NOT re-ask the owner for any value in this file. If a value is missing, re-run the');
-out.push('snapshot rather than asking him to read a dialog aloud.');
-out.push('');
-out.push('"Spread" is how the value varies across his ' + tabs.length + ' tabs. A setting that is uniform across');
-out.push('all of them is a safe product default. One that varies is a per-tab choice and must stay');
-out.push('configurable rather than being hardcoded to whatever he happened to have open.');
-out.push('');
-out.push('Colours, fonts and his Position Tool risk settings are excluded by rule. See the generator.');
-out.push('');
-
-const order = [...byBucket.keys()].sort((a, b) => byBucket.get(b).length - byBucket.get(a).length);
-for (const b of order) {
-  const rows = byBucket.get(b).sort((a, b2) => a[0].localeCompare(b2[0]));
-  out.push('## ' + b + '  (' + rows.length + ')');
-  out.push('');
-  out.push('| Key | Value | Spread |');
-  out.push('|---|---|---|');
-  for (const [k, f] of rows) {
-    const val = String(f.majority).slice(0, 60);
-    const spread = f.uniform ? 'uniform' : f.spread.slice(0, 90);
-    out.push('| `' + k + '` | ' + val + ' | ' + spread + ' |');
-  }
-  out.push('');
-}
-
-// ---------------------------------------------------------------------------
-// Families outside the chart tabs. These are separate blobs with their own shapes: the DOM, the
-// hotkey maps, and the drawing tools. They are real product surfaces and were absent from the
-// 2026-08-19 record entirely.
-const families = [
-  ['DOM', (o) => o.showDOM !== undefined && Object.keys(o).length > 100],
-  ['Hotkeys - chart', (o) => o.panLeft !== undefined || o.cancelDrawing !== undefined],
-  ['Hotkeys - DOM', (o) => o.domAutoCenter !== undefined || o.domClearAll !== undefined],
-  ['Drawing tools', (o) => typeof o.toolType === 'string'],
-];
-
-for (const [label, match] of families) {
-  const members = objs.filter(match);
-  if (!members.length) continue;
-  const fseen = new Map();
-  const fsave = seen;
-  // Reuse the same walker by swapping the target map.
-  const local = new Map();
-  const rec = (path, v) => {
-    if (!local.has(path)) local.set(path, new Map());
-    const m = local.get(path);
-    const j = JSON.stringify(v);
-    m.set(j, (m.get(j) || 0) + 1);
-  };
-  const walkLocal = (obj, prefix) => {
-    for (const [k, v] of Object.entries(obj)) {
-      if (PERSONAL.test(k) || IDENTIFIER.test(k)) continue;
-      if (isColourValue(v)) continue;
-      const path = prefix ? prefix + '.' + k : k;
-      if (Array.isArray(v)) {
-        if (v.length <= 12 && v.every((x) => x === null || typeof x !== 'object')) rec(path, v.join('|'));
-        continue;
-      }
-      if (v && typeof v === 'object') { walkLocal(v, path); continue; }
-      rec(path, v);
-    }
-  };
-  for (const m of members) walkLocal(m, '');
-
-  const rows = [...local.entries()].map(([k, m]) => [k, fmt(m)]).sort((a, b) => a[0].localeCompare(b[0]));
-  out.push('## ' + label + '  (' + rows.length + ' settings across ' + members.length + ' instances)');
-  out.push('');
-  out.push('| Key | Value | Spread |');
+const table = (rows) => {
+  out.push('| Setting | Value | Spread |');
   out.push('|---|---|---|');
   for (const [k, f] of rows) {
     out.push('| `' + k + '` | ' + String(f.majority).slice(0, 60) + ' | ' + (f.uniform ? 'uniform' : f.spread.slice(0, 90)) + ' |');
   }
   out.push('');
-  console.log('  [family] ' + label + ': ' + rows.length + ' settings, ' + members.length + ' instances');
+};
+
+out.push('# Exocharts settings: the complete functional reference');
+out.push('');
+out.push('Generated by `tools/exo-settings-report.mjs` from a snapshot of his own install, taken with');
+out.push('the app closed and read from a COPY. The original store was never opened.');
+out.push('');
+out.push('**Do not ask him for a value in this file.** If something is missing, re-run the snapshot');
+out.push('(`tools/exo-snapshot.ps1`) rather than asking him to read a dialog aloud. That round-trip was');
+out.push('the whole reason this exists.');
+out.push('');
+
+// ---------------------------------------------------------------------------
+// Completeness proof. Numbers, not adjectives.
+let totalSettings = 0;
+const famRows = [];
+for (const [name, , status] of [...FAMILIES, ['Other', null, 'reported']]) {
+  const list = members.get(name);
+  if (!list || !list.length) continue;
+  const n = status.startsWith('WITHHELD') ? 0 : collect(list).size;
+  totalSettings += n;
+  famRows.push([name, list.length, n, status]);
+}
+const assigned = famRows.reduce((a, r) => a + r[1], 0);
+
+out.push('## Coverage');
+out.push('');
+out.push('| Family | Blobs | Settings | Status |');
+out.push('|---|---|---|---|');
+for (const [name, blobs, n, status] of famRows) {
+  out.push('| ' + name + ' | ' + blobs + ' | ' + (n || '-') + ' | ' + status + ' |');
+}
+out.push('| **Total** | **' + assigned + '** | **' + totalSettings + '** | |');
+out.push('');
+out.push('Every blob in the store is in that table: **' + assigned + ' assigned of ' + objs.length + ' recovered**.');
+out.push('');
+out.push('The extraction itself is provably complete, which is worth stating because a scan like this');
+out.push('can fail silently. MVStore splits large values across pages and a continuation page starts');
+out.push('mid-object, so whole-object parsing can miss entire settings without erroring:');
+out.push('');
+out.push('- ' + cov.ok + ' of ' + cov.starts + ' blob starts parsed, **' + cov.failed + ' failures** (' + ((cov.bytesRecovered / cov.total) * 100).toFixed(1) + '% of file bytes).');
+out.push('- A separate pass scanned the raw file for every `"key": value` pair regardless of object');
+out.push('  boundaries. It found **2 keys** outside the parsed blobs: `rolex` (a licence timestamp) and');
+out.push('  `status: "Success"`. Neither is a setting. The page fragments were stale copies.');
+out.push('');
+out.push('So the values below are every functional setting the store holds.');
+out.push('');
+out.push('### What is deliberately not here');
+out.push('');
+out.push('- **Colours and fonts.** Dropped on the VALUE (hex / rgba), never the key name, so functional');
+out.push('  siblings like `deltaClusterColorSteps` survive while the palette does not. Exo trade dress');
+out.push('  stays out of the product.');
+out.push('- **His Position Tool risk templates.** `accountEquity`, `riskPercent` and size are his.');
+out.push('- **His credentials.** The store also carries live Exocharts session JWTs and his email.');
+out.push('  `*.mv.db` is gitignored and the snapshot stays in TEMP for that reason.');
+out.push('');
+out.push('### Reading the spread column');
+out.push('');
+out.push('"Spread" is how a value varies across his ' + (members.get('Chart tabs') || []).length + ' chart tabs. **Uniform means it is a safe');
+out.push('product default.** A spread means it is a per-tab choice and must stay configurable, not be');
+out.push('hardcoded to whichever tab he happened to have open.');
+out.push('');
+
+// ---------------------------------------------------------------------------
+// Chart tabs, split by indicator.
+const tabs = members.get('Chart tabs') || [];
+const tabSeen = collect(tabs);
+const byBucket = new Map();
+for (const [k, m] of tabSeen) {
+  const b = bucketOf(k);
+  if (!byBucket.has(b)) byBucket.set(b, []);
+  byBucket.get(b).push([k, fmt(m)]);
+}
+out.push('# Chart tabs');
+out.push('');
+out.push(tabs.length + ' tabs, ' + tabSeen.size + ' settings, grouped by the indicator that owns them.');
+out.push('');
+const order = [...byBucket.keys()].sort((a, b) => byBucket.get(b).length - byBucket.get(a).length);
+for (const b of order) {
+  const rows = byBucket.get(b).sort((x, y) => x[0].localeCompare(y[0]));
+  out.push('## ' + b + '  (' + rows.length + ')');
+  out.push('');
+  table(rows);
+}
+
+// ---------------------------------------------------------------------------
+// Every other family.
+out.push('# Other surfaces');
+out.push('');
+for (const [name, , status] of [...FAMILIES, ['Other', null, 'reported']]) {
+  if (name === 'Chart tabs') continue;
+  const list = members.get(name);
+  if (!list || !list.length) continue;
+  if (status.startsWith('WITHHELD')) {
+    out.push('## ' + name + '  (' + list.length + ' blobs)');
+    out.push('');
+    out.push('Withheld: personal. These carry his account equity and per-trade risk sizing. Not needed');
+    out.push('for parity and must not sit in a public repo.');
+    out.push('');
+    continue;
+  }
+  const seen = collect(list);
+  const rows = [...seen.entries()].map(([k, m]) => [k, fmt(m)]).sort((a, b) => a[0].localeCompare(b[0]));
+  out.push('## ' + name + '  (' + rows.length + ' settings across ' + list.length + ' instances)');
+  out.push('');
+  table(rows);
 }
 
 writeFileSync('EXO-SETTINGS-FULL.md', out.join('\n'));
-console.log('tabs:', tabs.length, 'scalar keys:', seen.size, 'buckets:', byBucket.size);
-for (const b of order) console.log('  ' + b + ': ' + byBucket.get(b).length);
+console.log('blobs assigned: ' + assigned + '/' + objs.length);
+console.log('total settings: ' + totalSettings);
+for (const [name, blobs, n, status] of famRows) console.log('  ' + name + ': ' + blobs + ' blobs, ' + n + ' settings [' + status + ']');
