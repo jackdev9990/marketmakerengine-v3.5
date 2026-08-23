@@ -137,6 +137,10 @@ export function renderTpoFlow(host, handlers = {}) {
     selected: -1,
     hover: null,
     liveOn: false,
+    /* Composite profiles, by session key. See "merges" below. */
+    merges: loadMerges(),
+    groups: [],
+    opts: null,
   };
 
   /* ------------------------------------------------------------------ chrome */
@@ -221,6 +225,17 @@ export function renderTpoFlow(host, handlers = {}) {
     root.classList.toggle('tpf-notable', !prefs.table);
     resize();
   });
+
+  /* Only present when there is something to undo. A permanent "Reset merges" on a board with no
+     merges is a control that spends a slot to do nothing. */
+  const unmerge = el('button', 'chip tpf-chip tpf-unmerge', 'Reset merges');
+  unmerge.type = 'button';
+  unmerge.hidden = true;
+  unmerge.addEventListener('click', () => resetMerges());
+  bar.appendChild(unmerge);
+  function paintMergeChip() {
+    unmerge.hidden = !state.merges.length;
+  }
 
   const stat = el('span', 'tpf-stat');
   bar.appendChild(stat);
@@ -344,6 +359,7 @@ const MAX_ROWS = 600;
       state.keep = keep;
       state.loading = false;
       rebuild();
+      paintMergeChip();
       state.pinned = false;
       state.lo = null;
       state.hi = null;
@@ -368,7 +384,7 @@ const MAX_ROWS = 600;
        every profile on the page shares one grid and two of them can be compared by eye. A shipped
        multiplier of 1 means "decide for me", which is the same contract the chart keeps. */
     const rowMult = mult > 1 ? mult : (state.forcedMult || autoRowMult(tick));
-    const model = tpo(state.bars, {
+    state.opts = {
       periodMs: prefs.period * 60_000,
       splitBy: prefs.split,
       sessionKind: prefs.split,
@@ -382,16 +398,131 @@ const MAX_ROWS = 600;
       sellTailMinRows: Math.max(1, Number(get('tpoTails.stMinRows')) || 3),
       poorHighMinBlocks: Math.max(1, Number(get('tpoPoor.phMinBlocks')) || 2),
       poorLowMinBlocks: Math.max(1, Number(get('tpoPoor.plMinBlocks')) || 2),
-    });
+    };
+    const model = tpo(state.bars, state.opts);
     const all = model.sessions || [];
     state.sessions = all.slice(Math.max(0, all.length - (state.keep || 20)));
     state.reads = state.sessions.map(readSession);
     state.naked = nakedPocs(state.sessions);
     state.rowMult = rowMult;
     if (state.selected >= state.sessions.length) state.selected = state.sessions.length - 1;
+    buildGroups();
     paintTable();
     paintDetail();
   }
+
+/* ------------------------------------------------------------------ merges
+ *
+ * A COMPOSITE PROFILE, which is the thing multi-day market profile is actually read on.
+ *
+ * A week of sessions side by side answers "what happened each day". Merged into one distribution
+ * it answers the different and more useful question - where the WEEK's value is, and whether the
+ * last two days accepted it or rejected it - and that is a shape no arrangement of five separate
+ * profiles shows you. The reference has had this since its quick-access menu grew a "Reset all
+ * merges" row; this board had five profiles and no way to ask the question.
+ *
+ * It is built by running the SAME model over the merged range with the split turned off, so a
+ * composite is a profile in every respect: its own value area, its own POC, its own initial
+ * balance, its own single prints. Nothing here re-implements any of that.
+ *
+ * Merges are stored by session KEY rather than by index, because the index of a Tuesday changes
+ * every time the window scrolls or the span control is touched, and a merge that silently moved
+ * to a different week would be worse than one that disappeared.
+ */
+
+  /** Re-derive the drawable groups: singles and composites, oldest first. */
+  function buildGroups() {
+    const byKey = new Map(state.sessions.map((s, i) => [s.key, i]));
+    /* A stored merge survives only while BOTH of its ends are still on the board. */
+    const ranges = [];
+    for (const m of state.merges) {
+      const a = byKey.get(m.a);
+      const b = byKey.get(m.b);
+      if (a == null || b == null) continue;
+      ranges.push([Math.min(a, b), Math.max(a, b)]);
+    }
+    ranges.sort((x, y) => x[0] - y[0]);
+    /* Overlapping merges are absorbed into the one that started first: two composites sharing a
+       session would each claim the same column. */
+    const solid = [];
+    for (const r of ranges) {
+      const last = solid[solid.length - 1];
+      if (last && r[0] <= last[1]) last[1] = Math.max(last[1], r[1]);
+      else solid.push([...r]);
+    }
+
+    const groups = [];
+    let i = 0;
+    while (i < state.sessions.length) {
+      const hit = solid.find((r) => r[0] === i);
+      if (hit) {
+        groups.push(mergedGroup(hit[0], hit[1]));
+        i = hit[1] + 1;
+      } else {
+        groups.push({ from: i, to: i, span: 1, session: state.sessions[i], read: state.reads[i], merged: false });
+        i++;
+      }
+    }
+    state.groups = groups;
+  }
+
+  function mergedGroup(from, to) {
+    const a = state.sessions[from];
+    const b = state.sessions[to];
+    const slice = state.bars.slice(a.firstIndex, b.lastIndex + 1);
+    const m = tpo(slice, { ...state.opts, splitBy: 'No split', sessionKind: 'No split' });
+    const session = (m.sessions && m.sessions[0]) || a;
+    /* firstIndex/lastIndex come back relative to the slice; the board never uses them, but a
+       stale index that looks absolute is the kind of thing that bites two refactors later. */
+    session.key = a.key;
+    session.keyTo = b.key;
+    return { from, to, span: to - from + 1, session, read: readSession(session), merged: true };
+  }
+
+  function toggleMerge(from, to) {
+    if (from === to) return;
+    const a = state.sessions[Math.min(from, to)];
+    const b = state.sessions[Math.max(from, to)];
+    if (!a || !b) return;
+    const at = state.merges.findIndex((m) => m.a === a.key && m.b === b.key);
+    if (at >= 0) state.merges.splice(at, 1);
+    else state.merges.push({ a: a.key, b: b.key });
+    saveMerges();
+    buildGroups();
+    paintMergeChip();
+    paintDetail();
+    draw();
+  }
+
+  function resetMerges() {
+    state.merges = [];
+    saveMerges();
+    buildGroups();
+    paintMergeChip();
+    paintDetail();
+    draw();
+  }
+
+  /* PER INSTRUMENT. A session key is the millisecond a session opened, which is the same number
+     on every symbol in the world - so a merge stored under one key would have reappeared on the
+     next instrument opened, over five days of a market nobody had merged anything on. */
+  /* A declaration, not a const arrow: loadMerges() runs while `state` is being built, which is
+     above this line, and a const in its temporal dead zone throws there. */
+  function mergeKey() {
+    return `orderflow.tpoflow.merges.v1:${api.venue ? api.venue() : '?'}:${api.symbol ? api.symbol() : '?'}`;
+  }
+  function saveMerges() {
+    try { localStorage.setItem(mergeKey(), JSON.stringify(state.merges)); } catch { /* private */ }
+  }
+  function loadMerges() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(mergeKey()) || '[]');
+      return Array.isArray(raw) ? raw.filter((m) => m && Number.isFinite(m.a) && Number.isFinite(m.b)) : [];
+    } catch { return []; }
+  }
+
+  /** The group a session index belongs to. */
+  const groupOfSession = (i) => state.groups.find((g) => i >= g.from && i <= g.to) || null;
 
   /* One hour of initial balance, expressed in the periods this board is built from. IB is a
      duration in the method - the first hour - not a candle count, so it has to follow the
@@ -576,20 +707,32 @@ const MAX_ROWS = 600;
 
     /* One cell width for the whole board, set by the busiest profile in view. */
     const { first, last } = visibleRange(pitch, paneW);
-    let widest = 1;
-    for (let i = first; i <= last; i++) {
-      const s = state.sessions[i];
-      if (s && s.maxCount > widest) widest = s.maxCount;
+    /* Sized against the widest profile in view AND the slots it has. A composite is both wider in
+       TPO count and wider in slots, so it is measured against its own slot rather than one
+       session's, or merging a week would shrink every other profile on the page. */
+    const { first: gf, last: gl } = visibleRange(pitch, paneW);
+    let need = 1;
+    for (const g of state.groups) {
+      if (g.to < gf || g.from > gl) continue;
+      need = Math.max(need, g.session.maxCount / Math.max(1, g.span));
     }
+    const widest = need;
     const cellW = Math.max(1.5, Math.min(colW / widest, rowH * 1.4));
     const font = Math.max(3, Math.min(15, Math.min(rowH / 1.2, cellW / 1.5)));
 
-    const cols = state.sessions.map((s, i) => ({
-      i,
-      x: i * pitch + GUTTER / 2,
-      w: Math.max(6, Math.min(colW, s.maxCount * cellW)),
-      slot: colW,
-    }));
+    const cols = state.groups.map((g) => {
+      /* A composite keeps the WIDTH OF THE DAYS IT SWALLOWED, so merging five sessions does not
+         quietly compress a week into one day's worth of page. It is the same range of time; it
+         is now one distribution instead of five. */
+      const slot = g.span * pitch - GUTTER;
+      return {
+        i: g.from,
+        g,
+        x: g.from * pitch + GUTTER / 2,
+        w: Math.max(6, Math.min(slot, g.session.maxCount * cellW)),
+        slot,
+      };
+    });
     return { lo, hi, top, plotH, yOf, pOf, rowH, font, cellW, cols, total, pitch, paneW, first, last };
   }
 
@@ -727,8 +870,8 @@ const MAX_ROWS = 600;
     for (const col of m.cols) {
       const x0 = col.x - state.scrollX;
       if (x0 > plotRight + 40 || x0 + col.w < -40) continue;
-      const s = state.sessions[col.i];
-      const selected = state.selected === col.i;
+      const s = col.g.session;
+      const selected = state.selected >= col.g.from && state.selected <= col.g.to;
       if (selected) {
         ctx.fillStyle = PALETTE.panel;
         ctx.globalAlpha = 0.5;
@@ -805,9 +948,12 @@ const MAX_ROWS = 600;
     ctx.lineWidth = 1;
     const fmt = priceFmt(api.tick ? api.tick() : 10);
     for (const col of m.cols) {
+      /* A merged range has no naked POC of its own to publish - the composite's POC is a new
+         level, not one of the days'. Only unmerged sessions carry the mark. */
+      if (col.g.merged) continue;
       const info = state.naked.get(col.i);
       if (!info || !info.naked) continue;
-      const s = state.sessions[col.i];
+      const s = col.g.session;
       const y = Math.round(m.yOf(s.poc)) + 0.5;
       const x0 = col.x - state.scrollX;
       ctx.strokeStyle = PALETTE.poc;
@@ -845,9 +991,10 @@ const MAX_ROWS = 600;
     for (const col of m.cols) {
       const x0 = col.x - state.scrollX;
       if (x0 > plotRight || x0 + col.w < 0) continue;
-      const s = state.sessions[col.i];
-      const rd = state.reads[col.i];
-      const selected = state.selected === col.i;
+      const g = col.g;
+      const s = g.session;
+      const rd = g.read;
+      const selected = state.selected >= g.from && state.selected <= g.to;
       const cx = x0 + col.slot / 2;
       ctx.textAlign = 'center';
       /* MEASURED, not assumed. Ten headers in a phone-width pane is a 33-pixel slot, and
@@ -856,8 +1003,12 @@ const MAX_ROWS = 600;
          slot, and the date falls back to a short form before it gives up entirely. */
       ctx.font = `11px ${PALETTE.ui}`;
       const room = col.slot - 4;
-      let label = headLabel(s.key);
-      if (ctx.measureText(label).width > room) label = shortHead(s.key);
+      let label = g.merged
+        ? `${shortHead(s.key)} - ${shortHead(s.keyTo)}  (${g.span})`
+        : headLabel(s.key);
+      if (ctx.measureText(label).width > room) {
+        label = g.merged ? `merged (${g.span})` : shortHead(s.key);
+      }
       if (ctx.measureText(label).width <= room) {
         ctx.fillStyle = selected ? PALETTE.ink : PALETTE.inkDim;
         ctx.fillText(label, cx, 14);
@@ -933,7 +1084,7 @@ const MAX_ROWS = 600;
        much. A profile board with no readout makes you count blocks. */
     const col = colAt(m, h.x);
     if (col == null) return;
-    const s = state.sessions[col.i];
+    const s = col.g.session;
     const rt = s.rowTick;
     const row = s.rows.find((r) => price >= r.price && price < r.price + rt);
     if (!row) return;
@@ -951,7 +1102,9 @@ const MAX_ROWS = 600;
 
   function colAt(m, x) {
     const i = Math.floor((x + state.scrollX) / m.pitch);
-    return i >= 0 && i < m.cols.length ? m.cols[i] : null;
+    if (i < 0 || i >= state.sessions.length) return null;
+    /* Indexed by SESSION, matched by group, because a composite owns several session slots. */
+    return m.cols.find((c) => i >= c.g.from && i <= c.g.to) || null;
   }
 
   /** A grid step a human would have chosen. */
@@ -989,16 +1142,23 @@ const MAX_ROWS = 600;
   function paintDetail() {
     detail.textContent = '';
     const i = state.selected >= 0 ? state.selected : state.sessions.length - 1;
-    const s = state.sessions[i];
-    const rd = state.reads[i];
+    /* The card describes whatever is DRAWN at that column, which for a merged range is the
+       composite - reading a week's profile and being shown Tuesday's numbers beside it is the
+       kind of mismatch that makes a reader stop trusting the page. */
+    const g = groupOfSession(i);
+    const s = g ? g.session : state.sessions[i];
+    const rd = g ? g.read : state.reads[i];
     if (!s || !rd) return;
     const f = priceFmt(api.tick ? api.tick() : 10);
-    const nk = state.naked.get(i);
+    const nk = g && g.merged ? null : state.naked.get(i);
 
     const head2 = el('div', 'tpf-dhead');
-    head2.appendChild(el('span', 'tpf-dday', headLabel(s.key)));
+    head2.appendChild(el('span', 'tpf-dday', g && g.merged
+      ? `${headLabel(s.key)} → ${headLabel(s.keyTo)}`
+      : headLabel(s.key)));
     head2.appendChild(el('span', 'tpf-dtype', rd.type));
-    if (state.selected < 0) head2.appendChild(el('span', 'tpf-dhint', 'latest'));
+    if (g && g.merged) head2.appendChild(el('span', 'tpf-dhint', `${g.span} sessions merged`));
+    else if (state.selected < 0) head2.appendChild(el('span', 'tpf-dhint', 'latest'));
     detail.appendChild(head2);
     if (rd.why) detail.appendChild(el('div', 'tpf-dwhy', rd.why));
 
@@ -1036,7 +1196,8 @@ const MAX_ROWS = 600;
     ].filter(Boolean).join(', ') || 'none');
     cell('Poor extremes', [s.poorHigh ? 'high' : '', s.poorLow ? 'low' : ''].filter(Boolean).join(', ') || 'none');
     cell('Naked POC', nk && nk.naked ? 'yes - never revisited'
-      : nk && nk.testedBy >= 0 ? `tested ${headLabel(state.sessions[nk.testedBy].key)}` : '-');
+      : nk && nk.testedBy >= 0 ? `tested ${headLabel(state.sessions[nk.testedBy].key)}`
+        : g && g.merged ? 'n/a on a composite' : '-');
     detail.appendChild(grid);
   }
 
@@ -1061,7 +1222,10 @@ const MAX_ROWS = 600;
     for (let i = state.sessions.length - 1; i >= 0; i--) {
       const s = state.sessions[i];
       const rd = state.reads[i];
-      const tr = el('tr', state.selected === i ? 'on' : null);
+      const grp = groupOfSession(i);
+      const inSel = state.selected >= 0 && grp && state.selected >= grp.from && state.selected <= grp.to;
+      const tr = el('tr', inSel ? 'on' : null);
+      if (grp && grp.merged) tr.classList.add('tpf-merged');
       if (state.naked.get(i)?.naked) tr.classList.add('tpf-naked');
       for (const [, get, align] of TABLE_COLS) {
         const td = el('td', align === 'r' ? 'tpf-r' : null, String(get(s, rd, fmt)));
@@ -1120,7 +1284,16 @@ const MAX_ROWS = 600;
     if (wasDrag || e.offsetX > W - AXIS_W) return;
     const m = metrics();
     const col = colAt(m, e.offsetX);
-    if (col) select(col.i === state.selected ? -1 : col.i, false);
+    if (!col) return;
+    /* Shift-click is the range gesture every list in every application already uses: click the
+       first session, shift-click the last, and the days between them become one distribution.
+       Shift-clicking an existing composite takes it apart again. */
+    if (e.shiftKey) {
+      if (col.g.merged) toggleMerge(col.g.from, col.g.to);
+      else if (state.selected >= 0 && state.selected !== col.i) toggleMerge(state.selected, col.i);
+      return;
+    }
+    select(col.g.from === state.selected ? -1 : col.g.from, false);
   });
   canvas.addEventListener('pointerleave', () => { state.hover = null; draw(); });
   canvas.addEventListener('wheel', (e) => {

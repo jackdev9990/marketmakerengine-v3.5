@@ -289,3 +289,8 @@
 .tpf-naked .tpf-dvalue { color: #d9a441; }
 
 .tpf-tablewrap { min-width: 0; }
+
+/* A row that has been folded into a composite. Dimmed rather than hidden: its numbers are still
+   the day's own and still worth reading, but the profile on the board is no longer its own. */
+.tpf-table tbody tr.tpf-merged td { color: var(--ink-faint); }
+.tpf-table tbody tr.tpf-merged.on td { color: var(--ink-dim); }
