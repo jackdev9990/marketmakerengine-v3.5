@@ -39,6 +39,9 @@ const X_SPACING_MS = 120_000;
 const X_PAUSE_ON_429_MS = 1_200_000;
 const MAX_BACKOFF_MS = 900_000;
 const RSS_CONCURRENCY = 4;
+/* How far back a source's own page may reach before this stops believing it is news. Wider than
+   any feed's page, narrower than a dead channel's archive. */
+const MAX_AGE_MS = 3 * 86_400_000;
 
 interface State {
   src: Source;
@@ -199,7 +202,14 @@ async function poll(st: State): Promise<void> {
       const items = raws
         .filter((r) => !isJunk(r.title))
         .map((r) => toItem(st.src, r, now))
-        .filter((i) => Number.isFinite(i.ts));
+        /* NOTHING OLDER THAN THE WINDOW IS EVEN STORED.
+         *
+         * A source's page is not always a page of news: The Kobeissi Letter's Telegram channel
+         * stopped in May 2024 and still serves its last twenty posts, which walked straight into
+         * the archive and then into the scrollback, where a reader paging back through this
+         * morning hit a wall of headlines from 2023. A feed's history is what it RECORDED, and
+         * three days is wider than any wire's own page. */
+        .filter((i) => Number.isFinite(i.ts) && now - i.ts < MAX_AGE_MS && i.ts < now + 3600_000);
       const fresh = add(items);
       st.count += fresh.length;
       const newest = items.reduce((a, i) => Math.max(a, i.ts), 0);

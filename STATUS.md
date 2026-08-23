@@ -73,6 +73,54 @@ long/short ratios, which is what Net Longs / Net Shorts uses. The OI pane resolv
 the chart's own symbol and names it; Bybit publishes no OI archive, so it is Binance's OI and
 labelled as such.
 
+## News
+
+**A wire, as a view.** File > New tab > News, or Add Widget > News, or drag it into a split - it is
+a panel like any other, so a chart beside a live feed is one drag.
+
+Twenty-eight sources are polled by the server, not the browser: Bloomberg (markets, economics,
+technology), CNBC, Reuters, Associated Press, Benzinga, MarketWatch, Yahoo Finance, Investing.com,
+ForexLive, the FT, Seeking Alpha, BBC, Al Jazeera, SEC press, CoinDesk, The Block, Cointelegraph,
+Decrypt, CryptoSlate, and the squawk accounts the owner named - Watcher Guru, Walter Bloomberg,
+FinancialJuice, Wu Blockchain, First Squawk, Unusual Whales, Kalshi, The Kobeissi Letter.
+
+**Every row says what it moves.** A headline is tagged with the instruments it is about, and each
+one shows as a pill carrying the percentage AND the price. "Saudi oil logistics roiled by Houthis'
+Red Sea threat" tags CL and BRENTOIL; "a historic stock selloff in South Korea" tags EWY. The
+tagger runs once per story on the server, over a dictionary of 157 instruments and 73 topics, and
+`npm run verify:news` holds it to 31 real headlines with the instruments a trader would name -
+including six that must tag NOTHING, because "Amazon rainforest" is not a story about AMZN.
+
+Crypto prices come from our own tickers (Bybit + Hyperliquid, the same numbers the watchlist
+shows); shares, ETFs, futures, FX and indices come from Yahoo's chart endpoint, cached a minute.
+
+**Filters.** Category chips (Crypto / Stocks / Macro / World), per-source on-off with each source's
+health printed beside it, "only stories with a market", search with a veto grammar (`fed -opinion`),
+and a click on any pill filters the feed to that instrument. A crypto pill opens its chart.
+Keyword alerts mark matching headlines and can make one quiet sound. All of it is local and
+instant; only the scrollback goes back to the server.
+
+**How the sources are actually read**, because two of them are not what they look like:
+
+| route | who | why |
+|---|---|---|
+| RSS / Atom | the publishers | their own feeds, polled every 45s to 5 min with conditional GETs |
+| Google News | Reuters, AP | both retired their public RSS; theirs answers 404 and 401 |
+| Telegram | Watcher Guru, Walter Bloomberg, FinancialJuice, Wu Blockchain | public channel pages, no key, no quota |
+| X embed | First Squawk, Unusual Whales, Kalshi, Kobeissi | the only free route, rate limited per address |
+
+X's embed endpoint is quota'd hard enough that eight handles polled in parallel refuse the whole
+IP for minutes - measured twice, from two directions. So everything that could move to Telegram
+did, four accounts remain on X at ten-minute intervals two minutes apart, and a refusal is printed
+against the source rather than looking like a quiet day. The Kobeissi Letter's Telegram channel
+exists and stopped publishing in May 2024, which is the failure a channel name alone cannot show
+you; it is read from X for that reason.
+
+Stories are deduped three ways - the source's own id, the canonical URL, and a normalised title
+within six hours - which is what stops the same wire copy arriving through four publishers. The
+archive is NDJSON per UTC day under `data/news/`, and it is re-tagged on the way back in, so
+improving the dictionary improves the whole scrollback rather than only tomorrow.
+
 ## Support tickets
 
 Help > Send feedback, or the button at the right of the status bar. Two fields (how to reach you,

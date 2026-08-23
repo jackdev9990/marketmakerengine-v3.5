@@ -1,14 +1,18 @@
 /* Turning what a source publishes into rows.
  *
- * Two shapes, because the sources are two kinds of thing. A publisher's wire is RSS or Atom, and
- * both are handled by one reader because half the feeds here disagree with their own doctype:
- * Bloomberg's markets feed is RSS 2.0 with Atom links in it, and Google News answers an Atom-style
- * query with RSS.
+ * THREE READERS, because the sources are three kinds of thing.
  *
- * An account's posts are HTML with a JSON island in it, which is what Twitter's own embed widget
- * reads. That is the only route that exists without a paid key, and it has a rate limit that this
- * project measured the hard way: twenty-four handles requested at once returns 429 for the whole
- * IP. See poller.ts, which is why every X request goes through one queue.
+ * A publisher's wire is RSS or Atom, and one reader handles both because half the feeds here
+ * disagree with their own doctype: Bloomberg's markets feed is RSS 2.0 with Atom links in it, and
+ * Google News answers an Atom-style query with RSS.
+ *
+ * A public Telegram channel is plain HTML with a timestamp on every message, no key and no quota.
+ * That is where most of the squawk accounts are read from.
+ *
+ * X is HTML with a JSON island in it, which is what Twitter's own embed widget reads. It is the
+ * only route that exists without a paid key and it is rate limited per address hard enough that
+ * this project measured it twice - see poller.ts, which is why every X request goes through one
+ * queue two minutes wide.
  *
  * NO XML LIBRARY. Feed XML is not trustworthy enough for a schema-driven parser to help and the
  * dependency is not worth it: the fields wanted here are five, the CDATA rules are simple, and a
@@ -51,6 +55,11 @@ export function decode(s: string): string {
 /* DECODE, THEN STRIP, THEN DECODE. A feed's description is HTML inside XML, so the markup arrives
    entity-encoded: stripping first leaves "&lt;p&gt;" untouched and then decodes it INTO a visible
    tag, which is how "<p>Body text</p>" ends up printed under a headline. */
+/* A character no feed publishes, used to keep a line break alive across strip(), which collapses
+   every run of whitespace - right for a headline, and fatal to the line structure a Telegram post
+   carries its meaning in. */
+const BREAK = '\u0001';
+
 const strip = (s: string) => decode(decode(s).replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
 
 const inner = (xml: string, tag: string): string | null => {
@@ -139,9 +148,11 @@ interface XTweet {
  * its life rate limited is not a feed.
  *
  * The same accounts publish to public Telegram channels, and Telegram serves those as plain HTML
- * at t.me/s/<channel> with no key, no quota and a timestamp on every message. Watcher Guru, The
- * Kobeissi Letter, Walter Bloomberg, FinancialJuice and Wu Blockchain all publish there. That is
- * the fast lane; X stays for the three accounts that do not, with its health printed honestly.
+ * at t.me/s/<channel> with no key, no quota and a timestamp on every message. Watcher Guru, Walter
+ * Bloomberg, FinancialJuice and Wu Blockchain publish there and are read here. That is the fast
+ * lane; X stays for the four accounts that do not, with their health printed honestly - including
+ * The Kobeissi Letter, whose Telegram channel exists and stopped in May 2024, which is the failure
+ * a channel name alone cannot show you.
  *
  * The page is oldest-first and every message is wrapped in its own div, so the block is parsed as
  * a whole rather than by matching three global lists and hoping they line up - a channel that
@@ -162,16 +173,37 @@ export function parseTelegram(html: string, channel: string): { posts: TgPost[];
     if (!post || !when || !textRaw) continue;
     const ts = Date.parse(when);
     if (!Number.isFinite(ts)) continue;
-    /* Line breaks become sentence breaks rather than disappearing: these accounts write two-line
-       posts where the second line is the source, and "X SAYS YCNBC" is not a headline. */
-    let text = strip(textRaw.replace(/<br\s*\/?>/gi, ' — '));
+    /* THE FIRST LINE IS THE HEADLINE. The rest is the story.
+     *
+     * These accounts write posts, not headlines: The Kobeissi Letter files six-line threads with
+     * numbered lists in them. Joining the lines with a separator produced rows like "Key Events
+     * This Week: - - 1. October CPI - Tuesday - - 2. October PPI..." - a paragraph pretending to
+     * be a headline, which is unreadable in a feed and unscannable beside real wire copy. Split at
+     * the first break instead: the line the author wrote first is the headline, and everything
+     * after it is the body the row can carry without printing. */
+    /* A sentinel rather than a newline, because strip() collapses every run of whitespace - which
+       is right for a headline and would erase the line structure this depends on. */
+    const lines = strip(textRaw.replace(/<br\s*\/?>/gi, BREAK))
+      .split(BREAK)
+      .map((l) => l.trim())
+      .filter(Boolean);
     /* Every channel signs its own posts - "(@WalterBloomberg)" - which is the row's own source
        name repeated inside the sentence. */
-    text = text.replace(/[\s—-]*\(@[A-Za-z0-9_]+\)\s*$/, '').replace(/^\*+/, '').trim();
+    /* The signature arrives as an anchor inside the text, so stripping the tags leaves spaces
+       inside the brackets: "( @WalterBloomberg )", which the tight pattern missed and printed at
+       the end of every one of that channel's headlines. */
+    const clean = (l: string) => l
+      .replace(/[\s\u2014-]*\(\s*@[A-Za-z0-9_]+\s*\)[.]?\s*$/, '')
+      .replace(/^[*\s]+/, '')
+      .trim();
+    const head = clean(lines[0] ?? '');
+    const rest = lines.slice(1).map(clean).filter(Boolean).join(' ');
+    const text = head || rest;
     if (!text) continue;
+    const body = head ? rest : '';
     posts.push({
       title: text.length > 240 ? `${text.slice(0, 237)}...` : text,
-      ...(text.length > 240 ? { body: text } : {}),
+      ...(body || text.length > 240 ? { body: `${text}${body ? ` ${body}` : ''}` } : {}),
       url: `https://t.me/${post}`,
       ts,
       guid: post,

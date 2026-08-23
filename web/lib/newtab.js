@@ -17,6 +17,7 @@ import { renderWalletView, closeWalletView } from './wallet-view.js';
 import { renderLiqmap, closeLiqmapView } from './liqmap-view.js';
 import { renderBookView, closeBookView } from './book-view.js';
 import { renderWatchlist, closeWatchlist } from './watchlist-view.js';
+import { renderNews, closeNews } from './news-view.js';
 import { lucide } from './icons.js';
 
 const el = (tag, cls, text) => {
@@ -76,6 +77,11 @@ export function showNewTab(handlers, initial) {
   else if (initial === 'flows') stepFlows(handlers);
   else if (initial === 'book') stepBook(handlers);
   else if (initial === 'watchlist') stepWatchlist(handlers);
+  /* `news` is the whole wire; `news:crypto` is the same view opened on one category, which is how
+     a "Crypto News" cell differs from a "News" cell without being a second implementation. */
+  else if (initial === 'news' || (initial && initial.startsWith('news:'))) {
+    stepNews(handlers, initial.split(':')[1] || '');
+  }
   else step1(handlers);
   document.body.appendChild(host);
 }
@@ -89,6 +95,7 @@ export function hideNewTab() {
   closeLiqmapView();
   closeBookView();
   closeWatchlist();
+  closeNews();
   if (host) {
     host.remove();
     host = null;
@@ -131,6 +138,9 @@ function step1(handlers) {
       { label: 'Liquidations', icon: 'zap', live: true, go: () => stepFlows(handlers) },
     ]],
     ['Watch', [
+      /* First in this group because it is the one view here that needs nothing chosen: the wire is
+         already running, and a cell given to it is useful the second it opens. */
+      { label: 'News', icon: 'newspaper', live: true, go: () => stepNews(handlers, '') },
       { label: 'Watchlist', icon: 'star', live: true, go: () => stepWatchlist(handlers) },
       { label: 'Wallet', icon: 'search', live: true, go: () => stepWallet(handlers, '') },
       { label: 'Web', icon: 'globe', live: true, go: () => stepWeb(handlers) },
@@ -176,6 +186,27 @@ function stepBook(handlers) {
   }
   renderBookView(host, { onBack: () => step1(handlers), api: handlers.bookApi() });
 }
+
+/* THE WIRE, as a view. It replaces the page the same way the map and the liquidation feed do, so
+ * a split cell can BE the news - which is the layout this was asked for: "you can have half split
+ * screen, so you can have this on the right side."
+ *
+ * A category is carried in the view string rather than in a second module, so `news:crypto` is
+ * this same feed with the crypto chip already on and a tab that says Crypto News. */
+function stepNews(handlers, cat) {
+  clearSteps();
+  if (handlers.onView) handlers.onView(cat ? `${NEWS_NAMES[cat] || cat} News` : 'News');
+  renderNews(host, {
+    onBack: () => step1(handlers),
+    cat: cat || '',
+    /* A crypto pill is a door onto a chart: this is a charting application, and the obvious
+       question about a coin a headline just named is what it is doing. */
+    onSymbol: (sym) => handlers.onCoinPick && handlers.onCoinPick(sym),
+  });
+}
+
+/** What a category-scoped news tab calls itself. */
+const NEWS_NAMES = { crypto: 'Crypto', stocks: 'Stocks', macro: 'Macro', world: 'World' };
 
 function stepWatchlist(handlers) {
   clearSteps();

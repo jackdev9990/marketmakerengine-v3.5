@@ -38,6 +38,7 @@ import { fetchAccount, fetchFills, type AccountView, fetchCandles, fetchOpenOrde
 
 /* wallet-inspector reads, cached briefly per address */
 const hlAccountCache = new Map<string, { at: number; view: AccountView }>();
+const hlPortfolioCache = new Map<string, { at: number; view: unknown }>();
 const hlFillsCache = new Map<string, { at: number; fills: unknown }>();
 import { readDay, archivedDays, archivedCoins } from '../liqmap/archive.js';
 import { cvdSeedBefore, warmCvdIndex } from '../store/cvdIndex.js';
@@ -46,7 +47,16 @@ import { scheduleOiCatchUp } from '../backfill/oiCatchUp.js';
 import { loadCatalogue, groupIntoPairs, type SymbolListing } from '../venues/catalogue.js';
 import { loadManifest } from '../store/warehouse.js';
 import { dateRange } from '../venues/types.js';
-import { subscribeBook, coinFromSymbol, fetchHlCandles, hlIntervalFor } from '../venues/hyperliquid.js';
+import { subscribeBook, coinFromSymbol, fetchHlCandles, hlIntervalFor, fetchHlPortfolio } from '../venues/hyperliquid.js';
+
+/* The news feed. Its own directory because it is its own product surface: a registry of wires, a
+   tagger that turns a headline into instruments, a poller with per-source health, and a store
+   that dedupes and archives. See src/news/poller.ts for why X is read through one queue. */
+import { startNews, subscribeNews, newsHealth, newsStatus, newsSourceList as newsSources } from '../news/poller.js';
+import { recent as newsRecent, history as newsHistory } from '../news/store.js';
+import { quotes as newsQuotes } from '../news/quotes.js';
+import { mark as newsMark } from '../news/marks.js';
+import type { NewsCategory } from '../news/types.js';
 
 /* One id per process: see /api/version. Every deploy restarts the service, so a change in
    this value is the signal that the build underneath a long-lived tab has moved on. */
@@ -358,6 +368,38 @@ const server = createServer((req, res) => {
           return json(200, view);
         } catch (e) {
           return json(502, { error: String((e as Error).message ?? e) });
+        }
+      })();
+    }
+
+    /* THE ACCOUNT'S CURVE. Hyperliquid keeps it, so the wallet page does not have to rebuild
+       equity or PnL by replaying fills - and cannot, honestly, because an open position's
+       mark-to-market move is in the venue's series and is not in a closed-fill sum.
+
+       Cached longer than the account view: the buckets are aggregated server-side and the shortest
+       of them is a day, so a thirty-second cache is fresher than the data can actually be. Same
+       200-with-an-error contract as /api/hl/account - this is polled by a page that stays open,
+       and a 502 per refusal fills a console the probes here are gated on. */
+    if (url.pathname === '/api/hl/portfolio') {
+      const address = (url.searchParams.get('address') ?? '').toLowerCase();
+      if (!/^0x[0-9a-f]{40}$/.test(address)) {
+        return void json(400, { error: 'address must be 0x + 40 hex characters' });
+      }
+      const hit = hlPortfolioCache.get(address);
+      if (hit && Date.now() - hit.at < 30_000) return void json(200, hit.view);
+      return void (async () => {
+        try {
+          const periods = await fetchHlPortfolio(address);
+          if (!periods) return json(200, { error: 'Hyperliquid did not answer', unavailable: true });
+          const view = { address, periods };
+          hlPortfolioCache.set(address, { at: Date.now(), view });
+          if (hlPortfolioCache.size > 500) {
+            const oldest = [...hlPortfolioCache.entries()].sort((a2, b2) => a2[1].at - b2[1].at)[0];
+            if (oldest) hlPortfolioCache.delete(oldest[0]);
+          }
+          return json(200, view);
+        } catch (e) {
+          return json(200, { error: String((e as Error).message ?? e), unavailable: true });
         }
       })();
     }
@@ -1097,6 +1139,87 @@ const server = createServer((req, res) => {
       });
     }
 
+    /* ---------------------------------------------------------------- news
+     *
+     * THE STREAM CARRIES EVERYTHING and the client filters it. That is a decision, not an
+     * oversight: a reader changes a category chip or types in the search box constantly, and a
+     * server-side filter would mean a reconnect and a re-seed on every keystroke. A day of every
+     * wire this reads is a few hundred rows, so the whole feed fits in a panel's memory and every
+     * filter is instant. The scrollback below IS filtered server-side, because that reads files.
+     */
+    if (url.pathname === '/api/news') {
+      const limit = Math.max(10, Math.min(400, Number(url.searchParams.get('limit') ?? 150)));
+      res.writeHead(200, {
+        'content-type': 'text/event-stream',
+        'cache-control': 'no-store',
+        connection: 'keep-alive',
+      });
+      res.write('retry: 3000\n\n');
+      res.write(`event: sources\ndata: ${JSON.stringify(newsSources())}\n\n`);
+      const seed = newsRecent({ limit });
+      if (seed.length) res.write(`data: ${JSON.stringify(seed)}\n\n`);
+      const offNews = subscribeNews((batch) => {
+        res.write(`data: ${JSON.stringify(batch)}\n\n`);
+      });
+      const keepNews = setInterval(() => res.write(': ping\n\n'), 20_000);
+      req.on('close', () => { clearInterval(keepNews); offNews(); });
+      return;
+    }
+
+    /* The scrollback. Filtered here because it reads day files off disk, and paging a filtered
+       view through an unfiltered API would make the client ask for ten pages to fill one screen. */
+    if (url.pathname === '/api/news/history') {
+      const set = (name: string) => {
+        const raw = (url.searchParams.get(name) ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+        return raw.length ? new Set(raw) : undefined;
+      };
+      const out = newsHistory({
+        ...(set('srcs') ? { srcs: set('srcs')! } : {}),
+        ...(set('cats') ? { cats: set('cats')! as Set<NewsCategory> } : {}),
+        ...(set('syms') ? { syms: set('syms')! } : {}),
+        ...(url.searchParams.get('q') ? { q: url.searchParams.get('q')!.slice(0, 120) } : {}),
+        ...(url.searchParams.get('tradeable') === '1' ? { tradeable: true } : {}),
+        before: Number(url.searchParams.get('before') ?? 0) || Infinity,
+        limit: Math.max(10, Math.min(300, Number(url.searchParams.get('limit') ?? 100))),
+      });
+      return json(200, {
+        news: out.items,
+        exhausted: out.exhausted,
+        oldest: out.items.length ? out.items[out.items.length - 1]!.ts : null,
+      });
+    }
+
+    /* The registry and its health, which is what the settings panel prints. A source that is
+       failing says so there rather than being quietly absent from the feed. */
+    if (url.pathname === '/api/news/sources') {
+      return json(200, { sources: newsSources(), health: newsHealth(), status: newsStatus() });
+    }
+
+    /* Prices for the pills under the headlines on screen. The client asks for the symbols it can
+       actually see, so an idle tab costs nothing and a scrolled one costs one request. */
+    if (url.pathname === '/api/news/quotes') {
+      const syms = (url.searchParams.get('syms') ?? '').split(',').map((s) => s.trim().toUpperCase()).filter(Boolean);
+      if (!syms.length) return json(200, { quotes: {} });
+      return void newsQuotes(syms)
+        .then((q) => json(200, { quotes: q }))
+        .catch((e) => json(502, { error: String(e) }));
+    }
+
+    /* A source's own mark, cached on disk here rather than hot-linked from sixteen other hosts.
+       404 is a normal answer: the client draws a monogram for a source with no mark. */
+    if (url.pathname.startsWith('/api/news/mark/')) {
+      const id = url.pathname.slice('/api/news/mark/'.length);
+      const m = /^[a-z0-9-]{1,32}$/.test(id) ? newsMark(id) : null;
+      if (!m) return json(404, { error: 'no mark for that source' });
+      res.writeHead(200, {
+        'content-type': m.type,
+        'content-length': m.bytes.length,
+        'cache-control': 'public, max-age=86400',
+      });
+      res.end(m.bytes);
+      return;
+    }
+
     /* The Hyperliquid liquidation map.
      *
      * Served from the in-process cache the poller fills. It is a CACHE, so a miss is normal on a
@@ -1749,6 +1872,10 @@ recordRekt((process.env.REKT_SYMBOLS ?? FLOW_SYMBOLS.join(',')).split(',').map((
 /* The Hyperliquid watcher, running whether or not a browser is open - same reason as above. This
    is a derived feed: nobody publishes it, so what we do not record now cannot be recovered. */
 void startHlLiq();
+
+/* The wires, from the moment the server starts. A feed that only polls while a browser is open is
+   a feed with a hole in it every night, and the archive it writes is what the scrollback reads. */
+startNews();
 
 /* Close today's hole with our OWN recorder. This replaced the APEP-box sync: that box is being
    retired, and a recording pipeline that depends on someone else's machine staying reachable is a

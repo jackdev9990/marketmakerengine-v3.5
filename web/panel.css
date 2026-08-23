@@ -1563,6 +1563,22 @@ body.view-page .bar { display: none; }
 .aw-skel-watch s { width: 22%; }
 .aw-skel-watch i:nth-child(even) u { width: 44%; }
 .aw-skel-watch i:nth-child(even) s { width: 17%; }
+/* NEWS: a square mark, a headline that runs most of the width, and a short pill under it. That
+   silhouette is the row itself at a third of the size, which is the whole point of these previews:
+   four widgets that all preview as grey bars distinguish nothing. */
+.aw-skel-news { flex-direction: column; gap: 5px; justify-content: center; }
+.aw-skel-news i {
+  display: flex; align-items: center; gap: 4px;
+  height: 8px; flex: 0 0 auto; background: none;
+}
+.aw-skel-news u, .aw-skel-news s {
+  display: block; border-radius: 1px; background: var(--line-2); text-decoration: none;
+}
+.aw-skel-news u { width: 8px; height: 8px; border-radius: 2px; flex: 0 0 auto; }
+.aw-skel-news s { height: 4px; width: 70%; }
+.aw-skel-news i:nth-child(even) s { width: 52%; }
+.aw-skel-news i:nth-child(3) s { width: 30%; border-radius: 2px; background: var(--line); }
+
 .aw-skel-table { flex-direction: column; }
 .aw-skel-table i { height: 7px; flex: 0 0 auto; }
 .aw-skel-table i:first-child { background: var(--ink-faint); }

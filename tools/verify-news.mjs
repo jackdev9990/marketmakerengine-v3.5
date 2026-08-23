@@ -1,0 +1,217 @@
+/* The news feed's own gate.
+ *
+ *   npx tsx tools/verify-news.mjs        (npm run verify:news, and part of npm run check)
+ *
+ * Three things are checked, and every one of them exists because it broke or nearly did.
+ *
+ * 1. THE TAGGER, against real headlines. Every fixture below is a line that actually came off one
+ *    of these wires, with the instruments a trader would say it is about. This is the only part of
+ *    the feed that can be wrong in a way that LOOKS right: a missing pill is invisible, and a wrong
+ *    pill is a claim the product made. The false-positive fixtures matter as much as the rest -
+ *    "the US IT sector is ON edge" must tag nothing at all.
+ *
+ * 2. THE DICTIONARY'S SHAPE. No two instruments may answer to the same name, no bare-token ticker
+ *    may be an ordinary English word, and every symbol a topic points at must exist.
+ *
+ * 3. THE REGISTRY. Every source needs an adapter that knows its kind, a mark to download or an
+ *    account to take one from, and a poll interval that is neither a hammer nor a nap.
+ */
+import { tag, titleKey } from '../src/news/tag.js';
+import { ASSETS, BY_SYM, TOPICS, SAFE_TICKERS } from '../src/news/assets.js';
+import { SOURCES, isJunk, publicSources } from '../src/news/sources.js';
+import { parseFeed, parseX, parseTelegram, decode, trimPublisher } from '../src/news/parse.js';
+import { canonicalUrl } from '../src/news/store.js';
+
+const fail = [];
+const bad = (msg) => fail.push(msg);
+
+/* ------------------------------------------------------------- 1. the tagger
+ * `must` is what has to be tagged; `never` is what must not be. A fixture with an empty `must`
+ * and no `never` asserts the story tags NOTHING, which is the hardest case to get right. */
+const WIRE = { fallback: ['stocks'] };
+const FIXTURES = [
+  { t: 'Saudi Arabia is yet again being forced to overhaul how its oil gets to customers around the world', must: ['CL', 'BRENTOIL'] },
+  { t: "Saudis Oil Logistics Roiled Again by Houthis' Red Sea Threat", must: ['CL', 'BRENTOIL'] },
+  { t: 'Palantir has been on a tear this year. Two numbers signal investors should protect their gains', must: ['PLTR'] },
+  { t: 'Alibaba announces $10.2bn share placement as Chinese companies expand AI investment', must: ['BABA'] },
+  { t: "China's biggest oil refiner saw its first-half profit rise 12% from a year ago", must: ['CL', 'BRENTOIL'] },
+  { t: 'U.S. Energy Chief Wright Says American Oil, Gas Output Hits Record High', must: ['CL', 'NATGAS'] },
+  { t: "Japan's historic effort to prop up the yen may have had an unintended consequence for the carry trade", must: ['JPY'] },
+  { t: "Takaichi's 2027 BOJ appointments loom over Japan's rate-hike path", must: ['JPY'] },
+  { t: "Investors try to catch 'falling knife' with bets on risky funds during chip rout", must: ['SMH'] },
+  { t: 'Nvidia is planning to use a $6 billion deal it struck this week to build open-weight AI models', must: ['NVDA'] },
+  { t: 'Nvidia customers reportedly warned about AI-related price hikes', must: ['NVDA'] },
+  { t: 'There is a 43% chance that Bitcoin hits $90,000 by December 31, 2026, per Polymarket.com', must: ['BTC'] },
+  { t: "A historic stock selloff has driven South Korea's retail investors toward complex structured products", must: ['EWY'] },
+  { t: 'Wells Fargo and Citigroup have room to buy a big bank. These 5 regionals fit the bill', must: ['WFC', 'C'] },
+  { t: "The Treasury's bond-market intervention isn't working. So what comes next?", must: ['US10Y'] },
+  { t: 'Trump accuses Canada of charging tariffs on farmers for years', must: ['SPX'] },
+  { t: 'Earnings Week Ahead: NVDA, MRVL, ZM, XPEV, and more', must: ['NVDA'] },
+  { t: 'Bitcoin and ether ETFs draw $2.6 billion in strongest inflows since January', must: ['BTC', 'ETH'] },
+  { t: 'Solana cuts mainnet slot time to 350 milliseconds in first step toward faster finality', must: ['SOL'] },
+  { t: 'Hyperliquid open interest hits a record as HYPE breaks out', must: ['HYPE'] },
+  { t: 'Fed officials signal one more rate cut this year, minutes show', must: ['US10Y'] },
+  { t: 'Israel strikes targets near the Strait of Hormuz as tankers reroute', must: ['CL', 'BRENTOIL'] },
+  { t: 'Russia halts gas flows through the pipeline as Ukraine talks stall', must: ['NATGAS'] },
+  { t: 'Gold tops $4,700 an ounce on haven demand', must: ['GOLD'] },
+  { t: 'MicroStrategy adds 5,000 bitcoin, taking its stack past 700,000', must: ['MSTR', 'BTC'] },
+  /* The ones that must tag NOTHING. Each is a sentence an over-eager matcher trips on. */
+  { t: "I'm turning 70. Here's how I'm making this decade the richest of my retirement.", must: [] },
+  { t: 'Dozens of co-ordinated arson attacks hit southern Thailand', must: [] },
+  { t: 'The US IT sector is ON edge over ALL of it, say analysts', must: [] },
+  { t: 'A GO decision is expected on the ARM of the new rover', never: ['GO'] },
+  { t: 'Amazon rainforest deforestation slowed again last year', never: ['AMZN'] },
+  { t: 'Apple orchards in Washington report a record harvest', never: ['AAPL'] },
+];
+
+for (const f of FIXTURES) {
+  const got = tag(f.t, undefined, WIRE);
+  const syms = got.assets.map((a) => a.sym);
+  for (const m of f.must ?? []) {
+    if (!syms.includes(m)) bad(`tagger: "${f.t.slice(0, 60)}..." should tag ${m}, tagged [${syms.join(',') || 'nothing'}]`);
+  }
+  for (const n of f.never ?? []) {
+    if (syms.includes(n)) bad(`tagger: "${f.t.slice(0, 60)}..." must NOT tag ${n}`);
+  }
+  if (f.must && !f.must.length && !f.never && syms.length) {
+    bad(`tagger: "${f.t.slice(0, 60)}..." should tag nothing, tagged [${syms.join(',')}]`);
+  }
+  if (!got.cats.length) bad(`tagger: "${f.t.slice(0, 40)}..." came out with no category`);
+}
+
+/* A source with a beat stamps every story; a broad wire only stamps the ones that said nothing. */
+const beat = tag('Dozens of arson attacks hit southern Thailand', undefined, { always: ['crypto'] });
+if (!beat.cats.includes('crypto')) bad('tagger: a beat source must stamp its category on every story');
+const wire = tag('Bitcoin tops $100,000', undefined, { fallback: ['world'] });
+if (wire.cats.includes('world')) bad('tagger: a fallback category must not be applied to a story that named its own subject');
+
+/* Scores: what the headline SAID outranks what it implied, because the pills are drawn in that
+   order and a story about Nvidia must not lead with the semiconductor basket. */
+const scored = tag('Nvidia leads a chip stocks rally', undefined, WIRE);
+if (scored.assets[0]?.sym !== 'NVDA') bad(`tagger: a named instrument must lead the pills, got ${scored.assets[0]?.sym}`);
+if (!(scored.assets.find((a) => a.sym === 'SMH')?.score < 1)) bad('tagger: an implied instrument must score below a named one');
+
+/* ---------------------------------------------------------- 2. the dictionary */
+const seen = new Map();
+for (const a of ASSETS) {
+  if (seen.has(a.sym)) bad(`dictionary: ${a.sym} is defined twice`);
+  seen.set(a.sym, a);
+  for (const n of a.names ?? []) {
+    if (n !== n.toLowerCase()) bad(`dictionary: ${a.sym} name "${n}" must be lower case`);
+    if (n.length < 3) bad(`dictionary: ${a.sym} name "${n}" is too short to match safely`);
+  }
+}
+const byName = new Map();
+for (const a of ASSETS) {
+  for (const n of a.names ?? []) {
+    if (byName.has(n) && byName.get(n) !== a.sym) bad(`dictionary: "${n}" means both ${byName.get(n)} and ${a.sym}`);
+    byName.set(n, a.sym);
+  }
+}
+/* A bare token in caps is trusted only for these, so an English word among them is a bug that
+   shows up as a pill on an unrelated story. */
+const ENGLISH = new Set(['ALL', 'AND', 'ARE', 'BUT', 'CAN', 'FOR', 'GO', 'HAS', 'IT', 'ITS', 'NEW', 'NOW',
+  'ON', 'ONE', 'OUT', 'SO', 'THE', 'TWO', 'WAR', 'WAS', 'WHO', 'YOU', 'AI', 'CEO', 'CPI', 'GDP', 'US', 'UK', 'EU', 'UN']);
+for (const s of SAFE_TICKERS) {
+  if (ENGLISH.has(s)) bad(`dictionary: ${s} is an ordinary word and cannot be a bare-token ticker`);
+}
+for (const t of TOPICS) {
+  for (const s of t.syms) if (!BY_SYM.has(s)) bad(`topics: "${t.phrase}" points at unknown symbol ${s}`);
+  if (t.phrase !== t.phrase.toLowerCase()) bad(`topics: "${t.phrase}" must be lower case`);
+}
+
+/* --------------------------------------------------------------- 3. the registry */
+const ids = new Set();
+for (const s of SOURCES) {
+  if (ids.has(s.id)) bad(`sources: ${s.id} is listed twice`);
+  ids.add(s.id);
+  if (!/^[a-z0-9-]{2,32}$/.test(s.id)) bad(`sources: ${s.id} is not a usable id (it becomes a URL path)`);
+  if (!['rss', 'gnews', 'x', 'tg'].includes(s.kind)) bad(`sources: ${s.id} has no adapter for kind ${s.kind}`);
+  if ((s.kind === 'x' || s.kind === 'tg') && !/^[A-Za-z0-9_]{1,32}$/.test(s.url)) {
+    bad(`sources: ${s.id} reads an account, so its url must be a bare handle`);
+  }
+  if (s.kind === 'rss' || s.kind === 'gnews') {
+    if (!/^https:\/\//.test(s.url)) bad(`sources: ${s.id} must be fetched over https`);
+  }
+  if (!/^https:\/\//.test(s.home)) bad(`sources: ${s.id} needs a home page, which is where its mark comes from`);
+  if (!s.cats.length) bad(`sources: ${s.id} declares no category, so its stories can reach no filter`);
+  if (s.every < 30) bad(`sources: ${s.id} polls every ${s.every}s, which is hammering a free endpoint`);
+  /* Ten minutes is the ceiling for anything that can be polled properly. The X accounts sit
+     exactly on it because their endpoint's quota does not allow more, which is a limit of the
+     source rather than a choice about the news. */
+  if (s.every > 600) bad(`sources: ${s.id} polls every ${s.every}s, which is slower than the news`);
+}
+if (publicSources().some((s) => 'url' in s)) bad('sources: the public list must not carry poll urls');
+
+/* The junk rules must eat the listicles and nothing else. */
+for (const t of ['Best Stocks Under $5', 'Top Financial Stocks for the Week', 'Best Energy Stocks']) {
+  if (!isJunk(t)) bad(`junk: "${t}" should have been dropped`);
+}
+for (const t of ['Best Buy cuts guidance', 'Top executives leave Intel', 'Stocks rise as yields fall']) {
+  if (isJunk(t)) bad(`junk: "${t}" is a real headline and must not be dropped`);
+}
+
+/* ------------------------------------------------------------ 4. the readers */
+const rss = parseFeed(`<rss><channel>
+  <item><title><![CDATA[Oil &amp; gas output hits a record]]></title>
+    <link>https://example.com/a?utm_source=feed</link><pubDate>Sat, 23 Aug 2026 09:00:00 GMT</pubDate>
+    <description>&lt;p&gt;Body text&lt;/p&gt;</description><guid>abc</guid></item>
+</channel></rss>`);
+if (rss.length !== 1) bad('parse: one item in, one item out');
+if (rss[0]?.title !== 'Oil & gas output hits a record') bad(`parse: entities must be decoded, got "${rss[0]?.title}"`);
+if (rss[0]?.body !== 'Body text') bad(`parse: the body must come out as text, got "${rss[0]?.body}"`);
+if (!Number.isFinite(rss[0]?.ts)) bad('parse: pubDate must parse');
+
+const atom = parseFeed(`<feed><entry><title>Atom headline</title>
+  <link rel="self" href="https://example.com/feed"/><link rel="alternate" href="https://example.com/story"/>
+  <published>2026-08-23T09:00:00Z</published></entry></feed>`);
+if (atom[0]?.url !== 'https://example.com/story') bad(`parse: an atom entry must use its alternate link, got "${atom[0]?.url}"`);
+
+if (decode('&amp;#39;') !== "'") bad('parse: double-encoded entities must decode');
+if (trimPublisher('Norway to give $9 billion - Reuters', 'Reuters') !== 'Norway to give $9 billion') {
+  bad('parse: the publisher suffix google news appends must come off');
+}
+if (parseX('<html>no island here</html>').length) bad('parse: an X page with no payload must yield nothing, not throw');
+
+const tg = parseTelegram(`<div class="tgme_widget_message js" data-post="Chan/12">
+  <div class="tgme_widget_message_text js-message_text">*OPEC SAYS OUTPUT RISES<br/>second line (@Chan)</div>
+  <time datetime="2026-08-23T12:31:06+00:00"></time></div>
+  <meta property="og:image" content="https://cdn.telesco.pe/file/x.jpg">`, 'Chan');
+if (tg.posts.length !== 1) bad(`parse: one telegram message in, one out, got ${tg.posts.length}`);
+if (tg.posts[0]?.title !== 'OPEC SAYS OUTPUT RISES') {
+  bad(`parse: a telegram headline is its FIRST line, without the leading star, got "${tg.posts[0]?.title}"`);
+}
+if (tg.posts[0]?.body !== 'OPEC SAYS OUTPUT RISES second line') {
+  bad(`parse: the rest of a telegram post belongs in the body, got "${tg.posts[0]?.body}"`);
+}
+if (tg.posts[0]?.url !== 'https://t.me/Chan/12') bad('parse: a telegram post must link to itself');
+
+/* The signature arrives as an anchor, so stripping tags leaves spaces inside the brackets. The
+   tight pattern missed that and printed "( @WalterBloomberg )" on the end of every headline from
+   that channel. */
+const signed = parseTelegram(`<div class="tgme_widget_message js" data-post="C/1">
+  <div class="tgme_widget_message_text js-message_text">IRAN OIL MINISTER SAYS X - STATE MEDIA<br/>(<a href="#">@WalterBloomberg</a>)</div>
+  <time datetime="2026-08-23T12:31:06+00:00"></time></div>`, 'C');
+if (signed.posts[0]?.title !== 'IRAN OIL MINISTER SAYS X - STATE MEDIA') {
+  bad(`parse: a channel signature with spaces inside the brackets must come off, got "${signed.posts[0]?.title}"`);
+}
+if (!tg.avatar) bad('parse: the channel avatar is where a telegram source gets its mark');
+
+if (canonicalUrl('https://x.com/a/b/?utm_source=rss&id=2#frag') !== 'https://x.com/a/b/?id=2') {
+  bad(`store: tracking parameters must come off, got "${canonicalUrl('https://x.com/a/b/?utm_source=rss&id=2#frag')}"`);
+}
+if (titleKey('BREAKING: Oil jumps 3% - Reuters') !== titleKey('Oil jumps 3%')) {
+  bad('store: the same wire copy through two publishers must share a title key');
+}
+if (titleKey('Bitcoin tops $100,000') === titleKey('Bitcoin tops $90,000')) {
+  bad('store: two different headlines must not share a title key');
+}
+
+if (fail.length) {
+  console.log(`news: ${fail.length} problem(s)`);
+  for (const f of fail) console.log('  ' + f);
+  process.exitCode = 1;
+} else {
+  console.log(`news: ${FIXTURES.length} headline fixtures, ${ASSETS.length} instruments, `
+    + `${TOPICS.length} topics, ${SOURCES.length} sources - all consistent`);
+}

@@ -1,0 +1,573 @@
+/* The news view.
+ *
+ * Its own sheet rather than another two hundred rules in panel.css, which is already sixty
+ * kilobytes and holds four different views. Linked from both documents: the panel renders the
+ * feed, and the shell needs the same tokens for the widget card's preview.
+ *
+ * THE ROW IS THE DESIGN and it is built out of exactly four things - a mark, a name, a sentence
+ * and the markets underneath it. Everything else on screen is chrome that gets out of the way:
+ * the head is one line, the filters live behind two buttons, and nothing animates except a
+ * headline arriving, which fades once and then holds still.
+ *
+ * DENSITY IS A SETTING because a feed in a quarter-height cell and a feed filling a monitor are
+ * different problems. `data-density="compact"` tightens the vertical rhythm and drops the pill
+ * row's own gap; it changes no colours and no sizes that carry meaning.
+ */
+
+.nw-root {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  color: var(--ink);
+  min-height: 0;
+}
+
+/* ------------------------------------------------------------------- head */
+
+.nw-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 10px 0 12px;
+  height: var(--h-bar, 32px);
+  flex: 0 0 auto;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.nw-title { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 0 0 auto; }
+
+.nw-name {
+  font-family: var(--ui-display);
+  font-weight: 600;
+  font-size: var(--t-md);
+  letter-spacing: -.01em;
+  color: var(--ink);
+}
+
+/* The live mark. A dot that is on when the stream is connected and grey when it is not, which is
+   the same grammar the chart's LIVE badge uses. It does not pulse: a feed that blinks at you
+   while you read it is the tell of a dashboard that has nothing to say. */
+.nw-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ink-faint);
+  flex: 0 0 auto;
+}
+.nw-dot.on { background: var(--buy-hi); }
+
+.nw-status {
+  font-size: var(--t-xs);
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.nw-cats {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.nw-cats::-webkit-scrollbar { display: none; }
+
+.nw-chip {
+  font: inherit;
+  font-size: var(--t-sm);
+  color: var(--ink-faint);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--r);
+  height: 22px;
+  padding: 0 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+.nw-chip:hover { color: var(--ink); }
+.nw-chip.on { color: var(--ink); background: var(--sel); }
+
+.nw-tools { display: flex; align-items: center; gap: 4px; margin-left: auto; flex: 0 0 auto; }
+
+.nw-searchwrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--panel-2);
+  color: var(--ink-faint);
+  max-width: 200px;
+}
+.nw-searchwrap:focus-within { border-color: var(--line-2); color: var(--ink-dim); }
+
+.nw-search {
+  font: inherit;
+  font-size: var(--t-sm);
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  outline: none;
+  width: 130px;
+  min-width: 0;
+}
+.nw-search::placeholder { color: var(--ink-faint); }
+
+.nw-tool { position: relative; padding: 0 7px; height: 24px; }
+.nw-tool.on { color: var(--ink); }
+.nw-tool.open { background: var(--sel); color: var(--ink); }
+
+.nw-toolcount {
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-faint);
+  margin-left: 4px;
+}
+.nw-tool.on .nw-toolcount { color: var(--ink-dim); }
+
+/* -------------------------------------------------------------- symbol bar */
+
+.nw-symbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel-2);
+  font-size: var(--t-sm);
+  flex: 0 0 auto;
+}
+.nw-symbar[hidden] { display: none; }
+
+.nw-symlabel { color: var(--ink-faint); }
+
+.nw-symchip {
+  font-weight: 600;
+  letter-spacing: .01em;
+  color: var(--ink);
+  background: var(--panel-3);
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  padding: 1px 8px;
+}
+
+.nw-sympx { font-variant-numeric: tabular-nums; color: var(--ink-dim); }
+.nw-sympx.up { color: var(--buy-hi); }
+.nw-sympx.down { color: var(--sell-hi); }
+.nw-sympx.flat { color: var(--ink-dim); }
+
+.nw-symopen {
+  font: inherit;
+  font-size: var(--t-sm);
+  color: var(--ink-dim);
+  background: transparent;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r);
+  height: 20px;
+  padding: 0 8px;
+  cursor: pointer;
+}
+.nw-symopen:hover { color: var(--ink); border-color: var(--ink-faint); }
+
+.nw-symx {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-left: auto;
+  color: var(--ink-faint);
+  background: transparent;
+  border: 0;
+  border-radius: var(--r);
+  cursor: pointer;
+}
+.nw-symx:hover { color: var(--ink); background: var(--sel); }
+
+/* ----------------------------------------------------------------- panels */
+
+.nw-panel {
+  flex: 0 0 auto;
+  max-height: 46%;
+  overflow-y: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel-2);
+}
+.nw-panel[hidden] { display: none; }
+
+.nw-prow { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.nw-phead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+
+.nw-plabel {
+  font-size: var(--t-sm);
+  color: var(--ink-dim);
+}
+
+.nw-pgroup {
+  font-size: var(--t-xs);
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  margin-top: 2px;
+}
+
+.nw-pnote { font-size: var(--t-sm); color: var(--ink-faint); line-height: 1.45; }
+
+.nw-plink {
+  font: inherit;
+  font-size: var(--t-sm);
+  color: var(--ink-dim);
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  align-self: flex-start;
+  text-decoration: underline;
+  text-decoration-color: var(--line-2);
+  text-underline-offset: 3px;
+}
+.nw-plink:hover:not(:disabled) { color: var(--ink); }
+.nw-plink:disabled { color: var(--ink-faint); cursor: default; text-decoration: none; }
+
+.nw-seg { display: inline-flex; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+
+.nw-segbtn {
+  font: inherit;
+  font-size: var(--t-sm);
+  color: var(--ink-faint);
+  background: transparent;
+  border: 0;
+  border-right: 1px solid var(--line);
+  height: 24px;
+  padding: 0 10px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.nw-segbtn:last-child { border-right: 0; }
+.nw-segbtn:hover { color: var(--ink); }
+.nw-segbtn.on { color: var(--ink); background: var(--sel); }
+
+.nw-switch {
+  width: 34px;
+  height: 18px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  background: var(--track);
+  position: relative;
+  cursor: pointer;
+  padding: 0;
+  flex: 0 0 auto;
+}
+.nw-switch.on { background: color-mix(in srgb, var(--buy) 55%, transparent); border-color: var(--buy); }
+
+.nw-knob {
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--ink-dim);
+  transition: transform .12s ease, background .12s ease;
+}
+.nw-switch.on .nw-knob { transform: translateX(16px); background: var(--ink); }
+
+.nw-srcs { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 4px; }
+
+.nw-srcbtn {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font: inherit;
+  font-size: var(--t-sm);
+  color: var(--ink-faint);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  height: 26px;
+  padding: 0 8px;
+  cursor: pointer;
+  text-align: left;
+  min-width: 0;
+}
+.nw-srcbtn:hover { border-color: var(--line-2); color: var(--ink-dim); }
+.nw-srcbtn.on { color: var(--ink); background: var(--panel-3); border-color: var(--line-2); }
+
+.nw-srcmark { width: 14px; height: 14px; border-radius: 3px; flex: 0 0 auto; opacity: .55; }
+.nw-srcbtn.on .nw-srcmark { opacity: 1; }
+
+/* THE NAME NEVER LOSES TO THE NOTE. "Wat... rate limited by X (all accou" was a real row: the
+   health note is a fixed string and the name is the thing being described, so the note is what
+   truncates. Its full text is on the button's own tooltip either way. */
+.nw-srcname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1 1 auto; }
+
+.nw-srcnote {
+  margin-left: auto;
+  font-size: 9px;
+  color: var(--ink-faint);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 44%;
+  flex: 0 1 auto;
+}
+.nw-srcnote.bad { color: var(--sell-hi); }
+.nw-srcnote.warn { color: #c9a227; }
+
+.nw-trigs { display: flex; flex-direction: column; gap: 5px; }
+.nw-trig { display: flex; align-items: center; gap: 6px; }
+
+.nw-triginput {
+  flex: 1 1 auto;
+  min-width: 0;
+  font: inherit;
+  font-size: var(--t-sm);
+  color: var(--ink);
+  background: var(--panel-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  height: 24px;
+  padding: 0 8px;
+  outline: none;
+}
+.nw-triginput:focus { border-color: var(--line-2); }
+.nw-triginput::placeholder { color: var(--ink-faint); }
+
+.nw-trigx {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  color: var(--ink-faint);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+.nw-trigx:hover { color: var(--sell-hi); border-color: var(--line-2); }
+
+/* ------------------------------------------------------------------- list */
+
+.nw-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+}
+
+.nw-stack { display: flex; flex-direction: column; }
+
+.nw-empty { padding: 22px 16px; color: var(--ink-faint); font-size: var(--t-md); }
+
+.nw-older {
+  padding: 0;
+  text-align: center;
+  color: var(--ink-faint);
+  font-size: var(--t-xs);
+  height: 0;
+  overflow: hidden;
+}
+.nw-older.on { height: auto; padding: 12px 0 16px; }
+
+/* ------------------------------------------------------------------- rows */
+
+.nw-row {
+  display: grid;
+  grid-template-columns: 16px 1fr;
+  gap: 9px;
+  /* TIGHT, deliberately. The first cut of this had ten pixels of padding and three of gap between
+     every part, and beside the reference tool it read airy - the owner's word was sloppy. A wire
+     is scanned, and scanning wants the rows close enough that the eye travels down them without
+     stopping. This is the rhythm that fits fourteen stories in the height that used to hold ten,
+     with the headline still the loudest thing in the row. */
+  padding: 7px 14px 8px;
+  border-bottom: 1px solid var(--line);
+  border-left: 2px solid transparent;
+  outline: none;
+}
+.nw-row.opens { cursor: pointer; }
+.nw-row:hover { background: var(--panel-2); }
+.nw-row.sel { background: var(--panel-2); border-left-color: var(--line-2); }
+
+/* A keyword the reader asked to be told about. One rule down the left edge and a warmer ground:
+   it must be findable while scrolling past and must not turn the row into a banner. */
+.nw-row.hit { border-left-color: #c9a227; background: color-mix(in srgb, #c9a227 6%, transparent); }
+.nw-row.hit:hover { background: color-mix(in srgb, #c9a227 10%, transparent); }
+
+/* A headline arriving. One fade, four seconds, no movement: the row is inserted at the top only
+   while the reader is already at the top, so nothing under the eye shifts. */
+.nw-row.fresh { animation: nw-fade 4s ease-out 1; }
+@keyframes nw-fade {
+  0% { background: color-mix(in srgb, var(--buy) 16%, transparent); }
+  100% { background: transparent; }
+}
+
+.nw-mark {
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+}
+.nw-mark img { width: 16px; height: 16px; border-radius: 3px; object-fit: cover; display: block; }
+
+.nw-mono {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+  background: var(--panel-3);
+  border: 1px solid var(--line-2);
+  color: var(--ink-dim);
+  font-size: 7.5px;
+  font-weight: 700;
+  letter-spacing: .02em;
+}
+.nw-mono.sm { width: 14px; height: 14px; font-size: 7px; }
+
+.nw-body { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+
+.nw-meta { display: flex; align-items: baseline; gap: 8px; min-width: 0; line-height: 1.25; }
+
+.nw-src {
+  font-size: var(--t-sm);
+  color: var(--ink-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nw-age {
+  margin-left: auto;
+  font-size: var(--t-xs);
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+
+.nw-title-line {
+  margin: 0;
+  font-family: var(--ui-display);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -.005em;
+  color: var(--ink);
+  /* Four lines is a squawk paragraph; past that the row is a page. */
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.nw-title-text { white-space: normal; }
+
+.nw-hit {
+  background: color-mix(in srgb, var(--focus) 30%, transparent);
+  color: inherit;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
+.nw-pills { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+
+.nw-pill {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  font: inherit;
+  font-size: var(--t-xs);
+  color: var(--ink-dim);
+  background: var(--panel-3);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  height: 17px;
+  padding: 0 7px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.nw-pill:hover { border-color: var(--line-2); color: var(--ink); }
+
+/* A pill the story IMPLIED rather than named - "Red Sea" meaning crude - is drawn quieter, so a
+   reader can tell a claim from an inference without reading the tooltip. */
+.nw-pill.soft { background: transparent; }
+
+.nw-pill-sym { font-weight: 700; letter-spacing: .02em; color: var(--ink); }
+.nw-pill.soft .nw-pill-sym { color: var(--ink-dim); font-weight: 600; }
+
+.nw-pill-pct { font-variant-numeric: tabular-nums; }
+.nw-pill-pct.up { color: var(--buy-hi); }
+.nw-pill-pct.down { color: var(--sell-hi); }
+.nw-pill-pct.flat { color: var(--ink-faint); }
+
+.nw-pill-px { font-variant-numeric: tabular-nums; color: var(--ink-dim); }
+.nw-pill-px.dim { color: var(--ink-faint); }
+
+/* ------------------------------------------------------------------- jump */
+
+.nw-jump {
+  position: absolute;
+  top: 42px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: inherit;
+  font-size: var(--t-sm);
+  color: var(--ink);
+  background: var(--panel-3);
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  height: 24px;
+  padding: 0 12px;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .35);
+  z-index: 3;
+}
+.nw-jump:hover { border-color: var(--ink-faint); }
+.nw-jump[hidden] { display: none; }
+
+/* ---------------------------------------------------------------- density */
+
+.nw-root[data-density="compact"] .nw-row { padding: 4px 12px 5px; gap: 8px; }
+.nw-root[data-density="compact"] .nw-title-line { font-size: 12px; line-height: 1.3; -webkit-line-clamp: 3; }
+.nw-root[data-density="compact"] .nw-pills { margin-top: 3px; }
+.nw-root[data-density="compact"] .nw-body { gap: 0; }
+
+/* ----------------------------------------------------------------- narrow
+ *
+ * A news feed in a quarter of a split grid is a real layout, not an edge case - it is the layout
+ * this was asked for. Under 420px the search box gives up its width first, then the category
+ * chips scroll, and the row itself never changes shape: mark, name, sentence, markets, in that
+ * order, at every width. */
+@media (max-width: 520px) {
+  .nw-search { width: 90px; }
+  .nw-status { display: none; }
+}
+
+@media (max-width: 420px) {
+  .nw-head { gap: 6px; padding: 0 6px 0 8px; }
+  .nw-searchwrap { display: none; }
+  .nw-row { padding: 9px 10px; }
+}

@@ -678,6 +678,15 @@ const WIDGETS = [
       };
     },
     skel: 'book' },
+  /* THE WIRE. Two cards rather than one, because "news" and "crypto news" are different widgets
+     to the person placing them: a crypto desk wants a cell that is only ever crypto, and the
+     category rides in the view string so the cell reopens on it after a reload. The other three
+     categories are one click away inside the view; three more cards here would be a drawer that
+     lists filters instead of widgets. */
+  { id: 'news', section: 'Feed', title: 'News', desc: 'Wires, squawk accounts and the markets they move',
+    src: () => ({ view: 'news' }), skel: 'news' },
+  { id: 'news:crypto', section: 'Feed', title: 'Crypto News', desc: 'The same wire, crypto only',
+    src: () => ({ view: 'news:crypto' }), skel: 'news' },
   { id: 'watchlist', section: 'Tools', title: 'Watchlist', desc: 'Prices for the instruments you follow',
     src: () => ({ view: 'watchlist' }), skel: 'watch' },
   { id: 'wallet', section: 'Tools', title: 'Wallet Tracker', desc: 'The whole account: seven tables and the tiles',
@@ -736,7 +745,7 @@ function widgetCount(id) {
  * decorative placeholder is exactly the generated-dashboard tell this panel is meant to avoid.
  * The book gets a two-sided ladder because that is what a book looks like from across a room,
  * and the watchlist gets a name-and-number row because that is what a watchlist looks like. */
-const SKEL_ROWS = { chart: 6, bars: 6, rows: 5, table: 4, book: 5, watch: 4 };
+const SKEL_ROWS = { chart: 6, bars: 6, rows: 5, table: 4, book: 5, watch: 4, news: 3 };
 
 function skeleton(kind) {
   const k = el('div', `aw-skel aw-skel-${kind}`);
@@ -745,7 +754,7 @@ function skeleton(kind) {
     const row = el('i');
     /* The two-part kinds build a row out of parts rather than being one bar, so the shape can
        carry a left side and a right side. */
-    if (kind === 'book' || kind === 'watch') {
+    if (kind === 'book' || kind === 'watch' || kind === 'news') {
       row.appendChild(el('u'));
       row.appendChild(el('s'));
     }

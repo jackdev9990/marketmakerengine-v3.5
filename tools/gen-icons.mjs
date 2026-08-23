@@ -65,6 +65,9 @@ const CHROME = {
   sync: 'refresh', rewind: 'history', undo: 'undo', redo: 'redo',
   zap: 'bolt', grid: 'grid_view', sun: 'light_mode', layers: 'layers',
   sliders: 'filter_list', globe: 'language',
+  /* The news feed's own door. Material's `newspaper` is a folded broadsheet - a silhouette no
+     other icon in this set shares, which is the rule a menu glyph has to pass. */
+  newspaper: 'newspaper',
 
   /* transport */
   play: 'play_arrow', pause: 'pause', skipBack: 'skip_previous', skipForward: 'skip_next',

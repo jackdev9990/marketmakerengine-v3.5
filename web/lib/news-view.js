@@ -1,0 +1,1012 @@
+/* NEWS: the wires, as a view that can BE a panel.
+ *
+ * A chart says what an instrument did. The liquidation feed says what got forced out. This answers
+ * the third question a desk keeps a screen for: what just happened in the world, and to what.
+ *
+ * WHY IT IS SHAPED LIKE THIS
+ *
+ * Newest at the TOP, unlike the liquidation feed one directory over, and the difference is not a
+ * whim. A liquidation feed is a tape: it is read as a running log, so it grows downward like a
+ * chat. Headlines are read as a page - you open it, you scan from the top, you stop when you reach
+ * something you have already seen. Every terminal that carries news does it this way and every
+ * reader already knows how to use it.
+ *
+ * ONE ROW IS A SENTENCE AND THREE FACTS: who said it, what happened, how long ago, and underneath,
+ * WHAT IT MOVES. The last of those is the whole product. A headline about Houthis in the Red Sea
+ * is a headline about crude, and a feed that cannot say so is a list of sentences. The pills carry
+ * the percentage AND the price, which is the owner's own call over the reference tool: a
+ * percentage answers "did this move", a price answers "from where", and a story about oil is
+ * unreadable without the second one.
+ *
+ * EVERY FILTER IS LOCAL AND INSTANT. The stream carries every source and the client decides what
+ * to show, so a category chip, a search, a muted source and a symbol filter all repaint from
+ * memory with no round trip. Only the scrollback goes back to the server, because that reads days
+ * off disk.
+ *
+ * PER MOUNT, NOT PER MODULE. The split grid can hold four of these at once - a crypto feed beside
+ * a macro one beside a chart - so every scrap of state lives in the closure. The module keeps only
+ * the set of live mounts, so a caller with no handle can still shut them all down.
+ */
+import { lucide } from './icons.js';
+import { showMenuAt } from './menu.js';
+import { ago, clock, exact, pillPrice, pct, tone, monogram, CATS, KIND_GROUP } from './news-format.js';
+
+const el = (tag, cls, text) => {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+};
+
+/* Deep enough that an afternoon of every wire fits without paging twice, bounded so a tab left
+   open over a weekend does not grow without limit. */
+const KEEP = 3000;
+const PAGE = 100;
+const SEED = 150;
+const QUOTE_MS = 60_000;
+
+const K = {
+  cats: 'orderflow.news.cats.v1',
+  muted: 'orderflow.news.muted.v1',
+  tradeable: 'orderflow.news.tradeable.v1',
+  pillMode: 'orderflow.news.pills.v1',
+  timeMode: 'orderflow.news.time.v1',
+  density: 'orderflow.news.density.v1',
+  triggers: 'orderflow.news.triggers.v1',
+  sound: 'orderflow.news.sound.v1',
+};
+
+const read = (key, fallback) => {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw == null ? fallback : JSON.parse(raw);
+  } catch { return fallback; }
+};
+const write = (key, value) => {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* session only */ }
+};
+
+/* ONE ALERT TONE, SYNTHESISED.
+ *
+ * The reference tool ships a sound per event and the owner has it switched off in his own
+ * screenshot, which is the right default and the reason this is one quiet tone rather than a
+ * library: a keyword you asked to be told about is worth a sound, and nothing else in a news feed
+ * is. Generated rather than a file so there is no asset to ship, no format to fall back from, and
+ * nothing that can play at the wrong volume because a device decoded it differently. */
+let audio = null;
+function blip() {
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state === 'suspended') void audio.resume();
+    const t = audio.currentTime;
+    const osc = audio.createOscillator();
+    const gain = audio.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(880, t);
+    osc.frequency.exponentialRampToValueAtTime(1320, t + 0.08);
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(0.06, t + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+    osc.connect(gain).connect(audio.destination);
+    osc.start(t);
+    osc.stop(t + 0.24);
+  } catch { /* a browser that will not make a sound is not an error */ }
+}
+
+/** A trigger's words, in the same grammar the search box uses: every word must appear, a leading
+ *  minus vetoes. "opec -opinion" fires on an OPEC headline that is not an opinion piece. */
+function matchWords(text, phrase) {
+  const hay = text.toLowerCase();
+  const words = String(phrase || '').toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return false;
+  let any = false;
+  for (const w of words) {
+    if (w.startsWith('-')) {
+      if (w.length > 1 && hay.includes(w.slice(1))) return false;
+      continue;
+    }
+    if (!hay.includes(w)) return false;
+    any = true;
+  }
+  return any;
+}
+
+const live = new Set();
+
+/** Close every mounted feed. The per-mount destroy() is the precise one; this is the sweep. */
+export function closeNews() {
+  for (const inst of [...live]) inst.destroy();
+}
+
+/**
+ * @param {HTMLElement} host the page this view owns
+ * @param {{ onBack?: fn, onSymbol?: (sym) => void, cat?: string }} handlers
+ *        onSymbol opens a chart on a crypto symbol; absent, the pill only filters.
+ */
+export function renderNews(host, handlers = {}) {
+  let inst = null;
+  const root = el('div', 'nw-root');
+
+  /* ------------------------------------------------------------------ state */
+  const state = {
+    rows: [],
+    seen: new Set(),
+    sources: new Map(),
+    health: new Map(),
+    quotes: new Map(),
+    /* The category filter can be handed in by the door that opened this view, which is how a
+       "Crypto News" widget differs from a "News" widget without being a second implementation. */
+    cats: new Set(handlers.cat ? [handlers.cat] : read(K.cats, [])),
+    muted: new Set(read(K.muted, [])),
+    tradeable: !!read(K.tradeable, false),
+    pillMode: read(K.pillMode, 'both'),
+    timeMode: read(K.timeMode, 'relative'),
+    density: read(K.density, 'comfortable'),
+    triggers: read(K.triggers, []),
+    sound: !!read(K.sound, false),
+    q: '',
+    sym: '',
+    src: null,
+    stuck: true,
+    unseen: 0,
+    loading: false,
+    exhausted: false,
+    oldest: null,
+    sel: -1,
+    onDoc: null,
+    onKey: null,
+    ticker: null,
+    quoteTimer: null,
+  };
+
+  /* -------------------------------------------------------------------- head */
+  const head = el('div', 'nw-head');
+  if (handlers.onBack) {
+    const back = el('button', 'newtab-back');
+    back.type = 'button';
+    back.appendChild(lucide('chevronLeft', 14));
+    back.appendChild(el('span', null, 'Back'));
+    back.addEventListener('click', () => { inst?.destroy(); handlers.onBack(); });
+    head.appendChild(back);
+  }
+  const title = el('div', 'nw-title');
+  const dot = el('span', 'nw-dot');
+  title.appendChild(dot);
+  title.appendChild(el('span', 'nw-name', 'News'));
+  const status = el('span', 'nw-status', 'connecting');
+  title.appendChild(status);
+  head.appendChild(title);
+
+  /* The category chips, which are the filter people actually use: "if you're a crypto trader,
+     only crypto news - and then overall, global geopolitics also". All is not a category, it is
+     the absence of one, so it clears rather than selecting everything. */
+  const chips = el('div', 'nw-cats');
+  const chipAll = el('button', 'nw-chip', 'All');
+  chipAll.type = 'button';
+  chipAll.addEventListener('click', () => {
+    state.cats.clear();
+    write(K.cats, []);
+    paintChips();
+    refilter();
+  });
+  chips.appendChild(chipAll);
+  const catBtns = new Map();
+  for (const c of CATS) {
+    const b = el('button', 'nw-chip', c.label);
+    b.type = 'button';
+    b.addEventListener('click', () => {
+      if (state.cats.has(c.id)) state.cats.delete(c.id);
+      else state.cats.add(c.id);
+      write(K.cats, [...state.cats]);
+      paintChips();
+      refilter();
+    });
+    catBtns.set(c.id, b);
+    chips.appendChild(b);
+  }
+  head.appendChild(chips);
+
+  const tools = el('div', 'nw-tools');
+  const searchWrap = el('div', 'nw-searchwrap');
+  searchWrap.appendChild(lucide('search', 12));
+  const search = el('input', 'nw-search');
+  search.type = 'text';
+  search.placeholder = 'Search headlines';
+  search.setAttribute('aria-label', 'Search headlines');
+  searchWrap.appendChild(search);
+  tools.appendChild(searchWrap);
+
+  const filterBtn = el('button', 'ctl nw-tool');
+  filterBtn.type = 'button';
+  filterBtn.title = 'Sources and filters';
+  filterBtn.setAttribute('aria-label', 'Sources and filters');
+  filterBtn.appendChild(lucide('sliders', 13));
+  const filterCount = el('span', 'nw-toolcount');
+  filterBtn.appendChild(filterCount);
+  tools.appendChild(filterBtn);
+
+  const gearBtn = el('button', 'ctl nw-tool');
+  gearBtn.type = 'button';
+  gearBtn.title = 'News settings';
+  gearBtn.setAttribute('aria-label', 'News settings');
+  gearBtn.appendChild(lucide('settings', 13));
+  tools.appendChild(gearBtn);
+  head.appendChild(tools);
+  root.appendChild(head);
+
+  /* A symbol filter is a state the header has to SAY, or a reader who clicked a pill and walked
+     away comes back to a feed that looks broken. It is its own bar rather than a chip in the row
+     of categories, because it is the one filter that came from a click on the content. */
+  const symBar = el('div', 'nw-symbar');
+  symBar.hidden = true;
+  root.appendChild(symBar);
+
+  /* ------------------------------------------------------------- the panels */
+  const filterPanel = el('div', 'nw-panel');
+  filterPanel.hidden = true;
+  root.appendChild(filterPanel);
+  const setPanel = el('div', 'nw-panel');
+  setPanel.hidden = true;
+  root.appendChild(setPanel);
+
+  /* -------------------------------------------------------------- the list */
+  const scroller = el('div', 'nw-list');
+  const stack = el('div', 'nw-stack');
+  scroller.appendChild(stack);
+  const older = el('div', 'nw-older');
+  stack.appendChild(older);
+  root.appendChild(scroller);
+
+  const empty = el('div', 'nw-empty', 'Waiting for the first headline.');
+
+  const jump = el('button', 'nw-jump');
+  jump.type = 'button';
+  jump.hidden = true;
+  jump.appendChild(lucide('chevronUp', 13));
+  const jumpLabel = el('span', null, 'New');
+  jump.appendChild(jumpLabel);
+  root.appendChild(jump);
+
+  host.appendChild(root);
+  root.dataset.density = state.density;
+
+  /* ------------------------------------------------------------- filtering */
+  const passes = (n) => {
+    if (state.muted.has(n.src)) return false;
+    if (state.cats.size && !n.cats.some((c) => state.cats.has(c))) return false;
+    if (state.tradeable && !n.assets.length) return false;
+    if (state.sym && !n.assets.some((a) => a.sym === state.sym)) return false;
+    if (state.q) {
+      const hay = `${n.title} ${n.body ?? ''} ${(state.sources.get(n.src)?.name) ?? ''}`.toLowerCase();
+      for (const raw of state.q.toLowerCase().split(/\s+/).filter(Boolean)) {
+        const veto = raw.startsWith('-');
+        const w = veto ? raw.slice(1) : raw;
+        if (!w) continue;
+        if (hay.includes(w) === veto) return false;
+      }
+    }
+    return true;
+  };
+
+  const triggerFor = (n) => state.triggers.find((t) => t.words && matchWords(`${n.title} ${n.body ?? ''}`, t.words));
+
+  /* ------------------------------------------------------------------ a row */
+
+  /* The search terms are marked in the headline, because a reader who typed "opec" is scanning for
+     it and a feed that filtered without showing where the match is makes them read every row
+     twice. Built out of text nodes rather than innerHTML: these strings come off the public
+     internet and one of them will eventually contain a tag. */
+  function titleNode(text) {
+    const wrap = el('span', 'nw-title-text');
+    const terms = state.q.toLowerCase().split(/\s+/).filter((w) => w && !w.startsWith('-'));
+    if (!terms.length) { wrap.textContent = text; return wrap; }
+    const lower = text.toLowerCase();
+    let i = 0;
+    while (i < text.length) {
+      let at = -1;
+      let len = 0;
+      for (const t of terms) {
+        const p = lower.indexOf(t, i);
+        if (p >= 0 && (at < 0 || p < at)) { at = p; len = t.length; }
+      }
+      if (at < 0) { wrap.appendChild(document.createTextNode(text.slice(i))); break; }
+      if (at > i) wrap.appendChild(document.createTextNode(text.slice(i, at)));
+      wrap.appendChild(el('mark', 'nw-hit', text.slice(at, at + len)));
+      i = at + len;
+    }
+    return wrap;
+  }
+
+  function pillNode(a) {
+    const q = state.quotes.get(a.sym);
+    const b = el('button', `nw-pill${a.score < 1 ? ' soft' : ''}`);
+    b.type = 'button';
+    b.title = a.score < 1
+      ? `${a.sym} - implied by the subject of this story. Click to see every story tagged ${a.sym}.`
+      : `${a.sym} - named in this story. Click to see every story tagged ${a.sym}.`;
+    b.appendChild(el('span', 'nw-pill-sym', a.sym));
+    if (q) {
+      const t = tone(q.changePct);
+      if (state.pillMode !== 'price' && q.changePct != null) {
+        b.appendChild(el('span', `nw-pill-pct ${t}`, pct(q.changePct)));
+      }
+      if (state.pillMode !== 'pct') {
+        /* The unit is the instrument's own. A yen pill saying $158.94 would be wrong by a factor
+           of a hundred and fifty, and a reader would believe it. */
+        const unit = q.ccy && q.ccy !== 'USD' ? '' : '$';
+        b.appendChild(el('span', 'nw-pill-px', `${unit}${pillPrice(q.last)}`));
+      }
+    } else {
+      b.appendChild(el('span', 'nw-pill-px dim', '·'));
+    }
+    b.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      setSymbol(state.sym === a.sym ? '' : a.sym);
+    });
+    return b;
+  }
+
+  function rowEl(n) {
+    const src = state.sources.get(n.src);
+    const trig = triggerFor(n);
+    const row = el('article', `nw-row${trig ? ' hit' : ''}`);
+    row.dataset.id = n.id;
+    row.tabIndex = -1;
+
+    /* A source whose mark this install has downloaded shows it; one whose mark does not exist
+       shows its initials. Which it is comes down the wire with the source list, so nothing here
+       asks for an image that is known not to be there - a column of 404s in the console is noise
+       that reads as a fault, and the fallback still fires if a mark is deleted under us. */
+    const mark = el('span', 'nw-mark');
+    if (src && src.mark) {
+      const img = el('img');
+      img.src = `/api/news/mark/${n.src}`;
+      img.alt = '';
+      img.width = 16;
+      img.height = 16;
+      img.loading = 'lazy';
+      img.addEventListener('error', () => {
+        img.remove();
+        mark.appendChild(el('span', 'nw-mono', monogram(src?.name || n.src)));
+      }, { once: true });
+      mark.appendChild(img);
+    } else {
+      mark.appendChild(el('span', 'nw-mono', monogram(src?.name || n.src)));
+    }
+    row.appendChild(mark);
+
+    const body = el('div', 'nw-body');
+    const meta = el('div', 'nw-meta');
+    meta.appendChild(el('span', 'nw-src', src?.name || n.src));
+    const age = el('time', 'nw-age', state.timeMode === 'absolute' ? clock(n.ts) : ago(n.ts));
+    age.dateTime = new Date(n.ts).toISOString();
+    age.title = exact(n.ts);
+    meta.appendChild(age);
+    body.appendChild(meta);
+
+    const h = el('h3', 'nw-title-line');
+    h.appendChild(titleNode(n.title));
+    body.appendChild(h);
+
+    if (n.assets.length) {
+      const pills = el('div', 'nw-pills');
+      for (const a of n.assets) pills.appendChild(pillNode(a));
+      body.appendChild(pills);
+    }
+    row.appendChild(body);
+
+    if (n.url) {
+      row.classList.add('opens');
+      row.addEventListener('click', () => openStory(n));
+    }
+    row.addEventListener('contextmenu', (ev) => {
+      ev.preventDefault();
+      rowMenu(ev, n);
+    });
+    return row;
+  }
+
+  const openStory = (n) => {
+    if (!n.url) return;
+    /* noopener because these are other people's pages, and this one holds a live session. */
+    window.open(n.url, '_blank', 'noopener,noreferrer');
+  };
+
+  function rowMenu(ev, n) {
+    const src = state.sources.get(n.src);
+    const entries = [
+      { label: 'Open story', action: 'open', disabled: n.url ? false : 'this source publishes text with no article behind it' },
+      { label: 'Copy link', action: 'copy', disabled: n.url ? false : 'nothing to copy' },
+      { sep: true },
+      { label: `Only ${src?.name || n.src}`, action: 'only' },
+      { label: `Mute ${src?.name || n.src}`, action: 'mute' },
+    ];
+    if (n.assets.length) {
+      entries.push({ sep: true }, { head: 'Markets' });
+      for (const a of n.assets) entries.push({ label: `Filter by ${a.sym}`, action: `sym:${a.sym}` });
+      if (handlers.onSymbol) {
+        const crypto = n.assets.filter((a) => a.kind === 'crypto');
+        for (const a of crypto) entries.push({ label: `Open ${a.sym} chart`, action: `chart:${a.sym}` });
+      }
+    }
+    showMenuAt({ x: ev.clientX, y: ev.clientY }, entries, (action) => {
+      if (action === 'open') openStory(n);
+      else if (action === 'copy') { try { void navigator.clipboard.writeText(n.url); } catch { /* denied */ } }
+      else if (action === 'only') {
+        for (const id of state.sources.keys()) if (id !== n.src) state.muted.add(id);
+        state.muted.delete(n.src);
+        write(K.muted, [...state.muted]);
+        paintFilterPanel();
+        refilter();
+      } else if (action === 'mute') {
+        state.muted.add(n.src);
+        write(K.muted, [...state.muted]);
+        paintFilterPanel();
+        refilter();
+      } else if (action.startsWith('sym:')) setSymbol(action.slice(4));
+      else if (action.startsWith('chart:') && handlers.onSymbol) handlers.onSymbol(action.slice(6));
+    });
+  }
+
+  /* ------------------------------------------------------------- painting */
+
+  function paintChips() {
+    chipAll.classList.toggle('on', state.cats.size === 0);
+    for (const [id, b] of catBtns) b.classList.toggle('on', state.cats.has(id));
+  }
+
+  function paintSymBar() {
+    symBar.textContent = '';
+    symBar.hidden = !state.sym;
+    if (!state.sym) return;
+    symBar.appendChild(el('span', 'nw-symlabel', 'Showing stories tagged'));
+    const chip = el('span', 'nw-symchip', state.sym);
+    symBar.appendChild(chip);
+    const q = state.quotes.get(state.sym);
+    if (q) {
+      const t = tone(q.changePct);
+      symBar.appendChild(el('span', `nw-sympx ${t}`, `${q.ccy && q.ccy !== 'USD' ? '' : '$'}${pillPrice(q.last)} ${pct(q.changePct)}`));
+    }
+    if (handlers.onSymbol && state.rows.some((r) => r.assets.some((a) => a.sym === state.sym && a.kind === 'crypto'))) {
+      const open = el('button', 'nw-symopen', 'Open chart');
+      open.type = 'button';
+      open.addEventListener('click', () => handlers.onSymbol(state.sym));
+      symBar.appendChild(open);
+    }
+    const x = el('button', 'nw-symx');
+    x.type = 'button';
+    x.title = 'Clear this filter';
+    x.setAttribute('aria-label', 'Clear the market filter');
+    x.appendChild(lucide('x', 12));
+    x.addEventListener('click', () => setSymbol(''));
+    symBar.appendChild(x);
+  }
+
+  /* EVERY FILTER CHANGE REOPENS THE ARCHIVE.
+   *
+   * `exhausted` is a claim about the current query, not about the recording: a narrow filter runs
+   * out of matches in two pages, and without resetting it here the flag stayed true after the
+   * filter was widened again - so a feed that had once been filtered to nothing would never page
+   * back again, on any filter, for the life of the tab. It looked exactly like an archive that
+   * ends an hour ago. */
+  function refilter() {
+    state.exhausted = false;
+    state.oldest = null;
+    repaint();
+    void fill();
+  }
+
+  const setSymbol = (sym) => {
+    state.sym = sym;
+    paintSymBar();
+    refilter();
+  };
+
+  function paintTools() {
+    const n = state.muted.size;
+    filterCount.textContent = n ? String(n) : '';
+    filterBtn.classList.toggle('on', n > 0 || state.tradeable);
+  }
+
+  function paintOlder() {
+    older.textContent = state.exhausted
+      ? (state.rows.length ? 'Beginning of the archive' : '')
+      : (state.loading ? 'Loading earlier headlines' : '');
+    older.classList.toggle('on', !!older.textContent);
+  }
+
+  function repaint() {
+    const shown = state.rows.filter(passes);
+    stack.textContent = '';
+    if (!shown.length) {
+      empty.textContent = state.rows.length
+        ? 'No headline matches these filters.'
+        : 'Waiting for the first headline.';
+      stack.appendChild(empty);
+    } else {
+      for (const n of shown) stack.appendChild(rowEl(n));
+    }
+    stack.appendChild(older);
+    paintOlder();
+    paintTools();
+    void wantQuotes();
+  }
+
+  /* A repaint costs a full rebuild, which is right for a filter change and wrong for a clock: the
+     ages tick every fifteen seconds and rebuilding the list that often would fight scrolling and
+     drop the reader's selection. So the clock repaints only the time cells. */
+  function tickAges() {
+    const now = Date.now();
+    for (const node of stack.querySelectorAll('.nw-age')) {
+      const ts = Date.parse(node.dateTime);
+      if (!Number.isFinite(ts)) continue;
+      node.textContent = state.timeMode === 'absolute' ? clock(ts) : ago(ts, now);
+    }
+  }
+
+  /* ------------------------------------------------------------- the quotes */
+
+  let quoteBusy = false;
+  async function wantQuotes() {
+    if (quoteBusy) return;
+    const need = new Set();
+    for (const n of state.rows) {
+      for (const a of n.assets) if (!state.quotes.has(a.sym)) need.add(a.sym);
+      if (need.size >= 40) break;
+    }
+    if (state.sym) need.add(state.sym);
+    if (!need.size) return;
+    quoteBusy = true;
+    try {
+      const res = await fetch(`/api/news/quotes?syms=${[...need].join(',')}`);
+      const j = await res.json();
+      for (const [sym, q] of Object.entries(j.quotes || {})) state.quotes.set(sym, q);
+      paintPills();
+      paintSymBar();
+    } catch { /* the pills stay bare, which is what they look like before the first answer */ }
+    finally { quoteBusy = false; }
+  }
+
+  /** Refresh what is already known without rebuilding rows. */
+  async function refreshQuotes() {
+    const syms = [...new Set(state.rows.filter(passes).slice(0, 60).flatMap((n) => n.assets.map((a) => a.sym)))];
+    if (!syms.length) return;
+    try {
+      const res = await fetch(`/api/news/quotes?syms=${syms.join(',')}`);
+      const j = await res.json();
+      for (const [sym, q] of Object.entries(j.quotes || {})) state.quotes.set(sym, q);
+      paintPills();
+      paintSymBar();
+    } catch { /* keep the last good numbers */ }
+  }
+
+  /* The pills are repainted in place rather than through repaint(), so a price arriving does not
+     rebuild the list under a reader's cursor. */
+  function paintPills() {
+    const byId = new Map(state.rows.map((n) => [n.id, n]));
+    for (const row of stack.querySelectorAll('.nw-row')) {
+      const n = byId.get(row.dataset.id);
+      const holder = row.querySelector('.nw-pills');
+      if (!n || !holder) continue;
+      holder.textContent = '';
+      for (const a of n.assets) holder.appendChild(pillNode(a));
+    }
+  }
+
+  /* --------------------------------------------------------------- arrivals */
+
+  const nearTop = () => scroller.scrollTop < 24;
+
+  function add(batch, { live: isLive = true } = {}) {
+    if (!Array.isArray(batch) || !batch.length) return;
+    const fresh = [];
+    for (const n of batch) {
+      if (!n || !n.id || state.seen.has(n.id)) continue;
+      state.seen.add(n.id);
+      state.rows.push(n);
+      fresh.push(n);
+    }
+    if (!fresh.length) return;
+    state.rows.sort((a, b) => b.ts - a.ts);
+    if (state.rows.length > KEEP) {
+      for (const gone of state.rows.splice(KEEP)) state.seen.delete(gone.id);
+    }
+
+    const shown = fresh.filter(passes);
+    if (isLive && shown.length) {
+      /* A trigger is the one thing in this view that is allowed to make a noise, and only when it
+         was asked for by name. */
+      if (state.sound && shown.some((n) => triggerFor(n))) blip();
+    }
+    /* Inserting at the top while the reader is at the top is invisible and correct. Anywhere else
+       it would push the page under their eyes, so the arrivals are counted and announced instead
+       and the list is rebuilt only when they ask for it. */
+    if (!isLive || nearTop()) {
+      repaint();
+      if (isLive && shown.length) {
+        for (const n of shown) {
+          const node = stack.querySelector(`.nw-row[data-id="${CSS.escape(n.id)}"]`);
+          if (node) {
+            node.classList.add('fresh');
+            setTimeout(() => node.classList.remove('fresh'), 4000);
+          }
+        }
+      }
+    } else if (shown.length) {
+      state.unseen += shown.length;
+      jumpLabel.textContent = state.unseen === 1 ? '1 new story' : `${state.unseen} new stories`;
+      jump.hidden = false;
+    }
+    void wantQuotes();
+  }
+
+  jump.addEventListener('click', () => {
+    state.unseen = 0;
+    jump.hidden = true;
+    repaint();
+    scroller.scrollTop = 0;
+  });
+
+  /* ------------------------------------------------------------ scrollback */
+
+  async function loadOlder() {
+    if (state.loading || state.exhausted) return;
+    state.loading = true;
+    paintOlder();
+    const before = state.oldest ?? state.rows[state.rows.length - 1]?.ts;
+    try {
+      const q = new URLSearchParams({ limit: String(PAGE) });
+      if (before) q.set('before', String(before));
+      /* The filters go WITH the request. The live stream is unfiltered because a reader changes
+         chips constantly; the archive is filtered because it reads day files, and paging an
+         unfiltered archive to fill one screen of "crypto only" would read a week. */
+      if (state.cats.size) q.set('cats', [...state.cats].join(','));
+      if (state.sym) q.set('syms', state.sym);
+      if (state.tradeable) q.set('tradeable', '1');
+      if (state.q) q.set('q', state.q);
+      const res = await fetch(`/api/news/history?${q}`);
+      const j = await res.json();
+      const got = Array.isArray(j.news) ? j.news : [];
+      state.oldest = Number.isFinite(j.oldest) ? j.oldest : before ?? null;
+      if (j.exhausted || !got.length) state.exhausted = true;
+      if (got.length) add(got, { live: false });
+    } catch {
+      state.exhausted = true;   // no archive reachable; the stream still runs
+    } finally {
+      state.loading = false;
+      paintOlder();
+      /* A PAGE THAT LANDS UNDER A READER WHO IS ALREADY AT THE BOTTOM MUST PULL THE NEXT ONE.
+         Paging is driven by the scroll event, and a reader who reached the end and stayed there
+         generates no further scrolls - so the feed loaded one page and stopped, which reads as an
+         archive that ends an hour ago. Bounded by the same guards as any other load: one page in
+         flight, and nothing at all once the archive is exhausted. */
+      if (!state.exhausted && scroller.scrollTop + scroller.clientHeight > scroller.scrollHeight - 400) {
+        setTimeout(() => { void loadOlder(); }, 60);
+      }
+    }
+  }
+
+  /* KEEP PULLING UNTIL THE SCREEN IS FULL. A page is a hundred stories but a filter of "crypto,
+     tradeable only" can leave four of them, and four rows never overflow, so the scroll event that
+     would fetch the next page can never fire. Bounded, because a narrow filter over a quiet week
+     would otherwise walk the whole archive in one go. */
+  async function fill(maxPages = 8) {
+    for (let i = 0; i < maxPages; i++) {
+      if (state.exhausted) break;
+      if (scroller.scrollHeight > scroller.clientHeight + 40) break;
+      const before = state.rows.length;
+      await loadOlder();
+      if (state.rows.length === before) break;
+    }
+  }
+
+  scroller.addEventListener('scroll', () => {
+    const wasTop = state.stuck;
+    state.stuck = nearTop();
+    if (state.stuck && !wasTop && state.unseen) { state.unseen = 0; jump.hidden = true; repaint(); }
+    if (scroller.scrollTop + scroller.clientHeight > scroller.scrollHeight - 400) void loadOlder();
+  }, { passive: true });
+
+  /* ------------------------------------------------------------ the panels */
+
+  const panelRow = (label, node) => {
+    const r = el('div', 'nw-prow');
+    r.appendChild(el('div', 'nw-plabel', label));
+    r.appendChild(node);
+    return r;
+  };
+
+  const segmented = (options, value, onPick) => {
+    const wrap = el('div', 'nw-seg');
+    for (const [id, label] of options) {
+      const b = el('button', `nw-segbtn${id === value ? ' on' : ''}`, label);
+      b.type = 'button';
+      b.addEventListener('click', () => onPick(id));
+      wrap.appendChild(b);
+    }
+    return wrap;
+  };
+
+  const toggle = (on, onPick, label) => {
+    const b = el('button', `nw-switch${on ? ' on' : ''}`);
+    b.type = 'button';
+    b.setAttribute('role', 'switch');
+    b.setAttribute('aria-checked', on ? 'true' : 'false');
+    b.setAttribute('aria-label', label);
+    b.appendChild(el('span', 'nw-knob'));
+    b.addEventListener('click', () => onPick(!on));
+    return b;
+  };
+
+  function paintFilterPanel() {
+    filterPanel.textContent = '';
+    filterPanel.appendChild(panelRow('Only stories with a market', toggle(state.tradeable, (v) => {
+      state.tradeable = v;
+      write(K.tradeable, v);
+      paintFilterPanel();
+      refilter();
+    }, 'Only stories with a market')));
+
+    const head2 = el('div', 'nw-phead');
+    head2.appendChild(el('div', 'nw-plabel', 'Sources'));
+    const all = el('button', 'nw-plink', state.muted.size ? 'Turn all on' : 'All on');
+    all.type = 'button';
+    all.disabled = !state.muted.size;
+    all.addEventListener('click', () => {
+      state.muted.clear();
+      write(K.muted, []);
+      paintFilterPanel();
+      refilter();
+    });
+    head2.appendChild(all);
+    filterPanel.appendChild(head2);
+
+    const groups = new Map();
+    for (const s of state.sources.values()) {
+      const g = KIND_GROUP[s.kind] || 'Other';
+      if (!groups.has(g)) groups.set(g, []);
+      groups.get(g).push(s);
+    }
+    for (const [g, list] of groups) {
+      filterPanel.appendChild(el('div', 'nw-pgroup', g));
+      const grid = el('div', 'nw-srcs');
+      for (const s of list.sort((a, b) => a.name.localeCompare(b.name))) {
+        const on = !state.muted.has(s.id);
+        const b = el('button', `nw-srcbtn${on ? ' on' : ''}`);
+        b.type = 'button';
+        if (s.mark) {
+          const img = el('img', 'nw-srcmark');
+          img.src = `/api/news/mark/${s.id}`;
+          img.alt = '';
+          img.width = 14;
+          img.height = 14;
+          img.addEventListener('error', () => img.replaceWith(el('span', 'nw-mono sm', monogram(s.name))), { once: true });
+          b.appendChild(img);
+        } else {
+          b.appendChild(el('span', 'nw-mono sm', monogram(s.name)));
+        }
+        b.appendChild(el('span', 'nw-srcname', s.name));
+        const h = state.health.get(s.id);
+        /* THE HEALTH IS PRINTED, not implied. A source that is failing, or one that answers with a
+           frozen timeline, looks exactly like a quiet news day from the outside - and a reader who
+           cannot tell those apart stops trusting the whole feed. */
+        if (!s.polled) b.appendChild(el('span', 'nw-srcnote', 'off'));
+        else if (h?.err) {
+          const note = el('span', 'nw-srcnote bad', h.err);
+          note.title = h.err;
+          b.appendChild(note);
+        }
+        else if (h?.newest && Date.now() - h.newest > 36 * 3600_000) {
+          b.appendChild(el('span', 'nw-srcnote warn', `quiet ${Math.round((Date.now() - h.newest) / 3600_000)}h`));
+        }
+        b.addEventListener('click', () => {
+          if (on) state.muted.add(s.id); else state.muted.delete(s.id);
+          write(K.muted, [...state.muted]);
+          paintFilterPanel();
+          refilter();
+        });
+        if (s.note) b.title = s.note;
+        grid.appendChild(b);
+      }
+      filterPanel.appendChild(grid);
+    }
+  }
+
+  function paintSettings() {
+    setPanel.textContent = '';
+    setPanel.appendChild(el('div', 'nw-pgroup', 'Display'));
+    setPanel.appendChild(panelRow('Market pills', segmented(
+      [['both', 'Price and %'], ['pct', '% only'], ['price', 'Price only']],
+      state.pillMode,
+      (v) => { state.pillMode = v; write(K.pillMode, v); paintSettings(); paintPills(); },
+    )));
+    setPanel.appendChild(panelRow('Time', segmented(
+      [['relative', 'Age'], ['absolute', 'Clock']],
+      state.timeMode,
+      (v) => { state.timeMode = v; write(K.timeMode, v); paintSettings(); tickAges(); },
+    )));
+    setPanel.appendChild(panelRow('Rows', segmented(
+      [['comfortable', 'Comfortable'], ['compact', 'Compact']],
+      state.density,
+      (v) => { state.density = v; write(K.density, v); root.dataset.density = v; paintSettings(); },
+    )));
+
+    setPanel.appendChild(el('div', 'nw-pgroup', 'Keyword alerts'));
+    setPanel.appendChild(el('div', 'nw-pnote',
+      'A headline matching one of these is marked in the feed. Every word must appear; start a word '
+      + 'with a minus to veto it, the same as the search box.'));
+    const list = el('div', 'nw-trigs');
+    state.triggers.forEach((t, i) => {
+      const row = el('div', 'nw-trig');
+      const input = el('input', 'nw-triginput');
+      input.type = 'text';
+      input.value = t.words || '';
+      input.placeholder = 'opec -opinion';
+      input.setAttribute('aria-label', 'Keyword trigger');
+      input.addEventListener('change', () => {
+        state.triggers[i].words = input.value.trim();
+        write(K.triggers, state.triggers);
+        repaint();
+      });
+      row.appendChild(input);
+      const del = el('button', 'nw-trigx');
+      del.type = 'button';
+      del.title = 'Remove this alert';
+      del.setAttribute('aria-label', 'Remove this alert');
+      del.appendChild(lucide('trash', 12));
+      del.addEventListener('click', () => {
+        state.triggers.splice(i, 1);
+        write(K.triggers, state.triggers);
+        paintSettings();
+        repaint();
+      });
+      row.appendChild(del);
+      list.appendChild(row);
+    });
+    setPanel.appendChild(list);
+    const addBtn = el('button', 'nw-plink', 'Add an alert');
+    addBtn.type = 'button';
+    addBtn.addEventListener('click', () => {
+      state.triggers.push({ words: '' });
+      write(K.triggers, state.triggers);
+      paintSettings();
+      const inputs = setPanel.querySelectorAll('.nw-triginput');
+      inputs[inputs.length - 1]?.focus();
+    });
+    setPanel.appendChild(addBtn);
+    setPanel.appendChild(panelRow('Sound on an alert', toggle(state.sound, (v) => {
+      state.sound = v;
+      write(K.sound, v);
+      paintSettings();
+      if (v) blip();
+    }, 'Sound on an alert')));
+  }
+
+  const openPanel = (panel, btn) => {
+    const other = panel === filterPanel ? setPanel : filterPanel;
+    const otherBtn = panel === filterPanel ? gearBtn : filterBtn;
+    other.hidden = true;
+    otherBtn.classList.remove('open');
+    panel.hidden = !panel.hidden;
+    btn.classList.toggle('open', !panel.hidden);
+  };
+  filterBtn.addEventListener('click', () => { paintFilterPanel(); openPanel(filterPanel, filterBtn); });
+  gearBtn.addEventListener('click', () => { paintSettings(); openPanel(setPanel, gearBtn); });
+
+  state.onDoc = (ev) => {
+    if (head.contains(ev.target) || filterPanel.contains(ev.target) || setPanel.contains(ev.target)) return;
+    filterPanel.hidden = true;
+    setPanel.hidden = true;
+    filterBtn.classList.remove('open');
+    gearBtn.classList.remove('open');
+  };
+  document.addEventListener('pointerdown', state.onDoc, true);
+
+  /* ------------------------------------------------------------- searching */
+  let searchTimer = null;
+  search.addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      state.q = search.value.trim();
+      refilter();
+    }, 160);
+  });
+  search.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape') {
+      search.value = '';
+      state.q = '';
+      repaint();
+      search.blur();
+    }
+  });
+
+  /* ------------------------------------------------------------- keyboard
+   *
+   * j and k rather than the arrows, because the arrows belong to the chart in every other panel
+   * of this application and a reader with a feed open beside one should not have to think about
+   * which surface has focus. Enter opens, slash searches, Escape leaves. */
+  state.onKey = (ev) => {
+    if (!root.isConnected) return;
+    const t = ev.target;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+    const rows = [...stack.querySelectorAll('.nw-row')];
+    if (ev.key === '/') { ev.preventDefault(); search.focus(); return; }
+    if (ev.key === 'j' || ev.key === 'k') {
+      if (!rows.length) return;
+      ev.preventDefault();
+      state.sel = Math.max(0, Math.min(rows.length - 1, state.sel + (ev.key === 'j' ? 1 : -1)));
+      for (const r of rows) r.classList.remove('sel');
+      const node = rows[state.sel];
+      node.classList.add('sel');
+      node.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    if (ev.key === 'Enter' && state.sel >= 0 && rows[state.sel]) {
+      const n = state.rows.find((x) => x.id === rows[state.sel].dataset.id);
+      if (n) openStory(n);
+    }
+  };
+  document.addEventListener('keydown', state.onKey);
+
+  /* ---------------------------------------------------------------- the wire */
+  const src = new EventSource(`/api/news?limit=${SEED}`);
+  state.src = src;
+  src.addEventListener('sources', (ev) => {
+    let list = [];
+    try { list = JSON.parse(ev.data); } catch { return; }
+    for (const s of list) state.sources.set(s.id, s);
+    const on = list.filter((s) => s.polled).length;
+    status.textContent = `${on} sources`;
+    dot.classList.add('on');
+    paintFilterPanel();
+    repaint();
+  });
+  src.onmessage = (ev) => {
+    let batch;
+    try { batch = JSON.parse(ev.data); } catch { return; }
+    add(batch);
+  };
+  src.onerror = () => {
+    status.textContent = 'reconnecting';
+    dot.classList.remove('on');
+  };
+
+  /* The health line behind the source list. Read once on open and then only while the panel is
+     visible, because it is the answer to "is this source dead" and nobody asks that continuously. */
+  const loadHealth = async () => {
+    try {
+      const res = await fetch('/api/news/sources');
+      const j = await res.json();
+      for (const s of j.sources || []) state.sources.set(s.id, s);
+      for (const h of j.health || []) state.health.set(h.id, h);
+      if (!filterPanel.hidden) paintFilterPanel();
+    } catch { /* the names still come down the stream */ }
+  };
+  void loadHealth();
+
+  paintChips();
+  paintTools();
+  paintSymBar();
+  repaint();
+  void fill();
+
+  state.ticker = setInterval(tickAges, 15_000);
+  state.quoteTimer = setInterval(() => { void refreshQuotes(); }, QUOTE_MS);
+  const healthTimer = setInterval(() => { if (!filterPanel.hidden) void loadHealth(); }, 30_000);
+
+  inst = {
+    destroy() {
+      live.delete(inst);
+      try { state.src?.close(); } catch { /* already gone */ }
+      clearInterval(state.ticker);
+      clearInterval(state.quoteTimer);
+      clearInterval(healthTimer);
+      clearTimeout(searchTimer);
+      document.removeEventListener('pointerdown', state.onDoc, true);
+      document.removeEventListener('keydown', state.onKey);
+      root.remove();
+    },
+  };
+  live.add(inst);
+  return inst;
+}
