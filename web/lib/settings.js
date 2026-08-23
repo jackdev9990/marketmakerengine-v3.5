@@ -299,7 +299,23 @@ export function defaults() {
           + 'tick multiplier makes rows shorter, so a high value here silently hides the clusters.'),
         showZeroClusters: bool('Show zero clusters', false),
         shortNumbers: bool('Short numbers', true, '1.2k instead of 1,234'),
-        scaleClusterByLowerBound: bool('Scale clusters by lower bound', false),
+        /* SHOWN AS IT ACTUALLY IS, and disabled, because it was a control that lied.
+         *
+         * The name is the reference's own - "scaled to the Lower bound of the chosen tick" - and
+         * it describes where a price row sits. It was wired to `deltaShadeByDelta`, which changes
+         * cluster SHADING, so ticking it changed something it does not name and changed nothing
+         * it does. Worse, shading already has its own honest control in Cluster > Calculation
+         * mode, so the wiring was redundant as well as wrong.
+         *
+         * Our grid is ALWAYS the lower bound: the accumulator buckets on
+         * Math.floor(price / tick) * tick, in the live path and in every backfilled day on disk.
+         * That is this setting ON, so ON is what it reads. A centred grid would be a different
+         * bucketing of the whole archive, not a display toggle, which is why it is not a switch
+         * anyone can flip by accident. */
+        scaleClusterByLowerBound: dis('Scale clusters by lower bound', true,
+          'Cluster rows are always scaled to the lower bound of the tick - the accumulator '
+          + 'buckets on floor(price / tick), live and in every stored day. A centred grid would '
+          + 're-bucket the whole archive rather than change the display, so it is not a toggle.'),
         directionCandleThick: bool('Direction candle thick', false),
         candleBorderWidth: num('Candle border width', 1, 1, 8, 1),
         /* Solid. A body at 75% over a dark ground is a washed candle, and it was the default: the
@@ -1075,6 +1091,29 @@ export function defaults() {
         rangePct: num('Range from mid (%)', 3, 0.5, 20, 0.5,
           'How far above and below the mid to keep bins'),
         opacity: num('Opacity', 60, 5, 100, 5),
+      },
+    },
+
+    liqlv: {
+      title: 'Liquidation levels (Hyperliquid)',
+      fields: {
+        show: bool('Show liquidation levels', false,
+          'Where Hyperliquid accounts get force-closed, drawn on THIS chart rather than on a chart '
+          + 'of its own: a bar at each price, growing left from the axis, as long as the notional '
+          + 'sitting there. Longs liquidate below price as forced selling, shorts above as forced '
+          + 'buying. Sourced from real positions, not modelled from volume.'),
+        maxLen: num('Longest bar (% of plot)', 55, 10, 100, 5,
+          'The biggest level on screen reaches this far. Everything else is drawn in proportion '
+          + 'to it, so the picture answers "where is the wall" rather than "how many dollars".'),
+        minPercent: num('Hide below (% of largest)', 0, 0, 90, 1,
+          'A busy coin carries hundreds of levels and most of them are one small account. Raise '
+          + 'this to leave only the walls.'),
+        opacity: num('Opacity', 70, 5, 100, 5),
+        showEdges: bool('Name what is off screen', true,
+          'The totals above and below the visible price range, so a zoomed-in chart does not look '
+          + 'like a market with no levels in it.'),
+        longColor: color('Long liquidations (below price)', '#ff7a8a'),
+        shortColor: color('Short liquidations (above price)', '#4ade80'),
       },
     },
 

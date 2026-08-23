@@ -62,6 +62,7 @@ import {
 import { markerPresetValues } from './lib/settings-exo.js';
 import * as FB from './lib/fallbacks.js';
 import * as Liq from './lib/heatmap.js';
+import * as LiqBars from './lib/liqbars.js';
 import * as LiqMap from './lib/liqmap.js';
 import { openLiqmapPanel, openLiqLevel } from './lib/liqmap-panel.js';
 /* Which market the map is currently showing, so a tab dragged into a split carries it. */
@@ -2728,6 +2729,33 @@ function draw() {
     });
   }
 
+  /* ---- liquidation levels, on the chart's own price axis ----
+   *
+   * His ask, in his words: "why can't we put that same chart on the liquidation heatmap instead of
+   * the current chart that's there, and then overlay the liquidation levels on top of that." The
+   * Liq Map view draws its own candles with its own renderer, so it could never behave like this
+   * chart however many of its behaviours were copied across one at a time. Drawn here, the candles
+   * ARE these candles, on this axis, moved by these gestures.
+   *
+   * Unlike the book heatmap next door this is NOT live-only: a liquidation level is an open
+   * position, not resting depth, and it is just as true on a chart wound back to yesterday. */
+  if (cfg('liqlv.show')) {
+    LiqBars.sync(S.symbol, true);
+    LiqBars.render(ctx, {
+      left: cplW, barsW, plotTop: 0, plotBottom: L.price.h,
+      yOf, priceLo: S.vp.priceLo, priceHi: S.vp.priceHi,
+    }, {
+      opacity: cfg('liqlv.opacity'),
+      maxLen: cfg('liqlv.maxLen'),
+      minPercent: cfg('liqlv.minPercent'),
+      showEdges: cfg('liqlv.showEdges'),
+      longColor: cfg('liqlv.longColor'),
+      shortColor: cfg('liqlv.shortColor'),
+    });
+  } else {
+    LiqBars.sync(S.symbol, false);
+  }
+
   /* ---- resting limit orders, on the chart's own price axis ----
    *
    * Under the clusters, like the heatmap: this is context for the candles, not a thing to read
@@ -2876,7 +2904,11 @@ function draw() {
      * its own call. */
     showZeroClusters: cfg('chart.showZeroClusters'),
     vaLines: cfg('va.vaLines'),
-    deltaShadeByDelta: cfg('chart.scaleClusterByLowerBound'),
+    /* Shading by delta has ONE control, and it is Cluster > Calculation mode. This used to also
+       read `chart.scaleClusterByLowerBound`, a setting about where a price ROW sits - so ticking
+       a bucketing option silently changed the shading basis, and the option it named did nothing.
+       cellGround() still honours cfg.deltaShadeByDelta for callers that set it deliberately. */
+    deltaShadeByDelta: false,
   };
   const imbOpts = {
     ratio: cfg('va.imbalancePerc') / 100,
@@ -3061,6 +3093,9 @@ function draw() {
   ctx.beginPath();
   ctx.rect(0, 0, plotW, L.price.h);
   ctx.clip();
+  /* The drawings that are CONTEXT rather than marks - the fixed-range profile - go down first, so
+     the candles read on top of them instead of through them. Inside the same clip as the bars. */
+  Tools.render(ctx, toolGeom, 'under');
   if (split) {
     bars.forEach((b, k) => drawBar(b, k, 'candles'));
     drawMarkersNow();
@@ -3504,7 +3539,13 @@ function draw() {
        it is, and the axis stays readable. */
     const BAND = 13;
     const placed = Number.isFinite(lastBandY) ? [lastBandY] : [];
-    const byNearest = markerTags
+    /* The drawing layer's own levels join the queue rather than getting a second, competing
+       placement pass: a profile's POC and a day's VAH are the same kind of fact about the same
+       axis, and two placers would happily print them on top of each other. */
+    const drawn = Tools.axisLevels()
+      .map((t) => ({ y: yOf(t.price), price: t.price, colour: t.color }))
+      .filter((t) => Number.isFinite(t.y));
+    const byNearest = [...markerTags, ...drawn]
       .filter((t) => t.y > 0 && t.y < L.price.h)
       .sort((a, b) => Math.abs(a.y - lastBandY) - Math.abs(b.y - lastBandY));
     for (const t of byNearest) {
@@ -4093,7 +4134,7 @@ function draw() {
     hoverId: S.alertHover,
     fmt: (pr) => full(pr, S.priceDp ?? 1), // the tag speaks the axis's own language, commas and all
   });
-  Tools.render(ctx, toolGeom);
+  Tools.render(ctx, toolGeom, 'over');
   DrawBar.sync(cv, toolGeom, () => { chrome(); schedule(); refreshObjectTree(() => schedule()); });
 
   if (cfg('chart.showTimer')) drawBarTimer(plotW, L, lastY);
@@ -6410,6 +6451,8 @@ let pendingNewTabView = null;
    to be inline ternaries at the boot site, which is why adding a view meant editing a chain. */
 const VIEW_NAMES = {
   liqmap: 'Liq Map', flows: 'Liquidations', book: 'Order book', watchlist: 'Watchlist',
+  news: 'News', 'news:crypto': 'Crypto News', 'news:stocks': 'Stocks News',
+  'news:macro': 'Macro News', 'news:world': 'World News',
 };
 /* A wallet room names itself after the table it is, not after the wallet: four cells all called
    "Wallet" is a tab strip that tells you nothing. */
@@ -6577,6 +6620,11 @@ function openNewTabPage() {
          writes it without clearing `fresh` - so a reload has everything it needs. */
       else if (name === 'Order book') t.view = 'book';
       else if (name === 'Watchlist') t.view = 'watchlist';
+      /* The wire, and the wire narrowed to one category. A tab that says Crypto News reopens on
+         crypto news rather than on the whole feed, the same way a Liq Map tab reopens on the map:
+         the category is part of what the tab IS, not a filter someone has to set again. */
+      else if (name === 'News') t.view = 'news';
+      else if (/^(Crypto|Stocks|Macro|World) News$/.test(name)) t.view = `news:${name.split(' ')[0].toLowerCase()}`;
       /* The tracker remembers WHICH wallet: a tab that says Wallet and reopens on a chooser is a
          tab that lost the thing it was for. */
       else if (name === 'Wallet' || name === 'Wallets') t.view = pendingWalletView || t.view;
