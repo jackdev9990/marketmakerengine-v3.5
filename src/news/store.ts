@@ -26,7 +26,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { tagFor, admits, titleKey } from './tag.js';
-import { stripLeadingFlags } from './parse.js';
+import { stripLeadingFlags, stripTrailingLink } from './parse.js';
 import { BY_ID, isJunk } from './sources.js';
 import type { NewsCategory, NewsItem } from './types.js';
 
@@ -262,7 +262,7 @@ function retag(it: NewsItem): NewsItem {
      rather than only on ingest: a rule added today because Windows draws no flag glyph should fix
      the rows already written, not only the ones still to come. The stored copy is left alone,
      because the archive is a record of what was published. */
-  const title = stripLeadingFlags(it.title);
+  const title = stripTrailingLink(stripLeadingFlags(it.title));
   const { assets, cats } = tagFor(src, title);
   return { ...it, title, assets, cats };
 }

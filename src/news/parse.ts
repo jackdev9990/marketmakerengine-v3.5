@@ -230,6 +230,35 @@ export function parseTelegram(html: string, channel: string): { posts: TgPost[];
   return { posts, avatar };
 }
 
+/* THE LINK AT THE END OF THE HEADLINE, which is the publisher pointing at its own article.
+ *
+ * Measured on production: fifteen of four hundred and fifty rows ended this way. The Information
+ * closes with "Read more: https://thein.fo/...", Unusual Whales with "See more:" and a link to
+ * their own tool. THE ROW ALREADY LINKS TO THE POST, so that URL is a second link to the same place
+ * taking up the end of every sentence.
+ *
+ * Anchored at the END and nowhere else. A URL in the middle of a sentence is usually the subject of
+ * it, and a rule that ate those would quietly rewrite what a publisher said.
+ *
+ * NOT a full stop in the separator class: "quality. Read more: <url>" ends a sentence, and taking
+ * the period with the sign-off would leave every headline it touched unpunctuated. A dash or a pipe
+ * IS part of the sign-off and goes with it.
+ */
+const TRAILING_CTA = new RegExp(
+  '\\s*(?:[,;:\\-|]\\s*)?(?:read (?:more|the full story|it here)|full story|more details|'
+  + 'read more details|see more|learn more|more here|details here|story here|link in bio)'
+  + '\\s*[:\\-]?\\s*(?:https?://\\S+)?\\s*$',
+  'i',
+);
+
+export function stripTrailingLink(text: string): string {
+  let out = text.replace(TRAILING_CTA, '');
+  /* And a bare link on the end with no lead-in at all. It has to be preceded by whitespace, so a
+     post that IS a link - a row with no headline, dropped elsewhere - is not emptied here. */
+  out = out.replace(/\s+https?:\/\/\S+\s*$/, '');
+  return out.trim() || text;
+}
+
 /* THE FLAGS AT THE FRONT OF A SQUAWK LINE, which are not a flag on half the machines reading this.
  *
  * Watcher Guru opens with country flags - "JUST IN: [US][IR] Treasury Secretary Bessent says...".
