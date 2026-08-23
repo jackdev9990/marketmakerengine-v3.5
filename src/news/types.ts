@@ -53,8 +53,13 @@ export type SourceKind = 'rss' | 'x' | 'gnews' | 'tg' | 'odds' | 'exchange';
 
 export interface Source {
   id: string;
-  /** What the row says. The owner's words where he named one: "First Squawk", "Watcher Guru". */
+  /** What the SETTINGS list calls it - one line per feed, so three Bloomberg desks are three
+   *  rows a reader can switch on and off separately. */
   name: string;
+  /** What a ROW says, where that differs. Bloomberg files markets, economics and technology on
+   *  three feeds and the reference tool prints all of them as "Bloomberg", which is right: the
+   *  desk is an editorial detail, and a feed that names three Bloombergs reads like plumbing. */
+  display?: string;
   kind: SourceKind;
   url: string;
   /** Where the mark comes from, and where "open the source" goes. */

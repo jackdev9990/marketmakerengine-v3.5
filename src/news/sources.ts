@@ -39,9 +39,9 @@ export const SOURCES: Source[] = [
   /* ------------------------------------------------------------------ wires */
   { id: 'bloomberg', name: 'Bloomberg', kind: 'rss', url: 'https://feeds.bloomberg.com/markets/news.rss',
     home: 'https://www.bloomberg.com', cats: ['stocks'], every: 45 },
-  { id: 'bloomberg-econ', name: 'Bloomberg Economics', kind: 'rss', url: 'https://feeds.bloomberg.com/economics/news.rss',
+  { id: 'bloomberg-econ', name: 'Bloomberg Economics', display: 'Bloomberg', kind: 'rss', url: 'https://feeds.bloomberg.com/economics/news.rss',
     home: 'https://www.bloomberg.com', cats: ['macro'], every: 60 },
-  { id: 'bloomberg-tech', name: 'Bloomberg Technology', kind: 'rss', url: 'https://feeds.bloomberg.com/technology/news.rss',
+  { id: 'bloomberg-tech', name: 'Bloomberg Technology', display: 'Bloomberg', kind: 'rss', url: 'https://feeds.bloomberg.com/technology/news.rss',
     home: 'https://www.bloomberg.com', cats: ['stocks'], every: 120 },
   { id: 'cnbc', name: 'CNBC', kind: 'rss', url: 'https://www.cnbc.com/id/100003114/device/rss/rss.html',
     home: 'https://www.cnbc.com', cats: ['stocks'], every: 45 },
@@ -82,9 +82,10 @@ export const SOURCES: Source[] = [
   { id: 'ft', name: 'Financial Times', kind: 'rss', url: 'https://www.ft.com/rss/home',
     home: 'https://www.ft.com', cats: ['macro'], every: 180 },
   { id: 'seekingalpha', name: 'Seeking Alpha', kind: 'rss', url: 'https://seekingalpha.com/market_currents.xml',
-    home: 'https://seekingalpha.com', cats: ['stocks'], every: 90 },
+    home: 'https://seekingalpha.com', cats: ['stocks'], every: 90, off: true,
+    note: 'Off by default: Analysis and screens rather than headlines.' },
   { id: 'zerohedge', name: 'ZeroHedge', kind: 'rss', url: 'https://feeds.feedburner.com/zerohedge/feed',
-    home: 'https://www.zerohedge.com', cats: ['macro'], every: 120, off: true },
+    home: 'https://www.zerohedge.com', cats: ['macro'], every: 120 },
 
   /* ------------------------------------------------------------------ world */
   { id: 'bbc-world', beat: true, name: 'BBC World', kind: 'rss', url: 'https://feeds.bbci.co.uk/news/world/rss.xml',
@@ -106,7 +107,8 @@ export const SOURCES: Source[] = [
   { id: 'cointelegraph', beat: true, name: 'Cointelegraph', kind: 'rss', url: 'https://cointelegraph.com/rss',
     home: 'https://cointelegraph.com', cats: ['crypto'], every: 90 },
   { id: 'decrypt', beat: true, name: 'Decrypt', kind: 'rss', url: 'https://decrypt.co/feed',
-    home: 'https://decrypt.co', cats: ['crypto'], every: 120 },
+    home: 'https://decrypt.co', cats: ['crypto'], every: 120, off: true,
+    note: 'Off by default: Overlaps The Block and Cointelegraph on nearly every story.' },
   { id: 'cryptoslate', beat: true, name: 'CryptoSlate', kind: 'rss', url: 'https://cryptoslate.com/feed/',
     home: 'https://cryptoslate.com', cats: ['crypto'], every: 120, off: true },
   { id: 'beincrypto', beat: true, name: 'BeInCrypto', kind: 'rss', url: 'https://beincrypto.com/feed/',
@@ -133,7 +135,8 @@ export const SOURCES: Source[] = [
   { id: 'walterbloomberg', name: 'Walter Bloomberg', kind: 'tg', url: 'walterbloomberg',
     home: 'https://t.me/walterbloomberg', cats: ['stocks'], every: 60 },
   { id: 'financialjuice', name: 'FinancialJuice', kind: 'tg', url: 'financialjuice',
-    home: 'https://t.me/financialjuice', cats: ['macro'], every: 60 },
+    home: 'https://t.me/financialjuice', cats: ['macro'], every: 60, off: true,
+    note: 'Off by default: The macro squawk lane; First Squawk covers the same beat.' },
   /* TWO CHANNELS, ONE NAME, AND ONLY ONE OF THEM IS ALIVE. `KobeissiLetter` - the X handle, which
      is the obvious guess - is a Telegram channel that exists, parses cleanly and stopped posting
      in May 2024 after sixty-three messages. `thekobeissiletter` is the live one, posting through
@@ -243,6 +246,8 @@ export const isJunk = (title: string): boolean => JUNK.some((re) => re.test(titl
 export interface PublicSource {
   id: string;
   name: string;
+  /** What a row says, where that differs from what the settings list says. */
+  display: string;
   kind: SourceKind;
   home: string;
   cats: NewsCategory[];
@@ -255,6 +260,7 @@ export interface PublicSource {
 export const publicSources = (): PublicSource[] => SOURCES.map((s) => ({
   id: s.id,
   name: s.name,
+  display: s.display ?? s.name,
   kind: s.kind,
   home: s.home,
   cats: s.cats,

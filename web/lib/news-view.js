@@ -394,7 +394,7 @@ export function renderNews(host, handlers = {}) {
 
     const body = el('div', 'nw-body');
     const meta = el('div', 'nw-meta');
-    meta.appendChild(el('span', 'nw-src', src?.name || n.src));
+    meta.appendChild(el('span', 'nw-src', src?.display || src?.name || n.src));
     const age = el('time', 'nw-age', state.timeMode === 'absolute' ? clock(n.ts) : ago(n.ts));
     age.dateTime = new Date(n.ts).toISOString();
     age.title = exact(n.ts);
@@ -435,8 +435,8 @@ export function renderNews(host, handlers = {}) {
       { label: 'Open story', action: 'open', disabled: n.url ? false : 'this source publishes text with no article behind it' },
       { label: 'Copy link', action: 'copy', disabled: n.url ? false : 'nothing to copy' },
       { sep: true },
-      { label: `Only ${src?.name || n.src}`, action: 'only' },
-      { label: `Mute ${src?.name || n.src}`, action: 'mute' },
+      { label: `Only ${src?.display || src?.name || n.src}`, action: 'only' },
+      { label: `Mute ${src?.display || src?.name || n.src}`, action: 'mute' },
     ];
     if (n.assets.length) {
       entries.push({ sep: true }, { head: 'Markets' });
