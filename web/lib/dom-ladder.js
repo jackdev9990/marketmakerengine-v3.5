@@ -835,10 +835,22 @@ export function createLadder(host, api) {
     if ((api.get('domWin.levels') || tradedMode() === 'Session') && !st.vap && api.venue() !== 'bybit') {
       /* Hyperliquid publishes candles with no side split, so there is no footprint to read. Said
          once, quietly, rather than leaving two controls looking broken. */
+      /* ON ITS OWN GROUND. Printed straight onto the ladder it landed across the bottom row's
+         price and size - a note explaining that something is missing, made unreadable by the
+         very thing it is explaining. */
       ctx.font = `9px ${PALETTE.ui}`;
-      ctx.fillStyle = PALETTE.inkFaint;
+      const note = 'No traded profile on this venue';
+      const nw = Math.round(ctx.measureText(note).width) + 14;
+      const nx = Math.round((ladderW - nw) / 2);
+      const ny = Math.round(top + bodyH - 15);
+      ctx.fillStyle = PALETTE.bg;
+      ctx.fillRect(nx, ny, nw, 14);
+      ctx.strokeStyle = withAlpha(PALETTE.line, 0.9);
+      ctx.lineWidth = 1;
+      ctx.strokeRect(nx + 0.5, ny + 0.5, nw - 1, 13);
+      ctx.fillStyle = PALETTE.inkDim;
       ctx.textAlign = 'center';
-      ctx.fillText('No traded profile on this venue', ladderW / 2, top + bodyH - 6);
+      ctx.fillText(note, ladderW / 2, ny + 7);
     }
     if (api.get('domWin.levels') && st.vap) {
       const marks = [
@@ -935,9 +947,18 @@ export function createLadder(host, api) {
         `covers ${'\u00b1'}${covered.toFixed(covered < 1 ? 2 : 1)}%`,
         `${full(s, dp)} ${api.quote ? api.quote() : ''}`.trim() + ' per row',
       ];
-      if (!st.follow) bits.push('held - press Follow');
+      if (!st.follow) bits.push('held - press Centre');
       else bits.push('scroll to move, ctrl+scroll to stretch');
-      ctx.fillText(bits.join('  \u00b7  '), 8, H - FOOT_H / 2);
+      /* THE HINT IS THE PART THAT GIVES WAY. On a narrow column the whole line did not fit and
+         ran off the edge mid-word, which turns a line meant to teach the controls into evidence
+         that the panel is broken. The reach and the row size are the facts; the gesture note is
+         the luxury, so it is dropped first and the row size only after it. */
+      let line = bits.join('  \u00b7  ');
+      while (bits.length > 1 && ctx.measureText(line).width > ladderW - 14) {
+        bits.pop();
+        line = bits.join('  \u00b7  ');
+      }
+      ctx.fillText(line, 8, H - FOOT_H / 2);
     }
     ctx.restore();
 
