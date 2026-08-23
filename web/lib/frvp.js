@@ -373,15 +373,36 @@ function barPaint(ctx, col, x0, x1, y0, y1, o) {
   const g = o.rotateGradient
     ? ctx.createLinearGradient(0, y0, 0, y1)
     : ctx.createLinearGradient(x0, 0, x1, 0);
+  /* THE RAMP RUNS THROUGH TONE, NOT THROUGH ALPHA.
+   *
+   * It used to fade the colour from a fifth of its opacity up to full, which on a bare candle
+   * chart looks identical to this and on THIS chart brings back the exact fault the flat rows
+   * were just cured of: a translucent bar takes its colour from whatever it crosses, so the dim
+   * end of every row came out one shade over empty chart and another over a cluster cell, and the
+   * silhouette changed colour along its own length. Mixing toward the ground instead gives the
+   * same picture where there is nothing behind, and the same picture where there is. */
   if (o.tipGradient) {
-    g.addColorStop(0, rgba(col, 0.12));
-    g.addColorStop(0.6, rgba(col, 0.3));
-    g.addColorStop(1, rgba(col, 1));
+    g.addColorStop(0, rampStop(col, 0.12));
+    g.addColorStop(0.6, rampStop(col, 0.3));
+    g.addColorStop(1, rgba(col));
   } else {
-    g.addColorStop(0, rgba(col, 0.22));
-    g.addColorStop(1, rgba(col, 1));
+    g.addColorStop(0, rampStop(col, 0.22));
+    g.addColorStop(1, rgba(col));
   }
   return g;
+}
+
+/** One stop on a bar's ramp: the colour mixed `f` of the way from the chart's ground toward
+ *  itself, OPAQUE - or rather, carrying whatever alpha the colour itself was given, so a user who
+ *  picks a translucent row still gets one and the ramp adds no transparency of its own. */
+function rampStop(hex, f) {
+  const h = String(hex || '#888888').replace('#', '');
+  const s = h.length === 3 ? h.split('').map((c) => c + c).join('') : h;
+  const n = parseInt(s.slice(0, 6), 16);
+  const a = s.length >= 8 ? parseInt(s.slice(6, 8), 16) / 255 : 1;
+  const bg = parseInt(String(PALETTE.bg || '#131722').replace('#', '').slice(0, 6), 16);
+  const ch = (sh) => Math.round((((n >> sh) & 255) * f) + (((bg >> sh) & 255) * (1 - f)));
+  return `rgba(${ch(16)},${ch(8)},${ch(0)},${a})`;
 }
 
 /**
@@ -1217,9 +1238,29 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
          is the desktop app's "Text type", and it appears only when the row is tall enough to hold
          a line of type - two labels sharing eight pixels is one smear rather than two readings. */
       if (o.showValues && rh >= 9) {
-        ctx.fillStyle = rgba(o.valuesColor);
-        ctx.textAlign = right ? 'right' : 'left';
-        ctx.fillText(rowText(r, o.textType), baseX + dir * (maxW + 5), yT + rh / 2);
+        const vTxt = rowText(r, o.textType);
+        if (vTxt) {
+          const vx = baseX + dir * (maxW + 5);
+          /* A KNOCKOUT UNDER EACH NUMBER, the same one the hover readout wears.
+             The column stands past the widest bar, which on any ordinary range is out over the
+             candles - and a dim grey figure printed straight onto a saturated candle body is a
+             figure nobody can read. It was the one place this tool put text somewhere it had not
+             checked what was underneath. Sized to the glyphs rather than to a guess, and a
+             knockout rather than a panel: a bordered box per row would be a table drawn on the
+             chart, which is the thing the whole pass has been removing. */
+          const vw = ctx.measureText(vTxt).width;
+          /* OPAQUE. Eighty-two per cent let eighteen per cent of a saturated candle through, and
+             eighteen per cent of a bright red is enough to tint a grey digit pink - which is the
+             readability fault this is here to remove, arriving by a quieter route. It still
+             carries the drawing's own opacity, so a profile faded to forty per cent fades whole. */
+          ctx.globalAlpha = dim;
+          ctx.fillStyle = PALETTE.bg;
+          ctx.fillRect(right ? vx - vw - 3 : vx - 3, yT + rh / 2 - 7, vw + 6, 14);
+          ctx.globalAlpha = dim;
+          ctx.fillStyle = rgba(o.valuesColor);
+          ctx.textAlign = right ? 'right' : 'left';
+          ctx.fillText(vTxt, vx, yT + rh / 2);
+        }
       }
 
       /* THE ROW UNDER THE CURSOR says its own number, whether or not Values is on, and wears a
@@ -1256,7 +1297,8 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
           const tipX = baseX + dir * (wRow + 5);
           const limit = right ? tw + 4 : g.plotW - tw - 4;
           const tx = right ? Math.max(tipX, limit) : Math.min(tipX, limit);
-          ctx.globalAlpha = dim * 0.82;
+          /* Opaque, for the same reason as the Values column above: a veil is not a knockout. */
+          ctx.globalAlpha = dim;
           ctx.fillStyle = PALETTE.bg;
           ctx.fillRect(right ? tx - tw - 3 : tx - 3, yT + rh / 2 - 7, tw + 6, 14);
           ctx.globalAlpha = dim;
