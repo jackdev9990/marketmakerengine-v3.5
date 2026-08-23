@@ -17,6 +17,7 @@ import { saveSettings, defaults } from './settings.js';
 import { openTemplates } from './templates.js';
 import { askConfirm } from './ask.js';
 import { renderPage } from './settings-dialog.js';
+import { markerPages, markerPresetValues } from './settings-exo.js';
 import { openWindow, closeWindow } from './window.js';
 import { lucide } from './icons.js';
 
@@ -411,7 +412,50 @@ export const INDICATORS = {
       ] },
     ],
   },
+
+  /* AUTO-MARKERS, from the same page list the settings browser's own tab is built from.
+   *
+   * This is the group that proved the fall-through matters. With no curated spec here, the gear
+   * on the Auto Markers legend row - the obvious door, and the only one most people will ever
+   * try - synthesised its window from `markers`, a group holding four fields about the UTC day
+   * label. The nine levels, the six periods and every colour behind them were reachable from
+   * exactly one place in the product, and it was not the one with the gear on it.
+   *
+   * markerPages() is the fix and the guarantee: one declaration, both doors, and a page added on
+   * one of them cannot go missing on the other. */
+  markers: { title: 'Auto-Markers', tabs: markerPages(), w: 780, h: 620 },
 };
+
+/**
+ * A button on a page, acted on.
+ *
+ * These were wired to `() => {}` - every `{ button }` in every curated spec rendered, hovered,
+ * depressed and did nothing, which is the most expensive kind of dead control: it does not look
+ * broken, it looks like the feature did not work.
+ *
+ * @param {string} action  the layout's action id, e.g. 'mrkPreset:intraday'
+ * @param {() => void} repaint  redraw the page, because a preset moves controls the page is showing
+ */
+function onAction(action, S, api, repaint) {
+  if (!action) return;
+
+  if (action.startsWith('mrkPreset:')) {
+    const values = markerPresetValues(action.slice('mrkPreset:'.length));
+    if (!values) return;
+    for (const [path, value] of Object.entries(values)) {
+      const [g, k] = path.split('.');
+      if (S[g] && S[g].fields[k]) S[g].fields[k].value = value;
+    }
+    saveSettings(S);
+    api.apply();
+    repaint();
+    return;
+  }
+
+  /* Everything else is the host's to run - Manage Sessions opens a window this module does not
+     own. A host without that door is told nothing rather than throwing at the click. */
+  if (typeof api.action === 'function') api.action(action);
+}
 
 /* --------------------------------------------------------------- templates */
 
@@ -437,7 +481,25 @@ const state = {};
  * @param {string} id   key into INDICATORS
  * @param {object} api  { settings, apply }
  */
+/**
+ * Settings GROUPS that are one page of a curated window rather than a window of their own.
+ *
+ * `#settings/mrkPrevWeek` and the search results both address a group, and a group is where the
+ * fall-through lives: `mrkPrevWeek` is a real group, so it synthesised its own flat window and the
+ * deep link landed on a list of thirty rows with no siblings and no way back to the rest of the
+ * feature. Naming the owner here sends it to the real window, on the page it asked for.
+ */
+const PAGE_OF_GROUP = Object.fromEntries(
+  markerPages().map((p) => [p.id, ['markers', p.id]]).concat([['mrk', ['markers', 'mrkSettings']]]),
+);
+
 export function openIndicatorDialog(id, api) {
+  const owned = PAGE_OF_GROUP[id];
+  if (owned) {
+    state[owned[0]] = owned[1];
+    paint(owned[0], INDICATORS[owned[0]], api);
+    return true;
+  }
   const spec = INDICATORS[id];
   if (!spec) return false;
   paint(id, spec, api);
@@ -471,20 +533,27 @@ function paint(id, spec, api) {
   const winId = `ind:${id}`;
   if (!state[id]) state[id] = spec.tabs[0].id;
 
-  const commit = (g, k, value) => {
-    S[g].fields[k].value = value;
-    saveSettings(S);
-    api.apply();
-  };
-
-  const root = el('div', 'set-root ind-root');
-
   /* One page renders FLAT - a row of one tab is chrome with nothing to say. Two or more render
      as the reference's left-nav page list, in the main settings window's own nav classes. */
   const paged = spec.tabs.length > 1;
   const page = spec.tabs.find((t) => t.id === state[id]) || spec.tabs[0];
+
+  /* Which switches this page's other rows depend on. Flipping one has to redraw the page, or the
+     rows it just released stay greyed out and the panel looks broken at the exact moment it
+     started working. Only these repaint: rebuilding on every keystroke would take the focus out
+     of the number field being typed into. */
+  const gates = new Set((page.rows || []).map((r) => r && r.gate).filter(Boolean));
+
+  const commit = (g, k, value) => {
+    S[g].fields[k].value = value;
+    saveSettings(S);
+    api.apply();
+    if (gates.has(`${g}.${k}`)) paint(id, spec, api);
+  };
+
+  const root = el('div', 'set-root ind-root');
   const pane = el('div', 'set-pane');
-  pane.appendChild(renderPage(page, S, commit, api, () => {}));
+  pane.appendChild(renderPage(page, S, commit, api, (action) => onAction(action, S, api, () => paint(id, spec, api))));
 
   if (paged) {
     const split = el('div', 'set-split ind-split');
@@ -536,6 +605,15 @@ function paint(id, spec, api) {
   ok.addEventListener('click', () => closeWindow(winId));
   foot.append(tpl, dflt, el('span', 'spacer'), ok);
 
-  /* A page list needs the width it costs; a flat window keeps the compact frame. */
-  openWindow({ id: winId, title: spec.title, body: root, foot, w: paged ? 820 : 640, h: 520 });
+  /* A page list needs the width it costs; a flat window keeps the compact frame. A spec may ask
+     for more, which is what a nine-row panel carrying a sentence under every row needs to be read
+     rather than scrolled. */
+  openWindow({
+    id: winId,
+    title: spec.title,
+    body: root,
+    foot,
+    w: spec.w || (paged ? 820 : 640),
+    h: spec.h || 520,
+  });
 }

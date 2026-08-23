@@ -269,6 +269,31 @@
   font-weight: 600;
 }
 
+/* A heading or a note belonging to rows their master switch has turned off. It fades with them,
+   so a switched-off period reads as one dimmed block rather than live headings over dead rows. */
+.set-off { opacity: .42; }
+
+/* A heading that also keys the columns under it. It IS a field row, so it inherits whatever
+   horizontal padding the active appearance gives one and cannot drift out of alignment. */
+.set-colhead {
+  align-items: end;
+  border-bottom: 0;
+}
+.set-colhead .set-head { padding: 10px 0 0; }
+
+/* Each word is exactly as wide as the control it names, in the same order and the same 6px gap
+   the row's own `.fld-multi` uses, so the key sits over its columns instead of near them. A key
+   that is nearly aligned is worse than no key: the eye reads it as a fourth column of something. */
+.set-col {
+  text-align: center;
+  font-size: var(--t-xs);
+  color: var(--ink-faint);
+  letter-spacing: .02em;
+}
+.set-col:nth-child(1) { width: 16px; }          /* the checkbox */
+.set-col:nth-child(2),
+.set-col:nth-child(3) { width: 34px; }          /* .cf, swatch plus its border */
+
 /* a layout row naming a field that does not exist is meant to be loud */
 .set-missing {
   margin: 4px 0;
@@ -345,7 +370,17 @@
   line-height: 1.5;
   max-width: 62ch;
 }
+/* The two or three words that say what an abbreviated label means, on the label's own line. It is
+   dim and light so the code stays the thing the eye lands on when scanning the column. */
+.set-page .fld-gloss {
+  margin-left: 9px;
+  color: var(--ink-faint);
+  font-size: var(--t-xs);
+  font-weight: 400;
+}
+.set-page .fld:hover .fld-gloss { color: var(--ink-dim); }
 .set-page .fld-disabled .fld-label { color: var(--ink-faint); }
+.set-page .fld-disabled .fld-gloss { color: #5b6472; }
 .set-page .fld-disabled .fld-help { color: #5b6472; }
 
 .fld-multi { display: flex; gap: 6px; align-items: center; }

@@ -48,6 +48,33 @@ const previewOf = (S, ctx) => (g, k, v) => {
   }
 };
 
+/**
+ * A row's label, plus the two or three words that say what it is.
+ *
+ * `dOpen` is not a label, it is an abbreviation of one, and a panel of nine of them is a panel
+ * nobody can fill in. The gloss rides on the same line in dim type - `dOpen  period open` - which
+ * costs no height, keeps the code as the thing the eye lands on, and leaves the full sentence to
+ * the hover.
+ */
+function labelFor(spec, text) {
+  const label = el('label', 'fld-label', text);
+  if (spec && typeof spec === 'object' && spec.gloss) {
+    label.appendChild(el('span', 'fld-gloss', spec.gloss));
+  }
+  return label;
+}
+
+/* Dim is not enough on its own: a greyed checkbox that still takes the click is a control that
+ * lies twice. Native inputs get `disabled`; the composites - a colour field, the app's own picker -
+ * are spans full of buttons, so those are turned off with `inert`, which is the one attribute that
+ * removes an entire subtree from clicks, focus and the tab order in one word. */
+function disableRow(built) {
+  for (const b of built) {
+    if ('disabled' in b.input) b.input.disabled = true;
+    b.input.setAttribute('inert', '');
+  }
+}
+
 function buildControl(path, S, commit, preview) {
   const [g, k] = path.split('.');
   const field = S[g] && S[g].fields[k];
@@ -435,14 +462,46 @@ function renderFlat(items, S, commit, onJump, ctx) {
 export function renderPage(page, S, commit, ctx, onAction) {
   const body = el('div', 'set-page');
 
+  /* A row can declare that it only means something while another switch is on - `gate:
+   * 'mrkDay.enable'`. Ticking pdHigh under a period whose master switch is off, then hunting the
+   * chart for a line that was never going to be drawn, is the kind of bug a settings panel
+   * INVENTS: every control worked, and the panel still lied. A gated row is dimmed and inert, so
+   * the dependency is visible before the click rather than inferred after it. */
+  const gateOff = (spec) => {
+    const path = spec && spec.gate;
+    if (!path) return false;
+    const [g, k] = path.split('.');
+    const f = S[g] && S[g].fields[k];
+    return !!f && !f.value;
+  };
+
   for (const spec of page.rows) {
+    const off = gateOff(spec);
+
     // explanatory copy, as the reference has beneath several controls
     if (spec && spec.note) {
-      body.appendChild(el('div', 'set-note', spec.note));
+      body.appendChild(el('div', 'set-note' + (off ? ' set-off' : ''), spec.note));
       continue;
     }
     if (spec && spec.head) {
-      body.appendChild(el('div', 'set-head', spec.head));
+      /* A COLUMN KEY. Two identical swatches in a row say nothing about which is the line and
+         which is the label, and the reference answers that with a pair of glyphs so small they
+         are decoration. One dim word over each column, printed once at the top of the list.
+
+         Built as a `.fld` carrying a `.fld-multi`, not as a styled heading: the row's horizontal
+         padding is set per THEME - the TradingView appearance insets it by 14px and the others do
+         not - so a heading with its own padding lines up in one appearance and is a column out in
+         the next. Sharing the row's own box means there is nothing left to keep in sync. */
+      if (spec.columns) {
+        const head = el('div', 'fld set-colhead' + (off ? ' set-off' : ''));
+        head.appendChild(el('div', 'set-head', spec.head));
+        const key = el('div', 'fld-multi');
+        for (const c of spec.columns) key.appendChild(el('span', 'set-col', c));
+        head.appendChild(key);
+        body.appendChild(head);
+        continue;
+      }
+      body.appendChild(el('div', 'set-head' + (off ? ' set-off' : ''), spec.head));
       continue;
     }
 
@@ -474,11 +533,23 @@ export function renderPage(page, S, commit, ctx, onAction) {
     if (spec && spec.row) {
       const built = spec.row.map((p) => buildControl(p, S, commit, previewOf(S, ctx))).filter(Boolean);
       if (!built.length) continue;
-      const row = el('div', 'fld');
-      row.appendChild(el('label', 'fld-label', spec.label || built[0].field.label));
+      const row = el('div', 'fld' + (off ? ' fld-disabled' : ''));
+      row.appendChild(labelFor(spec, spec.label || built[0].field.label));
       const cell = el('div', 'fld-multi');
-      for (const b of built) cell.appendChild(b.input);
+      for (const b of built) {
+        /* Each control in a multi row names itself on hover. In `dOpen [x][swatch][swatch]` the
+           field labels are already "dOpen line colour" and "dOpen label colour" - they were simply
+           never shown, because the row prints one label for three controls. */
+        if (!b.input.title && b.field.label) b.input.title = b.field.label;
+        cell.appendChild(b.input);
+      }
       row.appendChild(cell);
+      /* The sentence that says what the row IS. On a nine-row panel of four-letter level codes it
+         is the difference between a form and a lesson. */
+      const help = spec.help || (built.length === 1 ? built[0].field.help : null);
+      if (help) row.appendChild(el('div', 'fld-help', help));
+      if (spec.tip) row.title = spec.tip;
+      if (off) disableRow(built);
       body.appendChild(row);
       continue;
     }
@@ -490,16 +561,19 @@ export function renderPage(page, S, commit, ctx, onAction) {
       body.appendChild(el('div', 'set-missing', `${path} — not in settings tree`));
       continue;
     }
-    const row = el('div', 'fld' + (built.field.disabled ? ' fld-disabled' : ''));
+    const row = el('div', 'fld' + (built.field.disabled || off ? ' fld-disabled' : ''));
     row.dataset.path = path;
-    const rowLabel = el('label', 'fld-label', (typeof spec === 'object' && spec.label) || built.field.label);
+    const rowLabel = labelFor(spec, (typeof spec === 'object' && spec.label) || built.field.label);
     /* Clicking the word activates the control, as a form label has since forms existed. In a tree
        of eight hundred rows where the checkbox is a 16px target and the label beside it is two
        hundred pixels wide, this is not a nicety. */
     if (built.input.id) rowLabel.htmlFor = built.input.id;
     row.appendChild(rowLabel);
     row.appendChild(built.input);
-    if (built.field.help) row.appendChild(el('div', 'fld-help', built.field.help));
+    const help = (typeof spec === 'object' && spec.help) || built.field.help;
+    if (help) row.appendChild(el('div', 'fld-help', help));
+    if (typeof spec === 'object' && spec.tip) row.title = spec.tip;
+    if (off) disableRow([built]);
     body.appendChild(row);
   }
 

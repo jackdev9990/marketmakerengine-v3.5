@@ -32,8 +32,20 @@ const C = {
   ink: '#d7dee8', dim: '#7c8798', faint: '#4d5666',
   buy: '#21a179', sell: '#cf4a45', buyHi: '#2fd39b', sellHi: '#f2635c',
   poc: '#d9a441', vwap: '#7aa2f7', va: '#3a4657',
-  day: '#2fd39b', prevDay: '#4a9ba5', week: '#5aa9e6', prevWeek: '#d9a441',
-  month: '#c678dd', prevMonth: '#e08a4a',
+  /* THE PERIOD FAMILY: hue says which period, lightness says developing or previous.
+   *
+   * These were six unrelated colours - green, teal, blue, amber, purple, orange - and on the
+   * chart the teal previous-day and the blue week were the same line twice: two dashed strokes a
+   * few degrees of hue apart, at one pixel, on a dark ground. Nobody can hold "teal means
+   * yesterday, blue means this week" in their head while reading price.
+   *
+   * One hue per timeframe instead - green day, blue week, violet month - and inside each hue the
+   * developing period is the bright one and the finished period the deep one. That is two facts
+   * carried by two independent channels, which is the only way a six-colour legend is readable
+   * without a legend. */
+  day: '#2fd39b', prevDay: '#1f8f6b',
+  week: '#5aa9e6', prevWeek: '#3f74b0',
+  month: '#c678dd', prevMonth: '#8b5fae',
 };
 
 /** Dropdown vocabularies, named as the reference names them. */
@@ -344,6 +356,49 @@ function tpoGroups() {
 
 /* ============================================================== AUTO-MARKERS */
 
+/**
+ * What each level MEANS, in one clause of plain English.
+ *
+ * "dVAH" is four characters of jargon. Somebody arriving from TradingView has drawn a horizontal
+ * line at yesterday's high a thousand times and has never once typed the word VAH, so the panel
+ * that offers it has to say what it is - otherwise the honest response to nine unlabelled
+ * checkboxes is to tick none of them and leave.
+ *
+ * The short code stays the row's LABEL, because that is what gets printed on the chart: reading
+ * the panel is how you learn to read the marker. The sentence is the hover.
+ */
+export const MARKER_LEVEL_HELP = {
+  open: 'Where the period opened.',
+  high: 'The highest price traded in the period.',
+  low: 'The lowest price traded in the period.',
+  close: 'Where the period closed.',
+  vwap: 'Volume-weighted average price across the whole period.',
+  eq: 'The midpoint of the period range - halfway between its high and its low.',
+  poc: 'Point of control: the price with more volume traded on it than any other.',
+  vah: 'Value area high: the top of the band that holds the busiest 68% of the volume.',
+  val: 'Value area low: the bottom of that same band.',
+};
+
+/**
+ * The same thing again in three words, to sit inline beside the code.
+ *
+ * A sentence under every row is the correct amount of explanation and the wrong shape for it: nine
+ * levels became nine hundred pixels of scroll, and a panel you have to scroll to see all of is a
+ * panel you cannot compare across. The gloss rides on the label line, the sentence is the hover,
+ * and all nine rows fit on one screen the way the reference's do.
+ */
+export const MARKER_LEVEL_GLOSS = {
+  open: 'period open',
+  high: 'highest trade',
+  low: 'lowest trade',
+  close: 'period close',
+  vwap: 'volume-weighted average',
+  eq: 'midpoint of the range',
+  poc: 'busiest price',
+  vah: 'top of the value area',
+  val: 'bottom of the value area',
+};
+
 /** The nine levels every period panel offers, in the reference's own order and casing. */
 export const MARKER_LEVELS = [
   { key: 'open', tag: 'Open' },
@@ -375,7 +430,7 @@ function periodGroup(title, prefix, lineColor, on) {
     extendLeft: bool('Extend left', false),
   };
   for (const lv of MARKER_LEVELS) {
-    fields[lv.key] = bool(`${prefix}${lv.tag}`, on.includes(lv.key));
+    fields[lv.key] = bool(`${prefix}${lv.tag}`, on.includes(lv.key), MARKER_LEVEL_HELP[lv.key]);
     fields[`${lv.key}Line`] = color(`${prefix}${lv.tag} line colour`, lineColor);
     fields[`${lv.key}Label`] = color(`${prefix}${lv.tag} label colour`, lineColor);
   }
@@ -907,20 +962,44 @@ export function exoGroups() {
 
 /* ============================================================ dialog layout */
 
-/** One period panel's rows: enable, the nine levels with their two colours, then the shared rows. */
-function periodRows(g, prefix, order, tickRows) {
+/**
+ * One period panel's rows: enable, the nine levels with their two colours, then the shared rows.
+ *
+ * `gate` marks every row that only means something while the period is switched on. The dialog
+ * dims those and refuses their clicks, so ticking pdHigh on a period whose master switch is off -
+ * and then hunting the chart for a line that was never going to be drawn - is not a thing that can
+ * happen here. The layout declares the dependency; nothing has to remember it.
+ *
+ * @param {string} g       settings group id: mrkDay, mrkPrevDay, ...
+ * @param {string} prefix  level prefix as it appears on the chart: d, pd, w, pw, m, pm
+ * @param {string} title   the period in words, for the master row
+ * @param {string[]} order the reference's own level order for this panel
+ */
+function periodRows(g, prefix, title, head, order, tickRows) {
   const byKey = Object.fromEntries(MARKER_LEVELS.map((l) => [l.key, l.tag]));
+  const gate = `${g}.enable`;
   const rows = [
-    { row: [`${g}.enable`, `${g}.color`], label: `Enable ${prefix === 'd' ? 'developing day' : ''}`.trim() || 'Enable' },
-    `${g}.extendLeft`,
+    { row: [gate, `${g}.color`], label: `Show ${title}`,
+      help: 'The switch for this whole period, and the colour every one of its levels starts from.' },
+    { path: `${g}.extendLeft`, gate, label: 'Extend left across the whole chart',
+      tip: 'Off draws each level from the middle of the view to the right edge, which keeps the '
+        + 'older bars clear. On runs it edge to edge.' },
+    { head: `${head} - levels`, gate, columns: ['on', 'line', 'label'] },
   ];
   for (const key of order) {
-    rows.push({ row: [`${g}.${key}`, `${g}.${key}Line`, `${g}.${key}Label`], label: `${prefix}${byKey[key]}` });
+    rows.push({
+      row: [`${g}.${key}`, `${g}.${key}Line`, `${g}.${key}Label`],
+      label: `${prefix}${byKey[key]}`,
+      gloss: MARKER_LEVEL_GLOSS[key],
+      tip: MARKER_LEVEL_HELP[key],
+      gate,
+    });
   }
   rows.push(
-    { row: [`${g}.lines`, `${g}.dashed`], label: 'Show Lines / Dashed' },
-    { row: [`${g}.labels`, `${g}.labelsBordered`], label: 'Show Labels / Bordered' },
-    { row: [`${g}.prices`, `${g}.pricesBordered`], label: 'Show Prices / Bordered' },
+    { head: 'Lines and labels', gate },
+    { row: [`${g}.lines`, `${g}.dashed`], label: 'Show Lines / Dashed', gate },
+    { row: [`${g}.labels`, `${g}.labelsBordered`], label: 'Show Labels / Bordered', gate },
+    { row: [`${g}.prices`, `${g}.pricesBordered`], label: 'Show Prices / Bordered', gate },
     { head: tickRows.head },
     { row: [tickRows.sync], label: `${tickRows.name} Tick (sync with chart)` },
     tickRows.tick,
@@ -937,6 +1016,154 @@ const MONTH_TICKS = { head: 'Common for Month and Previous Month:', name: 'Month
  * for pdVAH looks in the place it has always been. */
 const ORDER_A = ['open', 'high', 'low', 'close', 'vwap', 'eq', 'poc', 'vah', 'val'];
 const ORDER_B = ['open', 'high', 'low', 'eq', 'close', 'vwap', 'poc', 'vah', 'val'];
+
+/** The six period panels, named the way a chart names them, in the order a trader reads them. */
+export const MARKER_PERIODS = [
+  { id: 'mrkDay', page: 'Day', title: 'today', head: 'Today', prefix: 'd', order: ORDER_A, ticks: 'DAY' },
+  { id: 'mrkPrevDay', page: 'Prev. day', title: 'yesterday', head: 'Yesterday', prefix: 'pd', order: ORDER_B, ticks: 'DAY' },
+  { id: 'mrkWeek', page: 'Week', title: 'this week', head: 'This week', prefix: 'w', order: ORDER_B, ticks: 'WEEK' },
+  { id: 'mrkPrevWeek', page: 'Prev. week', title: 'last week', head: 'Last week', prefix: 'pw', order: ORDER_B, ticks: 'WEEK' },
+  { id: 'mrkMonth', page: 'Month', title: 'this month', head: 'This month', prefix: 'm', order: ORDER_B, ticks: 'MONTH' },
+  { id: 'mrkPrevMonth', page: 'Prev. month', title: 'last month', head: 'Last month', prefix: 'pm', order: ORDER_A, ticks: 'MONTH' },
+];
+
+const TICKS_BY_ID = { DAY: DAY_TICKS, WEEK: WEEK_TICKS, MONTH: MONTH_TICKS };
+
+const ALL_LEVEL_KEYS = MARKER_LEVELS.map((l) => l.key);
+
+/**
+ * Named starting points, because fifty-four checkboxes is not a starting point.
+ *
+ * Six periods times nine levels is the whole reason this feature reads as work rather than as a
+ * feature: everything is possible and nothing is suggested. Somebody who has only ever dragged a
+ * horizontal line onto a TradingView chart opens that panel, cannot tell dEQ from dVAH, ticks
+ * nothing, and never comes back.
+ *
+ * So each preset is a complete, opinionated answer to one real question - what should be on my
+ * chart if I day-trade / if I swing / if I only care about value - written out level by level
+ * rather than left to accumulate from whatever was on before. Applying one is total: every period
+ * and every level it does not name is switched OFF, so the chart after the click is the chart the
+ * preset describes and not a merge with the last person's experiment.
+ *
+ * `none` is the exception and the escape hatch: it clears every level and leaves the periods
+ * alone, which is what somebody wants when they intend to build their own set by hand.
+ */
+const PRESET_SETS = {
+  intraday: {
+    label: 'Day trading - today and yesterday',
+    periods: {
+      mrkDay: ['open', 'high', 'low', 'poc', 'vah', 'val'],
+      mrkPrevDay: ['open', 'high', 'low', 'close', 'poc', 'vah', 'val'],
+    },
+  },
+  swing: {
+    label: 'Swing - week and month',
+    periods: {
+      mrkWeek: ['open', 'high', 'low', 'poc'],
+      mrkPrevWeek: ['open', 'high', 'low', 'close', 'poc'],
+      mrkMonth: ['open', 'high', 'low'],
+      mrkPrevMonth: ['open', 'high', 'low', 'close'],
+    },
+  },
+  value: {
+    label: 'Value areas only - POC, VAH, VAL',
+    periods: {
+      mrkDay: ['poc', 'vah', 'val'],
+      mrkPrevDay: ['poc', 'vah', 'val'],
+      mrkWeek: ['poc', 'vah', 'val'],
+    },
+  },
+  all: {
+    label: 'Everything on',
+    periods: Object.fromEntries(MARKER_PERIODS.map((p) => [p.id, ALL_LEVEL_KEYS])),
+  },
+  none: { label: 'Clear every level', periods: {}, keepPeriods: true, keepShow: true },
+};
+
+/** The presets a menu or a panel can offer: id and the words on the button. */
+export const MARKER_PRESETS = Object.entries(PRESET_SETS).map(([id, p]) => ({ id, label: p.label }));
+
+/**
+ * A preset as a flat map of settings path -> value, so the caller writes it through whatever door
+ * it already owns and nothing here needs to know how settings are stored or saved.
+ *
+ * @returns {Record<string, boolean>|null} null for an id that does not exist
+ */
+export function markerPresetValues(id) {
+  const preset = PRESET_SETS[id];
+  if (!preset) return null;
+  const out = {};
+  if (!preset.keepShow) out['markers.show'] = true;
+  for (const p of MARKER_PERIODS) {
+    const on = preset.periods[p.id] || [];
+    if (!preset.keepPeriods) out[`${p.id}.enable`] = on.length > 0;
+    for (const key of ALL_LEVEL_KEYS) out[`${p.id}.${key}`] = on.includes(key);
+  }
+  return out;
+}
+
+/**
+ * The Auto-Markers pages, built once and used by BOTH doors - the settings browser's tab and the
+ * indicator window the gear opens. Two hand-maintained copies of a nine-level panel is two copies
+ * that drift, and the one that drifts is always the one the user happened to open.
+ *
+ * The order is deliberately not the reference's. Theirs opens on "Mrk. Data Source", a page
+ * holding one checkbox about syncing a data source - which is the least useful thing in the
+ * feature and the first thing a newcomer meets. The switch, the presets and the look come first
+ * here; the plumbing is the last page, where plumbing belongs.
+ */
+export function markerPages() {
+  const pages = [
+    { id: 'mrkSettings', label: 'Markers', rows: [
+      { path: 'markers.show', label: 'Show auto-markers on the chart',
+        help: 'The master switch. Everything on the other pages draws only while this is on.' },
+      { note: 'Auto-markers draw the levels each period leaves behind - its open, its high and '
+        + 'low, where most of its volume traded - and keep redrawing them as new periods form. '
+        + 'They are the horizontal lines you would otherwise draw by hand every morning.' },
+
+      { head: 'Start from a preset' },
+      { note: 'A preset switches whole periods and their levels on or off in one go. Everything '
+        + 'it sets stays editable on the pages below.' },
+      { button: 'Day trading - today and yesterday', action: 'mrkPreset:intraday' },
+      { button: 'Swing - week and month', action: 'mrkPreset:swing' },
+      { button: 'Value areas only - POC, VAH, VAL', action: 'mrkPreset:value' },
+      { button: 'Everything on', action: 'mrkPreset:all' },
+      { button: 'Clear every level', action: 'mrkPreset:none' },
+
+      { head: 'How they are drawn' },
+      'mrk.fontSize',
+      'mrk.roundedBorders',
+      'mrk.rendering',
+    ] },
+
+    { id: 'mrkLast', label: 'Last price', rows: [
+      { note: 'The chart already draws its own last-price line and axis tag. This is the '
+        + 'marker-styled one, off by default so the two do not sit on top of each other.' },
+      { row: ['mrk.lastPrice', 'mrk.lastPriceColor'], label: 'Show Last price' },
+      { row: ['mrk.lastPriceLine', 'mrk.lastPriceDashed'], label: 'Show line / Dashed', gate: 'mrk.lastPrice' },
+      { path: 'mrk.lastPriceExtendLeft', gate: 'mrk.lastPrice' },
+      { row: ['mrk.lastPriceChartLabel', 'mrk.lastPriceChartLabelBordered'], label: 'Show Last Price Chart Label / Bordered', gate: 'mrk.lastPrice' },
+      { row: ['mrk.lastPriceAxisLabel', 'mrk.lastPriceAxisLabelBordered'], label: 'Show Last Price Axis Label / Bordered', gate: 'mrk.lastPrice' },
+    ] },
+  ];
+
+  for (const p of MARKER_PERIODS) {
+    pages.push({ id: p.id, label: p.page, rows: periodRows(p.id, p.prefix, p.title, p.head, p.order, TICKS_BY_ID[p.ticks]) });
+  }
+
+  pages.push({ id: 'mrkSource', label: 'Session, source', star: true, rows: [
+    { head: 'Data source' },
+    { info: 'Markers read the chart symbol, venue and tick unless this is turned on.' },
+    'mrk.syncDataSource',
+    { head: 'Session' },
+    'mrk.useChartSession',
+    'mrk.onlySession',
+    { button: 'Manage Sessions', action: 'manageSessions' },
+    { info: 'Session range:\nUTC [All sessions]\nExchange Timezone (Marker): UTC +0\nstart of Yearly, Weekly, Daily candles' },
+  ] });
+
+  return pages;
+}
 
 export const EXO_TABS = [
   { id: 'cpr', label: 'CPR' },
@@ -1167,41 +1394,7 @@ export const EXO_PAGES = {
     ] },
   ],
 
-  markers: [
-    { id: 'mrkData', label: 'Mrk. Data Source', star: true, rows: [
-      { info: 'Markers read the chart symbol, venue and tick unless this is turned on.' },
-      'mrk.syncDataSource',
-    ] },
-
-    { id: 'mrkSession', label: 'Mrk. Session', star: true, rows: [
-      'mrk.useChartSession',
-      'mrk.onlySession',
-      { button: 'Manage Sessions', action: 'manageSessions' },
-      { info: 'Session range:\nUTC [All sessions]\nExchange Timezone (Marker): UTC +0\nstart of Yearly, Weekly, Daily candles' },
-    ] },
-
-    { id: 'mrkSettings', label: 'Settings', rows: [
-      { path: 'markers.show', label: 'Enable Auto-Markers' },
-      'mrk.fontSize',
-      'mrk.roundedBorders',
-      'mrk.rendering',
-    ] },
-
-    { id: 'mrkLast', label: 'Last Price', rows: [
-      { row: ['mrk.lastPrice', 'mrk.lastPriceColor'], label: 'Show Last price' },
-      { row: ['mrk.lastPriceLine', 'mrk.lastPriceDashed'], label: 'Show line / Dashed' },
-      'mrk.lastPriceExtendLeft',
-      { row: ['mrk.lastPriceChartLabel', 'mrk.lastPriceChartLabelBordered'], label: 'Show Last Price Chart Label / Bordered' },
-      { row: ['mrk.lastPriceAxisLabel', 'mrk.lastPriceAxisLabelBordered'], label: 'Show Last Price Axis Label / Bordered' },
-    ] },
-
-    { id: 'mrkDay', label: 'Day', rows: periodRows('mrkDay', 'd', ORDER_A, DAY_TICKS) },
-    { id: 'mrkPrevDay', label: 'Prev. Day', rows: periodRows('mrkPrevDay', 'pd', ORDER_B, DAY_TICKS) },
-    { id: 'mrkWeek', label: 'Week', rows: periodRows('mrkWeek', 'w', ORDER_B, WEEK_TICKS) },
-    { id: 'mrkPrevWeek', label: 'Prev. Week', rows: periodRows('mrkPrevWeek', 'pw', ORDER_B, WEEK_TICKS) },
-    { id: 'mrkMonth', label: 'Month', rows: periodRows('mrkMonth', 'm', ORDER_B, MONTH_TICKS) },
-    { id: 'mrkPrevMonth', label: 'Prev. Month', rows: periodRows('mrkPrevMonth', 'pm', ORDER_A, MONTH_TICKS) },
-  ],
+  markers: markerPages(),
 
   big: [
     { id: 'btLimit', label: 'Big Trades: Limit', rows: [
