@@ -344,15 +344,23 @@ export function createLadder(host, api) {
     if (Date.now() - (st.vapAt || 0) < 5000) return;
     st.vapAt = Date.now();
     st.vapBusy = true;
+    /* WHICH INSTRUMENT THIS ANSWER IS ABOUT. A request in flight when the symbol changes still
+       lands, and without this it wrote the previous instrument's day over the new one - its
+       profile, and worse its high, low, POC and VWAP drawn as horizons across a ladder they have
+       nothing to do with. A stale answer to a question nobody is asking any more is thrown away
+       rather than displayed. */
+    const forSymbol = api.symbol();
+    const forVenue = api.venue();
     try {
       const day = new Date().toISOString().slice(0, 10);
       const q = new URLSearchParams({
-        symbol: api.symbol(), venue: api.venue(),
+        symbol: forSymbol, venue: forVenue,
         tick: String(vapTick(mid)), tf: '1440', from: day, to: day,
       });
       const r = await fetch('/api/bars?' + q);
       if (!r.ok) return;
       const j = await r.json();
+      if (st.dead || api.symbol() !== forSymbol || api.venue() !== forVenue) return;
       const b = j.bars && j.bars[j.bars.length - 1];
       if (!b || !Array.isArray(b.cells) || !b.cells.length) return;
       const cells = new Map();
@@ -1266,6 +1274,10 @@ export function createLadder(host, api) {
       st.tick = api.tick();
       st.vap = null;
       st.prints = [];
+      /* The throttle is about how often to ask, not about which instrument - leaving it set made
+         a freshly picked symbol wait out the remainder of the old one's interval before its
+         profile could arrive. */
+      st.vapAt = 0;
       startStreams();
       void loadVap();
       schedulePaint();
