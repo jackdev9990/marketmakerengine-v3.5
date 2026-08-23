@@ -25,6 +25,16 @@ const DASH = [4, 4];
  * keep the left half of the chart clear. */
 const COLUMN_AT = 0.55;
 
+/* HOW FAR A TAG MAY TRAVEL OFF ITS OWN LINE, in rows, before it is dropped instead.
+ *
+ * One. Two levels a few dollars apart is the common case and both names are worth having, so the
+ * second sits one row over with a leader back to its line - a shape the eye reads as attached.
+ * Three rows is not that shape: it is a box claiming a price it is not at, a long way from the
+ * line it means, and the line and the number on the scale are both still there to say where the
+ * level really is. Crowd them harder than one row and the extra names drop out rather than
+ * stacking into a column of near-misses. */
+const MAX_NUDGE_ROWS = 1;
+
 /** How a level's price is spelled, in one place, because the axis compares against it. */
 const priceText = (price) => full(price, price >= 1000 ? 0 : 2);
 
@@ -381,12 +391,30 @@ export function drawMarkers(ctx, levels, geom, cfg) {
       const lane = taken[t.pos.side] || (taken[t.pos.side] = []);
       /* One tag height plus a hairline of air, measured the way the tag itself is measured, so a
          nudged tag clears its neighbour by exactly one row rather than by a guess that drifts
-         whenever the padding changes. */
+         whenever the padding changes.
+
+         THE LATTICE HAS TO BE ONE LATTICE, and it was two. The candidate height was tested
+         unsnapped against a list of SNAPPED heights, so a tag that had cleared its neighbour by
+         exactly one row could still measure a half pixel short of one and take another - and the
+         error compounded down the column. Squash the price axis until four levels crowd and the
+         fourth tag walked three rows below the line it belonged to, with a hairline stretching
+         back up to it. That is what "the labels got glitched when I zoom and stretch" was.
+
+         Snapped once, up front. tagHeight is a whole even number of device pixels and hair is one,
+         so every step lands back on the same lattice and the comparison is exact. */
       const step = tagHeight(cfg.fontSize, grid) + grid.hair;
-      let y = s.y;
-      while (lane.some((v) => Math.abs(v - y) < step)) y += step;
-      lane.push(grid.snap(y));
-      y = grid.snap(y);
+      let y = grid.snap(s.y);
+      let rows = 0;
+      while (lane.some((v) => Math.abs(v - y) < step)) {
+        y += step;
+        rows++;
+      }
+      /* AND IT IS BOUNDED. A tag is a name for a line; past a few rows of travel it stops being
+         one and becomes a box claiming a price it is not at, three inches from the line it means
+         - which is worse than no name, because the line is still drawn and the scale still
+         prints the number. Crowd them harder than this and the extra names drop out. */
+      if (rows > MAX_NUDGE_ROWS) continue;
+      lane.push(y);
 
       /* Step past the top-left block rather than under it - the legend is painted after this. */
       let x0 = s.x0;
@@ -410,14 +438,16 @@ export function drawMarkers(ctx, levels, geom, cfg) {
       if (Math.abs(y - s.y) > 1.5) {
         const lx = grid.snap(t.pos.side === 'left' ? box.bx + box.bw : box.bx - grid.hair)
           + grid.hair / 2;
+        /* FULL STRENGTH, in the level s own colour. At just over half opacity this was a grey
+           thread nobody saw, so a nudged tag read as a box that had come loose rather than as one
+           hanging off its line. It is the only thing tying the two together; it should look like
+           the line it comes from. */
         ctx.strokeStyle = t.colour;
-        ctx.globalAlpha = 0.55;
         ctx.lineWidth = grid.hair;
         ctx.beginPath();
         ctx.moveTo(lx, grid.snap(s.y) + grid.hair / 2);
         ctx.lineTo(lx, grid.snap(box.by + box.bh / 2) + grid.hair / 2);
         ctx.stroke();
-        ctx.globalAlpha = 1;
       }
 
       if (t.bordered) {
