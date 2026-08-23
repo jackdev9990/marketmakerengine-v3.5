@@ -81,3 +81,7 @@
 .lv-heatrow.n2 .lv-gainlbl { display: none; }
 .lv-heatrow.n3 .lv-gain,
 .lv-heatrow.n3 .lv-hsep { display: none; }
+
+/* The Hits toggle stands slightly apart from the segmented rows either side of it: it is not one
+   of a set, it is a layer being switched on over everything else. */
+.lv-hits.on { background: var(--sel); color: var(--ink); }

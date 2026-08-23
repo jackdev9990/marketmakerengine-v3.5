@@ -1039,7 +1039,18 @@ const server = createServer((req, res) => {
     if (url.pathname === '/api/flows/history') {
       const days = Math.max(1, Math.min(7, Number(url.searchParams.get('days') ?? 2)));
       const min = Math.max(0, Number(url.searchParams.get('min') ?? 0));
-      const limit = Math.max(10, Math.min(500, Number(url.searchParams.get('limit') ?? 200)));
+      /* ONE COIN, WHEN ONE COIN IS WHAT WAS ASKED FOR.
+       *
+       * This route was built for the feed, which reads every symbol the recorder has ever opened a
+       * room for and merges them. The heatmap wants the opposite: one market, everything in it,
+       * over a window - and getting that out of a five-hundred-row merge across a hundred symbols
+       * meant paging backwards for a picture that has to be drawn in one go. Naming a coin reads
+       * that one directory and lifts the cap, because a single market's day is a few hundred rows,
+       * not a few hundred thousand. */
+      const coinFilter = (url.searchParams.get('coin') ?? '').trim().toUpperCase();
+      const limit = coinFilter
+        ? Math.max(10, Math.min(5000, Number(url.searchParams.get('limit') ?? 2000)))
+        : Math.max(10, Math.min(500, Number(url.searchParams.get('limit') ?? 200)));
       const before = Number(url.searchParams.get('before') ?? 0) || Infinity;
       /* Same default as the live route: the feed is Hyperliquid unless asked otherwise, so the
          scrollback has to read the same recording the stream is writing. */
@@ -1052,6 +1063,9 @@ const server = createServer((req, res) => {
       } catch {
         return json(200, { rekt: [], symbols: [], oldest: null });
       }
+      /* Matched case-insensitively against what is on disk rather than trusted as a path segment:
+         the coin arrives from a query string and a directory name is not a place to take one. */
+      if (coinFilter) symbols = symbols.filter((sym) => sym.toUpperCase() === coinFilter);
       const today = new Date();
       const dates: string[] = [];
       for (let i = 0; i < days; i++) {
