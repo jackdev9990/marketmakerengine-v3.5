@@ -2653,7 +2653,11 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 }
 .dw-opaval {
   min-width: 40px; padding: 2px 6px; text-align: right;
-  border: 1px solid var(--line-2); border-radius: 4px; color: var(--ink); font: var(--t-xs) var(--uiNum, var(--ui));
+  /* --uiNum is a CANVAS name - PALETTE.uiNum in draw.js, the tabular cut handed to a font
+     shorthand Canvas2D can read. It has never been a custom property, so this resolved through
+     its own fallback and the token it named did nothing. The DOM gets tabular figures from the
+     feature setting on body, so the interface face is already the right answer here. */
+  border: 1px solid var(--line-2); border-radius: 4px; color: var(--ink); font: var(--t-xs) var(--ui);
 }
 .dw-dashbtn { min-width: 36px; }
 .dw-dashsample { display: block; width: 18px; border-top: 2px solid currentColor; }

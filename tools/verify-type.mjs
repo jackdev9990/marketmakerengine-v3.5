@@ -97,6 +97,38 @@ for (const f of sheets) {
   });
 }
 
+/* THE FONT SHORTHAND HAS A SHAPE.
+ *
+ * CSS fails silently: an invalid declaration is dropped and the rule around it still applies. A
+ * sweep that rewrote values across nine stylesheets once produced `font: var(--t-md)None var(--ui)`
+ * thirty times - every one of them parsed as nothing, so thirty rules quietly inherited their type
+ * instead of setting it, and every static check above still passed because the tokens were all
+ * present and correctly named.
+ *
+ * So the shorthand is matched against what it is allowed to be, rather than only against what it
+ * must not contain: an optional weight token, a size rung, an optional /leading token, and a
+ * family token. Anything else is a typo that the browser will not report.
+ */
+const FONT_SHAPE = /^(var\(--w-[a-z]+\) )?var\(--t-[a-z0-9]+\)(\/(var\(--lh-[a-z]+\)|1|0))? var\(--(ui|ui-display|mono)\)$/;
+for (const f of sheets) {
+  const lines = readFileSync(join(CSS_DIR, f), 'utf8').split(String.fromCharCode(10));
+  lines.forEach((line, i) => {
+    if (/@font-face|font-family:/.test(line)) return;
+    /* A comment is prose about type, not type. "On the font: Noto Sans Display Condensed is what
+       the reference bundles" is a sentence, and matching it would make every explanation in these
+       sheets a violation - which is the fastest way to teach somebody to ignore a gate. */
+    if (/^\s*(\/\*|\*)/.test(line)) return;
+    const m = /(^|[;{\s])font: *([^;}]+)/.exec(line);
+    if (!m) return;
+    const value = m[2].trim();
+    if (value === 'inherit' || exempt(lines, i)) return;
+    if (!FONT_SHAPE.test(value)) {
+      note(f, i, line, 'the font shorthand is not a shape the parser will keep: expected '
+        + '[weight] size[/leading] family, all tokens');
+    }
+  });
+}
+
 /* TRACKING AT DISPLAY SIZES.
  *
  * A face's own spacing is drawn for text, so at --t-xl and above it is measurably too open - and
