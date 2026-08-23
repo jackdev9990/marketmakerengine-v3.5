@@ -150,6 +150,21 @@ const MSRC = (await opt('./lib/marker-source.js')) || {};
  * out here, where the order the pass runs in cannot reach it. */
 let markerTags = [];
 let markerPartial = null;
+/* Periods whose profile levels were withheld this frame, and how much of each was recorded.
+   See markers.js PROFILE_FLOOR: a hole in the tape leaves the extremes exact and makes the
+   distribution unknowable, so the POC and the value area are not drawn and this says why. */
+let markerWithheld = null;
+
+const PERIOD_WORDS = { d: 'today', pd: 'yesterday', w: 'this week', pw: 'last week', m: 'this month', pm: 'last month' };
+
+/** The legend own words for a withheld profile, or empty when there is nothing to say. */
+function markerShortfall() {
+  if (!markerWithheld || !markerWithheld.size) return '';
+  if (markerWithheld.size > 1) return ` - ${markerWithheld.size} periods short of tape, profiles withheld`;
+  const [prefix, at] = [...markerWithheld.entries()][0];
+  const pct = Math.round((at.coverage || 0) * 100);
+  return ` - ${PERIOD_WORDS[prefix] || prefix} is ${pct}% recorded, profile withheld`;
+}
 const PRO = { volumeProfile: pick(_pro, 'volumeProfile'), tpo: pick(_pro, 'tpo') };
 
 const axisWidth = () => {
@@ -2458,6 +2473,9 @@ function paneHitAt(x, y) {
   return null;
 }
 
+/* The previous frame's viewport, so a frame can tell whether the view moved into it. */
+let lastVpSig = '';
+
 function draw() {
   const dpr = Math.min(2, devicePixelRatio || 1);
   const W = cv.clientWidth;
@@ -2649,7 +2667,22 @@ function draw() {
   /* The renderers snap to DEVICE pixels, and they have to agree with the backing store about what
      one is - the canvas is sized at min(2, devicePixelRatio), so that is the number they get
      rather than the raw ratio. */
-  const geomBase = { plotW, barsW, left: cplW, yOf, barX, barW: bw, tick, clipTop: 0, clipBottom: L.price.h, xOfTime, dpr: Math.min(2, devicePixelRatio || 1) };
+  /* AND THEY SNAP HORIZONTALLY ONLY WHEN THE VIEW IS STILL.
+   *
+   * Sub-pixel horizontal position is what makes a drag look continuous: quantise it and the bars
+   * advance in visible steps, which is the choppy-squares pan this renderer was written to avoid.
+   * At REST that argument buys nothing and costs everything - every cell edge and every digit in
+   * the footprint sits on a fraction of a pixel, and the whole ladder is drawn one notch softer
+   * than the screen can render it.
+   *
+   * So: fractional while it moves, on the grid the moment it stops. The frames either side of
+   * that differ by at most one device pixel, which is below the threshold of anything a person
+   * can see, and the resting state - which is what a chart spends its life in, and the state
+   * every screenshot is taken in - comes out sharp. */
+  const vpSig = `${S.vp.right}|${S.vp.count}|${S.vp.priceLo}|${S.vp.priceHi}|${plotW}|${L.price.h}`;
+  const still = vpSig === lastVpSig;
+  lastVpSig = vpSig;
+  const geomBase = { plotW, barsW, left: cplW, yOf, barX, barW: bw, tick, clipTop: 0, clipBottom: L.price.h, xOfTime, dpr: Math.min(2, devicePixelRatio || 1), crisp: still };
 
   /* The bars occupy [cplW, cplW + barsW), NOT the whole plot: the CPL gutter is to their left and
      the composite profile and CPR column to their right. Every hit test, drag and zoom outside
@@ -2685,7 +2718,7 @@ function draw() {
     ['bb.show', `BB ${cfg('bb.length')} ${cfg('bb.mult')}`, 'bb'],
     ['profile.show', 'Volume Profile', 'profile', 'vp'],
     ['tpo.show', 'TPO', 'tpo', 'tpo'],
-    ['markers.show', 'Auto Markers', 'markers', 'mrk'],
+    ['markers.show', `Auto Markers${markerShortfall()}`, 'markers', 'mrk'],
     ['btLimit.show', 'Big Trades (limit)', 'btLimit', 'big'],
     ['btMarket.show', 'Big Trades (market)', 'btMarket', 'big'],
     ['btLive.show', 'Live Flow', 'btLive', 'big'],
@@ -3158,6 +3191,7 @@ function draw() {
      whose markers are switched off keeps painting the last frame's price tags on the axis. */
   markerTags = [];
   markerPartial = null;
+  markerWithheld = null;
   const drawMarkersNow = () => {
     if (markersDone) return;
     markersDone = true;
@@ -3224,6 +3258,7 @@ function draw() {
       }
       void seriesKey;
       markerPartial = MRK.partialPeriods ? MRK.partialPeriods(levels) : null;
+      markerWithheld = MRK.withheldPeriods ? MRK.withheldPeriods(levels) : null;
       /* A level's line starts where its PERIOD started. Off the left of the loaded window - the
          usual case, since a day's levels are watched from inside that day - means the left edge. */
       const startX = (ms) => {
@@ -4681,15 +4716,29 @@ const chromeApi = {
       if (it.preset) return { label: it.label, action: `p:${it.preset}` };
       return { label: it.label, action: `t:${it.path}`, checked: !!cfg(it.path) };
     });
-    /* What the markers themselves have to say, where the hand already is. A period drawn from
-       data with holes in it is flagged on the chart with a tilde; this is where that tilde is
-       explained, in the one place someone who noticed it would go looking. */
-    if (menu.settings === 'markers' && markerPartial && markerPartial.size) {
+    /* What the markers themselves have to say, where the hand already is.
+
+       This used to announce a tilde beside the affected levels. There is no tilde - it was taken
+       off the chart a while ago, deliberately - so the one place that explained the mark was
+       explaining a mark nobody could see. What is worth saying is which period is short of tape
+       and which levels that costs. */
+    if (menu.settings === 'markers' && markerWithheld && markerWithheld.size) {
+      for (const [prefix, at] of markerWithheld) {
+        entries.push({ sep: true }, {
+          label: `${PERIOD_WORDS[prefix] || prefix}: ${Math.round((at.coverage || 0) * 100)}% of the tape recorded`,
+          disabled: `${at.levels.join(', ')} are measured across the trades of a period, and those `
+            + 'hours were filled from candles instead - which give an exact open, high, low and '
+            + 'close and say nothing about where inside the range the volume sat. They are left '
+            + 'undrawn rather than drawn wrong, and come back on their own once the trade archive '
+            + 'for the day is published.',
+        });
+      }
+    } else if (menu.settings === 'markers' && markerPartial && markerPartial.size) {
       entries.push({ sep: true }, {
-        label: `${markerPartial.size === 1 ? 'One period is' : `${markerPartial.size} periods are`} `
-          + 'marked ~ : incomplete data',
-        disabled: 'The recorded history for these periods has gaps, so their high, low and value '
-          + 'area are the best available rather than the true ones.',
+        label: `${markerPartial.size === 1 ? 'One period has' : `${markerPartial.size} periods have`} `
+          + 'gaps in its recorded history',
+        disabled: 'Their levels are the best the recorded window can give rather than the levels '
+          + 'of the period itself.',
       });
     }
     entries.push({ sep: true }, { label: `${item.title} settings…`, action: 's', tone: 'act' });

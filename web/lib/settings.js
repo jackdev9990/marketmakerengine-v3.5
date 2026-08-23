@@ -978,8 +978,11 @@ export function defaults() {
         contractSize: num('1 contract equals', 1, 0.0000001, 1e6, 1),
         overrideTickSize: dis('Override exchange tick size', false,
           'Needs a re-grid on the server: the tick is baked into the stored cells'),
-        timeCandleOpensWithPrevClose: dis('Time candle opens with previous close', false,
-          'Applies at bar-build time on the server, not in the client'),
+        timeCandleOpensWithPrevClose: bool('Time candle opens with previous close', false,
+          'The reference tool carries the previous bar\'s CLOSE into this bar\'s OPEN, so the '
+          + 'candle bodies form an unbroken chain and every gap shows as a body rather than a '
+          + 'space. Off, a bar opens at its own first trade, which is what the tape says. Only '
+          + 'the open moves: high, low, close, volume and every cell are untouched.'),
         enableOiData: bool('Enable OI data (if available)', true),
         aggregateVenues: dis('Aggregate venues', false,
           'Not yet wired: needs simultaneous ingest of several venues into one grid'),
