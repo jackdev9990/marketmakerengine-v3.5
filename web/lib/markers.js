@@ -14,9 +14,10 @@
  *    busy chart and a marker drawn behind them disappears on a quiet one.
  */
 
-import { PALETTE, full } from './draw.js';
+import { PALETTE, full, DASH_PATTERNS } from './draw.js';
 import { withAlpha } from './tpo-render.js';
 
+/* The fallback pattern, for a config that predates the Line style control. */
 const DASH = [4, 4];
 
 /** How a level's price is spelled, in one place, because the axis compares against it. */
@@ -239,6 +240,9 @@ export function drawMarkers(ctx, levels, geom, cfg) {
   /* Everything below measures in CSS units and lands on device pixels - see pixelGrid. */
   const grid = pixelGrid(geom.dpr);
   const radius = cfg.rounded ? grid.snap(TAG_RADIUS) : 0;
+  /* One pattern for every period: six periods drawing six different dashes would read as six
+     kinds of object rather than as one set of levels. Which pattern is the chart s to say. */
+  const dash = (cfg.lineStyle && DASH_PATTERNS[cfg.lineStyle]) || DASH;
   /* One lane of taken heights per END of the line: see the collision note below. */
   const taken = { left: [], right: [] };
 
@@ -341,7 +345,7 @@ export function drawMarkers(ctx, levels, geom, cfg) {
        1.25 device pixels and cannot be anything but grey mush; this is the same line the price
        grid behind it is drawn with. */
     ctx.lineWidth = grid.hair;
-    if (s.P.dashed) ctx.setLineDash(DASH);
+    if (s.P.dashed) ctx.setLineDash(dash);
     ctx.beginPath();
     const a = grid.snap(s.x0 + s.lead);
     const b = grid.snap(s.x1 - s.trail);
@@ -578,6 +582,7 @@ export function buildMarkerConfig(cfg, chartTick, font, tickOf) {
     font,
     fontSize: cfg('mrk.fontSize'),
     rounded: cfg('mrk.roundedBorders'),
+    lineStyle: cfg('mrk.lineStyle'),
     rendering: cfg('mrk.rendering'),
     /* The chart-wide answer every level follows until it is given its own - see resolvePos. */
     labelSide: cfg('mrk.labelSide'),

@@ -16,10 +16,14 @@
 
 import { CHROME_THEME_NAMES } from './appearance.js';
 import { POS_VALUES } from './pos-field.js';
+import { DASH_NAMES } from './draw.js';
 
 const bool = (label, value, help) => ({ kind: 'bool', label, value, help });
 const num = (label, value, min, max, step, help) => ({ kind: 'num', label, value, min, max, step, help });
 const pick = (label, value, options, help) => ({ kind: 'pick', label, value, options, help });
+/* A line-style pick DRAWS each option instead of spelling it - see settings-dialog, which hands
+   the pattern to the menu. Same door as every other pick; the value stored is still a name. */
+const dashPick = (label, value, help) => ({ kind: 'pick', label, value, options: DASH_NAMES, help, dash: true });
 
 /* A dropdown that is shown, and says why it cannot act. The reference has these controls and a
  * missing row reads as a missing feature rather than a stated boundary - but a control that
@@ -499,6 +503,13 @@ function markerGroups() {
            than at the panel, and this tool is measured against that one. */
         fontSize: num('Markers font size', 13, 7, 28, 1),
         roundedBorders: bool('All markers with Rounded Borders', true),
+        /* WHAT A LEVEL LINE IS MADE OF, which every period has been drawing at one hard-coded
+           four-on-four-off and no way to change. The reference terminal draws a finer dot, and
+           the difference is not cosmetic on a chart carrying nine of these: a dash reads as a
+           drawn object and a dot reads as a rule, which is what a level is. Per period there is
+           still a Dashed switch - this is what "dashed" MEANS when it is on. */
+        lineStyle: dashPick('Line style', 'Dotted',
+          'The pattern every period draws with while its own Dashed switch is on.'),
         rendering: pick('Marker rendering', 'Above Chart', MARKER_RENDERING),
         /* THE DEFAULT EVERY LEVEL FOLLOWS until it is told otherwise. Fifty-four labels and
            fifty-four prices is the right amount of control and the wrong amount of work: almost
@@ -1299,6 +1310,7 @@ export function markerPages() {
       { button: 'Each line starts where its period began', action: 'mrkSpan:period' },
 
       { head: 'How they are drawn' },
+      'mrk.lineStyle',
       'mrk.fontSize',
       'mrk.roundedBorders',
       'mrk.rendering',
