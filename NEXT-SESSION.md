@@ -26,6 +26,24 @@
   between the 15s clearinghouse polls. Tables are written into, not rebuilt (a row-set signature
   decides). Gate: `npm run verify:wallet`.
 
+## 08-23 LATER, same lane (all live)
+
+- A POSITION'S COIN opens its chart: the picker arrives holding the coin (openInstrumentPicker
+  takes `query` now). onOpenInstrument's block is openInstrumentRow() - two doors, one state.
+- NAMED WATCHLISTS: orderflow.watchlists.v1 = { active, lists:[{name,rows}] }, the single-list key
+  migrates once. The name IS the title and its menu switches/adds/renames/duplicates/deletes.
+- EVERY MENU IN THIS LANE WAS DEAD. showMenuAt hands its callback `it.action` - the STRING - and
+  all five menus here set `act:` and read `it.act` off it, so the first click threw. Fixed, and the
+  gates now open every menu they own. If you write a menu: `{ label, action: 'x' }` and `(act) =>`.
+- Tracked Wallets is an Add Widget card; the board folds its columns to the cell (ResizeObserver,
+  not a media query - a panel's width is not the window's).
+- A ROW WITH NO ARCHIVE now ASKS to fetch 30 days instead of drawing an empty chart, with the day
+  count printed on the chart through S.err, and lands at the right edge of what arrived. The bars
+  read is skipped in that case (it would 404) and chrome() is called by hand.
+- Liquidation cell prints "% away" (red under 10%); the board sorts on its headings.
+- Gates: verify:watchlist, verify:wallet, verify:cursors - all three also run against prod with
+  URL=https://liquiditycharts.xyz/.
+
 ## THINGS THE NEXT SESSION SHOULD KNOW
 
 - POLLED HYPERLIQUID READS NOW ANSWER 200 WITH `{ error, unavailable: true }` when the venue is
