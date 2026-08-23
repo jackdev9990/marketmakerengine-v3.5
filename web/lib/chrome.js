@@ -923,7 +923,13 @@ export function renderRail(host, api) {
    * They live where the reference puts them, under a rule at the bottom of the rail, because they
    * are modes rather than instruments and mixing the two makes the column unreadable. */
   host.appendChild(el('div', 'rail-grow'));
-  host.appendChild(el('div', 'rail-sep'));
+  /* The foot is its own block so that it can STAY at the foot. In a short panel - a cell in a
+     split grid, a laptop in a half-height window - the column scrolls, and a scrolling column
+     with a hidden scrollbar quietly takes Remove drawings off the bottom of the screen. The
+     instruments scroll; the switches do not move. */
+  const foot = el('div', 'rail-foot');
+  foot.appendChild(el('div', 'rail-sep'));
+  host.appendChild(foot);
 
   const footBtn = (name, on, title, key, note, act) => {
     const b = el('button', 'tool' + (on ? ' on' : ''));
@@ -933,7 +939,7 @@ export function renderRail(host, api) {
     b.addEventListener('click', () => { hideTip(); act(); });
     b.addEventListener('mouseenter', () => showTip(b, title, key, note));
     b.addEventListener('mouseleave', hideTip);
-    slotWith(host, b, null, null);
+    slotWith(foot, b, null, null);
     return b;
   };
 
@@ -947,7 +953,7 @@ export function renderRail(host, api) {
     mg.addEventListener('mouseenter', () => showTip(mg, 'Magnet mode', '',
       strong ? 'Snaps every point to the nearest OHLC' : 'Snaps a point dropped near an OHLC'));
     mg.addEventListener('mouseleave', hideTip);
-    slotWith(host, mg, 'Magnet strength', api.setMagnetMode ? () => openRailFly(mg, () => [
+    slotWith(foot, mg, 'Magnet strength', api.setMagnetMode ? () => openRailFly(mg, () => [
       { label: 'Weak magnet', icon: 'magnet', checked: !strong,
         act: () => api.setMagnetMode('weak') },
       { label: 'Strong magnet', icon: 'magnet', checked: strong,

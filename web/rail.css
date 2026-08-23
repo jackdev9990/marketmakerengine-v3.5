@@ -128,6 +128,20 @@
 }
 .rail-grow { flex: 1 1 auto; min-height: 8px; }
 
+/* THE FOOT STAYS AT THE FOOT. When the column is taller than the panel - a cell in a split grid,
+   a half-height window - the instruments scroll and these do not, because a scrollbar this column
+   deliberately hides cannot tell anyone that Remove drawings is below the fold. */
+.rail-foot {
+  position: sticky;
+  bottom: -4px;
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-bottom: 4px;
+  background: var(--panel);
+}
+
 /* The phone's palette is the same buttons in a floating panel: no strips, no foot switches, and a
    taller target. The query is the one the rest of the phone chrome uses - a narrow PANEL on a
    desktop is not a phone, and gating on `pointer: coarse` alone turns a touchscreen laptop's rail
