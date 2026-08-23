@@ -134,7 +134,18 @@ function step1(handlers) {
     ]],
     ['Order flow', [
       { label: 'Order book', icon: 'dom', live: true, go: () => stepBook(handlers) },
-      { label: 'Liq Map', icon: 'vwap', live: true, go: () => stepLiqmap(handlers) },
+      /* LIQ MAP OPENS A CHART, not a chart of its own.
+       *
+       * His ask, twice: "why can't we put that same chart on the liquidation heatmap instead of
+       * the current chart that's there, and then overlay the liquidation levels on top of that."
+       * So this row hands the tab a real instrument and switches the overlay on. Everything that
+       * made the old pane feel wrong - its own candles, its own pan, its own idea of how wide a
+       * candle is - stops existing rather than getting closer.
+       *
+       * The FIELD - time by price, and the stops - has no chart equivalent, so it keeps its own
+       * pane one row down under the name people look for it by. */
+      { label: 'Liq Map', icon: 'vwap', live: true, go: () => stepLiqOnChart(handlers) },
+      { label: 'Liq Heatmap', icon: 'vwap', live: true, go: () => stepLiqmap(handlers) },
       { label: 'Liquidations', icon: 'zap', live: true, go: () => stepFlows(handlers) },
     ]],
     ['Watch', [
@@ -261,6 +272,15 @@ function stepFlows(handlers) {
 /* The Liquidation Map - the HyperDiscipline heatmap as a panel-filling view. It replaces the
    page for the same reason Flows does: the map is not an overlay on a chart, it IS the view,
    and a panel that is the map is what makes chart-beside-map layouts real. */
+/* The liquidation levels ON the chart: hand the tab an instrument and turn the overlay on.
+   Falls back to the tab's own instrument when it already has one, so opening this from a chart
+   keeps the market you were looking at rather than dragging you to BTC. */
+function stepLiqOnChart(handlers) {
+  clearSteps();
+  if (handlers.onLiqOnChart) handlers.onLiqOnChart();
+  else stepLiqmap(handlers);
+}
+
 function stepLiqmap(handlers, coin) {
   clearSteps();
   if (handlers.onView) handlers.onView('Liq Map');
