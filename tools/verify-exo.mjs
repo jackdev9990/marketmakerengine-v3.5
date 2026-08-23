@@ -31,6 +31,7 @@ const HOST = process.env.HOST || 'http://localhost:8080';
 /** Our venue id -> the folder Exocharts files that venue under. */
 const VENUE_DIR = {
   bybit: 'bybit',
+  'bybit-spot': 'bybitspot',
   'binance-um': 'binancelinearusdtm',
   'binance-spot': 'binancespot',
   'binance-cm': 'binanceinversecoinm',
@@ -41,9 +42,12 @@ const VENUE_DIR = {
 /** Instruments worth checking: ours, with the name Exocharts files them under. */
 const PAIRS = [
   { venue: 'bybit', symbol: 'BTCUSD', exoSymbol: 'BTCUSD', unit: 'USD contracts' },
+  { venue: 'bybit', symbol: 'ETHUSD', exoSymbol: 'ETHUSD', unit: 'USD contracts' },
   { venue: 'binance-um', symbol: 'BTCUSDT', exoSymbol: 'BTCUSDT', unit: 'BTC' },
   { venue: 'binance-um', symbol: 'ETHUSDT', exoSymbol: 'ETHUSDT', unit: 'ETH' },
-  { venue: 'bybit', symbol: 'ETHUSD', exoSymbol: 'ETHUSD', unit: 'USD contracts' },
+  { venue: 'binance-spot', symbol: 'BTCUSDT', exoSymbol: 'BTCUSDT', unit: 'BTC' },
+  { venue: 'bybit-spot', symbol: 'BTCUSDT', exoSymbol: 'BTCUSDT', unit: 'BTC' },
+  { venue: 'coinbase', symbol: 'BTC-USD', exoSymbol: 'BTC-USD', unit: 'BTC' },
 ];
 
 const DAY = process.argv[2] || new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);

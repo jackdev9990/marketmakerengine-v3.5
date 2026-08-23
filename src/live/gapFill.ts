@@ -50,6 +50,26 @@ const KLINES: Record<string, { limit: number; url: (symbol: string, from: number
       `https://fapi.binance.com/fapi/v1/klines?symbol=${symbol}&interval=1m`
       + `&startTime=${from}&endTime=${to - 1}&limit=${limit}`,
   },
+  'binance-spot': {
+    limit: 1000,
+    url: (symbol, from, to, limit) =>
+      `https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=1m`
+      + `&startTime=${from}&endTime=${to - 1}&limit=${limit}`,
+  },
+  'bybit-spot': {
+    limit: 1000,
+    url: (symbol, from, to, limit) =>
+      `https://api.bybit.com/v5/market/kline?category=spot&symbol=${symbol}`
+      + `&interval=1&start=${from}&end=${to - 1}&limit=${limit}`,
+  },
+  /* Coinbase counts BACKWARDS from `end` and caps a response at 300 candles, so the window is
+     walked in 300-minute steps like everyone else's; `granularity` is in seconds, not minutes. */
+  coinbase: {
+    limit: 300,
+    url: (symbol, from, to) =>
+      `https://api.exchange.coinbase.com/products/${symbol}/candles?granularity=60`
+      + `&start=${new Date(from).toISOString()}&end=${new Date(to - 1).toISOString()}`,
+  },
 };
 
 export interface GapFillResult {
@@ -87,8 +107,24 @@ async function klines(venue: string, symbol: string, from: number, to: number): 
       : ((body as { result?: { list?: string[][] } }).result?.list ?? [])) as Array<Array<string | number>>;
     if (!list.length) break;
     for (const r of list) {
-      const t = Number(r[0]);
+      /* Coinbase is the odd one out twice over: its stamp is in SECONDS, and its columns are
+         [time, low, high, open, close, volume] rather than everyone else's
+         [time, open, high, low, close, volume]. Reading it positionally like the others swaps
+         every open with every low, which produces candles that are plausible and wrong. */
+      const cb = venue === 'coinbase';
+      const t = cb ? Number(r[0]) * 1000 : Number(r[0]);
       if (!Number.isFinite(t) || t < from || t >= to) continue;
+      if (cb) {
+        out.push({
+          t,
+          open: Number(r[3]),
+          high: Number(r[2]),
+          low: Number(r[1]),
+          close: Number(r[4]),
+          volume: Number(r[5]),
+        });
+        continue;
+      }
       out.push({
         t,
         open: Number(r[1]),

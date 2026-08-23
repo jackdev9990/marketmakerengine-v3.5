@@ -14,7 +14,7 @@
 import { readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { startRecording as startBybit } from './bybitLive.js';
-import { startRecording as startBinance, VENUE as BINANCE_VENUE } from './binanceLive.js';
+import { tapeFeedFor, TAPE_FEED_VENUES } from './feeds.js';
 import { flushJournal, sweepJournal, journalDir, setJournalRecording } from './tapeJournal.js';
 import { parseTapeCsv, importTrades } from '../ingest/importTape.js';
 import { startIntegrity } from './integrity.js';
@@ -30,7 +30,10 @@ const CLAIM_RETRY_MS = 30_000;
    had last published while the tool beside it was live. */
 const FEEDS: Array<{ venue: string; start: (symbol: string) => void }> = [
   { venue: 'bybit', start: startBybit },
-  { venue: BINANCE_VENUE, start: startBinance },
+  ...TAPE_FEED_VENUES.map((venue) => ({
+    venue,
+    start: (symbol: string) => tapeFeedFor(venue)!.startRecording(symbol),
+  })),
 ];
 
 const utcDay = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
@@ -137,7 +140,23 @@ export function startRecorder(port: number | null = null): void {
        journal against the venue's own kline, and that comparison is written for Bybit, so it is
        still handed only Bybit's symbols. A Binance equivalent is the obvious next piece. */
     startIntegrity(() => recordedSymbols('bybit'));
+    /* NEW DATASETS ARRIVE WHILE THIS IS RUNNING. A backfill - the CLI, or the picker's fetch-on-
+       demand when somebody opens an instrument nobody held - creates a folder under data/bars,
+       and until this re-scanned, that instrument was recorded only from the next restart. Which
+       is to say: the day you first open a symbol is the day its tape does not get recorded.
+       Sockets are joined, never re-opened, so starting one that is already running is free. */
+    const seen = new Set(pairs.map((p) => `${p.venue}:${p.symbol}`));
+    const adopt = () => {
+      for (const p of recordedPairs()) {
+        const key = `${p.venue}:${p.symbol}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        console.log(`[recorder] adopting ${key}`);
+        p.start(p.symbol);
+      }
+    };
     const run = () => {
+      adopt();
       runJournalImport().catch((e) => console.warn(`[recorder] import failed: ${(e as Error).message}`));
     };
     /* First import shortly after boot - the REST seed needs a moment to land in the journal - then

@@ -71,10 +71,28 @@ export function writeDayBars(k: DatasetKey, date: string, bars: FootprintBar[], 
   writeAtomic(join(dir, `${date}.ndjson`), body ? body + '\n' : '');
 }
 
+/* A FIXED `.tmp` NAME IS NOT ATOMIC WHEN THERE ARE TWO WRITERS.
+ *
+ * A backfill CLI and the server's journal fold write the same manifests, and on 2026-08-23 they
+ * met: both wrote `_manifest.json.tmp`, the first renamed it away, and the second's rename threw
+ * ENOENT and killed a 186-day run on its final save. The write itself was fine - the file was
+ * complete and correct - which is the worst shape for this failure to take, because it looks like
+ * data loss and is not.
+ *
+ * The temporary name now carries the process and a counter, so two writers cannot name the same
+ * file. The rename stays the atomic step; only the staging area is private. */
+let tmpSeq = 0;
 function writeAtomic(path: string, contents: string): void {
-  const tmp = `${path}.tmp`;
+  const tmp = `${path}.${process.pid}.${tmpSeq++}.tmp`;
   writeFileSync(tmp, contents);
-  renameSync(tmp, path);
+  try {
+    renameSync(tmp, path);
+  } catch (e) {
+    /* Windows refuses a rename onto a file another process has open for reading. The retry is
+       one tick later, and a failure after that leaves the previous good file in place rather
+       than a half-written one. */
+    try { renameSync(tmp, path); } catch { throw e; }
+  }
 }
 
 /** The last day already completed, so a resume knows where to pick up the CVD series. */

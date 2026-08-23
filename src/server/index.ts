@@ -15,7 +15,7 @@ import { join, extname, normalize } from 'node:path';
 import { rollup, canRollup, applyCvd } from '../aggregate/rollup.js';
 import { buildBars, suggestParam, type BarType } from '../aggregate/bartypes.js';
 import { subscribe, subscribeTape, liveStatus } from '../live/bybitLive.js';
-import * as binanceLive from '../live/binanceLive.js';
+import { tapeFeedFor, TAPE_FEED_VENUES, tapeFeedStatus } from '../live/feeds.js';
 import { startRecorder, foldTodaySync } from '../live/recorder.js';
 import { integrityStatus } from '../live/integrity.js';
 import { recorderLockStatus, recorderLockFile } from '../live/recorderLock.js';
@@ -49,6 +49,7 @@ import { cvdSeedBefore, warmCvdIndex } from '../store/cvdIndex.js';
 import { scheduleCatchUp } from '../backfill/catchup.js';
 import { scheduleGapFill } from '../live/gapFill.js';
 import { scheduleOiCatchUp } from '../backfill/oiCatchUp.js';
+import { startBybitOiLive } from '../live/bybitOiLive.js';
 import { loadCatalogue, groupIntoPairs, type SymbolListing } from '../venues/catalogue.js';
 import { loadManifest } from '../store/warehouse.js';
 import { dateRange } from '../venues/types.js';
@@ -176,31 +177,42 @@ function venueIdOf(v: { venue: string; market: string }): string {
      and the id is the venue's own name. Without this line every Hyperliquid listing resolved to
      an empty id and was filtered straight back out of the catalogue the picker reads. */
   if (v.venue === 'hyperliquid') return 'hyperliquid';
-  if (v.venue === 'bybit') return v.market === 'inverse' || v.market === 'linear' ? 'bybit' : '';
+  if (v.venue === 'bybit') {
+    if (v.market === 'inverse' || v.market === 'linear') return 'bybit';
+    /* SPOT IS ITS OWN VENUE ID, not another market on the derivatives one. Bybit publishes it
+       from a different tree with different columns and different types, and - the reason this is
+       not a preference - BTCUSDT names a linear perp AND a spot pair on the same exchange. One id
+       for both would have put two different instruments in one folder. */
+    if (v.market === 'spot') return 'bybit-spot';
+    return '';
+  }
   if (v.venue === 'binance') {
     if (v.market === 'spot') return 'binance-spot';
     if (v.market === 'linear') return 'binance-um';
     if (v.market === 'inverse') return 'binance-cm';
   }
-  return ''; // coinbase has no bulk archive
+  /* Coinbase publishes no bulk archive, so it has no backfill - but it does have a live tape and
+     a REST history walk, and a venue with nothing to fetch is still a venue worth listing. */
+  if (v.venue === 'coinbase') return 'coinbase';
+  return '';
 }
 
 /* The venues with a live socket AND a trade journal behind it. Both properties travel together:
    the journal is written by the live layer, so a venue that has one has the other. Everything
    that used to test `venue === 'bybit'` on the live path tests this instead - the test was never
    about Bybit, it was about whether anything is recording. */
-const LIVE_VENUES = new Set(['bybit', 'binance-um']);
+const LIVE_VENUES = new Set(['bybit', ...TAPE_FEED_VENUES]);
 
 /** The live module for a venue, or null when nothing records it. */
 function liveFor(venue: string) {
   if (venue === 'bybit') return { subscribe, subscribeTape };
-  if (venue === 'binance-um') return { subscribe: binanceLive.subscribe, subscribeTape: binanceLive.subscribeTape };
-  return null;
+  const feed = tapeFeedFor(venue);
+  return feed ? { subscribe: feed.subscribe, subscribeTape: feed.subscribeTape } : null;
 }
 
 /** Contract family, derived from the venue id rather than guessed from the symbol suffix. */
 function marketOf(venue: string, symbol: string): string {
-  if (venue === 'binance-spot') return 'spot';
+  if (venue === 'binance-spot' || venue === 'bybit-spot' || venue === 'coinbase') return 'spot';
   if (venue === 'binance-um') return 'linear perp';
   if (venue === 'binance-cm') return 'inverse perp';
   if (venue === 'bybit') return symbol.endsWith('USDT') ? 'linear perp' : 'inverse perp';
@@ -1979,14 +1991,16 @@ void startHlLiq();
    boot instead of on someone's first request. */
 warmCvdIndex(join('data', 'bars', 'bybit', 'BTCUSD'));
 
+const BYBIT_OI_SYMBOLS = [...new Set([
+  ...listOiSets().filter((s) => s.venue === 'bybit').map((s) => s.symbol),
+  ...(process.env.REKT_SYMBOLS ?? 'BTCUSD').split(',').map((s) => s.trim()).filter(Boolean),
+])];
+
 scheduleOiCatchUp(
   listOiSets()
     .filter((s) => s.venue === 'binance' && (s.market === 'cm' || s.market === 'um'))
     .map((s) => ({ market: s.market as 'cm' | 'um', symbol: s.symbol })),
-  [...new Set([
-    ...listOiSets().filter((s) => s.venue === 'bybit').map((s) => s.symbol),
-    ...(process.env.REKT_SYMBOLS ?? 'BTCUSD').split(',').map((s) => s.trim()).filter(Boolean),
-  ])],
+  BYBIT_OI_SYMBOLS,
 );
 
 /* A port already in use is a second server, and the honest answer is to say which and stop - not
@@ -2006,6 +2020,13 @@ server.listen(PORT, () => {
      the recorder lock on its way to dying, or the machine's real recorder waits out a ninety
      second staleness window for a claim that lasted an instant. */
   startRecorder(PORT);
+
+  /* Live open interest, for the same reason the tape is recorded rather than fetched: the venue's
+     history endpoint publishes on a five-minute grid, so a 5m OI candle built from it has one
+     sample and therefore no range at all. The socket carries the number as it moves, which is
+     what gives the candle a high and a low - and what makes the forming bar move while you watch
+     it. It starts after the port is won, with the recorder, and writes only under its lock. */
+  startBybitOiLive(BYBIT_OI_SYMBOLS);
 
   /* AND THE WIRES, for the same reason, learned the same way.
    *

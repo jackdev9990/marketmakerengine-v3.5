@@ -8,6 +8,8 @@
  * retried forever - but a throttled 403 is never mistaken for absence (see util/http.ts).
  */
 import { bybit } from '../venues/bybit.js';
+import { bybitSpot } from '../venues/bybitSpot.js';
+import { coinbaseHistory } from '../venues/coinbaseHistory.js';
 import { binanceSpot, binanceUm, binanceCm } from '../venues/binance.js';
 import { dateRange, type Venue } from '../venues/types.js';
 import { FootprintAccumulator } from '../aggregate/accumulator.js';
@@ -24,6 +26,8 @@ import {
 /** `npm run backfill:range -- [venue:]SYMBOL from to [tick] [tfMinutes]` */
 const VENUES: Record<string, Venue> = {
   bybit,
+  'bybit-spot': bybitSpot,
+  coinbase: coinbaseHistory,
   'binance-spot': binanceSpot,
   'binance-um': binanceUm,
   'binance-cm': binanceCm,

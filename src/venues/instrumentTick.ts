@@ -78,6 +78,7 @@ const categoryOf = (symbol: string): 'linear' | 'inverse' =>
 const TABLES: Record<string, { url: string; parse: (j: unknown) => Array<[string, number]> }> = {
   'bybit:linear': { url: bybitUrl('linear'), parse: parseBybit },
   'bybit:inverse': { url: bybitUrl('inverse'), parse: parseBybit },
+  'bybit-spot': { url: bybitUrl('spot'), parse: parseBybit },
   'binance-spot': { url: 'https://api.binance.com/api/v3/exchangeInfo', parse: parseBinance },
   'binance-um': { url: 'https://fapi.binance.com/fapi/v1/exchangeInfo', parse: parseBinance },
   'binance-cm': { url: 'https://dapi.binance.com/dapi/v1/exchangeInfo', parse: parseBinance },
