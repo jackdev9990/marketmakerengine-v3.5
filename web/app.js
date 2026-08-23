@@ -43,6 +43,7 @@ import { openIndicatorsMenu } from './lib/indicators-menu.js';
 import { openHub } from './lib/hub.js';
 import { openPeriodSheet } from './lib/period-sheet.js';
 import { renderMobileTabs, openViewSheet, openListSheet } from './lib/mobile-chrome.js';
+import { PHONE, COARSE } from './lib/device.js';
 import * as Alerts from './lib/alerts.js';
 import { openPeriodPicker } from './lib/period-picker.js';
 import { openWorkspaces, activeName as workspaceName } from './lib/workspaces.js';
@@ -598,15 +599,8 @@ const toShell = (msg) => {
   if (inShell) window.parent.postMessage({ ...msg, panel: PANEL }, '*');
 };
 
-/* Canvas chrome scales its HIT ZONES to the pointer the same way the DOM controls do: a 17px
- * pane icon and a 22px nav cell are mouse furniture, and a thumb misses them four times out of
- * five. The GLYPHS stay the same size - it is the touchable area that grows. */
-const COARSE = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
-/* THE PHONE, decided once. mobile-boot.js stamps data-mobile before the first paint using width
-   AND a coarse pointer AND not-inside-the-shell, which is the only test that separates a phone
-   from a narrow desktop panel. Everything phone-specific in this file reads this rather than
-   re-deriving it, because the three places that used to re-derive it disagreed. */
-const PHONE = typeof document !== 'undefined' && !!document.documentElement?.hasAttribute?.('data-mobile');
+/* PHONE and COARSE come from lib/device.js now - see the header there. Four modules had grown
+ * their own copy of these two lines and they did not all ask the same question. */
 
 const cv = document.getElementById('chart');
 
