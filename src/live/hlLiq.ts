@@ -31,9 +31,18 @@ import { dirname } from 'node:path';
    accounts' positions and every one carries the price the venue will close it at, so this costs
    no request - it is a list this process has already paid for and was throwing away. */
 import { liqmapAtRisk, imminentLiquidations } from '../liqmap/worker.js';
-/* The box's shared rate governor. Hyperliquid meters by IP, so a refusal earned by the map sweep
-   is a refusal this feed is about to earn too - see noteRateLimited. */
-import { hlRateLimited, noteRateLimited } from '../liqmap/hl.js';
+/* THE GOVERNOR IS SHARED IN ONE DIRECTION ONLY, and the direction is the whole point.
+ *
+ * When this feed is refused it says so, and the map sweep next door stands down - because between
+ * the two of them the feed is what somebody is reading and the sweep is background that can catch
+ * up on its next pass. That is this file's claim on the budget.
+ *
+ * It does NOT read the signal back. Making it symmetric was shipped and immediately visible on
+ * production: 153 probes, ONE lookup, 152 stood down. The sweep is rate-limited most of the time
+ * by its own nature - it is the thing making hundreds of requests a minute - so a feed that waits
+ * for the sweep to be comfortable is a feed that never asks anything. Each side backs off on its
+ * OWN refusals; only the feed's are worth interrupting the other for. */
+import { noteRateLimited } from '../liqmap/hl.js';
 
 
 const WS_URL = 'wss://api.hyperliquid.xyz/ws';
@@ -260,7 +269,7 @@ let ws: WebSocket | null = null;
 let retry = 0;
 const status = {
   coins: 0, trades: 0, probes: 0, lookups: 0, found: 0, errors: 0, makers: 0, risky: 0,
-  fallbackCoins: false, ceiling: 0, backoffs: 0, stoodDown: 0, connected: false,
+  fallbackCoins: false, ceiling: 0, backoffs: 0, connected: false,
   /* Why probes did not become lookups, and what the endpoint said when one failed. Without these a
      quiet feed and a throttled one are the same two numbers. */
   cappedMin: 0, cachedTtl: 0, alreadyQueued: 0, seeded: 0,
@@ -555,10 +564,6 @@ function enqueue(address: string, usd = 0): void {
   const last = askedAt.get(address) ?? 0;
   if (now - last < ADDR_TTL_MS) { status.cachedTtl++; return; }
   if (queued.has(address)) { status.alreadyQueued++; return; }
-  /* ALREADY REFUSED: do not spend a lookup on a request that is going to come back 429, because a
-     refused lookup costs the budget and returns nothing. The wallet keeps its place - the stamp is
-     not written - so the next qualifying trade asks again, which in a cascade is immediately. */
-  if (hlRateLimited()) { status.stoodDown++; return; }
   if (lookupsThisMinute >= lookupCeiling) { status.cappedMin++; return; }
   askedAt.set(address, now);
   if (askedAt.size > 5000) {
