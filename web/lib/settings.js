@@ -14,7 +14,7 @@ import { DASH_NAMES } from './draw.js';
 
 import { exoGroups } from './settings-exo.js';
 import { RANGE_OPTIONS } from './dom-ranges.js';
-import { EXTENTS as BOOK_EXTENTS, WEIGHTS as BOOK_WEIGHTS, BINS as BOOK_BINS } from './booklines.js';
+import { BINS as BOOK_BINS } from './booklines.js';
 
 export const CLUSTER_MODES = [
   'Void',
@@ -505,12 +505,12 @@ export function defaults() {
         cumulative: bool('Cumulative depth', false,
           'Each row also carries the total size between it and the spread - what a taker would '
           + 'have to eat through to reach that price.'),
-        held: bool('Mark established size', true,
+        held: bool('Mark established size', false,
           'A hairline inside each bar at the smallest size that price has held for the last '
           + 'twenty seconds. Size at or below it has been continuously available and will still '
           + 'be there when you reach for it; size past it arrived inside the window and may not '
-          + 'be real. The mark is drawn only where the two differ, so a row without one is a row '
-          + 'that has simply been sitting there.'),
+          + 'be real. Off by default: the marks are a reading for people who want them, and on a '
+          + 'busy book they put a second grid of small lines inside the bars.'),
         combine: bool('Combine every exchange into one book', false,
           'Sums the order books of every venue that lists this coin into a single ladder, so a '
           + 'level shows what the whole market has resting there rather than what one exchange '
@@ -1137,33 +1137,31 @@ export function defaults() {
     },
 
     dbook: {
-      title: 'Order book levels',
+      title: 'Order book on chart',
       fields: {
-        show: bool('Show resting order levels', false,
-          'The live order book drawn on the price axis of the chart itself: a line at each price where '
-          + 'size is actually resting, brighter the bigger it is. Different question to the DOM '
-          + 'column, which shows the ladder now, and to the heatmap, which shows where size has '
-          + 'rested over time. Live only, Bybit only.'),
+        show: bool('Show the book on the chart', false,
+          'The live order book drawn against the price axis of the chart itself: a solid bar at '
+          + 'each price where size is resting, and the LENGTH of the bar is the size. Asks above '
+          + 'price, bids below. Zoom out and the far walls stay visible, lined up with the '
+          + 'candles that will hit them. Different question to the DOM & Tape panel, which is the '
+          + 'ladder in its own column. Live only, Bybit only.'),
         bin: pick('Price bin', 'Auto', BOOK_BINS,
           'Levels are summed into bins this wide before anything is drawn. Auto keeps about three '
           + 'hundred bins across whatever price range is on screen.'),
-        minPercent: num('Hide below (% of largest)', 8, 0, 100, 1,
-          'A book is hundreds of levels and nearly all of them are one lot parked for a second. '
-          + 'This is the control that turns a grey wash into "there is a wall at 79,500".'),
-        maxLines: num('Most lines drawn', 120, 5, 600, 5),
+        minPercent: num('Hide below (% of largest)', 0, 0, 100, 1,
+          'Zero draws every level the venue publishes, as a fringe against the axis. Raise it to '
+          + 'keep only the size worth looking at - "there is a wall at 79,500".'),
+        maxLines: num('Most bars drawn', 400, 5, 600, 5),
         rangePercent: num('Range from mid (%)', 0, 0, 20, 0.5,
           'Zero draws everything on screen. Any other value hides levels further than this from '
           + 'the mid, whether or not the chart is showing them.'),
-        extend: pick('Line length', 'Right half', BOOK_EXTENTS,
-          'A resting order exists at its price for the whole time the chart is showing, so full '
-          + 'width is the honest drawing. The shorter lengths park the lines against the axis '
-          + 'where price is heading, so they compete less with the candles.'),
-        weight: pick('Line weight', 'By size', BOOK_WEIGHTS),
-        maxThickness: num('Thickest line (px)', 3, 1, 8, 1),
-        opacity: num('Opacity', 70, 5, 100, 5),
+        barWidth: num('Widest bar (% of chart)', 22, 2, 60, 1,
+          'How much of the pane the biggest level on screen may take. Every other bar is measured '
+          + 'against it, so a level half the wall is half the length.'),
+        opacity: num('Opacity', 85, 5, 100, 5),
         showLabels: bool('Label the biggest', true),
         labelCount: num('How many labels', 6, 1, 30, 1),
-        bidColor: color('Bid colour', '#26a69a'),
+        bidColor: color('Bid colour', '#3b82d6'),
         askColor: color('Ask colour', '#ef5350'),
       },
     },
@@ -1205,6 +1203,18 @@ const KEY = 'orderflow.settings.v7';
 const PATCH_KEY = 'orderflow.settings.patched';
 const PATCHES = [
   { id: 'oi-restore-candles-2026-08-23', drop: { oi: ['candles', 'textType', 'fillOpacity'] } },
+  /* The on-chart book became a depth histogram (length = size) and three of its old fields -
+     extend, weight, maxThickness - no longer exist; the ones that survived carry new defaults
+     that saved workspaces would otherwise pin to the old look. The ladder's established-size
+     hairlines also went opt-in, and every saved workspace holds `held: true` because saving
+     flattens every field. */
+  {
+    id: 'dbook-axis-histogram-2026-08-24',
+    drop: {
+      dbook: ['extend', 'weight', 'maxThickness', 'minPercent', 'maxLines', 'opacity', 'bidColor', 'askColor'],
+      domWin: ['held'],
+    },
+  },
 ];
 
 function applyPatches(saved) {

@@ -15,7 +15,7 @@
  */
 
 import { openWindow, closeWindow } from './window.js';
-import { lucide } from './icons.js';
+import { lucide, starGlyphs } from './icons.js';
 import { tokenise, rankOne } from './search-match.js';
 import { RAIL, INDICATORS, INDICATOR_META as META, favouriteIndicators, toggleFavouriteIndicator } from './chrome.js';
 import { PHONE, softFocus } from './device.js';
@@ -85,6 +85,14 @@ function catalogue() {
 export function openIndicatorsMenu(api) {
   let query = '';
   let cat = 'All';
+  /* The row the keyboard is on. -1 is "none": typing ranks the list, arrows walk it, Enter takes
+     the walked-to row or the best match. Reset whenever the list is rebuilt, because an index
+     into a list that no longer exists points at nothing. */
+  let kbIdx = -1;
+  let rowEls = [];
+  /* The row that was JUST toggled by hand, so its tick can arrive rather than appear. Only that
+     row: a repaint pops one tick, never the whole column of already-on rows. */
+  let flashPath = null;
 
   const paint = () => {
     const root = el('div', 'im-root');
@@ -123,6 +131,8 @@ export function openIndicatorsMenu(api) {
 
     const renderList = () => {
       list.innerHTML = '';
+      kbIdx = -1;
+      rowEls = [];
       /* THE SAME MATCHER THE SETTINGS SEARCH USES - see search-match.js.
 
          This was one includes() over the name, the abbreviation, the group and the note. The
@@ -183,18 +193,23 @@ export function openIndicatorsMenu(api) {
         if (!PHONE) {
           star = el('button', 'im-star' + (favouriteIndicators().includes(ind.id) ? ' on' : ''));
           star.type = 'button';
-          star.appendChild(lucide('star', 16));
+          star.appendChild(starGlyphs(16));
           star.title = 'Show this in the toolbar';
           star.addEventListener('click', (e) => {
             e.stopPropagation();
             toggleFavouriteIndicator(ind.id);
             star.classList.toggle('on');
+            /* The solid glyph arrives with a short scale-in when it is CHOSEN; a repaint of a row
+               that was already starred draws it settled. That is the difference between a control
+               answering the hand and a page redrawing itself. */
+            star.classList.toggle('pop', star.classList.contains('on'));
             if (api.refreshChrome) api.refreshChrome();
           });
         }
 
         const imTick = el('span', 'im-tick');
         if (on) imTick.appendChild(lucide('check', 14));
+        if (on && ind.path === flashPath) imTick.classList.add('pop');
         /* Name and note in one column: the name in the row's own weight, the sentence under it in
            the dim ink. Two lines rather than one, because a note appended to a name reads as part
            of the name and every row of thirty-four then has to be parsed rather than scanned. */
@@ -232,6 +247,7 @@ export function openIndicatorsMenu(api) {
             return;
           }
           api.toggle(ind.path);
+          flashPath = api.get(ind.path) ? ind.path : null;
           /* The search empties after each add - "I typed OI, clicked it, now I want CVD" -
              so the next indicator starts from a clean box instead of a backspace ritual. */
           if (query) {
@@ -240,8 +256,10 @@ export function openIndicatorsMenu(api) {
             search.focus();
           }
           renderList(); // repaint in place so several can be toggled without reopening
+          flashPath = null;
         });
         list.appendChild(row);
+        rowEls.push(row);
       }
       }
       if (!shown) list.appendChild(el('div', 'muted pad', 'nothing matches'));
@@ -251,11 +269,33 @@ export function openIndicatorsMenu(api) {
       query = search.value;
       renderList();
     });
-    // Enter toggles the first match: two keystrokes and Enter, no mouse
+    const paintKb = () => {
+      rowEls.forEach((r, i) => r.classList.toggle('kb', i === kbIdx));
+      if (kbIdx >= 0) rowEls[kbIdx].scrollIntoView({ block: 'nearest' });
+    };
+    /* The hand takes over from the keyboard the moment it moves - one highlight at a time.
+       mousemove, not mouseover: arrowing scrolls rows under a stationary cursor, and Chrome
+       fires mouseover for that, which would kill the highlight the arrow key just placed. */
+    list.addEventListener('mousemove', () => {
+      if (kbIdx >= 0) { kbIdx = -1; paintKb(); }
+    });
+    /* The whole window works from the search box: type to rank, arrows to walk the list, Enter
+       to toggle the walked-to row - or the best match when nothing has been walked to - Escape
+       to leave. The reference dialogs all read this way, and it is what makes two keystrokes
+       and Enter faster than the mouse. */
     search.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        const first = list.querySelector('.im-row');
-        if (first) first.click();
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!rowEls.length) return;
+        kbIdx = e.key === 'ArrowDown'
+          ? Math.min(kbIdx + 1, rowEls.length - 1)
+          : Math.max(kbIdx - 1, 0);
+        paintKb();
+      } else if (e.key === 'Enter') {
+        e.stopPropagation();
+        const target = kbIdx >= 0 ? rowEls[kbIdx] : list.querySelector('.im-row');
+        if (target) target.click();
       } else if (e.key === 'Escape') {
         closeWindow(WIN_ID);
       }

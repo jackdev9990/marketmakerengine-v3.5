@@ -125,6 +125,7 @@ export const ICONS = {
   dprange: [{ d: "M150,40a6,6,0,0,1-6,6H112a6,6,0,0,1,0-12h32A6,6,0,0,1,150,40Zm-6,170H112a6,6,0,0,0,0,12h32a6,6,0,0,0,0-12ZM208,34H184a6,6,0,0,0,0,12h24a2,2,0,0,1,2,2V72a6,6,0,0,0,12,0V48A14,14,0,0,0,208,34Zm8,72a6,6,0,0,0-6,6v32a6,6,0,0,0,12,0V112A6,6,0,0,0,216,106Zm0,72a6,6,0,0,0-6,6v24a2,2,0,0,1-2,2H184a6,6,0,0,0,0,12h24a14,14,0,0,0,14-14V184A6,6,0,0,0,216,178ZM40,150a6,6,0,0,0,6-6V112a6,6,0,0,0-12,0v32A6,6,0,0,0,40,150Zm32,60H48a2,2,0,0,1-2-2V184a6,6,0,0,0-12,0v24a14,14,0,0,0,14,14H72a6,6,0,0,0,0-12ZM72,34H48A14,14,0,0,0,34,48V72a6,6,0,0,0,12,0V48a2,2,0,0,1,2-2H72a6,6,0,0,0,0-12Z", f: 1 }],
   keyboard: [{ d: "M224,50H32A14,14,0,0,0,18,64V192a14,14,0,0,0,14,14H224a14,14,0,0,0,14-14V64A14,14,0,0,0,224,50Zm2,142a2,2,0,0,1-2,2H32a2,2,0,0,1-2-2V64a2,2,0,0,1,2-2H224a2,2,0,0,1,2,2Zm-20-64a6,6,0,0,1-6,6H56a6,6,0,0,1,0-12H200A6,6,0,0,1,206,128Zm0-32a6,6,0,0,1-6,6H56a6,6,0,0,1,0-12H200A6,6,0,0,1,206,96ZM70,160a6,6,0,0,1-6,6H56a6,6,0,0,1,0-12h8A6,6,0,0,1,70,160Zm96,0a6,6,0,0,1-6,6H96a6,6,0,0,1,0-12h64A6,6,0,0,1,166,160Zm40,0a6,6,0,0,1-6,6h-8a6,6,0,0,1,0-12h8A6,6,0,0,1,206,160Z", f: 1 }],
   gripVertical: [{ d: "M102,60A10,10,0,1,1,92,50,10,10,0,0,1,102,60Zm62,10a10,10,0,1,0-10-10A10,10,0,0,0,164,70ZM92,118a10,10,0,1,0,10,10A10,10,0,0,0,92,118Zm72,0a10,10,0,1,0,10,10A10,10,0,0,0,164,118ZM92,186a10,10,0,1,0,10,10A10,10,0,0,0,92,186Zm72,0a10,10,0,1,0,10,10A10,10,0,0,0,164,186Z", f: 1 }],
+  starFill: [{ d: "M234.29,114.85l-45,38.83L203,211.75a16.4,16.4,0,0,1-24.5,17.82L128,198.49,77.47,229.57A16.4,16.4,0,0,1,53,211.75l13.76-58.07-45-38.83A16.46,16.46,0,0,1,31.08,86l59-4.76,22.76-55.08a16.36,16.36,0,0,1,30.27,0l22.75,55.08,59,4.76a16.46,16.46,0,0,1,9.37,28.86Z", f: 1 }],
 
   /* AUTHORED - the instruments no general icon set contains, on our own 24 grid.
      See tools/gen-icons.mjs. */
@@ -239,6 +240,7 @@ export const FRAME = {
   dprange: "0 0 256 256",
   keyboard: "0 0 256 256",
   gripVertical: "0 0 256 256",
+  starFill: "0 0 256 256",
 };
 
 /* Which of the names above were drawn here rather than pulled from the set. GENERATED. */
@@ -307,6 +309,21 @@ export function lucide(name, size = 15) {
 /** The same icon as an HTML string, for the surfaces that compose with innerHTML. */
 export function lucideHTML(name, size = 15) {
   return lucide(name, size).outerHTML;
+}
+
+/** A favourite star: the outline and the solid fill-weight glyph, stacked. CSS shows exactly one
+ * of them - the outline until the control carries `.on`, the solid after (see the star rules in
+ * style.css). Two glyphs rather than `fill: currentColor` on one, because the light weight's
+ * star is an outline DRAWN AS a filled path: refilling it repaints the outline, so a starred row
+ * still read as empty. */
+export function starGlyphs(size = 15) {
+  const line = lucide('star', size);
+  line.classList.add('star-line');
+  const fill = lucide('starFill', size);
+  fill.classList.add('star-fill');
+  const frag = document.createDocumentFragment();
+  frag.append(line, fill);
+  return frag;
 }
 
 /* The SAME icons on canvas.

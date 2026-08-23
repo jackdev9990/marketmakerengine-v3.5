@@ -900,7 +900,6 @@ kbd {
 }
 .ip-star:hover { color: var(--ink); }
 .ip-star.on { color: #d0a05a; }
-.ip-star.on svg { fill: currentColor; }
 /* THE TICKER.
  *
  * This asked for `--mono`, which the shipping appearance defines as the UI face - so the symbol
@@ -1153,8 +1152,9 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
   font: var(--t-lg) var(--ui);
   text-align: left;
   cursor: pointer;
+  transition: background 110ms linear, color 110ms linear;
 }
-.im-cat svg { color: var(--ink-faint); flex: 0 0 auto; }
+.im-cat svg { color: var(--ink-faint); flex: 0 0 auto; transition: color 110ms linear; }
 .im-cat:hover { color: var(--ink); }
 .im-cat:hover svg { color: var(--ink); }
 .im-cat.on { background: var(--sel); color: var(--ink); }
@@ -1173,12 +1173,26 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
   border-radius: 6px;
   cursor: pointer;
 }
-.im-row:hover .im-name { color: var(--ink); }
+/* The pointer's row and the keyboard's row sit on the same quiet plate the category rail uses.
+   Ink lift alone was the grammar here, and on a 34-row list it is not enough: the eye tracks the
+   plate, and every reference dialog this window is modelled on highlights the whole row. */
+.im-row:hover, .im-row.kb { background: var(--sel); }
+.im-row:hover .im-name, .im-row.kb .im-name { color: var(--ink); }
+/* The keyboard's row shows everything hover would - the star, the gear - or arrow-walking the
+   list would land on controls the mouse can see and the keyboard cannot. */
+.im-row.kb .im-star, .im-row.kb .im-gear { opacity: 1; }
+.im-row.kb .im-note { color: var(--ink-dim); }
 /* The star waits for the pointer, exactly like the gear - a column of stars ahead of every name
    turns a list into a control panel. A STARRED one stays visible: state is not hover. */
 .im-row .im-star { opacity: 0; }
 .im-row:hover .im-star, .im-row .im-star.on { opacity: 1; }
 .im-tick { width: 16px; flex: 0 0 16px; color: var(--ink); font-size: var(--t-sm); }
+/* The tick a click just earned arrives over the product's own interval; every other tick in the
+   column is state, already settled, and draws that way. See `.pop` beside the star rules. */
+.im-tick.pop svg { animation: star-in 140ms var(--ease); }
+@media (prefers-reduced-motion: reduce) {
+  .im-tick.pop svg { animation: none; }
+}
 .im-row.on .im-name { color: var(--ink); }
 .im-label { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .im-name { color: var(--ink-dim); font-size: var(--t-md); font-weight: var(--w-medium); }
@@ -1220,6 +1234,7 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
   font-size: var(--t-sm);
   cursor: pointer;
   opacity: 0;
+  transition: opacity 110ms linear, color 110ms linear;
 }
 .im-row:hover .im-gear { opacity: 1; }
 .im-gear:hover { color: var(--ink); }
@@ -1417,11 +1432,10 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: color 120ms linear;
+  transition: color 110ms linear, opacity 110ms linear;
 }
 .im-star:hover { color: var(--ink-dim); }
 .im-star.on { color: #d0a05a; }
-.im-star.on svg { fill: currentColor; }
 
 /* the mirrored profile sits flush in the liq panel */
 .lm-profile { display: block; margin: 2px 0 6px; border-radius: 4px; background: var(--bg); }
@@ -2497,7 +2511,6 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 /* Tracked is a state, so it is filled rather than merely brighter: an outline that got 20% lighter
    is not an answer to "is this one on my list". */
 .wv-star.on { color: #e8b14d; }
-.wv-star.on svg { fill: currentColor; }
 
 /* The tile row is the account page's furniture. On the board there are no tiles, and an empty
    grid still holds its padding - a 24px band of nothing between the header and the first row. */

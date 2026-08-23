@@ -127,6 +127,17 @@ const CHROME = {
   keyboard: 'keyboard', gripVertical: 'dots-six-vertical',
 };
 
+/* ------------------------------------------------------------------- FILLED
+ * The SAME set's fill weight, for the few glyphs that carry a chosen state. A favourite star
+ * that is ON is solid - and painting `fill: currentColor` onto the light weight never made it
+ * solid, because Phosphor's outline weights ARE filled paths: the path traces the outline, so
+ * refilling it repaints the outline. The solid star is the set's own, not our re-drawing. */
+const FILL_DIR = 'node_modules/@phosphor-icons/core/assets/fill';
+const FILL_FILE = (name) => `${name}-fill.svg`;
+const FILLED = {
+  starFill: 'star',
+};
+
 /* ----------------------------------------------------------------- AUTHORED
  * The instruments, on OUR 24 grid, stroked at INSTRUMENT_STROKE so they carry the same weight as
  * the set's own outlines. Every entry is a picture of the thing the tool draws, and every entry
@@ -252,6 +263,16 @@ for (const [ours, theirs] of Object.entries(CHROME)) {
   rows.push(`  ${ours}: [${parts.join(', ')}],`);
   frames.push(`  ${ours}: ${JSON.stringify(vb)},`);
 }
+for (const [ours, theirs] of Object.entries(FILLED)) {
+  if (CHROME[ours] || AUTHORED[ours]) { missing.push(`${ours} is in FILLED and another table`); continue; }
+  const f = join(FILL_DIR, FILL_FILE(theirs));
+  if (!existsSync(f)) { missing.push(`${ours} -> phosphor-fill/${theirs} (no such icon)`); continue; }
+  const { vb, parts } = extract(readFileSync(f, 'utf8'));
+  if (!vb) { missing.push(`${ours} -> phosphor-fill/${theirs} (no viewBox)`); continue; }
+  if (!parts.length) { missing.push(`${ours} -> phosphor-fill/${theirs} (no drawable parts)`); continue; }
+  rows.push(`  ${ours}: [${parts.join(', ')}],`);
+  frames.push(`  ${ours}: ${JSON.stringify(vb)},`);
+}
 rows.push('');
 rows.push('  /* AUTHORED - the instruments no general icon set contains, on our own 24 grid.');
 rows.push('     See tools/gen-icons.mjs. */');
@@ -288,5 +309,6 @@ src = src.replace(/export const INSTRUMENT_STROKE = [\d.]+;/,
   `export const INSTRUMENT_STROKE = ${INSTRUMENT_STROKE};`);
 writeFileSync('web/lib/icons.js', src);
 
-console.log(`wrote ${Object.keys(CHROME).length + Object.keys(AUTHORED).length} icons `
-  + `(${Object.keys(CHROME).length} Phosphor, ${Object.keys(AUTHORED).length} authored)`);
+console.log(`wrote ${Object.keys(CHROME).length + Object.keys(FILLED).length + Object.keys(AUTHORED).length} icons `
+  + `(${Object.keys(CHROME).length} Phosphor, ${Object.keys(FILLED).length} fill-weight, `
+  + `${Object.keys(AUTHORED).length} authored)`);

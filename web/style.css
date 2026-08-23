@@ -607,11 +607,26 @@ input[type="number"] {
 .toolfly-row.off { color: var(--ink-faint); cursor: default; }
 .toolfly-row.off:hover { background: transparent; color: var(--ink-faint); }
 .toolfly-why { margin-left: auto; color: var(--ink-faint); font-size: var(--t-xs); }
-.toolfly-star { display: inline-flex; color: var(--ink-faint); opacity: 0; }
+.toolfly-star { display: inline-flex; color: var(--ink-faint); opacity: 0; transition: opacity 110ms linear, color 110ms linear; }
 .toolfly-row:hover .toolfly-star, .toolfly-star.on { opacity: 1; }
 .toolfly-star.on { color: #d0a05a; }
-.toolfly-star.on svg { fill: currentColor; }
 .toolfly-star:hover { color: var(--ink); }
+
+/* EVERY favourite star in the product is two glyphs, one shown: the set's outline until the
+   control carries `.on`, the set's own SOLID fill-weight star after (starGlyphs in icons.js).
+   `fill: currentColor` on the outline glyph was a no-op everywhere it was written - Phosphor's
+   light weight draws its star as an outline whose path is itself filled, so refilling the path
+   repainted the outline - and a starred row read exactly like an unstarred one. */
+.star-fill { display: none; }
+.on > .star-fill { display: block; }
+.on > .star-line { display: none; }
+/* Chosen IS a change of state, so the solid glyph lands with the product's own interval - only
+   when the control was just clicked (`.pop`), never on a repaint of rows starred long ago. */
+@keyframes star-in { from { opacity: 0; transform: scale(.55); } to { opacity: 1; transform: none; } }
+.pop.on > .star-fill { animation: star-in 140ms var(--ease); }
+@media (prefers-reduced-motion: reduce) {
+  .pop.on > .star-fill { animation: none; }
+}
 
 /* Rail tooltip. The native title attribute takes a second to appear and cannot put the shortcut
    on its own line, and a tool palette is exactly where someone is hunting for a shortcut. */

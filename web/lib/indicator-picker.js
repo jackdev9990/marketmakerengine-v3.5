@@ -48,9 +48,9 @@ export const CATALOGUE = [
   { group: 'Order flow', name: 'Candle statistics', path: 'cs.show', dialog: 'cs',
     blurb: 'Total volume and delta printed above each candle.' },
   { group: 'Order flow', name: 'DOM & Tape', path: 'domWin.show', dialog: 'domWin',
-    blurb: 'The resting book and the tape, docked right or floating. Live only.' },
-  { group: 'Order flow', name: 'Order book levels', path: 'dbook.show', dialog: 'dbook',
-    blurb: 'Where limit orders are resting, drawn on the chart. Live only.' },
+    blurb: 'The depth ladder and the tape as their own panel on the right, docked or floating. Live only.' },
+  { group: 'Order flow', name: 'Order book on chart', path: 'dbook.show', dialog: 'dbook',
+    blurb: 'Depth bars hanging off the price axis - bar length is the size resting there, so far walls stay visible zoomed out. Live only.' },
 
   { group: 'Profiles', name: 'Volume profile (right)', path: 'profile.show', dialog: 'profile',
     blurb: 'Traded volume by price over the visible range.' },

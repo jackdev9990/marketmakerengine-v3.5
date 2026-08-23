@@ -3230,16 +3230,14 @@ function draw() {
         minPercent: cfg('dbook.minPercent'),
         maxLines: cfg('dbook.maxLines'),
         rangePercent: cfg('dbook.rangePercent'),
-        extend: cfg('dbook.extend'),
-        weight: cfg('dbook.weight'),
-        maxThickness: cfg('dbook.maxThickness'),
+        barWidth: cfg('dbook.barWidth'),
         opacity: cfg('dbook.opacity'),
         showLabels: cfg('dbook.showLabels'),
         labelCount: cfg('dbook.labelCount'),
         bidColor: cfg('dbook.bidColor'),
         askColor: cfg('dbook.askColor'),
       });
-    } catch (e) { overlayError('Order book levels', e); }
+    } catch (e) { overlayError('Order book on chart', e); }
   }
 
   /* ---- right-hand volume profile, under the clusters ---- */

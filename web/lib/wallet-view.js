@@ -32,7 +32,7 @@
  * tiles put away, not a second implementation that will drift from this one.
  */
 
-import { lucide } from './icons.js';
+import { lucide, starGlyphs } from './icons.js';
 import { showMenuAt } from './menu.js';
 import { askText } from './ask.js';
 /* The account's own curve, ported from HyperDiscipline - see wallet-chart.js. */
@@ -543,7 +543,7 @@ export function renderWalletView(host, opts = {}) {
       star.classList.toggle('on', on);
       star.title = on ? 'Tracked - click to stop' : 'Track this wallet';
       star.innerHTML = '';
-      star.appendChild(lucide('star', 14));
+      star.appendChild(starGlyphs(14));
     };
     star.addEventListener('click', () => {
       if (isTracked(state.address)) untrackWallet(state.address);

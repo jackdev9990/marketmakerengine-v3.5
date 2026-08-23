@@ -281,6 +281,11 @@ export function createLadder(host, api) {
   const TRADED = ['Off', 'Session', '5m', '1m'];
   const FILTERS = [0, 2, 5, 10];
   const UNITS = ['Venue', 'Coin', 'USD'];
+  const ROW_HEIGHTS = [
+    ['Compact - more of the book on screen', 12],
+    ['Normal', 18],
+    ['Tall - easier to read', 24],
+  ];
 
   function openLadderMenu(x, y) {
     const tmode = String(api.get('domWin.traded') || 'Off');
@@ -316,6 +321,16 @@ export function createLadder(host, api) {
         checked: hide === f,
       })),
       { sep: true },
+      /* The one control people actually reach for after the stepper, and until now it only
+         existed as ctrl+scroll - a gesture nothing on screen teaches. Three named sizes cover
+         what anyone means by it; the wheel still tunes by the pixel. */
+      { head: 'Row height' },
+      ...ROW_HEIGHTS.map(([nm, h]) => ({
+        label: nm,
+        action: 'rowh:' + h,
+        checked: rowHeight() === h,
+      })),
+      { sep: true },
       { head: 'Sizes counted in' },
       ...UNITS.map((u) => ({
         label: u === 'Venue' ? `As the venue quotes them (${unitLabel()})`
@@ -343,6 +358,7 @@ export function createLadder(host, api) {
       const [k, v] = action.split(':');
       if (k === 'traded') { api.set('domWin.traded', v); loadVap(); }
       else if (k === 'hide') api.set('domWin.hideBelow', Number(v));
+      else if (k === 'rowh') api.set('domWin.rowHeight', Number(v));
       else if (k === 'unit') api.set('domWin.sizeUnit', v);
       else if (k === 'levels') { api.set('domWin.levels', !api.get('domWin.levels')); loadVap(); }
       else if (k === 'cum') api.set('domWin.cumulative', !api.get('domWin.cumulative'));
@@ -1073,12 +1089,21 @@ export function createLadder(host, api) {
     const lastRowIdx = st.lastPrice != null
       ? Math.round((topPrice - Math.floor(st.lastPrice / s) * s) / s) : -1;
 
+    /* One device pixel, in CSS units - the gap between a bar and its row's edge. At 125% or 150%
+       display scaling a literal 1 is one and a quarter physical pixels, which is the smear this
+       whole block exists to avoid. */
+    const g = snap(1) || 1;
     for (const r of visible) {
       const y = top + r.i * rowH;
       if (y + rowH < top || y > top + bodyH) continue;
+      /* The row's own edges, on whole device pixels. Every rect in this row is derived from the
+         pair, so bars, grounds and highlights share edges exactly and nothing is drawn across a
+         pixel boundary - the difference between a ruled table and a photocopy of one. */
+      const ys = snap(y);
+      const yh = snap(y + rowH) - ys;
       if (r.i % 2 === 1) {
         ctx.fillStyle = withAlpha(PALETTE.ink, 0.015);
-        ctx.fillRect(0, y, ladderW, rowH);
+        ctx.fillRect(0, ys, ladderW, yh);
       }
       /* PAST THE EDGE OF WHAT WAS PUBLISHED. An empty row inside the book means nobody is
          bidding there; an empty row outside it means nobody told us. Those are opposite facts
@@ -1087,16 +1112,16 @@ export function createLadder(host, api) {
       const beyond = r.p > bookHi || r.p < bookLo;
       if (beyond) {
         ctx.fillStyle = withAlpha(PALETTE.bg, 0.8);
-        ctx.fillRect(0, y, ladderW, rowH);
+        ctx.fillRect(0, ys, ladderW, yh);
       }
       if (r.i === lastRowIdx) {
         ctx.fillStyle = withAlpha(up ? PALETTE.buy : PALETTE.sell, 0.14);
-        ctx.fillRect(0, y, ladderW, rowH);
+        ctx.fillRect(0, ys, ladderW, yh);
       }
       /* The touch gets a seam, so the eye lands on the spread without hunting for it. */
       if (bb != null && r.p <= bb && r.p + s > bb) {
         ctx.fillStyle = withAlpha(PALETTE.ink, 0.35);
-        ctx.fillRect(0, y, ladderW, 1);
+        ctx.fillRect(0, ys, ladderW, g);
       }
 
       /* BOTH SIDES OF A ROW, not whichever happened to be larger.
@@ -1108,28 +1133,30 @@ export function createLadder(host, api) {
       const drawSide = (sz, isBid, heldSz) => {
         if (!(sz > 0)) return;
         const col = isBid ? PALETTE.buy : PALETTE.sell;
-        const w = Math.max(2, Math.min(sideW - 6, Math.round((sz / ref) * (sideW - 6))));
+        const w = snap(Math.max(2, Math.min(sideW - 6, Math.round((sz / ref) * (sideW - 6)))));
         const capped = w >= sideW - 6;
         const key = isBid ? r.key : `a${r.key}`;
         const age = st.flash.get(key);
         const k = age != null ? 1 - (nowT - age) / FLASH_MS : 0;
         const grew = (st.flashDir.get(key) ?? 1) > 0;
+        const by = ys + g;
+        const bh = yh - 2 * g;
 
         if (cumBid) {
-          const cw = Math.max(1, Math.round((r.cum / cumRef) * (sideW - 6)));
+          const cw = snap(Math.max(1, Math.round((r.cum / cumRef) * (sideW - 6))));
           ctx.fillStyle = withAlpha(col, 0.1);
-          ctx.fillRect(isBid ? px - cw : px + priceW, y + 1, cw, rowH - 2);
+          ctx.fillRect(isBid ? px - cw : px + priceW, by, cw, bh);
         }
         ctx.fillStyle = k > 0 && !grew
           ? withAlpha(PALETTE.ink, 0.14 + 0.22 * k)
           : withAlpha(col, 0.34 + (k > 0 ? 0.44 * k : 0));
-        ctx.fillRect(isBid ? px - w : px + priceW, y + 1, w, rowH - 2);
+        ctx.fillRect(isBid ? px - w : px + priceW, by, w, bh);
         /* The biggest resting level in the column is outlined rather than recoloured: it is the
            one row being watched for a pull, and it has to stay findable at a glance. */
         if (sz === maxRow && maxRow > 0) {
           ctx.strokeStyle = withAlpha(col, 0.95);
           ctx.lineWidth = 1;
-          ctx.strokeRect((isBid ? px - w : px + priceW) + 0.5, y + 1.5, Math.max(1, w - 1), Math.max(1, rowH - 3));
+          ctx.strokeRect((isBid ? px - w : px + priceW) + hairline(), by + hairline(), Math.max(1, w - g), Math.max(1, bh - g));
         }
         /* THE MARK ONLY APPEARS WHEN IT HAS SOMETHING TO SAY.
          *
@@ -1147,12 +1174,12 @@ export function createLadder(host, api) {
           if (w - hw < 3) return;   // a gap too small to see is a mark with nothing to say
           const hx = isBid ? px - hw : px + priceW + hw;
           ctx.fillStyle = withAlpha(isBid ? PALETTE.buyHi : PALETTE.sellHi, 0.95);
-          ctx.fillRect(Math.round(hx) - (isBid ? 1 : 0), y + 1, 1, rowH - 2);
+          ctx.fillRect(snap(hx) - (isBid ? g : 0), by, g, bh);
         }
         if (rowH >= 12) {
           ctx.fillStyle = capped || sz === maxRow ? PALETTE.ink : PALETTE.inkDim;
           ctx.textAlign = isBid ? 'right' : 'left';
-          ctx.fillText(fmtSize(sz), isBid ? px - 5 : px + priceW + 5, y + rowH / 2);
+          ctx.fillText(fmtSize(sz), isBid ? px - 5 : px + priceW + 5, ys + yh / 2);
         }
       };
       drawSide(r.bSz, true, r.bHeld);
@@ -1162,21 +1189,21 @@ export function createLadder(host, api) {
         const t = traded.at(r.p);
         if (t && t.buy + t.sell > 0) {
           const w = Math.max(1, Math.round(((t.buy + t.sell) / tradedRef) * (priceW - 2)));
-          const buyW = Math.round(w * (t.buy / (t.buy + t.sell)));
+          const buyW = snap(Math.round(w * (t.buy / (t.buy + t.sell))));
           /* Buys from the left, sells from the right, meeting where the split is - so a row that
              traded mostly into offers leans one way and the eye reads the balance without a
              number. Kept faint: this is ground for the price, never a competitor to it. */
           ctx.fillStyle = withAlpha(PALETTE.buy, 0.3);
-          ctx.fillRect(px + 1, y + 1, buyW, rowH - 2);
+          ctx.fillRect(px + g, ys + g, buyW, yh - 2 * g);
           ctx.fillStyle = withAlpha(PALETTE.sell, 0.3);
-          ctx.fillRect(px + 1 + buyW, y + 1, w - buyW, rowH - 2);
+          ctx.fillRect(px + g + buyW, ys + g, snap(w) - buyW, yh - 2 * g);
         }
       }
 
       ctx.fillStyle = beyond ? withAlpha(PALETTE.inkFaint, 0.5)
         : r.i === lastRowIdx ? PALETTE.ink : PALETTE.inkDim;
       ctx.textAlign = 'center';
-      ctx.fillText(full(r.p, dp), px + priceW / 2, y + rowH / 2);
+      ctx.fillText(full(r.p, dp), px + priceW / 2, ys + yh / 2);
     }
 
     /* -------- the session's own marks --------
@@ -1393,8 +1420,8 @@ export function createLadder(host, api) {
     ctx.strokeStyle = PALETTE.line;
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(x0 + 0.5, 0);
-    ctx.lineTo(x0 + 0.5, H);
+    ctx.moveTo(snap(x0) + hairline(), 0);
+    ctx.lineTo(snap(x0) + hairline(), H);
     ctx.stroke();
 
     /* THREE COLUMNS SIZED FROM THE COLUMN, not from three fixed offsets. The old geometry put
@@ -1460,11 +1487,14 @@ export function createLadder(host, api) {
     ctx.font = `10px ${PALETTE.uiNum}`;
     for (let i = 0; i < n && i < st.tape.length; i++) {
       const t = st.tape[st.tape.length - 1 - i];
-      const y = top + i * TAPE_ROW_H;
+      /* Row edges on whole device pixels, same reason as the ladder's rows: a strip of
+         one-CSS-pixel gaps at 125% scaling is a strip of smeared seams. */
+      const y = snap(top + i * TAPE_ROW_H);
+      const rh = snap(top + (i + 1) * TAPE_ROW_H) - y;
       const col = t.side === 'buy' ? PALETTE.buy : PALETTE.sell;
-      const w = Math.min(tapeW - 2, Math.round((conv(t.size, t.price) / ref) * (tapeW - 2)));
+      const w = snap(Math.min(tapeW - 2, Math.round((conv(t.size, t.price) / ref) * (tapeW - 2))));
       ctx.fillStyle = withAlpha(col, conv(t.size, t.price) >= ref ? 0.22 : 0.1);
-      ctx.fillRect(x0 + 1, y, Math.max(1, w), TAPE_ROW_H - 1);
+      ctx.fillRect(snap(x0) + (snap(1) || 1), y, Math.max(1, w), rh - (snap(1) || 1));
       if (timeX != null) {
         ctx.fillStyle = PALETTE.inkFaint;
         ctx.textAlign = 'left';

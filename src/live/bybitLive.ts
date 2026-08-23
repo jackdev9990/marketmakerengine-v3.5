@@ -21,6 +21,11 @@ const LINEAR_WS_URL = 'wss://stream.bybit.com/v5/public/linear';
  * 100-200ms upstream). Ten frames a second is where "live" starts feeling live; the fan-out is
  * SSE with conflation, so the cost scales with viewers, not trades. */
 const EMIT_MS = 100;
+/* The raw tape flushes faster than the bar rooms. The DOM ladder's last-price line and the time &
+ * sales strip both ride this stream, and at 100ms the line visibly trailed the book beside it -
+ * the book now pushes the moment the venue's update lands. 50ms halves the worst-case wait for a
+ * print to reach the screen; the payload is a handful of trades either way. */
+const TAPE_EMIT_MS = 50;
 
 export interface LiveSpec {
   symbol: string;
@@ -373,7 +378,7 @@ export function subscribeTape(symbol: string, fn: (trades: Trade[]) => void): ()
       if (!t || !t.pending.length || !t.listeners.size) return;
       const batch = t.pending.splice(0, t.pending.length);
       for (const l of t.listeners) l(batch);
-    }, EMIT_MS);
+    }, TAPE_EMIT_MS);
     (tape as any).timer = timer;
     connect(symbol);
   }

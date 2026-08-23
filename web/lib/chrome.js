@@ -1,4 +1,4 @@
-import { lucide } from './icons.js';
+import { lucide, starGlyphs } from './icons.js';
 import { drawIcon, hasDrawIcon } from './draw-icons.js';
 import { claimHover, releaseHover } from './hover-guard.js';
 import { softFocus } from './device.js';
@@ -82,9 +82,9 @@ export const INDICATOR_META = {
   cs: { name: 'Candle Statistics', cat: 'Order flow',
     note: 'Total volume and delta printed above each candle' },
   domw: { name: 'DOM & Tape', cat: 'Order flow',
-    note: 'The resting book and the tape, docked right or floating. Live only' },
-  dbook: { name: 'Order book levels', cat: 'Order flow',
-    note: 'Where limit orders are resting, drawn on the chart. Live only' },
+    note: 'The depth ladder and the tape as their own panel, docked right or floating. Live only' },
+  dbook: { name: 'Order book on chart', cat: 'Order flow',
+    note: 'Depth bars on the price axis - the length of a bar is the size resting there. Live only' },
 };
 
 export const INDICATORS = [
@@ -688,13 +688,14 @@ function toolRow(t, api, groupId) {
   row.appendChild(el('span', 'toolfly-name', t.title));
   if (t.key) row.appendChild(el('kbd', null, t.key.replace(' ', ' + ')));
   const star = el('span', 'toolfly-star' + (pinnedTools().includes(t.id) ? ' on' : ''));
-  star.appendChild(lucide('star', 13));
+  star.appendChild(starGlyphs(13));
   star.title = 'Pin to the toolbar';
   star.addEventListener('pointerdown', (e) => e.stopPropagation());
   star.addEventListener('click', (e) => {
     e.stopPropagation();
     togglePinnedTool(t.id);
     star.classList.toggle('on');
+    star.classList.toggle('pop', star.classList.contains('on'));
     if (api.refreshChrome) api.refreshChrome();
   });
   row.appendChild(star);

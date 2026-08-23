@@ -11,7 +11,7 @@
  */
 
 import { openWindow, closeWindow } from './window.js';
-import { lucide } from './icons.js';
+import { lucide, starGlyphs } from './icons.js';
 import { setTicker } from './ticker.js';
 import { softFocus } from './device.js';
 
@@ -129,7 +129,7 @@ export function openInstrumentPicker(pairs, current, handlers) {
 
     const vrow = el('div', 'ip-pills');
     const star = el('button', 'ip-pill ip-fav' + (favOnly ? ' on' : ''));
-    star.appendChild(lucide('star', 13));
+    star.appendChild(starGlyphs(13));
     star.title = 'Favourites only';
     star.addEventListener('click', () => {
       favOnly = !favOnly;
@@ -219,7 +219,7 @@ export function openInstrumentPicker(pairs, current, handlers) {
           const row = el('div', 'ip-row' + (on ? ' on' : ''));
 
           const fav = el('button', 'ip-star' + (favs.has(r.key) ? ' on' : ''));
-          fav.appendChild(lucide('star', 12));
+          fav.appendChild(starGlyphs(12));
           fav.title = 'Favourite';
           fav.addEventListener('click', (ev) => {
             ev.stopPropagation();

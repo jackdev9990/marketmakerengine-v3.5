@@ -24,16 +24,17 @@
 const WS_URL = 'wss://stream.bybit.com/v5/public/inverse';
 const LINEAR_WS_URL = 'wss://stream.bybit.com/v5/public/linear';
 const DEPTHS = [500, 200, 50];
-/* The book is re-sent to viewers on a timer rather than on every upstream delta - Bybit pushes a
- * depth-50 update every 20ms and nobody can read 50 changes a second. 200ms was chosen for the
- * bytes; at that rate the column visibly STEPS, and the reference terminal's ladder moves
- * continuously, which is most of what makes it read as live. 80ms is 12 frames a second: still a
- * twelfth of the upstream rate, and past the point where the eye reads motion rather than
- * redraws. */
-/* 100ms, not 200: the parallel session measured the ladder at 1.3% of wall time, so the CPU
-   headroom is real, and a book that steps ten times a second is most of what "smooth" means
-   on a DOM column. ~20KB/s per viewer, which this box does not feel. */
-const EMIT_MS = 100;
+/* PUSHED WHEN DATA ARRIVES, floored, swept.
+ *
+ * The old design re-sent the book on a fixed 100ms timer, which added an average of 50ms - and up
+ * to a full interval - of pure phase lag on top of the venue's own batching: an update landing
+ * just after a tick sat in memory until the next one. The owner read that as "the ladder lags",
+ * and he was right. Now a frame goes out the moment an upstream update lands, provided EMIT_MS
+ * has passed since the previous frame; a sweep timer at the same cadence catches whatever the
+ * floor deferred. The floor is what keeps a depth-50 stream (20ms upstream) from turning into 50
+ * repaints a second nobody can read; at the 100ms cadence our depths actually push at, the floor
+ * never engages and latency is the wire's. */
+const EMIT_MS = 50;
 
 export interface BookLevel {
   price: number;
@@ -100,6 +101,8 @@ interface Book {
   /** Set when a seed lands, so the next frame carries the new depth instead of the next tenth. */
   freshSeed?: boolean;
   beat?: number;
+  /** When the last frame actually went out - the floor requestEmit measures against. */
+  lastEmit?: number;
 }
 
 const books = new Map<string, Book>();
@@ -164,6 +167,7 @@ const NEAR_LEVELS = 150;
 function emit(book: Book): void {
   if (!book.dirty || !book.ready || !book.listeners.size) return;
   book.dirty = false;
+  book.lastEmit = Date.now();
   book.beat = (book.beat ?? 0) + 1;
   /* A SEED THAT HAS JUST LANDED GOES OUT AT ONCE. Deep frames are one in ten by default, which
      is right for a book that only breathes - but the moment the far levels arrive, the ladder is
@@ -289,6 +293,12 @@ function onMessage(raw: string, url: string): void {
 
   book.ts = Number(msg.ts ?? Date.now());
   book.dirty = true;
+  requestEmit(book);
+}
+
+/** Send now if the floor allows; otherwise the sweep timer delivers it within EMIT_MS. */
+function requestEmit(book: Book): void {
+  if (Date.now() - (book.lastEmit ?? 0) >= EMIT_MS) emit(book);
 }
 
 /* ------------------------------------------------------------- the deep seed
@@ -352,6 +362,7 @@ async function seedDeep(symbol: string): Promise<void> {
     live.deepLevels = Math.max(live.seedBids.size, live.seedAsks.size);
     live.dirty = true;
     live.freshSeed = true;
+    requestEmit(live);
   } catch {
     /* the socket book is still correct without the seed; depth is a bonus, not a dependency */
   }
