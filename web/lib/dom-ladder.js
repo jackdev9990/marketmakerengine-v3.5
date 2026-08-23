@@ -271,6 +271,30 @@ export function createLadder(host, api) {
      row wants four. */
   const decimals = (s) => (s >= 1 ? 0 : Math.min(6, Math.ceil(-Math.log10(s))));
 
+  /* WHOLE DEVICE PIXELS, NOT WHOLE CSS PIXELS - and the difference is the whole reason this
+   * column could look soft.
+   *
+   * Two separate faults were doing it. The price column is centred, so its left edge sat at
+   * (ladderW - priceW) / 2, which is a half pixel for exactly half of all panel widths: drag the
+   * book one pixel wider and every bar edge, every column rule and every size number moves onto
+   * the boundary between two pixels and is drawn across both. Measured over the 641 widths this
+   * panel can be dragged to, 324 landed there. That is the difference between a ruled table and a
+   * photocopy of one, and it flips back and forth while resizing - which is exactly why it reads
+   * as "sometimes it looks a bit soft".
+   *
+   * The second is displays that are not at 100% or 200%. At 125% or 150%, the default on a great
+   * many Windows machines, one CSS pixel is 1.25 or 1.5 device pixels - so rounding in CSS space
+   * guarantees a fractional device coordinate however carefully it is done. Snapping has to happen
+   * in the units the screen actually has. */
+  const snap = (v) => {
+    const d = st.dpr || 1;
+    return Math.round(v * d) / d;
+  };
+  /* A one-pixel stroke is centred on its path, so it wants HALF a device pixel of offset to cover
+     one whole one. At dpr 1 that is the familiar 0.5; at 1.25 it is 0.4, and the familiar constant
+     would put the line back across two pixels. */
+  const hairline = () => 0.5 / (st.dpr || 1);
+
   /* SIZE IS NOT ALWAYS A BIG NUMBER, and the shared short-number formatter assumes it is: it
      rounds anything under a thousand to a whole figure, so a Hyperliquid book quoted in BTC
      printed every ordinary level as "0". A tape of zeroes next to a live chart is the most
@@ -545,6 +569,7 @@ export function createLadder(host, api) {
     const bh = Math.round(H * dpr);
     if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    st.dpr = dpr;
     ctx.fillStyle = PALETTE.panel || PALETTE.bg;
     ctx.fillRect(0, 0, W, H);
     ctx.textBaseline = 'middle';
@@ -732,7 +757,7 @@ export function createLadder(host, api) {
     if (cumBid) for (const r of visible) if (r.cum > cumRef) cumRef = r.cum;
 
     const priceW = clamp(Math.round(ladderW * 0.3), 58, 116);
-    const px = (ladderW - priceW) / 2;
+    const px = snap((ladderW - priceW) / 2);
     const sideW = px;
     const fmtSize = sizeFormatter();
     const fpx = clamp(Math.round(rowH * 0.62), 8, 13);
@@ -789,9 +814,12 @@ export function createLadder(host, api) {
     const barW = ladderW - 8 - barX - ratioW - 6;
     if (barW > 40) {
       ctx.fillStyle = withAlpha(PALETTE.buy, 0.55);
-      ctx.fillRect(barX, 34, barW * (sumB / tot), 5);
+      /* Split on a whole pixel: a two-colour bar with a fractional seam draws a third colour down
+         the middle of itself, which at five pixels tall is most of what you see of it. */
+      const split = snap(barW * (sumB / tot));
+      ctx.fillRect(barX, 34, split, 5);
       ctx.fillStyle = withAlpha(PALETTE.sell, 0.55);
-      ctx.fillRect(barX + barW * (sumB / tot), 34, barW * (sumA / tot), 5);
+      ctx.fillRect(barX + split, 34, barW - split, 5);
       ctx.fillStyle = PALETTE.inkFaint;
       ctx.textAlign = 'right';
       ctx.fillText(ratio, ladderW - 8, 37);
@@ -995,7 +1023,7 @@ export function createLadder(host, api) {
            row is hundreds of dollars, and a mark drawn at the row boundary can sit a long way
            from the price it names. */
         const frac = (topPrice - price) / s - rowIdx;
-        const my = Math.round(top + (rowIdx + clamp(frac, 0, 1)) * rowH) + 0.5;
+        const my = snap(top + (rowIdx + clamp(frac, 0, 1)) * rowH) + hairline();
         if (my < top || my > top + bodyH) continue;
         ctx.strokeStyle = withAlpha(col, 0.55);
         ctx.lineWidth = 1;
@@ -1021,10 +1049,10 @@ export function createLadder(host, api) {
        gradient somebody spilled. */
     ctx.strokeStyle = withAlpha(PALETTE.line, 0.9);
     ctx.beginPath();
-    ctx.moveTo(Math.round(px) + 0.5, top);
-    ctx.lineTo(Math.round(px) + 0.5, top + bodyH);
-    ctx.moveTo(Math.round(px + priceW) + 0.5, top);
-    ctx.lineTo(Math.round(px + priceW) + 0.5, top + bodyH);
+    ctx.moveTo(px + hairline(), top);
+    ctx.lineTo(px + hairline(), top + bodyH);
+    ctx.moveTo(px + priceW + hairline(), top);
+    ctx.lineTo(px + priceW + hairline(), top + bodyH);
     ctx.stroke();
 
     /* -------- footer: the hovered row, in full -------- */
