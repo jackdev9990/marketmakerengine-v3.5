@@ -22,8 +22,9 @@
  */
 
 import { PALETTE, DASH_PATTERNS as NAMED_DASHES } from './draw.js';
-import { drawFrvp, optOf as frvpOpt } from './frvp.js';
+import { drawFrvp, optOf as frvpOpt, axisLevelsOf } from './frvp.js';
 import { maxOf } from './extent.js';
+import { stamp, displayZone } from './timefmt.js';
 
 const LS_PREFIX = 'orderflow.drawings.';
 /* Hit tolerance and handle size follow the POINTER, not the screen.
@@ -412,6 +413,7 @@ export function hitTest(x, y, g) {
     if (d.hidden || d.locked) continue; // hidden cannot be seen, locked cannot be grabbed
     if (!drawingVisible(d, g)) continue; // not on THIS kind of chart right now
     const pts = d.points.map((p) => px(g, p));
+    if (d.type === 'avwap') applyAvwapAnchor(d, g, pts);
 
     for (let h = 0; h < pts.length; h++) {
       if (Math.abs(x - pts[h].x) <= GRAB && Math.abs(y - pts[h].y) <= GRAB) {
@@ -424,18 +426,15 @@ export function hitTest(x, y, g) {
       if (after && Math.abs(y - pts[0].y) <= GRAB) return { id: d.id, handle: -1 };
     } else if (d.type === 'avwap') {
       /* The line people see is the CURVE; the anchor row was only where the curve begins.
-       * Sampled against the memoized series, clipped to the bars actually on screen. */
-      const series = avwapSeries(d.points[0].t, g, d.source);
-      const vis = g.bars && g.bars.length
-        ? { a: g.bars[0].timeStart, b: g.bars[g.bars.length - 1].timeStart } : null;
+       * Sampled against the memoized series over exactly the points that were painted, so what
+       * is grabbable is what is drawn. */
+      const scr = avwapScreen(d, g);
       let px0 = null;
       let py0 = null;
-      for (const sPt of series) {
-        if (vis && (sPt.t < vis.a || sPt.t > vis.b)) continue;
-        const sx = g.xOfTime(sPt.t);
-        const sy = g.yOf(sPt.price);
-        if (px0 != null
-          && dist2ToSegment(x, y, px0, py0, sx, sy) <= GRAB * GRAB) {
+      for (let i = scr ? scr.i0 : 0; scr && i <= scr.i1; i++) {
+        const sx = scr.xAt(scr.series[i]);
+        const sy = g.yOf(scr.series[i].price);
+        if (px0 != null && dist2ToSegment(x, y, px0, py0, sx, sy) <= GRAB * GRAB) {
           return { id: d.id, handle: -1 };
         }
         px0 = sx;
@@ -684,7 +683,7 @@ const find = (id) => state.items.find((d) => d.id === id);
  * which reads as cheap at exactly the weight the reference defaults to. */
 const snapPx = (v, lw) => Math.round(v) + ((Math.round(lw) % 2) ? 0.5 : 0);
 
-function commit(type, points) {
+function commit(type, points, g) {
   /* The zoom tool leaves nothing behind: the dragged range goes to the viewport and the
      "drawing" never exists. */
   if (type === 'zoomin') {
@@ -698,6 +697,7 @@ function commit(type, points) {
   if (type === 'pshort') { type = 'position'; side = 'short'; }
   /* The reference draws new lines at 2px - 1px at chart scale is a hairline, and the owner
      called it exactly that. The brush gets a full pen body. */
+  if (type === 'avwap' && points.length) points = [anchorToBar(points[0], g, null)];
   const d = { id: nextId(), type, points, width: type === 'brush' ? 3 : type === 'highlight' ? 12 : 2 };
   if (side) d.side = side;
   if (type === 'text') d.label = 'note';
@@ -798,7 +798,7 @@ export function pointerDown(x, y, g, e) {
   }
 
   if (state.draft.points.length >= sp.points) {
-    commit(state.draft.type, state.draft.points);
+    commit(state.draft.type, state.draft.points, g);
     state.draft = null;
     // one-shot: the reference returns to the cursor unless shift is held - or unless the
     // pencil-lock says keep drawing
@@ -825,6 +825,10 @@ export function pointerMove(x, y, g) {
       // the whole shape travels together, so its proportions survive
       d.points = state.drag.startPts.map((p) => ({ t: p.t + dt, price: p.price + dp }));
     }
+    /* An anchored VWAP re-anchors to whichever bar it is dragged over, the way the reference's
+       does: the line steps bar to bar under the hand instead of sliding between them, and its
+       handle stays welded to the point the line starts at. */
+    if (d.type === 'avwap') d.points = [anchorToBar(d.points[0], g, d.source)];
     return true;
   }
 
@@ -1156,8 +1160,13 @@ function avwapSeries(startT, g, source) {
   let pv = 0;
   let vol = 0;
   let p2v = 0;
-  for (const b of src) {
-    if (b.timeStart < startT) continue;
+  /* Walk from the anchor, not from the start of the archive. The loaded window is up to a
+     quarter of a million bars and the anchor is usually near its right-hand end, so scanning
+     from bar zero to skip everything before it was the whole cost of this function. */
+  let i = barIndexAt(src, startT);
+  if (src[i].timeStart < startT) i++;
+  for (; i < src.length; i++) {
+    const b = src[i];
     const typical = srcFn(b);
     pv += typical * b.volume;
     p2v += typical * typical * b.volume;
@@ -1170,6 +1179,106 @@ function avwapSeries(startT, g, source) {
   if (avwapMemo.size > 24) avwapMemo.clear();
   avwapMemo.set(key, out);
   return out;
+}
+
+/** Index of the last sample at or before `t` - barIndexAt, for a series of {t, price}. */
+function sIndexAt(series, t) {
+  let lo = 0;
+  let hi = series.length - 1;
+  if (t <= series[0].t) return 0;
+  if (t >= series[hi].t) return hi;
+  while (lo < hi) {
+    const m = (lo + hi + 1) >> 1;
+    if (series[m].t <= t) lo = m;
+    else hi = m - 1;
+  }
+  return lo;
+}
+
+/* Where an anchored VWAP lands on screen: its series, the slice of it the viewport can actually
+ * show, and the x each sample belongs at.
+ *
+ * Both decisions live here rather than at the two call sites that need them, because paint and
+ * hit-test disagreeing about where a line is means a line you can see and cannot grab.
+ *
+ * A sample is drawn at the CENTRE of the bar it came from. Bars are drawn centred on their slot,
+ * and `xOfTime` answers where an INSTANT falls - which for a bar's opening stamp is its left
+ * edge. Plotting the series straight off `timeStart` therefore laid the whole curve half a bar to
+ * the left of the candles it was computed from: at fifteen minutes and a wide zoom, thirty pixels
+ * of a line sitting beside its own data.
+ *
+ * The PAINT is clipped to the viewport. The ACCUMULATION is not - that rule is above and it does
+ * not move - but stroking a quarter of a million off-screen points costs a frame and puts nothing
+ * on it. One sample of margin either side keeps the entry and exit slopes honest.
+ */
+function avwapScreen(d, g) {
+  const series = avwapSeries(d.points[0].t, g, d.source);
+  if (series.length < 2) return null;
+  const half = (g.tfMs || 0) / 2;
+  const xAt = (s) => g.xOfTime(s.t + half);
+  let i0 = 0;
+  let i1 = series.length - 1;
+  if (g.bars && g.bars.length) {
+    i0 = Math.max(0, sIndexAt(series, g.bars[0].timeStart) - 1);
+    i1 = Math.min(i1, sIndexAt(series, g.bars[g.bars.length - 1].timeStart) + 1);
+  }
+  if (i1 < i0) return null;
+  return { series, i0, i1, xAt };
+}
+
+/** The anchor's screen point: where the LINE begins, which is not the price the click landed on
+ *  for a drawing made before anchors were pinned to bars. Null when there is no series yet. */
+function avwapAnchorPx(d, g) {
+  const series = avwapSeries(d.points[0].t, g, d.source);
+  if (!series.length) return null;
+  return { x: g.xOfTime(series[0].t + (g.tfMs || 0) / 2), y: g.yOf(series[0].price) };
+}
+
+/* THE ANCHORED VWAP'S OWN PRICE TAG.
+ *
+ * The axis is outside the drawing layer's clip, so the chart draws the tag with its own furniture
+ * - the same dark chip with a coloured border that every other level on this axis wears. What
+ * lives here is only the number.
+ *
+ * It is settled in the FIRST render pass rather than by the paint, because the axis is drawn
+ * between the two: computed from the paint, the tag would be a frame behind the line it labels,
+ * which while panning is a chip visibly sliding along the axis after its own level.
+ */
+let avwapTags = [];
+
+function publishAvwapLevels(g) {
+  avwapTags = [];
+  if (state.hidden || !g || !g.bars || !g.bars.length) return;
+  for (const d of state.items) {
+    if (d.type !== 'avwap' || d.hidden || d.priceLabel === false) continue;
+    if (!drawingVisible(d, g)) continue;
+    const scr = avwapScreen(d, g);
+    if (!scr) continue;
+    avwapTags.push({ price: scr.series[scr.i1].price, color: d.color || PALETTE.vwap });
+  }
+}
+
+/** Move an anchored VWAP's grab handle onto the start of its own line, in place. Drawings made
+ *  before anchors were pinned to bars still carry the raw click, and a handle drawn where the
+ *  line is not is a handle that grabs nothing. */
+function applyAvwapAnchor(d, g, pts) {
+  const a = avwapAnchorPx(d, g);
+  if (a) pts[0] = a;
+}
+
+/* An anchored VWAP is anchored TO A BAR, so that is what its stored anchor has to be.
+ *
+ * A click lands somewhere inside a bar, at whatever price the pointer was over - a price that has
+ * nothing to do with the average. Stored raw, the line began at the NEXT bar boundary while its
+ * grab handle sat in open space at the price of the click, several rows away from the line it had
+ * just drawn. Pinning the anchor to the bar under the pointer, and to that bar's own value, puts
+ * the handle exactly where the line starts. */
+function anchorToBar(pt, g, source) {
+  const src = g && (g.allBars || g.bars);
+  if (!src || !src.length) return pt;
+  const b = src[barIndexAt(src, pt.t)];
+  const srcFn = AVWAP_SOURCES[source] || AVWAP_SOURCES.hlc3;
+  return { t: b.timeStart, price: srcFn(b) };
 }
 
 /* The reference's per-drawing Visibility tab: which bar kinds, and which spans of them, show
@@ -1314,10 +1423,11 @@ function extended(pts, d, W) {
   return [p0, p1];
 }
 
-function paintOne(ctx, d, g, selected, hovered) {
+function paintOne(ctx, d, g, selected, hovered, layer) {
   if (d.hidden) return;
   if (!drawingVisible(d, g)) return;
   const pts = d.points.map((p) => px(g, p));
+  if (d.type === 'avwap') applyAvwapAnchor(d, g, pts);
   const W = g.plotW;
   const H = g.priceH;
   const col = d.color || (selected ? PALETTE.ink : PALETTE.inkDim);
@@ -1489,7 +1599,7 @@ function paintOne(ctx, d, g, selected, hovered) {
        * is the point - a profile of the visible window already exists on the right edge and it
        * moves when you scroll; this one is nailed to two timestamps and stays there.
        */
-      drawFrvp(ctx, d, pts, g, { hovered, selected });
+      drawFrvp(ctx, d, pts, g, { hovered, selected, layer });
       break;
     }
     case 'position': {
@@ -1588,68 +1698,156 @@ function paintOne(ctx, d, g, selected, hovered) {
       break;
     }
     case 'avwap': {
-      const series = avwapSeries(d.points[0].t, g, d.source);
-      if (series.length < 2) break;
+      /* THE ANCHORED VWAP.
+       *
+       * Three things separate an instrument from a polyline with a number floating beside it, and
+       * all three are what someone actually reads off this line: the ANCHOR is marked, so the
+       * line's premise is on the chart rather than in the drawer's memory; the VALUE is read at
+       * the axis, in the same chip grammar as every other level here; and the stroke stays
+       * legible where it has to be legible, which is on top of a footprint rather than over empty
+       * background.
+       */
+      const scr = avwapScreen(d, g);
+      if (!scr) break;
+      const { series, i0, i1, xAt } = scr;
+      const n = i1 - i0 + 1;
+      const lineCol = d.color || PALETTE.vwap;
+      const lw = (d.width || 2) + (selected ? 0.5 : hovered ? 0.4 : 0);
+      const dim = d.locked ? 0.65 : 1;
+
+      /* The line and its six bands walk the same points. Resolving x once per point rather than
+         once per point per band is one pass over the visible slice instead of seven. */
+      const xs = new Array(n);
+      const ys = new Array(n);
+      for (let i = 0; i < n; i++) {
+        const s = series[i0 + i];
+        xs[i] = xAt(s);
+        ys[i] = g.yOf(s.price);
+      }
       const trace = (off) => {
         ctx.beginPath();
-        series.forEach((s, i) => {
-          const sx = g.xOfTime(s.t);
-          const sy = g.yOf(s.price + off * s.sd);
-          if (i) ctx.lineTo(sx, sy);
-          else ctx.moveTo(sx, sy);
-        });
+        for (let i = 0; i < n; i++) {
+          const s = series[i0 + i];
+          const y = off ? g.yOf(s.price + off * s.sd) : ys[i];
+          if (i) ctx.lineTo(xs[i], y);
+          else ctx.moveTo(xs[i], y);
+        }
       };
+
       /* Background first, under everything: the area between band #1's two edges. */
-      if (d.bandFill && d.bands) {
-        const c = (d.bands.u1 && d.bands.u1.color) || '#35c46f';
+      if (d.bandFill && d.bands && n > 1) {
         ctx.beginPath();
-        series.forEach((s, i) => {
-          const sx = g.xOfTime(s.t);
-          if (i) ctx.lineTo(sx, g.yOf(s.price + s.sd));
-          else ctx.moveTo(sx, g.yOf(s.price + s.sd));
-        });
-        for (let i = series.length - 1; i >= 0; i--) {
-          ctx.lineTo(g.xOfTime(series[i].t), g.yOf(series[i].price - series[i].sd));
+        for (let i = 0; i < n; i++) {
+          const s = series[i0 + i];
+          const y = g.yOf(s.price + s.sd);
+          if (i) ctx.lineTo(xs[i], y);
+          else ctx.moveTo(xs[i], y);
+        }
+        for (let i = n - 1; i >= 0; i--) {
+          const s = series[i0 + i];
+          ctx.lineTo(xs[i], g.yOf(s.price - s.sd));
         }
         ctx.closePath();
-        ctx.fillStyle = c;
-        ctx.globalAlpha = 0.07;
+        ctx.fillStyle = (d.bands.u1 && d.bands.u1.color) || lineCol;
+        ctx.globalAlpha = 0.07 * dim;
         ctx.fill();
-        ctx.globalAlpha = 1;
+        ctx.globalAlpha = dim;
       }
-      if (d.bands) {
-        const BAND_DEFAULTS = { 1: '#35c46f', 2: '#c99a3c', 3: '#5fc4c0' };
+
+      /* The sigma bands: widest first, so the inner pair lands on top of the outer one, and each
+         one fainter than the band inside it. They wear the LINE's colour rather than a green, a
+         gold and a teal invented for them - one instrument should read as one instrument, and
+         which band is which is answered by how far it sits from the line, not by hue. */
+      if (d.bands && n > 1) {
         ctx.lineWidth = 1;
-        for (let n = 1; n <= 3; n++) {
+        for (let k = 3; k >= 1; k--) {
           for (const side of ['l', 'u']) {
-            const b = d.bands[side + n];
+            const b = d.bands[side + k];
             if (!b || !b.on) continue;
-            ctx.strokeStyle = b.color || BAND_DEFAULTS[n];
-            ctx.globalAlpha = 0.85;
-            trace(side === 'u' ? n : -n);
+            ctx.strokeStyle = b.color || lineCol;
+            ctx.globalAlpha = (k === 1 ? 0.85 : k === 2 ? 0.6 : 0.45) * dim;
+            trace(side === 'u' ? k : -k);
             ctx.stroke();
           }
         }
-        ctx.globalAlpha = 1;
+        ctx.globalAlpha = dim;
       }
-      ctx.strokeStyle = d.color || PALETTE.vwap;
-      ctx.lineWidth = d.width || 1;
-      if (d.caps === 'flat') ctx.lineCap = 'butt';
-      trace(0);
-      ctx.stroke();
-      ctx.lineCap = 'round';
-      ctx.lineWidth = 1;
+
+      if (n > 1) {
+        ctx.lineCap = d.caps === 'flat' ? 'butt' : 'round';
+        /* A CASING under the stroke. This line's whole job is to be read ACROSS a footprint -
+           over filled cluster cells and the numbers printed inside them - and on that ground a
+           bare stroke of any colour is swallowed by whichever cell it crosses. A pixel of the
+           chart's own ground either side separates the line from what it is drawn over. It is
+           not a glow: at just over half opacity it reads as air around the line rather than as a
+           second, fatter line under it. */
+        ctx.strokeStyle = PALETTE.bg;
+        ctx.globalAlpha = 0.55 * dim;
+        ctx.lineWidth = lw + 2.5;
+        trace(0);
+        ctx.stroke();
+
+        ctx.strokeStyle = lineCol;
+        ctx.globalAlpha = dim;
+        ctx.lineWidth = lw;
+        trace(0);
+        ctx.stroke();
+        ctx.lineCap = 'round';
+      }
+
+      /* THE ANCHOR ITSELF. An anchored VWAP whose anchor is not drawn is a line that starts in
+         the middle of the chart for a reason the chart never gives - and with two or three of
+         them up, which line began where is the entire question. A dot in the line's colour,
+         ringed in the ground so it survives landing on a cluster cell. */
+      const anchorOn = i0 === 0 && xs[0] >= -8 && xs[0] <= W + 8;
+      if (anchorOn) {
+        ctx.globalAlpha = dim;
+        ctx.beginPath();
+        ctx.arc(xs[0], ys[0], 4.2, 0, Math.PI * 2);
+        ctx.fillStyle = PALETTE.bg;
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(xs[0], ys[0], 2.6, 0, Math.PI * 2);
+        ctx.fillStyle = lineCol;
+        ctx.fill();
+      }
+
+      /* The run from where the line stops to the axis that reads it. The tag itself is the
+         chart's - see publishAvwapLevels - and these dashes are what say the number over there
+         belongs to this line rather than being a level of its own. The primary VWAP extends
+         itself the same way, to the same edge.
+
+         What this replaces was bare text dropped beside the last point in the middle of the plot:
+         unbacked, printed over whatever cluster happened to be underneath it, and reading
+         "aVWAP 77150.0" against an axis that says 77,150 - two spellings of one number, in the
+         one place on a chart that has to be exact. */
       if (d.priceLabel !== false) {
-        const last = series[series.length - 1];
-        ctx.font = `10px ${PALETTE.mono}`;
-        ctx.fillStyle = d.color || PALETTE.vwap;
-        const text = `aVWAP ${last.price.toFixed(1)}`;
-        /* Clamped inside the plot: a line that reaches the live edge used to push its own
-           name under the price axis. */
-        const lx = Math.min(g.xOfTime(last.t) + 4,
-          (g.plotW || ctx.canvas.clientWidth) - ctx.measureText(text).width - 4);
-        ctx.fillText(text, lx, g.yOf(last.price) - 3);
+        const ly = g.yOf(series[i1].price);
+        if (ly > -12 && ly < H + 12 && xs[n - 1] < W - 6) {
+          ctx.save();
+          ctx.strokeStyle = lineCol;
+          ctx.globalAlpha = 0.4 * dim;
+          ctx.setLineDash([3, 3]);
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          const ry = Math.round(ly) + 0.5;
+          ctx.moveTo(xs[n - 1], ry);
+          ctx.lineTo(W, ry);
+          ctx.stroke();
+          ctx.restore();
+        }
       }
+
+      /* WHICH anchor this is, printed only while the pointer is on it. Always, and three of these
+         are three captions competing with the data; never, and an anchor is a dot whose date you
+         have to remember. */
+      if ((hovered || selected) && anchorOn) {
+        ctx.globalAlpha = dim;
+        pill(ctx, xs[0], Math.max(11, ys[0] - 17),
+          `VWAP · ${stamp(displayZone(), series[0].t, 'tv')}`,
+          PALETTE.panel2, PALETTE.ink, 'c');
+      }
+      ctx.globalAlpha = dim;
       break;
     }
     case 'linreg': {
@@ -2385,7 +2583,50 @@ export function timeOfBarIndex(i) {
   return c.lastT + i * c.tfMs;
 }
 
-export function render(ctx, g) {
+/**
+ * The price tags the drawing layer wants on the axis, from the frame it just painted.
+ *
+ * The axis is outside this layer's clip, so it cannot draw them itself; the chart does, with its
+ * own tag furniture, which is the point - a tag that matched the axis would be one someone built
+ * to match, and a tag that IS the axis's is one nobody has to maintain twice.
+ *
+ * @returns {{price:number,color:string}[]}
+ */
+export function axisLevels() {
+  if (state.hidden) return [];
+  const out = [...avwapTags];
+  for (const d of state.items) {
+    if (d.hidden) continue;
+    const tags = axisLevelsOf(d);
+    if (tags) out.push(...tags);
+  }
+  return out;
+}
+
+/* WHICH DRAWINGS BELONG UNDER THE PRICE.
+ *
+ * A volume profile is CONTEXT: it says where the market has already been, and price is the thing
+ * you are actually reading. Painted over the candles it wins every contrast fight it has no
+ * business being in - a wall of translucent rows with the bars showing through them muddied, which
+ * is most of what made this tool look cheap next to the references, because both references draw
+ * their profile behind the bars.
+ *
+ * So the profile renders in TWO passes. The histogram, its box and its frame go down before the
+ * candles; the levels, the developing lines, the summary candle and the info label go on top,
+ * because those are readings ABOUT the range rather than the shape of it, and a POC line hidden
+ * behind a candle is a POC line nobody can use.
+ *
+ * Every other drawing is a mark the user made deliberately and stays where they put it: on top.
+ */
+const UNDER_PRICE = new Set(['frvp']);
+
+/**
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {object} g
+ * @param {'under'|'over'} [layer]  omit to paint everything in one pass, which is what a test
+ *   harness wants and what a caller that has not been split yet still gets.
+ */
+export function render(ctx, g, layer) {
   /* Kept every frame rather than pushed from app.js: the geometry is already here, and a second
      wiring point is a second thing that can be forgotten. */
   const src = g.allBars || g.bars;
@@ -2393,6 +2634,8 @@ export function render(ctx, g) {
     barClockState = { lastT: src[src.length - 1].timeStart, tfMs: g.tfMs, count: src.length };
   }
   if (state.hidden) return;
+  /* Before the axis is drawn, which is between this layer's two passes. */
+  if (layer !== 'over') publishAvwapLevels(g);
   if (!state.items.length && !state.draft) return;
   ctx.save();
   ctx.beginPath();
@@ -2405,20 +2648,24 @@ export function render(ctx, g) {
   ctx.lineJoin = 'round';
 
   for (const d of state.items) {
+    /* A drawing that has no business in this pass is skipped whole; one that spans both is handed
+       the pass it is in and decides for itself which of its parts belong there. */
+    const spans = UNDER_PRICE.has(d.type);
+    if (layer === 'under' && !spans) continue;
     /* Per-drawing opacity and dash, applied around paintOne rather than inside it: every shape
        type draws differently and none of them should each have to remember these two. Reset after
        each so one drawing's style can never leak into the next. */
     const alpha = Number.isFinite(d.opacity) ? Math.max(0.05, d.opacity / 100) : 1;
     if (alpha !== 1) ctx.globalAlpha = alpha;
     if (d.dash && DASH_PATTERNS[d.dash]) ctx.setLineDash(DASH_PATTERNS[d.dash]);
-    paintOne(ctx, d, g, d.id === state.selected, d.id === state.hover);
+    paintOne(ctx, d, g, d.id === state.selected, d.id === state.hover, layer);
     ctx.setLineDash([]);
     ctx.globalAlpha = 1;
   }
 
   /* The in-progress drawing follows the cursor, dashed, so a half-finished line is never mistaken
    * for a committed one. */
-  if (state.draft && state.draft.points.length) {
+  if (layer !== 'under' && state.draft && state.draft.points.length) {
     const pts = state.draft.freehand
       ? state.draft.points
       : state.draft.cursor ? [...state.draft.points, state.draft.cursor].slice(0, 2) : null;

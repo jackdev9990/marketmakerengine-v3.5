@@ -89,25 +89,41 @@ export const DEFAULTS = {
   valuesColor: '#9598a1',
   widthPct: 30,
   placement: 'Left',
-  upColor: '#26a69a59',
-  downColor: '#ef535059',
-  vaUpColor: '#26a69ac4',
-  vaDownColor: '#ef5350c4',
+  /* THE PALETTE, and it is the difference between an instrument and a second chart.
+   *
+   * Outside the value area the rows are NEUTRAL. They are context - where the market has been -
+   * and painting them in the candle colours put a teal-and-red object behind a teal-and-red chart,
+   * which is the mud that made this look generated no matter how correct the maths under it were.
+   *
+   * Inside the value area they are WARM: amber for the volume that traded while the market rose,
+   * terracotta for the volume that traded while it fell. Two neighbouring hues read as one object
+   * in two states; two opposite hues read as two objects arguing. The warm family also belongs to
+   * nothing else on the chart, so the profile can be seen without being loud - and it is the pair
+   * the owner's own desktop install uses.
+   *
+   * The POC is the peak of that family lifted bright, because it is the summit of the shape rather
+   * than a different kind of fact. VAH and VAL are neutral and DASHED: they are structure, they
+   * bound the shape, and a solid saturated line across the range for each of them was shouting
+   * over the price it was supposed to annotate. */
+  upColor: '#7983963d',
+  downColor: '#6a73863d',
+  vaUpColor: '#d08a3ebb',
+  vaDownColor: '#b8563fbb',
   showVah: true,
-  vahColor: '#4a90d9',
-  vahStyle: 'Solid',
+  vahColor: '#68768f',
+  vahStyle: 'Dashed',
   showVal: true,
-  valColor: '#4a90d9',
-  valStyle: 'Solid',
+  valColor: '#68768f',
+  valStyle: 'Dashed',
   showPoc: true,
-  pocColor: '#e3b341',
+  pocColor: '#f5cf7a',
   pocStyle: 'Solid',
   showDevPoc: false,
-  devPocColor: '#9598a1',
-  devPocStyle: 'Dashed',
+  devPocColor: '#a9863f',
+  devPocStyle: 'Solid',
   showDevVa: false,
-  devVaColor: '#5fc4c0',
-  devVaStyle: 'Dashed',
+  devVaColor: '#4c576d',
+  devVaStyle: 'Solid',
   histogramBox: '#00000000',
 
   /* ---- Info label (the reference's "Show Info, Background") ---- */
@@ -243,6 +259,25 @@ function rowText(r, type) {
     return `${side} ${(hi / lo).toFixed(1)}x`;
   }
   return short(r.total);
+}
+
+/* A rounded rectangle path, because every panel in this product has one and a hard-cornered box
+   floating over a chart is the first thing that reads as drawn by a program rather than designed.
+   Written out rather than using ctx.roundRect: the bench renders on node-canvas and the chart on
+   four browsers, and one of them will be the one that does not have it. */
+function roundRect(ctx, x, y, w, h, r) {
+  const rad = Math.max(0, Math.min(r, w / 2, h / 2));
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.lineTo(x + w - rad, y);
+  ctx.arcTo(x + w, y, x + w, y + rad, rad);
+  ctx.lineTo(x + w, y + h - rad);
+  ctx.arcTo(x + w, y + h, x + w - rad, y + h, rad);
+  ctx.lineTo(x + rad, y + h);
+  ctx.arcTo(x, y + h, x, y + h - rad, rad);
+  ctx.lineTo(x, y + rad);
+  ctx.arcTo(x, y, x + rad, y, rad);
+  ctx.closePath();
 }
 
 function dashFor(style) {
@@ -490,7 +525,7 @@ export function infoRows(vp, bars, ctx2) {
     [
       ['H', fullNum(hi, dec), null],
       ['L', fullNum(lo, dec), null],
-      ['ΔRng', `${sgn(rng)}${fullNum(rng, dec)} (${sgn(rngPct)}${rngPct.toFixed(3)}%)`,
+      ['ΔRng', `${sgn(rng)}${fullNum(rng, dec)}  ${sgn(rngPct)}${rngPct.toFixed(2)}%`,
         rng >= 0 ? 'buy' : 'sell'],
       ['LRekt', lN ? `-${short(lUsd)} (${lN})` : '-', lN ? 'sell' : null],
       ['SRekt', sN ? `${short(sUsd)} (${sN})` : '-', sN ? 'buy' : null],
@@ -510,48 +545,101 @@ const toneInk = (tone) => (tone === 'buy' ? PALETTE.buyHi || PALETTE.buy
  * are separate switches because the reference makes them separate switches: over a quiet stretch
  * of chart the plain text is enough, and over the candles it is not.
  */
-function drawInfo(ctx, cols, anchorX, alignRight, yTop, plotW, o, dim) {
-  const PAD = 7;
-  const LH = 14;
-  const GAP = 18;
-  ctx.font = `11px ${PALETTE.uiNum || PALETTE.ui}`;
+function drawInfo(ctx, cols, anchorX, alignRight, yTop, yBot, plotW, priceH, o, dim) {
+  const PAD_X = 9;
+  const PAD_Y = 7;
+  const LH = 15;
+  const GUTTER = 22;   // between the two columns
+  const KEYGAP = 14;   // the least air between a label and the number it belongs to
+
+  /* TWO TYPE SIZES AND TWO WEIGHTS, and that is the whole system. The label is small and quiet,
+     the number is the reading. Both in the tabular face, or the columns reflow every time a digit
+     changes width - which on a live chart is constantly, and which is exactly the shimmer that
+     makes a readout feel unfinished. */
+  const KEY_FONT = `10px ${PALETTE.uiNum || PALETTE.ui}`;
+  const VAL_FONT = `11px ${PALETTE.uiNum || PALETTE.ui}`;
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'left';
 
-  /* Measure both columns before painting anything, so the background is sized to the text rather
-     than to a guess and the two columns share one baseline grid. */
-  const widths = cols.map((col) => col.reduce((m, [k, v]) => {
-    const w = ctx.measureText(k + ': ').width + ctx.measureText(v).width;
-    return w > m ? w : m;
-  }, 0));
+  /* MEASURED IN FULL BEFORE ANYTHING IS PAINTED. Each column gets its own label width and its own
+     value width, so the numbers form a right-aligned column of their own rather than starting
+     wherever their label happened to end - the single difference between a table and a list of
+     strings, and the reason the old one read as generated. */
+  const metrics = cols.map((col) => {
+    let kw = 0;
+    let vw = 0;
+    for (const [k, v] of col) {
+      ctx.font = KEY_FONT;
+      kw = Math.max(kw, ctx.measureText(k).width);
+      ctx.font = VAL_FONT;
+      vw = Math.max(vw, ctx.measureText(v).width);
+    }
+    return { kw: Math.ceil(kw), vw: Math.ceil(vw), w: Math.ceil(kw + KEYGAP + vw) };
+  });
+
   const rows = maxOf(cols, (c) => c.length);
-  const w = Math.ceil(widths.reduce((s, x) => s + x, 0) + GAP * (cols.length - 1) + PAD * 2);
-  const h = rows * LH + PAD * 2 - 3;
+  const w = metrics.reduce((a, m) => a + m.w, 0) + GUTTER * (cols.length - 1) + PAD_X * 2;
+  const h = rows * LH + PAD_Y * 2;
 
   /* Placed after measuring, never before: hanging a right-aligned label off a guessed width is
      how a label ends up half off the plot on exactly the ranges that need it most. */
   const x = Math.round(Math.max(2, Math.min(alignRight ? anchorX - w : anchorX, plotW - w - 2)));
-  const y = Math.round(Math.max(LEGEND_H, yTop - h - 6));
+  /* ABOVE the profile when there is room, BELOW it when there is not. Clamping it to the top of
+     the plot instead - which is what it used to do - parks the readout on top of whatever candles
+     happen to be up there, on exactly the profiles whose range reaches the top of the screen. */
+  const above = yTop - h - 8;
+  const y = Math.round(above >= LEGEND_H ? above : Math.min(yBot + 8, priceH - h - 4));
 
-  if (o.infoBackground && isVisible(o.infoColor)) {
-    ctx.globalAlpha = dim;
-    ctx.fillStyle = rgba(o.infoColor);
-    ctx.fillRect(x, y, w, h);
-  }
   ctx.globalAlpha = dim;
+  if (o.infoBackground && isVisible(o.infoColor)) {
+    roundRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, 4);
+    ctx.fillStyle = rgba(o.infoColor);
+    ctx.fill();
+    /* A hairline edge, in the same grey the rest of the product's panels wear. Without it the
+       panel has no edge at all against a dark chart and reads as a smudge; with a bright one it
+       reads as an alert. */
+    ctx.strokeStyle = rgba(PALETTE.line);
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
 
-  let cx = x + PAD;
+  let cx = x + PAD_X;
   cols.forEach((col, ci) => {
+    const m = metrics[ci];
     col.forEach(([k, v, tone], ri) => {
-      const yy = y + PAD + 10 + ri * LH;
+      const yy = y + PAD_Y + 11 + ri * LH;
+      ctx.font = KEY_FONT;
       ctx.fillStyle = PALETTE.inkFaint;
-      ctx.fillText(k + ': ', cx, yy);
+      ctx.textAlign = 'left';
+      ctx.fillText(k, cx, yy);
+      ctx.font = VAL_FONT;
       ctx.fillStyle = toneInk(tone);
-      ctx.fillText(v, cx + ctx.measureText(k + ': ').width, yy);
+      ctx.textAlign = 'right';
+      ctx.fillText(v, cx + m.w, yy);
     });
-    cx += widths[ci] + GAP;
+    cx += m.w + GUTTER;
   });
+  ctx.textAlign = 'left';
   return { x, y, w, h };
+}
+
+/* ------------------------------------------------------- what the axis says */
+
+/* WHAT THE PROFILE LAST DREW, so the axis can label it without building the profile twice.
+ *
+ * A level line with no price on the axis is decoration: every charting tool worth the name puts
+ * the number where the eye already goes to read numbers, and its absence was the loudest thing
+ * still missing from this one. The axis is OUTSIDE the drawing layer's clip, so the tags cannot
+ * be painted from here - the chart draws them, in its own tag style, from what this leaves behind.
+ *
+ * Keyed by drawing id and written on every paint, so a profile that has scrolled off, been
+ * deleted or been hidden simply stops contributing.
+ */
+const lastLevels = new Map();
+
+/** The price tags this drawing wants on the axis, newest paint. */
+export function axisLevelsOf(d) {
+  return lastLevels.get(d.id) || null;
 }
 
 /* ------------------------------------------------------------------ paint */
@@ -568,9 +656,20 @@ function optionsOf(d) {
  *
  * `pts` are the anchors already in screen space; `d` is the drawing; `g` is the chart geometry.
  */
-export function drawFrvp(ctx, d, pts, g, { hovered, selected } = {}) {
+export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer } = {}) {
   const o = optionsOf(d);
   const dim = d.locked ? 0.65 : 1;
+  /* THE PROFILE IS TWO OBJECTS IN ONE.
+   *
+   * The histogram is CONTEXT - where the market has already been - and belongs behind the candles,
+   * which is where both references put it and the single thing that most separated this from
+   * them. The levels, the developing pair, the summary candle and the info label are READINGS
+   * about the range, and a POC line hidden behind a candle is a POC line nobody can use.
+   *
+   * `layer` is undefined for callers that have not been split - the gate, and anything drawing a
+   * preview - and those get the whole object in one pass. */
+  const under = layer !== 'over';
+  const over = layer !== 'under';
 
   const t0 = Math.min(d.points[0].t, d.points[1].t);
   const t1 = Math.max(d.points[0].t, d.points[1].t);
@@ -594,7 +693,7 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected } = {}) {
   /* The range chrome shows only while the drawing is being WORKED ON - hovered, selected, or
      still empty. The reference leaves a finished profile standing alone on the chart, and it is
      right: permanent scaffolding around every profile is most of what reads as cheap. */
-  if (hovered || selected || !bars.length) {
+  if (over && (hovered || selected || !bars.length)) {
     ctx.globalAlpha = dim * 0.05;
     ctx.fillStyle = d.color || PALETTE.inkDim;
     ctx.fillRect(x0, 0, boxW, g.priceH);
@@ -611,7 +710,7 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected } = {}) {
     ctx.setLineDash([]);
     ctx.globalAlpha = dim;
   }
-  if (!bars.length) return;
+  if (!bars.length) { lastLevels.delete(d.id); return; }
 
   let plo = Infinity;
   let phi = -Infinity;
@@ -619,19 +718,34 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected } = {}) {
     if (b.low < plo) plo = b.low;
     if (b.high > phi) phi = b.high;
   }
-  if (!Number.isFinite(plo) || !Number.isFinite(phi)) return;
+  if (!Number.isFinite(plo) || !Number.isFinite(phi)) { lastLevels.delete(d.id); return; }
 
   const step = rowStepFor(g, d, plo, phi);
   const vp = buildProfile(bars, step, o.vaPct);
-  if (!vp) return;
+  if (!vp) { lastLevels.delete(d.id); return; }
   const poc = o.rawPoc && Number.isFinite(vp.rawPoc) ? vp.rawPoc : vp.poc;
+
+  /* WHAT THE AXIS WILL SAY, recorded before either pass gates itself.
+   *
+   * The levels are a fact about the profile, not about a pass. Setting them in the OVER pass meant
+   * the chart read the map at the point in its frame where the UNDER pass had just cleared it - so
+   * every tag was one frame stale and, on the first frame, absent, which is why none appeared at
+   * all. Recorded here they are current for whatever reads them later in the same frame. The
+   * colour is the line's, so a tag and the level it labels are visibly one object. */
+  const tags = [];
+  if (o.showVah) tags.push({ price: vp.vah, color: o.vahColor });
+  if (o.showPoc) tags.push({ price: poc, color: o.pocColor });
+  if (o.showVal) tags.push({ price: vp.val, color: o.valColor });
+  lastLevels.set(d.id, tags);
 
   /* The PROFILE lives inside the visible part of its range: anchored at the raw boundary it was
      painted at negative x the moment that boundary scrolled off, so a fixed-range profile vanished
      exactly when you zoomed into its range. The dashed boundaries still mark the true range. */
   const vx0 = Math.max(0, x0);
   const vx1 = Math.min(g.plotW, x1);
-  if (vx1 - vx0 < 2) return;
+  /* Scrolled off the plot: the profile has levels, but a tag on the axis for a shape nobody can
+     see is a price with no visible reason for being there. */
+  if (vx1 - vx0 < 2) { lastLevels.delete(d.id); return; }
   /* Width is a share of the FULL selection, so two profiles stay comparable, clamped to what is
      on screen so one cannot swamp the plot when most of its range is scrolled away. */
   let maxW = Math.max(14, Math.min(vx1 - vx0, boxW * (Math.max(5, Math.min(100, o.widthPct)) / 100)));
@@ -646,7 +760,7 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected } = {}) {
   const lineEnd = o.extendRight ? g.plotW : vx1;
 
   /* ---- the histogram box, behind everything the profile draws ---- */
-  if (o.showProfile && isVisible(o.histogramBox)) {
+  if (under && o.showProfile && isVisible(o.histogramBox)) {
     ctx.globalAlpha = dim;
     ctx.fillStyle = rgba(o.histogramBox);
     const yA = Math.round(g.yOf(vp.hi));
@@ -676,19 +790,27 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected } = {}) {
          value area. Which quantity is split into which pair is the Volume setting's whole job. */
       const upCol = inVa ? o.vaUpColor : o.upColor;
       const downCol = inVa ? o.vaDownColor : o.downColor;
+      /* The POC row's geometry is wanted by the OVER pass for its border, so the loop runs in both
+         and only the painting is gated - recomputing it elsewhere would be a second definition of
+         which row the POC is. */
+      if (!under) continue;
       ctx.globalAlpha = dim;
 
-      let tipX = baseX;
       if (o.volume === 'Total') {
         const w = (r.total / vp.maxTotal) * maxW;
         ctx.fillStyle = barPaint(ctx, upCol, baseX, baseX + dir * w, yT, yT + rh, o);
         ctx.fillRect(baseX, yT, dir * w, rh);
-        tipX = baseX + dir * w;
       } else if (o.volume === 'Delta') {
+        /* DELTA KEEPS ITS HUE OUTSIDE THE VALUE AREA, where every other mode goes neutral.
+           The sign IS the reading here - a row is buying or it is selling - and a tail painted
+           the same grey either way would be a delta profile that stops saying delta exactly
+           where the interesting tails are. The value area is carried in alpha instead. */
         const w = (Math.abs(r.delta) / vp.maxDelta) * maxW;
-        ctx.fillStyle = barPaint(ctx, r.delta >= 0 ? upCol : downCol, baseX, baseX + dir * w, yT, yT + rh, o);
+        const signed = r.delta >= 0 ? o.vaUpColor : o.vaDownColor;
+        ctx.globalAlpha = dim * (inVa ? 1 : 0.34);
+        ctx.fillStyle = barPaint(ctx, signed, baseX, baseX + dir * w, yT, yT + rh, o);
         ctx.fillRect(baseX, yT, dir * w, rh);
-        tipX = baseX + dir * w;
+        ctx.globalAlpha = dim;
       } else if (o.volume === 'Bid-Ask Ladder') {
         /* TWO COLUMNS, the desktop app's own words for its bid-ask profile: bids measured from
            the origin, asks measured back from the far edge, each against the same scale. The
@@ -702,7 +824,6 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected } = {}) {
         ctx.fillRect(baseX, yT, dir * wB, rh);
         ctx.fillStyle = barPaint(ctx, upCol, far, far - dir * wA, yT, yT + rh, o);
         ctx.fillRect(far, yT, -dir * wA, rh);
-        tipX = far;
       } else {
         /* Up/Down and Bid-Ask are the same picture over different numbers: the row's full length
            is total volume and the split inside it is the balance. EACH SIDE RAMPS OVER ITS OWN
@@ -720,23 +841,27 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected } = {}) {
         ctx.fillRect(baseX, yT, dir * wA, rh);
         ctx.fillStyle = barPaint(ctx, downCol, mid, baseX + dir * wTot, yT, yT + rh, o);
         ctx.fillRect(mid, yT, dir * wB, rh);
-        tipX = baseX + dir * wTot;
       }
 
-      /* The number on the row, past its own tip. WHETHER there is one is the drawing reference's
-         "Values" switch; WHAT it says is the desktop app's "Text type". Only when the row is tall
-         enough to hold a line of text, because two labels sharing eight pixels is one unreadable
-         smear rather than two readings. */
+      /* The number on the row sits in ONE COLUMN past the widest bar, not at each bar's own tip.
+         Following the tips scatters the numbers across the histogram - a short row puts its label
+         inside the profile, a long one puts it outside, and the set of them reads as confetti over
+         the shape rather than as a table beside it. A column can be scanned; that is what a column
+         is for. WHETHER there is a number is the drawing reference's "Values" switch, WHAT it says
+         is the desktop app's "Text type", and it appears only when the row is tall enough to hold
+         a line of type - two labels sharing eight pixels is one smear rather than two readings. */
       if (o.showValues && rh >= 9) {
         ctx.fillStyle = rgba(o.valuesColor);
         ctx.textAlign = right ? 'right' : 'left';
-        ctx.fillText(rowText(r, o.textType), tipX + dir * 4, yT + rh / 2);
+        ctx.fillText(rowText(r, o.textType), baseX + dir * (maxW + 5), yT + rh / 2);
       }
     }
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
   }
   ctx.globalAlpha = dim;
+
+  if (!over) return;
 
   /* ---- the levels ---- */
   const level = (price, col, style, width = 1) => {
@@ -795,6 +920,11 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected } = {}) {
       ctx.stroke();
       ctx.setLineDash([]);
     };
+    /* A STEP FUNCTION READS SOLID. Dashed, the steps and the dashes interfere and what is left
+       looks like a scribble across the chart rather than a level that moved - the corners, which
+       are the whole information, are exactly where the dashes fall out. The style stays a setting;
+       the DEFAULT is solid and thin, in a dimmed cast of the level each one develops toward, so
+       the pair reads as the history of the line it ends on. */
     if (o.showDevPoc) walk((v) => v.poc, o.devPocColor, o.devPocStyle);
     if (o.showDevVa) {
       walk((v) => v.vah, o.devVaColor, o.devVaStyle);
@@ -880,8 +1010,8 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected } = {}) {
     });
     /* Seated on the side the profile is drawn from, so the reading and the shape it describes are
        the same object rather than two things that happen to share a range. */
-    drawInfo(ctx, cols, right ? vx1 - 2 : vx0 + 2, right, Math.max(LEGEND_H, g.yOf(vp.hi)),
-      g.plotW, o, dim);
+    drawInfo(ctx, cols, right ? vx1 - 2 : vx0 + 2, right,
+      g.yOf(vp.hi), g.yOf(vp.lo), g.plotW, g.priceH, o, dim);
     ctx.globalAlpha = dim;
   }
 }
