@@ -35,6 +35,7 @@ import { PALETTE, short, full, fontStack } from './draw.js';
 import { tpo } from './profile.js';
 import { drawProfile, buildTpoConfig } from './tpo-render.js';
 import { readSession, nakedPocs } from './tpo-analysis.js';
+import { foldSessions, loadMerges, saveMerges, toggleMerge } from './tpo-merge.js';
 import { lucide } from './icons.js';
 import { acquireStream } from './live-streams.js';
 
@@ -138,7 +139,7 @@ export function renderTpoFlow(host, handlers = {}) {
     hover: null,
     liveOn: false,
     /* Composite profiles, by session key. See "merges" below. */
-    merges: loadMerges(),
+    merges: loadMerges(venueOf(), symbolOf()),
     groups: [],
     opts: null,
   };
@@ -434,97 +435,38 @@ const MAX_ROWS = 600;
  * to a different week would be worse than one that disappeared.
  */
 
-  /** Re-derive the drawable groups: singles and composites, oldest first. */
+  /** Re-derive the drawable groups: singles and composites, oldest first.
+   *
+   * The folding itself is in tpo-merge.js because the CHART folds the same list the same way. A
+   * merge made here shows there, which it has to: they are two views of one profile, and a
+   * composite that exists on one of them and not the other is two products. */
   function buildGroups() {
-    const byKey = new Map(state.sessions.map((s, i) => [s.key, i]));
-    /* A stored merge survives only while BOTH of its ends are still on the board. */
-    const ranges = [];
-    for (const m of state.merges) {
-      const a = byKey.get(m.a);
-      const b = byKey.get(m.b);
-      if (a == null || b == null) continue;
-      ranges.push([Math.min(a, b), Math.max(a, b)]);
-    }
-    ranges.sort((x, y) => x[0] - y[0]);
-    /* Overlapping merges are absorbed into the one that started first: two composites sharing a
-       session would each claim the same column. */
-    const solid = [];
-    for (const r of ranges) {
-      const last = solid[solid.length - 1];
-      if (last && r[0] <= last[1]) last[1] = Math.max(last[1], r[1]);
-      else solid.push([...r]);
-    }
-
-    const groups = [];
-    let i = 0;
-    while (i < state.sessions.length) {
-      const hit = solid.find((r) => r[0] === i);
-      if (hit) {
-        groups.push(mergedGroup(hit[0], hit[1]));
-        i = hit[1] + 1;
-      } else {
-        groups.push({ from: i, to: i, span: 1, session: state.sessions[i], read: state.reads[i], merged: false });
-        i++;
-      }
-    }
-    state.groups = groups;
+    state.groups = foldSessions(state.sessions, state.bars, state.opts, state.merges)
+      .map((g) => ({ ...g, read: g.merged ? readSession(g.session) : state.reads[g.from] }));
     paintMergeChip();
   }
 
-  function mergedGroup(from, to) {
-    const a = state.sessions[from];
-    const b = state.sessions[to];
-    const slice = state.bars.slice(a.firstIndex, b.lastIndex + 1);
-    const m = tpo(slice, { ...state.opts, splitBy: 'No split', sessionKind: 'No split' });
-    const session = (m.sessions && m.sessions[0]) || a;
-    /* firstIndex/lastIndex come back relative to the slice; the board never uses them, but a
-       stale index that looks absolute is the kind of thing that bites two refactors later. */
-    session.key = a.key;
-    session.keyTo = b.key;
-    return { from, to, span: to - from + 1, session, read: readSession(session), merged: true };
+  function applyMerges(next) {
+    state.merges = next;
+    saveMerges(venueOf(), symbolOf(), state.merges);
+    buildGroups();
+    paintMergeChip();
+    paintDetail();
+    draw();
   }
 
-  function toggleMerge(from, to) {
-    if (from === to) return;
+  const mergeRange = (from, to) => {
     const a = state.sessions[Math.min(from, to)];
     const b = state.sessions[Math.max(from, to)];
-    if (!a || !b) return;
-    const at = state.merges.findIndex((m) => m.a === a.key && m.b === b.key);
-    if (at >= 0) state.merges.splice(at, 1);
-    else state.merges.push({ a: a.key, b: b.key });
-    saveMerges();
-    buildGroups();
-    paintMergeChip();
-    paintDetail();
-    draw();
-  }
+    if (a && b) applyMerges(toggleMerge(state.merges, a.key, b.key));
+  };
 
-  function resetMerges() {
-    state.merges = [];
-    saveMerges();
-    buildGroups();
-    paintMergeChip();
-    paintDetail();
-    draw();
-  }
+  const resetMerges = () => applyMerges([]);
 
-  /* PER INSTRUMENT. A session key is the millisecond a session opened, which is the same number
-     on every symbol in the world - so a merge stored under one key would have reappeared on the
-     next instrument opened, over five days of a market nobody had merged anything on. */
-  /* A declaration, not a const arrow: loadMerges() runs while `state` is being built, which is
-     above this line, and a const in its temporal dead zone throws there. */
-  function mergeKey() {
-    return `orderflow.tpoflow.merges.v1:${api.venue ? api.venue() : '?'}:${api.symbol ? api.symbol() : '?'}`;
-  }
-  function saveMerges() {
-    try { localStorage.setItem(mergeKey(), JSON.stringify(state.merges)); } catch { /* private */ }
-  }
-  function loadMerges() {
-    try {
-      const raw = JSON.parse(localStorage.getItem(mergeKey()) || '[]');
-      return Array.isArray(raw) ? raw.filter((m) => m && Number.isFinite(m.a) && Number.isFinite(m.b)) : [];
-    } catch { return []; }
-  }
+  /* Declarations rather than const arrows: loadMerges() runs while `state` is being built, which
+     is above this line, and a const in its temporal dead zone throws there. */
+  function venueOf() { return api.venue ? api.venue() : '?'; }
+  function symbolOf() { return api.symbol ? api.symbol() : '?'; }
 
   /** The group a session index belongs to. */
   const groupOfSession = (i) => state.groups.find((g) => i >= g.from && i <= g.to) || null;
@@ -1294,8 +1236,8 @@ const MAX_ROWS = 600;
        first session, shift-click the last, and the days between them become one distribution.
        Shift-clicking an existing composite takes it apart again. */
     if (e.shiftKey) {
-      if (col.g.merged) toggleMerge(col.g.from, col.g.to);
-      else if (state.selected >= 0 && state.selected !== col.i) toggleMerge(state.selected, col.i);
+      if (col.g.merged) mergeRange(col.g.from, col.g.to);
+      else if (state.selected >= 0 && state.selected !== col.i) mergeRange(state.selected, col.i);
       return;
     }
     select(col.g.from === state.selected ? -1 : col.g.from, false);

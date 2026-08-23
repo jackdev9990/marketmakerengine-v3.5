@@ -125,6 +125,17 @@ for (const [id, menu] of Object.entries(RAIL_MENUS || {})) {
       if (!it.label) fail(`rail menu ${id}: a choice entry with no label`);
       continue;
     }
+    /* A VERB: no setting behind it, so what has to be true is that something answers it. A row
+       whose action nothing handles is a click that does nothing, which is the whole failure this
+       file exists to catch. */
+    if (it.act) {
+      if (!it.label) fail(`rail menu ${id}: an action entry with no label`);
+      if (!code.includes(`'${it.act}'`)) fail(`rail menu ${id}: nothing handles action '${it.act}'`);
+      if (it.when && !code.includes(`'${it.when}'`)) {
+        fail(`rail menu ${id}: nothing answers the condition '${it.when}'`);
+      }
+      continue;
+    }
     if (!it.path) {
       fail(`rail menu ${id}: entry "${it.label ?? '?'}" has no path, head or preset`);
       continue;

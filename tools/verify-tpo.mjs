@@ -20,6 +20,7 @@
 import { tpo } from '../web/lib/profile.js';
 import { drawTpoSessions, drawProfile, buildTpoConfig, tpoControlHits, stepWidth } from '../web/lib/tpo-render.js';
 import { readSession, nakedPocs, DAY_TYPES } from '../web/lib/tpo-analysis.js';
+import { foldSessions, toggleMerge } from '../web/lib/tpo-merge.js';
 import { defaults, v, setV } from '../web/lib/settings.js';
 
 let failures = 0;
@@ -292,15 +293,24 @@ console.log('\nprice statistics column');
 
 console.log('\nwidth stepper');
 {
+  /* The layer publishes one target per PROFILE as well now, so the stepper's three are picked
+     out by their actions rather than by counting the whole list. */
+  const stepperOnly = () => tpoControlHits().filter((h) => h.act !== 'session');
   const on = recorder();
   drawTpoSessions(on.ctx, MODEL, geomFor(), cfgFor({ 'tpoSet.showWidthMultChart': true }));
-  const hits = tpoControlHits();
+  const hits = stepperOnly();
   check(hits.length === 3, `the stepper publishes three targets (${hits.length})`);
   check(hits.every((h) => h.w > 0 && h.h > 0 && h.act), 'each target has a size and an action');
 
+  const sessionHits = tpoControlHits().filter((h) => h.act === 'session');
+  check(sessionHits.length === MODEL.sessions.length,
+    `and one target per profile (${sessionHits.length} of ${MODEL.sessions.length})`);
+  check(sessionHits.every((h) => Number.isFinite(h.key) && h.w > 0 && h.h > 0),
+    'each profile target names its session and has a size');
+
   const off = recorder();
   drawTpoSessions(off.ctx, MODEL, geomFor(), cfgFor({ 'tpoSet.showWidthMultChart': false }));
-  check(tpoControlHits().length === 0, 'no stepper, no targets');
+  check(stepperOnly().length === 0, 'no stepper, no stepper targets');
 
   check(stepWidth(1, 1) > 1 && stepWidth(1, -1) < 1, 'the stepper steps both ways');
   check(stepWidth(0.25, -1) === 0.25, 'the stepper stops at the bottom of its ladder');
@@ -357,6 +367,42 @@ console.log('\nday types');
   check(neutral.type === 'Neutral', `extension both ways closing mid-range is Neutral (got ${neutral.type})`);
   const neutralX = readSession(synth(130, 170, 100, 200, 199));
   check(neutralX.type === 'Neutral Extreme', `the same day closing on its high is Neutral Extreme (got ${neutralX.type})`);
+}
+
+/* ------------------------------------------------------------------ 6b. merging */
+
+console.log('\nmerged profiles');
+{
+  const twoDays = [{ a: MODEL.sessions[0].key, b: MODEL.sessions[1].key }];
+  const folded = foldSessions(MODEL.sessions, SRC, MODEL.opts, twoDays);
+  check(folded.length === 1 && folded[0].merged,
+    `two sessions fold into one composite (${folded.length} groups)`);
+
+  const c = folded[0].session;
+  check(c.firstIndex === MODEL.sessions[0].firstIndex && c.lastIndex === MODEL.sessions[1].lastIndex,
+    'the composite reports ABSOLUTE bar indices, not the slice it was built from');
+  check(c.stats.high === Math.max(MODEL.sessions[0].stats.high, MODEL.sessions[1].stats.high)
+    && c.stats.low === Math.min(MODEL.sessions[0].stats.low, MODEL.sessions[1].stats.low),
+    'it spans both sessions');
+  check(c.stats.periods >= MODEL.sessions[0].stats.periods, 'it carries both sessions of periods');
+  check(c.key === MODEL.sessions[0].key && c.keyTo === MODEL.sessions[1].key,
+    'it names the range it covers');
+  /* Inside its own range the answer is always "in here somewhere", which is never what a naked
+     level means - so touchAfter has to look past the composite's own last bar. */
+  check(c.touchAfter(c.poc) === -1 || c.touchAfter(c.poc) > c.lastIndex,
+    'touchAfter looks past the composite, not inside it');
+
+  check(foldSessions(MODEL.sessions, SRC, MODEL.opts, []).every((g) => !g.merged),
+    'no merges, no composites');
+  /* A merge naming a session that is not on the board is kept in the store and simply not folded:
+     scrolling back to it must bring it back. */
+  check(foldSessions(MODEL.sessions, SRC, MODEL.opts, [{ a: 1, b: 2 }]).every((g) => !g.merged),
+    'a merge whose ends are not loaded folds nothing and throws nothing');
+
+  const t1 = toggleMerge([], 10, 20);
+  check(t1.length === 1 && t1[0].a === 10 && t1[0].b === 20, 'toggle adds the range, low end first');
+  check(toggleMerge(t1, 20, 10).length === 0, 'toggling the same range either way round removes it');
+  check(toggleMerge([], 10, 10).length === 0, 'a session cannot be merged with itself');
 }
 
 /* ------------------------------------------------------------------ 7. naked POCs */

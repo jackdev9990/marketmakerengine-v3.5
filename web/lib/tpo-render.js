@@ -728,6 +728,7 @@ export function drawProfile(ctx, s, geom, cfg, opts) {
  * @param {object} cfg    the flattened TPO settings, built in app.js
  */
 export function drawTpoSessions(ctx, model, geom, cfg) {
+  tpoHits = [];
   if (!model || !model.sessions || !model.sessions.length) return;
   resetLabelDodge();
   const font = cfg.font || PALETTE.mono;
@@ -767,6 +768,38 @@ export function drawTpoSessions(ctx, model, geom, cfg) {
     const onScreen = box.x0 + box.profileW > 0 && box.x0 < geom.barsW;
     if (!onScreen) continue;
 
+    /* EVERY PROFILE IS A TARGET, published the same way the stepper is.
+     *
+     * A composite is made by naming two sessions, and on a chart there is no header row to click
+     * - the profile itself is the only thing on screen that IS the session. So its own rectangle
+     * is the target, and the chart routes a shift-click to it. */
+    const yTop = Math.max(geom.clipTop, geom.yOf(s.stats.high));
+    const yBot = Math.min(geom.clipBottom, geom.yOf(s.stats.low));
+    if (yBot > yTop) {
+      tpoHits.push({
+        x: box.x0,
+        y: yTop,
+        w: Math.max(6, box.profileW),
+        h: yBot - yTop,
+        act: 'session',
+        key: s.key,
+        keyTo: s.keyTo,
+        merged: !!s.keyTo,
+        title: s.keyTo ? 'Shift-click to split this composite' : 'Shift-click another profile to merge',
+      });
+    }
+
+    /* The half-made merge: one profile picked, waiting for its pair. Nothing else on the chart
+       says a click landed, and a gesture with no acknowledgement reads as a gesture that failed. */
+    if (cfg.pendingKey != null && s.key === cfg.pendingKey) {
+      ctx.strokeStyle = PALETTE.poc;
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 3]);
+      ctx.strokeRect(Math.round(box.x0) - 1.5, Math.round(yTop) - 1.5,
+        Math.max(8, box.profileW) + 3, Math.max(4, yBot - yTop) + 3);
+      ctx.setLineDash([]);
+    }
+
     if (cfg.showSessionNames) {
       ctx.font = `${cfg.fontInfoLabels}px ${font}`;
       ctx.fillStyle = PALETTE.inkFaint;
@@ -805,7 +838,12 @@ export function drawTpoSessions(ctx, model, geom, cfg) {
       {
         up: true,
         maxWidth: room,
+        /* The tick badge owns the first line of the pane, right-aligned, and a caption clamped
+           to the same line printed straight through it whenever a profile sat near the right
+           edge. It is one line of vertical space to never collide rather than a rule about
+           which captions are far enough away from the corner. */
         minY: geom.clipTop + cfg.fontInfoLabels + 4
+          + (cfg.showTicksMultTop ? cfg.fontInfoLabels + 4 : 0)
           + (overLegend ? (geom.legendH || 0) : 0),
       });
   }
@@ -829,7 +867,6 @@ export function drawTpoSessions(ctx, model, geom, cfg) {
      the chart itself, because how wide a letter column is drawn is a thing you adjust while
      looking at the profile, not a thing you go into a settings tree for. Drawn last so nothing
      covers it, and its hit rectangles are published for the chart to route clicks to. */
-  tpoHits = [];
   if (cfg.showWidthMultChart) drawWidthStepper(ctx, geom, cfg, font);
 }
 
@@ -909,11 +946,11 @@ function drawWidthStepper(ctx, geom, cfg, font) {
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
 
-  tpoHits = [
+  tpoHits.push(
     { x, y, w: btn, h, act: 'widthDown', title: 'Narrower TPO columns' },
     { x: x + btn, y, w: labelW, h, act: 'widthReset', title: 'Reset TPO column width to 1x' },
     { x: x + btn + labelW, y, w: btn, h, act: 'widthUp', title: 'Wider TPO columns' },
-  ];
+  );
 }
 
 /* -------------------------------------------------------------- settings map */

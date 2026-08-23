@@ -128,6 +128,7 @@ const _ind = null;
 const _lvl = await opt('./lib/levels.js');
 const _pro = await opt('./lib/profile.js');
 const TPO = (await opt('./lib/tpo-render.js')) || {};
+const TPOM = (await opt('./lib/tpo-merge.js')) || {};
 const MRK = (await opt('./lib/markers.js')) || {};
 const BT = (await opt('./lib/bigtrades.js')) || {};
 const CPR = (await opt('./lib/cpr.js')) || {};
@@ -2390,14 +2391,93 @@ const legendHitAt = (x, y) => legendHits.find((h) => x >= h.x && x <= h.x + h.w 
 
 /* The TPO layer's own on-chart controls. It publishes its hit rectangles per frame rather than
    the chart guessing where they are, so moving the stepper is a change in ONE file. */
-const tpoHitAt = (x, y) => (cfg('tpo.show') && TPO.tpoControlHits
-  ? TPO.tpoControlHits().find((h) => x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h) || null
-  : null);
+/* SEARCHED BACKWARDS, because the answer has to be the thing that is ON TOP.
+ *
+ * Profiles overlap - a busy session is drawn wider than the gap to the next one - and the layer
+ * publishes them oldest first, in the order it paints them. Taking the first match therefore
+ * returned whichever ancient session happened to be wide enough to reach under the cursor, so two
+ * shift-clicks on two different profiles both resolved to the same one and merged nothing. The
+ * last match is the last painted, which is the one the eye is on. The stepper is pushed after
+ * every profile, so it still wins over all of them. */
+function tpoHitAt(x, y) {
+  if (!cfg('tpo.show') || !TPO.tpoControlHits) return null;
+  const hits = TPO.tpoControlHits();
+  for (let i = hits.length - 1; i >= 0; i--) {
+    const h = hits[i];
+    if (x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h) return h;
+  }
+  return null;
+}
+
+/* MERGED TPO PROFILES on the chart, reading the store the TPO Flow board writes.
+ *
+ * The gesture is the one every list in every application already uses: shift-click one profile,
+ * shift-click another, and the sessions between them become one distribution. There is no header
+ * row on a chart, so the profile itself is the target - the renderer publishes its rectangle the
+ * same way it publishes the width stepper's.
+ *
+ * Kept per instrument and reloaded when the instrument changes, because a merge names sessions by
+ * the millisecond they opened and that number means something different on every symbol. */
+const TPO_MERGES = { list: [], sig: '', venue: null, symbol: null };
+/* One report per session, not one per frame - see the catch it belongs to. */
+let tpoThrew = false;
+
+function syncTpoMerges() {
+  if (TPO_MERGES.venue === S.venue && TPO_MERGES.symbol === S.symbol) return;
+  TPO_MERGES.venue = S.venue;
+  TPO_MERGES.symbol = S.symbol;
+  TPO_MERGES.list = TPOM.loadMerges ? TPOM.loadMerges(S.venue, S.symbol) : [];
+  TPO_MERGES.sig = TPOM.mergeSignature ? TPOM.mergeSignature(TPO_MERGES.list) : '';
+  S.tpoPending = null;
+}
+
+function setTpoMerges(list) {
+  TPO_MERGES.list = list;
+  TPO_MERGES.sig = TPOM.mergeSignature ? TPOM.mergeSignature(list) : String(list.length);
+  if (TPOM.saveMerges) TPOM.saveMerges(S.venue, S.symbol, list);
+  chrome();
+  schedule();
+}
+
+/** Shift-click on a profile: pick one, pick a second, or take a composite apart. */
+function tpoSessionPress(hit) {
+  if (!TPOM.toggleMerge) return;
+  if (hit.merged) {
+    setTpoMerges(TPOM.toggleMerge(TPO_MERGES.list, hit.key, hit.keyTo));
+    S.tpoPending = null;
+    return;
+  }
+  if (S.tpoPending != null && S.tpoPending !== hit.key) {
+    setTpoMerges(TPOM.toggleMerge(TPO_MERGES.list, S.tpoPending, hit.key));
+    S.tpoPending = null;
+    return;
+  }
+  /* Clicking the pick again takes it back, so the gesture can be abandoned the way it was made. */
+  S.tpoPending = S.tpoPending === hit.key ? null : hit.key;
+  schedule();
+}
+
+/** Whether a conditional menu row has anything to act on. */
+function menuCondition(name) {
+  if (name === 'tpoMerges') return TPO_MERGES.list.length > 0;
+  return true;
+}
 
 /** Act on a press inside a TPO control. Returns true when it consumed the press. */
-function tpoControlAt(x, y) {
+function tpoControlAt(x, y, shift) {
   const h = tpoHitAt(x, y);
   if (!h) return false;
+  if (h.act === 'session') {
+    /* A plain click on a profile is a click on the CHART - panning, the crosshair, a drawing
+       tool. Only the modified one is a merge, or the profile would swallow every press inside
+       the largest object on the pane.
+       And only while the CURSOR is the active tool: shift-click already means "keep this drawing
+       tool armed" when one is, and a profile is large enough to have stolen most of the presses
+       anyone drawing over it would make. */
+    if (!shift || Tools.active() !== 'cursor') return false;
+    tpoSessionPress(h);
+    return true;
+  }
   const now = cfg('tpoSet.widthMultiplier');
   const next = h.act === 'widthReset' ? 1
     : TPO.stepWidth ? TPO.stepWidth(now, h.act === 'widthUp' ? 1 : -1)
@@ -3641,11 +3721,30 @@ function draw() {
         poorHighMinBlocks: cfg('tpoPoor.phMinBlocks'),
         poorLowMinBlocks: cfg('tpoPoor.plMinBlocks'),
       }));
-      if (TPO.drawTpoSessions && model.sessions) {
+      /* MERGED PROFILES, folded from the same store the TPO Flow board writes.
+       *
+       * A composite is a real session object built by re-running the model over the range with
+       * the split off, so everything downstream - blocks, value area, rays, structure, caption -
+       * treats it as one profile because it IS one. Memoised on the merge signature: folding
+       * rebuilds a profile, which is not frame work. */
+      syncTpoMerges();
+      const merged = TPOM.foldSessions
+        /* Keyed on barsId as well as the model it folds. The model is itself memoised on barsId,
+           so the object identity already carries it - but a key that only a second lookup proves
+           correct is a key nobody can check, and verify:memos is right to insist. */
+        ? memo('tpoMerge', [barsId, model, TPO_MERGES.sig], () => {
+          const groups = TPOM.foldSessions(model.sessions, SRC, model.opts || {}, TPO_MERGES.list);
+          return groups.some((g) => g.merged)
+            ? { ...model, sessions: groups.map((g) => g.session) }
+            : model;
+        })
+        : model;
+      if (TPO.drawTpoSessions && merged.sessions) {
         /* Model indices are into SRC; the frame's barX speaks visible-slice indices. */
         const tpoGeom = { ...geomBase, barsW, legendH, legendW: legendWidth,
           barX: (i) => geomBase.barX(i - view.from) };
         const tcfg = TPO.buildTpoConfig(cfg, fontStack(cfg('chart.font')));
+        tcfg.pendingKey = S.tpoPending;
         if (tpoAuto) tcfg.ticksPerBarMult = `${tpoMult} auto`;
         /* Clipped to the price pane, which is what lets a session that begins off-screen be drawn
            at its TRUE x and simply run out of the left edge. The renderer used to clamp such a
@@ -3655,7 +3754,7 @@ function draw() {
         ctx.beginPath();
         ctx.rect(0, 0, plotW, L.price.h);
         ctx.clip();
-        TPO.drawTpoSessions(ctx, model, tpoGeom, tcfg);
+        TPO.drawTpoSessions(ctx, merged, tpoGeom, tcfg);
         ctx.restore();
       } else {
         // baseline renderer: fewer panels honoured, but never a blank overlay
@@ -3666,7 +3765,19 @@ function draw() {
           letterWidth: 7 * cfg('tpoSet.widthMultiplier'),
         });
       }
-    } catch { /* optional overlay */ }
+    } catch (err) {
+      /* IT SAYS SOMETHING, ONCE.
+       *
+       * This was a bare `catch {}` and it cost a day: a ReferenceError thrown every frame inside
+       * it left the TPO layer completely blank with nothing anywhere to say why, and the bug read
+       * as "TPO does not work". The overlay is still optional - a throw here must never take the
+       * chart down - but an exception that repeats sixty times a second is reported the first
+       * time it happens and then kept quiet. */
+      if (!tpoThrew) {
+        tpoThrew = true;
+        console.error('TPO layer threw and was skipped:', err);
+      }
+    }
   }
 
 
@@ -4929,8 +5040,14 @@ const chromeApi = {
          only honest way to show that in a list of checkboxes is as a group where exactly one is
          ticked. Addressed by index so a value is never parsed out of the action string. */
       if (it.set) return { label: it.label, action: `v:${i}`, checked: cfg(it.set) === it.value };
+      /* A verb with no setting behind it. `when` names the condition that makes it worth showing:
+         a row that undoes nothing is a row that teaches people the menu wastes their time. */
+      if (it.act) {
+        if (it.when && !menuCondition(it.when)) return null;
+        return { label: it.label, action: `a:${i}` };
+      }
       return { label: it.label, action: `t:${it.path}`, checked: !!cfg(it.path) };
-    });
+    }).filter(Boolean);
     /* What the markers themselves have to say, where the hand already is.
 
        This used to announce a tilde beside the affected levels. There is no tilde - it was taken
@@ -4965,6 +5082,11 @@ const chromeApi = {
         for (const [path, value] of Object.entries(values)) setV(S.settings, path, value);
         saveSettings(S.settings);
         api.apply();
+        return;
+      }
+      if (action && action.startsWith('a:')) {
+        const it = menu.items[Number(action.slice(2))];
+        if (it && it.act === 'tpoResetMerges') { S.tpoPending = null; setTpoMerges([]); }
         return;
       }
       if (action && action.startsWith('v:')) {
@@ -5944,7 +6066,7 @@ cv.addEventListener('pointerdown', (e) => {
     }
     /* The TPO width stepper the profile layer draws on the chart. Same contract as a legend row:
        the renderer says where its targets are, the chart routes the press. */
-    if (tpoControlAt(e.clientX - r0.left, e.clientY - r0.top)) return;
+    if (tpoControlAt(e.clientX - r0.left, e.clientY - r0.top, e.shiftKey)) return;
   }
 
   /* The first thing any new touch does is cancel the old glide. A chart still coasting when you
@@ -6364,7 +6486,13 @@ cv.addEventListener('pointermove', (e) => {
   if (leg) { cv.style.cursor = 'pointer'; return; }
 
   const tpoCtl = tpoHitAt(x, y);
-  if (tpoCtl) { cv.style.cursor = 'pointer'; cv.title = tpoCtl.title; return; }
+  /* A profile is only a control while shift is down, and hover does not know that - so it never
+     takes the cursor for one. The stepper does, because the stepper is only ever a control. */
+  if (tpoCtl && tpoCtl.act !== 'session') {
+    cv.style.cursor = 'pointer';
+    cv.title = tpoCtl.title;
+    return;
+  }
 
   const hit = paneHitAt(x, y);
   const nextHover = hit && hit.type !== 'resize' ? { type: hit.type, id: hit.id } : null;

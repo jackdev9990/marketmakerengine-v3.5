@@ -367,6 +367,10 @@ export function tpo(bars, opts = {}) {
   const latest = sessions[sessions.length - 1];
   return {
     sessions,
+    /* The options this model was built with, so a caller can rebuild a SUB-RANGE of it on exactly
+       the same terms - which is what a merged composite is. Handing those back beats every caller
+       keeping its own copy of what it passed and the two drifting. */
+    opts: o,
     tickSize: o.tickSize,
     rowTick: latest.rowTick,
     // flattened newest session, so the old single-profile contract still holds

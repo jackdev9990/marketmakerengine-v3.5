@@ -292,6 +292,10 @@ export const RAIL_MENUS = {
       { label: 'Buy Tail', path: 'tpoTails.buyTail' },
       { label: 'Single prints', path: 'tpoSingle.show' },
       { label: 'POC ray', path: 'tpoPoc.timePocRay' },
+      /* Item 17 of the reference's menu. A VERB, not a switch: it has no settings path behind it,
+         it undoes something, and it is only offered when there is something to undo. Merging
+         itself is a shift-click on a profile - there is no header row on a chart to click. */
+      { label: 'Reset all merges', act: 'tpoResetMerges', when: 'tpoMerges' },
     ],
   },
   liqmap: {
