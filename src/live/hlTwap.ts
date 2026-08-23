@@ -1,0 +1,205 @@
+/* TWAPs, from the one place they are visible without running a node.
+ *
+ * The reference channel publishes them beside the liquidations - "#xyz:DRAM TWAP Started: Buy
+ * $11.40M over 2.5h ($76.01K/min) (194.0K)" - and they are the other half of what a desk keeps
+ * this window open for. A liquidation is what already happened to somebody; a TWAP is somebody
+ * telling you, in advance and in public, that they intend to buy eleven million dollars of
+ * something over the next two and a half hours.
+ *
+ * THE TELL IS THE ZERO HASH, and it was found by accident while chasing something else.
+ *
+ * Every ordinary fill on Hyperliquid carries the hash of the transaction that placed the order.
+ * A quarter of the public tape carries `0x000...0` instead, and those trades have a second odd
+ * property: neither participant's `userFills` contains them. Both facts have the same cause -
+ * a TWAP slice is not placed by a signed action, so there is no transaction to name, and its
+ * fills live in `userTwapSliceFills` rather than in `userFills`. Verified directly: eighteen of
+ * sixty active wallets returned slice fills, and every one of those fills carried the zero hash.
+ *
+ * So the public tape names, for free and for everybody, which wallet is running a TWAP on which
+ * coin right now. What it does not carry is the ORDER - the total size, the duration, the side -
+ * and that is what makes the message worth reading. `twapHistory` returns it exactly, one request
+ * per wallet, and a wallet is only asked once per coin per half hour because a TWAP that runs for
+ * two hours is one event and not two hundred slices.
+ *
+ * WHAT THIS CANNOT SEE, said plainly: a TWAP that has not filled a single slice yet is invisible
+ * here, because there is nothing on the tape to notice. Hyperdash sees those because they read
+ * Hyperliquid's own transaction stream from a node. Ours arrives at the first slice, which in
+ * practice is within thirty seconds of the order being placed.
+ */
+
+const INFO_URL = 'https://api.hyperliquid.xyz/info';
+
+/** What the feed is handed. Shaped like every other row so it travels the same pipe. */
+export interface TwapStart {
+  ts: number;
+  coin: string;
+  /** a buy TWAP accumulates long exposure, a sell one sheds it - the row says Buy or Sell */
+  side: 'long' | 'short';
+  /** units of the instrument, which is the figure the reference prints last: "(194.0K)" */
+  size: number;
+  /** notional at the mark when it started */
+  usd: number;
+  address: string;
+  /** how long the order runs, in minutes: 150 is their "2.5h" */
+  minutes: number;
+  method: string;
+  kind: 'twap';
+}
+
+/* A TWAP has to be BIG to be news. Anyone can leave a thousand-dollar order working; the reason
+   this is published at all is that somebody has announced an intention large enough to move the
+   thing they are buying. Their own sample sits in the millions, and the feed's minimum filter
+   applies on top of this, so the floor here only has to keep the noise out of the recording. */
+const TWAP_USD = Number(process.env.HL_TWAP_USD ?? 250_000);
+
+/* One wallet, one coin, one question per half hour. A TWAP prints a slice every thirty seconds for
+   hours, so without this the same order would raise a lookup two hundred times. */
+const ASK_TTL_MS = Number(process.env.HL_TWAP_ASK_TTL_MS ?? 30 * 60_000);
+
+/* A ceiling on twapHistory calls, because this shares the /info budget with the liquidation map.
+   Measured need is a handful a minute: new wallet-coin pairs, not slices. */
+const ASKS_PER_MIN = Number(process.env.HL_TWAP_ASKS_MIN ?? 12);
+
+/* How stale a start may be and still be announced. A TWAP found mid-flight is not news - it is a
+   thing that was already happening - and republishing it every time the process restarts would be
+   worse than not having it. */
+const FRESH_MS = Number(process.env.HL_TWAP_FRESH_MS ?? 10 * 60_000);
+
+/* Mid prices, for the notional. `allMids` is one of the venue's cheap calls and this holds the
+   whole universe, so a TWAP on any coin can be priced without a request of its own. The builder
+   dexes answer separately - `xyz:` names are absent from the main response entirely. */
+const MIDS_MS = 30_000;
+const DEXES = ['', ...String(process.env.HL_TWAP_DEXES ?? 'xyz').split(',').map((s) => s.trim()).filter(Boolean)];
+
+const mids = new Map<string, number>();
+const askedAt = new Map<string, number>();
+const announced = new Set<number>();
+const queue: string[] = [];
+const queued = new Set<string>();
+let asksThisMinute = 0;
+let minuteAt = 0;
+let started = false;
+let startedAt = 0;
+let sink: ((e: TwapStart) => void) | null = null;
+
+const status = {
+  slices: 0, candidates: 0, asks: 0, errors: 0, found: 0, mids: 0, capped: 0,
+};
+
+export const hlTwapStatus = () => ({ ...status, queued: queue.length, announced: announced.size });
+
+async function refreshMids(): Promise<void> {
+  for (const dex of DEXES) {
+    try {
+      const res = await fetch(INFO_URL, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(dex ? { type: 'allMids', dex } : { type: 'allMids' }),
+        signal: AbortSignal.timeout(12_000),
+      });
+      if (!res.ok) { status.errors++; continue; }
+      const obj = await res.json() as Record<string, string>;
+      for (const [k, v] of Object.entries(obj ?? {})) {
+        const n = Number(v);
+        /* The spot pairs come back as @index keys and a perp name is never numeric, so this drops
+           them without needing to know the venue's naming scheme. */
+        if (Number.isFinite(n) && n > 0 && !/^[@#]/.test(k)) mids.set(k, n);
+      }
+    } catch { status.errors++; }
+  }
+  status.mids = mids.size;
+}
+
+/** THE TELL. One zero-hash trade means this wallet is working a TWAP on this coin. */
+export function noteTwapSlice(address: string, coin: string): void {
+  if (!started || !address || !coin) return;
+  status.slices++;
+  const key = `${address}|${coin}`;
+  const now = Date.now();
+  if (now - (askedAt.get(key) ?? 0) < ASK_TTL_MS) return;
+  askedAt.set(key, now);
+  if (askedAt.size > 8000) {
+    for (const [k, t] of askedAt) if (now - t > ASK_TTL_MS) askedAt.delete(k);
+  }
+  status.candidates++;
+  if (queued.has(address)) return;
+  queued.add(address);
+  queue.push(address);
+}
+
+async function ask(address: string): Promise<void> {
+  status.asks++;
+  try {
+    const res = await fetch(INFO_URL, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ type: 'twapHistory', user: address }),
+      signal: AbortSignal.timeout(12_000),
+    });
+    if (!res.ok) { status.errors++; return; }
+    const rows = await res.json() as Array<{ time?: number; twapId?: number; state?: Record<string, any>; status?: { status?: string } }>;
+    if (!Array.isArray(rows)) return;
+    const now = Date.now();
+    for (const r of rows) {
+      if (String(r.status?.status ?? '') !== 'activated') continue;
+      const id = Number(r.twapId);
+      if (!Number.isFinite(id) || announced.has(id)) continue;
+      const st = r.state ?? {};
+      const ts = Number(st.timestamp) || (Number(r.time) || 0) * 1000;
+      /* Only starts, and only recent ones - see FRESH_MS. `startedAt` is the same guard the
+         liquidation feed uses: nothing from before this process was watching. */
+      if (!Number.isFinite(ts) || ts < startedAt || now - ts > FRESH_MS) continue;
+      const coin = String(st.coin ?? '');
+      const size = Math.abs(Number(st.sz));
+      const minutes = Number(st.minutes) || 0;
+      if (!coin || !Number.isFinite(size) || size <= 0 || !minutes) continue;
+      /* Priced at the mid, or at what it has already executed if the mid is unknown - which is the
+         case for a coin on a builder dex this process is not tracking mids for. */
+      const executed = Number(st.executedNtl);
+      const executedSz = Number(st.executedSz);
+      const px = mids.get(coin) ?? (executedSz > 0 && Number.isFinite(executed) ? executed / executedSz : 0);
+      if (!px) continue;
+      const usd = size * px;
+      announced.add(id);
+      if (announced.size > 5000) { for (const v of announced) { announced.delete(v); break; } }
+      if (usd < TWAP_USD) continue;
+      status.found++;
+      sink?.({
+        ts,
+        coin,
+        side: st.side === 'B' ? 'long' : 'short',
+        size,
+        usd,
+        address,
+        minutes,
+        method: 'twap',
+        kind: 'twap',
+      });
+    }
+  } catch { status.errors++; }
+}
+
+function pump(): void {
+  const now = Date.now();
+  if (now - minuteAt > 60_000) { minuteAt = now; asksThisMinute = 0; }
+  while (queue.length) {
+    if (asksThisMinute >= ASKS_PER_MIN) { status.capped += queue.length; queue.length = 0; queued.clear(); return; }
+    const addr = queue.shift()!;
+    queued.delete(addr);
+    asksThisMinute++;
+    void ask(addr);
+  }
+}
+
+/** Start watching. The sink is how a start reaches the feed - see src/live/hlLiq.ts. */
+export function startHlTwap(emit: (e: TwapStart) => void): void {
+  if (started) return;
+  started = true;
+  startedAt = Date.now();
+  sink = emit;
+  void refreshMids();
+  setInterval(() => { void refreshMids(); }, MIDS_MS).unref?.();
+  /* Drained on a timer rather than on arrival: slices land in bursts of a dozen and the ceiling is
+     per minute, so a queue that empties itself steadily spends it on distinct wallets. */
+  setInterval(pump, 2000).unref?.();
+}
