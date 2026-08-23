@@ -311,6 +311,16 @@
    segmented group sits on has to be a light-ground wash rather than a dark one, and the primary
    action inverts - near-black on white, where the dark chrome runs near-white on black. The
    control's own colours come from the palette above and need no second table. */
+/* Dark ink on a light ground wants the platform's own rasteriser back. Greyscale antialiasing is
+   a dark-ground technique: on white it strips weight rather than adding it, and 11px chrome that
+   is already at 500 cannot afford to lose any. This is the one property the light chrome needs
+   that is not a colour. */
+:root[data-chrome-light] body,
+:root[data-chrome-light] {
+  -webkit-font-smoothing: auto;
+  -moz-osx-font-smoothing: auto;
+}
+
 :root[data-chrome-light] {
   --track: rgba(16, 20, 30, .07);
   --primary: #1b1d22;
@@ -348,10 +358,23 @@ html, body {
   font: var(--t-md)/var(--lh-text) var(--ui);
   font-synthesis-weight: none;
   /* Tabular figures across the whole interface. Nearly every string here is a quantity, and a
-     price whose digits change width as it ticks is the difference between a readout and a
-     jitter. cv05 gives the l a tail, which stops 1/l/I collapsing in a symbol list. */
-  font-feature-settings: 'tnum' 1, 'cv05' 1;
+     price whose digits change width as it ticks is the difference between a readout and a jitter.
+     Belt and braces: Plex's lining figures are already drawn on one width, so this is asking for
+     what the face gives anyway - but the fallback stack behind it is not, and the fallback is
+     what paints the first frames.
+
+     'cv05' used to sit here too. That was INTER's feature for giving the l a tail, so that 1/l/I
+     did not collapse in a symbol list. Plex draws the tail as its default - measured, not
+     assumed: the five alternate features are byte-identical renders in this file - so the flag
+     bought nothing and named a face that is no longer here. */
+  font-feature-settings: 'tnum' 1;
+  /* Plex carries no optical-size axis, so this resolves to nothing today. Left in because it is
+     free and correct: it is the browser doing the right thing if the face ever gains one. */
   font-optical-sizing: auto;
+  /* Greyscale antialiasing, which is right for light-on-dark: subpixel rendering fringes a pale
+     stem on a dark ground and thickens it, and at 11px that reads as blur. It is the WRONG answer
+     on a light ground, where it removes weight from stems that were already thin - see the
+     override under [data-chrome-light] below. */
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overscroll-behavior: none;

@@ -1096,6 +1096,16 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
   color: var(--ink);
   font: var(--t-md) var(--ui);
 }
+/* The prompt is a PROMPT, not text somebody typed. Every other search box in this application
+   says so - the settings search, the watchlist, the news wire, the alert list all set the
+   placeholder in the faintest ink - and this one, which is the first field of the first dialog
+   most people open, was left on the browser's default: a machine-faded copy of the input colour,
+   which lands at roughly the weight of a real value. So the empty state of the instrument picker
+   read as though a search were already running. */
+.im-search::placeholder { color: var(--ink-faint); }
+/* What you type STATES A VALUE, so it takes the value weight. */
+.im-search { font-weight: var(--w-medium); }
+.im-search::placeholder { font-weight: var(--w-regular); }
 .im-search:hover { border-color: var(--line-2); }
 .im-search:focus { outline: none; border-color: var(--focus); }
 
