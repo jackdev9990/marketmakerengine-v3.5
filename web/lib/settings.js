@@ -1152,6 +1152,12 @@ export function defaults() {
           + 'price, bids below. Zoom out and the far walls stay visible, lined up with the '
           + 'candles that will hit them. Different question to the DOM & Tape panel, which is the '
           + 'ladder in its own column. Live only, Bybit only.'),
+        source: pick('Book source', 'Chart venue', ['Chart venue', 'Coinbase spot (full reach)'],
+          'Chart venue reads the same live book as the DOM panel: dollar-precise, pushed many '
+          + 'times a second, but bounded - the venue stops publishing a few per cent from price. '
+          + 'Coinbase spot is the COMPLETE book from the one venue that publishes every level, '
+          + 'refreshed every thirty seconds: the bids parked at 50,000 exist only there. Its '
+          + 'sizes are shown as USD notional at each level price.'),
         bin: pick('Price bin', 'Auto', BOOK_BINS,
           'Levels are summed into bins this wide before anything is drawn. Auto keeps about three '
           + 'hundred bins across whatever price range is on screen.'),

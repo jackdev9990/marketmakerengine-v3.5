@@ -271,6 +271,7 @@ export const INDICATORS = {
       { id: 'dbook', label: 'Order book on chart', rows: [
         { note: 'The live order book drawn against the price axis of the chart itself: a solid bar at each resting level, and the LENGTH of the bar is the size - asks above price, bids below. Zoom out and the far walls stay visible, lined up with the candles that will hit them. Different question to the DOM & Tape panel (the ladder in its own column) and to the heatmap (where size has rested over time). Live only, Bybit only, and it does not draw during a replay or on a chart wound back to an earlier day - the book has no archive, so painting the current book over last Tuesday would be showing the future.' },
         'dbook.show',
+        'dbook.source',
         'dbook.bin',
         'dbook.minPercent',
         'dbook.maxLines',

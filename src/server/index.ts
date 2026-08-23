@@ -26,6 +26,7 @@ import { FootprintAccumulator } from '../aggregate/accumulator.js';
 import { subscribeBybitBook, bybitBookStatus } from '../live/bybitBook.js';
 import { subscribeHlBook, hlBookStatus } from '../live/hlBook.js';
 import { subscribeAggBook } from '../live/aggBook.js';
+import { subscribeCoinbaseFullBook } from '../live/coinbaseBook.js';
 import { subscribeHlTape } from '../live/hlTape.js';
 import { subscribeRekt, rektRecent, rektHistory, rektStatus, recordRekt, subscribeFlow, flowRecent } from '../live/bybitLiq.js';
 import { startHlLiq, subscribeHlLiq, hlLiqRecent, hlLiqHistory, hlLiqStatus } from '../live/hlLiq.js';
@@ -1073,8 +1074,11 @@ const server = createServer((req, res) => {
          returns says which exchanges are in it. */
       const combined = venue === 'combined';
       const coin = (url.searchParams.get('coin') || symbol.replace(/USDT?$/i, '') || 'BTC').toUpperCase();
-      if (!combined && venue !== 'bybit' && venue !== 'hyperliquid') {
-        return json(400, { error: 'the order book is wired for bybit, hyperliquid and combined' });
+      /* COINBASE-FULL is the fourth question: the COMPLETE spot book, polled, for the levels
+         parked thirty-five per cent from price that no bounded socket feed can ever show. Slow
+         on purpose and said so where it is offered - the far book barely moves. */
+      if (!combined && venue !== 'bybit' && venue !== 'hyperliquid' && venue !== 'coinbase-full') {
+        return json(400, { error: 'the order book is wired for bybit, hyperliquid, coinbase-full and combined' });
       }
       res.writeHead(200, {
         'content-type': 'text/event-stream',
@@ -1084,9 +1088,11 @@ const server = createServer((req, res) => {
       const send = (book: unknown) => res.write(`data: ${JSON.stringify(book)}` + '\n\n');
       const off = combined
         ? subscribeAggBook(coin, send, levels)
-        : venue === 'hyperliquid'
-          ? subscribeHlBook(symbol, send)
-          : subscribeBybitBook(symbol, send, levels);
+        : venue === 'coinbase-full'
+          ? subscribeCoinbaseFullBook(`${coin}-USD`, send)
+          : venue === 'hyperliquid'
+            ? subscribeHlBook(symbol, send)
+            : subscribeBybitBook(symbol, send, levels);
       const keep = setInterval(() => res.write(': ping' + '\n\n'), 20_000);
       req.on('close', () => {
         clearInterval(keep);

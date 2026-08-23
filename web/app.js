@@ -3093,6 +3093,20 @@ function draw() {
    * geomBase has carried `dpr` and `crisp` from the day the cell edges were sharpened; toolGeom
    * never did, so every drawing on the chart - and the fixed-range profile above all, because it
    * is a wall of filled rectangles - was rasterised at whatever fraction of a device pixel its
+   * arithmetic landed on. Measured on the histogram drawn alone at a 1.5x ratio: nine per cent of
+   * the pixels down a column through it were blends, in a shape that has four colours. A shape
+   * whose every edge is a two-pixel gradient is what "soft" and "cheap" look like next to a
+   * ladder that is not.
+   *
+   * `crisp` is the same still-frame flag the bars use, so a drawing being dragged keeps its
+   * sub-pixel positions and stays smooth, and snaps the moment the hand stops. */
+  toolGeom.dpr = Math.min(2, devicePixelRatio || 1);
+  toolGeom.crisp = still;
+  /* THE DRAWINGS SIT ON THE SAME LATTICE THE FOOTPRINT DOES.
+   *
+   * geomBase has carried `dpr` and `crisp` from the day the cell edges were sharpened; toolGeom
+   * never did, so every drawing on the chart - and the fixed-range profile above all, because it
+   * is a wall of filled rectangles - was rasterised at whatever fraction of a device pixel its
    * arithmetic landed on. Measured on the profile at a 1.5x ratio: fifty-seven distinct tones
    * down a single column through a shape that has four colours in it. The other fifty-odd were
    * blends, and a shape whose every edge is a two-pixel gradient is what "soft" and "cheap" look
