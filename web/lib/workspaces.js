@@ -18,14 +18,22 @@ const ACTIVE_KEY = 'orderflow.workspace.active';
 const WIN_ID = 'workspaces';
 
 /* The keys a workspace captures. Listed rather than "everything in localStorage" so an unrelated
- * key - a dismissed notice, a cache - never rides along and reappears on someone else's machine. */
+ * key - a dismissed notice, a cache - never rides along and reappears on someone else's machine.
+ * A workspace is the whole desk: the settings, the instruments, the windows, the drawings AND the
+ * grid the panels are arranged in. */
 const CAPTURED = [
   'orderflow.settings.v5',
   'orderflow.tabs.v2',
   'orderflow.paneOrder.v1',
   'orderflow.windows.v1',
+  /* THE GRID ITSELF. A workspace that restores the tabs but not the split it left them in is not
+     the workspace someone saved - and the arrangement is the part that takes effort to build, now
+     that a layout can be an L or a column of three. Its panels' own tab strips ride along by
+     prefix below, or every restored pane would come back empty. */
+  'orderflow.layout.v1',
 ];
 const DRAWING_PREFIX = 'orderflow.drawings.';
+const PANEL_PREFIX = 'orderflow.tabs.v2.';
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -60,10 +68,11 @@ export function capture(name) {
     const v = localStorage.getItem(k);
     if (v != null) data[k] = v;
   }
-  // drawings are keyed per instrument, so they are collected by prefix rather than by name
+  /* Drawings are keyed per instrument and each panel's tab strip is keyed by panel id, so both
+     families are collected by prefix rather than by name. */
   for (let i = 0; i < localStorage.length; i++) {
     const k = localStorage.key(i);
-    if (k && k.startsWith(DRAWING_PREFIX)) data[k] = localStorage.getItem(k);
+    if (k && (k.startsWith(DRAWING_PREFIX) || k.startsWith(PANEL_PREFIX))) data[k] = localStorage.getItem(k);
   }
   return { name, savedAt: new Date().toISOString(), data };
 }
@@ -80,7 +89,7 @@ export function restore(ws) {
   for (const k of CAPTURED) localStorage.removeItem(k);
   for (let i = localStorage.length - 1; i >= 0; i--) {
     const k = localStorage.key(i);
-    if (k && k.startsWith(DRAWING_PREFIX)) localStorage.removeItem(k);
+    if (k && (k.startsWith(DRAWING_PREFIX) || k.startsWith(PANEL_PREFIX))) localStorage.removeItem(k);
   }
   for (const [k, v] of Object.entries(ws.data)) localStorage.setItem(k, v);
   localStorage.setItem(ACTIVE_KEY, ws.name);

@@ -48,7 +48,7 @@ await page.evaluate(([t, l]) => {
   localStorage.setItem(t, JSON.stringify({ tabs: [
     { venue: 'bybit', symbol: 'BTCUSD', market: 'inverse', timeframe: '15m', tick: 100, date: null },
   ], active: 0 }));
-}, ['orderflow.tabs.v2', 'orderflow.shell.layout.v1']);
+}, ['orderflow.tabs.v2', 'orderflow.layout.v1']);
 await page.reload({ waitUntil: 'domcontentloaded' });
 await page.locator('.sh-cell').first().waitFor({ timeout: 40_000 });
 await page.waitForTimeout(5000);
@@ -56,6 +56,23 @@ await page.waitForTimeout(5000);
 const cells = () => page.evaluate(() => document.querySelectorAll('.sh-cell').length);
 /* Identity, not count: a cell that kept its element is a panel that kept its document. */
 const ids = () => page.evaluate(() => [...document.querySelectorAll('.sh-cell')].map((c) => c.dataset.id));
+
+/* WHERE EVERY CELL IS, as a fraction of the grid. The shape is the claim - "the chart tall down
+   the right side" is a rectangle, and only a measurement can tell it from a chart that is merely
+   on the right. */
+const rects = () => page.evaluate(() => {
+  const host = document.getElementById('grid').getBoundingClientRect();
+  return [...document.querySelectorAll('.sh-cell')].map((c) => {
+    const r = c.getBoundingClientRect();
+    return {
+      id: c.dataset.id,
+      x: (r.left - host.left) / host.width,
+      y: (r.top - host.top) / host.height,
+      w: r.width / host.width,
+      h: r.height / host.height,
+    };
+  });
+});
 
 /** Run a shell action and report what it cost in freshly loaded panel documents. */
 async function act(name, label, wantCost, wantCells) {
@@ -106,9 +123,10 @@ await act('splitDown', 'split down', 1, 3);
   else pass(`close panel: ${now.length} cells, 0 new documents`);
 }
 
-/* THE FOUR-UP PRESET rearranges panes ACROSS rows, so the ones that genuinely change row are
-   re-parented and do reload - the one operation this engine cannot make free without never
-   re-parenting at all. Pinned rather than excused, so a change to it is a decision. */
+/* THE FOUR-UP PRESET rearranges panes across the whole grid, and now costs NOTHING but the seats
+   it has to create. It used to reload every pane that changed row - the hole left by an engine
+   that nested cells inside row elements - and closing it is the reason the cells are placed
+   absolutely. Exact, not a ceiling: a single reload here is the defect coming back. */
 {
   const before = loads;
   const had = (await ids()).length;
@@ -118,14 +136,120 @@ await act('splitDown', 'split down', 1, 3);
   const n = await cells();
   const fresh = 4 - had;              // seats the preset had to create
   if (n !== 4) fail(`four-up: ${n} cells, expected 4`);
-  else if (cost < fresh) fail(`four-up: loaded ${cost}, cannot be fewer than the ${fresh} new seat(s)`);
-  else if (cost > 4) fail(`four-up: loaded ${cost} panel documents, more than the whole grid`);
-  else pass(`four-up: 4 cells, ${cost} new document(s) (${fresh} new seat(s), ${cost - fresh} moved row)`);
+  else if (cost !== fresh) fail(`four-up: loaded ${cost} panel document(s) for ${fresh} new seat(s) - ${cost - fresh} pane(s) already open were thrown away`);
+  else pass(`four-up: 4 cells, ${cost} new document(s), every pane already open kept`);
+}
+
+/* THE SHAPE THE OLD ENGINE COULD NOT SAY.
+ *
+ * "The feed small on the left, the news under it, the chart tall down the whole right side" is an
+ * L, and rows-of-columns cannot express it: a top or bottom split had to become a full-width row,
+ * so the thing across the top was always the full width and the chart could never be the tall
+ * one. This is that shape, built the way a user builds it, and checked by MEASURING the cells -
+ * a screenshot of a wrong layout looks like a layout.
+ */
+async function shape(label, want) {
+  const got = await rects();
+  const near = (a, b) => Math.abs(a - b) < 0.035;
+  const problems = [];
+  for (const [id, w] of Object.entries(want)) {
+    const c = got.find((g) => g.id === id);
+    if (!c) { problems.push(`${id} is not in the grid`); continue; }
+    for (const k of ['x', 'y', 'w', 'h']) {
+      if (!near(c[k], w[k])) problems.push(`${id}.${k} is ${c[k].toFixed(3)}, wanted ${w[k]}`);
+    }
+  }
+  if (problems.length) fail(`${label}: ${problems.join('; ')}`);
+  else pass(`${label}: ${Object.keys(want).join(', ')} placed as asked`);
+}
+
+console.log('the L - a column of two beside one full-height pane:');
+await page.evaluate((k) => localStorage.removeItem(k), 'orderflow.layout.v1');
+await page.reload({ waitUntil: 'domcontentloaded' });
+await page.locator('.sh-cell').first().waitFor({ timeout: 40_000 });
+await page.waitForTimeout(4000);
+loads = 0;
+
+await act('splitRight', 'split right', 1, 2);
+/* Back to the LEFT pane, and split it downwards. On the old engine this inserted a row across
+   the whole window and the right-hand pane lost its full height; here it divides that cell. */
+await page.evaluate(() => window.postMessage({ t: 'focus-request', panel: 'p1' }, '*'));
+await page.waitForTimeout(600);
+await act('splitDown', 'split the LEFT pane down', 1, 3);
+await shape('the L', {
+  p1: { x: 0, y: 0, w: 0.5, h: 0.5 },
+  p3: { x: 0, y: 0.5, w: 0.5, h: 0.5 },
+  p2: { x: 0.5, y: 0, w: 0.5, h: 1 },   // full height, all the way down the right
+});
+
+/* A DIVIDER MOVES ITS PAIR AND NOTHING ELSE. The nested column's own divider must resize the two
+   panes stacked in it and leave the tall one alone - the failure this catches is a divider whose
+   maths is written against the whole grid rather than against the split it sits in. */
+{
+  const before = await rects();
+  const tall = before.find((c) => c.id === 'p2');
+  const d = page.locator('.sh-div-row').first();
+  const box = await d.boundingBox();
+  if (!box) fail('nested divider: no row divider inside the column');
+  else {
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, box.y - 140, { steps: 8 });
+    await page.mouse.up();
+    await page.waitForTimeout(1200);
+    const after = await rects();
+    const now = after.find((c) => c.id === 'p2');
+    const top = after.find((c) => c.id === 'p1');
+    if (!now || Math.abs(now.h - tall.h) > 0.02) fail('nested divider: it resized the pane beside the column, not the pair');
+    else if (!top || top.h > 0.42) fail(`nested divider: the top pane is still ${top ? top.h.toFixed(2) : '?'} of the grid`);
+    else pass('nested divider: moved its own pair, left the tall pane alone');
+  }
+}
+
+/* THE OUTER EDGE. Dragging a tab to the window's border splits the WHOLE layout, which is the
+   only gesture that can hand a newcomer a full-height side when the grid already has rows in it.
+   Performed as a real HTML5 drag - a shared DataTransfer, dragstart in the panel document,
+   dragover and drop on the shell - because the two halves live in different documents and neither
+   can be checked alone. */
+{
+  const before = loads;
+  const had = new Set(await ids());
+  const ok = await page.evaluate(async () => {
+    const dt = new DataTransfer();
+    const cell = document.querySelector('.sh-cell[data-id="p1"]');
+    const doc = cell.querySelector('iframe').contentDocument;
+    const tab = doc.querySelector('.tabstrip .tab');
+    if (!tab) return 'no tab to drag';
+    tab.dispatchEvent(new doc.defaultView.DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    await new Promise((r) => setTimeout(r, 250));
+    const host = document.getElementById('grid').getBoundingClientRect();
+    const x = host.right - 8;                 // hugging the right border
+    const y = host.top + host.height / 2;
+    const at = document.elementFromPoint(x, y) || document.body;
+    for (const type of ['dragover', 'drop']) {
+      at.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, dataTransfer: dt }));
+      await new Promise((r) => setTimeout(r, 150));
+    }
+    return true;
+  });
+  await page.waitForTimeout(3500);
+  const cost = loads - before;
+  const got = await rects();
+  /* The newcomer, wherever the tidy put it: half the width, the full height, and hard against the
+     right border. The tab that was dragged took its panel with it - it was that panel's only one -
+     so the pane it left is gone and the rest closed up, which is the ordinary handover. */
+  const fresh = got.find((c) => !had.has(c.id));
+  const shows = JSON.stringify(got.map((c) => `${c.id} x${c.x.toFixed(2)} w${c.w.toFixed(2)} h${c.h.toFixed(2)}`));
+  if (ok !== true) fail(`edge drop: ${ok}`);
+  else if (cost !== 1) fail(`edge drop: loaded ${cost} panel document(s), should load 1`);
+  else if (!fresh) fail(`edge drop: no new pane - ${shows}`);
+  else if (fresh.h < 0.96 || fresh.x + fresh.w < 0.98 || fresh.w < 0.45) fail(`edge drop: the new pane did not take the whole right side - ${shows}`);
+  else pass(`edge drop: ${fresh.id} took the full-height right half, ${cost} new document`);
 }
 
 const realErrors = [...new Set(errors)];
 if (realErrors.length) { for (const e of realErrors.slice(0, 6)) fail(`console: ${e}`); }
 
-console.log(bad ? `grid: ${bad} problem(s)` : 'grid: splits, dividers and closes reuse every open panel');
+console.log(bad ? `grid: ${bad} problem(s)` : 'grid: every shape the tree can say, and no panel reloaded to get there');
 await browser.close();
 process.exitCode = bad ? 1 : 0;

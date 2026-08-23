@@ -31,6 +31,10 @@ import { askText } from './lib/ask.js';
 import { lucide } from './lib/icons.js';
 import { loadSettings, v as settingV } from './lib/settings.js';
 import { applyAppearance, applyChromeTheme } from './lib/appearance.js';
+import {
+  panes as treePanes, findPane, geometry as treeGeometry, setDivider, fromRows,
+  splitAt as treeSplitAt, splitRoot as treeSplitRoot, removePane as treeRemovePane,
+} from './lib/split-tree.js';
 
 /* The shell is a SEPARATE DOCUMENT from the panels it hosts, so it does not inherit their theme -
  * it has to read the same stored settings and apply them itself. Without this the menu bar and
@@ -63,17 +67,25 @@ const el = (tag, cls, text) => {
   return n;
 };
 
-/* Layout is rows of columns. Two levels is enough for every screen anyone actually builds - a
- * stack, a side-by-side, or a 2x2 - and a general split tree costs a lot of code to express
- * arrangements nobody asks for. */
+/* THE LAYOUT IS A TREE OF SPLITS - the shape lives in web/lib/split-tree.js, which holds the
+ * arithmetic with no DOM in it. A node is either a PANE - { size, id, src } - or a SPLIT -
+ * { size, axis, kids }, axis 'x' side by side and 'y' stacked. This file is the half that
+ * turns that tree into elements and back.
+ */
 function defaultLayout() {
-  return { rows: [{ size: 1, cols: [{ size: 1, id: 'p1', src: {} }] }] };
+  return { root: { size: 1, id: 'p1', src: {} } };
 }
+
+/** Every pane in the layout, left to right and top to bottom. */
+const panes = () => treePanes(layout.root);
+const firstPane = () => panes()[0];
 
 function loadLayout() {
   try {
     const v = JSON.parse(localStorage.getItem(LS_KEY) || 'null');
-    if (v && Array.isArray(v.rows) && v.rows.length) return v;
+    if (v && v.root) return { root: v.root };
+    // the rows-of-columns layouts everybody already has on disk
+    if (v && Array.isArray(v.rows) && v.rows.length) return { root: fromRows(v) };
   } catch {
     /* fall through to the default */
   }
@@ -92,13 +104,16 @@ let layout = loadLayout();
 let focused = null;
 const frames = new Map(); // panel id -> iframe
 
+/* Ids are never handed out twice in a session, not even after the pane that held one is closed:
+   a reused id wakes up wearing the old panel's stored tabs. The set also covers panes that a
+   command has built but not yet put in the tree - the four-up preset builds up to three at once,
+   and reading only the live tree gave every one of them the same name. */
 let seq = 0;
+const usedIds = new Set(panes().map((p) => p.id));
 const newId = () => {
-  seq++;
-  let id = `p${seq}`;
-  const taken = new Set();
-  for (const r of layout.rows) for (const c of r.cols) taken.add(c.id);
-  while (taken.has(id)) id = `p${++seq}`;
+  let id;
+  do { id = `p${++seq}`; } while (usedIds.has(id));
+  usedIds.add(id);
   return id;
 };
 
@@ -116,14 +131,9 @@ const panelSrc = (pane) => {
 
 const grid = () => document.getElementById('grid');
 
-/* THE CELLS AND ROWS ARE KEPT, not rebuilt. See the memo on render().  */
+/* THE CELLS ARE KEPT AND NEVER RE-PARENTED. See the memo on render(). */
 const cellEls = new Map();   // pane id -> its .sh-cell, the element that holds the iframe
-/* ROWS ARE KEYED BY THE ROW OBJECT, not by its position in the list, and the difference is a
-   reload. Keyed by index, splitting upwards handed row 0's element to the NEW row - because the
-   new one is spliced in at index 0 - and pushed the existing pane into a freshly built row, which
-   re-parents its iframe and throws the panel away. A row keeps its element wherever it moves.
-   Weak so a row dropped from the layout takes its entry with it. */
-const rowEls = new WeakMap();
+let divEls = [];             // the dividers, in the order geometry() reports them
 
 /** Build a cell and its frame. Called once per pane, ever - after that the cell is reused. */
 function makeCell(pane) {
@@ -155,103 +165,93 @@ function makeCell(pane) {
   return cell;
 }
 
-/** Take this render's dividers out, so the reconcile below sees only cells (or only rows). */
-function stripDividers(parent) {
-  for (const d of [...parent.children]) {
-    if (d.classList.contains('sh-div-col') || d.classList.contains('sh-div-row')) d.remove();
-  }
-}
-
-/**
- * Make `want` the children of `parent`, in order, MOVING AS LITTLE AS POSSIBLE.
- *
- * The whole point is the nodes that are already in the right place: walking the existing
- * children alongside the wanted ones and only calling insertBefore where they disagree means a
- * cell that did not move is never touched, and an iframe that is never touched never reloads.
- * Anything left over at the end is no longer wanted and goes.
- */
-function place(parent, want) {
-  let node = parent.firstElementChild;
-  for (const w of want) {
-    if (node === w) { node = node.nextElementSibling; continue; }
-    parent.insertBefore(w, node);
-  }
-  while (node) {
-    const next = node.nextElementSibling;
-    node.remove();
-    node = next;
-  }
-}
-
 /*
- * RENDER RECONCILES THE GRID; IT DOES NOT REBUILD IT.
+ * ONE HOST, ABSOLUTELY POSITIONED CELLS - SO NOTHING IS EVER RE-PARENTED.
  *
- * This began with `host.innerHTML = ''` and then re-appended the frames, under a comment saying
- * the iframes are reused so that a chart is not thrown away every time the layout changes. The
- * comment was the intention and the code was the opposite of it: detaching an iframe and putting
- * it back RELOADS it, in every browser, even when it is the same node going into the same place.
+ * Detaching an iframe and putting it back RELOADS it, in every browser, even when it is the same
+ * node going back into the same place: the panel's bars, its live tape, its scroll position and
+ * its zoom all go with it. The previous engine nested the cells inside row elements and
+ * reconciled them, which made the ordinary splits free but could not help any edit that moved a
+ * pane between rows - the four-up preset reloaded up to four panels, and a tree has far more such
+ * shapes than rows-of-columns ever did.
  *
- * So every split reloaded every panel that was already open - its bars, its live tape, its scroll
- * position and its zoom, all of it - and the cost was measured rather than argued: splitting one
- * pane in two loaded two documents where it should load one. It also broke the drag: the shell
- * posts `tab-taken` to the source panel right after building the new cell, and that message
- * arrived at a document which was reloading and had not registered its listener yet, so a tab
- * dragged into a split stayed behind and the view ended up open twice.
+ * So the cells are all direct children of the grid, placed by percentage inset, and the tree only
+ * decides the numbers. A pane's element is created once and stays exactly where it is for the
+ * rest of its life; splitting, resizing, rearranging and closing all come down to writing four
+ * lengths. Every operation now costs the panes it genuinely creates and nothing else, which is
+ * what tools/verify-grid.mjs measures.
  *
- * Reconciling fixes both, because the ordinary cases do not move anything. A left or right split
- * inserts one cell into a row whose other cells keep their positions. A top or bottom split
- * inserts a whole new row, and inserting a new node does not move its siblings. Closing a pane
- * removes one cell. In each of those the surviving frames are never re-parented and never reload.
- *
- * WHAT STILL RELOADS, honestly: the four-up preset rearranges panes ACROSS rows, so the ones that
- * genuinely change row are moved and do reload. That is one command rather than every split, and
- * removing it for good means never re-parenting at all - absolute-positioning the cells inside one
- * host - which is a different layout engine from this one.
- *
- * Dividers are rebuilt every time and that is nearly free: they are empty divs, and their handlers
- * close over a row and column index that changes with the shape. They have to come OUT before the
- * cells are reconciled, though, and that is not a tidiness point - a divider left sitting between
- * two cells is a child that the wanted list does not contain, so the walk below finds the wrong
- * node in its way and moves a cell to get past it. That cost a reload on every split-down and
- * every close until it was measured.
+ * The gap between panes is the grid's own background showing through: each cell gives up half of
+ * --split on every edge it shares with a neighbour, and none on an edge of the window.
  */
+
+const pct = (v) => `${(v * 100).toFixed(4)}%`;
+const splitPx = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--split')) || 4;
+
+const geometry = () => treeGeometry(layout.root);
+
+function paintCells(geo) {
+  const g = splitPx() / 2;
+  const edge = (v, internal) => (internal ? `calc(${pct(v)} + ${g}px)` : pct(v));
+  for (const c of geo.cells) {
+    const cell = cellEls.get(c.pane.id);
+    if (!cell) continue;
+    cell.style.left = edge(c.x, c.x > 0.001);
+    cell.style.top = edge(c.y, c.y > 0.001);
+    cell.style.right = edge(1 - c.x - c.w, c.x + c.w < 0.999);
+    cell.style.bottom = edge(1 - c.y - c.h, c.y + c.h < 0.999);
+  }
+}
+
+/** Place one divider over its boundary. The visible line is --split wide; the grab area is wider,
+    the same trick a native splitter uses. */
+function placeDiv(node, d) {
+  const half = splitPx() / 2 + 3;
+  if (d.axis === 'x') {
+    node.style.left = `calc(${pct(d.pos)} - ${half}px)`;
+    node.style.width = `${half * 2}px`;
+    node.style.top = pct(d.crossStart);
+    node.style.height = pct(d.crossSpan);
+  } else {
+    node.style.top = `calc(${pct(d.pos)} - ${half}px)`;
+    node.style.height = `${half * 2}px`;
+    node.style.left = pct(d.crossStart);
+    node.style.width = pct(d.crossSpan);
+  }
+  node._g = d;
+}
+
+function paintDivs(geo) {
+  if (divEls.length !== geo.divs.length) return;
+  geo.divs.forEach((d, i) => placeDiv(divEls[i], d));
+}
+
 function render() {
   const host = grid();
   const keep = new Set();
-  host.style.gridTemplateRows = layout.rows.map((r) => `${r.size}fr`).join(' var(--split) ');
-
-  const wantRows = layout.rows.map((row, ri) => {
-    let rowEl = rowEls.get(row);
-    if (!rowEl) {
-      rowEl = el('div', 'sh-row');
-      rowEls.set(row, rowEl);
+  for (const pane of panes()) {
+    keep.add(pane.id);
+    let cell = cellEls.get(pane.id);
+    if (!cell) {
+      cell = makeCell(pane);
+      cellEls.set(pane.id, cell);
+      host.appendChild(cell);        // once, and never moved again
     }
-    rowEl.style.gridTemplateColumns = row.cols.map((c) => `${c.size}fr`).join(' var(--split) ');
-    stripDividers(rowEl);
-
-    const wantCells = row.cols.map((pane) => {
-      let cell = cellEls.get(pane.id);
-      if (!cell) {
-        cell = makeCell(pane);
-        cellEls.set(pane.id, cell);
-      }
-      keep.add(pane.id);
-      cell.classList.toggle('focused', pane.id === focused);
-      return cell;
-    });
-    place(rowEl, wantCells);
-    /* Backwards, so each divider is inserted before a cell whose position is already settled. */
-    for (let ci = row.cols.length - 2; ci >= 0; ci--) {
-      rowEl.insertBefore(divider('col', ri, ci), wantCells[ci + 1]);
-    }
-    return rowEl;
-  });
-
-  stripDividers(host);
-  place(host, wantRows);
-  for (let ri = layout.rows.length - 2; ri >= 0; ri--) {
-    host.insertBefore(divider('row', ri, -1), wantRows[ri + 1]);
+    cell.classList.toggle('focused', pane.id === focused);
   }
+
+  const geo = geometry();
+  paintCells(geo);
+  /* Dividers are rebuilt on every structural change and that is nearly free - they are empty divs
+     whose handler closes over nothing but the element itself, and each one is handed the split it
+     sits in fresh on every paint. */
+  for (const d of divEls) d.remove();
+  divEls = geo.divs.map((d) => {
+    const node = divider(d.axis);
+    host.appendChild(node);
+    placeDiv(node, d);
+    return node;
+  });
 
   // drop frames whose panes are gone, or their connections keep running invisibly
   for (const [id, f] of frames) {
@@ -275,15 +275,12 @@ function render() {
     f.addEventListener('load', send, { once: true });
   }
 
-  /* The per-panel name strip only earns its row of pixels once there is more than one panel; a
-   * label reading "chart" above a single chart is noise. */
-
   if (!focused || !keep.has(focused)) setFocus([...keep][0] || null);
 }
 
-/** A draggable divider. `kind` is 'row' (horizontal) or 'col' (vertical within a row). */
-function divider(kind, ri, ci) {
-  const d = el('div', kind === 'row' ? 'sh-div-row' : 'sh-div-col');
+/** A draggable divider. `axis` is the axis of the split it divides: 'x' is a vertical line. */
+function divider(axis) {
+  const d = el('div', axis === 'x' ? 'sh-div-col' : 'sh-div-row');
   d.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     d.setPointerCapture(e.pointerId);
@@ -295,29 +292,15 @@ function divider(kind, ri, ci) {
     host.classList.add('dragging');
 
     const move = (ev) => {
-      if (kind === 'row') {
-        const a = layout.rows[ri];
-        const b = layout.rows[ri + 1];
-        const total = a.size + b.size;
-        const span = rect.height;
-        const rowTop = rect.top + rowOffset(ri) * span;
-        const frac = Math.max(MIN_PANE / span, Math.min(1 - MIN_PANE / span,
-          (ev.clientY - rowTop) / (span * (total / totalSize()))));
-        a.size = total * frac;
-        b.size = total * (1 - frac);
-      } else {
-        const row = layout.rows[ri];
-        const a = row.cols[ci];
-        const b = row.cols[ci + 1];
-        const total = a.size + b.size;
-        const cells = [...d.parentElement.querySelectorAll('.sh-cell')];
-        const left = cells[ci].getBoundingClientRect().left;
-        const width = cells[ci].offsetWidth + cells[ci + 1].offsetWidth;
-        const frac = Math.max(MIN_PANE / width, Math.min(1 - MIN_PANE / width,
-          (ev.clientX - left) / width));
-        a.size = total * frac;
-        b.size = total * (1 - frac);
-      }
+      const g = d._g;
+      if (!g) return;
+      const horiz = g.axis === 'x';
+      const spanPx = (horiz ? rect.width : rect.height) * g.span;
+      const startPx = horiz ? rect.left + rect.width * g.start : rect.top + rect.height * g.start;
+      /* MIN_PANE is a floor, not a promise: on a pair too small to give both panes their minimum,
+         half each is the best answer available and freezing the divider is the worst. */
+      const min = Math.min(0.45, MIN_PANE / spanPx);
+      setDivider(g, Math.max(min, Math.min(1 - min, ((horiz ? ev.clientX : ev.clientY) - startPx) / spanPx)));
       applySizes();
     };
 
@@ -334,23 +317,22 @@ function divider(kind, ri, ci) {
   return d;
 }
 
-const totalSize = () => layout.rows.reduce((a, r) => a + r.size, 0);
-const rowOffset = (ri) => layout.rows.slice(0, ri).reduce((a, r) => a + r.size, 0) / totalSize();
-
 /** Resize without re-rendering, so the iframes are never touched mid-drag. */
 function applySizes() {
-  const host = grid();
-  host.style.gridTemplateRows = layout.rows.map((r) => `${r.size}fr`).join(' var(--split) ');
-  [...host.querySelectorAll('.sh-row')].forEach((rowEl, ri) => {
-    rowEl.style.gridTemplateColumns = layout.rows[ri].cols.map((c) => `${c.size}fr`).join(' var(--split) ');
-  });
+  const geo = geometry();
+  paintCells(geo);
+  paintDivs(geo);
 }
+
+/* The grid is placed in percentages, so a window resize needs no JavaScript at all - but the
+   half-gap insets are pixels and the divider hit areas are pixels, so both want a repaint once
+   the window has settled. It never touches a frame. */
+addEventListener('resize', applySizes);
 
 /* ------------------------------------------------------------------ panes */
 
 function paneById(id) {
-  for (const r of layout.rows) for (const c of r.cols) if (c.id === id) return { row: r, pane: c };
-  return null;
+  return findPane(layout.root, id);
 }
 
 export function setFocus(id) {
@@ -367,86 +349,71 @@ export function setFocus(id) {
 function splitPane(dir) {
   const found = paneById(focused);
   if (!found) return;
-  const { row, pane } = found;
-  const id = newId();
-  const src = { ...pane.src };
-
-  if (dir === 'right') {
-    pane.size /= 2;
-    row.cols.splice(row.cols.indexOf(pane) + 1, 0, { size: pane.size, id, src });
-  } else {
-    const ri = layout.rows.indexOf(row);
-    row.size /= 2;
-    layout.rows.splice(ri + 1, 0, { size: row.size, cols: [{ size: 1, id, src }] });
-  }
-  saveLayout(layout);
-  render();
-  setFocus(id);
+  splitAt(focused, dir === 'right' ? 'right' : 'bottom', { ...found.pane.src });
 }
 
 /**
- * Split at a specific pane, in any of four directions, opening `src`. This is the drop target's
- * half of dragging a tab out of a chart: left/right insert a column beside the pane; top/bottom
- * insert a full-width row, because the layout is rows-of-columns and a per-cell vertical split
- * is not a shape it can say. That is also how the menu's own Split down behaves, so the two
+ * Split AT a pane, in any of four directions, opening `src`. This is the drop target's half of
+ * dragging a tab out of a chart, and the menu's own Split entries come through it too, so the two
  * doors agree.
+ *
+ * Left and right want an x-split, top and bottom a y-split. If the pane's parent already runs on
+ * that axis the newcomer is spliced in beside it; if it does not, the pane is REPLACED by a split
+ * holding the two of them. The pane object survives either way - it is moved down a level, not
+ * rebuilt - and since its cell never moves in the DOM, its chart does not reload.
+ *
+ * This is the whole difference from the old engine: "split THIS cell downwards" is a statement the
+ * layout can now make, instead of a full-width row across everything.
  */
 function splitAt(paneId, dir, src) {
-  const found = paneById(paneId);
-  if (!found) return;
-  const { row, pane } = found;
+  if (!paneById(paneId)) return;
   const id = newId();
-
-  if (dir === 'left' || dir === 'right') {
-    pane.size /= 2;
-    const at = row.cols.indexOf(pane) + (dir === 'right' ? 1 : 0);
-    row.cols.splice(at, 0, { size: pane.size, id, src });
-  } else {
-    const ri = layout.rows.indexOf(row) + (dir === 'bottom' ? 1 : 0);
-    row.size /= 2;
-    layout.rows.splice(ri, 0, { size: row.size, cols: [{ size: 1, id, src }] });
-  }
+  layout.root = treeSplitAt(layout.root, paneId, dir, { size: 0.5, id, src });
   saveLayout(layout);
   render();
   setFocus(id);
 }
 
 /**
- * The four-chart terminal in one click. Every EXISTING pane keeps its chart and its frame -
- * their iframes are reused by id, so nothing reloads - and the empty seats open on the focused
- * pane's instrument, the same inheritance a split does. More than four panes is not a preset's
+ * Split the WHOLE GRID - the drop zones along its outer edge.
+ *
+ * This is the one that makes "the chart tall down the right side" a single drag rather than a
+ * puzzle: dropping on the edge wraps everything already on screen and puts the newcomer beside
+ * it, full height. Splitting a CELL can only ever divide that cell, so with a feed across the top
+ * there was no gesture at all that produced a full-height column.
+ */
+function splitRoot(dir, src) {
+  const id = newId();
+  layout.root = treeSplitRoot(layout.root, dir, { size: 0.5, id, src });
+  saveLayout(layout);
+  render();
+  setFocus(id);
+}
+
+/**
+ * The four-chart terminal in one click. Every EXISTING pane keeps its chart and its frame - the
+ * pane objects are re-hung in the new tree rather than rebuilt, and cells never move in the DOM -
+ * so the preset now costs only the seats it has to create. More than four panes is not a preset's
  * business: the menu entry builds the shape people ask for by name.
  */
 function gridPreset() {
-  const seed = paneById(focused)?.pane.src || layout.rows[0].cols[0].src || {};
-  const have = [];
-  for (const r of layout.rows) for (const c of r.cols) have.push(c);
-  while (have.length < 4) have.push({ id: newId(), src: { ...seed } });
-  const four = have.slice(0, 4).map((p) => ({ ...p, size: 1 }));
-  layout = { rows: [
-    { size: 1, cols: [four[0], four[1]] },
-    { size: 1, cols: [four[2], four[3]] },
-  ] };
+  const seed = paneById(focused)?.pane.src || firstPane()?.src || {};
+  const four = panes().slice(0, 4);
+  while (four.length < 4) four.push({ size: 1, id: newId(), src: { ...seed } });
+  for (const p of four) p.size = 0.5;
+  layout = { root: { size: 1, axis: 'y', kids: [
+    { size: 0.5, axis: 'x', kids: [four[0], four[1]] },
+    { size: 0.5, axis: 'x', kids: [four[2], four[3]] },
+  ] } };
   saveLayout(layout);
   render();
 }
 
 function removePane(id) {
-  const found = paneById(id);
-  if (!found) return;
-  const { row } = found;
-  if (layout.rows.length === 1 && row.cols.length === 1) return; // never leave an empty shell
+  if (!paneById(id) || panes().length === 1) return; // never leave an empty shell
   // the panel's own tab strip goes with it, or a reused id would wake up wearing old tabs
   if (id !== 'p1') { try { localStorage.removeItem(`orderflow.tabs.v2.${id}`); } catch { /* private mode */ } }
-  row.cols = row.cols.filter((c) => c.id !== id);
-  if (!row.cols.length) layout.rows = layout.rows.filter((r) => r !== row);
-  // sizes must re-normalise or the survivors keep the gaps the removed pane left
-  const t = totalSize();
-  layout.rows.forEach((r) => {
-    r.size /= t;
-    const ct = r.cols.reduce((a, c) => a + c.size, 0);
-    r.cols.forEach((c) => { c.size /= ct; });
-  });
+  layout.root = treeRemovePane(layout.root, id);
   saveLayout(layout);
   render();
 }
@@ -465,8 +432,7 @@ addEventListener('message', (e) => {
   /* A chart that just booted asks how many panels there are - the broadcast at render time
      can land before its listener exists. */
   if (m.t === 'layout-request' && id) {
-    let panels = 0;
-    for (const r of layout.rows) panels += r.cols.length;
+    const panels = panes().length;
     frames.get(id)?.contentWindow?.postMessage({ t: 'layout', panels }, '*');
     return;
   }
@@ -567,6 +533,24 @@ addEventListener('message', (e) => {
   else if (e.data?.t === 'tab-drag-end') clearDrop();
 });
 
+/* THE OUTER EDGE OF THE GRID IS ITS OWN DROP TARGET, and it is the zone that answers "I want the
+ * chart tall down the right side". Every other zone splits a CELL, and splitting a cell can only
+ * ever divide that cell - with a feed running across the top there was no drop anywhere on screen
+ * that produced a full-height column. A drop within EDGE pixels of the window's border splits the
+ * whole layout instead: the newcomer takes that entire side, and everything already open keeps
+ * the rest, in the arrangement it already had. */
+const EDGE = 28;
+
+/** The cell under a point, by geometry rather than by hit testing. The pointer during a drag can
+    be over a divider or over a frame that took the event, and both sit above the cell. */
+function cellAt(x, y) {
+  for (const cell of cellEls.values()) {
+    const r = cell.getBoundingClientRect();
+    if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return cell;
+  }
+  return null;
+}
+
 function zoneAt(cell, x, y) {
   const r = cell.getBoundingClientRect();
   const fx = (x - r.left) / r.width;
@@ -578,28 +562,43 @@ function zoneAt(cell, x, y) {
   return null;
 }
 
+/** Which border of the grid the pointer is hugging, if any. */
+function edgeAt(x, y) {
+  const r = grid().getBoundingClientRect();
+  if (x < r.left || x > r.right || y < r.top || y > r.bottom) return null;
+  const near = { left: x - r.left, right: r.right - x, top: y - r.top, bottom: r.bottom - y };
+  const side = Object.keys(near).reduce((a, b) => (near[b] < near[a] ? b : a));
+  return near[side] <= EDGE ? side : null;
+}
+
+/** The half of `r` a drop in `zone` would become - the hint IS the result, at half scale. */
+const halfOf = (r, zone) => ({
+  left:   { left: r.left, top: r.top, width: r.width / 2, height: r.height },
+  right:  { left: r.left + r.width / 2, top: r.top, width: r.width / 2, height: r.height },
+  top:    { left: r.left, top: r.top, width: r.width, height: r.height / 2 },
+  bottom: { left: r.left, top: r.top + r.height / 2, width: r.width, height: r.height / 2 },
+}[zone]);
+
 addEventListener('dragover', (e) => {
   if (![...e.dataTransfer.types].includes(TAB_MIME)) return;
-  const cell = e.target.closest && e.target.closest('.sh-cell');
-  if (!cell) { if (dropHint) { dropHint.remove(); dropHint = null; } return; }
-  const zone = zoneAt(cell, e.clientX, e.clientY);
+  const edge = edgeAt(e.clientX, e.clientY);
+  const cell = edge ? null : cellAt(e.clientX, e.clientY);
+  const zone = edge ? `edge:${edge}` : (cell && zoneAt(cell, e.clientX, e.clientY));
   if (!zone) { if (dropHint) { dropHint.remove(); dropHint = null; } return; }
   e.preventDefault(); // this IS a drop target
   e.dataTransfer.dropEffect = 'move';
-  const r = cell.getBoundingClientRect();
+  const r = (edge ? grid() : cell).getBoundingClientRect();
   if (!dropHint) { dropHint = el('div', 'sh-drop'); document.body.appendChild(dropHint); }
-  const half = {
-    left:   { left: r.left, top: r.top, width: r.width / 2, height: r.height },
-    right:  { left: r.left + r.width / 2, top: r.top, width: r.width / 2, height: r.height },
-    top:    { left: r.left, top: r.top, width: r.width, height: r.height / 2 },
-    bottom: { left: r.left, top: r.top + r.height / 2, width: r.width, height: r.height / 2 },
-  }[zone];
+  const half = halfOf(r, edge || zone);
   Object.assign(dropHint.style, {
     left: half.left + 'px', top: half.top + 'px',
     width: half.width + 'px', height: half.height + 'px',
   });
+  /* The edge hint says it is a different kind of drop: it takes the whole side, so it is drawn
+     against the window rather than against a pane. */
+  dropHint.classList.toggle('edge', !!edge);
   dropHint.dataset.zone = zone;
-  dropHint.dataset.cell = cell.dataset.id;
+  dropHint.dataset.cell = edge ? '' : cell.dataset.id;
 });
 
 addEventListener('drop', (e) => {
@@ -609,11 +608,13 @@ addEventListener('drop', (e) => {
   const target = dropHint && dropHint.dataset.cell;
   const zone = dropHint && dropHint.dataset.zone;
   clearDrop();
-  if (!raw || !target || !zone) return;
+  if (!raw || !zone) return;
   let m;
   try { m = JSON.parse(raw); } catch { return; }
   if (!m || !m.src) return;
-  splitAt(target, zone, m.src);
+  if (zone.startsWith('edge:')) splitRoot(zone.slice(5), m.src);
+  else if (target) splitAt(target, zone, m.src);
+  else return;
   /* The move half, without exception: "it shouldn't clone when I drag it - only when I
      right-click and pick Clone." A tab that was its panel's only one takes the panel with it;
      any other hands itself over and the source strip drops it. */
@@ -727,7 +728,7 @@ function closeDrawer() {
 function widgetCount(id) {
   let n = 0;
   const w = WIDGETS.find((x) => x.id === id);
-  for (const r of layout.rows) for (const c of r.cols) {
+  for (const c of panes()) {
     const v = (c.src && c.src.view) || '';
     /* A wallet widget is identified by its ROOM, not by the address in the middle of the string -
        every one of them starts with "wallet:", so matching the prefix marked all seven Added the
@@ -822,7 +823,7 @@ function openAddWidget() {
             src = { view: `wallet:${addr.trim()}${w.room ? `:${w.room}` : ''}` };
           }
           if (!src) return;
-          splitAt(focused || layout.rows[0].cols[0].id, 'right', src);
+          splitAt(focused || firstPane().id, 'right', src);
           paint();
         });
         grid.appendChild(card);
@@ -913,7 +914,7 @@ wireChip('sbVolume', () => sendToFocused('settings:dbars'));
 wireChip('sbTrades', () => sendToFocused('settings:fpbs'));
 
 render();
-setFocus(layout.rows[0].cols[0].id);
+setFocus(firstPane().id);
 
 /* Ctrl-P re-centres windows from the shell as well as from a panel, since the shell is where the
  * pointer usually is when a window has gone missing. */
