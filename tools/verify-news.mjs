@@ -109,8 +109,8 @@ if (admits(wide, soft)) bad('marketsOnly: a wide wire must not admit a story tha
 if (!soft.cats.length) bad('marketsOnly: a rejected story must still be filed somewhere');
 const hard = tagFor(wide, 'Nvidia lifts the chip sector on AI capex guidance');
 if (!hard.derived || !admits(wide, hard)) bad('marketsOnly: a story naming an instrument must be admitted');
-const beat = tagFor({ beat: true, cats: ['crypto'] }, 'A quiet day on the desk');
-if (!beat.cats.includes('crypto')) bad('tagFor: a beat source still stamps its category');
+const onBeat = tagFor({ beat: true, cats: ['crypto'] }, 'A quiet day on the desk');
+if (!onBeat.cats.includes('crypto')) bad('tagFor: a beat source still stamps its category');
 
 /* ---------------------------------------------------------- 2. the dictionary */
 const seen = new Map();
