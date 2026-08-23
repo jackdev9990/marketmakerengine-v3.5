@@ -12,7 +12,7 @@
  * is read as a shape first and a set of levels second.
  */
 
-import { PALETTE, short, full } from './draw.js';
+import { PALETTE, short, full, rampColor } from './draw.js';
 
 /** #rrggbb + alpha -> rgba(), so one colour control can serve a line and a wash. */
 export function withAlpha(hex, alpha) {
@@ -217,13 +217,16 @@ function drawSession(ctx, s, geom, cfg, font, sessionColor, nextX, colX) {
   const dirOf = new Map();
   for (const p of s.periods || []) dirOf.set(p.letter, p.close >= p.open ? 1 : -1);
 
-  /* The five colour modes, in the reference's own words.
+  /* The colour modes, in the reference's own words.
    *
-   * Two of them - Candle Up/Down and Delta Per Price - colour each BLOCK rather than each row,
-   * because the question they ask is per-column: "did the period that put a letter here close
-   * up", and "was this price bought or sold". They are the reason the row can no longer be drawn
-   * as one wide rectangle. */
-  const perBlock = cfg.colorMode === 'TPO Candle Up/Down' || cfg.colorMode === 'TPO Delta Per Price';
+   * ONE of them colours each BLOCK rather than each row: Candle Up/Down, whose question is
+   * per-column - "did the period that put a letter here close up" - and which is therefore the
+   * only reason a row cannot go down as a single rectangle.
+   *
+   * Delta Per Price used to be in this list and did not belong: it answers a question about the
+   * PRICE, so every block on a row takes the same colour, and drawing each of them separately
+   * bought nothing but a hairline seam between neighbours. */
+  const perBlock = cfg.colorMode === 'TPO Candle Up/Down';
 
   const blockColor = (r, letter) => {
     switch (cfg.colorMode) {
@@ -238,6 +241,12 @@ function drawSession(ctx, s, geom, cfg, font, sessionColor, nextX, colX) {
            block on a row therefore takes the same colour, and that is the point: it reads as a
            horizontal band of who was in control at that level. */
         return r.delta === 0 ? PALETTE.inkFaint : r.delta > 0 ? PALETTE.buy : PALETTE.sell;
+      case 'Use Chart Cluster Mode':
+        /* The footprint's own ramp, on the profile's rows. Not a copy of it - the same function
+           the clusters call, handed the same cluster settings - so the two are shaded alike by
+           construction and a change to the cluster colours moves both. */
+        return rampColor(0.08 + 0.92 * Math.min(1, r.total / s.maxTotal),
+          cfg.clusterSteps, cfg.clusterStop, cfg.cluster, r.delta);
       default:
         if (!cfg.useMonoColor) return inVa(r.price) ? PALETTE.inkDim : PALETTE.inkFaint;
         return inVa(r.price) ? cfg.monoColor : cfg.outsideVaColor;
@@ -832,6 +841,17 @@ function mpConfig(cfg, g) {
 export function buildTpoConfig(cfg, font) {
   return {
     font,
+    /* The footprint's own shading settings, carried through for the "Use Chart Cluster Mode"
+       colour. Read here rather than in the renderer so the renderer stays a pure function of its
+       arguments and can be driven from a test with no settings tree at all. */
+    cluster: {
+      autoLowColor: cfg('cluster.autoLowColor'),
+      colorLow: cfg('cluster.colorLow'),
+      colorHighNeg: cfg('cluster.colorHighNeg'),
+      colorHighPos: cfg('cluster.colorHighPos'),
+    },
+    clusterSteps: cfg('cluster.tintSteps'),
+    clusterStop: cfg('cluster.tintStopPct'),
     leftPadding: cfg('tpoSet.leftPadding'),
     widthMultiplier: cfg('tpoSet.widthMultiplier'),
     ticksPerBarMult: cfg('tpoSet.ticksPerBarMult'),

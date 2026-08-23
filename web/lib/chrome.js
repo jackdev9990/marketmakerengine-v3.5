@@ -278,6 +278,7 @@ export const RAIL_MENUS = {
       { label: 'Heat map', set: 'tpoBlocks.colorMode', value: 'TPO HeatMap' },
       { label: 'Candle up / down', set: 'tpoBlocks.colorMode', value: 'TPO Candle Up/Down' },
       { label: 'Delta per price', set: 'tpoBlocks.colorMode', value: 'TPO Delta Per Price' },
+      { label: 'Use chart cluster mode', set: 'tpoBlocks.colorMode', value: 'Use Chart Cluster Mode' },
       { label: 'No fill', set: 'tpoBlocks.colorMode', value: 'None' },
       { head: 'Profile' },
       { label: 'Show TPO Letters', path: 'tpoBlocks.showLetters' },

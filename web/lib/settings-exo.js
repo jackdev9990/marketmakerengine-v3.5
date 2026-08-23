@@ -67,7 +67,14 @@ const C = {
  * gone: three of the five names differed from the tool this is meant to match, and a colour mode
  * that exists here and nowhere else is not an extra feature, it is a reason to distrust the
  * mapping. Candle Up/Down and Delta Per Price are the two that were missing. */
-export const TPO_COLOR_MODES = ['None', 'TPO Mono Color', 'TPO HeatMap', 'TPO Candle Up/Down', 'TPO Delta Per Price'];
+/* The reference's five, plus its sixth quick-menu row.
+ *
+ * "Use Chart Cluster Mode" is item 6 of the quick-access menu and it is not a colour of its own:
+ * it borrows the footprint's, so a profile block is shaded by how much traded at that price on
+ * exactly the ramp the clusters beside it use. Change the cluster colours and the profile follows,
+ * which is the whole point of the row. */
+export const TPO_COLOR_MODES = ['None', 'TPO Mono Color', 'TPO HeatMap', 'TPO Candle Up/Down',
+  'TPO Delta Per Price', 'Use Chart Cluster Mode'];
 export const TPO_LETTER_MODES = ['TPO Letters VA Color', 'TPO Letters Mono Color', 'TPO Letters Session Color', 'TPO Letters HeatMap'];
 export const FADING_MODES = ['Volume', 'TPO count', 'Time'];
 export const FADING_ALGOS = ['Linear', 'Exponential', 'Logarithmic'];
