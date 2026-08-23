@@ -991,12 +991,14 @@ try {
  *
  * TWO THINGS, both of them "the default was never a preference".
  *
- * Every period spans the whole chart. A line that starts where its period started is correct
- * and is not uniform - today begins at today s open, last month begins off the left of the
- * window - so six periods drew six different left edges and the tags stepped down the screen in
- * a staircase. The shipped answer has been the full span for a while; installs that were saved
- * before that, or that took a preset which did not name it, are still holding the staircase.
- * The two buttons on the Markers page set this either way afterwards.
+ * Every period starts at the same point, and that point is not the left edge.
+ *
+ * A line that starts where its period started is correct and is not uniform - today begins at
+ * today s open, last month begins off the left of the window - so six periods drew six left
+ * edges and the tags stepped down the screen in a staircase. Edge to edge fixes the staircase
+ * and goes too far: "they are all the way to the left", which is a rule crossing the whole
+ * window where a level wants to be furniture. One column part of the way across is uniform and
+ * quiet. The three buttons on the Markers page set any of the three afterwards.
  *
  * And the week and the month ship switched off. Seventeen lines the moment somebody ticks the
  * master switch is a wall rather than a feature. Only an install still holding the shipped
@@ -1004,10 +1006,6 @@ try {
  */
 try {
   if (!localStorage.getItem('orderflow.migrated.mrkStarter')) {
-    const GROUPS = ['mrkDay', 'mrkPrevDay', 'mrkWeek', 'mrkPrevWeek', 'mrkMonth', 'mrkPrevMonth'];
-    for (const g of GROUPS) {
-      if (v(S.settings, `${g}.extendLeft`) === false) setV(S.settings, `${g}.extendLeft`, true);
-    }
     /* The level sets these four shipped with, before the master switch was turned off. */
     const SHIPPED = {
       mrkWeek: ['high', 'low', 'vah', 'val'],
@@ -1021,6 +1019,23 @@ try {
       if (untouched && v(S.settings, `${g}.enable`) === true) setV(S.settings, `${g}.enable`, false);
     }
     localStorage.setItem('orderflow.migrated.mrkStarter', '1');
+    saveSettings(S.settings);
+  }
+} catch { /* private mode: the default simply stays */ }
+
+/* One-shot migration: every level line starts at the same point, part way across.
+ *
+ * Its own key rather than a change to mrkStarter, which has already run on any install that saw
+ * the full-span version - including the owner s, which is where "they are all the way to the
+ * left" came from. Total, not conditional: the staircase and the full span are both being
+ * replaced by the column, and the three buttons on the Markers page set any of them afterwards. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.mrkColumn')) {
+    for (const g of ['mrkDay', 'mrkPrevDay', 'mrkWeek', 'mrkPrevWeek', 'mrkMonth', 'mrkPrevMonth']) {
+      setV(S.settings, `${g}.extendLeft`, false);
+    }
+    setV(S.settings, 'mrk.lineStart', 'The same point on every line');
+    localStorage.setItem('orderflow.migrated.mrkColumn', '1');
     saveSettings(S.settings);
   }
 } catch { /* private mode: the default simply stays */ }
@@ -7234,34 +7249,6 @@ function openNewTabPage() {
     },
 
     onOpenInstrument: (row) => openInstrumentRow(row),
-
-    /* "Liq Map" gives you THIS chart with the levels on it.
-     *
-     * The tab keeps whatever instrument it is already on - opening the map from an ETH chart
-     * should not drag you to BTC - and only falls back to the venue and symbol he actually reads
-     * when the tab has never been given one. Turning the overlay on is the other half: an
-     * indicator that has to be found in a menu after the thing that needs it has been opened is
-     * an indicator nobody turns on. */
-    onLiqOnChart: () => {
-      const t = activeTab();
-      if (!t.symbol) {
-        t.venue = 'bybit';
-        t.symbol = 'BTCUSD';
-        t.market = 'inverse';
-      }
-      setV(S.settings, 'liqmap.show', true);
-      saveSettings(S.settings);
-      openInstrumentRow({ venue: t.venue, symbol: t.symbol, market: t.market });
-      /* AND OPEN IT AT A ZOOM WHERE THE LADDER READS.
-       *
-       * The axis has to span the levels - tens of per cent - and over the default hour and a half
-       * of bars price moves half of one, so the candles arrive as a flat line against a wall of
-       * levels and the first impression is of a broken chart. Over a week they cross most of the
-       * ladder and the picture is the one this is for. Ordinary zoom state, so the first scroll
-       * takes it wherever he wants. */
-      /* Parked rather than set: the autofit that runs when the bars land would overwrite it. */
-      S.pendingBarCount = 500;
-    },
 
     /* Same instrument, a tab of its own - the watchlist stays where it is. A new tab is pushed
        first and made active, so the row lands on a tab that has nothing to lose rather than

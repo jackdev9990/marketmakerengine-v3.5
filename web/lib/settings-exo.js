@@ -448,15 +448,19 @@ function periodGroup(title, prefix, lineColor, on, enabled) {
   const fields = {
     enable: bool(`Enable ${title.toLowerCase()}`, enabled !== false),
     color: color('Period colour', lineColor),
-    /* ON, so every period's line spans the same way.
+    /* OFF, and off does NOT mean the staircase any more - see mrk.lineStart.
      *
-     * Off, a line starts where its period began - correct, and NOT uniform: today's starts at
-     * today's open and last month's starts off the left of the window, so six periods produced
-     * six different left edges and the tags stepped down the screen in a staircase. A set of
-     * levels is read as a set, and a reference chart draws them as one column of tags against
-     * one edge. The period-start behaviour stays a switch away for anyone who wants a level to
-     * stop where its period did. */
-    extendLeft: bool('Extend left across the whole chart', true),
+     * Three looks, and only one of them is right. Where each period began is correct and is not
+     * uniform: today starts at today s open and last month starts off the left of the window, so
+     * six periods drew six left edges and the tags stepped down the screen. Edge to edge is
+     * uniform and is too much - the owner s words on seeing it, "they are all the way to the left",
+     * and he is right: a level is furniture, and furniture that crosses the whole window competes
+     * with the bars. One column, part of the way across, is uniform AND quiet - which is what
+     * "they should all be on the same vertical" asked for.
+     *
+     * So this switch now means "this period, and only this one, spans the whole chart"; where
+     * every line STARTS when it is off is one chart-wide answer. */
+    extendLeft: bool('Extend this period across the whole chart', false),
   };
   for (const lv of MARKER_LEVELS) {
     fields[lv.key] = bool(`${prefix}${lv.tag}`, on.includes(lv.key), MARKER_LEVEL_HELP[lv.key]);
@@ -510,6 +514,10 @@ function markerGroups() {
            still a Dashed switch - this is what "dashed" MEANS when it is on. */
         lineStyle: dashPick('Line style', 'Dotted',
           'The pattern every period draws with while its own Dashed switch is on.'),
+        /* WHERE EVERY LINE STARTS, in one place. See the note on extendLeft. */
+        lineStart: pick('Where the lines start', 'The same point on every line',
+          ['The same point on every line', 'Where each period began'],
+          'The same point keeps the tags in one column, which is how a set of levels is read. Where each period began is truer to what a level IS and steps the tags down the screen, because today started this morning and last month did not.'),
         rendering: pick('Marker rendering', 'Above Chart', MARKER_RENDERING),
         /* THE DEFAULT EVERY LEVEL FOLLOWS until it is told otherwise. Fifty-four labels and
            fifty-four prices is the right amount of control and the wrong amount of work: almost
@@ -1223,8 +1231,9 @@ export const MARKER_PRESETS = Object.entries(PRESET_SETS).map(([id, p]) => ({ id
  *
  * Two buttons, and the per-period switches still say what each period is doing. */
 const SPAN_SETS = {
+  column: { label: 'One column, part way across', on: false, start: 'The same point on every line' },
   full: { label: 'Every line spans the whole chart', on: true },
-  period: { label: 'Each line starts where its period began', on: false },
+  period: { label: 'Each line starts where its period began', on: false, start: 'Where each period began' },
 };
 
 /** The line-span choices a panel can offer: id and the words on the button. */
@@ -1236,6 +1245,7 @@ export function markerSpanValues(id) {
   if (!set) return null;
   const out = {};
   for (const p of MARKER_PERIODS) out[`${p.id}.extendLeft`] = set.on;
+  if (set.start) out['mrk.lineStart'] = set.start;
   return out;
 }
 
@@ -1305,9 +1315,11 @@ export function markerPages() {
       { button: 'Clear every level', action: 'mrkPreset:none' },
 
       { head: 'Where the lines start' },
-      { note: 'Every period has its own switch for this on its own page. These two set all six at once, which is what stops the tags stepping down the screen in a staircase.' },
+      { note: 'One column keeps every tag on the same vertical without a line crossing the whole window. The whole chart is the widest; where each period began is the truest, and steps the tags down the screen because today started this morning and last month did not.' },
+      { button: 'One column, part way across', action: 'mrkSpan:column' },
       { button: 'Every line spans the whole chart', action: 'mrkSpan:full' },
       { button: 'Each line starts where its period began', action: 'mrkSpan:period' },
+      'mrk.lineStart',
 
       { head: 'How they are drawn' },
       'mrk.lineStyle',

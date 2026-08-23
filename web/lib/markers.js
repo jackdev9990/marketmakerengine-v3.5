@@ -20,6 +20,11 @@ import { withAlpha } from './tpo-render.js';
 /* The fallback pattern, for a config that predates the Line style control. */
 const DASH = [4, 4];
 
+/* How far across the plot the tag column stands when a line is not spanning the whole chart.
+ * Fifty-five per cent leaves the lines long enough to follow to the axis and short enough to
+ * keep the left half of the chart clear. */
+const COLUMN_AT = 0.55;
+
 /** How a level's price is spelled, in one place, because the axis compares against it. */
 const priceText = (price) => full(price, price >= 1000 ? 0 : 2);
 
@@ -243,6 +248,13 @@ export function drawMarkers(ctx, levels, geom, cfg) {
   /* One pattern for every period: six periods drawing six different dashes would read as six
      kinds of object rather than as one set of levels. Which pattern is the chart s to say. */
   const dash = (cfg.lineStyle && DASH_PATTERNS[cfg.lineStyle]) || DASH;
+  /* ONE COLUMN, and this is where it stands.
+   *
+   * Not a fact about any period - a place on the screen, which is the point: every tag lands on
+   * the same vertical whatever period it belongs to, and the lines stay short enough to read as
+   * furniture rather than as six rules drawn across the window. A share of the plot rather than a
+   * pixel count, so the look holds on a phone and on a wide monitor. */
+  const columnX = grid.snap((geom.plotW || geom.barsW) * COLUMN_AT);
   /* One lane of taken heights per END of the line: see the collision note below. */
   const taken = { left: [], right: [] };
 
@@ -320,7 +332,9 @@ export function drawMarkers(ctx, levels, geom, cfg) {
      * against the left edge. `Extend left` still overrides it, which is the only thing that
      * control could ever have meant. */
     s.x0 = s.P.extendLeft ? 0
-      : (typeof geom.startX === 'function' ? geom.startX(s.period) : Math.max(0, geom.barsW * 0.55));
+      : (cfg.lineStart === 'Where each period began' && typeof geom.startX === 'function'
+        ? geom.startX(s.period)
+        : columnX);
     /* TO THE PRICE AXIS, not to the end of the bars.
      *
      * `barsW` stops short of the axis by the profile gutter, the CPR column and an edge pad, so
@@ -583,6 +597,7 @@ export function buildMarkerConfig(cfg, chartTick, font, tickOf) {
     fontSize: cfg('mrk.fontSize'),
     rounded: cfg('mrk.roundedBorders'),
     lineStyle: cfg('mrk.lineStyle'),
+    lineStart: cfg('mrk.lineStart'),
     rendering: cfg('mrk.rendering'),
     /* The chart-wide answer every level follows until it is given its own - see resolvePos. */
     labelSide: cfg('mrk.labelSide'),
