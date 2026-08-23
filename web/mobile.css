@@ -33,6 +33,15 @@
 @media (max-width: 640px) and (pointer: coarse) {
   .phone-only { display: initial; }
 
+  /* ONE NUMBER FOR EVERY CONTROL A THUMB PRESSES ON THIS SCREEN.
+   *
+   * Apple's floor is 44 and TradingView's own phone header sits at about 40; the audit reports
+   * anything under 40 as a miss. It had drifted to five values - 32, 34, 36, 38 and 40 - across
+   * the toolbar, the view bar and the stepper, which is both a row that does not line up and a
+   * row where half the targets are smaller than the finger pressing them. Everything on the two
+   * top bars derives from this, so it can only be wrong in one place. */
+  :root { --m-ctl: 40px; }
+
 
   /* ------------------------------------------------------------ top chrome */
 
@@ -45,7 +54,7 @@
     overflow-x: auto;
     scrollbar-width: none;
     gap: 6px;
-    padding: 6px 10px;
+    padding: 6px 8px;
   }
   header.bar::-webkit-scrollbar { display: none; }
   /* WHAT COMES OFF THE PHONE'S TOOLBAR, and what has now earned its way back on.
@@ -106,7 +115,7 @@
   #symBtn {
     font-weight: var(--w-semi);
     font-size: var(--t-lg);
-    height: 36px;
+    height: var(--m-ctl);
     padding: 0 10px;
     border-radius: 8px;
     /* The one that gives: 1000PEPEUSDT is fourteen characters and the four controls beside it
@@ -119,7 +128,7 @@
     white-space: nowrap;
   }
   #tfBtn.tf-caret {
-    height: 36px;
+    height: var(--m-ctl);
     /* It names the running period now, so it is a labelled control rather than a bare chevron. */
     gap: 2px;
     padding: 0 6px 0 9px;
@@ -150,7 +159,7 @@
     flex: 0 0 auto;
     align-items: stretch;
     gap: 0;
-    height: 36px;
+    height: var(--m-ctl);
     border-radius: 8px;
     overflow: hidden;
     background: var(--panel-2);
@@ -158,14 +167,23 @@
   }
   /* The two groups either side of it, at the same height, for the same reason. */
   :root[data-mobile] .sym-group,
-  :root[data-mobile] .tf-group { height: 36px; padding: 0; }
+  :root[data-mobile] .tf-group { height: var(--m-ctl); padding: 0; }
+  /* The instrument is the one control here whose meaning survives being shortened, so it is the
+     one that gives when the sum does not fit - 1000PEPEUSDT is fourteen characters and the four
+     beside it are not negotiable. The group is `flex: 0 0 auto` on a desktop, which meant the
+     button inside it could ellipsis all it liked and the box around it never yielded a point. */
+  :root[data-mobile] .sym-group { flex: 0 1 auto; min-width: 3.5em; }
+  /* The overflow arrows are for a bar that scrolls, and this one is composed to fit instead -
+     see the note above. Left standing they appear the moment the sum is one point over and sit
+     ON TOP of whichever control is passing underneath, which is worse than the overflow. */
+  header.bar > .bar-scroll { display: none; }
 
   /* "Tick x" is four words of a bar that has room for none. The row height is what the control
      sets and the value is beside two arithmetic signs; nothing here is ambiguous without it. */
   .stepper .cap { display: none; }
   :root[data-mobile] .stepper .ctl.tiny {
-    width: 32px;
-    min-width: 32px;
+    width: var(--m-ctl);
+    min-width: var(--m-ctl);
     height: 100%;
     min-height: 0;
     border: 0;
@@ -185,8 +203,8 @@
   }
   :root[data-mobile] .stepper .ctl.tiny:active { background: var(--sel); }
   :root[data-mobile] .stepper .val {
-    width: 40px;
-    min-width: 40px;
+    width: 38px;
+    min-width: 38px;
     height: 100%;
     border: 0;
     border-left: 1px solid var(--line);
@@ -222,8 +240,8 @@
   .mtabs {
     display: flex;
     align-items: stretch;
-    gap: 6px;
-    height: 40px;
+    gap: 4px;
+    height: calc(var(--m-ctl) + 6px);
     padding: 0 6px;
     background: var(--panel);
     border-bottom: 1px solid var(--line);
@@ -247,7 +265,7 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    height: 32px;
+    height: var(--m-ctl);
     align-self: center;
     max-width: 46vw;
     padding: 0 10px;
@@ -288,10 +306,10 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 24px;
-    height: 24px;
+    width: 28px;
+    height: 28px;
     margin-right: -6px;
-    border-radius: 12px;
+    border-radius: 14px;
     color: var(--ink-faint);
   }
   .mtab-x:active { background: var(--line-2); color: var(--ink); }
@@ -300,9 +318,9 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 40px;
+    width: var(--m-ctl);
     align-self: center;
-    height: 32px;
+    height: var(--m-ctl);
     border: 0;
     border-radius: 8px;
     background: transparent;
@@ -654,38 +672,72 @@
   }
   @keyframes dim-in { from { opacity: 0; } to { opacity: 1; } }
 
-  /* -------------------------------------- indicators menu, the reference way */
+  /* -------------------------------------- indicators menu, on a phone */
 
   /* Big rounded search, generous rows with the name over the note, hairline separators and no
      boxes - the list IS the surface. */
+  .im-searchwrap { margin: 6px 16px 12px; }
+  /* The magnifier is absolutely positioned INSIDE the field, so the field's left padding has to
+     clear it. The phone rule reset the padding to a flat 14px and the placeholder came out
+     underneath the glyph - two pieces of type in the same square, which is what the last build's
+     search box actually was. */
   .im-search {
-    margin: 8px 16px 12px;
+    margin: 0;
     height: 44px;
     border-radius: 12px;
-    border: 0;
+    border: 1px solid var(--line);
     background: var(--panel-2);
     font-size: var(--t-input-touch);
-    padding: 0 14px;
+    padding: 0 14px 0 40px;
   }
-  /* flex-basis was the desktop's 210px COLUMN WIDTH; in a column split it becomes height and
-     leaves a dead band between the chips and the list. */
-  .im-side { display: flex; flex: 0 0 auto; flex-direction: row; gap: 6px; overflow-x: auto; padding: 0 16px 10px; border: 0; }
+  .im-searchwrap > svg { left: 14px; }
+  /* THE CATEGORY CHIPS WERE ONE CHIP.
+   *
+   * .im-cat is `width: 100%` because on a desktop it is a row in a 156px left rail. Turning the
+   * rail into a horizontal strip here changed the direction and not the width, so the first chip
+   * took the whole strip and the other seven queued off the right edge - which is why every
+   * phone screenshot of this window shows a full-width "All" and half of "Classic". A chip
+   * sizes to its own word. */
+  .im-side {
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: row;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 0 16px 12px;
+    border: 0;
+  }
   .im-side::-webkit-scrollbar { display: none; }
   .im-cathead { display: none; }
   .im-cat {
     flex: 0 0 auto;
-    height: 32px;
+    width: auto;
+    height: 34px;
     padding: 0 14px;
     border: 0;
-    border-radius: 16px;
+    border-radius: 17px;
     background: var(--panel-2);
     color: var(--ink-dim);
     font-size: var(--t-md);
     font-weight: var(--w-semi);
   }
+  /* The icon is a second thing to read in a control whose whole content is one word, and eight
+     of them in a row that has to scroll is eight words of room spent on decoration. */
+  .im-cat svg { display: none; }
   .im-cat.on { background: var(--sel); color: var(--ink); }
   .im-split { flex-direction: column; }
   .im-list { padding: 0; }
+
+  /* The heading over "what is already on" - see indicators-menu.js. */
+  .im-group {
+    padding: 12px 16px 6px;
+    color: var(--ink-faint);
+    font-size: var(--t-xs);
+    font-weight: var(--w-semi);
+    letter-spacing: var(--tr-label);
+  }
+
   .im-row {
     min-height: 58px;
     padding: 8px 16px;
@@ -699,7 +751,72 @@
   /* .im-abbrev, not .im-note: the class was renamed and this rule kept targeting the old name,
      so the abbreviation column stayed at its desktop size on a phone. */
   .im-abbrev { font-size: var(--t-md); }
-  .im-gear { opacity: 1; width: 36px; height: 36px; border-radius: 18px; background: var(--panel-2); }
+  /* The gear waits for a pointer on a desktop - `opacity: 0` until :hover - and a phone has no
+     hover, so without this every row carried an invisible live button at its right edge. It is
+     the row's second verb and it is drawn like one. */
+  .im-gear {
+    opacity: 1;
+    flex: 0 0 auto;
+    width: 36px;
+    height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 18px;
+    background: var(--panel-2);
+  }
+
+  /* ------------------------------------------------------- theme, on a phone */
+
+  /* IT WAS THE DESKTOP PANEL, SIDEWAYS, IN A 390-POINT SHEET: four preset buttons on one line,
+     then two scrolling columns side by side - Typography on the left and twenty-one theme packs
+     on the right, each column 170 points wide with 33-point rows inside a bordered box inside a
+     scroller inside a sheet. Three nested scrolls to change the theme, and this is the surface
+     people said they could not find or use.
+     
+     Stacked, at row height, with each pack showing its own colours. */
+  .th-root { gap: 4px; padding: 0; }
+  .th-quick {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    padding: 4px 16px 10px;
+  }
+  .th-preset { height: 44px; font-size: var(--t-lg); border-radius: 10px; }
+  /* One column, in the order the questions are asked: the theme first, because that is what the
+     sun on the toolbar was pressed for, and the type set after. */
+  .th-split { flex-direction: column; gap: 0; overflow-y: auto; }
+  .th-col { flex: 0 0 auto; }
+  .th-col:first-child { order: 2; }
+  .th-head {
+    padding: 14px 16px 6px;
+    color: var(--ink-faint);
+    font-size: var(--t-xs);
+    font-weight: var(--w-semi);
+    letter-spacing: var(--tr-label);
+    text-transform: uppercase;
+  }
+  /* The bordered inner box and its own scrollbar go: the sheet already scrolls, and a list that
+     scrolls inside a surface that scrolls is the single most reliable way to trap a thumb. */
+  .th-list {
+    border: 0;
+    background: transparent;
+    padding: 0;
+    gap: 0;
+    overflow: visible;
+    min-height: 0;
+  }
+  .th-item {
+    min-height: 52px;
+    padding: 8px 16px;
+    border-radius: 0;
+    font-size: var(--t-lg);
+  }
+  .th-item + .th-item { box-shadow: inset 0 1px 0 var(--line); }
+  .th-item-name { font-size: var(--t-lg); }
+  .th-item-blurb { font-size: var(--t-md); }
+  .th-swatch { width: 44px; height: 26px; }
+  .th-foot { padding: 8px 16px calc(8px + env(safe-area-inset-bottom)); }
 
   /* ------------------------------------------------ settings rows on phone */
 
@@ -730,25 +847,6 @@
   .pp-olabel { font-size: var(--t-lg); }
   .pp-orow { min-height: 44px; font-size: var(--t-lg); }
 
-  /* ------------------------------------------------------- analysis hub */
-  /* Phone sizing for the ONE hub. .hub-root and .hub-ic lived here too, from the second hub that
-     the thumb bar used to open - deleted with it. */
-  .hub-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .hub-tile {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 10px;
-    padding: 18px 8px 14px;
-    border: 0;
-    border-radius: 14px;
-    background: color-mix(in srgb, var(--ink) 6%, transparent);
-    color: var(--ink);
-    font: var(--w-medium) var(--t-lg) var(--ui);
-    cursor: pointer;
-  }
-  .hub-tile:active { background: color-mix(in srgb, var(--ink) 12%, transparent); }
-
   /* ---------------------------------------------------- targets, not slivers
    *
    * touch.css floors every control at 30 points for a coarse pointer, which is the right number
@@ -756,12 +854,72 @@
    * phone chart is actually driven by. Apple's floor is 44 and TradingView's own phone header
    * sits at about 40; these are the buttons a thumb hits fifty times a session, so they get it.
    * Nothing else grows - a phone that made every control 44 points would fit four of them. */
-  header.bar { min-height: 46px; }
-  header.bar .ctl { min-height: 38px; }
-  header.bar .ctl.tfq { min-width: 42px; justify-content: center; }
-  header.bar .ctl.tf-caret { min-width: 36px; justify-content: center; }
-  header.bar .ctl.icon { min-width: 40px; justify-content: center; }
+  header.bar { min-height: calc(var(--m-ctl) + 12px); }
+  header.bar .ctl { min-height: var(--m-ctl); }
+  header.bar .ctl.tf-caret { min-width: 54px; justify-content: center; }
+  header.bar .ctl.icon { min-width: var(--m-ctl); justify-content: center; }
   .hub-close { width: 40px; height: 40px; }
+
+  /* ------------------------------------------------ every target, at one size
+
+     touch.css floors a control at 30 points for a coarse pointer, which is right for a dense
+     desktop panel being driven with a finger and wrong for a phone. This is the phone's own
+     floor, applied to every surface an audit found under it - the window sheets, the view-choice
+     page, the replay bar, the instrument picker, the settings rows, the news wire, the feed and
+     the watchlist. One number, --m-ctl, so a row of mixed controls lines up as well as fits.
+
+     TWO KINDS OF THING ARE DELIBERATELY LEFT SMALLER, and it is worth saying which so the next
+     reader does not "fix" them:
+
+       - a price pill riding inside a headline (.nw-pill). It is a word in a sentence that also
+         happens to be pressable. At 40 points it becomes a button the headline is arranged
+         around, and the wire stops being a wire. It gets 30 and a wider press area.
+       - the favourite star on a picker row (.ip-star). Same argument, and its row is 44.
+
+     Both are secondary to a row that is itself a target, so a miss lands on something sensible
+     rather than on nothing. */
+
+  .win-btn, .win.sheet .win-close { width: var(--m-ctl); height: var(--m-ctl); border-radius: 20px; }
+  .msheet-close { width: var(--m-ctl); height: var(--m-ctl); border-radius: 20px; }
+
+  /* The view-choice page: its Back and its close were 33 and 28. */
+  .newtab-close { width: var(--m-ctl); height: var(--m-ctl); }
+  .newtab-back { min-height: var(--m-ctl); padding: 0 12px; }
+
+  /* The replay transport. Five buttons at 28x24 is the control set you use while watching a bar
+     print, which is exactly when you are not looking at your thumb. */
+  .rb-btn { min-width: var(--m-ctl); height: var(--m-ctl); }
+
+  .im-gear { width: var(--m-ctl); height: var(--m-ctl); border-radius: 20px; }
+
+  /* The instrument picker: venue pills, asset-class tabs and the rows under them. */
+  .ip-pill { min-height: 36px; }
+  .ip-tab { min-height: var(--m-ctl); }
+  .ip-star { width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; }
+
+  /* Settings rows. touch.css gives them 36 and a 24pt checkbox; a checkbox is the smallest
+     control in the application and it is also the most common one in here. */
+  .fld-input, input.txt, select.fld-input { min-height: var(--m-ctl); }
+  .fld-pick.fld-input { min-height: var(--m-ctl); }
+  input[type="checkbox"].fld-input { width: 28px; height: 28px; min-height: 28px; }
+  .set-foot .btn, .th-foot .btn, .win-foot .btn { min-height: var(--m-ctl); }
+
+  /* The news wire's own chrome - the category chips, the source and search buttons. */
+  .nw-chip { min-height: 34px; padding: 0 12px; }
+  .ctl.nw-tool { min-width: var(--m-ctl); min-height: var(--m-ctl); }
+  /* The pill stays a word in a headline; the press area grows around it instead. */
+  .nw-pill { padding: 5px 8px; }
+
+  /* The liquidation feed and the watchlist headers. */
+  .ctl.fl-fbtn, .fl-step { min-height: var(--m-ctl); }
+  .wl-listname, .wl-more { min-height: 34px; min-width: 34px; }
+
+  .al-input { min-height: 44px; font-size: var(--t-input-touch); }
+
+  /* Two points, and they are the two that made the tick buttons miss: the group is 40 and its
+     children lose the group's own hairline top and bottom. */
+  :root[data-mobile] .stepper { height: calc(var(--m-ctl) + 2px); }
+  .mtab-x { width: 32px; height: 32px; border-radius: 16px; }
 
   /* ------------------------------------------------------------ tabstrip */
 
@@ -788,10 +946,57 @@
   .tab { border-radius: 8px 8px 0 0; }
 }
 
+/* ------------------------------------------------- the liquidation feed, on a phone
+
+   TWO LINES PER PRINT, because six columns do not fit in 390 points and the build that tried
+   printed three of them broken.
+
+   The narrow layout squeezed eight tracks into one line: marker, coin, phrase, notional, price,
+   wallet, time. Measured at 390 there are 340 points for them once the padding and the six gaps
+   are taken out, and the fixed tracks alone want 298 - so the phrase got 44 points and printed
+   "Short so", the price got what was left and printed "$73,099....", and the timestamp fell off
+   the rows that carried a long address. Every one of those is a FACT the row exists to state,
+   and two of them were being cut mid-character.
+
+   Splitting the sentence from its metadata fixes all three at once and costs density: about
+   seventeen prints on screen instead of twenty-eight. That is the right trade for a feed whose
+   whole job is to say what was liquidated, how big, at what price and by whom - a row you have
+   to guess at is not denser, it is shorter.
+
+   The line above is the sentence, in the row's own colour: what, which way, how much. The line
+   below is where and when, quiet: the price, the wallet, the clock. It is also 44 points tall,
+   which is the first time a row you can tap through to a wallet has been a target. */
+@media (max-width: 640px) and (pointer: coarse) {
+  .fl-row {
+    grid-template-columns: 16px minmax(0, auto) minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    align-items: center;
+    column-gap: 7px;
+    row-gap: 1px;
+    padding: 6px 12px;
+  }
+  .fl-venue { grid-area: 1 / 1 / 3 / 2; align-self: center; }
+  .fl-coin { grid-area: 1 / 2 / 2 / 3; }
+  .fl-what { grid-area: 1 / 3 / 2 / 4; }
+  .fl-size { grid-area: 1 / 4 / 2 / 5; }
+  .fl-price { grid-area: 2 / 2 / 3 / 3; justify-self: start; }
+  .fl-who { grid-area: 2 / 3 / 3 / 4; justify-self: start; text-align: left; }
+  .fl-time { grid-area: 2 / 4 / 3 / 5; }
+
+  /* The whole phrase is back: there is a line for it now, so nothing has to be guessed from
+     "Short so". "Liquidated Short:" is the reference channel's own wording. */
+  .fl-what-full { display: inline; }
+  .fl-what-abbr { display: none; }
+
+  /* The second line is metadata, so it reads as metadata. */
+  .fl-price, .fl-who, .fl-time { font-size: var(--t-sm); color: var(--ink-faint); }
+  .fl-price { overflow: visible; }
+  .fl-row.hot .fl-price, .fl-row.whale .fl-price { color: var(--ink-dim); }
+}
+
 /* The Liquidation Map view on a phone: the canvas IS the product; the wallet board and the
    pill row would each cost a third of the height, so the board folds away and the search
    stays. The drill-in still names every wallet - one tap deeper. */
 @media (max-width: 640px) and (pointer: coarse) {
   .lv-side { display: none; }
-  .lv-pills { max-width: 50%; }
 }

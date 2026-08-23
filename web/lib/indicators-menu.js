@@ -21,6 +21,12 @@ import { RAIL, INDICATORS, INDICATOR_META as META, favouriteIndicators, toggleFa
 
 const WIN_ID = 'indicators';
 
+/* The same test the rest of the phone build reads - mobile-boot.js stamps it before the first
+ * paint. Two things in here depend on it and both are about a finger rather than a screen size,
+ * which is why this is the attribute and not a media query. */
+const PHONE = typeof document !== 'undefined'
+  && !!document.documentElement?.hasAttribute?.('data-mobile');
+
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
   if (cls) n.className = cls;
@@ -143,7 +149,27 @@ export function openIndicatorsMenu(api) {
         }))
         .filter((r) => r.s > 0);
       if (tokens.length) rows.sort((a, b) => b.s - a.s || a.ind.name.length - b.ind.name.length);
-      for (const { ind } of rows) {
+
+      /* WHAT IS ALREADY ON, FIRST, on a phone.
+       *
+       * Turning an indicator OFF is at least as common as turning one on, and the only way to do
+       * it was to remember its name and find it again among thirty-four alphabetical rows - on a
+       * desktop you can also click its legend or its pane header, and a phone has neither the
+       * room nor the pointer for those. Two rows of heading buy back the whole of that.
+       *
+       * Phone only, and not while searching or inside a category: a search result reordered by
+       * state is a search result that does not answer what was typed. */
+      const isOn = (ind) => !ind.tool && !!api.get(ind.path);
+      const groups = (PHONE && !tokens.length && cat === 'All' && rows.some((r) => isOn(r.ind)))
+        ? [
+          { head: 'On this chart', rows: rows.filter((r) => isOn(r.ind)) },
+          { head: 'Everything', rows: rows.filter((r) => !isOn(r.ind)) },
+        ]
+        : [{ head: '', rows }];
+
+      for (const group of groups) {
+        if (group.head) list.appendChild(el('div', 'im-group', group.head.toUpperCase()));
+      for (const { ind } of group.rows) {
         shown++;
         const on = ind.tool ? false : !!api.get(ind.path);
         const row = el('div', 'im-row' + (on ? ' on' : ''));
@@ -151,16 +177,24 @@ export function openIndicatorsMenu(api) {
         /* The star decides whether this one gets a chip in the toolbar. Membership belongs HERE,
            beside the full name and the description, rather than in a settings page: the moment
            anyone wants a thing on the toolbar is the moment they have just found it. */
-        const star = el('button', 'im-star' + (favouriteIndicators().includes(ind.id) ? ' on' : ''));
-        star.type = 'button';
-        star.appendChild(lucide('star', 16));
-        star.title = 'Show this in the toolbar';
-        star.addEventListener('click', (e) => {
-          e.stopPropagation();
-          toggleFavouriteIndicator(ind.id);
-          star.classList.toggle('on');
-          if (api.refreshChrome) api.refreshChrome();
-        });
+        /* NOT ON A PHONE, and this was worse than clutter. The star waits for a pointer -
+           `opacity: 0` until :hover - and a touch screen has no hover, so on a phone it was an
+           invisible 16-point button at the head of all thirty-four rows, live, and one thumb's
+           width from the name. What it toggles is membership of the toolbar's favourites row,
+           which a phone does not draw at all. So it did nothing visible and stole the tap. */
+        let star = null;
+        if (!PHONE) {
+          star = el('button', 'im-star' + (favouriteIndicators().includes(ind.id) ? ' on' : ''));
+          star.type = 'button';
+          star.appendChild(lucide('star', 16));
+          star.title = 'Show this in the toolbar';
+          star.addEventListener('click', (e) => {
+            e.stopPropagation();
+            toggleFavouriteIndicator(ind.id);
+            star.classList.toggle('on');
+            if (api.refreshChrome) api.refreshChrome();
+          });
+        }
 
         const imTick = el('span', 'im-tick');
         if (on) imTick.appendChild(lucide('check', 14));
@@ -170,7 +204,8 @@ export function openIndicatorsMenu(api) {
         const label = el('div', 'im-label');
         label.appendChild(el('span', 'im-name', ind.name));
         if (ind.note) label.appendChild(el('span', 'im-note', ind.note));
-        row.append(star, imTick, label, el('span', 'im-abbrev', ind.abbrev));
+        if (star) row.appendChild(star);
+        row.append(imTick, label, el('span', 'im-abbrev', ind.abbrev));
 
         if (!ind.tool) {
           const gear = el('button', 'im-gear');
@@ -204,6 +239,7 @@ export function openIndicatorsMenu(api) {
         });
         list.appendChild(row);
       }
+      }
       if (!shown) list.appendChild(el('div', 'muted pad', 'nothing matches'));
     };
 
@@ -223,8 +259,21 @@ export function openIndicatorsMenu(api) {
 
     renderSide();
     renderList();
-    openWindow({ id: WIN_ID, title: 'Indicators, metrics & order flow', body: root, w: 780, h: 620 });
-    search.focus();
+    /* "Indicators, metrics & order flow" is a desktop title bar's worth of words. In a 390pt
+       sheet head it renders as "Indicators, metrics & order fl..." - a title that ends mid-word,
+       which is the exact texture people call generated. */
+    openWindow({
+      id: WIN_ID,
+      title: PHONE ? 'Indicators' : 'Indicators, metrics & order flow',
+      body: root,
+      w: 780,
+      h: 620,
+    });
+    /* NOT ON A PHONE. Focusing the box raises the keyboard, which takes half the screen and
+       covers the list this window exists to show - so it opens showing four rows of thirty-four
+       and an answer to a question nobody asked yet. On a desktop the focus costs nothing and
+       saves a click, which is why it stays there. */
+    if (!PHONE) search.focus();
   };
 
   paint();

@@ -1,127 +1,18 @@
-/* The hub sheet, and the favourites palette.
+/* The period sheet's contents, and the favourites palette.
  *
  * Both are phone shapes, both are summoned rather than resident, and both are here rather than in
  * one of the eight other stylesheets because they are one feature and reading them together is
  * worth more than filing them by which element they happen to touch.
  */
 
-.hub-back {
-  position: fixed;
-  inset: 0;
-  z-index: 80;
-  background: rgba(0, 0, 0, .45);
-  /* Fading it in matters more than it sounds: a backdrop that appears instantly reads as the app
-     freezing, and one that fades reads as something arriving. */
-  animation: hub-fade .14s ease-out;
-}
-@keyframes hub-fade { from { opacity: 0; } to { opacity: 1; } }
+/* THE SHEET SHELL MOVED. Backdrop, grip, head, title, close, body, the glass and the spring are
+   one component now - openSheetShell() in mobile-chrome.js, styled as .msheet* in mobile.css -
+   because this file's copy was being borrowed by the period sheet while the hub itself had grown
+   a third. What is left here is the period sheet's own contents and the rail's favourite grip.
 
-.hub {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 81;
-  max-height: 82vh;
-  display: flex;
-  flex-direction: column;
-  background: var(--panel);
-  border-top: 1px solid var(--line-2);
-  border-radius: 16px 16px 0 0;
-  box-shadow: 0 -12px 48px rgba(0, 0, 0, .5);
-  padding-bottom: env(safe-area-inset-bottom);
-  animation: hub-rise .18s cubic-bezier(.22, 1, .36, 1);
-}
-/* It comes up from the edge it lives on. A sheet that fades in from nowhere has no relationship
-   to the button that opened it; one that rises from the bottom is obviously the same object. */
-@keyframes hub-rise { from { transform: translateY(14px); opacity: .6; } to { transform: none; opacity: 1; } }
+   The grid of tiles went with it: the hub is a list of rows, for the reasons written at the top
+   of hub.js. */
 
-.hub-grip {
-  flex: 0 0 auto;
-  width: 38px;
-  height: 4px;
-  margin: 8px auto 2px;
-  border-radius: 2px;
-  background: var(--line-2);
-}
-
-.hub-head {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 14px 10px;
-}
-.hub-title {
-  flex: 1 1 auto;
-  margin: 0;
-  color: var(--ink);
-  font: var(--w-semi) var(--t-xl)/var(--lh-tight) var(--ui);
-  letter-spacing: var(--tr-tight);
-}
-.hub-close {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: var(--panel-3);
-  color: var(--ink-dim);
-  cursor: pointer;
-}
-.hub-close:hover { color: var(--ink); }
-
-.hub-body {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 0 12px 14px;
-}
-
-/* Sections rather than submenus. A submenu on a phone is a second screen you have to navigate
-   back out of, and there is no hover to preview what is inside it - so the structure is carried
-   by headings on one flat surface instead. */
-.hub-section {
-  padding: 12px 2px 7px;
-  color: var(--ink-faint);
-  font: var(--w-semi) var(--t-xs)/var(--lh-tight) var(--ui);
-  letter-spacing: var(--tr-label);
-  text-transform: uppercase;
-}
-
-.hub-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 8px;
-}
-
-.hub-tile {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 3px;
-  min-height: 76px;
-  padding: 11px 12px;
-  border: 1px solid transparent;
-  border-radius: 10px;
-  background: var(--panel-2);
-  color: var(--ink-dim);
-  text-align: left;
-  cursor: pointer;
-}
-.hub-tile:hover { background: var(--panel-3); color: var(--ink); border-color: var(--line-2); }
-.hub-tile:active { background: var(--sel); }
-.hub-tile svg { margin-bottom: 2px; }
-
-.hub-label { color: var(--ink); font: var(--t-md) var(--ui); }
-/* The line that makes a grid of twenty tiles learnable rather than twenty guesses. It costs a
-   line of type and saves opening the wrong thing to find out what it was. */
-.hub-hint { color: var(--ink-faint); font: var(--t-xs)/var(--lh-ui) var(--ui); }
 
 /* ------------------------------------------------------- the favourites palette
 
@@ -168,14 +59,17 @@
  * one row at the foot that opens the full window for the rest. See lib/period-sheet.js.
  */
 .ps-sheet { max-height: 78vh; }
-.ps-body { padding-bottom: 8px; }
+/* The gutter is the sheet's, and it belongs to the CONTENTS rather than to the shell: a list
+   sheet wants its rows to run edge to edge with only their text inset, so .msheet-body carries
+   no side padding and each filling declares its own. */
+.ps-body { padding: 0 16px calc(8px + env(safe-area-inset-bottom)); }
 
 .ps-group {
   font-size: var(--t-xs);
   letter-spacing: var(--tr-label);
   text-transform: uppercase;
   color: var(--ink-faint);
-  padding: 14px 4px 6px;
+  padding: 14px 2px 6px;
 }
 .ps-group:first-child { padding-top: 4px; }
 

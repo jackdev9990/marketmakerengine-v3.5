@@ -708,6 +708,33 @@ body.panel .statusbar { display: none; }
 .th-item-blurb { font-size: var(--t-xs); color: var(--ink-faint); }
 .th-item.on .th-item-blurb { color: var(--ink-dim); }
 
+/* A THEME ROW SHOWS ITS THEME.
+ *
+ * Twenty-one packs named Nord, Darcula, Gruvbox Dark Hard and Material Oceanic is a list only
+ * usable by someone who already knows all twenty-one, and the one question anybody actually has
+ * standing in front of it - is this one light or dark - has no answer in a word. The pack is six
+ * colours (see CHROME_THEMES); three of them drawn at swatch size answer it before it is asked.
+ *
+ * The chip carries its own ground and its own border, so it also shows how much contrast a pack
+ * puts between a panel and the rule around it - which is the other thing that separates two
+ * greys with different names. */
+.th-item.th-pack { flex-direction: row; align-items: center; gap: 9px; }
+.th-swatch {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  width: 34px;
+  height: 20px;
+  padding: 0 5px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.th-swatch-ink { height: 3px; border-radius: 2px; }
+.th-swatch-dim { height: 3px; width: 60%; border-radius: 2px; }
+
 /* ------------------------------------------------------------ web directory
 
    The other tools a desk keeps open, in the reference terminal's own grouping: a name on the left
@@ -985,6 +1012,85 @@ body.view-page .bar { display: none; }
 /* The feed's filters are chips like every other chip: the field, the latch and the radius are the
    control system's. They sat at a fifth radius of their own - 5px, which followed no appearance. */
 .fl-step, .fl-chip { font-variant-numeric: tabular-nums; }
+
+/* THE SIZE SCALE IS ONE CONTROL. Seven separate buttons wrapped into two ragged rows and read as
+   seven choices; a welded track reads as a scale with one answer on it, which is what it is. The
+   segments are equal columns rather than content-width, so the track is a ruler and the eye can
+   tell 100K from 1M by where it sits as well as by what it says. */
+.fl-seg {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  height: var(--c-sm);
+  border: 1px solid var(--c-line);
+  border-radius: var(--r);
+  overflow: hidden;
+}
+.fl-segbtn {
+  border: 0;
+  border-right: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink-dim);
+  font: inherit;
+  font-size: var(--t-sm);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  padding: 0;
+  min-width: 0;
+}
+.fl-segbtn:last-child { border-right: 0; }
+.fl-segbtn:hover { color: var(--ink); }
+/* The latch is the system's: the quiet ground and full-strength ink, no accent and no frame of
+   its own inside a track that already has one. */
+.fl-segbtn.on { background: var(--sel); color: var(--ink); }
+
+/* A KIND IS A ROW WITH A COUNT, not a chip. The question a reader asks before switching one off
+   is how much of the feed it is, and a chip cannot answer it. Two columns, because four full-width
+   rows in a 320px panel is a list where this is a control. */
+.fl-kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.fl-kind {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: var(--c-md);
+  padding: 0 var(--c-pad-sm);
+  min-width: 0;
+  text-align: left;
+  font-size: var(--t-sm);
+}
+/* THE ROW'S OWN MARKER, moved into the switch. Every row in the feed carries a two-pixel bar down
+   its left edge in the ink of what it is; the switch wears the same bar, so the control and the
+   thing it controls are visibly one object rather than a label that happens to match. */
+.fl-kmark { width: 2px; height: 12px; flex: 0 0 auto; background: var(--ink-faint); }
+.fl-kind.on .fl-kmark.k-liq { background: var(--sell-hi); }
+.fl-kind.on .fl-kmark.k-imminent { background: #e8b14d; }
+.fl-kind.on .fl-kmark.k-twap { background: var(--ink-dim); }
+.fl-kind.on .fl-kmark.k-close { background: var(--buy-hi); }
+.fl-kname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.fl-kcount {
+  margin-left: auto;
+  color: var(--ink-faint);
+  font-size: var(--t-2xs);
+  font-variant-numeric: tabular-nums;
+}
+.fl-kind.on .fl-kcount { color: var(--ink-dim); }
+
+/* The market search: the same field the news feed's search wears, because it is the same act. */
+.fl-find {
+  height: var(--c-sm);
+  padding: 0 8px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--t-sm);
+  outline: none;
+  min-width: 0;
+}
+.fl-find:focus { border-color: var(--line-2); }
+.fl-find::placeholder { color: var(--ink-faint); }
+.fl-find[hidden] { display: none; }
 .fl-coins { display: flex; flex-wrap: wrap; gap: 5px; }
 .fl-chip { font-weight: var(--w-medium); letter-spacing: var(--tr-ticker); }
 .fl-pnote { color: var(--ink-faint); font-size: var(--t-sm); line-height: var(--lh-ui); }
@@ -1173,6 +1279,63 @@ body.view-page .bar { display: none; }
 }
 
 /* A close is a decision, not an accident - it does not get the alarm tint a big liquidation wears. */
+/* AN ANNOUNCED ORDER IS NOT A PRINT. A TWAP takes none of the size wash - the wash says how much
+   was forced out of somebody, and nothing has been forced out yet - but it keeps the direction bar,
+   because the one thing the row is about is which way eleven million dollars is going to lean for
+   the next two hours. */
+.fl-row.twap { background: none; }
+.fl-row.twap, .fl-row.twap.up { box-shadow: inset 2px 0 0 var(--ink-faint); }
+.fl-row.twap:hover, .fl-row.twap.up:hover { box-shadow: inset 0 0 0 100vmax var(--sel), inset 2px 0 0 var(--ink-faint); }
+.fl-row.twap .fl-size { color: var(--ink); }
+/* THE PACE CHIP IS NOT A WARNING. It shares the imminent row's shape because it does the same job -
+   the qualifier that makes the number mean something - but not its amber, which this feed spends on
+   one thing only: a position about to be closed out. An announcement wearing an alarm's colour is
+   the feed crying wolf in a hue. */
+.fl-pace { color: var(--ink-dim); background: var(--panel-2); border-color: var(--line); }
+
+/* ---------------------------------------------------------------- arrival
+ *
+ * THE ONE PLACE THIS PRODUCT MOVES, and it is the feed, because the feed is the one surface where
+ * something genuinely happens while you are looking at it. A print appearing with no transition is
+ * a row that was always there as far as the eye is concerned - you notice the list is longer, not
+ * that something arrived - and a feed nobody can see arriving is a feed that may as well be a
+ * table.
+ *
+ * WHAT IT IS NOT: no bounce, no slide across, no flash of colour, nothing that repeats. The row
+ * rises four pixels into place and its ink comes up with it, once, in a quarter of a second, on
+ * the curve a released object follows. That is the whole effect. A trading feed that celebrates
+ * its own arrivals is a toy, and the loudest AI tell a piece of motion can wear is being
+ * proportionally louder than the thing it announces.
+ *
+ * TRANSFORM AND OPACITY ONLY. The row occupies its full height from the first frame, so the list
+ * beneath it never moves and the reader's scroll position is never touched - see the note on
+ * appendRow. Anything that animated height or margin would reflow the whole stack sixty times a
+ * second and jump the feed under a reader's cursor.
+ */
+@keyframes fl-arrive {
+  from { opacity: 0; transform: translate3d(0, 4px, 0); }
+  to { opacity: 1; transform: none; }
+}
+.fl-row.fresh {
+  animation: fl-arrive .24s cubic-bezier(.22, 1, .36, 1) both;
+  /* Its own layer for the duration, so a burst of arrivals does not repaint the rows above them. */
+  will-change: opacity, transform;
+}
+/* A cascade of twenty prints must not become twenty staggered animations - the stagger is capped in
+   the view at four, and the rest arrive with the last of them. */
+.fl-row.fresh.d1 { animation-delay: .04s; }
+.fl-row.fresh.d2 { animation-delay: .08s; }
+.fl-row.fresh.d3 { animation-delay: .12s; }
+
+/* The cascade line is a conclusion, so it fades where the rows rise: nothing arrived, something
+   was worked out about what already had. */
+@keyframes fl-settle { from { opacity: 0; } to { opacity: 1; } }
+.fl-cascade.fresh { animation: fl-settle .3s ease both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .fl-row.fresh, .fl-cascade.fresh { animation: none; }
+}
+
 .fl-row.close { background: none; }
 .fl-row.close .fl-what { color: var(--ink-dim); }
 .fl-row.up .fl-what { color: var(--buy-hi); }
@@ -1237,6 +1400,10 @@ body.view-page .bar { display: none; }
 .fl-price { color: var(--ink-dim); font-variant-numeric: tabular-nums; }
 .fl-time { color: var(--ink-faint); font-variant-numeric: tabular-nums; text-align: right;
   font-size: var(--t-sm); opacity: 0.8; }
+/* The repeated minute is hidden, not removed: the cell holds its column so the rows above and
+   below stay on the same grid, and pointing at the row brings its stamp back. */
+.fl-row.same-min .fl-time { opacity: 0; }
+.fl-row.same-min:hover .fl-time { opacity: 0.55; }
 
 /* ------------------------------------------------------ how big it was, as ink
 
@@ -1409,6 +1576,15 @@ body.view-page .bar { display: none; }
   .fl-what-full { display: none; }
   .fl-what-abbr { display: inline; }
   .fl-what { min-width: 0; overflow: hidden; white-space: nowrap; }
+  /* THE QUALIFIER GOES BEFORE THE SENTENCE DOES. At this width the phrase cell holds a word and
+     the chip beside it was being cut mid-number - "2.5" and "30" with no unit, which states
+     nothing and looks broken. The distance on an imminent row survives because it IS the row's
+     news; a TWAP's pace is the second-best fact on a row whose notional is already printed. */
+  .fl-pace { display: none; }
+  /* A REALISED PROFIT CUT TO "+" IS NOT A NUMBER. Same rule as the pace chip: the close row still
+     states what closed, which way and how much, and the figure it cannot fit is on the row at any
+     width the panel is actually read at. */
+  .fl-pnl { display: none; }
   .fl-who { min-width: 0; }
   .fl-price { min-width: 0; }
   .fl-panel { width: min(320px, calc(100vw - 24px)); }

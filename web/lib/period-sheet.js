@@ -16,6 +16,7 @@
  * and the same reload the header's quick buttons run, handed in by the caller.
  */
 import { lucide } from './icons.js';
+import { openSheetShell, closeSheet, isSheetOpen } from './mobile-chrome.js';
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -38,13 +39,12 @@ const GROUPS = [
 const BAR_TYPES = ['Time', 'Tick', 'Volume', 'Range', 'Delta'];
 
 let sheet = null;
-let backdrop = null;
 
-export const isPeriodSheetOpen = () => !!sheet;
+export const isPeriodSheetOpen = isSheetOpen;
 
 export function closePeriodSheet() {
-  if (backdrop) { backdrop.remove(); backdrop = null; }
-  if (sheet) { sheet.remove(); sheet = null; }
+  sheet = null;
+  closeSheet();
 }
 
 /**
@@ -57,34 +57,16 @@ export function closePeriodSheet() {
  * }} api
  */
 export function openPeriodSheet(api) {
-  if (sheet) { closePeriodSheet(); return; }
+  if (isSheetOpen()) { closePeriodSheet(); return; }
 
-  /* The hub's own sheet grammar - backdrop, rise, grip, head - because this IS the same kind of
-     object and a second sheet that looked different would read as a second product. */
-  backdrop = el('div', 'hub-back');
-  backdrop.addEventListener('click', closePeriodSheet);
-  document.body.appendChild(backdrop);
-
-  sheet = el('div', 'hub ps-sheet');
-  sheet.setAttribute('role', 'dialog');
-  sheet.setAttribute('aria-label', 'Period');
-
-  const grip = el('div', 'hub-grip');
-  grip.setAttribute('aria-hidden', 'true');
-  sheet.appendChild(grip);
-
-  const head = el('div', 'hub-head');
-  head.appendChild(el('h2', 'hub-title', 'Period'));
-  const x = el('button', 'hub-close');
-  x.type = 'button';
-  x.setAttribute('aria-label', 'Close');
-  x.appendChild(lucide('x', 16));
-  x.addEventListener('click', closePeriodSheet);
-  head.appendChild(x);
-  sheet.appendChild(head);
-
-  const body = el('div', 'hub-body ps-body');
-  sheet.appendChild(body);
+  /* THE ONE SHEET, from mobile-chrome.js. This used to build the hub's markup by hand, with a
+     comment saying a second sheet that looked different would read as a second product - which
+     was right, and then the hub changed and there were two anyway. Backdrop, grip, head, close,
+     the spring and the glass all come from the shell now, so there is one of each. */
+  const shell = openSheetShell({ title: 'Period', cls: 'ps-sheet' });
+  sheet = shell.sheet;
+  const body = shell.body;
+  body.classList.add('ps-body');
 
   const current = api.timeframe();
   const isTime = api.barType() === 'Time';
@@ -128,14 +110,4 @@ export function openPeriodSheet(api) {
     api.onMore();
   });
   body.appendChild(more);
-
-  document.body.appendChild(sheet);
-  /* Escape closes it, the same as every other sheet in this build. The listener dies with the
-     sheet rather than living on the document forever. */
-  const onKey = (ev) => {
-    if (ev.key !== 'Escape' || !sheet) return;
-    closePeriodSheet();
-    document.removeEventListener('keydown', onKey);
-  };
-  document.addEventListener('keydown', onKey);
 }

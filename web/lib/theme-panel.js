@@ -129,8 +129,22 @@ export function openThemePanel(api) {
     chromeCol.innerHTML = '';
     chromeCol.appendChild(el('div', 'th-head', 'More themes'));
     const list = el('div', 'th-list');
-    for (const name of Object.keys(CHROME_THEMES)) {
-      const b = el('button', 'th-item' + (name === cur.chrome ? ' on' : ''), name);
+    for (const [name, pal] of Object.entries(CHROME_THEMES)) {
+      const b = el('button', 'th-item th-pack' + (name === cur.chrome ? ' on' : ''));
+      /* WHAT IT LOOKS LIKE, beside its name. Twenty-one rows reading Nord, Darcula, Gruvbox Dark
+         Hard, Material Oceanic is a list you can only use if you already know every one of them
+         by heart - and on a phone it is the whole screen. The pack is six colours; three of them
+         drawn at 34x20 is the answer to "which of these is light" without opening it.
+         [bg, panel, line, ink, inkDim, sel] - see CHROME_THEMES. */
+      const sw = el('span', 'th-swatch');
+      sw.style.background = pal[0];
+      sw.style.borderColor = pal[2];
+      const bar = el('span', 'th-swatch-ink');
+      bar.style.background = pal[3];
+      const bar2 = el('span', 'th-swatch-dim');
+      bar2.style.background = pal[4];
+      sw.append(bar, bar2);
+      b.append(sw, el('span', 'th-item-name', name));
       b.addEventListener('click', () => {
         const font = api.get('chart.font');
         api.set('appearance.chromeTheme', name);

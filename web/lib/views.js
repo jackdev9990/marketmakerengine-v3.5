@@ -14,7 +14,10 @@
 export const VIEWS = [
   { action: 'newsView', view: 'news', icon: 'newspaper', label: 'News',
     hint: 'Wires and the markets they move' },
-  { action: 'flowsView', view: 'flows', icon: 'zap', label: 'Liquidations',
+  /* "Liquidations feed", which is what the view-choice page calls it, what the view page reports
+     as its tab name, and therefore the only spelling app.js's onView chain recognises. A door
+     labelled one thing that opens a tab called another is the bug views.js exists to stop. */
+  { action: 'flowsView', view: 'flows', icon: 'zap', label: 'Liquidations feed',
     hint: 'Forced exits, live' },
   { action: 'liqmapView', view: 'liqmap', icon: 'vwap', label: 'Liq Map',
     hint: 'Hyperliquid liquidation heatmap' },

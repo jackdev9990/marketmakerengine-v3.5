@@ -118,6 +118,56 @@ export function closeSheet() {
 }
 
 /**
+ * The sheet itself, empty, for the surfaces that fill it with something other than a list - the
+ * period sheet's grids of chips, for one. Returns the body to append into and the way to close.
+ *
+ * It exists so there is exactly ONE bottom sheet on this device. There were two: this and the
+ * hub's, which the period sheet borrowed with a comment saying "a second sheet that looked
+ * different would read as a second product" - and then the hub grew a third when it stopped
+ * being a grid. Same material, same grip, same head, same spring, one place to change them.
+ *
+ * @param {{title:string, cls?:string}} spec
+ */
+export function openSheetShell(spec) {
+  closeSheet();
+
+  backdrop = el('div', 'msheet-back');
+  backdrop.addEventListener('click', closeSheet);
+
+  sheet = el('div', 'msheet' + (spec.cls ? ` ${spec.cls}` : ''));
+  sheet.setAttribute('role', 'dialog');
+  sheet.setAttribute('aria-label', spec.title || 'Menu');
+
+  const grip = el('div', 'msheet-grip');
+  grip.setAttribute('aria-hidden', 'true');
+  sheet.appendChild(grip);
+
+  const head = el('div', 'msheet-head');
+  head.appendChild(el('h2', 'msheet-title', spec.title || ''));
+  const close = el('button', 'msheet-close');
+  close.type = 'button';
+  close.setAttribute('aria-label', 'Close');
+  close.appendChild(lucide('x', 16));
+  close.addEventListener('click', closeSheet);
+  head.appendChild(close);
+  sheet.appendChild(head);
+
+  const body = el('div', 'msheet-body');
+  sheet.appendChild(body);
+
+  document.body.append(backdrop, sheet);
+
+  const onKey = (e) => {
+    if (e.key !== 'Escape') return;
+    closeSheet();
+    document.removeEventListener('keydown', onKey);
+  };
+  document.addEventListener('keydown', onKey);
+
+  return { sheet, body, close: closeSheet };
+}
+
+/**
  * A bottom sheet of LABELLED ROWS.
  *
  * The hub shipped as a grid of tiles: twenty of them, each carrying an icon, a name and a
@@ -131,27 +181,8 @@ export function closeSheet() {
  * @param {{title:string, groups:Array<{head:string, items:Array}>, onPick:Function}} spec
  */
 export function openListSheet(spec) {
-  closeSheet();
+  const { body } = openSheetShell({ title: spec.title });
 
-  backdrop = el('div', 'msheet-back');
-  backdrop.addEventListener('click', closeSheet);
-
-  sheet = el('div', 'msheet');
-  sheet.setAttribute('role', 'dialog');
-  sheet.setAttribute('aria-label', spec.title || 'Menu');
-  sheet.appendChild(el('div', 'msheet-grip'));
-
-  const head = el('div', 'msheet-head');
-  head.appendChild(el('h2', 'msheet-title', spec.title || ''));
-  const close = el('button', 'msheet-close');
-  close.type = 'button';
-  close.setAttribute('aria-label', 'Close');
-  close.appendChild(lucide('x', 16));
-  close.addEventListener('click', closeSheet);
-  head.appendChild(close);
-  sheet.appendChild(head);
-
-  const body = el('div', 'msheet-body');
   for (const group of spec.groups) {
     if (group.head) body.appendChild(el('div', 'msheet-section', group.head.toUpperCase()));
     const list = el('div', 'msheet-list');
@@ -159,8 +190,7 @@ export function openListSheet(spec) {
       const row = el('button', 'msheet-row' + (item.on ? ' on' : ''));
       row.type = 'button';
       row.appendChild(lucide(item.icon || 'grid', 17));
-      const label = el('span', 'msheet-label', item.label);
-      row.appendChild(label);
+      row.appendChild(el('span', 'msheet-label', item.label));
       /* The value, where the row HAS one - "Dark", "15m", "x10". A settings row that does not
          say what it is currently set to makes you open it to find out, which on a phone is two
          taps and a sheet animation to read one word. */
@@ -174,16 +204,6 @@ export function openListSheet(spec) {
     }
     body.appendChild(list);
   }
-  sheet.appendChild(body);
-
-  document.body.append(backdrop, sheet);
-
-  const onKey = (e) => {
-    if (e.key !== 'Escape') return;
-    closeSheet();
-    document.removeEventListener('keydown', onKey);
-  };
-  document.addEventListener('keydown', onKey);
 }
 
 /**

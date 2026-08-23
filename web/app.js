@@ -352,14 +352,10 @@ function releaseDraggedTab(i) {
 }
 
 function paintTabs() {
-  /* ONE TAB ON A PHONE NEEDS NO STRIP.
-   *
-   * The strip is forty points of a 844pt screen spent saying "you have one chart open", above a
-   * chart that was already short of room. With two or more tabs it is navigation and it comes
-   * back; with one it is a label. The views are reachable from the hub either way, which is what
-   * makes hiding it safe - before that, the "+" on this strip was the only door on a phone to the
-   * news feed, the book and the watchlist. */
-  document.body.classList.toggle('one-tab', TABS.tabs.length <= 1);
+  /* `one-tab` is gone. It hid the desktop strip on a phone whenever there was only one tab, so
+     the one piece of navigation this device had appeared exactly when you no longer needed to be
+     told it existed and was absent every time you did. The phone has its own bar now, drawn at
+     every count - see renderMobileTabs below - and the desktop strip is not drawn there at all. */
   const tabHandlers = {
     activePeriod: () => periodLabel(),
     onSelect(i) {
@@ -4876,9 +4872,14 @@ const chromeApi = {
     /* An item is a toggle, a heading, or a preset. Headings are what let a menu hold more than
        three things and still be read; a preset writes a whole set of switches at once, which is
        the only sane way to offer fifty-four of them from a menu. */
-    const entries = menu.items.map((it) => {
+    const entries = menu.items.map((it, i) => {
       if (it.head) return { head: it.head };
       if (it.preset) return { label: it.label, action: `p:${it.preset}` };
+      /* A CHOICE, not a switch. Some of what the reference offers from a quick menu is one
+         setting with several answers - which colour scheme the profile is drawn in - and the
+         only honest way to show that in a list of checkboxes is as a group where exactly one is
+         ticked. Addressed by index so a value is never parsed out of the action string. */
+      if (it.set) return { label: it.label, action: `v:${i}`, checked: cfg(it.set) === it.value };
       return { label: it.label, action: `t:${it.path}`, checked: !!cfg(it.path) };
     });
     /* What the markers themselves have to say, where the hand already is.
@@ -4913,6 +4914,14 @@ const chromeApi = {
         const values = markerPresetValues(action.slice(2));
         if (!values) return;
         for (const [path, value] of Object.entries(values)) setV(S.settings, path, value);
+        saveSettings(S.settings);
+        api.apply();
+        return;
+      }
+      if (action && action.startsWith('v:')) {
+        const it = menu.items[Number(action.slice(2))];
+        if (!it || !it.set) return;
+        setV(S.settings, it.set, it.value);
         saveSettings(S.settings);
         api.apply();
         return;
@@ -6212,7 +6221,19 @@ cv.addEventListener('pointermove', (e) => {
   if (S.colSeamHot) { cv.style.cursor = 'ew-resize'; return; }
   /* A drawing under the pointer says so with the cursor, exactly as every other grabbable does.
      Without this the only way to learn a line was draggable was to drag it. */
-  if (Tools.hoveredId && Tools.hoveredId()) { cv.style.cursor = 'move'; return; }
+  if (Tools.hoveredId && Tools.hoveredId()) {
+    /* A HANDLE ON A FIXED-RANGE PROFILE IS A RESIZE, AND SAYS SO.
+     *
+     * Its two boundaries change the RANGE when they are dragged; only the histogram itself
+     * carries the shape. Everything hovered used to report `move`, so the edge promised one
+     * gesture and performed another - and the edge is a bare vertical line, which makes the
+     * cursor the only thing that can say. Horizontal, because the profile ignores its anchors'
+     * prices: dragging one up or down does nothing, and a four-way arrow would offer it. */
+    const h = Tools.hoveredHandle ? Tools.hoveredHandle() : null;
+    const onEdge = h != null && h >= 0 && Tools.typeOf && Tools.typeOf(Tools.hoveredId()) === 'frvp';
+    cv.style.cursor = onEdge ? 'ew-resize' : 'move';
+    return;
+  }
   /* A liquidation bar under the pointer offers itself: whose wall is this is one click away - and
      it LIGHTS UP, which is the half of that sentence the cursor alone was carrying. */
   if (cfg('liqmap.show') && S.toolGeom && y <= S.toolGeom.priceH && Tools.active() === 'cursor') {
@@ -6949,7 +6970,7 @@ const api = {
        * outside the tab strip's "+", which a phone does not show. Same flow as the '+': a FRESH
        * tab, because cloning the chart never shows the page that hosts a view. */
       const view = { newsView: 'news', flowsView: 'flows', watchlistView: 'watchlist', bookView: 'book' }[name];
-      const label = { news: 'News', flows: 'Liquidations', watchlist: 'Watchlist', book: 'Order book' }[view];
+      const label = { news: 'News', flows: 'Liquidations feed', watchlist: 'Watchlist', book: 'Order book' }[view];
       pendingNewTabView = view;
       TABS.tabs.push({
         fresh: true, name: label, view, timeframe: S.timeframe || '15m', tick: S.tick || 10,
@@ -7062,7 +7083,7 @@ let pendingNewTabView = null;
 /* What a view cell calls itself in the tab strip, and which views need an instrument. Both used
    to be inline ternaries at the boot site, which is why adding a view meant editing a chain. */
 const VIEW_NAMES = {
-  liqmap: 'Liq Map', flows: 'Liquidations', book: 'Order book', watchlist: 'Watchlist',
+  liqmap: 'Liq Map', flows: 'Liquidations feed', book: 'Order book', watchlist: 'Watchlist',
   news: 'News', 'news:crypto': 'Crypto News', 'news:stocks': 'Stocks News',
   'news:macro': 'Macro News', 'news:world': 'World News',
 };
@@ -7226,7 +7247,7 @@ function openNewTabPage() {
          reload, not on the tile page that once led there. Back hands the tab back to the tiles
          in the saved state too. */
       if (name === 'Liq Map') t.view = 'liqmap';
-      else if (name === 'Flows' || name === 'Liquidations') t.view = 'flows';
+      else if (name === 'Flows' || name === 'Liquidations' || name === 'Liquidations feed') t.view = 'flows';
       /* A view tab that reopens on the chooser is a tab that lost the thing it was for, so the
          book remembers it is a book. The INSTRUMENT is already on the tab - the picker below
          writes it without clearing `fresh` - so a reload has everything it needs. */

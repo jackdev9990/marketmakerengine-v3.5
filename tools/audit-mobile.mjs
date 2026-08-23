@@ -100,7 +100,7 @@ function inspect(tapMin) {
       out.offscreen.push({ el: name(n), right: Math.round(r.right), over: Math.round(r.right - vw) });
     }
 
-    const press = n.matches('button, a[href], input, select, textarea, [role="button"], [role="switch"], [role="tab"], .ctl, .hub-tile, .nw-chip, .nw-pill, .tab');
+    const press = n.matches('button, a[href], input, select, textarea, [role="button"], [role="switch"], [role="tab"], .ctl, .msheet-row, .nw-chip, .nw-pill, .tab');
     if (press && !n.disabled) {
       const w = Math.round(r.width);
       const h = Math.round(r.height);
@@ -198,7 +198,7 @@ for (const phone of PHONES) {
     await hubOf(first.page).click({ timeout: 5000 }).catch(() => {});
     await first.shot('hub');
     const names = [];
-    for (const t of await first.page.locator('.hub-tile').all()) {
+    for (const t of await first.page.locator('.msheet-row').all()) {
       names.push(((await t.textContent()) || '').trim().split('\n')[0].slice(0, 18));
     }
     await first.ctx.close();
@@ -208,7 +208,7 @@ for (const phone of PHONES) {
       const s = await open();
       await hubOf(s.page).click({ timeout: 5000 }).catch(() => {});
       await s.page.waitForTimeout(400);
-      const tile = s.page.locator('.hub-tile').nth(i);
+      const tile = s.page.locator('.msheet-row').nth(i);
       if (!(await tile.count())) {
         console.log(`  ${label.padEnd(22)} TILE MISSING`);
         await s.ctx.close();
