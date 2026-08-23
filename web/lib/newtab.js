@@ -20,6 +20,7 @@ import { renderWatchlist, closeWatchlist } from './watchlist-view.js';
 import { renderNews, closeNews } from './news-view.js';
 import { renderTpoFlow, closeTpoFlow } from './tpoflow-view.js';
 import { lucide } from './icons.js';
+import { viewIcon } from './views.js';
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -133,10 +134,10 @@ function step1(handlers) {
   const groups = [
     ['Chart', [
       { label: 'Chart', icon: 'candles', live: true, go: () => step2(handlers) },
-      { label: 'TPO Flow', icon: 'tpoCol', live: true, go: () => stepTpoFlow(handlers) },
+      { label: 'TPO Flow', view: 'tpoflow', live: true, go: () => stepTpoFlow(handlers) },
     ]],
     ['Order flow', [
-      { label: 'Order book', icon: 'dom', live: true, go: () => stepBook(handlers) },
+      { label: 'Order book', view: 'book', live: true, go: () => stepBook(handlers) },
       /* THE LEVELS ON A CHART ARE AN INDICATOR, and they live in the Indicators menu with the
        * other thirty - "the liquidation heat map that is on top of the BTCUSD chart, that is
        * supposed to be an indicator in the indicator menu". A row here that quietly opened a
@@ -147,15 +148,22 @@ function step1(handlers) {
       /* ONE ROW, because there is one instrument. His HyperDiscipline page is what it opens on;
          the time-by-price field and the resting stops are tabs inside it rather than a second
          entry in this list that reads as a second product. */
-      { label: 'Liquidation map', icon: 'zap', live: true, go: () => stepLiqmap(handlers) },
-      { label: 'Liquidations feed', icon: 'zap', live: true, go: () => stepFlows(handlers) },
+      /* The GLYPHS come from views.js, which is the one table every door reads. Named here by
+         hand they had already drifted: the map and the feed both said `zap`, so two rows one
+         under the other in a nine-row menu opened different places behind the same picture,
+         while the table beside them said the map is `vwap`. That is the exact bug views.js was
+         written to stop, committed by a fourth door that quietly kept its own copy. */
+      { label: 'Liquidation map', view: 'liqmap', live: true, go: () => stepLiqmap(handlers) },
+      { label: 'Liquidations feed', view: 'flows', live: true, go: () => stepFlows(handlers) },
     ]],
     ['Watch', [
       /* First in this group because it is the one view here that needs nothing chosen: the wire is
          already running, and a cell given to it is useful the second it opens. */
-      { label: 'News', icon: 'newspaper', live: true, go: () => stepNews(handlers, '') },
-      { label: 'Watchlist', icon: 'star', live: true, go: () => stepWatchlist(handlers) },
-      { label: 'Wallet', icon: 'search', live: true, go: () => stepWallet(handlers, '') },
+      { label: 'News', view: 'news', live: true, go: () => stepNews(handlers, '') },
+      { label: 'Watchlist', view: 'watchlist', live: true, go: () => stepWatchlist(handlers) },
+      { label: 'Wallet', view: 'wallet', live: true, go: () => stepWallet(handlers, '') },
+      /* Not a view in the table's sense - it opens a directory of links rather than a tab the
+         hub and the phone's bar can also raise - so it names its own glyph. */
       { label: 'Web', icon: 'globe', live: true, go: () => stepWeb(handlers) },
     ]],
   ];
@@ -165,7 +173,7 @@ function step1(handlers) {
     for (const v of views) {
       const row = el('button', 'newtab-mrow' + (v.live ? '' : ' off'));
       row.type = 'button';
-      row.appendChild(lucide(v.icon, 16));
+      row.appendChild(lucide(v.icon || viewIcon(v.view), 16));
       row.appendChild(el('span', 'newtab-mlabel', v.label));
       if (!v.live) row.appendChild(el('span', 'newtab-mwhy', v.why));
       if (v.live) row.addEventListener('click', v.go);

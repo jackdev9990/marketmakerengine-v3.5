@@ -197,6 +197,9 @@ async function reach(page, fr, sel) {
 const browser = await chromium.launch({ executablePath: exe });
 let problems = 0;
 let thrown = 0;
+/* Surfaces that could not be opened at all. Counted rather than only printed, because the summary
+   line used to say "every view fits at every width" while seven of nine had never been looked at. */
+let skipped = 0;
 
 for (const width of WIDTHS) {
   let page = await (await browser.newContext({ viewport: { width, height: 860 } })).newPage();
@@ -251,15 +254,37 @@ for (const width of WIDTHS) {
   if (!views.length) console.log(`  --   ${width}px  new-tab menu offered nothing to audit`);
   else console.log(`       ${width}px  views: ${views.join(', ')}`);
 
-  for (const view of views) {
+  /* THE FRAME HANDLE GOES STALE, and that is why this used to audit two views and skip seven.
+   *
+   * Opening a view REPLACES the panel's document, so the Frame captured before the loop stops
+   * answering the moment the first view lands: every click after it timed out, each one printed
+   * as "could not open", and the run still finished with "every view fits at every width" - a
+   * pass claimed on a third of the checks. A gate that quietly stops looking is worse than one
+   * that fails, because it reads as coverage. Re-resolved per view, and the skips are counted. */
+  const panel = () => page.frames().find((f) => f.url().includes('chart.html')) || page.mainFrame();
+  for (const [i, view] of views.entries()) {
     try {
-      await fr.locator('.tab-add').first().click({ timeout: 6000 });
+      /* CLEAR THE STAGE FIRST. Some views ask for an instrument, so opening one leaves a picker
+         WINDOW up and the new-tab page parked on its second step - and the next iteration then
+         looked for a menu row on a page that was showing a symbol list. That is why this stopped
+         after the second view at 900 and 460 while reporting a clean run: the loop was clicking
+         into a dialog nobody had closed. */
+      await panel().evaluate(() => {
+        for (const w of document.querySelectorAll('.win')) w.querySelector('.win-close')?.click();
+      }).catch(() => {});
+      await page.waitForTimeout(250);
+      await panel().locator('.tab-add').first().click({ timeout: 6000 });
       await page.waitForTimeout(900);
-      const entry = fr.locator(VIEW_ROW).filter({ hasText: view }).first();
-      await entry.click({ timeout: 6000 });
+      /* BY POSITION, because that is how the list was read. A hasText filter looked more robust
+         and was less: the menu also renders a tile for some entries, `.first()` then picked
+         whichever of the two the DOM happened to put first, and from the third view onward every
+         click landed on something that was not there. The names came out of this same list in
+         this same order, so the index is the one address that cannot disagree with them. */
+      await panel().locator(VIEW_ROW).nth(i).click({ timeout: 6000 });
       await page.waitForTimeout(6500);
-      report(view, await fr.evaluate(AUDIT));
+      report(view, await panel().evaluate(AUDIT));
     } catch (e) {
+      skipped++;
       console.log(`  --   ${width}px  ${view}: could not open (${e.message.slice(0, 40)})`);
     }
   }
@@ -326,6 +351,9 @@ for (const width of WIDTHS) {
 }
 
 await browser.close();
-console.log(problems ? `\n${problems} layout problem(s)` : '\nevery view fits at every width');
+if (skipped) console.log(`\n${skipped} surface(s) could not be opened - NOT audited, so nothing here is a claim about them`);
+console.log(problems ? `\n${problems} layout problem(s)`
+  : skipped ? `\nno layout problem in what was reached; ${skipped} surface(s) unreached`
+    : '\nevery view fits at every width');
 console.log(thrown ? `${thrown} thrown error(s) - a screenshot would have shown none of them` : 'no page errors thrown');
-process.exitCode = (problems || thrown) ? 1 : 0;
+process.exitCode = (problems || thrown || skipped) ? 1 : 0;

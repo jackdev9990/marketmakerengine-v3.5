@@ -423,7 +423,17 @@ body.panel .statusbar { display: none; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.wl-names i { font: var(--t-xs) var(--ui); font-style: normal; color: var(--ink-faint); }
+/* The venue truncates the same way the instrument above it does. It did not, so on a phone the
+   longest venue name - hyperliquid - pushed the whole symbol cell two pixels past the row, which
+   is exactly wide enough to read as a smudge and never wide enough to look like a bug. */
+.wl-names i {
+  font: var(--t-xs) var(--ui);
+  font-style: normal;
+  color: var(--ink-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 /* The remove cross behaves like the tab strip's: invisible until the row is under the pointer,
    because a column of crosses is a column of invitations to delete something. */

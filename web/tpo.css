@@ -288,7 +288,11 @@
 /* The one value on the card that is a claim about the future rather than a record of the past. */
 .tpf-naked .tpf-dvalue { color: #d9a441; }
 
-.tpf-tablewrap { min-width: 0; }
+/* The session table has seven numeric columns and a phone is 460px wide, so on a phone it ran
+   seventy pixels past the panel that holds it - off the right edge of the screen, with the last
+   two columns unreachable and nothing saying they were there. A table that does not fit scrolls
+   INSIDE its own box; it does not push the page sideways. */
+.tpf-tablewrap { min-width: 0; overflow-x: auto; }
 
 /* A row that has been folded into a composite. Dimmed rather than hidden: its numbers are still
    the day's own and still worth reading, but the profile on the board is no longer its own. */
