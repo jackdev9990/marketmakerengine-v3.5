@@ -14,6 +14,7 @@
  */
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { recorderLockStatus } from './recorderLock.js';
 import { dirname } from 'node:path';
 
 const WS_URL = 'wss://stream.bybit.com/v5/public/inverse';
@@ -63,6 +64,15 @@ function sideOf(S: string): 'long' | 'short' {
 let logged = 0;
 
 function record(symbol: string, liq: Liquidation): void {
+  /* ONLY THE PROCESS THAT HOLDS THE RECORDER LOCK WRITES, for the reason the lock exists: every
+     process that boots this server opens its own Bybit socket, so a second instance on another
+     port appends every liquidation a second time, in the same millisecond, at the same price and
+     size. That is indistinguishable from a real one on the way back in, and it doubles both the
+     marks on the chart and the totals in the fixed-range profile's label. The trade journal was
+     put behind this lock on 2026-08-23; the liquidation file was left out of that fix and today's
+     BTCUSD file has three prints written twice to prove it. Not holding the lock still serves the
+     live stream normally - it just does not add to the record. */
+  if (!recorderLockStatus().held) return;
   const date = new Date(liq.ts).toISOString().slice(0, 10);
   const path = filePath(symbol, date);
   try {

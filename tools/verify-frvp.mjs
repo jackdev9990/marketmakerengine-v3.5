@@ -309,6 +309,19 @@ if (!unread) ok('the painter consults every setting it declares');
   /* Long liquidations are forced sells, so their total prints negative. */
   if (lr.startsWith('-')) ok('long liquidations print as the sell pressure they are');
   else bad('long liquidations print as the sell pressure they are', lr);
+
+  /* ...AND SOMETHING HAS TO OPEN THE FEED.
+   *
+   * The two rekt rows printed a dash on every chart for a different reason than "no data": the
+   * liquidation stream only opened when the REKT indicator was switched on, so a label asking
+   * for the totals got the honest dash for numbers already sitting in the recorder's files. The
+   * dash was right and the feed was wrong. app.js must therefore let a labelled profile be a
+   * reason to open it, which is a source-level fact this gate can hold. */
+  const appSrc = readFileSync(join(here, '..', 'web', 'app.js'), 'utf8');
+  const wants = appSrc.includes('const rektWanted =') && appSrc.includes('frvpLabelOn');
+  const gates = [...appSrc.matchAll(/if \(!rektWanted\(\)/g)].length;
+  if (wants && gates >= 2) ok('a profile that shows the label opens the liquidation feed');
+  else bad('a profile that shows the label opens the liquidation feed', `rektWanted: ${wants}, gates: ${gates}`);
 }
 
 /* ------------------------------------------------- 3. every mode draws */

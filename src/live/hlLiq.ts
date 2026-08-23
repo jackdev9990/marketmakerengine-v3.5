@@ -26,6 +26,7 @@
  * which is the part that makes a row worth clicking.
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
+import { recorderLockStatus } from './recorderLock.js';
 import { dirname } from 'node:path';
 /* WHO THE MAP SAYS IS ABOUT TO BE LIQUIDATED. The sweep next door already reads three thousand
    accounts' positions and every one carries the price the venue will close it at, so this costs
@@ -279,6 +280,10 @@ const status = {
 const filePath = (coin: string, date: string) => `data/rekt/hyperliquid/${coin}/${date}.ndjson`;
 
 function record(liq: HlLiquidation): void {
+  /* Same lock as the trade journal and the Bybit liquidation file: one process per machine may
+     write the record, or a second server on another port appends every print twice and the copy
+     is indistinguishable from a real one. */
+  if (!recorderLockStatus().held) return;
   const date = new Date(liq.ts).toISOString().slice(0, 10);
   const path = filePath(liq.coin, date);
   try {

@@ -5374,8 +5374,17 @@ async function loadRektHistory() {
   /* Merge rather than replace: the live stream may already have delivered prints the recorder
    * also wrote, and the seed it sends on connect overlaps the tail of the file. Keyed on time,
    * price and side, since a liquidation has no id of its own. */
+  /* The key goes back into the set as each row is taken, so a file that already carries a print
+     twice - which is what an unlocked second recorder writes - contributes it once. Without that
+     the duplicate passed the check against S.rekt, drew a second mark on the same pixel and
+     doubled both totals in the fixed-range profile's label. */
   const seen = new Set(S.rekt.map(rektKeyOf));
-  for (const x of r.rekt) if (!seen.has(rektKeyOf(x))) S.rekt.push(x);
+  for (const x of r.rekt) {
+    const k = rektKeyOf(x);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    S.rekt.push(x);
+  }
   S.rekt.sort((a, b) => a.ts - b.ts);
   if (S.rekt.length > 5000) S.rekt.splice(0, S.rekt.length - 5000);
   schedule();
