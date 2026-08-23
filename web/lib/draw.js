@@ -346,6 +346,25 @@ export const deviceRatio = (geom) => {
 /** Round to the nearest whole DEVICE pixel, expressed back in CSS units. */
 export const snapTo = (v, dpr) => Math.round(v * dpr) / dpr;
 
+/**
+ * A stroke whose BOTH EDGES land on device-pixel boundaries.
+ *
+ * The half-pixel trick - round the coordinate, add 0.5 - is only correct at a device ratio of one
+ * or two. At 1.5 a one-CSS-pixel line is one and a half device pixels wide, and no placement can
+ * make that crisp: half a pixel of it always spills into the neighbour and the renderer softens
+ * the whole line to pay for it. The width has to be quantised as well as the position, which is
+ * why this returns both.
+ *
+ * Widths come back in CSS units because that is what lineWidth takes, and a line asked to be one
+ * pixel gets one DEVICE pixel - the finest thing the screen can actually draw, and the difference
+ * between a rule and a smudge.
+ */
+export function crispStroke(v, dpr, wCss = 1) {
+  const wDev = Math.max(1, Math.round(wCss * dpr));
+  const edge = Math.round(v * dpr - wDev / 2);
+  return { pos: (edge + wDev / 2) / dpr, width: wDev / dpr };
+}
+
 const rampCache = new Map();
 
 /* ------------------------------------------------------------------ OKLab
@@ -1127,10 +1146,11 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
            "276 |28k", and Sierra's Numbers Bars offer the same 'x' / '|' separators - the tick
            at the split is what makes two columns read as one row of the same table. */
         if (cfg.noCenterGutter && (bidTxt || askTxt)) {
-          const sx = Math.round(x + w / 2) + 0.5;
+          const sp = crispStroke(x + w / 2, dpr, 1);
+          const sx = sp.pos;
           ctx.strokeStyle = PALETTE.inkFaint;
           ctx.globalAlpha = 0.55;
-          ctx.lineWidth = 1;
+          ctx.lineWidth = sp.width;
           ctx.beginPath();
           ctx.moveTo(sx, ry + 2);
           ctx.lineTo(sx, ry + rh - 2);
@@ -1399,12 +1419,17 @@ export function drawPoc(ctx, bar, geom, cfg) {
     /* On the pixel grid, exactly. A stroke at fractional coordinates antialiases into a soft
        two-pixel smear, and the reference's POC box is the crispest single line on its pane -
        thin and clean is the entire mark. */
+    const dpr = deviceRatio(geom);
     const lw = cfg.pocBorderWidth || 1;
     const ww = cfg.pocBorderFullSpan ? w : w * 0.6;
-    const bx = Math.round(x) + 0.5;
-    const by = Math.round(yTop) + 0.5;
-    const bw = Math.max(1, Math.round(ww) - 1);
-    const bh = Math.max(1, Math.round(h) - 1);
+    /* Both edges of the box on the device grid, and the width quantised to whole device pixels -
+       the mark on this pane that has to be the crispest line on it. */
+    const l = crispStroke(x, dpr, lw);
+    const t = crispStroke(yTop, dpr, lw);
+    const bx = l.pos;
+    const by = t.pos;
+    const bw = Math.max(l.width, snapTo(x + ww, dpr) - bx - l.width);
+    const bh = Math.max(t.width, snapTo(yTop + h, dpr) - by - t.width);
 
     /* A SEPARATOR RING, one pixel outside the mark.
      *
@@ -1416,14 +1441,15 @@ export function drawPoc(ctx, bar, geom, cfg) {
      * does the job, and on the dark cells it disappears into them.
      *
      * Drawn OUTSIDE, so the cell keeps its full height and the gold keeps its own pixel. */
+    const ring = 1 / dpr;
     ctx.strokeStyle = DARK_INK;
     ctx.globalAlpha = 0.55;
-    ctx.lineWidth = 1;
-    ctx.strokeRect(bx - 1, by - 1, bw + 2, bh + 2);
+    ctx.lineWidth = ring;
+    ctx.strokeRect(bx - l.width, by - t.width, bw + 2 * l.width, bh + 2 * t.width);
     ctx.globalAlpha = 1;
 
     ctx.strokeStyle = PALETTE.poc;
-    ctx.lineWidth = lw;
+    ctx.lineWidth = l.width;
     ctx.strokeRect(bx, by, bw, bh);
   }
 }
@@ -1465,9 +1491,11 @@ export function drawSideProfile(ctx, profile, geom, cfg) {
   ctx.fillRect(x0, geom.clipTop, width, geom.clipBottom - geom.clipTop);
   ctx.strokeStyle = PALETTE.line;
   ctx.lineWidth = 1;
+  const edge = crispStroke(x0, deviceRatio(geom), 1);
+  ctx.lineWidth = edge.width;
   ctx.beginPath();
-  ctx.moveTo(Math.round(x0) + 0.5, geom.clipTop);
-  ctx.lineTo(Math.round(x0) + 0.5, geom.clipBottom);
+  ctx.moveTo(edge.pos, geom.clipTop);
+  ctx.lineTo(edge.pos, geom.clipBottom);
   ctx.stroke();
 
   /* The SAME lattice the cluster grid uses. This gutter sits directly beside it and it had the
