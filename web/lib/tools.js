@@ -1909,8 +1909,13 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
         const cw = ctx.measureText(cap).width + 12;
         // held inside the plot: an anchor near either edge would otherwise have half a caption
         const cx = Math.max(cw / 2 + 2, Math.min(xs[0], W - cw / 2 - 2));
+        /* Under the anchor once the drawing is SELECTED. The floating toolbar parks itself above
+           a selected drawing, and a drawing with one anchor has no height for it to clear - so
+           above the anchor is precisely where the toolbar already is, and the caption was
+           printing behind it. */
+        const cy = selected ? Math.min(H - 11, ys[0] + 18) : Math.max(11, ys[0] - 17);
         ctx.globalAlpha = dim;
-        pill(ctx, cx, Math.max(11, ys[0] - 17), cap, PALETTE.panel2, PALETTE.ink, 'c');
+        pill(ctx, cx, cy, cap, PALETTE.panel2, PALETTE.ink, 'c');
       }
       ctx.globalAlpha = dim;
       break;
