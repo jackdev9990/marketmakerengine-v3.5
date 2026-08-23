@@ -86,17 +86,20 @@ export const heatOf = (usd) => {
  * The two DISCRETE steps, for the things a continuous ramp cannot carry.
  *
  * Type weight and ink colour cannot be interpolated - a font is 600 or it is 700, and text either
- * has enough contrast against its ground or it does not. So there are exactly two switches, and
- * they are placed where the ramp has already made the ground dark enough to need them:
+ * has enough contrast against its ground or it does not - so there are exactly two switches:
  *
  *   1  HOT    the tint is strong enough that dimmed ink stops being readable on it
  *   2  WHALE  full saturation, and the row earns the backdrop
  *
- * 0.55 of the ramp is $135K. Below that the row is a tint on the page's own ground and the feed's
- * normal ink is correct on it.
+ * THE BREAKS ARE THE REFERENCE CHANNEL'S OWN. It marks a liquidation with one, two or three
+ * explosions, and over 3,066 of them in twenty days those bands are exactly $100K, $150K and
+ * $250K - no print under $100K carried one and none over $250K carried fewer than three. Two
+ * switches rather than three because three near-identical row treatments is noise, so this takes
+ * their outer pair. Measured by tools/hyperdash-flows-thresholds.mjs.
  */
-export const HOT_AT = 0.55;
-export const weightOf = (usd) => (heatOf(usd) >= 1 ? 2 : heatOf(usd) >= HOT_AT ? 1 : 0);
+export const HOT_USD = 100_000;
+export const WHALE_USD = 250_000;
+export const weightOf = (usd) => (usd >= WHALE_USD ? 2 : usd >= HOT_USD ? 1 : 0);
 
 /** What the row's tooltip says about its size, in words. */
 export const sizeWord = (usd) => ['ordinary', 'large', 'whale'][weightOf(usd)];

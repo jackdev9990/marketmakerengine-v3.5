@@ -73,13 +73,18 @@ const MIN_STEPS = [0, 10_000, 25_000, 50_000, 100_000, 250_000, 1_000_000];
  * to $250K and the cascade line re-adds itself from the rows that survive, rather than quoting a
  * total that includes prints the filter has hidden.
  *
- * A run is liquidations closer together than the gap, and it has to clear BOTH a count and a
- * total, because either alone names something that is not a cascade: three $60K prints a minute
- * apart is a slow market, and one $2M print is already the loudest row in the feed on its own.
- */
+ * A run is liquidations closer together than the gap, and it has to clear both a count and a
+ * total - one $2M print is already the loudest row in the feed on its own, and calling it a
+ * cascade would be calling one thing two things.
+ *
+ * TWO AND $100K, MEASURED OFF THE REFERENCE RATHER THAN CHOSEN. Across 183 of their cascades in
+ * twenty days the smallest carried TWO liquidations and totalled $129.37K, and several were one
+ * print on each of two coins - so their rule is a pair of qualifying prints, not three, and their
+ * floor is the $50K single-print threshold twice over rather than a separate number. At three and
+ * $250K this line stayed silent through most of what they called a cascade. */
 const CASCADE_GAP_MS = 60_000;
-const CASCADE_MIN = 3;
-const CASCADE_USD = 250_000;
+const CASCADE_MIN = 2;
+const CASCADE_USD = 100_000;
 /* As many legs as the reference prints, biggest first. A cascade that touched nine coins is still
    a cascade about the two that mattered. */
 const CASCADE_LEGS = 4;

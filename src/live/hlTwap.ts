@@ -46,11 +46,16 @@ export interface TwapStart {
   kind: 'twap';
 }
 
-/* A TWAP has to be BIG to be news. Anyone can leave a thousand-dollar order working; the reason
-   this is published at all is that somebody has announced an intention large enough to move the
-   thing they are buying. Their own sample sits in the millions, and the feed's minimum filter
-   applies on top of this, so the floor here only has to keep the noise out of the recording. */
-const TWAP_USD = Number(process.env.HL_TWAP_USD ?? 250_000);
+/* TEN MILLION, MEASURED OFF THE REFERENCE CHANNEL RATHER THAN GUESSED.
+
+   This was 250_000, which is the reason the feed filled up with orders nobody would call news:
+   Hyperliquid prints roughly twenty-four TWAPs an hour over that floor. Hyperdash's Flows channel
+   published SEVENTY-NINE in twenty days - one every six hours - and the smallest three were
+   $10.00M to the cent. That is a threshold, not a coincidence.
+
+   Re-measure with tools/hyperdash-flows-scrape.mjs + tools/hyperdash-flows-thresholds.mjs; the
+   twenty-day sample it reads is in tools/fixtures/hyperdash-flows-history.txt. */
+const TWAP_USD = Number(process.env.HL_TWAP_USD ?? 10_000_000);
 
 /* One wallet, one coin, one question per half hour. A TWAP prints a slice every thirty seconds for
    hours, so without this the same order would raise a lookup two hundred times. */

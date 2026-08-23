@@ -20,3 +20,6 @@ _soak/
 
 # An X session or a mail key held in the environment. Never in the history.
 .env
+
+# The backfill's resume point: a run cursor, not a fixture.
+tools/fixtures/.hyperdash-backfill-cursor
