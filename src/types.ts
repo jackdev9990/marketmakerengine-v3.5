@@ -55,6 +55,17 @@ export interface FootprintBar {
    *  the volume sat. Marked so the numbers it cannot support are never asked of it - see
    *  live/gapFill.ts and tools/verify-data.mjs. */
   src?: 'candle';
+  /** How much of this bar's own span had REAL TRADES behind it, in milliseconds.
+   *
+   * A rolled-up bar is one object built from many, and some of those may be candle fills - so a
+   * day bar can span a whole day, carry a correct high and low, and still have a profile built
+   * from half the session. Nothing downstream could see that: the bar covered its period, so
+   * every coverage check it was put through said "whole", and a point of control measured on the
+   * surviving half was reported with the same confidence as one measured on all of it.
+   *
+   * Absent means the series predates this field, which is read as "no reason to doubt it" rather
+   * than as zero - an unknown must not raise an alarm it has no evidence for. */
+  tapeMs?: number;
 }
 
 /** App configuration. Footprint params are PLACEHOLDERS until read 1:1 from Exocharts. */

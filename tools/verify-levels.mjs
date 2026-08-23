@@ -19,7 +19,8 @@
  */
 
 import { periodLevels, markerWindow, mergeMarkerSeries } from '../web/lib/levels.js';
-import { buildMarkerConfig, roundTo, partialPeriods, labelBox, resolvePos } from '../web/lib/markers.js';
+import { buildMarkerConfig, roundTo, partialPeriods, labelBox, resolvePos, isUnsupported, withheldPeriods }
+  from '../web/lib/markers.js';
 import { markerPresetValues, MARKER_PRESETS, MARKER_PERIODS } from '../web/lib/settings-exo.js';
 import { defaults } from '../web/lib/settings.js';
 import { POS_VALUES, readPos, posLabel } from '../web/lib/pos-field.js';
@@ -375,6 +376,54 @@ check('while the periods that are whole are not flagged',
     .flatMap((k) => periodLevels(bars, { valueAreaPct: 0.68, tickSize: 10, now: NOW, kinds: [k] }));
   check('three single-family calls cover exactly what one call does', split.length === levels.length,
     `${split.length} against ${levels.length}`);
+}
+
+/* ------------------------------------------- a hole in the TAPE, which is a different hole
+
+ * A period can be covered in time and still have a profile built from a fraction of itself: the
+ * minutes the recorder missed come back as candle fills, which carry an exact open, high, low and
+ * close and no cells at all. Measured on 2026-08-23, a day missing nine and a half hours put every
+ * extreme within a cent of the reference terminal and its point of control a thousand dollars
+ * away. */
+{
+  /* Yesterday, with its first eight hours filled from candles rather than heard from the tape.
+     tapeMs is what the server publishes per bar; the fixture states it the same way. */
+  const filled = bars.map((b) => {
+    const d = new Date(b.timeStart);
+    const candle = d.getUTCDate() === 18 && d.getUTCHours() < 8;
+    return candle ? { ...b, cells: [], tapeMs: 0 } : { ...b, tapeMs: b.timeEnd - b.timeStart };
+  });
+  const lv = periodLevels(filled, { valueAreaPct: 0.68, tickSize: 10, now: NOW });
+  const at = (prefix, level) => lv.find((l) => l.prefix === prefix && l.level === level);
+  const EXTREMES = ['open', 'high', 'low', 'close', 'eq'];
+  const SHAPE = ['poc', 'vah', 'val', 'vwap'];
+
+  check('a period whose hours were filled from candles still reports whole TIME coverage',
+    at('pd', 'high').coverage === 1, `coverage ${at('pd', 'high').coverage}`);
+  check('and reports two thirds TAPE coverage, which is the number that matters',
+    near(at('pd', 'high').profileCoverage, 2 / 3, 1e-9),
+    `profileCoverage ${at('pd', 'high').profileCoverage}`);
+
+  check('an extreme stands on a candle, so it is still drawn',
+    EXTREMES.every((k) => !isUnsupported(at('pd', k))),
+    EXTREMES.map((k) => `${k}=${isUnsupported(at('pd', k))}`).join(' '));
+  check('a distribution does not, so it is withheld',
+    SHAPE.every((k) => isUnsupported(at('pd', k))),
+    SHAPE.map((k) => `${k}=${isUnsupported(at('pd', k))}`).join(' '));
+
+  const held = withheldPeriods(lv);
+  check('the period is named, so the legend can say which one', held.has('pd'),
+    [...held.keys()].join(', '));
+  check('and the periods that are whole are left alone', !held.has('pw') && !held.has('d'),
+    [...held.keys()].join(', '));
+
+  /* A series that says nothing about its tape must not raise an alarm it has no evidence for:
+     every install running against a server older than this field would otherwise lose its value
+     areas overnight. */
+  const silent = periodLevels(bars, { valueAreaPct: 0.68, tickSize: 10, now: NOW });
+  check('a series that cannot say is believed rather than doubted',
+    silent.every((l) => l.profileCoverage === null) && withheldPeriods(silent).size === 0,
+    `${withheldPeriods(silent).size} periods withheld from a series with no tape figure`);
 }
 
 console.log(failed ? `\n${failed} check(s) failed` : '\nlevels are the period’s, and say when they are not');

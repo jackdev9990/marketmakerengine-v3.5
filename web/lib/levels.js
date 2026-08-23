@@ -62,6 +62,11 @@ const LABEL = {
    rounded for display - see markers.js, which reads this flag rather than rounding everything. */
 const EXACT = { open: true, high: true, low: true, close: true, vwap: true, eq: true };
 
+/* The levels that are a DISTRIBUTION rather than an extreme or an endpoint: they are measured
+ * across the period's cells, so they are only as true as the tape behind them. See
+ * tapeCoverageOf. EQ is the midpoint of the high and the low, so it stands with the extremes. */
+const PROFILE = { poc: true, vah: true, val: true, vwap: true };
+
 const PERIODS = [
   { kind: 'day', keyOf: dayKey, endOf: dayEnd, prefix: 'd', prevPrefix: 'pd' },
   { kind: 'week', keyOf: weekKey, endOf: weekEnd, prefix: 'w', prevPrefix: 'pw' },
@@ -92,6 +97,47 @@ function vwapOf(bars, tick) {
  * A developing period is measured against the clock, not against its full length - the day is not
  * missing the hours that have not happened yet.
  */
+/**
+ * HOW MUCH OF THE PERIOD HAD REAL TRADES BEHIND IT, which is a different question.
+ *
+ * A period can be fully covered in TIME and still have a profile built from half of itself.
+ * When the recorder is not listening, the venue's own candles fill those minutes - the open,
+ * high, low and close become exact again - but a candle says a minute traded between two prices
+ * and not where within that range the volume sat, so it carries no cells. Roll a day up from
+ * those and you get a bar that spans the whole day, reports the right high and low, and holds a
+ * point of control measured on whatever hours were recorded.
+ *
+ * On 2026-08-23 that was nine and a half hours of a day that had already fallen two thousand
+ * dollars and come back: the day POC read a thousand dollars away from the reference terminal's,
+ * every extreme agreed to the cent, and nothing anywhere could tell the difference.
+ *
+ * @returns {number|null} null when the series cannot say - which is read as no reason to doubt
+ *   it, never as zero: an unknown must not raise an alarm it has no evidence for.
+ */
+function tapeCoverageOf(bars, start, end, now) {
+  const due = Math.max(0, Math.min(end, now) - start);
+  if (due <= 0) return 1;
+  let held = 0;
+  let known = false;
+  for (const b of bars) {
+    const from = Math.max(start, b.timeStart);
+    const to = Math.min(end, b.timeEnd || b.timeStart);
+    if (to <= from) continue;
+    const span = (b.timeEnd || b.timeStart) - b.timeStart;
+    if (Number.isFinite(b.tapeMs)) {
+      known = true;
+      /* Clipped the same way the span is, so a bar straddling the period edge contributes the
+         share of its tape that falls inside. */
+      held += span > 0 ? b.tapeMs * ((to - from) / span) : b.tapeMs;
+    } else if (b.src === 'candle' || (b.cells && b.cells.length === 0)) {
+      known = true;
+    } else {
+      held += to - from;
+    }
+  }
+  return known ? Math.min(1, held / due) : null;
+}
+
 function coverageOf(bars, start, end, now) {
   const due = Math.max(0, Math.min(end, now) - start);
   if (due <= 0) return 1;
@@ -170,6 +216,7 @@ export function periodLevels(bars, opts = {}) {
          moved by as missing. */
       const shift = offsetH * 3_600_000;
       const coverage = coverageOf(g, key + shift, P.endOf(key) + shift, now);
+      const profileCoverage = tapeCoverageOf(g, key + shift, P.endOf(key) + shift, now);
       for (const [level, price] of Object.entries(levels)) {
         if (!Number.isFinite(price)) continue;
         out.push({
@@ -182,7 +229,11 @@ export function periodLevels(bars, opts = {}) {
           period: key,
           developing,
           exact: !!EXACT[level],
+          /* Which of the two coverages this level actually stands on. A high is an extreme and a
+             candle knows it; a point of control is a distribution and only the tape knows that. */
+          fromProfile: !!PROFILE[level],
           coverage,
+          profileCoverage,
         });
       }
     };

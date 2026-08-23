@@ -86,8 +86,21 @@ export function rollup(bars: readonly FootprintBar[], spec: RollupSpec): Footpri
     let pathMax = 0;
     let pathMin = 0;
     let pathOk = true;
+    /* See FootprintBar.tapeMs. A candle fill contributes none of its span; a bar that already
+       carries a figure - this is the second rollup of the same series, days into weeks - is
+       believed over its own length. */
+    let tapeMs = 0;
+    let tapeKnown = false;
 
     for (const b of group) {
+      if (b.tapeMs !== undefined) {
+        tapeMs += b.tapeMs;
+        tapeKnown = true;
+      } else if (b.src === 'candle') {
+        tapeKnown = true;
+      } else {
+        tapeMs += Math.max(0, (b.timeEnd || b.timeStart + spec.baseTfMs) - b.timeStart);
+      }
       totalBid += b.totalBid;
       totalAsk += b.totalAsk;
       trades += b.trades;
@@ -127,6 +140,7 @@ export function rollup(bars: readonly FootprintBar[], spec: RollupSpec): Footpri
     }
 
     out.push({
+      ...(tapeKnown ? { tapeMs } : {}),
       ...(pathOk ? { deltaMax: pathMax, deltaMin: pathMin } : {}),
       timeStart,
       // a calendar bucket ends where its last sub-bar ended; a fixed one ends by arithmetic

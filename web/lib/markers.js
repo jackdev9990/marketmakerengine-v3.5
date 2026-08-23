@@ -54,6 +54,50 @@ export function partialPeriods(levels) {
   return out;
 }
 
+/* WHAT A HOLE IN THE TAPE ACTUALLY BREAKS.
+ *
+ * Not the extremes. When the recorder misses an hour the venue's own candles fill it, and an
+ * open, a high, a low and a close are exactly what a candle knows - measured against the
+ * reference terminal on a day missing nine and a half hours, all four still agreed to the cent.
+ *
+ * The profile is another matter. A candle does not say where inside its range the volume sat, so
+ * a point of control and a value area built over a day like that are built over the hours that
+ * happened to be recorded. On that same day ours read a thousand dollars away from the reference
+ * terminal's, with nothing on the chart to suggest it was anything but a level.
+ *
+ * So a profile level standing on less than this much recorded tape is NOT DRAWN, and the legend
+ * says which period is short and by how much. The floor is high because the failure is quiet: a
+ * POC does not degrade gracefully as data goes missing, it simply moves to the busiest row of
+ * whatever is left. The alternative is the thing this whole tool exists not to be - a number
+ * that looks like every other number and happens to be wrong.
+ *
+ * This is the same doctrine live/gapFill.ts states on the other side of the wire: a number this
+ * tool cannot know is a number it does not print. */
+const PROFILE_FLOOR = 0.9;
+
+/** A level the tape cannot support: a distribution measured over a period with holes in it. */
+export function isUnsupported(l) {
+  return !!l.fromProfile && Number.isFinite(l.profileCoverage) && l.profileCoverage < PROFILE_FLOOR;
+}
+
+/**
+ * The periods holding back a level, and how much of each was actually recorded, so the legend
+ * and the menu can say it in words rather than leaving a gap where a line should be.
+ *
+ * @returns {Map<string, {coverage: number, levels: string[]}>} keyed by period prefix
+ */
+export function withheldPeriods(levels) {
+  const out = new Map();
+  for (const l of levels || []) {
+    if (!isUnsupported(l)) continue;
+    const at = out.get(l.prefix) || { coverage: l.profileCoverage, levels: [] };
+    at.coverage = Math.min(at.coverage, l.profileCoverage);
+    at.levels.push(l.label);
+    out.set(l.prefix, at);
+  }
+  return out;
+}
+
 /**
  * Round a price to a tick multiple, which is how a POC becomes a level rather than a number.
  *
@@ -203,6 +247,10 @@ export function drawMarkers(ctx, levels, geom, cfg) {
   for (const l of levels) {
     const P = cfg.periods[l.prefix];
     if (!P || !P.enable || !P.levels[l.level]) continue;
+    /* A distribution measured over a period with holes in it - see PROFILE_FLOOR. The legend
+       says which period and how much of it was recorded; the chart draws no line, because a
+       line here is a claim about where volume sat during hours nobody recorded. */
+    if (isUnsupported(l)) continue;
     /* Exact prices stay exact. See roundTo: only the row-grid levels may be quantised, and a
        level from before this flag existed is treated as grid-derived, which is what it was. */
     const price = l.exact ? l.price : roundTo(l.price, P.tickStep);
