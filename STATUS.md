@@ -1,4 +1,4 @@
-# Where this is, 2026-08-19
+# Where this is, 2026-08-24
 
 ## Run it
 
@@ -56,6 +56,34 @@ streams a 30-day 1-minute backfill straight from the venue archive, then opens i
 
 **Works on a phone.** Pinch to zoom, the price axis narrows below 520px, and indicator panes scale
 down so the price pane always keeps at least half the height.
+
+## The grid
+
+**Any arrangement, by dragging.** The layout is a TREE of splits - a node is a pane or a split with
+an axis and its kids - so splitting a cell divides THAT cell. It used to be rows of columns, two
+levels deep, which could not say the shape people actually build: a small feed top left, the wire
+under it, and the chart tall down the whole right side. A top or bottom split there had to become a
+full-width row, so whatever sat on top ran the whole width and the chart could never be the tall
+one.
+
+Four gestures, all of them measured by `npm run verify:grid`:
+
+- **Drag a tab** onto any edge of a panel to open it there.
+- **Drag the tab strip's empty ground** to move the whole panel, tabs and all.
+- **Drag a view by its own header** - a feed, the wire, the book, a wallet - which is what a bare
+  cell has instead of a tab strip.
+- **Drop at the window's edge** to take that whole side, full height, whatever is already open.
+
+**Rearranging costs nothing.** Every cell is placed absolutely in one host, so no pane element is
+ever re-parented - and re-parenting an iframe reloads the document inside it, taking that panel's
+bars, its live tape, its scroll and its zoom with it. A move loads no documents at all; a split
+loads exactly the one pane it creates; the four-up preset, which used to reload every pane that
+changed row, now costs only the seats it has to fill. The gate asserts those numbers rather than
+the picture, because a reloaded panel looks exactly like a panel.
+
+The arithmetic lives in `web/lib/split-tree.js` with no DOM in it, so `npm run verify:shell`
+exercises the real functions rather than a copy, and a workspace captures the grid along with the
+tabs, so a saved desk comes back in the arrangement it was saved in.
 
 ## The data
 
