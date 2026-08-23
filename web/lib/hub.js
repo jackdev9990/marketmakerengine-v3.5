@@ -36,21 +36,39 @@ const SECTIONS = [
       { id: 'settings', icon: 'settings', label: 'Settings', hint: 'Everything, searchable' },
     ],
   },
+  /* THE VIEWS, which a phone could not reach at all.
+   *
+   * On a desktop these live behind the tab strip's "+", where a new tab offers a menu of them. A
+   * phone has one tab and no room for a strip, so the news feed, the liquidation feed, the book
+   * and the watchlist were built, shipped, and unreachable from a phone - which is most of what
+   * "I can't navigate" meant. Each tile opens a fresh tab already standing on its view, exactly
+   * as the desktop's own door does. */
+  {
+    head: 'Views',
+    tiles: [
+      { id: 'newsView', icon: 'newspaper', label: 'News', hint: 'Wires and the markets they move' },
+      { id: 'flowsView', icon: 'zap', label: 'Liquidations', hint: 'Forced exits, live' },
+      { id: 'liqmapView', icon: 'vwap', label: 'Liq Map', hint: 'Hyperliquid liquidation heatmap' },
+      { id: 'bookView', icon: 'dom', label: 'Order book', hint: 'The resting ladder and the tape' },
+      { id: 'watchlistView', icon: 'star', label: 'Watchlist', hint: 'Prices for what you follow' },
+      { id: 'trackedWallets', icon: 'search', label: 'Wallets', hint: 'Accounts you follow' },
+    ],
+  },
   {
     head: 'Tools',
     tiles: [
-      { id: 'indicators', icon: 'trend', label: 'Indicators', hint: 'Search and toggle' },
+      { id: 'indicators', icon: 'studies', label: 'Indicators', hint: 'Search and toggle' },
       { id: 'objects', icon: 'layers', label: 'Object tree', hint: 'Everything you have drawn' },
       { id: 'alerts', icon: 'bell', label: 'Alerts', hint: 'Price levels that tell you' },
       { id: 'replay', icon: 'rewind', label: 'Bar replay', hint: 'Watch it happen again' },
       { id: 'templates', icon: 'grid', label: 'Templates', hint: 'Saved setups' },
       { id: 'frvp', icon: 'frvp', label: 'Fixed range', hint: 'Profile over a range you pick' },
-      /* Routes through the panel's own action - the map opens as a full tab, same as desktop. */
-      { id: 'liqmapView', icon: 'vwap', label: 'Liq Map', hint: 'Hyperliquid liquidation heatmap' },
     ],
   },
   {
-    head: 'View',
+    /* "Display" rather than "View": the section above is now the VIEWS, and two headings a
+       thumb-width apart meaning different things is how a menu stops being learnable. */
+    head: 'Display',
     tiles: [
       { id: 'theme', icon: 'sun', label: 'Theme', hint: 'Light, dark, and the rest' },
       { id: 'resetScale', icon: 'maximize', label: 'Reset scale', hint: 'Fit the price axis' },

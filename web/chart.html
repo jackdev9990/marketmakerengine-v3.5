@@ -221,15 +221,19 @@
 <!-- The phone's action bar: the reference's own mobile grammar. Five doors at the thumb, and the
      desktop toolbar rows disappear - a wrapped desktop toolbar on a phone is a desktop app
      someone shrank, not a mobile app. Hidden entirely on wide screens. -->
-<nav class="mobilebar" id="mobilebar" hidden>
-  <button data-act="symbol" class="mb-text" id="mbSymbol">BTCUSD</button>
-  <button data-act="period" class="mb-text" id="mbPeriod">15m</button>
-  <button data-act="draw"><span class="mb-ic" data-ic="pencil"></span></button>
-  <button data-act="indicators"><span class="mb-ic" data-ic="trend"></span></button>
-  <button data-act="more"><span class="mb-ic" data-ic="ellipsis"></span></button>
+<!-- THE THUMB BAR IS TOOLS, NOT A SECOND HEADER.
+     It carried the symbol and the period as text, which the bar three rows above it already
+     shows: two of the five things on a 390pt strip were duplicates, and the duplicates were the
+     two widest. What a thumb needs down here is what a thumb DOES - draw, add an indicator, open
+     the hub, undo, go full screen - each with a real target instead of a sliver. Every label
+     names its action for a screen reader, because an icon-only bar is a guess without one. -->
+<nav class="mobilebar" id="mobilebar" hidden aria-label="Chart tools">
+  <button data-act="draw" aria-label="Drawing tools"><span class="mb-ic" data-ic="pencil"></span></button>
+  <button data-act="indicators" aria-label="Indicators"><span class="mb-ic" data-ic="studies"></span></button>
+  <button data-act="more" aria-label="Chart tools"><span class="mb-ic" data-ic="ellipsis"></span></button>
   <span class="mb-div"></span>
-  <button data-act="undo"><span class="mb-ic" data-ic="undo"></span></button>
-  <button data-act="full"><span class="mb-ic" data-ic="maximize"></span></button>
+  <button data-act="undo" aria-label="Undo"><span class="mb-ic" data-ic="undo"></span></button>
+  <button data-act="full" aria-label="Full screen"><span class="mb-ic" data-ic="maximize"></span></button>
 </nav>
 
 <script type="module" src="/app.js"></script>

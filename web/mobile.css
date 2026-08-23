@@ -149,7 +149,10 @@
   .mobilebar {
     gap: 2px;
     padding: var(--mb-pad) 10px calc(var(--mb-pad) + env(safe-area-inset-bottom));
-    justify-content: flex-start;
+    /* Spread, not packed: with the two duplicated text buttons gone there are five icons on a
+       390pt strip, and pushing them all to the left leaves two thirds of the thumb's own row
+       empty while every target stays 40 points wide. */
+    justify-content: space-around;
   }
   .mobilebar button {
     flex: 0 0 auto;
@@ -397,6 +400,20 @@
   }
   .hub-tile:active { background: color-mix(in srgb, var(--ink) 12%, transparent); }
 
+  /* ---------------------------------------------------- targets, not slivers
+   *
+   * touch.css floors every control at 30 points for a coarse pointer, which is the right number
+   * for a dense desktop panel being used with a finger and the wrong one for the five controls a
+   * phone chart is actually driven by. Apple's floor is 44 and TradingView's own phone header
+   * sits at about 40; these are the buttons a thumb hits fifty times a session, so they get it.
+   * Nothing else grows - a phone that made every control 44 points would fit four of them. */
+  header.bar { min-height: 46px; }
+  header.bar .ctl { min-height: 38px; }
+  header.bar .ctl.tfq { min-width: 42px; justify-content: center; }
+  header.bar .ctl.tf-caret { min-width: 36px; justify-content: center; }
+  header.bar .ctl.icon { min-width: 40px; justify-content: center; }
+  .hub-close { width: 40px; height: 40px; }
+
   /* ------------------------------------------------------------ tabstrip */
 
   /* The tab strip stays at the TOP on a phone.
@@ -406,6 +423,15 @@
    * `position: fixed` and would simply cover the tabs. */
   body.panel > .tabstrip { order: 0; }
   .tabstrip { min-height: 40px; }
+  /* A single tab is a label, not navigation - see paintTabs(). Two or more and it returns. */
+  body.one-tab .tabstrip { display: none; }
+
+  /* THE THUMB BAR BELONGS TO THE CHART. In a view - news, the liquidation feed, the book, the
+     watchlist - every one of its actions (draw, undo, symbol, period, fullscreen) is about a
+     chart that is not on screen, and the bar sat on top of the view's last row. The view carries
+     its own header with Back and its own filters, and the tab strip is showing whenever a view
+     is open, so nothing is lost by standing this down. */
+  body.view-page .mobilebar { display: none; }
   body.panel .tabs { border-top: 0; border-bottom: 1px solid var(--line); }
   .tab { border-radius: 8px 8px 0 0; }
 }

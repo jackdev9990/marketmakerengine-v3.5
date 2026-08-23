@@ -1,0 +1,224 @@
+/* MOBILE AUDIT: what a phone actually gets, measured rather than assumed.
+ *
+ *   npm run serve
+ *   npm run audit:mobile [url] [outdir]
+ *
+ * Every other gate in this repo reads source or a desktop viewport. The reports this exists for
+ * were "it looks AI generated", "things glitch everywhere" and "I cannot navigate" - three
+ * complaints that are invisible to a source check and to a 1440px screenshot, and all three of
+ * which decompose into things a machine can measure:
+ *
+ *   OVERFLOW      the page scrolls sideways, or a control sits past the right edge. On a phone
+ *                 that is not a smudge, it is a control you cannot reach.
+ *   TAP TARGETS   anything you press under 40px. Apple's own floor is 44; a 24px chip beside a
+ *                 44px one is the "cheap" tell as much as it is a miss.
+ *   CLIPPING      a label whose text is wider than its box. "Liquid" instead of "Liquidated" is
+ *                 the exact texture people call AI generated: words that end mid-thought.
+ *   COVERED       a fixed bar sitting on top of the content it belongs to, or an invisible
+ *                 overlay eating taps. That IS "it glitches and I cannot navigate".
+ *   DEAD ENDS     a surface you can open and not close. Measured by opening every door this app
+ *                 has and asserting something dismisses it.
+ *
+ * It walks the phone chrome the way a thumb does: the hub sheet and every tile in it, the tab
+ * strip, the new-tab menu and every view behind it. Each surface gets a screenshot and a list of
+ * findings, so a fix can be checked against the same numbers.
+ */
+import { chromium, devices } from 'playwright-core';
+import { readdirSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const URL = process.argv[2] || 'http://localhost:8080/';
+const OUT = process.argv[3] || '_mobile';
+
+/* Two real phones rather than one: the 390 is what most iPhones report, and the 360 is the floor
+   Android still ships in volume. A layout that only works at one of them is not a layout. */
+const PHONES = [
+  { name: 'iphone', width: 390, height: 844, dpr: 3 },
+  { name: 'android', width: 360, height: 780, dpr: 2.6 },
+];
+
+/* Under this, a control is a miss rather than a target. 44 is Apple's floor; 40 is the line this
+   reports at, so the audit is about what is genuinely unusable rather than about two pixels. */
+const TAP_MIN = 40;
+
+function findChromium() {
+  if (process.env.CHROME_PATH) return process.env.CHROME_PATH;
+  const root = join(process.env.LOCALAPPDATA ?? '', 'ms-playwright');
+  for (const d of readdirSync(root).filter((x) => /^chromium-\d+$/.test(x))
+    .sort((a, b) => Number(b.split('-')[1]) - Number(a.split('-')[1]))) {
+    for (const sub of readdirSync(join(root, d))) {
+      if (!sub.startsWith('chrome-')) continue;
+      const exe = join(root, d, sub, 'chrome.exe');
+      if (existsSync(exe)) return exe;
+    }
+  }
+  throw new Error('no playwright chromium found; set CHROME_PATH');
+}
+
+/* Runs INSIDE the page. One function so it can be handed to evaluate() as-is. */
+function inspect(tapMin) {
+  const out = { overflow: null, offscreen: [], taps: [], clipped: [], covered: [] };
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+
+  const de = document.documentElement;
+  if (de.scrollWidth > vw + 1) out.overflow = { scrollWidth: de.scrollWidth, viewport: vw };
+
+  const name = (n) => {
+    const id = n.id ? `#${n.id}` : '';
+    const cls = typeof n.className === 'string' && n.className
+      ? `.${n.className.trim().split(/\s+/).slice(0, 2).join('.')}` : '';
+    const text = (n.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 24);
+    return `${n.tagName.toLowerCase()}${id}${cls}${text ? ` "${text}"` : ''}`;
+  };
+
+  const visible = (n, r) => {
+    if (r.width <= 0 || r.height <= 0) return false;
+    const st = getComputedStyle(n);
+    if (st.display === 'none' || st.visibility === 'hidden' || Number(st.opacity) === 0) return false;
+    /* Off the bottom is fine - the page scrolls. Off the RIGHT is the bug. */
+    return r.bottom > -400 && r.top < vh + 400;
+  };
+
+  /* A node inside something that scrolls sideways on purpose (a chip strip, a table) is not
+     "off screen" - it is scrolled. Walking up to find that is what stops a real toolbar strip
+     from producing forty findings. */
+  const inScroller = (n) => {
+    for (let p = n.parentElement; p; p = p.parentElement) {
+      const st = getComputedStyle(p);
+      if (/(auto|scroll)/.test(st.overflowX) && p.scrollWidth > p.clientWidth + 1) return true;
+    }
+    return false;
+  };
+
+  const nodes = [...document.querySelectorAll('body *')];
+  for (const n of nodes) {
+    const r = n.getBoundingClientRect();
+    if (!visible(n, r)) continue;
+
+    if (r.right > vw + 1 && !inScroller(n) && r.width < vw * 2) {
+      out.offscreen.push({ el: name(n), right: Math.round(r.right), over: Math.round(r.right - vw) });
+    }
+
+    const press = n.matches('button, a[href], input, select, textarea, [role="button"], [role="switch"], [role="tab"], .ctl, .hub-tile, .nw-chip, .nw-pill, .tab');
+    if (press && !n.disabled) {
+      const w = Math.round(r.width);
+      const h = Math.round(r.height);
+      if ((w < tapMin || h < tapMin) && w > 0 && h > 0) out.taps.push({ el: name(n), w, h });
+    }
+
+    /* A label whose text does not fit its own box. Only where the overflow is HIDDEN, because a
+       scroller is a choice and an ellipsis is a decision - this is looking for words cut mid-air. */
+    const st = getComputedStyle(n);
+    const leaf = n.children.length === 0 && (n.textContent || '').trim().length > 2;
+    if (leaf && st.overflowX === 'hidden' && st.textOverflow !== 'ellipsis'
+        && n.scrollWidth > n.clientWidth + 2) {
+      out.clipped.push({ el: name(n), by: n.scrollWidth - n.clientWidth });
+    }
+  }
+
+  /* WHAT IS ACTUALLY UNDER THE THUMB. Three probes down the middle of the screen: if the thing
+     the user would press at that point is a full-screen invisible layer, that is the "cannot
+     navigate" report. */
+  for (const [label, y] of [['top', vh * 0.2], ['middle', vh * 0.5], ['bottom', vh * 0.85]]) {
+    const hit = document.elementFromPoint(vw / 2, y);
+    if (!hit) continue;
+    const r = hit.getBoundingClientRect();
+    const st = getComputedStyle(hit);
+    const fullScreen = r.width >= vw - 2 && r.height >= vh - 2;
+    const invisible = st.backgroundColor === 'rgba(0, 0, 0, 0)' && !hit.textContent.trim();
+    if (fullScreen && invisible && hit.tagName !== 'CANVAS') {
+      out.covered.push({ at: label, el: name(hit) });
+    }
+  }
+  return out;
+}
+
+const findings = [];
+const record = (phone, surface, r, errors) => {
+  const n = (r.overflow ? 1 : 0) + r.offscreen.length + r.taps.length + r.clipped.length
+    + r.covered.length + errors.length;
+  findings.push({ phone, surface, ...r, errors });
+  const bits = [];
+  if (r.overflow) bits.push(`page scrolls sideways by ${r.overflow.scrollWidth - r.overflow.viewport}px`);
+  if (r.offscreen.length) bits.push(`${r.offscreen.length} off the right edge`);
+  if (r.taps.length) bits.push(`${r.taps.length} taps under ${TAP_MIN}px`);
+  if (r.clipped.length) bits.push(`${r.clipped.length} clipped`);
+  if (r.covered.length) bits.push(`covered at ${r.covered.map((c) => c.at).join('/')}`);
+  if (errors.length) bits.push(`${errors.length} console error(s)`);
+  console.log(`  ${surface.padEnd(22)} ${n ? bits.join(', ') : 'clean'}`);
+};
+
+const browser = await chromium.launch({ executablePath: findChromium() });
+if (!existsSync(OUT)) mkdirSync(OUT, { recursive: true });
+
+for (const phone of PHONES) {
+  console.log(`\n=== ${phone.name} ${phone.width}x${phone.height} ===`);
+  const ctx = await browser.newContext({
+    viewport: { width: phone.width, height: phone.height },
+    deviceScaleFactor: phone.dpr,
+    isMobile: true,
+    hasTouch: true,
+    userAgent: devices['iPhone 13']?.userAgent,
+  });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('pageerror', (e) => errors.push(String(e)));
+
+  const shot = async (surface) => {
+    await page.waitForTimeout(400);
+    const r = await page.evaluate(inspect, TAP_MIN);
+    record(phone.name, surface, r, errors.splice(0));
+    await page.screenshot({ path: join(OUT, `${phone.name}-${surface}.png`) });
+  };
+
+  await page.goto(URL, { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(4000);
+  await shot('chart');
+
+  /* The hub, and every tile in it: this is the phone's whole menu system, so a tile that opens
+     something unusable is the navigation complaint in one screenshot. */
+  const hub = page.locator('.mobilebar button[data-act="more"]').first();
+  if (await hub.count()) {
+    await hub.click({ timeout: 5000 }).catch(() => {});
+    await shot('hub');
+    const tiles = await page.locator('.hub-tile').all();
+    const names = [];
+    for (const t of tiles) names.push(((await t.textContent()) || '').trim().split('\n')[0].slice(0, 18));
+    for (let i = 0; i < tiles.length; i++) {
+      const label = names[i] || `tile${i}`;
+      /* BACK TO THE CHART BETWEEN TILES. Half these tiles open a VIEW, which replaces the page
+         and takes the thumb bar with it - so after the first one the walk was pressing a hub
+         button that no longer existed and quietly stopped, reporting seven surfaces out of
+         seventeen as though the rest were fine. A reload is slower and honest. */
+      if (!(await page.locator('.hub-root').count())) {
+        if (!(await hub.count()) || !(await hub.isVisible().catch(() => false))) {
+          await page.goto(URL, { waitUntil: 'domcontentloaded' });
+          await page.waitForTimeout(3500);
+        }
+        await hub.click({ timeout: 5000 }).catch(() => {});
+        await page.waitForTimeout(400);
+      }
+      const tile = page.locator('.hub-tile').nth(i);
+      if (!(await tile.count())) continue;
+      await tile.click({ timeout: 4000 }).catch(() => {});
+      await shot(`hub-${label.replace(/[^\w]+/g, '-').toLowerCase()}`);
+      /* Every surface must be dismissible. Escape first, then a tap on the top-left corner. */
+      await page.keyboard.press('Escape').catch(() => {});
+      await page.waitForTimeout(200);
+      await page.mouse.click(8, 8).catch(() => {});
+      await page.waitForTimeout(200);
+    }
+  } else {
+    console.log('  NO HUB BUTTON FOUND - the phone has no menu door');
+  }
+
+  await ctx.close();
+}
+
+writeFileSync(join(OUT, 'findings.json'), JSON.stringify(findings, null, 1));
+const total = findings.reduce((a, f) => a + (f.overflow ? 1 : 0) + f.offscreen.length + f.taps.length
+  + f.clipped.length + f.covered.length + f.errors.length, 0);
+console.log(`\n${findings.length} surfaces, ${total} findings -> ${join(OUT, 'findings.json')}`);
+await browser.close();

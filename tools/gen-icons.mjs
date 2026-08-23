@@ -68,6 +68,11 @@ const CHROME = {
   /* The news feed's own door. Material's `newspaper` is a folded broadsheet - a silhouette no
      other icon in this set shares, which is the rule a menu glyph has to pass. */
   newspaper: 'newspaper',
+  /* INDICATORS. The thumb bar wore `trend` for this and `pencil` for drawing, and a trend line
+     beside a pencil is two drawing tools: the one control that adds a study read as the one that
+     draws a line. Material's `query_stats` is a chart with a magnifier on it - the search-and-add
+     the phone sheet actually is - and shares its silhouette with nothing else in the set. */
+  studies: 'query_stats',
 
   /* transport */
   play: 'play_arrow', pause: 'pause', skipBack: 'skip_previous', skipForward: 'skip_next',
