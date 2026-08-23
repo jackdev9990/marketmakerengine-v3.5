@@ -1,5 +1,100 @@
 # liquiditycharts.xyz - where things stand, 2026-08-22 (midday)
 
+## 08-23 - THE LIQUIDATION HEATMAP REBUILT (his "looks AI generated ... could barely be useful")
+
+LIVE on prod. The tab that says **Heatmap** is now the time-by-price field - what the whole
+market means by the words - and the wall of current levels is **Map**. They read Heatmap /
+History before, where "Heatmap" opened the wall and the field was filed under History, so
+anyone looking for the heatmap found the other view and concluded we did not have one.
+(An older note in this file argued the opposite naming. That was true of a build with two
+tabs and no field worth looking at.)
+
+- `web/lib/liqheat.js` is the ENGINE, on its own so it can be driven without a browser, and
+  so the busiest shared files in the tree cannot swallow it. Four ramps as 256-entry LUTs;
+  `fitHeatBand`; `usableSnaps`; `buildField`; `priceTicks` / `timeTicks`; `drawColorbar`.
+- `web/liqmap.css` is this lane's OWN sheet, linked from chart.html and index.html. A block
+  appended to windows.css was overwritten twice inside an hour by unrelated rewrites, and the
+  loss is silent - the classes stop matching and the controls stack down the left edge.
+- What was wrong, all of it invisible to every existing gate: one opaque rectangle per
+  snapshot-bucket on a black canvas, blitted with smoothing off. A $500 bucket over a $25,000
+  band is 18px tall, so the field read as masonry; a five-minute cadence over a 900px plot
+  leaves black between columns, so it read as masonry with gaps; a two-stop ramp with a hard
+  threshold has no midtones, so a level was invisible or shouting; and the axis stepped the
+  band into six equal slices and printed 89,689 / 85,521 / 81,353.
+- What it does now: the plot is FILLED with the ramp's floor colour, so the surface is
+  continuous and a hole in it means something. Buckets splat with a raised-cosine kernel at
+  the MEDIAN bucket step (per-snapshot steps wobble 200/500/1000 and printed a bright seam).
+  Columns are sampled by TIME with a 45-minute hold - a level is a position, not a print.
+  Raster is built ONE PIXEL PER DEVICE PIXEL; building it 1.2x wide and letting drawImage
+  resample down put a faint seam at the resampler's phase. Round price and clock rungs. The
+  chart's own candles on top. A colour bar naming what the bright end is worth.
+- Controls, all remembered: window 24H/3D/7D/30D (candles at 5m/15m/1h/4h to match), side
+  Both/Longs/Shorts, ramp swatches, intensity. `fitHeatRow` drops them by measuring the STAGE,
+  not the viewport - this view is a panel in a split grid, so a media query sees nothing wrong
+  while the row runs off the canvas.
+- ONE set of gestures for both views. The heatmap panned and zoomed by snapshot INDEX in its
+  own branch, so its wheel behaved differently, its drag needed a zoom first, and the field
+  disagreed with the price path wherever the sweep skipped a beat. Both publish the same
+  `st.geom` now and the shared handlers drive either.
+- HALF-WARMED SWEEPS ARE LEFT OUT (`usableSnaps`). The poller rebuilds its whale set on every
+  restart and for a few minutes holds a third of the accounts. Drawn as-is that is a column
+  where the whole book thinned at once - indistinguishable from a cascade.
+
+**Our edge over both references, and why it is not cosmetic.** CoinGlass and Hyperdash MODEL
+their levels from volume and an assumed leverage. Every streak here is the real `liquidationPx`
+of a real account the sweep read that minute. So: hovering prints "$129.10M between here and
+77,284 / forced selling · 4 levels" - the cumulative forced flow between the mark and the
+pointer, which is the question the instrument is opened to answer and which a sum over a guess
+cannot honestly print. And a band can be CLICKED through to the accounts behind it.
+Hyperdash has no time-by-price liquidation heatmap at all (checked: /liquidation-heatmap,
+/liquidations, /heatmap are all 404 - their liquidation product is the cumulative Liquidations
+Chart widget). This is a thing we have and they do not.
+
+**Also corrected in the side panel:** nothing in it had been liquidated. It read "Total
+Liquidations", "71 liquidations", "Top Long Liquidations" for what are OPEN positions and the
+price at which the venue would close them - levels, not events - on a product whose feed lists
+real liquidations. Now Liquidation levels / 71 positions / Largest longs / Largest shorts. The
+two numbers on each side card were also measuring different populations: the coin amount summed
+the top list (capped at 200 a side), the dollars summed every bucket. Both come off the buckets,
+and `longCount` / `shortCount` are new on the map itself (a bucket's own `count` cannot answer
+it - it counts positions in that price step whichever way round they are).
+
+**Server:** `/api/liqmap/history?...&max=N` thins evenly and always keeps the newest snapshot.
+Three days of BTC is 716 snapshots / 2.3MB; a month would be 8,500 of them. `/api/hl/candles`
+serves a STALE cached path when Hyperliquid refuses, marked stale, rather than 502 - the map
+was answering a refusal by throwing its price axis away and drawing a band from 25,000 to
+125,000 under "price unavailable". The 502 is kept for a cold cache, where the client's one
+deliberate retry is the only thing that helps.
+
+**Gates and drivers**
+- `npm run verify:liqheat` (in `npm run check`) - ramps monotonic in brightness with real
+  midtones, floor is a colour not the page, round rungs, band survives a 163-billion
+  liquidationPx and never crops the candles, half-warmed sweeps filtered, cadence does not
+  print as gaps but a real outage does, intensity moves the top of the ramp only, a coarse
+  snapshot does not print as a seam.
+- `node tools/probe-liqheat.mjs` - drives every control in a browser and fails on any thrown
+  handler. It tolerates Hyperliquid 502s deliberately: their budget is shared by every lane
+  here and a probe that cries wolf is worse than no probe.
+- `node tools/shot-liq.mjs out.png 1600 1000 Map|Heatmap|Stops [coin]`, `LC_ORIGIN=` to point
+  it at prod.
+
+**OPEN in this lane**
+- The archive is only THREE DAYS deep (2026-08-20 onward), so 7D and 30D currently show what
+  exists. It deepens on its own at one snapshot per five minutes per coin; nothing to do but
+  wait, and `max=` is already in place for when it matters.
+- Early archive days are patchy and the field is visibly striped on the left of a 7D window.
+  That is the data, not the renderer; it ages out.
+- The MAP tab is another lane's active work (the ink change, the gradient off the wall). Left
+  alone deliberately. Its floating hi/lo tags still use the characters U+2310 and U+2514 as
+  pointers, which is the decorative-glyph pattern this product rules out.
+- `loadCandles` (the Map tab's) has no retry; `loadHeatCandles` has one. Worth matching.
+- The heatmap sums the sides into one intensity when Both is selected. A two-tone field is
+  possible now the side is threaded through `buildField`, but a diverging ramp muddies the
+  heatmap idiom and it has not earned it yet.
+- SWEEP RECORD: three of this lane's commits were swallowed by other sessions' commit messages
+  (`af49cc9`, `52cea43`, `6bfb09c`). Nothing was lost - every file was verified in HEAD after
+  each - but those messages name none of it. `git log -- web/lib/liqheat.js` is the real trail.
+
 ## 08-23 - THE CLUSTER GRID REBUILT (his "looks super AI generated, ugly and glitchy")
 
 LIVE on prod. Six defects, one report. `npm run verify:clusters` fails if any comes back, and
