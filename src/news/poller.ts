@@ -24,7 +24,7 @@
  * distrust a feed, because it looks identical to a quiet news day.
  */
 import { createHash } from 'node:crypto';
-import { parseFeed, parseX, parseTelegram, trimPublisher, type RawItem } from './parse.js';
+import { parseFeed, parseX, parseTelegram, trimPublisher, stripLeadingFlags, type RawItem } from './parse.js';
 import { SOURCES, BY_ID, X_DEFAULT_ON, isJunk, publicSources } from './sources.js';
 import { tagFor, admits } from './tag.js';
 import { add, canonicalUrl, loadRecent, ringSize, setSourceFilter } from './store.js';
@@ -150,7 +150,9 @@ async function fetchFeed(st: State): Promise<RawItem[] | null> {
 const hash = (s: string) => createHash('sha1').update(s).digest('hex').slice(0, 16);
 
 function toItem(src: Source, raw: RawItem, now: number): NewsItem {
-  const title = src.kind === 'gnews' ? trimPublisher(raw.title, src.name) : raw.title;
+  /* Cleaned once, here, for the same reason the tagger runs here: four panels can be showing this
+     feed and a title tidied per panel would be tidied four times and could disagree with itself. */
+  const title = stripLeadingFlags(src.kind === 'gnews' ? trimPublisher(raw.title, src.name) : raw.title);
   const seed = raw.guid || canonicalUrl(raw.url) || title;
   /* GOOGLE NEWS PUBLISHES NO SUMMARY, it publishes a block of markup listing the other outlets
      that carried the story - "Google News" among them. Feeding that to the tagger is how a story

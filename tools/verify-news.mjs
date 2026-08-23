@@ -19,7 +19,7 @@
 import { tag, tagFor, admits, titleKey } from '../src/news/tag.js';
 import { ASSETS, BY_SYM, TOPICS, SAFE_TICKERS } from '../src/news/assets.js';
 import { SOURCES, isJunk, publicSources } from '../src/news/sources.js';
-import { parseFeed, parseX, parseTelegram, decode, trimPublisher } from '../src/news/parse.js';
+import { parseFeed, parseX, parseTelegram, decode, trimPublisher, stripLeadingFlags } from '../src/news/parse.js';
 import { canonicalUrl } from '../src/news/store.js';
 import { oddsTitle } from '../src/news/odds.js';
 
@@ -272,6 +272,25 @@ if (!/Key Events This Week: 1\. August CB Consumer Confidence/.test(leadIn.posts
   bad(`parse: a lead-in line must take the next line with it, got "${leadIn.posts[0]?.title}"`);
 }
 if (!tg.avatar) bad('parse: the channel avatar is where a telegram source gets its mark');
+
+/* FLAGS AT THE FRONT, verbatim from production. Windows draws no flag glyph, so these render as
+   the letter pairs underneath them and the row reads like a typo. The country is in the sentence
+   every time. A flag in the MIDDLE is left alone - there it is doing work. */
+const FLAG_CASES = [
+  ['JUST IN: \u{1F1FA}\u{1F1F8} \u{1F1EE}\u{1F1F7} Treasury Secretary Bessent says tomorrow US will launch',
+    'JUST IN: Treasury Secretary Bessent says tomorrow US will launch'],
+  ['JUST IN: \u{1F1E8}\u{1F1E6} \u{1F1FA}\u{1F1F8} Canada says it will match new US tariffs',
+    'JUST IN: Canada says it will match new US tariffs'],
+  ['\u{1F1FA}\u{1F1F8} Fed holds rates steady', 'Fed holds rates steady'],
+  ['BREAKING: \u{1F1EF}\u{1F1F5} BOJ hikes to 1%', 'BREAKING: BOJ hikes to 1%'],
+  /* Left alone: no flags, and a flag doing work mid-sentence. */
+  ['Fed holds rates steady', 'Fed holds rates steady'],
+  ['Tariffs on \u{1F1E8}\u{1F1F3} goods rise again', 'Tariffs on \u{1F1E8}\u{1F1F3} goods rise again'],
+];
+for (const [input, want] of FLAG_CASES) {
+  const got = stripLeadingFlags(input);
+  if (got !== want) bad(`flags: ${JSON.stringify(input.slice(0, 40))} became ${JSON.stringify(got)}, wanted ${JSON.stringify(want)}`);
+}
 
 if (canonicalUrl('https://x.com/a/b/?utm_source=rss&id=2#frag') !== 'https://x.com/a/b/?id=2') {
   bad(`store: tracking parameters must come off, got "${canonicalUrl('https://x.com/a/b/?utm_source=rss&id=2#frag')}"`);

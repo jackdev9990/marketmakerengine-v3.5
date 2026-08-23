@@ -230,6 +230,27 @@ export function parseTelegram(html: string, channel: string): { posts: TgPost[];
   return { posts, avatar };
 }
 
+/* THE FLAGS AT THE FRONT OF A SQUAWK LINE, which are not a flag on half the machines reading this.
+ *
+ * Watcher Guru opens with country flags - "JUST IN: [US][IR] Treasury Secretary Bessent says...".
+ * A flag emoji is a PAIR OF REGIONAL INDICATOR LETTERS, and an operating system that has no flag
+ * glyph falls back to drawing those letters. Windows has no flag glyph. So on the machines a large
+ * share of desktop traders use, that row reads "JUST IN: us ir Treasury Secretary Bessent says",
+ * which looks like a typo rather than a decoration.
+ *
+ * Only a run at the FRONT, and only after an optional shouted prefix, because that is where they
+ * are decoration: the sentence always names the country itself - "US will launch", "Canadian Prime
+ * Minister", "Canada says it will match new US tariffs". A flag in the middle of a sentence is
+ * left alone, because there it is doing work.
+ */
+const LEAD_FLAGS = /^((?:[A-Z][A-Z ]{1,14}:)?\s*)((?:[\u{1F1E6}-\u{1F1FF}]{2}[\s\u{FE0F}]*)+)/u;
+
+export function stripLeadingFlags(title: string): string {
+  const out = title.replace(LEAD_FLAGS, '$1').replace(/\s+/g, ' ').trim();
+  /* A headline that was ONLY flags is not improved by becoming empty. */
+  return out || title;
+}
+
 export function parseX(html: string): XPost[] {
   const m = html.match(/<script id="__NEXT_DATA__" type="application\/json">([\s\S]*?)<\/script>/);
   if (!m || !m[1]) return [];
