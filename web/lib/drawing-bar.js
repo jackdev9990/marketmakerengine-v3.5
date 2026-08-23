@@ -310,7 +310,12 @@ function build(id) {
 export function sync(canvas, geom, change) {
   onChange = change;
   const id = Tools.selectedId();
-  const bounds = id && geom ? Tools.boundsOf(id, geom) : null;
+  /* OUT OF THE WAY WHILE THE DRAWING IS MOVING. The bar parks itself above the selection, so a
+     drawing being dragged carries a panel of buttons with it, over the very bars you are trying
+     to line the thing up against - and it lands wherever the gesture ended, which is how a
+     toolbar comes to sit in the middle of a chart. The reference hides it for the same reason.
+     The selection is untouched: lift the pointer and the bar is back where it belongs. */
+  const bounds = id && geom && !Tools.dragging() ? Tools.boundsOf(id, geom) : null;
 
   if (!bounds) {
     if (bar) {

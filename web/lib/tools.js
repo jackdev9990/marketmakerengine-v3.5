@@ -274,6 +274,9 @@ export function counts() {
   return { drawings: state.items.length, locked };
 }
 export const selectedId = () => state.selected;
+/** True while a drawing is being carried. The chrome that floats over a selection asks, because
+ *  a panel parked on top of the chart is the last thing anyone wants to see through mid-gesture. */
+export const dragging = () => !!state.drag;
 export const hoveredId = () => state.hover;
 export const canUndo = () => state.undo.length > 0;
 export const canRedo = () => state.redo.length > 0;
