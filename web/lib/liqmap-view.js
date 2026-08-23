@@ -843,7 +843,13 @@ export function renderLiqmap(host, handlers = {}) {
      * and the dollar value underneath on the right, then a bar carrying that side's share. A split
      * bar answers "which side is bigger"; two rows answer "how much, how many, and how far" -
      * which is three questions, and they are the ones being asked. */
-    side.appendChild(el('div', 'lvs-section first', 'Total Liquidations'));
+    /* THE WORD "LIQUIDATIONS" IS TAKEN, and it means something else on this site.
+     *
+     * Nothing in this panel has been liquidated. Every row is an open position and the price at
+     * which the venue would close it - a level, not an event. The feed two tabs away lists real
+     * liquidations that have actually happened, and using the same word for both on the same
+     * product is the kind of thing a trader notices in the first minute and does not forgive. */
+    side.appendChild(el('div', 'lvs-section first', 'Liquidation levels'));
     const totalUsd = longUsd + shortUsd || 1;
     /* THE DIRECTION IS DRAWN. It was the characters U+2197 and U+2198 set in the interface face -
        a text arrow before a word, which is the decorative-glyph pattern this product's own rules
@@ -851,18 +857,26 @@ export function renderLiqmap(host, handlers = {}) {
        that has it. A chevron from the icon set is the same statement at the same stroke weight as
        every other mark in the chrome. It is worth keeping at all because it is the one fact a
        newcomer is missing: a long liquidating pushes price DOWN. */
-    const sideRow = (label, dir, usdVal, rows, cls) => {
+    const sideRow = (label, dir, usdVal, rows, cls, count) => {
       const wrap = el('div', 'lvs-trow');
       const top = el('div', 'lvs-tline');
       const name = el('span', `lvs-tname ${cls}`);
       name.appendChild(lucide(dir === 'up' ? 'chevronUp' : 'chevronDown', 13));
       name.appendChild(el('span', null, label));
       top.appendChild(name);
-      const coinAmt = rows.reduce((n, r) => n + (r.liqPx > 0 ? r.notional / r.liqPx : 0), 0);
+      /* SAME POPULATION AS THE DOLLARS BESIDE IT. This summed the TOP list, which is capped at
+         two hundred positions a side, while the dollar figure on the next line summed every
+         bucket - so on any busy coin the two numbers on one card were measuring different sets,
+         and the coin amount was quietly short. Both come off the buckets now. */
+      const coinAmt = m.buckets.reduce((n, b) => {
+        const v = cls === 'long' ? b.longNotional : b.shortNotional;
+        return n + (b.price > 0 && v > 0 ? v / b.price : 0);
+      }, 0);
       top.appendChild(el('span', 'lvs-tsize', `${coinAmt >= 1000 ? Math.round(coinAmt).toLocaleString('en-US') : coinAmt.toFixed(2)} ${dispCoin(st.coin)}`));
       wrap.appendChild(top);
       const sub = el('div', 'lvs-tsub');
-      sub.appendChild(el('span', null, `${rows.length} liquidation${rows.length === 1 ? '' : 's'}`));
+      const nPos = Number.isFinite(count) ? count : rows.length;
+      sub.appendChild(el('span', null, `${nPos.toLocaleString('en-US')} position${nPos === 1 ? '' : 's'}`));
       sub.appendChild(el('span', 'lvs-tusd', fmtUsd(usdVal)));
       wrap.appendChild(sub);
       const bar = el('div', 'lvs-tbar');
@@ -874,13 +888,13 @@ export function renderLiqmap(host, handlers = {}) {
     };
     /* Down for longs, up for shorts: the direction PRICE has to travel to reach that side's
        liquidations, which is the reading. Not the direction of the position. */
-    side.appendChild(sideRow('Longs', 'down', longUsd, m.topLong || [], 'long'));
-    side.appendChild(sideRow('Shorts', 'up', shortUsd, m.topShort || [], 'short'));
+    side.appendChild(sideRow('Longs', 'down', longUsd, m.topLong || [], 'long', m.longCount));
+    side.appendChild(sideRow('Shorts', 'up', shortUsd, m.topShort || [], 'short', m.shortCount));
 
     const bySize = (a, b) => (Number(b.notional) || 0) - (Number(a.notional) || 0);
-    side.appendChild(el('div', 'lvs-section', 'Top Long Liquidations'));
+    side.appendChild(el('div', 'lvs-section', 'Largest longs'));
     side.appendChild(liqList([...(m.topLong || [])].sort(bySize), m.mark, st.coin));
-    side.appendChild(el('div', 'lvs-section', 'Top Short Liquidations'));
+    side.appendChild(el('div', 'lvs-section', 'Largest shorts'));
     side.appendChild(liqList([...(m.topShort || [])].sort(bySize), m.mark, st.coin));
 
     side.appendChild(el('div', 'lm-note',

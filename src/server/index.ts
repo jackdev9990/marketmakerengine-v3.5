@@ -1098,9 +1098,18 @@ const server = createServer((req, res) => {
       const hit = candleCache.get(key);
       if (hit && Date.now() - hit.at < 25_000) return json(200, { candles: hit.rows });
       return void fetchCandles(coin, interval, lookbackMs).then((rows) => {
-        /* Still a 502 here, unlike the wallet reads: the liquidation map's loader RETRIES on a
-           non-ok response, deliberately and exactly once, and a 200 would take that retry away. */
-        if (!rows) return json(502, { error: 'hyperliquid did not answer' });
+        /* A REFUSAL IS NOT AN ABSENCE OF PRICE. Hyperliquid's per-IP weight budget is shared by
+           every lane on this box, so under load this read gets turned away regularly - and the
+           liquidation map answered by throwing its whole price axis away and printing 'price
+           unavailable' over a band running from twenty-five thousand to a hundred and twenty-five.
+           A price path forty seconds old is not misleading on a map whose own data is sampled
+           every five minutes; a missing one is. So a stale entry is served, marked stale, and the
+           502 is kept for the case it was written for: a cold cache, where the client's one
+           deliberate retry is the only thing that can help. */
+        if (!rows) {
+          if (hit) return json(200, { candles: hit.rows, stale: true, age: Date.now() - hit.at });
+          return json(502, { error: 'hyperliquid did not answer' });
+        }
         candleCache.set(key, { at: Date.now(), rows });
         if (candleCache.size > 200) candleCache.delete(candleCache.keys().next().value as string);
         json(200, { candles: rows });

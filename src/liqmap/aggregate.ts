@@ -40,6 +40,13 @@ export interface LiqMap {
   whaleCount: number;
   bucketSize: number;
   buckets: LiqBucket[];
+  /* How many positions are on each side, ALL of them - not how many made the top list.
+     The panel used topLong.length for its count and the full bucket sum for its dollars, so on
+     any coin with more than the top-N positions a side the two numbers were describing
+     different populations. A bucket's own `count` cannot answer this: it counts positions
+     landing in that price step whichever way round they are. */
+  longCount: number;
+  shortCount: number;
   topLong: TopLiq[];
   topShort: TopLiq[];
 }
@@ -116,6 +123,8 @@ export function aggregateCoin(
     whaleCount: whales.size,
     bucketSize: size,
     buckets,
+    longCount: valid.filter((p) => p.szi > 0).length,
+    shortCount: valid.filter((p) => p.szi < 0).length,
     topLong: top('long'),
     topShort: top('short'),
   };
