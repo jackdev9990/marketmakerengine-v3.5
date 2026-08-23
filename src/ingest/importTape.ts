@@ -34,7 +34,22 @@ export function datasetKeysFor(venue: string, symbol: string): DatasetKey[] {
     .map((m) => ({ venue, symbol, tickSize: Number(m[1]), tfMs: tfMsOf(m[2]!) }));
 }
 
-/** Parse one recording file into trades grouped by UTC day. */
+/**
+ * Parse one recording file into trades grouped by UTC day.
+ *
+ * DEDUPES ON THE EXEC ID, where the file carries one. The journal is append-only and written by a
+ * live socket, so a reconnect, a re-seed or - the case that actually happened - a second server
+ * process on another port can put the same print in it twice. Downstream that is not a duplicate
+ * line, it is doubled volume in a cluster cell, and it looks exactly like real volume.
+ *
+ * The id is the only honest test. Four fields describe a print and do not identify it: one taker
+ * sweeping several makers at one price emits prints identical in timestamp, side, size and price -
+ * 1.70% of Bybit's own BTCUSD tape - so collapsing by line content would delete real fills. An
+ * exec id seen twice in one day is the same execution twice, full stop.
+ *
+ * Lines without an id (files written before the column existed) pass through untouched: a guess
+ * about which of them are real is worth less than the duplicate it might catch.
+ */
 export function parseTapeCsv(path: string, venue: string, symbol: string): Map<string, Trade[]> {
   const byDay = new Map<string, Trade[]>();
   let text: string;
@@ -43,17 +58,24 @@ export function parseTapeCsv(path: string, venue: string, symbol: string): Map<s
   } catch {
     return byDay; // a file that vanished between listing and reading is simply not there
   }
+  const seenIds = new Set<string>();
   for (const line of text.split('\n')) {
     if (!line) continue;
-    const [tsS, side, qtyS, priceS] = line.split(',');
+    const [tsS, side, qtyS, priceS, idS] = line.split(',');
     const ts = Number(tsS);
     const size = parseFloat(qtyS ?? '');
     const price = parseFloat(priceS ?? '');
     if (!Number.isFinite(ts) || !Number.isFinite(size) || !Number.isFinite(price)) continue;
+    const id = idS ? idS.trim() : '';
+    if (id) {
+      if (seenIds.has(id)) continue;
+      seenIds.add(id);
+    }
     const t: Trade = {
       ts, price, size,
       side: (side ?? '').startsWith('b') ? 'buy' : 'sell',
       venue, symbol,
+      ...(id ? { id } : {}),
     };
     const day = new Date(ts).toISOString().slice(0, 10);
     const list = byDay.get(day);

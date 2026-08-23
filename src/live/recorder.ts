@@ -14,9 +14,10 @@
 import { readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { startRecording } from './bybitLive.js';
-import { flushJournal, sweepJournal, journalDir } from './tapeJournal.js';
+import { flushJournal, sweepJournal, journalDir, setJournalRecording } from './tapeJournal.js';
 import { parseTapeCsv, importTrades } from '../ingest/importTape.js';
 import { startIntegrity } from './integrity.js';
+import { acquireRecorderLock, releaseRecorderLock } from './recorderLock.js';
 
 const IMPORT_EVERY_MS = 15 * 60_000;
 const VENUE = 'bybit'; // the one venue with a live feed today; extend the list as feeds land
@@ -85,13 +86,36 @@ export function foldTodaySync(venue: string, symbol: string): void {
 }
 
 /** Start recording every stored symbol and keep the warehouse topped up. */
-export function startRecorder(): void {
+export function startRecorder(port: number | null = null): void {
   const symbols = recordedSymbols();
   if (!symbols.length) {
     console.log('[recorder] no local datasets - nothing to record');
     return;
   }
+
+  /* ONE writer, whatever else is running on this machine. A second instance - another port, a dev
+     server someone left up - would otherwise open its own socket and append its own copy of every
+     print, and two copies of a trade are indistinguishable from one trade that happened twice.
+     The loser here still serves charts; it just does not write to the record. */
+  const lock = acquireRecorderLock(port, () => {
+    setJournalRecording(false);
+    console.warn('[recorder] lock lost - this process has STOPPED writing to the journal');
+  });
+  setJournalRecording(lock.held);
+  if (!lock.held) {
+    console.warn(
+      `[recorder] NOT recording: ${lock.reason}. This process serves charts only; ` +
+        'the journal, the 15-minute fold and the integrity check belong to the lock holder.',
+    );
+    /* Sockets still open: a viewer on this instance gets a live chart. Nothing it hears is
+       written, so the record stays single-sourced. */
+    for (const s of symbols) startRecording(s);
+    return;
+  }
   for (const s of symbols) startRecording(s);
+  process.once('exit', releaseRecorderLock);
+  process.once('SIGINT', () => { releaseRecorderLock(); process.exit(0); });
+  process.once('SIGTERM', () => { releaseRecorderLock(); process.exit(0); });
   console.log(`[recorder] recording ${symbols.join(', ')}`);
   /* The hourly truth check rides the recorder: same symbols, same lifetime. */
   startIntegrity(recordedSymbols);

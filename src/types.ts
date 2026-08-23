@@ -11,6 +11,10 @@ export interface Trade {
   side: AggressorSide;
   venue: string;   // e.g. 'bybit'
   symbol: string;  // e.g. 'BTCUSD'
+  /** The venue's own execution id, where the transport carries one. Four fields describe a print
+   *  but do not identify it - one taker sweeping several makers produces prints identical in all
+   *  four - so this is the only thing that can prove a duplicate is a duplicate. */
+  id?: string;
 }
 
 /** One price level within a footprint bar: bid (sell-aggressor) vs ask (buy-aggressor) volume. */

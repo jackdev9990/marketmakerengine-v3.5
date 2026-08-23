@@ -129,7 +129,8 @@ export function journalCounts(venue: string, symbol: string, day: string): Map<s
       for (let i = size > len ? 1 : 0; i < lines.length; i++) {
         const line = lines[i];
         if (!line) continue;
-        counts.set(line, (counts.get(line) ?? 0) + 1);
+        const key = printKey(line);
+        counts.set(key, (counts.get(key) ?? 0) + 1);
       }
     } finally {
       closeSync(fd);
@@ -140,9 +141,33 @@ export function journalCounts(venue: string, symbol: string, day: string): Map<s
   return counts;
 }
 
-/** The line the journal writes for a trade. One definition, so the dedupe and the writer agree. */
-export function journalLine(t: Trade): string {
-  return `${t.ts},${t.side === 'buy' ? 'b' : 's'},${t.size},${t.price}`;
+/**
+ * The line the journal writes for a trade. One definition, so the dedupe and the writer agree.
+ *
+ * The fifth field is the venue's EXEC ID, and it is what makes a duplicate provable. Four fields
+ * describe a print; they do not identify it, because a taker sweeping several makers at one price
+ * produces prints that are identical in all four - 1.70% of Bybit's own BTCUSD tape. Without an
+ * id a repair has to guess which repeats are real, and guessing about volume is how a chart
+ * starts lying quietly. With one, "the same trade twice" is a fact rather than a suspicion.
+ *
+ * Old files have four fields and stay readable: every reader takes the first four positionally
+ * and treats the id as optional.
+ */
+export function journalLine(t: Trade, execId?: string): string {
+  const base = `${t.ts},${t.side === 'buy' ? 'b' : 's'},${t.size},${t.price}`;
+  const id = execId ?? t.id;
+  return id ? `${base},${id}` : base;
+}
+
+/** A line reduced to the four fields that describe the print, so files written before the exec id
+ *  column existed compare equal to files written after it. */
+export function printKey(line: string): string {
+  let n = 0;
+  for (let i = 0; i < line.length; i++) {
+    if (line.charCodeAt(i) !== 44 /* , */) continue;
+    if (++n === 4) return line.slice(0, i);
+  }
+  return line;
 }
 
 /**
@@ -158,7 +183,7 @@ export function journalLine(t: Trade): string {
  */
 export function heldAlready(already: Map<string, number> | undefined, t: Trade): boolean {
   if (!already) return false;
-  const key = journalLine(t);
+  const key = printKey(journalLine(t));
   const n = already.get(key) ?? 0;
   if (n <= 0) return false;
   already.set(key, n - 1);
@@ -194,8 +219,26 @@ export function journalFloorMs(venue: string, symbol: string, day: string): numb
   return 0;
 }
 
+/* THE WRITE GATE. Off means this process is not the recorder.
+ *
+ * The gate belongs here rather than in the recorder because the recorder is not the only writer:
+ * every socket a VIEWER opens runs through onTrade too, so gating only the always-on recorder
+ * would leave a second instance journalling whatever someone happened to have on screen. One
+ * switch, at the single point where a line becomes a byte on disk. See recorderLock.ts.
+ *
+ * Default ON: the CLIs and the tests that drive this module directly are single processes doing
+ * exactly what they were asked to. The server turns it off when it does not hold the lock. */
+let recording = true;
+
+export function setJournalRecording(on: boolean): void {
+  recording = on;
+}
+
+export const journalRecording = (): boolean => recording;
+
 /** Record one live print. Called for every trade the live layer sees, viewer or no viewer. */
 export function journalTrade(t: Trade, execId?: string): void {
+  if (!recording) return;
   if (dedupe(t.symbol, execId)) return;
   const day = utcDay(t.ts);
   const key = `${t.venue}|${t.symbol}|${day}`;
@@ -213,7 +256,7 @@ export function journalTrade(t: Trade, execId?: string): void {
       }
     }
   }
-  b.lines.push(journalLine(t) + '\n');
+  b.lines.push(journalLine(t, execId) + '\n');
   scheduleFlush();
 }
 

@@ -17,6 +17,7 @@ import { buildBars, suggestParam, type BarType } from '../aggregate/bartypes.js'
 import { subscribe, subscribeTape, liveStatus } from '../live/bybitLive.js';
 import { startRecorder, foldTodaySync } from '../live/recorder.js';
 import { integrityStatus } from '../live/integrity.js';
+import { recorderLockStatus, recorderLockFile } from '../live/recorderLock.js';
 import { journalDir } from '../live/tapeJournal.js';
 import { parseTapeCsv } from '../ingest/importTape.js';
 import { FootprintAccumulator } from '../aggregate/accumulator.js';
@@ -813,6 +814,14 @@ const server = createServer((req, res) => {
         hlBook: hlBookStatus(),
         /* journal-vs-venue, last completed hour: 1.0 is truth, anything else is a page */
         integrity: integrityStatus(),
+        /* WHO IS WRITING THE RECORD. A second process on this machine recording the same feed
+           doubles every cluster cell and nothing else in this readout would show it, so the
+           answer to "am I the recorder" is published rather than assumed. */
+        recorder: {
+          writing: recorderLockStatus().held,
+          reason: recorderLockStatus().reason,
+          holder: recorderLockFile(),
+        },
         ...rektStatus(),
         /* The Hyperliquid watcher is DERIVED - it infers liquidations from the public tape rather
            than reading a feed - so "quiet" and "broken" look identical from outside. These counters
@@ -1883,7 +1892,7 @@ startNews();
    symbol's socket opens at boot and stays open, every print lands in a local journal, and the
    journal folds into the warehouse on the same fifteen-minute cadence the old sync ran at. The
    official archive still overwrites all of it when it publishes. */
-startRecorder();
+startRecorder(PORT);
 
 /* Chew through the per-day CVD index in the background so absolute anchoring is ready soon after
    boot instead of on someone's first request. */

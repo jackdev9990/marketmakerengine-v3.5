@@ -73,9 +73,22 @@ async function checkSymbol(symbol: string, now: number): Promise<void> {
   const ratio = ours / venue;
   results.set(symbol, { symbol, hourStart, ours, venue, ratio, at: now });
   if (Math.abs(ratio - 1) > 0.05) {
+    const day = new Date(hourStart).toISOString().slice(0, 10);
     console.warn(`[integrity] ${symbol} ${new Date(hourStart).toISOString().slice(11, 16)} `
       + `journal=${Math.round(ours)} venue=${Math.round(venue)} ratio=${ratio.toFixed(3)} - `
       + 'the record disagrees with the venue');
+    /* Say what to DO about it. This warning fired for hours on 2026-08-23 while a second server
+       process doubled the journal, and being right in a log file changed nothing - a tripwire
+       that names neither the cause nor the fix is a tripwire nobody acts on. */
+    if (ratio > 1.05) {
+      console.warn(`[integrity] ${symbol}: MORE than the venue means the journal was written twice. `
+        + 'Check for a second server process (the recorder lock is on /api/live/status), then: '
+        + `npm run repair:journal -- ${symbol} ${day} --apply`);
+    } else {
+      console.warn(`[integrity] ${symbol}: LESS than the venue means the recorder missed tape. `
+        + "The venue's daily archive overwrites that day within about 24 hours and the catch-up "
+        + 'job takes it; nothing to do unless it persists.');
+    }
   }
 }
 
