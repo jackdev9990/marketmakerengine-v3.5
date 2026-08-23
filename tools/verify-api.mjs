@@ -35,7 +35,14 @@ function checkBars(label, r) {
     if (b.high < b.low) return fail(label, `bar[${i}] high < low`);
     if (b.open > b.high + 1e-9 || b.open < b.low - 1e-9) return fail(label, `bar[${i}] open outside range`);
     if (b.close > b.high + 1e-9 || b.close < b.low - 1e-9) return fail(label, `bar[${i}] close outside range`);
-    if (Math.abs(b.volume - (b.totalBid + b.totalAsk)) > 1e-6 * Math.max(1, b.volume)) {
+    /* A CANDLE-FILLED MINUTE HAS VOLUME AND NO SIDES, and that is the point of it. Where the
+       recorder was not listening the venue's own kline supplies the bar's extremes and its
+       volume, and a candle does not say where in its range the volume sat or which side took it -
+       so it carries no cells and claims no split, rather than an even one that would read as
+       measured. See live/gapFill.ts. Asking such a bar to balance is asking it to invent the
+       number it exists to withhold. */
+    if (b.src !== 'candle'
+        && Math.abs(b.volume - (b.totalBid + b.totalAsk)) > 1e-6 * Math.max(1, b.volume)) {
       return fail(label, `bar[${i}] volume != bid+ask`);
     }
     if (Math.abs(b.delta - (b.totalAsk - b.totalBid)) > 1e-6 * Math.max(1, b.volume)) {
@@ -57,7 +64,9 @@ function checkBars(label, r) {
       cellSum += v;
       if (v > best) { best = v; bestPrice = cell.price; }
     }
-    if (Math.abs(cellSum - b.volume) > 1e-6 * Math.max(1, b.volume)) {
+    /* Same exemption as the side split above, for the same reason: a candle-filled bar carries
+       the venue's volume and no ladder at all. */
+    if (b.src !== 'candle' && Math.abs(cellSum - b.volume) > 1e-6 * Math.max(1, b.volume)) {
       return fail(label, `bar[${i}] cell volumes do not sum to bar volume`);
     }
     if (b.cells.length && bestPrice !== b.poc) {
