@@ -1857,6 +1857,9 @@ export function renderLiqmap(host, handlers = {}) {
       return [g.plotLeft + ((h.ts - g.vt0) / span) * g.plotW, g.yOf(h.price)];
     });
     st.marks = { key, rows };
+    /* A probe hook, and nothing else reads it: a headless pass has to be able to put the pointer
+       ON a mark rather than at a fraction of the plot that happens to have one today. */
+    try { window.__liqMarks = rows; } catch { /* not a browser */ }
     return rows;
   };
 
