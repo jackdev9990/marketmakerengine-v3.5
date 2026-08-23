@@ -115,13 +115,13 @@ export const SOURCES: Source[] = [
     home: 'https://t.me/walterbloomberg', cats: ['stocks'], every: 60 },
   { id: 'financialjuice', name: 'FinancialJuice', kind: 'tg', url: 'financialjuice',
     home: 'https://t.me/financialjuice', cats: ['macro'], every: 60 },
-  /* Their Telegram exists and STOPPED: sixty-three posts, the last one in May 2024, which is the
-     failure a channel name alone cannot show you. So this account is read from X with the rest of
-     the slow lane. Checked, not assumed - the channel parses fine and its newest message is two
-     years old. */
-  { id: 'kobeissi', name: 'The Kobeissi Letter', kind: 'x', url: 'KobeissiLetter',
-    home: 'https://x.com/KobeissiLetter', cats: ['macro'], every: 600,
-    note: 'X only. Their Telegram channel stopped publishing in May 2024, and X rate limits this endpoint per address, so it is polled slowly.' },
+  /* TWO CHANNELS, ONE NAME, AND ONLY ONE OF THEM IS ALIVE. `KobeissiLetter` - the X handle, which
+     is the obvious guess - is a Telegram channel that exists, parses cleanly and stopped posting
+     in May 2024 after sixty-three messages. `thekobeissiletter` is the live one, posting through
+     today. A dead channel is indistinguishable from a quiet one without looking at the newest
+     timestamp, which is why the poller measures it and the settings panel prints it. */
+  { id: 'kobeissi', name: 'The Kobeissi Letter', kind: 'tg', url: 'thekobeissiletter',
+    home: 'https://t.me/thekobeissiletter', cats: ['macro'], every: 120 },
   { id: 'wublockchain', beat: true, name: 'Wu Blockchain', kind: 'tg', url: 'WuBlockchainEnglish',
     home: 'https://t.me/WuBlockchainEnglish', cats: ['crypto'], every: 120 },
   { id: 'firstsquawk', name: 'First Squawk', kind: 'x', url: 'FirstSquawk',

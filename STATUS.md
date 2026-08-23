@@ -106,15 +106,16 @@ instant; only the scrollback goes back to the server.
 |---|---|---|
 | RSS / Atom | the publishers | their own feeds, polled every 45s to 5 min with conditional GETs |
 | Google News | Reuters, AP | both retired their public RSS; theirs answers 404 and 401 |
-| Telegram | Watcher Guru, Walter Bloomberg, FinancialJuice, Wu Blockchain | public channel pages, no key, no quota |
-| X embed | First Squawk, Unusual Whales, Kalshi, Kobeissi | the only free route, rate limited per address |
+| Telegram | Watcher Guru, Walter Bloomberg, FinancialJuice, Wu Blockchain, Kobeissi | public channel pages, no key, no quota |
+| X embed | First Squawk, Unusual Whales, Kalshi | the only free route, rate limited per address |
 
 X's embed endpoint is quota'd hard enough that eight handles polled in parallel refuse the whole
 IP for minutes - measured twice, from two directions. So everything that could move to Telegram
 did, four accounts remain on X at ten-minute intervals two minutes apart, and a refusal is printed
-against the source rather than looking like a quiet day. The Kobeissi Letter's Telegram channel
-exists and stopped publishing in May 2024, which is the failure a channel name alone cannot show
-you; it is read from X for that reason.
+against the source rather than looking like a quiet day. The Kobeissi Letter has TWO Telegram channels: `KobeissiLetter`,
+the obvious guess from the X handle, which parses cleanly and stopped posting in May 2024, and
+`thekobeissiletter`, which is live. A dead channel is indistinguishable from a quiet one except by
+its newest timestamp, so the poller measures that and the settings panel prints it.
 
 Stories are deduped three ways - the source's own id, the canonical URL, and a normalised title
 within six hours - which is what stops the same wire copy arriving through four publishers. The
