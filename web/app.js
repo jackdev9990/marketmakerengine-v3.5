@@ -2254,12 +2254,21 @@ function drawLegend(ctx, originX, plotW) {
        pointer is a control nobody discovers, and because it is always there the label never
        shifts. The gear is the door to the overlay's SETTINGS; the label opens its quick menu.
        Two hit regions on one row, because they answer two different questions. */
-    const w = 6 + 14 + labelW + 8;
+    /* A NOTE after the name, in quieter ink: what is true about this overlay right now, as
+       against what it is called. Only the auto-markers carry one - "today is 46% recorded,
+       profile withheld" - and it is not part of the row s name, so it does not follow the name
+       into the quick menu s title. */
+    const noteW = item.note ? ctx.measureText(item.note).width : 0;
+    const w = 6 + 14 + labelW + noteW + 8;
     ctx.fillStyle = PALETTE.bg;
     ctx.fillRect(originX + 2, y - 8, w, 16);
     drawGear(originX + 12, y, 5, hot ? PALETTE.ink : PALETTE.inkDim);
     ctx.fillStyle = hot ? PALETTE.ink : PALETTE.inkDim;
     ctx.fillText(item.label, originX + 20, y + 4);
+    if (item.note) {
+      ctx.fillStyle = PALETTE.inkFaint;
+      ctx.fillText(item.note, originX + 20 + labelW, y + 4);
+    }
     legendHits.push({ x: originX + 2, y: y - 8, w: 18, h: 16, part: 'gear',
       dialog: item.dialog, menu: item.menu, label: item.label, key: item.dialog + item.label });
     legendHits.push({ x: originX + 20, y: y - 8, w: labelW + 10, h: 16, part: 'label',
@@ -2759,7 +2768,7 @@ function draw() {
     ['bb.show', `BB ${cfg('bb.length')} ${cfg('bb.mult')}`, 'bb'],
     ['profile.show', 'Volume Profile', 'profile', 'vp'],
     ['tpo.show', 'TPO', 'tpo', 'tpo'],
-    ['markers.show', `Auto Markers${markerShortfall()}`, 'markers', 'mrk'],
+    ['markers.show', 'Auto Markers', 'markers', 'mrk', markerShortfall()],
     ['btLimit.show', 'Big Trades (limit)', 'btLimit', 'big'],
     ['btMarket.show', 'Big Trades (market)', 'btMarket', 'big'],
     ['btLive.show', 'Live Flow', 'btLive', 'big'],
@@ -2768,8 +2777,12 @@ function draw() {
     ['cpl.show', 'CPL', 'cpl', 'cpl'],
     ['liqmap.show', LiqMap.legendLabel(), 'liqmap'],
   ];
-  for (const [flag, label, dialog, menu] of legendRows) {
-    if (cfg(flag)) legendItems.push({ label, dialog, menu });
+  for (const [flag, label, dialog, menu, note] of legendRows) {
+    /* The NOTE is printed after the name on the legend row and nowhere else. It rode on the
+       label for one commit, and the label is also what titles the row s quick menu - so the
+       menu s foot read "Auto Markers - today is 81% recorded, profile withheld settings...".
+       A row s name is what it is called; a note is what happens to be true this minute. */
+    if (cfg(flag)) legendItems.push({ label, dialog, menu, note });
   }
   /* The legend owns the top-left column, so anything else that labels there starts below it -
      otherwise the TPO badge line and the first legend row print on top of each other. */
