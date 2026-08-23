@@ -473,8 +473,19 @@ function openFrvpDialog(id, onChange) {
     page.innerHTML = '';
     page.appendChild(row('Rows Layout', pick('rowsLayout', ROW_LAYOUTS, paintInputs)));
     /* ONE field, named the way the reference names it, meaning whatever the layout above says it
-       means - two fields would imply the two numbers coexist, and they do not. */
-    page.appendChild(row('Row Size', num('rowSize', 1, 2000)));
+       means - two fields would imply the two numbers coexist, and they do not.
+       Under AUTOMATIC it means nothing, because the count comes off the range's own length. It is
+       still drawn, disabled, with the reason under it: a control that cannot work here is more
+       honest visible and explained than quietly missing, which is the rule the settings window
+       next door already follows for the twenty-seven of its fields in the same position. */
+    const auto = get('rowsLayout') === 'Automatic';
+    const sizeField = num('rowSize', 1, 2000);
+    if (auto) sizeField.disabled = true;
+    page.appendChild(row('Row Size', sizeField));
+    if (auto) {
+      const note = el('div', 'dd-note dd-sub', 'Chosen from the length of the range.');
+      page.appendChild(note);
+    }
     page.appendChild(row('Volume', pick('volume', VOLUME_MODES)));
     page.appendChild(row('Value Area Volume', num('vaPct', 5, 99)));
     page.appendChild(row('Extend Right', flag('extendRight')));

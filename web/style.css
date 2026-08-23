@@ -339,7 +339,13 @@ input {
   transition: background-color .08s linear, color .08s linear, border-color .08s linear;
 }
 :focus { outline: none; }
-:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
+/* The focus ring belongs to a control that has no border of its own to change. TEXT ENTRY has
+   one, and states focus with it - see "the field, for TEXT" in controls.css - so it is exempted
+   here by SHAPE rather than by a list of class names, which drifts. A checkbox keeps the ring:
+   its border IS the box, so a border colour alone cannot also mean focused. */
+:focus-visible:not(input, select, textarea) { outline: 1px solid var(--focus); outline-offset: -1px; }
+input[type="checkbox"]:focus-visible,
+input[type="radio"]:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
 ::selection { background: var(--sel); }
 
 /* thin, quiet scrollbars instead of the OS defaults */
@@ -1485,6 +1491,11 @@ canvas { display: block; height: 100%; touch-action: none; cursor: crosshair; }
 .fld:last-child { border-bottom: 0; }
 .fld-disabled .fld-label { color: var(--ink-faint); }
 .fld-disabled .fld-input { opacity: .35; cursor: not-allowed; }
+/* ...and the same look when the CONTROL carries the disabled attribute rather than its row.
+   The settings window disables by wrapping a row; a dialog that builds one field at a time
+   disables the field, and a field that is dead but looks live is the one state worse than
+   either. One rule, so both routes read the same. */
+.fld-input:disabled { opacity: .35; cursor: not-allowed; }
 .fld-label { color: var(--ink); font-size: var(--t-lg); }
 .fld-help { grid-column: 1 / -1; color: var(--ink-faint); font-size: var(--t-md); line-height: var(--lh-text); }
 

@@ -51,7 +51,41 @@ import { maxOf } from './extent.js';
 /* TradingView's own words, so the dropdown reads the way the reference's does. The fourth volume
    mode is ours: the reference cannot split a row by AGGRESSOR because it has no footprint under
    it, and that split is the whole reason this product exists. */
-export const ROW_LAYOUTS = ['Number Of Rows', 'Ticks Per Row'];
+/* THREE, and the third is ours.
+ *
+ * The two references each pick one end of the same trade-off and hold it fixed: TradingView keeps
+ * the row COUNT constant and lets the height vary, Exocharts keeps the HEIGHT constant and lets
+ * the count vary. Both are honest and both are wrong out of the box, because a constant of either
+ * kind is right for one length of range and no other. Twenty-four rows is a clean profile over
+ * sixty bars, a spiky one over nine, and a bar chart over five hundred - which is not a setting
+ * anyone should have to learn before the tool is worth looking at.
+ *
+ * Automatic keeps neither constant: it reads the count off the range's own length. It is FIRST in
+ * the list and it is the shipped default, and the other two are exactly what they say on the tin
+ * for anyone who wants a number they chose. */
+export const ROW_LAYOUTS = ['Automatic', 'Number Of Rows', 'Ticks Per Row'];
+
+/**
+ * How many rows a range of `nBars` deserves.
+ *
+ * SIX TIMES THE CUBE ROOT, which is Rice's rule for histogram bins with the coefficient set by
+ * looking at the thing rather than by taste: rendered side by side over real bars at nine, sixteen,
+ * thirty-two, sixty, a hundred and twenty and five hundred bars, this is the curve whose profile
+ * read cleanly at every one of them. A square root grows too fast and brings the sawtooth back on
+ * short ranges; a constant is the fault being fixed.
+ *
+ * It depends on the RANGE and nothing else - not on the zoom, not on the plot height, not on where
+ * the chart is scrolled. That is the property the whole row grid is built around: the same range
+ * over the same data must draw the same profile every time you look at it.
+ *
+ * The two ceilings that matter are not here. A row can never be finer than one tick, because
+ * rowStepFor snaps to the tick grid; and a row is never drawn thinner than it can be read, because
+ * the pixel governor coarsens below that. This only has to answer "how much shape is in there".
+ */
+export function autoRows(nBars) {
+  const n = Math.max(1, Math.round(nBars) || 1);
+  return Math.max(10, Math.min(120, Math.round(6 * Math.cbrt(n))));
+}
 /* The fifth is the desktop app's literal wording for its bid-ask profile - "divides the volume
    profile into 2 columns where one shows the amount of bids and the other asks" - which is a
    different picture from the stacked split, not the same one described loosely. */
@@ -82,7 +116,7 @@ const LEGEND_H = 50;
 
 export const DEFAULTS = {
   /* ---- Inputs ---- */
-  rowsLayout: 'Number Of Rows',
+  rowsLayout: 'Automatic',
   /* BOTH REFERENCES SHIP 24, and this shipped 200 on the reasoning that 24 rows over a fixed
      range is a bar chart rather than a profile. Drawn side by side that reasoning is simply
      wrong, and it is the single thing that made this tool look cheap: 200 rows over a day's
@@ -93,9 +127,13 @@ export const DEFAULTS = {
      24 is the reference's number and it is the reference's number for this reason. A profile is
      read as a SHAPE - where volume piled up, where it did not, where the edges are - and a shape
      needs rows wide enough that each one is a fact. Anyone who wants a finer grid has the field,
-     and the governor still stops the finest settings from combing. This number belongs to the
-     SHIPPED layout, Number Of Rows. The one field is read as ticks under the other layout, where
-     anyone who switches is setting it themselves. */
+     and the governor still stops the finest settings from combing.
+     It is NOT the shipped layout's number any more - Automatic is, and Automatic does not read
+     this field at all; the dialog disables it and says why rather than leaving something that
+     looks live and is not. This is what you get the moment you pick Number Of Rows, which is the
+     reference's own default, so switching to the reference's layout gives you the reference's
+     answer. Under Ticks Per Row the same one field is read as ticks, where anyone who has
+     switched is setting it themselves. */
   rowSize: 24,
   /* TOTAL, one length per row, not the up/down split.
    *
@@ -308,8 +346,15 @@ const RENAMED = {
   frvpBarType: (v, out) => {
     out.volume = v === 'Volume' ? 'Total' : v === 'Delta' ? 'Delta' : 'Bid-Ask';
   },
-  frvpRows: (v, out) => { out.rowSize = v; },
-  frvpTicksPerRow: (v, out) => { out.rowSize = v; },
+  /* A STORED ROW COUNT CARRIES ITS LAYOUT WITH IT.
+   *
+   * These only wrote the number, which was harmless while the shipped layout was the one that
+   * reads a number. It stopped being harmless the moment Automatic became the default: a profile
+   * drawn in the first build with ninety rows set on it would come back reading its rows off the
+   * range and quietly ignoring the ninety, and a migration that drops the setting it is migrating
+   * is not a migration. Someone who typed a number meant the number. */
+  frvpRows: (v, out) => { out.rowSize = v; out.rowsLayout = 'Number Of Rows'; },
+  frvpTicksPerRow: (v, out) => { out.rowSize = v; out.rowsLayout = 'Ticks Per Row'; },
   frvpShowStats: (v, out) => { out.showInfo = v; },
   frvpVaLine: (v, out) => { out.showVah = v; out.showVal = v; },
   /* The range candle was a switch before it was a TYPE. On means the plain OHLC bar, which is
@@ -483,16 +528,30 @@ function dashFor(style) {
  * makes them unreadable, and then it gives a whole multiple of them, never a re-cut into
  * unrelated buckets.
  */
-export function rowStepFor(g, d, lo, hi) {
+export function rowStepFor(g, d, lo, hi, nBars) {
   const span = Math.max(1e-9, hi - lo);
   const tick = Number(d.frvpTick) > 0 ? Number(d.frvpTick) : (g.tickSize > 0 ? g.tickSize : 1);
   const size = Math.max(1, Math.round(optOf(d, 'rowSize')));
-  /* The tick is the quantum in both layouts: a row that is not a whole number of ticks straddles
+  const layout = optOf(d, 'rowsLayout');
+  /* Automatic needs to know how long the range is. The caller usually has that already - it has
+     just found the range's index bounds - so it passes it; anything calling this on its own gets
+     it worked out here rather than being made to care. */
+  let n = nBars;
+  if (layout === 'Automatic' && !Number.isFinite(n)) {
+    const src = (g && (g.allBars || g.bars)) || [];
+    const span2 = d.points && d.points.length >= 2
+      ? rangeIndices(src, Math.min(d.points[0].t, d.points[1].t), Math.max(d.points[0].t, d.points[1].t))
+      : null;
+    n = span2 ? span2[1] - span2[0] + 1 : src.length;
+  }
+  /* The tick is the quantum in every layout: a row that is not a whole number of ticks straddles
      the grid the data itself sits on, which shows up as rows that alternate light and heavy for
      no reason in the market. */
-  const want = optOf(d, 'rowsLayout') === 'Ticks Per Row'
+  const want = layout === 'Ticks Per Row'
     ? tick * size
-    : span / Math.max(4, Math.min(2000, size));
+    : layout === 'Automatic'
+      ? span / autoRows(n)
+      : span / Math.max(4, Math.min(2000, size));
   let step = Math.max(tick, Math.round(want / tick) * tick);
 
   const pxPerPrice = Math.abs(g.yOf(lo) - g.yOf(hi)) / span;
@@ -1004,9 +1063,9 @@ export function histogramLayout(d, g) {
   const vx1 = Math.min(g.plotW, x1);
   if (vx1 - vx0 < 2) return null;
 
-  const step = rowStepFor(g, d, plo, phi);
-  const last = all[i1];
   const n = i1 - i0 + 1;
+  const step = rowStepFor(g, d, plo, phi, n);
+  const last = all[i1];
   const key = `${t0}|${t1}|${step}|${optOf(d, 'vaPct')}|${n}|${last.volume}|${last.timeEnd}`;
   const vp = profileFor(() => all.slice(i0, i1 + 1), step, optOf(d, 'vaPct'), key);
   if (!vp) return null;
@@ -1162,7 +1221,7 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
   }
   if (!Number.isFinite(plo) || !Number.isFinite(phi)) { lastLevels.delete(d.id); return; }
 
-  const step = rowStepFor(g, d, plo, phi);
+  const step = rowStepFor(g, d, plo, phi, bars.length);
   const last = bars[bars.length - 1];
   const key = `${t0}|${t1}|${step}|${o.vaPct}|${bars.length}|${last.volume}|${last.timeEnd}`;
   const vp = profileFor(() => bars, step, o.vaPct, key);

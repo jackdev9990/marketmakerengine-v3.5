@@ -24,7 +24,7 @@ import { PALETTE } from '../web/lib/draw.js';
 import {
   VOLUME_MODES, PLACEMENTS, ROW_LAYOUTS, LINE_STYLES, TEXT_TYPES, CANDLE_TYPES,
   DEFAULTS, optOf, rowStepFor, buildProfile, developingSeries, infoRows, drawFrvp, axisLevelsOf, profileBuilds,
-  histogramLayout, occlusionRects,
+  histogramLayout, occlusionRects, autoRows,
 } from '../web/lib/frvp.js';
 import { frvpCovers } from '../web/lib/draw.js';
 import { valueAreaOf } from '../web/lib/profile.js';
@@ -208,9 +208,63 @@ if (!unread) ok('the painter consults every setting it declares');
   if (px >= 3.5) ok('no row is drawn thinner than it can be read');
   else bad('no row is drawn thinner than it can be read', `${px.toFixed(2)}px rows at 0.05 px/price`);
 
-  const byRows = rowStepFor(geomFor(4), drawing({ frvpRowSize: 24 }), lo, hi);
+  /* NAMED, not left to the default. This used to read `drawing({ frvpRowSize: 24 })` and the
+     shipped layout was Number Of Rows, so it tested what it said. The shipped layout is Automatic
+     now, and Automatic over this fixture happens to land on 25 rows - one inside the tolerance -
+     so the check went on passing while testing a different code path entirely. A layout test has
+     to name its layout. */
+  const byRows = rowStepFor(geomFor(4),
+    drawing({ frvpRowsLayout: 'Number Of Rows', frvpRowSize: 24 }), lo, hi);
   if (Math.abs((hi - lo) / byRows - 24) <= 2) ok('"Number Of Rows" lands on the count asked for');
   else bad('"Number Of Rows" lands on the count asked for', `${(hi - lo) / byRows} rows for 24 requested`);
+
+  /* ---- Automatic ----
+   *
+   * The count comes off the length of the RANGE, so the one thing it must do is grow with it -
+   * and the one thing it must not do is depend on anything else. A grid that moves when you zoom
+   * is the fault this whole file is built around, and a rule that reads the plot instead of the
+   * range would reintroduce it while looking like an improvement. */
+  const rowsFor = (n) => {
+    const step = rowStepFor(geomFor(4), drawing({ frvpRowsLayout: 'Automatic' }), lo, hi, n);
+    return Math.round((hi - lo) / step);
+  };
+  const short = rowsFor(9);
+  const mid = rowsFor(60);
+  const long = rowsFor(500);
+  if (short < mid && mid < long) ok(`Automatic follows the range (${short} / ${mid} / ${long} rows at 9 / 60 / 500 bars)`);
+  else bad('Automatic follows the range', `${short} / ${mid} / ${long}`);
+
+  /* Fewer rows than the fixed twenty-four on a short range is the whole point: nine bars cannot
+     fill twenty-four buckets evenly and what comes out is the sawtooth. */
+  if (short < 24) ok('a nine-bar range is cut coarser than the reference default');
+  else bad('a nine-bar range is cut coarser than the reference default', `${short} rows`);
+
+  /* SCALE-FREE. Same range, same data, three different price scales - and until the pixel
+     governor has to step in, the same grid. */
+  const stepAt = (ppp) => rowStepFor(geomFor(ppp), drawing({ frvpRowsLayout: 'Automatic' }), lo, hi, 60);
+  const s2 = stepAt(2);
+  const s4 = stepAt(4);
+  const s8 = stepAt(8);
+  if (s2 === s4 && s4 === s8) ok('Automatic reads the range, never the zoom');
+  else bad('Automatic reads the range, never the zoom', `${s2} / ${s4} / ${s8}`);
+
+  /* ...and zooming out still only ever coarsens it, which is the governor doing its job on top. */
+  if (stepAt(0.05) >= s4) ok('Automatic still only coarsens when the plot cannot hold the rows');
+  else bad('Automatic still only coarsens when the plot cannot hold the rows', `${stepAt(0.05)} < ${s4}`);
+
+  /* The rule itself: bounded at both ends and never going backwards, so no range can ask for one
+     row or for a thousand. */
+  let backwards = 0;
+  let outside = 0;
+  let prev = 0;
+  for (let n = 1; n <= 5000; n = Math.ceil(n * 1.3)) {
+    const r = autoRows(n);
+    if (r < prev) backwards++;
+    if (r < 10 || r > 120) outside++;
+    prev = r;
+  }
+  if (!backwards && !outside) ok(`autoRows is bounded [10,120] and never goes backwards (1 -> ${autoRows(5000)})`);
+  else bad('autoRows is bounded and monotone', `${backwards} backwards, ${outside} out of bounds`);
 
   const byTicks = rowStepFor(geomFor(4), drawing({ frvpRowsLayout: 'Ticks Per Row', frvpRowSize: 5 }), lo, hi);
   if (byTicks === 50) ok('"Ticks Per Row" is exactly that many ticks');
@@ -975,6 +1029,32 @@ for (const [label, extra] of combos) {
     stale++;
   }
   if (!stale) ok(`all ${CASES.length} ways the cached prefix can go stale rebuild it`);
+}
+
+/* ------------- 9. a stored row count survives the default changing --------
+ *
+ * The shipped layout is Automatic, which does not read Row Size at all. A profile drawn in the
+ * first build stored only a NUMBER - no layout, because there was only one - so without a
+ * migration it would come back reading its rows off the range and quietly ignoring the number
+ * somebody typed. A migration that drops the setting it is migrating is not a migration.
+ */
+{
+  const MIG = [
+    ['a first-build row count', { frvpRows: 90 }, 'Number Of Rows', 90],
+    ['a first-build ticks-per-row', { frvpTicksPerRow: 4, frvpRowsLayout: 'Ticks per row' }, 'Ticks Per Row', 4],
+    ['a profile that named its layout', { frvpRowsLayout: 'Number Of Rows', frvpRowSize: 40 }, 'Number Of Rows', 40],
+    ['a profile with nothing stored', {}, 'Automatic', DEFAULTS.rowSize],
+  ];
+  let wrong = 0;
+  for (const [label, extra, wantLayout, wantSize] of MIG) {
+    const d = drawing(extra);
+    const gotL = optOf(d, 'rowsLayout');
+    const gotS = optOf(d, 'rowSize');
+    if (gotL === wantLayout && gotS === wantSize) continue;
+    bad(`${label} keeps what it stored`, `layout ${gotL} size ${gotS}, wanted ${wantLayout} ${wantSize}`);
+    wrong++;
+  }
+  if (!wrong) ok(`all ${MIG.length} stored row settings survive Automatic becoming the default`);
 }
 
 console.log('');
