@@ -958,6 +958,7 @@ export function propsOf(id) {
     labelColor: d.labelColor || null,
     bands: d.bands ? JSON.parse(JSON.stringify(d.bands)) : null,
     bandMult: d.bandMult ? d.bandMult.slice() : null,
+    bandMode: d.bandMode || null,
     bandFill: !!d.bandFill,
     vis: d.vis ? JSON.parse(JSON.stringify(d.vis)) : null,
     points: d.points.map((pt) => ({ ...pt })),
@@ -1772,11 +1773,16 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
         xs[i] = xAt(s);
         ys[i] = g.yOf(s.price);
       }
-      const trace = (off) => {
+      /* HOW FAR OUT a band sits. Standard deviations is what a VWAP band means to most people and
+         stays the default; a percentage band is the same instrument read the way the rest of the
+         desk quotes a distance, and the reference offers both. */
+      const pct = d.bandMode === 'Percentage';
+      const offsetAt = (s, k) => (pct ? (s.price * k) / 100 : k * s.sd);
+      const trace = (k) => {
         ctx.beginPath();
         for (let i = 0; i < n; i++) {
           const s = series[i0 + i];
-          const y = off ? g.yOf(s.price + off * s.sd) : ys[i];
+          const y = k ? g.yOf(s.price + offsetAt(s, k)) : ys[i];
           if (i) ctx.lineTo(xs[i], y);
           else ctx.moveTo(xs[i], y);
         }
@@ -1788,13 +1794,13 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
         ctx.beginPath();
         for (let i = 0; i < n; i++) {
           const s = series[i0 + i];
-          const y = g.yOf(s.price + m1 * s.sd);
+          const y = g.yOf(s.price + offsetAt(s, m1));
           if (i) ctx.lineTo(xs[i], y);
           else ctx.moveTo(xs[i], y);
         }
         for (let i = n - 1; i >= 0; i--) {
           const s = series[i0 + i];
-          ctx.lineTo(xs[i], g.yOf(s.price - m1 * s.sd));
+          ctx.lineTo(xs[i], g.yOf(s.price + offsetAt(s, -m1)));
         }
         ctx.closePath();
         ctx.fillStyle = (d.bands.u1 && d.bands.u1.color) || lineCol;
@@ -1803,7 +1809,7 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
         ctx.globalAlpha = dim;
       }
 
-      /* The sigma bands: widest first, so the inner pair lands on top of the outer one, and each
+      /* The bands: widest first, so the inner pair lands on top of the outer one, and each
          one fainter than the band inside it. They wear the LINE's colour rather than a green, a
          gold and a teal invented for them - one instrument should read as one instrument, and
          which band is which is answered by how far it sits from the line, not by hue. */

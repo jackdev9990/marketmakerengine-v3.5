@@ -111,6 +111,11 @@ const AVWAP_SOURCE_OPTS = [
 /** Sigma, as every VWAP draws it until someone says otherwise. */
 const DEFAULT_BAND_MULT = [1, 2, 3];
 
+const AVWAP_BAND_MODES = [
+  { id: 'Standard Deviation', label: 'Standard Deviation' },
+  { id: 'Percentage', label: 'Percentage' },
+];
+
 /* A band with no colour of its own is drawn in the LINE's colour - see the paint. The window has
    to say the same thing, or its swatch offers to "change" a green the chart never drew. */
 const bandDefaultColor = (lineColor) => lineColor || Tools.defaultColorFor('avwap');
@@ -267,8 +272,14 @@ function openAvwapDialog(id, onChange) {
     /* How far out each band sits, in standard deviations. They were nailed to 1, 2 and 3 - the
        right defaults and the wrong only choice: someone who works a 1.5 band had no way to say
        so, on the one instrument whose bands are its whole second half. */
+    page.appendChild(row('Bands', makePick(
+      AVWAP_BAND_MODES, cur.bandMode || 'Standard Deviation',
+      (v) => { apply({ bandMode: v === 'Standard Deviation' ? null : v }); paintInputs(); },
+    )));
     const mult = cur.bandMult || DEFAULT_BAND_MULT;
     for (let n = 1; n <= 3; n++) {
+      /* No unit on the row: the Bands pick directly above says whether these are sigmas or
+         per cent, and repeating it three times reads as three different settings. */
       page.appendChild(row(`Band #${n} multiplier`, numField(mult[n - 1], 0.1, 10, (v) => {
         const next = (Tools.propsOf(id).bandMult || DEFAULT_BAND_MULT).slice();
         next[n - 1] = v;
@@ -375,6 +386,7 @@ function openAvwapDialog(id, onChange) {
       source: snapshot.source === 'hlc3' ? null : snapshot.source,
       bands: snapshot.bands,
       bandMult: snapshot.bandMult,
+      bandMode: snapshot.bandMode,
       bandFill: snapshot.bandFill || null,
       priceLabel: snapshot.priceLabel ? null : false,
       vis: snapshot.vis,
