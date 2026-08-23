@@ -102,7 +102,7 @@
 .wl-search {
   flex: 1 1 auto;
   min-width: 40px;
-  height: 24px;
+  height: var(--c-sm);
   padding: 0 8px;
   font: var(--t-md) var(--ui);
 }
