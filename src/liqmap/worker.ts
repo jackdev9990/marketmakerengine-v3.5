@@ -37,13 +37,32 @@ const CFG = {
    * screen at any zoom anyone charts at. The levels that matter - the ones price can actually
    * reach this week - belong to smaller, more leveraged accounts further down the board.
    *
-   * Three thousand at forty per tick is a full sweep every twelve minutes at four requests a
-   * second, which is inside Hyperliquid's per-IP budget and cheap for a dataset that changes when
-   * positions change rather than continuously.
+   * Three thousand at twenty-four per tick is a full sweep every twenty minutes at under three
+   * requests a second - cheap for a dataset that changes when positions change rather than
+   * continuously, and leaving room on the box's weight budget for the liquidation feed, which
+   * spends a far heavier call and is the surface somebody is actually reading. See `chunk`.
    */
   whales: Number(process.env.LIQMAP_WHALES ?? 3000),
-  /** Accounts read per tick. whales/chunk ticks makes one full sweep. */
-  chunk: Number(process.env.LIQMAP_CHUNK ?? 40),
+  /**
+   * Accounts read per tick. whales/chunk ticks makes one full sweep.
+   *
+   * CUT FROM FORTY, to give the budget to the liquidation feed, and the arithmetic is the whole
+   * argument. Hyperliquid meters /info by weight per IP. This sweep spends a light call
+   * (clearinghouseState) many times: forty every ten seconds is 240 a minute. The feed spends a
+   * heavy one (userFillsByTime) rarely: its adaptive ceiling had settled at its FLOOR of thirty a
+   * minute on production, with eleven hundred candidate lookups a minute turned away and the venue
+   * still refusing - which is the two of them adding up to more than the box is allowed.
+   *
+   * Between the two, the feed is what somebody is reading. A liquidation it misses is gone; a
+   * position this sweep reads twenty minutes late is a level that barely moved in the meantime -
+   * the sweep's own header has always said it is background that can catch up on the next pass.
+   *
+   * Twenty-four is a full sweep every twenty minutes rather than twelve, still comfortably inside
+   * the ninety-minute position TTL, and it hands back roughly a fifth of the box's weight. The
+   * feed's ceiling is a control loop, so nothing here has to guess what to do with it - it will
+   * find the new level by itself.
+   */
+  chunk: Number(process.env.LIQMAP_CHUNK ?? 24),
   intervalMs: Number(process.env.LIQMAP_INTERVAL_MS ?? 10_000),
   concurrency: Number(process.env.LIQMAP_CONCURRENCY ?? 8),
   /**
