@@ -162,6 +162,20 @@ ok(sorted.order.length > 1
   ? sorted.order.every((v, i) => i === 0 || sorted.order[i - 1].localeCompare(v) <= 0)
   : true, 'sorting by asset puts them in name order', sorted.order.join(' '));
 
+/* ---- the switcher menu, which is a menu, which is where the bug was ---- */
+await fr.click('.wv-title .wv-copy');          // the "Wallets" button
+await fr.waitForSelector('.ctxmenu', { timeout: 5000 });
+await fr.locator('.ctxmenu .ctx-item', { hasText: 'Tracked wallets' }).first().click();
+await fr.waitForTimeout(1200);
+const backOnBoard = await fr.evaluate(() => document.querySelectorAll('.wv-brow').length);
+ok(backOnBoard >= 2, 'the Wallets menu goes back to the board', `${backOnBoard} rows`);
+await fr.locator('.wv-brow').first().click();
+await fr.waitForFunction(
+  () => document.querySelectorAll('.wv-row:not(.wv-hrow):not(.wv-brow):not(.wv-skel)').length > 0,
+  null, { timeout: 45_000 },
+).catch(() => {});
+await fr.waitForTimeout(1500);
+
 /* ---- a position's coin opens that coin's chart ----
  *
  * The hook existed for a day with nothing wired to it, which is the failure mode this catches: the

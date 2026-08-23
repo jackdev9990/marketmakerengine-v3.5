@@ -357,23 +357,24 @@ export function renderWalletView(host, opts = {}) {
       row.addEventListener('contextmenu', (e) => {
         e.preventDefault();
         e.stopPropagation();
+        /* showMenuAt hands the callback the entry's `action` string, not the entry. */
         showMenuAt({ x: e.clientX, y: e.clientY }, [
-          { label: 'Open', act: 'open' },
-          { label: t.label ? 'Rename' : 'Give it a name', act: 'name' },
-          { label: 'Copy address', act: 'copy' },
+          { label: 'Open', action: 'open' },
+          { label: t.label ? 'Rename' : 'Give it a name', action: 'name' },
+          { label: 'Copy address', action: 'copy' },
           { sep: true },
-          { label: 'Stop tracking', act: 'drop', tone: 'danger' },
-        ], (it) => {
-          if (it.act === 'open') mountAccount(t.address);
-          else if (it.act === 'copy') navigator.clipboard?.writeText(t.address).catch(() => {});
-          else if (it.act === 'name') {
+          { label: 'Stop tracking', action: 'drop', tone: 'danger' },
+        ], (act) => {
+          if (act === 'open') mountAccount(t.address);
+          else if (act === 'copy') navigator.clipboard?.writeText(t.address).catch(() => {});
+          else if (act === 'name') {
             askText('Name this wallet', 'A name you will recognise', t.label).then((label) => {
               if (label == null) return;
               relabel(t.address, String(label).trim());
               mountBoard();
               void loadBoard();
             });
-          } else if (it.act === 'drop') {
+          } else if (act === 'drop') {
             untrackWallet(t.address);
             mountBoard();
             void loadBoard();
@@ -481,18 +482,18 @@ export function renderWalletView(host, opts = {}) {
       const r = switcher.getBoundingClientRect();
       const tracked = loadTracked();
       showMenuAt({ x: r.left, y: r.bottom + 4 }, [
-        { label: 'Tracked wallets', act: 'board' },
-        { label: 'Track a wallet…', act: 'add' },
+        { label: 'Tracked wallets', action: 'board' },
+        { label: 'Track a wallet…', action: 'add' },
         ...(tracked.length ? [{ sep: true }] : []),
         ...tracked.map((t) => ({
           label: t.label || short0x(t.address),
           checked: t.address === state.address,
-          act: `go:${t.address}`,
+          action: `go:${t.address}`,
         })),
-      ], (it) => {
-        if (it.act === 'board') mountBoard(), void loadBoard();
-        else if (it.act === 'add') addWallet();
-        else if (typeof it.act === 'string' && it.act.startsWith('go:')) mountAccount(it.act.slice(3));
+      ], (act) => {
+        if (act === 'board') { mountBoard(); void loadBoard(); }
+        else if (act === 'add') addWallet();
+        else if (typeof act === 'string' && act.startsWith('go:')) mountAccount(act.slice(3));
       });
       e.stopPropagation();
     });

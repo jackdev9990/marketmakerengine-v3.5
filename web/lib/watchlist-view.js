@@ -33,9 +33,13 @@
  */
 import { lucide } from './icons.js';
 import { showMenuAt } from './menu.js';
+import { askText, askConfirm } from './ask.js';
 import { full, short } from './draw.js';
 
-const KEY = 'orderflow.watchlist.v1';
+const LISTS_KEY = 'orderflow.watchlists.v1';
+/* The single list this feature shipped with. Read once, wrapped as the first named list, and then
+   left alone - deleting it would take somebody's list with it if they ever open an older build. */
+const LEGACY_KEY = 'orderflow.watchlist.v1';
 const PREF_KEY = 'orderflow.watchlistPrefs.v1';
 const POLL_MS = 3000;
 const SPARK_MS = 5 * 60_000;
@@ -70,19 +74,59 @@ const el = (tag, cls, text) => {
   return n;
 };
 
-export function loadWatchlist() {
+/* SEVERAL LISTS, because one is not how anyone watches a market.
+ *
+ * A single list ends up holding the majors, the three alts someone is actually trading and
+ * whatever they were looking at last week, all in the same column - and the answer everywhere
+ * else in this trade is named lists you switch between. The record is an ARRAY rather than an
+ * object keyed by name: the order they appear in the menu is a choice too, and object key order
+ * is not something to build a menu on.
+ *
+ * Shape: { active: <index>, lists: [{ name, rows: [...] }] }
+ */
+function normaliseRows(rows) {
+  return Array.isArray(rows) ? rows.filter((r) => r && r.venue && r.symbol) : [];
+}
+
+export function loadLists() {
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (Array.isArray(raw) && raw.length) return raw.filter((r) => r && r.venue && r.symbol);
-    /* An EMPTY stored list is a decision - somebody removed everything - and re-seeding it would
-       put the rows back every reload. Only the absence of the key seeds. */
-    if (Array.isArray(raw)) return [];
-  } catch { /* corrupt storage seeds like a new install */ }
-  return SEED.slice();
+    const raw = JSON.parse(localStorage.getItem(LISTS_KEY) || 'null');
+    if (raw && Array.isArray(raw.lists) && raw.lists.length) {
+      const lists = raw.lists
+        .filter((l) => l && typeof l.name === 'string')
+        .map((l) => ({ name: l.name, rows: normaliseRows(l.rows) }));
+      if (lists.length) {
+        const active = Number.isInteger(raw.active) ? Math.min(Math.max(0, raw.active), lists.length - 1) : 0;
+        return { active, lists };
+      }
+    }
+  } catch { /* corrupt record falls through to the migration, then to the seed */ }
+
+  /* The single-list build's key, carried over once - including an EMPTY one, because emptying the
+     list was a decision and re-seeding it here would put the rows back. */
+  try {
+    const legacy = JSON.parse(localStorage.getItem(LEGACY_KEY) || 'null');
+    if (Array.isArray(legacy)) return { active: 0, lists: [{ name: 'Main', rows: normaliseRows(legacy) }] };
+  } catch { /* not there, or unreadable */ }
+
+  return { active: 0, lists: [{ name: 'Main', rows: SEED.slice() }] };
+}
+
+function saveLists(rec) {
+  try { localStorage.setItem(LISTS_KEY, JSON.stringify(rec)); } catch { /* private mode: session only */ }
+}
+
+/** The rows of the list being shown. */
+export function loadWatchlist() {
+  const rec = loadLists();
+  return (rec.lists[rec.active] || rec.lists[0]).rows.slice();
 }
 
 function saveWatchlist(rows) {
-  try { localStorage.setItem(KEY, JSON.stringify(rows)); } catch { /* private mode: session only */ }
+  const rec = state ? state.lists : loadLists();
+  const list = rec.lists[rec.active] || rec.lists[0];
+  list.rows = rows.slice();
+  saveLists(rec);
 }
 
 /* Sort, and which columns are on, survive the session the same way the list does: a preference
@@ -175,9 +219,11 @@ let state = null;   // one mount at a time; the view owns the panel
 export function renderWatchlist(host, opts) {
   closeWatchlist();
   const wrap = el('div', 'wl');
+  const lists = loadLists();
   state = {
     wrap,
-    rows: loadWatchlist(),
+    lists,
+    rows: (lists.lists[lists.active] || lists.lists[0]).rows.slice(),
     prefs: loadPrefs(),
     opts,
     prices: {},
@@ -203,7 +249,20 @@ export function renderWatchlist(host, opts) {
   back.addEventListener('click', () => opts.onBack && opts.onBack());
   head.appendChild(back);
 
-  head.appendChild(el('span', 'wl-title', 'Watchlist'));
+  /* The name of the list IS the title. "Watchlist" over a list called Majors is a label naming
+     the furniture instead of the thing in it. */
+  const listBtn = el('button', 'wl-listname');
+  listBtn.type = 'button';
+  listBtn.title = 'Switch, rename or add a list';
+  state.listLabel = el('span', null, '');
+  listBtn.appendChild(state.listLabel);
+  listBtn.appendChild(lucide('chevronDown', 12));
+  listBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const r = listBtn.getBoundingClientRect();
+    openListMenu(r.left, r.bottom + 4);
+  });
+  head.appendChild(listBtn);
   state.count = el('span', 'wl-count');
   head.appendChild(state.count);
 
@@ -283,6 +342,7 @@ export function renderWatchlist(host, opts) {
   body.addEventListener('keydown', onKey);
 
   applyCols();
+  paintListName();
   paintColhead();
   build();
   void refresh();
@@ -466,9 +526,10 @@ function emptyState(n) {
   const { body } = state;
   const msg = body.querySelector('.wl-empty');
   if (n) { if (msg) msg.remove(); return; }
+  const name = (state.lists.lists[state.lists.active] || {}).name || 'this list';
   const text = state.rows.length
     ? `Nothing matches "${state.search.value.trim()}".`
-    : 'Nothing on the list. Add an instrument to start one.';
+    : `Nothing on ${name}. Add an instrument to start it.`;
   if (msg) { msg.textContent = text; return; }
   body.appendChild(el('div', 'wl-empty', text));
 }
@@ -571,41 +632,119 @@ function moveToTop(key) {
 }
 
 function rowMenu(x, y, r, key) {
+  /* showMenuAt hands the callback the entry's `action` string, not the entry. */
   showMenuAt({ x, y }, [
-    { label: `Open ${r.symbol}`, act: 'open' },
-    { label: 'Copy symbol', act: 'copy' },
+    { label: `Open ${r.symbol}`, action: 'open' },
+    { label: 'Copy symbol', action: 'copy' },
     { sep: true },
-    { label: 'Move to top', act: 'top' },
-    { label: 'Remove from list', act: 'remove', tone: 'danger' },
-  ], (it) => {
-    if (it.act === 'open') open(r);
-    else if (it.act === 'copy') navigator.clipboard?.writeText(r.symbol).catch(() => {});
-    else if (it.act === 'top') moveToTop(key);
-    else if (it.act === 'remove') remove(key);
+    { label: 'Move to top', action: 'top' },
+    { label: 'Remove from list', action: 'remove', tone: 'danger' },
+  ], (act) => {
+    if (act === 'open') open(r);
+    else if (act === 'copy') navigator.clipboard?.writeText(r.symbol).catch(() => {});
+    else if (act === 'top') moveToTop(key);
+    else if (act === 'remove') remove(key);
   });
+}
+
+/* Switching, naming and adding lists. Rename and New both ask for a name through the app's own
+   ask dialog rather than a native prompt - the same rule the rest of the chrome follows. */
+function openListMenu(x, y) {
+  const rec = state.lists;
+  showMenuAt({ x, y }, [
+    { head: 'Lists' },
+    ...rec.lists.map((l, i) => ({
+      label: `${l.name}  (${l.rows.length})`,
+      checked: i === rec.active,
+      action: `go:${i}`,
+    })),
+    { sep: true },
+    { label: 'New list…', action: 'new' },
+    { label: 'Rename…', action: 'rename' },
+    { label: 'Duplicate', action: 'copy' },
+    { label: 'Delete this list', action: 'drop', tone: 'danger' },
+  ], (picked) => {
+    const act = String(picked || '');
+    if (act.startsWith('go:')) showList(Number(act.slice(3)));
+    else if (act === 'new') {
+      askText('New list', 'A name for it', '').then((name) => {
+        const n = String(name || '').trim();
+        if (!n) return;
+        rec.lists.push({ name: n, rows: [] });
+        saveLists(rec);
+        showList(rec.lists.length - 1);
+      });
+    } else if (act === 'rename') {
+      const cur = rec.lists[rec.active];
+      askText('Rename list', 'A name for it', cur.name).then((name) => {
+        const n = String(name || '').trim();
+        if (!n) return;
+        cur.name = n;
+        saveLists(rec);
+        paintListName();
+      });
+    } else if (act === 'copy') {
+      const cur = rec.lists[rec.active];
+      rec.lists.push({ name: `${cur.name} copy`, rows: cur.rows.slice() });
+      saveLists(rec);
+      showList(rec.lists.length - 1);
+    } else if (act === 'drop') {
+      const cur = rec.lists[rec.active];
+      /* An empty list is nothing to lose, so it goes without a question; one with rows in it is
+         somebody's work. And the last list is emptied rather than removed - a watchlist panel
+         with no list at all is a state with no way back out of it. */
+      const go = () => {
+        if (rec.lists.length === 1) rec.lists[0].rows = [];
+        else rec.lists.splice(rec.active, 1);
+        saveLists(rec);
+        showList(Math.min(rec.active, rec.lists.length - 1));
+      };
+      if (!cur.rows.length) go();
+      else askConfirm('Delete list', `Delete "${cur.name}" and its ${cur.rows.length} rows?`)
+        .then((yes) => { if (yes) go(); });
+    }
+  });
+}
+
+function paintListName() {
+  const rec = state.lists;
+  state.listLabel.textContent = (rec.lists[rec.active] || rec.lists[0]).name;
+}
+
+/** Show list `i`: the rows change, everything about the panel's own state stays. */
+function showList(i) {
+  const rec = state.lists;
+  rec.active = Math.max(0, Math.min(i, rec.lists.length - 1));
+  saveLists(rec);
+  state.rows = rec.lists[rec.active].rows.slice();
+  state.last.clear();
+  state.sel = null;
+  paintListName();
+  build();
+  void loadSparks();
 }
 
 function openMenu(x, y) {
   const cols = state.prefs.cols;
   showMenuAt({ x, y }, [
     { head: 'Columns' },
-    ...OPTIONAL.map(([id, label]) => ({ label, checked: cols[id] !== false, act: `col:${id}` })),
+    ...OPTIONAL.map(([id, label]) => ({ label, checked: cols[id] !== false, action: `col:${id}` })),
     { sep: true },
-    { label: 'Manual order', checked: !state.prefs.sort, act: 'manual' },
+    { label: 'Manual order', checked: !state.prefs.sort, action: 'manual' },
     { sep: true },
-    { label: 'Remove every row', act: 'clear', tone: 'danger' },
-  ], (it) => {
-    if (typeof it.act === 'string' && it.act.startsWith('col:')) {
-      const id = it.act.slice(4);
+    { label: 'Remove every row', action: 'clear', tone: 'danger' },
+  ], (act) => {
+    if (typeof act === 'string' && act.startsWith('col:')) {
+      const id = act.slice(4);
       cols[id] = cols[id] === false;
       savePrefs(state.prefs);
       applyCols();
-    } else if (it.act === 'manual') {
+    } else if (act === 'manual') {
       state.prefs.sort = null;
       savePrefs(state.prefs);
       paintColhead();
       order();
-    } else if (it.act === 'clear') {
+    } else if (act === 'clear') {
       state.rows = [];
       saveWatchlist(state.rows);
       build();
@@ -733,10 +872,12 @@ function status() {
     footText.textContent = misses ? 'Cannot reach the price feed' : 'Connecting';
     return;
   }
+  /* UTC, like the status bar and the feed: two clocks on one screen disagreeing by an hour reads
+     as a stopped panel rather than as a timezone. */
   const t = new Date(fetchedAt);
   const two = (n) => String(n).padStart(2, '0');
-  const hhmmss = `${two(t.getHours())}:${two(t.getMinutes())}:${two(t.getSeconds())}`;
-  footText.textContent = stale ? `Stale, last update ${hhmmss}` : `Live, updated ${hhmmss}`;
+  const hhmmss = `${two(t.getUTCHours())}:${two(t.getUTCMinutes())}:${two(t.getUTCSeconds())}`;
+  footText.textContent = stale ? `Stale, last update ${hhmmss} UTC` : `Live, updated ${hhmmss} UTC`;
 }
 
 async function loadSparks() {

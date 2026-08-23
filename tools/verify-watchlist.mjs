@@ -59,6 +59,7 @@ await page.goto(URL, { waitUntil: 'domcontentloaded' });
    run left behind - a gate that depends on the machine's stored state is not a gate. */
 await page.evaluate(([key]) => {
   localStorage.removeItem('orderflow.watchlist.v1');
+  localStorage.removeItem('orderflow.watchlists.v1');
   localStorage.removeItem('orderflow.watchlistPrefs.v1');
   localStorage.setItem(key, JSON.stringify({
     tabs: [{
@@ -187,6 +188,76 @@ const folded = await fr.evaluate(() => {
 ok(folded.volHidden, 'turnover folds away in a narrow cell');
 ok(folded.fits, 'the row still fits its cell');
 ok(folded.nameShown, 'the instrument keeps its name');
+
+/* ---- 7b. THE MENUS, which is where this lane's one real bug lived ----
+ *
+ * showMenuAt hands its callback the entry's `action` STRING, not the entry. Every menu written
+ * here read `it.act` off it, so the first click threw and the menu did nothing - and no gate
+ * noticed, because no gate had ever opened one. Both are opened and used now.
+ */
+await page.setViewportSize({ width: 1200, height: 820 });
+await fr.waitForTimeout(400);
+const firstKey = await fr.evaluate(() =>
+  [...document.querySelectorAll('.wl-row:not(.wl-colhead)')].filter((n) => !n.hidden).map((n) => n.dataset.key)[1] ?? '');
+const box = await fr.locator('.wl-row:not(.wl-colhead)').nth(1).boundingBox();
+await page.mouse.click(box.x + 120, box.y + box.height / 2, { button: 'right' });
+await fr.waitForSelector('.ctxmenu', { timeout: 5000 });
+await fr.locator('.ctxmenu .ctx-item', { hasText: 'Move to top' }).first().click();
+await fr.waitForTimeout(500);
+const moved = await fr.evaluate(() =>
+  [...document.querySelectorAll('.wl-row:not(.wl-colhead)')].filter((n) => !n.hidden).map((n) => n.dataset.key)[0] ?? '');
+ok(moved === firstKey && !!firstKey, 'the row menu moves a row to the top', `${firstKey} -> ${moved}`);
+
+await fr.click('.wl-more');
+await fr.waitForSelector('.ctxmenu', { timeout: 5000 });
+await fr.locator('.ctxmenu .ctx-item', { hasText: 'Turnover' }).first().click();
+await fr.waitForTimeout(400);
+const putAway = await fr.evaluate(() => {
+  const cell = document.querySelector('.wl-row:not(.wl-colhead) .wl-vol');
+  return { hidden: !cell || cell.offsetParent === null, stored: localStorage.getItem('orderflow.watchlistPrefs.v1') ?? '' };
+});
+ok(putAway.hidden, 'the column menu puts turnover away');
+ok(/"turnover":false/.test(putAway.stored), 'and remembers it');
+/* put it back, so the next section measures the list this file describes */
+await fr.click('.wl-more');
+await fr.waitForSelector('.ctxmenu', { timeout: 5000 });
+await fr.locator('.ctxmenu .ctx-item', { hasText: 'Turnover' }).first().click();
+await fr.waitForTimeout(300);
+
+/* ---- 8. named lists: switching one changes the rows and nothing else ---- */
+await page.setViewportSize({ width: 1200, height: 820 });
+await fr.waitForTimeout(400);
+const named = await fr.evaluate(() => document.querySelector('.wl-listname span')?.textContent ?? '');
+ok(named === 'Main', 'the list wears its name', named);
+
+/* A second list, seeded through storage rather than through three dialog boxes - the dialogs are
+   the chrome's own and are covered where they live; what matters here is that switching works. */
+await page.evaluate(() => {
+  const rec = JSON.parse(localStorage.getItem('orderflow.watchlists.v1') || 'null')
+    || { active: 0, lists: [{ name: 'Main', rows: [] }] };
+  rec.lists.push({ name: 'Alts', rows: [{ venue: 'bybit', symbol: 'DOGEUSDT', market: 'linear' }] });
+  localStorage.setItem('orderflow.watchlists.v1', JSON.stringify(rec));
+});
+await page.reload({ waitUntil: 'domcontentloaded' });
+fr = null;
+for (let i = 0; i < 30 && !fr; i++) {
+  fr = page.frames().find((f) => f.url().includes('chart.html'));
+  if (!fr) await page.waitForTimeout(600);
+}
+await fr.waitForSelector('.wl-listname', { timeout: 20_000 });
+await fr.waitForTimeout(1500);
+await fr.click('.wl-listname');
+await fr.waitForSelector('.ctxmenu', { timeout: 5000 });
+await fr.locator('.ctxmenu .ctx-item', { hasText: /^Alts/ }).first().click();
+await fr.waitForTimeout(1200);
+const switched = await fr.evaluate(() => ({
+  name: document.querySelector('.wl-listname span')?.textContent ?? '',
+  rows: [...document.querySelectorAll('.wl-row:not(.wl-colhead)')].filter((n) => !n.hidden).map((n) => n.dataset.key),
+  stored: JSON.parse(localStorage.getItem('orderflow.watchlists.v1') || '{}').active,
+}));
+ok(switched.name === 'Alts', 'the menu switches list', switched.name);
+ok(switched.rows.length === 1 && switched.rows[0].includes('DOGE'), 'the rows are that list\'s rows', switched.rows.join(','));
+ok(switched.stored === 1, 'the chosen list is the one that comes back on reload');
 
 console.log(bad ? `\nverify:watchlist FAILED (${bad})` : '\nverify:watchlist ok');
 await browser.close();

@@ -456,6 +456,24 @@ body.panel .statusbar { display: none; }
   margin-left: -4px;
 }
 .wl-head .wl-title { flex: 0 0 auto; }
+/* The list's NAME is the title, and it is a control - so it wears a chevron and lights under the
+   pointer, rather than looking like a heading someone can click for no reason. */
+.wl-listname {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 6px 0 8px;
+  border: 0;
+  border-radius: var(--r);
+  background: transparent;
+  color: var(--ink);
+  font: 600 var(--t-md) var(--ui);
+  cursor: pointer;
+}
+.wl-listname:hover { background: var(--sel); }
+.wl-listname svg { color: var(--ink-faint); }
 .wl-search {
   flex: 1 1 auto;
   min-width: 60px;
