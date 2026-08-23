@@ -42,7 +42,6 @@ import { openFeedback } from './lib/feedback.js';
 import { openIndicatorsMenu } from './lib/indicators-menu.js';
 import { openHub } from './lib/hub.js';
 import { openPeriodSheet } from './lib/period-sheet.js';
-import { renderMobileTabs, openViewSheet } from './lib/mobile-chrome.js';
 import * as Alerts from './lib/alerts.js';
 import { openPeriodPicker } from './lib/period-picker.js';
 import { openWorkspaces, activeName as workspaceName } from './lib/workspaces.js';
@@ -360,7 +359,7 @@ function paintTabs() {
    * makes hiding it safe - before that, the "+" on this strip was the only door on a phone to the
    * news feed, the book and the watchlist. */
   document.body.classList.toggle('one-tab', TABS.tabs.length <= 1);
-  const tabHandlers = {
+  renderTabs(document.getElementById('tabs'), TABS, {
     activePeriod: () => periodLabel(),
     onSelect(i) {
       if (i === TABS.active) return;
@@ -556,25 +555,6 @@ function paintTabs() {
         }
       });
     },
-  };
-  renderTabs(document.getElementById('tabs'), TABS, tabHandlers);
-
-  /* THE SAME RECORD, THROUGH THE SAME HANDLERS, in the phone's own row.
-   *
-   * Not a second tab system: renderMobileTabs is a different DRAWING of `TABS`, and every verb it
-   * offers is one of the four already defined above. A tab opened on a phone is the tab the
-   * desktop comes back to, in the same order, on the same view - which is the whole reason this
-   * is a render and not a feature. */
-  renderMobileTabs(document.getElementById('mtabs'), TABS, {
-    activePeriod: tabHandlers.activePeriod,
-    onSelect: tabHandlers.onSelect,
-    onClose: tabHandlers.onClose,
-    /* "+" asks WHAT, then opens it through the doors that already exist. 'chartTab' is the
-       strip's own add; everything else is a view action the hub already calls. */
-    onAdd: () => openViewSheet((id) => {
-      if (id === 'chartTab') tabHandlers.onAdd();
-      else chromeApi.action(id);
-    }),
   });
 }
 
@@ -1518,6 +1498,18 @@ async function loadBars(extraDaysBack = 0) {
     setRight(null, 'autofit');
     S.vp.manualScale = false; // a new dataset at a different price range must not stay off-screen
     S.autofit = false;
+    /* A ZOOM ASKED FOR BEFORE THE DATA EXISTED, applied now that it does.
+     *
+     * Opening the liquidation map wants a week of bars on screen, not the autofit's hour and a
+     * half: the axis has to span the ladder, and over ninety minutes price moves half a per cent,
+     * so the candles arrive as a flat line against a wall of levels. Setting the count at the
+     * click cannot work - the autofit above runs after the bars land and overwrites it - so the
+     * request is parked and spent here, once. */
+    if (S.pendingBarCount) {
+      S.vp.count = S.pendingBarCount;
+      S.pendingBarCount = 0;
+      setRight(null, 'liqmap');
+    }
   }
   clampTraced('app');
   await loadOi();
@@ -2344,6 +2336,28 @@ function drawLegend(ctx, originX, plotW) {
 }
 
 const legendHitAt = (x, y) => legendHits.find((h) => x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h) || null;
+
+/* The TPO layer's own on-chart controls. It publishes its hit rectangles per frame rather than
+   the chart guessing where they are, so moving the stepper is a change in ONE file. */
+const tpoHitAt = (x, y) => (cfg('tpo.show') && TPO.tpoControlHits
+  ? TPO.tpoControlHits().find((h) => x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h) || null
+  : null);
+
+/** Act on a press inside a TPO control. Returns true when it consumed the press. */
+function tpoControlAt(x, y) {
+  const h = tpoHitAt(x, y);
+  if (!h) return false;
+  const now = cfg('tpoSet.widthMultiplier');
+  const next = h.act === 'widthReset' ? 1
+    : TPO.stepWidth ? TPO.stepWidth(now, h.act === 'widthUp' ? 1 : -1)
+      : now;
+  if (next !== now) {
+    setV(S.settings, 'tpoSet.widthMultiplier', next);
+    saveSettings(S.settings);
+    schedule();
+  }
+  return true;
+}
 
 
 /* The reference's own tooltip wording, with OUR keys in the badge. The wheel-mode button's title
@@ -3581,16 +3595,7 @@ function draw() {
         const tpoGeom = { ...geomBase, barsW, legendH, barX: (i) => geomBase.barX(i - view.from) };
         const tcfg = TPO.buildTpoConfig(cfg, fontStack(cfg('chart.font')));
         if (tpoAuto) tcfg.ticksPerBarMult = `${tpoMult} auto`;
-        /* Clipped to the price pane, which is what lets a session that begins off-screen be drawn
-           at its TRUE x and simply run out of the left edge. The renderer used to clamp such a
-           session to x=0 instead, and every off-screen session then stacked on that same column:
-           three days of letters superimposed in one smear at the left margin. */
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(0, 0, plotW, L.price.h);
-        ctx.clip();
         TPO.drawTpoSessions(ctx, model, tpoGeom, tcfg);
-        ctx.restore();
       } else {
         // baseline renderer: fewer panels honoured, but never a blank overlay
         drawTpo(ctx, model, { ...geomBase, tpoX: 0 }, {
@@ -5184,15 +5189,8 @@ function chrome() {
        carries it - the reference's own behaviour: the selector button reads the active period
        whenever the row cannot. Quick-row periods leave the caret bare; the row already says it. */
     const bt = cfg('chart.barType');
-    /* ON A PHONE THE CARET IS THE WHOLE PERIOD CONTROL, so it always says the period.
-     *
-     * The quick row costs 162 points of a 390-point bar to answer one question, and the tick
-     * multiplier - the control a footprint is actually read through, and the one people said was
-     * missing - needs a hundred of them. So the row stands down on a phone and this button takes
-     * its job: it names the running period and opens the sheet where every period is a chip. A
-     * bare chevron beside a hidden row would say nothing at all. */
     tfB.textContent = bt === 'Time'
-      ? ((!PHONE && TF_QUICK.includes(cfg('chart.timeframe'))) ? '' : cfg('chart.timeframe'))
+      ? (TF_QUICK.includes(cfg('chart.timeframe')) ? '' : cfg('chart.timeframe'))
       : `${bt} ${S.barParam || cfg('chart.barParam') || 'auto'}`;
     tfB.appendChild(lucide('chevronDown', 12));
   }
@@ -5804,6 +5802,9 @@ cv.addEventListener('pointerdown', (e) => {
       openLiqmapPanel();
       return;
     }
+    /* The TPO width stepper the profile layer draws on the chart. Same contract as a legend row:
+       the renderer says where its targets are, the chart routes the press. */
+    if (tpoControlAt(e.clientX - r0.left, e.clientY - r0.top)) return;
   }
 
   /* The first thing any new touch does is cancel the old glide. A chart still coasting when you
@@ -6209,6 +6210,9 @@ cv.addEventListener('pointermove', (e) => {
   const nextLeg = leg ? leg.key : null;
   if (nextLeg !== S.legendHover) { S.legendHover = nextLeg; schedule(); }
   if (leg) { cv.style.cursor = 'pointer'; return; }
+
+  const tpoCtl = tpoHitAt(x, y);
+  if (tpoCtl) { cv.style.cursor = 'pointer'; cv.title = tpoCtl.title; return; }
 
   const hit = paneHitAt(x, y);
   const nextHover = hit && hit.type !== 'resize' ? { type: hit.type, id: hit.id } : null;
@@ -7410,15 +7414,7 @@ function defaultTickFor(base) {
 }
 $('venueBtn').addEventListener('click', () => $('symBtn').click());
 
-/* THE CARET OPENS THE PHONE'S OWN PERIOD SHEET on a phone.
- *
- * It opened the desktop Select Period window, which is three sub-forty-point columns of Look
- * Back / Type / Period plus a session picker, a timezone picker and two disabled trade filters,
- * rendered into a 390pt sheet. The phone sheet - the one the hub's Period tile already opens - is
- * the same decision as rows of thumb-sized chips, and it was one door away from the control
- * everybody actually presses. Two doors to the same question, one of them unusable, is the
- * navigation complaint in miniature. */
-$('tfBtn').addEventListener('click', () => (PHONE ? openPhonePeriod() : api.action('period')));
+$('tfBtn').addEventListener('click', () => api.action('period'));
 
 /* The favourite timeframes, inline. Fixed set rather than user-curated for now: these six cover
  * what footprint traders actually run, and a curation UI is not worth its weight until someone
@@ -7832,12 +7828,6 @@ const mobilebar = $('mobilebar');
 if (mobilebar && typeof matchMedia !== 'undefined'
     && matchMedia('(max-width: 640px)').matches && COARSE) {
   mobilebar.hidden = false;
-  /* The view bar comes up with it, gated on exactly the same test - the stylesheet is gated that
-     way too, and a bar that appears without the layout that makes room for it lands on the
-     chart. paintTabs() has already run once by here and will run again on the next change; the
-     row is drawn empty until then rather than absent, so nothing moves when it fills. */
-  { const mt = $('mtabs'); if (mt) mt.hidden = false; }
-  paintTabs();
   for (const ic of mobilebar.querySelectorAll('.mb-ic')) {
     ic.appendChild(lucide(ic.dataset.ic, 18));
   }
