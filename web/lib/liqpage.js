@@ -105,10 +105,17 @@ export function heatBuckets(levels, mark, bucketFrac = 0.005) {
  * enough first impression to explain a lot of "it looks sloppy" on its own. */
 const SANE_MULT = 20;
 
-/** The sweep's topLong/topShort rows, in the shape his page reads. */
-export function levelsOf(map) {
+/**
+ * The sweep's topLong/topShort rows, in the shape his page reads.
+ *
+ * `fallbackMark` is the last traded price, and it is not a nicety: with no mark at all the sanity
+ * filter cannot run, the distance column has nothing to measure against and the sort falls back to
+ * price ascending - so a single refused mark turns the first screen into the ten most absurd
+ * numbers in the dataset. Hyperliquid's refusals are bursty and global, so that is not rare.
+ */
+export function levelsOf(map, fallbackMark) {
   if (!map) return [];
-  const mark = Number(map.mark) || 0;
+  const mark = Number(map.mark) || Number(fallbackMark) || 0;
   const rows = [];
   for (const [list, isLong] of [[map.topLong, true], [map.topShort, false]]) {
     for (const r of list || []) {
@@ -156,7 +163,10 @@ export function renderLiqPage(host, opts = {}) {
   root.appendChild(wrap);
   host.appendChild(root);
 
-  const mark = Number(map?.mark) || null;
+  /* What the venue says, or the last price the chart has, or nothing. The page prints an em dash
+     for a mark it does not have; what it must not do is rank and filter as though every level were
+     as plausible as every other. */
+  const mark = Number(map?.mark) || Number(opts.mark) || null;
 
   /* ---- header: icon, title, coin, and the mark on the right ---- */
   const head = el('div', 'lp-head');
@@ -181,7 +191,7 @@ export function renderLiqPage(host, opts = {}) {
     return root;
   }
 
-  const levels = levelsOf(map);
+  const levels = levelsOf(map, mark);
   if (!levels.length) {
     wrap.appendChild(el('div', 'lp-empty',
       `No tracked account holds an open ${ticker(coin)} position with a liquidation price right now.`));
@@ -221,7 +231,11 @@ export function renderLiqPage(host, opts = {}) {
   /* ---- levels board ---- */
   const board = el('div', 'lp-board');
   const hdr = el('div', 'lp-row lp-hdr');
-  for (const [t, cls] of [['Wallet', ''], ['Liq. price', 'r'], ['Distance', 'r'], ['Size', 'r'], ['Notional', 'r']]) {
+  /* A HEADER CELL CARRIES ITS COLUMN'S CLASS. Under 720px the board drops to three columns and
+     hides .lp-size and .lp-not - the header did not name its columns, so its five labels stayed
+     while the rows had three, and the header wrapped onto a second line. Naming them means the
+     one media query governs both, and a fourth column added later cannot desynchronise them. */
+  for (const [t, cls] of [['Wallet', ''], ['Liq. price', 'r'], ['Distance', 'r'], ['Size', 'lp-size r'], ['Notional', 'lp-not r']]) {
     hdr.appendChild(el('span', cls, t));
   }
   board.appendChild(hdr);

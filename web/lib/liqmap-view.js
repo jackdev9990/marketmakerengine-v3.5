@@ -27,6 +27,7 @@ import { shareShot } from './liqshot.js';
 import { notice } from './ask.js';
 import { openLiqLevel, profileCanvas } from './liqmap-panel.js';
 import { openWallet } from './wallet-window.js';
+import { renderLiqPage } from './liqpage.js';
 
 const REFRESH_MS = 20_000;
 
@@ -361,6 +362,22 @@ export function renderLiqmap(host, handlers = {}) {
   cv.className = 'lv-canvas';
   stage.appendChild(cv);
 
+  /* THE MAP TAB IS HIS PAGE.
+   *
+   * There were two liquidation maps in the new-tab list - "we have two liquidation heat maps now,
+   * and I only want one" - because the HyperDiscipline page had been built as a view of its own
+   * beside this one. They answer the same question, so they are one instrument now: the page is
+   * the tab you land on, and the field and the stops are a tab away. What the Map tab used to draw
+   * - a wall of levels over candles, under a search field and a rail of coin chips - is the thing
+   * he called generated. His page is a document with a hierarchy; that was a control panel with a
+   * picture in it.
+   *
+   * It goes INSIDE the stage rather than beside it, so the Map / Heatmap / Stops strip floats over
+   * the page exactly as it floats over the canvas and the three tabs never move. */
+  const page = el('div', 'lv-page');
+  page.hidden = true;
+  stage.appendChild(page);
+
   /* Wall or Heatmap: the live map answers "where are the walls NOW"; the heat view answers
      "which walls did price walk into" - the archive the server has been writing every five
      minutes since the sweep began, drawn as time x price. */
@@ -391,8 +408,7 @@ export function renderLiqmap(host, handlers = {}) {
       if (st.mode === m[0]) return;
       st.mode = m[0];
       for (const x of moderow.children) x.classList.toggle('on', x.textContent === m[1]);
-      tfrow.hidden = st.mode === 'heat';
-      heatrow.hidden = st.mode !== 'heat';
+      syncMode();
       st.view = null;
       st.priceZoom = 1;
       st.priceOff = 0;
@@ -950,6 +966,9 @@ export function renderLiqmap(host, handlers = {}) {
   };
 
   const paintSide = () => {
+    /* The Map tab shows the page, and the page carries its own cluster cards and its own footer.
+       Building a board nobody can see, every twenty seconds, is work for no reader. */
+    if (st.mode === 'wall') { side.innerHTML = ''; return; }
     side.innerHTML = '';
     if (st.mode === 'stops') return paintStopsSide();
     const m = st.m;
@@ -1679,6 +1698,9 @@ export function renderLiqmap(host, handlers = {}) {
 
   const renderNow = () => {
     if (!st) return;
+    /* The Map tab has no canvas to paint. fitBody still runs, because the narrow-layout class it
+       sets is what the OTHER two tabs come back to. */
+    if (st.mode === 'wall') { fitBody(); return; }
     const r = stage.getBoundingClientRect();
     const w = Math.round(r.width);
     const h = Math.round(r.height);
@@ -2602,6 +2624,49 @@ export function renderLiqmap(host, handlers = {}) {
     st.priceDrag = null;
   });
 
+  /* WHAT EACH TAB IS MADE OF, in one place.
+   *
+   * Three tabs and four things that can be on screen - the page, the canvas, the wallet board and
+   * two rows of controls - is exactly the arithmetic that goes wrong when each tab sets its own
+   * visibility at the point it switches. One function, called on every mode change and once at
+   * open, so a tab cannot be reached in a state nobody wrote down.
+   *
+   * The Map tab is the PAGE: no canvas, no board, no timeframes (there are no candles on it) and
+   * no camera (there is nothing on a canvas to photograph). And no view title either - the page
+   * carries its own heading, the mark and the sentence, and printing 'Liquidation Map' in the head
+   * above his own h1 is the same name twice. The coin control keeps its place on the right of the
+   * head because it is the one thing the page cannot do for itself. */
+  const syncMode = () => {
+    if (!st) return;
+    const wall = st.mode === 'wall';
+    page.hidden = !wall;
+    /* style, not the hidden attribute: .lv-canvas declares display:block and would win. */
+    cv.style.display = wall ? 'none' : '';
+    side.hidden = wall;
+    title.hidden = wall;
+    tfrow.hidden = st.mode !== 'stops';
+    heatrow.hidden = st.mode !== 'heat';
+    shot.hidden = wall;
+    /* The arrow keys act on the plot only while the pointer is over it. A hidden canvas gets no
+       pointerleave, so the flag has to be cleared by whoever hid it. */
+    if (wall) st.overCanvas = false;
+    if (wall) paintPage();
+  };
+
+  /* HIS PAGE, repainted from whatever the last good map was. renderLiqPage empties the host and
+     draws the whole document, which is cheap at this size and means there is no second code path
+     for 'the map changed' - the twenty-second refresh and a coin change are the same call. */
+  const paintPage = () => {
+    if (!st || st.mode !== 'wall') return;
+    /* THE LAST TRADED PRICE, when the venue will not say what the mark is. Hyperliquid's refusals
+       are bursty and global, and without a mark the page has nothing to measure distance against,
+       nothing to filter the venue's nonsense liquidation prices with and nothing to sort by - so
+       one refused tick turns the first screen into a ladder starting at $1,710. The candles are
+       already on hand for the other two tabs; this is the same fallback the price axis uses. */
+    const last = st.candles.length ? Number(st.candles[st.candles.length - 1].c) : 0;
+    renderLiqPage(page, { coin: st.coin, map: st.m, mark: last || 0 });
+  };
+
   /* --------------------------------------------------------------- loads */
 
   const loadMap = async () => {
@@ -2634,6 +2699,7 @@ export function renderLiqmap(host, handlers = {}) {
          tracked" would be describing the liq map's sample while the panel shows a dozen orders. */
       syncStatus();
       paintSide();
+      paintPage();
       render();
     } catch {
       /* Same rule: a network blip is not a market with no liquidation levels in it. */
@@ -2684,6 +2750,9 @@ export function renderLiqmap(host, handlers = {}) {
       if (Array.isArray(d?.candles) && d.candles.length) {
         st.candles = d.candles;
         st.candlesCoin = coin;
+        /* The page reads the last close as its fallback mark, so a price path that lands AFTER the
+           map has to repaint it - otherwise the first screen stays unranked until the next tick. */
+        paintPage();
       }
       render();
     } catch {
@@ -2717,6 +2786,7 @@ export function renderLiqmap(host, handlers = {}) {
        the tab that shows them is up. */
     if (st && st.mode === 'stops') loadStops();
   }, REFRESH_MS);
+  syncMode();
   paintPills('');
   loadMap();
   loadCandles();

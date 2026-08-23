@@ -15,7 +15,6 @@ import { renderWebLinks } from './weblinks.js';
 import { renderFlows, closeFlows } from './flows-view.js';
 import { renderWalletView, closeWalletView } from './wallet-view.js';
 import { renderLiqmap, closeLiqmapView } from './liqmap-view.js';
-import { renderLiqPage } from './liqpage.js';
 import { renderBookView, closeBookView } from './book-view.js';
 import { renderWatchlist, closeWatchlist } from './watchlist-view.js';
 import { renderNews, closeNews } from './news-view.js';
@@ -106,16 +105,7 @@ export function hideNewTab() {
 export const newTabVisible = () => !!host;
 
 /** Empty the page WITHOUT removing the close button, which lives outside the step flow. */
-/* The liquidation page's poll timers. Declared HERE, above clearSteps, rather than beside the
-   step that starts them: clearSteps is hoisted and callable, the const is not, and a module-scope
-   const used by a function declared before it is a temporal dead zone waiting for the first call
-   that happens during evaluation. */
-const liqPageTimers = [];
-
 function clearSteps() {
-  /* The page polls; leaving it running behind another view is a request every twenty seconds for
-     something nobody is looking at. */
-  while (liqPageTimers.length) clearInterval(liqPageTimers.pop());
   for (const n of [...host.children]) if (!n.classList.contains('newtab-close')) n.remove();
 }
 
@@ -144,21 +134,17 @@ function step1(handlers) {
     ]],
     ['Order flow', [
       { label: 'Order book', icon: 'dom', live: true, go: () => stepBook(handlers) },
-      /* LIQ MAP OPENS A CHART, not a chart of its own.
-       *
-       * His ask, twice: "why can't we put that same chart on the liquidation heatmap instead of
-       * the current chart that's there, and then overlay the liquidation levels on top of that."
-       * So this row hands the tab a real instrument and switches the overlay on. Everything that
-       * made the old pane feel wrong - its own candles, its own pan, its own idea of how wide a
-       * candle is - stops existing rather than getting closer.
-       *
-       * The FIELD - time by price, and the stops - has no chart equivalent, so it keeps its own
-       * pane one row down under the name people look for it by. */
-      { label: 'Liq Map', icon: 'vwap', live: true, go: () => stepLiqOnChart(handlers) },
-      /* His page, by name. The FIELD - time by price, and the stops - keeps its own pane a row
-         further down; this is the one he keeps asking for. */
-      { label: 'Liquidation map', icon: 'zap', live: true, go: () => stepLiqPage(handlers) },
-      { label: 'Liq Heatmap', icon: 'vwap', live: true, go: () => stepLiqmap(handlers) },
+      /* THE LEVELS ON A CHART ARE AN INDICATOR, and they live in the Indicators menu with the
+       * other thirty - "the liquidation heat map that is on top of the BTCUSD chart, that is
+       * supposed to be an indicator in the indicator menu". A row here that quietly opened a
+       * Bybit BTCUSD chart with an overlay switched on was a second liquidation heatmap in a
+       * list that should offer one, and it was the only row that changed the tab into something
+       * other than what it said. Indicators > Order flow > Liquidation Levels (chart overlay).
+       */
+      /* ONE ROW, because there is one instrument. His HyperDiscipline page is what it opens on;
+         the time-by-price field and the resting stops are tabs inside it rather than a second
+         entry in this list that reads as a second product. */
+      { label: 'Liquidation map', icon: 'zap', live: true, go: () => stepLiqmap(handlers) },
       { label: 'Liquidations', icon: 'zap', live: true, go: () => stepFlows(handlers) },
     ]],
     ['Watch', [
@@ -273,7 +259,10 @@ const ROOM_NAMES = {
 
 function stepFlows(handlers) {
   clearSteps();
-  if (handlers.onView) handlers.onView('Flows');
+  /* 'Liquidations', which is what the tile that opens it says, what the hub tile says and what
+     the view's own header says. It reported 'Flows' - the module's name, not the feature's - so
+     a tab opened from a door marked Liquidations came back labelled something else. */
+  if (handlers.onView) handlers.onView('Liquidations');
   /* A row names the wallet that took the liquidation, and the wallet inspector is already here -
      so the feed hands the address straight to it rather than making that a copy-paste. */
   renderFlows(host, {
@@ -285,34 +274,10 @@ function stepFlows(handlers) {
 /* The Liquidation Map - the HyperDiscipline heatmap as a panel-filling view. It replaces the
    page for the same reason Flows does: the map is not an overlay on a chart, it IS the view,
    and a panel that is the map is what makes chart-beside-map layouts real. */
-/* The liquidation levels ON the chart: hand the tab an instrument and turn the overlay on.
-   Falls back to the tab's own instrument when it already has one, so opening this from a chart
-   keeps the market you were looking at rather than dragging you to BTC. */
-function stepLiqOnChart(handlers) {
-  clearSteps();
-  if (handlers.onLiqOnChart) handlers.onLiqOnChart();
-  else stepLiqmap(handlers);
-}
-
-/* THE HYPERDISCIPLINE PAGE. A centred column: title, mark, one sentence, three cluster cards, a
-   board of levels. No search field, no chip rail, no tabs - all of which is what he was describing
-   when he said the thing looked generated. */
-function stepLiqPage(handlers, coin) {
-  clearSteps();
-  if (handlers.onView) handlers.onView('Liquidation map');
-  const want = coin || handlers.liqmapCoin || 'BTC';
-  const paint = (map) => renderLiqPage(host, { coin: want, map });
-  paint(null);
-  const load = () => fetch(`/api/liqmap?coin=${encodeURIComponent(want)}`)
-    .then((r) => (r.ok ? r.json() : null))
-    .then((m) => { if (m && Array.isArray(m.buckets)) paint(m); })
-    /* A blip is not a market with no levels in it: the page it is already showing stays. */
-    .catch(() => {});
-  load();
-  const t = setInterval(load, 20_000);
-  liqPageTimers.push(t);
-}
-
+/* THE LIQUIDATION MAP, which opens on the HyperDiscipline page and carries the time-by-price
+   field and the resting stops as its other two tabs. It used to be two entries in the menu and
+   two implementations of the poll behind them; the page lives in liqmap-view now, so this step
+   is the one door to all three. */
 function stepLiqmap(handlers, coin) {
   clearSteps();
   if (handlers.onView) handlers.onView('Liq Map');

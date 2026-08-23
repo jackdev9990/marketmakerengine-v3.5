@@ -198,6 +198,21 @@
 
    Every number below is his. Where one looks arbitrary it is because it is copied rather than
    re-derived. */
+/* WHAT THE MAP TAB TURNS OFF. Three of this view's parts declare a display, so the hidden
+   attribute alone does nothing to them - the canvas is switched with a style because .lv-canvas
+   declares display:block, and these three get the rule the platform expects instead. Same sheet
+   as the tab itself, so the pair cannot drift apart. */
+.lv-side[hidden], .lv-title[hidden], .lv-shot[hidden] { display: none; }
+
+/* THE MAP TAB'S HOST. His page is `position: absolute; inset: 0` against the nearest positioned
+   ancestor, so it needs one of its own rather than the stage: the Map / Heatmap / Stops strip
+   floats at top 8 and stands about thirty tall, and a document whose title starts at the top of
+   the stage would be printed straight through by it.
+
+   Deliberately silent on `display` - the hidden attribute is what switches this on and off, and a
+   rule that declares display here would beat it. */
+.lv-page { position: absolute; inset: 40px 0 0 0; }
+
 .lp-root { position: absolute; inset: 0; overflow-y: auto; background: var(--bg); }
 .lp-wrap { max-width: 1100px; margin: 0 auto; padding: 20px 16px 48px; color: var(--ink); }
 
@@ -299,6 +314,9 @@
 .lp-dist { color: var(--ink-faint); }
 .lp-dist.near { color: var(--neg); }
 .lp-size, .lp-not { color: var(--ink-dim); }
+/* ...except in the header, where every label is one ink. The classes are there so the narrow
+   layout can hide the header cell with its column, not to colour it. */
+.lp-hdr .lp-size, .lp-hdr .lp-not { color: inherit; }
 
 /* "Show more" under the table: an outline button, so it wears the system's frame and corner. */
 .lp-more {

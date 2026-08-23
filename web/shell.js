@@ -658,8 +658,12 @@ function sendToFocused(name) {
 const WIDGETS = [
   { id: 'chart', section: 'Charts', title: 'Chart', desc: 'Footprint / candles on any instrument',
     src: () => ({ ...(paneById(focused)?.pane.src || {}) }), skel: 'chart' },
-  { id: 'liqmap', section: 'Charts', title: 'Liquidations Map', desc: 'Hyperliquid liquidation levels',
-    src: () => ({ view: 'liqmap' }), skel: 'bars' },
+  /* One name and one skeleton for one instrument. It said "Liquidations Map" while every other
+     surface said Liquidation Map, and it drew a bars skeleton for a cell that now opens on a
+     document - a title, three cards and a table of levels. A skeleton that does not mirror what
+     arrives is a layout shift with extra steps. */
+  { id: 'liqmap', section: 'Charts', title: 'Liquidation Map', desc: 'Hyperliquid liquidation levels',
+    src: () => ({ view: 'liqmap' }), skel: 'table' },
   { id: 'flows', section: 'Feed', title: 'Liquidation Feed', desc: 'Live liquidations and large closes',
     src: () => ({ view: 'flows' }), skel: 'rows' },
   /* The book is the one widget that is PER INSTRUMENT, so it opens on whatever the focused panel
