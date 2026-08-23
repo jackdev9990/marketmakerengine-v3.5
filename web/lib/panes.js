@@ -381,11 +381,16 @@ function fillDayField(ctx, series, base, y, inner, barX, barW, alpha) {
  * what the colour is measured against. */
 function strokeDayBaseline(ctx, series, base, y, inner, barX, barW) {
   const clamp = (v) => Math.max(inner.y, Math.min(inner.y + inner.h, v));
-  /* Solid, not dashed. A dash reads as a projection or an estimate; this is a measured reading -
-     the number the day opened at - and every other datum line in the tool draws it solid. It was
-     also the only place in the pane speaking a second line language. */
+  /* THIN AND DASHED, at his word: "the horizontal line inside the indicator, the daily open - I
+     want it dashed instead of a straight line. Thin dash line."
+     I had made it solid on the argument that a dash reads as an estimate while this is a measured
+     reading. That argument is wrong here for a reason the argument could not see: this line is not
+     a level in the series, it is the DATUM the field is coloured against, and a datum wants to sit
+     behind the reading rather than compete with it. A one-pixel 2/2 dash in the quiet ink is
+     legible where it crosses a block and disappears where it does not, which is exactly the job. */
   ctx.strokeStyle = PALETTE.inkDim;
   ctx.lineWidth = 1;
+  ctx.setLineDash([2, 2]);
   ctx.beginPath();
   let prev = null;
   for (let i = 0; i < series.length; i++) {
@@ -399,6 +404,8 @@ function strokeDayBaseline(ctx, series, base, y, inner, barX, barW) {
     prev = b;
   }
   ctx.stroke();
+  /* Put the dash back, or every stroke drawn after this one in the frame inherits it. */
+  ctx.setLineDash([]);
 }
 
 export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
