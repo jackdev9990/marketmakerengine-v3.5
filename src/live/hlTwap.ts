@@ -154,6 +154,22 @@ export function noteTwapSlice(address: string, coin: string): void {
   }
 }
 
+/* A REFUSED ASK IS NOT AN ANSWERED ONE, and this is the same mistake in a second place.
+ *
+ * The wallet-coin pair is stamped before the request goes out, so a refusal used to retire that
+ * wallet for the full half hour - and refusals arrive in bursts, because the venue meters the
+ * whole box. Eighteen of the first sixty asks after a restart came back refused, and every one of
+ * them was a TWAP this process would then never look at again. Forgetting the stamp lets the next
+ * slice from that wallet - thirty seconds later, since a TWAP keeps printing - raise it again. */
+function forget(address: string): void {
+  for (const k of askedAt.keys()) if (k.startsWith(`${address}|`)) askedAt.delete(k);
+}
+
+/* A 429 is the venue saying the whole IP is over, not that this wallet is unwelcome. Asking harder
+   is exactly wrong; the queue is holding anyway and a TWAP is ten minutes wide. */
+const REFUSED_PAUSE_MS = 20_000;
+let refusedAt = 0;
+
 async function ask(address: string): Promise<void> {
   status.asks++;
   try {
@@ -163,7 +179,12 @@ async function ask(address: string): Promise<void> {
       body: JSON.stringify({ type: 'twapHistory', user: address }),
       signal: AbortSignal.timeout(12_000),
     });
-    if (!res.ok) { status.errors++; return; }
+    if (!res.ok) {
+      status.errors++;
+      if (res.status === 429) refusedAt = Date.now();
+      forget(address);
+      return;
+    }
     const rows = await res.json() as Array<{ time?: number; twapId?: number; state?: Record<string, any>; status?: { status?: string } }>;
     if (!Array.isArray(rows)) return;
     const now = Date.now();
@@ -203,11 +224,15 @@ async function ask(address: string): Promise<void> {
         kind: 'twap',
       });
     }
-  } catch { status.errors++; }
+  } catch {
+    status.errors++;
+    forget(address);
+  }
 }
 
 function pump(): void {
   const now = Date.now();
+  if (now - refusedAt < REFUSED_PAUSE_MS) return;
   if (now - minuteAt > 60_000) { minuteAt = now; asksThisMinute = 0; }
   while (queue.length) {
     if (asksThisMinute >= ASKS_PER_MIN) { status.waiting = queue.length; return; }
