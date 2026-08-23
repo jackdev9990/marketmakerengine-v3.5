@@ -158,9 +158,30 @@ export function openLiqLevel(bucket, mapObj, opts = {}) {
     : 'The largest accounts liquidating at this price. Longs here exit as forced selling, shorts '
       + 'as forced buying. Distances are from the Hyperliquid mark.'));
 
-  /* Bigger than it was. At 400x480 this is the "little window I can't see" - a drill-down whose
-     whole job is a readable list of accounts needs room for the list. */
-  openWindow({ id: 'liqmap-level', title: stops ? 'Stop level' : 'Liquidation level', body, w: 540, h: 640 });
+  /* WHEN "NOW" IS NOT WHEN YOU CLICKED.
+   *
+   * Opened from the heatmap, the click lands on a band that may be twenty hours old - but the
+   * accounts listed here are the ones at that price ON THIS SWEEP, because the archive stores
+   * levels and deliberately not per-account rows (a series of those is a position-history dataset
+   * for named wallets, which is a much larger claim about what this is for). Without a line saying
+   * so, the window silently answers a different question from the one that was asked. */
+  if (opts.asOf === 'now') {
+    body.appendChild(el('div', 'lm-note',
+      'You clicked a level in the archive; these are the accounts sitting on it right now. The '
+      + 'archive keeps the levels, not who was behind them at the time.'));
+  }
+
+  /* AS TALL AS ITS LIST, no taller.
+   *
+   * It was a fixed 540x640, which is right for a wall carrying a dozen accounts and absurd for the
+   * common case - one account, one row, and five hundred pixels of empty panel under it. A window
+   * mostly full of nothing reads as a thing that failed to load. The floor still leaves room for
+   * the heading, the total and the note; the ceiling is the old height, because past that the list
+   * should scroll rather than the window grow off the screen.
+   *
+   * Bigger than the 400x480 it started at either way: that was the "little window I can't see". */
+  const h = Math.max(280, Math.min(640, 236 + Math.max(1, rows.length) * 46));
+  openWindow({ id: 'liqmap-level', title: stops ? 'Stop level' : 'Liquidation level', body, w: 540, h });
 }
 
 /**

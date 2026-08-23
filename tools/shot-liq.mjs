@@ -53,7 +53,10 @@ const frame = page.frameLocator('iframe[src*="chart.html"]');
 await frame.locator('.lv-canvas').waitFor({ timeout: 40_000 });
 await page.waitForTimeout(7000);
 if (COIN) {
-  await frame.locator('.lv-pill', { hasText: COIN }).first().click().catch(() => {});
+  /* The chips are .ip-pill - the shared instrument-picker pill - not .lv-pill, which never
+     existed. A locator that matches nothing and is swallowed by .catch() reports success and
+     shoots the wrong coin, which is worse than throwing. */
+  await frame.locator('.lv-pills .ip-pill', { hasText: new RegExp(`^${COIN}$`) }).first().click({ timeout: 5000 });
   await page.waitForTimeout(4000);
 }
 if (TAB && TAB !== 'Map') {

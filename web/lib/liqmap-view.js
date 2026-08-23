@@ -1842,7 +1842,7 @@ export function renderLiqmap(host, handlers = {}) {
             topShort: conv(s.topBuy, 'short'),
           }, { kind: 'stops' });
         }
-      } else if (b && st.m) openLiqLevel(b, st.m);
+      } else if (b && st.m) openLiqLevel(b, st.m, st.mode === 'heat' ? { asOf: 'now' } : {});
     }
     render();
   });
