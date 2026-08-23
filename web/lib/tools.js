@@ -57,7 +57,10 @@ export const TOOLS = [
   { id: 'hline', title: 'Draw Horizontal Line', key: 'Alt H', points: 1, icon: 'hline' },
   { id: 'rect', title: 'Rectangle tool', key: 'R', points: 2, icon: 'rect' },
   { id: 'fib', title: 'Fibonacci tool', key: 'F', points: 2, icon: 'fib' },
-  { id: 'avwap', title: 'VWAP tool (anchored)', key: 'W', points: 1, icon: 'vwap' },
+  /* Named the way the reference names it, because the rail's whole brief is that its users
+     feel at home in it - and because "VWAP tool (anchored)" was a third spelling of a thing
+     the settings window and the indicator list both already called an Anchored VWAP. */
+  { id: 'avwap', title: 'Anchored VWAP', key: 'W', points: 1, icon: 'vwap' },
   /* legacy: true = old objects keep their spec (menus, dialogs), but the rail's fallback
      "anything ungrouped gets a row" loop skips it - Long and Short are its doors now. */
   { id: 'position', title: 'Position Long / Short', key: 'O', points: 2, icon: 'position', legacy: true },
