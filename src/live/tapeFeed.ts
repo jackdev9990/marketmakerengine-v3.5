@@ -23,7 +23,7 @@
  * anything - and recycle the socket only if that did not bring the tape back.
  */
 import { persistClosed } from './persist.js';
-import { journalTrade, journalCounts, heldAlready } from './tapeJournal.js';
+import { journalTrade, journalCounts, heldAlready, journalTail } from './tapeJournal.js';
 import { FootprintAccumulator } from '../aggregate/accumulator.js';
 import type { FootprintBar, Trade } from '../types.js';
 
@@ -84,6 +84,36 @@ export interface TapeFeed {
   subscribe(spec: LiveSpec, fn: Listener): () => void;
   subscribeTape(symbol: string, fn: (trades: Trade[]) => void): () => void;
   status(): { venue: string; rooms: unknown[]; sockets: unknown[] };
+}
+
+/**
+ * Fill a new live room's accumulator from the journal, back to the start of the bar it is
+ * forming. See bybitLive.ts for the failure this exists to stop - an empty accumulator makes the
+ * forming bar a fraction of its true size, every client refuses a partial bar over the archive's
+ * fuller copy, and the newest candle stops moving until the period turns over. The shape is
+ * identical here because the room lifecycle is.
+ */
+function seedRoomFromJournal(
+  venue: string,
+  room: { spec: LiveSpec; acc: FootprintAccumulator; barStart: number; dirty: boolean },
+): void {
+  const t0 = Date.now();
+  const barStart = Math.floor(t0 / room.spec.tfMs) * room.spec.tfMs;
+  let n = 0;
+  try {
+    for (const t of journalTail(venue, room.spec.symbol, barStart)) {
+      room.acc.add(t);
+      n++;
+    }
+  } catch (e) {
+    console.warn(`[live] room seed failed for ${venue} ${room.spec.symbol}: ${(e as Error).message}`);
+    return;
+  }
+  if (!n) return;
+  room.barStart = barStart;
+  room.dirty = true;
+  console.log(`[live] room ${venue} ${room.spec.symbol} ${room.spec.tickSize}/${room.spec.tfMs}ms `
+    + `seeded ${n} prints from the journal in ${Date.now() - t0}ms`);
 }
 
 export function createTapeFeed(feed: FeedSpec): TapeFeed {
@@ -306,6 +336,11 @@ export function createTapeFeed(feed: FeedSpec): TapeFeed {
           dirty: false,
           timer: null,
         };
+        /* SEEDED BEFORE IT JOINS THE FAN-OUT, for the reason bybitLive.ts spells out: an empty
+           accumulator makes the forming bar a fraction of its real size, every client refuses a
+           partial bar over the archive's fuller one, and the newest candle stops moving until the
+           period turns over. Synchronously, so no socket message can interleave. */
+        seedRoomFromJournal(feed.venue, room);
         rooms.set(key, room);
         void seedSymbol(spec.symbol);
         room.timer = setInterval(() => {

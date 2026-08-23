@@ -9,7 +9,7 @@
  * more bytes than any encoding change and it caps the client's repaint rate for free.
  */
 import { persistClosed } from './persist.js';
-import { journalTrade, journalCounts, heldAlready } from './tapeJournal.js';
+import { journalTrade, journalCounts, heldAlready, journalTail } from './tapeJournal.js';
 import { FootprintAccumulator } from '../aggregate/accumulator.js';
 import { politeFetch } from '../util/http.js';
 import type { FootprintBar, Trade } from '../types.js';
@@ -306,6 +306,33 @@ export function startRecording(symbol: string): void {
   void seedSymbol(symbol);
 }
 
+/**
+ * Fill a new room's accumulator from the journal, back to the start of the bar it is forming.
+ *
+ * Only the CURRENT bar: the ones before it are the archive's job, and a partial older bar would
+ * be refused by every client anyway. Failure is silent and harmless - a room that cannot read the
+ * journal is exactly the room this code shipped without, which is to say an empty one.
+ */
+function seedRoomFromJournal(room: Room): void {
+  const t0 = Date.now();
+  const barStart = Math.floor(t0 / room.spec.tfMs) * room.spec.tfMs;
+  let n = 0;
+  try {
+    for (const t of journalTail('bybit', room.spec.symbol, barStart)) {
+      room.acc.add(t);
+      n++;
+    }
+  } catch (e) {
+    console.warn(`[live] room seed failed for ${room.spec.symbol}: ${(e as Error).message}`);
+    return;
+  }
+  if (!n) return;
+  room.barStart = barStart;
+  room.dirty = true;
+  console.log(`[live] room ${room.spec.symbol} ${room.spec.tickSize}/${room.spec.tfMs}ms `
+    + `seeded ${n} prints from the journal in ${Date.now() - t0}ms`);
+}
+
 /** Subscribe to live partial bars. Returns an unsubscribe function. */
 export function subscribe(spec: LiveSpec, fn: Listener): () => void {
   const key = roomKey(spec);
@@ -319,6 +346,18 @@ export function subscribe(spec: LiveSpec, fn: Listener): () => void {
       dirty: false,
       timer: null,
     };
+    /* SEED IT BEFORE IT JOINS THE FAN-OUT.
+     *
+     * A room's accumulator starts empty, so one created twenty minutes into a thirty-minute bar
+     * reported a twentieth of that bar's volume - and every client refused it, correctly, because
+     * a partial live bar must never overwrite the archive's fuller copy. What the user saw was a
+     * newest candle that stopped moving until the period turned over. Measured on this install:
+     * the room said 6,765 where the archive said 17,573,868.
+     *
+     * The journal has the missing trades and always did. Read synchronously and BEFORE the room
+     * is in `rooms`, so no socket message can interleave and no print can arrive through both
+     * paths - Node runs one thing at a time, and that is the whole guarantee this relies on. */
+    seedRoomFromJournal(room);
     rooms.set(key, room);
     void seedSymbol(spec.symbol);
     room.timer = setInterval(() => {

@@ -191,6 +191,109 @@ export function heldAlready(already: Map<string, number> | undefined, t: Trade):
 }
 
 /**
+ * THE RECENT TAPE, back to `sinceMs`, read straight off the journal.
+ *
+ * A live room's accumulator starts EMPTY, and it can only be filled by trades that arrive after
+ * it exists - so a room created twenty minutes into a thirty-minute bar reported a twentieth of
+ * that bar's volume. Every client then refused it, correctly, because a partial live bar must
+ * never overwrite the archive's fuller copy of the same bar; the visible result was a chart whose
+ * newest candle simply stopped moving until the next period began.
+ *
+ * The data was never missing. The journal has had it all along - it is the recorder, running
+ * independently of who is watching - so a new room reads its own history back rather than waiting
+ * for the market to say it again.
+ *
+ * Read as a bounded TAIL, doubling until the window is covered or the cap is reached: a day is ten
+ * to twenty-five megabytes, a thirty-minute window is well under one, and reading either from the
+ * end costs a seek rather than a scan. Under-seeding is the failure mode when the cap is hit,
+ * which is the safe direction - a partial bar is refused by the same guard that refused an empty
+ * one, and nothing is ever counted twice.
+ *
+ * Callers must read SYNCHRONOUSLY and before the room joins the fan-out. Node runs one thing at a
+ * time, so a sync read cannot interleave with a socket message, and the room therefore cannot
+ * receive a print through both paths.
+ */
+const SEED_TAIL_START = 1 << 20;
+const SEED_TAIL_MAX = 32 << 20;
+
+export function journalTail(venue: string, symbol: string, sinceMs: number): Trade[] {
+  const out: Trade[] = [];
+  const days = new Set<string>([
+    new Date(sinceMs).toISOString().slice(0, 10),
+    new Date().toISOString().slice(0, 10),
+  ]);
+  const seen = new Set<string>();
+  for (const day of [...days].sort()) {
+    for (const t of tailOfDay(venue, symbol, day, sinceMs, seen)) out.push(t);
+  }
+  out.sort((a, b) => a.ts - b.ts);
+  return out;
+}
+
+function tailOfDay(
+  venue: string, symbol: string, day: string, sinceMs: number, seen: Set<string>,
+): Trade[] {
+  let fd: number;
+  try {
+    fd = openSync(join(journalDir(venue, symbol), `${day}.csv`), 'r');
+  } catch {
+    return [];               // no journal for that day: nothing to seed from, and that is fine
+  }
+  try {
+    const size = fstatSync(fd).size;
+    if (!size) return [];
+    let want = SEED_TAIL_START;
+    let text = '';
+    let covered = false;
+    while (!covered) {
+      const len = Math.min(want, size);
+      const buf = Buffer.alloc(len);
+      readSync(fd, buf, 0, len, size - len);
+      text = buf.toString('utf8');
+      /* A tail starts mid-line unless it starts at the file's own beginning. */
+      if (len < size) text = text.slice(text.indexOf('\n') + 1);
+      const firstComma = text.indexOf(',');
+      const firstTs = firstComma > 0 ? Number(text.slice(0, firstComma)) : NaN;
+      covered = len >= size || (Number.isFinite(firstTs) && firstTs <= sinceMs);
+      if (covered) break;
+      if (want >= SEED_TAIL_MAX) break;    // under-seed rather than read the world
+      want *= 4;
+    }
+    const out: Trade[] = [];
+    for (const line of text.split('\n')) {
+      if (!line) continue;
+      const [tsS, side, qtyS, priceS, idS] = line.split(',');
+      const ts = Number(tsS);
+      if (!Number.isFinite(ts) || ts < sinceMs) continue;
+      const sizeN = parseFloat(qtyS ?? '');
+      const price = parseFloat(priceS ?? '');
+      /* The same guard the importer keeps: a placeholder print at price 0 takes a bar's low to
+         zero and the price axis with it. */
+      if (!(sizeN > 0) || !(price > 0)) continue;
+      const id = idS ? idS.trim() : '';
+      if (id) {
+        if (seen.has(id)) continue;
+        seen.add(id);
+      }
+      out.push({
+        ts,
+        price,
+        size: sizeN,
+        side: (side ?? '').startsWith('b') ? 'buy' : 'sell',
+        venue,
+        symbol,
+        ...(id ? { id } : {}),
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/**
  * The newest timestamp already ON DISK for a symbol-day. Kept for callers that only need a cheap
  * high-water mark; the seed path uses journalCounts() instead, for the reasons above.
  */
