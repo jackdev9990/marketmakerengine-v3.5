@@ -234,7 +234,11 @@ export function renderTpoFlow(host, handlers = {}) {
   unmerge.addEventListener('click', () => resetMerges());
   bar.appendChild(unmerge);
   function paintMergeChip() {
-    unmerge.hidden = !state.merges.length;
+    /* Based on what is actually MERGED, not on what is stored. A merge is remembered by session
+       key and only applies while both of its ends are on the board, so a stored merge from
+       another span left a "Reset merges" chip standing over a board with no composite on it -
+       a control offering to undo something the reader cannot see. */
+    unmerge.hidden = !state.groups.some((g) => g.merged);
   }
 
   const stat = el('span', 'tpf-stat');
@@ -464,6 +468,7 @@ const MAX_ROWS = 600;
       }
     }
     state.groups = groups;
+    paintMergeChip();
   }
 
   function mergedGroup(from, to) {

@@ -31,6 +31,11 @@ await page.evaluate(() => {
     active: 0,
   }));
   localStorage.removeItem('orderflow.tpoflow.v1');
+  /* Merges are remembered per instrument and survive a reload by design, so a run has to clear
+     them or the "default" shot carries whatever the previous run merged. */
+  for (const k of Object.keys(localStorage)) {
+    if (k.startsWith('orderflow.tpoflow.merges')) localStorage.removeItem(k);
+  }
 });
 await page.reload({ waitUntil: 'domcontentloaded' });
 /* The chart and its views run in the shell's PANEL IFRAME, not in the top document, so every
