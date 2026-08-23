@@ -195,7 +195,7 @@ const S = {
   catalogue: [],
   pairs: [],
   oiSets: [],
-  big: { key: '', limit: [], market: [], loading: false, error: null },
+  big: { days: new Map(), limit: [], market: [], loading: false, error: null, have: 0, want: 0 },
   book: null,
   rekt: [],
   hover: null,
@@ -375,6 +375,22 @@ function releaseDraggedTab(i) {
  * symbol the tab happened to carry.
  *
  * Fixed once, for all of them, because the payload is built in one place. */
+/* What a tab IS, in the fields a fresh cell can open it from. A VIEW carries its view and only
+ * what that view can use: the order book is per instrument and keeps its market, the map keeps the
+ * coin it is actually showing so dragging the BTC map into a split does not open somebody else's
+ * default. A chart carries the chart fields, as it always did. */
+function tabSrc(t) {
+  return t.view
+    ? {
+      view: t.view,
+      ...(INSTRUMENT_VIEWS.has(t.view)
+        ? { venue: t.venue, symbol: t.symbol, market: t.market }
+        : {}),
+      ...(t.view === 'liqmap' ? { coin: liqmapCoin() || pendingLiqmapCoin } : {}),
+    }
+    : { venue: t.venue, symbol: t.symbol, tf: t.timeframe, tick: t.tick };
+}
+
 function tabDragOut(i, e) {
   const t = TABS.tabs[i];
   if (t.fresh && !t.view) { e.preventDefault(); return; } // still on the chooser
@@ -406,15 +422,7 @@ function tabDragOut(i, e) {
        instrument and keeps its market; the map keeps the coin it is actually showing, so
        dragging the BTC map into a split does not open somebody else's default. A chart
        carries the chart fields, as it always did. */
-    src: t.view
-      ? {
-        view: t.view,
-        ...(INSTRUMENT_VIEWS.has(t.view)
-          ? { venue: t.venue, symbol: t.symbol, market: t.market }
-          : {}),
-        ...(t.view === 'liqmap' ? { coin: liqmapCoin() || pendingLiqmapCoin } : {}),
-      }
-      : { venue: t.venue, symbol: t.symbol, tf: t.timeframe, tick: t.tick },
+    src: tabSrc(t),
   }));
   e.dataTransfer.effectAllowed = 'copyMove';
   toShell({ t: 'tab-drag' });
@@ -1347,27 +1355,98 @@ function drawBigTradePanels(behind, geomBase, barsW) {
   }
 }
 
+/* ONE DAY IS NOT THE WINDOW.
+ *
+ * The archive is stored per day and the chart holds up to eight of them, so a loader that read
+ * `S.date` alone drew big trades over the last day on screen and nothing at all over the rest -
+ * a night of BTC with no print above $100k, which is not a quiet night, it is a missing feed.
+ * Every day the loaded bars touch is fetched, one at a time, newest first, and the marks appear
+ * as each lands. A cold day is a real archive read of five seconds or so; a day already on the
+ * server's disk comes back at once, which is what makes streaming them in acceptable at all.
+ */
+const bigDayKey = (venue, symbol, date) => `${venue}:${symbol}:${date}`;
+
+/** The UTC days the loaded bars cover, newest first - which is the order they are wanted in. */
+function loadedDays() {
+  if (!S.bars.length) return [];
+  const out = [];
+  const first = new Date(S.bars[0].timeStart);
+  const last = new Date(S.bars[S.bars.length - 1].timeStart);
+  const d = new Date(Date.UTC(last.getUTCFullYear(), last.getUTCMonth(), last.getUTCDate()));
+  const floor = Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), first.getUTCDate());
+  while (d.getTime() >= floor && out.length < 12) {
+    out.push(d.toISOString().slice(0, 10));
+    d.setUTCDate(d.getUTCDate() - 1);
+  }
+  return out;
+}
+
+/** Merge the days that HAVE arrived into the two flat lists the renderers read. */
+function rebuildBig(days) {
+  const limit = [];
+  const market = [];
+  let have = 0;
+  for (const date of days) {
+    const day = S.big.days.get(bigDayKey(S.venue, S.symbol, date));
+    if (!day || day === 'failed') continue;
+    have++;
+    /* Loops, not push(...spread): a day of big prints is thousands of elements, and a spread
+       puts every one of them on the call stack at once - the exact overflow verify:hazards
+       exists to keep out. */
+    for (const p of day.limit) limit.push(p);
+    for (const p of day.market) market.push(p);
+  }
+  limit.sort((a, b) => a.t - b.t);
+  market.sort((a, b) => a.t - b.t);
+  /* New ARRAYS every time, deliberately: the renderer caches the day's filtered population
+     against the array it was handed, so a fresh array is how it learns the population changed. */
+  S.big.limit = limit;
+  S.big.market = market;
+  S.big.have = have;
+  S.big.want = days.length;
+}
+
+/* WHAT THE ROW ADMITS. The window can hold eight days and the archive arrives one day at a time,
+ * so a chart can legitimately be showing prints over the last two days and none over the six
+ * before them. Said out loud on the legend row, that is a load in progress; unsaid, it is a chart
+ * quietly claiming nothing large traded on Tuesday. */
+function bigDayNote() {
+  if (!S.big.want || S.big.have >= S.big.want) return '';
+  return ` - ${S.big.have} of ${S.big.want} days loaded${S.big.loading ? ', reading' : ''}`;
+}
+
 async function loadBigTrades() {
   const want = cfg('btLimit.show') || cfg('btMarket.show') || cfg('btPane.show');
   if (!want || !S.date) {
-    S.big = { key: '', limit: [], market: [], loading: false, error: null };
+    S.big = { days: S.big.days ?? new Map(), limit: [], market: [], loading: false, error: null, have: 0, want: 0 };
     return;
   }
-  const key = `${S.venue}:${S.symbol}:${S.date}`;
-  if (S.big.key === key || S.big.loading) return;
+  const days = loadedDays();
+  if (!days.length) return;
+  rebuildBig(days);
+
+  const missing = days.filter((d) => !S.big.days.has(bigDayKey(S.venue, S.symbol, d)));
+  if (!missing.length || S.big.loading) { chrome(); return; }
 
   S.big.loading = true;
   chrome();
-  const q = new URLSearchParams({ symbol: S.symbol, venue: S.venue, date: S.date });
+  const date = missing[0];   // newest first: the right-hand edge is what is being looked at
+  const q = new URLSearchParams({ symbol: S.symbol, venue: S.venue, date });
   const r = await fetch('/api/bigtrades?' + q).then((x) => x.json()).catch((e) => ({ error: String(e) }));
   S.big.loading = false;
-  if (r.error) {
-    S.big = { key, limit: [], market: [], loading: false, error: r.error };
-  } else {
-    S.big = { key, limit: r.limit ?? [], market: r.market ?? [], loading: false, error: null };
-  }
+  /* A day the archive does not have is remembered as absent rather than retried: without that
+     mark the loader asks for the same missing day on every frame that calls it. */
+  S.big.days.set(bigDayKey(S.venue, S.symbol, date),
+    r.error ? 'failed' : { limit: r.limit ?? [], market: r.market ?? [] });
+  /* A bounded cache. Days are kept across symbol switches so going back to a chart is instant,
+     but a session that walks the calendar would otherwise hold every day it ever opened - eight
+     thousand prints each. Oldest fetched, first evicted. */
+  while (S.big.days.size > 24) S.big.days.delete(S.big.days.keys().next().value);
+  S.big.error = r.error && S.big.have === 0 ? r.error : null;
+  rebuildBig(loadedDays());
   chrome();
   draw();
+  if (missing.length > 1) loadBigTrades();   // the next day, once this one has painted
 }
 
 async function loadBars(extraDaysBack = 0) {
@@ -2972,8 +3051,8 @@ function draw() {
     ['profile.show', 'Volume Profile', 'profile', 'vp'],
     ['tpo.show', 'TPO', 'tpo', 'tpo'],
     ['markers.show', 'Auto Markers', 'markers', 'mrk', (markerNoteShown = markerShortfall())],
-    ['btLimit.show', 'Big Trades (limit)', 'btLimit', 'big'],
-    ['btMarket.show', 'Big Trades (market)', 'btMarket', 'big'],
+    ['btLimit.show', 'Big Trades (limit)', 'btLimit', 'big', bigDayNote()],
+    ['btMarket.show', 'Big Trades (market)', 'btMarket', 'big', bigDayNote()],
     ['btLive.show', 'Live Flow', 'btLive', 'big'],
     ['rekt.show', 'REKT', 'rekt', 'rkt'],
     ['cprSettings.show', 'CPR', 'cprSettings', 'cpr'],
@@ -3088,20 +3167,6 @@ function draw() {
   /* ...and where the pointer is, so a drawing can answer a question about the exact place it is
    * being asked about. The fixed-range profile uses it to name the row under the cursor. */
   toolGeom.cursor = S.cursor;
-  /* THE DRAWINGS SIT ON THE SAME LATTICE THE FOOTPRINT DOES.
-   *
-   * geomBase has carried `dpr` and `crisp` from the day the cell edges were sharpened; toolGeom
-   * never did, so every drawing on the chart - and the fixed-range profile above all, because it
-   * is a wall of filled rectangles - was rasterised at whatever fraction of a device pixel its
-   * arithmetic landed on. Measured on the histogram drawn alone at a 1.5x ratio: nine per cent of
-   * the pixels down a column through it were blends, in a shape that has four colours. A shape
-   * whose every edge is a two-pixel gradient is what "soft" and "cheap" look like next to a
-   * ladder that is not.
-   *
-   * `crisp` is the same still-frame flag the bars use, so a drawing being dragged keeps its
-   * sub-pixel positions and stays smooth, and snaps the moment the hand stops. */
-  toolGeom.dpr = Math.min(2, devicePixelRatio || 1);
-  toolGeom.crisp = still;
   /* THE DRAWINGS SIT ON THE SAME LATTICE THE FOOTPRINT DOES.
    *
    * geomBase has carried `dpr` and `crisp` from the day the cell edges were sharpened; toolGeom
@@ -3276,9 +3341,10 @@ function draw() {
    * instead of them. Hidden entirely on a replay or on a chart wound back to an earlier day -
    * the book is live and has no archive, so today's depth over last Tuesday's candles would be
    * showing the future in the most direct way available. */
-  if (cfg('dbook.show') && S.book && S.date === todayUtc() && !Replay.isOn()) {
+  const dbookSrc = cfg('dbook.source') === 'Coinbase spot (full reach)' ? S.deepBook : S.book;
+  if (cfg('dbook.show') && dbookSrc && S.date === todayUtc() && !Replay.isOn()) {
     try {
-      drawBookLines(ctx, S.book, {
+      drawBookLines(ctx, dbookSrc, {
         yOf, tick, left: cplW, barsW, clipTop: 0, clipBottom: L.price.h, dpr: Math.min(2, devicePixelRatio || 1),
         priceLo: S.vp.priceLo, priceHi: S.vp.priceHi,
       }, {
@@ -5668,6 +5734,7 @@ function startLive() {
     const pinned = S.vp.right == null;
     const todayStart = Date.parse(todayUtc() + 'T00:00:00Z');
     let appended = 0;
+    let replaced = 0;
     for (const bar of incoming) {
       if (!bar || !Number.isFinite(bar.timeStart)) continue;
       const i = S.bars.findIndex((b) => b.timeStart === bar.timeStart);
@@ -5679,7 +5746,10 @@ function startLive() {
            with its own partial view, leaving a thin seam exactly one bar wide at the handover:
            the owner's chart read 19.4M volume on that bar, ours read 2.87M. Volume only grows
            for a fixed window, so more volume is strictly more complete. */
-        if (bar.timeStart >= todayStart && bar.volume >= (S.bars[i].volume || 0)) S.bars[i] = bar;
+        if (bar.timeStart >= todayStart && bar.volume >= (S.bars[i].volume || 0)) {
+          S.bars[i] = bar;
+          replaced++;
+        }
       } else if (!S.bars.length || bar.timeStart > S.bars[S.bars.length - 1].timeStart) {
         // remember what came from the tape rather than the archive, so the boundary can be drawn
         bar.fromLive = true;
@@ -5687,6 +5757,21 @@ function startLive() {
         appended++;
       }
     }
+    /* THE FORMING BAR CHANGED, SO EVERYTHING DERIVED FROM IT HAS TO.
+     *
+     * Every memo in draw() is keyed on barsId, which is `${S.barsSeq}:${SRC.length}` - a sequence
+     * that moves when a new WINDOW is loaded and a count that moves when a new BAR starts. A live
+     * print does neither: it replaces the forming bar in place, same index, same length. So the
+     * candle moved on every tick and everything measured FROM it did not - the VWAP, the moving
+     * averages, RSI, the volume profile, the TPO, the naked points of control and the auto-marker
+     * levels all froze until the bar closed. On a 15m chart that is a quarter of an hour of a
+     * line that looks live and is not, which is the worst shape a staleness bug can take.
+     *
+     * One counter, bumped where the tape actually changes something, invalidates all of them at
+     * once. Measured on a 1m chart with every indicator switched on: no change in long tasks and
+     * none in frame gaps, because the work was already being done on every pan and zoom frame -
+     * it was only the live edge that was being skipped. */
+    if (replaced || appended) S.barsSeq++;
     while (S.oi.length < S.bars.length) S.oi.push(null);
     if (!appended && !incoming.length) return;
     if (liveDownTimer) { clearTimeout(liveDownTimer); liveDownTimer = 0; }
@@ -5843,13 +5928,19 @@ function startRekt() {
 /* ---- live order book, for CPR's Live DOM period ---- */
 
 let domRelease = null;
+let deepBookRelease = null;
 
 function stopDom() {
   if (domRelease) {
     domRelease();
     domRelease = null;
   }
+  if (deepBookRelease) {
+    deepBookRelease();
+    deepBookRelease = null;
+  }
   S.book = null;
+  S.deepBook = null;
 }
 
 function startDom() {
@@ -5859,7 +5950,30 @@ function startDom() {
      opens it and only both being off closes it - a second EventSource for the same URL would be
      the same bytes twice, and the broker only dedupes what is asked for identically. */
   const wantCpr = cfg('cprSettings.period') === 'Live DOM' && cfg('cprSettings.show');
-  if ((!wantCpr && !cfg('dbook.show')) || S.venue !== 'bybit') return;
+  /* THE DEEP SPOT BOOK IS ITS OWN STREAM. It answers a different question to the venue book -
+     the bids parked thirty-five per cent from price, which only Coinbase's complete ladder can
+     show - so it rides its own subscription at its own honest cadence (a poll every thirty
+     seconds), works on any chart whose coin trades there, and deliberately does NOT feed the
+     staleness clock: thirty quiet seconds is its normal breathing, not a fault. Sizes arrive in
+     the coin and are converted to USD notional here, at each level's own price, so the labels
+     read in the unit the walls are talked about in. */
+  const deep = cfg('dbook.show') && cfg('dbook.source') === 'Coinbase spot (full reach)';
+  if (deep) {
+    deepBookRelease = acquireStream('/api/dom?' + new URLSearchParams({
+      venue: 'coinbase-full', symbol: S.symbol,
+    }), (ev) => {
+      let next;
+      try {
+        next = JSON.parse(ev.data);
+      } catch {
+        return;
+      }
+      const usd = (rows) => (rows || []).map(([p, s]) => [p, s * p]);
+      S.deepBook = { ...next, b: usd(next.b), a: usd(next.a) };
+      schedule();
+    });
+  }
+  if ((!wantCpr && !(cfg('dbook.show') && !deep)) || S.venue !== 'bybit') return;
   /* Depth is bounded by the PRICE RANGE the column can show, not by its width in pixels.
    *
    * The old rule tied levels to the column's width - sensible when the ladder had its own scale
@@ -7049,7 +7163,7 @@ const liveKey = () => JSON.stringify([cfg('data.live'), S.venue, S.symbol, tfMin
 /* The Live big-trades flow reads the same stream as the tape panel, so it belongs in this key:
    turning the flow on has to open the stream even when the panel stays closed. */
 const tapeKey = () => JSON.stringify([cfg('tape.show'), cfg('btLive.show'), cfg('tape.width'), S.venue, S.symbol]);
-const domKey = () => JSON.stringify([cfg('cprSettings.show'), cfg('cprSettings.period'), cfg('dbook.show'), S.venue, S.symbol]);
+const domKey = () => JSON.stringify([cfg('cprSettings.show'), cfg('cprSettings.period'), cfg('dbook.show'), cfg('dbook.source'), S.venue, S.symbol]);
 /* WHO ELSE WANTS THE LIQUIDATION FEED.
  *
  * It used to be one switch: the REKT indicator, and nothing else. But the fixed-range profile's
@@ -8733,6 +8847,48 @@ try { localStorage.removeItem('orderflow.tabsHidden.v1'); } catch { /* private m
 {
   const strip = $('tabstrip');
   if (strip) strip.hidden = false;
+}
+
+/*
+ * THE STRIP'S EMPTY GROUND MOVES THE WHOLE PANEL.
+ *
+ * Dragging a TAB takes that tab somewhere else, which is right when a panel holds several - but it
+ * left no way at all to move the panel itself. A chart with three tabs could be resized and closed
+ * and nothing else; rebuilding it on the other side of the grid meant dragging every tab out one
+ * at a time. The background of the strip is the title bar every windowing system puts a handle on,
+ * so it carries the pane: the shell moves the node and no document reloads.
+ *
+ * Only from the strip ITSELF. A dragstart that began on a tab bubbles up through here, and acting
+ * on it would carry the whole panel every time somebody moved one tab.
+ */
+{
+  const nav = $('tabs');
+  if (nav && inShell) {
+    nav.draggable = true;
+    nav.addEventListener('dragstart', (e) => {
+      if (e.target !== nav) return;                 // a tab is being dragged, not the panel
+      const ghost = document.createElement('div');
+      ghost.className = 'tab-ghost';
+      ghost.textContent = TABS.tabs.length > 1 ? `panel - ${TABS.tabs.length} tabs` : 'panel';
+      document.body.appendChild(ghost);
+      e.dataTransfer.setDragImage(ghost, 12, 14);
+      setTimeout(() => ghost.remove(), 0);
+      e.dataTransfer.setData('application/x-lc-tab', JSON.stringify({
+        panel: PANEL,
+        whole: true,
+        /* The shell only needs `src` to OPEN something, and a whole panel is never opened - it is
+           carried. Sent anyway because the payload is one shape, and a drop that could not read it
+           would be refused before it got as far as the move. */
+        src: tabSrc(activeTab()),
+      }));
+      e.dataTransfer.effectAllowed = 'move';
+      toShell({ t: 'tab-drag' });
+    });
+    nav.addEventListener('dragend', (e) => {
+      if (e.target !== nav) return;
+      toShell({ t: 'tab-drag-end' });
+    });
+  }
 }
 
 paintChrome();
