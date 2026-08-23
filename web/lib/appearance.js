@@ -221,8 +221,13 @@ const CHART_SETTINGS = {
     'cluster.colorLow': '#eef0f4',
     'cluster.colorHighPos': '#26a69a',
     'cluster.colorHighNeg': '#ef5350',
-    'cluster.boxBorderColor': '#131722',
-    'cluster.boxBorderOpacity': 35,
+    /* A VISIBLE rim, not the background.
+       Boxed Cluster is a cell with an outline - that outline is the whole mode, it is what makes
+       a column of levels read as a ladder you can count. Set to the chart colour it drew nothing
+       a dark theme could see, so the mode was a pixel-for-pixel copy of Delta Cluster and one of
+       the eight menu entries did not exist. */
+    'cluster.boxBorderColor': '#3a4256',
+    'cluster.boxBorderOpacity': 70,
     /* Colour carries the weight, opacity does not: cells paint solid. */
     'cluster.fadeToOpacity': false,
   },
@@ -240,8 +245,8 @@ const CHART_SETTINGS = {
     'cluster.colorLow': '#e6eaf1',
     'cluster.colorHighPos': '#26a69a',
     'cluster.colorHighNeg': '#ef5350',
-    'cluster.boxBorderColor': '#ffffff',
-    'cluster.boxBorderOpacity': 35,
+    'cluster.boxBorderColor': '#c3c9d6',
+    'cluster.boxBorderOpacity': 70,
     'cluster.fadeToOpacity': false,
   },
   Familiar: {
@@ -260,8 +265,8 @@ const CHART_SETTINGS = {
     'cluster.colorLow': '#e8e8e8',
     'cluster.colorHighPos': '#22c55e',
     'cluster.colorHighNeg': '#ef4444',
-    'cluster.boxBorderColor': '#1f1f1f',
-    'cluster.boxBorderOpacity': 45,
+    'cluster.boxBorderColor': '#4a4a4a',
+    'cluster.boxBorderOpacity': 70,
     'cluster.fadeToOpacity': false,
   },
   /* The cluster ramp goes cream -> amber for BOTH sides, which is what makes the native look
@@ -299,8 +304,8 @@ const CHART_SETTINGS = {
     'cluster.colorLow': '#e8e8e8',
     'cluster.colorHighPos': '#22c55e',
     'cluster.colorHighNeg': '#ef4444',
-    'cluster.boxBorderColor': '#0f0f11',
-    'cluster.boxBorderOpacity': 45,
+    'cluster.boxBorderColor': '#3a3a42',
+    'cluster.boxBorderOpacity': 70,
     'cluster.fadeToOpacity': false,
   },
 };

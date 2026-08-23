@@ -703,8 +703,13 @@ export function drawClusters(ctx, bar, geom, cfg, basisFor) {
            so it reads as space between cells instead of as a table someone laid over the data.
            At a half-pixel offset, which for a one-pixel stroke is the only position that gives
            one crisp line rather than a two-pixel smear. */
-        if (rh >= 4) {
-          ctx.strokeStyle = dimmed(cfg.boxBorderColor || PALETTE.bg, ((cfg.boxBorderOpacity ?? 45) / 100) * dim);
+        if (rh >= 3) {
+          /* Mixed toward the CELL, not the chart: the rim has to separate this cell from the one
+             above it whatever colour the fill came out, and a rim mixed toward the ground
+             disappears into exactly the saturated cells worth counting. */
+          const fill = ctx.fillStyle;
+          ctx.strokeStyle = dimmed(cfg.boxBorderColor || PALETTE.inkFaint,
+            ((cfg.boxBorderOpacity ?? 70) / 100) * dim, fill);
           ctx.lineWidth = 1;
           ctx.strokeRect(bx + 0.5, ry + 0.5, bw2 - 1, rh - 1);
         }

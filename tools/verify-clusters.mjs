@@ -157,7 +157,14 @@ const paint = (mode, cfg = {}) => {
   for (const mode of CLUSTER_MODES) {
     if (mode === 'Void') continue;
     const ctx = paint(mode);
-    const sig = ctx.fills.map((f) => `${f.x.toFixed(1)},${f.y},${f.w.toFixed(1)},${f.h},${f.color}`).join('|');
+    /* STROKES count too. Boxed Cluster differs from Delta Cluster by exactly one thing - the rim
+       around each cell - and with the rim set to the chart colour it drew nothing a dark theme
+       could see, so two menu entries produced one picture and a fill-only fingerprint said they
+       were distinct. */
+    const sig = [
+      ...ctx.fills.map((f) => `F${f.x.toFixed(1)},${f.y},${f.w.toFixed(1)},${f.h},${f.color}`),
+      ...ctx.strokes.map((f) => `S${f.x.toFixed(1)},${f.y},${f.w.toFixed(1)},${f.h},${f.color}`),
+    ].join('|');
     if (!sig) { fail(`mode ${mode}`, 'drew nothing at all'); continue; }
     const twin = print.get(sig);
     if (twin) {
@@ -168,6 +175,40 @@ const paint = (mode, cfg = {}) => {
     print.set(sig, mode);
   }
   if (print.size) ok('every cluster mode draws its own picture', `${print.size} distinct modes`);
+}
+
+/* ------------------------------------- 3b. a rim that cannot be seen is not a rim */
+{
+  const ctx = paint('Boxed Cluster', { boxBorderColor: '#3a4256', boxBorderOpacity: 70 });
+  const lum = (c) => {
+    const m = /rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/.exec(c);
+    const h = String(c).replace('#', '');
+    const [r, g, b] = m ? [+m[1], +m[2], +m[3]]
+      : [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+    return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+  };
+  if (!ctx.strokes.length) {
+    fail('boxed cluster rim', 'the mode drew no border at all - it is a copy of Delta Cluster');
+  } else {
+    /* Pair each rim with the fill it was drawn over and measure the gap. The rim is the mode. */
+    const byRow = new Map();
+    for (const f of ctx.fills) byRow.set(`${f.x.toFixed(1)}:${f.y}`, f.color);
+    let flat = 0;
+    let checked = 0;
+    for (const st of ctx.strokes) {
+      const fill = byRow.get(`${(st.x - 0.5).toFixed(1)}:${st.y - 0.5}`);
+      if (!fill) continue;
+      checked++;
+      if (Math.abs(lum(st.color) - lum(fill)) < 0.02) flat++;
+    }
+    if (!checked) fail('boxed cluster rim', 'no rim could be matched to the cell it was drawn on');
+    else if (flat > checked * 0.2) {
+      fail('boxed cluster rim',
+        `${flat} of ${checked} rims are the same luminance as the cell they outline. A border set `
+        + 'to the chart colour is invisible on a dark theme, which is how this mode became a '
+        + 'pixel-for-pixel copy of Delta Cluster.');
+    } else ok('the boxed cell has a rim you can see', `${checked - flat}/${checked} rims contrast`);
+  }
 }
 
 /* --------------------------------------------- 4. a profile fills the slot it is drawn in */
