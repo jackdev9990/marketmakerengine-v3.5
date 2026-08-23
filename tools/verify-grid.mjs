@@ -74,11 +74,35 @@ const rects = () => page.evaluate(() => {
   });
 });
 
+/* WAIT FOR THE LOADING TO STOP, rather than for a number of seconds.
+ *
+ * A fixed sleep is a guess about a machine, and this one runs beside a dev server, a live tape and
+ * whatever else is open: a four-up whose two new frames had not navigated yet came back as "0
+ * documents loaded", which reads as the engine being free when it is only slow. Settle returns
+ * once nothing new has loaded for a quiet stretch, so the count is the count. */
+async function settle(quiet = 2500, max = 25_000) {
+  const started = Date.now();
+  let last = loads;
+  let since = Date.now();
+  while (Date.now() - started < max) {
+    await page.waitForTimeout(250);
+    if (loads !== last) { last = loads; since = Date.now(); }
+    else if (Date.now() - since >= quiet) return;
+  }
+}
+
+/** Wait for the grid to hold `n` cells, then for the loading to stop. */
+async function settleAt(n) {
+  await page.waitForFunction((want) => document.querySelectorAll('.sh-cell').length === want, n, { timeout: 25_000 })
+    .catch(() => { /* the assertion below reports what it actually is */ });
+  await settle();
+}
+
 /** Run a shell action and report what it cost in freshly loaded panel documents. */
 async function act(name, label, wantCost, wantCells) {
   const before = loads;
   await page.evaluate((n) => window.postMessage({ t: 'shell-action', name: n }, '*'), name);
-  await page.waitForTimeout(3500);
+  await settleAt(wantCells);
   const cost = loads - before;
   const n = await cells();
   if (cost !== wantCost) fail(`${label}: loaded ${cost} panel document(s), should load ${wantCost}`);
@@ -115,7 +139,7 @@ await act('splitDown', 'split down', 1, 3);
   const before = loads;
   const had = await ids();
   await page.evaluate(() => window.postMessage({ t: 'shell-action', name: 'closePanel' }, '*'));
-  await page.waitForTimeout(3000);
+  await settleAt(had.length - 1);
   const cost = loads - before;
   const now = await ids();
   if (cost !== 0) fail(`close panel: loaded ${cost} panel document(s), should load none`);
@@ -131,7 +155,7 @@ await act('splitDown', 'split down', 1, 3);
   const before = loads;
   const had = (await ids()).length;
   await page.evaluate(() => window.postMessage({ t: 'shell-action', name: 'grid2x2' }, '*'));
-  await page.waitForTimeout(4000);
+  await settleAt(4);
   const cost = loads - before;
   const n = await cells();
   const fresh = 4 - had;              // seats the preset had to create
@@ -233,7 +257,7 @@ await shape('the L', {
     }
     return true;
   });
-  await page.waitForTimeout(3500);
+  await settle();
   const cost = loads - before;
   const got = await rects();
   /* The pane that was carried: half the width, the full height, hard against the right border -
@@ -298,7 +322,7 @@ loads = 0;
     grab.dispatchEvent(end);
     return true;
   });
-  await page.waitForTimeout(2500);
+  await settle();
   const now = await ids();
   const got = await rects();
   const moved = got.find((c) => c.id === 'p2');
@@ -308,6 +332,67 @@ loads = 0;
   else if (now.length !== had.length) fail(`move a view: ${now.length} cells, expected ${had.length} - ${shows}`);
   else if (!moved || moved.h < 0.96 || moved.x + moved.w < 0.98) fail(`move a view: p2 did not take the right side - ${shows}`);
   else pass('move a view: the feed took the whole right side, 0 new documents');
+}
+
+/* MOVING A PANEL THAT HOLDS SEVERAL TABS, by the empty ground of its own strip.
+ *
+ * Dragging a tab moves that tab. Until this there was no gesture for the panel itself, so a chart
+ * with three tabs could only be rebuilt on the other side of the grid one tab at a time - and each
+ * of those reloaded. The strip's background is the handle, and the panel arrives with every tab it
+ * had and nothing reloaded.
+ */
+console.log('moving a whole panel by its strip:');
+await page.evaluate(([tabsKey, layoutKey]) => {
+  localStorage.setItem(tabsKey, JSON.stringify({ tabs: [
+    { venue: 'bybit', symbol: 'BTCUSD', market: 'inverse', timeframe: '15m', tick: 100, date: null },
+    { venue: 'bybit', symbol: 'SOLUSDT', market: 'linear', timeframe: '5m', tick: 1, date: null },
+  ], active: 0 }));
+  localStorage.setItem(layoutKey, JSON.stringify({ root: {
+    size: 1,
+    axis: 'x',
+    kids: [
+      { size: 0.5, id: 'p1', src: {} },
+      { size: 0.5, id: 'p2', src: { view: 'news' } },
+    ],
+  } }));
+}, ['orderflow.tabs.v2', 'orderflow.layout.v1']);
+await page.reload({ waitUntil: 'domcontentloaded' });
+await page.locator('.sh-cell').first().waitFor({ timeout: 40_000 });
+await page.waitForTimeout(7000);
+loads = 0;
+{
+  const ok = await page.evaluate(async () => {
+    const dt = new DataTransfer();
+    const doc = document.querySelector('.sh-cell[data-id="p1"] iframe').contentDocument;
+    const nav = doc.getElementById('tabs');
+    if (!nav) return 'the panel has no tab strip';
+    if (!nav.draggable) return 'the strip was not armed as a handle';
+    if (doc.querySelectorAll('.tabstrip .tab').length < 2) return 'the panel did not open two tabs';
+    nav.dispatchEvent(new doc.defaultView.DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    await new Promise((r) => setTimeout(r, 250));
+    const host = document.getElementById('grid').getBoundingClientRect();
+    const x = host.left + host.width / 2;
+    const y = host.bottom - 8;                    // the bottom edge: take the whole width, below
+    const at = document.elementFromPoint(x, y) || document.body;
+    for (const type of ['dragover', 'drop']) {
+      at.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, dataTransfer: dt }));
+      await new Promise((r) => setTimeout(r, 150));
+    }
+    nav.dispatchEvent(new doc.defaultView.DragEvent('dragend', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    return true;
+  });
+  await settle();
+  const got = await rects();
+  const moved = got.find((c) => c.id === 'p1');
+  const tabs = await page.evaluate(() => (document.querySelector('.sh-cell[data-id="p1"] iframe')
+    ?.contentDocument?.querySelectorAll('.tabstrip .tab').length ?? 0));
+  const shows = JSON.stringify(got.map((c) => `${c.id} x${c.x.toFixed(2)} y${c.y.toFixed(2)} w${c.w.toFixed(2)} h${c.h.toFixed(2)}`));
+  if (ok !== true) fail(`move a panel: ${ok}`);
+  else if (loads !== 0) fail(`move a panel: loaded ${loads} panel document(s) - a panel that MOVES must load none`);
+  else if (got.length !== 2) fail(`move a panel: ${got.length} cells, expected 2 - ${shows}`);
+  else if (!moved || moved.w < 0.98 || moved.y < 0.45) fail(`move a panel: p1 did not take the full width below - ${shows}`);
+  else if (tabs < 2) fail(`move a panel: it arrived with ${tabs} tab(s), it had 2`);
+  else pass('move a panel: it took the full width below, kept both tabs, 0 new documents');
 }
 
 const realErrors = [...new Set(errors)];

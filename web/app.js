@@ -1366,15 +1366,27 @@ function drawBigTradePanels(behind, geomBase, barsW) {
  */
 const bigDayKey = (venue, symbol, date) => `${venue}:${symbol}:${date}`;
 
-/** The UTC days the loaded bars cover, newest first - which is the order they are wanted in. */
+/**
+ * The UTC days ON SCREEN, newest first - which is the order they are wanted in.
+ *
+ * The VISIBLE span, not the loaded one. The loaded window is eight days at five minutes and a
+ * cold day is a real pass over the venue's archive; asking for all eight the moment a panel is
+ * switched on spends most of a minute of the same CPU the live tape is recording on, to draw
+ * marks over six days nobody is looking at. Panning is what asks for the next day.
+ */
+const BIG_MAX_DAYS = 4;
+
 function loadedDays() {
-  if (!S.bars.length) return [];
+  const span = S.visSpan && S.visSpan.to ? S.visSpan : (S.bars.length
+    ? { from: S.bars[0].timeStart, to: S.bars[S.bars.length - 1].timeStart }
+    : null);
+  if (!span) return [];
   const out = [];
-  const first = new Date(S.bars[0].timeStart);
-  const last = new Date(S.bars[S.bars.length - 1].timeStart);
+  const last = new Date(span.to);
   const d = new Date(Date.UTC(last.getUTCFullYear(), last.getUTCMonth(), last.getUTCDate()));
+  const first = new Date(span.from);
   const floor = Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), first.getUTCDate());
-  while (d.getTime() >= floor && out.length < 12) {
+  while (d.getTime() >= floor && out.length < BIG_MAX_DAYS) {
     out.push(d.toISOString().slice(0, 10));
     d.setUTCDate(d.getUTCDate() - 1);
   }
@@ -1430,7 +1442,22 @@ async function loadBigTrades() {
 
   S.big.loading = true;
   chrome();
-  const date = missing[0];   // newest first: the right-hand edge is what is being looked at
+  /* TWO PASSES, and the order is the point. Everything already on the server's disk is collected
+     first, at a few milliseconds each, so a chart that has been opened before fills instantly.
+     Only when nothing is free left does one archive read get started, and only one. */
+  let date = null;
+  for (const d of missing) {
+    const q = new URLSearchParams({ symbol: S.symbol, venue: S.venue, date: d, cachedOnly: '1' });
+    const r = await fetch('/api/bigtrades?' + q).then((x) => x.json()).catch((e) => ({ error: String(e) }));
+    if (r.pending) { date = date ?? d; continue; }
+    S.big.days.set(bigDayKey(S.venue, S.symbol, d),
+      r.error ? 'failed' : { limit: r.limit ?? [], market: r.market ?? [] });
+    rebuildBig(loadedDays());
+    chrome();
+    draw();
+  }
+  if (!date) { S.big.loading = false; chrome(); return; }
+
   const q = new URLSearchParams({ symbol: S.symbol, venue: S.venue, date });
   const r = await fetch('/api/bigtrades?' + q).then((x) => x.json()).catch((e) => ({ error: String(e) }));
   S.big.loading = false;
@@ -1446,7 +1473,8 @@ async function loadBigTrades() {
   rebuildBig(loadedDays());
   chrome();
   draw();
-  if (missing.length > 1) loadBigTrades();   // the next day, once this one has painted
+  // the next cold day, once this one has painted - the guard above stops when none are left
+  if (loadedDays().some((d) => !S.big.days.has(bigDayKey(S.venue, S.symbol, d)))) loadBigTrades();
 }
 
 async function loadBars(extraDaysBack = 0) {
@@ -2855,6 +2883,19 @@ function draw() {
    * The chart keeps its axes, its drawings and its scale, and the price simply sits at the far
    * left where it belongs. */
   const bars = view.bars.length ? view.bars : SRC.slice(-1);
+  /* WHICH DAYS ARE ON SCREEN. Published from here because this is the only place that knows, and
+     read by the big-trade loader: pan onto a day whose archive has not been fetched and it goes
+     and fetches it, rather than the chart quietly showing an empty day. */
+  if (bars.length) {
+    const dayOf = (ms) => new Date(ms).toISOString().slice(0, 10);
+    const key = `${S.venue}|${S.symbol}|${dayOf(bars[0].timeStart)}|${dayOf(bars[bars.length - 1].timeStart)}`;
+    if (key !== S.visDaysKey) {
+      S.visDaysKey = key;
+      S.visSpan = { from: bars[0].timeStart, to: bars[bars.length - 1].timeStart };
+      // out of the frame: a fetch started inside draw() would run while the canvas is half painted
+      setTimeout(() => { loadBigTrades(); }, 0);
+    }
+  }
   /* Remember the time under the right edge, every frame. This is what makes the position immune
    * to the bars array being replaced underneath it - by history loads, live bars, or reloads. */
   if (S.vp.right != null && bars.length) {

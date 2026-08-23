@@ -639,11 +639,12 @@ addEventListener('drop', (e) => {
   let m;
   try { m = JSON.parse(raw); } catch { return; }
   if (!m || !m.src) return;
-  /* A tab that was its panel's ONLY one is the panel, so it MOVES rather than being reopened: the
-     pane node is carried across the tree and its frame is left alone. It used to open a new panel
-     at the destination and close the old one, which reloaded the chart every time somebody
-     rearranged the grid. A view cell's grip sends the same payload for the same reason. */
-  const moving = m.panel != null && m.single ? m.panel : null;
+  /* WHEN THE DRAG IS THE PANEL, IT MOVES rather than being reopened: the pane node is carried
+     across the tree and its frame is left alone. That is a tab which was its panel's only one
+     (`single`), the strip's own background (`whole`), or a bare view dragged by its header. It
+     used to open a new panel at the destination and close the old one, which reloaded the chart
+     every time somebody rearranged the grid. */
+  const moving = m.panel != null && (m.single || m.whole) ? m.panel : null;
   if (zone.startsWith('edge:')) {
     if (moving) movePaneToEdge(moving, zone.slice(5));
     else splitRoot(zone.slice(5), m.src);
