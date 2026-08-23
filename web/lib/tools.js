@@ -24,7 +24,6 @@
 import { PALETTE, DASH_PATTERNS as NAMED_DASHES } from './draw.js';
 import { drawFrvp, optOf as frvpOpt, axisLevelsOf, drawsUnderPrice } from './frvp.js';
 import { maxOf } from './extent.js';
-import { stamp, displayZone } from './timefmt.js';
 
 const LS_PREFIX = 'orderflow.drawings.';
 /* Hit tolerance and handle size follow the POINTER, not the screen.
@@ -844,8 +843,31 @@ export function pointerMove(x, y, g) {
     }
     /* An anchored VWAP re-anchors to whichever bar it is dragged over, the way the reference's
        does: the line steps bar to bar under the hand instead of sliding between them, and its
-       handle stays welded to the point the line starts at. */
-    if (d.type === 'avwap') d.points = [anchorToBar(d.points[0], g, d.source)];
+       handle stays welded to the point the line starts at.
+
+       Dragged BY THE HANDLE it takes the bar under the pointer, not the bar the offset arithmetic
+       lands on. The stored anchor is a bar's opening stamp and the handle is drawn at that bar's
+       CENTRE, so a delta measured from where you grabbed carried half a bar of error: the anchor
+       trailed the pointer by half a slot the whole way across the chart, which reads as lag.
+       Grabbed anywhere ELSE on the curve it still travels by the delta, because that is a move,
+       not a re-anchor. */
+    if (d.type === 'avwap') {
+      const src = g.allBars || g.bars;
+      if (state.drag.handle >= 0 || !src || !src.length) {
+        d.points = [anchorToBar(to, g, d.source)];
+      } else {
+        /* Grabbed on the CURVE rather than on the anchor, the line MOVES rather than re-anchors -
+           and it moves by BARS, counted in bar indices. Measured in milliseconds it moved by the
+           delta and then snapped down to the bar containing the result, so a drag of a bar and a
+           half moved the anchor one bar: the line lagged a whole slot behind the hand the entire
+           way across the chart. Counting slots is also the only version of this that is right on
+           a tick or range chart, where a millisecond delta means nothing at all. */
+        const di = barIndexAt(src, to.t) - barIndexAt(src, state.drag.from.t);
+        const at = Math.max(0, Math.min(src.length - 1,
+          barIndexAt(src, state.drag.startPts[0].t) + di));
+        d.points = [anchorToBar({ t: src[at].timeStart }, g, d.source)];
+      }
+    }
     return true;
   }
 
@@ -2011,23 +2033,13 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
         }
       }
 
-      /* WHICH anchor this is, printed only while the pointer is on it. Always, and three of these
-         are three captions competing with the data; never, and an anchor is a dot whose date you
-         have to remember. */
-      if ((hovered || selected) && anchorOn) {
-        const cap = `VWAP · ${stamp(displayZone(), series[0].t, 'tv')}`;
-        ctx.font = `10px ${PALETTE.mono}`;
-        const cw = ctx.measureText(cap).width + 12;
-        // held inside the plot: an anchor near either edge would otherwise have half a caption
-        const cx = Math.max(cw / 2 + 2, Math.min(xs[0], W - cw / 2 - 2));
-        /* Under the anchor once the drawing is SELECTED. The floating toolbar parks itself above
-           a selected drawing, and a drawing with one anchor has no height for it to clear - so
-           above the anchor is precisely where the toolbar already is, and the caption was
-           printing behind it. */
-        const cy = selected ? Math.min(H - 11, ys[0] + 18) : Math.max(11, ys[0] - 17);
-        ctx.globalAlpha = dim;
-        pill(ctx, cx, cy, cap, PALETTE.panel2, PALETTE.ink, 'c');
-      }
+      /* NO CAPTION. There was one - the anchor's date on a chip beside the dot, on hover and on
+         select - and it was wrong twice over. The chart already answers "when" in the two places
+         a chart answers it: the time axis, and the crosshair's own chip on that axis. A third
+         copy of the same fact, floating next to the object and moving with it, is furniture.
+         And it moved WITH the anchor while the anchor was being dragged, which is exactly when
+         the eye wants the axis, not a label chasing the hand. The owner's words: "we already
+         have dates coordinates on the chart itself." */
       ctx.globalAlpha = dim;
       break;
     }

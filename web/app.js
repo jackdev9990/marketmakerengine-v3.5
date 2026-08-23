@@ -1562,6 +1562,8 @@ function syncDomWindow() {
     market: () => S.market,
     /* The menu's last row is a door to the full settings page for this group. */
     openSettings: (g) => openAnySettings(g),
+    colors: () => ({ buy: cfg('colors.buy'), sell: cfg('colors.sell') }),
+    setColors: (buy, sell) => setMarketColors(buy, sell),
     closed: () => {
       setV(S.settings, 'domWin.show', false);
       saveSettings(S.settings);
@@ -6499,6 +6501,8 @@ const api = {
         set: (p, v) => { setV(S.settings, p, v); commitView(); },
         symbol: () => S.symbol,
         openSettings: (g) => openAnySettings(g),
+      colors: () => ({ buy: cfg('colors.buy'), sell: cfg('colors.sell') }),
+      setColors: (buy, sell) => setMarketColors(buy, sell),
         apply: () => { S.windowBack = 0; S.historyDone = false; S.autofit = true; loadBars(); },
         goToDate: () => { const d = $('dateInput'); if (d && d.showPicker) d.showPicker(); else if (d) d.focus(); },
       });
@@ -6919,6 +6923,8 @@ function openNewTabPage() {
       market: () => S.market,
       /* The menu's last row is a door to the full settings page for this group. */
       openSettings: (g) => openAnySettings(g),
+      colors: () => ({ buy: cfg('colors.buy'), sell: cfg('colors.sell') }),
+      setColors: (buy, sell) => setMarketColors(buy, sell),
     }),
 
     /* Pick an instrument FOR A VIEW rather than for a chart. The chart's own landing clears the
@@ -7221,6 +7227,26 @@ const exchangeTick = () => S.exchangeTick || cfg('data.exchangeTick') || 0.1;
 
 /* Inverse contracts are quoted in USD; the label should not claim otherwise. */
 const quoteUnit = () => (S.symbol && /USDT$/.test(S.symbol) ? 'USDT' : 'USD');
+
+/* ONE MEANING OF "BUY" ACROSS THE WHOLE WORKSPACE.
+ *
+ * A colour preset picked from the book writes the SHARED market colours, not a private pair for
+ * the ladder - because a chart whose clusters are teal beside a book whose bids are green is two
+ * meanings of the same word on one screen, and a trained eye reads colour before it reads
+ * anything else. It is the same reason the appearance packs deliberately leave buy and sell
+ * alone: a theme may repaint the room, never the instruments.
+ *
+ * Written into the settings tree rather than into the palette, so the colour fields in Settings
+ * agree with what is on screen - the alternative is a picker that shows one colour while the
+ * chart draws another. */
+function setMarketColors(buy, sell) {
+  setV(S.settings, 'colors.buy', buy);
+  setV(S.settings, 'colors.sell', sell);
+  saveSettings(S.settings);
+  applyPalette(S.settings.colors.fields);
+  chrome();
+  schedule();
+}
 
 /**
  * The row height as money - "$4.00" - which is the only form of it another tool can be compared

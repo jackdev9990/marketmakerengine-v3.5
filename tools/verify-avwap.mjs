@@ -236,6 +236,29 @@ reset();
   check('and takes that bar own value with it', !!bar && near(moved.points[0].price, hlc3(bar)),
     `${moved.points[0].price} vs ${bar && hlc3(bar)}`);
   check('the drag actually moved it', moved.points[0].t !== t0);
+
+  /* Dragged BY THE HANDLE the anchor goes where the POINTER is, with no half-slot of lag: the
+     handle is drawn at a bar's centre and the anchor is stored at its opening stamp, so an offset
+     measured from the grab point trailed the hand by half a bar all the way across the chart. */
+  const handle = paint(g).curve()[0];
+  Tools.pointerDown(handle.x, handle.y, g, null);
+  Tools.pointerMove(24.7, handle.y, g);   // pointer inside bar 24
+  Tools.pointerUp();
+  check('a handle drag lands on the bar under the pointer, not half a bar behind it',
+    Tools.items()[0].points[0].t === all[24].timeStart,
+    `landed on ${(Tools.items()[0].points[0].t - T0) / TF} min, pointer was inside bar 24`);
+
+  /* Grabbed on the CURVE the line MOVES rather than re-anchors, and it moves by as many SLOTS as
+     the pointer crossed - four bars of hand is four bars of line, where measuring the shift in
+     milliseconds and snapping down left it a slot behind for most of the drag. */
+  const at24 = Tools.items()[0].points[0].t;
+  const onCurve2 = paint(g).curve()[8];
+  Tools.pointerDown(onCurve2.x, onCurve2.y, g, null);
+  Tools.pointerMove(onCurve2.x + 4, onCurve2.y, g);
+  Tools.pointerUp();
+  check('a curve drag moves the line by as many bars as the pointer crossed',
+    Tools.items()[0].points[0].t === at24 + 4 * TF,
+    `moved ${(Tools.items()[0].points[0].t - at24) / TF} bars for a four-bar drag`);
 }
 
 /* ---------------------------- 9. bars that are not a timeframe apart */
