@@ -349,21 +349,60 @@ function dayBaselines(series, bars) {
  *
  * Drawn per bar at full slot width rather than as one polygon, because the colour changes wherever
  * the series crosses its baseline and a single path cannot carry two fills. Consecutive bars share
- * an edge and fuse into the continuous block the reference draws. */
+ * an edge and fuse into the continuous block the reference draws.
+ *
+ * WHY EVERY EDGE IS AN INTEGER. The slot boundaries used to be `barX(i) - barW / 2` and a width of
+ * `barW + 0.6`: both fractional, so every column landed on a half pixel and the canvas
+ * anti-aliased its left and right edges, and the 0.6 of overhang painted the seam TWICE at partial
+ * alpha. The result was a field with a lighter or darker hairline down every bar boundary - a
+ * blurred, striped block instead of a silhouette. Rounding the two boundaries means neighbours
+ * share one exact integer edge: they tile with no seam and no overlap, at any zoom.
+ *
+ * THE CAP is what makes the shape readable: a solid one-pixel rule at each bar's own close, at
+ * full opacity over a translucent body. That single line is the difference between "a coloured
+ * area" and "the shape of the day".
+ *
+ * HORIZONTAL ONLY. The cap first came with a riser - a vertical stroke joining each bar's reading
+ * to its neighbour's, which is how the reference closes its outline. Inside a half-opacity block
+ * that riser does not read as an outline, it reads as a line drawn ACROSS the block, and a column
+ * of them turns one shape into a row of cells: "there were vertical lines in the red block and the
+ * blue block, remove those". The step is not lost with them gone - the filled area changes height
+ * there, and its own edge says so. */
 function fillDayField(ctx, series, base, y, inner, barX, barW, alpha) {
   const clamp = (v) => Math.max(inner.y, Math.min(inner.y + inner.h, v));
-  ctx.globalAlpha = alpha;
+  const top = inner.y;
+  const bot = inner.y + inner.h;
+  const bodies = [];
   for (let i = 0; i < series.length; i++) {
     const o = series[i];
     const b = base[i];
-    if (!o || b == null) continue;
-    const yb = clamp(y(b));
-    const yc = clamp(y(o.close));
-    if (Math.abs(yc - yb) < 0.5) continue;
-    ctx.fillStyle = o.close >= b ? PALETTE.oiUp : PALETTE.oiDown;
-    ctx.fillRect(barX(i) - barW / 2, Math.min(yb, yc), barW + 0.6, Math.abs(yc - yb));
+    if (!o || b == null) { bodies.push(null); continue; }
+    bodies.push({
+      x0: Math.round(barX(i) - barW / 2),
+      x1: Math.round(barX(i) + barW / 2),
+      yb: Math.round(clamp(y(b))),
+      yc: Math.round(clamp(y(o.close))),
+      col: o.close >= b ? PALETTE.oiUp : PALETTE.oiDown,
+    });
   }
+
+  ctx.globalAlpha = alpha;
+  for (const c of bodies) {
+    if (!c || Math.abs(c.yc - c.yb) < 1) continue;
+    ctx.fillStyle = c.col;
+    ctx.fillRect(c.x0, Math.min(c.yb, c.yc), Math.max(1, c.x1 - c.x0), Math.abs(c.yc - c.yb));
+  }
+
   ctx.globalAlpha = 1;
+  for (const c of bodies) {
+    if (!c) continue;
+    ctx.fillStyle = c.col;
+    /* The rule sits INSIDE the column - one pixel below the reading on a rising field, one above
+       on a falling one - so a column pinned to the pane edge still shows its cap instead of
+       drawing it off the frame. */
+    const capY = Math.min(bot - 1, Math.max(top, c.yc - (c.yc <= c.yb ? 0 : 1)));
+    ctx.fillRect(c.x0, capY, Math.max(1, c.x1 - c.x0), 1);
+  }
 }
 
 /* The baseline drawn as a stepped line, one flat run per day. It is the top edge of a red block and
@@ -371,23 +410,24 @@ function fillDayField(ctx, series, base, y, inner, barX, barW, alpha) {
  * what the colour is measured against. */
 function strokeDayBaseline(ctx, series, base, y, inner, barX, barW) {
   const clamp = (v) => Math.max(inner.y, Math.min(inner.y + inner.h, v));
+  /* Solid, not dashed. A dashed rule reads as a projection or a boundary you may cross; this one
+     is a measured reading - the number the day opened at - and every other datum line in the tool
+     draws it solid. The dash was also the only place in the pane with a second line language. */
   ctx.strokeStyle = PALETTE.inkDim;
   ctx.lineWidth = 1;
-  ctx.setLineDash([2, 2]);
   ctx.beginPath();
   let prev = null;
   for (let i = 0; i < series.length; i++) {
     const b = base[i];
     if (b == null) continue;
     const yb = Math.round(clamp(y(b))) + 0.5;
-    const x0 = barX(i) - barW / 2;
-    const x1 = barX(i) + barW / 2;
+    const x0 = Math.round(barX(i) - barW / 2);
+    const x1 = Math.round(barX(i) + barW / 2);
     if (prev === null || b !== prev) ctx.moveTo(x0, yb);
     ctx.lineTo(x1, yb);
     prev = b;
   }
   ctx.stroke();
-  ctx.setLineDash([]);
 }
 
 export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
@@ -478,10 +518,14 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
       const o = series[i];
       const b = base[i];
       if (!o || b == null) continue;
-      const yb = clampH(y(b));
-      const yc = clampH(y(o.close));
+      const yb = Math.round(clampH(y(b)));
+      const yc = Math.round(clampH(y(o.close)));
+      /* Columns here are meant to stand APART, so the gap is taken off an integer slot rather than
+         off a fractional one - a one-pixel inset on a half-pixel edge is a two-pixel smear. */
+      const x0 = Math.round(barX(i) - barW / 2) + 1;
+      const x1 = Math.round(barX(i) + barW / 2) - 1;
       ctx.fillStyle = o.close >= b ? PALETTE.oiUp : PALETTE.oiDown;
-      ctx.fillRect(barX(i) - barW / 2 + 1, Math.min(yb, yc), Math.max(1, barW - 2), Math.max(1, Math.abs(yc - yb)));
+      ctx.fillRect(x0, Math.min(yb, yc), Math.max(1, x1 - x0), Math.max(1, Math.abs(yc - yb)));
     }
     ctx.globalAlpha = 1;
   }
@@ -519,19 +563,30 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
          samples. A DIRECTIONAL body now never drops under 3px, and a CARRIED stretch thins
          to a hairline: the ribbon recedes, the candles stand. A sampled bar that truly
          closed where it opened keeps candle weight - it is a reading, not a gap. */
-      const top = Math.min(y(o.open), y(o.close));
-      const h = carried ? 1.5 : Math.max(flat ? 2 : 3, Math.abs(y(o.close) - y(o.open)));
+      const top = Math.round(Math.min(y(o.open), y(o.close)));
+      const h = Math.round(carried ? 1 : Math.max(flat ? 2 : 3, Math.abs(y(o.close) - y(o.open))));
       ctx.fillStyle = col;
-      /* Carried readings run the FULL slot and half a pixel over: consecutive flats fuse into
-         one stepped ribbon with no seams. Directional candles keep their inset - they are
-         meant to stand apart. */
-      if (carried) ctx.fillRect(x - barW / 2, top, barW + 0.6, h);
-      else if (flat) ctx.fillRect(x - barW / 2, top, barW + 0.6, h);
-      else ctx.fillRect(x - barW / 2 + 1, top, Math.max(1, barW - 2), h);
+      /* Carried readings run the FULL slot, edge to shared edge: consecutive flats fuse into one
+         stepped ribbon with no seams. Directional candles keep their inset - they are meant to
+         stand apart. Both boundaries are rounded, so the fuse is exact and the inset is exact;
+         the old `barW + 0.6` overhang double-painted every seam and put a hairline down it. */
+      const s0 = Math.round(x - barW / 2);
+      const s1 = Math.round(x + barW / 2);
+      if (carried || flat) ctx.fillRect(s0, top, Math.max(1, s1 - s0), h);
+      else ctx.fillRect(s0 + 1, top, Math.max(1, s1 - s0 - 2), h);
     }
   }
 
-  if ((!cfg.candles && !cfg.histogram) || ((cfg.candles || cfg.histogram) && !roomForCandles)) {
+  /* THE LINE IS LINE MODE, and nothing else.
+   *
+   * It used to be drawn whenever neither candles nor the histogram were on - including on top of
+   * the session field, which since the field grew its own one-pixel outline meant the pane drew
+   * the same series twice in two different colours: a blue polyline threading a red silhouette,
+   * the two disagreeing by a pixel everywhere. That double edge is most of what read as noise.
+   * With the field on, the field IS the drawing; the line returns the moment it is switched off,
+   * so no combination of controls leaves the pane blank. */
+  const fieldDrawn = cfg.fillSession !== false;
+  if (!cfg.candles && !cfg.histogram && !fieldDrawn) {
     const pts = [];
     for (let i = 0; i < series.length; i++) {
       if (series[i]) pts.push([barX(i), y(series[i].close)]);
