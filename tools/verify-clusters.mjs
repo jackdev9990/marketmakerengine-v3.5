@@ -25,9 +25,11 @@
  *   node tools/verify-clusters.mjs
  */
 import {
-  PALETTE, applyPalette, drawClusters, shadeBasis, clusterBases, lowColor, rampColor, dimmed,
+  PALETTE, applyPalette, drawClusters, drawClusterText, shadeBasis, clusterBases, lowColor,
+  rampColor, dimmed, groundOf, inkFor,
 } from '../web/lib/draw.js';
-import { CLUSTER_MODES } from '../web/lib/settings.js';
+import { CLUSTER_MODES, TEXT_MODES } from '../web/lib/settings.js';
+import * as FB from '../web/lib/fallbacks.js';
 
 /* A context that REMEMBERS. The render check counts operations; this one keeps them, because
    every question below is about what was drawn rather than how much. */
@@ -306,6 +308,106 @@ const paint = (mode, cfg = {}) => {
     if (spread < 8) fail('value-area dim', `a dimmed cell came out grey (${quiet}) - it lost its side`);
     else ok('a dimmed cell keeps its hue', `${full} -> ${quiet}`);
   }
+}
+
+/* ------------------------------------------- 8. every number is readable on its own cell
+ *
+ * "I cannot read the values" is the other half of the report, and it is a different failure from
+ * the ones above: the grid can be perfect and the digits still sit at 1.9:1 on the cell they were
+ * printed on. Every mode times every text mode times both grounds, measured through the same
+ * groundOf()/inkFor() pair the renderer uses - which is the point of those two being one function
+ * each. WCAG's 3:1 is the floor for text this size.
+ */
+{
+  const rel = (c) => {
+    const m = /rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/.exec(c);
+    const h = String(c).replace('#', '');
+    const [r, g, b] = m ? [+m[1], +m[2], +m[3]]
+      : [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+    const lin = (v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; };
+    return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  };
+  const ratio = (a, b) => {
+    const la = rel(a); const lb = rel(b);
+    return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+  };
+
+  const grounds = [['dark', '#131722'], ['light', '#ffffff']];
+  const worst = [];
+  for (const [themeName, bgHex] of grounds) {
+    applyPalette({ background: { value: bgHex } });
+    for (const mode of CLUSTER_MODES) {
+      if (mode === 'Void') continue;
+      const cfg = { ...baseCfg, clusterMode: mode };
+      const B = clusterBases(BAR, cfg, basisFor(BAR));
+      const inkBasis = mode === 'Bid-Ask Profile' || mode === 'Volume Profile' ? B.len
+        : mode === 'Delta Profile' ? B.delta
+          : mode === 'Delta Ladder Profile' || mode === 'Delta-Ladder Profile' ? B.side
+            : B.shade;
+      for (const textMode of TEXT_MODES) {
+        if (textMode === 'None') continue;
+        const twoSided = textMode === 'Bid-Ask' || textMode === 'Imbalance';
+        for (const c of BAR.cells) {
+          const vol = c.bidVol + c.askVol;
+          if (!vol) continue;
+          for (const side of twoSided ? ['bid', 'ask'] : [null]) {
+            if (side && !(side === 'bid' ? c.bidVol : c.askVol)) continue;
+            const inVa = c.price <= va.high && c.price >= va.low;
+            const dim = inVa ? 1 : (cfg.outsideVaOpacity ?? 100) / 100;
+            const g = groundOf(mode, c, vol, inkBasis, cfg, side, dim);
+            /* An unpainted cell puts its digits on the chart, and the mode's own fallback colour
+               carries them - the side pair, or the neutral ink. That pairing is measured too:
+               it is where the green-on-green report actually came from. */
+            const ground = g || PALETTE.bg;
+            const ink = g ? inkFor(g)
+              : twoSided ? (side === 'bid' ? PALETTE.sellHi : PALETTE.buyHi)
+                : textMode === 'Delta' ? (c.delta >= 0 ? PALETTE.buyHi : PALETTE.sellHi)
+                  : PALETTE.ink;
+            const r = ratio(ink, ground);
+            worst.push({ r, themeName, mode, textMode, side, ink, ground });
+          }
+        }
+      }
+    }
+  }
+  applyPalette({ background: { value: '#131722' } });
+  worst.sort((a, b) => a.r - b.r);
+  const bad = worst.filter((w) => w.r < 3);
+  if (bad.length) {
+    const w = bad[0];
+    fail('cluster text contrast',
+      `${bad.length} of ${worst.length} cell/ink pairings fall under 3:1. Worst: ${w.mode} / `
+      + `${w.textMode}${w.side ? ' (' + w.side + ')' : ''} on ${w.themeName} - ${w.ink} on `
+      + `${w.ground} at ${w.r.toFixed(2)}:1. Digits that colour on a cell that colour is the `
+      + '"I cannot read the values" report, and it is a different failure from a wrong grid.');
+  } else {
+    const w = worst[0];
+    ok('every number clears 3:1 on its own cell',
+      `${worst.length} pairings, worst ${w.r.toFixed(2)}:1 (${w.mode}/${w.textMode}, ${w.themeName})`);
+  }
+}
+
+/* ------------------------------------------------- 9. the text pass survives every combination */
+{
+  let threw = 0;
+  for (const mode of CLUSTER_MODES) {
+    for (const textMode of TEXT_MODES) {
+      const ctx = recordCtx();
+      ctx.font = ''; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+      ctx.measureText = () => ({ width: 18 });
+      ctx.fillText = () => {};
+      try {
+        const marks = FB.stackedImbalances(BAR, { ratio: 2.5, minStack: 3 });
+        drawClusterText(ctx, BAR, { ...geom, va },
+          { ...baseCfg, clusterMode: mode, textMode, showImbalanceBoxes: true },
+          marks, basisFor(BAR));
+      } catch (e) {
+        threw++;
+        fail(`text pass ${mode}/${textMode}`, e.message);
+      }
+    }
+  }
+  if (!threw) ok('the text pass runs for every mode pairing', `${CLUSTER_MODES.length * TEXT_MODES.length} combinations`);
 }
 
 for (const n of notes) console.log(n);

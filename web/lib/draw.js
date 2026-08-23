@@ -171,8 +171,16 @@ export function applyPalette(fields) {
   set('rektShort', 'rektShort');
   set('sessionMarker', 'sessionMarker');
   set('dayMarker', 'dayMarker');
-  PALETTE.buyHi = lighten(PALETTE.buy, 0.22);
-  PALETTE.sellHi = lighten(PALETTE.sell, 0.22);
+  /* The HIGHLIGHT pair moves AWAY from the ground, not always toward white.
+   *
+   * These are the colours the side is carried in when a number sits on bare chart - the delta
+   * digits, the stacked-imbalance marks - so they have to be legible against whatever the chart
+   * is. Lightening by a fixed amount is right on a dark ground and exactly wrong on a light one:
+   * a teal lightened 22% measured 2.32:1 on white, well under the 3:1 floor for text this size,
+   * and every "I cannot read the values" report on the light themes came through here. */
+  const lightGround = luminanceOf(PALETTE.bg) > 0.5;
+  PALETTE.buyHi = lightGround ? shade(PALETTE.buy, 0.24) : lighten(PALETTE.buy, 0.22);
+  PALETTE.sellHi = lightGround ? shade(PALETTE.sell, 0.24) : lighten(PALETTE.sell, 0.22);
   PALETTE.nl = PALETTE.buy;
   PALETTE.ns = PALETTE.sell;
 }
@@ -950,10 +958,13 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
            opaque black box. In plain Bid-Ask it leaked bright red onto pale pink cells - the
            least readable pairing on the pane, on exactly the cells that matter. */
         const markImb = cfg.textMode === 'Imbalance' && cfg.showImbalanceBoxes;
-        ctx.fillStyle = markImb && sellImb ? PALETTE.imbSell : inkAt(c, vol2, 'bid', dim, PALETTE.sell);
+        /* On BARE chart the glyph colour is the only carrier of the side, so it takes the
+           highlight pair rather than the base one - the pair that moves away from whatever ground
+           is set. The base green measured 3.00:1 on a white chart, which is the floor itself. */
+        ctx.fillStyle = markImb && sellImb ? PALETTE.imbSell : inkAt(c, vol2, 'bid', dim, PALETTE.sellHi);
         ctx.textAlign = 'right';
         ctx.fillText(bidTxt, x + w / 2 - gutter - 1, baseline);
-        ctx.fillStyle = markImb && buyImb ? PALETTE.imbBuy : inkAt(c, vol2, 'ask', dim, PALETTE.buy);
+        ctx.fillStyle = markImb && buyImb ? PALETTE.imbBuy : inkAt(c, vol2, 'ask', dim, PALETTE.buyHi);
         ctx.textAlign = 'left';
         ctx.fillText(askTxt, x + w / 2 + gutter + 1, baseline);
         /* The bid|ask DELIMITER, in the split-slot layout: the reference prints its pairs as
