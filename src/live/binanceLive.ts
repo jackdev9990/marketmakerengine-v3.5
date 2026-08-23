@@ -185,7 +185,13 @@ function connect(symbol: string): void {
     const size = parseFloat(String(d.q));
     const price = parseFloat(String(d.p));
     const ts = Number(d.T);
-    if (!Number.isFinite(size) || !Number.isFinite(price) || !Number.isFinite(ts)) return;
+    /* NOT-A-TRADE PRINTS. About one message in two hundred on this stream carries `X:"NA"` with
+       price "0" and size "0" - a placeholder that still consumes a real trade id. Both are finite
+       numbers, so the "is this a number" test every other venue needs let them through, and each
+       one dropped a bar's LOW to zero: 13 of today's first 25 Binance minutes came out with a low
+       of 0, which rescaled the whole price axis from 0 to 80,000. A trade has a positive price and
+       a positive size, and nothing else is a trade. */
+    if (!(price > 0) || !(size > 0) || !Number.isFinite(ts)) return;
     lastTrade = Date.now();
     onTrade({
       ts,
@@ -250,7 +256,7 @@ async function seedSymbol(symbol: string): Promise<void> {
       const size = parseFloat(String(d.qty));
       const price = parseFloat(String(d.price));
       const ts = Number(d.time);
-      if (!Number.isFinite(size) || !Number.isFinite(price) || !Number.isFinite(ts)) continue;
+      if (!(price > 0) || !(size > 0) || !Number.isFinite(ts)) continue;
       onTrade({
         ts,
         price,

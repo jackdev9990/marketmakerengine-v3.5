@@ -65,7 +65,12 @@ export function parseTapeCsv(path: string, venue: string, symbol: string): Map<s
     const ts = Number(tsS);
     const size = parseFloat(qtyS ?? '');
     const price = parseFloat(priceS ?? '');
-    if (!Number.isFinite(ts) || !Number.isFinite(size) || !Number.isFinite(price)) continue;
+    /* A trade has a POSITIVE price and a positive size. "Is it a number" is not the same test,
+       and the difference is not theoretical: Binance's futures trade stream carries placeholder
+       prints at price 0 and size 0, and one of those in a minute takes that minute's low to zero
+       and the price axis with it. The journal is replayed on every fold, so a bad line would keep
+       coming back until the archive lands - the guard belongs here as well as at the socket. */
+    if (!Number.isFinite(ts) || !(size > 0) || !(price > 0)) continue;
     const id = idS ? idS.trim() : '';
     if (id) {
       if (seenIds.has(id)) continue;
