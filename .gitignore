@@ -12,3 +12,8 @@ _serve.err
 _soak/
 /_avwap/
 /_typo/
+
+# Screenshot scratch. Every session working on a look leaves a directory of before-and-afters
+# behind, and there were ninety-two of them untracked at once - which is a git status nobody reads,
+# and one `git add -A` away from being in the history. Nothing tracked starts with an underscore.
+/_*/
