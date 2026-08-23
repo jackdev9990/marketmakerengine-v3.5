@@ -25,15 +25,21 @@
 /* Marked phone-only in markup, shown only under the same breakpoint everything else here uses. */
 .phone-only { display: none; }
 
+/* The phone's view bar exists in the markup on every screen and is drawn on none but a phone.
+   `hidden` keeps it out of the layout until app.js has decided this IS one - see mobile-boot.js
+   for why the decision is width AND a coarse pointer AND not inside the desktop shell. */
+.mtabs[hidden] { display: none; }
+
 @media (max-width: 640px) and (pointer: coarse) {
   .phone-only { display: initial; }
 
 
   /* ------------------------------------------------------------ top chrome */
 
-  /* One row: symbol, venue folded away, the quick timeframes, and nothing else. The desktop
-     header's second and third rows - cluster/text cyclers, toggles, date, replay - all have doors
-     in the bottom bar's sheets. A toolbar that wraps to three rows IS the desktop tell. */
+  /* ONE row: the instrument, the period, the tick, the theme and the way in to everything else.
+     The desktop header's second and third rows - cluster and text cyclers, the indicator chips,
+     the date, replay - all have doors in a sheet. A toolbar that wraps to three rows IS the
+     desktop tell. It no longer needs to scroll either; see the composition note below. */
   header.bar {
     flex-wrap: nowrap;
     overflow-x: auto;
@@ -42,50 +48,391 @@
     padding: 6px 10px;
   }
   header.bar::-webkit-scrollbar { display: none; }
-  /* Now, the theme dial and the feed readout come off the phone toolbar.
+  /* WHAT COMES OFF THE PHONE'S TOOLBAR, and what has now earned its way back on.
    *
-   * They are desktop-toolbar residents that the phone cannot afford: the strip is a single
-   * scrolling line, and every control on it past the fourth pushes the next one off the right
-   * edge mid-word. Jump to now and the theme both have doors in the hub behind the ellipsis, and
-   * the connection state was never shown on a phone even when it lived in the shell's menu bar. */
+   * The strip is one scrolling line and every control past the fourth pushes the next one off the
+   * right edge mid-word, so the rule has to be: only the controls a chart is actually DRIVEN by
+   * stay, and everything else gets a door in a sheet. What changed is which ones those are.
+   *
+   * TICK IS BACK, as a real minus / value / plus. It was hidden with the rest of the desktop
+   * furniture and that was simply wrong: a footprint is READ through its row height. Too coarse
+   * and there are four rows in a bar; too fine and the numbers will not fit and the chart stops
+   * printing them. Anybody reading order flow changes it as often as they change the timeframe,
+   * and on a phone there was no way to change it at all - not in the hub, not in the thumb bar,
+   * only six rows down a settings sheet as a typed number with no stepper. That is the report
+   * "there is nothing where they can change tick size to lower it and higher it", exactly.
+   *
+   * THEME IS BACK, as the sun. It was reachable only as the seventeenth tile of a hub you had to
+   * scroll three screens to finish - which is "they can't change the theme, or don't know where".
+   *
+   * THE QUICK-TIMEFRAME ROW STANDS DOWN to pay for them. Three chips and a caret is 162 points of
+   * a 390-point bar spent on one decision, and #tfBtn now carries the running period as its own
+   * label and opens the phone period sheet, where every period is a thumb-sized chip. One
+   * control, one tap, and a hundred points back for the tick.
+   */
   #venueBtn,
   #frvpBtn,
   #clusterBtn,
   #textBtn,
   #indicatorsBtn,
   #settingsBtn,
-  /* replayTopBtn and alertBtn, not replayBtn: the toolbar was restructured and this still named
-     an id that no longer exists, so Alert and Replay stayed on a 390pt strip that has no room for
-     them. Both have doors in the hub behind the ellipsis. */
   #replayTopBtn,
   #alertBtn,
   #undoBtn,
   #redoBtn,
   #snapBtn,
+  #keysBtn,
   #dateInput,
   #nowBtn,
-  #themeBtn,
-  /* The action bar at the thumb already carries draw, undo and the overflow menu, and alerts and
-     replay live in the long-press menu. Kept in the top row they overflowed it, and the sticky
-     right group guillotined whichever label happened to be passing under it. */
-  #alertBtn,
-  #replayTopBtn,
-  #undoBtn,
-  #redoBtn,
+  #candleBtn,
   #drawBtn,
   .conn,
-  .stepper,
+  .tf-quick,
   .toggles,
   header.bar .div { display: none; }
+  /* THE BAR IS COMPOSED, NOT SCROLLED.
+   *
+   * It was `overflow-x: auto` and it stayed that way after two controls came off, which is the
+   * worst of both: a row that fits and still behaves like it might not, and a row that would
+   * silently hide the next control anybody adds instead of showing that it no longer fits. The
+   * five that are left are measured against the narrowest phone still shipping in volume:
+   *
+   *   360 - 20 padding = 340 available
+   *   symbol 78 + period 58 + tick 100 + theme 40 + menu 40 = 316, and four 6pt gaps = 340.
+   *
+   * Exactly the budget, which is the point: the instrument yields first if a symbol is long,
+   * because it is the only one of the five whose meaning survives being shortened. */
+  header.bar { overflow-x: hidden; }
   #symBtn {
     font-weight: var(--w-semi);
     font-size: var(--t-lg);
-    height: 34px;
-    padding: 0 12px;
+    height: 36px;
+    padding: 0 10px;
+    border-radius: 8px;
+    /* The one that gives: 1000PEPEUSDT is fourteen characters and the four controls beside it
+       are not negotiable. Ellipsis rather than a clip, because a word that ends mid-letter is
+       the exact texture people call generated. */
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #tfBtn.tf-caret {
+    height: 36px;
+    /* It names the running period now, so it is a labelled control rather than a bare chevron. */
+    gap: 2px;
+    padding: 0 6px 0 9px;
+    font-weight: var(--w-semi);
+    font-size: var(--t-md);
     border-radius: 8px;
   }
-  .tf-quick { display: inline-flex; }   /* the quick row IS the mobile period control */
-  .tfq { min-width: 34px; height: 30px; border-radius: 7px; }
+
+  /* ----------------------------------------------------------- the tick */
+
+  /* Minus, value, plus - welded into one control the way the desktop stepper is, at thumb size.
+     The value is the input the desktop uses, so typing 25 still works and still opens a numeric
+     keypad; the two buttons step the LADDER, which is what makes them useful without typing.
+
+     WHY THESE THREE GROUPS ARE WRITTEN UNDER :root[data-mobile] AND NOTHING ELSE HERE IS.
+
+     An appearance theme sets its own control metric - theme-tv.css, which is the default look,
+     pins .stepper, .sym-group and .tf-group to 26px at a specificity of (0,2,1). A media query
+     adds none, so this file's own (0,1,0) rules lost to it however late they loaded, and the
+     symbol button spent this whole build 34px tall inside a 26px box with `overflow: hidden`
+     over it - clipped top and bottom on every phone, in the default theme.
+     
+     `:root[data-mobile]` is (0,2,1) and matches the attribute mobile-boot.js stamps before the
+     first paint, so it wins on level ground and stays honest about WHEN it applies: on a device
+     this app has decided is a phone, which is a stricter test than the media query alone. */
+  :root[data-mobile] .stepper {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: stretch;
+    gap: 0;
+    height: 36px;
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+  }
+  /* The two groups either side of it, at the same height, for the same reason. */
+  :root[data-mobile] .sym-group,
+  :root[data-mobile] .tf-group { height: 36px; padding: 0; }
+
+  /* "Tick x" is four words of a bar that has room for none. The row height is what the control
+     sets and the value is beside two arithmetic signs; nothing here is ambiguous without it. */
+  .stepper .cap { display: none; }
+  :root[data-mobile] .stepper .ctl.tiny {
+    width: 32px;
+    min-width: 32px;
+    height: 100%;
+    min-height: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: var(--ink);
+    /* Centred as a BOX, not on a baseline: the minus glyph and the plus glyph sit at different
+       heights in every UI face, and lining them up by line-height is how one of them ends up a
+       pixel low forever. */
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: var(--t-xl);
+    font-weight: var(--w-medium);
+    line-height: 1;
+    padding: 0;
+  }
+  :root[data-mobile] .stepper .ctl.tiny:active { background: var(--sel); }
+  :root[data-mobile] .stepper .val {
+    width: 40px;
+    min-width: 40px;
+    height: 100%;
+    border: 0;
+    border-left: 1px solid var(--line);
+    border-right: 1px solid var(--line);
+    border-radius: 0;
+    background: transparent;
+    color: var(--ink);
+    text-align: center;
+    /* 16px, because iOS Safari zooms the whole page into any focused field smaller than that -
+       and a chart that zooms itself when you touch the tick box is the "it glitches" report. */
+    font-size: var(--t-input-touch);
+    font-weight: var(--w-medium);
+    padding: 0;
+  }
+  /* The number spinners are a mouse affordance and they steal a third of a 40pt field. */
+  .stepper .val::-webkit-outer-spin-button,
+  .stepper .val::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  .stepper .val { -moz-appearance: textfield; appearance: textfield; }
+  /* The grid cannot always deliver the row that was asked for. The desktop says so with a
+     tooltip, which a phone has no way to show, so the field says it in ink. */
+  :root[data-mobile] .stepper .val.clamped { color: var(--sell-hi); }
+
+  #themeBtn { flex: 0 0 auto; }
+
+  /* --------------------------------------------------------- the view bar */
+
+  /* One row of what is open, and the "+" that opens more. See mobile-chrome.js for why a phone
+     answers "chart beside the feed" in time rather than in space.
+
+     It sits ABOVE the toolbar because the toolbar describes the ACTIVE tab - the symbol, the
+     period and the tick belong to whichever of these rows is lit, and a control row that floats
+     above the thing it controls is the one arrangement that never reads right. */
+  .mtabs {
+    display: flex;
+    align-items: stretch;
+    gap: 6px;
+    height: 40px;
+    padding: 0 6px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+  }
+  .mtabs-scroll {
+    display: flex;
+    align-items: stretch;
+    gap: 4px;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+    /* A tab is a destination, so a flick lands ON one rather than between two. */
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+  }
+  .mtabs-scroll::-webkit-scrollbar { display: none; }
+  .mtab {
+    flex: 0 0 auto;
+    scroll-snap-align: start;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    align-self: center;
+    max-width: 46vw;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--ink-dim);
+    font: var(--w-medium) var(--t-md)/1 var(--ui);
+    letter-spacing: var(--tr-ticker);
+    cursor: pointer;
+    /* The whole row is a scroller, so a press must not be read as the start of one. */
+    touch-action: manipulation;
+  }
+  .mtab svg { flex: 0 0 auto; opacity: .75; }
+  .mtab.on { background: var(--sel); color: var(--ink); }
+  .mtab.on svg { opacity: 1; }
+  .mtab:active { background: var(--panel-2); }
+  /* The period chip, as the desktop strip carries it: two tabs on one instrument differ by
+     exactly this, and reading it out of the middle of a label takes a beat a chip does not. */
+  .mtab-tf {
+    flex: 0 0 auto;
+    color: var(--ink-faint);
+    font-size: var(--t-xs);
+    font-weight: var(--w-semi);
+    letter-spacing: var(--tr-ticker);
+  }
+  .mtab.on .mtab-tf { color: var(--ink-dim); }
+  .mtab-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* On the active tab only - six crosses in a 390pt row is six ways to lose a view you cannot
+     see by a thumb's width. A real target, inset into the tab rather than hung off it. */
+  .mtab-x {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    margin-right: -6px;
+    border-radius: 12px;
+    color: var(--ink-faint);
+  }
+  .mtab-x:active { background: var(--line-2); color: var(--ink); }
+  .mtabs-add {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    align-self: center;
+    height: 32px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--ink-dim);
+    cursor: pointer;
+  }
+  .mtabs-add:active { background: var(--sel); }
+  /* It leads the column and never shrinks. `order` because body.panel is a flex column that
+     places its children by number (see style.css) - the markup order alone would put it after
+     the strip it replaces, which is fine, but leaving the number implicit is how a band ends up
+     below the plot the day somebody adds another. */
+  body.panel > .mtabs { order: 0; flex: 0 0 auto; }
+
+  /* ------------------------------------------------------- the sheet grammar
+   *
+   * ONE bottom sheet, shared by the "+" menu, the hub and everything else on this device that
+   * asks a question with a list of answers. See mobile-chrome.js for why a LIST beat the grid of
+   * tiles the hub shipped as: twenty tiles at 135 points is three screens to reach Theme, and a
+   * two-column grid is the one layout where looking for a word means reading in a zig-zag.
+   *
+   * The material matches the window sheets already here - glass, a grab bar, the platform's own
+   * spring - because two kinds of sheet on one phone is two things to learn. */
+  .msheet-back {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    background: rgba(0, 0, 0, .38);
+    animation: msheet-dim .2s ease;
+  }
+  @keyframes msheet-dim { from { opacity: 0; } to { opacity: 1; } }
+  .msheet {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 61;
+    display: flex;
+    flex-direction: column;
+    max-height: min(84%, 680px);
+    border-radius: 18px 18px 0 0;
+    border-top: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
+    -webkit-backdrop-filter: blur(26px) saturate(.9);
+    backdrop-filter: blur(26px) saturate(.9);
+    box-shadow: 0 -12px 40px rgba(0, 0, 0, .38);
+    animation: msheet-up .3s cubic-bezier(.32, .72, 0, 1);
+  }
+  @keyframes msheet-up { from { transform: translateY(100%); } to { transform: translateY(0); } }
+  .msheet-grip {
+    flex: 0 0 auto;
+    width: 36px;
+    height: 4px;
+    margin: 7px auto 0;
+    border-radius: 2px;
+    background: var(--line-2);
+  }
+  .msheet-head {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 12px 8px 16px;
+  }
+  .msheet-title {
+    margin: 0;
+    font-size: var(--t-xl);
+    font-weight: var(--w-semi);
+    letter-spacing: var(--tr-tight);
+    color: var(--ink);
+  }
+  .msheet-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border: 0;
+    border-radius: 17px;
+    background: var(--panel-2);
+    color: var(--ink-dim);
+    cursor: pointer;
+  }
+  .msheet-close:active { background: var(--sel); color: var(--ink); }
+  .msheet-body {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    /* The home indicator is a real 34pt strip on every phone shipped since 2017, and a row that
+       ends under it is a row you cannot press. */
+    padding-bottom: calc(10px + env(safe-area-inset-bottom));
+  }
+  .msheet-section {
+    padding: 14px 16px 6px;
+    color: var(--ink-faint);
+    font-size: var(--t-xs);
+    font-weight: var(--w-semi);
+    letter-spacing: var(--tr-label);
+  }
+  .msheet-list { display: flex; flex-direction: column; }
+  .msheet-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 52px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: var(--ink);
+    font: var(--w-medium) var(--t-lg)/1.3 var(--ui);
+    text-align: left;
+    cursor: pointer;
+  }
+  /* A hairline BETWEEN rows, not around them: the list is the surface. Boxes round every row is
+     the look people mean by generated - it states that each row is a separate object when what
+     is actually true is that they are one list. */
+  .msheet-row + .msheet-row { box-shadow: inset 0 1px 0 var(--line); }
+  .msheet-row:active { background: var(--sel); }
+  .msheet-row svg { flex: 0 0 auto; color: var(--ink-dim); }
+  .msheet-row.on svg { color: var(--ink); }
+  .msheet-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* What it is set to, on the row that sets it - so the answer to "what theme am I on" is read
+     rather than opened. */
+  .msheet-value {
+    flex: 0 0 auto;
+    color: var(--ink-dim);
+    font-size: var(--t-md);
+    font-weight: var(--w-medium);
+  }
 
   /* ---------------------------------------------------------- tool rail */
 
@@ -418,15 +765,18 @@
 
   /* ------------------------------------------------------------ tabstrip */
 
-  /* The tab strip stays at the TOP on a phone.
+  /* THE DESKTOP TAB STRIP IS GONE FROM THE PHONE, because .mtabs is the same record drawn for a
+   * thumb. Two strips at once would be two answers to "which of these am I looking at".
    *
-   * The desktop reason for moving it to the foot - four chrome bands stacked above the plot - was
-   * never true here: the phone has two, and its bottom edge belongs to the thumb bar, which is
-   * `position: fixed` and would simply cover the tabs. */
-  body.panel > .tabstrip { order: 0; }
-  .tabstrip { min-height: 40px; }
-  /* A single tab is a label, not navigation - see paintTabs(). Two or more and it returns. */
-  body.one-tab .tabstrip { display: none; }
+   * It used to show only at two tabs or more, which meant the phone's one piece of navigation
+   * appeared the moment you no longer needed to be told it existed and was absent every time you
+   * did. And what it drew when it did appear was the desktop tab: an 11px close cross on every
+   * one of them, a drag handle for a grid this device has no way to show, and a rename on
+   * double-click - a gesture a touch screen spends on zoom.
+   *
+   * The viewport controls that shared the strip - reset scale, auto-scale, lock, zoom - were
+   * 13px targets riding along with it. They are in the hub, at hub size. */
+  body.panel > .tabstrip { display: none; }
 
   /* THE THUMB BAR BELONGS TO THE CHART. In a view - news, the liquidation feed, the book, the
      watchlist - every one of its actions (draw, undo, symbol, period, fullscreen) is about a

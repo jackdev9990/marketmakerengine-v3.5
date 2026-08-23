@@ -1,0 +1,202 @@
+/* The phone's own chrome: the view bar at the top, and the sheet grammar the rest of the phone
+ * build now shares.
+ *
+ * WHY A VIEW BAR EXISTS AT ALL. On a desktop this app answers "chart beside the liquidation feed"
+ * by splitting the grid - drag a tab onto a pane edge and the two stand side by side. A phone has
+ * no second half of the screen to put anything in, so the same question has to be answered in
+ * TIME rather than in space: one surface at a time, and a switch between them that costs one tap
+ * and no thought. That is a tab bar, and it is the one piece of navigation every phone app with
+ * more than one screen converges on.
+ *
+ * It is not a second tab system. It renders the SAME `TABS` record the desktop strip renders,
+ * through the same handlers - select, close, add - so a tab opened on a phone is the tab that
+ * comes back on the desktop, in the same order, on the same view.
+ *
+ * WHAT MAKES IT A PHONE BAR RATHER THAN A SHRUNKEN DESKTOP ONE:
+ *   - the tab says WHAT IT IS with a glyph, because "15m BTCUSD Bybit" does not fit and the
+ *     first thing being asked of this row is "which of these is the feed"
+ *   - the close cross is on the ACTIVE tab only. Six crosses in a 390pt row is six ways to lose
+ *     a tab by a thumb's width, to close something you cannot see
+ *   - the active tab scrolls itself into view, because a bar you have to scroll to find your
+ *     place in is worse than no bar
+ *   - one row, always, even at one tab: a navigation bar that appears and disappears is a
+ *     navigation bar nobody trusts. The "+" is the door to everything else.
+ */
+
+import { lucide } from './icons.js';
+import { VIEWS, viewIcon } from './views.js';
+
+const el = (tag, cls, text) => {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+};
+
+/* A chart tab's label. The instrument, with the quote currency dropped - BTCUSD, BTCUSDT and
+ * BTCUSDC are three different contracts and one word of a phone tab, and the venue below the
+ * chart already says which. The period rides in its own chip, the way the desktop strip carries
+ * it, because two tabs on one instrument differ by exactly that. */
+const shortSymbol = (sym) => String(sym || '')
+  .replace(/[-_]?(USDT|USDC|USD|PERP)$/i, '')
+  .slice(0, 7) || '—';
+
+/**
+ * @param {HTMLElement} host
+ * @param {{tabs:Array,active:number}} state
+ * @param {{onSelect:Function,onClose:Function,onAdd:Function,activePeriod:Function}} handlers
+ */
+export function renderMobileTabs(host, state, handlers) {
+  if (!host) return;
+  host.innerHTML = '';
+
+  const scroller = el('div', 'mtabs-scroll');
+  state.tabs.forEach((t, i) => {
+    const on = i === state.active;
+    const b = el('button', 'mtab' + (on ? ' on' : ''));
+    b.type = 'button';
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+    b.setAttribute('role', 'tab');
+
+    const isView = !!t.view;
+    b.appendChild(lucide(isView ? viewIcon(t.view) : 'candles', 15));
+
+    if (isView) {
+      b.appendChild(el('span', 'mtab-label', t.name || 'View'));
+    } else {
+      /* The running period, not the stored one: a tab on Range bars stores a timeframe it is not
+         using, and a chip that says 15m over a range chart is the tab lying about itself. */
+      const period = (on && handlers.activePeriod) ? handlers.activePeriod() : t.timeframe;
+      b.appendChild(el('span', 'mtab-tf', period || ''));
+      b.appendChild(el('span', 'mtab-label', t.name || shortSymbol(t.symbol)));
+    }
+
+    /* The cross, on the active tab only - see the header. It is a real 34pt target sitting
+       inside the tab rather than a 12pt glyph beside the label. */
+    if (on) {
+      const x = el('span', 'mtab-x');
+      x.setAttribute('role', 'button');
+      x.setAttribute('aria-label', 'Close this view');
+      x.appendChild(lucide('x', 13));
+      x.addEventListener('click', (e) => {
+        e.stopPropagation();
+        handlers.onClose(i);
+      });
+      b.appendChild(x);
+    }
+
+    b.addEventListener('click', () => { if (i !== state.active) handlers.onSelect(i); });
+    scroller.appendChild(b);
+  });
+  host.appendChild(scroller);
+
+  const add = el('button', 'mtabs-add');
+  add.type = 'button';
+  add.setAttribute('aria-label', 'Open a view');
+  add.appendChild(lucide('plus', 17));
+  add.addEventListener('click', () => handlers.onAdd());
+  host.appendChild(add);
+
+  /* Put the active tab where a thumb can see it. Without this, opening a fifth view leaves the
+     bar showing the first three and the thing you just asked for off the right edge. */
+  const live = scroller.querySelector('.mtab.on');
+  if (live && typeof live.scrollIntoView === 'function') {
+    live.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+}
+
+/* -------------------------------------------------------------------------- the sheet grammar */
+
+let sheet = null;
+let backdrop = null;
+
+export const isSheetOpen = () => !!sheet;
+
+export function closeSheet() {
+  if (backdrop) { backdrop.remove(); backdrop = null; }
+  if (sheet) { sheet.remove(); sheet = null; }
+}
+
+/**
+ * A bottom sheet of LABELLED ROWS.
+ *
+ * The hub shipped as a grid of tiles: twenty of them, each carrying an icon, a name and a
+ * sentence, at about 135 points a tile. That is three screens of scrolling to reach Theme, which
+ * is the whole of "I don't know where to change it" - and a two-column grid is the one layout
+ * where scanning for a word means reading in a zig-zag.
+ *
+ * A row is 52 points, so the same twenty fit in one screen and a bit. Rows also scan straight
+ * down, which is what you do when you are looking for a name you already know.
+ *
+ * @param {{title:string, groups:Array<{head:string, items:Array}>, onPick:Function}} spec
+ */
+export function openListSheet(spec) {
+  closeSheet();
+
+  backdrop = el('div', 'msheet-back');
+  backdrop.addEventListener('click', closeSheet);
+
+  sheet = el('div', 'msheet');
+  sheet.setAttribute('role', 'dialog');
+  sheet.setAttribute('aria-label', spec.title || 'Menu');
+  sheet.appendChild(el('div', 'msheet-grip'));
+
+  const head = el('div', 'msheet-head');
+  head.appendChild(el('h2', 'msheet-title', spec.title || ''));
+  const close = el('button', 'msheet-close');
+  close.type = 'button';
+  close.setAttribute('aria-label', 'Close');
+  close.appendChild(lucide('x', 16));
+  close.addEventListener('click', closeSheet);
+  head.appendChild(close);
+  sheet.appendChild(head);
+
+  const body = el('div', 'msheet-body');
+  for (const group of spec.groups) {
+    if (group.head) body.appendChild(el('div', 'msheet-section', group.head.toUpperCase()));
+    const list = el('div', 'msheet-list');
+    for (const item of group.items) {
+      const row = el('button', 'msheet-row' + (item.on ? ' on' : ''));
+      row.type = 'button';
+      row.appendChild(lucide(item.icon || 'grid', 17));
+      const label = el('span', 'msheet-label', item.label);
+      row.appendChild(label);
+      /* The value, where the row HAS one - "Dark", "15m", "x10". A settings row that does not
+         say what it is currently set to makes you open it to find out, which on a phone is two
+         taps and a sheet animation to read one word. */
+      if (item.value != null) row.appendChild(el('span', 'msheet-value', String(item.value)));
+      if (item.on) row.appendChild(lucide('check', 15));
+      row.addEventListener('click', () => {
+        closeSheet();
+        spec.onPick(item.id);
+      });
+      list.appendChild(row);
+    }
+    body.appendChild(list);
+  }
+  sheet.appendChild(body);
+
+  document.body.append(backdrop, sheet);
+
+  const onKey = (e) => {
+    if (e.key !== 'Escape') return;
+    closeSheet();
+    document.removeEventListener('keydown', onKey);
+  };
+  document.addEventListener('keydown', onKey);
+}
+
+/**
+ * The "+" on the view bar: what a new tab can be.
+ * @param {(id: string) => void} onPick  a chromeApi action id, or 'chartTab'
+ */
+export function openViewSheet(onPick) {
+  openListSheet({
+    title: 'Open',
+    groups: [
+      { head: 'Chart', items: [{ id: 'chartTab', icon: 'candles', label: 'New chart' }] },
+      { head: 'Views', items: VIEWS.map((v) => ({ id: v.action, icon: v.icon, label: v.label })) },
+    ],
+    onPick,
+  });
+}

@@ -1,4 +1,4 @@
-/* The hub sheet: everything the chart can do, as one grid of labelled tiles.
+/* The hub: everything the chart can do, as one summoned sheet.
  *
  * The pattern is the one every good phone chart converges on, and it is worth saying WHY rather
  * than just copying it. A desktop has a menu bar because a mouse can hit a 20px target and hover
@@ -7,142 +7,85 @@
  * without nesting, because a submenu on a phone is a second screen you have to navigate back out
  * of, and there is no hover to preview what is inside it.
  *
- * Labelled tiles rather than an icon row, for the same reason the object tree stopped saying
- * "shown" and "free": an icon alone is a guess. Twenty guesses is a menu nobody learns.
+ * IT WAS A GRID OF TILES AND IS NOW A LIST OF ROWS, which is the single change that answers "it
+ * is hard to navigate". Twenty tiles, each an icon over a name over a sentence, is about 135
+ * points a tile and 1,400 points of sheet: three full screens of scrolling to reach Theme, which
+ * is the sixteenth of them - and that is exactly the report, "they can't change the theme or
+ * they don't know where". A two-column grid is also the one layout where looking for a word you
+ * already know means reading in a zig-zag, alternately left and right, twenty times.
+ *
+ * A row is 52 points. The same twenty fit in one screen and a bit, they scan straight down, and
+ * the hint is gone from all but the rows whose name genuinely does not say it - a sentence under
+ * every entry in a menu is a menu that has given up on its own names.
+ *
+ * The list, its sheet and its material are the phone's shared grammar - see mobile-chrome.js -
+ * so this is a table of what belongs here plus one call, rather than a fourth surface with its
+ * own idea of what a sheet looks like.
  *
  * WHAT THIS IS NOT: a copy of anyone's icon set or their exact spacing. The arrangement - a
- * summoned sheet, sections, a grid of labelled tiles - is how the problem is solved on this form
- * factor. The drawing inside each tile is ours.
+ * summoned sheet, sections, labelled rows - is how the problem is solved on this form factor.
+ * The drawing inside each row is ours.
  */
 
-import { lucide } from './icons.js';
-
-const el = (tag, cls, text) => {
-  const n = document.createElement(tag);
-  if (cls) n.className = cls;
-  if (text != null) n.textContent = text;
-  return n;
-};
+import { openListSheet, closeSheet, isSheetOpen } from './mobile-chrome.js';
+import { VIEWS } from './views.js';
 
 /* Sections, in the order they are reached for. Chart first because changing what you are looking
- * at beats changing how it looks; tools second; the rest after. */
-const SECTIONS = [
+ * at beats changing how it looks; the views second, because switching what is on screen is the
+ * thing a phone does most; tools after; display last, since it is set once. */
+const SECTIONS = () => [
   {
     head: 'Chart',
-    tiles: [
-      { id: 'period', icon: 'clock', label: 'Period', hint: 'Timeframe and bar type' },
-      { id: 'symbol', icon: 'search', label: 'Symbol', hint: 'Instrument and venue' },
-      { id: 'clusterMode', icon: 'layers', label: 'Cluster type', hint: 'How each bar is drawn' },
-      { id: 'settings', icon: 'settings', label: 'Settings', hint: 'Everything, searchable' },
+    items: [
+      { id: 'period', icon: 'clock', label: 'Period' },
+      { id: 'symbol', icon: 'search', label: 'Symbol' },
+      { id: 'clusterMode', icon: 'layers', label: 'Cluster type' },
+      { id: 'textMode', icon: 'grid', label: 'Cluster text' },
+      { id: 'candleMode', icon: 'candles', label: 'Candle type' },
+      { id: 'settings', icon: 'settings', label: 'Chart settings' },
     ],
   },
-  /* THE VIEWS, which a phone could not reach at all.
-   *
-   * On a desktop these live behind the tab strip's "+", where a new tab offers a menu of them. A
-   * phone has one tab and no room for a strip, so the news feed, the liquidation feed, the book
-   * and the watchlist were built, shipped, and unreachable from a phone - which is most of what
-   * "I can't navigate" meant. Each tile opens a fresh tab already standing on its view, exactly
-   * as the desktop's own door does. */
-  {
-    head: 'Views',
-    tiles: [
-      { id: 'newsView', icon: 'newspaper', label: 'News', hint: 'Wires and the markets they move' },
-      { id: 'flowsView', icon: 'zap', label: 'Liquidations', hint: 'Forced exits, live' },
-      { id: 'liqmapView', icon: 'vwap', label: 'Liq Map', hint: 'Hyperliquid liquidation heatmap' },
-      { id: 'bookView', icon: 'dom', label: 'Order book', hint: 'The resting ladder and the tape' },
-      { id: 'watchlistView', icon: 'star', label: 'Watchlist', hint: 'Prices for what you follow' },
-      { id: 'trackedWallets', icon: 'search', label: 'Wallets', hint: 'Accounts you follow' },
-    ],
-  },
+  /* THE VIEWS, from the one table every door reads - see views.js. A phone could not reach any
+   * of them at all before the hub existed: on a desktop they live behind the tab strip's "+",
+   * and the phone has no strip. They are also on the view bar's "+" now, which is where somebody
+   * switching between a chart and the feed will actually reach for them; here for completeness,
+   * because a menu that is missing a third of the app is a menu you stop trusting. */
+  { head: 'Views', items: VIEWS.map((v) => ({ id: v.action, icon: v.icon, label: v.label })) },
   {
     head: 'Tools',
-    tiles: [
-      { id: 'indicators', icon: 'studies', label: 'Indicators', hint: 'Search and toggle' },
-      { id: 'objects', icon: 'layers', label: 'Object tree', hint: 'Everything you have drawn' },
-      { id: 'alerts', icon: 'bell', label: 'Alerts', hint: 'Price levels that tell you' },
-      { id: 'replay', icon: 'rewind', label: 'Bar replay', hint: 'Watch it happen again' },
-      { id: 'templates', icon: 'grid', label: 'Templates', hint: 'Saved setups' },
-      { id: 'frvp', icon: 'frvp', label: 'Fixed range', hint: 'Profile over a range you pick' },
+    items: [
+      { id: 'indicators', icon: 'studies', label: 'Indicators' },
+      { id: 'frvp', icon: 'frvp', label: 'Fixed range profile' },
+      { id: 'alerts', icon: 'bell', label: 'Price alert' },
+      { id: 'objects', icon: 'layers', label: 'Object tree' },
+      { id: 'replay', icon: 'rewind', label: 'Bar replay' },
+      { id: 'templates', icon: 'grid', label: 'Templates' },
     ],
   },
   {
-    /* "Display" rather than "View": the section above is now the VIEWS, and two headings a
-       thumb-width apart meaning different things is how a menu stops being learnable. */
     head: 'Display',
-    tiles: [
-      { id: 'theme', icon: 'sun', label: 'Theme', hint: 'Light, dark, and the rest' },
-      { id: 'resetScale', icon: 'maximize', label: 'Reset scale', hint: 'Fit the price axis' },
-      { id: 'shortcuts', icon: 'keyboard', label: 'Shortcuts', hint: 'Every key and gesture' },
-      { id: 'feedback', icon: 'send', label: 'Send feedback', hint: 'Tell us what broke' },
+    items: [
+      { id: 'theme', icon: 'sun', label: 'Theme' },
+      /* The viewport verbs. On a desktop these are six 13px buttons at the end of the tab strip;
+         that strip is not drawn on a phone and they were unreachable with it. Reset and auto are
+         the two that matter without a mouse - zoom is a pinch and scroll is a drag. */
+      { id: 'resetScale', icon: 'resetView', label: 'Reset price scale' },
+      { id: 'autoScale', icon: 'fitHeight', label: 'Auto scale' },
+      { id: 'now', icon: 'toEnd', label: 'Jump to now' },
+      { id: 'snapshot', icon: 'camera', label: 'Save an image' },
+      { id: 'shortcuts', icon: 'keyboard', label: 'Gestures and keys' },
+      { id: 'feedback', icon: 'send', label: 'Send feedback' },
     ],
   },
 ];
 
-let sheet = null;
-let backdrop = null;
-
-export const isHubOpen = () => !!sheet;
-
-export function closeHub() {
-  if (backdrop) { backdrop.remove(); backdrop = null; }
-  if (sheet) { sheet.remove(); sheet = null; }
-}
+export const isHubOpen = isSheetOpen;
+export const closeHub = closeSheet;
 
 /**
- * @param {(id: string) => void} onPick  what to do with a tile
+ * @param {(id: string) => void} onPick  what to do with a row
  */
 export function openHub(onPick) {
-  if (sheet) { closeHub(); return; }
-
-  /* A backdrop, because a sheet without one is a panel that happens to be on top: there is no
-     obvious way to dismiss it and no signal that the thing underneath is out of reach. */
-  backdrop = el('div', 'hub-back');
-  backdrop.addEventListener('click', closeHub);
-
-  sheet = el('div', 'hub');
-
-  /* The grab handle. It does not drag - it says "this is a sheet and it goes away", which is the
-     whole job of that shape on this platform. */
-  sheet.appendChild(el('div', 'hub-grip'));
-
-  const head = el('div', 'hub-head');
-  head.appendChild(el('h2', 'hub-title', 'Chart tools'));
-  const close = el('button', 'hub-close');
-  close.type = 'button';
-  close.setAttribute('aria-label', 'Close');
-  close.appendChild(lucide('x', 16));
-  close.addEventListener('click', closeHub);
-  head.appendChild(close);
-  sheet.appendChild(head);
-
-  const body = el('div', 'hub-body');
-  for (const section of SECTIONS) {
-    body.appendChild(el('div', 'hub-section', section.head.toUpperCase()));
-    const grid = el('div', 'hub-grid');
-    for (const t of section.tiles) {
-      const tile = el('button', 'hub-tile');
-      tile.type = 'button';
-      tile.appendChild(lucide(t.icon, 20));
-      tile.appendChild(el('span', 'hub-label', t.label));
-      /* The hint is what makes a grid of twenty tiles learnable rather than twenty guesses. It
-         costs a line of type and saves opening the wrong thing to find out. */
-      if (t.hint) tile.appendChild(el('span', 'hub-hint', t.hint));
-      tile.addEventListener('click', () => {
-        closeHub();
-        onPick(t.id);
-      });
-      grid.appendChild(tile);
-    }
-    body.appendChild(grid);
-  }
-  sheet.appendChild(body);
-
-  document.body.append(backdrop, sheet);
-
-  const onKey = (e) => {
-    if (e.key !== 'Escape') return;
-    closeHub();
-    document.removeEventListener('keydown', onKey);
-  };
-  document.addEventListener('keydown', onKey);
+  if (isSheetOpen()) { closeSheet(); return; }
+  openListSheet({ title: 'Chart tools', groups: SECTIONS(), onPick });
 }

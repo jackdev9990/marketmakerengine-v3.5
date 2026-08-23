@@ -153,68 +153,87 @@ const browser = await chromium.launch({ executablePath: findChromium() });
 if (!existsSync(OUT)) mkdirSync(OUT, { recursive: true });
 
 for (const phone of PHONES) {
-  console.log(`\n=== ${phone.name} ${phone.width}x${phone.height} ===`);
-  const ctx = await browser.newContext({
-    viewport: { width: phone.width, height: phone.height },
-    deviceScaleFactor: phone.dpr,
-    isMobile: true,
-    hasTouch: true,
-    userAgent: devices['iPhone 13']?.userAgent,
-  });
-  const page = await ctx.newPage();
-  const errors = [];
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  page.on('pageerror', (e) => errors.push(String(e)));
+  console.log(`
+=== ${phone.name} ${phone.width}x${phone.height} ===`);
 
-  const shot = async (surface) => {
-    await page.waitForTimeout(400);
-    const r = await page.evaluate(inspect, TAP_MIN);
-    record(phone.name, surface, r, errors.splice(0));
-    await page.screenshot({ path: join(OUT, `${phone.name}-${surface}.png`) });
+  /* A CONTEXT PER SURFACE, and the reason is worth writing down.
+   *
+   * Half these tiles open a VIEW, a view is a TAB, and the tab record is persisted - on `pagehide`,
+   * which fires on the way out of the very navigation that was meant to leave it behind. So
+   * clearing localStorage and reloading puts the record back, the walk lands on the news feed
+   * where there is no thumb bar, and every tile after the fifth reports nothing at all while the
+   * run prints as though it had covered them. It did that silently for the whole of its life.
+   *
+   * A fresh context has a fresh origin store and cannot be talked out of it. */
+  const open = async () => {
+    const ctx = await browser.newContext({
+      viewport: { width: phone.width, height: phone.height },
+      deviceScaleFactor: phone.dpr,
+      isMobile: true,
+      hasTouch: true,
+      userAgent: devices['iPhone 13']?.userAgent,
+    });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    page.on('pageerror', (e) => errors.push(String(e)));
+    const shot = async (surface) => {
+      await page.waitForTimeout(400);
+      const r = await page.evaluate(inspect, TAP_MIN);
+      record(phone.name, surface, r, errors.splice(0));
+      await page.screenshot({ path: join(OUT, `${phone.name}-${surface}.png`) });
+    };
+    await page.goto(URL, { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(4000);
+    return { ctx, page, shot };
   };
 
-  await page.goto(URL, { waitUntil: 'domcontentloaded' });
-  await page.waitForTimeout(4000);
-  await shot('chart');
+  const first = await open();
+  await first.shot('chart');
 
   /* The hub, and every tile in it: this is the phone's whole menu system, so a tile that opens
      something unusable is the navigation complaint in one screenshot. */
-  const hub = page.locator('.mobilebar button[data-act="more"]').first();
-  if (await hub.count()) {
-    await hub.click({ timeout: 5000 }).catch(() => {});
-    await shot('hub');
-    const tiles = await page.locator('.hub-tile').all();
+  const hubOf = (page) => page.locator('.mobilebar button[data-act="more"]').first();
+  if (await hubOf(first.page).count()) {
+    await hubOf(first.page).click({ timeout: 5000 }).catch(() => {});
+    await first.shot('hub');
     const names = [];
-    for (const t of tiles) names.push(((await t.textContent()) || '').trim().split('\n')[0].slice(0, 18));
-    for (let i = 0; i < tiles.length; i++) {
+    for (const t of await first.page.locator('.hub-tile').all()) {
+      names.push(((await t.textContent()) || '').trim().split('\n')[0].slice(0, 18));
+    }
+    await first.ctx.close();
+
+    for (let i = 0; i < names.length; i++) {
       const label = names[i] || `tile${i}`;
-      /* BACK TO THE CHART BETWEEN TILES. Half these tiles open a VIEW, which replaces the page
-         and takes the thumb bar with it - so after the first one the walk was pressing a hub
-         button that no longer existed and quietly stopped, reporting seven surfaces out of
-         seventeen as though the rest were fine. A reload is slower and honest. */
-      if (!(await page.locator('.hub-root').count())) {
-        if (!(await hub.count()) || !(await hub.isVisible().catch(() => false))) {
-          await page.goto(URL, { waitUntil: 'domcontentloaded' });
-          await page.waitForTimeout(3500);
-        }
-        await hub.click({ timeout: 5000 }).catch(() => {});
-        await page.waitForTimeout(400);
+      const s = await open();
+      await hubOf(s.page).click({ timeout: 5000 }).catch(() => {});
+      await s.page.waitForTimeout(400);
+      const tile = s.page.locator('.hub-tile').nth(i);
+      if (!(await tile.count())) {
+        console.log(`  ${label.padEnd(22)} TILE MISSING`);
+        await s.ctx.close();
+        continue;
       }
-      const tile = page.locator('.hub-tile').nth(i);
-      if (!(await tile.count())) continue;
       await tile.click({ timeout: 4000 }).catch(() => {});
-      await shot(`hub-${label.replace(/[^\w]+/g, '-').toLowerCase()}`);
+      await s.shot(`hub-${label.replace(/[^\w]+/g, '-').toLowerCase()}`);
       /* Every surface must be dismissible. Escape first, then a tap on the top-left corner. */
-      await page.keyboard.press('Escape').catch(() => {});
-      await page.waitForTimeout(200);
-      await page.mouse.click(8, 8).catch(() => {});
-      await page.waitForTimeout(200);
+      await s.page.keyboard.press('Escape').catch(() => {});
+      await s.page.waitForTimeout(200);
+      await s.page.mouse.click(8, 8).catch(() => {});
+      await s.page.waitForTimeout(300);
+      const stuck = await s.page.evaluate(() => {
+        const open = [...document.querySelectorAll('.win, .hub, .newtab, .ctx')]
+          .filter((n) => n.offsetParent !== null || getComputedStyle(n).display !== 'none');
+        return open.length ? open.map((n) => n.className).slice(0, 3) : null;
+      }).catch(() => null);
+      if (stuck) findings.push({ phone: phone.name, surface: `hub-${label} DEAD END`, overflow: null,
+        offscreen: [], taps: [], clipped: [], covered: [], errors: [`will not dismiss: ${stuck.join(', ')}`] });
+      await s.ctx.close();
     }
   } else {
     console.log('  NO HUB BUTTON FOUND - the phone has no menu door');
+    await first.ctx.close();
   }
-
-  await ctx.close();
 }
 
 writeFileSync(join(OUT, 'findings.json'), JSON.stringify(findings, null, 1));

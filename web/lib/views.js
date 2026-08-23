@@ -1,0 +1,36 @@
+/* THE VIEWS, in one table.
+ *
+ * A view is a tab that is not a chart: the wire, the liquidation feed, the map, the book, the
+ * watchlist, the wallet board. Three surfaces offer them - the desktop tab strip's "+", the hub
+ * sheet, and the phone's view bar - and until now each carried its own copy of the names, the
+ * icons and the action ids. Three copies is how the phone ended up calling the same feed
+ * "Liquidations" in one place and "Flows" in another.
+ *
+ * `action` is the id chromeApi.action() answers to; `view` is what lands on the tab record, and
+ * it is what the tab is NAMED as well - a door marked Liquidations that opens a tab called Flows
+ * is the same bug as two names for one thing, committed one step later.
+ */
+
+export const VIEWS = [
+  { action: 'newsView', view: 'news', icon: 'newspaper', label: 'News',
+    hint: 'Wires and the markets they move' },
+  { action: 'flowsView', view: 'flows', icon: 'zap', label: 'Liquidations',
+    hint: 'Forced exits, live' },
+  { action: 'liqmapView', view: 'liqmap', icon: 'vwap', label: 'Liq Map',
+    hint: 'Hyperliquid liquidation heatmap' },
+  { action: 'bookView', view: 'book', icon: 'dom', label: 'Order book',
+    hint: 'The resting ladder and the tape' },
+  { action: 'watchlistView', view: 'watchlist', icon: 'star', label: 'Watchlist',
+    hint: 'Prices for what you follow' },
+  { action: 'trackedWallets', view: 'wallet:', icon: 'search', label: 'Wallets',
+    hint: 'Accounts you follow' },
+];
+
+/* A tab records `news:crypto` and `wallet:0x…:positions` as well as the bare names, so the icon
+   is resolved off the part before the first colon rather than by an exact match. */
+export function viewIcon(view) {
+  if (!view) return 'candles';
+  const base = String(view).split(':')[0];
+  const hit = VIEWS.find((v) => v.view.replace(/:$/, '') === base);
+  return hit ? hit.icon : 'grid';
+}

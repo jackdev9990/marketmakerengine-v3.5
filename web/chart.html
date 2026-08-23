@@ -61,6 +61,16 @@
   <span class="tabstrip-nav" id="navStrip"></span>
 </div>
 
+<!--
+  THE PHONE'S VIEW BAR.
+
+  A desktop answers "chart beside the liquidation feed" by splitting the grid. A phone has no
+  second half of the screen, so the same question is answered in time: one surface at a time and a
+  one-tap switch between them. This row is that switch, and it renders the SAME tab record the
+  desktop strip does - see mobile-chrome.js. Hidden entirely on anything that is not a phone.
+-->
+<nav class="mtabs" id="mtabs" hidden role="tablist" aria-label="Open views"></nav>
+
 <header class="bar" id="bar">
   <!-- Overflow arrows, the reference's own affordance: a narrow window compresses the toolbar
        into an invisible scroll, and an invisible scroll is a hidden toolbar. Sticky at the
