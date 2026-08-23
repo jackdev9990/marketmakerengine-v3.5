@@ -40,6 +40,7 @@
     "verify:liqshot": "node tools/verify-liqshot.mjs",
     "verify:render": "node tools/verify-render.mjs",
     "verify:clusters": "node tools/verify-clusters.mjs",
+    "verify:exo": "node tools/verify-exo.mjs",
     "verify:eol": "node tools/verify-eol.mjs .",
     "verify:journal": "npx tsx tools/verify-journal.mjs",
     "verify:cells": "node tools/verify-cells.mjs",

@@ -10,9 +10,21 @@
  * the same number typed into two tools produced ladders an order of magnitude apart - and every
  * comparison against another chart started from a row height nobody had agreed on.
  *
- * Bybit publishes it per instrument. One request per category covers every symbol in it, the
- * answer is cached in memory and on disk, and a symbol the venue does not name falls back to the
- * setting - which is now what it should always have been: an override, not the source.
+ * Every venue publishes it per instrument, one request per category, and the answer is cached in
+ * memory and on disk. A symbol no venue names falls back to the setting - which is what it should
+ * always have been: an override, not the source.
+ *
+ * BYBIT WAS THE ONLY VENUE ASKED, and that is how a comparison against another tool goes wrong
+ * without anything looking wrong. On Binance the table answered null, the client fell back to its
+ * configured 0.10, and "Tick x20" drew a $2.00 row on BTCUSDT by luck and a $0.20 row on ETHUSDT
+ * by mistake - the other tool, reading the venue's real 0.01 step, drew $0.20 and $0.20. Same
+ * number typed into both, two different ladders, and no number on either screen wrong enough to
+ * point at. Binance (spot, USD-M, COIN-M) and Coinbase are now asked directly.
+ *
+ * Hyperliquid is deliberately absent: it has no fixed tick. A price there carries at most five
+ * significant figures and at most (6 - szDecimals) decimals, so the step CHANGES with the price -
+ * $0.1 at $1,000 and $1 at $10,000 on the same instrument. A single number would be a lie for
+ * most of the range, so that venue keeps the client's own setting.
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -62,33 +74,81 @@ function save(): void {
 const categoryOf = (symbol: string): 'linear' | 'inverse' =>
   (symbol.endsWith('USDT') || symbol.endsWith('PERP') ? 'linear' : 'inverse');
 
+/** The venue tables that can be asked, and the one request that answers each of them whole. */
+const TABLES: Record<string, { url: string; parse: (j: unknown) => Array<[string, number]> }> = {
+  'bybit:linear': { url: bybitUrl('linear'), parse: parseBybit },
+  'bybit:inverse': { url: bybitUrl('inverse'), parse: parseBybit },
+  'binance-spot': { url: 'https://api.binance.com/api/v3/exchangeInfo', parse: parseBinance },
+  'binance-um': { url: 'https://fapi.binance.com/fapi/v1/exchangeInfo', parse: parseBinance },
+  'binance-cm': { url: 'https://dapi.binance.com/dapi/v1/exchangeInfo', parse: parseBinance },
+  coinbase: { url: 'https://api.exchange.coinbase.com/products', parse: parseCoinbase },
+};
+
+function bybitUrl(category: string): string {
+  return `https://api.bybit.com/v5/market/instruments-info?category=${category}&limit=1000`;
+}
+
+function parseBybit(j: unknown): Array<[string, number]> {
+  const list = (j as { result?: { list?: Array<{ symbol?: string; priceFilter?: { tickSize?: string } }> } })
+    .result?.list ?? [];
+  const out: Array<[string, number]> = [];
+  for (const row of list) {
+    const t = Number(row.priceFilter?.tickSize);
+    if (row.symbol && Number.isFinite(t) && t > 0) out.push([row.symbol, t]);
+  }
+  return out;
+}
+
+/** Binance names the step inside the symbol's PRICE_FILTER, the same shape on all three markets. */
+function parseBinance(j: unknown): Array<[string, number]> {
+  const symbols = (j as {
+    symbols?: Array<{ symbol?: string; filters?: Array<{ filterType?: string; tickSize?: string }> }>;
+  }).symbols ?? [];
+  const out: Array<[string, number]> = [];
+  for (const row of symbols) {
+    const f = (row.filters ?? []).find((x) => x.filterType === 'PRICE_FILTER');
+    const t = Number(f?.tickSize);
+    if (row.symbol && Number.isFinite(t) && t > 0) out.push([row.symbol, t]);
+  }
+  return out;
+}
+
+/** Coinbase calls it quote_increment, and its ids carry the dash the app keeps ("BTC-USD"). */
+function parseCoinbase(j: unknown): Array<[string, number]> {
+  const rows = (j as Array<{ id?: string; quote_increment?: string }>) ?? [];
+  const out: Array<[string, number]> = [];
+  for (const row of rows) {
+    const t = Number(row.quote_increment);
+    if (row.id && Number.isFinite(t) && t > 0) out.push([row.id, t]);
+  }
+  return out;
+}
+
 async function fetchCategory(category: string): Promise<void> {
   const c = load();
   if (Date.now() - (c.fetchedAt[category] ?? 0) < TTL_MS) return;
   const existing = inflight.get(category);
   if (existing) return existing;
 
+  const table = TABLES[category];
+  if (!table) return;
+  /* Bybit's table is the only paged one; everything else answers whole in a single response. */
+  const venueKey = category.startsWith('bybit') ? 'bybit' : category;
+
   const job = (async () => {
-    /* One page holds every symbol in a category; the cursor is followed anyway, because a venue
-       that adds a thousand listings should not silently truncate the table. */
     let cursor = '';
     let found = 0;
     for (let page = 0; page < 10; page++) {
-      const url = `https://api.bybit.com/v5/market/instruments-info?category=${category}&limit=1000`
-        + (cursor ? `&cursor=${encodeURIComponent(cursor)}` : '');
+      const url = table.url + (cursor ? `&cursor=${encodeURIComponent(cursor)}` : '');
       const res = await fetch(url, { signal: AbortSignal.timeout(20_000) });
-      if (!res.ok) throw new Error(`instruments-info ${res.status}`);
-      const j = (await res.json()) as {
-        result?: { list?: Array<{ symbol?: string; priceFilter?: { tickSize?: string } }>; nextPageCursor?: string };
-      };
-      for (const row of j.result?.list ?? []) {
-        const t = Number(row.priceFilter?.tickSize);
-        if (row.symbol && Number.isFinite(t) && t > 0) {
-          c.ticks[`bybit:${row.symbol}`] = t;
-          found++;
-        }
+      if (!res.ok) throw new Error(`${res.status}`);
+      const j: unknown = await res.json();
+      for (const [symbol, t] of table.parse(j)) {
+        c.ticks[`${venueKey}:${symbol}`] = t;
+        found++;
       }
-      cursor = j.result?.nextPageCursor ?? '';
+      /* A venue that adds a thousand listings should not silently truncate the table. */
+      cursor = (j as { result?: { nextPageCursor?: string } }).result?.nextPageCursor ?? '';
       if (!cursor) break;
     }
     if (found) {
@@ -114,20 +174,16 @@ async function fetchCategory(category: string): Promise<void> {
  * until then, which is exactly the old behaviour.
  */
 export function instrumentTick(venue: string, symbol: string): number | null {
-  if (venue !== 'bybit') return null;
+  const category = venue === 'bybit' ? `bybit:${categoryOf(symbol)}` : venue;
+  if (!TABLES[category]) return null;
   const c = load();
-  const hit = c.ticks[`bybit:${symbol}`];
-  if (hit) {
-    /* Refresh in the background once the day is up; the cached value serves meanwhile. */
-    void fetchCategory(categoryOf(symbol));
-    return hit;
-  }
-  void fetchCategory(categoryOf(symbol));
-  return null;
+  const hit = c.ticks[`${venue}:${symbol}`];
+  /* Refresh in the background once the day is up; the cached value serves meanwhile. */
+  void fetchCategory(category);
+  return hit ?? null;
 }
 
-/** Warm the table at boot so the first chart of the session already has real tick sizes. */
+/** Warm the tables at boot so the first chart of the session already has real tick sizes. */
 export function warmInstrumentTicks(): void {
-  void fetchCategory('inverse');
-  void fetchCategory('linear');
+  for (const category of Object.keys(TABLES)) void fetchCategory(category);
 }
