@@ -57,8 +57,20 @@ const TWAP_USD = Number(process.env.HL_TWAP_USD ?? 250_000);
 const ASK_TTL_MS = Number(process.env.HL_TWAP_ASK_TTL_MS ?? 30 * 60_000);
 
 /* A ceiling on twapHistory calls, because this shares the /info budget with the liquidation map.
-   Measured need is a handful a minute: new wallet-coin pairs, not slices. */
-const ASKS_PER_MIN = Number(process.env.HL_TWAP_ASKS_MIN ?? 12);
+   The steady-state need is a handful a minute - new wallet-coin pairs, not slices - but the first
+   minute after a restart is not steady state: every wallet with a TWAP already running looks new
+   at once. Measured on production at boot: 152 candidates in the first minute. Twenty a minute is
+   four hundred of the box's weight, which there is room for now that the liquidation feed asks its
+   own question over a socket. */
+const ASKS_PER_MIN = Number(process.env.HL_TWAP_ASKS_MIN ?? 20);
+
+/* WHAT THE CEILING DOES TO WHAT IT CANNOT TAKE, and the first version got this wrong in the way
+   that hides itself. A capped candidate was DROPPED - and its wallet-coin pair had already been
+   stamped, so nothing would ask about it again for half an hour. The first minute after a restart
+   turned away 108 wallets and forgot them, which is not a delay, it is a silent hole in coverage.
+   They wait instead. A TWAP runs for hours and the freshness window is ten minutes wide, so a
+   candidate asked about three minutes late is still the same announcement. */
+const QUEUE_MAX = Number(process.env.HL_TWAP_QUEUE ?? 400);
 
 /* How stale a start may be and still be announced. A TWAP found mid-flight is not news - it is a
    thing that was already happening - and republishing it every time the process restarts would be
@@ -83,7 +95,7 @@ let startedAt = 0;
 let sink: ((e: TwapStart) => void) | null = null;
 
 const status = {
-  slices: 0, candidates: 0, asks: 0, errors: 0, found: 0, mids: 0, capped: 0,
+  slices: 0, candidates: 0, asks: 0, errors: 0, found: 0, mids: 0, waiting: 0, dropped: 0,
 };
 
 export const hlTwapStatus = () => ({ ...status, queued: queue.length, announced: announced.size });
@@ -125,6 +137,16 @@ export function noteTwapSlice(address: string, coin: string): void {
   if (queued.has(address)) return;
   queued.add(address);
   queue.push(address);
+  /* Bounded, and it gives up the OLDEST rather than refusing the newest: a candidate that has been
+     waiting long enough to fall off this end is one whose start is already outside the freshness
+     window, so asking about it would cost a request and publish nothing. Its stamp goes with it,
+     so the next slice from that wallet raises it again rather than being cached away. */
+  while (queue.length > QUEUE_MAX) {
+    const gone = queue.shift()!;
+    queued.delete(gone);
+    status.dropped++;
+    for (const k of askedAt.keys()) if (k.startsWith(`${gone}|`)) askedAt.delete(k);
+  }
 }
 
 async function ask(address: string): Promise<void> {
@@ -183,12 +205,13 @@ function pump(): void {
   const now = Date.now();
   if (now - minuteAt > 60_000) { minuteAt = now; asksThisMinute = 0; }
   while (queue.length) {
-    if (asksThisMinute >= ASKS_PER_MIN) { status.capped += queue.length; queue.length = 0; queued.clear(); return; }
+    if (asksThisMinute >= ASKS_PER_MIN) { status.waiting = queue.length; return; }
     const addr = queue.shift()!;
     queued.delete(addr);
     asksThisMinute++;
     void ask(addr);
   }
+  status.waiting = 0;
 }
 
 /** Start watching. The sink is how a start reaches the feed - see src/live/hlLiq.ts. */
