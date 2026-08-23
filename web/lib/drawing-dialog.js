@@ -484,9 +484,18 @@ function openFrvpDialog(id, onChange) {
     page.innerHTML = '';
     page.appendChild(multi('Volume profile', flag('showProfile', paintStyle)));
     if (get('showProfile')) {
+      /* PICKING A TEXT TYPE TURNS THE NUMBERS ON. The type says WHAT a row prints and the
+         checkbox beside it says WHETHER anything is printed at all, and the rows ship blank - so
+         choosing Delta on a profile with Values off changed a setting and nothing on the chart,
+         which is the same experience as a control that does not work. The click is a request to
+         see deltas, so it is answered. Switching to Volume with them already on is not a request
+         to turn them off, so nothing here ever turns them off. */
       page.appendChild(sub('Values', flag('showValues'), swatch('valuesColor'),
         makePick(TEXT_TYPES.map((o) => ({ id: o, label: o })), get('textType'),
-          (v) => set('textType', v), 'dd-dashpick')));
+          (v) => {
+            set('textType', v);
+            if (!get('showValues')) { set('showValues', true); paintStyle(); }
+          }, 'dd-dashpick')));
       page.appendChild(sub('Width (% of the box)', num('widthPct', 5, 100)));
       page.appendChild(sub('Placement', seg(
         PLACEMENTS.map((v) => ({ value: v, label: v })), get('placement'), (v) => set('placement', v),
