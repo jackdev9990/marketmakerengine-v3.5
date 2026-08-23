@@ -555,7 +555,11 @@ export function defaults() {
           'Venue follows the chart: a Bybit chart shows Bybit open interest. Bybit publishes no ' +
           'bulk OI archive but its API pages backwards, so the history is walked rather than ' +
           'downloaded. Pick a specific source to compare one venue against another.'),
-        textType: pick('Text', 'None', ['None', 'OI Close', 'OI Delta', 'OI Delta %']),
+        /* ON by default, at his word: "you just add the numbers, it should be by default".
+           The pane's whole job is the contract count, and a number nobody switched on is a number
+           nobody reads. The label placer thins these out by measured width, so defaulting them on
+           costs nothing at density. */
+        textType: pick('Text', 'OI Close', ['None', 'OI Close', 'OI Delta', 'OI Delta %']),
         candles: bool('Draw as candles', true),
         histogram: bool('Histogram mode', false),
         /* Visible range by default. Scaled against the FULL archive the pane's span is fifty

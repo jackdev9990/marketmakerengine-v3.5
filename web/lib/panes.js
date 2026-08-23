@@ -313,22 +313,81 @@ function histPane(ctx, pane, bars, geom, cfg, label, valueOf, frameless) {
 
 /* ------------------------------------------------------------ open interest */
 
-/* The shaded body under an open-interest series, down to the pane floor.
+/* WHERE THE SESSION FIELD IS MEASURED FROM, AND WHY IT RESETS.
  *
- * Shared by both modes on purpose. It reads as "this is a level, and here is how much of one",
- * which is the whole reason the reference tool fills under its OI ribbon; drawn only under the
- * line, the pane changed character entirely the moment candles were switched on. */
-function fillUnder(ctx, pts, inner, alpha) {
-  if (pts.length < 2) return;
+ * Open interest has no zero worth drawing - it never goes near one, so a field drawn from the pane
+ * floor is a solid block that says nothing. What the reference measures against is THE DAY'S OWN
+ * OPENING READING, and it starts again at UTC midnight. That reset is the whole point: a day that
+ * ends with more contracts than it opened with is one continuous blue field, the next day opens a
+ * new baseline, and if that one bleeds off it is one continuous red field. The colour flip at the
+ * date line IS the information - it is the day's net position change, read at a glance.
+ *
+ * Anchored once per VIEW instead, the field only ever flipped colour where the visible range
+ * happened to start, which is a property of the scroll position and not of the market.
+ *
+ * Returns one baseline per bar. A day whose first bars have no sample yet inherits the carried
+ * reading, which is what "the day opened here" means when the venue had not published by 00:00. */
+function dayBaselines(series, bars) {
+  const base = new Array(series.length).fill(null);
+  let day = null;
+  let cur = null;
+  for (let i = 0; i < series.length; i++) {
+    const b = bars[i];
+    const d = b ? Math.floor(b.timeStart / 86_400_000) : day;
+    if (d !== day) {
+      day = d;
+      /* The day opens at this bar's OPEN, not its close: the close already contains the day's
+         first move, and measuring the move against itself hides it. */
+      if (series[i]) cur = series[i].open;
+    }
+    base[i] = cur;
+  }
+  return base;
+}
+
+/* The field itself: between each bar's reading and its day's baseline, blue above and red below.
+ *
+ * Drawn per bar at full slot width rather than as one polygon, because the colour changes wherever
+ * the series crosses its baseline and a single path cannot carry two fills. Consecutive bars share
+ * an edge and fuse into the continuous block the reference draws. */
+function fillDayField(ctx, series, base, y, inner, barX, barW, alpha) {
+  const clamp = (v) => Math.max(inner.y, Math.min(inner.y + inner.h, v));
   ctx.globalAlpha = alpha;
-  ctx.fillStyle = PALETTE.oi;
-  ctx.beginPath();
-  ctx.moveTo(pts[0][0], inner.y + inner.h);
-  for (const [px, py] of pts) ctx.lineTo(px, py);
-  ctx.lineTo(pts[pts.length - 1][0], inner.y + inner.h);
-  ctx.closePath();
-  ctx.fill();
+  for (let i = 0; i < series.length; i++) {
+    const o = series[i];
+    const b = base[i];
+    if (!o || b == null) continue;
+    const yb = clamp(y(b));
+    const yc = clamp(y(o.close));
+    if (Math.abs(yc - yb) < 0.5) continue;
+    ctx.fillStyle = o.close >= b ? PALETTE.oiUp : PALETTE.oiDown;
+    ctx.fillRect(barX(i) - barW / 2, Math.min(yb, yc), barW + 0.6, Math.abs(yc - yb));
+  }
   ctx.globalAlpha = 1;
+}
+
+/* The baseline drawn as a stepped line, one flat run per day. It is the top edge of a red block and
+ * the bottom edge of a blue one, so without it the field has no datum and the reader cannot see
+ * what the colour is measured against. */
+function strokeDayBaseline(ctx, series, base, y, inner, barX, barW) {
+  const clamp = (v) => Math.max(inner.y, Math.min(inner.y + inner.h, v));
+  ctx.strokeStyle = PALETTE.inkDim;
+  ctx.lineWidth = 1;
+  ctx.setLineDash([2, 2]);
+  ctx.beginPath();
+  let prev = null;
+  for (let i = 0; i < series.length; i++) {
+    const b = base[i];
+    if (b == null) continue;
+    const yb = Math.round(clamp(y(b))) + 0.5;
+    const x0 = barX(i) - barW / 2;
+    const x1 = barX(i) + barW / 2;
+    if (prev === null || b !== prev) ctx.moveTo(x0, yb);
+    ctx.lineTo(x1, yb);
+    prev = b;
+  }
+  ctx.stroke();
+  ctx.setLineDash([]);
 }
 
 export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
@@ -397,50 +456,34 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
      continuous either way. */
   const roomForCandles = true;
 
-  /* Fill first, so the candles sit ON the level rather than behind it. Same control and same
-     opacity as the line mode's fill - one "Fill session histogram" switch, both modes. */
-  if (cfg.candles && roomForCandles && cfg.fillSession !== false) {
-    const pts = [];
-    for (let i = 0; i < series.length; i++) if (series[i]) pts.push([barX(i), y(series[i].close)]);
-    fillUnder(ctx, pts, inner, (cfg.fillOpacity ?? 14) / 100);
+  /* THE SESSION FIELD, which is what this pane looks like by default.
+   *
+   * One baseline per UTC day, the field between it and the reading, blue above and red below, and
+   * it is drawn FIRST so the candles stand on it rather than behind it. This is the "Fill session
+   * histogram" control - "Histogram mode" below is a separate thing, and conflating them is what
+   * produced a flat single-colour wash under a pane that is supposed to show the day's net change. */
+  const base = dayBaselines(series, bars);
+  if (cfg.fillSession !== false) {
+    fillDayField(ctx, series, base, y, inner, barX, barW, (cfg.fillOpacity ?? 13) / 100);
+    strokeDayBaseline(ctx, series, base, y, inner, barX, barW);
   }
 
-  /* HISTOGRAM MODE HANGS OFF THE SESSION'S OPEN, not off the pane floor.
-   *
-   * Filled from the floor every column ran the full height of the pane, so the mode said exactly
-   * what the candles already said - "how much open interest is there", drawn twice. Anchored to
-   * the first reading of the session it answers the question it exists for: how much has been
-   * ADDED or TAKEN OFF since the day opened. Above the line is blue, below it red - the same pair
-   * the candles use, so one colour language across the whole pane.
-   *
-   * Drawn BEFORE the candles and kept translucent: it is the ground the candles stand on, and a
-   * 0.75-alpha column painted afterwards buried them.
-   */
+  /* HISTOGRAM MODE: the same measurement drawn as solid columns instead of a field, off the same
+     per-day baseline. Filled from the pane FLOOR, as it used to be, every column ran the full
+     height of the pane and the mode said exactly what the candles already said. */
   if (cfg.histogram && roomForCandles) {
-    const baseBar = series[sessionStartIndex(bars)] ?? series.find(Boolean);
-    const base = baseBar ? baseBar.open : null;
-    if (base != null) {
-      const clamp = (v) => Math.max(inner.y, Math.min(inner.y + inner.h, v));
-      const yBase = clamp(y(base));
-      ctx.globalAlpha = 0.22;
-      for (let i = 0; i < series.length; i++) {
-        const o = series[i];
-        if (!o) continue;
-        const yc = clamp(y(o.close));
-        ctx.fillStyle = o.close >= base ? PALETTE.oiUp : PALETTE.oiDown;
-        /* Full slot and a hair over, so a run of columns reads as one region rather than a comb. */
-        ctx.fillRect(barX(i) - barW / 2, Math.min(yBase, yc), barW + 0.6, Math.max(1, Math.abs(yc - yBase)));
-      }
-      ctx.globalAlpha = 1;
-      /* The line they hang from. Without it the columns float at an arbitrary height and the
-         reader has no way to see where "unchanged since the open" actually is. */
-      ctx.strokeStyle = PALETTE.inkDim;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(0, Math.round(yBase) + 0.5);
-      ctx.lineTo(plotW, Math.round(yBase) + 0.5);
-      ctx.stroke();
+    const clampH = (v) => Math.max(inner.y, Math.min(inner.y + inner.h, v));
+    ctx.globalAlpha = 0.75;
+    for (let i = 0; i < series.length; i++) {
+      const o = series[i];
+      const b = base[i];
+      if (!o || b == null) continue;
+      const yb = clampH(y(b));
+      const yc = clampH(y(o.close));
+      ctx.fillStyle = o.close >= b ? PALETTE.oiUp : PALETTE.oiDown;
+      ctx.fillRect(barX(i) - barW / 2 + 1, Math.min(yb, yc), Math.max(1, barW - 2), Math.max(1, Math.abs(yc - yb)));
     }
+    ctx.globalAlpha = 1;
   }
 
   for (let i = 0; i < series.length; i++) {
@@ -494,10 +537,10 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
       if (series[i]) pts.push([barX(i), y(series[i].close)]);
     }
     if (pts.length > 1) {
-      /* The fill is OPTIONAL, the line is not. Both used to sit inside one `fillSession !== false`
-         guard, so turning the fill off blanked the pane entirely - the control read as "hide this
-         indicator". The stroke now draws either way. */
-      if (cfg.fillSession !== false) fillUnder(ctx, pts, inner, (cfg.fillOpacity ?? 14) / 100);
+      /* No fill here any more: the per-day session field above is drawn for BOTH modes, so a
+         second one under the line double-painted it. What this block still fixes is that the line
+         and its fill used to sit inside one `fillSession !== false` guard - turning the fill off
+         blanked the pane entirely and the control read as "hide this indicator". */
       ctx.strokeStyle = PALETTE.oi;
       ctx.lineWidth = 1.5;
       ctx.lineJoin = 'round';
@@ -541,6 +584,9 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
       else txt = (d >= 0 ? '+' : '') + (prev.close ? ((d / prev.close) * 100).toFixed(2) : '0') + '%';
       const x = barX(i);
       const half = ctx.measureText(txt).width / 2;
+      /* A label that runs off either end of the plot is drawn as a fragment - the left edge showed
+         ".71M" of a five-figure reading. Half a number is worse than no number. */
+      if (x - half < 1 || x + half > plotW - 1) continue;
       if (x - half < lastRight + 5) continue;
       lastRight = x + half;
       const yy = d >= 0 ? y(o.high) - 4 : y(o.low) + PANE_FONT;
