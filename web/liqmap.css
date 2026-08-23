@@ -121,3 +121,21 @@
 .lv-root.lv-tight .lv-name-short { display: inline; }
 .lv-root.lv-tight .lv-title { flex: 0 0 auto; overflow: visible; }
 .lv-root.lv-tight .lv-pills { min-width: 0; max-width: none; flex: 1 1 auto; }
+
+/* The camera sits at the far right of the tab row, on the plot, in the same face as the tabs. */
+.lv-shot {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, .05);
+  color: var(--ink-dim);
+  cursor: pointer;
+}
+.lv-shot:hover { background: var(--sel); color: var(--ink); }
+.lv-shot:disabled { opacity: .5; cursor: default; }

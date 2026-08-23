@@ -23,6 +23,8 @@ import { lucide } from './icons.js';
    theme to, so importing them here means this pane inherits both by construction. */
 import { drawCandle, PALETTE } from './draw.js';
 import * as liqheat from './liqheat.js';
+import { shareShot } from './liqshot.js';
+import { notice } from './ask.js';
 import { openLiqLevel, profileCanvas } from './liqmap-panel.js';
 import { openWallet } from './wallet-window.js';
 
@@ -273,6 +275,7 @@ export function renderLiqmap(host, handlers = {}) {
     heatCandles: [],// the price path over the heat window, at that window's resolution
     hits: null,    // realised liquidations over the heat window; null = not read yet
     marks: null,   // those hits merged in pixel space, keyed on the geometry that made them
+    flash: null,   // a short-lived confirmation drawn on the canvas
     showHits: read(K_HITS, '1') !== '0',
     heatDays: null, // which UTC days the archive holds for this coin
     heatField: null,// the built raster, keyed on everything it is a picture of
@@ -396,6 +399,51 @@ export function renderLiqmap(host, handlers = {}) {
      cannot develop that problem again whatever either group grows to hold. */
   const toprow = el('div', 'lv-toprow');
   toprow.appendChild(moderow);
+
+  /* A CONFIRMATION IS NOT A DECISION. Drawn on the canvas for a couple of seconds and gone -
+     a window that has to be dismissed to get back to the thing you just captured is the wrong
+     weight for "done". Failures still open a window, because those have to be read. */
+  const flash = (text) => {
+    st.flash = { text, until: Date.now() + 2600 };
+    render();
+    setTimeout(() => {
+      if (st && st.flash && Date.now() >= st.flash.until) { st.flash = null; render(); }
+    }, 2700);
+  };
+
+  /* THE PICTURE HAS TO BE ABLE TO LEAVE. Every liquidation heatmap anybody has ever seen, they saw
+     as a screenshot - that is how this instrument travels. Until now the only way to make one was
+     the reader's own snipping tool, which crops badly, keeps no context and carries no
+     attribution. On the tab row rather than the heatmap's own control line, because the map and
+     the stops are just as worth posting. */
+  const shot = el('button', 'lv-shot');
+  shot.type = 'button';
+  shot.title = 'Copy this view as an image';
+  shot.appendChild(lucide('camera', 14));
+  shot.addEventListener('click', async () => {
+    if (shot.disabled) return;
+    shot.disabled = true;
+    const instrument = st.mode === 'heat' ? 'Liquidation heatmap'
+      : st.mode === 'stops' ? 'Stop map' : 'Liquidation map';
+    const what = await shareShot(cv, {
+      coin: st.coin,
+      instrument,
+      window: st.mode === 'heat' ? heatWin().label : st.tf.toUpperCase(),
+      ms: Date.now(),
+      host: location.host || 'liquiditycharts.xyz',
+      /* Cut the band the DOM controls float over. On the heatmap that is two rows; elsewhere it
+         is one, and the legend under it is drawn on the canvas and has to survive. */
+      cropTop: st.mode === 'heat' ? HEAT_HEAD - 16 : TOP_PAD + 14,
+    });
+    shot.disabled = false;
+    /* Say which one happened - telling somebody their image is on the clipboard when it is in
+       their downloads folder is worse than saying nothing. A success is a pill on the canvas
+       rather than a window: it is a confirmation, not a decision, and a modal that has to be
+       dismissed to get back to the thing you just captured is the wrong weight for it. */
+    if (what === 'copied') flash('Image copied - paste it anywhere');
+    else if (what === 'downloaded') flash('Image saved to your downloads');
+    else notice('Could not make an image', 'This browser would not read the canvas back.');
+  });
   stage.appendChild(toprow);
 
   // timeframe row, top-left on the plot - the reference's own placement
@@ -414,6 +462,7 @@ export function renderLiqmap(host, handlers = {}) {
     tfrow.appendChild(b);
   }
   toprow.appendChild(tfrow);
+  toprow.appendChild(shot);
 
   /* ---- the heatmap's own controls: how far back, which ramp, how hot ----
 
@@ -1124,6 +1173,30 @@ export function renderLiqmap(host, handlers = {}) {
     }
   };
 
+  /* The confirmation pill: bottom centre of the plot, over whatever is there, gone on its own. */
+  const drawFlash = (ctx, w, h) => {
+    const f = st.flash;
+    if (!f || Date.now() >= f.until) return;
+    ctx.save();
+    ctx.font = '600 11px Inter, system-ui';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const tw = ctx.measureText(f.text).width;
+    const bw = tw + 26;
+    const bh = 26;
+    const bx = (w - PRICE_AXIS_W) / 2 - bw / 2;
+    const by = h - TIME_AXIS_H - bh - 14;
+    ctx.fillStyle = 'rgba(14,17,24,0.94)';
+    roundRect(ctx, bx, by, bw, bh, 13);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = '#e4e1e9';
+    ctx.fillText(f.text, bx + bw / 2, by + bh / 2 + 0.5);
+    ctx.restore();
+  };
+
   const renderHeat = (ctx, w, h) => {
     const snaps = st.history?.snapshots || [];
     const plotLeft = 0;
@@ -1518,6 +1591,7 @@ export function renderLiqmap(host, handlers = {}) {
     if (st.mode === 'heat') {
       reset.hidden = !(st.view || st.priceZoom !== 1 || st.priceOff !== 0);
       renderHeat(ctx, w, h);
+      drawFlash(ctx, w, h);
       return;
     }
     reset.hidden = !(st.view || st.priceZoom !== 1 || st.priceOff !== 0);
@@ -1854,6 +1928,7 @@ export function renderLiqmap(host, handlers = {}) {
       ctx.textAlign = 'left';
       ctx.fillText(fmtPx(p), plotRight + 7, y + 0.5);
     }
+    drawFlash(ctx, w, h);
   };
 
 
