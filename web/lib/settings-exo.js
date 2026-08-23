@@ -323,10 +323,20 @@ function tpoGroups() {
       },
     },
 
+    /* WHICH OF THE TWO STRIPS IS ON BY DEFAULT, and why it is the second one.
+     *
+     * These shipped the other way round: the volume block under the profile on, the caption above
+     * it off. That is not what the reference prints. Beside a profile it puts three lines - the
+     * POC, how the TPOs split around it, and the average candle - and nothing else, because those
+     * are the three numbers that describe the DISTRIBUTION you are looking at. Total volume and
+     * session delta are facts about the day that the pane header and the CVD already carry.
+     *
+     * Both strips still exist and both are four configurable blocks. Only which one is on out of
+     * the box has changed, and a migration moves anyone who never touched them. */
     tpoMp: {
       title: 'TPO MP statistics',
       fields: {
-        show: bool('Show MP statistics', true),
+        show: bool('Show MP statistics', false),
         shortNumbers: bool('MP statistics short numbers', true),
         opacity: num('MP statistics Text opacity', 100, 1, 100, 1),
         b1Prefix: text('Block 1 prefix', 'VOL:'),
@@ -351,7 +361,7 @@ function tpoGroups() {
     tpoMp2: {
       title: 'TPO MP statistics 2',
       fields: {
-        show: bool('Show MP statistics 2', false),
+        show: bool('Show MP statistics 2', true),
         shortNumbers: bool('MP statistics 2 short numbers', true),
         opacity: num('MP statistics 2 Text opacity', 50, 1, 100, 1),
         b1Prefix: text('Block 1 prefix', 'POC:'),

@@ -42,7 +42,7 @@ import { openFeedback } from './lib/feedback.js';
 import { openIndicatorsMenu } from './lib/indicators-menu.js';
 import { openHub } from './lib/hub.js';
 import { openPeriodSheet } from './lib/period-sheet.js';
-import { renderMobileTabs, openViewSheet } from './lib/mobile-chrome.js';
+import { renderMobileTabs, openViewSheet, openListSheet } from './lib/mobile-chrome.js';
 import * as Alerts from './lib/alerts.js';
 import { openPeriodPicker } from './lib/period-picker.js';
 import { openWorkspaces, activeName as workspaceName } from './lib/workspaces.js';
@@ -629,6 +629,20 @@ try {
     if (v(S.settings, 'oi.source') === 'binance-cm') setV(S.settings, 'oi.source', 'venue');
     localStorage.setItem('orderflow.migrated.oiVenue', '1');
     saveSettings(S.settings);
+  }
+} catch { /* private mode: the default simply stays */ }
+
+/* The two TPO statistics strips swapped which one ships on. Anyone still carrying the old pair -
+   the volume block under the profile, no caption above it - is moved to the new one; anyone who
+   has already picked either keeps their pick, because only the exact old combination is touched. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.tpoCaption')) {
+    if (v(S.settings, 'tpoMp.show') === true && v(S.settings, 'tpoMp2.show') === false) {
+      setV(S.settings, 'tpoMp.show', false);
+      setV(S.settings, 'tpoMp2.show', true);
+      saveSettings(S.settings);
+    }
+    localStorage.setItem('orderflow.migrated.tpoCaption', '1');
   }
 } catch { /* private mode: the default simply stays */ }
 
@@ -5347,7 +5361,7 @@ window.__connDiag = () => ({
 /* The venues with a live socket upstream. Kept as a set rather than a chain of !== tests so
    adding a feed is one line here and one line in the server, and so the tape column and the LIVE
    badge cannot end up disagreeing about which venues are live. */
-const LIVE_VENUES = new Set(['bybit', 'binance-um']);
+const LIVE_VENUES = new Set(['bybit', 'binance-um', 'binance-spot', 'bybit-spot', 'coinbase']);
 
 const LIVE_GRACE_MS = 9000;
 let liveDownTimer = 0;
@@ -7740,6 +7754,49 @@ $('tickVal').addEventListener('keydown', (e) => {
 $('tickVal').addEventListener('change', commitTypedTick);
 $('tickVal').addEventListener('blur', commitTypedTick);
 
+/* ON A PHONE THE NUMBER IS A DOOR, NOT A FIELD.
+ *
+ * Two reasons, and the second is the one that matters.
+ *
+ * Typing 25 to get from 10 to 25 is worse than picking it: the ladder is eight rungs long, every
+ * rung is a legal answer and most numbers are not - see tickMults, where x12 and x75 are refused
+ * because nothing can produce them - so a keypad offers infinite answers to a question with
+ * eight.
+ *
+ * And the keypad RESIZES THE CHART. The viewport is declared interactive-widget=resizes-content,
+ * which is the right choice for a settings field and the wrong one here: touching the tick box
+ * takes half the screen, the stage relayouts, the footprint refits to the new height, and then
+ * all of it happens again backwards when the keypad closes. Twice per tick change, on the control
+ * this build added because people asked for it. That is what "it glitches when I change things"
+ * is made of.
+ *
+ * readOnly rather than disabled: the value still reads at full strength, the field still carries
+ * its title, and neither iOS nor Android raises a keyboard for one. The stepper either side of it
+ * still steps. */
+if (PHONE) {
+  $('tickVal').readOnly = true;
+  $('tickVal').addEventListener('click', () => {
+    const cur = tickMult();
+    openListSheet({
+      title: 'Row size',
+      groups: [{
+        head: `Rows of ${exchangeTick()} ${quoteUnit()}, stacked`,
+        items: tickMults().map((m) => ({
+          id: String(m),
+          icon: null,
+          label: `x${m}`,
+          value: `${+(m * exchangeTick()).toFixed(6)} ${quoteUnit()}`,
+          on: m === cur,
+        })),
+      }],
+      onPick: (id) => {
+        S.userTick = true;   // choosing is choosing - the readable-tick guard stands down
+        setTickMult(Number(id));
+      },
+    });
+  });
+}
+
 const cycle = (path) => {
   const f = S.settings[path.split('.')[0]].fields[path.split('.')[1]];
   const i = f.options.indexOf(f.value);
@@ -7935,7 +7992,8 @@ if (mobilebar && typeof matchMedia !== 'undefined'
     else if (act === 'draw') {
       /* The tool rail overlays on demand rather than living in a 26px gutter nobody can hit. */
       document.body.classList.toggle('show-rail');
-    } else if (act === 'more') openPhoneHub();
+    } else if (act === 'style') openPhoneStyle();
+    else if (act === 'more') openPhoneHub();
     else if (act === 'undo') { if (Tools.command('undo')) { chrome(); schedule(); } }
     else if (act === 'full') api.action('fullscreen');
   });
@@ -7974,6 +8032,36 @@ function openPhonePeriod() {
       chrome();
     },
     onMore: () => api.action('period'),
+  });
+}
+
+/* HOW THE BAR IS DRAWN, as one sheet.
+ *
+ * These are three of the four decisions a footprint is actually read through - the fourth is the
+ * tick, which is in the toolbar - and all three came off the phone toolbar for room, which left
+ * them two taps down the hub. Together they are one question, so they are one sheet, and each row
+ * SAYS what it is currently set to: "Cluster type - Delta Cluster" answers the question without
+ * being opened, which is the whole reason to spend a line on a value.
+ *
+ * Each row opens the same picker its desktop button opens. showMenuAt takes a rectangle, and a
+ * button that is `display: none` still has one - at the toolbar's own position - so the menu
+ * lands where the control would be rather than in a corner. */
+function openPhoneStyle() {
+  openListSheet({
+    title: 'Chart style',
+    groups: [{
+      head: 'How each bar is drawn',
+      items: [
+        { id: 'clusterMode', icon: 'layers', label: 'Cluster type', value: cfg('chart.clusterMode') },
+        { id: 'textMode', icon: 'grid', label: 'Cluster text', value: cfg('chart.textMode') },
+        { id: 'candleMode', icon: 'candles', label: 'Candle type', value: cfg('chart.candleMode') },
+      ],
+    }],
+    onPick: (id) => {
+      if (id === 'clusterMode') $('clusterBtn')?.click();
+      else if (id === 'textMode') $('textBtn')?.click();
+      else if (id === 'candleMode') $('candleBtn')?.click();
+    },
   });
 }
 
