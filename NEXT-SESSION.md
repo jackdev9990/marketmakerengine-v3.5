@@ -402,6 +402,76 @@ OPEN: the auto-fitter lands on ~6 bars on a wide-range BTC day at tick x100, bec
 largest bar count whose rows still clear 12px. Legible, but thin as a first impression. Untouched
 - it was tuned against his own past complaint about coarse ticks, so it is his call.
 
+## 08-23 - THE CLUSTER NUMBERS THEMSELVES WERE WRONG (his Exocharts comparison)
+
+He sent two screenshots of the same ladder and asked why ours does not match Exocharts. It was not
+the drawing. Some of our cells were not the venue's numbers.
+
+### Measured against Bybit's own published archive
+
+Our journal held cells at EXACTLY 2.0x the venue's figure, in contiguous multi-minute blocks:
+124,004 against 62,002; 107,952 against 53,976; 25,134 against 12,567. Aug 20: 442 of 2,005 cells
+(22%). Aug 22: 498 of 21,761 (2.3%). A duplicated print is doubled volume that looks exactly like
+real volume - there is no way to see it on the chart, which is why it ran for days.
+
+### Cause: the seed's floor was wrong in both directions
+
+The exec-id dedupe lives in MEMORY, so it cannot see what a previous process wrote. The REST seed
+guarded that with a single floor - the timestamp on the last line of the file - and the journal is
+NOT time-ordered (a seed appends the downtime window after newer socket tape). So:
+
+- LEAKY: "the last line" is not the newest print, so the next seed floored against a stale value
+  and re-wrote tape the file already held. One seed block is ~1000 duplicated prints.
+- OVER-STRICT: it also dropped everything at or before the floor - the downtime tape a seed exists
+  to recover. Every reconnect was permanently losing its own gap.
+
+### Fix
+
+`journalCounts()` reads a bounded tail of the day file as a MULTISET of the lines it holds;
+`heldAlready()` consumes it, so a print is skipped only when the file already holds that many
+copies. Three identical prints against two on disk writes exactly one.
+
+DO NOT "simplify" this to a Set. The venue's OWN tape carries 1.70% of prints identical in time,
+side, size and price with DIFFERENT exec ids - one taker sweeping several makers at one price.
+Collapsing those deletes real trades. Multiplicity is the entire point; verify:journal covers it.
+
+Proof it works, from the box: `[live] seeded BTCUSD: 1000 fetched, 1000 already recorded, 0 new`
+and `seeded BTCPERP: 1000 fetched, 988 already recorded, 12 new` - nothing duplicated, and twelve
+genuinely-missing prints recovered that the old floor would have dropped. Integrity ratio went
+0.107 -> 1.000. Zero far-apart repeats since (the seed signature); the ones that remain are
+adjacent, which is the venue's own sweep shape.
+
+### Two new checks
+
+- `verify:journal` - the four things the guard must get right, including the one that matters: a
+  genuine repeated fill must be PRESERVED. Dropping it silently deletes a trade; keeping both
+  silently doubles a level; neither is visible.
+- `verify:cells` - re-aggregates the journal independently of the import path and asserts
+  CONTAINMENT, not equality. The warehouse is fed from our tape while a day is live and from the
+  venue archive once it lands, so "archive holds more" is the system working and "journal holds
+  more" cannot be innocent. An equality check fires on every repaired day and gets ignored.
+
+### Also: a control that lied
+
+`chart.scaleClusterByLowerBound` - a setting about where a price ROW sits - was wired into the
+renderer as `deltaShadeByDelta`, which changes SHADING. It changed something it does not name and
+nothing it does, and shading already has an honest control in Cluster > Calculation mode. Now
+shown disabled and reading ON, which is the truth: the accumulator buckets on
+`floor(price / tick) * tick`, live and in every stored day.
+
+### STILL OPEN - needs Exocharts CLOSED
+
+Whether Exo buckets rows on the tick's lower bound (as we do) or CENTRED. A half-tick phase
+difference moves prints across row boundaries: same totals, different rows - and buy aggressors sit
+at the offer while sell aggressors sit at the bid, so one side can move while the other does not,
+which is exactly the shape of his two screenshots. His settings live in
+`C:\Exocharts\dao\exo_one.mv.db`; it is FULLY byte-locked while Exocharts runs (a chunked read
+recovered zero bytes), so this needs the app closed. Work on a COPY, never the original - see
+reference/EXO-SETTINGS-ACTUAL.md for how the last extraction was done.
+
+TODAY'S DATA still carries the pre-fix duplication; the nightly catch-up overwrites 08-23 with the
+venue's archive at 06:10 and it heals itself. Everything from 13:17 UTC onward is clean.
+
 ## SHARED-TREE RULES (08-22 evening - three sessions in one tree now)
 
 - A THIRD session works in this tree (commits "The DOM becomes a real book", "Resting limit
