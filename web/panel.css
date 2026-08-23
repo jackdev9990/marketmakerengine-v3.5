@@ -1204,6 +1204,36 @@ body.view-page .bar { display: none; }
    brightens with the rest of the row instead of being a target of its own. */
 .fl-row.opens { cursor: pointer; }
 .fl-row.opens:hover .fl-who { color: var(--ink); }
+/* THE CASCADE LINE, and everything about it is an argument for being quiet.
+ *
+ * It is the only thing in this feed that is not an observation - a run of liquidations summed up
+ * once the run has stopped - so it must never read as a bigger event than the rows it is
+ * summarising. No ground of its own, no colour, no icon: a hairline above it, the same faint ink
+ * the day rule uses, and the numbers in the same tabular figures as the column they came from.
+ * The rows carry the size paint; this carries the arithmetic. */
+.fl-cascade {
+  margin: 2px 16px 6px;
+  padding: 6px 0 2px;
+  border-top: 1px solid var(--line);
+  color: var(--ink-faint);
+  font-size: var(--t-sm);
+}
+.fl-cascade-head { display: flex; align-items: baseline; gap: 8px; }
+.fl-cascade-word { color: var(--ink-dim); letter-spacing: var(--tr-label); text-transform: uppercase; }
+/* The count is the shape of the thing; the total is the number people quote. */
+.fl-cascade-n { flex: 1 1 auto; }
+.fl-cascade-tot { color: var(--ink); font-variant-numeric: tabular-nums; font-weight: var(--w-medium); }
+/* WRAPPING, not scrolling. Four legs fit one line at panel width and two at a narrow split, and a
+   summary that has to be scrolled sideways to be read is not a summary. */
+.fl-cascade-legs { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 3px; }
+.fl-leg { display: inline-flex; align-items: baseline; gap: 6px; }
+.fl-leg-coin { color: var(--ink-dim); }
+/* "2 longs" - the side spelled out, because a cascade of forced buying and one of forced selling
+   are opposite facts and the row colours that would have said so are not in this line. */
+.fl-leg-n { text-transform: none; }
+.fl-leg-usd { color: var(--ink-dim); font-variant-numeric: tabular-nums; }
+.fl-leg-more { opacity: 0.7; }
+
 .fl-price { color: var(--ink-dim); font-variant-numeric: tabular-nums; }
 .fl-time { color: var(--ink-faint); font-variant-numeric: tabular-nums; text-align: right;
   font-size: var(--t-sm); opacity: 0.8; }

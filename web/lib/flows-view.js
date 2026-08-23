@@ -61,6 +61,29 @@ const COINS_KEY = 'orderflow.flows.coins.v1';
 const DEFAULT_MIN = 50_000;
 const MIN_STEPS = [0, 10_000, 25_000, 50_000, 100_000, 250_000, 1_000_000];
 
+/* A CASCADE IS NOT AN EVENT. IT IS A SHAPE THE FEED MAKES, and the reference channel publishes it
+ * as one: "Liquidation Cascade - $420.13K Total", then a line per coin. It earns its place because
+ * the thing a run of liquidations means is not in any one of its rows - six prints of $70K read as
+ * six ordinary Tuesdays scrolling past, and what actually happened was four hundred thousand
+ * dollars of forced flow inside one minute.
+ *
+ * COMPUTED FROM THE ROWS ON SCREEN, never sent by the server, and that is deliberate twice over.
+ * The recording is what was observed and a roll-up is not an observation, so nothing derived
+ * belongs in it. And the summary counts what the reader is actually looking at: raise the minimum
+ * to $250K and the cascade line re-adds itself from the rows that survive, rather than quoting a
+ * total that includes prints the filter has hidden.
+ *
+ * A run is liquidations closer together than the gap, and it has to clear BOTH a count and a
+ * total, because either alone names something that is not a cascade: three $60K prints a minute
+ * apart is a slow market, and one $2M print is already the loudest row in the feed on its own.
+ */
+const CASCADE_GAP_MS = 60_000;
+const CASCADE_MIN = 3;
+const CASCADE_USD = 250_000;
+/* As many legs as the reference prints, biggest first. A cascade that touched nine coins is still
+   a cascade about the two that mattered. */
+const CASCADE_LEGS = 4;
+
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
   if (cls) n.className = cls;
@@ -517,6 +540,63 @@ export function renderFlows(host, handlers = {}) {
     jump.hidden = true;
   };
 
+  /* ---- the run, and the line it leaves behind ----
+   *
+   * A cascade is only knowable once it has STOPPED, so the summary is emitted by whatever proves
+   * the run is over: the next print arriving more than a gap later, or a gap of silence. Both go
+   * through closeRun, so the live feed and a repaint of the scrollback cut a run in exactly the
+   * same place - the alternative is two rules that agree until the day they do not.
+   */
+  const runReset = () => { state.run = { rows: [], total: 0 }; };
+  runReset();
+
+  const closeRun = () => {
+    const { rows, total } = state.run;
+    runReset();
+    if (rows.length < CASCADE_MIN || total < CASCADE_USD) return;
+    /* Per coin AND per side, which is how the reference cuts it: a coin where longs and shorts
+       were both taken out in the same minute is two different things happening, not one. */
+    const legs = new Map();
+    for (const p of rows) {
+      const k = `${marketOf(p)}|${p.side}`;
+      const leg = legs.get(k) ?? { market: marketOf(p), side: p.side, n: 0, usd: 0 };
+      leg.n++;
+      leg.usd += p.usd;
+      legs.set(k, leg);
+    }
+    const sorted = [...legs.values()].sort((a, b) => b.usd - a.usd);
+    const box = el('div', 'fl-cascade');
+    const head = el('div', 'fl-cascade-head');
+    head.appendChild(el('span', 'fl-cascade-word', 'Cascade'));
+    head.appendChild(el('span', 'fl-cascade-n', `${rows.length} liquidations`));
+    head.appendChild(el('span', 'fl-cascade-tot', money(total)));
+    box.appendChild(head);
+    const legLine = el('div', 'fl-cascade-legs');
+    for (const leg of sorted.slice(0, CASCADE_LEGS)) {
+      const one = el('span', 'fl-leg');
+      one.appendChild(el('span', 'fl-leg-coin', `#${nameOf(leg.market)}`));
+      one.appendChild(el('span', 'fl-leg-n', `${leg.n} ${leg.side}${leg.n === 1 ? '' : 's'}`));
+      one.appendChild(el('span', 'fl-leg-usd', money(leg.usd)));
+      legLine.appendChild(one);
+    }
+    /* What was left out is SAID rather than silently dropped - a summary that quotes a total the
+       lines beneath it do not add up to is worse than no summary. */
+    if (sorted.length > CASCADE_LEGS) {
+      legLine.appendChild(el('span', 'fl-leg fl-leg-more', `+${sorted.length - CASCADE_LEGS} more`));
+    }
+    box.appendChild(legLine);
+    state.stack.appendChild(box);
+  };
+
+  /* The run is closed by silence as well as by the next print, or a cascade that ends the day
+     would sit there un-summarised until something unrelated arrived an hour later. */
+  const armRunTimer = () => {
+    clearTimeout(state.runTimer);
+    const last = state.run.rows[state.run.rows.length - 1];
+    if (!last) return;
+    state.runTimer = setTimeout(closeRun, Math.max(1000, last.ts + CASCADE_GAP_MS - Date.now()));
+  };
+
   /* Append one print to the bottom, inserting a day separator when the date turns over. Appending
      rather than repainting is what keeps the feed still: a full rebuild on every socket message
      would reset scrollTop and throw a reader out of the history they were reading. */
@@ -525,6 +605,15 @@ export function renderFlows(host, handlers = {}) {
     if (state.stack.dataset.lastDay !== day) {
       state.stack.dataset.lastDay = day;
       state.stack.appendChild(el('div', 'fl-day', dayLabel(day)));
+    }
+    /* Only a forced close counts toward a run. An imminent warning has not happened yet and a
+       voluntary exit is a decision; neither belongs in a total that says how much was taken out.
+       They do not break a run either - a warning landing mid-cascade is part of the same minute. */
+    if (p.kind !== 'close' && p.kind !== 'imminent') {
+      const prev = state.run.rows[state.run.rows.length - 1];
+      if (prev && p.ts - prev.ts > CASCADE_GAP_MS) closeRun();
+      state.run.rows.push(p);
+      state.run.total += p.usd;
     }
     state.stack.appendChild(rowEl(p));
   };
@@ -537,10 +626,17 @@ export function renderFlows(host, handlers = {}) {
     state.stack.textContent = '';
     state.stack.dataset.lastDay = '';
     state.stack.appendChild(older);
+    /* The runs are rebuilt with the rows, because the filter decides what is in them: a repaint
+       after the minimum changes has to re-add the cascades from what survives it. */
+    runReset();
+    clearTimeout(state.runTimer);
     if (!shown.length) {
       state.stack.appendChild(state.empty);
     } else {
       for (const p of shown) appendRow(p);
+      const last = state.run.rows[state.run.rows.length - 1];
+      if (last && Date.now() - last.ts > CASCADE_GAP_MS) closeRun();
+      else armRunTimer();
     }
     paintOlder();
     if (anchor != null) state.scroller.scrollTop = state.scroller.scrollHeight - anchor;
@@ -599,6 +695,7 @@ export function renderFlows(host, handlers = {}) {
     if (!shown.length) return;
     if (state.empty.parentNode) state.empty.remove();
     for (const p of shown) appendRow(p);
+    armRunTimer();
 
     if (state.stuck) {
       toBottom();
@@ -724,6 +821,9 @@ export function renderFlows(host, handlers = {}) {
       if (!live.has(inst)) return;
       live.delete(inst);
       state.src?.close();
+      /* The run timer outlives the DOM otherwise: a cascade closing thirty seconds after the panel
+         was torn down would append its summary into a stack nobody is holding. */
+      clearTimeout(state.runTimer);
       document.removeEventListener('pointerdown', state.onDoc, true);
       root.remove();
     },
