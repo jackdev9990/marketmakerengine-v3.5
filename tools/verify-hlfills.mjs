@@ -1,0 +1,103 @@
+/* THE LIQUIDATION FEED'S COVERAGE, PINNED AS INVARIANTS.
+ *
+ * On 2026-08-23 the reference channel published twenty-one liquidations over fifty thousand
+ * dollars and this feed published three, and none of it was visible from inside the code: every
+ * counter looked healthy, because a detector that is never allowed to ask is indistinguishable
+ * from a quiet market. The cause was the REST ceiling - thirty lookups a minute against a tape
+ * that names 251 distinct aggressors a minute - and the fix was a second transport that costs
+ * nothing (src/live/hlFillsWs.ts).
+ *
+ * Every rule here is one that, if it silently reverted, would put the feed back to publishing a
+ * seventh of what happened while still reading as healthy. That is the kind of regression a
+ * screenshot cannot catch and a live test cannot catch quickly, so it is caught here.
+ */
+
+import { readFileSync } from 'node:fs';
+
+const liq = readFileSync('src/live/hlLiq.ts', 'utf8');
+const ws = readFileSync('src/live/hlFillsWs.ts', 'utf8');
+
+let bad = 0;
+const fail = (m) => { console.error(`  ${m}`); bad++; };
+
+/* 1. THE CEILING MUST NOT BE THE DOOR AGAIN.
+ *
+ * The old admission dropped a candidate whenever this minute's REST allowance was spent, which on
+ * production was six hundred wallets a minute turned away against a ceiling of thirty. A candidate
+ * is only refused when BOTH transports are full. */
+if (!/if \(!hlFillsWsReady\(\) && lookupsThisMinute >= lookupCeiling\)/.test(liq)) {
+  fail('enqueue() no longer admits on the socket channel - the REST ceiling is the gate again');
+}
+
+/* 2. THE CHEAP DOOR IS TRIED FIRST, or the metered one is being spent on questions that were free. */
+const lookupFn = liq.slice(liq.indexOf('async function lookup('), liq.indexOf('/** Does this answer name'));
+if (!/const fills = await hlAskFills\(/.test(lookupFn)) fail('lookup() does not ask the socket channel first');
+if (lookupFn.indexOf('hlAskFills') > lookupFn.indexOf('restLookup(address)')) {
+  fail('lookup() reaches for REST before the socket channel');
+}
+
+/* 3. A SNAPSHOT IS A COUNT, NOT A WINDOW.
+ *
+ * `userFills` answers with the last thirty fills, reaching a median of four hours back. Ingesting
+ * that without a floor would replay a wallet's morning into a live feed the first time it is seen,
+ * printing old liquidations as if they had just happened. */
+if (!/ingestFills\(address, fills, WS_REACH_MS\)/.test(liq)) {
+  fail('websocket fills are ingested without the reach floor - old events would print as live');
+}
+if (!/ts < startedAt \|\| ts < floor/.test(liq)) fail('ingestFills() does not apply its reach floor to liquidations');
+if (!/ts2 < startedAt \|\| ts2 < floor/.test(liq)) fail('ingestFills() does not apply its reach floor to closes');
+
+/* 4. THIRTY FILLS IS NOT ALWAYS THE WHOLE EVENT.
+ *
+ * A forced close is worked through the book in pieces - 136 of them, in the case this was measured
+ * on - so a snapshot can hold the tail of a liquidation and none of its head. Publishing that
+ * would print $60K of a $190K event, which is worse than missing it: the row would look right.
+ * When the snapshot names a liquidation the wallet is asked again over REST, which returns a
+ * window rather than a count. */
+if (!/hasFreshLiquidation\(address, fills\) && restBudget\(\)/.test(liq)) {
+  fail('a snapshot naming a liquidation is published without the exact fills behind it');
+}
+
+/* 5. THE SLOT CAP IS THE VENUE'S, AND WE STAY UNDER IT. Fifteen per connection is where the venue
+   refuses; a rotation reuses a slot the moment it unsubscribes, so the margin is what stops a race
+   in the venue's own bookkeeping costing a wallet a five-second timeout. */
+const slots = Number(/const SLOTS = (\d+);/.exec(ws)?.[1]);
+if (!(slots > 0 && slots < 15)) fail(`SLOTS is ${slots}; the venue refuses the sixteenth user on a connection`);
+
+/* 6. EVERY SUBSCRIBE IS PAID FOR BY AN UNSUBSCRIBE. A rotation that leaks slots fills its sockets
+   and then answers nothing, which looks exactly like a quiet market. */
+if (!/send\(sock, subMsg\(addr, 'unsubscribe'\)\)/.test(ws)) fail('the rotation never unsubscribes');
+if (!/slot\.timer = setTimeout\(\(\) => \{ status\.timedOut\+\+; finish\(sock, w\.addr, null\); \}/.test(ws)) {
+  fail('a slot with no answer is never taken back - one silent wallet would hold it forever');
+}
+
+/* 7. ONLY THE SNAPSHOT ANSWERS. A live update can land between the subscribe and the unsubscribe -
+   the wallet is trading, which is why it is being asked about - and taking one for the answer
+   resolves with a single fill instead of thirty. */
+if (!/if \(msg\.data\.isSnapshot !== true\) return;/.test(ws)) {
+  fail('a rotation slot resolves on any userFills message, not only the snapshot');
+}
+
+/* 8. THE GOVERNOR EXISTS AND IS UNDER THE VENUE'S MESSAGE LIMIT. Two messages per rotation against
+   two thousand a minute per IP, shared with the trade socket, the book and the tape. */
+const subsMin = Number(/HL_FILLS_SUBS_MIN \?\? (\d+)/.exec(ws)?.[1]);
+if (!(subsMin > 0 && subsMin * 2 <= 1000)) {
+  fail(`the rotation governor is ${subsMin}/min - ${subsMin * 2} messages, too close to the venue's 2000/min`);
+}
+
+/* 9. THE PROBE FLOOR IS NOT A BUDGET IN DISGUISE. It was fifteen thousand dollars because thirty
+   REST lookups a minute could not pay for more, and it made cascades across small coins invisible.
+   The tape names 91 wallets a minute at two thousand, which the channel can ask about. */
+const probe = Number(/HL_LIQ_PROBE_USD \?\? ([\d_]+)/.exec(liq)?.[1].replace(/_/g, ''));
+if (!(probe > 0 && probe <= 5000)) fail(`PROBE_USD is ${probe} - back at a level set by a budget that no longer binds`);
+
+/* 10. THE WALLETS AT THE EDGE ARE WATCHED, NOT POLLED. A liquidation is instantaneous and the
+   rotation is a minute wide; the accounts the map has already measured standing at their own
+   liquidation price are the ones that cannot wait for their turn. */
+if (!/hlWatchFills\(risk,/.test(liq)) fail('at-risk wallets no longer hold a live subscription');
+
+if (bad) {
+  console.error(`\nverify:hlfills - ${bad} problem${bad === 1 ? '' : 's'}\n`);
+  process.exit(1);
+}
+console.log('verify:hlfills - the feed asks through the free door, bounds what a snapshot may replay, and measures over REST');

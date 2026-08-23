@@ -17,13 +17,27 @@
  *     liquidations in two thousand over three months, because backstop is the rare path. Neither
  *     is a global feed.
  *   - `userFills` over the WebSocket is capped at FIFTEEN users per connection ("Cannot track
- *     more than 15 total users"), so per-address streaming cannot cover a real universe.
+ *     more than 15 total users"), so watching a fixed universe of addresses is not on.
+ *   - the makers who ABSORB a liquidation do not see it. Eight of the busiest wallets on the tape,
+ *     three hours of their fills each, and not one `liquidation` object between them: the field is
+ *     on the victim's own fill and nowhere else. So there is no small set of accounts to watch
+ *     that would see everything.
  *
- * So the shape is: watch the public tape for trades big enough to matter, take the two addresses
- * it hands us, and ask each one - once, cached - whether that fill was forced. Measured over a
- * minute across twenty coins: 2254 trades, 19 of them at or above $50K, 18 distinct addresses.
- * Eighteen lookups a minute is nothing against the rate budget, and it gets the victim's address,
- * which is the part that makes a row worth clicking.
+ * So the shape is: watch the public tape, take the aggressor out of every trade, and ask that
+ * wallet whether its fill was forced.
+ *
+ * WHICH LEAVES ONE QUESTION - how many wallets a minute can be asked - AND THAT IS THE WHOLE
+ * STORY OF THIS FEED. Over REST it was thirty, because `userFillsByTime` is one of Hyperliquid's
+ * heavy calls and the liquidation map on this same IP needs the rest of the budget. Measured
+ * across the top forty coins, the tape names 251 DISTINCT AGGRESSORS A MINUTE. Thirty of two
+ * hundred and fifty is why, on 2026-08-23, the reference channel published twenty-one
+ * liquidations over fifty thousand dollars and this feed published three of them.
+ *
+ * The fifteen-user cap turned out to be per CONNECTION rather than per IP, which makes the
+ * subscription a lookup channel: subscribe, take the snapshot of that wallet's last thirty fills,
+ * unsubscribe, next. One socket does 254 a minute and spends nothing from the weight budget. See
+ * src/live/hlFillsWs.ts - REST is still here for the exact fills of an event the snapshot may
+ * only hold the tail of.
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { recorderLockStatus } from './recorderLock.js';
@@ -32,6 +46,10 @@ import { dirname } from 'node:path';
    accounts' positions and every one carries the price the venue will close it at, so this costs
    no request - it is a list this process has already paid for and was throwing away. */
 import { liqmapAtRisk, imminentLiquidations } from '../liqmap/worker.js';
+/* THE CHEAP DOOR. A `userFills` subscription is public, opens with the wallet's last thirty fills,
+   and costs nothing from the /info weight budget this box is already spending on the map sweep.
+   See hlFillsWs.ts for what was measured before it was built. */
+import { startHlFillsWs, hlAskFills, hlWatchFills, hlFillsWsReady, hlFillsWsStatus } from './hlFillsWs.js';
 
 
 
@@ -54,7 +72,16 @@ const INFO_URL = 'https://api.hyperliquid.xyz/info';
  * Hyperliquid gives every fill of one aggressing order the same `hash`, so the order is recoverable
  * from the public tape exactly. The threshold now applies to the SUM, which is the number a human
  * would call the size of the trade. */
-const PROBE_USD = Number(process.env.HL_LIQ_PROBE_USD ?? 15_000);
+/* FIFTEEN THOUSAND WAS A BUDGET, NOT A JUDGEMENT, and the budget moved.
+ *
+ * It was set where it was because thirty REST lookups a minute could not pay for more, and it cost
+ * real events: the wallet taken apart across nineteen coins on 2026-08-23 printed a $9 ZEC order
+ * and a $41 kPEPE order among them, and a threshold in the thousands cannot see a cascade like
+ * that at all. With the socket channel answering 240 a minute for free, the line only has to be
+ * high enough to keep the dust out - a wallet trading two thousand dollars is not on its way to a
+ * fifty-thousand-dollar liquidation this second, and the tape at that floor names 91 wallets a
+ * minute, comfortably inside what the channel can ask. */
+const PROBE_USD = Number(process.env.HL_LIQ_PROBE_USD ?? 2_000);
 
 /* Fills of one order can straggle - the 309-fill example above took several seconds to work
    through the book - so an order stays open this long before it is forgotten. Short enough that a
@@ -278,6 +305,11 @@ const status = {
      quiet feed and a throttled one are the same two numbers. */
   cappedMin: 0, cachedTtl: 0, alreadyQueued: 0, seeded: 0,
   lastErrStatus: 0,
+  /* WHICH DOOR THE ANSWERS CAME THROUGH. `wsAnswers` against `restLookups` is the whole point of
+     the socket channel: the first is free and the second is metered, and if the ratio ever falls
+     back toward REST the feed is quietly back inside the old ceiling. `wsConfirms` counts the
+     times a snapshot named a liquidation and was re-asked over REST for the exact fills. */
+  wsAnswers: 0, wsConfirms: 0, restLookups: 0,
 };
 
 const filePath = (coin: string, date: string) => `data/rekt/hyperliquid/${coin}/${date}.ndjson`;
@@ -391,7 +423,7 @@ export function hlLiqHistory(coin: string, date: string): HlLiquidation[] {
   }
 }
 
-export const hlLiqStatus = () => ({ ...status, recent: recent.length });
+export const hlLiqStatus = () => ({ ...status, recent: recent.length, fillsWs: hlFillsWsStatus() });
 
 function flush(): void {
   if (!pending.length) return;
@@ -503,6 +535,15 @@ function sideOf(dir: string, side: string): 'long' | 'short' {
  * and it cannot contain anything we have already seen. */
 const FILL_WINDOW_MS = 180_000;
 
+/* HOW FAR BACK A SNAPSHOT MAY REACH before what it holds stops being news.
+ *
+ * REST is asked for a window; the socket answers with a COUNT - the last thirty fills, a median of
+ * four hours back - so the two need different floors or a wallet seen for the first time would
+ * replay its morning into a live feed. Fifteen minutes is wide enough to pick up an event the
+ * rotation was too busy to catch when it happened, and narrow enough that a row still reads as
+ * something that is happening. */
+const WS_REACH_MS = Number(process.env.HL_WS_REACH_MS ?? 15 * 60_000);
+
 /* Lookups run through a short queue rather than all at once. Twenty large trades can land in the
  * same second and each carries two addresses; forty simultaneous requests is what the endpoint
  * refused, not the volume itself. */
@@ -536,11 +577,11 @@ function pump(): void {
        nothing and avoids a heap for a list that rarely holds more than a few dozen. */
     let bi = 0;
     for (let i = 1; i < queue.length; i++) if (queue[i]!.usd > queue[bi]!.usd) bi = i;
-    const addr = queue.splice(bi, 1)[0]!.addr;
+    const { addr, usd } = queue.splice(bi, 1)[0]!;
     queued.delete(addr);
     lastSentAt = Date.now();
     running++;
-    void lookup(addr).finally(() => { running--; pump(); });
+    void lookup(addr, usd).finally(() => { running--; pump(); });
   }
 }
 
@@ -580,19 +621,81 @@ function enqueue(address: string, usd = 0): void {
   const last = askedAt.get(address) ?? 0;
   if (now - last < ADDR_TTL_MS) { status.cachedTtl++; return; }
   if (queued.has(address)) { status.alreadyQueued++; return; }
-  if (lookupsThisMinute >= lookupCeiling) { status.cappedMin++; return; }
+  /* THE CEILING IS NO LONGER THE DOOR. It used to be: a probe that could not have a REST lookup
+     this minute was dropped here, and on production that was six hundred candidates a minute
+     turned away against a ceiling of thirty. The socket channel answers the same question without
+     touching the metered budget, so a candidate is admitted when EITHER door has room, and only
+     turned away when both are full. */
+  if (!hlFillsWsReady() && lookupsThisMinute >= lookupCeiling) { status.cappedMin++; return; }
   askedAt.set(address, now);
   if (askedAt.size > 5000) {
     for (const [k, t] of askedAt) { if (now - t > ADDR_TTL_MS * 4) askedAt.delete(k); }
   }
-  lookupsThisMinute++;
   queued.add(address);
   queue.push({ addr: address, usd });
   pump();
 }
 
-async function lookup(address: string): Promise<void> {
+/**
+ * ONE WALLET, ASKED THROUGH WHICHEVER DOOR IS OPEN.
+ *
+ * The question - "was this wallet's last trade a forced one" - has two answers of identical shape,
+ * and the cheap one is tried first. See src/live/hlFillsWs.ts: a `userFills` subscription opens
+ * with a snapshot of the wallet's last thirty fills, carrying the same `liquidation` object, and
+ * costs nothing from the /info weight budget that the liquidation map is also spending.
+ *
+ * REST is still here and still matters, for two different reasons:
+ *
+ *   - the socket can be down, or its own governor full, and a feed with one transport is a feed
+ *     that goes quiet when that transport does;
+ *   - THIRTY FILLS IS NOT ALWAYS THE WHOLE EVENT. A forced close is worked through the book in
+ *     pieces - one measured here was 136 fills - so a snapshot can hold the tail of a liquidation
+ *     and none of its head, which would publish $60K of a $190K event. When the snapshot says
+ *     "liquidation" the wallet is asked again over REST, which returns the window rather than a
+ *     count, and that is the number the row is built from.
+ *
+ * The second is why the WS answer is not simply ingested and forgotten: detection is cheap and
+ * wants to be everywhere, measurement is rare and has to be exact.
+ */
+async function lookup(address: string, usd = 0): Promise<void> {
   status.lookups++;
+  const fills = await hlAskFills(address, usd);
+  if (fills) {
+    status.wsAnswers++;
+    if (hasFreshLiquidation(address, fills) && restBudget()) {
+      status.wsConfirms++;
+      if (await restLookup(address)) return;
+    }
+    ingestFills(address, fills, WS_REACH_MS);
+    return;
+  }
+  if (!restBudget()) { status.cappedMin++; return; }
+  await restLookup(address);
+}
+
+/** Does this answer name a forced close we have not already published? */
+function hasFreshLiquidation(address: string, fills: Array<Record<string, any>>): boolean {
+  const me = address.toLowerCase();
+  const floor = Date.now() - WS_REACH_MS;
+  for (const f of fills) {
+    if (!f?.liquidation) continue;
+    if (String(f.liquidation.liquidatedUser ?? '').toLowerCase() !== me) continue;
+    const ts = Number(f.time);
+    if (!Number.isFinite(ts) || ts < startedAt || ts < floor) continue;
+    if (!seenFills.has(String(f.tid ?? `${f.hash}:${f.oid}`))) return true;
+  }
+  return false;
+}
+
+/** Is there room in this minute's REST allowance? The socket has its own, and it is far wider. */
+function restBudget(): boolean {
+  return lookupsThisMinute < lookupCeiling;
+}
+
+/** @returns whether the venue answered. A refusal sends the caller back to what it already had. */
+async function restLookup(address: string): Promise<boolean> {
+  lookupsThisMinute++;
+  status.restLookups++;
   try {
     const res = await fetch(INFO_URL, {
       method: 'POST',
@@ -617,17 +720,35 @@ async function lookup(address: string): Promise<void> {
        * and when the wallet matters. Its fills stay visible for three minutes, so forgetting the
        * stamp lets the next qualifying trade ask again, which in a cascade is immediately. */
       askedAt.delete(address);
-      return;
+      return false;
     }
     const fills = await res.json() as Array<Record<string, any>>;
-    if (!Array.isArray(fills)) return;
-    for (const f of fills) {
+    if (!Array.isArray(fills)) return false;
+    ingestFills(address, fills, FILL_WINDOW_MS);
+    return true;
+  } catch {
+    status.errors++;
+    return false;
+  }
+}
+
+/**
+ * FILLS IN, EVENTS OUT - and it does not care which door they came through.
+ *
+ * `reach` is how far back a fill may be and still be published. REST is asked for a window and
+ * cannot return more than it; a websocket snapshot is a COUNT - the last thirty fills, reaching a
+ * median of four hours - so without this a wallet first seen at noon would replay its whole
+ * morning into a live feed as if it had just happened.
+ */
+function ingestFills(address: string, fills: Array<Record<string, any>>, reach: number): void {
+  const floor = Date.now() - reach;
+  for (const f of fills) {
       if (!f?.liquidation) {
         /* A voluntary close, out of the same response. `dir` names it, `closedPnl` prices it. */
         const dir = String(f?.dir ?? '');
         if (!/^Close /i.test(dir)) continue;
         const ts2 = Number(f.time);
-        if (!Number.isFinite(ts2) || ts2 < startedAt) continue;
+        if (!Number.isFinite(ts2) || ts2 < startedAt || ts2 < floor) continue;
         const tid2 = String(f.tid ?? `${f.hash}:${f.oid}`);
         if (seenFills.has(tid2)) continue;
         seenFills.add(tid2);
@@ -656,10 +777,11 @@ async function lookup(address: string): Promise<void> {
       const victim = String(f.liquidation.liquidatedUser ?? '').toLowerCase();
       if (victim !== address.toLowerCase()) continue;
       const ts = Number(f.time);
-      /* Only what happened since we started watching. userFills reaches back two thousand fills;
-         replaying a wallet's whole history into a live feed the first time we see it would print
-         a month of old liquidations as if they had just happened. */
-      if (!Number.isFinite(ts) || ts < startedAt) continue;
+      /* Only what happened since we started watching, and only inside this answer's reach. A
+         wallet's fills go back further than either transport was asked about, and replaying its
+         history into a live feed the first time we see it would print old liquidations as if they
+         had just happened. */
+      if (!Number.isFinite(ts) || ts < startedAt || ts < floor) continue;
       seenFills.add(tid);
       if (seenFills.size > SEEN_MAX) {
         let n = 0;
@@ -680,9 +802,6 @@ async function lookup(address: string): Promise<void> {
         kind: 'liq',
         dp: decimalsOf(String(f.px)),
       }, String(f.oid ?? ''));
-    }
-  } catch {
-    status.errors++;
   }
 }
 
@@ -925,6 +1044,25 @@ export async function startHlLiq(coinLimit = Number(process.env.HL_LIQ_COINS ?? 
      minute is far more often than the underlying data can change - it costs one pass over a few
      thousand cached positions and no requests at all. */
   setInterval(announceImminent, 30_000).unref?.();
+  /* THE SOCKET CHANNEL, which is what this feed's coverage now rests on. */
+  startHlFillsWs();
+  /* AND THE ONE THING BETTER THAN ASKING: NOT HAVING TO.
+   *
+   * A wallet the map has measured standing at its own liquidation price is the single most likely
+   * row this feed will ever print, and the rotation is a minute wide while the event is
+   * instantaneous. Those wallets get a slot of their own and hold it - their fills arrive as they
+   * happen, and a liquidation reaches the feed in the same second rather than whenever the
+   * rotation next comes round.
+   *
+   * Re-read on a short timer because the list is not stable: the mark moves, the sweep re-reads
+   * the account, and who is at the edge changes with both. */
+  const rewatch = () => {
+    const risk = [...liqmapAtRisk()];
+    if (!risk.length) return;
+    hlWatchFills(risk, (addr, fills) => ingestFills(addr, fills as Array<Record<string, any>>, WS_REACH_MS));
+  };
+  setInterval(rewatch, 20_000).unref?.();
+  setTimeout(rewatch, 15_000).unref?.();
 }
 
 /** Live prints, newest last. Returns an unsubscribe. */

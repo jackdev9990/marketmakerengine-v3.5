@@ -62,7 +62,19 @@ const CFG = {
    * feed's ceiling is a control loop, so nothing here has to guess what to do with it - it will
    * find the new level by itself.
    */
-  chunk: Number(process.env.LIQMAP_CHUNK ?? 24),
+  /* BACK TO FORTY, because the thing it was cut for stopped needing the budget.
+   *
+   * The memo above is the argument for twenty-four and every line of it was true at the time: the
+   * feed spent a heavy call (userFillsByTime) and the two of us together were over what the box is
+   * allowed. The feed now asks its question over a websocket subscription instead - free, and
+   * eight times as often - see src/live/hlFillsWs.ts, so what it leaves on the /info budget is a
+   * handful of confirmations a minute rather than thirty lookups.
+   *
+   * Forty every ten seconds is 240 light calls a minute, roughly 480 of the box's ~1200 weight,
+   * and it halves the sweep to twelve minutes. That is the map's own freshness AND the feed's:
+   * the wallets it reports as standing at their liquidation price are the ones the feed holds a
+   * live subscription on. */
+  chunk: Number(process.env.LIQMAP_CHUNK ?? 40),
   intervalMs: Number(process.env.LIQMAP_INTERVAL_MS ?? 10_000),
   concurrency: Number(process.env.LIQMAP_CONCURRENCY ?? 8),
   /**
