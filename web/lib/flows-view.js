@@ -268,7 +268,10 @@ export function renderFlows(host, handlers = {}) {
   const root = el('div', 'fl-root');
 
   /* ---- head ---- */
-  const head = el('div', 'fl-head');
+  /* `panel-head` marks this as the panel's title bar: when the view is a cell in the shell's
+     grid it boots bare, with no tab strip, so its header is the handle someone drags to move
+     it. One class, so the page arms whichever view it mounted - see armPanelHandle. */
+  const head = el('div', 'fl-head panel-head');
   if (handlers.onBack) {
     const back = el('button', 'newtab-back');
     back.type = 'button';
@@ -310,6 +313,17 @@ export function renderFlows(host, handlers = {}) {
 
   /* ---- list ---- */
   const scroller = el('div', 'fl-list');
+  /* COLUMN HEADINGS, which this feed never had. It is the reference terminal's own grammar -
+     uppercase, letter-spaced, dim - and it is what lets the rows drop the punctuation they were
+     using to explain themselves. Built from .fl-row so a heading physically cannot drift from the
+     column beneath it, and a sibling of the stack rather than a child, because repaint() empties
+     the stack and a heading is not part of what is being repainted. */
+  const colhead = el('div', 'fl-row fl-colhead');
+  for (const [label, cls] of [['', ''], ['Market', ''], ['Event', ''], ['Size', 'r'],
+    ['Price', 'r'], ['Wallet', 'r'], ['Time', 'r']]) {
+    colhead.appendChild(el('span', cls, label));
+  }
+  scroller.appendChild(colhead);
   const stack = el('div', 'fl-stack');
   const older = el('div', 'fl-older', '');
   stack.appendChild(older);
@@ -572,7 +586,13 @@ export function renderFlows(host, handlers = {}) {
        then untinted by a later rule. */
     const heat = isClose || isImminent || isTwap ? 0 : heatOf(p.usd);
     const wt = isClose || isImminent || isTwap ? 0 : weightOf(p.usd);
-    const row = el('div', `fl-row ${tone}${wt === 2 ? ' whale' : wt === 1 ? ' hot' : ''}`
+    /* A MILLION DOLLARS IS A DIFFERENT EVENT FROM A QUARTER OF ONE, and for a while they shared a
+       class. `whale` used to mean both "the top of the ramp" and "the row that stops being a line
+       of a feed" - then the weight steps moved onto the reference channel's own bands, so the
+       second treatment started firing at $250K and a screenful of them read as boxes. The bands
+       set the INK; a million sets the event. */
+    const mega = heat >= 1;
+    const row = el('div', `fl-row ${tone}${wt === 2 ? ' whale' : wt === 1 ? ' hot' : ''}${mega ? ' mega' : ''}`
       + `${isClose ? ' close' : ''}${isImminent ? ' imminent' : ''}${isTwap ? ' twap' : ''}`);
     /* THE SIZE, HANDED TO CSS AS A NUMBER. The stylesheet mixes the tint from it, so there is one
        ramp rather than a JavaScript colour string that has to be kept in step with a theme it
@@ -596,25 +616,22 @@ export function renderFlows(host, handlers = {}) {
        IMAGE the owner can swap for a clip of his choosing (--fl-whale-media) and a pseudo cannot
        be given one per side. It is inert to the pointer and carries no text, so a screen reader
        walks straight past it to the sentence. */
-    if (wt === 2) {
+    if (mega) {
       const media = el('div', 'fl-media');
       media.setAttribute('aria-hidden', 'true');
       row.appendChild(media);
     }
-    /* THE VENUE'S OWN MARK, downloaded rather than drawn.
-     *
-     * A coloured dot said which SIDE was taken out, which the words beside it already say. What a
-     * row could not tell you is whose book this is - and every row in this feed is Hyperliquid's,
-     * which is the fact that makes the wallet clickable. The file is their published app icon with
-     * its white ground keyed out; nothing here is an illustration of a logo. */
-    const mark = el('img', 'fl-venue');
-    mark.src = '/hl-mark.png';
-    mark.alt = 'Hyperliquid';
-    mark.width = 13;
-    mark.height = 13;
+    /* THE SIDE, AS A MARK. This was Hyperliquid's app icon on every row - and every row in this
+       feed is Hyperliquid's, so it said the same thing three thousand times while the header said
+       it once. The venue belongs in the header; the leftmost cell of a tape belongs to the one
+       fact the eye scans down, which is which way each row went. */
+    const mark = el('span', 'fl-venue');
+    mark.setAttribute('aria-hidden', 'true');
     row.appendChild(mark);
-    /* The reference channel's own grammar: "#BTC Liquidated Long: $120.52K at $76,624.00". */
-    row.appendChild(el('span', 'fl-coin', `#${nameOf(marketOf(p))}`));
+    /* No hash and no colon. Those are the reference CHANNEL's grammar, and it is writing sentences
+       into a chat window; this is a table with a column headed MARKET and another headed PRICE, so
+       the hashtag, the colon and the word "at" are all punctuation pointing at nothing. */
+    row.appendChild(el('span', 'fl-coin', nameOf(marketOf(p))));
     /* TWO SPELLINGS OF THE SAME PHRASE, one shown at a time by width.
        Narrow, the track cannot hold "Liquidated Short:" and CSS truncation made it "Liquid" - a
        word that is not the word, on every row. The side is the one thing this cell exists to say,
@@ -625,9 +642,9 @@ export function renderFlows(host, handlers = {}) {
        buy order that is accumulating a long is still, in the sentence, a buy. */
     const way = p.side === 'long' ? 'Buy' : 'Sell';
     const what = el('span', 'fl-what');
-    const verb = isTwap ? `TWAP ${way}:`
-      : isImminent ? `Imminent ${side} Liquidation:`
-        : `${isClose ? 'Closed' : 'Liquidated'} ${side}:`;
+    const verb = isTwap ? `TWAP ${way}`
+      : isImminent ? `Imminent ${side} Liquidation`
+        : `${isClose ? 'Closed' : 'Liquidated'} ${side}`;
     what.appendChild(el('span', 'fl-what-full', verb));
     /* The narrow spelling is ONE WORD, because the cell is one word wide. "Short soon" was cut to
        "Short so" - a word that is not a word - and the row already says it is imminent twice over:
@@ -656,11 +673,12 @@ export function renderFlows(host, handlers = {}) {
     }
     row.appendChild(what);
     row.appendChild(el('span', 'fl-size', money(p.usd)));
-    /* The price on an imminent row is where it WILL go, not where anything traded. On a TWAP it is
-       the mark the notional was struck at - neither a print nor a promise - and the connective
-       stays "at" because the column is three characters wide and "mark" rendered as "mar". */
-    row.appendChild(el('span', 'fl-at', isImminent ? 'liq' : 'at'));
-    row.appendChild(el('span', 'fl-price', `$${priceText(p.price)}`));
+    /* The price on an imminent row is where it WILL go rather than where anything traded, and on a
+       TWAP it is the mark the notional was struck at. The row already says which of those it is in
+       words, so the column does not need a preposition to say it again. */
+    const px = el('span', 'fl-price', `$${priceText(p.price)}`);
+    if (isImminent) px.title = 'Liquidation price';
+    row.appendChild(px);
     /* THE WALLET. Bybit publishes that a long was closed and never whose; Hyperliquid publishes
        the account, which is the whole reason this feed moved venue. A row you can click through
        to a position is a different object from a row you can only read. */
@@ -738,7 +756,7 @@ export function renderFlows(host, handlers = {}) {
     const legLine = el('div', 'fl-cascade-legs');
     for (const leg of sorted.slice(0, CASCADE_LEGS)) {
       const one = el('span', 'fl-leg');
-      one.appendChild(el('span', 'fl-leg-coin', `#${nameOf(leg.market)}`));
+      one.appendChild(el('span', 'fl-leg-coin', nameOf(leg.market)));
       one.appendChild(el('span', 'fl-leg-n', `${leg.n} ${leg.side}${leg.n === 1 ? '' : 's'}`));
       one.appendChild(el('span', 'fl-leg-usd', money(leg.usd)));
       legLine.appendChild(one);

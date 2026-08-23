@@ -14,7 +14,7 @@
  *   node tools/verify-shell.mjs
  */
 import {
-  panes, findPane, splitAt, splitRoot, removePane, geometry, setDivider,
+  panes, findPane, splitAt, splitRoot, removePane, geometry, setDivider, movePane, moveToEdge,
 } from '../web/lib/split-tree.js';
 
 const fresh = () => ({ size: 1, id: 'p1', src: {} });
@@ -108,6 +108,33 @@ check('an edge drop takes the FULL height of its side',
   `p9 is ${JSON.stringify(rect(L, 'p9'))}`);
 check('the stack that was there keeps its shape', near(rect(L, 'p1').h, 0.5) && near(rect(L, 'p1').w, 0.5));
 check('an edge drop fills the grid', filled(L), sums(L).join(', '));
+
+/* MOVING a pane that is already open, which is what dragging a view's grip or a lone tab does.
+   Nothing is created and nothing is destroyed - the shell leans on exactly that to leave the
+   moved pane's frame alone, so a pane that comes back rebuilt would be a reloaded chart. */
+{
+  let R = splitAt(fresh(), 'p1', 'right', pane('p2'));
+  R = splitAt(R, 'p1', 'bottom', pane('p3'));       // the L again: p1 over p3, p2 tall on the right
+  const before = findPane(R, 'p3').pane;
+  R = movePane(R, 'p3', 'p2', 'bottom');            // take the bottom left pane under the tall one
+  check('a move keeps every pane', ids(R).sort().join(',') === 'p1,p2,p3', ids(R).join(','));
+  check('a move carries the SAME node, not a copy', findPane(R, 'p3').pane === before);
+  check('the pane it left closes up', near(rect(R, 'p1').h, 1) && near(rect(R, 'p1').w, 0.5),
+    `p1 is ${JSON.stringify(rect(R, 'p1'))}`);
+  check('the pane it joined made room', near(rect(R, 'p2').h, 0.5) && near(rect(R, 'p3').y, 0.5));
+  check('a move fills the grid', filled(R), sums(R).join(', '));
+  check('a pane cannot be moved onto itself', movePane(R, 'p3', 'p3', 'left') === R);
+}
+{
+  let R = splitAt(fresh(), 'p1', 'bottom', pane('p2'));
+  R = splitAt(R, 'p1', 'right', pane('p3'));
+  R = moveToEdge(R, 'p3', 'right');
+  check('a move to the edge takes the full height',
+    near(rect(R, 'p3').h, 1) && near(rect(R, 'p3').x, 0.5), `p3 is ${JSON.stringify(rect(R, 'p3'))}`);
+  check('a move to the edge keeps the rest', ids(R).sort().join(',') === 'p1,p2,p3', ids(R).join(','));
+  check('a move to the edge fills the grid', filled(R), sums(R).join(', '));
+}
+check('the only pane in the grid cannot be moved anywhere', movePane(fresh(), 'p1', 'p1', 'right').id === 'p1');
 
 // the last panel cannot be closed, or the shell is left showing nothing at all
 L = removePane(fresh(), 'p1');

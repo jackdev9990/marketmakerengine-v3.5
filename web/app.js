@@ -352,6 +352,93 @@ function releaseDraggedTab(i) {
   loadBars();
 }
 
+/* THE TAB DRAG, module level rather than a method on the strip's handler object: a bare view
+ * cell has no tab strip at all, and its header has to be able to start exactly this drag.
+ * Same payload, one implementation - see onHandleDrag in openNewTabPage. */
+/* Dragging a tab out to the shell grid. The payload is everything a fresh panel needs to
+   open the same thing; `single` tells the shell this is the LAST tab here, so the drop
+   copies instead of moving - a panel cannot be left with no tabs at all.
+ *
+ * EVERY TAB CARRIES WHAT IT IS, not just charts. This refused any tab wearing `fresh` and
+ * then sent a payload of venue/symbol/tf/tick - two separate reasons the liquidation map, the
+ * feed, the book, the watchlist and the seven wallet rooms could not be dragged into a split.
+ *
+ * `fresh` does not mean undecided. It means no chart is running, which is true of every VIEW
+ * for as long as it is open - a liquidation feed has no instrument by design. So the guard was
+ * refusing the drag outright and a Liq Map tab pulled onto the grid did nothing at all. What
+ * is genuinely undecided is a tab still sitting on the chooser, which is `fresh` AND has not
+ * picked a view yet.
+ *
+ * And a view that got past the guard would still have arrived as a chart, because `view` was
+ * not in the payload: the shell decides a cell is a view from `src.view` alone (see panelSrc
+ * in shell.js), so dropping the map would have opened a bare chart on whatever venue and
+ * symbol the tab happened to carry.
+ *
+ * Fixed once, for all of them, because the payload is built in one place. */
+function tabDragOut(i, e) {
+  const t = TABS.tabs[i];
+  if (t.fresh && !t.view) { e.preventDefault(); return; } // still on the chooser
+  /* Arm the handover. TWO routes end a successful drag and both used to act: the shell posts
+     `tab-taken` once it has built the new cell, and this panel's own dragend sees the drop was
+     accepted. While the shell's message was being lost that was invisible; the moment the grid
+     stopped reloading its frames the message arrived again and BOTH fired, so a drag out of a
+     three-tab strip took the dragged tab and the one after it. Whichever route gets here first
+     disarms this. */
+  dragOutAt = i;
+  /* A compact chip as the drag image. The default ghost snapshots whatever the browser
+     decides - reported as "it clones the chart and glitches at the top". A labelled chip
+     the size of the tab says what is being carried and nothing else. */
+  const ghost = document.createElement('div');
+  ghost.className = 'tab-ghost';
+  /* A view has no timeframe and, mostly, no symbol, so the chart's own label came out empty
+     and every one of them was carried as the word "tab". The strip already knows what to call
+     these - the same name it is showing. */
+  ghost.textContent = (t.view ? (t.name || VIEW_NAMES[t.view] || 'view')
+    : `${t.timeframe || ''} ${t.symbol || ''}`.trim()) || 'tab';
+  document.body.appendChild(ghost);
+  e.dataTransfer.setDragImage(ghost, 12, 14);
+  setTimeout(() => ghost.remove(), 0);
+  e.dataTransfer.setData('application/x-lc-tab', JSON.stringify({
+    panel: PANEL,
+    index: i,
+    single: TABS.tabs.length === 1,
+    /* A VIEW carries its view and only what that view can use. The order book is per
+       instrument and keeps its market; the map keeps the coin it is actually showing, so
+       dragging the BTC map into a split does not open somebody else's default. A chart
+       carries the chart fields, as it always did. */
+    src: t.view
+      ? {
+        view: t.view,
+        ...(INSTRUMENT_VIEWS.has(t.view)
+          ? { venue: t.venue, symbol: t.symbol, market: t.market }
+          : {}),
+        ...(t.view === 'liqmap' ? { coin: liqmapCoin() || pendingLiqmapCoin } : {}),
+      }
+      : { venue: t.venue, symbol: t.symbol, tf: t.timeframe, tick: t.tick },
+  }));
+  e.dataTransfer.effectAllowed = 'copyMove';
+  toShell({ t: 'tab-drag' });
+}
+/* THE SOURCE GIVES THE TAB UP ITSELF, on dragend, rather than waiting to be told.
+ *
+ * A drop is a move - "it shouldn't clone when I drag it" - and the shell says so by posting
+ * `tab-taken` back to this panel after it has built the new cell. That message used to be lost -
+ * the shell's render() re-appended every iframe, which reloads a document, so it arrived at a
+ * panel that had not registered its listener yet and the tab stayed here as well, reading as a
+ * drag that cloned it. The layout engine no longer re-parents anything, and the message arrives.
+ *
+ * This does not depend on any of it. dropEffect is 'move' only when a target accepted the
+ * drop, and 'none' when the drag was abandoned - so the tab leaves exactly when it landed
+ * somewhere, decided locally, with no cross-document message to lose. `tab-taken` is still
+ * handled, and is a no-op once this has already run. */
+function tabDragEnd(i, e) {
+  toShell({ t: 'tab-drag-end' });
+  if (e && e.dataTransfer?.dropEffect === 'move') releaseDraggedTab(i);
+  /* A drag that was abandoned leaves nothing armed, or a `tab-taken` belonging to some later
+     drag would find a live index waiting for it. */
+  dragOutAt = null;
+}
+
 function paintTabs() {
   /* `one-tab` is gone. It hid the desktop strip on a phone whenever there was only one tab, so
      the one piece of navigation this device had appeared exactly when you no longer needed to be
@@ -407,93 +494,8 @@ function paintTabs() {
       paintTabs();
     },
 
-    /* Dragging a tab out to the shell grid. The payload is everything a fresh panel needs to
-       open the same thing; `single` tells the shell this is the LAST tab here, so the drop
-       copies instead of moving - a panel cannot be left with no tabs at all.
-     *
-     * EVERY TAB CARRIES WHAT IT IS, not just charts. This refused any tab wearing `fresh` and
-     * then sent a payload of venue/symbol/tf/tick - two separate reasons the liquidation map, the
-     * feed, the book, the watchlist and the seven wallet rooms could not be dragged into a split.
-     *
-     * `fresh` does not mean undecided. It means no chart is running, which is true of every VIEW
-     * for as long as it is open - a liquidation feed has no instrument by design. So the guard was
-     * refusing the drag outright and a Liq Map tab pulled onto the grid did nothing at all. What
-     * is genuinely undecided is a tab still sitting on the chooser, which is `fresh` AND has not
-     * picked a view yet.
-     *
-     * And a view that got past the guard would still have arrived as a chart, because `view` was
-     * not in the payload: the shell decides a cell is a view from `src.view` alone (see panelSrc
-     * in shell.js), so dropping the map would have opened a bare chart on whatever venue and
-     * symbol the tab happened to carry.
-     *
-     * Fixed once, for all of them, because the payload is built in one place. */
-    onDragOut(i, e) {
-      const t = TABS.tabs[i];
-      if (t.fresh && !t.view) { e.preventDefault(); return; } // still on the chooser
-      /* Arm the handover. TWO routes end a successful drag and both used to act: the shell posts
-         `tab-taken` once it has built the new cell, and this panel's own dragend sees the drop was
-         accepted. While the shell's message was being lost that was invisible; the moment the grid
-         stopped reloading its frames the message arrived again and BOTH fired, so a drag out of a
-         three-tab strip took the dragged tab and the one after it. Whichever route gets here first
-         disarms this. */
-      dragOutAt = i;
-      /* A compact chip as the drag image. The default ghost snapshots whatever the browser
-         decides - reported as "it clones the chart and glitches at the top". A labelled chip
-         the size of the tab says what is being carried and nothing else. */
-      const ghost = document.createElement('div');
-      ghost.className = 'tab-ghost';
-      /* A view has no timeframe and, mostly, no symbol, so the chart's own label came out empty
-         and every one of them was carried as the word "tab". The strip already knows what to call
-         these - the same name it is showing. */
-      ghost.textContent = (t.view ? (t.name || VIEW_NAMES[t.view] || 'view')
-        : `${t.timeframe || ''} ${t.symbol || ''}`.trim()) || 'tab';
-      document.body.appendChild(ghost);
-      e.dataTransfer.setDragImage(ghost, 12, 14);
-      setTimeout(() => ghost.remove(), 0);
-      e.dataTransfer.setData('application/x-lc-tab', JSON.stringify({
-        panel: PANEL,
-        index: i,
-        single: TABS.tabs.length === 1,
-        /* A VIEW carries its view and only what that view can use. The order book is per
-           instrument and keeps its market; the map keeps the coin it is actually showing, so
-           dragging the BTC map into a split does not open somebody else's default. A chart
-           carries the chart fields, as it always did. */
-        src: t.view
-          ? {
-            view: t.view,
-            ...(INSTRUMENT_VIEWS.has(t.view)
-              ? { venue: t.venue, symbol: t.symbol, market: t.market }
-              : {}),
-            ...(t.view === 'liqmap' ? { coin: liqmapCoin() || pendingLiqmapCoin } : {}),
-          }
-          : { venue: t.venue, symbol: t.symbol, tf: t.timeframe, tick: t.tick },
-      }));
-      e.dataTransfer.effectAllowed = 'copyMove';
-      toShell({ t: 'tab-drag' });
-    },
-    /* THE SOURCE GIVES THE TAB UP ITSELF, on dragend, rather than waiting to be told.
-     *
-     * A drop is a move - "it shouldn't clone when I drag it" - and the shell says so by posting
-     * `tab-taken` back to this panel after it has built the new cell. That message was being lost,
-     * so a tab dragged into a split stayed here as well and the view ended up open twice, which
-     * reads as the drag having cloned it. The reason is one line in the shell: render() empties
-     * the grid with innerHTML and re-appends the frames, and re-appending an iframe RELOADS it -
-     * so the message arrives at a document that has not registered its listener yet. Measured: a
-     * split costs two panel loads where it should cost one, which also means every existing panel
-     * throws away its data, its live tape and its scroll position on every split. That belongs to
-     * the layout engine and is written up rather than patched from here.
-     *
-     * This does not depend on any of it. dropEffect is 'move' only when a target accepted the
-     * drop, and 'none' when the drag was abandoned - so the tab leaves exactly when it landed
-     * somewhere, decided locally, with no cross-document message to lose. `tab-taken` is still
-     * handled, and is a no-op once this has already run. */
-    onDragEnd(i, e) {
-      toShell({ t: 'tab-drag-end' });
-      if (e && e.dataTransfer?.dropEffect === 'move') releaseDraggedTab(i);
-      /* A drag that was abandoned leaves nothing armed, or a `tab-taken` belonging to some later
-         drag would find a live index waiting for it. */
-      dragOutAt = null;
-    },
+    onDragOut: tabDragOut,
+    onDragEnd: tabDragEnd,
 
     /* Right-click on a tab. Clone Chart copies the ENTIRE tab record - instrument, timeframe,
      * tick, and every indicator and setting stored on it - because a clone that only carried the
@@ -3086,6 +3088,20 @@ function draw() {
   /* ...and where the pointer is, so a drawing can answer a question about the exact place it is
    * being asked about. The fixed-range profile uses it to name the row under the cursor. */
   toolGeom.cursor = S.cursor;
+  /* THE DRAWINGS SIT ON THE SAME LATTICE THE FOOTPRINT DOES.
+   *
+   * geomBase has carried `dpr` and `crisp` from the day the cell edges were sharpened; toolGeom
+   * never did, so every drawing on the chart - and the fixed-range profile above all, because it
+   * is a wall of filled rectangles - was rasterised at whatever fraction of a device pixel its
+   * arithmetic landed on. Measured on the profile at a 1.5x ratio: fifty-seven distinct tones
+   * down a single column through a shape that has four colours in it. The other fifty-odd were
+   * blends, and a shape whose every edge is a two-pixel gradient is what "soft" and "cheap" look
+   * like next to a ladder that is not.
+   *
+   * `crisp` is the same still-frame flag the bars use, so a drawing being dragged keeps its
+   * sub-pixel positions and stays smooth, and snaps the moment the hand stops. */
+  toolGeom.dpr = Math.min(2, devicePixelRatio || 1);
+  toolGeom.crisp = still;
   S.toolGeom = toolGeom;
 
   /* ---- grid + price axis ---- */
@@ -3505,6 +3521,24 @@ function draw() {
         tick: markerTick(family),
         date: S.date ? Date.parse(`${S.date}T00:00:00Z`) : Date.now(),
       });
+      /* THE FORMING BAR, IN THE KEY.
+       *
+       * These levels are memoised on barsId, and barsId is `${S.barsSeq}:${SRC.length}` - a
+       * sequence that moves when a NEW WINDOW is loaded and a count that moves when a new bar
+       * starts. A live print changes neither: the tape mutates the forming bar in place. So
+       * today s high, low and point of control were recomputed once per BAR - up to fifteen
+       * minutes late on a 15m chart, an hour on a 1h - while the price tag beside them updated
+       * every 250ms. A level that is stale by a bar is worse than one that is missing, because
+       * nothing about it looks stale.
+       *
+       * The forming bar s own totals are what change when a trade lands, so they are what the
+       * memo is keyed on. Measured: 1.2ms per family, ~3.6ms for all three, against a tape
+       * conflated to 250ms - and a pan or a zoom does not touch this key, so those frames still
+       * hit the memo. */
+      const edge = SRC[SRC.length - 1];
+      const liveEdge = edge
+        ? `${edge.timeStart}:${edge.volume}:${edge.trades}:${edge.high}:${edge.low}`
+        : '';
       const levels = [];
       let seriesKey = '';
       for (const family of (MSRC.FAMILIES || [])) {
@@ -3516,8 +3550,8 @@ function draw() {
           : SRC;
         levels.push(...memo(
           `levels:${family.kind}`,
-          [barsId, spec.tick, daily ? daily.length : -1, cfg('mrk.vaPercent'), cfg('mrk.vaPairs'),
-            sessionOffsetMs(), JSON.stringify(mcfg ? mcfg.rawPoc : {})],
+          [barsId, liveEdge, spec.tick, daily ? daily.length : -1, cfg('mrk.vaPercent'),
+            cfg('mrk.vaPairs'), sessionOffsetMs(), JSON.stringify(mcfg ? mcfg.rawPoc : {})],
           () => LVL.periodLevels(src, {
             kinds: [family.kind],
             valueAreaPct: cfg('mrk.vaPercent') / 100,
@@ -3530,6 +3564,13 @@ function draw() {
         ));
       }
       void seriesKey;
+      /* Diagnostic: cheap, read-only, and the only way to answer "are the levels live?" from
+         outside the canvas they are drawn on. Same shape as window.__connDiag. */
+      window.__mrkDiag = {
+        at: Date.now(),
+        liveEdge,
+        levels: levels.map((l) => `${l.id}=${l.price}`).join(),
+      };
       markerPartial = MRK.partialPeriods ? MRK.partialPeriods(levels) : null;
       markerWithheld = MRK.withheldPeriods ? MRK.withheldPeriods(levels) : null;
       /* One more frame, and only when the answer actually changed - see markerNoteShown. */
@@ -7541,6 +7582,16 @@ function openNewTabPage() {
       paintTabs();
     },
     onClose: () => { hideNewTab(); chromeApi.action('closeTab'); },
+
+    /* THE VIEW'S OWN HEADER IS THE HANDLE THAT MOVES ITS PANEL.
+     *
+     * A view placed in the grid boots BARE - no tab strip - so there was nothing to grab: the
+     * only way to move a liquidation feed was to close it and add it again somewhere else, which
+     * threw away everything it had collected. The header starts the same drag a tab does, with
+     * the same payload, so it lands on the same drop zones; a bare cell holds exactly one tab, so
+     * the shell reads it as a MOVE and carries the pane across without reloading it. */
+    onHandleDrag: (e) => tabDragOut(TABS.active, e),
+    onHandleDragEnd: (e) => tabDragEnd(TABS.active, e),
 
     /* THE LADDER'S OWN CONTRACT, handed to whichever surface wants one. Identical to what the
        docked column and the floating window are given, because it is the same ladder. */

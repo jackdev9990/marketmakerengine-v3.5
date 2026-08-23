@@ -116,6 +116,33 @@ export function splitRoot(root, dir, fresh) {
   return tidy({ size: 1, axis, kids: isBefore(dir) ? [fresh, root] : [root, fresh] });
 }
 
+/**
+ * MOVE a pane that is already open to a new place in the grid.
+ *
+ * The difference from splitting is the whole point: nothing is created and nothing is destroyed,
+ * so the shell can leave that pane's cell exactly where it is in the DOM and the chart inside it
+ * never notices. Take it out, let the hole close, then put the same node back in beside the
+ * target - which is why splitAt takes a node rather than building one.
+ */
+export function movePane(root, id, targetId, dir) {
+  if (id === targetId) return root;
+  const src = findPane(root, id);
+  if (!src || !src.parent) return root;          // a lone pane has nowhere to go
+  if (!findPane(root, targetId)) return root;
+  src.parent.kids.splice(src.parent.kids.indexOf(src.pane), 1);
+  root = tidy(root);
+  return splitAt(root, targetId, dir, src.pane);
+}
+
+/** The same move, onto the grid's outer edge: the pane takes that whole side. */
+export function moveToEdge(root, id, dir) {
+  const src = findPane(root, id);
+  if (!src || !src.parent) return root;
+  src.parent.kids.splice(src.parent.kids.indexOf(src.pane), 1);
+  root = tidy(root);
+  return splitRoot(root, dir, src.pane);
+}
+
 /** Drop a pane. The shell never leaves an empty grid, so the last one refuses to go. */
 export function removePane(root, id) {
   const found = findPane(root, id);

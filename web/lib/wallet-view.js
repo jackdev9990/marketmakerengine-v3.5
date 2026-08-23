@@ -255,7 +255,10 @@ export function renderWalletView(host, opts = {}) {
 
   /* ---------------------------------------------------------------- chrome */
 
-  const head = el('div', 'wv-head');
+  /* `panel-head` marks this as the panel's title bar: when the view is a cell in the shell's
+     grid it boots bare, with no tab strip, so its header is the handle someone drags to move
+     it. One class, so the page arms whichever view it mounted - see armPanelHandle. */
+  const head = el('div', 'wv-head panel-head');
   root.appendChild(head);
   const kpis = el('div', 'wv-kpis');
   root.appendChild(kpis);

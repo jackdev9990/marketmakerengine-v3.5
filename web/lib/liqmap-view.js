@@ -39,7 +39,11 @@ const TIME_AXIS_H = 22;
 /* The tallest a level's bar may be drawn, however far the price axis is zoomed in. See the
    memo at the draw site: a wall is a price, and a slab is a claim about a range. */
 const MAX_BAR_PX = 4;
-const TOP_PAD = 10;
+/* The plot begins under the toolbar band, and the two numbers are the same number: the band is
+   30px with a hairline, and the picture starts on the far side of that edge. TOP_PAD is what is
+   left over - the breathing room a top-of-band level needs so its bar is not drawn against the
+   rule. */
+const TOP_PAD = 8;
 /* HOW MUCH ROOM THE CHROME NEEDS ABOVE THE PLOT: the toolbar strip, a gap, and the line of OHLC
    under it. Both views carry exactly one strip now - the heatmap's controls used to be a second
    floating row, which is where the old 66 came from - so there is one number and the two views
@@ -48,7 +52,7 @@ const TOP_PAD = 10;
 /* And the same for the map and the stops, which carry ONE row of controls. Without it the plot
    started at the very top of the canvas, so a level near the top of the band was drawn underneath
    the tab row, and the "$X short liqs above" marker printed through the timeframe pills. */
-const WALL_HEAD = 46;
+const WALL_HEAD = 31;
 /* The application's own inks, read at DRAW time: app.js mutates PALETTE in place on a theme
    change, so a const here would freeze whatever the palette was at first import. Borrowed from the
    in-chart liquidation indicator so this pane and that one cannot drift apart. */
@@ -105,14 +109,6 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.arcTo(x, y + h, x, y, r);
   ctx.arcTo(x, y, x + w, y, r);
   ctx.closePath();
-}
-
-/* Does this legend fit between where it starts and the price axis? Measured from the left inset
-   the legend actually begins at - both checks have to measure the same space or the short form
-   never runs. */
-function legendFits(ctx, rows, startX, plotRight) {
-  const need = rows.reduce((n, r) => n + ctx.measureText(r[0]).width + 5, 0);
-  return startX + need <= plotRight - 4;
 }
 
 function drawAxisFrame(ctx, w, h, plotRight, plotBottom) {
@@ -282,7 +278,10 @@ export function renderLiqmap(host, handlers = {}) {
   };
 
   /* ---- head: back, the three views, the market ---- */
-  const head = el('div', 'lv-head');
+  /* `panel-head` marks this as the panel's title bar: when the view is a cell in the shell's
+     grid it boots bare, with no tab strip, so its header is the handle someone drags to move
+     it. One class, so the page arms whichever view it mounted - see armPanelHandle. */
+  const head = el('div', 'lv-head panel-head');
   if (handlers.onBack) {
     const back = el('button', 'newtab-back');
     back.type = 'button';
@@ -425,7 +424,20 @@ export function renderLiqmap(host, handlers = {}) {
     render();
   });
   toprow.appendChild(tfrow);
+  /* A HAIRLINE BETWEEN TWO KINDS OF CONTROL. The timeframes are a scale - one of them is true -
+     and Hits is a layer that is on or off; drawn identically and set side by side they read as six
+     periods, one of which is spelled oddly. */
+  toprow.appendChild(el('span', 'lv-sep'));
   toprow.appendChild(hitsBtn);
+  /* THE LEGEND BELONGS TO THE CHROME, so it is drawn by the chrome.
+   *
+   * It was painted on the canvas under the floating controls, at a left inset of its own, in a
+   * ten-pixel font - a line that reads as debug output no matter what it says. In the band it
+   * lines up with everything else, takes the interface's own type, and the numbers sit in tabular
+   * figures so they stop moving as the price does. It still reads the bar under the pointer. */
+  const legend = el('div', 'lv-legend');
+  toprow.appendChild(legend);
+  /* The camera is the band's last word: it acts on everything to its left. */
   toprow.appendChild(shot);
 
   /* THE BOARD GOES UNDER THE MAP WHEN THERE IS NO ROOM BESIDE IT.
@@ -1015,6 +1027,37 @@ const LIQ_PREVIEW = 3;
     rafId = requestAnimationFrame(() => { rafId = 0; renderNow(); });
   };
 
+  /* The OHLC readout: the bar under the pointer, or the last one. Written into the band rather
+     than drawn, so it cannot collide with the controls beside it or with the picture below. */
+  const paintLegend = () => {
+    legend.textContent = '';
+    if (!st || !st.candles.length) return;
+    const g = st.geom;
+    const hoverT = g && st.hover && st.hover.x >= g.plotLeft && st.hover.x <= g.plotRight
+      ? g.vt0 + ((st.hover.x - g.plotLeft) / Math.max(1, g.plotW)) * (g.vt1 - g.vt0)
+      : null;
+    const bar = (hoverT != null && liqheat.candleAt(st.candles, hoverT))
+      || st.candles[st.candles.length - 1];
+    if (!bar) return;
+    const chg = bar.c - bar.o;
+    const up = chg >= 0;
+    const pct = bar.o ? (chg / bar.o) * 100 : 0;
+    legend.appendChild(el('span', 'lv-lg-sym', `${ticker(st.coin)}/USD`));
+    legend.appendChild(el('span', 'lv-lg-tf', st.tf.toUpperCase()));
+    for (const [k, val] of [['O', bar.o], ['H', bar.h], ['L', bar.l]]) {
+      const cell = el('span', 'lv-lg-cell');
+      cell.appendChild(el('span', 'lv-lg-k', k));
+      cell.appendChild(el('span', 'lv-lg-v', fmtPx(val)));
+      legend.appendChild(cell);
+    }
+    const close = el('span', `lv-lg-cell ${up ? 'up' : 'down'}`);
+    close.appendChild(el('span', 'lv-lg-k', 'C'));
+    close.appendChild(el('span', 'lv-lg-v', fmtPx(bar.c)));
+    legend.appendChild(close);
+    legend.appendChild(el('span', `lv-lg-chg ${up ? 'up' : 'down'}`,
+      `${up ? '+' : ''}${chg.toFixed(2)} (${up ? '+' : ''}${pct.toFixed(2)}%)`));
+  };
+
   const renderNow = () => {
     if (!st) return;
     const r = stage.getBoundingClientRect();
@@ -1112,6 +1155,7 @@ const LIQ_PREVIEW = 3;
     try { window.__liqGeom = st.geom; } catch { /* not a browser */ }
 
     drawAxisFrame(ctx, w, h, plotRight, plotBottom);
+    paintLegend();
 
     /* 1) BARS FROM THE WALL, LENGTH BY SIZE.
      *
@@ -1420,57 +1464,6 @@ const LIQ_PREVIEW = 3;
       tag(hiC, hiC ? hiC.h : NaN, true);
       tag(loC, loC ? loC.l : NaN, false);
       ctx.textBaseline = 'alphabetic';
-    }
-
-    /* 2c) The OHLC line, in the reference's own order and grammar. */
-    if (st.candles.length) {
-      /* Same rule as the heatmap's: the corner reads the bar under the pointer. */
-      const hoverT = st.hover && st.hover.x >= plotLeft && st.hover.x <= plotRight
-        ? vt0 + (st.hover.x / plotW) * tSpan : null;
-      const last = (hoverT != null && liqheat.candleAt(st.candles, hoverT))
-        || st.candles[st.candles.length - 1];
-      const chg = last.c - last.o;
-      const pct = last.o ? (chg / last.o) * 100 : 0;
-      ctx.font = cfont(10);
-      ctx.textAlign = 'left';
-      let x = plotLeft + 8;
-      /* BELOW the control row, not through it. The mode tabs and timeframe pills are DOM sitting
-         over this canvas, so drawing the legend at the top pad put it straight underneath them -
-         "Heatmap History" and the OHLC in the same pixels. The reference puts its legend on the
-         line under the controls, which is also the only place it fits. */
-      /* On the head band now, not inside the plot. It used to be drawn over the levels, which is
-         where the reference puts it only because the reference had nothing else up there. */
-      const legendY = plotTop - 11;
-      /* Same rule as the heat view's legend: drop from the end rather than paint past the axis. */
-      const put = (t, col) => {
-        const wNeeded = ctx.measureText(t).width;
-        if (x + wNeeded > plotRight - 4) return;
-        ctx.fillStyle = col;
-        ctx.fillText(t, x, legendY);
-        x += wNeeded + 5;
-      };
-      /* A SHORTER LINE, NOT A CUT ONE. The fields are in the order a legend is written, which is
-         not the order they matter in: dropping from the end on a phone threw away the close and
-         the change and kept the open, which almost nobody reads. */
-      const up = chg >= 0;
-      const dirCol = up ? PALETTE.candleUp : PALETTE.candleDown;
-      const dimCol = 'rgba(154,160,178,0.9)';
-      const chgText = `${up ? '+' : ''}${chg.toFixed(2)} (${up ? '+' : ''}${pct.toFixed(2)}%)`;
-      const fullLegend = [
-        [`${ticker(st.coin)}/USD`, dimCol],
-        [`· ${st.tf.toUpperCase()} · Hyperliquid`, 'rgba(154,160,178,0.55)'],
-        [`O${fmtPx(last.o)}`, dimCol],
-        [`H${fmtPx(last.h)}`, dimCol],
-        [`L${fmtPx(last.l)}`, dimCol],
-        [`C${fmtPx(last.c)}`, dirCol],
-        [chgText, dirCol],
-      ];
-      const briefLegend = [
-        [`${ticker(st.coin)}/USD`, dimCol],
-        [fmtPx(last.c), dirCol],
-        [chgText, dirCol],
-      ];
-      for (const [t, col] of (legendFits(ctx, fullLegend, x, plotRight) ? fullLegend : briefLegend)) put(t, col);
     }
 
     // 3) the mark, dashed, with its tag on the price axis

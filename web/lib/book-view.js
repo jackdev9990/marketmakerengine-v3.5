@@ -32,7 +32,10 @@ export function renderBookView(host, opts) {
   closeBookView();
   const wrap = el('div', 'bookview');
 
-  const head = el('div', 'bookview-head');
+  /* `panel-head` marks this as the panel's title bar: when the view is a cell in the shell's
+     grid it boots bare, with no tab strip, so its header is the handle someone drags to move
+     it. One class, so the page arms whichever view it mounted - see armPanelHandle. */
+  const head = el('div', 'bookview-head panel-head');
   const back = el('button', 'newtab-back');
   back.type = 'button';
   back.appendChild(lucide('chevronLeft', 14));

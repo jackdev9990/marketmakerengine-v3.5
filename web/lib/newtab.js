@@ -86,7 +86,39 @@ export function showNewTab(handlers, initial) {
     stepNews(handlers, initial.split(':')[1] || '');
   }
   else step1(handlers);
+  armPanelHandle(handlers);
   document.body.appendChild(host);
+}
+
+/*
+ * THE HEADER IS THE HANDLE, when this page IS the panel.
+ *
+ * A view placed in the shell's grid boots bare - no tab strip - so there was nothing to take hold
+ * of: moving a liquidation feed to the other side of the screen meant closing it and adding it
+ * again, which threw away everything it had collected. Its own header starts the same drag a tab
+ * does, so it lands on the same drop zones and the shell carries the pane across without
+ * reloading it.
+ *
+ * Only in a bare cell. In an ordinary tab the strip is the handle, and a header that also dragged
+ * would take the panel away from someone reaching for a filter.
+ */
+function armPanelHandle(handlers) {
+  if (!host || !handlers.onHandleDrag) return;
+  if (!document.body.classList.contains('bare-chart')) return;
+  const head = host.querySelector('.panel-head');
+  if (!head) return;
+  head.draggable = true;
+  head.classList.add('panel-handle');
+  head.addEventListener('dragstart', (e) => {
+    /* A control in the header is a control, not a grip: dragging from the filter button or the
+       search box has to keep doing what that control does. */
+    if (e.target.closest('input, textarea, select, button, a, [contenteditable]')) {
+      e.preventDefault();
+      return;
+    }
+    handlers.onHandleDrag(e);
+  });
+  head.addEventListener('dragend', (e) => handlers.onHandleDragEnd && handlers.onHandleDragEnd(e));
 }
 
 export function hideNewTab() {

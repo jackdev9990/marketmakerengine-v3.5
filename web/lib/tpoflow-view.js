@@ -146,7 +146,10 @@ export function renderTpoFlow(host, handlers = {}) {
 
   /* ------------------------------------------------------------------ chrome */
 
-  const head = el('div', 'tpf-head');
+  /* `panel-head` marks this as the panel's title bar: when the view is a cell in the shell's
+     grid it boots bare, with no tab strip, so its header is the handle someone drags to move
+     it. One class, so the page arms whichever view it mounted - see armPanelHandle. */
+  const head = el('div', 'tpf-head panel-head');
   if (handlers.onBack) {
     const back = el('button', 'newtab-back');
     back.type = 'button';
@@ -534,6 +537,14 @@ const MAX_ROWS = 600;
       let incoming;
       try { incoming = JSON.parse(ev.data); } catch { return; }
       if (!Array.isArray(incoming)) incoming = [incoming];
+      /* THE BADGE MEANS THE TAPE IS ATTACHED, not that a bar moved.
+       *
+       * It used to light on the first bar this board actually took, and the guard below refuses a
+       * live bar until it carries at least as much volume as the archive's copy of the same bar -
+       * which, on a thirty-minute period loaded halfway through, can be most of an hour. So the
+       * stream was connected and delivering and the board said LIVE = no for three minutes
+       * straight. The rule the guard enforces is right; what it is not is a connection test. */
+      if (!state.liveOn) { state.liveOn = true; liveBadge.hidden = false; }
       let touched = false;
       for (const b of incoming) {
         if (!b || !Number.isFinite(b.timeStart)) continue;
@@ -549,7 +560,6 @@ const MAX_ROWS = 600;
         }
       }
       if (!touched) return;
-      if (!state.liveOn) { state.liveOn = true; liveBadge.hidden = false; }
       /* Coalesced to a frame. The tape can deliver several bars a second and rebuilding a
          twenty-session model per message would spend the whole budget on the one session that
          changed. */

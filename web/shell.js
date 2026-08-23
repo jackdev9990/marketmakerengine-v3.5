@@ -34,6 +34,7 @@ import { applyAppearance, applyChromeTheme } from './lib/appearance.js';
 import {
   panes as treePanes, findPane, geometry as treeGeometry, setDivider, fromRows,
   splitAt as treeSplitAt, splitRoot as treeSplitRoot, removePane as treeRemovePane,
+  movePane as treeMovePane, moveToEdge as treeMoveToEdge,
 } from './lib/split-tree.js';
 
 /* The shell is a SEPARATE DOCUMENT from the panels it hosts, so it does not inherit their theme -
@@ -156,6 +157,10 @@ function makeCell(pane) {
   /* A VIEW cell boots bare - no tab strip - so the shell gives it the one control it
      lacks: a quiet close in its corner, shown under the pointer. */
   if (pane.src && pane.src.view) {
+    /* The HANDLE it also lacks is not here: it is the view's own header, which starts the same
+       drag a tab does from inside the panel (see armPanelHandle in lib/newtab.js). A floating grip
+       in this corner sat on top of whatever the view keeps at the right of its header - the
+       feed's size filter, in the first cell anyone tries it on. */
     const vx = el('button', 'sh-viewx', '×');
     vx.title = 'Close';
     vx.addEventListener('click', (e) => { e.stopPropagation(); removePane(pane.id); });
@@ -391,6 +396,28 @@ function splitRoot(dir, src) {
 }
 
 /**
+ * MOVING a pane that is already open, which is the other half of the drag system: dropping the
+ * only tab of a panel, or the grip on a view cell, rearranges the grid instead of opening a
+ * second copy of anything. It costs NOTHING - no frame is created, none is destroyed, and since
+ * the cells are placed absolutely, the one that moved is not even re-parented - so a feed that
+ * has been collecting all afternoon keeps every row it has collected.
+ */
+function movePaneTo(id, targetId, zone) {
+  if (id === targetId) return;
+  layout.root = treeMovePane(layout.root, id, targetId, zone);
+  saveLayout(layout);
+  render();
+  setFocus(id);
+}
+
+function movePaneToEdge(id, dir) {
+  layout.root = treeMoveToEdge(layout.root, id, dir);
+  saveLayout(layout);
+  render();
+  setFocus(id);
+}
+
+/**
  * The four-chart terminal in one click. Every EXISTING pane keeps its chart and its frame - the
  * pane objects are re-hung in the new tree rather than rebuilt, and cells never move in the DOM -
  * so the preset now costs only the seats it has to create. More than four panes is not a preset's
@@ -612,15 +639,23 @@ addEventListener('drop', (e) => {
   let m;
   try { m = JSON.parse(raw); } catch { return; }
   if (!m || !m.src) return;
-  if (zone.startsWith('edge:')) splitRoot(zone.slice(5), m.src);
-  else if (target) splitAt(target, zone, m.src);
-  else return;
+  /* A tab that was its panel's ONLY one is the panel, so it MOVES rather than being reopened: the
+     pane node is carried across the tree and its frame is left alone. It used to open a new panel
+     at the destination and close the old one, which reloaded the chart every time somebody
+     rearranged the grid. A view cell's grip sends the same payload for the same reason. */
+  const moving = m.panel != null && m.single ? m.panel : null;
+  if (zone.startsWith('edge:')) {
+    if (moving) movePaneToEdge(moving, zone.slice(5));
+    else splitRoot(zone.slice(5), m.src);
+  } else if (target) {
+    if (moving) movePaneTo(moving, target, zone);
+    else splitAt(target, zone, m.src);
+  } else return;
   /* The move half, without exception: "it shouldn't clone when I drag it - only when I
-     right-click and pick Clone." A tab that was its panel's only one takes the panel with it;
-     any other hands itself over and the source strip drops it. */
-  if (m.panel != null) {
-    if (m.single) removePane(m.panel);
-    else frames.get(m.panel)?.contentWindow?.postMessage({ t: 'tab-taken', index: m.index }, '*');
+     right-click and pick Clone." A tab out of a strip of several hands itself over and the
+     source strip drops it. */
+  if (m.panel != null && !moving) {
+    frames.get(m.panel)?.contentWindow?.postMessage({ t: 'tab-taken', index: m.index }, '*');
   }
 });
 

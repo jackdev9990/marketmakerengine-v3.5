@@ -206,11 +206,12 @@ await shape('the L', {
   }
 }
 
-/* THE OUTER EDGE. Dragging a tab to the window's border splits the WHOLE layout, which is the
-   only gesture that can hand a newcomer a full-height side when the grid already has rows in it.
-   Performed as a real HTML5 drag - a shared DataTransfer, dragstart in the panel document,
-   dragover and drop on the shell - because the two halves live in different documents and neither
-   can be checked alone. */
+/* THE OUTER EDGE. Dragging a tab to the window's border acts on the WHOLE layout, which is the
+   only gesture that can hand a pane a full-height side when the grid already has rows in it.
+   The tab dragged here is its panel's ONLY one, so the panel MOVES - no document is loaded and
+   none is thrown away. Performed as a real HTML5 drag: a shared DataTransfer, dragstart in the
+   panel document, dragover and drop on the shell, because the two halves live in different
+   documents and neither can be checked alone. */
 {
   const before = loads;
   const had = new Set(await ids());
@@ -235,16 +236,78 @@ await shape('the L', {
   await page.waitForTimeout(3500);
   const cost = loads - before;
   const got = await rects();
-  /* The newcomer, wherever the tidy put it: half the width, the full height, and hard against the
-     right border. The tab that was dragged took its panel with it - it was that panel's only one -
-     so the pane it left is gone and the rest closed up, which is the ordinary handover. */
-  const fresh = got.find((c) => !had.has(c.id));
+  /* The pane that was carried: half the width, the full height, hard against the right border -
+     and still the same pane, with the same id and the same document behind it. */
+  const moved = got.find((c) => c.id === 'p1');
   const shows = JSON.stringify(got.map((c) => `${c.id} x${c.x.toFixed(2)} w${c.w.toFixed(2)} h${c.h.toFixed(2)}`));
   if (ok !== true) fail(`edge drop: ${ok}`);
-  else if (cost !== 1) fail(`edge drop: loaded ${cost} panel document(s), should load 1`);
-  else if (!fresh) fail(`edge drop: no new pane - ${shows}`);
-  else if (fresh.h < 0.96 || fresh.x + fresh.w < 0.98 || fresh.w < 0.45) fail(`edge drop: the new pane did not take the whole right side - ${shows}`);
-  else pass(`edge drop: ${fresh.id} took the full-height right half, ${cost} new document`);
+  else if (cost !== 0) fail(`edge drop: loaded ${cost} panel document(s) - the panel MOVED, so it should load none`);
+  else if (got.length !== had.size) fail(`edge drop: ${got.length} cells, expected the same ${had.size} - ${shows}`);
+  else if (!moved || moved.h < 0.96 || moved.x + moved.w < 0.98 || moved.w < 0.45) fail(`edge drop: p1 did not take the whole right side - ${shows}`);
+  else pass('edge drop: p1 moved to the full-height right half, 0 new documents');
+}
+
+/* MOVING A PANE THAT IS ALREADY OPEN, which is the other half of the drag system and the half
+ * that has to be free. A liquidation feed that has been collecting all afternoon holds rows the
+ * server will not send again; rearranging the grid must not cost them. The old shell had no
+ * gesture for this at all - a bare view has no tab strip - so the only way to move one was to
+ * close it and add it again, which is the same as throwing it away. The handle is the view's OWN
+ * header, inside the panel document, so this exercises both halves: the panel starting the drag
+ * and the shell moving the pane rather than opening a second copy of it.
+ */
+console.log('moving a pane, not reopening it:');
+await page.evaluate(() => {
+  localStorage.setItem('orderflow.layout.v1', JSON.stringify({ root: {
+    size: 1,
+    axis: 'x',
+    kids: [
+      { size: 0.35, axis: 'y', kids: [
+        { size: 0.5, id: 'p2', src: { view: 'flows' } },
+        { size: 0.5, id: 'p3', src: { view: 'news' } },
+      ] },
+      { size: 0.65, id: 'p1', src: {} },
+    ],
+  } }));
+});
+await page.reload({ waitUntil: 'domcontentloaded' });
+await page.locator('.sh-cell').first().waitFor({ timeout: 40_000 });
+await page.waitForTimeout(6000);
+loads = 0;
+{
+  const had = await ids();
+  const ok = await page.evaluate(async () => {
+    const dt = new DataTransfer();
+    /* By its own HEADER, from inside the panel document - the handle a bare view actually has.
+       There is no tab strip in that cell, so this is the whole gesture under test. */
+    const doc = document.querySelector('.sh-cell[data-id="p2"] iframe').contentDocument;
+    const grab = doc.querySelector('.panel-head.panel-handle');
+    if (!grab) return 'the view has no draggable header';
+    if (!grab.draggable) return 'the view header was not armed as a handle';
+    grab.dispatchEvent(new doc.defaultView.DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    await new Promise((r) => setTimeout(r, 250));
+    const host = document.getElementById('grid').getBoundingClientRect();
+    const x = host.right - 8;                    // the outer edge: take the whole right side
+    const y = host.top + host.height / 2;
+    const at = document.elementFromPoint(x, y) || document.body;
+    for (const type of ['dragover', 'drop']) {
+      at.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, dataTransfer: dt }));
+      await new Promise((r) => setTimeout(r, 150));
+    }
+    const end = new doc.defaultView.DragEvent('dragend', { bubbles: true, cancelable: true, dataTransfer: dt });
+    try { Object.defineProperty(end.dataTransfer, 'dropEffect', { value: 'move' }); } catch { /* already set */ }
+    grab.dispatchEvent(end);
+    return true;
+  });
+  await page.waitForTimeout(2500);
+  const now = await ids();
+  const got = await rects();
+  const moved = got.find((c) => c.id === 'p2');
+  const shows = JSON.stringify(got.map((c) => `${c.id} x${c.x.toFixed(2)} w${c.w.toFixed(2)} h${c.h.toFixed(2)}`));
+  if (ok !== true) fail(`move a view: ${ok}`);
+  else if (loads !== 0) fail(`move a view: loaded ${loads} panel document(s) - a pane that MOVES must load none`);
+  else if (now.length !== had.length) fail(`move a view: ${now.length} cells, expected ${had.length} - ${shows}`);
+  else if (!moved || moved.h < 0.96 || moved.x + moved.w < 0.98) fail(`move a view: p2 did not take the right side - ${shows}`);
+  else pass('move a view: the feed took the whole right side, 0 new documents');
 }
 
 const realErrors = [...new Set(errors)];

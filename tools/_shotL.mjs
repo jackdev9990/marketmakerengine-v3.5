@@ -47,6 +47,11 @@ await page.reload({ waitUntil: 'domcontentloaded' });
 await page.locator('.sh-cell').first().waitFor({ timeout: 40_000 });
 await page.waitForTimeout(12_000);
 
+/* Hovering the view cell, so the shot carries the two controls it grows under the pointer: the
+   grip that drags it somewhere else, and the close beside it. */
+await page.mouse.move(120, 120);
+await page.waitForTimeout(600);
+
 const rects = await page.evaluate(() => {
   const host = document.getElementById('grid').getBoundingClientRect();
   return [...document.querySelectorAll('.sh-cell')].map((c) => {
