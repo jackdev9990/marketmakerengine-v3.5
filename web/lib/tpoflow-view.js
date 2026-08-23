@@ -510,9 +510,39 @@ const MAX_ROWS = 600;
     return { first, last };
   }
 
+  /** Columns at least half in view - which is what the price axis should be fitted to. */
+  function fitRange(pitch, paneW) {
+    const { first, last } = visibleRange(pitch, paneW);
+    let a = -1;
+    let b = -1;
+    for (let i = first; i <= last; i++) {
+      const x = i * pitch - state.scrollX;
+      const seen = Math.min(x + pitch, paneW) - Math.max(x, 0);
+      if (seen < pitch / 2) continue;
+      if (a < 0) a = i;
+      b = i;
+    }
+    return a < 0 ? { first, last } : { first: a, last: b };
+  }
+
+  /* How many columns the pane is divided into.
+   *
+   * Two clamps on the number the reader picked. A session cannot be narrower than something a
+   * profile fits in, so a phone shows four columns however many the desktop was set to; and when
+   * there are fewer sessions than columns the board uses the sessions it has, or a month split
+   * with two months in it draws them into a fifth of the page and leaves the rest empty. */
+  function showCount(paneW) {
+    const want = Math.max(1, spanOf().show);
+    const fits = Math.max(2, Math.floor(paneW / 95));
+    return Math.max(1, Math.min(want, fits, Math.max(1, state.sessions.length)));
+  }
+
   /** Where the price axis WANTS to be: the sessions you can currently see, plus a margin. */
   function targetWindow(pitch, paneW) {
-    const { first, last } = visibleRange(pitch, paneW);
+    /* Fitted to the columns at least HALF in view. Counting the sliver of a column at the left
+       edge dragged the axis onto a session nobody was looking at - a fifteen-thousand-dollar
+       range from three weeks ago squashing the five days on screen into hairlines. */
+    const { first, last } = fitRange(pitch, paneW);
     let lo = Infinity;
     let hi = -Infinity;
     for (let i = first; i <= last; i++) {
@@ -528,7 +558,7 @@ const MAX_ROWS = 600;
 
   function metrics() {
     const paneW = Math.max(80, W - AXIS_W);
-    const show = Math.max(1, spanOf().show);
+    const show = showCount(paneW);
     const pitch = paneW / show;
     const colW = Math.max(24, pitch - GUTTER);
     const total = Math.max(paneW, state.sessions.length * pitch);
@@ -820,15 +850,33 @@ const MAX_ROWS = 600;
       const selected = state.selected === col.i;
       const cx = x0 + col.slot / 2;
       ctx.textAlign = 'center';
+      /* MEASURED, not assumed. Ten headers in a phone-width pane is a 33-pixel slot, and
+         "Thu 07-09" over "Double Distribution" printed into it read as one unbroken line of
+         overlapping text across the top of the board. Each line prints only if it fits its own
+         slot, and the date falls back to a short form before it gives up entirely. */
       ctx.font = `11px ${PALETTE.ui}`;
-      ctx.fillStyle = selected ? PALETTE.ink : PALETTE.inkDim;
-      ctx.fillText(headLabel(s.key), cx, 14);
+      const room = col.slot - 4;
+      let label = headLabel(s.key);
+      if (ctx.measureText(label).width > room) label = shortHead(s.key);
+      if (ctx.measureText(label).width <= room) {
+        ctx.fillStyle = selected ? PALETTE.ink : PALETTE.inkDim;
+        ctx.fillText(label, cx, 14);
+      }
       ctx.font = `10px ${PALETTE.ui}`;
-      ctx.fillStyle = selected ? PALETTE.inkDim : PALETTE.inkFaint;
-      ctx.fillText(rd.type, cx, 27);
+      if (ctx.measureText(rd.type).width <= room) {
+        ctx.fillStyle = selected ? PALETTE.inkDim : PALETTE.inkFaint;
+        ctx.fillText(rd.type, cx, 27);
+      }
       ctx.textAlign = 'left';
     }
     ctx.restore();
+  }
+
+  /* The same session, in as few characters as it can be told apart by. */
+  function shortHead(key) {
+    if (prefs.split === 'Week') return iso(key).slice(5);
+    if (prefs.split === 'Month') return iso(key).slice(2, 7);
+    return iso(key).slice(8);
   }
 
   function headLabel(key) {
