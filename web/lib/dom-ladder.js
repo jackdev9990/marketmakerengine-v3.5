@@ -132,7 +132,37 @@ export function createLadder(host, api) {
     /* Raw prints, kept long enough for the short lookbacks. The tape strip keeps its own much
        shorter list; this one exists to be summed by price, not to be read. */
     prints: [],
+    /* THE MOTION LAYER. Data arrives ten to twenty times a second; the screen runs at sixty.
+       Painting the new widths the instant a frame lands is correct and looks like a slideshow -
+       the reference terminals read as "liquid" because a bar TRAVELS to its new length over a
+       few frames instead of teleporting. So every bar keeps a displayed width that eases toward
+       the data's width; the data is the only thing that can move a target, so nothing here
+       invents motion - it only spends a tenth of a second getting to the truth. */
+    anim: new Map(),          // key -> displayed value, eased toward the data each frame
+    animTouched: null,        // keys seen this paint; anything else is pruned
+    animLive: false,          // true while any value is still travelling
+    lastPaintT: 0,
+    dt: 16,
   };
+
+  /* Motion is only easing toward what the data already said - see st.anim - and it is skipped
+     wholesale for anyone who asked their OS for less of it. */
+  const REDUCED = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const SMOOTH_TAU = 90;
+
+  /** The displayed value for `key`, one exponential step closer to `target` than last frame. */
+  function smooth(key, target) {
+    if (REDUCED) return target;
+    st.animTouched?.add(key);
+    const prev = st.anim.get(key);
+    if (prev === undefined) { st.anim.set(key, target); return target; }
+    const k = 1 - Math.exp(-(st.dt || 16) / SMOOTH_TAU);
+    let v = prev + (target - prev) * k;
+    if (Math.abs(v - target) < 0.3) v = target;
+    else st.animLive = true;
+    st.anim.set(key, v);
+    return v;
+  }
 
   /* ---------------------------------------------------------------- markup */
   host.classList.add('ladder-host');
@@ -755,6 +785,13 @@ export function createLadder(host, api) {
     if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     st.dpr = dpr;
+    /* The motion clock. dt is capped so a background tab coming back does not integrate an hour
+       of easing into one violent jump - it just lands. */
+    const nowP = performance.now();
+    st.dt = clamp(nowP - (st.lastPaintT || nowP), 1, 100);
+    st.lastPaintT = nowP;
+    st.animLive = false;
+    st.animTouched = new Set();
     ctx.fillStyle = PALETTE.panel || PALETTE.bg;
     ctx.fillRect(0, 0, W, H);
     ctx.textBaseline = 'middle';
@@ -804,6 +841,12 @@ export function createLadder(host, api) {
         if (now - t > FLASH_MS) { st.flash.delete(k); st.flashDir.delete(k); } else alive = true;
       }
       if (alive) schedulePaint();
+    }
+    /* Bars still travelling own the next frame too, and rows that scrolled away are let go of -
+       an eased value for a price nobody is drawing is a leak with a delay on it. */
+    if (st.anim.size) {
+      for (const k of st.anim.keys()) if (!st.animTouched.has(k)) st.anim.delete(k);
+      if (st.animLive) schedulePaint();
     }
   }
 
@@ -975,7 +1018,7 @@ export function createLadder(host, api) {
      * moment the column was narrower than about three hundred pixels - the exact width someone
      * docks a book at. A header that only fits at one width is a header that is wrong at every
      * other one, so each fact gets its own line and the line either fits or is dropped whole. */
-    ctx.font = `600 12px ${PALETTE.uiNum}`;
+    ctx.font = `600 13px ${PALETTE.uiNum}`;
     ctx.textAlign = 'left';
     const up = st.prevPrice == null || st.lastPrice == null || st.lastPrice >= st.prevPrice;
     const shown = st.lastPrice ?? mid;
@@ -1029,8 +1072,10 @@ export function createLadder(host, api) {
     if (barW > 40) {
       ctx.fillStyle = withAlpha(PALETTE.buy, 0.55);
       /* Split on a whole pixel: a two-colour bar with a fractional seam draws a third colour down
-         the middle of itself, which at five pixels tall is most of what you see of it. */
-      const split = snap(barW * (sumB / tot));
+         the middle of itself, which at five pixels tall is most of what you see of it. Eased like
+         the bars below it - a ratio strip that snaps between frames is the jumpiest thing on the
+         panel, because it is the widest. */
+      const split = snap(smooth('IMB', barW * (sumB / tot)));
       ctx.fillRect(barX, 34, split, 5);
       ctx.fillStyle = withAlpha(PALETTE.sell, 0.55);
       ctx.fillRect(barX + split, 34, barW - split, 5);
@@ -1133,9 +1178,12 @@ export function createLadder(host, api) {
       const drawSide = (sz, isBid, heldSz) => {
         if (!(sz > 0)) return;
         const col = isBid ? PALETTE.buy : PALETTE.sell;
-        const w = snap(Math.max(2, Math.min(sideW - 6, Math.round((sz / ref) * (sideW - 6)))));
-        const capped = w >= sideW - 6;
         const key = isBid ? r.key : `a${r.key}`;
+        /* The DATA's width is the target; what is drawn is the eased value on its way there.
+           Snapped after easing, so the travelling bar is still built of whole device pixels. */
+        const targetW = Math.max(2, Math.min(sideW - 6, Math.round((sz / ref) * (sideW - 6))));
+        const w = snap(smooth('W' + key, targetW));
+        const capped = targetW >= sideW - 6;
         const age = st.flash.get(key);
         const k = age != null ? 1 - (nowT - age) / FLASH_MS : 0;
         const grew = (st.flashDir.get(key) ?? 1) > 0;
@@ -1143,7 +1191,7 @@ export function createLadder(host, api) {
         const bh = yh - 2 * g;
 
         if (cumBid) {
-          const cw = snap(Math.max(1, Math.round((r.cum / cumRef) * (sideW - 6))));
+          const cw = snap(smooth('C' + key, Math.max(1, Math.round((r.cum / cumRef) * (sideW - 6)))));
           ctx.fillStyle = withAlpha(col, 0.1);
           ctx.fillRect(isBid ? px - cw : px + priceW, by, cw, bh);
         }
@@ -1188,8 +1236,8 @@ export function createLadder(host, api) {
       if (traded && tradedRef > 0) {
         const t = traded.at(r.p);
         if (t && t.buy + t.sell > 0) {
-          const w = Math.max(1, Math.round(((t.buy + t.sell) / tradedRef) * (priceW - 2)));
-          const buyW = snap(Math.round(w * (t.buy / (t.buy + t.sell))));
+          const w = smooth('T' + r.key, Math.max(1, Math.round(((t.buy + t.sell) / tradedRef) * (priceW - 2))));
+          const buyW = snap(smooth('Tb' + r.key, Math.round(w * (t.buy / (t.buy + t.sell)))));
           /* Buys from the left, sells from the right, meeting where the split is - so a row that
              traded mostly into offers leans one way and the eye reads the balance without a
              number. Kept faint: this is ground for the price, never a competitor to it. */
@@ -1768,6 +1816,7 @@ export function createLadder(host, api) {
       st.tick = api.tick();
       st.vap = null;
       st.prints = [];
+      st.anim.clear();
       /* The throttle is about how often to ask, not about which instrument - leaving it set made
          a freshly picked symbol wait out the remainder of the old one's interval before its
          profile could arrive. */
