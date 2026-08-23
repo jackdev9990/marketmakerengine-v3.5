@@ -51,6 +51,12 @@ const GAP_MS = 140;
 /* A runaway guard, not a budget: the boot warm alone asks for four hundred, and a picker showing
    the whole catalogue behind it must not find the queue already full. */
 const QUEUE_CAP = 1200;
+/* THIS SITE IS PUBLIC, and `?syms=` is a list a stranger writes. Every name is already shaped like
+   a ticker and the queue is one request every 140ms, so the worst case is slow rather than loud -
+   but a caller feeding it fresh nonsense forever would have this process crawling two other hosts
+   for the rest of its life. The whole tradeable universe here is 8,441 symbols across some 3,000
+   assets, so a process that has tried this many has tried everything real. */
+const LIFETIME_CAP = 6000;
 
 export interface AssetLogo { bytes: Buffer; type: string }
 
@@ -59,6 +65,8 @@ const mem = new Map<string, AssetLogo>();
    have art cannot become a request on every poll for the rest of the session. */
 const missing = new Set<string>();
 const queue: string[] = [];
+/** Distinct assets this process has ever queued, against LIFETIME_CAP. */
+const tried = new Set<string>();
 let draining = false;
 let scanned = false;
 
@@ -202,6 +210,8 @@ export function logosFor(bases: string[]): string[] {
     if (!b) continue;
     if (mem.has(b)) { have.push(b); continue; }
     if (missing.has(b) || queue.includes(b) || queue.length >= QUEUE_CAP) continue;
+    if (tried.size >= LIFETIME_CAP && !tried.has(b)) continue;
+    tried.add(b);
     queue.push(b);
   }
   if (queue.length) void drain();
