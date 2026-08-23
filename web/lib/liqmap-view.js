@@ -1192,6 +1192,49 @@ export function renderLiqmap(host, handlers = {}) {
     }
   };
 
+  /* THE BAR UNDER THE POINTER, MARKED - and the time it sits at, printed on the strip.
+   *
+   * Two things every chart does that neither of these views did. The band behind the hovered
+   * candle is what makes a crosshair feel attached to the data rather than floating over it, and
+   * the tag on the time axis is the other half of the price tag that was already there: a
+   * crosshair that names one of its two coordinates is a crosshair that answers half a question.
+   *
+   * Drawn UNDER the candles and over the field, so it lifts the bar without covering it. */
+  const drawBarMark = (ctx, g, candles, bodyW) => {
+    if (!st.hover || !candles.length) return null;
+    const { plotLeft, plotRight, plotTop, plotBottom, plotW, vt0, vt1 } = g;
+    if (st.hover.x < plotLeft || st.hover.x > plotRight) return null;
+    const span = (vt1 - vt0) || 1;
+    const at = liqheat.candleAt(candles, vt0 + (st.hover.x / plotW) * span);
+    if (!at) return null;
+    const x = plotLeft + ((at.t - vt0) / span) * plotW;
+    const w = Math.max(2, bodyW + 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.055)';
+    ctx.fillRect(x - w / 2, plotTop, w, plotBottom - plotTop);
+    return at;
+  };
+
+  /* The time under the crosshair, in the strip, in the same pill grammar as the price tag. */
+  const drawTimeTag = (ctx, g, ms) => {
+    const { plotLeft, plotRight, plotBottom } = g;
+    const d = new Date(ms);
+    const p2 = (v) => String(v).padStart(2, '0');
+    const txt = `${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })} `
+      + `${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}`;
+    ctx.font = '600 10px Inter, system-ui';
+    const tw = ctx.measureText(txt).width;
+    const bw = tw + 14;
+    const x = clampN(st.hover.x - bw / 2, plotLeft, plotRight - bw);
+    ctx.fillStyle = 'rgba(255,255,255,0.16)';
+    roundRect(ctx, x, plotBottom + 2, bw, TIME_AXIS_H - 4, 3);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(txt, x + 7, plotBottom + 2 + (TIME_AXIS_H - 4) / 2 + 0.5);
+    ctx.textBaseline = 'alphabetic';
+  };
+
   /* The confirmation pill: bottom centre of the plot, over whatever is there, gone on its own. */
   const drawFlash = (ctx, w, h) => {
     const f = st.flash;
@@ -1330,6 +1373,7 @@ export function renderLiqmap(host, handlers = {}) {
          scrolled into empty space. */
       const bodyW = liqheat.candleWidth(candles, tSpan, plotW, 0.62);
       const cellW = bodyW / 0.62;
+      drawBarMark(ctx, st.geom, candles, bodyW);
       const cfg = {
         candleMode: cellW < 3 ? 'HL' : 'Color Candle',
         candleBodyOpacity: 100,
@@ -1453,7 +1497,13 @@ export function renderLiqmap(host, handlers = {}) {
     /* ---- what the picture is of, and what its brightest end is worth ---- */
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    const lastC = candles.length ? candles[candles.length - 1] : null;
+    /* THE LEGEND FOLLOWS THE CROSSHAIR, which is what every chart does and neither of these views
+       did: the numbers in the corner were the last bar on the tape whatever you were pointing at,
+       so the one place you look to read a value never answered the question you were asking. */
+    const hoverT = st.hover && st.hover.x >= plotLeft && st.hover.x <= plotRight
+      ? t0 + (st.hover.x / plotW) * tSpan : null;
+    const atC = hoverT != null ? liqheat.candleAt(candles, hoverT) : null;
+    const lastC = atC || (candles.length ? candles[candles.length - 1] : null);
     ctx.font = '10px Inter, system-ui';
     let lx = plotLeft + 8;
     const put = (t, col) => { ctx.fillStyle = col; ctx.fillText(t, lx, plotTop - 11); lx += ctx.measureText(t).width + 5; };
@@ -1499,6 +1549,7 @@ export function renderLiqmap(host, handlers = {}) {
       ctx.font = '600 10px Inter, system-ui';
       ctx.textAlign = 'left';
       ctx.fillText(fmtPx(pr), plotRight + 7, hv.y + 0.5);
+      drawTimeTag(ctx, st.geom, t0 + (hv.x / plotW) * tSpan);
 
       /* Which snapshot the pointer is over, and the level nearest it there. */
       const tx = t0 + (hv.x / plotW) * tSpan;
@@ -1626,7 +1677,22 @@ export function renderLiqmap(host, handlers = {}) {
        same tick, and a coin can carry positions with no stops, so st.stops alone can be null while
        the price context is perfectly well known. */
     const mark = st.m?.mark ?? m?.mark;
-    const auto = fitPriceRange(st.candles, buckets, mark);
+    /* THE BAND STILL NEEDS A CENTRE WHEN THERE IS NO MARK YET.
+     *
+     * fitPriceRange caps its reach at a percentage OF THE MARK, and that cap is guarded on the
+     * mark being finite - so on any paint where the sweep has not landed, or where Hyperliquid
+     * reported no mark on that tick, there is no cap at all and the entire ladder arrives at once:
+     * 24,800 to 138,200 with the candles as a hairline through the middle. That is not a rare
+     * state. It is every first paint before the map request returns, which is why the pane can be
+     * caught mid-explosion by anything that looks at it early - and why it reads as a flicker.
+     *
+     * The last traded price is a perfectly good centre to FIT around. It is deliberately not used
+     * for the mark line or its tag: those say what the venue says, or say nothing.
+     */
+    const markForFit = Number.isFinite(mark) && mark > 0
+      ? mark
+      : (st.candles.length ? st.candles[st.candles.length - 1].c : mark);
+    const auto = fitPriceRange(st.candles, buckets, markForFit);
     if (!auto) {
       st.geom = null;
       return;
@@ -1835,6 +1901,7 @@ export function renderLiqmap(host, handlers = {}) {
       /* Same rule as the heatmap's: a candle is as wide as the time it covers. */
       const bodyW = liqheat.candleWidth(st.candles, tSpan, plotW, 0.62);
       const cellW = bodyW / 0.62;
+      drawBarMark(ctx, st.geom, st.candles, bodyW);
       const cfg = {
         candleMode: cellW < 3 ? 'HL' : 'Color Candle',
         candleBodyOpacity: 100,
@@ -1906,7 +1973,11 @@ export function renderLiqmap(host, handlers = {}) {
 
     /* 2c) The OHLC line, in the reference's own order and grammar. */
     if (st.candles.length) {
-      const last = st.candles[st.candles.length - 1];
+      /* Same rule as the heatmap's: the corner reads the bar under the pointer. */
+      const hoverT = st.hover && st.hover.x >= plotLeft && st.hover.x <= plotRight
+        ? vt0 + (st.hover.x / plotW) * tSpan : null;
+      const last = (hoverT != null && liqheat.candleAt(st.candles, hoverT))
+        || st.candles[st.candles.length - 1];
       const chg = last.c - last.o;
       const pct = last.o ? (chg / last.o) * 100 : 0;
       ctx.font = '10px Inter, system-ui';
@@ -2033,6 +2104,7 @@ export function renderLiqmap(host, handlers = {}) {
       ctx.font = '600 10px Inter, system-ui';
       ctx.textAlign = 'left';
       ctx.fillText(fmtPx(p), plotRight + 7, y + 0.5);
+      if (st.candles.length) drawTimeTag(ctx, st.geom, vt0 + (st.hover.x / plotW) * tSpan);
     }
     drawFlash(ctx, w, h);
   };

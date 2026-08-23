@@ -442,6 +442,30 @@ export function candleWidth(candles, spanMs, plotW, fill = 0.62) {
   return Math.max(1, (step / spanMs) * plotW * fill);
 }
 
+/**
+ * The candle under a timestamp, if the pointer is actually within one.
+ *
+ * A chart's legend follows the crosshair - you read the bar you are pointing at, not the last one
+ * on the tape - and neither of these views did that, so the numbers in the corner were a constant
+ * whatever you were looking at. Half a step either side, so the answer changes at the boundary
+ * between two bars rather than at their centres.
+ */
+export function candleAt(candles, ms, step) {
+  if (!candles || !candles.length) return null;
+  const w = (step || candleStepMs(candles)) || 0;
+  if (!(w > 0)) return null;
+  let lo = 0;
+  let hi = candles.length - 1;
+  let at = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (candles[mid].t <= ms) { at = mid; lo = mid + 1; } else hi = mid - 1;
+  }
+  /* Before the first bar, the first bar is still the candidate - its own span may reach back. */
+  const c = candles[at >= 0 ? at : 0];
+  return ms >= c.t - w * 0.5 && ms < c.t + w * 1.5 ? c : null;
+}
+
 /* -------------------------------------------------------------- viewport */
 
 /* HOW FAR PAST THE NEWEST DATA THE VIEW MAY BE PUSHED, as a fraction of the visible span.
