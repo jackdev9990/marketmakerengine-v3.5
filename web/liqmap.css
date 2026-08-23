@@ -174,3 +174,9 @@
 }
 .lv-shot:hover { background: var(--sel); color: var(--ink); }
 .lv-shot:disabled { opacity: .5; cursor: default; }
+
+/* The Reset button clears the bottom-right marker row.
+   `.lv-reset` sits at bottom:28px in windows.css, which is exactly where the map prints
+   "$634.46M long liqs below" - the two drew on top of each other the moment you panned, which is
+   also the only moment the button exists. */
+.lv-root .lv-reset { bottom: 46px; }
