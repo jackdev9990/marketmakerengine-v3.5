@@ -11,7 +11,7 @@
 @keyframes win-in { from { opacity: 0; transform: scale(.985) translateY(5px); } to { opacity: 1; transform: none; } }
 
 .win {
-  animation: win-in .12s cubic-bezier(.2,.7,.3,1);
+  animation: win-in var(--t-pop) var(--ease);
   position: fixed;
   display: flex;
   flex-direction: column;
@@ -149,7 +149,7 @@
   font: var(--t-md)/1 var(--ui);
   cursor: pointer;
   white-space: nowrap;
-  transition: color .09s linear;
+  transition: color var(--t-tap) var(--ease);
 }
 .set-tab:hover { color: var(--ink-dim); }
 .set-tab.on {
@@ -197,7 +197,7 @@
   text-align: left;
   cursor: pointer;
   white-space: nowrap;
-  transition: background .09s linear, color .09s linear;
+  transition: background var(--t-tap) var(--ease), color var(--t-tap) var(--ease);
 }
 .set-navitem:hover { color: var(--ink); background: var(--sel); }
 .set-navitem.on {
@@ -354,9 +354,9 @@
   height: 20px;
   padding: 0;
   border: 1px solid var(--line-2);
-  border-radius: 3px;
+  border-radius: var(--r-sm);
   cursor: pointer;
-  transition: transform 90ms linear, box-shadow 90ms linear;
+  transition: transform var(--t-tap) var(--ease), box-shadow var(--t-tap) var(--ease);
 }
 .set-page .dw-pswatch:hover { transform: scale(1.12); }
 /* Marked by a RING outside its own edge, not a border on it: a border eats into the colour and
@@ -683,7 +683,7 @@
 
 /* popovers hanging off the toolbar */
 .dw-pop {
-  animation: win-in .1s cubic-bezier(.2,.7,.3,1);
+  animation: win-in var(--t-pop) var(--ease);
   position: fixed;
   z-index: 56;
   padding: 5px;
@@ -779,7 +779,7 @@ kbd {
   background: var(--panel-3);
   border: 1px solid #2f2f36;
   border-bottom-width: 2px;
-  border-radius: 3px;
+  border-radius: var(--r-sm);
   color: var(--ink);
   font: var(--t-xs) var(--mono);
   text-align: center;
@@ -866,11 +866,6 @@ kbd {
  * Small, tracked, uppercase, faint. It stops competing with the data and starts labelling it. */
 .ip-colhead {
   padding: 4px 6px 9px;
-  color: var(--ink-faint);
-  font-size: var(--t-xs);
-  font-weight: var(--w-semi);
-  letter-spacing: var(--tr-label);
-  text-transform: uppercase;
 }
 
 .ip-row {
@@ -1159,11 +1154,6 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
    weight nor its case, which at 10px in the faintest ink is a head you cannot see. */
 .im-cathead {
   padding: 6px 8px 5px;
-  color: var(--ink-faint);
-  font-size: var(--t-xs);
-  font-weight: var(--w-semi);
-  letter-spacing: var(--tr-label);
-  text-transform: uppercase;
 }
 /* Icon + label rows; the active one sits on a quiet pill, the reference's own nav grammar. */
 .im-cat {
@@ -1174,15 +1164,15 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
   height: 32px;
   padding: 0 10px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--r);
   background: transparent;
   color: var(--ink-dim);
   font: var(--t-lg) var(--ui);
   text-align: left;
   cursor: pointer;
-  transition: background 110ms linear, color 110ms linear;
+  transition: background var(--t-tap) var(--ease), color var(--t-tap) var(--ease);
 }
-.im-cat svg { color: var(--ink-faint); flex: 0 0 auto; transition: color 110ms linear; }
+.im-cat svg { color: var(--ink-faint); flex: 0 0 auto; transition: color var(--t-tap) var(--ease); }
 .im-cat:hover { color: var(--ink); }
 .im-cat:hover svg { color: var(--ink); }
 .im-cat.on { background: var(--sel); color: var(--ink); }
@@ -1198,7 +1188,7 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
      and a fixed 38 would clip the second line rather than admit it did not fit. */
   min-height: 44px;
   padding: 5px 11px;
-  border-radius: 6px;
+  border-radius: var(--r);
   cursor: pointer;
 }
 /* The pointer's row and the keyboard's row sit on the same quiet plate the category rail uses.
@@ -1223,7 +1213,7 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
 .im-tick { width: 16px; flex: 0 0 16px; color: var(--ink); font-size: var(--t-sm); }
 /* The tick a click just earned arrives over the product's own interval; every other tick in the
    column is state, already settled, and draws that way. See `.pop` beside the star rules. */
-.im-tick.pop svg { animation: star-in 140ms var(--ease); }
+.im-tick.pop svg { animation: star-in var(--t-pop) var(--ease); }
 @media (prefers-reduced-motion: reduce) {
   .im-tick.pop svg { animation: none; }
 }
@@ -1268,7 +1258,7 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
   font-size: var(--t-sm);
   cursor: pointer;
   opacity: 0;
-  transition: opacity 110ms linear, color 110ms linear;
+  transition: opacity var(--t-tap) var(--ease), color var(--t-tap) var(--ease);
 }
 .im-row:hover .im-gear { opacity: 1; }
 .im-gear:hover { color: var(--ink); }
@@ -1335,7 +1325,7 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
   font-size: var(--t-xs);
   cursor: pointer;
 }
-.cf-native { width: 22px; height: 18px; padding: 0; border: 1px solid var(--line-2); border-radius: 3px; background: none; cursor: pointer; }
+.cf-native { width: 22px; height: 18px; padding: 0; border: 1px solid var(--line-2); border-radius: var(--r-sm); background: none; cursor: pointer; }
 
 /* ------------------------------------------------------- native (Win32) windows
    A Win32 tool window is a HARD OBJECT: a 1px border, a solid title bar, square buttons, and no
@@ -1399,7 +1389,7 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
   font-size: var(--t-input-touch);
   font-family: inherit;
   outline: none;
-  transition: box-shadow 150ms ease;
+  transition: box-shadow var(--t-pop) var(--ease);
   box-sizing: border-box;
 }
 .fb-input:focus { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25); }
@@ -1465,7 +1455,7 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: color 110ms linear, opacity 110ms linear;
+  transition: color var(--t-tap) var(--ease), opacity var(--t-tap) var(--ease);
 }
 .im-star:hover { color: var(--ink-dim); }
 .im-star.on { color: #d0a05a; }
@@ -1531,6 +1521,11 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
 .lv-lg-tf { color: var(--ink-faint); }
 .lv-lg-cell { display: inline-flex; align-items: baseline; gap: 3px; }
 .lv-lg-k { color: var(--ink-faint); }
+/* NARROW KEEPS THE ANSWER, NOT THE FORM. At panel width the readout truncated mid-number - "H 77,"
+   - which is worse than not showing the field at all. Open, high and low are context; the close
+   and what it has done today are the line. */
+.lv-narrow .lv-lg-tf,
+.lv-narrow .lv-lg-cell:not(.up):not(.down) { display: none; }
 .lv-lg-cell.up .lv-lg-v, .lv-lg-chg.up { color: var(--buy-hi); }
 .lv-lg-cell.down .lv-lg-v, .lv-lg-chg.down { color: var(--sell-hi); }
 
@@ -1581,7 +1576,7 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
   z-index: 3;
   padding: 6px 9px;
   border: 1px solid var(--line-2);
-  border-radius: 7px;
+  border-radius: var(--r);
   background: var(--panel-2);
   box-shadow: 0 6px 18px rgba(0, 0, 0, .5);
   pointer-events: none;
@@ -1642,7 +1637,7 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
 .wt-tab.on { color: var(--ink); border-bottom-color: var(--accent, var(--ink)); }
 
 .wt-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-.wt-stat { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; }
+.wt-stat { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--r); }
 .wt-stat i { font-style: normal; color: var(--ink-faint); font-size: var(--t-xs); }
 .wt-stat b { font-weight: var(--w-medium); font-size: var(--t-md); color: var(--ink); font-variant-numeric: tabular-nums; }
 .wt-stat b.up { color: var(--buy-hi); }
@@ -1765,7 +1760,7 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
   background: transparent;
   color: var(--ink-faint);
   cursor: pointer;
-  transition: color 120ms linear;
+  transition: color var(--t-tap) var(--ease);
 }
 .al-del:hover { color: var(--sell-hi); background: var(--sel); }
 
@@ -1884,11 +1879,6 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
    and which control is it - and without a word over each list the order reads as arbitrary. */
 .set-ac-cap {
   padding: 8px 10px 4px;
-  color: var(--ink-faint);
-  font-size: var(--t-xs);
-  font-weight: var(--w-semi);
-  letter-spacing: var(--tr-label);
-  text-transform: uppercase;
 }
 .set-ac-cap:first-child { padding-top: 4px; }
 
@@ -2032,12 +2022,12 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
   padding: 7px 8px;
   background: transparent;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--r);
   font: inherit;
   color: inherit;
   text-align: left;
   cursor: pointer;
-  transition: background 100ms ease;
+  transition: background var(--t-tap) var(--ease);
 }
 .lm-drow:hover { background: var(--sel); }
 .lm-rleft { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -2161,10 +2151,6 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
    rather than left for the reader to infer from the row names. */
 .dd-head {
   margin: 6px 0 -2px;
-  color: var(--ink-faint);
-  font: var(--w-semi) var(--t-sm) var(--ui);
-  letter-spacing: var(--tr-label);
-  text-transform: uppercase;
 }
 .dd-head:first-child { margin-top: 0; }
 /* A row that belongs to the switch above it. Indented, not boxed: a box around four rows is a
@@ -2309,12 +2295,12 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
   padding: 7px 8px;
   background: transparent;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--r);
   font: inherit;
   color: inherit;
   text-align: left;
   cursor: pointer;
-  transition: background 100ms ease;
+  transition: background var(--t-tap) var(--ease);
 }
 .lvs-row:hover { background: rgba(255, 255, 255, 0.03); }
 .lvs-left { min-width: 0; display: flex; flex-direction: column; }
@@ -2363,7 +2349,7 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
   font-weight: var(--w-medium);
   color: var(--ink-dim);
   text-align: center;
-  transition: color 120ms ease;
+  transition: color var(--t-tap) var(--ease);
 }
 .lvs-more:hover { color: var(--ink); }
 
@@ -2580,7 +2566,7 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
   background: none;
   color: var(--hd-dim);
   cursor: pointer;
-  transition: color 120ms ease, background 120ms ease;
+  transition: color var(--t-tap) var(--ease), background var(--t-tap) var(--ease);
 }
 .wv-star:hover { background: rgba(255, 255, 255, 0.06); color: var(--hd-text); }
 /* Tracked is a state, so it is filled rather than merely brighter: an outline that got 20% lighter
@@ -2647,7 +2633,7 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
   z-index: 2;
   padding: 6px 9px;
   border: 1px solid var(--line-2);
-  border-radius: 7px;
+  border-radius: var(--r);
   background: var(--panel-2);
   box-shadow: 0 6px 18px rgba(0, 0, 0, .5);
   pointer-events: none;
@@ -2705,7 +2691,7 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
   display: block;
   height: 10px;
   width: 62%;
-  border-radius: 3px;
+  border-radius: var(--r-sm);
   background: rgba(255, 255, 255, 0.05);
   animation: wv-breathe 1.4s ease-in-out infinite;
 }
@@ -2758,13 +2744,13 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 .dw-pal { display: flex; flex-direction: column; gap: 3px; padding: 2px; }
 .dw-palrow { display: flex; gap: 3px; }
 .dw-palsw {
-  width: 18px; height: 18px; border: 0; border-radius: 3px; padding: 0; cursor: pointer;
+  width: 18px; height: 18px; border: 0; border-radius: var(--r-sm); padding: 0; cursor: pointer;
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .35);
 }
 .dw-palsw.on { outline: 2px solid var(--ink); outline-offset: 1px; }
 .dw-palrule { height: 1px; margin: 6px 2px; background: var(--line-2); }
 .dw-palcustom { display: flex; align-items: center; gap: 8px; padding: 0 2px; }
-.dw-palcur { width: 18px; height: 18px; border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .35); }
+.dw-palcur { width: 18px; height: 18px; border-radius: var(--r-sm); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .35); }
 .dw-palplus {
   display: inline-flex; align-items: center; justify-content: center;
   width: 22px; height: 22px; border: 0; border-radius: 4px; padding: 0;

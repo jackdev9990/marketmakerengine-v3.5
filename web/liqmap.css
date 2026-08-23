@@ -1,22 +1,8 @@
 
 
-/* THE WHOLE CONTROL STRIP, one ground and one edge.
-   The tabs, the timeframes and the heatmap's controls were three groups of loose chips scattered
-   over the plot, each carrying its own little background - which is the look that reads as
-   generated. A toolbar is a strip. The plate is dimmed and blurred because it stands ON the
-   field, which runs from deep violet to white-hot underneath it. */
-.lv-toprow.lv-strip {
-  left: 8px;
-  right: auto;
-  max-width: calc(100% - 16px);
-  align-items: center;
-  gap: 8px;
-  padding: 3px 6px;
-  border-radius: 8px;
-  background: rgba(10, 12, 18, .62);
-  backdrop-filter: blur(3px);
-  pointer-events: auto;
-}
+/* The strip modifier survives only as the rule that the chips inside give up their own grounds -
+   the band in windows.css is the ground now. Two nested surfaces both drawing a panel is the busy,
+   unfinished look, and it is the same argument that took the glass plate away. */
 /* Inside the strip the chips lose their own backgrounds - the strip is the ground now - and only
    the chosen one is lit. Two nested surfaces both drawing a panel is the busy, unfinished look. */
 .lv-toprow.lv-strip .lv-tf { background: transparent; }
@@ -29,7 +15,7 @@
   height: 13px;
   padding: 0;
   border: 1px solid transparent;
-  border-radius: 3px;
+  border-radius: var(--r-sm);
   cursor: pointer;
 }
 .lv-ramp:hover { border-color: rgba(255, 255, 255, .35); }
@@ -111,7 +97,7 @@
 .lv-market {
   display: inline-flex; align-items: center; gap: 5px;
   margin-left: auto; padding: 0 8px 0 10px; height: 28px;
-  border: 1px solid var(--line); border-radius: 7px;
+  border: 1px solid var(--line); border-radius: var(--r);
   background: var(--panel); color: var(--ink);
   font: var(--w-medium) var(--t-md) var(--ui); cursor: pointer;
 }
@@ -134,7 +120,7 @@
 .lv-mklist { overflow-y: auto; max-height: 300px; padding: 4px; }
 .lv-mkrow {
   display: flex; align-items: baseline; gap: 8px; width: 100%;
-  padding: 6px 8px; border: 0; border-radius: 6px; background: transparent;
+  padding: 6px 8px; border: 0; border-radius: var(--r); background: transparent;
   color: var(--ink-dim); font: var(--t-md) var(--ui); text-align: left; cursor: pointer;
 }
 .lv-mkrow:hover { background: rgba(255, 255, 255, .05); color: var(--ink); }

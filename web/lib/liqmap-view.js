@@ -39,6 +39,10 @@ const TIME_AXIS_H = 22;
 /* The tallest a level's bar may be drawn, however far the price axis is zoomed in. See the
    memo at the draw site: a wall is a price, and a slab is a claim about a range. */
 const MAX_BAR_PX = 4;
+/* What a hit has to be worth to be drawn - see loadHits. */
+const HIT_MIN_USD = 50_000;
+/* How many marks may be on the plot at once - see hitMarks. */
+const MAX_MARKS = 60;
 /* The plot begins under the toolbar band, and the two numbers are the same number: the band is
    30px with a hairline, and the picture starts on the far side of that edge. TOP_PAD is what is
    left over - the breathing room a top-of-band level needs so its bar is not drawn against the
@@ -1315,14 +1319,30 @@ const LIQ_PREVIEW = 3;
          over a chart with no liquidations on it at all. */
       const above = st.mode === 'stops' ? 'buy stops above' : 'short liqs above';
       const below = st.mode === 'stops' ? 'sell stops below' : 'long liqs below';
+      /* A SEAT UNDER EACH READOUT. These are drawn over the plot and the plot is full of bars: on
+         a busy market the line printed straight through a level and both became unreadable. The
+         seat is the frame's own grey at the ground's opacity - the same trick the hit marks use -
+         so the text sits ON the picture rather than in it. */
+      const seat = (text, x, y2) => {
+        const wText = ctx.measureText(text).width;
+        ctx.save();
+        ctx.fillStyle = 'rgba(19,23,34,0.82)';
+        roundRect(ctx, x - wText - 6, y2 - 9, wText + 12, 18, 3);
+        ctx.fill();
+        ctx.restore();
+      };
       if (plotW > 420) {
         if (aboveUsd > 0) {
+          const t = `${fmtUsd(aboveUsd)} ${above}`;
+          seat(t, plotRight - 10, plotTop + 14);
           ctx.fillStyle = inkShort();
-          ctx.fillText(`${fmtUsd(aboveUsd)} ${above}`, plotRight - 10, plotTop + 14);
+          ctx.fillText(t, plotRight - 10, plotTop + 14);
         }
         if (belowUsd > 0) {
+          const t = `${fmtUsd(belowUsd)} ${below}`;
+          seat(t, plotRight - 10, plotBottom - 14);
           ctx.fillStyle = inkLong();
-          ctx.fillText(`${fmtUsd(belowUsd)} ${below}`, plotRight - 10, plotBottom - 14);
+          ctx.fillText(t, plotRight - 10, plotBottom - 14);
         }
       }
       ctx.shadowBlur = 0;
@@ -1468,19 +1488,31 @@ const LIQ_PREVIEW = 3;
 
     // 3) the mark, dashed, with its tag on the price axis
     if (Number.isFinite(mark) && mark >= loP && mark <= hiP) {
+      /* THE SAME TAG THE CHART DRAWS, because it is the same fact.
+       *
+       * This was a white line at half alpha with a translucent white chip on the axis - generic
+       * furniture that belongs to no application. The chart in this product draws its last price
+       * as a SOLID tag in the direction's colour with white text (app.js, axisTag), and a reader
+       * moving between the two surfaces should not have to learn two conventions for the one
+       * number they both centre on. */
       const y = yOf(mark);
-      ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+      const lastBar = st.candles[st.candles.length - 1];
+      const up = !lastBar || lastBar.c >= lastBar.o;
+      const dirCol = up ? PALETTE.buy : PALETTE.sell;
+      ctx.strokeStyle = hexA(dirCol, 0.62);
       ctx.lineWidth = 1;
       ctx.setLineDash([4, 3]);
       ctx.beginPath();
-      ctx.moveTo(plotLeft, y);
-      ctx.lineTo(plotRight, y);
+      ctx.moveTo(plotLeft, y + 0.5);
+      ctx.lineTo(plotRight, y + 0.5);
       ctx.stroke();
       ctx.setLineDash([]);
-      ctx.fillStyle = 'rgba(255,255,255,0.16)';
-      roundRect(ctx, plotRight + 2, y - 9, PRICE_AXIS_W - 4, 18, 3);
+      /* Square against the plot, rounded away from it - the tag is anchored to the line it names.
+         An even height so the number inside centres on a whole pixel rather than on a seam. */
+      ctx.fillStyle = dirCol;
+      roundRect(ctx, plotRight + 1, y - 9, PRICE_AXIS_W - 2, 18, 2);
       ctx.fill();
-      ctx.fillStyle = '#fff';
+      ctx.fillStyle = '#ffffff';
       ctx.font = cfont(10, 600);
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
@@ -1512,7 +1544,13 @@ const LIQ_PREVIEW = 3;
       /* Suppressed by PIXELS, not by price. Half a step is a distance in dollars that has nothing
          to do with whether two labels touch - at a 5,000 step it hid 75,000 for a mark at 77,123,
          two thousand dollars and forty pixels away. What matters is whether the ink overlaps. */
-      if (!(Number.isFinite(mark) && Math.abs(y - yOf(mark)) < 14)) {
+      /* A LABEL UNDER A TAG IS A RENDERING FAULT, whichever tag it is. The mark's tag was already
+         accounted for; the pointer's was not, so at the top of the axis "90,000" and "89,811" were
+         printed in the same fourteen pixels. Both tags are the same object as far as the axis is
+         concerned: something opaque sits there, so the label stands down. */
+      const underTag = (Number.isFinite(mark) && Math.abs(y - yOf(mark)) < 14)
+        || (st.hover && st.hover.x <= plotRight && Math.abs(y - st.hover.y) < 14);
+      if (!underTag) {
         const ly = Math.max(plotTop + 6, Math.min(plotBottom - 2, y));
         ctx.fillStyle = 'rgba(154,160,178,0.9)';
         ctx.fillText(fmtPx(p), plotRight + 7, ly + 0.5);
@@ -1562,10 +1600,19 @@ const LIQ_PREVIEW = 3;
       ctx.lineTo(st.hover.x, plotBottom);
       ctx.stroke();
       ctx.setLineDash([]);
-      ctx.fillStyle = 'rgba(255,255,255,0.10)';
-      roundRect(ctx, plotRight + 2, y - 9, PRICE_AXIS_W - 4, 18, 3);
+      /* THE POINTER'S TAG IS AN OBJECT, not a wash. A ten-per-cent white rectangle takes its
+         colour from whatever is behind it, which on the axis is a grey slab - so the tag read as a
+         smudge with a number in it, and the axis label underneath showed through. Solid ground, a
+         hairline, the interface's ink: the same tag the chart draws for a level, which is what
+         this is. */
+      ctx.fillStyle = PALETTE.panel2;
+      roundRect(ctx, plotRight + 1, y - 9, PRICE_AXIS_W - 2, 18, 2);
       ctx.fill();
-      ctx.fillStyle = '#e4e1e9';
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+      ctx.lineWidth = 1;
+      roundRect(ctx, plotRight + 1.5, y - 8.5, PRICE_AXIS_W - 3, 17, 2);
+      ctx.stroke();
+      ctx.fillStyle = PALETTE.ink;
       ctx.font = cfont(10, 600);
       ctx.textAlign = 'left';
       ctx.fillText(fmtPx(p), plotRight + 7, y + 0.5);
@@ -1597,11 +1644,21 @@ const LIQ_PREVIEW = 3;
       if (h.ts < g.vt0 || h.ts > g.vt1 || h.price < g.loP || h.price > g.hiP) return null;
       return [g.plotLeft + ((h.ts - g.vt0) / span) * g.plotW, g.yOf(h.price)];
     });
-    st.marks = { key, rows };
+    /* THE LOUDEST SIXTY, AND NO MORE.
+     *
+     * Clustering merges what overlaps, which answers a cascade at one price; it cannot answer a
+     * week of ordinary liquidations spread along the path, and that is what the feed's new
+     * coverage produces - a swarm of equal dots tracing the candles, which says only that price
+     * moved. Ranked by notional and cut there, so zooming OUT shows the events that mattered and
+     * zooming IN reveals the rest: the number of marks follows how closely you are looking. */
+    const capped = rows.length > MAX_MARKS
+      ? rows.slice().sort((a, b) => b.usd - a.usd).slice(0, MAX_MARKS)
+      : rows;
+    st.marks = { key, rows: capped };
     /* A probe hook, and nothing else reads it: a headless pass has to be able to put the pointer
        ON a mark rather than at a fraction of the plot that happens to have one today. */
-    try { window.__liqMarks = rows; } catch { /* not a browser */ }
-    return rows;
+    try { window.__liqMarks = capped; } catch { /* not a browser */ }
+    return capped;
   };
 
   const hitAt = (px, py, tol = 11) => {
@@ -1633,7 +1690,11 @@ const LIQ_PREVIEW = 3;
     if (!g || !Number.isFinite(g.barH)) return null;
     if (y < g.plotTop || y > g.plotBottom) return null;
     let best = null;
-    let bestD = g.barH / 2 + 1;
+    /* THE TARGET IS THE BAND, NOT THE INK. Capping the bar at four pixels made it a line; if the
+       hit test followed it, a level would need a three-pixel-accurate pointer to read - which is
+       how a thinner picture would have quietly become an unusable one. The band is what the bucket
+       actually covers and it is what the click rule already used, so both agree again. */
+    let bestD = Math.max(4, (Number.isFinite(g.bandPx) ? g.bandPx : g.barH) / 2 + 2);
     for (const b of activeBuckets()) {
       if (!Number.isFinite(b.price) || b.price < g.loP || b.price > g.hiP) continue;
       const d = Math.abs(g.yOf(b.price) - y);
@@ -1659,7 +1720,6 @@ const LIQ_PREVIEW = 3;
   };
 
   const paintCard = () => {
-    if (st.mode === 'heat') { card.hidden = true; return; } // the heat view draws its own readout
     const hv = st.hover;
     const b = hv ? bandAt(hv.y) : null;
     if (!b) { card.hidden = true; return; }
@@ -2014,9 +2074,14 @@ const LIQ_PREVIEW = 3;
       const d = r.ok ? await r.json() : null;
       if (!st || st.coin !== coin) return;
       st.marks = null;
+      /* A FLOOR, and it is the feed's own. The detector went from publishing a seventh of what
+         happened to publishing nearly all of it, which turned this layer from a dozen marks into a
+         swarm following the price path - every four-figure liquidation drawn at the same weight as
+         the ones that moved the book. Fifty thousand dollars is where the feed publishes and where
+         the reference channel publishes, so a mark here means the same thing a row there does. */
       st.hits = Array.isArray(d?.rekt)
         ? d.rekt.filter((h) => h && h.kind !== 'close' && h.kind !== 'imminent' && h.kind !== 'twap'
-          && Number.isFinite(h.price) && h.price > 0)
+          && Number.isFinite(h.price) && h.price > 0 && (Number(h.usd) || 0) >= HIT_MIN_USD)
         : [];
       render();
     } catch {
