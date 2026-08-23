@@ -1165,13 +1165,22 @@ export function markerPages() {
 
   pages.push({ id: 'mrkSource', label: 'Session, source', star: true, rows: [
     { head: 'Data source' },
-    { info: 'Markers read the chart symbol, venue and tick unless this is turned on.' },
+    { note: 'Markers read the chart’s own symbol, venue and tick unless this is turned on.' },
     'mrk.syncDataSource',
+
     { head: 'Session' },
+    { note: 'A day has to start somewhere, and where it starts decides what "yesterday’s high" '
+      + 'is. These are the CHART’s - the same boundary session CVD, the TPO splits and the grid’s '
+      + 'day lines are cut on - so a level here and a profile there can never disagree about '
+      + 'which day they are describing.' },
+    /* The reference puts a "Manage Sessions" button here that navigates to another panel. In an
+       indicator window there is no other panel to navigate to, and the button did nothing at all:
+       it called an action only the settings browser answers. The two controls it was a doorway to
+       are two rows, so they are two rows. */
+    'data.session',
+    'data.chartTimezone',
     'mrk.useChartSession',
     'mrk.onlySession',
-    { button: 'Manage Sessions', action: 'manageSessions' },
-    { info: 'Session range:\nUTC [All sessions]\nExchange Timezone (Marker): UTC +0\nstart of Yearly, Weekly, Daily candles' },
   ] });
 
   return pages;

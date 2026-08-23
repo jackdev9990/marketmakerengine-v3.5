@@ -16,6 +16,7 @@ import { saveSettings, resetSettings, defaults } from './settings.js';
 import { makePick } from './menu.js';
 import { askConfirm, notice } from './ask.js';
 import { TABS, PAGES, GROUP_TO_PAGE } from './settings-layout.js';
+import { markerPresetValues } from './settings-exo.js';
 import { colorField } from './color-field.js';
 import { DASH_PATTERNS } from './draw.js';
 import { openWindow, closeWindow } from './window.js';
@@ -614,6 +615,21 @@ function paint(api, opts = {}) {
   const onAction = (action) => {
     if (action === 'manageSessions') {
       state = { tab: 'chart', page: 'session' };
+      paint(api);
+      return;
+    }
+    /* The Auto-Markers presets. Both dialogs render the same page list - see markerPages - so
+       both have to answer the same buttons, or a preset works through one door and is a dead
+       control through the other. */
+    if (action && action.startsWith('mrkPreset:')) {
+      const values = markerPresetValues(action.slice('mrkPreset:'.length));
+      if (!values) return;
+      for (const [path, value] of Object.entries(values)) {
+        const [g, k] = path.split('.');
+        if (S[g] && S[g].fields[k]) S[g].fields[k].value = value;
+      }
+      saveSettings(S);
+      api.apply();
       paint(api);
       return;
     }
