@@ -126,8 +126,17 @@ for (const want of ['101', '104', '105', '106', '107']) {
 
 const byId = Object.fromEntries(posts.map((p) => [p.guid, p]));
 
-if (byId['101']?.title !== 'FED CHAIR SAYS INFLATION IS COOLING https://reuters.com/story') {
-  bad(`x: a t.co must expand and a picture link must come off, got "${byId['101']?.title}"`);
+/* EXPANDED, THEN DROPPED, and the order matters.
+ *
+ * A t.co is still expanded - that is how a link to x.com itself is recognised and removed, and how
+ * a link in the middle of a sentence stays readable. What changed on 2026-08-24 is what happens to
+ * one at the END: the row already links to the post, so a URL there is a second link to the same
+ * place taking up the end of every headline. Nine of fifty rows from X arrived that way.
+ *
+ * This fixture asserted the old behaviour. It asserts the new one, which is a deliberate change
+ * rather than a regression, and the CTA cases further down are the evidence for it. */
+if (byId['101']?.title !== 'FED CHAIR SAYS INFLATION IS COOLING') {
+  bad(`x: a picture link and a trailing link must both come off, got "${byId['101']?.title}"`);
 }
 if (byId['101']?.url !== 'https://x.com/FirstSquawk/status/101') {
   bad(`x: a row must link to the post it came from, got "${byId['101']?.url}"`);
@@ -220,6 +229,54 @@ for (const s of xOn) {
 const callsPerWindow = xOn.reduce((n, s) => n + 900 / s.every, 0);
 if (callsPerWindow > 50 * 0.6) {
   bad(`x: the accounts a session turns on would spend ${Math.round(callsPerWindow)} calls a window, over the ${Math.round(50 * 0.6)} this budgets for`);
+}
+
+/* ------------------------------------- the link at the end of the headline
+ *
+ * Every string below is verbatim from production on 2026-08-24, where nine of fifty rows from X
+ * ended with the account pointing at its own article. The row already links to the post, so that
+ * URL is a second link to the same place eating the end of the sentence.
+ *
+ * The false-positive fixtures are the point of the rule: a URL in the MIDDLE of a sentence is
+ * usually the subject of it, and a headline that merely contains the word "details" is a headline.
+ */
+const cta = (text) => parseUserTweets({
+  data: { user: { result: { timeline_v2: { timeline: { instructions: [
+    { type: 'TimelineAddEntries', entries: [entry('900', post('900', text))] },
+  ] } } } } },
+}, 'x').posts[0]?.title;
+
+const CTA_CASES = [
+  ['Amazon pushes deeper into e-commerce. Read more: https://thein.fo/4xTGQiG',
+    'Amazon pushes deeper into e-commerce.'],
+  ['Only a 2% decline in performance quality. Read more details: https://thein.fo/3S5wBbY',
+    'Only a 2% decline in performance quality.'],
+  ['Banks look for alternatives to legacy software. Full story: https://thein.fo/3SgzSFp',
+    'Banks look for alternatives to legacy software.'],
+  ['Huawei conceded the market. More details: https://thein.fo/4hLJMJp',
+    'Huawei conceded the market.'],
+  ['They spent the billions of their cash. See more: https://unusualwhales.com/institutions',
+    'They spent the billions of their cash.'],
+  /* A bare link on the end, no lead-in. */
+  ['NVIDIA EARNINGS ARE OUT https://example.com/filing', 'NVIDIA EARNINGS ARE OUT'],
+];
+for (const [input, want] of CTA_CASES) {
+  const got = cta(input);
+  if (got !== want) bad(`x: trailing link - "${input.slice(0, 46)}..." became "${got}", wanted "${want}"`);
+}
+
+const CTA_KEEP = [
+  /* The word appears, but not as a sign-off. */
+  'Fed minutes show more details on the balance sheet path',
+  'Investors want to read more into the guidance than is there',
+  /* A link that IS the subject, mid-sentence. */
+  'The filing at https://sec.gov/x shows a 13% stake, which the company has not confirmed',
+  /* And a headline that is nothing but a link must not become an empty row. */
+  'https://example.com/only',
+];
+for (const t of CTA_KEEP) {
+  const got = cta(t);
+  if (!got || got.length < Math.min(t.length, 20)) bad(`x: trailing link rule ate a real headline: "${t}" -> "${got}"`);
 }
 
 /* ------------------------------------------------ against a REAL payload

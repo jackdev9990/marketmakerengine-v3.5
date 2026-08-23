@@ -674,7 +674,36 @@ function textOf(t: TweetResult): string {
   for (const m of t.legacy?.entities?.media ?? []) {
     if (m.url) text = text.split(m.url).join('');
   }
-  return decodeEntities(text).replace(/\s+/g, ' ').trim();
+  return tidy(decodeEntities(text).replace(/\s+/g, ' ').trim());
+}
+
+/* THE LINK AT THE END OF THE HEADLINE, which is the publisher pointing at its own article.
+ *
+ * Measured on production 2026-08-24: nine of fifty rows from X ended this way. The Information
+ * closes with "Read more: https://thein.fo/...", Unusual Whales with "See more:" and a link to
+ * their own tool. Once the t.co is expanded, that URL is printed in the headline - and the ROW
+ * ALREADY LINKS TO THE POST, so it is a second link to the same place taking up the end of every
+ * sentence.
+ *
+ * Anchored at the END and nowhere else. A URL in the middle of a sentence is usually the subject
+ * of it, and a rule that ate those would quietly rewrite what a publisher said. */
+const TRAILING_CTA = new RegExp(
+  /* NOT a full stop in this class. "quality. Read more: <url>" ends a sentence, and a rule that
+     took the period with the sign-off would leave every headline it touched unpunctuated. A dash
+     or a pipe IS part of the sign-off and goes with it. */
+  '\\s*(?:[,;:\\-|]\\s*)?(?:read (?:more|the full story|it here)|full story|more details|'
+  + 'read more details|see more|learn more|more here|details here|story here|link in bio)'
+  + '\\s*[:\\-]?\\s*(?:https?://\\S+)?\\s*$',
+  'i',
+);
+
+function tidy(text: string): string {
+  let out = text.replace(TRAILING_CTA, '');
+  /* And a bare link on the end with no lead-in at all. It has to be preceded by whitespace, so a
+     post that IS a link - which is a row with no headline, dropped elsewhere - is not turned into
+     an empty string here. */
+  out = out.replace(/\s+https?:\/\/\S+\s*$/, '');
+  return out.trim() || text;
 }
 
 export interface XPosts {

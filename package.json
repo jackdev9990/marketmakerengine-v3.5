@@ -94,6 +94,7 @@
     "verify:rail": "node tools/verify-rail.mjs",
     "verify:icons": "node tools/verify-icons.mjs",
     "verify:news": "npx tsx tools/verify-news.mjs",
+    "verify:arrival": "node tools/verify-arrival.mjs",
     "verify:x": "npx tsx tools/verify-x.mjs",
     "x:login": "tsx src/cli/x-login.ts",
     "news:universe": "npx tsx tools/news-universe.mjs",

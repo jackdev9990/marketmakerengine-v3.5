@@ -381,12 +381,31 @@
 .nw-row.hit { border-left-color: #c9a227; background: color-mix(in srgb, #c9a227 6%, transparent); }
 .nw-row.hit:hover { background: color-mix(in srgb, #c9a227 10%, transparent); }
 
-/* A headline arriving. One fade, four seconds, no movement: the row is inserted at the top only
-   while the reader is already at the top, so nothing under the eye shifts. */
-.nw-row.fresh { animation: nw-fade 4s ease-out 1; }
-@keyframes nw-fade {
-  0% { background: color-mix(in srgb, var(--buy) 16%, transparent); }
+/* A headline arriving.
+ *
+ * THE MOVEMENT IS NOT HERE. The list slides down by exactly the height of what arrived, in one
+ * compositor transform - see arrive() in news-view.js. What is left for the row itself is the
+ * quietest possible signal that it is the new one: a ground that starts faintly warm and is gone
+ * before anyone looks straight at it.
+ *
+ * Sixteen percent was too much next to the slide. Two things moving and one of them flashing is
+ * the combination that reads as a template; the tint now only has to survive being caught in the
+ * corner of an eye, and ten percent does that. Background only, deliberately: `.hit` owns the left
+ * edge, and an arrival that repainted that rule would take a keyword match's gold away for four
+ * seconds and then hand it back, which is a flicker on the one row a reader asked to be told about.
+ */
+.nw-row.fresh { animation: nw-arrive 3.2s cubic-bezier(.33, 1, .68, 1) 1; }
+@keyframes nw-arrive {
+  0% { background: color-mix(in srgb, var(--buy) 10%, transparent); }
+  30% { background: color-mix(in srgb, var(--buy) 7%, transparent); }
   100% { background: transparent; }
+}
+
+/* Motion is a preference, and a reader who has turned it off still gets the tint and still gets
+   the row - they simply get it where it lands. The slide is skipped in the script rather than
+   here, because a transform started by the Web Animations API ignores a media query. */
+@media (prefers-reduced-motion: reduce) {
+  .nw-row.fresh { animation-duration: 2s; }
 }
 
 .nw-mark {
