@@ -32,18 +32,7 @@ import { dirname } from 'node:path';
    accounts' positions and every one carries the price the venue will close it at, so this costs
    no request - it is a list this process has already paid for and was throwing away. */
 import { liqmapAtRisk, imminentLiquidations } from '../liqmap/worker.js';
-/* THE GOVERNOR IS SHARED IN ONE DIRECTION ONLY, and the direction is the whole point.
- *
- * When this feed is refused it says so, and the map sweep next door stands down - because between
- * the two of them the feed is what somebody is reading and the sweep is background that can catch
- * up on its next pass. That is this file's claim on the budget.
- *
- * It does NOT read the signal back. Making it symmetric was shipped and immediately visible on
- * production: 153 probes, ONE lookup, 152 stood down. The sweep is rate-limited most of the time
- * by its own nature - it is the thing making hundreds of requests a minute - so a feed that waits
- * for the sweep to be comfortable is a feed that never asks anything. Each side backs off on its
- * OWN refusals; only the feed's are worth interrupting the other for. */
-import { noteRateLimited } from '../liqmap/hl.js';
+
 
 
 const WS_URL = 'wss://api.hyperliquid.xyz/ws';
@@ -160,32 +149,46 @@ const ADDR_TTL_MS = 20_000;
  * in a normal minute, and in a cascade - the only time the ceiling binds - the queue now spends it
  * biggest-print-first, so what gets dropped is the least likely to be a liquidation worth showing.
  */
-/* THE CEILING FINDS ITS OWN LEVEL, because nobody can be told what it is.
+/* THE CEILING FINDS ITS OWN LEVEL - AND A REFUSAL IS NOT THE SIGNAL TO LOWER IT.
  *
- * This was a constant, and both values it has held were right at the time and wrong later. Ninety
- * produced a steady third of lookups coming back 429 - refused requests cost the budget and return
- * nothing, so the ceiling was buying misses with the very requests meant to prevent them. Forty
- * stopped that, and then sat there: measured on production, forty lookups a minute with a hundred
- * and forty candidates turned away AND `errors: 0`, which is a feed starving itself beside
- * headroom it never tried to use.
+ * Everything about this number was inherited from a note saying userFillsByTime is one of the
+ * heavy /info calls and that ninety a minute is over the allowance. That note set the ceiling at
+ * forty, and the entire "we can only sample a fifth of the candidates" argument followed from it.
+ * It had never been measured. Measured now, from one machine with nothing else running:
  *
- * It cannot be a constant because the thing it is sharing is not: Hyperliquid meters by weight per
- * IP, and the liquidation-map sweep on this same box varies with how many swept accounts hold
- * positions and how many of those carry stops. Any number picked here is wrong whenever that moves.
+ *     offered 120/min -> 76 succeeded,  26 refused
+ *     offered 180/min -> 89 succeeded,  61 refused
+ *     offered 300/min -> 119 succeeded, 127 refused
+ *     offered 600/min -> 171 succeeded, 277 refused
  *
- * So it is a control loop. Grow slowly while the venue is not refusing and there is demand to
- * spend it on; on a refusal, cut hard and stay down long enough for the burst that caused it to
- * pass. Additive-increase / multiplicative-decrease, which is the same shape TCP uses on a link it
- * cannot see the far end of, and for the same reason: the only honest signal is the refusal.
+ * Successful throughput RISES monotonically with offered load. Hyperliquid's limiter hands out
+ * tokens and rejects immediately when it has none - a 429 comes back in milliseconds with no body,
+ * having cost the venue nothing and us nothing but the round trip. It is not a signal that we are
+ * over a budget we are damaging; it is the limiter saying "not this one, try another".
+ *
+ * So the old loop had it exactly backwards: it cut the offered rate by forty per cent on a single
+ * refusal, which is the one response guaranteed to reduce the number of liquidations found.
+ *
+ * What it watches instead is the REFUSAL RATE over a whole minute. Below half, there are tokens
+ * going spare and asking more often converts directly into more found. Above eighty-five per cent
+ * the queue is mostly talking to itself, and there is nothing to be gained by shouting louder -
+ * that is also the shape a real block would take, which is the case worth backing away from.
+ *
+ * Two hundred a minute is where this sits by default rather than the six hundred that measured
+ * fastest. Six hundred buys about seventy more lookups a minute at the price of sending three
+ * rejected requests for every accepted one, at an endpoint we do not own and share with a
+ * liquidation-map sweep. Two hundred is roughly a third refused and about a hundred successful -
+ * two and a half times what this was doing - and leaves the venue's limiter room to serve
+ * everything else on the box.
  */
-const LOOKUP_MIN = Number(process.env.HL_LOOKUPS_MIN ?? 30);
-const LOOKUP_MAX = Number(process.env.HL_LOOKUPS_MAX ?? 120);
-const LOOKUP_STEP = 8;
-/* A refusal suppresses growth for this long. One 429 is the venue saying the whole box is over,
-   and the sweep beside us needs the same moment to get out of the way. */
-const BACKOFF_MS = 90_000;
-let lookupCeiling = Number(process.env.HL_MAX_LOOKUPS_PER_MIN ?? 40);
-let refusedAt = 0;
+const LOOKUP_MIN = Number(process.env.HL_LOOKUPS_MIN ?? 60);
+const LOOKUP_MAX = Number(process.env.HL_LOOKUPS_MAX ?? 320);
+const LOOKUP_STEP = 20;
+/* The refusal rate over the last whole minute, which is the only thing worth steering on. */
+const REFUSE_GROW_BELOW = 0.5;
+const REFUSE_CUT_ABOVE = 0.85;
+let lookupCeiling = Number(process.env.HL_MAX_LOOKUPS_PER_MIN ?? 200);
+let refusedThisMinute = 0;
 const EMIT_MS = 500;
 const KEEP = 600;
 const SEEN_MAX = 20_000;
@@ -270,7 +273,7 @@ let ws: WebSocket | null = null;
 let retry = 0;
 const status = {
   coins: 0, trades: 0, probes: 0, lookups: 0, found: 0, errors: 0, makers: 0, risky: 0,
-  fallbackCoins: false, ceiling: 0, backoffs: 0, connected: false,
+  fallbackCoins: false, ceiling: 0, backoffs: 0, refuseRate: 0, connected: false,
   /* Why probes did not become lookups, and what the endpoint said when one failed. Without these a
      quiet feed and a throttled one are the same two numbers. */
   cappedMin: 0, cachedTtl: 0, alreadyQueued: 0, seeded: 0,
@@ -550,12 +553,20 @@ function enqueue(address: string, usd = 0): void {
        would have been allowed, and raising the ceiling on that would drift it upward until the
        next cascade discovers the real limit the expensive way. */
     const wanted = lookupsThisMinute >= lookupCeiling;
-    if (wanted && now - refusedAt > BACKOFF_MS) {
+    const rate = lookupsThisMinute > 0 ? refusedThisMinute / lookupsThisMinute : 0;
+    if (rate > REFUSE_CUT_ABOVE) {
+      /* Nearly everything refused. Either the venue is genuinely shut to us or something else on
+         this box is spending the whole allowance; either way more requests will not help. */
+      lookupCeiling = Math.max(LOOKUP_MIN, Math.floor(lookupCeiling * 0.7));
+      status.backoffs++;
+    } else if (wanted && rate < REFUSE_GROW_BELOW) {
       lookupCeiling = Math.min(LOOKUP_MAX, lookupCeiling + LOOKUP_STEP);
     }
+    status.refuseRate = Math.round(rate * 100);
     status.ceiling = lookupCeiling;
     minuteStartedAt = now;
     lookupsThisMinute = 0;
+    refusedThisMinute = 0;
   }
   /* WHY a probe was refused, counted separately. "probes 195, lookups 127" says sixty-eight were
      dropped and nothing about which reason, and the two want opposite fixes: the ceiling biting
@@ -594,14 +605,11 @@ async function lookup(address: string): Promise<void> {
       status.lastErrStatus = res.status;
       /* THE ONLY HONEST SIGNAL. Cut on the refusal itself rather than on a rate computed after the
          fact - by the time a ratio moves, the minute that caused it is already spent. */
-      if (res.status === 429) {
-        refusedAt = Date.now();
-        lookupCeiling = Math.max(LOOKUP_MIN, Math.floor(lookupCeiling * 0.6));
-        status.ceiling = lookupCeiling;
-        status.backoffs++;
-        /* Tell the rest of the box, so the sweep stops pushing into the same door. */
-        noteRateLimited();
-      }
+      /* A refusal is ROUTINE now and costs a round trip - counted for the minute's rate, and
+         nothing else. It does not lower the ceiling on its own and it no longer stands the map
+         sweep down: at a third refused by design, doing that would keep the sweep permanently
+         idle over something that is not an emergency. */
+      if (res.status === 429) refusedThisMinute++;
       /* A REFUSED LOOKUP IS NOT AN ANSWERED ONE.
        *
        * The address was stamped into the cache before the request went out, so a 429 used to retire
