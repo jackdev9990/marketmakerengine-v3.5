@@ -240,7 +240,6 @@
 :root[data-appearance='tv'] .tab-tf {
   background: var(--track);
   color: var(--ink-dim);
-  font-weight: var(--w-semi);
 }
 :root[data-appearance='tv'] .tab.on .tab-tf { color: var(--ink); }
 
@@ -284,6 +283,7 @@
   height: 44px;
   font-size: var(--t-lg);
   font-weight: var(--w-semi);
+  letter-spacing: var(--tr-tight);
   background: transparent;
   border-bottom: 1px solid var(--line);
 }
@@ -316,9 +316,11 @@
 :root[data-appearance='tv'] .search:focus { border-color: var(--accent); }
 
 /* Checked is the accent. A grey checkbox cannot answer "is it on" from across the room. */
+/* Size is NOT restated here. It comes from the base sheet on a mouse and from touch.css under a
+   coarse pointer, and a theme repeating it at desktop numbers outranks both - which would have
+   shrunk every checkbox on a phone from a 24px target to a 16px one. The theme says colour and
+   corner; how big a target is belongs to the pointer. */
 :root[data-appearance='tv'] input[type="checkbox"].fld-input {
-  width: 16px;
-  height: 16px;
   border-radius: 3px;
   border-color: var(--line-2);
   background: transparent;
