@@ -12,14 +12,16 @@
  *
  * Pair it with tools/_shotfile-style headless capture, or just open the file.
  */
-import { ICONS } from '../web/lib/icons.js';
+import { ICONS, FRAME, INSTRUMENT_STROKE } from '../web/lib/icons.js';
 import { writeFileSync } from 'node:fs';
 
 const SIZES = [21, 16, 13];
 
-function svg(parts, size, stroke) {
-  let s = `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" `
-        + `stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round">`;
+function svg(name, parts, size) {
+  /* the icon's own box: Material's 960 with a negative origin, or our 24. */
+  const stroke = size >= 16 ? INSTRUMENT_STROKE : INSTRUMENT_STROKE * 1.33;
+  let s = `<svg viewBox="${FRAME[name] ?? '0 0 24 24'}" width="${size}" height="${size}" fill="none" `
+        + `stroke="currentColor" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round">`;
   for (const p of parts) {
     const f = typeof p === 'object' && p !== null && p.f ? ' fill="currentColor" stroke="none"' : '';
     if (typeof p === 'string') s += `<path d="${p}"/>`;
@@ -35,8 +37,8 @@ const names = Object.keys(ICONS).filter((n) => !only || only.has(n));
 const cols = only ? Math.min(8, names.length) : 10;
 const cells = names.map((n) => {
   const p = ICONS[n];
-  const small = SIZES.map((s) => svg(p, s, s >= 16 ? 1.5 : 2)).join('');
-  return `<div class="cell"><div class="big">${svg(p, only ? 80 : 64, 1.5)}</div>`
+  const small = SIZES.map((s) => svg(n, p, s)).join('');
+  return `<div class="cell"><div class="big">${svg(n, p, only ? 80 : 64)}</div>`
        + `<div class="row">${small}</div><div class="nm">${n}</div></div>`;
 }).join('');
 

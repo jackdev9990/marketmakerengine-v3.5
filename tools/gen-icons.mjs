@@ -2,114 +2,106 @@
  *
  * ONE SET. That is the whole point of this file.
  *
- * The table used to be pulled from three places at once - Iconoir for part of the chrome, Tabler
- * for whatever Iconoir's map had missed, and a block of hand-plotted geometry for the charting
- * tools - and mixing three drawing languages in one toolbar is exactly what reads as machine-made.
- * Iconoir draws a 1.5px stroke on a 24 grid with 0.6 corner radii and solid r=1 control dots;
- * Tabler draws 2px with different terminals; the hand-plotted block obeyed neither. Put them in a
- * row and the seams are visible without knowing why.
+ * SOURCE: Material Symbols, Outlined, weight 300 (Google, Apache-2.0). 7,798 icons, which is deep
+ * enough that every generic slot in this app is filled by a real member of the set rather than by
+ * something approximated - the map below misses nothing.
  *
- * SOURCE: Iconoir 7 (MIT, iconoir.com), path data verbatim. 1383 icons, which is deep enough that
- * almost every slot in this app can be filled by a real member of the set rather than by something
- * approximated. Everything that CAN come from Iconoir does.
+ * This is the fourth set this project has worn, and the reasons the first three came off are worth
+ * keeping, because they are the same three mistakes any replacement can repeat:
+ *
+ *   Lucide     Feather ancestry - too soft, too friendly for a terminal.
+ *   Tabler     2px terminals that read heavy beside everything else in the window.
+ *   Iconoir    a pictogram set: a horseshoe magnet, a globe with continents drawn on it, an eye
+ *              that is a squashed lens. Fine on a marketing page, wrong in a trading window.
+ *
+ * Material Outlined 300 is the owner's pick and it is a good one for this: geometric, neutral,
+ * never cute, and drawn to a published optical spec rather than to a house style.
  *
  * AUTHORED is the short remainder: the instruments no general icon set contains - a Fibonacci
  * retracement, a fixed-range volume profile, a pitchfork, a parallel channel, a long position.
- * Every charting terminal draws these itself for the same reason. They are authored to Iconoir's
- * measured contract (see CONTRACT below), not sketched, and tools/verify-icons.mjs enforces it.
+ * Every charting terminal draws these itself for the same reason.
  *
- * Add a name to CHROME/AUTHORED and re-run; it rewrites the ICONS block in web/lib/icons.js in
- * place and touches nothing else.
+ * Add a name to CHROME/AUTHORED and re-run; it rewrites the generated blocks in web/lib/icons.js
+ * in place and touches nothing else.
  */
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 
-const DIR = 'node_modules/iconoir/icons/regular';
+const DIR = 'node_modules/@material-symbols/svg-300/outlined';
 
 /* ------------------------------------------------------------------ CONTRACT
- * Measured off Iconoir's own files, not invented, and quoted here so an authored glyph has
- * something to be correct against:
+ * Measured off Material's own files, not invented:
  *
- *   grid          24 x 24, viewBox 0 0 24 24
- *   stroke        1.5, round cap, round join         (icons.js scales it per display size)
- *   ink window    2 .. 22; boxes and frames sit at 3 .. 21
- *   box corner    0.6                                 (its rects are drawn 3.6 / 20.4)
- *   control dot   r = 1, FILLED - square-3d-corner-to-corner and arc-3d both mark their
- *                 endpoints this way, and a filled dot is the one anchor mark that survives 16px
- *   anchor ring   r = 2, stroked - dot-arrow-right's origin handle
+ *   grid        viewBox "0 -960 960 960" - a 960 box with a NEGATIVE y origin. Nothing in this
+ *               project may assume a 24 box any more; see FRAME below.
+ *   drawing     FILLED outlines, not strokes. There is no stroke-width to match.
+ *   weight      the bar of `remove` is 45.38/960 wide = 1.134 on a 24 grid. That number is the
+ *               whole reason INSTRUMENT_STROKE exists: our own glyphs are stroked, and at the 1.5
+ *               they used to carry they were the heaviest thing in a menu of Material 300.
+ *   ink         220..740 of 960 for a simple glyph = 5.5..18.5 on a 24 grid.
  *
- * Two rules of our own, which are why the old set could not be read:
+ * Two rules of our own, which are why an earlier set could not be read:
  *
- *   SILHOUETTE    two tools in the same menu must differ in OUTLINE, not in detail. The five
- *                 channel and regression glyphs used to be five sets of parallel diagonals.
- *   MINIATURE     a drawing tool's icon is a small picture of what the tool draws.
+ *   SILHOUETTE  two tools in the same menu must differ in OUTLINE, not in detail.
+ *   MINIATURE   a drawing tool's icon is a small picture of what the tool draws.
  */
+const INSTRUMENT_STROKE = 1.134;
 
 /* ------------------------------------------------------------------- CHROME
- * Window furniture, menus, the navigation cluster, the new-tab tiles, and every drawing tool
- * Iconoir has an honest member for. ours: 'their-file-name'. */
+ * ours: 'their-file-name'. Every generic slot in the app. */
 const CHROME = {
   /* pointer and window */
-  cursor: 'cursor-pointer', x: 'xmark', check: 'check', plus: 'plus', minus: 'minus',
-  maximize: 'maximize', ellipsis: 'more-horiz', squarePlus: 'plus-square',
-  chevronUp: 'nav-arrow-up', chevronDown: 'nav-arrow-down',
-  chevronLeft: 'nav-arrow-left', chevronRight: 'nav-arrow-right',
+  cursor: 'arrow_selector_tool', x: 'close', check: 'check', plus: 'add', minus: 'remove',
+  maximize: 'open_in_full', ellipsis: 'more_horiz', squarePlus: 'add_box',
+  chevronUp: 'keyboard_arrow_up', chevronDown: 'keyboard_arrow_down',
+  chevronLeft: 'keyboard_arrow_left', chevronRight: 'keyboard_arrow_right',
 
   /* actions */
-  settings: 'settings', pencil: 'edit-pencil', trash: 'trash', copy: 'copy',
-  search: 'search', star: 'star', bell: 'bell', calendar: 'calendar', clock: 'clock',
-  /* send-diagonal is the paper plane; plain `send` is a flat pennant that reads as nothing */
-  send: 'send-diagonal', upload: 'upload', download: 'download', camera: 'camera',
-  lock: 'lock', eye: 'eye', eyeOff: 'eye-closed',
-  /* a single revolving arrow stays legible at 13px where refresh-double's two arcs merge */
-  sync: 'refresh', rewind: 'clock-rotate-right', undo: 'undo', redo: 'redo',
-  zap: 'flash', magnet: 'magnet', grid: 'view-grid', sun: 'sun-light',
-  /* two overlapping planes: the object tree, the overlay list, the cluster stack. It used to be
-     align-justify - five equal rules, which is a text-alignment icon and means nothing here. */
-  layers: 'combine', sliders: 'filter-list', globe: 'globe',
+  settings: 'settings', pencil: 'edit', trash: 'delete', copy: 'content_copy',
+  search: 'search', star: 'star', bell: 'notifications', calendar: 'calendar_month',
+  clock: 'schedule', send: 'send', upload: 'upload', download: 'download',
+  camera: 'photo_camera', lock: 'lock', unlock: 'lock_open',
+  eye: 'visibility', eyeOff: 'visibility_off',
+  sync: 'refresh', rewind: 'history', undo: 'undo', redo: 'redo',
+  zap: 'bolt', grid: 'grid_view', sun: 'light_mode', layers: 'layers',
+  sliders: 'filter_list', globe: 'language',
 
   /* transport */
-  play: 'play', pause: 'pause', skipBack: 'skip-prev', skipForward: 'skip-next',
+  play: 'play_arrow', pause: 'pause', skipBack: 'skip_previous', skipForward: 'skip_next',
 
   /* the chart's navigation cluster */
-  mouse: 'pc-mouse', scrollLeft: 'arrow-left', scrollRight: 'arrow-right',
-  zoomIn: 'zoom-in', zoomOutIcon: 'zoom-out',
-  /* reset the view = put it back the way it started */
-  resetView: 'restart',
-  /* auto-scale the height = let the top and bottom move apart on their own */
-  fitHeight: 'arrow-separate-vertical',
-  /* lock to the newest bar. skipForward already owns skip-next, so this is the chevron pair */
-  toEnd: 'fast-arrow-right',
+  mouse: 'mouse', scrollLeft: 'arrow_back', scrollRight: 'arrow_forward',
+  zoomIn: 'zoom_in', zoomOutIcon: 'zoom_out',
+  resetView: 'restart_alt',          // put the view back the way it started
+  fitHeight: 'unfold_more',          // auto-scale: let the top and bottom move apart
+  toEnd: 'last_page',                // lock to the newest bar
 
   /* new-tab tiles and hub rows */
-  candles: 'candlestick-chart', dom: 'table-rows', tpoCol: 'reports',
-  /* chart panes: one big region over two small ones. This used to borrow the position tool's
-     glyph, so "Panes" and "Position Long / Short" were the same picture in two different menus. */
-  panes: 'view-structure-up',
+  candles: 'candlestick_chart', dom: 'table_rows', tpoCol: 'bar_chart', panes: 'view_agenda',
 
   /* cursor faces */
-  eraserIcon: 'erase', demoCursor: 'selective-tool',
+  eraserIcon: 'ink_eraser', demoCursor: 'radio_button_checked',
 
-  /* drawing tools Iconoir draws better than we would */
-  rect: 'square-3d-corner-to-corner',        // dragged corner to corner, both handles shown
-  rotrectTool: 'square-3d-three-points',
-  circleTool: 'two-points-circle', ellipseTool: 'ellipse-3d',
-  triangleTool: 'triangle', arcTool: 'arc-3d',
-  curveTool: 'ease-in-control-point', dcurveTool: 'ease-curve-control-points',
-  polylineTool: 'curve-array', pathTool: 'path-arrow',
-  ray: 'dot-arrow-right',                    // an anchor, then a ray to the right
-  trendAngle: 'angle-tool', arrowTool: 'arrow-up-right',
-  arrowMarkUp: 'arrow-up', arrowMarkDown: 'arrow-down',
-  text: 'text', brush: 'design-nib', paintBucket: 'fill-color',
-  measure: 'ruler-arrows',
-  prange: 'align-vertical-spacing',          // the extent between two horizontal bounds
-  drange: 'align-horizontal-spacing',        // the same reading, turned ninety degrees
-  dprange: 'frame-tool',                     // both at once: a region
+  /* drawing tools Material draws better than we would */
+  rect: 'crop_square', rotrectTool: 'crop_rotate', circleTool: 'circle',
+  triangleTool: 'change_history',
+  polylineTool: 'timeline',           // points joined by straight segments - the tool, drawn
+  pathTool: 'gesture',                // a freehand run, arrowless, distinct from the polyline
+  ray: 'arrow_right_alt',            // the anchor is in the label, not the glyph
+  trendAngle: 'square_foot',         // a set square: the angle tool, drawn as the tool
+  arrowTool: 'north_east', arrowMarkUp: 'arrow_upward', arrowMarkDown: 'arrow_downward',
+  text: 'title', brush: 'brush', paintBucket: 'format_color_fill',
+  measure: 'straighten',
+  prange: 'swap_vert',               // the extent between two prices
+  drange: 'swap_horiz',              // the same reading, turned ninety degrees
+  dprange: 'crop_free',              // both at once: a region
+  keyboard: 'keyboard', gripVertical: 'drag_indicator',
 };
 
 /* ----------------------------------------------------------------- AUTHORED
- * The instruments. Every entry below is a picture of the thing the tool draws, at the contract
- * above, and every entry differs from its menu neighbours in SILHOUETTE.
+ * The instruments, on OUR 24 grid, stroked at INSTRUMENT_STROKE so they carry the same weight as
+ * Material's outlines. Every entry is a picture of the thing the tool draws, and every entry
+ * differs from its menu neighbours in silhouette.
  *
  * A part is a path `d` string, { c: [cx, cy, r] } for a circle, { r: [x, y, w, h, rx] } for a
  * rectangle, or any of those plus `f: 1` to fill instead of stroke. */
@@ -121,10 +113,12 @@ const TRI = (x, y, dir) => `{ d: "M${x} ${y - 2.5 * dir}l${2.6} ${3.5 * dir}h${-
 
 const AUTHORED = {
   /* -- cursor faces ------------------------------------------------------ */
+  /* Material draws fiber_manual_record as a hollow ring in the outlined style, which made the dot
+     cursor and the circle tool the same picture. A dot cursor is a dot. */
+  dotCursor: [D(12, 12, 2.5)],
   /* The crosshair, gapped at the centre so the pixel under it stays visible - which is the only
      reason a charting crosshair has a gap at all. */
   cross: ['"M12 3v6"', '"M12 15v6"', '"M3 12h6"', '"M15 12h6"'],
-  dotCursor: [D(12, 12, 2.5)],
 
   /* -- single lines ------------------------------------------------------ */
   /* Two points, both handles shown: the two-click grammar every tool below inherits. */
@@ -151,14 +145,13 @@ const AUTHORED = {
 
   /* A fork, stood up: handle, head, three prongs. Drawn at the angle the tool is actually used at
      it is three short parallels crossed by a fourth line, which reads as hatching and not as an
-     object - that version was tried twice. Laid flat it makes a capital E. Upright, nothing else
-     in the set is shaped like it, and the row it sits in says Pitchfork. */
+     object - that version was tried twice. Laid flat it makes a capital E. */
   pitchforkIcon: ['"M12 4v17"', '"M5 16h14"', '"M5 4v12"', '"M19 4v12"'],
 
   /* -- levels and profiles ----------------------------------------------- */
-  /* Fibonacci: the two anchor levels run the full width, the retracements between them are
-     inset, and the vertical spacing is deliberately uneven. Four equal rules were an alignment
-     icon, and a diagonal ruled through them was a strikethrough. */
+  /* Fibonacci: the two anchor levels run the full width, the retracements between them are inset,
+     and the vertical spacing is deliberately uneven. Four equal rules were an alignment icon, and
+     a diagonal ruled through them was a strikethrough. */
   fib: ['"M3 4h18"', '"M6.5 10h11"', '"M6.5 13.5h11"', '"M3 20h18"'],
   /* Fixed range volume profile: a price axis with the volume at each level lying off it. Four
      clearly unequal bars - a histogram is the one thing a stack of rules cannot be mistaken for. */
@@ -169,75 +162,61 @@ const AUTHORED = {
 
   /* -- positions ---------------------------------------------------------
      The entry sits low with the target above it (long) or high with the target below (short), so
-     the two are mirror silhouettes rather than two identical boxes with a letter in the corner.
-     The box is TALLER than it is wide, which is both how the tool is dragged and what stops it
-     reading as a window control. */
+     the two are mirror silhouettes. The box is TALLER than it is wide, which is both how the tool
+     is dragged and what stops it reading as a window control. */
   position: ['"M5 3h14v18H5z"', '"M5 12h14"', TRI(12, 7.5, 1), TRI(12, 16.5, -1)],
   longPos: ['"M5 3h14v18H5z"', '"M5 15h14"', TRI(12, 9.5, 1)],
   shortPos: ['"M5 3h14v18H5z"', '"M5 9h14"', TRI(12, 14.5, -1)],
 
+  /* -- shapes Material has no member for ---------------------------------
+     Material ships `circle` and no oval, so Circle and Ellipse would be the same picture in the
+     same menu. Widened until the difference survives 13px - a slightly-squashed circle does not. */
+  ellipseTool: ['"M12 6.5c5 0 9 2.5 9 5.5s-4 5.5-9 5.5-9-2.5-9-5.5 4-5.5 9-5.5z"'],
+  /* Three tools that all bend, so they are separated by WHAT bends: a symmetric arc struck between
+     two points, a single asymmetric curve pulled by one handle, and an S pulled by two. */
+  arcTool: ['"M3 18a9 9 0 0 1 18 0"', D(3, 18), D(21, 18)],
+  curveTool: ['"M3 19C10 19 14 15 18 5"', D(3, 19), D(18, 5), D(18, 19)],
+  dcurveTool: ['"M3 19C7 19 7 5 12 5s5 14 9 14"', D(3, 19), D(21, 19), D(12, 5)],
+
   /* -- brush and marker ---------------------------------------------------
-     design-nib draws the brush. A highlighter has to differ from that AND from the pencil, and a
-     third pen-shaped outline would not: the tell is the flat chisel end and the solid band it has
-     laid down, which is the only filled bar anywhere in the set. */
+     Material's `brush` draws the brush. A highlighter has to differ from that AND from the
+     pencil, and a third pen-shaped outline would not: the tell is the flat chisel end and the
+     solid band it has laid down, which is the only filled bar anywhere in the set. */
   highlighter: ['"M15.5 3.5l3.5 3.5-9 9H6.5v-3.5z"', '"M12 7l3.5 3.5"', '{ r: [3, 18.5, 18, 3, 1.5], f: 1 }'],
 
-  /* -- window furniture Iconoir has no member for ------------------------ */
-  /* Iconoir ships a lock and no unlock. This is its lock's own body, its own shackle radius and
-     its own numbers - the shackle is simply swung open on one side. */
-  unlock: [
-    '"M6 12.6C6 12.2686 6.26863 12 6.6 12H17.4C17.7314 12 18 12.2686 18 12.6V19.4C18 19.7314 17.7314 20 17.4 20H6.6C6.26863 20 6 19.7314 6 19.4V12.6Z"',
-    '"M8 12V8C8 6.66667 8.8 4 12 4C15.2 4 16 6.66667 16 8"',
-  ],
-  keyboard: ['{ r: [2, 7, 20, 10, 1] }', D(7.5, 11, 0.9), D(12, 11, 0.9), D(16.5, 11, 0.9), '"M8.5 15h7"'],
-  /* dots-grid-3x3 at two columns. Its own r=0.5 dot disappears at the 10px this is drawn at, so
-     the dot carries the grip's weight instead. */
-  gripVertical: [D(9, 7, 1.2), D(15, 7, 1.2), D(9, 12, 1.2), D(15, 12, 1.2), D(9, 17, 1.2), D(15, 17, 1.2)],
+  /* -- the one piece of furniture Material has no member for --------------
+     There is no magnet in 7,798 icons. This is the horseshoe every snap control has worn since
+     the first drawing program, at this set's own weight. */
+  magnet: ['"M6 4v8a6 6 0 0 0 12 0V4"', '"M6 9h4"', '"M14 9h4"'],
 };
 
 /* ---------------------------------------------------------------- EXTRACTION
- * Attribute ORDER is not stable across the set - pause writes x/y/width/height while square writes
- * width/height/x/y - so every element is reduced to a name->value map first and read by name. */
-function attrs(chunk) {
-  const a = {};
-  for (const m of chunk.matchAll(/([\w-]+)="([^"]*)"/g)) a[m[1]] = m[2];
-  return a;
-}
-
-/** Pull the drawable children out of one SVG, in the shapes icons.js understands. */
-function parts(svg) {
-  const out = [];
-  for (const m of svg.matchAll(/<(path|circle|rect|line)\s+([^>]*?)\/?>/g)) {
-    const a = attrs(m[2]);
-    if (a.stroke === 'none' && a.fill !== 'currentColor') continue;
-    /* Iconoir marks a path's control points by FILLING a tiny circular path rather than stroking
-       it. Dropping that fill - which this script used to do - turned every anchor in the set into
-       a hollow ring, and a 1px ring at 16px is a smudge. The flag is carried through. */
-    const filled = a.fill === 'currentColor';
-    if (m[1] === 'path' && a.d) out.push(filled ? `{ d: ${JSON.stringify(a.d)}, f: 1 }` : JSON.stringify(a.d));
-    else if (m[1] === 'circle' && a.r) out.push(`{ c: [${+a.cx}, ${+a.cy}, ${+a.r}]${filled ? ', f: 1' : ''} }`);
-    else if (m[1] === 'rect' && a.width) {
-      out.push(`{ r: [${+(a.x ?? 0)}, ${+(a.y ?? 0)}, ${+a.width}, ${+a.height}, ${+(a.rx ?? 0)}]${filled ? ', f: 1' : ''} }`);
-    } else if (m[1] === 'line') {
-      /* A line is a two-point path. Emitting it as one keeps every entry a single shape kind. */
-      out.push(JSON.stringify(`M${+a.x1} ${+a.y1}L${+a.x2} ${+a.y2}`));
-    }
-  }
-  return out;
+ * Material's outlines are FILLED paths. They are taken verbatim, fill flag and all - nothing here
+ * re-plots a coordinate, because hand-transcribed geometry is what made an earlier set read as
+ * machine-drawn, and that mistake was once committed inside the fix for it. */
+function extract(svg) {
+  const vb = (svg.match(/viewBox="([^"]+)"/) || [])[1];
+  const parts = [...svg.matchAll(/<path[^>]*\sd="([^"]+)"/g)]
+    .map((m) => `{ d: ${JSON.stringify(m[1])}, f: 1 }`);
+  return { vb, parts };
 }
 
 const rows = [];
+const frames = [];
 const missing = [];
 for (const [ours, theirs] of Object.entries(CHROME)) {
   if (AUTHORED[ours]) { missing.push(`${ours} is in BOTH CHROME and AUTHORED`); continue; }
   const f = join(DIR, `${theirs}.svg`);
-  if (!existsSync(f)) { missing.push(`${ours} -> iconoir/${theirs} (no such icon)`); continue; }
-  const p = parts(readFileSync(f, 'utf8'));
-  if (!p.length) { missing.push(`${ours} -> iconoir/${theirs} (no drawable parts)`); continue; }
-  rows.push(`  ${ours}: [${p.join(', ')}],`);
+  if (!existsSync(f)) { missing.push(`${ours} -> material/${theirs} (no such icon)`); continue; }
+  const { vb, parts } = extract(readFileSync(f, 'utf8'));
+  if (!vb) { missing.push(`${ours} -> material/${theirs} (no viewBox)`); continue; }
+  if (!parts.length) { missing.push(`${ours} -> material/${theirs} (no drawable parts)`); continue; }
+  rows.push(`  ${ours}: [${parts.join(', ')}],`);
+  frames.push(`  ${ours}: ${JSON.stringify(vb)},`);
 }
 rows.push('');
-rows.push('  /* AUTHORED - the instruments no general icon set contains. See gen-icons.mjs. */');
+rows.push('  /* AUTHORED - the instruments no general icon set contains, on our own 24 grid.');
+rows.push('     See tools/gen-icons.mjs. */');
 for (const [ours, prims] of Object.entries(AUTHORED)) rows.push(`  ${ours}: [${prims.join(', ')}],`);
 
 if (missing.length) {
@@ -246,30 +225,30 @@ if (missing.length) {
   process.exit(1);
 }
 
-/* The authored names are exported alongside the table. The contract check in
-   tools/verify-icons.mjs is strict about the ink window for THESE and loose for the rest: Iconoir's
-   own data cannot violate Iconoir's own contract, and a loose path scan cannot tell a curve's
-   control point from a point on the curve. */
-const AUTHORED_LIST = `export const AUTHORED_NAMES = [
-  ${Object.keys(AUTHORED).map((n) => `'${n}'`).join(', ')},
-];`;
+function replaceBlock(src, startMarker, body) {
+  const a = src.indexOf(startMarker);
+  if (a < 0) throw new Error(`${startMarker} not found in web/lib/icons.js`);
+  const b = src.indexOf('\n};', a);
+  if (b < 0) throw new Error(`end of ${startMarker} not found`);
+  return src.slice(0, a) + startMarker + '\n' + body + src.slice(b);
+}
 
-const START = 'export const ICONS = {';
-const src = readFileSync('web/lib/icons.js', 'utf8');
-const a = src.indexOf(START);
-const b = src.indexOf('\n};', a);
-if (a < 0 || b < 0) throw new Error('ICONS block not found in web/lib/icons.js');
-
-const block = `${START}\n`
-  + `  /* GENERATED by tools/gen-icons.mjs - do not hand-edit. Everything above the AUTHORED\n`
-  + `     divider is Iconoir's own data, verbatim, at its own 24 grid. Add a name to CHROME or\n`
+let src = readFileSync('web/lib/icons.js', 'utf8');
+src = replaceBlock(src, 'export const ICONS = {',
+  `  /* GENERATED by tools/gen-icons.mjs - do not hand-edit. Everything above the AUTHORED\n`
+  + `     divider is Material's own data, verbatim, on its own grid. Add a name to CHROME or\n`
   + `     AUTHORED in that script and re-run it. */\n`
-  + rows.join('\n');
+  + rows.join('\n'));
+src = replaceBlock(src, 'export const FRAME = {',
+  `  /* GENERATED. The viewBox for every icon NOT on our 24 grid - which is every icon Material\n`
+  + `     draws, because its box is "0 -960 960 960" with a negative y origin. A name absent from\n`
+  + `     this map is on the 24 grid and is stroked, not filled. */\n`
+  + frames.join('\n'));
+src = src.replace(/export const AUTHORED_NAMES = \[[\s\S]*?\n\];/,
+  `export const AUTHORED_NAMES = [\n  ${Object.keys(AUTHORED).map((n) => `'${n}'`).join(', ')},\n];`);
+src = src.replace(/export const INSTRUMENT_STROKE = [\d.]+;/,
+  `export const INSTRUMENT_STROKE = ${INSTRUMENT_STROKE};`);
+writeFileSync('web/lib/icons.js', src);
 
-let out = src.slice(0, a) + block + src.slice(b);
-const LSTART = out.indexOf('export const AUTHORED_NAMES = [');
-const LEND = out.indexOf('];', LSTART);
-if (LSTART < 0 || LEND < 0) throw new Error('AUTHORED_NAMES block not found in web/lib/icons.js');
-out = out.slice(0, LSTART) + AUTHORED_LIST + out.slice(LEND + 2);
-writeFileSync('web/lib/icons.js', out);
-console.log(`wrote ${rows.length - 2} icons (${Object.keys(CHROME).length} Iconoir, ${Object.keys(AUTHORED).length} authored)`);
+console.log(`wrote ${Object.keys(CHROME).length + Object.keys(AUTHORED).length} icons `
+  + `(${Object.keys(CHROME).length} Material, ${Object.keys(AUTHORED).length} authored)`);

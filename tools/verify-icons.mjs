@@ -5,12 +5,13 @@
  * Every rule below exists because the set had already broken it. regTrend and linreg were
  * byte-identical geometry under two names. Anchor dots came in seven different radii. Glyphs ran
  * from 5px wide to 23px wide on the same 24 grid, so a row of buttons visibly jumped. Three icon
- * packages were being drawn from at once. None of that is visible in a diff, and all of it is
- * visible in a toolbar, which is the worst possible combination - so it is checked here instead.
+ * packages were being drawn from at once. Material ships `circle` and no oval, so Circle and
+ * Ellipse briefly became one picture in one menu. None of that is visible in a diff, and all of it
+ * is visible in a toolbar, which is the worst possible combination - so it is checked here.
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { ICONS, AUTHORED_NAMES } from '../web/lib/icons.js';
+import { ICONS, FRAME, AUTHORED_NAMES, INSTRUMENT_STROKE } from '../web/lib/icons.js';
 
 const fail = [];
 const bad = (msg) => fail.push(msg);
@@ -26,13 +27,10 @@ for (const [name, parts] of Object.entries(ICONS)) {
 }
 
 /* ------------------------------------------------------------- 2. INK WINDOW
- * Authored geometry is held to 2 .. 22, which is Iconoir's own ink window. Iconoir's entries are
- * only sanity-checked, for two reasons: its data cannot violate its own contract, and the loose
- * path scan below cannot tell a bezier's control point from a point on the curve - restart's
- * handles sit at 0.69 and 23.28 and its visible ink does not.
- *
- * The span floor applies to everything. It is what stops one glyph sitting small and lost in a row
- * of its neighbours; a chevron IS a small mark, so the floor is generous. */
+ * Authored geometry is held to 2 .. 22 on our 24 grid. Material's entries are not measured at
+ * all: they live on a 960 box with a negative y origin, their data cannot violate their own
+ * contract, and the loose path scan below cannot tell a bezier's control point from a point on
+ * the curve anyway. */
 const AUTHORED = new Set(AUTHORED_NAMES);
 const MIN_SPAN = 5;
 
@@ -104,10 +102,33 @@ function bounds(parts, name) {
 
 for (const [name, parts] of Object.entries(ICONS)) {
   if (!parts.length) { bad(`${name} has no parts`); continue; }
+  if (!AUTHORED.has(name)) continue;              // Material's own grid; see above
   const [lo, hi] = bounds(parts, name);
-  const [LO, HI] = AUTHORED.has(name) ? [2, 22] : [0, 24];
-  if (lo < LO || hi > HI) bad(`${name} leaves the grid (${lo} .. ${hi}, allowed ${LO} .. ${HI})`);
+  if (lo < 2 || hi > 22) bad(`${name} leaves the grid (${lo} .. ${hi}, allowed 2 .. 22)`);
   if (hi - lo < MIN_SPAN) bad(`${name} is only ${(hi - lo).toFixed(1)} across - too small to sit beside the rest`);
+}
+
+/* ---------------------------------------------------------- 2b. TWO GRIDS
+ * An icon is either Material's (framed, filled) or ours (unframed, stroked, authored). A name in
+ * neither camp or in both is a generator bug, and it would render at the wrong scale - a 960-grid
+ * path drawn into a 24 box is a single enormous stroke off the edge of the button. */
+for (const name of Object.keys(ICONS)) {
+  const framed = name in FRAME;
+  const authored = AUTHORED.has(name);
+  if (framed && authored) bad(`${name} is both framed and authored - it cannot be on two grids`);
+  if (!framed && !authored) bad(`${name} has no frame and is not authored - which grid is it on?`);
+  if (framed && !/^0 -960 960 960$/.test(FRAME[name])) bad(`${name} has an unexpected frame: ${FRAME[name]}`);
+}
+for (const name of Object.keys(FRAME)) {
+  if (!(name in ICONS)) bad(`FRAME names ${name}, which the set does not draw`);
+}
+
+/* ------------------------------------------------------------- 2c. WEIGHT
+ * The seam between the two grids. Material's outline is 45.38/960 = 1.134 on a 24 grid; if our
+ * instruments drift off that number they become the heaviest thing in the menu, which is exactly
+ * how the last set announced itself. */
+if (Math.abs(INSTRUMENT_STROKE - 45.38 / 960 * 24) > 0.01) {
+  bad(`INSTRUMENT_STROKE is ${INSTRUMENT_STROKE}; Material 300's own outline measures ${(45.38 / 960 * 24).toFixed(3)}`);
 }
 
 /* ----------------------------------------------------------- 3. ANCHOR MARKS
@@ -130,10 +151,10 @@ for (const [name, parts] of Object.entries(ICONS)) {
 /* --------------------------------------------------------------- 4. ONE SET
  * The generator may name exactly one icon package. */
 const gen = readFileSync('tools/gen-icons.mjs', 'utf8');
-for (const pkg of ['@tabler', 'tabler/icons', 'lucide-static', 'node_modules/lucide', 'heroicons', 'feather-icons']) {
-  if (gen.includes(pkg)) bad(`gen-icons.mjs still reads from ${pkg} - the set is Iconoir, and only Iconoir`);
+for (const pkg of ['@tabler', 'tabler/icons', 'lucide-static', 'node_modules/lucide', 'iconoir', 'heroicons', 'phosphor', '@carbon', 'remixicon']) {
+  if (gen.includes(`node_modules/${pkg}`)) bad(`gen-icons.mjs still reads from ${pkg} - the set is Material Symbols, and only that`);
 }
-if (!gen.includes('node_modules/iconoir/icons/regular')) bad('gen-icons.mjs no longer reads Iconoir');
+if (!gen.includes('node_modules/@material-symbols/svg-300/outlined')) bad('gen-icons.mjs no longer reads Material Symbols Outlined 300');
 
 /* ------------------------------------------------------- 5. EVERY NAME EXISTS
  * lucide() falls back to the cursor glyph when a name is missing, so a typo ships as a wrong icon
