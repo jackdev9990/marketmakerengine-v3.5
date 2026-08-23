@@ -61,6 +61,25 @@ if ! (cd "$T.head" && node tools/boot-check.mjs >/dev/null 2>&1); then
   exit 1
 fi
 
+# Rule 7, learned 2026-08-23 with the site answering 502: RULE 5 ONLY COVERS THE BROWSER.
+#
+# boot-check imports web/app.js. That is the client graph, and it is genuinely the one that used to
+# break - but on this day the half-committed module was src/live/hlTwap.ts, imported by hlLiq.ts,
+# which is the SERVER graph. Nothing looked at it. The archive shipped, the service crash-looped on
+# ERR_MODULE_NOT_FOUND, and nginx answered 502 for every request including the home page while
+# atjliquidity on the same box carried on serving, which makes it read as a routing fault.
+#
+# Every local check passed, and all for one reason: typecheck and verify:imports read the WORKING
+# TREE, where the uncommitted file is sitting right there. This reads the archive.
+#
+# Static: it resolves import specifiers by reading text. It must never IMPORT the server, which
+# would bind a port and start writing to the archive from a deploy script.
+echo "==> checking HEAD's server graph"
+if ! node tools/verify-server-graph.mjs "$T.head"; then
+  echo "DEPLOY ABORTED: see above."
+  exit 1
+fi
+
 # Rule 6, learned 2026-08-23 after three nights of silent failure: THE ARCHIVE MUST NOT CARRY CR.
 #
 # `git archive` applies core.autocrlf, which is `true` on the Windows machine this is deployed

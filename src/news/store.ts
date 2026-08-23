@@ -218,12 +218,25 @@ export function history(q: Query = {}): { items: NewsItem[]; exhausted: boolean 
       try { it = retag(JSON.parse(line) as NewsItem); } catch { continue; }
       if (it.ts >= before || seen.has(it.id)) continue;
       if (!matches(it, q)) continue;
+      /* CLAIMED HERE, not after the sort, because THE SAME LINE CAN BE IN ONE FILE TWICE.
+       *
+       * The archive is append-only and its writer is whichever process is running: a second server
+       * on another port - a dev instance, a leftover nobody killed - polls the same wires and
+       * appends the same stories, id and all. Measured on this machine 2026-08-23: 157 of 575 rows
+       * in a day file were written twice, the pair a median of forty seconds apart.
+       *
+       * A LOCK IS THE FIX FOR THE FILE (and startNews now waits for the port, so a process that
+       * loses the race never writes). This is the fix for the READER, and it is needed either way:
+       * the duplicated lines already on disk cannot be un-written, and a scrollback that prints the
+       * same CNBC headline twice is the exact thing that makes a reader stop trusting a feed - the
+       * bug the reference tool has visibly. Claiming the id as it is accepted rather than as it is
+       * emitted costs nothing and makes a repeat inside one file impossible. */
+      seen.add(it.id);
       day_.push(it);
     }
     day_.sort((a, b) => b.ts - a.ts);
     for (const it of day_) {
       out.push(it);
-      seen.add(it.id);
       if (out.length >= limit) return { items: out, exhausted: false };
     }
     exhausted = false;

@@ -1965,9 +1965,7 @@ recordRekt((process.env.REKT_SYMBOLS ?? FLOW_SYMBOLS.join(',')).split(',').map((
    is a derived feed: nobody publishes it, so what we do not record now cannot be recovered. */
 void startHlLiq();
 
-/* The wires, from the moment the server starts. A feed that only polls while a browser is open is
-   a feed with a hole in it every night, and the archive it writes is what the scrollback reads. */
-startNews();
+/* The wires start from inside listen(), below - see there for why. */
 
 /* Close today's hole with our OWN recorder. This replaced the APEP-box sync: that box is being
    retired, and a recording pipeline that depends on someone else's machine staying reachable is a
@@ -2008,6 +2006,19 @@ server.listen(PORT, () => {
      the recorder lock on its way to dying, or the machine's real recorder waits out a ninety
      second staleness window for a claim that lasted an instant. */
   startRecorder(PORT);
+
+  /* AND THE WIRES, for the same reason, learned the same way.
+   *
+   * A feed that only polls while a browser is open is a feed with a hole in it every night, so this
+   * runs whether or not anyone is looking - but it must run in ONE process. The news archive is
+   * append-only and has no lock, so a second server appends the same stories with the same ids: 157
+   * of 575 rows in a day file on this machine, the pair a median of forty seconds apart. Starting
+   * after the port is won means the process that lost the race exits without ever having polled.
+   *
+   * It does not cover a second server deliberately started on ANOTHER port, which is how the tape
+   * journal was doubled in the first place. The reader refuses a repeated id (see history() in
+   * news/store.ts), so nothing reaches a browser twice either way. */
+  startNews();
   /* Pull the venue's instrument table once at boot, so the first chart of the session already
      knows what one tick is on its symbol rather than assuming a tenth of a dollar. */
   warmInstrumentTicks();
