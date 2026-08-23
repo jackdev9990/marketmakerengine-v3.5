@@ -26,6 +26,8 @@
  * can drive it without a browser.
  */
 
+import { cfont } from './draw.js';
+
 /* ------------------------------------------------------------------ colour */
 
 /* Ramps are given as evenly-spaced stops and expanded to a 256-entry lookup once. Stop zero is
@@ -607,7 +609,7 @@ export function drawColorbar(ctx, x, y, w, h, ramp, vmax, fmtUsd) {
   ctx.strokeStyle = 'rgba(255,255,255,0.18)';
   ctx.lineWidth = 1;
   ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
-  ctx.font = '10px Inter, system-ui';
+  ctx.font = cfont(10);
   ctx.textBaseline = 'middle';
   ctx.fillStyle = 'rgba(226,229,238,0.72)';
   ctx.textAlign = 'right';

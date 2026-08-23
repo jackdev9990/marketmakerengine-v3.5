@@ -1404,6 +1404,8 @@ body.view-page .bar { display: none; }
 .aw-head { display: flex; align-items: baseline; padding: 16px 16px 2px; }
 .aw-title { margin: 0; flex: 1 1 auto; font: var(--w-semi) var(--t-lg) var(--ui); color: var(--ink); letter-spacing: var(--tr-tight); }
 .aw-x {
+  /* type-exempt: a close glyph rather than a word - it takes no tracking, and the size is the
+     mark's own rather than a heading's. */
   background: none; border: 0; color: var(--ink-faint); font-size: var(--t-xl); cursor: pointer;
   line-height: 1; padding: 0 2px; align-self: flex-start;
 }

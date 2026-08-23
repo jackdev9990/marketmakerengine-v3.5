@@ -20,7 +20,7 @@
   input.txt,
   select.fld-input {
     min-height: 36px;
-    font-size: 16px;
+    font-size: var(--t-input-touch);
     padding: 6px 10px;
   }
   input[type="checkbox"].fld-input {
@@ -34,7 +34,7 @@
   /* The colour controller: a 26px swatch and an 84px hex box are mouse furniture. */
   .cf { gap: 8px; }
   .cf-swatch { width: 40px; height: 34px; }
-  .cf-hex { width: 104px; height: 34px; font-size: 16px; }
+  .cf-hex { width: 104px; height: 34px; font-size: var(--t-input-touch); }
   .cf-native { width: 34px; height: 30px; }
   .cp-slider { height: 26px; }
 
@@ -42,7 +42,7 @@
   .ctx-item { min-height: 38px; }
   .pp-item { height: 34px; }
   .pp-addbtn, .pp-custom, .pp-bin { height: 32px; }
-  .pp-custom, .pp-selwrap .fld-pick, .pp-onum { font-size: 16px; }
+  .pp-custom, .pp-selwrap .fld-pick, .pp-onum { font-size: var(--t-input-touch); }
   .pp-selwrap .fld-pick, .pp-onum, .pp-ibtn { height: 32px; }
   .pp-orow { min-height: 36px; }
   .pp-orow input[type="checkbox"] { width: 22px; height: 22px; }
@@ -56,6 +56,6 @@
   .tab-add { min-width: 36px; }
   .sb-btn, button.sb { min-height: 28px; }
   .set-foot .btn { min-height: 36px; padding: 0 16px; }
-  .fb-input { min-height: 40px; font-size: 16px; }
+  .fb-input { min-height: 40px; font-size: var(--t-input-touch); }
   .kb-hint { display: none; } /* keyboard hints on a touch device are noise */
 }

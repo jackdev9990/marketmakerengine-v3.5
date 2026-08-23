@@ -16,6 +16,8 @@
  * absent).
  */
 
+import { cfont } from './draw.js';
+
 const PAD = 14;
 const STRIP = 34;
 
@@ -77,17 +79,17 @@ export function composeShot(src, meta) {
   ctx.textBaseline = 'middle';
   const mid = y + STRIP / 2;
   ctx.textAlign = 'left';
-  ctx.font = '600 12px Inter, system-ui, sans-serif';
+  ctx.font = cfont(12, 600);
   ctx.fillStyle = '#e4e1e9';
   const left = `${label(meta.coin)} · ${meta.instrument}`;
   ctx.fillText(left, PAD, mid);
   const lw = ctx.measureText(left).width;
-  ctx.font = '11px Inter, system-ui, sans-serif';
+  ctx.font = cfont(11);
   ctx.fillStyle = 'rgba(154,160,178,0.9)';
   ctx.fillText(`${meta.window ? meta.window + ' · ' : ''}${stampOf(meta.ms)}`, PAD + lw + 10, mid);
 
   ctx.textAlign = 'right';
-  ctx.font = '600 12px Inter, system-ui, sans-serif';
+  ctx.font = cfont(12, 600);
   ctx.fillStyle = 'rgba(226,229,238,0.72)';
   ctx.fillText(meta.host || 'liquiditycharts.xyz', w - PAD, mid);
   ctx.setTransform(1, 0, 0, 1, 0, 0);

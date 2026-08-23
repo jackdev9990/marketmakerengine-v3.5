@@ -240,7 +240,7 @@ export function createWalletChart(host) {
     const isValue = st.metric === 'value';
     const rangeWord = st.range === 'All' ? 'All-time' : st.range;
     hLabel.textContent = isValue ? 'Account value' : `${rangeWord} PnL`;
-    const face = PALETTE.ui || 'Inter, system-ui';
+    const face = PALETTE.ui || '"Plex Sans", system-ui';
 
     if (data.length < 2) {
       hValue.textContent = '';

@@ -29,6 +29,7 @@ import { maSeries, rsiSeries, macdSeries, bollingerSeries, stochSeries, drawRsi,
 import { drawLucide, lucide } from './lib/icons.js';
 import { cursorCss } from './lib/cursors.js';
 import * as Tools from './lib/tools.js';
+import { optOf as frvpOpt } from './lib/frvp.js';
 import * as DrawBar from './lib/drawing-bar.js';
 import * as Replay from './lib/replay.js';
 import * as TF from './lib/timefmt.js';
@@ -1643,7 +1644,10 @@ async function loadOi() {
   S.oi = [];
   S.oiMeta = null;
   if (!cfg('data.enableOiData')) return;
-  if (!cfg('oi.show') && !cfg('nl.show') && !cfg('ns.show')) return;
+  /* ...or a fixed-range profile showing its label, which prints an OI delta. Same reason as the
+     liquidation feed: that row was printing an honest dash for a series nobody had asked to load,
+     and a dash reads as "no open interest" rather than as "not fetched". */
+  if (!cfg('oi.show') && !cfg('nl.show') && !cfg('ns.show') && !frvpLabelOn()) return;
 
   /* Resolve the OI series for THIS symbol's base, and prefer THIS chart's own venue. Showing
      Binance open interest under a Bybit chart is not a rounding difference - it is a different
@@ -5361,7 +5365,7 @@ function stopRekt() {
  * day is therefore honest rather than a failure, and is not reported as one.
  */
 async function loadRektHistory() {
-  if (!cfg('rekt.show') || S.venue !== 'bybit' || !S.bars.length) return;
+  if (!rektWanted() || S.venue !== 'bybit' || !S.bars.length) return;
   const from = addDays(S.date, -(S.windowBack - 1));
   const q = new URLSearchParams({ symbol: S.symbol, venue: S.venue, from, to: S.date });
   const r = await fetch('/api/rekt/history?' + q).then((x) => x.json()).catch(() => null);
@@ -5381,7 +5385,7 @@ const rektKeyOf = (x) => `${x.ts}|${x.price}|${x.side}|${x.size}`;
 
 function startRekt() {
   stopRekt();
-  if (!cfg('rekt.show') || S.venue !== 'bybit') return;
+  if (!rektWanted() || S.venue !== 'bybit') return;
   rektSrc = new EventSource('/api/rekt?' + new URLSearchParams({ symbol: S.symbol, venue: S.venue }));
   rektSrc.onmessage = (ev) => {
     let batch;
@@ -5657,7 +5661,7 @@ cv.addEventListener('contextmenu', (e) => {
       schedule();
       showMenuAt({ x: e.clientX, y: e.clientY }, Tools.menuFor(hit.id), (action) => {
         if (action === 'settings') {
-          openDrawingDialog(hit.id, () => { chrome(); schedule(); });
+          openDrawingDialog(hit.id, () => { chrome(); syncFeeds(); syncOi(); schedule(); });
           return;
         }
         Tools.apply(hit.id, action);
@@ -6349,7 +6353,7 @@ cv.addEventListener('dblclick', (e) => {
     if (S.toolGeom && hy <= S.toolGeom.priceH) {
       const hit = Tools.hitTest(hx, liftY ? liftY(hy, e) : hy, S.toolGeom);
       if (hit) {
-        openDrawingDialog(hit.id, () => { chrome(); schedule(); refreshObjectTree(() => schedule()); });
+        openDrawingDialog(hit.id, () => { chrome(); syncFeeds(); syncOi(); schedule(); refreshObjectTree(() => schedule()); });
         return;
       }
     }
@@ -6578,13 +6582,31 @@ const dataKey = () => JSON.stringify([S.venue, S.symbol, S.date, S.followNow, tf
  * mention oi, nl or ns anywhere in its three hundred lines. They get their own key and their own
  * reload, and the chart stays lit while it runs. */
 const oiKey = () => JSON.stringify([S.venue, S.symbol, S.date, tfMinutes(),
-  cfg('oi.source'), cfg('oi.show'), cfg('nl.show'), cfg('ns.show'), cfg('data.enableOiData')]);
+  cfg('oi.source'), cfg('oi.show'), cfg('nl.show'), cfg('ns.show'), cfg('data.enableOiData'),
+  frvpLabelOn()]);
+
+/* A pane appearing and a drawing's label appearing are the same event to the OI series, so they
+   take the same path rather than two that can drift apart. */
+function syncOi() {
+  if (oiKey() === lastOiKey) return;
+  lastOiKey = oiKey();
+  void loadOi().then(() => { chrome(); draw(); });
+}
 const liveKey = () => JSON.stringify([cfg('data.live'), S.venue, S.symbol, tfMinutes(), cfg('chart.tickSize'), S.date]);
 /* The Live big-trades flow reads the same stream as the tape panel, so it belongs in this key:
    turning the flow on has to open the stream even when the panel stays closed. */
 const tapeKey = () => JSON.stringify([cfg('tape.show'), cfg('btLive.show'), cfg('tape.width'), S.venue, S.symbol]);
 const domKey = () => JSON.stringify([cfg('cprSettings.show'), cfg('cprSettings.period'), cfg('dbook.show'), S.venue, S.symbol]);
-const rektKey = () => JSON.stringify([cfg('rekt.show'), S.venue, S.symbol]);
+/* WHO ELSE WANTS THE LIQUIDATION FEED.
+ *
+ * It used to be one switch: the REKT indicator, and nothing else. But the fixed-range profile's
+ * info label prints both rekt totals, and with the feed shut those two rows printed a dash for
+ * numbers the recorder had on disk - a label saying "none" where it meant "not asked for". A
+ * drawing that shows the label is a reason to open the feed, and closing the last such label
+ * closes it again, because this runs through the same key every other feed is synced by. */
+const frvpLabelOn = () => Tools.items().some((d) => d.type === 'frvp' && frvpOpt(d, 'showInfo'));
+const rektWanted = () => !!cfg('rekt.show') || frvpLabelOn();
+const rektKey = () => JSON.stringify([cfg('rekt.show'), frvpLabelOn(), S.venue, S.symbol]);
 
 const api = {
   /* What a context-menu entry should SAY, given where the pointer landed. Returning null drops
@@ -6620,10 +6642,7 @@ const api = {
     chrome();
     if (dataKey() !== lastDataKey) return void loadBars();
     /* A pane appearing is a pane appearing, not a new dataset. */
-    if (oiKey() !== lastOiKey) {
-      lastOiKey = oiKey();
-      void loadOi().then(() => { chrome(); draw(); });
-    }
+    syncOi();
     /* Cheap, idempotent, and not worth a re-fetch: the open-chaining switch changes one field per
        bar and nothing that was loaded. */
     applyCandleOpens(S.bars);

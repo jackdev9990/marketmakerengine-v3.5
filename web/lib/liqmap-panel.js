@@ -14,6 +14,7 @@
 import { openWindow } from './window.js';
 import { summary, currentError, positionsAt, markPrice, mapData } from './liqmap.js';
 import { openWallet } from './wallet-window.js';
+import { cfont } from './draw.js';
 
 const WIN_ID = 'liqmap-panel';
 
@@ -260,7 +261,7 @@ export function profileCanvas(m, width) {
   ctx.lineTo(W, H - 13.5);
   ctx.stroke();
   ctx.fillStyle = faint;
-  ctx.font = '9px Inter, sans-serif';
+  ctx.font = cfont(9);
   ctx.textAlign = 'left';
   ctx.fillText(Math.round(lo).toLocaleString(), 2, H - 3);
   ctx.textAlign = 'center';

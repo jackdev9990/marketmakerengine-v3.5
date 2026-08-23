@@ -18,14 +18,14 @@
 @font-face {
   font-family: 'Noto Sans Display Cond';
   src: url('/fonts/noto-sans-display-cond-400.woff2') format('woff2');
-  font-weight: 400;
+  font-weight: var(--w-regular);
   font-stretch: 62.5%;
   font-display: swap;
 }
 @font-face {
   font-family: 'Noto Sans Display Cond';
   src: url('/fonts/noto-sans-display-cond-600.woff2') format('woff2');
-  font-weight: 600;
+  font-weight: var(--w-semi);
   font-stretch: 62.5%;
   font-display: swap;
 }
@@ -75,6 +75,6 @@
 :root[data-appearance='familiar'] .val,
 :root[data-appearance='familiar'] .stat b,
 :root[data-appearance='familiar'] .sb {
-  letter-spacing: .01em;
+  letter-spacing: var(--tr-ticker);
   font-variant-numeric: tabular-nums;
 }

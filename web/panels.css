@@ -16,9 +16,10 @@
 .keys-group h3 {
   margin: 0 0 8px;
   font-size: var(--t-xs);
-  letter-spacing: .1em;
+  letter-spacing: var(--tr-label);
   color: var(--ink-faint);
-  font-weight: 500;
+  font-weight: var(--w-semi);
+  text-transform: uppercase;
 }
 .keys-row { display: grid; grid-template-columns: 120px 1fr auto; align-items: center; gap: 8px; padding: 3px 0; }
 .keys-combo { display: flex; gap: 3px; align-items: center; flex-wrap: wrap; }

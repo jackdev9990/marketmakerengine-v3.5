@@ -740,7 +740,7 @@
 /* ------------------------------------------------ keyboard reference card */
 
 .kb-root { padding: 16px 18px 4px; }
-.kb-head { font-size: var(--t-xl); font-weight: var(--w-semi); color: var(--ink); }
+.kb-head { font-size: var(--t-xl); font-weight: var(--w-semi); letter-spacing: var(--tr-tight); color: var(--ink); }
 .kb-sub { margin: 2px 0 16px; font-size: var(--t-sm); color: var(--ink-faint); }
 
 .kb-cols { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
@@ -1289,6 +1289,7 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
 .fb-title {
   font-size: var(--t-2xl);
   font-weight: var(--w-semi);
+  letter-spacing: var(--tr-tight);
   color: #e4e1e9;
   line-height: var(--lh-tight);
   margin-bottom: 18px;
@@ -1831,7 +1832,7 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
    and it is the one that decides whether a level matters today. */
 .lm-root { padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
 .lm-head { display: flex; align-items: baseline; gap: 9px; padding-bottom: 8px; }
-.lm-coin { font-size: var(--t-lg); font-weight: var(--w-semi); color: var(--ink); }
+.lm-coin { font-size: var(--t-lg); font-weight: var(--w-semi); letter-spacing: var(--tr-ticker); color: var(--ink); }
 .lm-meta { color: var(--ink-faint); font-size: var(--t-xs); }
 
 .lm-title {
@@ -2362,7 +2363,7 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 .wv-row { font-size: var(--t-md); color: var(--hd-text); }
 .wv-row:hover { background: rgba(255, 255, 255, 0.02); }
 .wv-asset { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
-.wv-coin { font-size: var(--t-lg); font-weight: var(--w-semi); color: #fff; }
+.wv-coin { font-size: var(--t-lg); font-weight: var(--w-semi); letter-spacing: var(--tr-ticker); color: #fff; }
 .wv-dex {
   padding: 1px 5px;
   border-radius: 4px;

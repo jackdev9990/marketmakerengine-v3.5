@@ -12,6 +12,7 @@
 
 import { openWindow, closeWindow } from './window.js';
 import { lucide } from './icons.js';
+import { setTicker } from './ticker.js';
 
 const WIN_ID = 'symbols';
 const FAV_KEY = 'orderflow.favourites.v1';
@@ -230,7 +231,7 @@ export function openInstrumentPicker(pairs, current, handlers) {
              dex namespaces them; the row says TSLA and keeps the full id on the tooltip, since the
              prefix is routing rather than identity. */
           const shown = r.v.display || r.v.symbol;
-          const sym = el('span', 'ip-sym', shown);
+          const sym = setTicker(el('span', 'ip-sym'), shown, r.pair && r.pair.base);
           if (shown !== r.v.symbol) sym.title = r.v.symbol;
           row.appendChild(sym);
           /* The states stay - they mean different things to the hand - but the words go. An

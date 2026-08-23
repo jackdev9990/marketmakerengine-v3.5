@@ -496,7 +496,10 @@ input[type="number"] {
   flex: 0 0 auto;
   margin-left: 11px;
 }
-.stat b { color: var(--ink-dim); font-weight: var(--w-regular); }
+/* A status-bar readout STATES A VALUE, so it is medium. It was regular, which left the label and
+   the number it labels separated by colour alone - and on a 20px strip in the faintest two inks on
+   the ramp, colour alone is not a separation. */
+.stat b { color: var(--ink-dim); font-weight: var(--w-medium); }
 
 /* ------------------------------------------------------- stage + left rail */
 
@@ -703,7 +706,7 @@ input[type="number"] {
 }
 .sb-btn:hover { color: var(--ink); }
 .sb-btn svg { width: 11px; height: 11px; }
-.sb b { color: var(--ink-dim); font-weight: var(--w-regular); }
+.sb b { color: var(--ink-dim); font-weight: var(--w-medium); }
 .sb.dim { color: #39424e; }
 /* The readouts are BUTTONS: same type and colour as the labels they replaced, plus a hover lift
    and a chevron on the two that open dropdowns - the reference's own status bar grammar. */
@@ -815,8 +818,12 @@ button.sb:hover .sb-sub { color: var(--ink-dim); }
   background: var(--track);
   color: var(--ink-dim);
   font-size: var(--t-xs);
-  font-weight: var(--w-medium);
-  letter-spacing: var(--tr-ticker);
+  /* Semibold and micro-tracked, which is the chip treatment rather than the value one: at 10px
+     on a wash a period has to survive being read from across a desk, and medium does not. The
+     shipping appearance already set it this way and the base did not, so the same chip wore two
+     weights depending on the theme. */
+  font-weight: var(--w-semi);
+  letter-spacing: var(--tr-micro);
 }
 .tab.on .tab-tf { color: var(--ink); }
 
@@ -921,14 +928,20 @@ button.sb:hover .sb-sub { color: var(--ink-dim); }
 }
 .ctl:hover { color: var(--ink); }
 
+/* The instrument button. It holds a TICKER, so it takes the ticker's tracking rather than the
+   display tightening it had - a name set tighter than the list it was chosen from is the same
+   string wearing two designs. */
 .ctl.strong {
   font-family: var(--ui-display);
-  letter-spacing: var(--tr-tight);
+  letter-spacing: var(--tr-ticker);
   font-weight: var(--w-semi);
   color: var(--ink);
   font-size: var(--t-md);
   background: var(--panel-2);
 }
+/* One step back, not two. This button is the chart's identity: in a list a faint settlement half
+   is quiet, but here it would read as half the name having failed to load. */
+.ctl.strong .tk-quote { color: var(--ink-dim); }
 
 .ctl.dim { color: var(--ink-faint); }
 .ctl.dim:hover { color: var(--ink-dim); }
@@ -1578,6 +1591,17 @@ input.txt:focus { border-color: var(--line-2); outline: none; }
 .symrow:hover .s-days, .symrow:hover .s-range { color: var(--ink-dim); }
 .symrow:hover .s-venue { color: var(--ink); }
 .symrow.on { background: var(--sel); border-left-color: #6d6d75; }
+/* THE TICKER, wherever it is said.
+ *
+ * The asset carries whatever ink its surround gives it; the settlement half sits one step back on
+ * the ramp. Two rules, one home - see web/lib/ticker.js for why the split exists at all and for
+ * the function every surface fills these with. */
+/* A ticker is ONE word in two elements. Its host is usually a flex row with a gap between
+   children - a toolbar control, a list row - and that gap would land inside the name. */
+.tk { gap: 0; }
+.tk-base { color: inherit; }
+.tk-quote { color: var(--ink-faint); }
+
 .s-sym { grid-area: sym; font-weight: var(--w-semi); font-size: var(--t-md); }
 .s-venue { grid-area: venue; color: var(--ink-dim); font-size: var(--t-sm); }
 .s-days { grid-area: days; color: var(--ink-faint); font-size: var(--t-xs); }

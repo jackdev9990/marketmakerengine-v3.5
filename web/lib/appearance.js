@@ -563,18 +563,29 @@ export function applyChromeTheme(name) {
  * whole stylesheet already derives from --t-xs/--t-sm/--t-md and the control heights, so one
  * write reaches every control instead of ninety rules learning about a new modifier.
  */
+/* Every rung of the scale, not the three that used to be named.
+ *
+ * This wrote --t-xs/--t-sm/--t-md only, so the four rungs the stylesheets added above and below
+ * them stayed frozen at their default pixel values: on Larger, a dialog title stayed 14px while
+ * the body text under it grew to 15 and overtook it. A scale that only moves its middle is not a
+ * scale. The ratios between rungs are held here rather than derived, because the small end wants
+ * whole pixels and a computed ramp lands on 10.5 and 12.25.
+ */
 const UI_SCALES = {
-  Compact: { xs: 9, sm: 10, md: 11, ctl: 24, bar: 34 },
-  Default: { xs: 10, sm: 11, md: 12, ctl: 26, bar: 38 },
-  Large: { xs: 11, sm: 12.5, md: 13.5, ctl: 30, bar: 42 },
-  Larger: { xs: 12, sm: 14, md: 15, ctl: 34, bar: 48 },
+  Compact: { xxs: 8, xs: 9, sm: 10, md: 11, lg: 13, xl: 15, xxl: 20, xxxl: 24, ctl: 24, bar: 34 },
+  Default: { xxs: 9, xs: 10, sm: 11, md: 12, lg: 14, xl: 17, xxl: 22, xxxl: 27, ctl: 26, bar: 38 },
+  Large: { xxs: 10, xs: 11, sm: 12.5, md: 13.5, lg: 16, xl: 19, xxl: 25, xxxl: 31, ctl: 30, bar: 42 },
+  Larger: { xxs: 11, xs: 12, sm: 14, md: 15, lg: 17, xl: 21, xxl: 28, xxxl: 34, ctl: 34, bar: 48 },
 };
 
+/* The faces on offer under Interface font. Plex is the product's own and the default; the rest
+   are here because somebody may prefer them, not because anything is tuned for them. */
 const UI_FONTS = {
+  Plex: "'Plex Sans', 'Segoe UI Variable Text', 'Segoe UI', -apple-system, system-ui, sans-serif",
   Inter: "'Inter', 'Segoe UI', -apple-system, system-ui, Roboto, sans-serif",
   System: "system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif",
   Condensed: "'Noto Sans Display Cond', 'Roboto Condensed', 'Arial Narrow', system-ui, sans-serif",
-  Monospace: "ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace",
+  Monospace: "'Plex Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace",
 };
 
 const UI_KEY = 'orderflow.uiVars';
@@ -582,11 +593,16 @@ const UI_KEY = 'orderflow.uiVars';
 /** Apply the interface scale and face, and remember them for the pre-paint boot script. */
 export function applyUiType(scaleName, fontName) {
   const s = UI_SCALES[scaleName] || UI_SCALES.Default;
-  const f = UI_FONTS[fontName] || UI_FONTS.Inter;
+  const f = UI_FONTS[fontName] || UI_FONTS.Plex;
   const vars = {
+    '--t-2xs': `${s.xxs}px`,
     '--t-xs': `${s.xs}px`,
     '--t-sm': `${s.sm}px`,
     '--t-md': `${s.md}px`,
+    '--t-lg': `${s.lg}px`,
+    '--t-xl': `${s.xl}px`,
+    '--t-2xl': `${s.xxl}px`,
+    '--t-3xl': `${s.xxxl}px`,
     '--h-ctl': `${s.ctl}px`,
     '--h-bar': `${s.bar}px`,
     '--h-tabs': `${Math.round(s.bar * 0.66)}px`,

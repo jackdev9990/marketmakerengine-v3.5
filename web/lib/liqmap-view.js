@@ -21,7 +21,7 @@ import { lucide } from './icons.js';
    different proportions, different palette, no candle MODE at all. drawCandle is what app.js calls
    for every bar it paints, and PALETTE is module state that app.js has already applied the user's
    theme to, so importing them here means this pane inherits both by construction. */
-import { drawCandle, PALETTE } from './draw.js';
+import { drawCandle, PALETTE, cfont } from './draw.js';
 import * as liqheat from './liqheat.js';
 import { shareShot } from './liqshot.js';
 import { notice } from './ask.js';
@@ -1166,7 +1166,7 @@ export function renderLiqmap(host, handlers = {}) {
 
   const heatMessage = (ctx, w, h, text) => {
     ctx.fillStyle = 'rgba(154,160,178,0.85)';
-    ctx.font = '12px Inter, system-ui';
+    ctx.font = cfont(12);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(text, w / 2, h / 2);
@@ -1186,7 +1186,7 @@ export function renderLiqmap(host, handlers = {}) {
      kind - and the rest are the facts; it is clamped inside the plot on both axes, because a
      readout that slides under the price axis at the live edge is a readout nobody reads. */
   const drawCard = (ctx, lines, hv, plotLeft, plotRight, plotTop, plotBottom) => {
-    ctx.font = '600 11px Inter, system-ui';
+    ctx.font = cfont(11, 600);
     let tw = 0;
     for (const l of lines) tw = Math.max(tw, ctx.measureText(l).width);
     const bw = tw + 16;
@@ -1202,7 +1202,7 @@ export function renderLiqmap(host, handlers = {}) {
     ctx.textAlign = 'left';
     for (let i = 0; i < lines.length; i++) {
       ctx.fillStyle = i === 0 ? 'rgba(154,160,178,0.85)' : '#e4e1e9';
-      ctx.font = i === 0 ? '10px Inter, system-ui' : '600 11px Inter, system-ui';
+      ctx.font = i === 0 ? cfont(10) : cfont(11, 600);
       ctx.fillText(lines[i], bx + 8, by + 14 + i * 14);
     }
   };
@@ -1236,7 +1236,7 @@ export function renderLiqmap(host, handlers = {}) {
     const p2 = (v) => String(v).padStart(2, '0');
     const txt = `${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })} `
       + `${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}`;
-    ctx.font = '600 10px Inter, system-ui';
+    ctx.font = cfont(10, 600);
     const tw = ctx.measureText(txt).width;
     const bw = tw + 14;
     const x = clampN(st.hover.x - bw / 2, plotLeft, plotRight - bw);
@@ -1255,7 +1255,7 @@ export function renderLiqmap(host, handlers = {}) {
     const f = st.flash;
     if (!f || Date.now() >= f.until) return;
     ctx.save();
-    ctx.font = '600 11px Inter, system-ui';
+    ctx.font = cfont(11, 600);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const tw = ctx.measureText(f.text).width;
@@ -1473,7 +1473,7 @@ export function renderLiqmap(host, handlers = {}) {
     }
 
     /* ---- the price axis, in its own column so nothing prints through it ---- */
-    ctx.font = '10px Inter, system-ui';
+    ctx.font = cfont(10);
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
     for (const p of pTicks) {
@@ -1489,12 +1489,12 @@ export function renderLiqmap(host, handlers = {}) {
       roundRect(ctx, plotRight + 2, y - 9, PRICE_AXIS_W - 4, 18, 3);
       ctx.fill();
       ctx.fillStyle = '#fff';
-      ctx.font = '600 10px Inter, system-ui';
+      ctx.font = cfont(10, 600);
       ctx.fillText(fmtPx(mark), plotRight + 7, y + 0.5);
     }
 
     /* ---- the time axis: the hour under every rung, the date only where the day turns ---- */
-    ctx.font = '10px Inter, system-ui';
+    ctx.font = cfont(10);
     ctx.textAlign = 'center';
     for (const tk of tTicks) {
       const x = xOf(tk.ms);
@@ -1519,7 +1519,7 @@ export function renderLiqmap(host, handlers = {}) {
       ? t0 + (st.hover.x / plotW) * tSpan : null;
     const atC = hoverT != null ? liqheat.candleAt(candles, hoverT) : null;
     const lastC = atC || (candles.length ? candles[candles.length - 1] : null);
-    ctx.font = '10px Inter, system-ui';
+    ctx.font = cfont(10);
     let lx = plotLeft + 8;
     /* IT STOPS RATHER THAN RUNS OFF. On a phone the plot is a third of the width it was designed
        against, and this printed straight through the price-axis column and off the canvas - the
@@ -1587,7 +1587,7 @@ export function renderLiqmap(host, handlers = {}) {
       roundRect(ctx, plotRight + 2, hv.y - 9, PRICE_AXIS_W - 4, 18, 3);
       ctx.fill();
       ctx.fillStyle = '#e4e1e9';
-      ctx.font = '600 10px Inter, system-ui';
+      ctx.font = cfont(10, 600);
       ctx.textAlign = 'left';
       ctx.fillText(fmtPx(pr), plotRight + 7, hv.y + 0.5);
       drawTimeTag(ctx, st.geom, t0 + (hv.x / plotW) * tSpan);
@@ -1743,7 +1743,7 @@ export function renderLiqmap(host, handlers = {}) {
        * makes the gap honest; a line makes it legible. */
       st.geom = null;
       ctx.fillStyle = 'rgba(154,160,178,0.85)';
-      ctx.font = '12px Inter, system-ui';
+      ctx.font = cfont(12);
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(`Loading ${dispTicker(st.coin)}…`, (w - PRICE_AXIS_W) / 2, h / 2);
@@ -1913,7 +1913,7 @@ export function renderLiqmap(host, handlers = {}) {
         if (b.price > hiP) aboveUsd += nUsd;
         else if (b.price < loP) belowUsd += nUsd;
       }
-      ctx.font = '600 10px Inter, system-ui';
+      ctx.font = cfont(10, 600);
       ctx.textAlign = 'right';
       ctx.textBaseline = 'middle';
       ctx.shadowColor = 'rgba(0,0,0,0.75)';
@@ -1995,7 +1995,7 @@ export function renderLiqmap(host, handlers = {}) {
         if (!hiC || c.h > hiC.h) hiC = c;
         if (!loC || c.l < loC.l) loC = c;
       }
-      ctx.font = '600 10px Inter, system-ui';
+      ctx.font = cfont(10, 600);
       ctx.textBaseline = 'middle';
       /* THE ELBOW IS DRAWN, NOT TYPED.
        *
@@ -2041,7 +2041,7 @@ export function renderLiqmap(host, handlers = {}) {
         || st.candles[st.candles.length - 1];
       const chg = last.c - last.o;
       const pct = last.o ? (chg / last.o) * 100 : 0;
-      ctx.font = '10px Inter, system-ui';
+      ctx.font = cfont(10);
       ctx.textAlign = 'left';
       let x = plotLeft + 8;
       /* BELOW the control row, not through it. The mode tabs and timeframe pills are DOM sitting
@@ -2098,14 +2098,14 @@ export function renderLiqmap(host, handlers = {}) {
       roundRect(ctx, plotRight + 2, y - 9, PRICE_AXIS_W - 4, 18, 3);
       ctx.fill();
       ctx.fillStyle = '#fff';
-      ctx.font = '600 10px Inter, system-ui';
+      ctx.font = cfont(10, 600);
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       ctx.fillText(fmtPx(mark), plotRight + 7, y + 0.5);
     }
 
     // 4) axes: six whisper rows with prices, five dates
-    ctx.font = '10px Inter, system-ui';
+    ctx.font = cfont(10);
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
     /* ROUND NUMBERS, like every chart. This stepped the band into six equal slices and printed
@@ -2183,7 +2183,7 @@ export function renderLiqmap(host, handlers = {}) {
       roundRect(ctx, plotRight + 2, y - 9, PRICE_AXIS_W - 4, 18, 3);
       ctx.fill();
       ctx.fillStyle = '#e4e1e9';
-      ctx.font = '600 10px Inter, system-ui';
+      ctx.font = cfont(10, 600);
       ctx.textAlign = 'left';
       ctx.fillText(fmtPx(p), plotRight + 7, y + 0.5);
       if (st.candles.length) drawTimeTag(ctx, st.geom, vt0 + (st.hover.x / plotW) * tSpan);
