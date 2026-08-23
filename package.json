@@ -44,6 +44,7 @@
     "verify:tpo": "node tools/verify-tpo.mjs",
     "verify:liveseed": "tsx tools/verify-liveseed.ts",
     "verify:exo": "node tools/verify-exo.mjs",
+    "verify:polish": "node tools/verify-polish.mjs",
     "verify:eol": "node tools/verify-eol.mjs .",
     "verify:journal": "npx tsx tools/verify-journal.mjs",
     "verify:cells": "node tools/verify-cells.mjs",
@@ -108,7 +109,8 @@
     "verify:rows": "tsx src/cli/verify-rows.ts",
     "verify:exoparity": "node tools/verify-exo-parity.mjs",
     "exo:refresh": "node tools/exo-refresh.mjs",
-    "exo:gaps": "node tools/exo-gap-report.mjs"
+    "exo:gaps": "node tools/exo-gap-report.mjs",
+    "exo:hotkeys": "node tools/exo-hotkeys.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
