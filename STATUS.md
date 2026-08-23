@@ -194,7 +194,9 @@ Normal Variation, Non-trend), each with the rule that produced it written next t
   right edge. It is a fact about the sequence, so no single session can know it.
 - **Merge**: click a session, shift-click another, and the range becomes one composite profile with
   its own value area, POC and initial balance, built by running the same model over the merged
-  range with the split off. Merges are stored per instrument by session key.
+  range with the split off. It works the same way ON THE CHART - shift-click one profile, then
+  another, since a chart has no header row to click - and both read one store, so a week merged on
+  the board is merged on the chart. Stored per instrument by session key; TPO > Reset all merges.
 - The board is live: the developing session updates off the same tape the chart uses.
 
 `web/lib/tpo-render.js` draws both surfaces through `drawProfile()`. Two market-profile renderers
@@ -203,7 +205,6 @@ seam, and the six behaviours above, in place.
 
 ## Known gaps, honestly
 
-- **TPO merging is on the board, not on the chart.** The reference merges in both places.
 - **Coinbase** has no bulk archive anywhere, so it is forward-only. The venue module is written.
 - **The tape and the DOM are both live.** One Bybit order-book subscription per symbol, sequence
   checked, resubscribed on a gap, fanned out over SSE at 5 Hz. Depth is per market - linear serves
