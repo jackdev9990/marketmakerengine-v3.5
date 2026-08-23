@@ -359,8 +359,12 @@ for (const [label, extra] of combos) {
     continue;
   }
   if (label === 'everything off') {
-    if (ctx.ops === 0) ok('draws: everything off paints nothing at all');
-    else bad('draws: everything off', `${ctx.ops} ops with every switch off`);
+    /* Every reading switched off still leaves the SPAN: two quiet boundaries saying where the
+       range begins and ends. They are the drawing's identity rather than one of its readings -
+       without them a profile with its histogram hidden is nothing at all, and there would be
+       nothing on the chart to find or grab. One stroke, and no more. */
+    if (ctx.ops === 1) ok('draws: everything off still leaves the span boundaries');
+    else bad('draws: everything off', `${ctx.ops} ops with every switch off, expected 1`);
     continue;
   }
   if (ctx.ops > 0) ok(`draws: ${label} (${ctx.ops} ops)`);
@@ -536,7 +540,10 @@ for (const [label, extra] of combos) {
        diagnostic and reports on a label that was never drawn - which is what it did. */
     const near = [{ x: plotW * 0.25, y: 0 }, { x: plotW * 0.65, y: 0 }];
     globalThis.window.__frvpDiag = null;
-    drawFrvp(ctx, drawing(), near, geomFor(0.4, { plotW, oiSeries, rekt }), {});
+    /* The label ships OFF - it is a panel of numbers over the chart, and the tool is a profile
+       until someone asks for the table - so the layout contract is checked with it switched on,
+       which is the state the contract is about. */
+    drawFrvp(ctx, drawing({ frvpShowStats: true }), near, geomFor(0.4, { plotW, oiSeries, rekt }), {});
     const box = globalThis.window.__frvpDiag && globalThis.window.__frvpDiag.label;
     const budget = Math.max(150, plotW * 0.6);
     if (!box) { bad(`the label is drawn at ${plotW}px`, 'no label box recorded'); continue; }
@@ -568,12 +575,14 @@ for (const [label, extra] of combos) {
   if (tags && tags.length === 3) ok('three shown levels leave three axis tags');
   else bad('three shown levels leave three axis tags', JSON.stringify(tags));
 
-  /* ...and the default itself: nothing on the axis until someone asks for it. */
+  /* ...and the default itself: the POC and only the POC. It is the one level that ships on, in
+     the footprint's own amber, so the busiest price is named on the axis and the value area is
+     still two switches away. */
   const bareD = drawing();
   drawFrvp(stubCtx(), bareD, pts, geom, { layer: 'under' });
-  const bareTags = axisLevelsOf(bareD);
-  if (!bareTags || bareTags.length === 0) ok('a default profile puts nothing on the axis');
-  else bad('a default profile puts nothing on the axis', JSON.stringify(bareTags));
+  const bareTags = axisLevelsOf(bareD) || [];
+  if (bareTags.length === 1 && bareTags[0].color === '#e3b341') ok('a default profile tags the POC and nothing else');
+  else bad('a default profile tags the POC and nothing else', JSON.stringify(bareTags));
 
   /* Checked against what the PAINTER computed, not against a second computation with a second
      row grid - a test that rebuilds the profile its own way is testing its own arithmetic. */

@@ -1755,11 +1755,12 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
        * Two dots on two boundaries are two marks; a line between them is one object, and the
        * reference draws exactly that. It also gives the pair somewhere to be while the profile
        * itself is behind the candles - without it a selected profile has no visible body to grab,
-       * which is the state anyone dragging one is in. Only while it is being worked on, because a
-       * finished profile standing alone on the chart is the point of everything else here. */
-      if ((hovered || selected) && layer !== 'under' && pts.length >= 2) {
+       * which is the state anyone dragging one is in. Always drawn, quiet when idle: the span is
+       * what a fixed-range profile IS, and a chart that only admits to it under the cursor makes
+       * the reader hunt for the thing the histogram is about. */
+      if (layer !== 'under' && pts.length >= 2) {
         ctx.save();
-        ctx.globalAlpha = A() * 0.85;
+        ctx.globalAlpha = A() * (hovered || selected ? 0.85 : 0.32);
         ctx.strokeStyle = d.color || PALETTE.inkDim;
         ctx.lineWidth = 1;
         ctx.beginPath();
@@ -2640,6 +2641,27 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
      stroke as a chain of beads and buries the ink under its own grips - and there is nothing
      to grab mid-stroke anyway: freehand points move together, not one by one. */
   const grips = (d.type === 'brush' || d.type === 'highlight') && pts.length > 2 ? [pts[0], pts[pts.length - 1]] : pts;
+  /* A FIXED-RANGE PROFILE KEEPS ITS HANDLES.
+   *
+   * Every other drawing is its own outline - a trend line shows where to grab it by BEING a line -
+   * but a profile's body is a histogram off to one side of the span it describes, so with the
+   * handles hidden there is nothing marking the two moments it is actually about. Reload the page
+   * and nothing is selected: the owner's report, twice, was a profile that came back with no dots
+   * and no boundaries until he clicked it. Quiet at rest, full weight when it is worked on. */
+  if (d.type === 'frvp' && !hovered && !selected && !d.locked && layer !== 'under') {
+    ctx.globalAlpha = A() * 0.4;
+    for (const p of grips) {
+      if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, HANDLE - 0.5, 0, Math.PI * 2);
+      ctx.fillStyle = PALETTE.bg;
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = d.color || PALETTE.inkDim;
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
   // a locked drawing shows no handles, because there is nothing to grab
   if (hovered && !selected && !d.locked) {
     ctx.globalAlpha = 0.55;

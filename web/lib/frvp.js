@@ -78,7 +78,15 @@ const LEGEND_H = 50;
 export const DEFAULTS = {
   /* ---- Inputs ---- */
   rowsLayout: 'Number Of Rows',
-  rowSize: 24,
+  /* BOTH REFERENCES SHIP 24, and 24 rows over a fixed range is a bar chart, not a profile: the
+     buckets are so tall that the shape which makes a profile worth drawing - where the volume
+     actually piled up - is averaged flat before it is painted. Traders who use the tool raise it
+     first thing (the owner's own TradingView install runs 500). 200 is the shipped middle: fine
+     enough to show structure on a day's range, and the pixel governor above coarsens it back
+     whenever the plot is too short to draw that many legibly, so a high number can never produce
+     the sawtooth. This number belongs to the SHIPPED layout, Number Of Rows. The one field is
+     read as ticks under the other layout, where anyone who switches is setting it themselves. */
+  rowSize: 200,
   volume: 'Up/Down',
   vaPct: 68,
   extendRight: false,
@@ -116,8 +124,13 @@ export const DEFAULTS = {
   showVal: false,
   valColor: '#68768f',
   valStyle: 'Dashed',
-  showPoc: false,
-  pocColor: '#e0c07a',
+  /* THE POC IS THE ONE LEVEL THAT SHIPS ON, and it ships as the row outlined rather than as a
+     line drawn through the range. It wears the SAME amber the footprint's own POC border wears,
+     because a chart that marks its busiest price two different ways in two different places is
+     asking the reader to learn the tool twice. VAH and VAL stay off: they are a pair of lines
+     across the whole range, and the busiest row is a thing the eye finds on its own. */
+  showPoc: true,
+  pocColor: '#e3b341',
   pocStyle: 'Solid',
   showDevPoc: false,
   devPocColor: '#a9863f',
@@ -128,7 +141,11 @@ export const DEFAULTS = {
   histogramBox: '#00000000',
 
   /* ---- Info label (the reference's "Show Info, Background") ---- */
-  showInfo: true,
+  /* OFF. A panel of numbers parked over the chart is the tool talking before it is asked: every
+     figure on it is already readable from the histogram, the axis tags or the row under the
+     cursor, and it lands on price the moment the range is dragged anywhere interesting. It is one
+     switch inside this drawing's own settings for anyone who wants the table. */
+  showInfo: false,
   infoBackground: true,
   /* A shade LIGHTER than the plot, not darker: the label has to lift off the chart to be read at a
      glance, and a panel the colour of the background is a panel nobody can see the edge of. */
@@ -170,7 +187,7 @@ export const DEFAULTS = {
   gradient: false,
   rotateGradient: false,
   tipGradient: false,
-  pocBorder: false,
+  pocBorder: true,
   pocFullSpan: false,
   rawPoc: false,
   showVa: true,
@@ -825,14 +842,29 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
   const x1 = Math.max(pts[0].x, pts[1].x);
   const boxW = Math.max(2, x1 - x0);
 
-  /* The range chrome shows only while the drawing is being WORKED ON - hovered, selected, or
-     still empty. The reference leaves a finished profile standing alone on the chart, and it is
-     right: permanent scaffolding around every profile is most of what reads as cheap. */
-  if (over && (hovered || selected || !bars.length)) {
-    ctx.globalAlpha = dim * 0.05;
-    ctx.fillStyle = d.color || PALETTE.inkDim;
-    ctx.fillRect(x0, 0, boxW, g.priceH);
-    ctx.globalAlpha = dim * 0.7;
+  /* THE RANGE BOUNDARIES ARE ALWAYS THERE.
+   *
+   * They used to appear only while the drawing was hovered or selected, on the reasoning that
+   * permanent scaffolding is what makes a tool look cheap. That was wrong for THIS drawing, and
+   * the owner reported it twice: a profile is a statement about a SPAN, and with the boundaries
+   * hidden there is nothing on the chart saying where that span begins and ends. Reload the page
+   * and nothing is selected, so a placed profile came back as a histogram floating with no visible
+   * reason for its shape - "it doesn't show the dots and the vertical lines" until you click it.
+   *
+   * What was cheap was their WEIGHT, not their presence. Always drawn, very quiet, and they
+   * brighten when the drawing is being worked on. The tint band stays with the working state
+   * alone: that one really is scaffolding. */
+  /* ...but only when some part of the span is actually on the plot. Drawn unconditionally they
+     are two lines at negative x for every profile the chart has scrolled past, which the canvas
+     clips away and which still costs a path per profile per frame. */
+  if (over && x1 >= 0 && x0 <= g.plotW) {
+    const active = hovered || selected || !bars.length;
+    if (active) {
+      ctx.globalAlpha = dim * 0.05;
+      ctx.fillStyle = d.color || PALETTE.inkDim;
+      ctx.fillRect(x0, 0, boxW, g.priceH);
+    }
+    ctx.globalAlpha = dim * (active ? 0.7 : 0.26);
     ctx.strokeStyle = d.color || PALETTE.inkDim;
     ctx.lineWidth = 1;
     ctx.setLineDash([3, 3]);
@@ -1024,7 +1056,10 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
         ctx.lineWidth = 1;
         ctx.strokeRect(Math.round(baseX) + (dir > 0 ? 0.5 : -0.5), yT + 0.5,
           Math.round(dir * wRow), Math.max(1, rh - 1));
-        if (!o.showValues && rh >= 8) {
+        /* NO HEIGHT TEST HERE, unlike the per-row values above. That gate exists because a column
+           of labels on 4px rows is a smear; this is ONE label, at the cursor, and the finer the
+           rows are the more it is the only way to read the number off them. */
+        if (!o.showValues) {
           ctx.font = `10px ${PALETTE.uiNum || PALETTE.ui}`;
           ctx.textBaseline = 'middle';
           ctx.textAlign = right ? 'right' : 'left';
@@ -1085,15 +1120,33 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
     if (o.pocBorder && pocRow) {
       /* Exocharts' POC BORDER: the row outlined rather than a line through it, optionally run
          across the whole range. Two marks for the same price would be one too many, so this
-         replaces the line rather than joining it. */
+         replaces the line rather than joining it.
+         A CLOSED BOX, which is what the footprint's own POC border draws two panes down: two
+         horizontal rules with open ends read as a gap in the profile rather than as one row
+         picked out, and the reader has already learnt the boxed version on the clusters. Full
+         span is the exception - a box round the whole range would be a frame, so that mode keeps
+         the ends open. Snapped to whole pixels off a half-pixel line, or a 1px stroke lands
+         across two rows of pixels and shows up as a 2px smear at one end of the box. */
       const px1 = o.pocFullSpan ? lineEnd : baseX + dir * maxW;
+      const yA = Math.round(pocRow.yT) + 0.5;
+      const yB = Math.round(pocRow.yT + pocRow.rh) - 0.5;
       ctx.strokeStyle = rgba(o.pocColor);
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(baseX, Math.round(pocRow.yT) + 0.5);
-      ctx.lineTo(px1, Math.round(pocRow.yT) + 0.5);
-      ctx.moveTo(baseX, Math.round(pocRow.yT + pocRow.rh) - 0.5);
-      ctx.lineTo(px1, Math.round(pocRow.yT + pocRow.rh) - 0.5);
+      if (o.pocFullSpan) {
+        ctx.moveTo(baseX, yA);
+        ctx.lineTo(px1, yA);
+        ctx.moveTo(baseX, yB);
+        ctx.lineTo(px1, yB);
+      } else {
+        const xA = Math.round(baseX) + 0.5 * dir;
+        const xB = Math.round(px1) - 0.5 * dir;
+        ctx.moveTo(xA, yA);
+        ctx.lineTo(xB, yA);
+        ctx.lineTo(xB, yB);
+        ctx.lineTo(xA, yB);
+        ctx.closePath();
+      }
       ctx.stroke();
     } else {
       level(poc, o.pocColor, o.pocStyle);
@@ -1206,6 +1259,9 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
     window.__frvpDiag = {
       tick: g.tickSize, step, rows: vp.rows.length, bars: bars.length, i0, i1,
       lo: vp.lo, hi: vp.hi, poc, vah: vp.vah, val: vp.val, volume: o.volume,
+      /* Whether the working chrome painted this frame, and why. "The handles do not show until I
+         click it again" is answerable from here without guessing at a screenshot. */
+      chrome: !!(hovered || selected), selected: !!selected, hovered: !!hovered,
       /* Where the histogram actually IS, not just how wide: a right-placed profile lives at the
          far end of its range, and anything cropping to the drawing needs the origin as well. */
       maxW, baseX, dir, x0: Math.min(baseX, baseX + dir * maxW),
