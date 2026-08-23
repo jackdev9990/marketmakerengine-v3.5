@@ -43,7 +43,9 @@
  * TradingView defaults to 70%. Ours is 68, and it is a setting.
  */
 
-import { PALETTE, short, full as fullNum, DASH_PATTERNS } from './draw.js';
+import {
+  PALETTE, short, full as fullNum, DASH_PATTERNS, snapTo, deviceRatio, crispStroke,
+} from './draw.js';
 import { aggregateCells, valueAreaOf } from './profile.js';
 import { stamp, displayZone } from './timefmt.js';
 import { maxOf } from './extent.js';
@@ -1138,6 +1140,24 @@ function optionsOf(d) {
  */
 export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {}) {
   const o = optionsOf(d);
+  /* THE DEVICE LATTICE.
+   *
+   * Every rectangle below used to be filled at whatever fraction of a pixel its arithmetic landed
+   * on, and a rectangle at a fractional coordinate is resampled across two columns of pixels. On
+   * a chart whose footprint cells are painstakingly snapped, the profile was the one object drawn
+   * a notch softer than everything around it - which is not a shape anyone can name, it is just
+   * the feeling that the tool is cheaper than the thing beside it.
+   *
+   * `sn` snaps a coordinate to a whole device pixel and `hair` is one device pixel wide, so a
+   * hairline is a hairline rather than one-and-a-half pixels of grey. Both go through the chart's
+   * own `crisp` flag, which is false while the viewport is moving: a drag keeps its sub-pixel
+   * positions and stays smooth, and everything lands on the grid the moment the hand stops. That
+   * is the bars' own bargain, and the profile now takes the same side of it. */
+  const dpr = deviceRatio(g);
+  const crisp = g.crisp !== false;
+  const sn = (v) => (crisp ? snapTo(v, dpr) : v);
+  const hair = 1 / dpr;
+
   /* The weight everything here is drawn at. It used to be the locked fade and nothing else, so a
      profile the user had set to 40% opacity came out at full strength - the slider moved, the
      value reached the context, and this line overwrote it before the first row was filled. The
@@ -1200,13 +1220,17 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
     }
     ctx.globalAlpha = dim * (active ? 0.7 : 0.26);
     ctx.strokeStyle = d.color || PALETTE.inkDim;
-    ctx.lineWidth = 1;
+    /* On the device grid, both of them: a one-pixel dashed rule at a half-pixel offset is a
+       two-pixel smudge, and these two lines are the only thing saying where the range IS. */
+    const ea = crispStroke(x0, dpr, 1);
+    const eb = crispStroke(x1, dpr, 1);
+    ctx.lineWidth = ea.width;
     ctx.setLineDash([3, 3]);
     ctx.beginPath();
-    ctx.moveTo(Math.round(x0) + 0.5, 0);
-    ctx.lineTo(Math.round(x0) + 0.5, g.priceH);
-    ctx.moveTo(Math.round(x1) + 0.5, 0);
-    ctx.lineTo(Math.round(x1) + 0.5, g.priceH);
+    ctx.moveTo(ea.pos, 0);
+    ctx.lineTo(ea.pos, g.priceH);
+    ctx.moveTo(eb.pos, 0);
+    ctx.lineTo(eb.pos, g.priceH);
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.globalAlpha = dim;
@@ -1296,8 +1320,8 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
     ctx.textBaseline = 'middle';
     for (let ri = 0; ri < vp.rows.length; ri++) {
       const r = vp.rows[ri];
-      const yT = Math.round(g.yOf(r.price + step));
-      const yB = Math.round(g.yOf(r.price));
+      const yT = sn(g.yOf(r.price + step));
+      const yB = sn(g.yOf(r.price));
       if (yB < -2 || yT > g.priceH + 2) continue;
       /* A one-pixel gap is what makes a histogram read as ROWS rather than as a smeared area. It
          is skipped when the row cannot afford one - and, per the desktop app's "Remove cluster
@@ -1306,8 +1330,12 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
          a quarter of a short one. Below six pixels it stops being a rule between rows and starts
          being a comb cut into the silhouette, so it is dropped and fine profiles come out solid -
          which is what a fine profile is for. */
-      const h = yB - yT;
-      const rh = Math.max(1, h - (!o.removeMargin && h >= 6 ? 1 : 0));
+      const h = Math.max(hair, yB - yT);
+      /* The gap is ONE DEVICE PIXEL, not one CSS pixel. A CSS pixel is one and a half device
+         pixels on a scaled display, so the rule that separates two rows was itself drawn across
+         two rows of pixels at two different strengths - a soft grey band pretending to be a
+         hairline. This is the thinnest mark the screen can actually make. */
+      const rh = Math.max(hair, h - (!o.removeMargin && h >= 6 ? hair : 0));
       const inVa = !o.showVa || (r.price + step / 2 <= vp.vah && r.price + step / 2 >= vp.val);
       const isPoc = poc >= r.price && poc < r.price + step;
       if (isPoc) pocRow = { yT, rh, price: r.price };
@@ -1359,14 +1387,24 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
         const a = ctx.globalAlpha;
         ctx.globalAlpha = dim;
         ctx.fillStyle = PALETTE.bg;
-        ctx.fillRect(px, yT + rh, (which === 'ask' ? -dir : dir) * pw, gapH);
+        bar(px, (which === 'ask' ? -dir : dir) * pw, yT + rh, gapH);
         ctx.globalAlpha = a;
+      };
+      /* ONE PLACE THAT FILLS A BAR, so no mode can forget the grid. Both x edges are snapped and
+         the width is what lies between them, which is the only way to get a whole number of
+         device pixels out of two fractional endpoints - rounding the width on its own leaves the
+         far edge wherever it was. */
+      const bar = (bx, bw, by, bh) => {
+        const xa = sn(bx);
+        const xb = sn(bx + bw);
+        const w0 = xb - xa;
+        ctx.fillRect(w0 < 0 ? xb : xa, by, Math.max(hair, Math.abs(w0)), bh);
       };
 
       if (o.volume === 'Total') {
         const w = (r.total / vp.maxTotal) * maxW;
         ctx.fillStyle = barPaint(ctx, upCol, baseX, baseX + dir * w, yT, yT + rh, o);
-        ctx.fillRect(baseX, yT, dir * w, rh);
+        bar(baseX, dir * w, yT, rh);
         rule(baseX, 'main');
       } else if (o.volume === 'Delta') {
         /* DELTA KEEPS ITS HUE OUTSIDE THE VALUE AREA, where every other mode goes neutral.
@@ -1380,7 +1418,7 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
         const signed = r.delta >= 0 ? o.vaUpColor : o.vaDownColor;
         const dCol = inVa ? signed : mixHex(signed, 0.34);
         ctx.fillStyle = barPaint(ctx, dCol, baseX, baseX + dir * w, yT, yT + rh, o);
-        ctx.fillRect(baseX, yT, dir * w, rh);
+        bar(baseX, dir * w, yT, rh);
         rule(baseX, 'main');
       } else if (o.volume === 'Bid-Ask Ladder') {
         /* TWO COLUMNS, the desktop app's own words for its bid-ask profile: bids measured from
@@ -1392,9 +1430,9 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
         const wA = (r.askVol / vp.maxSide) * half;
         const far = baseX + dir * maxW;
         ctx.fillStyle = barPaint(ctx, downCol, baseX, baseX + dir * wB, yT, yT + rh, o);
-        ctx.fillRect(baseX, yT, dir * wB, rh);
+        bar(baseX, dir * wB, yT, rh);
         ctx.fillStyle = barPaint(ctx, upCol, far, far - dir * wA, yT, yT + rh, o);
-        ctx.fillRect(far, yT, -dir * wA, rh);
+        bar(far, -dir * wA, yT, rh);
         /* Two runs, so two rules: the space between the columns is a genuine window onto the
            chart, and painting across it would turn the ladder into a solid block. */
         rule(baseX, 'bid');
@@ -1413,9 +1451,9 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
         const wB = wTot - wA;
         const mid = baseX + dir * wA;
         ctx.fillStyle = barPaint(ctx, upCol, baseX, mid, yT, yT + rh, o);
-        ctx.fillRect(baseX, yT, dir * wA, rh);
+        bar(baseX, dir * wA, yT, rh);
         ctx.fillStyle = barPaint(ctx, downCol, mid, baseX + dir * wTot, yT, yT + rh, o);
-        ctx.fillRect(mid, yT, dir * wB, rh);
+        bar(mid, dir * wB, yT, rh);
         /* One run: the two segments are contiguous, so one rule spans them both. */
         rule(baseX, 'main');
       }
@@ -1514,7 +1552,7 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
         ctx.globalAlpha = dim;
         const wPoc = (r.total / vp.maxTotal) * maxW;
         ctx.fillStyle = barPaint(ctx, o.pocColor, baseX, baseX + dir * wPoc, yT, yT + rh, o);
-        ctx.fillRect(baseX, yT, dir * wPoc, rh);
+        bar(baseX, dir * wPoc, yT, rh);
         /* The POC row is repainted after its mode drew it, so its rule is repainted with it. */
         rule(baseX, 'main');
       }
@@ -1529,12 +1567,16 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
   /* ---- the levels ---- */
   const level = (price, col, style, width = 1) => {
     if (!Number.isFinite(price)) return;
+    /* The POC is the single most important price on the profile and it was drawn as a one-pixel
+       line at a half-pixel offset - which on a scaled display is two rows of half-strength grey
+       rather than one row of the colour. On the grid it is one line, in the colour it names. */
+    const ln = crispStroke(g.yOf(price), dpr, width);
     ctx.strokeStyle = rgba(col);
-    ctx.lineWidth = width;
+    ctx.lineWidth = ln.width;
     ctx.setLineDash(dashFor(style));
     ctx.beginPath();
-    ctx.moveTo(vx0, Math.round(g.yOf(price)) + 0.5);
-    ctx.lineTo(lineEnd, Math.round(g.yOf(price)) + 0.5);
+    ctx.moveTo(vx0, ln.pos);
+    ctx.lineTo(lineEnd, ln.pos);
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.lineWidth = 1;
@@ -1687,6 +1729,10 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
   if (typeof window !== 'undefined') {
     window.__frvpDiag = {
       tick: g.tickSize, step, rows: vp.rows.length, bars: bars.length, i0, i1,
+      /* Whether this paint landed on the device grid. The whole sharpening story hangs off it and
+         it was never observable from outside, so nobody could tell whether it was reaching the
+         screen at all. */
+      crispFrame: crisp, dpr,
       lo: vp.lo, hi: vp.hi, poc, vah: vp.vah, val: vp.val, volume: o.volume,
       /* Whether the working chrome painted this frame, and why. "The handles do not show until I
          click it again" is answerable from here without guessing at a screenshot. */
@@ -1694,6 +1740,9 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
       /* Where the histogram actually IS, not just how wide: a right-placed profile lives at the
          far end of its range, and anything cropping to the drawing needs the origin as well. */
       maxW, baseX, dir, x0: Math.min(baseX, baseX + dir * maxW),
+      /* ...and its vertical extent, so anything measuring the shape can bound itself to the shape
+         instead of to the pane and end up measuring the candles behind it. */
+      y0: Math.min(g.yOf(vp.hi), g.yOf(vp.lo)), y1: Math.max(g.yOf(vp.hi), g.yOf(vp.lo)),
     };
   }
 

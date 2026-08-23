@@ -40,6 +40,7 @@ for (const [, g] of Object.entries(tree)) {
 const PREFIXES = [
   'CPL_DOM_', 'CPR_DOM_', 'CPL_', 'CPR_', 'DBArs_CVD_', 'DBArs_', 'DBars_',
   'TPO_', 'OI_Aggr_', 'OI_', 'NL_', 'NS_', 'DOM_', 'BAProfileFilterCluster_',
+  'BigTrades_', 'bigTrades_',
 ];
 const stripPrefix = (k) => {
   for (const p of PREFIXES) if (k.toLowerCase().startsWith(p.toLowerCase())) return k.slice(p.length);
@@ -61,7 +62,18 @@ const internal = [];
 for (const [path, rec] of Object.entries(exo)) {
   const leaf = stripPrefix(path.split('.').pop().replace(/\[\]$/, '')).toLowerCase();
   if (INTERNAL.test(path.split('.').pop())) { internal.push(path); continue; }
-  if (oursLeaves.has(leaf) || oursLabels.has(squash(leaf))) { have.push(path); continue; }
+  // His `showStDev_1` is our `stDev1` - the same control with a `show` on the front and an
+  // underscore in the middle. Without these variants the report claimed we had no VWAP standard
+  // deviation bands when we have three, which is exactly the kind of false gap that sends someone
+  // off to build something that already exists.
+  const variants = [
+    leaf,
+    squash(leaf),
+    squash(leaf).replace(/^show/, ''),
+    squash(leaf).replace(/^is/, ''),
+    squash(leaf).replace(/^enable/, ''),
+  ];
+  if (variants.some((v) => oursLeaves.has(v) || oursLabels.has(v))) { have.push(path); continue; }
   if (LOOKS_COLOUR.test(path)) { colourish.push(path); continue; }
   missing.push({ path, rec, leaf });
 }
@@ -109,10 +121,18 @@ out.push('   of his tools, so it reads larger than the work it represents.');
 out.push('3. Matching cannot tell whether our control of the same name BEHAVES the same. That is what');
 out.push('   `verify:exoparity` and the render checks are for.');
 out.push('');
-out.push('What the buckets do show reliably is WHERE he has depth we have not built. Two examples');
-out.push('worth reading from the tables below: his big-trade bubbles carry a lit 3D treatment');
-out.push('(`BigTrades_ambient`, `BigTrades_diffuse`), and his anchored VWAP carries three standard');
-out.push('deviation bands (`appearance.showStDev_1..3` with their own multipliers and fills).');
+out.push('That first caveat is not hypothetical. An earlier version of this report claimed his');
+out.push('anchored VWAP had three standard deviation bands we lacked. We have all three - his');
+out.push('`showStDev_1` is our `stDev1` - and the report was one `show` prefix away from sending');
+out.push('somebody off to rebuild a finished feature. Verify a gap before building it.');
+out.push('');
+out.push('These three were checked against our settings tree by hand and are real:');
+out.push('');
+out.push('- **Bid/ask profile.** `bidAskProfileMode` (Adaptive), `bidAskProfilerAdaptivity`,');
+out.push('  `bidAskProfilerHistory`. We have no bid/ask profile of any kind.');
+out.push('- **Lit 3D big trades.** His bubbles carry `BigTrades_ambient` and `BigTrades_diffuse`');
+out.push('  lighting terms. Ours have a single `look3d` toggle and no lighting model.');
+out.push('- **Axis styling.** `axisThick`, `axisWidth`, `axisTranspose`. We have none of them.');
 out.push('');
 
 const order = [...buckets.keys()].sort((a, b) => buckets.get(b).length - buckets.get(a).length);

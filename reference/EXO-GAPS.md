@@ -9,10 +9,10 @@ next.
 | | Count |
 |---|---|
 | His settings | 2438 |
-| We have a control of the same name | 219 |
+| We have a control of the same name | 289 |
 | Internal machinery, not user settings | 45 |
 | Colour and shading variants (excluded by policy) | 150 |
-| **Not implemented** | **2024** |
+| **Not implemented** | **1954** |
 
 **Treat the total as an upper bound and the buckets as the real signal.** Three things
 inflate it, and they are worth knowing before anyone quotes the number:
@@ -25,12 +25,20 @@ inflate it, and they are worth knowing before anyone quotes the number:
 3. Matching cannot tell whether our control of the same name BEHAVES the same. That is what
    `verify:exoparity` and the render checks are for.
 
-What the buckets do show reliably is WHERE he has depth we have not built. Two examples
-worth reading from the tables below: his big-trade bubbles carry a lit 3D treatment
-(`BigTrades_ambient`, `BigTrades_diffuse`), and his anchored VWAP carries three standard
-deviation bands (`appearance.showStDev_1..3` with their own multipliers and fills).
+That first caveat is not hypothetical. An earlier version of this report claimed his
+anchored VWAP had three standard deviation bands we lacked. We have all three - his
+`showStDev_1` is our `stDev1` - and the report was one `show` prefix away from sending
+somebody off to rebuild a finished feature. Verify a gap before building it.
 
-## Chart-wide  (697)
+These three were checked against our settings tree by hand and are real:
+
+- **Bid/ask profile.** `bidAskProfileMode` (Adaptive), `bidAskProfilerAdaptivity`,
+  `bidAskProfilerHistory`. We have no bid/ask profile of any kind.
+- **Lit 3D big trades.** His bubbles carry `BigTrades_ambient` and `BigTrades_diffuse`
+  lighting terms. Ours have a single `look3d` toggle and no lighting model.
+- **Axis styling.** `axisThick`, `axisWidth`, `axisTranspose`. We have none of them.
+
+## Chart-wide  (584)
 
 | His setting | His value | Varies across his tabs |
 |---|---|---|
@@ -43,109 +51,6 @@ deviation bands (`appearance.showStDev_1..3` with their own multipliers and fill
 | `bidAskProfileMode` | Adaptive | no |
 | `bidAskProfilerAdaptivity` | 3 | no |
 | `bidAskProfilerHistory` | 50 | no |
-| `BigTrades_3D` | true | no |
-| `BigTrades_ambient` | 0.25 | no |
-| `BigTrades_anchor` | true | no |
-| `BigTrades_anchorMargin` | 50 | no |
-| `BigTrades_autoSize` | true | no |
-| `BigTrades_behindCPR` | false | no |
-| `BigTrades_border` | true | no |
-| `BigTrades_borderW` | 1 | no |
-| `BigTrades_diffuse` | 0.75 | no |
-| `BigTrades_drawLine` | true | no |
-| `BigTrades_exclAggr` |  | no |
-| `BigTrades_exclMainAggr` | false | no |
-| `BigTrades_flowLR` | false | no |
-| `BigTrades_H_show` | false | no |
-| `BigTrades_HL_3D` | true | no |
-| `BigTrades_HL_ambient` | 0.25 | no |
-| `BigTrades_HL_autoSize` | true | no |
-| `BigTrades_HL_behindC` | false | no |
-| `BigTrades_HL_border` | true | no |
-| `BigTrades_HL_borderW` | 1 | no |
-| `BigTrades_HL_cpad` | 65 | no |
-| `BigTrades_HL_diffuse` | 0.75 | no |
-| `BigTrades_HL_exclAggr` |  | no |
-| `BigTrades_HL_exclMainAggr` | false | no |
-| `BigTrades_HL_filterSens` | 5 | no |
-| `BigTrades_HL_hsplit` | 3 | no |
-| `BigTrades_HL_opaque` | true | no |
-| `BigTrades_HL_rmax` | 25 | no |
-| `BigTrades_HL_rmaxCap` | 35 | no |
-| `BigTrades_HL_rmin` | 2 | no |
-| `BigTrades_HL_shape` | Circle | no |
-| `BigTrades_HL_shininess` | 32 | no |
-| `BigTrades_HL_sortByRadius` | Last On Top | no |
-| `BigTrades_HL_specular` | 0.15 | no |
-| `BigTrades_HL_text_max` | 50 | no |
-| `BigTrades_HL_text_min` | 15 | no |
-| `BigTrades_HL_text_pad` | 20 | no |
-| `BigTrades_HL_text_show` | true | no |
-| `BigTrades_HL_text_smart` | true | no |
-| `BigTrades_HL_text_vfmin` | 0 | no |
-| `BigTrades_HL_textMargin` | 3 | no |
-| `BigTrades_HL_vfmax` | 0 | no |
-| `BigTrades_HL_vfmin` | 0 | no |
-| `BigTrades_HL_vmax` | 200000 | no |
-| `BigTrades_HL_vmin` | 0 | no |
-| `BigTrades_HM_3D` | false | [false,true] |
-| `BigTrades_HM_ambient` | 0.25 | no |
-| `BigTrades_HM_autoSize` | true | no |
-| `BigTrades_HM_behindC` | false | no |
-| `BigTrades_HM_border` | true | no |
-| `BigTrades_HM_borderW` | 1 | no |
-| `BigTrades_HM_cpad` | -65 | no |
-| `BigTrades_HM_diffuse` | 0.75 | no |
-| `BigTrades_HM_exclAggr` |  | no |
-| `BigTrades_HM_exclMainAggr` | false | no |
-| `BigTrades_HM_filterSens` | 5 | [25,5,15,10] |
-| `BigTrades_HM_hsplit` | 3 | no |
-| `BigTrades_HM_opaque` | true | no |
-| `BigTrades_HM_rmax` | 25 | [5,25,10] |
-| `BigTrades_HM_rmaxCap` | 35 | [20,15,10,35] |
-| `BigTrades_HM_rmin` | 2 | no |
-| `BigTrades_HM_shape` | Circle | no |
-| `BigTrades_HM_shininess` | 32 | no |
-| `BigTrades_HM_sortByRadius` | Last On Top | no |
-| `BigTrades_HM_specular` | 0.15 | no |
-| `BigTrades_HM_text_max` | 50 | [25,50,40] |
-| `BigTrades_HM_text_min` | 15 | [33,50,20,15,5] |
-| `BigTrades_HM_text_pad` | 20 | no |
-| `BigTrades_HM_text_show` | true | [true,false] |
-| `BigTrades_HM_text_smart` | true | no |
-| `BigTrades_HM_text_vfmin` | 0 | no |
-| `BigTrades_HM_textMargin` | 3 | [3,5] |
-| `BigTrades_HM_vfmax` | 0 | [3000000,0] |
-| `BigTrades_HM_vfmin` | 0 | [200,10000,100,0,50000] |
-| `BigTrades_HM_vmax` | 200000 | no |
-| `BigTrades_HM_vmin` | 0 | no |
-| `BigTrades_lineWidth` | 1 | no |
-| `BigTrades_opaque` | true | no |
-| `BigTrades_pushByTime` | true | no |
-| `BigTrades_pushByTimeSpeed` | 50 | no |
-| `BigTrades_right` | 50 | no |
-| `BigTrades_rmax` | 30 | [30,10] |
-| `BigTrades_rmaxCap` | 50 | [50,20] |
-| `BigTrades_rmin` | 2 | no |
-| `BigTrades_shape` | Circle | no |
-| `BigTrades_shininess` | 32 | no |
-| `BigTrades_showHL` | false | no |
-| `BigTrades_showHM` | false | [false,true] |
-| `BigTrades_showRT` | false | [false,true] |
-| `BigTrades_space` | 1 | no |
-| `BigTrades_specular` | 0.15 | no |
-| `BigTrades_text_max` | 70 | no |
-| `BigTrades_text_min` | 20 | no |
-| `BigTrades_text_pad` | 30 | no |
-| `BigTrades_text_show` | true | no |
-| `BigTrades_text_smart` | true | no |
-| `BigTrades_text_vfmin` | 0 | no |
-| `BigTrades_textMargin` | 3 | no |
-| `BigTrades_vfmax` | 0 | [0,30000000] |
-| `BigTrades_vfmin` | 0 | [0,50000,50] |
-| `BigTrades_vmax` | 200000 | no |
-| `BigTrades_vmin` | 0 | no |
-| `BigTrades_width` | 500 | no |
 | `boxBorderThick` | false | no |
 | `candleBasedOnPrevClose` | true | no |
 | `candlesPadded` | false | no |
@@ -247,7 +152,6 @@ deviation bands (`appearance.showStDev_1..3` with their own multipliers and fill
 | `FPBS_Rows[].filterText` | false | no |
 | `FPBS_Rows[].hideText` | false | [false,true] |
 | `FPBS_Rows[].inverse` | false | no |
-| `FPBS_Rows[].isSession` | true | [true,false] |
 | `FPBS_Rows[].name` | Volume | ["Volume","Delta","CVD","Delta Max.","Delta Min."] |
 | `FPBS_Rows[].showPercentage` | false | no |
 | `FPBS_Rows[].steps` | 20 | [20,5] |
@@ -583,14 +487,12 @@ deviation bands (`appearance.showStDev_1..3` with their own multipliers and fill
 | `showObjTree` | false | no |
 | `showOFA_DMinMax` | false | no |
 | `showOFASuite` | false | [false,true] |
-| `showOI` | false | [true,false] |
 | `showOIDelta` | true | no |
 | `showPlugins` | false | [false,true] |
 | `showRektText` | false | [false,true] |
 | `showRektTextBox` | true | no |
 | `showRektTextShortNumbers` | true | no |
 | `showRektVol` | false | [false,true] |
-| `showSession` | false | no |
 | `showSessionEnd` | false | no |
 | `showSessionSeparator` | true | [true,false] |
 | `showSessionStart` | true | [true,false] |
@@ -680,17 +582,10 @@ deviation bands (`appearance.showStDev_1..3` with their own multipliers and fill
 | `vwapSettings.showLabelBordered` | true | [true,false] |
 | `vwapSettings.showPrice` | true | [true,false] |
 | `vwapSettings.showPriceBordered` | true | no |
-| `vwapSettings.showRange` | true | [true,false] |
 | `vwapSettings.showRangeLast` | true | [true,false] |
-| `vwapSettings.showStDev_1` | true | [true,false] |
 | `vwapSettings.showStDev_1_area` | true | no |
-| `vwapSettings.showStDev_1_mult` | 1 | no |
-| `vwapSettings.showStDev_2` | true | [true,false] |
 | `vwapSettings.showStDev_2_area` | true | no |
-| `vwapSettings.showStDev_2_mult` | 2 | no |
-| `vwapSettings.showStDev_3` | true | [true,false] |
 | `vwapSettings.showStDev_3_area` | true | no |
-| `vwapSettings.showStDev_3_mult` | 3 | no |
 | `vwapSettings.showStroke` | true | no |
 | `vwapSettings.showStroke_2` | false | no |
 | `vwapSettings.showStroke_3` | false | no |
@@ -732,23 +627,16 @@ deviation bands (`appearance.showStDev_1..3` with their own multipliers and fill
 | `yScalePadding` | 8 | no |
 | `zoomXY` | true | no |
 
-## Drawing tools  (517)
+## Drawing tools  (475)
 
 | His setting | His value | Varies across his tabs |
 |---|---|---|
 | `appearance.anchorLast` | true | no |
 | `appearance.bandStrokeOpacity` | 0.3 | no |
-| `appearance.showCVD` | true | [true,false] |
 | `appearance.showPrice` | true | no |
-| `appearance.showStDev_1` | false | no |
 | `appearance.showStDev_1_area` | true | no |
-| `appearance.showStDev_1_mult` | 1 | no |
-| `appearance.showStDev_2` | false | no |
 | `appearance.showStDev_2_area` | true | no |
-| `appearance.showStDev_2_mult` | 2 | no |
-| `appearance.showStDev_3` | false | no |
 | `appearance.showStDev_3_area` | true | no |
-| `appearance.showStDev_3_mult` | 3 | no |
 | `appearance.showStroke` | true | [true,false] |
 | `appearance.simplePrice` | false | no |
 | `appearance.stDevCustomDashWidth` | 6 | no |
@@ -790,16 +678,9 @@ deviation bands (`appearance.showStDev_1..3` with their own multipliers and fill
 | `stopLevels` |  | no |
 | `takeProfits` |  | no |
 | `tools.defaultLine.anchoredVWap.appearance.bandStrokeOpacity` | 0.3 | no |
-| `tools.defaultLine.anchoredVWap.appearance.showCVD` | false | no |
-| `tools.defaultLine.anchoredVWap.appearance.showStDev_1` | false | no |
 | `tools.defaultLine.anchoredVWap.appearance.showStDev_1_area` | true | no |
-| `tools.defaultLine.anchoredVWap.appearance.showStDev_1_mult` | 1 | no |
-| `tools.defaultLine.anchoredVWap.appearance.showStDev_2` | false | no |
 | `tools.defaultLine.anchoredVWap.appearance.showStDev_2_area` | true | no |
-| `tools.defaultLine.anchoredVWap.appearance.showStDev_2_mult` | 2 | no |
-| `tools.defaultLine.anchoredVWap.appearance.showStDev_3` | false | no |
 | `tools.defaultLine.anchoredVWap.appearance.showStDev_3_area` | true | no |
-| `tools.defaultLine.anchoredVWap.appearance.showStDev_3_mult` | 3 | no |
 | `tools.defaultLine.anchoredVWap.appearance.showStroke` | true | no |
 | `tools.defaultLine.anchoredVWap.appearance.stDevCustomDashWidth` | 6 | no |
 | `tools.defaultLine.anchoredVWap.appearance.stDevStrokeDasharray` | Solid | no |
@@ -954,16 +835,9 @@ deviation bands (`appearance.showStDev_1..3` with their own multipliers and fill
 | `tools.lines.binance_spot-BTCUSDT.toolsRoot_1[].appearance.hideCol2R4` | false | no |
 | `tools.lines.binance_spot-BTCUSDT.toolsRoot_1[].appearance.hideCol2R5` | false | no |
 | `tools.lines.binance_spot-BTCUSDT.toolsRoot_1[].appearance.limitWidth` | true | no |
-| `tools.lines.binance_spot-BTCUSDT.toolsRoot_1[].appearance.showCVD` | false | no |
-| `tools.lines.binance_spot-BTCUSDT.toolsRoot_1[].appearance.showStDev_1` | false | no |
 | `tools.lines.binance_spot-BTCUSDT.toolsRoot_1[].appearance.showStDev_1_area` | true | no |
-| `tools.lines.binance_spot-BTCUSDT.toolsRoot_1[].appearance.showStDev_1_mult` | 1 | no |
-| `tools.lines.binance_spot-BTCUSDT.toolsRoot_1[].appearance.showStDev_2` | false | no |
 | `tools.lines.binance_spot-BTCUSDT.toolsRoot_1[].appearance.showStDev_2_area` | true | no |
-| `tools.lines.binance_spot-BTCUSDT.toolsRoot_1[].appearance.showStDev_2_mult` | 2 | no |
-| `tools.lines.binance_spot-BTCUSDT.toolsRoot_1[].appearance.showStDev_3` | false | no |
 | `tools.lines.binance_spot-BTCUSDT.toolsRoot_1[].appearance.showStDev_3_area` | true | no |
-| `tools.lines.binance_spot-BTCUSDT.toolsRoot_1[].appearance.showStDev_3_mult` | 3 | no |
 | `tools.lines.binance_spot-BTCUSDT.toolsRoot_1[].appearance.showStroke` | true | no |
 | `tools.lines.binance_spot-BTCUSDT.toolsRoot_1[].appearance.stDevCustomDashWidth` | 6 | no |
 | `tools.lines.binance_spot-BTCUSDT.toolsRoot_1[].appearance.stDevStrokeDasharray` | Solid | no |
@@ -1023,17 +897,10 @@ deviation bands (`appearance.showStDev_1..3` with their own multipliers and fill
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].appearance.hideCol2R4` | false | no |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].appearance.hideCol2R5` | false | no |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].appearance.limitWidth` | true | no |
-| `tools.lines.bybit-BTCUSD.toolsRoot_1[].appearance.showCVD` | false | no |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].appearance.showPrice` | false | no |
-| `tools.lines.bybit-BTCUSD.toolsRoot_1[].appearance.showStDev_1` | false | no |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].appearance.showStDev_1_area` | true | no |
-| `tools.lines.bybit-BTCUSD.toolsRoot_1[].appearance.showStDev_1_mult` | 1 | no |
-| `tools.lines.bybit-BTCUSD.toolsRoot_1[].appearance.showStDev_2` | false | no |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].appearance.showStDev_2_area` | true | no |
-| `tools.lines.bybit-BTCUSD.toolsRoot_1[].appearance.showStDev_2_mult` | 2 | no |
-| `tools.lines.bybit-BTCUSD.toolsRoot_1[].appearance.showStDev_3` | false | no |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].appearance.showStDev_3_area` | true | no |
-| `tools.lines.bybit-BTCUSD.toolsRoot_1[].appearance.showStDev_3_mult` | 3 | no |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].appearance.showStroke` | true | no |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].appearance.simplePrice` | false | no |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].appearance.stDevCustomDashWidth` | 6 | no |
@@ -1152,16 +1019,9 @@ deviation bands (`appearance.showStDev_1..3` with their own multipliers and fill
 | `tools.lines.coinbase-BTC-USD.toolsRoot_1.count` | 1 | no |
 | `tools.lines.coinbase-BTC-USD.toolsRoot_1[].appearance.anchorLast` | false | no |
 | `tools.lines.coinbase-BTC-USD.toolsRoot_1[].appearance.bandStrokeOpacity` | 0.3 | no |
-| `tools.lines.coinbase-BTC-USD.toolsRoot_1[].appearance.showCVD` | false | no |
-| `tools.lines.coinbase-BTC-USD.toolsRoot_1[].appearance.showStDev_1` | false | no |
 | `tools.lines.coinbase-BTC-USD.toolsRoot_1[].appearance.showStDev_1_area` | true | no |
-| `tools.lines.coinbase-BTC-USD.toolsRoot_1[].appearance.showStDev_1_mult` | 1 | no |
-| `tools.lines.coinbase-BTC-USD.toolsRoot_1[].appearance.showStDev_2` | false | no |
 | `tools.lines.coinbase-BTC-USD.toolsRoot_1[].appearance.showStDev_2_area` | true | no |
-| `tools.lines.coinbase-BTC-USD.toolsRoot_1[].appearance.showStDev_2_mult` | 2 | no |
-| `tools.lines.coinbase-BTC-USD.toolsRoot_1[].appearance.showStDev_3` | false | no |
 | `tools.lines.coinbase-BTC-USD.toolsRoot_1[].appearance.showStDev_3_area` | true | no |
-| `tools.lines.coinbase-BTC-USD.toolsRoot_1[].appearance.showStDev_3_mult` | 3 | no |
 | `tools.lines.coinbase-BTC-USD.toolsRoot_1[].appearance.showStroke` | true | no |
 | `tools.lines.coinbase-BTC-USD.toolsRoot_1[].appearance.stDevCustomDashWidth` | 6 | no |
 | `tools.lines.coinbase-BTC-USD.toolsRoot_1[].appearance.stDevStrokeDasharray` | Solid | no |
@@ -1191,16 +1051,9 @@ deviation bands (`appearance.showStDev_1..3` with their own multipliers and fill
 | `tools.lines.hyperliquid-HYPE.toolsRoot_1.count` | 2 | no |
 | `tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.anchorLast` | false | no |
 | `tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.bandStrokeOpacity` | 0.3 | no |
-| `tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.showCVD` | false | no |
-| `tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.showStDev_1` | false | no |
 | `tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.showStDev_1_area` | true | no |
-| `tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.showStDev_1_mult` | 1 | no |
-| `tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.showStDev_2` | false | no |
 | `tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.showStDev_2_area` | true | no |
-| `tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.showStDev_2_mult` | 2 | no |
-| `tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.showStDev_3` | false | no |
 | `tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.showStDev_3_area` | true | no |
-| `tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.showStDev_3_mult` | 3 | no |
 | `tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.showStroke` | true | no |
 | `tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.stDevCustomDashWidth` | 6 | no |
 | `tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.stDevStrokeDasharray` | Solid | no |
@@ -1254,7 +1107,7 @@ deviation bands (`appearance.showStDev_1..3` with their own multipliers and fill
 | `tsizeAppearance[].prevStroke` | null | no |
 | `tsizeAppearance[].strokeWidth` | 1 | [1,1.5,2,2.5,3] |
 
-## TPO  (237)
+## TPO  (229)
 
 | His setting | His value | Varies across his tabs |
 |---|---|---|
@@ -1340,9 +1193,7 @@ deviation bands (`appearance.showStDev_1..3` with their own multipliers and fill
 | `TPO_Session2Name` | LONDON | no |
 | `TPO_Session3Name` | CME | no |
 | `TPO_Session4Name` | Pre-Close | no |
-| `TPO_ShowBuyTail` | false | no |
 | `TPO_ShowBuyTailRange` | true | no |
-| `TPO_ShowCloseArrow` | false | [false,true] |
 | `TPO_ShowCloseCluster` | true | no |
 | `TPO_ShowIB` | true | [true,false] |
 | `TPO_ShowNakedBuyTail` | false | no |
@@ -1394,7 +1245,6 @@ deviation bands (`appearance.showStDev_1..3` with their own multipliers and fill
 | `TPO_ShowNakedVALinesPrice` | false | no |
 | `TPO_ShowNakedVALinesPriceBorder` | false | no |
 | `TPO_showOnlyFirstSinglePrint` | true | [true,false] |
-| `TPO_ShowOpenArrow` | false | no |
 | `TPO_ShowOpenCluster` | true | no |
 | `TPO_ShowPOCPrice` | false | no |
 | `TPO_ShowPOCPriceBorder` | false | no |
@@ -1405,11 +1255,8 @@ deviation bands (`appearance.showStDev_1..3` with their own multipliers and fill
 | `TPO_ShowPOCRay2WidthAuto` | false | no |
 | `TPO_ShowPOCRayWidth` | 3 | [3,5,4] |
 | `TPO_ShowPOCRayWidthAuto` | false | no |
-| `TPO_ShowPoorHigh` | false | [false,true] |
 | `TPO_ShowPoorHighRange` | true | no |
-| `TPO_ShowPoorLow` | false | [false,true] |
 | `TPO_ShowPoorLowRange` | true | no |
-| `TPO_ShowSellTail` | false | no |
 | `TPO_ShowSellTailRange` | true | no |
 | `TPO_ShowSessionBAr` | true | no |
 | `TPO_ShowSessNameBold` | false | no |
@@ -1422,7 +1269,6 @@ deviation bands (`appearance.showStDev_1..3` with their own multipliers and fill
 | `TPO_ShowSinglePrints` | false | [true,false] |
 | `TPO_ShowSinglePrintsRange` | true | no |
 | `TPO_ShowStats` | false | no |
-| `TPO_showTickMultiplier` | true | no |
 | `TPO_showVADash` | true | no |
 | `TPO_showVADash1` | 8 | no |
 | `TPO_showVADash2` | 4 | no |
@@ -1430,7 +1276,6 @@ deviation bands (`appearance.showStDev_1..3` with their own multipliers and fill
 | `TPO_ShowVPDelta` | true | [true,false] |
 | `TPO_ShowVPOCPrice` | false | no |
 | `TPO_ShowVPOCPriceBorder` | false | no |
-| `TPO_showWidthMultiplier` | true | [true,false] |
 | `TPO_SinglePrintMinRange` | 3 | no |
 | `TPO_SinglePrintsWidth` | 3 | no |
 | `TPO_SinglePrintsWidthAuto` | true | no |
@@ -1798,6 +1643,108 @@ deviation bands (`appearance.showStDev_1..3` with their own multipliers and fill
 | `zoomOut.name` | Zoom-Out Chart | no |
 | `zoomOut.triggerInteraction` | handleZoomOut | no |
 
+## BigTrades  (97)
+
+| His setting | His value | Varies across his tabs |
+|---|---|---|
+| `BigTrades_3D` | true | no |
+| `BigTrades_ambient` | 0.25 | no |
+| `BigTrades_anchorMargin` | 50 | no |
+| `BigTrades_autoSize` | true | no |
+| `BigTrades_borderW` | 1 | no |
+| `BigTrades_diffuse` | 0.75 | no |
+| `BigTrades_drawLine` | true | no |
+| `BigTrades_exclAggr` |  | no |
+| `BigTrades_exclMainAggr` | false | no |
+| `BigTrades_flowLR` | false | no |
+| `BigTrades_H_show` | false | no |
+| `BigTrades_HL_3D` | true | no |
+| `BigTrades_HL_ambient` | 0.25 | no |
+| `BigTrades_HL_autoSize` | true | no |
+| `BigTrades_HL_behindC` | false | no |
+| `BigTrades_HL_border` | true | no |
+| `BigTrades_HL_borderW` | 1 | no |
+| `BigTrades_HL_cpad` | 65 | no |
+| `BigTrades_HL_diffuse` | 0.75 | no |
+| `BigTrades_HL_exclAggr` |  | no |
+| `BigTrades_HL_exclMainAggr` | false | no |
+| `BigTrades_HL_filterSens` | 5 | no |
+| `BigTrades_HL_hsplit` | 3 | no |
+| `BigTrades_HL_opaque` | true | no |
+| `BigTrades_HL_rmax` | 25 | no |
+| `BigTrades_HL_rmaxCap` | 35 | no |
+| `BigTrades_HL_rmin` | 2 | no |
+| `BigTrades_HL_shape` | Circle | no |
+| `BigTrades_HL_shininess` | 32 | no |
+| `BigTrades_HL_sortByRadius` | Last On Top | no |
+| `BigTrades_HL_specular` | 0.15 | no |
+| `BigTrades_HL_text_max` | 50 | no |
+| `BigTrades_HL_text_min` | 15 | no |
+| `BigTrades_HL_text_pad` | 20 | no |
+| `BigTrades_HL_text_show` | true | no |
+| `BigTrades_HL_text_smart` | true | no |
+| `BigTrades_HL_text_vfmin` | 0 | no |
+| `BigTrades_HL_textMargin` | 3 | no |
+| `BigTrades_HL_vfmax` | 0 | no |
+| `BigTrades_HL_vfmin` | 0 | no |
+| `BigTrades_HL_vmax` | 200000 | no |
+| `BigTrades_HL_vmin` | 0 | no |
+| `BigTrades_HM_3D` | false | [false,true] |
+| `BigTrades_HM_ambient` | 0.25 | no |
+| `BigTrades_HM_autoSize` | true | no |
+| `BigTrades_HM_behindC` | false | no |
+| `BigTrades_HM_border` | true | no |
+| `BigTrades_HM_borderW` | 1 | no |
+| `BigTrades_HM_cpad` | -65 | no |
+| `BigTrades_HM_diffuse` | 0.75 | no |
+| `BigTrades_HM_exclAggr` |  | no |
+| `BigTrades_HM_exclMainAggr` | false | no |
+| `BigTrades_HM_filterSens` | 5 | [25,5,15,10] |
+| `BigTrades_HM_hsplit` | 3 | no |
+| `BigTrades_HM_opaque` | true | no |
+| `BigTrades_HM_rmax` | 25 | [5,25,10] |
+| `BigTrades_HM_rmaxCap` | 35 | [20,15,10,35] |
+| `BigTrades_HM_rmin` | 2 | no |
+| `BigTrades_HM_shape` | Circle | no |
+| `BigTrades_HM_shininess` | 32 | no |
+| `BigTrades_HM_sortByRadius` | Last On Top | no |
+| `BigTrades_HM_specular` | 0.15 | no |
+| `BigTrades_HM_text_max` | 50 | [25,50,40] |
+| `BigTrades_HM_text_min` | 15 | [33,50,20,15,5] |
+| `BigTrades_HM_text_pad` | 20 | no |
+| `BigTrades_HM_text_show` | true | [true,false] |
+| `BigTrades_HM_text_smart` | true | no |
+| `BigTrades_HM_text_vfmin` | 0 | no |
+| `BigTrades_HM_textMargin` | 3 | [3,5] |
+| `BigTrades_HM_vfmax` | 0 | [3000000,0] |
+| `BigTrades_HM_vfmin` | 0 | [200,10000,100,0,50000] |
+| `BigTrades_HM_vmax` | 200000 | no |
+| `BigTrades_HM_vmin` | 0 | no |
+| `BigTrades_opaque` | true | no |
+| `BigTrades_pushByTime` | true | no |
+| `BigTrades_pushByTimeSpeed` | 50 | no |
+| `BigTrades_right` | 50 | no |
+| `BigTrades_rmax` | 30 | [30,10] |
+| `BigTrades_rmaxCap` | 50 | [50,20] |
+| `BigTrades_rmin` | 2 | no |
+| `BigTrades_shininess` | 32 | no |
+| `BigTrades_showHL` | false | no |
+| `BigTrades_showHM` | false | [false,true] |
+| `BigTrades_showRT` | false | [false,true] |
+| `BigTrades_space` | 1 | no |
+| `BigTrades_specular` | 0.15 | no |
+| `BigTrades_text_max` | 70 | no |
+| `BigTrades_text_min` | 20 | no |
+| `BigTrades_text_pad` | 30 | no |
+| `BigTrades_text_show` | true | no |
+| `BigTrades_text_smart` | true | no |
+| `BigTrades_text_vfmin` | 0 | no |
+| `BigTrades_textMargin` | 3 | no |
+| `BigTrades_vfmax` | 0 | [0,30000000] |
+| `BigTrades_vfmin` | 0 | [0,50000,50] |
+| `BigTrades_vmax` | 200000 | no |
+| `BigTrades_vmin` | 0 | no |
+
 ## Hotkeys - DOM  (50)
 
 | His setting | His value | Varies across his tabs |
@@ -1853,7 +1800,7 @@ deviation bands (`appearance.showStDev_1..3` with their own multipliers and fill
 | `tickInr.key` | + | no |
 | `tickInr.name` | Tick multiplier + | no |
 
-## DBArs  (40)
+## DBArs  (39)
 
 | His setting | His value | Varies across his tabs |
 |---|---|---|
@@ -1887,7 +1834,6 @@ deviation bands (`appearance.showStDev_1..3` with their own multipliers and fill
 | `DBars_gridType` | Dashed 1x1 | no |
 | `DBars_OverrideText` | false | no |
 | `DBArs_showBg2` | false | no |
-| `DBars_ShowGrid` | true | [true,false] |
 | `DBars_ShowGridLabels` | false | [false,true] |
 | `DBars_ShowGridMarkers` | true | [true,false] |
 | `DBArs_ShowWater` | false | [false,true] |
@@ -2018,7 +1964,7 @@ deviation bands (`appearance.showStDev_1..3` with their own multipliers and fill
 | `TPOMergeGroups` |  | no |
 | `TPOVisibleBoxes` |  | no |
 
-## NL  (19)
+## NL  (18)
 
 | His setting | His value | Varies across his tabs |
 |---|---|---|
@@ -2029,7 +1975,6 @@ deviation bands (`appearance.showStDev_1..3` with their own multipliers and fill
 | `NL_gridType` | Dashed 1x1 | no |
 | `NL_OverrideText` | false | no |
 | `NL_showBg2` | false | no |
-| `NL_ShowGrid` | true | [true,false] |
 | `NL_ShowGridLabels` | false | no |
 | `NL_ShowGridMarkers` | true | [true,false] |
 | `NL_ShowPushingSide` | false | no |
@@ -2042,7 +1987,7 @@ deviation bands (`appearance.showStDev_1..3` with their own multipliers and fill
 | `NL_zeroLineDashed` | true | [true,false] |
 | `NL_ZigZagSensitivity` | 0.05 | no |
 
-## NS  (19)
+## NS  (18)
 
 | His setting | His value | Varies across his tabs |
 |---|---|---|
@@ -2053,7 +1998,6 @@ deviation bands (`appearance.showStDev_1..3` with their own multipliers and fill
 | `NS_gridType` | Dashed 1x1 | no |
 | `NS_OverrideText` | false | no |
 | `NS_showBg2` | false | no |
-| `NS_ShowGrid` | true | [true,false] |
 | `NS_ShowGridLabels` | false | no |
 | `NS_ShowGridMarkers` | true | [true,false] |
 | `NS_ShowPushingSide` | false | no |
@@ -2066,7 +2010,7 @@ deviation bands (`appearance.showStDev_1..3` with their own multipliers and fill
 | `NS_zeroLineDashed` | true | no |
 | `NS_ZigZagSensitivity` | 0.05 | no |
 
-## OI  (18)
+## OI  (17)
 
 | His setting | His value | Varies across his tabs |
 |---|---|---|
@@ -2079,7 +2023,6 @@ deviation bands (`appearance.showStDev_1..3` with their own multipliers and fill
 | `OI_gridType` | Dashed 1x1 | no |
 | `OI_OverrideText` | false | no |
 | `OI_showBg2` | false | no |
-| `OI_ShowGrid` | true | [true,false] |
 | `OI_ShowGridLabels` | false | no |
 | `OI_ShowGridMarkers` | true | [true,false] |
 | `OI_showSessionLine` | true | [true,false] |
