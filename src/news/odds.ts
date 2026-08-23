@@ -38,6 +38,12 @@ const KALSHI_MIN_VOL = 200;
 const POLY_MIN_VOL_USD = 20_000;
 /* A volatile hour must not empty the feed of everything else. */
 const MAX_PER_POLL = 5;
+/* THE INFORMATIVE BAND. A market at 100% is not a forecast, it is a settled bet still being
+   quoted, and "Will Bitcoin be above $74,000 today: 100%, up 4 points" is the shape that makes a
+   feed look automated. Polymarket's daily up-or-down markets spend most of the session pinned at
+   an extreme, so they are the main thing this excludes. */
+const MIN_P = 0.05;
+const MAX_P = 0.95;
 
 /** What this feed last SAID about a market, which is what a move is measured against - not the
  *  last price we saw, or a market drifting a point at a time would never trip the threshold. */
@@ -150,7 +156,7 @@ export async function fetchKalshi(): Promise<RawItem[]> {
     for (const m of e.markets ?? []) {
       const p = num(m.last_price_dollars);
       const vol = num(m.volume_24h_fp);
-      if (!Number.isFinite(p) || p <= 0 || p >= 1) continue;
+      if (!Number.isFinite(p) || p < MIN_P || p > MAX_P) continue;
       if (!Number.isFinite(vol) || vol < KALSHI_MIN_VOL) continue;
       const prev = num(m.previous_price_dollars);
       /* A market's own leg names the outcome ("3.0% or above"); the event names the question. */
@@ -198,7 +204,7 @@ export async function fetchPolymarket(): Promise<RawItem[]> {
       const yes = num(arr[0]);
       if (Number.isFinite(yes)) p = yes;
     } catch { /* the last trade stands */ }
-    if (!Number.isFinite(p) || p <= 0 || p >= 1) continue;
+    if (!Number.isFinite(p) || p < MIN_P || p > MAX_P) continue;
     const chg = num(m.oneDayPriceChange);
     cands.push({
       key: `poly:${m.slug}`,

@@ -201,6 +201,16 @@ const signed = parseTelegram(`<div class="tgme_widget_message js" data-post="C/1
 if (signed.posts[0]?.title !== 'IRAN OIL MINISTER SAYS X - STATE MEDIA') {
   bad(`parse: a channel signature with spaces inside the brackets must come off, got "${signed.posts[0]?.title}"`);
 }
+
+/* A lead-in line is not a headline: "Key Events This Week:" says nothing on its own, and the
+   first-line rule turned exactly that into a row. A colon, or a line too short to be a sentence,
+   takes the next line with it. */
+const leadIn = parseTelegram(`<div class="tgme_widget_message js" data-post="C/2">
+  <div class="tgme_widget_message_text js-message_text">Key Events This Week:<br/>1. August CB Consumer Confidence - Tuesday<br/>2. July New Home Sales - Tuesday</div>
+  <time datetime="2026-08-23T12:31:06+00:00"></time></div>`, 'C');
+if (!/Key Events This Week: 1\. August CB Consumer Confidence/.test(leadIn.posts[0]?.title ?? '')) {
+  bad(`parse: a lead-in line must take the next line with it, got "${leadIn.posts[0]?.title}"`);
+}
 if (!tg.avatar) bad('parse: the channel avatar is where a telegram source gets its mark');
 
 if (canonicalUrl('https://x.com/a/b/?utm_source=rss&id=2#frag') !== 'https://x.com/a/b/?id=2') {

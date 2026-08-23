@@ -196,11 +196,21 @@ export function parseTelegram(html: string, channel: string): { posts: TgPost[];
       .replace(/[\s\u2014-]*\(\s*@[A-Za-z0-9_]+\s*\)[.]?\s*$/, '')
       .replace(/^[*\s]+/, '')
       .trim();
-    const head = clean(lines[0] ?? '');
-    const rest = lines.slice(1).map(clean).filter(Boolean).join(' ');
-    const text = head || rest;
+    let head = clean(lines[0] ?? '');
+    let rest = lines.slice(1).map(clean).filter(Boolean);
+    /* A LEAD-IN IS NOT A HEADLINE. These accounts open with "Key Events This Week:" and put the
+       substance on the next line, which the first-line rule turned into a row that says nothing.
+       The test is the COLON and nothing else: a length rule was tried first and it swallowed the
+       second line of "OPEC SAYS OUTPUT RISES", which is a complete headline at twenty-two
+       characters. A squawk line can be short; a line ending in a colon is announcing what comes
+       next. */
+    while (rest.length && /[::]$/.test(head)) {
+      head = `${head} ${rest.shift()}`.replace(/\s+/g, ' ').trim();
+      if (head.length > 80) break;
+    }
+    const text = head || rest.join(' ');
     if (!text) continue;
-    const body = head ? rest : '';
+    const body = head ? rest.join(' ') : '';
     posts.push({
       title: text.length > 240 ? `${text.slice(0, 237)}...` : text,
       ...(body || text.length > 240 ? { body: `${text}${body ? ` ${body}` : ''}` } : {}),
