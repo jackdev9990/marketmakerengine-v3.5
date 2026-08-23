@@ -154,6 +154,18 @@ function drawStats(ctx, s, x, y, cfg, font, opts = {}) {
   }
   if (!lines.length) return 0;
   ctx.font = `${cfg.fontSize}px ${font}`;
+  /* IT PRINTS WHEN THERE IS ROOM FOR IT, and not otherwise.
+   *
+   * A three-line caption per profile reads beautifully on the three sessions the reference shows
+   * and turns into a wall at twenty-five: the captions are wider than the profiles they name, so
+   * they overlap each other and every profile behind them. The rule is the one the open-interest
+   * readings use - a label earns its place by fitting the thing it describes - and it is applied
+   * to the block as a whole, because half a caption is not a shorter caption. */
+  if (Number.isFinite(opts.maxWidth)) {
+    for (const [text] of lines) {
+      if (ctx.measureText(text).width > opts.maxWidth) return 0;
+    }
+  }
   ctx.textAlign = opts.align === 'center' ? 'center' : 'left';
   ctx.globalAlpha = cfg.opacity / 100;
   const step = cfg.fontSize + 2;
@@ -659,8 +671,12 @@ export function drawTpoSessions(ctx, model, geom, cfg) {
     /* The two strips sit in different places, as the reference documents: MP statistics under the
        profile's low, MP statistics 2 at the top on the right-hand side of the TPO. Two strips in
        one corner would just read as eight lines of numbers. */
+    /* The room a caption has is the gap to the NEXT profile: past that it is standing on one. */
+    const room = Math.max(20, (nextX ?? geom.barsW) - box.x0 - 4);
+
     const yBottom = Math.min(geom.clipBottom - 4, geom.yOf(s.stats.low) + cfg.fontInfoLabels + 6);
-    drawStats(ctx, s, box.x0, yBottom, { ...cfg.mp, fontSize: cfg.fontInfoLabels }, font);
+    drawStats(ctx, s, box.x0, yBottom, { ...cfg.mp, fontSize: cfg.fontInfoLabels }, font,
+      { maxWidth: room });
 
     /* The second strip is the profile's CAPTION - what this distribution is: its POC, how the
        TPOs split around it, the average candle. Centred over the profile and growing upward from
@@ -682,6 +698,7 @@ export function drawTpoSessions(ctx, model, geom, cfg) {
       { ...cfg.mp2, fontSize: cfg.fontInfoLabels }, font,
       {
         up: true,
+        maxWidth: room,
         minY: geom.clipTop + cfg.fontInfoLabels + 4
           + (overLegend ? (geom.legendH || 0) : 0),
       });

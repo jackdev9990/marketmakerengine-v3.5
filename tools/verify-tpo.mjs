@@ -183,6 +183,39 @@ console.log('\nlabels');
     `a profile drawn past the right edge prints no labels inside the pane (${inPane.length} did)`);
 }
 
+/* ------------------------------------------------------------------ 3b. captions fit or go */
+
+console.log('\ncaption crowding');
+{
+  /* Sessions packed six pixels apart: the three-line caption is far wider than the gap to the
+     next profile, so none of them may print. This is the wall-of-text failure the open-interest
+     readings had, in the other renderer. */
+  /* barX is per BAR and the fixture puts 48 bars in a session, so this is a session every 29
+     pixels - which is what twenty-five days on a laptop actually looks like. */
+  const tight = geomFor({ barX: (i) => i * 0.6, barW: 0.6 });
+  const r = recorder();
+  drawTpoSessions(r.ctx, MODEL, tight, cfgFor({
+    'tpoMp2.show': true, 'tpoSet.showTicksMultTop': false, 'tpoSet.showWidthMultChart': false,
+    'tpoBlocks.showLetters': false,
+  }));
+  const captions = r.ops.filter((o) => o.op === 'fillText' && /POC|TPOs|ACR/.test(String(o.args[0])));
+  /* The NEWEST profile keeps its caption however tight the board is, and that is correct: there
+     is no next profile to its right, so it has the rest of the pane and nothing to collide with.
+     Every profile behind it goes quiet. Three lines is one caption. */
+  check(captions.length <= 3,
+    `only the newest profile captions when they are 29 pixels apart (${captions.length} lines)`);
+
+  /* The same sessions given a whole screen each: now they must. */
+  const roomy = geomFor({ barX: (i) => i * 600 + 20, barW: 6, barsW: 2000 });
+  const r2 = recorder();
+  drawTpoSessions(r2.ctx, MODEL, roomy, cfgFor({
+    'tpoMp2.show': true, 'tpoSet.showTicksMultTop': false, 'tpoSet.showWidthMultChart': false,
+    'tpoBlocks.showLetters': false,
+  }));
+  const cap2 = r2.ops.filter((o) => o.op === 'fillText' && /POC|TPOs|ACR/.test(String(o.args[0])));
+  check(cap2.length > 0, `the same caption prints when there is room (${cap2.length} lines)`);
+}
+
 /* ------------------------------------------------------------------ 4. the width stepper */
 
 console.log('\nwidth stepper');
