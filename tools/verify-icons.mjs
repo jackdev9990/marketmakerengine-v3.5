@@ -117,18 +117,18 @@ for (const name of Object.keys(ICONS)) {
   const authored = AUTHORED.has(name);
   if (framed && authored) bad(`${name} is both framed and authored - it cannot be on two grids`);
   if (!framed && !authored) bad(`${name} has no frame and is not authored - which grid is it on?`);
-  if (framed && !/^0 -960 960 960$/.test(FRAME[name])) bad(`${name} has an unexpected frame: ${FRAME[name]}`);
+  if (framed && !/^0 0 256 256$/.test(FRAME[name])) bad(`${name} has an unexpected frame: ${FRAME[name]}`);
 }
 for (const name of Object.keys(FRAME)) {
   if (!(name in ICONS)) bad(`FRAME names ${name}, which the set does not draw`);
 }
 
 /* ------------------------------------------------------------- 2c. WEIGHT
- * The seam between the two grids. Material's outline is 45.38/960 = 1.134 on a 24 grid; if our
+ * The seam between the two grids. Phosphor Light's outline is 12/256 = 1.125 on a 24 grid; if our
  * instruments drift off that number they become the heaviest thing in the menu, which is exactly
  * how the last set announced itself. */
-if (Math.abs(INSTRUMENT_STROKE - 45.38 / 960 * 24) > 0.01) {
-  bad(`INSTRUMENT_STROKE is ${INSTRUMENT_STROKE}; Material 300's own outline measures ${(45.38 / 960 * 24).toFixed(3)}`);
+if (Math.abs(INSTRUMENT_STROKE - 12 / 256 * 24) > 0.01) {
+  bad(`INSTRUMENT_STROKE is ${INSTRUMENT_STROKE}; Phosphor Light's own outline measures ${(12 / 256 * 24).toFixed(3)}`);
 }
 
 /* ----------------------------------------------------------- 3. ANCHOR MARKS
@@ -151,10 +151,10 @@ for (const [name, parts] of Object.entries(ICONS)) {
 /* --------------------------------------------------------------- 4. ONE SET
  * The generator may name exactly one icon package. */
 const gen = readFileSync('tools/gen-icons.mjs', 'utf8');
-for (const pkg of ['@tabler', 'tabler/icons', 'lucide-static', 'node_modules/lucide', 'iconoir', 'heroicons', 'phosphor', '@carbon', 'remixicon']) {
-  if (gen.includes(`node_modules/${pkg}`)) bad(`gen-icons.mjs still reads from ${pkg} - the set is Material Symbols, and only that`);
+for (const pkg of ['@tabler', 'tabler/icons', 'lucide-static', 'node_modules/lucide', 'iconoir', 'heroicons', '@material-symbols', '@carbon', 'remixicon', '@iconify']) {
+  if (gen.includes(`node_modules/${pkg}`)) bad(`gen-icons.mjs still reads from ${pkg} - the set is Phosphor Light, and only that`);
 }
-if (!gen.includes('node_modules/@material-symbols/svg-300/outlined')) bad('gen-icons.mjs no longer reads Material Symbols Outlined 300');
+if (!gen.includes('node_modules/@phosphor-icons/core/assets/light')) bad('gen-icons.mjs no longer reads Phosphor Light');
 
 /* ------------------------------------------------------- 5. EVERY NAME EXISTS
  * lucide() falls back to the cursor glyph when a name is missing, so a typo ships as a wrong icon

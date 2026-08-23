@@ -2,20 +2,27 @@
  *
  * ONE SET. That is the whole point of this file.
  *
- * SOURCE: Material Symbols, Outlined, weight 300 (Google, Apache-2.0). 7,798 icons, which is deep
- * enough that every generic slot in this app is filled by a real member of the set rather than by
- * something approximated - the map below misses nothing.
+ * SOURCE: Phosphor Icons, LIGHT weight (MIT). 1,512 icons per weight, and the map below misses
+ * nothing: every generic slot in this app is filled by a real member of the set rather than by
+ * something approximated.
  *
- * This is the fourth set this project has worn, and the reasons the first three came off are worth
- * keeping, because they are the same three mistakes any replacement can repeat:
+ * This is the fifth set this project has worn, and the reasons the first four came off are worth
+ * keeping, because they are the same mistakes any replacement can repeat:
  *
  *   Lucide     Feather ancestry - too soft, too friendly for a terminal.
  *   Tabler     2px terminals that read heavy beside everything else in the window.
  *   Iconoir    a pictogram set: a horseshoe magnet, a globe with continents drawn on it, an eye
  *              that is a squashed lens. Fine on a marketing page, wrong in a trading window.
+ *   Material   the set was right and the WEIGHT was not. Outlined 300 is drawn for a 24px UI; at
+ *              the 13 to 16px this app actually calls it at, filled outlines close up and a row
+ *              of them reads as a strip of small solid shapes. It also reads unmistakably as
+ *              Google's, which is a house style, in a window that is meant to read as an
+ *              instrument.
  *
- * Material Outlined 300 is the owner's pick and it is a good one for this: geometric, neutral,
- * never cute, and drawn to a published optical spec rather than to a house style.
+ * Phosphor Light is a hairline set: its own bar measures 12/256, which is 1.125 on a 24 grid.
+ * That is the weight the reference charting terminals draw their chrome at, and - the reason it
+ * matters here more than taste does - it is the weight our OWN instruments are stroked at. For
+ * four sets the two halves of this file have weighed different amounts. They no longer do.
  *
  * AUTHORED is the short remainder: the instruments no general icon set contains - a Fibonacci
  * retracement, a fixed-range volume profile, a pitchfork, a parallel channel, a long position.
@@ -27,88 +34,102 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 
-const DIR = 'node_modules/@material-symbols/svg-300/outlined';
+const DIR = 'node_modules/@phosphor-icons/core/assets/light';
+/* Phosphor files carry their weight in the name: `bell-light.svg`. */
+const FILE = (name) => `${name}-light.svg`;
 
 /* ------------------------------------------------------------------ CONTRACT
- * Measured off Material's own files, not invented:
+ * Measured off Phosphor's own files, not invented:
  *
- *   grid        viewBox "0 -960 960 960" - a 960 box with a NEGATIVE y origin. Nothing in this
- *               project may assume a 24 box any more; see FRAME below.
+ *   grid        viewBox "0 0 256 256". Nothing in this project may assume a 24 box; see FRAME.
  *   drawing     FILLED outlines, not strokes. There is no stroke-width to match.
- *   weight      the bar of `remove` is 45.38/960 wide = 1.134 on a 24 grid. That number is the
- *               whole reason INSTRUMENT_STROKE exists: our own glyphs are stroked, and at the 1.5
- *               they used to carry they were the heaviest thing in a menu of Material 300.
- *   ink         220..740 of 960 for a simple glyph = 5.5..18.5 on a 24 grid.
+ *   weight      the bar of `minus` runs 122..134 of 256 = 12 units = 1.125 on a 24 grid. That
+ *               number is what INSTRUMENT_STROKE has to equal: our own glyphs are stroked, and a
+ *               stroke that does not match the set's outline is the thing the eye picks out of a
+ *               menu before it reads a single glyph.
+ *   ink         40..216 of 256 for a simple glyph = 3.75..20.25 on a 24 grid.
  *
  * Two rules of our own, which are why an earlier set could not be read:
  *
  *   SILHOUETTE  two tools in the same menu must differ in OUTLINE, not in detail.
  *   MINIATURE   a drawing tool's icon is a small picture of what the tool draws.
  */
-const INSTRUMENT_STROKE = 1.134;
+const INSTRUMENT_STROKE = 1.125;
 
 /* ------------------------------------------------------------------- CHROME
  * ours: 'their-file-name'. Every generic slot in the app. */
 const CHROME = {
   /* pointer and window */
-  cursor: 'arrow_selector_tool', x: 'close', check: 'check', plus: 'add', minus: 'remove',
-  maximize: 'open_in_full', ellipsis: 'more_horiz', squarePlus: 'add_box',
-  chevronUp: 'keyboard_arrow_up', chevronDown: 'keyboard_arrow_down',
-  chevronLeft: 'keyboard_arrow_left', chevronRight: 'keyboard_arrow_right',
+  cursor: 'cursor', x: 'x', check: 'check', plus: 'plus', minus: 'minus',
+  maximize: 'arrows-out-simple', ellipsis: 'dots-three', squarePlus: 'plus-square',
+  chevronUp: 'caret-up', chevronDown: 'caret-down',
+  chevronLeft: 'caret-left', chevronRight: 'caret-right',
 
   /* actions */
-  settings: 'settings', pencil: 'edit', trash: 'delete', copy: 'content_copy',
-  search: 'search', star: 'star', bell: 'notifications', calendar: 'calendar_month',
-  clock: 'schedule', send: 'send', upload: 'upload', download: 'download',
-  camera: 'photo_camera', lock: 'lock', unlock: 'lock_open',
-  eye: 'visibility', eyeOff: 'visibility_off',
-  sync: 'refresh', rewind: 'history', undo: 'undo', redo: 'redo',
-  zap: 'bolt', grid: 'grid_view', sun: 'light_mode', layers: 'layers',
-  sliders: 'filter_list', globe: 'language',
-  /* The news feed's own door. Material's `newspaper` is a folded broadsheet - a silhouette no
-     other icon in this set shares, which is the rule a menu glyph has to pass. */
+  settings: 'gear-six', pencil: 'pencil-simple', trash: 'trash-simple', copy: 'copy',
+  search: 'magnifying-glass', star: 'star', bell: 'bell', calendar: 'calendar-blank',
+  clock: 'clock', send: 'paper-plane-tilt',
+  /* Up and down through a FLOOR, not a tray: the tray version of these two is a box with an
+     arrow in it, and at 13px a box with a small arrow in it is the same picture twice. */
+  upload: 'arrow-line-up', download: 'arrow-line-down',
+  camera: 'camera',
+  /* `lock-simple` over `lock`: the plain one wears a keyhole, and a keyhole at 13px is a smudge
+     in the middle of the body that reads as dirt on the screen. */
+  lock: 'lock-simple', unlock: 'lock-simple-open',
+  eye: 'eye', eyeOff: 'eye-slash',
+  sync: 'arrows-clockwise', rewind: 'clock-counter-clockwise',
+  undo: 'arrow-u-up-left', redo: 'arrow-u-up-right',
+  zap: 'lightning', grid: 'squares-four', sun: 'sun', layers: 'stack-simple',
+  sliders: 'faders-horizontal', globe: 'globe-simple',
+  /* The news feed's own door. A folded broadsheet - a silhouette no other icon in this set
+     shares, which is the rule a menu glyph has to pass. */
   newspaper: 'newspaper',
   /* INDICATORS. The thumb bar wore `trend` for this and `pencil` for drawing, and a trend line
      beside a pencil is two drawing tools: the one control that adds a study read as the one that
-     draws a line. Material's `query_stats` is a chart with a magnifier on it - the search-and-add
-     the phone sheet actually is - and shares its silhouette with nothing else in the set. */
-  studies: 'query_stats',
+     draws a line. A rising line in a frame is the study, and it is the only framed chart in the
+     chrome now that the candles are drawn here. */
+  studies: 'chart-line-up',
+  /* SNAP. Phosphor has a magnet, which is why this one is no longer authored: the horseshoe every
+     snap control has worn since the first drawing program, at the set's own weight rather than at
+     our approximation of it. */
+  magnet: 'magnet',
 
   /* transport */
-  play: 'play_arrow', pause: 'pause', skipBack: 'skip_previous', skipForward: 'skip_next',
+  play: 'play', pause: 'pause', skipBack: 'skip-back', skipForward: 'skip-forward',
 
   /* the chart's navigation cluster */
-  mouse: 'mouse', scrollLeft: 'arrow_back', scrollRight: 'arrow_forward',
-  zoomIn: 'zoom_in', zoomOutIcon: 'zoom_out',
-  resetView: 'restart_alt',          // put the view back the way it started
-  fitHeight: 'unfold_more',          // auto-scale: let the top and bottom move apart
-  toEnd: 'last_page',                // lock to the newest bar
+  mouse: 'mouse-simple', scrollLeft: 'arrow-left', scrollRight: 'arrow-right',
+  zoomIn: 'magnifying-glass-plus', zoomOutIcon: 'magnifying-glass-minus',
+  resetView: 'arrow-counter-clockwise',    // put the view back the way it started
+  fitHeight: 'arrows-out-line-vertical',   // auto-scale: let the top and bottom move apart
+  toEnd: 'caret-line-right',               // lock to the newest bar
 
-  /* new-tab tiles and hub rows */
-  candles: 'candlestick_chart', dom: 'table_rows', tpoCol: 'bar_chart', panes: 'view_agenda',
+  /* new-tab tiles and hub rows. The chart's own tile is AUTHORED - no general icon set draws a
+     candlestick, and a bar chart standing in for one on the tile that opens a candle chart is
+     the single most visible approximation this file could ship. */
+  dom: 'rows', tpoCol: 'chart-bar-horizontal', panes: 'cards',
 
   /* cursor faces */
-  eraserIcon: 'ink_eraser', demoCursor: 'radio_button_checked',
+  eraserIcon: 'eraser', demoCursor: 'radio-button',
 
-  /* drawing tools Material draws better than we would */
-  rect: 'crop_square', rotrectTool: 'crop_rotate', circleTool: 'circle',
-  triangleTool: 'change_history',
-  polylineTool: 'timeline',           // points joined by straight segments - the tool, drawn
-  pathTool: 'gesture',                // a freehand run, arrowless, distinct from the polyline
-  ray: 'arrow_right_alt',            // the anchor is in the label, not the glyph
-  trendAngle: 'square_foot',         // a set square: the angle tool, drawn as the tool
-  arrowTool: 'north_east', arrowMarkUp: 'arrow_upward', arrowMarkDown: 'arrow_downward',
-  text: 'title', brush: 'brush', paintBucket: 'format_color_fill',
-  measure: 'straighten',
-  prange: 'swap_vert',               // the extent between two prices
-  drange: 'swap_horiz',              // the same reading, turned ninety degrees
-  dprange: 'crop_free',              // both at once: a region
-  keyboard: 'keyboard', gripVertical: 'drag_indicator',
+  /* drawing tools the set draws better than we would */
+  rect: 'square', rotrectTool: 'diamond', circleTool: 'circle',
+  triangleTool: 'triangle',
+  polylineTool: 'polygon',            // points joined by straight segments - the tool, drawn
+  pathTool: 'scribble',               // a freehand run, distinct from the polyline's corners
+  trendAngle: 'angle',                // the angle tool, drawn as the angle it measures
+  arrowTool: 'arrow-up-right', arrowMarkUp: 'arrow-up', arrowMarkDown: 'arrow-down',
+  text: 'text-t', brush: 'paint-brush', paintBucket: 'paint-bucket',
+  measure: 'ruler',
+  prange: 'arrows-vertical',          // the extent between two prices
+  drange: 'arrows-horizontal',        // the same reading, turned ninety degrees
+  dprange: 'selection',               // both at once: a region
+  keyboard: 'keyboard', gripVertical: 'dots-six-vertical',
 };
 
 /* ----------------------------------------------------------------- AUTHORED
  * The instruments, on OUR 24 grid, stroked at INSTRUMENT_STROKE so they carry the same weight as
- * Material's outlines. Every entry is a picture of the thing the tool draws, and every entry
+ * the set's own outlines. Every entry is a picture of the thing the tool draws, and every entry
  * differs from its menu neighbours in silhouette.
  *
  * A part is a path `d` string, { c: [cx, cy, r] } for a circle, { r: [x, y, w, h, rx] } for a
@@ -120,9 +141,17 @@ const RING = (x, y, r = 2) => `{ c: [${x}, ${y}, ${r}] }`;      // anchor handle
 const TRI = (x, y, dir) => `{ d: "M${x} ${y - 2.5 * dir}l${2.6} ${3.5 * dir}h${-5.2}z", f: 1 }`;
 
 const AUTHORED = {
+  /* -- the chart itself ---------------------------------------------------
+     A CANDLESTICK, which no general icon set draws - Phosphor has six charts and not one of them
+     is the one this product is. Two candles rather than one, because a single body with two wicks
+     is a capital I at 13px, and one up and one down so the tile says what kind of chart it opens
+     rather than just that it is a chart. */
+  candles: ['"M8.5 3.5v3.5"', '"M8.5 17v3.5"', '{ r: [6, 7, 5, 10, 0.8] }',
+    '"M15.5 5v2.5"', '"M15.5 15.5v3.5"', '{ r: [13, 7.5, 5, 8, 0.8] }'],
+
   /* -- cursor faces ------------------------------------------------------ */
-  /* Material draws fiber_manual_record as a hollow ring in the outlined style, which made the dot
-     cursor and the circle tool the same picture. A dot cursor is a dot. */
+  /* The set's `record` is a ring, like its circle, which would make the dot cursor and the circle
+     tool the same picture. A dot cursor is a dot. */
   dotCursor: [D(12, 12, 2.5)],
   /* The crosshair, gapped at the centre so the pixel under it stays visible - which is the only
      reason a charting crosshair has a gap at all. */
@@ -139,6 +168,11 @@ const AUTHORED = {
   infoLine: ['"M5 16L19 4"', D(5, 16), D(19, 4), '"M5 20h14"', '"M5 18.5v3"', '"M19 18.5v3"'],
   /* A level across the whole chart, grabbed at one handle. */
   hline: ['"M2 12h20"', RING(8, 12)],
+  /* THE HORIZONTAL RAY, which sits directly beside hline in the Trend lines menu and used to be a
+     plain right arrow borrowed from the chrome - two rules across a 24 box, told apart by where a
+     dot sat. It is a level that starts at a price and never comes back, so it is drawn as one:
+     anchor on the left, head on the right, and nothing at all to the left of the anchor. */
+  ray: [D(3.5, 12), '"M6 12h14"', '"M16.5 8.5L20 12l-3.5 3.5"'],
   vline: ['"M12 2v20"', RING(12, 8)],
   crossLine: ['"M12 2v20"', '"M2 12h20"', RING(12, 12)],
 
@@ -176,8 +210,8 @@ const AUTHORED = {
   longPos: ['"M5 3h14v18H5z"', '"M5 15h14"', TRI(12, 9.5, 1)],
   shortPos: ['"M5 3h14v18H5z"', '"M5 9h14"', TRI(12, 14.5, -1)],
 
-  /* -- shapes Material has no member for ---------------------------------
-     Material ships `circle` and no oval, so Circle and Ellipse would be the same picture in the
+  /* -- shapes the set has no member for ---------------------------------
+     The set ships `circle` and no oval, so Circle and Ellipse would be the same picture in the
      same menu. Widened until the difference survives 13px - a slightly-squashed circle does not. */
   ellipseTool: ['"M12 6.5c5 0 9 2.5 9 5.5s-4 5.5-9 5.5-9-2.5-9-5.5 4-5.5 9-5.5z"'],
   /* Three tools that all bend, so they are separated by WHAT bends: a symmetric arc struck between
@@ -187,19 +221,15 @@ const AUTHORED = {
   dcurveTool: ['"M3 19C7 19 7 5 12 5s5 14 9 14"', D(3, 19), D(21, 19), D(12, 5)],
 
   /* -- brush and marker ---------------------------------------------------
-     Material's `brush` draws the brush. A highlighter has to differ from that AND from the
+     The set's `paint-brush` draws the brush. A highlighter has to differ from that AND from the
      pencil, and a third pen-shaped outline would not: the tell is the flat chisel end and the
      solid band it has laid down, which is the only filled bar anywhere in the set. */
   highlighter: ['"M15.5 3.5l3.5 3.5-9 9H6.5v-3.5z"', '"M12 7l3.5 3.5"', '{ r: [3, 18.5, 18, 3, 1.5], f: 1 }'],
 
-  /* -- the one piece of furniture Material has no member for --------------
-     There is no magnet in 7,798 icons. This is the horseshoe every snap control has worn since
-     the first drawing program, at this set's own weight. */
-  magnet: ['"M6 4v8a6 6 0 0 0 12 0V4"', '"M6 9h4"', '"M14 9h4"'],
 };
 
 /* ---------------------------------------------------------------- EXTRACTION
- * Material's outlines are FILLED paths. They are taken verbatim, fill flag and all - nothing here
+ * The set's outlines are FILLED paths. They are taken verbatim, fill flag and all - nothing here
  * re-plots a coordinate, because hand-transcribed geometry is what made an earlier set read as
  * machine-drawn, and that mistake was once committed inside the fix for it. */
 function extract(svg) {
@@ -214,11 +244,11 @@ const frames = [];
 const missing = [];
 for (const [ours, theirs] of Object.entries(CHROME)) {
   if (AUTHORED[ours]) { missing.push(`${ours} is in BOTH CHROME and AUTHORED`); continue; }
-  const f = join(DIR, `${theirs}.svg`);
-  if (!existsSync(f)) { missing.push(`${ours} -> material/${theirs} (no such icon)`); continue; }
+  const f = join(DIR, FILE(theirs));
+  if (!existsSync(f)) { missing.push(`${ours} -> phosphor/${theirs} (no such icon)`); continue; }
   const { vb, parts } = extract(readFileSync(f, 'utf8'));
-  if (!vb) { missing.push(`${ours} -> material/${theirs} (no viewBox)`); continue; }
-  if (!parts.length) { missing.push(`${ours} -> material/${theirs} (no drawable parts)`); continue; }
+  if (!vb) { missing.push(`${ours} -> phosphor/${theirs} (no viewBox)`); continue; }
+  if (!parts.length) { missing.push(`${ours} -> phosphor/${theirs} (no drawable parts)`); continue; }
   rows.push(`  ${ours}: [${parts.join(', ')}],`);
   frames.push(`  ${ours}: ${JSON.stringify(vb)},`);
 }
@@ -244,13 +274,13 @@ function replaceBlock(src, startMarker, body) {
 let src = readFileSync('web/lib/icons.js', 'utf8');
 src = replaceBlock(src, 'export const ICONS = {',
   `  /* GENERATED by tools/gen-icons.mjs - do not hand-edit. Everything above the AUTHORED\n`
-  + `     divider is Material's own data, verbatim, on its own grid. Add a name to CHROME or\n`
+  + `     divider is Phosphor's own data, verbatim, on its own grid. Add a name to CHROME or\n`
   + `     AUTHORED in that script and re-run it. */\n`
   + rows.join('\n'));
 src = replaceBlock(src, 'export const FRAME = {',
-  `  /* GENERATED. The viewBox for every icon NOT on our 24 grid - which is every icon Material\n`
-  + `     draws, because its box is "0 -960 960 960" with a negative y origin. A name absent from\n`
-  + `     this map is on the 24 grid and is stroked, not filled. */\n`
+  `  /* GENERATED. The viewBox for every icon NOT on our 24 grid - which is every icon the set\n`
+  + `     draws, because its box is "0 0 256 256". A name absent from this map is on the 24 grid\n`
+  + `     and is stroked, not filled. */\n`
   + frames.join('\n'));
 src = src.replace(/export const AUTHORED_NAMES = \[[\s\S]*?\n\];/,
   `export const AUTHORED_NAMES = [\n  ${Object.keys(AUTHORED).map((n) => `'${n}'`).join(', ')},\n];`);
@@ -259,4 +289,4 @@ src = src.replace(/export const INSTRUMENT_STROKE = [\d.]+;/,
 writeFileSync('web/lib/icons.js', src);
 
 console.log(`wrote ${Object.keys(CHROME).length + Object.keys(AUTHORED).length} icons `
-  + `(${Object.keys(CHROME).length} Material, ${Object.keys(AUTHORED).length} authored)`);
+  + `(${Object.keys(CHROME).length} Phosphor, ${Object.keys(AUTHORED).length} authored)`);
