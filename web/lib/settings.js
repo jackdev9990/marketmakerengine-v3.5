@@ -555,16 +555,12 @@ export function defaults() {
           'Venue follows the chart: a Bybit chart shows Bybit open interest. Bybit publishes no ' +
           'bulk OI archive but its API pages backwards, so the history is walked rather than ' +
           'downloaded. Pick a specific source to compare one venue against another.'),
-        /* OFF by default now, and the numbers were only half the reason.
-           They went on at his word - "you just add the numbers, it should be by default" - and
-           what that shipped was a pane carrying three drawings of one series at once: a coloured
-           field, a candle on top of it, and a column of contract counts threaded between them.
-           Each is defensible alone; together they are the screenshot he sent back as "not clean
-           and crisp". The reference draws ONE thing, the day's field, and reads at a glance
-           because of it. Both controls are still here and still work - this is which of them
-           speaks first. */
-        textType: pick('Text', 'None', ['None', 'OI Close', 'OI Delta', 'OI Delta %']),
-        candles: bool('Draw as candles', false),
+        /* ON by default, at his word: "you just add the numbers, it should be by default".
+           The pane's whole job is the contract count, and a number nobody switched on is a number
+           nobody reads. The label placer thins these out by measured width, so defaulting them on
+           costs nothing at density. */
+        textType: pick('Text', 'OI Close', ['None', 'OI Close', 'OI Delta', 'OI Delta %']),
+        candles: bool('Draw as candles', true),
         histogram: bool('Histogram mode', false),
         /* Visible range by default. Scaled against the FULL archive the pane's span is fifty
            million contracts while a session moves one - every candle rendered as a one-pixel dash
@@ -574,10 +570,7 @@ export function defaults() {
         shortNumbers: bool('Short numbers', true),
         showLastValue: bool('Show last value', true),
         fillSession: bool('Fill session histogram', true),
-        /* 13% was a wash you had to look for, which is why the candles were carrying the pane. At
-           half opacity, under its own solid outline, the field is the drawing and nothing else
-           has to be. */
-        fillOpacity: num('Fill session opacity', 50, 1, 100, 1),
+        fillOpacity: num('Fill session opacity', 13, 1, 100, 1),
         height: num('Indicator height', 110, 30, 300, 5),
         zigZag: bool('Zig-Zag', false),
         zigZagMinPct: num('ZigZag leg minimum %', 0.5, 0.01, 100, 0.01),
@@ -1193,47 +1186,6 @@ export function defaults() {
  * nobody. */
 const KEY = 'orderflow.settings.v7';
 
-/* ONE-TIME PATCHES, because a default only reaches a browser that has never stored anything.
- *
- * Bumping KEY is the blunt instrument: it re-defaults EVERYTHING, so changing the look of one
- * pane costs everyone with a configured workspace the whole workspace. A patch instead names the
- * handful of stored keys a redesign has made stale, drops exactly those so the new default lands,
- * and records that it ran - anything the reader sets afterwards is theirs and stays. */
-const PATCH_KEY = 'orderflow.settings.patched';
-const PATCHES = [
-  /* 2026-08-23: the OI pane stopped drawing its series three times over (field, candles and a
-     column of contract counts). A stored config from before that still carries the other two. */
-  { id: 'oi-field-2026-08-23', drop: { oi: ['candles', 'textType', 'fillOpacity'] } },
-];
-
-function applyPatches(saved) {
-  if (!saved) return saved;
-  let done = [];
-  try {
-    const raw = JSON.parse(localStorage.getItem(PATCH_KEY) || '[]');
-    if (Array.isArray(raw)) done = raw;
-  } catch { done = []; }
-  let ran = false;
-  for (const patch of PATCHES) {
-    if (done.includes(patch.id)) continue;
-    for (const [group, keys] of Object.entries(patch.drop)) {
-      if (!saved[group]) continue;
-      for (const k of keys) delete saved[group][k];
-    }
-    done.push(patch.id);
-    ran = true;
-  }
-  if (ran) {
-    /* Written back, or the patch runs again next load and keeps overriding a choice the reader
-       has since made deliberately. A blocked or full store is not worth losing the session over. */
-    try {
-      localStorage.setItem(PATCH_KEY, JSON.stringify(done));
-      localStorage.setItem(KEY, JSON.stringify(saved));
-    } catch { /* private mode, quota - the patch is cosmetic, the session is not */ }
-  }
-  return saved;
-}
-
 /** Merge stored values over defaults so a schema addition never breaks a saved config. */
 export function loadSettings() {
   /* A stored value using the old spelling is remapped rather than rejected: a hyphen should not
@@ -1246,7 +1198,6 @@ export function loadSettings() {
   } catch {
     saved = null;
   }
-  saved = applyPatches(saved);
   if (saved) {
     for (const [group, g] of Object.entries(base)) {
       const sg = saved[group];
