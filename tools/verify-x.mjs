@@ -13,6 +13,7 @@
  * repost filed as the account's own words, a headline ending in an ellipsis because the long-form
  * text was left in the truncated field, a link to a picture nobody can see printed as a sentence.
  */
+import { readFileSync } from 'node:fs';
 import { parseUserTweets, totp, xStatus, xSpacingMs } from '../src/news/x.js';
 
 const fail = [];
@@ -196,6 +197,32 @@ if (process.env.X_AUTH_TOKEN) {
 /* Whatever the state, the cookies are never in what the server hands a browser. */
 for (const [k, v] of Object.entries(st)) {
   if (typeof v === 'string' && /^[0-9a-f]{32,}$/.test(v)) bad(`x: status.${k} looks like a credential and must not be published`);
+}
+
+/* ------------------------------------------------- the route on a dead session
+ *
+ * This one is asserted against the SOURCE, because it cannot be reached from here without a real
+ * rejection from X and it is the failure that would be least visible if it regressed.
+ *
+ * When a session exists and X has stopped accepting it, the poller must fail those sources with the
+ * reason on them. It must NOT fall back to the anonymous embed route: that route is metered on the
+ * production box's address and answers with a frozen timeline for exactly these handles, so an
+ * expired cookie would present as five accounts going quiet - which is the one thing this feed's
+ * whole health design exists to prevent. So the poller routes on xConfigured(), never on xReady().
+ */
+const poller = readFileSync(new URL('../src/news/poller.ts', import.meta.url), 'utf8');
+if (!/if \(xConfigured\(\)\) \{/.test(poller)) {
+  bad('x: the poller must choose its X route on xConfigured(), so a refused session fails loudly');
+}
+if (/xReady\(/.test(poller)) {
+  bad('x: the poller must not route on xReady() - a refused session would fall back to the embed');
+}
+
+/* And the credentials must not be reachable from anything the server publishes. */
+const mod = readFileSync(new URL('../src/news/x.ts', import.meta.url), 'utf8');
+const status = mod.slice(mod.indexOf('export function xStatus'), mod.indexOf('export async function whoAmI'));
+for (const field of ['authToken', 'ct0']) {
+  if (status.includes(field)) bad(`x: xStatus() names ${field}, which is a credential and is published to browsers`);
 }
 
 if (fail.length) {

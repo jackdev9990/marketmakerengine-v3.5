@@ -119,6 +119,13 @@ let session: XSession | null = null;
 let sessionLoaded = false;
 /** Set when X answered "who are you" to a call this session made. */
 let sessionRejected: string | null = null;
+let rejectedAt = 0;
+
+/* HOW LONG A REJECTION IS BELIEVED. An expired cookie does not un-expire, so re-asking every minute
+   across five sources is five dead calls a minute against an account that is already in trouble.
+   Ten minutes is long enough to stop that and short enough that a transient refusal - X does
+   occasionally answer 403 to a perfectly good session under load - heals without an operator. */
+const REJECT_TTL_MS = 600_000;
 
 function readSessionFile(): XSession | null {
   try {
@@ -140,6 +147,7 @@ export function saveSession(s: XSession): void {
   session = s;
   sessionLoaded = true;
   sessionRejected = null;
+  rejectedAt = 0;
 }
 
 /**
@@ -163,9 +171,29 @@ export function loadSession(): XSession | null {
   return session;
 }
 
-/** True when this process has an X session it has not seen rejected. */
+/**
+ * True when this install HAS a session, whether or not X is currently accepting it.
+ *
+ * This is the one the poller routes on, and the distinction from xReady() is the whole point. A
+ * session that X has stopped accepting must NOT quietly send the feed back to the anonymous embed
+ * route: that route is metered on the production box's address and returns frozen timelines for
+ * exactly these handles, so the failure would look like five accounts going quiet rather than like
+ * one cookie expiring. Configured and refused is an ERROR with a reason on it. Not configured at
+ * all is a different thing, and the embed is an honest answer to it.
+ */
+export function xConfigured(): boolean {
+  return !!loadSession();
+}
+
+/** True when this process has an X session and X is accepting it. */
 export function xReady(): boolean {
-  return !!loadSession() && !sessionRejected;
+  if (!loadSession()) return false;
+  /* A rejection older than the window is worth one more try - see REJECT_TTL_MS. */
+  if (sessionRejected && Date.now() - rejectedAt > REJECT_TTL_MS) {
+    sessionRejected = null;
+    rejectedAt = 0;
+  }
+  return !sessionRejected;
 }
 
 /* -------------------------------------------------------- the rate limit lane
@@ -442,6 +470,7 @@ async function graphql(op: string, variables: unknown, retry = 0): Promise<unkno
     sessionRejected = /suspend/i.test(body) ? 'the X account is suspended'
       : /locked/i.test(body) ? 'the X account is locked and needs a browser sign-in'
         : 'X rejected the session - it has expired or been revoked';
+    rejectedAt = Date.now();
     throw new XError(sessionRejected, res.status);
   }
   if (res.status === 404 && retry < 2) {
@@ -467,6 +496,7 @@ async function graphql(op: string, variables: unknown, retry = 0): Promise<unkno
     if (!(json as { data?: unknown }).data) throw new XError(msg || 'X returned an error with no message');
   }
   sessionRejected = null;
+  rejectedAt = 0;
   pausedUntil = 0;
   pauseReason = null;
   return json;
@@ -661,6 +691,9 @@ export function parseUserTweets(json: unknown, handle: string): XPosts {
 export async function fetchXUser(handle: string): Promise<XPosts> {
   const wait = xPausedFor();
   if (wait > 0) throw new XError(`${pauseReason ?? 'paused'}, ${Math.ceil(wait / 1000)}s left`);
+  /* xReady() clears a stale rejection, so this both short-circuits a dead session and lets one
+     through every ten minutes to find out whether it is still dead. */
+  if (!xReady()) throw new XError(sessionRejected ?? 'no X session is configured');
   const id = await userId(handle);
   const json = await graphql('UserTweets', {
     userId: id,
@@ -682,7 +715,9 @@ export function xStatus() {
   const s = loadSession();
   return {
     configured: !!s,
-    ok: !!s && !sessionRejected,
+    /* Through xReady() so the line agrees with the behaviour: a rejection older than its window is
+       not reported as a live failure, because the next poll is going to try again. */
+    ok: xReady(),
     account: s?.screenName ?? null,
     /* Where the session came from, because "I changed the file and nothing happened" is otherwise
        unanswerable when the environment is also set. */
@@ -709,12 +744,14 @@ export async function whoAmI(): Promise<string> {
   noteLimits(res);
   if (res.status === 401 || res.status === 403) {
     sessionRejected = 'X rejected the session - it has expired or been revoked';
+    rejectedAt = Date.now();
     throw new XError(sessionRejected, res.status);
   }
   if (!res.ok) throw new XError(`HTTP ${res.status}`, res.status);
   const j = await res.json() as { screen_name?: string };
   if (!j.screen_name) throw new XError('X answered without naming the account');
   sessionRejected = null;
+  rejectedAt = 0;
   return j.screen_name;
 }
 

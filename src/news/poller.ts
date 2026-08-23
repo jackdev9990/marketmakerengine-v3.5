@@ -33,7 +33,7 @@ import { warmLogos } from './logos.js';
 import { fetchKalshi, fetchPolymarket } from './odds.js';
 import { fetchBinanceListings, fetchUpbitListings } from './exchange.js';
 import { fetchBsky } from './bsky.js';
-import { fetchXUser, xPausedFor, xReady, xSpacingMs, xStatus } from './x.js';
+import { fetchXUser, xConfigured, xPausedFor, xSpacingMs, xStatus } from './x.js';
 import type { NewsItem, Source, SourceHealth } from './types.js';
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
@@ -223,7 +223,10 @@ async function poll(st: State): Promise<void> {
          whatever it feels like, which for some handles is a snapshot weeks old. The registry
          therefore carries the accounts and this decides how they are read. */
       raws = await xLane(async () => {
-        if (xReady()) {
+        /* CONFIGURED, not ready. A session X has stopped accepting fails this source with the
+           reason on it; it does not fall back to the anonymous route, because that would answer
+           with a frozen timeline and read as a quiet account instead of an expired cookie. */
+        if (xConfigured()) {
           const got = await fetchXUser(st.src.url);
           if (got.avatar) void learnAvatar(st.src.id, got.avatar);
           return got.posts;
@@ -318,7 +321,7 @@ export function startNews(): void {
    * on each. That is a statement about the ROUTE, not about the account, so the moment a session
    * exists the same rows become the fastest sources in the feed and there is nothing for an
    * operator to remember to switch on. Take the session away and they go quiet again. */
-  if (xReady()) for (const src of SOURCES) if (src.kind === 'x') enabled.add(src.id);
+  if (xConfigured()) for (const src of SOURCES) if (src.kind === 'x') enabled.add(src.id);
   /* Before the ring is filled, so a source turned off is absent from the seed as well as from the
      stream - see setSourceFilter in store.ts. */
   setSourceFilter((src) => enabled.has(src));
