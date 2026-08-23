@@ -13,6 +13,31 @@ The news feed has two ways to read an X account and picks by itself.
 Everything below is about giving this install a session. Nothing else has to change: the poller
 turns the X rows on when it finds one and lets them go dark again when it does not.
 
+## Why a session, and not a guest token
+
+Asked and measured on 2026-08-23, because if X could be read without an account then none of the
+risk below would be worth taking.
+
+A GUEST TOKEN STILL WORKS, and that is the trap. One `POST /1.1/guest/activate.json`, no account,
+and `UserTweets` answers **200 with 300KB of perfectly well-formed timeline** - a hundred posts,
+correct ids, correct links, an avatar, everything this parser needs. `UserByScreenName` answers too.
+It looks exactly like success.
+
+Every entry in it is stamped `profile_best_highlights`. It is the account's **greatest hits**, not
+its timeline. First Squawk's came back with the newest post nine months old and the oldest from
+March 2020, and nothing else in the response says so.
+
+That is the same failure the embed route has - a plausible answer that is quietly years behind - and
+it is worse here, because everything else about it is right. So `x.ts` reads that label and treats a
+curated answer as an ERROR with its own sentence. It is never a hundred rows the age filter happens
+to throw away, because that reads as a quiet account.
+
+`tools/fixtures/x-timeline.json` is three entries of that captured response, kept as the gate's
+evidence.
+
+**A session is therefore load-bearing, not a convenience.** There is no free anonymous route to a
+current X timeline.
+
 ## What it costs
 
 **It is against X's terms.** Automated access with a logged-in account is not permitted, and the

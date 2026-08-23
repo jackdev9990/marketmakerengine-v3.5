@@ -622,7 +622,35 @@ function textOf(t: TweetResult): string {
   return decodeEntities(text).replace(/\s+/g, ' ').trim();
 }
 
-export interface XPosts { posts: RawItem[]; avatar: string | null }
+export interface XPosts {
+  posts: RawItem[];
+  avatar: string | null;
+  /** Set when X answered with the account's greatest hits instead of its timeline. See below. */
+  curated?: boolean;
+}
+
+/* X LABELS ITS OWN ENTRIES, and one of those labels has to be believed.
+ *
+ * MEASURED 2026-08-23, and it is the reason a session is not optional. A GUEST token - no account,
+ * one POST to activate - is still accepted by UserTweets and answers 200 with 300KB of perfectly
+ * well-formed timeline. Every entry in it is stamped `profile_best_highlights`: it is the account's
+ * GREATEST HITS, not its timeline. First Squawk's came back a hundred posts deep with the newest
+ * nine months old and the oldest from March 2020, and nothing in the response says so except this
+ * one string.
+ *
+ * That is the same trap the embed route sets - a plausible answer that is quietly years behind -
+ * and it is worse here because everything else about the response is right. So the label is read
+ * and a curated answer is an ERROR with its own sentence, never a hundred rows the age filter
+ * happens to throw away.
+ */
+function componentsOf(node: unknown, out: Set<string>): void {
+  if (!node || typeof node !== 'object') return;
+  if (Array.isArray(node)) { for (const v of node) componentsOf(v, out); return; }
+  const o = node as Record<string, unknown>;
+  const info = o.clientEventInfo as { component?: unknown } | undefined;
+  if (info && typeof info === 'object' && typeof info.component === 'string') out.add(info.component);
+  for (const v of Object.values(o)) if (v && typeof v === 'object') componentsOf(v, out);
+}
 
 /**
  * Turn one UserTweets response into rows.
@@ -636,6 +664,10 @@ export function parseUserTweets(json: unknown, handle: string): XPosts {
   /* `timeline_v2` on the current client and `timeline` on the one before it. Both are read, because
      a client that only knows the newer name goes silent the day X reverts. */
   walkEntries(result?.timeline_v2 ?? result?.timeline ?? result ?? json, results);
+
+  const components = new Set<string>();
+  componentsOf(result ?? json, components);
+  const curated = components.size > 0 && [...components].every((c) => c.includes('highlight'));
 
   const posts: RawItem[] = [];
   let avatar: string | null = null;
@@ -678,7 +710,7 @@ export function parseUserTweets(json: unknown, handle: string): XPosts {
       guid: id,
     });
   }
-  return { posts, avatar };
+  return { posts, avatar, ...(curated ? { curated: true } : {}) };
 }
 
 /**
@@ -704,6 +736,10 @@ export async function fetchXUser(handle: string): Promise<XPosts> {
     withV2Timeline: true,
   });
   const got = parseUserTweets(json, handle);
+  if (got.curated) {
+    throw new XError('X answered with the account\'s highlights rather than its timeline, which is what it '
+      + 'serves a request it does not consider signed in');
+  }
   if (!got.posts.length) throw new XError('the timeline came back with no posts');
   return got;
 }

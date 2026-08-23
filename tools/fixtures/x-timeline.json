@@ -1,0 +1,529 @@
+{
+ "data": {
+  "user": {
+   "result": {
+    "__typename": "User",
+    "timeline": {
+     "timeline": {
+      "instructions": [
+       {
+        "type": "TimelineClearCache"
+       },
+       {
+        "type": "TimelineAddEntries",
+        "entries": [
+         {
+          "content": {
+           "__typename": "TimelineTimelineItem",
+           "clientEventInfo": {
+            "component": "profile_best_highlights",
+            "element": "tweet"
+           },
+           "entryType": "TimelineTimelineItem",
+           "itemContent": {
+            "__typename": "TimelineTweet",
+            "itemType": "TimelineTweet",
+            "tweetDisplayType": "Tweet",
+            "tweet_results": {
+             "result": {
+              "__typename": "Tweet",
+              "birdwatch_pivot": {
+               "destinationUrl": "https://twitter.com/i/birdwatch/n/1951828231545368755",
+               "footer": {
+                "entities": [
+                 {
+                  "fromIndex": 83,
+                  "ref": {
+                   "type": "TimelineUrl",
+                   "url": "https://x.com/i/flow/join-birdwatch",
+                   "urlType": "ExternalUrl"
+                  },
+                  "toIndex": 96
+                 }
+                ],
+                "text": "Context is written by people who use X, and appears when rated helpful by others.  Find out more."
+               },
+               "footerIconType": "BirdwatchEyeOff",
+               "iconType": "BirdwatchV1Icon",
+               "note": {
+                "is_community_note_translatable": false,
+                "language": "en",
+                "rest_id": "1951828231545368755"
+               },
+               "shorttitle": "Readers added context",
+               "subtitle": {
+                "entities": [
+                 {
+                  "fromIndex": 276,
+                  "ref": {
+                   "type": "TimelineUrl",
+                   "url": "https://t.co/nfvRIKsDNG",
+                   "urlType": "ExternalUrl"
+                  },
+                  "toIndex": 303
+                 }
+                ],
+                "text": "This is not new.  In late September 2021, the People’s Bank of China (PBOC) banned all cryptocurrency transactions.  The cited reasons include the facilitating of financial crimes and the risk of money leaving China's financial system.  This is also called \"capital flight\".\n\nweforum.org/stories/2022/0…"
+               },
+               "title": "Readers added context they thought people might want to know",
+               "visualStyle": "Default"
+              },
+              "core": {
+               "user_results": {
+                "result": {
+                 "__typename": "User",
+                 "action_counts": {
+                  "favorites_count": 832
+                 },
+                 "affiliates_highlighted_label": {},
+                 "avatar": {
+                  "image_url": "https://pbs.twimg.com/profile_images/1039778545738964992/6fl6RNN0_normal.jpg"
+                 },
+                 "banner": {
+                  "image_url": "https://pbs.twimg.com/profile_banners/3295423333/1536736758"
+                 },
+                 "core": {
+                  "created_at": "Sun Jul 26 14:40:19 +0000 2015",
+                  "name": "First Squawk",
+                  "screen_name": "FirstSquawk"
+                 },
+                 "dm_permissions": {
+                  "can_dm": false
+                 },
+                 "follow_request_sent": false,
+                 "has_graduated_access": true,
+                 "id": "VXNlcjozMjk1NDIzMzMz",
+                 "is_blue_verified": true,
+                 "location": {
+                  "location": "London, Mumbai, Singapore"
+                 },
+                 "media_permissions": {
+                  "can_media_tag": false
+                 },
+                 "notifications_settings": {
+                  "notifications_enabled": false
+                 },
+                 "pinned_items": {},
+                 "possibly_sensitive": false,
+                 "privacy": {
+                  "protected": false
+                 },
+                 "professional": {
+                  "category": [
+                   {
+                    "icon_name": "IconBriefcaseStroke",
+                    "id": 580,
+                    "name": "Media & News Company"
+                   }
+                  ],
+                  "professional_type": "Business",
+                  "rest_id": "1550140979562196992"
+                 },
+                 "profile_bio": {
+                  "description": "Firstsquawk Is a Global Financial (News) Squawk Service Specialising In Financial Markets, Macro, Geopolitics,politics",
+                  "entities": {
+                   "description": {},
+                   "url": {
+                    "urls": [
+                     {
+                      "display_url": "firstsquawk.com",
+                      "expanded_url": "https://firstsquawk.com",
+                      "indices": [
+                       0,
+                       23
+                      ],
+                      "url": "https://t.co/YiUNSfmoq3"
+                     }
+                    ]
+                   }
+                  }
+                 },
+                 "profile_description_language": "en",
+                 "profile_image_shape": "Circle",
+                 "profile_metadata": {
+                  "profile_interstitial_type": ""
+                 },
+                 "profile_translation": {
+                  "translator_type": "none"
+                 },
+                 "relationship_counts": {
+                  "followers": 558077,
+                  "following": 250
+                 },
+                 "relationship_perspectives": {
+                  "blocked_by": false,
+                  "blocking": false,
+                  "followed_by": false,
+                  "following": false,
+                  "live_following": false,
+                  "muting": false
+                 },
+                 "rest_id": "3295423333",
+                 "super_follow_eligible": false,
+                 "super_followed_by": false,
+                 "super_following": false,
+                 "tweet_counts": {
+                  "media_tweets": 2136,
+                  "tweets": 361732
+                 },
+                 "verification": {
+                  "verified": false
+                 },
+                 "website": {
+                  "url": "https://t.co/YiUNSfmoq3"
+                 }
+                }
+               }
+              },
+              "is_translatable": false,
+              "legacy": {
+               "bookmark_count": 363,
+               "bookmarked": false,
+               "conversation_id_str": "1951825229917176215",
+               "created_at": "Sun Aug 03 01:59:32 +0000 2025",
+               "display_text_range": [
+                0,
+                157
+               ],
+               "entities": {},
+               "favorite_count": 3630,
+               "favorited": false,
+               "full_text": "CHINA HAS OFFICIALLY BANNED CRYPTOCURRENCY TRADING, MINING, AND RELATED SERVICES, CITING FINANCIAL RISKS, CAPITAL FLIGHT CONCERNS, AND ENVIRONMENTAL IMPACTS.",
+               "id_str": "1951825229917176215",
+               "is_quote_status": false,
+               "lang": "en",
+               "quote_count": 447,
+               "reply_count": 567,
+               "retweet_count": 601,
+               "retweeted": false,
+               "user_id_str": "3295423333"
+              },
+              "rest_id": "1951825229917176215",
+              "source": "<a href=\"http://twitter.com/download/iphone\" rel=\"nofollow\">Twitter for iPhone</a>",
+              "unmention_data": {}
+             }
+            }
+           }
+          },
+          "entryId": "tweet-1951825229917176215",
+          "sortIndex": "2091602274529837026"
+         },
+         {
+          "content": {
+           "__typename": "TimelineTimelineItem",
+           "clientEventInfo": {
+            "component": "profile_best_highlights",
+            "element": "tweet"
+           },
+           "entryType": "TimelineTimelineItem",
+           "itemContent": {
+            "__typename": "TimelineTweet",
+            "itemType": "TimelineTweet",
+            "tweetDisplayType": "Tweet",
+            "tweet_results": {
+             "result": {
+              "__typename": "Tweet",
+              "core": {
+               "user_results": {
+                "result": {
+                 "__typename": "User",
+                 "action_counts": {
+                  "favorites_count": 832
+                 },
+                 "affiliates_highlighted_label": {},
+                 "avatar": {
+                  "image_url": "https://pbs.twimg.com/profile_images/1039778545738964992/6fl6RNN0_normal.jpg"
+                 },
+                 "banner": {
+                  "image_url": "https://pbs.twimg.com/profile_banners/3295423333/1536736758"
+                 },
+                 "core": {
+                  "created_at": "Sun Jul 26 14:40:19 +0000 2015",
+                  "name": "First Squawk",
+                  "screen_name": "FirstSquawk"
+                 },
+                 "dm_permissions": {
+                  "can_dm": false
+                 },
+                 "follow_request_sent": false,
+                 "has_graduated_access": true,
+                 "id": "VXNlcjozMjk1NDIzMzMz",
+                 "is_blue_verified": true,
+                 "location": {
+                  "location": "London, Mumbai, Singapore"
+                 },
+                 "media_permissions": {
+                  "can_media_tag": false
+                 },
+                 "notifications_settings": {
+                  "notifications_enabled": false
+                 },
+                 "pinned_items": {},
+                 "possibly_sensitive": false,
+                 "privacy": {
+                  "protected": false
+                 },
+                 "professional": {
+                  "category": [
+                   {
+                    "icon_name": "IconBriefcaseStroke",
+                    "id": 580,
+                    "name": "Media & News Company"
+                   }
+                  ],
+                  "professional_type": "Business",
+                  "rest_id": "1550140979562196992"
+                 },
+                 "profile_bio": {
+                  "description": "Firstsquawk Is a Global Financial (News) Squawk Service Specialising In Financial Markets, Macro, Geopolitics,politics",
+                  "entities": {
+                   "description": {},
+                   "url": {
+                    "urls": [
+                     {
+                      "display_url": "firstsquawk.com",
+                      "expanded_url": "https://firstsquawk.com",
+                      "indices": [
+                       0,
+                       23
+                      ],
+                      "url": "https://t.co/YiUNSfmoq3"
+                     }
+                    ]
+                   }
+                  }
+                 },
+                 "profile_description_language": "en",
+                 "profile_image_shape": "Circle",
+                 "profile_metadata": {
+                  "profile_interstitial_type": ""
+                 },
+                 "profile_translation": {
+                  "translator_type": "none"
+                 },
+                 "relationship_counts": {
+                  "followers": 558077,
+                  "following": 250
+                 },
+                 "relationship_perspectives": {
+                  "blocked_by": false,
+                  "blocking": false,
+                  "followed_by": false,
+                  "following": false,
+                  "live_following": false,
+                  "muting": false
+                 },
+                 "rest_id": "3295423333",
+                 "super_follow_eligible": false,
+                 "super_followed_by": false,
+                 "super_following": false,
+                 "tweet_counts": {
+                  "media_tweets": 2136,
+                  "tweets": 361732
+                 },
+                 "verification": {
+                  "verified": false
+                 },
+                 "website": {
+                  "url": "https://t.co/YiUNSfmoq3"
+                 }
+                }
+               }
+              },
+              "is_translatable": false,
+              "legacy": {
+               "bookmark_count": 93,
+               "bookmarked": false,
+               "conversation_id_str": "1355534769430388737",
+               "created_at": "Sat Jan 30 15:14:08 +0000 2021",
+               "display_text_range": [
+                0,
+                100
+               ],
+               "entities": {},
+               "favorite_count": 4411,
+               "favorited": false,
+               "full_text": "INDIA TO BAN PERMANENTLY PRIVATE CRYPTOCURRENCY LIKE BITCOIN; WILL INTRODUCE OFFICIAL CRYPTOCURRENCY",
+               "id_str": "1355534769430388737",
+               "is_quote_status": false,
+               "lang": "en",
+               "quote_count": 834,
+               "reply_count": 710,
+               "retweet_count": 991,
+               "retweeted": false,
+               "user_id_str": "3295423333"
+              },
+              "rest_id": "1355534769430388737",
+              "source": "<a href=\"https://mobile.twitter.com\" rel=\"nofollow\">Twitter Web App</a>",
+              "unmention_data": {}
+             }
+            }
+           }
+          },
+          "entryId": "tweet-1355534769430388737",
+          "sortIndex": "2091602274529837039"
+         },
+         {
+          "content": {
+           "__typename": "TimelineTimelineItem",
+           "clientEventInfo": {
+            "component": "profile_best_highlights",
+            "element": "tweet"
+           },
+           "entryType": "TimelineTimelineItem",
+           "itemContent": {
+            "__typename": "TimelineTweet",
+            "itemType": "TimelineTweet",
+            "tweetDisplayType": "Tweet",
+            "tweet_results": {
+             "result": {
+              "__typename": "Tweet",
+              "core": {
+               "user_results": {
+                "result": {
+                 "__typename": "User",
+                 "action_counts": {
+                  "favorites_count": 832
+                 },
+                 "affiliates_highlighted_label": {},
+                 "avatar": {
+                  "image_url": "https://pbs.twimg.com/profile_images/1039778545738964992/6fl6RNN0_normal.jpg"
+                 },
+                 "banner": {
+                  "image_url": "https://pbs.twimg.com/profile_banners/3295423333/1536736758"
+                 },
+                 "core": {
+                  "created_at": "Sun Jul 26 14:40:19 +0000 2015",
+                  "name": "First Squawk",
+                  "screen_name": "FirstSquawk"
+                 },
+                 "dm_permissions": {
+                  "can_dm": false
+                 },
+                 "follow_request_sent": false,
+                 "has_graduated_access": true,
+                 "id": "VXNlcjozMjk1NDIzMzMz",
+                 "is_blue_verified": true,
+                 "location": {
+                  "location": "London, Mumbai, Singapore"
+                 },
+                 "media_permissions": {
+                  "can_media_tag": false
+                 },
+                 "notifications_settings": {
+                  "notifications_enabled": false
+                 },
+                 "pinned_items": {},
+                 "possibly_sensitive": false,
+                 "privacy": {
+                  "protected": false
+                 },
+                 "professional": {
+                  "category": [
+                   {
+                    "icon_name": "IconBriefcaseStroke",
+                    "id": 580,
+                    "name": "Media & News Company"
+                   }
+                  ],
+                  "professional_type": "Business",
+                  "rest_id": "1550140979562196992"
+                 },
+                 "profile_bio": {
+                  "description": "Firstsquawk Is a Global Financial (News) Squawk Service Specialising In Financial Markets, Macro, Geopolitics,politics",
+                  "entities": {
+                   "description": {},
+                   "url": {
+                    "urls": [
+                     {
+                      "display_url": "firstsquawk.com",
+                      "expanded_url": "https://firstsquawk.com",
+                      "indices": [
+                       0,
+                       23
+                      ],
+                      "url": "https://t.co/YiUNSfmoq3"
+                     }
+                    ]
+                   }
+                  }
+                 },
+                 "profile_description_language": "en",
+                 "profile_image_shape": "Circle",
+                 "profile_metadata": {
+                  "profile_interstitial_type": ""
+                 },
+                 "profile_translation": {
+                  "translator_type": "none"
+                 },
+                 "relationship_counts": {
+                  "followers": 558077,
+                  "following": 250
+                 },
+                 "relationship_perspectives": {
+                  "blocked_by": false,
+                  "blocking": false,
+                  "followed_by": false,
+                  "following": false,
+                  "live_following": false,
+                  "muting": false
+                 },
+                 "rest_id": "3295423333",
+                 "super_follow_eligible": false,
+                 "super_followed_by": false,
+                 "super_following": false,
+                 "tweet_counts": {
+                  "media_tweets": 2136,
+                  "tweets": 361732
+                 },
+                 "verification": {
+                  "verified": false
+                 },
+                 "website": {
+                  "url": "https://t.co/YiUNSfmoq3"
+                 }
+                }
+               }
+              },
+              "is_translatable": false,
+              "legacy": {
+               "bookmark_count": 64,
+               "bookmarked": false,
+               "conversation_id_str": "1937191658216423809",
+               "created_at": "Mon Jun 23 16:50:57 +0000 2025",
+               "display_text_range": [
+                0,
+                36
+               ],
+               "entities": {},
+               "favorite_count": 2407,
+               "favorited": false,
+               "full_text": "US JETS SCRAMBLING OVER SAUDI ARABIA",
+               "id_str": "1937191658216423809",
+               "is_quote_status": false,
+               "lang": "en",
+               "quote_count": 25,
+               "reply_count": 23,
+               "retweet_count": 438,
+               "retweeted": false,
+               "user_id_str": "3295423333"
+              },
+              "rest_id": "1937191658216423809",
+              "source": "<a href=\"https://mobile.twitter.com\" rel=\"nofollow\">Twitter Web App</a>",
+              "unmention_data": {}
+             }
+            }
+           }
+          },
+          "entryId": "tweet-1937191658216423809",
+          "sortIndex": "2091602274529836992"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   }
+  }
+ }
+}

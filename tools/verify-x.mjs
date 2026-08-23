@@ -199,6 +199,39 @@ for (const [k, v] of Object.entries(st)) {
   if (typeof v === 'string' && /^[0-9a-f]{32,}$/.test(v)) bad(`x: status.${k} looks like a credential and must not be published`);
 }
 
+/* ------------------------------------------------ against a REAL payload
+ *
+ * tools/fixtures/x-timeline.json is X's own answer, captured from this machine on 2026-08-23 and
+ * trimmed to three entries. The hand-made fixture above proves the editorial rules; this one proves
+ * the SHAPE, which is the half a hand-made fixture cannot prove because it was written by the same
+ * person who wrote the parser.
+ *
+ * It is also the evidence for the sentence in x.ts about guest tokens: this response came back
+ * without an account at all, 200, well-formed, a hundred posts deep - and every entry stamped
+ * `profile_best_highlights`, newest of them nine months old. A curated answer must be an error, not
+ * a hundred rows the age filter quietly eats.
+ */
+const real = JSON.parse(readFileSync(new URL('fixtures/x-timeline.json', import.meta.url), 'utf8'));
+const got = parseUserTweets(real, 'FirstSquawk');
+
+if (got.posts.length !== 3) bad(`x: the captured payload holds three posts, parsed ${got.posts.length}`);
+if (!got.curated) bad('x: the captured payload is a highlights answer and must be recognised as one');
+if (!got.avatar?.startsWith('https://pbs.twimg.com/')) bad(`x: the captured payload carries an avatar, got "${got.avatar}"`);
+for (const p of got.posts) {
+  if (!/^https:\/\/x\.com\/FirstSquawk\/status\/\d{15,}$/.test(p.url)) bad(`x: a real row's link is wrong: "${p.url}"`);
+  if (!Number.isFinite(p.ts) || p.ts < Date.parse('2015-01-01')) bad(`x: a real row's time is wrong: ${p.ts}`);
+  if (!p.title.trim()) bad('x: a real row came out with no headline');
+  if (p.title.includes('t.co/')) bad(`x: a t.co survived a real row: "${p.title}"`);
+  if (p.title.includes('&amp;')) bad(`x: an entity survived a real row: "${p.title}"`);
+}
+if (!got.posts.some((p) => p.title.startsWith('US JETS SCRAMBLING OVER SAUDI ARABIA'))) {
+  bad('x: the captured payload names a headline the parser must reproduce exactly');
+}
+/* And the hand-made one must NOT be flagged, or the check would fail every real timeline too. */
+if (parseUserTweets(payload, 'FirstSquawk').curated) {
+  bad('x: an ordinary timeline must not be mistaken for a highlights answer');
+}
+
 /* ------------------------------------------------- the route on a dead session
  *
  * This one is asserted against the SOURCE, because it cannot be reached from here without a real
@@ -230,5 +263,6 @@ if (fail.length) {
   for (const f of fail) console.log('  ' + f);
   process.exitCode = 1;
 } else {
-  console.log(`x: ${posts.length} rows off a timeline payload, reposts and replies dropped, session never published`);
+  console.log(`x: ${posts.length} rows off a built payload and ${got.posts.length} off a captured one, `
+    + 'reposts and replies dropped, highlights refused, session never published');
 }
