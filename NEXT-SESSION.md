@@ -74,6 +74,26 @@
 
 # liquiditycharts.xyz - where things stand, 2026-08-22 (midday)
 
+## 08-23 - THE PICTURE CAN LEAVE THE SITE (share image)
+
+LIVE. `web/lib/liqshot.js` + a camera button on the liq map's tab row, so Map / Heatmap / Stops
+are all postable. This app had NO screenshot feature anywhere before this - checked.
+
+- Takes the canvas at its own DEVICE pixels (a retina screen gives a retina image), crops the
+  band the DOM controls float over (empty in an image - the controls are DOM, not canvas), and
+  adds a footer: market, instrument, window, UTC stamp, host. A chart screenshot with no
+  timestamp is worthless a day later; one with no source is worthless to us.
+- Clipboard first, download second, never both, and the UI says WHICH happened. Both API guards
+  are load-bearing: `navigator.clipboard` is absent outside a secure context, `ClipboardItem` is
+  absent in browsers that have the clipboard API without the image half.
+- Success is a pill drawn on the canvas (2.6s, `st.flash` + `drawFlash`), not a window. Failure
+  still opens `notice()`, because that has to be read.
+- GATE `npm run verify:liqshot` (in `npm run check`): stamp/file-name format, the crop comes off
+  the SOURCE and scales with the device, an over-crop still leaves an image, the attribution is
+  present and right-aligned. Every failure here is silent and only visible to somebody who is no
+  longer looking at our site.
+- LIFT IT: nothing in liqshot.js is liq-map specific. The main chart should get the same button.
+
 ## 08-23 midday - THE HEATMAP DRAWS WHAT ACTUALLY HAPPENED (the HITS layer)
 
 LIVE. The field was a map of what COULD happen - open positions and where the venue closes
