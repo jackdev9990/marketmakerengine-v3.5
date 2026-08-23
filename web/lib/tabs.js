@@ -135,7 +135,10 @@ export function renderTabs(el, state, handlers) {
     if (handlers.onDragOut) {
       b.draggable = true;
       b.addEventListener('dragstart', (e) => handlers.onDragOut(i, e));
-      b.addEventListener('dragend', () => handlers.onDragEnd && handlers.onDragEnd(i));
+      /* The EVENT goes through, not just the index. dragend is where the browser reports whether
+         the drop was accepted and as what - dataTransfer.dropEffect - and that is the only
+         reliable signal the source has that its tab moved house. */
+      b.addEventListener('dragend', (e) => handlers.onDragEnd && handlers.onDragEnd(i, e));
     }
 
     b.addEventListener('click', () => handlers.onSelect(i));

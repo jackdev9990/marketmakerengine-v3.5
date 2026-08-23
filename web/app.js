@@ -63,6 +63,8 @@ import * as FB from './lib/fallbacks.js';
 import * as Liq from './lib/heatmap.js';
 import * as LiqMap from './lib/liqmap.js';
 import { openLiqmapPanel, openLiqLevel } from './lib/liqmap-panel.js';
+/* Which market the map is currently showing, so a tab dragged into a split carries it. */
+import { liqmapCoin } from './lib/liqmap-view.js';
 import { registerChartOpener, registerWalletOpener } from './lib/wallet-window.js';
 
 /* THE WALLET TRACKER IS A PAGE, not a panel.
@@ -332,17 +334,38 @@ function paintTabs() {
     },
 
     /* Dragging a tab out to the shell grid. The payload is everything a fresh panel needs to
-       open the same chart; `single` tells the shell this is the LAST tab here, so the drop
-       copies instead of moving - a chart cannot be left with no tabs at all. */
+       open the same thing; `single` tells the shell this is the LAST tab here, so the drop
+       copies instead of moving - a panel cannot be left with no tabs at all.
+     *
+     * EVERY TAB CARRIES WHAT IT IS, not just charts. This refused any tab wearing `fresh` and
+     * then sent a payload of venue/symbol/tf/tick - two separate reasons the liquidation map, the
+     * feed, the book, the watchlist and the seven wallet rooms could not be dragged into a split.
+     *
+     * `fresh` does not mean undecided. It means no chart is running, which is true of every VIEW
+     * for as long as it is open - a liquidation feed has no instrument by design. So the guard was
+     * refusing the drag outright and a Liq Map tab pulled onto the grid did nothing at all. What
+     * is genuinely undecided is a tab still sitting on the chooser, which is `fresh` AND has not
+     * picked a view yet.
+     *
+     * And a view that got past the guard would still have arrived as a chart, because `view` was
+     * not in the payload: the shell decides a cell is a view from `src.view` alone (see panelSrc
+     * in shell.js), so dropping the map would have opened a bare chart on whatever venue and
+     * symbol the tab happened to carry.
+     *
+     * Fixed once, for all of them, because the payload is built in one place. */
     onDragOut(i, e) {
       const t = TABS.tabs[i];
-      if (t.fresh) { e.preventDefault(); return; } // an undecided tab has nothing to carry
+      if (t.fresh && !t.view) { e.preventDefault(); return; } // still on the chooser
       /* A compact chip as the drag image. The default ghost snapshots whatever the browser
          decides - reported as "it clones the chart and glitches at the top". A labelled chip
          the size of the tab says what is being carried and nothing else. */
       const ghost = document.createElement('div');
       ghost.className = 'tab-ghost';
-      ghost.textContent = `${t.timeframe || ''} ${t.symbol || ''}`.trim() || 'tab';
+      /* A view has no timeframe and, mostly, no symbol, so the chart's own label came out empty
+         and every one of them was carried as the word "tab". The strip already knows what to call
+         these - the same name it is showing. */
+      ghost.textContent = (t.view ? (t.name || VIEW_NAMES[t.view] || 'view')
+        : `${t.timeframe || ''} ${t.symbol || ''}`.trim()) || 'tab';
       document.body.appendChild(ghost);
       e.dataTransfer.setDragImage(ghost, 12, 14);
       setTimeout(() => ghost.remove(), 0);
@@ -350,12 +373,53 @@ function paintTabs() {
         panel: PANEL,
         index: i,
         single: TABS.tabs.length === 1,
-        src: { venue: t.venue, symbol: t.symbol, tf: t.timeframe, tick: t.tick },
+        /* A VIEW carries its view and only what that view can use. The order book is per
+           instrument and keeps its market; the map keeps the coin it is actually showing, so
+           dragging the BTC map into a split does not open somebody else's default. A chart
+           carries the chart fields, as it always did. */
+        src: t.view
+          ? {
+            view: t.view,
+            ...(INSTRUMENT_VIEWS.has(t.view)
+              ? { venue: t.venue, symbol: t.symbol, market: t.market }
+              : {}),
+            ...(t.view === 'liqmap' ? { coin: liqmapCoin() || pendingLiqmapCoin } : {}),
+          }
+          : { venue: t.venue, symbol: t.symbol, tf: t.timeframe, tick: t.tick },
       }));
       e.dataTransfer.effectAllowed = 'copyMove';
       toShell({ t: 'tab-drag' });
     },
-    onDragEnd() { toShell({ t: 'tab-drag-end' }); },
+    /* THE SOURCE GIVES THE TAB UP ITSELF, on dragend, rather than waiting to be told.
+     *
+     * A drop is a move - "it shouldn't clone when I drag it" - and the shell says so by posting
+     * `tab-taken` back to this panel after it has built the new cell. That message was being lost,
+     * so a tab dragged into a split stayed here as well and the view ended up open twice, which
+     * reads as the drag having cloned it. The reason is one line in the shell: render() empties
+     * the grid with innerHTML and re-appends the frames, and re-appending an iframe RELOADS it -
+     * so the message arrives at a document that has not registered its listener yet. Measured: a
+     * split costs two panel loads where it should cost one, which also means every existing panel
+     * throws away its data, its live tape and its scroll position on every split. That belongs to
+     * the layout engine and is written up rather than patched from here.
+     *
+     * This does not depend on any of it. dropEffect is 'move' only when a target accepted the
+     * drop, and 'none' when the drag was abandoned - so the tab leaves exactly when it landed
+     * somewhere, decided locally, with no cross-document message to lose. `tab-taken` is still
+     * handled, and is a no-op once this has already run. */
+    onDragEnd(i, e) {
+      toShell({ t: 'tab-drag-end' });
+      if (!e || e.dataTransfer?.dropEffect !== 'move') return;
+      /* Never empty the strip: the single-tab case was sent as a copy for that reason, and the
+         panel it came from is closed by the shell instead. */
+      if (TABS.tabs.length < 2 || !TABS.tabs[i]) return;
+      TABS.tabs.splice(i, 1);
+      if (TABS.active >= TABS.tabs.length) TABS.active = TABS.tabs.length - 1;
+      saveTabs(TABS, PANEL);
+      tabToState();
+      S.autofit = true;
+      paintTabs();
+      loadBars();
+    },
 
     /* Right-click on a tab. Clone Chart copies the ENTIRE tab record - instrument, timeframe,
      * tick, and every indicator and setting stored on it - because a clone that only carried the
@@ -6219,7 +6283,10 @@ function openNewTabPage() {
   const initial = pendingNewTabView ?? activeTab().view;
   pendingNewTabView = null;
   showNewTab({
-    liqmapCoin: pendingLiqmapCoin,
+    /* The tab's own saved market wins over the transient hand-off: `pendingLiqmapCoin` is set by
+       the door that opened this page and is gone after a reload, while the tab record survives
+       one. */
+    liqmapCoin: activeTab().liqmapCoin || pendingLiqmapCoin,
     /* The liquidation feed names the wallet that took each one; the inspector is already built,
        so clicking the address opens it here rather than sending anyone to an explorer. */
     onWallet: (addr) => { if (addr) openWallet(String(addr).trim()); },
@@ -7129,6 +7196,12 @@ if (PANEL) {
     } else {
       delete t.symbol;
     }
+    /* The map's own market, when the cell was told one. A liquidation map has no `symbol` - it is
+       keyed by COIN across every venue - so it cannot ride in on the instrument fields above, and
+       without this a map dragged out of a BTC tab opened on the default and looked like the drag
+       had lost it. Kept on the tab rather than in a module variable so a reload of the cell comes
+       back to the same market. */
+    if (view === 'liqmap' && QS.get('coin')) t.liqmapCoin = QS.get('coin');
     saveTabs(TABS, PANEL);
   }
 }
