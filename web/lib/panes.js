@@ -405,6 +405,44 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
     fillUnder(ctx, pts, inner, (cfg.fillOpacity ?? 14) / 100);
   }
 
+  /* HISTOGRAM MODE HANGS OFF THE SESSION'S OPEN, not off the pane floor.
+   *
+   * Filled from the floor every column ran the full height of the pane, so the mode said exactly
+   * what the candles already said - "how much open interest is there", drawn twice. Anchored to
+   * the first reading of the session it answers the question it exists for: how much has been
+   * ADDED or TAKEN OFF since the day opened. Above the line is blue, below it red - the same pair
+   * the candles use, so one colour language across the whole pane.
+   *
+   * Drawn BEFORE the candles and kept translucent: it is the ground the candles stand on, and a
+   * 0.75-alpha column painted afterwards buried them.
+   */
+  if (cfg.histogram && roomForCandles) {
+    const baseBar = series[sessionStartIndex(bars)] ?? series.find(Boolean);
+    const base = baseBar ? baseBar.open : null;
+    if (base != null) {
+      const clamp = (v) => Math.max(inner.y, Math.min(inner.y + inner.h, v));
+      const yBase = clamp(y(base));
+      ctx.globalAlpha = 0.22;
+      for (let i = 0; i < series.length; i++) {
+        const o = series[i];
+        if (!o) continue;
+        const yc = clamp(y(o.close));
+        ctx.fillStyle = o.close >= base ? PALETTE.oiUp : PALETTE.oiDown;
+        /* Full slot and a hair over, so a run of columns reads as one region rather than a comb. */
+        ctx.fillRect(barX(i) - barW / 2, Math.min(yBase, yc), barW + 0.6, Math.max(1, Math.abs(yc - yBase)));
+      }
+      ctx.globalAlpha = 1;
+      /* The line they hang from. Without it the columns float at an arbitrary height and the
+         reader has no way to see where "unchanged since the open" actually is. */
+      ctx.strokeStyle = PALETTE.inkDim;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, Math.round(yBase) + 0.5);
+      ctx.lineTo(plotW, Math.round(yBase) + 0.5);
+      ctx.stroke();
+    }
+  }
+
   for (let i = 0; i < series.length; i++) {
     const o = series[i];
     if (!o) continue;
@@ -450,22 +488,6 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
     }
   }
 
-  /* Histogram mode: one bar per candle from the pane floor, coloured by direction. The line and
-     the candles both answer "where is OI"; the histogram answers "which way did it move", which
-     is a different question and worth its own mode. */
-  if (cfg.histogram && roomForCandles) {
-    for (let i = 0; i < series.length; i++) {
-      const o = series[i];
-      if (!o) continue;
-      const up = o.close >= o.open;
-      ctx.fillStyle = o.carried ? PALETTE.inkFaint : up ? PALETTE.oiUp : PALETTE.oiDown;
-      ctx.globalAlpha = 0.75;
-      const top = y(o.close);
-      ctx.fillRect(barX(i) - barW / 2 + 1, top, Math.max(1, barW - 2), inner.y + inner.h - top);
-      ctx.globalAlpha = 1;
-    }
-  }
-
   if ((!cfg.candles && !cfg.histogram) || ((cfg.candles || cfg.histogram) && !roomForCandles)) {
     const pts = [];
     for (let i = 0; i < series.length; i++) {
@@ -486,21 +508,43 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
     }
   }
 
-  if (cfg.textType && cfg.textType !== 'None' && barW >= 34) {
+  /* WHERE A LABEL SITS, AND HOW MANY OF THEM THERE ARE. Both were wrong in the same screenshot.
+   *
+   * POSITION. Every label was pinned above its bar, so a falling reading printed its number on
+   * top of the candle that had just dropped away from it. A label now sits above a bar that
+   * closed up and below one that closed down - the direction said a second time, by placement,
+   * which is what makes a column of numbers readable at a glance.
+   *
+   * DENSITY. The old gate was `barW >= 34`: it measured the SLOT and never the text. "485.2M" is
+   * about forty pixels of mono, so at any slot between thirty-four and its own width the numbers
+   * printed straight through each other - the "484.4M484.4M" smear. Each label is measured now
+   * and skipped unless it clears the last one actually drawn, so the pane thins its own labels
+   * out as it densifies instead of overprinting them.
+   *
+   * Neutral ink, not the buy/sell pair: the candles behind them already carry the colour, and two
+   * colour languages in one pane is what made the numbers read as a separate broken layer. */
+  if (cfg.textType && cfg.textType !== 'None') {
     ctx.font = `${PANE_FONT - 1}px ${PALETTE.mono}`;
     ctx.textAlign = 'center';
-    for (let i = 1; i < oiBars.length; i++) {
-      const o = oiBars[i];
-      const prev = oiBars[i - 1];
-      if (!o || !prev) continue;
+    ctx.fillStyle = PALETTE.ink;
+    let lastRight = -Infinity;
+    for (let i = 1; i < series.length; i++) {
+      const o = series[i];
+      const prev = series[i - 1];
+      /* A carried bar is not a new reading - labelling one prints the previous number again. */
+      if (!o || !prev || o.carried) continue;
       const d = o.close - prev.close;
-      let txt;
       const num = (v) => (cfg.shortNumbers === false ? full(v, 0) : short(v));
+      let txt;
       if (cfg.textType === 'OI Close') txt = num(o.close);
       else if (cfg.textType === 'OI Delta') txt = (d >= 0 ? '+' : '') + num(d);
       else txt = (d >= 0 ? '+' : '') + (prev.close ? ((d / prev.close) * 100).toFixed(2) : '0') + '%';
-      ctx.fillStyle = d >= 0 ? PALETTE.buy : PALETTE.sell;
-      ctx.fillText(txt, barX(i), y(o.close) - 4);
+      const x = barX(i);
+      const half = ctx.measureText(txt).width / 2;
+      if (x - half < lastRight + 5) continue;
+      lastRight = x + half;
+      const yy = d >= 0 ? y(o.high) - 4 : y(o.low) + PANE_FONT;
+      ctx.fillText(txt, x, Math.max(inner.y + PANE_FONT - 2, Math.min(inner.y + inner.h - 2, yy)));
     }
   }
 
