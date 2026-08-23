@@ -916,6 +916,12 @@
 
   .al-input { min-height: 44px; font-size: var(--t-input-touch); }
 
+  /* The ladder's own strip: the reach stepper and the Book|Tape switch, at thumb size. */
+  .ladder-bar { min-height: var(--m-ctl); padding: 4px 8px; }
+  .ladder-step, .ladder-seg { height: 34px; border-radius: 8px; }
+  .ladder-step .ctl, .ladder-segbtn { height: 32px; min-height: 32px; padding: 0 12px; font-size: var(--t-md); }
+  .ladder-bar .ctl { min-height: 34px; }
+
   /* Two points, and they are the two that made the tick buttons miss: the group is 40 and its
      children lose the group's own hairline top and bottom. */
   :root[data-mobile] .stepper { height: calc(var(--m-ctl) + 2px); }

@@ -60,6 +60,13 @@ const HEAD_H = 46;
 const COLHEAD_H = 15;
 const FOOT_H = 16;
 const TAPE_ROW_H = 15;
+/* Below this the column shows the book OR the tape, never both - see the segmented switch in the
+   bar. 520 is where the tape's own 152pt floor stops leaving the ladder enough width for three
+   readable columns; a phone is 360 to 430 and a docked desktop panel is comfortably past it. */
+const SOLO_W = 520;
+/* No wheel and no control key. Read once: the pointer kind does not change under a running
+   panel, and matchMedia in a draw loop is a query per frame. */
+const COARSE = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const lsGet = (k, d) => {
@@ -99,6 +106,11 @@ export function createLadder(host, api) {
     tick: api.tick(),
     groupKey: 0,
     split: clamp(lsGet('orderflow.domSplit.v2', 0.34), 0.15, 0.6),
+    /* WHICH OF THE TWO, on a column too narrow to hold both - see SOLO_W. Its own value rather
+       than domWin.showTape, because that setting is about the tape sitting BESIDE the ladder and
+       the answer to it should not change because a panel was made narrow. It starts on the book:
+       this view is called the order book, and the ladder is what it is opened for. */
+    soloTape: lsGet('orderflow.domSolo.v1', 0) === 1,
     dead: false,
     layout: null,
     dragSplit: false,
@@ -205,7 +217,30 @@ export function createLadder(host, api) {
    * "Centre" is gone from the bar too, but not from the panel: it appears only once you have
    * actually scrolled away from price, and then it says what it does. A verb that is meaningless
    * until you are lost should not be on screen while you are not. */
-  bar.append(stepper, btnBack, spacer(), btnMenu);
+  /* BOOK OR TAPE, one at a time, on a column too narrow to hold both.
+   *
+   * Side by side the tape takes its 152-point floor - it drops the clock below that, and a tape
+   * with no clock is most of a tape gone - which on a 390-point phone leaves the ladder 238 for
+   * a bid column, a price column and an ask column. Both halves end up too small to read and
+   * neither is the one that was opened for, which is what the phone build actually shipped.
+   *
+   * Under 520 the two share the width by TIME instead of by space, and this is the switch. It is
+   * It owns its own choice rather than driving `domWin.showTape`: that setting answers "should
+   * the tape sit beside the ladder", and the answer to it must not change because a window was
+   * made narrow and then wide again. The menu row asks the narrow question while the column is
+   * narrow, so there is still exactly one answer visible per question and no dead control.
+   * Present only where it is needed - a docked panel with room for both never sees it. */
+  const seg = document.createElement('div');
+  seg.className = 'ladder-seg';
+  const setSolo = (on) => { st.soloTape = on; lsSet('orderflow.domSolo.v1', on ? 1 : 0); schedulePaint(); };
+  const segBook = mkBtn('Book', 'The resting ladder', () => setSolo(false));
+  const segTape = mkBtn('Tape', 'The prints, as they land', () => setSolo(true));
+  segBook.classList.add('ladder-segbtn');
+  segTape.classList.add('ladder-segbtn');
+  seg.append(segBook, segTape);
+  seg.hidden = true;
+
+  bar.append(stepper, seg, btnBack, spacer(), btnMenu);
 
   /* EVERY SETTING AS A SENTENCE WITH A TICK BESIDE IT.
    *
@@ -267,7 +302,12 @@ export function createLadder(host, api) {
       { label: 'Depth to each level (cumulative)', action: 'cum', checked: !!api.get('domWin.cumulative') },
       { label: 'Mark size that has been resting', action: 'held', checked: api.get('domWin.held') !== false },
       { label: 'Highlight levels as they change', action: 'flash', checked: api.get('domWin.flash') !== false },
-      { label: 'Time and sales beside the ladder', action: 'tape', checked: !!api.get('domWin.showTape') },
+      /* The narrow column shows one or the other, so while it is narrow the row asks THAT
+         question - a row offering to put the tape "beside the ladder" where nothing can sit
+         beside anything is a control that cannot do what it says. */
+      (st.layout && st.layout.W < SOLO_W)
+        ? { label: 'Show the tape instead of the ladder', action: 'solotape', checked: st.soloTape }
+        : { label: 'Time and sales beside the ladder', action: 'tape', checked: !!api.get('domWin.showTape') },
       { sep: true },
       { head: 'Hide small levels' },
       ...FILTERS.map((f) => ({
@@ -309,6 +349,7 @@ export function createLadder(host, api) {
       else if (k === 'held') api.set('domWin.held', api.get('domWin.held') === false);
       else if (k === 'flash') api.set('domWin.flash', api.get('domWin.flash') === false);
       else if (k === 'tape') api.set('domWin.showTape', !api.get('domWin.showTape'));
+      else if (k === 'solotape') setSolo(!st.soloTape);
       else if (k === 'combine') {
         api.set('domWin.combine', !api.get('domWin.combine'));
         /* A different book entirely, so everything held about the old one goes with it. */
@@ -702,29 +743,39 @@ export function createLadder(host, api) {
     ctx.fillRect(0, 0, W, H);
     ctx.textBaseline = 'middle';
 
-    const showTape = !!api.get('domWin.showTape');
-    /* The tape has a floor as well as a share, because below about 150px it has to start
-       dropping columns and the first one to go is the clock - which is most of what a tape is
-       for. The floor yields on a genuinely narrow panel rather than eating the ladder. */
+    /* One or the other below SOLO_W, both side by side above it - see the segmented switch. */
+    const solo = W < SOLO_W;
+    const showTape = solo ? st.soloTape : !!api.get('domWin.showTape');
     /* The tape has a floor AND a ceiling. A floor because below about 150px it starts dropping
        columns, and the first to go is the clock, which is most of what a tape is for. A ceiling
        because a share of the width is the wrong rule once the panel is the whole cell: a third of
        1500px is five hundred pixels of three narrow columns and a lot of nothing, next to a
        ladder that could have used it. Both yield to a genuinely narrow panel. */
-    const tapeW = showTape
-      ? Math.round(clamp(W * st.split, Math.min(152, W * 0.45), Math.min(360, W * 0.6)))
-      : 0;
+    seg.hidden = !solo;
+    if (solo) {
+      segBook.classList.toggle('on', !showTape);
+      segTape.classList.toggle('on', showTape);
+    }
+    /* HOW FAR THE COLUMN REACHES is a question about the ladder. With the tape filling the whole
+       width there is no ladder to ask it of, and the value it reads is computed inside drawLadder
+       - so left standing it sat there empty, two arrows either side of a blank box. */
+    stepper.hidden = solo && showTape;
+    const tapeW = solo
+      ? (showTape ? W : 0)
+      : (showTape ? Math.round(clamp(W * st.split, Math.min(152, W * 0.45), Math.min(360, W * 0.6))) : 0);
     const ladderW = W - tapeW;
     st.layout = { W, H, ladderW, tapeW };
 
-    if (st.venueWrong) {
-      empty(ladderW, H, 'The order book feed is Bybit and Hyperliquid.');
-    } else if (!st.book || (!st.book.b?.length && !st.book.a?.length)) {
-      empty(ladderW, H, 'Connecting to the book...');
-    } else {
-      drawLadder(ladderW, H);
+    if (ladderW > 0) {
+      if (st.venueWrong) {
+        empty(ladderW, H, 'The order book feed is Bybit and Hyperliquid.');
+      } else if (!st.book || (!st.book.b?.length && !st.book.a?.length)) {
+        empty(ladderW, H, 'Connecting to the book...');
+      } else {
+        drawLadder(ladderW, H);
+      }
     }
-    if (showTape) drawTape(ladderW, tapeW, H);
+    if (tapeW > 0) drawTape(ladderW, tapeW, H);
 
     ctx.textBaseline = 'alphabetic';
     ctx.textAlign = 'left';
@@ -1289,7 +1340,11 @@ export function createLadder(host, api) {
         `${full(s, dp)} ${api.quote ? api.quote() : ''}`.trim() + ' per row',
       ];
       if (!st.follow) bits.push('held - press Back to price');
-      else bits.push('scroll to move, ctrl+scroll to stretch');
+      /* THE GESTURE THE DEVICE ACTUALLY HAS. A phone has no wheel and no control key, so
+         "scroll to move, ctrl+scroll to stretch" was a line teaching two controls that are not
+         there - which is worse than teaching nothing, because it reads as a panel built for
+         something else. */
+      else bits.push(COARSE ? 'drag to move, pinch to stretch' : 'scroll to move, ctrl+scroll to stretch');
       /* THE HINT IS THE PART THAT GIVES WAY. On a narrow column the whole line did not fit and
          ran off the edge mid-word, which turns a line meant to teach the controls into evidence
          that the panel is broken. The reach and the row size are the facts; the gesture note is
@@ -1513,6 +1568,36 @@ export function createLadder(host, api) {
     st.follow = false;
     schedulePaint();
   }, { passive: false });
+
+  /* PINCH STRETCHES THE ROWS.
+   *
+   * Row height is the ladder's zoom - ten points fits a hundred levels of book on a phone and
+   * forty fits twenty you can actually read a size in - and the ONLY way to change it was
+   * ctrl+wheel. A phone has neither half of that, and there is no menu row for it either, so on
+   * a touch screen the control simply did not exist. The reach stepper answers a different
+   * question: how far through price the column looks, not how tall a level is drawn.
+   *
+   * Two fingers cancel the pan the first one started, because a pinch begins as a drag and
+   * without this the column walks fifty levels through price on the way into the gesture. */
+  const pinch = { on: false, from: 0, base: 0 };
+  const spread = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  cv.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 2) return;
+    pinch.on = true;
+    pinch.from = spread(e.touches);
+    pinch.base = rowHeight();
+    st.panFrom = null;
+  }, { passive: true });
+  cv.addEventListener('touchmove', (e) => {
+    if (!pinch.on || e.touches.length !== 2) return;
+    e.preventDefault();
+    const f = spread(e.touches) / (pinch.from || 1);
+    api.set('domWin.rowHeight', clamp(Math.round(pinch.base * f), 10, 40));
+    schedulePaint();
+  }, { passive: false });
+  const endPinch = () => { pinch.on = false; };
+  cv.addEventListener('touchend', endPinch);
+  cv.addEventListener('touchcancel', endPinch);
 
   /* -------------------------------------------------------------- streams */
 

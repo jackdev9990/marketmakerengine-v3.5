@@ -1285,6 +1285,28 @@ body.resizing-col canvas { cursor: ew-resize !important; }
   color: var(--ink-dim);
 }
 .ladder-step .ctl:hover { color: var(--ink); background: var(--sel); }
+
+/* BOOK | TAPE, on a column too narrow to hold both - see SOLO_W in dom-ladder.js. Same welded
+   track as the stepper beside it, because it answers the same kind of question: one control with
+   parts, not two buttons that happen to be adjacent. */
+.ladder-seg {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--panel-2);
+  overflow: hidden;
+}
+.ladder-seg[hidden], .ladder-step[hidden] { display: none; }
+.ladder-segbtn {
+  height: 20px;
+  padding: 0 10px;
+  border-radius: 0;
+  color: var(--ink-dim);
+}
+.ladder-segbtn + .ladder-segbtn { border-left: 1px solid var(--line); }
+.ladder-seg .ctl.on { background: var(--sel); color: var(--ink); }
 .ladder-grp { display: inline-flex; align-items: center; gap: 2px; }
 .ladder-group {
   /* Tabular figures and a fixed box: the value changes as the stepper is held, and a proportional
@@ -1309,6 +1331,13 @@ body.resizing-col canvas { cursor: ew-resize !important; }
   width: 100%;
   display: block;
   cursor: crosshair;
+}
+/* THE LADDER OWNS THE GESTURES ON A TOUCH SCREEN. A drag through the column is a walk through
+   price and a pinch stretches the rows; without this the browser reads both as page gestures -
+   scroll and zoom - and the panel cannot see either. The view has nothing to scroll behind it,
+   so nothing is taken away by claiming them. */
+@media (pointer: coarse) {
+  .ladder-cv { touch-action: none; }
 }
 .domwin-body { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 
