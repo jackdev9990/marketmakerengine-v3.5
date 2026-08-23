@@ -157,7 +157,7 @@ const loadMin = () => {
 };
 
 const KINDS_KEY = 'orderflow.flows.kinds.v1';
-const KIND_LABEL = { liq: 'Liquidations', close: 'Large closes' };
+const KIND_LABEL = { liq: 'Liquidations', imminent: 'Imminent', close: 'Large closes' };
 /* LIQUIDATIONS ONLY, by default.
  *
  * The feed carries large voluntary closes too - the reference channel publishes both - and the
@@ -168,9 +168,12 @@ const KIND_LABEL = { liq: 'Liquidations', close: 'Large closes' };
 const loadKinds = () => {
   try {
     const raw = JSON.parse(localStorage.getItem(KINDS_KEY) || 'null');
-    const set = new Set(Array.isArray(raw) && raw.length ? raw : ['liq']);
-    return set.size ? set : new Set(['liq']);
-  } catch { return new Set(['liq']); }
+    /* IMMINENT IS ON BY DEFAULT, where large closes are not - it answers the same question the
+       feed is opened for, one step earlier, rather than a different one. A reader who has already
+       chosen their switches keeps them; only a fresh install gets the new default. */
+    const set = new Set(Array.isArray(raw) && raw.length ? raw : ['liq', 'imminent']);
+    return set.size ? set : new Set(['liq', 'imminent']);
+  } catch { return new Set(['liq', 'imminent']); }
 };
 
 const loadCoins = () => {
@@ -324,7 +327,7 @@ export function renderFlows(host, handlers = {}) {
 
   const paintKinds = () => {
     kindSteps.textContent = '';
-    for (const k of ['liq', 'close']) {
+    for (const k of ['liq', 'imminent', 'close']) {
       const on = state.kinds.has(k);
       const b = el('button', `fl-step${on ? ' on' : ''}`, KIND_LABEL[k]);
       b.type = 'button';
@@ -396,6 +399,12 @@ export function renderFlows(host, handlers = {}) {
    */
   const rowEl = (p) => {
     const isClose = p.kind === 'close';
+    /* NOT SOMETHING THAT HAPPENED. An imminent row is a position the map has measured sitting
+       within a per cent of being closed out - the reference channel publishes these beside the
+       liquidations and they are the more useful half, because a liquidation is news while a
+       position about to be liquidated is still tradeable. It must never be mistaken for one, so
+       it takes none of the size wash and wears the map's own warning ink instead. */
+    const isImminent = p.kind === 'imminent';
     /* A close is coloured by its RESULT, not by its side. A liquidation's colour says which side
        was forced out; a voluntary exit's only interesting fact is whether it made money. */
     const won = isClose && (p.pnl ?? 0) >= 0;
@@ -403,9 +412,10 @@ export function renderFlows(host, handlers = {}) {
     /* A voluntary close is a decision, not an accident, so it never takes the size paint - see the
        `close` rule in panel.css. Its heat is zero and it says so, rather than being tinted and
        then untinted by a later rule. */
-    const heat = isClose ? 0 : heatOf(p.usd);
-    const wt = isClose ? 0 : weightOf(p.usd);
-    const row = el('div', `fl-row ${tone}${wt === 2 ? ' whale' : wt === 1 ? ' hot' : ''}${isClose ? ' close' : ''}`);
+    const heat = isClose || isImminent ? 0 : heatOf(p.usd);
+    const wt = isClose || isImminent ? 0 : weightOf(p.usd);
+    const row = el('div', `fl-row ${tone}${wt === 2 ? ' whale' : wt === 1 ? ' hot' : ''}`
+      + `${isClose ? ' close' : ''}${isImminent ? ' imminent' : ''}`);
     /* THE SIZE, HANDED TO CSS AS A NUMBER. The stylesheet mixes the tint from it, so there is one
        ramp rather than a JavaScript colour string that has to be kept in step with a theme it
        cannot see. Rounded to two places because a custom property that changes in the fourth
@@ -454,8 +464,14 @@ export function renderFlows(host, handlers = {}) {
        grid child, because they live INSIDE the phrase cell. */
     const side = p.side === 'short' ? 'Short' : 'Long';
     const what = el('span', 'fl-what');
-    what.appendChild(el('span', 'fl-what-full', `${isClose ? 'Closed' : 'Liquidated'} ${side}:`));
-    what.appendChild(el('span', 'fl-what-abbr', side));
+    const verb = isImminent ? `Imminent ${side} Liquidation:` : `${isClose ? 'Closed' : 'Liquidated'} ${side}:`;
+    what.appendChild(el('span', 'fl-what-full', verb));
+    what.appendChild(el('span', 'fl-what-abbr', isImminent ? `${side} soon` : side));
+    /* HOW FAR IT STILL HAS TO GO, which is the whole reading - "$10.94M @ 0.9% away". It rides
+       with the phrase the way a close's realised PnL does, because only these rows carry one. */
+    if (isImminent && Number.isFinite(p.away)) {
+      what.appendChild(el('span', 'fl-away', `${(p.away * 100).toFixed(1)}% away`));
+    }
     if (isClose && Number.isFinite(p.pnl)) {
       /* `fl-win` / `fl-loss`, NOT `win` / `loss`. A bare `win` modifier lands on `.win` - the
          floating-window class - which is `position: fixed; display: flex`, so the chip was laid
@@ -466,7 +482,8 @@ export function renderFlows(host, handlers = {}) {
     }
     row.appendChild(what);
     row.appendChild(el('span', 'fl-size', money(p.usd)));
-    row.appendChild(el('span', 'fl-at', 'at'));
+    /* The price on an imminent row is where it WILL go, not where anything traded. */
+    row.appendChild(el('span', 'fl-at', isImminent ? 'liq' : 'at'));
     row.appendChild(el('span', 'fl-price', `$${priceText(p.price)}`));
     /* THE WALLET. Bybit publishes that a long was closed and never whose; Hyperliquid publishes
        the account, which is the whole reason this feed moved venue. A row you can click through
@@ -487,7 +504,7 @@ export function renderFlows(host, handlers = {}) {
 
   const passes = (p) => p.usd >= state.min
     && (!state.coins.size || state.coins.has(marketOf(p)))
-    && state.kinds.has(p.kind === 'close' ? 'close' : 'liq');
+    && state.kinds.has(p.kind === 'close' ? 'close' : p.kind === 'imminent' ? 'imminent' : 'liq');
 
   const nearBottom = () => {
     const gap = state.scroller.scrollHeight - state.scroller.scrollTop - state.scroller.clientHeight;

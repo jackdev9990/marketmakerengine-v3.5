@@ -30,7 +30,7 @@ import { dirname } from 'node:path';
 /* WHO THE MAP SAYS IS ABOUT TO BE LIQUIDATED. The sweep next door already reads three thousand
    accounts' positions and every one carries the price the venue will close it at, so this costs
    no request - it is a list this process has already paid for and was throwing away. */
-import { liqmapAtRisk } from '../liqmap/worker.js';
+import { liqmapAtRisk, imminentLiquidations } from '../liqmap/worker.js';
 
 
 const WS_URL = 'wss://api.hyperliquid.xyz/ws';
@@ -167,7 +167,13 @@ export interface HlLiquidation {
      channel prints both - "Liquidated Long" and "trader closed $9.32M long, realizing +$2.03M" -
      and they come off the same fills, so reading only one of them left half the story inside a
      response we had already paid for. */
-  kind?: 'liq' | 'close';
+  /* 'imminent' is not something that happened - it is a position the map has measured sitting
+     within a per cent of being closed out. The reference channel publishes it in the same stream
+     and it is the more useful of the two, because a liquidation is news while a position about to
+     be liquidated is a thing you can still act on. */
+  kind?: 'liq' | 'close' | 'imminent';
+  /** imminent only: how far the mark still has to travel, as a fraction. */
+  away?: number;
   /** realised PnL, on a close */
   pnl?: number;
   /** decimals the venue quoted this instrument in; the averaged price is rounded back to it */
@@ -740,6 +746,39 @@ function connect(coins: string[]): void {
   ws.addEventListener('error', bounce);
 }
 
+/* SAYING IT ONCE. The sweep re-reads the same position every twelve minutes and the mark moves
+   under it constantly, so without a memory this would republish the same warning all day. Keyed by
+   wallet and coin; a position that goes quiet and comes back is news again after the cooldown, and
+   one that gets MATERIALLY closer is news immediately - halving the distance to a liquidation is a
+   different statement from the one already made. */
+const IMMINENT_COOLDOWN_MS = Number(process.env.HL_IMMINENT_COOLDOWN_MS ?? 4 * 3600_000);
+const announced = new Map<string, { at: number; away: number }>();
+
+function announceImminent(): void {
+  const now = Date.now();
+  for (const im of imminentLiquidations()) {
+    const key = `${im.address}|${im.coin}`;
+    const said = announced.get(key);
+    if (said && now - said.at < IMMINENT_COOLDOWN_MS && im.away > said.away / 2) continue;
+    announced.set(key, { at: now, away: im.away });
+    collect({
+      ts: now,
+      coin: im.coin,
+      price: im.liqPx,
+      size: im.notional / (im.liqPx || 1),
+      usd: im.notional,
+      side: im.side,
+      address: im.address,
+      method: 'imminent',
+      kind: 'imminent',
+      away: im.away,
+    }, `imminent:${key}:${Math.round(now / 60_000)}`);
+  }
+  if (announced.size > 5000) {
+    for (const [k, v] of announced) if (now - v.at > IMMINENT_COOLDOWN_MS * 2) announced.delete(k);
+  }
+}
+
 /** Start watching. Safe to call more than once. */
 export async function startHlLiq(coinLimit = Number(process.env.HL_LIQ_COINS ?? 40)): Promise<void> {
   if (started) return;
@@ -770,6 +809,10 @@ export async function startHlLiq(coinLimit = Number(process.env.HL_LIQ_COINS ?? 
   };
   setInterval(() => { void refresh(); }, 5 * 60_000).unref?.();
   setTimeout(() => { void refresh(); }, 45_000).unref?.();
+  /* The map's own tick is ten seconds and a sweep takes twelve minutes, so checking every half
+     minute is far more often than the underlying data can change - it costs one pass over a few
+     thousand cached positions and no requests at all. */
+  setInterval(announceImminent, 30_000).unref?.();
 }
 
 /** Live prints, newest last. Returns an unsubscribe. */

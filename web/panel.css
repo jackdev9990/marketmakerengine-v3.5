@@ -1159,6 +1159,33 @@ body.view-page .bar { display: none; }
 }
 .fl-pnl.fl-win { color: var(--buy-hi); background: color-mix(in srgb, var(--buy) 14%, transparent); }
 .fl-pnl.fl-loss { color: var(--sell-hi); background: color-mix(in srgb, var(--sell) 14%, transparent); }
+/* AN IMMINENT ROW IS A FORECAST, and the feed must never let it be read as a report.
+ *
+ * So it takes none of the size ground - the wash on every other row means "this much was forced
+ * out", and nothing has been - and wears the warning ink the liquidation map already uses for the
+ * level under the pointer. Same colour, same meaning, two surfaces: attention, not outcome. */
+.fl-row.imminent { background: color-mix(in srgb, #e8b14d 5%, transparent); }
+.fl-row.imminent,
+.fl-row.imminent.up { box-shadow: inset 2px 0 0 #e8b14d; }
+.fl-row.imminent:hover,
+.fl-row.imminent.up:hover { box-shadow: inset 0 0 0 100vmax var(--sel), inset 2px 0 0 #e8b14d; }
+/* The PHRASE keeps its side colour - a long being liquidated is still a long, and that is the
+   first thing read off the row. The warning is carried by the edge, the ground and the chip, which
+   is enough to say "this has not happened yet" without taking the side away to say it. */
+.fl-row.imminent .fl-size { color: var(--ink); }
+/* How far the mark still has to travel. Rides with the phrase the way a close's realised PnL
+   does, because only these rows carry one. */
+.fl-away {
+  margin-left: 7px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: var(--t-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #e8b14d;
+  background: color-mix(in srgb, #e8b14d 14%, transparent);
+}
+
 /* A close is a decision, not an accident - it does not get the alarm tint a big liquidation wears. */
 .fl-row.close { background: none; }
 .fl-row.close .fl-what { color: var(--ink-dim); }

@@ -105,9 +105,59 @@ const posByAddr = new Map<string, { positions: CachedPosition[]; stops?: CachedS
  */
 const NEAR_PCT = Number(process.env.LIQMAP_NEAR_PCT ?? 0.03);
 let atRisk = new Set<string>();
+/* The marks the last tick read. Kept because both readings above measure a position against the
+   price NOW, and a tick's marks would otherwise be discarded the moment its maps were built. */
+let lastMarks = new Map<string, number>();
 
 /** Addresses holding a position within NEAR_PCT of its liquidation price. */
 export const liqmapAtRisk = (): ReadonlySet<string> => atRisk;
+
+/* THE WARNING BEFORE THE EVENT.
+ *
+ * The reference channel publishes these beside the liquidations themselves - "#BTC Imminent Short
+ * Liquidation: $10.94M @ 0.9% away (liq: $77,887.36)" - and it is the more useful of the two,
+ * because a liquidation is news and a position about to be liquidated is a thing you can trade
+ * against. It costs nothing here: the sweep has already read the position and the mark.
+ *
+ * Tighter than the probe list. NEAR_PCT is three per cent, which is the right net for "spend a
+ * lookup on this wallet"; announcing at three per cent would be a stream of warnings that mostly
+ * never happen. One per cent and a million dollars is roughly where their own sample sits.
+ */
+export interface Imminent {
+  address: string;
+  coin: string;
+  /** the side of the POSITION - a short liquidating is forced buying */
+  side: 'long' | 'short';
+  notional: number;
+  liqPx: number;
+  mark: number;
+  /** fraction of the mark still to travel, 0.009 for their "0.9% away" */
+  away: number;
+}
+
+const IMMINENT_PCT = Number(process.env.LIQMAP_IMMINENT_PCT ?? 0.01);
+const IMMINENT_USD = Number(process.env.LIQMAP_IMMINENT_USD ?? 1_000_000);
+
+/** Positions close enough, and big enough, to be worth saying out loud. Biggest first. */
+export function imminentLiquidations(): Imminent[] {
+  const now = Date.now();
+  const out: Imminent[] = [];
+  for (const [addr, entry] of posByAddr) {
+    if (now - entry.at > CFG.positionTtlMs) continue;
+    for (const p of entry.positions) {
+      if (!(p.notional >= IMMINENT_USD) || !(p.liqPx > 0)) continue;
+      const mark = lastMarks.get(p.coin);
+      if (!Number.isFinite(mark) || !mark) continue;
+      const away = p.szi > 0 ? (mark - p.liqPx) / mark : (p.liqPx - mark) / mark;
+      if (!(away >= 0) || away > IMMINENT_PCT) continue;
+      out.push({
+        address: addr, coin: p.coin, side: p.szi > 0 ? 'long' : 'short',
+        notional: p.notional, liqPx: p.liqPx, mark, away,
+      });
+    }
+  }
+  return out.sort((a, b) => b.notional - a.notional);
+}
 let addresses: string[] = [];
 let addressesAt = 0;
 let cursor = 0;
@@ -321,6 +371,7 @@ async function tick(): Promise<void> {
     }
   }
   atRisk = near;
+  lastMarks = marks;
 
   lastArchived = archived;
   lastTickAt = now;
