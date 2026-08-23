@@ -445,7 +445,7 @@ for (const [label, extra] of combos) {
  * that was chosen and looks like a palette bug rather than a layering one. */
 {
   const geom = geomFor(0.4, { oiSeries, rekt });
-  for (const [name, extra] of [['behind', {}], ['in front', { frvpBehindPrice: false }]]) {
+  for (const [name, extra] of [['behind', { frvpBehindPrice: true }], ['in front', {}]]) {
     const u = stubCtx();
     const o2 = stubCtx();
     const both = stubCtx();
@@ -457,8 +457,8 @@ for (const [label, extra] of combos) {
   }
   /* ...and in front means the under-pass has nothing to do at all. */
   const front = stubCtx();
-  drawFrvp(front, drawing({ frvpBehindPrice: false }), pts, geom, { layer: 'under' });
-  if (front.ops === 0) ok('in front: the under pass paints nothing');
+  drawFrvp(front, drawing(), pts, geom, { layer: 'under' });
+  if (front.ops === 0) ok('in front (the default): the under pass paints nothing');
   else bad('in front: the under pass paints nothing', `${front.ops} ops`);
 }
 
@@ -610,13 +610,17 @@ for (const [label, extra] of combos) {
   const o2 = stubCtx();
   const both = stubCtx();
   const geom = geomFor(0.4, { oiSeries, rekt });
-  drawFrvp(u, drawing(), pts, geom, { layer: 'under' });
-  drawFrvp(o2, drawing(), pts, geom, { layer: 'over' });
-  drawFrvp(both, drawing(), pts, geom, {});
+  /* Checked with the histogram BEHIND, because that is the arrangement that has two populated
+     passes to partition. The default draws in front - the shipped chart is a footprint and behind
+     an opaque cluster box is invisible - and that arrangement is covered on its own below. */
+  const behind = { frvpBehindPrice: true };
+  drawFrvp(u, drawing(behind), pts, geom, { layer: 'under' });
+  drawFrvp(o2, drawing(behind), pts, geom, { layer: 'over' });
+  drawFrvp(both, drawing(behind), pts, geom, {});
   if (u.ops + o2.ops === both.ops) ok(`the passes partition the drawing (${u.ops} + ${o2.ops})`);
   else bad('the passes partition the drawing', `${u.ops} + ${o2.ops} != ${both.ops}`);
-  if (u.ops > 0 && o2.ops > 0) ok('both passes paint something');
-  else bad('both passes paint something', `under ${u.ops}, over ${o2.ops}`);
+  if (u.ops > 0 && o2.ops > 0) ok('behind: both passes paint something');
+  else bad('behind: both passes paint something', `under ${u.ops}, over ${o2.ops}`);
 }
 
 /* THE PIXEL CAP CAN ONLY EVER NARROW. If it could widen, "max" would be the wrong word on the

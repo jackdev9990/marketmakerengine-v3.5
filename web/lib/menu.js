@@ -44,7 +44,15 @@ export function closeMenus() {
   document.querySelectorAll('.ctxsub').forEach((n) => n.remove());
 }
 
-document.addEventListener('click', (e) => {
+/* Registered only where there is a document to register on. A gate that imports a panel in node -
+   the settings tree, the cluster renderer, the control audit - reaches this module transitively,
+   and a module-scope listener turns that into `document is not defined` in a check about
+   something else entirely. See the same guard in window.js. */
+const onDocument = (type, fn) => {
+  if (typeof document !== 'undefined') document.addEventListener(type, fn);
+};
+
+onDocument('click', (e) => {
   if (!openEl || !armed) return;
   if (openEl.contains(e.target)) return;
   if (e.target.closest && e.target.closest('.ctxsub')) return; // a click IN a submenu is not outside
@@ -52,7 +60,7 @@ document.addEventListener('click', (e) => {
 });
 /* Escape closes the context menu. Windows handle their own Escape, topmost first, so the two do
  * not fight over the same key. */
-document.addEventListener('keydown', (e) => {
+onDocument('keydown', (e) => {
   if (e.key === 'Escape' && openEl) closeMenus();
 });
 

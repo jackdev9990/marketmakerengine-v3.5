@@ -152,16 +152,19 @@ export const DEFAULTS = {
   maxWidthOn: false,
   maxWidthPx: 250,
 
-  /* WHERE THE HISTOGRAM SITS IN THE STACK, and it has to be a choice.
+  /* WHERE THE HISTOGRAM SITS IN THE STACK.
    *
-   * Behind the price is right on a candle chart and it is what both references do: the profile is
-   * context, price is the reading, and a wall of translucent rows over the bars muddies both.
+   * Behind the price is what both references do, and on a bare candle chart it is right: the
+   * profile is context, price is the reading. But THIS chart ships with Delta Cluster on. Cluster
+   * boxes are opaque and cover the whole bar, so a profile underneath them is not quiet - it is
+   * gone, and a new user who drops the tool and sees nothing concludes it is broken.
    *
-   * It is WRONG on a footprint. Cluster boxes are opaque and cover the whole bar, so a profile
-   * underneath them is not quiet - it is gone. Neither layer wins that argument: over the clusters
-   * the profile is mud, under them it is invisible. So it is a switch, defaulting to the candle
-   * chart because that is the one a clean chart is. */
-  behindPrice: true,
+   * The reason it had to go behind in the first place was a saturated teal-and-red palette that
+   * muddied every bar it crossed. The grey-and-blue one does not: over the candles it veils them
+   * slightly and they read straight through, which costs almost nothing on a clean chart and
+   * costs everything less than being invisible on the shipped one. So the default is IN FRONT,
+   * and behind is one switch away for anyone running bare candles. */
+  behindPrice: false,
 
   /* ---- Ours, beyond either reference ---- */
   gradient: false,

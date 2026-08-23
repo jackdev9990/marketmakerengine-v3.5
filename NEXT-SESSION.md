@@ -527,6 +527,30 @@ venue's archive at 06:10 and it heals itself. Everything from 13:17 UTC onward i
 - Passenger record: the cells commit carried the third session's newtab-mgroup/bookview CSS
   in panel.css (self-contained).
 
+## 08-23 16:xx - FRVP: PLAIN DEFAULT, RAILED HANDLES - LIVE ON PROD
+
+His words: users still say it reads AI; "you added lines to it and colors that wasn't"; "we need
+just a default color for it. They're like gray and blue"; "have a default profile first for all
+users when they add it, NOT to my settings".
+
+- A DEFAULT IS NOT A PREFERENCE. The warm amber/terracotta pair shipped last round was HIS
+  Exocharts palette, taken from his own screenshot. Wrong as a product default. It is grey
+  (outside the VA) and blue (inside, two shades for up/down) now. Nothing else.
+- THE LEVEL LINES ARE OFF BY DEFAULT - showVah / showVal / showPoc all false, so no lines
+  across the range and no axis tags either. The busiest row is the longest bar. Each is one
+  switch away. If he asks where the POC line went, that is the switch.
+- THE LABEL IS MONOCHROME AND ONE TYPE SIZE. Five of ten values used to be tinted; in a panel
+  that size that is decoration, and decoration is most of what "looks AI" means.
+- BEHINDPRICE DEFAULT FLIPPED TO FALSE. This chart ships clusterMode 'Delta Cluster' (settings.js
+  ~251) and cluster boxes are OPAQUE - a profile behind them is not quiet, it is gone, and a new
+  user concludes the tool is broken. Behind was only necessary because the old palette muddied
+  every bar it crossed; the grey/blue one does not. Bench-compared side by side before flipping.
+- HANDLES RIDE THE CHART + A CONNECTOR LINE, from his screenshot of the reference and his own
+  description ("like a railroad onto the chart"). `applyFrvpRail` in tools.js pins each handle's
+  y to the middle of the candle at that anchor's time, applied at ALL THREE places that turn
+  stored points into screen points - hitTest, paintOne, boundsOf - or the grab, the paint and the
+  selection toolbar disagree. The connector draws only while hovered or selected.
+
 ## 08-23 14:xx - FRVP DESIGN PASS (his "it still reads AI, users say so too") - LIVE ON PROD
 
 Deployed and verified on liquiditycharts.xyz. The whole pass was about how it READS, not what

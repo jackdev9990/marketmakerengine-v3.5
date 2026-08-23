@@ -351,8 +351,24 @@ export function openWindow(opts) {
   return rec;
 }
 
+/* IMPORTING THIS MODULE MUST NOT REQUIRE A BROWSER.
+ *
+ * Half the gates in this repo import a UI module in node to interrogate it - the settings tree,
+ * the cluster renderer, the control audit - and they reach modules like this one transitively,
+ * through whatever a panel happens to import. A listener registered at module scope throws
+ * `addEventListener is not defined` on the way in, and the failure surfaces as a stack trace in a
+ * check that has nothing to do with windows: today it took verify:clusters down when a ladder
+ * picked up a menu import three files away.
+ *
+ * So the module-scope wiring asks whether it is in a document first. In a browser nothing
+ * changes; outside one the module simply loads without its listeners, which is exactly what a
+ * headless caller wants. */
+const onWindow = (type, fn) => {
+  if (typeof addEventListener === 'function') addEventListener(type, fn);
+};
+
 /* A viewport shrink must not strand a window off-screen. */
-addEventListener('resize', () => {
+onWindow('resize', () => {
   for (const [id, rec] of open) {
     const r = rec.node.getBoundingClientRect();
     const g = clamp({ x: r.left, y: r.top, w: r.width, h: r.height });
@@ -364,7 +380,7 @@ addEventListener('resize', () => {
 });
 
 /* Escape closes the focused window only, never the whole stack. */
-addEventListener('keydown', (e) => {
+onWindow('keydown', (e) => {
   if (e.key !== 'Escape' || !open.size) return;
   let top = null;
   for (const [id, rec] of open) {

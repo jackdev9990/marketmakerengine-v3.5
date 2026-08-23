@@ -323,6 +323,53 @@ function tint(t, steps, stopPct) {
  * thing whether weight is carried by transparency or by colour. Low is a single neutral; the two
  * high ends are the sides, which is why there are three stops and not two. */
 const rampCache = new Map();
+
+/* ------------------------------------------------------------------ OKLab
+ *
+ * THE RAMP IS MIXED IN A PERCEPTUAL SPACE, NOT IN sRGB.
+ *
+ * A footprint's heat ramp runs from the chart's own ground - a near-black navy - to a saturated
+ * base colour, and mixing those channel by channel is what makes the middle of the scale go
+ * BROWN. Halfway between #131722 and #ef5350 in sRGB is rgb(129,51,57): a muddy brick that
+ * belongs to no hue on the pane. Stack forty of those in a ladder and the instrument reads as
+ * cheap, because the eye is being asked to accept a scale whose middle is dirt.
+ *
+ * OKLab is built so that a straight line between two colours passes through the colours a person
+ * would call "between" them. The same midpoint comes out chromatic and clean, the ramp reads as
+ * one colour gaining strength rather than as a slide through mud, and both ends are untouched -
+ * the ground is still the ground and the base is still the base, which is what the cluster rules
+ * require.
+ *
+ * The transfer function is the real sRGB one, not a 2.2 approximation: the low end of this ramp
+ * is exactly where the two differ, and the low end is most of the ladder.
+ */
+const srgbToLinear = (u) => (u <= 0.04045 ? u / 12.92 : ((u + 0.055) / 1.055) ** 2.4);
+const linearToSrgb = (u) => (u <= 0.0031308 ? u * 12.92 : 1.055 * u ** (1 / 2.4) - 0.055);
+
+function rgbToOklab(r, g, b) {
+  const R = srgbToLinear(r / 255);
+  const G = srgbToLinear(g / 255);
+  const B = srgbToLinear(b / 255);
+  const l = Math.cbrt(0.4122214708 * R + 0.5363325363 * G + 0.0514459929 * B);
+  const m = Math.cbrt(0.2119034982 * R + 0.6806995451 * G + 0.1073969566 * B);
+  const s = Math.cbrt(0.0883024619 * R + 0.2817188376 * G + 0.6299787005 * B);
+  return [
+    0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s,
+  ];
+}
+
+function oklabToRgb(L, a, bb) {
+  const l = (L + 0.3963377774 * a + 0.2158037573 * bb) ** 3;
+  const m = (L - 0.1055613458 * a - 0.0638541728 * bb) ** 3;
+  const s = (L - 0.0894841775 * a - 1.2914855480 * bb) ** 3;
+  const R = 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s;
+  const G = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s;
+  const B = -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s;
+  const to8 = (u) => Math.max(0, Math.min(255, Math.round(linearToSrgb(Math.max(0, Math.min(1, u))) * 255)));
+  return [to8(R), to8(G), to8(B)];
+}
 export function rampColor(t, steps, stopPct, cfg, delta) {
   const low = lowColor(cfg);
   const high = (delta >= 0 ? cfg.colorHighPos : cfg.colorHighNeg)
@@ -338,8 +385,31 @@ export function rampColor(t, steps, stopPct, cfg, delta) {
   if (hit) return hit;
   const [r1, g1, b1] = rgbOf(low);
   const [r2, g2, b2] = rgbOf(high);
-  const mix = (a, b) => Math.round(a + (b - a) * q);
-  const out = `rgb(${mix(r1, r2)}, ${mix(g1, g2)}, ${mix(b1, b2)})`;
+  const A = rgbToOklab(r1, g1, b1);
+  const Bl = rgbToOklab(r2, g2, b2);
+  /* LIGHTNESS ON SCHEDULE, COLOUR HELD BACK.
+   *
+   * Every traded level has to paint a rung you can count - that rule stands, and lightness is what
+   * delivers it. Colour is a different job: it is the mode's reading, and when the quiet end of
+   * the ramp carries as much of it as the loud end, every cell on the pane is a coloured slab and
+   * a screen of forty bars is a mosaic. Nothing rests, so nothing stands out, and a chart where
+   * everything shouts is the one people call cheap.
+   *
+   * So chroma lags lightness: a level that traded almost nothing is a slate rung with the hue
+   * present but quiet, and the cells worth seeing are the ones carrying full colour. The floor
+   * keeps the hue readable all the way down - this is a delta ladder, and a cell that cannot say
+   * which side it belongs to has lost the thing it is for - and the ends are untouched, so the
+   * ground is still the ground and the base colour is still the base colour.
+   */
+  const CHROMA_FLOOR = 0.38;
+  const ramp = Math.max(0, Math.min(1, (q - 0.12) / 0.5));
+  const chroma = CHROMA_FLOOR + (1 - CHROMA_FLOOR) * (ramp * ramp * (3 - 2 * ramp));
+  const [rr, gg, bb2] = oklabToRgb(
+    A[0] + (Bl[0] - A[0]) * q,
+    A[1] + (Bl[1] - A[1]) * q * chroma,
+    A[2] + (Bl[2] - A[2]) * q * chroma,
+  );
+  const out = `rgb(${rr}, ${gg}, ${bb2})`;
   if (rampCache.size > 512) rampCache.clear();
   rampCache.set(key, out);
   return out;
@@ -458,6 +528,30 @@ function luminanceOf(color) {
 
 const DARK_INK = '#11161d';
 
+/* TRUE relative luminance - the sRGB channels linearised before they are weighted, per WCAG.
+ *
+ * luminanceOf() above weights the GAMMA-ENCODED channels, which overstates how bright a dark
+ * colour is and understates how bright a saturated one is. It is fine for the rough "is this
+ * ground light or dark" questions it was written for, and it is not fine for choosing ink,
+ * because the answer it gives is wrong exactly where it matters: on the hot cells. */
+const relLumCache = new Map();
+function relLuminance(color) {
+  let l = relLumCache.get(color);
+  if (l !== undefined) return l;
+  const [r, g, b] = rgbOf(color);
+  l = 0.2126 * srgbToLinear(r / 255) + 0.7152 * srgbToLinear(g / 255) + 0.0722 * srgbToLinear(b / 255);
+  if (relLumCache.size > 256) relLumCache.clear();
+  relLumCache.set(color, l);
+  return l;
+}
+
+const contrastOn = (ink, groundLum) => {
+  const a = relLuminance(ink);
+  const hi = Math.max(a, groundLum) + 0.05;
+  const lo = Math.min(a, groundLum) + 0.05;
+  return hi / lo;
+};
+
 export function inkFor(ground) {
   if (!ground) return PALETTE.ink;
   /* A ground is either the {color, alpha} a mode describes or the finished colour it was painted
@@ -465,11 +559,33 @@ export function inkFor(ground) {
      that is actually on the canvas. */
   const color = typeof ground === 'string' ? ground : ground.color;
   const a = typeof ground === 'string' ? 1 : (ground.alpha ?? 1);
-  const lum = a * luminanceOf(color) + (1 - a) * luminanceOf(PALETTE.bg);
   /* PURE white on the dark side, not the interface's soft ink: a saturated red cell sits right
      at the contrast dead zone, and #d1d4dc on it measured 1.9:1 where #ffffff clears 3:1. On a
      PAINTED ground the digits are data on a field, and data gets the full range. */
-  return lum > 0.52 ? DARK_INK : '#ffffff';
+  /* WHICHEVER INK CONTRASTS MORE, measured, rather than a threshold tuned by eye.
+   *
+   * The threshold was 0.52 against a luminance that weights gamma-encoded channels, and between
+   * them they kept white on cells where dark ink is visibly better: white on the hot red measures
+   * 3.5:1 where near-black measures 5.2:1, and on the hot teal 3.0:1 against 6.1:1. Three to one
+   * is the floor a number has to clear, not the standard it should be held to - and a wall of
+   * cells whose loudest members carry the weakest text is most of what reads as cheap. Measuring
+   * both puts dark digits on the hot cells and leaves white everywhere else, which is the printed
+   * black-on-colour the reference gets and the comment above was already asking for.
+   *
+   * A translucent ground is composited first, so the ratio is taken against the pixel that ends
+   * up on the canvas rather than against the colour the mode asked for. */
+  const groundLum = a * relLuminance(color) + (1 - a) * relLuminance(PALETTE.bg);
+  /* AND IT ONLY FLIPS WHEN THE FLIP IS WORTH IT.
+   *
+   * The two inks cross over somewhere in the upper third of the ramp, and around the crossing they
+   * are within a per cent or two of each other - which on a ladder means a column whose digits go
+   * white, dark, white, dark down neighbouring rows for no reason a reader can see. Steady beats
+   * marginally-optimal: dark ink has to win by a clear margin before a row breaks ranks, so the
+   * flip happens on the cells that are genuinely hot and nowhere else. */
+  const FLIP_MARGIN = 1.15;
+  return contrastOn(DARK_INK, groundLum) > contrastOn('#ffffff', groundLum) * FLIP_MARGIN
+    ? DARK_INK
+    : '#ffffff';
 }
 
 /* The finished colour a cell was painted in: the mode's ground, the mode's own weight and the
@@ -1243,12 +1359,32 @@ export function drawPoc(ctx, bar, geom, cfg) {
     /* On the pixel grid, exactly. A stroke at fractional coordinates antialiases into a soft
        two-pixel smear, and the reference's POC box is the crispest single line on its pane -
        thin and clean is the entire mark. */
-    ctx.strokeStyle = PALETTE.poc;
-    ctx.lineWidth = cfg.pocBorderWidth || 1;
+    const lw = cfg.pocBorderWidth || 1;
     const ww = cfg.pocBorderFullSpan ? w : w * 0.6;
     const bx = Math.round(x) + 0.5;
     const by = Math.round(yTop) + 0.5;
-    ctx.strokeRect(bx, by, Math.max(1, Math.round(ww) - 1), Math.max(1, Math.round(h) - 1));
+    const bw = Math.max(1, Math.round(ww) - 1);
+    const bh = Math.max(1, Math.round(h) - 1);
+
+    /* A SEPARATOR RING, one pixel outside the mark.
+     *
+     * The POC gold and a hot cluster cell sit within a few percent of each other in luminance -
+     * gold on saturated red measures 1.3:1 - so on exactly the cells worth marking, the mark
+     * stopped reading as a line and started reading as a smudge along the edge, two similar
+     * colours vibrating against each other. Every marker that can land on an arbitrary ground
+     * needs something between it and that ground; a single dark pixel is the quietest thing that
+     * does the job, and on the dark cells it disappears into them.
+     *
+     * Drawn OUTSIDE, so the cell keeps its full height and the gold keeps its own pixel. */
+    ctx.strokeStyle = DARK_INK;
+    ctx.globalAlpha = 0.55;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(bx - 1, by - 1, bw + 2, bh + 2);
+    ctx.globalAlpha = 1;
+
+    ctx.strokeStyle = PALETTE.poc;
+    ctx.lineWidth = lw;
+    ctx.strokeRect(bx, by, bw, bh);
   }
 }
 

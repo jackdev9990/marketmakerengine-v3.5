@@ -77,6 +77,7 @@ const PRESETS = {
   noinfo: { frvpShowInfo: false },
   gradient: { frvpGradient: true },
   hover: {},
+  front: { frvpBehindPrice: false },
 };
 
 /* ------------------------------------------------------------- the chart */
