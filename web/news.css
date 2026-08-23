@@ -570,4 +570,9 @@
   .nw-head { gap: 6px; padding: 0 6px 0 8px; }
   .nw-searchwrap { display: none; }
   .nw-row { padding: 9px 10px; }
+  /* The five category chips are the control this view is used through, so at phone width they get
+     the space instead of the title: the tab strip directly above already says News, and a chip
+     cut off mid-word ("Ma...") reads as a layout that gave up. */
+  .nw-name { display: none; }
+  .nw-chip { padding: 0 6px; font-size: var(--t-xs); }
 }
