@@ -214,6 +214,13 @@ export function openIndicatorsMenu(api) {
             api.openSettings(ind.group);
           });
           row.appendChild(gear);
+        } else {
+          /* THE SLOT STAYS. A tool row - one that arms the pointer rather than toggling a
+             drawing - has no settings window behind it, so it grew no gear, and without the gear
+             its short code slid twenty-four pixels further right than every other row's. One
+             ragged entry in a column of thirty is the kind of fault nobody can name and everybody
+             sees. The row keeps the space; only the button is absent. */
+          row.appendChild(el('span', 'im-gearslot'));
         }
 
         row.addEventListener('click', () => {

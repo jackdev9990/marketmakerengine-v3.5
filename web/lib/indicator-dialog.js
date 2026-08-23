@@ -193,7 +193,7 @@ export const INDICATORS = {
     tabs: [
       { id: 'settings', label: 'Settings', rows: [
         'vwap.show',
-        { row: ['colors.vwap', 'vwap.lineWidth'], label: 'VWAP Color, Line width' },
+        { row: ['colors.vwap', 'vwap.lineWidth'], label: 'VWAP colour, line width' },
         'vwap.anchor',
         'vwap.showAxisLabel',
         'vwap.extendRight',
@@ -316,7 +316,7 @@ export const INDICATORS = {
         'oi.shortNumbers',
         'oi.showLastValue',
         { row: ['oi.fillSession', 'oi.fillOpacity'], label: 'Fill session histogram, opacity' },
-        { row: ['colors.oiUp', 'colors.oiDown'], label: 'OI Color Up, Down' },
+        { row: ['colors.oiUp', 'colors.oiDown'], label: 'OI colour up, down' },
         'oi.height',
       ] },
       { id: 'zigzag', label: 'Zig-Zag', rows: ['oi.zigZag', 'oi.zigZagMinPct'] },
@@ -338,7 +338,7 @@ export const INDICATORS = {
       { id: 'cvd', label: 'CVD Line', rows: [
         'dbars.showCvdLine',
         'dbars.cvdLineWidth',
-        { path: 'colors.cvd', label: 'CVD line color' },
+        { path: 'colors.cvd', label: 'CVD line colour' },
       ] },
       { id: 'divergence', label: 'Delta Divergence', rows: [
         { note: 'Marks where price and its delta disagree: per bar (D), or between swings against the delta (LH-D) or the cumulative delta line (LH-CVD). Signals tint the pane and, if enabled, connect the two swings on the main chart.' },
@@ -401,7 +401,7 @@ export const INDICATORS = {
         { head: 'Crypto futures show REKT (liquidations).' },
         'rekt.show',
         'rekt.mapToLastPrice',
-        { row: ['colors.rektLong', 'colors.rektShort'], label: 'Rekt color, Long, Short' },
+        { row: ['colors.rektLong', 'colors.rektShort'], label: 'Rekt colour, long, short' },
         'rekt.backgroundColor',
         'rekt.circleAutoSize',
         'rekt.maxCircleRadius',

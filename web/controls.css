@@ -479,12 +479,17 @@ button.sb:active,
  * monospace on a label prefix - belongs to the component, and this role is the box around it. */
 
 .fld-input:not([type='checkbox']),
+.fld-pick,
 input.txt,
 .search,
 .set-search,
 .im-search,
 .wl-search,
-.nw-searchwrap {
+.pick-search,
+.toolfly-search,
+.al-input,
+.nw-searchwrap,
+.aw-searchwrap {
   box-sizing: border-box;
   height: var(--c-md);
   border: 1px solid var(--c-line);
@@ -499,15 +504,21 @@ input.txt,
    scale invented for text. */
 .im-search { height: var(--c-lg); }
 .wl-search,
-.nw-searchwrap { height: var(--c-sm); }
+.nw-searchwrap,
+.aw-searchwrap { height: var(--c-sm); }
 
 .fld-input:not([type='checkbox']):hover,
+.fld-pick:hover,
 input.txt:hover,
 .search:hover,
 .set-search:hover,
 .im-search:hover,
 .wl-search:hover,
-.nw-searchwrap:hover {
+.pick-search:hover,
+.toolfly-search:hover,
+.al-input:hover,
+.nw-searchwrap:hover,
+.aw-searchwrap:hover {
   border-color: var(--c-line-hover);
 }
 
@@ -515,17 +526,26 @@ input.txt:hover,
    Three pixels at a sixth strength - visible across a window, and quiet enough that a focused
    field does not become the loudest thing on the screen. */
 .fld-input:not([type='checkbox']):focus,
+.fld-pick:focus-visible,
 input.txt:focus,
 .search:focus,
 .set-search:focus,
 .im-search:focus,
 .wl-search:focus,
+.pick-search:focus,
+.toolfly-search:focus,
+.al-input:focus,
+.aw-searchwrap:focus-within,
 /* The news field puts its hairline on a WRAPPER so the glyph can sit beside the text rather than
    behind it. Same role, one construction away - so it answers focus-within. */
 .nw-searchwrap:focus-within {
   outline: none;
   border-color: var(--focus);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 15%, transparent);
+  /* Two pixels at a ninth strength. A window whose whole point is its search opens with that
+     field already focused, so this halo is the first thing anyone sees of the window - at three
+     pixels and a sixth it drew a band of colour the width of the dialog, which is a lot of noise
+     to spend saying "the cursor is where you expected it". */
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--focus) 11%, transparent);
 }
 
 /* A field carries its search glyph INSIDE it, so the glyph is one size everywhere and the text
@@ -554,6 +574,6 @@ input[type='search']::-webkit-search-decoration { -webkit-appearance: none; disp
   .rb-btn, .th-preset, .newtab-view, .toggles button, .ip-pill, .cp-btn,
   .pp-btn, .pp-ibtn, .pp-addbtn, .pp-spinbtn, .nw-chip, .nw-segbtn, .nw-srcbtn, .fl-step,
   .fl-chip, .up-pill,
-  .fld-input, input.txt, .search, .set-search, .im-search, .wl-search,
-  .nw-searchwrap { transition: none; }
+  .fld-input, .fld-pick, input.txt, .search, .set-search, .im-search, .wl-search,
+  .pick-search, .toolfly-search, .al-input, .nw-searchwrap, .aw-searchwrap { transition: none; }
 }

@@ -714,11 +714,32 @@ function paint(api, opts = {}) {
   /* The glyph is what makes a text box read as a search box before it is read at all - and
      this one is the door to sixty pages, so it should be the most obviously usable thing in
      the strip rather than the smallest control in the window. */
-  const glyph = lucide('search', 13);
+  const glyph = lucide('search', 14);
   glyph.classList.add('set-searchicon');
+  /* THE CLEAR, drawn rather than inherited. `type=search` earns the field Escape-to-clear and the
+     engine's own clear glyph, and that glyph is the browser's - a bold cross, noticeably heavier
+     than the magnifier at the other end of the same field. It is hidden product-wide now
+     (controls.css), so the field draws the one the rest of the chrome uses, and only once there
+     is something to clear: a permanent cross in an empty box is a control that does nothing. */
+  const clear = el('button', 'set-searchclear');
+  clear.type = 'button';
+  clear.title = 'Clear';
+  clear.tabIndex = -1;
+  clear.appendChild(lucide('x', 14));
+  clear.hidden = !search.value;
+  const syncClear = () => { clear.hidden = !search.value; };
+  /* mousedown, not click: the field blurs on click and the blur handler closes the sheet, so by
+     the time a click landed the box had already given up focus. */
+  clear.addEventListener('mousedown', (e) => {
+    e.preventDefault();
+    search.value = '';
+    syncClear();
+    search.focus();
+    paintAc();
+  });
   const ac = el('div', 'set-ac');
   ac.hidden = true;
-  wrap.append(glyph, search, ac);
+  wrap.append(glyph, search, clear, ac);
   tabs.appendChild(wrap);
 
   let acItems = [];
@@ -848,8 +869,13 @@ function paint(api, opts = {}) {
     const tokens = tokenise(q);
     acItems = q ? rank(q) : openers();
     ac.innerHTML = '';
+    /* The results scroll; the sheet does not. The hint below is a sibling of this list rather
+       than its last row, because a footer inside the scrolling part gets cut in half by the
+       sheet's own max-height - which is exactly what it used to do. */
+    const list = el('div', 'set-ac-list');
+    ac.appendChild(list);
     if (!acItems.length) {
-      ac.appendChild(el('div', 'set-ac-empty', `nothing matches "${q}"`));
+      list.appendChild(el('div', 'set-ac-empty', `nothing matches "${q}"`));
       place();
       ac.hidden = false;
       return;
@@ -862,9 +888,9 @@ function paint(api, opts = {}) {
       const kind = it.kind === 'place' ? (q ? 'Pages' : 'Jump to') : 'Settings';
       if (kind !== caption) {
         caption = kind;
-        ac.appendChild(el('div', 'set-ac-cap', kind));
+        list.appendChild(el('div', 'set-ac-cap', kind));
       }
-      ac.appendChild(acRow(it, i, tokens));
+      list.appendChild(acRow(it, i, tokens));
     });
     ac.appendChild(el('div', 'set-ac-hint', 'Up and down to move, Enter to open'));
     place();
@@ -879,12 +905,54 @@ function paint(api, opts = {}) {
    * the one thing that would break the escape. */
   function place() {
     const r = search.getBoundingClientRect();
-    ac.style.left = `${Math.max(8, Math.min(r.left, innerWidth - 420))}px`;
+    const W = Math.max(360, r.width);
+
+    /* IT HANGS FROM THE FIELD'S RIGHT EDGE, not its left.
+     *
+     * The sheet is wider than the box that opens it - 360 against 232 - and it used to be pinned
+     * left, so every result list stuck a hundred and twenty pixels of itself out past the right
+     * side of the settings window and over the chart behind it. A dropdown that overhangs the
+     * window it belongs to reads as a thing that has come loose. Right-aligned, the overhang is
+     * on the inside, where there is a window to overhang.
+     *
+     * Then clamped to the WINDOW rather than to the viewport: the settings window is draggable
+     * and resizable, and near the screen edge a viewport clamp still leaves the sheet half on the
+     * chart. The window's own box is the honest bound; the viewport is the fallback when the
+     * sheet is opened from something that is not in a window. */
+    const host = api.root && api.root.closest('.win');
+    const hb = host ? host.getBoundingClientRect() : null;
+    const lo = Math.max(8, hb ? hb.left + 4 : 8);
+    const hi = Math.min(innerWidth - 8, hb ? hb.right - 4 : innerWidth - 8);
+
+    let left = r.right - W;
+    if (left + W > hi) left = hi - W;
+    if (left < lo) left = lo;
+    ac.style.left = `${left}px`;
     ac.style.top = `${r.bottom + 6}px`;
-    ac.style.minWidth = `${Math.max(360, r.width)}px`;
+    ac.style.width = `${Math.min(W, Math.max(220, hi - lo))}px`;
+    /* And it never runs off the bottom either: whatever room is left below the field, less a
+       margin, capped at the sheet's own height. */
+    ac.style.maxHeight = `${Math.max(160, Math.min(340, innerHeight - r.bottom - 20))}px`;
+
+    /* THE LIST ENDS ON A WHOLE ROW.
+     *
+     * A scrolling list whose box is an arbitrary height cuts its last visible row through the
+     * middle of the letters - a sliced row reads as a rendering fault rather than as "there is
+     * more below", which is the one thing it is trying to say. Rounding the list's own height
+     * down to a whole number of rows costs at most one row's worth of space and is the difference
+     * between a list that scrolls and a list that looks broken. */
+    const list = ac.querySelector('.set-ac-list');
+    const row = list && list.querySelector('.set-ac-row');
+    if (!list || !row) return;
+    list.style.maxHeight = '';
+    const rowH = row.getBoundingClientRect().height;
+    const room = list.getBoundingClientRect().height;
+    if (rowH > 0 && list.scrollHeight > room + 1) {
+      list.style.maxHeight = `${Math.max(rowH, Math.floor(room / rowH) * rowH)}px`;
+    }
   }
 
-  search.addEventListener('input', paintAc);
+  search.addEventListener('input', () => { syncClear(); paintAc(); });
   search.addEventListener('focus', paintAc);
   search.addEventListener('blur', () => setTimeout(closeAc, 120));
   search.addEventListener('keydown', (e) => {
@@ -900,8 +968,14 @@ function paint(api, opts = {}) {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       acSel = (acSel + (e.key === 'ArrowDown' ? 1 : acItems.length - 1)) % acItems.length;
-      [...ac.children].forEach((r, i) => r.classList.toggle('on', i === acSel));
-      ac.children[acSel]?.scrollIntoView({ block: 'nearest' });
+      /* THE ROWS, not the sheet's children. The sheet also holds a caption over each kind of
+         result and a hint along the bottom, so child N has never been result N: the arrow keys
+         lit one row while Enter opened a different one, and it drifted further the more captions
+         the list had. Addressing the rows themselves is the only indexing that cannot say two
+         different things at once. */
+      const rows = ac.querySelectorAll('.set-ac-row');
+      rows.forEach((r, i) => r.classList.toggle('on', i === acSel));
+      rows[acSel]?.scrollIntoView({ block: 'nearest' });
     } else if (e.key === 'Enter') {
       e.preventDefault();
       if (acItems[acSel]) jumpTo(acItems[acSel]);
@@ -970,7 +1044,11 @@ function paint(api, opts = {}) {
 
   /* --- footer --- */
   const foot = el('div', 'set-foot');
-  const help = el('button', 'btn ghost round', '?');
+  /* A FRAMED control, not a floating character. As a ghost it was a bare question mark sitting
+     in the footer with no edge and no ground - the exact "ghost button" this file argues against
+     forty rows above, and next to a filled OK it read as a stray glyph rather than as something
+     to press. The field role gives it the hairline every other control on the row has. */
+  const help = el('button', 'btn round', '?');
   help.title = 'What am I looking at?';
   help.addEventListener('click', () => {
     const t = page ? `${tabLabel} › ${page.label}` : tabLabel;

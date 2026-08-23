@@ -48,9 +48,10 @@
   background: var(--line-2);
 }
 
-/* The shared pick control at the replay bar's own density. */
+/* The shared pick control at the replay bar's own density - the dense rung, which the transport
+   verbs beside it already stand on. */
 .fld-pick.rb-speed {
-  height: 21px;
+  height: var(--c-sm);
   min-width: 64px;
   padding: 0 6px;
   font: var(--t-xs) var(--mono);

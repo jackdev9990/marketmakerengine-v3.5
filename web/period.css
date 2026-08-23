@@ -173,7 +173,9 @@
    caret span this used to carry existed to fake a styled <select>, and the fake is gone. */
 .pp-selwrap { flex: 0 0 auto; display: inline-flex; }
 .pp-selwrap.wide { width: 200px; }
-.pp-selwrap .fld-pick { min-width: 114px; height: 22px; font: var(--t-sm) var(--ui); background: var(--panel-2); }
+/* The dense rung, not a twenty-second of its own - and the frame is the field role's now, which
+   is what stopped this control rendering the browser's white default button chrome. */
+.pp-selwrap .fld-pick { min-width: 114px; height: var(--c-sm); font: var(--t-sm) var(--ui); }
 .pp-selwrap.wide .fld-pick { width: 100%; }
 .pp-selwrap .fld-pick:disabled { opacity: .5; cursor: default; }
 

@@ -324,6 +324,18 @@
   -moz-osx-font-smoothing: auto;
 }
 
+/* THE CONTROLS THE ENGINE DRAWS ITSELF follow the appearance too.
+ *
+ * Both pages declare `color-scheme: dark` in a meta tag, which was right when there was one
+ * appearance and wrong the moment a light one shipped: the date field's calendar button, a
+ * select's popup, the autofill sheet and the scrollbar thumbs all stayed in dark dress against a
+ * white panel. One control on a screen that came from a different application is the loudest
+ * thing on it. `chromeLight` is already measured off the ground's own luminance for the button
+ * face and replayed before first paint, so the same flag answers this - no second list of which
+ * appearances are light, which is a list that goes stale the first time one is added. */
+:root { color-scheme: dark; }
+:root[data-chrome-light] { color-scheme: light; }
+
 :root[data-chrome-light] {
   --track: rgba(16, 20, 30, .07);
   --primary: #1b1d22;
@@ -1435,6 +1447,18 @@ canvas { display: block; height: 100%; touch-action: none; cursor: crosshair; }
 }
 .ctxmenu.compact { min-width: 120px; }
 
+/* A LIST ROW, not a toolbar verb - and the two take opposite hovers on purpose.
+ *
+ * The hover law in controls.css says a control with no face at rest never gains one: a grey plate
+ * materialising behind a small glyph, twenty times across a toolbar, is the loudest default-UI
+ * tell there is. That law is about a row of ICONS. A menu is a LIST, and in a list the pointer
+ * has to say which of eleven rows a click will commit - the whole row, edge to edge, not a shade
+ * of grey text. This sheet already did it in two places: the parent of an open submenu, and the
+ * settings search results. The rows in between were the ones left out.
+ *
+ * And they sat DIM at rest. Eleven grey labels with one white one under the pointer does not read
+ * as "this is the hovered row" - it reads as ten disabled rows and one live one. A menu offers
+ * things; every one of them is available, so every one of them is set in full ink. */
 .ctx-item {
   display: flex;
   align-items: center;
@@ -1442,10 +1466,12 @@ canvas { display: block; height: 100%; touch-action: none; cursor: crosshair; }
   padding: 6px 9px;
   border-radius: var(--r);
   cursor: pointer;
-  color: var(--ink-dim);
+  color: var(--ink);
   font-size: var(--t-md);
 }
-.ctx-item:hover { color: var(--ink); }
+.ctx-item:hover { color: var(--ink); background: var(--panel-3); }
+.ctx-item:hover .ctx-accel,
+.ctx-item:hover .ctx-arrow { color: var(--ink-dim); }
 .ctx-item.danger { color: var(--sell-hi); }
 .ctx-item .tick { width: 11px; color: var(--ink); flex: 0 0 auto; font-size: var(--t-sm); }
 .ctx-label { flex: 1 1 auto; }
@@ -1511,10 +1537,8 @@ canvas { display: block; height: 100%; touch-action: none; cursor: crosshair; }
   border: 1px solid var(--line);
   border-radius: var(--r);
   padding: 3px 6px;
-  height: 24px;
+  height: var(--c-sm);
 }
-.fld-input:hover { border-color: var(--line-2); }
-.fld-input:focus { border-color: var(--line-2); }
 /* The checkbox has to answer one question from across the room: is it on?
  *
  * A grey accent-color left checked and unchecked nearly the same weight - a slightly darker small
@@ -1584,11 +1608,9 @@ input.txt {
   border: 1px solid var(--line);
   border-radius: var(--r);
   padding: 3px 6px;
-  height: 24px;
+  height: var(--c-sm);
   width: 92px;
 }
-input.txt:hover { border-color: var(--line-2); }
-input.txt:focus { border-color: var(--line-2); outline: none; }
 
 .rowpick { display: flex; flex-wrap: wrap; gap: 3px; justify-content: flex-end; min-width: 0; }
 .chip {
@@ -1641,7 +1663,6 @@ input.txt:focus { border-color: var(--line-2); outline: none; }
   border: 1px solid var(--line);
   border-radius: var(--r);
 }
-.search:focus { border-color: var(--focus); }
 .symlist { overflow-y: auto; padding: 3px 7px 12px; }
 .symrow {
   display: grid;
@@ -1966,15 +1987,13 @@ body.panel { position: relative; }
 }
 .tipcard[hidden] { display: none; }
 
-/* the tool-search flyout: a field on top, the catalogue under it */
+/* the tool-search flyout: a field on top, the catalogue under it. Box, corner and focus are the
+   field role in controls.css; a literal 4px corner here could not follow an appearance. */
 .toolfly-searchwrap { display: flex; flex-direction: column; max-height: min(560px, 78vh); }
 .toolfly-search {
-  margin: 6px; padding: 5px 8px; flex: 0 0 auto;
-  background: var(--bg); color: var(--ink);
-  border: 1px solid var(--line); border-radius: 4px;
-  font: var(--t-md) var(--ui); outline: none;
+  margin: 6px; padding: 0 8px; flex: 0 0 auto;
+  font: var(--t-md) var(--ui);
 }
-.toolfly-search:focus { border-color: var(--ink-faint); }
 .toolfly-list { overflow-y: auto; min-height: 0; }
 .toolfly-none { padding: 10px 12px; color: var(--ink-faint); font: var(--t-md) var(--ui); }
 

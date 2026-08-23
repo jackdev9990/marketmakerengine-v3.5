@@ -82,19 +82,17 @@
 
 .nw-tools { display: flex; align-items: center; gap: 4px; margin-left: auto; flex: 0 0 auto; }
 
+/* The hairline, the corner, the ground and the focus are the field role - controls.css - carried
+   by the wrapper here because this field sets its glyph BESIDE the text rather than behind it. */
 .nw-searchwrap {
   display: flex;
   align-items: center;
   gap: 6px;
-  height: 24px;
   padding: 0 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-  background: var(--panel-2);
   color: var(--ink-faint);
   max-width: 200px;
 }
-.nw-searchwrap:focus-within { border-color: var(--line-2); color: var(--ink-dim); }
+.nw-searchwrap:focus-within { color: var(--ink-dim); }
 
 .nw-search {
   font: inherit;

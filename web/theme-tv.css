@@ -296,6 +296,24 @@
   border-bottom: 1px solid var(--line);
 }
 :root[data-appearance='tv'] .fld:last-child { border-bottom: 0; }
+
+/* AND THE PROSE BETWEEN THEM STARTS WHERE THEIR LABELS DO.
+ *
+ * The 14px above is what insets a row's label from the hairline that runs under it - a full-bleed
+ * rule with the content held in from it, which is what makes the page read as a list rather than
+ * as a stack of boxes. Everything the page can hold that is NOT a row - the notes, the section
+ * headings, the button strips, the "not in the tree" markers - was left at the page's own padding
+ * and so began a clean fourteen pixels to the left of every label and every help line around it.
+ * One paragraph out of line down the middle of a page is the fault the eye finds without being
+ * able to name it. */
+:root[data-appearance='tv'] .set-page > .set-note,
+:root[data-appearance='tv'] .set-page > .set-head,
+:root[data-appearance='tv'] .set-page > .set-btnrow,
+:root[data-appearance='tv'] .set-page > .set-missing,
+:root[data-appearance='tv'] .set-page > .set-source {
+  padding-left: 14px;
+  padding-right: 14px;
+}
 :root[data-appearance='tv'] .fld-label { font-size: var(--t-md); color: var(--ink); }
 
 /* Twenty-eight is the height of a FIELD - a text box, a number, a picker. It was applied to
@@ -308,12 +326,12 @@
   border-radius: var(--r);
   height: 28px;
 }
+/* The focused hairline is NOT restated here. This appearance sets --focus to its accent, and the
+   field role draws the focused border in --focus - so an appearance saying it a second time is how
+   a field ended up with two blue lines a pixel apart around it. */
 :root[data-appearance='tv'] .fld-input:hover { border-color: var(--ink-faint); }
-:root[data-appearance='tv'] .fld-input:focus { border-color: var(--accent); }
 :root[data-appearance='tv'] input.txt { background: transparent; border-color: var(--line-2); }
-:root[data-appearance='tv'] input.txt:focus { border-color: var(--accent); }
 :root[data-appearance='tv'] .search { background: transparent; border-color: var(--line-2); }
-:root[data-appearance='tv'] .search:focus { border-color: var(--accent); }
 
 /* Checked is the accent. A grey checkbox cannot answer "is it on" from across the room. */
 /* Size is NOT restated here. It comes from the base sheet on a mouse and from touch.css under a
@@ -386,7 +404,15 @@
 
 /* ------------------------------------------------------------------- focus */
 
-:root[data-appearance='tv'] :focus-visible {
+/* Same shape as the base sheet: the ring is for controls that have no border to change, and text
+   entry states focus with its own hairline plus the halo the field role draws. Painting both put
+   two blue lines a pixel apart around every search box in this appearance. */
+:root[data-appearance='tv'] :focus-visible:not(input, select, textarea) {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+:root[data-appearance='tv'] input[type="checkbox"]:focus-visible,
+:root[data-appearance='tv'] input[type="radio"]:focus-visible {
   outline: 1px solid var(--accent);
   outline-offset: -1px;
 }

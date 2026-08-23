@@ -38,6 +38,10 @@ const CONTROL = /\b(ctl|btn|chip|tab|tfq|navbtn|sb-btn|win-btn|dw-btn|ot-btn|rb-
    with a comment beside it, which is why 12px is spelt out here rather than left to a literal. */
 const RADIUS_OK = /^(var\(--r\)|var\(--r-tag\)|var\(--r-surface\)|0|0px|50%|999px|inherit|calc\(var\(--r\)[^)]*\)|var\(--r\) var\(--r\) 0 0|12px)$/;
 
+/* What makes a rim LIT: white, or white at an alpha, or a hex close enough to it to read as a
+   highlight. Anything darker - a hairline token, a line colour - is a divider. */
+const LIT = /^(#fff(f|fff)?|white|rgba?\(\s*2[45][0-9]\s*,\s*2[45][0-9]\s*,\s*2[45][0-9]|hsla?\(\s*0\s*,\s*0%\s*,\s*(9[0-9]|100)%|var\(--(ink|ink-hi|white)\))/i;
+
 /* Blocks a rule deliberately exempts, each with the reason it is not a control face. */
 const EXEMPT = [
   /\bkbd\b/,                       // a picture of a key on a desk, not a control
@@ -84,9 +88,18 @@ for (const file of sheets) {
     if (/:active/.test(selector) && /transform:\s*translate/.test(body)) {
       fail(file, line, `press travel on \`${selector.slice(0, 60)}\` - a control changes ground, it does not move`);
     }
-    /* 2. the lit rim */
-    if (!exempt && /box-shadow:[^;]*inset\s+0\s+1px\s+0/.test(body)) {
-      fail(file, line, `lit rim on \`${selector.slice(0, 60)}\` - inset 0 1px 0 is the top highlight of a raised face`);
+    /* 2. the lit rim.
+     *
+     * The SHAPE alone is not the fault, and reading it that way made this gate cry wolf. A raised
+     * face is lit from above in a LIGHT colour - white, or white at some alpha. The identical
+     * shape in the hairline token is a divider: `inset 0 1px 0 var(--line)` is how a list draws a
+     * rule between two rows without a border changing their height, which is the flat answer, not
+     * the skeuomorphic one. Judging the colour as well as the shape is what separates them. */
+    /* Up to the semicolon, not to the first comma: a colour is allowed to CONTAIN commas, and
+       cutting at one left `rgba(255` - which is a light colour that no longer looks like one. */
+    const rim = body.match(/box-shadow:[^;]*inset\s+0\s+1px\s+0\s+([^;]+)/);
+    if (!exempt && rim && LIT.test(rim[1].trim())) {
+      fail(file, line, `lit rim on \`${selector.slice(0, 60)}\` - inset 0 1px 0 in a light colour is the top highlight of a raised face`);
     }
     /* 3. a gradient body on something pressable */
     if (!exempt && pressable && /linear-gradient\(\s*(180deg|to bottom)/.test(body)) {

@@ -525,9 +525,11 @@
   padding: 8px 12px;
 }
 .set-foot .spacer { flex: 1 1 auto; }
+/* Square, so the circle is a circle, and the same height as the button that commits beside it -
+   at 24 against the footer's 28 it was the one control on the row out of line. */
 .set-foot .btn.round {
-  width: 24px;
-  height: 24px;
+  width: var(--c-md);
+  height: var(--c-md);
   padding: 0;
   border-radius: 50%;
   font-size: var(--t-md);
@@ -795,6 +797,11 @@ kbd {
 
 .ip-searchwrap { margin: 12px 14px 8px; }
 
+/* Eleven venues in a seven-hundred-pixel window is more strip than there is room for, so it
+   scrolls - and SAYS so, by fading its last few pixels rather than guillotining a name. The
+   window's right edge cut "Coinbase" to "Coin" mid-word, which reads as a layout that has broken
+   rather than as a strip with more on it. Same answer the drawer's category strip already
+   uses, for the same reason. */
 .ip-pills {
   display: flex;
   gap: 6px;
@@ -802,6 +809,8 @@ kbd {
   overflow-x: auto;
   scrollbar-width: none;
   flex: 0 0 auto;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent);
 }
 .ip-pills::-webkit-scrollbar { display: none; }
 /* The venue filters in the instrument search. They were capsules, which is the reference's own
@@ -1185,11 +1194,24 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
   text-overflow: ellipsis;
 }
 .im-row:hover .im-note { color: var(--ink-dim); }
-.im-abbrev { color: var(--ink-faint); font-size: var(--t-sm); font-family: var(--mono); }
+/* A COLUMN, not a word that trails the sentence beside it. These are short codes - Mrk, TSize,
+   FRVP - and read down the list they are an index; read ragged they are debris. Fixed width and
+   right-aligned, in the figure face, so the column has one edge whatever the code is. */
+.im-abbrev {
+  flex: 0 0 52px;
+  text-align: right;
+  color: var(--ink-faint);
+  font-size: var(--t-sm);
+  font-family: var(--mono);
+}
 
 /* the gear only invites itself when the row is under the pointer */
-.im-gear {
+.im-gear,
+.im-gearslot {
   width: 24px;
+  flex: 0 0 auto;
+}
+.im-gear {
   height: 22px;
   border: 0;
   border-radius: var(--r);
@@ -1593,8 +1615,8 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 /* Labels align to the TOP of their cell, not its middle. Notifications is five stacked channels,
    and a label centred against that block sits beside the third one, pointing at the wrong row. */
 .al-row { display: grid; grid-template-columns: 104px 1fr; align-items: start; gap: 12px; }
-.al-label { color: var(--ink-dim); font-size: var(--t-sm); line-height: 30px; }
-/* A label whose control is a checkbox list has no 30px control to line up with. */
+.al-label { color: var(--ink-dim); font-size: var(--t-sm); line-height: var(--c-md); }
+/* A label whose control is a checkbox list has no field beside it to line up with. */
 .al-row:has(.al-chans) .al-label { line-height: var(--lh-text); padding-top: 2px; }
 .al-cell { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .al-help { color: var(--ink-faint); font-size: var(--t-xs); line-height: var(--lh-ui); }
@@ -1602,19 +1624,15 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 .al-addwrap { display: inline-block; }
 .al-sep { height: 1px; background: var(--line); margin: 5px 0; }
 
+/* Box, corner, ground and focus: the field role. Thirty was a fourth height in a product with
+   three, and it set the label's line-height beside it, so both moved to the default rung. */
 .al-input,
 .fld-pick.al-select {
   width: 100%;
-  height: 30px;
+  height: var(--c-md);
   padding: 0 9px;
-  border: 1px solid var(--line-2);
-  border-radius: var(--r);
-  background: var(--bg);
-  color: var(--ink);
   font: var(--t-md) var(--ui);
 }
-.al-input:focus,
-.fld-pick.al-select:focus { outline: none; border-color: var(--focus); }
 /* The source is stated, not chosen - there is one kind of alert so far. Shown rather than hidden,
    because a Condition row with no source reads as a missing field. */
 .al-fixed { color: var(--ink-dim); cursor: default; }
@@ -1826,7 +1844,10 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 .set-filter {
   flex: 0 0 auto;
   align-self: center;
-  height: 22px;
+  /* The dense control height, not a twenty-second of its own: the strip already holds a 28px
+     field and 36px tabs, and a third number in the same row is what makes a strip look assembled
+     rather than designed. */
+  height: var(--c-sm);
   margin-right: 2px;
   padding: 0 10px;
   border: 1px solid var(--line);
@@ -2038,21 +2059,16 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 }
 .dd-text:focus { outline: 0; border-color: var(--focus); }
 .dd-price { width: 130px; }
-/* A pick inside a drawing dialog wears the FIELD face. `.fld-pick` is a button and carries only
-   its layout, so anywhere that does not dress it renders the browser's own light grey chip - and
-   a white chip next to a dark number field is the loudest thing in the window. Every other host
-   of this control dresses it the same way; this is the drawing dialog's turn. */
+/* This comment named the fault exactly - `.fld-pick` carried only its layout, so any host that
+   did not dress it rendered the BROWSER'S own light grey chip - and then every host dressed it
+   again by hand, which is the same drift said four times. The field role in controls.css dresses
+   it once, so what is left here is what this dialog alone decides: how wide, and how dense. */
 .dd-page .fld-pick {
   min-width: 148px;
-  height: 24px;
+  height: var(--c-sm);
   padding: 3px 6px;
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-  background: var(--bg);
-  color: var(--ink);
   font: var(--t-sm) var(--ui);
 }
-.dd-page .fld-pick:hover { border-color: var(--line-2); }
 /* A dash pick sits beside a checkbox and a swatch on a level's row, so it takes only the width its
    sample needs - at the field's full 148px the three controls would wrap and the row would read as
    three rows. */
