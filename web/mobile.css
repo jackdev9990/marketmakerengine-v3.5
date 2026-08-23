@@ -597,7 +597,53 @@
 
   /* the stage keeps clear of the bar: 8 + 40 + 8, the same arithmetic the bar itself uses */
   .stage { padding-bottom: calc(56px + env(safe-area-inset-bottom)); }
-  #replayBar { bottom: calc(56px + env(safe-area-inset-bottom)); }
+  /* ---------------------------------------------------------- bar replay
+
+     ITS CONTENTS WERE 610 POINTS WIDE ON A 390-POINT PHONE, and the consequence was not a
+     clipped control - it was the whole application shrinking. Five transport buttons, a
+     separator, a 64pt speed picker, an 80pt scrubber, a 150pt clock and a stop button sum past
+     the screen, so the LAYOUT VIEWPORT grew to 610 to hold them and the browser scaled the page
+     down to fit: every band, every glyph, every cell, at 64% - and the thumb bar, `position:
+     fixed` against a viewport that was now 1,321 points tall, rendered four hundred points below
+     the bottom of the screen where nothing could reach it. That is one CSS row overflowing and
+     the entire phone build reporting as broken.
+
+     Two rows. The scrubber and the clock lead, because a replay is driven by where you are in
+     it; the transport follows underneath at thumb size. */
+  #replayBar .rb {
+    flex-wrap: wrap;
+    justify-content: center;
+    height: auto;
+    row-gap: 2px;
+    padding: 4px 8px calc(4px + env(safe-area-inset-bottom));
+  }
+  /* The scrubber's flex-basis is what FORCES the break: at 55% of the row it plus the clock
+     leave less than a transport button's width, so the first one wraps and the two of them have
+     the line to themselves. A wrapping flex row has no other way to say "break here" without an
+     element to put the break on, and these children are built in JS. */
+  .rb-scrub { order: -2; flex: 1 1 55%; min-width: 0; }
+  .rb-pos {
+    order: -1;
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .rb-btn { min-width: var(--m-ctl); height: 36px; }
+  .fld-pick.rb-speed { height: 36px; }
+  /* The separator either side of the scrubber has nothing to separate once they are on their own
+     line, and a hairline hanging at the end of a row reads as a control that failed to draw. */
+  #replayBar .rb-sep { display: none; }
+
+  /* THE TRANSPORT IS THE THUMB BAR while a replay is running. Draw, chart style, indicators,
+     undo and full screen are all secondary to play/step/stop for as long as you are watching a
+     day print again - and the action bar is `position: fixed` at bottom: 0, so left standing it
+     covers the transport's own second row. The menu is still one tap away on the view bar, which
+     is drawn on every surface. The stage gives back the room it was reserving for it. */
+  body.replay-on .mobilebar { display: none; }
+  body.replay-on .stage { padding-bottom: 0; }
+  body.replay-on .mb-now { display: none; }
 
   /* ------------------------------------------------------------- sheets */
 
@@ -1200,7 +1246,6 @@
   .mobilebar { --mb-pad: 4px; --mb-btn: 34px; }
   .mobilebar button { height: 34px; }
   .stage { padding-bottom: calc(42px + env(safe-area-inset-bottom)); }
-  #replayBar { bottom: calc(42px + env(safe-area-inset-bottom)); }
   .mb-now { bottom: calc(50px + env(safe-area-inset-bottom)); height: 30px; }
   /* A SHEET COMES IN FROM THE SIDE HERE, NOT FROM THE BOTTOM.
    *

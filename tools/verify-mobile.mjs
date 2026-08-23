@@ -176,6 +176,26 @@ async function run(label, viewport, screen) {
   await page.waitForTimeout(1500);
   is(await page.locator('.mb-now').isVisible() === false, 'and pressing it brings the chart back');
 
+  /* BAR REPLAY DOES NOT BLOW OUT THE LAYOUT VIEWPORT. Its transport, speed picker, scrubber and
+     clock summed to 610 points on a 390-point screen, and the consequence was not a clipped
+     control: the layout viewport grew to hold them and the browser scaled the whole page to 64%,
+     with the thumb bar rendering four hundred points below the bottom of the screen. One row
+     overflowing, and every band, glyph and cell in the application went small. */
+  await page.locator('.mobilebar [data-act="more"]').click({ timeout: 4000 }).catch(() => {});
+  await page.waitForTimeout(400);
+  await page.locator('.msheet-row', { hasText: 'Bar replay' }).click({ timeout: 4000 }).catch(() => {});
+  await page.waitForTimeout(2000);
+  const rp = await page.evaluate(() => ({
+    on: document.body.classList.contains('replay-on'),
+    over: document.documentElement.scrollWidth - window.innerWidth,
+    thumb: getComputedStyle(document.querySelector('.mobilebar')).display,
+  }));
+  is(rp.on, 'bar replay starts');
+  is(rp.over <= 1, 'replay does not push the page wider than the screen', `${rp.over}px over`);
+  is(rp.thumb === 'none', 'the transport takes the thumb bar place rather than sitting under it');
+  await page.locator('.rb-stop').click({ timeout: 4000 }).catch(() => {});
+  await page.waitForTimeout(1200);
+
   /* AND FROM A VIEW. The chart's toolbar and its action bar both stand down when a feed is on
      screen - correctly, since every verb on them is about a chart that is not - which for a
      while meant the theme, the shortcuts and the feedback form could not be reached at all
