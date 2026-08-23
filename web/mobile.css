@@ -55,6 +55,13 @@
    * top bars derives from this, so it can only be wrong in one place. */
   :root { --m-ctl: 40px; }
 
+  /* And the corner that goes with it. A phone control is forty pixels tall against a desktop's
+     twenty-eight, and the themed four-pixel corner on a box that size reads as a rectangle with
+     the edges knocked off rather than as a rounded field. One token, derived here for the same
+     reason --m-ctl is: so a phone corner can only be wrong in one place, and so no phone rule
+     ever has to spell a literal radius that an appearance cannot follow. */
+  :root { --r-touch: 12px; }
+
 
   /* ------------------------------------------------------------ top chrome */
 
@@ -718,7 +725,7 @@
   .im-search {
     margin: 0;
     height: 44px;
-    border-radius: 12px;
+    border-radius: var(--r-touch);
     border: 1px solid var(--line);
     background: var(--panel-2);
     font-size: var(--t-input-touch);
@@ -893,6 +900,46 @@
   header.bar .ctl.tf-caret { min-width: 54px; justify-content: center; }
   header.bar .ctl.icon { min-width: var(--m-ctl); justify-content: center; }
   .hub-close { width: 40px; height: 40px; }
+
+  /* -------------------------------------------------- back to the live edge
+
+     A chip, floating above the action bar, present only while the view has left the live edge.
+     Centred rather than in a corner: it is the answer to "where did my chart go", which is not a
+     question anybody should have to find the answer to in a corner. It is `position: fixed` so it
+     never enters the stage's layout - a control that appears must not move the chart it is about.
+
+     It sits ABOVE the action bar and clear of the time axis, at the one height on a phone that is
+     both easy to reach and over nothing worth reading. */
+  .mb-now {
+    position: fixed;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: calc(66px + env(safe-area-inset-bottom));
+    z-index: 39;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 34px;
+    padding: 0 14px 0 11px;
+    border: 1px solid color-mix(in srgb, var(--ink) 14%, transparent);
+    border-radius: 17px;
+    background: color-mix(in srgb, var(--bg) 78%, transparent);
+    -webkit-backdrop-filter: blur(18px) saturate(.9);
+    backdrop-filter: blur(18px) saturate(.9);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, .3);
+    color: var(--ink);
+    font: var(--w-semi) var(--t-md) var(--ui);
+    letter-spacing: var(--tr-ticker);
+    cursor: pointer;
+    animation: mbnow-in .2s ease;
+  }
+  @keyframes mbnow-in { from { opacity: 0; transform: translate(-50%, 6px); } to { opacity: 1; transform: translate(-50%, 0); } }
+  .mb-now[hidden] { display: none; }
+  .mb-now:active { background: var(--sel); }
+  .mb-now .mb-ic { width: 15px; height: 15px; color: var(--ink-dim); }
+  /* A view has no live edge to go back to, and the chip belongs to the chart. */
+  body.view-page .mb-now { display: none; }
+  /* Landscape puts the action bar closer to the foot; the chip follows it. */
 
   /* --------------------------------------------- context menus, as sheets
 
@@ -1154,6 +1201,7 @@
   .mobilebar button { height: 34px; }
   .stage { padding-bottom: calc(42px + env(safe-area-inset-bottom)); }
   #replayBar { bottom: calc(42px + env(safe-area-inset-bottom)); }
+  .mb-now { bottom: calc(50px + env(safe-area-inset-bottom)); height: 30px; }
   /* A SHEET COMES IN FROM THE SIDE HERE, NOT FROM THE BOTTOM.
    *
    * A bottom sheet works because it is a shape rising out of the edge nearest the thumb into a

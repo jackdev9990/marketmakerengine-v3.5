@@ -256,6 +256,16 @@
   <button data-act="full" aria-label="Full screen"><span class="mb-ic" data-ic="maximize"></span></button>
 </nav>
 
+<!-- BACK TO THE LIVE EDGE, and only when you have left it.
+     The viewport allows a full screen of overscroll past the last bar, which is right - it is the
+     room drawings need beyond the close - but on a phone the chart then reads as blank and the
+     only route back was three taps down a menu. This is the same rule the order book's "Back to
+     price" follows: a verb that is meaningless until you are lost should not be on screen while
+     you are not. -->
+<button class="mb-now phone-only" id="mbNow" type="button" hidden>
+  <span class="mb-ic" data-ic="toEnd"></span><span>Now</span>
+</button>
+
 <script type="module" src="/app.js"></script>
 </body>
 </html>

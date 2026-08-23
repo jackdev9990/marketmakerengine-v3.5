@@ -156,6 +156,26 @@ async function run(label, viewport, screen) {
     is(await page.locator('.msheet, .ctxmenu.sheet').count() === 0, `${name} closes on a tap outside`);
   }
 
+  /* BACK TO THE LIVE EDGE. The viewport allows a full screen of overscroll past the last bar,
+     which is right - it is the room a drawing needs beyond the close - but on a phone the chart
+     then reads as blank and the way back was three taps down a menu. */
+  is(await page.locator('.mb-now').isVisible() === false, 'no Now chip while the chart is following');
+  await page.evaluate(async () => {
+    const cv = document.getElementById('chart');
+    const ev = (type, x, y) => cv.dispatchEvent(new PointerEvent(type, {
+      bubbles: true, cancelable: true, pointerId: 1, pointerType: 'touch',
+      clientX: x, clientY: y, isPrimary: true, buttons: type === 'pointerup' ? 0 : 1,
+    }));
+    ev('pointerdown', 180, 300);
+    for (let i = 1; i <= 10; i++) { ev('pointermove', 180 + i * 12, 300); await new Promise((r) => setTimeout(r, 20)); }
+    ev('pointerup', 300, 300);
+  }).catch(() => {});
+  await page.waitForTimeout(1200);
+  is(await page.locator('.mb-now').isVisible(), 'the Now chip appears once the chart has left it');
+  await page.locator('.mb-now').click({ timeout: 4000 }).catch(() => {});
+  await page.waitForTimeout(1500);
+  is(await page.locator('.mb-now').isVisible() === false, 'and pressing it brings the chart back');
+
   /* AND FROM A VIEW. The chart's toolbar and its action bar both stand down when a feed is on
      screen - correctly, since every verb on them is about a chart that is not - which for a
      while meant the theme, the shortcuts and the feedback form could not be reached at all

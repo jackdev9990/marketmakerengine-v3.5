@@ -5085,7 +5085,23 @@ function setRight(value, why) {
   if (from !== value) {
     vpTrace = { why, at: Date.now(), from, to: value };
     globalThis.__vpTrace = vpTrace;
+    paintNowChip();
   }
+}
+
+/* THE PHONE'S "BACK TO NOW", shown only once the view has left the live edge - see the note in
+ * chart.html for why it exists at all.
+ *
+ * It lives HERE, beside the one line that moves the right edge, rather than in chrome(). chrome()
+ * repaints the toolbar and a drag does not call it: the chip was written there first and stayed
+ * hidden through the entire gesture that is the only way to need it. `S.vp.right == null` IS
+ * following; anything else is not, and it is the same test the desktop's lock button lights on. A
+ * day other than today counts as away too - the chart is showing history, and Now brings it
+ * back. */
+function paintNowChip() {
+  const chip = $('mbNow');
+  if (!chip) return;
+  chip.hidden = !PHONE || (S.vp.right == null && S.date === todayUtc());
 }
 
 /** Run clamp and record it if IT was the thing that moved the edge. */
@@ -5306,6 +5322,7 @@ function chrome() {
   paintChrome();
   const now = $('nowBtn');
   if (now) now.classList.toggle('dim', S.date === todayUtc());
+  paintNowChip();
 }
 
 /* The cursor readout is drawn by the legend now, from S.hover, on every frame.
@@ -8229,6 +8246,12 @@ function alertDialog(existing, atPrice) {
   });
 }
 
+if ($('mbNow')) {
+  /* Its glyph comes from the shared set like every other .mb-ic - the thumb bar hydrates its own
+     in the block above, and this one lives outside that bar, so it has to ask for itself. */
+  for (const ic of $('mbNow').querySelectorAll('.mb-ic')) ic.appendChild(lucide(ic.dataset.ic, 15));
+  $('mbNow').addEventListener('click', () => $('nowBtn').click());
+}
 if ($('alertBtn')) $('alertBtn').addEventListener('click', () => alertDialog(null));
 if ($('keysBtn')) $('keysBtn').addEventListener('click', () => openShortcuts());
 
