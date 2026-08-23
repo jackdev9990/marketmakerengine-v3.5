@@ -409,6 +409,111 @@ export function clusterHits(hits, toXY, cell = 7) {
   return out;
 }
 
+/* --------------------------------------------------------------- candles */
+
+/**
+ * The interval one candle covers, taken as the median gap.
+ *
+ * Needed because a candle's WIDTH has to come from time, not from a count. Both views sized their
+ * bars as plotWidth / howManyCandles, which is right only while the whole series is on screen: zoom
+ * in and the picture magnifies but the candles stay the same width, which is the single clearest
+ * tell that a pane is not really a chart. Worse, once the view can be pushed past the newest data
+ * the count includes bars that are off-screen, so the bodies shrink as you scroll into empty space.
+ *
+ * Median rather than first-minus-second: a series that spans a venue outage has one enormous gap
+ * in it, and a mean would let that one hole set the width of every bar.
+ */
+export function candleStepMs(candles) {
+  if (!candles || candles.length < 3) return 0;
+  const gaps = [];
+  for (let i = 1; i < candles.length; i++) {
+    const g = candles[i].t - candles[i - 1].t;
+    if (g > 0) gaps.push(g);
+  }
+  if (!gaps.length) return 0;
+  gaps.sort((a, b) => a - b);
+  return gaps[gaps.length >> 1];
+}
+
+/** How wide one candle is, in pixels, for a plot showing `spanMs` across `plotW`. */
+export function candleWidth(candles, spanMs, plotW, fill = 0.62) {
+  const step = candleStepMs(candles);
+  if (!(step > 0) || !(spanMs > 0)) return Math.max(1, plotW / Math.max(1, (candles || []).length));
+  return Math.max(1, (step / spanMs) * plotW * fill);
+}
+
+/* -------------------------------------------------------------- viewport */
+
+/* HOW FAR PAST THE NEWEST DATA THE VIEW MAY BE PUSHED, as a fraction of the visible span.
+ *
+ * This is the whole of "I cannot even scroll to the right". Without it the newest point is welded
+ * to the right edge: panning "works" in the sense that the code runs, and the chart still feels
+ * locked, because there is nowhere to push price TO. Every real charting tool lets the last bar be
+ * dragged left into empty space, and that empty space is where you look when you are asking what
+ * happens next - which on a liquidation map is the entire question.
+ *
+ * One whole screen, which is what the chart next door settled on (lib/viewport.js OVERSCROLL) after
+ * half a screen turned out to be mean enough that people hit the wall mid-drag - and hitting an
+ * invisible wall while still dragging is indistinguishable from the thing resetting.
+ */
+export const OVERSCROLL = 1;
+
+/** The narrowest window a gesture may zoom to, so it cannot be zoomed into a single instant. */
+export const MIN_SPAN_MS = 5 * 60_000;
+
+const clampN = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+/**
+ * Put a proposed window back inside what the data and the overscroll allow.
+ *
+ * The rules, in the order they are applied and for the reason each exists:
+ *  - the span is never narrower than MIN_SPAN_MS and never wider than the whole record plus its
+ *    overscroll, because both ends of that produce a plot with nothing legible on it;
+ *  - the LEFT edge may not go before the oldest point, because there is no data there and empty
+ *    space on the left reads as missing history rather than as room;
+ *  - the RIGHT edge may go past the newest by a whole span, because that space is the point.
+ *
+ * Returns null when the window it was handed is the whole record - the caller stores null for
+ * "following", which is what keeps the view pinned to the live edge as new data arrives.
+ */
+export function clampWindow(t0, t1, dataT0, dataT1, minSpan = MIN_SPAN_MS) {
+  const full = Math.max(1, dataT1 - dataT0);
+  let span = clampN(t1 - t0, minSpan, full * (1 + OVERSCROLL));
+  let a = t0;
+  const maxRight = dataT1 + span * OVERSCROLL;
+  if (a + span > maxRight) a = maxRight - span;
+  if (a < dataT0) a = dataT0;
+  /* Re-check the span against what is left after the left edge was pinned, or a window wider than
+     the record ends up hanging off the right with the data crushed into a corner. */
+  span = Math.min(span, maxRight - a);
+  return { t0: a, t1: a + span };
+}
+
+/** true when this window is the whole record and the caller should go back to following. */
+export const isFullWindow = (w, dataT0, dataT1) =>
+  !w || (w.t0 <= dataT0 + 1 && w.t1 >= dataT1 - 1);
+
+/**
+ * Zoom about a point, given as a fraction across the plot.
+ *
+ * The anchor is what makes a wheel feel like a chart rather than like a slider: the timestamp
+ * under the cursor stays under the cursor. Kept in floats - rounding per event makes the anchor
+ * wobble under the pointer, which is exactly the cheap-feeling jitter a chart must not have.
+ */
+export function zoomWindow(vt0, vt1, dataT0, dataT1, factor, anchorFrac = 1, minSpan = MIN_SPAN_MS) {
+  const span = Math.max(1, vt1 - vt0);
+  const at = vt0 + span * clampN(anchorFrac, 0, 1);
+  const want = span * factor;
+  const t0 = at - (at - vt0) * (want / span);
+  return clampWindow(t0, t0 + want, dataT0, dataT1, minSpan);
+}
+
+/** Slide the window by a number of milliseconds, keeping its span. */
+export function panWindow(vt0, vt1, dataT0, dataT1, deltaMs, minSpan = MIN_SPAN_MS) {
+  const span = Math.max(1, vt1 - vt0);
+  return clampWindow(vt0 + deltaMs, vt0 + deltaMs + span, dataT0, dataT1, minSpan);
+}
+
 /* ------------------------------------------------------------------- axes */
 
 const NICE = [1, 2, 2.5, 5, 10];

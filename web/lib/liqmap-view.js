@@ -688,6 +688,10 @@ export function renderLiqmap(host, handlers = {}) {
         st.hits = null;
         st.selectedPrice = null;
         st.marks = null;
+        /* Cleared HERE and nowhere else. loadMap keeps the last good map through a failed refresh,
+           which is right for a blip and very wrong across a coin change - BTC's ladder drawn under
+           ETH's name for one tick is a worse lie than an empty pane. */
+        st.m = null;
         st.stops = null;
         loadMap();
         loadCandles();
@@ -714,6 +718,7 @@ export function renderLiqmap(host, handlers = {}) {
     st.heatCandles = [];
     st.hits = null;
     st.marks = null;
+    st.m = null;
     st.stops = null;
     inp.value = '';
     loadMap();
@@ -2445,17 +2450,31 @@ export function renderLiqmap(host, handlers = {}) {
         st.coins = Array.isArray(c.coins) ? c.coins : [];
         paintPills(inp.value);
       }
-      const r = await fetch(`/api/liqmap?coin=${encodeURIComponent(st.coin)}`);
+      const coin = st.coin;
+      const r = await fetch(`/api/liqmap?coin=${encodeURIComponent(coin)}`);
       const m = r.ok ? await r.json() : null;
-      if (!st) return;
-      st.m = m && m.buckets ? m : null;
+      if (!st || st.coin !== coin) return;   // the coin changed while this was in flight
+      /* KEEP THE LAST GOOD MAP.
+       *
+       * This wrote null on any failure - a refused request, a restart mid-poll, a 502 out of the
+       * shared Hyperliquid budget - and the map is refreshed every twenty seconds, so one unlucky
+       * tick emptied the panel AND blew the price band open: with no mark, the axis fit stops
+       * capping and the whole ladder from 40,000 to 140,000 arrives at once with the candles as a
+       * thread through the middle. Then the next tick put it back. That flicker is most of what
+       * "it has glitches" is describing.
+       *
+       * A liquidation map twenty seconds old is the same map. Only a coin that has never loaded
+       * gets the empty state. */
+      if (m && Array.isArray(m.buckets)) st.m = m;
+      else if (!st.m) st.m = null;
       /* The status line names what the ACTIVE tab is built from. On the stops tab, "3000 accounts
          tracked" would be describing the liq map's sample while the panel shows a dozen orders. */
       syncStatus();
       paintSide();
       render();
     } catch {
-      if (st) { st.m = null; paintSide(); render(); }
+      /* Same rule: a network blip is not a market with no liquidation levels in it. */
+      if (st) render();
     }
   };
 
