@@ -527,6 +527,65 @@ venue's archive at 06:10 and it heals itself. Everything from 13:17 UTC onward i
 - Passenger record: the cells commit carried the third session's newtab-mgroup/bookview CSS
   in panel.css (self-contained).
 
+## 08-23 14:xx - FRVP DESIGN PASS (his "it still reads AI, users say so too") - LIVE ON PROD
+
+Deployed and verified on liquiditycharts.xyz. The whole pass was about how it READS, not what
+it computes; the maths was already right.
+
+THE SIX THINGS THAT ACTUALLY CHANGED THE READ, in order of how much they mattered:
+
+1. THE HISTOGRAM DRAWS UNDER THE CANDLES. Both references do; painted on top it muddies the
+   bars it is meant to sit behind, and no colour work fixes a layering mistake. Tools.render
+   takes a layer ('under' | 'over' | undefined); the profile splits itself - shape below,
+   readings above. app.js calls it twice. BUT: on a FOOTPRINT chart the cluster boxes are
+   opaque, so behind them the profile is gone - which is what his own chart showed. Hence
+   `behindPrice` on the Style tab, default on. If he says "I can't see it", that is the switch.
+2. THE AXIS CARRIES VAH / POC / VAL as price tags, in the chart's own tag furniture, queued
+   through the same collision placer the marker levels use. `Tools.axisLevels()` reads what
+   frvp.js recorded during the UNDER pass - recording it in the over-pass meant the chart read
+   the map at the point the under-pass had just cleared it, so tags were a frame stale and
+   absent on the first frame. That is why lastLevels is set before either pass gates itself.
+3. THE PALETTE IS A HIERARCHY. Tails NEUTRAL (they are context; in the candle colours they put
+   a teal-and-red object behind a teal-and-red chart), value area WARM - amber up, terracotta
+   down, which is his own Exocharts pair and a hue nothing else on the chart uses. POC is that
+   family lifted bright; VAH/VAL neutral and DASHED. Delta alone keeps its hue outside the VA,
+   because there the sign IS the reading. Chosen by contact sheet, not by argument -
+   tools/frvp-sheet.mjs puts palettes side by side and it is the only way colour can be judged.
+4. THE INFO LABEL IS A TABLE. Measured columns, right-aligned numbers in the tabular face, a
+   hairline border with a real radius, flips below the profile when there is no room above, and
+   has a WIDTH BUDGET (60% of the plot) it meets by dropping the weekday then folding two
+   columns into one. Ten fields at every width - the gate checks the count as well as the width.
+5. ROW VALUES IN ONE COLUMN past the widest bar, not scattered at each bar's own tip.
+6. HOVER: the row under the cursor wears a hairline and prints its own number. Costs nothing
+   when the pointer is elsewhere, which is why it is on by default.
+
+ALSO: the profile is built ONCE per frame, not once per pass (3.36ms -> 1.65ms over 1200 bars);
+`profileBuilds()` is exported so the gate can hold it. Light grounds work - four of the eleven
+that ship are light, and the panel/values now come from the palette's furniture while the POC
+and tails have light-ground defaults. The POC ROW is washed toward the POC colour because the
+POC price is a row's LOW EDGE, so the line sits on the boundary below the busiest row.
+
+TOOLS BUILT (keep them, they are the reason this went fast):
+- `node tools/frvp-lab.mjs out.png [preset] [scale] [sel] [light] [W] [H]` - renders the painter
+  over real cached bars in ~1s, both passes, and writes an auto-cropped `-loupe.png` from the
+  painter's own diagnostic. A browser loop cannot do detailed design work.
+- `node tools/frvp-sheet.mjs out.png` - palette contact sheet.
+- `FRVP_ORIGIN=https://liquiditycharts.xyz node tools/shot-frvp.mjs out.png` - drives PROD, not
+  just localhost. He does not look at localhost.
+
+verify:frvp now covers: colour legibility over four real grounds, the label's budget at four
+plot widths, the axis-tag contract, the pass partition (nothing may paint in both, on either
+side of the behindPrice switch), one-build-per-frame, and the hover costing nothing when the
+cursor is away. Its canvas stub was missing arcTo - it failed 46 cases the moment the label grew
+a corner radius, which is the stub reporting on itself rather than on the thing it guards.
+
+SWEEPS: four more this session (9ef1d44, 1bcb79d, 79d3c3e, and the DOM lane's). Two were named
+honestly by the other session - "Commit the two modules the axisLevels call needs" and "Commit
+the frvp half that the tools.js import already on HEAD needs" - which is the right instinct: they
+saw a HEAD that could not boot and fixed it. DO NOT SLICE SHARED FILES IN PLACE; staging is not
+atomic here, and doing it twice cost three other lanes their uncommitted work (restored both
+times, byte-checked). Commit whole files and name the passenger.
+
 ## 08-23 02:xx - FRVP: THE REFERENCE'S LABEL AND THE REFERENCE'S DIALOG
 
 His two asks, from the two screenshots he sent: the info label should carry the fields his
