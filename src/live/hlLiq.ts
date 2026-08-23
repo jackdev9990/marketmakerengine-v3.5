@@ -31,10 +31,28 @@ import { dirname } from 'node:path';
 const WS_URL = 'wss://api.hyperliquid.xyz/ws';
 const INFO_URL = 'https://api.hyperliquid.xyz/info';
 
-/* A trade has to be worth a lookup. Liquidations arrive as one or more fills, and a big one is
-   often split, so this sits well below the feed's own display floor - the cost of looking is one
-   cached request, the cost of not looking is a missed cascade. */
+/* An ORDER has to be worth a lookup - an order, not a fill, and the distinction is the whole
+   detector.
+ *
+ * This threshold was applied to each trade message on its own, and measured against the live tape
+ * that is close to useless: over sixty seconds across ten coins, 1,970 fills belonged to only 790
+ * distinct orders, and the orders that matter are shredded. A $360.8K ETH order arrived as 33
+ * fills averaging $10.9K - every one of them under this line. A $168.9K BTC order arrived as 309
+ * fills averaging $550. Neither would ever have tripped a per-fill test, which is why the feed
+ * could run for an hour finding nothing while the reference channel published twenty.
+ *
+ * Worse, the same test was spending the budget on the wrong things: 80 fills cleared $15K but they
+ * belonged to only 54 orders, so a third of the probes were re-asking about an order already seen.
+ *
+ * Hyperliquid gives every fill of one aggressing order the same `hash`, so the order is recoverable
+ * from the public tape exactly. The threshold now applies to the SUM, which is the number a human
+ * would call the size of the trade. */
 const PROBE_USD = Number(process.env.HL_LIQ_PROBE_USD ?? 15_000);
+
+/* Fills of one order can straggle - the 309-fill example above took several seconds to work
+   through the book - so an order stays open this long before it is forgotten. Short enough that a
+   busy tape cannot grow the map without bound: at forty coins this holds a few thousand entries. */
+const ORDER_TTL_MS = 15_000;
 /* A voluntary close has to be BIG to be interesting - a liquidation at fifty thousand is news
    because it was forced, while a fifty-thousand-dollar exit is a Tuesday. The reference publishes
    these in the millions, so that is where this sits. */
@@ -57,6 +75,38 @@ const BUSY_TRADES = Number(process.env.HL_BUSY_TRADES ?? 25);
 const BUSY_WINDOW_MS = 30_000;
 const busy = new Map<string, number>();
 let busyResetAt = 0;
+
+/* The order book's own grouping: hash -> what that order has traded so far, and who was in it.
+   `probed` is what stops one order enqueueing its participants on every subsequent fill. */
+interface OpenOrder { usd: number; at: number; users: Set<string>; probed: boolean }
+const orders = new Map<string, OpenOrder>();
+let ordersSweptAt = 0;
+
+/* TELLING THE VICTIM FROM THE BOOK HE WAS FED TO.
+ *
+ * Grouping fills into orders fixed what the detector could SEE and immediately created a second
+ * problem: a shredded order names everyone it traded against, and measured on the live tape 38
+ * large orders named 444 participant slots - about a dozen wallets each. Asking about all of them
+ * spends a budget of forty lookups a minute in seconds, and eleven of every twelve questions are
+ * about a market maker who is never going to be the one liquidated.
+ *
+ * They are separable, and by exactly the thing that makes a liquidation a liquidation. A forced
+ * close is ONE aggressing order worked through the book, so its victim appears in one hash however
+ * many fills it takes. A maker is on the other side of order after order, so it appears in many.
+ * Measured over the same minute: the median participant was in 5 distinct orders, the top tenth in
+ * 37, and one wallet in 121.
+ *
+ * Twelve is deliberately far above where a victim could land - a cascade taking the same wallet
+ * apart repeatedly still prints one order per liquidation, and twelve of those inside thirty
+ * seconds is not something that happens - while still dropping about a third of the questions we
+ * were never going to learn anything from.
+ *
+ * Counted by hash CHANGES rather than by holding a set per address: fills of one order arrive
+ * together, so this is exact on the tape as published and costs one small record per wallet
+ * instead of a set of hashes per wallet.
+ */
+const MAKER_ORDERS = Number(process.env.HL_MAKER_ORDERS ?? 12);
+const seenOrders = new Map<string, { last: string; n: number }>();
 /* An address is asked about at most this often. A cascade hits the same wallet repeatedly and
    there is no sense asking twice for fills we already hold. */
 const ADDR_TTL_MS = 20_000;
@@ -151,7 +201,7 @@ let started = false;
 let ws: WebSocket | null = null;
 let retry = 0;
 const status = {
-  coins: 0, trades: 0, probes: 0, lookups: 0, found: 0, errors: 0, connected: false,
+  coins: 0, trades: 0, probes: 0, lookups: 0, found: 0, errors: 0, makers: 0, connected: false,
   /* Why probes did not become lookups, and what the endpoint said when one failed. Without these a
      quiet feed and a throttled one are the same two numbers. */
   cappedMin: 0, cachedTtl: 0, alreadyQueued: 0, seeded: 0,
@@ -410,10 +460,15 @@ function enqueue(address: string, usd = 0): void {
      dropped and nothing about which reason, and the two want opposite fixes: the ceiling biting
      means the budget is too small for a cascade, while the address cache biting means the same
      wallets are simply being named over and over, which is correct and costs nothing. */
-  if (lookupsThisMinute >= MAX_LOOKUPS_PER_MIN) { status.cappedMin++; return; }
+  /* THE FREE REFUSALS ARE COUNTED FIRST, and the order is the point rather than tidiness. The
+     ceiling was tested before the address cache, so every probe for a wallet we had asked about
+     two seconds ago - which costs nothing and was always going to be refused - was tallied as the
+     ceiling biting. `cappedMin` is the number that says "the budget is too small"; it has to count
+     only the probes the budget actually turned away. */
   const last = askedAt.get(address) ?? 0;
   if (now - last < ADDR_TTL_MS) { status.cachedTtl++; return; }
   if (queued.has(address)) { status.alreadyQueued++; return; }
+  if (lookupsThisMinute >= MAX_LOOKUPS_PER_MIN) { status.cappedMin++; return; }
   askedAt.set(address, now);
   if (askedAt.size > 5000) {
     for (const [k, t] of askedAt) { if (now - t > ADDR_TTL_MS * 4) askedAt.delete(k); }
@@ -549,22 +604,57 @@ function connect(coins: string[]): void {
     try { msg = JSON.parse(String(ev.data)); } catch { return; }
     if (msg?.channel !== 'trades' || !Array.isArray(msg.data)) return;
     const now = Date.now();
-    if (now - busyResetAt > BUSY_WINDOW_MS) { busy.clear(); busyResetAt = now; }
+    if (now - busyResetAt > BUSY_WINDOW_MS) { busy.clear(); seenOrders.clear(); busyResetAt = now; }
+    /* Forget orders that finished working through the book a while ago. Swept on a timer rather
+       than per fill so a quiet coin does not pay for a busy one. */
+    if (now - ordersSweptAt > ORDER_TTL_MS) {
+      ordersSweptAt = now;
+      for (const [h, o] of orders) if (now - o.at > ORDER_TTL_MS) orders.delete(h);
+    }
     for (const t of msg.data) {
       status.trades++;
       const usd = Number(t.px) * Number(t.sz);
-      const big = Number.isFinite(usd) && usd >= PROBE_USD;
+      /* THE ORDER, ACCUMULATED. Every fill of one aggressing order carries the same hash, so this
+         is the venue's own grouping rather than a guess at one - see the memo on PROBE_USD. */
+      const hash = typeof t.hash === 'string' ? t.hash : '';
+      let order: OpenOrder | null = null;
+      if (hash) {
+        order = orders.get(hash) ?? null;
+        if (!order) { order = { usd: 0, at: now, users: new Set(), probed: false }; orders.set(hash, order); }
+        if (Number.isFinite(usd)) order.usd += usd;
+        order.at = now;
+      }
       /* BOTH sides. Either one of them may be the wallet that was forced out. */
       for (const u of (t.users ?? [])) {
         if (typeof u !== 'string' || !/^0x[0-9a-f]{40}$/i.test(u)) continue;
         const addr = u.toLowerCase();
+        order?.users.add(addr);
+        if (hash) {
+          const seen = seenOrders.get(addr);
+          if (!seen) seenOrders.set(addr, { last: hash, n: 1 });
+          else if (seen.last !== hash) { seen.last = hash; seen.n++; }
+        }
         const n = (busy.get(addr) ?? 0) + 1;
         busy.set(addr, n);
-        if (big || n === BUSY_TRADES) {
+        /* The frequency tell, and it repeats now. It used to be `n === BUSY_TRADES`, which is one
+           chance per address per window - so if that single enqueue met the minute ceiling or the
+           address cache, the wallet was never asked about again however long it went on being
+           taken apart. Every further BUSY_TRADES prints is another chance. */
+        if (n % BUSY_TRADES === 0) {
           status.probes++;
-          /* The trade's size travels with the address, so a capped minute spends its lookups on the
-             biggest prints rather than on whoever happened to arrive first. */
           enqueue(addr, Number.isFinite(usd) ? usd : 0);
+        }
+      }
+      /* THE SIZE TELL, once the ORDER clears the line - once per order, not once per fill, which
+         is what stops a hundred fills of one trade spending a hundred probes on it. Everyone who
+         was in the order is asked about, carrying the order's own size so a capped minute spends
+         what it has on the biggest events rather than the earliest. */
+      if (order && !order.probed && order.usd >= PROBE_USD) {
+        order.probed = true;
+        for (const addr of order.users) {
+          if ((seenOrders.get(addr)?.n ?? 0) >= MAKER_ORDERS) { status.makers++; continue; }
+          status.probes++;
+          enqueue(addr, order.usd);
         }
       }
     }

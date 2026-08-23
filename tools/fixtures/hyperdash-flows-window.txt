@@ -1,0 +1,24 @@
+# Hyperdash's own Flows channel, 2026-08-23, forwarded by the owner with "I think we're missing a
+# couple. Ours is not the same liquidation feed as Hyperdash. Please make sure it's the same."
+# Verbatim, in the order he sent them. Times are the channel's own stamps.
+[2026-08-23 08:08] Hyperdash Flows: 🔴 #XRP Liquidated Long: $76.68K at $1.4376
+[2026-08-23 08:34] Hyperdash Flows: 🌉 Large Deposit - $3.06M by Wintermute #1
+[2026-08-23 08:51] Hyperdash Flows: 🟢 #PUMP Liquidated Short: $56.79K at $0.00518264
+[2026-08-23 08:51] Hyperdash Flows: 🟢 #PUMP Liquidated Short: $83.41K at $0.00521297
+[2026-08-23 08:51] Hyperdash Flows: 🟢 #PUMP Liquidated Short: $130.23K at $0.00521569
+[2026-08-23 09:11] Hyperdash Flows: 🟢 #ZRO Liquidated Short: $53.15K at $1.2132
+[2026-08-23 09:16] Hyperdash Flows: 🔴 #BTC Liquidated Long: $53.84K at $76,378.00
+[2026-08-23 09:16] Hyperdash Flows: 🟢 #xyz:EUR Liquidated Short: $50.78K at $1.1878
+[2026-08-23 09:18] Hyperdash Flows: 🟢 #xyz:EUR Liquidated Short: $65.96K at $1.1873
+[2026-08-23 09:48] Hyperdash Flows: 🔴 #BTC Liquidated Long: $76.10K at $76,100.00
+[2026-08-23 09:48] Hyperdash Flows: 🔴 #FARTCOIN Liquidated Long: $50.15K at $0.167172
+[2026-08-23 10:08] Hyperdash Flows: 🟢 #ZEC Liquidated Short: $93.04K at $820.00
+[2026-08-23 10:41] Hyperdash Flows: 🟢 #ETH Liquidated Short: $50.21K at $2,427.42
+[2026-08-23 10:41] Hyperdash Flows: 🟢 #ETH Liquidated Short: $91.76K at $2,427.50
+[2026-08-23 11:02] Hyperdash Flows: 🟢 #ENA Liquidated Short: $58.58K at $0.168037
+[2026-08-23 11:05] Hyperdash Flows: 🟢 #ENA Liquidated Short: $58.35K at $0.169139
+[2026-08-23 11:34] Hyperdash Flows: 🟢 #ENA Liquidated Short: $363.64K at $0.171135
+[2026-08-23 11:51] Hyperdash Flows: 🟢 #ENA Liquidated Short: $294.20K at $0.173068
+[2026-08-23 11:59] Hyperdash Flows: 🟢 #ENA Liquidated Short: $237.93K at $0.17496
+[2026-08-23 12:21] Hyperdash Flows: 🟢 #BTC Liquidated Short: $62.19K at $76,852.54
+[2026-08-23 12:22] Hyperdash Flows: 🟢 #BTC Liquidated Short: $72.74K at $76,967.16
