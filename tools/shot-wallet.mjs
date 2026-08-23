@@ -37,7 +37,10 @@ const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 
-await page.goto('http://localhost:8080/', { waitUntil: 'domcontentloaded' });
+/* LC_ORIGIN= points this at production, which is how the 404 retirement path gets exercised: the
+   route ships separately from the module that reads it. */
+const ORIGIN = process.env.LC_ORIGIN || 'http://localhost:8080';
+await page.goto(`${ORIGIN}/`, { waitUntil: 'domcontentloaded' });
 await page.evaluate(([key, addr]) => {
   localStorage.setItem(key, JSON.stringify({ tabs: [{
     fresh: true, name: 'Wallet', view: `wallet:${addr}`,
