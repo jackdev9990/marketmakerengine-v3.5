@@ -383,21 +383,40 @@ export function createLadder(host, api) {
     }
   }
 
-  /** The traded profile for the CURRENT mode, bucketed to the ladder's own rows. */
+  /** The traded profile for the CURRENT mode, as a lookup by ladder-row price. */
   function tradedRows(s) {
     const mode = tradedMode();
     if (mode === 'Off') return null;
     const out = new Map();
     if (mode === 'Session') {
       if (!st.vap) return null;
-      for (const [price, v] of st.vap.cells) {
-        const b = Math.floor(price / s) * s;
-        const cur = out.get(b) || { buy: 0, sell: 0 };
-        cur.buy += v.buy;
-        cur.sell += v.sell;
-        out.set(b, cur);
+      const vt = st.vap.tick || s;
+      /* TWO DIRECTIONS, AND ONLY ONE OF THEM IS A SUM.
+       *
+       * The archive serves the day at its own row height, and the ladder's row height is set by
+       * the reach - so either can be the finer of the two. Aggregating cells into ladder buckets
+       * is right only when the ladder row is the COARSER one. Doing it unconditionally is what
+       * broke the profile the moment the ladder went fine: each cell landed in one ladder row and
+       * left the rest empty, so at Chart tick on a dollar grid barely a quarter of the rows
+       * carried anything and the profile read as scattered stripes rather than a shape. Measured
+       * before the fix: 23% of rows at $3, 8% at $1.
+       *
+       * When the ladder is the finer one there is nothing to sum. Every row inside a cell is
+       * described by that cell, so each looks up the cell it falls in and they draw as one band -
+       * which is exactly what the data says and, unlike spreading the volume across them, invents
+       * no detail the archive did not have. */
+      if (s >= vt) {
+        for (const [price, v] of st.vap.cells) {
+          const b = Math.floor(price / s) * s;
+          const cur = out.get(b) || { buy: 0, sell: 0 };
+          cur.buy += v.buy;
+          cur.sell += v.sell;
+          out.set(b, cur);
+        }
+        return { at: (p) => out.get(p) };
       }
-      return out;
+      const cells = st.vap.cells;
+      return { at: (p) => cells.get(+(Math.floor(p / vt + 1e-9) * vt).toFixed(8)) };
     }
     const windowMs = mode === '5m' ? 300_000 : 60_000;
     const from = Date.now() - windowMs;
@@ -409,7 +428,9 @@ export function createLadder(host, api) {
       if (t.side === 'buy') cur.buy += t.size; else cur.sell += t.size;
       out.set(b, cur);
     }
-    return out;
+    /* Prints are raw, so bucketing them to the ladder's rows is exact whichever way round the
+       two resolutions happen to be. */
+    return { at: (p) => out.get(p) };
   }
 
   const midOf = () => {
@@ -710,7 +731,7 @@ export function createLadder(host, api) {
     let tradedRef = 0;
     if (traded) {
       for (const r of visible) {
-        const t = traded.get(r.p);
+        const t = traded.at(r.p);
         if (t) tradedRef = Math.max(tradedRef, t.buy + t.sell);
       }
     }
@@ -785,7 +806,7 @@ export function createLadder(host, api) {
       drawSide(r.aSz, false);
 
       if (traded && tradedRef > 0) {
-        const t = traded.get(r.p);
+        const t = traded.at(r.p);
         if (t && t.buy + t.sell > 0) {
           const w = Math.max(1, Math.round(((t.buy + t.sell) / tradedRef) * (priceW - 2)));
           const buyW = Math.round(w * (t.buy / (t.buy + t.sell)));
