@@ -162,6 +162,18 @@ ok(sorted.order.length > 1
   ? sorted.order.every((v, i) => i === 0 || sorted.order[i - 1].localeCompare(v) <= 0)
   : true, 'sorting by asset puts them in name order', sorted.order.join(' '));
 
+/* ---- how far the liquidation is, which is the reading this site is about ---- */
+const away = await fr.evaluate(() => {
+  const cells = [...document.querySelectorAll('.wv-liq')];
+  return {
+    n: cells.length,
+    said: cells.filter((c) => /% away/.test(c.textContent)).length,
+    dashed: cells.filter((c) => c.textContent.trim() === '--').length,
+  };
+});
+ok(away.n > 0 && (away.said > 0 || away.dashed === away.n),
+  'the liquidation cell says how far away it is', `${away.said} of ${away.n}, ${away.dashed} fully margined`);
+
 /* ---- the switcher menu, which is a menu, which is where the bug was ---- */
 await fr.click('.wv-title .wv-copy');          // the "Wallets" button
 await fr.waitForSelector('.ctxmenu', { timeout: 5000 });
@@ -169,6 +181,15 @@ await fr.locator('.ctxmenu .ctx-item', { hasText: 'Tracked wallets' }).first().c
 await fr.waitForTimeout(1200);
 const backOnBoard = await fr.evaluate(() => document.querySelectorAll('.wv-brow').length);
 ok(backOnBoard >= 2, 'the Wallets menu goes back to the board', `${backOnBoard} rows`);
+
+/* the board sorts on its own headings, largest first */
+await fr.locator('.wv-brow-h .wv-sortable').first().click();
+await fr.waitForTimeout(600);
+const boardOrder = await fr.evaluate(() => [...document.querySelectorAll('.wv-brow')]
+  .map((r) => r.children[1]?.textContent ?? '')
+  .map((t) => Number(String(t).replace(/[^0-9.]/g, '')) * (/M$/.test(t) ? 1e6 : /K$/.test(t) ? 1e3 : 1)));
+ok(boardOrder.every((v, i) => i === 0 || boardOrder[i - 1] >= v),
+  'the board sorts by account value', boardOrder.join(' > '));
 await fr.locator('.wv-brow').first().click();
 await fr.waitForFunction(
   () => document.querySelectorAll('.wv-row:not(.wv-hrow):not(.wv-brow):not(.wv-skel)').length > 0,

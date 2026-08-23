@@ -2212,6 +2212,10 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 .wv-roe { font-size: 11px; opacity: 0.85; }
 .wv-n { font-variant-numeric: tabular-nums; }
 .wv-n.liq { color: #e8b14d; }
+/* The level and the distance to it, stacked like the PnL cell above - one reading, two lines. */
+.wv-liq { display: flex; flex-direction: column; gap: 2px; }
+.wv-away { font-size: 11px; color: var(--hd-muted); }
+.wv-away.near { color: var(--hd-red); }
 .wv-n.dim { color: var(--hd-dim); }
 
 /* ---- the tracker's own furniture, in the same borrowed palette ----

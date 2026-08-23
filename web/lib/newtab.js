@@ -183,6 +183,7 @@ function stepWatchlist(handlers) {
   renderWatchlist(host, {
     onBack: () => step1(handlers),
     onOpen: (row) => handlers.onOpenInstrument && handlers.onOpenInstrument(row),
+    onOpenInTab: (row) => handlers.onOpenInstrumentTab && handlers.onOpenInstrumentTab(row),
     onAdd: (cb) => handlers.onPickInstrument && handlers.onPickInstrument(cb),
   });
 }

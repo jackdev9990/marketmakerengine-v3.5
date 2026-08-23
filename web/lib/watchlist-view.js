@@ -214,7 +214,8 @@ let state = null;   // one mount at a time; the view owns the panel
 
 /**
  * @param {HTMLElement} host
- * @param {object} opts { onBack, onOpen(row), onAdd(cb) }  onAdd opens the instrument picker
+ * @param {object} opts { onBack, onOpen(row), onOpenInTab(row), onAdd(cb) }
+ *        onAdd opens the instrument picker; onOpenInTab is optional and falls back to onOpen.
  */
 export function renderWatchlist(host, opts) {
   closeWatchlist();
@@ -635,12 +636,17 @@ function rowMenu(x, y, r, key) {
   /* showMenuAt hands the callback the entry's `action` string, not the entry. */
   showMenuAt({ x, y }, [
     { label: `Open ${r.symbol}`, action: 'open' },
+    /* The list is the thing someone is working from, so opening an instrument OUT of it should be
+       able to leave it standing. A plain click still takes this panel, like every other list here;
+       this is the second half of that choice. */
+    { label: 'Open in a new tab', action: 'newtab' },
     { label: 'Copy symbol', action: 'copy' },
     { sep: true },
     { label: 'Move to top', action: 'top' },
     { label: 'Remove from list', action: 'remove', tone: 'danger' },
   ], (act) => {
     if (act === 'open') open(r);
+    else if (act === 'newtab') { if (state.opts.onOpenInTab) state.opts.onOpenInTab(r); else open(r); }
     else if (act === 'copy') navigator.clipboard?.writeText(r.symbol).catch(() => {});
     else if (act === 'top') moveToTop(key);
     else if (act === 'remove') remove(key);

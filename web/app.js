@@ -6318,6 +6318,102 @@ const INSTRUMENT_VIEWS = new Set(['book']);
 let pendingWalletView = null;
 let pendingLiqmapCoin = null;
 
+/* AN INSTRUMENT WITH NOTHING ON DISK FETCHES ITSELF.
+ *
+ * Three of the four rows a new watchlist seeds with have no local archive - this install carries
+ * Bybit's inverse BTCUSD and a handful of Binance pairs, and everything else is a name the tickers
+ * endpoint can price and the chart cannot draw. Clicking one used to open an empty chart saying
+ * "no data for this day", which reads as a broken tool rather than as an archive that has not been
+ * asked for yet.
+ *
+ * The picker has offered the fetch on demand since it was built; this is the same call from the
+ * doors that have no row to print progress into, so the progress goes where the reader is already
+ * looking - the empty chart itself, through S.err.
+ */
+function catalogueVenue(row) {
+  for (const p of S.pairs) {
+    for (const v of p.venues) {
+      if (v.venueId === row.venue && v.symbol === row.symbol) return { v, pair: p };
+    }
+  }
+  return null;
+}
+
+let openFetch = null;
+
+/** True when this door has taken responsibility for the empty chart - so its caller does not also
+ *  ask for bars that are certainly not there. */
+function fetchIfAbsent(row) {
+  if (openFetch) { openFetch.close(); openFetch = null; }
+  const hit = catalogueVenue(row);
+  /* No catalogue entry means this build cannot fetch it either - leave the chart's own empty
+     state alone rather than promising something that will not arrive. */
+  if (!hit || hit.v.local) return false;
+  const { v, pair } = hit;
+  const mine = () => S.symbol === v.symbol && S.venue === v.venueId;
+
+  S.err = `${v.symbol} is not on this machine yet.`;
+  schedule();
+
+  /* ASKED, NOT ASSUMED. Thirty days of one-minute trades is minutes of downloading and a few
+     hundred megabytes on disk; a list row that starts one on a single click is a side effect
+     nobody consented to. The picker has always made this an explicit act on an explicit row, and
+     this is the same act from a door that has no row. */
+  askConfirm('Fetch this instrument',
+    `${v.symbol} on ${v.venue || v.venueId} has no local history. Fetch the last 30 days now?`)
+    .then((yes) => {
+      if (!mine()) return;
+      if (!yes) {
+        S.err = `${v.symbol} is not on this machine. Data > Select Instrument can fetch it.`;
+        schedule();
+        return;
+      }
+      const es = new EventSource('/api/fetch?' + new URLSearchParams({
+        venueId: v.venueId, symbol: v.symbol, days: 30,
+        tick: defaultTickFor(pair.base) / 10, tf: 1,
+      }));
+      openFetch = es;
+      S.err = `fetching ${v.symbol} - starting`;
+      schedule();
+      es.onmessage = (ev) => {
+        let m;
+        try { m = JSON.parse(ev.data); } catch { return; }
+        /* The tab may have moved on while this ran; a fetch that finishes into a chart of
+           something else must not repaint it. */
+        if (!mine()) { es.close(); openFetch = null; return; }
+        if (m.type === 'day') {
+          S.err = `fetching ${v.symbol} - ${m.done}/${m.total} days`;
+          schedule();
+        } else if (m.type === 'done') {
+          es.close();
+          openFetch = null;
+          v.local = true;
+          S.err = null;
+          loadSymbols().then(() => {
+            /* At the RIGHT EDGE of what arrived, which is not the same as "today": the archive
+               ends where the backfill ended, and forcing today's date on it draws the one bar the
+               live recorder has managed since. */
+            setRight(null, 'fetch-done');
+            commitView();
+            S.autofit = true;
+            loadBars();
+          });
+        } else if (m.type === 'error') {
+          es.close();
+          openFetch = null;
+          S.err = `could not fetch ${v.symbol}: ${String(m.message || '').slice(0, 60)}`;
+          schedule();
+        }
+      };
+      es.onerror = () => {
+        es.close();
+        openFetch = null;
+        if (mine()) { S.err = `could not fetch ${v.symbol}`; schedule(); }
+      };
+    });
+  return true;
+}
+
 /* Turn this tab into a chart of one instrument. Two doors reach it - a watchlist row and a wallet
    position's coin - and both have to leave the tab in exactly the same state, which is why this is
    a function rather than a copied block. */
@@ -6338,7 +6434,12 @@ function openInstrumentRow(row) {
   setV(S.settings, 'chart.tickSize', defaultTickFor(m ? m[0] : row.symbol.slice(0, 3)));
   commitView();
   paintTabs();
-  loadBars();
+  /* The bars read is skipped for an instrument with nothing on disk: it is a guaranteed 404 in the
+     console and an empty chart. The toolbar is repainted by hand in that case - it is normally
+     brought up to date by the load, and without this it kept naming the instrument the tab was on
+     BEFORE the click while the tab strip and the chart both named the new one. */
+  if (fetchIfAbsent(row)) chrome();
+  else loadBars();
 }
 
 function openNewTabPage() {
@@ -6442,6 +6543,16 @@ function openNewTabPage() {
     },
 
     onOpenInstrument: (row) => openInstrumentRow(row),
+
+    /* Same instrument, a tab of its own - the watchlist stays where it is. A new tab is pushed
+       first and made active, so the row lands on a tab that has nothing to lose rather than
+       overwriting the one the list is standing on. */
+    onOpenInstrumentTab: (row) => {
+      TABS.tabs.push({ ...activeTab(), name: '', fresh: true });
+      TABS.active = TABS.tabs.length - 1;
+      saveTabs(TABS, PANEL);
+      openInstrumentRow(row);
+    },
 
     onInstrument: async (hooks) => {
       if (!S.pairs.length) await loadCatalogue();

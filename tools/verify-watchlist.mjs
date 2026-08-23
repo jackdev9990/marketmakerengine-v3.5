@@ -50,8 +50,9 @@ const ok = (pass, label, detail = '') => {
 const browser = await chromium.launch({ executablePath: findChromium() });
 const page = await (await browser.newContext({ viewport: { width: 1200, height: 820 } })).newPage();
 page.on('pageerror', (e) => { bad++; console.log(`  FAIL  pageerror: ${e.message.slice(0, 120)}`); });
+page.on('response', (r) => { if (r.status() >= 400) console.log(`  note  ${r.status()} ${r.url().slice(0, 120)}`); });
 page.on('console', (m) => {
-  if (m.type() === 'error') { bad++; console.log(`  FAIL  console: ${m.text().slice(0, 120)}`); }
+  if (m.type() === 'error') { bad++; console.log(`  FAIL  console: ${m.text().slice(0, 200)}`); }
 });
 
 await page.goto(URL, { waitUntil: 'domcontentloaded' });
@@ -258,6 +259,29 @@ const switched = await fr.evaluate(() => ({
 ok(switched.name === 'Alts', 'the menu switches list', switched.name);
 ok(switched.rows.length === 1 && switched.rows[0].includes('DOGE'), 'the rows are that list\'s rows', switched.rows.join(','));
 ok(switched.stored === 1, 'the chosen list is the one that comes back on reload');
+
+/* ---- 9. "Open in a new tab" leaves the list standing ----
+ *
+ * Back on Main first: the Alts list this file just made holds one instrument with no local
+ * archive, and "click a row for a symbol nobody has fetched" is a different question - it belongs
+ * to the picker's fetch-on-demand path, not to this one. */
+await fr.click('.wl-listname');
+await fr.waitForSelector('.ctxmenu', { timeout: 5000 });
+await fr.locator('.ctxmenu .ctx-item', { hasText: /^Main/ }).first().click();
+await fr.waitForTimeout(1500);
+
+const tabsBefore = await fr.evaluate(() => document.querySelectorAll('.tabstrip .tab, .tabs .tab').length);
+const rowBox = await fr.locator('.wl-row:not(.wl-colhead)').first().boundingBox();
+await page.mouse.click(rowBox.x + 120, rowBox.y + rowBox.height / 2, { button: 'right' });
+await fr.waitForSelector('.ctxmenu', { timeout: 5000 });
+await fr.locator('.ctxmenu .ctx-item', { hasText: 'Open in a new tab' }).first().click();
+await fr.waitForTimeout(3000);
+const opened = await fr.evaluate(() => ({
+  tabs: document.querySelectorAll('.tabstrip .tab, .tabs .tab').length,
+  onChart: !document.body.classList.contains('view-page'),
+}));
+ok(opened.tabs === tabsBefore + 1, 'a tab is added rather than taken', `${tabsBefore} -> ${opened.tabs}`);
+ok(opened.onChart, 'and it opens on the chart');
 
 console.log(bad ? `\nverify:watchlist FAILED (${bad})` : '\nverify:watchlist ok');
 await browser.close();

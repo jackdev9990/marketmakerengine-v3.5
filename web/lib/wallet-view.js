@@ -239,6 +239,7 @@ export function renderWalletView(host, opts = {}) {
     spotAt: 0,
     rows: { balances: [], orders: [], twaps: [], fills: [], history: [], transfers: [] },
     sort: { key: 'value', dir: -1 },
+    boardSort: { key: null, dir: -1 },
     sig: '',            // what the current table was built from
     posCells: new Map(),
     boardCells: new Map(),
@@ -314,6 +315,10 @@ export function renderWalletView(host, opts = {}) {
     tight: 'minmax(120px, 1fr) 130px 140px',
   };
 
+  /* The board's own sort. Its rows are accounts rather than positions, so it keeps its own key
+     rather than borrowing the positions table's. */
+  const BOARD_SORT = { 1: 'value', 2: 'pnl', 3: 'n', 4: 'lev' };
+
   function boardRowValues(acc) {
     const positions = acc.positions || [];
     const pnl = positions.reduce((t, p) => t + (livePnl(p) ?? 0), 0);
@@ -341,10 +346,30 @@ export function renderWalletView(host, opts = {}) {
     const scroller = el('div', 'wv-scroll');
     const inner = el('div', 'wv-inner');
     const h = el('div', 'wv-hrow wv-brow-h');
-    BOARD_COLS.forEach((c, i) => h.appendChild(el('span', `wv-h${i >= 1 && i < 5 ? ' right' : ''}`, c)));
+    BOARD_COLS.forEach((c, i) => {
+      const cell = el('span', `wv-h${i >= 1 && i < 5 ? ' right' : ''}`);
+      cell.appendChild(el('span', null, c));
+      const key = BOARD_SORT[i];
+      if (key) {
+        cell.classList.add('wv-sortable');
+        cell.title = `Sort by ${c.toLowerCase()}`;
+        if (state.boardSort.key === key) {
+          const caret = lucide(state.boardSort.dir > 0 ? 'chevronUp' : 'chevronDown', 11);
+          caret.classList.add('wv-caret');
+          cell.appendChild(caret);
+        }
+        cell.addEventListener('click', () => {
+          if (state.boardSort.key === key) state.boardSort.dir = -state.boardSort.dir;
+          else state.boardSort = { key, dir: -1 };
+          mountBoard();
+          paintBoard();
+        });
+      }
+      h.appendChild(cell);
+    });
     inner.appendChild(h);
 
-    for (const t of state.tracked) {
+    for (const t of sortedTracked()) {
       const row = el('div', 'wv-row wv-brow');
       const who = el('span', 'wv-asset');
       const name = el('span', 'wv-coin', t.label || short0x(t.address));
@@ -406,6 +431,29 @@ export function renderWalletView(host, opts = {}) {
     const size = w < 620 ? 'tight' : w < 880 ? 'mid' : 'full';
     root.dataset.board = size;
     root.style.setProperty('--wv-board', BOARD_TMPLS[size]);
+  }
+
+  /* The tracked list in the order the board is showing it. Sorting reads the LAST NUMBERS SEEN
+     rather than re-reading the venue: a board that reorders itself only after a refresh answers a
+     click three seconds late, and by then nobody believes it did anything. */
+  function sortedTracked() {
+    const { key, dir } = state.boardSort;
+    if (!key) return state.tracked;
+    const seen = new Map(state.board.map((a) => [String(a.address || '').toLowerCase(), a]));
+    const val = (t) => {
+      const acc = seen.get(t.address);
+      if (!acc || acc.unread) return null;
+      const { pnl, lev, n } = boardRowValues(acc);
+      return { value: acc.accountValue, pnl, n, lev }[key];
+    };
+    return state.tracked.slice().sort((a, b) => {
+      const x = val(a);
+      const y = val(b);
+      if (x == null && y == null) return 0;
+      if (x == null) return 1;              // an account that has not answered sorts last
+      if (y == null) return -1;
+      return (x - y) * dir;
+    });
   }
 
   function paintBoard() {
@@ -710,8 +758,15 @@ export function renderWalletView(host, opts = {}) {
       row.appendChild(el('span', 'wv-n right', px(p.entryPx)));
       const mark = el('span', 'wv-n right');
       row.appendChild(mark);
-      row.appendChild(el('span', 'wv-n right liq',
-        Number.isFinite(p.liquidationPx) && p.liquidationPx > 0 ? px(p.liquidationPx) : '--'));
+      /* HOW FAR, not just where. A liquidation price on its own is a number to compare against
+         another number in the next column; the distance is the thing anyone reading a tracked
+         whale actually wants, and it is the whole subject of this site's own map. */
+      const liq = el('span', 'wv-n right liq wv-liq');
+      const liqPx = el('span');
+      const liqAway = el('span', 'wv-away');
+      liq.appendChild(liqPx);
+      liq.appendChild(liqAway);
+      row.appendChild(liq);
       row.appendChild(el('span', 'wv-n right', usd(p.marginUsed, true)));
       const funding = el('span', 'wv-n right');
       row.appendChild(funding);
@@ -719,7 +774,7 @@ export function renderWalletView(host, opts = {}) {
       row.appendChild(exits);
 
       inner.appendChild(row);
-      state.posCells.set(p.coin, { row, valUsd, pnlCell, pnlText, roeText, mark, funding, exits });
+      state.posCells.set(p.coin, { row, valUsd, pnlCell, pnlText, roeText, mark, funding, exits, liq, liqPx, liqAway });
     }
     scroller.appendChild(inner);
     wrap.appendChild(scroller);
@@ -747,6 +802,16 @@ export function renderWalletView(host, opts = {}) {
       const mark = num(state.marks[p.coin]);
       rec.mark.textContent = mark == null ? '--' : px(mark);
       rec.mark.classList.toggle('dim', mark == null);
+
+      /* The level, and how far price has to travel to reach it. No mark means no distance - a
+         percentage against an entry price would be answering a different question quietly. */
+      const lq = Number.isFinite(p.liquidationPx) && p.liquidationPx > 0 ? p.liquidationPx : null;
+      rec.liqPx.textContent = lq == null ? '--' : px(lq);
+      const away = lq != null && mark != null && mark > 0 ? Math.abs(mark - lq) / mark : null;
+      rec.liqAway.textContent = away == null ? '' : `${(away * 100).toFixed(away < 0.1 ? 2 : 1)}% away`;
+      /* Under a tenth of the way there is close enough to say so in red: that is a position the
+         market can reach inside a normal day. */
+      rec.liqAway.classList.toggle('near', away != null && away < 0.1);
 
       /* Funding: what this position has PAID to stay open. The venue's sign is flipped on the
          server so a payer reads positive here, which is the way the column is read. */
