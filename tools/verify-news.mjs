@@ -16,7 +16,7 @@
  * 3. THE REGISTRY. Every source needs an adapter that knows its kind, a mark to download or an
  *    account to take one from, and a poll interval that is neither a hammer nor a nap.
  */
-import { tag, titleKey } from '../src/news/tag.js';
+import { tag, tagFor, admits, titleKey } from '../src/news/tag.js';
 import { ASSETS, BY_SYM, TOPICS, SAFE_TICKERS } from '../src/news/assets.js';
 import { SOURCES, isJunk, publicSources } from '../src/news/sources.js';
 import { parseFeed, parseX, parseTelegram, decode, trimPublisher } from '../src/news/parse.js';
@@ -95,6 +95,22 @@ if (wire.cats.includes('world')) bad('tagger: a fallback category must not be ap
 const scored = tag('Nvidia leads a chip stocks rally', WIRE);
 if (scored.assets[0]?.sym !== 'NVDA') bad(`tagger: a named instrument must lead the pills, got ${scored.assets[0]?.sym}`);
 if (!(scored.assets.find((a) => a.sym === 'SMH')?.score < 1)) bad('tagger: an implied instrument must score below a named one');
+
+/* A WIDE WIRE IS ADMITTED ON EVIDENCE, NOT ON ITS OWN FALLBACK.
+ *
+ * This is the bug the rule shipped with: "reached a market" was tested against the categories
+ * after the source's fallback had been applied, and the fallback is what a story gets when the
+ * tagger found NOTHING - so every story from a fallback-stocks wire counted as a market story and
+ * the filter admitted the lot, including a hundred thousand years of forest recovery. */
+const wide = { cats: ['stocks'], marketsOnly: true };
+const soft = tagFor(wide, "Earth's forests took 100,000 years to recover from the last collapse");
+if (soft.derived) bad('marketsOnly: a story that named no market must not read as derived');
+if (admits(wide, soft)) bad('marketsOnly: a wide wire must not admit a story that reached no market');
+if (!soft.cats.length) bad('marketsOnly: a rejected story must still be filed somewhere');
+const hard = tagFor(wide, 'Nvidia lifts the chip sector on AI capex guidance');
+if (!hard.derived || !admits(wide, hard)) bad('marketsOnly: a story naming an instrument must be admitted');
+const beat = tagFor({ beat: true, cats: ['crypto'] }, 'A quiet day on the desk');
+if (!beat.cats.includes('crypto')) bad('tagFor: a beat source still stamps its category');
 
 /* ---------------------------------------------------------- 2. the dictionary */
 const seen = new Map();

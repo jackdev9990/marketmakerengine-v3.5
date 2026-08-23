@@ -25,7 +25,7 @@
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { tag, titleKey } from './tag.js';
+import { tagFor, admits, titleKey } from './tag.js';
 import { BY_ID, isJunk } from './sources.js';
 import type { NewsCategory, NewsItem } from './types.js';
 
@@ -146,8 +146,7 @@ function matches(it: NewsItem, q: Query): boolean {
      had already filed a weekend of box office and wildfires, and a rule that only governs what
      arrives next leaves the reader looking at the old half. */
   const src = BY_ID.get(it.src);
-  if (src?.marketsOnly && !it.assets.length
-      && !it.cats.some((c) => c === 'crypto' || c === 'stocks' || c === 'macro')) return false;
+  if (src && !admits(src, tagFor(src, it.title))) return false;
   if (q.srcs && q.srcs.size && !q.srcs.has(it.src)) return false;
   if (q.cats && q.cats.size && !it.cats.some((c) => q.cats!.has(c))) return false;
   if (q.tradeable && !it.assets.length) return false;
@@ -245,7 +244,7 @@ export function history(q: Query = {}): { items: NewsItem[]; exhausted: boolean 
 function retag(it: NewsItem): NewsItem {
   const src = BY_ID.get(it.src);
   if (!src) return it;
-  const { assets, cats } = tag(it.title, src.beat ? { always: src.cats } : { fallback: src.cats });
+  const { assets, cats } = tagFor(src, it.title);
   return { ...it, assets, cats };
 }
 

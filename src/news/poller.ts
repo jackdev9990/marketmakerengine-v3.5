@@ -23,7 +23,7 @@
 import { createHash } from 'node:crypto';
 import { parseFeed, parseX, parseTelegram, trimPublisher, type RawItem } from './parse.js';
 import { SOURCES, BY_ID, isJunk, publicSources } from './sources.js';
-import { tag } from './tag.js';
+import { tagFor, admits } from './tag.js';
 import { add, canonicalUrl, loadRecent, ringSize, setSourceFilter } from './store.js';
 import { learnAvatar, warmMarks, mark } from './marks.js';
 import { warmLogos } from './logos.js';
@@ -139,7 +139,7 @@ function toItem(src: Source, raw: RawItem, now: number): NewsItem {
      that carried the story - "Google News" among them. Feeding that to the tagger is how a story
      about Buttigieg in South Carolina came out tagged GOOGL. There is no body on these rows. */
   const body = src.kind === 'gnews' ? undefined : raw.body;
-  const { assets, cats } = tag(title, src.beat ? { always: src.cats } : { fallback: src.cats });
+  const { assets, cats } = tagFor(src, title);
   return {
     id: `${src.id}:${hash(seed)}`,
     /* The publication time, never the fetch time. A row that says "2m ago" because we polled two
@@ -222,12 +222,9 @@ async function poll(st: State): Promise<void> {
          * morning hit a wall of headlines from 2023. A feed's history is what it RECORDED, and
          * three days is wider than any wire's own page. */
         .filter((i) => Number.isFinite(i.ts) && now - i.ts < MAX_AGE_MS && i.ts < now + 3600_000)
-        /* A wide wire is kept to the market half of what it files - see `marketsOnly` in types.ts.
-           The test is what the TAGGER found, not a keyword list of our own: if a story reached an
-           instrument or landed in crypto, stocks or macro, it is for this feed. */
-        .filter((i) => !st.src.marketsOnly
-          || i.assets.length > 0
-          || i.cats.some((c) => c === 'crypto' || c === 'stocks' || c === 'macro'));
+        /* A wide wire is kept to the market half of what it files - see `marketsOnly` in types.ts
+           and tagFor() for why this cannot be tested against the stored categories. */
+        .filter((i) => admits(st.src, tagFor(st.src, i.title)));
       const fresh = add(items);
       st.count += fresh.length;
       const newest = items.reduce((a, i) => Math.max(a, i.ts), 0);

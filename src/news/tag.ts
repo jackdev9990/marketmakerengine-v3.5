@@ -187,3 +187,33 @@ export function titleKey(title: string): string {
     .trim()
     .slice(0, 120);
 }
+
+
+/* ONE PLACE THAT DECIDES WHAT A SOURCE'S STORY IS ABOUT.
+ *
+ * The poller and the archive both need this and they were doing it separately, which produced a
+ * hole big enough to see on screen: a wide wire is admitted only when the story reached a market,
+ * but "reached a market" was being tested against the categories AFTER the source's fallback had
+ * been applied - and the fallback is what a story gets when the tagger found nothing. So every
+ * Fortune story counted as "stocks" and the filter admitted the lot, including a hundred thousand
+ * years of forest recovery.
+ *
+ * `derived` is the honest answer: what the HEADLINE gave, before any fallback. `cats` is what the
+ * row is filed under, fallback included, because a story still has to be reachable by a chip.
+ */
+export function tagFor(
+  src: { beat?: boolean; cats: NewsCategory[]; marketsOnly?: boolean },
+  title: string,
+): Tagged & { derived: boolean } {
+  const raw = tag(title, src.beat ? { always: src.cats } : { fallback: [] });
+  const derived = raw.assets.length > 0
+    || raw.cats.some((c) => c === 'crypto' || c === 'stocks' || c === 'macro');
+  const cats = raw.cats.length ? raw.cats : (src.cats.length ? [...src.cats] : ['world' as NewsCategory]);
+  return { assets: raw.assets, cats, derived };
+}
+
+/** Whether this source's story is one the feed carries at all. See `marketsOnly` in types.ts. */
+export const admits = (
+  src: { marketsOnly?: boolean },
+  tagged: { derived: boolean },
+): boolean => !src.marketsOnly || tagged.derived;
