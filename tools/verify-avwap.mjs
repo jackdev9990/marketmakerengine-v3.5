@@ -90,26 +90,29 @@ const recorder = () => {
      line, and the short dashed run to the axis. Ungrouped, "the last vertex" is the end of the
      dashes rather than the end of the curve, and the middle of the list is the anchor. */
   const groups = [];
+  const paints = [];
   let cur = null;
+  const ctxState = {
+    globalAlpha: 1,
+    fillStyle: '',
+    strokeStyle: '',
+    lineWidth: 1,
+    lineCap: 'round',
+    lineJoin: 'round',
+    font: '',
+    textAlign: 'left',
+    textBaseline: 'alphabetic',
+    measureText: () => ({ width: 20 }),
+    canvas: { clientWidth: 800, clientHeight: 400 },
+  };
   return {
     path,
     groups,
+    paints,
     /** The stroke the eye reads as the line: the last one with more than a segment in it. */
     curve: () => [...groups].reverse().find((gp) => gp.length > 2) || [],
     ops,
-    ctx: new Proxy({
-      globalAlpha: 1,
-      fillStyle: '',
-      strokeStyle: '',
-      lineWidth: 1,
-      lineCap: 'round',
-      lineJoin: 'round',
-      font: '',
-      textAlign: 'left',
-      textBaseline: 'alphabetic',
-      measureText: () => ({ width: 20 }),
-      canvas: { clientWidth: 800, clientHeight: 400 },
-    }, {
+    ctx: new Proxy(ctxState, {
       get: (t, k) => (k in t ? t[k] : (...a) => {
         for (const v of a) {
           if (typeof v === 'number' && !Number.isFinite(v)) {
@@ -117,6 +120,7 @@ const recorder = () => {
           }
         }
         ops.push(String(k));
+        if (k === 'stroke' || k === 'fill') paints.push({ op: String(k), alpha: ctxState.globalAlpha });
         if (k === 'beginPath') { cur = []; groups.push(cur); }
         if (k === 'moveTo' || k === 'lineTo') {
           const pt = { op: k, x: a[0], y: a[1] };
@@ -234,7 +238,37 @@ reset();
   check('the drag actually moved it', moved.points[0].t !== t0);
 }
 
-/* ------------------------------- 9. it does not stroke across a hole in the data */
+/* ---------------------------- 9. the controls that change how it looks reach the canvas */
+
+reset();
+{
+  const all = Array.from({ length: 30 }, (_, i) => mkBar(i));
+  const g = geomOf(all, all);
+  Tools.setActive('avwap');
+  Tools.pointerDown(5.5, 200, g, null);
+  const id = Tools.items()[0].id;
+
+  const plain = paint(g);
+  const fillsPlain = plain.paints.filter((pt) => pt.op === 'fill').length;
+  Tools.patch(id, { bandFill: true });
+  const filled = paint(g);
+  check('Background #1 washes the band without waiting for a band to be switched on',
+    filled.paints.filter((pt) => pt.op === 'fill').length > fillsPlain,
+    `${fillsPlain} fills plain, ${filled.paints.filter((pt) => pt.op === 'fill').length} with it`);
+
+  Tools.patch(id, { bandFill: null, opacity: 40 });
+  /* Deselected first: a grab handle is not the drawing's ink and is drawn at full weight on
+     purpose, so leaving it selected would make this assert the wrong thing. */
+  Tools.setActive('cursor');
+  Tools.pointerDown(700, 380, g, null);
+  const faded = paint(g);
+  const strong = faded.paints.filter((pt) => pt.op === 'stroke' && pt.alpha > 0.45).length;
+  check('the opacity slider reaches the canvas', strong === 0,
+    `${strong} strokes still at full weight`);
+  Tools.patch(id, { opacity: null });
+}
+
+/* ------------------------------- 10. it does not stroke across a hole in the data */
 
 reset();
 {
@@ -251,7 +285,7 @@ reset();
     `${jumps} pen-downs in the stroke, want 2 - one per side of the hole`);
 }
 
-/* ------------------------------- 10. the anchor survives a change of timeframe */
+/* ------------------------------- 11. the anchor survives a change of timeframe */
 
 reset();
 {
@@ -272,7 +306,7 @@ reset();
   check('and the anchor did not move', Tools.items()[0].points[0].t === anchorT);
 }
 
-/* ---------------------------------------------- 11. cloning it produces a SECOND line */
+/* ---------------------------------------------- 12. cloning it produces a SECOND line */
 
 reset();
 {
@@ -294,7 +328,7 @@ reset();
   check('it carries the drawing menu', Array.isArray(menu) && menu.some((m) => m.action === 'settings'));
 }
 
-/* ---------------------------------------------- 12. an anchor with no bars after it */
+/* ---------------------------------------------- 13. an anchor with no bars after it */
 
 reset();
 {

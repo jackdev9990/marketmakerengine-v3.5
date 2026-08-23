@@ -1496,7 +1496,13 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
      pointer BEFORE it is clicked, which is most of the difference between feeling grabbable and
      feeling painted on. */
   ctx.lineWidth = (d.width || 1) + (selected ? 0.5 : hovered ? 0.4 : 0);
-  ctx.globalAlpha = d.locked ? 0.65 : 1;
+  /* THE DRAWING'S OWN OPACITY, which render() has already put on the context, multiplied rather
+     than overwritten. Assigning here wiped it on the first line of every paint, so the opacity
+     slider in the floating bar moved a number that reached the canvas and was immediately thrown
+     away. Cases below that reset the alpha to a literal still lose it; those are noted where they
+     are, and the anchored VWAP - which is the one this pass rebuilt - carries it all the way. */
+  const inAlpha = ctx.globalAlpha;
+  ctx.globalAlpha = inAlpha * (d.locked ? 0.65 : 1);
 
   switch (d.type) {
     case 'hline':
@@ -1772,7 +1778,7 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
       const n = i1 - i0 + 1;
       const lineCol = d.color || defaultColorFor('avwap');
       const lw = (d.width || 2) + (selected ? 0.5 : hovered ? 0.4 : 0);
-      const dim = d.locked ? 0.65 : 1;
+      const dim = inAlpha * (d.locked ? 0.65 : 1);
 
       /* The line and its six bands walk the same points. Resolving x once per point rather than
          once per point per band is one pass over the visible slice instead of seven. */
@@ -1818,7 +1824,10 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
 
       /* Background first, under everything: the area between band #1's two edges. */
       const m1 = (d.bandMult || [1, 2, 3])[0];
-      if (d.bandFill && d.bands && n > 1) {
+      /* Background #1 does not wait for a band to be switched on. It used to require a `bands`
+         object, which only appears once one of the six band rows is touched - so ticking just the
+         Background box in the settings window was a control that did nothing at all. */
+      if (d.bandFill && n > 1) {
         ctx.beginPath();
         // one closed shape per run, for the same reason the strokes break: no wash over a hole
         for (const [a, b] of runs) {
@@ -1834,7 +1843,7 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
           }
           ctx.closePath();
         }
-        ctx.fillStyle = (d.bands.u1 && d.bands.u1.color) || lineCol;
+        ctx.fillStyle = (d.bands && d.bands.u1 && d.bands.u1.color) || lineCol;
         ctx.globalAlpha = 0.07 * dim;
         ctx.fill();
         ctx.globalAlpha = dim;
