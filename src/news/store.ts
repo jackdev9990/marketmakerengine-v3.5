@@ -142,6 +142,12 @@ function matches(it: NewsItem, q: Query): boolean {
      prediction" rows an hour should clean what is already on disk, not only what arrives next.
      The archive keeps them; the feed stops serving them. */
   if (isJunk(it.title)) return false;
+  /* AND THE SAME FOR THE WIDE WIRES, for the same reason: the marketsOnly flag went on after AP
+     had already filed a weekend of box office and wildfires, and a rule that only governs what
+     arrives next leaves the reader looking at the old half. */
+  const src = BY_ID.get(it.src);
+  if (src?.marketsOnly && !it.assets.length
+      && !it.cats.some((c) => c === 'crypto' || c === 'stocks' || c === 'macro')) return false;
   if (q.srcs && q.srcs.size && !q.srcs.has(it.src)) return false;
   if (q.cats && q.cats.size && !it.cats.some((c) => q.cats!.has(c))) return false;
   if (q.tradeable && !it.assets.length) return false;
