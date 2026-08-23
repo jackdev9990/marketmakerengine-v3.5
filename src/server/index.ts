@@ -15,6 +15,7 @@ import { join, extname, normalize } from 'node:path';
 import { rollup, canRollup, applyCvd } from '../aggregate/rollup.js';
 import { buildBars, suggestParam, type BarType } from '../aggregate/bartypes.js';
 import { subscribe, subscribeTape, liveStatus } from '../live/bybitLive.js';
+import * as binanceLive from '../live/binanceLive.js';
 import { startRecorder, foldTodaySync } from '../live/recorder.js';
 import { integrityStatus } from '../live/integrity.js';
 import { recorderLockStatus, recorderLockFile } from '../live/recorderLock.js';
@@ -182,6 +183,19 @@ function venueIdOf(v: { venue: string; market: string }): string {
     if (v.market === 'inverse') return 'binance-cm';
   }
   return ''; // coinbase has no bulk archive
+}
+
+/* The venues with a live socket AND a trade journal behind it. Both properties travel together:
+   the journal is written by the live layer, so a venue that has one has the other. Everything
+   that used to test `venue === 'bybit'` on the live path tests this instead - the test was never
+   about Bybit, it was about whether anything is recording. */
+const LIVE_VENUES = new Set(['bybit', 'binance-um']);
+
+/** The live module for a venue, or null when nothing records it. */
+function liveFor(venue: string) {
+  if (venue === 'bybit') return { subscribe, subscribeTape };
+  if (venue === 'binance-um') return { subscribe: binanceLive.subscribe, subscribeTape: binanceLive.subscribeTape };
+  return null;
 }
 
 /** Contract family, derived from the venue id rather than guessed from the symbol suffix. */
@@ -877,8 +891,9 @@ const server = createServer((req, res) => {
          0.01666 * 60000 is 999.99-something. A room keyed on a non-integer tfMs would never be
          shared and would bucket trades on a boundary no clock has. */
       const tfMs = Math.max(1000, Math.round(Number(url.searchParams.get('tf') ?? 15) * 60_000));
-      if (venue !== 'bybit') {
-        return json(400, { error: `live feed is only wired for bybit, not ${venue}` });
+      const live = liveFor(venue);
+      if (!live) {
+        return json(400, { error: `no live feed for ${venue} - wired for ${[...LIVE_VENUES].join(', ')}` });
       }
 
       res.writeHead(200, {
@@ -888,7 +903,7 @@ const server = createServer((req, res) => {
       });
       res.write(`retry: 3000\n\n`);
 
-      const off = subscribe({ symbol, tickSize: tick, tfMs }, (bar) => {
+      const off = live.subscribe({ symbol, tickSize: tick, tfMs }, (bar) => {
         res.write(`data: ${JSON.stringify(bar)}\n\n`);
       });
       const keepAlive = setInterval(() => res.write(': ping\n\n'), 20_000);
@@ -906,8 +921,8 @@ const server = createServer((req, res) => {
       /* The book panel is a ladder AND a tape, so a venue with a book and no tape ships a panel
          with a dead column - which reads as broken rather than as unbuilt. The two routes are
          wired for the same set for that reason. */
-      if (venue !== 'bybit' && venue !== 'hyperliquid') {
-        return json(400, { error: 'tape is wired for bybit and hyperliquid' });
+      if (venue !== 'hyperliquid' && !LIVE_VENUES.has(venue)) {
+        return json(400, { error: `tape is wired for hyperliquid and ${[...LIVE_VENUES].join(', ')}` });
       }
       res.writeHead(200, {
         'content-type': 'text/event-stream',
@@ -917,7 +932,7 @@ const server = createServer((req, res) => {
       const send = (trades: unknown) => res.write(`data: ${JSON.stringify(trades)}` + '\n\n');
       const off = venue === 'hyperliquid'
         ? subscribeHlTape(symbol, send)
-        : subscribeTape(symbol, send);
+        : liveFor(venue)!.subscribeTape(symbol, send);
       const keep = setInterval(() => res.write(': ping' + '\n\n'), 20_000);
       req.on('close', () => {
         clearInterval(keep);
@@ -1425,8 +1440,8 @@ const server = createServer((req, res) => {
       /* A request that includes TODAY folds today's journal first (debounced), so the answer
          never carries the lag between two scheduled imports - the "gap ten minutes back" on a
          1-minute chart. Failure-soft: a fold problem must not take the read path down. */
-      if (venue === 'bybit' && to >= new Date().toISOString().slice(0, 10)) {
-        try { foldTodaySync('bybit', symbol); } catch { /* the scheduled import will catch up */ }
+      if (venue && LIVE_VENUES.has(venue) && to >= new Date().toISOString().slice(0, 10)) {
+        try { foldTodaySync(venue, symbol); } catch { /* the scheduled import will catch up */ }
       }
       if (!to) return json(400, { error: 'from/to required as YYYY-MM-DD' });
 
@@ -1531,7 +1546,7 @@ const server = createServer((req, res) => {
        * produce - which is exactly what the request below already does. */
       const journalCovers = (() => {
         const vv = venue ?? 'bybit';
-        if (vv !== 'bybit') return false;
+        if (!LIVE_VENUES.has(vv)) return false;
         for (const day of datesBetween(from, to)) {
           try {
             statSync(join(journalDir(vv, symbol), `${day}.csv`));
@@ -1542,8 +1557,10 @@ const server = createServer((req, res) => {
       })();
       if (barType === 'time' && !span && (tfMs < 60_000 || (wantsFineTick && journalCovers))) {
         const v = venue ?? 'bybit';
-        if (v !== 'bybit') {
-          return json(400, { error: 'sub-minute bars and sub-grid tick sizes need the trade journal, which is bybit only' });
+        if (!LIVE_VENUES.has(v)) {
+          return json(400, {
+            error: `sub-minute bars and sub-grid tick sizes need the trade journal, which covers ${[...LIVE_VENUES].join(', ')}`,
+          });
         }
         // whole milliseconds below a second, whole seconds above it
         const secTf = tfMs < 1000 ? Math.max(1, Math.round(tfMs)) : Math.round(tfMs / 1000) * 1000;

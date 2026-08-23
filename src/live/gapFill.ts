@@ -32,8 +32,25 @@ import { writeDayBars, loadManifest, type DatasetKey } from '../store/warehouse.
 
 const MINUTE = 60_000;
 
-/** Bybit publishes at most a thousand candles per request. */
-const KLINE_LIMIT = 1000;
+/** Where a venue's one-minute candles come from, and how many it will hand over at once.
+ *
+ * The repair was written for the only venue with a live feed and hard-coded to it, which meant a
+ * second feed would inherit the recorder's holes and none of its healing. `interval` and the row
+ * shape differ per venue; the columns happen to line up (time, o, h, l, c, v) on both. */
+const KLINES: Record<string, { limit: number; url: (symbol: string, from: number, to: number, limit: number) => string }> = {
+  bybit: {
+    limit: 1000,
+    url: (symbol, from, to, limit) =>
+      `https://api.bybit.com/v5/market/kline?category=${symbol.endsWith('USDT') ? 'linear' : 'inverse'}`
+      + `&symbol=${symbol}&interval=1&start=${from}&end=${to - 1}&limit=${limit}`,
+  },
+  'binance-um': {
+    limit: 1500,
+    url: (symbol, from, to, limit) =>
+      `https://fapi.binance.com/fapi/v1/klines?symbol=${symbol}&interval=1m`
+      + `&startTime=${from}&endTime=${to - 1}&limit=${limit}`,
+  },
+};
 
 export interface GapFillResult {
   symbol: string;
@@ -54,18 +71,20 @@ interface Candle {
 }
 
 /** One-minute candles over [from, to), oldest first. */
-async function klines(symbol: string, from: number, to: number): Promise<Candle[]> {
-  const category = symbol.endsWith('USDT') ? 'linear' : 'inverse';
+async function klines(venue: string, symbol: string, from: number, to: number): Promise<Candle[]> {
+  const src = KLINES[venue];
+  if (!src) return [];
   const out: Candle[] = [];
   let cursor = from;
   while (cursor < to) {
-    const end = Math.min(to, cursor + KLINE_LIMIT * MINUTE);
-    const url = `https://api.bybit.com/v5/market/kline?category=${category}&symbol=${symbol}`
-      + `&interval=1&start=${cursor}&end=${end - 1}&limit=${KLINE_LIMIT}`;
-    const res = await fetch(url, { signal: AbortSignal.timeout(20_000) });
+    const end = Math.min(to, cursor + src.limit * MINUTE);
+    const res = await fetch(src.url(symbol, cursor, end, src.limit), { signal: AbortSignal.timeout(20_000) });
     if (!res.ok) throw new Error(`kline ${res.status}`);
-    const j = (await res.json()) as { result?: { list?: string[][] } };
-    const list = j.result?.list ?? [];
+    const body: unknown = await res.json();
+    /* Bybit wraps its rows, Binance answers the array itself. */
+    const list = (Array.isArray(body)
+      ? (body as unknown[][])
+      : ((body as { result?: { list?: string[][] } }).result?.list ?? [])) as Array<Array<string | number>>;
     if (!list.length) break;
     for (const r of list) {
       const t = Number(r[0]);
@@ -81,7 +100,6 @@ async function klines(symbol: string, from: number, to: number): Promise<Candle[
     }
     cursor = end;
   }
-  /* Bybit returns newest first. */
   out.sort((a, b) => a.t - b.t);
   return out.filter((c) => Number.isFinite(c.open) && Number.isFinite(c.high));
 }
@@ -131,6 +149,7 @@ function toBar(group: Candle[], tfMs: number): FootprintBar {
  */
 export async function fillGaps(venue: string, symbol: string, date: string): Promise<GapFillResult> {
   const out: GapFillResult = { symbol, date, filled: 0, empty: 0 };
+  if (!KLINES[venue]) return out;
   const keys = datasetKeysFor(venue, symbol);
   if (!keys.length) return out;
 
@@ -150,7 +169,7 @@ export async function fillGaps(venue: string, symbol: string, date: string): Pro
   for (let t = first; t < last; t += finest.tfMs) if (!held.has(t)) missing.push(t);
   if (!missing.length) return out;
 
-  const candles = await klines(symbol, missing[0]!, missing[missing.length - 1]! + finest.tfMs);
+  const candles = await klines(venue, symbol, missing[0]!, missing[missing.length - 1]! + finest.tfMs);
   if (!candles.length) return out;
 
   const wanted = new Set(missing);
@@ -223,7 +242,9 @@ export async function fillRecentGaps(
 /** Run shortly after boot, then hourly, alongside the archive catch-up. */
 export function scheduleGapFill(intervalMs = 3_600_000): void {
   const run = () => {
-    fillRecentGaps().catch((e) => console.error('[gapfill]', e));
+    for (const venue of Object.keys(KLINES)) {
+      fillRecentGaps(venue).catch((e) => console.error('[gapfill]', e));
+    }
   };
   setTimeout(run, 45_000);
   setInterval(run, intervalMs);

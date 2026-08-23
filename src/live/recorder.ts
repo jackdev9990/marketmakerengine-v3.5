@@ -13,7 +13,8 @@
  */
 import { readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { startRecording } from './bybitLive.js';
+import { startRecording as startBybit } from './bybitLive.js';
+import { startRecording as startBinance, VENUE as BINANCE_VENUE } from './binanceLive.js';
 import { flushJournal, sweepJournal, journalDir, setJournalRecording } from './tapeJournal.js';
 import { parseTapeCsv, importTrades } from '../ingest/importTape.js';
 import { startIntegrity } from './integrity.js';
@@ -24,13 +25,19 @@ const IMPORT_EVERY_MS = 15 * 60_000;
    ninety-second staleness window, so the gap between one recorder dying and the next taking over
    is bounded by the window rather than by this. */
 const CLAIM_RETRY_MS = 30_000;
-const VENUE = 'bybit'; // the one venue with a live feed today; extend the list as feeds land
+/* Every venue with a live socket, and the call that opens one. Bybit was the only entry for a
+   long time, and the cost of that was a Binance chart that stopped at whatever the daily archive
+   had last published while the tool beside it was live. */
+const FEEDS: Array<{ venue: string; start: (symbol: string) => void }> = [
+  { venue: 'bybit', start: startBybit },
+  { venue: BINANCE_VENUE, start: startBinance },
+];
 
 const utcDay = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
 
-/** Symbols worth recording: the ones this install actually stores bars for. */
-function recordedSymbols(): string[] {
-  const dir = join('data', 'bars', VENUE);
+/** Symbols worth recording on one venue: the ones this install actually stores bars for. */
+function recordedSymbols(venue: string): string[] {
+  const dir = join('data', 'bars', venue);
   if (!existsSync(dir)) return [];
   try {
     return readdirSync(dir).filter((s) => existsSync(join(dir, s)));
@@ -39,13 +46,22 @@ function recordedSymbols(): string[] {
   }
 }
 
+/** Every venue+symbol pair this install records, flattened. */
+function recordedPairs(): Array<{ venue: string; symbol: string; start: (s: string) => void }> {
+  const out: Array<{ venue: string; symbol: string; start: (s: string) => void }> = [];
+  for (const feed of FEEDS) {
+    for (const symbol of recordedSymbols(feed.venue)) out.push({ venue: feed.venue, symbol, start: feed.start });
+  }
+  return out;
+}
+
 /** Fold the journal's recent days into the warehouse. Boot + every 15 minutes. */
 export async function runJournalImport(): Promise<void> {
   await flushJournal();
   const now = Date.now();
   const recent = new Set([utcDay(now), utcDay(now - 86_400_000)]); // today + the midnight straddle
-  for (const symbol of recordedSymbols()) {
-    const dir = journalDir(VENUE, symbol);
+  for (const { venue, symbol } of recordedPairs()) {
+    const dir = journalDir(venue, symbol);
     if (!existsSync(dir)) continue;
     let files: string[] = [];
     try {
@@ -56,12 +72,12 @@ export async function runJournalImport(): Promise<void> {
     for (const f of files) {
       const day = f.replace(/\.csv$/, '');
       if (!recent.has(day)) continue;
-      const byDay = parseTapeCsv(join(dir, f), VENUE, symbol);
-      const results = importTrades(VENUE, symbol, byDay);
+      const byDay = parseTapeCsv(join(dir, f), venue, symbol);
+      const results = importTrades(venue, symbol, byDay);
       const written = results.filter((r) => !r.skipped);
       if (written.length) {
         const total = written.reduce((s, r) => s + r.bars, 0);
-        console.log(`[recorder] ${symbol} ${day}: journal -> ${written.length} grid(s), ${total} bars`);
+        console.log(`[recorder] ${venue} ${symbol} ${day}: journal -> ${written.length} grid(s), ${total} bars`);
       }
     }
   }
@@ -91,15 +107,15 @@ export function foldTodaySync(venue: string, symbol: string): void {
 
 /** Start recording every stored symbol and keep the warehouse topped up. */
 export function startRecorder(port: number | null = null): void {
-  const symbols = recordedSymbols();
-  if (!symbols.length) {
+  const pairs = recordedPairs();
+  if (!pairs.length) {
     console.log('[recorder] no local datasets - nothing to record');
     return;
   }
 
   /* Sockets open either way. A viewer on a non-recording instance still gets a live chart; the
      only thing the lock decides is whether what those sockets hear reaches the disk. */
-  for (const s of symbols) startRecording(s);
+  for (const p of pairs) p.start(p.symbol);
   process.once('exit', releaseRecorderLock);
   process.once('SIGINT', () => { releaseRecorderLock(); process.exit(0); });
   process.once('SIGTERM', () => { releaseRecorderLock(); process.exit(0); });
@@ -116,9 +132,11 @@ export function startRecorder(port: number | null = null): void {
     setJournalRecording(true);
     if (running) return;
     running = true;
-    console.log(`[recorder] recording ${symbols.join(', ')}`);
-    /* The hourly truth check rides the recorder: same symbols, same lifetime. */
-    startIntegrity(recordedSymbols);
+    console.log(`[recorder] recording ${pairs.map((p) => `${p.venue}:${p.symbol}`).join(', ')}`);
+    /* The hourly truth check rides the recorder: same symbols, same lifetime. It compares the
+       journal against the venue's own kline, and that comparison is written for Bybit, so it is
+       still handed only Bybit's symbols. A Binance equivalent is the obvious next piece. */
+    startIntegrity(() => recordedSymbols('bybit'));
     const run = () => {
       runJournalImport().catch((e) => console.warn(`[recorder] import failed: ${(e as Error).message}`));
     };
