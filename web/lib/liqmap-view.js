@@ -2111,6 +2111,15 @@ export function renderLiqmap(host, handlers = {}) {
   st.ro.observe(stage);
   st.timer = setInterval(() => {
     loadMap();
+    /* NO PRICE PATH HEALS ON THE NEXT TICK, not on the next minute.
+     *
+     * Every deploy restarts the service with an empty candle cache, and if Hyperliquid happens to
+     * be inside one of its global cooldowns at that moment the first viewers get a field with no
+     * price on it. The loader's own single retry covers a one-off refusal; a cooldown outlasts it.
+     * Asking again on the ordinary twenty-second tick, and only while the path is actually
+     * missing, costs one request and takes the worst case from a minute to twenty seconds. */
+    if (st && st.mode === 'heat' && !(st.heatCandles || []).length) loadHeatCandles();
+
     /* the archive grows one snapshot per five minutes; a minute-ish refresh is plenty */
     if (st && st.mode === 'heat' && Date.now() - (st.historyAt || 0) > 60_000) {
       st.historyAt = Date.now();
