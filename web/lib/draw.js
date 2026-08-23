@@ -213,6 +213,21 @@ const fmt = (d) => {
   return f;
 };
 
+/** Trailing zeros off, and the point with them, without touching a number that has no point. */
+const trim = (s) => (s.includes('.') ? s.replace(/0+$/, '').replace(/\.$/, '') : s);
+
+/**
+ * THREE SIGNIFICANT FIGURES, not "round it to a whole number".
+ *
+ * The rounding was invisible for as long as the only instrument here was an inverse contract,
+ * where a cell holds thousands of dollars and the fraction means nothing. On a linear contract
+ * the venue counts the base asset instead - a 20-tick row of Binance BTCUSDT holds something
+ * between 0.004 and 15 BTC - and rounding printed a whole ladder as "0", "1", "0", "0". The
+ * numbers were right and the footprint was unreadable, which is worse than being wrong loudly.
+ *
+ * A count of contracts is unchanged by this: 517 stays "517", 5 stays "5". Only a number that
+ * HAS a fraction shows one.
+ */
 export const short = (n) => {
   if (!Number.isFinite(n)) return '-';
   const a = Math.abs(n);
@@ -220,7 +235,14 @@ export const short = (n) => {
   if (a >= 1e6) return (n / 1e6).toFixed(2) + 'M';
   if (a >= 1e4) return (n / 1e3).toFixed(0) + 'k';
   if (a >= 1e3) return (n / 1e3).toFixed(1) + 'k';
-  return fmt(0).format(Math.round(n));
+  if (a >= 100 || n === 0) {
+    const r = Math.round(n);
+    /* 999.6 rounds to a thousand, and a thousand belongs in the branch above rather than being
+       printed as "1,000" three glyphs wider than everything around it. */
+    return Math.abs(r) >= 1e3 ? (r / 1e3).toFixed(1) + 'k' : String(r);
+  }
+  const dp = a >= 10 ? 1 : a >= 1 ? 2 : a >= 0.1 ? 3 : a >= 0.01 ? 4 : a >= 0.001 ? 5 : 6;
+  return trim(n.toFixed(dp));
 };
 
 export const full = (n, d = 0) => (Number.isFinite(n) ? fmt(d).format(n) : '-');
@@ -1077,7 +1099,13 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
     const a = Math.abs(n);
     if (a >= 1e6) return (n / 1e6).toFixed(a >= 9.95e6 ? 0 : 1).replace(/\.0$/, '') + 'M';
     if (a >= 1e3) return Math.round(n / 1e3) + 'k';
-    return String(Math.round(n));
+    if (a >= 100 || n === 0) return String(Math.round(n));
+    /* One significant figure fewer than short(), which is what "tighter" means here - and NEVER a
+       zero standing in for something that traded. A cell whose value cannot be told at this width
+       goes blank, because blank reads as "zoom in" and "0" reads as "nothing happened". */
+    const dp = a >= 10 ? 0 : a >= 1 ? 1 : a >= 0.1 ? 2 : a >= 0.01 ? 3 : a >= 0.001 ? 4 : 5;
+    const s = trim(n.toFixed(dp));
+    return parseFloat(s) === 0 ? '' : s;
   };
   const fitText = (txt, fits) => (fits(txt) ? txt : fits(compact(parseNum(txt))) ? compact(parseNum(txt)) : null);
   // short() output back to a number for re-compacting
