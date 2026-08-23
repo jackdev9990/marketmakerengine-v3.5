@@ -1,5 +1,12 @@
 # Gustav's actual Exocharts settings, read from his install
 
+> **SUPERSEDED for coverage, 2026-08-24.** This file records about fifteen parity-critical
+> values. The complete dump - roughly 2,000 settings across 25 chart tabs, plus the DOM, both
+> hotkey maps and the drawing tools - is in **EXO-SETTINGS-FULL.md**, regenerated from a fresh
+> snapshot. Read that first. This file is kept for its reasoning, which the generated one has
+> no room for: why the imbalance ratio matters, and what must not be taken from the store.
+
+
 Read 2026-08-19 from `C:\Exocharts\dao\exo_one.mv.db` (H2 MVStore), working on a **copy** taken
 while Exocharts was closed. The original was never opened or modified.
 
