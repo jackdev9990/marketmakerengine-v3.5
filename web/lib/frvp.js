@@ -68,8 +68,13 @@ export const CANDLE_TYPES = ['None', 'Color Candle', 'Color Box', 'Bordered Cand
 /* A row thinner than this cannot be read, and a stack of them is the sawtooth described above:
    the gap that separates rows is a whole pixel, so under about four the gaps eat the bars and
    what is left alternates light and heavy for no reason in the market. When the chosen layout
-   would draw finer, rows coarsen by whole ticks until they clear it. */
-const MIN_ROW_PX = 4;
+   would draw finer, rows coarsen by whole ticks until they clear it.
+   FIVE, not four. Four was chosen as the smallest row a pixel gap still fits inside, which is a
+   legibility floor and not a READING floor: at four pixels a day's range carries something like
+   sixty rows and every one of them is fed by a handful of prints, so the silhouette that comes
+   out alternates long and short and says nothing about the market. The extra pixel is the
+   difference between a comb and a shape. */
+const MIN_ROW_PX = 5;
 /* A hard ceiling on buckets, so a pathological tick on a long range cannot spend a frame. */
 const MAX_ROWS = 300;
 /* The plot's top band, owned by the chart legend. */
@@ -78,16 +83,34 @@ const LEGEND_H = 50;
 export const DEFAULTS = {
   /* ---- Inputs ---- */
   rowsLayout: 'Number Of Rows',
-  /* BOTH REFERENCES SHIP 24, and 24 rows over a fixed range is a bar chart, not a profile: the
-     buckets are so tall that the shape which makes a profile worth drawing - where the volume
-     actually piled up - is averaged flat before it is painted. Traders who use the tool raise it
-     first thing (the owner's own TradingView install runs 500). 200 is the shipped middle: fine
-     enough to show structure on a day's range, and the pixel governor above coarsens it back
-     whenever the plot is too short to draw that many legibly, so a high number can never produce
-     the sawtooth. This number belongs to the SHIPPED layout, Number Of Rows. The one field is
-     read as ticks under the other layout, where anyone who switches is setting it themselves. */
-  rowSize: 200,
-  volume: 'Up/Down',
+  /* BOTH REFERENCES SHIP 24, and this shipped 200 on the reasoning that 24 rows over a fixed
+     range is a bar chart rather than a profile. Drawn side by side that reasoning is simply
+     wrong, and it is the single thing that made this tool look cheap: 200 rows over a day's
+     range puts four or five pixels between price levels, each row is fed by a handful of prints,
+     and the silhouette that comes out alternates long and short - a COMB, not a shape. The
+     pixel governor was supposed to prevent that and could not, because it is a legibility floor
+     and the fault is a resolution one: the rows were readable and what they said was noise.
+     24 is the reference's number and it is the reference's number for this reason. A profile is
+     read as a SHAPE - where volume piled up, where it did not, where the edges are - and a shape
+     needs rows wide enough that each one is a fact. Anyone who wants a finer grid has the field,
+     and the governor still stops the finest settings from combing. This number belongs to the
+     SHIPPED layout, Number Of Rows. The one field is read as ticks under the other layout, where
+     anyone who switches is setting it themselves. */
+  rowSize: 24,
+  /* TOTAL, one length per row, not the up/down split.
+   *
+   * The split ships on in the drawing reference, where up volume is green and down volume is red
+   * and the two are unmistakable. Ours cannot use that pair: green and red are the candles and
+   * the cluster cells on this chart, and a green-and-red profile behind a green-and-red footprint
+   * is a second chart fighting the first. What went in instead was two shades of one blue - and
+   * two shades of one blue, three steps apart, do not read as two quantities. They read as a
+   * SEAM down the middle of every bar, which is the exact look of a rendering fault.
+   *
+   * So the shipped picture is one length per row, and the only division of hue is the one that
+   * carries the reading: inside the value area or outside it. The aggressor split is still here
+   * as Bid-Ask, and it is better than the reference's up/down because there is a footprint under
+   * it - but it is a second question, and the first one is the shape. */
+  volume: 'Total',
   vaPct: 68,
   extendRight: false,
 
@@ -103,40 +126,69 @@ export const DEFAULTS = {
    * terracotta pair - which is correct for his install and wrong as the thing every user meets
    * the first time they drop the tool on a chart. A default has to be nobody's opinion.
    *
-   * So: GREY and BLUE. Outside the value area the rows are neutral grey - they are context, where
-   * the market has been, and in the candle colours they put a teal-and-red object behind a
-   * teal-and-red chart. Inside it they are blue, a hue nothing else on the chart uses, in two
-   * shades so the up and down split still reads. Nothing else. Every one of these is a control,
-   * and anyone who wants their own palette is one dialog away from it.
+   * So: SLATE and STEEL, one hue, three steps. Outside the value area the rows are dark slate -
+   * they are context, where the market has been. Inside it they are steel blue, a hue nothing
+   * else on the chart uses. The POC row is the third and lightest step, so the profile reads as
+   * one ramp from tail to busiest price rather than as a shape with an ornament on it.
    *
-   * THE LEVEL LINES ARE OFF. A profile drawn straight onto a chart should be a profile, not a
-   * profile plus three lines across the range and three tags on the axis that nobody asked for.
-   * The busiest row is the longest bar; that is what a POC looks like without drawing one. VAH,
-   * VAL and POC are each one switch away for anyone who wants them, which is where a decision
-   * like that belongs. */
-  upColor: '#7c879926',
-  downColor: '#6c768826',
-  vaUpColor: '#7aa7cfcc',
-  vaDownColor: '#5b83abcc',
+   * THESE ARE OPAQUE, and that is the correction that matters most.
+   *
+   * They shipped translucent - fifteen percent for the tails, eighty for the value area - which
+   * is what both references do, and both references draw over CANDLES. This chart draws opaque
+   * footprint cells. A translucent bar takes its colour from whatever it crosses, so the same row
+   * came out steel over empty chart and a pale washed grey where it crossed a cluster box: the
+   * silhouette changed colour along its own length, which does not read as transparency. It reads
+   * as a rendering fault, and it is why the tool looked broken rather than quiet.
+   *
+   * Opaque, the shape is the same shape everywhere it is drawn. The fifteen-percent tails were
+   * also invisible against a near-black ground, so the profile appeared to stop at the value area
+   * and the tails - which are half of what a profile says - were simply missing. Every one of
+   * these is a control, and anyone who wants their own palette is one dialog away from it.
+   *
+   * THE LEVEL LINES ARE OFF except the POC. A profile drawn straight onto a chart should be a
+   * profile, not a profile plus three lines across the range and three tags on the axis that
+   * nobody asked for. VAH and VAL are the edge of the steel band, which the eye finds without a
+   * line drawn on it. */
+  /* THE PAIR STILL HAS TO BE A PAIR.
+   *
+   * Total, the shipped mode, paints a whole row in the UP colour and never reaches the down one -
+   * so it is tempting to set both ends of the ramp to one value and be done. That silently breaks
+   * every other mode: switch to Up/Down or Bid-Ask and the split is drawn in one colour, which is
+   * a control that appears to do nothing. The two must stay far enough apart to read as two
+   * quantities in the modes that use them, and the up end is the one Total shows. */
+  upColor: '#39445a',
+  downColor: '#2b3448',
+  vaUpColor: '#5c82b0',
+  vaDownColor: '#33547e',
+  /* THE LEVEL LINES BELONG TO THE PROFILE'S OWN PALETTE.
+     They shipped as a neutral grey pair and an amber developing POC, chosen one at a time, and a
+     tool whose parts were each coloured on their own reads as a pile of decisions rather than as
+     one instrument. Amber is the worse of the two: on this chart it is already the footprint's
+     stacked-imbalance marker, so a developing POC drawn in it is a second meaning wearing a
+     colour that is taken. Everything here is now a step on the profile's own ramp. */
   showVah: false,
-  vahColor: '#68768f',
+  vahColor: '#7f9dc0',
   vahStyle: 'Dashed',
   showVal: false,
-  valColor: '#68768f',
+  valColor: '#7f9dc0',
   valStyle: 'Dashed',
-  /* THE POC IS THE ONE LEVEL THAT SHIPS ON, and it ships as the row outlined rather than as a
-     line drawn through the range. It wears the SAME amber the footprint's own POC border wears,
-     because a chart that marks its busiest price two different ways in two different places is
-     asking the reader to learn the tool twice. VAH and VAL stay off: they are a pair of lines
-     across the whole range, and the busiest row is a thing the eye finds on its own. */
+  /* THE POC IS THE ONE LEVEL THAT SHIPS ON, and it ships as the busiest ROW painted in its own
+     colour with a thin line at the exact price - not, as it did, as a hollow amber rectangle.
+     Two things were wrong with the rectangle. It was drawn to the histogram's full width rather
+     than to the row's own length, so a bright open box ran out past the end of the bar it was
+     marking and read as a selection artifact left behind by something. And it was AMBER, which
+     on this chart is already the footprint's stacked-imbalance marker: the same colour in the
+     same shape a few pixels away, meaning something else entirely.
+     The light end of the profile's own ramp says the same thing with nothing added to the chart.
+     VAH and VAL stay off: they are the edge of the steel band, which the eye finds on its own. */
   showPoc: true,
-  pocColor: '#e3b341',
+  pocColor: '#a8c8ea',
   pocStyle: 'Solid',
   showDevPoc: false,
-  devPocColor: '#a9863f',
+  devPocColor: '#7ea3c9',
   devPocStyle: 'Solid',
   showDevVa: false,
-  devVaColor: '#4c576d',
+  devVaColor: '#4a6d99',
   devVaStyle: 'Solid',
   histogramBox: '#00000000',
 
@@ -166,8 +218,13 @@ export const DEFAULTS = {
   /* A CEILING IN PIXELS, on top of the percentage. The two are not the same control: the share of
      the box keeps two profiles comparable, the pixel cap stops a wide selection from painting a
      histogram half the plot across. The reference ships the cap; we ship both. */
-  maxWidthOn: false,
-  maxWidthPx: 250,
+  /* ON, at 180. Off, the width is a share of the range and nothing else, and a share is the
+     wrong measure once the bars are opaque: drag a profile across four hundred bars and thirty
+     percent of it is a hundred and twenty bars of chart painted over. The share keeps two
+     profiles comparable on ordinary ranges; the cap is what stops a long one from becoming a
+     wall. Both are controls, and the cap is the reference's own. */
+  maxWidthOn: true,
+  maxWidthPx: 180,
 
   /* WHERE THE HISTOGRAM SITS IN THE STACK.
    *
@@ -187,7 +244,9 @@ export const DEFAULTS = {
   gradient: false,
   rotateGradient: false,
   tipGradient: false,
-  pocBorder: true,
+  /* OFF: the hollow box described above. Still a control, because Exocharts draws one and
+     someone who has learnt that tool will look for it. */
+  pocBorder: false,
   pocFullSpan: false,
   rawPoc: false,
   showVa: true,
@@ -206,11 +265,14 @@ export const DEFAULTS = {
  * is that it follows the chart, and the point of a set one is that it does not.
  */
 const LIGHT_DEFAULTS = {
-  pocColor: '#a8760f',
-  upColor: '#5c667d2e',
-  downColor: '#4e576d2e',
-  vaUpColor: '#3f7cadd6',
-  vaDownColor: '#2f5f8ad6',
+  /* The same three-step ramp, run the other way: on white the tails have to be LIGHTER than the
+     value area, or the quiet rows are the loudest thing on the chart. Opaque here too, for the
+     same reason - a light-ground chart has opaque cluster cells on it as well. */
+  upColor: '#c3cbd8',
+  downColor: '#a7b2c4',
+  vaUpColor: '#5c82b0',
+  vaDownColor: '#3d618f',
+  pocColor: '#2f5580',
 };
 
 /* Two of them are not a light/dark pair at all - they are FURNITURE, and the product already
@@ -1069,7 +1131,18 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
              knockout rather than a panel: one more bordered box on the plot is the thing this
              whole pass has been removing. */
           const tw = ctx.measureText(txt).width;
-          const tx = baseX + dir * (maxW + 5);
+          /* AT THE ROW'S OWN TIP, not in the Values column.
+             The column exists so that a whole SET of labels can be scanned as a table beside the
+             shape; that argument does not reach this one, which is a single readout answering
+             "how much traded here" about one row. Parked in the column it sat as much as two
+             hundred pixels past the end of a short bar, with nothing between the number and the
+             row it belonged to - a reading that looks like it is about something else. Following
+             the tip costs the label a fixed x, and buys it the only thing it needs: being
+             visibly attached to the bar under the cursor. Clamped so a full-length row does not
+             push its own number off the plot. */
+          const tipX = baseX + dir * (wRow + 5);
+          const limit = right ? tw + 4 : g.plotW - tw - 4;
+          const tx = right ? Math.max(tipX, limit) : Math.min(tipX, limit);
           ctx.globalAlpha = dim * 0.82;
           ctx.fillStyle = PALETTE.bg;
           ctx.fillRect(right ? tx - tw - 3 : tx - 3, yT + rh / 2 - 7, tw + 6, 14);
@@ -1088,10 +1161,15 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
        * is lifted towards the POC colour instead: the line still marks the exact price, and the
        * wash says which bucket earned it. */
       if (isPoc && o.showPoc && !o.pocBorder) {
-        ctx.globalAlpha = dim * 0.2;
-        ctx.fillStyle = rgba(o.pocColor);
-        ctx.fillRect(baseX, yT, dir * ((r.total / vp.maxTotal) * maxW), rh);
+        /* PAINTED, not washed. A fifth of the POC colour laid over the row it already had made
+           the busiest bar the PALEST thing in the profile - a bar that looked faded rather than
+           picked out, which is the opposite of what marking it is for. The row takes the colour
+           outright, so the profile reads as one ramp: slate for the tails, steel for the value
+           area, and the light end for the price that did the work. */
         ctx.globalAlpha = dim;
+        ctx.fillStyle = barPaint(ctx, o.pocColor, baseX,
+          baseX + dir * ((r.total / vp.maxTotal) * maxW), yT, yT + rh, o);
+        ctx.fillRect(baseX, yT, dir * ((r.total / vp.maxTotal) * maxW), rh);
       }
     }
     ctx.textAlign = 'left';

@@ -1377,7 +1377,7 @@ function applyAvwapAnchor(d, g, pts) {
   if (a) pts[0] = a;
 }
 
-/* THE FIXED-RANGE PROFILE'S HANDLES RIDE THE CHART.
+/* THE FIXED-RANGE PROFILE'S HANDLES SIT LEVEL WITH EACH OTHER.
  *
  * Its two anchors are TIMESTAMPS - the price they were dropped at is deliberately ignored, because
  * the question is "what traded between these two moments" and letting a sloppy vertical drag crop
@@ -1385,24 +1385,44 @@ function applyAvwapAnchor(d, g, pts) {
  * mouse happened to be at: two dots in open space, at prices that mean nothing, on a drawing whose
  * whole point is that price does not enter into it.
  *
- * So they are pinned to the candle they sit on, at its middle. Drag one sideways and it runs along
- * the chart like a bead on a wire, rising and falling because the market did - which is the only
- * honest thing for a handle on a time-only anchor to do, and it makes the pair readable as a span
- * rather than as two unrelated marks.
+ * The first correction pinned each one to the middle of the candle under it, so a handle dragged
+ * sideways ran along the chart like a bead on a wire. That is a pretty behaviour and it produced
+ * the single worst thing on this drawing: two dots at unrelated heights with a line drawn between
+ * them, which is a DIAGONAL across the middle of the chart. Nobody reading it sees a span. They
+ * see a trend line somebody left behind - and on a tool whose whole claim is that price does not
+ * enter into it, a sloping line is the one shape it must not draw.
+ *
+ * So both handles take the SAME height: the middle of the price range the profile is actually
+ * built over. They sit level, on the two dashed boundaries, beside the histogram they belong to.
+ * The pair reads as one object with two ends, which is what it is, and the line between them is
+ * gone because the boundaries were always the outline - the line was drawing it a second time and
+ * getting it wrong.
  */
-function frvpRailPx(g, t) {
+function frvpRailY(d, g) {
   const src = g && (g.allBars || g.bars);
-  if (!src || !src.length || !g.yOf || !g.xOfTime) return null;
-  const b = src[barIndexAt(src, t)];
-  if (!b) return null;
-  return { x: g.xOfTime(t), y: g.yOf((b.high + b.low) / 2) };
+  if (!src || !src.length || !g.yOf || !d.points || d.points.length < 2) return null;
+  const t0 = Math.min(d.points[0].t, d.points[1].t);
+  const t1 = Math.max(d.points[0].t, d.points[1].t);
+  let hi = -Infinity;
+  let lo = Infinity;
+  for (const b of src) {
+    if (b.timeStart < t0 || b.timeStart > t1) continue;
+    if (b.high > hi) hi = b.high;
+    if (b.low < lo) lo = b.low;
+  }
+  /* A range with nothing loaded behind it still has to put its grips somewhere grabbable - the
+     drawing exists, it is simply describing bars this chart has not got. The plot's own middle is
+     the honest fallback: it claims no price, which is exactly the situation. */
+  if (!Number.isFinite(hi) || !Number.isFinite(lo)) {
+    return Number.isFinite(g.priceH) ? g.priceH / 2 : null;
+  }
+  return g.yOf((hi + lo) / 2);
 }
 
 function applyFrvpRail(d, g, pts) {
-  for (let i = 0; i < pts.length && i < d.points.length; i++) {
-    const r = frvpRailPx(g, d.points[i].t);
-    if (r) pts[i] = { ...pts[i], y: r.y };
-  }
+  const y = frvpRailY(d, g);
+  if (y === null || !Number.isFinite(y)) return;
+  for (let i = 0; i < pts.length; i++) pts[i] = { ...pts[i], y };
 }
 
 /* An anchored VWAP is anchored TO A BAR, so that is what its stored anchor has to be.
@@ -1750,25 +1770,16 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
        * moves when you scroll; this one is nailed to two timestamps and stays there.
        */
       drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha: A() });
-      /* THE SPAN, drawn as a line between the two handles.
+      /* NO LINE BETWEEN THE HANDLES.
        *
-       * Two dots on two boundaries are two marks; a line between them is one object, and the
-       * reference draws exactly that. It also gives the pair somewhere to be while the profile
-       * itself is behind the candles - without it a selected profile has no visible body to grab,
-       * which is the state anyone dragging one is in. Always drawn, quiet when idle: the span is
-       * what a fixed-range profile IS, and a chart that only admits to it under the cursor makes
-       * the reader hunt for the thing the histogram is about. */
-      if (layer !== 'under' && pts.length >= 2) {
-        ctx.save();
-        ctx.globalAlpha = A() * (hovered || selected ? 0.85 : 0.32);
-        ctx.strokeStyle = d.color || PALETTE.inkDim;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(pts[0].x, Math.round(pts[0].y) + 0.5);
-        ctx.lineTo(pts[1].x, Math.round(pts[1].y) + 0.5);
-        ctx.stroke();
-        ctx.restore();
-      }
+       * There was one, on the reasoning that two dots are two marks and a line between them is one
+       * object. The reasoning is sound and the drawing was still wrong, because the two handles
+       * were at different heights: what it actually put on the chart was a grey DIAGONAL from one
+       * side of the range to the other, which reads as a stray trend line and not as a span. The
+       * span is already drawn - twice over - by the two dashed boundaries the painter puts at the
+       * range's edges, and those are vertical, permanent and correct. The handles now sit level
+       * with each other on those boundaries, so the pair reads as one object without a third mark
+       * being invented to say so. */
       break;
     }
     case 'position': {

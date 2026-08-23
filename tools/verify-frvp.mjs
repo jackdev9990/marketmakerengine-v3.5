@@ -588,13 +588,15 @@ for (const [label, extra] of combos) {
   if (tags && tags.length === 3) ok('three shown levels leave three axis tags');
   else bad('three shown levels leave three axis tags', JSON.stringify(tags));
 
-  /* ...and the default itself: the POC and only the POC. It is the one level that ships on, in
-     the footprint's own amber, so the busiest price is named on the axis and the value area is
-     still two switches away. */
+  /* ...and the default itself: the POC and only the POC. It is the one level that ships on, so
+     the busiest price is named on the axis and the value area is still two switches away. The
+     colour is read from DEFAULTS rather than written out here: what this is checking is that the
+     tag wears the POC's own colour, and a hex copied into the gate turns a palette decision into
+     a second place that has to be edited to change it. */
   const bareD = drawing();
   drawFrvp(stubCtx(), bareD, pts, geom, { layer: 'under' });
   const bareTags = axisLevelsOf(bareD) || [];
-  if (bareTags.length === 1 && bareTags[0].color === '#e3b341') ok('a default profile tags the POC and nothing else');
+  if (bareTags.length === 1 && bareTags[0].color === DEFAULTS.pocColor) ok('a default profile tags the POC and nothing else');
   else bad('a default profile tags the POC and nothing else', JSON.stringify(bareTags));
 
   /* Checked against what the PAINTER computed, not against a second computation with a second
