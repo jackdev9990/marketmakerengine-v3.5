@@ -83,7 +83,12 @@ export const SPLIT_MODES = ['No split', 'Split by UTC+00', 'Split by chart sessi
 /* What the per-row column counts, in the reference's own three words. */
 export const PRICE_STAT_FORMATS = ['TPO', 'TPO (Volume)', 'TPO (Volume, Delta)'];
 export const VP_TYPES = ['Volume profile', 'Delta profile', 'Bid-Ask profile', 'Trades profile'];
-export const VP_TEXT_TYPES = ['None', 'Volume', 'Delta', 'Delta %', 'Trades'];
+/* The reference's eight text types, plus Trades - which it does not offer and which this build
+   has the cell counts for. "Coloured" is a separate entry rather than a modifier because that is
+   how the reference lists it, and because the uncoloured delta is a real choice: a column of
+   red and blue numbers beside a red and blue profile is two colour languages saying one thing. */
+export const VP_TEXT_TYPES = ['None', 'Volume', 'Delta', 'Delta Colored', 'Volume, Delta',
+  'Volume %', 'Delta %', 'Delta % Colored', 'Trades'];
 export const DELTA_OVERLAY_TYPES = ['Delta % of Bar', 'Delta absolute', 'Delta % of total'];
 export const MP_BLOCK_TYPES = [
   'None', 'Total Volume', 'Total Delta', 'Rotation Factor', 'Avg. Candle Range',

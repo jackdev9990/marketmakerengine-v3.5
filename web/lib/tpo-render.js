@@ -565,6 +565,9 @@ function drawSessionVolumeProfile(ctx, s, geom, cfg, font, box, nextX) {
       : cfg.vpType === 'Trades profile' ? r.trades / Math.max(1, s.rows.reduce((m, x) => Math.max(m, x.trades), 1))
         : r.total / s.maxTotal;
 
+  /* What "Volume %" is a percentage OF, summed once rather than per row. */
+  const sessionTotal = s.rows.reduce((n, r) => n + r.total, 0);
+
   ctx.textAlign = cfg.vpFlip ? 'right' : 'left';
   for (const r of s.rows) {
     const yTop = yOf(r.price + rowTick);
@@ -610,14 +613,29 @@ function drawSessionVolumeProfile(ctx, s, geom, cfg, font, box, nextX) {
     }
 
     if (cfg.vpTextType !== 'None' && h >= 7) {
-      const val = cfg.vpTextType === 'Delta' ? r.delta
-        : cfg.vpTextType === 'Delta %' ? Math.round((r.delta / Math.max(1, r.total)) * 100)
-          : cfg.vpTextType === 'Trades' ? r.trades
-            : r.total;
-      const label = cfg.vpTextType === 'Delta %' ? `${val}%`
-        : cfg.vpShortNumbers ? short(val) : full(val, 0);
+      /* The reference's eight formats. `sessionTotal` is what the percentages are OF - the whole
+         profile, not the row - because "3% of the session traded here" is the question, and a
+         percentage of the row itself would be 100 on every line. */
+      const t = cfg.vpTextType;
+      const num = (v) => (cfg.vpShortNumbers ? short(v) : full(v, 0));
+      const signed = (v) => (v >= 0 ? '+' : '') + num(v);
+      const pctOfRow = Math.round((r.delta / Math.max(1, r.total)) * 100);
+      const pctOfSession = Math.round((r.total / Math.max(1, sessionTotal)) * 100);
+      const label = t === 'Delta' ? signed(r.delta)
+        : t === 'Delta Colored' ? signed(r.delta)
+          : t === 'Volume, Delta' ? `${num(r.total)} ${signed(r.delta)}`
+            : t === 'Volume %' ? `${pctOfSession}%`
+              : t === 'Delta %' || t === 'Delta % Colored' ? `${pctOfRow}%`
+                : t === 'Trades' ? num(r.trades)
+                  : num(r.total);
       ctx.font = `${cfg.vpAutoFont ? Math.max(6, Math.min(11, h - 2)) : 10}px ${font}`;
-      ctx.fillStyle = cfg.vpOverrideTextColor ? cfg.vpTextColor : PALETTE.inkDim;
+      /* Only the two "Colored" formats take the side colours. The others stay neutral, because a
+         column of red and blue numbers beside a red and blue profile is two colour languages
+         saying the same thing - and an explicit override still beats both. */
+      const coloured = t === 'Delta Colored' || t === 'Delta % Colored';
+      ctx.fillStyle = cfg.vpOverrideTextColor ? cfg.vpTextColor
+        : coloured ? (r.delta >= 0 ? cfg.vpDeltaPos : cfg.vpDeltaNeg)
+          : PALETTE.inkDim;
       const tx = cfg.vpTextOpposite
         ? (cfg.vpFlip ? anchor + 3 : anchor - 3)
         : (cfg.vpFlip ? x - 3 : x + w + 3);
