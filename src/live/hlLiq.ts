@@ -762,6 +762,26 @@ function connect(coins: string[]): void {
         if (Number.isFinite(usd)) order.usd += usd;
         order.at = now;
       }
+      /* THE VICTIM IS THE AGGRESSOR, ALWAYS, so only one of the two names in a trade can be the
+       * one liquidated - and we were asking about both.
+       *
+       * A forced close is a market order the venue submits on the account's behalf and works
+       * through the resting book. The wallet being liquidated is therefore never the maker; it is
+       * whoever crossed the spread. Probing both doubled the cost of every candidate and spent
+       * half the budget, by construction, on counterparties who could not be the answer.
+       *
+       * Established rather than assumed, because getting the polarity backwards would mean probing
+       * only makers and finding nothing at all. Public trades were matched against both
+       * participants' own fills by tid, and the taker identified by Hyperliquid's own `crossed`
+       * flag. Nine samples across both trade sides, all agreeing: `users` is [buyer, seller], and
+       * `side` names which of them was aggressive. So a "B" trade was bought into - the buyer
+       * crossed - and an "A" trade was sold into.
+       *
+       * A short being liquidated is forced BUYING and prints as an aggressive buy; a long being
+       * liquidated is forced selling. Either way the victim is the one below. */
+      const aggressor = typeof t.side === 'string' && (t.users ?? []).length === 2
+        ? String(t.users[t.side === 'B' ? 0 : 1] ?? '').toLowerCase()
+        : null;
       /* Is anyone in this order standing at their liquidation price? Asked once per fill rather
          than per participant, because it also lowers the threshold the ORDER has to clear. */
       let risky = false;
@@ -775,7 +795,10 @@ function connect(coins: string[]): void {
       for (const u of (t.users ?? [])) {
         if (typeof u !== 'string' || !/^0x[0-9a-f]{40}$/i.test(u)) continue;
         const addr = u.toLowerCase();
-        order?.users.add(addr);
+        /* Only the taker is a candidate - see the memo above. The maker is still counted for the
+           frequency tell and the distinct-order count, because those describe the wallet rather
+           than this order. */
+        if (!aggressor || addr === aggressor) order?.users.add(addr);
         if (hash) {
           const seen = seenOrders.get(addr);
           if (!seen) seenOrders.set(addr, { last: hash, n: 1 });
