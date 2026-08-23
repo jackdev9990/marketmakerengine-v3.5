@@ -216,6 +216,32 @@ export function createLadder(host, api) {
    *
    * Opened from the strip's one icon, and from a right-click anywhere on the ladder.
    */
+  /* COLOUR PAIRS THAT MEAN SOMETHING, not a swatch grid.
+   *
+   * Red against green is the worst possible pair for an order book and the most common one: it is
+   * the exact axis that around one man in twelve cannot separate, and a book is nothing BUT that
+   * separation - if bid and ask look alike the panel conveys no information at all. Every list
+   * below is a pair that survives a colour-vision deficiency, which is why they are presets with
+   * reasons rather than a picker with two wells.
+   *
+   * The last one carries no hue at all: direction reads by brightness, which is the approach that
+   * works for every kind of colour blindness at once including the total ones.
+   *
+   * Custom colours still exist - the Colours settings page has had a well for buy and sell all
+   * along. What it did not have was a route to it from the book, or a single sensible answer for
+   * someone who does not want to choose two hex values. */
+  const COLOR_SETS = [
+    { name: 'Teal and red', why: 'the default', buy: '#26a69a', sell: '#ef5350' },
+    { name: 'Green and blue', why: 'no red at all', buy: '#26a65b', sell: '#3b82d6' },
+    { name: 'Blue and orange', why: 'safest for colour blindness', buy: '#3b82d6', sell: '#e8833a' },
+    /* BOTH SIDES SIT ABOVE THE GROUND. The first version paired near-white with a dark grey,
+       which is correct on paper and wrong on a dark panel: bars are drawn at a third alpha, so
+       the darker half sank into the background and the ask column simply was not there. On a dark
+       ground a brightness scheme has to run from bright to less-bright, never from bright to
+       dark. */
+    { name: 'Light and dark', why: 'brightness only, no hue', buy: '#e6e9ef', sell: '#8d93a1' },
+  ];
+
   const TRADED = ['Off', 'Session', '5m', '1m'];
   const FILTERS = [0, 2, 5, 10];
   const UNITS = ['Venue', 'Coin', 'USD'];
@@ -257,6 +283,14 @@ export function createLadder(host, api) {
         checked: unit === u,
       })),
       { sep: true },
+      { head: 'Colours' },
+      ...(api.colors ? COLOR_SETS.map((c) => ({
+        label: `${c.name} · ${c.why}`,
+        action: 'colors:' + c.name,
+        checked: (api.colors().buy || '').toLowerCase() === c.buy
+          && (api.colors().sell || '').toLowerCase() === c.sell,
+      })) : []),
+      { sep: true },
       { label: 'All book settings…', action: 'settings', tone: 'act' },
     ];
     showMenuAt({ x, y }, entries, (action) => {
@@ -270,7 +304,13 @@ export function createLadder(host, api) {
       else if (k === 'held') api.set('domWin.held', api.get('domWin.held') === false);
       else if (k === 'flash') api.set('domWin.flash', api.get('domWin.flash') === false);
       else if (k === 'tape') api.set('domWin.showTape', !api.get('domWin.showTape'));
-      else if (k === 'settings' && api.openSettings) { api.openSettings('domWin'); return; }
+      else if (k === 'colors') {
+        const set = COLOR_SETS.find((c) => c.name === v);
+        /* These are the SHARED market colours, so the chart repaints with the book - see the note
+           on setMarketColors. Nothing here is ladder-private. */
+        if (set && api.setColors) api.setColors(set.buy, set.sell);
+        return;
+      } else if (k === 'settings' && api.openSettings) { api.openSettings('domWin'); return; }
       sync();
     });
   }

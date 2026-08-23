@@ -53,6 +53,8 @@ export function openDomTape(api) {
     quote: () => (st.api.quote ? st.api.quote() : ''),
     market: () => (st.api.market ? st.api.market() : ''),
     openSettings: (g) => st.api.openSettings && st.api.openSettings(g),
+    colors: st.api.colors ? () => st.api.colors() : null,
+    setColors: (b2, s2) => st.api.setColors && st.api.setColors(b2, s2),
   });
 }
 

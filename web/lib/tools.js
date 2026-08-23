@@ -1354,7 +1354,15 @@ function publishAvwapLevels(g) {
     if (!drawingVisible(d, g)) continue;
     const scr = avwapScreen(d, g);
     if (!scr) continue;
-    avwapTags.push({ price: scr.series[scr.i1].price, color: d.color || defaultColorFor('avwap') });
+    /* `fromX` is where the line's last sample sits, so the chart can run the dashes from there to
+       the axis in ONE stroke. This layer is clipped to the bars, and the axis is on the far side
+       of the live-edge padding: drawn here the run stopped sixty pixels short of the tag it was
+       pointing at, which is the look of something half finished. */
+    avwapTags.push({
+      price: scr.series[scr.i1].price,
+      color: d.color || defaultColorFor('avwap'),
+      fromX: scr.xAt(scr.series[scr.i1]),
+    });
   }
 }
 
@@ -2007,31 +2015,15 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
         ctx.fill();
       }
 
-      /* The run from where the line stops to the axis that reads it. The tag itself is the
-         chart's - see publishAvwapLevels - and these dashes are what say the number over there
-         belongs to this line rather than being a level of its own. The primary VWAP extends
-         itself the same way, to the same edge.
+      /* The value is read at the AXIS, in the chip every other level on this chart wears, and the
+         dashed run out to it is drawn by the chart too - see publishAvwapLevels. Both live over
+         there because the axis is outside this layer's clip, and a run that stops at the clip is
+         a run that stops sixty pixels short of the thing it points at.
 
-         What this replaces was bare text dropped beside the last point in the middle of the plot:
+         What that replaced was bare text dropped beside the last point in the middle of the plot:
          unbacked, printed over whatever cluster happened to be underneath it, and reading
          "aVWAP 77150.0" against an axis that says 77,150 - two spellings of one number, in the
          one place on a chart that has to be exact. */
-      if (d.priceLabel !== false) {
-        const ly = g.yOf(series[i1].price);
-        if (ly > -12 && ly < H + 12 && xs[n - 1] < W - 6) {
-          ctx.save();
-          ctx.strokeStyle = lineCol;
-          ctx.globalAlpha = 0.4 * dim;
-          ctx.setLineDash([3, 3]);
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          const ry = Math.round(ly) + 0.5;
-          ctx.moveTo(xs[n - 1], ry);
-          ctx.lineTo(W, ry);
-          ctx.stroke();
-          ctx.restore();
-        }
-      }
 
       /* NO CAPTION. There was one - the anchor's date on a chip beside the dot, on hover and on
          select - and it was wrong twice over. The chart already answers "when" in the two places

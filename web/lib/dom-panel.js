@@ -107,6 +107,8 @@ export function openDomPanel(api) {
     quote: () => (panel.api.quote ? panel.api.quote() : ''),
     market: () => (panel.api.market ? panel.api.market() : ''),
     openSettings: (g) => panel.api.openSettings && panel.api.openSettings(g),
+    colors: panel.api.colors ? () => panel.api.colors() : null,
+    setColors: (b2, s2) => panel.api.setColors && panel.api.setColors(b2, s2),
   });
 }
 

@@ -39,6 +39,7 @@ import { openObjectTree, refreshObjectTree, isObjectTreeOpen } from './lib/objec
 import { openFeedback } from './lib/feedback.js';
 import { openIndicatorsMenu } from './lib/indicators-menu.js';
 import { openHub } from './lib/hub.js';
+import { openPeriodSheet } from './lib/period-sheet.js';
 import * as Alerts from './lib/alerts.js';
 import { openPeriodPicker } from './lib/period-picker.js';
 import { openWorkspaces, activeName as workspaceName } from './lib/workspaces.js';
@@ -1330,6 +1331,7 @@ async function loadBars(extraDaysBack = 0) {
       : `${r.window.servedFrom} to ${r.window.servedTo}`} - the archive ends ${r.window.newestArchived || 'earlier'}`
     : '';
   if (cfg('data.syntheticVolume')) applySyntheticVolume(S.bars);
+  applyCandleOpens(S.bars);
   if (S.autofit && !S.loadingMore) {
     const H = cv.clientHeight || 700;
     const priceH = Math.max(140, H - TIME_H - paneHeight());
@@ -1685,6 +1687,33 @@ function applySyntheticVolume(bars) {
   }
   let run = 0;
   for (const b of bars) b.cvdClose = (run += b.delta);
+}
+
+/* THE OPEN, AND WHOSE OPEN IT IS.
+ *
+ * The reference tool carries the previous bar's CLOSE into this bar's OPEN, so the bodies form an
+ * unbroken chain and a gap between bars shows as a long body rather than a space. The tape says
+ * something else - a bar opens where its first trade printed - and on an inverse book those two
+ * differ by a few dollars on almost every bar: 77,173.5 against 77,169.3 on the 11:35 five-minute,
+ * which is exactly the kind of discrepancy that sends someone hunting for a data bug that is not
+ * there. So it is a switch, and both positions are defensible.
+ *
+ * Applied here rather than at bar-build time because it moves ONE number: routing it through the
+ * server would re-fetch the whole grid to change a single field per bar, which is a second of
+ * dimmed chart for a cosmetic decision.
+ *
+ * `openTrade` remembers what the tape said, so switching back restores it exactly rather than
+ * leaving a chain that can no longer be undone. The function always reads openTrade and never its
+ * own output, which is what makes it safe to call on every settings change and every live tick. */
+function applyCandleOpens(bars) {
+  const chain = cfg('data.timeCandleOpensWithPrevClose');
+  for (let i = 0; i < bars.length; i++) {
+    const b = bars[i];
+    if (b.openTrade == null) b.openTrade = b.open;
+    /* The first bar in the window has no predecessor to inherit from - the bar before it was
+       never fetched - so its own first trade is the only open it can honestly show. */
+    b.open = chain && i > 0 ? bars[i - 1].close : b.openTrade;
+  }
 }
 
 /** Session-aware day boundary, in ms, for session CVD and TPO splits. */
@@ -3752,7 +3781,7 @@ function draw() {
        placement pass: a profile's POC and a day's VAH are the same kind of fact about the same
        axis, and two placers would happily print them on top of each other. */
     const drawn = Tools.axisLevels()
-      .map((t) => ({ y: yOf(t.price), price: t.price, colour: t.color }))
+      .map((t) => ({ y: yOf(t.price), price: t.price, colour: t.color, fromX: t.fromX }))
       .filter((t) => Number.isFinite(t.y));
     const byNearest = [...markerTags, ...drawn]
       .filter((t) => t.y > 0 && t.y < L.price.h)
@@ -3760,6 +3789,25 @@ function draw() {
     for (const t of byNearest) {
       if (placed.some((y) => Math.abs(t.y - y) < BAND)) continue;
       placed.push(t.y);
+      /* The run from where a drawing's line stops to the tag that reads it, in ONE stroke.
+       *
+       * The drawing layer is clipped to the bars and the axis sits on the far side of the
+       * live-edge padding, so drawn over there the dashes stopped sixty pixels short of the chip
+       * they were pointing at - a line that trails off before it arrives. Drawn here they finish.
+       * Only for levels that ask for it: a profile's POC belongs to a range, not to the edge. */
+      if (Number.isFinite(t.fromX) && t.fromX < plotW - 4) {
+        ctx.save();
+        ctx.strokeStyle = t.colour;
+        ctx.globalAlpha = 0.7;
+        ctx.setLineDash([4, 4]);
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        const ry = Math.round(t.y) + 0.5;
+        ctx.moveTo(Math.max(0, t.fromX), ry);
+        ctx.lineTo(plotW, ry);
+        ctx.stroke();
+        ctx.restore();
+      }
       axisTag(ctx, plotW, t.y, full(t.price, S.priceDp ?? 1), PALETTE.bg, PALETTE.ink, t.colour);
     }
   }
@@ -4489,36 +4537,69 @@ function drawBarTimer(plotW, L, lastY) {
  * as an empty green bar with a stray price underneath it.
  *
  * Sized from the font rather than a fixed 16px, so raising the axis font size grows the tag with
- * it instead of clipping the digits. */
+ * it instead of clipping the digits.
+ *
+ * SHARP, AND THE SAME SHAPE AS THE TAG AT THE OTHER END OF THE LINE.
+ *
+ * Two things were off, and both showed most on a level marker. The box was laid out in whole CSS
+ * pixels, which at 125% or 150% Windows display scaling is three quarters of a device pixel out -
+ * a soft edge and a fringed number, for no reason visible in the code. And it was drawn square
+ * while the same level's name tag on the chart was drawn rounded, so one object seen at two ends
+ * of one line read as two. Both ends now take their corner from markers.js and land on the device
+ * grid, and the digits sit on their own measured cap height rather than on the em box. */
 function axisTag(ctx, plotW, y, text, bg, fg, border, sizeOverride) {
   /* The axis font is the default; a caller that owns its own label size may say so. The VWAP does
      - the reference gives its window a "Font size labels" control, and a level you size positions
      off is exactly the one someone wants bigger than the axis furniture around it. */
   const size = Number(sizeOverride) > 0 ? Number(sizeOverride) : (cfg('grid.priceAxisFontSize') || 10);
-  const h = Math.max(15, Math.round(size * 1.6));
-  const w = axisWidth() - 3;
-  const top = Math.round(y - h / 2);
+  const grid = MRK.pixelGrid ? MRK.pixelGrid() : { snap: Math.round, hair: 1, dpr: 1 };
+  /* An EVEN number of device pixels tall, so the number it carries centres on a whole pixel
+     instead of on the seam between two - the same rule the chart-side tags follow. */
+  const hpx = Math.max(2, Math.round(Math.max(15, size * 1.6) * grid.dpr));
+  const h = (hpx % 2 ? hpx + 1 : hpx) / grid.dpr;
+  const w = grid.snap(axisWidth() - 3);
+  const left = grid.snap(plotW + 1);
+  const top = grid.snap(y - h / 2);
+  const r = MRK.TAG_RADIUS ? grid.snap(MRK.TAG_RADIUS) : 0;
 
   ctx.font = `${size}px ${fontStack(cfg('chart.font'))}`;
   ctx.fillStyle = bg;
-  ctx.fillRect(plotW + 1, top, w, h);
+  axisTagPath(ctx, left, top, w, h, r);
+  ctx.fill();
   /* A level's tag is a dark box with a 1px border in the level's colour and WHITE text - measured
      off the reference, where only the last-price tag is a solid colour fill. Colouring the text
      instead of the border makes a row of tags read as a list of coloured words; the border reads
      as the same object as the line it belongs to. */
   if (border) {
+    const off = grid.hair / 2;
     ctx.strokeStyle = border;
-    ctx.lineWidth = 1;
-    ctx.strokeRect(plotW + 1.5, top + 0.5, w - 1, h - 1);
+    ctx.lineWidth = grid.hair;
+    axisTagPath(ctx, left + off, top + off, w - grid.hair, h - grid.hair, r);
+    ctx.stroke();
   }
 
   ctx.fillStyle = fg;
   ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(text, plotW + 6, top + h / 2);
-
-  // leave the baseline where the rest of the file assumes it
   ctx.textBaseline = 'alphabetic';
+  const m = ctx.measureText(text);
+  const cap = m.actualBoundingBoxAscent > 0 ? m.actualBoundingBoxAscent : size * 0.72;
+  ctx.fillText(text, grid.snap(left + 5), grid.snap(top + (h + cap) / 2));
+}
+
+/* The axis tag's outline: square against the axis it is welded to, rounded on the two corners
+ * that face the chart. A pill floating in the scale would be a badge; this is a label attached to
+ * an edge, which is what every terminal draws and what makes the shape read as furniture. */
+function axisTagPath(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  if (!r) { ctx.rect(x, y, w, h); return; }
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w, y);
+  ctx.lineTo(x + w, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.arcTo(x, y + h, x, y + h - r, r);
+  ctx.lineTo(x, y + r);
+  ctx.arcTo(x, y, x + r, y, r);
+  ctx.closePath();
 }
 
 function fallbackImbalance(bar, o) {
@@ -5057,6 +5138,10 @@ function startLive() {
     // CVD is a running sum, so it has to be recomputed once the tail changes
     let run = 0;
     for (const b of S.bars) b.cvdClose = (run += b.delta);
+    /* A replaced bar arrives from the server with the tape's own open, and a new one arrives with
+       no predecessor recorded, so the chain has to be re-derived on every tick rather than only at
+       load - otherwise the live edge is the one place the switch does not hold. */
+    applyCandleOpens(S.bars);
     /* Appending at the END does not renumber any existing bar, so an unpinned view needs NO
      * adjustment at all. Adding `appended` here shifted the window one bar toward the live edge
      * on every new bar - a slow conveyor dragging a parked view back to now. */
@@ -6423,6 +6508,9 @@ const api = {
       lastOiKey = oiKey();
       void loadOi().then(() => { chrome(); draw(); });
     }
+    /* Cheap, idempotent, and not worth a re-fetch: the open-chaining switch changes one field per
+       bar and nothing that was loaded. */
+    applyCandleOpens(S.bars);
     syncFeeds();
     loadBigTrades();
     draw();
@@ -7548,7 +7636,7 @@ if (mobilebar && typeof matchMedia !== 'undefined'
     if (!b) return;
     const act = b.dataset.act;
     if (act === 'symbol') $('symBtn').click();
-    else if (act === 'period') api.action('period');
+    else if (act === 'period') openPhonePeriod();
     else if (act === 'indicators') openIndicatorsMenu(chromeApi);
     else if (act === 'draw') {
       /* The tool rail overlays on demand rather than living in a 26px gutter nobody can hit. */
@@ -7567,9 +7655,37 @@ if (mobilebar && typeof matchMedia !== 'undefined'
  * There were two. The thumb bar opened a twelve-tile window whose icons were mislabelled - a gear
  * for Theme, a maximise glyph for Chart Settings - and the header ellipsis opened a different,
  * newer one. Two surfaces answering the same question, on the same screen, at the same time. */
+/* THE PHONE'S PERIOD DOOR. The desktop window opened here as seventy sub-forty-point controls in
+ * three columns; this is the one decision a phone comes for, at thumb size, with the full window
+ * one row down for everything else. Same writes and same reload as the header's quick buttons. */
+function openPhonePeriod() {
+  openPeriodSheet({
+    timeframe: () => cfg('chart.timeframe'),
+    barType: () => cfg('chart.barType'),
+    onPick: (label) => {
+      setV(S.settings, 'chart.barType', 'Time');
+      setV(S.settings, 'chart.timeframe', label);
+      commitView();
+      S.autofit = true;
+      loadBars();
+      paintTfQuick();
+      chrome();
+    },
+    onBarType: (type) => {
+      setV(S.settings, 'chart.barType', type);
+      commitView();
+      S.autofit = true;
+      loadBars();
+      paintTfQuick();
+      chrome();
+    },
+    onMore: () => api.action('period'),
+  });
+}
+
 function openPhoneHub() {
   openHub((id) => {
-    if (id === 'period') return $('tfBtn')?.click();
+    if (id === 'period') return openPhonePeriod();
     if (id === 'symbol') return $('symBtn')?.click();
     if (id === 'clusterMode') return $('clusterBtn')?.click();
     if (id === 'settings') return openAnySettings('chart');
