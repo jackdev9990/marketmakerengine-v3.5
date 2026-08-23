@@ -27,6 +27,7 @@ import {
   histogramLayout, occlusionRects,
 } from '../web/lib/frvp.js';
 import { frvpCovers } from '../web/lib/draw.js';
+import { valueAreaOf } from '../web/lib/profile.js';
 
 /* The painter leaves a diagnostic on `window` and node has none. Standing one up is not a
    convenience here - it is the only way to read the grid and the width the painter actually chose,
@@ -911,6 +912,69 @@ for (const [label, extra] of combos) {
   const built = profileBuilds() - before;
   if (built === 0) ok('twenty-five more asks about the same range build nothing');
   else bad('twenty-five more asks about the same range build nothing', `${built} builds`);
+}
+
+/* ------------- 8. the developing pair is built forward, not from scratch ----
+ *
+ * Where the POC and the value area STOOD at each bar is an accumulation, so it was written as
+ * one: fold a bar in, take the value area, repeat. Correct, and rebuilt from bar zero on every
+ * call - and the caller keyed it on the live bar's volume, so "every call" meant every tape
+ * update. Over a range of fifteen hundred bars that is 67ms, four dropped frames, per profile,
+ * per tick, behind a switch one click away in the Style tab.
+ *
+ * The settled prefix is paid for once now and the forming bar is folded into a copy. That is a
+ * cache with four ways to be wrong - a range that grew, one that shrank, one that moved, and a
+ * grid or percentage that changed underneath it - and every one of them shows up as a series
+ * that is quietly a few bars stale rather than as anything that looks broken. So each is checked
+ * against a full rebuild, which is the only definition of the right answer there is.
+ */
+{
+  const mk = (n, shift = 0) => Array.from({ length: n }, (_, i) => ({
+    ...bars[i % bars.length],
+    timeStart: T0 + shift + i * 900_000,
+    timeEnd: T0 + shift + (i + 1) * 900_000,
+  }));
+  const same = (a, b) => a.length === b.length && a.every((v, i) => Object.is(v.poc, b[i].poc)
+    && Object.is(v.vah, b[i].vah) && Object.is(v.val, b[i].val));
+  /* The reference: the same fold, written out here, so what the cache is checked against is a
+     plain accumulation and not another copy of the thing being tested. */
+  const full = (list, step, pct) => {
+    const acc = new Map();
+    return list.map((bar) => {
+      for (const c of bar.cells) {
+        const pr = Math.floor(c.price / step) * step;
+        acc.set(pr, (acc.get(pr) || 0) + c.bidVol + c.askVol);
+      }
+      const rows = [...acc.entries()].sort((a, b) => b[0] - a[0])
+        .map(([price, total]) => ({ price, total }));
+      const va = valueAreaOf(rows, pct / 100);
+      return { poc: va.poc, vah: va.vah + step, val: va.val };
+    });
+  };
+
+  let drift = 0;
+  for (let n = 1; n <= 24; n++) {
+    if (same(developingSeries(mk(n), 40, 68, 'gate-grow'), full(mk(n), 40, 68))) continue;
+    bad('bars arriving one at a time extend the series', `wrong at ${n} bars`);
+    drift++;
+    break;
+  }
+  if (!drift) ok('bars arriving one at a time extend the series, exactly');
+
+  const CASES = [
+    ['a finer row grid', () => developingSeries(mk(24), 10, 68, 'gate-inv'), () => full(mk(24), 10, 68)],
+    ['a different value area', () => developingSeries(mk(24), 10, 80, 'gate-inv'), () => full(mk(24), 10, 80)],
+    ['a range that shrank', () => developingSeries(mk(9), 10, 80, 'gate-inv'), () => full(mk(9), 10, 80)],
+    ['a range that moved', () => developingSeries(mk(24, 7e6), 10, 80, 'gate-inv'), () => full(mk(24, 7e6), 10, 80)],
+  ];
+  developingSeries(mk(24), 40, 68, 'gate-inv');   // prime it, so each case really is a change
+  let stale = 0;
+  for (const [label, got, want] of CASES) {
+    if (same(got(), want())) continue;
+    bad(`${label} rebuilds the developing pair`, 'the cached prefix was extended instead');
+    stale++;
+  }
+  if (!stale) ok(`all ${CASES.length} ways the cached prefix can go stale rebuild it`);
 }
 
 console.log('');

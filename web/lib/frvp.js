@@ -670,27 +670,61 @@ function rangeIndices(bars, t0, t1) {
  * a new frame with nothing changed re-uses it rather than recomputing a thousand value areas.
  */
 const devCache = new Map();
-export function developingSeries(bars, step, vaPct, key) {
-  const hit = devCache.get(key);
-  if (hit) return hit;
-
-  const acc = new Map();
-  const out = [];
-  for (const bar of bars) {
+export function developingSeries(bars, step, vaPct, id) {
+  const pct = Math.max(0.05, Math.min(0.999, vaPct / 100));
+  const vaAt = (acc) => {
+    const rows = [...acc.entries()].sort((a, b) => b[0] - a[0])
+      .map(([price, total]) => ({ price, total }));
+    const va = valueAreaOf(rows, pct);
+    return { poc: va.poc, vah: va.vah + step, val: va.val };
+  };
+  const fold = (acc, bar) => {
     for (const c of bar.cells) {
       const p = Math.floor(c.price / step) * step;
       acc.set(p, (acc.get(p) || 0) + c.bidVol + c.askVol);
     }
-    const rows = [...acc.entries()].sort((a, b) => b[0] - a[0])
-      .map(([price, total]) => ({ price, total }));
-    const va = valueAreaOf(rows, Math.max(0.05, Math.min(0.999, vaPct / 100)));
-    out.push({ poc: va.poc, vah: va.vah + step, val: va.val });
+  };
+  if (!bars.length) return [];
+
+  let st = devCache.get(id);
+  /* Any change to the grid or the percentage makes every value in the series a different number,
+     and a range that has SHRUNK cannot be extended from where it was. Both start again. */
+  if (st && (st.step !== step || st.pct !== pct || st.n > bars.length
+    || (st.n > 0 && st.t0 !== bars[0].timeStart))) st = null;
+  if (!st) {
+    if (devCache.size > 24) devCache.clear();
+    st = { step, pct, n: 0, acc: new Map(), out: [], t0: bars[0].timeStart };
+    devCache.set(id, st);
   }
 
-  /* A handful of entries is enough: a chart carries a few profiles, each asking one question. */
-  if (devCache.size > 24) devCache.clear();
-  devCache.set(key, out);
-  return out;
+  /* Fold forward only the bars that have SETTLED since the last ask. On a range that is not
+     moving that is none of them, and the whole call is a clone and one value area. */
+  for (let i = st.n; i < bars.length - 1; i++) {
+    fold(st.acc, bars[i]);
+    st.out.push(vaAt(st.acc));
+    /* The prefix grew, so whatever was memoised for the forming bar describes a shorter series. */
+    st.series = null;
+    st.liveKey = null;
+  }
+  st.n = bars.length - 1;
+
+  /* The LAST bar is the one that is still forming, so its value is computed against a copy and
+     the settled accumulator is left alone. This is the whole point of the split: the series was
+     rebuilt from bar zero every time the tape moved, which over a range of fifteen hundred bars
+     is 67ms - four dropped frames, per profile, per tick, on a switch that is one click away in
+     the Style tab. Now the settled prefix is paid for once. */
+  /* ...and when the forming bar has not moved either, the answer is the answer: the same array
+     comes back, so a caller can compare by identity and a frame where nothing changed at all
+     costs a map lookup. The live bar is identified by what actually changes in it. */
+  const bar = bars[bars.length - 1];
+  const liveKey = `${bar.timeStart}|${bar.timeEnd}|${bar.volume}`;
+  if (st.liveKey === liveKey && st.series) return st.series;
+
+  const live = new Map(st.acc);
+  fold(live, bar);
+  st.liveKey = liveKey;
+  st.series = st.out.concat(vaAt(live));
+  return st.series;
 }
 
 /* ---------------------------------------------------------------- the info */
@@ -1487,7 +1521,11 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
 
   /* ---- the developing pair ---- */
   if ((o.showDevPoc || o.showDevVa) && bars.length > 1) {
-    const dev = developingSeries(bars, step, o.vaPct, 'dev|' + key);
+    /* A STABLE id: the range and the grid, and deliberately NOT the live bar's volume. The old
+       key carried it, so every tape update was a cache miss and a full rebuild - which is the
+       cost the incremental series above exists to remove, and it would have removed nothing if
+       the caller kept asking a different question every tick. */
+    const dev = developingSeries(bars, step, o.vaPct, `dev|${d.id}|${t0}|${t1}|${step}|${o.vaPct}`);
     const xAt = (i) => vx0 + ((i + 0.5) / bars.length) * (vx1 - vx0);
     const walk = (pick, col, style) => {
       ctx.strokeStyle = rgba(col);
