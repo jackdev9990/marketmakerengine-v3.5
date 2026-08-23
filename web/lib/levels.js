@@ -120,7 +120,17 @@ export function periodLevels(bars, opts = {}) {
   const now = opts.now ?? (bars[bars.length - 1].timeEnd || bars[bars.length - 1].timeStart);
   const out = [];
 
+  /* WHICH FAMILIES THIS CALL IS FOR.
+   *
+   * Day, week and month want the same trades measured at different row sizes: a day POC is worth
+   * knowing to the dollar and a month POC is not, and the fine grid that gives the first costs
+   * two orders of magnitude more cells over the second's window. So the caller fetches one series
+   * per family at that family's own grid - which is what the reference's separate Daily, Weekly
+   * and Monthly Tick controls have always meant - and calls this once per family. */
+  const kinds = opts.kinds || null;
+
   for (const P of PERIODS) {
+    if (kinds && !kinds.includes(P.kind)) continue;
     const groups = new Map();
     for (const b of bars) {
       const k = P.keyOf(b.timeStart, offsetH);
@@ -134,7 +144,7 @@ export function periodLevels(bars, opts = {}) {
       const g = groups.get(key);
       if (!g || !g.length) return;
       const rows = aggregateCells(g);
-      const { poc, vah, val } = valueAreaOf(rows, pct);
+      const { poc, vah, val } = valueAreaOf(rows, pct, 'total', opts.vaPairs !== false);
       // raw POC ignores the value-area smoothing and takes the single heaviest row
       let rawPoc = poc;
       if (raw[P.kind] && rows.length) {

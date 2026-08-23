@@ -25,6 +25,14 @@ const DASH = [4, 4];
  * nowhere near enough to move a level. */
 const WHOLE = 0.995;
 
+/* NOTHING ON THE CHART SAYS THIS.
+ *
+ * An earlier version drew an incomplete period's levels faintly and prefixed them with a tilde.
+ * That was invented, not transcribed - the reference has no such mark - and the whole point of
+ * this feature is to be the same lines in the same places as the terminal beside it. Coverage is
+ * still measured, and the quick menu still says when a period has holes, because a wrong number
+ * nobody can find out about is worse than a plain one. But the chart draws levels, not opinions
+ * about levels. */
 /** A level standing on a period with holes in it. Levels from before coverage existed are whole. */
 const isPartial = (l) => Number.isFinite(l.coverage) && l.coverage < WHOLE;
 
@@ -48,6 +56,75 @@ export function roundTo(price, step) {
   return Math.round(price / step) * step;
 }
 
+/* Text padding inside a tag. There is deliberately NO gap between a tag and the line it belongs
+   to: the box meets the line, and the line meets the price axis. A few pixels of air at each join
+   turned one level into three floating pieces. */
+const PAD_X = 3;
+const PAD_Y = 2;
+
+/**
+ * WHERE A LABEL SITS, worked out once and drawn from.
+ *
+ * This was three inline calculations that had drifted apart: the bordered box started at
+ * `y - h + 2`, the bare knockout behind unboxed text at `y - fontSize + 1`, and the text baseline
+ * at `y` - so turning a border off moved the words two pixels and nothing said why. All of it
+ * assumed the right-hand edge and a baseline sitting on the line, which is one of six reasonable
+ * answers and was never a decision, just where the first version happened to land.
+ *
+ * One box now, from the side and the alignment, and the border, the knockout, the text and the
+ * leader are all positioned off it. Six combinations, one geometry.
+ *
+ * @param {number} x0     where the level's line starts
+ * @param {number} x1     where it ends - the price axis, normally
+ * @param {number} y      the label's own vertical anchor, after collision nudging
+ * @param {number} w      measured text width
+ * @param {object} cfg    { fontSize, labelSide, labelAlign }
+ * @returns {{bx,by,bw,bh,tx,ty,side}} box, text origin, and which end it took
+ */
+export function labelBox(x0, x1, y, w, cfg) {
+  const bw = Math.round(w) + PAD_X * 2;
+  const bh = cfg.fontSize + PAD_Y * 2;
+  const left = cfg.labelSide === 'Left end';
+  /* Tagged to the END OF THE LINE, not to the edge of the pane. With "extend left" off the line
+     starts halfway across, and a label pinned to x=0 would float in empty space with nothing
+     under it - which is the bug this parameterisation exists to make impossible. */
+  const bx = left ? x0 : x1 - bw;
+  /* Above and below SIT ON the line - the box's edge lands on it, so the tag hangs off the level
+     rather than floating near it. Astride is centred on it. */
+  const by = cfg.labelAlign === 'On the line' ? y - bh / 2
+    : cfg.labelAlign === 'Below the line' ? y
+      : y - bh;
+  return {
+    bx: Math.round(bx),
+    by: Math.round(by),
+    bw,
+    bh,
+    tx: Math.round(bx) + PAD_X,
+    ty: Math.round(by) + bh / 2,   // drawn with textBaseline 'middle'
+    side: left ? 'left' : 'right',
+  };
+}
+
+/**
+ * A level's own position, or the chart-wide default it is following.
+ *
+ * 'Default' is the shipped value for all one hundred and eight of these, which is what makes the
+ * two controls on the Markers page worth having: somebody who wants every tag on the left changes
+ * one thing. A level that has been given its own answer keeps it.
+ *
+ * @param {string} value  the level's stored position
+ * @param {string} side   'Left end' | 'Right end' - the chart-wide fallback
+ * @param {string} align  'Above the line' | 'On the line' | 'Below the line'
+ */
+export function resolvePos(value, side, align) {
+  const m = /^(Left|Right) (above|on|below)$/.exec(String(value ?? ''));
+  if (m) return { side: m[1].toLowerCase(), align: m[2] };
+  return {
+    side: side === 'Left end' ? 'left' : 'right',
+    align: align === 'On the line' ? 'on' : align === 'Below the line' ? 'below' : 'above',
+  };
+}
+
 /**
  * @param {object[]} levels  from levels.js periodLevels()
  * @param {object} geom      { yOf, barsW, clipTop, clipBottom }
@@ -56,7 +133,8 @@ export function roundTo(price, step) {
 export function drawMarkers(ctx, levels, geom, cfg) {
   if (!levels || !levels.length) return;
   const font = cfg.font || PALETTE.mono;
-  const taken = [];
+  /* One lane of taken heights per END of the line: see the collision note below. */
+  const taken = { left: [], right: [] };
 
   /* Draw order: lines for every period first, then labels, so no label sits under a later line. */
   const shown = [];
@@ -71,108 +149,137 @@ export function drawMarkers(ctx, levels, geom, cfg) {
     shown.push({ ...l, price, y, P });
   }
 
-  /* MEASURE THE LABELS BEFORE DRAWING THE LINES.
+  /* TWO TAGS, NOT ONE STRING.
    *
-   * A line ran the full width and the label was painted over it afterwards with a translucent
-   * knockout - so on a dashed level the dash that fell past the label's right edge survived as a
-   * lone dot floating beside every marker on the chart. Reserving the gutter first means the line
-   * ENDS where its label begins, which is also what makes the label read as the line's own tag
-   * rather than as something dropped on top of it. */
+   * The name and the price used to be joined with a space and printed as a single run of text, so
+   * "Show Prices" could only ever mean "and also, on the end of the name". They are two different
+   * facts about a level - what it IS and what it costs - and the reference places them
+   * independently, which is the whole point of having a position for each. `dVAH` above the line
+   * and 76,609.3 below it is legible; `dVAH 76,609.3` crammed against the price axis is not.
+   */
   ctx.font = `${cfg.fontSize}px ${font}`;
   ctx.textAlign = 'left';
-  ctx.textBaseline = 'alphabetic';   // the box is positioned off the baseline; do not inherit
+  ctx.textBaseline = 'middle';   // every box is positioned by its centre - see labelBox
 
   for (const s of shown) {
-    const parts = [];
-    /* `~` for a period whose data has holes in it. A level is a claim about a whole period, and
-       the day the recorder missed nine hours produced a "dLow" a thousand dollars above the real
-       one - stated with exactly the same confidence as a correct one. Approximately-equals is the
-       notation for a number that is the best available rather than the true one, and a level that
-       says so can be checked; one that does not, cannot. */
-    if (s.P.labels) parts.push((isPartial(s) ? '~' : '') + s.label);
-    if (s.P.prices) parts.push(full(s.price, s.price >= 1000 ? 0 : 2));
-    s.text = parts.join(' ');
-    s.textW = s.text ? ctx.measureText(s.text).width : 0;
+    s.tags = [];
+    if (s.P.labels) {
+      s.tags.push({
+        text: s.label,
+        pos: resolvePos(s.P.labelPos[s.level], cfg.labelSide, cfg.labelAlign),
+        bordered: s.P.labelsBordered,
+        colour: s.P.labelColors[s.level] || s.P.color,
+      });
+    }
+    if (s.P.prices) {
+      s.tags.push({
+        text: full(s.price, s.price >= 1000 ? 0 : 2),
+        pos: resolvePos(s.P.pricePos[s.level], cfg.priceSide, cfg.priceAlign),
+        bordered: s.P.pricesBordered,
+        colour: s.P.lineColors[s.level] || s.P.color,
+      });
+    }
+    for (const t of s.tags) t.w = ctx.measureText(t.text).width;
+  }
+
+  /* ONLY A TAG THAT SITS ON THE LINE INTERRUPTS IT.
+   *
+   * This had it backwards: a tag above or below the line - which does not touch it - made the line
+   * stop short, while an astride tag was drawn over an unbroken one. So the default look was a
+   * dashed line that gave up before the axis, a gap, then a label, then another gap: one level in
+   * three floating pieces. Above and below now run the full width, and astride stops flush at the
+   * box, which is the reference's own look. */
+  for (const s of shown) {
+    s.x0 = s.P.extendLeft ? 0 : Math.max(0, geom.barsW * 0.55);
+    s.x1 = geom.barsW;
+    s.lead = 0;
+    s.trail = 0;
+    for (const t of s.tags) {
+      if (t.pos.align !== 'on') continue;
+      const room = t.w + PAD_X * 2;
+      if (t.pos.side === 'left') s.lead = Math.max(s.lead, room);
+      else s.trail = Math.max(s.trail, room);
+    }
   }
 
   for (const s of shown) {
     if (!s.P.lines) continue;
     ctx.strokeStyle = s.P.lineColors[s.level] || s.P.color;
     ctx.lineWidth = 1;
-    /* An approximate level is drawn faintly as well as flagged. The tilde is the precise
-       statement; the weight is what carries it across a chart at a glance, before anyone has
-       read a label. */
-    ctx.globalAlpha = isPartial(s) ? 0.5 : 1;
     if (s.P.dashed) ctx.setLineDash(DASH);
     ctx.beginPath();
-    const x0 = s.P.extendLeft ? 0 : Math.max(0, geom.barsW * 0.55);
-    /* Stop at the label's left edge, or at the axis when there is no label. */
-    const x1 = s.text ? Math.max(x0, geom.barsW - s.textW - 12) : geom.barsW;
-    ctx.moveTo(x0, Math.round(s.y) + 0.5);
-    ctx.lineTo(x1, Math.round(s.y) + 0.5);
+    const a = s.x0 + s.lead;
+    const b = s.x1 - s.trail;
+    ctx.moveTo(Math.min(a, b), Math.round(s.y) + 0.5);
+    ctx.lineTo(Math.max(a, b), Math.round(s.y) + 0.5);
     ctx.stroke();
     if (s.P.dashed) ctx.setLineDash([]);
-    ctx.globalAlpha = 1;
   }
 
   const tagged = [];
   for (const s of shown) {
-    const label = s.text;
-    if (!label) continue;
+    for (const t of s.tags) {
+      if (!t.text) continue;
 
-    // nudge off anything already printed within a line height at the same x
-    let y = s.y;
-    while (taken.some((t) => Math.abs(t - y) < cfg.fontSize + 1)) y += cfg.fontSize + 1;
-    taken.push(y);
+      /* Collision is resolved PER COLUMN. Two tags at the same height at opposite ends of the
+         chart do not overlap, and pushing one of them down for the other's sake was an invented
+         problem - it was one list of taken heights for the whole pane. */
+      const lane = taken[t.pos.side] || (taken[t.pos.side] = []);
+      let y = s.y;
+      while (lane.some((v) => Math.abs(v - y) < cfg.fontSize + PAD_Y * 2 + 1)) {
+        y += cfg.fontSize + PAD_Y * 2 + 1;
+      }
+      lane.push(y);
 
-    const w = s.textW;
-    const x = geom.barsW - w - 8;
-    const colour = s.P.labelColors[s.level] || s.P.color;
-    const bordered = s.P.labels ? s.P.labelsBordered : s.P.pricesBordered;
+      const box = labelBox(s.x0, s.x1, y, t.w, {
+        fontSize: cfg.fontSize,
+        labelSide: t.pos.side === 'left' ? 'Left end' : 'Right end',
+        labelAlign: t.pos.align === 'on' ? 'On the line'
+          : t.pos.align === 'below' ? 'Below the line' : 'Above the line',
+      });
 
-    /* A LEADER BACK TO ITS OWN LINE. Two levels a few dollars apart print at the same height, so
-       the second is pushed down a line - and a label sitting anywhere other than on its own line
-       is a label pointing at the wrong price. A hairline from the box back to where the level
-       actually is costs nothing and keeps the two facts attached. */
-    if (Math.abs(y - s.y) > 1.5) {
-      ctx.strokeStyle = colour;
-      ctx.globalAlpha = 0.55;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(Math.round(x - 5) + 0.5, Math.round(s.y) + 0.5);
-      ctx.lineTo(Math.round(x - 5) + 0.5, Math.round(y - cfg.fontSize / 2) + 0.5);
-      ctx.stroke();
-      ctx.globalAlpha = 1;
+      /* A LEADER BACK TO ITS OWN LINE. Two levels a few dollars apart print at the same height, so
+         the second is pushed down a line - and a tag sitting anywhere other than on its own line
+         is a tag pointing at the wrong price. A hairline from the box back to where the level
+         actually is costs nothing and keeps the two facts attached. It runs from the box's OUTER
+         edge, which is the side facing away from the chart, so it never crosses the text. */
+      if (Math.abs(y - s.y) > 1.5) {
+        const lx = t.pos.side === 'left' ? box.bx + box.bw + 1 : box.bx - 1;
+        ctx.strokeStyle = t.colour;
+        ctx.globalAlpha = 0.55;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(Math.round(lx) + 0.5, Math.round(s.y) + 0.5);
+        ctx.lineTo(Math.round(lx) + 0.5, Math.round(box.by + box.bh / 2) + 0.5);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+
+      if (t.bordered) {
+        /* A hairline box the height of its own text, on the pixel grid, filled opaque. The
+           reference's markers are chart furniture: 1px border in the line's colour, a few pixels
+           of padding, and a fill solid enough that a candle behind the tag never shows through
+           it. The previous version was a rounded, translucent, thickly padded badge - which is
+           what made a row of them read as decoration rather than as levels. */
+        ctx.fillStyle = PALETTE.bg;
+        ctx.strokeStyle = t.colour;
+        ctx.lineWidth = 1;
+        roundRect(ctx, box.bx + 0.5, box.by + 0.5, box.bw, box.bh, cfg.rounded ? 3 : 0);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        /* Bare text still needs GROUND: a tag crossing a candle body is unreadable without it.
+           A translucent knockout of the chart's own background, not a box - the glyphs read as
+           printed on the chart rather than pinned to it. */
+        ctx.fillStyle = withAlpha(PALETTE.bg, 0.72);
+        ctx.fillRect(box.bx + 1, box.by, box.bw - 2, box.bh);
+      }
+      /* White text in a bordered box, coloured text in a bare one. The reference only colours the
+         glyphs when there is no border to carry the colour. */
+      ctx.fillStyle = t.bordered ? PALETTE.ink : t.colour;
+      ctx.fillText(t.text, box.tx, box.ty);
     }
-
-    if (bordered) {
-      /* A hairline box the height of its own text, on the pixel grid, filled opaque. The
-         reference's markers are chart furniture: 1px border in the line's colour, three pixels of
-         padding, and a fill solid enough that a candle behind the label never shows through it.
-         The previous version was a rounded, translucent, thickly padded badge - which is what
-         made a row of them read as decoration rather than as levels. */
-      const h = cfg.fontSize + 3;
-      const r = cfg.rounded ? 3 : 0;
-      const bx = Math.round(x - 3) + 0.5;
-      const by = Math.round(y - h + 2) + 0.5;
-      ctx.fillStyle = PALETTE.bg;
-      ctx.strokeStyle = colour;
-      ctx.lineWidth = 1;
-      roundRect(ctx, bx, by, Math.round(w) + 6, h, r);
-      ctx.fill();
-      ctx.stroke();
-    } else {
-      /* Bare text still needs GROUND: a label crossing a candle body is unreadable without it.
-         A translucent knockout of the chart's own background, not a box - the glyphs read as
-         printed on the chart rather than pinned to it. */
-      ctx.fillStyle = withAlpha(PALETTE.bg, 0.72);
-      ctx.fillRect(x - 2, y - cfg.fontSize + 1, w + 4, cfg.fontSize + 3);
-    }
-    /* White text in a bordered box, coloured text in a bare one. The reference only colours the
-       glyphs when there is no border to carry the colour. */
-    ctx.fillStyle = bordered ? PALETTE.ink : colour;
-    ctx.fillText(label, x, y);
-    tagged.push({ price: s.price, y: s.y, colour });
+    tagged.push({ price: s.price, y: s.y, colour: s.P.labelColors[s.level] || s.P.color });
   }
 
   /* The prices belong on the AXIS, in the level's own colour - which is what the reference does,
@@ -215,19 +322,28 @@ export function drawLastPrice(ctx, price, geom, cfg) {
   if (cfg.lastPriceChartLabel) {
     const label = full(price, price >= 1000 ? 0 : 2);
     ctx.font = `${cfg.fontSize}px ${cfg.font || PALETTE.mono}`;
-    const w = ctx.measureText(label).width;
-    const x = geom.barsW - w - 10;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    /* The same box every other tag uses, rather than a fourth set of hand-tuned offsets - this
+       one had its own padding and its own baseline nudge and sat two pixels off the level tags
+       it shares an edge with. It follows the price-tag position, because that is what it is. */
+    const box = labelBox(
+      cfg.lastPriceExtendLeft ? 0 : geom.barsW * 0.6,
+      geom.barsW,
+      y,
+      ctx.measureText(label).width,
+      { fontSize: cfg.fontSize, labelSide: cfg.priceSide, labelAlign: cfg.priceAlign },
+    );
     if (cfg.lastPriceChartLabelBordered) {
       ctx.fillStyle = withAlpha(PALETTE.bg, 0.85);
       ctx.strokeStyle = cfg.lastPriceColor;
       ctx.lineWidth = 1;
-      roundRect(ctx, x - 4, y - cfg.fontSize + 1, w + 8, cfg.fontSize + 4, cfg.rounded ? 3 : 0);
+      roundRect(ctx, box.bx + 0.5, box.by + 0.5, box.bw, box.bh, cfg.rounded ? 3 : 0);
       ctx.fill();
       ctx.stroke();
     }
     ctx.fillStyle = cfg.lastPriceColor;
-    ctx.textAlign = 'left';
-    ctx.fillText(label, x, y + 3);
+    ctx.fillText(label, box.tx, box.ty);
   }
 }
 
@@ -247,19 +363,30 @@ const TICK_OF = { d: 'daily', pd: 'daily', w: 'weekly', pw: 'weekly', m: 'monthl
  * @param {number} chartTick           the chart's own tick, for the "sync with chart" switches
  * @param {string} font
  */
-export function buildMarkerConfig(cfg, chartTick, font) {
+export function buildMarkerConfig(cfg, chartTick, font, tickOf) {
   const periods = {};
+  /* The rounding applied when a level is DRAWN has to be the grid it was MEASURED on, or the two
+     disagree and a POC gets nudged off its own row on the way to the screen. The caller owns that
+     resolution - it needs the instrument's finest grid, which only the data layer knows - so it is
+     handed in. Without it, the old behaviour: a multiple of the chart's own row height. */
+  const KIND_OF = { daily: 'day', weekly: 'week', monthly: 'month' };
   for (const [prefix, g] of Object.entries(GROUP_OF)) {
     const which = TICK_OF[prefix];
     const synced = cfg(`mrk.${which}TickSync`);
-    const step = synced ? chartTick : chartTick * Math.max(1, cfg(`mrk.${which}Tick`));
+    const step = typeof tickOf === 'function'
+      ? tickOf(KIND_OF[which])
+      : (synced ? chartTick : chartTick * Math.max(1, cfg(`mrk.${which}Tick`)));
     const levels = {};
     const lineColors = {};
     const labelColors = {};
+    const labelPos = {};
+    const pricePos = {};
     for (const lv of LEVELS) {
       levels[lv] = cfg(`${g}.${lv}`);
       lineColors[lv] = cfg(`${g}.${lv}Line`);
       labelColors[lv] = cfg(`${g}.${lv}Label`);
+      labelPos[lv] = cfg(`${g}.${lv}LabelPos`);
+      pricePos[lv] = cfg(`${g}.${lv}PricePos`);
     }
     periods[prefix] = {
       enable: cfg(`${g}.enable`),
@@ -275,6 +402,8 @@ export function buildMarkerConfig(cfg, chartTick, font) {
       levels,
       lineColors,
       labelColors,
+      labelPos,
+      pricePos,
     };
   }
   return {
@@ -282,6 +411,11 @@ export function buildMarkerConfig(cfg, chartTick, font) {
     fontSize: cfg('mrk.fontSize'),
     rounded: cfg('mrk.roundedBorders'),
     rendering: cfg('mrk.rendering'),
+    /* The chart-wide answer every level follows until it is given its own - see resolvePos. */
+    labelSide: cfg('mrk.labelSide'),
+    labelAlign: cfg('mrk.labelAlign'),
+    priceSide: cfg('mrk.priceSide'),
+    priceAlign: cfg('mrk.priceAlign'),
     syncDataSource: cfg('mrk.syncDataSource'),
     useChartSession: cfg('mrk.useChartSession'),
     onlySession: cfg('mrk.onlySession'),

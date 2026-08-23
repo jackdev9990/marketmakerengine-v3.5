@@ -52,7 +52,7 @@ export function aggregateCells(bars) {
  * total is covered. `field` chooses what "larger" means, so the same routine serves the volume
  * value area and the TPO value area.
  */
-export function valueAreaOf(rows, pct, field = 'total') {
+export function valueAreaOf(rows, pct, field = 'total', pairs = false) {
   if (!rows.length) return { poc: NaN, vah: NaN, val: NaN, pocIndex: -1 };
   let pocIdx = 0;
   for (let i = 1; i < rows.length; i++) if (rows[i][field] > rows[pocIdx][field]) pocIdx = i;
@@ -61,11 +61,33 @@ export function valueAreaOf(rows, pct, field = 'total') {
   let lo = pocIdx;
   let hi = pocIdx;
   let acc = rows[pocIdx][field];
+  /* ONE ROW AT A TIME, OR TWO.
+   *
+   * The market-profile method compares the pair of rows beyond each edge and takes the larger
+   * PAIR whole; the naive reading compares one against one. They are not the same walk, and the
+   * one-at-a-time version drifts wider, because a single heavy row keeps winning its own
+   * comparison and drags that edge outward a row at a time. Measured against the reference
+   * terminal on a complete day, pairs put the value-area low within a dollar where singles were
+   * a hundred and sixty out.
+   *
+   * `pairs` is off by default here so every existing caller - the footprint's per-bar value area,
+   * the composite profiles - keeps the walk it was built and tuned against. The markers ask for
+   * it, because the markers are the ones being compared level for level with another tool. */
+  const step = pairs ? 2 : 1;
+  const at = (i) => (i >= 0 && i < rows.length ? rows[i][field] : 0);
   while (acc < target && (lo > 0 || hi < rows.length - 1)) {
-    const up = lo > 0 ? rows[lo - 1][field] : -1;
-    const dn = hi < rows.length - 1 ? rows[hi + 1][field] : -1;
-    if (up < 0 && dn < 0) break;
-    if (up >= dn) { lo--; acc += up; } else { hi++; acc += dn; }
+    const upOk = lo > 0;
+    const dnOk = hi < rows.length - 1;
+    if (!upOk && !dnOk) break;
+    let up = -1;
+    let dn = -1;
+    if (upOk) { up = 0; for (let n = 1; n <= step; n++) up += at(lo - n); }
+    if (dnOk) { dn = 0; for (let n = 1; n <= step; n++) dn += at(hi + n); }
+    if (upOk && (!dnOk || up >= dn)) {
+      for (let n = 0; n < step && lo > 0; n++) { lo--; acc += rows[lo][field]; }
+    } else {
+      for (let n = 0; n < step && hi < rows.length - 1; n++) { hi++; acc += rows[hi][field]; }
+    }
   }
   return { poc: rows[pocIdx].price, vah: rows[lo].price, val: rows[hi].price, pocIndex: pocIdx };
 }

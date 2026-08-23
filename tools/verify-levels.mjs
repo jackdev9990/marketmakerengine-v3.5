@@ -19,9 +19,11 @@
  */
 
 import { periodLevels, markerWindow, mergeMarkerSeries } from '../web/lib/levels.js';
-import { buildMarkerConfig, roundTo, partialPeriods } from '../web/lib/markers.js';
+import { buildMarkerConfig, roundTo, partialPeriods, labelBox, resolvePos } from '../web/lib/markers.js';
 import { markerPresetValues, MARKER_PRESETS, MARKER_PERIODS } from '../web/lib/settings-exo.js';
 import { defaults } from '../web/lib/settings.js';
+import { POS_VALUES, readPos, posLabel } from '../web/lib/pos-field.js';
+import { valueAreaOf } from '../web/lib/profile.js';
 
 let failed = 0;
 const check = (name, cond, detail) => {
@@ -242,11 +244,126 @@ check('while the periods that are whole are not flagged',
     Object.keys(mcfg.periods).join(', '));
   /* With the sync switches on - the shipped default - the step IS the chart tick, so a level
      already sitting on that grid cannot be moved by the rounding. */
-  check('the shipped defaults round grid levels by nothing at all',
-    mcfg.periods.d.tickStep === 10,
-    `tickStep ${mcfg.periods.d.tickStep} against a chart tick of 10`);
+  /* The rounding applied when a level is DRAWN has to be the grid it was MEASURED on, and only
+     the caller knows that - it needs the instrument's finest grid. Handing in the resolver is how
+     it says so; without one, the old chart-tick behaviour stands. */
+  const measured = buildMarkerConfig(cfg, 10, 'monospace',
+    (kind) => ({ day: 1, week: 5, month: 10 }[kind]));
+  check('the draw grid is the grid the caller measured on',
+    measured.periods.d.tickStep === 1 && measured.periods.w.tickStep === 5
+      && measured.periods.m.tickStep === 10,
+    `d ${measured.periods.d.tickStep} w ${measured.periods.w.tickStep} m ${measured.periods.m.tickStep}`);
+  check('and a caller that names none still gets a usable step', mcfg.periods.d.tickStep > 0);
   check('every period carries its nine level switches',
     Object.values(mcfg.periods).every((p) => Object.keys(p.levels).length === 9));
+}
+
+/* ---------------------------------------------------- where a tag sits */
+
+{
+  check('every position value is one the widget offers',
+    POS_VALUES.length === 7 && POS_VALUES[0] === 'Default');
+  check('a real position reads back as a side and an alignment',
+    readPos('Left below').side === 'left' && readPos('Left below').align === 'below');
+  check('the default reads back as nothing, so the fallback is used',
+    readPos('Default') === null && readPos('nonsense') === null);
+  check('a position says what it is in words', posLabel('Right on') === 'Right end, on the line');
+  check('and the default says it is following', /following/i.test(posLabel('Default')));
+
+  check('an unset level follows the chart-wide side and alignment',
+    resolvePos('Default', 'Left end', 'Below the line').side === 'left'
+      && resolvePos('Default', 'Left end', 'Below the line').align === 'below');
+  check('a level with its own answer keeps it',
+    resolvePos('Right on', 'Left end', 'Below the line').side === 'right'
+      && resolvePos('Right on', 'Left end', 'Below the line').align === 'on');
+
+  /* Six combinations, ONE geometry. The bordered box, the bare knockout and the text each used to
+     compute their own offsets, and they had drifted two pixels apart. */
+  const F = { fontSize: 11 };
+  const right = labelBox(100, 500, 200, 40, { ...F, labelSide: 'Right end', labelAlign: 'Above the line' });
+  const left = labelBox(100, 500, 200, 40, { ...F, labelSide: 'Left end', labelAlign: 'Above the line' });
+  /* FLUSH. A tag meets its line and the line meets the axis - no air at either join, which is
+     what turned one level into three floating pieces. */
+  check('a right-hand tag ends exactly on the line’s right end',
+    right.bx + right.bw === 500, `${right.bx}..${right.bx + right.bw}, wanted ..500`);
+  check('a left-hand tag starts exactly on the line’s LEFT END, not at the pane edge',
+    left.bx === 100, `bx ${left.bx} for a line starting at 100`);
+  check('the two are the same size', left.bw === right.bw && left.bh === right.bh);
+
+  const above = labelBox(0, 500, 200, 40, { ...F, labelSide: 'Right end', labelAlign: 'Above the line' });
+  const on = labelBox(0, 500, 200, 40, { ...F, labelSide: 'Right end', labelAlign: 'On the line' });
+  const below = labelBox(0, 500, 200, 40, { ...F, labelSide: 'Right end', labelAlign: 'Below the line' });
+  check('above the line rests ON it', above.by + above.bh === 200, `bottom ${above.by + above.bh}`);
+  check('on the line straddles it', on.by < 200 && on.by + on.bh > 200, `${on.by}..${on.by + on.bh}`);
+  check('below the line hangs FROM it', below.by === 200, `top ${below.by}`);
+  check('so a tag never floats away from its own level',
+    above.by + above.bh === below.by, 'the two must meet the line from opposite sides');
+  check('all three are the same height', above.bh === on.bh && on.bh === below.bh);
+  check('the text is centred in its own box', Math.abs(above.ty - (above.by + above.bh / 2)) < 1e-9);
+  check('and inset from its left edge', above.tx > above.bx && above.tx < above.bx + 6);
+
+  const t = defaults();
+  const posFields = Object.keys(t.mrkDay.fields).filter((k) => /(Label|Price)Pos$/.test(k));
+  check('every level has a name-tag and a price-tag position', posFields.length === 18,
+    `${posFields.length} position fields on mrkDay`);
+  check('they ship following the chart-wide default',
+    posFields.every((k) => t.mrkDay.fields[k].value === 'Default'));
+  check('the chart-wide default puts names and prices on opposite sides of the line',
+    t.mrk.fields.labelAlign.value === 'Above the line'
+      && t.mrk.fields.priceAlign.value === 'Below the line');
+}
+
+/* ------------------------------------- the value area is the markers' own */
+
+{
+  const t = defaults();
+  check('the markers carry their own value-area percentage',
+    !!t.mrk.fields.vaPercent && t.mrk.fields.vaPercent.value === 68,
+    'it used to read the FOOTPRINT’s va.vaPerc, so shading one bar moved yesterday’s VAH');
+
+  /* A shelf below the point of control and one fat row above it. The one-at-a-time walk keeps
+     taking that row and drifts the upper edge outward - the drift measured against the reference
+     terminal, where our band came out wider on both sides. */
+  const rows = [];
+  for (let i = 0; i < 40; i++) rows.push({ price: 200 - i, total: i === 8 ? 60 : (i > 20 ? 30 : 1) });
+  rows.sort((a, b) => b.price - a.price);
+  const total = rows.reduce((s, r) => s + r.total, 0);
+  const held = (v) => rows.filter((r) => r.price >= v.val && r.price <= v.vah)
+    .reduce((s, r) => s + r.total, 0) / total;
+  const single = valueAreaOf(rows, 0.68, 'total', false);
+  const paired = valueAreaOf(rows, 0.68, 'total', true);
+
+  check('both walks find the same point of control', single.poc === paired.poc);
+  for (const [name, v] of [['one row at a time', single], ['two rows at a time', paired]]) {
+    check(`${name}: the band brackets the point of control`, v.val <= v.poc && v.poc <= v.vah,
+      `${v.val}..${v.vah} around ${v.poc}`);
+    check(`${name}: the band holds at least what was asked for`, held(v) >= 0.68 - 1e-9,
+      `holds ${(held(v) * 100).toFixed(1)}%`);
+  }
+  /* The paired walk takes BOTH rows of the winning pair, so it can overshoot the target by one
+     row where the single walk would have stopped - that is the method, not a defect. What must
+     not happen is it running past the whole profile. */
+  check('two rows at a time does not overshoot by more than one step',
+    (paired.vah - paired.val) <= (single.vah - single.val) + 2,
+    `pairs ${paired.val}..${paired.vah} against singles ${single.val}..${single.vah}`);
+  check('and every other caller keeps the walk it was tuned against',
+    valueAreaOf(rows, 0.68).vah === single.vah,
+    'pairs must default to off, or the footprint value area moves under everyone');
+}
+
+/* ------------------------------ each family computed on its own series */
+
+{
+  const dayOnly = periodLevels(bars, { valueAreaPct: 0.68, tickSize: 10, now: NOW, kinds: ['day'] });
+  check('a call for one family returns only that family',
+    dayOnly.length > 0 && dayOnly.every((l) => l.kind === 'day'),
+    [...new Set(dayOnly.map((l) => l.kind))].join(', '));
+  check('and it is the same answer that family gets in a full call',
+    dayOnly.find((l) => l.id === 'dhigh')?.price === price('d', 'high'));
+  const split = ['day', 'week', 'month']
+    .flatMap((k) => periodLevels(bars, { valueAreaPct: 0.68, tickSize: 10, now: NOW, kinds: [k] }));
+  check('three single-family calls cover exactly what one call does', split.length === levels.length,
+    `${split.length} against ${levels.length}`);
 }
 
 console.log(failed ? `\n${failed} check(s) failed` : '\nlevels are the period’s, and say when they are not');

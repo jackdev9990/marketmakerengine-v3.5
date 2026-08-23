@@ -388,6 +388,17 @@
     display: block;
     margin: 2px 0 0;
   }
+  /* A row carrying four or five controls stacks rather than squeezing: the label and its gloss
+     take the full width, the controls sit under them on their own line. Squeezed, the label
+     column collapsed to about fifty pixels and three words became four lines behind a checkbox. */
+  .set-page .fld-dense {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+  }
+  .set-page .fld-dense .fld-multi {
+    justify-content: flex-end;
+    padding-top: 4px;
+  }
 }
 .set-page .fld-disabled .fld-label { color: var(--ink-faint); }
 .set-page .fld-disabled .fld-gloss { color: #5b6472; }

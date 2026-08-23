@@ -15,6 +15,7 @@
  */
 
 import { CHROME_THEME_NAMES } from './appearance.js';
+import { POS_VALUES } from './pos-field.js';
 
 const bool = (label, value, help) => ({ kind: 'bool', label, value, help });
 const num = (label, value, min, max, step, help) => ({ kind: 'num', label, value, min, max, step, help });
@@ -26,6 +27,12 @@ const pick = (label, value, options, help) => ({ kind: 'pick', label, value, opt
 const disPick = (label, value, options, why) =>
   ({ kind: 'pick', label, value, options, help: why, disabled: why });
 const color = (label, value, help) => ({ kind: 'color', label, value, help });
+/* A POSITION. Stored and audited as a `pick` - same seven strings, same merge-on-load guard - and
+ * only the dialog knows to draw it as a grid rather than a dropdown. `posColor` names the field
+ * whose colour lights the live cell; `posFallback` names the pair that 'Default' resolves to. */
+const pos = (label, value, fallback, colorKey, help) =>
+  ({ kind: 'pick', pos: true, label, value, options: POS_VALUES, posFallback: fallback,
+    posColor: colorKey, help });
 const text = (label, value, help) => ({ kind: 'text', label, value, help });
 /* Palette echoes draw.js so a fresh install looks like one tool, not a settings dialog bolted on. */
 const C = {
@@ -75,6 +82,13 @@ export const CPR_TEXT_TYPES = ['None', 'Text Single', 'Text Split'];
 export const CPR_PERIODS = ['Live DOM', 'Visible range', 'Session', 'Day', 'Week', 'Month'];
 export const MARKER_RENDERING = ['Above Chart', 'Behind Chart', 'Above Candles, behind clusters'];
 export const MARKER_SESSIONS = ['All sessions', 'Session 1', 'Session 2', 'Session 3', 'Session 4'];
+/* WHICH END OF THE LINE THE LABEL SITS ON, and where it sits against it. The label used to be
+ * pinned to the right edge with the text baseline on the line, which is one of six reasonable
+ * answers and was not a choice anybody had made - it was where the first version happened to put
+ * it. The right edge is where the price axis is, so it is where a label collides with the axis
+ * tags; the left end is empty on most charts. */
+export const MARKER_LABEL_SIDES = ['Right end', 'Left end'];
+export const MARKER_LABEL_ALIGNS = ['Above the line', 'On the line', 'Below the line'];
 
 /* ====================================================================== TPO */
 
@@ -433,6 +447,10 @@ function periodGroup(title, prefix, lineColor, on) {
     fields[lv.key] = bool(`${prefix}${lv.tag}`, on.includes(lv.key), MARKER_LEVEL_HELP[lv.key]);
     fields[`${lv.key}Line`] = color(`${prefix}${lv.tag} line colour`, lineColor);
     fields[`${lv.key}Label`] = color(`${prefix}${lv.tag} label colour`, lineColor);
+    fields[`${lv.key}LabelPos`] = pos(`${prefix}${lv.tag} name tag position`, 'Default',
+      ['mrk.labelSide', 'mrk.labelAlign'], `${lv.key}Label`);
+    fields[`${lv.key}PricePos`] = pos(`${prefix}${lv.tag} price tag position`, 'Default',
+      ['mrk.priceSide', 'mrk.priceAlign'], `${lv.key}Line`);
   }
   fields.lines = bool('Show Lines', true);
   fields.dashed = bool('Dashed', true);
@@ -467,6 +485,44 @@ function markerGroups() {
         fontSize: num('Markers font size', 11, 7, 28, 1),
         roundedBorders: bool('All markers with Rounded Borders', false),
         rendering: pick('Marker rendering', 'Above Chart', MARKER_RENDERING),
+        /* THE DEFAULT EVERY LEVEL FOLLOWS until it is told otherwise. Fifty-four labels and
+           fifty-four prices is the right amount of control and the wrong amount of work: almost
+           everybody wants one answer for the whole chart, and the handful who want dPOC on the
+           left want it for dPOC only. So these two decide it for everything, and a level's own
+           grid overrides them - see the position control on each level row. */
+        labelSide: pick('Name tags sit at the', 'Right end', MARKER_LABEL_SIDES,
+          'Which end of the level line the tag is attached to. The line stops where its tag '
+          + 'starts either way, so the two never overprint. The left end keeps the tags away from '
+          + 'the price axis and the tags already on it.'),
+        labelAlign: pick('Name tags sit', 'Above the line', MARKER_LABEL_ALIGNS,
+          'Above and below clear the line so it runs unbroken past the text; on the line puts the '
+          + 'tag astride it, which is tighter and reads better when levels are far apart.'),
+        /* THE MARKER VALUE AREA'S OWN PERCENTAGE.
+         *
+         * It used to read `va.vaPerc`, which is the FOOTPRINT's - the per-bar value area that
+         * dims the cluster rows. So changing how a single bar is shaded silently moved yesterday's
+         * VAH, and there was no way to set one without setting the other. They are different
+         * measurements over different windows that happen to share a name.
+         *
+         * It is also the one number in this feature that cannot be derived. Every open, high and
+         * low we compute matches the reference terminal to the cent, and the POC matches to a
+         * tenth once the profile is measured on the instrument's own grid - but the value-area
+         * EDGES depend on a percentage each tool picks for itself, and a band an eighth of a
+         * percent wider walks to a different row. So it is a control, with the market-profile
+         * canon as its default and the reason to move it written down. */
+        vaPercent: num('Value area percentage', 68, 20, 95, 0.5,
+          'How much of the period’s volume the value area holds. 68 is the market-profile '
+          + 'convention and what this ships as. Set it to whatever the tool you are comparing '
+          + 'against uses - the POC, high and low will agree without it, but the VAH and VAL will '
+          + 'not, because there is no universal answer to this one.'),
+        vaPairs: bool('Grow the value area two rows at a time', true,
+          'The market-profile method compares the pair of rows above the value area against the '
+          + 'pair below and takes the bigger pair whole. One row at a time is the naive reading '
+          + 'and drifts wider, because a single heavy row keeps winning against its neighbour.'),
+        priceSide: pick('Price tags sit at the', 'Right end', MARKER_LABEL_SIDES),
+        priceAlign: pick('Price tags sit', 'Below the line', MARKER_LABEL_ALIGNS,
+          'Below by default, so a level showing both its name and its price puts one above the '
+          + 'line and one under it instead of stacking them.'),
         /* OFF: the chart already draws its own last-price line and axis pill; the markers
            module drawing a second one put a white dashed stranger on every chart ("remove the
            white line") - it stays available for anyone who wants the marker-styled one. */
@@ -479,26 +535,30 @@ function markerGroups() {
         lastPriceChartLabelBordered: bool('Chart label bordered', false),
         lastPriceAxisLabel: bool('Show Last Price Axis Label', true),
         lastPriceAxisLabelBordered: bool('Axis label bordered', false),
-        /* ON by default now, which means NO rounding.
+        /* THE ROW SIZE EACH FAMILY IS MEASURED ON, in multiples of the instrument's own tick.
          *
-         * These round the POC and the value-area edges to a multiple of the chart's row height,
-         * and they used to be off with a multiplier of 2 - transcribed from an install whose
-         * instrument tick is half a dollar, where doubling it is a dollar and invisible. On a
-         * chart whose rows are $10 the same "2" is $20, and a POC measured on one row was being
-         * drawn on a different one. The rounding never made a level more accurate; it only ever
-         * moved it off the row it was measured on. */
-        dailyTickSync: bool('Daily levels sit exactly where they were measured', true,
-          'Off rounds the day POC and value area to a multiple of the chart row height below. '
-          + 'Rounding cannot make a level more accurate - it only moves it off its own row - so '
-          + 'this is for people who want round numbers, not better ones.'),
-        dailyTick: num('Round day levels to this many chart rows', 2, 1, 1000, 1),
+         * This is the reference's own reading of its Daily / Weekly / Monthly Tick, and it was
+         * two things wrong here. It multiplied the CHART's row height, so "2" meant a dollar on
+         * an install whose instrument ticks at fifty cents and twenty dollars on a ten-dollar
+         * chart. And it was applied as a ROUNDING after the profile had already been built on the
+         * chart's grid - which cannot recover precision, only move a POC off the row it was
+         * measured on. Measured against the reference terminal, the day POC came out $210 out on
+         * a ten-dollar chart and matches to a tenth on the instrument's grid.
+         *
+         * Off, at 1, 5 and 10: the day is worth measuring as finely as the data allows, and a
+         * month POC quoted to the dollar is a number nobody uses and two orders of magnitude more
+         * cells to fetch. */
+        dailyTickSync: bool('Measure day levels on the chart’s row height', false,
+          'Off measures them on the instrument’s own grid instead, at the multiple below - '
+          + 'which is finer, and does not move when you change how the chart is drawn.'),
+        dailyTick: num('Day row size, in instrument ticks', 1, 1, 1000, 1),
         dailyRawPoc: bool('Use Raw POC (day)', false,
           'The single heaviest row, instead of the centre of the value area.'),
-        weeklyTickSync: bool('Weekly levels sit exactly where they were measured', true),
-        weeklyTick: num('Round week levels to this many chart rows', 4, 1, 1000, 1),
+        weeklyTickSync: bool('Measure week levels on the chart’s row height', false),
+        weeklyTick: num('Week row size, in instrument ticks', 5, 1, 1000, 1),
         weeklyRawPoc: bool('Use Raw POC (week)', false),
-        monthlyTickSync: bool('Monthly levels sit exactly where they were measured', true),
-        monthlyTick: num('Round month levels to this many chart rows', 10, 1, 1000, 1),
+        monthlyTickSync: bool('Measure month levels on the chart’s row height', false),
+        monthlyTick: num('Month row size, in instrument ticks', 10, 1, 1000, 1),
         monthlyRawPoc: bool('Use Raw POC (month)', false),
       },
     },
@@ -996,11 +1056,12 @@ function periodRows(g, prefix, title, head, order, tickRows) {
     { path: `${g}.extendLeft`, gate, label: 'Extend left across the whole chart',
       tip: 'Off draws each level from the middle of the view to the right edge, which keeps the '
         + 'older bars clear. On runs it edge to edge.' },
-    { head: `${head} - levels`, gate, columns: ['on', 'line', 'label'] },
+    { head: `${head} - levels`, gate, columns: ['on', 'line', 'ink', 'tag', 'price'] },
   ];
   for (const key of order) {
     rows.push({
-      row: [`${g}.${key}`, `${g}.${key}Line`, `${g}.${key}Label`],
+      row: [`${g}.${key}`, `${g}.${key}Line`, `${g}.${key}Label`,
+        `${g}.${key}LabelPos`, `${g}.${key}PricePos`],
       label: `${prefix}${byKey[key]}`,
       gloss: MARKER_LEVEL_GLOSS[key],
       tip: MARKER_LEVEL_HELP[key],
@@ -1013,6 +1074,9 @@ function periodRows(g, prefix, title, head, order, tickRows) {
     { row: [`${g}.labels`, `${g}.labelsBordered`], label: 'Show Labels / Bordered', gate },
     { row: [`${g}.prices`, `${g}.pricesBordered`], label: 'Show Prices / Bordered', gate },
     { head: tickRows.head },
+    { note: 'These decide the row size this period’s POC and value area are measured on, '
+      + 'and they are shared with the other half of the pair. Finer rows put the POC closer to '
+      + 'where it really is and cost more to fetch.' },
     tickRows.sync,
     { path: tickRows.tick, gate: tickRows.sync, gateWhenOn: true },
     tickRows.rawPoc,
@@ -1020,7 +1084,7 @@ function periodRows(g, prefix, title, head, order, tickRows) {
   return rows;
 }
 
-const DAY_TICKS = { head: 'Precision - shared by Day and Prev. day', name: 'Daily', sync: 'mrk.dailyTickSync', tick: 'mrk.dailyTick', rawPoc: 'mrk.dailyRawPoc' };
+const DAY_TICKS = { head: 'Precision - shared by Day and Prev. day, and by the whole chart', name: 'Daily', sync: 'mrk.dailyTickSync', tick: 'mrk.dailyTick', rawPoc: 'mrk.dailyRawPoc' };
 const WEEK_TICKS = { head: 'Precision - shared by Week and Prev. week', name: 'Weekly', sync: 'mrk.weeklyTickSync', tick: 'mrk.weeklyTick', rawPoc: 'mrk.weeklyRawPoc' };
 const MONTH_TICKS = { head: 'Precision - shared by Month and Prev. month', name: 'Monthly', sync: 'mrk.monthlyTickSync', tick: 'mrk.monthlyTick', rawPoc: 'mrk.monthlyRawPoc' };
 
@@ -1146,6 +1210,14 @@ export function markerPages() {
       'mrk.fontSize',
       'mrk.roundedBorders',
       'mrk.rendering',
+      { head: 'Where the tags sit' },
+      { note: 'Every level follows these until you give it its own answer - the little grid on '
+        + 'each level row, where a hollow cell means "following this" and a solid one means '
+        + '"set here". Clicking a level’s lit cell hands it back.' },
+      'mrk.labelSide',
+      'mrk.labelAlign',
+      'mrk.priceSide',
+      'mrk.priceAlign',
     ] },
 
     { id: 'mrkLast', label: 'Last price', rows: [

@@ -18,6 +18,7 @@ import { askConfirm, notice } from './ask.js';
 import { TABS, PAGES, GROUP_TO_PAGE } from './settings-layout.js';
 import { markerPresetValues } from './settings-exo.js';
 import { colorField } from './color-field.js';
+import { posField } from './pos-field.js';
 import { DASH_PATTERNS } from './draw.js';
 import { openWindow, closeWindow } from './window.js';
 
@@ -103,7 +104,7 @@ function buildControl(path, S, commit, preview) {
       input.value = v;
       commit(g, k, v);
     });
-  } else if (field.kind === 'pick') {
+  } else if (field.kind === 'pick' && !field.pos) {
     /* The app's own menu, not the operating system's - see makePick, which every dialog shares.
        A field marked `dash` hands makePick the pattern for each option, so the menu and the closed
        face DRAW the line instead of spelling out "ShortDash2". Same door either way: the value
@@ -114,6 +115,25 @@ function buildControl(path, S, commit, preview) {
     input = makePick(opts, String(field.value), (v) => {
       field.value = v;
       commit(g, k, v);
+    });
+  } else if (field.kind === 'pick' && field.pos) {
+    /* A position is a place, so its control is a picture of the place - see pos-field.js. It is
+       still a `pick` underneath, with the same seven option strings, so storage, templates, search
+       and the settings audit all treat it as the dropdown it would otherwise have been. */
+    input = posField(field.value, (v) => {
+      field.value = v;
+      commit(g, k, v);
+    }, {
+      color: field.posColor && S[g] && S[g].fields[field.posColor]
+        ? S[g].fields[field.posColor].value : null,
+      fallback: () => {
+        const f = field.posFallback;
+        if (!f) return null;
+        const side = S[f[0].split('.')[0]]?.fields[f[0].split('.')[1]]?.value;
+        const align = S[f[1].split('.')[0]]?.fields[f[1].split('.')[1]]?.value;
+        return `${side === 'Left end' ? 'Left' : 'Right'} ${
+          align === 'On the line' ? 'on' : align === 'Below the line' ? 'below' : 'above'}`;
+      },
     });
   } else if (field.kind === 'rows') {
     input = el('div', 'rowpick');
@@ -155,7 +175,7 @@ function buildControl(path, S, commit, preview) {
   /* A stable id so the row's label can point at it. Only for the controls a label can actually
      activate - a colour field is a composite of several elements and `for` would target the
      wrapper, which does nothing. */
-  if (!input.id && (field.kind === 'bool' || field.kind === 'num' || field.kind === 'pick')) {
+  if (!input.id && !field.pos && (field.kind === 'bool' || field.kind === 'num' || field.kind === 'pick')) {
     input.id = `fld-${g}-${k}-${++fieldSeq}`;
   }
   if (field.disabled) {
@@ -537,7 +557,11 @@ export function renderPage(page, S, commit, ctx, onAction) {
     if (spec && spec.row) {
       const built = spec.row.map((p) => buildControl(p, S, commit, previewOf(S, ctx))).filter(Boolean);
       if (!built.length) continue;
-      const row = el('div', 'fld' + (off ? ' fld-disabled' : ''));
+      /* Four or more controls on one line is a DENSE row - a level's switch, its two colours and
+         its two tag positions. It fits beside a label on a desktop and does not on a phone, where
+         the label column collapses to fifty pixels and the words wrap to four lines behind the
+         checkbox. The class is what lets the narrow layout stack it instead of squeezing it. */
+      const row = el('div', 'fld' + (built.length >= 4 ? ' fld-dense' : '') + (off ? ' fld-disabled' : ''));
       row.appendChild(labelFor(spec, spec.label || built[0].field.label));
       const cell = el('div', 'fld-multi');
       for (const b of built) {
