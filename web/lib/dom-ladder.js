@@ -130,6 +130,7 @@ export function createLadder(host, api) {
     heldCur: new Map(),
     heldPrev: new Map(),
     heldFlip: 0,
+    bookAt: 0,
     vap: null,          // { cells: Map(price -> {buy, sell}), tick, high, low, poc, vwap, at }
     vapTimer: 0,
     vapBusy: false,
@@ -319,6 +320,18 @@ export function createLadder(host, api) {
    * half the window, minimum of the pair: one comparison per level per frame and no history to
    * store.
    */
+  /* A BOOK THAT HAS STOPPED ARRIVING IS THE MOST DANGEROUS THING THIS CAN DRAW.
+   *
+   * The hour-long soak turned into a reconnection test by accident - another session was
+   * restarting the server underneath it, so the streams were cut twenty-six times. The ladder
+   * recovered from every one of them, which is the good half. The bad half is what it showed in
+   * between: the last book it received, at full strength, indefinitely, with nothing to say the
+   * feed had gone. On one sample it sat like that for a full minute.
+   *
+   * Stale depth that looks live is worse than no depth at all, because someone acts on it. Three
+   * seconds is comfortably longer than the hundred-millisecond cadence the server emits at and
+   * short enough that nobody trades a dead ladder. */
+  const STALE_MS = 3_000;
   const HELD_HALF_MS = 10_000;
   /* HOW MUCH HAS TO BE NEW BEFORE IT IS WORTH SAYING. At a tenth, a live book marks almost every
      row - real depth breathes by more than that in twenty seconds - and a mark on every row is a
@@ -729,6 +742,13 @@ export function createLadder(host, api) {
     ctx.rect(0, 0, ladderW, H);
     ctx.clip();
 
+    /* THE WHOLE COLUMN GOES DOWN, not a badge in the corner. A quiet marker somewhere on a panel
+       is something you notice after you have already read the numbers; taking the light out of
+       every row means the first thing you see is that this is not live. */
+    const staleFor = st.bookAt ? Date.now() - st.bookAt : 0;
+    const stale = staleFor > STALE_MS;
+    if (stale) ctx.globalAlpha = 0.4;
+
     /* -------- header: what this column is looking at, and how far it reaches --------
      *
      * THREE LINES, NOT TWO. The reach line and the imbalance bar shared a row and collided the
@@ -1065,6 +1085,21 @@ export function createLadder(host, api) {
       }
       ctx.fillText(line, 8, H - FOOT_H / 2);
     }
+    ctx.globalAlpha = 1;
+    if (stale) {
+      /* Said in seconds, because "how long has this been dead" is the question, and a word like
+         "stale" alone does not answer it. */
+      ctx.font = `600 10px ${PALETTE.ui}`;
+      const msg = `NO BOOK FOR ${Math.round(staleFor / 1000)}s`;
+      const mw = Math.round(ctx.measureText(msg).width) + 16;
+      const mx = Math.round((ladderW - mw) / 2);
+      const my = HEAD_H + COLHEAD_H + 8;
+      ctx.fillStyle = PALETTE.sell;
+      ctx.fillRect(mx, my, mw, 16);
+      ctx.fillStyle = PALETTE.bg;
+      ctx.textAlign = 'center';
+      ctx.fillText(msg, ladderW / 2, my + 8);
+    }
     ctx.restore();
 
     /* The control says how far the column reaches, because that is the question. On Fit the
@@ -1309,6 +1344,7 @@ export function createLadder(host, api) {
         };
       }
       st.book = next;
+      st.bookAt = Date.now();
       /* The book naming a price is what unblocks the session profile; ask again now rather than
          waiting out the refresh interval. loadVap throttles itself. */
       if (!st.vap) void loadVap();
@@ -1348,6 +1384,14 @@ export function createLadder(host, api) {
      trading and it does not change meaningfully in twenty seconds, while the book underneath it
      changes ten times a second. */
   st.vapTimer = setInterval(() => { void loadVap(); }, 20_000);
+
+  /* A dead feed sends nothing, so nothing asks for a repaint - which would leave the staleness
+     notice permanently one frame behind the truth, and never drawn at all in the case that
+     matters most. One tick a second, and only while there is actually something to say. */
+  st.staleTimer = setInterval(() => {
+    if (st.dead || !st.bookAt) return;
+    if (Date.now() - st.bookAt > STALE_MS) schedulePaint();
+  }, 1000);
 
   /* NOBODY IS LOOKING, SO NOBODY NEEDS A REFRESH.
    *
@@ -1390,6 +1434,7 @@ export function createLadder(host, api) {
          a freshly picked symbol wait out the remainder of the old one's interval before its
          profile could arrive. */
       st.vapAt = 0;
+      st.bookAt = 0;
       startStreams();
       void loadVap();
       schedulePaint();
@@ -1398,6 +1443,7 @@ export function createLadder(host, api) {
     destroy() {
       st.dead = true;
       if (st.vapTimer) clearInterval(st.vapTimer);
+      if (st.staleTimer) clearInterval(st.staleTimer);
       if (st.onVisible) document.removeEventListener('visibilitychange', st.onVisible);
       stopStreams();
       ro.disconnect();
