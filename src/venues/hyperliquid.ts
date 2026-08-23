@@ -290,6 +290,58 @@ export function hlIntervalFor(tfMs: number): string {
   return HL_INTERVALS.includes(best as any) ? best : '1m';
 }
 
+/* THE ACCOUNT'S OWN CURVE, which the venue keeps so nobody has to rebuild it from fills.
+ *
+ * `portfolio` answers with one bucket per window - day / week / month / allTime, and the same four
+ * again scoped to perps - and each bucket carries `accountValueHistory` and `pnlHistory` as
+ * [ms, value] pairs. Both are already aggregated: pnlHistory is cumulative from the START of its
+ * window, so the last point IS the window's net PnL and no further arithmetic is wanted.
+ *
+ * It is mark-to-market, which is the reason to prefer it over summing closed fills: an open
+ * position's move is in the line, so a wallet holding a position that has run is shown running
+ * rather than flat until it closes.
+ *
+ * Numbers arrive as strings and the pairs are not guaranteed sorted, so both are done here rather
+ * than in whatever draws it.
+ */
+export interface HlPortfolioBucket {
+  accountValueHistory: Array<[number, number]>;
+  pnlHistory: Array<[number, number]>;
+  vlm: number;
+}
+
+export async function fetchHlPortfolio(
+  address: string,
+): Promise<Record<string, HlPortfolioBucket> | null> {
+  const res = await fetch(INFO_URL, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ type: 'portfolio', user: address }),
+  });
+  if (!res.ok) return null;
+  const raw = (await res.json()) as unknown;
+  if (!Array.isArray(raw)) return null;
+  const pairs = (v: unknown): Array<[number, number]> => (Array.isArray(v) ? v : [])
+    .map((row) => {
+      const r = row as [unknown, unknown];
+      return [Number(r?.[0]), Number(r?.[1])] as [number, number];
+    })
+    .filter(([t, x]) => Number.isFinite(t) && Number.isFinite(x))
+    .sort((x, y) => x[0] - y[0]);
+  const out: Record<string, HlPortfolioBucket> = {};
+  for (const entry of raw) {
+    const [period, bucket] = entry as [string, Record<string, unknown>];
+    if (!period || !bucket) continue;
+    const vlm = Number(bucket.vlm);
+    out[period] = {
+      accountValueHistory: pairs(bucket.accountValueHistory),
+      pnlHistory: pairs(bucket.pnlHistory),
+      vlm: Number.isFinite(vlm) ? vlm : 0,
+    };
+  }
+  return out;
+}
+
 export async function fetchHlCandles(
   coin: string, interval: string, startMs: number, endMs: number,
 ): Promise<HlCandle[]> {

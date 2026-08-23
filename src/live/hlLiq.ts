@@ -31,6 +31,9 @@ import { dirname } from 'node:path';
    accounts' positions and every one carries the price the venue will close it at, so this costs
    no request - it is a list this process has already paid for and was throwing away. */
 import { liqmapAtRisk, imminentLiquidations } from '../liqmap/worker.js';
+/* The box's shared rate governor. Hyperliquid meters by IP, so a refusal earned by the map sweep
+   is a refusal this feed is about to earn too - see noteRateLimited. */
+import { hlRateLimited, noteRateLimited } from '../liqmap/hl.js';
 
 
 const WS_URL = 'wss://api.hyperliquid.xyz/ws';
@@ -147,7 +150,32 @@ const ADDR_TTL_MS = 20_000;
  * in a normal minute, and in a cascade - the only time the ceiling binds - the queue now spends it
  * biggest-print-first, so what gets dropped is the least likely to be a liquidation worth showing.
  */
-const MAX_LOOKUPS_PER_MIN = Number(process.env.HL_MAX_LOOKUPS_PER_MIN ?? 40);
+/* THE CEILING FINDS ITS OWN LEVEL, because nobody can be told what it is.
+ *
+ * This was a constant, and both values it has held were right at the time and wrong later. Ninety
+ * produced a steady third of lookups coming back 429 - refused requests cost the budget and return
+ * nothing, so the ceiling was buying misses with the very requests meant to prevent them. Forty
+ * stopped that, and then sat there: measured on production, forty lookups a minute with a hundred
+ * and forty candidates turned away AND `errors: 0`, which is a feed starving itself beside
+ * headroom it never tried to use.
+ *
+ * It cannot be a constant because the thing it is sharing is not: Hyperliquid meters by weight per
+ * IP, and the liquidation-map sweep on this same box varies with how many swept accounts hold
+ * positions and how many of those carry stops. Any number picked here is wrong whenever that moves.
+ *
+ * So it is a control loop. Grow slowly while the venue is not refusing and there is demand to
+ * spend it on; on a refusal, cut hard and stay down long enough for the burst that caused it to
+ * pass. Additive-increase / multiplicative-decrease, which is the same shape TCP uses on a link it
+ * cannot see the far end of, and for the same reason: the only honest signal is the refusal.
+ */
+const LOOKUP_MIN = Number(process.env.HL_LOOKUPS_MIN ?? 30);
+const LOOKUP_MAX = Number(process.env.HL_LOOKUPS_MAX ?? 120);
+const LOOKUP_STEP = 8;
+/* A refusal suppresses growth for this long. One 429 is the venue saying the whole box is over,
+   and the sweep beside us needs the same moment to get out of the way. */
+const BACKOFF_MS = 90_000;
+let lookupCeiling = Number(process.env.HL_MAX_LOOKUPS_PER_MIN ?? 40);
+let refusedAt = 0;
 const EMIT_MS = 500;
 const KEEP = 600;
 const SEEN_MAX = 20_000;
@@ -232,7 +260,7 @@ let ws: WebSocket | null = null;
 let retry = 0;
 const status = {
   coins: 0, trades: 0, probes: 0, lookups: 0, found: 0, errors: 0, makers: 0, risky: 0,
-  fallbackCoins: false, connected: false,
+  fallbackCoins: false, ceiling: 0, backoffs: 0, stoodDown: 0, connected: false,
   /* Why probes did not become lookups, and what the endpoint said when one failed. Without these a
      quiet feed and a throttled one are the same two numbers. */
   cappedMin: 0, cachedTtl: 0, alreadyQueued: 0, seeded: 0,
@@ -502,7 +530,19 @@ function pump(): void {
 /** Ask about this address soon, at most once per TTL, without blocking the socket. */
 function enqueue(address: string, usd = 0): void {
   const now = Date.now();
-  if (now - minuteStartedAt > 60_000) { minuteStartedAt = now; lookupsThisMinute = 0; }
+  if (now - minuteStartedAt > 60_000) {
+    /* THE MINUTE THAT JUST ENDED IS THE EVIDENCE. Grow only when the budget was actually
+       exhausted - a quiet minute that used half its allowance proves nothing about whether more
+       would have been allowed, and raising the ceiling on that would drift it upward until the
+       next cascade discovers the real limit the expensive way. */
+    const wanted = lookupsThisMinute >= lookupCeiling;
+    if (wanted && now - refusedAt > BACKOFF_MS) {
+      lookupCeiling = Math.min(LOOKUP_MAX, lookupCeiling + LOOKUP_STEP);
+    }
+    status.ceiling = lookupCeiling;
+    minuteStartedAt = now;
+    lookupsThisMinute = 0;
+  }
   /* WHY a probe was refused, counted separately. "probes 195, lookups 127" says sixty-eight were
      dropped and nothing about which reason, and the two want opposite fixes: the ceiling biting
      means the budget is too small for a cascade, while the address cache biting means the same
@@ -515,7 +555,11 @@ function enqueue(address: string, usd = 0): void {
   const last = askedAt.get(address) ?? 0;
   if (now - last < ADDR_TTL_MS) { status.cachedTtl++; return; }
   if (queued.has(address)) { status.alreadyQueued++; return; }
-  if (lookupsThisMinute >= MAX_LOOKUPS_PER_MIN) { status.cappedMin++; return; }
+  /* ALREADY REFUSED: do not spend a lookup on a request that is going to come back 429, because a
+     refused lookup costs the budget and returns nothing. The wallet keeps its place - the stamp is
+     not written - so the next qualifying trade asks again, which in a cascade is immediately. */
+  if (hlRateLimited()) { status.stoodDown++; return; }
+  if (lookupsThisMinute >= lookupCeiling) { status.cappedMin++; return; }
   askedAt.set(address, now);
   if (askedAt.size > 5000) {
     for (const [k, t] of askedAt) { if (now - t > ADDR_TTL_MS * 4) askedAt.delete(k); }
@@ -538,6 +582,16 @@ async function lookup(address: string): Promise<void> {
     if (!res.ok) {
       status.errors++;
       status.lastErrStatus = res.status;
+      /* THE ONLY HONEST SIGNAL. Cut on the refusal itself rather than on a rate computed after the
+         fact - by the time a ratio moves, the minute that caused it is already spent. */
+      if (res.status === 429) {
+        refusedAt = Date.now();
+        lookupCeiling = Math.max(LOOKUP_MIN, Math.floor(lookupCeiling * 0.6));
+        status.ceiling = lookupCeiling;
+        status.backoffs++;
+        /* Tell the rest of the box, so the sweep stops pushing into the same door. */
+        noteRateLimited();
+      }
       /* A REFUSED LOOKUP IS NOT AN ANSWERED ONE.
        *
        * The address was stamped into the cache before the request went out, so a 429 used to retire
@@ -807,6 +861,7 @@ export async function startHlLiq(coinLimit = Number(process.env.HL_LIQ_COINS ?? 
   const coins = asked.length ? asked : FALLBACK_COINS.slice();
   status.coins = coins.length;
   status.fallbackCoins = !asked.length;
+  status.ceiling = lookupCeiling;
   connect(coins);
   /* KEEP ASKING. On a fallback boot this is the difference between a few narrow minutes and a
      whole run watching ten coins; on a good boot it is the daily drift of the volume table, which

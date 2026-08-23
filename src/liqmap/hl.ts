@@ -36,6 +36,20 @@ let rateLimitedUntil = 0;
 /** True while Hyperliquid has recently refused us, so background work can stand down. */
 export const hlRateLimited = (): boolean => Date.now() < rateLimitedUntil;
 
+/* THE GOVERNOR IS THE PROCESS'S, NOT THIS FILE'S.
+ *
+ * The sweep observed this cooldown and the liquidation feed did not - it has its own fetch, so a
+ * refusal earned by one of them taught the other nothing and both kept pushing into the same shut
+ * door. Measured locally: 62 refusals in two minutes with the feed's own ceiling already cut to
+ * its floor, because the wall it kept walking into had been found by the sweep beside it.
+ *
+ * Hyperliquid meters by IP, so the budget is a property of the BOX. Whoever hears "no" first says
+ * so here, and everything on it stands down together.
+ */
+export function noteRateLimited(ms = RATE_COOLDOWN_MS): void {
+  rateLimitedUntil = Math.max(rateLimitedUntil, Date.now() + ms);
+}
+
 /**
  * One request with bounded retries.
  *

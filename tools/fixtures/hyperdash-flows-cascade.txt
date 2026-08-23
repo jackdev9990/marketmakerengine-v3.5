@@ -11,3 +11,6 @@
 [2026-08-23 13:20] Hyperdash Flows: ⚠️ 🟢 #BTC Imminent Short Liquidation: $10.94M @ 0.9% away (liq: $77,887.36)
 [2026-08-23 13:26] Hyperdash Flows: 🟢 #TRUMP Liquidated Short: $50.96K at $2.581
 [2026-08-23 13:37] Hyperdash Flows: 🟢 #ETH Liquidated Short: $73.71K at $2,437.33
+[2026-08-23 14:30] Hyperdash Flows: 🟢 #BTC Liquidated Short: $77.09K at $77,091.00
+[2026-08-23 14:30] Hyperdash Flows: 🟢 #AAVE Liquidated Short: $53.41K at $131.0127
+[2026-08-23 14:36] Hyperdash Flows: 🟢 #AAVE Liquidated Short: $65.99K at $131.9863
