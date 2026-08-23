@@ -890,6 +890,29 @@ try {
   }
 } catch { /* private mode: the default simply stays */ }
 
+/* One-shot migration: the marker tick controls change meaning.
+ *
+ * They used to multiply the CHART's row height and round the answer afterwards; they now name the
+ * row size the period's profile is MEASURED on, in multiples of the instrument's own tick. A
+ * stored 2/4/10 against the old meaning is not the same request against the new one, so installs
+ * still holding the shipped set move to the new shipped set. Anything already edited stays, and
+ * the mrkExact migration that flipped these on is superseded - it was solving the rounding
+ * problem, and there is no longer a rounding to do. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.mrkGrid')) {
+    const shipped = { daily: 2, weekly: 4, monthly: 10 };
+    const untouched = Object.entries(shipped).every(([k, n]) => v(S.settings, `mrk.${k}Tick`) === n);
+    if (untouched) {
+      setV(S.settings, 'mrk.dailyTick', 1);
+      setV(S.settings, 'mrk.weeklyTick', 5);
+      setV(S.settings, 'mrk.monthlyTick', 10);
+    }
+    for (const k of ['daily', 'weekly', 'monthly']) setV(S.settings, `mrk.${k}TickSync`, false);
+    localStorage.setItem('orderflow.migrated.mrkGrid', '1');
+    saveSettings(S.settings);
+  }
+} catch { /* private mode: the default simply stays */ }
+
 /* One-shot migration: marker labels lose their boxes. The shipped default was bordered, so every
  * saved install shows a column of hairline boxes stacked against the axis tags. Installs still
  * holding the old default on EVERY period move together; any period someone touched stays. */
@@ -2400,6 +2423,24 @@ function draw() {
   fitPrice(S.vp, bars, cfg('chart.tickSize'), cfg('chart.yPaddingAutoScale'), 0,
     cfg('chart.barType') === 'Time' ? Math.round(tfMinutes() * 60_000) : 0);
 
+  /* ---- and then, if the liquidation overlay is on, open the axis out to the LADDER ----
+   *
+   * fitPrice pins the axis to the candles, which is a couple of per cent of price. A liquidation
+   * ladder runs tens of per cent either way, so with the overlay on and the axis fitted to the
+   * candles there is nothing to see but the two off-screen totals - which is exactly what the
+   * first version of this looked like. His own build hit this and solved it the same way; the note
+   * on that line reads "TV pins the axis to the candles (~3%), which made the candles huge and hid
+   * most levels off-screen".
+   *
+   * Guarded on manualScale like every other automatic fit, so dragging the axis takes it back. */
+  if (cfg('liqlv.show') && cfg('liqlv.fitAxis') && !S.vp.manualScale && bars.length) {
+    let cLo = Infinity;
+    let cHi = -Infinity;
+    for (const b of bars) { if (b.low < cLo) cLo = b.low; if (b.high > cHi) cHi = b.high; }
+    const band = LiqBars.bandOf(LiqBars.mapOf(), cLo, cHi, cfg('liqlv.reachPct') / 100);
+    if (band) { S.vp.priceLo = band[0]; S.vp.priceHi = band[1]; }
+  }
+
   // the right-hand profile gets its own gutter; bars must not be drawn underneath it
   const profW = cfg('profile.show') ? Math.round((cfg('profile.widthPct') / 100) * plotW) : 0;
   /* CPR is its own column, in pixels rather than a percentage, because it is an indicator with a
@@ -2968,34 +3009,66 @@ function draw() {
     markersDone = true;
   if (cfg('markers.show') && LVL.periodLevels) {
     try {
+      /* THE ROW SIZE A FAMILY IS MEASURED ON.
+       *
+       * The reference's Daily / Weekly / Monthly Tick are multiples of the INSTRUMENT's own tick,
+       * which is why "2" is invisible on a market whose tick is half a dollar. Ours multiplied the
+       * CHART's row height instead, so the same 2 meant twenty dollars on a ten-dollar chart - and
+       * it was applied as a rounding after the fact rather than as the grid the profile was built
+       * on, which is the difference between a POC on a different row and a POC on the right one.
+       *
+       * Sync means "however the chart is drawn"; off means N of the finest rows this dataset can
+       * actually produce, which is the reference's own reading. */
+      const markerTick = (family) => {
+        if (cfg(`mrk.${family.tickKey}TickSync`)) return tick;
+        const base = S.finestTick > 0 ? S.finestTick : tick;
+        return base * Math.max(1, cfg(`mrk.${family.tickKey}Tick`) || 1);
+      };
       const mcfg = MRK.buildMarkerConfig
-        ? MRK.buildMarkerConfig(cfg, tick, fontStack(cfg('chart.font')))
+        ? MRK.buildMarkerConfig(cfg, tick, fontStack(cfg('chart.font')),
+          (kind) => markerTick({ tickKey: { day: 'daily', week: 'weekly', month: 'monthly' }[kind] }))
         : null;
       /* One bar per completed day, fetched once per instrument, joined to the chart's own bars at
          the live edge. Without it the month levels were the high and low of whatever the chart
          happened to have loaded - a week, on a 15m chart - and the previous week and previous
          month did not exist at all. Null while the first fetch is in flight, and the chart's own
          bars carry the markers until it lands. */
-      const daily = MSRC.markerSeries
-        ? MSRC.markerSeries(
-          { venue: S.venue, symbol: S.symbol, tick, date: S.date ? Date.parse(`${S.date}T00:00:00Z`) : Date.now() },
-          () => schedule(),
-        )
-        : null;
-      const src = daily && daily.length && LVL.mergeMarkerSeries
-        ? LVL.mergeMarkerSeries(daily, SRC)
-        : SRC;
-      const levels = memo(
-        'levels',
-        [barsId, daily ? daily.length : 0, cfg('va.vaPerc'), tick, sessionOffsetMs(), JSON.stringify(mcfg ? mcfg.rawPoc : {})],
-        () => LVL.periodLevels(src, {
-          valueAreaPct: cfg('va.vaPerc') / 100,
-          tickSize: tick,
-          sessionOffsetHours: sessionOffsetMs() / 3_600_000,
-          rawPoc: mcfg ? mcfg.rawPoc : {},
-          now: SRC[SRC.length - 1]?.timeEnd,
-        }),
-      );
+      /* ONE SERIES PER PERIOD FAMILY, at that family's own row size - see marker-source.js. The
+         day's POC measured on a ten-dollar chart tick came out $210 from the reference terminal's;
+         on the instrument's own grid it matches to a tenth. Each family is fetched once per
+         instrument per day and joined to the chart's bars at the live edge, so the developing
+         periods stay live without refetching anything. */
+      const markerSpec = (family) => ({
+        venue: S.venue,
+        symbol: S.symbol,
+        tick: markerTick(family),
+        date: S.date ? Date.parse(`${S.date}T00:00:00Z`) : Date.now(),
+      });
+      const levels = [];
+      let seriesKey = '';
+      for (const family of (MSRC.FAMILIES || [])) {
+        const spec = markerSpec(family);
+        const daily = MSRC.markerSeries ? MSRC.markerSeries(spec, family, () => schedule()) : null;
+        seriesKey += `${spec.tick}:${daily ? daily.length : -1}|`;
+        const src = daily && daily.length && LVL.mergeMarkerSeries
+          ? LVL.mergeMarkerSeries(daily, SRC)
+          : SRC;
+        levels.push(...memo(
+          `levels:${family.kind}`,
+          [barsId, spec.tick, daily ? daily.length : -1, cfg('mrk.vaPercent'), cfg('mrk.vaPairs'),
+            sessionOffsetMs(), JSON.stringify(mcfg ? mcfg.rawPoc : {})],
+          () => LVL.periodLevels(src, {
+            kinds: [family.kind],
+            valueAreaPct: cfg('mrk.vaPercent') / 100,
+            vaPairs: cfg('mrk.vaPairs'),
+            tickSize: MSRC.servedTick ? (MSRC.servedTick(spec, family) || spec.tick) : spec.tick,
+            sessionOffsetHours: sessionOffsetMs() / 3_600_000,
+            rawPoc: mcfg ? mcfg.rawPoc : {},
+            now: SRC[SRC.length - 1]?.timeEnd,
+          }),
+        ));
+      }
+      void seriesKey;
       markerPartial = MRK.partialPeriods ? MRK.partialPeriods(levels) : null;
       if (mcfg && MRK.drawMarkers) {
         markerTags = MRK.drawMarkers(ctx, levels, { ...geomBase, barsW }, mcfg) || [];

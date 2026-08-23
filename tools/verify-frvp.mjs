@@ -22,7 +22,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import {
   VOLUME_MODES, PLACEMENTS, ROW_LAYOUTS, LINE_STYLES, TEXT_TYPES, CANDLE_TYPES,
-  DEFAULTS, optOf, rowStepFor, buildProfile, developingSeries, infoRows, drawFrvp,
+  DEFAULTS, optOf, rowStepFor, buildProfile, developingSeries, infoRows, drawFrvp, axisLevelsOf,
 } from '../web/lib/frvp.js';
 
 /* The painter leaves a diagnostic on `window` and node has none. Standing one up is not a
@@ -101,6 +101,10 @@ function stubCtx() {
     beginPath: () => {}, closePath: () => {},
     moveTo: (...a) => fin(...a),
     lineTo: (...a) => fin(...a),
+    /* Part of the 2D context every painter is entitled to use. A stub that omits a method fails
+       code that is correct in every browser AND on the bench, which is a gate reporting on itself
+       rather than on the thing it guards. */
+    arcTo: (...a) => fin(...a),
     setLineDash: () => {},
     save: () => {}, restore: () => {}, clip: () => {}, rect: (...a) => fin(...a),
     arc: (x, y, r) => fin(x, y, r),
@@ -360,6 +364,64 @@ for (const [label, extra] of combos) {
   }
   if (ctx.ops > 0) ok(`draws: ${label} (${ctx.ops} ops)`);
   else bad(`draws: ${label}`, 'painted nothing');
+}
+
+/* THE AXIS TAGS.
+ *
+ * The chart reads these partway through its frame, BEFORE the drawing layer's over-pass runs, so
+ * the under-pass alone has to leave them correct. Recording them in the over-pass instead meant
+ * every tag was a frame stale and none appeared on the first frame at all - which is exactly how
+ * it shipped and exactly what nothing caught. */
+{
+  const geom = geomFor(0.4, { oiSeries, rekt });
+  const d = drawing();
+  drawFrvp(stubCtx(), d, pts, geom, { layer: 'under' });
+  const tags = axisLevelsOf(d);
+  if (tags && tags.length === 3) ok('the under pass alone leaves three axis levels');
+  else bad('the under pass alone leaves three axis levels', JSON.stringify(tags));
+
+  /* Checked against what the PAINTER computed, not against a second computation with a second
+     row grid - a test that rebuilds the profile its own way is testing its own arithmetic. */
+  const diag = globalThis.window.__frvpDiag;
+  const prices = (tags || []).map((t) => t.price).sort((a, b) => a - b);
+  if (prices.length === 3 && prices[0] === diag.val && prices[1] === diag.poc && prices[2] === diag.vah) {
+    ok('the tags carry the value area and POC the painter drew');
+  } else bad('the tags carry the value area and POC the painter drew',
+    `${JSON.stringify(prices)} vs val ${diag.val} poc ${diag.poc} vah ${diag.vah}`);
+
+  /* Each tag wears the colour of the line it labels, or the axis and the plot disagree. */
+  const off = (tags || []).find((t) => ![DEFAULTS.vahColor, DEFAULTS.valColor, DEFAULTS.pocColor].includes(t.color));
+  if (!off) ok('each tag wears the colour of the line it labels');
+  else bad('each tag wears the colour of the line it labels', JSON.stringify(off));
+
+  /* A level that is switched off must not be tagged. */
+  const bare = drawing({ frvpShowVah: false, frvpShowVal: false });
+  drawFrvp(stubCtx(), bare, pts, geom, { layer: 'under' });
+  const one = axisLevelsOf(bare);
+  if (one && one.length === 1) ok('a hidden level is not tagged');
+  else bad('a hidden level is not tagged', JSON.stringify(one));
+
+  /* ...and neither is a profile that painted nothing. */
+  const gone = drawing();
+  drawFrvp(stubCtx(), gone, [{ x: -900, y: 0 }, { x: -400, y: 0 }], geom, { layer: 'under' });
+  if (!axisLevelsOf(gone)) ok('a profile scrolled off the plot tags nothing');
+  else bad('a profile scrolled off the plot tags nothing', JSON.stringify(axisLevelsOf(gone)));
+}
+
+/* THE TWO PASSES MUST NOT BOTH PAINT THE SAME THING. Anything drawn in both is drawn twice, which
+   on a translucent fill is a different colour from the one that was chosen. */
+{
+  const u = stubCtx();
+  const o2 = stubCtx();
+  const both = stubCtx();
+  const geom = geomFor(0.4, { oiSeries, rekt });
+  drawFrvp(u, drawing(), pts, geom, { layer: 'under' });
+  drawFrvp(o2, drawing(), pts, geom, { layer: 'over' });
+  drawFrvp(both, drawing(), pts, geom, {});
+  if (u.ops + o2.ops === both.ops) ok(`the passes partition the drawing (${u.ops} + ${o2.ops})`);
+  else bad('the passes partition the drawing', `${u.ops} + ${o2.ops} != ${both.ops}`);
+  if (u.ops > 0 && o2.ops > 0) ok('both passes paint something');
+  else bad('both passes paint something', `under ${u.ops}, over ${o2.ops}`);
 }
 
 /* THE PIXEL CAP CAN ONLY EVER NARROW. If it could widen, "max" would be the wrong word on the
