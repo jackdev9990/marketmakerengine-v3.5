@@ -1,3 +1,59 @@
+# liquiditycharts.xyz - where things stand, 2026-08-23 (watchlist / wallet / cursors lane)
+
+## SHIPPED AND LIVE 08-23 (prod 6bfb09c + a242124)
+
+- CURSOR SET IS THE POINTER (web/lib/cursors.js). Dot, Demonstration and Eraser were PAINTED into
+  the canvas a frame behind a system crosshair that never went away, and Arrow did nothing at all -
+  the canvas kept `cursor: crosshair` whatever was chosen. They are real CSS cursors now (PNG at 1x
+  and 2x through image-set, because WebKit drops a whole declaration containing an SVG cursor);
+  Arrow is `default`, Cross is the OS crosshair. `pointerCursor()` in app.js is the single source -
+  every idle path ends there instead of hard-coding 'crosshair' - and the rail square wears the
+  chosen face. Demonstration is the red translucent disc he asked for.
+  Gate: `npm run verify:cursors` picks every row through the real flyout, reads the canvas's own
+  computed cursor back, then draws a trend line and rubs it out with the eraser.
+- WATCHLIST REBUILT (web/lib/watchlist-view.js). Its columns never lined up because the WEB
+  DIRECTORY owns `.wl-row` too, later in panel.css - the directory is `wd-` now. In-place cell
+  writes (it rebuilt itself every 5s), 420ms direction flash on the animation API, a 24-hour line
+  per row (/api/spark -> src/server/sparks.ts), three-state column sort, drag reorder, filter,
+  right-click menu, keyboard, a column menu, and a foot that says when the numbers are from.
+  Gate: `npm run verify:watchlist` - it MEASURES the right edge of every heading against the cell
+  under it, which is the fault that threw nothing and logged nothing.
+- WALLET TRACKER (web/lib/wallet-view.js). It tracks a LIST now: localStorage
+  `orderflow.trackedWallets.v1`, a board (view `wallet:` with no address, Data > Tracked
+  wallets...), a star on the page, a Wallets switcher. Mark Price, Funding and TP / SL printed a
+  dash on every row because nothing read them - /api/hl/marks, cumFunding.sinceOpen and
+  reduce-only trigger orders (/api/hl/tpsl) fill all three. PnL is recomputed from marks every 5s
+  between the 15s clearinghouse polls. Tables are written into, not rebuilt (a row-set signature
+  decides). Gate: `npm run verify:wallet`.
+
+## THINGS THE NEXT SESSION SHOULD KNOW
+
+- POLLED HYPERLIQUID READS NOW ANSWER 200 WITH `{ error, unavailable: true }` when the venue is
+  merely busy (account, fills, orders, twaps, balances/transfers/orderhistory, marks, tpsl). Every
+  caller already read `.error`, so behaviour did not change - but a 502 on a five-second poll put a
+  red line in the console on every rate-limit burst, and the probes here are gated on that console.
+  `/api/hl/candles` DELIBERATELY KEEPS ITS 502: the liquidation map's loader retries on a non-ok
+  response, and a 200 would take that retry away. Do not "make it consistent".
+- /api/tickers carries a venue's last good prices for two minutes when a round is refused, rather
+  than blanking every row of that venue (tickers.ts, CARRY_MS). /api/hl/accounts does the same for
+  three minutes, and the board dims a stale row instead of saying "not answering".
+- A SECOND SERVER ON PORT 8090 is how this lane tested new routes without restarting the one the
+  other sessions use: `PORT=8090 npx tsx src/server/index.ts`, then `URL=http://localhost:8090/
+  node tools/verify-*.mjs`. Every probe here takes URL from the environment; shot-view.mjs does too
+  now. NOTE it doubles this box's Hyperliquid load, so kill it when done.
+
+## OPEN, THIS LANE
+
+1. WALLET: a position's coin is already a door - `renderWalletView(opts.onCoin)` is wired and
+   nothing passes it yet. newtab.js's stepWallet should hand it a handler that opens the
+   instrument picker filtered to that coin (guessing venue/market for a Hyperliquid coin is the
+   part that stopped it going in blind).
+2. WATCHLIST: sections/groups, and "add the chart's current instrument" as one button.
+3. SPARKS: Binance and Coinbase rows get no line - the archive is local-only for Binance and
+   Coinbase publishes none. A row simply has no line rather than a wrong one.
+4. The wallet page keeps the reference's HD palette on purpose (see the header of wallet-view.js).
+   Do not fold it into the chart's tokens without his word.
+
 # liquiditycharts.xyz - where things stand, 2026-08-22 (midday)
 
 ## 08-23 - THE LIQUIDATION HEATMAP REBUILT (his "looks AI generated ... could barely be useful")
