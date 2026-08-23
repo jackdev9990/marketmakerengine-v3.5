@@ -52,6 +52,13 @@ function stubCtx() {
     clip: () => {},
     rect: (...a) => fin(...a),
     arc: (x, y, r, ...a) => fin(x, y, r),
+    /* Rounded corners are drawn with arcTo, and the marker tags ship rounded - a stub missing it
+       failed code that is correct in every browser. A gap in the double is not a bug in the
+       renderer, and a gate that reports one is worse than no gate. */
+    arcTo: (...a) => fin(...a),
+    ellipse: (x, y, rx, ry, ...a) => fin(x, y, rx, ry),
+    quadraticCurveTo: (...a) => fin(...a),
+    bezierCurveTo: (...a) => fin(...a),
     createLinearGradient: () => ({ addColorStop: () => {} }),
     measureText: () => ({ width: 20 }),
   };

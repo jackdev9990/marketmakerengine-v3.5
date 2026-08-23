@@ -444,7 +444,15 @@ function periodGroup(title, prefix, lineColor, on) {
   const fields = {
     enable: bool(`Enable ${title.toLowerCase()}`, true),
     color: color('Period colour', lineColor),
-    extendLeft: bool('Extend left', false),
+    /* ON, so every period's line spans the same way.
+     *
+     * Off, a line starts where its period began - correct, and NOT uniform: today's starts at
+     * today's open and last month's starts off the left of the window, so six periods produced
+     * six different left edges and the tags stepped down the screen in a staircase. A set of
+     * levels is read as a set, and a reference chart draws them as one column of tags against
+     * one edge. The period-start behaviour stays a switch away for anyone who wants a level to
+     * stop where its period did. */
+    extendLeft: bool('Extend left across the whole chart', true),
   };
   for (const lv of MARKER_LEVELS) {
     fields[lv.key] = bool(`${prefix}${lv.tag}`, on.includes(lv.key), MARKER_LEVEL_HELP[lv.key]);

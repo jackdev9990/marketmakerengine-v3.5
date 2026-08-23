@@ -953,6 +953,11 @@ try {
         }
       }
     }
+    /* and every period's line spans the same way, so the tags form one column against one edge
+       instead of a staircase of six different left edges */
+    for (const g of ['mrkDay', 'mrkPrevDay', 'mrkWeek', 'mrkPrevWeek', 'mrkMonth', 'mrkPrevMonth']) {
+      if (v(S.settings, `${g}.extendLeft`) === false) setV(S.settings, `${g}.extendLeft`, true);
+    }
     localStorage.setItem('orderflow.migrated.mrkExoLook', '1');
     saveSettings(S.settings);
   }

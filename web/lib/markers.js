@@ -201,7 +201,13 @@ export function drawMarkers(ctx, levels, geom, cfg) {
      * control could ever have meant. */
     s.x0 = s.P.extendLeft ? 0
       : (typeof geom.startX === 'function' ? geom.startX(s.period) : Math.max(0, geom.barsW * 0.55));
-    s.x1 = geom.barsW;
+    /* TO THE PRICE AXIS, not to the end of the bars.
+     *
+     * `barsW` stops short of the axis by the profile gutter, the CPR column and an edge pad, so
+     * the dashes died a few pixels before the tag on the axis showing that level's price - the
+     * line and the number it belongs to, not quite touching. A level line is furniture that spans
+     * the chart and ends at the scale, which is where its own number is. */
+    s.x1 = geom.plotW || geom.barsW;
     s.lead = 0;
     s.trail = 0;
     for (const t of s.tags) {
