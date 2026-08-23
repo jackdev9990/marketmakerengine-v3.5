@@ -4717,7 +4717,13 @@ function statusFields() {
     sbTrades: `Trades <b>${trades ? trades.toLocaleString() : '--'}</b>`,
     /* The same label-and-value grammar as every other readout in the bar. The bracketed
        "[Tick: 100, Bar: 15m]" form read as debug output that shipped. */
-    sbTick: `Tick <b>${tickMult()}</b> · <b>${esc(barLabel)}</b>`,
+    /* THE ROW HEIGHT IN MONEY, beside the multiplier. Both numbers describe the same thing and
+       only one of them is comparable to anything: x40 means nothing without knowing what one
+       tick is on this instrument, and every tool that draws a footprint picks its own. Two charts
+       set to "40" can be drawing $4.00 rows and $0.40 rows, and a ladder compared across that
+       gap disagrees on every rung while both are right. The dollar figure was already in the
+       tooltip; a number you have to hover for is a number nobody checks. */
+    sbTick: `Tick <b>${tickMult()}</b> <span class="sb-sub">${esc(rowHeightLabel())}</span> · <b>${esc(barLabel)}</b>`,
     sbZone: `<b>${esc(cfg('data.chartTimezone') || 'UTC')}</b>${CHEV}`,
     sbTz: `UTC <b>${clock}</b>`,
   };
@@ -7030,6 +7036,19 @@ const exchangeTick = () => S.exchangeTick || cfg('data.exchangeTick') || 0.1;
 
 /* Inverse contracts are quoted in USD; the label should not claim otherwise. */
 const quoteUnit = () => (S.symbol && /USDT$/.test(S.symbol) ? 'USDT' : 'USD');
+
+/**
+ * The row height as money - "$4.00" - which is the only form of it another tool can be compared
+ * against. The multiplier is relative to an instrument's own price step, and two instruments do
+ * not share one.
+ */
+function rowHeightLabel() {
+  const usd = cfg('chart.tickSize');
+  if (!(usd > 0)) return '';
+  /* Enough decimals to be exact and no more: 4 is "$4", 0.25 is "$0.25". */
+  const dp = Math.max(0, Math.min(8, Math.ceil(-Math.log10(usd % 1 || 1))));
+  return `$${usd.toFixed(usd % 1 === 0 ? 0 : dp)}`;
+}
 
 /** Multiplier currently in effect, derived from the absolute row height the renderer uses. */
 function tickMult() {

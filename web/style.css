@@ -670,6 +670,16 @@ button.sb:hover b { color: var(--ink); }
 }
 button.sb:hover .sb-chev { border-color: var(--ink); }
 
+/* A qualifier that rides with a value rather than competing with it: the row height in money
+   beside the tick multiplier. One weight down and one step back in colour, so the readout still
+   reads as "Tick 40" at a glance and answers "forty of what" without being hovered. */
+.sb-sub {
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+  margin-left: 3px;
+}
+button.sb:hover .sb-sub { color: var(--ink-dim); }
+
 /* ------------------------------------------------------------------- tabs */
 
 .tabs {
