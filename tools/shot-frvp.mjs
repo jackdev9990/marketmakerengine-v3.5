@@ -66,6 +66,22 @@ await page.mouse.up();
 await page.mouse.move(box.x + box.width * 0.05, box.y + 12);
 await page.waitForTimeout(1200);
 
+/* ...and then a second shot WITH the pointer parked on the histogram, because the row readout
+   only exists under the cursor and a shot taken away from it can never show whether it works. */
+await page.mouse.move(box.x + box.width * (F0 + 0.02), box.y + box.height * 0.46);
+await page.waitForTimeout(700);
+await page.screenshot({
+  path: OUT.replace(/\.png$/, '-hover.png'),
+  clip: {
+    x: box.x + box.width * (F0 - 0.04),
+    y: box.y + box.height * 0.30,
+    width: Math.min(box.width * 0.42, W - (box.x + box.width * (F0 - 0.04))),
+    height: box.height * 0.34,
+  },
+});
+await page.mouse.move(box.x + box.width * 0.05, box.y + 12);
+await page.waitForTimeout(500);
+
 await page.screenshot({ path: OUT });
 /* The settings window is half the tool: a profile whose stored options have no door is the same
    as a profile that does not have them. Double-click opens it, exactly as it does on the chart. */

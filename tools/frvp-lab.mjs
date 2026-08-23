@@ -76,6 +76,7 @@ const PRESETS = {
   boxed: { frvpBorderColor: '#3a4152', frvpHistogramBox: '#ffffff08' },
   noinfo: { frvpShowInfo: false },
   gradient: { frvpGradient: true },
+  hover: {},
 };
 
 /* ------------------------------------------------------------- the chart */
@@ -168,6 +169,10 @@ const g = {
   yOf,
   bars: view,
   allBars: view,
+  priceOfY: (y) => hi - (y / H) * (hi - lo),
+  /* The pointer, parked on a value-area row, so the hover readout is part of what gets judged
+     rather than a path nobody looks at until a user finds it. */
+  cursor: PRESET === 'hover' ? { x: xOf(rangeFrom) + 30, y: yOf(77050) } : null,
   oiSeries: view.map((b, i) => ({ ts: b.timeStart, open: 1e6 + i * 900, close: 1e6 + (i + 1) * 900 })),
   rekt: view.slice(rangeFrom, rangeTo).flatMap((b, i) => (i % 7 ? [] : [
     { ts: b.timeStart + 1000, price: b.low, usd: 40_000 + i * 9000, side: i % 2 ? 'long' : 'short' },

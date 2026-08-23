@@ -826,6 +826,24 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer } = {}) {
   const right = o.placement === 'Right';
   const baseX = right ? vx1 : vx0;
   const dir = right ? -1 : 1;
+
+  /* WHICH ROW IS UNDER THE CURSOR, if any.
+   *
+   * A profile answers "where did volume trade" at a glance and "how much traded HERE" not at all -
+   * the shape is comparative, and the moment anyone wants the number they are counting pixels
+   * against the widest bar. Pointing at a row should say. It costs no chrome when the cursor is
+   * elsewhere, which is the whole reason it can be on by default: an instrument that responds to
+   * the hand is the difference between a picture of a profile and a profile. */
+  let hoverPrice = null;
+  if (g.cursor && Number.isFinite(g.cursor.x) && Number.isFinite(g.cursor.y)) {
+    const cx = g.cursor.x;
+    const lo2 = Math.min(baseX, baseX + dir * maxW);
+    const hi2 = Math.max(baseX, baseX + dir * maxW);
+    if (cx >= lo2 && cx <= hi2 && g.priceOfY) {
+      const p2 = g.priceOfY(g.cursor.y);
+      if (p2 >= vp.lo && p2 < vp.hi) hoverPrice = p2;
+    }
+  }
   /* Extend Right runs the levels to the plot edge; without it they stop at the range, which is
      what makes a fixed-range profile a statement about a window rather than about the future. */
   const lineEnd = o.extendRight ? g.plotW : vx1;
@@ -859,7 +877,7 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer } = {}) {
       const rh = Math.max(1, h - (!o.removeMargin && h >= 6 ? 1 : 0));
       const inVa = !o.showVa || (r.price + step / 2 <= vp.vah && r.price + step / 2 >= vp.val);
       const isPoc = poc >= r.price && poc < r.price + step;
-      if (isPoc) pocRow = { yT, rh };
+      if (isPoc) pocRow = { yT, rh, price: r.price };
 
       /* FOUR COLOURS, the reference's: up and down volume, each with its own shade inside the
          value area. Which quantity is split into which pair is the Volume setting's whole job. */
@@ -929,6 +947,50 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer } = {}) {
         ctx.fillStyle = rgba(o.valuesColor);
         ctx.textAlign = right ? 'right' : 'left';
         ctx.fillText(rowText(r, o.textType), baseX + dir * (maxW + 5), yT + rh / 2);
+      }
+
+      /* THE ROW UNDER THE CURSOR says its own number, whether or not Values is on, and wears a
+         hairline so the number and the bar are unmistakably the same row. */
+      if (hoverPrice !== null && hoverPrice >= r.price && hoverPrice < r.price + step) {
+        const wRow = (r.total / vp.maxTotal) * maxW;
+        ctx.globalAlpha = dim;
+        ctx.strokeStyle = rgba(PALETTE.ink, 0.75);
+        ctx.lineWidth = 1;
+        ctx.strokeRect(Math.round(baseX) + (dir > 0 ? 0.5 : -0.5), yT + 0.5,
+          Math.round(dir * wRow), Math.max(1, rh - 1));
+        if (!o.showValues && rh >= 8) {
+          ctx.font = `10px ${PALETTE.uiNum || PALETTE.ui}`;
+          ctx.textBaseline = 'middle';
+          ctx.textAlign = right ? 'right' : 'left';
+          const txt = rowText(r, o.textType);
+          /* A knockout, because this number lands wherever the cursor is and that is as often on
+             a candle as on empty chart. Sized to the glyphs rather than to a guess, and it is a
+             knockout rather than a panel: one more bordered box on the plot is the thing this
+             whole pass has been removing. */
+          const tw = ctx.measureText(txt).width;
+          const tx = baseX + dir * (maxW + 5);
+          ctx.globalAlpha = dim * 0.82;
+          ctx.fillStyle = PALETTE.bg;
+          ctx.fillRect(right ? tx - tw - 3 : tx - 3, yT + rh / 2 - 7, tw + 6, 14);
+          ctx.globalAlpha = dim;
+          ctx.fillStyle = PALETTE.ink;
+          ctx.fillText(txt, tx, yT + rh / 2);
+        }
+      }
+
+      /* THE POC ROW IS MARKED, not just crossed.
+       *
+       * The POC price is a row's LOW EDGE - a real tick, which is what the axis tag has to say -
+       * so the line drawn at it sits on the boundary BELOW the busiest row and the eye attaches it
+       * to the wrong one. Moving the line to the row's middle would fix the picture and break the
+       * number, because the middle of a bucket is not a price anyone can trade. So the row itself
+       * is lifted towards the POC colour instead: the line still marks the exact price, and the
+       * wash says which bucket earned it. */
+      if (isPoc && o.showPoc && !o.pocBorder) {
+        ctx.globalAlpha = dim * 0.2;
+        ctx.fillStyle = rgba(o.pocColor);
+        ctx.fillRect(baseX, yT, dir * ((r.total / vp.maxTotal) * maxW), rh);
+        ctx.globalAlpha = dim;
       }
     }
     ctx.textAlign = 'left';

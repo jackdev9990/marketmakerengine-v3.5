@@ -2625,6 +2625,9 @@ function draw() {
    * thousand-point series every frame to prove it would cost more than it protects. */
   toolGeom.oiSeries = S.oi;
   toolGeom.rekt = S.rekt;
+  /* ...and where the pointer is, so a drawing can answer a question about the exact place it is
+   * being asked about. The fixed-range profile uses it to name the row under the cursor. */
+  toolGeom.cursor = S.cursor;
   S.toolGeom = toolGeom;
 
   /* ---- grid + price axis ---- */

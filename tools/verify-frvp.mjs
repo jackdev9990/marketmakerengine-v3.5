@@ -437,6 +437,38 @@ for (const [label, extra] of combos) {
   if (!wrongSide) ok('the info panel belongs to its ground and knocks out what is behind it');
 }
 
+/* THE ROW UNDER THE CURSOR.
+ *
+ * The readout has to appear when the pointer is over the histogram and cost nothing when it is
+ * not - a hover that paints while the cursor is elsewhere is chrome, and chrome is what this tool
+ * had too much of. Checked by op count and by the text that reaches the canvas, because "it drew
+ * something" and "it named the row" are different claims. */
+{
+  const geom = geomFor(0.4, { oiSeries, rekt, priceOfY: (y) => 63900 + (800 - y) / 0.4 });
+  const rowY = (price) => geom.yOf(price);
+  const vpx = buildProfile(bars, rowStepFor(geom, drawing(), 64000, 64500), 68);
+
+  const away = stubCtx();
+  drawFrvp(away, drawing(), pts, { ...geom, cursor: { x: 1100, y: 400 } }, {});
+  const none = stubCtx();
+  drawFrvp(none, drawing(), pts, geom, {});
+  if (away.ops === none.ops) ok('a cursor outside the histogram costs nothing');
+  else bad('a cursor outside the histogram costs nothing', `${away.ops} vs ${none.ops}`);
+
+  const on = stubCtx();
+  drawFrvp(on, drawing(), pts, { ...geom, cursor: { x: 320, y: rowY(vpx.poc) } }, {});
+  if (on.ops > none.ops) ok('a cursor on the histogram marks the row');
+  else bad('a cursor on the histogram marks the row', `${on.ops} vs ${none.ops}`);
+  if (on.texts.some((t) => /^[\d.,]+[kMB]?$/.test(t))) ok('the hovered row says its own number');
+  else bad('the hovered row says its own number', on.texts.join('|'));
+
+  /* A price outside the profile is not a row, however close the pointer is horizontally. */
+  const above = stubCtx();
+  drawFrvp(above, drawing(), pts, { ...geom, cursor: { x: 320, y: rowY(vpx.hi + 500) } }, {});
+  if (above.ops === none.ops) ok('a cursor above the profile marks nothing');
+  else bad('a cursor above the profile marks nothing', `${above.ops} vs ${none.ops}`);
+}
+
 /* THE LABEL HAS TO FIT THE CHART IT IS ON.
  *
  * Ten fields laid out for a desktop panel take three quarters of a phone. The reference's fields
