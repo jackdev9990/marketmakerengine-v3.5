@@ -14,6 +14,7 @@
 
 import { searchResults } from '../web/lib/settings-dialog.js';
 import { defaults } from '../web/lib/settings.js';
+import { tokenise, rankOne } from '../web/lib/search-match.js';
 
 let failed = 0;
 const check = (name, cond, detail) => {
@@ -101,6 +102,28 @@ for (const [q, want] of [
 
 check('a query that means nothing returns nothing', find('zzzqqq').length === 0,
   labels('zzzqqq').join(' | '));
+
+/* ------------------------------------------ the OTHER search box, over the same words
+
+ * The indicators window filtered on name.includes(query), and the entry is called "Auto-Markers
+ * (day / week levels)". A hyphen is not a space, so typing "auto markers" - the name on the
+ * feature s own settings tab - matched nothing at all, in the one window whose entire job is
+ * finding an indicator by name. Both boxes now rank through search-match.js, so these are the
+ * properties that have to hold for a NAME rather than for a settings path. */
+{
+  const hits = (label, q, extra) => rankOne({ label, ...(extra || {}) }, tokenise(q));
+  const MRK = "Auto-Markers (day / week levels)";
+
+  check("a hyphen in the name is not a wall", hits(MRK, "auto markers") > 0);
+  check("nor is the order the words are typed in", hits(MRK, "markers auto") > 0);
+  check("nor is half a name", hits(MRK, "markers") > 0);
+  check("an abbreviation finds the thing it abbreviates",
+    hits("Anchored VWAP", "av") > 0 && hits("Point of control", "poc") > 0);
+  check("a description is evidence, and weaker evidence than a name",
+    hits(MRK, "horizontal lines", { keywords: "the horizontal lines you would draw every morning" }) > 0
+      && hits("Volume", "markers", { keywords: "per-bar traded volume" }) === 0);
+  check("a word that is in nothing matches nothing", hits(MRK, "zzzqqq") === 0);
+}
 
 console.log(failed ? `\n${failed} check(s) failed` : '\nthe search answers what was typed');
 process.exitCode = failed ? 1 : 0;

@@ -12,6 +12,7 @@
 import { saveSettings } from './settings.js';
 import { openWindow, closeWindow } from './window.js';
 import { lucide } from './icons.js';
+import { tokenise, rankOne } from './search-match.js';
 
 const WIN = 'indicators';
 
@@ -130,12 +131,34 @@ export function openIndicatorPicker(api) {
   const paintList = () => {
     list.innerHTML = '';
     const S = api.settings;
-    const needle = query.trim().toLowerCase();
+    /* THE SAME MATCHER THE SETTINGS SEARCH USES - see search-match.js.
+
+       This was name-plus-blurb dot includes(query), and the indicator is called "Auto-markers".
+       A hyphen is not a space, so typing "auto markers" - which is what it is called everywhere
+       else in the product, including on the tab of its own settings page - found NOTHING here.
+       Nor did "poc", or "av" for the anchored VWAP, or any other abbreviation somebody would
+       reach for. Two search boxes over one vocabulary, and one could not find what the other
+       could.
+
+       Ranked rather than filtered, so the best answer is the first row rather than whichever
+       indicator happens to sit highest in the catalogue. */
+    const tokens = tokenise(query);
     let shown = 0;
 
-    for (const item of CATALOGUE) {
-      if (group && item.group !== group) continue;
-      if (needle && !`${item.name} ${item.group} ${item.blurb}`.toLowerCase().includes(needle)) continue;
+    const ranked = CATALOGUE
+      .filter((item) => !group || item.group === group)
+      .map((item) => ({
+        item,
+        /* The blurb is a sentence about the thing, so it is evidence about what it IS - the
+           same weight the settings index gives a page name, and never enough on its own. */
+        s: tokens.length
+          ? rankOne({ label: item.name, path: item.path, page: item.group, keywords: item.blurb }, tokens)
+          : 1,
+      }))
+      .filter((r) => r.s > 0);
+    if (tokens.length) ranked.sort((a, b) => b.s - a.s || a.item.name.length - b.item.name.length);
+
+    for (const { item } of ranked) {
       const [g, k] = item.path.split('.');
       const field = S[g]?.fields?.[k];
       if (!field) continue;

@@ -2029,12 +2029,22 @@ function drawPaneChrome(list, plotW) {
     ctx.fillText(chipLabel, 20, pane.y + 9);
     ctx.textBaseline = 'alphabetic';
 
-    /* Move up / move down / close, right-aligned. Move is offered on every pane and simply does
-     * nothing at the ends, which is steadier than controls that appear and disappear as panes are
-     * reordered - the buttons stay where the hand last found them. */
-    /* Stroked geometry rather than text glyphs: '↑' rendered at 11px depends on whatever the
-       font ships at that size and lands blurry off the pixel grid. Two lines with round caps are
-       crisp at any DPR and match the stroke weight of the icon set everywhere else. */
+    /* Move down / move up / close, hard against the right edge. Move is offered on every pane and
+     * simply does nothing at the ends, which is steadier than controls that appear and disappear
+     * as panes are reordered - the buttons stay where the hand last found them.
+     *
+     * THE OWNER PUT THEM AT THE EDGE, and they were nowhere near it. This function measures from
+     * the width it is handed, and the caller handed it barsW - the width of the CANDLES, which
+     * stops before the volume-profile gutter, the CPR column and the live-edge padding. So the
+     * trio right-aligned to the end of the bars and then sat there while a hundred pixels of
+     * chart and eighty of price scale ran on past it, floating in the middle of nothing. It is
+     * handed the plot width now, which puts it against the scale where a pane control belongs.
+     * Not OVER the scale: that strip is painted after this and would cover them.
+     *
+     * ARROWS, from the set, not hand-stroked chevrons. A chevron is a disclosure mark - it means
+     * "there is more below" - and these MOVE a pane. The owner sent a picture of the two arrows
+     * and the cross he wanted; they are Phosphor arrow-up, arrow-down and x, the same set every
+     * other glyph in this product comes from, so they carry its weight and its terminals. */
     /* Reorder is a POINTER action. On a phone the two chevrons sat in the middle of every pane
        header - ten glyphs down a 390pt screen, for a drag-and-drop nobody performs with a thumb -
        and they landed exactly where the pane's own value wants to be. The panes are still
@@ -2051,27 +2061,15 @@ function drawPaneChrome(list, plotW) {
       ctx.fillStyle = PALETTE.bg;
       ctx.fillRect(plotW - icons.length * step - 10, pane.y + 1, icons.length * step + 10, 15);
     }
-    ctx.lineWidth = 1.4;
-    ctx.lineCap = 'round';
     for (const type of icons) {
       paneHits.push({ type, id: pane.id, x: ix - (COARSE ? 12 : 8), y: pane.y, w: COARSE ? 24 : 17, h: COARSE ? 22 : 16 });
       if (!show) { ix -= step; continue; }
       const hot = S.paneHover && S.paneHover.type === type && S.paneHover.id === pane.id;
-      ctx.strokeStyle = hot ? PALETTE.ink : PALETTE.inkFaint;
-      const cy = pane.y + 8;
-      ctx.beginPath();
-      if (type === 'close') {
-        ctx.moveTo(ix - 3.5, cy - 3.5); ctx.lineTo(ix + 3.5, cy + 3.5);
-        ctx.moveTo(ix + 3.5, cy - 3.5); ctx.lineTo(ix - 3.5, cy + 3.5);
-      } else if (type === 'up') {
-        ctx.moveTo(ix - 4, cy + 2); ctx.lineTo(ix, cy - 2.5); ctx.lineTo(ix + 4, cy + 2);
-      } else {
-        ctx.moveTo(ix - 4, cy - 2); ctx.lineTo(ix, cy + 2.5); ctx.lineTo(ix + 4, cy - 2);
-      }
-      ctx.stroke();
+      const glyph = type === 'close' ? 'x' : type === 'up' ? 'arrowMarkUp' : 'arrowMarkDown';
+      drawLucide(ctx, glyph, ix, pane.y + 8, COARSE ? 14 : 11,
+        hot ? PALETTE.ink : PALETTE.inkFaint);
       ix -= step;
     }
-    ctx.lineCap = 'butt';
   }
 }
 
@@ -4178,7 +4176,9 @@ function draw() {
     ctx.textBaseline = 'alphabetic';   // never leave a text mode set for the next renderer
   }
 
-  drawPaneChrome(L.list, barsW);
+  /* The PLOT width, not the width of the bars: see the note in drawPaneChrome about where its
+     three buttons ended up. */
+  drawPaneChrome(L.list, plotW);
 
   /* The true right edge of the price pane, NOT barsW. barsW stops before the composite profile
    * and the live-edge padding, so passing it parked the strip short of the corner - which is why

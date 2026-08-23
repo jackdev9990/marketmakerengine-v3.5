@@ -16,6 +16,7 @@
 
 import { openWindow, closeWindow } from './window.js';
 import { lucide } from './icons.js';
+import { tokenise, rankOne } from './search-match.js';
 import { RAIL, INDICATORS, INDICATOR_META as META, favouriteIndicators, toggleFavouriteIndicator } from './chrome.js';
 
 const WIN_ID = 'indicators';
@@ -119,11 +120,30 @@ export function openIndicatorsMenu(api) {
 
     const renderList = () => {
       list.innerHTML = '';
-      const needle = query.trim().toLowerCase();
+      /* THE SAME MATCHER THE SETTINGS SEARCH USES - see search-match.js.
+
+         This was one includes() over the name, the abbreviation, the group and the note. The
+         entry is called "Auto-Markers (day / week levels)", so typing "auto markers" - the name
+         on its own settings tab, and what anybody would type - matched NOTHING: a hyphen is not
+         a space. Two words in the wrong order missed too, and so did every abbreviation that is
+         not already spelled out in the row.
+
+         Ranked, not filtered, so the closest answer is the first row rather than whichever
+         indicator sits highest in the catalogue. */
+      const tokens = tokenise(query);
       let shown = 0;
-      for (const ind of catalogue()) {
-        if (cat !== 'All' && ind.cat !== cat) continue;
-        if (needle && !`${ind.name} ${ind.abbrev} ${ind.group} ${ind.note}`.toLowerCase().includes(needle)) continue;
+      const rows = catalogue()
+        .filter((ind) => cat === 'All' || ind.cat === cat)
+        .map((ind) => ({
+          ind,
+          s: tokens.length
+            ? rankOne({ label: ind.name, path: ind.abbrev || ind.id, page: ind.cat,
+              keywords: `${ind.abbrev || ''} ${ind.group || ''} ${ind.note || ''}` }, tokens)
+            : 1,
+        }))
+        .filter((r) => r.s > 0);
+      if (tokens.length) rows.sort((a, b) => b.s - a.s || a.ind.name.length - b.ind.name.length);
+      for (const { ind } of rows) {
         shown++;
         const on = ind.tool ? false : !!api.get(ind.path);
         const row = el('div', 'im-row' + (on ? ' on' : ''));
