@@ -820,6 +820,52 @@ for (const [label, extra] of combos) {
   }
 }
 
+/* ------------------------- 6. no fade that a cluster cell can colour ---------
+ *
+ * The single fault that made this tool look broken was translucency. A row drawn at part opacity
+ * takes its colour from whatever it crosses, and this chart's cells are opaque - so the same row
+ * came out steel over bare chart and a pale wash where it met a cluster box, and a silhouette
+ * that changes colour along its own length reads as a rendering fault rather than as a profile.
+ *
+ * It was fixed three times, because it comes back by three different routes: the row colours
+ * themselves, the gradient's stops, and the delta mode's dim for rows outside the value area.
+ * The rule is one rule - a fade is a change of TONE, mixed toward the ground, never a change of
+ * alpha - and these are the three places it has to hold.
+ */
+{
+  const alphaOf = (hex) => {
+    const h = String(hex).replace('#', '');
+    return h.length >= 8 ? parseInt(h.slice(6, 8), 16) / 255 : 1;
+  };
+  const ROW_FILLS = ['upColor', 'downColor', 'vaUpColor', 'vaDownColor', 'pocColor'];
+  const sheer = ROW_FILLS.filter((k) => alphaOf(DEFAULTS[k]) < 1);
+  if (!sheer.length) ok('every shipped row colour is opaque');
+  else bad('every shipped row colour is opaque', sheer.map((k) => `${k}=${DEFAULTS[k]}`).join(' '));
+
+  /* ...and the light-ground pair, which is a second set of defaults nobody looks at. */
+  const savedBg = PALETTE.bg;
+  PALETTE.bg = '#ffffff';
+  const sheerLight = ROW_FILLS.filter((k) => alphaOf(optOf(drawing(), k)) < 1);
+  PALETTE.bg = savedBg;
+  if (!sheerLight.length) ok('...on a light ground too');
+  else bad('...on a light ground too', sheerLight.join(' '));
+
+  /* The two computed fades, read off the source: a gradient stop or a delta dim written as an
+     alpha is the fault returning, and it is invisible in any render taken over bare chart. */
+  const src = readFileSync(join(here, '..', 'web', 'lib', 'frvp.js'), 'utf8');
+  const rowBlock = src.slice(src.indexOf('---- rows ----'), src.indexOf('if (!over) return;'));
+  const fade = /globalAlpha\s*=\s*dim\s*\*\s*(?:0?\.\d+|\()/.exec(rowBlock);
+  if (!fade) ok('no row is painted through a partial alpha');
+  else bad('no row is painted through a partial alpha', fade[0]);
+
+  const grad = src.slice(src.indexOf('function barPaint'), src.indexOf('function mixHex'));
+  /* A stop written `rgba(col)` is the colour at full strength and is fine; `rgba(col, 0.12)` is
+     the fade. The comma is the whole difference, so it is the comma the pattern looks for. */
+  const faded = /addColorStop\([^)]*rgba\(\s*col\s*,/.exec(grad);
+  if (!faded && /rampStop\(/.test(grad)) ok('the gradient ramps through tone, not opacity');
+  else bad('the gradient ramps through tone, not opacity', faded ? faded[0] : 'no rampStop in barPaint');
+}
+
 console.log('');
 if (fails.length) {
   console.log(`verify:frvp FAILED - ${fails.length} problem(s)`);

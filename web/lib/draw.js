@@ -1504,6 +1504,15 @@ export function drawPoc(ctx, bar, geom, cfg) {
   const { x, w, yOf, tick } = geom;
   const yTop = yOf(bar.poc + tick);
   const h = Math.max(1, yOf(bar.poc) - yTop);
+  /* NOT UNDER A FIXED-RANGE PROFILE.
+   *
+   * This box is a CLOSED SHAPE, and that is what decides it. An opaque bar drawn across a line
+   * leaves a line passing behind an object, which is what it looks like and what it is; drawn
+   * across a rectangle it leaves two disconnected vertical stubs, which reads as a mark that
+   * failed to finish. The same rule the numbers follow, for the same reason - and the box comes
+   * back the moment the profile is moved or removed. Lines are left alone deliberately: the value
+   * area's rules and the stacked-imbalance rails pass behind the profile and still read. */
+  if (cfg.frvpMask && frvpCovers(cfg.frvpMask, x, x + w, yTop, yTop + h)) return;
   if (cfg.pocFill) {
     ctx.fillStyle = PALETTE.pocFill;
     ctx.globalAlpha = 0.22;

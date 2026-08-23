@@ -392,6 +392,21 @@ function barPaint(ctx, col, x0, x1, y0, y1, o) {
   return g;
 }
 
+/** The colour mixed `f` of the way from the chart's ground toward itself, as HEX, so it can go
+ *  anywhere a colour setting goes. This is what "dimmer" has to mean on a chart with opaque cells
+ *  underneath: reaching for alpha instead makes the row take its colour from whatever it crosses,
+ *  which is the fault the flat rows were cured of and which creeps back wherever a fade is
+ *  written as an opacity. Whatever alpha the colour itself carries is preserved. */
+function mixHex(hex, f) {
+  const h = String(hex || '#888888').replace('#', '');
+  const src = h.length === 3 ? h.split('').map((c) => c + c).join('') : h;
+  const n = parseInt(src.slice(0, 6), 16);
+  const bg = parseInt(String(PALETTE.bg || '#131722').replace('#', '').slice(0, 6), 16);
+  const ch = (sh) => Math.round((((n >> sh) & 255) * f) + (((bg >> sh) & 255) * (1 - f)));
+  const hx = (v) => v.toString(16).padStart(2, '0');
+  return '#' + hx(ch(16)) + hx(ch(8)) + hx(ch(0)) + (src.length >= 8 ? src.slice(6, 8) : '');
+}
+
 /** One stop on a bar's ramp: the colour mixed `f` of the way from the chart's ground toward
  *  itself, OPAQUE - or rather, carrying whatever alpha the colour itself was given, so a user who
  *  picks a translucent row still gets one and the ramp adds no transparency of its own. */
@@ -1156,7 +1171,8 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
   if (o.showProfile) {
     ctx.font = `10px ${PALETTE.uiNum || PALETTE.ui}`;
     ctx.textBaseline = 'middle';
-    for (const r of vp.rows) {
+    for (let ri = 0; ri < vp.rows.length; ri++) {
+      const r = vp.rows[ri];
       const yT = Math.round(g.yOf(r.price + step));
       const yB = Math.round(g.yOf(r.price));
       if (yB < -2 || yT > g.priceH + 2) continue;
@@ -1183,21 +1199,66 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
       if (!under) continue;
       ctx.globalAlpha = dim;
 
+      /* THE RULE BETWEEN TWO ROWS IS PART OF THE PROFILE, NOT A WINDOW THROUGH IT.
+       *
+       * The gap is left unpainted, which on a bare chart shows the background and reads as the
+       * hairline it is meant to be. On THIS chart it showed whatever cluster cell happened to be
+       * behind - so a profile drawn over a teal column came out striped with thin teal lines at
+       * every row boundary, which is not a rule between rows. It is a shape with holes in it.
+       * Painted in the chart's own ground, the gap reads the same everywhere the profile is put.
+       * Only the gap, only as wide as the bar, and only when the profile is in FRONT: behind
+       * price the candles showing through it are correct, because the profile is behind them. */
+      const gapH = h - rh;
+      /* THE RULE SPANS THE WIDER OF THE TWO ROWS IT SEPARATES.
+       *
+       * Painted at its own row's width it left the step uncovered: where a short row sits above a
+       * long one, the gap runs on past the short bar's end and what showed through that stretch
+       * was the cluster cell behind - a thin coloured line hanging off the profile's own edge,
+       * which is the striping in a subtler form. The gap belongs to BOTH rows, so it is drawn to
+       * whichever reaches further and the silhouette steps cleanly.
+       *
+       * Only against the row DIRECTLY below in price. `vp.rows` drops empty buckets, so the next
+       * entry is not always the next price - and where it is not, the space between them is
+       * genuinely outside the profile and has to stay a window onto the chart. */
+      const nextRow = vp.rows[ri + 1];
+      const adjacent = nextRow && Math.abs((r.price - step) - nextRow.price) < step * 0.01;
+      const runFor = (rr, which) => (
+        which === 'bid' ? (rr.bidVol / vp.maxSide) * (maxW / 2)
+          : which === 'ask' ? (rr.askVol / vp.maxSide) * (maxW / 2)
+            : o.volume === 'Delta' ? (Math.abs(rr.delta) / vp.maxDelta) * maxW
+              : (rr.total / vp.maxTotal) * maxW
+      );
+      const rule = (px, which) => {
+        if (gapH <= 0 || behind) return;
+        const own = runFor(r, which);
+        const pw = adjacent ? Math.max(own, runFor(nextRow, which)) : own;
+        if (pw < 1) return;
+        const a = ctx.globalAlpha;
+        ctx.globalAlpha = dim;
+        ctx.fillStyle = PALETTE.bg;
+        ctx.fillRect(px, yT + rh, (which === 'ask' ? -dir : dir) * pw, gapH);
+        ctx.globalAlpha = a;
+      };
+
       if (o.volume === 'Total') {
         const w = (r.total / vp.maxTotal) * maxW;
         ctx.fillStyle = barPaint(ctx, upCol, baseX, baseX + dir * w, yT, yT + rh, o);
         ctx.fillRect(baseX, yT, dir * w, rh);
+        rule(baseX, 'main');
       } else if (o.volume === 'Delta') {
         /* DELTA KEEPS ITS HUE OUTSIDE THE VALUE AREA, where every other mode goes neutral.
            The sign IS the reading here - a row is buying or it is selling - and a tail painted
            the same grey either way would be a delta profile that stops saying delta exactly
-           where the interesting tails are. The value area is carried in alpha instead. */
+           where the interesting tails are. The value area is carried in TONE. It used a third of
+           the row's opacity, which is the last fade in this file that still took its colour from
+           whatever the row happened to cross; mixed toward the ground it is the same picture on
+           bare chart and the same picture over a cluster cell. */
         const w = (Math.abs(r.delta) / vp.maxDelta) * maxW;
         const signed = r.delta >= 0 ? o.vaUpColor : o.vaDownColor;
-        ctx.globalAlpha = dim * (inVa ? 1 : 0.34);
-        ctx.fillStyle = barPaint(ctx, signed, baseX, baseX + dir * w, yT, yT + rh, o);
+        const dCol = inVa ? signed : mixHex(signed, 0.34);
+        ctx.fillStyle = barPaint(ctx, dCol, baseX, baseX + dir * w, yT, yT + rh, o);
         ctx.fillRect(baseX, yT, dir * w, rh);
-        ctx.globalAlpha = dim;
+        rule(baseX, 'main');
       } else if (o.volume === 'Bid-Ask Ladder') {
         /* TWO COLUMNS, the desktop app's own words for its bid-ask profile: bids measured from
            the origin, asks measured back from the far edge, each against the same scale. The
@@ -1211,6 +1272,10 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
         ctx.fillRect(baseX, yT, dir * wB, rh);
         ctx.fillStyle = barPaint(ctx, upCol, far, far - dir * wA, yT, yT + rh, o);
         ctx.fillRect(far, yT, -dir * wA, rh);
+        /* Two runs, so two rules: the space between the columns is a genuine window onto the
+           chart, and painting across it would turn the ladder into a solid block. */
+        rule(baseX, 'bid');
+        rule(far, 'ask');
       } else {
         /* Up/Down and Bid-Ask are the same picture over different numbers: the row's full length
            is total volume and the split inside it is the balance. EACH SIDE RAMPS OVER ITS OWN
@@ -1228,6 +1293,8 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
         ctx.fillRect(baseX, yT, dir * wA, rh);
         ctx.fillStyle = barPaint(ctx, downCol, mid, baseX + dir * wTot, yT, yT + rh, o);
         ctx.fillRect(mid, yT, dir * wB, rh);
+        /* One run: the two segments are contiguous, so one rule spans them both. */
+        rule(baseX, 'main');
       }
 
       /* The number on the row sits in ONE COLUMN past the widest bar, not at each bar's own tip.
@@ -1322,9 +1389,11 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
            outright, so the profile reads as one ramp: slate for the tails, steel for the value
            area, and the light end for the price that did the work. */
         ctx.globalAlpha = dim;
-        ctx.fillStyle = barPaint(ctx, o.pocColor, baseX,
-          baseX + dir * ((r.total / vp.maxTotal) * maxW), yT, yT + rh, o);
-        ctx.fillRect(baseX, yT, dir * ((r.total / vp.maxTotal) * maxW), rh);
+        const wPoc = (r.total / vp.maxTotal) * maxW;
+        ctx.fillStyle = barPaint(ctx, o.pocColor, baseX, baseX + dir * wPoc, yT, yT + rh, o);
+        ctx.fillRect(baseX, yT, dir * wPoc, rh);
+        /* The POC row is repainted after its mode drew it, so its rule is repainted with it. */
+        rule(baseX, 'main');
       }
     }
     ctx.textAlign = 'left';
