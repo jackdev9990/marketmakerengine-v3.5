@@ -48,6 +48,57 @@ const nearestBelow = (arr, t) => {
 /* --------------------------------------------------------------- candles */
 
 /**
+ * Merge liquidations that land on the same spot of the plot into one mark.
+ *
+ * A cascade is not twelve events a reader wants to count, it is one event - and drawn as twelve
+ * overlapping discs it is a blob whose size says nothing, because the twelfth circle covers the
+ * first eleven and the ink stops accumulating. Merging by PIXEL rather than by price or by minute
+ * is the honest rule here: two liquidations are the same mark exactly when a reader could not have
+ * told them apart anyway, which depends on the zoom, which is the thing that changes.
+ *
+ * The merged mark carries the summed notional, the count, and the largest single hit inside it -
+ * so the disc is sized by what the cascade was worth, and clicking it goes to the biggest wallet
+ * in it rather than to whichever one happened to be last.
+ *
+ * @param hits  rows with { ts, price, usd, side, address }
+ * @param toXY  (hit) => [x, y] in plot pixels, or null if it is off the plot
+ * @param cell  how many pixels apart two marks must be to stay separate
+ */
+export function clusterHits(hits, toXY, cell = 7) {
+  const out = [];
+  const byCell = new Map();
+  for (const h of hits) {
+    const xy = toXY(h);
+    if (!xy) continue;
+    const usd = Number(h.usd) || 0;
+    /* Sides never merge. A long being force-sold and a short being force-bought at the same price
+       in the same minute is two markets meeting, not one event, and averaging their colours would
+       say something that did not happen. */
+    const key = `${h.side}|${Math.round(xy[0] / cell)}|${Math.round(xy[1] / cell)}`;
+    let m = byCell.get(key);
+    if (!m) {
+      m = { x: xy[0], y: xy[1], usd: 0, n: 0, side: h.side, top: h, ts: h.ts, price: h.price };
+      byCell.set(key, m);
+      out.push(m);
+    }
+    m.usd += usd;
+    m.n += 1;
+    if (usd > (Number(m.top.usd) || 0)) m.top = h;
+    /* The mark sits where the WEIGHT is, so a big liquidation with a small one beside it does not
+       drag the disc off the price that mattered. */
+    if (m.usd > 0) {
+      const w = usd / m.usd;
+      m.x += (xy[0] - m.x) * w;
+      m.y += (xy[1] - m.y) * w;
+    }
+    if (h.ts < m.ts) m.ts = h.ts;
+  }
+  /* Biggest last, so the loudest mark is the one on top and the one a click finds first. */
+  out.sort((a, b) => a.usd - b.usd);
+  return out;
+}
+
+/**
  * The interval one candle covers, taken as the median gap.
  *
  * Needed because a candle's WIDTH has to come from time, not from a count. Both views sized their

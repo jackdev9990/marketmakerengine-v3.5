@@ -18,6 +18,7 @@
  */
 
 import { lucide } from './icons.js';
+import { maxOf } from './extent.js';
 /* The chart's own candle, not a second implementation of one: drawCandle is what app.js calls for
    every bar it paints, and PALETTE already carries the user's theme. */
 import { drawCandle, PALETTE, cfont } from './draw.js';
@@ -234,9 +235,10 @@ export function closeLiqmapView() {
   st = null;
 }
 
-/* The heatmap's three choices persist: a reading tool whose contrast and window reset every time
-   the tab is opened is a tool nobody tunes. localStorage rather than the settings tree because
-   they belong to this view, not to the chart. */
+/* A reading choice persists: a tool whose settings reset every time the tab is opened is a tool
+   nobody tunes. localStorage rather than the settings tree because it belongs to this view, not to
+   the chart. */
+const K_HITS = 'orderflow.liqmap.hits';
 const read = (k, dflt) => {
   try { return localStorage.getItem(k) ?? dflt; } catch { return dflt; }
 };
@@ -256,6 +258,9 @@ export function renderLiqmap(host, handlers = {}) {
     m: null,
     candles: [],
     mode: 'map',    // 'map' (liquidation levels) | 'stops' (resting stop orders)
+    hits: null,    // liquidations that actually happened, over the window on screen; null = unread
+    marks: null,   // those hits merged in pixel space, keyed on the geometry that made them
+    showHits: read(K_HITS, '1') !== '0',
     flash: null,   // a short-lived confirmation drawn on the canvas
     selectedPrice: null, // the level the drill-in window is open on, lit like a hover
     pinch: null,   // a two-finger gesture in progress
@@ -406,7 +411,21 @@ export function renderLiqmap(host, handlers = {}) {
     });
     tfrow.appendChild(b);
   }
+  /* ONE LATCH, and it earns its place: the marks are the layer that answers a different question
+     from the bars, and somebody reading the walls alone should be able to put them away. */
+  const hitsBtn = el('button', 'lv-tf' + (st.showHits ? ' on' : ''), 'Hits');
+  hitsBtn.type = 'button';
+  hitsBtn.title = 'Liquidations that actually happened';
+  hitsBtn.addEventListener('click', () => {
+    st.showHits = !st.showHits;
+    write(K_HITS, st.showHits ? '1' : '0');
+    hitsBtn.classList.toggle('on', st.showHits);
+    st.marks = null;
+    if (st.showHits && st.hits == null) loadHits();
+    render();
+  });
   toprow.appendChild(tfrow);
+  toprow.appendChild(hitsBtn);
   toprow.appendChild(shot);
 
   /* THE BOARD GOES UNDER THE MAP WHEN THERE IS NO ROOM BESIDE IT.
@@ -478,6 +497,9 @@ export function renderLiqmap(host, handlers = {}) {
     syncStatus();
     loadMap();
     loadCandles();
+    st.hits = null;
+    st.marks = null;
+    if (st.showHits) loadHits();
     if (st.mode === 'stops') loadStops();
   };
 
@@ -589,7 +611,7 @@ const LIQ_PREVIEW = 3;
   const totalsBlock = (title, sides) => {
     const wrap = el('div', 'lvt');
     wrap.appendChild(el('div', 'lvs-section', title));
-    const peak = Math.max(...sides.map((x) => x.usd), 1);
+    const peak = Math.max(maxOf(sides, (x) => x.usd), 1);
     for (const x of sides) {
       const row = el('div', `lvt-side ${x.cls}`);
       const top = el('div', 'lvt-row');
@@ -1305,6 +1327,49 @@ const LIQ_PREVIEW = 3;
       ctx.restore();
     }
 
+    /* ---- what actually happened: liquidations, where and when ----
+     *
+     * The bars say where the walls are; these say where price ran into one. It is the whole reason
+     * this instrument is worth having beside the reference's - they draw the same wall, and none
+     * of them draws the event. Every mark is clickable through to the wallet that took it.
+     *
+     * Drawn after the candles so a hit sits ON the price action it belongs to, and radius by
+     * notional on a CUBE ROOT: a day's hits run from four figures to eight, and a linear or even
+     * square-root radius makes every ordinary hit a dot and every cascade a disc that covers the
+     * plot. */
+    const marks = hitMarks();
+    if (marks.length) {
+      let hiUsd = 0;
+      for (const m of marks) hiUsd = Math.max(hiUsd, m.usd);
+      const rOf = (usd) => (hiUsd > 0 ? 2.2 + Math.cbrt(Math.max(0, usd) / hiUsd) * 5.4 : 2.4);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(plotLeft, plotTop, plotW, plotH);
+      ctx.clip();
+      /* A dark seat under every mark, laid down for ALL of them first: seating each one
+         immediately before its own disc lets the next mark's seat cut into the last one's edge. */
+      for (const m of marks) {
+        ctx.beginPath();
+        ctx.arc(m.x, m.y, rOf(m.usd) + 1.2, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(6,8,13,0.7)';
+        ctx.fill();
+      }
+      for (const m of marks) {
+        /* A LIQUIDATED LONG IS FORCED SELLING. The colour says what hit the tape - the same
+           convention the bars and the feed use - not the colour of the position that died. */
+        const ink = m.side === 'long' ? inkLong() : inkShort();
+        const r = rOf(m.usd);
+        ctx.beginPath();
+        ctx.arc(m.x, m.y, r, 0, Math.PI * 2);
+        ctx.fillStyle = hexA(ink, 0.34);
+        ctx.fill();
+        ctx.lineWidth = 1.2;
+        ctx.strokeStyle = hexA(ink, 0.95);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     /* 2b) WHERE PRICE HAS BEEN: the visible high and low, tagged where they happened.
      *
      * "Some things on the chart that show the price, bottom and lows when you zoom in and out, to
@@ -1529,9 +1594,9 @@ const LIQ_PREVIEW = 3;
    * apart at the same price are not. Only ever consulted on the heatmap, where hits are drawn. */
   /* The marks, merged in PIXEL space and cached against the geometry that produced them, so the
      picture, the readout and the click target can never disagree about what is a mark. */
-  const heatMarks = () => {
+  const hitMarks = () => {
     const g = st.geom;
-    if (st.mode !== 'heat' || !g || !st.showHits || !Array.isArray(st.hits) || !st.hits.length) return [];
+    if (!g || !st.showHits || !Array.isArray(st.hits) || !st.hits.length) return [];
     const key = `${g.vt0}|${g.vt1}|${g.loP.toFixed(2)}|${g.hiP.toFixed(2)}|${g.plotW}|${g.plotH}|${st.hits.length}`;
     if (st.marks && st.marks.key === key) return st.marks.rows;
     const span = Math.max(1, g.vt1 - g.vt0);
@@ -1549,7 +1614,7 @@ const LIQ_PREVIEW = 3;
   const hitAt = (px, py, tol = 11) => {
     let best = null;
     let bestD = tol * tol;
-    for (const m of heatMarks()) {
+    for (const m of hitMarks()) {
       const dx = m.x - px;
       const dy = m.y - py;
       const d = dx * dx + dy * dy;
@@ -1939,6 +2004,33 @@ const LIQ_PREVIEW = 3;
 
   /* --------------------------------------------------------------- loads */
 
+  /* WHAT ACTUALLY HAPPENED, over the same window the candles cover.
+   *
+   * The wall is what MIGHT happen; a hit is what did, and putting the two on one surface is the
+   * whole argument for this instrument existing beside the reference's. It reads the feed's own
+   * recording - the same rows the Liquidations feed shows - so every mark can be clicked through
+   * to the wallet that took it.
+   *
+   * Forced exits only. The recording also carries chosen closes, and a mark for one of those on a
+   * liquidation chart would be a lie in the one place it matters. */
+  const loadHits = async () => {
+    if (!st) return;
+    const coin = st.coin;
+    try {
+      const r = await fetch(`/api/flows/history?coin=${encodeURIComponent(coin)}&days=7&limit=5000`);
+      const d = r.ok ? await r.json() : null;
+      if (!st || st.coin !== coin) return;
+      st.marks = null;
+      st.hits = Array.isArray(d?.rekt)
+        ? d.rekt.filter((h) => h && h.kind !== 'close' && h.kind !== 'imminent' && h.kind !== 'twap'
+          && Number.isFinite(h.price) && h.price > 0)
+        : [];
+      render();
+    } catch {
+      if (st) { st.hits = []; st.marks = null; render(); }
+    }
+  };
+
   const loadMap = async () => {
     if (!st) return;
     try {
@@ -2018,6 +2110,9 @@ const LIQ_PREVIEW = 3;
        cycle - so they refresh with the map rather than on a cadence of their own, and only while
        the tab that shows them is up. */
     if (st && st.mode === 'stops') loadStops();
+    /* The hits are a recording and it only ever grows; re-reading it on the same tick keeps the
+       newest liquidation on the chart within twenty seconds of the feed publishing it. */
+    if (st && st.showHits) loadHits();
   }, REFRESH_MS);
   syncMode();
   syncMarket();
@@ -2025,4 +2120,5 @@ const LIQ_PREVIEW = 3;
   loadCandles();
   /* The tab the view OPENS on has to fetch what it draws, not only the one it is switched to. */
   if (st.mode === 'stops') loadStops();
+  if (st.showHits) loadHits();
 }
