@@ -12,8 +12,11 @@
  *
  * X IS A SINGLE FILE QUEUE, and this is measured, not defensive: twenty-four handles requested in
  * parallel returned 429 for the whole IP, and it stayed refused for minutes. So every X read goes
- * through one queue with a floor of six seconds between requests, and a 429 pauses ALL of them
- * rather than just the handle that hit it - because the limit is on the address, not the account.
+ * through one queue, and a refusal pauses ALL of them rather than just the handle that hit it,
+ * because the limit belongs to the address when the read is anonymous and to the account when it is
+ * signed in - one shared quota either way. What CHANGES with a session is the spacing: seconds
+ * rather than minutes, because a logged-in client is allowed hundreds of timeline reads per window.
+ * See src/news/x.ts, which owns that number and the session behind it.
  *
  * FAILURE IS BACKED OFF AND SHOWN. A source that errors doubles its own interval up to fifteen
  * minutes and keeps its last error string, which the settings panel prints beside its name. The
@@ -30,16 +33,17 @@ import { warmLogos } from './logos.js';
 import { fetchKalshi, fetchPolymarket } from './odds.js';
 import { fetchBinanceListings, fetchUpbitListings } from './exchange.js';
 import { fetchBsky } from './bsky.js';
+import { fetchXUser, xPausedFor, xReady, xSpacingMs, xStatus } from './x.js';
 import type { NewsItem, Source, SourceHealth } from './types.js';
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
 
-/* THE X LANE IS DELIBERATELY SLOW. Six seconds between requests was the first guess and it was
-   wrong by an order of magnitude: the quota on that endpoint is small enough that a poller cycling
-   eight handles lived in a permanent 429. Three accounts remain on it, thirty seconds apart, and a
-   refusal parks the whole lane for a quarter of an hour - which is the honest cost of a source
-   with no key. Everything that could move to Telegram did. */
-const X_SPACING_MS = 120_000;
+/* THE ANONYMOUS X LANE IS DELIBERATELY SLOW. Six seconds between requests was the first guess and
+   it was wrong by an order of magnitude: the quota on the embed endpoint is small enough that a
+   poller cycling eight handles lived in a permanent 429, so without a session the spacing is two
+   minutes and a refusal parks the lane for twenty. That is the honest cost of a source with no
+   credential, and the reason everything that could move to Telegram did. WITH a session the
+   spacing comes from x.ts instead, off X's own published limit. */
 const X_PAUSE_ON_429_MS = 1_200_000;
 const MAX_BACKOFF_MS = 900_000;
 const RSS_CONCURRENCY = 4;
@@ -91,27 +95,39 @@ const fan = (batch: NewsItem[]) => {
 let xNextAllowed = 0;
 let xChain: Promise<unknown> = Promise.resolve();
 
-/** Serialised, spaced X reads. Returns the response body or throws with a readable reason. */
-function queueX(handle: string): Promise<string> {
-  const run = async (): Promise<string> => {
-    const wait = xNextAllowed - Date.now();
+/**
+ * ONE X READ AT A TIME, whichever route it takes.
+ *
+ * Both routes share this lane because both are one quota: the anonymous one is metered on the box's
+ * address and the signed-in one on the account, and in each case handles requested in parallel are
+ * a burst against a single limit. x.ts sets the spacing from what X last said about that limit -
+ * seconds with a session, two minutes without one.
+ */
+function xLane<T>(run: () => Promise<T>): Promise<T> {
+  const spaced = async (): Promise<T> => {
+    const wait = Math.max(xNextAllowed - Date.now(), xPausedFor());
     if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-    xNextAllowed = Date.now() + X_SPACING_MS;
-    const res = await fetch(`https://syndication.twitter.com/srv/timeline-profile/screen-name/${handle}`, {
-      headers: { 'user-agent': UA, accept: 'text/html,application/xhtml+xml' },
-      signal: AbortSignal.timeout(20_000),
-    });
-    if (res.status === 429) {
-      xNextAllowed = Date.now() + X_PAUSE_ON_429_MS;
-      throw new Error('rate limited by X');
-    }
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return res.text();
+    xNextAllowed = Date.now() + xSpacingMs();
+    return run();
   };
-  const next = xChain.then(run, run);
+  const next = xChain.then(spaced, spaced);
   /* The chain must survive a rejection or one failed handle stops every later one. */
   xChain = next.catch(() => undefined);
   return next;
+}
+
+/** The anonymous route: the embed payload, read when this install has no X session. */
+async function embedX(handle: string): Promise<string> {
+  const res = await fetch(`https://syndication.twitter.com/srv/timeline-profile/screen-name/${handle}`, {
+    headers: { 'user-agent': UA, accept: 'text/html,application/xhtml+xml' },
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (res.status === 429) {
+    xNextAllowed = Date.now() + X_PAUSE_ON_429_MS;
+    throw new Error('rate limited by X');
+  }
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.text();
 }
 
 async function fetchFeed(st: State): Promise<RawItem[] | null> {
@@ -201,12 +217,23 @@ async function poll(st: State): Promise<void> {
     } else if (st.src.kind === 'tg') {
       raws = await fetchTelegram(st);
     } else if (st.src.kind === 'x') {
-      const html = await queueX(st.src.url);
-      const posts = parseX(html);
-      if (!posts.length) throw new Error('no posts in the embed payload');
-      const withAvatar = posts.find((p) => p.avatar);
-      if (withAvatar?.avatar) void learnAvatar(st.src.id, withAvatar.avatar);
-      raws = posts;
+      /* TWO ROUTES TO THE SAME ACCOUNT, and which one is live is a property of the INSTALL rather
+         than of the source: with a session in the environment or on disk, X's own web API answers
+         with the current timeline (see x.ts); without one, the anonymous embed payload answers with
+         whatever it feels like, which for some handles is a snapshot weeks old. The registry
+         therefore carries the accounts and this decides how they are read. */
+      raws = await xLane(async () => {
+        if (xReady()) {
+          const got = await fetchXUser(st.src.url);
+          if (got.avatar) void learnAvatar(st.src.id, got.avatar);
+          return got.posts;
+        }
+        const posts = parseX(await embedX(st.src.url));
+        if (!posts.length) throw new Error('no posts in the embed payload');
+        const withAvatar = posts.find((p) => p.avatar);
+        if (withAvatar?.avatar) void learnAvatar(st.src.id, withAvatar.avatar);
+        return posts;
+      });
     } else {
       raws = await fetchFeed(st);
     }
@@ -285,6 +312,13 @@ function tick(): void {
 
 export function startNews(): void {
   if (timer) return;
+  /* THE X ACCOUNTS TURN THEMSELVES ON when this install has a session for them.
+   *
+   * They are `off` in the registry because without one they cannot be read honestly - see the note
+   * on each. That is a statement about the ROUTE, not about the account, so the moment a session
+   * exists the same rows become the fastest sources in the feed and there is nothing for an
+   * operator to remember to switch on. Take the session away and they go quiet again. */
+  if (xReady()) for (const src of SOURCES) if (src.kind === 'x') enabled.add(src.id);
   /* Before the ring is filled, so a source turned off is absent from the seed as well as from the
      stream - see setSourceFilter in store.ts. */
   setSourceFilter((src) => enabled.has(src));
@@ -318,7 +352,11 @@ export function stopNews(): void {
  * and one wasted round trip per source. The list says which marks are on disk; the client draws
  * initials for the rest and asks for nothing. */
 export function newsSourceList() {
-  return publicSources().map((s) => ({ ...s, mark: !!mark(s.id) }));
+  /* `polled` comes from what this process is ACTUALLY polling, not from the registry's default.
+     The two differ for the X accounts, which the registry has off and a session turns on, and a
+     settings panel that printed "not polled" beside a source filing rows into the feed would be
+     wrong in the one place a reader goes to find out why a source is quiet. */
+  return publicSources().map((s) => ({ ...s, polled: enabled.has(s.id), mark: !!mark(s.id) }));
 }
 
 /** What the settings panel prints beside each source. */
@@ -350,5 +388,9 @@ export function newsStatus() {
     polling: [...enabled],
     ok: health.filter((h) => h.ok && !h.err).length,
     failing: health.filter((h) => h.err).map((h) => h.id),
+    /* The X lane says what it is: which account is signed in, how much quota is left, and whether
+       the session is still good. A source that stopped because a cookie expired must not look like
+       a quiet news day. */
+    x: xStatus(),
   };
 }

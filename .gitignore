@@ -17,3 +17,6 @@ _soak/
 # behind, and there were ninety-two of them untracked at once - which is a git status nobody reads,
 # and one `git add -A` away from being in the history. Nothing tracked starts with an underscore.
 /_*/
+
+# An X session or a mail key held in the environment. Never in the history.
+.env

@@ -21,12 +21,19 @@
  * it; the link goes through Google's redirect, which is what that feed publishes.
  *
  * THE X ACCOUNTS are the squawk half of what the owner asked for by name: Watcher Guru, First
- * Squawk, Kalshi, The Kobeissi Letter, Unusual Whales. They are read through the public embed
- * payload - see parse.ts - because there is no free API and no working RSS bridge: xcancel, three
- * nitter instances and two RSSHub instances were tried and all six returned an error document.
- * Some handles answer that endpoint with a frozen snapshot rather than a live timeline, which
- * cannot be told from a quiet account except by watching it, so the poller MEASURES each one's
- * newest post and the settings panel prints it. A source that has gone stale says so.
+ * Squawk, Kalshi, The Kobeissi Letter, Unusual Whales. There are two ways to read them, and this
+ * install picks by whether it has an X session - see src/news/x.ts:
+ *
+ *   with a session      X's own web API, the way x.com itself reads a profile. Current, in order,
+ *                       forty posts a call, metered on the account rather than on this address.
+ *   without one         the public embed payload - see parse.ts - because there is no free API and
+ *                       no working RSS bridge: xcancel, three nitter instances and two RSSHub
+ *                       instances were tried and all six returned an error document. Some handles
+ *                       answer that endpoint with a frozen snapshot rather than a live timeline,
+ *                       which is why those rows stay off until a session exists.
+ *
+ * A frozen source cannot be told from a quiet one except by watching it, so the poller MEASURES
+ * each one's newest post and the settings panel prints it. A source that has gone stale says so.
  */
 import type { NewsCategory, Source, SourceKind } from './types.js';
 
@@ -175,20 +182,42 @@ export const SOURCES: Source[] = [
   { id: 'upbit-listings', beat: true, name: 'Upbit Listings', kind: 'exchange', url: 'upbit',
     home: 'https://upbit.com/service_center/notice', cats: ['crypto'], every: 60 },
 
-  /* ------------------------------------------------------- what X still has
+  /* ------------------------------------------------------------------ X
    *
-   * Two accounts publish nowhere else, and X's public embed endpoint is the only free route to
-   * them. It was measured from two addresses on 2026-08-23: this machine and the production box.
-   * A burst refuses the whole IP; a polite cadence still returns a FROZEN snapshot for some
-   * handles - unusual_whales' timeline came back seven weeks old with no error at all, which is
-   * worse than a refusal because it looks like a quiet account.
+   * These rows are DARK UNTIL THIS INSTALL HAS AN X SESSION, and then they are the fastest sources
+   * in the feed. See src/news/x.ts for what a session is and reference/NEWS-X.md for how to give
+   * this install one; the poller turns them on by itself the moment one exists.
    *
-   * So both are OFF by default with the reason on them. They cost nothing switched off, they work
-   * the day X loosens that endpoint, and the alternative - shipping two sources that are quietly
-   * months behind - is the kind of thing that makes a reader distrust the other twenty-six. */
+   * Why they cannot simply be on. Without a session the only free route to X is the embed payload
+   * behind the "put a tweet on your blog" widget, measured from two addresses on 2026-08-23 - this
+   * machine and the production box. Its quota is per IP, so a burst refuses everything on the box;
+   * and a polite cadence still returns a FROZEN snapshot for some handles, unusual_whales' timeline
+   * coming back seven weeks old with no error at all. A source that is quietly seven weeks behind is
+   * worse than one that is off, because a reader cannot tell it from a quiet account.
+   *
+   * With a session they are read the way x.com reads them: current, in order, forty posts a call,
+   * on the account's own quota rather than on this box's address.
+   *
+   * FOUR OF THESE FIVE ALSO ARRIVE ON TELEGRAM, and that is deliberate rather than duplication. X
+   * is where these accounts post FIRST and Telegram is a mirror that runs behind it, so both are
+   * polled and whichever arrives first is the row - the other is dropped by the title key in
+   * store.ts, the same rule that stops fifteen wires printing the same Reuters copy. The Telegram
+   * rows stay because they are what keeps the squawk alive on a box with no session. */
   { id: 'firstsquawk', name: 'First Squawk', kind: 'x', url: 'FirstSquawk',
-    home: 'https://x.com/FirstSquawk', cats: ['macro'], every: 600, off: true,
-    note: 'X only, and X rate limits this endpoint per address. FinancialJuice and Walter Bloomberg carry the same macro squawk on Telegram and are on by default.' },
+    home: 'https://x.com/FirstSquawk', cats: ['macro'], every: 60, off: true,
+    note: 'Needs an X session on this install; it turns itself on when there is one. Without it, FinancialJuice and Walter Bloomberg carry the same macro squawk on Telegram.' },
+  { id: 'x-unusualwhales', beat: true, name: 'Unusual Whales (X)', display: 'Unusual Whales', kind: 'x', url: 'unusual_whales',
+    home: 'https://x.com/unusual_whales', cats: ['stocks'], every: 60, off: true,
+    note: 'Needs an X session on this install. Their Bluesky account is read without one and runs a few hours behind this.' },
+  { id: 'x-watcherguru', beat: true, name: 'Watcher Guru (X)', display: 'Watcher Guru', kind: 'x', url: 'WatcherGuru',
+    home: 'https://x.com/WatcherGuru', cats: ['crypto'], every: 60, off: true,
+    note: 'Needs an X session on this install. The Telegram channel mirrors it and is on by default.' },
+  { id: 'x-deitaone', name: 'Walter Bloomberg (X)', display: 'Walter Bloomberg', kind: 'x', url: 'DeItaone',
+    home: 'https://x.com/DeItaone', cats: ['stocks'], every: 60, off: true,
+    note: 'Needs an X session on this install. This is the account the Telegram channel mirrors, so it arrives here first.' },
+  { id: 'x-kobeissi', name: 'The Kobeissi Letter (X)', display: 'The Kobeissi Letter', kind: 'x', url: 'KobeissiLetter',
+    home: 'https://x.com/KobeissiLetter', cats: ['macro'], every: 120, off: true,
+    note: 'Needs an X session on this install. The Telegram channel mirrors it and is on by default.' },
   { id: 'unusualwhales', beat: true, name: 'Unusual Whales', kind: 'bsky', url: 'unusualwhales.bsky.social',
     home: 'https://bsky.app/profile/unusualwhales.bsky.social', cats: ['stocks'], every: 120,
     note: 'Read from Bluesky, where they publish without a key. Their X account posts more often; this runs a few hours behind it.' },
