@@ -338,13 +338,22 @@ function drawSessionLevels(ctx, s, geom, cfg, font, box, nextX) {
   const { x0, profileW } = box;
   const rowTick = s.rowTick;
   const right = x0 + profileW;
-  const naked = cfg.raysNakedToAxis ? geom.barsW : (nextX ?? geom.barsW);
+  /* "Naked, Extend to Price" means exactly that: forward until price trades back through the
+     level, and no further. A level nothing came back to runs to the right edge, which is what
+     makes it worth drawing. "Rays Naked, Extend to Axis" is the separate, louder option that
+     ignores the return and runs to the axis regardless. */
+  const nakedTo = (price) => {
+    if (cfg.raysNakedToAxis) return geom.barsW;
+    const i = s.touchAfter ? s.touchAfter(price) : -1;
+    return i < 0 ? geom.barsW : Math.max(x0, geom.barX(i));
+  };
 
   /* ---- value area lines ---- */
   if (cfg.showVa && cfg.showVaLines && Number.isFinite(s.vah)) {
-    const to = cfg.vaNakedExtend ? naked : right;
-    hline(ctx, x0, to, yOf(s.vah + rowTick), cfg.vaLineColor, cfg.vaLineWidth, [4, 3]);
-    hline(ctx, x0, to, yOf(s.val), cfg.vaLineColor, cfg.vaLineWidth, [4, 3]);
+    const toH = cfg.vaNakedExtend ? nakedTo(s.vah) : right;
+    const toL = cfg.vaNakedExtend ? nakedTo(s.val) : right;
+    hline(ctx, x0, toH, yOf(s.vah + rowTick), cfg.vaLineColor, cfg.vaLineWidth, [4, 3]);
+    hline(ctx, x0, toL, yOf(s.val), cfg.vaLineColor, cfg.vaLineWidth, [4, 3]);
     if (cfg.showVaRangeText) {
       rangeLabel(ctx, right + 4, yOf(s.vah + rowTick) + 3,
         `VA ${full(s.stats.vaRange, s.stats.vaRange >= 100 ? 0 : 2)}`, cfg.vaLineColor, cfg.fontRangeText, font);
@@ -355,7 +364,7 @@ function drawSessionLevels(ctx, s, geom, cfg, font, box, nextX) {
   if (cfg.timePoc || cfg.timePocRay) {
     const y = yOf(s.poc + rowTick / 2);
     const w = cfg.timePocRayAutoWidth ? Math.max(1, Math.round(box.rowH / 3)) : cfg.timePocRayWidth;
-    if (cfg.timePocRay) hline(ctx, x0, naked, y, cfg.timePocColor, w, null);
+    if (cfg.timePocRay) hline(ctx, x0, nakedTo(s.poc), y, cfg.timePocColor, w, null);
     else hline(ctx, x0, right, y, cfg.timePocColor, 1.5, null);
     if (cfg.timePocPrice) {
       rangeLabel(ctx, right + 4, y + 3,
@@ -369,7 +378,7 @@ function drawSessionLevels(ctx, s, geom, cfg, font, box, nextX) {
   if (cfg.volumePoc || cfg.volumePocRay) {
     const y = yOf(s.vpoc + rowTick / 2);
     const w = cfg.volumePocRayAutoWidth ? Math.max(1, Math.round(box.rowH / 3)) : cfg.volumePocRayWidth;
-    if (cfg.volumePocRay) hline(ctx, x0, naked, y, cfg.volumePocColor, w, null);
+    if (cfg.volumePocRay) hline(ctx, x0, nakedTo(s.vpoc), y, cfg.volumePocColor, w, null);
     else hline(ctx, x0, right, y, cfg.volumePocColor, 1.5, null);
     if (cfg.volumePocPrice) {
       rangeLabel(ctx, right + 4, y + 3,
@@ -381,10 +390,9 @@ function drawSessionLevels(ctx, s, geom, cfg, font, box, nextX) {
 
   /* ---- initial balance ---- */
   if (cfg.ibShow && s.ib) {
-    const to = cfg.ibNakedExtend ? naked : right;
     if (cfg.ibLines) {
-      hline(ctx, x0, to, yOf(s.ib.high), cfg.ibColor, 1, [5, 4]);
-      hline(ctx, x0, to, yOf(s.ib.low), cfg.ibColor, 1, [5, 4]);
+      hline(ctx, x0, cfg.ibNakedExtend ? nakedTo(s.ib.high) : right, yOf(s.ib.high), cfg.ibColor, 1, [5, 4]);
+      hline(ctx, x0, cfg.ibNakedExtend ? nakedTo(s.ib.low) : right, yOf(s.ib.low), cfg.ibColor, 1, [5, 4]);
     }
     if (cfg.ibRangeText) {
       rangeLabel(ctx, right + 4, yOf(s.ib.high) - 2,
@@ -398,12 +406,22 @@ function drawSessionStructure(ctx, s, geom, cfg, font, box, nextX) {
   const { yOf } = geom;
   const { x0, profileW } = box;
   const rowTick = s.rowTick;
-  const naked = nextX ?? geom.barsW;
+  /* The same "until price comes back" rule the levels use. A single print is naked precisely
+     until it is filled in, which is the moment it stops being a single print. */
+  const nakedTo = (price) => {
+    const i = s.touchAfter ? s.touchAfter(price) : -1;
+    return i < 0 ? geom.barsW : Math.max(x0, geom.barX(i));
+  };
 
   const band = (lo, hi, colour, autoWidth, extend, label, textOn, textColor, textSize) => {
     const yTop = yOf(hi + rowTick);
     const yBot = yOf(lo);
-    const w = extend ? naked - x0 : (autoWidth ? profileW : Math.min(profileW, 40));
+    /* A range is filled in from whichever edge price reaches first, so the band stops at the
+       nearer of the two - not at the lower edge's, which would leave a band painted over bars
+       that had already traded through its top. */
+    const w = extend
+      ? Math.max(Math.min(nakedTo(lo), nakedTo(hi)) - x0, autoWidth ? profileW : 40)
+      : (autoWidth ? profileW : Math.min(profileW, 40));
     /* A wash and two rules, not a boxed-in rectangle. At profile width these bands are large, and
        a hard border on all four sides read as a drawn object someone had placed on the chart
        rather than as "these rows are single-printed". The horizontal edges carry the information -
@@ -449,7 +467,9 @@ function drawSessionStructure(ctx, s, geom, cfg, font, box, nextX) {
   /* A poor high is a level, not a range: several TPOs sitting flat at the extreme. */
   if (cfg.poorHigh && s.poorHigh) {
     const y = yOf(s.poorHigh.price + rowTick);
-    const to = cfg.phNakedExtend ? naked : x0 + (cfg.phAutoWidth ? profileW : 40);
+    const to = cfg.phNakedExtend
+      ? Math.max(nakedTo(s.poorHigh.price), x0 + (cfg.phAutoWidth ? profileW : 40))
+      : x0 + (cfg.phAutoWidth ? profileW : 40);
     hline(ctx, x0, to, y, cfg.poorHighColor, 2, [2, 2]);
     if (cfg.phRange) {
       rangeLabel(ctx, to + 4, y + 3,
@@ -460,7 +480,9 @@ function drawSessionStructure(ctx, s, geom, cfg, font, box, nextX) {
 
   if (cfg.poorLow && s.poorLow) {
     const y = yOf(s.poorLow.price);
-    const to = cfg.plNakedExtend ? naked : x0 + (cfg.plAutoWidth ? profileW : 40);
+    const to = cfg.plNakedExtend
+      ? Math.max(nakedTo(s.poorLow.price), x0 + (cfg.plAutoWidth ? profileW : 40))
+      : x0 + (cfg.plAutoWidth ? profileW : 40);
     hline(ctx, x0, to, y, cfg.poorLowColor, 2, [2, 2]);
     if (cfg.plRange) {
       rangeLabel(ctx, to + 4, y + 3,
@@ -764,13 +786,18 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
+/* A finger is not a mouse. The control system's own heights are 20/24/28 and 24 is the dense
+   default; on a coarse pointer the target grows to something a thumb can actually hit, which is
+   the same allowance every other touch surface here makes. */
+const COARSE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+
 function drawWidthStepper(ctx, geom, cfg, font) {
   const label = `${cfg.widthMultiplier}x`;
   const fs = Math.max(10, cfg.fontInfoLabels);
   ctx.font = `${fs}px ${font}`;
-  const labelW = Math.max(26, ctx.measureText(label).width + 10);
-  const btn = 22;
-  const h = 22;
+  const labelW = Math.max(COARSE ? 40 : 28, ctx.measureText(label).width + 12);
+  const btn = COARSE ? 34 : 24;
+  const h = COARSE ? 34 : 24;
   const w = btn * 2 + labelW;
   const x = Math.round((geom.left || 0) + ((geom.barsW - (geom.left || 0)) - w) / 2);
   const y = Math.round(geom.clipBottom - h - 10);

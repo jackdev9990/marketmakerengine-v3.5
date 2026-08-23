@@ -216,6 +216,46 @@ console.log('\ncaption crowding');
   check(cap2.length > 0, `the same caption prints when there is room (${cap2.length} lines)`);
 }
 
+/* ------------------------------------------------------------------ 3c. naked means naked */
+
+console.log('\nnaked extends');
+{
+  /* Seven controls are named "Naked, Extend to Price". The first session's POC is traded through
+     again by the second, so its ray must stop THERE - not at the next profile, and not at the
+     right edge. */
+  const s0 = MODEL.sessions[0];
+  const back = s0.touchAfter(s0.poc);
+  check(back > s0.lastIndex,
+    `the model finds where a level is traded back through (bar ${back} after ${s0.lastIndex})`);
+
+  const g = geomFor();
+  const r = recorder();
+  drawTpoSessions(r.ctx, MODEL, g, cfgFor({
+    'tpoPoc.timePocRay': true, 'tpoPoc.raysNakedToAxis': false,
+    'tpoBlocks.showLetters': false, 'tpoSet.showWidthMultChart': false,
+  }));
+  /* The POC ray is a stroked horizontal line at the POC's y. Find its right end. */
+  const y = Math.round(g.yOf(s0.poc + s0.rowTick / 2)) + 0.5;
+  const ends = r.ops.filter((o) => o.op === 'lineTo' && Math.abs(o.args[1] - y) < 0.51)
+    .map((o) => o.args[0]);
+  check(ends.length > 0, 'the POC ray is drawn');
+  const stop = Math.max(...ends);
+  check(stop < g.barsW - 1,
+    `it stops short of the right edge (${stop.toFixed(0)} of ${g.barsW})`);
+  check(Math.abs(stop - g.barX(back)) < 1.5,
+    `it stops where price came back (${stop.toFixed(0)} vs bar ${back} at ${g.barX(back)})`);
+
+  /* And the axis option overrides all of that, which is what it says on it. */
+  const r2 = recorder();
+  drawTpoSessions(r2.ctx, MODEL, g, cfgFor({
+    'tpoPoc.timePocRay': true, 'tpoPoc.raysNakedToAxis': true,
+    'tpoBlocks.showLetters': false, 'tpoSet.showWidthMultChart': false,
+  }));
+  const ends2 = r2.ops.filter((o) => o.op === 'lineTo' && Math.abs(o.args[1] - y) < 0.51)
+    .map((o) => o.args[0]);
+  check(Math.max(...ends2) === g.barsW, 'Rays Naked, Extend to Axis runs to the axis regardless');
+}
+
 /* ------------------------------------------------------------------ 4. the width stepper */
 
 console.log('\nwidth stepper');

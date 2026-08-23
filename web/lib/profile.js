@@ -335,6 +335,35 @@ export function tpo(bars, opts = {}) {
   }
   if (!sessions.length) return empty;
 
+  /* WHERE A LEVEL STOPS BEING NAKED.
+   *
+   * Seven TPO controls are named "Naked, Extend to Price" and that is exactly what they mean: a
+   * level left behind by a session runs forward until price comes back and trades through it, and
+   * no further. The renderer had no way to answer that question, so it extended those levels to
+   * the next profile instead - which is neither the level's own reach nor a useful one.
+   *
+   * Answered here rather than at draw time because the answer depends only on the bars and the
+   * price, both of which are model inputs, and because the alternative is scanning forward
+   * through the window for six levels of twenty-five sessions on every frame. Lazy and cached:
+   * most sessions are never asked, and a level that IS asked is asked every frame. */
+  const touchCache = new Map();
+  for (const s of sessions) {
+    const from = s.lastIndex + 1;
+    s.touchAfter = (price) => {
+      if (!Number.isFinite(price)) return -1;
+      const key = `${from}|${price}`;
+      const hit = touchCache.get(key);
+      if (hit !== undefined) return hit;
+      let found = -1;
+      for (let i = from; i < bars.length; i++) {
+        if (price <= bars[i].high && price >= bars[i].low) { found = i; break; }
+      }
+      if (touchCache.size > 4000) touchCache.clear();
+      touchCache.set(key, found);
+      return found;
+    };
+  }
+
   const latest = sessions[sessions.length - 1];
   return {
     sessions,
