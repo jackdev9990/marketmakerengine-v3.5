@@ -26,6 +26,7 @@ import { SOURCES, BY_ID, isJunk, publicSources } from './sources.js';
 import { tag } from './tag.js';
 import { add, canonicalUrl, loadRecent, ringSize } from './store.js';
 import { learnAvatar, warmMarks, mark } from './marks.js';
+import { fetchKalshi, fetchPolymarket } from './odds.js';
 import type { NewsItem, Source, SourceHealth } from './types.js';
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
@@ -149,7 +150,7 @@ function toItem(src: Source, raw: RawItem, now: number): NewsItem {
     url: raw.url,
     cats,
     assets,
-    ...(src.kind === 'x' || src.kind === 'tg' ? { author: src.name } : {}),
+    ...(src.kind === 'x' || src.kind === 'tg' || src.kind === 'odds' ? { author: src.name } : {}),
   };
 }
 
@@ -179,7 +180,11 @@ async function poll(st: State): Promise<void> {
   const now = Date.now();
   try {
     let raws: RawItem[] | null;
-    if (st.src.kind === 'tg') {
+    if (st.src.kind === 'odds') {
+      /* A prediction market publishes prices, not headlines. The sentence is written here, from
+         a move the market actually made - see odds.ts for the editorial rule. */
+      raws = st.src.url === 'kalshi' ? await fetchKalshi() : await fetchPolymarket();
+    } else if (st.src.kind === 'tg') {
       raws = await fetchTelegram(st);
     } else if (st.src.kind === 'x') {
       const html = await queueX(st.src.url);

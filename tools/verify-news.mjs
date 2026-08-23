@@ -21,6 +21,7 @@ import { ASSETS, BY_SYM, TOPICS, SAFE_TICKERS } from '../src/news/assets.js';
 import { SOURCES, isJunk, publicSources } from '../src/news/sources.js';
 import { parseFeed, parseX, parseTelegram, decode, trimPublisher } from '../src/news/parse.js';
 import { canonicalUrl } from '../src/news/store.js';
+import { oddsTitle } from '../src/news/odds.js';
 
 const fail = [];
 const bad = (msg) => fail.push(msg);
@@ -126,8 +127,11 @@ for (const s of SOURCES) {
   if (ids.has(s.id)) bad(`sources: ${s.id} is listed twice`);
   ids.add(s.id);
   if (!/^[a-z0-9-]{2,32}$/.test(s.id)) bad(`sources: ${s.id} is not a usable id (it becomes a URL path)`);
-  if (!['rss', 'gnews', 'x', 'tg'].includes(s.kind)) bad(`sources: ${s.id} has no adapter for kind ${s.kind}`);
-  if ((s.kind === 'x' || s.kind === 'tg') && !/^[A-Za-z0-9_]{1,32}$/.test(s.url)) {
+  if (!['rss', 'gnews', 'x', 'tg', 'odds'].includes(s.kind)) bad(`sources: ${s.id} has no adapter for kind ${s.kind}`);
+  if (s.kind === 'odds' && !['kalshi', 'polymarket'].includes(s.url)) {
+    bad(`sources: ${s.id} is an odds source with no reader for "${s.url}"`);
+  }
+  if ((s.kind === 'x' || s.kind === 'tg' || s.kind === 'odds') && !/^[A-Za-z0-9_]{1,32}$/.test(s.url)) {
     bad(`sources: ${s.id} reads an account, so its url must be a bare handle`);
   }
   if (s.kind === 'rss' || s.kind === 'gnews') {
@@ -206,6 +210,21 @@ if (titleKey('BREAKING: Oil jumps 3% - Reuters') !== titleKey('Oil jumps 3%')) {
 if (titleKey('Bitcoin tops $100,000') === titleKey('Bitcoin tops $90,000')) {
   bad('store: two different headlines must not share a title key');
 }
+
+/* ------------------------------------------------------- 5. prediction markets
+ * A market becomes a headline only when it MOVED, and the sentence has to read like one. */
+if (oddsTitle('Fed cuts rates in December', 0.62, 0.54) !== 'Fed cuts rates in December: 62%, up 8 points') {
+  bad(`odds: a moved market reads wrong - "${oddsTitle('Fed cuts rates in December', 0.62, 0.54)}"`);
+}
+if (oddsTitle('Bitcoin above $100k', 0.4, 0.41) !== 'Bitcoin above $100k: 40%, down 1 point') {
+  bad(`odds: a one point move must be singular - "${oddsTitle('Bitcoin above $100k', 0.4, 0.41)}"`);
+}
+if (oddsTitle('Bitcoin above $100k', 0.4, null) !== 'Bitcoin above $100k: 40%') {
+  bad('odds: with no previous price there is no move clause');
+}
+/* And it must survive the tagger, or a prediction-market row arrives with no pill under it. */
+const oddsTagged = tag(oddsTitle('Will Bitcoin dip to $75,000 in August', 0.6, 0.69), undefined, { fallback: ['macro'] });
+if (!oddsTagged.assets.some((a) => a.sym === 'BTC')) bad('odds: a bitcoin market must tag BTC');
 
 if (fail.length) {
   console.log(`news: ${fail.length} problem(s)`);

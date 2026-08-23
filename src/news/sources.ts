@@ -124,15 +124,37 @@ export const SOURCES: Source[] = [
     home: 'https://t.me/thekobeissiletter', cats: ['macro'], every: 120 },
   { id: 'wublockchain', beat: true, name: 'Wu Blockchain', kind: 'tg', url: 'WuBlockchainEnglish',
     home: 'https://t.me/WuBlockchainEnglish', cats: ['crypto'], every: 120 },
+  /* ---------------------------------------------------------- the odds
+   *
+   * KALSHI IS READ FROM ITS OWN EXCHANGE, not from its account. The owner asked for that account
+   * because of what it posts - "our traders forecast Bitcoin hits X" - and that number is a price
+   * on their public API minutes before it is a tweet. No key, no quota, and it arrives first.
+   *
+   * Polymarket comes with it because it is the venue the reference tool's own screenshot quotes
+   * second-hand through Unusual Whales ("a 43% chance that Bitcoin hits $90,000"), and reading it
+   * directly is both free and faster. See odds.ts for what turns a price into a headline. */
+  { id: 'kalshi', name: 'Kalshi', kind: 'odds', url: 'kalshi',
+    home: 'https://kalshi.com', cats: ['macro'], every: 300 },
+  { id: 'polymarket', name: 'Polymarket', kind: 'odds', url: 'polymarket',
+    home: 'https://polymarket.com', cats: ['macro'], every: 300 },
+
+  /* ------------------------------------------------------- what X still has
+   *
+   * Two accounts publish nowhere else, and X's public embed endpoint is the only free route to
+   * them. It was measured from two addresses on 2026-08-23: this machine and the production box.
+   * A burst refuses the whole IP; a polite cadence still returns a FROZEN snapshot for some
+   * handles - unusual_whales' timeline came back seven weeks old with no error at all, which is
+   * worse than a refusal because it looks like a quiet account.
+   *
+   * So both are OFF by default with the reason on them. They cost nothing switched off, they work
+   * the day X loosens that endpoint, and the alternative - shipping two sources that are quietly
+   * months behind - is the kind of thing that makes a reader distrust the other twenty-six. */
   { id: 'firstsquawk', name: 'First Squawk', kind: 'x', url: 'FirstSquawk',
-    home: 'https://x.com/FirstSquawk', cats: ['macro'], every: 600,
-    note: 'X only. Their public embed endpoint is rate limited per address, so this one is polled slowly and can fall behind.' },
+    home: 'https://x.com/FirstSquawk', cats: ['macro'], every: 600, off: true,
+    note: 'X only, and X rate limits this endpoint per address. FinancialJuice and Walter Bloomberg carry the same macro squawk on Telegram and are on by default.' },
   { id: 'unusualwhales', beat: true, name: 'Unusual Whales', kind: 'x', url: 'unusual_whales',
-    home: 'https://x.com/unusual_whales', cats: ['stocks'], every: 600,
-    note: 'X only, and rate limited per address. Polled slowly.' },
-  { id: 'kalshi', name: 'Kalshi', kind: 'x', url: 'Kalshi',
-    home: 'https://x.com/Kalshi', cats: ['world'], every: 600,
-    note: 'X only, and rate limited per address. Polled slowly.' },
+    home: 'https://x.com/unusual_whales', cats: ['stocks'], every: 600, off: true,
+    note: 'X answers for this handle with a snapshot that was seven weeks old when measured, and their site publishes no feed. Polymarket, which they mostly quote, is read directly instead.' },
 ];
 
 export const BY_ID = new Map(SOURCES.map((s) => [s.id, s]));
