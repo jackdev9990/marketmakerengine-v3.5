@@ -159,6 +159,12 @@ let markerWithheld = null;
 
 const PERIOD_WORDS = { d: 'today', pd: 'yesterday', w: 'this week', pw: 'last week', m: 'this month', pm: 'last month' };
 
+/* What the legend was built with, so a frame that learns something after the legend is laid out
+   can ask for one more. The rows are assembled before the markers are drawn - the levels are not
+   known until then - so the very first paint of a chart would otherwise carry no note until
+   something else happened to repaint it. */
+let markerNoteShown = '';
+
 /** The legend own words for a withheld profile, or empty when there is nothing to say. */
 function markerShortfall() {
   if (!markerWithheld || !markerWithheld.size) return '';
@@ -2768,7 +2774,7 @@ function draw() {
     ['bb.show', `BB ${cfg('bb.length')} ${cfg('bb.mult')}`, 'bb'],
     ['profile.show', 'Volume Profile', 'profile', 'vp'],
     ['tpo.show', 'TPO', 'tpo', 'tpo'],
-    ['markers.show', 'Auto Markers', 'markers', 'mrk', markerShortfall()],
+    ['markers.show', 'Auto Markers', 'markers', 'mrk', (markerNoteShown = markerShortfall())],
     ['btLimit.show', 'Big Trades (limit)', 'btLimit', 'big'],
     ['btMarket.show', 'Big Trades (market)', 'btMarket', 'big'],
     ['btLive.show', 'Live Flow', 'btLive', 'big'],
@@ -2798,7 +2804,13 @@ function draw() {
     ctx.save();
     ctx.font = `${cfg('chart.topInfoFontSize') || 11}px ${fontStack(cfg('chart.font'))}`;
     let w = 0;
-    for (const it of legendItems) w = Math.max(w, ctx.measureText(it.label).width);
+    /* The NOTE counts too. It is drawn after the name on the same row, so a level tag that
+       stepped past the name alone landed on top of "today is 46% recorded".
+       See markerShortfall. */
+    for (const it of legendItems) {
+      w = Math.max(w, ctx.measureText(it.label).width
+        + (it.note ? ctx.measureText(it.note).width : 0));
+    }
     ctx.restore();
     return w ? w + 34 : 0;   // the gear, the padding and the chip's own box
   })();
@@ -3313,6 +3325,8 @@ function draw() {
       void seriesKey;
       markerPartial = MRK.partialPeriods ? MRK.partialPeriods(levels) : null;
       markerWithheld = MRK.withheldPeriods ? MRK.withheldPeriods(levels) : null;
+      /* One more frame, and only when the answer actually changed - see markerNoteShown. */
+      if (markerShortfall() !== markerNoteShown) schedule();
       /* A level's line starts where its PERIOD started. Off the left of the loaded window - the
          usual case, since a day's levels are watched from inside that day - means the left edge. */
       const startX = (ms) => {
