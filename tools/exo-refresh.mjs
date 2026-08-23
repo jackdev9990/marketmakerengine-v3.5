@@ -83,7 +83,14 @@ for (const [from, to] of [
   console.log('wrote ' + to);
 }
 
-// The gap report reads the refreshed JSON from the repo, so it runs last and from the repo.
+// The gap report reads the refreshed JSON from the repo, so it runs from the repo.
 run('exo-gap-report.mjs', root);
+
+// The hotkey and session reports read the raw blobs, so they take the snapshot directory. They are
+// part of the refresh rather than one-off scripts precisely so they cannot quietly go stale.
+console.log('\n== exo-hotkeys.mjs');
+execFileSync(process.execPath, [join(here, 'exo-hotkeys.mjs'), dir], { cwd: root, stdio: 'inherit' });
+console.log('\n== exo-sessions.mjs (his session presets, for reference/EXO-SESSIONS.md)');
+execFileSync(process.execPath, [join(here, 'exo-sessions.mjs')], { cwd: dir, stdio: 'inherit' });
 
 console.log('\nNow check our defaults against it:  npm run verify:exoparity');
