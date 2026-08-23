@@ -41,6 +41,10 @@ globalThis.innerWidth = 1600; globalThis.innerHeight = 900;
 globalThis.localStorage = { getItem: () => null, setItem: noop, removeItem: noop };
 globalThis.document = {
   createElement: mk, createElementNS: mk, addEventListener: noop,
+  /* A fragment behaves like an element here: children in, appended as one. The favourite star
+     builds its two glyphs into one (icons.js starGlyphs), and a stub without it fails a module
+     that is correct in every browser - the false alarm the header above warns about. */
+  createDocumentFragment: mk,
   /* The object tree renders into a panel that lives in the page rather than into a window it
      creates, so it looks its host up by id. */
   getElementById: () => mk(),

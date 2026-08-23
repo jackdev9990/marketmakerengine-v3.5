@@ -51,7 +51,7 @@
   .ip-venue, .ip-tab { min-height: 36px; }
   .ws-row { min-height: 40px; }
   .ws-icon { width: 34px; height: 34px; }
-  .symrow, .pick-row { min-height: 38px; }
+  .symrow { min-height: 38px; }
   .tab { min-height: 34px; }
   .tab-add { min-width: 36px; }
   .sb-btn, button.sb { min-height: 28px; }

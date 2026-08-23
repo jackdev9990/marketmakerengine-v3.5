@@ -353,87 +353,16 @@ body.panel .statusbar { display: none; }
 }
 .newtab-back:hover { color: var(--ink); }
 
-/* --------------------------- indicator picker (used by the chart panel) */
-/* Panels this half added: the indicator picker, the per-indicator windows, and the key card.
+/* Panels this half added: the per-indicator windows and the key card.
  *
  * Kept in their own file so two people can work on the look at once without fighting over one
  * stylesheet. Everything reads the same custom properties as the rest of the app, so a theme
  * change moves these too.
- */
-
-/* ------------------------------------------------------------ indicator picker */
-
-.pick-root { display: flex; flex-direction: column; height: 100%; gap: 8px; padding: 10px; }
-/* Box, corner and focus: the field role, controls.css. */
-.pick-search {
-  font: inherit;
-  font-size: var(--t-md);
-  padding: 0 10px;
-}
-.pick-body { display: flex; gap: 10px; flex: 1; min-height: 0; }
-
-.pick-side { flex: 0 0 180px; display: flex; flex-direction: column; gap: 1px; overflow-y: auto; }
-.pick-side-head {
-  color: var(--ink-faint);
-  font-size: var(--t-xs);
-  font-weight: var(--w-semi);
-  letter-spacing: var(--tr-label);
-  text-transform: uppercase;
-  padding: 6px 8px 4px;
-}
-.pick-cat {
-  font: inherit;
-  font-size: var(--t-md);
-  text-align: left;
-  color: var(--ink-dim);
-  background: transparent;
-  border: 0;
-  border-radius: var(--r);
-  padding: 7px 9px;
-  cursor: pointer;
-}
-.pick-cat:hover { color: var(--ink); }
-.pick-cat.on { background: var(--sel); color: var(--ink); }
-
-.pick-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; }
-.pick-row {
-  display: grid;
-  grid-template-columns: 1fr auto auto;
-  align-items: center;
-  gap: 8px;
-  border-radius: var(--r);
-  padding: 2px 6px 2px 2px;
-}
-.pick-row:hover .pick-name { color: var(--ink); }
-.pick-main {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  text-align: left;
-  font: inherit;
-  color: var(--ink-dim);
-  background: transparent;
-  border: 0;
-  padding: 7px 8px;
-  cursor: pointer;
-}
-.pick-name { font-size: var(--t-md); }
-.pick-blurb { font-size: var(--t-xs); color: var(--ink-faint); line-height: var(--lh-ui); }
-/* An indicator that is ON says so in words. A coloured dot alone makes the reader guess which
-   state the colour means. */
-.pick-state { font-size: var(--t-xs); color: var(--buy-hi); min-width: 18px; text-align: right; }
-.pick-row.on { background: var(--sel); }
-.pick-row.on .pick-name { color: var(--ink); }
-.pick-gear {
-  font-size: var(--t-md);
-  color: var(--ink-faint);
-  background: transparent;
-  border: 0;
-  padding: 4px 6px;
-  cursor: pointer;
-  border-radius: var(--r);
-}
-.pick-gear:hover { color: var(--ink); }
+ *
+ * The indicator picker that opened this section is GONE: it was a second implementation of the
+ * Indicators menu (lib/indicators-menu.js), reachable from exactly one menu entry, and two
+ * dialogs answering one label is how a product reads as two products. Its pick-* rules left
+ * with it. */
 
 /* ---------------------------------------------------------------- theme panel */
 
@@ -949,7 +878,13 @@ body.view-page .bar { display: none; }
      of sentences rather than a tape. 228px is the widest phrase the feed actually produces, with a
      little headroom; minmax(0, ...) so the one narrow band between 641px and 654px shrinks it
      rather than overflowing the row. */
-  grid-template-columns: 14px 84px minmax(0, 228px) 92px 108px 1fr 46px;
+  /* THE SLACK GOES TO THE EVENT, NOT TO A HOLE BEFORE THE WALLET. With the flexible track on the
+     wallet, a 1440px panel put six hundred pixels of nothing between the price and the address:
+     the row read as two islands rather than one line. Giving it to the phrase spreads the columns
+     the way a table spreads them - names left, numbers right - and because every row shares one
+     template the alignment is unaffected. The chip inside the phrase is pushed to the right of its
+     track, so it still sits against the size it qualifies. */
+  grid-template-columns: 14px 84px minmax(228px, 1fr) 92px 108px 150px 46px;
   align-items: center;
   gap: 8px;
   padding: 5px 16px;
@@ -1282,15 +1217,11 @@ body.view-page .bar { display: none; }
 
    and the drawn sweep stands down for it. Any still or animated format the browser will accept in
    a background-image works, gif and webp included. */
-.fl-row.whale {
-  --fl-heat: 1;
-  border-top: 1px solid color-mix(in srgb, var(--sell-hi) 55%, transparent);
-  border-bottom: 1px solid color-mix(in srgb, var(--sell-hi) 55%, transparent);
-}
-.fl-row.whale.up {
-  border-top-color: color-mix(in srgb, var(--buy-hi) 55%, transparent);
-  border-bottom-color: color-mix(in srgb, var(--buy-hi) 55%, transparent);
-}
+/* NO RULE AROUND IT. The event used to be drawn with a coloured hairline top and bottom, which on
+   a quiet ground reads as an outlined box - a row that looks selected rather than large. The
+   backdrop and the white ink are the treatment; the border was the part that made it look made
+   rather than designed. */
+.fl-row.mega { --fl-heat: 1; }
 /* WHITE, not brightened dim. At full ground there is one legible ink and this is it - a whale row
    is the only place in the feed where the text is lighter than its ground is dark. */
 .fl-row.whale .fl-coin,
@@ -1584,12 +1515,18 @@ body.view-page .bar { display: none; }
   display: flex; align-items: center; justify-content: space-between;
   height: 5px; flex: 0 0 auto; background: none;
 }
+/* The row leads with the asset's mark now, so the preview does too. A silhouette that has lost
+   the one element the row is recognised by is a silhouette of the previous version. */
+.aw-skel-watch i::before {
+  content: ''; width: 5px; height: 5px; border-radius: 50%;
+  background: var(--line-2); flex: 0 0 auto; margin-right: 4px;
+}
 .aw-skel-watch u, .aw-skel-watch s {
   display: block; height: 100%; border-radius: 1px; background: var(--line-2); text-decoration: none;
 }
-.aw-skel-watch u { width: 34%; }
+.aw-skel-watch u { width: 30%; }
 .aw-skel-watch s { width: 22%; }
-.aw-skel-watch i:nth-child(even) u { width: 44%; }
+.aw-skel-watch i:nth-child(even) u { width: 40%; }
 .aw-skel-watch i:nth-child(even) s { width: 17%; }
 /* NEWS: a square mark, a headline that runs most of the width, and a short pill under it. That
    silhouette is the row itself at a third of the size, which is the whole point of these previews:

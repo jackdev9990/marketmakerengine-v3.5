@@ -6,7 +6,9 @@
  * invisible to every other check in this repo: the fields were declared, read, rendered and
  * audited. Only the door was missing.
  *
- * So this walks the doors: menu entries, toolbar toggles, pane gears, and the indicator picker.
+ * So this walks the doors: menu entries, toolbar toggles, pane gears, and the Indicators menu.
+ * (The menu replaced the old indicator picker - one label, one dialog - so its catalogue is the
+ * row set walked here.)
  */
 
 const noop = () => {};
@@ -26,9 +28,10 @@ globalThis.document = {
 
 const { MENUS, INDICATORS: TOGGLES, RAIL } = await import('../web/lib/chrome.js');
 const { INDICATORS } = await import('../web/lib/indicator-dialog.js');
-const { CATALOGUE } = await import('../web/lib/indicator-picker.js');
+const { catalogue } = await import('../web/lib/indicators-menu.js');
 const { GROUP_TO_PAGE } = await import('../web/lib/settings-layout.js');
 const { defaults } = await import('../web/lib/settings.js');
+const CATALOGUE = catalogue();
 
 const tree = defaults();
 const opens = (id) => Boolean(INDICATORS[id] || GROUP_TO_PAGE[id]);
@@ -58,9 +61,10 @@ for (const g of ['dbars', 'oi', 'nl', 'ns', 'fpbs']) {
 }
 
 for (const c of CATALOGUE) {
+  if (c.tool) continue; // a tool row arms the pointer; verify-indmenu proves the tool exists
   const [g, k] = c.path.split('.');
-  if (!tree[g]?.fields?.[k]) dead.push(`picker "${c.name}" -> missing field ${c.path}`);
-  if (!opens(c.dialog)) dead.push(`picker "${c.name}" gear -> ${c.dialog} opens nothing`);
+  if (!tree[g]?.fields?.[k]) dead.push(`indicators menu "${c.name}" -> missing field ${c.path}`);
+  if (!opens(c.group)) dead.push(`indicators menu "${c.name}" gear -> ${c.group} opens nothing`);
 }
 
 console.log(`entry points checked: ${

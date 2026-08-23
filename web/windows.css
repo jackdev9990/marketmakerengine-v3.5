@@ -1355,7 +1355,6 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
 [data-chrome-native] .ws-row.on *,
 [data-chrome-native] .ot-row.on *,
 [data-chrome-native] .dw-wrow.on *,
-[data-chrome-native] .pick-row.on *,
 [data-chrome-native] .pp-item.on,
 
 /* Menus: square, hard-bordered, and the highlight is a solid accent bar across the full row. */
@@ -1512,6 +1511,29 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
   z-index: 4;
   pointer-events: auto;
 }
+/* The readout, right-aligned in the band. Tabular figures because a price that changes width as it
+   ticks makes the whole row twitch, and the key letters are dimmed because O H L C is grammar. */
+.lv-legend {
+  margin-left: auto;
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: var(--t-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-dim);
+}
+/* The band's own divider: full-height hairline, the same one the toolbar's edge is drawn in. */
+.lv-sep { width: 1px; align-self: stretch; margin: 6px 2px; background: var(--line); flex: 0 0 auto; }
+.lv-lg-sym { color: var(--ink); font-weight: var(--w-medium); }
+.lv-lg-tf { color: var(--ink-faint); }
+.lv-lg-cell { display: inline-flex; align-items: baseline; gap: 3px; }
+.lv-lg-k { color: var(--ink-faint); }
+.lv-lg-cell.up .lv-lg-v, .lv-lg-chg.up { color: var(--buy-hi); }
+.lv-lg-cell.down .lv-lg-v, .lv-lg-chg.down { color: var(--sell-hi); }
+
 .lv-tfrow { display: flex; gap: 2px; }
 /* An author `display` outranks the UA's `[hidden] { display: none }`, so the attribute this row
    is toggled with only works if the rule says so itself. Gated by tools/verify-hidden.mjs. */

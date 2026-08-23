@@ -1903,7 +1903,6 @@ body.panel { position: relative; }
 .ws-row,
 .tpl-row,
 .ot-row,
-.pick-row,
 .sb,
 .tab {
   transition: background 110ms linear, color 110ms linear;
@@ -1912,7 +1911,7 @@ body.panel { position: relative; }
 @media (prefers-reduced-motion: reduce) {
   .ctxmenu, .cp, .set-ac, .railtip, .dw-pop { animation: none; }
   .ctx-item, .cp-chip, .im-row, .wl-row, .set-navitem, .ip-row, .ws-row, .tpl-row,
-  .ot-row, .pick-row, .sb, .tab { transition: none; }
+  .ot-row, .sb, .tab { transition: none; }
 }
 
 /* --------------------------------------------------- viewport controls
