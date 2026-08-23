@@ -8013,12 +8013,14 @@ $('textBtn').addEventListener('click', () => pickerMenu($('textBtn'), 'chart.tex
 /* The phone action bar. Wired to the SAME actions every other door uses - it is a set of
  * shortcuts, not a second implementation. Shown only where the desktop toolbar is hidden. */
 const mobilebar = $('mobilebar');
-/* COARSE as well as narrow, for the reason written at the top of mobile.css: the width a panel
-   frame reports is the panel's, so a split screen on a desktop was handing the chart the phone
-   app - and with it the loss of the cluster and Tick controls. The stylesheet is gated the same
-   way, and the two have to agree or the bar appears without the layout that makes room for it. */
-if (mobilebar && typeof matchMedia !== 'undefined'
-    && matchMedia('(max-width: 640px)').matches && COARSE) {
+/* ONE DECISION, MADE ONCE, IN mobile-boot.js - see PHONE in lib/device.js.
+ *
+ * This was `matchMedia('(max-width: 640px)') && COARSE`, re-deriving the answer from the two
+ * conditions that used to be the whole test. They stopped being the whole test the day landscape
+ * was fixed: a phone on its side is 844 points wide, so the boot script stamped it a phone, the
+ * stylesheet laid out for one, and this line said no - the view bar and the action bar simply did
+ * not appear. Reading the attribute is the only version of this that cannot drift again. */
+if (mobilebar && PHONE) {
   mobilebar.hidden = false;
   /* The view bar comes up with it, gated on exactly the same test - the stylesheet is gated that
      way too, and a bar that appears without the layout that makes room for it lands on the

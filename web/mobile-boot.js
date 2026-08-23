@@ -33,10 +33,28 @@
     try { inFrame = window.self !== window.top; } catch (e) { inFrame = true; }
 
     /* Width AND a coarse pointer. Width alone catches a narrow desktop window, where every
-       desktop affordance still works and taking them away would be a downgrade. */
-    var narrow = Math.min(window.innerWidth, window.screen ? window.screen.width : 9999) <= 820;
+       desktop affordance still works and taking them away would be a downgrade.
+     *
+     * THE SCREEN'S SHORTER SIDE, not its width. `screen.width` ROTATES on Android and on iPadOS,
+     * so a phone turned landscape reports 844 - past the 820 threshold - and the whole phone
+     * build switched itself off mid-session: the view bar, the tick stepper, the sheets, all of
+     * it replaced by the desktop toolbar on a 390-point-tall screen. Turning a phone sideways is
+     * a normal thing to do with a chart, and it is the one gesture that made this the wrong app.
+     *
+     * The shorter side does not rotate, so it answers the question actually being asked - how big
+     * is this device - rather than which way up it is being held. innerWidth stays in the test,
+     * because a narrow window on a big touchscreen is still a window. */
+    var scr = window.screen || {};
+    var shortSide = Math.min(scr.width || 9999, scr.height || 9999);
+    var narrow = Math.min(window.innerWidth, shortSide) <= 820;
     var coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
-    var isPhone = forced === 'mobile' || (forced !== 'desktop' && narrow && coarse);
+    /* AND NOT INSIDE THE DESKTOP SHELL. The header of this file has always said the test is
+       width AND coarse AND not-framed, and the code only used the first two - so a narrow PANEL
+       in a desktop split, on a machine with a touchscreen, was stamped as a phone and lost the
+       cluster and tick controls on the one pane where a footprint was being read. On a real
+       phone the shell is never reached: this script redirects away from it before any frame
+       exists. */
+    var isPhone = forced === 'mobile' || (forced !== 'desktop' && narrow && coarse && !inFrame);
 
     if (!isPhone) return;
     root.setAttribute('data-mobile', '1');

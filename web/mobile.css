@@ -22,6 +22,18 @@
  * compresses, and every control stays reachable.
  */
 
+/* THE BREAKPOINT IS TWO CONDITIONS, AND THE SECOND ONE IS A PHONE LYING ON ITS SIDE.
+ *
+ * Width alone meant the whole phone layer switched off the moment anybody turned their phone
+ * landscape: 844 x 390 is past 640, so the view bar, the tick stepper, the sheets and the thumb
+ * bar all left and the desktop toolbar arrived on a 390-point-tall screen. Turning a chart
+ * sideways to see more bars is the most obvious thing anyone does with one.
+ *
+ * The second condition is short AND not wide: a landscape phone is 844 x 390 and a touchscreen
+ * laptop is 1920 x 1080, so 950 separates them without needing to know about either. mobile-boot
+ * makes the same decision in JS off the screen's SHORTER side, which does not rotate - the two
+ * have to agree, or the bar appears without the layout that makes room for it. */
+
 /* Marked phone-only in markup, shown only under the same breakpoint everything else here uses. */
 .phone-only { display: none; }
 
@@ -30,7 +42,8 @@
    for why the decision is width AND a coarse pointer AND not inside the desktop shell. */
 .mtabs[hidden] { display: none; }
 
-@media (max-width: 640px) and (pointer: coarse) {
+@media (max-width: 640px) and (pointer: coarse),
+       (max-height: 500px) and (max-width: 950px) and (pointer: coarse) {
   .phone-only { display: initial; }
 
   /* ONE NUMBER FOR EVERY CONTROL A THUMB PRESSES ON THIS SCREEN.
@@ -1047,7 +1060,8 @@
    The line above is the sentence, in the row's own colour: what, which way, how much. The line
    below is where and when, quiet: the price, the wallet, the clock. It is also 44 points tall,
    which is the first time a row you can tap through to a wallet has been a target. */
-@media (max-width: 640px) and (pointer: coarse) {
+@media (max-width: 640px) and (pointer: coarse),
+       (max-height: 500px) and (max-width: 950px) and (pointer: coarse) {
   .fl-row {
     grid-template-columns: 16px minmax(0, auto) minmax(0, 1fr) auto;
     grid-template-rows: auto auto;
@@ -1078,6 +1092,31 @@
 /* The Liquidation Map view on a phone: the canvas IS the product; the wallet board and the
    pill row would each cost a third of the height, so the board folds away and the search
    stays. The drill-in still names every wallet - one tap deeper. */
-@media (max-width: 640px) and (pointer: coarse) {
+@media (max-width: 640px) and (pointer: coarse),
+       (max-height: 500px) and (max-width: 950px) and (pointer: coarse) {
   .lv-side { display: none; }
+}
+
+/* ------------------------------------------------------ a phone on its side
+
+   390 points of height with 98 of top chrome and 56 at the thumb is forty per cent of the screen
+   spent on furniture, on the orientation people turn to specifically because they want more
+   chart. Nothing is taken away - the view bar, the toolbar and the action bar are all still there
+   and still driveable - they are drawn at the smaller of the two thumb sizes, which is the one
+   TradingView's own phone header uses. 118 points instead of 154.
+
+   Height, not orientation: a folding phone half-open is short in both directions and wants the
+   same thing. */
+@media (max-height: 500px) and (max-width: 950px) and (pointer: coarse) {
+  :root { --m-ctl: 34px; }
+  header.bar { padding: 3px 8px; }
+  .mtabs { padding: 0 6px; }
+  .mobilebar { --mb-pad: 4px; --mb-btn: 34px; }
+  .mobilebar button { height: 34px; }
+  .stage { padding-bottom: calc(42px + env(safe-area-inset-bottom)); }
+  #replayBar { bottom: calc(42px + env(safe-area-inset-bottom)); }
+  /* A sheet may take the whole screen here - 84% of 390 is 327 points, which is four rows. */
+  .msheet { max-height: 94%; }
+  .ctxmenu.sheet { max-height: 88%; }
+  .win.sheet { height: 94% !important; }
 }
