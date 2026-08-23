@@ -21,6 +21,11 @@ import { politeFetch } from '../util/http.js';
 import type { BookSnapshot } from './bybitBook.js';
 
 const POLL_MS = 30_000;
+/* A fresh room's first poll is a multi-megabyte download and can take seconds - too long for a
+   page that just opened. So a room LINGERS after its last viewer leaves: the held copy stays
+   warm for ten minutes, a rejoining page paints from it instantly, and the poll (gated on
+   listeners) simply stops running while nobody watches. */
+const LINGER_MS = 600_000;
 const REST = 'https://api.exchange.coinbase.com/products';
 
 type Listener = (b: BookSnapshot) => void;
@@ -31,6 +36,7 @@ interface Room {
   timer: NodeJS.Timeout | null;
   last: BookSnapshot | null;
   busy: boolean;
+  reap: NodeJS.Timeout | null;
 }
 
 const rooms = new Map<string, Room>();
@@ -87,21 +93,29 @@ export function subscribeCoinbaseFullBook(product: string, fn: Listener): () => 
   const key = product.toUpperCase();
   let room = rooms.get(key);
   if (!room) {
-    room = { product: key, listeners: new Set(), timer: null, last: null, busy: false };
+    room = { product: key, listeners: new Set(), timer: null, last: null, busy: false, reap: null };
     rooms.set(key, room);
     room.timer = setInterval(() => void poll(room!), POLL_MS);
     room.timer.unref?.();
-    void poll(room);
   }
+  if (room.reap) { clearTimeout(room.reap); room.reap = null; }
   room.listeners.add(fn);
+  /* The held copy first - instant paint - and a fresh poll behind it if the copy has aged. */
   if (room.last) fn(room.last);
+  if (!room.last || Date.now() - room.last.ts >= POLL_MS) void poll(room);
   return () => {
     const r = rooms.get(key);
     if (!r) return;
     r.listeners.delete(fn);
     if (r.listeners.size) return;
-    if (r.timer) clearInterval(r.timer);
-    rooms.delete(key);
+    if (r.reap) clearTimeout(r.reap);
+    r.reap = setTimeout(() => {
+      const dead = rooms.get(key);
+      if (!dead || dead.listeners.size) return;
+      if (dead.timer) clearInterval(dead.timer);
+      rooms.delete(key);
+    }, LINGER_MS);
+    r.reap.unref?.();
   };
 }
 
