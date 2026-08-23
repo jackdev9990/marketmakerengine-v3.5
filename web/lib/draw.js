@@ -322,6 +322,30 @@ function tint(t, steps, stopPct) {
 /* Low-to-high ramp with the same quantisation the alpha tint uses, so "20 steps" means the same
  * thing whether weight is carried by transparency or by colour. Low is a single neutral; the two
  * high ends are the sides, which is why there are three stops and not two. */
+/* --------------------------------------------------- the grid the SCREEN has
+ *
+ * A CSS pixel is not a device pixel, and on Windows it usually is not even close: at the 125% and
+ * 150% display scaling most laptops ship with, a coordinate rounded to a whole CSS pixel lands on
+ * 1.25 or 1.5 device pixels, and the renderer draws a soft edge there whatever the code intended.
+ * Every row boundary in the footprint was rounded that way, so on those machines the whole ladder
+ * carried a blurred seam along the top and bottom of every cell - at 100% and 200% it looked
+ * exactly as sharp as it was meant to, which is why it survived so long.
+ *
+ * Snapping to the DEVICE grid instead costs nothing and is the difference between a printed cell
+ * and a photographed one. The cap matches the backing store the canvas is actually sized to, so
+ * the two agree about what a pixel is; in node - the gates - there is no ratio and everything
+ * stays on whole numbers exactly as before.
+ */
+export const deviceRatio = (geom) => {
+  const d = geom && geom.dpr;
+  if (d > 0) return Math.min(2, d);
+  const g = typeof devicePixelRatio === 'number' && devicePixelRatio > 0 ? devicePixelRatio : 1;
+  return Math.min(2, g);
+};
+
+/** Round to the nearest whole DEVICE pixel, expressed back in CSS units. */
+export const snapTo = (v, dpr) => Math.round(v * dpr) / dpr;
+
 const rampCache = new Map();
 
 /* ------------------------------------------------------------------ OKLab
@@ -727,6 +751,9 @@ export function drawClusters(ctx, bar, geom, cfg, basisFor) {
      blend twice along it. */
   ctx.globalAlpha = 1;
 
+  const dpr = deviceRatio(geom);
+  const px = 1 / dpr; // one device pixel, in the units this context draws in
+
   for (let i = 0; i < bar.cells.length; i++) {
     const c = bar.cells[i];
     const yTop = yOf(c.price + tick);
@@ -749,10 +776,14 @@ export function drawClusters(ctx, bar, geom, cfg, basisFor) {
 
        X stays fractional on purpose - sub-pixel horizontal position is what makes a pan look
        continuous, and snapping it brings back the choppy-squares drag. */
-    const ry = Math.round(yTop);
-    const rowH = Math.max(1, Math.round(yBot) - ry);
-    const gap = margin && rowH >= 4 ? 1 : 0;
-    const rh = Math.max(1, rowH - gap);
+    /* On the DEVICE grid, and the separator is ONE DEVICE PIXEL rather than one CSS pixel. At a
+       2x backing store a one-CSS-pixel margin is a two-pixel gutter, which is what turned a
+       ladder of cells into a stack of separate lozenges; a single device pixel reads as a rule
+       between rows, which is what it is. */
+    const ry = snapTo(yTop, dpr);
+    const rowH = Math.max(px, snapTo(yBot, dpr) - ry);
+    const gap = margin && rowH >= 4 * px ? px : 0;
+    const rh = Math.max(px, rowH - gap);
     const paint = (color, weight) => dimmed(color, (weight ?? 1) * dim);
 
     switch (mode) {
@@ -935,6 +966,8 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
     return g ? inkFor(g) : bare;
   };
 
+  const dpr = deviceRatio(geom);
+  const px = 1 / dpr;
   const twoSided = cfg.textMode === 'Bid-Ask' || cfg.textMode === 'Imbalance';
 
   /* The font follows the ROW and the COLUMN, not the row alone - Sierra documents exactly this
@@ -953,7 +986,11 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
   if (size < 6) return; // below six pixels a digit is a smudge, not a number
   ctx.font = `${size}px ${fontStack(cfg.font)}`;
   ctx.textBaseline = 'middle';
-  ctx.globalAlpha = 0.95;
+  /* FULL STRENGTH. Ninety-five per cent was a hair of softness applied to every digit on the
+     pane - not enough to read as transparency, exactly enough to stop a glyph landing on the
+     pixels it was hinted for. The ink is already chosen for contrast against its own cell; if a
+     number needs to be quieter than that, the answer is a quieter colour, not a veil. */
+  ctx.globalAlpha = 1;
   // a number that does not fit its half-cell bleeds into the neighbour bar and turns the whole
   // chart into soup - skip it instead. ~0.62em per glyph for the monospace stack.
   const charW = size * 0.62;
@@ -990,9 +1027,12 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
     /* The SAME integer lattice the fill pass uses, so a digit is centred in the cell that was
        actually painted rather than in the fractional one it was computed from. Half a pixel out
        is enough to make a column of numbers look like it is drifting against its own rows. */
-    const ry = Math.round(yTop);
-    const rh = Math.max(1, Math.round(yBot) - ry);
-    const baseline = ry + Math.round(rh / 2);
+    const ry = snapTo(yTop, dpr);
+    const rh = Math.max(px, snapTo(yBot, dpr) - ry);
+    /* The baseline lands on the device grid too. Half a device pixel is the difference between a
+       digit that is drawn and a digit that is resampled, and a column of resampled digits is the
+       whole "it looks soft" report. */
+    const baseline = snapTo(ry + rh / 2, dpr);
     /* The value-area dim reaches the INK too. Resolving the ink against the undimmed colour was
        giving black digits on cells that had been dimmed most of the way to a dark ground. */
     const inVa = !cfg.showVa || !geom.va || (c.price <= geom.va.high && c.price >= geom.va.low);
@@ -1045,7 +1085,7 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
           const bh = Math.max(1, rh - (rh >= 4 ? 1 : 0));
           if (sellImb) ctx.fillRect(Math.round(x), ry, Math.max(1, Math.round(w / 2 - gutter)), bh);
           if (buyImb) ctx.fillRect(Math.round(x + w / 2 + gutter), ry, Math.max(1, Math.round(w / 2 - gutter)), bh);
-          ctx.globalAlpha = 0.95;
+          ctx.globalAlpha = 1;
         }
         /* Each side decides for itself. A cell where only one side traded should print that
            side and leave the other blank - the blank IS the reading. Printing "0" beside it fills
@@ -1095,7 +1135,7 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
           ctx.moveTo(sx, ry + 2);
           ctx.lineTo(sx, ry + rh - 2);
           ctx.stroke();
-          ctx.globalAlpha = 0.95;
+          ctx.globalAlpha = 1;
         }
         break;
       }
@@ -1435,13 +1475,15 @@ export function drawSideProfile(ctx, profile, geom, cfg) {
      fills. Every row carried a soft edge and every pair of touching rows blended twice along it,
      so the profile column read as a gradient beside a grid - half of why the two never looked
      like one instrument. */
+  const gdpr = deviceRatio(geom);
+  const gpx = 1 / gdpr;
   for (const r of profile.rows) {
     const yTop = yOf(r.price + tick);
     const yBot = yOf(r.price);
     if (yBot < geom.clipTop || yTop > geom.clipBottom) continue;
-    const ry = Math.round(yTop);
-    const rowH = Math.max(1, Math.round(yBot) - ry);
-    const rh = Math.max(1, rowH - (rowH >= 4 ? 1 : 0));
+    const ry = snapTo(yTop, gdpr);
+    const rowH = Math.max(gpx, snapTo(yBot, gdpr) - ry);
+    const rh = Math.max(gpx, rowH - (rowH >= 4 * gpx ? gpx : 0));
 
     if (cfg.mode === 'Bid-Ask Profile') {
       const bw = Math.round((r.bidVol / profile.maxTotal) * width);

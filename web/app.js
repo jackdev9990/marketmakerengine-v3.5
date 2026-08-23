@@ -2615,7 +2615,10 @@ function draw() {
   };
   /* `left` is where the BARS start - past the CPL gutter. Renderers that put a label at x=4 were
      printing it over that column; anything anchored to the plot's left edge should use this. */
-  const geomBase = { plotW, barsW, left: cplW, yOf, barX, barW: bw, tick, clipTop: 0, clipBottom: L.price.h, xOfTime };
+  /* The renderers snap to DEVICE pixels, and they have to agree with the backing store about what
+     one is - the canvas is sized at min(2, devicePixelRatio), so that is the number they get
+     rather than the raw ratio. */
+  const geomBase = { plotW, barsW, left: cplW, yOf, barX, barW: bw, tick, clipTop: 0, clipBottom: L.price.h, xOfTime, dpr: Math.min(2, devicePixelRatio || 1) };
 
   /* The bars occupy [cplW, cplW + barsW), NOT the whole plot: the CPL gutter is to their left and
      the composite profile and CPR column to their right. Every hit test, drag and zoom outside
@@ -2921,7 +2924,7 @@ function draw() {
   if (cfg('dbook.show') && S.book && S.date === todayUtc() && !Replay.isOn()) {
     try {
       drawBookLines(ctx, S.book, {
-        yOf, tick, left: cplW, barsW, clipTop: 0, clipBottom: L.price.h,
+        yOf, tick, left: cplW, barsW, clipTop: 0, clipBottom: L.price.h, dpr: Math.min(2, devicePixelRatio || 1),
         priceLo: S.vp.priceLo, priceHi: S.vp.priceHi,
       }, {
         show: true,
