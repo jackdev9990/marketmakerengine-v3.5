@@ -32,6 +32,7 @@ import { handleFeedback } from './feedback.js';
 import { tickers } from './tickers.js';
 import { sparks } from './sparks.js';
 import { startLiqmap, liqmapCoins, liqmapFor, liqmapStatus, stopCoins, stopsFor } from '../liqmap/worker.js';
+import { fetchMarks, fetchTpSl } from '../liqmap/hl.js';
 import { fetchAccount, fetchFills, type AccountView, fetchCandles, fetchOpenOrders, fetchTwaps,
   fetchBalances, fetchTransfers, fetchOrderHistory } from '../liqmap/hl.js';
 
@@ -259,6 +260,9 @@ const secondsFoldCache = new Map<string, FootprintBar[]>();
 /* /api/hl/candles: one short-lived snapshot per coin+interval serves every open map. */
 const candleCache = new Map<string, { at: number; rows: unknown[] }>();
 const ordersCache = new Map<string, { at: number; rows: unknown[] }>();
+/* One marks read serves every wallet on screen; one TP/SL read serves one wallet's whole table. */
+let marksCache: { at: number; marks: Record<string, number> } | null = null;
+const tpslCache = new Map<string, { at: number; rows: unknown[] }>();
 const twapsCache = new Map<string, { at: number; rows: unknown[] }>();
 /* One cache per room rather than one shared one: the rooms have genuinely different lifetimes -
    a balance moves when money moves, an order book of one account moves every few seconds - and a
@@ -336,7 +340,12 @@ const server = createServer((req, res) => {
       return void (async () => {
         try {
           const view = await fetchAccount(address, String(process.env.LIQMAP_DEXES ?? 'xyz').split(',').filter(Boolean));
-          if (!view) return json(502, { error: 'Hyperliquid did not answer' });
+          /* 200 WITH AN ERROR IN IT, not a 502: this is polled every fifteen seconds by a page
+             that stays open, and the venue refuses for three seconds at a time under its own rate
+             limit. A 502 puts a red line in the browser console on every one of those, in a
+             console the probes here are gated on - and every caller already reads `.error`, so
+             what the page does with it does not change. */
+          if (!view) return json(200, { error: 'Hyperliquid did not answer', unavailable: true });
           hlAccountCache.set(address, { at: Date.now(), view });
           /* the cache is per-click, not a registry: keep it from growing unbounded */
           if (hlAccountCache.size > 500) {
@@ -362,7 +371,7 @@ const server = createServer((req, res) => {
       return void (async () => {
         try {
           const fills = await fetchFills(address);
-          if (!fills) return json(502, { error: 'Hyperliquid did not answer' });
+          if (!fills) return json(200, { error: 'Hyperliquid did not answer', unavailable: true });
           hlFillsCache.set(address, { at: Date.now(), fills });
           if (hlFillsCache.size > 500) {
             const oldest = [...hlFillsCache.entries()].sort((a, b) => a[1].at - b[1].at)[0];
@@ -386,7 +395,7 @@ const server = createServer((req, res) => {
       const hit = ordersCache.get(address);
       if (hit && Date.now() - hit.at < 12_000) return json(200, hit.rows);
       return void fetchOpenOrders(address).then((rows) => {
-        if (!rows) return json(502, { error: 'hyperliquid did not answer' });
+        if (!rows) return json(200, { error: 'hyperliquid did not answer', unavailable: true });
         ordersCache.set(address, { at: Date.now(), rows });
         if (ordersCache.size > 300) ordersCache.delete(ordersCache.keys().next().value as string);
         json(200, rows.slice(0, 200));
@@ -401,7 +410,7 @@ const server = createServer((req, res) => {
       const hit = twapsCache.get(address);
       if (hit && Date.now() - hit.at < 30_000) return json(200, hit.rows);
       return void fetchTwaps(address).then((rows) => {
-        if (!rows) return json(502, { error: 'hyperliquid did not answer' });
+        if (!rows) return json(200, { error: 'hyperliquid did not answer', unavailable: true });
         twapsCache.set(address, { at: Date.now(), rows });
         if (twapsCache.size > 300) twapsCache.delete(twapsCache.keys().next().value as string);
         json(200, rows.slice(0, 100));
@@ -432,10 +441,105 @@ const server = createServer((req, res) => {
       const fetcher = room === 'balances' ? fetchBalances
         : room === 'transfers' ? fetchTransfers : fetchOrderHistory;
       return void fetcher(address).then((rows) => {
-        if (!rows) return json(502, { error: 'hyperliquid did not answer' });
+        if (!rows) return json(200, { error: 'hyperliquid did not answer', unavailable: true });
         cache.set(address, { at: Date.now(), rows });
         if (cache.size > 300) cache.delete(cache.keys().next().value as string);
         json(200, rows);
+      }).catch((e) => json(502, { error: String(e) }));
+    }
+
+    /* MARK PRICES, the whole perp universe in one read.
+     *
+     * The wallet page had a Mark Price column that printed a dash on every row, because nothing
+     * ever filled it - the account read carries entry and unrealized PnL, not the mark. One read
+     * answers for every coin on every tracked wallet at once, and a ten second cache means a page
+     * of positions costs the venue one request however many rows it has.
+     *
+     * It is also what lets the page move between account polls: the venue is polite about
+     * clearinghouse reads every fifteen seconds, and marks make the PnL on screen current at five. */
+    if (url.pathname === '/api/hl/marks') {
+      if (marksCache && Date.now() - marksCache.at < 10_000) {
+        return void json(200, { marks: marksCache.marks });
+      }
+      /* A REFUSAL IS NOT A SERVER ERROR HERE. Hyperliquid rate-limits this box in three second
+         bursts, and a 502 on a five-second poll puts a red line in the browser's console every
+         time that happens - noise that hides the failures worth reading, in a console this
+         project's probes are gated on. The answer is 200 with nothing in it, and the page keeps
+         the marks it already had. */
+      return void fetchMarks(String(process.env.LIQMAP_DEXES ?? 'xyz').split(',').filter(Boolean))
+        .then((m) => {
+          const marks = Object.fromEntries(m);
+          if (m.size) marksCache = { at: Date.now(), marks };
+          json(200, m.size ? { marks } : { marks: {}, unavailable: true });
+        })
+        .catch(() => json(200, { marks: {}, unavailable: true }));
+    }
+
+    /* WHERE AN ACCOUNT MEANS TO GET OUT. The TP / SL column stood empty for the same reason the
+     * mark did: nothing was read for it. Reduce-only trigger orders are the exits, and the nearest
+     * to the mark is the one the position meets first. Cached longer than the account, because a
+     * resting exit is a decision someone made minutes or days ago. */
+    if (url.pathname === '/api/hl/tpsl') {
+      const address = (url.searchParams.get('address') ?? '').toLowerCase();
+      if (!/^0x[0-9a-f]{40}$/.test(address)) return void json(400, { error: 'address required' });
+      const hit = tpslCache.get(address);
+      if (hit && Date.now() - hit.at < 20_000) return void json(200, hit.rows);
+      return void fetchTpSl(address, marksCache ? new Map(Object.entries(marksCache.marks)) : undefined)
+        .then((rows) => {
+          /* Same as the marks route: "the venue is busy" is an expected state of a polling read,
+             and the column says nothing rather than the console saying something. */
+          if (!rows) return json(200, { unavailable: true });
+          tpslCache.set(address, { at: Date.now(), rows });
+          if (tpslCache.size > 300) tpslCache.delete(tpslCache.keys().next().value as string);
+          return json(200, rows);
+        })
+        .catch(() => json(200, { unavailable: true }));
+    }
+
+    /* THE TRACKED LIST, in one call.
+     *
+     * A board of eight wallets polled from the browser is eight requests every refresh from every
+     * panel showing it. Fanned out here they share the account cache the inspector already fills,
+     * so opening a wallet the board is showing costs nothing extra, and a refused read leaves that
+     * one row unanswered rather than failing the board.
+     *
+     * Bounded at twelve. Beyond that this stops being a list someone watches and starts being a
+     * crawler pointed at a public API on somebody else's budget. */
+    if (url.pathname === '/api/hl/accounts') {
+      const raw = (url.searchParams.get('addresses') ?? '').toLowerCase();
+      const list = [...new Set(raw.split(',').map((a) => a.trim()).filter(Boolean))].slice(0, 12);
+      if (!list.length) return void json(200, { accounts: [] });
+      if (list.some((a) => !/^0x[0-9a-f]{40}$/.test(a))) {
+        return void json(400, { error: 'every address must be 0x + 40 hex characters' });
+      }
+      const dexes = String(process.env.LIQMAP_DEXES ?? 'xyz').split(',').filter(Boolean);
+      /* A REFUSED READ FALLS BACK ON THE LAST GOOD ONE, for three minutes.
+       *
+       * Hyperliquid refuses this box in bursts, and every wallet on the board asks at the same
+       * moment - so one burst turned an entire board into "not answering", which is a far bigger
+       * claim than "the venue was busy for three seconds". Numbers a minute old are the honest
+       * answer to that, and the row says how old they are. */
+      const CARRY_MS = 180_000;
+      return void Promise.all(list.map(async (address) => {
+        const hit = hlAccountCache.get(address);
+        if (hit && Date.now() - hit.at < 10_000) return { ...hit.view, at: hit.at };
+        try {
+          const view = await fetchAccount(address, dexes);
+          if (view) {
+            hlAccountCache.set(address, { at: Date.now(), view });
+            return { ...view, at: Date.now() };
+          }
+        } catch {
+          /* fall through to whatever was last known */
+        }
+        if (hit && Date.now() - hit.at < CARRY_MS) return { ...hit.view, at: hit.at, stale: true };
+        return null;
+      })).then((views) => {
+        /* A wallet that did not answer is returned as ITSELF WITH NO NUMBERS rather than dropped:
+           the row stays on the board, says nothing, and comes back on the next poll. A vanishing
+           row reads as "I removed this", which nobody did. */
+        const accounts = views.map((v, i) => v ?? { address: list[i], unread: true });
+        json(200, { accounts });
       }).catch((e) => json(502, { error: String(e) }));
     }
 
@@ -994,6 +1098,8 @@ const server = createServer((req, res) => {
       const hit = candleCache.get(key);
       if (hit && Date.now() - hit.at < 25_000) return json(200, { candles: hit.rows });
       return void fetchCandles(coin, interval, lookbackMs).then((rows) => {
+        /* Still a 502 here, unlike the wallet reads: the liquidation map's loader RETRIES on a
+           non-ok response, deliberately and exactly once, and a 200 would take that retry away. */
         if (!rows) return json(502, { error: 'hyperliquid did not answer' });
         candleCache.set(key, { at: Date.now(), rows });
         if (candleCache.size > 200) candleCache.delete(candleCache.keys().next().value as string);
@@ -1021,10 +1127,10 @@ const server = createServer((req, res) => {
       for (const d of dateRange(from, to)) snapshots.push(...readDay(coin, d));
       /* max= thins the series EVENLY before it is serialised. A month of five-minute snapshots is
          eight and a half thousand of them carrying a couple of hundred buckets each - tens of
-         megabytes of JSON to draw a picture that is at most two thousand pixels wide. Three days
-         already weigh 2.3MB. Thinning here rather than in the browser means the wire carries what
-         the plot can show and nothing more; the newest snapshot is always kept, because that is
-         the one the reader is looking at the right-hand edge of. */
+         megabytes of JSON to draw a picture that is at most two thousand pixels wide. Thinning
+         here rather than in the browser means the wire carries what the plot can show and nothing
+         more; the newest snapshot is always kept, because that is the one the reader is looking
+         at the right-hand edge of. */
       const max = Math.max(0, Math.min(20_000, Number(url.searchParams.get('max')) || 0));
       let out = snapshots;
       if (max && snapshots.length > max) {

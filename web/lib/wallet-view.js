@@ -1,52 +1,62 @@
-/* The wallet tracker, ported from HyperDiscipline's WatchedWalletPage.
+/* THE WALLET TRACKER: a list of accounts someone follows, and any one of them in full.
  *
- * What stood here was a 295-line floating window with three tabs. The reference is a full PAGE -
- * six and a half thousand lines - with a header, four KPI tiles, a segmented tab bar and an
- * eleven-column positions table. Those are not the same object at two sizes; restyling the window
- * was never going to reach it, which is the honest reason it kept reading as wrong.
- *
- * So this is a view, the way the map and the feed are views, and every value below is the
+ * The page half is ported from HyperDiscipline's WatchedWalletPage, and every value in it is the
  * reference's own literal: its type scale (27/600 hero, 17/500 value, 10.5/500 uppercase label),
- * its palette, its column template, its 16px row inset. Where our data cannot reach a column the
- * column still stands and says nothing, because a table that silently drops a column is a table
- * you cannot compare against the thing it was copied from.
+ * its palette, its column template, its 16px row inset. DELIBERATELY ITS COLOURS, not ours - the
+ * reference's greens and reds are lighter than this application's, and matching the surrounding
+ * chart would make this a page that merely resembles it. One-to-one was the instruction.
  *
- * DELIBERATELY ITS COLOURS, not ours. The reference's greens and reds are lighter than this
- * application's, and matching the surrounding chart would make this a different page that merely
- * resembles it. One-to-one was the instruction.
+ * WHAT WAS MISSING, and why each of these is not a nicety.
+ *
+ *   1. IT DID NOT TRACK ANYTHING.  It inspected one address, handed to it, and forgot it the
+ *      moment the tab closed. A tracker is a LIST: the accounts are kept, they carry names people
+ *      chose, and the board prices all of them in one server call. That board is the first thing
+ *      the view shows when it is opened without an address.
+ *   2. THREE COLUMNS PRINTED A DASH ON EVERY ROW.  Mark Price, Funding and TP / SL were shown
+ *      because the reference shows them, and nothing was ever read for them. The account read
+ *      never carried a mark; funding was in the clearinghouse reply the whole time under
+ *      cumFunding; the exits are reduce-only trigger orders. All three are read now
+ *      (/api/hl/marks, /api/hl/tpsl), so the columns say something or the row says nothing.
+ *   3. IT WAS DEAD BETWEEN POLLS.  The venue is polled every fifteen seconds - polite for a
+ *      clearinghouse read, and an eternity for a screen showing an unrealized PnL. Marks refresh
+ *      every five and the PnL is recomputed from them, so the number moves with the market
+ *      instead of stepping three times a minute.
+ *   4. IT REBUILT ITS TABLES ON EVERY POLL.  innerHTML on a timer throws away hover, focus and
+ *      scroll position - on a table someone is reading down, that is the list jumping under them.
+ *      Rows are keyed and written in place; a table only rebuilds when its rows actually change.
+ *
+ * SEVEN ROOMS, and each of them is also a widget. The page answers "show me everything about this
+ * account". A cell in the grid answers something narrower - "did money move", "what is resting" -
+ * and those are different questions someone wants beside a chart rather than two clicks into a
+ * page. Same tables either way: a widget is this view opened on one tab with the tab bar and the
+ * tiles put away, not a second implementation that will drift from this one.
  */
 
 import { lucide } from './icons.js';
+import { showMenuAt } from './menu.js';
+import { askText } from './ask.js';
 
 /* ---- the reference's own constants, copied rather than approximated ---- */
-const HD_GREEN = '#4ade80';
-const HD_RED = '#ff7a8a';
-const HD_TEXT = '#e4e1e9';
-const HD_MUTED = '#8f8e8e';
-const HD_DIM = '#86868d';
-const HD_BORDER = 'rgba(255,255,255,0.06)';
-const HD_SEG_TRACK = '#02141B';
-const HD_SEG_ACTIVE = 'rgba(255,255,255,0.09)';
-
-/* Eleven columns, including the empty spacer at index three that opens the gap between Position
-   Value and the PnL group. The reference's comment is worth keeping: Asset is capped rather than
-   1fr so it does not stretch on a wide monitor and shove Type and Value away from the coin name. */
-const COL_TMPL = 'minmax(150px, 190px) 68px 156px 1fr 138px 104px 104px 124px 116px 104px 104px';
+const COL_TMPL = 'minmax(150px, 190px) 68px 156px 1fr 138px 104px 104px 124px 116px 104px 124px';
 const COLS = ['Asset', 'Type', 'Position Value / Size', '', 'Unrealized PnL', 'Entry Price',
   'Mark Price', 'Liq. Price', 'Margin Used', 'Funding', 'TP / SL'];
 const RIGHT_FROM = 5;   // Entry Price onward is right-aligned
 
-/* SEVEN ROOMS, and each of them is also a widget.
- *
- * The page answers "show me everything about this account". A cell in the grid answers something
- * narrower - "did money move", "what is resting" - and those are different questions someone
- * wants beside a chart rather than two clicks into a page. Same tables either way: a widget is
- * this view opened on one tab with the tab bar and the tiles put away, not a second
- * implementation of a positions table that will drift from this one.
- *
- * Copytrade is deliberately absent. It is a product of the tool this borrows its shape from, not
- * a thing the venue publishes, and a tab that cannot be filled is worse than one that is not
- * offered. */
+/* Which column each sort key reads, for the positions table. The empty spacer and the two-line
+   cells that carry no single number are not sortable, which is why this is a map rather than an
+   index into COLS. */
+const SORTABLE = {
+  0: 'coin', 1: 'side', 2: 'value', 4: 'pnl', 5: 'entry', 6: 'mark', 7: 'liq', 8: 'margin', 9: 'funding',
+};
+
+const TRACK_KEY = 'orderflow.trackedWallets.v1';
+const ACCOUNT_MS = 15_000;
+const MARK_MS = 5000;
+const BOARD_MS = 20_000;
+const FLASH_MS = 420;
+
+/* Copytrade is deliberately absent. It is a product of the tool this borrows its shape from, not
+   a thing the venue publishes, and a tab that cannot be filled is worse than one not offered. */
 const TABS = [
   ['positions', 'Positions'],
   ['balances', 'Balances'],
@@ -127,8 +137,64 @@ const sz = (v) => {
 const ticker = (c) => (c && String(c).includes(':') ? String(c).split(':').slice(1).join(':') : c || '');
 const dexOf = (c) => (c && String(c).includes(':') ? String(c).split(':')[0] : null);
 
-/* One tracker per mount - see the note in flows-view: a module-level singleton is fine while a
-   view owns a tab and wrong the moment two can exist side by side. */
+const short0x = (a) => (a ? a.slice(0, 6) + '…' + a.slice(-4) : '--');
+
+/* ------------------------------------------------------------- the tracked list
+
+   Kept per browser, like the watchlist, and for the same reason: a list that reset when a second
+   panel opened would be a list of nothing. An address is stored lowercase and once - two rows for
+   one account is a bug people would blame on the venue. */
+
+export function loadTracked() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(TRACK_KEY) || 'null');
+    if (!Array.isArray(raw)) return [];
+    const seen = new Set();
+    return raw
+      .map((r) => ({ address: String(r?.address || '').toLowerCase(), label: String(r?.label || ''), at: num(r?.at) || 0 }))
+      .filter((r) => /^0x[0-9a-f]{40}$/.test(r.address) && !seen.has(r.address) && seen.add(r.address));
+  } catch { return []; }
+}
+
+function saveTracked(rows) {
+  try { localStorage.setItem(TRACK_KEY, JSON.stringify(rows)); } catch { /* private mode */ }
+}
+
+export function isTracked(address) {
+  const a = String(address || '').toLowerCase();
+  return loadTracked().some((r) => r.address === a);
+}
+
+export function trackWallet(address, label = '') {
+  const a = String(address || '').toLowerCase();
+  if (!/^0x[0-9a-f]{40}$/.test(a)) return false;
+  const rows = loadTracked();
+  if (rows.some((r) => r.address === a)) return false;
+  rows.push({ address: a, label, at: Date.now() });
+  saveTracked(rows);
+  return true;
+}
+
+export function untrackWallet(address) {
+  const a = String(address || '').toLowerCase();
+  saveTracked(loadTracked().filter((r) => r.address !== a));
+}
+
+function labelFor(address) {
+  const a = String(address || '').toLowerCase();
+  return loadTracked().find((r) => r.address === a)?.label || '';
+}
+
+function relabel(address, label) {
+  const rows = loadTracked();
+  const rec = rows.find((r) => r.address === String(address).toLowerCase());
+  if (!rec) return;
+  rec.label = label;
+  saveTracked(rows);
+}
+
+/* One tracker per mount - a module-level singleton is fine while a view owns a tab and wrong the
+   moment two can exist side by side. */
 const live = new Set();
 
 /** Close every mounted tracker. The per-mount `destroy()` is the precise one. */
@@ -136,80 +202,322 @@ export function closeWalletView() {
   for (const inst of [...live]) inst.destroy();
 }
 
+/* A flash on a number that moved, on the animation API - see the note in watchlist-view: a class
+   with a timer leaves colour behind when the node is replaced mid-flight. */
+function flash(node, up) {
+  if (!node || !node.animate) return;
+  const tint = up ? '#4ade80' : '#ff7a8a';
+  const ink = getComputedStyle(node).color;
+  node.animate([{ color: tint }, { color: tint, offset: 0.45 }, { color: ink }],
+    { duration: FLASH_MS, easing: 'ease-out' });
+}
+
 /**
  * @param {HTMLElement} host
- * @param {{ address: string, onBack?: () => void, tab?: string, single?: boolean }} opts
- *        `tab` opens on one room; `single` is the widget shape - that room and nothing else.
+ * @param {{ address?: string, onBack?: () => void, tab?: string, single?: boolean,
+ *           onCoin?: (coin: string) => void }} opts
+ *        No address opens the tracked board. `tab` opens on one room; `single` is the widget
+ *        shape - that room and nothing else.
  */
 export function renderWalletView(host, opts = {}) {
-  const address = String(opts.address || '').toLowerCase();
-  const single = !!opts.single;
   const startTab = TABS.some(([id]) => id === opts.tab) ? opts.tab : 'positions';
-  /* Declared before the chrome so the Back button can release exactly this mount. */
+  const single = !!opts.single;
   let inst = null;
-  const root = el('div', 'wv-root');
 
-  /* ---- header: back, the address as the title, and the off-site link ---- */
+  const root = el('div', 'wv-root');
+  if (single) root.classList.add('wv-single');
+  host.appendChild(root);
+
+  const state = {
+    address: String(opts.address || '').toLowerCase(),
+    view: startTab,
+    account: null,
+    marks: {},
+    tpsl: {},
+    board: [],
+    spot: null,
+    spotAt: 0,
+    rows: { balances: [], orders: [], twaps: [], fills: [], history: [], transfers: [] },
+    sort: { key: 'value', dir: -1 },
+    sig: '',            // what the current table was built from
+    posCells: new Map(),
+    boardCells: new Map(),
+    lastPnl: new Map(),
+    boardPnl: new Map(),
+    error: '',
+    timer: null,
+    markTimer: null,
+    dead: false,
+  };
+
+  /* ---------------------------------------------------------------- chrome */
+
   const head = el('div', 'wv-head');
-  if (opts.onBack) {
+  root.appendChild(head);
+  const kpis = el('div', 'wv-kpis');
+  root.appendChild(kpis);
+  const tabbar = el('div', 'wv-tabs');
+  root.appendChild(tabbar);
+  const body = el('div', 'wv-body');
+  root.appendChild(body);
+
+  const backButton = () => {
     const back = el('button', 'newtab-back');
     back.type = 'button';
     back.appendChild(lucide('chevronLeft', 14));
     back.appendChild(el('span', null, 'Back'));
-    /* THIS mount, not every mount. Back used to call the module-wide close, which was the
-       same thing while only one could exist and would shut every other cell's view in a
-       grid. */
+    /* THIS mount, not every mount: the module-wide close would shut every other cell's view. */
     back.addEventListener('click', () => { inst?.destroy(); opts.onBack(); });
-    head.appendChild(back);
-  }
-  const title = el('div', 'wv-title');
-  title.appendChild(el('h1', 'wv-addr', `${address.slice(0, 6)}…${address.slice(-4)}`));
-  const copy = el('button', 'wv-copy', 'Copy');
-  copy.type = 'button';
-  copy.addEventListener('click', () => {
-    navigator.clipboard?.writeText(address).then(() => {
-      copy.textContent = 'Copied';
-      setTimeout(() => { copy.textContent = 'Copy'; }, 1200);
-    }).catch(() => {});
-  });
-  title.appendChild(copy);
-  const ark = el('a', 'wv-ext', 'Arkham');
-  ark.href = `https://intel.arkm.com/explorer/address/${address}`;
-  ark.target = '_blank';
-  ark.rel = 'noopener noreferrer';
-  title.appendChild(ark);
-  head.appendChild(title);
-  const status = el('span', 'wv-status', 'Loading');
-  head.appendChild(status);
-  root.appendChild(head);
-
-  /* ---- the four tiles ---- */
-  const kpis = el('div', 'wv-kpis');
-  root.appendChild(kpis);
-
-  /* ---- segmented tabs ---- */
-  const tabbar = el('div', 'wv-tabs');
-  root.appendChild(tabbar);
-
-  const body = el('div', 'wv-body');
-  root.appendChild(body);
-  host.appendChild(root);
-
-  /* One bag of rows keyed by room, rather than a field per room. Adding a room used to mean
-     adding a field, a fetch and a branch; it is a table entry now. */
-  const state = {
-    address,
-    view: startTab,
-    account: null,
-    rows: { balances: [], orders: [], twaps: [], fills: [], history: [], transfers: [] },
-    timer: null,
-    dead: false,
+    return back;
   };
-  /* A widget cell is ONE table. The tiles and the segmented bar are the page's furniture and in a
-     200px-tall cell they would leave no room for the thing the cell is for. */
-  /* The class does the hiding - see the note in panel.css. Setting `hidden` here as well would
-     be a second mechanism that does nothing, and the next person would have to prove that. */
-  if (single) root.classList.add('wv-single');
+
+  /* ------------------------------------------------------------ the board */
+
+  const paintBoardHead = () => {
+    head.innerHTML = '';
+    if (opts.onBack) head.appendChild(backButton());
+    const title = el('div', 'wv-title');
+    title.appendChild(el('h1', 'wv-addr', 'Tracked wallets'));
+    head.appendChild(title);
+    const add = el('button', 'wv-copy', 'Track a wallet');
+    add.type = 'button';
+    add.addEventListener('click', () => addWallet());
+    head.appendChild(add);
+    const status = el('span', 'wv-status', state.tracked?.length ? '' : '');
+    state.status = status;
+    head.appendChild(status);
+  };
+
+  const addWallet = () => {
+    askText('Track a wallet', 'Hyperliquid address (0x…)', '').then((addr) => {
+      const a = String(addr || '').trim().toLowerCase();
+      if (!/^0x[0-9a-f]{40}$/.test(a)) return;
+      trackWallet(a);
+      mountBoard();
+      void loadBoard();
+    });
+  };
+
+  /* The board's own columns. Fewer than the page's, because a board answers "how are they doing"
+     and the page answers "what exactly are they in". */
+  const BOARD_COLS = ['Wallet', 'Account Value', 'Unrealized PnL', 'Positions', 'Leverage', 'Largest Position'];
+  /* The last column is text and reads left; everything between the name and it is a number and
+     reads right, which is why it gets its own track wide enough for "SOL short $12.34M" rather
+     than sharing the leverage column's edge. */
+  const BOARD_TMPL = 'minmax(180px, 1fr) 160px 170px 90px 100px minmax(190px, 240px)';
+
+  function boardRowValues(acc) {
+    const positions = acc.positions || [];
+    const pnl = positions.reduce((t, p) => t + (livePnl(p) ?? 0), 0);
+    const biggest = positions.slice().sort((a, b) => Math.abs(b.positionValue) - Math.abs(a.positionValue))[0];
+    const lev = acc.accountValue > 0 ? acc.totalNtlPos / acc.accountValue : 0;
+    return { pnl, biggest, lev, n: positions.length };
+  }
+
+  function mountBoard() {
+    state.mode = 'board';
+    state.tracked = loadTracked();
+    paintBoardHead();
+    kpis.innerHTML = '';
+    tabbar.innerHTML = '';
+    body.innerHTML = '';
+    state.boardCells.clear();
+
+    if (!state.tracked.length) {
+      body.appendChild(el('div', 'wv-msg',
+        'No wallets tracked yet. Track one by address, or open one from a liquidation level.'));
+      return;
+    }
+
+    const wrap = el('div', 'wv-table');
+    const scroller = el('div', 'wv-scroll');
+    const inner = el('div', 'wv-inner');
+    const h = el('div', 'wv-hrow');
+    h.style.gridTemplateColumns = BOARD_TMPL;
+    BOARD_COLS.forEach((c, i) => h.appendChild(el('span', `wv-h${i >= 1 && i < 5 ? ' right' : ''}`, c)));
+    inner.appendChild(h);
+
+    for (const t of state.tracked) {
+      const row = el('div', 'wv-row wv-brow');
+      row.style.gridTemplateColumns = BOARD_TMPL;
+      const who = el('span', 'wv-asset');
+      const name = el('span', 'wv-coin', t.label || short0x(t.address));
+      who.appendChild(name);
+      if (t.label) who.appendChild(el('span', 'wv-dex', short0x(t.address)));
+      row.appendChild(who);
+
+      const value = el('span', 'wv-n right');
+      const pnl = el('span', 'wv-n right');
+      const n = el('span', 'wv-n right');
+      const lev = el('span', 'wv-n right');
+      const big = el('span', 'wv-n wv-big');
+      for (const c of [value, pnl, n, lev, big]) { c.textContent = '--'; row.appendChild(c); }
+
+      row.addEventListener('click', () => mountAccount(t.address));
+      row.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        showMenuAt({ x: e.clientX, y: e.clientY }, [
+          { label: 'Open', act: 'open' },
+          { label: t.label ? 'Rename' : 'Give it a name', act: 'name' },
+          { label: 'Copy address', act: 'copy' },
+          { sep: true },
+          { label: 'Stop tracking', act: 'drop', tone: 'danger' },
+        ], (it) => {
+          if (it.act === 'open') mountAccount(t.address);
+          else if (it.act === 'copy') navigator.clipboard?.writeText(t.address).catch(() => {});
+          else if (it.act === 'name') {
+            askText('Name this wallet', 'A name you will recognise', t.label).then((label) => {
+              if (label == null) return;
+              relabel(t.address, String(label).trim());
+              mountBoard();
+              void loadBoard();
+            });
+          } else if (it.act === 'drop') {
+            untrackWallet(t.address);
+            mountBoard();
+            void loadBoard();
+          }
+        });
+      });
+
+      inner.appendChild(row);
+      state.boardCells.set(t.address, { row, value, pnl, n, lev, big });
+    }
+    scroller.appendChild(inner);
+    wrap.appendChild(scroller);
+    body.appendChild(wrap);
+    paintBoard();
+  }
+
+  function paintBoard() {
+    for (const acc of state.board) {
+      const rec = state.boardCells.get(String(acc.address || '').toLowerCase());
+      if (!rec) continue;
+      /* NOT ANSWERING is only said about a wallet that has never answered. One rate-limit burst
+         used to put it on every row of the board at once, which reads as an outage. */
+      if (acc.unread) {
+        if (rec.value.textContent === '--') {
+          rec.pnl.textContent = 'not answering';
+          rec.pnl.className = 'wv-n right dim';
+        } else {
+          rec.row.classList.add('wv-stale');
+          rec.row.title = 'The venue is busy - these are the last numbers it gave';
+        }
+        continue;
+      }
+      rec.row.classList.toggle('wv-stale', !!acc.stale);
+      rec.row.title = acc.stale ? 'The venue is busy - these are the last numbers it gave' : '';
+      const { pnl, biggest, lev, n } = boardRowValues(acc);
+      rec.value.textContent = usd(acc.accountValue, true);
+      const was = state.boardPnl.get(acc.address);
+      rec.pnl.textContent = usd(pnl, true);
+      /* Zero is not a gain. A wallet with nothing open printed a green $0.00, which reads as a
+         position that happens to be flat rather than as no position at all. */
+      rec.pnl.className = `wv-n right ${pnl > 0 ? 'up' : pnl < 0 ? 'down' : 'dim'}`;
+      if (was != null && Math.abs(was - pnl) > 0.01) flash(rec.pnl, pnl > was);
+      state.boardPnl.set(acc.address, pnl);
+      rec.n.textContent = String(n);
+      rec.lev.textContent = `${lev.toFixed(2)}x`;
+      rec.big.textContent = biggest
+        ? `${ticker(biggest.coin)} ${biggest.szi > 0 ? 'long' : 'short'} ${usd(Math.abs(biggest.positionValue), true)}`
+        : '--';
+    }
+    if (state.status) {
+      state.status.textContent = state.board.length
+        ? `Hyperliquid, ${state.board.length} wallet${state.board.length === 1 ? '' : 's'}, refreshing`
+        : '';
+    }
+  }
+
+  async function loadBoard() {
+    const rows = loadTracked();
+    if (!rows.length) return;
+    try {
+      const r = await fetch(`/api/hl/accounts?addresses=${rows.map((x) => x.address).join(',')}`)
+        .then((x) => x.json());
+      if (state.dead || state.mode !== 'board') return;
+      state.board = Array.isArray(r?.accounts) ? r.accounts : [];
+      paintBoard();
+    } catch {
+      if (state.status) state.status.textContent = 'Could not reach the venue';
+    }
+  }
+
+  /* --------------------------------------------------------- the account page */
+
+  function paintAccountHead() {
+    head.innerHTML = '';
+    if (opts.onBack) head.appendChild(backButton());
+    const title = el('div', 'wv-title');
+    const label = labelFor(state.address);
+    const h1 = el('h1', 'wv-addr', label || short0x(state.address));
+    title.appendChild(h1);
+    if (label) title.appendChild(el('span', 'wv-dex', short0x(state.address)));
+
+    /* The star is the whole tracker in one control: it is either on this list or it is not. */
+    const star = el('button', 'wv-star');
+    star.type = 'button';
+    const paintStar = () => {
+      const on = isTracked(state.address);
+      star.classList.toggle('on', on);
+      star.title = on ? 'Tracked - click to stop' : 'Track this wallet';
+      star.innerHTML = '';
+      star.appendChild(lucide('star', 14));
+    };
+    star.addEventListener('click', () => {
+      if (isTracked(state.address)) untrackWallet(state.address);
+      else trackWallet(state.address);
+      paintStar();
+      paintAccountHead();
+    });
+    paintStar();
+    title.appendChild(star);
+
+    /* And a door back to the list, which is where someone with more than one wallet lives. */
+    const switcher = el('button', 'wv-copy', 'Wallets');
+    switcher.type = 'button';
+    switcher.addEventListener('click', (e) => {
+      const r = switcher.getBoundingClientRect();
+      const tracked = loadTracked();
+      showMenuAt({ x: r.left, y: r.bottom + 4 }, [
+        { label: 'Tracked wallets', act: 'board' },
+        { label: 'Track a wallet…', act: 'add' },
+        ...(tracked.length ? [{ sep: true }] : []),
+        ...tracked.map((t) => ({
+          label: t.label || short0x(t.address),
+          checked: t.address === state.address,
+          act: `go:${t.address}`,
+        })),
+      ], (it) => {
+        if (it.act === 'board') mountBoard(), void loadBoard();
+        else if (it.act === 'add') addWallet();
+        else if (typeof it.act === 'string' && it.act.startsWith('go:')) mountAccount(it.act.slice(3));
+      });
+      e.stopPropagation();
+    });
+    title.appendChild(switcher);
+
+    const copy = el('button', 'wv-copy', 'Copy');
+    copy.type = 'button';
+    copy.addEventListener('click', () => {
+      navigator.clipboard?.writeText(state.address).then(() => {
+        copy.textContent = 'Copied';
+        setTimeout(() => { copy.textContent = 'Copy'; }, 1200);
+      }).catch(() => {});
+    });
+    title.appendChild(copy);
+
+    const ark = el('a', 'wv-ext', 'Arkham');
+    ark.href = `https://intel.arkm.com/explorer/address/${state.address}`;
+    ark.target = '_blank';
+    ark.rel = 'noopener noreferrer';
+    title.appendChild(ark);
+    head.appendChild(title);
+
+    state.status = el('span', 'wv-status', 'Loading');
+    head.appendChild(state.status);
+  }
 
   const kpi = (label, value, sub, o = {}) => {
     const cell = el('div', `wv-kpi${o.right ? ' right' : ''}`);
@@ -229,14 +537,18 @@ export function renderWalletView(host, opts = {}) {
     const wd = a ? a.withdrawable : 0;
     const ntl = a ? a.totalNtlPos : 0;
     const lev = value > 0 ? ntl / value : 0;
-    const n = a ? a.positions.length : 0;
-    kpis.appendChild(kpi('Total Value', usd(value), `Perp ${usd(value)} · Spot --`, { hero: true }));
+    const positions = a ? a.positions : [];
+    const upnl = positions.reduce((t, p) => t + (livePnl(p) ?? 0), 0);
+    const spot = state.spot;
+    kpis.appendChild(kpi('Total Value', usd(value),
+      `Perp ${usd(value)} · Spot ${spot == null ? '--' : usd(spot)}`, { hero: true }));
     kpis.appendChild(kpi('Withdrawable', usd(wd), 'Free margin available',
       { badge: `${value > 0 ? ((wd / value) * 100).toFixed(2) : '0.00'}%` }));
     /* The red badge above ten times is the reference's own threshold, sampled from Hyperdash. */
     kpis.appendChild(kpi('Leverage', usd(ntl), 'Total position value',
       { badge: `${lev.toFixed(2)}x`, red: lev >= 10 }));
-    kpis.appendChild(kpi('Positions', String(n), n === 1 ? 'open position' : 'open positions',
+    kpis.appendChild(kpi('Unrealized PnL', usd(upnl),
+      positions.length === 1 ? 'across 1 position' : `across ${positions.length} positions`,
       { right: true }));
   };
 
@@ -247,6 +559,7 @@ export function renderWalletView(host, opts = {}) {
       b.type = 'button';
       b.addEventListener('click', () => {
         state.view = id;
+        state.sig = '';
         paintTabs();
         paintBody();
         /* A room's rows are fetched when it is opened, not up front - so switching to a tab that
@@ -258,68 +571,218 @@ export function renderWalletView(host, opts = {}) {
     }
   };
 
-  const headerRow = () => {
+  /* THE PnL THE MARKET IS MAKING RIGHT NOW.
+   *
+   * The venue's unrealizedPnl is correct at the instant of the clearinghouse read and stale for
+   * the fourteen seconds after it. For a perp it is exactly size x (mark - entry), so a fresh mark
+   * gives a fresh number by the venue's own definition rather than by an invented one - and when
+   * no mark has arrived the venue's figure stands. */
+  function livePnl(p) {
+    const mark = num(state.marks[p.coin]);
+    const entry = num(p.entryPx);
+    if (mark != null && entry != null && Number.isFinite(p.szi)) return p.szi * (mark - entry);
+    return num(p.unrealizedPnl);
+  }
+
+  function liveRoe(p) {
+    const base = num(p.returnOnEquity);
+    const book = num(p.unrealizedPnl);
+    const now = livePnl(p);
+    if (base == null || book == null || now == null || book === 0) return base;
+    /* Scaled from the venue's own pair rather than recomputed from a margin figure whose basis
+       this end cannot see. */
+    return base * (now / book);
+  }
+
+  const sortedPositions = () => {
+    const rows = (state.account?.positions || []).slice();
+    const key = state.sort.key;
+    const dir = state.sort.dir;
+    const val = (p) => ({
+      coin: ticker(p.coin).toLowerCase(),
+      side: p.szi > 0 ? 1 : 0,
+      value: Math.abs(p.positionValue),
+      pnl: livePnl(p) ?? 0,
+      entry: num(p.entryPx) ?? 0,
+      mark: num(state.marks[p.coin]) ?? 0,
+      liq: Number.isFinite(p.liquidationPx) ? p.liquidationPx : 0,
+      margin: num(p.marginUsed) ?? 0,
+      funding: num(p.funding) ?? 0,
+    }[key]);
+    return rows.sort((a, b) => {
+      const x = val(a);
+      const y = val(b);
+      if (typeof x === 'string') return x.localeCompare(y) * dir;
+      return (x - y) * dir;
+    });
+  };
+
+  const headerRow = (cols, tmpl, rightFrom, sortable) => {
     const row = el('div', 'wv-hrow');
-    row.style.gridTemplateColumns = COL_TMPL;
-    COLS.forEach((label, i) => {
-      const c = el('span', `wv-h${i >= RIGHT_FROM ? ' right' : ''}`, label);
+    row.style.gridTemplateColumns = tmpl;
+    cols.forEach((label, i) => {
+      const c = el('span', `wv-h${i >= rightFrom ? ' right' : ''}`);
+      c.appendChild(el('span', null, label));
+      const key = sortable && sortable[i];
+      if (key) {
+        c.classList.add('wv-sortable');
+        c.title = `Sort by ${label.toLowerCase()}`;
+        if (state.sort.key === key) {
+          const caret = lucide(state.sort.dir > 0 ? 'chevronUp' : 'chevronDown', 11);
+          caret.classList.add('wv-caret');
+          c.appendChild(caret);
+        }
+        c.addEventListener('click', () => {
+          if (state.sort.key === key) state.sort.dir = -state.sort.dir;
+          else state.sort = { key, dir: key === 'coin' ? 1 : -1 };
+          state.sig = '';
+          paintBody();
+        });
+      }
       row.appendChild(c);
     });
     return row;
   };
 
-  const positionsTable = () => {
-    const a = state.account;
+  /* A row is built once per SET of positions. The set changes when a position is opened or closed,
+     which is rare; the numbers change every five seconds, which is why they are written in place. */
+  function buildPositions() {
     const wrap = el('div', 'wv-table');
-    if (!a) { wrap.appendChild(el('div', 'wv-msg', 'Loading positions…')); return wrap; }
-    if (!a.positions.length) {
-      wrap.appendChild(el('div', 'wv-msg', 'No open positions.'));
-      return wrap;
-    }
     const scroller = el('div', 'wv-scroll');
     const inner = el('div', 'wv-inner');
-    inner.appendChild(headerRow());
-    for (const p of [...a.positions].sort((x, y) => Math.abs(y.positionValue) - Math.abs(x.positionValue))) {
+    inner.appendChild(headerRow(COLS, COL_TMPL, RIGHT_FROM, SORTABLE));
+    state.posCells.clear();
+
+    for (const p of sortedPositions()) {
       const row = el('div', 'wv-row');
       row.style.gridTemplateColumns = COL_TMPL;
       const isLong = p.szi > 0;
 
       const asset = el('span', 'wv-asset');
-      asset.appendChild(el('span', 'wv-coin', ticker(p.coin)));
+      const coin = el('span', 'wv-coin', ticker(p.coin));
+      asset.appendChild(coin);
       const dex = dexOf(p.coin);
       if (dex) asset.appendChild(el('span', 'wv-dex', dex));
+      /* The coin is a door: this is a charting application, and the obvious question about a
+         position someone is looking at is what its chart looks like. */
+      if (opts.onCoin) {
+        asset.classList.add('wv-link');
+        asset.title = `Open ${ticker(p.coin)}`;
+        asset.addEventListener('click', () => opts.onCoin(ticker(p.coin)));
+      }
       row.appendChild(asset);
 
       row.appendChild(el('span', `wv-side ${isLong ? 'long' : 'short'}`, isLong ? 'Long' : 'Short'));
 
       const val = el('span', 'wv-val');
-      val.appendChild(el('span', 'wv-val-usd', usd(p.positionValue, true)));
+      const valUsd = el('span', 'wv-val-usd', usd(p.positionValue, true));
+      val.appendChild(valUsd);
       val.appendChild(el('span', 'wv-val-sz', `${sz(p.szi)} ${ticker(p.coin)}`));
       row.appendChild(val);
 
       row.appendChild(el('span'));   // the spacer column
 
-      const pnl = num(p.unrealizedPnl) ?? 0;
-      const pnlCell = el('span', `wv-pnl ${pnl >= 0 ? 'up' : 'down'}`);
-      pnlCell.appendChild(el('span', null, usd(pnl, true)));
-      const roe = num(p.returnOnEquity);
-      if (roe != null) pnlCell.appendChild(el('span', 'wv-roe', `${(roe * 100).toFixed(2)}%`));
+      const pnlCell = el('span', 'wv-pnl');
+      const pnlText = el('span');
+      const roeText = el('span', 'wv-roe');
+      pnlCell.appendChild(pnlText);
+      pnlCell.appendChild(roeText);
       row.appendChild(pnlCell);
 
       row.appendChild(el('span', 'wv-n right', px(p.entryPx)));
-      row.appendChild(el('span', 'wv-n right', state.marks && state.marks[p.coin] != null ? px(state.marks[p.coin]) : '--'));
-      row.appendChild(el('span', 'wv-n right liq', Number.isFinite(p.liquidationPx) && p.liquidationPx > 0 ? px(p.liquidationPx) : '--'));
+      const mark = el('span', 'wv-n right');
+      row.appendChild(mark);
+      row.appendChild(el('span', 'wv-n right liq',
+        Number.isFinite(p.liquidationPx) && p.liquidationPx > 0 ? px(p.liquidationPx) : '--'));
       row.appendChild(el('span', 'wv-n right', usd(p.marginUsed, true)));
-      /* Funding and TP/SL keep their columns and say nothing: the reference shows them, our read
-         does not carry them yet, and a silently missing column cannot be compared against it. */
-      row.appendChild(el('span', 'wv-n right dim', '--'));
-      row.appendChild(el('span', 'wv-n right dim', '--'));
+      const funding = el('span', 'wv-n right');
+      row.appendChild(funding);
+      const exits = el('span', 'wv-n right wv-exits');
+      row.appendChild(exits);
+
       inner.appendChild(row);
+      state.posCells.set(p.coin, { row, valUsd, pnlCell, pnlText, roeText, mark, funding, exits });
     }
     scroller.appendChild(inner);
     wrap.appendChild(scroller);
     return wrap;
+  }
+
+  /** Write the live numbers into the position rows that already exist. */
+  function paintPositions() {
+    for (const p of state.account?.positions || []) {
+      const rec = state.posCells.get(p.coin);
+      if (!rec) continue;
+
+      const pnl = livePnl(p);
+      const was = state.lastPnl.get(p.coin);
+      const text = usd(pnl, true);
+      if (rec.pnlText.textContent !== text) {
+        rec.pnlText.textContent = text;
+        if (was != null && pnl != null && Math.abs(pnl - was) > 0.005) flash(rec.pnlCell, pnl > was);
+      }
+      state.lastPnl.set(p.coin, pnl);
+      rec.pnlCell.className = `wv-pnl ${(pnl ?? 0) >= 0 ? 'up' : 'down'}`;
+      const roe = liveRoe(p);
+      rec.roeText.textContent = roe == null ? '' : `${(roe * 100).toFixed(2)}%`;
+
+      const mark = num(state.marks[p.coin]);
+      rec.mark.textContent = mark == null ? '--' : px(mark);
+      rec.mark.classList.toggle('dim', mark == null);
+
+      /* Funding: what this position has PAID to stay open. The venue's sign is flipped on the
+         server so a payer reads positive here, which is the way the column is read. */
+      const f = num(p.funding);
+      rec.funding.textContent = f == null ? '--' : usd(f, true);
+      rec.funding.className = `wv-n right${f == null ? ' dim' : f > 0 ? ' down' : ' up'}`;
+
+      const ex = state.tpsl[p.coin];
+      rec.exits.innerHTML = '';
+      if (!ex || (ex.tp == null && ex.sl == null)) {
+        rec.exits.textContent = '--';
+        rec.exits.className = 'wv-n right wv-exits dim';
+      } else {
+        rec.exits.className = 'wv-n right wv-exits';
+        rec.exits.appendChild(el('span', ex.tp == null ? 'dim' : 'up', ex.tp == null ? '--' : px(ex.tp)));
+        rec.exits.appendChild(el('span', 'wv-slash', ' / '));
+        rec.exits.appendChild(el('span', ex.sl == null ? 'dim' : 'down', ex.sl == null ? '--' : px(ex.sl)));
+      }
+
+      rec.valUsd.textContent = usd(p.positionValue, true);
+    }
+  }
+
+  const positionsTable = () => {
+    const a = state.account;
+    if (!a) return skeleton(6);
+    if (!a.positions.length) {
+      const wrap = el('div', 'wv-table');
+      wrap.appendChild(el('div', 'wv-msg', 'No open positions.'));
+      return wrap;
+    }
+    const table = buildPositions();
+    return table;
   };
+
+  /* A skeleton, not the word "Loading". A table that appears row by row where its rows will be
+     tells the reader the shape of what is coming; a centred word tells them to wait and then
+     moves everything. */
+  function skeleton(rows) {
+    const wrap = el('div', 'wv-table');
+    const inner = el('div', 'wv-inner');
+    for (let i = 0; i < rows; i++) {
+      const r = el('div', 'wv-row wv-skel');
+      r.style.gridTemplateColumns = COL_TMPL;
+      for (let c = 0; c < COLS.length; c++) {
+        const cell = el('span');
+        if (c !== 3) cell.appendChild(el('i', 'wv-bar'));
+        r.appendChild(cell);
+      }
+      inner.appendChild(r);
+    }
+    wrap.appendChild(inner);
+    return wrap;
+  }
 
   const simpleTable = (rows, cols, cells, empty) => {
     const wrap = el('div', 'wv-table');
@@ -354,8 +817,6 @@ export function renderWalletView(host, opts = {}) {
     const buy = v === 'B' || v === 'buy';
     return { text: buy ? 'Buy' : 'Sell', cls: buy ? 'long' : 'short' };
   };
-
-  const short0x = (a) => (a ? a.slice(0, 6) + '\u2026' + a.slice(-4) : '--');
 
   const ROOMS = {
     orders: {
@@ -404,9 +865,42 @@ export function renderWalletView(host, opts = {}) {
     },
   };
 
+  /* A SIGNATURE, so a table is rebuilt when its rows change and left alone when they do not. The
+     old code rebuilt on every poll, which is what threw away the reader's scroll position. */
+  function signatureOf() {
+    if (state.view === 'positions') {
+      return 'p|' + state.sort.key + state.sort.dir + '|'
+        + (state.account?.positions || []).map((p) => `${p.coin}:${p.szi}`).join(',');
+    }
+    const rows = state.rows[state.view] || [];
+    return `${state.view}|${rows.length}|${JSON.stringify(rows[0] ?? null).slice(0, 120)}`;
+  }
+
   const paintBody = () => {
+    if (state.error && !state.account && state.view === 'positions') {
+      body.innerHTML = '';
+      const box = el('div', 'wv-table');
+      box.appendChild(el('div', 'wv-msg', state.error));
+      const retry = el('button', 'wv-copy', 'Try again');
+      retry.type = 'button';
+      retry.addEventListener('click', () => { state.error = ''; paintBody(); void load(); });
+      box.appendChild(retry);
+      body.appendChild(box);
+      state.sig = '';
+      return;
+    }
+    const sig = signatureOf();
+    if (sig === state.sig) {                 // same rows: write into them, do not rebuild
+      if (state.view === 'positions') paintPositions();
+      return;
+    }
+    state.sig = sig;
     body.innerHTML = '';
-    if (state.view === 'positions') { body.appendChild(positionsTable()); return; }
+    if (state.view === 'positions') {
+      body.appendChild(positionsTable());
+      paintPositions();
+      return;
+    }
     const room = ROOMS[state.view];
     if (!room) { body.appendChild(el('div', 'wv-msg', 'Nothing here.')); return; }
     body.appendChild(simpleTable(state.rows[state.view] || [], room.cols, room.cell, room.empty));
@@ -416,53 +910,165 @@ export function renderWalletView(host, opts = {}) {
    *
    * This used to pull the account, the orders and the fills every fifteen seconds whichever tab
    * was open - two of the three thrown away every time. With seven rooms that arithmetic stops
-   * being merely wasteful: it would be seven public-API calls per wallet per refresh, times a
-   * grid of cells. The account read is kept unconditional only while the tiles are on screen,
-   * because they are what it is for. */
+   * being merely wasteful: it would be seven public-API calls per wallet per refresh, times a grid
+   * of cells. The account read is kept unconditional only while the tiles are on screen, because
+   * they are what it is for. */
   async function load() {
+    if (state.dead || state.mode !== 'account') return;
     try {
       const want = [];
       const wantAccount = !single || state.view === 'positions';
       if (wantAccount) {
-        want.push(fetch(`/api/hl/account?address=${address}`).then((r) => r.json())
-          .then((acc) => { if (acc && !acc.error) state.account = acc; }).catch(() => {}));
+        /* ONE retry, once, after a beat, and only while nothing is on screen yet.
+         *
+         * The venue refuses this box in three-second bursts, and a page that opens inside one used
+         * to show "could not read this wallet" until the next fifteen-second poll - a quarter of a
+         * minute of nothing for a request that would have worked on the second try. Once the page
+         * HAS an account, a refusal is silent: what is on screen stays. */
+        const read = async () => {
+          const acc = await fetch(`/api/hl/account?address=${state.address}`).then((r) => r.json());
+          if (acc && !acc.error) return acc;
+          if (state.account || state.dead) return null;
+          await new Promise((r) => setTimeout(r, 1500));
+          if (state.dead) return null;
+          const again = await fetch(`/api/hl/account?address=${state.address}`).then((r) => r.json());
+          return again && !again.error ? again : null;
+        };
+        want.push(read().then((acc) => { if (acc) state.account = acc; }).catch(() => {}));
+      }
+      /* The exits belong to the positions table and are read only while it is open. A reply
+         that is not an array is the venue being busy, which leaves the column saying nothing
+         rather than saying there are no exits. */
+      if (state.view === 'positions') {
+        want.push(fetch(`/api/hl/tpsl?address=${state.address}`).then((r) => r.json())
+          .then((rows) => {
+            if (!Array.isArray(rows)) return;
+            state.tpsl = Object.fromEntries(rows.map((r) => [r.coin, r]));
+          }).catch(() => {}));
+      }
+
+      /* SPOT, for the Total Value tile's own sub-line. It said "Spot --" on every wallet because
+         nothing read the balances unless someone opened that tab. Once a minute is plenty: spot
+         balances move when money moves. */
+      if (!single && Date.now() - state.spotAt > 60_000) {
+        state.spotAt = Date.now();
+        want.push(fetch(`/api/hl/balances?address=${state.address}`).then((r) => r.json())
+          .then((rows) => {
+            /* Unknown, so the tile keeps saying nothing rather than saying zero. */
+            if (!Array.isArray(rows)) { state.spotAt = 0; return; }
+            state.rows.balances = rows;
+            state.spot = spotValue(rows);
+          }).catch(() => {}));
       }
       const url = SOURCE[state.view];
       const room = state.view;
       if (url) {
-        want.push(fetch(`${url}?address=${address}`).then((r) => r.json()).then((rows) => {
+        want.push(fetch(`${url}?address=${state.address}`).then((r) => r.json()).then((rows) => {
           /* A route can answer with a bare array or with the array under its own name, and one
-             that answers with an ERROR object must not be spread into the table as rows. */
+             that answers with an ERROR object must not be spread into the table as rows.
+             A REFUSAL IS NOT AN EMPTY TABLE: when the venue is busy the room keeps whatever it
+             was showing, because "No open orders." is a claim, and we would not know it. */
+          if (rows && rows.unavailable) return;
           state.rows[room] = Array.isArray(rows) ? rows
             : (rows && Array.isArray(rows[room]) ? rows[room] : []);
+          if (room === 'balances') state.spot = spotValue(state.rows.balances);
         }).catch(() => {}));
       }
       await Promise.all(want);
       if (state.dead) return;
-      status.textContent = (state.account || !wantAccount)
-        ? 'Hyperliquid · refreshes every 15s' : 'Could not read this wallet';
+      if (state.account || !wantAccount) {
+        state.error = '';
+        state.status.textContent = 'Hyperliquid · positions every 15s, marks every 5s';
+      } else {
+        state.error = 'Could not read this wallet. The venue may be rate limiting this address.';
+        state.status.textContent = 'Could not read this wallet';
+      }
       paintKpis();
       paintBody();
     } catch {
-      status.textContent = 'Could not read this wallet';
+      state.error = 'Could not read this wallet.';
+      state.status.textContent = 'Could not read this wallet';
+      paintBody();
     }
   }
 
-  paintKpis();
-  paintTabs();
-  paintBody();
-  void load();
-  /* The reference's own cadence, named in its footer: "Wallet data refreshes every 15 seconds". */
-  state.timer = setInterval(load, 15_000);
+  /* WHAT THE SPOT SIDE IS WORTH.
+   *
+   * Only the rows the venue calls spot: the balances list also carries a `perp` row holding the
+   * account value, and summing the list adds the account to itself - the tile read "Perp $23.2M ·
+   * Spot $23.2M" for an account with a few thousand dollars of tokens in it.
+   *
+   * A stable prices itself. Anything else is valued at the perp mark for the same ticker, which is
+   * a live price rather than the `entryNtl` the venue offers - see the note in fetchBalances on why
+   * quoting what a holding COST as what it is worth is the kind of wrong that looks right. A coin
+   * with neither is left out rather than counted as zero. */
+  function spotValue(rows) {
+    let total = 0;
+    for (const b of rows) {
+      if (b.kind !== 'spot') continue;
+      if (b.usd != null) { total += Number(b.usd); continue; }
+      const mark = num(state.marks[b.coin]);
+      if (mark != null) total += mark * Number(b.total || 0);
+    }
+    return total;
+  }
 
-  /* A fetch in flight outlives a destroy, so the mount is marked dead as well as unhooked - a
-     late response painting into a detached tree is a memory leak that also throws. */
+  /** Marks are cheap, shared and the same for every wallet, so they run on their own clock. */
+  async function loadMarks() {
+    if (state.dead) return;
+    try {
+      const r = await fetch('/api/hl/marks').then((x) => x.json());
+      if (state.dead || !r || !r.marks) return;
+      state.marks = r.marks;
+      if (state.mode === 'account') {
+        if (state.view === 'positions') paintPositions();
+        paintKpis();
+      } else {
+        paintBoard();
+      }
+    } catch { /* the mark column keeps the last one it had */ }
+  }
+
+  function mountAccount(address) {
+    state.mode = 'account';
+    state.address = String(address || '').toLowerCase();
+    state.account = null;
+    state.sig = '';
+    state.error = '';
+    state.posCells.clear();
+    paintAccountHead();
+    paintKpis();
+    paintTabs();
+    paintBody();
+    void load();
+  }
+
+  /* ------------------------------------------------------------------ boot */
+
+  if (state.address) mountAccount(state.address);
+  else { mountBoard(); void loadBoard(); }
+
+  /* The reference's own cadence, named in its footer: "Wallet data refreshes every 15 seconds" -
+     kept for the clearinghouse read. The board is slower still, because it is several accounts. */
+  state.timer = setInterval(() => {
+    if (state.mode === 'account') void load();
+  }, ACCOUNT_MS);
+  state.boardTimer = setInterval(() => {
+    if (state.mode === 'board') void loadBoard();
+  }, BOARD_MS);
+  state.markTimer = setInterval(loadMarks, MARK_MS);
+  void loadMarks();
+
+  /* A fetch in flight outlives a destroy, so the mount is marked dead as well as unhooked - a late
+     response painting into a detached tree is a memory leak that also throws. */
   inst = {
     destroy() {
       if (!live.has(inst)) return;
       live.delete(inst);
       state.dead = true;
       clearInterval(state.timer);
+      clearInterval(state.boardTimer);
+      clearInterval(state.markTimer);
       root.remove();
     },
   };

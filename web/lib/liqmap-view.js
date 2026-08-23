@@ -528,6 +528,24 @@ export function renderLiqmap(host, handlers = {}) {
 
   stage.appendChild(heatrow);
 
+  /* THE CONTROL ROW GIVES WAY BY THE STAGE'S WIDTH, NOT THE WINDOW'S.
+   *
+   * A media query is the wrong instrument here: this view is a panel in a split grid, so the plot
+   * can be four hundred pixels wide inside a sixteen-hundred-pixel window and a viewport query
+   * sees nothing wrong while the row runs off the canvas and over the wallet board. Measured off
+   * the stage, the same rule holds in a cell, in a phone and full screen.
+   *
+   * The order things go in is the order they matter: the ramp only changes which colours the
+   * field is seen in, so it goes first; the intensity label is a word for a control that is
+   * legible without it; the intensity itself is the last to leave, and the window and the side
+   * never do, because both change what can be SEEN. */
+  const fitHeatRow = (sw) => {
+    heatrow.classList.toggle('n1', sw < 790);
+    heatrow.classList.toggle('n2', sw < 660);
+    heatrow.classList.toggle('n3', sw < 540);
+  };
+
+
   const reset = el('button', 'lv-reset', 'Reset');
   reset.type = 'button';
   reset.hidden = true;
@@ -1306,6 +1324,7 @@ export function renderLiqmap(host, handlers = {}) {
     const w = Math.round(r.width);
     const h = Math.round(r.height);
     if (!w || !h) return;
+    fitHeatRow(w);
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     /* ONLY WHEN IT CHANGED.
      *

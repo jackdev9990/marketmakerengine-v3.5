@@ -324,6 +324,7 @@ export const MENUS = {
   data: [
     { label: 'Select Instrument…', action: 'symbol' },
     { label: 'Track a wallet…', action: 'trackWallet' },
+    { label: 'Tracked wallets…', action: 'trackedWallets' },
     { label: 'Liquidation map…', action: 'liqmapView' },
     { label: 'Jump to now', action: 'now' },
     { sep: true },

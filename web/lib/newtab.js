@@ -192,7 +192,9 @@ function stepWatchlist(handlers) {
    trying was the reason it read as a different product. It is a view, like the map and the feed. */
 export function stepWallet(handlers, address, tab) {
   clearSteps();
-  if (handlers.onView) handlers.onView(tab ? ROOM_NAMES[tab] || 'Wallet' : 'Wallet');
+  /* No address is the LIST: the tab says what it is standing on, and four cells called "Wallet"
+     when one of them is the tracked board is a tab strip that tells you nothing. */
+  if (handlers.onView) handlers.onView(tab ? ROOM_NAMES[tab] || 'Wallet' : (address ? 'Wallet' : 'Wallets'));
   /* A named room is the WIDGET shape: that table and nothing else. The page keeps its tiles and
      its segmented bar, because "show me everything about this account" is what the page is for
      and "did money move" is what a cell is for. */

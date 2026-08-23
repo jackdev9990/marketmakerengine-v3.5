@@ -6186,6 +6186,17 @@ const api = {
       tabToState();
       paintTabs();
       draw();
+    } else if (name === 'trackedWallets') {
+      /* The LIST, not one account: a fresh tab standing on the tracked board, the same door the
+         map and the feed open through. */
+      pendingNewTabView = 'wallet:';
+      pendingWalletView = 'wallet:';
+      TABS.tabs.push({ fresh: true, name: 'Wallets', timeframe: '15m', tick: 10, followNow: true });
+      TABS.active = TABS.tabs.length - 1;
+      saveTabs(TABS, PANEL);
+      tabToState();
+      paintTabs();
+      draw();
     } else if (name === 'trackWallet') {
       /* Any Hyperliquid account, by address - the wallet inspector's front door. The liq-level
          rows open it on click; this is for the address you brought with you. */
@@ -6308,7 +6319,7 @@ function openNewTabPage() {
       else if (name === 'Watchlist') t.view = 'watchlist';
       /* The tracker remembers WHICH wallet: a tab that says Wallet and reopens on a chooser is a
          tab that lost the thing it was for. */
-      else if (name === 'Wallet') t.view = pendingWalletView || t.view;
+      else if (name === 'Wallet' || name === 'Wallets') t.view = pendingWalletView || t.view;
       else delete t.view;
       saveTabs(TABS, PANEL);
       paintTabs();
@@ -7186,7 +7197,10 @@ if (PANEL) {
     const view = QS.get('view');
     t.fresh = true;
     t.view = view;
-    t.name = VIEW_NAMES[view] || (view.startsWith('wallet:') ? ROOM_NAMES[view.split(':')[2]] || 'Wallet' : 'New Tab');
+    t.name = VIEW_NAMES[view]
+      || (view.startsWith('wallet:')
+        ? (ROOM_NAMES[view.split(':')[2]] || (view === 'wallet:' ? 'Wallets' : 'Wallet'))
+        : 'New Tab');
     /* SOME VIEWS HAVE AN INSTRUMENT and some cannot have one, and clearing the symbol for all of
        them was right while every view was market-wide. The order book is per instrument: a cell
        placed from the widget drawer carries the symbol it was opened beside, and deleting it here

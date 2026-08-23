@@ -72,9 +72,12 @@
   pointer-events: none;
 }
 
-/* Narrow panels: the ramp swatches are the first thing to go. The window and the intensity both
-   change what the reader can SEE; the ramp only changes which colours it is seen in. */
-@media (max-width: 620px) {
-  .lv-ramprow, .lv-heatrow .lv-hsep:first-of-type { display: none; }
-  .lv-gainlbl { display: none; }
-}
+/* Narrow stages. The classes are set from the view by MEASURING THE STAGE, not by a media query -
+   this map is a panel in a split grid, so its plot can be four hundred pixels wide inside a
+   sixteen-hundred-pixel window and a viewport query would see nothing wrong while the row ran off
+   the canvas. See fitHeatRow in lib/liqmap-view.js. */
+.lv-heatrow.n1 .lv-ramprow,
+.lv-heatrow.n1 .lv-hsep:nth-of-type(2) { display: none; }
+.lv-heatrow.n2 .lv-gainlbl { display: none; }
+.lv-heatrow.n3 .lv-gain,
+.lv-heatrow.n3 .lv-hsep { display: none; }

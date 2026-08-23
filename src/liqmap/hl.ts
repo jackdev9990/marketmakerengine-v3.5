@@ -97,6 +97,10 @@ interface RawAssetPosition {
     unrealizedPnl?: string;
     returnOnEquity?: string;
     marginUsed?: string;
+    /* What this position has paid or been paid to stay open. The venue reports three windows;
+       sinceOpen is the one that belongs beside an unrealized PnL, because it covers the same
+       position the PnL does. */
+    cumFunding?: { allTime?: string; sinceOpen?: string; sinceChange?: string };
   };
 }
 
@@ -195,6 +199,56 @@ export async function fetchTriggerOrders(address: string): Promise<RawStop[]> {
   return out;
 }
 
+/**
+ * The RESTING EXITS on an account, per coin: where it takes profit and where it stops out.
+ *
+ * The same endpoint the stop map reads, kept whole rather than filtered down to stops - a wallet
+ * page shows both sides of the exit and a column that can only ever show half of one is a column
+ * that reads as broken. Reduce-only trigger orders are the exits; a trigger order that ADDS to a
+ * position is an entry and belongs to nobody's TP/SL column.
+ *
+ * Where several orders ladder out of one position, the nearest to the mark is the one that
+ * matters, and it is the one kept: that is the level the position actually meets first. Nearest
+ * needs the mark, so the marks map is passed in - picking by min or max instead would be right for
+ * a long and backwards for a short, which is worse than showing nothing.
+ */
+export interface TpSl { coin: string; tp: number | null; sl: number | null }
+
+export async function fetchTpSl(address: string, marks?: Map<string, number>): Promise<TpSl[] | null> {
+  const res = await hlFetch(INFO_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ type: 'frontendOpenOrders', user: address }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!res) return null;
+  const rows = (await res.json()) as Array<Record<string, unknown>>;
+  if (!Array.isArray(rows)) return null;
+  const byCoin = new Map<string, { tp: number[]; sl: number[] }>();
+  for (const r of rows) {
+    if (r.isTrigger !== true || r.reduceOnly !== true) continue;
+    const coin = String(r.coin ?? '');
+    const px = Number(r.triggerPx);
+    if (!coin || !Number.isFinite(px) || px <= 0) continue;
+    const kind = String(r.orderType ?? '');
+    const rec = byCoin.get(coin) ?? { tp: [], sl: [] };
+    if (kind.startsWith('Take Profit')) rec.tp.push(px);
+    else if (kind.startsWith('Stop')) rec.sl.push(px);
+    byCoin.set(coin, rec);
+  }
+  const nearest = (list: number[], coin: string): number | null => {
+    if (!list.length) return null;
+    const mark = marks?.get(coin);
+    if (!Number.isFinite(mark)) return list[0] ?? null;
+    return list.reduce((best, px) => (Math.abs(px - mark!) < Math.abs(best - mark!) ? px : best), list[0]!);
+  };
+  return [...byCoin].map(([coin, rec]) => ({
+    coin,
+    tp: nearest(rec.tp, coin),
+    sl: nearest(rec.sl, coin),
+  }));
+}
+
 /* ---------------------------------------------------------------- wallet inspector */
 
 /* Spot assets travel as "@109" - a universe index, not a name. The wallet windows print coins
@@ -285,6 +339,8 @@ export interface AccountPosition {
   liquidationPx: number;   // NaN when fully margined - no level exists
   leverage: number;
   marginUsed: number;
+  /** Funding paid (positive) or received (negative) since the position was opened. */
+  funding: number;
 }
 
 export interface AccountView {
@@ -346,6 +402,9 @@ export async function fetchAccount(address: string, dexes: string[] = []): Promi
         liquidationPx: p.liquidationPx == null ? NaN : Number(p.liquidationPx),
         leverage: Number.isFinite(lev) ? lev : 0,
         marginUsed: Number(p.marginUsed),
+        /* The venue's sign is "what the position earned", so a payer reads negative there and
+           positive in a Funding column. Flipped once, here, rather than in each reader. */
+        funding: -Number(p.cumFunding?.sinceOpen ?? NaN),
       });
     }
   };
