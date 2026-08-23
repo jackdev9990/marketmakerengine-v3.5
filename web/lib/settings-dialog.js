@@ -214,12 +214,21 @@ function buildControl(path, S, commit, preview) {
  * than being invisible, and does not pretend the layout gap has been fixed.
  */
 function buildIndex(S) {
-  const where = new Map();       // path -> { tab, page, tabId, pageId, label }
+  const where = new Map();       // path -> { tab, page, tabId, pageId, label, rowPath }
   for (const tab of TABS) {
     for (const page of PAGES[tab.id] || []) {
       for (const spec of page.rows || []) {
         if (!spec || spec.note || spec.head || spec.info || spec.infoSource || spec.button) continue;
         const paths = spec.row ? spec.row : [typeof spec === 'string' ? spec : spec.path];
+        /* WHICH ROW THIS FIELD IS PART OF.
+         *
+         * A level row is five fields - the switch, two colours and two tag positions - and the
+         * layout gives all five the same label, because on the page they are five columns under
+         * one word. In a list of results they were five identical lines: searching the markers
+         * returned "dEQ" five times, then "wEQ" five times, and the switch somebody was looking
+         * for was below the fold. The row they share is what the reader means, and its first
+         * field is what the page hangs the row off - so that is what a result points at. */
+        const primary = paths.find((p) => typeof p === 'string');
         for (const path of paths) {
           if (typeof path !== 'string' || where.has(path)) continue;
           where.set(path, {
@@ -228,6 +237,7 @@ function buildIndex(S) {
             tabId: tab.id,
             pageId: page.id,
             label: (typeof spec === 'object' && spec.label) || null,
+            rowPath: primary,
           });
         }
       }
@@ -250,6 +260,7 @@ function buildIndex(S) {
         tabId: w ? w.tabId : null,
         pageId: w ? w.pageId : null,
         groupId: g,
+        rowPath: (w && w.rowPath) || path,
       });
     }
   }
@@ -393,41 +404,223 @@ function subsequence(hay, q) {
   return false;
 }
 
-/** Everything this field can be found by, built once per search rather than per keystroke. */
-function haystack(it) {
+/**
+ * WHAT A RESULT CAN BE FOUND BY, kept in separate piles rather than in one bag.
+ *
+ * Everything used to be joined into a single string - label, path, tab, page, acronym, synonyms -
+ * and any hit anywhere scored the same. On a tree this shape that is not a detail: every one of
+ * the five hundred fields under Auto-Markers contains the words "auto" and "markers" in its page
+ * address, so searching for auto markers returned "dEQ" five times before it returned the switch
+ * that turns the feature on. The word someone types is nearly always the NAME of the thing they
+ * want; where it lives is a tiebreak, not a match.
+ */
+function haystacks(it) {
   const label = norm(it.label);
-  const parts = [label, norm(it.path), norm(it.tab), norm(it.page), acronym(it.label)];
+  const path = norm(it.path || '');
+  const words = [];
   for (const [abbr, phrase] of Object.entries(SYNONYMS)) {
     /* Both directions. A field labelled "Point of control" gains "poc"; one labelled only "poc"
        gains the phrase. Word-bounded on the abbreviation so "va" does not fire on "value". */
-    if (hasWord(label, abbr) || hasWord(norm(it.path), abbr)) parts.push(phrase);
-    if (label.includes(phrase)) parts.push(abbr);
+    if (hasWord(label, abbr) || hasWord(path, abbr)) words.push(phrase);
+    if (label.includes(phrase)) words.push(abbr);
   }
-  return parts.join(' ');
+  return {
+    label,
+    path,
+    /* The page and the tab, which is where a result LIVES rather than what it is. */
+    where: `${norm(it.tab || '')} ${norm(it.page || '')}`,
+    acronym: acronym(it.label),
+    synonyms: words.join(' '),
+    /* A place carries the words a page is asked for by - see PLACE_WORDS. */
+    keywords: norm(it.keywords || ''),
+  };
 }
 
 /**
- * How well this field answers the query. 0 means it does not.
- * Higher is a better answer, and the list is ordered by it.
+ * How well this row answers ONE typed word. 0 means it does not.
+ *
+ * The ladder is the confidence order: the name, then the name's own abbreviation, then the words
+ * a trader uses for the same thing, then the path the chart calls it by - and only then where it
+ * happens to live, at a fifth of the weight, so a page address can break a tie and can never win
+ * one on its own.
  */
-function score(it, hay, tokens) {
-  const label = norm(it.label);
+function tokenScore(h, t) {
+  if (h.label === t) return 1000;
+  if (h.label.startsWith(t)) return 620;
+  if (h.acronym.startsWith(t) && t.length > 1) return 520;
+  if (wordStart(h.label, t)) return 430;
+  if (hasWord(h.keywords, t)) return 400;
+  if (h.label.includes(t)) return 260;
+  if (wordStart(h.synonyms, t)) return 240;
+  if (wordStart(h.path, t)) return 190;
+  if (h.keywords.includes(t)) return 150;
+  if (h.path.includes(t)) return 120;
+  if (wordStart(h.where, t)) return 70;
+  if (h.where.includes(t)) return 45;
+  if (t.length >= 4 && (fuzzyWord(h.label, t) || fuzzyWord(h.path, t))) return 110;
+  return 0;
+}
+
+/**
+ * How well this row answers the whole query. Every token has to earn its place, so extra words
+ * narrow rather than widen.
+ */
+function score(it, h, tokens) {
   let total = 0;
+  let onlyWhere = true;
   for (const t of tokens) {
-    let best = 0;
-    if (label === t) best = 1000;
-    else if (label.startsWith(t)) best = 600;
-    else if (acronym(it.label).startsWith(t)) best = 500;
-    else if (wordStart(hay, t)) best = 400;
-    else if (hay.includes(t)) best = 250;
-    else if (t.length >= 4 && fuzzyWord(hay, t)) best = 120;
-    if (!best) return 0;          // every token must earn its place
+    const best = tokenScore(h, t);
+    if (!best) return 0;
+    if (best > 70) onlyWhere = false;
     total += best;
   }
+  /* A row that matched nothing but its own address is not an answer to anything - every field on
+     the page would score identically, and forty of them would bury the one that is named after
+     what was typed. This holds for a page as well: nine pages sharing one section name is nine
+     ways of saying the section, and the section itself is already in the list under its own
+     name. */
+  if (onlyWhere) return 0;
+  /* Places are ordered among themselves and printed above the controls - see searchResults - so
+     a bonus here would only decide which PAGE comes first, which its own score already does.
+     This used to be the thing that put a page above a field, and that job moved. */
   /* A shorter label containing the same words is the more direct answer: "POC color" should
      outrank "TPO POC border color full span" for the query "poc color". */
-  return total - Math.min(90, label.length);
+  return total - Math.min(90, h.label.length);
 }
+
+/* THE WORDS A PAGE IS ASKED FOR BY, where they are not in its own name.
+ *
+ * A page is a destination, and destinations are what people type: "auto markers", "footprint",
+ * "value area". The nav has always held them and the search did not, so the one thing the box was
+ * least able to find was the page whose name somebody had just read off a tab. */
+const PLACE_WORDS = {
+  markers: 'auto markers levels horizontal lines daily weekly monthly session opening',
+  mrkSettings: 'auto markers master switch presets levels lines tags',
+  mrkDay: 'today developing day dopen dhigh dlow dpoc dvah dval',
+  mrkPrevDay: 'yesterday previous day pdh pdl pdc pdopen pdhigh pdlow pdvah pdval',
+  mrkWeek: 'this week weekly whigh wlow wpoc',
+  mrkPrevWeek: 'last week previous week pwhigh pwlow',
+  mrkMonth: 'this month monthly mopen mhigh mlow',
+  mrkPrevMonth: 'last month previous month pmhigh pmlow',
+  cluster: 'footprint cells bid ask delta ladder heat',
+  candle: 'bars candles wicks body colours',
+  va: 'value area vah val poc developing',
+  imbalance: 'imbalance diagonal stacked boxes ratio',
+  volume: 'volume profile histogram',
+  axis: 'price scale axis grid labels',
+  session: 'sessions trading hours split day boundary',
+  dataSource: 'symbol venue exchange market data source',
+  fpbs: 'footprint bar statistics strip rows',
+  rekt: 'liquidations forced closes rekt',
+  timer: 'countdown bar close timer',
+  liquidity: 'liquidity heatmap depth',
+  tpo: 'tpo market profile letters',
+  big: 'big trades prints whales bubbles',
+  cpl: 'composite profile left',
+  cpr: 'composite profile right',
+  info: 'legend ohlc header watermark',
+};
+
+/**
+ * Every PAGE in this window as something the search can return.
+ *
+ * @returns {object[]} the same shape a field result has, marked kind 'place'
+ */
+function buildPlaces() {
+  const out = [];
+  for (const tab of TABS) {
+    const pages = PAGES[tab.id] || [];
+    const first = pages[0];
+    out.push({
+      kind: 'place',
+      label: tab.label,
+      tab: tab.label,
+      page: first ? first.label : tab.label,
+      tabId: tab.id,
+      pageId: first ? first.id : null,
+      keywords: `${PLACE_WORDS[tab.id] || ''} ${pages.map((p) => p.label).join(' ')}`,
+    });
+    for (const page of pages) {
+      out.push({
+        kind: 'place',
+        label: page.label,
+        tab: tab.label,
+        page: page.label,
+        tabId: tab.id,
+        pageId: page.id,
+        /* Its OWN words, not its section s. The section is where the page lives, and a page that
+           matched nothing but the name of the section it is in is not an answer to anything -
+           every page in the section would answer identically. Searching "auto markers" should
+           offer the Auto-Markers section, once, and then the controls. */
+        keywords: PLACE_WORDS[page.id] || '',
+      });
+    }
+  }
+  return out;
+}
+
+/* THE RESULTS, in the order somebody reads them.
+ *
+ * Pages first, under their own caption, because "take me to the auto-markers" is the request the
+ * box gets most and it used to be the one thing it could not answer - the nav held every page
+ * name and the index held none of them. Then the settings themselves, one row per row of the
+ * page rather than one per field: a level is five fields wearing the same label, and five
+ * identical lines is a list that answers nothing.
+ */
+/* HOW MANY OF EACH the sheet holds.
+ *
+ * Ten of one kind is not a list, it is a wall. Every page in a section matches that section by
+ * name - all nine Auto-Markers pages answer "auto markers" - so an unsplit top ten came back as
+ * ten page names and not one control, which is the same failure as before with the halves
+ * swapped. Four destinations is enough to name the section and its main pages; the rest of the
+ * sheet belongs to the thing that was actually asked for. */
+const MAX_PLACES = 4;
+const MAX_FIELDS = 8;
+const MAX_RESULTS = 10;
+
+/**
+ * The ranked answer to one query: destinations first, then settings.
+ *
+ * @param {object} S  the settings tree
+ * @param {string} q  what was typed
+ * @returns {object[]} index entries, each carrying kind, label and where it lives
+ */
+export function searchResults(S, q) {
+  const tokens = norm(q).split(/\s+/).filter(Boolean);
+  if (!tokens.length) return [];
+  const places = [];
+  for (const it of buildPlaces()) {
+    const sc = score(it, haystacks(it), tokens);
+    if (sc > 0) places.push({ it, s: sc });
+  }
+  /* One entry per ROW. The best-scoring field in a row speaks for it, and the row's own first
+     field is what the result points at, because that is what the page hangs the row off. */
+  const rows = new Map();
+  for (const it of buildIndex(S)) {
+    const sc = score(it, haystacks(it), tokens);
+    if (sc <= 0) continue;
+    const key = it.tabId ? `${it.tabId}|${it.pageId}|${it.rowPath}` : it.path;
+    const held = rows.get(key);
+    if (!held || sc > held.s) rows.set(key, { it: held ? { ...it, path: held.it.path } : it, s: sc });
+  }
+  const byScore = (x, y) => y.s - x.s || x.it.label.length - y.it.label.length;
+  /* ONE ROW PER DESTINATION. A section and the page it opens on are the same click - offering
+     "Auto-Markers" and "Markers" as two answers to one query spends a line saying nothing and
+     asks the reader to work out the difference, which is that there is none. */
+  const seen = new Set();
+  const top = [];
+  for (const r of places.sort(byScore)) {
+    const key = `${r.it.tabId}|${r.it.pageId}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    top.push(r);
+    if (top.length >= MAX_PLACES) break;
+  }
+  const fields = [...rows.values()].sort(byScore).slice(0, MAX_FIELDS);
+  /* Places first, and the cap is on the pair: a query that matches four pages leaves six lines
+     for the controls, and one that matches no page gives all ten to them. */
+  return [...top, ...fields].slice(0, MAX_RESULTS).map((r) => r.it);
+};
 
 /** Does this field still hold what it shipped with? */
 function isDefault(path, field, base) {
@@ -747,6 +940,14 @@ function paint(api, opts = {}) {
     state.query = '';
     state.changedOnly = false;
 
+    /* A PAGE is the whole answer to itself: there is no row to land on and nothing to flash. */
+    if (it.kind === 'place') {
+      state.tab = it.tabId;
+      if (it.pageId) state.page = it.pageId;
+      paint(api);
+      return;
+    }
+
     /* THE SETTING'S OWN WINDOW, when this one does not hold it.
      *
      * Two thirds of the tree is not laid out on a main-window page - the indicators keep their
@@ -790,16 +991,59 @@ function paint(api, opts = {}) {
     elsewhere();
   };
 
+  const rank = (q) => searchResults(S, q);
+
+  /** One row of the dropdown, with the run that matched marked. */
+  const acRow = (it, i, tokens) => {
+    const row = el('button', 'set-ac-row' + (it.kind === 'place' ? ' place' : '') + (i === acSel ? ' on' : ''));
+    row.type = 'button';
+    const name = el('span', 'set-ac-label');
+    /* The matched run is marked so the eye can confirm WHY a row is here - which matters most for
+       the rows found by acronym or synonym, where the letters typed appear nowhere in the label. */
+    const label = it.label;
+    const at = tokens.length ? norm(label).indexOf(tokens[0]) : -1;
+    if (at >= 0) {
+      name.append(label.slice(0, at));
+      name.appendChild(el('b', null, label.slice(at, at + tokens[0].length)));
+      name.append(label.slice(at + tokens[0].length));
+    } else {
+      name.textContent = label;
+    }
+    row.appendChild(name);
+    const where = it.kind === 'place'
+      ? (it.label === it.tab ? 'Section' : it.tab)
+      : (it.tabId ? `${it.tab} › ${it.page}` : it.page);
+    row.appendChild(el('span', 'set-ac-where', where));
+    row.addEventListener('mouseenter', () => {
+      acSel = i;
+      for (const r of ac.querySelectorAll('.set-ac-row')) r.classList.remove('on');
+      row.classList.add('on');
+    });
+    row.addEventListener('mousedown', (e) => { e.preventDefault(); jumpTo(it); });
+    return row;
+  };
+
+  /* WHAT THE EMPTY BOX OFFERS.
+   *
+   * Focusing a search field and being shown nothing is a dead end at exactly the moment somebody
+   * has admitted they do not know where to look. The six sections are the answer to "what is in
+   * here", they are one click from any of the sixty pages, and they cost nothing to show. */
+  const openers = () => TABS.map((t) => {
+    const pages = PAGES[t.id] || [];
+    return {
+      kind: 'place',
+      label: t.label,
+      tab: t.label,
+      page: pages[0] ? pages[0].label : t.label,
+      tabId: t.id,
+      pageId: pages[0] ? pages[0].id : null,
+    };
+  });
+
   const paintAc = () => {
     const q = search.value.trim();
-    if (!q) return closeAc();
     const tokens = norm(q).split(/\s+/).filter(Boolean);
-    acItems = buildIndex(S)
-      .map((it) => ({ it, s: score(it, haystack(it), tokens) }))
-      .filter((r) => r.s > 0)
-      .sort((a, b) => b.s - a.s)
-      .slice(0, 9)
-      .map((r) => r.it);
+    acItems = q ? rank(q) : openers();
     ac.innerHTML = '';
     if (!acItems.length) {
       ac.appendChild(el('div', 'set-ac-empty', `nothing matches "${q}"`));
@@ -807,32 +1051,19 @@ function paint(api, opts = {}) {
       ac.hidden = false;
       return;
     }
-    acSel = 0;
+    acSel = q ? 0 : -1;
+    let caption = null;
     acItems.forEach((it, i) => {
-      const row = el('button', 'set-ac-row' + (i === acSel ? ' on' : ''));
-      row.type = 'button';
-      const name = el('span', 'set-ac-label');
-      /* The matched run is marked so the eye can confirm WHY a row is here - which matters most
-         for the rows found by acronym or synonym, where the letters typed do not appear at all. */
-      const label = it.label;
-      const at = norm(label).indexOf(tokens[0]);
-      if (at >= 0) {
-        name.append(label.slice(0, at));
-        name.appendChild(el('b', null, label.slice(at, at + tokens[0].length)));
-        name.append(label.slice(at + tokens[0].length));
-      } else {
-        name.textContent = label;
+      /* A caption per kind, printed once. Two lists in one sheet without them is a list whose
+         order looks arbitrary. */
+      const kind = it.kind === 'place' ? (q ? 'Pages' : 'Jump to') : 'Settings';
+      if (kind !== caption) {
+        caption = kind;
+        ac.appendChild(el('div', 'set-ac-cap', kind));
       }
-      row.appendChild(name);
-      row.appendChild(el('span', 'set-ac-where', it.tabId ? `${it.tab} › ${it.page}` : it.page));
-      row.addEventListener('mouseenter', () => {
-        acSel = i;
-        for (const r of ac.children) r.classList.remove('on');
-        row.classList.add('on');
-      });
-      row.addEventListener('mousedown', (e) => { e.preventDefault(); jumpTo(it); });
-      ac.appendChild(row);
+      ac.appendChild(acRow(it, i, tokens));
     });
+    ac.appendChild(el('div', 'set-ac-hint', 'Up and down to move, Enter to open'));
     place();
     ac.hidden = false;
   };
@@ -908,7 +1139,7 @@ function paint(api, opts = {}) {
       .filter((it) => !(state.changedOnly && isDefault(it.path, it.field, base)))
       .map((it) => {
         if (!tokens.length) return { it, s: 1 };
-        return { it, s: score(it, haystack(it), tokens) };
+        return { it, s: score(it, haystacks(it), tokens) };
       })
       .filter((r) => r.s > 0)
       .sort((a, b) => b.s - a.s)

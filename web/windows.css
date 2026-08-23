@@ -52,10 +52,10 @@
 
 .win-title {
   font-family: var(--ui-display);
-  letter-spacing: -.005em;
+  letter-spacing: var(--tr-tight);
   font-size: var(--t-md);
-  font-weight: 600;
-  letter-spacing: .01em;
+  font-weight: var(--w-semi);
+  letter-spacing: var(--tr-ticker);
   color: var(--ink-dim);
   flex: 1 1 auto;
   overflow: hidden;
@@ -66,20 +66,16 @@
 
 .win-controls { display: flex; flex: 0 0 auto; }
 
+/* A window control: the system's quiet role, in the title bar's own metrics. */
 .win-btn {
   width: 30px;
-  height: 28px;
-  border: 0;
-  background: transparent;
-  color: var(--ink-faint);
+  height: var(--c-md);
+  border-radius: 0;
   font: var(--t-md)/1 var(--ui);
-  cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: background .09s linear, color .09s linear;
 }
-.win-btn:hover { color: var(--ink); }
 .win-close:hover { color: var(--sell-hi); }
 
 .win-body {
@@ -243,7 +239,7 @@
   background: var(--bg);
 }
 .set-crumb i { font-style: normal; color: var(--ink-faint); }
-.set-crumb b { color: var(--ink); font-weight: 600; }
+.set-crumb b { color: var(--ink); font-weight: var(--w-semi); }
 
 .set-page {
   flex: 1 1 auto;
@@ -255,7 +251,7 @@
   padding: 7px 0 9px;
   color: var(--ink-faint);
   font-size: var(--t-sm);
-  line-height: 1.55;
+  line-height: var(--lh-text);
   max-width: 62ch;
 }
 
@@ -264,9 +260,9 @@
 .set-head {
   padding: 12px 0 5px;
   color: var(--ink-dim);
-  font-weight: 600;
+  font-weight: var(--w-semi);
   font-size: var(--t-sm);
-  font-weight: 600;
+  font-weight: var(--w-semi);
 }
 
 /* A heading or a note belonging to rows their master switch has turned off. It fades with them,
@@ -288,7 +284,7 @@
   text-align: center;
   font-size: var(--t-xs);
   color: var(--ink-faint);
-  letter-spacing: .02em;
+  letter-spacing: var(--tr-ticker);
 }
 .set-col:nth-child(1) { width: 16px; }          /* the checkbox */
 .set-col:nth-child(2),
@@ -361,7 +357,7 @@
 .set-page .fld-label {
   color: var(--ink-dim);
   font-size: var(--t-md);
-  line-height: 1.35;
+  line-height: var(--lh-ui);
 }
 .set-page .fld:hover .fld-label { color: var(--ink); }
 .set-page .fld-help {
@@ -369,7 +365,7 @@
   margin-top: -1px;
   color: var(--ink-faint);
   font-size: var(--t-xs);
-  line-height: 1.5;
+  line-height: var(--lh-text);
   max-width: 62ch;
 }
 /* The two or three words that say what an abbreviated label means, on the label's own line. It is
@@ -378,7 +374,7 @@
   margin-left: 9px;
   color: var(--ink-faint);
   font-size: var(--t-xs);
-  font-weight: 400;
+  font-weight: var(--w-regular);
 }
 .set-page .fld:hover .fld-gloss { color: var(--ink-dim); }
 /* On a phone the label column is about 130px, so an inline gloss wraps mid-phrase and reads as a
@@ -469,7 +465,7 @@
   border: 1px solid var(--line);
   border-radius: var(--r);
   color: var(--ink-dim);
-  font: var(--t-sm)/1.6 var(--mono);
+  font: var(--t-sm)/var(--lh-text) var(--mono);
   white-space: pre-wrap;
   overflow-x: auto;
 }
@@ -557,7 +553,7 @@
     padding: 5px 8px 5px 4px;
     align-items: flex-start;
     white-space: normal;
-    line-height: 1.25;
+    line-height: var(--lh-tight);
   }
   .set-star { margin-top: 1px; }
   .set-page .fld { min-height: 36px; }
@@ -590,7 +586,7 @@
 .ws-row:hover .ws-name { color: var(--ink); }
 .ws-row.on { background: var(--sel); border-left-color: #6d6d75; }
 .ws-tick { width: 12px; flex: 0 0 12px; color: var(--ink); font-size: var(--t-sm); }
-.ws-name { flex: 1 1 auto; font-weight: 600; font-size: var(--t-md); color: var(--ink-dim); }
+.ws-name { flex: 1 1 auto; font-weight: var(--w-semi); font-size: var(--t-md); color: var(--ink-dim); }
 .ws-row.on .ws-name { color: var(--ink); }
 
 /* The row actions stay hidden until the row is under the pointer: four icons on every row turns a
@@ -634,23 +630,17 @@
   user-select: none;
 }
 
+/* The selected-drawing bar: quiet verbs that latch, in the bar's own metrics. */
 .dw-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 5px;
   min-width: 30px;
-  height: 28px;
+  height: var(--c-md);
   padding: 0 6px;
-  border: 0;
-  border-radius: var(--r);
-  background: transparent;
-  color: var(--ink-dim);
   font: var(--t-sm) var(--mono);
-  cursor: pointer;
 }
-.dw-btn:hover { color: var(--ink); }
-.dw-btn.on { background: var(--sel); color: var(--ink); }
 .dw-del:hover { color: var(--sell-hi); }
 .dw-wide { min-width: 54px; }
 
@@ -730,7 +720,7 @@
 /* ------------------------------------------------ keyboard reference card */
 
 .kb-root { padding: 16px 18px 4px; }
-.kb-head { font-size: 17px; font-weight: 600; color: var(--ink); }
+.kb-head { font-size: var(--t-xl); font-weight: var(--w-semi); color: var(--ink); }
 .kb-sub { margin: 2px 0 16px; font-size: var(--t-sm); color: var(--ink-faint); }
 
 .kb-cols { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
@@ -752,7 +742,7 @@
 .kb-rows { display: flex; flex-direction: column; gap: 6px; }
 .kb-row { display: flex; align-items: baseline; gap: 10px; }
 .kb-keys { display: inline-flex; gap: 3px; flex: 0 0 auto; min-width: 92px; }
-.kb-desc { color: var(--ink-dim); font-size: var(--t-sm); line-height: 1.35; }
+.kb-desc { color: var(--ink-dim); font-size: var(--t-sm); line-height: var(--lh-ui); }
 
 /* A key chip, not a button: it is telling you what to press, not offering to be pressed. */
 kbd {
@@ -769,8 +759,7 @@ kbd {
 }
 
 .kb-hint { color: var(--ink-faint); font-size: var(--t-xs); }
-.btn.danger { color: var(--sell-hi); }
-.btn.danger:hover { background: var(--sell); color: #fff; border-color: var(--sell); }
+/* .btn.danger is the system's, in controls.css - stated once with the rest of the roles. */
 
 /* ---------------------------------------------------- select instrument */
 
@@ -790,23 +779,11 @@ kbd {
   flex: 0 0 auto;
 }
 .ip-pills::-webkit-scrollbar { display: none; }
-.ip-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 26px;
-  padding: 0 11px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--ink-dim);
-  font: var(--t-sm) var(--ui);
-  white-space: nowrap;
-  cursor: pointer;
-  flex: 0 0 auto;
-}
-.ip-pill:hover { color: var(--ink); }
-.ip-pill.on { background: var(--sel); border-color: var(--line-2); color: var(--ink); }
+/* The venue filters in the instrument search. They were capsules, which is the reference's own
+   shape for them - but they are FILTERS, the same job the chips in every dialog next door do, and
+   two shapes for one job across two windows is exactly the inconsistency this system exists to
+   end. They take the field, the latch and the radius every other filter takes. */
+.ip-pill { flex: 0 0 auto; }
 .ip-pill.soon { color: var(--ink-faint); }
 .ip-fav.on { color: #d0a05a; }
 .ip-fav.on svg { fill: currentColor; }
@@ -827,11 +804,15 @@ kbd {
   border-bottom: 2px solid transparent;
   background: transparent;
   color: var(--ink-faint);
-  font: var(--t-md) var(--ui);
+  font: var(--w-regular) var(--t-sm)/var(--lh-tight) var(--ui);
+  letter-spacing: var(--tr-none);
   cursor: pointer;
 }
 .ip-tab:hover { color: var(--ink-dim); }
-.ip-tab.on { color: var(--ink); border-bottom-color: var(--accent, #d0a05a); }
+/* The selected tab gains WEIGHT as well as ink. Colour alone moved a class filter from grey to
+   white and left it the same shape, so on a row of six the eye had to compare six greys to find
+   the live one. Weight is read before colour is. */
+.ip-tab.on { color: var(--ink); font-weight: var(--w-medium); border-bottom-color: var(--accent, #d0a05a); }
 
 .ip-cols {
   flex: 1 1 auto;
@@ -841,11 +822,21 @@ kbd {
   padding: 8px 4px 12px;
 }
 .ip-col { flex: 1 1 0; min-width: 168px; padding: 0 8px; }
+/* A column head is a CATEGORY, not a peer of the rows under it.
+ *
+ * This was 13px/600 in full ink - the same size, the same weight and the same colour as the
+ * symbols beneath it, so "Inverse USD" and "BTCUSD" were typographically the same object and the
+ * list had no top. That is most of what "looks generated" means in practice: not an ugly glyph,
+ * but two different jobs set in one style because nobody decided which was which.
+ *
+ * Small, tracked, uppercase, faint. It stops competing with the data and starts labelling it. */
 .ip-colhead {
-  padding: 4px 6px 8px;
-  color: var(--ink);
-  font-size: 13px;
-  font-weight: 600;
+  padding: 4px 6px 9px;
+  color: var(--ink-faint);
+  font-size: var(--t-xs);
+  font-weight: var(--w-semi);
+  letter-spacing: var(--tr-label);
+  text-transform: uppercase;
 }
 
 .ip-row {
@@ -876,7 +867,36 @@ kbd {
 .ip-star:hover { color: var(--ink); }
 .ip-star.on { color: #d0a05a; }
 .ip-star.on svg { fill: currentColor; }
-.ip-sym { flex: 1 1 auto; color: var(--ink); font-size: 13px; font-weight: 600; font-family: var(--mono); letter-spacing: .01em; }
+/* THE TICKER.
+ *
+ * This asked for `--mono`, which the shipping appearance defines as the UI face - so the symbol
+ * was set in the interface font at the interface's heaviest weight with a fraction of a pixel of
+ * tracking, which is to say in nothing at all. Six capitals at 600 with no join is a wall: the
+ * eye cannot see where BTC stops and USDT starts, and three rows of it read as one texture.
+ *
+ * A ticker is a NAME, so it is set as one, in the UI face in every appearance - the toolbar's
+ * monospace is for columns of digits, and an instrument's name is not a column. What it gets
+ * instead is what every venue's own screen gives it: the asset in full ink, the settlement half
+ * a step back, and one hair of tracking so the capitals do not touch. Medium rather than
+ * semibold, because the row is already the loudest thing in the list and 600 was shouting. */
+.ip-sym {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--ink);
+  font-size: var(--t-md);
+  font-weight: var(--w-medium);
+  letter-spacing: var(--tr-ticker);
+  font-variant-numeric: tabular-nums;
+}
+/* The asset half carries the row's ink, so hover and selection reach it through .ip-sym and it
+   needs no colour of its own - but it is named rather than left as a bare span, because the pair
+   only reads as a pair when both halves are addressable. */
+.ip-base { color: inherit; }
+/* The settlement half. It is the same string, one step back in the ink ramp - so BTC / USDT is
+   legible as two things without a separator, a second size or a second weight. */
+.ip-quote { color: var(--ink-faint); }
+.ip-row:hover .ip-quote,
+.ip-row.on .ip-quote { color: var(--ink-dim); }
 /* Row states, wordlessly: fetchable rows carry the download glyph, live-only rows dim. */
 .ip-dl { color: var(--ink-faint); display: inline-flex; }
 .ip-row:hover .ip-dl { color: var(--ink-dim); }
@@ -922,8 +942,8 @@ kbd {
 .keys-group h3 {
   margin: 0 0 11px;
   color: var(--ink-dim);
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--t-sm);
+  font-weight: var(--w-semi);
 }
 
 .keys-row {
@@ -939,7 +959,7 @@ kbd {
   flex: 0 0 auto;
   min-width: 118px;
 }
-.keys-label { color: var(--ink-dim); font-size: 13px; line-height: 1.4; }
+.keys-label { color: var(--ink-dim); font-size: var(--t-md); line-height: var(--lh-ui); }
 .keys-or { color: var(--ink-faint); font-size: var(--t-xs); font-style: normal; margin: 0 2px; }
 
 /* A shortcut with no handler is greyed and labelled rather than listed as though it worked. A
@@ -952,20 +972,22 @@ kbd {
   white-space: nowrap;
 }
 
-/* A keycap wears the SAME face as the product's pressable buttons - body, lit rim, thick bottom
-   edge - because a picture of a key drawn in someone else's physics is exactly what reads as
-   pasted-in. It tells you what to press; it does not offer to be pressed, so no hover, no travel. */
+/* A keycap is the ONE thing in this interface allowed to look like an object, because it is not a
+   control - it is a picture of a key on someone's desk, and it has to be recognisable as one. It
+   tells you what to press; it does not offer to be pressed, so no hover and no travel.
+   Flat ground, hairline, and a bottom edge one pixel thicker: the shortcut-card convention every
+   current tool uses, and the whole of it. No gradient, no lit rim - those belonged to the raised
+   button this product no longer has. */
 kbd {
   display: inline-block;
   min-width: 24px;
   padding: 3px 7px;
-  background: linear-gradient(180deg, var(--btn-top), var(--btn-bot));
-  border: 1px solid var(--btn-edge);
-  border-bottom-color: var(--btn-edge-bot);
+  background: var(--panel-3);
+  border: 1px solid var(--line-2);
+  border-bottom-width: 2px;
   border-radius: 4px;
-  box-shadow: inset 0 1px 0 var(--btn-hi);
   color: var(--ink);
-  font: 600 12px var(--mono);
+  font: var(--w-medium) var(--t-md)None var(--mono);
   text-align: center;
 }
 
@@ -1010,7 +1032,7 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
 }
 .tpl-row:hover .tpl-name { color: var(--ink); }
 .tpl-row:hover .tpl-meta { color: var(--ink-dim); }
-.tpl-name { flex: 0 0 auto; color: var(--ink-dim); font-size: var(--t-md); font-weight: 600; }
+.tpl-name { flex: 0 0 auto; color: var(--ink-dim); font-size: var(--t-md); font-weight: var(--w-semi); }
 .tpl-meta {
   flex: 1 1 auto;
   color: var(--ink-faint);
@@ -1086,7 +1108,7 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
   border-radius: 6px;
   background: transparent;
   color: var(--ink-dim);
-  font: 14px var(--ui);
+  font: var(--t-lg)None var(--ui);
   text-align: left;
   cursor: pointer;
 }
@@ -1117,20 +1139,20 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
 .im-tick { width: 16px; flex: 0 0 16px; color: var(--ink); font-size: var(--t-sm); }
 .im-row.on .im-name { color: var(--ink); }
 .im-label { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.im-name { color: var(--ink-dim); font-size: 14px; }
+.im-name { color: var(--ink-dim); font-size: var(--t-md); font-weight: var(--w-medium); }
 /* The sentence, in the dim ink and one step down: present when you are reading a row, quiet
    enough to disappear when you are scanning names. One line, clipped rather than wrapped, so
    thirty-four rows keep one rhythm. */
 .im-note {
   color: var(--ink-faint);
-  font-size: 12px;
-  line-height: 1.35;
+  font-size: var(--t-md);
+  line-height: var(--lh-ui);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .im-row:hover .im-note { color: var(--ink-dim); }
-.im-abbrev { color: var(--ink-faint); font-size: 12px; font-family: var(--mono); }
+.im-abbrev { color: var(--ink-faint); font-size: var(--t-sm); font-family: var(--mono); }
 
 /* the gear only invites itself when the row is under the pointer */
 .im-gear {
@@ -1248,16 +1270,16 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
    it." - because the wording is as much of the thing as the type is. */
 .fb-root { display: flex; flex-direction: column; padding: 24px 22px 22px; }
 .fb-title {
-  font-size: 22px;
-  font-weight: 600;
+  font-size: var(--t-2xl);
+  font-weight: var(--w-semi);
   color: #e4e1e9;
-  line-height: 1.1;
+  line-height: var(--lh-tight);
   margin-bottom: 18px;
 }
 .fb-label {
   display: block;
-  font-size: 14px;
-  font-weight: 500;
+  font-size: var(--t-lg);
+  font-weight: var(--w-medium);
   color: #e4e1e9;
   margin-bottom: 8px;
 }
@@ -1270,7 +1292,7 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
   border-radius: 10px;
   color: #e4e1e9;
-  font-size: 16px;
+  font-size: var(--t-input-touch);
   font-family: inherit;
   outline: none;
   transition: box-shadow 150ms ease;
@@ -1284,21 +1306,21 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
   min-height: 132px;
   margin-top: 14px;
   padding: 12px 14px;
-  line-height: 1.55;
+  line-height: var(--lh-text);
   resize: none;
 }
 .fb-input + .fb-label { margin-top: 14px; }
 .fb-error {
   margin-top: 10px;
-  font-size: 12px;
+  font-size: var(--t-md);
   color: #ff7a8a;
-  line-height: 1.5;
+  line-height: var(--lh-text);
   text-align: center;
 }
 .fb-error[hidden] { display: none; }
 .fb-done { padding: 16px 0 6px; }
-.fb-done-title { font-size: 13px; color: #e4e1e9; line-height: 1.55; }
-.fb-done-sub { margin-top: 6px; font-size: 11px; color: #8f8e8e; line-height: 1.5; }
+.fb-done-title { font-size: var(--t-md); color: #e4e1e9; line-height: var(--lh-text); }
+.fb-done-sub { margin-top: 6px; font-size: var(--t-sm); color: #8f8e8e; line-height: var(--lh-text); }
 .btn:disabled, .btn.primary:disabled { opacity: .45; cursor: not-allowed; }
 .btn.primary:disabled:hover { background: var(--primary); border-color: var(--primary); }
 
@@ -1356,7 +1378,7 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
    past the header instead of shrinking - at split-screen width it ran 217px off the edge. The
    name holds its full length and the status gives way, which is the right order to lose them. */
 .lv-title { display: flex; align-items: baseline; gap: 10px; min-width: 0; overflow: hidden; }
-.lv-name { font: 600 var(--t-md) var(--ui); color: var(--ink); white-space: nowrap; }
+.lv-name { font: var(--w-semi) var(--t-md) var(--ui); color: var(--ink); white-space: nowrap; }
 .lv-status {
   font: var(--t-xs) var(--ui);
   color: var(--ink-faint);
@@ -1382,16 +1404,20 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
    is toggled with only works if the rule says so itself. Gated by tools/verify-hidden.mjs. */
 .lv-tfrow[hidden] { display: none; }
 .lv-moderow { display: flex; gap: 2px; }
+/* The map's own period chips. Ground, latch and radius are the control system's - they carried a
+   literal 6px and a literal white wash, so on the condensed appearance they were the only
+   round-cornered thing on the page. */
 .lv-tf {
   padding: 3px 8px;
   border: 0;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, .05);
+  border-radius: var(--r);
+  background: var(--track);
   color: var(--ink-dim);
-  font: 600 11px var(--ui);
+  font: var(--w-medium) var(--t-sm)None var(--ui);
   font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
+.lv-tf:hover { color: var(--ink); }
 .lv-tf.on { background: var(--sel); color: var(--ink); }
 /* The heatmap's control strip and its ramp / intensity chips live in web/liqmap.css, which
    this lane owns. A COPY of them stood here - restored in good faith after a slicing accident -
@@ -1399,6 +1425,9 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
    never declared `position`, so this block's `position: absolute` went on applying and the
    control row kept floating out of the toolbar it had been moved into. Two copies of a rule set
    do not conflict loudly; they conflict in whatever neither of them mentions. */
+/* A verb floating on the plot: it needs a body to be legible over a chart, so it is the one
+   control here that fills - but it fills with the panel ground, at the system's hairline and
+   radius, not with a colour of its own. */
 .lv-reset {
   position: absolute;
   right: 70px;
@@ -1406,10 +1435,10 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
   z-index: 4;
   padding: 3px 9px;
   border: 1px solid var(--line-2);
-  border-radius: 6px;
+  border-radius: var(--r);
   background: var(--panel-2);
   color: var(--ink);
-  font: 600 11px var(--ui);
+  font: var(--w-semi) var(--t-sm)None var(--ui);
   cursor: pointer;
 }
 .lv-card {
@@ -1422,13 +1451,13 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
   box-shadow: 0 6px 18px rgba(0, 0, 0, .5);
   pointer-events: none;
   white-space: nowrap;
-  line-height: 1.4;
+  line-height: var(--lh-ui);
 }
 /* The dim label over the band, HD's own first line - it is the quietest thing in the card because
    it is the only part that never changes. */
-.lv-card-lbl { font: 10px var(--ui); color: var(--ink-faint); letter-spacing: .02em; }
-.lv-card-px { font: 600 13px var(--ui); color: var(--ink); font-variant-numeric: tabular-nums; margin-top: 1px; }
-.lv-card-n { font: 600 12px var(--ui); margin-top: 3px; font-variant-numeric: tabular-nums; }
+.lv-card-lbl { font: var(--t-xs)None var(--ui); color: var(--ink-faint); letter-spacing: var(--tr-ticker); }
+.lv-card-px { font: var(--w-medium) var(--t-md)None var(--ui); color: var(--ink); font-variant-numeric: tabular-nums; margin-top: 1px; }
+.lv-card-n { font: var(--w-medium) var(--t-md)None var(--ui); margin-top: 3px; font-variant-numeric: tabular-nums; }
 /* THE SAME INKS THE BARS ARE DRAWN IN. These were '#ff7a8a' and '#4ade80' - Tailwind's rose-400
    and green-400 - which is the pair the canvas was moved off precisely because this product uses
    it nowhere else. The card floats a few pixels above the bar it describes, so it was the one
@@ -1480,7 +1509,7 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
 .wt-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .wt-stat { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; }
 .wt-stat i { font-style: normal; color: var(--ink-faint); font-size: var(--t-xs); }
-.wt-stat b { font-weight: 600; font-size: var(--t-md); color: var(--ink); font-variant-numeric: tabular-nums; }
+.wt-stat b { font-weight: var(--w-medium); font-size: var(--t-md); color: var(--ink); font-variant-numeric: tabular-nums; }
 .wt-stat b.up { color: var(--buy-hi); }
 .wt-stat b.down { color: var(--sell-hi); }
 
@@ -1499,7 +1528,7 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
 }
 .wt-row:hover .wt-coin { color: var(--ink); }
 .wt-cols { color: var(--ink-faint); font-size: var(--t-xs); height: 24px; border-bottom: 1px solid var(--line); border-radius: 0; }
-.wt-coin { color: var(--ink); font-weight: 600; }
+.wt-coin { color: var(--ink); font-weight: var(--w-medium); }
 /* the in-app link grammar: same ink, underline only under the pointer. Named apart from
    .wt-link, which is the header's OFF-SITE links in link-blue - two different promises. */
 .wt-open {
@@ -1513,7 +1542,7 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
 .wt-open:hover { text-decoration: underline; }
 .wt-row .up { color: var(--buy-hi); }
 .wt-row .down { color: var(--sell-hi); }
-.wt-note { color: var(--ink-faint); font-size: var(--t-xs); line-height: 1.5; }
+.wt-note { color: var(--ink-faint); font-size: var(--t-xs); line-height: var(--lh-text); }
 
 /* the level rows' address is a button now, in the same clothes */
 button.lm-addr { border: 0; background: transparent; cursor: pointer; text-align: left; padding: 0; }
@@ -1523,7 +1552,7 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 .ask-root { padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
 .ask-label { color: var(--ink-dim); font-size: var(--t-md); }
 .ask-input { width: 100%; height: 30px; }
-.ask-msg { color: var(--ink); font-size: var(--t-md); line-height: 1.5; }
+.ask-msg { color: var(--ink); font-size: var(--t-md); line-height: var(--lh-text); }
 
 /* ------------------------------------------------------------ alert dialog
 
@@ -1537,9 +1566,9 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 .al-row { display: grid; grid-template-columns: 104px 1fr; align-items: start; gap: 12px; }
 .al-label { color: var(--ink-dim); font-size: var(--t-sm); line-height: 30px; }
 /* A label whose control is a checkbox list has no 30px control to line up with. */
-.al-row:has(.al-chans) .al-label { line-height: 1.5; padding-top: 2px; }
+.al-row:has(.al-chans) .al-label { line-height: var(--lh-text); padding-top: 2px; }
 .al-cell { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-.al-help { color: var(--ink-faint); font-size: var(--t-xs); line-height: 1.45; }
+.al-help { color: var(--ink-faint); font-size: var(--t-xs); line-height: var(--lh-ui); }
 /* wraps the disabled add-condition button so its 'not built' tooltip stays raisable */
 .al-addwrap { display: inline-block; }
 .al-sep { height: 1px; background: var(--line); margin: 5px 0; }
@@ -1562,7 +1591,7 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 .al-fixed { color: var(--ink-dim); cursor: default; }
 .al-price { font-variant-numeric: tabular-nums; }
 .al-bad { border-color: var(--sell-hi); }
-.al-msg { height: auto; padding: 7px 9px; line-height: 1.45; resize: vertical; }
+.al-msg { height: auto; padding: 7px 9px; line-height: var(--lh-ui); resize: vertical; }
 
 .al-add {
   align-self: flex-start;
@@ -1664,7 +1693,7 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 }
 /* The matched run. Marked because half these rows are found by acronym or synonym, where the
    letters typed appear nowhere in the label and the row otherwise looks like a mistake. */
-.set-ac-label b { font-weight: 600; color: var(--ink); }
+.set-ac-label b { font-weight: var(--w-medium); color: var(--ink); }
 .set-ac-row:not(.on) .set-ac-label { color: var(--ink-dim); }
 .set-ac-where {
   flex: 0 0 auto;
@@ -1673,6 +1702,30 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
   white-space: nowrap;
 }
 .set-ac-empty { padding: 10px 12px; color: var(--ink-faint); font-size: var(--t-sm); }
+
+/* A caption over each kind of result. The sheet answers two questions at once - where do I go,
+   and which control is it - and without a word over each list the order reads as arbitrary. */
+.set-ac-cap {
+  padding: 8px 10px 4px;
+  color: var(--ink-faint);
+  font-size: var(--t-xs);
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+.set-ac-cap:first-child { padding-top: 4px; }
+
+/* A destination reads as one: the name in full ink, because the page is the thing being named
+   rather than a property of something else. */
+.set-ac-row.place .set-ac-label { color: var(--ink); }
+
+/* The two keys that drive the list, said once at the foot rather than guessed at. */
+.set-ac-hint {
+  padding: 7px 10px 4px;
+  border-top: 1px solid var(--line);
+  margin-top: 4px;
+  color: var(--ink-faint);
+  font-size: var(--t-xs);
+}
 
 /* Landing on the row, not merely on its page: a page can hold forty controls, and "it is
    somewhere below" is most of the problem the search exists to solve. Fades out on its own. */
@@ -1722,7 +1775,7 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
    and it is the one that decides whether a level matters today. */
 .lm-root { padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
 .lm-head { display: flex; align-items: baseline; gap: 9px; padding-bottom: 8px; }
-.lm-coin { font-size: 15px; font-weight: 600; color: var(--ink); }
+.lm-coin { font-size: var(--t-lg); font-weight: var(--w-semi); color: var(--ink); }
 .lm-meta { color: var(--ink-faint); font-size: var(--t-xs); }
 
 .lm-title {
@@ -1738,7 +1791,7 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 .lm-side { font-size: var(--t-md); }
 .lm-side.long { color: var(--sell-hi); }
 .lm-side.short { color: var(--buy-hi); }
-.lm-total-usd { color: var(--ink); font-size: var(--t-md); font-weight: 600; }
+.lm-total-usd { color: var(--ink); font-size: var(--t-md); font-weight: var(--w-medium); }
 /* The share of the COMBINED total, so the two bars are comparable at a glance. */
 .lm-share { height: 4px; margin-top: 5px; border-radius: 2px; background: var(--track); overflow: hidden; }
 .lm-share i { display: block; height: 100%; border-radius: 2px; }
@@ -1788,13 +1841,13 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 .lm-rsize {
   color: var(--ink);
   font-size: var(--t-md);
-  font-weight: 600;
+  font-weight: var(--w-medium);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.lm-rat { color: var(--ink-faint); font-weight: 400; }
+.lm-rat { color: var(--ink-faint); font-weight: var(--w-regular); }
 .lm-rright { flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .lm-row:last-child { border-bottom: 0; }
 .lm-rows > .lm-drow + .lm-drow { border-top: 1px solid var(--line); border-radius: 0; }
@@ -1820,18 +1873,18 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
   padding: 1px 6px;
   border-radius: 5px;
   font-size: var(--t-xs);
-  font-weight: 600;
+  font-weight: var(--w-medium);
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
 .lm-away.up, .lm-away.short { color: var(--buy-hi); background: color-mix(in srgb, var(--buy) 14%, transparent); }
 .lm-away.down, .lm-away.long { color: var(--sell-hi); background: color-mix(in srgb, var(--sell) 14%, transparent); }
-.lm-usd { text-align: right; font-weight: 600; }
+.lm-usd { text-align: right; font-weight: var(--w-medium); }
 .lm-usd.long { color: var(--sell-hi); }
 .lm-usd.short { color: var(--buy-hi); }
 
-.lm-empty { color: var(--ink-faint); font-size: var(--t-sm); padding: 8px 0; line-height: 1.5; }
-.lm-note { margin-top: 14px; color: var(--ink-faint); font-size: var(--t-xs); line-height: 1.55; }
+.lm-empty { color: var(--ink-faint); font-size: var(--t-sm); padding: 8px 0; line-height: var(--lh-text); }
+.lm-note { margin-top: 14px; color: var(--ink-faint); font-size: var(--t-xs); line-height: var(--lh-text); }
 
 
 /* ---- the drawing's settings window (lib/drawing-dialog.js) - the reference's double-click
@@ -1844,7 +1897,7 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
   border-bottom: 2px solid transparent;
   background: none;
   color: var(--ink-dim);
-  font: 600 var(--t-md) var(--ui);
+  font: var(--w-semi) var(--t-md) var(--ui);
   cursor: pointer;
 }
 .dd-tab:hover { color: var(--ink); }
@@ -1873,7 +1926,7 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 }
 .dd-segbtn:hover { color: var(--ink); }
 .dd-segbtn.on { background: var(--sel); color: var(--ink); }
-.dd-stepval { min-width: 26px; text-align: center; color: var(--ink); font: 600 var(--t-sm) var(--ui); font-variant-numeric: tabular-nums; }
+.dd-stepval { min-width: 26px; text-align: center; color: var(--ink); font: var(--w-medium) var(--t-sm) var(--ui); font-variant-numeric: tabular-nums; }
 .dd-text {
   width: 100%;
   min-height: 74px;
@@ -1911,21 +1964,21 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 .dd-head {
   margin: 6px 0 -2px;
   color: var(--ink-faint);
-  font: 600 var(--t-sm) var(--ui);
-  letter-spacing: .04em;
+  font: var(--w-semi) var(--t-sm) var(--ui);
+  letter-spacing: var(--tr-label);
   text-transform: uppercase;
 }
 .dd-head:first-child { margin-top: 0; }
 /* A row that belongs to the switch above it. Indented, not boxed: a box around four rows is a
    panel inside a panel, and the reference just indents them. */
 .dd-sub .dd-label { padding-left: 14px; }
-.dd-note { color: var(--ink-dim); font: var(--t-sm) var(--ui); line-height: 1.5; }
+.dd-note { color: var(--ink-dim); font: var(--t-sm) var(--ui); line-height: var(--lh-text); }
 /* The template button sits at the FAR LEFT of the footer, with the commit buttons pushed to the
    right - both references put it there, and it is the honest place for it: it is not a way of
    leaving the dialog, so it must not sit in the row of buttons that are. */
 .dd-footgap { flex: 1 1 auto; }
 .dd-tpl { display: inline-flex; align-items: center; gap: 6px; }
-.dd-tplcaret { color: var(--ink-faint); font-size: 10px; line-height: 1; }
+.dd-tplcaret { color: var(--ink-faint); font-size: var(--t-xs); line-height: 1; }
 /* The span track on a Visibility row. Narrow, because the two numbers beside it are the reading
    and this is the handle. */
 .dd-visrange {
@@ -1947,17 +2000,17 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
    balance, then the two sides as separate ranked lists. Its own `lvs-` namespace rather than the
    view's `lm-`/`lv-` classes, because a modifier landing on a component class is exactly how the
    feed's PnL chip ended up laid out as a floating window. */
-.lvs-msg { padding: 14px; font-size: var(--t-sm); color: var(--ink-dim); line-height: 1.5; }
+.lvs-msg { padding: 14px; font-size: var(--t-sm); color: var(--ink-dim); line-height: var(--lh-text); }
 .lvs-head { flex: 0 0 auto; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .lvs-hlabel { font-size: var(--t-sm); color: var(--ink-dim); }
 .lvs-whales { font-size: var(--t-xs); color: var(--ink-faint); }
 .lvs-total {
   flex: 0 0 auto;
   margin-top: 2px;
-  font-size: 18px;
-  font-weight: 600;
+  font-size: var(--t-xl);
+  font-weight: var(--w-medium);
   color: var(--ink);
-  letter-spacing: -0.01em;
+  letter-spacing: var(--tr-tight);
   font-variant-numeric: tabular-nums;
 }
 .lvs-legend {
@@ -1970,7 +2023,7 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 }
 .lvs-lg-long { color: var(--sell-hi); }
 .lvs-lg-short { color: var(--buy-hi); }
-.lvs-legend b { color: var(--ink); font-weight: 500; }
+.lvs-legend b { color: var(--ink); font-weight: var(--w-medium); }
 /* Long left, short right - the same hands as the map above it. */
 .lvs-bar {
   display: flex;
@@ -1986,19 +2039,19 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 .lvs-bar-long { background: var(--sell-hi); transition: width 220ms ease; }
 .lvs-bar-short { flex: 1; background: var(--buy-hi); }
 
-.lvs-section { margin: 16px 0 2px; font-size: 13px; font-weight: 600; color: var(--ink); }
+.lvs-section { margin: 16px 0 2px; font-size: var(--t-md); font-weight: var(--w-semi); color: var(--ink); }
 .lvs-section.first { margin-top: 2px; }
 /* The reference gives each side its own block: name and size on one line, count and value under
    it, then a bar carrying that side's share of the whole. */
 .lvs-trow { margin: 10px 0 14px; }
 .lvs-tline { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.lvs-tname { display: flex; align-items: baseline; gap: 6px; font-size: 13px; font-weight: 600; }
+.lvs-tname { display: flex; align-items: baseline; gap: 6px; font-size: var(--t-md); font-weight: var(--w-semi); }
 .lvs-tname.long { color: var(--buy-hi); }
 .lvs-tname.short { color: var(--sell-hi); }
 /* The chevron takes the row's own colour, and sits on the text's baseline rather than being
    centred against a line box it does not belong to. */
 .lvs-tname svg { flex: 0 0 auto; align-self: center; opacity: .85; }
-.lvs-tsize { font-size: 13px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.lvs-tsize { font-size: var(--t-md); font-weight: var(--w-medium); color: var(--ink); font-variant-numeric: tabular-nums; }
 .lvs-tsub {
   display: flex;
   justify-content: space-between;
@@ -2047,18 +2100,18 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 .lvs-row:hover { background: rgba(255, 255, 255, 0.03); }
 .lvs-left { min-width: 0; display: flex; flex-direction: column; }
 .lvs-sz {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--t-md);
+  font-weight: var(--w-medium);
   color: var(--ink);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.lvs-at { color: var(--ink-faint); font-weight: 400; }
+.lvs-at { color: var(--ink-faint); font-weight: var(--w-regular); }
 .lvs-addr { margin-top: 2px; font-size: var(--t-xs); color: var(--ink-faint); }
 .lvs-right { flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
-.lvs-usd { font-size: 12px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.lvs-usd { font-size: var(--t-md); font-weight: var(--w-medium); color: var(--ink); font-variant-numeric: tabular-nums; }
 /* HOW FAR AWAY, AS A NUMBER, not as a badge. This was a tinted pill - padding, a radius and a
    ground mixed from the side's own colour - which is the shape a web application uses for a STATUS:
    something categorical, one of a small set, worth stopping on. This is none of those. It is a
@@ -2066,7 +2119,7 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
    nobody can read down. The colour already says which side; the figure says how far. */
 .lvs-away {
   font-size: var(--t-xs);
-  font-weight: 600;
+  font-weight: var(--w-medium);
   font-variant-numeric: tabular-nums;
 }
 .lvs-away.long { color: var(--sell-hi); }
@@ -2097,7 +2150,7 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
   cursor: pointer;
   font: inherit;
   font-size: var(--t-xs);
-  font-weight: 500;
+  font-weight: var(--w-medium);
   color: var(--ink-dim);
   text-align: center;
   transition: color 120ms ease;
@@ -2135,9 +2188,9 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 .wv-title { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
 .wv-addr {
   margin: 0;
-  font-size: 20px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
+  font-size: var(--t-2xl);
+  font-weight: var(--w-semi);
+  letter-spacing: var(--tr-tight);
   color: #fff;
   font-variant-numeric: tabular-nums;
 }
@@ -2146,13 +2199,13 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
   background: none;
   border: 0;
   font: inherit;
-  font-size: 11.5px;
+  font-size: var(--t-sm);
   color: var(--hd-muted);
   cursor: pointer;
   text-decoration: none;
 }
 .wv-copy:hover, .wv-ext:hover { color: var(--hd-text); }
-.wv-status { margin-left: auto; font-size: 11.5px; color: var(--hd-dim); }
+.wv-status { margin-left: auto; font-size: var(--t-sm); color: var(--hd-dim); }
 
 /* Four tiles across, the last right-aligned - the reference's own arrangement. */
 .wv-kpis {
@@ -2169,35 +2222,35 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
   align-items: center;
   gap: 8px;
   margin-bottom: 10px;
-  font-size: 10.5px;
-  font-weight: 500;
-  letter-spacing: 0.04em;
+  font-size: var(--t-xs);
+  font-weight: var(--w-medium);
+  letter-spacing: var(--tr-label);
   text-transform: uppercase;
   color: var(--hd-muted);
-  line-height: 1.3;
+  line-height: var(--lh-ui);
 }
 .wv-kpi.right .wv-klabel { justify-content: flex-end; }
 /* A plain badge is quiet metadata - no pill, no border. Only the red warning keeps a chip,
    because a leverage above ten times is a signal worth colouring. */
-.wv-badge { font-size: 10.5px; font-weight: 500; color: var(--hd-muted); font-variant-numeric: tabular-nums; }
+.wv-badge { font-size: var(--t-xs); font-weight: var(--w-medium); color: var(--hd-muted); font-variant-numeric: tabular-nums; }
 .wv-badge.red {
   color: #fca5a5;
   background: rgba(255, 122, 138, 0.10);
   border: 1px solid rgba(255, 122, 138, 0.30);
   padding: 2px 8px;
   border-radius: 999px;
-  line-height: 1.2;
+  line-height: var(--lh-tight);
 }
 .wv-kvalue {
-  font-size: 17px;
-  font-weight: 500;
-  letter-spacing: -0.01em;
-  line-height: 1.2;
+  font-size: var(--t-xl);
+  font-weight: var(--w-medium);
+  letter-spacing: var(--tr-tight);
+  line-height: var(--lh-tight);
   color: #f4f3f5;
   font-variant-numeric: tabular-nums;
 }
-.wv-kvalue.hero { font-size: 27px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.1; color: #fff; }
-.wv-ksub { margin-top: 6px; font-size: 11.5px; font-weight: 400; color: var(--hd-muted); line-height: 1.4; }
+.wv-kvalue.hero { font-size: var(--t-3xl); font-weight: var(--w-semi); letter-spacing: var(--tr-tight); line-height: var(--lh-tight); color: #fff; }
+.wv-ksub { margin-top: 6px; font-size: var(--t-sm); font-weight: var(--w-regular); color: var(--hd-muted); line-height: var(--lh-ui); }
 
 .wv-tabs {
   flex: 0 0 auto;
@@ -2206,17 +2259,17 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
   margin: 12px 16px 0;
   padding: 3px;
   background: #02141B;
-  border-radius: 8px;
+  border-radius: calc(var(--r) + 3px);
   align-self: flex-start;
 }
 .wv-tab {
   padding: 6px 14px;
   background: none;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--r);
   font: inherit;
-  font-size: 12px;
-  font-weight: 500;
+  font-size: var(--t-md);
+  font-weight: var(--w-medium);
   color: var(--hd-muted);
   cursor: pointer;
 }
@@ -2225,7 +2278,7 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 
 .wv-body { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; }
 .wv-table { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
-.wv-msg { padding: 24px 16px; font-size: 12px; color: var(--hd-muted); }
+.wv-msg { padding: 24px 16px; font-size: var(--t-md); color: var(--hd-muted); }
 /* The grid is wider than most windows, so it scrolls itself rather than the page. */
 .wv-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; }
 .wv-inner { width: max-content; min-width: 100%; }
@@ -2243,41 +2296,41 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
   background: var(--bg);
 }
 .wv-h {
-  font-size: 10.5px;
-  font-weight: 500;
-  letter-spacing: 0.04em;
+  font-size: var(--t-xs);
+  font-weight: var(--w-medium);
+  letter-spacing: var(--tr-label);
   text-transform: uppercase;
   color: var(--hd-muted);
 }
 .wv-h.right, .wv-n.right { text-align: right; }
-.wv-row { font-size: 13px; color: var(--hd-text); }
+.wv-row { font-size: var(--t-md); color: var(--hd-text); }
 .wv-row:hover { background: rgba(255, 255, 255, 0.02); }
 .wv-asset { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
-.wv-coin { font-size: 14px; font-weight: 600; color: #fff; }
+.wv-coin { font-size: var(--t-lg); font-weight: var(--w-semi); color: #fff; }
 .wv-dex {
   padding: 1px 5px;
   border-radius: 4px;
   background: rgba(255, 255, 255, 0.06);
-  font-size: 9.5px;
-  letter-spacing: 0.04em;
+  font-size: var(--t-2xs);
+  letter-spacing: var(--tr-label);
   text-transform: uppercase;
   color: var(--hd-muted);
 }
-.wv-side { font-size: 12px; font-weight: 500; }
+.wv-side { font-size: var(--t-md); font-weight: var(--w-medium); }
 .wv-side.long, .long { color: var(--hd-green); }
 .wv-side.short, .short { color: var(--hd-red); }
 .wv-val { display: flex; flex-direction: column; gap: 2px; }
-.wv-val-usd { font-size: 13px; font-weight: 500; color: #fff; font-variant-numeric: tabular-nums; }
-.wv-val-sz { font-size: 11px; color: var(--hd-muted); font-variant-numeric: tabular-nums; }
-.wv-pnl { display: flex; flex-direction: column; gap: 2px; font-variant-numeric: tabular-nums; font-weight: 500; }
+.wv-val-usd { font-size: var(--t-md); font-weight: var(--w-medium); color: #fff; font-variant-numeric: tabular-nums; }
+.wv-val-sz { font-size: var(--t-sm); color: var(--hd-muted); font-variant-numeric: tabular-nums; }
+.wv-pnl { display: flex; flex-direction: column; gap: 2px; font-variant-numeric: tabular-nums; font-weight: var(--w-medium); }
 .wv-pnl.up, .up { color: var(--hd-green); }
 .wv-pnl.down, .down { color: var(--hd-red); }
-.wv-roe { font-size: 11px; opacity: 0.85; }
+.wv-roe { font-size: var(--t-sm); opacity: 0.85; }
 .wv-n { font-variant-numeric: tabular-nums; }
 .wv-n.liq { color: #e8b14d; }
 /* The level and the distance to it, stacked like the PnL cell above - one reading, two lines. */
 .wv-liq { display: flex; flex-direction: column; gap: 2px; }
-.wv-away { font-size: 11px; color: var(--hd-muted); }
+.wv-away { font-size: var(--t-sm); color: var(--hd-muted); }
 .wv-away.near { color: var(--hd-red); }
 .wv-n.dim { color: var(--hd-dim); }
 
@@ -2333,10 +2386,10 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 .wc-pill, .wc-mode {
   padding: 3px 9px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--r);
   background: transparent;
   color: var(--ink-dim);
-  font: 600 11px var(--ui);
+  font: var(--w-semi) var(--t-sm)None var(--ui);
   font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
@@ -2348,13 +2401,13 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 /* The headline is the number the chart exists to state, so it sits at the far end where a reader
    lands last and stays. */
 .wc-headline { margin-left: auto; text-align: right; min-width: 0; }
-.wc-hlabel { font: 11px var(--ui); color: var(--ink-faint); letter-spacing: .02em; }
+.wc-hlabel { font: var(--t-sm)None var(--ui); color: var(--ink-faint); letter-spacing: var(--tr-ticker); }
 .wc-hvalue {
-  font: 600 18px var(--ui);
+  font: var(--w-medium) var(--t-xl)None var(--ui);
   color: var(--ink);
   font-variant-numeric: tabular-nums;
-  letter-spacing: -.01em;
-  line-height: 1.15;
+  letter-spacing: var(--tr-tight);
+  line-height: var(--lh-tight);
 }
 .wc-hvalue.up { color: var(--buy-hi); }
 .wc-hvalue.down { color: var(--sell-hi); }
@@ -2373,8 +2426,8 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
   white-space: nowrap;
 }
 .wc-card[hidden] { display: none; }
-.wc-card-t { font: 10px var(--ui); color: var(--ink-faint); }
-.wc-card-v { font: 600 13px var(--ui); font-variant-numeric: tabular-nums; margin-top: 1px; }
+.wc-card-t { font: var(--t-xs)None var(--ui); color: var(--ink-faint); }
+.wc-card-v { font: var(--w-medium) var(--t-md)None var(--ui); font-variant-numeric: tabular-nums; margin-top: 1px; }
 .wc-card-v.up { color: var(--buy-hi); }
 .wc-card-v.down { color: var(--sell-hi); }
 
