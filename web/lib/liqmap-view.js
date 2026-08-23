@@ -566,6 +566,23 @@ export function renderLiqmap(host, handlers = {}) {
     heatrow.classList.toggle('n3', sw < 540);
   };
 
+  /* THE BOARD GOES UNDER THE MAP WHEN THERE IS NO ROOM BESIDE IT.
+   *
+   * The board is a fixed 290px column and the stage takes what is left, which on a phone is about
+   * a hundred pixels - so the whole instrument was a sliver of colour beside a list, and the
+   * heatmap, which is the reason to open this at all, could not be read. Stacked, the map gets the
+   * full width and the board is a scroll away, which is the ordinary answer and the right one.
+   *
+   * Measured off the ROOT rather than the viewport for the same reason the control row is: this
+   * view is a panel in a split grid, and a window-width query cannot tell a phone from a narrow
+   * cell in a wide window. Both need the same thing. */
+  const fitBody = () => {
+    const rw = root.getBoundingClientRect().width;
+    if (!rw) return;
+    root.classList.toggle('lv-narrow', rw < 720);
+    root.classList.toggle('lv-tight', rw < 460);
+  };
+
 
   const reset = el('button', 'lv-reset', 'Reset');
   reset.type = 'button';
@@ -1166,6 +1183,7 @@ export function renderLiqmap(host, handlers = {}) {
       st.heatField = { key, ...f };
     }
     const field = st.heatField;
+    try { window.__liqDiag = { cols, rows, plotW: Math.round(plotW), plotH: Math.round(plotH), gaps: field.gaps, snaps: snaps.length, t0: new Date(t0).toISOString(), t1: new Date(t1).toISOString(), firstSnap: new Date(snaps[0].t).toISOString(), lastSnap: new Date(snaps[snaps.length - 1].t).toISOString(), candles: candles.length, lastCandle: candles.length ? new Date(candles[candles.length - 1].t).toISOString() : null, lo: Math.round(loP), hi: Math.round(hiP) }; } catch { /* not a browser */ }
 
     /* The floor colour under everything, so the plot is one continuous surface and a gap in the
        archive is the only thing that shows through as nothing. */
@@ -1473,6 +1491,7 @@ export function renderLiqmap(host, handlers = {}) {
     const h = Math.round(r.height);
     if (!w || !h) return;
     fitHeatRow(w);
+    fitBody();
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     /* ONLY WHEN IT CHANGED.
      *
@@ -2107,8 +2126,9 @@ export function renderLiqmap(host, handlers = {}) {
     }
   };
 
-  st.ro = new ResizeObserver(() => render());
+  st.ro = new ResizeObserver(() => { fitBody(); render(); });
   st.ro.observe(stage);
+  st.ro.observe(root);
   st.timer = setInterval(() => {
     loadMap();
     /* NO PRICE PATH HEALS ON THE NEXT TICK, not on the next minute.

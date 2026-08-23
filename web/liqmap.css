@@ -85,3 +85,29 @@
 /* The Hits toggle stands slightly apart from the segmented rows either side of it: it is not one
    of a set, it is a layer being switched on over everything else. */
 .lv-hits.on { background: var(--sel); color: var(--ink); }
+
+/* ---- narrow: the board goes UNDER the map, not beside it ----
+
+   The board is a fixed 290px column and the stage takes what is left, so on a phone the whole
+   instrument was a hundred-pixel sliver of colour next to a list - the heatmap, which is the
+   reason to open this at all, could not be read. Stacked, the map gets the full width and the
+   board is a scroll away.
+
+   Driven by a class the view sets from the ROOT's measured width (fitBody), not by a media query:
+   this view is a panel in a split grid, and a window-width query cannot tell a phone from a
+   narrow cell in a wide window. Both need the same thing. */
+.lv-root.lv-narrow .lv-body { flex-direction: column; }
+.lv-root.lv-narrow .lv-stage { flex: 1 1 auto; min-height: 240px; }
+.lv-root.lv-narrow .lv-side {
+  flex: 0 0 auto;
+  max-height: 42%;
+  border-left: 0;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+/* The map is the thing being read; the board is reference. Below a phone's width the head has to
+   give up its subtitle and the chips have to be allowed most of the row. */
+.lv-root.lv-tight .lv-status { display: none; }
+.lv-root.lv-tight .lv-search { flex: 0 1 108px; }
+.lv-root.lv-tight .lv-pills { max-width: 52%; }
+.lv-root.lv-tight .lv-head { gap: 6px; padding: 8px 10px 6px; }
