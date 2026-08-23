@@ -56,7 +56,6 @@ import { openIndicatorDialog, openGroupWindow } from './lib/indicator-dialog.js'
 import { showNewTab, hideNewTab } from './lib/newtab.js';
 import { openThemePanel } from './lib/theme-panel.js';
 import { openAlertDialog } from './lib/alert-dialog.js';
-import { openIndicatorPicker } from './lib/indicator-picker.js';
 import { loadTabs, saveTabs, renderTabs, startRename } from './lib/tabs.js';
 import { renderToggles, renderRail, renderStatus, renderStatusBar, attachTip, MENUS, RAIL_MENUS, favouriteTools, setFavouriteTools } from './lib/chrome.js';
 import {
@@ -1322,13 +1321,19 @@ function drawBigTradePanels(behind, geomBase, barsW) {
   const font = fontStack(cfg('chart.font'));
   const geom = { ...geomBase, barsW, lastBarX: geomBase.barX(S.bars.length - 1) };
 
+  const keys = [];
   for (const [group, list] of [['btLimit', S.big.limit], ['btMarket', S.big.market]]) {
     if (!cfg(`${group}.show`)) continue;
     const c = BT.buildBigTradeConfig(cfg, group, font);
     if (!!c.behindCandles !== behind) continue;
     try {
-      BT.drawBigTrades(ctx, list, geom, c);
+      keys.push(BT.drawBigTrades(ctx, list, geom, c));
     } catch (e) { overlayError(`Big trades (${group})`, e); }
+  }
+  /* The size key states the scale the circles were drawn from, and a scale is only worth stating
+     over the marks it belongs to - so it goes on the pass that draws in front. */
+  if (!behind && BT.drawSizeKeys) {
+    try { BT.drawSizeKeys(ctx, geom, keys); } catch { /* a legend must never take the chart down */ }
   }
 
   // the live tape is the present, and the present is exactly what a replay is withholding
@@ -2886,6 +2891,28 @@ function draw() {
     const frac = Math.max(0, Math.min(1, (ms - bars[lo].timeStart) / tfMs));
     return cplW + lo * bw + frac * bw - panOff;
   };
+  /* WHERE AN EVENT GOES, as opposed to where a time goes.
+   *
+   * Same map, one refusal added: a timestamp that lands in a HOLE in the data has no x at all.
+   * xOfTime clamps such a stamp into the last bar before the hole, which is right for a level
+   * line - it has to leave the pane somewhere - and wrong for a print, because it asserts that a
+   * $2M order happened at 23:05 when it happened during an outage the archive never recorded. A
+   * seam then collects every print of that outage into one column that never occurred, which is
+   * exactly what a chart of forced closes must never draw. */
+  const xOfPrint = (ms) => {
+    if (!bars.length) return NaN;
+    if (ms < bars[0].timeStart || ms >= bars[bars.length - 1].timeStart + tfMs) return NaN;
+    let lo = 0;
+    let hi = bars.length - 1;
+    while (lo < hi) {
+      const m = (lo + hi + 1) >> 1;
+      if (bars[m].timeStart <= ms) lo = m;
+      else hi = m - 1;
+    }
+    const into = ms - bars[lo].timeStart;
+    if (into >= tfMs) return NaN;   // between two bars that are not neighbours in time
+    return cplW + lo * bw + (into / tfMs) * bw - panOff;
+  };
   /* `left` is where the BARS start - past the CPL gutter. Renderers that put a label at x=4 were
      printing it over that column; anything anchored to the plot's left edge should use this. */
   /* The renderers snap to DEVICE pixels, and they have to agree with the backing store about what
@@ -2906,7 +2933,7 @@ function draw() {
   const vpSig = `${S.vp.right}|${S.vp.count}|${S.vp.priceLo}|${S.vp.priceHi}|${plotW}|${L.price.h}`;
   const still = vpSig === lastVpSig;
   lastVpSig = vpSig;
-  const geomBase = { plotW, barsW, left: cplW, yOf, barX, barW: bw, tick, clipTop: 0, clipBottom: L.price.h, xOfTime, dpr: Math.min(2, devicePixelRatio || 1), crisp: still };
+  const geomBase = { plotW, barsW, left: cplW, yOf, barX, barW: bw, tick, clipTop: 0, clipBottom: L.price.h, xOfTime, xOfPrint, dpr: Math.min(2, devicePixelRatio || 1), crisp: still };
 
   /* The bars occupy [cplW, cplW + barsW), NOT the whole plot: the CPL gutter is to their left and
      the composite profile and CPR column to their right. Every hit test, drag and zoom outside
@@ -7122,7 +7149,11 @@ const api = {
       const n = recenterWindows();
       if (!n) notice('Re-centre windows', 'No windows are open.');
     } else if (name === 'indicators') {
-      openIndicatorPicker(api);
+      /* The right-click menu's "Indicators, metrics and profiles..." used to open the LEGACY
+         picker here while the toolbar button, the File menu, the hub and the phone bar all
+         opened the indicators menu - one label, two different dialogs, depending on which door
+         was used. Every door lands on the same window now. */
+      openIndicatorsMenu(chromeApi);
     } else if (name === 'about') {
       notice('liquiditycharts',
         'Footprint clusters, CVD, open interest and liquidity over a local multi-venue trade '
