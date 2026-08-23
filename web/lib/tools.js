@@ -441,12 +441,16 @@ export function hitTest(x, y, g) {
        * Sampled against the memoized series over exactly the points that were painted, so what
        * is grabbable is what is drawn. */
       const scr = avwapScreen(d, g);
+      const step = g.tfMs || 0;
       let px0 = null;
       let py0 = null;
       for (let i = scr ? scr.i0 : 0; scr && i <= scr.i1; i++) {
         const sx = scr.xAt(scr.series[i]);
         const sy = g.yOf(scr.series[i].price);
-        if (px0 != null && dist2ToSegment(x, y, px0, py0, sx, sy) <= GRAB * GRAB) {
+        // the paint lifts its pen over a data gap, so nothing is grabbable across one either
+        const gap = i > scr.i0 && step > 0
+          && scr.series[i].t - scr.series[i - 1].t > step * 1.5;
+        if (!gap && px0 != null && dist2ToSegment(x, y, px0, py0, sx, sy) <= GRAB * GRAB) {
           return { id: d.id, handle: -1 };
         }
         px0 = sx;
@@ -1784,13 +1788,31 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
          desk quotes a distance, and the reference offers both. */
       const pct = d.bandMode === 'Percentage';
       const offsetAt = (s, k) => (pct ? (s.price * k) / 100 : k * s.sd);
+      /* CONTIGUOUS RUNS of bars, because a line must not be stroked across a hole in the data.
+         A straight run over missing hours draws trade that never happened, at a slope nobody
+         printed, and it is indistinguishable from a quiet market. The primary VWAP has refused to
+         do it for as long as it has been drawn; this one was still doing it. */
+      const runs = [];
+      {
+        const step = g.tfMs || 0;
+        let from = 0;
+        for (let i = 1; i < n; i++) {
+          if (step > 0 && series[i0 + i].t - series[i0 + i - 1].t > step * 1.5) {
+            runs.push([from, i - 1]);
+            from = i;
+          }
+        }
+        runs.push([from, n - 1]);
+      }
       const trace = (k) => {
         ctx.beginPath();
-        for (let i = 0; i < n; i++) {
-          const s = series[i0 + i];
-          const y = k ? g.yOf(s.price + offsetAt(s, k)) : ys[i];
-          if (i) ctx.lineTo(xs[i], y);
-          else ctx.moveTo(xs[i], y);
+        for (const [a, b] of runs) {
+          for (let i = a; i <= b; i++) {
+            const s = series[i0 + i];
+            const y = k ? g.yOf(s.price + offsetAt(s, k)) : ys[i];
+            if (i === a) ctx.moveTo(xs[i], y);
+            else ctx.lineTo(xs[i], y);
+          }
         }
       };
 
@@ -1798,17 +1820,20 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
       const m1 = (d.bandMult || [1, 2, 3])[0];
       if (d.bandFill && d.bands && n > 1) {
         ctx.beginPath();
-        for (let i = 0; i < n; i++) {
-          const s = series[i0 + i];
-          const y = g.yOf(s.price + offsetAt(s, m1));
-          if (i) ctx.lineTo(xs[i], y);
-          else ctx.moveTo(xs[i], y);
+        // one closed shape per run, for the same reason the strokes break: no wash over a hole
+        for (const [a, b] of runs) {
+          for (let i = a; i <= b; i++) {
+            const s = series[i0 + i];
+            const y = g.yOf(s.price + offsetAt(s, m1));
+            if (i === a) ctx.moveTo(xs[i], y);
+            else ctx.lineTo(xs[i], y);
+          }
+          for (let i = b; i >= a; i--) {
+            const s = series[i0 + i];
+            ctx.lineTo(xs[i], g.yOf(s.price + offsetAt(s, -m1)));
+          }
+          ctx.closePath();
         }
-        for (let i = n - 1; i >= 0; i--) {
-          const s = series[i0 + i];
-          ctx.lineTo(xs[i], g.yOf(s.price + offsetAt(s, -m1)));
-        }
-        ctx.closePath();
         ctx.fillStyle = (d.bands.u1 && d.bands.u1.color) || lineCol;
         ctx.globalAlpha = 0.07 * dim;
         ctx.fill();

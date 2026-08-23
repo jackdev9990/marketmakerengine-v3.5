@@ -234,7 +234,24 @@ reset();
   check('the drag actually moved it', moved.points[0].t !== t0);
 }
 
-/* ------------------------------- 9. the anchor survives a change of timeframe */
+/* ------------------------------- 9. it does not stroke across a hole in the data */
+
+reset();
+{
+  /* Twenty bars, four hours missing out of the middle of them. */
+  const gappy = Array.from({ length: 20 }, (_, i) => mkBar(i < 10 ? i : i + 240));
+  const g = geomOf(gappy, gappy);
+  Tools.setActive('avwap');
+  Tools.pointerDown(0.5, 200, g, null);
+  const r = paint(g);
+  const strokes = r.groups.filter((gp) => gp.length > 2);
+  const jumps = strokes.length
+    ? strokes[strokes.length - 1].filter((pt) => pt.op === 'moveTo').length : 0;
+  check('the curve lifts its pen over a data gap', jumps === 2,
+    `${jumps} pen-downs in the stroke, want 2 - one per side of the hole`);
+}
+
+/* ------------------------------- 10. the anchor survives a change of timeframe */
 
 reset();
 {
@@ -255,7 +272,7 @@ reset();
   check('and the anchor did not move', Tools.items()[0].points[0].t === anchorT);
 }
 
-/* ---------------------------------------------- 10. cloning it produces a SECOND line */
+/* ---------------------------------------------- 11. cloning it produces a SECOND line */
 
 reset();
 {
@@ -277,7 +294,7 @@ reset();
   check('it carries the drawing menu', Array.isArray(menu) && menu.some((m) => m.action === 'settings'));
 }
 
-/* ---------------------------------------------- 11. an anchor with no bars after it */
+/* ---------------------------------------------- 12. an anchor with no bars after it */
 
 reset();
 {
