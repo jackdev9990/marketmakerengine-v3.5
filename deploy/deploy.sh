@@ -71,13 +71,13 @@ fi
 #
 # .gitattributes pins eol=lf for these files, which is the fix. This is the check that the fix
 # is still in force, made against the exact bytes being shipped rather than against the tree.
+# In NODE, not in the shell. The first version of this line was `grep -rlU $'\r'`, and Git Bash
+# mangled the CR out of the pattern - so grep ran with an EMPTY pattern, matched every file it
+# looked at, and aborted a deploy whose archive was correct. A guard that cries wolf gets deleted,
+# which would have left the original bug unguarded. node is already a hard dependency one line up.
 echo "==> checking the archive for CR"
-CR_FILES=$(cd "$T.head" && grep -rlU $'\r' --include='*.sh' --include='*.service' --include='*.timer' . 2>/dev/null || true)
-if [ -n "$CR_FILES" ]; then
-  echo "DEPLOY ABORTED: the archive carries CRLF in files the box EXECUTES:"
-  echo "$CR_FILES" | sed 's/^/  /'
-  echo "bash rejects 'set -euo pipefail\\r'. Check .gitattributes still pins 'text eol=lf'"
-  echo "for *.sh, *.service and *.timer, then re-commit so the attribute is applied."
+if ! node tools/verify-eol.mjs "$T.head"; then
+  echo "DEPLOY ABORTED: see above."
   exit 1
 fi
 
