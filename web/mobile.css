@@ -1164,6 +1164,12 @@
   /* The liquidation map's own strip: period, market and the camera. Twenty points tall, on the
      view a phone reaches for when it wants to know where the stops are. */
   .lv-tf, .lv-shot, .lv-market { min-height: 34px; }
+  /* THE PLATE IS OPAQUE HERE. It is 62% black over the canvas, which on a desktop is a 26-point
+     strip and reads as glass. At thumb size it is forty, so it now covers the topmost row of the
+     map's own price labels - and a label showing through a translucent plate, cut off where the
+     plate ends, reads exactly like text that failed to render. A control strip standing on a
+     field of data should hide what is under it or not be there. */
+  .lv-toprow.lv-strip { background: var(--panel); backdrop-filter: none; }
   .lv-tf, .lv-market { padding: 0 12px; }
   .lv-shot { min-width: 34px; }
 
