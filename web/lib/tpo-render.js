@@ -97,6 +97,18 @@ function rangeLabel(ctx, x, y, textStr, color, size, font) {
   ctx.fillText(textStr, x, y);
 }
 
+/**
+ * Where a level stops being naked, in pixels.
+ *
+ * "Naked, Extend to Price" is one rule and it applies to lines, rays and washes alike, so it is
+ * one function. The model answers where price came back; this turns that into an x, and floors it
+ * at the profile's own left edge so a level revisited inside its own session still draws.
+ */
+function nakedX(s, price, geom, x0) {
+  const i = s.touchAfter ? s.touchAfter(price) : -1;
+  return i < 0 ? geom.barsW : Math.max(x0, geom.barX(i));
+}
+
 /** Dashed or solid horizontal line, clipped to the plot. */
 function hline(ctx, x0, x1, y, color, width, dash) {
   ctx.strokeStyle = color;
@@ -264,7 +276,12 @@ function drawSession(ctx, s, geom, cfg, font, sessionColor, nextX, colX) {
     const yTop = yOf(s.vah + rowTick);
     const yBot = yOf(s.val);
     ctx.fillStyle = withAlpha(cfg.vaLineColor, 0.16);
-    const right = cfg.vaFillUntilNext ? (nextX ?? geom.barsW) : x0 + profileW;
+    /* "Naked VA area", item 3 of the reference's POC & VA panel: the WASH runs until price comes
+       back too, not only the two lines around it. It stops at whichever edge is reached first,
+       because a value area is finished the moment price trades back inside it. */
+    const right = cfg.vaNakedExtend
+      ? Math.max(x0 + profileW, Math.min(nakedX(s, s.vah, geom, x0), nakedX(s, s.val, geom, x0)))
+      : cfg.vaFillUntilNext ? (nextX ?? geom.barsW) : x0 + profileW;
     ctx.fillRect(x0, yTop, right - x0, Math.max(1, yBot - yTop));
   }
 
@@ -273,7 +290,10 @@ function drawSession(ctx, s, geom, cfg, font, sessionColor, nextX, colX) {
     const yTop = yOf(s.ib.high);
     const yBot = yOf(s.ib.low);
     ctx.fillStyle = withAlpha(cfg.ibColor, 0.12);
-    const right = cfg.ibFillUntilNext ? (nextX ?? geom.barsW) : x0 + profileW;
+    const right = cfg.ibNakedExtend
+      ? Math.max(x0 + profileW,
+        Math.min(nakedX(s, s.ib.high, geom, x0), nakedX(s, s.ib.low, geom, x0)))
+      : cfg.ibFillUntilNext ? (nextX ?? geom.barsW) : x0 + profileW;
     ctx.fillRect(x0, yTop, right - x0, Math.max(1, yBot - yTop));
   }
 
@@ -342,11 +362,7 @@ function drawSessionLevels(ctx, s, geom, cfg, font, box, nextX) {
      level, and no further. A level nothing came back to runs to the right edge, which is what
      makes it worth drawing. "Rays Naked, Extend to Axis" is the separate, louder option that
      ignores the return and runs to the axis regardless. */
-  const nakedTo = (price) => {
-    if (cfg.raysNakedToAxis) return geom.barsW;
-    const i = s.touchAfter ? s.touchAfter(price) : -1;
-    return i < 0 ? geom.barsW : Math.max(x0, geom.barX(i));
-  };
+  const nakedTo = (price) => (cfg.raysNakedToAxis ? geom.barsW : nakedX(s, price, geom, x0));
 
   /* ---- value area lines ---- */
   if (cfg.showVa && cfg.showVaLines && Number.isFinite(s.vah)) {
@@ -451,10 +467,7 @@ function drawSessionStructure(ctx, s, geom, cfg, font, box, nextX) {
   const rowTick = s.rowTick;
   /* The same "until price comes back" rule the levels use. A single print is naked precisely
      until it is filled in, which is the moment it stops being a single print. */
-  const nakedTo = (price) => {
-    const i = s.touchAfter ? s.touchAfter(price) : -1;
-    return i < 0 ? geom.barsW : Math.max(x0, geom.barX(i));
-  };
+  const nakedTo = (price) => nakedX(s, price, geom, x0);
 
   const band = (lo, hi, colour, autoWidth, extend, label, textOn, textColor, textSize) => {
     const yTop = yOf(hi + rowTick);
