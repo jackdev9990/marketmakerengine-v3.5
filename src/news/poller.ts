@@ -221,7 +221,13 @@ async function poll(st: State): Promise<void> {
          * the archive and then into the scrollback, where a reader paging back through this
          * morning hit a wall of headlines from 2023. A feed's history is what it RECORDED, and
          * three days is wider than any wire's own page. */
-        .filter((i) => Number.isFinite(i.ts) && now - i.ts < MAX_AGE_MS && i.ts < now + 3600_000);
+        .filter((i) => Number.isFinite(i.ts) && now - i.ts < MAX_AGE_MS && i.ts < now + 3600_000)
+        /* A wide wire is kept to the market half of what it files - see `marketsOnly` in types.ts.
+           The test is what the TAGGER found, not a keyword list of our own: if a story reached an
+           instrument or landed in crypto, stocks or macro, it is for this feed. */
+        .filter((i) => !st.src.marketsOnly
+          || i.assets.length > 0
+          || i.cats.some((c) => c === 'crypto' || c === 'stocks' || c === 'macro'));
       const fresh = add(items);
       st.count += fresh.length;
       const newest = items.reduce((a, i) => Math.max(a, i.ts), 0);

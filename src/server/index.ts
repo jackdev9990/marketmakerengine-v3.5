@@ -24,6 +24,7 @@ import { parseTapeCsv } from '../ingest/importTape.js';
 import { FootprintAccumulator } from '../aggregate/accumulator.js';
 import { subscribeBybitBook, bybitBookStatus } from '../live/bybitBook.js';
 import { subscribeHlBook, hlBookStatus } from '../live/hlBook.js';
+import { subscribeAggBook } from '../live/aggBook.js';
 import { subscribeHlTape } from '../live/hlTape.js';
 import { subscribeRekt, rektRecent, rektHistory, rektStatus, recordRekt, subscribeFlow, flowRecent } from '../live/bybitLiq.js';
 import { startHlLiq, subscribeHlLiq, hlLiqRecent, hlLiqHistory, hlLiqStatus } from '../live/hlLiq.js';
@@ -991,8 +992,13 @@ const server = createServer((req, res) => {
        * outward. Which is deeper depends on what you are asking: Bybit is dollar-precise for three
        * per cent, Hyperliquid reaches twenty-five. Neither client cares - the snapshot shape is
        * the same and the header prints the range it actually got. */
-      if (venue !== 'bybit' && venue !== 'hyperliquid') {
-        return json(400, { error: 'the order book is wired for bybit and hyperliquid' });
+      /* COMBINED, which is a different question to "which venue". A coin trades in many places and
+         the depth that matters is the sum; ?venue=combined answers that one, and every level it
+         returns says which exchanges are in it. */
+      const combined = venue === 'combined';
+      const coin = (url.searchParams.get('coin') || symbol.replace(/USDT?$/i, '') || 'BTC').toUpperCase();
+      if (!combined && venue !== 'bybit' && venue !== 'hyperliquid') {
+        return json(400, { error: 'the order book is wired for bybit, hyperliquid and combined' });
       }
       res.writeHead(200, {
         'content-type': 'text/event-stream',
@@ -1000,9 +1006,11 @@ const server = createServer((req, res) => {
         connection: 'keep-alive',
       });
       const send = (book: unknown) => res.write(`data: ${JSON.stringify(book)}` + '\n\n');
-      const off = venue === 'hyperliquid'
-        ? subscribeHlBook(symbol, send)
-        : subscribeBybitBook(symbol, send, levels);
+      const off = combined
+        ? subscribeAggBook(coin, send, levels)
+        : venue === 'hyperliquid'
+          ? subscribeHlBook(symbol, send)
+          : subscribeBybitBook(symbol, send, levels);
       const keep = setInterval(() => res.write(': ping' + '\n\n'), 20_000);
       req.on('close', () => {
         clearInterval(keep);

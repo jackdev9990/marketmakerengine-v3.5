@@ -167,11 +167,13 @@ if (publicSources().some((s) => 'url' in s)) bad('sources: the public list must 
 
 /* The junk rules must eat the listicles and nothing else. */
 for (const t of ['Best Stocks Under $5', 'Top Financial Stocks for the Week', 'Best Energy Stocks',
-  'Toncoin (TON) Price Prediction 2025, 2026, 2027-2030', 'Uniswap (UNI) Price Prediction: 2025, 2026, 2030']) {
+  'Toncoin (TON) Price Prediction 2025, 2026, 2027-2030', 'Uniswap (UNI) Price Prediction: 2025, 2026, 2030',
+  'Opinion | The Syria Disaster Washington Helped Create', 'Grammy Award nominations are out']) {
   if (!isJunk(t)) bad(`junk: "${t}" should have been dropped`);
 }
 for (const t of ['Best Buy cuts guidance', 'Top executives leave Intel', 'Stocks rise as yields fall',
-  'Goldman raises its 2026 oil price forecast', 'Fed officials predict two cuts in 2026']) {
+  'Goldman raises its 2026 oil price forecast', 'Fed officials predict two cuts in 2026',
+  'Opinions divided on the Fed path', 'Sony beats on box office revenue guidance']) {
   if (isJunk(t)) bad(`junk: "${t}" is a real headline and must not be dropped`);
 }
 

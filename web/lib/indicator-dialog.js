@@ -258,6 +258,7 @@ export const INDICATORS = {
         'domWin.cumulative',
         'domWin.held',
         'domWin.flash',
+        'domWin.combine',
         'domWin.sizeUnit',
         'domWin.shortNumbers',
       ] },

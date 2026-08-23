@@ -50,7 +50,7 @@ export const SOURCES: Source[] = [
     note: 'Reuters retired its public RSS. This is their copy through Google News, which is the only free route that answers.' },
   { id: 'ap', name: 'Associated Press', kind: 'gnews', url: gnews('apnews.com'),
     home: 'https://apnews.com', cats: ['world'], every: 90,
-    note: 'AP\'s own feed answers 401. This is their copy through Google News.' },
+    note: 'AP\'s own feed answers 401. This is their copy through Google News.', marketsOnly: true },
   { id: 'benzinga', name: 'Benzinga', kind: 'rss', url: 'https://www.benzinga.com/feed',
     home: 'https://www.benzinga.com', cats: ['stocks'], every: 60,
     note: 'Benzinga Lightning is a paid squawk with no public endpoint; this is their open newsroom feed.', off: true },
@@ -70,22 +70,22 @@ export const SOURCES: Source[] = [
      self-reliant and the same copy: the show publishes daily on weekdays, so a Sunday reading of
      forty hours old is Friday's episode rather than a dead feed. */
   { id: 'axios', name: 'Axios', kind: 'rss', url: 'https://api.axios.com/feed/',
-    home: 'https://www.axios.com', cats: ['macro', 'world'], every: 120 },
+    home: 'https://www.axios.com', cats: ['macro', 'world'], every: 120, marketsOnly: true },
   { id: 'cramer', name: 'Jim Cramer', kind: 'rss', url: 'https://www.cnbc.com/id/15838459/device/rss/rss.html',
     home: 'https://www.cnbc.com/mad-money', cats: ['stocks'], every: 300,
     note: 'CNBC Mad Money. His own account is on X, which rate limits this address, and the show carries the same calls.' },
   { id: 'wsj', name: 'Wall Street Journal', kind: 'rss', url: 'https://feeds.content.dowjones.io/public/rss/RSSWorldNews',
     home: 'https://www.wsj.com', cats: ['macro'], every: 120,
-    note: 'Their markets feed answers with items days old; this is the world desk, which is current.' },
+    note: 'Their markets feed answers with items days old; this is the world desk, which is current.', marketsOnly: true },
   { id: 'fortune', name: 'Fortune', kind: 'rss', url: 'https://fortune.com/feed/fortune-feeds/?id=3230629',
-    home: 'https://fortune.com', cats: ['stocks'], every: 180 },
+    home: 'https://fortune.com', cats: ['stocks'], every: 180, marketsOnly: true },
   { id: 'ft', name: 'Financial Times', kind: 'rss', url: 'https://www.ft.com/rss/home',
     home: 'https://www.ft.com', cats: ['macro'], every: 180 },
   { id: 'seekingalpha', name: 'Seeking Alpha', kind: 'rss', url: 'https://seekingalpha.com/market_currents.xml',
     home: 'https://seekingalpha.com', cats: ['stocks'], every: 90, off: true,
     note: 'Off by default: Analysis and screens rather than headlines.' },
   { id: 'zerohedge', name: 'ZeroHedge', kind: 'rss', url: 'https://feeds.feedburner.com/zerohedge/feed',
-    home: 'https://www.zerohedge.com', cats: ['macro'], every: 120 },
+    home: 'https://www.zerohedge.com', cats: ['macro'], every: 120, marketsOnly: true },
 
   /* ------------------------------------------------------------------ world */
   { id: 'bbc-world', beat: true, name: 'BBC World', kind: 'rss', url: 'https://feeds.bbci.co.uk/news/world/rss.xml',
@@ -236,6 +236,11 @@ export const JUNK: RegExp[] = [
   /\bprice prediction\b/i,
   /\b(forecast|prediction)s?:?\s*20[2-9][0-9]\s*,/i,
   /\bshould you (buy|sell)\b.*\?$/i,
+  /^opinion\s*[|:]/i,
+  /* NOT "box office": "Sony beats on box office revenue guidance" is an earnings headline, and
+     a rule that eats it is worse than the row it was written for - which the marketsOnly
+     filter on the wide wires drops anyway, because a Spider-Man story tags no instrument. */
+  /\b(red carpet|film festival|grammy award|the oscars|super bowl halftime)\b/i,
 ];
 
 export const isJunk = (title: string): boolean => JUNK.some((re) => re.test(title));

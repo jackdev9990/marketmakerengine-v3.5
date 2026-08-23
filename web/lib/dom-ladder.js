@@ -112,6 +112,7 @@ export function createLadder(host, api) {
     heldPrev: new Map(),
     heldFlip: 0,
     bookAt: 0,
+    agg: null,      // { venues, cover, step, band } when the book is a combined one
     vap: null,          // { cells: Map(price -> {buy, sell}), tick, high, low, poc, vwap, at }
     vapTimer: 0,
     vapBusy: false,
@@ -283,6 +284,10 @@ export function createLadder(host, api) {
         checked: unit === u,
       })),
       { sep: true },
+      { head: 'Exchanges' },
+      { label: 'Combine every exchange into one book', action: 'combine',
+        checked: !!api.get('domWin.combine') },
+      { sep: true },
       { head: 'Colours' },
       ...(api.colors ? COLOR_SETS.map((c) => ({
         label: `${c.name} · ${c.why}`,
@@ -304,6 +309,16 @@ export function createLadder(host, api) {
       else if (k === 'held') api.set('domWin.held', api.get('domWin.held') === false);
       else if (k === 'flash') api.set('domWin.flash', api.get('domWin.flash') === false);
       else if (k === 'tape') api.set('domWin.showTape', !api.get('domWin.showTape'));
+      else if (k === 'combine') {
+        api.set('domWin.combine', !api.get('domWin.combine'));
+        /* A different book entirely, so everything held about the old one goes with it. */
+        st.book = null;
+        st.agg = null;
+        st.bookAt = 0;
+        st.center = null;
+        st.follow = true;
+        startStreams();
+      }
       else if (k === 'colors') {
         const set = COLOR_SETS.find((c) => c.name === v);
         /* These are the SHARED market colours, so the chart repaints with the book - see the note
@@ -360,7 +375,11 @@ export function createLadder(host, api) {
   /* MATCHED ON THE WORD, not on the whole string. The venue's own term is "inverse perp" - and
      "inverse quarterly" exists too - so an equality test against "inverse" silently never matches
      and every inverse contract is treated as if it quoted in the coin. */
-  const isInverse = () => /inverse/i.test(String(api.market ? api.market() : ''));
+  /* A COMBINED BOOK IS ALWAYS IN THE COIN. It is summed across venues that quote in different
+     units, so the server normalises before it adds - asking the chart's contract what unit this
+     is would answer for an instrument this book is no longer about. */
+  const isInverse = () => !api.get('domWin.combine')
+    && /inverse/i.test(String(api.market ? api.market() : ''));
   const baseName = () => {
     const m = String(api.symbol() || '').match(/^[A-Z0-9]+?(?=USD)/);
     return m ? m[0] : 'coin';
@@ -898,7 +917,24 @@ export function createLadder(host, api) {
     ctx.font = `10px ${PALETTE.uiNum}`;
     ctx.fillStyle = PALETTE.inkDim;
     ctx.textAlign = 'right';
-    if (bb != null && ba != null) ctx.fillText(`spread ${full(ba - bb, tickDp)}`, ladderW - 8, 12);
+    /* A COMBINED BOOK HAS NO SPREAD, and printing one produced "spread -60.0".
+     *
+     * That number was not a bug in the merge - it is the basis. Different exchanges quote the same
+     * coin at different prices, so one venue's bids genuinely sit above another's asks, and the
+     * combined touch is legitimately crossed. What is wrong is the WORD: "spread" claims a single
+     * market with a single inside quote, and this is several markets added together. The crossing
+     * is itself the interesting reading - it is the dislocation between venues - so it is named
+     * for what it is rather than reported as a negative spread. */
+    if (bb != null && ba != null) {
+      const gap = ba - bb;
+      if (st.agg && gap < 0) {
+        ctx.fillStyle = PALETTE.sell;
+        ctx.fillText(`venues cross ${full(-gap, tickDp)}`, ladderW - 8, 12);
+        ctx.fillStyle = PALETTE.inkDim;
+      } else {
+        ctx.fillText(`${st.agg ? 'inside' : 'spread'} ${full(gap, tickDp)}`, ladderW - 8, 12);
+      }
+    }
 
     /* The reach, in the two units that matter: where the book stops, and how far that is from
        price. Anyone asking "why can I not see 80k" reads the answer off this line. */
@@ -906,7 +942,9 @@ export function createLadder(host, api) {
     ctx.font = `9px ${PALETTE.uiNum}`;
     ctx.fillStyle = PALETTE.inkFaint;
     ctx.textAlign = 'left';
-    ctx.fillText(`book ${full(bookLo, 0)} - ${full(bookHi, 0)}`, 8, 26);
+    ctx.fillText(st.agg
+      ? `${st.agg.venues.join(' + ')}  ·  ${full(bookLo, 0)} - ${full(bookHi, 0)}`
+      : `book ${full(bookLo, 0)} - ${full(bookHi, 0)}`, 8, 26);
     ctx.textAlign = 'right';
     ctx.fillText(`${pct(bookLo)} / ${pct(bookHi)}`, ladderW - 8, 26);
 
@@ -1116,6 +1154,42 @@ export function createLadder(host, api) {
       ctx.textAlign = 'center';
       ctx.fillText(note, ladderW / 2, ny + 7);
     }
+    /* WHERE EACH EXCHANGE STOPS.
+     *
+     * The venues in a combined book do not reach equally far, and it is not close - one of them
+     * covers a third of one per cent and another twenty-five. So a row out at two per cent is not
+     * a market-wide total, it is one exchange, and an aggregate that does not say so is a lie told
+     * in a bigger font.
+     *
+     * Said ONCE per venue, as the horizon where its book ends, rather than marked on every row.
+     * Two faint lines carry the same fact as sixty small ones and leave the ladder readable. */
+    if (st.agg && st.agg.cover) {
+      ctx.font = `600 8px ${PALETTE.ui}`;
+      for (const [venue, range] of Object.entries(st.agg.cover)) {
+        if (!range) continue;
+        for (const edge of [range.lo, range.hi]) {
+          const rowIdx = Math.round((topPrice - Math.floor(edge / s) * s) / s);
+          if (rowIdx < 1 || rowIdx >= rows - 1) continue;   // an edge off-screen says nothing
+          const my = snap(top + rowIdx * rowH) + hairline();
+          ctx.strokeStyle = withAlpha(PALETTE.inkFaint, 0.5);
+          ctx.lineWidth = 1;
+          ctx.setLineDash([2, 4]);
+          ctx.beginPath();
+          ctx.moveTo(0, my);
+          ctx.lineTo(ladderW, my);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          const tag = `${venue} ends`;
+          const tw = Math.round(ctx.measureText(tag).width) + 8;
+          ctx.fillStyle = PALETTE.bg;
+          ctx.fillRect(ladderW - tw, my - 5, tw, 10);
+          ctx.fillStyle = PALETTE.inkFaint;
+          ctx.textAlign = 'right';
+          ctx.fillText(tag, ladderW - 4, my);
+        }
+      }
+    }
+
     if (api.get('domWin.levels') && st.vap) {
       const marks = [
         ['HIGH', st.vap.high, PALETTE.inkDim],
@@ -1460,9 +1534,16 @@ export function createLadder(host, api) {
        backwards twice over: rows are a display choice, and grouping multiplies how many raw
        levels one row consumes. 1000 is the REST book's own ceiling and reaching it is the
        entire point of this column. */
-    st.relDom = acquireStream('/api/dom?' + new URLSearchParams({
-      symbol: api.symbol(), venue: api.venue(), levels: 1000,
-    }), (ev) => {
+    /* COMBINED IS A VENUE HERE, which keeps the client honest by keeping it simple: the merged
+       book arrives on the same endpoint in the same shape, so nothing downstream of this line
+       needs to know whether it is looking at one exchange or four. The only differences it does
+       carry - who contributed to each level, and how far each of them reached - ride along as
+       extra fields rather than as a second code path. */
+    const combined = !!api.get('domWin.combine');
+    st.relDom = acquireStream('/api/dom?' + (combined
+      ? new URLSearchParams({ venue: 'combined', coin: baseName(), levels: 1000 })
+      : new URLSearchParams({ symbol: api.symbol(), venue: api.venue(), levels: 1000 })
+    ), (ev) => {
       let next;
       try { next = JSON.parse(ev.data); } catch { return; }
       /* THE BOOK ARRIVES IN TWO CADENCES and the fast one is not the whole book: the server
@@ -1486,6 +1567,7 @@ export function createLadder(host, api) {
       }
       st.book = next;
       st.bookAt = Date.now();
+      st.agg = next.venues ? { venues: next.venues, cover: next.cover, step: next.step, band: next.band } : null;
       /* The book naming a price is what unblocks the session profile; ask again now rather than
          waiting out the refresh interval. loadVap throttles itself. */
       if (!st.vap) void loadVap();

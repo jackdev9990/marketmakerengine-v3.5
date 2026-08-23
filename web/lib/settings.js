@@ -511,6 +511,13 @@ export function defaults() {
           + 'be there when you reach for it; size past it arrived inside the window and may not '
           + 'be real. The mark is drawn only where the two differ, so a row without one is a row '
           + 'that has simply been sitting there.'),
+        combine: bool('Combine every exchange into one book', false,
+          'Sums the order books of every venue that lists this coin into a single ladder, so a '
+          + 'level shows what the whole market has resting there rather than what one exchange '
+          + 'does. Sizes are normalised to the coin before they are added, because the venues do '
+          + 'not quote in the same unit. The exchanges do not reach equally far - one covers a '
+          + 'third of one per cent and another twenty-five - so the ladder marks where each '
+          + "one's book ends: past that line you are looking at a single exchange, not a total."),
         sizeUnit: pick('Sizes counted in', 'Venue', ['Venue', 'Coin', 'USD'],
           "What a size on this ladder means. Venue uses the contract's own convention, which is "
           + 'NOT the same across markets: a Bybit inverse contract is quoted in USD - a size of '

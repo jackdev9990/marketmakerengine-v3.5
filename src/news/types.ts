@@ -79,6 +79,15 @@ export interface Source {
   every: number;
   /** Off unless the operator turns it on: paid wires, and anything measured stale. */
   off?: boolean;
+  /** A WIDE wire, kept to the market half of what it files.
+   *
+   * AP, the WSJ world desk and Axios cover everything a newsroom covers: box office, obituaries,
+   * sport. On a trading feed those rows are the texture people call cheap. With this set, a story
+   * from that source has to reach a market - it tags an instrument, or the tagger placed it in
+   * crypto, stocks or macro - or it never enters the feed. Wires that are already business-only
+   * (Bloomberg, CNBC, Reuters markets) do not carry it, because there the filter would only ever
+   * throw away good rows. */
+  marketsOnly?: boolean;
   /** Printed in the UI wherever a source cannot be served. Honest, not hidden. */
   note?: string;
 }
