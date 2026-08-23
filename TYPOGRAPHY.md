@@ -66,9 +66,14 @@ things and 20 against 21 as a mistake.
 ```
 WEIGHT    --w-regular 400   it says a sentence
           --w-medium  500   it states a value    <- the workhorse
-          --w-semi    600   it NAMES something
+          --w-semi    600   it LABELS other content
           --w-bold    700   drawn marks and display only
 ```
+
+`--w-semi` is for things that label other content - titles, section heads, column heads, the one
+thing on a surface that has to be found first. It is **not** for every name in a list: a row's own
+name is that row's *content*, and twelve semibold rows in a column emphasise nothing. Those take
+`--w-medium`.
 
 The interface ran on 400 and 600 with nothing between, which is why it read as either washed out or
 shouting. On a dark ground 400 loses its stems at 11px and 600 is a highlighter. **500 is the

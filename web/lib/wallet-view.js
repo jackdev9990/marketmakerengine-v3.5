@@ -388,7 +388,7 @@ export function renderWalletView(host, opts = {}) {
       const who = el('span', 'wv-asset');
       const name = el('span', 'wv-coin', t.label || short0x(t.address));
       who.appendChild(name);
-      if (t.label) who.appendChild(el('span', 'wv-dex', short0x(t.address)));
+      if (t.label) who.appendChild(el('span', 'wv-dex wv-addrchip', short0x(t.address)));
       row.appendChild(who);
 
       const value = el('span', 'wv-n right');
@@ -533,7 +533,7 @@ export function renderWalletView(host, opts = {}) {
     const label = labelFor(state.address);
     const h1 = el('h1', 'wv-addr', label || short0x(state.address));
     title.appendChild(h1);
-    if (label) title.appendChild(el('span', 'wv-dex', short0x(state.address)));
+    if (label) title.appendChild(el('span', 'wv-dex wv-addrchip', short0x(state.address)));
 
     /* The star is the whole tracker in one control: it is either on this list or it is not. */
     const star = el('button', 'wv-star');

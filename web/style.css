@@ -219,7 +219,10 @@
    */
   --w-regular: 400;  /* it says a sentence: prose, help text, secondary labels */
   --w-medium: 500;   /* it states a value: prices, sizes, tickers, active states - the workhorse */
-  --w-semi: 600;     /* it NAMES something: titles, section heads, the one thing found first */
+  --w-semi: 600;     /* it LABELS other content: titles, section heads, column heads, the one
+                        thing on a surface that has to be found first. NOT every name in a list -
+                        a row's own name is that row's content, and twelve semibold rows in a
+                        column emphasise nothing. Those take medium. */
   --w-bold: 700;     /* drawn marks and display only - a monogram, the boot watermark. Never
                         chrome: 700 at 11px is a highlighter, not an emphasis. */
 

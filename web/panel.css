@@ -223,7 +223,7 @@ body.panel .statusbar { display: none; }
 }
 .newtab-view svg { margin-bottom: 5px; color: var(--ink-dim); }
 .newtab-view:hover svg { color: var(--ink); }
-.newtab-name { font-weight: var(--w-semi); }
+.newtab-name { font-weight: var(--w-medium); }
 /* A choice that does not exist yet is not pressable, so it does not get a face. */
 .newtab-view.off {
   color: var(--ink-faint);

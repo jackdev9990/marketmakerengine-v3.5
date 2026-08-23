@@ -606,7 +606,7 @@
 .ws-row:hover .ws-name { color: var(--ink); }
 .ws-row.on { background: var(--sel); border-left-color: #6d6d75; }
 .ws-tick { width: 12px; flex: 0 0 12px; color: var(--ink); font-size: var(--t-sm); }
-.ws-name { flex: 1 1 auto; font-weight: var(--w-semi); font-size: var(--t-md); color: var(--ink-dim); }
+.ws-name { flex: 1 1 auto; font-weight: var(--w-medium); font-size: var(--t-md); color: var(--ink-dim); }
 .ws-row.on .ws-name { color: var(--ink); }
 
 /* The row actions stay hidden until the row is under the pointer: four icons on every row turns a
@@ -1049,7 +1049,7 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
 }
 .tpl-row:hover .tpl-name { color: var(--ink); }
 .tpl-row:hover .tpl-meta { color: var(--ink-dim); }
-.tpl-name { flex: 0 0 auto; color: var(--ink-dim); font-size: var(--t-md); font-weight: var(--w-semi); }
+.tpl-name { flex: 0 0 auto; color: var(--ink-dim); font-size: var(--t-md); font-weight: var(--w-medium); }
 .tpl-meta {
   flex: 1 1 auto;
   color: var(--ink-faint);
@@ -1410,7 +1410,7 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
    past the header instead of shrinking - at split-screen width it ran 217px off the edge. The
    name holds its full length and the status gives way, which is the right order to lose them. */
 .lv-title { display: flex; align-items: baseline; gap: 10px; min-width: 0; overflow: hidden; }
-.lv-name { font: var(--w-semi) var(--t-md) var(--ui); color: var(--ink); white-space: nowrap; }
+.lv-name { font: var(--w-medium) var(--t-md) var(--ui); color: var(--ink); white-space: nowrap; }
 .lv-status {
   font: var(--t-xs) var(--ui);
   color: var(--ink-faint);
@@ -2112,7 +2112,7 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
    it, then a bar carrying that side's share of the whole. */
 .lvs-trow { margin: 10px 0 14px; }
 .lvs-tline { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.lvs-tname { display: flex; align-items: baseline; gap: 6px; font-size: var(--t-md); font-weight: var(--w-semi); }
+.lvs-tname { display: flex; align-items: baseline; gap: 6px; font-size: var(--t-md); font-weight: var(--w-medium); }
 .lvs-tname.long { color: var(--buy-hi); }
 .lvs-tname.short { color: var(--sell-hi); }
 /* The chevron takes the row's own colour, and sits on the text's baseline rather than being
@@ -2374,6 +2374,8 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 .wv-row:hover { background: rgba(255, 255, 255, 0.02); }
 .wv-asset { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
 .wv-coin { font-size: var(--t-lg); font-weight: var(--w-semi); letter-spacing: var(--tr-ticker); color: #fff; }
+/* The chip that hangs off a name. It carries a DEX - the builder namespace a HIP-3 asset is
+   deployed under - and a dex name is a label, so it is set as one. */
 .wv-dex {
   padding: 1px 5px;
   border-radius: 4px;
@@ -2382,6 +2384,18 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
   letter-spacing: var(--tr-label);
   text-transform: uppercase;
   color: var(--hd-muted);
+}
+/* The same chip is also used for a shortened ADDRESS, and an address is not a label. Uppercasing
+   one printed `0X15A4...DFDB`: the 0x prefix is lower-case by every convention there is, and hex
+   digits are conventionally lower-case too, so the board was showing a string that does not exist
+   anywhere else - not on the venue, not on a block explorer, not in the clipboard when you copy
+   it. Its own case, its own face: an address is the one string in this product where a fixed width
+   genuinely earns itself, because it is read by its ends. */
+.wv-addrchip {
+  text-transform: none;
+  font-family: var(--mono);
+  letter-spacing: var(--tr-none);
+  font-variant-numeric: tabular-nums;
 }
 .wv-side { font-size: var(--t-md); font-weight: var(--w-medium); }
 .wv-side.long, .long { color: var(--hd-green); }
