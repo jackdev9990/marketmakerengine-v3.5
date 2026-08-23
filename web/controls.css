@@ -59,6 +59,9 @@
   --c-row: 20px;
   --c-sm: 24px;
   --c-md: 28px;
+  /* The fourth is not a control height: it is the one prominent rung a TEXT FIELD may take, for
+     the headline search of a window that exists to be searched. See "the field, for TEXT". */
+  --c-lg: 36px;
 
   /* Two paddings, matched to them: dense, and wide enough for a word that commits. */
   --c-pad-sm: 8px;
@@ -425,15 +428,132 @@ button.sb:active,
 }
 .ot-btn { height: var(--c-row); }
 
+/* `display` on a class beats the user agent's [hidden], so a control given a display value here
+   can no longer be hidden by the attribute - it just keeps standing there. Every role that sets
+   one restates it, once, where the display was set rather than at each of the forty call sites. */
+.btn[hidden],
+.cp-btn[hidden],
+.pp-btn[hidden],
+.ip-pill[hidden],
+.nw-srcbtn[hidden],
+.chip[hidden],
+.nw-chip[hidden],
+.nw-segbtn[hidden],
+.pp-ibtn[hidden],
+.fl-step[hidden],
+.fl-chip[hidden] { display: none; }
+
 /* The capsule, kept for the one thing it is right for: a TAG, which labels rather than acts. */
 .nw-pill,
 .nw-symchip,
 .up-pill { border-radius: var(--r-tag); }
+
+/* =============================================================== the field, for TEXT
+ *
+ * The four roles above cover everything that is PRESSED. Nothing covered the things that are
+ * TYPED INTO, and it showed: five text fields had grown up across the product at four heights
+ * (24, 26, 28, 38), two radii (the themed corner, and a literal 8px on the one field most people
+ * see first), two grounds (the page black on one, transparent on the rest) and two glyph insets.
+ * Set side by side they are the same fault the top of this file describes for buttons - no two
+ * agreeing on anything - and a search box is the control a stranger judges a tool by, because it
+ * is the first thing they touch.
+ *
+ * TWO RUNGS, and no others:
+ *
+ *   28  --c-md   the default. The same height as a button that commits, so a field and a button
+ *                on one row line up without anyone measuring.
+ *   36  --c-lg   a window's HEADLINE search - the one field that is the whole point of the
+ *                window it opens in. Bigger on purpose, and still the same corner, hairline,
+ *                ground and focus as the small one, so it reads as the same control enlarged
+ *                rather than as a different control.
+ *
+ * ONE FOCUS. A field used to say it was focused twice: its own border went to the accent, and
+ * the document-wide :focus-visible ring was painted on top of it - two blue lines a pixel apart
+ * around a black box, which is the loudest thing in a settings window of eight hundred controls.
+ * The ring is right for a button that has no border of its own to change. A field HAS one, so it
+ * states focus itself: the hairline takes the accent and a soft halo sits outside it. The
+ * document rule now exempts text entry by SHAPE rather than by a roster of class names, so a
+ * field written tomorrow is exempt the day it is written.
+ *
+ * Type is NOT set here. What a field is set in - the value weight on a settings row, the
+ * monospace on a label prefix - belongs to the component, and this role is the box around it. */
+
+.fld-input:not([type='checkbox']),
+input.txt,
+.search,
+.set-search,
+.im-search,
+.wl-search,
+.nw-searchwrap {
+  box-sizing: border-box;
+  height: var(--c-md);
+  border: 1px solid var(--c-line);
+  border-radius: var(--r);
+  background: transparent;
+  color: var(--ink);
+  transition: border-color 90ms linear, box-shadow 90ms linear;
+}
+
+/* The headline rung, and the dense one. A field in a panel toolbar sits with 24px chrome and
+   takes its height, exactly as a chip does - the rungs are the control heights, not a second
+   scale invented for text. */
+.im-search { height: var(--c-lg); }
+.wl-search,
+.nw-searchwrap { height: var(--c-sm); }
+
+.fld-input:not([type='checkbox']):hover,
+input.txt:hover,
+.search:hover,
+.set-search:hover,
+.im-search:hover,
+.wl-search:hover,
+.nw-searchwrap:hover {
+  border-color: var(--c-line-hover);
+}
+
+/* Focus: the hairline takes the accent, and a halo sits OUTSIDE the edge so nothing reflows.
+   Three pixels at a sixth strength - visible across a window, and quiet enough that a focused
+   field does not become the loudest thing on the screen. */
+.fld-input:not([type='checkbox']):focus,
+input.txt:focus,
+.search:focus,
+.set-search:focus,
+.im-search:focus,
+.wl-search:focus,
+/* The news field puts its hairline on a WRAPPER so the glyph can sit beside the text rather than
+   behind it. Same role, one construction away - so it answers focus-within. */
+.nw-searchwrap:focus-within {
+  outline: none;
+  border-color: var(--focus);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 15%, transparent);
+}
+
+/* A field carries its search glyph INSIDE it, so the glyph is one size everywhere and the text
+   starts clear of it. Stated here because the inset and the glyph have to agree, and they were
+   set independently in two sheets. */
+.set-searchicon,
+.im-searchwrap > svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* THE BROWSER'S OWN CLEAR BUTTON, removed everywhere rather than in one sheet.
+ *
+ * `type=search` earns the field Escape-to-clear and the engine's clear glyph - and that glyph is
+ * drawn by the browser, at the browser's weight, in the browser's size. In the settings strip it
+ * landed as a bold cross roughly a third heavier than the magnifier six inches to its left, which
+ * is the kind of mismatch nobody can name and everybody sees. One sheet already hid it, for one
+ * field. This hides it for all of them; a field that needs a clear draws its own, in the ink and
+ * at the size the rest of the chrome uses. */
+input[type='search']::-webkit-search-cancel-button,
+input[type='search']::-webkit-search-decoration { -webkit-appearance: none; display: none; }
 
 /* =============================================================== reduced motion */
 @media (prefers-reduced-motion: reduce) {
   .ctl, .btn, .chip, .tab, .tfq, .navbtn, .sb-btn, button.sb, .win-btn, .dw-btn, .ot-btn,
   .rb-btn, .th-preset, .newtab-view, .toggles button, .ip-pill, .cp-btn,
   .pp-btn, .pp-ibtn, .pp-addbtn, .pp-spinbtn, .nw-chip, .nw-segbtn, .nw-srcbtn, .fl-step,
-  .fl-chip, .up-pill { transition: none; }
+  .fl-chip, .up-pill,
+  .fld-input, input.txt, .search, .set-search, .im-search, .wl-search,
+  .nw-searchwrap { transition: none; }
 }

@@ -41,22 +41,22 @@
 }
 
 .tpf-name {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--t-lg);
+  font-weight: var(--w-semi);
   color: var(--ink);
   white-space: nowrap;
 }
 
 .tpf-instr {
-  font-size: 12px;
+  font-size: var(--t-md);
   color: var(--ink-dim);
   white-space: nowrap;
 }
 
 /* The one thing on this page that is allowed to be a colour: the feed is attached. */
 .tpf-live {
-  font-size: 10px;
-  letter-spacing: 0.06em;
+  font-size: var(--t-xs);
+  letter-spacing: var(--tr-label);
   padding: 1px 5px;
   border-radius: var(--r);
   color: var(--buy, #26a69a);
@@ -78,7 +78,7 @@
 }
 
 .tpf-seglabel {
-  font-size: 11px;
+  font-size: var(--t-sm);
   color: var(--ink-faint);
   margin-right: 2px;
   white-space: nowrap;
@@ -87,7 +87,7 @@
 .tpf-chip {
   height: var(--c-sm);
   padding: 0 8px;
-  font-size: 11px;
+  font-size: var(--t-sm);
 }
 
 .tpf-fit {
@@ -127,7 +127,7 @@
   display: grid;
   place-items: center;
   pointer-events: none;
-  font-size: 12px;
+  font-size: var(--t-md);
   color: var(--ink-dim);
 }
 
@@ -145,7 +145,7 @@
 .tpf-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 11px;
+  font-size: var(--t-sm);
   font-variant-numeric: tabular-nums;
 }
 
@@ -155,7 +155,7 @@
   z-index: 1;
   background: var(--bg);
   text-align: left;
-  font-weight: 500;
+  font-weight: var(--w-medium);
   color: var(--ink-faint);
   padding: 6px 7px;
   border-bottom: 1px solid var(--line);
@@ -210,7 +210,7 @@
 /* What grid the board is on, and anything the server could not serve. Quiet - it is a footnote
    to the controls, not one of them. */
 .tpf-stat {
-  font-size: 11px;
+  font-size: var(--t-sm);
   color: var(--ink-faint);
   white-space: nowrap;
 }
@@ -231,25 +231,25 @@
 }
 
 .tpf-dday {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--t-lg);
+  font-weight: var(--w-semi);
   color: var(--ink);
 }
 
 .tpf-dtype {
-  font-size: 12px;
+  font-size: var(--t-md);
   color: var(--ink-dim);
 }
 
 .tpf-dhint {
-  font-size: 10px;
+  font-size: var(--t-xs);
   color: var(--ink-faint);
   margin-left: auto;
 }
 
 .tpf-dwhy {
   margin-top: 3px;
-  font-size: 11px;
+  font-size: var(--t-sm);
   color: var(--ink-faint);
 }
 
@@ -265,7 +265,7 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 10px;
-  font-size: 11px;
+  font-size: var(--t-sm);
   padding: 2px 0;
   border-bottom: 1px solid var(--grid);
   min-width: 0;
@@ -294,3 +294,12 @@
    the day's own and still worth reading, but the profile on the board is no longer its own. */
 .tpf-table tbody tr.tpf-merged td { color: var(--ink-faint); }
 .tpf-table tbody tr.tpf-merged.on td { color: var(--ink-dim); }
+
+/* "Reset merges" is a verb, not a state, so it never wears the on face its neighbours use - a
+   chip that looks selectable next to chips that are is a chip people expect to toggle. */
+.tpf-unmerge { margin-left: 4px; }
+.tpf-unmerge.on { background: transparent; }
+
+/* `hidden` has to actually hide. `.tpf-note` sets a display value here, so it restates it; the
+   chips get theirs from controls.css, which restates it there. */
+.tpf-note[hidden] { display: none; }

@@ -111,6 +111,20 @@ for (const [id, menu] of Object.entries(RAIL_MENUS || {})) {
       if (!it.label) fail(`rail menu ${id}: a preset entry with no label`);
       continue;
     }
+    /* A CHOICE: one setting with several answers, shown as a group where exactly one is ticked.
+       It has to name a real pick field and an answer that field will accept, or the row is a
+       click that either does nothing or writes a value the settings tree will refuse. */
+    if (it.set) {
+      const [sg, sk] = it.set.split('.');
+      const field = tree[sg] && tree[sg].fields[sk];
+      if (!field) fail(`rail menu ${id}: '${it.set}' is not in the settings tree`);
+      else if (field.kind !== 'pick') fail(`rail menu ${id}: '${it.set}' is not a pick`);
+      else if (!field.options.includes(it.value)) {
+        fail(`rail menu ${id}: '${it.value}' is not one of ${it.set}'s options`);
+      }
+      if (!it.label) fail(`rail menu ${id}: a choice entry with no label`);
+      continue;
+    }
     if (!it.path) {
       fail(`rail menu ${id}: entry "${it.label ?? '?'}" has no path, head or preset`);
       continue;
