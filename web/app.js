@@ -2956,16 +2956,22 @@ function draw() {
        * drawn; only the width changes. */
       if (phase !== 'clusters') drawCandle(ctx, b, geom, { ...ccBar, slimBody: true });
       if (phase !== 'candles') {
-        /* The POC rectangle belongs to the CLUSTERS, and only draws when there are some.
+        /* The POC rectangle belongs to the CLUSTERS, and draws whenever there are some.
          *
-         * Two ways it used to appear over nothing. With the cluster type on Void - which is the
-         * shipped default and what Reset all returns to - no cells are drawn at all, so the box
-         * marked the busiest row of a ladder that was not on screen: a yellow rectangle sitting
-         * on an otherwise ordinary candle, which is exactly what it looked like. And at a zoom
-         * where a row is a couple of pixels there are no individual cells to read either, so the
-         * box outweighs the bar it annotates. It comes back when there is a ladder AND the rows
-         * are tall enough to be read one by one. */
-        if (clusterOn && cellH >= 4 && cw >= 14) drawPoc(ctx, b, geomClus, cc);
+         * It used to appear over nothing: with the cluster type on Void - the shipped default,
+         * and what Reset all returns to - no cells are drawn at all, so the box marked the
+         * busiest row of a ladder that was not on screen. That is what `clusterOn` fixes and it
+         * stays.
+         *
+         * The size thresholds that went in with it do NOT stay. They said a row under four
+         * pixels or a column under fourteen had no individual cells to read, so the box
+         * outweighed the bar it annotated - defensible in the abstract, wrong against the
+         * reference, which marks its POC at every zoom and on columns far narrower than that.
+         * The owner reported it exactly: "nor is there a POC there, we had a yellow rectangle
+         * around it, but I don't know where it went". A mark whose whole job is "here is the
+         * busiest price" is least replaceable precisely when the rows are too small to read
+         * one by one. */
+        if (clusterOn) drawPoc(ctx, b, geomClus, cc);
         drawVaLines(ctx, geomClus, cc);
         if (!dense) drawClusterText(ctx, b, geomClus, ccBar, marks, basisFor(b));
         if (cfg('va.showStackedImbalances') && marks.stacks?.length) drawStacks(ctx, marks.stacks, b, geomClus);
@@ -6617,8 +6623,28 @@ function tickMults() {
    * unreachable, on an instrument whose actual tick is 0.1. The journal holds raw prints and the
    * server folds any row height from it for the days it covers, so the fine rungs are real; a
    * window that reaches past the recording comes back clamped and SAYS so, which is the honest
-   * trade for being able to read the tape at its own resolution. */
-  return NICE.slice();
+   * trade for being able to read the tape at its own resolution.
+   *
+   * ABOVE THE GRID, THOUGH, ONLY WHOLE GRID ROWS EXIST - and opening the fine end threw that
+   * guarantee away at the coarse end, which is the deadlock the owner hit: "it won't let me do
+   * less than forty ticks."
+   *
+   * x75 on a dollar grid asks for 7.50 rows. The server can only stack whole dollars, so it
+   * serves 8.00 and the readout comes back x80. Stepping down from x80 looks for the rung below
+   * it, finds x75, asks for 7.50 again - and lands on x80 again. Every press, forever. It is the
+   * same shape of bug the fine end already had, from the same cause: offering a rung nothing can
+   * produce. So a rung has to be one of two things - finer than the grid, where the journal folds
+   * it exactly, or a whole number of grid rows. x12, x15, x25 and x75 are neither on a dollar
+   * grid, and they are the four the stepper used to stick on. */
+  const g = gridMult();
+  return NICE.filter((m) => m <= g || m % g === 0);
+}
+
+/** The stored grid's row height, counted in exchange ticks. $1 rows on a 0.1 tick is 10. */
+function gridMult() {
+  const base = exchangeTick();
+  const grid = S.finestTick > 0 ? S.finestTick : base;
+  return Math.max(1, Math.round(grid / base));
 }
 
 const exchangeTick = () => cfg('data.exchangeTick') || 0.1;
@@ -6642,6 +6668,12 @@ function setTickMult(mult) {
   /* Floored at the instrument's own tick - below that there is nothing to aggregate, on any
      source. The stored grid is no longer the floor: see tickMults. */
   let t = Math.max(exchangeTick(), want);
+  /* SNAPPED THE WAY THE SERVER WILL SNAP IT. Above the grid only whole grid rows can be served,
+     so a value typed straight into the box - which the stepper's rungs no longer allow - is
+     rounded here rather than being sent, silently changed, and read back as a number the user
+     did not choose. */
+  const grid = gridMult() * exchangeTick();
+  if (t > grid) t = Math.round(t / grid) * grid;
   t = +t.toFixed(8);
   if (t === cfg('chart.tickSize')) return Math.round(t / exchangeTick());
   setV(S.settings, 'chart.tickSize', t);

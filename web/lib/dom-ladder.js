@@ -47,7 +47,15 @@ import { withAlpha } from './tpo-render.js';
  *
  * `Fit` is the whole loaded book, however far the venue publishes. */
 export const RANGES = [0.1, 0.25, 0.5, 1, 2, 3, 5, 10, 25];
-export const RANGE_OPTIONS = ['Fit', ...RANGES.map((r) => `${r}%`)];
+/* CHART TICK sits at the fine end of the same stepper, before the percentages.
+ *
+ * The reach control derives a row size from a percentage and the height available, which is the
+ * right question when you are looking for where size is parked - and the wrong one when the book
+ * is open beside the chart and the two are meant to be read together. The owner's words: "the
+ * tick size in the DOM isn't even the same as the tick size I have on the chart, it should
+ * match". On this setting one ladder row is one footprint row, so a level in the book and a
+ * cluster on the chart name the same price bucket and can be compared directly. */
+export const RANGE_OPTIONS = ['Chart tick', 'Fit', ...RANGES.map((r) => `${r}%`)];
 
 /* AUTO is not restricted to the stepper's rungs, and it matters more than it sounds. Snapping to
    the manual list meant a book that wanted x1128 got x2000, so the column drew twice the price
@@ -158,10 +166,9 @@ export function createLadder(host, api) {
      stepper runs in one direction from "close in" to "everything", which is the order the reach
      itself runs in. */
   const stepRange = (delta) => {
-    const cur = rangePct();
-    const i = cur == null ? RANGES.length : RANGES.indexOf(cur);
-    const next = clamp(i + delta, 0, RANGES.length);
-    api.set('domWin.range', next === RANGES.length ? 'Fit' : `${RANGES[next]}%`);
+    const i = RANGE_OPTIONS.indexOf(String(api.get('domWin.range') || 'Fit'));
+    const next = clamp((i < 0 ? 1 : i) + delta, 0, RANGE_OPTIONS.length - 1);
+    api.set('domWin.range', RANGE_OPTIONS[next]);
     st.follow = true;
     sync();
   };
@@ -233,14 +240,21 @@ export function createLadder(host, api) {
 
   /* ------------------------------------------------------------ book maths */
 
-  /** The chosen reach as a percent, or null for Fit. */
+  /** The chosen reach as a percent, or null when the row size comes from somewhere else. */
   function rangePct() {
     const raw = String(api.get('domWin.range') || 'Fit');
-    if (raw === 'Fit') return null;
+    if (raw === 'Fit' || raw === 'Chart tick') return null;
     const n = parseFloat(raw);
     return RANGES.includes(n) ? n : null;
   }
-  const isFit = () => rangePct() == null;
+  const isChartTick = () => String(api.get('domWin.range') || 'Fit') === 'Chart tick';
+  const isFit = () => !isChartTick() && rangePct() == null;
+  /** The chart's own row height, in ladder rows. One book row per footprint row. */
+  const chartMult = () => {
+    const t = Number(api.get('chart.tickSize'));
+    const base = st.tick || 0.5;
+    return t > 0 ? Math.max(1, Math.round(t / base)) : 1;
+  };
   /* The row size the current reach works out to. Derived every frame rather than stored, because
      it depends on the panel's height as much as on the setting - a taller column at the same
      reach is a finer ladder, which is exactly what someone dragging it taller is asking for. */
@@ -495,11 +509,18 @@ export function createLadder(host, api) {
      * the orders at 80k" - one screen holding the whole book rather than the touch. Any other
      * setting takes it from the percentage asked for. Either way it is snapped to a nice number
      * of ticks, because a row size of 1,137 ticks prints prices nobody can read down a column. */
-    const wantPct = rangePct();
-    const span = wantPct == null
-      ? Math.max(bookHi - mid, mid - bookLo) * 2
-      : mid * (wantPct / 100) * 2;
-    st.autoGroup = niceStep(span / rows / (st.tick || 0.5));
+    if (isChartTick()) {
+      /* Taken EXACTLY, not snapped to a nice number: the whole point is that this row and the
+         chart's row are the same bucket, and a row size rounded to something readable would be a
+         different bucket that merely looks similar. */
+      st.autoGroup = chartMult();
+    } else {
+      const wantPct = rangePct();
+      const span = wantPct == null
+        ? Math.max(bookHi - mid, mid - bookLo) * 2
+        : mid * (wantPct / 100) * 2;
+      st.autoGroup = niceStep(span / rows / (st.tick || 0.5));
+    }
     const s = step();
     const dp = decimals(s);
     const tickDp = decimals(st.tick || 0.5);
@@ -903,9 +924,9 @@ export function createLadder(host, api) {
        reach is whatever the venue published, so it reports the number rather than promising
        one. */
     const covered = ((rows * s) / 2 / (mid || 1)) * 100;
-    groupLabel.textContent = isFit()
-      ? `Fit ${'\u00b1'}${covered.toFixed(covered < 1 ? 2 : 1)}%`
-      : `${'\u00b1'}${rangePct()}%`;
+    groupLabel.textContent = isChartTick() ? `Chart ${full(s, dp)}`
+      : isFit() ? `Fit ${'\u00b1'}${covered.toFixed(covered < 1 ? 2 : 1)}%`
+        : `${'\u00b1'}${rangePct()}%`;
     btnCum.classList.toggle('on', !!api.get('domWin.cumulative'));
     btnTape.classList.toggle('on', !!api.get('domWin.showTape'));
     btnFit.classList.toggle('on', isFit());
