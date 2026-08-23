@@ -189,7 +189,11 @@ export function openListSheet(spec) {
     for (const item of group.items) {
       const row = el('button', 'msheet-row' + (item.on ? ' on' : ''));
       row.type = 'button';
-      row.appendChild(lucide(item.icon || 'grid', 17));
+      /* `icon: null` means the row does not want one. A glyph repeated down a list where it says
+         nothing - the same square beside x1, x2, x3 - is decoration standing where information
+         should be, which is most of what makes a menu look generated. */
+      if (item.icon !== null) row.appendChild(lucide(item.icon || 'grid', 17));
+      else row.classList.add('msheet-row-plain');
       row.appendChild(el('span', 'msheet-label', item.label));
       /* The value, where the row HAS one - "Dark", "15m", "x10". A settings row that does not
          say what it is currently set to makes you open it to find out, which on a phone is two
@@ -203,6 +207,14 @@ export function openListSheet(spec) {
       list.appendChild(row);
     }
     body.appendChild(list);
+  }
+
+  /* PUT THE CURRENT ANSWER ON SCREEN. A ladder of twenty rungs opens at the top; the one you are
+     standing on can be fifteen rows down, so the sheet says nothing about where you are until
+     you scroll looking for it. */
+  const here = body.querySelector('.msheet-row.on');
+  if (here && typeof here.scrollIntoView === 'function') {
+    here.scrollIntoView({ block: 'center' });
   }
 }
 

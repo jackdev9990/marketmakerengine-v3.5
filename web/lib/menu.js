@@ -13,6 +13,21 @@ import { openWindow, closeWindow } from './window.js';
 import { lucideHTML, lucide as lucideEl } from './icons.js';
 
 let openEl = null;
+/* THE SAME MENU, AS A SHEET, ON A PHONE.
+ *
+ * A context menu is a rectangle placed at a point, which is a mouse's grammar: the pointer is
+ * already where the menu should appear and the rows only have to be big enough to hit with a
+ * one-pixel arrow. On a phone neither half holds. The rows come out at 30 points, the rectangle
+ * is placed at wherever the control happens to be - which for a control the phone toolbar does
+ * not draw is the top-left corner, over the toolbar - and there is nothing to dismiss it with
+ * except a tap somewhere that is not on it.
+ *
+ * So on a phone the same entries are drawn as a bottom sheet, with the same rows, the same ticks
+ * and the same actions. Not a second menu: `sheet` is a class, the rest of this function is
+ * unchanged, and every caller keeps its contract. */
+const PHONE = typeof document !== 'undefined'
+  && !!document.documentElement?.hasAttribute?.('data-mobile');
+let menuBack = null;
 
 /* A menu must not be closed by the very click that opened it.
  *
@@ -34,6 +49,7 @@ function arm() {
 }
 
 export function closeMenus() {
+  if (menuBack) { menuBack.remove(); menuBack = null; }
   if (openEl) {
     openEl.remove();
     openEl = null;
@@ -227,12 +243,25 @@ export function showMenuAt(at, entries, onPick) {
     }
     m.appendChild(row);
   }
-  document.body.appendChild(m);
-  if (at.minW) m.style.minWidth = at.minW + 'px'; // a dropdown sits flush with its trigger
-  const r = m.getBoundingClientRect();
-  m.style.left = Math.min(at.x, innerWidth - r.width - 8) + 'px';
-  m.style.top = Math.min(at.y, innerHeight - r.height - 8) + 'px';
+  if (PHONE) {
+    /* A backdrop, because a sheet without one is a panel that happens to be on top: no obvious
+       way to dismiss it and no signal that what is underneath is out of reach. The click
+       listener at the top of this file already closes on an outside tap; this makes "outside"
+       a place a thumb can find. */
+    menuBack = el('div', 'ctx-back');
+    m.classList.add('sheet');
+    document.body.append(menuBack, m);
+  } else {
+    document.body.appendChild(m);
+    if (at.minW) m.style.minWidth = at.minW + 'px'; // a dropdown sits flush with its trigger
+    const r = m.getBoundingClientRect();
+    m.style.left = Math.min(at.x, innerWidth - r.width - 8) + 'px';
+    m.style.top = Math.min(at.y, innerHeight - r.height - 8) + 'px';
+  }
   openEl = m;
+  /* WHAT IS ALREADY CHOSEN, ON SCREEN. A cluster menu is thirteen rows and the sheet opens at the
+     top of them; the one you are on can be the eleventh. */
+  if (PHONE) m.querySelector('.ctx-item .tick svg')?.closest('.ctx-item')?.scrollIntoView({ block: 'center' });
 
   /* Arrow keys travel the rows and Enter picks - a menu opened from the keyboard must be
      drivable by it, and the native select this stands in for could do that much. The listener
