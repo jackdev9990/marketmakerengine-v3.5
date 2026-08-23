@@ -259,6 +259,9 @@ const secondsFoldCache = new Map<string, FootprintBar[]>();
 
 /* /api/hl/candles: one short-lived snapshot per coin+interval serves every open map. */
 const candleCache = new Map<string, { at: number; rows: unknown[] }>();
+/* Which keys already have a background refresh running, so a burst of viewers on one coin
+   costs the venue one request rather than one each. */
+const candleInflight = new Set<string>();
 const ordersCache = new Map<string, { at: number; rows: unknown[] }>();
 /* One marks read serves every wallet on screen; one TP/SL read serves one wallet's whole table. */
 let marksCache: { at: number; marks: Record<string, number> } | null = null;
@@ -1111,19 +1114,33 @@ const server = createServer((req, res) => {
       const key = `${coin}|${interval}|${lookbackMs}`;
       const hit = candleCache.get(key);
       if (hit && Date.now() - hit.at < 25_000) return json(200, { candles: hit.rows });
-      return void fetchCandles(coin, interval, lookbackMs).then((rows) => {
-        /* A REFUSAL IS NOT AN ABSENCE OF PRICE. Hyperliquid's per-IP weight budget is shared by
-           every lane on this box, so under load this read gets turned away regularly - and the
-           liquidation map answered by throwing its whole price axis away and printing 'price
-           unavailable' over a band running from twenty-five thousand to a hundred and twenty-five.
-           A price path forty seconds old is not misleading on a map whose own data is sampled
-           every five minutes; a missing one is. So a stale entry is served, marked stale, and the
-           502 is kept for the case it was written for: a cold cache, where the client's one
-           deliberate retry is the only thing that can help. */
-        if (!rows) {
-          if (hit) return json(200, { candles: hit.rows, stale: true, age: Date.now() - hit.at });
-          return json(502, { error: 'hyperliquid did not answer' });
+      /* STALE WHILE REVALIDATE, once anything has ever been read.
+       *
+       * Hyperliquid's refusals here are BURSTY and GLOBAL: one 429 anywhere - the whale sweep,
+       * a wallet read, another lane - puts hlFetch into a cooldown during which every read yields
+       * null, candles included. Waiting on that turned a cached price path into no price path,
+       * and the map answered with a bare field and an OHLC line with nothing in it, which is
+       * exactly what a broken chart looks like.
+       *
+       * So a cached path is served the moment one exists, however old, and a refresh runs behind
+       * it. On a surface whose own data is sampled every five minutes, a price path a minute
+       * behind is not a lie; an absent one is. The 502 below is now reachable only from a
+       * genuinely cold cache. */
+      if (hit) {
+        json(200, { candles: hit.rows, stale: true, age: Date.now() - hit.at });
+        if (!candleInflight.has(key)) {
+          candleInflight.add(key);
+          void fetchCandles(coin, interval, lookbackMs)
+            .then((rows) => { if (rows) candleCache.set(key, { at: Date.now(), rows }); })
+            .catch(() => { /* the next request tries again */ })
+            .finally(() => candleInflight.delete(key));
         }
+        return;
+      }
+      return void fetchCandles(coin, interval, lookbackMs).then((rows) => {
+        /* Reached only from a cold cache - anything already read is served stale above, and the
+           client's one deliberate retry is the only thing that can help here. */
+        if (!rows) return json(502, { error: 'hyperliquid did not answer' });
         candleCache.set(key, { at: Date.now(), rows });
         if (candleCache.size > 200) candleCache.delete(candleCache.keys().next().value as string);
         json(200, { candles: rows });
