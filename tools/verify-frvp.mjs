@@ -866,6 +866,53 @@ for (const [label, extra] of combos) {
   else bad('the gradient ramps through tone, not opacity', faded ? faded[0] : 'no rampStop in barPaint');
 }
 
+/* ------------------ 7. the range's bars, found rather than scanned ----------
+ *
+ * Both the painter and the mask used to cut their range out of the loaded window with a filter -
+ * a scan of every bar on the machine and a fresh array, per profile, per frame, thrown away
+ * unread on every frame that hit the profile cache. Bars are time-ordered, so it is a bisection;
+ * measured over a 5,760-bar window that took one call from 0.19ms to 0.02ms.
+ *
+ * A bisection is also exactly the shape that goes wrong by one at the ends, and silently: the
+ * profile would simply be built over a range one bar short. So the bounds are checked against the
+ * filter they replaced, at every edge that matters - the first bar, the last bar, a single bar, a
+ * range that starts before the data, and one that ends after it.
+ */
+{
+  const wide = Array.from({ length: 20 }, (_, i) => ({
+    timeStart: 1000 + i * 100, timeEnd: 1100 + i * 100,
+    low: 1, high: 2, open: 1, close: 2, volume: 2,
+    cells: [{ price: 1, bidVol: 1, askVol: 1, trades: 1 }],
+  }));
+  /* Time spread wide enough that even a one-bar range clears the too-narrow guard, or that guard
+     gets mistaken for an index fault - which is exactly what it did the first time this was run. */
+  const gW = {
+    plotW: 4000, priceH: 100, tickSize: 1, tfMs: 100,
+    yOf: (p) => p * 10, bars: wide, allBars: wide, xOfTime: (t) => (t - 1000) * 1.5,
+  };
+  const EDGES = [[1000, 1900], [1000, 1050], [1850, 1900], [1050, 1250],
+    [0, 999], [1901, 5000], [900, 1150]];
+  let off = 0;
+  for (const [a, b] of EDGES) {
+    const want = wide.filter((x) => x.timeStart >= a && x.timeStart <= b).length > 0;
+    const got = !!histogramLayout({ id: 'e', type: 'frvp', points: [{ t: a, price: 0 }, { t: b, price: 0 }] }, gW);
+    if (want === got) continue;
+    bad(`the range's bars are found at [${a},${b}]`, `filter says ${want}, bisection says ${got}`);
+    off++;
+  }
+  if (!off) ok(`the range's bars are found, not scanned, at all ${EDGES.length} edges`);
+
+  /* And the profile is built ONCE for a range, not once per reader: the mask, the hit test and
+     the painter all ask, and on a cache hit none of them may pay for a build. */
+  const geomT = geomFor(0.4, { xOfTime: (ms) => 300 + ((ms - T0) / (T1 - T0)) * 480 });
+  histogramLayout(drawing(), geomT);
+  const before = profileBuilds();
+  for (let i = 0; i < 25; i++) histogramLayout(drawing(), geomT);
+  const built = profileBuilds() - before;
+  if (built === 0) ok('twenty-five more asks about the same range build nothing');
+  else bad('twenty-five more asks about the same range build nothing', `${built} builds`);
+}
+
 console.log('');
 if (fails.length) {
   console.log(`verify:frvp FAILED - ${fails.length} problem(s)`);

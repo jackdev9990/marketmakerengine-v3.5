@@ -622,14 +622,43 @@ let builds = 0;
 /** How many profiles have actually been built. A frame counter that climbs is a cache that is
     missing, which is the only symptom this has from outside. */
 export const profileBuilds = () => builds;
-function profileFor(bars, step, vaPct, key) {
+/* `getBars` is a THUNK, not the bars.
+ *
+ * Every caller had to cut the range out of the loaded window before it could ask - a scan of
+ * several thousand bars and a fresh array, per profile, per frame, thrown away unread on the
+ * ninety-nine frames in a hundred that hit the cache. The callers now find the range's INDEX
+ * bounds, which costs a binary search and allocates nothing, and hand over a function that
+ * builds the slice only if the answer is actually going to be computed. */
+function profileFor(getBars, step, vaPct, key) {
   const hit = profileCache.get(key);
   if (hit !== undefined) return hit;
   builds++;
-  const vp = buildProfile(bars, step, vaPct);
+  const vp = buildProfile(getBars(), step, vaPct);
   if (profileCache.size > 24) profileCache.clear();
   profileCache.set(key, vp);
   return vp;
+}
+
+/** First index whose bar starts at or after `t`, by bisection. `bars` is time-ordered, which is
+ *  the whole reason a scan was never the right shape for this. */
+function lowerBound(bars, t) {
+  let lo = 0;
+  let hi = bars.length;
+  while (lo < hi) {
+    const m = (lo + hi) >> 1;
+    if (bars[m].timeStart < t) lo = m + 1;
+    else hi = m;
+  }
+  return lo;
+}
+
+/** The index range of the bars between two stamps, inclusive, or null when there are none. */
+function rangeIndices(bars, t0, t1) {
+  if (!bars || !bars.length) return null;
+  const i0 = lowerBound(bars, t0);
+  let i1 = lowerBound(bars, t1 + 1) - 1;
+  if (i1 >= bars.length) i1 = bars.length - 1;
+  return i0 <= i1 && i0 >= 0 ? [i0, i1] : null;
 }
 
 /**
@@ -922,12 +951,14 @@ export function histogramLayout(d, g) {
   const t0 = Math.min(d.points[0].t, d.points[1].t);
   const t1 = Math.max(d.points[0].t, d.points[1].t);
   const all = g.allBars || g.bars || [];
-  const bars = all.filter((b) => b.timeStart >= t0 && b.timeStart <= t1);
-  if (!bars.length) return null;
+  const span = rangeIndices(all, t0, t1);
+  if (!span) return null;
+  const [i0, i1] = span;
 
   let plo = Infinity;
   let phi = -Infinity;
-  for (const b of bars) {
+  for (let i = i0; i <= i1; i++) {
+    const b = all[i];
     if (b.low < plo) plo = b.low;
     if (b.high > phi) phi = b.high;
   }
@@ -940,9 +971,10 @@ export function histogramLayout(d, g) {
   if (vx1 - vx0 < 2) return null;
 
   const step = rowStepFor(g, d, plo, phi);
-  const last = bars[bars.length - 1];
-  const key = `${t0}|${t1}|${step}|${optOf(d, 'vaPct')}|${bars.length}|${last.volume}|${last.timeEnd}`;
-  const vp = profileFor(bars, step, optOf(d, 'vaPct'), key);
+  const last = all[i1];
+  const n = i1 - i0 + 1;
+  const key = `${t0}|${t1}|${step}|${optOf(d, 'vaPct')}|${n}|${last.volume}|${last.timeEnd}`;
+  const vp = profileFor(() => all.slice(i0, i1 + 1), step, optOf(d, 'vaPct'), key);
   if (!vp) return null;
 
   const boxW = Math.max(2, x1 - x0);
@@ -1039,15 +1071,13 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
   const all = g.allBars || g.bars || [];
   /* The bar INDEX span, not just the bars: the open-interest series runs parallel to the loaded
      bars, so the info label can only reach it by index. */
-  let i0 = -1;
-  let i1 = -1;
-  for (let i = 0; i < all.length; i++) {
-    const ts = all[i].timeStart;
-    if (ts < t0 || ts > t1) continue;
-    if (i0 < 0) i0 = i;
-    i1 = i;
-  }
-  const bars = i0 < 0 ? [] : all.slice(i0, i1 + 1);
+  const span = rangeIndices(all, t0, t1);
+  const i0 = span ? span[0] : -1;
+  const i1 = span ? span[1] : -1;
+  /* The painter genuinely needs the slice - the info label walks it and the developing series
+     walks it - so it is cut here rather than deferred. The bisection is what replaced a scan of
+     the whole loaded window. */
+  const bars = span ? all.slice(i0, i1 + 1) : [];
 
   const x0 = Math.min(pts[0].x, pts[1].x);
   const x1 = Math.max(pts[0].x, pts[1].x);
@@ -1101,7 +1131,7 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
   const step = rowStepFor(g, d, plo, phi);
   const last = bars[bars.length - 1];
   const key = `${t0}|${t1}|${step}|${o.vaPct}|${bars.length}|${last.volume}|${last.timeEnd}`;
-  const vp = profileFor(bars, step, o.vaPct, key);
+  const vp = profileFor(() => bars, step, o.vaPct, key);
   if (!vp) { lastLevels.delete(d.id); return; }
   const poc = o.rawPoc && Number.isFinite(vp.rawPoc) ? vp.rawPoc : vp.poc;
 
