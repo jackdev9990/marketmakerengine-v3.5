@@ -158,12 +158,52 @@ FIRST - the file is the system of record - then forwards it if configured:
 its context (build, chart, viewport, panel title, UA). Five accepted tickets per address per ten
 minutes; validation failures do not count.
 
+## Market profile
+
+**On the chart.** TPO is off by default; turn it on from the rail's TPO row, the legend's quick
+menu, or TPO settings. When it is on, all twelve panels work: blocks AND letters with five colour
+modes and volume fading, session split, value area, time and volume POC rays, single prints, buy
+and sell tails, poor highs and lows, initial balance, an inline volume profile with a delta
+overlay, and two statistics strips.
+
+Three rules the layer obeys, each of them a bug it used to have:
+
+- **A block is drawn for every TPO and the letter goes on top of it.** "Show TPO Letters" adds the
+  letter; it does not remove the profile. These were alternatives once, so the shipped default -
+  letters on - drew a scatter of characters with no silhouette behind them.
+- **A session is drawn where it happened.** One that began before the viewport runs off the left
+  edge; it used to be clamped to x=0, and every session that had scrolled past stacked into one
+  smear in the left margin.
+- **A caption prints only if it fits the gap to the next profile.** Three lines per session reads
+  well on three sessions and is a wall of text on twenty-five. The newest profile always keeps its
+  own, because nothing is to its right.
+
+The quick menu carries all eighteen of the reference's rows that mean anything here, including the
+colour scheme as a one-of-five choice. The profile column width is a **stepper on the chart** -
+`− 1x +`, bottom centre - because it is adjusted while looking at the profile.
+
+**TPO Flow** is the same market profile as a workstation: File > New tab > TPO Flow, the hub sheet,
+or the phone's view bar. Every session gets the width it needs to be READ, laid out left to right
+against one shared price axis that fits whatever is on screen, so distributions line up and value
+migration is the shape of the page. Beside it, the numbers a profile reader writes down - POC,
+value area and its width, initial balance, range extension each way, rotation factor, where the
+close sat - and the **day type** (Trend, Double Distribution, Neutral, Neutral Extreme, Normal,
+Normal Variation, Non-trend), each with the rule that produced it written next to it.
+
+- **Naked POCs** - a POC no later session traded back to - are marked on the board and run to the
+  right edge. It is a fact about the sequence, so no single session can know it.
+- **Merge**: click a session, shift-click another, and the range becomes one composite profile with
+  its own value area, POC and initial balance, built by running the same model over the merged
+  range with the split off. Merges are stored per instrument by session key.
+- The board is live: the developing session updates off the same tape the chart uses.
+
+`web/lib/tpo-render.js` draws both surfaces through `drawProfile()`. Two market-profile renderers
+would disagree with each other in front of the user within a week. `npm run verify:tpo` holds that
+seam, and the six behaviours above, in place.
+
 ## Known gaps, honestly
 
-- **TPO** is off by default — turn it on in TPO settings. When it is on, all twelve panels work:
-  blocks and letters with five colour modes and volume fading, session split, value area, time and
-  volume POC rays, single prints, buy and sell tails, poor highs and lows, initial balance, an
-  inline volume profile with a delta overlay, and two statistics strips.
+- **TPO merging is on the board, not on the chart.** The reference merges in both places.
 - **Coinbase** has no bulk archive anywhere, so it is forward-only. The venue module is written.
 - **The tape and the DOM are both live.** One Bybit order-book subscription per symbol, sequence
   checked, resubscribed on a gap, fanned out over SSE at 5 Hz. Depth is per market - linear serves
