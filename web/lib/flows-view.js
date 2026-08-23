@@ -43,7 +43,7 @@
  */
 
 import { lucide } from './icons.js';
-import { money, priceText, heatOf, weightOf, sizeWord } from './flows-format.js';
+import { money, priceText, heatOf, weightOf } from './flows-format.js';
 
 /* Deep enough that a full day of majors fits without paging twice, bounded so a tab left open
    overnight does not grow without limit. Trimming only ever happens at the OLD end, and only
@@ -411,7 +411,19 @@ export function renderFlows(host, handlers = {}) {
        cannot see. Rounded to two places because a custom property that changes in the fourth
        decimal invalidates style for no visible difference. */
     row.style.setProperty('--fl-heat', heat.toFixed(2));
-    if (!isClose) row.title = `${money(p.usd)} - ${sizeWord(p.usd)}`;
+    /* THE WHOLE ROW OPENS THE WALLET. "You should just be able to click the liquidation itself,
+       like the tab, the whole thing. If you click one, then it opens the wallet tracker."
+       Previously only the six-character address at the right end was a target - a thirty-pixel
+       button at the far edge of a row you had already decided you were interested in.
+       There is no title on the row any more either. It said "$2.37M - whale", which is the size
+       printed in the row and a word for how big it is: a tooltip that repeats what is on screen
+       and then floats over the rows underneath while you read down the feed. */
+    if (p.address) {
+      row.classList.add('opens');
+      row.addEventListener('click', () => {
+        if (handlers.onWallet) handlers.onWallet(p.address);
+      });
+    }
     /* THE WHALE'S BACKDROP. Its own element rather than a pseudo, because it holds a background
        IMAGE the owner can swap for a clip of his choosing (--fl-whale-media) and a pseudo cannot
        be given one per side. It is inert to the pointer and carries no text, so a screen reader
@@ -460,13 +472,11 @@ export function renderFlows(host, handlers = {}) {
        the account, which is the whole reason this feed moved venue. A row you can click through
        to a position is a different object from a row you can only read. */
     if (p.address) {
-      const who = el('button', 'fl-who', shortAddr(p.address));
-      who.type = 'button';
+      /* A SPAN, not a button. The row is the control now, so a nested one would be a second
+         target for the same action inside the first - and the full address stays on it as a
+         title, which is the one thing the row cannot show. */
+      const who = el('span', 'fl-who', shortAddr(p.address));
       who.title = p.address;
-      who.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        if (handlers.onWallet) handlers.onWallet(p.address);
-      });
       row.appendChild(who);
     } else {
       row.appendChild(el('span', 'fl-who'));

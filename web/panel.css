@@ -1178,19 +1178,19 @@ body.view-page .bar { display: none; }
    is a control rather than a label: it goes somewhere. */
 .fl-who {
   padding: 0;
-  background: none;
-  border: 0;
   color: var(--ink-faint);
-  font: inherit;
   font-size: var(--t-sm);
   font-variant-numeric: tabular-nums;
   text-align: right;
-  cursor: pointer;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.fl-who:hover { color: var(--ink); text-decoration: underline; }
+/* THE ROW IS THE CONTROL. Every row that names a wallet opens it, so the pointer says so across
+   the whole width rather than over the thirty pixels of address at the far end - and the address
+   brightens with the rest of the row instead of being a target of its own. */
+.fl-row.opens { cursor: pointer; }
+.fl-row.opens:hover .fl-who { color: var(--ink); }
 .fl-price { color: var(--ink-dim); font-variant-numeric: tabular-nums; }
 .fl-time { color: var(--ink-faint); font-variant-numeric: tabular-nums; text-align: right;
   font-size: var(--t-sm); opacity: 0.8; }
