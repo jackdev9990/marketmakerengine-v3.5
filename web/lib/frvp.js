@@ -161,6 +161,48 @@ export const DEFAULTS = {
   showVa: true,
 };
 
+/* THE GROUND THIS IS DRAWN ON IS NOT ALWAYS DARK.
+ *
+ * Eleven backgrounds ship and four of them are light. A colour chosen only against a near-black is
+ * a colour that is wrong for a quarter of the people who open the tool, and the two that were
+ * worst are the ones carrying the most meaning: the info panel was a dark slab on a white chart,
+ * and the POC - the single most important price on a profile - was pale gold on white, which is
+ * very close to nothing at all.
+ *
+ * These are the defaults for a LIGHT ground, and only for the keys whose dark value genuinely
+ * fails there. A colour the user has actually chosen is never touched: the point of an unset value
+ * is that it follows the chart, and the point of a set one is that it does not.
+ */
+const LIGHT_DEFAULTS = {
+  pocColor: '#c07f14',
+  upColor: '#5c667d33',
+  downColor: '#4e576d33',
+};
+
+/* Two of them are not a light/dark pair at all - they are FURNITURE, and the product already
+   derives its furniture from whatever ground is loaded. Hard-coding a blue-grey panel put a
+   blue-tinted card on the neutral Exo grounds and a dark card on the light ones; borrowing the
+   palette's own panel means the label belongs to every ground that ships, including the four
+   nobody has thought of yet. Still a per-drawing setting: choosing a colour opts out of this. */
+const THEMED = {
+  infoColor: () => rgbaHex(PALETTE.panel2 || PALETTE.panel || '#222634', 0.95),
+  valuesColor: () => PALETTE.inkDim || '#9598a1',
+};
+
+/** '#rrggbb' plus an alpha, as the 8-digit hex the rest of this module speaks. */
+function rgbaHex(hex, a) {
+  const h = String(hex).replace('#', '').slice(0, 6);
+  return '#' + h + Math.round(Math.max(0, Math.min(1, a)) * 255).toString(16).padStart(2, '0');
+}
+
+/** True when the chart is drawn on a light ground; perceptual, because green carries the weight. */
+function lightGround() {
+  const h = String(PALETTE.bg || '#131722').replace('#', '');
+  const n = parseInt(h.length === 3 ? h.split('').map((c) => c + c).join('') : h.slice(0, 6), 16);
+  if (!Number.isFinite(n)) return false;
+  return (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255 >= 0.5;
+}
+
 /* The first build's names, so a profile drawn before this one does not silently reset. */
 const RENAMED = {
   frvpBarType: (v, out) => {
@@ -198,6 +240,8 @@ export function optOf(d, k) {
       return out[k];
     }
   }
+  if (THEMED[k]) return THEMED[k]();
+  if (lightGround() && LIGHT_DEFAULTS[k] !== undefined) return LIGHT_DEFAULTS[k];
   return DEFAULTS[k];
 }
 
@@ -513,10 +557,14 @@ export function infoRows(vp, bars, ctx2) {
   }
 
   const sgn = (n) => (n >= 0 ? '+' : '');
+  /* The fourth slot is a SHORT form, for the narrow charts where the long one does not fit. Only
+     the stamps have one, because only the stamps carry anything droppable: the weekday is a
+     courtesy, and every other value here is the number itself. */
+  const short2 = (ms) => stamp(zone, ms, 'tv').replace(/^[A-Za-z]{3}, /, '');
   return [
     [
-      ['From', stamp(zone, t0, 'tv'), null],
-      ['To', stamp(zone, t1, 'tv'), null],
+      ['From', stamp(zone, t0, 'tv'), null, short2(t0)],
+      ['To', stamp(zone, t1, 'tv'), null, short2(t1)],
       ['Vol', short(vp.totalVolume), null],
       ['CVD', `${sgn(vp.totalDelta)}${short(vp.totalDelta)}`, vp.totalDelta >= 0 ? 'buy' : 'sell'],
       ['ΔOI', dOi === null ? '-' : `${sgn(dOi)}${short(dOi)}`,
@@ -565,21 +613,44 @@ function drawInfo(ctx, cols, anchorX, alignRight, yTop, yBot, plotW, priceH, o, 
      value width, so the numbers form a right-aligned column of their own rather than starting
      wherever their label happened to end - the single difference between a table and a list of
      strings, and the reason the old one read as generated. */
-  const metrics = cols.map((col) => {
-    let kw = 0;
-    let vw = 0;
-    for (const [k, v] of col) {
-      ctx.font = KEY_FONT;
-      kw = Math.max(kw, ctx.measureText(k).width);
-      ctx.font = VAL_FONT;
-      vw = Math.max(vw, ctx.measureText(v).width);
-    }
-    return { kw: Math.ceil(kw), vw: Math.ceil(vw), w: Math.ceil(kw + KEYGAP + vw) };
-  });
+  const measure = (grid, useShort) => {
+    const metrics = grid.map((col) => {
+      let kw = 0;
+      let vw = 0;
+      for (const row of col) {
+        ctx.font = KEY_FONT;
+        kw = Math.max(kw, ctx.measureText(row[0]).width);
+        ctx.font = VAL_FONT;
+        vw = Math.max(vw, ctx.measureText(useShort && row[3] ? row[3] : row[1]).width);
+      }
+      return { kw: Math.ceil(kw), vw: Math.ceil(vw), w: Math.ceil(kw + KEYGAP + vw) };
+    });
+    return {
+      metrics,
+      w: metrics.reduce((a, m) => a + m.w, 0) + GUTTER * (grid.length - 1) + PAD_X * 2,
+      h: maxOf(grid, (c) => c.length) * LH + PAD_Y * 2,
+    };
+  };
 
-  const rows = maxOf(cols, (c) => c.length);
-  const w = metrics.reduce((a, m) => a + m.w, 0) + GUTTER * (cols.length - 1) + PAD_X * 2;
-  const h = rows * LH + PAD_Y * 2;
+  /* A BUDGET, and three ways to meet it. A readout that is right on a desktop panel and three
+     quarters of the screen on a phone is a readout that was only ever looked at on one screen:
+     first the weekday goes, then the two columns become one. Both are still the reference's ten
+     fields - what changes is how they are folded, which is the part that has to fit. */
+  const BUDGET = Math.max(150, plotW * 0.6);
+  let grid = cols;
+  let useShort = false;
+  let m = measure(grid, useShort);
+  if (m.w > BUDGET) {
+    useShort = true;
+    m = measure(grid, useShort);
+  }
+  if (m.w > BUDGET && cols.length > 1) {
+    grid = [cols.flat()];
+    m = measure(grid, useShort);
+  }
+  const { metrics } = m;
+  const w = m.w;
+  const h = m.h;
 
   /* Placed after measuring, never before: hanging a right-aligned label off a guessed width is
      how a label ends up half off the plot on exactly the ranges that need it most. */
@@ -604,9 +675,9 @@ function drawInfo(ctx, cols, anchorX, alignRight, yTop, yBot, plotW, priceH, o, 
   }
 
   let cx = x + PAD_X;
-  cols.forEach((col, ci) => {
-    const m = metrics[ci];
-    col.forEach(([k, v, tone], ri) => {
+  grid.forEach((col, ci) => {
+    const cm = metrics[ci];
+    col.forEach(([k, v, tone, vShort], ri) => {
       const yy = y + PAD_Y + 11 + ri * LH;
       ctx.font = KEY_FONT;
       ctx.fillStyle = PALETTE.inkFaint;
@@ -615,9 +686,9 @@ function drawInfo(ctx, cols, anchorX, alignRight, yTop, yBot, plotW, priceH, o, 
       ctx.font = VAL_FONT;
       ctx.fillStyle = toneInk(tone);
       ctx.textAlign = 'right';
-      ctx.fillText(v, cx + m.w, yy);
+      ctx.fillText(useShort && vShort ? vShort : v, cx + cm.w, yy);
     });
-    cx += m.w + GUTTER;
+    cx += cm.w + GUTTER;
   });
   ctx.textAlign = 'left';
   return { x, y, w, h };
@@ -780,8 +851,12 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer } = {}) {
       /* A one-pixel gap is what makes a histogram read as ROWS rather than as a smeared area. It
          is skipped when the row cannot afford one - and, per the desktop app's "Remove cluster
          margin", when the reader would rather have the solid silhouette. */
+      /* The gap is a whole pixel and a row is not, so the SAME gap is a hairline on a tall row and
+         a quarter of a short one. Below six pixels it stops being a rule between rows and starts
+         being a comb cut into the silhouette, so it is dropped and fine profiles come out solid -
+         which is what a fine profile is for. */
       const h = yB - yT;
-      const rh = Math.max(1, h - (!o.removeMargin && h >= 4 ? 1 : 0));
+      const rh = Math.max(1, h - (!o.removeMargin && h >= 6 ? 1 : 0));
       const inVa = !o.showVa || (r.price + step / 2 <= vp.vah && r.price + step / 2 >= vp.val);
       const isPoc = poc >= r.price && poc < r.price + step;
       if (isPoc) pocRow = { yT, rh };
@@ -1010,8 +1085,9 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer } = {}) {
     });
     /* Seated on the side the profile is drawn from, so the reading and the shape it describes are
        the same object rather than two things that happen to share a range. */
-    drawInfo(ctx, cols, right ? vx1 - 2 : vx0 + 2, right,
+    const box = drawInfo(ctx, cols, right ? vx1 - 2 : vx0 + 2, right,
       g.yOf(vp.hi), g.yOf(vp.lo), g.plotW, g.priceH, o, dim);
+    if (typeof window !== 'undefined' && window.__frvpDiag) window.__frvpDiag.label = box;
     ctx.globalAlpha = dim;
   }
 }

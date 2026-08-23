@@ -256,6 +256,7 @@ export const INDICATORS = {
         'domWin.width',
         'domWin.showTape',
         'domWin.cumulative',
+        'domWin.held',
         'domWin.flash',
         'domWin.shortNumbers',
       ] },

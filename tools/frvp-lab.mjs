@@ -23,6 +23,10 @@ import { fileURLToPath } from 'node:url';
 import { drawFrvp, axisLevelsOf } from '../web/lib/frvp.js';
 import { PALETTE } from '../web/lib/draw.js';
 
+/* The painter leaves its diagnostic on `window`, and node has none. The loupe below crops by it,
+   so standing one up is what makes the bench able to find its own subject. */
+globalThis.window = globalThis.window || {};
+
 const here = dirname(fileURLToPath(import.meta.url));
 const OUT = process.argv[2] ?? 'lab.png';
 const PRESET = process.argv[3] ?? 'default';
@@ -30,6 +34,16 @@ const SCALE = Number(process.argv[4] ?? 3);
 /* The chrome a profile wears while it is being worked on is a different picture with different
    faults, and one nobody looks at because it only exists under the cursor. */
 const SEL = process.argv[5] === 'sel';
+/* The app ships eleven grounds and four of them are LIGHT. A profile tuned only against a near
+   black is a profile that is broken for a quarter of the people who open it, and the only way to
+   know is to draw it there. */
+const LIGHT = process.argv[6] === 'light';
+if (LIGHT) {
+  Object.assign(PALETTE, {
+    bg: '#ffffff', panel: '#f6f7f9', panel2: '#eceef2', line: '#dfe2e8', grid: '#eef0f4',
+    ink: '#131722', inkDim: '#5d6570', inkFaint: '#8a919c', va: '#eef0f4',
+  });
+}
 
 /* ------------------------------------------------------------------- data */
 
@@ -66,9 +80,11 @@ const PRESETS = {
 
 /* ------------------------------------------------------------- the chart */
 
-const W = 1180;
-const H = 700;
-const AXIS = 62;
+/* The app runs on phones, and a readout tuned only for a desktop panel is a readout that spills
+   off half the screens it ships to. */
+const W = Number(process.argv[7] || 1180);
+const H = Number(process.argv[8] || 700);
+const AXIS = W < 620 ? 48 : 62;
 const PLOT_W = W - AXIS;
 
 /** The candles, drawn the way the chart draws them, because the profile is judged OVER them. */
@@ -203,4 +219,23 @@ for (const t of axisLevelsOf(d) || []) axisTag(t.price, t.color);
 
 
 writeFileSync(OUT, canvas.toBuffer('image/png'));
+
+/* A LOUPE, cropped by the bench rather than by hand. The faults worth chasing live at the size of
+   a pixel, and hunting for the profile's coordinates by eye in a 3540-wide render is how an
+   afternoon disappears. The window is the profile's own extent, padded, at whatever scale the
+   render used - so nothing is resampled and what is shown is what was drawn. */
+{
+  const dg = globalThis.window && globalThis.window.__frvpDiag;
+  if (dg) {
+    const pad = 40;
+    const x = Math.max(0, Math.round((xOf(rangeFrom) - pad) * SCALE));
+    const y = Math.max(0, Math.round((yOf(dg.hi) - 120) * SCALE));
+    const w2 = Math.min(canvas.width - x, Math.round((dg.maxW + pad * 4) * SCALE));
+    const h2 = Math.min(canvas.height - y, Math.round((yOf(dg.lo) - yOf(dg.hi) + 180) * SCALE));
+    const cut = createCanvas(w2, h2);
+    cut.getContext('2d').drawImage(canvas, x, y, w2, h2, 0, 0, w2, h2);
+    writeFileSync(OUT.replace(/\.png$/, '-loupe.png'), cut.toBuffer('image/png'));
+  }
+}
+
 console.log(`${OUT}  preset=${PRESET}  ${W}x${H}@${SCALE}x  bars=${view.length} range=${rangeTo - rangeFrom}`);

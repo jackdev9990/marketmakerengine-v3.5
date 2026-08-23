@@ -20,6 +20,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { PALETTE } from '../web/lib/draw.js';
 import {
   VOLUME_MODES, PLACEMENTS, ROW_LAYOUTS, LINE_STYLES, TEXT_TYPES, CANDLE_TYPES,
   DEFAULTS, optOf, rowStepFor, buildProfile, developingSeries, infoRows, drawFrvp, axisLevelsOf,
@@ -364,6 +365,104 @@ for (const [label, extra] of combos) {
   }
   if (ctx.ops > 0) ok(`draws: ${label} (${ctx.ops} ops)`);
   else bad(`draws: ${label}`, 'painted nothing');
+}
+
+/* EVERY DEFAULT COLOUR HAS TO SURVIVE EVERY GROUND THE APP SHIPS.
+ *
+ * Eleven backgrounds ship and four are light. The profile was tuned against a near-black only, and
+ * on white the info panel was a dark slab and the POC - the most important price on a profile -
+ * was pale gold on white, which is very close to invisible. Nothing caught either, because nothing
+ * looked. This composites each default over each ground and asks whether the result can be seen.
+ */
+{
+  const lum = (hex) => {
+    const h = String(hex).replace('#', '');
+    const n = parseInt(h.slice(0, 6), 16);
+    return (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255;
+  };
+  /* Composite over the ground first: a colour at 20% alpha is not the colour it names. */
+  const over = (hex, bg) => {
+    const h = String(hex).replace('#', '');
+    const n = parseInt(h.slice(0, 6), 16);
+    const a = h.length >= 8 ? parseInt(h.slice(6, 8), 16) / 255 : 1;
+    const b = parseInt(String(bg).replace('#', ''), 16);
+    const mix = (sh) => Math.round((((n >> sh) & 255) * a) + (((b >> sh) & 255) * (1 - a)));
+    return (mix(16) << 16) | (mix(8) << 8) | mix(0);
+  };
+  const hexOf = (n) => '#' + n.toString(16).padStart(6, '0');
+
+  /* The keys that MUST be visible - a fill or a line that carries meaning. Deliberately not the
+     ones whose default is transparent on purpose (the border, the histogram box): those are off,
+     and off is a decision rather than a fault. */
+  const MUST_SEE = ['vaUpColor', 'vaDownColor', 'upColor', 'downColor', 'vahColor', 'valColor',
+    'pocColor', 'valuesColor', 'devPocColor', 'devVaColor'];
+  const GROUNDS = [['dark', '#131722'], ['light', '#ffffff'], ['Exo dark', '#1f1f1f'],
+    ['Solarized light', '#fdf6e3']];
+  const saved = PALETTE.bg;
+  let dim = 0;
+  for (const [gname, bg] of GROUNDS) {
+    PALETTE.bg = bg;
+    const gl = lum(bg);
+    for (const k of MUST_SEE) {
+      const c = optOf(drawing(), k);
+      const d = Math.abs(lum(hexOf(over(c, bg))) - gl);
+      /* A fifteenth of the luminance range. Below that a row is a rumour rather than a mark - it
+         is roughly where the neutral tails sat on white before the light defaults went in. */
+      if (d >= 0.045) continue;
+      bad(`${k} is visible on ${gname}`, `luminance differs by ${d.toFixed(3)} (${c} on ${bg})`);
+      dim++;
+    }
+  }
+  PALETTE.bg = saved;
+  if (!dim) ok(`every meaningful default is visible on all ${GROUNDS.length} grounds tested`);
+
+  /* THE INFO PANEL is judged differently and on purpose. Its job is not to be seen - it is to
+     KNOCK OUT the candles behind its text - and its edge is a hairline in the palette's own line
+     colour. So what it owes is opacity, and membership of the ground: a dark slab on a white page
+     is the exact fault that shipped, and a blue-grey card on a neutral ground is the subtler one
+     underneath it. */
+  let wrongSide = 0;
+  for (const [gname, bg] of GROUNDS) {
+    PALETTE.bg = bg;
+    PALETTE.panel2 = bg;   // the palette derives its furniture from the ground; stand in for that
+    const panel = optOf(drawing(), 'infoColor');
+    const a = parseInt(String(panel).replace('#', '').slice(6, 8) || 'ff', 16) / 255;
+    if (a < 0.85) { bad(`the info panel knocks out on ${gname}`, `alpha ${a.toFixed(2)}`); wrongSide++; }
+    if ((lum(bg) >= 0.5) !== (lum(hexOf(over(panel, bg))) >= 0.5)) {
+      bad(`the info panel belongs to the ${gname} ground`, `${panel} on ${bg}`);
+      wrongSide++;
+    }
+  }
+  PALETTE.bg = saved;
+  if (!wrongSide) ok('the info panel belongs to its ground and knocks out what is behind it');
+}
+
+/* THE LABEL HAS TO FIT THE CHART IT IS ON.
+ *
+ * Ten fields laid out for a desktop panel take three quarters of a phone. The reference's fields
+ * do not change; how they are folded does - the weekday goes first, then the two columns become
+ * one - and the whole point is that nothing is dropped, so the count is checked as well as the
+ * width. */
+{
+  for (const plotW of [1200, 700, 420, 300]) {
+    const ctx = stubCtx();
+    /* The anchors scale with the plot. Left at desktop pixels they fall off a narrow one, the
+       painter returns before it draws anything, and the check then reads the PREVIOUS run's
+       diagnostic and reports on a label that was never drawn - which is what it did. */
+    const near = [{ x: plotW * 0.25, y: 0 }, { x: plotW * 0.65, y: 0 }];
+    globalThis.window.__frvpDiag = null;
+    drawFrvp(ctx, drawing(), near, geomFor(0.4, { plotW, oiSeries, rekt }), {});
+    const box = globalThis.window.__frvpDiag && globalThis.window.__frvpDiag.label;
+    const budget = Math.max(150, plotW * 0.6);
+    if (!box) { bad(`the label is drawn at ${plotW}px`, 'no label box recorded'); continue; }
+    if (box.w > budget + 1) bad(`the label fits at ${plotW}px`, `${box.w} > ${Math.round(budget)}`);
+    else if (box.x < 0 || box.x + box.w > plotW) bad(`the label stays on the plot at ${plotW}px`, `${box.x}..${box.x + box.w}`);
+    else ok(`the label fits a ${plotW}px plot (${box.w}px wide)`);
+  }
+  /* Folding must never cost a field: ten in, ten out, at every width. */
+  const rows = infoRows(buildProfile(bars, 50, 68), bars, { dec: 1, t0: T0, t1: T1 }).flat();
+  if (rows.length === 10) ok('folding the label does not drop a field');
+  else bad('folding the label does not drop a field', `${rows.length} fields`);
 }
 
 /* THE AXIS TAGS.

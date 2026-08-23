@@ -505,6 +505,12 @@ export function defaults() {
         cumulative: bool('Cumulative depth', false,
           'Each row also carries the total size between it and the spread - what a taker would '
           + 'have to eat through to reach that price.'),
+        held: bool('Mark established size', true,
+          'A hairline inside each bar at the smallest size that price has held for the last '
+          + 'twenty seconds. Size at or below it has been continuously available and will still '
+          + 'be there when you reach for it; size past it arrived inside the window and may not '
+          + 'be real. The mark is drawn only where the two differ, so a row without one is a row '
+          + 'that has simply been sitting there.'),
         flash: bool('Flash on change', true,
           'A level brightens when size is added and washes out when size is pulled. On a book '
           + 'the change is the signal; the standing number is only where it got to.'),

@@ -126,6 +126,10 @@ export function createLadder(host, api) {
     /* WHAT TRADED, as against what is resting. The book answers "who is willing"; this answers
        "who actually did", and reading one without the other is half the picture - a wall nobody
        has traded into is a very different object from a wall price has already been sawing at. */
+    /* Two half-window accumulators of the smallest size each raw price has held. */
+    heldCur: new Map(),
+    heldPrev: new Map(),
+    heldFlip: 0,
     vap: null,          // { cells: Map(price -> {buy, sell}), tick, high, low, poc, vwap, at }
     vapTimer: 0,
     vapBusy: false,
@@ -294,12 +298,69 @@ export function createLadder(host, api) {
    *
    *  One base per row means the touch bucket holds both sides at once, which is what it is: the
    *  exact spread is printed in the header, where a number that precise belongs. */
-  function bucketSide(levels, s) {
+  /* ------------------------------------------------------------- HOW LONG IT HAS BEEN THERE
+   *
+   * A ladder shows what the book is NOW, and that is the least interesting thing about it. Size
+   * that has rested at a price for half a minute is somebody's actual intention; size that
+   * appeared two hundred milliseconds ago and is three times its neighbours is very often a
+   * quote that will be gone before anyone can trade against it. Both draw as an identical bar in
+   * every footprint tool there is, including the one this was measured against.
+   *
+   * Bookmap answers this by giving the book a time axis and charging for it. That is a different
+   * view, and a second view is not what someone watching a ladder wants - they want the ladder to
+   * carry the answer. So each price keeps a WATERMARK: the smallest size it has held over the
+   * last twenty seconds. Size at or below that line has been continuously available for the whole
+   * window and is not going to evaporate as you reach for it; everything past it arrived inside
+   * the window and may not be real.
+   *
+   * The window slides in two halves rather than resetting, because a hard reset makes the mark
+   * jump every twenty seconds - the exact "drawing changes its mind about unchanged data" fault
+   * the price window and the bar scale are already held against. Two accumulators, each covering
+   * half the window, minimum of the pair: one comparison per level per frame and no history to
+   * store.
+   */
+  const HELD_HALF_MS = 10_000;
+  /* HOW MUCH HAS TO BE NEW BEFORE IT IS WORTH SAYING. At a tenth, a live book marks almost every
+     row - real depth breathes by more than that in twenty seconds - and a mark on every row is a
+     second grid to read past rather than a signal. Two fifths is the point where the mark means
+     "a material part of this was not here", which is the only version of the statement anybody
+     acts on. */
+  const HELD_SHARE = 0.6;
+
+  function trackHeld(levels, now) {
+    if (now - (st.heldFlip || 0) >= HELD_HALF_MS) {
+      st.heldPrev = st.heldCur;
+      st.heldCur = new Map();
+      st.heldFlip = now;
+    }
+    const cur = st.heldCur;
+    for (let i = 0; i < levels.length; i++) {
+      const price = levels[i][0];
+      const size = levels[i][1];
+      const seen = cur.get(price);
+      if (seen === undefined || size < seen) cur.set(price, size);
+    }
+  }
+
+  /** The part of one raw level that has been continuously resting for the whole window. */
+  function heldAt(price) {
+    const a = st.heldCur.get(price);
+    if (a === undefined) return 0;               // not seen this half: nothing is established
+    const b = st.heldPrev.get(price);
+    if (b === undefined) return 0;               // brand new: nothing established either
+    return a < b ? a : b;
+  }
+
+  function bucketSide(levels, s, held) {
     const m = new Map();
     for (let i = 0; i < levels.length; i++) {
       const p = levels[i][0];
       const b = Math.floor(p / s) * s;
       m.set(b, (m.get(b) || 0) + levels[i][1]);
+      /* SUMMED, not minimised. The question a row answers is "how much of the size shown here has
+         been sitting here", and that is the sum of each constituent level's established part -
+         not the smallest of them, which would describe one level and label it as the row. */
+      if (held) held.set(b, (held.get(b) || 0) + heldAt(p));
     }
     return m;
   }
@@ -565,8 +626,16 @@ export function createLadder(host, api) {
     st.center = Math.round(st.center / s) * s;
 
     const topPrice = st.center + Math.floor(rows / 2) * s;
-    const bidMap = bucketSide(bids, s);
-    const askMap = bucketSide(asks, s);
+    const nowT = performance.now();
+    const showHeld = api.get('domWin.held') !== false;
+    if (showHeld) {
+      trackHeld(bids, nowT);
+      trackHeld(asks, nowT);
+    }
+    const heldBid = showHeld ? new Map() : null;
+    const heldAsk = showHeld ? new Map() : null;
+    const bidMap = bucketSide(bids, s, heldBid);
+    const askMap = bucketSide(asks, s, heldAsk);
 
     /* Cumulative depth is measured from the TOUCH outward over the whole book, never over what
        happens to be on screen: the number means "size between here and the spread", and a
@@ -583,7 +652,6 @@ export function createLadder(host, api) {
       for (const p of [...askMap.keys()].sort((x, y) => x - y)) { run += askMap.get(p); cumAsk.set(p, run); }
     }
 
-    const nowT = performance.now();
     const doFlash = api.get('domWin.flash') !== false;
     const sameGroup = st.groupKey === s;
     const sizes = [];
@@ -609,7 +677,12 @@ export function createLadder(host, api) {
           }
         }
       }
-      visible.push({ i, p, key, bSz, aSz, cum: cumBid ? (cumBid.get(p) ?? cumAsk.get(p) ?? 0) : 0 });
+      visible.push({
+        i, p, key, bSz, aSz,
+        bHeld: heldBid ? (heldBid.get(p) || 0) : 0,
+        aHeld: heldAsk ? (heldAsk.get(p) || 0) : 0,
+        cum: cumBid ? (cumBid.get(p) ?? cumAsk.get(p) ?? 0) : 0,
+      });
     }
     /* HIDE THE DUST. A book is hundreds of levels and most of them are a lot or two parked for a
        second; at a coarse reach they are a grey fringe along the whole ladder. The threshold is a
@@ -781,7 +854,7 @@ export function createLadder(host, api) {
        * invisible while the two sides never shared a bucket. They share the touch bucket now, and
        * that is the single most-watched row on the ladder: showing only its bid there would hide
        * the offer being lifted. Each side keeps its own column, so they cannot collide. */
-      const drawSide = (sz, isBid) => {
+      const drawSide = (sz, isBid, heldSz) => {
         if (!(sz > 0)) return;
         const col = isBid ? PALETTE.buy : PALETTE.sell;
         const w = Math.max(2, Math.min(sideW - 6, Math.round((sz / ref) * (sideW - 6))));
@@ -807,14 +880,32 @@ export function createLadder(host, api) {
           ctx.lineWidth = 1;
           ctx.strokeRect((isBid ? px - w : px + priceW) + 0.5, y + 1.5, Math.max(1, w - 1), Math.max(1, rowH - 3));
         }
+        /* THE MARK ONLY APPEARS WHEN IT HAS SOMETHING TO SAY.
+         *
+         * A tick in every row would be a second grid to read past. Drawn only where the
+         * established part is meaningfully short of the whole bar, its PRESENCE is the signal -
+         * this row is carrying size that was not here twenty seconds ago - and a row with no tick
+         * is a row that has simply been sitting there. The eye finds the exceptions without
+         * being asked to compare anything.
+         *
+         * At the bar's own end when nothing is established: a level that appeared inside the
+         * window gets its mark at zero size, hard against the price column, which reads as "all
+         * of this is new" rather than as no mark at all. */
+        if (showHeld && heldSz < sz * HELD_SHARE && w > 3) {
+          const hw = Math.max(0, Math.min(w, Math.round((heldSz / ref) * (sideW - 6))));
+          if (w - hw < 3) return;   // a gap too small to see is a mark with nothing to say
+          const hx = isBid ? px - hw : px + priceW + hw;
+          ctx.fillStyle = withAlpha(isBid ? PALETTE.buyHi : PALETTE.sellHi, 0.95);
+          ctx.fillRect(Math.round(hx) - (isBid ? 1 : 0), y + 1, 1, rowH - 2);
+        }
         if (rowH >= 12) {
           ctx.fillStyle = capped || sz === maxRow ? PALETTE.ink : PALETTE.inkDim;
           ctx.textAlign = isBid ? 'right' : 'left';
           ctx.fillText(fmtSize(sz), isBid ? px - 5 : px + priceW + 5, y + rowH / 2);
         }
       };
-      drawSide(r.bSz, true);
-      drawSide(r.aSz, false);
+      drawSide(r.bSz, true, r.bHeld);
+      drawSide(r.aSz, false, r.aHeld);
 
       if (traded && tradedRef > 0) {
         const t = traded.at(r.p);
@@ -929,8 +1020,11 @@ export function createLadder(host, api) {
       /* A row that carries both sides has to name them, or the number is ambiguous at exactly
          the row where it matters most. */
       const parts = [];
-      if (hovered.bSz > 0) parts.push(`bid ${fmtSize(hovered.bSz)}`);
-      if (hovered.aSz > 0) parts.push(`ask ${fmtSize(hovered.aSz)}`);
+      /* The mark is a hairline, so the row under the pointer says the same thing in words -
+         which is also where someone finds out what the hairline meant. */
+      const held = (sz, h) => (showHeld && h < sz * HELD_SHARE ? ` (${fmtSize(h)} held)` : '');
+      if (hovered.bSz > 0) parts.push(`bid ${fmtSize(hovered.bSz)}${held(hovered.bSz, hovered.bHeld)}`);
+      if (hovered.aSz > 0) parts.push(`ask ${fmtSize(hovered.aSz)}${held(hovered.aSz, hovered.aHeld)}`);
       ctx.fillStyle = PALETTE.inkDim;
       ctx.fillText(
         `${full(hovered.p, dp)}  ${dist >= 0 ? '+' : ''}${dist.toFixed(3)}%  ${parts.join('  ') || '-'}`
