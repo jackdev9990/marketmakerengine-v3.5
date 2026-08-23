@@ -37,9 +37,14 @@ const EXPECT = [
   ['Eraser', (c) => c.startsWith('url(') || c.includes('image-set')],
 ];
 
+let bad = 0;
+const ok = (pass, label, detail = '') => {
+  if (!pass) bad++;
+  console.log(`  ${pass ? ' ok ' : 'FAIL'}  ${label.padEnd(48)}${detail}`);
+};
+
 const browser = await chromium.launch({ executablePath: findChromium() });
 const page = await (await browser.newContext({ viewport: { width: 1500, height: 900 } })).newPage();
-let bad = 0;
 page.on('pageerror', (e) => { bad++; console.log(`  FAIL  pageerror: ${e.message.slice(0, 120)}`); });
 page.on('console', (m) => {
   if (m.type() === 'error') { bad++; console.log(`  FAIL  console: ${m.text().slice(0, 120)}`); }
@@ -68,6 +73,60 @@ for (const [label, ok] of EXPECT) {
   const pass = ok(got);
   if (!pass) bad++;
   console.log(`  ${pass ? ' ok ' : 'FAIL'}  ${label.padEnd(14)} ${got.slice(0, 64)}${got.length > 64 ? '...' : ''}`);
+}
+
+/* ---- THE ERASER ERASES ----
+ *
+ * "The eraser is glitchy too" was about the pointer, but the pointer is only half of a tool: the
+ * other half is that a click with it chosen takes the drawing under it and nothing else. So a real
+ * line is drawn on the real canvas and then rubbed out through the real cursor menu.
+ */
+const drew = await (async () => {
+  await fr.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
+  /* Alt+T is the reference's chord for a trend line, and it is on our shortcut card too. */
+  await fr.evaluate(() => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 't', altKey: true, bubbles: true }));
+  });
+  const box = await fr.locator('#chart').boundingBox();
+  if (!box) return null;
+  const x0 = box.x + box.width * 0.35;
+  const y0 = box.y + box.height * 0.35;
+  const x1 = box.x + box.width * 0.55;
+  const y1 = box.y + box.height * 0.5;
+  await page.mouse.move(x0, y0);
+  await page.mouse.down();
+  await page.mouse.move(x1, y1, { steps: 8 });
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+  const n = await fr.evaluate(async () => (await import('/lib/tools.js')).counts().drawings);
+  return { n, mid: { x: (x0 + x1) / 2, y: (y0 + y1) / 2 } };
+})();
+
+if (!drew) {
+  bad++;
+  console.log('  FAIL  could not reach the chart canvas to draw on');
+} else {
+  ok(drew.n >= 1, 'a trend line is drawn', `${drew.n} on the chart`);
+
+  await cursorBtn.click({ button: 'right' });
+  await fr.waitForSelector('.toolfly', { timeout: 5000 });
+  await fr.locator('.toolfly .toolfly-row', { has: fr.locator('.toolfly-name', { hasText: /^Eraser$/ }) })
+    .first().click({ timeout: 5000 });
+  await fr.waitForTimeout(200);
+  await page.mouse.move(drew.mid.x, drew.mid.y);
+  await page.waitForTimeout(150);
+  await page.mouse.down();
+  await page.mouse.up();
+  await fr.waitForTimeout(350);
+  const left = await fr.evaluate(async () => (await import('/lib/tools.js')).counts().drawings);
+  ok(left === drew.n - 1, 'the eraser takes the drawing it is clicked on', `${left} left`);
+
+  /* And it takes ONLY that: a click on empty chart with the eraser armed is a pan, not a purge. */
+  const box = await fr.locator('#chart').boundingBox();
+  await page.mouse.click(box.x + box.width * 0.8, box.y + box.height * 0.8);
+  await fr.waitForTimeout(250);
+  const after = await fr.evaluate(async () => (await import('/lib/tools.js')).counts().drawings);
+  ok(after === left, 'a click on empty chart erases nothing');
 }
 
 /* And an ARMED drawing tool always takes the crosshair back, whatever the chosen cursor is. */
