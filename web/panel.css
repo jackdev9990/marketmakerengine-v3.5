@@ -83,7 +83,7 @@ body.shell > .statusbar { flex: 0 0 auto; }
   pointer-events: none;
   background: color-mix(in srgb, var(--focus, #2962ff) 14%, transparent);
   outline: 1px solid color-mix(in srgb, var(--focus, #2962ff) 55%, transparent);
-  border-radius: 3px;
+  border-radius: var(--r-sm);
 }
 /* A drop on the grid's outer edge takes that whole side of the window rather than half of one
    pane, so it says so with a heavier line - the two drops do different things and must not look
@@ -259,7 +259,7 @@ body.panel .statusbar { display: none; }
   gap: 10px;
   padding: 7px 10px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--r);
   background: transparent;
   color: var(--ink);
   font: var(--w-semi) var(--t-md) var(--ui);
@@ -276,10 +276,6 @@ body.panel .statusbar { display: none; }
    answer "what can this panel be" should not caption themselves in two different voices. */
 .newtab-mgroup {
   padding: 12px 10px 4px;
-  color: var(--ink-dim);
-  font: var(--w-semi) var(--t-sm) var(--ui);
-  letter-spacing: var(--tr-label);
-  text-transform: uppercase;
 }
 .newtab-mgroup:first-child { padding-top: 0; }
 
@@ -385,8 +381,6 @@ body.panel .statusbar { display: none; }
 .th-split { display: flex; gap: 12px; flex: 1; min-height: 0; }
 .th-col { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
 .th-head {
-  font-size: var(--t-sm);
-  color: var(--ink-faint);
   padding: 2px 2px 4px;
 }
 .th-list {
@@ -400,6 +394,14 @@ body.panel .statusbar { display: none; }
   flex: 1;
   min-height: 120px;
 }
+/* THREE CHOICES DO NOT NEED A THOUSAND PIXELS.
+ *
+ * Both lists take the room the split gives them, which is right for the themes - twenty-one packs
+ * that scroll - and wrong for the typography list, which holds three rows and never holds more.
+ * It drew an empty frame down the whole left of the window. A list that cannot grow is not given
+ * room to. */
+.th-fixedlist { flex: 0 0 auto; min-height: 0; }
+
 .th-item {
   font: inherit;
   font-size: var(--t-sm);
@@ -446,7 +448,7 @@ body.panel .statusbar { display: none; }
   height: 20px;
   padding: 0 5px;
   border: 1px solid var(--line);
-  border-radius: 3px;
+  border-radius: var(--r-sm);
   overflow: hidden;
 }
 .th-swatch-ink { height: 3px; border-radius: 2px; }
@@ -517,7 +519,7 @@ body.panel .statusbar { display: none; }
   align-items: center;
   justify-content: center;
   background: var(--bg);
-  transition: opacity 180ms linear, visibility 0s linear 180ms;
+  transition: opacity var(--t-pop) var(--ease), visibility 0s linear var(--t-pop);
 }
 /* Driven by the same class the canvas reveal uses, so the two can never disagree. */
 body.chart-ready .boot {
@@ -708,10 +710,7 @@ body.view-page .bar { display: none; }
 .fl-prow { display: flex; flex-direction: column; gap: 8px; }
 .fl-phead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .fl-plabel {
-  color: var(--ink-faint);
-  font-size: var(--t-sm);
-  letter-spacing: var(--tr-label);
-  text-transform: uppercase;
+  /* set by the micro-label rule in style.css */
 }
 .fl-plink {
   background: none;
@@ -843,10 +842,6 @@ body.view-page .bar { display: none; }
   align-items: center;
   gap: 10px;
   margin: 9px 14px 6px;
-  color: var(--ink-faint);
-  font-size: var(--t-sm);
-  letter-spacing: var(--tr-label);
-  text-transform: uppercase;
 }
 .fl-day::before, .fl-day::after {
   content: '';
@@ -1113,11 +1108,6 @@ body.view-page .bar { display: none; }
   padding-bottom: 6px;
   background: var(--panel);
   border-bottom: 1px solid var(--line);
-  color: var(--ink-faint);
-  font-size: var(--t-2xs);
-  font-weight: var(--w-medium);
-  letter-spacing: var(--tr-label);
-  text-transform: uppercase;
 }
 .fl-colhead:hover { box-shadow: none; }
 .fl-colhead .r { text-align: right; }
@@ -1146,20 +1136,23 @@ body.view-page .bar { display: none; }
  * the day rule uses, and the numbers in the same tabular figures as the column they came from.
  * The rows carry the size paint; this carries the arithmetic. */
 .fl-cascade {
-  margin: 2px 16px 6px;
-  padding: 6px 0 2px;
+  margin: 1px 16px 2px;
+  padding: 5px 0 4px;
   border-top: 1px solid var(--line);
   color: var(--ink-faint);
   font-size: var(--t-sm);
 }
-.fl-cascade-head { display: flex; align-items: baseline; gap: 8px; }
-.fl-cascade-word { color: var(--ink-dim); letter-spacing: var(--tr-label); text-transform: uppercase; }
+.fl-cascade-head { display: flex; align-items: baseline; gap: 8px 14px; flex-wrap: wrap; }
+/* A word inside a sentence, set in capitals for emphasis - a MARK, not a caption over a group,
+   so it takes the badge tracking rather than the label's. */
+.fl-cascade-word { color: var(--ink-dim); letter-spacing: var(--tr-micro); text-transform: uppercase; }
 /* The count is the shape of the thing; the total is the number people quote. */
-.fl-cascade-n { flex: 1 1 auto; }
+.fl-cascade-n { flex: 0 0 auto; }
 .fl-cascade-tot { color: var(--ink); font-variant-numeric: tabular-nums; font-weight: var(--w-medium); }
 /* WRAPPING, not scrolling. Four legs fit one line at panel width and two at a narrow split, and a
-   summary that has to be scrolled sideways to be read is not a summary. */
-.fl-cascade-legs { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 3px; }
+   summary that has to be scrolled sideways to be read is not a summary. It carries the flexible
+   space so the total keeps the right edge. */
+.fl-cascade-legs { flex: 1 1 auto; display: flex; flex-wrap: wrap; gap: 4px 14px; }
 .fl-leg { display: inline-flex; align-items: baseline; gap: 6px; }
 .fl-leg-coin { color: var(--ink-dim); }
 /* "2 longs" - the side spelled out, because a cascade of forced buying and one of forced selling
@@ -1333,6 +1326,11 @@ body.view-page .bar { display: none; }
     gap: 5px;
     padding: 6px 10px;
   }
+  /* NO COLUMN HEADINGS ON A NARROW PANEL. Below this width the row stops being a table row - the
+     phrase drops to one word and, on a phone, the whole thing folds onto two lines with named grid
+     areas the heading's cells know nothing about, so its seven labels auto-placed into the fold and
+     printed PRICE over WALLET. A two-line card does not need column headings; it reads as a card. */
+  .fl-colhead { display: none; }
   /* Overflow, not just shrink: min-width alone lets a grid item paint outside its own track. */
   .fl-price { overflow: hidden; text-overflow: ellipsis; }
   /* The verb goes, the side stays - see fl-what-abbr. */
@@ -1406,13 +1404,16 @@ body.view-page .bar { display: none; }
   mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent);
 }
 .aw-cats::-webkit-scrollbar { display: none; }
+/* type-exempt: a TAB, not a caption. It is pressable, it latches, and it sits at the drawer's own
+   tab size - a caption's ten pixels would make the one control on this row the smallest thing in
+   the drawer. Uppercase because the drawer's tabs are set that way, not because it names a group. */
 .aw-cat {
   position: relative;
   background: none; border: 0; padding: 9px 0 10px;
   color: var(--ink-faint); font: var(--w-semi) var(--t-sm) var(--ui);
   letter-spacing: var(--tr-label); text-transform: uppercase;
   cursor: pointer; white-space: nowrap;
-  transition: color 110ms linear;
+  transition: color var(--t-tap) var(--ease);
 }
 .aw-cat:hover { color: var(--ink-dim); }
 .aw-cat.on { color: var(--ink); }
@@ -1449,8 +1450,7 @@ body.view-page .bar { display: none; }
 
 .aw-body { flex: 1 1 auto; overflow-y: auto; padding: 14px 16px 18px; }
 .aw-section {
-  margin: 16px 0 9px; color: var(--ink-dim);
-  font: var(--w-semi) var(--t-sm) var(--ui); letter-spacing: var(--tr-label); text-transform: uppercase;
+  margin: 16px 0 9px;
 }
 .aw-section:first-child { margin-top: 0; }
 .aw-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -1462,7 +1462,7 @@ body.view-page .bar { display: none; }
   padding: 11px 11px 12px; background: var(--panel-2);
   border: 1px solid var(--line); border-radius: 8px;
   color: var(--ink); cursor: pointer;
-  transition: border-color 110ms linear, background 110ms linear;
+  transition: border-color var(--t-tap) var(--ease), background var(--t-tap) var(--ease);
 }
 .aw-card:hover { border-color: var(--line-2); background: var(--panel-3); }
 .aw-cardhead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
@@ -1473,7 +1473,8 @@ body.view-page .bar { display: none; }
   flex: 0 0 auto;
   padding: 1px 6px; border-radius: 999px;
   background: var(--sel); color: var(--ink-dim);
-  font: var(--w-semi) var(--t-2xs) var(--ui); letter-spacing: var(--tr-label); text-transform: uppercase;
+  /* A CHIP is a mark, not a caption over a group, so it takes the badge tracking. */
+  font: var(--w-semi) var(--t-2xs) var(--ui); letter-spacing: var(--tr-micro); text-transform: uppercase;
 }
 .aw-desc { color: var(--ink-dim); font: var(--t-sm) var(--ui); line-height: var(--lh-ui); }
 /* The preview sits on the panel's own ground rather than on the card's, so the card reads as a

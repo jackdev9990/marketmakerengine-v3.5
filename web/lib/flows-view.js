@@ -748,11 +748,12 @@ export function renderFlows(host, handlers = {}) {
     }
     const sorted = [...legs.values()].sort((a, b) => b.usd - a.usd);
     const box = el('div', 'fl-cascade');
+    /* ONE LINE, NOT TWO. A summary that takes fifty pixels of a tape every time three prints land
+       close together stops being a summary and starts being an interruption: the legs sit in the
+       same line as the label, and the total keeps the right edge where every other total is. */
     const head = el('div', 'fl-cascade-head');
     head.appendChild(el('span', 'fl-cascade-word', 'Cascade'));
     head.appendChild(el('span', 'fl-cascade-n', `${rows.length} liquidations`));
-    head.appendChild(el('span', 'fl-cascade-tot', money(total)));
-    box.appendChild(head);
     const legLine = el('div', 'fl-cascade-legs');
     for (const leg of sorted.slice(0, CASCADE_LEGS)) {
       const one = el('span', 'fl-leg');
@@ -766,7 +767,9 @@ export function renderFlows(host, handlers = {}) {
     if (sorted.length > CASCADE_LEGS) {
       legLine.appendChild(el('span', 'fl-leg fl-leg-more', `+${sorted.length - CASCADE_LEGS} more`));
     }
-    box.appendChild(legLine);
+    head.appendChild(legLine);
+    head.appendChild(el('span', 'fl-cascade-tot', money(total)));
+    box.appendChild(head);
     /* Live only, for the same reason the rows are - a repaint redraws every cascade in the
        scrollback, and twenty of them fading in at once is a screensaver. */
     if (state.painted) box.classList.add('fresh');

@@ -259,6 +259,15 @@
    * in colour, and colour is the first thing a dim panel takes away.
    */
 
+  /* ...and this is the rule, rather than a paragraph describing one.
+   *
+   * It was written down and never enforced, so within weeks it had drifted back to eleven
+   * near-misses: four sizes (9, 10, 11, 12), three inks, and half of them at regular weight
+   * because nothing said otherwise. One of them - the Theme panel's two column heads - had left
+   * the family entirely and was setting itself in title case with no tracking at all, while the
+   * SAME caption on the phone was uppercase and tracked. Stated once here, and the components
+   * below no longer restate it; `npm run verify:type` fails if a new one is written by hand. */
+
   /* LEADING. Three, and the interface one is the default on body. */
   --lh-tight: 1.2;   /* headings, single-line chrome */
   --lh-ui: 1.4;      /* stacked labels, menu rows */
@@ -282,6 +291,12 @@
      filter, and these are controls. */
   --r: 7px;
   --r-surface: 12px;
+  /* THE THIRD RADIUS, and the reason there is one. Twenty-one places had hard-coded 3px or 6px
+     for a thing too small to take the control radius - a 14px source mark, an inner chip, a
+     swatch. Hard-coded is the problem: an appearance that squares the product off to 1px left
+     those twenty-one rounded, and the theme that softens it to 7px left them sharp. A small
+     radius still has to be the THEME's small radius. */
+  --r-sm: 4px;
 
   /* ------------------------------------------------------------- the button
    *
@@ -348,8 +363,41 @@
 button,
 select,
 input {
-  transition: background-color .08s linear, color .08s linear, border-color .08s linear;
+  transition: background-color var(--t-tap) var(--ease), color var(--t-tap) var(--ease), border-color var(--t-tap) var(--ease);
 }
+/* THE MICRO-LABEL, applied. Every caption that NAMES a group rather than belonging to one: a
+   section head, a column head, a category head. Small, semibold, uppercase, tracked, faintest ink
+   - see the note beside --tr-label. Components own where these sit and how much room they take;
+   they do not own what they are set in. Badges and drawn marks are a different role and take
+   --tr-micro; a caption that is really a tab keeps its own size. */
+.ps-group,
+.nw-pgroup,
+.newtab-mgroup,
+.fl-plabel,
+.fl-day,
+.fl-colhead,
+.aw-section,
+.th-head,
+.keys-group h3,
+.ctx-head,
+.toolfly-head,
+.wl-colhead,
+.wl-sec,
+.ip-colhead,
+.im-cathead,
+.set-ac-cap,
+.dd-head,
+/* The word that labels a cascade summary in the liquidation feed. */
+.fl-cascade-word {
+  /* type-exempt: this IS the micro-label rule, so of course it says what a micro-label is set in. */
+  font-size: var(--t-xs);
+  font-weight: var(--w-semi);
+  line-height: var(--lh-ui);
+  letter-spacing: var(--tr-label);
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
 :focus { outline: none; }
 /* The focus ring belongs to a control that has no border of its own to change. TEXT ENTRY has
    one, and states focus with it - see "the field, for TEXT" in controls.css - so it is exempted
@@ -566,11 +614,6 @@ input[type="number"] {
 }
 .toolfly-head {
   padding: 6px 9px 7px;
-  color: var(--ink-faint);
-  font-size: var(--t-xs);
-  font-weight: var(--w-semi);
-  letter-spacing: var(--tr-label);
-  text-transform: uppercase;
 }
 .toolfly-row {
   display: flex;
@@ -580,7 +623,7 @@ input[type="number"] {
   height: 32px;
   padding: 0 9px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--r);
   background: transparent;
   color: var(--ink-dim);
   font: var(--t-md) var(--ui);
@@ -607,7 +650,7 @@ input[type="number"] {
 .toolfly-row.off { color: var(--ink-faint); cursor: default; }
 .toolfly-row.off:hover { background: transparent; color: var(--ink-faint); }
 .toolfly-why { margin-left: auto; color: var(--ink-faint); font-size: var(--t-xs); }
-.toolfly-star { display: inline-flex; color: var(--ink-faint); opacity: 0; transition: opacity 110ms linear, color 110ms linear; }
+.toolfly-star { display: inline-flex; color: var(--ink-faint); opacity: 0; transition: opacity var(--t-tap) var(--ease), color var(--t-tap) var(--ease); }
 .toolfly-row:hover .toolfly-star, .toolfly-star.on { opacity: 1; }
 .toolfly-star.on { color: #d0a05a; }
 .toolfly-star:hover { color: var(--ink); }
@@ -623,7 +666,7 @@ input[type="number"] {
 /* Chosen IS a change of state, so the solid glyph lands with the product's own interval - only
    when the control was just clicked (`.pop`), never on a repaint of rows starred long ago. */
 @keyframes star-in { from { opacity: 0; transform: scale(.55); } to { opacity: 1; transform: none; } }
-.pop.on > .star-fill { animation: star-in 140ms var(--ease); }
+.pop.on > .star-fill { animation: star-in var(--t-pop) var(--ease); }
 @media (prefers-reduced-motion: reduce) {
   .pop.on > .star-fill { animation: none; }
 }
@@ -862,7 +905,7 @@ button.sb:hover .sb-sub { color: var(--ink-dim); }
   cursor: pointer;
   white-space: nowrap;
   position: relative;
-  transition: background 110ms linear, color 110ms linear, box-shadow 90ms linear;
+  transition: background var(--t-tap) var(--ease), color var(--t-tap) var(--ease), box-shadow var(--t-tap) var(--ease);
 }
 /* The rest of the tab - hover, the on-ground, the press - is the shared control system in
    controls.css. A tab is a latch, and it latches the same way every other latch in the product
@@ -919,7 +962,7 @@ button.sb:hover .sb-sub { color: var(--ink-dim); }
   align-items: center;
   justify-content: center;
   opacity: 0;
-  transition: opacity 110ms linear, color 110ms linear;
+  transition: opacity var(--t-tap) var(--ease), color var(--t-tap) var(--ease);
 }
 .tab:hover .tab-x,
 .tab.on .tab-x { opacity: 1; }
@@ -930,7 +973,7 @@ button.sb:hover .sb-sub { color: var(--ink-dim); }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: color 110ms linear;
+  transition: color var(--t-tap) var(--ease);
 }
 .tab-add:hover { color: var(--ink); }
 
@@ -1196,7 +1239,7 @@ main canvas { width: 100%; }
 main canvas { opacity: 0; }
 body.chart-ready main canvas {
   opacity: 1;
-  transition: opacity 130ms cubic-bezier(.25, .46, .45, .94);
+  transition: opacity var(--t-pop) var(--ease);
 }
 /* A RELOAD DIMS; IT DOES NOT BLANK.
  *
@@ -1245,7 +1288,7 @@ body.chart-ready.chart-loading main canvas { opacity: 0.55; }
      asked for; a hairline that appears under the pointer says "this edge moves" at the moment
      the question is being asked. */
   background: transparent;
-  transition: background .12s ease;
+  transition: background var(--t-tap) var(--ease);
 }
 .dompanel-grip:hover,
 body.resizing-col .dompanel-grip { background: var(--accent); opacity: .7; }
@@ -1458,7 +1501,7 @@ canvas { display: block; height: 100%; touch-action: none; cursor: crosshair; }
   border-radius: var(--r-surface);
   /* one tight shadow plus a hairline: large soft shadows read as a web page */
   box-shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 6px 20px rgba(0, 0, 0, .45);
-  animation: menu-in .1s cubic-bezier(.2,.7,.3,1);
+  animation: menu-in var(--t-pop) var(--ease);
 }
 .ctxmenu.compact { min-width: 120px; }
 
@@ -1810,10 +1853,10 @@ body.panel { position: relative; }
   width: 20px;
   height: 20px;
   border: 1px solid var(--line-2);
-  border-radius: 3px;
+  border-radius: var(--r-sm);
   padding: 0;
   cursor: pointer;
-  transition: transform 90ms linear, box-shadow 90ms linear;
+  transition: transform var(--t-tap) var(--ease), box-shadow var(--t-tap) var(--ease);
 }
 .dw-swatch:hover { transform: scale(1.12); }
 /* The chosen one is marked by a RING outside its own edge, not by a border on it: a border eats
@@ -1863,10 +1906,31 @@ body.panel { position: relative; }
 
    The durations are deliberately short. 90-140ms is under the threshold where a transition starts
    feeling like a wait; anything slower on a trading tool is an interface arguing with the hand. */
+/* TWO DURATIONS AND ONE CURVE, and the reason is arithmetic rather than taste.
+ *
+ * A render-time audit (tools/verify-polish.mjs) counted NINE distinct transition durations in
+ * this chrome - 60, 90, 100, 110, 120, 130, 150, 180 and 220ms - and every one of them was
+ * `linear`. Each was defensible where it was written: the rail argued for 60 because a column
+ * that thinks feels slow, the controls for 90, the list rows for 110. Nobody can name the
+ * difference between 90 and 110ms, and everybody can feel a window where the button under the
+ * pointer answers at one speed and the row beneath it at another. That is most of what "it feels
+ * cheap" is: not one wrong value, but no two agreeing.
+ *
+ * And `linear` is the tell underneath the tell. A linear fade moves at a constant rate and stops
+ * dead; nothing physical does that, so it reads as a value being assigned rather than a thing
+ * moving. One decelerating curve on everything is the difference between a chrome that responds
+ * and a chrome that just changes.
+ *
+ * So: --t-tap for anything answering a pointer, --t-pop for a surface arriving or lifting. Both
+ * stay under the threshold where a transition starts feeling like a wait - a trading tool must
+ * never argue with the hand - and both take the same curve. Data motion is NOT in here: a bar
+ * growing to a value is a measurement, keeps its own figure, and is nobody's hover state. */
 :root {
   --elev-pop: 0 2px 6px rgba(0, 0, 0, .34), 0 12px 32px rgba(0, 0, 0, .44);
   --elev-win: 0 4px 12px rgba(0, 0, 0, .38), 0 24px 60px rgba(0, 0, 0, .5);
   --ease: cubic-bezier(.2, .7, .3, 1);
+  --t-tap: 110ms;
+  --t-pop: 160ms;
 }
 :root[data-chrome-light] {
   --elev-pop: 0 2px 6px rgba(16, 20, 30, .1), 0 12px 32px rgba(16, 20, 30, .14);
@@ -1885,7 +1949,7 @@ body.panel { position: relative; }
 .railtip,
 .dw-pop {
   box-shadow: var(--elev-pop);
-  animation: pop-in 120ms var(--ease);
+  animation: pop-in var(--t-pop) var(--ease);
 }
 .win { box-shadow: var(--elev-win); }
 
@@ -1905,7 +1969,7 @@ body.panel { position: relative; }
 .ot-row,
 .sb,
 .tab {
-  transition: background 110ms linear, color 110ms linear;
+  transition: background var(--t-tap) var(--ease), color var(--t-tap) var(--ease);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1948,7 +2012,7 @@ body.panel { position: relative; }
   background: transparent;
   color: var(--ink-dim);
   cursor: pointer;
-  transition: color 110ms linear;
+  transition: color var(--t-tap) var(--ease);
   position: relative;
 }
 .navbtn:hover { color: var(--ink); }
