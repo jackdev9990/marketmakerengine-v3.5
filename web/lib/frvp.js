@@ -1196,27 +1196,69 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
   const x1 = Math.max(pts[0].x, pts[1].x);
   const boxW = Math.max(2, x1 - x0);
 
-  /* THE RANGE BOUNDARIES ARE ALWAYS THERE.
-   *
-   * They used to appear only while the drawing was hovered or selected, on the reasoning that
-   * permanent scaffolding is what makes a tool look cheap. That was wrong for THIS drawing, and
-   * the owner reported it twice: a profile is a statement about a SPAN, and with the boundaries
-   * hidden there is nothing on the chart saying where that span begins and ends. Reload the page
-   * and nothing is selected, so a placed profile came back as a histogram floating with no visible
-   * reason for its shape - "it doesn't show the dots and the vertical lines" until you click it.
-   *
-   * What was cheap was their WEIGHT, not their presence. Always drawn, very quiet, and they
-   * brighten when the drawing is being worked on. The tint band stays with the working state
-   * alone: that one really is scaffolding. */
-  /* ...but only when some part of the span is actually on the plot. Drawn unconditionally they
-     are two lines at negative x for every profile the chart has scrolled past, which the canvas
-     clips away and which still costs a path per profile per frame. */
-  if (over && x1 >= 0 && x0 <= g.plotW) {
-    const active = hovered || selected || !bars.length;
-    if (active) {
+  /* NOTHING LOADED BEHIND IT. The drawing exists and describes bars this chart has not got, so
+     the only honest thing it can draw is the span itself - full height, because there is no price
+     extent to bracket. */
+  if (!bars.length) {
+    if (over && x1 >= 0 && x0 <= g.plotW) {
       ctx.globalAlpha = dim * 0.05;
       ctx.fillStyle = d.color || PALETTE.inkDim;
       ctx.fillRect(x0, 0, boxW, g.priceH);
+      ctx.globalAlpha = dim * 0.7;
+      ctx.strokeStyle = d.color || PALETTE.inkDim;
+      const ea0 = crispStroke(x0, dpr, 1);
+      const eb0 = crispStroke(x1, dpr, 1);
+      ctx.lineWidth = ea0.width;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(ea0.pos, 0);
+      ctx.lineTo(ea0.pos, g.priceH);
+      ctx.moveTo(eb0.pos, 0);
+      ctx.lineTo(eb0.pos, g.priceH);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.globalAlpha = dim;
+    }
+    lastLevels.delete(d.id);
+    return;
+  }
+
+  let plo = Infinity;
+  let phi = -Infinity;
+  for (const b of bars) {
+    if (b.low < plo) plo = b.low;
+    if (b.high > phi) phi = b.high;
+  }
+  if (!Number.isFinite(plo) || !Number.isFinite(phi)) { lastLevels.delete(d.id); return; }
+
+  /* THE RANGE BOUNDARIES ARE ALWAYS THERE, AND THEY ARE AS TALL AS THE THING THEY BRACKET.
+   *
+   * They used to appear only while the drawing was hovered or selected, on the reasoning that
+   * permanent scaffolding is what makes a tool look cheap. That was wrong for THIS drawing and
+   * the owner reported it twice: a profile is a statement about a SPAN, and with the boundaries
+   * hidden there is nothing saying where that span begins and ends. Reload the page and nothing
+   * is selected, so a placed profile came back as a histogram floating with no visible reason for
+   * its shape - "it doesn't show the dots and the vertical lines" until you click it.
+   *
+   * But drawn FULL HEIGHT they were the loudest thing the drawing put on the chart. Seen on its
+   * own, the object was a hundred-and-fifty-pixel histogram inside two thousand-pixel dashed
+   * rules: the scaffolding outweighed the data by an order of magnitude, and a tool whose
+   * furniture is bigger than its content is exactly what "cheap" looks like from across the room.
+   *
+   * So at rest they bracket the range's own price extent and nothing more - which is the whole
+   * statement, because the profile has never been about any price outside it. The moment the
+   * drawing is being worked on they run the full height, where knowing the span against the rest
+   * of the chart is the thing you actually want. Quiet object, loud tool, in that order. */
+  if (over && x1 >= 0 && x0 <= g.plotW) {
+    const active = hovered || selected;
+    /* A margin, so the rules read as a bracket around the shape rather than as a box drawn
+       exactly on it - and enough of one that the top and bottom rows are inside, not on, it. */
+    const yA = active ? 0 : Math.max(0, Math.min(g.yOf(phi), g.yOf(plo)) - 10);
+    const yB = active ? g.priceH : Math.min(g.priceH, Math.max(g.yOf(phi), g.yOf(plo)) + 10);
+    if (active) {
+      ctx.globalAlpha = dim * 0.05;
+      ctx.fillStyle = d.color || PALETTE.inkDim;
+      ctx.fillRect(x0, yA, boxW, yB - yA);
     }
     ctx.globalAlpha = dim * (active ? 0.7 : 0.26);
     ctx.strokeStyle = d.color || PALETTE.inkDim;
@@ -1227,23 +1269,15 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
     ctx.lineWidth = ea.width;
     ctx.setLineDash([3, 3]);
     ctx.beginPath();
-    ctx.moveTo(ea.pos, 0);
-    ctx.lineTo(ea.pos, g.priceH);
-    ctx.moveTo(eb.pos, 0);
-    ctx.lineTo(eb.pos, g.priceH);
+    ctx.moveTo(ea.pos, yA);
+    ctx.lineTo(ea.pos, yB);
+    ctx.moveTo(eb.pos, yA);
+    ctx.lineTo(eb.pos, yB);
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.globalAlpha = dim;
   }
-  if (!bars.length) { lastLevels.delete(d.id); return; }
 
-  let plo = Infinity;
-  let phi = -Infinity;
-  for (const b of bars) {
-    if (b.low < plo) plo = b.low;
-    if (b.high > phi) phi = b.high;
-  }
-  if (!Number.isFinite(plo) || !Number.isFinite(phi)) { lastLevels.delete(d.id); return; }
 
   const step = rowStepFor(g, d, plo, phi, bars.length);
   const last = bars[bars.length - 1];
