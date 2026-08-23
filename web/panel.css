@@ -1140,7 +1140,16 @@ body.view-page .bar { display: none; }
      right-aligned: the sentence stays tight and continuous, the metadata sits against the right
      edge, and the one gap in the row is the one that separates them. Fixed rather than max-content
      because each row is its OWN grid, so a content-sized track aligns with nothing above it. */
-  grid-template-columns: 14px 84px minmax(116px, max-content) 82px 14px 98px 1fr 46px;
+  /* THE PHRASE TRACK IS FIXED, AND THAT IS WHAT MAKES THIS READ AS AN INSTRUMENT.
+     It was minmax(116px, max-content), and max-content is measured per row because every row is
+     its own grid - so the track was 116px on a liquidation, 175px on a TWAP carrying a pace chip
+     and 224px on an imminent warning. Measured over 1,718 rows of the live feed, the size column
+     began at SIX different x positions across a 108px spread, and so did the price and the wallet.
+     Numbers that do not form a vertical rule are the single loudest reason a feed reads as a list
+     of sentences rather than a tape. 228px is the widest phrase the feed actually produces, with a
+     little headroom; minmax(0, ...) so the one narrow band between 641px and 654px shrinks it
+     rather than overflowing the row. */
+  grid-template-columns: 14px 84px minmax(0, 228px) 82px 14px 98px 1fr 46px;
   align-items: center;
   gap: 8px;
   padding: 5px 16px;
@@ -1224,6 +1233,12 @@ body.view-page .bar { display: none; }
   display: flex;
   align-items: baseline;
   white-space: nowrap;
+  /* The phrase holds the left of its track and the qualifier chip is pushed to the right of it,
+     so a chip sits hard against the size it qualifies instead of floating wherever the sentence
+     happened to end. On a row with no chip this is simply left-aligned. */
+  justify-content: space-between;
+  min-width: 0;
+  overflow: hidden;
 }
 /* Wide shows the whole phrase, narrow shows the side alone. */
 .fl-what-abbr { display: none; }

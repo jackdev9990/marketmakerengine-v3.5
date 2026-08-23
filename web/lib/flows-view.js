@@ -678,7 +678,18 @@ export function renderFlows(host, handlers = {}) {
     return row;
   };
 
+  /* THE ARCHIVE IS A RECORD; THE FEED IS A RULE, and they are allowed to disagree.
+
+     TWAP announcements were recorded from a $250K floor before the reference channel's own floor
+     was measured at $10M, and those rows are on disk forever - so scrolling back showed exactly
+     the wall of half-million-dollar orders the live feed had just stopped printing. The recording
+     stays honest and the feed applies today's rule to all of it.
+
+     Kept in step with src/live/hlTwap.ts by tools/verify-flows-filters.mjs. */
+  const TWAP_MIN = 10_000_000;
+
   const passes = (p) => p.usd >= state.min
+    && !(kindOf(p) === 'twap' && p.usd < TWAP_MIN)
     && (!state.coins.size || state.coins.has(marketOf(p)))
     && state.kinds.has(kindOf(p));
 

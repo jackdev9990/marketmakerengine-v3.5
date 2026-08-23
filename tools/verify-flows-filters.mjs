@@ -61,6 +61,12 @@ const src = (p) => readFileSync(p, 'utf8');
 const twap = /HL_TWAP_USD \?\? ([\d_]+)/.exec(src('src/live/hlTwap.ts'));
 check('TWAP floor is the measured one', twap && Number(twap[1].replace(/_/g, '')) === roundedDown(twapFloor, 1e6),
   `code ${twap ? twap[1] : 'not found'}, measured ${twapFloor}`);
+/* The feed applies the same floor to the archive, which holds rows recorded under an older one.
+   Two numbers, one rule: if they drift the scrollback starts disagreeing with the live tape. */
+const twapClient = /const TWAP_MIN = ([\d_]+)/.exec(src('web/lib/flows-view.js'));
+check('the feed applies the TWAP floor to history too',
+  twap && twapClient && twapClient[1].replace(/_/g, '') === twap[1].replace(/_/g, ''),
+  `client ${twapClient ? twapClient[1] : 'not found'}, server ${twap ? twap[1] : 'not found'}`);
 
 const worker = src('src/liqmap/worker.ts');
 const imm = /LIQMAP_IMMINENT_USD \?\? ([\d_]+)/.exec(worker);
