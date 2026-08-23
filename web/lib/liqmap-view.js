@@ -701,6 +701,7 @@ export function renderLiqmap(host, handlers = {}) {
            which is right for a blip and very wrong across a coin change - BTC's ladder drawn under
            ETH's name for one tick is a worse lie than an empty pane. */
         st.m = null;
+        st.candles = [];
         st.stops = null;
         loadMap();
         loadCandles();
@@ -728,6 +729,7 @@ export function renderLiqmap(host, handlers = {}) {
     st.hits = null;
     st.marks = null;
     st.m = null;
+    st.candles = [];
     st.stops = null;
     inp.value = '';
     loadMap();
@@ -1694,7 +1696,20 @@ export function renderLiqmap(host, handlers = {}) {
       : (st.candles.length ? st.candles[st.candles.length - 1].c : mark);
     const auto = fitPriceRange(st.candles, buckets, markForFit);
     if (!auto) {
+      /* NOTHING TO SCALE TO YET - say so rather than showing black.
+       *
+       * This is the gap between a coin being chosen and its map arriving, and it used to be filled
+       * by the PREVIOUS coin's candles: they were not cleared, so the fit centred on BTC's price
+       * while the chips said ETH, and the band snapped when the real data landed. Clearing them
+       * makes the gap honest; a line makes it legible. */
       st.geom = null;
+      ctx.fillStyle = 'rgba(154,160,178,0.85)';
+      ctx.font = '12px Inter, system-ui';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`Loading ${dispTicker(st.coin)}…`, (w - PRICE_AXIS_W) / 2, h / 2);
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
       return;
     }
     // the user's stretch and pan, applied around the auto band's centre
