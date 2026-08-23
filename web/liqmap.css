@@ -187,3 +187,137 @@
    pixel it asked for. The chips already scroll; they can take the squeeze. */
 .lv-root .lv-title { flex: 0 0 auto; }
 .lv-root .lv-pills { min-width: 0; }
+
+/* ---- THE HYPERDISCIPLINE LIQUIDATION MAP PAGE ----
+
+   Ported measurement for measurement from LiquidationMapPage.jsx. The reason his page reads as
+   finished and ours read as generated is not the palette or the typeface: his is a DOCUMENT with a
+   hierarchy - a title, a sentence, three summary cards, a table - and ours was a control panel
+   with a picture in it. A search field and a rail of coin chips above a canvas is what "AI sloppy"
+   is describing.
+
+   Every number below is his. Where one looks arbitrary it is because it is copied rather than
+   re-derived. */
+.lp-root { position: absolute; inset: 0; overflow-y: auto; background: var(--bg); }
+.lp-wrap { max-width: 1100px; margin: 0 auto; padding: 20px 16px 48px; color: var(--ink); }
+
+.lp-head { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+.lp-icon { display: inline-flex; color: var(--ink-dim); }
+.lp-title { font: 650 20px/1.2 var(--ui); margin: 0; }
+.lp-coin { font: 12px var(--ui); color: var(--ink-faint); margin-left: 2px; }
+.lp-mark { margin-left: auto; font: 13px var(--ui); color: var(--ink-faint); }
+.lp-markval { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* One sentence, at a 640px measure. A paragraph that runs the full width of a 1100px column is
+   the single clearest tell that nobody set the type. */
+.lp-lede { font: 12.5px/1.5 var(--ui); color: var(--ink-faint); margin: 0 0 18px; max-width: 640px; }
+
+.lp-empty {
+  padding: 28px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  font: 14px/1.6 var(--ui);
+  color: var(--ink-faint);
+}
+
+.lp-cards { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
+.lp-card {
+  flex: 1 1 180px;
+  min-width: 0;
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+.lp-cardlbl { font: 10.5px var(--ui); color: var(--ink-faint); margin-bottom: 3px; }
+.lp-cardpx { display: flex; align-items: baseline; gap: 7px; font: 600 15px var(--ui); font-variant-numeric: tabular-nums; }
+/* How far away, on the card, so nobody has to subtract two prices to find out. */
+.lp-carddist { font: 500 11px var(--ui); color: var(--ink-faint); }
+.lp-cardsub { font: 12px var(--ui); margin-top: 2px; font-variant-numeric: tabular-nums; }
+.lp-cardsub.long { color: var(--pos); }
+.lp-cardsub.short { color: var(--neg); }
+
+.lp-board { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--panel); }
+.lp-row {
+  display: grid;
+  grid-template-columns: minmax(150px, 1.4fr) 96px 80px 96px 110px;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.lp-hdr {
+  padding: 10px 16px;
+  font: 10.5px var(--ui);
+  color: var(--ink-faint);
+  border-bottom: 1px solid var(--line);
+}
+.lp-row .r { text-align: right; }
+/* The rows' own container - the header is a sibling so it cannot scroll away with them. */
+.lp-body { display: contents; }
+.lp-lrow {
+  position: relative;
+  padding: 11px 16px;
+  text-align: left;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  cursor: pointer;
+  font: 12.5px var(--ui);
+  color: var(--ink-dim);
+}
+.lp-lrow:hover { background: rgba(255, 255, 255, .03); }
+/* The size bar, behind the row at seven per cent: loud enough to rank the list at a glance, quiet
+   enough that it is never mistaken for a control. */
+/* Specificity matters here: `.lp-lrow > *` below makes every cell position:relative so it sits
+   over the bar, and at (0,2,0) it would beat a bare `.lp-fill` and turn the bar into a grid CELL -
+   which is exactly what happened, pushing every column one to the right and wrapping the last one
+   onto a second line. */
+.lp-lrow > .lp-fill { position: absolute; left: 0; top: 0; bottom: 0; }
+.lp-lrow.long .lp-fill { background: rgba(74, 222, 128, .07); }
+.lp-lrow.short .lp-fill { background: rgba(255, 122, 138, .07); }
+.lp-lrow > * { position: relative; }
+
+.lp-who { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.lp-badge {
+  flex-shrink: 0;
+  font: 700 8.5px var(--ui);
+  letter-spacing: .04em;
+  padding: 1.5px 4px;
+  border-radius: 3px;
+}
+.lp-badge.long { color: var(--pos); background: rgba(74, 222, 128, .12); }
+.lp-badge.short { color: var(--neg); background: rgba(255, 122, 138, .12); }
+.lp-addr { color: var(--ink); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lp-lev { font: 10px var(--ui); color: var(--ink-faint); flex-shrink: 0; }
+/* The liquidation price is the one number on the row that is a PRICE rather than a size, and his
+   page gave it the warn ink to say so. It is also its own target: the row opens the wallet, this
+   cell opens everyone sitting at that level. */
+.lp-liq { color: #e8b14d; }
+.lp-liq:hover { text-decoration: underline; text-underline-offset: 3px; }
+.lp-dist { color: var(--ink-faint); }
+.lp-dist.near { color: var(--neg); }
+.lp-size, .lp-not { color: var(--ink-dim); }
+
+.lp-more {
+  display: block;
+  margin: 14px auto 0;
+  padding: 7px 14px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-dim);
+  font: 600 11.5px var(--ui);
+  cursor: pointer;
+}
+.lp-more:hover { background: var(--panel-2); color: var(--ink); }
+.lp-more[hidden] { display: none; }
+
+.lp-foot { font: 11px/1.5 var(--ui); color: var(--ink-faint); margin-top: 14px; max-width: 640px; }
+
+@media (max-width: 720px) {
+  .lp-row { grid-template-columns: minmax(110px, 1.3fr) 84px 64px; }
+  .lp-size, .lp-not { display: none; }
+  .lp-wrap { padding: 14px 12px 40px; }
+}

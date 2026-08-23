@@ -15,6 +15,7 @@ import { renderWebLinks } from './weblinks.js';
 import { renderFlows, closeFlows } from './flows-view.js';
 import { renderWalletView, closeWalletView } from './wallet-view.js';
 import { renderLiqmap, closeLiqmapView } from './liqmap-view.js';
+import { renderLiqPage } from './liqpage.js';
 import { renderBookView, closeBookView } from './book-view.js';
 import { renderWatchlist, closeWatchlist } from './watchlist-view.js';
 import { renderNews, closeNews } from './news-view.js';
@@ -105,7 +106,16 @@ export function hideNewTab() {
 export const newTabVisible = () => !!host;
 
 /** Empty the page WITHOUT removing the close button, which lives outside the step flow. */
+/* The liquidation page's poll timers. Declared HERE, above clearSteps, rather than beside the
+   step that starts them: clearSteps is hoisted and callable, the const is not, and a module-scope
+   const used by a function declared before it is a temporal dead zone waiting for the first call
+   that happens during evaluation. */
+const liqPageTimers = [];
+
 function clearSteps() {
+  /* The page polls; leaving it running behind another view is a request every twenty seconds for
+     something nobody is looking at. */
+  while (liqPageTimers.length) clearInterval(liqPageTimers.pop());
   for (const n of [...host.children]) if (!n.classList.contains('newtab-close')) n.remove();
 }
 
@@ -145,6 +155,9 @@ function step1(handlers) {
        * The FIELD - time by price, and the stops - has no chart equivalent, so it keeps its own
        * pane one row down under the name people look for it by. */
       { label: 'Liq Map', icon: 'vwap', live: true, go: () => stepLiqOnChart(handlers) },
+      /* His page, by name. The FIELD - time by price, and the stops - keeps its own pane a row
+         further down; this is the one he keeps asking for. */
+      { label: 'Liquidation map', icon: 'zap', live: true, go: () => stepLiqPage(handlers) },
       { label: 'Liq Heatmap', icon: 'vwap', live: true, go: () => stepLiqmap(handlers) },
       { label: 'Liquidations', icon: 'zap', live: true, go: () => stepFlows(handlers) },
     ]],
@@ -279,6 +292,25 @@ function stepLiqOnChart(handlers) {
   clearSteps();
   if (handlers.onLiqOnChart) handlers.onLiqOnChart();
   else stepLiqmap(handlers);
+}
+
+/* THE HYPERDISCIPLINE PAGE. A centred column: title, mark, one sentence, three cluster cards, a
+   board of levels. No search field, no chip rail, no tabs - all of which is what he was describing
+   when he said the thing looked generated. */
+function stepLiqPage(handlers, coin) {
+  clearSteps();
+  if (handlers.onView) handlers.onView('Liquidation map');
+  const want = coin || handlers.liqmapCoin || 'BTC';
+  const paint = (map) => renderLiqPage(host, { coin: want, map });
+  paint(null);
+  const load = () => fetch(`/api/liqmap?coin=${encodeURIComponent(want)}`)
+    .then((r) => (r.ok ? r.json() : null))
+    .then((m) => { if (m && Array.isArray(m.buckets)) paint(m); })
+    /* A blip is not a market with no levels in it: the page it is already showing stays. */
+    .catch(() => {});
+  load();
+  const t = setInterval(load, 20_000);
+  liqPageTimers.push(t);
 }
 
 function stepLiqmap(handlers, coin) {
