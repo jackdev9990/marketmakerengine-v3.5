@@ -441,7 +441,7 @@ export function hitTest(x, y, g) {
        * Sampled against the memoized series over exactly the points that were painted, so what
        * is grabbable is what is drawn. */
       const scr = avwapScreen(d, g);
-      const step = g.tfMs || 0;
+      const step = !g.barKind || g.barKind === 'Time' ? g.tfMs || 0 : 0;
       let px0 = null;
       let py0 = null;
       for (let i = scr ? scr.i0 : 0; scr && i <= scr.i1; i++) {
@@ -1273,8 +1273,7 @@ function sIndexAt(series, t) {
 function avwapScreen(d, g) {
   const series = avwapSeries(d.points[0].t, g, d.source);
   if (!series.length) return null;
-  const half = (g.tfMs || 0) / 2;
-  const xAt = (s) => g.xOfTime(s.t + half);
+  const xAt = (s) => g.xOfTime(s.t) + halfBarPx(g);
   let i0 = 0;
   let i1 = series.length - 1;
   if (g.bars && g.bars.length) {
@@ -1285,12 +1284,28 @@ function avwapScreen(d, g) {
   return { series, i0, i1, xAt };
 }
 
+/* Half a bar, IN PIXELS, measured off the grid rather than off the timeframe.
+ *
+ * `xOfTime` maps a bar's own opening stamp to its slot, so the distance between two consecutive
+ * bars' stamps is one slot however far apart in time they happen to be - which is what makes this
+ * right on a tick or range chart, where bars are not a timeframe apart at all. Adding half a
+ * timeframe to a TIMESTAMP there would walk the lookup several bars along and lay the curve
+ * somewhere else entirely. */
+function halfBarPx(g) {
+  const bars = g.bars;
+  if (bars && bars.length > 1) return (g.xOfTime(bars[1].timeStart) - g.xOfTime(bars[0].timeStart)) / 2;
+  if (bars && bars.length === 1 && g.tfMs > 0) {
+    return (g.xOfTime(bars[0].timeStart + g.tfMs) - g.xOfTime(bars[0].timeStart)) / 2;
+  }
+  return 0;
+}
+
 /** The anchor's screen point: where the LINE begins, which is not the price the click landed on
  *  for a drawing made before anchors were pinned to bars. Null when there is no series yet. */
 function avwapAnchorPx(d, g) {
   const series = avwapSeries(d.points[0].t, g, d.source);
   if (!series.length) return null;
-  return { x: g.xOfTime(series[0].t + (g.tfMs || 0) / 2), y: g.yOf(series[0].price) };
+  return { x: g.xOfTime(series[0].t) + halfBarPx(g), y: g.yOf(series[0].price) };
 }
 
 /* THE ANCHORED VWAP'S OWN PRICE TAG.
@@ -1800,7 +1815,10 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
          do it for as long as it has been drawn; this one was still doing it. */
       const runs = [];
       {
-        const step = g.tfMs || 0;
+        /* Only a TIME chart can have a hole in it. On a tick or range chart a long quiet stretch
+           between two bars is the market being quiet, not data missing, and lifting the pen over
+           it would invent a gap rather than report one. */
+        const step = !g.barKind || g.barKind === 'Time' ? g.tfMs || 0 : 0;
         let from = 0;
         for (let i = 1; i < n; i++) {
           if (step > 0 && series[i0 + i].t - series[i0 + i - 1].t > step * 1.5) {

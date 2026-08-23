@@ -238,7 +238,38 @@ reset();
   check('the drag actually moved it', moved.points[0].t !== t0);
 }
 
-/* ---------------------------- 9. the controls that change how it looks reach the canvas */
+/* ---------------------------- 9. bars that are not a timeframe apart */
+
+reset();
+{
+  /* A TICK chart: bars close when a trade count is reached, so their stamps are irregular and
+     the gaps between them mean nothing about missing data. The app's own xOfTime maps a bar's
+     stamp to its SLOT, which is what is modelled here. */
+  const ticks = [0, 3, 61, 62, 400, 401, 402].map((m) => ({ ...mkBar(0), timeStart: T0 + m * 60_000 }));
+  const slot = (t) => {
+    let lo = 0;
+    for (let i = 0; i < ticks.length; i++) if (ticks[i].timeStart <= t) lo = i;
+    return t < ticks[0].timeStart ? -1 : lo;
+  };
+  const gt = {
+    ...geomOf(ticks, ticks),
+    barKind: 'Tick',
+    tfMs: 900_000,
+    xOfTime: (t) => slot(t),
+  };
+  Tools.setActive('avwap');
+  Tools.pointerDown(0, 200, gt, null);
+  const r = paint(gt);
+  const curve = r.curve();
+  check('a tick chart plots on bar slots, not on timeframe arithmetic',
+    curve.length === ticks.length && near(curve[0].x, 0.5) && near(curve[1].x, 1.5),
+    `${curve.length} vertices at x=${curve.map((pt) => pt.x).join(',')}`);
+  const lifts = curve.filter((pt) => pt.op === 'moveTo').length;
+  check('and does not invent a data gap out of a quiet stretch', lifts === 1,
+    `${lifts} pen-downs`);
+}
+
+/* ---------------------------- 10. the controls that change how it looks reach the canvas */
 
 reset();
 {
@@ -268,7 +299,7 @@ reset();
   Tools.patch(id, { opacity: null });
 }
 
-/* ------------------------------- 10. it does not stroke across a hole in the data */
+/* ------------------------------- 11. it does not stroke across a hole in the data */
 
 reset();
 {
@@ -285,7 +316,7 @@ reset();
     `${jumps} pen-downs in the stroke, want 2 - one per side of the hole`);
 }
 
-/* ------------------------------- 11. the anchor survives a change of timeframe */
+/* ------------------------------- 12. the anchor survives a change of timeframe */
 
 reset();
 {
@@ -306,7 +337,7 @@ reset();
   check('and the anchor did not move', Tools.items()[0].points[0].t === anchorT);
 }
 
-/* ---------------------------------------------- 12. cloning it produces a SECOND line */
+/* ---------------------------------------------- 13. cloning it produces a SECOND line */
 
 reset();
 {
@@ -328,7 +359,7 @@ reset();
   check('it carries the drawing menu', Array.isArray(menu) && menu.some((m) => m.action === 'settings'));
 }
 
-/* ---------------------------------------------- 13. an anchor with no bars after it */
+/* ---------------------------------------------- 14. an anchor with no bars after it */
 
 reset();
 {
