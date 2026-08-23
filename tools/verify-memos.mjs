@@ -98,5 +98,24 @@ for (const m of calls) {
     `app.js:${m.line}  missing: ${missing.join(', ')}`);
 }
 
+/* ------------------------------------------- and barsId has to MOVE when the tape lands
+
+ * Everything above pairs a memo with the array it reads. This is the other half: barsId is a
+ * sequence and a bar COUNT, and a live print changes neither on its own - the tape replaces the
+ * forming bar in place, same index, same length. So every derivation keyed on barsId froze until
+ * the bar closed while the candle under it kept moving: the VWAP, the moving averages, RSI, the
+ * volume profile, the TPO, the naked points of control and the marker levels, all of them, for up
+ * to a whole bar. A line that looks live and is not is worse than one that is missing.
+ *
+ * The counter is bumped where the tape actually changes something. If that goes, every check above
+ * still passes and the chart quietly stops updating between bars. */
+{
+  const bumps = /if [(]replaced [|][|] appended[)] S[.]barsSeq[+][+];/.test(APP);
+  check('the live tape bumps barsSeq when it replaces or appends a bar', bumps,
+    'without it every memo keyed on barsId is stale until the bar closes');
+  check('and a REPLACED bar is counted, not only an appended one', /replaced[+][+]/.test(APP),
+    'the forming bar is replaced on every tick; appending only happens once a bar');
+}
+
 console.log(`\n${failed ? failed + ' FAILING' : 'all memo checks pass'}`);
 process.exitCode = failed ? 1 : 0;
