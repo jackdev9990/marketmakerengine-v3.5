@@ -479,14 +479,26 @@ function markerGroups() {
         lastPriceChartLabelBordered: bool('Chart label bordered', false),
         lastPriceAxisLabel: bool('Show Last Price Axis Label', true),
         lastPriceAxisLabelBordered: bool('Axis label bordered', false),
-        dailyTickSync: bool('Daily Tick (sync with chart)', false),
-        dailyTick: num('Daily Tick', 2, 1, 1000, 1, 'Rounds day levels to this multiple of the chart tick.'),
-        dailyRawPoc: bool('Use Raw POC (day)', false),
-        weeklyTickSync: bool('Weekly Tick (sync with chart)', false),
-        weeklyTick: num('Weekly Tick', 4, 1, 1000, 1),
+        /* ON by default now, which means NO rounding.
+         *
+         * These round the POC and the value-area edges to a multiple of the chart's row height,
+         * and they used to be off with a multiplier of 2 - transcribed from an install whose
+         * instrument tick is half a dollar, where doubling it is a dollar and invisible. On a
+         * chart whose rows are $10 the same "2" is $20, and a POC measured on one row was being
+         * drawn on a different one. The rounding never made a level more accurate; it only ever
+         * moved it off the row it was measured on. */
+        dailyTickSync: bool('Daily levels sit exactly where they were measured', true,
+          'Off rounds the day POC and value area to a multiple of the chart row height below. '
+          + 'Rounding cannot make a level more accurate - it only moves it off its own row - so '
+          + 'this is for people who want round numbers, not better ones.'),
+        dailyTick: num('Round day levels to this many chart rows', 2, 1, 1000, 1),
+        dailyRawPoc: bool('Use Raw POC (day)', false,
+          'The single heaviest row, instead of the centre of the value area.'),
+        weeklyTickSync: bool('Weekly levels sit exactly where they were measured', true),
+        weeklyTick: num('Round week levels to this many chart rows', 4, 1, 1000, 1),
         weeklyRawPoc: bool('Use Raw POC (week)', false),
-        monthlyTickSync: bool('Monthly Tick (sync with chart)', false),
-        monthlyTick: num('Monthly Tick', 10, 1, 1000, 1),
+        monthlyTickSync: bool('Monthly levels sit exactly where they were measured', true),
+        monthlyTick: num('Round month levels to this many chart rows', 10, 1, 1000, 1),
         monthlyRawPoc: bool('Use Raw POC (month)', false),
       },
     },
@@ -1001,16 +1013,16 @@ function periodRows(g, prefix, title, head, order, tickRows) {
     { row: [`${g}.labels`, `${g}.labelsBordered`], label: 'Show Labels / Bordered', gate },
     { row: [`${g}.prices`, `${g}.pricesBordered`], label: 'Show Prices / Bordered', gate },
     { head: tickRows.head },
-    { row: [tickRows.sync], label: `${tickRows.name} Tick (sync with chart)` },
-    tickRows.tick,
+    tickRows.sync,
+    { path: tickRows.tick, gate: tickRows.sync, gateWhenOn: true },
     tickRows.rawPoc,
   );
   return rows;
 }
 
-const DAY_TICKS = { head: 'Common for Day and Previous Day:', name: 'Daily', sync: 'mrk.dailyTickSync', tick: 'mrk.dailyTick', rawPoc: 'mrk.dailyRawPoc' };
-const WEEK_TICKS = { head: 'Common for Week and Previous Week:', name: 'Weekly', sync: 'mrk.weeklyTickSync', tick: 'mrk.weeklyTick', rawPoc: 'mrk.weeklyRawPoc' };
-const MONTH_TICKS = { head: 'Common for Month and Previous Month:', name: 'Monthly', sync: 'mrk.monthlyTickSync', tick: 'mrk.monthlyTick', rawPoc: 'mrk.monthlyRawPoc' };
+const DAY_TICKS = { head: 'Precision - shared by Day and Prev. day', name: 'Daily', sync: 'mrk.dailyTickSync', tick: 'mrk.dailyTick', rawPoc: 'mrk.dailyRawPoc' };
+const WEEK_TICKS = { head: 'Precision - shared by Week and Prev. week', name: 'Weekly', sync: 'mrk.weeklyTickSync', tick: 'mrk.weeklyTick', rawPoc: 'mrk.weeklyRawPoc' };
+const MONTH_TICKS = { head: 'Precision - shared by Month and Prev. month', name: 'Monthly', sync: 'mrk.monthlyTickSync', tick: 'mrk.monthlyTick', rawPoc: 'mrk.monthlyRawPoc' };
 
 /* The reference orders the levels slightly differently per panel; kept, because a trader scanning
  * for pdVAH looks in the place it has always been. */

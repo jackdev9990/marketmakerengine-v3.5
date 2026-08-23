@@ -85,12 +85,57 @@ for (const c of controls) {
 
 /* The rail menus declare paths too, and an entry pointing at a field that does not exist renders
  * as a row that silently does nothing - the same defect one layer down. */
+/* Fields read through a COMPUTED path - cfg(`${group}.${level}`), which is how the six marker
+ * panels are written - never appear in the source as a literal, so the text scan below calls them
+ * dead. The settings audit solves this by RUNNING the builders against a recording accessor; the
+ * same trick works here, and a path proven to reach a draw call is better evidence than a grep. */
+const runtimeRead = new Set();
+{
+  const { buildMarkerConfig } = await import('../web/lib/markers.js');
+  const rec = (path) => {
+    runtimeRead.add(path);
+    const [g, k] = path.split('.');
+    return tree[g]?.fields[k]?.value;
+  };
+  buildMarkerConfig(rec, 10, 'monospace');
+}
+
 for (const [id, menu] of Object.entries(RAIL_MENUS || {})) {
   if (!tree[menu.settings]) fail(`rail menu ${id}: settings group '${menu.settings}' does not exist`);
   for (const it of menu.items) {
+    /* A heading and a preset are not toggles. They carry no path by design - one is type, the
+       other writes a whole set at once - and the check that matters for them is that they say
+       which they are, so a typo'd toggle cannot pass as either. */
+    if (it.head) continue;
+    if (it.preset) {
+      if (!it.label) fail(`rail menu ${id}: a preset entry with no label`);
+      continue;
+    }
+    if (!it.path) {
+      fail(`rail menu ${id}: entry "${it.label ?? '?'}" has no path, head or preset`);
+      continue;
+    }
     const [g, k] = it.path.split('.');
     if (!tree[g] || !tree[g].fields[k]) fail(`rail menu ${id}: '${it.path}' is not in the settings tree`);
-    else if (!code.includes(`'${it.path}'`)) fail(`rail menu ${id}: nothing reads '${it.path}'`);
+    else if (!code.includes(`'${it.path}'`) && !runtimeRead.has(it.path)) {
+      fail(`rail menu ${id}: nothing reads '${it.path}'`);
+    }
+  }
+}
+
+/* A preset a menu offers has to exist, or the row is a click that does nothing. */
+{
+  const { markerPresetValues } = await import('../web/lib/settings-exo.js');
+  for (const [id, menu] of Object.entries(RAIL_MENUS || {})) {
+    for (const it of menu.items) {
+      if (!it.preset) continue;
+      const values = markerPresetValues(it.preset);
+      if (!values) { fail(`rail menu ${id}: preset '${it.preset}' does not exist`); continue; }
+      for (const path of Object.keys(values)) {
+        const [g, k] = path.split('.');
+        if (!tree[g] || !tree[g].fields[k]) fail(`preset ${it.preset}: '${path}' is not in the settings tree`);
+      }
+    }
   }
 }
 

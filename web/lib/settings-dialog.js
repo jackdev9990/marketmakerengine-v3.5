@@ -472,7 +472,10 @@ export function renderPage(page, S, commit, ctx, onAction) {
     if (!path) return false;
     const [g, k] = path.split('.');
     const f = S[g] && S[g].fields[k];
-    return !!f && !f.value;
+    if (!f) return false;
+    /* `gateWhenOn` inverts it, for the row that only means something while its switch is OFF -
+       "round to this many rows" is dead while "sit exactly where they were measured" is on. */
+    return spec.gateWhenOn ? !!f.value : !f.value;
   };
 
   for (const spec of page.rows) {

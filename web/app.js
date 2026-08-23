@@ -59,6 +59,7 @@ import {
   timeTicks, formatTick, autoFitClusters, ZOOM, limits,
 } from './lib/viewport.js';
 
+import { markerPresetValues } from './lib/settings-exo.js';
 import * as FB from './lib/fallbacks.js';
 import * as Liq from './lib/heatmap.js';
 import * as LiqMap from './lib/liqmap.js';
@@ -132,7 +133,22 @@ const IND = {
   stackedImbalances: pick(_ind, 'stackedImbalances'),
   deltaDivergence: pick(_ind, 'deltaDivergence'),
 };
-const LVL = { periodLevels: pick(_lvl, 'periodLevels') };
+const LVL = { periodLevels: pick(_lvl, 'periodLevels'), mergeMarkerSeries: pick(_lvl, 'mergeMarkerSeries') };
+/* The marker series is its own fetch, because a marker level is a claim about a PERIOD and the
+   chart's bars are a claim about a VIEW - see marker-source.js. Optional like the rest: without
+   it the markers fall back to the chart's own window, which is where they were. */
+const MSRC = (await opt('./lib/marker-source.js')) || {};
+
+/* What the marker pass produced, for the code that runs after it.
+ *
+ * These were `let` declarations in the middle of draw(), while the marker pass is a CALLABLE that
+ * runs at whichever of three points "Marker rendering" names. Choosing "Behind Chart" ran it
+ * before its own variables existed, so every frame threw a ReferenceError inside the marker
+ * try/catch and the levels silently disappeared - a shipped setting that turned the feature off
+ * and blamed nothing. A frame's worth of state that outlives the frame's own block scope belongs
+ * out here, where the order the pass runs in cannot reach it. */
+let markerTags = [];
+let markerPartial = null;
 const PRO = { volumeProfile: pick(_pro, 'volumeProfile'), tpo: pick(_pro, 'tpo') };
 
 const axisWidth = () => {
@@ -850,6 +866,25 @@ try {
       localStorage.removeItem('orderflow.appearance.v1');
     }
     localStorage.setItem('orderflow.migrated.tvDefault2', '1');
+    saveSettings(S.settings);
+  }
+} catch { /* private mode: the default simply stays */ }
+
+/* One-shot migration: marker levels stop being rounded off their own row.
+ *
+ * The three tick controls round the POC and value-area edges to a multiple of the chart's row
+ * height, and they shipped OFF with multipliers of 2, 4 and 10 - transcribed from an install whose
+ * instrument tick is half a dollar, where doubling it is invisible. On a chart with $10 rows the
+ * same "2" is $20: a POC measured on one row, drawn on another, and reported on the axis as the
+ * rounded number. Rounding never made a level more accurate. Installs still holding all three
+ * shipped values move together; anything already switched on stays. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.mrkExact')) {
+    const syncs = ['mrk.dailyTickSync', 'mrk.weeklyTickSync', 'mrk.monthlyTickSync'];
+    if (syncs.every((path) => v(S.settings, path) === false)) {
+      for (const path of syncs) setV(S.settings, path, true);
+    }
+    localStorage.setItem('orderflow.migrated.mrkExact', '1');
     saveSettings(S.settings);
   }
 } catch { /* private mode: the default simply stays */ }
@@ -2892,6 +2927,10 @@ function draw() {
    * Called once per frame at whichever of the three points is chosen; the guard is what makes
    * "once" true rather than hoped for. */
   let markersDone = false;
+  /* Cleared here, once per frame, because the state now outlives the frame: without this a chart
+     whose markers are switched off keeps painting the last frame's price tags on the axis. */
+  markerTags = [];
+  markerPartial = null;
   const drawMarkersNow = () => {
     if (markersDone) return;
     markersDone = true;
@@ -2900,16 +2939,32 @@ function draw() {
       const mcfg = MRK.buildMarkerConfig
         ? MRK.buildMarkerConfig(cfg, tick, fontStack(cfg('chart.font')))
         : null;
+      /* One bar per completed day, fetched once per instrument, joined to the chart's own bars at
+         the live edge. Without it the month levels were the high and low of whatever the chart
+         happened to have loaded - a week, on a 15m chart - and the previous week and previous
+         month did not exist at all. Null while the first fetch is in flight, and the chart's own
+         bars carry the markers until it lands. */
+      const daily = MSRC.markerSeries
+        ? MSRC.markerSeries(
+          { venue: S.venue, symbol: S.symbol, tick, date: S.date ? Date.parse(`${S.date}T00:00:00Z`) : Date.now() },
+          () => schedule(),
+        )
+        : null;
+      const src = daily && daily.length && LVL.mergeMarkerSeries
+        ? LVL.mergeMarkerSeries(daily, SRC)
+        : SRC;
       const levels = memo(
         'levels',
-        [barsId, cfg('va.vaPerc'), tick, sessionOffsetMs(), JSON.stringify(mcfg ? mcfg.rawPoc : {})],
-        () => LVL.periodLevels(SRC, {
+        [barsId, daily ? daily.length : 0, cfg('va.vaPerc'), tick, sessionOffsetMs(), JSON.stringify(mcfg ? mcfg.rawPoc : {})],
+        () => LVL.periodLevels(src, {
           valueAreaPct: cfg('va.vaPerc') / 100,
           tickSize: tick,
           sessionOffsetHours: sessionOffsetMs() / 3_600_000,
           rawPoc: mcfg ? mcfg.rawPoc : {},
+          now: SRC[SRC.length - 1]?.timeEnd,
         }),
       );
+      markerPartial = MRK.partialPeriods ? MRK.partialPeriods(levels) : null;
       if (mcfg && MRK.drawMarkers) {
         markerTags = MRK.drawMarkers(ctx, levels, { ...geomBase, barsW }, mcfg) || [];
         MRK.drawLastPrice(ctx, bars[bars.length - 1]?.close, { ...geomBase, barsW }, mcfg);
@@ -3206,7 +3261,6 @@ function draw() {
   }
 
   /* ---- overlays ---- */
-  let markerTags = [];
   const VWAP_ANCHOR_MAP = {
     'UTC+00': 'utc-day', Session: 'utc-day', 'Chart day': 'utc-day',
     'Chart Week': 'utc-week', 'Chart Month': 'utc-month',
@@ -3442,9 +3496,20 @@ function draw() {
        a grey sliver peeking out, which read as a rendering fault rather than two facts. The
        weaker tag yields, exactly as the reference resolves the same collision. */
     const lastBandY = yOf(bars[bars.length - 1]?.close);
-    for (const t of markerTags) {
-      if (t.y <= 0 || t.y >= L.price.h) continue;
-      if (Number.isFinite(lastBandY) && Math.abs(t.y - lastBandY) < 12) continue;
+    /* AND SO DOES EVERY TAG THAT WINS. Level tags only yielded to the LIVE price and happily sat
+       on each other: dHigh and dVAH are ten dollars apart on a zoomed chart, and two opaque chips
+       one pixel offset read as one corrupt chip. Nearest-to-the-last-price is drawn first, since
+       that is the level price is actually working against, and anything that would land inside an
+       already-printed chip is dropped rather than layered - the line and its label still say what
+       it is, and the axis stays readable. */
+    const BAND = 13;
+    const placed = Number.isFinite(lastBandY) ? [lastBandY] : [];
+    const byNearest = markerTags
+      .filter((t) => t.y > 0 && t.y < L.price.h)
+      .sort((a, b) => Math.abs(a.y - lastBandY) - Math.abs(b.y - lastBandY));
+    for (const t of byNearest) {
+      if (placed.some((y) => Math.abs(t.y - y) < BAND)) continue;
+      placed.push(t.y);
       axisTag(ctx, plotW, t.y, full(t.price, S.priceDp ?? 1), PALETTE.bg, PALETTE.ink, t.colour);
     }
   }
@@ -4262,14 +4327,36 @@ const chromeApi = {
    * module and chrome.js keeps no dependency on it. */
   railMenu(btn, item, menu) {
     const r = btn.getBoundingClientRect();
-    const entries = menu.items.map((it) => ({
-      label: it.label,
-      action: `t:${it.path}`,
-      checked: !!cfg(it.path),
-    }));
+    /* An item is a toggle, a heading, or a preset. Headings are what let a menu hold more than
+       three things and still be read; a preset writes a whole set of switches at once, which is
+       the only sane way to offer fifty-four of them from a menu. */
+    const entries = menu.items.map((it) => {
+      if (it.head) return { head: it.head };
+      if (it.preset) return { label: it.label, action: `p:${it.preset}` };
+      return { label: it.label, action: `t:${it.path}`, checked: !!cfg(it.path) };
+    });
+    /* What the markers themselves have to say, where the hand already is. A period drawn from
+       data with holes in it is flagged on the chart with a tilde; this is where that tilde is
+       explained, in the one place someone who noticed it would go looking. */
+    if (menu.settings === 'markers' && markerPartial && markerPartial.size) {
+      entries.push({ sep: true }, {
+        label: `${markerPartial.size === 1 ? 'One period is' : `${markerPartial.size} periods are`} `
+          + 'marked ~ : incomplete data',
+        disabled: 'The recorded history for these periods has gaps, so their high, low and value '
+          + 'area are the best available rather than the true ones.',
+      });
+    }
     entries.push({ sep: true }, { label: `${item.title} settings…`, action: 's', tone: 'act' });
     showMenuAt({ x: r.right + 4, y: r.top }, entries, (action) => {
       if (action === 's') return openAnySettings(menu.settings);
+      if (action && action.startsWith('p:')) {
+        const values = markerPresetValues(action.slice(2));
+        if (!values) return;
+        for (const [path, value] of Object.entries(values)) setV(S.settings, path, value);
+        saveSettings(S.settings);
+        api.apply();
+        return;
+      }
       if (action && action.startsWith('t:')) {
         const path = action.slice(2);
         setV(S.settings, path, !cfg(path));

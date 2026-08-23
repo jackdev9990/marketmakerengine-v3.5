@@ -167,11 +167,32 @@ export const RAIL_MENUS = {
       { label: 'Flip to the left', path: 'profile.flipSide' },
     ],
   },
+  /* THE ON/OFF SURFACE, not a shortcut to two of the settings.
+   *
+   * This offered "Show auto-markers" and "UTC day markers" - the second of which is a different
+   * feature that happens to live in the same settings group - and nothing else. Anyone who wanted
+   * yesterday's levels off and today's on had to open a window, find the right page of nine, and
+   * flip a switch, for a decision that is made and unmade several times an hour.
+   *
+   * The six periods are the thing people actually turn on and off, so the six periods are what
+   * the menu holds, in words rather than in prefixes. Presets sit under them for the case where
+   * the answer is "not these, those", and the window is at the foot as it is on every rail menu. */
   mrk: {
     settings: 'markers',
     items: [
       { label: 'Show auto-markers', path: 'markers.show' },
-      { label: 'UTC day markers', path: 'markers.utcDayLabel' },
+      { head: 'Periods' },
+      { label: 'Today', path: 'mrkDay.enable' },
+      { label: 'Yesterday', path: 'mrkPrevDay.enable' },
+      { label: 'This week', path: 'mrkWeek.enable' },
+      { label: 'Last week', path: 'mrkPrevWeek.enable' },
+      { label: 'This month', path: 'mrkMonth.enable' },
+      { label: 'Last month', path: 'mrkPrevMonth.enable' },
+      { head: 'Presets' },
+      { label: 'Day trading', preset: 'intraday' },
+      { label: 'Swing', preset: 'swing' },
+      { label: 'Value areas only', preset: 'value' },
+      { label: 'Clear every level', preset: 'none' },
     ],
   },
   big: {

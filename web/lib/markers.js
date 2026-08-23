@@ -19,7 +19,30 @@ import { withAlpha } from './tpo-render.js';
 
 const DASH = [4, 4];
 
-/** Round a price to a tick multiple, which is how a level becomes a level rather than a number. */
+/* Below this, the period is missing enough of itself that its high, low and value area are not
+ * the period's - they are the high, low and value area of whatever survived. Half a percent of a
+ * day is seven minutes: quiet enough to be a genuinely empty stretch on a thin instrument, and
+ * nowhere near enough to move a level. */
+const WHOLE = 0.995;
+
+/** A level standing on a period with holes in it. Levels from before coverage existed are whole. */
+const isPartial = (l) => Number.isFinite(l.coverage) && l.coverage < WHOLE;
+
+/** Which of the six periods are incomplete, so a menu can say so in words. */
+export function partialPeriods(levels) {
+  const out = new Set();
+  for (const l of levels || []) if (isPartial(l)) out.add(l.prefix);
+  return out;
+}
+
+/**
+ * Round a price to a tick multiple, which is how a POC becomes a level rather than a number.
+ *
+ * ONLY for levels derived from the row grid. A high is a price that traded: rounding it moved the
+ * line ABOVE the wick it is meant to touch - dHigh at 77,357.2 drawn at 77,360 on a $20 step, a
+ * line sitting three dollars over the highest trade of the day and claiming to be it. levels.js
+ * marks which levels are exact and this is not applied to those.
+ */
 export function roundTo(price, step) {
   if (!Number.isFinite(step) || step <= 0) return price;
   return Math.round(price / step) * step;
@@ -40,35 +63,61 @@ export function drawMarkers(ctx, levels, geom, cfg) {
   for (const l of levels) {
     const P = cfg.periods[l.prefix];
     if (!P || !P.enable || !P.levels[l.level]) continue;
-    const price = roundTo(l.price, P.tickStep);
+    /* Exact prices stay exact. See roundTo: only the row-grid levels may be quantised, and a
+       level from before this flag existed is treated as grid-derived, which is what it was. */
+    const price = l.exact ? l.price : roundTo(l.price, P.tickStep);
     const y = geom.yOf(price);
     if (!Number.isFinite(y) || y < geom.clipTop - 2 || y > geom.clipBottom + 2) continue;
     shown.push({ ...l, price, y, P });
+  }
+
+  /* MEASURE THE LABELS BEFORE DRAWING THE LINES.
+   *
+   * A line ran the full width and the label was painted over it afterwards with a translucent
+   * knockout - so on a dashed level the dash that fell past the label's right edge survived as a
+   * lone dot floating beside every marker on the chart. Reserving the gutter first means the line
+   * ENDS where its label begins, which is also what makes the label read as the line's own tag
+   * rather than as something dropped on top of it. */
+  ctx.font = `${cfg.fontSize}px ${font}`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';   // the box is positioned off the baseline; do not inherit
+
+  for (const s of shown) {
+    const parts = [];
+    /* `~` for a period whose data has holes in it. A level is a claim about a whole period, and
+       the day the recorder missed nine hours produced a "dLow" a thousand dollars above the real
+       one - stated with exactly the same confidence as a correct one. Approximately-equals is the
+       notation for a number that is the best available rather than the true one, and a level that
+       says so can be checked; one that does not, cannot. */
+    if (s.P.labels) parts.push((isPartial(s) ? '~' : '') + s.label);
+    if (s.P.prices) parts.push(full(s.price, s.price >= 1000 ? 0 : 2));
+    s.text = parts.join(' ');
+    s.textW = s.text ? ctx.measureText(s.text).width : 0;
   }
 
   for (const s of shown) {
     if (!s.P.lines) continue;
     ctx.strokeStyle = s.P.lineColors[s.level] || s.P.color;
     ctx.lineWidth = 1;
+    /* An approximate level is drawn faintly as well as flagged. The tilde is the precise
+       statement; the weight is what carries it across a chart at a glance, before anyone has
+       read a label. */
+    ctx.globalAlpha = isPartial(s) ? 0.5 : 1;
     if (s.P.dashed) ctx.setLineDash(DASH);
     ctx.beginPath();
     const x0 = s.P.extendLeft ? 0 : Math.max(0, geom.barsW * 0.55);
+    /* Stop at the label's left edge, or at the axis when there is no label. */
+    const x1 = s.text ? Math.max(x0, geom.barsW - s.textW - 12) : geom.barsW;
     ctx.moveTo(x0, Math.round(s.y) + 0.5);
-    ctx.lineTo(geom.barsW, Math.round(s.y) + 0.5);
+    ctx.lineTo(x1, Math.round(s.y) + 0.5);
     ctx.stroke();
     if (s.P.dashed) ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
   }
 
-  ctx.font = `${cfg.fontSize}px ${font}`;
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'alphabetic';   // the box is positioned off the baseline; do not inherit
   const tagged = [];
   for (const s of shown) {
-    if (!s.P.labels && !s.P.prices) continue;
-    const parts = [];
-    if (s.P.labels) parts.push(s.label);
-    if (s.P.prices) parts.push(full(s.price, s.price >= 1000 ? 0 : 2));
-    const label = parts.join(' ');
+    const label = s.text;
     if (!label) continue;
 
     // nudge off anything already printed within a line height at the same x
@@ -76,10 +125,25 @@ export function drawMarkers(ctx, levels, geom, cfg) {
     while (taken.some((t) => Math.abs(t - y) < cfg.fontSize + 1)) y += cfg.fontSize + 1;
     taken.push(y);
 
-    const w = ctx.measureText(label).width;
+    const w = s.textW;
     const x = geom.barsW - w - 8;
     const colour = s.P.labelColors[s.level] || s.P.color;
     const bordered = s.P.labels ? s.P.labelsBordered : s.P.pricesBordered;
+
+    /* A LEADER BACK TO ITS OWN LINE. Two levels a few dollars apart print at the same height, so
+       the second is pushed down a line - and a label sitting anywhere other than on its own line
+       is a label pointing at the wrong price. A hairline from the box back to where the level
+       actually is costs nothing and keeps the two facts attached. */
+    if (Math.abs(y - s.y) > 1.5) {
+      ctx.strokeStyle = colour;
+      ctx.globalAlpha = 0.55;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(Math.round(x - 5) + 0.5, Math.round(s.y) + 0.5);
+      ctx.lineTo(Math.round(x - 5) + 0.5, Math.round(y - cfg.fontSize / 2) + 0.5);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
 
     if (bordered) {
       /* A hairline box the height of its own text, on the pixel grid, filled opaque. The
