@@ -60,7 +60,7 @@ export function oddsTitle(question: string, prob: number, dayPrev: number | null
 
 /** A question is for this feed if the tagger can say what it is about. */
 const relevant = (question: string): boolean => {
-  const t = tag(question, undefined, {});
+  const t = tag(question, {});
   return t.assets.length > 0 || t.cats.some((c) => c === 'macro' || c === 'crypto');
 };
 

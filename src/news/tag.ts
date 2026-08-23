@@ -77,8 +77,16 @@ export interface Tagged {
 }
 
 /**
+ * THE HEADLINE, AND ONLY THE HEADLINE.
+ *
+ * The body used to be scanned too, at a lower weight, for cases like "Earnings Week Ahead" whose
+ * summary lists the tickers. It was removed after it shipped: content farms publish a boilerplate
+ * body - "The post X by Y appeared first on Z" - and one wire's boilerplate put a COIN pill under
+ * ten consecutive stories about unrelated coins. A pill is a claim, a wrong pill is a claim the
+ * product made, and the handful of extra true tags the body bought were not worth a systematic
+ * false one. The body is still carried and still searched; it just no longer names instruments.
+ *
  * @param title the headline as published
- * @param body  the first paragraph, where there is one. Scanned at a LOWER weight - see below.
  * @param src   what the source contributes: `always` for a source with a beat (CoinDesk is
  *              crypto whatever else the story is about), `fallback` for a broad wire, which is
  *              used ONLY when the story itself said nothing. Bloomberg files Korean equities and
@@ -87,7 +95,6 @@ export interface Tagged {
  */
 export function tag(
   title: string,
-  body: string | undefined,
   src: { always?: NewsCategory[]; fallback?: NewsCategory[] },
 ): Tagged {
   const hits = new Map<string, number>();
@@ -100,12 +107,8 @@ export function tag(
     for (const c of BY_SYM.get(sym)!.cats) cats.add(c);
   };
 
-  /* THE TITLE IS THE STORY. A body sentence mentioning Apple in passing is not an Apple headline,
-     so the body can only ever contribute a topic-strength hit, and only for names - never for a
-     bare ticker, where a false positive is most likely and least defensible. */
   const t = title;
   const lower = norm(title);
-  const bodyLower = norm(body ?? '').slice(0, 600);
 
   // 1. cashtags
   for (const m of t.matchAll(/\$([A-Za-z][A-Za-z0-9.-]{0,5})\b/g)) {
@@ -124,11 +127,6 @@ export function tag(
     const e = NAMES.byPhrase.get(m[1] ?? '');
     if (!e) continue;
     for (const s of e.syms) bump(s, 1);
-  }
-  for (const m of bodyLower.matchAll(NAMES.re)) {
-    const e = NAMES.byPhrase.get(m[1] ?? '');
-    if (!e) continue;
-    for (const s of e.syms) bump(s, TOPIC_SCORE);
   }
 
   // 4. topics

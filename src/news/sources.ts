@@ -188,12 +188,19 @@ export function faviconUrl(s: Source): string | null {
  * subject. "Best Stocks Under $5" goes; "Best Buy cuts guidance" stays, because the rule requires
  * the plural class noun at the end of the phrase. Anything broader would silently eat real
  * stories, which is the worse failure - a missing headline cannot be noticed.
+ *
+ * The "price prediction" rule was added from production on the first day: Benzinga's open feed
+ * filed eleven consecutive "Toncoin (TON) Price Prediction 2025, 2026, 2027-2030" rows, which took
+ * the top of the feed and read as a broken product. No wire writes that phrase about a real
+ * story.
  */
 export const JUNK: RegExp[] = [
   /^(the\s+)?(best|top)\b[^.?!]{0,60}\b(stocks|etfs|funds|coins|cryptos|brokers|picks)\b/i,
   /\b(horoscope|coupon|black friday|prime day|gift guide|deals? of the (day|week))\b/i,
   /\b(sponsored|press release|advertorial|partner content)\b/i,
   /^(zacks|motley fool)\b/i,
+  /\bprice prediction\b/i,
+  /\b(forecast|prediction)s?:?\s*20[2-9][0-9]\s*,/i,
   /\bshould you (buy|sell)\b.*\?$/i,
 ];
 

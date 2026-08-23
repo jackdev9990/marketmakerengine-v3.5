@@ -137,7 +137,7 @@ function toItem(src: Source, raw: RawItem, now: number): NewsItem {
      that carried the story - "Google News" among them. Feeding that to the tagger is how a story
      about Buttigieg in South Carolina came out tagged GOOGL. There is no body on these rows. */
   const body = src.kind === 'gnews' ? undefined : raw.body;
-  const { assets, cats } = tag(title, body, src.beat ? { always: src.cats } : { fallback: src.cats });
+  const { assets, cats } = tag(title, src.beat ? { always: src.cats } : { fallback: src.cats });
   return {
     id: `${src.id}:${hash(seed)}`,
     /* The publication time, never the fetch time. A row that says "2m ago" because we polled two

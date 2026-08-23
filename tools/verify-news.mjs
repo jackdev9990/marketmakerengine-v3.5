@@ -66,7 +66,7 @@ const FIXTURES = [
 ];
 
 for (const f of FIXTURES) {
-  const got = tag(f.t, undefined, WIRE);
+  const got = tag(f.t, WIRE);
   const syms = got.assets.map((a) => a.sym);
   for (const m of f.must ?? []) {
     if (!syms.includes(m)) bad(`tagger: "${f.t.slice(0, 60)}..." should tag ${m}, tagged [${syms.join(',') || 'nothing'}]`);
@@ -81,14 +81,14 @@ for (const f of FIXTURES) {
 }
 
 /* A source with a beat stamps every story; a broad wire only stamps the ones that said nothing. */
-const beat = tag('Dozens of arson attacks hit southern Thailand', undefined, { always: ['crypto'] });
+const beat = tag('Dozens of arson attacks hit southern Thailand', { always: ['crypto'] });
 if (!beat.cats.includes('crypto')) bad('tagger: a beat source must stamp its category on every story');
-const wire = tag('Bitcoin tops $100,000', undefined, { fallback: ['world'] });
+const wire = tag('Bitcoin tops $100,000', { fallback: ['world'] });
 if (wire.cats.includes('world')) bad('tagger: a fallback category must not be applied to a story that named its own subject');
 
 /* Scores: what the headline SAID outranks what it implied, because the pills are drawn in that
    order and a story about Nvidia must not lead with the semiconductor basket. */
-const scored = tag('Nvidia leads a chip stocks rally', undefined, WIRE);
+const scored = tag('Nvidia leads a chip stocks rally', WIRE);
 if (scored.assets[0]?.sym !== 'NVDA') bad(`tagger: a named instrument must lead the pills, got ${scored.assets[0]?.sym}`);
 if (!(scored.assets.find((a) => a.sym === 'SMH')?.score < 1)) bad('tagger: an implied instrument must score below a named one');
 
@@ -148,10 +148,12 @@ for (const s of SOURCES) {
 if (publicSources().some((s) => 'url' in s)) bad('sources: the public list must not carry poll urls');
 
 /* The junk rules must eat the listicles and nothing else. */
-for (const t of ['Best Stocks Under $5', 'Top Financial Stocks for the Week', 'Best Energy Stocks']) {
+for (const t of ['Best Stocks Under $5', 'Top Financial Stocks for the Week', 'Best Energy Stocks',
+  'Toncoin (TON) Price Prediction 2025, 2026, 2027-2030', 'Uniswap (UNI) Price Prediction: 2025, 2026, 2030']) {
   if (!isJunk(t)) bad(`junk: "${t}" should have been dropped`);
 }
-for (const t of ['Best Buy cuts guidance', 'Top executives leave Intel', 'Stocks rise as yields fall']) {
+for (const t of ['Best Buy cuts guidance', 'Top executives leave Intel', 'Stocks rise as yields fall',
+  'Goldman raises its 2026 oil price forecast', 'Fed officials predict two cuts in 2026']) {
   if (isJunk(t)) bad(`junk: "${t}" is a real headline and must not be dropped`);
 }
 
@@ -223,7 +225,7 @@ if (oddsTitle('Bitcoin above $100k', 0.4, null) !== 'Bitcoin above $100k: 40%') 
   bad('odds: with no previous price there is no move clause');
 }
 /* And it must survive the tagger, or a prediction-market row arrives with no pill under it. */
-const oddsTagged = tag(oddsTitle('Will Bitcoin dip to $75,000 in August', 0.6, 0.69), undefined, { fallback: ['macro'] });
+const oddsTagged = tag(oddsTitle('Will Bitcoin dip to $75,000 in August', 0.6, 0.69), { fallback: ['macro'] });
 if (!oddsTagged.assets.some((a) => a.sym === 'BTC')) bad('odds: a bitcoin market must tag BTC');
 
 if (fail.length) {
