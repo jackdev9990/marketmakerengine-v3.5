@@ -65,14 +65,14 @@ export function valueAreaOf(rows, pct, field = 'total', pairs = false) {
    *
    * The market-profile method compares the pair of rows beyond each edge and takes the larger
    * PAIR whole; the naive reading compares one against one. They are not the same walk, and the
-   * one-at-a-time version drifts wider, because a single heavy row keeps winning its own
-   * comparison and drags that edge outward a row at a time. Measured against the reference
-   * terminal on a complete day, pairs put the value-area low within a dollar where singles were
-   * a hundred and sixty out.
+   * one-at-a-time version reaches further, because a single heavy row keeps winning its own
+   * comparison and drags that edge outward a row at a time.
    *
-   * `pairs` is off by default here so every existing caller - the footprint's per-bar value area,
-   * the composite profiles - keeps the walk it was built and tuned against. The markers ask for
-   * it, because the markers are the ones being compared level for level with another tool. */
+   * OFF EVERYWHERE, including for the markers. Measured against a screenshot of the reference
+   * terminal - one moment, so every level on it is simultaneous - one row at a time is what
+   * matches: the previous day's VAH within a dollar, the day's VAL within two. The paired walk
+   * is offered as a setting because it is the market-profile canon and somebody comparing
+   * against a tool that uses it will want it, but it is not what this is measured against. */
   const step = pairs ? 2 : 1;
   const at = (i) => (i >= 0 && i < rows.length ? rows[i][field] : 0);
   while (acc < target && (lo > 0 || hi < rows.length - 1)) {

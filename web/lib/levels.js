@@ -144,7 +144,7 @@ export function periodLevels(bars, opts = {}) {
       const g = groups.get(key);
       if (!g || !g.length) return;
       const rows = aggregateCells(g);
-      const { poc, vah, val } = valueAreaOf(rows, pct, 'total', opts.vaPairs !== false);
+      const { poc, vah, val } = valueAreaOf(rows, pct, 'total', opts.vaPairs === true);
       // raw POC ignores the value-area smoothing and takes the single heaviest row
       let rawPoc = poc;
       if (raw[P.kind] && rows.length) {

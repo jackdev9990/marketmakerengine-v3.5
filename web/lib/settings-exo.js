@@ -512,13 +512,25 @@ function markerGroups() {
          * canon as its default and the reason to move it written down. */
         vaPercent: num('Value area percentage', 68, 20, 95, 0.5,
           'How much of the period’s volume the value area holds. 68 is the market-profile '
-          + 'convention and what this ships as. Set it to whatever the tool you are comparing '
-          + 'against uses - the POC, high and low will agree without it, but the VAH and VAL will '
-          + 'not, because there is no universal answer to this one.'),
-        vaPairs: bool('Grow the value area two rows at a time', true,
+          + 'convention, and it is what reproduces the reference terminal: measured against a '
+          + 'screenshot of it, the previous day’s VAH came out within a dollar and the '
+          + 'day’s VAL within two.'),
+        /* OFF, and the reason is worth writing down because it was briefly ON.
+         *
+         * The market-profile canon compares the PAIR of rows beyond each edge and takes the
+         * bigger pair whole. It is implemented and offered. It is not the default, because the
+         * default is whatever matches the terminal this is measured against, and one row at a
+         * time is what does: 77,578.0 against a screenshot's 77,579, and 75,875.0 against its
+         * 75,873.
+         *
+         * It was switched on for a while on the strength of numbers read out loud rather than
+         * captured - and those turned out to disagree with the screenshot on a COMPLETED day's
+         * VAH, which cannot move. A value that cannot have changed and did is the tell that the
+         * two readings are not the same moment, and nothing should be tuned to them. */
+        vaPairs: bool('Grow the value area two rows at a time', false,
           'The market-profile method compares the pair of rows above the value area against the '
-          + 'pair below and takes the bigger pair whole. One row at a time is the naive reading '
-          + 'and drifts wider, because a single heavy row keeps winning against its neighbour.'),
+          + 'pair below and takes the bigger pair whole. One row at a time is the default here '
+          + 'because it is what matches the reference terminal level for level.'),
         priceSide: pick('Price tags sit at the', 'Right end', MARKER_LABEL_SIDES),
         priceAlign: pick('Price tags sit', 'Below the line', MARKER_LABEL_ALIGNS,
           'Below by default, so a level showing both its name and its price puts one above the '
