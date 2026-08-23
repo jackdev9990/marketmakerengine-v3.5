@@ -64,6 +64,16 @@ export const SOURCES: Source[] = [
     note: 'Off by default: Aggregated wire copy that arrives here through better sources first. Turn it on here if you want it.' },
   { id: 'forexlive', beat: true, name: 'ForexLive', kind: 'rss', url: 'https://www.forexlive.com/feed/news',
     home: 'https://www.forexlive.com', cats: ['macro'], every: 60 },
+  /* Two he asked for by name, both reachable without a vendor and neither carried by the tool we
+     are measured against: "if we could add Axios and Jim Cramer, that would also be good - they
+     don't have that". Cramer is CNBC's own Mad Money feed rather than his account, which is both
+     self-reliant and the same copy: the show publishes daily on weekdays, so a Sunday reading of
+     forty hours old is Friday's episode rather than a dead feed. */
+  { id: 'axios', name: 'Axios', kind: 'rss', url: 'https://api.axios.com/feed/',
+    home: 'https://www.axios.com', cats: ['macro', 'world'], every: 120 },
+  { id: 'cramer', name: 'Jim Cramer', kind: 'rss', url: 'https://www.cnbc.com/id/15838459/device/rss/rss.html',
+    home: 'https://www.cnbc.com/mad-money', cats: ['stocks'], every: 300,
+    note: 'CNBC Mad Money. His own account is on X, which rate limits this address, and the show carries the same calls.' },
   { id: 'wsj', name: 'Wall Street Journal', kind: 'rss', url: 'https://feeds.content.dowjones.io/public/rss/RSSWorldNews',
     home: 'https://www.wsj.com', cats: ['macro'], every: 120,
     note: 'Their markets feed answers with items days old; this is the world desk, which is current.' },

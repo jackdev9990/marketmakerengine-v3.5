@@ -154,3 +154,70 @@
   opacity: .5;
 }
 .fav-grip:hover { opacity: 1; }
+
+/* ----------------------------------------------------------- the Period sheet
+ *
+ * The phone's answer to the desktop Select Period window, which opened here as seventy controls
+ * under forty points. One decision at thumb size: a grid of timeframes, the current one lit, and
+ * one row at the foot that opens the full window for the rest. See lib/period-sheet.js.
+ */
+.ps-sheet { max-height: 78vh; }
+.ps-body { padding-bottom: 8px; }
+
+.ps-group {
+  font-size: var(--t-xs);
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  padding: 14px 4px 6px;
+}
+.ps-group:first-child { padding-top: 4px; }
+
+/* Four across on a 390pt phone gives a 48pt cell with room between them - the size Apple and
+   TradingView both build a phone control to, and the size the audit checks for. */
+.ps-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.ps-types { grid-template-columns: repeat(3, 1fr); }
+
+.ps-tf {
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-dim);
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  min-height: 48px;
+  padding: 0 6px;
+  cursor: pointer;
+}
+.ps-tf:active { background: var(--panel-3); }
+.ps-tf.on {
+  color: var(--ink);
+  background: var(--panel-3);
+  border-color: var(--ink-faint);
+}
+
+.ps-more {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  font: inherit;
+  font-size: 14px;
+  color: var(--ink-dim);
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--line);
+  min-height: 52px;
+  margin-top: 16px;
+  padding: 0 4px;
+  cursor: pointer;
+  text-align: left;
+}
+.ps-more:active { color: var(--ink); }

@@ -5064,6 +5064,12 @@ window.__connDiag = () => ({
   msSinceTrade: feedAt.trades ? Date.now() - feedAt.trades : null,
   msSinceBook: feedAt.book ? Date.now() - feedAt.book : null,
   bars: S.bars.length,
+  /* "Your opens are wrong" is a real ticket, and it is almost never a data fault - it is this
+     switch disagreeing with whatever the person has open beside us. Both numbers, side by side,
+     answer it without a round trip: `open` is what we drew, `openTrade` is what the tape printed. */
+  openChain: !!cfg('data.timeCandleOpensWithPrevClose'),
+  lastOpen: S.bars.length ? S.bars[S.bars.length - 1].open : null,
+  lastOpenTrade: S.bars.length ? S.bars[S.bars.length - 1].openTrade : null,
   venuesKnown: [...new Set(S.catalogue.map((c) => c.venue))].join(','),
 });
 
