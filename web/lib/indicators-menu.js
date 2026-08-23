@@ -35,7 +35,7 @@ const el = (tag, cls, text) => {
 
 /* Category rows carry an icon, as the reference's left nav does. Every glyph is one the set
    already ships - no category earns an invented picture. */
-const CATS = [
+export const CATS = [
   { name: 'All', icon: 'grid' },
   { name: 'Classic', icon: 'trend' },
   { name: 'Panes', icon: 'panes' },
@@ -50,13 +50,14 @@ const CATS = [
  * a range you choose, and you can have five of them - so picking it here arms the pointer and
  * closes the window, which is what the reference tools do with the same entry. Listed alongside
  * the toggles because nobody searching for "volume profile" cares which of the two it is. */
-const TOOL_ROWS = [
+export const TOOL_ROWS = [
   { id: 'frvp', abbrev: 'FRVP', name: 'Fixed Range Volume Profile', cat: 'Profiles', tool: 'frvp',
     note: 'Volume by price over a range you drag. Arms the pointer' },
 ];
 
-/** One deduplicated catalogue from the rail and the toolbar toggles. */
-function catalogue() {
+/** One deduplicated catalogue from the rail and the toolbar toggles.
+ * Exported for tools/verify-indmenu.mjs, which holds every row to the menu's contract. */
+export function catalogue() {
   const seen = new Set();
   const out = [];
   for (const item of [...INDICATORS, ...RAIL]) {
@@ -103,6 +104,7 @@ export function openIndicatorsMenu(api) {
     wrap.appendChild(lucide('search', 16));
     const search = el('input', 'search im-search');
     search.placeholder = 'Search';
+    search.setAttribute('aria-label', 'Search indicators');
     search.value = query;
     wrap.appendChild(search);
     root.appendChild(wrap);
@@ -145,8 +147,13 @@ export function openIndicatorsMenu(api) {
          indicator sits highest in the catalogue. */
       const tokens = tokenise(query);
       let shown = 0;
+      /* TYPING SEARCHES EVERYTHING. The category filters the list you browse; it must not narrow
+         the list you search, because nobody who types "rsi" while Profiles happens to be selected
+         is asking for the RSIs among the profiles - they are asking for RSI, and getting "nothing
+         matches" for a thing the menu has is the dialog calling itself empty. The reference works
+         this way for the same reason. */
       const rows = catalogue()
-        .filter((ind) => cat === 'All' || ind.cat === cat)
+        .filter((ind) => tokens.length || cat === 'All' || ind.cat === cat)
         .map((ind) => ({
           ind,
           s: tokens.length
@@ -191,14 +198,17 @@ export function openIndicatorsMenu(api) {
            which a phone does not draw at all. So it did nothing visible and stole the tap. */
         let star = null;
         if (!PHONE) {
-          star = el('button', 'im-star' + (favouriteIndicators().includes(ind.id) ? ' on' : ''));
+          const starred = favouriteIndicators().includes(ind.id);
+          star = el('button', 'im-star' + (starred ? ' on' : ''));
           star.type = 'button';
           star.appendChild(starGlyphs(16));
           star.title = 'Show this in the toolbar';
+          star.setAttribute('aria-pressed', String(starred));
           star.addEventListener('click', (e) => {
             e.stopPropagation();
             toggleFavouriteIndicator(ind.id);
             star.classList.toggle('on');
+            star.setAttribute('aria-pressed', String(star.classList.contains('on')));
             /* The solid glyph arrives with a short scale-in when it is CHOSEN; a repaint of a row
                that was already starred draws it settled. That is the difference between a control
                answering the hand and a page redrawing itself. */
@@ -262,7 +272,12 @@ export function openIndicatorsMenu(api) {
         rowEls.push(row);
       }
       }
-      if (!shown) list.appendChild(el('div', 'muted pad', 'nothing matches'));
+      /* The empty state repeats the question, so a typo answers itself on sight. */
+      if (!shown) {
+        list.appendChild(el('div', 'muted pad', tokens.length
+          ? `Nothing matches "${query.trim()}"`
+          : 'Nothing in this category'));
+      }
     };
 
     search.addEventListener('input', () => {
@@ -291,6 +306,13 @@ export function openIndicatorsMenu(api) {
         kbIdx = e.key === 'ArrowDown'
           ? Math.min(kbIdx + 1, rowEls.length - 1)
           : Math.max(kbIdx - 1, 0);
+        paintKb();
+      } else if ((e.key === 'Home' || e.key === 'End') && kbIdx >= 0) {
+        /* Only while already walking: with the caret in the box, Home and End belong to the
+           text until the arrows have said the list is what is being driven. */
+        e.preventDefault();
+        e.stopPropagation();
+        kbIdx = e.key === 'Home' ? 0 : rowEls.length - 1;
         paintKb();
       } else if (e.key === 'Enter') {
         e.stopPropagation();
