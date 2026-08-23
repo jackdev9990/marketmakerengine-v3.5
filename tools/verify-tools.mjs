@@ -349,5 +349,61 @@ check('zoom-in reports the range and commits no drawing',
   `items ${Tools.items().length}, handler ${zoomed ? 'fired' : 'silent'}`);
 Tools.onZoomRange(null);
 
+/* DRAWING TEMPLATES: the footer menu is only worth having if the round trip is exact, and the two
+   ways it can quietly not be are a template that MERGES with what it lands on and a default that
+   never reaches a newly drawn shape. */
+reset();
+const place = (type, pts) => {
+  Tools.selectTool(type);
+  for (const [x, y] of pts) {
+    Tools.pointerDown(x, y, geom, { shiftKey: false });
+    Tools.pointerUp(x, y, geom, { shiftKey: false });
+  }
+  return Tools.items()[Tools.items().length - 1];
+};
+const tplA = place('rect', [[100, 300], [220, 240]]);
+Tools.patch(tplA.id, { color: '#ff0000', width: 5 });
+Tools.saveDrawingTemplate('loud', tplA.id);
+check('a template is saved under its drawing type',
+  Tools.templatesFor('rect').some((t) => t.name === 'loud'),
+  JSON.stringify(Tools.templatesFor('rect').map((t) => t.name)));
+check('a template is not offered on another type',
+  Tools.templatesFor('trend').length === 0, `${Tools.templatesFor('trend').length} offered`);
+
+/* A second drawing carrying a DIFFERENT extra key: applying the template must clear it, not merge
+   into it, or the same template gives two pictures depending on what it landed on. */
+const tplB = place('rect', [[300, 300], [380, 250]]);
+Tools.patch(tplB.id, { dash: 'Dotted' });
+const bPts = JSON.stringify(Tools.propsOf(tplB.id).points);
+Tools.applyDrawingTemplate('loud', tplB.id);
+const bAfter = Tools.propsOf(tplB.id);
+check('applying a template replaces the style rather than merging into it',
+  bAfter.color === '#ff0000' && bAfter.width === 5 && bAfter.dash === 'solid',
+  `${bAfter.color}/${bAfter.width}/${bAfter.dash}`);
+check('applying a template never moves the drawing',
+  JSON.stringify(bAfter.points) === bPts, 'the anchors changed');
+
+Tools.setDefaultTemplate('loud', 'rect');
+const tplC = Tools.propsOf(place('rect', [[500, 300], [560, 260]]).id);
+check('a new drawing comes out wearing the default template',
+  tplC.color === '#ff0000' && tplC.width === 5, `${tplC.color}/${tplC.width}`);
+check('the default template does not carry geometry into the new drawing',
+  tplC.points.length === 2 && JSON.stringify(tplC.points) !== bPts, 'geometry came from the template');
+Tools.removeDrawingTemplate('loud', 'rect');
+check('a removed template is gone', Tools.templatesFor('rect').length === 0,
+  `${Tools.templatesFor('rect').length} left`);
+
+/* THE BAR CLOCK answers the Coordinates tab, which types a bar index in and expects the anchor to
+   land on that bar. So the pair has to round-trip exactly, and index 0 has to mean the last loaded
+   bar - an off-by-one here moves every anchor someone edits by one bar and nothing says so. */
+const clock = Tools.barClock();
+check('a rendered frame leaves a bar clock behind', !!clock, JSON.stringify(clock));
+check('bar index 0 is the last loaded bar',
+  clock && Tools.timeOfBarIndex(0) === clock.lastT,
+  clock && `${Tools.timeOfBarIndex(0)} vs ${clock.lastT}`);
+check('bar index round-trips through time and back',
+  [-135, -1, 0, 7].every((n) => Tools.barIndexOfTime(Tools.timeOfBarIndex(n)) === n),
+  [-135, -1, 0, 7].map((n) => Tools.barIndexOfTime(Tools.timeOfBarIndex(n))).join(','));
+
 console.log(`\n${failed ? failed + ' FAILING' : 'all drawing-tool checks pass'}`);
 process.exitCode = failed ? 1 : 0;

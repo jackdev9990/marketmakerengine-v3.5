@@ -76,6 +76,18 @@ for (const tab of ['Inputs', 'Style', 'Coordinates', 'Visibility']) {
   await frame.getByRole('button', { name: tab, exact: true }).first().click();
   await page.waitForTimeout(350);
   await page.screenshot({ path: OUT.replace(/\.png$/, `-${tab.toLowerCase()}.png`) });
+  /* The Style page is taller than any sane window, so the rows below the fold are the ones most
+     likely to be laid out wrong and least likely to be looked at. */
+  const more = await frame.evaluate(() => {
+    const pg = document.querySelector('.dd-page');
+    if (!pg || pg.scrollHeight <= pg.clientHeight + 8) return false;
+    pg.scrollTop = pg.scrollHeight;
+    return true;
+  });
+  if (more) {
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: OUT.replace(/\.png$/, `-${tab.toLowerCase()}-end.png`) });
+  }
 }
 await page.keyboard.press('Escape').catch(() => {});
 await page.waitForTimeout(400);

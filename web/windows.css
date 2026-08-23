@@ -1907,6 +1907,21 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
    panel inside a panel, and the reference just indents them. */
 .dd-sub .dd-label { padding-left: 14px; }
 .dd-note { color: var(--ink-dim); font: var(--t-sm) var(--ui); line-height: 1.5; }
+/* The template button sits at the FAR LEFT of the footer, with the commit buttons pushed to the
+   right - both references put it there, and it is the honest place for it: it is not a way of
+   leaving the dialog, so it must not sit in the row of buttons that are. */
+.dd-footgap { flex: 1 1 auto; }
+.dd-tpl { display: inline-flex; align-items: center; gap: 6px; }
+.dd-tplcaret { color: var(--ink-faint); font-size: 10px; line-height: 1; }
+/* The span track on a Visibility row. Narrow, because the two numbers beside it are the reading
+   and this is the handle. */
+.dd-visrange {
+  width: 78px;
+  height: 3px;
+  margin: 0 2px;
+  accent-color: var(--ink-dim);
+  cursor: pointer;
+}
 .dd-foot { display: flex; justify-content: flex-end; gap: 8px; width: 100%; }
 
 /* Anchored-VWAP dialog rows: checkbox + fields sit together on the value side. */

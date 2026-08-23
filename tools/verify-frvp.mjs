@@ -21,9 +21,14 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import {
-  VOLUME_MODES, PLACEMENTS, ROW_LAYOUTS, LINE_STYLES, DEFAULTS, optOf, rowStepFor,
-  buildProfile, developingSeries, infoRows, drawFrvp,
+  VOLUME_MODES, PLACEMENTS, ROW_LAYOUTS, LINE_STYLES, TEXT_TYPES, CANDLE_TYPES,
+  DEFAULTS, optOf, rowStepFor, buildProfile, developingSeries, infoRows, drawFrvp,
 } from '../web/lib/frvp.js';
+
+/* The painter leaves a diagnostic on `window` and node has none. Standing one up is not a
+   convenience here - it is the only way to read the grid and the width the painter actually chose,
+   which is what two of the checks below assert on. */
+globalThis.window = globalThis.window || {};
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fails = [];
@@ -311,6 +316,12 @@ for (const volume of VOLUME_MODES) {
 }
 for (const layout of ROW_LAYOUTS) combos.push([`layout ${layout}`, { frvpRowsLayout: layout }]);
 for (const style of LINE_STYLES) combos.push([`POC ${style}`, { frvpPocStyle: style }]);
+for (const t of TEXT_TYPES) combos.push([`text ${t}`, { frvpShowValues: true, frvpTextType: t }]);
+for (const t of CANDLE_TYPES) combos.push([`candle ${t}`, { frvpCandleType: t }]);
+combos.push(['border', { frvpBorderColor: '#5b8299' }]);
+combos.push(['border dashed', { frvpBorderColor: '#5b8299', frvpDashCustom: true, frvpDashDefined: 'Dotted' }]);
+combos.push(['margin removed', { frvpRemoveMargin: true }]);
+combos.push(['pixel width cap', { frvpMaxWidthOn: true, frvpMaxWidthPx: 60 }]);
 combos.push(['gradient', { frvpGradient: true }]);
 combos.push(['rotated gradient', { frvpGradient: true, frvpRotateGradient: true }]);
 combos.push(['TIP gradient', { frvpGradient: true, frvpTipGradient: true }]);
@@ -349,6 +360,64 @@ for (const [label, extra] of combos) {
   }
   if (ctx.ops > 0) ok(`draws: ${label} (${ctx.ops} ops)`);
   else bad(`draws: ${label}`, 'painted nothing');
+}
+
+/* THE PIXEL CAP CAN ONLY EVER NARROW. If it could widen, "max" would be the wrong word on the
+   control and a profile would grow when its ceiling was lowered. Measured off the diagnostic the
+   painter leaves behind rather than inferred. */
+{
+  const geom = geomFor(0.4, { oiSeries, rekt });
+  drawFrvp(stubCtx(), drawing(), pts, geom, {});
+  const free = globalThis.window.__frvpDiag.maxW;
+  drawFrvp(stubCtx(), drawing({ frvpMaxWidthOn: true, frvpMaxWidthPx: 60 }), pts, geom, {});
+  const capped = globalThis.window.__frvpDiag.maxW;
+  if (capped <= free && capped <= 60) ok(`the pixel cap only narrows (${free.toFixed(0)} -> ${capped.toFixed(0)})`);
+  else bad('the pixel cap only narrows', `${free} -> ${capped}`);
+}
+
+/* EVERY TEXT TYPE SAYS SOMETHING DIFFERENT. Four options that render the same string are three
+   dead controls wearing a dropdown. */
+{
+  const seen = new Map();
+  for (const t of TEXT_TYPES) {
+    const ctx = stubCtx();
+    drawFrvp(ctx, drawing({ frvpShowValues: true, frvpTextType: t, frvpRowSize: 8 }),
+      pts, geomFor(1.6, { oiSeries, rekt }), {});
+    seen.set(t, ctx.texts.join('|'));
+  }
+  const distinct = new Set(seen.values()).size;
+  if (distinct === TEXT_TYPES.length) ok('every text type prints a different reading');
+  else bad('every text type prints a different reading', `${distinct} distinct of ${TEXT_TYPES.length}`);
+}
+
+/* ...and every candle type draws a different picture, for the same reason. */
+{
+  const shapes = new Set();
+  for (const t of CANDLE_TYPES) {
+    const ctx = stubCtx();
+    drawFrvp(ctx, drawing({ frvpCandleType: t }), pts, geomFor(0.4, { oiSeries, rekt }), {});
+    shapes.add(ctx.ops);
+  }
+  if (shapes.size >= 4) ok(`the candle types are ${shapes.size} different shapes`);
+  else bad('the candle types are different shapes', `only ${shapes.size} distinct op counts`);
+}
+
+/* The two-column ladder must scale BOTH columns against the same maximum, or the picture it exists
+   to give - how big each side was - compares two different rulers. */
+{
+  const vp = buildProfile(bars, 50, 68);
+  const biggest = vp.rows.reduce((m, r) => Math.max(m, r.bidVol, r.askVol), 0);
+  if (Math.abs(vp.maxSide - biggest) < 1e-6) ok('the ladder scales both columns against one maximum');
+  else bad('the ladder scales both columns against one maximum', `${vp.maxSide} vs ${biggest}`);
+}
+
+/* A range-candle switch saved before the type existed still shows a candle. */
+{
+  const old = drawing({ frvpShowOhlc: true });
+  if (optOf(old, 'candleType') === 'OHLC') ok('the old range-candle switch migrates to a candle type');
+  else bad('the old range-candle switch migrates to a candle type', optOf(old, 'candleType'));
+  if (optOf(drawing({ frvpShowOhlc: false }), 'candleType') === 'None') ok('...and off stays off');
+  else bad('...and off stays off', optOf(drawing({ frvpShowOhlc: false }), 'candleType'));
 }
 
 /* The hovered chrome is its own path and has its own way of being wrong. */

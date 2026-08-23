@@ -52,9 +52,18 @@ import { maxOf } from './extent.js';
    mode is ours: the reference cannot split a row by AGGRESSOR because it has no footprint under
    it, and that split is the whole reason this product exists. */
 export const ROW_LAYOUTS = ['Number Of Rows', 'Ticks Per Row'];
-export const VOLUME_MODES = ['Up/Down', 'Total', 'Delta', 'Bid-Ask'];
+/* The fifth is the desktop app's literal wording for its bid-ask profile - "divides the volume
+   profile into 2 columns where one shows the amount of bids and the other asks" - which is a
+   different picture from the stacked split, not the same one described loosely. */
+export const VOLUME_MODES = ['Up/Down', 'Total', 'Delta', 'Bid-Ask', 'Bid-Ask Ladder'];
 export const PLACEMENTS = ['Left', 'Right'];
 export const LINE_STYLES = ['Solid', 'Dashed', 'Dotted'];
+/* WHAT the number on a row says. The desktop app calls this Text type and offers exactly these;
+   whether a number appears at all is the drawing reference's separate "Values" switch, so the two
+   controls are one decision each rather than two halves of the same one. */
+export const TEXT_TYPES = ['Volume', 'Delta', 'Bid-Ask', 'Imbalance'];
+/* The desktop app's Candle type, for the range's own summary candle. */
+export const CANDLE_TYPES = ['None', 'Color Candle', 'Color Box', 'Bordered Candle', 'OHLC', 'OC'];
 
 /* A row thinner than this cannot be read, and a stack of them is the sawtooth described above:
    the gap that separates rows is a whole pixel, so under about four the gaps eat the bars and
@@ -108,6 +117,24 @@ export const DEFAULTS = {
      glance, and a panel the colour of the background is a panel nobody can see the edge of. */
   infoColor: '#222634f2',
 
+  /* ---- The desktop app's rows ---- */
+  /* Its frame: "Border color" and "Dash custom, defined" - a checkbox that turns a custom dash on
+     and the dash it turns on, which is how that dialog words it. Transparent by default, because
+     a box round every profile is scaffolding. */
+  borderColor: '#00000000',
+  dashCustom: false,
+  dashDefined: 'Dashed',
+  textType: 'Volume',
+  candleType: 'None',
+  /* The one-pixel gap that makes a histogram read as rows. The desktop app lets you take it away,
+     and on a very fine grid taking it away is right - the gaps start eating the bars. */
+  removeMargin: false,
+  /* A CEILING IN PIXELS, on top of the percentage. The two are not the same control: the share of
+     the box keeps two profiles comparable, the pixel cap stops a wide selection from painting a
+     histogram half the plot across. The reference ships the cap; we ship both. */
+  maxWidthOn: false,
+  maxWidthPx: 250,
+
   /* ---- Ours, beyond either reference ---- */
   gradient: false,
   rotateGradient: false,
@@ -116,7 +143,6 @@ export const DEFAULTS = {
   pocFullSpan: false,
   rawPoc: false,
   showVa: true,
-  showOhlc: false,
 };
 
 /* The first build's names, so a profile drawn before this one does not silently reset. */
@@ -128,6 +154,9 @@ const RENAMED = {
   frvpTicksPerRow: (v, out) => { out.rowSize = v; },
   frvpShowStats: (v, out) => { out.showInfo = v; },
   frvpVaLine: (v, out) => { out.showVah = v; out.showVal = v; },
+  /* The range candle was a switch before it was a TYPE. On means the plain OHLC bar, which is
+     what that switch used to draw. */
+  frvpShowOhlc: (v, out) => { out.candleType = v ? 'OHLC' : 'None'; },
 };
 
 /* The first build wrote the row layout in sentence case. The KEY did not change, only the words,
@@ -193,6 +222,27 @@ function barPaint(ctx, col, x0, x1, y0, y1, o) {
     g.addColorStop(1, rgba(col, 1));
   }
   return g;
+}
+
+/**
+ * What a row's label says, per the desktop app's Text type.
+ *
+ * Imbalance is the ratio of the heavier side to the lighter one, printed with the side that won -
+ * "3.2x" on its own would leave the reader to work out which way, which is the one thing the
+ * number exists to say. A row with nothing on one side is unbounded rather than infinite, so it
+ * prints the side alone.
+ */
+function rowText(r, type) {
+  if (type === 'Delta') return (r.delta >= 0 ? '+' : '') + short(r.delta);
+  if (type === 'Bid-Ask') return `${short(r.bidVol)} x ${short(r.askVol)}`;
+  if (type === 'Imbalance') {
+    const hi = Math.max(r.bidVol, r.askVol);
+    const lo = Math.min(r.bidVol, r.askVol);
+    const side = r.askVol >= r.bidVol ? 'A' : 'B';
+    if (!lo) return hi ? `${side} ${short(hi)}` : '';
+    return `${side} ${(hi / lo).toFixed(1)}x`;
+  }
+  return short(r.total);
 }
 
 function dashFor(style) {
@@ -309,12 +359,18 @@ export function buildProfile(bars, step, vaPct) {
   let totalTrades = 0;
   let maxTotal = 0;
   let maxDelta = 0;
+  let maxSide = 0;
   for (const r of rows) {
     totalVolume += r.total;
     totalDelta += r.delta;
     totalTrades += r.trades;
     if (r.total > maxTotal) maxTotal = r.total;
     if (Math.abs(r.delta) > maxDelta) maxDelta = Math.abs(r.delta);
+    /* ONE scale for both columns of the ladder. Scaling each side to its own maximum would draw
+       two pictures that cannot be compared to each other, which is the only thing that view is
+       for. */
+    if (r.bidVol > maxSide) maxSide = r.bidVol;
+    if (r.askVol > maxSide) maxSide = r.askVol;
   }
 
   return {
@@ -328,6 +384,7 @@ export function buildProfile(bars, step, vaPct) {
     rawPoc,
     maxTotal: Math.max(1, maxTotal),
     maxDelta: Math.max(1, maxDelta),
+    maxSide: Math.max(1, maxSide),
     totalVolume,
     totalDelta,
     totalTrades,
@@ -577,7 +634,10 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected } = {}) {
   if (vx1 - vx0 < 2) return;
   /* Width is a share of the FULL selection, so two profiles stay comparable, clamped to what is
      on screen so one cannot swamp the plot when most of its range is scrolled away. */
-  const maxW = Math.max(14, Math.min(vx1 - vx0, boxW * (Math.max(5, Math.min(100, o.widthPct)) / 100)));
+  let maxW = Math.max(14, Math.min(vx1 - vx0, boxW * (Math.max(5, Math.min(100, o.widthPct)) / 100)));
+  /* ...and then the desktop app's ceiling, applied AFTER the share, because that is the order the
+     two controls mean: take this much of the box, but never more than this many pixels. */
+  if (o.maxWidthOn) maxW = Math.max(14, Math.min(maxW, o.maxWidthPx));
   const right = o.placement === 'Right';
   const baseX = right ? vx1 : vx0;
   const dir = right ? -1 : 1;
@@ -603,10 +663,11 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected } = {}) {
       const yT = Math.round(g.yOf(r.price + step));
       const yB = Math.round(g.yOf(r.price));
       if (yB < -2 || yT > g.priceH + 2) continue;
-      /* A one-pixel gap is what makes a histogram read as ROWS rather than as a smeared area, and
-         it is skipped only when the row cannot afford one. */
+      /* A one-pixel gap is what makes a histogram read as ROWS rather than as a smeared area. It
+         is skipped when the row cannot afford one - and, per the desktop app's "Remove cluster
+         margin", when the reader would rather have the solid silhouette. */
       const h = yB - yT;
-      const rh = Math.max(1, h - (h >= 4 ? 1 : 0));
+      const rh = Math.max(1, h - (!o.removeMargin && h >= 4 ? 1 : 0));
       const inVa = !o.showVa || (r.price + step / 2 <= vp.vah && r.price + step / 2 >= vp.val);
       const isPoc = poc >= r.price && poc < r.price + step;
       if (isPoc) pocRow = { yT, rh };
@@ -628,6 +689,20 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected } = {}) {
         ctx.fillStyle = barPaint(ctx, r.delta >= 0 ? upCol : downCol, baseX, baseX + dir * w, yT, yT + rh, o);
         ctx.fillRect(baseX, yT, dir * w, rh);
         tipX = baseX + dir * w;
+      } else if (o.volume === 'Bid-Ask Ladder') {
+        /* TWO COLUMNS, the desktop app's own words for its bid-ask profile: bids measured from
+           the origin, asks measured back from the far edge, each against the same scale. The
+           stacked split says which side won the level; the ladder says how big each side was,
+           and on a level that both sides hit hard those are different readings. */
+        const half = maxW / 2;
+        const wB = (r.bidVol / vp.maxSide) * half;
+        const wA = (r.askVol / vp.maxSide) * half;
+        const far = baseX + dir * maxW;
+        ctx.fillStyle = barPaint(ctx, downCol, baseX, baseX + dir * wB, yT, yT + rh, o);
+        ctx.fillRect(baseX, yT, dir * wB, rh);
+        ctx.fillStyle = barPaint(ctx, upCol, far, far - dir * wA, yT, yT + rh, o);
+        ctx.fillRect(far, yT, -dir * wA, rh);
+        tipX = far;
       } else {
         /* Up/Down and Bid-Ask are the same picture over different numbers: the row's full length
            is total volume and the split inside it is the balance. EACH SIDE RAMPS OVER ITS OWN
@@ -648,13 +723,14 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected } = {}) {
         tipX = baseX + dir * wTot;
       }
 
-      /* The number on the row, past its own tip - the reference's "Values". Only when the row is
-         tall enough to hold a line of text, because two labels sharing eight pixels is one
-         unreadable smear rather than two readings. */
+      /* The number on the row, past its own tip. WHETHER there is one is the drawing reference's
+         "Values" switch; WHAT it says is the desktop app's "Text type". Only when the row is tall
+         enough to hold a line of text, because two labels sharing eight pixels is one unreadable
+         smear rather than two readings. */
       if (o.showValues && rh >= 9) {
         ctx.fillStyle = rgba(o.valuesColor);
         ctx.textAlign = right ? 'right' : 'left';
-        ctx.fillText(short(r.total), tipX + dir * 4, yT + rh / 2);
+        ctx.fillText(rowText(r, o.textType), tipX + dir * 4, yT + rh / 2);
       }
     }
     ctx.textAlign = 'left';
@@ -726,25 +802,65 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected } = {}) {
     }
   }
 
+  /* ---- the profile's frame ---- */
+  if (isVisible(o.borderColor)) {
+    const yA = Math.round(g.yOf(vp.hi)) + 0.5;
+    const yB = Math.round(g.yOf(vp.lo)) - 0.5;
+    ctx.strokeStyle = rgba(o.borderColor);
+    ctx.lineWidth = 1;
+    /* "Dash custom, defined": the switch decides whether the frame uses a dash at all, the pick
+       decides which. Off is a solid frame, which is what the box would draw with no dash set. */
+    ctx.setLineDash(o.dashCustom ? dashFor(o.dashDefined) : []);
+    ctx.strokeRect(Math.round(Math.min(baseX, baseX + dir * maxW)) + 0.5, yA,
+      Math.round(maxW), Math.max(1, yB - yA));
+    ctx.setLineDash([]);
+  }
+
   /* ---- the range's own candle ---- */
-  if (o.showOhlc) {
+  if (o.candleType !== 'None') {
     const open = bars[0].open;
     const close = bars[bars.length - 1].close;
     const up = close >= open;
     const col = up ? PALETTE.candleUp : PALETTE.candleDown;
     const cx = Math.round(baseX + dir * (maxW + 9)) + 0.5;
-    ctx.globalAlpha = dim * 0.75;
-    ctx.strokeStyle = col;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(cx, Math.round(g.yOf(phi)) + 0.5);
-    ctx.lineTo(cx, Math.round(g.yOf(plo)) + 0.5);
-    ctx.stroke();
     const yo = g.yOf(open);
     const yc = g.yOf(close);
-    ctx.fillStyle = rgba(col + '8c');
-    ctx.fillRect(cx - 3, Math.round(Math.min(yo, yc)), 7, Math.max(1, Math.abs(yc - yo)));
-    ctx.strokeRect(cx - 3.5, Math.round(Math.min(yo, yc)) + 0.5, 7, Math.max(1, Math.abs(yc - yo)));
+    const bodyY = Math.round(Math.min(yo, yc));
+    const bodyH = Math.max(1, Math.abs(yc - yo));
+    const t = o.candleType;
+    ctx.globalAlpha = dim * 0.85;
+    ctx.strokeStyle = col;
+    ctx.fillStyle = rgba(col + 'd9');
+    ctx.lineWidth = 1;
+
+    /* The wick belongs to the types that claim to show the range's HIGH and LOW; Color Box and OC
+       say in their own names that they do not, so drawing one there would be a fourth type
+       wearing a third type's label. */
+    if (t === 'Color Candle' || t === 'Bordered Candle' || t === 'OHLC') {
+      ctx.beginPath();
+      ctx.moveTo(cx, Math.round(g.yOf(phi)) + 0.5);
+      ctx.lineTo(cx, Math.round(g.yOf(plo)) + 0.5);
+      ctx.stroke();
+    }
+    if (t === 'OHLC' || t === 'OC') {
+      /* The bar form: open ticks left, close ticks right, no body at all. */
+      ctx.beginPath();
+      ctx.moveTo(cx - 5, Math.round(yo) + 0.5);
+      ctx.lineTo(cx, Math.round(yo) + 0.5);
+      ctx.moveTo(cx, Math.round(yc) + 0.5);
+      ctx.lineTo(cx + 5, Math.round(yc) + 0.5);
+      if (t === 'OC') {
+        ctx.moveTo(cx, Math.round(yo) + 0.5);
+        ctx.lineTo(cx, Math.round(yc) + 0.5);
+      }
+      ctx.stroke();
+    } else {
+      ctx.fillRect(cx - 3, bodyY, 7, bodyH);
+      if (t === 'Bordered Candle') {
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.strokeRect(cx - 3.5, bodyY + 0.5, 7, bodyH);
+      }
+    }
     ctx.globalAlpha = dim;
   }
 

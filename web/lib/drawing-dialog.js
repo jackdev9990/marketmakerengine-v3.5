@@ -9,13 +9,14 @@
  */
 
 import { openWindow, closeWindow } from './window.js';
-import { makePick } from './menu.js';
+import { makePick, showMenuAt } from './menu.js';
+import { askText, askConfirm } from './ask.js';
 import { colorField } from './color-field.js';
 import * as Tools from './tools.js';
 import { DASH_NAMES } from './draw.js';
 import {
-  VOLUME_MODES, PLACEMENTS, ROW_LAYOUTS, LINE_STYLES, DEFAULTS as FRVP_DEFAULTS,
-  optOf as frvpOpt,
+  VOLUME_MODES, PLACEMENTS, ROW_LAYOUTS, LINE_STYLES, TEXT_TYPES, CANDLE_TYPES,
+  DEFAULTS as FRVP_DEFAULTS, optOf as frvpOpt,
 } from './frvp.js';
 
 /* How many decimals a price deserves here comes from the symbol's finest tick - the chart
@@ -151,6 +152,23 @@ function paintVisibilityPage(page, id, apply) {
       apply({ vis: next });
     }));
     if (r.lo != null) {
+      /* The reference puts a TRACK between the two numbers, and it earns its place: the pair is a
+         span, and dragging its top edge is how anyone actually sets "up to about here". The
+         numbers stay typeable for the times a span has to be exact. */
+      const fields = {};
+      const slider = el('input', 'dd-visrange');
+      slider.type = 'range';
+      slider.min = String(r.lo);
+      slider.max = String(r.hi);
+      const write = (end, v) => {
+        const next = visOfDrawing(id);
+        next[r.key][end] = v;
+        if (next[r.key].lo > next[r.key].hi) next[r.key][end === 'lo' ? 'hi' : 'lo'] = v;
+        fields.lo.value = String(next[r.key].lo);
+        fields.hi.value = String(next[r.key].hi);
+        slider.value = String(next[r.key].hi);
+        apply({ vis: next });
+      };
       for (const end of ['lo', 'hi']) {
         const inp = el('input', 'fld-input dd-visnum');
         inp.type = 'text';
@@ -158,17 +176,17 @@ function paintVisibilityPage(page, id, apply) {
         inp.value = String(vis[r.key][end]);
         inp.addEventListener('change', () => {
           const v = Math.round(Number(inp.value));
-          if (!Number.isFinite(v) || v < 1 || v > r.hi) {
+          if (!Number.isFinite(v) || v < r.lo || v > r.hi) {
             inp.value = String(visOfDrawing(id)[r.key][end]);
             return;
           }
-          const next = visOfDrawing(id);
-          next[r.key][end] = v;
-          if (next[r.key].lo > next[r.key].hi) next[r.key][end === 'lo' ? 'hi' : 'lo'] = v;
-          apply({ vis: next });
+          write(end, v);
         });
-        wrap.appendChild(inp);
+        fields[end] = inp;
       }
+      slider.value = String(vis[r.key].hi);
+      slider.addEventListener('input', () => write('hi', Math.round(Number(slider.value))));
+      wrap.append(fields.lo, slider, fields.hi);
     }
     page.appendChild(row(r.label, wrap));
   }
@@ -431,7 +449,9 @@ function openFrvpDialog(id, onChange) {
     page.innerHTML = '';
     page.appendChild(multi('Volume profile', flag('showProfile', paintStyle)));
     if (get('showProfile')) {
-      page.appendChild(sub('Values', flag('showValues'), swatch('valuesColor')));
+      page.appendChild(sub('Values', flag('showValues'), swatch('valuesColor'),
+        makePick(TEXT_TYPES.map((o) => ({ id: o, label: o })), get('textType'),
+          (v) => set('textType', v), 'dd-dashpick')));
       page.appendChild(sub('Width (% of the box)', num('widthPct', 5, 100)));
       page.appendChild(sub('Placement', seg(
         PLACEMENTS.map((v) => ({ value: v, label: v })), get('placement'), (v) => set('placement', v),
@@ -453,12 +473,18 @@ function openFrvpDialog(id, onChange) {
       flag('showInfo'), flag('infoBackground'), swatch('infoColor')));
 
     page.appendChild(head('Exocharts'));
+    page.appendChild(multi('Dash custom, defined', flag('dashCustom'),
+      makePick(LINE_STYLES.map((o) => ({ id: o, label: o, dashPreview: Tools.DASH_PATTERNS[o] })),
+        get('dashDefined'), (v) => set('dashDefined', v), 'dd-dashpick')));
+    page.appendChild(row('Border color', swatch('borderColor')));
     page.appendChild(multi('Show VA, VA %', flag('showVa'), num('vaPct', 5, 99)));
+    page.appendChild(row('Candle type', pick('candleType', CANDLE_TYPES)));
+    page.appendChild(row('Remove cluster margin', flag('removeMargin')));
+    page.appendChild(multi('Max profile width', flag('maxWidthOn'), num('maxWidthPx', 20, 2000)));
     page.appendChild(multi('Gradient, rotate, tip',
       flag('gradient'), flag('rotateGradient'), flag('tipGradient')));
     page.appendChild(multi('POC border, full span', flag('pocBorder'), flag('pocFullSpan')));
     page.appendChild(row('Raw POC', flag('rawPoc')));
-    page.appendChild(row('Range candle', flag('showOhlc')));
   };
 
   /* THE ANCHORS ARE BARS, NOT PRICES.  A fixed-range profile ignores the price its handles were
@@ -516,6 +542,43 @@ function openFrvpDialog(id, onChange) {
   paintInputs();
 
   const foot = el('div', 'dd-foot');
+  /* THE TEMPLATE MENU, where both references put it: bottom left of the drawing dialog. Save as
+     names the current style, the list applies one, Set default makes every new profile come out
+     that way, Remove takes one back. */
+  const tplBtn = el('button', 'btn ghost dd-tpl', 'Template');
+  tplBtn.type = 'button';
+  tplBtn.appendChild(el('span', 'dd-tplcaret', '▾'));
+  tplBtn.addEventListener('click', () => {
+    const type = Tools.propsOf(id).type;
+    const saved = Tools.templatesFor(type);
+    const dflt = Tools.defaultTemplateFor(type);
+    const entries = [{ label: 'Save as…', action: 'save' }];
+    if (saved.length) {
+      entries.push({ sep: true }, { head: 'Apply' });
+      for (const t of saved) {
+        entries.push({ label: t.name + (t.isDefault ? '  (default)' : ''), action: 'use:' + t.name });
+      }
+      entries.push({ sep: true }, { head: 'Manage' });
+      for (const t of saved) {
+        if (!dflt || dflt.name !== t.name) entries.push({ label: 'Set default: ' + t.name, action: 'dflt:' + t.name });
+      }
+      for (const t of saved) entries.push({ label: 'Remove: ' + t.name, action: 'rm:' + t.name, tone: 'danger' });
+    }
+    const r = tplBtn.getBoundingClientRect();
+    showMenuAt({ x: r.left, y: r.bottom + 4 }, entries, async (action) => {
+      if (action === 'save') {
+        const name = await askText('Save template', 'Name', '');
+        if (name) Tools.saveDrawingTemplate(name.trim(), id);
+        return;
+      }
+      const [what, name] = [action.slice(0, action.indexOf(':')), action.slice(action.indexOf(':') + 1)];
+      if (what === 'use') { Tools.applyDrawingTemplate(name, id); onChange(); paints[active](); }
+      else if (what === 'dflt') Tools.setDefaultTemplate(name, type);
+      else if (what === 'rm' && await askConfirm('Remove template', `Delete "${name}"?`, 'Remove', true)) {
+        Tools.removeDrawingTemplate(name, type);
+      }
+    });
+  });
   const cancel = el('button', 'btn ghost', 'Cancel');
   const ok = el('button', 'btn primary', 'Ok');
   cancel.addEventListener('click', () => {
@@ -531,7 +594,7 @@ function openFrvpDialog(id, onChange) {
     closeWindow(winId);
   });
   ok.addEventListener('click', () => closeWindow(winId));
-  foot.append(cancel, ok);
+  foot.append(tplBtn, el('span', 'dd-footgap'), cancel, ok);
 
   openWindow({ id: winId, title: 'FRVP', body, foot, w: 410, h: 640 });
 }

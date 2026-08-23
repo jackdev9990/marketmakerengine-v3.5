@@ -711,6 +711,12 @@ function commit(type, points) {
     d.points = [...points, { t: points[1].t, price: stop }];
   }
   if (type === 'hray') d.extendRight = true;
+  /* A default template is what "every new one of these comes out like the last good one" means,
+     and it is the reason the reference's Template menu has a Set default at all. Applied before
+     the drawing is pushed, so the first frame it appears in already wears it - and never over the
+     geometry, which the template does not carry. */
+  const tpl = defaultTemplateFor(type);
+  if (tpl) for (const [k, v] of Object.entries(tpl.values)) if (!TPL_SKIP.has(k)) d[k] = v;
   mark();
   state.items.push(d);
   state.selected = d.id;
@@ -2279,6 +2285,81 @@ function paintOne(ctx, d, g, selected, hovered) {
 }
 
 /** Paint every drawing plus whatever is mid-gesture. */
+/* DRAWING TEMPLATES: one drawing's settings, named, reusable.
+ *
+ * Both references put a Template menu in the footer of every drawing dialog, and for the same
+ * reason: a profile is configured once and then wanted again, on another range and another
+ * symbol, exactly as it was. The workspace store next door captures the whole screen and the
+ * settings-tree store captures a chart; neither can hold a drawing, because a drawing is a plain
+ * object with its own keys rather than a group of settings fields.
+ *
+ * Scoped BY TYPE. A template saved off a fixed-range profile has no meaning on a trend line, and
+ * offering it there would be a menu of things that cannot work.
+ *
+ * Geometry is never captured. A template that moved the drawing would be a drawing, not a style.
+ */
+const TPL_KEY = 'orderflow.drawtpl.v1';
+const TPL_SKIP = new Set(['id', 'type', 'points', 'locked', 'hidden', 'label', 'vis']);
+
+function tplLoad() {
+  try {
+    const v = JSON.parse(localStorage.getItem(TPL_KEY) || '[]');
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+}
+function tplSave(list) {
+  try { localStorage.setItem(TPL_KEY, JSON.stringify(list)); } catch { /* private mode */ }
+}
+
+/** Every template saved for this drawing type, newest last. */
+export const templatesFor = (type) => tplLoad().filter((t) => t.type === type);
+
+/** The one marked default for this type, if any - applied to each new drawing of it. */
+export const defaultTemplateFor = (type) => tplLoad().find((t) => t.type === type && t.isDefault) || null;
+
+/** Capture `id`'s style under `name`, replacing any template of the same name and type. */
+export function saveDrawingTemplate(name, id) {
+  const d = find(id);
+  if (!d || !name) return false;
+  const values = {};
+  for (const [k, v] of Object.entries(d)) if (!TPL_SKIP.has(k)) values[k] = v;
+  const next = tplLoad().filter((t) => !(t.name === name && t.type === d.type));
+  next.push({ name, type: d.type, savedAt: new Date().toISOString(), values });
+  tplSave(next);
+  return true;
+}
+
+/**
+ * Put a template's style onto `id`.
+ *
+ * Keys the template does NOT carry are DELETED rather than left standing, or applying a template
+ * would be a merge with whatever the drawing happened to have - which means the same template
+ * gives two different pictures depending on what it landed on.
+ */
+export function applyDrawingTemplate(name, id) {
+  const d = find(id);
+  const tpl = tplLoad().find((t) => t.name === name && t.type === (d && d.type));
+  if (!d || !tpl) return false;
+  mark();
+  for (const k of Object.keys(d)) if (!TPL_SKIP.has(k)) delete d[k];
+  Object.assign(d, tpl.values);
+  persist();
+  return true;
+}
+
+export function removeDrawingTemplate(name, type) {
+  tplSave(tplLoad().filter((t) => !(t.name === name && t.type === type)));
+}
+
+/** Exactly one default per type; setting one clears the rest. */
+export function setDefaultTemplate(name, type) {
+  const next = tplLoad();
+  for (const t of next) if (t.type === type) t.isDefault = t.name === name;
+  tplSave(next);
+}
+
 /* THE BAR CLOCK.
  *
  * The reference numbers a drawing's anchors in BARS counted back from the last one - "#1 (bar):
