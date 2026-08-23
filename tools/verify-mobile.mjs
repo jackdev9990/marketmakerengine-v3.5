@@ -52,6 +52,9 @@ function survey() {
   return {
     mobile: document.documentElement.hasAttribute('data-mobile'),
     overflow: document.documentElement.scrollWidth - window.innerWidth,
+    /* The layout viewport against the glass. They agree on a page that fits, and only on one
+       that fits - see the note in audit-mobile.mjs for why scrollWidth cannot see this. */
+    scaled: window.visualViewport ? Math.round(window.innerWidth - window.visualViewport.width) : 0,
     barOverflow: (document.querySelector('header.bar')?.scrollWidth || 0) - window.innerWidth,
     vw: window.innerWidth,
     vh: window.innerHeight,
@@ -105,6 +108,7 @@ async function run(label, viewport, screen) {
   /* THE PAGE DOES NOT SCROLL SIDEWAYS. On a phone that is not a smudge at the edge - it is a
      control nobody can reach, and the reason the toolbar budget is written down in mobile.css. */
   is(s.overflow <= 1, 'the page does not scroll sideways', `${s.overflow}px over`);
+  is(s.scaled <= 1, 'the browser has not scaled the page down to fit it', `layout ${s.vw} on a ${s.vw - s.scaled} screen`);
   is(s.barOverflow <= 1, 'the toolbar fits without scrolling', `${s.barOverflow}px over`);
 
   /* THE FOUR CONTROLS A CHART IS DRIVEN BY, each a real target. Every one of these was missing
@@ -187,7 +191,8 @@ async function run(label, viewport, screen) {
   await page.waitForTimeout(2000);
   const rp = await page.evaluate(() => ({
     on: document.body.classList.contains('replay-on'),
-    over: document.documentElement.scrollWidth - window.innerWidth,
+    over: Math.max(document.documentElement.scrollWidth - window.innerWidth,
+      window.visualViewport ? window.innerWidth - window.visualViewport.width : 0),
     thumb: getComputedStyle(document.querySelector('.mobilebar')).display,
   }));
   is(rp.on, 'bar replay starts');

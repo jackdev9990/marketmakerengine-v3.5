@@ -57,12 +57,27 @@ function findChromium() {
 
 /* Runs INSIDE the page. One function so it can be handed to evaluate() as-is. */
 function inspect(tapMin) {
-  const out = { overflow: null, offscreen: [], taps: [], clipped: [], covered: [] };
+  const out = { overflow: null, zoomedOut: null, offscreen: [], taps: [], clipped: [], covered: [] };
   const vw = window.innerWidth;
   const vh = window.innerHeight;
 
   const de = document.documentElement;
   if (de.scrollWidth > vw + 1) out.overflow = { scrollWidth: de.scrollWidth, viewport: vw };
+
+  /* THE WORSE KIND OF OVERFLOW, and the one the line above cannot see.
+   *
+   * When content is wider than the screen a mobile browser does not always scroll - it can widen
+   * the LAYOUT viewport to hold the content and scale the whole page down to fit. Once it has,
+   * scrollWidth equals innerWidth again and the check above reports clean, while every band,
+   * glyph and cell on screen is drawn at 64% and anything positioned `fixed` to the bottom is
+   * rendered hundreds of points below it. Bar replay did exactly this and the audit called the
+   * page tidy.
+   *
+   * innerWidth is the LAYOUT viewport; visualViewport.width is what is actually on the glass.
+   * They agree on a page that fits, and only on one that fits. */
+  if (window.visualViewport && vw > window.visualViewport.width + 1) {
+    out.zoomedOut = { layout: vw, screen: Math.round(window.visualViewport.width) };
+  }
 
   const name = (n) => {
     const id = n.id ? `#${n.id}` : '';
@@ -136,11 +151,12 @@ function inspect(tapMin) {
 
 const findings = [];
 const record = (phone, surface, r, errors) => {
-  const n = (r.overflow ? 1 : 0) + r.offscreen.length + r.taps.length + r.clipped.length
+  const n = (r.overflow ? 1 : 0) + (r.zoomedOut ? 1 : 0) + r.offscreen.length + r.taps.length + r.clipped.length
     + r.covered.length + errors.length;
   findings.push({ phone, surface, ...r, errors });
   const bits = [];
   if (r.overflow) bits.push(`page scrolls sideways by ${r.overflow.scrollWidth - r.overflow.viewport}px`);
+  if (r.zoomedOut) bits.push(`PAGE SCALED DOWN: layout ${r.zoomedOut.layout} on a ${r.zoomedOut.screen} screen`);
   if (r.offscreen.length) bits.push(`${r.offscreen.length} off the right edge`);
   if (r.taps.length) bits.push(`${r.taps.length} taps under ${TAP_MIN}px`);
   if (r.clipped.length) bits.push(`${r.clipped.length} clipped`);
@@ -237,7 +253,7 @@ for (const phone of PHONES) {
 }
 
 writeFileSync(join(OUT, 'findings.json'), JSON.stringify(findings, null, 1));
-const total = findings.reduce((a, f) => a + (f.overflow ? 1 : 0) + f.offscreen.length + f.taps.length
+const total = findings.reduce((a, f) => a + (f.overflow ? 1 : 0) + (f.zoomedOut ? 1 : 0) + f.offscreen.length + f.taps.length
   + f.clipped.length + f.covered.length + f.errors.length, 0);
 console.log(`\n${findings.length} surfaces, ${total} findings -> ${join(OUT, 'findings.json')}`);
 await browser.close();
