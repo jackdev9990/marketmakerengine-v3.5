@@ -64,6 +64,11 @@ export const SOURCES: Source[] = [
     note: 'Off by default: Aggregated wire copy that arrives here through better sources first. Turn it on here if you want it.' },
   { id: 'forexlive', beat: true, name: 'ForexLive', kind: 'rss', url: 'https://www.forexlive.com/feed/news',
     home: 'https://www.forexlive.com', cats: ['macro'], every: 60 },
+  { id: 'wsj', name: 'Wall Street Journal', kind: 'rss', url: 'https://feeds.content.dowjones.io/public/rss/RSSWorldNews',
+    home: 'https://www.wsj.com', cats: ['macro'], every: 120,
+    note: 'Their markets feed answers with items days old; this is the world desk, which is current.' },
+  { id: 'fortune', name: 'Fortune', kind: 'rss', url: 'https://fortune.com/feed/fortune-feeds/?id=3230629',
+    home: 'https://fortune.com', cats: ['stocks'], every: 180 },
   { id: 'ft', name: 'Financial Times', kind: 'rss', url: 'https://www.ft.com/rss/home',
     home: 'https://www.ft.com', cats: ['macro'], every: 180 },
   { id: 'seekingalpha', name: 'Seeking Alpha', kind: 'rss', url: 'https://seekingalpha.com/market_currents.xml',
@@ -142,6 +147,17 @@ export const SOURCES: Source[] = [
   { id: 'polymarket', name: 'Polymarket', kind: 'odds', url: 'polymarket',
     home: 'https://polymarket.com', cats: ['macro'], every: 300, off: true,
     note: 'Off by default: Kalshi already carries the prediction-market lane. Turn it on here if you want it.' },
+
+  /* ------------------------------------------------------------- listings
+   *
+   * Read from the exchanges themselves. A licensed aggregator carries these too, and this is the
+   * corner of its coverage that is strictly better without one: no relay between the exchange
+   * publishing and this feed printing it. A Korean listing is one of the sharpest moves in the
+   * market and Upbit announces it on a board with no key on it. */
+  { id: 'binance-listings', beat: true, name: 'Binance Listings', kind: 'exchange', url: 'binance',
+    home: 'https://www.binance.com/en/support/announcement', cats: ['crypto'], every: 60 },
+  { id: 'upbit-listings', beat: true, name: 'Upbit Listings', kind: 'exchange', url: 'upbit',
+    home: 'https://upbit.com/service_center/notice', cats: ['crypto'], every: 60 },
 
   /* ------------------------------------------------------- what X still has
    *

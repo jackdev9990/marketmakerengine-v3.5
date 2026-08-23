@@ -28,6 +28,7 @@ import { add, canonicalUrl, loadRecent, ringSize, setSourceFilter } from './stor
 import { learnAvatar, warmMarks, mark } from './marks.js';
 import { warmLogos } from './logos.js';
 import { fetchKalshi, fetchPolymarket } from './odds.js';
+import { fetchBinanceListings, fetchUpbitListings } from './exchange.js';
 import type { NewsItem, Source, SourceHealth } from './types.js';
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
@@ -181,7 +182,12 @@ async function poll(st: State): Promise<void> {
   const now = Date.now();
   try {
     let raws: RawItem[] | null;
-    if (st.src.kind === 'odds') {
+    if (st.src.kind === 'exchange') {
+      /* The exchanges' own announcement boards - see exchange.ts. This is the part of a licensed
+         aggregator's coverage that is better first-hand: the listing arrives when the exchange
+         publishes it, not when a vendor relays it. */
+      raws = st.src.url === 'binance' ? await fetchBinanceListings() : await fetchUpbitListings();
+    } else if (st.src.kind === 'odds') {
       /* A prediction market publishes prices, not headlines. The sentence is written here, from
          a move the market actually made - see odds.ts for the editorial rule. */
       raws = st.src.url === 'kalshi' ? await fetchKalshi() : await fetchPolymarket();

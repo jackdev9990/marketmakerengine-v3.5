@@ -49,7 +49,7 @@ export interface NewsItem {
 /* Four ways a source is read, and they are genuinely different problems: a publisher's feed, a
  * Google News query standing in for a publisher who retired theirs, a public Telegram channel, and
  * X's embed payload. See parse.ts for what each one costs. */
-export type SourceKind = 'rss' | 'x' | 'gnews' | 'tg' | 'odds';
+export type SourceKind = 'rss' | 'x' | 'gnews' | 'tg' | 'odds' | 'exchange';
 
 export interface Source {
   id: string;
