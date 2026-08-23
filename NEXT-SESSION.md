@@ -1,5 +1,45 @@
 # liquiditycharts.xyz - where things stand, 2026-08-22 (midday)
 
+## 08-23 - THE CLUSTER GRID REBUILT (his "looks super AI generated, ugly and glitchy")
+
+LIVE on prod. Six defects, one report. `npm run verify:clusters` fails if any comes back, and
+`node tools/shot-clusters.mjs <dir>` photographs all eight modes at two zooms.
+
+1. **The ramp starts at the GROUND, not at white.** The manual's "the lower the volume, the more
+   the colour tends towards a white" is written for a WHITE chart; shipped as `#e8e8e8` on a
+   blue-black one it painted every traded level a pale slab. `cluster.autoLowColor` (default ON)
+   derives the low end from `PALETTE.bg`. Each theme states its own answer - Win32 and TradingView
+   Light keep their stated near-whites, because their ground is paper. DO NOT put the constant back.
+2. **Every cluster fill is OPAQUE.** Weight goes into the colour through `dimmed(color, weight)`,
+   never `globalAlpha`. A pale fill at the value-area dim over a dark ground composites to GREY -
+   half of every ladder was grey slabs - and two translucent rows blend twice along a shared edge.
+3. **One integer lattice**, shared by the fill pass and the text pass: round BOTH edges, take the
+   1px margin only at >= 4px. The old code subtracted a half-pixel margin AFTER rounding, so every
+   row bottom in the product was antialiased.
+4. **Profile LENGTH has its own basis.** `clusterBases()` returns `len` (bar's busiest level),
+   `side` (largest single side) and `delta` (largest |delta|). Using the shade basis for length is
+   what made every candle a two-pixel stub beside one loud print. `chart.barWidthMode` drives
+   LENGTH (default now Current rotation); `cluster.shadeCalc` - new field - drives HEAT.
+5. **The shade basis is the 90th PERCENTILE**, not the max. One cascade used to flatten the screen.
+6. **No two modes may draw the same picture.** Volume Cluster is ONE hue (`cluster.volumeColor`),
+   not delta-signed. Bid-Ask Profile scales both sides against the busiest level and the FULL slot;
+   Delta Ladder Profile scales each side against the largest side and its half. Boxed Cluster's rim
+   is mixed toward the CELL and every dark theme now sets a visible `boxBorderColor` - set to the
+   chart colour it drew nothing and the mode was a copy of Delta Cluster.
+
+Same lattice + opaque rule applied to `drawSideProfile` (right gutter) and `cpr.js` (CPL/CPR):
+they stand either side of the footprint and had the older recipe. `dimmed()` takes an optional
+ground for surfaces that paint their own panel.
+
+Pan cost after: p50 6.9ms / p95 7.1ms / max 7.1ms over a 60-step drag, three modes, tick x5 and
+x10 (`tools/_panperf.mjs`). Both per-cell caches key on an integer band, not a formatted float.
+
+STILL PALE ON DARK, deliberately: the FPBS strip (`FPBS_LOW` in panes.js). It reads as a printed
+table under the chart and he has not complained about it. Ask before changing it.
+
+TOOLING NOTE: the SHELL does not pass `?set=` through to its panel iframe - drive `/chart.html`
+directly. `?panel=pX&tick=N` is how to reach a tab-level value like the tick multiplier.
+
 ## SHARED-TREE RULES (08-22 evening - three sessions in one tree now)
 
 - A THIRD session works in this tree (commits "The DOM becomes a real book", "Resting limit
