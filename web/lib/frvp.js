@@ -470,6 +470,32 @@ export function buildProfile(bars, step, vaPct) {
   };
 }
 
+/* THE PROFILE IS BUILT ONCE PER FRAME, NOT ONCE PER PASS.
+ *
+ * Splitting the paint into an under-pass and an over-pass doubled the work behind it: both passes
+ * need the rows, the value area and the POC, and both were rebuilding them from every cell in the
+ * range. Measured over a twelve-hundred-bar range - thirty thousand cells, which is an ordinary
+ * week - that is 1.9ms of a 16.7ms frame thrown away, per profile, before anything is drawn.
+ *
+ * The key is everything the answer depends on: the two anchors, the row grid, the value-area
+ * percentage, how many bars are in the range, and the last bar's volume - which is what changes
+ * when the live bar updates and nothing else does.
+ */
+const profileCache = new Map();
+let builds = 0;
+/** How many profiles have actually been built. A frame counter that climbs is a cache that is
+    missing, which is the only symptom this has from outside. */
+export const profileBuilds = () => builds;
+function profileFor(bars, step, vaPct, key) {
+  const hit = profileCache.get(key);
+  if (hit !== undefined) return hit;
+  builds++;
+  const vp = buildProfile(bars, step, vaPct);
+  if (profileCache.size > 24) profileCache.clear();
+  profileCache.set(key, vp);
+  return vp;
+}
+
 /**
  * Where the POC and the value area STOOD at each bar of the range.
  *
@@ -792,7 +818,9 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer } = {}) {
   if (!Number.isFinite(plo) || !Number.isFinite(phi)) { lastLevels.delete(d.id); return; }
 
   const step = rowStepFor(g, d, plo, phi);
-  const vp = buildProfile(bars, step, o.vaPct);
+  const last = bars[bars.length - 1];
+  const key = `${t0}|${t1}|${step}|${o.vaPct}|${bars.length}|${last.volume}|${last.timeEnd}`;
+  const vp = profileFor(bars, step, o.vaPct, key);
   if (!vp) { lastLevels.delete(d.id); return; }
   const poc = o.rawPoc && Number.isFinite(vp.rawPoc) ? vp.rawPoc : vp.poc;
 
@@ -1036,8 +1064,7 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer } = {}) {
 
   /* ---- the developing pair ---- */
   if ((o.showDevPoc || o.showDevVa) && bars.length > 1) {
-    const key = `${t0}|${t1}|${step}|${o.vaPct}|${bars.length}|${bars[bars.length - 1].volume}`;
-    const dev = developingSeries(bars, step, o.vaPct, key);
+    const dev = developingSeries(bars, step, o.vaPct, 'dev|' + key);
     const xAt = (i) => vx0 + ((i + 0.5) / bars.length) * (vx1 - vx0);
     const walk = (pick, col, style) => {
       ctx.strokeStyle = rgba(col);

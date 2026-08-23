@@ -23,7 +23,7 @@ import { dirname, join } from 'node:path';
 import { PALETTE } from '../web/lib/draw.js';
 import {
   VOLUME_MODES, PLACEMENTS, ROW_LAYOUTS, LINE_STYLES, TEXT_TYPES, CANDLE_TYPES,
-  DEFAULTS, optOf, rowStepFor, buildProfile, developingSeries, infoRows, drawFrvp, axisLevelsOf,
+  DEFAULTS, optOf, rowStepFor, buildProfile, developingSeries, infoRows, drawFrvp, axisLevelsOf, profileBuilds,
 } from '../web/lib/frvp.js';
 
 /* The painter leaves a diagnostic on `window` and node has none. Standing one up is not a
@@ -435,6 +435,34 @@ for (const [label, extra] of combos) {
   }
   PALETTE.bg = saved;
   if (!wrongSide) ok('the info panel belongs to its ground and knocks out what is behind it');
+}
+
+/* THE TWO PASSES SHARE ONE BUILD.
+ *
+ * Both need the rows, the value area and the POC, and both used to derive them from every cell in
+ * the range - 1.9ms of a 16.7ms frame thrown away per profile on an ordinary week of bars, before
+ * anything was drawn. Nothing about the picture changes when that regresses, which is exactly why
+ * it needs an assertion rather than an eye. */
+{
+  const geom = geomFor(0.4, { oiSeries, rekt });
+  /* A value-area percentage no earlier check has used. NOT a row size: the grid governor quantises
+     those to whole ticks, so 33 and 34 rows are frequently the same step - and two questions with
+     the same answer SHOULD share a build, which is the cache working rather than failing. */
+  const d = drawing({ frvpVaPct: 61 });
+  const before = profileBuilds();
+  drawFrvp(stubCtx(), d, pts, geom, { layer: 'under' });
+  const mid = profileBuilds();
+  drawFrvp(stubCtx(), d, pts, geom, { layer: 'over' });
+  const after = profileBuilds();
+  if (mid - before === 1) ok('the first pass builds the profile once');
+  else bad('the first pass builds the profile once', `${mid - before} builds`);
+  if (after === mid) ok('the second pass reuses it');
+  else bad('the second pass reuses it', `${after - mid} extra builds`);
+
+  /* ...and a real change must still rebuild, or the cache is just a stale answer. */
+  drawFrvp(stubCtx(), drawing({ frvpVaPct: 62 }), pts, geom, { layer: 'under' });
+  if (profileBuilds() > after) ok('a different question builds a new profile');
+  else bad('a different question builds a new profile', 'the cache answered a different question');
 }
 
 /* THE ROW UNDER THE CURSOR.
