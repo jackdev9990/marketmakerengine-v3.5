@@ -234,7 +234,28 @@ reset();
   check('the drag actually moved it', moved.points[0].t !== t0);
 }
 
-/* ---------------------------------------------- 9. cloning it produces a SECOND line */
+/* ------------------------------- 9. the anchor survives a change of timeframe */
+
+reset();
+{
+  const minutes = Array.from({ length: 120 }, (_, i) => mkBar(i));
+  const g1 = geomOf(minutes, minutes);
+  Tools.setActive('avwap');
+  Tools.pointerDown(75.5, 200, g1, null); // anchored on minute 75
+  const anchorT = Tools.items()[0].points[0].t;
+
+  /* The same drawing on an HOURLY grid, where that anchor falls three quarters of the way into
+     the 01:00 bar. It has to start the average at the bar it is inside, not at the next one. */
+  const hours = [0, 1, 2, 3].map((h) => ({ ...mkBar(h * 60), timeStart: T0 + h * 3_600_000 }));
+  const gh = { ...geomOf(hours, hours), tfMs: 3_600_000, xOfTime: (t) => (t - T0) / 3_600_000 };
+  const hCurve = paint(gh).curve();
+  check('a coarser timeframe starts at the bar the anchor is INSIDE',
+    hCurve.length === 3 && near(hCurve[0].x, 1.5),
+    `${hCurve.length} vertices from x=${hCurve[0] && hCurve[0].x}, want 3 from the 01:00 bar`);
+  check('and the anchor did not move', Tools.items()[0].points[0].t === anchorT);
+}
+
+/* ---------------------------------------------- 10. cloning it produces a SECOND line */
 
 reset();
 {
@@ -256,7 +277,7 @@ reset();
   check('it carries the drawing menu', Array.isArray(menu) && menu.some((m) => m.action === 'settings'));
 }
 
-/* ---------------------------------------------- 10. an anchor with no bars after it */
+/* ---------------------------------------------- 11. an anchor with no bars after it */
 
 reset();
 {

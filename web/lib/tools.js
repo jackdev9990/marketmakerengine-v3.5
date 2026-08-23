@@ -22,7 +22,7 @@
  */
 
 import { PALETTE, DASH_PATTERNS as NAMED_DASHES } from './draw.js';
-import { drawFrvp, optOf as frvpOpt, axisLevelsOf } from './frvp.js';
+import { drawFrvp, optOf as frvpOpt, axisLevelsOf, drawsUnderPrice } from './frvp.js';
 import { maxOf } from './extent.js';
 import { stamp, displayZone } from './timefmt.js';
 
@@ -1195,9 +1195,15 @@ function avwapSeries(startT, g, source) {
     head = { out: [], pv: 0, p2v: 0, vol: 0, live: false };
     /* Walk from the anchor, not from the start of the archive. The loaded window is up to a
        quarter of a million bars and the anchor is usually near its right-hand end, so scanning
-       from bar zero to skip everything before it was the whole cost of this function. */
-    let i = barIndexAt(src, startT);
-    if (src[i].timeStart < startT) i++;
+       from bar zero to skip everything before it was the whole cost of this function.
+
+       And from the bar CONTAINING the anchor, not the first bar after it. Those are the same bar
+       on the timeframe the anchor was placed on - anchors are pinned to bar starts - but not once
+       you switch to a coarser one: an anchor dropped at 13:15 started the average at the 14:00
+       hourly bar, three quarters of an hour of trade after the anchor everyone can see. */
+    const lastT = src[src.length - 1].timeStart;
+    const past = g.tfMs > 0 ? startT >= lastT + g.tfMs : startT > lastT;
+    let i = past ? src.length : barIndexAt(src, startT);
     for (; i < cut; i++) {
       const b = src[i];
       const typical = srcFn(b);
@@ -1215,7 +1221,7 @@ function avwapSeries(startT, g, source) {
   }
 
   const last = src[cut];
-  if (last && last.timeStart >= startT) {
+  if (last && !(g.tfMs > 0 ? startT >= last.timeStart + g.tfMs : startT > last.timeStart)) {
     const typical = srcFn(last);
     const pv = head.pv + typical * last.volume;
     const p2v = head.p2v + typical * typical * last.volume;
@@ -1898,10 +1904,13 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
          are three captions competing with the data; never, and an anchor is a dot whose date you
          have to remember. */
       if ((hovered || selected) && anchorOn) {
+        const cap = `VWAP · ${stamp(displayZone(), series[0].t, 'tv')}`;
+        ctx.font = `10px ${PALETTE.mono}`;
+        const cw = ctx.measureText(cap).width + 12;
+        // held inside the plot: an anchor near either edge would otherwise have half a caption
+        const cx = Math.max(cw / 2 + 2, Math.min(xs[0], W - cw / 2 - 2));
         ctx.globalAlpha = dim;
-        pill(ctx, xs[0], Math.max(11, ys[0] - 17),
-          `VWAP · ${stamp(displayZone(), series[0].t, 'tv')}`,
-          PALETTE.panel2, PALETTE.ink, 'c');
+        pill(ctx, cx, Math.max(11, ys[0] - 17), cap, PALETTE.panel2, PALETTE.ink, 'c');
       }
       ctx.globalAlpha = dim;
       break;
@@ -2707,8 +2716,10 @@ export function render(ctx, g, layer) {
 
   for (const d of state.items) {
     /* A drawing that has no business in this pass is skipped whole; one that spans both is handed
-       the pass it is in and decides for itself which of its parts belong there. */
-    const spans = UNDER_PRICE.has(d.type);
+       the pass it is in and decides for itself which of its parts belong there. The profile can
+       also be told to stay ON TOP - on a footprint chart the clusters are opaque and behind them
+       is invisible - and then it has nothing for the under-pass either. */
+    const spans = UNDER_PRICE.has(d.type) && drawsUnderPrice(d);
     if (layer === 'under' && !spans) continue;
     /* Per-drawing opacity and dash, applied around paintOne rather than inside it: every shape
        type draws differently and none of them should each have to remember these two. Reset after
