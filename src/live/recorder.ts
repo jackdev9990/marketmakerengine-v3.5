@@ -17,9 +17,13 @@ import { startRecording } from './bybitLive.js';
 import { flushJournal, sweepJournal, journalDir, setJournalRecording } from './tapeJournal.js';
 import { parseTapeCsv, importTrades } from '../ingest/importTape.js';
 import { startIntegrity } from './integrity.js';
-import { acquireRecorderLock, releaseRecorderLock } from './recorderLock.js';
+import { acquireRecorderLock, releaseRecorderLock, recorderLockStatus } from './recorderLock.js';
 
 const IMPORT_EVERY_MS = 15 * 60_000;
+/* How often a process that is not the recorder asks again. Comfortably shorter than the lock's
+   ninety-second staleness window, so the gap between one recorder dying and the next taking over
+   is bounded by the window rather than by this. */
+const CLAIM_RETRY_MS = 30_000;
 const VENUE = 'bybit'; // the one venue with a live feed today; extend the list as feeds land
 
 const utcDay = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
@@ -93,38 +97,66 @@ export function startRecorder(port: number | null = null): void {
     return;
   }
 
-  /* ONE writer, whatever else is running on this machine. A second instance - another port, a dev
-     server someone left up - would otherwise open its own socket and append its own copy of every
-     print, and two copies of a trade are indistinguishable from one trade that happened twice.
-     The loser here still serves charts; it just does not write to the record. */
-  const lock = acquireRecorderLock(port, () => {
-    setJournalRecording(false);
-    console.warn('[recorder] lock lost - this process has STOPPED writing to the journal');
-  });
-  setJournalRecording(lock.held);
-  if (!lock.held) {
-    console.warn(
-      `[recorder] NOT recording: ${lock.reason}. This process serves charts only; ` +
-        'the journal, the 15-minute fold and the integrity check belong to the lock holder.',
-    );
-    /* Sockets still open: a viewer on this instance gets a live chart. Nothing it hears is
-       written, so the record stays single-sourced. */
-    for (const s of symbols) startRecording(s);
-    return;
-  }
+  /* Sockets open either way. A viewer on a non-recording instance still gets a live chart; the
+     only thing the lock decides is whether what those sockets hear reaches the disk. */
   for (const s of symbols) startRecording(s);
   process.once('exit', releaseRecorderLock);
   process.once('SIGINT', () => { releaseRecorderLock(); process.exit(0); });
   process.once('SIGTERM', () => { releaseRecorderLock(); process.exit(0); });
-  console.log(`[recorder] recording ${symbols.join(', ')}`);
-  /* The hourly truth check rides the recorder: same symbols, same lifetime. */
-  startIntegrity(recordedSymbols);
 
-  const run = () => {
-    runJournalImport().catch((e) => console.warn(`[recorder] import failed: ${(e as Error).message}`));
+  /* Silent until this process has EARNED the right to write. The default is on, for the CLIs that
+     drive this module directly, so a server has to say otherwise before its sockets connect. */
+  setJournalRecording(false);
+
+  let claimed = false;
+  let running = false;
+  /* Everything that belongs to the RECORDER rather than to the server. Idempotent, because the
+     lock can be won late - and lost, and won again. */
+  const becomeRecorder = () => {
+    setJournalRecording(true);
+    if (running) return;
+    running = true;
+    console.log(`[recorder] recording ${symbols.join(', ')}`);
+    /* The hourly truth check rides the recorder: same symbols, same lifetime. */
+    startIntegrity(recordedSymbols);
+    const run = () => {
+      runJournalImport().catch((e) => console.warn(`[recorder] import failed: ${(e as Error).message}`));
+    };
+    /* First import shortly after boot - the REST seed needs a moment to land in the journal - then
+       on the quarter-hour cadence the APEP sync used to run at. */
+    setTimeout(run, 20_000).unref?.();
+    setInterval(run, IMPORT_EVERY_MS).unref?.();
   };
-  /* First import shortly after boot - the REST seed needs a moment to land in the journal - then
-     on the quarter-hour cadence the APEP sync used to run at. */
-  setTimeout(run, 20_000).unref?.();
-  setInterval(run, IMPORT_EVERY_MS).unref?.();
+
+  /* ONE writer, whatever else is running on this machine. A second instance - another port, a dev
+     server someone left up - would otherwise open its own socket and append its own copy of every
+     print, and two copies of a trade are indistinguishable from one trade that happened twice. */
+  const onLost = () => {
+    setJournalRecording(false);
+    console.warn('[recorder] lock lost - this process has STOPPED writing to the journal');
+  };
+
+  /* AND KEEP TRYING. The first version of this asked once, at boot, which traded one failure for
+     another: the holder was stopped at 13:57 and nothing recorded for the next six minutes,
+     because the only other process on the machine had decided at ITS boot that somebody else had
+     the job. A recording that stops when a different process exits is not a recording.
+
+     So the claim is re-attempted on a timer for as long as it is not held. The holder's lock goes
+     stale ninety seconds after its last heartbeat, and the next tick picks it up - one writer at
+     any moment, and a writer at every moment there is a process able to be one. */
+  const tryClaim = () => {
+    if (recorderLockStatus().held) return;
+    const lock = acquireRecorderLock(port, onLost);
+    if (lock.held) becomeRecorder();
+    else if (!claimed) {
+      claimed = true;
+      console.warn(
+        `[recorder] NOT recording: ${lock.reason}. This process serves charts only; the journal, ` +
+          'the fold and the integrity check belong to the lock holder - it will take them over if ' +
+          'that process goes away.',
+      );
+    }
+  };
+  tryClaim();
+  setInterval(tryClaim, CLAIM_RETRY_MS).unref?.();
 }

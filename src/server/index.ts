@@ -1892,7 +1892,7 @@ startNews();
    symbol's socket opens at boot and stays open, every print lands in a local journal, and the
    journal folds into the warehouse on the same fifteen-minute cadence the old sync ran at. The
    official archive still overwrites all of it when it publishes. */
-startRecorder(PORT);
+/* Started from inside listen(), below. */
 
 /* Chew through the per-day CVD index in the background so absolute anchoring is ready soon after
    boot instead of on someone's first request. */
@@ -1908,8 +1908,23 @@ scheduleOiCatchUp(
   ])],
 );
 
+/* A port already in use is a second server, and the honest answer is to say which and stop - not
+   to print a stack trace and leave half a process running against someone else's data. */
+server.on('error', (e: NodeJS.ErrnoException) => {
+  if (e.code === 'EADDRINUSE') {
+    console.error(`\n  Port ${PORT} is already in use - another server is running.`);
+    console.error('  Stop it, or start this one with PORT=<other> npm run serve\n');
+    process.exit(1);
+  }
+  throw e;
+});
+
 server.listen(PORT, () => {
   console.log(`\n  Orderflow preview:  http://localhost:${PORT}\n`);
+  /* The recorder starts only once the port is WON. A process that cannot have it must not take
+     the recorder lock on its way to dying, or the machine's real recorder waits out a ninety
+     second staleness window for a claim that lasted an instant. */
+  startRecorder(PORT);
   for (const d of scanDatasets()) {
     console.log(
       `  ${d.venue}:${d.symbol}  tick $${d.tick}  ${d.tfMs / 60_000}m  ` +
