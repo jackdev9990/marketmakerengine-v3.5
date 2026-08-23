@@ -17,7 +17,7 @@ import { saveSettings, defaults } from './settings.js';
 import { openTemplates } from './templates.js';
 import { askConfirm } from './ask.js';
 import { renderPage } from './settings-dialog.js';
-import { markerPages, markerPresetValues } from './settings-exo.js';
+import { markerPages, markerActionValues } from './settings-exo.js';
 import { openWindow, closeWindow } from './window.js';
 import { lucide } from './icons.js';
 
@@ -442,17 +442,20 @@ export const INDICATORS = {
 function onAction(action, S, api, repaint) {
   if (!action) return;
 
-  if (action.startsWith('mrkPreset:')) {
-    const values = markerPresetValues(action.slice('mrkPreset:'.length));
-    if (!values) return;
-    for (const [path, value] of Object.entries(values)) {
-      const [g, k] = path.split('.');
-      if (S[g] && S[g].fields[k]) S[g].fields[k].value = value;
+  /* The marker pages' own buttons - presets, and where the lines start. One function answers
+     them for both dialogs; see markerActionValues. */
+  {
+    const values = markerActionValues(action);
+    if (values) {
+      for (const [path, value] of Object.entries(values)) {
+        const [g, k] = path.split('.');
+        if (S[g] && S[g].fields[k]) S[g].fields[k].value = value;
+      }
+      saveSettings(S);
+      api.apply();
+      repaint();
+      return;
     }
-    saveSettings(S);
-    api.apply();
-    repaint();
-    return;
   }
 
   /* Everything else is the host's to run - Manage Sessions opens a window this module does not

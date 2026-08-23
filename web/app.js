@@ -979,6 +979,44 @@ try {
   }
 } catch { /* private mode: the default simply stays */ }
 
+/* One-shot migration: the markers open on a chart somebody can read.
+ *
+ * TWO THINGS, both of them "the default was never a preference".
+ *
+ * Every period spans the whole chart. A line that starts where its period started is correct
+ * and is not uniform - today begins at today s open, last month begins off the left of the
+ * window - so six periods drew six different left edges and the tags stepped down the screen in
+ * a staircase. The shipped answer has been the full span for a while; installs that were saved
+ * before that, or that took a preset which did not name it, are still holding the staircase.
+ * The two buttons on the Markers page set this either way afterwards.
+ *
+ * And the week and the month ship switched off. Seventeen lines the moment somebody ticks the
+ * master switch is a wall rather than a feature. Only an install still holding the shipped
+ * level set for those periods is moved: anyone who chose their own levels there chose them.
+ */
+try {
+  if (!localStorage.getItem('orderflow.migrated.mrkStarter')) {
+    const GROUPS = ['mrkDay', 'mrkPrevDay', 'mrkWeek', 'mrkPrevWeek', 'mrkMonth', 'mrkPrevMonth'];
+    for (const g of GROUPS) {
+      if (v(S.settings, `${g}.extendLeft`) === false) setV(S.settings, `${g}.extendLeft`, true);
+    }
+    /* The level sets these four shipped with, before the master switch was turned off. */
+    const SHIPPED = {
+      mrkWeek: ['high', 'low', 'vah', 'val'],
+      mrkPrevWeek: ['open', 'high', 'low'],
+      mrkMonth: ['open'],
+      mrkPrevMonth: ['open', 'high', 'low'],
+    };
+    const LEVELS = ['open', 'high', 'low', 'close', 'vwap', 'eq', 'poc', 'vah', 'val'];
+    for (const [g, on] of Object.entries(SHIPPED)) {
+      const untouched = LEVELS.every((k) => v(S.settings, `${g}.${k}`) === on.includes(k));
+      if (untouched && v(S.settings, `${g}.enable`) === true) setV(S.settings, `${g}.enable`, false);
+    }
+    localStorage.setItem('orderflow.migrated.mrkStarter', '1');
+    saveSettings(S.settings);
+  }
+} catch { /* private mode: the default simply stays */ }
+
 /* One-shot migration: marker labels get their boxes BACK.
  *
  * They were taken away because a column of hairline boxes stacked against the price axis read as

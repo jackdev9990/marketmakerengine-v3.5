@@ -440,9 +440,9 @@ export const MARKER_LEVELS = [
  * @param {string} prefix  level prefix as it appears on the chart: d, pd, w, pw, m, pm
  * @param {string[]} on    which level keys default to enabled, from the owner's install
  */
-function periodGroup(title, prefix, lineColor, on) {
+function periodGroup(title, prefix, lineColor, on, enabled) {
   const fields = {
-    enable: bool(`Enable ${title.toLowerCase()}`, true),
+    enable: bool(`Enable ${title.toLowerCase()}`, enabled !== false),
     color: color('Period colour', lineColor),
     /* ON, so every period's line spans the same way.
      *
@@ -593,12 +593,23 @@ function markerGroups() {
       },
     },
 
+    /* WHAT IS ON THE CHART THE FIRST TIME SOMEBODY SWITCHES THIS ON.
+     *
+     * All six periods used to ship enabled, which is seventeen lines and eight tag columns the
+     * moment the master switch is ticked - a wall, not a feature. Somebody arriving from
+     * TradingView, where a horizontal line is something you draw one at a time, reads that as
+     * noise and switches the whole thing back off.
+     *
+     * Today and yesterday ship on; the week and the month ship off with their levels chosen and
+     * waiting, one switch away on their own page or through the swing preset. Nine lines, which
+     * is exactly what the reference terminal draws on the owner's own chart: dOpen dHigh dLow
+     * dPOC dVAH dVAL, and pdOpen pdVAH pdVAL. */
     mrkDay: periodGroup('Developing day', 'd', C.day, ['open', 'high', 'low', 'poc', 'vah', 'val']),
     mrkPrevDay: periodGroup('Previous day', 'pd', C.prevDay, ['open', 'vah', 'val']),
-    mrkWeek: periodGroup('Developing week', 'w', C.week, ['high', 'low', 'vah', 'val']),
-    mrkPrevWeek: periodGroup('Previous week', 'pw', C.prevWeek, ['open', 'high', 'low']),
-    mrkMonth: periodGroup('Developing month', 'm', C.month, ['open']),
-    mrkPrevMonth: periodGroup('Previous month', 'pm', C.prevMonth, ['open', 'high', 'low']),
+    mrkWeek: periodGroup('Developing week', 'w', C.week, ['high', 'low', 'vah', 'val'], false),
+    mrkPrevWeek: periodGroup('Previous week', 'pw', C.prevWeek, ['open', 'high', 'low'], false),
+    mrkMonth: periodGroup('Developing month', 'm', C.month, ['open'], false),
+    mrkPrevMonth: periodGroup('Previous month', 'pm', C.prevMonth, ['open', 'high', 'low'], false),
   };
 }
 
@@ -1043,9 +1054,10 @@ function appearanceGroup() {
         uiScale: pick('Interface text size', 'Default', ['Compact', 'Default', 'Large', 'Larger'],
           'Scales the type and the control heights across the whole interface. The chart’s own '
           + 'figures are set separately, under Chart › Font.'),
-        uiFont: pick('Interface font', 'Inter', ['Inter', 'System', 'Condensed', 'Monospace'],
-          'The face used by the toolbar, dialogs and settings. Inter is the product’s own; '
-          + 'System hands the chrome back to the operating system.'),
+        uiFont: pick('Interface font', 'Plex', ['Plex', 'Inter', 'System', 'Condensed', 'Monospace'],
+          'The face used by the toolbar, dialogs and settings. Plex is the product’s own - IBM '
+          + 'Plex Sans, chosen for its figures; System hands the chrome back to the operating '
+          + 'system.'),
         theme: pick('Appearance', 'TradingView',
           ['TradingView', 'TradingView Light', 'Familiar', 'Own identity', 'Win32'],
           'TradingView is what this tool ships as: flat chrome on a blue-black ground, one blue ' +
@@ -1189,6 +1201,51 @@ const PRESET_SETS = {
 /** The presets a menu or a panel can offer: id and the words on the button. */
 export const MARKER_PRESETS = Object.entries(PRESET_SETS).map(([id, p]) => ({ id, label: p.label }));
 
+/* WHERE EVERY LINE STARTS, answered once for all six periods.
+ *
+ * Each period owns a switch for this, and it has to: somebody who wants last month to stop
+ * where last month stopped should be able to say so. But the setting people actually reach for
+ * is the one that applies to all of them, and reaching it meant opening six pages and finding
+ * the same row on each. Miss one and the chart shows the failure mode this feature has: today
+ * starting mid-screen, yesterday further left, the week further still - a staircase of six left
+ * edges where the eye wants one column of tags against one edge.
+ *
+ * Two buttons, and the per-period switches still say what each period is doing. */
+const SPAN_SETS = {
+  full: { label: 'Every line spans the whole chart', on: true },
+  period: { label: 'Each line starts where its period began', on: false },
+};
+
+/** The line-span choices a panel can offer: id and the words on the button. */
+export const MARKER_SPANS = Object.entries(SPAN_SETS).map(([id, s]) => ({ id, label: s.label }));
+
+/** A span choice as settings paths, the same shape a preset takes. */
+export function markerSpanValues(id) {
+  const set = SPAN_SETS[id];
+  if (!set) return null;
+  const out = {};
+  for (const p of MARKER_PERIODS) out[`${p.id}.extendLeft`] = set.on;
+  return out;
+}
+
+/**
+ * EVERY BUTTON THE MARKER PAGES CARRY, answered in one place.
+ *
+ * The two dialogs that render these pages - the settings browser and the indicator window -
+ * each had their own copy of "if the action starts with mrkPreset". A third kind of button
+ * therefore meant remembering to add it twice, and the one that gets forgotten is a control
+ * that renders, depresses and does nothing through whichever door was missed.
+ *
+ * @returns {Record<string, boolean>|null} settings path -> value, or null for an action that is
+ *   not one of these - which the caller passes on to its host.
+ */
+export function markerActionValues(action) {
+  const a = String(action || '');
+  if (a.startsWith('mrkPreset:')) return markerPresetValues(a.slice('mrkPreset:'.length));
+  if (a.startsWith('mrkSpan:')) return markerSpanValues(a.slice('mrkSpan:'.length));
+  return null;
+}
+
 /**
  * A preset as a flat map of settings path -> value, so the caller writes it through whatever door
  * it already owns and nothing here needs to know how settings are stored or saved.
@@ -1235,6 +1292,11 @@ export function markerPages() {
       { button: 'Value areas only - POC, VAH, VAL', action: 'mrkPreset:value' },
       { button: 'Everything on', action: 'mrkPreset:all' },
       { button: 'Clear every level', action: 'mrkPreset:none' },
+
+      { head: 'Where the lines start' },
+      { note: 'Every period has its own switch for this on its own page. These two set all six at once, which is what stops the tags stepping down the screen in a staircase.' },
+      { button: 'Every line spans the whole chart', action: 'mrkSpan:full' },
+      { button: 'Each line starts where its period began', action: 'mrkSpan:period' },
 
       { head: 'How they are drawn' },
       'mrk.fontSize',
