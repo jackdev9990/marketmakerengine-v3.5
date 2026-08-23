@@ -3808,7 +3808,11 @@ function draw() {
         ctx.stroke();
         ctx.restore();
       }
-      axisTag(ctx, plotW, t.y, full(t.price, S.priceDp ?? 1), PALETTE.bg, PALETTE.ink, t.colour);
+      /* On the axis, not cut into it. The ground was PALETTE.bg - DARKER than the panel grey the
+         axis column is painted in - so every level tag read as a hole punched through the strip
+         while the crosshair's own readout, on the same axis, sat on it as a raised chip. Same
+         ground for both now: a tag is a chip, and the axis is the thing it sits on. */
+      axisTag(ctx, plotW, t.y, full(t.price, S.priceDp ?? 1), PALETTE.panel2, PALETTE.ink, t.colour);
     }
   }
 
