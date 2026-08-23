@@ -293,6 +293,8 @@
 .set-col:nth-child(1) { width: 16px; }          /* the checkbox */
 .set-col:nth-child(2),
 .set-col:nth-child(3) { width: 34px; }          /* .cf, swatch plus its border */
+.set-col:nth-child(4),
+.set-col:nth-child(5) { width: 23px; }          /* .pf, two 11px cells and their gap */
 
 /* a layout row naming a field that does not exist is meant to be loud */
 .set-missing {
@@ -396,6 +398,39 @@
    input takes the flexible width and squeezed the switch down to a sliver you could see but not
    read as a checkbox. Its size is fixed by what it IS, not by what is left over. */
 .fld-multi > .cf { flex: 0 0 auto; }
+
+/* WHERE A TAG SITS, as a picture of where it sits - see pos-field.js.
+   Two columns for the two ends of the line, three rows for above, astride and below it. */
+.pf {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 1px;
+  flex: 0 0 auto;
+}
+.pf-row { display: flex; gap: 1px; }
+.pf-cell {
+  width: 11px;
+  height: 6px;
+  padding: 0;
+  border: 1px solid var(--line-2);
+  border-radius: 1px;
+  background: none;
+  cursor: pointer;
+}
+.pf-cell:hover { border-color: var(--ink); }
+/* Lit in the level's own colour, so the column reads as the levels it belongs to. */
+.pf-cell.on {
+  background: var(--pf-c, var(--accent));
+  border-color: var(--pf-c, var(--accent));
+}
+/* Following the chart-wide default rather than set here: the same cell, hollow. Both states show
+   WHERE the tag is; only the fill says who decided. */
+.pf-cell.on.inherit {
+  background: none;
+  box-shadow: inset 0 0 0 2px var(--pf-c, var(--accent));
+  border-color: var(--pf-c, var(--accent));
+}
+.pf-cell:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
 
 /* colour swatch: a native input styled down to a chip, because the OS picker is better than
    anything worth hand-rolling */
@@ -2262,6 +2297,84 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 
 /* The tile row is the account page's furniture. On the board there are no tiles, and an empty
    grid still holds its padding - a 24px band of nothing between the header and the first row. */
+
+/* ------------------------------------------------- the account's curve (lib/wallet-chart.js)
+
+   Sits under the KPI tiles and over the tables, which is where HyperDiscipline puts it and the
+   only place that answers how the account got to the numbers above it. The canvas draws its own
+   grid, trace and amounts; everything here is the chrome around it. */
+.wv-chart {
+  flex: 0 0 auto;
+  padding: 14px 16px 4px;
+  border-bottom: 1px solid var(--hd-border);
+}
+.wv-chart[hidden] { display: none; }
+/* The module mounts everything inside one root of its own, so a host can place it without
+   knowing what it contains. */
+.wc-root { display: block; }
+/* Retired when the server has no portfolio route - see `absent` in wallet-chart.js. An author
+   `display` outranks the UA's [hidden] rule, so the attribute only works if this says so. */
+.wc-root[hidden] { display: none; }
+.wc-bar { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 8px; }
+.wc-pills, .wc-modes { display: flex; gap: 2px; }
+/* The window and the metric are the same kind of control - a place you are, not a button you
+   press - so they wear the tab strip's own clothes rather than inventing a third shape. */
+.wc-pill, .wc-mode {
+  padding: 3px 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-dim);
+  font: 600 11px var(--ui);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.wc-pill:hover, .wc-mode:hover { color: var(--ink); }
+.wc-pill.on, .wc-mode.on { background: var(--sel); color: var(--ink); }
+/* The metric pair is a different question from the window, so a rule separates them rather than a
+   gap - at the same gap size the six controls read as one row of six. */
+.wc-modes { margin-left: 6px; padding-left: 8px; border-left: 1px solid var(--line); }
+/* The headline is the number the chart exists to state, so it sits at the far end where a reader
+   lands last and stays. */
+.wc-headline { margin-left: auto; text-align: right; min-width: 0; }
+.wc-hlabel { font: 11px var(--ui); color: var(--ink-faint); letter-spacing: .02em; }
+.wc-hvalue {
+  font: 600 18px var(--ui);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.01em;
+  line-height: 1.15;
+}
+.wc-hvalue.up { color: var(--buy-hi); }
+.wc-hvalue.down { color: var(--sell-hi); }
+.wc-stage { position: relative; }
+.wc-canvas { display: block; width: 100%; touch-action: none; }
+.wc-card {
+  position: absolute;
+  top: 8px;
+  z-index: 2;
+  padding: 6px 9px;
+  border: 1px solid var(--line-2);
+  border-radius: 7px;
+  background: var(--panel-2);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .5);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.wc-card[hidden] { display: none; }
+.wc-card-t { font: 10px var(--ui); color: var(--ink-faint); }
+.wc-card-v { font: 600 13px var(--ui); font-variant-numeric: tabular-nums; margin-top: 1px; }
+.wc-card-v.up { color: var(--buy-hi); }
+.wc-card-v.down { color: var(--sell-hi); }
+
+@media (max-width: 640px) {
+  /* The metric pair keeps its rule but loses the headline's shoulder: at this width the six
+     controls and an eighteen-pixel number cannot share a line. */
+  .wc-bar { flex-wrap: wrap; }
+  .wc-headline { margin-left: auto; }
+  .wv-chart { padding: 10px 10px 2px; }
+}
+
 .wv-kpis:empty, .wv-tabs:empty { display: none; }
 /* The one text column after five numeric ones needs a gutter, or "4.36x" and "BTC long $77.18M"
    read as one run-on value. */

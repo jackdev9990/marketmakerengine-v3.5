@@ -35,6 +35,8 @@
 import { lucide } from './icons.js';
 import { showMenuAt } from './menu.js';
 import { askText } from './ask.js';
+/* The account's own curve, ported from HyperDiscipline - see wallet-chart.js. */
+import { createWalletChart } from './wallet-chart.js';
 
 /* ---- the reference's own constants, copied rather than approximated ---- */
 const COL_TMPL = 'minmax(150px, 190px) 68px 156px 1fr 138px 104px 104px 124px 116px 104px 124px';
@@ -257,6 +259,14 @@ export function renderWalletView(host, opts = {}) {
   root.appendChild(head);
   const kpis = el('div', 'wv-kpis');
   root.appendChild(kpis);
+  /* THE CURVE SITS WHERE HD PUTS IT: under the tiles, over the tables. The tiles say what the
+     account is worth right now and the tables say what it holds; between them is the only place
+     that answers how it got here. Built once and handed an address, so switching wallets does not
+     rebuild a canvas. Only the account view has one - the watchlist is many wallets and none of
+     them is "the" account. */
+  const chartHost = el('div', 'wv-chart');
+  root.appendChild(chartHost);
+  const chart = createWalletChart(chartHost);
   const tabbar = el('div', 'wv-tabs');
   root.appendChild(tabbar);
   const body = el('div', 'wv-body');
@@ -329,6 +339,10 @@ export function renderWalletView(host, opts = {}) {
 
   function mountBoard() {
     state.mode = 'board';
+    /* The watchlist is many wallets and none of them is "the" account, so the curve has nothing to
+       be a curve OF. Hidden rather than emptied - an empty plot above a list of wallets reads as a
+       chart that failed to load. */
+    chartHost.hidden = true;
     state.tracked = loadTracked();
     paintBoardHead();
     kpis.innerHTML = '';
@@ -1115,6 +1129,8 @@ export function renderWalletView(host, opts = {}) {
   function mountAccount(address) {
     state.mode = 'account';
     state.address = String(address || '').toLowerCase();
+    chartHost.hidden = false;
+    chart.setAddress(state.address);
     state.account = null;
     state.sig = '';
     state.error = '';
@@ -1156,6 +1172,7 @@ export function renderWalletView(host, opts = {}) {
       clearInterval(state.boardTimer);
       clearInterval(state.markTimer);
       if (state.ro) state.ro.disconnect();
+      chart.destroy();
       root.remove();
     },
   };
