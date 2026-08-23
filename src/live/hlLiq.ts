@@ -284,6 +284,22 @@ function seedFromDisk(): void {
   }
   if (!rows.length) return;
   rows.sort((a, b) => a.ts - b.ts);
+  /* THE COOLDOWN HAS TO SURVIVE A RESTART, and it did not.
+   *
+   * `announced` is in-memory, so every deploy re-published every warning that was still standing -
+   * observed in production within minutes of shipping it: the same $23.1M BTC short announced at
+   * 12:43 and again at 12:47, either side of a service restart. A warning repeated because we
+   * restarted is a warning that means nothing, and deploys are the one moment it would happen to
+   * every one of them at once.
+   *
+   * The recording is the memory. Every announcement was written to disk when it was made, so the
+   * boot seed already has them - it only had to read them back. */
+  for (const r of rows) {
+    if (r.kind !== 'imminent' || !r.address || !r.coin) continue;
+    const key = `${r.address}|${r.coin}`;
+    const prev = announced.get(key);
+    if (!prev || r.ts > prev.at) announced.set(key, { at: r.ts, away: Number(r.away) || 0 });
+  }
   for (const r of rows.slice(-KEEP)) {
     normaliseLegacyPrice(r);
     recent.push(r);
