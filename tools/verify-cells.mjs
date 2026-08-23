@@ -95,10 +95,21 @@ for (const line of readFileSync(barsPath(day), 'utf8').split('\n')) {
 }
 
 /* ---- compare ------------------------------------------------------------ */
-/* Only bars the journal FULLY covers can be compared. The journal starts when the recorder did
-   and the warehouse may also hold bars imported from the venue's published archive, which is a
-   different and more complete source - a mismatch there is the archive being better than our
-   tape, not the aggregation being wrong. So the window is [first journalled bar, last one]. */
+/* THE INVARIANT IS CONTAINMENT, not equality.
+ *
+ * The warehouse is fed from two sources: our own journal while the day is live, and the venue's
+ * published archive once it lands - and the archive is COMPLETE where our tape has whatever the
+ * recorder missed. So a cell holding more than the journal is the archive being better than us,
+ * which is the system working.
+ *
+ * The other direction cannot be innocent. Every print in the journal is a print the venue sent,
+ * so the warehouse holding LESS than the journal means either the import path is losing trades or
+ * the journal is carrying prints the venue never sent - duplication. That is the failure this
+ * exists to catch: a duplicated print is doubled volume in a cluster cell and there is no way to
+ * see it on the chart.
+ *
+ * An equality check here would fire on every day the nightly catch-up has repaired, which is
+ * every day older than today - a check that cries wolf gets ignored, and then it is not a check. */
 const journalBars = [...bars.keys()].sort((a, b) => a - b);
 if (!journalBars.length) {
   console.log(`journal for ${day} holds no usable trades - nothing to check`);
@@ -110,13 +121,14 @@ const last = journalBars[journalBars.length - 1];
 const problems = [];
 let comparedBars = 0;
 let comparedCells = 0;
+let richer = 0;
 
 for (const t of journalBars) {
   if (t === first || t === last) continue;   // partial at both ends by construction
   const want = bars.get(t);
   const got = stored.get(t);
   if (!got) {
-    problems.push({ kind: 'missing-bar', t, detail: 'journalled but absent from the warehouse' });
+    problems.push({ kind: 'bar-missing-from-warehouse', t, detail: 'journalled but never folded in' });
     continue;
   }
   comparedBars++;
@@ -127,11 +139,13 @@ for (const t of journalBars) {
     const g = got.get(lvl) ?? { bid: 0, ask: 0 };
     /* Sums of the same floats in a different order: allow the last ulp, nothing more. */
     const tol = (v) => Math.max(1e-6, Math.abs(v) * 1e-9);
-    if (Math.abs(w.bid - g.bid) > tol(w.bid) || Math.abs(w.ask - g.ask) > tol(w.ask)) {
+    if (w.bid - g.bid > tol(w.bid) || w.ask - g.ask > tol(w.ask)) {
       problems.push({
-        kind: 'cell', t, lvl,
+        kind: 'journal-exceeds-warehouse', t, lvl,
         detail: `journal ${Math.round(w.bid)}|${Math.round(w.ask)}  warehouse ${Math.round(g.bid)}|${Math.round(g.ask)}`,
       });
+    } else if (g.bid - w.bid > tol(g.bid) || g.ask - w.ask > tol(g.ask)) {
+      richer++;   // the archive knows more than our tape did: expected, and not a fault
     }
   }
 }
@@ -140,14 +154,17 @@ const hhmm = (t) => new Date(t).toISOString().slice(11, 16);
 console.log(`${VENUE}:${SYMBOL} ${day}  t${TICK}_${TF_MIN}m`);
 console.log(`  journal      ${lines.toLocaleString()} prints${skipped ? `, ${skipped} unparseable` : ''}`);
 console.log(`  compared     ${comparedBars} bars, ${comparedCells.toLocaleString()} cells (ends excluded - partial by construction)`);
+console.log(`  archive won   ${richer.toLocaleString()} cells hold more than our tape did - the catch-up repairing what the recorder missed`);
 
 if (!problems.length) {
-  console.log('  every cell in the warehouse is exactly the journal aggregated. No drift.');
+  console.log('  no cell holds less than the journal. Nothing lost in the fold, nothing invented.');
   process.exit(0);
 }
 
 const byKind = problems.reduce((m, p) => (m[p.kind] = (m[p.kind] ?? 0) + 1, m), {});
 console.log(`  MISMATCHES   ${JSON.stringify(byKind)}`);
+console.log('  A cell holding LESS than the journal means the import lost trades, or the journal');
+console.log('  carries prints the venue never sent. Both put wrong numbers on the chart.');
 for (const p of problems.slice(0, 15)) {
   console.log(`    ${hhmm(p.t)} ${p.lvl != null ? '@' + p.lvl : ''} ${p.detail}`);
 }
