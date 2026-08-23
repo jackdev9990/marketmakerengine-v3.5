@@ -768,9 +768,14 @@ function optionsOf(d) {
  *
  * `pts` are the anchors already in screen space; `d` is the drawing; `g` is the chart geometry.
  */
-export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer } = {}) {
+export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {}) {
   const o = optionsOf(d);
-  const dim = d.locked ? 0.65 : 1;
+  /* The weight everything here is drawn at. It used to be the locked fade and nothing else, so a
+     profile the user had set to 40% opacity came out at full strength - the slider moved, the
+     value reached the context, and this line overwrote it before the first row was filled. The
+     caller passes what the drawing is actually worth; the fallback is the old behaviour, for the
+     harness that calls this function directly. */
+  const dim = alpha != null ? alpha : (d.locked ? 0.65 : 1);
   /* THE PROFILE IS TWO OBJECTS IN ONE.
    *
    * The histogram is CONTEXT - where the market has already been - and belongs behind the candles,

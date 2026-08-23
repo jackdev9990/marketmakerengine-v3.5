@@ -1517,7 +1517,11 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
      away. Cases below that reset the alpha to a literal still lose it; those are noted where they
      are, and the anchored VWAP - which is the one this pass rebuilt - carries it all the way. */
   const inAlpha = ctx.globalAlpha;
-  ctx.globalAlpha = inAlpha * (d.locked ? 0.65 : 1);
+  /* Every alpha a paint sets is a FRACTION of the drawing's own, never an absolute. Written as
+     a literal it silently un-fades a drawing someone deliberately faded, which is how eleven of
+     the twenty-eight types came to ignore their own opacity slider. */
+  const A = (v = 1) => inAlpha * (d.locked ? 0.65 : 1) * v;
+  ctx.globalAlpha = A(inAlpha);
 
   switch (d.type) {
     case 'hline':
@@ -1584,7 +1588,7 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
       const y2 = Math.max(pts[0].y, pts[1].y);
 
       ctx.save();
-      ctx.globalAlpha = 0.1;
+      ctx.globalAlpha = A(0.1);
       ctx.fillStyle = col;
       ctx.fillRect(x1, y1, x2 - x1, y2 - y1);
 
@@ -1593,7 +1597,7 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
       const mx = (x1 + x2) / 2;
       const my = (y1 + y2) / 2;
       const rightward = d.points[1].t >= d.points[0].t;
-      ctx.globalAlpha = 0.9;
+      ctx.globalAlpha = A(0.9);
       ctx.strokeStyle = col;
       ctx.lineWidth = 1.4;
       ctx.beginPath();
@@ -1639,7 +1643,7 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
       let cardY = up ? y1 - hCard - 8 : y2 + 8;
       cardY = Math.max(2, Math.min(cardY, H - hCard - 2));
 
-      ctx.globalAlpha = 1;
+      ctx.globalAlpha = A(1);
       ctx.fillStyle = col;
       ctx.beginPath();
       ctx.roundRect(cardX, cardY, wCard, hCard, 4);
@@ -1648,7 +1652,7 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
       ctx.textAlign = 'center';
       ctx.fillText(lines[0], cardX + wCard / 2, cardY + 15);
       ctx.font = `11px ${PALETTE.ui}`;
-      ctx.globalAlpha = 0.85;
+      ctx.globalAlpha = A(0.85);
       ctx.fillText(lines[1], cardX + wCard / 2, cardY + 28);
       ctx.textAlign = 'left';
       ctx.restore();
@@ -1679,7 +1683,7 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
        * is the point - a profile of the visible window already exists on the right edge and it
        * moves when you scroll; this one is nailed to two timestamps and stays there.
        */
-      drawFrvp(ctx, d, pts, g, { hovered, selected, layer });
+      drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha: A() });
       break;
     }
     case 'position': {
@@ -1706,17 +1710,17 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
       const zone = (yA, yB, col) => {
         const top = Math.min(yA, yB);
         const h = Math.abs(yB - yA);
-        ctx.globalAlpha = 0.11 * (d.locked ? 0.65 : 1);
+        ctx.globalAlpha = A(0.11);
         ctx.fillStyle = col;
         ctx.fillRect(x, top, w, h);
-        ctx.globalAlpha = 0.75 * (d.locked ? 0.65 : 1);
+        ctx.globalAlpha = A(0.75);
         ctx.strokeStyle = col;
         ctx.lineWidth = 1;
         ctx.strokeRect(Math.round(x) + 0.5, Math.round(top) + 0.5, Math.round(w), Math.round(h));
       };
       zone(yE, yT, profitCol);
       zone(yE, yS, riskCol);
-      ctx.globalAlpha = d.locked ? 0.65 : 1;
+      ctx.globalAlpha = A();
       ctx.strokeStyle = PALETTE.ink;
       ctx.lineWidth = 1;
       ctx.beginPath();
@@ -1754,24 +1758,24 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
       for (let i = 0; i < FIB_LEVELS.length - 1; i++) {
         const yA = g.yOf(lo + (hi - lo) * FIB_LEVELS[i]);
         const yB = g.yOf(lo + (hi - lo) * FIB_LEVELS[i + 1]);
-        ctx.globalAlpha = (i % 2 ? 0.10 : 0.05) * (d.locked ? 0.65 : 1);
+        ctx.globalAlpha = A((i % 2 ? 0.10 : 0.05));
         ctx.fillStyle = base;
         ctx.fillRect(x1, Math.min(yA, yB), x2 - x1, Math.abs(yB - yA));
       }
-      ctx.globalAlpha = d.locked ? 0.65 : 1;
+      ctx.globalAlpha = A();
 
       for (const lv of FIB_LEVELS) {
         const price = lo + (hi - lo) * lv;
         const y = Math.round(g.yOf(price)) + 0.5;
         const edge = lv === 0 || lv === 1;
         ctx.strokeStyle = base;
-        ctx.globalAlpha = edge ? 0.95 : 0.5;
+        ctx.globalAlpha = A(edge ? 0.95 : 0.5);
         ctx.lineWidth = edge ? 1.4 : 1;
         ctx.beginPath();
         ctx.moveTo(x1, y);
         ctx.lineTo(x2, y);
         ctx.stroke();
-        ctx.globalAlpha = 1;
+        ctx.globalAlpha = A(1);
         pill(ctx, x1 + 4, y, `${(lv * 100).toFixed(1)}  ${price.toFixed(1)}`,
           PALETTE.panel2, edge ? PALETTE.ink : PALETTE.inkDim);
       }
@@ -1985,7 +1989,7 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
       ctx.stroke();
       // the channel is the fit plus the widest deviation, which is what makes it readable
       const dev = Math.abs(g.yOf(0) - g.yOf(r.dev));
-      ctx.globalAlpha = (d.locked ? 0.65 : 1) * 0.5;
+      ctx.globalAlpha = A(0.5);
       ctx.setLineDash([4, 3]);
       for (const s of [-1, 1]) {
         ctx.beginPath();
@@ -1994,7 +1998,7 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
         ctx.stroke();
       }
       ctx.setLineDash([]);
-      ctx.globalAlpha = d.locked ? 0.65 : 1;
+      ctx.globalAlpha = A();
       break;
     }
     case 'arrow': {
@@ -2318,14 +2322,14 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
         const y1 = Math.min(pts[0].y, pts[1].y);
         const w2 = Math.abs(pts[1].x - pts[0].x);
         const h2 = Math.abs(pts[1].y - pts[0].y);
-        ctx.globalAlpha = 0.08;
+        ctx.globalAlpha = A(0.08);
         ctx.fillStyle = col;
         ctx.fillRect(x1, y1, w2, h2);
-        ctx.globalAlpha = 0.9;
+        ctx.globalAlpha = A(0.9);
         ctx.setLineDash([4, 4]);
         ctx.strokeRect(x1 + 0.5, y1 + 0.5, w2, h2);
         ctx.setLineDash([]);
-        ctx.globalAlpha = 1;
+        ctx.globalAlpha = A(1);
       }
       break;
     }
@@ -2394,13 +2398,13 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
       ctx.lineTo(b.x, b.y);
       ctx.stroke();
       ctx.setLineDash([2, 4]);
-      ctx.globalAlpha = 0.5;
+      ctx.globalAlpha = A(0.5);
       ctx.beginPath();
       ctx.moveTo(a.x, a.y);
       ctx.lineTo(a.x + Math.sign(b.x - a.x || 1) * Math.min(70, Math.abs(b.x - a.x) || 70), a.y);
       ctx.stroke();
       ctx.setLineDash([]);
-      ctx.globalAlpha = 1;
+      ctx.globalAlpha = A(1);
       const ang = Math.round(Math.atan2(a.y - b.y, b.x - a.x) * 180 / Math.PI);
       pill(ctx, a.x + 12, a.y - 12, `${ang}°`, PALETTE.panel2, PALETTE.ink);
       break;
@@ -2448,7 +2452,7 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
         c2a = c;
         c2b = { x: c.x + (b.x - a.x), y: c.y + (b.y - a.y) };
       }
-      ctx.globalAlpha = 0.08 * (d.locked ? 0.65 : 1);
+      ctx.globalAlpha = A(0.08);
       ctx.fillStyle = col;
       ctx.beginPath();
       ctx.moveTo(a.x, a.y);
@@ -2457,7 +2461,7 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
       ctx.lineTo(c2a.x, c2a.y);
       ctx.closePath();
       ctx.fill();
-      ctx.globalAlpha = d.locked ? 0.65 : 1;
+      ctx.globalAlpha = A();
       applyDash(ctx, d);
       ctx.beginPath();
       ctx.moveTo(a.x, a.y);
@@ -2492,13 +2496,13 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
       const ax = g.xOfTime(r.a.t);
       const bx = g.xOfTime(r.b.t);
       const line = (p1, p2, alpha) => {
-        ctx.globalAlpha = alpha;
+        ctx.globalAlpha = A(alpha);
         ctx.beginPath();
         ctx.moveTo(ax, g.yOf(p1));
         ctx.lineTo(bx, g.yOf(p2));
         ctx.stroke();
       };
-      ctx.globalAlpha = 0.07;
+      ctx.globalAlpha = A(0.07);
       ctx.fillStyle = col;
       ctx.beginPath();
       ctx.moveTo(ax, g.yOf(r.a.price + 2 * sd));
@@ -2512,7 +2516,7 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
       line(r.a.price + 2 * sd, r.b.price + 2 * sd, 0.55);
       line(r.a.price - 2 * sd, r.b.price - 2 * sd, 0.55);
       ctx.setLineDash([]);
-      ctx.globalAlpha = 1;
+      ctx.globalAlpha = A(1);
       break;
     }
     case 'pitchfork':
@@ -2555,21 +2559,21 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
       ctx.stroke();
       ctx.setLineDash([]);
       // the handle's own geometry, quiet, so the construction is legible while dragging
-      ctx.globalAlpha = 0.35;
+      ctx.globalAlpha = A(0.35);
       ctx.setLineDash([2, 4]);
       ctx.beginPath();
       ctx.moveTo(pb.x, pb.y);
       ctx.lineTo(pc.x, pc.y);
       ctx.stroke();
       ctx.setLineDash([]);
-      ctx.globalAlpha = 1;
+      ctx.globalAlpha = A(1);
       break;
     }
     default:
       break;
   }
 
-  ctx.globalAlpha = 1;
+  ctx.globalAlpha = A(1);
   /* A brush stroke offers its ENDS. A handle on each of forty captured points renders the
      stroke as a chain of beads and buries the ink under its own grips - and there is nothing
      to grab mid-stroke anyway: freehand points move together, not one by one. */

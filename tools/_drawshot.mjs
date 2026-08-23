@@ -1,0 +1,45 @@
+/* Several drawing types at once, to eyeball the alpha rewrite. node tools/_drawshot.mjs <out> <tag> [base] */
+import { chromium } from 'playwright-core';
+import { readdirSync, existsSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+function findChromium() {
+  const root = join(process.env.LOCALAPPDATA ?? '', 'ms-playwright');
+  const dirs = readdirSync(root).filter((d) => /^chromium-\d+$/.test(d))
+    .sort((a, b) => Number(b.split('-')[1]) - Number(a.split('-')[1]));
+  for (const d of dirs) for (const sub of readdirSync(join(root, d))) {
+    if (sub.startsWith('chrome-')) { const exe = join(root, d, sub, 'chrome.exe'); if (existsSync(exe)) return exe; }
+  }
+  throw new Error('no chromium');
+}
+const OUT = process.argv[2];
+const TAG = process.argv[3] || 'draw';
+const BASE = process.argv[4] || 'http://localhost:8080';
+const browser = await chromium.launch({ executablePath: findChromium() });
+const page = await browser.newPage({ viewport: { width: 1680, height: 1050 }, deviceScaleFactor: 2 });
+const errs = [];
+page.on('pageerror', (e) => errs.push(String(e)));
+page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
+await page.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(1000);
+await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('orderflow.drawings.')) localStorage.removeItem(k); });
+await page.reload({ waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(6500);
+const frame = page.frames().find((f) => f !== page.mainFrame()) ?? page.mainFrame();
+await frame.locator('canvas').first().click({ position: { x: 900, y: 700 } });
+const draw = async (key, pts, opts = {}) => {
+  if (opts.alt) await page.keyboard.press(`Alt+${key}`);
+  else await page.keyboard.press(key);
+  await page.waitForTimeout(200);
+  for (const [x, y] of pts) { await page.mouse.click(x, y); await page.waitForTimeout(200); }
+  await page.waitForTimeout(400);
+};
+await draw('f', [[200, 300], [430, 620]]);          // fibonacci
+await draw('r', [[520, 260], [760, 520]]);          // rectangle
+await draw('m', [[820, 300], [980, 560]]);          // measure
+await draw('o', [[1060, 350], [1260, 250]]);        // position
+await page.keyboard.press('Escape');
+await page.mouse.move(1500, 950);
+await page.waitForTimeout(900);
+writeFileSync(join(OUT, `${TAG}.png`), await page.screenshot());
+console.log('errors', errs.slice(0, 5));
+await browser.close();

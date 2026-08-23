@@ -15,12 +15,13 @@ function findChromium() {
 }
 const OUT = process.argv[2];
 const TAG = process.argv[3] || 'bands';
+const BASE = process.argv[4] || 'http://localhost:8080';
 const browser = await chromium.launch({ executablePath: findChromium() });
 const page = await browser.newPage({ viewport: { width: 1680, height: 1050 }, deviceScaleFactor: 2 });
 const errs = [];
 page.on('pageerror', (e) => errs.push(String(e)));
 page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
-await page.goto('http://localhost:8080/', { waitUntil: 'domcontentloaded' });
+await page.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(1000);
 await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('orderflow.drawings.')) localStorage.removeItem(k); });
 await page.reload({ waitUntil: 'domcontentloaded' });
@@ -32,16 +33,17 @@ await page.waitForTimeout(250);
 await page.mouse.click(360, 620);
 await page.waitForTimeout(900);
 // turn every band on, keep default colours
-const key = await page.evaluate(() => {
+const key = await page.evaluate((pct) => {
   const k = Object.keys(localStorage).find((x) => x.startsWith('orderflow.drawings.'));
   const items = JSON.parse(localStorage.getItem(k));
   const bands = {};
   for (let n = 1; n <= 3; n++) for (const s of ['l', 'u']) bands[s + n] = { on: true };
   items[0].bands = bands;
   items[0].bandFill = true;
+  if (pct) { items[0].bandMode = 'Percentage'; items[0].bandMult = [0.15, 0.3, 0.5]; }
   localStorage.setItem(k, JSON.stringify(items));
   return k;
-});
+}, !!process.env.PCT);
 console.log('key', key);
 await page.reload({ waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(6500);
