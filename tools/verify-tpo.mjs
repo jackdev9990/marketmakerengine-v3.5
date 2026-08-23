@@ -256,6 +256,38 @@ console.log('\nnaked extends');
   check(Math.max(...ends2) === g.barsW, 'Rays Naked, Extend to Axis runs to the axis regardless');
 }
 
+/* ------------------------------------------------------------------ 3d. the price column */
+
+console.log('\nprice statistics column');
+{
+  /* Tall rows: the column prints, to the LEFT of the profile. */
+  const tall = geomFor({ yOf: (p2) => 800 - ((p2 - 64200) / 700) * 800 });
+  const r = recorder();
+  drawTpoSessions(r.ctx, MODEL, tall, cfgFor({
+    'tpoIb.priceStats': true, 'tpoIb.priceStatsFormat': 'TPO (Volume)',
+    'tpoBlocks.showLetters': false, 'tpoSet.showWidthMultChart': false,
+    'tpoSet.showTicksMultTop': false,
+  }));
+  const off = recorder();
+  drawTpoSessions(off.ctx, MODEL, tall, cfgFor({
+    'tpoIb.priceStats': false, 'tpoBlocks.showLetters': false,
+    'tpoSet.showWidthMultChart': false, 'tpoSet.showTicksMultTop': false,
+  }));
+  /* Identified by DIFFERENCE, not by a regex over the strings: everything else about the two
+     runs is the same, so whatever the first drew and the second did not is the column. */
+  const added = count(r.ops, 'fillText') - count(off.ops, 'fillText');
+  check(added > 0, `switching it on adds a figure per row (${added})`);
+
+  /* And each goes to the LEFT of ITS OWN profile, which is where the control's label says. */
+  const edges = new Set(MODEL.sessions.map((sn) => tall.barX(sn.firstIndex) - tall.barW / 2));
+  const onXs = r.ops.filter((o) => o.op === 'fillText').map((o) => o.args[1]);
+  const offXs = new Set(off.ops.filter((o) => o.op === 'fillText').map((o) => o.args[1]));
+  const newXs = onXs.filter((x) => !offXs.has(x));
+  const leftOfSome = newXs.every((x) => [...edges].some((e) => x < e + 0.001 && x > e - 40));
+  check(newXs.length > 0 && leftOfSome,
+    `each sits just left of its own profile (${newXs.length} figures)`);
+}
+
 /* ------------------------------------------------------------------ 4. the width stepper */
 
 console.log('\nwidth stepper');

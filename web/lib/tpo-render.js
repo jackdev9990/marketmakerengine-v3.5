@@ -401,6 +401,49 @@ function drawSessionLevels(ctx, s, geom, cfg, font, box, nextX) {
   }
 }
 
+/* THE PRICE STATISTICS COLUMN: one number per profile row, beside the profile.
+ *
+ * A silhouette says where price spent time. This says how much - and the two disagree often
+ * enough that the reference gives the column its own three formats. Printed to the LEFT, where
+ * the label says it goes and where the level captions at the profile's right edge are not.
+ *
+ * Skipped row by row when the row is too short for a digit, and skipped entirely when the widest
+ * number will not fit the gap: a column of half-printed figures is not a shorter column. */
+function drawPriceStats(ctx, s, geom, cfg, font, box) {
+  if (!cfg.priceStats) return;
+  const { yOf } = geom;
+  const rowTick = s.rowTick;
+  const size = Math.max(7, Math.min(11, cfg.fontInfoLabels));
+  if (box.rowH < size - 1) return;
+
+  const valueOf = (r) => (cfg.priceStatsFormat === 'TPO (Volume)' ? r.total
+    : cfg.priceStatsFormat === 'TPO (Volume, Delta)' ? r.delta
+      : r.count);
+  const fmt = (v) => (cfg.priceStatsShort ? short(v) : full(v, 0));
+
+  ctx.font = `${size}px ${font}`;
+  /* One measurement for the whole column: the widest row decides whether any of it prints. */
+  let widest = 0;
+  for (const r of s.rows) widest = Math.max(widest, ctx.measureText(fmt(valueOf(r))).width);
+  const gap = 5;
+  if (box.x0 - widest - gap < (geom.left || 0)) return;
+
+  ctx.textAlign = 'right';
+  for (const r of s.rows) {
+    const yTop = yOf(r.price + rowTick);
+    const h = Math.max(1, yOf(r.price) - yTop);
+    if (yTop + h < geom.clipTop || yTop > geom.clipBottom) continue;
+    if (h < size - 1) continue;
+    const v = valueOf(r);
+    ctx.fillStyle = cfg.priceStatsFormat === 'TPO (Volume, Delta)'
+      ? (v > 0 ? PALETTE.buy : v < 0 ? PALETTE.sell : cfg.priceStatsColor)
+      : cfg.priceStatsColor;
+    ctx.fillText(`${v > 0 && cfg.priceStatsFormat === 'TPO (Volume, Delta)' ? '+' : ''}${fmt(v)}`,
+      box.x0 - gap, yTop + h - Math.max(0, (h - size) / 2));
+  }
+  ctx.textAlign = 'left';
+}
+
 /** Structure marks: single prints, buy and sell tails, poor highs and lows. */
 function drawSessionStructure(ctx, s, geom, cfg, font, box, nextX) {
   const { yOf } = geom;
@@ -637,6 +680,7 @@ export function drawProfile(ctx, s, geom, cfg, opts) {
   const { x0, nextX, sessionColor, font } = opts;
   const box = drawSession(ctx, s, geom, cfg, font, sessionColor, nextX, x0);
   drawSessionVolumeProfile(ctx, s, geom, cfg, font, box, nextX);
+  drawPriceStats(ctx, s, geom, cfg, font, box);
   drawSessionLevels(ctx, s, geom, cfg, font, box, nextX);
   drawSessionStructure(ctx, s, geom, cfg, font, box, nextX);
   /* Arrows and the profile candle read the UNSUPPRESSED config: they are marks on the profile
@@ -1004,6 +1048,10 @@ export function buildTpoConfig(cfg, font) {
     ibFillUntilNext: cfg('tpoIb.fillUntilNext'),
     ibNakedExtend: cfg('tpoIb.nakedExtend'),
     ibColor: cfg('tpoIb.color'),
+    priceStats: cfg('tpoIb.priceStats'),
+    priceStatsFormat: cfg('tpoIb.priceStatsFormat'),
+    priceStatsShort: cfg('tpoIb.priceStatsShort'),
+    priceStatsColor: cfg('tpoIb.priceStatsColor'),
 
     vpShow: cfg('tpoVp.show'),
     vpOverlay: cfg('tpoVp.overlay'),

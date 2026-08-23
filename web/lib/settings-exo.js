@@ -80,6 +80,8 @@ export const FADING_MODES = ['Volume', 'TPO count', 'Time'];
 export const FADING_ALGOS = ['Linear', 'Exponential', 'Logarithmic'];
 export const INTERPOLATIONS = ['hsl', 'rgb', 'lab'];
 export const SPLIT_MODES = ['No split', 'Split by UTC+00', 'Split by chart session', 'Split by 4 sessions'];
+/* What the per-row column counts, in the reference's own three words. */
+export const PRICE_STAT_FORMATS = ['TPO', 'TPO (Volume)', 'TPO (Volume, Delta)'];
 export const VP_TYPES = ['Volume profile', 'Delta profile', 'Bid-Ask profile', 'Trades profile'];
 export const VP_TEXT_TYPES = ['None', 'Volume', 'Delta', 'Delta %', 'Trades'];
 export const DELTA_OVERLAY_TYPES = ['Delta % of Bar', 'Delta absolute', 'Delta % of total'];
@@ -297,6 +299,15 @@ function tpoGroups() {
         fillUntilNext: bool('IB fill space until next profile', false),
         nakedExtend: bool('IB Naked, Extend to Price', false),
         color: color('Initial balance colour', C.vwap),
+        /* PRICE STATISTICS, items 7-9 of the reference's IB & Stats panel. It is a number per
+           PROFILE ROW - how many TPOs, or how much traded, or the delta - printed in a column
+           beside the profile, and it is the difference between reading a shape and reading a
+           distribution. It lives in this group because that is the panel the reference puts it
+           in, not because it has anything to do with the initial balance. */
+        priceStats: bool('Price statistics (left col.)', false),
+        priceStatsFormat: pick('Price statistics format', 'TPO', PRICE_STAT_FORMATS),
+        priceStatsShort: bool('Price statistics short numbers', true),
+        priceStatsColor: color('Price statistics colour', C.dim),
       },
     },
 
@@ -1598,6 +1609,9 @@ export const EXO_PAGES = {
       'tpoIb.rangeText',
       'tpoIb.fillUntilNext',
       'tpoIb.nakedExtend',
+      { row: ['tpoIb.priceStats', 'tpoIb.priceStatsColor'], label: 'Price statistics (left col.)' },
+      'tpoIb.priceStatsFormat',
+      'tpoIb.priceStatsShort',
     ] },
 
     { id: 'tpoVp', label: 'Volume Profile', rows: [
