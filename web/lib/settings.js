@@ -755,6 +755,10 @@ export function defaults() {
           'Where the largest Hyperliquid accounts get liquidated. Longs liquidate below price and '
           + 'their exit is forced selling; shorts liquidate above and theirs is forced buying.'),
         width: num('Max bar width (px)', 190, 40, 600, 10),
+        fitAxis: bool('Fit the price axis to the levels', true,
+          'The chart pins its axis to the candles - a couple of per cent of price - and a liquidation ladder runs tens of per cent either way, so with this off nearly every level is outside the range and only the two off-screen totals show. On, the axis opens out to the ladder: the candles shrink and the whole map is there at once. Dragging the axis yourself takes it back, as it does for any auto scale.'),
+        reachPct: num('Reach from price (%)', 12, 2, 60, 1,
+          'How far above and below the mark the fitted axis opens out. The ladder really does run to minus sixty and plus eighty per cent, and showing all of it turns the candles into a line - so this is the trade between how much of the ladder you see and how much price action you can still read it against.'),
         /* A SKELETON, not a wall. These levels are context for where price might go, drawn
            behind everything that already happened, and at full strength they compete with the
            thing they are context for. Thirty-five reads as a filter laid over the chart. */
@@ -1091,29 +1095,6 @@ export function defaults() {
         rangePct: num('Range from mid (%)', 3, 0.5, 20, 0.5,
           'How far above and below the mid to keep bins'),
         opacity: num('Opacity', 60, 5, 100, 5),
-      },
-    },
-
-    liqlv: {
-      title: 'Liquidation levels (Hyperliquid)',
-      fields: {
-        show: bool('Show liquidation levels', false,
-          'Where Hyperliquid accounts get force-closed, drawn on THIS chart rather than on a chart '
-          + 'of its own: a bar at each price, growing left from the axis, as long as the notional '
-          + 'sitting there. Longs liquidate below price as forced selling, shorts above as forced '
-          + 'buying. Sourced from real positions, not modelled from volume.'),
-        maxLen: num('Longest bar (% of plot)', 55, 10, 100, 5,
-          'The biggest level on screen reaches this far. Everything else is drawn in proportion '
-          + 'to it, so the picture answers "where is the wall" rather than "how many dollars".'),
-        minPercent: num('Hide below (% of largest)', 0, 0, 90, 1,
-          'A busy coin carries hundreds of levels and most of them are one small account. Raise '
-          + 'this to leave only the walls.'),
-        opacity: num('Opacity', 70, 5, 100, 5),
-        showEdges: bool('Name what is off screen', true,
-          'The totals above and below the visible price range, so a zoomed-in chart does not look '
-          + 'like a market with no levels in it.'),
-        longColor: color('Long liquidations (below price)', '#ff7a8a'),
-        shortColor: color('Short liquidations (above price)', '#4ade80'),
       },
     },
 

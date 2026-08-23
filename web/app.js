@@ -62,7 +62,6 @@ import {
 import { markerPresetValues } from './lib/settings-exo.js';
 import * as FB from './lib/fallbacks.js';
 import * as Liq from './lib/heatmap.js';
-import * as LiqBars from './lib/liqbars.js';
 import * as LiqMap from './lib/liqmap.js';
 import { openLiqmapPanel, openLiqLevel } from './lib/liqmap-panel.js';
 /* Which market the map is currently showing, so a tab dragged into a split carries it. */
@@ -913,15 +912,25 @@ try {
   }
 } catch { /* private mode: the default simply stays */ }
 
-/* One-shot migration: marker labels lose their boxes. The shipped default was bordered, so every
- * saved install shows a column of hairline boxes stacked against the axis tags. Installs still
- * holding the old default on EVERY period move together; any period someone touched stays. */
+/* One-shot migration: marker labels get their boxes BACK.
+ *
+ * They were taken away because a column of hairline boxes stacked against the price axis read as
+ * clutter - which it was, when every label was pinned to the right-hand edge two pixels from the
+ * axis tag saying the same thing. Labels now sit at either end of the line, above it, astride it
+ * or below it, and they meet the line flush; a bordered tag in that position is what the
+ * reference terminal draws and what this is measured against. Installs still holding the
+ * all-off state from that migration come back; anything since edited stays.
+ *
+ * DO NOT re-add the removal. The boxes were a symptom of the placement, and the placement is
+ * fixed. */
 try {
-  if (!localStorage.getItem('orderflow.migrated.mrkBorders')) {
+  if (!localStorage.getItem('orderflow.migrated.mrkBoxesBack')) {
     const groups = ['mrkDay', 'mrkPrevDay', 'mrkWeek', 'mrkPrevWeek', 'mrkMonth', 'mrkPrevMonth'];
-    if (groups.every((g) => v(S.settings, `${g}.labelsBordered`) === true)) {
-      for (const g of groups) setV(S.settings, `${g}.labelsBordered`, false);
+    if (groups.every((g) => v(S.settings, `${g}.labelsBordered`) === false)) {
+      for (const g of groups) setV(S.settings, `${g}.labelsBordered`, true);
     }
+    localStorage.setItem('orderflow.migrated.mrkBoxesBack', '1');
+    /* and the old flag is planted so the removal cannot run again on an install that never saw it */
     localStorage.setItem('orderflow.migrated.mrkBorders', '1');
     saveSettings(S.settings);
   }
@@ -2423,21 +2432,18 @@ function draw() {
   fitPrice(S.vp, bars, cfg('chart.tickSize'), cfg('chart.yPaddingAutoScale'), 0,
     cfg('chart.barType') === 'Time' ? Math.round(tfMinutes() * 60_000) : 0);
 
-  /* ---- and then, if the liquidation overlay is on, open the axis out to the LADDER ----
+  /* ---- with the liquidation map on, open the axis out to the LADDER ----
    *
-   * fitPrice pins the axis to the candles, which is a couple of per cent of price. A liquidation
-   * ladder runs tens of per cent either way, so with the overlay on and the axis fitted to the
-   * candles there is nothing to see but the two off-screen totals - which is exactly what the
-   * first version of this looked like. His own build hit this and solved it the same way; the note
-   * on that line reads "TV pins the axis to the candles (~3%), which made the candles huge and hid
-   * most levels off-screen".
-   *
-   * Guarded on manualScale like every other automatic fit, so dragging the axis takes it back. */
-  if (cfg('liqlv.show') && cfg('liqlv.fitAxis') && !S.vp.manualScale && bars.length) {
+   * fitPrice pins the axis to the candles, which is a couple of per cent of price; the ladder runs
+   * tens of per cent either way. Without this the overlay is on, correct, and shows nothing but
+   * its two off-screen totals - which is exactly how it behaved. See LiqMap.bandOf for the rest of
+   * the argument. Guarded on manualScale like every other automatic fit, so dragging the axis
+   * takes it back. */
+  if (cfg('liqmap.show') && cfg('liqmap.fitAxis') && !S.vp.manualScale && bars.length) {
     let cLo = Infinity;
     let cHi = -Infinity;
     for (const b of bars) { if (b.low < cLo) cLo = b.low; if (b.high > cHi) cHi = b.high; }
-    const band = LiqBars.bandOf(LiqBars.mapOf(), cLo, cHi, cfg('liqlv.reachPct') / 100);
+    const band = LiqMap.bandOf(cLo, cHi, cfg('liqmap.reachPct') / 100);
     if (band) { S.vp.priceLo = band[0]; S.vp.priceHi = band[1]; }
   }
 
@@ -2768,33 +2774,6 @@ function draw() {
         rangePct: cfg('liq.rangePct') / 100, opacity: cfg('liq.opacity') / 100,
       },
     });
-  }
-
-  /* ---- liquidation levels, on the chart's own price axis ----
-   *
-   * His ask, in his words: "why can't we put that same chart on the liquidation heatmap instead of
-   * the current chart that's there, and then overlay the liquidation levels on top of that." The
-   * Liq Map view draws its own candles with its own renderer, so it could never behave like this
-   * chart however many of its behaviours were copied across one at a time. Drawn here, the candles
-   * ARE these candles, on this axis, moved by these gestures.
-   *
-   * Unlike the book heatmap next door this is NOT live-only: a liquidation level is an open
-   * position, not resting depth, and it is just as true on a chart wound back to yesterday. */
-  if (cfg('liqlv.show')) {
-    LiqBars.sync(S.symbol, true);
-    LiqBars.render(ctx, {
-      left: cplW, barsW, plotTop: 0, plotBottom: L.price.h,
-      yOf, priceLo: S.vp.priceLo, priceHi: S.vp.priceHi,
-    }, {
-      opacity: cfg('liqlv.opacity'),
-      maxLen: cfg('liqlv.maxLen'),
-      minPercent: cfg('liqlv.minPercent'),
-      showEdges: cfg('liqlv.showEdges'),
-      longColor: cfg('liqlv.longColor'),
-      shortColor: cfg('liqlv.shortColor'),
-    });
-  } else {
-    LiqBars.sync(S.symbol, false);
   }
 
   /* ---- resting limit orders, on the chart's own price axis ----
@@ -5435,6 +5414,9 @@ cv.addEventListener('pointerdown', (e) => {
       && x <= cv.clientWidth - axisWidth() && yInPlot <= S.toolGeom.priceH) {
     const lvl = LiqMap.levelAt(x, yInPlot);
     if (lvl) {
+      /* The level whose window is open stays lit, so it is findable again once the window has been
+         dragged aside - his build did the same, in the same gold. */
+      LiqMap.setSelected(lvl.price);
       openLiqLevel(lvl);
       return;
     }
@@ -5697,12 +5679,16 @@ cv.addEventListener('pointermove', (e) => {
   /* A drawing under the pointer says so with the cursor, exactly as every other grabbable does.
      Without this the only way to learn a line was draggable was to drag it. */
   if (Tools.hoveredId && Tools.hoveredId()) { cv.style.cursor = 'move'; return; }
-  /* A liquidation bar under the pointer offers itself: whose wall is this is one click away. */
-  if (cfg('liqmap.show') && S.toolGeom && y <= S.toolGeom.priceH && Tools.active() === 'cursor'
-      && LiqMap.levelAt(x, y)) {
-    cv.style.cursor = 'pointer';
-    return;
-  }
+  /* A liquidation bar under the pointer offers itself: whose wall is this is one click away - and
+     it LIGHTS UP, which is the half of that sentence the cursor alone was carrying. */
+  if (cfg('liqmap.show') && S.toolGeom && y <= S.toolGeom.priceH && Tools.active() === 'cursor') {
+    const over = LiqMap.levelAt(x, y);
+    LiqMap.setHot(over ? over.price : null);
+    if (over) {
+      cv.style.cursor = 'pointer';
+      return;
+    }
+  } else LiqMap.setHot(null);
   /* And an alert line says the same, in the vertical grammar it drags in. */
   if (S.toolGeom && y <= S.toolGeom.priceH && Tools.active() === 'cursor'
       && Alerts.hitLine(x, y, S.toolGeom, cfg('alerts.mode'))) {

@@ -17,8 +17,14 @@
  * Plain-JS client module, like draw.js and panes.js. No TypeScript annotations.
  */
 
+/* His build's HD.warn. The one colour in this file that is not the product's own ink, because it
+   is the one thing on the overlay that is not saying which way price would move. */
+const GOLD = '#e8b14d';
+
 const state = {
   coin: '',
+  hot: null,      // the level price under the pointer
+  selected: null, // the level whose drill-in window is open
   map: null,
   at: 0,
   loading: false,
@@ -129,21 +135,80 @@ export function render(ctx, g, palette, font, o = {}) {
 
   if (!visible.length || peak <= 0) return;
 
-  const rowH = Math.max(1, Math.min(10, (g.priceH / Math.max(12, visible.length)) * 0.8));
+  /* THE BAR HEIGHTS ARE THE PRICE EACH LEVEL OWNS, not a row height.
+   *
+   * This was `clamp(1, 10, plotH / max(12, n) * 0.8)` - a number tuned until it looked acceptable
+   * at one zoom, with a gap left under every bar. Both halves of that were wrong. A bucket covers
+   * a REAL band of price (the server rounds every liquidation price to a step of about half a per
+   * cent of the mark), so that band in pixels is the honest height; and levels should TILE, with
+   * no invented gaps between neighbours and no overlap inventing walls that are not there.
+   *
+   * His own build's rule, from LiqOverlay.jsx: each level owns from the midpoint of the gap above
+   * it to the midpoint of the gap below, capped so a lone level in a sparse ladder is a price
+   * rather than a slab. The bucket's own height is the other ceiling - without it two levels forty
+   * pixels apart each claim twenty pixels of empty price. */
+  const HALF_MAX = 30;
+  const stepPx = Number(map.bucketSize) > 0
+    ? Math.abs(g.yOf(g.priceLo) - g.yOf(g.priceLo + Number(map.bucketSize)))
+    : 0;
+  const ownHalf = stepPx > 0 ? stepPx / 2 : HALF_MAX;
+  const rows = visible
+    .map((b) => ({ b, y: g.yOf(b.price), total: b.longNotional + b.shortNotional }))
+    .filter((r) => Number.isFinite(r.y))
+    .sort((a, b) => a.y - b.y);
+  for (let i = 0; i < rows.length; i++) {
+    const up = i > 0 ? rows[i].y - rows[i - 1].y : Infinity;
+    const dn = i < rows.length - 1 ? rows[i + 1].y - rows[i].y : Infinity;
+    const upH = Math.min(Number.isFinite(up) ? up / 2 : HALF_MAX, ownHalf, HALF_MAX);
+    const dnH = Math.min(Number.isFinite(dn) ? dn / 2 : HALF_MAX, ownHalf, HALF_MAX);
+    rows[i].top = rows[i].y - upH;
+    rows[i].h = Math.max(2, upH + dnH);
+  }
 
   ctx.save();
   ctx.globalAlpha = alpha;
   state.bars = [];
-  for (const b of visible) {
-    const total = b.longNotional + b.shortNotional;
-    const w = Math.max(1, (total / peak) * maxW);
-    const y = Math.round(g.yOf(b.price) - rowH / 2);
+  for (const r of rows) {
+    const b = r.b;
+    const w = Math.max(6, (r.total / peak) * maxW);
+    const x0 = g.plotW - w;
     /* Which side dominates decides the colour, and a bucket is almost always one-sided: a price
        is either below the longs or above the shorts, rarely both. */
     const longer = b.longNotional >= b.shortNotional;
-    ctx.fillStyle = longer ? (o.longColor || palette.sell) : (o.shortColor || palette.buy);
-    ctx.fillRect(g.plotW - w, y, w, Math.max(1, rowH));
-    state.bars.push({ x: g.plotW - w, y0: y - 2, y1: y + Math.max(1, rowH) + 2, bucket: b });
+    /* LIT IS GOLD. His build used HD.warn - #e8b14d - for the hovered level and for the one whose
+       drill-in window is open, and it is the "yellow rectangle highlight when you hover on the
+       candles" he asked for by name. */
+    const lit = (state.hot != null && b.price === state.hot)
+      || (state.selected != null && b.price === state.selected);
+    const ink = lit ? GOLD : (longer ? (o.longColor || palette.sell) : (o.shortColor || palette.buy));
+    /* Rounded at the tip, square against the axis - the bar is anchored at the price it names, and
+       a radius on that end would leave a sliver of ground between the two. */
+    const rad = r.h >= 5 ? 2 : 0;
+    ctx.beginPath();
+    ctx.moveTo(g.plotW, r.top);
+    ctx.lineTo(x0 + rad, r.top);
+    if (rad) ctx.arcTo(x0, r.top, x0, r.top + rad, rad);
+    ctx.lineTo(x0, r.top + r.h - rad);
+    if (rad) ctx.arcTo(x0, r.top + r.h, x0 + rad, r.top + r.h, rad);
+    ctx.lineTo(g.plotW, r.top + r.h);
+    ctx.closePath();
+    ctx.globalAlpha = alpha * (lit ? 0.9 : 0.62);
+    ctx.fillStyle = ink;
+    ctx.fill();
+    /* A one-pixel rim a shade brighter, drawn INSIDE the shape. A flat fill with no edge lets a
+       run of neighbouring levels blur into one smear; the rim is what makes the ladder countable,
+       and it is what his build used. */
+    if (r.h >= 3) {
+      ctx.save();
+      ctx.clip();
+      ctx.globalAlpha = alpha * (lit ? 1 : 0.92);
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.globalAlpha = alpha;
+    state.bars.push({ x: x0, y0: r.top - 1, y1: r.top + r.h + 1, bucket: b });
   }
 
   /* The largest few get their size printed, because "there is a wall at 71,400" is only useful
@@ -227,6 +292,12 @@ function drawEdges(ctx, g, map, palette, font, o, minUsd) {
  * The level under a pointer, if any - the click side of "click a bar and see whose it is".
  * The hit band is the bar's row plus two pixels of grace, from the bar's left edge to the wall.
  */
+/* Set from app.js as the pointer moves and as a level window opens. Kept here rather than passed
+   per frame because the renderer is the only thing that needs them and they change far more often
+   than a frame's worth of options. */
+export const setHot = (price) => { state.hot = price; };
+export const setSelected = (price) => { state.selected = price; };
+
 export function levelAt(x, y) {
   if (!state.bars.length) return null;
   for (const r of state.bars) {
@@ -258,6 +329,61 @@ export const mapData = () => (state.map
   : null);
 
 /** The legend row's text, which has to name the venue: these are Hyperliquid accounts. */
+
+/**
+ * The price range these LEVELS need, so the chart can be asked to show them.
+ *
+ * The chart pins its axis to the candles - a couple of per cent of price - and a liquidation
+ * ladder runs tens of per cent either way. So with this overlay on and the axis left alone, every
+ * level is outside the range and the honest picture is two lines of off-screen totals and nothing
+ * else. That is what it looked like, and it is what his own build hit: the note on that line reads
+ * "TV pins the axis to the candles (~3%), which made the candles huge and hid most levels
+ * off-screen ... the candles shrink and the whole map shows at once".
+ *
+ * Central band by WEIGHT, not min to max: one account with a liquidation price at four thousand
+ * dollars would otherwise own the axis. The candles are always inside it, because a chart whose
+ * own price runs off the top is broken however good the overlay looks. And the reach is capped,
+ * because the far tail of the ladder is what the Liq Map view's cumulative panel is for.
+ *
+ * @returns {[lo, hi] | null}
+ */
+export function bandOf(candleLo, candleHi, awayCap = 0.12, trim = 0.08) {
+  const map = state.map;
+  if (!map || !Array.isArray(map.buckets) || !map.buckets.length) return null;
+  const mark = Number(map.mark) > 0 ? Number(map.mark)
+    : (Number.isFinite(candleHi) && Number.isFinite(candleLo) ? (candleHi + candleLo) / 2 : 0);
+  if (!mark) return null;
+
+  /* A liquidation price this far from the mark is not a liquidation price - Hyperliquid reports
+     some at 163 billion against a 77,000 mark, and one of those sets the top of the axis. */
+  const rows = [];
+  let total = 0;
+  for (const b of map.buckets) {
+    const p = Number(b.price);
+    const nUsd = (Number(b.longNotional) || 0) + (Number(b.shortNotional) || 0);
+    if (!Number.isFinite(p) || p <= mark / 20 || p >= mark * 20 || nUsd <= 0) continue;
+    rows.push([p, nUsd]);
+    total += nUsd;
+  }
+  if (!rows.length || total <= 0) return null;
+  rows.sort((a, b) => a[0] - b[0]);
+  const cut = total * trim;
+  let acc = 0;
+  let lo = rows[0][0];
+  for (const r of rows) { acc += r[1]; if (acc >= cut) { lo = r[0]; break; } }
+  acc = 0;
+  let hi = rows[rows.length - 1][0];
+  for (let i = rows.length - 1; i >= 0; i--) { acc += rows[i][1]; if (acc >= cut) { hi = rows[i][0]; break; } }
+
+  lo = Math.max(lo, mark * (1 - awayCap));
+  hi = Math.min(hi, mark * (1 + awayCap));
+  if (Number.isFinite(candleLo)) lo = Math.min(lo, candleLo);
+  if (Number.isFinite(candleHi)) hi = Math.max(hi, candleHi);
+  if (!(hi > lo)) return null;
+  const pad = (hi - lo) * 0.04;
+  return [lo - pad, hi + pad];
+}
+
 export function legendLabel() {
   const m = state.map;
   if (state.error) return `Liq Map HL - ${state.error}`;

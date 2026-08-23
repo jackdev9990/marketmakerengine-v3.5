@@ -154,6 +154,10 @@ const INDICATOR_MENU = [
   { label: 'CPR - Composite profile Right', path: 'profile.show' },
   { label: 'Mrk - Auto-Markers', path: 'markers.show' },
   { label: 'Liquidity heatmap', path: 'liq.show' },
+  /* Two different questions, one letter apart in the name, so both say which. The heatmap above is
+     resting ORDER BOOK depth - what people are currently willing to do and can cancel. This is
+     where open positions get FORCED out. */
+  { label: 'Liq Map - Hyperliquid liquidation levels', path: 'liqmap.show' },
   { sep: true },
   { label: 'VA - Value Area', path: 'va.showVa' },
   { label: 'POC - Point Of Control', path: 'va.showPoc' },
