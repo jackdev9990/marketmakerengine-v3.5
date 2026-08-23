@@ -113,8 +113,21 @@ tails as single prints running from an extreme, poor highs as flat multi-TPO edg
 per period, and MP statistics with fifteen block types.
 
 **Auto-Markers** — six period panels, developing and previous day, week and month. Nine levels each
-(open, high, low, close, VWAP, EQ, POC, VAH, VAL), each with its own line and label colour, each
-period pair with its own tick rounding. Labels dodge each other rather than overprinting.
+(open, high, low, close, VWAP, EQ, POC, VAH, VAL), each with its own line and label colour.
+
+The levels are computed from the markers' OWN series - one bar per completed day, back to the
+earliest day any of the six periods can need - joined to the chart's bars at the live edge. They
+used to come from whatever the chart had loaded, so on a 15m chart the "month" was a week and the
+previous week and month did not exist. Traded prices (open, high, low, close) are never rounded;
+only POC, VAH and VAL come off a row grid and only those may be. Each period reports its own
+coverage: one with gaps in its recorded history draws faint and labels itself `~`, and the quick
+menu says how many and why.
+
+The window is the legend row's gear or its quick menu, both landing on the same nine pages: the
+master switch and five presets, last price, the six periods, then session and source. Every level
+row carries the two or three words that say what it is. `npm run verify:levels` checks the numbers
+against two months of synthetic bars whose prices are driven off the day of the month, so a level
+taken from the wrong period cannot accidentally be right.
 
 **Big Trades** — three renderers over two different objects. A LIMIT print is one large fill against
 a resting order: someone was waiting. A MARKET print is consecutive same-side fills merged into the
