@@ -242,5 +242,58 @@ function fakeCanvas(w, h) {
     H.buildField(snaps, { lo: 5, hi: 5, t0, t1, cols: 8, rows: 8, makeCanvas: fakeCanvas }).canvas === null);
 }
 
+/* ------------------------------------------------------------------ hits */
+
+{
+  /* A cascade: eight liquidations inside one minute at one price, plus two ordinary ones
+     elsewhere and one on the opposite side of the book at the same spot. */
+  const base = Date.UTC(2026, 7, 22, 12, 0, 0);
+  const hits = [];
+  for (let i = 0; i < 8; i++) {
+    hits.push({ ts: base + i * 4_000, price: 76_300 + i, usd: (i === 3 ? 4e6 : 2e5), side: 'long',
+      address: i === 3 ? '0xbig' : `0x${i}` });
+  }
+  hits.push({ ts: base + 6 * 3_600_000, price: 79_000, usd: 5e5, side: 'short', address: '0xfar' });
+  hits.push({ ts: base + 12 * 3_600_000, price: 71_000, usd: 3e5, side: 'long', address: '0xlow' });
+  /* Same pixel as the cascade, other side of the book. */
+  hits.push({ ts: base + 8_000, price: 76_302, usd: 9e5, side: 'short', address: '0xopp' });
+
+  const t0 = base - 3_600_000;
+  const t1 = base + 24 * 3_600_000;
+  const lo = 70_000;
+  const hi = 82_000;
+  const W = 1200;
+  const PH = 800;
+  const toXY = (h) => {
+    if (h.ts < t0 || h.ts > t1 || h.price < lo || h.price > hi) return null;
+    return [((h.ts - t0) / (t1 - t0)) * W, (1 - (h.price - lo) / (hi - lo)) * PH];
+  };
+  const marks = H.clusterHits(hits, toXY);
+  check('a cascade is one mark, not a pile of discs', marks.length === 4,
+    `${marks.length} marks from ${hits.length} hits`);
+  const casc = marks.find((m) => m.n === 8);
+  check('the merged mark carries the whole cascade', !!casc && Math.abs(casc.usd - 5.4e6) < 1,
+    casc ? String(casc.usd) : 'not found');
+  check('the merged mark keeps its largest hit', !!casc && casc.top.address === '0xbig',
+    casc ? casc.top.address : 'not found');
+  /* The two sides at one spot must NOT merge: that is two markets meeting, not one event, and
+     averaging their colours would say something that did not happen. */
+  const opp = marks.find((m) => m.side === 'short' && m.n === 1 && m.usd === 9e5);
+  check('the two sides never merge into one mark', !!opp);
+  check('the loudest mark is drawn and hit-tested last',
+    marks[marks.length - 1] === casc, marks.map((m) => Math.round(m.usd)).join(' '));
+  check('a hit off the plot is left out',
+    H.clusterHits([{ ts: t0 - 1, price: 76_000, usd: 1e6, side: 'long' }], toXY).length === 0);
+  check('no hits, no marks', H.clusterHits([], toXY).length === 0);
+  /* Zoom changes what "the same spot" means, which is the whole reason this merges by pixel
+     rather than by price or by minute. */
+  const wide = H.clusterHits(hits, (h) => {
+    const xy = toXY(h);
+    return xy ? [xy[0] * 60, xy[1]] : null;
+  });
+  check('zooming in separates what was one mark', wide.length > marks.length,
+    `${wide.length} marks zoomed in vs ${marks.length} out`);
+}
+
 console.log(`\n${failed ? failed + ' FAILING' : 'all liquidation-heatmap checks pass'}`);
 process.exitCode = failed ? 1 : 0;

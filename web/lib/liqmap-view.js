@@ -272,6 +272,7 @@ export function renderLiqmap(host, handlers = {}) {
     history: null,  // { snapshots } once loaded for the current coin
     heatCandles: [],// the price path over the heat window, at that window's resolution
     hits: null,    // realised liquidations over the heat window; null = not read yet
+    marks: null,   // those hits merged in pixel space, keyed on the geometry that made them
     showHits: read(K_HITS, '1') !== '0',
     heatDays: null, // which UTC days the archive holds for this coin
     heatField: null,// the built raster, keyed on everything it is a picture of
@@ -611,6 +612,7 @@ export function renderLiqmap(host, handlers = {}) {
         st.heatField = null;
         st.heatCandles = [];
         st.hits = null;
+        st.marks = null;
         st.stops = null;
         loadMap();
         loadCandles();
@@ -636,6 +638,7 @@ export function renderLiqmap(host, handlers = {}) {
     st.heatField = null;
     st.heatCandles = [];
     st.hits = null;
+    st.marks = null;
     st.stops = null;
     inp.value = '';
     loadMap();
@@ -1015,12 +1018,13 @@ export function renderLiqmap(host, handlers = {}) {
       /* Forced exits only. The same recording carries chosen closes - "trader closed $9.32M long,
          realizing +$2.03M" - and those are a different event: nobody was liquidated, so a mark for
          one on a liquidation map would be a lie in the only place it matters. */
+      st.marks = null;
       st.hits = Array.isArray(d?.rekt)
         ? d.rekt.filter((h) => h && h.kind !== 'close' && h.ts >= cut && Number.isFinite(h.price) && h.price > 0)
         : [];
       render();
     } catch {
-      if (st) { st.hits = []; render(); }
+      if (st) { st.hits = []; st.marks = null; render(); }
     }
   };
   const loadHeatCandles = async () => {
@@ -1235,41 +1239,36 @@ export function renderLiqmap(host, handlers = {}) {
        to rather than under it. Radius by notional on a cube root - the range across one day runs
        from four figures to eight, and a linear or even square-root radius makes every ordinary
        hit a dot and every cascade a disc that covers the plot. */
-    if (st.showHits && Array.isArray(st.hits) && st.hits.length) {
-      const vis = st.hits.filter((h) => h.ts >= t0 && h.ts <= t1 && h.price >= loP && h.price <= hiP);
+    const marks = heatMarks();
+    if (marks.length) {
       let hiUsd = 0;
-      for (const h of vis) hiUsd = Math.max(hiUsd, Number(h.usd) || 0);
+      for (const m of marks) hiUsd = Math.max(hiUsd, m.usd);
       const rOf = (usd) => {
         if (!(hiUsd > 0)) return 2.5;
-        const f = Math.cbrt(Math.max(0, usd) / hiUsd);
-        return 2.2 + f * 7.5;
+        return 2.4 + Math.cbrt(Math.max(0, usd) / hiUsd) * 7.6;
       };
       ctx.save();
       ctx.beginPath();
       ctx.rect(plotLeft, plotTop, plotW, plotH);
       ctx.clip();
-      /* A dark seat under every mark. The field runs to white-hot and these are drawn in the
-         product's own two inks; without a seat a red dot on a yellow band disappears exactly
-         where the story is. */
-      for (const h of vis) {
-        const x = xOf(h.ts);
-        const y = yOf(h.price);
-        const r = rOf(Number(h.usd) || 0);
+      /* A dark seat under every mark, laid down for ALL of them first. The field runs to
+         white-hot and these are drawn in the product's own two inks; without a seat a red disc on
+         a yellow band disappears exactly where the story is, and seating each one immediately
+         before its own disc would let the next mark's seat cut into the last mark's edge. */
+      for (const m of marks) {
         ctx.beginPath();
-        ctx.arc(x, y, r + 1.4, 0, Math.PI * 2);
+        ctx.arc(m.x, m.y, rOf(m.usd) + 1.4, 0, Math.PI * 2);
         ctx.fillStyle = 'rgba(6,8,13,0.72)';
         ctx.fill();
       }
-      for (const h of vis) {
-        const x = xOf(h.ts);
-        const y = yOf(h.price);
-        const r = rOf(Number(h.usd) || 0);
-        /* A LIQUIDATED LONG IS FORCED SELLING. The colour says what hit the tape, which is the
-           same convention the map's own bars and the feed both use - not the colour of the
-           position that died. */
-        const ink = h.side === 'long' ? inkLong() : inkShort();
+      for (const m of marks) {
+        /* A LIQUIDATED LONG IS FORCED SELLING. The colour says what hit the tape - the same
+           convention the map's bars and the feed both use - not the colour of the position
+           that died. */
+        const ink = m.side === 'long' ? inkLong() : inkShort();
+        const r = rOf(m.usd);
         ctx.beginPath();
-        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.arc(m.x, m.y, r, 0, Math.PI * 2);
         ctx.fillStyle = hexA(ink, 0.34);
         ctx.fill();
         ctx.lineWidth = 1.3;
@@ -1404,11 +1403,13 @@ export function renderLiqmap(host, handlers = {}) {
         const hwhen = `${hd.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })} `
           + `${String(hd.getUTCHours()).padStart(2, '0')}:${String(hd.getUTCMinutes()).padStart(2, '0')}`
           + `:${String(hd.getUTCSeconds()).padStart(2, '0')}`;
+        const addr = hh.top && hh.top.address ? String(hh.top.address) : '';
+        const who = addr ? `${addr.slice(0, 6)}…${addr.slice(-4)}` : '';
         const hl = [
-          `${hwhen} · liquidated`,
-          `${fmtUsd(Number(hh.usd) || 0)} ${hh.side} at ${fmtPx(hh.price)}`,
+          hh.n > 1 ? `${hwhen} · ${hh.n} liquidations` : `${hwhen} · liquidated`,
+          `${fmtUsd(hh.usd)} ${hh.side} at ${fmtPx(hh.price)}`,
           `${hh.side === 'long' ? 'forced selling' : 'forced buying'}`
-            + (hh.address ? ` · ${String(hh.address).slice(0, 6)}…${String(hh.address).slice(-4)}` : ''),
+            + (who ? ` · ${hh.n > 1 ? 'largest ' : ''}${who}` : ''),
         ];
         drawCard(ctx, hl, hv, plotLeft, plotRight, plotTop, plotBottom);
         ctx.textBaseline = 'alphabetic';
@@ -1843,18 +1844,30 @@ export function renderLiqmap(host, handlers = {}) {
    * A hit is a point in time AND price, so proximity has to be measured on the plot: two
    * liquidations a dollar apart are the same dot on a band twenty thousand wide, and two an hour
    * apart at the same price are not. Only ever consulted on the heatmap, where hits are drawn. */
-  const hitAt = (px, py, tol = 11) => {
+  /* The marks, merged in PIXEL space and cached against the geometry that produced them, so the
+     picture, the readout and the click target can never disagree about what is a mark. */
+  const heatMarks = () => {
     const g = st.geom;
-    if (st.mode !== 'heat' || !g || !st.showHits || !Array.isArray(st.hits)) return null;
+    if (st.mode !== 'heat' || !g || !st.showHits || !Array.isArray(st.hits) || !st.hits.length) return [];
+    const key = `${g.vt0}|${g.vt1}|${g.loP.toFixed(2)}|${g.hiP.toFixed(2)}|${g.plotW}|${g.plotH}|${st.hits.length}`;
+    if (st.marks && st.marks.key === key) return st.marks.rows;
     const span = Math.max(1, g.vt1 - g.vt0);
+    const rows = liqheat.clusterHits(st.hits, (h) => {
+      if (h.ts < g.vt0 || h.ts > g.vt1 || h.price < g.loP || h.price > g.hiP) return null;
+      return [g.plotLeft + ((h.ts - g.vt0) / span) * g.plotW, g.yOf(h.price)];
+    });
+    st.marks = { key, rows };
+    return rows;
+  };
+
+  const hitAt = (px, py, tol = 11) => {
     let best = null;
     let bestD = tol * tol;
-    for (const h of st.hits) {
-      if (h.ts < g.vt0 || h.ts > g.vt1 || h.price < g.loP || h.price > g.hiP) continue;
-      const dx = g.plotLeft + ((h.ts - g.vt0) / span) * g.plotW - px;
-      const dy = g.yOf(h.price) - py;
+    for (const m of heatMarks()) {
+      const dx = m.x - px;
+      const dy = m.y - py;
       const d = dx * dx + dy * dy;
-      if (d <= bestD) { bestD = d; best = h; }
+      if (d <= bestD) { bestD = d; best = m; }
     }
     return best;
   };
@@ -1985,7 +1998,7 @@ export function renderLiqmap(host, handlers = {}) {
          mark asks "who was that", and the mark already names one wallet - so it goes straight to
          the inspector rather than through a list of one. */
       const hh = hitAt(e.clientX - r.left, e.clientY - r.top);
-      if (hh && hh.address) { openWallet(hh.address); return; }
+      if (hh && hh.top && hh.top.address) { openWallet(hh.top.address); return; }
       const b = nearestBucket(e.clientY - r.top, Infinity);
       if (b && st.mode === 'stops') {
         const s = st.stops;

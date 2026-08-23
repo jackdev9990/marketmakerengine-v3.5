@@ -35,6 +35,9 @@ const browser = await chromium.launch({ executablePath: findChromium() });
 const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
 const errors = [];
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+/* Name the URL, not just the status. A bare "502 (Bad Gateway)" in a console log is the one
+   shape of failure this app can produce from four different endpoints. */
+page.on('response', (r) => { if (r.status() >= 400) errors.push(`${r.status()} ${r.url()}`); });
 page.on('pageerror', (e) => errors.push(String(e)));
 
 const ORIGIN = process.env.LC_ORIGIN ?? 'http://localhost:8080';
