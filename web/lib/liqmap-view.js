@@ -34,13 +34,15 @@ const REFRESH_MS = 20_000;
 const PRICE_AXIS_W = 62;
 const TIME_AXIS_H = 22;
 const TOP_PAD = 10;
-/* The heatmap's controls sit ON the plot the way the wall view's do, but it carries two rows of
-   them - tabs above, window and ramp below - so its field starts lower. */
-const HEAT_HEAD = 66;
+/* HOW MUCH ROOM THE CHROME NEEDS ABOVE THE PLOT: the toolbar strip, a gap, and the line of OHLC
+   under it. Both views carry exactly one strip now - the heatmap's controls used to be a second
+   floating row, which is where the old 66 came from - so there is one number and the two views
+   agree by construction. */
+const HEAT_HEAD = 46;
 /* And the same for the map and the stops, which carry ONE row of controls. Without it the plot
    started at the very top of the canvas, so a level near the top of the band was drawn underneath
    the tab row, and the "$X short liqs above" marker printed through the timeframe pills. */
-const WALL_HEAD = 34;
+const WALL_HEAD = 46;
 /* THE APPLICATION'S OWN INKS, read at draw time.
  *
  * These were '#ff7a8a' and '#4ade80' - Tailwind's rose-400 and green-400, which is a palette this
@@ -401,7 +403,7 @@ export function renderLiqmap(host, handlers = {}) {
      third tab overflowed under the timeframe pills, and because the pills sit on top they SWALLOWED
      the click: the Stops tab rendered perfectly and could not be pressed. A flex row with a gap
      cannot develop that problem again whatever either group grows to hold. */
-  const toprow = el('div', 'lv-toprow');
+  const toprow = el('div', 'lv-toprow lv-strip');
   toprow.appendChild(moderow);
 
   /* A CONFIRMATION IS NOT A DECISION. Drawn on the canvas for a couple of seconds and gone -
@@ -604,7 +606,14 @@ export function renderLiqmap(host, handlers = {}) {
   gtrack.addEventListener('pointercancel', gainEnd);
   heatrow.appendChild(gainWrap);
 
-  stage.appendChild(heatrow);
+  /* ONE STRIP, NOT TWO ROWS OF FLOATING CHIPS.
+   *
+   * The tabs, the timeframes and the heatmap's own controls were three separate groups scattered
+   * on the plot, each chip carrying its own little background - and on the heatmap they took two
+   * lines, so the field started sixty-six pixels down. Loose chips on a picture is the look he
+   * keeps calling generated; a toolbar is a strip with one edge and one ground. Putting the heat
+   * controls in the same row also gives the field back thirty-two pixels of height. */
+  toprow.insertBefore(heatrow, shot);
 
   /* THE CONTROL ROW GIVES WAY BY THE STAGE'S WIDTH, NOT THE WINDOW'S.
    *

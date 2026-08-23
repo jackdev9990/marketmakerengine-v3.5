@@ -17,20 +17,55 @@
    widest thing on this canvas once a panel is split, and controls that reflow under each other at
    some widths and not others read as unfinished. The strip carries its own dimmed backing because
    it stands on the field, and the field runs from deep violet to white-hot. */
+/* In the toolbar strip, so it declares its own position rather than inheriting one from anywhere:
+   this row used to be absolutely positioned under the tabs, and a leftover copy of that rule in
+   another sheet kept it floating long after it had been moved into the strip. */
 .lv-heatrow {
-  position: absolute;
-  top: 34px;
-  left: 8px;
-  z-index: 4;
+  position: static;
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 3px 9px 3px 5px;
-  border-radius: 7px;
-  background: rgba(10, 12, 18, .62);
-  backdrop-filter: blur(3px);
+  padding: 0;
+  background: none;
+  backdrop-filter: none;
 }
 .lv-heatrow[hidden] { display: none; }
+
+/* THE WHOLE CONTROL STRIP, one ground and one edge.
+   The tabs, the timeframes and the heatmap's controls were three groups of loose chips scattered
+   over the plot, each carrying its own little background - which is the look that reads as
+   generated. A toolbar is a strip. The plate is dimmed and blurred because it stands ON the
+   field, which runs from deep violet to white-hot underneath it. */
+.lv-toprow.lv-strip {
+  left: 8px;
+  right: auto;
+  max-width: calc(100% - 16px);
+  align-items: center;
+  gap: 8px;
+  padding: 3px 6px;
+  border-radius: 8px;
+  background: rgba(10, 12, 18, .62);
+  backdrop-filter: blur(3px);
+  pointer-events: auto;
+}
+/* Inside the strip the chips lose their own backgrounds - the strip is the ground now - and only
+   the chosen one is lit. Two nested surfaces both drawing a panel is the busy, unfinished look. */
+.lv-toprow.lv-strip .lv-tf { background: transparent; }
+.lv-toprow.lv-strip .lv-tf:hover { background: rgba(255, 255, 255, .07); }
+.lv-toprow.lv-strip .lv-tf.on { background: var(--sel); color: var(--ink); }
+.lv-toprow.lv-strip .lv-shot { background: transparent; }
+.lv-toprow.lv-strip .lv-shot:hover { background: rgba(255, 255, 255, .07); }
+/* A hairline between the groups, so the strip reads as sections rather than as one long run. */
+.lv-toprow.lv-strip > .lv-moderow + .lv-tfrow::before,
+.lv-toprow.lv-strip > .lv-moderow + .lv-heatrow::before {
+  content: '';
+  width: 1px;
+  height: 14px;
+  margin-right: 6px;
+  background: var(--line-2);
+}
+.lv-toprow.lv-strip > .lv-tfrow,
+.lv-toprow.lv-strip > .lv-heatrow { align-items: center; }
 
 .lv-hsep { width: 1px; height: 14px; background: var(--line-2); }
 

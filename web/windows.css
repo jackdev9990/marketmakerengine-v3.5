@@ -1339,61 +1339,12 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
   cursor: pointer;
 }
 .lv-tf.on { background: var(--sel); color: var(--ink); }
-/* ---- the heatmap's own control line: window, ramp, intensity ----
-        A second row under the tabs rather than a third group beside them: the tab row is already
-        the widest thing on this canvas once a panel is split, and controls that reflow under each
-        other at some widths and not others are the kind of detail that reads as unfinished. */
-.lv-heatrow {
-  position: absolute;
-  top: 34px;
-  left: 8px;
-  z-index: 4;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 3px 8px 3px 4px;
-  border-radius: 7px;
-  background: rgba(10, 12, 18, .58);
-  backdrop-filter: blur(3px);
-}
-.lv-heatrow[hidden] { display: none; }
-.lv-hsep { width: 1px; height: 14px; background: var(--line-2); }
-.lv-ramprow { display: flex; gap: 3px; }
-.lv-ramp {
-  width: 26px;
-  height: 13px;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: 3px;
-  cursor: pointer;
-}
-.lv-ramp:hover { border-color: rgba(255, 255, 255, .35); }
-.lv-ramp.on { border-color: var(--ink); }
-.lv-gain { display: flex; align-items: center; gap: 7px; }
-.lv-gainlbl { font: 10.5px var(--ui); color: var(--ink-dim); }
-.lv-gaintrack {
-  position: relative;
-  width: 68px;
-  height: 3px;
-  border-radius: 2px;
-  background: rgba(255, 255, 255, .16);
-  cursor: pointer;
-}
-/* The hit area is the row, not the hairline: a 3px track is a fair target for a mouse and no
-   target at all for a finger. */
-.lv-gaintrack::before { content: ''; position: absolute; inset: -8px -4px; }
-.lv-gainfill { position: absolute; left: 0; top: 0; height: 100%; border-radius: 2px; background: var(--ink-dim); }
-.lv-gainthumb {
-  position: absolute;
-  top: 50%;
-  width: 9px;
-  height: 9px;
-  margin-left: -4.5px;
-  border-radius: 50%;
-  background: var(--ink);
-  transform: translateY(-50%);
-  pointer-events: none;
-}
+/* The heatmap's control strip and its ramp / intensity chips live in web/liqmap.css, which
+   this lane owns. A COPY of them stood here - restored in good faith after a slicing accident -
+   and it was not harmless: liqmap.css loads later and won every property it declared, but it
+   never declared `position`, so this block's `position: absolute` went on applying and the
+   control row kept floating out of the toolbar it had been moved into. Two copies of a rule set
+   do not conflict loudly; they conflict in whatever neither of them mentions. */
 .lv-reset {
   position: absolute;
   right: 70px;
