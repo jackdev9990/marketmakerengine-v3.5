@@ -364,4 +364,10 @@ Three things came out of it:
 - `reference/EXO-GAPS.md` — what he has that we have never built, bucketed by surface. The total
   is an upper bound: verify a gap before building it, because a name miss is not a missing feature
 - `reference/EXO-LAYOUT-OBSERVED.md` — your live layout, from screenshots
+- `reference/EXO-HOTKEYS.md` — his complete keyboard grammar, 45 chart actions in his own words.
+  We answer 43 of them; the two we do not are drawing tools we have not built
+- `reference/EXO-SESSIONS.md` — his nine session presets with every range. **Carries an open bug:**
+  our session offsets are hardcoded SUMMER values, so London LSE / NASDAQ / CME go an hour wrong
+  at the October clock change, and that flows into the auto-markers, profiles and CPR
+- One command refreshes all of it: `npm run exo:refresh`, then `npm run verify:exoparity`
 - `PLAN.md` — architecture, measurements, competitive positioning
