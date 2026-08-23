@@ -682,6 +682,11 @@ const WIDGETS = [
     src: () => ({ view: 'watchlist' }), skel: 'watch' },
   { id: 'wallet', section: 'Tools', title: 'Wallet Tracker', desc: 'The whole account: seven tables and the tiles',
     src: () => null, skel: 'table', ask: true, room: '' },
+  /* THE LIST, not one account. The wallet widget above asks for an address because it is about
+     one; this one is about all of them, so it asks for nothing and shows what is already
+     tracked. */
+  { id: 'wallets', section: 'Tools', title: 'Tracked Wallets', desc: 'Every account you follow, priced',
+    src: () => ({ view: 'wallet:' }), skel: 'table', match: (v) => v === 'wallet:' },
   /* THE ACCOUNT, ONE TABLE PER CELL. The tracker page answers "show me everything about this
      address"; a cell answers something narrower - "did money move", "what is resting" - and that
      is a question someone wants beside a chart rather than two clicks into a page. Every one of
@@ -714,9 +719,12 @@ function widgetCount(id) {
     /* A wallet widget is identified by its ROOM, not by the address in the middle of the string -
        every one of them starts with "wallet:", so matching the prefix marked all seven Added the
        moment any one of them was placed. */
+    /* A widget that knows its own view string says so: the room test below reads the third
+       segment of `wallet:<address>:<room>`, which the address-less board does not have. */
     const hit = id === 'chart' ? !v
-      : w && w.room !== undefined ? (v.startsWith('wallet:') && (v.split(':')[2] || '') === w.room)
-        : v === id;
+      : w && w.match ? w.match(v)
+        : w && w.room !== undefined ? (v.startsWith('wallet:') && v !== 'wallet:' && (v.split(':')[2] || '') === w.room)
+          : v === id;
     if (hit) n++;
   }
   return n;

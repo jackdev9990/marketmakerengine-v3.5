@@ -303,8 +303,16 @@ export function renderWalletView(host, opts = {}) {
   const BOARD_COLS = ['Wallet', 'Account Value', 'Unrealized PnL', 'Positions', 'Leverage', 'Largest Position'];
   /* The last column is text and reads left; everything between the name and it is a number and
      reads right, which is why it gets its own track wide enough for "SOL short $12.34M" rather
-     than sharing the leverage column's edge. */
-  const BOARD_TMPL = 'minmax(180px, 1fr) 160px 170px 90px 100px minmax(190px, 240px)';
+     than sharing the leverage column's edge.
+     THREE WIDTHS, because this board is also a cell in a grid. Six columns need about nine hundred
+     pixels; a quarter-width cell has seven hundred, and a table that overflows into a horizontal
+     scrollbar in a cell that small is a table nobody reads the right-hand half of. So the columns
+     that answer "how big" go first and the two that answer "how are they doing" always stay. */
+  const BOARD_TMPLS = {
+    full: 'minmax(180px, 1fr) 160px 170px 90px 100px minmax(190px, 240px)',
+    mid: 'minmax(150px, 1fr) 150px 160px 80px 90px',
+    tight: 'minmax(120px, 1fr) 130px 140px',
+  };
 
   function boardRowValues(acc) {
     const positions = acc.positions || [];
@@ -332,14 +340,12 @@ export function renderWalletView(host, opts = {}) {
     const wrap = el('div', 'wv-table');
     const scroller = el('div', 'wv-scroll');
     const inner = el('div', 'wv-inner');
-    const h = el('div', 'wv-hrow');
-    h.style.gridTemplateColumns = BOARD_TMPL;
+    const h = el('div', 'wv-hrow wv-brow-h');
     BOARD_COLS.forEach((c, i) => h.appendChild(el('span', `wv-h${i >= 1 && i < 5 ? ' right' : ''}`, c)));
     inner.appendChild(h);
 
     for (const t of state.tracked) {
       const row = el('div', 'wv-row wv-brow');
-      row.style.gridTemplateColumns = BOARD_TMPL;
       const who = el('span', 'wv-asset');
       const name = el('span', 'wv-coin', t.label || short0x(t.address));
       who.appendChild(name);
@@ -388,7 +394,18 @@ export function renderWalletView(host, opts = {}) {
     scroller.appendChild(inner);
     wrap.appendChild(scroller);
     body.appendChild(wrap);
+    fitBoard();
     paintBoard();
+  }
+
+  /* Which of the three the room can hold. Measured, not guessed from a media query: this view is
+     a CELL as often as it is a page, and the window's width says nothing about the cell's. */
+  function fitBoard() {
+    if (state.mode !== 'board') return;
+    const w = body.clientWidth || root.clientWidth;
+    const size = w < 620 ? 'tight' : w < 880 ? 'mid' : 'full';
+    root.dataset.board = size;
+    root.style.setProperty('--wv-board', BOARD_TMPLS[size]);
   }
 
   function paintBoard() {
@@ -1046,6 +1063,9 @@ export function renderWalletView(host, opts = {}) {
 
   /* ------------------------------------------------------------------ boot */
 
+  state.ro = new ResizeObserver(() => fitBoard());
+  state.ro.observe(root);
+
   if (state.address) mountAccount(state.address);
   else { mountBoard(); void loadBoard(); }
 
@@ -1070,6 +1090,7 @@ export function renderWalletView(host, opts = {}) {
       clearInterval(state.timer);
       clearInterval(state.boardTimer);
       clearInterval(state.markTimer);
+      if (state.ro) state.ro.disconnect();
       root.remove();
     },
   };

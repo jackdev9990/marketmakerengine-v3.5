@@ -2235,8 +2235,16 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 .wv-sortable:hover { color: var(--hd-text); }
 .wv-caret { opacity: .85; }
 
-/* A row of the board is a door, and says so under the pointer. */
+/* A row of the board is a door, and says so under the pointer. Its template lives on the root as
+   a variable because the row count is one thing and the cell's width is another - see fitBoard. */
+.wv-brow, .wv-brow-h { grid-template-columns: var(--wv-board, 1fr); }
 .wv-brow { cursor: pointer; }
+/* Folded away rather than squeezed: the two columns that answer "how are they doing" stay at every
+   width, and the ones that answer "how big" go first. */
+.wv-root[data-board="mid"] .wv-brow > :nth-child(6),
+.wv-root[data-board="mid"] .wv-brow-h > :nth-child(6),
+.wv-root[data-board="tight"] .wv-brow > :nth-child(n+4),
+.wv-root[data-board="tight"] .wv-brow-h > :nth-child(n+4) { display: none; }
 .wv-brow:hover { background: rgba(255, 255, 255, 0.045); }
 .wv-link { cursor: pointer; }
 .wv-link:hover .wv-coin { text-decoration: underline; text-underline-offset: 3px; }
