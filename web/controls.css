@@ -106,7 +106,7 @@ button.sb,
 .fl-step,
 .fl-chip,
 .up-pill {
-  transition: background-color 90ms linear, border-color 90ms linear, color 90ms linear;
+  transition: background-color var(--t-tap) var(--ease), border-color var(--t-tap) var(--ease), color var(--t-tap) var(--ease);
 }
 
 /* =============================================================== the quiet role
@@ -495,7 +495,7 @@ input.txt,
   border-radius: var(--r);
   background: transparent;
   color: var(--ink);
-  transition: border-color 90ms linear, box-shadow 90ms linear;
+  transition: border-color var(--t-tap) var(--ease), box-shadow var(--t-tap) var(--ease);
 }
 
 /* The headline rung, and the dense one. A field in a panel toolbar sits with 24px chrome and

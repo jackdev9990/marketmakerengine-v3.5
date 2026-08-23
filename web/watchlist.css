@@ -150,10 +150,6 @@
 
 .wl-colhead {
   height: 24px;
-  color: var(--ink-faint);
-  font: var(--w-semi) var(--t-xs) var(--ui);
-  text-transform: uppercase;
-  letter-spacing: var(--tr-label);
   cursor: default;
   background: var(--panel);
   border-bottom: 1px solid var(--line);

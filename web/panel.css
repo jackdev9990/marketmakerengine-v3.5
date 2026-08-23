@@ -940,6 +940,17 @@ body.view-page .bar { display: none; }
     inset 2px 0 0 color-mix(in srgb, var(--buy-hi) calc(min(1, var(--fl-heat, 0) * 6) * 100%), transparent);
 }
 
+/* A DEPOSIT TAKES NEITHER SIDE'S INK. Nothing was bought and nothing was sold: somebody moved
+   money in. It gets the palette's own blue - the colour this application already uses for the
+   things that are neither a bid nor an ask - on the rail and on the phrase, and no ground at all.
+   `flat` rather than a third side, because it is the absence of a side. */
+.fl-row.flat { box-shadow: inset 2px 0 0 transparent; }
+.fl-row.deposit .fl-venue { background: var(--vwap); }
+.fl-row.deposit .fl-what { color: var(--vwap); }
+/* Where it came from, in the cell a price would have used. A wallet, so it is set like the other
+   wallet in the row rather than like a number. */
+.fl-price.fl-from { font-size: var(--t-sm); color: var(--ink-faint); }
+
 /* GREEN is a short being liquidated - forced buying, price pushed up - and red is a long. That is
    the convention every flow channel uses and it is the opposite of what "short = red" would
    suggest, so the row says the word as well as carrying the colour. */

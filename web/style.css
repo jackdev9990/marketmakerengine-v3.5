@@ -1120,7 +1120,11 @@ button.sb:hover .sb-sub { color: var(--ink-dim); }
   align-items: center;
   gap: 2px;
   padding: 2px;
-  border-radius: calc(var(--r) + 3px);
+  /* CONCENTRIC: an outer corner is the inner corner plus the gap between them, and the gap here
+     is the 2px padding. At +3 the wrapper's curve ran ahead of the pills inside it - the kind of
+     quarter-millimetre that nobody can name and everybody can see, because two curves that are
+     nearly-but-not-quite parallel is what a corner looks like when it was not drawn on purpose. */
+  border-radius: calc(var(--r) + 2px);
   background: var(--track);
 }
 .tfq { padding: 0 7px; }

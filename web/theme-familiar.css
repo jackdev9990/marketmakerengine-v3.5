@@ -69,6 +69,7 @@
   --h-status: 18px;
 
   --r: 1px;
+  --r-sm: 1px;
 }
 
 /* Condensed digits need slightly more tracking to stay countable at 10px. */

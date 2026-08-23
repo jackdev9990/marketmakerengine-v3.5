@@ -64,7 +64,7 @@
   padding: 0;
   margin: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--r);
   background: transparent;
   /* FULL INK AT REST. The reference's own toolbar draws its idle glyph at #DBDBDB - the same ink
      as body text - and spends the hover on the GROUND alone. A column of dimmed glyphs that
@@ -72,7 +72,7 @@
   color: var(--ink);
   cursor: pointer;
   /* 60ms, which is the reference's own figure. Slower and the column feels like it is thinking. */
-  transition: background-color 60ms linear, color 60ms linear;
+  transition: background-color var(--t-tap) var(--ease), color var(--t-tap) var(--ease);
 }
 .rail button.tool svg { display: block; }
 .rail button.tool:hover,
@@ -110,7 +110,7 @@
   color: var(--ink-faint);
   opacity: 0;
   cursor: pointer;
-  transition: opacity 60ms linear, background-color 60ms linear, color 60ms linear;
+  transition: opacity var(--t-tap) var(--ease), background-color var(--t-tap) var(--ease), color var(--t-tap) var(--ease);
 }
 .slot:hover .tool-side,
 .tool-side:focus-visible { opacity: 1; }

@@ -26,7 +26,15 @@
 
 :root[data-appearance='tv'] {
   --r: 4px;
+  --r-sm: 3px;
   --r-surface: 6px;
+  /* THE THEME TUNES THE TOKEN; THE SURFACE USES IT. This appearance had written its own shadow
+     twice - a window at .5 over 48px and a menu at .45 over 32px - which is two answers to "a
+     surface is floating" inside one theme, and neither of them reachable from the base sheet
+     that defines the other two. A tighter, deeper pair than the base is a legitimate choice for
+     this grammar; having it live anywhere but here is not. */
+  --elev-pop: 0 2px 4px rgba(0, 0, 0, .2), 0 8px 32px rgba(0, 0, 0, .45);
+  --elev-win: 0 2px 4px rgba(0, 0, 0, .2), 0 12px 48px rgba(0, 0, 0, .5);
   /* The product's own face, not the host platform's. See the note in style.css. */
   --ui: 'Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --ui-display: var(--ui);
@@ -277,7 +285,7 @@
 :root[data-appearance='tv'] .win {
   border-radius: var(--r-surface);
   border: 1px solid var(--line-2);
-  box-shadow: 0 2px 4px rgba(0, 0, 0, .2), 0 12px 48px rgba(0, 0, 0, .5);
+  box-shadow: var(--elev-win);
 }
 :root[data-appearance='tv'] .win-head {
   height: 44px;
@@ -339,7 +347,7 @@
    shrunk every checkbox on a phone from a 24px target to a 16px one. The theme says colour and
    corner; how big a target is belongs to the pointer. */
 :root[data-appearance='tv'] input[type="checkbox"].fld-input {
-  border-radius: 3px;
+  border-radius: var(--r-sm);
   border-color: var(--line-2);
   background: transparent;
 }
@@ -388,7 +396,7 @@
   border: 1px solid var(--line-2);
   border-radius: var(--r-surface);
   padding: 4px;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, .2), 0 8px 32px rgba(0, 0, 0, .45);
+  box-shadow: var(--elev-pop);
 }
 :root[data-appearance='tv'] .ctx-item { border-radius: var(--r); min-height: 30px; }
 :root[data-appearance='tv'] .ctx-item:hover { color: var(--ink); }
