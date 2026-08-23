@@ -14,7 +14,7 @@
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
-const { money, priceText, heatOf, weightOf, HEAT_FLOOR, WHALE } = await import(pathToFileURL('web/lib/flows-format.js').href);
+const { money, priceText, heatOf, weightOf, HEAT_FLOOR, WHALE, HOT_USD, WHALE_USD } = await import(pathToFileURL('web/lib/flows-format.js').href);
 
 const lines = readFileSync('tools/fixtures/hyperdash-flows.txt', 'utf8')
   .split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
@@ -91,9 +91,15 @@ for (let usd = HEAT_FLOOR * 2; usd <= WHALE; usd *= 2) perDouble.push(heatOf(usd
 const spread = Math.max(...perDouble) - Math.min(...perDouble);
 if (spread > 1e-9) fail(`the ramp is not log-scaled: doublings differ by ${spread}`);
 
-/* The two discrete steps are exactly where they claim to be. */
-if (weightOf(WHALE) !== 2) fail('a million dollars is not a whale');
-if (weightOf(WHALE - 1) === 2) fail('just under a million is a whale');
+/* The two discrete steps are exactly where they claim to be - and they are no longer tied to the
+   ramp's own ends. The ramp is a continuous tint that still tops out at a million; the two
+   switches sit on the reference channel's own explosion bands, $100K and $250K, measured over
+   3,066 of their liquidations. See tools/verify-flows-filters.mjs, which checks those bands are
+   still what the channel publishes. */
+if (weightOf(WHALE_USD) !== 2) fail('their third band is not a whale');
+if (weightOf(WHALE_USD - 1) === 2) fail('just under their third band is a whale');
+if (weightOf(HOT_USD) !== 1) fail('their first band is not hot');
+if (weightOf(HOT_USD - 1) !== 0) fail('just under their first band is hot');
 if (weightOf(HEAT_FLOOR) !== 0) fail('the floor is not ordinary');
 
 /* And ours agrees with theirs about order: everything they marked is hotter than everything they
