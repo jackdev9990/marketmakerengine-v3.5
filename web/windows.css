@@ -124,8 +124,9 @@
 .set-tabs {
   display: flex;
   flex: 0 0 auto;
+  align-items: stretch;
   gap: 1px;
-  padding: 0 8px;
+  padding: 0 10px;
   background: var(--panel-2);
   border-bottom: 1px solid var(--line);
   overflow-x: auto;
@@ -133,9 +134,13 @@
 }
 .set-tabs::-webkit-scrollbar { display: none; }
 
+/* Thirty-six, not twenty-nine: the strip has to hold a 28px field and the three pixels of focus
+   halo around it, and it is a horizontal scroll container - anything taller than the strip is cut
+   off rather than overflowing it. At twenty-nine the search box filled the strip edge to edge and
+   read as something wedged into a gap. */
 .set-tab {
   flex: 0 0 auto;
-  height: 29px;
+  height: 36px;
   padding: 0 13px;
   border: 0;
   border-bottom: 2px solid transparent;
@@ -1082,18 +1087,16 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
 }
 .im-searchwrap > svg {
   position: absolute;
-  left: 12px;
+  left: 14px;
   color: var(--ink-faint);
   pointer-events: none;
 }
+/* The headline rung of the field role - see controls.css. Its own numbers were a stranger in
+   every one: 38 tall where a field is 28 or 36, an 8px corner in a product whose corner is
+   themed, and the panel ground where every other field is transparent. */
 .im-search {
   width: 100%;
-  height: 38px;
-  padding: 0 12px 0 36px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--panel-2);
-  color: var(--ink);
+  padding: 0 12px 0 38px;
   font: var(--t-md) var(--ui);
 }
 /* The prompt is a PROMPT, not text somebody typed. Every other search box in this application
@@ -1106,8 +1109,7 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
 /* What you type STATES A VALUE, so it takes the value weight. */
 .im-search { font-weight: var(--w-medium); }
 .im-search::placeholder { font-weight: var(--w-regular); }
-.im-search:hover { border-color: var(--line-2); }
-.im-search:focus { outline: none; border-color: var(--focus); }
+
 
 .im-split { display: flex; flex: 1 1 auto; min-height: 0; }
 
@@ -1366,22 +1368,19 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
 /* The size says what it is for. At 180 by 22 this was the SMALLEST control in a window of
    eight hundred, and it is the one that reaches all sixty pages - the rest of the strip read
    as the way around and the search as an afterthought bolted to the end of it. */
+/* Box, hairline, ground and focus come from the field role in controls.css - the height, the
+   corner and the focused hairline were all stated here as their own numbers, and none of the
+   three agreed with the field on the row below it. What is left is what this field alone owns:
+   how wide it is, and where its glyph sits. */
 .set-search {
   flex: 0 0 auto;
   align-self: center;
   width: 232px;
-  height: 26px;
-  margin: 0 0 0 8px;
-  padding: 0 8px 0 26px;
-  border: 1px solid var(--line-2);
-  border-radius: var(--r);
-  background: var(--bg);
-  color: var(--ink);
+  margin: 0 0 0 10px;
+  padding: 0 10px 0 30px;
   font: var(--t-md) var(--ui);
 }
 .set-search::placeholder { color: var(--ink-faint); }
-.set-search:hover { border-color: #4d4d57; }
-.set-search:focus { outline: none; border-color: var(--focus); }
 
 /* The favourite star on an indicator row. Dim until it is on, because a column of lit stars is
    a decoration and the informative state is the chosen one. */
@@ -1684,7 +1683,7 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 }
 .set-searchicon {
   position: absolute;
-  left: 8px;
+  left: 10px;
   top: 50%;
   transform: translateY(-50%);
   color: var(--ink-faint);
@@ -1692,11 +1691,42 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 }
 .set-searchwrap:focus-within .set-searchicon { color: var(--ink-dim); }
 
+/* The clear: a quiet verb inside the field. Hover lights its ink and nothing appears behind it -
+   the hover law, and a plate behind a 14px glyph inside a 28px box would fill half the field. */
+.set-searchclear {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-faint);
+  cursor: pointer;
+}
+.set-searchclear:hover { color: var(--ink); }
+.set-searchclear[hidden] { display: none; }
+/* The text stops clear of it, and only while it is there. */
+.set-searchwrap:has(.set-searchclear:not([hidden])) .set-search { padding-right: 26px; }
+
+/* A COLUMN, not a scroller.
+ *
+ * This sheet used to be one overflowing box with the keyboard hint as its last child, so the hint
+ * scrolled with the results and the sheet's own max-height cut it in half: "Up and down to move,
+ * Enter to op-" with the descenders sliced off, every time the list was longer than the box. A
+ * footer that explains the list cannot be inside the part of the list that scrolls. */
 .set-ac {
   position: fixed;
   z-index: var(--z-menu);
+  display: flex;
+  flex-direction: column;
   max-height: 340px;
-  overflow-y: auto;
+  overflow: hidden;
   padding: 4px;
   background: var(--panel);
   border: 1px solid var(--line-2);
@@ -1706,6 +1736,7 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
   /* elevation and entrance come from the shared recipe in style.css */
 }
 .set-ac[hidden] { display: none; }
+.set-ac-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 @keyframes set-ac-in {
   from { opacity: 0; transform: translateY(-5px); }
   to   { opacity: 1; transform: none; }
@@ -1764,8 +1795,10 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 .set-ac-row.place .set-ac-label { color: var(--ink); }
 
 /* The two keys that drive the list, said once at the foot rather than guessed at. */
+/* Pinned: it belongs to the sheet, not to the list inside it. */
 .set-ac-hint {
-  padding: 7px 10px 4px;
+  flex: 0 0 auto;
+  padding: 7px 10px 3px;
   border-top: 1px solid var(--line);
   margin-top: 4px;
   color: var(--ink-faint);
@@ -2103,6 +2136,49 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 }
 .lvs-bar-long { background: var(--sell-hi); transition: width 220ms ease; }
 .lvs-bar-short { flex: 1; background: var(--buy-hi); }
+
+/* ------------------------------------------------ the two sides, each with its own line
+
+   Replaces the legend and the single divided bar above, on 2026-08-23, with the reference's own
+   arrangement: per side, the size in coins, the number of positions or orders behind it, the
+   dollars, and a bar measured against the HEAVIER side rather than against the total. Two bars
+   that always fill the width state the same fact twice; two measured against the bigger one say
+   how much heavier that side is, which is the thing the panel exists to answer. */
+/* Under the headline number, in the ink of a footnote: it qualifies the figure above it rather
+   than being one of its own. */
+.lvs-fresh { flex: 0 0 auto; margin-top: 2px; font-size: var(--t-xs); color: var(--ink-faint); }
+.lvt { flex: 0 0 auto; margin-top: 10px; }
+.lvt-side { margin-top: 9px; }
+.lvt-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.lvt-name { font-size: var(--t-sm); color: var(--ink-dim); }
+.lvt-side.long .lvt-name { color: var(--sell-hi); }
+.lvt-side.short .lvt-name { color: var(--buy-hi); }
+.lvt-sz {
+  font-size: var(--t-md);
+  font-weight: var(--w-medium);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.lvt-sub {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 1px;
+  font-size: var(--t-xs);
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+}
+/* The count is the quiet half of the line - "9,373 positions" is context for the dollars beside
+   it, not a figure anyone reads on its own. */
+.lvt-n { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lvt-usd { color: var(--ink-dim); }
+/* A RULE, NOT A PROGRESS BAR - the same argument as the one below: a share is a length, and it
+   needs no capsule, no track and no radius to be read as one. */
+.lvt-bar { margin-top: 5px; height: 2px; background: rgba(255, 255, 255, 0.06); }
+.lvt-fill { height: 100%; transition: width 220ms ease; }
+.lvt-side.long .lvt-fill { background: var(--sell-hi); }
+.lvt-side.short .lvt-fill { background: var(--buy-hi); }
 
 /* HyperDiscipline's section head: sentence case in full ink, separated by its margin rather than
    by shouting. The uppercase micro-label that stood here belonged to a denser panel. */

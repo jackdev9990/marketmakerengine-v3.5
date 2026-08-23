@@ -116,6 +116,9 @@ export interface StopMap {
   mark: number | null;
   updatedAt: number;
   walletCount: number;
+  /** the floor an order had to clear to be here at all - the panel says so rather than implying
+      the map is everything that rests on this book */
+  minOrderUsd: number;
   bucketSize: number;
   buckets: StopBucket[];
   topBuy: TopStop[];
@@ -140,12 +143,23 @@ export function bucketSize(mark: number): number {
 
 const EMPTY: StopSideTotal = { orders: 0, sz: 0, notional: 0 };
 
+/* A FLOOR ON THE ORDER, not only on the account.
+ *
+ * The sweep already skips accounts whose whole book is under twenty-five thousand dollars, which
+ * is a rate-limit decision. This is a different one and it is about the picture: a large account
+ * can rest a dozen two-thousand-dollar stops, and every one of them drew its own level on a chart
+ * whose top rows run to tens of millions. "So there's a minimum, so we're not tracking" - his
+ * words. Ten thousand is low enough to keep every level anybody trades against and high enough
+ * that the ladder is levels rather than dust. */
+const ORDER_MIN_USD = Number(process.env.LIQMAP_STOP_ORDER_MIN_USD ?? 10_000);
+
 export function aggregateStops(
   coin: string,
   mark: number | null,
   orders: StopOrder[],
   now: number,
   topN = 200,
+  minOrderUsd = ORDER_MIN_USD,
 ): StopMap {
   /* A TRIGGER THIS FAR FROM THE MARK IS NOT A STOP.
    *
@@ -159,7 +173,7 @@ export function aggregateStops(
   const valid = orders.filter(
     (o) =>
       Number.isFinite(o.triggerPx) && o.triggerPx > 0 && sane(o.triggerPx) &&
-      Number.isFinite(o.notional) && o.notional > 0 &&
+      Number.isFinite(o.notional) && o.notional >= minOrderUsd &&
       Number.isFinite(o.sz) && o.sz > 0,
   );
 
@@ -200,6 +214,7 @@ export function aggregateStops(
     coin,
     mark: mark ?? null,
     updatedAt: now,
+    minOrderUsd,
     walletCount: wallets.size,
     bucketSize: size,
     buckets,

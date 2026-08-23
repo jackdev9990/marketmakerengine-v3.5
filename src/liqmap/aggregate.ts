@@ -22,6 +22,12 @@ export interface LiqBucket {
   price: number;
   longNotional: number;
   shortNotional: number;
+  /* Size in COINS, per side. The panel prints "16,406 BTC" beside the dollars the way the
+     reference does, and dividing notional by the bucket's price would not give it: notional is
+     the position's value at the MARK, and the bucket is keyed on the price it gets closed at. The
+     two differ by exactly the distance the panel is reporting. */
+  longSz: number;
+  shortSz: number;
   count: number;
 }
 
@@ -29,6 +35,8 @@ export interface TopLiq {
   address: string;
   liqPx: number;
   notional: number;
+  /** the position itself, in coins - "1268 BTC @ $29,910" is one row of the reference's panel */
+  sz: number;
   leverage: number;
   side: 'long' | 'short';
 }
@@ -47,6 +55,9 @@ export interface LiqMap {
      landing in that price step whichever way round they are. */
   longCount: number;
   shortCount: number;
+  /** the same two populations in coins, for the panel's headline figures */
+  longSz: number;
+  shortSz: number;
   topLong: TopLiq[];
   topShort: TopLiq[];
 }
@@ -99,11 +110,11 @@ export function aggregateCoin(
     const bucket = Math.round(p.liqPx / size) * size;
     let b = byBucket.get(bucket);
     if (!b) {
-      b = { price: bucket, longNotional: 0, shortNotional: 0, count: 0 };
+      b = { price: bucket, longNotional: 0, shortNotional: 0, longSz: 0, shortSz: 0, count: 0 };
       byBucket.set(bucket, b);
     }
-    if (p.szi > 0) b.longNotional += p.notional;
-    else b.shortNotional += p.notional;
+    if (p.szi > 0) { b.longNotional += p.notional; b.longSz += p.szi; }
+    else { b.shortNotional += p.notional; b.shortSz += Math.abs(p.szi); }
     b.count += 1;
   }
   const buckets = [...byBucket.values()].sort((a, b) => a.price - b.price);
@@ -113,7 +124,14 @@ export function aggregateCoin(
       .filter((p) => (side === 'long' ? p.szi > 0 : p.szi < 0))
       .sort((a, b) => b.notional - a.notional)
       .slice(0, topN)
-      .map((p) => ({ address: p.address, liqPx: p.liqPx, notional: p.notional, leverage: p.leverage, side }));
+      .map((p) => ({
+        address: p.address,
+        liqPx: p.liqPx,
+        notional: p.notional,
+        sz: Math.abs(p.szi),
+        leverage: p.leverage,
+        side,
+      }));
 
   const whales = new Set(valid.map((p) => p.address));
   return {
@@ -125,6 +143,8 @@ export function aggregateCoin(
     buckets,
     longCount: valid.filter((p) => p.szi > 0).length,
     shortCount: valid.filter((p) => p.szi < 0).length,
+    longSz: valid.reduce((n, p) => (p.szi > 0 ? n + p.szi : n), 0),
+    shortSz: valid.reduce((n, p) => (p.szi < 0 ? n + Math.abs(p.szi) : n), 0),
     topLong: top('long'),
     topShort: top('short'),
   };

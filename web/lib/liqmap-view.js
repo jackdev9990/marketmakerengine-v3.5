@@ -1,6 +1,12 @@
 /* The Liquidation Map: two tabs over one Hyperliquid sweep.
  *
- *   Heatmap - the recorded archive as a field of time x price (lib/liqheat.js).
+ *   Liquidations - where the walls are: candles, and every level the sweep can see drawn as a
+ *   horizontal bar from the right edge. Replaced a time-by-price heat field on 2026-08-23 - "you're
+ *   gonna remove the heat map and build a similar or same as the stop loss chart, but for
+ *   liquidation... and then make them, like, smaller because also it's so too tall". The field was
+ *   drawn from an archive sampled every few minutes, so it read as a grid of dashes with gaps in
+ *   it; the wall it was picturing is a thing that exists NOW, at a price, and a bar at that price
+ *   says so without inventing a history it does not have.
  *   Stops   - resting stop orders as bands over the price path.
  *
  * The canvas is hand-rolled for one reason: liquidation levels sit 30-90% away from price and no
@@ -15,23 +21,29 @@ import { lucide } from './icons.js';
 /* The chart's own candle, not a second implementation of one: drawCandle is what app.js calls for
    every bar it paints, and PALETTE already carries the user's theme. */
 import { drawCandle, PALETTE, cfont } from './draw.js';
-import * as liqheat from './liqheat.js';
 import { shareShot } from './liqshot.js';
+/* The plot's own maths - candles against a window, zoom and pan, axis ticks. It grew as the
+   heatmap's module and outlived it; the field builders in it went with the tab. */
+import * as liqheat from './liqheat.js';
 import { notice } from './ask.js';
 import { openLiqLevel, profileCanvas } from './liqmap-panel.js';
 import { openWallet } from './wallet-window.js';
+import { softFocus } from './device.js';
 
 const REFRESH_MS = 20_000;
 
 /* The reference's exact constants. */
 const PRICE_AXIS_W = 62;
 const TIME_AXIS_H = 22;
+/* The tallest a level's bar may be drawn, however far the price axis is zoomed in. See the
+   memo at the draw site: a wall is a price, and a slab is a claim about a range. */
+const MAX_BAR_PX = 4;
 const TOP_PAD = 10;
 /* HOW MUCH ROOM THE CHROME NEEDS ABOVE THE PLOT: the toolbar strip, a gap, and the line of OHLC
    under it. Both views carry exactly one strip now - the heatmap's controls used to be a second
    floating row, which is where the old 66 came from - so there is one number and the two views
    agree by construction. */
-const HEAT_HEAD = 46;
+
 /* And the same for the map and the stops, which carry ONE row of controls. Without it the plot
    started at the very top of the canvas, so a level near the top of the band was drawn underneath
    the tab row, and the "$X short liqs above" marker printed through the timeframe pills. */
@@ -59,13 +71,7 @@ const TF_OPTS = [
    that consumes them sits near the bottom, so a const declared between the two puts the control
    row inside its own temporal dead zone and the whole view throws on open - which is exactly what
    happened, and what verify:tdz exists to catch. */
-const HEAT_WINDOWS = [
-  { id: '24h', label: '24H', ms: 86_400_000, res: '5m' },
-  { id: '3d', label: '3D', ms: 3 * 86_400_000, res: '15m' },
-  { id: '7d', label: '7D', ms: 7 * 86_400_000, res: '1h' },
-  { id: '30d', label: '30D', ms: 30 * 86_400_000, res: '4h' },
-];
-const heatWin = () => HEAT_WINDOWS.find((w) => w.id === st.heatWin) || HEAT_WINDOWS[0];
+
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -231,11 +237,6 @@ export function closeLiqmapView() {
 /* The heatmap's three choices persist: a reading tool whose contrast and window reset every time
    the tab is opened is a tool nobody tunes. localStorage rather than the settings tree because
    they belong to this view, not to the chart. */
-const K_WIN = 'orderflow.liqheat.window';
-const K_RAMP = 'orderflow.liqheat.ramp';
-const K_GAIN = 'orderflow.liqheat.gain';
-const K_SIDE = 'orderflow.liqheat.side';
-const K_HITS = 'orderflow.liqheat.hits';
 const read = (k, dflt) => {
   try { return localStorage.getItem(k) ?? dflt; } catch { return dflt; }
 };
@@ -254,23 +255,12 @@ export function renderLiqmap(host, handlers = {}) {
     coins: [],
     m: null,
     candles: [],
-    mode: 'heat',   // 'heat' (the archive as time x price) | 'stops' (resting stop orders)
-    history: null,  // { snapshots } once loaded for the current coin
-    heatCandles: [],// the price path over the heat window, at that window's resolution
-    hits: null,    // realised liquidations over the heat window; null = not read yet
-    marks: null,   // those hits merged in pixel space, keyed on the geometry that made them
+    mode: 'map',    // 'map' (liquidation levels) | 'stops' (resting stop orders)
     flash: null,   // a short-lived confirmation drawn on the canvas
     selectedPrice: null, // the level the drill-in window is open on, lit like a hover
     pinch: null,   // a two-finger gesture in progress
     overCanvas: false, // the pointer is over the plot, which is what arms the keyboard
     offKey: null,
-    showHits: read(K_HITS, '1') !== '0',
-    heatDays: null, // which UTC days the archive holds for this coin
-    heatField: null,// the built raster, keyed on everything it is a picture of
-    heatWin: read(K_WIN, '24h'),
-    ramp: read(K_RAMP, 'slate'),
-    heatGain: Number(read(K_GAIN, '')) || 1,
-    heatSide: read(K_SIDE, 'both'),
     tf: '1h',
     view: null,        // { t0, t1 } ms, null = full
     priceZoom: 1,
@@ -331,10 +321,10 @@ export function renderLiqmap(host, handlers = {}) {
   cv.className = 'lv-canvas';
   stage.appendChild(cv);
 
-  /* MAP is where the walls are right now, HEATMAP is the recorded sweep as time by price, STOPS
-     is where traders said they would get out. CoinGlass ships the first two under exactly these
-     names; an earlier build called the field 'History' and nobody found it. */
-  for (const m of [['heat', 'Heatmap'], ['stops', 'Stops']]) {
+  /* LIQUIDATIONS is where the walls are right now; STOPS is where traders have said they will get
+     out. Two tabs, one instrument: the same candles, the same axis, the same bars drawn from the
+     right edge - only the source of the wall changes. The reference names them the same way. */
+  for (const m of [['map', 'Liquidations'], ['stops', 'Stops']]) {
     const b = el('button', 'lv-tf' + (st.mode === m[0] ? ' on' : ''), m[1]);
     b.type = 'button';
     b.addEventListener('click', () => {
@@ -345,12 +335,6 @@ export function renderLiqmap(host, handlers = {}) {
       st.view = null;
       st.priceZoom = 1;
       st.priceOff = 0;
-      if (st.mode === 'heat') {
-        if (!st.history) loadHistory();
-        if (!st.heatCandles.length) loadHeatCandles();
-
-        if (st.showHits && st.hits == null) loadHits();
-      }
       if (st.mode === 'stops' && !st.stops) loadStops();
       render();
       paintSide();
@@ -385,16 +369,16 @@ export function renderLiqmap(host, handlers = {}) {
   shot.addEventListener('click', async () => {
     if (shot.disabled) return;
     shot.disabled = true;
-    const instrument = st.mode === 'heat' ? 'Liquidation heatmap' : 'Stop map';
+    const instrument = st.mode === 'stops' ? 'Stop map' : 'Liquidation levels';
     const what = await shareShot(cv, {
       coin: st.coin,
       instrument,
-      window: st.mode === 'heat' ? heatWin().label : st.tf.toUpperCase(),
+      window: st.tf.toUpperCase(),
       ms: Date.now(),
       host: location.host || 'liquiditycharts.xyz',
-      /* Cut the band the DOM controls float over. On the heatmap that is two rows; elsewhere it
-         is one, and the legend under it is drawn on the canvas and has to survive. */
-      cropTop: st.mode === 'heat' ? HEAT_HEAD - 16 : TOP_PAD + 14,
+      /* Cut the band the DOM controls float over - one row, and the legend under it is drawn on
+         the canvas and has to survive. */
+      cropTop: TOP_PAD + 14,
     });
     shot.disabled = false;
     /* Say which one happened - telling somebody their image is on the clipboard when it is in
@@ -424,188 +408,6 @@ export function renderLiqmap(host, handlers = {}) {
   }
   toprow.appendChild(tfrow);
   toprow.appendChild(shot);
-
-  /* ---- the heatmap's own controls: how far back, which ramp, how hot ----
-
-     Three, and no more. The reference for this instrument carries a window, a set of ramp
-     swatches and one intensity slider; everything else it offers belongs to a different question.
-     They sit on their own line under the tabs rather than beside them, because the tab row is
-     already the widest thing on this canvas at split-screen width. */
-  const heatrow = el('div', 'lv-heatrow');
-  heatrow.hidden = st.mode !== 'heat';
-
-  const winrow = el('div', 'lv-tfrow');
-  for (const wo of HEAT_WINDOWS) {
-    const b = el('button', 'lv-tf' + (wo.id === st.heatWin ? ' on' : ''), wo.label);
-    b.type = 'button';
-    b.title = `Show the last ${wo.label.toLowerCase()} of the archive`;
-    b.addEventListener('click', () => {
-      if (st.heatWin === wo.id) return;
-      st.heatWin = wo.id;
-      write(K_WIN, wo.id);
-      for (const x of winrow.children) x.classList.toggle('on', x === b);
-      st.history = null;
-      st.heatField = null;
-      st.view = null;
-      render();
-      loadHistory();
-      loadHeatCandles();
-      loadHits();
-    });
-    winrow.appendChild(b);
-  }
-  heatrow.appendChild(winrow);
-
-  heatrow.appendChild(el('span', 'lv-hsep'));
-
-  /* WHICH SIDE. Our own edge, and the reason to build this on real positions rather than on a
-     leverage model: every streak here belongs to an account that is long or short, so the field
-     can be asked to show only one of them. A modelled heatmap cannot answer this at all. */
-  const siderow = el('div', 'lv-tfrow');
-  for (const so of [['both', 'Both'], ['long', 'Longs'], ['short', 'Shorts']]) {
-    const b2 = el('button', 'lv-tf' + (so[0] === st.heatSide ? ' on' : ''), so[1]);
-    b2.type = 'button';
-    b2.title = so[0] === 'long' ? 'Only long liquidations - forced selling, below the mark'
-      : so[0] === 'short' ? 'Only short liquidations - forced buying, above the mark'
-        : 'Both sides of the book';
-    b2.addEventListener('click', () => {
-      if (st.heatSide === so[0]) return;
-      st.heatSide = so[0];
-      write(K_SIDE, so[0]);
-      for (const x of siderow.children) x.classList.toggle('on', x === b2);
-      st.heatField = null;
-      render();
-    });
-    siderow.appendChild(b2);
-  }
-  heatrow.appendChild(siderow);
-
-  /* The one control that turns the two halves of the instrument on and off against each other:
-     the levels are what COULD happen, the hits are what did. */
-  const hitsBtn = el('button', 'lv-tf lv-hits' + (st.showHits ? ' on' : ''), 'Hits');
-  hitsBtn.type = 'button';
-  hitsBtn.title = 'Liquidations that actually happened, at the price and minute they printed';
-  hitsBtn.addEventListener('click', () => {
-    st.showHits = !st.showHits;
-    write(K_HITS, st.showHits ? '1' : '0');
-    hitsBtn.classList.toggle('on', st.showHits);
-    if (st.showHits && st.hits == null) loadHits();
-    render();
-  });
-  heatrow.appendChild(hitsBtn);
-
-  /* The look of the field - which ramp, how hard it is driven - is tuning, and tuning does not
-     belong on the same line as what the field is OF. Five control groups across one strip is what
-     made this read as a console rather than an instrument. */
-  const tune = el('button', 'lv-tf lv-tune');
-  tune.type = 'button';
-  tune.title = 'Colour and intensity';
-  tune.appendChild(lucide('sliders', 14));
-  const tunepop = el('div', 'lv-tunepop');
-  tunepop.hidden = true;
-
-  const ramprow = el('div', 'lv-ramprow');
-  for (const [id, r] of Object.entries(liqheat.RAMPS)) {
-    const b = el('button', 'lv-ramp' + (id === st.ramp ? ' on' : ''));
-    b.type = 'button';
-    b.title = r.label;
-    b.style.background = `linear-gradient(90deg, ${r.stops.join(', ')})`;
-    b.addEventListener('click', () => {
-      st.ramp = id;
-      write(K_RAMP, id);
-      for (const x of ramprow.children) x.classList.toggle('on', x === b);
-      st.heatField = null;
-      render();
-    });
-    ramprow.appendChild(b);
-  }
-  tunepop.appendChild(el('div', 'lv-tunelbl', 'Colour'));
-  tunepop.appendChild(ramprow);
-  tunepop.appendChild(el('div', 'lv-tunelbl', 'Intensity'));
-
-  /* Drawn, not native - the same rule the rest of this app holds to, and the same shape the
-     drawing bar's opacity control uses. Turning it up lowers the notional the bright end of the
-     ramp stands for, which lifts the ordinary ladder out of the floor colour. */
-  const gainWrap = el('div', 'lv-gain');
-  const gtrack = el('div', 'lv-gaintrack');
-  const gfill = el('div', 'lv-gainfill');
-  const gthumb = el('div', 'lv-gainthumb');
-  gtrack.append(gfill, gthumb);
-  gainWrap.appendChild(gtrack);
-  /* gain 1/3 .. 3, geometric, so the middle of the travel is exactly "as measured". */
-  const gainToPct = (g) => clampN(50 + (Math.log(g) / Math.log(3)) * 50, 0, 100);
-  const pctToGain = (v) => Math.pow(3, (v - 50) / 50);
-  const paintGain = (pct) => {
-    gfill.style.width = `${pct}%`;
-    gthumb.style.left = `${pct}%`;
-  };
-  paintGain(gainToPct(st.heatGain));
-  let gdrag = false;
-  const gainAt = (x) => {
-    const r = gtrack.getBoundingClientRect();
-    return clampN(((x - r.left) / Math.max(1, r.width)) * 100, 0, 100);
-  };
-  const setGain = (pct, commit) => {
-    paintGain(pct);
-    st.heatGain = pctToGain(pct);
-    st.heatField = null;
-    render();
-    if (commit) write(K_GAIN, st.heatGain);
-  };
-  gtrack.addEventListener('pointerdown', (e) => {
-    gdrag = true;
-    gtrack.setPointerCapture(e.pointerId);
-    setGain(gainAt(e.clientX), false);
-  });
-  gtrack.addEventListener('pointermove', (e) => { if (gdrag) setGain(gainAt(e.clientX), false); });
-  const gainEnd = (e) => {
-    if (!gdrag) return;
-    gdrag = false;
-    try { gtrack.releasePointerCapture(e.pointerId); } catch { /* already released */ }
-    setGain(gainAt(e.clientX), true);
-  };
-  gtrack.addEventListener('pointerup', gainEnd);
-  gtrack.addEventListener('pointercancel', gainEnd);
-  tunepop.appendChild(gainWrap);
-
-  tune.addEventListener('click', (e) => {
-    e.stopPropagation();
-    tunepop.hidden = !tunepop.hidden;
-    tune.classList.toggle('on', !tunepop.hidden);
-  });
-  /* A popover that only closes by its own button is a popover people leave open. */
-  document.addEventListener('mousedown', (e) => {
-    if (tunepop.hidden || tunepop.contains(e.target) || tune.contains(e.target)) return;
-    tunepop.hidden = true;
-    tune.classList.remove('on');
-  }, true);
-  const tunewrap = el('div', 'lv-tunewrap');
-  tunewrap.append(tune, tunepop);
-  heatrow.appendChild(tunewrap);
-
-  /* ONE STRIP, NOT TWO ROWS OF FLOATING CHIPS.
-   *
-   * The tabs, the timeframes and the heatmap's own controls were three separate groups scattered
-   * on the plot, each chip carrying its own little background - and on the heatmap they took two
-   * lines, so the field started sixty-six pixels down. Loose chips on a picture is the look he
-   * keeps calling generated; a toolbar is a strip with one edge and one ground. Putting the heat
-   * controls in the same row also gives the field back thirty-two pixels of height. */
-  toprow.insertBefore(heatrow, shot);
-
-  /* THE CONTROL ROW GIVES WAY BY THE STAGE'S WIDTH, NOT THE WINDOW'S.
-   *
-   * A media query is the wrong instrument here: this view is a panel in a split grid, so the plot
-   * can be four hundred pixels wide inside a sixteen-hundred-pixel window and a viewport query
-   * sees nothing wrong while the row runs off the canvas and over the wallet board. Measured off
-   * the stage, the same rule holds in a cell, in a phone and full screen.
-   *
-   * The order things go in is the order they matter: the ramp only changes which colours the
-   * field is seen in, so it goes first; the intensity label is a word for a control that is
-   * legible without it; the intensity itself is the last to leave, and the window and the side
-   * never do, because both change what can be SEEN. */
-  const fitHeatRow = (sw) => {
-    heatrow.classList.toggle('n3', sw < 540);
-  };
 
   /* THE BOARD GOES UNDER THE MAP WHEN THERE IS NO ROOM BESIDE IT.
    *
@@ -676,7 +478,6 @@ export function renderLiqmap(host, handlers = {}) {
     syncStatus();
     loadMap();
     loadCandles();
-    if (st.mode === 'heat') { loadHistory(); loadHeatCandles(); loadHits(); }
     if (st.mode === 'stops') loadStops();
   };
 
@@ -737,7 +538,7 @@ export function renderLiqmap(host, handlers = {}) {
     const m = mkMenu.getBoundingClientRect();
     mkMenu.style.left = `${Math.max(8, Math.min(r.right - m.width, innerWidth - m.width - 8))}px`;
     mkMenu.style.top = `${Math.min(r.bottom + 6, innerHeight - m.height - 8)}px`;
-    find.focus();
+    softFocus(find);
     document.addEventListener('mousedown', onOutside, true);
     document.addEventListener('keydown', onMenuKey, true);
   };
@@ -754,9 +555,66 @@ export function renderLiqmap(host, handlers = {}) {
    * The rows are its rows too: what they hold and where it goes, in white, over the wallet in
    * small grey; the notional and a tinted distance chip on the right. Five a side, the rest behind
    * a toggle, because a ranked list nobody scrolls is a list of five. */
-  const LIQ_PREVIEW = 5;
+  /* Three a side, which is what the reference shows and what fits above the fold beside the plot -
+   the rest are one click away and the click is remembered while the panel is open. */
+const LIQ_PREVIEW = 3;
   const szText = (v) => (v >= 1000 ? Math.round(v).toLocaleString('en-US') : v >= 1 ? v.toFixed(2) : v.toPrecision(3));
   const pxText = (v) => (v >= 1000 ? Math.round(v).toLocaleString('en-US') : v >= 1 ? v.toFixed(2) : v.toPrecision(5));
+
+  /* THE TWO SIDES, EACH WITH ITS OWN LINE AND ITS OWN BAR.
+   *
+   * This replaces a legend and one divided bar. The divided bar is the better picture of BALANCE -
+   * which way the book leans, in one glance - and it cannot carry what the reference's panel
+   * carries: how many coins, how many positions, how many dollars, per side. He put their panel
+   * beside ours and asked for it one to one, so the balance is now read from the two bars' lengths
+   * against each other, and every figure that was missing is on the row it belongs to.
+   *
+   * Both tabs use it. A stop order and a liquidation level are the same kind of thing - resting
+   * size at a price that fires without anyone deciding to send it - so the panel that describes
+   * them should be one panel with two labels rather than two panels that drift apart. */
+  /* HOW OLD THE PICTURE IS, said out loud.
+   *
+   * Both maps are built by a rolling sweep, so a level can have been read minutes ago and there
+   * was nothing on the panel that admitted it - "it can still be old... doesn't really show all
+   * data or wrong data". The age is the honest half of the fix; the other half is the hot-stop
+   * refresher in src/liqmap/worker.ts, which re-reads the accounts holding the drawn walls every
+   * ninety seconds so this number stays small for the rows that matter. */
+  const freshLine = (updatedAt, note) => {
+    const secs = Math.max(0, Math.round((Date.now() - (Number(updatedAt) || 0)) / 1000));
+    const age = !updatedAt ? '' : secs < 60 ? `read ${secs}s ago` : `read ${Math.round(secs / 60)}m ago`;
+    const parts = [age, note].filter(Boolean);
+    return el('div', 'lvs-fresh', parts.join(' · '));
+  };
+
+  const totalsBlock = (title, sides) => {
+    const wrap = el('div', 'lvt');
+    wrap.appendChild(el('div', 'lvs-section', title));
+    const peak = Math.max(...sides.map((x) => x.usd), 1);
+    for (const x of sides) {
+      const row = el('div', `lvt-side ${x.cls}`);
+      const top = el('div', 'lvt-row');
+      top.appendChild(el('span', 'lvt-name', x.label));
+      /* The coin figure is the one the reference leads with, and it is the honest headline: a
+         dollar total moves when price does, while "16,406 BTC" is the size that will actually be
+         thrown at the book. */
+      top.appendChild(el('span', 'lvt-sz', x.sz > 0 ? `${szText(x.sz)} ${ticker(st.coin)}` : ''));
+      row.appendChild(top);
+      const sub2 = el('div', 'lvt-sub');
+      sub2.appendChild(el('span', 'lvt-n', x.n ? `${x.n.toLocaleString('en-US')} ${x.noun}` : ''));
+      sub2.appendChild(el('span', 'lvt-usd', fmtUsd(x.usd)));
+      row.appendChild(sub2);
+      const bar = el('div', 'lvt-bar');
+      const fill = el('div', 'lvt-fill');
+      /* Against the BIGGER side, not against the total: two bars that always add up to the width
+         say the same thing twice and lose the one fact worth reading, which is how much heavier
+         one side is than the other. */
+      fill.style.width = `${Math.max(2, (x.usd / peak) * 100)}%`;
+      bar.appendChild(fill);
+      row.appendChild(bar);
+      wrap.appendChild(row);
+    }
+    return wrap;
+  };
 
   const liqList = (rows, mark, coin) => {
     const wrap = el('div', 'lvs-list');
@@ -878,29 +736,23 @@ export function renderLiqmap(host, handlers = {}) {
     }
     side.appendChild(head);
     side.appendChild(el('div', 'lvs-total', fmtUsd(buyUsd + sellUsd)));
+    /* The floor is stated because the map is not everything resting on this book, and a panel that
+       does not say so is claiming a completeness it does not have. */
+    side.appendChild(freshLine(m.updatedAt, m.minOrderUsd ? `${fmtUsd(m.minOrderUsd)} minimum` : ''));
 
     /* A sell stop fires as forced SELLING, so it takes the long side's red; a buy stop fires as
        forced buying and takes the short side's green. Same event, same colour, on both tabs. */
-    const legend = el('div', 'lvs-legend');
-    for (const [cls, label, v] of [['lvs-lg-long', 'Sell', sellUsd], ['lvs-lg-short', 'Buy', buyUsd]]) {
-      const leg = el('span', cls, `${label} `);
-      leg.appendChild(el('b', null, fmtUsd(v)));
-      legend.appendChild(leg);
-    }
-    side.appendChild(legend);
-
-    const bar = el('div', 'lvs-bar');
-    const sell = el('div', 'lvs-bar-long');
-    sell.style.width = `${(sellUsd / (buyUsd + sellUsd || 1)) * 100}%`;
-    bar.append(sell, el('div', 'lvs-bar-short'));
-    side.appendChild(bar);
+    side.appendChild(totalsBlock('Total stop orders', [
+      { cls: 'short', label: 'Buy stops', sz: m.buy?.sz || 0, n: m.buy?.orders || 0, noun: 'orders', usd: buyUsd },
+      { cls: 'long', label: 'Sell stops', sz: m.sell?.sz || 0, n: m.sell?.orders || 0, noun: 'orders', usd: sellUsd },
+    ]));
 
     const bySize = (x, y) => (Number(y.notional) || 0) - (Number(x.notional) || 0);
     const mk = st.m?.mark ?? m.mark;
-    side.appendChild(el('div', 'lvs-section', 'Largest sell stops'));
-    side.appendChild(stopList([...(m.topSell || [])].sort(bySize), mk, st.coin));
-    side.appendChild(el('div', 'lvs-section', 'Largest buy stops'));
+    side.appendChild(el('div', 'lvs-section', 'Top buy stops'));
     side.appendChild(stopList([...(m.topBuy || [])].sort(bySize), mk, st.coin));
+    side.appendChild(el('div', 'lvs-section', 'Top sell stops'));
+    side.appendChild(stopList([...(m.topSell || [])].sort(bySize), mk, st.coin));
   };
 
   /* WHICH MAP THE CANVAS IS SHOWING - asked in one place, because three separate readers of it
@@ -954,26 +806,28 @@ export function renderLiqmap(host, handlers = {}) {
     }
     side.appendChild(head);
     side.appendChild(el('div', 'lvs-total', fmtUsd(longUsd + shortUsd)));
+    side.appendChild(freshLine(m.updatedAt, ''));
 
-    const legend = el('div', 'lvs-legend');
-    for (const [cls, label, v] of [['lvs-lg-long', 'Long', longUsd], ['lvs-lg-short', 'Short', shortUsd]]) {
-      const leg = el('span', cls, `${label} `);
-      leg.appendChild(el('b', null, fmtUsd(v)));
-      legend.appendChild(leg);
+    /* Sizes come off the buckets when the payload carries them - a map built by an older server,
+       or one still in a cache, has notionals and no sizes, and a missing figure is better left off
+       the row than guessed at by dividing by a price that is not the one it was measured at. */
+    let longSz = Number(m.longSz) || 0;
+    let shortSz = Number(m.shortSz) || 0;
+    if (!longSz && !shortSz) {
+      for (const b of m.buckets) {
+        longSz += Number(b.longSz) || 0;
+        shortSz += Number(b.shortSz) || 0;
+      }
     }
-    side.appendChild(legend);
-
-    /* Long left, short right - the same hands as the field above it. */
-    const bar = el('div', 'lvs-bar');
-    const long = el('div', 'lvs-bar-long');
-    long.style.width = `${(longUsd / (longUsd + shortUsd || 1)) * 100}%`;
-    bar.append(long, el('div', 'lvs-bar-short'));
-    side.appendChild(bar);
+    side.appendChild(totalsBlock('Total liquidations', [
+      { cls: 'long', label: 'Longs', sz: longSz, n: m.longCount || 0, noun: 'positions', usd: longUsd },
+      { cls: 'short', label: 'Shorts', sz: shortSz, n: m.shortCount || 0, noun: 'positions', usd: shortUsd },
+    ]));
 
     const bySize = (x, y) => (Number(y.notional) || 0) - (Number(x.notional) || 0);
-    side.appendChild(el('div', 'lvs-section', 'Largest longs'));
+    side.appendChild(el('div', 'lvs-section', 'Top long liquidations'));
     side.appendChild(liqList([...(m.topLong || [])].sort(bySize), m.mark, st.coin));
-    side.appendChild(el('div', 'lvs-section', 'Largest shorts'));
+    side.appendChild(el('div', 'lvs-section', 'Top short liquidations'));
     side.appendChild(liqList([...(m.topShort || [])].sort(bySize), m.mark, st.coin));
   };
 
@@ -1011,104 +865,9 @@ export function renderLiqmap(host, handlers = {}) {
      window, and a raster built by lib/liqheat.js. The header of that file records why this is a
      field of colour rather than the grid of rectangles it used to be. */
 
-
-  const loadHistory = async () => {
-    if (!st) return;
-    const win = heatWin();
-    const to = new Date();
-    const from = new Date(to.getTime() - win.ms);
-    const coin = st.coin;
-    try {
-      /* max= is what makes the long windows possible at all. A month of five-minute snapshots is
-         eight thousand of them carrying two hundred buckets each, and no plot has eight thousand
-         columns - the server thins evenly and the picture is identical. */
-      const r = await fetch(`/api/liqmap/history?coin=${encodeURIComponent(coin)}`
-        + `&from=${from.toISOString().slice(0, 10)}&to=${to.toISOString().slice(0, 10)}&max=1600`);
-      const d = r.ok ? await r.json() : null;
-      if (!st || st.coin !== coin) return;
-      st.heatDays = Array.isArray(d?.days) ? d.days : [];
-      const snaps = Array.isArray(d?.snapshots) ? d.snapshots.filter((s) => s && Array.isArray(s.buckets)) : [];
-      const cut = Date.now() - win.ms;
-      const kept = liqheat.usableSnaps(snaps.filter((s) => s.t >= cut));
-      st.history = kept.length ? { snapshots: kept } : null;
-      st.heatField = null;
-      render();
-    } catch {
-      if (st) { st.history = null; st.heatField = null; render(); }
-    }
-  };
-
   /* The heatmap draws the same candles the chart next door would, over its own window - the price
      path was a bare white polyline before, which is the one thing on a trading surface that reads
      as a placeholder. */
-  /* WHAT ACTUALLY HAPPENED, drawn on the picture of what could.
-   *
-   * The field is a map of liquidation LEVELS - positions and the price at which the venue would
-   * close them. It says where the fuel is. It cannot say whether any of it ever burned, and a
-   * reader looking at a bright band has no way to tell a wall that has stood all week from one
-   * that price walked into an hour ago.
-   *
-   * We have the other half already: this install records every Hyperliquid liquidation it sees,
-   * with the wallet attached, to data/rekt/hyperliquid. Plotting those at the price and the minute
-   * they happened puts the two halves on one surface - the wall, and the marks where it was hit.
-   *
-   * Neither reference can do this. CoinGlass infers its levels from volume and an assumed leverage
-   * and has no realised events on the heatmap at all; Hyperdash has a liquidation feed and no
-   * time-by-price field to put it on. */
-  const loadHits = async () => {
-    if (!st) return;
-    const win = heatWin();
-    const coin = st.coin;
-    try {
-      const days = Math.max(1, Math.min(7, Math.ceil(win.ms / 86_400_000)));
-      const r = await fetch(`/api/flows/history?coin=${encodeURIComponent(coin)}&days=${days}&limit=5000`);
-      const d = r.ok ? await r.json() : null;
-      if (!st || st.coin !== coin) return;
-      const cut = Date.now() - win.ms;
-      /* Forced exits only. The same recording carries chosen closes - "trader closed $9.32M long,
-         realizing +$2.03M" - and those are a different event: nobody was liquidated, so a mark for
-         one on a liquidation map would be a lie in the only place it matters. */
-      st.marks = null;
-      st.hits = Array.isArray(d?.rekt)
-        ? d.rekt.filter((h) => h && h.kind !== 'close' && h.ts >= cut && Number.isFinite(h.price) && h.price > 0)
-        : [];
-      render();
-    } catch {
-      if (st) { st.hits = []; st.marks = null; render(); }
-    }
-  };
-  const loadHeatCandles = async () => {
-    if (!st) return;
-    const win = heatWin();
-    const coin = st.coin;
-    try {
-      const url = `/api/hl/candles?coin=${encodeURIComponent(coin)}&interval=${win.res}`
-        + `&lookbackMs=${Math.round(win.ms * 1.05)}`;
-      let r = await fetch(url);
-      /* ONE retry, once, after a beat. Hyperliquid's per-IP weight budget is shared by every lane
-         on this box; a refusal here is nearly always one unlucky request rather than an outage,
-         and the alternative is a heatmap that opens without its price path often enough to look
-         broken. One retry is inside the budget; a loop would not be. */
-      if (!r.ok) {
-        await new Promise((res) => setTimeout(res, 1200));
-        if (!st || st.coin !== coin) return;
-        r = await fetch(url);
-      }
-      const d = r.ok ? await r.json() : null;
-      if (!st || st.coin !== coin) return;
-      /* KEEP THE LAST GOOD SET on a failure. Hyperliquid's per-IP budget is shared by everything
-         on this box, so a 502 here is usually one refused request rather than a broken endpoint -
-         and blanking the price path every time one is refused is how a working chart comes to
-         look intermittent. */
-      if (Array.isArray(d?.candles) && d.candles.length) {
-        st.heatCandles = d.candles;
-        st.heatField = null;
-      }
-      render();
-    } catch {
-      if (st) render();
-    }
-  };
 
   const heatMessage = (ctx, w, h, text) => {
     ctx.fillStyle = 'rgba(154,160,178,0.85)';
@@ -1220,395 +979,6 @@ export function renderLiqmap(host, handlers = {}) {
     ctx.restore();
   };
 
-  const renderHeat = (ctx, w, h) => {
-    const snaps = st.history?.snapshots || [];
-    const plotLeft = 0;
-    const plotRight = w - PRICE_AXIS_W;
-    const plotTop = TOP_PAD + HEAT_HEAD;
-    const plotBottom = h - TIME_AXIS_H;
-    const plotW = plotRight - plotLeft;
-    const plotH = plotBottom - plotTop;
-    if (plotW < 40 || plotH < 40) return;
-
-    if (!snaps.length) {
-      st.geom = null;
-      heatMessage(ctx, w, h, st.history === null && st.heatDays && !st.heatDays.length
-        ? 'No archive for this coin yet - the sweep writes one snapshot every five minutes.'
-        : st.history === null ? 'Loading the archive…' : 'Nothing archived in this window.');
-      return;
-    }
-
-    const candles = (st.heatCandles || []).filter((c) => Number.isFinite(c.h) && Number.isFinite(c.l));
-    const band = liqheat.fitHeatBand(snaps, candles);
-    if (!band) { st.geom = null; return; }
-
-    drawAxisFrame(ctx, w, h, plotRight, plotBottom);
-
-    /* The user's stretch and pan ride on top of the fitted band, exactly as they do on the wall
-       view, so the two panes behave the same way under the same gestures. */
-    const c0 = (band[0] + band[1]) / 2;
-    const half0 = (band[1] - band[0]) / 2 || 1;
-    const half = half0 / st.priceZoom;
-    const cMid = c0 + st.priceOff * half0;
-    const loP = cMid - half;
-    const hiP = cMid + half;
-    const span = hiP - loP;
-
-    const fullT0 = snaps[0].t;
-    const fullT1 = Math.max(snaps[snaps.length - 1].t, candles.length ? candles[candles.length - 1].t : 0);
-    const t0 = st.view ? st.view.t0 : fullT0;
-    const t1 = st.view ? st.view.t1 : Math.max(fullT1, fullT0 + 60_000);
-    const tSpan = t1 - t0 || 1;
-    const yOf = (p) => plotTop + (1 - (p - loP) / span) * plotH;
-    const xOf = (ms) => plotLeft + ((ms - t0) / tSpan) * plotW;
-    st.geom = { plotLeft, plotRight, plotTop, plotBottom, plotW, plotH, yOf, loP, hiP, span,
-      t0f: fullT0, t1f: fullT1, vt0: t0, vt1: t1 };
-    try { window.__liqGeom = st.geom; } catch { /* not a browser */ }
-
-    /* The raster. Rebuilt only when what it is a picture OF changes - band, window, ramp,
-       intensity, size - because building it walks every bucket of every snapshot. */
-    /* ONE RASTER PIXEL PER DEVICE PIXEL.
-     *
-     * This built the field 1.2x wider than the plot and let drawImage resample it down, which is
-     * how a faint vertical seam appeared at whatever x the resampler's phase happened to land on -
-     * indistinguishable, on a liquidation map, from a real moment when every level moved at once.
-     * Matching the device grid means no resampling in x at all: the five-minute columns step the
-     * way the data actually steps, and nothing is drawn that the archive did not say. */
-    const dpr2 = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
-    const cols = Math.max(64, Math.min(3000, Math.round(plotW * dpr2)));
-    const rows = Math.max(64, Math.min(1600, Math.round(plotH * dpr2)));
-    const key = `${loP.toFixed(2)}|${hiP.toFixed(2)}|${t0}|${t1}|${cols}|${rows}|${st.ramp}|${st.heatGain}|${st.heatSide}|${snaps.length}|${snaps[snaps.length - 1].t}`;
-    if (!st.heatField || st.heatField.key !== key) {
-      const f = liqheat.buildField(snaps, { lo: loP, hi: hiP, t0, t1, cols, rows,
-        ramp: st.ramp, gain: st.heatGain, side: st.heatSide });
-      st.heatField = { key, ...f };
-    }
-    const field = st.heatField;
-    try { window.__liqDiag = { cols, rows, plotW: Math.round(plotW), plotH: Math.round(plotH), gaps: field.gaps, snaps: snaps.length, t0: new Date(t0).toISOString(), t1: new Date(t1).toISOString(), firstSnap: new Date(snaps[0].t).toISOString(), lastSnap: new Date(snaps[snaps.length - 1].t).toISOString(), candles: candles.length, lastCandle: candles.length ? new Date(candles[candles.length - 1].t).toISOString() : null, lo: Math.round(loP), hi: Math.round(hiP) }; } catch { /* not a browser */ }
-
-    /* The floor colour under everything, so the plot is one continuous surface and a gap in the
-       archive is the only thing that shows through as nothing. */
-    ctx.fillStyle = liqheat.rampFloor(st.ramp);
-    ctx.fillRect(plotLeft, plotTop, plotW, plotH);
-    if (field.canvas) {
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(plotLeft, plotTop, plotW, plotH);
-      ctx.clip();
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(field.canvas, 0, 0, field.cols, field.rows, plotLeft, plotTop, plotW, plotH);
-      ctx.restore();
-    }
-
-    /* Grid over the field, not under it - on a filled surface a rung drawn first is invisible. */
-    const pTicks = liqheat.priceTicks(loP, hiP, Math.max(3, Math.round(plotH / 90)));
-    const tTicks = liqheat.timeTicks(t0, t1, Math.max(3, Math.round(plotW / 150)));
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = 'rgba(255,255,255,0.055)';
-    ctx.beginPath();
-    for (const p of pTicks) {
-      const y = Math.round(yOf(p)) + 0.5;
-      if (y < plotTop || y > plotBottom) continue;
-      ctx.moveTo(plotLeft, y);
-      ctx.lineTo(plotRight, y);
-    }
-    for (const tk of tTicks) {
-      const x = Math.round(xOf(tk.ms)) + 0.5;
-      if (x < plotLeft || x > plotRight) continue;
-      ctx.moveTo(x, plotTop);
-      ctx.lineTo(x, plotBottom);
-    }
-    ctx.stroke();
-
-    /* Candles on top, drawn by the chart's own function so this pane and that one agree. */
-    if (candles.length > 1) {
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(plotLeft, plotTop, plotW, plotH);
-      ctx.clip();
-      const vis = candles.filter((c) => c.t >= t0 - tSpan * 0.02 && c.t <= t1 + tSpan * 0.02);
-      /* WIDTH COMES FROM TIME, NOT FROM A COUNT. Sized as plotWidth / howManyCandles, the bodies
-         stayed the same width however far you zoomed in - and once the view could be pushed past
-         the newest data, the count included bars that were off screen, so they got THINNER as you
-         scrolled into empty space. */
-      const bodyW = liqheat.candleWidth(candles, tSpan, plotW, 0.62);
-      const cellW = bodyW / 0.62;
-      drawBarMark(ctx, st.geom, candles, bodyW);
-      const cfg = {
-        candleMode: cellW < 3 ? 'HL' : 'Color Candle',
-        candleBodyOpacity: 100,
-        candleBorderWidth: 1,
-        directionCandleThick: false,
-        slimBody: false,
-        candleGutterW: 0,
-      };
-      /* A hairline of near-black behind each candle: the field runs bright yellow in places and a
-         red body over it loses its edge without one. */
-      for (const c of vis) {
-        const cx = xOf(c.t);
-        ctx.globalAlpha = 0.5;
-        ctx.fillStyle = 'rgba(8,10,16,1)';
-        ctx.fillRect(cx - bodyW / 2 - 1, yOf(c.h), bodyW + 2, Math.max(1, yOf(c.l) - yOf(c.h)));
-        ctx.globalAlpha = 1;
-        drawCandle(ctx, { open: c.o, high: c.h, low: c.l, close: c.c },
-          { x: cx - bodyW / 2, w: bodyW, yOf }, cfg);
-      }
-      ctx.restore();
-    }
-
-    /* ---- the hits: liquidations that actually happened, where and when ----
-
-       Drawn after the candles and before the mark, so a hit sits on the price action it belongs
-       to rather than under it. Radius by notional on a cube root - the range across one day runs
-       from four figures to eight, and a linear or even square-root radius makes every ordinary
-       hit a dot and every cascade a disc that covers the plot. */
-    const marks = heatMarks();
-    if (marks.length) {
-      let hiUsd = 0;
-      for (const m of marks) hiUsd = Math.max(hiUsd, m.usd);
-      const rOf = (usd) => {
-        if (!(hiUsd > 0)) return 2.5;
-        return 2.4 + Math.cbrt(Math.max(0, usd) / hiUsd) * 7.6;
-      };
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(plotLeft, plotTop, plotW, plotH);
-      ctx.clip();
-      /* A dark seat under every mark, laid down for ALL of them first. The field runs to
-         white-hot and these are drawn in the product's own two inks; without a seat a red disc on
-         a yellow band disappears exactly where the story is, and seating each one immediately
-         before its own disc would let the next mark's seat cut into the last mark's edge. */
-      for (const m of marks) {
-        ctx.beginPath();
-        ctx.arc(m.x, m.y, rOf(m.usd) + 1.4, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(6,8,13,0.72)';
-        ctx.fill();
-      }
-      for (const m of marks) {
-        /* A LIQUIDATED LONG IS FORCED SELLING. The colour says what hit the tape - the same
-           convention the map's bars and the feed both use - not the colour of the position
-           that died. */
-        const ink = m.side === 'long' ? inkLong() : inkShort();
-        const r = rOf(m.usd);
-        ctx.beginPath();
-        ctx.arc(m.x, m.y, r, 0, Math.PI * 2);
-        ctx.fillStyle = hexA(ink, 0.34);
-        ctx.fill();
-        ctx.lineWidth = 1.3;
-        ctx.strokeStyle = hexA(ink, 0.95);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
-    /* The mark, and its tag on the axis. */
-    let mark = st.m?.mark;
-    for (let i = snaps.length - 1; i >= 0 && !Number.isFinite(mark); i--) {
-      if (Number.isFinite(snaps[i].mark) && snaps[i].mark > 0) mark = snaps[i].mark;
-    }
-    if (Number.isFinite(mark) && mark >= loP && mark <= hiP) {
-      const y = yOf(mark);
-      ctx.strokeStyle = 'rgba(255,255,255,0.45)';
-      ctx.lineWidth = 1;
-      ctx.setLineDash([4, 3]);
-      ctx.beginPath();
-      ctx.moveTo(plotLeft, y);
-      ctx.lineTo(plotRight, y);
-      ctx.stroke();
-      ctx.setLineDash([]);
-    }
-
-    /* ---- the price axis, in its own column so nothing prints through it ---- */
-    ctx.font = cfont(10);
-    ctx.textBaseline = 'middle';
-    ctx.textAlign = 'left';
-    for (const p of pTicks) {
-      const y = yOf(p);
-      if (y < plotTop - 1 || y > plotBottom + 1) continue;
-      if (Number.isFinite(mark) && Math.abs(y - yOf(mark)) < 14) continue;
-      ctx.fillStyle = 'rgba(154,160,178,0.9)';
-      ctx.fillText(fmtPx(p), plotRight + 7, y + 0.5);
-    }
-    if (Number.isFinite(mark) && mark >= loP && mark <= hiP) {
-      const y = yOf(mark);
-      ctx.fillStyle = 'rgba(255,255,255,0.16)';
-      roundRect(ctx, plotRight + 2, y - 9, PRICE_AXIS_W - 4, 18, 3);
-      ctx.fill();
-      ctx.fillStyle = '#fff';
-      ctx.font = cfont(10, 600);
-      ctx.fillText(fmtPx(mark), plotRight + 7, y + 0.5);
-    }
-
-    /* ---- the time axis: the hour under every rung, the date only where the day turns ---- */
-    ctx.font = cfont(10);
-    ctx.textAlign = 'center';
-    for (const tk of tTicks) {
-      const x = xOf(tk.ms);
-      if (x < plotLeft - 2 || x > plotRight - 8) continue;
-      /* A DATE IS NEVER DROPPED FOR BEING NEAR THE EDGE. Midnight usually lands within a few
-         pixels of the left edge on a twenty-four hour window, and skipping it left an axis of bare
-         clock times with nothing anywhere saying which day they belong to. Clock times still give
-         way at the margins - one of them missing costs nothing. */
-      if (!tk.major && x < plotLeft + 16) continue;
-      ctx.fillStyle = tk.major ? 'rgba(226,229,238,0.85)' : 'rgba(154,160,178,0.8)';
-      const lw = ctx.measureText(tk.label).width;
-      ctx.fillText(tk.label, Math.max(plotLeft + lw / 2 + 2, x), plotBottom + TIME_AXIS_H / 2 + 1);
-    }
-
-    /* ---- what the picture is of, and what its brightest end is worth ---- */
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    /* THE LEGEND FOLLOWS THE CROSSHAIR, which is what every chart does and neither of these views
-       did: the numbers in the corner were the last bar on the tape whatever you were pointing at,
-       so the one place you look to read a value never answered the question you were asking. */
-    const hoverT = st.hover && st.hover.x >= plotLeft && st.hover.x <= plotRight
-      ? t0 + (st.hover.x / plotW) * tSpan : null;
-    const atC = hoverT != null ? liqheat.candleAt(candles, hoverT) : null;
-    const lastC = atC || (candles.length ? candles[candles.length - 1] : null);
-    ctx.font = cfont(10);
-    let lx = plotLeft + 8;
-    /* IT STOPS RATHER THAN RUNS OFF. On a phone the plot is a third of the width it was designed
-       against, and this printed straight through the price-axis column and off the canvas - the
-       last thing visible was "C77,495 -36.00 (-0.", a number cut mid-digit, which reads as a
-       broken chart rather than a narrow one. Fields are already in order of importance, so
-       dropping from the end is the right thing to lose. */
-    const put = (t, col) => {
-      const wNeeded = ctx.measureText(t).width;
-      if (lx + wNeeded > plotRight - 4) return;
-      ctx.fillStyle = col;
-      ctx.fillText(t, lx, plotTop - 11);
-      lx += wNeeded + 5;
-    };
-    /* WHAT TO DROP IS NOT "THE END".
-     *
-     * The fields are written in the order a chart legend is always written - ticker, window, open,
-     * high, low, close - and that is the order of PLACEMENT, not of importance. Dropping from the
-     * end on a narrow plot threw away the close, which is the one number anybody reads, and kept
-     * the open, which almost nobody does. So a plot too narrow for the full line does not truncate
-     * it: it prints a different, shorter line that still answers the question. */
-    const dim = 'rgba(154,160,178,0.9)';
-    const up = lastC ? lastC.c >= lastC.o : true;
-    const full = [
-      [`${ticker(st.coin)}/USD`, 'rgba(226,229,238,0.9)'],
-      [`· ${heatWin().label} · Hyperliquid`, 'rgba(154,160,178,0.55)'],
-      ...(lastC ? [
-        [`O${fmtPx(lastC.o)}`, dim],
-        [`H${fmtPx(lastC.h)}`, dim],
-        [`L${fmtPx(lastC.l)}`, dim],
-        [`C${fmtPx(lastC.c)}`, up ? inkShort() : inkLong()],
-      ] : []),
-    ];
-    const short2 = [
-      [`${ticker(st.coin)}/USD`, 'rgba(226,229,238,0.9)'],
-      ...(lastC ? [[`${fmtPx(lastC.c)}`, up ? inkShort() : inkLong()]] : []),
-    ];
-    for (const [t, col] of (legendFits(ctx, full, lx, plotRight) ? full : short2)) put(t, col);
-    if (field.vmax > 0) {
-      /* Bottom left, clear of the axis, and only when there is room for its two labels. It gets a
-         backing plate because the field runs to white-hot and a legend printed straight onto a
-         yellow band is unreadable exactly when the map is most worth reading. */
-      if (plotW > 420) {
-        ctx.fillStyle = 'rgba(10,12,18,0.72)';
-        roundRect(ctx, plotLeft + 6, plotBottom - 26, 300, 20, 5);
-        ctx.fill();
-        liqheat.drawColorbar(ctx, plotLeft + 122, plotBottom - 20, 108, 7, st.ramp, field.vmax, fmtUsd);
-      }
-    }
-
-    /* ---- crosshair and the reading under it ---- */
-    const hv = st.hover;
-    if (hv && hv.x >= plotLeft && hv.x <= plotRight && hv.y >= plotTop && hv.y <= plotBottom) {
-      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
-      ctx.lineWidth = 1;
-      ctx.setLineDash([3, 3]);
-      ctx.beginPath();
-      ctx.moveTo(plotLeft, hv.y);
-      ctx.lineTo(plotRight, hv.y);
-      ctx.moveTo(hv.x, plotTop);
-      ctx.lineTo(hv.x, plotBottom);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      const pr = loP + (1 - (hv.y - plotTop) / plotH) * span;
-      ctx.fillStyle = 'rgba(255,255,255,0.10)';
-      roundRect(ctx, plotRight + 2, hv.y - 9, PRICE_AXIS_W - 4, 18, 3);
-      ctx.fill();
-      ctx.fillStyle = '#e4e1e9';
-      ctx.font = cfont(10, 600);
-      ctx.textAlign = 'left';
-      ctx.fillText(fmtPx(pr), plotRight + 7, hv.y + 0.5);
-      drawTimeTag(ctx, st.geom, t0 + (hv.x / plotW) * tSpan);
-
-      /* Which snapshot the pointer is over, and the level nearest it there. */
-      const tx = t0 + (hv.x / plotW) * tSpan;
-      let si = 0;
-      for (let i = 0; i < snaps.length; i++) { if (snaps[i].t <= tx) si = i; else break; }
-      const sn = snaps[si];
-      let best = null;
-      for (const b of sn.buckets) {
-        if (b[0] < loP || b[0] > hiP) continue;
-        if (!best || Math.abs(b[0] - pr) < Math.abs(best[0] - pr)) best = b;
-      }
-      const dte = new Date(sn.t);
-      const when = `${dte.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })} `
-        + `${String(dte.getUTCHours()).padStart(2, '0')}:${String(dte.getUTCMinutes()).padStart(2, '0')}`;
-      /* A HIT OUTRANKS THE LEVEL UNDER IT. If the pointer is on a liquidation that actually
-         happened, that is the more specific fact and the one worth printing - who, how much, and
-         which way it hit the tape - with the level it landed on as context underneath. */
-      const hh = hitAt(hv.x, hv.y);
-      if (hh) {
-        const hd = new Date(hh.ts);
-        const hwhen = `${hd.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })} `
-          + `${String(hd.getUTCHours()).padStart(2, '0')}:${String(hd.getUTCMinutes()).padStart(2, '0')}`
-          + `:${String(hd.getUTCSeconds()).padStart(2, '0')}`;
-        const addr = hh.top && hh.top.address ? String(hh.top.address) : '';
-        const who = addr ? `${addr.slice(0, 6)}…${addr.slice(-4)}` : '';
-        const hl = [
-          hh.n > 1 ? `${hwhen} · ${hh.n} liquidations` : `${hwhen} · liquidated`,
-          `${fmtUsd(hh.usd)} ${hh.side} at ${fmtPx(hh.price)}`,
-          `${hh.side === 'long' ? 'forced selling' : 'forced buying'}`
-            + (who ? ` · ${hh.n > 1 ? 'largest ' : ''}${who}` : ''),
-        ];
-        drawCard(ctx, hl, hv, plotLeft, plotRight, plotTop, plotBottom);
-        ctx.textBaseline = 'alphabetic';
-        return;
-      }
-      const lines = [when];
-      if (best && Math.abs(yOf(best[0]) - hv.y) < 16) {
-        lines.push(`${fmtPx(best[0])}`);
-        lines.push(`${fmtUsd(sideOf(best))} · ${best[3] || 0} account${(best[3] || 0) === 1 ? '' : 's'}`);
-      } else {
-        lines.push(fmtPx(pr));
-      }
-      /* WHAT IT WOULD COST TO GET HERE.
-       *
-       * The question a liquidation map is actually opened to answer is not "how big is that one
-       * band" - it is "if price runs to there, how much forced flow does it walk through on the
-       * way". Every level between the mark and the pointer, summed, at the snapshot under the
-       * pointer. Neither of the two products this instrument is modelled on prints it, and neither
-       * of them can: they infer their levels from volume and an assumed leverage, so a sum over
-       * them is a sum over a guess. Every number in this one is a real account's liquidation
-       * price. */
-      const mk = Number.isFinite(sn.mark) && sn.mark > 0 ? sn.mark : mark;
-      if (Number.isFinite(mk)) {
-        const up = pr >= mk;
-        let cum = 0;
-        let hits = 0;
-        for (const b of sn.buckets) {
-          if (up ? (b[0] > mk && b[0] <= pr) : (b[0] < mk && b[0] >= pr)) {
-            const v = sideOf(b);
-            if (v > 0) { cum += v; hits++; }
-          }
-        }
-        if (hits) {
-          lines.push(`${fmtUsd(cum)} between here and ${fmtPx(mk)}`);
-          lines.push(`${up ? 'forced buying' : 'forced selling'} · ${hits} level${hits === 1 ? '' : 's'}`);
-        }
-      }
-      drawCard(ctx, lines, hv, plotLeft, plotRight, plotTop, plotBottom);
-    }
-    ctx.textBaseline = 'alphabetic';
-  };
-
   /* The render, following the reference top to bottom: heat lines, price on top, mark,
      axes, crosshair. */
   /* ONE REDRAW PER FRAME.
@@ -1629,7 +999,6 @@ export function renderLiqmap(host, handlers = {}) {
     const w = Math.round(r.width);
     const h = Math.round(r.height);
     if (!w || !h) return;
-    fitHeatRow(w);
     fitBody();
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     /* ONLY WHEN IT CHANGED.
@@ -1650,12 +1019,6 @@ export function renderLiqmap(host, handlers = {}) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
 
-    if (st.mode === 'heat') {
-      reset.hidden = !(st.view || st.priceZoom !== 1 || st.priceOff !== 0);
-      renderHeat(ctx, w, h);
-      drawFlash(ctx, w, h);
-      return;
-    }
     reset.hidden = !(st.view || st.priceZoom !== 1 || st.priceOff !== 0);
 
     const m = activeMap();
@@ -1774,7 +1137,21 @@ export function renderLiqmap(host, handlers = {}) {
     const bandPx = Number.isFinite(m?.bucketSize) && m.bucketSize > 0
       ? (m.bucketSize / span) * plotH
       : plotH / Math.max(18, rows.length * 1.25);
-    const barH = Math.max(1, bandPx);
+    /* A LEVEL IS A LINE, NOT A SLAB, and this cap is where the picture stopped looking generated.
+     *
+     * The paragraph above is right about the arithmetic - a bucket really does cover 0.4% of the
+     * mark - and wrong about what to do with it. Zoomed into a few per cent of price, that band is
+     * twenty or thirty pixels, so every level arrived as a fat horizontal slab and eight of them
+     * filled the plot: "I feel like we made them too big coming from the right side... make them
+     * thinner and smaller, more clean and crisp". The reference draws hairlines, and the reason it
+     * reads better is not taste - a wall is a PRICE, and a slab thirty pixels tall says the wall is
+     * a range that wide, which is a claim the data does not make.
+     *
+     * So the band is still what the bar CANNOT exceed - it never overlaps its neighbour - and four
+     * pixels is what it may reach. Below that, tiling still happens and the ladder still reads.
+     * The hit test keeps using the band rather than the bar, so a level stays as easy to point at
+     * as it ever was; only the ink got quieter. */
+    const barH = Math.max(1, Math.min(bandPx, MAX_BAR_PX));
     /* Published on the geometry so the click rule can ask "is the pointer inside a band" with the
        same number the renderer used to draw it. Assigned rather than passed into the literal above:
        it is derived from the rows, which are not known until here. */
@@ -2554,8 +1931,10 @@ export function renderLiqmap(host, handlers = {}) {
      so a tab cannot be reached in a state nobody wrote down. */
   const syncMode = () => {
     if (!st) return;
-    tfrow.hidden = st.mode !== 'stops';
-    heatrow.hidden = st.mode !== 'heat';
+    /* Both tabs are the same instrument now - candles with a wall drawn on them - so the
+       timeframe belongs to both. It used to be hidden on the heat tab, which had a window of its
+       own. */
+    tfrow.hidden = false;
   };
 
   /* --------------------------------------------------------------- loads */
@@ -2635,15 +2014,6 @@ export function renderLiqmap(host, handlers = {}) {
      * price on it. The loader's own single retry covers a one-off refusal; a cooldown outlasts it.
      * Asking again on the ordinary twenty-second tick, and only while the path is actually
      * missing, costs one request and takes the worst case from a minute to twenty seconds. */
-    if (st && st.mode === 'heat' && !(st.heatCandles || []).length) loadHeatCandles();
-
-    /* the archive grows one snapshot per five minutes; a minute-ish refresh is plenty */
-    if (st && st.mode === 'heat' && Date.now() - (st.historyAt || 0) > 60_000) {
-      st.historyAt = Date.now();
-      loadHistory();
-      loadHeatCandles();
-      if (st.showHits) loadHits();
-    }
     /* Stops change when the sweep next visits the account holding them, which is a twelve-minute
        cycle - so they refresh with the map rather than on a cadence of their own, and only while
        the tab that shows them is up. */
@@ -2653,12 +2023,6 @@ export function renderLiqmap(host, handlers = {}) {
   syncMarket();
   loadMap();
   loadCandles();
-  /* The tab the view OPENS on has to fetch what it draws. Only the tab-switch handler asked for
-     the archive, so opening straight onto the field sat on "Loading the archive" until somebody
-     clicked away and back. */
-  if (st.mode === 'heat') {
-    loadHistory();
-    loadHeatCandles();
-    if (st.showHits) loadHits();
-  } else if (st.mode === 'stops') loadStops();
+  /* The tab the view OPENS on has to fetch what it draws, not only the one it is switched to. */
+  if (st.mode === 'stops') loadStops();
 }

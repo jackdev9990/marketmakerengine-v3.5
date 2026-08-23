@@ -116,6 +116,21 @@ const CFG = {
    * of millions. Every row this drops would have sorted below the fold on every coin.
    */
   stopsMinUsd: Number(process.env.LIQMAP_STOPS_MIN_USD ?? 25_000),
+  /**
+   * THE LEVELS PEOPLE ACTUALLY LOOK AT, RE-READ ON THEIR OWN CLOCK.
+   *
+   * A stop is read when the rolling sweep reaches the account that holds it, which is once every
+   * twelve minutes - so the biggest wall on the chart can be a wall that was cancelled eleven
+   * minutes ago, and nothing in the picture says so. "It can still be old... doesn't really show
+   * all data or wrong data."
+   *
+   * A full sweep cannot go faster; the budget is the budget. But the drawn levels are a handful of
+   * accounts, and re-reading only those is cheap: six accounts every ninety seconds is four
+   * requests a minute against a sweep that makes two hundred and forty. The stalest thing on the
+   * chart becomes the smallest thing on it, which is the right way round.
+   */
+  hotStops: Number(process.env.LIQMAP_HOT_STOPS ?? 6),
+  hotStopsMs: Number(process.env.LIQMAP_HOT_STOPS_MS ?? 90_000),
 };
 
 const maps = new Map<string, LiqMap>();
@@ -139,6 +154,10 @@ let atRisk = new Set<string>();
 /* The marks the last tick read. Kept because both readings above measure a position against the
    price NOW, and a tick's marks would otherwise be discarded the moment its maps were built. */
 let lastMarks = new Map<string, number>();
+
+/* Which accounts hold the stops that are actually drawn - the top few by resting notional,
+   recomputed each tick from what the cache already holds, so it costs nothing to know. */
+let hotStopAddrs: string[] = [];
 
 /** Addresses holding a position within NEAR_PCT of its liquidation price. */
 export const liqmapAtRisk = (): ReadonlySet<string> => atRisk;
@@ -166,8 +185,10 @@ export interface Imminent {
   away: number;
 }
 
+/* Both measured off the reference channel over twenty days (255 warnings): nothing further than
+   1.0% away was ever published, and the smallest was $2.14M. See tools/hyperdash-flows-thresholds.mjs. */
 const IMMINENT_PCT = Number(process.env.LIQMAP_IMMINENT_PCT ?? 0.01);
-const IMMINENT_USD = Number(process.env.LIQMAP_IMMINENT_USD ?? 1_000_000);
+const IMMINENT_USD = Number(process.env.LIQMAP_IMMINENT_USD ?? 2_000_000);
 
 /** Positions close enough, and big enough, to be worth saying out loud. Biggest first. */
 export function imminentLiquidations(): Imminent[] {
@@ -387,6 +408,19 @@ async function tick(): Promise<void> {
     else stopMaps.delete(coin);
   }
   for (const coin of [...stopMaps.keys()]) if (!stopsByCoin.has(coin)) stopMaps.delete(coin);
+  /* WHOSE STOPS ARE ON THE CHART. Ranked by resting notional across every coin, because the
+     refresher below is about the levels a reader is looking at rather than about any one market. */
+  const stopWeight = new Map<string, number>();
+  for (const [addr, entry] of posByAddr) {
+    for (const st of entry.stops ?? []) {
+      const usd = Math.abs(Number(st.sz) || 0) * (Number(st.triggerPx) || 0);
+      if (usd > 0) stopWeight.set(addr, (stopWeight.get(addr) ?? 0) + usd);
+    }
+  }
+  hotStopAddrs = [...stopWeight.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, Math.max(0, CFG.hotStops))
+    .map(([addr]) => addr);
   /* Who is close, recomputed from what this tick already read. A position counts when the mark
      has come within NEAR_PCT of its liquidation price on the side that would trigger it: a long
      is in danger from BELOW, a short from above, and treating the distance as an absolute would
@@ -435,7 +469,35 @@ export function startLiqmap(): void {
   const t = setInterval(run, CFG.intervalMs);
   // Never hold the process open for this: it is a cache, not the product.
   if (typeof t.unref === 'function') t.unref();
+
+  /* THE BIGGEST WALLS, RE-READ ON THEIR OWN CLOCK - see CFG.hotStops. The rolling sweep cannot go
+     faster than the budget allows, but the levels anybody is actually looking at are a handful of
+     accounts, and asking those again is four requests a minute. A cancelled wall disappears in
+     ninety seconds instead of in twelve minutes. */
+  const hot = setInterval(() => {
+    if (!CFG.stops || !hotStopAddrs.length || refreshing) return;
+    refreshing = true;
+    void (async () => {
+      try {
+        for (const addr of hotStopAddrs) {
+          const entry = posByAddr.get(addr);
+          if (!entry) continue;
+          try {
+            entry.stops = (await fetchTriggerOrders(addr)).map((x) => ({ ...x, address: addr }));
+          } catch {
+            /* one account refusing is not a reason to drop what the sweep already read */
+          }
+        }
+      } finally {
+        refreshing = false;
+      }
+    })();
+  }, CFG.hotStopsMs);
+  if (typeof hot.unref === 'function') hot.unref();
 }
+
+/** One hot-stop pass at a time: the interval is shorter than a slow pass can take. */
+let refreshing = false;
 
 /* Ordered by what is actually at stake, not by name.
  *
