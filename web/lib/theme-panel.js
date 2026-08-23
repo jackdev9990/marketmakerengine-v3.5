@@ -110,7 +110,7 @@ export function openThemePanel(api) {
 
     typeCol.innerHTML = '';
     typeCol.appendChild(el('div', 'th-head', 'Typography'));
-    const typeList = el('div', 'th-list');
+    const typeList = el('div', 'th-fixedlist th-list');
     for (const [name, set] of Object.entries(TYPE_SETS)) {
       const b = el('button', 'th-item' + (set.chart === font ? ' on' : ''));
       b.appendChild(el('span', 'th-item-name', name));

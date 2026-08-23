@@ -36,7 +36,7 @@
   /* The TARGET is 40 wide; the dot field is the 16px content box inside it. Painting the pattern
      across the whole button turns a handle into a sheet of dots. */
   padding: 6px 12px;
-  border-radius: 6px;
+  border-radius: var(--r);
   border: 0;
   background: transparent;
   color: var(--ink-faint);
@@ -65,10 +65,6 @@
 .ps-body { padding: 0 16px calc(8px + env(safe-area-inset-bottom)); }
 
 .ps-group {
-  font-size: var(--t-xs);
-  letter-spacing: var(--tr-label);
-  text-transform: uppercase;
-  color: var(--ink-faint);
   padding: 14px 2px 6px;
 }
 .ps-group:first-child { padding-top: 4px; }

@@ -237,12 +237,15 @@
   white-space: nowrap;
 }
 /* Only drawn where the same symbol is in the list twice on two venues - see build(). */
+/* A TAG hanging off a name, not a caption over a group - so it takes the badge tracking. The
+   label tracking belongs to the one composition in style.css, and a mark borrowing it is what
+   makes a row of tags read as a row of headings. */
 .wl-venue {
   flex: 0 0 auto;
   color: var(--ink-faint);
   font: var(--t-2xs) var(--ui);
   text-transform: uppercase;
-  letter-spacing: var(--tr-label);
+  letter-spacing: var(--tr-micro);
 }
 
 /* ---- sections ---- */
@@ -253,14 +256,10 @@
 .wl-sec {
   height: 22px;
   gap: 6px;
-  color: var(--ink-faint);
-  font: var(--w-semi) var(--t-2xs) var(--ui);
-  text-transform: uppercase;
-  letter-spacing: var(--tr-label);
   padding-left: 6px;
 }
 .wl-sec:hover { background: var(--sel); }
-.wl-sec .wl-fold { flex: 0 0 auto; transition: transform 120ms ease; }
+.wl-sec .wl-fold { flex: 0 0 auto; transition: transform var(--t-tap) var(--ease); }
 .wl-sec.folded .wl-fold { transform: rotate(-90deg); }
 .wl-secname { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wl-seccount { flex: 0 0 auto; color: var(--ink-faint); font-variant-numeric: tabular-nums; }

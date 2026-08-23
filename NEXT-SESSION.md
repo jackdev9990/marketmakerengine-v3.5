@@ -966,8 +966,11 @@ Shipped and pushed:
 - **Server book fix**: the REST seed is held APART from the socket book now. A seeded level gets
   no deltas, so a bid seeded above the current best ask survived and the ladder printed a
   spread of -9.2 with nothing upstream wrong.
-- **Order book levels on the chart** (`dbook.*`, `web/lib/booklines.js`): resting size as lines
-  on the chart's own price axis, threshold as a percentage of the largest level on screen.
+- **Order book on chart** (`dbook.*`, `web/lib/booklines.js`): rebuilt 2026-08-24 as an axis
+  depth histogram - a solid bar per resting level, bar LENGTH is the size, asks above and bids
+  below, matching the owner's Exocharts reference photos. `dbook.source` picks the live venue
+  book or the COMPLETE Coinbase spot ladder (`src/live/coinbaseBook.ts`, 30s poll, every level
+  to the bottom of the book - the 50k walls exist only there; sizes converted to USD notional).
 - **Widgets**: grouped new-tab menu; Order book + Watchlist as cells and as Add Widget cards
   (`/api/tickers`, keyed venue:market:symbol - Bybit lists BTCUSD on BOTH inverse and spot and
   the unqualified key gave spot's $21k turnover next to ETH's $4.33B).

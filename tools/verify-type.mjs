@@ -156,6 +156,45 @@ for (const f of sheets) {
   });
 }
 
+/* THE MICRO-LABEL IS ONE COMPOSITION, NOT A HABIT.
+ *
+ * style.css states it in prose and then states it as a rule: everything that NAMES a group rather
+ * than belonging to one is small, semibold, uppercase, tracked, in the faintest ink. The prose was
+ * there for months and the rule was not, so it drifted straight back to eleven near-misses - four
+ * sizes, three inks, half of them at regular weight because nothing said otherwise, and one pair
+ * of column heads that had left the family altogether and set itself in title case.
+ *
+ * A caption is recognised by its SHAPE - uppercase plus the label tracking - so a caption written
+ * next month is covered the day it is written. What it may not do is restate what it is set in:
+ * size, weight and ink belong to the one rule. Where a component genuinely needs its own
+ * (a phone scales its chrome; a live badge is a mark, not a caption) it says `type-exempt:` and
+ * why, which is a sentence somebody has to write rather than a number they can drift.
+ */
+const DEVICE_SCALE = new Set(['mobile.css', 'touch.css']);
+for (const f of sheets.filter((x) => !DEVICE_SCALE.has(x))) {
+  const lines = readFileSync(join(CSS_DIR, f), 'utf8').split(String.fromCharCode(10));
+  let open = -1;
+  let body = [];
+  lines.forEach((line, i) => {
+    if (open < 0 && /\{/.test(line) && !/@/.test(line)) { open = i; body = [line]; return; }
+    if (open < 0) return;
+    body.push(line);
+    if (!/\}/.test(line)) return;
+    const blk = body.join(String.fromCharCode(10));
+    open = -1;
+    if (!/text-transform:\s*uppercase/.test(blk)) return;
+    if (!/letter-spacing:\s*var\(--tr-label\)/.test(blk)) return;
+    if (/type-exempt:/.test(blk)) return;
+    const said = ['font-size', 'font-weight', 'color']
+      .filter((k) => new RegExp('(^|[;{ ])' + k + ' *:').test(blk));
+    if (/(^|[;{\s])font\s*:/.test(blk)) said.push('font');
+    if (said.length) {
+      fails.push(`${f}:${body.length ? i - body.length + 2 : i + 1}  a micro-label restates `
+        + `${said.join(', ')} - size, weight and ink belong to the one rule in style.css`);
+    }
+  });
+}
+
 /* THE SCALE MUST BE WHOLE.
  *
  * Every theme that redefines any rung has to redefine all of them, and the interface-scale table

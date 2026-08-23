@@ -2427,6 +2427,9 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
   border-bottom: 1px solid var(--hd-border);
 }
 .wv-kpi.right { text-align: right; }
+/* type-exempt: the wallet view carries the HyperDiscipline palette on purpose - its own muted
+   ink, its own border - because it is that product's surface living inside this one. Folding its
+   captions into the chrome's would be the drift, not the fix. */
 .wv-klabel {
   display: flex;
   align-items: center;
@@ -2506,6 +2509,7 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
   background: var(--bg);
 }
 .wv-h {
+  /* type-exempt: the wallet view's own palette - see .wv-klabel above. */
   font-size: var(--t-xs);
   font-weight: var(--w-medium);
   letter-spacing: var(--tr-label);
@@ -2524,7 +2528,8 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
   border-radius: 4px;
   background: rgba(255, 255, 255, 0.06);
   font-size: var(--t-2xs);
-  letter-spacing: var(--tr-label);
+  /* type-exempt: a chip, not a caption over a group, and in the wallet view's own palette. */
+  letter-spacing: var(--tr-micro);
   text-transform: uppercase;
   color: var(--hd-muted);
 }

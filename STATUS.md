@@ -235,9 +235,13 @@ seam, and the six behaviours above, in place.
 
 - **Coinbase** has no bulk archive anywhere, so it is forward-only. The venue module is written.
 - **The tape and the DOM are both live.** One Bybit order-book subscription per symbol, sequence
-  checked, resubscribed on a gap, fanned out over SSE at 5 Hz. Depth is per market - linear serves
-  500 levels, inverse only 200 - and a refused subscription steps the depth down rather than
-  leaving a silent empty column. Bybit only; other venues fall back to traded volume.
+  checked, resubscribed on a gap, and pushed to viewers the moment the venue's update lands
+  (50ms floor). Depth is per market - linear serves 500 levels, inverse only 200, both extended
+  to 1000 by a REST seed - and a refused subscription steps the depth down rather than leaving a
+  silent empty column. Bybit only; other venues fall back to traded volume. The on-chart book
+  ("Order book on chart") additionally offers the COMPLETE Coinbase spot ladder as a source -
+  every level to the bottom of the book, polled every 30s - which is where the bids parked at
+  50,000 live.
 - **Big trades are archive-backed for history and live for today.** `/api/bigtrades` streams a
   venue's own daily trade archive once per symbol-day and caches every print over $50k, so raising
   the on-screen filter never re-reads. Coinbase has no archive, so history is Bybit and Binance.

@@ -201,10 +201,6 @@
 }
 
 .nw-pgroup {
-  font-size: var(--t-xs);
-  letter-spacing: var(--tr-label);
-  text-transform: uppercase;
-  color: var(--ink-faint);
   margin-top: 2px;
 }
 
@@ -258,7 +254,7 @@
   height: 14px;
   border-radius: 50%;
   background: var(--ink-dim);
-  transition: transform .12s ease, background .12s ease;
+  transition: transform var(--t-tap) var(--ease), background var(--t-tap) var(--ease);
 }
 .nw-switch.on .nw-knob { transform: translateX(16px); background: var(--ink); }
 
@@ -276,7 +272,7 @@
   min-width: 0;
 }
 
-.nw-srcmark { width: 14px; height: 14px; border-radius: 3px; flex: 0 0 auto; opacity: .55; }
+.nw-srcmark { width: 14px; height: 14px; border-radius: var(--r-sm); flex: 0 0 auto; opacity: .55; }
 .nw-srcbtn.on .nw-srcmark { opacity: 1; }
 
 /* THE NAME NEVER LOSES TO THE NOTE. "Wat... rate limited by X (all accou" was a real row: the
@@ -417,7 +413,7 @@
   justify-content: center;
   flex: 0 0 auto;
 }
-.nw-mark img { width: 16px; height: 16px; border-radius: 3px; object-fit: cover; display: block; }
+.nw-mark img { width: 16px; height: 16px; border-radius: var(--r-sm); object-fit: cover; display: block; }
 
 .nw-mono {
   display: inline-flex;
@@ -425,7 +421,7 @@
   justify-content: center;
   width: 16px;
   height: 16px;
-  border-radius: 3px;
+  border-radius: var(--r-sm);
   background: var(--panel-3);
   border: 1px solid var(--line-2);
   color: var(--ink-dim);

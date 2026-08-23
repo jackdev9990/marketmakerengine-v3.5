@@ -34,7 +34,7 @@
   content: '';
   position: absolute;
   inset: 0;
-  border-radius: 3px;
+  border-radius: var(--r-sm);
   background: var(--c, #fff);
 }
 .cf-swatch:hover { border-color: #4d4d57; }
@@ -61,7 +61,7 @@
   display: block;
   width: 192px;
   height: 132px;
-  border-radius: 6px;
+  border-radius: var(--r);
   cursor: crosshair;
   /* an inset hairline rather than a border: a border around a gradient field reads as a picture
      frame, and the field is an instrument, not an image */
@@ -197,7 +197,7 @@
   height: 16px;
   padding: 0;
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--r-sm);
   cursor: pointer;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1);
 }
@@ -235,11 +235,6 @@
    it names the menu, it is not an item in it. */
 .ctx-head {
   padding: 5px 9px 4px;
-  color: var(--ink-faint);
-  font-size: var(--t-xs);
-  font-weight: var(--w-semi);
-  letter-spacing: var(--tr-label);
-  text-transform: uppercase;
 }
 
 /* A row that cannot act. Shown rather than hidden, because the reference has the entry and its
