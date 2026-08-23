@@ -241,6 +241,8 @@ export function buildField(snaps, opts) {
     lo, hi, t0, t1,
     cols = 900, rows = 480,
     quantile = 0.985, gamma = 0.62, gain = 1,
+    /* 'both' | 'long' | 'short' - which side of the book the field is a picture of. */
+    side = 'both',
     ramp = 'viridis',
     makeCanvas,
   } = opts;
@@ -275,7 +277,7 @@ export function buildField(snaps, opts) {
     for (const b of sn.buckets) {
       const p = b[0];
       if (!Number.isFinite(p) || p < lo || p > hi) continue;
-      const v = (b[1] || 0) + (b[2] || 0);
+      const v = side === 'long' ? (b[1] || 0) : side === 'short' ? (b[2] || 0) : (b[1] || 0) + (b[2] || 0);
       if (v <= 0) continue;
       const rc = (1 - (p - lo) / span) * (rows - 1);
       const r0 = Math.max(0, Math.floor(rc - ihs));

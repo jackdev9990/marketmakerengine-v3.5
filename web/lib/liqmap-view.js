@@ -222,6 +222,17 @@ let st = null; // the whole live view; null when closed
    and what will let the grid hold two maps at once. */
 const live = new Set();
 
+/* WHICH COIN THE MAP IS ON, for anyone outside it who needs to carry the map somewhere.
+ *
+ * The coin lives in this view's own state and nothing else could read it, so dragging a Liq Map
+ * tab into a split re-opened the map on the default rather than on the market you were looking at
+ * - the tab knew it was a map, and nothing knew WHICH map. null when no map is mounted, which is
+ * the honest answer and lets the caller fall back.
+ */
+export function liqmapCoin() {
+  return st ? st.coin || null : null;
+}
+
 export function closeLiqmapView() {
   for (const inst of [...live]) inst.destroy();
   if (!st) return;
@@ -237,6 +248,7 @@ export function closeLiqmapView() {
 const K_WIN = 'orderflow.liqheat.window';
 const K_RAMP = 'orderflow.liqheat.ramp';
 const K_GAIN = 'orderflow.liqheat.gain';
+const K_SIDE = 'orderflow.liqheat.side';
 const read = (k, dflt) => {
   try { return localStorage.getItem(k) ?? dflt; } catch { return dflt; }
 };
@@ -263,6 +275,7 @@ export function renderLiqmap(host, handlers = {}) {
     heatWin: read(K_WIN, '24h'),
     ramp: read(K_RAMP, 'viridis'),
     heatGain: Number(read(K_GAIN, '')) || 1,
+    heatSide: read(K_SIDE, 'both'),
     tf: '1h',
     view: null,        // { t0, t1 } ms, null = full
     priceZoom: 1,
@@ -421,6 +434,30 @@ export function renderLiqmap(host, handlers = {}) {
     winrow.appendChild(b);
   }
   heatrow.appendChild(winrow);
+
+  heatrow.appendChild(el('span', 'lv-hsep'));
+
+  /* WHICH SIDE. Our own edge, and the reason to build this on real positions rather than on a
+     leverage model: every streak here belongs to an account that is long or short, so the field
+     can be asked to show only one of them. A modelled heatmap cannot answer this at all. */
+  const siderow = el('div', 'lv-tfrow');
+  for (const so of [['both', 'Both'], ['long', 'Longs'], ['short', 'Shorts']]) {
+    const b2 = el('button', 'lv-tf' + (so[0] === st.heatSide ? ' on' : ''), so[1]);
+    b2.type = 'button';
+    b2.title = so[0] === 'long' ? 'Only long liquidations - forced selling, below the mark'
+      : so[0] === 'short' ? 'Only short liquidations - forced buying, above the mark'
+        : 'Both sides of the book';
+    b2.addEventListener('click', () => {
+      if (st.heatSide === so[0]) return;
+      st.heatSide = so[0];
+      write(K_SIDE, so[0]);
+      for (const x of siderow.children) x.classList.toggle('on', x === b2);
+      st.heatField = null;
+      render();
+    });
+    siderow.appendChild(b2);
+  }
+  heatrow.appendChild(siderow);
 
   heatrow.appendChild(el('span', 'lv-hsep'));
 
@@ -940,6 +977,14 @@ export function renderLiqmap(host, handlers = {}) {
     ctx.textBaseline = 'alphabetic';
   };
 
+  /* WHICH SIDE THE FIELD IS SHOWING. Longs liquidate below the mark as forced selling, shorts
+     above as forced buying, so the two barely overlap - but "show me only the side that would be
+     selling into me" is a real question, and it is one only a map built from real positions can
+     answer at all. */
+  const sideOf = (b) => (st.heatSide === 'long' ? (b[1] || 0)
+    : st.heatSide === 'short' ? (b[2] || 0)
+      : (b[1] || 0) + (b[2] || 0));
+
   const renderHeat = (ctx, w, h) => {
     const snaps = st.history?.snapshots || [];
     const plotLeft = 0;
@@ -996,10 +1041,10 @@ export function renderLiqmap(host, handlers = {}) {
     const dpr2 = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
     const cols = Math.max(64, Math.min(3000, Math.round(plotW * dpr2)));
     const rows = Math.max(64, Math.min(1600, Math.round(plotH * dpr2)));
-    const key = `${loP.toFixed(2)}|${hiP.toFixed(2)}|${t0}|${t1}|${cols}|${rows}|${st.ramp}|${st.heatGain}|${snaps.length}|${snaps[snaps.length - 1].t}`;
+    const key = `${loP.toFixed(2)}|${hiP.toFixed(2)}|${t0}|${t1}|${cols}|${rows}|${st.ramp}|${st.heatGain}|${st.heatSide}|${snaps.length}|${snaps[snaps.length - 1].t}`;
     if (!st.heatField || st.heatField.key !== key) {
       const f = liqheat.buildField(snaps, { lo: loP, hi: hiP, t0, t1, cols, rows,
-        ramp: st.ramp, gain: st.heatGain });
+        ramp: st.ramp, gain: st.heatGain, side: st.heatSide });
       st.heatField = { key, ...f };
     }
     const field = st.heatField;
@@ -1190,9 +1235,34 @@ export function renderLiqmap(host, handlers = {}) {
       const lines = [when];
       if (best && Math.abs(yOf(best[0]) - hv.y) < 16) {
         lines.push(`${fmtPx(best[0])}`);
-        lines.push(`${fmtUsd((best[1] || 0) + (best[2] || 0))} · ${best[3] || 0} account${(best[3] || 0) === 1 ? '' : 's'}`);
+        lines.push(`${fmtUsd(sideOf(best))} · ${best[3] || 0} account${(best[3] || 0) === 1 ? '' : 's'}`);
       } else {
         lines.push(fmtPx(pr));
+      }
+      /* WHAT IT WOULD COST TO GET HERE.
+       *
+       * The question a liquidation map is actually opened to answer is not "how big is that one
+       * band" - it is "if price runs to there, how much forced flow does it walk through on the
+       * way". Every level between the mark and the pointer, summed, at the snapshot under the
+       * pointer. Neither of the two products this instrument is modelled on prints it, and neither
+       * of them can: they infer their levels from volume and an assumed leverage, so a sum over
+       * them is a sum over a guess. Every number in this one is a real account's liquidation
+       * price. */
+      const mk = Number.isFinite(sn.mark) && sn.mark > 0 ? sn.mark : mark;
+      if (Number.isFinite(mk)) {
+        const up = pr >= mk;
+        let cum = 0;
+        let hits = 0;
+        for (const b of sn.buckets) {
+          if (up ? (b[0] > mk && b[0] <= pr) : (b[0] < mk && b[0] >= pr)) {
+            const v = sideOf(b);
+            if (v > 0) { cum += v; hits++; }
+          }
+        }
+        if (hits) {
+          lines.push(`${fmtUsd(cum)} between here and ${fmtPx(mk)}`);
+          lines.push(`${up ? 'forced buying' : 'forced selling'} · ${hits} level${hits === 1 ? '' : 's'}`);
+        }
       }
       ctx.font = '600 11px Inter, system-ui';
       let tw = 0;
