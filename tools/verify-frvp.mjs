@@ -1057,6 +1057,62 @@ for (const [label, extra] of combos) {
   if (!wrong) ok(`all ${MIG.length} stored row settings survive Automatic becoming the default`);
 }
 
+/* ------------------- 10. every mark lands on the device grid ---------------
+ *
+ * A rectangle at a fractional coordinate is resampled across two columns of pixels, and a shape
+ * whose every edge is a two-pixel gradient reads soft next to a footprint whose cells are
+ * carefully snapped. draw.js does this seventeen times and frvp.js did it zero times, which is
+ * most of what "cheap" meant: not a colour, not a shape, just everything being drawn one notch
+ * blurrier than the thing beside it.
+ *
+ * Measured on a real canvas the answer is a blend fraction, and it is zero at every ratio from 1
+ * to 2 - but a gate that needs a rasteriser is a gate that gets skipped. This one intercepts the
+ * COORDINATES instead: at a ratio of 1.5 every fill and every baseline must land on a whole
+ * device pixel, which is a multiple of 2/3 of a CSS one. Anything that does not is a mark that
+ * will be drawn soft, named by the value that made it.
+ */
+{
+  const DPR = 1.5;
+  const offGrid = [];
+  const onGrid = (v) => !Number.isFinite(v) || Math.abs(v * DPR - Math.round(v * DPR)) < 1e-6;
+  const watch = stubCtx();
+  const check2 = (label, ...vals) => {
+    for (const v of vals) if (!onGrid(v)) offGrid.push(`${label}(${vals.map((n) => (typeof n === 'number' ? n.toFixed(3) : n)).join(', ')})`);
+  };
+  watch.fillRect = (...a) => { check2('fillRect', ...a); watch.ops++; };
+  watch.fillText = (t, x, y) => { check2('fillText', x, y); watch.texts.push(String(t)); watch.ops++; };
+
+  /* Everything ON at once, so the check reaches the parts a default profile never paints. */
+  const loud = drawing({
+    frvpShowValues: true, frvpShowInfo: true, frvpShowVah: true, frvpShowVal: true,
+    frvpShowDevPoc: true, frvpShowDevVa: true, frvpCandleType: 'Color Candle',
+    frvpHistogramBox: '#ffffff10', frvpBorderColor: '#3a4152',
+  });
+  const gGrid = geomFor(0.4, {
+    dpr: DPR, crisp: true, oiSeries, rekt,
+    cursor: { x: 320, y: 260 },
+  });
+  for (const layer of ['under', 'over']) drawFrvp(watch, loud, pts, gGrid, { layer, selected: true });
+
+  if (!offGrid.length) ok(`every fill and every baseline lands on a whole device pixel at ${DPR}x`);
+  else bad('every fill and every baseline lands on a whole device pixel', `${offGrid.length}, e.g. ${offGrid.slice(0, 3).join('  ')}`);
+
+  /* ...and the OTHER half of the bargain: while the viewport is moving nothing snaps, because
+     quantising a drag is what makes a pan advance in visible steps. A gate that only checked the
+     still frame would happily pass an implementation that had frozen the moving one too. */
+  const moving = [];
+  const watch2 = stubCtx();
+  watch2.fillRect = (...a) => {
+    for (const v of a) if (Number.isFinite(v) && Math.abs(v * DPR - Math.round(v * DPR)) > 1e-6) moving.push(v);
+    watch2.ops++;
+  };
+  for (const layer of ['under', 'over']) {
+    drawFrvp(watch2, loud, pts, geomFor(0.4, { dpr: DPR, crisp: false, oiSeries, rekt }), { layer });
+  }
+  if (moving.length) ok('while the viewport moves the profile keeps its sub-pixel positions');
+  else bad('while the viewport moves the profile keeps its sub-pixel positions', 'everything snapped mid-gesture');
+}
+
 console.log('');
 if (fails.length) {
   console.log(`verify:frvp FAILED - ${fails.length} problem(s)`);

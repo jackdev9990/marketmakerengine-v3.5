@@ -887,7 +887,12 @@ const toneInk = () => PALETTE.ink;
  * are separate switches because the reference makes them separate switches: over a quiet stretch
  * of chart the plain text is enough, and over the candles it is not.
  */
-function drawInfo(ctx, cols, anchorX, alignRight, yTop, yBot, plotW, priceH, o, dim) {
+function drawInfo(ctx, cols, anchorX, alignRight, yTop, yBot, plotW, priceH, o, dim, dpr, crisp) {
+  /* The panel is a rounded rectangle with a hairline edge and two columns of type on it, which is
+     three different ways to be half a pixel out at once. `sn` puts all of them on the device grid;
+     off the grid the edge is two rows of half-tone and every digit is resampled, and a readout
+     that is softer than the chart it sits on is the tell this whole pass has been chasing. */
+  const sn = (v) => (crisp === false ? v : snapTo(v, dpr || 1));
   const PAD_X = 9;
   const PAD_Y = 6;
   const LH = 14;
@@ -949,23 +954,27 @@ function drawInfo(ctx, cols, anchorX, alignRight, yTop, yBot, plotW, priceH, o, 
 
   /* Placed after measuring, never before: hanging a right-aligned label off a guessed width is
      how a label ends up half off the plot on exactly the ranges that need it most. */
-  const x = Math.round(Math.max(2, Math.min(alignRight ? anchorX - w : anchorX, plotW - w - 2)));
+  const x = sn(Math.max(2, Math.min(alignRight ? anchorX - w : anchorX, plotW - w - 2)));
   /* ABOVE the profile when there is room, BELOW it when there is not. Clamping it to the top of
      the plot instead - which is what it used to do - parks the readout on top of whatever candles
      happen to be up there, on exactly the profiles whose range reaches the top of the screen. */
   const above = yTop - h - 8;
-  const y = Math.round(above >= LEGEND_H ? above : Math.min(yBot + 8, priceH - h - 4));
+  const y = sn(above >= LEGEND_H ? above : Math.min(yBot + 8, priceH - h - 4));
 
   ctx.globalAlpha = dim;
   if (o.infoBackground && isVisible(o.infoColor)) {
-    roundRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, 4);
+    /* The edge inset by half its own width on the DEVICE grid, not by a hardcoded half CSS
+       pixel - that constant is only correct at a ratio of exactly one. */
+    const eg = crispStroke(x, dpr || 1, 1);
+    const inset = eg.width / 2;
+    roundRect(ctx, x + inset, y + inset, w - eg.width, h - eg.width, 4);
     ctx.fillStyle = rgba(o.infoColor);
     ctx.fill();
     /* A hairline edge, in the same grey the rest of the product's panels wear. Without it the
        panel has no edge at all against a dark chart and reads as a smudge; with a bright one it
        reads as an alert. */
     ctx.strokeStyle = rgba(PALETTE.line);
-    ctx.lineWidth = 1;
+    ctx.lineWidth = eg.width;
     ctx.stroke();
   }
 
@@ -973,15 +982,15 @@ function drawInfo(ctx, cols, anchorX, alignRight, yTop, yBot, plotW, priceH, o, 
   grid.forEach((col, ci) => {
     const cm = metrics[ci];
     col.forEach(([k, v, tone, vShort], ri) => {
-      const yy = y + PAD_Y + 11 + ri * LH;
+      const yy = sn(y + PAD_Y + 11 + ri * LH);
       ctx.font = KEY_FONT;
       ctx.fillStyle = PALETTE.inkFaint;
       ctx.textAlign = 'left';
-      ctx.fillText(k, cx, yy);
+      ctx.fillText(k, sn(cx), yy);
       ctx.font = VAL_FONT;
       ctx.fillStyle = toneInk(tone);
       ctx.textAlign = 'right';
-      ctx.fillText(useShort && vShort ? vShort : v, cx + cm.w, yy);
+      ctx.fillText(useShort && vShort ? vShort : v, sn(cx + cm.w), yy);
     });
     cx += cm.w + GUTTER;
   });
@@ -1258,7 +1267,7 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
     if (active) {
       ctx.globalAlpha = dim * 0.05;
       ctx.fillStyle = d.color || PALETTE.inkDim;
-      ctx.fillRect(x0, yA, boxW, yB - yA);
+      ctx.fillRect(sn(x0), sn(yA), sn(x0 + boxW) - sn(x0), sn(yB) - sn(yA));
     }
     ctx.globalAlpha = dim * (active ? 0.7 : 0.26);
     ctx.strokeStyle = d.color || PALETTE.inkDim;
@@ -1511,17 +1520,22 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
              knockout rather than a panel: a bordered box per row would be a table drawn on the
              chart, which is the thing the whole pass has been removing. */
           const vw = ctx.measureText(vTxt).width;
+          /* THE BASELINE LANDS ON THE DEVICE GRID, and so does the knockout under it. draw.js
+             already says why, about the footprint's own digits: half a device pixel is the
+             difference between a digit that is drawn and a digit that is resampled, and a COLUMN
+             of resampled digits is the whole "it looks soft" report. This is a column. */
+          const vy = sn(yT + rh / 2);
           /* OPAQUE. Eighty-two per cent let eighteen per cent of a saturated candle through, and
              eighteen per cent of a bright red is enough to tint a grey digit pink - which is the
              readability fault this is here to remove, arriving by a quieter route. It still
              carries the drawing's own opacity, so a profile faded to forty per cent fades whole. */
           ctx.globalAlpha = dim;
           ctx.fillStyle = PALETTE.bg;
-          ctx.fillRect(right ? vx - vw - 3 : vx - 3, yT + rh / 2 - 7, vw + 6, 14);
+          ctx.fillRect(sn(right ? vx - vw - 3 : vx - 3), sn(vy - 7), Math.ceil(vw + 6), sn(14));
           ctx.globalAlpha = dim;
           ctx.fillStyle = rgba(o.valuesColor);
           ctx.textAlign = right ? 'right' : 'left';
-          ctx.fillText(vTxt, vx, yT + rh / 2);
+          ctx.fillText(vTxt, sn(vx), vy);
         }
       }
 
@@ -1532,8 +1546,16 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
         ctx.globalAlpha = dim;
         ctx.strokeStyle = rgba(PALETTE.ink, 0.75);
         ctx.lineWidth = 1;
-        ctx.strokeRect(Math.round(baseX) + (dir > 0 ? 0.5 : -0.5), yT + 0.5,
-          Math.round(dir * wRow), Math.max(1, rh - 1));
+        /* The hairline round the row under the cursor, on the grid: it is drawn every frame the
+           pointer moves and a one-pixel stroke at a fractional offset is two rows of half-tone,
+           which reads as the outline breathing rather than as an outline. */
+        const hs = crispStroke(baseX, dpr, 1);
+        const he = crispStroke(baseX + dir * wRow, dpr, 1);
+        const ht = crispStroke(yT, dpr, 1);
+        const hb = crispStroke(yT + rh, dpr, 1);
+        ctx.lineWidth = hs.width;
+        ctx.strokeRect(Math.min(hs.pos, he.pos), ht.pos,
+          Math.max(hs.width, Math.abs(he.pos - hs.pos)), Math.max(hs.width, hb.pos - ht.pos));
         /* NO HEIGHT TEST HERE, unlike the per-row values above. That gate exists because a column
            of labels on 4px rows is a smear; this is ONE label, at the cursor, and the finer the
            rows are the more it is the only way to read the number off them. */
@@ -1547,6 +1569,10 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
              knockout rather than a panel: one more bordered box on the plot is the thing this
              whole pass has been removing. */
           const tw = ctx.measureText(txt).width;
+          /* On the grid for the same reason, and it matters more here: this one lands wherever
+             the cursor is, so it is redrawn at a new fractional offset every frame the hand
+             moves and shimmers as it goes. */
+          const ty = sn(yT + rh / 2);
           /* AT THE ROW'S OWN TIP, not in the Values column.
              The column exists so that a whole SET of labels can be scanned as a table beside the
              shape; that argument does not reach this one, which is a single readout answering
@@ -1562,10 +1588,10 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
           /* Opaque, for the same reason as the Values column above: a veil is not a knockout. */
           ctx.globalAlpha = dim;
           ctx.fillStyle = PALETTE.bg;
-          ctx.fillRect(right ? tx - tw - 3 : tx - 3, yT + rh / 2 - 7, tw + 6, 14);
+          ctx.fillRect(sn(right ? tx - tw - 3 : tx - 3), sn(ty - 7), Math.ceil(tw + 6), sn(14));
           ctx.globalAlpha = dim;
           ctx.fillStyle = PALETTE.ink;
-          ctx.fillText(txt, tx, yT + rh / 2);
+          ctx.fillText(txt, sn(tx), ty);
         }
       }
 
@@ -1716,16 +1742,23 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
        it reads as one more price bar - a very tall one in the middle of the chart - which is the
        opposite of what a summary of the range is for. Narrower than a chart candle too, for the
        same reason. */
-    const cx = Math.round(baseX + dir * (maxW + 6)) + 0.5;
+    /* THE RANGE'S OWN CANDLE, on the grid like everything else. The centre was a half-CSS-pixel
+       offset and the body a flat five CSS pixels, both of which are only whole device pixels at a
+       ratio of exactly one - so the last mark this drawing makes was also the last one drawn
+       soft. The body keeps its five-pixel intent and takes the nearest whole device width. */
+    const stem = crispStroke(baseX + dir * (maxW + 6), dpr, 1);
+    const cx = stem.pos;
     const yo = g.yOf(open);
     const yc = g.yOf(close);
-    const bodyY = Math.round(Math.min(yo, yc));
-    const bodyH = Math.max(1, Math.abs(yc - yo));
+    const bodyY = sn(Math.min(yo, yc));
+    const bodyH = Math.max(hair, sn(Math.max(yo, yc)) - bodyY);
+    const bodyW = Math.max(hair, sn(5));
+    const bodyX = sn(cx - bodyW / 2);
     const t = o.candleType;
     ctx.globalAlpha = dim * 0.85;
     ctx.strokeStyle = col;
     ctx.fillStyle = rgba(col + 'd9');
-    ctx.lineWidth = 1;
+    ctx.lineWidth = stem.width;
 
     /* The wick belongs to the types that claim to show the range's HIGH and LOW; Color Box and OC
        say in their own names that they do not, so drawing one there would be a fourth type
@@ -1749,10 +1782,12 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
       }
       ctx.stroke();
     } else {
-      ctx.fillRect(cx - 2.5, bodyY, 5, bodyH);
+      ctx.fillRect(bodyX, bodyY, bodyW, bodyH);
       if (t === 'Bordered Candle') {
         ctx.strokeStyle = PALETTE.ink;
-        ctx.strokeRect(cx - 3, bodyY + 0.5, 5, bodyH);
+        const bs = crispStroke(bodyX, dpr, 1);
+        ctx.lineWidth = bs.width;
+        ctx.strokeRect(bs.pos, sn(bodyY) + bs.width / 2, bodyW, Math.max(bs.width, bodyH - bs.width));
       }
     }
     ctx.globalAlpha = dim;
@@ -1788,7 +1823,7 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
     /* Seated on the side the profile is drawn from, so the reading and the shape it describes are
        the same object rather than two things that happen to share a range. */
     const box = drawInfo(ctx, cols, right ? vx1 - 2 : vx0 + 2, right,
-      g.yOf(vp.hi), g.yOf(vp.lo), g.plotW, g.priceH, o, dim);
+      g.yOf(vp.hi), g.yOf(vp.lo), g.plotW, g.priceH, o, dim, dpr, crisp);
     if (typeof window !== 'undefined' && window.__frvpDiag) window.__frvpDiag.label = box;
     ctx.globalAlpha = dim;
   }
