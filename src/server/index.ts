@@ -35,6 +35,7 @@ import { bigTradesForDay, CACHE_FLOOR_USD } from './bigtrades.js';
 import { handleFeedback } from './feedback.js';
 import { tickers } from './tickers.js';
 import { sparks } from './sparks.js';
+import { assetLogo, logosFor, cleanBase, warmAssetLogos } from './logos.js';
 import { startLiqmap, liqmapCoins, liqmapFor, liqmapStatus, stopCoins, stopsFor } from '../liqmap/worker.js';
 import { fetchMarks, fetchTpSl } from '../liqmap/hl.js';
 import { fetchAccount, fetchFills, type AccountView, fetchCandles, fetchOpenOrders, fetchTwaps,
@@ -706,6 +707,35 @@ const server = createServer((req, res) => {
       return void sparks(keys)
         .then((spark) => json(200, { spark }))
         .catch((e) => json(500, { error: (e as Error).message }));
+    }
+
+    /* AN ASSET'S OWN MARK, cached here rather than hot-linked from two other hosts.
+     *
+     * Two calls, because a list must paint before its decoration arrives. `/api/logos?syms=` says
+     * which of these assets have art RIGHT NOW and starts fetching the rest in the background, so
+     * a row with no mark draws its initials and never asks for a picture that would 404; the next
+     * poll finds the file and the mark appears in place. `/api/logo/BTC` serves the bytes.
+     */
+    if (url.pathname === '/api/logos') {
+      const raw = url.searchParams.get('syms') ?? '';
+      if (raw.length > 2000) return void json(400, { error: 'too many symbols' });
+      const syms = raw.split(',').map((s) => cleanBase(s.trim())).filter(Boolean).slice(0, 200);
+      return void json(200, { have: logosFor(syms) });
+    }
+
+    if (url.pathname.startsWith('/api/logo/')) {
+      const l = assetLogo(decodeURIComponent(url.pathname.slice('/api/logo/'.length)));
+      /* 404 is a NORMAL answer here and the client draws around it - DXY has no coin logo because
+         it is not a coin. Cached hard: a mark for an asset does not change on a timescale a chart
+         cares about, and this is the request every row of every panel makes. */
+      if (!l) return void json(404, { error: 'no logo for that asset' });
+      res.writeHead(200, {
+        'content-type': l.type,
+        'content-length': l.bytes.length,
+        'cache-control': 'public, max-age=604800',
+      });
+      res.end(l.bytes);
+      return;
     }
 
     if (url.pathname === '/api/catalogue') {
@@ -2092,6 +2122,10 @@ server.listen(PORT, () => {
   /* Pull the venue's instrument table once at boot, so the first chart of the session already
      knows what one tick is on its symbol rather than assuming a tenth of a dollar. */
   warmInstrumentTicks();
+  /* And the art for the assets that actually trade, so the first instrument picker of the install
+     is a list of marks rather than a list of initials filling in. Written to disk once; a restart
+     downloads nothing. */
+  void warmAssetLogos();
   for (const d of scanDatasets()) {
     console.log(
       `  ${d.venue}:${d.symbol}  tick $${d.tick}  ${d.tfMs / 60_000}m  ` +

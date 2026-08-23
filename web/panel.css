@@ -949,13 +949,15 @@ body.view-page .bar { display: none; }
      of sentences rather than a tape. 228px is the widest phrase the feed actually produces, with a
      little headroom; minmax(0, ...) so the one narrow band between 641px and 654px shrinks it
      rather than overflowing the row. */
-  grid-template-columns: 14px 84px minmax(0, 228px) 82px 14px 98px 1fr 46px;
+  grid-template-columns: 14px 84px minmax(0, 228px) 92px 108px 1fr 46px;
   align-items: center;
   gap: 8px;
   padding: 5px 16px;
   font-size: var(--t-md);
   line-height: var(--lh-tight);
-  border-bottom: 1px solid transparent;
+  /* With the ground quiet, the rule between rows is what makes this a table. One hairline at a
+     third strength: legible as structure down a screen of forty rows, invisible as an object. */
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
   /* EIGHT COLUMNS, not nine: the marker track went with the emoji.
 
      THE GROUND IS THE SIZE, mixed from one number the row carries - see --fl-heat in
@@ -967,16 +969,25 @@ body.view-page .bar { display: none; }
      and spends the ink where the ramp is nearly full - $50K lands at 9%, $100K at 18%, $377K at
      45%, and a million at all of it.
 
-     78% rather than 100% at the top. A row mixed to the full ink is a solid block of brand colour
-     with white text on it, which is a notification banner; at seventy-eight the biggest print in
-     the feed is unmistakably the biggest and the page is still a page. */
-  background: color-mix(in srgb, var(--sell) calc(var(--fl-heat, 0) * var(--fl-heat, 0) * 78%), transparent);
+     AND SIXTEEN PER CENT AT THE TOP, NOT SEVENTY-EIGHT. This is the change that took the feed from
+     reading as conditional formatting to reading as a tape. At 78 a large print was a solid block
+     of brand colour with white text on it - a notification banner - and because the ramp starts a
+     third of the way up at the feed's own floor, a screen of ordinary prints was a candy stripe of
+     red and green bands. Nothing could be louder than anything else because everything already
+     was.
+
+     The reference terminal this is measured against paints NO row grounds at all: its colour lives
+     on the numbers and in 3px bars, and its tables are hairlines on one near-black. Sixteen keeps
+     the one thing a wash is genuinely good for - a million dollars is visible from across the room
+     - and gives up the part that was decoration. A whale lands at 16%, $377K at 9%, $100K at 4%
+     and the $50K floor at under 2%, which is to say: invisible until it matters. */
+  background: color-mix(in srgb, var(--sell) calc(var(--fl-heat, 0) * var(--fl-heat, 0) * 16%), transparent);
   /* The whale's backdrop is absolutely positioned inside this, and the cells sit over it. */
   position: relative;
   isolation: isolate;
 }
 .fl-row.up {
-  background: color-mix(in srgb, var(--buy) calc(var(--fl-heat, 0) * var(--fl-heat, 0) * 78%), transparent);
+  background: color-mix(in srgb, var(--buy) calc(var(--fl-heat, 0) * var(--fl-heat, 0) * 16%), transparent);
 }
 .fl-row > * { position: relative; z-index: 1; }
 /* THE LEADING EDGE, at full strength from the first pixel of heat. The ground says how big; this
@@ -1015,8 +1026,13 @@ body.view-page .bar { display: none; }
    saying once at the top of a column and not shouting twenty-eight times - at nine-tenths opacity a
    feed of one venue was a stripe of identical teal glyphs down the left edge competing with the
    accent bars beside them. It comes up to full on hover, where it is the row you are actually on. */
-.fl-venue { width: 13px; height: 13px; display: block; opacity: 0.45; }
-.fl-row:hover .fl-venue { opacity: 1; }
+/* THE SIDE, AS A MARK. Every row in this feed is Hyperliquid's, so a logo on each one said
+   nothing three thousand times over; what the leftmost cell should carry is the one fact the eye
+   uses to scan a tape, which is which way it went. A 3px bar, the reference's own device. */
+.fl-venue { width: 3px; height: 15px; border-radius: 1px; background: var(--sell-hi); opacity: 0.9; }
+.fl-row.up .fl-venue { background: var(--buy-hi); }
+.fl-row.imminent .fl-venue { background: #e8b14d; }
+.fl-row.close .fl-venue { background: var(--ink-faint); }
 .fl-venue-lg { width: 16px; height: 16px; display: block; }
 
 .fl-coin {
@@ -1150,9 +1166,26 @@ body.view-page .bar { display: none; }
   font-weight: var(--w-medium);
   text-align: right;
 }
-/* The connective words are the quietest thing in the row: "at" is grammar, not information, and at
-   full dim weight a column of them was a stripe of its own down the feed. */
-.fl-at { color: var(--ink-faint); text-align: center; opacity: 0.65; }
+/* THE COLUMN HEADER, which is the reference's own grammar and this feed's was missing.
+   Uppercase, letter-spaced, dim, and it uses the row's own template so a heading cannot drift from
+   the column under it. It also earns the removal of the connective words: "at" and "liq" were
+   grammar rather than information, and a column labelled PRICE does not need a preposition. */
+.fl-colhead {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  padding-top: 7px;
+  padding-bottom: 6px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-faint);
+  font-size: var(--t-2xs);
+  font-weight: var(--w-medium);
+  letter-spacing: var(--tr-label);
+  text-transform: uppercase;
+}
+.fl-colhead:hover { box-shadow: none; }
+.fl-colhead .r { text-align: right; }
 /* The wallet. Sourcing the feed from Hyperliquid is what makes this column possible at all, so it
    is a control rather than a label: it goes somewhere. */
 .fl-who {
@@ -1200,7 +1233,9 @@ body.view-page .bar { display: none; }
 .fl-leg-usd { color: var(--ink-dim); font-variant-numeric: tabular-nums; }
 .fl-leg-more { opacity: 0.7; }
 
-.fl-price { color: var(--ink-dim); font-variant-numeric: tabular-nums; }
+/* Right-aligned, like the size beside it: two number columns reading down as two clean rules is
+   the whole difference between a table and a list. */
+.fl-price { color: var(--ink-dim); font-variant-numeric: tabular-nums; text-align: right; }
 .fl-time { color: var(--ink-faint); font-variant-numeric: tabular-nums; text-align: right;
   font-size: var(--t-sm); opacity: 0.8; }
 /* The repeated minute is hidden, not removed: the cell holds its column so the rows above and
@@ -1224,10 +1259,8 @@ body.view-page .bar { display: none; }
    the size takes the extra weight because that is the thing being read. */
 .fl-row.hot .fl-what,
 .fl-row.hot .fl-price { color: var(--ink); }
-.fl-row.hot .fl-at,
 .fl-row.hot .fl-who,
 .fl-row.hot .fl-time { color: var(--ink-dim); opacity: 1; }
-.fl-row.hot .fl-venue { opacity: 0.8; }
 .fl-row.hot .fl-size { font-weight: var(--w-semi); }
 .fl-row.hot { border-bottom-color: var(--line); }
 
@@ -1264,13 +1297,10 @@ body.view-page .bar { display: none; }
 .fl-row.whale .fl-what,
 .fl-row.whale .fl-size,
 .fl-row.whale .fl-price,
-.fl-row.whale .fl-at,
 .fl-row.whale .fl-who,
 .fl-row.whale .fl-time { color: #fff; opacity: 1; }
 .fl-row.whale .fl-coin,
 .fl-row.whale .fl-size { font-weight: var(--w-semi); }
-.fl-row.whale .fl-at { opacity: 0.7; }
-.fl-row.whale .fl-venue { opacity: 0.9; }
 
 .fl-media {
   position: absolute;
@@ -1372,7 +1402,6 @@ body.view-page .bar { display: none; }
     gap: 5px;
     padding: 6px 10px;
   }
-  .fl-at { display: none; }
   /* Overflow, not just shrink: min-width alone lets a grid item paint outside its own track. */
   .fl-price { overflow: hidden; text-overflow: ellipsis; }
   /* The verb goes, the side stays - see fl-what-abbr. */
@@ -1582,6 +1611,12 @@ body.view-page .bar { display: none; }
 .aw-skel-table i { height: 7px; flex: 0 0 auto; }
 .aw-skel-table i:first-child { background: var(--ink-faint); }
 
+/* THE PANEL'S TITLE BAR AS ITS HANDLE. A view mounted as a grid cell boots bare, so its header is
+   what someone grabs to move the panel - the same drag a tab starts. Nothing about it changes but
+   the cursor: a header that grew a grip would be chrome invented for one gesture. */
+.panel-head.panel-handle { cursor: grab; }
+.panel-head.panel-handle:active { cursor: grabbing; }
+
 .sh-viewx {
   position: absolute; top: 6px; right: 6px; z-index: 3;
   width: 22px; height: 22px; border: 0; border-radius: 4px;
@@ -1591,3 +1626,4 @@ body.view-page .bar { display: none; }
 }
 .sh-cell:hover .sh-viewx { opacity: 1; }
 .sh-viewx:hover { color: var(--ink); background: var(--sel); }
+

@@ -12,7 +12,7 @@
 
 import { openWindow, closeWindow } from './window.js';
 import { lucide, starGlyphs } from './icons.js';
-import { setTicker } from './ticker.js';
+import { setTicker, assetOf } from './ticker.js';
 import { softFocus } from './device.js';
 
 const WIN_ID = 'symbols';
@@ -67,6 +67,62 @@ const el = (tag, cls, text) => {
   return n;
 };
 
+/* THE ASSET'S OWN MARK, in the list you choose an instrument FROM.
+ *
+ * Four columns of capitals is the wall the ticker split was introduced to break, and it only gets
+ * you so far: BTCUSDT, BNBUSDT and BCHUSDT still differ by one letter in the middle. The mark is
+ * recognised before the name is read, which is what turns four columns of text into something you
+ * scan. Same art, same cache and same rule as the watchlist - the venue's own, never drawn here,
+ * and initials where an asset has none (server/logos.ts).
+ *
+ * ASKED FOR AS A LIST, not a request per row. A picker can render four hundred rows, and a row
+ * that fires an <img> for art that does not exist is four hundred 404s in the network panel. The
+ * server says which assets it holds and downloads the rest behind the answer, so the marks that
+ * are not there yet arrive on the next paint rather than as a broken image now. */
+const ART = new Set();
+let artAsked = 0;
+
+function markFor(base) {
+  const mark = el('span', 'ip-mark');
+  mark.dataset.base = base;
+  mark.appendChild(el('span', 'ip-initials', assetOf(base).slice(0, 2)));
+  return mark;
+}
+
+function paintArt(root) {
+  for (const mark of root.querySelectorAll('.ip-mark:not(.art)')) {
+    const base = mark.dataset.base;
+    if (!base || !ART.has(base)) continue;
+    const img = el('img', 'ip-logo');
+    img.src = `/api/logo/${encodeURIComponent(base)}`;
+    img.alt = '';
+    img.decoding = 'async';
+    img.loading = 'lazy';
+    img.addEventListener('error', () => { mark.classList.remove('art'); img.remove(); }, { once: true });
+    mark.classList.add('art');
+    mark.appendChild(img);
+  }
+}
+
+async function loadArt(bases, root, again) {
+  /* Bounded: the window shows what it shows, and the whole catalogue is 3,000 pairs. */
+  const want = [...new Set(bases)].filter((b) => b && !ART.has(b)).slice(0, 180);
+  if (!want.length) return;
+  try {
+    const r = await fetch(`/api/logos?syms=${encodeURIComponent(want.join(','))}`).then((x) => x.json());
+    if (!r || !Array.isArray(r.have)) return;
+    const before = ART.size;
+    for (const b of r.have) ART.add(b);
+    if (!root.isConnected) return;
+    if (ART.size !== before) paintArt(root);
+    /* Keep looking for a few seconds while the window is open - the server downloads what it did
+       not have behind this answer, and a mark that appears a moment later is the point of asking
+       twice. It stops: a list that polls forever is a list polling another company's CDN through
+       ours. This request never leaves the machine. */
+    if (again && artAsked++ < 8) setTimeout(() => loadArt(bases, root, true), 1500);
+  } catch { /* the initials stand */ }
+}
+
 function favourites() {
   try {
     const v = JSON.parse(localStorage.getItem(FAV_KEY) || '[]');
@@ -99,6 +155,7 @@ function toggleFav(key) {
  */
 export function openInstrumentPicker(pairs, current, handlers) {
   let picked = false;
+  artAsked = 0;      // a fresh window looks again for whatever was downloaded since the last one
   let venueId = (current && current.venue) || 'bybit';
   let cls = 'Crypto';
   let query = (handlers && handlers.query) || '';
@@ -232,6 +289,7 @@ export function openInstrumentPicker(pairs, current, handlers) {
              dex namespaces them; the row says TSLA and keeps the full id on the tooltip, since the
              prefix is routing rather than identity. */
           const shown = r.v.display || r.v.symbol;
+          row.appendChild(markFor(String((r.pair && r.pair.base) || shown).toUpperCase()));
           const sym = setTicker(el('span', 'ip-sym'), shown, r.pair && r.pair.base);
           if (shown !== r.v.symbol) sym.title = r.v.symbol;
           row.appendChild(sym);
@@ -264,6 +322,8 @@ export function openInstrumentPicker(pairs, current, handlers) {
         }
         cols.appendChild(col);
       }
+      paintArt(cols);
+      void loadArt([...cols.querySelectorAll('.ip-mark')].map((m) => m.dataset.base), cols, true);
     }
 
     repaintList();

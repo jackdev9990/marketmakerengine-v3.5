@@ -13,6 +13,7 @@
  * Binance is archive-only here, and a watchlist row that never updates would be worse than a row
  * that is not offered.
  */
+import { instrumentTick } from '../venues/instrumentTick.js';
 
 export interface Ticker {
   /** venueId:market:symbol. The MARKET is load-bearing - see the note on `alias`. */
@@ -23,8 +24,21 @@ export interface Ticker {
   last: number;
   /** Percent change over the venue's own 24h window, already in percent. */
   changePct: number | null;
+  /** The same move in PRICE, which is the column beside the percentage on every desk tool. */
+  change: number | null;
   /** 24h turnover in quote currency, for sorting a list by what is actually traded. */
   turnover: number | null;
+  /* HOW MANY DECIMALS THIS INSTRUMENT IS QUOTED IN, decided here rather than in the browser.
+   *
+   * A rule of thumb on the number itself - two places above a dollar, four below - reads BTC at
+   * 77,577.60 and SOL at 95.55 and is wrong about both: Bybit steps BTCUSD in halves and SOLUSDT
+   * in thousandths, so one column prints a digit that can never move and the other rounds away a
+   * digit that moves all day. The venue publishes its own price step per instrument and this
+   * install already caches it (venues/instrumentTick.ts), so the precision is the venue's answer.
+   * Hyperliquid has no fixed step - five significant figures, so it changes with the price - and
+   * there the string the venue sent is the answer, held at its widest so the column cannot
+   * lengthen and shorten under the eye. */
+  dp: number;
 }
 
 /* A SYMBOL IS NOT UNIQUE WITHIN A VENUE, and this cost us a wrong number on screen before it was
@@ -35,7 +49,13 @@ export interface Ticker {
  * `alias` exists for callers that do not know the market: it maps venue:symbol to the key of the
  * most likely instrument, preferring derivatives over spot because that is what this tool is for.
  * A caller that knows its market should always pass it. */
-const TTL_MS = 5000;
+/* HOW OFTEN THE NUMBER IS ALLOWED TO BE NEW.
+ *
+ * A watchlist is read at a glance, so this is not a tape - but five seconds is long enough that
+ * the price on the row is visibly behind the price on the chart beside it, and two panels of the
+ * same product disagreeing is the one thing a glance must never have to resolve. Two seconds is
+ * one bulk call per venue in that window however many panels are open. */
+const TTL_MS = 2000;
 /* HOW LONG A PRICE OUTLIVES THE VENUE THAT STOPPED ANSWERING.
  *
  * A refused round used to blank every row of that venue: Hyperliquid rate-limits this box for
@@ -56,6 +76,45 @@ const num = (v: unknown): number => {
   return Number.isFinite(n) ? n : NaN;
 };
 
+/** How many decimal places a printed number carries. "0.00100" is five, 77577 is none. */
+const dpOf = (s: string): number => {
+  const dot = s.indexOf('.');
+  return dot < 0 ? 0 : Math.min(8, s.length - dot - 1);
+};
+
+/** The decimals a price step implies: 0.5 is one place, 0.001 is three. */
+const dpOfTick = (tick: number): number => {
+  if (!Number.isFinite(tick) || tick <= 0) return -1;
+  const s = tick.toExponential(8);
+  const [mant, exp] = s.split('e');
+  const digits = (mant ?? '').replace(/^-?\d\.?/, '').replace(/0+$/, '').length;
+  return Math.max(0, Math.min(8, digits - Number(exp ?? 0)));
+};
+
+/** Bybit's published step for this instrument, or the precision of the string it just sent. */
+function bybitDp(symbol: string, raw: string): number {
+  const fromTick = dpOfTick(instrumentTick('bybit', symbol) ?? NaN);
+  return fromTick >= 0 ? fromTick : dpOf(raw);
+}
+
+/* HYPERLIQUID HAS NO TICK, IT HAS A RULE, and the rule is what to print.
+ *
+ * A price there carries at most FIVE SIGNIFICANT FIGURES and at most (6 - szDecimals) decimals, so
+ * the step changes with the price - $0.001 at $80 and $1 at $80,000 on the same instrument. Two
+ * ways to get this wrong, and this column had the first: print the string the venue sent, and the
+ * mark - an average, not a traded price - arrives as 82.878 on one poll and 82.8785 on the next, so
+ * a column of tabular figures grows and shrinks a character every two seconds. Hold the widest ever
+ * seen instead and every row creeps to a meaningless trailing zero within the hour.
+ *
+ * The venue publishes szDecimals beside the price. Both halves of its own rule, applied, give one
+ * answer per instrument that does not move: HYPE 82.878, PURR 0.14634, BTC 77471. */
+function hlPrecision(last: number, szDecimals: number): number {
+  const a = Math.abs(last);
+  const sig = a > 0 ? 4 - Math.floor(Math.log10(a)) : 2;
+  const cap = 6 - (Number.isFinite(szDecimals) ? szDecimals : 0);
+  return Math.max(0, Math.min(8, cap, sig));
+}
+
 async function bybitCategory(category: 'linear' | 'inverse' | 'spot', out: Map<string, Ticker>): Promise<void> {
   const res = await fetch(`https://api.bybit.com/v5/market/tickers?category=${category}`);
   if (!res.ok) return;
@@ -72,6 +131,9 @@ async function bybitCategory(category: 'linear' | 'inverse' | 'spot', out: Map<s
        is the dollar figure. One column, one unit, or it is not a column. */
     const raw = category === 'inverse' ? num(r.volume24h) : num(r.turnover24h);
     const key = `bybit:${category}:${r.symbol}`;
+    /* The move in price, from the venue's own 24h open rather than from the percentage: derived
+       back out of a rounded percent, a $77,000 instrument's change is wrong by tens of dollars. */
+    const prev = num(r.prevPrice24h);
     out.set(key, {
       key,
       venue: 'bybit',
@@ -79,7 +141,11 @@ async function bybitCategory(category: 'linear' | 'inverse' | 'spot', out: Map<s
       symbol: String(r.symbol),
       last,
       changePct: Number.isFinite(pct) ? pct * 100 : null,
+      change: Number.isFinite(prev) ? last - prev : null,
       turnover: Number.isFinite(raw) ? raw : null,
+      /* The venue's own step where it has published one - this install caches the whole table
+         (venues/instrumentTick.ts) - and the precision of the string it sent until it has. */
+      dp: bybitDp(String(r.symbol), String(r.lastPrice ?? '')),
     });
   }
 }
@@ -114,7 +180,9 @@ async function hyperliquid(out: Map<string, Ticker>): Promise<void> {
       symbol,
       last,
       changePct: Number.isFinite(prev) && prev !== 0 ? ((last - prev) / prev) * 100 : null,
+      change: Number.isFinite(prev) ? last - prev : null,
       turnover: Number.isFinite(num(c.dayNtlVlm)) ? num(c.dayNtlVlm) : null,
+      dp: hlPrecision(last, num(universe[i]?.szDecimals)),
     });
   }
 }

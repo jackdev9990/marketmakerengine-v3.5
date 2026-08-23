@@ -79,3 +79,12 @@ export function setTicker(host, shown, base, cls = 'tk') {
   }
   return host;
 }
+
+/* THE COIN A BASE NAME REFERS TO, for the initials drawn where an asset has no art.
+ *
+ * A perpetual venue rescales a cheap coin so its tick is usable - 1000PEPE, kBONK, 1000000BABYDOGE
+ * are one coin quoted in bundles - and the first three characters of the string are then "100",
+ * which is a mark that names a multiplier rather than an asset. The server files the art the same
+ * way (server/logos.ts); this is the client's half of the same rule. */
+export const assetOf = (base) => String(base ?? '').toUpperCase()
+  .replace(/^(1000+|1M|1B|K)(?=[A-Z]{2,})/, '') || String(base ?? '');

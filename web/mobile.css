@@ -1152,7 +1152,7 @@
 
   /* The liquidation feed and the watchlist headers. */
   .ctl.fl-fbtn, .fl-step { min-height: var(--m-ctl); }
-  .wl-listname, .wl-more { min-height: 34px; min-width: 34px; }
+  .wl-listname, .wl-tool { min-height: 34px; min-width: 34px; }
 
   .al-input { min-height: 44px; font-size: var(--t-input-touch); }
   /* The alert dialog's notification checkboxes carry no class of their own, so the settings rule
@@ -1177,7 +1177,7 @@
      their chrome out of plain .ctl buttons, which touch.css floors at 30 - the desktop number.
      One rule rather than five, and the ladder's own strip still sets its 34 after this. */
   body.view-page .ctl,
-  .wl-listname, .wl-more { min-height: 34px; }
+  .wl-listname, .wl-tool { min-height: 34px; }
 
   /* The ladder's own strip: the reach stepper and the Book|Tape switch, at thumb size. */
   .ladder-bar { min-height: var(--m-ctl); padding: 4px 8px; }

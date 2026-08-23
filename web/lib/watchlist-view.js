@@ -5,46 +5,74 @@
  * while the other three cells do the work - and clicking a row turns the chart panel to that
  * instrument, which is the only reason a watchlist exists.
  *
- * WHAT THE FIRST VERSION GOT WRONG, because the fixes below are all the same fix.
+ * WHAT A WATCHLIST IS READ FOR, and why this one is shaped the way it is. It is not read: it is
+ * GLANCED at, several times a minute, for one of three answers - what is this at, which way is it
+ * going, and how far. Everything here follows from that.
  *
- *   1. IT REBUILT ITSELF EVERY POLL.  `body.innerHTML = ''` every five seconds: the hover state
- *      died mid-hover, keyboard focus was thrown away, a half-finished scroll jumped back, and any
- *      row the pointer was over flickered. A list that reconstructs itself cannot hold anything -
- *      not a selection, not a drag, not a flash. Rows are built ONCE now and their cells are
- *      written in place, so the only thing that changes when a price changes is that price.
- *   2. IT SHOWED STATE, NOT CHANGE.  A price that ticks with no mark on it makes the reader diff
- *      two numbers in their head. Every price that moves flashes its direction for 420ms - the
- *      same span the ladder flashes a level - through the animation API, so no repaint of the list
- *      can leave a flash stuck on.
- *   3. IT HAD NO SHAPE.  -1.63% is the size of a move and says nothing about how it happened: a
- *      straight bleed and a spike that came all the way back print identically. Every row draws
- *      its own 24-hour line from hourly closes (/api/spark).
+ *   THE MARK BEFORE THE NAME. Ten rows of grey capitals is a wall - BTCUSD, BTCUSDC and BNBUSDT
+ *   differ by two characters, so the eye has to READ each one. The asset's own mark is recognised
+ *   before the name is, which is the whole job of a first column. The art is the venue's, never
+ *   drawn here (server/logos.ts), and an asset with no art keeps its initials in a box - a real
+ *   answer, since DXY has no coin logo because it is not a coin.
+ *
+ *   THE DIGITS THAT MOVED SAY SO. A price that ticks with no mark on it makes the reader diff two
+ *   numbers in their head, and a whole cell that flashes says "something changed" without saying
+ *   what. So the price is written as two pieces - the digits that did not change, and the ones that
+ *   did - and only the second is tinted with the direction, fading back to ink over a second. On a
+ *   still screen this reads as a column of prices where the ones that just moved are lit at the
+ *   tail, which is what every professional terminal does and what nothing else conveys as fast.
+ *
+ *   THE PRECISION IS THE VENUE'S. Two places above a dollar and four below is a rule of thumb that
+ *   is wrong about nearly everything: Bybit steps BTCUSD in halves and SOLUSDT in thousandths. The
+ *   server reads the venue's own published step (`dp` on a ticker), so a column never prints a
+ *   digit that cannot move nor rounds away one that moves all day.
+ *
+ *   SECTIONS, BECAUSE ONE COLUMN OF TWENTY IS NOT HOW ANYONE WATCHES. Majors, the three alts being
+ *   traded today, and the pile kept around from last week are three different kinds of attention,
+ *   and a flat list makes them one. A section is a row you can fold, and folding is the point: the
+ *   rows you are not using this hour go away without leaving the list.
+ *
+ * FOUR THINGS THE FIRST VERSION GOT WRONG, kept here because they are all the same fix.
+ *
+ *   1. IT REBUILT ITSELF EVERY POLL.  `body.innerHTML = ''` every five seconds: hover died
+ *      mid-hover, keyboard focus was thrown away, a half-finished scroll jumped back. Rows are
+ *      built ONCE and their cells written in place, so the only thing that changes when a price
+ *      changes is that price.
+ *   2. IT SHOWED STATE, NOT CHANGE.  See the digits, above.
+ *   3. IT HAD NO SHAPE.  -1.63% is the size of a move and says nothing about how it happened. The
+ *      24-hour line is still here, as a column that can be turned on.
  *   4. ITS COLUMNS DID NOT LINE UP.  Not a layout mistake - a COLLISION: the web directory owns
- *      `.wl-row` too, later in the same stylesheet, and its flex rule beat this table's grid. The
- *      classes here are `wl-` and the directory's are `wd-`, so neither can reach the other.
+ *      `.wl-row` too, later in the same stylesheet, and its flex rule beat this table's. The
+ *      classes here are `wl-` and the directory's are `wd-`, so neither can reach the other. The
+ *      rules now live in web/watchlist.css rather than in the middle of the panel sheet.
  *
  * The list is per browser, not per tab: a watchlist that reset when you opened a second one would
  * be a list of nothing. It seeds from the majors this install already has data for, because an
  * empty watchlist is a worse first impression than a wrong one.
- *
- * Prices come from one server call that returns whole venues at once. A watchlist is read at a
- * glance and a number that changes ten times a second is harder to read, not easier; the tape and
- * the book are where live belongs.
  */
 import { lucide } from './icons.js';
 import { showMenuAt } from './menu.js';
 import { askText, askConfirm } from './ask.js';
 import { full, short } from './draw.js';
-import { setTicker } from './ticker.js';
+import { setTicker, assetOf } from './ticker.js';
 
 const LISTS_KEY = 'orderflow.watchlists.v1';
 /* The single list this feature shipped with. Read once, wrapped as the first named list, and then
    left alone - deleting it would take somebody's list with it if they ever open an older build. */
 const LEGACY_KEY = 'orderflow.watchlist.v1';
-const PREF_KEY = 'orderflow.watchlistPrefs.v1';
-const POLL_MS = 3000;
+/* v2 because the columns changed names and defaults: `chg` is the move in PRICE now and `pct` is
+   the percentage, and the line and turnover start folded. Reading a v1 record would have shown
+   somebody a column of percentages under a heading that says price. */
+const PREF_KEY = 'orderflow.watchlistPrefs.v2';
+const POLL_MS = 2000;
 const SPARK_MS = 5 * 60_000;
-const FLASH_MS = 420;
+/* How long a moved digit stays lit. Long enough to catch out of the corner of the eye at a glance,
+   short enough that a fast market is not a column of permanently coloured numbers. */
+const TINT_MS = 1100;
+/* The art arrives after the prices do - see server/logos.ts on why that is deliberate - so the
+   rows that had none ask again, a few times, and then stop. */
+const LOGO_MS = 5000;
+const LOGO_TRIES = 12;
 
 /* What a new install starts with. Instruments this project ships data for, in the order anyone
    would actually look at them. */
@@ -58,7 +86,8 @@ const SEED = [
 /* The columns that can be turned off, and what they are called in the menu. Instrument and Last
    are not in here: a watchlist without a name or a price is not a watchlist. */
 const OPTIONAL = [
-  ['chg', '24h change'],
+  ['chg', 'Change'],
+  ['pct', 'Change %'],
   ['spark', '24h line'],
   ['turnover', 'Turnover'],
 ];
@@ -84,9 +113,15 @@ const el = (tag, cls, text) => {
  * is not something to build a menu on.
  *
  * Shape: { active: <index>, lists: [{ name, rows: [...] }] }
+ *
+ * A row is an instrument - { venue, symbol, market } - or a SECTION, { sec: <id>, name }. Sections
+ * are positional: a section owns the rows between it and the next one, which is why moving one is
+ * a move rather than a re-parenting, and why a list with no sections is exactly the list this
+ * feature shipped with.
  */
 function normaliseRows(rows) {
-  return Array.isArray(rows) ? rows.filter((r) => r && r.venue && r.symbol) : [];
+  if (!Array.isArray(rows)) return [];
+  return rows.filter((r) => r && ((r.venue && r.symbol) || (r.sec && typeof r.sec === 'string')));
 }
 
 export function loadLists() {
@@ -120,7 +155,7 @@ function saveLists(rec) {
 /** The rows of the list being shown. */
 export function loadWatchlist() {
   const rec = loadLists();
-  return (rec.lists[rec.active] || rec.lists[0]).rows.slice();
+  return (rec.lists[rec.active] || rec.lists[0]).rows.filter((r) => !r.sec).slice();
 }
 
 function saveWatchlist(rows) {
@@ -130,31 +165,48 @@ function saveWatchlist(rows) {
   saveLists(rec);
 }
 
-/* Sort, and which columns are on, survive the session the same way the list does: a preference
-   someone set once and had reset on every reload would read as a bug in the list. */
+/* Sort, which columns are on, and which sections are folded survive the session the same way the
+   list does: a preference someone set once and had reset on every reload would read as a bug. */
 function loadPrefs() {
-  const base = { sort: null, dir: 1, cols: { chg: true, spark: true, turnover: true } };
+  const base = {
+    sort: null,
+    dir: 1,
+    /* The default is the shape of the thing this is modelled on: name, price, move, move percent.
+       The line and turnover are real columns and stay in the menu - they are simply not what the
+       first glance is for, and four columns is what fits in a corner cell without folding. */
+    cols: { chg: true, pct: true, spark: false, turnover: false },
+    folded: [],
+  };
   try {
     const raw = JSON.parse(localStorage.getItem(PREF_KEY) || 'null');
     if (raw && typeof raw === 'object') {
-      return { ...base, ...raw, cols: { ...base.cols, ...(raw.cols || {}) } };
+      return {
+        ...base,
+        ...raw,
+        cols: { ...base.cols, ...(raw.cols || {}) },
+        folded: Array.isArray(raw.folded) ? raw.folded : [],
+      };
     }
   } catch { /* corrupt prefs are the defaults */ }
   return base;
 }
 
 function savePrefs(p) {
-  try { localStorage.setItem(PREF_KEY, JSON.stringify(p)); } catch { /* session only */ }
+  try { localStorage.setItem(PREF_KEY, JSON.stringify({ ...p, folded: [...state.folded] })); }
+  catch { /* session only */ }
 }
 
 /* A SYMBOL IS NOT UNIQUE WITHIN A VENUE: Bybit lists BTCUSD as an inverse perpetual and as a spot
    pair, and reading the price by name alone gave whichever the server happened to index last -
    the perp's row wearing spot's turnover, $21k against $248M. The market qualifies the lookup,
    and the alias only answers for a row that never recorded one. */
-const rowKey = (r) => `${r.venue}:${r.market || '?'}:${r.symbol}`;
+const rowKey = (r) => (r.sec ? `sec:${r.sec}` : `${r.venue}:${r.market || '?'}:${r.symbol}`);
 
-/* Decimals from the price itself. A watchlist holding BTC at 77,000 and a token at 0.00042 cannot
-   use one format, and rounding the token to two places would print 0.00 for a live market. */
+/** Ids only have to be unique within one browser's stored record. */
+const newSecId = () => `s${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`;
+
+/* Decimals when the server has not said. It answers `dp` per instrument from the venue's own price
+   step; this is the fallback for a row whose price has not arrived from that path yet. */
 function decimalsFor(p) {
   const a = Math.abs(p);
   if (!Number.isFinite(a) || a === 0) return 2;
@@ -173,6 +225,7 @@ function decimalsFor(p) {
  * Drawn at device resolution. A canvas scaled by CSS is the sort of soft, half-pixel line that
  * makes a desk tool look like a screenshot of one. */
 function drawSpark(cv, pts) {
+  if (!cv) return;
   const w = cv.clientWidth;
   const h = cv.clientHeight;
   if (!w || !h) return;                       // a folded column has no box to draw in
@@ -222,16 +275,20 @@ export function renderWatchlist(host, opts) {
   closeWatchlist();
   const wrap = el('div', 'wl');
   const lists = loadLists();
+  const prefs = loadPrefs();
   state = {
     wrap,
     lists,
     rows: (lists.lists[lists.active] || lists.lists[0]).rows.slice(),
-    prefs: loadPrefs(),
+    prefs,
     opts,
     prices: {},
     alias: {},
     spark: {},
-    last: new Map(),      // key -> the price the row is currently showing, for the flash
+    logos: new Set(),     // the assets this install has art for
+    logoTries: 0,
+    folded: new Set(prefs.folded),
+    last: new Map(),      // key -> the price the row is currently showing, for the tint
     cells: new Map(),     // key -> the row's nodes, so a poll writes instead of rebuilding
     filter: '',
     sel: null,
@@ -239,11 +296,15 @@ export function renderWatchlist(host, opts) {
     fetchedAt: 0,
     timer: null,
     sparkTimer: null,
+    logoTimer: null,
     dead: false,
   };
 
   /* ------------------------------------------------------------------ head */
-  const head = el('div', 'wl-head');
+  /* `panel-head` marks this as the panel's title bar: when the view is a cell in the shell's
+     grid it boots bare, with no tab strip, so its header is the handle someone drags to move
+     it. One class, so the page arms whichever view it mounted - see armPanelHandle. */
+  const head = el('div', 'wl-head panel-head');
   const back = el('button', 'newtab-back');
   back.type = 'button';
   back.appendChild(lucide('chevronLeft', 14));
@@ -268,11 +329,52 @@ export function renderWatchlist(host, opts) {
   state.count = el('span', 'wl-count');
   head.appendChild(state.count);
 
-  /* The search is a FILTER, not a lookup: it narrows the list someone already keeps. Adding an
-     instrument is the button beside it, which opens the same picker the rest of the app uses. */
+  /* Three controls, at the right, in the order every list of this kind puts them: add a row,
+     choose the columns, everything else. The head carried a filter field before, permanently, for
+     a list that is usually four rows long - see the note on `startFilter`. */
+  const tools = el('div', 'wl-tools');
+  const add = el('button', 'wl-tool');
+  add.type = 'button';
+  add.title = 'Add an instrument';
+  add.setAttribute('aria-label', 'Add an instrument');
+  add.appendChild(lucide('plus', 15));
+  add.addEventListener('click', () => addInstrument());
+  tools.appendChild(add);
+
+  const colsBtn = el('button', 'wl-tool');
+  colsBtn.type = 'button';
+  colsBtn.title = 'Columns';
+  colsBtn.setAttribute('aria-label', 'Columns');
+  colsBtn.appendChild(lucide('sliders', 15));
+  colsBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const r = colsBtn.getBoundingClientRect();
+    openColumnMenu(r.right, r.bottom + 4);
+  });
+  tools.appendChild(colsBtn);
+
+  const more = el('button', 'wl-tool');
+  more.type = 'button';
+  more.title = 'Find, sections and the rest';
+  more.setAttribute('aria-label', 'More');
+  more.appendChild(lucide('ellipsis', 15));
+  more.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const r = more.getBoundingClientRect();
+    openMenu(r.right, r.bottom + 4);
+  });
+  tools.appendChild(more);
+  head.appendChild(tools);
+  wrap.appendChild(head);
+
+  /* THE FILTER IS NOT FURNITURE. It was a field standing in the head at all times, on a panel
+     whose list is four rows long on a fresh install and twenty at its widest - a control that is
+     wrong more often than it is right, taking width from the name of the list. It appears when it
+     is wanted: `/`, or a letter typed at the list, or Find in the menu. */
+  const finder = el('div', 'wl-find');
   const search = el('input', 'wl-search');
   search.type = 'search';
-  search.placeholder = 'Filter';
+  search.placeholder = 'Filter this list';
   search.spellcheck = false;
   search.setAttribute('aria-label', 'Filter the watchlist');
   search.addEventListener('input', () => {
@@ -282,31 +384,20 @@ export function renderWatchlist(host, opts) {
   /* The chart's shortcut layer listens on the document, so a key typed in here would also arm a
      drawing tool. It stops at the field. */
   search.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { search.value = ''; state.filter = ''; order(); search.blur(); }
+    if (e.key === 'Escape') endFilter();
+    else if (e.key === 'Enter') { e.preventDefault(); state.body.focus(); }
     e.stopPropagation();
   });
-  head.appendChild(search);
+  const clear = el('button', 'wl-findx');
+  clear.type = 'button';
+  clear.title = 'Clear the filter';
+  clear.setAttribute('aria-label', 'Clear the filter');
+  clear.appendChild(lucide('x', 13));
+  clear.addEventListener('click', () => endFilter());
+  finder.append(search, clear);
+  wrap.appendChild(finder);
+  state.finder = finder;
   state.search = search;
-
-  const add = el('button', 'ctl');
-  add.type = 'button';
-  add.appendChild(lucide('plus', 14));
-  add.appendChild(el('span', null, 'Add'));
-  add.title = 'Add an instrument to the list';
-  add.addEventListener('click', () => addInstrument());
-  head.appendChild(add);
-
-  const more = el('button', 'wl-more');
-  more.type = 'button';
-  more.title = 'Columns and order';
-  more.appendChild(lucide('ellipsis', 15));
-  more.addEventListener('click', (e) => {
-    e.stopPropagation();
-    const r = more.getBoundingClientRect();
-    openMenu(r.right, r.bottom + 4);
-  });
-  head.appendChild(more);
-  wrap.appendChild(head);
 
   /* --------------------------------------------------------------- columns */
   const colhead = el('div', 'wl-row wl-colhead');
@@ -332,11 +423,12 @@ export function renderWatchlist(host, opts) {
 
   /* NARROW CELLS FOLD, they do not squeeze. A quarter-width cell cannot hold five columns, and
      five columns crushed to fit is the state this list was in - names cut mid-word beside a
-     turnover nobody can read. The line goes first, then turnover; the price never goes. */
+     turnover nobody can read. The line goes first, then turnover, then the move in price; the
+     price and the percentage never go. */
   state.ro = new ResizeObserver(() => {
     const w = wrap.clientWidth;
     wrap.classList.toggle('narrow', w < 430);
-    wrap.classList.toggle('tiny', w < 330);
+    wrap.classList.toggle('tiny', w < 340);
     redrawSparks();
   });
   state.ro.observe(wrap);
@@ -349,8 +441,10 @@ export function renderWatchlist(host, opts) {
   build();
   void refresh();
   void loadSparks();
+  void loadLogos();
   state.timer = setInterval(refresh, POLL_MS);
   state.sparkTimer = setInterval(() => void loadSparks(), SPARK_MS);
+  state.logoTimer = setInterval(() => void loadLogos(), LOGO_MS);
 }
 
 /* ------------------------------------------------------------------- rows */
@@ -363,42 +457,69 @@ function tickerFor(r) {
   return a ? prices[a] : null;
 }
 
-/** The list as it is shown: the filter applied, then the chosen sort. */
+const instruments = () => state.rows.filter((r) => !r.sec);
+
+/** The list as it is shown: sections folded, then the filter, then the chosen sort. */
 function visible() {
   const { rows, filter, prefs } = state;
-  let out = rows;
-  if (filter) out = out.filter((r) => `${r.symbol} ${r.venue}`.toLowerCase().includes(filter));
-  if (!prefs.sort) return out;
 
-  const dir = prefs.dir;
-  const val = (r) => {
-    if (prefs.sort === 'symbol') return r.symbol.toLowerCase();
-    const t = tickerFor(r);
-    if (!t) return null;
-    if (prefs.sort === 'last') return t.last;
-    if (prefs.sort === 'chg') return t.changePct;
-    if (prefs.sort === 'turnover') return t.turnover;
-    return null;
-  };
-  /* A row with no price sorts to the BOTTOM in either direction rather than counting as zero,
-     which would put an instrument that is not answering above one that is trading. */
-  return out.slice().sort((a, b) => {
-    const x = val(a);
-    const y = val(b);
-    if (x == null && y == null) return 0;
-    if (x == null) return 1;
-    if (y == null) return -1;
-    return (typeof x === 'string' ? x.localeCompare(y) : x - y) * dir;
-  });
+  /* A SORT OR A FILTER IS NOT THE LIST'S OWN ARRANGEMENT, so the sections step aside while one is
+     on. Keeping them would mean headings standing over rows that no longer belong under them -
+     a heading that lies is worse than no heading. */
+  if (filter || prefs.sort) {
+    let out = rows.filter((r) => !r.sec);
+    if (filter) out = out.filter((r) => `${r.symbol} ${r.venue}`.toLowerCase().includes(filter));
+    if (!prefs.sort) return out;
+
+    const dir = prefs.dir;
+    const val = (r) => {
+      if (prefs.sort === 'symbol') return r.symbol.toLowerCase();
+      const t = tickerFor(r);
+      if (!t) return null;
+      if (prefs.sort === 'last') return t.last;
+      if (prefs.sort === 'chg') return t.change;
+      if (prefs.sort === 'pct') return t.changePct;
+      if (prefs.sort === 'turnover') return t.turnover;
+      return null;
+    };
+    /* A row with no price sorts to the BOTTOM in either direction rather than counting as zero,
+       which would put an instrument that is not answering above one that is trading. */
+    return out.slice().sort((a, b) => {
+      const x = val(a);
+      const y = val(b);
+      if (x == null && y == null) return 0;
+      if (x == null) return 1;
+      if (y == null) return -1;
+      return (typeof x === 'string' ? x.localeCompare(y) : x - y) * dir;
+    });
+  }
+
+  const out = [];
+  let folded = false;
+  for (const r of rows) {
+    if (r.sec) { folded = state.folded.has(r.sec); out.push(r); continue; }
+    if (!folded) out.push(r);
+  }
+  return out;
+}
+
+/** How many instruments a section owns, which is what its row says while it is folded. */
+function sectionSize(id) {
+  const { rows } = state;
+  let at = rows.findIndex((r) => r.sec === id);
+  if (at < 0) return 0;
+  let n = 0;
+  for (at += 1; at < rows.length && !rows[at].sec; at++) n++;
+  return n;
 }
 
 const COLUMNS = [
-  ['symbol', 'Instrument', 'wl-sym'],
+  ['symbol', 'Symbol', 'wl-sym'],
   ['last', 'Last', 'wl-last'],
-  ['chg', '24h', 'wl-chg'],
+  ['chg', 'Chg', 'wl-chg'],
+  ['pct', 'Chg%', 'wl-pct'],
   [null, '', 'wl-spark'],
   ['turnover', 'Turnover', 'wl-vol'],
-  [null, '', 'wl-del'],
 ];
 
 function paintColhead() {
@@ -434,38 +555,56 @@ function sortBy(id) {
   order();
 }
 
+/* THE MARK. The venue's own art where it exists, the ticker's initials in a box where it does not.
+ *
+ * The box is only drawn for the initials. A coin's mark is already a shape - almost always a disc -
+ * and setting one inside a bordered square is the sort of double container that reads as a
+ * template rather than as a table. */
+function markFor(base) {
+  const mark = el('span', 'wl-mark');
+  mark.appendChild(el('span', 'wl-initials', assetOf(base).slice(0, 2)));
+  return mark;
+}
+
 /** Build every row once. Data lands in these nodes; nothing here runs on a poll. */
 function build() {
   const { body } = state;
   body.innerHTML = '';
   state.cells.clear();
 
+  /* THE VENUE IS ONLY NAMED WHEN IT DISAMBIGUATES. A row that says BTCUSD and a row that says
+     BTCUSD are two different instruments if one is Bybit's inverse perp and the other is
+     Hyperliquid's - and are the same name twice if they are not both in the list. So the tag
+     appears exactly where it answers a question, and the full description is on the row's title
+     either way. */
+  const seen = new Map();
+  for (const r of instruments()) seen.set(r.symbol, (seen.get(r.symbol) || 0) + 1);
+
   for (const r of state.rows) {
+    if (r.sec) { body.appendChild(buildSection(r)); continue; }
     const key = rowKey(r);
     const row = el('div', 'wl-row');
     row.dataset.key = key;
     row.tabIndex = -1;
-    row.title = `Open ${r.symbol} on ${r.venue}`;
+    row.title = `${r.symbol} on ${r.venue}${r.market ? ` (${r.market})` : ''}`;
 
-    /* A MARK BEFORE THE NAME, the way every trading table does it. Not a logo - this app ships no
-       coin artwork and inventing some is exactly the tell to avoid - but the base ticker's own
-       first letters set in a small square. It gives the column a left edge to line up against,
-       which is most of what makes a list of instruments read as a table rather than as text. */
+    const base = baseOf(r.symbol);
     const sym = el('span', 'wl-sym');
-    sym.appendChild(el('span', 'wl-mark', baseOf(r.symbol).slice(0, 4)));
-    const names = el('span', 'wl-names');
-    /* The same instrument name the toolbar and the picker say, set the same way - see
-       lib/ticker.js. The list already knows the base for the mark beside it, so this is the
-       venue's own answer rather than a tail guessed from the string. */
-    names.appendChild(setTicker(el('b'), r.symbol, baseOf(r.symbol)));
-    names.appendChild(el('i', null, r.venue));
-    sym.appendChild(names);
+    const mark = markFor(base);
+    sym.appendChild(mark);
+    /* The same instrument name the toolbar and the picker say, set the same way - the asset in
+       full ink, the settlement half a step back (lib/ticker.js). A column of BTCUSD, BTCUSDC and
+       BNBUSDT at one weight is one texture; given the join, it is three names. */
+    sym.appendChild(setTicker(el('span', 'wl-name'), r.symbol, base));
+    if ((seen.get(r.symbol) || 0) > 1) sym.appendChild(el('span', 'wl-venue', r.venue));
     row.appendChild(sym);
 
     const last = el('span', 'wl-last', '–');
     row.appendChild(last);
     const chg = el('span', 'wl-chg', '–');
     row.appendChild(chg);
+    const pct = el('span', 'wl-pct', '–');
+    row.appendChild(pct);
 
     const sparkCell = el('span', 'wl-spark');
     const cv = document.createElement('canvas');
@@ -475,18 +614,7 @@ function build() {
     const vol = el('span', 'wl-vol', '–');
     row.appendChild(vol);
 
-    const del = el('button', 'wl-del');
-    del.type = 'button';
-    del.title = 'Remove from the list';
-    del.setAttribute('aria-label', `Remove ${r.symbol}`);
-    del.appendChild(lucide('x', 12));
-    del.addEventListener('click', (e) => {
-      e.stopPropagation();      // removing a row must not also open it
-      remove(key);
-    });
-    row.appendChild(del);
-
-    row.addEventListener('click', () => open(r));
+    row.addEventListener('click', () => { select(key); open(r); });
     row.addEventListener('contextmenu', (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -496,15 +624,49 @@ function build() {
     row.addEventListener('pointerdown', (e) => startDrag(e, key));
 
     body.appendChild(row);
-    state.cells.set(key, { key, row, last, chg, vol, spark: cv });
+    state.cells.set(key, { key, row, base, last, chg, pct, vol, spark: cv, mark, art: false, text: null });
   }
   order();
   paint();
+  paintLogos();
   redrawSparks();
 }
 
+/* A SECTION IS A ROW, not a container. Nesting the instruments inside a wrapper would mean the
+   drag that reorders the list has to move rows between parents, and a list whose grouping is
+   positional cannot then be dragged into a state its own record cannot describe. */
+function buildSection(r) {
+  const key = rowKey(r);
+  const row = el('div', 'wl-row wl-sec');
+  row.dataset.key = key;
+  row.tabIndex = -1;
+  const fold = lucide('chevronDown', 13);
+  fold.classList.add('wl-fold');
+  row.appendChild(fold);
+  const name = el('span', 'wl-secname', r.name || '');
+  row.appendChild(name);
+  const count = el('span', 'wl-seccount', '');
+  row.appendChild(count);
+  row.addEventListener('click', () => toggleSection(r.sec));
+  row.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    sectionMenu(e.clientX, e.clientY, r);
+  });
+  row.addEventListener('pointerdown', (e) => startDrag(e, key));
+  state.cells.set(key, { key, row, sec: r.sec, name, count });
+  return row;
+}
+
+function toggleSection(id) {
+  if (state.folded.has(id)) state.folded.delete(id);
+  else state.folded.add(id);
+  savePrefs(state.prefs);
+  order();
+}
+
 /* Reorder in place. The nodes already exist, so a sort is a move rather than a rebuild - which is
-   what keeps the hover, the focus and any flash mid-flight through it. */
+   what keeps the hover, the focus and any tint mid-flight through it. */
 function order() {
   const { body, cells } = state;
   const want = visible();
@@ -515,16 +677,22 @@ function order() {
     if (!rec) continue;
     shown.add(rec.key);
     rec.row.hidden = false;
+    if (rec.sec) {
+      const folded = state.folded.has(rec.sec);
+      rec.row.classList.toggle('folded', folded);
+      const n = sectionSize(rec.sec);
+      rec.count.textContent = folded && n ? String(n) : '';
+    }
     const at = prev ? prev.nextSibling : body.firstChild;
     if (at !== rec.row) body.insertBefore(rec.row, at);
     prev = rec.row;
   }
   for (const rec of cells.values()) if (!shown.has(rec.key)) rec.row.hidden = true;
 
-  state.count.textContent = state.rows.length
-    ? (state.filter ? `${want.length} of ${state.rows.length}` : String(state.rows.length))
-    : '';
-  emptyState(want.length);
+  const total = instruments().length;
+  const n = want.filter((r) => !r.sec).length;
+  state.count.textContent = total ? (state.filter ? `${n} of ${total}` : String(total)) : '';
+  emptyState(n);
 }
 
 function emptyState(n) {
@@ -532,7 +700,7 @@ function emptyState(n) {
   const msg = body.querySelector('.wl-empty');
   if (n) { if (msg) msg.remove(); return; }
   const name = (state.lists.lists[state.lists.active] || {}).name || 'this list';
-  const text = state.rows.length
+  const text = instruments().length
     ? `Nothing matches "${state.search.value.trim()}".`
     : `Nothing on ${name}. Add an instrument to start it.`;
   if (msg) { msg.textContent = text; return; }
@@ -541,52 +709,82 @@ function emptyState(n) {
 
 /** Write the current prices into the rows that are already on screen. */
 function paint() {
-  const byKey = new Map(state.rows.map((r) => [rowKey(r), r]));
+  const byKey = new Map(instruments().map((r) => [rowKey(r), r]));
   for (const rec of state.cells.values()) {
     const r = byKey.get(rec.key);
     if (!r) continue;
     const t = tickerFor(r);
+    const dp = t ? (Number.isInteger(t.dp) ? t.dp : decimalsFor(t.last)) : 2;
 
     /* A price that has not arrived prints a dash, never a zero. A watchlist showing 0.00 for an
        instrument that is trading is the one failure mode that is worse than showing nothing. */
-    const text = t ? full(t.last, decimalsFor(t.last)) : '–';
-    if (rec.last.textContent !== text) {
-      const before = state.last.get(rec.key);
-      rec.last.textContent = text;
-      if (t && before != null && t.last !== before) flash(rec.last, t.last > before);
-    }
+    const text = t ? full(t.last, dp) : '–';
+    const before = state.last.get(rec.key);
+    const dir = t && before != null && t.last !== before ? (t.last > before ? 1 : -1) : 0;
+    writePrice(rec, text, dir);
     if (t) state.last.set(rec.key, t.last);
 
-    const pct = t && t.changePct != null ? t.changePct : null;
-    const chgText = pct == null ? '–' : `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`;
+    const chgText = t && t.change != null ? full(t.change, dp) : '–';
     if (rec.chg.textContent !== chgText) rec.chg.textContent = chgText;
-    rec.chg.classList.toggle('up', pct != null && pct >= 0);
-    rec.chg.classList.toggle('down', pct != null && pct < 0);
+    tone(rec.chg, t ? t.change : null);
+
+    const pct = t && t.changePct != null ? t.changePct : null;
+    const pctText = pct == null ? '–' : `${pct.toFixed(2)}%`;
+    if (rec.pct.textContent !== pctText) rec.pct.textContent = pctText;
+    tone(rec.pct, pct);
 
     const volText = t && t.turnover != null ? short(t.turnover) : '–';
     if (rec.vol.textContent !== volText) rec.vol.textContent = volText;
   }
 }
 
-/* THE FLASH is an animation, not a class with a timer.
+/* Zero is neither. A market that has not moved printing green because 0 >= 0 is a small lie the
+   eye believes, and there are always two or three of them on a list of twenty. */
+function tone(node, v) {
+  node.classList.toggle('up', v != null && v > 0);
+  node.classList.toggle('down', v != null && v < 0);
+}
+
+/* THE DIGITS THAT MOVED.
  *
- * A class-and-setTimeout flash leaves colour stuck on any row whose timer is cancelled by a
- * re-render, and needs a forced reflow to restart while it is still running. The animation API
- * restarts cleanly, cannot leak into the row's resting style, and is composited off the main
- * thread. */
-function flash(node, up) {
-  if (!node.animate) return;
-  const css = getComputedStyle(node);
-  const tint = css.getPropertyValue(up ? '--buy-hi' : '--sell-hi').trim() || (up ? '#35c46f' : '#e85449');
-  const ink = css.color;
-  node.animate(
-    [{ color: tint }, { color: tint, offset: 0.45 }, { color: ink }],
-    { duration: FLASH_MS, easing: 'ease-out' },
+ * The price is split at the first character that differs from the price this row was already
+ * showing, and only the tail is tinted - so 77,577.6 becoming 77,577.9 lights one digit, and
+ * 98.867 becoming 97.204 lights the number. That is the difference between "something changed
+ * here" and "this is how far it moved", read without a number being compared to anything.
+ *
+ * The tint is an ANIMATION, not a class with a timer. A class-and-setTimeout leaves colour stuck
+ * on any row whose timer is cancelled by a re-render and needs a forced reflow to restart while it
+ * is still running; the animation API restarts cleanly, cannot leak into the row's resting style,
+ * and is composited off the main thread.
+ */
+function writePrice(rec, text, dir) {
+  if (rec.text === text) return;
+  const prev = rec.text;
+  rec.text = text;
+
+  if (!dir || prev == null || !rec.last.animate) { rec.last.textContent = text; return; }
+
+  /* A price that gained or lost a digit did not change "from here on" - the whole number is new,
+     and pretending otherwise would light an arbitrary tail. */
+  let cut = 0;
+  if (prev.length === text.length) {
+    while (cut < text.length && prev[cut] === text[cut]) cut++;
+  }
+  rec.last.textContent = '';
+  if (cut > 0) rec.last.appendChild(document.createTextNode(text.slice(0, cut)));
+  const tail = el('span', 'wl-tick', text.slice(cut));
+  rec.last.appendChild(tail);
+
+  const css = getComputedStyle(rec.last);
+  const tint = css.getPropertyValue(dir > 0 ? '--buy-hi' : '--sell-hi').trim() || (dir > 0 ? '#35c46f' : '#e85449');
+  tail.animate(
+    [{ color: tint }, { color: tint, offset: 0.3 }, { color: css.color }],
+    { duration: TINT_MS, easing: 'ease-out' },
   );
 }
 
 function redrawSparks() {
-  for (const rec of state.cells.values()) drawSpark(rec.spark, state.spark[rec.key]);
+  for (const rec of state.cells.values()) if (rec.spark) drawSpark(rec.spark, state.spark[rec.key]);
 }
 
 /* --------------------------------------------------------------- commands */
@@ -616,11 +814,37 @@ function addInstrument() {
     if (!row || !state || state.dead) return;
     const key = rowKey(row);
     if (state.rows.some((r) => rowKey(r) === key)) { select(key); return; }
-    state.rows.push({ venue: row.venue, symbol: row.symbol, market: row.market });
+    /* Into the section the selection is standing in, not always at the end: adding a row while
+       looking at a group and finding it eleven rows below is the list ignoring where you were. */
+    const at = insertPoint();
+    state.rows.splice(at, 0, { venue: row.venue, symbol: row.symbol, market: row.market });
     saveWatchlist(state.rows);
     build();
+    select(key);
     void refresh();
     void loadSparks();
+    void loadLogos();
+  });
+}
+
+/** The end of the section the selected row sits in, or the end of the list. */
+function insertPoint() {
+  const { rows, sel } = state;
+  const at = sel ? rows.findIndex((r) => rowKey(r) === sel) : -1;
+  if (at < 0) return rows.length;
+  let i = at + 1;
+  while (i < rows.length && !rows[i].sec) i++;
+  return i;
+}
+
+function addSection() {
+  askText('New section', 'A name for it', '').then((name) => {
+    const n = String(name || '').trim();
+    if (!n || !state || state.dead) return;
+    const rec = { sec: newSecId(), name: n };
+    state.rows.splice(insertPoint(), 0, rec);
+    saveWatchlist(state.rows);
+    build();
   });
 }
 
@@ -633,7 +857,7 @@ function moveToTop(key) {
   /* Moving a row by hand is a statement about the order, so it leaves any column sort - otherwise
      the row springs back and the command looks broken. */
   if (state.prefs.sort) { state.prefs.sort = null; savePrefs(state.prefs); paintColhead(); }
-  order();
+  build();
 }
 
 function rowMenu(x, y, r, key) {
@@ -647,13 +871,43 @@ function rowMenu(x, y, r, key) {
     { label: 'Copy symbol', action: 'copy' },
     { sep: true },
     { label: 'Move to top', action: 'top' },
+    { label: 'Add a section here', action: 'section' },
     { label: 'Remove from list', action: 'remove', tone: 'danger' },
   ], (act) => {
     if (act === 'open') open(r);
     else if (act === 'newtab') { if (state.opts.onOpenInTab) state.opts.onOpenInTab(r); else open(r); }
     else if (act === 'copy') navigator.clipboard?.writeText(r.symbol).catch(() => {});
     else if (act === 'top') moveToTop(key);
+    else if (act === 'section') addSection();
     else if (act === 'remove') remove(key);
+  });
+}
+
+function sectionMenu(x, y, r) {
+  showMenuAt({ x, y }, [
+    { label: state.folded.has(r.sec) ? 'Unfold' : 'Fold', action: 'fold' },
+    { label: 'Rename…', action: 'rename' },
+    { sep: true },
+    /* Removing the heading leaves its rows exactly where they are - they join the section above,
+       which is what positional grouping means. Anything else would be a delete wearing the word
+       "remove". */
+    { label: 'Remove this section', action: 'drop', tone: 'danger' },
+  ], (act) => {
+    if (act === 'fold') toggleSection(r.sec);
+    else if (act === 'rename') {
+      askText('Rename section', 'A name for it', r.name || '').then((name) => {
+        const n = String(name || '').trim();
+        if (!n || !state || state.dead) return;
+        r.name = n;
+        saveWatchlist(state.rows);
+        const rec = state.cells.get(rowKey(r));
+        if (rec) rec.name.textContent = n;
+      });
+    } else if (act === 'drop') {
+      state.folded.delete(r.sec);
+      remove(rowKey(r));
+      savePrefs(state.prefs);
+    }
   });
 }
 
@@ -664,7 +918,7 @@ function openListMenu(x, y) {
   showMenuAt({ x, y }, [
     { head: 'Lists' },
     ...rec.lists.map((l, i) => ({
-      label: `${l.name}  (${l.rows.length})`,
+      label: `${l.name}  (${l.rows.filter((r) => !r.sec).length})`,
       checked: i === rec.active,
       action: `go:${i}`,
     })),
@@ -732,34 +986,68 @@ function showList(i) {
   paintListName();
   build();
   void loadSparks();
+  void loadLogos();
 }
 
-function openMenu(x, y) {
+function openColumnMenu(x, y) {
   const cols = state.prefs.cols;
   showMenuAt({ x, y }, [
     { head: 'Columns' },
     ...OPTIONAL.map(([id, label]) => ({ label, checked: cols[id] !== false, action: `col:${id}` })),
-    { sep: true },
-    { label: 'Manual order', checked: !state.prefs.sort, action: 'manual' },
-    { sep: true },
-    { label: 'Remove every row', action: 'clear', tone: 'danger' },
   ], (act) => {
     if (typeof act === 'string' && act.startsWith('col:')) {
       const id = act.slice(4);
       cols[id] = cols[id] === false;
       savePrefs(state.prefs);
       applyCols();
-    } else if (act === 'manual') {
+    }
+  });
+}
+
+function openMenu(x, y) {
+  showMenuAt({ x, y }, [
+    { label: 'Find in this list', action: 'find' },
+    { label: 'Add a section', action: 'section' },
+    { sep: true },
+    { label: 'Manual order', checked: !state.prefs.sort, action: 'manual' },
+    { sep: true },
+    { label: 'Remove every row', action: 'clear', tone: 'danger' },
+  ], (act) => {
+    if (act === 'find') startFilter();
+    else if (act === 'section') addSection();
+    else if (act === 'manual') {
       state.prefs.sort = null;
       savePrefs(state.prefs);
       paintColhead();
       order();
     } else if (act === 'clear') {
       state.rows = [];
+      state.folded.clear();
       saveWatchlist(state.rows);
+      savePrefs(state.prefs);
       build();
     }
   });
+}
+
+function startFilter(seed) {
+  state.wrap.classList.add('finding');
+  if (seed) state.search.value = seed;
+  state.filter = state.search.value.trim().toLowerCase();
+  state.search.focus();
+  /* At the end of what was typed, not selecting it: the first letter came from the list, and a
+     second letter must extend it rather than replace it. */
+  const n = state.search.value.length;
+  state.search.setSelectionRange(n, n);
+  order();
+}
+
+function endFilter() {
+  state.search.value = '';
+  state.filter = '';
+  state.wrap.classList.remove('finding');
+  order();
+  state.body.focus();
 }
 
 /* A column that is off is off in the ROW TEMPLATE, not display:none on its cells: a hidden grid
@@ -773,7 +1061,15 @@ function applyCols() {
 /* ---------------------------------------------------------------- keyboard */
 
 function onKey(e) {
-  const rows = visible();
+  const rows = visible().filter((r) => !r.sec);
+  if (e.key === '/') { e.preventDefault(); startFilter(); return; }
+  /* A letter typed AT a list is a search everywhere else in this trade, and it is the reason the
+     filter can afford not to be standing on screen at all times. */
+  if (e.key.length === 1 && /[a-z0-9]/i.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    e.preventDefault();
+    startFilter(e.key);
+    return;
+  }
   if (!rows.length) return;
   const at = rows.findIndex((r) => rowKey(r) === state.sel);
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -790,9 +1086,6 @@ function onKey(e) {
   } else if ((e.key === 'Delete' || e.key === 'Backspace') && at >= 0) {
     e.preventDefault();
     remove(rowKey(rows[at]));
-  } else if (e.key === '/') {
-    e.preventDefault();
-    state.search.focus();
   }
 }
 
@@ -806,7 +1099,6 @@ function onKey(e) {
  * asking someone to arrange rows they cannot all see, into an order the next sort discards. */
 function startDrag(e, key) {
   if (e.button !== 0 || state.prefs.sort || state.filter) return;
-  if (e.target.closest('.wl-del')) return;
   const rec = state.cells.get(key);
   if (!rec) return;
   const from = { x: e.clientX, y: e.clientY };
@@ -816,6 +1108,10 @@ function startDrag(e, key) {
     if (!armed) {
       if (Math.abs(ev.clientY - from.y) < 4 && Math.abs(ev.clientX - from.x) < 4) return;
       armed = true;
+      /* A FOLDED SECTION CANNOT BE DRAGGED FOLDED. Its rows are off screen and positional, so
+         moving the heading alone would leave them behind under whatever heading they landed
+         under - the one arrangement the record cannot describe. It opens, then it moves. */
+      if (rec.sec && state.folded.has(rec.sec)) toggleSection(rec.sec);
       rec.row.classList.add('dragging');
       state.wrap.classList.add('wl-dragging');
     }
@@ -838,6 +1134,7 @@ function startDrag(e, key) {
     const seq = [...state.body.querySelectorAll('.wl-row')].map((n) => n.dataset.key);
     state.rows.sort((a, b) => seq.indexOf(rowKey(a)) - seq.indexOf(rowKey(b)));
     saveWatchlist(state.rows);
+    order();
     /* A drag is a click that travelled: swallow the click it would otherwise fire. */
     rec.row.addEventListener('click', (ev) => ev.stopPropagation(), { capture: true, once: true });
   };
@@ -892,8 +1189,10 @@ function status() {
 
 async function loadSparks() {
   if (!state || state.dead || !state.rows.length) return;
+  if (state.prefs.cols.spark === false) return;     // a folded column is not worth a request
   const mine = state;
-  const keys = state.rows.map(rowKey).join(',');
+  const keys = instruments().map(rowKey).join(',');
+  if (!keys) return;
   try {
     const r = await fetch(`/api/spark?keys=${encodeURIComponent(keys)}`).then((x) => x.json());
     if (mine.dead || state !== mine || !r || !r.spark) return;
@@ -902,11 +1201,55 @@ async function loadSparks() {
   } catch { /* the column simply stays empty until the next attempt */ }
 }
 
+/* THE ART, asked for as a LIST rather than as one request per row.
+ *
+ * A row must never fire a request for a picture that does not exist - a column of 404s in the
+ * network panel is how a tool starts looking unfinished - so the server is asked which of these
+ * assets it holds art for, and only those rows get an image. The ones it does not hold are
+ * downloaded in the background there, which is why this asks again a few times and then stops. */
+async function loadLogos() {
+  if (!state || state.dead) return;
+  const mine = state;
+  const bases = [...new Set(instruments().map((r) => baseOf(r.symbol)))];
+  if (!bases.length) return;
+  /* Everything already has its mark: stop asking. */
+  if (bases.every((b) => state.logos.has(b))) return;
+  if (state.logoTries++ > LOGO_TRIES) return;
+  try {
+    const r = await fetch(`/api/logos?syms=${encodeURIComponent(bases.join(','))}`).then((x) => x.json());
+    if (mine.dead || state !== mine || !r || !Array.isArray(r.have)) return;
+    const before = state.logos.size;
+    for (const b of r.have) state.logos.add(b);
+    if (state.logos.size !== before) paintLogos();
+  } catch { /* the initials stand until the next attempt */ }
+}
+
+function paintLogos() {
+  for (const rec of state.cells.values()) {
+    if (rec.art || !rec.base || !state.logos.has(rec.base)) continue;
+    const img = el('img', 'wl-logo');
+    img.src = `/api/logo/${encodeURIComponent(rec.base)}`;
+    img.alt = '';
+    img.decoding = 'async';
+    /* Art that fails to decode puts the initials back rather than leaving a hole where the first
+       column is - a broken image is the one thing worse than no image. */
+    img.addEventListener('error', () => {
+      rec.art = false;
+      rec.mark.classList.remove('art');
+      img.remove();
+    }, { once: true });
+    rec.mark.classList.add('art');
+    rec.mark.appendChild(img);
+    rec.art = true;
+  }
+}
+
 export function closeWatchlist() {
   if (!state) return;
   state.dead = true;
   clearInterval(state.timer);
   clearInterval(state.sparkTimer);
+  clearInterval(state.logoTimer);
   if (state.ro) state.ro.disconnect();
   state.wrap.remove();
   state = null;

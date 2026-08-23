@@ -930,8 +930,7 @@ kbd {
   background: var(--panel-2);
   border: 1px solid var(--line);
   color: var(--ink-faint);
-  font: var(--w-medium) var(--t-2xs) var(--ui);
-  letter-spacing: var(--tr-ticker);
+  font: var(--w-medium) var(--t-2xs)/1 var(--ui);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1494,11 +1493,25 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
 .lv-body { display: flex; gap: 0; flex: 1 1 auto; min-height: 0; }
 .lv-stage { position: relative; flex: 1 1 auto; min-width: 0; overflow: hidden; }
 .lv-canvas { display: block; position: absolute; inset: 0; touch-action: none; }
-.lv-toprow { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; gap: 12px;
-  align-items: flex-start; z-index: 4; pointer-events: none; }
-/* The strip spans the plot so the groups can flow, but only the CONTROLS take the pointer - a
-   full-width bar over the canvas would otherwise eat every drag that began near the top. */
-.lv-toprow > * { pointer-events: auto; }
+/* THE TOOLBAR IS A BAND, NOT A PLATE. Full width, the frame's own grey, and one hairline at the
+   bottom: above it is chrome, below it is the picture. It used to float eight pixels in from the
+   corner as a blurred rounded plate - which was right when it stood on the heat field and wrong
+   the moment the plot behind it went flat. */
+.lv-toprow {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 30px;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 0 10px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  z-index: 4;
+  pointer-events: auto;
+}
 .lv-tfrow { display: flex; gap: 2px; }
 /* An author `display` outranks the UA's `[hidden] { display: none }`, so the attribute this row
    is toggled with only works if the rule says so itself. Gated by tools/verify-hidden.mjs. */
