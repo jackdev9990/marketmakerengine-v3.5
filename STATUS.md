@@ -322,5 +322,14 @@ Three things came out of it:
   public Zendesk API
 - `reference/EXO-PARITY-CHECKLIST.md` — all 168 entries as a checklist
 - `reference/EXO-SETTINGS-ACTUAL.md` — your real settings, read from your install
+- **`reference/EXO-SETTINGS-FULL.md` — EVERY setting in your install, ~2,455 of them across 25
+  chart tabs, the DOM, both hotkey maps, the drawing tools and your 9 session definitions.
+  READ THIS INSTEAD OF ASKING HIM. If a value is missing, re-run `tools/exo-snapshot.ps1`
+  (it waits for Exocharts to close, copies the store and relaunches it) rather than asking him
+  to read a dialog aloud. That round-trip across several chats is what this file exists to end.**
+- `reference/exo-settings.json` — the same data machine-readable, used by `npm run verify:exoparity`
+  to fail the build when our defaults drift from his install
+- `reference/EXO-GAPS.md` — what he has that we have never built, bucketed by surface. The total
+  is an upper bound: verify a gap before building it, because a name miss is not a missing feature
 - `reference/EXO-LAYOUT-OBSERVED.md` — your live layout, from screenshots
 - `PLAN.md` — architecture, measurements, competitive positioning
