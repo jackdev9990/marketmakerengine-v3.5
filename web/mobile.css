@@ -1003,7 +1003,14 @@
   /* Settings rows. touch.css gives them 36 and a 24pt checkbox; a checkbox is the smallest
      control in the application and it is also the most common one in here. */
   .fld-input, input.txt, select.fld-input { min-height: var(--m-ctl); }
-  .fld-pick.fld-input { min-height: var(--m-ctl); }
+  /* .fld-pick ALONE, not only where it also carries .fld-input. The alert dialog's own selects
+     and the replay bar's speed picker are the same control without the settings-row class, and
+     they were the two that stayed at 30. */
+  .fld-pick { min-height: var(--m-ctl); }
+  /* Any committing button in any window - the footers each name their own and three did not. */
+  .win .btn, .msheet .btn { min-height: var(--m-ctl); }
+  /* The object tree's per-row verbs: show, lock, delete, at twenty points square. */
+  .ot-btn { min-width: 32px; min-height: 32px; }
   input[type="checkbox"].fld-input { width: 28px; height: 28px; min-height: 28px; }
   .set-foot .btn, .th-foot .btn, .win-foot .btn { min-height: var(--m-ctl); }
 
@@ -1018,11 +1025,28 @@
   .wl-listname, .wl-more { min-height: 34px; min-width: 34px; }
 
   .al-input { min-height: 44px; font-size: var(--t-input-touch); }
+  /* The alert dialog's notification checkboxes carry no class of their own, so the settings rule
+     above never reached them and they stayed at the browser's 13-point default. The row IS a
+     label and so it is tappable, but a 13-point box beside a 40-point field is the "cheap" tell
+     as much as it is a miss. */
+  .al-chan input[type="checkbox"] { width: 26px; height: 26px; }
+
+  /* The liquidation map's own strip: period, market and the camera. Twenty points tall, on the
+     view a phone reaches for when it wants to know where the stops are. */
+  .lv-tf, .lv-shot, .lv-market { min-height: 34px; }
+  .lv-tf, .lv-market { padding: 0 12px; }
+  .lv-shot { min-width: 34px; }
+
+  /* EVERY VIEW'S OWN HEADER. The wire, the feed, the map, the book and the watchlist each build
+     their chrome out of plain .ctl buttons, which touch.css floors at 30 - the desktop number.
+     One rule rather than five, and the ladder's own strip still sets its 34 after this. */
+  body.view-page .ctl,
+  .wl-listname, .wl-more { min-height: 34px; }
 
   /* The ladder's own strip: the reach stepper and the Book|Tape switch, at thumb size. */
   .ladder-bar { min-height: var(--m-ctl); padding: 4px 8px; }
-  .ladder-step, .ladder-seg { height: 34px; border-radius: 8px; }
-  .ladder-step .ctl, .ladder-segbtn { height: 32px; min-height: 32px; padding: 0 12px; font-size: var(--t-md); }
+  .ladder-step, .ladder-seg { height: 36px; border-radius: 8px; }
+  .ladder-step .ctl, .ladder-segbtn { height: 34px; min-height: 34px; padding: 0 14px; font-size: var(--t-md); }
   .ladder-bar .ctl { min-height: 34px; }
 
   /* Two points, and they are the two that made the tick buttons miss: the group is 40 and its
