@@ -349,7 +349,15 @@ function dayBaselines(series, bars) {
  *
  * Drawn per bar at full slot width rather than as one polygon, because the colour changes wherever
  * the series crosses its baseline and a single path cannot carry two fills. Consecutive bars share
- * an edge and fuse into the continuous block the reference draws. */
+ * an edge and fuse into the continuous block the reference draws.
+ *
+ * WHY EVERY EDGE IS AN INTEGER. The slot boundaries used to be `barX(i) - barW / 2` at a width of
+ * `barW + 0.6`: both fractional, so every column landed on a half pixel and the canvas
+ * anti-aliased its left and right edges, and the 0.6 of overhang painted each shared seam TWICE
+ * at partial alpha. The result was a block with a lighter hairline down every bar boundary - the
+ * blur and the stripes that made this pane look drawn rather than measured. Rounding both
+ * boundaries means neighbours share ONE exact integer edge: they tile with no seam and no
+ * overlap, at any zoom. */
 function fillDayField(ctx, series, base, y, inner, barX, barW, alpha) {
   const clamp = (v) => Math.max(inner.y, Math.min(inner.y + inner.h, v));
   ctx.globalAlpha = alpha;
@@ -357,11 +365,13 @@ function fillDayField(ctx, series, base, y, inner, barX, barW, alpha) {
     const o = series[i];
     const b = base[i];
     if (!o || b == null) continue;
-    const yb = clamp(y(b));
-    const yc = clamp(y(o.close));
-    if (Math.abs(yc - yb) < 0.5) continue;
+    const yb = Math.round(clamp(y(b)));
+    const yc = Math.round(clamp(y(o.close)));
+    if (Math.abs(yc - yb) < 1) continue;
+    const x0 = Math.round(barX(i) - barW / 2);
+    const x1 = Math.round(barX(i) + barW / 2);
     ctx.fillStyle = o.close >= b ? PALETTE.oiUp : PALETTE.oiDown;
-    ctx.fillRect(barX(i) - barW / 2, Math.min(yb, yc), barW + 0.6, Math.abs(yc - yb));
+    ctx.fillRect(x0, Math.min(yb, yc), Math.max(1, x1 - x0), Math.abs(yc - yb));
   }
   ctx.globalAlpha = 1;
 }
@@ -371,23 +381,24 @@ function fillDayField(ctx, series, base, y, inner, barX, barW, alpha) {
  * what the colour is measured against. */
 function strokeDayBaseline(ctx, series, base, y, inner, barX, barW) {
   const clamp = (v) => Math.max(inner.y, Math.min(inner.y + inner.h, v));
+  /* Solid, not dashed. A dash reads as a projection or an estimate; this is a measured reading -
+     the number the day opened at - and every other datum line in the tool draws it solid. It was
+     also the only place in the pane speaking a second line language. */
   ctx.strokeStyle = PALETTE.inkDim;
   ctx.lineWidth = 1;
-  ctx.setLineDash([2, 2]);
   ctx.beginPath();
   let prev = null;
   for (let i = 0; i < series.length; i++) {
     const b = base[i];
     if (b == null) continue;
     const yb = Math.round(clamp(y(b))) + 0.5;
-    const x0 = barX(i) - barW / 2;
-    const x1 = barX(i) + barW / 2;
+    const x0 = Math.round(barX(i) - barW / 2);
+    const x1 = Math.round(barX(i) + barW / 2);
     if (prev === null || b !== prev) ctx.moveTo(x0, yb);
     ctx.lineTo(x1, yb);
     prev = b;
   }
   ctx.stroke();
-  ctx.setLineDash([]);
 }
 
 export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
@@ -478,10 +489,15 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
       const o = series[i];
       const b = base[i];
       if (!o || b == null) continue;
-      const yb = clampH(y(b));
-      const yc = clampH(y(o.close));
+      const yb = Math.round(clampH(y(b)));
+      const yc = Math.round(clampH(y(o.close)));
+      /* Columns here are meant to stand APART, so the gap comes off an INTEGER slot: a one-pixel
+         inset measured from a half-pixel edge is a two-pixel smear on one side and none on the
+         other, which is why the gaps used to look uneven across the pane. */
+      const x0 = Math.round(barX(i) - barW / 2) + 1;
+      const x1 = Math.round(barX(i) + barW / 2) - 1;
       ctx.fillStyle = o.close >= b ? PALETTE.oiUp : PALETTE.oiDown;
-      ctx.fillRect(barX(i) - barW / 2 + 1, Math.min(yb, yc), Math.max(1, barW - 2), Math.max(1, Math.abs(yc - yb)));
+      ctx.fillRect(x0, Math.min(yb, yc), Math.max(1, x1 - x0), Math.max(1, Math.abs(yc - yb)));
     }
     ctx.globalAlpha = 1;
   }
@@ -506,28 +522,30 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
        number does not carry. */
     const col = flat ? PALETTE.inkDim : up ? PALETTE.oiUp : PALETTE.oiDown;
     {
-      if (!flat && o.high !== o.low) {
-        ctx.strokeStyle = col;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(Math.round(x) + 0.5, y(o.high));
-        ctx.lineTo(Math.round(x) + 0.5, y(o.low));
-        ctx.stroke();
-      }
+      /* NO WICK. The candle used to draw its high-low as a one-pixel vertical up the middle of the
+         slot, and at this pane height that line is longer than the body it hangs off: what reads
+         is not a candle with a range, it is a stripe standing inside a block and another dropping
+         out from underneath it. His words on the screenshot: "there were vertical lines in the red
+         block and the blue block when it goes up and down underneath it, remove those".
+         Nothing measured is lost. Open interest between two samples does not travel - it is a
+         level that steps - so the intrabar high and low of a reading are the closes either side of
+         it, which are the two bodies already on screen. */
       /* Two species, two weights - "there's no candles, it's more like a line" was this
          exact pane with every body clamped to the same 2px as the carried ribbon between
          samples. A DIRECTIONAL body now never drops under 3px, and a CARRIED stretch thins
          to a hairline: the ribbon recedes, the candles stand. A sampled bar that truly
          closed where it opened keeps candle weight - it is a reading, not a gap. */
-      const top = Math.min(y(o.open), y(o.close));
-      const h = carried ? 1.5 : Math.max(flat ? 2 : 3, Math.abs(y(o.close) - y(o.open)));
+      const top = Math.round(Math.min(y(o.open), y(o.close)));
+      const h = Math.round(carried ? 1 : Math.max(flat ? 2 : 3, Math.abs(y(o.close) - y(o.open))));
       ctx.fillStyle = col;
-      /* Carried readings run the FULL slot and half a pixel over: consecutive flats fuse into
-         one stepped ribbon with no seams. Directional candles keep their inset - they are
-         meant to stand apart. */
-      if (carried) ctx.fillRect(x - barW / 2, top, barW + 0.6, h);
-      else if (flat) ctx.fillRect(x - barW / 2, top, barW + 0.6, h);
-      else ctx.fillRect(x - barW / 2 + 1, top, Math.max(1, barW - 2), h);
+      /* Carried readings run the FULL slot, edge to shared edge: consecutive flats fuse into one
+         stepped ribbon with no seams. Directional candles keep their inset - they are meant to
+         stand apart. Both boundaries are rounded, so the fuse is exact and so is the inset; the
+         old `barW + 0.6` overhang double-painted every seam and left a hairline down it. */
+      const s0 = Math.round(x - barW / 2);
+      const s1 = Math.round(x + barW / 2);
+      if (carried || flat) ctx.fillRect(s0, top, Math.max(1, s1 - s0), h);
+      else ctx.fillRect(s0 + 1, top, Math.max(1, s1 - s0 - 2), h);
     }
   }
 
