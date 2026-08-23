@@ -15,6 +15,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { parseUserTweets, totp, xStatus, xSpacingMs } from '../src/news/x.js';
+import { SOURCES, X_DEFAULT_ON } from '../src/news/sources.js';
 
 const fail = [];
 const bad = (m) => fail.push(m);
@@ -183,20 +184,42 @@ if (totp('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ', 59_000) !== '287082') {
   bad(`totp: the RFC 6238 vector must produce 287082, got ${totp('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ', 59_000)}`);
 }
 
-/* WITH NO SESSION NOTHING HERE MAY LOOK LIVE. This is the state every machine but the box is in,
-   and the gate runs there: status says not configured, and the lane stays at the anonymous
-   spacing so a checkout with no credentials cannot start hammering the embed endpoint. */
+/* THE LANE MUST BE HONEST IN BOTH STATES, and which state this machine is in is not something the
+ * gate gets to assume: the developer box has a session in data/, CI does not, and both must pass.
+ *
+ * With no session it must stay at the anonymous spacing, so a checkout with no credentials cannot
+ * start hammering the embed endpoint. With one it must stay inside X's own published budget - never
+ * faster than the five-second floor, never slower than a window, and never at a pace that would
+ * spend fifty calls in a quarter of an hour. */
 const st = xStatus();
-if (process.env.X_AUTH_TOKEN) {
-  if (!st.configured) bad('x: X_AUTH_TOKEN is set and the status says otherwise');
-} else {
-  if (st.configured) bad('x: there is no session here and the status claims one');
+const spacing = xSpacingMs();
+if (!st.configured) {
   if (st.account || st.error) bad('x: an unconfigured lane has nothing to report');
-  if (xSpacingMs() < 120_000) bad('x: with no session the lane must stay at the anonymous spacing');
+  if (spacing < 120_000) bad(`x: with no session the lane must stay at the anonymous spacing, got ${spacing}ms`);
+} else {
+  if (spacing < 5_000) bad(`x: the lane must never read X faster than the floor, got ${spacing}ms`);
+  if (spacing > 900_000) bad(`x: a spacing of ${spacing}ms is longer than X's window, which is a stall`);
+  /* 50 calls per 15 minutes is the measured budget. Three fifths of it is one call per 30s, and
+     anything faster than one per 18s would spend the whole window. */
+  if (spacing < 18_000) bad(`x: ${spacing}ms between reads would spend X's whole window - see BUDGET_SHARE`);
 }
+
 /* Whatever the state, the cookies are never in what the server hands a browser. */
 for (const [k, v] of Object.entries(st)) {
   if (typeof v === 'string' && /^[0-9a-f]{32,}$/.test(v)) bad(`x: status.${k} looks like a credential and must not be published`);
+}
+
+/* And the accounts a session turns on have to fit in that budget. Three at a poll every 150s is one
+   call every 50 seconds, comfortably inside one per 30. A fourth would not fit, which is why the
+   list is named in the registry rather than being "every source on the X adapter". */
+const xOn = SOURCES.filter((s) => X_DEFAULT_ON.includes(s.id));
+if (xOn.length !== X_DEFAULT_ON.length) bad('x: X_DEFAULT_ON names a source that is not in the registry');
+for (const s of xOn) {
+  if (s.kind !== 'x') bad(`x: X_DEFAULT_ON names ${s.id}, which is not read from X`);
+}
+const callsPerWindow = xOn.reduce((n, s) => n + 900 / s.every, 0);
+if (callsPerWindow > 50 * 0.6) {
+  bad(`x: the accounts a session turns on would spend ${Math.round(callsPerWindow)} calls a window, over the ${Math.round(50 * 0.6)} this budgets for`);
 }
 
 /* ------------------------------------------------ against a REAL payload

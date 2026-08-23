@@ -76,6 +76,15 @@ const PINNED: Record<string, OpSpec> = {
       'responsive_web_graphql_timeline_navigation_enabled'],
     toggles: ['withPayments', 'withAuxiliaryUserLabels'],
   },
+  /* Only used to answer "which account is this", which is a question an operator asks and the
+     poller never does. It is in the contract so the id is discovered with the others. */
+  Viewer: {
+    id: '5XShkXk2oO2J7SYmTu6pvw',
+    features: ['subscriptions_upsells_api_enabled', 'profile_label_improvements_pcf_label_in_post_enabled',
+      'responsive_web_profile_redirect_enabled', 'rweb_tipjar_consumption_enabled', 'verified_phone_label_enabled',
+      'creator_subscriptions_tweet_preview_api_enabled', 'responsive_web_graphql_timeline_navigation_enabled'],
+    toggles: ['isDelegate', 'withPayments', 'withAuxiliaryUserLabels'],
+  },
   UserTweets: {
     id: 'SXVCYB8XHSS25nzIljNtZA',
     features: ['rweb_video_screen_enabled', 'rweb_cashtags_enabled', 'profile_label_improvements_pcf_label_in_post_enabled',
@@ -205,8 +214,32 @@ export function xReady(): boolean {
  *
  * The quota belongs to the ACCOUNT, so a refusal parks the whole lane rather than one handle: every
  * handle here is the same account. */
-let limitRemaining: number | null = null;
-let limitResetAt = 0;
+/* PER ENDPOINT, because X meters them separately and reading one number for both is a number that
+   is wrong. Measured with a live session on 2026-08-23: UserByScreenName and UserTweets answer with
+   their own remaining counts, and a boot that resolves five handles would otherwise leave the lane
+   believing it had UserByScreenName's generous window while UserTweets' was nearly spent. The
+   spacing is computed from UserTweets, which is the call that repeats - a handle's id is resolved
+   once and then cached to disk forever. */
+const limits = new Map<string, { limit: number; remaining: number; resetAt: number }>();
+const SPACING_OP = 'UserTweets';
+
+/* WHAT SHARE OF THE WINDOW THIS IS WILLING TO SPEND.
+ *
+ * X publishes the budget - 50 timeline reads per 15 minutes, measured with a live session on
+ * 2026-08-23 - and the temptation is to spend all fifty. This spends three fifths of them.
+ *
+ * The reason is not politeness, it is that THE 429 IS THE EVENT THAT GETS AN ACCOUNT LOOKED AT. A
+ * client that lives exactly at its ceiling hits one every time X trims a limit, re-counts a window,
+ * or the process restarts and re-reads five timelines at once. A client at 60% never does, and the
+ * difference in how fresh the feed is - one poll every 30 seconds instead of every 18 - is not
+ * something a reader can see. The owner's instruction, verbatim: do the job, but do not spam it.
+ *
+ * RESERVE is the second half of the same idea: the lane stops with a few calls still in hand rather
+ * than counting down to zero, so an unexpected call has somewhere to go. */
+const BUDGET_SHARE = 0.6;
+const RESERVE = 8;
+/* X's window, used only until it has told us its own reset time. */
+const WINDOW_MS = 900_000;
 let pausedUntil = 0;
 let pauseReason: string | null = null;
 
@@ -218,26 +251,48 @@ export function xPausedFor(): number {
 /**
  * How far apart X reads should be spaced right now.
  *
- * With a session the limit is generous - hundreds of timeline reads per fifteen minutes - so the
- * floor is set by manners rather than by the quota: two and a half seconds means a dozen accounts
- * refresh inside half a minute and the burst never looks like a scraper. When the window runs low
- * the spacing widens to whatever divides the calls left across the time left, so the lane slows
- * down BEFORE it is refused instead of after.
+ * Three rules, in order, and every number in them comes from X rather than from a guess:
+ *
+ *   1. THE BUDGET. X says how many calls the window holds and when it resets. Spend BUDGET_SHARE of
+ *      them, evenly: with 50 per 15 minutes that is one read every 30 seconds, which serves five
+ *      accounts at a poll every two and a half minutes and leaves twenty calls unspent.
+ *   2. THE RESERVE. Below RESERVE remaining, stop until the window resets. The lane goes quiet for a
+ *      few minutes instead of earning a 429, which is the thing that gets an account looked at.
+ *   3. THE FLOOR. Never faster than five seconds, whatever the arithmetic says, because a burst is
+ *      recognisable as a burst however much quota is left.
+ *
+ * Before X has said anything - the first call of a process - it uses the published budget as though
+ * the window were full, which is the conservative reading rather than the optimistic one.
  */
 export function xSpacingMs(): number {
   if (!xReady()) return 120_000;
-  const floor = 2_500;
-  if (limitRemaining == null || limitRemaining > 40) return floor;
-  const left = Math.max(0, limitResetAt - Date.now());
-  if (limitRemaining <= 0) return Math.max(floor, left || 60_000);
-  return Math.max(floor, Math.floor(left / limitRemaining));
+  const FLOOR = 5_000;
+  const lim = limits.get(SPACING_OP);
+  if (!lim) return Math.max(FLOOR, Math.floor(WINDOW_MS / (50 * BUDGET_SHARE)));
+  const left = Math.max(0, lim.resetAt - Date.now());
+  /* Under the reserve the lane waits out the window. */
+  if (lim.remaining <= RESERVE) return Math.max(FLOOR, left || 60_000);
+  const spendable = Math.max(1, lim.remaining - RESERVE);
+  /* Even pacing across what is left of the window, and never faster than the budget share allows
+     even when the window has just reset and everything is available. */
+  const evenly = left ? Math.floor(left / spendable) : 0;
+  const budgeted = Math.floor(WINDOW_MS / (lim.limit * BUDGET_SHARE));
+  /* The SLOWER of the two wins: the budget sets the everyday pace, and the even split takes over
+     when the window is running short. */
+  return Math.max(FLOOR, budgeted, evenly);
 }
 
-function noteLimits(res: Response): void {
+function noteLimits(op: string, res: Response): void {
   const rem = Number(res.headers.get('x-rate-limit-remaining'));
+  const lim = Number(res.headers.get('x-rate-limit-limit'));
   const reset = Number(res.headers.get('x-rate-limit-reset'));
-  if (Number.isFinite(rem)) limitRemaining = rem;
-  if (Number.isFinite(reset) && reset > 0) limitResetAt = reset * 1000;
+  if (!Number.isFinite(rem)) return;
+  const prev = limits.get(op);
+  limits.set(op, {
+    limit: Number.isFinite(lim) && lim > 0 ? lim : prev?.limit ?? 50,
+    remaining: rem,
+    resetAt: Number.isFinite(reset) && reset > 0 ? reset * 1000 : prev?.resetAt ?? 0,
+  });
 }
 
 /* --------------------------------------------------------------- query ids */
@@ -448,12 +503,12 @@ async function graphql(op: string, variables: unknown, retry = 0): Promise<unkno
     headers: headers(s),
     signal: AbortSignal.timeout(20_000),
   });
-  noteLimits(res);
+  noteLimits(op, res);
 
   if (res.status === 429) {
     /* X says when the window reopens. Trust it, with a floor and a ceiling, and park the whole lane
        until then because every handle shares this account's quota. */
-    const wait = Math.max(60_000, limitResetAt - Date.now());
+    const wait = Math.max(60_000, (limits.get(op)?.resetAt ?? 0) - Date.now());
     pausedUntil = Date.now() + Math.min(wait, 900_000);
     pauseReason = 'X rate limited the account';
     throw new XError('rate limited by X', 429);
@@ -729,7 +784,8 @@ export async function fetchXUser(handle: string): Promise<XPosts> {
   const id = await userId(handle);
   const json = await graphql('UserTweets', {
     userId: id,
-    count: 40,
+    /* X answers with twenty whatever is asked for, so twenty is what is asked for. */
+    count: 20,
     includePromotedContent: false,
     withQuickPromoteEligibilityTweetFields: false,
     withVoice: true,
@@ -759,8 +815,8 @@ export function xStatus() {
        unanswerable when the environment is also set. */
     from: !s ? null : process.env.X_AUTH_TOKEN ? 'environment' : SESSION_FILE,
     error: sessionRejected,
-    limitRemaining,
-    limitResetAt: limitResetAt || null,
+    limitRemaining: limits.get(SPACING_OP)?.remaining ?? null,
+    limitResetAt: limits.get(SPACING_OP)?.resetAt || null,
     pausedFor: xPausedFor() || null,
     pauseReason,
     spacingMs: xSpacingMs(),
@@ -769,26 +825,45 @@ export function xStatus() {
   };
 }
 
-/** Prove a session works and learn which account it is. Used by the login CLI and by --check. */
+/**
+ * Prove a session works, and learn which account it is.
+ *
+ * Through GraphQL because THE WHOLE v1.1 ACCOUNT NAMESPACE IS GONE, measured 2026-08-23 with a
+ * working session in hand: account/settings.json and account/verify_credentials.json both answer
+ * 404 "Sorry, that page does not exist", on api.x.com and on x.com/i/api alike. `Viewer` is what
+ * the web client itself asks, and it answers.
+ *
+ * The name is dug for rather than walked to. This is the one call whose shape nothing depends on -
+ * it is asked once, by a person, to see a name printed - so a recursive find is the right amount of
+ * coupling to a payload that X reorganises whenever it likes.
+ */
+function findScreenName(node: unknown): string | null {
+  if (!node || typeof node !== 'object') return null;
+  if (Array.isArray(node)) {
+    for (const v of node) { const got = findScreenName(v); if (got) return got; }
+    return null;
+  }
+  const o = node as Record<string, unknown>;
+  if (typeof o.screen_name === 'string' && o.screen_name) return o.screen_name;
+  for (const v of Object.values(o)) {
+    if (v && typeof v === 'object') { const got = findScreenName(v); if (got) return got; }
+  }
+  return null;
+}
+
 export async function whoAmI(): Promise<string> {
   const s = loadSession();
   if (!s) throw new XError('no X session is configured');
-  const res = await fetch('https://api.x.com/1.1/account/settings.json', {
-    headers: headers(s),
-    signal: AbortSignal.timeout(20_000),
-  });
-  noteLimits(res);
-  if (res.status === 401 || res.status === 403) {
-    sessionRejected = 'X rejected the session - it has expired or been revoked';
-    rejectedAt = Date.now();
-    throw new XError(sessionRejected, res.status);
+  const j = await graphql('Viewer', { withCommunitiesMemberships: false });
+  const name = findScreenName(j);
+  if (!name) throw new XError('X answered without naming the account');
+  /* Remembered so the status line can say WHICH account is signed in without asking X again. */
+  if (session && session.screenName !== name && !process.env.X_AUTH_TOKEN) {
+    saveSession({ ...session, screenName: name });
+  } else if (session) {
+    session.screenName = name;
   }
-  if (!res.ok) throw new XError(`HTTP ${res.status}`, res.status);
-  const j = await res.json() as { screen_name?: string };
-  if (!j.screen_name) throw new XError('X answered without naming the account');
-  sessionRejected = null;
-  rejectedAt = 0;
-  return j.screen_name;
+  return name;
 }
 
 /* ------------------------------------------------------------------- login

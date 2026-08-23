@@ -204,24 +204,44 @@ export const SOURCES: Source[] = [
    * store.ts, the same rule that stops fifteen wires printing the same Reuters copy. The Telegram
    * rows stay because they are what keeps the squawk alive on a box with no session. */
   { id: 'firstsquawk', name: 'First Squawk', kind: 'x', url: 'FirstSquawk',
-    home: 'https://x.com/FirstSquawk', cats: ['macro'], every: 60, off: true,
-    note: 'Needs an X session on this install; it turns itself on when there is one. Without it, FinancialJuice and Walter Bloomberg carry the same macro squawk on Telegram.' },
+    home: 'https://x.com/FirstSquawk', cats: ['macro'], every: 150, off: true,
+    note: 'Read from X, which needs a session on this install; it turns itself on when there is one. Without it, FinancialJuice and Walter Bloomberg carry the same macro squawk on Telegram.' },
   { id: 'x-unusualwhales', beat: true, name: 'Unusual Whales (X)', display: 'Unusual Whales', kind: 'x', url: 'unusual_whales',
-    home: 'https://x.com/unusual_whales', cats: ['stocks'], every: 60, off: true,
-    note: 'Needs an X session on this install. Their Bluesky account is read without one and runs a few hours behind this.' },
-  { id: 'x-watcherguru', beat: true, name: 'Watcher Guru (X)', display: 'Watcher Guru', kind: 'x', url: 'WatcherGuru',
-    home: 'https://x.com/WatcherGuru', cats: ['crypto'], every: 60, off: true,
-    note: 'Needs an X session on this install. The Telegram channel mirrors it and is on by default.' },
-  { id: 'x-deitaone', name: 'Walter Bloomberg (X)', display: 'Walter Bloomberg', kind: 'x', url: 'DeItaone',
-    home: 'https://x.com/DeItaone', cats: ['stocks'], every: 60, off: true,
-    note: 'Needs an X session on this install. This is the account the Telegram channel mirrors, so it arrives here first.' },
+    home: 'https://x.com/unusual_whales', cats: ['stocks'], every: 150, off: true,
+    note: 'Read from X, which needs a session on this install. Their Bluesky account is read without one and runs a few hours behind this.' },
   { id: 'x-kobeissi', name: 'The Kobeissi Letter (X)', display: 'The Kobeissi Letter', kind: 'x', url: 'KobeissiLetter',
-    home: 'https://x.com/KobeissiLetter', cats: ['macro'], every: 120, off: true,
-    note: 'Needs an X session on this install. The Telegram channel mirrors it and is on by default.' },
+    home: 'https://x.com/KobeissiLetter', cats: ['macro'], every: 150, off: true,
+    note: 'Read from X, which needs a session on this install. Their Telegram channel carries the same posts and is read without one.' },
+  /* THESE TWO STAY OFF EVEN WITH A SESSION, and the reason is the budget rather than the account.
+   *
+   * X allows fifty timeline reads a quarter of an hour and this install spends three fifths of them
+   * (see xSpacingMs in x.ts). Three accounts fit inside that at a poll every two and a half minutes.
+   * Five do not: they would sit at the ceiling, which is where a 429 comes from, and a 429 is what
+   * gets an account looked at.
+   *
+   * So the two whose Telegram channels are FAITHFUL MIRRORS are read from Telegram, where the quota
+   * is nobody's problem. Nothing is lost: WatcherGuru and walterbloomberg mirror within seconds and
+   * are already polled every sixty seconds. Turn either on here if the mirror ever stops. */
+  { id: 'x-watcherguru', beat: true, name: 'Watcher Guru (X)', display: 'Watcher Guru', kind: 'x', url: 'WatcherGuru',
+    home: 'https://x.com/WatcherGuru', cats: ['crypto'], every: 150, off: true,
+    note: 'Off even with a session: the Telegram channel mirrors this account within seconds and costs no X quota, which is better spent on the accounts that publish nowhere else.' },
+  { id: 'x-deitaone', name: 'Walter Bloomberg (X)', display: 'Walter Bloomberg', kind: 'x', url: 'DeItaone',
+    home: 'https://x.com/DeItaone', cats: ['stocks'], every: 150, off: true,
+    note: 'Off even with a session: the Telegram channel mirrors this account and costs no X quota. Turn it on if that mirror ever stops.' },
   { id: 'unusualwhales', beat: true, name: 'Unusual Whales', kind: 'bsky', url: 'unusualwhales.bsky.social',
     home: 'https://bsky.app/profile/unusualwhales.bsky.social', cats: ['stocks'], every: 120,
     note: 'Read from Bluesky, where they publish without a key. Their X account posts more often; this runs a few hours behind it.' },
 ];
+
+/* WHICH X ACCOUNTS A SESSION TURNS ON, named rather than "everything on the X adapter".
+ *
+ * The list is short because the quota is: fifty timeline reads a quarter of an hour, three fifths
+ * of them spent, which is three accounts at a poll every two and a half minutes. These three are
+ * the ones that publish nowhere this feed can otherwise reach; the other two mirror to Telegram,
+ * which costs nothing and arrives just as fast.
+ *
+ * An operator turning one of those on by hand still works. This is the DEFAULT, not a rule. */
+export const X_DEFAULT_ON = ['firstsquawk', 'x-unusualwhales', 'x-kobeissi'];
 
 export const BY_ID = new Map(SOURCES.map((s) => [s.id, s]));
 

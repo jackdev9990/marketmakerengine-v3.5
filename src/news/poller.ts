@@ -25,7 +25,7 @@
  */
 import { createHash } from 'node:crypto';
 import { parseFeed, parseX, parseTelegram, trimPublisher, type RawItem } from './parse.js';
-import { SOURCES, BY_ID, isJunk, publicSources } from './sources.js';
+import { SOURCES, BY_ID, X_DEFAULT_ON, isJunk, publicSources } from './sources.js';
 import { tagFor, admits } from './tag.js';
 import { add, canonicalUrl, loadRecent, ringSize, setSourceFilter } from './store.js';
 import { learnAvatar, warmMarks, mark } from './marks.js';
@@ -320,8 +320,12 @@ export function startNews(): void {
    * They are `off` in the registry because without one they cannot be read honestly - see the note
    * on each. That is a statement about the ROUTE, not about the account, so the moment a session
    * exists the same rows become the fastest sources in the feed and there is nothing for an
-   * operator to remember to switch on. Take the session away and they go quiet again. */
-  if (xConfigured()) for (const src of SOURCES) if (src.kind === 'x') enabled.add(src.id);
+   * operator to remember to switch on. Take the session away and they go quiet again.
+   *
+   * THREE OF THE FIVE, not all of them: X's budget is fifty timeline reads a quarter of an hour and
+   * this spends three fifths of it, which is what three accounts cost at a poll every two and a
+   * half minutes. The other two mirror to Telegram within seconds for nothing. See X_DEFAULT_ON. */
+  if (xConfigured()) for (const id of X_DEFAULT_ON) if (BY_ID.has(id)) enabled.add(id);
   /* Before the ring is filled, so a source turned off is absent from the seed as well as from the
      stream - see setSourceFilter in store.ts. */
   setSourceFilter((src) => enabled.has(src));
