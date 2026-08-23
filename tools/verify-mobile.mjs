@@ -91,7 +91,12 @@ async function run(label, viewport, screen) {
   page.on('pageerror', (e) => errs.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
   await page.goto(URL, { waitUntil: 'domcontentloaded' });
-  await page.waitForTimeout(6000);
+  /* WAIT FOR THE APP TO SAY IT IS READY, not for a number of seconds. A fixed six-second wait is
+     the local machine's boot time; run against production over a real network and the first door
+     is pressed before its handler exists, which reports as "the hub does not open" on a build
+     where it does. bootDone() adds this class once the first frame has been drawn. */
+  await page.waitForSelector('body.chart-ready', { timeout: 30000 }).catch(() => {});
+  await page.waitForTimeout(1500);
   const s = await page.evaluate(survey);
 
   is(s.mobile, 'the boot script calls this a phone');
