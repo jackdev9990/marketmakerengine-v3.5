@@ -234,7 +234,29 @@ reset();
   check('the drag actually moved it', moved.points[0].t !== t0);
 }
 
-/* ---------------------------------------------- 9. an anchor with no bars after it */
+/* ---------------------------------------------- 9. cloning it produces a SECOND line */
+
+reset();
+{
+  const all = Array.from({ length: 40 }, (_, i) => mkBar(i));
+  const g = geomOf(all, all);
+  Tools.setActive('avwap');
+  Tools.pointerDown(12.5, 200, g, null);
+  paint(g); // a frame, so the module knows how wide a bar is
+  const first = Tools.items()[0];
+  Tools.apply(first.id, 'clone');
+  const items = Tools.items();
+  check('clone makes a second anchored VWAP', items.length === 2);
+  check('and puts it where it can be seen, not under the original',
+    items[1].points[0].t !== items[0].points[0].t,
+    `both anchored at ${items[0].points[0].t}`);
+  check('still on a bar', all.some((b) => b.timeStart === items[1].points[0].t),
+    `t=${items[1].points[0].t}`);
+  const menu = Tools.menuFor(first.id);
+  check('it carries the drawing menu', Array.isArray(menu) && menu.some((m) => m.action === 'settings'));
+}
+
+/* ---------------------------------------------- 10. an anchor with no bars after it */
 
 reset();
 {

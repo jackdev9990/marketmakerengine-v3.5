@@ -1051,13 +1051,22 @@ export function apply(id, action) {
       state.selected = null;
       break;
     case 'clone': {
-      // offset the copy so it is visibly a second object rather than hiding under the first
+      /* Offset the copy so it is visibly a second object rather than hiding under the first.
+       *
+       * That was the intent and it only held for shapes with two anchors: a ONE-POINT drawing has
+       * no span to take a fraction of, so the offset came out zero and Clone landed the copy
+       * exactly on the original - a menu item that appeared to do nothing, on the anchored VWAP,
+       * the crossline, text and both arrow marks. One point gets three bars instead, and the two
+       * horizontal levels get ten ticks, because time is not where a level lives. */
       const span = d.points.length > 1 ? Math.abs(d.points[1].t - d.points[0].t) : 0;
-      const dt = span ? span * 0.12 : 0;
+      const level = d.type === 'hline' || d.type === 'hray';
+      const bar = barClockState ? barClockState.tfMs : 0;
+      const dt = span ? span * 0.12 : level ? 0 : bar * 3;
+      const dp = span || !level ? 0 : (barClockState && barClockState.tick ? barClockState.tick : 0) * 10;
       const copy = {
         ...d,
         id: nextId(),
-        points: d.points.map((p) => ({ t: p.t + dt, price: p.price })),
+        points: d.points.map((p) => ({ t: p.t + dt, price: p.price + dp })),
       };
       state.items.push(copy);
       state.selected = copy.id;
@@ -2672,7 +2681,9 @@ export function render(ctx, g, layer) {
      wiring point is a second thing that can be forgotten. */
   const src = g.allBars || g.bars;
   if (src && src.length && g.tfMs > 0) {
-    barClockState = { lastT: src[src.length - 1].timeStart, tfMs: g.tfMs, count: src.length };
+    barClockState = {
+      lastT: src[src.length - 1].timeStart, tfMs: g.tfMs, count: src.length, tick: g.tickSize,
+    };
   }
   if (state.hidden) return;
   /* Before the axis is drawn, which is between this layer's two passes. */
