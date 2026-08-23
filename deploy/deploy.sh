@@ -61,6 +61,26 @@ if ! (cd "$T.head" && node tools/boot-check.mjs >/dev/null 2>&1); then
   exit 1
 fi
 
+# Rule 6, learned 2026-08-23 after three nights of silent failure: THE ARCHIVE MUST NOT CARRY CR.
+#
+# `git archive` applies core.autocrlf, which is `true` on the Windows machine this is deployed
+# from. The blobs are LF in the object store and every local check reads LF, so nothing on this
+# side can see it - but the box received `set -euo pipefail\r`, which bash rejects as an invalid
+# option name. The nightly catch-up exited 2 the instant it started, from 2026-08-21, and the
+# archive gaps it exists to repair became permanent.
+#
+# .gitattributes pins eol=lf for these files, which is the fix. This is the check that the fix
+# is still in force, made against the exact bytes being shipped rather than against the tree.
+echo "==> checking the archive for CR"
+CR_FILES=$(cd "$T.head" && grep -rlU $'\r' --include='*.sh' --include='*.service' --include='*.timer' . 2>/dev/null || true)
+if [ -n "$CR_FILES" ]; then
+  echo "DEPLOY ABORTED: the archive carries CRLF in files the box EXECUTES:"
+  echo "$CR_FILES" | sed 's/^/  /'
+  echo "bash rejects 'set -euo pipefail\\r'. Check .gitattributes still pins 'text eol=lf'"
+  echo "for *.sh, *.service and *.timer, then re-commit so the attribute is applied."
+  exit 1
+fi
+
 echo "==> shipping"
 scp -i "$KEY" "$T" "$HOST:$RT"
 
