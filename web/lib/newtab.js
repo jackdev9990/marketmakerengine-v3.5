@@ -145,7 +145,7 @@ function step1(handlers) {
          the time-by-price field and the resting stops are tabs inside it rather than a second
          entry in this list that reads as a second product. */
       { label: 'Liquidation map', icon: 'zap', live: true, go: () => stepLiqmap(handlers) },
-      { label: 'Liquidations', icon: 'zap', live: true, go: () => stepFlows(handlers) },
+      { label: 'Liquidations feed', icon: 'zap', live: true, go: () => stepFlows(handlers) },
     ]],
     ['Watch', [
       /* First in this group because it is the one view here that needs nothing chosen: the wire is
@@ -259,10 +259,9 @@ const ROOM_NAMES = {
 
 function stepFlows(handlers) {
   clearSteps();
-  /* 'Liquidations', which is what the tile that opens it says, what the hub tile says and what
-     the view's own header says. It reported 'Flows' - the module's name, not the feature's - so
-     a tab opened from a door marked Liquidations came back labelled something else. */
-  if (handlers.onView) handlers.onView('Liquidations');
+  /* The name on the door, not the module's. It reported 'Flows', so a tab opened from a row
+     marked Liquidations came back labelled something else. */
+  if (handlers.onView) handlers.onView('Liquidations feed');
   /* A row names the wallet that took the liquidation, and the wallet inspector is already here -
      so the feed hands the address straight to it rather than making that a copy-paste. */
   renderFlows(host, {

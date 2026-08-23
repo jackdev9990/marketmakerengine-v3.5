@@ -39,6 +39,10 @@ const rows = [
   { ts: t(292), coin: 'XRP', price: 1.4737, size: 37_463, usd: 55_210, side: 'long', address: '0xa315f4385c1cc084770899aa79f72774b5de744a', method: 'market', kind: 'liq', dp: 4 },
   { ts: t(285), coin: 'FARTCOIN', price: 0.174629, size: 394_378, usd: 68_870, side: 'long', address: '0xa0f17d88b6f3f9d0e2f0b0f8bb3d7f6c1d0a5b21', method: 'market', kind: 'liq', dp: 6 },
   { ts: t(20), coin: 'PUMP', price: 0.00507682, size: 13_335_121, usd: 67_700, side: 'long', address: '0x07db2041735dd5629bef288698606bf0b258acd6', method: 'market', kind: 'liq', dp: 8 },
+  /* One of every other kind, because a row type nobody photographs is a row type nobody checks.
+     The TWAP and the close are the reference channel's own, verbatim. */
+  { ts: t(900), coin: 'xyz:DRAM', price: 58.78, size: 193_954.9, usd: 11_400_000, side: 'long', address: '0x30afce2f6842bf183c7e3fe7162e279ff0b6393e', method: 'twap', kind: 'twap', minutes: 150 },
+  { ts: t(150), coin: 'HYPE', price: 34.21, size: 92_663, usd: 3_170_000, side: 'long', address: '0xa43682a1f129e4faf0152175cc03c44e4957e8cf', method: 'close', kind: 'close', pnl: 775_770, dp: 2 },
 ].map((r) => ({ ...r, symbol: r.coin }));
 
 const b = await chromium.launch({ executablePath: findChromium() });
@@ -64,17 +68,49 @@ await p.route('**/api/flows?*', (route) => route.fulfill({
 
 await p.goto(process.env.LC_ORIGIN ?? 'http://localhost:8080', { waitUntil: 'domcontentloaded' });
 await p.evaluate((k) => localStorage.setItem(k, JSON.stringify({ tabs: [{ fresh: true, name: 'New Tab' }], active: 0 })), 'orderflow.tabs.v2');
+/* Large closes are off by default and this is the one place they have to be looked at. The two
+   migration flags are set with them: a fresh profile would otherwise run the one-shot that moved
+   old installs to liquidations only, and photograph a feed with three of its four kinds hidden. */
+await p.evaluate(() => {
+  localStorage.setItem('orderflow.flows.kinds.v1', JSON.stringify(['liq', 'imminent', 'twap', 'close']));
+  localStorage.setItem('orderflow.migrated.flowsLiqOnly', '1');
+  localStorage.setItem('orderflow.migrated.flowsTwap', '1');
+});
 await p.reload({ waitUntil: 'domcontentloaded' });
 const f = p.frameLocator('iframe[src*="chart.html"]');
 await p.waitForTimeout(3500);
-await f.getByText('Liquidations', { exact: true }).first().click({ timeout: 20000 });
+/* The entry has been called both "Liquidations" and "Liquidations feed"; match either rather than
+   failing a visual check over a label. */
+await f.getByText(/^Liquidations( feed)?$/).first().click({ timeout: 20000 });
 await f.locator('.fl-row').first().waitFor({ timeout: 20000 }).catch(() => {});
 await p.waitForTimeout(2500);
+/* FLOW_OPEN=filter photographs the panel open - the menus are half of what this view is. */
+if (process.env.FLOW_OPEN === 'filter') {
+  await f.locator('.fl-fbtn').first().click({ timeout: 10000 }).catch(() => {});
+  await p.waitForTimeout(900);
+}
 await p.screenshot({ path: process.argv[2] });
+/* THE MOTION IS CHECKED, NOT ASSUMED. A still cannot show a transition, and an animation that
+   silently stopped existing - a renamed keyframe, a dropped rule - would look exactly like this
+   screenshot. So a row is given the arrival class in the page and the browser is asked whether it
+   actually plays and finishes. */
+const motion = await f.locator('.fl-stack').first().evaluate((stack) => new Promise((res) => {
+  const probe = document.createElement('div');
+  probe.className = 'fl-row up fresh';
+  stack.appendChild(probe);
+  const name = getComputedStyle(probe).animationName;
+  const t0 = performance.now();
+  probe.addEventListener('animationend', () => {
+    res({ name, ms: Math.round(performance.now() - t0) });
+    probe.remove();
+  }, { once: true });
+  setTimeout(() => { res({ name, ms: -1 }); probe.remove(); }, 1500);
+})).catch(() => null);
 const n = await f.locator('.fl-row').count().catch(() => 0);
 const casc = await f.locator('.fl-cascade').count().catch(() => 0);
 const text = await f.locator('.fl-cascade').first().innerText().catch(() => '');
 console.log(`${process.argv[2]}  rows: ${n}  cascade lines: ${casc}`);
+console.log(`  arrival: ${motion ? `${motion.name} in ${motion.ms}ms` : 'not measured'}`);
 if (text) console.log('  ' + text.replace(/\n/g, ' | '));
 console.log(bad.length ? '  ' + [...new Set(bad)].slice(0, 5).join('\n  ') : '  clean');
 await b.close();

@@ -27,7 +27,9 @@ let ops = 0;
 const ctx = new Proxy({}, {
   get(_, k) {
     if (k === 'canvas') return { width: 1200, height: 700 };
-    if (['globalAlpha','fillStyle','strokeStyle','lineWidth','font','textAlign'].includes(k)) return 1;
+    if (['globalAlpha','fillStyle','strokeStyle','lineWidth','font','textAlign','textBaseline'].includes(k)) return 1;
+    // a real 2D context answers measureText with a TextMetrics; the stub owes callers the same shape
+    if (k === 'measureText') return (t) => ({ width: String(t).length * 6 });
     return (...a) => {
       for (const x of a) if (typeof x === 'number' && !Number.isFinite(x)) throw new Error(`non-finite arg to ${String(k)}: ${a.join(',')}`);
       if (['fillRect','strokeRect','fillText','stroke','fill'].includes(k)) ops++;

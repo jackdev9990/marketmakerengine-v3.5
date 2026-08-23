@@ -1,39 +1,31 @@
-/* The liquidation heatmap - the archive drawn as one continuous field of time x price.
+/* The liquidation heatmap: the archive drawn as one continuous field of time x price.
  *
- * WHY THIS IS ITS OWN FILE. The first version of this lived inside the map view as forty lines
- * that painted one opaque rectangle per snapshot-bucket onto a black canvas and blitted it with
- * smoothing off. Every failing of it came from that shape: a $500 bucket over a $25,000 band is
- * two per cent of the height, so the cells were eighteen pixels tall and the field read as
- * masonry; a five-minute cadence over a nine-hundred-pixel plot leaves black between the columns,
- * so it also read as masonry with gaps; and a two-stop ramp that jumps to amber past one threshold
- * has no midtones at all, so everything was either invisible or shouting. That is what "looks AI
- * generated and can barely be used" was looking at.
+ * Follows CoinGlass's grammar - a filled plot, levels as thin horizontal streaks running forward
+ * through time, a perceptual ramp so brightness alone says size, candles on top, a colour bar
+ * naming what the bright end is worth. Their field is modelled from volume and an assumed
+ * leverage; every streak here is the real liquidationPx of a real account the sweep read that
+ * minute, which is why a level can be clicked through to the wallet behind it.
  *
- * The reference for this instrument is CoinGlass's liquidation heatmap, which is what the whole
- * market means by the words. Its grammar, which this follows: the plot is FILLED - the coldest
- * colour of the ramp is the background, so the surface is continuous and a hole in it means
- * something; levels read as thin horizontal streaks running forward through time; the ramp is
- * perceptual and monotonic (deep violet, indigo, teal, green, yellow) so brightness alone says
- * size; candles sit on top; and a colour bar names what the brightest end is worth in dollars.
- *
- * Where we are not copying them: their field is MODELLED. They infer where liquidations must be
- * from volume and an assumed leverage. Ours is measured - every streak is the real liquidationPx
- * of a real Hyperliquid account that the sweep read that minute, which is why a level here can be
- * clicked through to the wallet behind it. The picture is the same instrument; the data underneath
- * is the thing nobody else has.
- *
- * Everything here is pure apart from the offscreen canvas it fills, so tools/verify-liqheat.mjs
- * can drive it without a browser.
+ * Pure apart from the offscreen canvas it fills, so tools/verify-liqheat.mjs drives it in node.
  */
 
 import { cfont } from './draw.js';
 
 /* ------------------------------------------------------------------ colour */
 
-/* Ramps are given as evenly-spaced stops and expanded to a 256-entry lookup once. Stop zero is
-   the FLOOR - what an empty cell is painted - which is why none of these begins at black: a field
-   whose background is the page has no surface, and every gap in it looks like data. */
+/* Evenly-spaced stops, expanded to a 256-entry lookup once. Stop zero is the FLOOR - what an
+   empty cell is painted - so none of these begins at black: a field whose background is the page
+   has no surface and every gap in it looks like data. */
 export const RAMPS = {
+  /* The default, in this product's own colours: the chart's ground, through the teal it draws
+     buys with, to the amber of its point of control. Viridis floors at #3b0f52, so an empty field
+     was a saturated purple rectangle beside a near-black chart - the loudest thing on screen was
+     the part with no data in it. Luminance still climbs monotonically, which is what makes a
+     heatmap readable. */
+  slate: {
+    label: 'Slate',
+    stops: ['#151a26', '#1b2a41', '#1e3f5c', '#1e5c72', '#20867f', '#26a69a', '#6fc17f', '#b9c95a', '#e3b341'],
+  },
   viridis: {
     label: 'Viridis',
     stops: ['#3b0f52', '#472d7b', '#3b528b', '#2c728e', '#21918c', '#28ae80', '#5ec962', '#addc30', '#fde725'],
@@ -61,7 +53,7 @@ const hexRgb = (h) => {
 
 /** 256 x RGB for a named ramp, built once. */
 export function rampLut(name) {
-  const key = RAMPS[name] ? name : 'viridis';
+  const key = RAMPS[name] ? name : 'slate';
   let lut = LUTS.get(key);
   if (lut) return lut;
   const stops = RAMPS[key].stops.map(hexRgb);
@@ -78,7 +70,7 @@ export function rampLut(name) {
 }
 
 /** The ramp's floor colour as a CSS string - what the plot is cleared to. */
-export const rampFloor = (name) => (RAMPS[name] ? RAMPS[name] : RAMPS.viridis).stops[0];
+export const rampFloor = (name) => (RAMPS[name] ? RAMPS[name] : RAMPS.slate).stops[0];
 
 /* ---------------------------------------------------------------- hygiene */
 
@@ -245,7 +237,7 @@ export function buildField(snaps, opts) {
     quantile = 0.985, gamma = 0.62, gain = 1,
     /* 'both' | 'long' | 'short' - which side of the book the field is a picture of. */
     side = 'both',
-    ramp = 'viridis',
+    ramp = 'slate',
     makeCanvas,
   } = opts;
   const out = { canvas: null, vmax: 0, cols, rows, gaps: 0 };

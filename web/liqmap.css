@@ -107,15 +107,27 @@
   pointer-events: none;
 }
 
-/* Narrow stages. The classes are set from the view by MEASURING THE STAGE, not by a media query -
-   this map is a panel in a split grid, so its plot can be four hundred pixels wide inside a
-   sixteen-hundred-pixel window and a viewport query would see nothing wrong while the row ran off
-   the canvas. See fitHeatRow in lib/liqmap-view.js. */
-.lv-heatrow.n1 .lv-ramprow,
-.lv-heatrow.n1 .lv-hsep:nth-of-type(2) { display: none; }
-.lv-heatrow.n2 .lv-gainlbl { display: none; }
-.lv-heatrow.n3 .lv-gain,
-.lv-heatrow.n3 .lv-hsep { display: none; }
+/* Narrow stages. The class is set by MEASURING THE STAGE, not by a media query - this view can be
+   a four-hundred-pixel panel inside a sixteen-hundred-pixel window, and a viewport query would see
+   nothing wrong while the row ran off the canvas. See fitHeatRow in lib/liqmap-view.js.
+   The side filter is the first thing to go: it is the one control with an obvious default. */
+.lv-heatrow.n3 .lv-hsep,
+.lv-heatrow.n3 > .lv-tfrow:nth-of-type(2) { display: none; }
+
+/* ---- the tuning popover: which ramp, and how hard it is driven ---- */
+.lv-tunewrap { position: relative; display: flex; }
+.lv-tune { padding: 0 6px; }
+.lv-tunepop {
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 20;
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 10px 12px 12px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 9px;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, .45);
+}
+/* The popover declares display, so the hidden attribute needs saying explicitly. */
+.lv-tunepop[hidden] { display: none; }
+.lv-tunelbl { font: var(--t-xs) var(--ui); color: var(--ink-faint); }
+.lv-tunelbl + .lv-gain { margin-top: -2px; }
 
 /* The Hits toggle stands slightly apart from the segmented rows either side of it: it is not one
    of a set, it is a layer being switched on over everything else. */
@@ -143,19 +155,12 @@
 /* The map is the thing being read; the board is reference. Below a phone's width the head has to
    give up its subtitle and the chips have to be allowed most of the row. */
 .lv-root.lv-tight .lv-status { display: none; }
-.lv-root.lv-tight .lv-search { flex: 0 1 108px; }
-.lv-root.lv-tight .lv-pills { max-width: 52%; }
 .lv-root.lv-tight .lv-head { gap: 6px; padding: 8px 10px 6px; }
 /* The short spelling of the title only exists below phone width; the long one only above.
    And at that width the TITLE stops being the thing that gives way - it is the one label on the
    screen that says what you are looking at, so the chip rail shrinks instead. A header that
    ellipsises its own name to "Liq M" is worse than a short name: the reader gets a word that is
    not a word and still learns nothing. */
-.lv-name-short { display: none; }
-.lv-root.lv-tight .lv-name { display: none; }
-.lv-root.lv-tight .lv-name-short { display: inline; }
-.lv-root.lv-tight .lv-title { flex: 0 0 auto; overflow: visible; }
-.lv-root.lv-tight .lv-pills { min-width: 0; max-width: none; flex: 1 1 auto; }
 
 /* The camera sits at the far right of the tab row, on the plot, in the same face as the tabs. */
 .lv-shot {
@@ -185,8 +190,6 @@
    you are looking at, and `.lv-title` is allowed to shrink with `overflow: hidden` on it - so the
    header ellipsised its own name to "Liquidati" while a row of coin chips beside it kept every
    pixel it asked for. The chips already scroll; they can take the squeeze. */
-.lv-root .lv-title { flex: 0 0 auto; }
-.lv-root .lv-pills { min-width: 0; }
 
 /* ---- THE HYPERDISCIPLINE LIQUIDATION MAP PAGE ----
 
@@ -198,145 +201,42 @@
 
    Every number below is his. Where one looks arbitrary it is because it is copied rather than
    re-derived. */
-/* WHAT THE MAP TAB TURNS OFF. Three of this view's parts declare a display, so the hidden
-   attribute alone does nothing to them - the canvas is switched with a style because .lv-canvas
-   declares display:block, and these three get the rule the platform expects instead. Same sheet
-   as the tab itself, so the pair cannot drift apart. */
-.lv-side[hidden], .lv-title[hidden], .lv-shot[hidden] { display: none; }
 
-/* THE MAP TAB'S HOST. His page is `position: absolute; inset: 0` against the nearest positioned
-   ancestor, so it needs one of its own rather than the stage: the Map / Heatmap / Stops strip
-   floats at top 8 and stands about thirty tall, and a document whose title starts at the top of
-   the stage would be printed straight through by it.
+/* ---------------------------------------------------------------- the market control */
 
-   Deliberately silent on `display` - the hidden attribute is what switches this on and off, and a
-   rule that declares display here would beat it. */
-.lv-page { position: absolute; inset: 40px 0 0 0; }
-
-.lp-root { position: absolute; inset: 0; overflow-y: auto; background: var(--bg); }
-.lp-wrap { max-width: 1100px; margin: 0 auto; padding: 20px 16px 48px; color: var(--ink); }
-
-.lp-head { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
-.lp-icon { display: inline-flex; color: var(--ink-dim); }
-.lp-title { font: var(--w-semi) var(--t-2xl)/var(--lh-tight) var(--ui); letter-spacing: var(--tr-tight); margin: 0; }
-.lp-coin { font: var(--t-md) var(--ui); color: var(--ink-faint); margin-left: 2px; }
-.lp-mark { margin-left: auto; font: var(--t-md) var(--ui); color: var(--ink-faint); }
-.lp-markval { color: var(--ink); font-weight: var(--w-medium); font-variant-numeric: tabular-nums; }
-
-/* One sentence, at a 640px measure. A paragraph that runs the full width of a 1100px column is
-   the single clearest tell that nobody set the type. */
-.lp-lede { font: var(--t-md)/var(--lh-text) var(--ui); color: var(--ink-faint); margin: 0 0 18px; max-width: 640px; }
-
-.lp-empty {
-  padding: 28px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--panel);
-  font: var(--t-lg)/var(--lh-text) var(--ui);
-  color: var(--ink-faint);
+/* One button naming the market, and its list. This replaced a search field plus a rail of up to
+   twelve coin chips that ran off the right edge of a 1440px window. */
+.lv-market {
+  display: inline-flex; align-items: center; gap: 5px;
+  margin-left: auto; padding: 0 8px 0 10px; height: 28px;
+  border: 1px solid var(--line); border-radius: 7px;
+  background: var(--panel); color: var(--ink);
+  font: var(--w-medium) var(--t-md) var(--ui); cursor: pointer;
 }
+.lv-market:hover { background: var(--panel-2); }
+.lv-market svg { color: var(--ink-faint); }
+.lv-mklabel { font-variant-numeric: tabular-nums; }
 
-.lp-cards { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
-.lp-card {
-  flex: 1 1 180px;
-  min-width: 0;
-  padding: 11px 13px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--panel);
+.lv-mkmenu {
+  position: fixed; z-index: 80; width: 236px;
+  display: flex; flex-direction: column;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, .45); overflow: hidden;
 }
-.lp-cardlbl { font: var(--t-xs) var(--ui); color: var(--ink-faint); margin-bottom: 3px; }
-.lp-cardpx { display: flex; align-items: baseline; gap: 7px; font: var(--w-medium) var(--t-lg) var(--ui); font-variant-numeric: tabular-nums; }
-/* How far away, on the card, so nobody has to subtract two prices to find out. */
-.lp-carddist { font: var(--w-medium) var(--t-sm) var(--ui); color: var(--ink-faint); }
-.lp-cardsub { font: var(--t-md) var(--ui); margin-top: 2px; font-variant-numeric: tabular-nums; }
-.lp-cardsub.long { color: var(--pos); }
-.lp-cardsub.short { color: var(--neg); }
-
-.lp-board { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--panel); }
-.lp-row {
-  display: grid;
-  grid-template-columns: minmax(150px, 1.4fr) 96px 80px 96px 110px;
-  gap: 10px;
-  align-items: center;
-  width: 100%;
-  font-variant-numeric: tabular-nums;
+.lv-mkfind {
+  flex: 0 0 auto; height: 34px; padding: 0 12px; border: 0;
+  border-bottom: 1px solid var(--line); background: transparent; color: var(--ink);
+  font: var(--t-md) var(--ui); outline: none;
 }
-.lp-hdr {
-  padding: 10px 16px;
-  font: var(--t-xs) var(--ui);
-  color: var(--ink-faint);
-  border-bottom: 1px solid var(--line);
+.lv-mkfind::placeholder { color: var(--ink-faint); }
+.lv-mklist { overflow-y: auto; max-height: 300px; padding: 4px; }
+.lv-mkrow {
+  display: flex; align-items: baseline; gap: 8px; width: 100%;
+  padding: 6px 8px; border: 0; border-radius: 6px; background: transparent;
+  color: var(--ink-dim); font: var(--t-md) var(--ui); text-align: left; cursor: pointer;
 }
-.lp-row .r { text-align: right; }
-/* The rows' own container - the header is a sibling so it cannot scroll away with them. */
-.lp-body { display: contents; }
-.lp-lrow {
-  position: relative;
-  padding: 11px 16px;
-  text-align: left;
-  border: 0;
-  border-bottom: 1px solid var(--line);
-  background: transparent;
-  cursor: pointer;
-  font: var(--t-md) var(--ui);
-  color: var(--ink-dim);
-}
-.lp-lrow:hover { background: rgba(255, 255, 255, .03); }
-/* The size bar, behind the row at seven per cent: loud enough to rank the list at a glance, quiet
-   enough that it is never mistaken for a control. */
-/* Specificity matters here: `.lp-lrow > *` below makes every cell position:relative so it sits
-   over the bar, and at (0,2,0) it would beat a bare `.lp-fill` and turn the bar into a grid CELL -
-   which is exactly what happened, pushing every column one to the right and wrapping the last one
-   onto a second line. */
-.lp-lrow > .lp-fill { position: absolute; left: 0; top: 0; bottom: 0; }
-.lp-lrow.long .lp-fill { background: rgba(74, 222, 128, .07); }
-.lp-lrow.short .lp-fill { background: rgba(255, 122, 138, .07); }
-.lp-lrow > * { position: relative; }
-
-.lp-who { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.lp-badge {
-  flex-shrink: 0;
-  font: var(--w-semi) var(--t-2xs) var(--ui);
-  letter-spacing: var(--tr-micro);
-  padding: 1.5px 4px;
-  border-radius: 3px;
-}
-.lp-badge.long { color: var(--pos); background: rgba(74, 222, 128, .12); }
-.lp-badge.short { color: var(--neg); background: rgba(255, 122, 138, .12); }
-.lp-addr { color: var(--ink); font-weight: var(--w-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lp-lev { font: var(--t-xs) var(--ui); color: var(--ink-faint); flex-shrink: 0; }
-/* The liquidation price is the one number on the row that is a PRICE rather than a size, and his
-   page gave it the warn ink to say so. It is also its own target: the row opens the wallet, this
-   cell opens everyone sitting at that level. */
-.lp-liq { color: #e8b14d; }
-.lp-liq:hover { text-decoration: underline; text-underline-offset: 3px; }
-.lp-dist { color: var(--ink-faint); }
-.lp-dist.near { color: var(--neg); }
-.lp-size, .lp-not { color: var(--ink-dim); }
-/* ...except in the header, where every label is one ink. The classes are there so the narrow
-   layout can hide the header cell with its column, not to colour it. */
-.lp-hdr .lp-size, .lp-hdr .lp-not { color: inherit; }
-
-/* "Show more" under the table: an outline button, so it wears the system's frame and corner. */
-.lp-more {
-  display: block;
-  margin: 14px auto 0;
-  padding: 7px 14px;
-  border: 1px solid var(--line-2);
-  border-radius: var(--r);
-  background: transparent;
-  color: var(--ink-dim);
-  font: var(--w-medium) var(--t-sm) var(--ui);
-  cursor: pointer;
-}
-.lp-more:hover { background: var(--panel-2); color: var(--ink); }
-.lp-more[hidden] { display: none; }
-
-.lp-foot { font: var(--t-sm)/var(--lh-text) var(--ui); color: var(--ink-faint); margin-top: 14px; max-width: 640px; }
-
-@media (max-width: 720px) {
-  .lp-row { grid-template-columns: minmax(110px, 1.3fr) 84px 64px; }
-  .lp-size, .lp-not { display: none; }
-  .lp-wrap { padding: 14px 12px 40px; }
-}
+.lv-mkrow:hover { background: rgba(255, 255, 255, .05); color: var(--ink); }
+.lv-mkrow.on { color: var(--ink); background: var(--sel); }
+.lv-mkticker { font-weight: var(--w-medium); }
+.lv-mkdex { margin-left: auto; font: var(--t-xs) var(--ui); color: var(--ink-faint); }
+.lv-mkempty { padding: 10px 12px; font: var(--t-md) var(--ui); color: var(--ink-faint); }

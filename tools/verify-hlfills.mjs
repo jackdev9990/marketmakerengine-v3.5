@@ -96,6 +96,50 @@ if (!(probe > 0 && probe <= 5000)) fail(`PROBE_USD is ${probe} - back at a level
    liquidation price are the ones that cannot wait for their turn. */
 if (!/hlWatchFills\(risk,/.test(liq)) fail('at-risk wallets no longer hold a live subscription');
 
+/* 11. THE ZERO HASH IS THE ONLY THING THAT SEES A TWAP.
+ *
+ * A TWAP slice is not placed by a signed action, so its fills carry `0x000...0` and appear in
+ * `userTwapSliceFills` rather than in `userFills` - which means neither the liquidation detector
+ * nor a wallet lookup can see one. If this test goes, TWAP rows do not get quieter: they stop
+ * existing, and the feed looks like a market where nobody is accumulating. */
+const twap = readFileSync('src/live/hlTwap.ts', 'utf8');
+if (!/if \(aggressor && \/\^0x0\+\$\/\.test\(hash\)\) noteTwapSlice\(/.test(liq)) {
+  fail('the tape no longer hands zero-hash trades to the TWAP watcher - TWAPs would vanish silently');
+}
+if (!/type: 'twapHistory'/.test(twap)) fail('hlTwap no longer asks for the order behind the slice');
+/* The slice tells us a TWAP exists; only the order says how big and how long, and a row without
+   those is not the reference channel's message, it is a wallet trading. */
+if (!/minutes/.test(twap) || !/allMids/.test(twap)) {
+  fail('a TWAP row is being built without its duration or its mark - the notional would be a guess');
+}
+
+/* 12. A NEW KIND HAS TO REACH THE PEOPLE WHO ALREADY USE THE FEED. The switches are remembered, so
+   a set stored before TWAPs existed cannot contain them: without the one-shot, every existing
+   reader gets the feature and never sees it. */
+const view = readFileSync('web/lib/flows-view.js', 'utf8');
+if (!/TWAP_MIGRATION_KEY/.test(view) || !/addTwapOnce/.test(view)) {
+  fail('nothing adds the TWAP kind to a stored filter set - existing readers would never see one');
+}
+/* 13. ARRIVAL IS FOR ARRIVALS.
+ *
+ * The class that moves a row is applied by the LIVE path and nowhere else. A repaint that marked
+ * rows fresh would replay the whole feed every time somebody touched a filter or paged the
+ * archive - which is not a nicer feed, it is the tell that a piece of motion was added for its own
+ * sake rather than to report something happening. */
+if (!view.includes('const arrived = shown.map((p) => appendRow(p));')
+  || !view.includes('markFresh(arrived);')) {
+  fail('the live path no longer marks what it appended - prints would arrive with no motion at all');
+}
+const repaintFn = view.slice(view.indexOf('function repaint('), view.indexOf('const paintOlder ='));
+if (repaintFn.includes('markFresh')) {
+  fail('the repaint path animates rows - changing a filter would replay the whole feed');
+}
+/* And it must clean up after itself: `will-change` is a promise the browser keeps until told
+   otherwise, and four thousand permanently promoted rows is how a smooth feed becomes a slow one. */
+if (!view.includes("classList.remove('fresh'")) {
+  fail('the arrival class is never removed - every row would keep its compositor layer forever');
+}
+
 if (bad) {
   console.error(`\nverify:hlfills - ${bad} problem${bad === 1 ? '' : 's'}\n`);
   process.exit(1);

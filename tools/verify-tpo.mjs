@@ -1,0 +1,277 @@
+/* The TPO gate.
+ *
+ * The smoke test proves the renderer does not throw down 320 combinations of its settings. This
+ * proves the things that were actually WRONG, so they cannot come back quietly:
+ *
+ *   1. Blocks and letters are not alternatives. "Show TPO Letters" shipped as an either/or, so
+ *      the default - letters on - drew a scatter of characters with no profile behind them. A
+ *      market profile with no silhouette is not a market profile.
+ *   2. A session that starts off-screen is drawn off-screen. Its x used to be clamped to zero, so
+ *      every scrolled-past session piled into one column at the left margin.
+ *   3. A profile that is off-screen keeps its labels off-screen too.
+ *   4. The width stepper publishes hit rectangles when it is drawn and none when it is not - a
+ *      control on a canvas that does not say where it is, is a picture of a control.
+ *   5. One profile drawn at two different x positions differs by exactly that translation. This
+ *      is what makes the chart overlay and the TPO Flow board the same renderer rather than two.
+ *   6. Every day type the classifier can name is reachable, and each one says why.
+ *
+ * Run: npm run verify:tpo
+ */
+import { tpo } from '../web/lib/profile.js';
+import { drawTpoSessions, drawProfile, buildTpoConfig, tpoControlHits, stepWidth } from '../web/lib/tpo-render.js';
+import { readSession, nakedPocs, DAY_TYPES } from '../web/lib/tpo-analysis.js';
+import { defaults, v, setV } from '../web/lib/settings.js';
+
+let failures = 0;
+const fail = (msg) => { failures++; console.log(`  FAIL  ${msg}`); };
+const ok = (msg) => console.log(`  ok    ${msg}`);
+const check = (cond, msg) => (cond ? ok(msg) : fail(msg));
+
+/* ------------------------------------------------------------------ a recording context */
+
+/** A 2D context that remembers what it was asked to do, so a test can ask what was drawn. */
+function recorder() {
+  const ops = [];
+  const state = { font: '10px mono', textAlign: 'left', globalAlpha: 1 };
+  const ctx = new Proxy({}, {
+    get(_, k) {
+      if (k === 'canvas') return { width: 1400, height: 800 };
+      if (k in state) return state[k];
+      if (k === 'measureText') return (t) => ({ width: String(t).length * 6 });
+      return (...a) => {
+        for (const x of a) {
+          if (typeof x === 'number' && !Number.isFinite(x)) {
+            throw new Error(`non-finite argument to ${String(k)}: ${a.join(',')}`);
+          }
+        }
+        ops.push({ op: String(k), args: a });
+      };
+    },
+    set(_, k, val) { state[k] = val; return true; },
+  });
+  return { ctx, ops };
+}
+
+const count = (ops, name) => ops.filter((o) => o.op === name).length;
+
+/* ------------------------------------------------------------------ fixture */
+
+/* Two synthetic sessions of 30-minute bars with cells. Deliberately not random: a gate that
+   changes what it tests between runs cannot tell a regression from the dice. */
+function bars(days = 2, per = 48) {
+  const out = [];
+  let t = Date.UTC(2026, 7, 17, 0, 0);
+  let px = 64000;
+  for (let d = 0; d < days; d++) {
+    for (let i = 0; i < per; i++) {
+      px += Math.sin((d * per + i) / 6) * 14 + ((i % 11 === 0) ? 26 : -3);
+      const cells = [];
+      for (let k = -5; k <= 5; k++) {
+        const price = Math.round((px + k * 10) / 10) * 10;
+        cells.push({
+          price,
+          bidVol: Math.abs(Math.sin(i + k)) * 800 + 4,
+          askVol: Math.abs(Math.cos(i - k)) * 800 + 4,
+          trades: 3 + (k + 5),
+        });
+      }
+      cells.sort((a, b) => b.price - a.price);
+      out.push({
+        timeStart: t,
+        open: px,
+        close: px + 4,
+        high: cells[0].price + 10,
+        low: cells[cells.length - 1].price,
+        volume: cells.reduce((s, c) => s + c.bidVol + c.askVol, 0),
+        delta: 8,
+        cells,
+      });
+      t += 30 * 60_000;
+    }
+  }
+  return out;
+}
+
+const SRC = bars();
+const MODEL = tpo(SRC, {
+  periodMs: 30 * 60_000, splitBy: 'Session', tickSize: 10, ticksPerBar: 4, valueAreaPct: 0.68,
+  singleMinRows: 1, buyTailMinRows: 1, sellTailMinRows: 1,
+});
+
+function geomFor(overrides = {}) {
+  return {
+    yOf: (p) => 800 - ((p - 63000) / 3000) * 800,
+    barX: (i) => i * 6 + 3,
+    barW: 6,
+    barsW: 1200,
+    tick: 10,
+    clipTop: 0,
+    clipBottom: 800,
+    left: 0,
+    legendH: 40,
+    legendW: 200,
+    ...overrides,
+  };
+}
+
+function cfgFor(patch = {}) {
+  const S = defaults();
+  for (const [path, value] of Object.entries(patch)) setV(S, path, value);
+  return buildTpoConfig((p) => v(S, p), 'monospace');
+}
+
+/* ------------------------------------------------------------------ 1. blocks AND letters */
+
+console.log('\nblocks and letters');
+{
+  /* The contract is not "some rectangles appear". It is that the letter switch does not touch
+     the profile: exactly the same blocks are drawn either way, and the letters are added on top.
+     Counting against a threshold would have passed the old either/or code the moment the fixture
+     grew a stepper. */
+  const withLetters = recorder();
+  drawTpoSessions(withLetters.ctx, MODEL, geomFor(), cfgFor({ 'tpoBlocks.showLetters': true }));
+  const noLetters = recorder();
+  drawTpoSessions(noLetters.ctx, MODEL, geomFor(), cfgFor({ 'tpoBlocks.showLetters': false }));
+
+  const onRects = count(withLetters.ops, 'fillRect');
+  const offRects = count(noLetters.ops, 'fillRect');
+  const glyphs = count(withLetters.ops, 'fillText');
+  check(offRects > 10, `the profile is drawn as blocks (${offRects} rects)`);
+  check(onRects === offRects,
+    `turning letters on changes no block (${onRects} with, ${offRects} without)`);
+  check(glyphs > offRects,
+    `letters are drawn on top of them (${glyphs} glyphs over ${offRects} rows)`);
+  check(count(noLetters.ops, 'fillText') < glyphs, 'letters off draws fewer glyphs');
+
+  const noFill = recorder();
+  drawTpoSessions(noFill.ctx, MODEL, geomFor(),
+    cfgFor({ 'tpoBlocks.colorMode': 'None', 'tpoBlocks.showLetters': true }));
+  check(count(noFill.ops, 'fillText') > 50, 'colour mode None still draws letters');
+}
+
+/* ------------------------------------------------------------------ 2. off-screen sessions */
+
+console.log('\noff-screen sessions');
+{
+  /* barX puts session 0 far to the left of the pane. Its blocks must be drawn at negative x -
+     the caller clips - and must NOT share a column with session 1. */
+  const g = geomFor({ barX: (i) => i * 6 - 700 });
+  const r = recorder();
+  drawTpoSessions(r.ctx, MODEL, g, cfgFor({ 'tpoBlocks.showLetters': false }));
+  const xs = r.ops.filter((o) => o.op === 'fillRect').map((o) => o.args[0]);
+  check(xs.some((x) => x < 0), 'a session that began before the viewport is drawn off the left edge');
+  const clampedToZero = xs.filter((x) => x === 0).length;
+  check(clampedToZero === 0, `no column is clamped to x=0 (${clampedToZero} were)`);
+}
+
+/* ------------------------------------------------------------------ 3. labels follow the profile */
+
+console.log('\nlabels');
+{
+  /* Every session pushed well past the right edge: nothing about them should be printed. */
+  const g = geomFor({ barX: () => 5000 });
+  const r = recorder();
+  /* The badge and the stepper are chrome for the whole layer, not labels on a session, so they
+     are switched off here - otherwise this measures them instead of what it is asking about. */
+  drawTpoSessions(r.ctx, MODEL, g, cfgFor({
+    'tpoMp.show': true, 'tpoMp2.show': true,
+    'tpoSet.showTicksMultTop': false, 'tpoSet.showWidthMultChart': false,
+  }));
+  const inPane = r.ops.filter((o) => o.op === 'fillText')
+    .filter((o) => o.args[1] >= 0 && o.args[1] <= 1200);
+  check(inPane.length === 0,
+    `a profile drawn past the right edge prints no labels inside the pane (${inPane.length} did)`);
+}
+
+/* ------------------------------------------------------------------ 4. the width stepper */
+
+console.log('\nwidth stepper');
+{
+  const on = recorder();
+  drawTpoSessions(on.ctx, MODEL, geomFor(), cfgFor({ 'tpoSet.showWidthMultChart': true }));
+  const hits = tpoControlHits();
+  check(hits.length === 3, `the stepper publishes three targets (${hits.length})`);
+  check(hits.every((h) => h.w > 0 && h.h > 0 && h.act), 'each target has a size and an action');
+
+  const off = recorder();
+  drawTpoSessions(off.ctx, MODEL, geomFor(), cfgFor({ 'tpoSet.showWidthMultChart': false }));
+  check(tpoControlHits().length === 0, 'no stepper, no targets');
+
+  check(stepWidth(1, 1) > 1 && stepWidth(1, -1) < 1, 'the stepper steps both ways');
+  check(stepWidth(0.25, -1) === 0.25, 'the stepper stops at the bottom of its ladder');
+  check(stepWidth(10, 1) === 10, 'the stepper stops at the top of its ladder');
+}
+
+/* ------------------------------------------------------------------ 5. one renderer, two surfaces */
+
+console.log('\ndrawProfile is the seam');
+{
+  const s = MODEL.sessions[0];
+  const cfg = cfgFor({ 'tpoBlocks.showLetters': false });
+  const a = recorder();
+  drawProfile(a.ctx, s, geomFor(), cfg, { x0: 100, nextX: 400, sessionColor: '#7aa2f7', font: 'monospace', marksCfg: cfg });
+  const b = recorder();
+  drawProfile(b.ctx, s, geomFor(), cfg, { x0: 340, nextX: 640, sessionColor: '#7aa2f7', font: 'monospace', marksCfg: cfg });
+
+  const ax = a.ops.filter((o) => o.op === 'fillRect').map((o) => o.args[0]);
+  const bx = b.ops.filter((o) => o.op === 'fillRect').map((o) => o.args[0]);
+  check(ax.length > 0 && ax.length === bx.length,
+    `the same session draws the same number of blocks at either x (${ax.length} vs ${bx.length})`);
+  const shifted = ax.every((x, i) => Math.abs((bx[i] - x) - 240) < 0.001);
+  check(shifted, 'the second drawing is the first, translated by exactly the column offset');
+}
+
+/* ------------------------------------------------------------------ 6. the classifier */
+
+console.log('\nday types');
+{
+  const reads = MODEL.sessions.map(readSession);
+  check(reads.every((r) => DAY_TYPES.includes(r.type)),
+    'every verdict is one of the named day types');
+  check(reads.every((r) => typeof r.why === 'string' && r.why.length > 0),
+    'every verdict says why');
+  check(reads.every((r) => Number.isFinite(r.closeAt) && r.closeAt >= -0.001 && r.closeAt <= 1.001),
+    'the close sits inside the range it is measured against');
+
+  /* Synthetic sessions that must land on a given verdict. The point is not that these three are
+     the whole space - it is that the rules are reachable and separable. */
+  const synth = (ibLo, ibHi, lo, hi, close) => ({
+    stats: { high: hi, low: lo, rotation: 0 },
+    ib: { low: ibLo, high: ibHi },
+    bars: [{ open: (lo + hi) / 2, close }],
+    periods: [{ open: (lo + hi) / 2, close, high: hi, low: lo }],
+    singlePrints: [],
+    rows: [{ price: lo, count: 1 }],
+    vah: hi, val: lo, poc: (lo + hi) / 2, rowTick: 1,
+  });
+  const trend = readSession(synth(100, 110, 100, 200, 199));
+  check(trend.type === 'Trend', `a small IB with a one-sided run that closed on its high is a Trend day (got ${trend.type})`);
+  const normal = readSession(synth(100, 195, 100, 200, 150));
+  check(normal.type === 'Normal', `an IB that held the whole range is a Normal day (got ${normal.type})`);
+  const neutral = readSession(synth(130, 170, 100, 200, 150));
+  check(neutral.type === 'Neutral', `extension both ways closing mid-range is Neutral (got ${neutral.type})`);
+  const neutralX = readSession(synth(130, 170, 100, 200, 199));
+  check(neutralX.type === 'Neutral Extreme', `the same day closing on its high is Neutral Extreme (got ${neutralX.type})`);
+}
+
+/* ------------------------------------------------------------------ 7. naked POCs */
+
+console.log('\nnaked POCs');
+{
+  const nk = nakedPocs(MODEL.sessions);
+  check(nk.size === MODEL.sessions.length, 'every session gets a verdict');
+  const last = nk.get(MODEL.sessions.length - 1);
+  check(last && last.naked === true, 'the newest session can never have been tested by a later one');
+  for (const [i, info] of nk) {
+    if (info.naked) continue;
+    const poc = MODEL.sessions[i].poc;
+    const by = MODEL.sessions[info.testedBy];
+    if (!(poc <= by.stats.high && poc >= by.stats.low)) {
+      fail(`session ${i} says it was tested by ${info.testedBy}, whose range does not contain its POC`);
+    }
+  }
+  ok('every "tested" verdict names a session whose range contains the POC');
+}
+
+console.log(`\n${failures ? `${failures} FAILING` : 'TPO contract holds'}`);
+process.exitCode = failures ? 1 : 0;

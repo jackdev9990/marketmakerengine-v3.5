@@ -1,33 +1,25 @@
-/* The Liquidation Map - the HyperDiscipline heatmap, ported 1:1, as a full view.
+/* The Liquidation Map: two tabs over one Hyperliquid sweep.
  *
- * This was a floating window drawing bars out of the right edge; the owner's verdict was "very
- * far off - copy it 1:1", and the reference is his own HyperDiscipline build, whose canvas code
- * this file now follows line for line. The look that build settled on, in its own words: clean
- * flat horizontal lines, red longs below and green shorts above, thickness and opacity by
- * notional - the old Hyperdash style, not the CoinGlass glow. It hand-rolled the canvas for one
- * reason that still holds: liquidation levels sit 30-90% away from price, and no chart library
- * will scale its price axis to show them, so the axis here fits the candles UNION the central
+ *   Heatmap - the recorded archive as a field of time x price (lib/liqheat.js).
+ *   Stops   - resting stop orders as bands over the price path.
+ *
+ * The canvas is hand-rolled for one reason: liquidation levels sit 30-90% away from price and no
+ * chart library will scale its axis to show them, so the axis fits the candles UNION the central
  * 96% of liq notional and both are always on screen.
  *
- * And it is a VIEW now, not a window: it takes the new-tab stage the way Flows does, so the map
- * fills the panel and earns real split-screen - chart on one side, the map on the other. What
- * the reference could not do, this keeps from the first port: click any level and the drill-in
- * shows WHOSE it is, straight through to the wallet inspector.
+ * Ported from HyperDiscipline (src/components/trade/LiqOverlay.jsx and LiqSidePanel.jsx). What
+ * that build could not do and this keeps: any level clicks through to the wallet behind it.
  */
 
 import { lucide } from './icons.js';
-/* THE CHART'S OWN CANDLE, not a second implementation of one. This drew its own wick-and-body with
-   its own two colours, which is why it never looked like the chart the owner spends his day in -
-   different proportions, different palette, no candle MODE at all. drawCandle is what app.js calls
-   for every bar it paints, and PALETTE is module state that app.js has already applied the user's
-   theme to, so importing them here means this pane inherits both by construction. */
+/* The chart's own candle, not a second implementation of one: drawCandle is what app.js calls for
+   every bar it paints, and PALETTE already carries the user's theme. */
 import { drawCandle, PALETTE, cfont } from './draw.js';
 import * as liqheat from './liqheat.js';
 import { shareShot } from './liqshot.js';
 import { notice } from './ask.js';
 import { openLiqLevel, profileCanvas } from './liqmap-panel.js';
 import { openWallet } from './wallet-window.js';
-import { renderLiqPage } from './liqpage.js';
 
 const REFRESH_MS = 20_000;
 
@@ -44,20 +36,13 @@ const HEAT_HEAD = 46;
    started at the very top of the canvas, so a level near the top of the band was drawn underneath
    the tab row, and the "$X short liqs above" marker printed through the timeframe pills. */
 const WALL_HEAD = 46;
-/* THE APPLICATION'S OWN INKS, read at draw time.
- *
- * These were '#ff7a8a' and '#4ade80' - Tailwind's rose-400 and green-400, which is a palette this
- * product does not use anywhere else. That is the single most concrete reason the map did not look
- * like the rest of the tool: a candy green bar drawn behind a teal candle is two colour systems in
- * one pane, and the eye reads the mismatch long before it reads the data.
- *
- * PALETTE.rektLong / rektShort are what the in-chart liquidation indicator already draws with, so
- * borrowing them means the map and the Rekt overlay say the same thing in the same colour by
- * construction rather than by two people choosing similar hexes.
- *
- * FUNCTIONS, not constants. app.js mutates PALETTE in place when the user changes theme; a
- * module-level const would freeze whatever the palette happened to be when this file was first
- * imported, and the map would keep the old theme's colours until a reload. */
+/* The application's own inks, read at DRAW time: app.js mutates PALETTE in place on a theme
+   change, so a const here would freeze whatever the palette was at first import. Borrowed from the
+   in-chart liquidation indicator so this pane and that one cannot drift apart. */
+/* Hyperliquid names a HIP-3 dex's assets after the dex that lists them - "xyz:SP500", "xyz:CL".
+   The prefix is not part of the name, so only the ticker is shown. */
+const ticker = (c) => (c && String(c).includes(':') ? String(c).split(':').slice(1).join(':') : c || '');
+
 const inkLong = () => PALETTE.rektLong;    // longs liquidate BELOW the mark - forced selling
 const inkShort = () => PALETTE.rektShort;  // shorts liquidate ABOVE - forced buying
 
@@ -115,24 +100,9 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-/* THE AXIS COLUMNS ARE A FRAME, not two strips of empty canvas with numbers on them.
- *
- * The price labels were drawn straight onto the plot's own black, hard against the ends of the
- * liquidation bars, with nothing between the data and the scale. That is the difference between a
- * chart and a canvas somebody printed numbers on: every real charting surface, this application's
- * own included, gives the scale a column of its own and a hairline to stand on. Without it the
- * bars appear to run underneath the figures and the eye has nowhere to stop.
- *
- * Both map views call this before they draw their scales, so the two panes cannot drift apart -
- * the wall and the heat field are the same instrument in two moods, and an axis that is drawn one
- * way in one and another way in the other is the tell that they were built separately.
- */
-/* Does this legend fit between where it starts and the price axis?
- *
- * Measured from the LEFT INSET the legend actually begins at, which the first version left out -
- * so a line that overflowed by exactly the inset was judged to fit, printed, and then lost its
- * last field to the per-field guard anyway. Both checks have to be measuring the same space or the
- * shorter form never runs. */
+/* Does this legend fit between where it starts and the price axis? Measured from the left inset
+   the legend actually begins at - both checks have to measure the same space or the short form
+   never runs. */
 function legendFits(ctx, rows, startX, plotRight) {
   const need = rows.reduce((n, r) => n + ctx.measureText(r[0]).width + 5, 0);
   return startX + need <= plotRight - 4;
@@ -284,7 +254,7 @@ export function renderLiqmap(host, handlers = {}) {
     coins: [],
     m: null,
     candles: [],
-    mode: 'wall',   // 'wall' (the live map) | 'heat' (the archive as time x price)
+    mode: 'heat',   // 'heat' (the archive as time x price) | 'stops' (resting stop orders)
     history: null,  // { snapshots } once loaded for the current coin
     heatCandles: [],// the price path over the heat window, at that window's resolution
     hits: null,    // realised liquidations over the heat window; null = not read yet
@@ -298,7 +268,7 @@ export function renderLiqmap(host, handlers = {}) {
     heatDays: null, // which UTC days the archive holds for this coin
     heatField: null,// the built raster, keyed on everything it is a picture of
     heatWin: read(K_WIN, '24h'),
-    ramp: read(K_RAMP, 'viridis'),
+    ramp: read(K_RAMP, 'slate'),
     heatGain: Number(read(K_GAIN, '')) || 1,
     heatSide: read(K_SIDE, 'both'),
     tf: '1h',
@@ -316,7 +286,7 @@ export function renderLiqmap(host, handlers = {}) {
     ro: null,
   };
 
-  /* ---- head: back, name, coin search + pills, tracked count ---- */
+  /* ---- head: back, the three views, the market ---- */
   const head = el('div', 'lv-head');
   if (handlers.onBack) {
     const back = el('button', 'newtab-back');
@@ -326,33 +296,32 @@ export function renderLiqmap(host, handlers = {}) {
     back.addEventListener('click', () => { closeLiqmapView(); handlers.onBack(); });
     head.appendChild(back);
   }
-  const title = el('div', 'lv-title');
-  /* Two spellings of one name, and the CSS picks. A title that ellipsises to "Liquida" is worse
-     than a short one: the reader gets a word that is not a word and still learns nothing. */
-  const nameEl = el('span', 'lv-name', 'Liquidation Map');
-  const shortEl = el('span', 'lv-name lv-name-short', 'Liq Map');
-  title.append(nameEl, shortEl);
+
+  /* The three views belong to the whole instrument, so they sit in its header. Floating over the
+     plot they lined up with nothing on the Map tab, which draws a centred document. */
+  const moderow = el('div', 'lv-moderow');
+  head.appendChild(moderow);
+
   const status = el('span', 'lv-status', '');
-  /* ONE place decides what this says. It was set only inside loadMap, so switching tabs left the
-     other tab's sentence sitting over the panel until the next twenty-second refresh. */
+  /* One place decides what this says: it used to be set inside loadMap alone, so switching tabs
+     left the other tab's sentence standing until the next refresh. */
   const syncStatus = () => {
     status.textContent = st.mode === 'stops'
       ? (st.stops && !st.stops.empty
-        ? `Hyperliquid - ${st.stops.walletCount} account${st.stops.walletCount === 1 ? '' : 's'} with resting stops`
-        : 'Hyperliquid - resting stops')
-      : (st.m ? `Hyperliquid - ${st.m.whaleCount} accounts tracked` : '');
+        ? `Hyperliquid · ${st.stops.walletCount} account${st.stops.walletCount === 1 ? '' : 's'} with stops`
+        : 'Hyperliquid · resting stops')
+      : (st.m ? `Hyperliquid · ${st.m.whaleCount} accounts` : 'Hyperliquid');
   };
-  title.appendChild(status);
-  head.appendChild(title);
+  head.appendChild(status);
 
-  const wrap = el('span', 'im-searchwrap lv-search');
-  wrap.appendChild(lucide('search', 14));
-  const inp = el('input', 'search im-search');
-  inp.placeholder = 'Coin';
-  wrap.appendChild(inp);
-  head.appendChild(wrap);
-  const pillrow = el('span', 'lv-pills');
-  head.appendChild(pillrow);
+  /* ONE control for the market. A search field plus a rail of twelve chips ran off the right edge
+     of a 1440px window, and it was chrome for a decision taken once. */
+  const market = el('button', 'lv-market');
+  market.type = 'button';
+  market.title = 'Change market';
+  const marketLabel = el('span', 'lv-mklabel', '');
+  market.append(marketLabel, lucide('chevronDown', 13));
+  head.appendChild(market);
   root.appendChild(head);
 
   /* ---- body: the map canvas with its overlays, and the wallet board beside it ---- */
@@ -362,46 +331,10 @@ export function renderLiqmap(host, handlers = {}) {
   cv.className = 'lv-canvas';
   stage.appendChild(cv);
 
-  /* THE MAP TAB IS HIS PAGE.
-   *
-   * There were two liquidation maps in the new-tab list - "we have two liquidation heat maps now,
-   * and I only want one" - because the HyperDiscipline page had been built as a view of its own
-   * beside this one. They answer the same question, so they are one instrument now: the page is
-   * the tab you land on, and the field and the stops are a tab away. What the Map tab used to draw
-   * - a wall of levels over candles, under a search field and a rail of coin chips - is the thing
-   * he called generated. His page is a document with a hierarchy; that was a control panel with a
-   * picture in it.
-   *
-   * It goes INSIDE the stage rather than beside it, so the Map / Heatmap / Stops strip floats over
-   * the page exactly as it floats over the canvas and the three tabs never move. */
-  const page = el('div', 'lv-page');
-  page.hidden = true;
-  stage.appendChild(page);
-
-  /* Wall or Heatmap: the live map answers "where are the walls NOW"; the heat view answers
-     "which walls did price walk into" - the archive the server has been writing every five
-     minutes since the sweep began, drawn as time x price. */
-  const moderow = el('div', 'lv-moderow');
-  /* The words follow the owner's, and the reference's. The liquidation chart he asks for by name
-     - levels drawn across the plot with price on top - is what HyperDiscipline called the HEATMAP,
-     so that is what the tab says. The other view is the recorded sweep played back over time,
-     which is a history, and calling THAT the heatmap is what sent him to the wrong tab. */
-  /* STOPS is the third: where traders have said they will get out, against the other two, which
-     say where the venue will do it for them. The reference carries it as a sibling tab and it is
-     the same question asked one step earlier, so it sits beside them rather than in a window. */
-  /* THE WORDS THE MARKET USES, which is not the words the first port used.
-   *
-   * These read Heatmap / History / Stops, where 'Heatmap' opened the live wall of levels and the
-   * time-by-price field - the thing every trader on earth means by a liquidation heatmap - was
-   * filed under 'History'. Somebody looking for the heatmap therefore found the other view and
-   * concluded we did not have one. CoinGlass ships both instruments under exactly these two
-   * names, MAP for where the walls are right now and HEATMAP for the field over time, so those
-   * are the names.
-   *
-   * Recorded because it has been the other way round once already: the earlier note here argued
-   * that HyperDiscipline called the wall view its heatmap and that renaming it 'sent him to the
-   * wrong tab'. That was true of a build with only two tabs and no field worth looking at. */
-  for (const m of [['wall', 'Map'], ['heat', 'Heatmap'], ['stops', 'Stops']]) {
+  /* MAP is where the walls are right now, HEATMAP is the recorded sweep as time by price, STOPS
+     is where traders said they would get out. CoinGlass ships the first two under exactly these
+     names; an earlier build called the field 'History' and nobody found it. */
+  for (const m of [['heat', 'Heatmap'], ['stops', 'Stops']]) {
     const b = el('button', 'lv-tf' + (st.mode === m[0] ? ' on' : ''), m[1]);
     b.type = 'button';
     b.addEventListener('click', () => {
@@ -425,13 +358,9 @@ export function renderLiqmap(host, handlers = {}) {
     });
     moderow.appendChild(b);
   }
-  /* ONE ROW HOLDS BOTH. They were positioned independently, the mode tabs at left:8 and the
-     timeframes at a hard-coded left:138 - which is the width two mode tabs happened to occupy. A
-     third tab overflowed under the timeframe pills, and because the pills sit on top they SWALLOWED
-     the click: the Stops tab rendered perfectly and could not be pressed. A flex row with a gap
-     cannot develop that problem again whatever either group grows to hold. */
+  /* One flex row for whatever the active tab needs over the plot. Positioning these groups
+     independently once put the Stops tab under the timeframe pills, which swallowed its clicks. */
   const toprow = el('div', 'lv-toprow lv-strip');
-  toprow.appendChild(moderow);
 
   /* A CONFIRMATION IS NOT A DECISION. Drawn on the canvas for a couple of seconds and gone -
      a window that has to be dismissed to get back to the thing you just captured is the wrong
@@ -456,8 +385,7 @@ export function renderLiqmap(host, handlers = {}) {
   shot.addEventListener('click', async () => {
     if (shot.disabled) return;
     shot.disabled = true;
-    const instrument = st.mode === 'heat' ? 'Liquidation heatmap'
-      : st.mode === 'stops' ? 'Stop map' : 'Liquidation map';
+    const instrument = st.mode === 'heat' ? 'Liquidation heatmap' : 'Stop map';
     const what = await shareShot(cv, {
       coin: st.coin,
       instrument,
@@ -566,7 +494,15 @@ export function renderLiqmap(host, handlers = {}) {
   });
   heatrow.appendChild(hitsBtn);
 
-  heatrow.appendChild(el('span', 'lv-hsep'));
+  /* The look of the field - which ramp, how hard it is driven - is tuning, and tuning does not
+     belong on the same line as what the field is OF. Five control groups across one strip is what
+     made this read as a console rather than an instrument. */
+  const tune = el('button', 'lv-tf lv-tune');
+  tune.type = 'button';
+  tune.title = 'Colour and intensity';
+  tune.appendChild(lucide('sliders', 14));
+  const tunepop = el('div', 'lv-tunepop');
+  tunepop.hidden = true;
 
   const ramprow = el('div', 'lv-ramprow');
   for (const [id, r] of Object.entries(liqheat.RAMPS)) {
@@ -583,15 +519,14 @@ export function renderLiqmap(host, handlers = {}) {
     });
     ramprow.appendChild(b);
   }
-  heatrow.appendChild(ramprow);
-
-  heatrow.appendChild(el('span', 'lv-hsep'));
+  tunepop.appendChild(el('div', 'lv-tunelbl', 'Colour'));
+  tunepop.appendChild(ramprow);
+  tunepop.appendChild(el('div', 'lv-tunelbl', 'Intensity'));
 
   /* Drawn, not native - the same rule the rest of this app holds to, and the same shape the
      drawing bar's opacity control uses. Turning it up lowers the notional the bright end of the
      ramp stands for, which lifts the ordinary ladder out of the floor colour. */
   const gainWrap = el('div', 'lv-gain');
-  gainWrap.appendChild(el('span', 'lv-gainlbl', 'Intensity'));
   const gtrack = el('div', 'lv-gaintrack');
   const gfill = el('div', 'lv-gainfill');
   const gthumb = el('div', 'lv-gainthumb');
@@ -631,7 +566,22 @@ export function renderLiqmap(host, handlers = {}) {
   };
   gtrack.addEventListener('pointerup', gainEnd);
   gtrack.addEventListener('pointercancel', gainEnd);
-  heatrow.appendChild(gainWrap);
+  tunepop.appendChild(gainWrap);
+
+  tune.addEventListener('click', (e) => {
+    e.stopPropagation();
+    tunepop.hidden = !tunepop.hidden;
+    tune.classList.toggle('on', !tunepop.hidden);
+  });
+  /* A popover that only closes by its own button is a popover people leave open. */
+  document.addEventListener('mousedown', (e) => {
+    if (tunepop.hidden || tunepop.contains(e.target) || tune.contains(e.target)) return;
+    tunepop.hidden = true;
+    tune.classList.remove('on');
+  }, true);
+  const tunewrap = el('div', 'lv-tunewrap');
+  tunewrap.append(tune, tunepop);
+  heatrow.appendChild(tunewrap);
 
   /* ONE STRIP, NOT TWO ROWS OF FLOATING CHIPS.
    *
@@ -654,8 +604,6 @@ export function renderLiqmap(host, handlers = {}) {
    * legible without it; the intensity itself is the last to leave, and the window and the side
    * never do, because both change what can be SEEN. */
   const fitHeatRow = (sw) => {
-    heatrow.classList.toggle('n1', sw < 790);
-    heatrow.classList.toggle('n2', sw < 660);
     heatrow.classList.toggle('n3', sw < 540);
   };
 
@@ -702,53 +650,11 @@ export function renderLiqmap(host, handlers = {}) {
 
   /* ------------------------------------------------------------- painting */
 
-  /* Hyperliquid's HIP-3 builder dexes namespace their assets - the S&P index arrives as
-     "xyz:SP500", crude as "xyz:CL". The prefix names the dex that lists it, which is not what a
-     chip is for, so the ticker shows and the full id stays on the control for anyone who needs
-     it. Same rule the reference build used. */
-  const dispTicker = (c) => (c && String(c).includes(':') ? String(c).split(':').slice(1).join(':') : c);
-
-  const paintPills = (needle) => {
-    pillrow.innerHTML = '';
-    const q = (needle || '').trim().toUpperCase();
-    const list = st.coins.filter((c) => !q || c.includes(q));
-    for (const c of [st.coin, ...list.filter((c2) => c2 !== st.coin)].slice(0, 12)) {
-      const b = el('button', 'ip-pill' + (c === st.coin ? ' on' : ''), dispTicker(c));
-      if (c !== dispTicker(c)) b.title = c;
-      b.addEventListener('click', () => {
-        st.coin = c;
-        st.view = null;
-        st.priceZoom = 1;
-        st.priceOff = 0;
-        st.history = null;
-        st.heatField = null;
-        st.heatCandles = [];
-        st.hits = null;
-        st.selectedPrice = null;
-        st.marks = null;
-        /* Cleared HERE and nowhere else. loadMap keeps the last good map through a failed refresh,
-           which is right for a blip and very wrong across a coin change - BTC's ladder drawn under
-           ETH's name for one tick is a worse lie than an empty pane. */
-        st.m = null;
-        st.candles = [];
-        st.stops = null;
-        loadMap();
-        loadCandles();
-        if (st.mode === 'heat') { loadHistory(); loadHeatCandles(); loadHits(); }
-        if (st.mode === 'stops') loadStops();
-        paintPills(inp.value);
-      });
-      pillrow.appendChild(b);
-    }
-  };
-  inp.addEventListener('input', () => paintPills(inp.value));
-  /* Enter commits the first match - a search you can only click out of is half a control. */
-  inp.addEventListener('keydown', (e) => {
-    if (e.key !== 'Enter') return;
-    const q = inp.value.trim().toUpperCase();
-    const hit = st.coins.find((c) => c === q) || st.coins.find((c) => c.includes(q));
-    if (!hit) return;
-    st.coin = hit;
+  /* Everything a coin change has to forget. It was written out twice - once for a chip, once for
+     the search box's Enter - and the two copies had already drifted apart by one field. */
+  const setCoin = (c) => {
+    if (!c || c === st.coin) return;
+    st.coin = c;
     st.view = null;
     st.priceZoom = 1;
     st.priceOff = 0;
@@ -757,16 +663,85 @@ export function renderLiqmap(host, handlers = {}) {
     st.heatCandles = [];
     st.hits = null;
     st.marks = null;
+    st.selectedPrice = null;
+    /* Cleared here and nowhere else. loadMap keeps the last good map through a failed refresh,
+       which is right for a blip and wrong across a coin change: BTC's ladder under ETH's name for
+       one tick is a worse lie than an empty pane. */
     st.m = null;
     st.candles = [];
     st.stops = null;
-    inp.value = '';
+    syncMarket();
+    render();
+    paintSide();
+    syncStatus();
     loadMap();
     loadCandles();
     if (st.mode === 'heat') { loadHistory(); loadHeatCandles(); loadHits(); }
     if (st.mode === 'stops') loadStops();
-    paintPills('');
-  });
+  };
+
+  const syncMarket = () => { marketLabel.textContent = ticker(st.coin) || '--'; };
+
+  /* The market list, under the control that names it: a filter and the coins the sweep carries.
+     Closes on pick, on Escape and on a click outside. */
+  let mkMenu = null;
+  const closeMarket = () => {
+    if (!mkMenu) return;
+    mkMenu.remove();
+    mkMenu = null;
+    document.removeEventListener('mousedown', onOutside, true);
+    document.removeEventListener('keydown', onMenuKey, true);
+  };
+  const onOutside = (e) => {
+    if (mkMenu && !mkMenu.contains(e.target) && !market.contains(e.target)) closeMarket();
+  };
+  const onMenuKey = (e) => { if (e.key === 'Escape') { closeMarket(); market.focus(); } };
+
+  const openMarket = () => {
+    if (mkMenu) { closeMarket(); return; }
+    mkMenu = el('div', 'lv-mkmenu');
+    const find = el('input', 'lv-mkfind');
+    find.placeholder = 'Search markets';
+    find.spellcheck = false;
+    const list = el('div', 'lv-mklist');
+    mkMenu.append(find, list);
+
+    const fill = () => {
+      list.innerHTML = '';
+      const q = find.value.trim().toUpperCase();
+      const rows = st.coins.filter((c) => !q || c.toUpperCase().includes(q));
+      if (!rows.length) { list.appendChild(el('div', 'lv-mkempty', 'No market matches')); return; }
+      for (const c of rows) {
+        const row = el('button', 'lv-mkrow' + (c === st.coin ? ' on' : ''));
+        row.type = 'button';
+        row.appendChild(el('span', 'lv-mkticker', ticker(c)));
+        /* The dex that lists a HIP-3 asset, where there is one. It is not part of the name, so it
+           follows in the dim ink rather than inside the ticker. */
+        if (c !== ticker(c)) row.appendChild(el('span', 'lv-mkdex', c.split(':')[0]));
+        row.addEventListener('click', () => { closeMarket(); setCoin(c); });
+        list.appendChild(row);
+      }
+    };
+    find.addEventListener('input', fill);
+    find.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      const first = list.querySelector('.lv-mkrow');
+      if (first) first.click();
+    });
+    fill();
+
+    /* Positioned against the button in viewport coordinates: this view can be a cell in a split,
+       so anything measured from the document would be wrong by the panel's offset. */
+    document.body.appendChild(mkMenu);
+    const r = market.getBoundingClientRect();
+    const m = mkMenu.getBoundingClientRect();
+    mkMenu.style.left = `${Math.max(8, Math.min(r.right - m.width, innerWidth - m.width - 8))}px`;
+    mkMenu.style.top = `${Math.min(r.bottom + 6, innerHeight - m.height - 8)}px`;
+    find.focus();
+    document.addEventListener('mousedown', onOutside, true);
+    document.addEventListener('keydown', onMenuKey, true);
+  };
+  market.addEventListener('click', openMarket);
 
   /* THE SIDE PANEL, PORTED FROM LiqSidePanel.jsx.
    *
@@ -780,7 +755,6 @@ export function renderLiqmap(host, handlers = {}) {
    * small grey; the notional and a tinted distance chip on the right. Five a side, the rest behind
    * a toggle, because a ranked list nobody scrolls is a list of five. */
   const LIQ_PREVIEW = 5;
-  const dispCoin = (c) => (c && String(c).includes(':') ? String(c).split(':').slice(1).join(':') : c || '');
   const szText = (v) => (v >= 1000 ? Math.round(v).toLocaleString('en-US') : v >= 1 ? v.toFixed(2) : v.toPrecision(3));
   const pxText = (v) => (v >= 1000 ? Math.round(v).toLocaleString('en-US') : v >= 1 ? v.toFixed(2) : v.toPrecision(5));
 
@@ -802,7 +776,7 @@ export function renderLiqmap(host, handlers = {}) {
         const left = el('span', 'lvs-left');
         const sz = r.liqPx ? r.notional / r.liqPx : null;
         const lead = el('span', 'lvs-sz');
-        lead.appendChild(el('span', null, sz != null ? `${szText(sz)} ${dispCoin(coin)}` : '--'));
+        lead.appendChild(el('span', null, sz != null ? `${szText(sz)} ${ticker(coin)}` : '--'));
         lead.appendChild(el('span', 'lvs-at', sz != null ? ` @ ${pxText(r.liqPx)}` : ''));
         left.appendChild(lead);
         left.appendChild(el('span', 'lvs-addr', `${r.address.slice(0, 6)}…${r.address.slice(-4)}`));
@@ -851,7 +825,7 @@ export function renderLiqmap(host, handlers = {}) {
 
         const left = el('span', 'lvs-left');
         const lead = el('span', 'lvs-sz');
-        lead.appendChild(el('span', null, `${szText(r.sz)} ${dispCoin(coin)}`));
+        lead.appendChild(el('span', null, `${szText(r.sz)} ${ticker(coin)}`));
         lead.appendChild(el('span', 'lvs-at', ` @ ${pxText(r.triggerPx)}`));
         left.appendChild(lead);
         left.appendChild(el('span', 'lvs-addr', `${r.address.slice(0, 6)}…${r.address.slice(-4)}`));
@@ -880,6 +854,9 @@ export function renderLiqmap(host, handlers = {}) {
     return wrap;
   };
 
+  /* Same arrangement as the liquidation panel above: a total, one divided bar, then the two sides
+     as ranked lists. It carried the older two-row layout, so the two tabs of one instrument were
+     laid out by two different rules. */
   const paintStopsSide = () => {
     const m = st.stops;
     if (!m) {
@@ -889,58 +866,41 @@ export function renderLiqmap(host, handlers = {}) {
     const buyUsd = m.buy?.notional || 0;
     const sellUsd = m.sell?.notional || 0;
     if (!buyUsd && !sellUsd) {
-      side.appendChild(el('div', 'lvs-msg',
-        `No resting stops tracked on ${dispCoin(st.coin)} yet.`));
-      side.appendChild(el('div', 'lm-note',
-        'Stops are read from the accounts the sweep is already visiting, and only from those '
-        + 'holding a position. They are a far thinner dataset than liquidations - most coins carry '
-        + 'a handful and a full pass of the board takes about twelve minutes.'));
+      side.appendChild(el('div', 'lvs-msg', `No resting stops tracked on ${ticker(st.coin)} yet. They are `
+        + 'read from the accounts the sweep is already visiting, and a full pass takes about twelve minutes.'));
       return;
     }
 
-    side.appendChild(el('div', 'lvs-section first', 'Total Stop Orders'));
-    const totalUsd = buyUsd + sellUsd || 1;
-    /* Same drawn chevron as the liquidation panel's own totals - see the memo on sideRow there. */
-    const sideRow = (label, dir, tot, cls) => {
-      const wrap = el('div', 'lvs-trow');
-      const top = el('div', 'lvs-tline');
-      const name = el('span', `lvs-tname ${cls}`);
-      name.appendChild(lucide(dir === 'up' ? 'chevronUp' : 'chevronDown', 13));
-      name.appendChild(el('span', null, label));
-      top.appendChild(name);
-      const amt = tot.sz || 0;
-      top.appendChild(el('span', 'lvs-tsize',
-        `${amt >= 1000 ? Math.round(amt).toLocaleString('en-US') : amt.toFixed(2)} ${dispCoin(st.coin)}`));
-      wrap.appendChild(top);
-      const sub = el('div', 'lvs-tsub');
-      sub.appendChild(el('span', null, `${tot.orders} order${tot.orders === 1 ? '' : 's'}`));
-      sub.appendChild(el('span', 'lvs-tusd', fmtUsd(tot.notional || 0)));
-      wrap.appendChild(sub);
-      const bar = el('div', 'lvs-tbar');
-      const fill = el('div', `lvs-tfill ${cls}`);
-      fill.style.width = `${Math.max(2, ((tot.notional || 0) / totalUsd) * 100)}%`;
-      bar.appendChild(fill);
-      wrap.appendChild(bar);
-      return wrap;
-    };
-    /* Buy stops arm ABOVE and sell stops BELOW, so the arrows point the way price has to travel to
-       reach them - the same reading as the Longs/Shorts rows on the other tab. */
-    /* A buy stop arms ABOVE the mark and a sell stop below, so the chevron points the way price
-       has to go to trip it - the same rule the liquidation totals use. */
-    side.appendChild(sideRow('Buy Stops', 'up', m.buy || { orders: 0, sz: 0, notional: 0 }, 'up'));
-    side.appendChild(sideRow('Sell Stops', 'down', m.sell || { orders: 0, sz: 0, notional: 0 }, 'down'));
+    const head = el('div', 'lvs-head');
+    head.appendChild(el('span', 'lvs-hlabel', `Stop orders \u00b7 ${ticker(st.coin)}`));
+    if (m.walletCount) {
+      head.appendChild(el('span', 'lvs-whales', `${m.walletCount.toLocaleString('en-US')} accounts`));
+    }
+    side.appendChild(head);
+    side.appendChild(el('div', 'lvs-total', fmtUsd(buyUsd + sellUsd)));
 
-    const bySize = (a, b) => (Number(b.notional) || 0) - (Number(a.notional) || 0);
+    /* A sell stop fires as forced SELLING, so it takes the long side's red; a buy stop fires as
+       forced buying and takes the short side's green. Same event, same colour, on both tabs. */
+    const legend = el('div', 'lvs-legend');
+    for (const [cls, label, v] of [['lvs-lg-long', 'Sell', sellUsd], ['lvs-lg-short', 'Buy', buyUsd]]) {
+      const leg = el('span', cls, `${label} `);
+      leg.appendChild(el('b', null, fmtUsd(v)));
+      legend.appendChild(leg);
+    }
+    side.appendChild(legend);
+
+    const bar = el('div', 'lvs-bar');
+    const sell = el('div', 'lvs-bar-long');
+    sell.style.width = `${(sellUsd / (buyUsd + sellUsd || 1)) * 100}%`;
+    bar.append(sell, el('div', 'lvs-bar-short'));
+    side.appendChild(bar);
+
+    const bySize = (x, y) => (Number(y.notional) || 0) - (Number(x.notional) || 0);
     const mk = st.m?.mark ?? m.mark;
-    side.appendChild(el('div', 'lvs-section', 'Top Buy Stops'));
-    side.appendChild(stopList([...(m.topBuy || [])].sort(bySize), mk, st.coin));
-    side.appendChild(el('div', 'lvs-section', 'Top Sell Stops'));
+    side.appendChild(el('div', 'lvs-section', 'Largest sell stops'));
     side.appendChild(stopList([...(m.topSell || [])].sort(bySize), mk, st.coin));
-
-    side.appendChild(el('div', 'lm-note',
-      'A sell stop sits below price and fires as forced selling; a buy stop sits above and fires as '
-      + 'forced buying. Take-profit orders are excluded - they rest on the opposite side and would '
-      + 'cancel the picture out.'));
+    side.appendChild(el('div', 'lvs-section', 'Largest buy stops'));
+    side.appendChild(stopList([...(m.topBuy || [])].sort(bySize), mk, st.coin));
   };
 
   /* WHICH MAP THE CANVAS IS SHOWING - asked in one place, because three separate readers of it
@@ -965,15 +925,19 @@ export function renderLiqmap(host, handlers = {}) {
     }));
   };
 
+  /* HyperDiscipline's own arrangement (LiqSidePanel.jsx): the total, ONE divided bar carrying the
+     long/short balance, then the two sides as ranked lists. It had been replaced by two stacked
+     rows with a bar each, which is Hyperdash's panel, not his.
+
+     One departure, in the header word. Nothing in here has been liquidated: every row is an open
+     position and the price at which the venue would close it. The feed one row down in the new-tab
+     menu lists liquidations that actually happened. */
   const paintSide = () => {
-    /* The Map tab shows the page, and the page carries its own cluster cards and its own footer.
-       Building a board nobody can see, every twenty seconds, is work for no reader. */
-    if (st.mode === 'wall') { side.innerHTML = ''; return; }
     side.innerHTML = '';
     if (st.mode === 'stops') return paintStopsSide();
     const m = st.m;
     if (!m) {
-      side.appendChild(el('div', 'lvs-msg', `No liquidation map for ${dispCoin(st.coin)} yet - the index is still building this market.`));
+      side.appendChild(el('div', 'lvs-msg', `No liquidation map for ${ticker(st.coin)} yet - the index is still building this market.`));
       return;
     }
     let longUsd = 0;
@@ -983,71 +947,34 @@ export function renderLiqmap(host, handlers = {}) {
       shortUsd += b.shortNotional;
     }
 
-    /* TWO ROWS, NOT ONE DIVIDED BAR.
-     *
-     * The single split bar was HyperDiscipline's own arrangement and it is not what the reference
-     * he is comparing against does. Hyperdash gives each side a row of its own: an arrow and the
-     * side name, the size in COIN on the right, the count of liquidations underneath on the left
-     * and the dollar value underneath on the right, then a bar carrying that side's share. A split
-     * bar answers "which side is bigger"; two rows answer "how much, how many, and how far" -
-     * which is three questions, and they are the ones being asked. */
-    /* THE WORD "LIQUIDATIONS" IS TAKEN, and it means something else on this site.
-     *
-     * Nothing in this panel has been liquidated. Every row is an open position and the price at
-     * which the venue would close it - a level, not an event. The feed two tabs away lists real
-     * liquidations that have actually happened, and using the same word for both on the same
-     * product is the kind of thing a trader notices in the first minute and does not forgive. */
-    side.appendChild(el('div', 'lvs-section first', 'Liquidation levels'));
-    const totalUsd = longUsd + shortUsd || 1;
-    /* THE DIRECTION IS DRAWN. It was the characters U+2197 and U+2198 set in the interface face -
-       a text arrow before a word, which is the decorative-glyph pattern this product's own rules
-       rule out, and which arrives at a different weight and a different baseline in every font
-       that has it. A chevron from the icon set is the same statement at the same stroke weight as
-       every other mark in the chrome. It is worth keeping at all because it is the one fact a
-       newcomer is missing: a long liquidating pushes price DOWN. */
-    const sideRow = (label, dir, usdVal, rows, cls, count) => {
-      const wrap = el('div', 'lvs-trow');
-      const top = el('div', 'lvs-tline');
-      const name = el('span', `lvs-tname ${cls}`);
-      name.appendChild(lucide(dir === 'up' ? 'chevronUp' : 'chevronDown', 13));
-      name.appendChild(el('span', null, label));
-      top.appendChild(name);
-      /* SAME POPULATION AS THE DOLLARS BESIDE IT. This summed the TOP list, which is capped at
-         two hundred positions a side, while the dollar figure on the next line summed every
-         bucket - so on any busy coin the two numbers on one card were measuring different sets,
-         and the coin amount was quietly short. Both come off the buckets now. */
-      const coinAmt = m.buckets.reduce((n, b) => {
-        const v = cls === 'long' ? b.longNotional : b.shortNotional;
-        return n + (b.price > 0 && v > 0 ? v / b.price : 0);
-      }, 0);
-      top.appendChild(el('span', 'lvs-tsize', `${coinAmt >= 1000 ? Math.round(coinAmt).toLocaleString('en-US') : coinAmt.toFixed(2)} ${dispCoin(st.coin)}`));
-      wrap.appendChild(top);
-      const sub = el('div', 'lvs-tsub');
-      const nPos = Number.isFinite(count) ? count : rows.length;
-      sub.appendChild(el('span', null, `${nPos.toLocaleString('en-US')} position${nPos === 1 ? '' : 's'}`));
-      sub.appendChild(el('span', 'lvs-tusd', fmtUsd(usdVal)));
-      wrap.appendChild(sub);
-      const bar = el('div', 'lvs-tbar');
-      const fill = el('div', `lvs-tfill ${cls}`);
-      fill.style.width = `${Math.max(2, (usdVal / totalUsd) * 100)}%`;
-      bar.appendChild(fill);
-      wrap.appendChild(bar);
-      return wrap;
-    };
-    /* Down for longs, up for shorts: the direction PRICE has to travel to reach that side's
-       liquidations, which is the reading. Not the direction of the position. */
-    side.appendChild(sideRow('Longs', 'down', longUsd, m.topLong || [], 'long', m.longCount));
-    side.appendChild(sideRow('Shorts', 'up', shortUsd, m.topShort || [], 'short', m.shortCount));
+    const head = el('div', 'lvs-head');
+    head.appendChild(el('span', 'lvs-hlabel', `Liquidation levels \u00b7 ${ticker(st.coin)}`));
+    if (m.whaleCount) {
+      head.appendChild(el('span', 'lvs-whales', `${m.whaleCount.toLocaleString('en-US')} accounts`));
+    }
+    side.appendChild(head);
+    side.appendChild(el('div', 'lvs-total', fmtUsd(longUsd + shortUsd)));
 
-    const bySize = (a, b) => (Number(b.notional) || 0) - (Number(a.notional) || 0);
+    const legend = el('div', 'lvs-legend');
+    for (const [cls, label, v] of [['lvs-lg-long', 'Long', longUsd], ['lvs-lg-short', 'Short', shortUsd]]) {
+      const leg = el('span', cls, `${label} `);
+      leg.appendChild(el('b', null, fmtUsd(v)));
+      legend.appendChild(leg);
+    }
+    side.appendChild(legend);
+
+    /* Long left, short right - the same hands as the field above it. */
+    const bar = el('div', 'lvs-bar');
+    const long = el('div', 'lvs-bar-long');
+    long.style.width = `${(longUsd / (longUsd + shortUsd || 1)) * 100}%`;
+    bar.append(long, el('div', 'lvs-bar-short'));
+    side.appendChild(bar);
+
+    const bySize = (x, y) => (Number(y.notional) || 0) - (Number(x.notional) || 0);
     side.appendChild(el('div', 'lvs-section', 'Largest longs'));
     side.appendChild(liqList([...(m.topLong || [])].sort(bySize), m.mark, st.coin));
     side.appendChild(el('div', 'lvs-section', 'Largest shorts'));
     side.appendChild(liqList([...(m.topShort || [])].sort(bySize), m.mark, st.coin));
-
-    side.appendChild(el('div', 'lm-note',
-      'Longs liquidate below price as forced selling, shorts above as forced buying. '
-      + 'Click a line on the map to see whose it is.'));
   };
 
   /* The stop map for this coin.
@@ -1562,7 +1489,7 @@ export function renderLiqmap(host, handlers = {}) {
     const dim = 'rgba(154,160,178,0.9)';
     const up = lastC ? lastC.c >= lastC.o : true;
     const full = [
-      [`${dispTicker(st.coin)}/USD`, 'rgba(226,229,238,0.9)'],
+      [`${ticker(st.coin)}/USD`, 'rgba(226,229,238,0.9)'],
       [`· ${heatWin().label} · Hyperliquid`, 'rgba(154,160,178,0.55)'],
       ...(lastC ? [
         [`O${fmtPx(lastC.o)}`, dim],
@@ -1572,7 +1499,7 @@ export function renderLiqmap(host, handlers = {}) {
       ] : []),
     ];
     const short2 = [
-      [`${dispTicker(st.coin)}/USD`, 'rgba(226,229,238,0.9)'],
+      [`${ticker(st.coin)}/USD`, 'rgba(226,229,238,0.9)'],
       ...(lastC ? [[`${fmtPx(lastC.c)}`, up ? inkShort() : inkLong()]] : []),
     ];
     for (const [t, col] of (legendFits(ctx, full, lx, plotRight) ? full : short2)) put(t, col);
@@ -1698,9 +1625,6 @@ export function renderLiqmap(host, handlers = {}) {
 
   const renderNow = () => {
     if (!st) return;
-    /* The Map tab has no canvas to paint. fitBody still runs, because the narrow-layout class it
-       sets is what the OTHER two tabs come back to. */
-    if (st.mode === 'wall') { fitBody(); return; }
     const r = stage.getBoundingClientRect();
     const w = Math.round(r.width);
     const h = Math.round(r.height);
@@ -1768,7 +1692,7 @@ export function renderLiqmap(host, handlers = {}) {
       ctx.font = cfont(12);
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(`Loading ${dispTicker(st.coin)}…`, (w - PRICE_AXIS_W) / 2, h / 2);
+      ctx.fillText(`Loading ${ticker(st.coin)}…`, (w - PRICE_AXIS_W) / 2, h / 2);
       ctx.textAlign = 'left';
       ctx.textBaseline = 'alphabetic';
       return;
@@ -1866,10 +1790,8 @@ export function renderLiqmap(host, handlers = {}) {
 
     const hotPrice = st.hover && st.hover.x <= plotRight ? bandAt(st.hover.y)?.price ?? null : null;
 
-    /* THE BAR'S FACE, ported from the build he is comparing against.
-     *
-     * HyperDiscipline's LiqOverlay drew these as right-flush bars with a FLAT fill and a one-pixel
-     * rim in the same ink one step brighter, rounded on the left tip and square against the axis:
+    /* The bar's face, from HyperDiscipline's LiqOverlay: right-flush, FLAT fill, a one-pixel rim
+     * one step brighter, rounded on the left tip and square against the axis:
      *
      *     background: hexA(solid, 0.6)
      *     boxShadow:  inset 0 0 0 1px hexA(solid, 0.9)
@@ -1946,14 +1868,18 @@ export function renderLiqmap(host, handlers = {}) {
          describing. The bars and the side panel below already say which way the book leans; this
          is the precise figure, and a precise figure lying on top of the picture is worse than no
          figure. Same threshold the colour bar uses. */
+      /* Named for the dataset actually on the plot. On the stops tab this said "short liqs above"
+         over a chart with no liquidations on it at all. */
+      const above = st.mode === 'stops' ? 'buy stops above' : 'short liqs above';
+      const below = st.mode === 'stops' ? 'sell stops below' : 'long liqs below';
       if (plotW > 420) {
         if (aboveUsd > 0) {
           ctx.fillStyle = inkShort();
-          ctx.fillText(`${fmtUsd(aboveUsd)} short liqs above`, plotRight - 10, plotTop + 14);
+          ctx.fillText(`${fmtUsd(aboveUsd)} ${above}`, plotRight - 10, plotTop + 14);
         }
         if (belowUsd > 0) {
           ctx.fillStyle = inkLong();
-          ctx.fillText(`${fmtUsd(belowUsd)} long liqs below`, plotRight - 10, plotBottom - 14);
+          ctx.fillText(`${fmtUsd(belowUsd)} ${below}`, plotRight - 10, plotBottom - 14);
         }
       }
       ctx.shadowBlur = 0;
@@ -2089,7 +2015,7 @@ export function renderLiqmap(host, handlers = {}) {
       const dimCol = 'rgba(154,160,178,0.9)';
       const chgText = `${up ? '+' : ''}${chg.toFixed(2)} (${up ? '+' : ''}${pct.toFixed(2)}%)`;
       const fullLegend = [
-        [`${dispTicker(st.coin)}/USD`, dimCol],
+        [`${ticker(st.coin)}/USD`, dimCol],
         [`· ${st.tf.toUpperCase()} · Hyperliquid`, 'rgba(154,160,178,0.55)'],
         [`O${fmtPx(last.o)}`, dimCol],
         [`H${fmtPx(last.h)}`, dimCol],
@@ -2098,7 +2024,7 @@ export function renderLiqmap(host, handlers = {}) {
         [chgText, dirCol],
       ];
       const briefLegend = [
-        [`${dispTicker(st.coin)}/USD`, dimCol],
+        [`${ticker(st.coin)}/USD`, dimCol],
         [fmtPx(last.c), dirCol],
         [chgText, dirCol],
       ];
@@ -2624,47 +2550,12 @@ export function renderLiqmap(host, handlers = {}) {
     st.priceDrag = null;
   });
 
-  /* WHAT EACH TAB IS MADE OF, in one place.
-   *
-   * Three tabs and four things that can be on screen - the page, the canvas, the wallet board and
-   * two rows of controls - is exactly the arithmetic that goes wrong when each tab sets its own
-   * visibility at the point it switches. One function, called on every mode change and once at
-   * open, so a tab cannot be reached in a state nobody wrote down.
-   *
-   * The Map tab is the PAGE: no canvas, no board, no timeframes (there are no candles on it) and
-   * no camera (there is nothing on a canvas to photograph). And no view title either - the page
-   * carries its own heading, the mark and the sentence, and printing 'Liquidation Map' in the head
-   * above his own h1 is the same name twice. The coin control keeps its place on the right of the
-   * head because it is the one thing the page cannot do for itself. */
+  /* Which control rows the active tab owns. One place, called on every switch and once at open,
+     so a tab cannot be reached in a state nobody wrote down. */
   const syncMode = () => {
     if (!st) return;
-    const wall = st.mode === 'wall';
-    page.hidden = !wall;
-    /* style, not the hidden attribute: .lv-canvas declares display:block and would win. */
-    cv.style.display = wall ? 'none' : '';
-    side.hidden = wall;
-    title.hidden = wall;
     tfrow.hidden = st.mode !== 'stops';
     heatrow.hidden = st.mode !== 'heat';
-    shot.hidden = wall;
-    /* The arrow keys act on the plot only while the pointer is over it. A hidden canvas gets no
-       pointerleave, so the flag has to be cleared by whoever hid it. */
-    if (wall) st.overCanvas = false;
-    if (wall) paintPage();
-  };
-
-  /* HIS PAGE, repainted from whatever the last good map was. renderLiqPage empties the host and
-     draws the whole document, which is cheap at this size and means there is no second code path
-     for 'the map changed' - the twenty-second refresh and a coin change are the same call. */
-  const paintPage = () => {
-    if (!st || st.mode !== 'wall') return;
-    /* THE LAST TRADED PRICE, when the venue will not say what the mark is. Hyperliquid's refusals
-       are bursty and global, and without a mark the page has nothing to measure distance against,
-       nothing to filter the venue's nonsense liquidation prices with and nothing to sort by - so
-       one refused tick turns the first screen into a ladder starting at $1,710. The candles are
-       already on hand for the other two tabs; this is the same fallback the price axis uses. */
-    const last = st.candles.length ? Number(st.candles[st.candles.length - 1].c) : 0;
-    renderLiqPage(page, { coin: st.coin, map: st.m, mark: last || 0 });
   };
 
   /* --------------------------------------------------------------- loads */
@@ -2676,30 +2567,21 @@ export function renderLiqmap(host, handlers = {}) {
         const r0 = await fetch('/api/liqmap/coins');
         const c = await r0.json();
         st.coins = Array.isArray(c.coins) ? c.coins : [];
-        paintPills(inp.value);
       }
       const coin = st.coin;
       const r = await fetch(`/api/liqmap?coin=${encodeURIComponent(coin)}`);
       const m = r.ok ? await r.json() : null;
       if (!st || st.coin !== coin) return;   // the coin changed while this was in flight
-      /* KEEP THE LAST GOOD MAP.
-       *
-       * This wrote null on any failure - a refused request, a restart mid-poll, a 502 out of the
-       * shared Hyperliquid budget - and the map is refreshed every twenty seconds, so one unlucky
-       * tick emptied the panel AND blew the price band open: with no mark, the axis fit stops
-       * capping and the whole ladder from 40,000 to 140,000 arrives at once with the candles as a
-       * thread through the middle. Then the next tick put it back. That flicker is most of what
-       * "it has glitches" is describing.
-       *
-       * A liquidation map twenty seconds old is the same map. Only a coin that has never loaded
-       * gets the empty state. */
+      /* Keep the last good map. Writing null on any failed refresh emptied the panel every twenty
+         seconds AND blew the price band open (no mark means the axis fit stops capping), then the
+         next tick put it back. A map twenty seconds old is the same map; only a coin that has
+         never loaded gets the empty state. */
       if (m && Array.isArray(m.buckets)) st.m = m;
       else if (!st.m) st.m = null;
       /* The status line names what the ACTIVE tab is built from. On the stops tab, "3000 accounts
          tracked" would be describing the liq map's sample while the panel shows a dozen orders. */
       syncStatus();
       paintSide();
-      paintPage();
       render();
     } catch {
       /* Same rule: a network blip is not a market with no liquidation levels in it. */
@@ -2707,26 +2589,10 @@ export function renderLiqmap(host, handlers = {}) {
     }
   };
 
-  /* The Map tab's price path, on the same terms the heat field's already had.
-   *
-   * This was three defects the heat loader had already been taught about, kept apart only because
-   * they are two functions:
-   *
-   *   NO RETRY. Hyperliquid's per-IP weight budget is shared by every lane on this box, so a
-   *   refusal is nearly always one unlucky request rather than an outage. One retry after a beat
-   *   is inside the budget; a loop would not be.
-   *
-   *   IT BLANKED THE PRICE ON ANY FAILURE. `st.candles = []` on a refused refresh is how a working
-   *   chart comes to look intermittent - and it is what put the map behind "price unavailable"
-   *   with no candles at all while the proxy was returning 502s. A refusal is not news about the
-   *   market, so the last good set stays.
-   *
-   *   AND NO COIN GUARD. Nothing checked that the coin was still the one asked for, so a response
-   *   arriving after the user had moved on overwrote the new market's price path with the old
-   *   one's - the one failure here that is worse than showing nothing, because it is wrong rather
-   *   than missing. Keeping the last good set makes that guard load-bearing rather than tidy:
-   *   `candlesCoin` is what says whether the candles on hand belong to the coin being drawn.
-   */
+  /* The stops tab's price path. Three rules, all learned from Hyperliquid's bursty refusals: one
+     retry after a beat (never a loop - the per-IP budget is shared by every lane on this box), the
+     last good set stays on a failure, and `candlesCoin` guards against a late response painting
+     the previous market's price under this one's name. */
   const loadCandles = async () => {
     if (!st) return;
     const opt = TF_OPTS.find((o) => o.id === st.tf) || TF_OPTS[2];
@@ -2750,9 +2616,6 @@ export function renderLiqmap(host, handlers = {}) {
       if (Array.isArray(d?.candles) && d.candles.length) {
         st.candles = d.candles;
         st.candlesCoin = coin;
-        /* The page reads the last close as its fallback mark, so a price path that lands AFTER the
-           map has to repaint it - otherwise the first screen stays unranked until the next tick. */
-        paintPage();
       }
       render();
     } catch {
@@ -2787,7 +2650,15 @@ export function renderLiqmap(host, handlers = {}) {
     if (st && st.mode === 'stops') loadStops();
   }, REFRESH_MS);
   syncMode();
-  paintPills('');
+  syncMarket();
   loadMap();
   loadCandles();
+  /* The tab the view OPENS on has to fetch what it draws. Only the tab-switch handler asked for
+     the archive, so opening straight onto the field sat on "Loading the archive" until somebody
+     clicked away and back. */
+  if (st.mode === 'heat') {
+    loadHistory();
+    loadHeatCandles();
+    if (st.showHits) loadHits();
+  } else if (st.mode === 'stops') loadStops();
 }

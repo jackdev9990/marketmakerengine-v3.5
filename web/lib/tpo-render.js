@@ -131,7 +131,14 @@ function statValue(type, s, cfg) {
   }
 }
 
-function drawStats(ctx, s, x, y, cfg, font) {
+/**
+ * One statistics strip.
+ *
+ * @param {number} x      anchor; the left edge, or the centre when `align` is 'center'
+ * @param {number} y      anchor; the FIRST baseline, or the last one when `up` is true
+ * @param {object} opts   { align: 'left'|'center', up: grow upward from y }
+ */
+function drawStats(ctx, s, x, y, cfg, font, opts = {}) {
   if (!cfg.show) return 0;
   const blocks = [
     [cfg.b1Prefix, cfg.b1Type, cfg.b1Override && cfg.b1Color],
@@ -139,19 +146,33 @@ function drawStats(ctx, s, x, y, cfg, font) {
     [cfg.b3Prefix, cfg.b3Type, cfg.b3Override && cfg.b3Color],
     [cfg.b4Prefix, cfg.b4Type, cfg.b4Override && cfg.b4Color],
   ];
-  ctx.font = `${cfg.fontSize}px ${font}`;
-  ctx.textAlign = 'left';
-  ctx.globalAlpha = cfg.opacity / 100;
-  let cursor = y;
+  const lines = [];
   for (const [prefix, type, override] of blocks) {
     const val = statValue(type, s, cfg);
     if (val == null) continue;
+    lines.push([`${prefix || ''}${prefix ? ' ' : ''}${val}`, override]);
+  }
+  if (!lines.length) return 0;
+  ctx.font = `${cfg.fontSize}px ${font}`;
+  ctx.textAlign = opts.align === 'center' ? 'center' : 'left';
+  ctx.globalAlpha = cfg.opacity / 100;
+  const step = cfg.fontSize + 2;
+  /* Growing UP means the block ends where it was asked to end, which is what an above-the-profile
+     caption needs: its bottom line must sit just clear of the session high however many lines the
+     four blocks happen to produce.
+     `minY` is then a floor on the FIRST baseline, not on the anchor - clamping the anchor is what
+     printed the caption's top line straight through the legend, because the block grows upward
+     from the anchor and the clamp had no idea how tall it was. */
+  let cursor = opts.up ? y - step * (lines.length - 1) : y;
+  if (Number.isFinite(opts.minY) && cursor < opts.minY) cursor = opts.minY;
+  for (const [text, override] of lines) {
     ctx.fillStyle = override || PALETTE.inkDim;
-    ctx.fillText(`${prefix || ''}${prefix ? ' ' : ''}${val}`, x, cursor);
-    cursor += cfg.fontSize + 2;
+    ctx.fillText(text, x, cursor);
+    cursor += step;
   }
   ctx.globalAlpha = 1;
-  return cursor - y;
+  ctx.textAlign = 'left';
+  return step * lines.length;
 }
 
 /**
@@ -161,10 +182,10 @@ function drawStats(ctx, s, x, y, cfg, font) {
  * @param {object} geom  { yOf, barX, barW, barsW, tick, clipTop, clipBottom }
  * @param {object} cfg   flattened TPO settings
  */
-function drawSession(ctx, s, geom, cfg, font, sessionColor, nextX) {
+function drawSession(ctx, s, geom, cfg, font, sessionColor, nextX, colX) {
   const { yOf } = geom;
   const rowTick = s.rowTick;
-  const x0 = Math.max(0, geom.barX(s.firstIndex) - geom.barW / 2) + cfg.leftPadding;
+  const x0 = colX + cfg.leftPadding;
   const room = Math.max(20, (nextX ?? geom.barsW) - x0 - 4);
 
   const rowH = Math.max(1, yOf(s.rows[0].price) - yOf(s.rows[0].price + rowTick));
@@ -240,6 +261,11 @@ function drawSession(ctx, s, geom, cfg, font, sessionColor, nextX) {
   ctx.font = `${fontSize}px ${font}`;
   const gap = cfg.expandBlocks ? Math.max(0.5, cellW * 0.12) : 0;
   const letterGap = cfg.expandLetters ? Math.max(0.5, cellW * 0.1) : 0;
+  /* Centre the glyph in its block rather than butting it against the left edge. Measured once,
+     not per row: every letter is from the same monospaced face at the same size, so one
+     measureText answers for all of them and the row loop stays a fill loop. */
+  const glyphW = showLetters ? (ctx.measureText('M').width || fontSize * 0.6) : 0;
+  const letterInset = Math.max(0.5, (cellW - glyphW) / 2);
 
   for (const r of s.rows) {
     const yTop = yOf(r.price + rowTick);
@@ -249,13 +275,14 @@ function drawSession(ctx, s, geom, cfg, font, sessionColor, nextX) {
     const cols = Math.min(r.count, maxCols);
     const alpha = (cfg.profileOpacity / 100) * fadeAlpha(r.total / s.maxTotal, cfg);
 
-    if (showLetters) {
-      ctx.globalAlpha = cfg.letterOpacity / 100;
-      ctx.fillStyle = letterColor(r);
-      for (let i = 0; i < cols; i++) {
-        ctx.fillText(r.letters[i], x0 + i * (cellW + letterGap) + 1, yTop + h - Math.max(0, (h - fontSize) / 2));
-      }
-    } else if (cfg.colorMode !== 'None') {
+    /* Blocks first, then the letters ON them.
+     *
+     * These used to be alternatives - letters OR blocks - and that is not what a market profile
+     * is. The reference draws the block for every TPO and prints the period letter inside it;
+     * "Show TPO Letters" adds the letter, it does not remove the profile. With the old either/or
+     * the letters-on default produced a scatter of characters with no silhouette, which is the
+     * one thing the chart exists to show. */
+    if (cfg.colorMode !== 'None') {
       ctx.globalAlpha = alpha;
       if (perBlock || gap) {
         /* One rectangle per block. Necessary when the colour varies along the row, and when the
@@ -268,6 +295,15 @@ function drawSession(ctx, s, geom, cfg, font, sessionColor, nextX) {
       } else {
         ctx.fillStyle = blockColor(r, r.letters[0]);
         ctx.fillRect(x0, yTop + 0.5, cols * cellW, h - 1);
+      }
+    }
+
+    if (showLetters) {
+      ctx.globalAlpha = cfg.letterOpacity / 100;
+      ctx.fillStyle = letterColor(r);
+      for (let i = 0; i < cols; i++) {
+        ctx.fillText(r.letters[i], x0 + i * (cellW + letterGap) + letterInset,
+          yTop + h - Math.max(0, (h - fontSize) / 2));
       }
     }
     ctx.globalAlpha = 1;
@@ -347,11 +383,22 @@ function drawSessionStructure(ctx, s, geom, cfg, font, box, nextX) {
     const yTop = yOf(hi + rowTick);
     const yBot = yOf(lo);
     const w = extend ? naked - x0 : (autoWidth ? profileW : Math.min(profileW, 40));
-    ctx.fillStyle = withAlpha(colour, 0.2);
-    ctx.fillRect(x0, yTop, Math.max(2, w), Math.max(1, yBot - yTop));
-    ctx.strokeStyle = withAlpha(colour, 0.8);
+    /* A wash and two rules, not a boxed-in rectangle. At profile width these bands are large, and
+       a hard border on all four sides read as a drawn object someone had placed on the chart
+       rather than as "these rows are single-printed". The horizontal edges carry the information -
+       where the range starts and stops - so they are the only ones drawn. */
+    ctx.fillStyle = withAlpha(colour, 0.16);
+    const bw = Math.max(2, w);
+    const bh = Math.max(1, yBot - yTop);
+    ctx.fillRect(x0, yTop, bw, bh);
+    ctx.strokeStyle = withAlpha(colour, 0.55);
     ctx.lineWidth = 1;
-    ctx.strokeRect(x0 + 0.5, yTop + 0.5, Math.max(2, w) - 1, Math.max(1, yBot - yTop) - 1);
+    ctx.beginPath();
+    ctx.moveTo(x0, Math.round(yTop) + 0.5);
+    ctx.lineTo(x0 + bw, Math.round(yTop) + 0.5);
+    ctx.moveTo(x0, Math.round(yTop + bh) - 0.5);
+    ctx.lineTo(x0 + bw, Math.round(yTop + bh) - 0.5);
+    ctx.stroke();
     if (textOn && label) {
       rangeLabel(ctx, x0 + Math.max(2, w) + 4, (yTop + yBot) / 2 + 3, label, textColor, textSize, font);
     }
@@ -533,6 +580,29 @@ function drawSessionMarks(ctx, s, geom, cfg, box, nextX) {
 }
 
 /**
+ * ONE session's profile, drawn into a column the caller chose.
+ *
+ * This is the seam between the two surfaces that draw market profile here. The chart derives the
+ * column from the timeline - a profile sits where its session sits - and the TPO Flow board lays
+ * columns out side by side at equal legibility. Both get the same blocks, the same value area,
+ * the same rays, the same structure marks, because there is one implementation of them.
+ *
+ * @param {object} opts { x0, nextX, sessionColor, font, marksCfg }
+ * @returns {object} the box: { x0, profileW, rowH, cellW, fontSize, inVa }
+ */
+export function drawProfile(ctx, s, geom, cfg, opts) {
+  const { x0, nextX, sessionColor, font } = opts;
+  const box = drawSession(ctx, s, geom, cfg, font, sessionColor, nextX, x0);
+  drawSessionVolumeProfile(ctx, s, geom, cfg, font, box, nextX);
+  drawSessionLevels(ctx, s, geom, cfg, font, box, nextX);
+  drawSessionStructure(ctx, s, geom, cfg, font, box, nextX);
+  /* Arrows and the profile candle read the UNSUPPRESSED config: they are marks on the profile
+     itself, never rays across the chart, so the naked-extend clamp does not apply to them. */
+  drawSessionMarks(ctx, s, geom, opts.marksCfg || cfg, box, nextX);
+  return box;
+}
+
+/**
  * Draw every visible session.
  *
  * @param {object} model  profile.js tpo() output
@@ -553,7 +623,7 @@ export function drawTpoSessions(ctx, model, geom, cfg) {
     const s = sessions[i];
     if (!s.rows.length) continue;
     const next = sessions[i + 1];
-    const nextX = next ? Math.max(0, geom.barX(next.firstIndex) - geom.barW / 2) : geom.barsW;
+    const nextX = next ? geom.barX(next.firstIndex) - geom.barW / 2 : geom.barsW;
 
     // session colour: 1 uses the TPO settings colour, 2-4 can override it
     const overrides = [null, cfg.s2Override && cfg.s2Color, cfg.s3Override && cfg.s3Color, cfg.s4Override && cfg.s4Color];
@@ -567,11 +637,17 @@ export function drawTpoSessions(ctx, model, geom, cfg) {
       phNakedExtend: false, plNakedExtend: false,
     };
 
-    const box = drawSession(ctx, s, geom, scfg, font, sessionColor, nextX);
-    drawSessionVolumeProfile(ctx, s, geom, scfg, font, box, nextX);
-    drawSessionLevels(ctx, s, geom, scfg, font, box, nextX);
-    drawSessionStructure(ctx, s, geom, scfg, font, box, nextX);
-    drawSessionMarks(ctx, s, geom, cfg, box, nextX);
+    const colX = geom.barX(s.firstIndex) - geom.barW / 2;
+    const box = drawProfile(ctx, s, geom, scfg, {
+      x0: colX, nextX, sessionColor, font, marksCfg: cfg,
+    });
+    /* A profile that has scrolled off does not get to keep its labels.
+     *
+     * The caption used to be clamped into view for every session, on-screen or not, so three days
+     * that had scrolled past the left edge printed three captions on top of each other in the
+     * left margin - describing profiles nobody could see, over the one profile they could. */
+    const onScreen = box.x0 + box.profileW > 0 && box.x0 < geom.barsW;
+    if (!onScreen) continue;
 
     if (cfg.showSessionNames) {
       ctx.font = `${cfg.fontInfoLabels}px ${font}`;
@@ -586,24 +662,130 @@ export function drawTpoSessions(ctx, model, geom, cfg) {
     const yBottom = Math.min(geom.clipBottom - 4, geom.yOf(s.stats.low) + cfg.fontInfoLabels + 6);
     drawStats(ctx, s, box.x0, yBottom, { ...cfg.mp, fontSize: cfg.fontInfoLabels }, font);
 
-    const yTop = Math.max(geom.clipTop + cfg.fontInfoLabels + 2, geom.yOf(s.stats.high) - 4);
-    drawStats(ctx, s, box.x0 + box.profileW + 6, yTop, { ...cfg.mp2, fontSize: cfg.fontInfoLabels }, font);
+    /* The second strip is the profile's CAPTION - what this distribution is: its POC, how the
+       TPOs split around it, the average candle. Centred over the profile and growing upward from
+       just above the session high, so it names the shape without ever landing on it. It used to
+       be pinned to the right of the profile at the pane's top, where a tall session pushed it
+       into the legend and a short one left it floating in space with nothing under it. */
+    /* LEFT-aligned on the profile's own left edge, not centred on it.
+       Centring put the caption in the middle of the chart, which is exactly the column the
+       period markers park their tags in - dHigh landed on top of the second and third lines. The
+       reference sets its caption against the left edge of the profile it belongs to, and that
+       edge is also the one place guaranteed to be clear of anything else this profile draws. */
+    const capX = Math.max(box.x0, (geom.left || 0) + 2);
+    /* The legend floor applies only to a caption that is actually UNDER the legend. It is a
+       top-LEFT block of a known width, not a full-width band: pushing every caption below it
+       dropped the caption of a profile in the middle of the chart 80px into its own blocks,
+       describing rows it was sitting on. */
+    const overLegend = capX < (geom.legendW || 0) + (geom.left || 0);
+    drawStats(ctx, s, capX, geom.yOf(s.stats.high) - 6,
+      { ...cfg.mp2, fontSize: cfg.fontInfoLabels }, font,
+      {
+        up: true,
+        minY: geom.clipTop + cfg.fontInfoLabels + 4
+          + (overLegend ? (geom.legendH || 0) : 0),
+      });
   }
 
-  /* Multiplier badges the reference shows so you never misread the grid you are looking at. */
-  ctx.font = `${cfg.fontInfoLabels}px ${font}`;
-  ctx.fillStyle = PALETTE.inkFaint;
-  ctx.textAlign = 'left';
-  const badges = [];
-  if (cfg.showTicksMultTop) badges.push(`TPO tick x${cfg.ticksPerBarMult}`);
-  if (cfg.showWidthMultChart) badges.push(`width x${cfg.widthMultiplier}`);
-  /* Below the overlay legend, which owns the top-left column. Printing both at clipTop put the
-     badge line straight through the first legend row. */
-  // past the CPL gutter, not at the canvas edge, or the badge prints over that column
-  if (badges.length) {
-    ctx.fillText(badges.join('   '), (geom.left || 0) + 4,
-      geom.clipTop + (geom.legendH || 0) + cfg.fontInfoLabels + 2);
+  /* The tick multiplier, stated where it cannot be missed and cannot collide.
+   *
+   * It used to print at the top LEFT under the legend, into the one column the legend, the
+   * auto-marker note and the first profile all already want; the badge landed on top of them.
+   * The top right of the price pane is empty on every chart, which is why the reference puts its
+   * own read-outs there. */
+  if (cfg.showTicksMultTop) {
+    ctx.font = `${cfg.fontInfoLabels}px ${font}`;
+    ctx.fillStyle = PALETTE.inkFaint;
+    ctx.textAlign = 'right';
+    ctx.fillText(`TPO tick x${cfg.ticksPerBarMult}`, geom.barsW - 8,
+      geom.clipTop + cfg.fontInfoLabels + 4);
+    ctx.textAlign = 'left';
   }
+
+  /* The width multiplier is a CONTROL, not a caption - the reference puts a "- 1x +" stepper on
+     the chart itself, because how wide a letter column is drawn is a thing you adjust while
+     looking at the profile, not a thing you go into a settings tree for. Drawn last so nothing
+     covers it, and its hit rectangles are published for the chart to route clicks to. */
+  tpoHits = [];
+  if (cfg.showWidthMultChart) drawWidthStepper(ctx, geom, cfg, font);
+}
+
+/* ------------------------------------------------------- the width stepper */
+
+/* Published per frame and read by the chart's pointer handlers, the same contract the legend
+   rows use. A control drawn on a canvas has to say where it is or it is a picture of a control. */
+let tpoHits = [];
+export const tpoControlHits = () => tpoHits;
+
+const STEPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
+
+/** The next value up or down the ladder the settings field itself allows. */
+export function stepWidth(current, dir) {
+  const i = STEPS.findIndex((v) => Math.abs(v - current) < 1e-6);
+  if (i < 0) return dir > 0 ? Math.min(10, current + 0.25) : Math.max(0.25, current - 0.25);
+  return STEPS[Math.max(0, Math.min(STEPS.length - 1, i + dir))];
+}
+
+/** Rounded rectangle path. Canvas2D roundRect is not on every engine this has to run on. */
+function roundRect(ctx, x, y, w, h, r) {
+  const rr = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rr);
+  ctx.arcTo(x + w, y + h, x, y + h, rr);
+  ctx.arcTo(x, y + h, x, y, rr);
+  ctx.arcTo(x, y, x + w, y, rr);
+  ctx.closePath();
+}
+
+function drawWidthStepper(ctx, geom, cfg, font) {
+  const label = `${cfg.widthMultiplier}x`;
+  const fs = Math.max(10, cfg.fontInfoLabels);
+  ctx.font = `${fs}px ${font}`;
+  const labelW = Math.max(26, ctx.measureText(label).width + 10);
+  const btn = 22;
+  const h = 22;
+  const w = btn * 2 + labelW;
+  const x = Math.round((geom.left || 0) + ((geom.barsW - (geom.left || 0)) - w) / 2);
+  const y = Math.round(geom.clipBottom - h - 10);
+  if (y < geom.clipTop) return;
+
+  ctx.globalAlpha = 0.92;
+  ctx.fillStyle = PALETTE.panel;
+  roundRect(ctx, x, y, w, h, 4);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = PALETTE.line;
+  ctx.lineWidth = 1;
+  roundRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, 4);
+  ctx.stroke();
+
+  // the two dividers, so the stepper reads as three targets rather than one pill
+  ctx.beginPath();
+  for (const dx of [btn, btn + labelW]) {
+    ctx.moveTo(Math.round(x + dx) + 0.5, y + 4);
+    ctx.lineTo(Math.round(x + dx) + 0.5, y + h - 4);
+  }
+  ctx.stroke();
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const atMin = cfg.widthMultiplier <= STEPS[0] + 1e-6;
+  const atMax = cfg.widthMultiplier >= STEPS[STEPS.length - 1] - 1e-6;
+  ctx.fillStyle = atMin ? PALETTE.inkFaint : PALETTE.inkDim;
+  ctx.fillText('−', x + btn / 2, y + h / 2);
+  ctx.fillStyle = PALETTE.ink;
+  ctx.fillText(label, x + btn + labelW / 2, y + h / 2);
+  ctx.fillStyle = atMax ? PALETTE.inkFaint : PALETTE.inkDim;
+  ctx.fillText('+', x + btn + labelW + btn / 2, y + h / 2);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+
+  tpoHits = [
+    { x, y, w: btn, h, act: 'widthDown', title: 'Narrower TPO columns' },
+    { x: x + btn, y, w: labelW, h, act: 'widthReset', title: 'Reset TPO column width to 1x' },
+    { x: x + btn + labelW, y, w: btn, h, act: 'widthUp', title: 'Wider TPO columns' },
+  ];
 }
 
 /* -------------------------------------------------------------- settings map */

@@ -1413,8 +1413,6 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
 /* min-width on the title alone was not enough: both children declare nowrap, so the title grew
    past the header instead of shrinking - at split-screen width it ran 217px off the edge. The
    name holds its full length and the status gives way, which is the right order to lose them. */
-.lv-title { display: flex; align-items: baseline; gap: 10px; min-width: 0; overflow: hidden; }
-.lv-name { font: var(--w-medium) var(--t-md) var(--ui); color: var(--ink); white-space: nowrap; }
 .lv-status {
   font: var(--t-xs) var(--ui);
   color: var(--ink-faint);
@@ -1423,10 +1421,6 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.lv-search { margin: 0 0 0 auto; flex: 0 0 150px; }
-.lv-search .im-search { height: 28px; border-radius: 6px; padding-left: 30px; }
-.lv-pills { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; max-width: 40%; }
-.lv-pills::-webkit-scrollbar { display: none; }
 .lv-body { display: flex; gap: 0; flex: 1 1 auto; min-height: 0; }
 .lv-stage { position: relative; flex: 1 1 auto; min-width: 0; overflow: hidden; }
 .lv-canvas { display: block; position: absolute; inset: 0; touch-action: none; }
@@ -2110,54 +2104,21 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 .lvs-bar-long { background: var(--sell-hi); transition: width 220ms ease; }
 .lvs-bar-short { flex: 1; background: var(--buy-hi); }
 
-/* "Largest longs" / "Largest shorts" LABEL the rows beneath them, so they take the micro-label
-   rather than a size and weight the rows already use. They were --t-md semibold in full ink -
-   identical to the size figure on every row under them - so the panel had a title, two sections
-   and forty rows all shouting at the same volume. */
+/* HyperDiscipline's section head: sentence case in full ink, separated by its margin rather than
+   by shouting. The uppercase micro-label that stood here belonged to a denser panel. */
 .lvs-section {
-  margin: 18px 0 4px;
-  font-size: var(--t-xs);
+  margin: 16px 0 2px;
+  font-size: var(--t-md);
   font-weight: var(--w-semi);
-  letter-spacing: var(--tr-label);
-  text-transform: uppercase;
-  color: var(--ink-faint);
+  color: var(--ink);
 }
-.lvs-section.first { margin-top: 2px; }
-/* The reference gives each side its own block: name and size on one line, count and value under
-   it, then a bar carrying that side's share of the whole. */
-.lvs-trow { margin: 10px 0 14px; }
-.lvs-tline { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.lvs-tname { display: flex; align-items: baseline; gap: 6px; font-size: var(--t-md); font-weight: var(--w-medium); }
-.lvs-tname.long { color: var(--buy-hi); }
-.lvs-tname.short { color: var(--sell-hi); }
 /* The chevron takes the row's own colour, and sits on the text's baseline rather than being
    centred against a line box it does not belong to. */
-.lvs-tname svg { flex: 0 0 auto; align-self: center; opacity: .85; }
-.lvs-tsize { font-size: var(--t-md); font-weight: var(--w-medium); color: var(--ink); font-variant-numeric: tabular-nums; }
-.lvs-tsub {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 2px;
-  font-size: var(--t-sm);
-  color: var(--ink-faint);
-  font-variant-numeric: tabular-nums;
-}
-.lvs-tusd { color: var(--ink-dim); }
 /* A RULE, NOT A PROGRESS BAR. Five pixels of rounded pill in a saturated brand colour is the
    single most recognisable piece of dashboard furniture there is, and it was carrying one number -
    this side's share of the total. A share is a length; it does not need a capsule around it, a
    track behind it, or a radius. Two pixels, square ends, on a hairline of ground: the same fact,
    read the same way, without the row looking like a download in progress. */
-.lvs-tbar {
-  margin-top: 8px;
-  height: 2px;
-  background: rgba(255, 255, 255, 0.06);
-  overflow: hidden;
-}
-.lvs-tfill { height: 100%; transition: width 220ms ease; }
-.lvs-tfill.long { background: var(--buy-hi); }
-.lvs-tfill.short { background: var(--sell-hi); }
 /* The rows bleed eight pixels either side so a hover highlight reaches into the panel's padding -
    the reference's own trick. Declared on the LIST rather than left to the rows, so the bleed is
    the container's intention instead of every child overflowing it. */
@@ -2207,17 +2168,8 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 .lvs-away.long { color: var(--sell-hi); }
 .lvs-away.short { color: var(--buy-hi); }
 
-/* STOPS HAVE A DIRECTION, NOT A SIDE - and reusing .long/.short here would have been a trap, so
-   they get their own names. On these rows `.long` means two different colours depending on the
-   element it lands on: .lvs-tname.long is GREEN, because a long position is green, while
-   .lvs-away.long is RED, because reaching a long's liquidation means selling. Both are right for
-   the liquidation panel. A stop has no such duality - a buy stop fires as buying and is green
-   wherever it appears - so .up and .down say exactly that, on every element, with no exceptions to
-   remember. */
-.lvs-tname.up { color: var(--buy-hi); }
-.lvs-tname.down { color: var(--sell-hi); }
-.lvs-tfill.up { background: var(--buy-hi); }
-.lvs-tfill.down { background: var(--sell-hi); }
+/* Stops have a DIRECTION, not a side: a buy stop fires as buying and is green wherever it
+   appears, so .up and .down mean one colour each with no exceptions to remember. */
 .lvs-away.up { color: var(--buy-hi); }
 .lvs-away.down { color: var(--sell-hi); }
 .lvs-more {

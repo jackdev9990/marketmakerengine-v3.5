@@ -180,7 +180,31 @@ const loadMin = () => {
 };
 
 const KINDS_KEY = 'orderflow.flows.kinds.v1';
-const KIND_LABEL = { liq: 'Liquidations', imminent: 'Imminent', close: 'Large closes' };
+
+/* WHAT THIS FEED CARRIES, in the order a reader ranks it.
+ *
+ * It is called Liquidations because that is what people come here for, and it carries four things
+ * because the reference channel does and because the other three are the same question at
+ * different distances: a position about to be forced out, a position being forced out, an order
+ * announcing that somebody intends to buy for the next two hours, and somebody choosing to close
+ * for a large profit. Any of them can be switched off; the name of the window is the thing it is
+ * FOR, not an inventory of what is in it. */
+const KIND_ORDER = ['liq', 'imminent', 'twap', 'close'];
+/* Everything except somebody's voluntary profit-taking, which is a different question from the one
+   this window is opened for. What the header calls "changed" is measured against THIS, not against
+   everything being on - a default that reports itself as a modification teaches a reader to ignore
+   the one place the chrome has to say the feed is narrowed. */
+const DEFAULT_KINDS = ['liq', 'imminent', 'twap'];
+const kindsAreDefault = (set) => set.size === DEFAULT_KINDS.length && DEFAULT_KINDS.every((k) => set.has(k));
+const KIND_LABEL = { liq: 'Liquidations', imminent: 'Imminent', twap: 'TWAPs', close: 'Large closes' };
+/* A row with no kind is a liquidation - the recording carried none before the other three existed,
+   and a day of scrollback should not become uncategorised because the schema grew. */
+const kindOf = (p) => (KIND_ORDER.includes(p?.kind) ? p.kind : 'liq');
+
+/* The scale's own labels, which are not the same thing as the sizes in the feed. A column of
+   notionals is read down and needs its cents ($53.20K beside $53.24K); a filter step is read once
+   and needs to be short enough that seven of them fit one track. */
+const stepLabel = (v) => (v >= 1e6 ? `${v / 1e6}M` : `${v / 1e3}K`);
 /* LIQUIDATIONS ONLY, by default.
  *
  * The feed carries large voluntary closes too - the reference channel publishes both - and the
@@ -188,15 +212,37 @@ const KIND_LABEL = { liq: 'Liquidations', imminent: 'Imminent', close: 'Large cl
  * take profit is answering two questions at once, and only one of them is why anyone opens a
  * liquidation feed. Closes stay a switch rather than a deletion: they are real events, cheap to
  * carry, and off is a better default than gone. */
+/* A NEW KIND HAS TO REACH THE PEOPLE WHO ALREADY USE THIS.
+ *
+ * The switches are remembered, so anyone who has opened the feed once has a stored set - and a set
+ * written before TWAPs existed cannot contain them. Without this, every existing reader would get
+ * the feature and never see it: the rows would arrive, the filter would drop them, and the only
+ * clue would be a switch they had no reason to look for.
+ *
+ * One shot, with its own key, and it ADDS rather than resets - somebody who deliberately turned
+ * imminent warnings off keeps them off. The pattern is the app's own (see the flowsLiqOnly
+ * migration in app.js); it lives here because this key belongs to this view. */
+const TWAP_MIGRATION_KEY = 'orderflow.migrated.flowsTwap';
+const addTwapOnce = (set) => {
+  try {
+    if (localStorage.getItem(TWAP_MIGRATION_KEY)) return set;
+    localStorage.setItem(TWAP_MIGRATION_KEY, '1');
+    if (set.has('twap')) return set;
+    set.add('twap');
+    localStorage.setItem(KINDS_KEY, JSON.stringify([...set]));
+  } catch { /* private mode: the default set already carries it */ }
+  return set;
+};
+
 const loadKinds = () => {
   try {
     const raw = JSON.parse(localStorage.getItem(KINDS_KEY) || 'null');
     /* IMMINENT IS ON BY DEFAULT, where large closes are not - it answers the same question the
        feed is opened for, one step earlier, rather than a different one. A reader who has already
        chosen their switches keeps them; only a fresh install gets the new default. */
-    const set = new Set(Array.isArray(raw) && raw.length ? raw : ['liq', 'imminent']);
-    return set.size ? set : new Set(['liq', 'imminent']);
-  } catch { return new Set(['liq', 'imminent']); }
+    const set = new Set(Array.isArray(raw) && raw.length ? raw : DEFAULT_KINDS);
+    return addTwapOnce(set.size ? set : new Set(DEFAULT_KINDS));
+  } catch { return new Set(DEFAULT_KINDS); }
 };
 
 const loadCoins = () => {
@@ -283,23 +329,40 @@ export function renderFlows(host, handlers = {}) {
   const state = {
     host, rows: [], seen: new Set(), scroller, stack, empty, src: null,
     min: loadMin(), coins: loadCoins(), kinds: loadKinds(), symbols: [], labels: new Map(), unseen: 0,
-    stuck: true, loading: false, exhausted: false, oldest: null, onDoc: null,
+    stuck: true, loading: false, exhausted: false, oldest: null, onDoc: null, painted: false,
+    lastStamp: '',
   };
 
-  /* ---- filter panel ---- */
+  /* ---- filter panel ----
+   *
+   * REBUILT AS THREE ANSWERS, not three heaps of chips. What was here was a column of uppercase
+   * labels over wrapping chip fields with an explanatory paragraph under it, which is the shape
+   * every generated settings panel has: it names each group and says nothing about the feed it is
+   * filtering.
+   *
+   * It reads as the three questions a person actually asks of this window - how big, what kind,
+   * which market - and each is answered in the idiom that fits it. The size is ONE welded control,
+   * because the choices are a scale and only one can be true. The kinds are ROWS carrying live
+   * counts, because the useful thing to know before switching one off is how much of the feed it
+   * is. The markets are chips ordered by what has actually printed, behind a search box once there
+   * are more than a screenful, because forty alphabetical chips is a wall.
+   *
+   * The vocabulary is the news feed's, deliberately - segment, row-with-a-count, chip - so the two
+   * feeds in this product read as one instrument rather than two designs.
+   */
   const minRow = el('div', 'fl-prow');
-  minRow.appendChild(el('div', 'fl-plabel', 'Minimum size'));
-  const minSteps = el('div', 'fl-steps');
-  minRow.appendChild(minSteps);
+  minRow.appendChild(el('div', 'fl-plabel', 'Minimum'));
+  const minSeg = el('div', 'fl-seg');
+  minRow.appendChild(minSeg);
   panel.appendChild(minRow);
 
-  /* Two kinds of event share this feed and they answer different questions, so either can be
-     turned off. Hyperdash carries both; a reader watching for forced exits does not always want
-     nine-figure profit-taking in the same column. */
+  /* The kinds share one feed and answer different questions, so any of them can be turned off:
+     forced exits, positions about to become forced exits, announced accumulation, and somebody
+     choosing to take a large profit. */
   const kindRow = el('div', 'fl-prow');
   kindRow.appendChild(el('div', 'fl-plabel', 'Events'));
-  const kindSteps = el('div', 'fl-steps');
-  kindRow.appendChild(kindSteps);
+  const kindList = el('div', 'fl-kinds');
+  kindRow.appendChild(kindList);
   panel.appendChild(kindRow);
 
   const coinRow = el('div', 'fl-prow');
@@ -310,32 +373,44 @@ export function renderFlows(host, handlers = {}) {
   coinAll.textContent = 'All';
   coinHead.appendChild(coinAll);
   coinRow.appendChild(coinHead);
+  /* The search only exists once it is needed. A box over eight chips is chrome; a box over forty
+     is the difference between finding ZEC and scanning for it. */
+  const coinFind = el('input', 'fl-find');
+  coinFind.type = 'text';
+  coinFind.placeholder = 'Find a market';
+  coinFind.spellcheck = false;
+  coinFind.hidden = true;
+  coinRow.appendChild(coinFind);
   const coinWrap = el('div', 'fl-coins');
   coinRow.appendChild(coinWrap);
   panel.appendChild(coinRow);
-  /* Said plainly rather than left to be discovered - and corrected: this note used to claim
-     Hyperliquid publishes no liquidation feed, which is what I believed when the feed was Bybit's.
-     It publishes no liquidation STREAM; every fill carries the account it belonged to, which is
-     both how these rows exist and why they name a wallet. */
-  panel.appendChild(el('div', 'fl-pnote',
-    'Hyperliquid perpetuals. Forced exits and large closes, each with the wallet that took it - '
-    + 'click an address to open it.'));
 
   const nameOf = (sym) => state.labels.get(sym) || coinOf(sym);
 
+  /* What the button says while the panel is shut, and it says what was CHANGED rather than
+     everything that is set: a reader who has narrowed the feed needs to see that from the header,
+     and one who has not should not be reading a settings summary. */
   const paintFilterBtn = () => {
     const n = state.coins.size;
-    const parts = [state.min ? money(state.min) : 'Any'];
+    const kindsOff = !kindsAreDefault(state.kinds);
+    const parts = [];
+    if (state.min !== DEFAULT_MIN) parts.push(state.min ? `$${stepLabel(state.min)}` : 'Any size');
     if (n) parts.push(n === 1 ? nameOf([...state.coins][0]) : `${n} markets`);
-    filterLabel.textContent = parts.join(' · ');
-    filterBtn.classList.toggle('on', state.min !== DEFAULT_MIN || n > 0);
+    if (kindsOff) parts.push(`${state.kinds.size} of ${KIND_ORDER.length} events`);
+    /* Nothing changed: it states the floor, which is the one number a reader needs to know is in
+       force without opening anything. */
+    filterLabel.textContent = parts.length ? parts.join(' \u00b7 ') : `$${stepLabel(state.min)}`;
+    filterBtn.classList.toggle('on', parts.length > 0);
   };
 
+  /* Sizes are a SCALE: one welded control with one answer lit. They read as steps because they sit
+     in a single track, where seven separate buttons wrapped into two ragged rows. */
   const paintSteps = () => {
-    minSteps.textContent = '';
+    minSeg.textContent = '';
     for (const v of MIN_STEPS) {
-      const b = el('button', `fl-step${v === state.min ? ' on' : ''}`, v ? money(v) : 'Any');
+      const b = el('button', `fl-segbtn${v === state.min ? ' on' : ''}`, v ? stepLabel(v) : 'Any');
       b.type = 'button';
+      b.title = v ? `${money(v)} and above` : 'Every print';
       b.addEventListener('click', () => {
         state.min = v;
         try { localStorage.setItem(MIN_KEY, String(v)); } catch { /* session only */ }
@@ -344,16 +419,35 @@ export function renderFlows(host, handlers = {}) {
         repaint(true);
         void fill();
       });
-      minSteps.appendChild(b);
+      minSeg.appendChild(b);
     }
   };
 
+  /* HOW MUCH OF THE FEED EACH KIND IS, counted from the rows actually held rather than declared.
+     A switch you are about to throw should say what throwing it will cost. */
+  const kindCounts = () => {
+    const n = { liq: 0, imminent: 0, twap: 0, close: 0 };
+    for (const p of state.rows) {
+      const k = kindOf(p);
+      if (n[k] != null && p.usd >= state.min && (!state.coins.size || state.coins.has(marketOf(p)))) n[k]++;
+    }
+    return n;
+  };
+
   const paintKinds = () => {
-    kindSteps.textContent = '';
-    for (const k of ['liq', 'imminent', 'close']) {
+    kindList.textContent = '';
+    const counts = kindCounts();
+    for (const k of KIND_ORDER) {
       const on = state.kinds.has(k);
-      const b = el('button', `fl-step${on ? ' on' : ''}`, KIND_LABEL[k]);
+      const b = el('button', `fl-kind${on ? ' on' : ''}`);
       b.type = 'button';
+      b.setAttribute('role', 'switch');
+      b.setAttribute('aria-checked', on ? 'true' : 'false');
+      /* The mark carries the kind's own ink - the ink its rows wear in the feed - so the switch
+         and the thing it switches are visibly the same object. */
+      b.appendChild(el('span', `fl-kmark k-${k}`));
+      b.appendChild(el('span', 'fl-kname', KIND_LABEL[k]));
+      b.appendChild(el('span', 'fl-kcount', counts[k] ? String(counts[k]) : ''));
       b.addEventListener('click', () => {
         if (on && state.kinds.size > 1) state.kinds.delete(k);
         else state.kinds.add(k);
@@ -363,17 +457,35 @@ export function renderFlows(host, handlers = {}) {
         repaint(true);
         void fill();
       });
-      kindSteps.appendChild(b);
+      kindList.appendChild(b);
     }
+  };
+
+  /* BUSIEST FIRST. Alphabetical put AAVE at the head of a list whose reader is looking for the
+     name that has been printing all morning, and buried it below the fold. */
+  const marketOrder = () => {
+    const n = new Map();
+    for (const p of state.rows) {
+      const m = marketOf(p);
+      if (m) n.set(m, (n.get(m) ?? 0) + 1);
+    }
+    return state.symbols.slice().sort((a, b) => (n.get(b) ?? 0) - (n.get(a) ?? 0) || a.localeCompare(b));
   };
 
   const paintCoins = () => {
     coinWrap.textContent = '';
     coinAll.textContent = state.coins.size ? 'Clear' : 'All';
     coinAll.classList.toggle('on', state.coins.size === 0);
-    for (const sym of state.symbols) {
+    coinFind.hidden = state.symbols.length <= 12;
+    const q = coinFind.value.trim().toUpperCase();
+    let shown = 0;
+    for (const sym of marketOrder()) {
+      const label = nameOf(sym);
+      /* A market already chosen stays visible whatever is typed, or clearing a filter would mean
+         un-typing the search that hid it first. */
+      if (q && !label.toUpperCase().includes(q) && !state.coins.has(sym)) continue;
       const on = state.coins.has(sym);
-      const b = el('button', `fl-chip${on ? ' on' : ''}`, nameOf(sym));
+      const b = el('button', `fl-chip${on ? ' on' : ''}`, label);
       b.type = 'button';
       b.addEventListener('click', () => {
         if (on) state.coins.delete(sym); else state.coins.add(sym);
@@ -384,9 +496,13 @@ export function renderFlows(host, handlers = {}) {
         void fill();
       });
       coinWrap.appendChild(b);
+      shown++;
     }
     if (!state.symbols.length) coinWrap.appendChild(el('div', 'fl-pnote', 'Waiting for the market list.'));
+    else if (!shown) coinWrap.appendChild(el('div', 'fl-pnote', `Nothing matching "${coinFind.value.trim()}".`));
   };
+
+  coinFind.addEventListener('input', () => paintCoins());
 
   coinAll.addEventListener('click', () => {
     state.coins.clear();
@@ -397,6 +513,10 @@ export function renderFlows(host, handlers = {}) {
   });
 
   filterBtn.addEventListener('click', () => {
+    /* The counts are of the feed as it stands NOW, so they are taken when the panel opens rather
+       than left at whatever they were when the view was mounted - which, on a fresh tab, is zero
+       of everything. */
+    if (panel.hidden) { paintKinds(); paintCoins(); }
     panel.hidden = !panel.hidden;
     filterBtn.classList.toggle('open', !panel.hidden);
   });
@@ -421,24 +541,34 @@ export function renderFlows(host, handlers = {}) {
    * the colour rather than left to the dot alone.
    */
   const rowEl = (p) => {
-    const isClose = p.kind === 'close';
+    const kind = kindOf(p);
+    const isClose = kind === 'close';
+    /* AN ANNOUNCEMENT, NOT A PRINT. A TWAP has not traded through the price on its row - it is an
+       order somebody has told the venue to work over the next hours, and the reference channel
+       publishes it for the same reason it publishes an imminent liquidation: it is the only row in
+       this feed about something that has not happened yet. Its colour is the direction of the
+       intent, which is the plain one - buying is green - where a liquidation's colour is the side
+       that got taken out and therefore reads inverted. */
+    const isTwap = kind === 'twap';
     /* NOT SOMETHING THAT HAPPENED. An imminent row is a position the map has measured sitting
        within a per cent of being closed out - the reference channel publishes these beside the
        liquidations and they are the more useful half, because a liquidation is news while a
        position about to be liquidated is still tradeable. It must never be mistaken for one, so
        it takes none of the size wash and wears the map's own warning ink instead. */
-    const isImminent = p.kind === 'imminent';
+    const isImminent = kind === 'imminent';
     /* A close is coloured by its RESULT, not by its side. A liquidation's colour says which side
        was forced out; a voluntary exit's only interesting fact is whether it made money. */
     const won = isClose && (p.pnl ?? 0) >= 0;
-    const tone = isClose ? (won ? 'up' : 'down') : (p.side === 'short' ? 'up' : 'down');
+    const tone = isClose ? (won ? 'up' : 'down')
+      : isTwap ? (p.side === 'long' ? 'up' : 'down')
+        : (p.side === 'short' ? 'up' : 'down');
     /* A voluntary close is a decision, not an accident, so it never takes the size paint - see the
        `close` rule in panel.css. Its heat is zero and it says so, rather than being tinted and
        then untinted by a later rule. */
-    const heat = isClose || isImminent ? 0 : heatOf(p.usd);
-    const wt = isClose || isImminent ? 0 : weightOf(p.usd);
+    const heat = isClose || isImminent || isTwap ? 0 : heatOf(p.usd);
+    const wt = isClose || isImminent || isTwap ? 0 : weightOf(p.usd);
     const row = el('div', `fl-row ${tone}${wt === 2 ? ' whale' : wt === 1 ? ' hot' : ''}`
-      + `${isClose ? ' close' : ''}${isImminent ? ' imminent' : ''}`);
+      + `${isClose ? ' close' : ''}${isImminent ? ' imminent' : ''}${isTwap ? ' twap' : ''}`);
     /* THE SIZE, HANDED TO CSS AS A NUMBER. The stylesheet mixes the tint from it, so there is one
        ramp rather than a JavaScript colour string that has to be kept in step with a theme it
        cannot see. Rounded to two places because a custom property that changes in the fourth
@@ -486,10 +616,26 @@ export function renderFlows(host, handlers = {}) {
        so the short form drops the verb and keeps it. Both are in the DOM and neither is a tenth
        grid child, because they live INSIDE the phrase cell. */
     const side = p.side === 'short' ? 'Short' : 'Long';
+    /* A TWAP's side is an instruction, not a position: the reference prints "Buy $11.40M", and a
+       buy order that is accumulating a long is still, in the sentence, a buy. */
+    const way = p.side === 'long' ? 'Buy' : 'Sell';
     const what = el('span', 'fl-what');
-    const verb = isImminent ? `Imminent ${side} Liquidation:` : `${isClose ? 'Closed' : 'Liquidated'} ${side}:`;
+    const verb = isTwap ? `TWAP ${way}:`
+      : isImminent ? `Imminent ${side} Liquidation:`
+        : `${isClose ? 'Closed' : 'Liquidated'} ${side}:`;
     what.appendChild(el('span', 'fl-what-full', verb));
-    what.appendChild(el('span', 'fl-what-abbr', isImminent ? `${side} soon` : side));
+    /* The narrow spelling is ONE WORD, because the cell is one word wide. "Short soon" was cut to
+       "Short so" - a word that is not a word - and the row already says it is imminent twice over:
+       in its amber and in the distance chip beside it. */
+    what.appendChild(el('span', 'fl-what-abbr', isTwap ? way : side));
+    /* HOW LONG IT RUNS AND HOW FAST, which is the whole reading of a TWAP - eleven million dollars
+       is a headline, eleven million over two and a half hours is a plan. It rides in the same chip
+       the imminent row's distance does, because both are the qualifier that makes their number
+       mean something. */
+    if (isTwap && p.minutes > 0) {
+      const hrs = p.minutes >= 60 ? `${Number((p.minutes / 60).toFixed(1))}h` : `${p.minutes}m`;
+      what.appendChild(el('span', 'fl-away fl-pace', `${hrs} · ${money(p.usd / p.minutes)}/min`));
+    }
     /* HOW FAR IT STILL HAS TO GO, which is the whole reading - "$10.94M @ 0.9% away". It rides
        with the phrase the way a close's realised PnL does, because only these rows carry one. */
     if (isImminent && Number.isFinite(p.away)) {
@@ -505,7 +651,9 @@ export function renderFlows(host, handlers = {}) {
     }
     row.appendChild(what);
     row.appendChild(el('span', 'fl-size', money(p.usd)));
-    /* The price on an imminent row is where it WILL go, not where anything traded. */
+    /* The price on an imminent row is where it WILL go, not where anything traded. On a TWAP it is
+       the mark the notional was struck at - neither a print nor a promise - and the connective
+       stays "at" because the column is three characters wide and "mark" rendered as "mar". */
     row.appendChild(el('span', 'fl-at', isImminent ? 'liq' : 'at'));
     row.appendChild(el('span', 'fl-price', `$${priceText(p.price)}`));
     /* THE WALLET. Bybit publishes that a long was closed and never whose; Hyperliquid publishes
@@ -527,7 +675,7 @@ export function renderFlows(host, handlers = {}) {
 
   const passes = (p) => p.usd >= state.min
     && (!state.coins.size || state.coins.has(marketOf(p)))
-    && state.kinds.has(p.kind === 'close' ? 'close' : p.kind === 'imminent' ? 'imminent' : 'liq');
+    && state.kinds.has(kindOf(p));
 
   const nearBottom = () => {
     const gap = state.scroller.scrollHeight - state.scroller.scrollTop - state.scroller.clientHeight;
@@ -585,7 +733,13 @@ export function renderFlows(host, handlers = {}) {
       legLine.appendChild(el('span', 'fl-leg fl-leg-more', `+${sorted.length - CASCADE_LEGS} more`));
     }
     box.appendChild(legLine);
+    /* Live only, for the same reason the rows are - a repaint redraws every cascade in the
+       scrollback, and twenty of them fading in at once is a screensaver. */
+    if (state.painted) box.classList.add('fresh');
     state.stack.appendChild(box);
+    /* The summary interrupts the run, so the next row states its minute again rather than looking
+       like it belongs to a time printed above the line. */
+    state.lastStamp = '';
   };
 
   /* The run is closed by silence as well as by the next print, or a cascade that ends the day
@@ -605,17 +759,55 @@ export function renderFlows(host, handlers = {}) {
     if (state.stack.dataset.lastDay !== day) {
       state.stack.dataset.lastDay = day;
       state.stack.appendChild(el('div', 'fl-day', dayLabel(day)));
+      state.lastStamp = '';
     }
     /* Only a forced close counts toward a run. An imminent warning has not happened yet and a
        voluntary exit is a decision; neither belongs in a total that says how much was taken out.
        They do not break a run either - a warning landing mid-cascade is part of the same minute. */
-    if (p.kind !== 'close' && p.kind !== 'imminent') {
+    if (kindOf(p) === 'liq') {
       const prev = state.run.rows[state.run.rows.length - 1];
       if (prev && p.ts - prev.ts > CASCADE_GAP_MS) closeRun();
       state.run.rows.push(p);
       state.run.total += p.usd;
     }
-    state.stack.appendChild(rowEl(p));
+    const node = rowEl(p);
+    /* THE CLOCK ONLY SPEAKS WHEN IT CHANGES.
+     *
+     * A cascade is twenty rows stamped 19:15, and printing that twenty times down the right edge
+     * makes a column out of a fact that was true once. Chat logs have always done this and every
+     * professional tape does it: the minute is stated when it turns over, and the rows underneath
+     * belong to it. The cell keeps its place in the grid either way, so nothing shifts - and the
+     * stamp comes back on hover, because a row you are pointing at should be able to say when it
+     * happened without you counting upwards. */
+    const stamp = hhmm(p.ts);
+    if (stamp === state.lastStamp) node.classList.add('same-min');
+    state.lastStamp = stamp;
+    state.stack.appendChild(node);
+    return node;
+  };
+
+  /* ARRIVING IS NOT THE SAME AS BEING PAINTED, and only one of them moves.
+   *
+   * A print that lands while you are watching is the one thing on this surface that genuinely
+   * happens, so it rises into place. A repaint - changing the minimum, opening the panel, paging
+   * the archive - is the same rows being drawn again, and animating those would mean the whole
+   * feed shimmering every time somebody touched a filter, which is exactly the tell this is meant
+   * to avoid. So the class is applied HERE, by the live path, and nowhere else.
+   *
+   * The stagger stops at four. Twenty prints of a cascade land in the same batch, and twenty
+   * queued delays would take almost a second to finish - the feed would be visibly playing an
+   * animation rather than reporting a market. */
+  const markFresh = (nodes) => {
+    if (!nodes.length || nodes.length > 24) return;
+    nodes.forEach((n, i) => {
+      if (!n) return;
+      n.classList.add('fresh');
+      if (i && i < 4) n.classList.add(`d${Math.min(i, 3)}`);
+      /* `will-change` is a promise the browser keeps until it is told otherwise, so the class comes
+         off the moment the row has arrived - a feed of four thousand permanently-promoted layers is
+         how a smooth thing becomes a slow one. */
+      n.addEventListener('animationend', () => n.classList.remove('fresh', 'd1', 'd2', 'd3'), { once: true });
+    });
   };
 
   function repaint(keepView = false) {
@@ -625,11 +817,13 @@ export function renderFlows(host, handlers = {}) {
       : null;
     state.stack.textContent = '';
     state.stack.dataset.lastDay = '';
+    state.lastStamp = '';
     state.stack.appendChild(older);
     /* The runs are rebuilt with the rows, because the filter decides what is in them: a repaint
        after the minimum changes has to re-add the cascades from what survives it. */
     runReset();
     clearTimeout(state.runTimer);
+    state.painted = false;
     if (!shown.length) {
       state.stack.appendChild(state.empty);
     } else {
@@ -638,6 +832,7 @@ export function renderFlows(host, handlers = {}) {
       if (last && Date.now() - last.ts > CASCADE_GAP_MS) closeRun();
       else armRunTimer();
     }
+    state.painted = true;
     paintOlder();
     if (anchor != null) state.scroller.scrollTop = state.scroller.scrollHeight - anchor;
     else toBottom();
@@ -691,10 +886,13 @@ export function renderFlows(host, handlers = {}) {
       return;
     }
 
+    /* The panel's own counts are part of the feed, not a snapshot taken when it opened. */
+    if (!panel.hidden) paintKinds();
     const shown = fresh.filter(passes);
     if (!shown.length) return;
     if (state.empty.parentNode) state.empty.remove();
-    for (const p of shown) appendRow(p);
+    const arrived = shown.map((p) => appendRow(p));
+    markFresh(arrived);
     armRunTimer();
 
     if (state.stuck) {
