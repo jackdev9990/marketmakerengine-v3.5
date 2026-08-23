@@ -35,6 +35,7 @@ import { lucide } from './icons.js';
 import { showMenuAt } from './menu.js';
 import { askText, askConfirm } from './ask.js';
 import { full, short } from './draw.js';
+import { setTicker } from './ticker.js';
 
 const LISTS_KEY = 'orderflow.watchlists.v1';
 /* The single list this feature shipped with. Read once, wrapped as the first named list, and then
@@ -453,7 +454,10 @@ function build() {
     const sym = el('span', 'wl-sym');
     sym.appendChild(el('span', 'wl-mark', baseOf(r.symbol).slice(0, 4)));
     const names = el('span', 'wl-names');
-    names.appendChild(el('b', null, r.symbol));
+    /* The same instrument name the toolbar and the picker say, set the same way - see
+       lib/ticker.js. The list already knows the base for the mark beside it, so this is the
+       venue's own answer rather than a tail guessed from the string. */
+    names.appendChild(setTicker(el('b'), r.symbol, baseOf(r.symbol)));
     names.appendChild(el('i', null, r.venue));
     sym.appendChild(names);
     row.appendChild(sym);

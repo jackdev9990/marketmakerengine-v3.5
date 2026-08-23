@@ -1117,11 +1117,15 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
   border-right: 1px solid var(--line);
   overflow-y: auto;
 }
+/* The one word over the category rail. It had the micro-label's ink and size and neither its
+   weight nor its case, which at 10px in the faintest ink is a head you cannot see. */
 .im-cathead {
   padding: 6px 8px 5px;
   color: var(--ink-faint);
   font-size: var(--t-xs);
-  
+  font-weight: var(--w-semi);
+  letter-spacing: var(--tr-label);
+  text-transform: uppercase;
 }
 /* Icon + label rows; the active one sits on a quiet pill, the reference's own nav grammar. */
 .im-cat {
@@ -2106,7 +2110,18 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 .lvs-bar-long { background: var(--sell-hi); transition: width 220ms ease; }
 .lvs-bar-short { flex: 1; background: var(--buy-hi); }
 
-.lvs-section { margin: 16px 0 2px; font-size: var(--t-md); font-weight: var(--w-semi); color: var(--ink); }
+/* "Largest longs" / "Largest shorts" LABEL the rows beneath them, so they take the micro-label
+   rather than a size and weight the rows already use. They were --t-md semibold in full ink -
+   identical to the size figure on every row under them - so the panel had a title, two sections
+   and forty rows all shouting at the same volume. */
+.lvs-section {
+  margin: 18px 0 4px;
+  font-size: var(--t-xs);
+  font-weight: var(--w-semi);
+  letter-spacing: var(--tr-label);
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
 .lvs-section.first { margin-top: 2px; }
 /* The reference gives each side its own block: name and size on one line, count and value under
    it, then a bar carrying that side's share of the whole. */
