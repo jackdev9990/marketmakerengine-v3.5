@@ -151,6 +151,17 @@ export const DEFAULTS = {
   maxWidthOn: false,
   maxWidthPx: 250,
 
+  /* WHERE THE HISTOGRAM SITS IN THE STACK, and it has to be a choice.
+   *
+   * Behind the price is right on a candle chart and it is what both references do: the profile is
+   * context, price is the reading, and a wall of translucent rows over the bars muddies both.
+   *
+   * It is WRONG on a footprint. Cluster boxes are opaque and cover the whole bar, so a profile
+   * underneath them is not quiet - it is gone. Neither layer wins that argument: over the clusters
+   * the profile is mud, under them it is invisible. So it is a switch, defaulting to the candle
+   * chart because that is the one a clean chart is. */
+  behindPrice: true,
+
   /* ---- Ours, beyond either reference ---- */
   gradient: false,
   rotateGradient: false,
@@ -194,6 +205,10 @@ function rgbaHex(hex, a) {
   const h = String(hex).replace('#', '').slice(0, 6);
   return '#' + h + Math.round(Math.max(0, Math.min(1, a)) * 255).toString(16).padStart(2, '0');
 }
+
+/** Whether this profile's histogram belongs under the candles. Read by the drawing layer, which
+    decides which pass a drawing appears in before it knows anything else about it. */
+export const drawsUnderPrice = (d) => optOf(d, 'behindPrice') !== false;
 
 /** True when the chart is drawn on a light ground; perceptual, because green carries the weight. */
 function lightGround() {
@@ -765,7 +780,10 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer } = {}) {
    *
    * `layer` is undefined for callers that have not been split - the gate, and anything drawing a
    * preview - and those get the whole object in one pass. */
-  const under = layer !== 'over';
+  /* A profile set to draw OVER price has no under-pass at all: everything it paints belongs to
+     the over-pass, and letting the under-pass through would paint the histogram twice. */
+  const behind = optOf(d, 'behindPrice') !== false;
+  const under = behind ? layer !== 'over' : layer === undefined || layer === 'over';
   const over = layer !== 'under';
 
   const t0 = Math.min(d.points[0].t, d.points[1].t);

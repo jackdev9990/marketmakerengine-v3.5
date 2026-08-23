@@ -496,6 +496,9 @@ function openFrvpDialog(id, onChange) {
       page.appendChild(sub('Value Area Up', swatch('vaUpColor')));
       page.appendChild(sub('Value Area Down', swatch('vaDownColor')));
       page.appendChild(sub('Histogram Box', swatch('histogramBox')));
+      /* Off means the histogram draws over the candles. Worth reaching for on a footprint chart,
+         where the cluster boxes are opaque and a profile behind them cannot be seen at all. */
+      page.appendChild(sub('Behind price', flag('behindPrice')));
     }
     page.appendChild(levelRow('VAH', 'showVah', 'vahColor', 'vahStyle'));
     page.appendChild(levelRow('VAL', 'showVal', 'valColor', 'valStyle'));

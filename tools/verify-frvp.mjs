@@ -437,6 +437,31 @@ for (const [label, extra] of combos) {
   if (!wrongSide) ok('the info panel belongs to its ground and knocks out what is behind it');
 }
 
+/* BEHIND PRICE IS A SWITCH, AND BOTH SIDES OF IT HAVE TO WORK.
+ *
+ * Behind is right on a candle chart and wrong on a footprint, where the cluster boxes are opaque
+ * and a profile under them is not quiet but gone. The failure mode of a layer switch is painting
+ * the histogram in BOTH passes, which on a translucent fill is a different colour from the one
+ * that was chosen and looks like a palette bug rather than a layering one. */
+{
+  const geom = geomFor(0.4, { oiSeries, rekt });
+  for (const [name, extra] of [['behind', {}], ['in front', { frvpBehindPrice: false }]]) {
+    const u = stubCtx();
+    const o2 = stubCtx();
+    const both = stubCtx();
+    drawFrvp(u, drawing(extra), pts, geom, { layer: 'under' });
+    drawFrvp(o2, drawing(extra), pts, geom, { layer: 'over' });
+    drawFrvp(both, drawing(extra), pts, geom, {});
+    if (u.ops + o2.ops === both.ops) ok(`${name}: the passes still partition the drawing`);
+    else bad(`${name}: the passes partition the drawing`, `${u.ops} + ${o2.ops} != ${both.ops}`);
+  }
+  /* ...and in front means the under-pass has nothing to do at all. */
+  const front = stubCtx();
+  drawFrvp(front, drawing({ frvpBehindPrice: false }), pts, geom, { layer: 'under' });
+  if (front.ops === 0) ok('in front: the under pass paints nothing');
+  else bad('in front: the under pass paints nothing', `${front.ops} ops`);
+}
+
 /* THE TWO PASSES SHARE ONE BUILD.
  *
  * Both need the rows, the value area and the POC, and both used to derive them from every cell in

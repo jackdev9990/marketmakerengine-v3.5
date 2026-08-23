@@ -38,7 +38,11 @@ page.on('pageerror', (e) => errors.push(String(e)));
 
 /* The root page is the SHELL; the chart lives in a panel iframe. Everything below drives the
    frame, and the shot is still taken on the page so the chrome around it is in the picture. */
-await page.goto('http://localhost:8080/', { waitUntil: 'domcontentloaded' });
+/* Point at PRODUCTION when asked. Localhost proves the code runs; only the live site proves the
+   thing he actually opens is the thing that was built. */
+const ORIGIN = process.env.FRVP_ORIGIN || 'http://localhost:8080';
+
+await page.goto(ORIGIN + '/', { waitUntil: 'domcontentloaded' });
 await page.waitForSelector('iframe', { timeout: 30_000 });
 const fh = await page.waitForFunction(() => {
   for (const f of document.querySelectorAll('iframe')) {
