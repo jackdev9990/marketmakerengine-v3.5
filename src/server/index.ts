@@ -45,6 +45,7 @@ const hlFillsCache = new Map<string, { at: number; fills: unknown }>();
 import { readDay, archivedDays, archivedCoins } from '../liqmap/archive.js';
 import { cvdSeedBefore, warmCvdIndex } from '../store/cvdIndex.js';
 import { scheduleCatchUp } from '../backfill/catchup.js';
+import { scheduleGapFill } from '../live/gapFill.js';
 import { scheduleOiCatchUp } from '../backfill/oiCatchUp.js';
 import { loadCatalogue, groupIntoPairs, type SymbolListing } from '../venues/catalogue.js';
 import { loadManifest } from '../store/warehouse.js';
@@ -1872,6 +1873,11 @@ const server = createServer((req, res) => {
 // venues publish a day's file about a day after it closes, so an idle install silently develops
 // a hole. Keep every grid on disk current without anyone remembering to run a command.
 scheduleCatchUp();
+
+/* And for TODAY, which no archive covers yet: the minutes the recorder was not listening for get
+   their open, high, low and close from the venue's own candles. Extremes only - a candle carries
+   no distribution, so a filled minute contributes nothing to a profile. See gapFill.ts. */
+scheduleGapFill();
 
 /* Start recording liquidations the moment the server does, not the moment a browser opens one.
    This is the only copy of this data that will ever exist - Bybit sells no archive of it - so

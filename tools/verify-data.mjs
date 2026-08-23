@@ -44,6 +44,32 @@ for (const grid of grids) {
       try { b = JSON.parse(line); } catch { return say(file, i + 1, 'unparseable line'); }
       checked++;
 
+      /* A CANDLE-FILLED BAR is a different object and says so.
+       *
+       * The recorder cannot hear minutes it was not running for, and the archive that repairs
+       * them properly lands about a day later; until then the venue's own candle gives those
+       * minutes their open, high, low, close and volume. What a candle cannot give is where
+       * inside its range the volume sat, so the bar carries no cells and claims no side split -
+       * and the cell relationships below would be a lie to assert about it.
+       *
+       * The invariants that DO apply are checked instead, and they are the strict ones: it must
+       * claim nothing it cannot support. */
+      if (b.src === 'candle') {
+        if (b.cells.length) say(file, i + 1, 'a candle-filled bar must carry no cells');
+        if (b.totalBid !== 0 || b.totalAsk !== 0 || b.delta !== 0) {
+          say(file, i + 1, `a candle carries no side split, so bid/ask/delta must be zero - got ${b.totalBid}/${b.totalAsk}/${b.delta}`);
+        }
+        if (b.trades !== 0) say(file, i + 1, 'a candle does not count trades');
+        if (!(b.high >= b.low && b.high >= b.open && b.high >= b.close
+          && b.low <= b.open && b.low <= b.close)) {
+          say(file, i + 1, `candle OHLC out of order: o${b.open} h${b.high} l${b.low} c${b.close}`);
+        }
+        if (!(b.volume >= 0)) say(file, i + 1, `candle volume ${b.volume}`);
+        if (b.timeStart <= prevStart) say(file, i + 1, 'bars out of order');
+        prevStart = b.timeStart;
+        return;
+      }
+
       const cellVol = b.cells.reduce((s, c) => s + c.bidVol + c.askVol, 0);
       const cellDelta = b.cells.reduce((s, c) => s + (c.askVol - c.bidVol), 0);
 

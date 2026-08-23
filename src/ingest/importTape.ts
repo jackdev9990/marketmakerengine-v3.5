@@ -85,7 +85,9 @@ export function parseTapeCsv(path: string, venue: string, symbol: string): Map<s
   return byDay;
 }
 
-function readDayFile(key: DatasetKey, date: string): Map<number, FootprintBar> {
+/** What a grid already holds for a day, keyed by bar start. Exported for the gap fill, which
+ *  merges into the same file under the same rule: the tape wins where it has anything. */
+export function readDayFile(key: DatasetKey, date: string): Map<number, FootprintBar> {
   const out = new Map<number, FootprintBar>();
   const path = join(datasetDir(key), `${date}.ndjson`);
   if (!existsSync(path)) return out;

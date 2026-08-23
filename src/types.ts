@@ -48,6 +48,13 @@ export interface FootprintBar {
    *  rather than plausible-and-wrong. */
   deltaMax?: number;
   deltaMin?: number;
+  /** Built from the venue's own CANDLE rather than from trades, because the tape missed those
+   *  minutes and the daily archive that repairs them properly is not published yet. Its open,
+   *  high, low, close and volume are the venue's; it carries no cells and claims no side split,
+   *  because a candle says a minute traded between two prices and not where within that range
+   *  the volume sat. Marked so the numbers it cannot support are never asked of it - see
+   *  live/gapFill.ts and tools/verify-data.mjs. */
+  src?: 'candle';
 }
 
 /** App configuration. Footprint params are PLACEHOLDERS until read 1:1 from Exocharts. */
