@@ -313,6 +313,24 @@ function histPane(ctx, pane, bars, geom, cfg, label, valueOf, frameless) {
 
 /* ------------------------------------------------------------ open interest */
 
+/* The shaded body under an open-interest series, down to the pane floor.
+ *
+ * Shared by both modes on purpose. It reads as "this is a level, and here is how much of one",
+ * which is the whole reason the reference tool fills under its OI ribbon; drawn only under the
+ * line, the pane changed character entirely the moment candles were switched on. */
+function fillUnder(ctx, pts, inner, alpha) {
+  if (pts.length < 2) return;
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = PALETTE.oi;
+  ctx.beginPath();
+  ctx.moveTo(pts[0][0], inner.y + inner.h);
+  for (const [px, py] of pts) ctx.lineTo(px, py);
+  ctx.lineTo(pts[pts.length - 1][0], inner.y + inner.h);
+  ctx.closePath();
+  ctx.fill();
+  ctx.globalAlpha = 1;
+}
+
 export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
   const { plotW, barX, barW } = geom;
   const lastOi = oiBars && oiBars.length ? oiBars.filter(Boolean).slice(-1)[0] : null;
@@ -378,6 +396,15 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
      At extreme density a candle is one honest pixel; the flats-fuse below keeps the ribbon
      continuous either way. */
   const roomForCandles = true;
+
+  /* Fill first, so the candles sit ON the level rather than behind it. Same control and same
+     opacity as the line mode's fill - one "Fill session histogram" switch, both modes. */
+  if (cfg.candles && roomForCandles && cfg.fillSession !== false) {
+    const pts = [];
+    for (let i = 0; i < series.length; i++) if (series[i]) pts.push([barX(i), y(series[i].close)]);
+    fillUnder(ctx, pts, inner, (cfg.fillOpacity ?? 14) / 100);
+  }
+
   for (let i = 0; i < series.length; i++) {
     const o = series[i];
     if (!o) continue;
@@ -444,17 +471,11 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
     for (let i = 0; i < series.length; i++) {
       if (series[i]) pts.push([barX(i), y(series[i].close)]);
     }
-    if (pts.length > 1 && cfg.fillSession !== false) {
-      // the fill is what makes an open-interest line read as a level rather than a squiggle
-      ctx.globalAlpha = (cfg.fillOpacity ?? 14) / 100;
-      ctx.fillStyle = PALETTE.oi;
-      ctx.beginPath();
-      ctx.moveTo(pts[0][0], inner.y + inner.h);
-      for (const [px, py] of pts) ctx.lineTo(px, py);
-      ctx.lineTo(pts[pts.length - 1][0], inner.y + inner.h);
-      ctx.closePath();
-      ctx.fill();
-      ctx.globalAlpha = 1;
+    if (pts.length > 1) {
+      /* The fill is OPTIONAL, the line is not. Both used to sit inside one `fillSession !== false`
+         guard, so turning the fill off blanked the pane entirely - the control read as "hide this
+         indicator". The stroke now draws either way. */
+      if (cfg.fillSession !== false) fillUnder(ctx, pts, inner, (cfg.fillOpacity ?? 14) / 100);
       ctx.strokeStyle = PALETTE.oi;
       ctx.lineWidth = 1.5;
       ctx.lineJoin = 'round';
