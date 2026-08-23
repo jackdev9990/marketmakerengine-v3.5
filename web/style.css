@@ -2,33 +2,104 @@
  *
  * This shipped on the system stack, which on Windows resolves to Segoe UI - so the whole product
  * wore the operating system's face, and next to Segoe MDL2 toolbar glyphs it read as a Control
- * Panel applet with a chart in it. That is most of what "cheap" was. No tool anyone pays for
- * borrows the host OS's typography: a product's face is the cheapest identity it can own, and the
- * most expensive-looking thing it can lack.
+ * Panel applet with a chart in it. Replacing that with a webfont fixed the OS tell and introduced
+ * a second one: the face was INTER, and by 2026 Inter at 400/600 on a dark ground is the single
+ * most recognisable signature of a generated interface. Every tool a model writes wears it. A
+ * face that says "somebody typed a prompt" is worse than one that says "this is Windows",
+ * because the first also says the product had no author.
  *
- * Inter, self-hosted, one variable file for every weight. Chosen for its FIGURES: a trading
- * terminal is ninety per cent numbers, and Inter's tabular set locks every column without forcing
- * the labels into a monospace, which is the thing that makes a chart look unfinished.
+ * IBM PLEX SANS, self-hosted, one variable file per unicode range.
+ *
+ * Chosen for three things this screen actually needs:
+ *
+ *   FIGURES. A trading terminal is ninety per cent numbers. Plex's lining figures are drawn on a
+ *   single width with a flat, level baseline and an unambiguous 1 - and `tnum` locks the column
+ *   without forcing the labels into a monospace, which is what makes a chart look unfinished.
+ *
+ *   A SIBLING FOR THE DIGITS. The rule this stylesheet already states - labels in the UI face,
+ *   figures in a tabular one - only looks deliberate when the two faces share a skeleton. Plex
+ *   Sans and Plex Mono are the same design at two widths, so mixing them reads as one decision
+ *   rather than as two fonts that happened to be lying around. Inter had no such sibling, which
+ *   is why `--mono` kept collapsing back onto Inter itself.
+ *
+ *   VOICE, at 11px. Plex was drawn for engineering documents: open apertures, low stroke
+ *   contrast, squared-off curve joins, a straight-tailed y. Those survive rasterisation at the
+ *   sizes this chrome is set in, and they are what makes the difference between "clean" and
+ *   "default".
  *
  * Self-hosted rather than linked: a webfont CDN is a third party in the critical path of a page
- * whose whole promise is that the tape is live.
+ * whose whole promise is that the tape is live. Two ranges rather than one file, because latin-ext
+ * is 30KB nobody who types in English ever needs to fetch.
  */
+@font-face {
+  font-family: 'Plex Sans';
+  src: url('/fonts/ibm-plex-sans-latin-wght.woff2') format('woff2-variations');
+  font-weight: 100 700;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+                 U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
+                 U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Plex Sans';
+  src: url('/fonts/ibm-plex-sans-latin-ext-wght.woff2') format('woff2-variations');
+  font-weight: 100 700;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
+                 U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB,
+                 U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
 /* A tabular-figure face for the CANVAS.
  *
  * The DOM gets tabular numerals from `font-feature-settings` on body, but Canvas2D does not
  * inherit CSS - it takes a font shorthand string and nothing else. So every number the chart
- * draws was set in proportional Inter, and the legend's OHLC row reflowed on every tick as digits
- * changed width. A second @font-face over the same file, with the feature baked in, is the only
- * way to hand canvas a tabular font by name. */
+ * draws was set in a proportional face, and the legend's OHLC row reflowed on every tick as
+ * digits changed width. A second @font-face over the same file, with the feature baked in, is
+ * the only way to hand canvas a tabular font by name. */
 @font-face {
-  font-family: 'Inter Tabular';
-  src: url('/fonts/InterVariable.woff2') format('woff2-variations');
-  font-weight: 100 900;
+  font-family: 'Plex Sans Tabular';
+  src: url('/fonts/ibm-plex-sans-latin-wght.woff2') format('woff2-variations');
+  font-weight: 100 700;
   font-style: normal;
   font-display: swap;
   font-feature-settings: 'tnum' 1;
 }
 
+/* The FIGURE face: Plex Mono, the same design on a fixed width.
+ *
+ * Where it is used is a narrow list on purpose - tick fields, addresses, hex, accelerators, and
+ * the footprint's own cells - because mono everywhere reads as a terminal somebody is still
+ * building rather than as a product. Static cuts rather than a variable file: three weights is
+ * the whole range this interface asks of it, and 45KB of axis nobody travels is not worth the
+ * download on a page that has to show a live tape. */
+@font-face {
+  font-family: 'Plex Mono';
+  src: url('/fonts/ibm-plex-mono-latin-400.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Plex Mono';
+  src: url('/fonts/ibm-plex-mono-latin-500.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Plex Mono';
+  src: url('/fonts/ibm-plex-mono-latin-600.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Inter stays declared because it is still one of the choices under Interface font, and someone
+   who has set it should keep it. It is no longer the default and no longer named by any token, so
+   a profile that has never touched that setting never fetches the file. */
 @font-face {
   font-family: 'Inter';
   src: url('/fonts/InterVariable.woff2') format('woff2-variations');
@@ -96,19 +167,73 @@
   --primary-hover: #ffffff;
   --primary-ink: #101013;
 
-  /* Segoe UI Variable is the current native Windows face and the reason the chrome reads as part
-     of the OS rather than as a web page; the rest of the stack covers everything else. */
-  --ui: 'Inter', "Segoe UI Variable Text", "Segoe UI", -apple-system, system-ui, Roboto,
+  /* The fallbacks behind Plex are the host's own, in the order that degrades least: on the
+     handful of frames before the webfont lands, Segoe UI Variable is closer to Plex's metrics
+     than the generic sans-serif is, so the swap moves less. */
+  --ui: 'Plex Sans', "Segoe UI Variable Text", "Segoe UI", -apple-system, system-ui, Roboto,
         "Helvetica Neue", Arial, sans-serif;
-  /* Same family for display. Inter carries an optical-size axis, so the larger cuts correct
-     themselves rather than needing a second file. */
+  /* Same family for display. Plex is one design across the range; the size steps below carry the
+     optical corrections that a second file would otherwise have to. */
   --ui-display: var(--ui);
-  --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  /* Plex Mono is Plex Sans on a fixed width - the same skeleton, so the two never read as two
+     fonts. The platform monos stay behind it for a profile that fails to fetch. */
+  --mono: 'Plex Mono', ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
-  /* three sizes, no more */
-  --t-xs: 10px;
-  --t-sm: 11px;
-  --t-md: 12px;
+  /* ---------------------------------------------------------------- THE TYPE SCALE
+   *
+   * This said "three sizes, no more" and meant it. The stylesheets then grew twenty-one further
+   * sizes in hard pixels - 7, 7.5, 8, 9, 9.5, 10.5, 11.5, 13, 14, 15, 16, 17, 18, 20, 22, 27 -
+   * because every rung the three tokens did not offer had to be written by hand, and a rung
+   * written by hand is written slightly differently the next time. Nothing looks more generated
+   * than type that is ALMOST consistent: the eye cannot name the fault, it just reads the screen
+   * as unresolved.
+   *
+   * So: seven rungs, named for the JOB rather than the size, and they are the whole set. The
+   * three original names keep their meaning and their values so nothing shifts under the rules
+   * that already use them; the four new ones are the sizes those rules were reaching for.
+   *
+   * The steps are deliberately small at the bottom and open up at the top, because a UI reads
+   * 10 against 11 as two different things and 20 against 21 as a mistake.
+   */
+  --t-2xs: 9px;   /* micro: badge digits, axis sub-labels, the smallest thing that may exist */
+  --t-xs: 10px;   /* captions, column heads, status strip */
+  --t-sm: 11px;   /* the workhorse: toolbar, menus, most labels */
+  --t-md: 12px;   /* emphasis inside chrome, data rows, field values */
+  --t-lg: 14px;   /* dialog titles, section heads */
+  --t-xl: 18px;   /* empty-state and page headings */
+  --t-2xl: 22px;  /* the one display size, used twice */
+
+  /* WEIGHT.
+   *
+   * The interface ran on 400 and 600 and nothing between, which is why it read as either washed
+   * out or shouting. On a dark ground 400 loses its stems at 10-11px and 600 is a highlighter;
+   * 500 is what the whole chrome should have been sitting on, and it is now the default weight
+   * for anything that carries a value. Plex is variable, so 500 costs nothing.
+   */
+  --w-regular: 400;  /* prose, secondary labels */
+  --w-medium: 500;   /* values, active states, tickers - the workhorse */
+  --w-semi: 600;     /* headings and the one thing on a surface that must be found first */
+
+  /* TRACKING.
+   *
+   * Sixteen distinct letter-spacing values existed, several of them the same number spelled two
+   * ways, and three of them in PIXELS - which means they stop being tracking the moment anyone
+   * changes the interface size. Four values, all in em, and each has one job:
+   *
+   *   - a face's own spacing is correct at text sizes, so most things get NONE
+   *   - display sizes are spaced for text and need closing up
+   *   - uppercase micro-labels are the only thing that genuinely needs opening up
+   *   - a ticker is read as a shape, and one hair of space stops BTCUSDT reading as a word
+   */
+  --tr-tight: -.012em;  /* --t-lg and above */
+  --tr-none: 0;
+  --tr-ticker: .015em;
+  --tr-label: .07em;    /* uppercase only */
+
+  /* LEADING. Three, and the interface one is the default on body. */
+  --lh-tight: 1.2;   /* headings, single-line chrome */
+  --lh-ui: 1.4;      /* stacked labels, menu rows */
+  --lh-text: 1.55;   /* anything that is genuinely a paragraph */
 
   /* THE FLOATING STACK, named once.
      Windows own 40-900 and renumber themselves inside it (lib/window.js). Everything a window
@@ -131,30 +256,18 @@
 
   /* ------------------------------------------------------------- the button
    *
-   * The core identity: a control is a physical FACE you press, not a word that changes colour.
+   * The button is defined in controls.css, which loads directly after this sheet. It used to be
+   * defined here as a physical FACE - a gradient body, a lit rim, a thick bottom edge, a contact
+   * shadow, a pixel of press travel - and that recipe is gone. Two of the five appearances wore
+   * it and the other three each had to un-do it by hand, which is how it leaked back into the
+   * shipping look through the welded toolbar groups.
    *
-   * Four ingredients, and all four have to be there or it reads as a gradient rather than as an
-   * object. A body that is lighter at the top than the bottom, so the light has a direction. A
-   * one-pixel inset highlight along the top edge, which is the lit rim. A darker bottom border
-   * than the sides, which is the thickness of the face. And a contact shadow under it, which is
-   * the only thing that says it is ABOVE the surface rather than printed on it.
-   *
-   * Kept quiet on purpose. The difference between a control that feels physical and one that
-   * looks like a 2008 web button is entirely in the amounts: single pixels and alphas under .1.
+   * What survives here is the one token those rules shared with the rest of the chrome: the quiet
+   * ground a segmented group sits on. --btn-* is deliberately not replaced by a flat equivalent;
+   * a control's ground now comes from the palette (--panel-2, --sel) like every other surface, so
+   * there is nothing left for a button-only colour table to hold.
    */
-  --btn-top: #26262c;
-  --btn-bot: #1c1c21;
-  --btn-edge: #303038;
-  --btn-edge-bot: #141418;
-  --btn-hi: rgba(255, 255, 255, .07);
-  --btn-drop: rgba(0, 0, 0, .45);
-  --btn-top-hover: #2e2e35;
-  --btn-bot-hover: #232329;
-  --btn-sunk: rgba(0, 0, 0, .45);
-  /* The recessed track a segmented group sits in, and the raised face of the active pill. */
-  --track: rgba(0, 0, 0, .30);
-  --btn-on-top: #3a3a42;
-  --btn-on-bot: #2c2c33;
+  --track: rgba(255, 255, 255, .05);
 
   /* chrome band heights, kept in one place so the chart's share of the screen is a decision
      rather than an accident */
@@ -168,21 +281,12 @@
   --h-status: 20px;
 }
 
-/* On a light ground the face is lighter than its surround rather than darker, and the contact
-   shadow does most of the work - a highlight rim on white has nothing to be brighter than. */
+/* The light chrome. Only two things need saying now that a control is flat: the quiet ground a
+   segmented group sits on has to be a light-ground wash rather than a dark one, and the primary
+   action inverts - near-black on white, where the dark chrome runs near-white on black. The
+   control's own colours come from the palette above and need no second table. */
 :root[data-chrome-light] {
-  --btn-top: #ffffff;
-  --btn-bot: #f1f2f5;
-  --btn-edge: #d9dce3;
-  --btn-edge-bot: #c3c7d1;
-  --btn-hi: rgba(255, 255, 255, .9);
-  --btn-drop: rgba(16, 20, 30, .13);
-  --btn-top-hover: #ffffff;
-  --btn-bot-hover: #e9ebf0;
-  --btn-sunk: rgba(16, 20, 30, .16);
   --track: rgba(16, 20, 30, .07);
-  --btn-on-top: #ffffff;
-  --btn-on-bot: #eef0f4;
   --primary: #1b1d22;
   --primary-hover: #2a2d34;
   --primary-ink: #ffffff;
@@ -234,6 +338,14 @@ body {
   display: flex;
   flex-direction: column;
   height: 100dvh;
+  /* EVERY DIGIT THE SAME WIDTH, everywhere in the chrome.
+   *
+   * A UI face gives 1 a narrower slot than 8 by default, so a clock, a volume readout or a price
+   * that updates twice a second reflows by a pixel or two on every tick, and the row beside it
+   * shifts to make room. It is small enough that nobody names it and constant enough that
+   * everybody feels it - the difference between a readout that sits still and one that fidgets.
+   * The canvas has always drawn in a mono face; this is the chrome catching up. */
+  font-variant-numeric: tabular-nums;
 }
 body > .stage { flex: 1 1 auto; min-height: 0; }
 
@@ -738,16 +850,9 @@ button.sb:hover .sb-sub { color: var(--ink-dim); }
   position: relative;
   transition: background 110ms linear, color 110ms linear, box-shadow 90ms linear;
 }
-.tab:hover { color: var(--ink); }
-/* Raised, like every other current-thing in the window. */
-.tab.on {
-  color: var(--ink);
-  background: linear-gradient(180deg, var(--btn-on-top), var(--btn-on-bot));
-  border-color: var(--btn-edge);
-  border-bottom-color: var(--btn-edge-bot);
-  box-shadow: inset 0 1px 0 var(--btn-hi), 0 1px 2px var(--btn-drop);
-}
-.tab:active { transform: translateY(1px); }
+/* The rest of the tab - hover, the on-ground, the press - is the shared control system in
+   controls.css. A tab is a latch, and it latches the same way every other latch in the product
+   does: the quiet ground, full-strength ink, no frame. */
 
 /* The period leads, as a chip, the way the reference terminal leads its own tab with one. It is
    the thing that differs between two tabs on the same instrument, which is the common case. */
@@ -909,98 +1014,40 @@ button.sb:hover .sb-sub { color: var(--ink-dim); }
 
 /* --------------------------------------------------------------- pressables
 
-   A control is a physical FACE you press.
+   Gone from here, on purpose.
 
-   Four ingredients, and all four have to be there or it reads as a gradient rather than as an
-   object. A body lighter at the top than the bottom, so the light has a direction. A one-pixel
-   inset highlight along the top edge, which is the lit rim. A bottom border darker than the
-   sides, which is the thickness of the face. And a contact shadow under it, which is the only
-   thing saying it sits ABOVE the surface rather than printed on it.
+   This block used to build a physical FACE - a gradient body, a lit rim along the top, a bottom
+   border darker than the sides, a contact shadow, and a pixel of press travel - and hand it to
+   four selectors by name. That recipe is the 2008 web button, and naming its wearers by hand is
+   why it leaked: a control added to the toolbar later failed RAISED in three appearances and flat
+   in two, and the welded toolbar groups kept their rim in every one of them because the theme
+   that flattens listed the controls it flattens and the list had drifted.
 
-   WHICH controls get it is the other half of the design, and the first pass got it wrong by
-   giving it to all of them. Twenty-five raised boxes in one toolbar is not tactile, it is a
-   calculator: if everything is lifted, nothing is, and the row loses the hierarchy the face was
-   supposed to give it. The reference terminal raises three kinds of thing and leaves the rest as
-   text - which is why its chrome reads as calm while still feeling physical.
+   The system that replaces it is controls.css: four roles, three heights, one radius, applied by
+   role rather than by name. What stays here is only what is genuinely about THIS sheet's
+   layout - the sizes, the paddings and the type of each control - and the hover law, which the
+   system now states once for every role.
 
-   So the face goes on: standalone buttons that are the point of their surface, chips that carry
-   a value (the symbol, the tick stepper), and anything currently ON. Toolbar verbs are text that
-   lights on hover. */
-
-.ctl.strong,
-.th-preset,
-.newtab-view,
-.sb-btn {
-  background: linear-gradient(180deg, var(--btn-top), var(--btn-bot));
-  border: 1px solid var(--btn-edge);
-  border-bottom-color: var(--btn-edge-bot);
-  border-radius: var(--r);
-  box-shadow:
-    inset 0 1px 0 var(--btn-hi),
-    0 1px 1.5px var(--btn-drop);
-  transition: background 120ms linear, box-shadow 70ms linear, transform 70ms linear;
-}
-.ctl.strong:hover,
-.th-preset:hover,
-.newtab-view:hover,
-.sb-btn:hover {
-  background: linear-gradient(180deg, var(--btn-top-hover), var(--btn-bot-hover));
-  border-color: var(--btn-edge);
-}
-
-/* THE HOVER LAW, stated once and applied everywhere:
+   THE HOVER LAW, kept because it is the product's own and it is right:
 
    A control that has no face at rest never gains one on hover. Its ink lights to full white and
-   NOTHING appears - no plate, no border, no ground. A control that has a face at rest keeps its
-   physics: the face lightens, the ink lights. Inputs brighten their border, because the border is
-   what an input is. ON-states keep their ground - a state is not a hover.
-
-   The plate-on-hover pattern this replaces is the single loudest default-UI tell: a grey square
+   NOTHING appears - no plate, no border, no ground. A control that has a face keeps its frame and
+   brightens it. The plate-on-hover pattern is the single loudest default-UI tell: a grey square
    materialising behind a small glyph, twenty times across one toolbar. The expensive version of
    hover is luminance. */
-.ctl {
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: var(--r);
-  box-shadow: none;
-  transition: background 120ms linear, color 120ms linear, transform 70ms linear;
-}
-.ctl:hover { background: transparent; border-color: transparent; box-shadow: none; }
-
-/* The press. One pixel of travel; on a raised face the contact shadow collapses and the inner
-   shadow inverts, so it goes INTO the surface rather than merely darkening. One pixel is the
-   whole trick: two reads as a bounce, none reads as a picture of a button. */
-.ctl:active,
-.toggles button:active,
-.th-preset:active,
-.newtab-view:active,
-.sb-btn:active {
-  transform: translateY(1px);
-}
-.ctl.strong:active,
-.th-preset:active,
-.newtab-view:active,
-.sb-btn:active {
-  box-shadow: inset 0 2px 3px var(--btn-sunk);
-  border-bottom-color: var(--btn-edge);
-}
-
-/* Independent toggles are flat until they are ON, and then they are held down. */
-.toggles button {
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: var(--r);
-  box-shadow: none;
-  transition: background 120ms linear, color 120ms linear, box-shadow 70ms linear, transform 70ms linear;
-}
-
 
 /* -------------------------------------------------------- segmented groups
 
    The pattern the reference terminal uses everywhere - Live/Depth/Historical, Cross/10x,
-   Long/Short: a RECESSED track holding pills, where the active one is the only raised face and
-   the rest are flat text on the track. It states the choice as a position rather than as a
-   colour, which is why it survives without an accent. */
+   Long/Short: a track holding pills, where only the current one is marked. It states the choice
+   as a POSITION rather than as a colour, which is why it survives without an accent.
+
+   The track used to be a recessed well: a dark ground with an inset shadow to sink it. A well is
+   the same skeuomorphic claim the raised button made, from the other side, and it cost the row
+   contrast at exactly the size where contrast is all it has. It is a wash now - a ground one step
+   off the toolbar - and the marking of the current pill is the system's, in controls.css.
+
+   Geometry lives here; paint lives there. */
 .tf-quick {
   display: inline-flex;
   align-items: center;
@@ -1008,81 +1055,23 @@ button.sb:hover .sb-sub { color: var(--ink-dim); }
   padding: 2px;
   border-radius: calc(var(--r) + 3px);
   background: var(--track);
-  box-shadow: inset 0 1px 2px var(--btn-sunk);
 }
-.tfq {
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: var(--r);
-  box-shadow: none;
-  color: var(--ink-dim);
-  transition: background 120ms linear, color 120ms linear, box-shadow 70ms linear, transform 70ms linear;
-}
-.tfq:hover { color: var(--ink); }
-.tfq.on,
-.toggles button.on {
-  background: linear-gradient(180deg, var(--btn-on-top), var(--btn-on-bot));
-  border: 1px solid var(--btn-edge);
-  border-bottom-color: var(--btn-edge-bot);
-  box-shadow:
-    inset 0 1px 0 var(--btn-hi),
-    0 1px 2px var(--btn-drop);
-  color: var(--ink);
-}
-.tfq:active { transform: translateY(1px); }
+.tfq { padding: 0 7px; }
 
-/* The value cluster: instrument, time and tick are three ADJACENT boxes wearing one face each -
-   the reference's own left corner. Each is ONE face with zones inside, exactly the stepper's
-   recipe, so their children give up their own bodies. */
+/* The value cluster: instrument, time and tick are three ADJACENT boxes - the reference's own
+   left corner. Each is ONE field with zones inside it, so their children give up their own
+   bodies; the field itself, and that giving-up, are stated once in controls.css. */
 .sym-group,
 .tf-group {
   display: inline-flex;
   align-items: center;
-  height: 24px;
-  background: linear-gradient(180deg, var(--btn-top), var(--btn-bot));
-  border: 1px solid var(--btn-edge);
-  border-bottom-color: var(--btn-edge-bot);
-  border-radius: var(--r);
-  box-shadow: inset 0 1px 0 var(--btn-hi), 0 1px 1.5px var(--btn-drop);
+  height: var(--c-sm, 24px);
   flex: 0 0 auto;
+  overflow: hidden;
 }
-.sym-group .ctl,
-.tf-group .ctl,
-.tf-group .tfq {
-  background: transparent;
-  border: 0;
-  box-shadow: none;
-}
-/* Inside the welded group the ACTIVE cell is a flat tinted zone, not a raised chip - a
-   button-on-button read as "bulky, almost glitched". Crisp is a tint and the accent ink. */
-.tf-group .tfq.on {
-  background: var(--sel);
-  border: 0;
-  box-shadow: none;
-  color: var(--accent, var(--ink));
-  font-weight: 600;
-}
-.sym-group .ctl.strong { background: transparent; }
 
-/* The stepper is ONE face with three zones, not three stacked faces, so its children give up
-   their own body and keep only the press. */
-.stepper {
-  background: linear-gradient(180deg, var(--btn-top), var(--btn-bot));
-  border: 1px solid var(--btn-edge);
-  border-bottom-color: var(--btn-edge-bot);
-  border-radius: var(--r);
-  box-shadow: inset 0 1px 0 var(--btn-hi), 0 1px 1.5px var(--btn-drop);
-  height: 24px;
-}
-.stepper .ctl,
-.stepper .val {
-  background: transparent;
-  border: 0;
-  box-shadow: none;
-}
-.stepper .ctl:active { transform: none; }
-.stepper:has(.ctl:active) { box-shadow: inset 0 2px 3px var(--btn-sunk); }
-
+/* The stepper is ONE field with three zones, not three stacked fields. */
+.stepper { height: var(--c-sm, 24px); overflow: hidden; }
 
 @media (prefers-reduced-motion: reduce) {
   .ctl, .tfq, .toggles button, .th-preset, .newtab-view, .sb-btn { transition: none; }

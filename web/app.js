@@ -2922,7 +2922,7 @@ function draw() {
      * The face is Segoe UI first. The rest of this product deliberately does NOT wear the
      * operating system's typography - that was most of what "cheap" looked like - but this one
      * element is a 1:1 port of a Windows desktop application's mark, and on the machine it is
-     * being compared against, Segoe UI is literally the face it is being compared to. Inter
+     * being compared against, Segoe UI is literally the face it is being compared to. Plex Sans
      * carries it everywhere else.
      *
      * Sharpness, unchanged and still load-bearing: positions and sizes land on whole DEVICE
@@ -2930,7 +2930,7 @@ function draw() {
      * alpha is baked into the fill rather than composited over a finished glyph, and the baseline
      * comes from the measured cap height rather than from textBaseline 'middle', which falls
      * wherever a given face's metrics put it. */
-    const WM_FONT = '"Segoe UI", "Segoe UI Variable Text", Inter, system-ui, -apple-system, sans-serif';
+    const WM_FONT = '"Segoe UI", "Segoe UI Variable Text", "Plex Sans", system-ui, -apple-system, sans-serif';
     const dpr = Math.min(2, devicePixelRatio || 1);
     const snap = (v) => Math.round(v * dpr) / dpr;
 

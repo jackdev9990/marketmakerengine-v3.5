@@ -46,22 +46,36 @@ export const PALETTE = {
   rektShort: '#26a69a',
   sessionMarker: '#5a5a61',
   dayMarker: '#7a7a82',
-  mono: 'ui-monospace, "SF Mono", Menlo, Consolas, monospace',
+  mono: '"Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace',
   /* The INTERFACE face, for the things on the canvas that are chrome rather than data: pane
      names, legend rows, empty-state notes. Setting those in the monospace face is what makes a
      chart look like a terminal someone is still building - the reference tools set their legends
      in the same UI face as the rest of the application, and only the DIGITS in mono. */
-  ui: '"Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+  ui: '"Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
   /* The same face with tabular figures baked in, for anything on the canvas that is a NUMBER.
      Canvas2D cannot inherit font-feature-settings, so a proportional face makes every readout
      reflow as its digits change width - which on a live chart is every tick. */
-  uiNum: '"Inter Tabular", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+  uiNum: '"Plex Sans Tabular", "Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
 };
+
+/* One canvas font string, from one place.
+ *
+ * Canvas2D takes a shorthand and nothing else, so twenty-one call sites across the liquidation
+ * views each wrote their own - every one of them naming a family in a literal. When the product's
+ * face changed, the chart changed and those views did not, which is the exact shape of a bug
+ * nobody files and everybody sees. They call this instead.
+ *
+ * Always the TABULAR cut: canvas text in this application is nearly always a readout, and the
+ * feature is a no-op on a string with no digits.
+ */
+export function cfont(px, weight = 400) {
+  return `${weight === 400 ? '' : `${weight} `}${px}px ${PALETTE.uiNum}`;
+}
 
 /* Three families, as the reference offers. Monospace is the default because footprint numbers only
  * line up into readable columns when every glyph is the same width. */
 export function fontStack(name) {
-  if (name === 'System') return '"Inter", system-ui, -apple-system, "Segoe UI", sans-serif';
+  if (name === 'System') return '"Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif';
   if (name === 'Condensed') return '"Roboto Condensed", "Arial Narrow", ui-monospace, monospace';
   return PALETTE.mono;
 }
@@ -738,7 +752,17 @@ export function drawClusters(ctx, bar, geom, cfg, basisFor) {
   const mode = cfg.clusterMode;
   if (mode === 'Void') return;
 
-  const { x, w, yOf, tick } = geom;
+  const { yOf, tick } = geom;
+  const dpr = deviceRatio(geom);
+  const px = 1 / dpr; // one device pixel, in the units this context draws in
+  /* HORIZONTAL POSITION IS QUANTISED ONLY WHEN THE VIEW IS STILL.
+   *
+   * Sub-pixel x is what makes a drag look continuous - quantise it and the bars advance in
+   * visible steps - and at rest it buys nothing while costing every vertical edge in the ladder,
+   * which lands on a fraction of a pixel and gets washed across two. Fractional while it moves,
+   * on the grid the moment it stops; see where `crisp` is set. */
+  const x = geom.crisp === false ? geom.x : snapTo(geom.x, dpr);
+  const w = geom.crisp === false ? geom.w : Math.max(px, snapTo(geom.x + geom.w, dpr) - x);
   const basis = basisFor(bar);
   /* Two bases, because a cluster and a profile ask different questions. The SHADE basis is
      normalised across neighbouring candles - that is the whole point of comparing heat between
@@ -769,9 +793,6 @@ export function drawClusters(ctx, bar, geom, cfg, basisFor) {
      for the value area no longer composites to grey, and two rows sharing an edge no longer
      blend twice along it. */
   ctx.globalAlpha = 1;
-
-  const dpr = deviceRatio(geom);
-  const px = 1 / dpr; // one device pixel, in the units this context draws in
 
   for (let i = 0; i < bar.cells.length; i++) {
     const c = bar.cells[i];
@@ -959,7 +980,14 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
      Side colour returns only where the cell is unpainted and colour is the only carrier. When no
      basis reaches here (older harnesses), the neutral ink stands. */
   const grounded = basis != null && cfg.clusterMode !== 'Void';
-  const { x, w, yOf, tick, cellH } = geom;
+  const { yOf, tick, cellH } = geom;
+  const dprT = deviceRatio(geom);
+  const x = geom.crisp === false ? geom.x : snapTo(geom.x, dprT);
+  const w = geom.crisp === false ? geom.w : Math.max(1 / dprT, snapTo(geom.x + geom.w, dprT) - x);
+  /* A glyph rastered at a fractional x is resampled across two columns of pixels, which is the
+     softness that survives every other sharpening. The anchor lands on the device grid whenever
+     the view is still. */
+  const atX = (v) => (geom.crisp === false ? v : snapTo(v, dprT));
   if (cellH < (cfg.minClusterHeightForText ?? 7)) return;
   /* The SAME bases the fill pass used. A profile mode's ink depends on whether that side's bar
      reached under its digits, and that is a fraction of a basis - so the two passes have to be
@@ -985,7 +1013,7 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
     return g ? inkFor(g) : bare;
   };
 
-  const dpr = deviceRatio(geom);
+  const dpr = dprT;
   const px = 1 / dpr;
   const twoSided = cfg.textMode === 'Bid-Ask' || cfg.textMode === 'Imbalance';
 
@@ -1068,7 +1096,7 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
            neutral is whichever ink survives that cell's ground. */
         ctx.fillStyle = inkAt(c, total, null, dim, PALETTE.ink);
         ctx.textAlign = 'center';
-        ctx.fillText(txt, x + w / 2, baseline);
+        ctx.fillText(txt, atX(x + w / 2), baseline);
         break;
       }
       case 'Delta': {
@@ -1086,7 +1114,7 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
         ctx.fillStyle = inkAt(c, total, null, dim,
           filledCell ? PALETTE.ink : c.delta >= 0 ? PALETTE.buyHi : PALETTE.sellHi);
         ctx.textAlign = 'center';
-        ctx.fillText((c.delta > 0 ? '+' : c.delta < 0 ? '-' : '') + raw, x + w / 2, baseline);
+        ctx.fillText((c.delta > 0 ? '+' : c.delta < 0 ? '-' : '') + raw, atX(x + w / 2), baseline);
         break;
       }
       case 'Bid-Ask':
@@ -1138,10 +1166,10 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
            is set. The base green measured 3.00:1 on a white chart, which is the floor itself. */
         ctx.fillStyle = markImb && sellImb ? PALETTE.imbSell : inkAt(c, vol2, 'bid', dim, PALETTE.sellHi);
         ctx.textAlign = 'right';
-        ctx.fillText(bidTxt, x + w / 2 - gutter - 1, baseline);
+        ctx.fillText(bidTxt, atX(x + w / 2 - gutter - 1), baseline);
         ctx.fillStyle = markImb && buyImb ? PALETTE.imbBuy : inkAt(c, vol2, 'ask', dim, PALETTE.buyHi);
         ctx.textAlign = 'left';
-        ctx.fillText(askTxt, x + w / 2 + gutter + 1, baseline);
+        ctx.fillText(askTxt, atX(x + w / 2 + gutter + 1), baseline);
         /* The bid|ask DELIMITER, in the split-slot layout: the reference prints its pairs as
            "276 |28k", and Sierra's Numbers Bars offer the same 'x' / '|' separators - the tick
            at the split is what makes two columns read as one row of the same table. */
@@ -1212,19 +1240,31 @@ export function drawCandle(ctx, bar, geom, cfg) {
   /* In the split-slot layout the candle owns a LEFT gutter and never touches the cells, so it
      stands at the gutter's centre at full strength - the reference's own arrangement. */
   const inGutter = slim && (cfg.candleGutterW ?? 0) > 0;
-  const gcx = inGutter ? Math.round(x + cfg.candleGutterW / 2) + 0.5 : cx;
-  const bw = slim ? (inGutter ? Math.max(3, Math.min(12, cfg.candleGutterW - 8)) : slimBodyW(w)) : w;
-  const bx = slim ? gcx - bw / 2 : x;
+  const cdpr = deviceRatio(geom);
+  const cCrisp = geom.crisp !== false;
+  const gcx = inGutter ? x + cfg.candleGutterW / 2 : cx;
+  const bwRaw = slim ? (inGutter ? Math.max(3, Math.min(12, cfg.candleGutterW - 8)) : slimBodyW(w)) : w;
+  /* THE BODY IS A RECTANGLE, so both of its vertical edges belong on the device grid - otherwise
+     the one solid shape on the pane is the one thing still drawn with a soft edge down each side.
+     Quantised only while the view is still, for the same reason the cells are. */
+  const bxRaw = slim ? gcx - bwRaw / 2 : x;
+  const bx = cCrisp ? snapTo(bxRaw, cdpr) : bxRaw;
+  const bw = cCrisp ? Math.max(1 / cdpr, snapTo(bxRaw + bwRaw, cdpr) - bx) : bwRaw;
 
-  const wx = inGutter ? gcx : cx;
+  const wxRaw = inGutter ? gcx : cx;
   const wick = (color) => {
+    /* A one-pixel wick placed at a CSS half-pixel is crisp at 1x and 2x and smeared at every
+       ratio between. Width and position both come off the device grid. */
+    const st = crispStroke(wxRaw, cdpr, thin);
     ctx.strokeStyle = color;
-    ctx.lineWidth = thin;
+    ctx.lineWidth = cCrisp ? st.width : thin;
+    const wx = cCrisp ? st.pos : wxRaw;
     ctx.beginPath();
     ctx.moveTo(wx, yH);
     ctx.lineTo(wx, yL);
     ctx.stroke();
   };
+  const wx = wxRaw;
 
   /* A slim body over FILLED cells goes translucent. The numbers live in the middle of the cell
      and the body strip runs straight through them; at full strength it erases the centre of
