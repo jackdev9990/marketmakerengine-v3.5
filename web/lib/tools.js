@@ -278,6 +278,9 @@ export const selectedId = () => state.selected;
  *  a panel parked on top of the chart is the last thing anyone wants to see through mid-gesture. */
 export const dragging = () => !!state.drag;
 export const hoveredId = () => state.hover;
+/** Which part of the hovered drawing is under the pointer: an anchor index, or -1 for its body.
+ *  Null when nothing is hovered. The chart reads it to pick a cursor that tells the truth. */
+export const hoveredHandle = () => (state.hover == null ? null : state.hoverHandle);
 export const canUndo = () => state.undo.length > 0;
 export const canRedo = () => state.redo.length > 0;
 
@@ -469,7 +472,20 @@ export function hitTest(x, y, g) {
        * band that swallows every click over it makes the chart underneath unreachable. */
       const xa = Math.min(pts[0].x, pts[1].x);
       const xb = Math.max(pts[0].x, pts[1].x);
-      if (Math.abs(x - xa) <= GRAB || Math.abs(x - xb) <= GRAB) return { id: d.id, handle: -1 };
+      /* A BOUNDARY RESIZES THE RANGE. THE BODY MOVES IT.
+       *
+       * Both used to move it, which left the most natural gesture there is - grab the edge of a
+       * range and pull - doing the one thing nobody means by it: the whole profile slid sideways
+       * and the range it describes never changed. Two of the three affordances did the same
+       * thing, and the only way to actually change the range was a small round handle sitting at
+       * the middle of the range's price extent, which you have to find.
+       *
+       * So the edge is the edge. The anchors can be stored in either order - a range dragged
+       * right to left puts the later stamp first - so the boundary is mapped back to whichever
+       * anchor is actually standing on it, or pulling the left edge would stretch the right. */
+      const leftIdx = pts[0].x <= pts[1].x ? 0 : 1;
+      if (Math.abs(x - xa) <= GRAB) return { id: d.id, handle: leftIdx };
+      if (Math.abs(x - xb) <= GRAB) return { id: d.id, handle: 1 - leftIdx };
       /* ...and the HISTOGRAM ITSELF, which is the part of this drawing anyone would actually aim
          at. Only the band the bars occupy, so the rest of the range stays a window onto the chart
          underneath - the same bargain the rectangle strikes, drawn where the ink is.
@@ -899,6 +915,10 @@ export function pointerMove(x, y, g) {
   const next = hit ? hit.id : null;
   const changed = next !== state.hover;
   state.hover = next;
+  /* WHAT the pointer is over, not just WHICH drawing. A grab on a fixed-range profile's boundary
+     now changes the range rather than carrying the shape, and the chart shows one cursor for
+     everything it hovers - so without this it promised a move and delivered a resize. */
+  state.hoverHandle = hit ? hit.handle : null;
   return changed;
 }
 

@@ -18,6 +18,7 @@ globalThis.localStorage = {
 };
 
 const Tools = await import('../web/lib/tools.js');
+const { histogramLayout: frvpLayout } = await import('../web/lib/frvp.js');
 
 /* A geometry with round numbers: 1 minute per pixel, 1 dollar per pixel, so a screen coordinate
  * and a data coordinate are the same number and every assertion below reads plainly. */
@@ -178,9 +179,65 @@ check('FRVP keeps both anchors', frvp.points.length === 2);
 check('the left boundary selects it at any height', !!Tools.hitTest(100, 20, geom));
 check('the right boundary selects it at any height', !!Tools.hitTest(300, 380, geom));
 check('the middle of the range does not swallow the click', !Tools.hitTest(200, 200, geom));
+
 Tools.select(frvp.id);
 Tools.onKey({ key: 'Delete' });
 check('FRVP deletes like any other drawing', Tools.items().length === 0);
+
+/* WHICH VERB EACH PART OFFERS.
+ *
+ * A boundary changes the RANGE; the histogram carries the SHAPE. Both used to answer -1, which is
+ * "move the whole drawing" - so grabbing an edge and pulling, the most natural resize gesture
+ * there is, slid the profile sideways and left the range it describes untouched. Two of the three
+ * affordances did the same thing and the only real resize was a small round handle you had to
+ * find. The chart also picks its cursor from this answer, so an edge reporting the wrong verb
+ * promises the wrong gesture before the drag has even started.
+ *
+ * The body test needs BARS - the histogram is only where the data puts it - so this block brings
+ * its own, spanning the range at one bar a minute, which is what `geom` is scaled to. */
+{
+  const barAt = (i) => ({
+    timeStart: T0 + (100 + i) * 60_000, timeEnd: T0 + (101 + i) * 60_000,
+    open: 200, high: 220, low: 180, close: 210, volume: 100,
+    cells: Array.from({ length: 8 }, (_, k) => ({
+      price: 180 + k * 5, bidVol: 10 + k, askVol: 12 + ((k * 3) % 7), trades: 2,
+    })),
+  });
+  const list = Array.from({ length: 200 }, (_, i) => barAt(i));
+  const gB = { ...geom, tickSize: 5, tfMs: 60_000, bars: list, allBars: list };
+
+  reset();
+  const fwd = drawShape('frvp', 100, 120, 300, 300);
+  const lHit = Tools.hitTest(100, 20, gB);
+  const rHit = Tools.hitTest(300, 380, gB);
+  const leftIsFirst = geom.xOfTime(fwd.points[0].t) <= geom.xOfTime(fwd.points[1].t);
+  check('the left boundary offers the anchor standing on it',
+    lHit && lHit.handle === (leftIsFirst ? 0 : 1), `handle ${lHit && lHit.handle}`);
+  check('the right boundary offers the other anchor',
+    rHit && lHit && rHit.handle === (lHit.handle === 0 ? 1 : 0), `handle ${rHit && rHit.handle}`);
+
+  /* Inside the histogram and clear of the boundary's grab band: the body, which MOVES. */
+  const lay = frvpLayout(fwd, gB);
+  check('the histogram is where the painter says it is', !!lay, 'no layout over 200 bars');
+  if (lay) {
+    const mid = (lay.bx0 + lay.bx1) / 2;
+    const bodyHit = Tools.hitTest(mid, 200, gB);
+    check('the histogram itself offers a move, not a resize',
+      bodyHit && bodyHit.handle === -1, `handle ${bodyHit && bodyHit.handle} at x=${Math.round(mid)}`);
+  }
+
+  /* A range dragged RIGHT TO LEFT stores its anchors the other way round. The edge under the hand
+     must still be the edge that stretches, or pulling the left one moves the right. */
+  reset();
+  const back = drawShape('frvp', 300, 300, 100, 120);
+  void back;
+  const bl = Tools.hitTest(100, 20, gB);
+  const br = Tools.hitTest(300, 380, gB);
+  check('a range drawn right to left still stretches the edge under the hand',
+    bl && br && bl.handle >= 0 && br.handle >= 0 && bl.handle !== br.handle,
+    `left=${bl && bl.handle} right=${br && br.handle}`);
+  reset();
+}
 
 /* The render, against a stub canvas. The profile reads g.allBars - the WHOLE loaded window - and
    the check that matters is that scrolling cannot change it: a fixed range built from the visible
