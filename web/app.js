@@ -282,6 +282,32 @@ const tabLabelOf = (t) => {
   return `${t.timeframe} ${t.symbol}`;
 };
 
+/* THE TAB CURRENTLY BEING CARRIED OUT, and the one place it is allowed to leave from.
+ *
+ * A successful drag ends twice - the shell posts `tab-taken` once it has built the new cell, and
+ * this panel's own dragend sees that a target accepted the drop. Both are worth having: the
+ * message is the shell confirming what it did, and dragend needs nothing from another document.
+ * What is not worth having is both of them splicing the array, which took the dragged tab and its
+ * neighbour. Arming an index at dragstart and clearing it on the first release makes the second
+ * one a no-op, whichever order they arrive in.
+ */
+let dragOutAt = null;
+
+function releaseDraggedTab(i) {
+  if (dragOutAt === null || dragOutAt !== i) return;   // already released, or not the carried tab
+  dragOutAt = null;
+  /* Never empty the strip: the single-tab case is sent as a copy for exactly that reason, and the
+     panel it came from is closed by the shell instead. */
+  if (TABS.tabs.length < 2 || !TABS.tabs[i]) return;
+  TABS.tabs.splice(i, 1);
+  if (TABS.active >= TABS.tabs.length) TABS.active = TABS.tabs.length - 1;
+  saveTabs(TABS, PANEL);
+  tabToState();
+  S.autofit = true;
+  paintTabs();
+  loadBars();
+}
+
 function paintTabs() {
   renderTabs(document.getElementById('tabs'), TABS, {
     activePeriod: () => periodLabel(),
@@ -356,6 +382,13 @@ function paintTabs() {
     onDragOut(i, e) {
       const t = TABS.tabs[i];
       if (t.fresh && !t.view) { e.preventDefault(); return; } // still on the chooser
+      /* Arm the handover. TWO routes end a successful drag and both used to act: the shell posts
+         `tab-taken` once it has built the new cell, and this panel's own dragend sees the drop was
+         accepted. While the shell's message was being lost that was invisible; the moment the grid
+         stopped reloading its frames the message arrived again and BOTH fired, so a drag out of a
+         three-tab strip took the dragged tab and the one after it. Whichever route gets here first
+         disarms this. */
+      dragOutAt = i;
       /* A compact chip as the drag image. The default ghost snapshots whatever the browser
          decides - reported as "it clones the chart and glitches at the top". A labelled chip
          the size of the tab says what is being carried and nothing else. */
@@ -408,17 +441,10 @@ function paintTabs() {
      * handled, and is a no-op once this has already run. */
     onDragEnd(i, e) {
       toShell({ t: 'tab-drag-end' });
-      if (!e || e.dataTransfer?.dropEffect !== 'move') return;
-      /* Never empty the strip: the single-tab case was sent as a copy for that reason, and the
-         panel it came from is closed by the shell instead. */
-      if (TABS.tabs.length < 2 || !TABS.tabs[i]) return;
-      TABS.tabs.splice(i, 1);
-      if (TABS.active >= TABS.tabs.length) TABS.active = TABS.tabs.length - 1;
-      saveTabs(TABS, PANEL);
-      tabToState();
-      S.autofit = true;
-      paintTabs();
-      loadBars();
+      if (e && e.dataTransfer?.dropEffect === 'move') releaseDraggedTab(i);
+      /* A drag that was abandoned leaves nothing armed, or a `tab-taken` belonging to some later
+         drag would find a live index waiting for it. */
+      dragOutAt = null;
     },
 
     /* Right-click on a tab. Clone Chart copies the ENTIRE tab record - instrument, timeframe,
@@ -5757,16 +5783,7 @@ addEventListener('message', (e) => {
   if (m.t === 'layout' && Number.isFinite(m.panels)) { S.shellPanels = m.panels; return; }
   /* The shell accepted a dropped tab as a new panel: the tab has moved house, so it leaves
      here. Guarded to never empty the strip - the single-tab case was sent as a copy. */
-  if (m.t === 'tab-taken' && Number.isInteger(m.index) && TABS.tabs.length > 1 && TABS.tabs[m.index]) {
-    TABS.tabs.splice(m.index, 1);
-    if (TABS.active >= TABS.tabs.length) TABS.active = TABS.tabs.length - 1;
-    saveTabs(TABS, PANEL);
-    tabToState();
-    S.autofit = true;
-    paintTabs();
-    loadBars();
-    return;
-  }
+  if (m.t === 'tab-taken' && Number.isInteger(m.index)) { releaseDraggedTab(m.index); return; }
   /* A status-bar dropdown in the shell picked a value. Validated against the field exactly as the
      settings dialog validates it - the shell is a second door, not a second rulebook. */
   if (m.t === 'set' && typeof m.path === 'string') {
@@ -6393,15 +6410,13 @@ function openNewTabPage() {
       if (!S.pairs.length) await loadCatalogue();
       openInstrumentPicker(S.pairs, null, { onPick: (row) => cb(row), onFetch: instrumentFetch });
     },
-    onOpenInstrument: (row) => openInstrumentRow(row),
-
     /* THE COIN FROM A WALLET'S POSITION, opened as a chart.
      *
-     * The picker rather than a guess: the account is on Hyperliquid, the chart wants an
-     * instrument, and which venue's BTC someone means is not ours to decide - this install
-     * carries Bybit inverse, Bybit linear, both Binance markets and Hyperliquid's perp for the
-     * same coin. The search opens holding the coin, so the choice stays theirs and is one click
-     * away rather than a name to retype. */
+     * The picker rather than a guess: this account is on Hyperliquid, the chart wants an
+     * instrument, and which venue's BTC someone means is not something to decide for them - the
+     * install carries Bybit's inverse, Bybit's linear, Binance's two and Hyperliquid's perp for
+     * the same coin. So the search opens holding the coin and the choice stays theirs, one click
+     * away instead of a name to retype. */
     onCoinPick: async (coin) => {
       if (!S.pairs.length) await loadCatalogue();
       openInstrumentPicker(S.pairs, null, {
@@ -6410,6 +6425,8 @@ function openNewTabPage() {
         onFetch: instrumentFetch,
       });
     },
+
+    onOpenInstrument: (row) => openInstrumentRow(row),
 
     onInstrument: async (hooks) => {
       if (!S.pairs.length) await loadCatalogue();

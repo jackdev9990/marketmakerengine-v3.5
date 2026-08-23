@@ -46,7 +46,10 @@ page.on('pageerror', (e) => errors.push(String(e)));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 
 await page.goto('http://localhost:8080/', { waitUntil: 'domcontentloaded' });
-/* One pane, two tabs: a chart to drop onto and the view under test to carry. */
+/* One pane, THREE tabs: a chart to drop onto, the view under test to carry, and a third that must
+   still be there afterwards. Two was not enough to catch a double-removal - the source strip's own
+   "never empty me" guard hid it, because after one removal there was only one tab left and the
+   second attempt refused on that ground rather than on being a duplicate. */
 await page.evaluate(([tabsKey, layoutKey, view]) => {
   localStorage.removeItem(layoutKey);
   localStorage.setItem(tabsKey, JSON.stringify({ tabs: [
@@ -57,6 +60,7 @@ await page.evaluate(([tabsKey, layoutKey, view]) => {
       ? { venue: 'bybit', symbol: 'ETHUSDT', market: 'linear', timeframe: '1h', tick: 1, date: null }
       : { fresh: true, name: view === 'liqmap' ? 'Liq Map' : 'Liquidations', view,
         venue: 'bybit', symbol: 'BTCUSD', market: 'inverse', timeframe: '15m', tick: 100, date: null },
+    { venue: 'bybit', symbol: 'SOLUSDT', market: 'linear', timeframe: '5m', tick: 1, date: null },
   ], active: 1 }));
 }, ['orderflow.tabs.v2', 'orderflow.shell.layout.v1', VIEW]);
 await page.reload({ waitUntil: 'domcontentloaded' });
@@ -67,6 +71,7 @@ await page.waitForTimeout(6000);
 
 /* The drag. dragstart inside the panel document, dragover/drop on the shell's cell, one shared
    DataTransfer - which is what the browser hands between them for a real drag. */
+const loadsBeforeDrag = loads;
 const zoneXY = { left: [0.1, 0.5], right: [0.9, 0.5], top: [0.5, 0.1], bottom: [0.5, 0.9] }[ZONE];
 await page.evaluate(async ([zone, fx, fy]) => {
   const dt = new DataTransfer();
@@ -106,15 +111,22 @@ await page.waitForTimeout(7000);
 
 /* WHAT THE GRID ACTUALLY BECAME. Cell count proves the split happened; each cell's frame URL
    proves what it opened as, which is the half a picture cannot testify to. */
-console.log(`panel documents loaded: ${loadsAtDrop} by the drop, ${loads} after `
-  + `(a split should cost exactly one more)`);
+/* THE COST OF THE SPLIT, in documents. One new pane is one new document; anything more means the
+   grid re-parented a frame that was already open and reloaded it, taking that panel's bars, its
+   live tape and its scroll position with it. This is the only way that defect is visible - the
+   screenshot afterwards looks identical either way. */
+const splitCost = loads - loadsBeforeDrag;
+console.log(`panel documents loaded by the split: ${splitCost} (must be 1)`);
 
 /* THE MOVE HALF. A drop is a move, not a copy - "it shouldn't clone when I drag it" - so the
    source strip has to have given the tab up. Checked separately from the split itself, because a
    grid that split correctly while the tab stayed behind leaves the same view open twice and looks
    like the drag duplicated it. */
 const sourceTabs = await page.evaluate(() => {
-  const f = document.querySelector('iframe[src*="chart.html"]');
+  /* THE SOURCE CELL BY ID, not the first iframe on the page. A left or top drop puts the NEW cell
+     first, so "the first iframe" was the panel that had just been created - and its empty strip
+     read as the source having given up every tab it had. */
+  const f = document.querySelector('.sh-cell[data-id="p1"] iframe');
   /* Labels only. The strip's add-tab button carries the same class and no text, so counting raw
      matches reported one tab too many and a clean handover looked like a failure. */
   return [...(f?.contentDocument?.querySelectorAll('.tabstrip .tab') || [])]
@@ -132,12 +144,17 @@ console.log(`${OUT} ${W}x${H}  dragged ${VIEW} -> ${ZONE}`);
 console.log(`cells: ${cells.length}`);
 for (const c of cells) console.log(`  ${c.id}  ${c.view}${c.coin ? ' coin=' + c.coin : ''}`);
 const split = cells.length === 2 && (VIEW === 'chart' || cells.some((c) => c.view === VIEW));
-const moved = sourceTabs.length === 1;
+/* Exactly one tab left the strip. Fewer is a double-removal - both the shell's `tab-taken` and
+   the source's own dragend acting on the same drag - and that costs a chart nobody dragged. */
+const moved = sourceTabs.length === 2;
 console.log(split ? `PASS split  - the ${VIEW} view opened in its own cell`
   : `FAIL split  - expected two cells with one of them ${VIEW}`);
-console.log(moved ? 'PASS move   - the source strip gave the tab up'
-  : `FAIL move   - the tab is still in the source strip: ${JSON.stringify(sourceTabs)}`);
-const ok = split && moved;
+console.log(moved ? 'PASS move   - the source strip gave up exactly the dragged tab'
+  : `FAIL move   - expected 2 tabs left, got ${sourceTabs.length}: ${JSON.stringify(sourceTabs)}`);
+const cheap = splitCost === 1;
+console.log(cheap ? 'PASS reuse  - no existing panel was reloaded'
+  : `FAIL reuse  - the split reloaded ${splitCost - 1} panel(s) that were already open`);
+const ok = split && moved && cheap;
 if (errors.length) for (const e of [...new Set(errors)].slice(0, 6)) console.log('  ' + e);
 await browser.close();
 process.exitCode = ok ? 0 : 1;

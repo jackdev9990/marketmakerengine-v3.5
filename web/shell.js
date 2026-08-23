@@ -116,61 +116,154 @@ const panelSrc = (pane) => {
 
 const grid = () => document.getElementById('grid');
 
+/* THE CELLS AND ROWS ARE KEPT, not rebuilt. See the memo on render().  */
+const cellEls = new Map();   // pane id -> its .sh-cell, the element that holds the iframe
+/* ROWS ARE KEYED BY THE ROW OBJECT, not by its position in the list, and the difference is a
+   reload. Keyed by index, splitting upwards handed row 0's element to the NEW row - because the
+   new one is spliced in at index 0 - and pushed the existing pane into a freshly built row, which
+   re-parents its iframe and throws the panel away. A row keeps its element wherever it moves.
+   Weak so a row dropped from the layout takes its entry with it. */
+const rowEls = new WeakMap();
+
+/** Build a cell and its frame. Called once per pane, ever - after that the cell is reused. */
+function makeCell(pane) {
+  const cell = el('div', 'sh-cell');
+  cell.dataset.id = pane.id;
+
+  let frame = frames.get(pane.id);
+  if (!frame) {
+    frame = document.createElement('iframe');
+    frame.className = 'sh-frame';
+    frame.src = panelSrc(pane);
+    frame.title = `chart ${pane.id}`;
+    frames.set(pane.id, frame);
+  }
+  cell.appendChild(frame);
+
+  /* No per-cell name/close strip: "you should only be able to close them by the top tab
+     thing." A panel closes when its last tab closes (the chart asks the shell), or from the
+     panel's File menu. */
+  /* A VIEW cell boots bare - no tab strip - so the shell gives it the one control it
+     lacks: a quiet close in its corner, shown under the pointer. */
+  if (pane.src && pane.src.view) {
+    const vx = el('button', 'sh-viewx', '×');
+    vx.title = 'Close';
+    vx.addEventListener('click', (e) => { e.stopPropagation(); removePane(pane.id); });
+    cell.appendChild(vx);
+  }
+  cell.addEventListener('pointerdown', () => setFocus(pane.id), true);
+  return cell;
+}
+
+/** Take this render's dividers out, so the reconcile below sees only cells (or only rows). */
+function stripDividers(parent) {
+  for (const d of [...parent.children]) {
+    if (d.classList.contains('sh-div-col') || d.classList.contains('sh-div-row')) d.remove();
+  }
+}
+
+/**
+ * Make `want` the children of `parent`, in order, MOVING AS LITTLE AS POSSIBLE.
+ *
+ * The whole point is the nodes that are already in the right place: walking the existing
+ * children alongside the wanted ones and only calling insertBefore where they disagree means a
+ * cell that did not move is never touched, and an iframe that is never touched never reloads.
+ * Anything left over at the end is no longer wanted and goes.
+ */
+function place(parent, want) {
+  let node = parent.firstElementChild;
+  for (const w of want) {
+    if (node === w) { node = node.nextElementSibling; continue; }
+    parent.insertBefore(w, node);
+  }
+  while (node) {
+    const next = node.nextElementSibling;
+    node.remove();
+    node = next;
+  }
+}
+
+/*
+ * RENDER RECONCILES THE GRID; IT DOES NOT REBUILD IT.
+ *
+ * This began with `host.innerHTML = ''` and then re-appended the frames, under a comment saying
+ * the iframes are reused so that a chart is not thrown away every time the layout changes. The
+ * comment was the intention and the code was the opposite of it: detaching an iframe and putting
+ * it back RELOADS it, in every browser, even when it is the same node going into the same place.
+ *
+ * So every split reloaded every panel that was already open - its bars, its live tape, its scroll
+ * position and its zoom, all of it - and the cost was measured rather than argued: splitting one
+ * pane in two loaded two documents where it should load one. It also broke the drag: the shell
+ * posts `tab-taken` to the source panel right after building the new cell, and that message
+ * arrived at a document which was reloading and had not registered its listener yet, so a tab
+ * dragged into a split stayed behind and the view ended up open twice.
+ *
+ * Reconciling fixes both, because the ordinary cases do not move anything. A left or right split
+ * inserts one cell into a row whose other cells keep their positions. A top or bottom split
+ * inserts a whole new row, and inserting a new node does not move its siblings. Closing a pane
+ * removes one cell. In each of those the surviving frames are never re-parented and never reload.
+ *
+ * WHAT STILL RELOADS, honestly: the four-up preset rearranges panes ACROSS rows, so the ones that
+ * genuinely change row are moved and do reload. That is one command rather than every split, and
+ * removing it for good means never re-parenting at all - absolute-positioning the cells inside one
+ * host - which is a different layout engine from this one.
+ *
+ * Dividers are rebuilt every time and that is nearly free: they are empty divs, and their handlers
+ * close over a row and column index that changes with the shape. They have to come OUT before the
+ * cells are reconciled, though, and that is not a tidiness point - a divider left sitting between
+ * two cells is a child that the wanted list does not contain, so the walk below finds the wrong
+ * node in its way and moves a cell to get past it. That cost a reload on every split-down and
+ * every close until it was measured.
+ */
 function render() {
   const host = grid();
   const keep = new Set();
-  host.innerHTML = '';
   host.style.gridTemplateRows = layout.rows.map((r) => `${r.size}fr`).join(' var(--split) ');
 
-  layout.rows.forEach((row, ri) => {
-    const rowEl = el('div', 'sh-row');
+  const wantRows = layout.rows.map((row, ri) => {
+    let rowEl = rowEls.get(row);
+    if (!rowEl) {
+      rowEl = el('div', 'sh-row');
+      rowEls.set(row, rowEl);
+    }
     rowEl.style.gridTemplateColumns = row.cols.map((c) => `${c.size}fr`).join(' var(--split) ');
+    stripDividers(rowEl);
 
-    row.cols.forEach((pane, ci) => {
-      const cell = el('div', 'sh-cell' + (pane.id === focused ? ' focused' : ''));
-      cell.dataset.id = pane.id;
-
-      /* The iframe is REUSED across renders. Re-creating it would reload the chart - throwing away
-       * its data, its live connection and its scroll position - every time a divider moved. */
-      let frame = frames.get(pane.id);
-      if (!frame) {
-        frame = document.createElement('iframe');
-        frame.className = 'sh-frame';
-        frame.src = panelSrc(pane);
-        frame.title = `chart ${pane.id}`;
-        frames.set(pane.id, frame);
+    const wantCells = row.cols.map((pane) => {
+      let cell = cellEls.get(pane.id);
+      if (!cell) {
+        cell = makeCell(pane);
+        cellEls.set(pane.id, cell);
       }
       keep.add(pane.id);
-      cell.appendChild(frame);
-
-      /* No per-cell name/close strip: "you should only be able to close them by the top tab
-         thing." A panel closes when its last tab closes (the chart asks the shell), or from the
-         panel's File menu. */
-      /* A VIEW cell boots bare - no tab strip - so the shell gives it the one control it
-         lacks: a quiet close in its corner, shown under the pointer. */
-      if (pane.src && pane.src.view) {
-        const vx = el('button', 'sh-viewx', '×');
-        vx.title = 'Close';
-        vx.addEventListener('click', (e) => { e.stopPropagation(); removePane(pane.id); });
-        cell.appendChild(vx);
-      }
-      cell.addEventListener('pointerdown', () => setFocus(pane.id), true);
-      rowEl.appendChild(cell);
-
-      if (ci < row.cols.length - 1) {
-        rowEl.appendChild(divider('col', ri, ci));
-      }
+      cell.classList.toggle('focused', pane.id === focused);
+      return cell;
     });
-
-    host.appendChild(rowEl);
-    if (ri < layout.rows.length - 1) host.appendChild(divider('row', ri, -1));
+    place(rowEl, wantCells);
+    /* Backwards, so each divider is inserted before a cell whose position is already settled. */
+    for (let ci = row.cols.length - 2; ci >= 0; ci--) {
+      rowEl.insertBefore(divider('col', ri, ci), wantCells[ci + 1]);
+    }
+    return rowEl;
   });
+
+  stripDividers(host);
+  place(host, wantRows);
+  for (let ri = layout.rows.length - 2; ri >= 0; ri--) {
+    host.insertBefore(divider('row', ri, -1), wantRows[ri + 1]);
+  }
 
   // drop frames whose panes are gone, or their connections keep running invisibly
   for (const [id, f] of frames) {
     if (!keep.has(id)) {
       f.remove();
       frames.delete(id);
+    }
+  }
+  for (const id of [...cellEls.keys()]) {
+    if (!keep.has(id)) {
+      cellEls.get(id).remove();
+      cellEls.delete(id);
     }
   }
   /* The panel count, pushed to every chart: a chart whose LAST tab closes asks to close its
