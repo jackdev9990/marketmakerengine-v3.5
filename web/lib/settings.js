@@ -511,6 +511,13 @@ export function defaults() {
           + 'be there when you reach for it; size past it arrived inside the window and may not '
           + 'be real. The mark is drawn only where the two differ, so a row without one is a row '
           + 'that has simply been sitting there.'),
+        sizeUnit: pick('Sizes counted in', 'Venue', ['Venue', 'Coin', 'USD'],
+          "What a size on this ladder means. Venue uses the contract's own convention, which is "
+          + 'NOT the same across markets: a Bybit inverse contract is quoted in USD - a size of '
+          + '1410 on BTCUSD is $1,410, because a contract is a dollar - while a linear contract '
+          + 'is quoted in the coin, so the identical depth reads as 0.014 on BTCUSDT. Pick Coin '
+          + 'or USD to hold one unit across every instrument, and to match whatever another tool '
+          + 'is showing beside this one.'),
         flash: bool('Flash on change', true,
           'A level brightens when size is added and washes out when size is pulled. On a book '
           + 'the change is the signal; the standing number is only where it got to.'),

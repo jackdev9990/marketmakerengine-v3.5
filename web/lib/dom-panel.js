@@ -105,6 +105,7 @@ export function openDomPanel(api) {
     set: (path, value) => panel.api.set(path, value),
     time: (ts) => panel.api.time(ts),
     quote: () => (panel.api.quote ? panel.api.quote() : ''),
+    market: () => (panel.api.market ? panel.api.market() : ''),
   });
 }
 

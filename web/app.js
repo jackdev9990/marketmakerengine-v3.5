@@ -1492,6 +1492,8 @@ function syncDomWindow() {
     time: (ts) => `${TF.hhmm(tz(), ts)}:${String(Math.floor(ts / 1000) % 60).padStart(2, '0')}`,
     /* The row size is a PRICE, so it prints with the unit prices are quoted in here. */
     quote: () => quoteUnit(),
+    /* Which size convention this contract uses - inverse quotes in USD, linear in the coin. */
+    market: () => S.market,
     closed: () => {
       setV(S.settings, 'domWin.show', false);
       saveSettings(S.settings);
@@ -5126,8 +5128,13 @@ function startTape() {
     if (!Array.isArray(batch)) return;
 
     /* Inverse contracts already quote size in USD; everything else needs the price to become a
-       notional the filters can compare across symbols. */
-    const inverse = S.market === 'inverse';
+       notional the filters can compare across symbols.
+       MATCHED ON THE WORD. The venue's term is "inverse perp", never the bare "inverse", so this
+       equality test has never once been true - every inverse print was multiplied by its own
+       price, turning a $1,410 trade on BTCUSD into a hundred and nine million dollars and making
+       every notional filter on those contracts meaningless. "inverse quarterly" exists as well,
+       which is the other reason this is a test for the word rather than for a value. */
+    const inverse = /inverse/i.test(String(S.market || ''));
     for (const t of batch) {
       liveTrades.push({ t: t.ts, p: t.price, usd: inverse ? t.size : t.size * t.price, side: t.side });
     }
@@ -6734,6 +6741,8 @@ function openNewTabPage() {
       time: (ts) => `${TF.hhmm(tz(), ts)}:${String(Math.floor(ts / 1000) % 60).padStart(2, '0')}`,
       /* The row size is a PRICE, so it prints with the unit prices are quoted in here. */
       quote: () => quoteUnit(),
+      /* Which size convention this contract uses - inverse quotes in USD, linear in the coin. */
+      market: () => S.market,
     }),
 
     /* Pick an instrument FOR A VIEW rather than for a chart. The chart's own landing clears the

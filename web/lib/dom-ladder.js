@@ -271,6 +271,43 @@ export function createLadder(host, api) {
      row wants four. */
   const decimals = (s) => (s >= 1 ? 0 : Math.min(6, Math.ceil(-Math.log10(s))));
 
+  /* WHAT A SIZE IS COUNTED IN, which is not the same question on every contract and is why this
+   * ladder could not be compared with anybody else's.
+   *
+   * Bybit's INVERSE contracts are quoted in USD - a size of 1410 on BTCUSD is one thousand four
+   * hundred and ten dollars, because a contract IS a dollar. Its LINEAR contracts are quoted in
+   * the coin - a size of 0.014 on BTCUSDT is fourteen thousandths of a bitcoin. Measured against
+   * the live venue, both at the same moment: the identical depth reads as "1410" on one and
+   * "0.014" on the other.
+   *
+   * Showing the venue's raw number therefore changed units under the reader whenever they
+   * switched instrument, without saying so - and matched another tool only by luck. So the unit
+   * is a choice, made once, and everything obeys it: the bars, the scale they are measured
+   * against, the numbers on them and the tape. Converting at bucket time rather than at the label
+   * is what makes the bars agree with their own numbers. */
+  /* MATCHED ON THE WORD, not on the whole string. The venue's own term is "inverse perp" - and
+     "inverse quarterly" exists too - so an equality test against "inverse" silently never matches
+     and every inverse contract is treated as if it quoted in the coin. */
+  const isInverse = () => /inverse/i.test(String(api.market ? api.market() : ''));
+  const baseName = () => {
+    const m = String(api.symbol() || '').match(/^[A-Z0-9]+?(?=USD)/);
+    return m ? m[0] : 'coin';
+  };
+  function sizeUnit() {
+    const want = String(api.get('domWin.sizeUnit') || 'Venue');
+    if (want !== 'Venue') return want;
+    return isInverse() ? 'USD' : 'Coin';
+  }
+  /** Convert one raw venue size at `price` into the chosen unit. */
+  function conv(size, price) {
+    const want = String(api.get('domWin.sizeUnit') || 'Venue');
+    if (want === 'Venue' || !(price > 0)) return size;
+    const inv = isInverse();
+    if (want === 'USD') return inv ? size : size * price;
+    return inv ? size / price : size;          // Coin
+  }
+  const unitLabel = () => (sizeUnit() === 'USD' ? (api.quote ? api.quote() : 'USD') : baseName());
+
   /* WHOLE DEVICE PIXELS, NOT WHOLE CSS PIXELS - and the difference is the whole reason this
    * column could look soft.
    *
@@ -393,11 +430,11 @@ export function createLadder(host, api) {
     for (let i = 0; i < levels.length; i++) {
       const p = levels[i][0];
       const b = Math.floor(p / s) * s;
-      m.set(b, (m.get(b) || 0) + levels[i][1]);
+      m.set(b, (m.get(b) || 0) + conv(levels[i][1], p));
       /* SUMMED, not minimised. The question a row answers is "how much of the size shown here has
          been sitting here", and that is the sum of each constituent level's established part -
          not the smallest of them, which would describe one level and label it as the row. */
-      if (held) held.set(b, (held.get(b) || 0) + heldAt(p));
+      if (held) held.set(b, (held.get(b) || 0) + conv(heldAt(p), p));
     }
     return m;
   }
@@ -830,12 +867,17 @@ export function createLadder(host, api) {
     ctx.fillRect(0, HEAD_H, ladderW, COLHEAD_H);
     ctx.font = `600 9px ${PALETTE.ui}`;
     ctx.fillStyle = PALETTE.inkDim;
+    /* The heads carry the unit, because that is where someone looks to find out what a number
+       means - and a size with no unit is the thing that made this incomparable with anything
+       else. Dropped when the column is too narrow to hold it, where BID alone is still true. */
+    const uLab = unitLabel();
+    const wide = sideW > 74;
     ctx.textAlign = 'right';
-    ctx.fillText('BID', px - 6, HEAD_H + COLHEAD_H / 2);
+    ctx.fillText(wide ? `BID ${uLab}` : 'BID', px - 6, HEAD_H + COLHEAD_H / 2);
     ctx.textAlign = 'center';
     ctx.fillText('PRICE', px + priceW / 2, HEAD_H + COLHEAD_H / 2);
     ctx.textAlign = 'left';
-    ctx.fillText('ASK', px + priceW + 6, HEAD_H + COLHEAD_H / 2);
+    ctx.fillText(wide ? `ASK ${uLab}` : 'ASK', px + priceW + 6, HEAD_H + COLHEAD_H / 2);
     ctx.strokeStyle = PALETTE.line;
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -1220,7 +1262,7 @@ export function createLadder(host, api) {
     }
     /* Prints are scaled against the recent tape rather than an absolute number, so the same
        column reads on a contract that trades in thousands and one that trades in tenths. */
-    const recent = st.tape.slice(-Math.max(n, 40)).map((t) => t.size).sort((a, b) => a - b);
+    const recent = st.tape.slice(-Math.max(n, 40)).map((t) => conv(t.size, t.price)).sort((a, b) => a - b);
     const ref = recent.length ? recent[Math.floor(recent.length * 0.9)] || 1 : 1;
     const fmtSz = sizeFormatter();
     ctx.font = `10px ${PALETTE.uiNum}`;
@@ -1228,8 +1270,8 @@ export function createLadder(host, api) {
       const t = st.tape[st.tape.length - 1 - i];
       const y = top + i * TAPE_ROW_H;
       const col = t.side === 'buy' ? PALETTE.buy : PALETTE.sell;
-      const w = Math.min(tapeW - 2, Math.round((t.size / ref) * (tapeW - 2)));
-      ctx.fillStyle = withAlpha(col, t.size >= ref ? 0.22 : 0.1);
+      const w = Math.min(tapeW - 2, Math.round((conv(t.size, t.price) / ref) * (tapeW - 2)));
+      ctx.fillStyle = withAlpha(col, conv(t.size, t.price) >= ref ? 0.22 : 0.1);
       ctx.fillRect(x0 + 1, y, Math.max(1, w), TAPE_ROW_H - 1);
       if (timeX != null) {
         ctx.fillStyle = PALETTE.inkFaint;
@@ -1239,8 +1281,8 @@ export function createLadder(host, api) {
       ctx.fillStyle = col;
       ctx.textAlign = 'right';
       ctx.fillText(full(t.price, dpT), priceX, y + TAPE_ROW_H / 2);
-      ctx.fillStyle = t.size >= ref ? PALETTE.ink : PALETTE.inkDim;
-      ctx.fillText(fmtSz(t.size), sizeX, y + TAPE_ROW_H / 2);
+      ctx.fillStyle = conv(t.size, t.price) >= ref ? PALETTE.ink : PALETTE.inkDim;
+      ctx.fillText(fmtSz(conv(t.size, t.price)), sizeX, y + TAPE_ROW_H / 2);
     }
     ctx.restore();
   }
