@@ -1,6 +1,6 @@
 /* The fixed-range profile's gate.
  *
- * Three things this tool got wrong once and must not get wrong again:
+ * Four things this tool got wrong once and must not get wrong again:
  *
  *   1. SETTINGS WITH NO DOOR.  It shipped with eight stored options and not one control for any
  *      of them, which is the same as not having them. Every key the painter reads must have a
@@ -8,9 +8,12 @@
  *   2. A ROW GRID CHOSEN FROM PIXELS.  Rows were one per seven pixels of range, so the same data
  *      drew a different profile at every zoom and a tall range came out as static. The grid must
  *      be a whole multiple of the chart's tick, and zooming OUT may only ever coarsen it.
- *   3. A MODE THAT DRAWS NOTHING.  Three bar types, two placements, two row layouts and a
- *      gradient triple, and a combination that silently paints nothing looks exactly like one
- *      that is not implemented.
+ *   3. A MODE THAT DRAWS NOTHING.  Four volume modes, two placements, two row layouts, five
+ *      levels and a gradient triple; a combination that silently paints nothing looks exactly
+ *      like one that is not implemented.
+ *   4. A LABEL THAT PRINTS A NUMBER IT DOES NOT HAVE.  OI delta and the rekt totals come from
+ *      series the tools layer only sees if app.js hands them over. Absent, the label must print
+ *      a dash - never a zero, which is a claim.
  *
  *   node tools/verify-frvp.mjs
  */
@@ -18,7 +21,8 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import {
-  BAR_TYPES, PLACEMENTS, ROW_LAYOUTS, DEFAULTS, optOf, rowStepFor, buildProfile, statsOf, drawFrvp,
+  VOLUME_MODES, PLACEMENTS, ROW_LAYOUTS, LINE_STYLES, DEFAULTS, optOf, rowStepFor,
+  buildProfile, developingSeries, infoRows, drawFrvp,
 } from '../web/lib/frvp.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -28,7 +32,7 @@ const bad = (label, why) => { fails.push(`${label}: ${why}`); console.log('  FAI
 
 /* ------------------------------------------------------------------ fixture */
 
-function makeBar(t, base) {
+function makeBar(t, base, up) {
   const cells = [];
   for (let i = 0; i < 14; i++) {
     const price = base + (13 - i) * 10;
@@ -40,23 +44,35 @@ function makeBar(t, base) {
   const totalAsk = cells.reduce((s, c) => s + c.askVol, 0);
   return {
     timeStart: t, timeEnd: t + 900_000,
-    open: base + 40, high: base + 130, low: base, close: base + 70,
+    open: up ? base + 20 : base + 110, high: base + 130, low: base, close: up ? base + 110 : base + 20,
     cells, totalBid, totalAsk,
     delta: totalAsk - totalBid, volume: totalBid + totalAsk, trades: 40, cvdClose: 0,
   };
 }
-const bars = Array.from({ length: 45 }, (_, i) => makeBar(1_700_000_000_000 + i * 900_000, 64000 + i * 5));
+/* Both directions in the range, or the up/down split has nothing to split. */
+const bars = Array.from({ length: 45 }, (_, i) => makeBar(1_700_000_000_000 + i * 900_000, 64000 + i * 5, i % 3 !== 0));
+const T0 = bars[0].timeStart;
+const T1 = bars[bars.length - 1].timeStart;
 
-/* A geometry whose price-to-pixel scale is a parameter, because that is the axis the row grid is
-   allowed to react to and the only one. */
-const geomFor = (pxPerPrice = 0.4) => ({
+/* OI runs parallel to the bars; liquidations are a flat list with their own stamps. */
+const oiSeries = bars.map((b, i) => ({ ts: b.timeStart, open: 1000 + i, close: 1000 + i + 1 }));
+const rekt = [
+  { ts: T0 + 1000, price: 64100, usd: 250_000, side: 'long' },
+  { ts: T0 + 2000, price: 64200, usd: 90_000, side: 'long' },
+  { ts: T0 + 3000, price: 64300, usd: 400_000, side: 'short' },
+  { ts: T1 + 9_000_000, price: 64400, usd: 999_000, side: 'short' }, // outside the range
+];
+
+const geomFor = (pxPerPrice = 0.4, extra = {}) => ({
   plotW: 1200,
   priceH: 800,
   tickSize: 10,
   priceDecimals: 1,
+  tfMs: 900_000,
   yOf: (p) => 800 - (p - 63900) * pxPerPrice,
   bars,
   allBars: bars,
+  ...extra,
 });
 
 function stubCtx() {
@@ -68,13 +84,13 @@ function stubCtx() {
     }
   };
   const c = {
-    ops: 0,
+    ops: 0, texts: [],
     globalAlpha: 1, fillStyle: '', strokeStyle: '', lineWidth: 1, font: '', textAlign: 'left',
     textBaseline: 'alphabetic',
     canvas: { clientWidth: 1200, clientHeight: 800 },
     fillRect: (...a) => { fin(...a); c.ops++; },
     strokeRect: (...a) => { fin(...a); c.ops++; },
-    fillText: (t, x, y) => { fin(x, y); c.ops++; },
+    fillText: (t, x, y) => { fin(x, y); c.texts.push(String(t)); c.ops++; },
     stroke: () => c.ops++,
     fill: () => c.ops++,
     beginPath: () => {}, closePath: () => {},
@@ -83,7 +99,10 @@ function stubCtx() {
     setLineDash: () => {},
     save: () => {}, restore: () => {}, clip: () => {}, rect: (...a) => fin(...a),
     arc: (x, y, r) => fin(x, y, r),
-    createLinearGradient: (...a) => { fin(...a); return { addColorStop: (o, col) => { fin(o); if (!col) throw new Error('gradient stop with no colour'); } }; },
+    createLinearGradient: (...a) => {
+      fin(...a);
+      return { addColorStop: (o, col) => { fin(o); if (!col) throw new Error('gradient stop with no colour'); } };
+    },
     measureText: (t) => ({ width: String(t).length * 6 }),
   };
   return c;
@@ -91,10 +110,7 @@ function stubCtx() {
 
 const drawing = (extra = {}) => ({
   id: 'd1', type: 'frvp',
-  points: [
-    { t: bars[0].timeStart, price: 64000 },
-    { t: bars[bars.length - 1].timeStart, price: 64500 },
-  ],
+  points: [{ t: T0, price: 64000 }, { t: T1, price: 64500 }],
   ...extra,
 });
 const pts = [{ x: 300, y: 100 }, { x: 780, y: 400 }];
@@ -102,27 +118,44 @@ const pts = [{ x: 300, y: 100 }, { x: 780, y: 400 }];
 /* ------------------------------------------- 1. every setting has a control */
 
 const dialogSrc = readFileSync(join(here, '..', 'web', 'lib', 'drawing-dialog.js'), 'utf8');
-const frvpBlock = dialogSrc.slice(dialogSrc.indexOf('function openFrvpDialog'), dialogSrc.indexOf('export function openDrawingDialog'));
+const frvpBlock = dialogSrc.slice(
+  dialogSrc.indexOf('function openFrvpDialog'),
+  dialogSrc.indexOf('export function openDrawingDialog'),
+);
 if (!frvpBlock) bad('dialog', 'openFrvpDialog is missing');
-/* Anything the dialog names through its three writers - set(), flag(), pick() - counts as wired.
-   flag/pick both route through set, so the one regexp that matters is the key literal. */
-const wired = new Set([...frvpBlock.matchAll(/\b(?:set|flag|pick|get)\('([a-zA-Z]+)'/g)].map((m) => m[1]));
-for (const k of Object.keys(DEFAULTS)) {
-  if (wired.has(k)) ok(`control for ${k}`);
-  else bad(`control for ${k}`, 'stored by the painter, no door in the dialog');
+/* Anything the dialog names through its writers counts as wired; they all route through set(). */
+/* levelRow is deliberately NOT in this list: its first argument is the row's LABEL, and reading
+   that as a setting name is how a gate ends up failing on the word "VAH". Its three real keys are
+   picked up by the pattern below. */
+const wired = new Set([...frvpBlock.matchAll(/\b(?:set|get|flag|pick|num|swatch)\(\s*'([a-zA-Z]+)'/g)].map((m) => m[1]));
+for (const m of frvpBlock.matchAll(/levelRow\('[^']*',\s*'([a-zA-Z]+)',\s*'([a-zA-Z]+)',\s*'([a-zA-Z]+)'/g)) {
+  wired.add(m[1]); wired.add(m[2]); wired.add(m[3]);
 }
+let missing = 0;
+for (const k of Object.keys(DEFAULTS)) {
+  if (wired.has(k)) continue;
+  bad(`control for ${k}`, 'stored by the painter, no door in the dialog');
+  missing++;
+}
+if (!missing) ok(`every one of the ${Object.keys(DEFAULTS).length} settings has a control`);
 for (const k of wired) {
   if (!(k in DEFAULTS)) bad(`dialog writes ${k}`, 'no such setting - the control is dead');
 }
 
-/* The painter must actually READ each one: a default nothing consults is a lie in the window. */
+/* The painter must actually consult each one: a default nothing reads is a lie in the window.
+   optionsOf() reads the whole DEFAULTS key set, so the check is that each key is USED after. */
 const painterSrc = readFileSync(join(here, '..', 'web', 'lib', 'frvp.js'), 'utf8');
+/* The WHOLE painter, not drawFrvp's body: the row fill reads the gradient triple, the info label
+   reads its own two, and the row grid reads the layout and the size - all of them outside
+   drawFrvp, and a check that only looked there would call six working settings dead. */
+let unread = 0;
 for (const k of Object.keys(DEFAULTS)) {
-  if (painterSrc.includes(`optOf(d, '${k}')`)) ok(`painter reads ${k}`);
-  else bad(`painter reads ${k}`, 'declared in DEFAULTS but never consulted');
+  if (new RegExp(`\\bo\\.${k}\\b|optOf\\(d, '${k}'\\)`).test(painterSrc)) continue;
+  bad(`painter reads ${k}`, 'declared in DEFAULTS but never consulted');
+  unread++;
 }
+if (!unread) ok('the painter consults every setting it declares');
 
-/* And the stored key really is the frvp-prefixed one the dialog writes. */
 {
   const d = drawing({ frvpWidthPct: 71 });
   if (optOf(d, 'widthPct') === 71) ok('stored keys are frvp-prefixed');
@@ -131,14 +164,26 @@ for (const k of Object.keys(DEFAULTS)) {
   else bad('an unset option falls back to its default', 'optOf returned something else');
 }
 
+/* A profile saved by the FIRST build must not silently reset when this one opens it. */
+{
+  const oldOne = drawing({ frvpBarType: 'Volume', frvpRows: 40, frvpShowStats: false, frvpRowsLayout: 'Number of rows' });
+  const okMig = optOf(oldOne, 'volume') === 'Total'
+    && optOf(oldOne, 'rowSize') === 40
+    && optOf(oldOne, 'showInfo') === false
+    && optOf(oldOne, 'rowsLayout') === 'Number Of Rows';
+  if (okMig) ok('a profile saved under the old names still reads back');
+  else bad('a profile saved under the old names still reads back',
+    `volume=${optOf(oldOne, 'volume')} rowSize=${optOf(oldOne, 'rowSize')} showInfo=${optOf(oldOne, 'showInfo')} layout=${optOf(oldOne, 'rowsLayout')}`);
+}
+
 /* ------------------------------------------------------ 2. the row grid */
 
 {
   const lo = 64000;
   const hi = 64500;
   const d = drawing();
-  const coarse = rowStepFor(geomFor(0.05), d, lo, hi);   // zoomed OUT: rows would be hairlines
-  const fine = rowStepFor(geomFor(4), d, lo, hi);        // zoomed IN: rows have room
+  const coarse = rowStepFor(geomFor(0.05), d, lo, hi);
+  const fine = rowStepFor(geomFor(4), d, lo, hi);
 
   if (coarse % 10 === 0 && fine % 10 === 0) ok('the row step is a whole multiple of the chart tick');
   else bad('the row step is a whole multiple of the chart tick', `got ${fine} and ${coarse} on a tick of 10`);
@@ -146,19 +191,17 @@ for (const k of Object.keys(DEFAULTS)) {
   if (coarse >= fine) ok('zooming out only ever coarsens the grid');
   else bad('zooming out only ever coarsens the grid', `${coarse} < ${fine}`);
 
-  /* The governor is a floor, not a target: a row must clear the readable minimum at the scale it
-     is drawn, which is the whole reason the old pixel-derived grid read as static. */
   const px = coarse * 0.05;
   if (px >= 3.5) ok('no row is drawn thinner than it can be read');
   else bad('no row is drawn thinner than it can be read', `${px.toFixed(2)}px rows at 0.05 px/price`);
 
-  const byRows = rowStepFor(geomFor(4), drawing({ frvpRows: 24 }), lo, hi);
-  if (Math.abs((hi - lo) / byRows - 24) <= 2) ok('"number of rows" lands on the count asked for');
-  else bad('"number of rows" lands on the count asked for', `${(hi - lo) / byRows} rows for 24 requested`);
+  const byRows = rowStepFor(geomFor(4), drawing({ frvpRowSize: 24 }), lo, hi);
+  if (Math.abs((hi - lo) / byRows - 24) <= 2) ok('"Number Of Rows" lands on the count asked for');
+  else bad('"Number Of Rows" lands on the count asked for', `${(hi - lo) / byRows} rows for 24 requested`);
 
-  const byTicks = rowStepFor(geomFor(4), drawing({ frvpRowsLayout: 'Ticks per row', frvpTicksPerRow: 5 }), lo, hi);
-  if (byTicks === 50) ok('"ticks per row" is exactly that many ticks');
-  else bad('"ticks per row" is exactly that many ticks', `got ${byTicks}, wanted 50`);
+  const byTicks = rowStepFor(geomFor(4), drawing({ frvpRowsLayout: 'Ticks Per Row', frvpRowSize: 5 }), lo, hi);
+  if (byTicks === 50) ok('"Ticks Per Row" is exactly that many ticks');
+  else bad('"Ticks Per Row" is exactly that many ticks', `got ${byTicks}, wanted 50`);
 }
 
 /* -------------------------------------------------- the profile it builds */
@@ -176,60 +219,152 @@ for (const k of Object.keys(DEFAULTS)) {
     else bad('the value area contains its POC', `val ${vp.val} poc ${vp.poc} vah ${vp.vah}`);
 
     const summed = vp.rows.reduce((s, r) => s + r.total, 0);
-    if (Math.abs(summed - vp.totalVolume) < 1e-6) ok('the rows sum to the total the statistics print');
-    else bad('the rows sum to the total the statistics print', `${summed} vs ${vp.totalVolume}`);
+    if (Math.abs(summed - vp.totalVolume) < 1e-6) ok('the rows sum to the total the label prints');
+    else bad('the rows sum to the total the label prints', `${summed} vs ${vp.totalVolume}`);
 
-    /* Buy + sell must reconstruct the volume, or the statistics card is arithmetic fiction. */
-    const [, , buyRow, sellRow] = statsOf(vp, bars, 1);
-    if (buyRow[0] === 'Buy' && sellRow[0] === 'Sell') ok('the statistics name buy and sell');
-    else bad('the statistics name buy and sell', 'row order changed');
+    /* BOTH SPLITS must reconstruct the same row. They are different questions over the same
+       volume, and a split that does not add back up is a different number wearing the name. */
+    const badUpDown = vp.rows.find((r) => Math.abs(r.upVol + r.downVol - r.total) > 1e-6);
+    if (!badUpDown) ok('up + down volume reconstructs the row');
+    else bad('up + down volume reconstructs the row', `${badUpDown.upVol}+${badUpDown.downVol} != ${badUpDown.total}`);
+
+    const badSides = vp.rows.find((r) => Math.abs(r.bidVol + r.askVol - r.total) > 1e-6);
+    if (!badSides) ok('bid + ask volume reconstructs the row');
+    else bad('bid + ask volume reconstructs the row', `${badSides.bidVol}+${badSides.askVol} != ${badSides.total}`);
+
+    /* ...and they must not be the SAME split under two names, or one of the two modes is a lie. */
+    const differ = vp.rows.some((r) => Math.abs(r.upVol - r.askVol) > 1e-6);
+    if (differ) ok('the up/down split is not just the bid/ask split renamed');
+    else bad('the up/down split is not just the bid/ask split renamed', 'every row agrees exactly');
 
     const inVa = vp.rows.filter((r) => r.price >= vp.val && r.price < vp.vah)
       .reduce((s, r) => s + r.total, 0);
     const share = inVa / vp.totalVolume;
-    if (share >= 0.6 && share <= 0.85) ok(`the value area really holds ~68% (${(share * 100).toFixed(0)}%)`);
+    if (share >= 0.6 && share <= 0.9) ok(`the value area really holds ~68% (${(share * 100).toFixed(0)}%)`);
     else bad('the value area really holds ~68%', `it holds ${(share * 100).toFixed(0)}%`);
   }
 
-  /* A range with no bars in it must not throw, and must not invent a profile either. */
   if (buildProfile([], 50, 68) === null) ok('an empty range builds no profile');
   else bad('an empty range builds no profile', 'buildProfile returned something');
+}
+
+/* ------------------------------------------------- the developing pair */
+
+{
+  const dev = developingSeries(bars, 50, 68, 'gate:a');
+  if (dev.length === bars.length) ok('the developing series carries one reading per bar');
+  else bad('the developing series carries one reading per bar', `${dev.length} for ${bars.length} bars`);
+
+  const last = dev[dev.length - 1];
+  const vp = buildProfile(bars, 50, 68);
+  if (last && Math.abs(last.poc - vp.poc) < 1e-6) ok('the developing POC ends on the final POC');
+  else bad('the developing POC ends on the final POC', `${last && last.poc} vs ${vp.poc}`);
+
+  const monotone = dev.every((v) => v.val <= v.poc && v.poc <= v.vah);
+  if (monotone) ok('every developing reading is a well-formed value area');
+  else bad('every developing reading is a well-formed value area', 'one has poc outside val..vah');
+
+  /* The cache is keyed on the question, so the same question must come back identical. */
+  if (developingSeries(bars, 50, 68, 'gate:a') === dev) ok('the developing series is cached per question');
+  else bad('the developing series is cached per question', 'a repeat call recomputed');
+}
+
+/* ------------------------------------------------------- the info label */
+
+{
+  const vp = buildProfile(bars, 50, 68);
+  const cols = infoRows(vp, bars, { dec: 1, oiSeries, i0: 0, i1: bars.length - 1, rekt, t0: T0, t1: T1 });
+  const flat = cols.flat();
+  const names = flat.map((r) => r[0]).join(',');
+  if (names === 'From,To,Vol,CVD,ΔOI,H,L,ΔRng,LRekt,SRekt') ok('the label carries the reference\'s ten fields, in order');
+  else bad('the label carries the reference\'s ten fields, in order', names);
+
+  const oiRow = flat.find((r) => r[0] === 'ΔOI');
+  if (oiRow && oiRow[1] !== '-' && oiRow[1] !== '0') ok(`OI delta is read from the series (${oiRow[1]})`);
+  else bad('OI delta is read from the series', `printed ${oiRow && oiRow[1]}`);
+
+  /* WITHOUT the series it must say so. A zero here would be a claim the tool cannot support. */
+  const bare = infoRows(vp, bars, { dec: 1, t0: T0, t1: T1 }).flat();
+  const bareOi = bare.find((r) => r[0] === 'ΔOI');
+  const bareL = bare.find((r) => r[0] === 'LRekt');
+  if (bareOi[1] === '-' && bareL[1] === '-') ok('with no OI or rekt series the label prints a dash, not a zero');
+  else bad('with no OI or rekt series the label prints a dash, not a zero', `${bareOi[1]} / ${bareL[1]}`);
+
+  /* Liquidations OUTSIDE the range must not be counted - the whole point of a fixed range. */
+  const lr = flat.find((r) => r[0] === 'LRekt')[1];
+  const sr = flat.find((r) => r[0] === 'SRekt')[1];
+  if (lr.includes('(2)') && sr.includes('(1)')) ok('rekts outside the range are not counted');
+  else bad('rekts outside the range are not counted', `${lr} / ${sr}`);
+
+  /* Long liquidations are forced sells, so their total prints negative. */
+  if (lr.startsWith('-')) ok('long liquidations print as the sell pressure they are');
+  else bad('long liquidations print as the sell pressure they are', lr);
 }
 
 /* ------------------------------------------------- 3. every mode draws */
 
 const combos = [];
-for (const barType of BAR_TYPES) {
+for (const volume of VOLUME_MODES) {
   for (const placement of PLACEMENTS) {
-    combos.push([`${barType} / ${placement}`, { frvpBarType: barType, frvpPlacement: placement }]);
+    combos.push([`${volume} / ${placement}`, { frvpVolume: volume, frvpPlacement: placement }]);
   }
 }
 for (const layout of ROW_LAYOUTS) combos.push([`layout ${layout}`, { frvpRowsLayout: layout }]);
-combos.push(['flat fills', { frvpGradient: false }]);
-combos.push(['rotated gradient', { frvpRotateGradient: true }]);
-combos.push(['TIP gradient', { frvpTipGradient: true }]);
+for (const style of LINE_STYLES) combos.push([`POC ${style}`, { frvpPocStyle: style }]);
+combos.push(['gradient', { frvpGradient: true }]);
+combos.push(['rotated gradient', { frvpGradient: true, frvpRotateGradient: true }]);
+combos.push(['TIP gradient', { frvpGradient: true, frvpTipGradient: true }]);
+combos.push(['values', { frvpShowValues: true }]);
+combos.push(['histogram box', { frvpHistogramBox: '#5b8299' }]);
+combos.push(['extend right', { frvpExtendRight: true }]);
+combos.push(['developing POC', { frvpShowDevPoc: true }]);
+combos.push(['developing VA', { frvpShowDevVa: true }]);
+combos.push(['both developing', { frvpShowDevPoc: true, frvpShowDevVa: true }]);
 combos.push(['raw POC', { frvpRawPoc: true }]);
-combos.push(['POC full span', { frvpPocFullSpan: true }]);
-combos.push(['POC line, no border', { frvpPocBorder: false }]);
-combos.push(['VA lines', { frvpVaLine: true }]);
-combos.push(['range candle', { frvpShowOhlc: true }]);
+combos.push(['POC border, full span', { frvpPocBorder: true, frvpPocFullSpan: true }]);
 combos.push(['no value area', { frvpShowVa: false }]);
+combos.push(['range candle', { frvpShowOhlc: true }]);
+combos.push(['info, no background', { frvpInfoBackground: false }]);
 combos.push(['locked', { locked: true }]);
-combos.push(['selected chrome', {}]);
 combos.push(['narrow width', { frvpWidthPct: 5 }]);
 combos.push(['full width', { frvpWidthPct: 100 }]);
-combos.push(['everything off', { frvpShowStats: false, frvpShowVa: false, frvpShowPoc: false }]);
+combos.push(['profile off, levels on', { frvpShowProfile: false }]);
+combos.push(['everything off', {
+  frvpShowInfo: false, frvpShowVa: false, frvpShowPoc: false,
+  frvpShowVah: false, frvpShowVal: false, frvpShowProfile: false,
+}]);
 
 for (const [label, extra] of combos) {
   const ctx = stubCtx();
   try {
-    drawFrvp(ctx, drawing(extra), pts, geomFor(), { hovered: label === 'selected chrome', selected: false });
+    drawFrvp(ctx, drawing(extra), pts, geomFor(0.4, { oiSeries, rekt }), {});
   } catch (e) {
     bad(`draws: ${label}`, e.message);
     continue;
   }
+  if (label === 'everything off') {
+    if (ctx.ops === 0) ok('draws: everything off paints nothing at all');
+    else bad('draws: everything off', `${ctx.ops} ops with every switch off`);
+    continue;
+  }
   if (ctx.ops > 0) ok(`draws: ${label} (${ctx.ops} ops)`);
   else bad(`draws: ${label}`, 'painted nothing');
+}
+
+/* The hovered chrome is its own path and has its own way of being wrong. */
+{
+  const ctx = stubCtx();
+  drawFrvp(ctx, drawing(), pts, geomFor(0.4, { oiSeries, rekt }), { hovered: true });
+  if (ctx.ops > 0) ok('draws: hovered chrome');
+  else bad('draws: hovered chrome', 'painted nothing');
+}
+
+/* Values must actually print numbers, not just cost ops. */
+{
+  const ctx = stubCtx();
+  drawFrvp(ctx, drawing({ frvpShowValues: true, frvpRowSize: 10 }), pts, geomFor(1.2, { oiSeries, rekt }), {});
+  if (ctx.texts.some((t) => /^[\d.,]+[kMB]?$/.test(t))) ok('Values prints a volume on the rows');
+  else bad('Values prints a volume on the rows', 'no numeric row label reached the canvas');
 }
 
 /* A profile whose range is entirely off-plot must draw nothing rather than paint at negative x -

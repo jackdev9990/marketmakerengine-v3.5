@@ -1854,6 +1854,24 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
   font: var(--t-sm) var(--ui);
 }
 .dd-page .fld-pick:hover { border-color: var(--line-2); }
+/* A dash pick sits beside a checkbox and a swatch on a level's row, so it takes only the width its
+   sample needs - at the field's full 148px the three controls would wrap and the row would read as
+   three rows. */
+.dd-page .fld-pick.dd-dashpick { min-width: 84px; }
+/* A group heading inside the page: the seam between the two references' vocabularies, stated
+   rather than left for the reader to infer from the row names. */
+.dd-head {
+  margin: 6px 0 -2px;
+  color: var(--ink-faint);
+  font: 600 var(--t-sm) var(--ui);
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+.dd-head:first-child { margin-top: 0; }
+/* A row that belongs to the switch above it. Indented, not boxed: a box around four rows is a
+   panel inside a panel, and the reference just indents them. */
+.dd-sub .dd-label { padding-left: 14px; }
+.dd-note { color: var(--ink-dim); font: var(--t-sm) var(--ui); line-height: 1.5; }
 .dd-foot { display: flex; justify-content: flex-end; gap: 8px; width: 100%; }
 
 /* Anchored-VWAP dialog rows: checkbox + fields sit together on the value side. */

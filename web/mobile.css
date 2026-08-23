@@ -5,12 +5,27 @@
  * symbol and period, the actions at the thumb along the bottom, every dialog a bottom sheet with
  * the platform's spring, and the desktop's toolbar rows, menu bar and floating windows gone.
  * Everything still resolves through the theme tokens, so light and dark both hold.
+ *
+ * AND A NARROW PANEL IS NOT A PHONE.
+ *
+ * Every query here used to be width alone, and the width these frames report is the PANEL'S, not
+ * the screen's. So a split screen on a desktop - the liquidation feed on the left, the chart on
+ * the right - handed the chart a 481px frame and it became the phone app: the cluster-type
+ * button, the cluster-text button, the Tick stepper and the settings door all set to
+ * display:none, on the one pane where a footprint is being read. The report was "it won't let me
+ * zoom in on the right side to see the cluster - I can only see the colours, not the numbers",
+ * and that is exactly right: the two controls that decide whether the numbers can be drawn had
+ * been taken away, and the phone's doors to them are in a bottom bar aimed at a thumb.
+ *
+ * `pointer: coarse` is what actually separates the two. touch.css has always been gated that way;
+ * this file simply was not. A desktop panel keeps the desktop toolbar, which fitBar() already
+ * compresses, and every control stays reachable.
  */
 
 /* Marked phone-only in markup, shown only under the same breakpoint everything else here uses. */
 .phone-only { display: none; }
 
-@media (max-width: 640px) {
+@media (max-width: 640px) and (pointer: coarse) {
   .phone-only { display: initial; }
 
 
@@ -398,7 +413,7 @@
 /* The Liquidation Map view on a phone: the canvas IS the product; the wallet board and the
    pill row would each cost a third of the height, so the board folds away and the search
    stays. The drill-in still names every wallet - one tap deeper. */
-@media (max-width: 640px) {
+@media (max-width: 640px) and (pointer: coarse) {
   .lv-side { display: none; }
   .lv-pills { max-width: 50%; }
 }

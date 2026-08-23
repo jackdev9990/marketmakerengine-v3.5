@@ -69,10 +69,14 @@ await page.waitForTimeout(1200);
 await page.screenshot({ path: OUT });
 /* The settings window is half the tool: a profile whose stored options have no door is the same
    as a profile that does not have them. Double-click opens it, exactly as it does on the chart. */
-const dlg = OUT.replace(/\.png$/, '-dialog.png');
 await page.mouse.dblclick(box.x + box.width * (F0 + 0.04), y + 40);
-await page.waitForTimeout(800);
-await page.screenshot({ path: dlg });
+await page.waitForTimeout(900);
+/* Every tab, because a settings window is only as checked as its least-visited page. */
+for (const tab of ['Inputs', 'Style', 'Coordinates', 'Visibility']) {
+  await frame.getByRole('button', { name: tab, exact: true }).first().click();
+  await page.waitForTimeout(350);
+  await page.screenshot({ path: OUT.replace(/\.png$/, `-${tab.toLowerCase()}.png`) });
+}
 await page.keyboard.press('Escape').catch(() => {});
 await page.waitForTimeout(400);
 const cropped = OUT.replace(/\.png$/, '-crop.png');

@@ -2516,6 +2516,15 @@ function draw() {
   toolGeom.tickSize = cfg('chart.tickSize');
   toolGeom.priceDecimals = S.finestTick > 0
     ? Math.max(0, Math.min(8, -Math.floor(Math.log10(S.finestTick)))) : 1;
+  /* Open interest and liquidations, for the fixed-range profile's info label - the reference
+   * measure tool prints OI Delta and both rekt totals, and a label that quietly dropped them
+   * would be a shorter answer to the same question rather than an honest one.
+   *
+   * `oiSeries` runs PARALLEL TO S.bars, and allBars is a prefix of S.bars, so the same index
+   * reads both. Passed by reference: these are read-only to the tools layer and copying a
+   * thousand-point series every frame to prove it would cost more than it protects. */
+  toolGeom.oiSeries = S.oi;
+  toolGeom.rekt = S.rekt;
   S.toolGeom = toolGeom;
 
   /* ---- grid + price axis ---- */

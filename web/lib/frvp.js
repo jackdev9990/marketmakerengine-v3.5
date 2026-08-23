@@ -4,28 +4,32 @@
  * everything about what the profile IS lives here, so there is one implementation and the tool,
  * the dialog and any future session profile all read the same maths.
  *
- * WHAT A PROFILE HAS TO GET RIGHT, AND WHAT THE OLD ONE GOT WRONG
+ * WHOSE TOOL THIS IS.  The fixed-range profile lives in the drawing toolbar, so its settings are
+ * TradingView's, name for name and tab for tab: Rows Layout / Row Size / Volume / Value Area
+ * Volume / Extend Right on Inputs; the profile toggle, Values, Width, Placement, the four volume
+ * colours, VAH / VAL / POC / Developing POC / Developing VA and the Histogram Box on Style;
+ * anchors in BAR INDEX on Coordinates. What it READS is Exocharts': the info label carries the
+ * measure tool's own ten fields - From, To, Range Vol, Range CVD, OI Delta, High, Low, Range,
+ * Long Rekts, Short Rekts - because that is the reading the owner knows.
  *
- *   1. THE ROW HEIGHT IS THE INSTRUMENT'S, NOT THE SCREEN'S.  The old build chose its row count
+ * WHAT A PROFILE HAS TO GET RIGHT, AND WHAT THE FIRST BUILD GOT WRONG
+ *
+ *   1. THE ROW HEIGHT IS THE INSTRUMENT'S, NOT THE SCREEN'S.  The first build chose its row count
  *      from pixels - one row per seven pixels of range - so the same range over the same data
- *      drew a different profile at every zoom, and on a tall range it drew a hundred and thirty
- *      buckets over forty-five bars. Forty-five bars cannot fill a hundred and thirty rows
- *      evenly, so what came out was a sawtooth: noise with a value area drawn on it. The
- *      reference is explicit about this - "the tick size of that profile is based upon the tick
- *      size your chart is set at" - and it is the whole difference between a silhouette and
- *      static. Rows here are whole multiples of the chart's tick, aligned to the tick grid, and
- *      the only thing pixels decide is when to COARSEN by another whole tick so a row is never
- *      drawn thinner than it can be read.
+ *      drew a different profile at every zoom, and on a tall range it drew two hundred and thirty
+ *      buckets over forty-five bars. Forty-five bars cannot fill two hundred and thirty rows
+ *      evenly, so what came out was a sawtooth: noise with a value area drawn on it. Rows here
+ *      are whole multiples of the chart's tick, aligned to the tick grid, and the only thing
+ *      pixels decide is when to COARSEN by another whole tick so a row is never drawn thinner
+ *      than it can be read.
  *
- *   2. THE PROFILE IS A SHAPE, SO IT MUST NOT COMPETE WITH PRICE.  Rows painted in the candle
- *      colours at full strength bury the candles they are drawn over. The reference gives every
- *      bar a gradient - dim at the origin, its colour at the tip - and gives everything outside
- *      the value area its own quieter colour rather than the same colour dimmed. Both are here,
- *      and both are the reason the thing reads as an instrument.
+ *   2. THE PROFILE IS A SHAPE, SO IT MUST NOT COMPETE WITH PRICE.  Four colours rather than one
+ *      dimmed four ways: up and down volume outside the value area, up and down volume inside it.
+ *      Two states in two hues read as two states; one hue at two alphas reads as a mistake.
  *
- *   3. POC AND THE VALUE AREA ARE THE READING.  Not decoration on it. The POC row is painted in
- *      the POC colour and can carry a border across the full span; the value area is bright and
- *      everything outside it steps back; VAH and VAL can throw lines out across the range.
+ *   3. POC AND THE VALUE AREA ARE THE READING.  Not decoration on it. And the DEVELOPING pair -
+ *      where the POC and the value area stood at each bar as the range built - is the part no
+ *      free tool draws and the part that says whether the level was accepted or defended.
  *
  *   4. THE RANGE IS FIXED, SO THE ANSWER MUST NOT MOVE.  The anchors are two TIMESTAMPS. Their
  *      prices are deliberately ignored - the question is "where did volume trade between these
@@ -33,18 +37,24 @@
  *      different one. The bars come from the whole loaded window, not the visible slice, so
  *      scrolling half the range off screen cannot halve the profile.
  *
- * WHAT THE VALUE AREA IS, once, because two tools here disagree on the default and both are
- * right: the price range containing N% of the profile's volume, grown from the POC by taking the
- * larger neighbour at each step. The reference defaults to 68% because it approximates one
- * standard deviation; TradingView defaults to 70%. Ours is 68, and it is a setting.
+ * WHAT THE VALUE AREA IS, once, because the two references disagree and both are right: the price
+ * range containing N% of the profile's volume, grown from the POC by taking the larger neighbour
+ * at each step. Exocharts defaults to 68% because it approximates one standard deviation;
+ * TradingView defaults to 70%. Ours is 68, and it is a setting.
  */
 
-import { PALETTE, short, full } from './draw.js';
+import { PALETTE, short, full as fullNum, DASH_PATTERNS } from './draw.js';
 import { aggregateCells, valueAreaOf } from './profile.js';
+import { stamp, displayZone } from './timefmt.js';
+import { maxOf } from './extent.js';
 
-/* The reference's three profile bar types, in its own words. */
-export const BAR_TYPES = ['Volume', 'Delta', 'Bid-Ask'];
+/* TradingView's own words, so the dropdown reads the way the reference's does. The fourth volume
+   mode is ours: the reference cannot split a row by AGGRESSOR because it has no footprint under
+   it, and that split is the whole reason this product exists. */
+export const ROW_LAYOUTS = ['Number Of Rows', 'Ticks Per Row'];
+export const VOLUME_MODES = ['Up/Down', 'Total', 'Delta', 'Bid-Ask'];
 export const PLACEMENTS = ['Left', 'Right'];
+export const LINE_STYLES = ['Solid', 'Dashed', 'Dotted'];
 
 /* A row thinner than this cannot be read, and a stack of them is the sawtooth described above:
    the gap that separates rows is a whole pixel, so under about four the gaps eat the bars and
@@ -56,47 +66,150 @@ const MAX_ROWS = 300;
 /* The plot's top band, owned by the chart legend. */
 const LEGEND_H = 50;
 
-export const ROW_LAYOUTS = ['Number of rows', 'Ticks per row'];
-
 export const DEFAULTS = {
-  /* The reference's own default, and the quieter one: a profile in its own colour reads as a
-     separate instrument sitting behind price, where a bid-ask split in the candle colours puts a
-     second teal-and-red object on a teal-and-red chart. The split is one control away. */
-  barType: 'Volume',
-  placement: 'Left',
-  widthPct: 38,
+  /* ---- Inputs ---- */
+  rowsLayout: 'Number Of Rows',
+  rowSize: 24,
+  volume: 'Up/Down',
   vaPct: 68,
-  rowsLayout: 'Number of rows',
-  rows: 24,
-  ticksPerRow: 1,
-  gradient: true,
+  extendRight: false,
+
+  /* ---- Style ---- */
+  showProfile: true,
+  showValues: false,
+  valuesColor: '#9598a1',
+  widthPct: 30,
+  placement: 'Left',
+  upColor: '#26a69a59',
+  downColor: '#ef535059',
+  vaUpColor: '#26a69ac4',
+  vaDownColor: '#ef5350c4',
+  showVah: true,
+  vahColor: '#4a90d9',
+  vahStyle: 'Solid',
+  showVal: true,
+  valColor: '#4a90d9',
+  valStyle: 'Solid',
+  showPoc: true,
+  pocColor: '#e3b341',
+  pocStyle: 'Solid',
+  showDevPoc: false,
+  devPocColor: '#9598a1',
+  devPocStyle: 'Dashed',
+  showDevVa: false,
+  devVaColor: '#5fc4c0',
+  devVaStyle: 'Dashed',
+  histogramBox: '#00000000',
+
+  /* ---- Info label (the reference's "Show Info, Background") ---- */
+  showInfo: true,
+  infoBackground: true,
+  /* A shade LIGHTER than the plot, not darker: the label has to lift off the chart to be read at a
+     glance, and a panel the colour of the background is a panel nobody can see the edge of. */
+  infoColor: '#222634f2',
+
+  /* ---- Ours, beyond either reference ---- */
+  gradient: false,
   rotateGradient: false,
   tipGradient: false,
-  showPoc: true,
-  pocBorder: true,
+  pocBorder: false,
   pocFullSpan: false,
   rawPoc: false,
   showVa: true,
-  vaLine: false,
-  showStats: true,
   showOhlc: false,
+};
+
+/* The first build's names, so a profile drawn before this one does not silently reset. */
+const RENAMED = {
+  frvpBarType: (v, out) => {
+    out.volume = v === 'Volume' ? 'Total' : v === 'Delta' ? 'Delta' : 'Bid-Ask';
+  },
+  frvpRows: (v, out) => { out.rowSize = v; },
+  frvpTicksPerRow: (v, out) => { out.rowSize = v; },
+  frvpShowStats: (v, out) => { out.showInfo = v; },
+  frvpVaLine: (v, out) => { out.showVah = v; out.showVal = v; },
+};
+
+/* The first build wrote the row layout in sentence case. The KEY did not change, only the words,
+   so this is a value normalisation rather than a rename - and it has to run before the stored
+   value is returned, or a profile drawn an hour ago reads back a layout that is not in the list. */
+const LEGACY_VALUES = {
+  rowsLayout: { 'Number of rows': 'Number Of Rows', 'Ticks per row': 'Ticks Per Row' },
 };
 
 /** Read one setting off a drawing, falling back to the default. Stored keys are `frvp`-prefixed. */
 export function optOf(d, k) {
   const v = d['frvp' + k[0].toUpperCase() + k.slice(1)];
-  return v === undefined || v === null ? DEFAULTS[k] : v;
+  if (v !== undefined && v !== null) return (LEGACY_VALUES[k] && LEGACY_VALUES[k][v]) || v;
+  /* An older drawing may carry the same decision under an older name. Reading it here rather than
+     rewriting the stored object keeps this a pure function - the migration happens on the next
+     save, when the dialog writes the new key. */
+  for (const [oldKey, map] of Object.entries(RENAMED)) {
+    if (d[oldKey] === undefined || d[oldKey] === null) continue;
+    const out = {};
+    map(d[oldKey], out);
+    if (out[k] !== undefined) {
+      if (k === 'rowSize' && oldKey === 'frvpRows' && d.frvpRowsLayout === 'Ticks per row') continue;
+      return out[k];
+    }
+  }
+  return DEFAULTS[k];
 }
+
+/* ------------------------------------------------------------------ colour */
+
+/** Split '#rrggbb' or '#rrggbbaa' into its channels; alpha defaults to 1. */
+function rgba(hex, mul = 1) {
+  const h = String(hex || '#888888').replace('#', '');
+  const s = h.length === 3 ? h.split('').map((c) => c + c).join('') : h;
+  const n = parseInt(s.slice(0, 6), 16);
+  const a = s.length >= 8 ? parseInt(s.slice(6, 8), 16) / 255 : 1;
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${Math.max(0, Math.min(1, a * mul))})`;
+}
+const isVisible = (hex) => {
+  const h = String(hex || '').replace('#', '');
+  return !!h && !(h.length >= 8 && parseInt(h.slice(6, 8), 16) === 0);
+};
+
+/**
+ * The row fill. Flat by default, because that is what the reference draws and because a wall of
+ * gradients is the first thing that reads as decoration; the Exocharts gradient triple is still
+ * here for anyone who wants their profile to look like their desktop app.
+ *
+ * `tip` pushes the whole ramp into the last third so the colour concentrates where the bar ends,
+ * which is where the eye reads the shape from; `rotate` runs it down the row instead of along it.
+ */
+function barPaint(ctx, col, x0, x1, y0, y1, o) {
+  if (!o.gradient) return rgba(col);
+  const g = o.rotateGradient
+    ? ctx.createLinearGradient(0, y0, 0, y1)
+    : ctx.createLinearGradient(x0, 0, x1, 0);
+  if (o.tipGradient) {
+    g.addColorStop(0, rgba(col, 0.12));
+    g.addColorStop(0.6, rgba(col, 0.3));
+    g.addColorStop(1, rgba(col, 1));
+  } else {
+    g.addColorStop(0, rgba(col, 0.22));
+    g.addColorStop(1, rgba(col, 1));
+  }
+  return g;
+}
+
+function dashFor(style) {
+  return style === 'Dashed' ? DASH_PATTERNS.Dashed || [6, 5]
+    : style === 'Dotted' ? DASH_PATTERNS.Dotted || [1, 3]
+      : [];
+}
+
+/* ------------------------------------------------------------- the row grid */
 
 /**
  * The row grid, in PRICE.
  *
- * TWO LAYOUTS, because the two reference tools disagree and the manual spells the disagreement
- * out: TradingView cuts the range into a fixed NUMBER OF ROWS (its default is 24), Exocharts
- * takes the row height straight from the chart's tick and the manual's own advice for matching
- * the two is "make sure that the rows layout setting is set on 'ticks per row'". Both are here
- * and both are honest; the default is the number of rows, because that is the profile everyone
- * recognises and because a tick grid over a long range is hundreds of rows of static.
+ * TWO LAYOUTS, because the two references disagree and the manual spells the disagreement out:
+ * TradingView cuts the range into a fixed NUMBER OF ROWS, Exocharts takes the row height straight
+ * from the chart's tick and the manual's own advice for matching the two is "make sure that the
+ * rows layout setting is set on 'ticks per row'". Both are here and both are honest.
  *
  * Whichever layout is chosen, ONE governor sits after it: a row is never drawn thinner than it
  * can be read. It can only ever make rows COARSER, so it cannot turn a legible profile into the
@@ -108,13 +221,13 @@ export function optOf(d, k) {
 export function rowStepFor(g, d, lo, hi) {
   const span = Math.max(1e-9, hi - lo);
   const tick = Number(d.frvpTick) > 0 ? Number(d.frvpTick) : (g.tickSize > 0 ? g.tickSize : 1);
-  const byTicks = optOf(d, 'rowsLayout') === 'Ticks per row';
+  const size = Math.max(1, Math.round(optOf(d, 'rowSize')));
   /* The tick is the quantum in both layouts: a row that is not a whole number of ticks straddles
      the grid the data itself sits on, which shows up as rows that alternate light and heavy for
      no reason in the market. */
-  const want = byTicks
-    ? tick * Math.max(1, Math.round(optOf(d, 'ticksPerRow')))
-    : span / Math.max(4, Math.min(400, Math.round(optOf(d, 'rows'))));
+  const want = optOf(d, 'rowsLayout') === 'Ticks Per Row'
+    ? tick * size
+    : span / Math.max(4, Math.min(2000, size));
   let step = Math.max(tick, Math.round(want / tick) * tick);
 
   const pxPerPrice = Math.abs(g.yOf(lo) - g.yOf(hi)) / span;
@@ -126,11 +239,20 @@ export function rowStepFor(g, d, lo, hi) {
   return step;
 }
 
+/* --------------------------------------------------------------- the maths */
+
 /**
  * Build the profile over `bars` on a price grid of `step`.
  *
  * `rows` runs HIGH to LOW, like every other profile in this codebase, so index 0 is the top of the
- * range. Each row carries the price of its LOW edge and its own bid/ask/delta/total.
+ * range. Each row carries the price of its LOW edge and four splits of the same volume:
+ *
+ *   up / down    which DIRECTION the bar that traded it closed - TradingView's split, and the only
+ *                one a tool without a footprint can compute
+ *   bid / ask    which side of the book the AGGRESSOR took - the real one, and ours
+ *
+ * They answer different questions and both are worth having: up/down says "this level filled while
+ * the market was rising", bid/ask says "this level filled because someone lifted the offer".
  */
 export function buildProfile(bars, step, vaPct) {
   const cells = aggregateCells(bars);
@@ -144,16 +266,29 @@ export function buildProfile(bars, step, vaPct) {
   }
   const base = Math.floor(lo / step) * step;
   const n = Math.max(1, Math.floor((hi - base) / step) + 1);
+  const idx = (price) => Math.min(n - 1, Math.max(0, Math.floor((price - base) / step)));
 
   const buckets = Array.from({ length: n }, (_, i) => ({
     price: base + i * step,
-    bidVol: 0, askVol: 0, trades: 0, delta: 0, total: 0,
+    bidVol: 0, askVol: 0, upVol: 0, downVol: 0, trades: 0, delta: 0, total: 0,
   }));
   for (const c of cells) {
-    const b = buckets[Math.min(n - 1, Math.max(0, Math.floor((c.price - base) / step)))];
+    const b = buckets[idx(c.price)];
     b.bidVol += c.bidVol;
     b.askVol += c.askVol;
     b.trades += c.trades || 0;
+  }
+  /* Up/down needs the BAR the cell came from, which the merged cell map has thrown away - so it
+     is walked separately rather than inferred, because inferring it from the cell's own delta
+     would be a different number wearing the same name. */
+  for (const bar of bars) {
+    const up = (bar.close ?? 0) >= (bar.open ?? 0);
+    for (const c of bar.cells) {
+      const b = buckets[idx(c.price)];
+      const v = c.bidVol + c.askVol;
+      if (up) b.upVol += v;
+      else b.downVol += v;
+    }
   }
   for (const b of buckets) {
     b.delta = b.askVol - b.bidVol;
@@ -199,162 +334,201 @@ export function buildProfile(bars, step, vaPct) {
   };
 }
 
-/* ------------------------------------------------------------------ colour */
-
-/* Outside the value area gets its OWN colour rather than the value area's colour dimmed. Two
-   different greys read as two different states; one grey at two alphas reads as a mistake. */
-const OUT_VA = '#5c6272';
-
-function withAlpha(hex, a) {
-  const h = String(hex || '#888').replace('#', '');
-  const s = h.length === 3 ? h.split('').map((c) => c + c).join('') : h;
-  const n = parseInt(s.slice(0, 6), 16);
-  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
-}
-
 /**
- * The reference's bar fill: dim at the origin, the bar's colour at the tip.
+ * Where the POC and the value area STOOD at each bar of the range.
  *
- * `rotate` runs it down the row instead of along it, and `tip` pushes the whole ramp into the last
- * third so the colour concentrates where the bar ends - which is exactly where the eye is reading
- * the shape from. Flat fills are the setting, not the default: a wall of flat rectangles in the
- * candle colours is most of what makes a home-made profile look home-made.
+ * This is the reading a static profile cannot give: a POC that walked steadily up says the level
+ * was accepted, one that snapped back to the same price every time says it was defended. It is
+ * O(bars x rows) and the range can be long, so the answer is cached against the exact question -
+ * a new frame with nothing changed re-uses it rather than recomputing a thousand value areas.
  */
-function barPaint(ctx, col, x0, x1, y0, y1, a, o) {
-  if (!o.gradient) return withAlpha(col, a);
-  const g = o.rotateGradient
-    ? ctx.createLinearGradient(0, y0, 0, y1)
-    : ctx.createLinearGradient(x0, 0, x1, 0);
-  if (o.tipGradient) {
-    g.addColorStop(0, withAlpha(col, a * 0.12));
-    g.addColorStop(0.6, withAlpha(col, a * 0.3));
-    g.addColorStop(1, withAlpha(col, a));
-  } else {
-    g.addColorStop(0, withAlpha(col, a * 0.22));
-    g.addColorStop(1, withAlpha(col, a));
+const devCache = new Map();
+export function developingSeries(bars, step, vaPct, key) {
+  const hit = devCache.get(key);
+  if (hit) return hit;
+
+  const acc = new Map();
+  const out = [];
+  for (const bar of bars) {
+    for (const c of bar.cells) {
+      const p = Math.floor(c.price / step) * step;
+      acc.set(p, (acc.get(p) || 0) + c.bidVol + c.askVol);
+    }
+    const rows = [...acc.entries()].sort((a, b) => b[0] - a[0])
+      .map(([price, total]) => ({ price, total }));
+    const va = valueAreaOf(rows, Math.max(0.05, Math.min(0.999, vaPct / 100)));
+    out.push({ poc: va.poc, vah: va.vah + step, val: va.val });
   }
-  return g;
+
+  /* A handful of entries is enough: a chart carries a few profiles, each asking one question. */
+  if (devCache.size > 24) devCache.clear();
+  devCache.set(key, out);
+  return out;
 }
 
-/* ------------------------------------------------------------------- stats */
+/* ---------------------------------------------------------------- the info */
 
 /**
- * The reading that makes the tool familiar: what traded in the range, which way, and where.
+ * The reference measure tool's own ten fields, in its own two columns and its own order.
  *
- * Returned as label/value pairs rather than painted here, because the same numbers belong in a
- * tooltip and in the object tree eventually, and a function that returns a picture can only ever
- * be used to draw one.
+ * Returned as rows of [label, value, tone] rather than painted here, because the same numbers
+ * belong in a tooltip and in the object tree eventually, and a function that returns a picture can
+ * only ever be used to draw one.
  */
-export function statsOf(vp, bars, dec) {
-  const buy = (vp.totalVolume + vp.totalDelta) / 2;
-  const sell = (vp.totalVolume - vp.totalDelta) / 2;
-  const dPct = vp.totalVolume ? (vp.totalDelta / vp.totalVolume) * 100 : 0;
-  const sgn = vp.totalDelta >= 0 ? '+' : '';
+export function infoRows(vp, bars, ctx2) {
+  const { dec = 1, oiSeries = null, i0 = -1, i1 = -1, rekt = null, t0, t1 } = ctx2 || {};
+  const zone = displayZone();
+
+  let hi = -Infinity;
+  let lo = Infinity;
+  for (const b of bars) {
+    if (b.high > hi) hi = b.high;
+    if (b.low < lo) lo = b.low;
+  }
+  const open = bars.length ? bars[0].open : NaN;
+  const close = bars.length ? bars[bars.length - 1].close : NaN;
+  const rng = close - open;
+  const rngPct = open ? (rng / open) * 100 : 0;
+
+  /* OI DELTA is the change across the range, not the total: open interest is a level, and the
+     only honest thing to say about a level over a window is how much of it appeared or left. A
+     range with no OI series behind it prints a dash rather than a zero. */
+  let dOi = null;
+  if (oiSeries && i0 >= 0 && i1 >= i0) {
+    let first = null;
+    let last = null;
+    for (let i = i0; i <= i1 && i < oiSeries.length; i++) {
+      const p = oiSeries[i];
+      if (!p) continue;
+      if (first === null) first = p;
+      last = p;
+    }
+    if (first && last) dOi = (last.close ?? 0) - (first.open ?? first.close ?? 0);
+  }
+
+  /* LONG liquidations are forced SELLS and short liquidations are forced BUYS, so the long total
+     is printed negative: the sign is the direction of the pressure, not a minus sign someone has
+     to remember to invert in their head. */
+  let lUsd = 0;
+  let lN = 0;
+  let sUsd = 0;
+  let sN = 0;
+  if (rekt && rekt.length) {
+    for (const r of rekt) {
+      if (r.ts < t0 || r.ts > t1) continue;
+      if (r.side === 'long') { lUsd += r.usd; lN++; } else { sUsd += r.usd; sN++; }
+    }
+  }
+
+  const sgn = (n) => (n >= 0 ? '+' : '');
   return [
-    ['Vol', short(vp.totalVolume), null],
-    ['Delta', `${sgn}${short(vp.totalDelta)} (${sgn}${dPct.toFixed(1)}%)`, vp.totalDelta >= 0 ? 'buy' : 'sell'],
-    ['Buy', short(buy), 'buy'],
-    ['Sell', short(sell), 'sell'],
-    ['Trades', short(vp.totalTrades), null],
-    ['POC', full(vp.poc, dec), 'poc'],
-    ['VAH', full(vp.vah, dec), null],
-    ['VAL', full(vp.val, dec), null],
-    ['Bars', String(bars.length), null],
+    [
+      ['From', stamp(zone, t0, 'tv'), null],
+      ['To', stamp(zone, t1, 'tv'), null],
+      ['Vol', short(vp.totalVolume), null],
+      ['CVD', `${sgn(vp.totalDelta)}${short(vp.totalDelta)}`, vp.totalDelta >= 0 ? 'buy' : 'sell'],
+      ['ΔOI', dOi === null ? '-' : `${sgn(dOi)}${short(dOi)}`,
+        dOi === null ? null : dOi >= 0 ? 'buy' : 'sell'],
+    ],
+    [
+      ['H', fullNum(hi, dec), null],
+      ['L', fullNum(lo, dec), null],
+      ['ΔRng', `${sgn(rng)}${fullNum(rng, dec)} (${sgn(rngPct)}${rngPct.toFixed(3)}%)`,
+        rng >= 0 ? 'buy' : 'sell'],
+      ['LRekt', lN ? `-${short(lUsd)} (${lN})` : '-', lN ? 'sell' : null],
+      ['SRekt', sN ? `${short(sUsd)} (${sN})` : '-', sN ? 'buy' : null],
+    ],
   ];
 }
 
+const toneInk = (tone) => (tone === 'buy' ? PALETTE.buyHi || PALETTE.buy
+  : tone === 'sell' ? PALETTE.sellHi || PALETTE.sell : PALETTE.ink);
+
 /**
- * The statistics, seated on the range in the CHART'S OWN LEGEND GRAMMAR: dim label, bright value,
- * pairs running along a line, wrapping once.
+ * The info label: two columns, `label: value`, on its own background.
  *
- * It used to be a bordered panel with nine rows in it, floating over the candles - a dashboard
- * card pasted onto a chart, and the single loudest thing about the old tool. A chart already has
- * a way of saying numbers over the plot, at the top left, and the profile says its numbers the
- * same way. Only a knockout sits behind the text, because text over candles has to be legible and
- * a knockout is not a panel.
+ * It was once a nine-row bordered card of my own invention, which is a dashboard panel pasted on
+ * a chart and read exactly like one. The fix was never to delete the panel - the reference has a
+ * panel - it was to carry the reference's fields in the reference's shape. Background and label
+ * are separate switches because the reference makes them separate switches: over a quiet stretch
+ * of chart the plain text is enough, and over the candles it is not.
  */
-function drawStats(ctx, vp, bars, x0, wrapW, yTop, dec, locked) {
-  const pairs = statsOf(vp, bars, dec);
-  const LH = 13;
-  const GAP = 12;
+function drawInfo(ctx, cols, anchorX, alignRight, yTop, plotW, o, dim) {
+  const PAD = 7;
+  const LH = 14;
+  const GAP = 18;
   ctx.font = `11px ${PALETTE.uiNum || PALETTE.ui}`;
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'left';
 
-  /* Lay out into as many lines as the space allows before painting anything, so the knockout can
-     be sized to the text rather than to a guess. The width to wrap at is the RANGE'S, not the
-     plot's: run across the whole chart and nine readings become a banner, which is the same
-     mistake the bordered card was making from the other direction. */
-  const avail = Math.max(120, wrapW);
-  const lines = [[]];
-  let w = 0;
-  for (const p of pairs) {
-    const pw = ctx.measureText(p[0]).width + 4 + ctx.measureText(p[1]).width;
-    if (w && w + GAP + pw > avail) { lines.push([]); w = 0; }
-    lines[lines.length - 1].push(p);
-    w += (w ? GAP : 0) + pw;
+  /* Measure both columns before painting anything, so the background is sized to the text rather
+     than to a guess and the two columns share one baseline grid. */
+  const widths = cols.map((col) => col.reduce((m, [k, v]) => {
+    const w = ctx.measureText(k + ': ').width + ctx.measureText(v).width;
+    return w > m ? w : m;
+  }, 0));
+  const rows = maxOf(cols, (c) => c.length);
+  const w = Math.ceil(widths.reduce((s, x) => s + x, 0) + GAP * (cols.length - 1) + PAD * 2);
+  const h = rows * LH + PAD * 2 - 3;
+
+  /* Placed after measuring, never before: hanging a right-aligned label off a guessed width is
+     how a label ends up half off the plot on exactly the ranges that need it most. */
+  const x = Math.round(Math.max(2, Math.min(alignRight ? anchorX - w : anchorX, plotW - w - 2)));
+  const y = Math.round(Math.max(LEGEND_H, yTop - h - 6));
+
+  if (o.infoBackground && isVisible(o.infoColor)) {
+    ctx.globalAlpha = dim;
+    ctx.fillStyle = rgba(o.infoColor);
+    ctx.fillRect(x, y, w, h);
   }
+  ctx.globalAlpha = dim;
 
-  /* Never above the chart's own legend. The plot's top three rows are the symbol, the OHLC line
-     and the bar's readout; a profile whose range starts high would otherwise print its statistics
-     straight through them. */
-  const y0 = Math.max(LEGEND_H, yTop - lines.length * LH - 4);
-  ctx.globalAlpha = (locked ? 0.65 : 1) * 0.82;
-  ctx.fillStyle = PALETTE.bg;
-  lines.forEach((line, li) => {
-    let lw = 0;
-    for (const p of line) lw += (lw ? GAP : 0) + ctx.measureText(p[0]).width + 4 + ctx.measureText(p[1]).width;
-    ctx.fillRect(x0 - 3, y0 + li * LH, lw + 6, LH);
-  });
-
-  ctx.globalAlpha = locked ? 0.65 : 1;
-  lines.forEach((line, li) => {
-    let x = x0;
-    const y = y0 + li * LH + 10;
-    for (const [k, v, tone] of line) {
+  let cx = x + PAD;
+  cols.forEach((col, ci) => {
+    col.forEach(([k, v, tone], ri) => {
+      const yy = y + PAD + 10 + ri * LH;
       ctx.fillStyle = PALETTE.inkFaint;
-      ctx.fillText(k, x, y);
-      x += ctx.measureText(k).width + 4;
-      ctx.fillStyle = tone === 'buy' ? PALETTE.buyHi
-        : tone === 'sell' ? PALETTE.sellHi
-          : tone === 'poc' ? PALETTE.poc : PALETTE.ink;
-      ctx.fillText(v, x, y);
-      x += ctx.measureText(v).width + GAP;
-    }
+      ctx.fillText(k + ': ', cx, yy);
+      ctx.fillStyle = toneInk(tone);
+      ctx.fillText(v, cx + ctx.measureText(k + ': ').width, yy);
+    });
+    cx += widths[ci] + GAP;
   });
+  return { x, y, w, h };
 }
 
 /* ------------------------------------------------------------------ paint */
+
+/** Every setting the painter consults, read once. */
+function optionsOf(d) {
+  const o = {};
+  for (const k of Object.keys(DEFAULTS)) o[k] = optOf(d, k);
+  return o;
+}
 
 /**
  * Paint one fixed-range profile.
  *
  * `pts` are the anchors already in screen space; `d` is the drawing; `g` is the chart geometry.
- * Returns nothing and leaves the context's alpha at the drawing's own.
  */
 export function drawFrvp(ctx, d, pts, g, { hovered, selected } = {}) {
-  const o = {
-    barType: optOf(d, 'barType'),
-    placement: optOf(d, 'placement'),
-    widthPct: optOf(d, 'widthPct'),
-    vaPct: optOf(d, 'vaPct'),
-    gradient: optOf(d, 'gradient'),
-    rotateGradient: optOf(d, 'rotateGradient'),
-    tipGradient: optOf(d, 'tipGradient'),
-    showPoc: optOf(d, 'showPoc'),
-    pocBorder: optOf(d, 'pocBorder'),
-    pocFullSpan: optOf(d, 'pocFullSpan'),
-    rawPoc: optOf(d, 'rawPoc'),
-    showVa: optOf(d, 'showVa'),
-    vaLine: optOf(d, 'vaLine'),
-    showStats: optOf(d, 'showStats'),
-    showOhlc: optOf(d, 'showOhlc'),
-  };
+  const o = optionsOf(d);
   const dim = d.locked ? 0.65 : 1;
 
   const t0 = Math.min(d.points[0].t, d.points[1].t);
   const t1 = Math.max(d.points[0].t, d.points[1].t);
-  const bars = (g.allBars || g.bars || []).filter((b) => b.timeStart >= t0 && b.timeStart <= t1);
+  const all = g.allBars || g.bars || [];
+  /* The bar INDEX span, not just the bars: the open-interest series runs parallel to the loaded
+     bars, so the info label can only reach it by index. */
+  let i0 = -1;
+  let i1 = -1;
+  for (let i = 0; i < all.length; i++) {
+    const ts = all[i].timeStart;
+    if (ts < t0 || ts > t1) continue;
+    if (i0 < 0) i0 = i;
+    i1 = i;
+  }
+  const bars = i0 < 0 ? [] : all.slice(i0, i1 + 1);
 
   const x0 = Math.min(pts[0].x, pts[1].x);
   const x1 = Math.max(pts[0].x, pts[1].x);
@@ -382,7 +556,6 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected } = {}) {
   }
   if (!bars.length) return;
 
-  /* Bar prices first, so the row grid can be chosen against the range it will actually cover. */
   let plo = Infinity;
   let phi = -Infinity;
   for (const b of bars) {
@@ -408,9 +581,152 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected } = {}) {
   const right = o.placement === 'Right';
   const baseX = right ? vx1 : vx0;
   const dir = right ? -1 : 1;
+  /* Extend Right runs the levels to the plot edge; without it they stop at the range, which is
+     what makes a fixed-range profile a statement about a window rather than about the future. */
+  const lineEnd = o.extendRight ? g.plotW : vx1;
 
-  /* The range's own candle, drawn behind the rows: the reference's "show OHLC candle", which
-     answers "did this range go up or down" without leaving the profile. */
+  /* ---- the histogram box, behind everything the profile draws ---- */
+  if (o.showProfile && isVisible(o.histogramBox)) {
+    ctx.globalAlpha = dim;
+    ctx.fillStyle = rgba(o.histogramBox);
+    const yA = Math.round(g.yOf(vp.hi));
+    const yB = Math.round(g.yOf(vp.lo));
+    ctx.fillRect(Math.min(baseX, baseX + dir * maxW), yA, maxW, Math.max(1, yB - yA));
+  }
+
+  /* ---- rows ---- */
+  let pocRow = null;
+  if (o.showProfile) {
+    ctx.font = `10px ${PALETTE.uiNum || PALETTE.ui}`;
+    ctx.textBaseline = 'middle';
+    for (const r of vp.rows) {
+      const yT = Math.round(g.yOf(r.price + step));
+      const yB = Math.round(g.yOf(r.price));
+      if (yB < -2 || yT > g.priceH + 2) continue;
+      /* A one-pixel gap is what makes a histogram read as ROWS rather than as a smeared area, and
+         it is skipped only when the row cannot afford one. */
+      const h = yB - yT;
+      const rh = Math.max(1, h - (h >= 4 ? 1 : 0));
+      const inVa = !o.showVa || (r.price + step / 2 <= vp.vah && r.price + step / 2 >= vp.val);
+      const isPoc = poc >= r.price && poc < r.price + step;
+      if (isPoc) pocRow = { yT, rh };
+
+      /* FOUR COLOURS, the reference's: up and down volume, each with its own shade inside the
+         value area. Which quantity is split into which pair is the Volume setting's whole job. */
+      const upCol = inVa ? o.vaUpColor : o.upColor;
+      const downCol = inVa ? o.vaDownColor : o.downColor;
+      ctx.globalAlpha = dim;
+
+      let tipX = baseX;
+      if (o.volume === 'Total') {
+        const w = (r.total / vp.maxTotal) * maxW;
+        ctx.fillStyle = barPaint(ctx, upCol, baseX, baseX + dir * w, yT, yT + rh, o);
+        ctx.fillRect(baseX, yT, dir * w, rh);
+        tipX = baseX + dir * w;
+      } else if (o.volume === 'Delta') {
+        const w = (Math.abs(r.delta) / vp.maxDelta) * maxW;
+        ctx.fillStyle = barPaint(ctx, r.delta >= 0 ? upCol : downCol, baseX, baseX + dir * w, yT, yT + rh, o);
+        ctx.fillRect(baseX, yT, dir * w, rh);
+        tipX = baseX + dir * w;
+      } else {
+        /* Up/Down and Bid-Ask are the same picture over different numbers: the row's full length
+           is total volume and the split inside it is the balance. EACH SIDE RAMPS OVER ITS OWN
+           LENGTH when a gradient is on - one gradient stretched across both segments puts its
+           bright end inside whichever side happens to sit at the tip, so one half would read
+           bright and the other dark on every row regardless of what traded. */
+        const a = o.volume === 'Bid-Ask' ? r.askVol : r.upVol;
+        const b = o.volume === 'Bid-Ask' ? r.bidVol : r.downVol;
+        const tot = a + b;
+        const wTot = (r.total / vp.maxTotal) * maxW;
+        const wA = tot ? (a / tot) * wTot : 0;
+        const wB = wTot - wA;
+        const mid = baseX + dir * wA;
+        ctx.fillStyle = barPaint(ctx, upCol, baseX, mid, yT, yT + rh, o);
+        ctx.fillRect(baseX, yT, dir * wA, rh);
+        ctx.fillStyle = barPaint(ctx, downCol, mid, baseX + dir * wTot, yT, yT + rh, o);
+        ctx.fillRect(mid, yT, dir * wB, rh);
+        tipX = baseX + dir * wTot;
+      }
+
+      /* The number on the row, past its own tip - the reference's "Values". Only when the row is
+         tall enough to hold a line of text, because two labels sharing eight pixels is one
+         unreadable smear rather than two readings. */
+      if (o.showValues && rh >= 9) {
+        ctx.fillStyle = rgba(o.valuesColor);
+        ctx.textAlign = right ? 'right' : 'left';
+        ctx.fillText(short(r.total), tipX + dir * 4, yT + rh / 2);
+      }
+    }
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+  }
+  ctx.globalAlpha = dim;
+
+  /* ---- the levels ---- */
+  const level = (price, col, style, width = 1) => {
+    if (!Number.isFinite(price)) return;
+    ctx.strokeStyle = rgba(col);
+    ctx.lineWidth = width;
+    ctx.setLineDash(dashFor(style));
+    ctx.beginPath();
+    ctx.moveTo(vx0, Math.round(g.yOf(price)) + 0.5);
+    ctx.lineTo(lineEnd, Math.round(g.yOf(price)) + 0.5);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.lineWidth = 1;
+  };
+  if (o.showVah) level(vp.vah, o.vahColor, o.vahStyle);
+  if (o.showVal) level(vp.val, o.valColor, o.valStyle);
+  if (o.showPoc) {
+    if (o.pocBorder && pocRow) {
+      /* Exocharts' POC BORDER: the row outlined rather than a line through it, optionally run
+         across the whole range. Two marks for the same price would be one too many, so this
+         replaces the line rather than joining it. */
+      const px1 = o.pocFullSpan ? lineEnd : baseX + dir * maxW;
+      ctx.strokeStyle = rgba(o.pocColor);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(baseX, Math.round(pocRow.yT) + 0.5);
+      ctx.lineTo(px1, Math.round(pocRow.yT) + 0.5);
+      ctx.moveTo(baseX, Math.round(pocRow.yT + pocRow.rh) - 0.5);
+      ctx.lineTo(px1, Math.round(pocRow.yT + pocRow.rh) - 0.5);
+      ctx.stroke();
+    } else {
+      level(poc, o.pocColor, o.pocStyle);
+    }
+  }
+
+  /* ---- the developing pair ---- */
+  if ((o.showDevPoc || o.showDevVa) && bars.length > 1) {
+    const key = `${t0}|${t1}|${step}|${o.vaPct}|${bars.length}|${bars[bars.length - 1].volume}`;
+    const dev = developingSeries(bars, step, o.vaPct, key);
+    const xAt = (i) => vx0 + ((i + 0.5) / bars.length) * (vx1 - vx0);
+    const walk = (pick, col, style) => {
+      ctx.strokeStyle = rgba(col);
+      ctx.lineWidth = 1;
+      ctx.setLineDash(dashFor(style));
+      ctx.beginPath();
+      let started = false;
+      for (let i = 0; i < dev.length; i++) {
+        const p = pick(dev[i]);
+        if (!Number.isFinite(p)) continue;
+        const y = Math.round(g.yOf(p)) + 0.5;
+        const xa = xAt(i - 0.5);
+        const xb = xAt(i + 0.5);
+        if (!started) { ctx.moveTo(xa, y); started = true; } else ctx.lineTo(xa, y);
+        ctx.lineTo(xb, y);   // stepped, because the value holds for the whole bar
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+    };
+    if (o.showDevPoc) walk((v) => v.poc, o.devPocColor, o.devPocStyle);
+    if (o.showDevVa) {
+      walk((v) => v.vah, o.devVaColor, o.devVaStyle);
+      walk((v) => v.val, o.devVaColor, o.devVaStyle);
+    }
+  }
+
+  /* ---- the range's own candle ---- */
   if (o.showOhlc) {
     const open = bars[0].open;
     const close = bars[bars.length - 1].close;
@@ -426,119 +742,30 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected } = {}) {
     ctx.stroke();
     const yo = g.yOf(open);
     const yc = g.yOf(close);
-    ctx.fillStyle = withAlpha(col, 0.55);
+    ctx.fillStyle = rgba(col + '8c');
     ctx.fillRect(cx - 3, Math.round(Math.min(yo, yc)), 7, Math.max(1, Math.abs(yc - yo)));
     ctx.strokeRect(cx - 3.5, Math.round(Math.min(yo, yc)) + 0.5, 7, Math.max(1, Math.abs(yc - yo)));
     ctx.globalAlpha = dim;
-  }
-
-  /* ---- rows ---- */
-  const volCol = d.color || PALETTE.vwap;
-  let pocY = null;
-  let pocRow = null;
-
-  for (const r of vp.rows) {
-    const yT = Math.round(g.yOf(r.price + step));
-    const yB = Math.round(g.yOf(r.price));
-    if (yB < -2 || yT > g.priceH + 2) continue;
-    /* A one-pixel gap is what makes a histogram read as ROWS rather than as a smeared area, and
-       it is skipped only when the row cannot afford one. */
-    const h = yB - yT;
-    const rh = Math.max(1, h - (h >= 4 ? 1 : 0));
-    const inVa = r.price + step / 2 <= vp.vah && r.price + step / 2 >= vp.val;
-    const isPoc = poc >= r.price && poc < r.price + step;
-    if (isPoc) { pocY = yT + rh / 2; pocRow = { yT, rh }; }
-
-    /* The hierarchy, in three steps and no more: the value area at strength, outside it in its
-       own quieter colour, the POC row tinted towards the POC colour. `showVa` off means one flat
-       state - the reference's own behaviour when the value area is not being shown.
-       The POC row is a MARK, not a highlighter: filled at the POC colour and full strength it is
-       a neon slab across the chart, and the row that matters most ends up the one you cannot see
-       past. The border is what names it; the fill only leans that way. */
-    const strong = !o.showVa || inVa;
-    const a = dim * (isPoc ? 0.5 : strong ? 0.6 : 0.46);
-
-    if (o.barType === 'Delta') {
-      const w = (Math.abs(r.delta) / vp.maxDelta) * maxW;
-      const col = isPoc && o.showPoc ? PALETTE.poc : r.delta >= 0 ? PALETTE.buy : PALETTE.sell;
-      ctx.fillStyle = barPaint(ctx, col, baseX, baseX + dir * w, yT, yT + rh, a, o);
-      ctx.fillRect(baseX, yT, dir * w, rh);
-    } else if (o.barType === 'Bid-Ask') {
-      /* The row's full length is still total volume; the split inside it is the balance. A level
-         with the same volume can be a fight or a queue, and only the sides say which. */
-      const wTot = (r.total / vp.maxTotal) * maxW;
-      const wA = r.total ? (r.askVol / r.total) * wTot : 0;
-      const wB = wTot - wA;
-      /* EACH SIDE RAMPS OVER ITS OWN LENGTH. One gradient stretched across both segments puts its
-         bright end inside whichever side happens to sit at the tip, so the buy half read dark and
-         the sell half read bright on every row regardless of what traded - a lighting artefact
-         that an order-flow tool must not have, because the split is the reason to look. */
-      const mid = baseX + dir * wA;
-      ctx.fillStyle = barPaint(ctx, strong ? PALETTE.buy : OUT_VA, baseX, mid, yT, yT + rh, a, o);
-      ctx.fillRect(baseX, yT, dir * wA, rh);
-      ctx.fillStyle = barPaint(ctx, strong ? PALETTE.sell : OUT_VA, mid, baseX + dir * wTot, yT, yT + rh, a * (strong ? 1 : 0.8), o);
-      ctx.fillRect(mid, yT, dir * wB, rh);
-    } else {
-      const w = (r.total / vp.maxTotal) * maxW;
-      const col = isPoc && o.showPoc ? PALETTE.poc : strong ? volCol : OUT_VA;
-      ctx.fillStyle = barPaint(ctx, col, baseX, baseX + dir * w, yT, yT + rh, a, o);
-      ctx.fillRect(baseX, yT, dir * w, rh);
-    }
-  }
-  ctx.globalAlpha = dim;
-
-  /* ---- POC ---- */
-  if (o.showPoc && pocRow) {
-    const px1 = o.pocFullSpan ? (right ? vx0 : vx1) : baseX + dir * maxW;
-    if (o.pocBorder) {
-      ctx.strokeStyle = withAlpha(PALETTE.poc, 0.62);
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(baseX, Math.round(pocRow.yT) + 0.5);
-      ctx.lineTo(px1, Math.round(pocRow.yT) + 0.5);
-      ctx.moveTo(baseX, Math.round(pocRow.yT + pocRow.rh) - 0.5);
-      ctx.lineTo(px1, Math.round(pocRow.yT + pocRow.rh) - 0.5);
-      ctx.stroke();
-    } else if (pocY != null) {
-      ctx.strokeStyle = PALETTE.poc;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(baseX, Math.round(pocY) + 0.5);
-      ctx.lineTo(px1, Math.round(pocY) + 0.5);
-      ctx.stroke();
-    }
-  }
-
-  /* ---- value-area lines ---- */
-  if (o.showVa && o.vaLine) {
-    ctx.strokeStyle = withAlpha(PALETTE.inkDim, 0.5);
-    ctx.lineWidth = 1;
-    ctx.setLineDash([4, 4]);
-    ctx.beginPath();
-    for (const p of [vp.vah, vp.val]) {
-      ctx.moveTo(vx0, Math.round(g.yOf(p)) + 0.5);
-      ctx.lineTo(vx1, Math.round(g.yOf(p)) + 0.5);
-    }
-    ctx.stroke();
-    ctx.setLineDash([]);
   }
 
   /* Diagnostic: cheap, read-only, and the only way to answer "why is this profile shaped like
      that" from the field without a debugger. The grid it chose is the answer nine times in ten. */
   if (typeof window !== 'undefined') {
     window.__frvpDiag = {
-      tick: g.tickSize, step, rows: vp.rows.length, bars: bars.length,
-      lo: vp.lo, hi: vp.hi, poc, vah: vp.vah, val: vp.val, maxW, barType: o.barType,
+      tick: g.tickSize, step, rows: vp.rows.length, bars: bars.length, i0, i1,
+      lo: vp.lo, hi: vp.hi, poc, vah: vp.vah, val: vp.val, maxW, volume: o.volume,
     };
   }
 
-  if (o.showStats) {
-    const dec = Number.isFinite(g.priceDecimals) ? g.priceDecimals : 1;
+  if (o.showInfo) {
+    const cols = infoRows(vp, bars, {
+      dec: Number.isFinite(g.priceDecimals) ? g.priceDecimals : 1,
+      oiSeries: g.oiSeries, i0, i1, rekt: g.rekt, t0, t1,
+    });
     /* Seated on the side the profile is drawn from, so the reading and the shape it describes are
        the same object rather than two things that happen to share a range. */
-    const wrapW = Math.max(250, Math.min(470, boxW));
-    const sx = right ? Math.max(0, vx1 - wrapW - 2) : Math.min(vx0 + 2, Math.max(0, g.plotW - wrapW - 6));
-    drawStats(ctx, vp, bars, sx, wrapW, Math.max(LEGEND_H, g.yOf(vp.hi)), dec, d.locked);
+    drawInfo(ctx, cols, right ? vx1 - 2 : vx0 + 2, right, Math.max(LEGEND_H, g.yOf(vp.hi)),
+      g.plotW, o, dim);
     ctx.globalAlpha = dim;
   }
 }

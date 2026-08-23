@@ -13,7 +13,10 @@ import { makePick } from './menu.js';
 import { colorField } from './color-field.js';
 import * as Tools from './tools.js';
 import { DASH_NAMES } from './draw.js';
-import { BAR_TYPES, PLACEMENTS, ROW_LAYOUTS, DEFAULTS as FRVP_DEFAULTS, optOf as frvpOpt } from './frvp.js';
+import {
+  VOLUME_MODES, PLACEMENTS, ROW_LAYOUTS, LINE_STYLES, DEFAULTS as FRVP_DEFAULTS,
+  optOf as frvpOpt,
+} from './frvp.js';
 
 /* How many decimals a price deserves here comes from the symbol's finest tick - the chart
    learns it from every bars response and tells us. The stored anchor keeps full precision;
@@ -345,12 +348,21 @@ function openAvwapDialog(id, onChange) {
   openWindow({ id: winId, title: 'Anchored VWAP', body, foot, w: 400, h: 460 });
 }
 
-/* THE FIXED-RANGE PROFILE'S OWN WINDOW.
+/* THE FIXED-RANGE PROFILE'S OWN WINDOW - the reference's, tab for tab and row for row.
  *
- * Every control here writes a key the painter reads, and the painter reads no key that has no
- * control - the profile shipped with eight stored settings and not one door to any of them, which
- * is the same thing as not having them. The vocabulary is the reference's: profile bar type, rows
- * layout, value area percent, POC and its border, the VA lines, the gradient triple.
+ * Inputs / Style / Coordinates / Visibility, with the reference's own names on the rows: Rows
+ * Layout, Row Size, Volume, Value Area Volume, Extend Right; then the profile toggle, Values,
+ * Width (% of the box), Placement, the four volume colours, VAH / VAL / POC each with a colour
+ * and a line style, the developing pair, and the Histogram Box.
+ *
+ * Two houses meet here and the seam is deliberate. The rows above are TradingView's, because this
+ * is a drawing tool and that is the dialog the owner opens by double-clicking one. The rows under
+ * "Info label" and "Exocharts" are the desktop app's - the measure tool's ten-field reading, the
+ * gradient triple, the POC border, raw POC - because that is the chart he actually reads.
+ *
+ * EVERY CONTROL HERE WRITES A KEY THE PAINTER READS, and verify:frvp fails the build if one does
+ * not. This tool once shipped with eight stored options and no door to any of them, which is the
+ * same thing as not having them.
  */
 function openFrvpDialog(id, onChange) {
   const snapshot = Tools.propsOf(id);
@@ -364,67 +376,130 @@ function openFrvpDialog(id, onChange) {
   const page = el('div', 'dd-page');
   body.append(tabsRow, page);
 
+  const keyOf = (k) => 'frvp' + k[0].toUpperCase() + k.slice(1);
   /* A setting equal to its default is DELETED rather than stored, so a drawing carries only what
      was actually chosen and a later change of default reaches every profile that never disagreed
      with it. `patch` treats null as delete. */
-  const set = (k, v) => apply({ ['frvp' + k[0].toUpperCase() + k.slice(1)]: v === FRVP_DEFAULTS[k] ? null : v });
+  const set = (k, v) => apply({ [keyOf(k)]: v === FRVP_DEFAULTS[k] ? null : v });
   const get = (k) => frvpOpt(Tools.propsOf(id), k);
 
-  const pick = (k, options) => makePick(options.map((o) => ({ id: o, label: o })), get(k), (v) => set(k, v));
-  const flag = (k) => checkbox(get(k), (on) => set(k, on));
+  const pick = (k, options, after) => makePick(
+    options.map((o) => ({ id: o, label: o })), get(k),
+    (v) => { set(k, v); if (after) after(); },
+  );
+  const flag = (k, after) => checkbox(get(k), (on) => { set(k, on); if (after) after(); });
+  const num = (k, lo, hi) => numField(get(k), lo, hi, (v) => set(k, v));
+  const swatch = (k) => colorField(
+    get(k),
+    (v) => set(k, v),
+    (v) => { Tools.patch(id, { [keyOf(k)]: v }, { silent: true }); onChange(); },
+  );
+
+  /* A row whose value side carries several controls - the reference groups them exactly so, and
+     "Show VA, VA %" or "Show Info, Background" as two separate rows would be two decisions where
+     the reference presents one. */
+  const multi = (label, ...controls) => {
+    const wrap = el('span', 'dd-bandrow');
+    for (const c of controls) wrap.appendChild(c);
+    return row(label, wrap);
+  };
+  /* A level: its switch, its colour and its dash, on one line, the way the reference draws it. */
+  const levelRow = (label, onKey, colKey, styleKey) => multi(
+    label, flag(onKey), swatch(colKey),
+    makePick(LINE_STYLES.map((o) => ({ id: o, label: o, dashPreview: Tools.DASH_PATTERNS[o] })),
+      get(styleKey), (v) => set(styleKey, v), 'dd-dashpick'),
+  );
+  const sub = (label, ...controls) => {
+    const r = multi(label, ...controls);
+    r.classList.add('dd-sub');
+    return r;
+  };
+  const head = (text) => el('div', 'dd-head', text);
 
   const paintInputs = () => {
     page.innerHTML = '';
-    page.appendChild(row('Profile bar type', pick('barType', BAR_TYPES)));
-    page.appendChild(row('Rows layout', makePick(
-      ROW_LAYOUTS.map((o) => ({ id: o, label: o })), get('rowsLayout'),
-      (v) => { set('rowsLayout', v); paintInputs(); },
-    )));
-    if (get('rowsLayout') === 'Ticks per row') {
-      page.appendChild(row('Ticks per row', numField(get('ticksPerRow'), 1, 500, (v) => set('ticksPerRow', v))));
-    } else {
-      page.appendChild(row('Number of rows', numField(get('rows'), 4, 400, (v) => set('rows', v))));
-    }
-    page.appendChild(row('Value area %', numField(get('vaPct'), 5, 99, (v) => set('vaPct', v))));
-    page.appendChild(row('Placement', seg(
-      PLACEMENTS.map((p) => ({ value: p, label: p })), get('placement'), (v) => set('placement', v),
-    )));
-    page.appendChild(row('Width %', numField(get('widthPct'), 5, 100, (v) => set('widthPct', v))));
-    page.appendChild(row('Statistics', flag('showStats')));
-    page.appendChild(row('Range candle', flag('showOhlc')));
+    page.appendChild(row('Rows Layout', pick('rowsLayout', ROW_LAYOUTS, paintInputs)));
+    /* ONE field, named the way the reference names it, meaning whatever the layout above says it
+       means - two fields would imply the two numbers coexist, and they do not. */
+    page.appendChild(row('Row Size', num('rowSize', 1, 2000)));
+    page.appendChild(row('Volume', pick('volume', VOLUME_MODES)));
+    page.appendChild(row('Value Area Volume', num('vaPct', 5, 99)));
+    page.appendChild(row('Extend Right', flag('extendRight')));
   };
 
   const paintStyle = () => {
     page.innerHTML = '';
-    const cur = Tools.propsOf(id);
-    const swatches = el('span', 'dd-swatches');
-    for (const c of SWATCHES) {
-      const b = el('button', 'dd-swatch' + ((cur.color || SWATCHES[0]) === c ? ' on' : ''));
-      b.type = 'button';
-      b.style.background = c;
-      b.addEventListener('click', () => { apply({ color: c }); paintStyle(); });
-      swatches.appendChild(b);
+    page.appendChild(multi('Volume profile', flag('showProfile', paintStyle)));
+    if (get('showProfile')) {
+      page.appendChild(sub('Values', flag('showValues'), swatch('valuesColor')));
+      page.appendChild(sub('Width (% of the box)', num('widthPct', 5, 100)));
+      page.appendChild(sub('Placement', seg(
+        PLACEMENTS.map((v) => ({ value: v, label: v })), get('placement'), (v) => set('placement', v),
+      )));
+      page.appendChild(sub('Up Volume', swatch('upColor')));
+      page.appendChild(sub('Down Volume', swatch('downColor')));
+      page.appendChild(sub('Value Area Up', swatch('vaUpColor')));
+      page.appendChild(sub('Value Area Down', swatch('vaDownColor')));
+      page.appendChild(sub('Histogram Box', swatch('histogramBox')));
     }
-    page.appendChild(row('Volume colour', swatches));
-    page.appendChild(row('Gradient', flag('gradient')));
-    page.appendChild(row('Rotate gradient', flag('rotateGradient')));
-    page.appendChild(row('TIP gradient', flag('tipGradient')));
-    page.appendChild(row('Show POC', flag('showPoc')));
-    page.appendChild(row('POC border', flag('pocBorder')));
-    page.appendChild(row('POC full span', flag('pocFullSpan')));
+    page.appendChild(levelRow('VAH', 'showVah', 'vahColor', 'vahStyle'));
+    page.appendChild(levelRow('VAL', 'showVal', 'valColor', 'valStyle'));
+    page.appendChild(levelRow('POC', 'showPoc', 'pocColor', 'pocStyle'));
+    page.appendChild(levelRow('Developing POC', 'showDevPoc', 'devPocColor', 'devPocStyle'));
+    page.appendChild(levelRow('Developing VA', 'showDevVa', 'devVaColor', 'devVaStyle'));
+
+    page.appendChild(head('Info label'));
+    page.appendChild(multi('Show Info, Background',
+      flag('showInfo'), flag('infoBackground'), swatch('infoColor')));
+
+    page.appendChild(head('Exocharts'));
+    page.appendChild(multi('Show VA, VA %', flag('showVa'), num('vaPct', 5, 99)));
+    page.appendChild(multi('Gradient, rotate, tip',
+      flag('gradient'), flag('rotateGradient'), flag('tipGradient')));
+    page.appendChild(multi('POC border, full span', flag('pocBorder'), flag('pocFullSpan')));
     page.appendChild(row('Raw POC', flag('rawPoc')));
-    page.appendChild(row('Show VA', flag('showVa')));
-    page.appendChild(row('VA line', flag('vaLine')));
+    page.appendChild(row('Range candle', flag('showOhlc')));
+  };
+
+  /* THE ANCHORS ARE BARS, NOT PRICES.  A fixed-range profile ignores the price its handles were
+     dropped at on purpose, so a price field here would be a control that edits nothing - which is
+     exactly what the reference avoids by numbering its anchors in bars, counted back from the
+     last one. */
+  const paintCoords = () => {
+    page.innerHTML = '';
+    if (!Tools.barClock()) {
+      page.appendChild(el('div', 'dd-note', 'Bar positions appear once the chart has drawn.'));
+      return;
+    }
+    Tools.propsOf(id).points.forEach((pt, i) => {
+      const inp = el('input', 'fld-input dd-price');
+      inp.type = 'text';
+      inp.inputMode = 'numeric';
+      inp.value = String(Tools.barIndexOfTime(pt.t));
+      inp.addEventListener('change', () => {
+        const n = Math.round(Number(inp.value));
+        if (!Number.isFinite(n)) {
+          inp.value = String(Tools.barIndexOfTime(Tools.propsOf(id).points[i].t));
+          return;
+        }
+        const pts = Tools.propsOf(id).points;
+        pts[i] = { ...pts[i], t: Tools.timeOfBarIndex(n) };
+        apply({ points: pts });
+      });
+      page.appendChild(row(`#${i + 1} (bar)`, inp));
+    });
   };
 
   const paints = {
     inputs: paintInputs,
     style: paintStyle,
+    coords: paintCoords,
     vis: () => paintVisibilityPage(page, id, apply),
   };
   const tabs = [
     { key: 'inputs', label: 'Inputs' },
     { key: 'style', label: 'Style' },
+    { key: 'coords', label: 'Coordinates' },
     { key: 'vis', label: 'Visibility' },
   ];
   let active = 'inputs';
@@ -447,10 +522,9 @@ function openFrvpDialog(id, onChange) {
     /* Cancel's way home is every frvp key the snapshot had, plus an explicit null for every key
        it did NOT have - otherwise a setting turned on inside the dialog survives the Cancel that
        was supposed to undo it. */
-    const back = { color: snapshot.color, vis: snapshot.vis, points: snapshot.points };
+    const back = { vis: snapshot.vis, points: snapshot.points };
     for (const k of Object.keys(FRVP_DEFAULTS)) {
-      const key = 'frvp' + k[0].toUpperCase() + k.slice(1);
-      back[key] = snapshot[key] === undefined ? null : snapshot[key];
+      back[keyOf(k)] = snapshot[keyOf(k)] === undefined ? null : snapshot[keyOf(k)];
     }
     Tools.patch(id, back);
     onChange();
@@ -459,7 +533,7 @@ function openFrvpDialog(id, onChange) {
   ok.addEventListener('click', () => closeWindow(winId));
   foot.append(cancel, ok);
 
-  openWindow({ id: winId, title: 'Fixed Range Volume Profile', body, foot, w: 400, h: 470 });
+  openWindow({ id: winId, title: 'FRVP', body, foot, w: 410, h: 640 });
 }
 
 export function openDrawingDialog(id, onChange = () => {}) {

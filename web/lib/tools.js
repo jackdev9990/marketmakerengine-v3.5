@@ -2279,7 +2279,38 @@ function paintOne(ctx, d, g, selected, hovered) {
 }
 
 /** Paint every drawing plus whatever is mid-gesture. */
+/* THE BAR CLOCK.
+ *
+ * The reference numbers a drawing's anchors in BARS counted back from the last one - "#1 (bar):
+ * -135" - and it is the right unit for anything anchored to the tape rather than to a wall clock:
+ * "a hundred and thirty five bars ago" survives a timeframe change in a way a timestamp does not.
+ * The dialog has no geometry of its own, so the last frame's is kept here for it. Read-only, and
+ * null until something has actually drawn.
+ */
+let barClockState = null;
+export const barClock = () => barClockState;
+
+/** Bar index for an instant: 0 is the last loaded bar, negative counts back. */
+export function barIndexOfTime(t) {
+  const c = barClockState;
+  if (!c) return 0;
+  return Math.round((t - c.lastT) / c.tfMs);
+}
+
+/** The instant at a bar index, extrapolated past the data the same way the axis extrapolates. */
+export function timeOfBarIndex(i) {
+  const c = barClockState;
+  if (!c) return Date.now();
+  return c.lastT + i * c.tfMs;
+}
+
 export function render(ctx, g) {
+  /* Kept every frame rather than pushed from app.js: the geometry is already here, and a second
+     wiring point is a second thing that can be forgotten. */
+  const src = g.allBars || g.bars;
+  if (src && src.length && g.tfMs > 0) {
+    barClockState = { lastT: src[src.length - 1].timeStart, tfMs: g.tfMs, count: src.length };
+  }
   if (state.hidden) return;
   if (!state.items.length && !state.draft) return;
   ctx.save();
