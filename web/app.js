@@ -276,7 +276,18 @@ function tabToState() {
   S.followNow = t.followNow !== false;
   S.finestTick = 0; // re-learned from the next response; symbols have different base grids
   S.exchangeTick = 0; // and different price steps - a cent on one coin, a thousandth on the next
-  S.userTick = false; // a hand-picked tick belongs to the symbol it was picked on
+  /* A HAND-PICKED TICK IS STILL HAND-PICKED AFTER A RELOAD.
+   *
+   * This was cleared unconditionally on every tab load, and the tick itself is saved on the tab -
+   * so the pair came back disagreeing: the tab restored the chosen tick, the flag came back false,
+   * and the readable-tick guard then raised it on the very next autofit. Set Tick x20 to match
+   * another tool, reload, and the chart is on x100 with nobody having touched it. That is the
+   * hardest kind of difference to chase, because the control still SAYS what happened and the
+   * user did not do it.
+   *
+   * It still belongs to the symbol it was picked on: the tab's tick does too, and switching
+   * instrument writes a new tab record. */
+  S.userTick = t.userTick === true;
   Tools.loadFor(`${S.venue}:${S.symbol}`); // a level on BTC means nothing on ETH
   Alerts.loadFor(`${S.venue}:${S.symbol}`); // and neither does an alert
   S.date = S.followNow ? todayUtc() : t.date;
@@ -328,6 +339,8 @@ function stateToTab() {
   t.followNow = S.followNow;
   t.timeframe = cfg('chart.timeframe');
   t.tick = cfg('chart.tickSize');
+  /* Saved beside the tick it qualifies, because a tick and "who chose it" are one fact. */
+  t.userTick = S.userTick === true;
   saveTabs(TABS, PANEL);
   paintTabs();
 }

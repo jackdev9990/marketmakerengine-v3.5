@@ -9,6 +9,8 @@
  *   node tools/verify-tick.mjs
  */
 
+import { readFileSync } from 'node:fs';
+
 /** Row height in quote currency for a multiplier, clamped to the finest grid actually stored. */
 function rowHeight(mult, exchangeTick, finestGrid) {
   const want = mult * exchangeTick;
@@ -91,5 +93,30 @@ for (const [mult, tick, grid, wantRow, wantMult, note] of cases) {
   if (!ok) console.log(`        expected row ${wantRow} (x${wantMult})`);
 }
 
-console.log(`\n${cases.length} tick cases, ${failed} failing`);
+/* ------------------------------------------------------ and who chose it survives a reload
+ *
+ * The arithmetic above was never the bug that reached the owner. This was: the tick is saved on
+ * the tab, the "a person picked this" flag was not, so a reload restored a chosen tick with the
+ * flag cleared and the readable-tick guard raised it on the very next autofit. Set x20 to match
+ * another tool, reload, and the chart sits on x100 with nobody having touched it - and the
+ * control still says what happened, which is what makes it so hard to chase.
+ *
+ * A source check rather than a behavioural one, because the state it guards lives in a browser
+ * tab: the two facts have to be written together and read together, and this fails the moment one
+ * of them is moved without the other. */
+const app = readFileSync(new URL('../web/app.js', import.meta.url), 'utf8');
+const contract = [
+  ["the tab saves who chose the tick, beside the tick",
+    app.includes("t.tick = cfg('chart.tickSize');") && app.includes('t.userTick = S.userTick === true;')],
+  ['and reads it back on the way in, rather than clearing it',
+    app.includes('S.userTick = t.userTick === true;')],
+  ['and the readable-tick guard still stands down for a hand-picked one',
+    app.includes('if (S.userTick) return false;')],
+];
+for (const [label, ok] of contract) {
+  if (!ok) failed++;
+  console.log(`${ok ? '  ok  ' : ' FAIL '}${label}`);
+}
+
+console.log(`\n${cases.length + contract.length} tick cases, ${failed} failing`);
 process.exitCode = failed ? 1 : 0;
