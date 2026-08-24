@@ -44,17 +44,22 @@ const WS_URL = 'wss://api.hyperliquid.xyz/ws';
    under a second, so the slots are never what limits the rate. */
 const SLOTS = 12;
 
-/* Sockets in the pool. Three is thirty-six wallets in flight, far more than the governor below
+/* Sockets in the pool. Four is forty-eight wallets in flight, far more than the governor below
    will ever fill - the pool exists so a persistent watch cannot starve the rotation, and so one
-   socket bouncing does not stop the channel. */
-const SOCKETS = Math.max(1, Number(process.env.HL_FILLS_SOCKETS ?? 3));
+   socket bouncing does not stop the channel. The fourth arrived with the wider tape: the same
+   number of rotations spread over more sockets is a slower reuse of each slot, which is what the
+   venue's cap actually counts. */
+const SOCKETS = Math.max(1, Number(process.env.HL_FILLS_SOCKETS ?? 4));
 
-/* THE GOVERNOR, and it is deliberately half of what one socket demonstrated it can do.
+/* THE GOVERNOR, and it is still well under what the venue allows.
  *
- * 240 rotations a minute is 480 messages against the venue's 2000/min per IP, leaving the trade
- * socket, the book and the tape their own room. It is still EIGHT TIMES the REST ceiling this
- * replaces, and it costs nothing that the liquidation map is competing for. */
-const SUBS_PER_MIN = Math.max(30, Number(process.env.HL_FILLS_SUBS_MIN ?? 240));
+ * 320 rotations a minute is 640 messages against the venue's 2000/min per IP, leaving the trade
+ * socket, the book and the tape their own room. It began at 240 and was raised when the tape went
+ * from forty markets to a hundred and twelve: production ran with its bucket at ZERO tokens and a
+ * standing queue, which is the channel telling you it has more to ask about than it is allowed to.
+ * It is ten times the REST ceiling it replaced, and it costs nothing the liquidation map is
+ * competing for. */
+const SUBS_PER_MIN = Math.max(30, Number(process.env.HL_FILLS_SUBS_MIN ?? 320));
 
 /* How long a snapshot has to arrive before the slot is taken back. Measured at well under a
    second; five seconds is the socket being unwell rather than the venue being slow. */
