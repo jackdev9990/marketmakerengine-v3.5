@@ -58,14 +58,34 @@ function windowFor(family, date) {
  * @param {object} family one of FAMILIES
  * @param {() => void} onReady called once when a fetch lands, so the caller can repaint
  */
-export function markerSeries(spec, family, onReady) {
+/**
+ * @param {number} [maxAgeMs] ask again when the cached answer is older than this. Zero, the
+ *   default, never re-asks.
+ */
+export function markerSeries(spec, family, onReady, maxAgeMs) {
   const { venue, symbol, tick, date } = spec;
   if (!venue || !symbol) return null;
   const { from, to } = windowFor(family, date || Date.now());
   const key = `${venue}|${symbol}|${tick}|${from}|${to}`;
 
   const hit = cache.get(key);
-  if (hit) return hit.bars;
+  /* CACHED FOR THE DAY, AND THAT IS RIGHT NINE TIMES IN TEN.
+   *
+   * The key carries the window, so crossing midnight asks again on its own and nothing else in a
+   * normal session changes the answer. One thing does: the archive REPAIRS a day. The recorder
+   * misses an hour, the venue publishes that day some hours later, the nightly catch-up rewrites
+   * it - and a chart left open across that moment goes on drawing levels measured on the hole,
+   * with its own legend saying the period is only 60% recorded. Nothing would ever correct it,
+   * because nothing asks again.
+   *
+   * So the caller passes an age ONLY when it has something to gain: markers.js knows which
+   * periods it is withholding, and that is exactly the case where new data changes the answer.
+   * Whole periods never re-ask. The stale answer keeps being served until the new one lands, so
+   * this is a refresh, never a blank. */
+  if (hit) {
+    const stale = maxAgeMs > 0 && Date.now() - (hit.at || 0) > maxAgeMs;
+    if (!stale || inflight.has(key)) return hit.bars;
+  }
 
   if (!inflight.has(key)) {
     const q = new URLSearchParams({ symbol, venue, tf: '1440', tick: String(tick), from, to });
@@ -78,13 +98,16 @@ export function markerSeries(spec, family, onReady) {
         /* The server SNAPS an unservable tick to the nearest its grids can produce and says so.
            Recording what was actually served is what lets the panel state the row size the level
            was measured on rather than the one that was asked for. */
-        cache.set(key, { bars, served: Number(r && r.tick) || tick });
+        cache.set(key, { bars, served: Number(r && r.tick) || tick, at: Date.now() });
         while (cache.size > MAX_ENTRIES) cache.delete(cache.keys().next().value);
         return bars;
       })
       .catch(() => {
-        cache.set(key, { bars: [], served: tick });
-        return [];
+        /* A failed refresh must not throw away the answer that is already on screen. */
+        const held = cache.get(key);
+        cache.set(key, held && held.bars.length ? { ...held, at: Date.now() }
+          : { bars: [], served: tick, at: Date.now() });
+        return cache.get(key).bars;
       })
       .finally(() => {
         inflight.delete(key);
@@ -92,7 +115,8 @@ export function markerSeries(spec, family, onReady) {
       });
     inflight.set(key, p);
   }
-  return null;
+  /* A refresh keeps the old answer on screen; only a FIRST fetch has nothing to show. */
+  return hit ? hit.bars : null;
 }
 
 /** The row size a family's answer was actually measured on, once one has landed. */
