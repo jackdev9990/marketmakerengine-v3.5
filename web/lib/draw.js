@@ -339,6 +339,77 @@ export function clusterBases(bar, cfg, shade) {
   };
 }
 
+/* ------------------------------------------------------- rows that merge instead of vanishing
+ *
+ * THE PROBLEM THIS SOLVES, in the owner's words: "I have to zoom in a lot to see the cluster."
+ *
+ * A footprint row is one tick tall in PRICE, which means its height in PIXELS is decided by the
+ * zoom, not by the chart. Zoom out on a one-minute chart and the same ladder that was eleven
+ * pixels a rung is half a pixel a rung - and half a pixel is not a rung, it is an antialiased
+ * smear of every level onto its neighbours. So the renderer gave up below a floor and drew plain
+ * candles, which is the disappearance being reported: the mode is on, the data is there, and the
+ * screen shows nothing of it.
+ *
+ * Merging is the answer a footprint reader already knows, because it is what the tick multiplier
+ * does by hand: draw K adjacent ticks as ONE row, summing the two sides. The picture stays a
+ * delta cluster all the way out - coarser, and true - instead of stopping being one.
+ *
+ * Three rules keep it honest:
+ *  - The merged lattice is the SAME lattice the accumulator buckets on, floor(price / step), so a
+ *    row covers the same band of prices whatever is on screen and panning cannot make the bands
+ *    shimmer between frames.
+ *  - Volume is conserved exactly. A merged row is the sum of its ticks and nothing else, so the
+ *    shape you read zoomed out is the shape you read zoomed in, with less resolution.
+ *  - It is display-only and NUMBERS NEVER MERGE. The cell text has its own floor, seven pixels,
+ *    which no merged row ever reaches - so a printed figure is always one tick's figure, and the
+ *    long-settled argument about our numbers matching the reference tool's at the same tick is
+ *    untouched. See the tick contract in verify-tick.
+ */
+const mergeCache = new WeakMap();
+
+export function mergeCells(bar, k, tick) {
+  if (!(k > 1) || !bar || !bar.cells || bar.cells.length < 2) return bar;
+  /* Keyed on what a live bar CHANGES. The forming bar grows a level and re-weights the ones it
+     has on every print, and a cache that only watched the row count would keep serving the
+     picture from the moment the level first appeared. */
+  const sig = `${k}|${tick}|${bar.cells.length}|${bar.volume}|${bar.trades}`;
+  const hit = mergeCache.get(bar);
+  if (hit && hit.sig === sig) return hit.out;
+  const step = tick * k;
+  /* Through the TICK INDEX, never the price. A price is an exact multiple of the tick and a
+     fraction of a step - dividing 79000.5 by a step of 2.5 in binary floating point is how a row
+     lands one band out at exactly the levels a round number sits on. */
+  const byBand = new Map();
+  const order = [];
+  for (const c of bar.cells) {
+    const band = Math.floor(Math.round(c.price / tick) / k);
+    let m = byBand.get(band);
+    if (!m) {
+      m = { price: band * step, bidVol: 0, askVol: 0, delta: 0, trades: 0 };
+      byBand.set(band, m);
+      order.push(m);
+    }
+    m.bidVol += c.bidVol;
+    m.askVol += c.askVol;
+    m.trades += c.trades ?? 0;
+  }
+  for (const m of order) m.delta = m.askVol - m.bidVol;
+  /* High to low, the order the ladder is stored in and every consumer walks. */
+  order.sort((a, b) => b.price - a.price);
+  const out = { ...bar, cells: order };
+  mergeCache.set(bar, { sig, out });
+  return out;
+}
+
+/* How many ticks have to be drawn as one row for a row to clear the floor. Capped, because a
+ * merge deep enough to matter has stopped being a footprint: past a couple of dozen ticks a row
+ * the cluster is a bar chart of the day, and the honest picture at that zoom is candles. */
+const MAX_MERGE = 24;
+export function mergeFactor(cellPx, minPx) {
+  if (!(cellPx > 0) || cellPx >= minPx) return 1;
+  return Math.min(MAX_MERGE, Math.ceil(minPx / cellPx));
+}
+
 /** Quantise intensity into `steps` bands, capped at `stopPct`, as Exo's tint controls describe. */
 function tint(t, steps, stopPct) {
   const capped = clamp(t, 0, 1) * (stopPct / 100);
@@ -770,9 +841,35 @@ export function washed(hex, amount = 0.72) {
   return out;
 }
 
+/* WHAT A MODE BECOMES WHEN THERE IS NO WIDTH TO READ IT IN.
+ *
+ * Half the cluster types encode their value as a horizontal LENGTH - the profiles and the two
+ * ladders - and a length needs pixels to be a length. At three pixels a bar every level draws
+ * either nothing or the whole slot, so the mode answers no question at all and the column comes
+ * out as noise. The colour-encoded cell asks the same question and needs no width: intensity is
+ * readable in one pixel.
+ *
+ * So below the width where a length says anything, a profile draws its own cluster. Volume keeps
+ * volume's single base colour and delta keeps delta's two, because which of those two questions
+ * the pane is answering is the one thing that must not change under a zoom. This is a rendering
+ * fallback, not a settings change: the mode on the toolbar is still the mode, and it comes back
+ * the moment the bars are wide enough to draw it.
+ */
+const NARROW_EQUIV = {
+  'Volume Profile': 'Volume Cluster',
+  'Delta Profile': 'Delta Cluster',
+  'Bid-Ask Profile': 'Delta Cluster',
+  'Delta Ladder Profile': 'Delta Cluster',
+  'Delta-Ladder Profile': 'Delta Cluster',
+  'Delta Ladder': 'Delta Cluster',
+  'Delta-Ladder Cluster': 'Delta Cluster',
+};
+/* Six pixels: below this a two-column split gives each side under three, and a profile bar has
+   fewer steps of length than the ramp has bands of colour. */
+export const NARROW_PX = 6;
+
 export function drawClusters(ctx, bar, geom, cfg, basisFor) {
-  const mode = cfg.clusterMode;
-  if (mode === 'Void') return;
+  if (cfg.clusterMode === 'Void') return;
 
   const { yOf, tick } = geom;
   const dpr = deviceRatio(geom);
@@ -785,6 +882,9 @@ export function drawClusters(ctx, bar, geom, cfg, basisFor) {
    * on the grid the moment it stops; see where `crisp` is set. */
   const x = geom.crisp === false ? geom.x : snapTo(geom.x, dpr);
   const w = geom.crisp === false ? geom.w : Math.max(px, snapTo(geom.x + geom.w, dpr) - x);
+  /* Resolved from the WIDTH THAT WAS ACTUALLY MEASURED, after the snap, so the swap happens at
+     the same bar for every bar on the screen rather than at whichever ones rounded up. */
+  const mode = w < NARROW_PX ? (NARROW_EQUIV[cfg.clusterMode] ?? cfg.clusterMode) : cfg.clusterMode;
   const basis = basisFor(bar);
   /* Two bases, because a cluster and a profile ask different questions. The SHADE basis is
      normalised across neighbouring candles - that is the whole point of comparing heat between
@@ -935,7 +1035,10 @@ export function drawClusters(ctx, bar, geom, cfg, basisFor) {
            so it reads as space between cells instead of as a table someone laid over the data.
            At a half-pixel offset, which for a one-pixel stroke is the only position that gives
            one crisp line rather than a two-pixel smear. */
-        if (rh >= 3) {
+        /* And WIDE enough. A one-pixel rim around a three-pixel cell is the cell: the column
+           turns into a grey grid with a hint of colour trapped inside it, which is the opposite
+           of what a zoomed-out cluster is for. */
+        if (rh >= 3 && bw2 >= 5) {
           /* Mixed toward the CELL, not the chart: the rim has to separate this cell from the one
              above it whatever colour the fill came out, and a rim mixed toward the ground
              disappears into exactly the saturated cells worth counting. */
