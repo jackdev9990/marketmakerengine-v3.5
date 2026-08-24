@@ -463,5 +463,39 @@ check('while the periods that are whole are not flagged',
 }
 
 
+/* ------------------------------------------- THE SHIPPED LOOK, which is the owner s own answer
+
+ * Every line of this was decided by looking at a real chart and saying so, more than once and in
+ * both directions on the same night. It is written down here because the next person to touch it
+ * will have a good reason, and a good reason is exactly what put each of these the other way
+ * round for an hour at a time.
+ *
+ *   ON, and nine lines - "not every single one at the same time, but just the dailys and maybe
+ *   some previous days". Today and yesterday; the week and the month ship off.
+ *   LEFT end, astride the line - the right end was tried, against the scale, and rejected on
+ *   sight: "it is not like it was before when it was correct".
+ *   ONE COLUMN part way across - the staircase was wrong ("they should all be on the same
+ *   vertical") and so was edge to edge ("a dash is a horizontal ray through my whole left side").
+ *   DOTTED, because a dash reads as a drawn object and a level is a rule. */
+{
+  const t = defaults();
+  check('auto-markers ship ON', t.markers.fields.show.value === true);
+  check('nine levels, today and yesterday only', (() => {
+    const LV = ['open', 'high', 'low', 'close', 'vwap', 'eq', 'poc', 'vah', 'val'];
+    const on = ['mrkDay', 'mrkPrevDay', 'mrkWeek', 'mrkPrevWeek', 'mrkMonth', 'mrkPrevMonth']
+      .filter((g) => t[g].fields.enable.value)
+      .reduce((n, g) => n + LV.filter((k) => t[g].fields[k].value).length, 0);
+    return on === 9;
+  })(), 'the shipped set is day open/high/low/poc/vah/val plus pd open/vah/val');
+  check('the tags sit at the left end, astride the line',
+    t.mrk.fields.labelSide.value === 'Left end' && t.mrk.fields.labelAlign.value === 'On the line');
+  check('every line starts at the same point, part way across',
+    t.mrk.fields.lineStart.value === 'The same point on every line'
+      && ['mrkDay', 'mrkPrevDay', 'mrkWeek', 'mrkPrevWeek', 'mrkMonth', 'mrkPrevMonth']
+        .every((g) => t[g].fields.extendLeft.value === false));
+  check('and they are drawn dotted', t.mrk.fields.lineStyle.value === 'Dotted');
+}
+
+
 console.log(failed ? `\n${failed} check(s) failed` : '\nlevels are the period’s, and say when they are not');
 process.exitCode = failed ? 1 : 0;
