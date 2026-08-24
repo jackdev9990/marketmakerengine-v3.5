@@ -284,7 +284,15 @@ function saveCache(now: number, force = false): void {
        snapshot written before stops existed still loads - it simply carries none, and the next
        sweep of that account fills them in. */
     const entries = [...posByAddr.entries()].map(([addr, e]) => [addr, e.at, e.positions, e.stops ?? []]);
-    writeFileSync(CACHE_PATH + '.tmp', JSON.stringify({ addresses, addressesAt, entries }));
+    /* THE CURSOR TRAVELS WITH THE CACHE, and without it a restart is not a pause - it is a rewind.
+     *
+     * The sweep walks the leaderboard in slices and the cursor is where it has got to. Restarting
+     * put it back to zero, which cost nothing while a full pass took twelve minutes and the box was
+     * restarted rarely. At six thousand accounts a pass is twenty-five minutes, and on an evening
+     * of deploys every few minutes the cursor never reached the second half of the list at all: the
+     * map re-read the same wealthy accounts over and over and the tail was never visited once.
+     * Observed as accountsCached sitting at 2,565 of 6,000 for an hour. */
+    writeFileSync(CACHE_PATH + '.tmp', JSON.stringify({ addresses, addressesAt, entries, cursor }));
     renameSync(CACHE_PATH + '.tmp', CACHE_PATH);
   } catch {
     /* a cache that fails to save is the pre-cache world, not an error worth a tick */
@@ -295,13 +303,17 @@ function loadCache(): void {
   try {
     if (!existsSync(CACHE_PATH)) return;
     const raw = JSON.parse(readFileSync(CACHE_PATH, 'utf8')) as {
-      addresses?: string[]; addressesAt?: number;
+      addresses?: string[]; addressesAt?: number; cursor?: number;
       entries?: Array<[string, number, CachedPosition[], CachedStop[]?]>;
     };
     const now = Date.now();
     if (Array.isArray(raw.addresses) && raw.addresses.length) {
       addresses = raw.addresses;
       addressesAt = Number(raw.addressesAt) || 0;
+      /* Resume where the last run stopped. Bounded by the list it is indexing, because the list can
+         be shorter than it was - a leaderboard refresh, or a smaller LIQMAP_WHALES. */
+      const at = Number(raw.cursor);
+      if (Number.isFinite(at) && at >= 0) cursor = Math.floor(at) % Math.max(1, addresses.length);
     }
     for (const [addr, at, positions, stops] of raw.entries ?? []) {
       if (now - at > CFG.positionTtlMs) continue;
