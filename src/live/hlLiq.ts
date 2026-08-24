@@ -18,6 +18,12 @@
  *     is a global feed.
  *   - `userFills` over the WebSocket is capped at FIFTEEN users per connection ("Cannot track
  *     more than 15 total users"), so watching a fixed universe of addresses is not on.
+ *   - the venue's GLOBAL transaction stream (wss://rpc.hyperliquid.xyz/ws, `explorerTxs`) carries
+ *     only signed user actions. Sampled for a minute: 872 rows, all of them order / cancel /
+ *     cancelByCloid / evmRawTx / batchModify / noop, and not one liquidation among them. A forced
+ *     close is the clearinghouse acting, not an account signing, so it is not on the chain's action
+ *     feed at all - which is worth knowing, because that stream IS how TWAP placements and large
+ *     deposits are found (see hlChain.ts) and it looks like it should answer this too.
  *   - the makers who ABSORB a liquidation do not see it. Eight of the busiest wallets on the tape,
  *     three hours of their fills each, and not one `liquidation` object between them: the field is
  *     on the victim's own fill and nowhere else. So there is no small set of accounts to watch
