@@ -254,9 +254,15 @@ const BAR = bars[9];
     fail('the control', 'chart.clusterMergeText is no longer a setting anyone can turn off');
   } else ok('merging numbers is a control', 'one tick per row is always reachable');
 
-  if (!/clusterMerged\s*>\s*1/.test(app) || !/tickRow/.test(app)) {
-    fail('the statement', 'the toolbar no longer says a merged row is merged');
-  } else ok('a merged row says so', 'the tick chip carries the multiplier');
+  /* A merged row still SAYS SO - on the chart, where the note lives, not in the toolbar.
+   *
+   * The toolbar carried a "$0.1 x25" chip for a while and it was wrong twice over: no other tool
+   * puts a composite like that on its toolbar - Exocharts shows "Tick * N" and nothing else,
+   * Sierra keeps its multiplier in Chart Settings - and it made a fallback look like a mode. The
+   * statement belongs where the thing being stated is happening. */
+  if (!/clusterMerged\s*>\s*1/.test(app) || !/ticks per cluster row/.test(app)) {
+    fail('the statement', 'a merged ladder no longer says how many ticks a row holds');
+  } else ok('a merged row says so', 'stated on the chart, not on the toolbar');
   /* And the visibility decision is taken on the height of a row that is actually DRAWN. */
   if (!/clusCellH\s*>=\s*cfg\('chart\.minClusterPx'\)/.test(app)) {
     fail('the visibility gate', 'it is back to measuring one tick rather than a drawn row');

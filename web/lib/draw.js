@@ -1320,7 +1320,7 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
    * the bars narrow, the digits shrink to fit, down to a floor, and only BELOW the floor do they
    * hide. Height cap: rows must hold their glyphs. Width cap: a half-column carries about four
    * and a half glyphs ('888k'), a full cell about five and a half. */
-  const gutterEst = cfg.noCenterGutter ? 3 : slimBodyW(w) / 2 + 3;
+  const gutterEst = cfg.noCenterGutter ? 3 : slimBodyW(w, cfg.directionCandleWidth) / 2 + 3;
   /* BUDGET FOR THE STRING THIS BAR WILL ACTUALLY PRINT, not for the longest one it could.
    *
    * "four and a half glyphs, five and a half" is the worst case - '1.07M' - and it was charged to
@@ -1427,7 +1427,7 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
      either side of it instead of underneath it. */
   /* In the split-slot layout the candle stands in its own left gutter, so the middle of the
      cluster needs no clearance for it - the pair of columns closes up around a thin split. */
-  const gutter = cfg.noCenterGutter ? 3 : slimBodyW(w) / 2 + 3;
+  const gutter = cfg.noCenterGutter ? 3 : slimBodyW(w, cfg.directionCandleWidth) / 2 + 3;
   const fitsHalf = (txt) => txt.length * charW <= w / 2 - gutter - padHalf;
   const fitsFull = (txt) => txt.length * charW <= w - padFull;
   /* A PRINTED NUMBER IS THE REAL NUMBER, or there is no number.
@@ -1645,7 +1645,24 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
  * straight through digits placed 8px apart - the candle drawn on top of the numbers, which is
  * every "the clusters are glitched" report. One function, called by both, cannot drift.
  */
-export const slimBodyW = (w) => Math.max(3, Math.min(14, w * 0.18));
+/* THE MARK OVER A CLUSTER IS A FIXED, NARROW WIDTH - not a share of the bar.
+ *
+ * "It's weird with the candles and the delta cluster together... theirs looks so much different."
+ * It is, and the reference tool's own settings say by how much: `directionCandleWidth` is 3 on
+ * twenty-one of the owner's twenty-five tabs, and `directionCandleType` is OHLC. Three pixels,
+ * constant, whatever the bar is doing.
+ *
+ * Ours was eighteen per cent of the slot capped at fourteen, so a sixty-pixel bar wore an eleven
+ * pixel slab of solid buy-or-sell colour straight down the middle of its ladder - the loudest
+ * object on the pane, sitting on the cells it is supposed to summarise, growing as you zoom in.
+ * That is the composition ATAS describes avoiding too: the direction colour sits BESIDE the
+ * clusters, not across them.
+ *
+ * A constant is also what makes a screen of bars read as one instrument: a mark whose size tracks
+ * the zoom has no fixed meaning, and the eye reads the change as data.
+ *
+ * The proportional rule stays available through the setting, for anyone who wants the old look. */
+export const slimBodyW = (w, px) => (px > 0 ? Math.min(px, Math.max(1, w - 2)) : Math.max(3, Math.min(14, w * 0.18)));
 
 export function drawCandle(ctx, bar, geom, cfg) {
   let mode = cfg.candleMode;
@@ -1707,7 +1724,7 @@ export function drawCandle(ctx, bar, geom, cfg) {
   const cdpr = deviceRatio(geom);
   const cCrisp = geom.crisp !== false;
   const gcx = inGutter ? x + cfg.candleGutterW / 2 : cx;
-  const bwRaw = slim ? (inGutter ? Math.max(3, Math.min(12, cfg.candleGutterW - 8)) : slimBodyW(w)) : w;
+  const bwRaw = slim ? (inGutter ? Math.max(3, Math.min(12, cfg.candleGutterW - 8)) : slimBodyW(w, cfg.directionCandleWidth)) : w;
   /* THE BODY IS A RECTANGLE, so both of its vertical edges belong on the device grid - otherwise
      the one solid shape on the pane is the one thing still drawn with a soft edge down each side.
      Quantised only while the view is still, for the same reason the cells are. */

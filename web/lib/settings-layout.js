@@ -150,6 +150,7 @@ export const PAGES = {
       'chart.candleBorderWidth',
       'chart.candleBodyOpacity',
       'chart.directionCandleThick',
+      'chart.directionCandleWidth',
     ] },
 
     /* The statistics strip's own page: rows in and out (Volume, Delta, CVD, POC, the extremes),

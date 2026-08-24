@@ -2,7 +2,7 @@
  * statistics strip. Each is a self-contained draw over a { y, h } band so panes can be reordered,
  * resized, collapsed or hidden without touching the others. */
 
-import { PALETTE, short, full, PANE_FONT, inkFor, textW } from './draw.js';
+import { PALETTE, short, full, PANE_FONT, inkFor, textW, lowColor, rampColor } from './draw.js';
 
 /* THE DEVICE GRID.
  *
@@ -285,6 +285,23 @@ export function drawDBars(ctx, pane, bars, geom, cfg, series) {
       pen = true;
     }
     ctx.stroke();
+
+    /* Diagnostic: cheap, read-only, and the only way to see from outside the page what the line
+       was actually asked to draw - where it lifted the pen, and whether any point was not a
+       number. Same shape as window.__clusDiag. */
+    if (typeof window !== 'undefined') {
+      const holes = [];
+      let nan = 0;
+      for (let i = 0; i < vals.length; i++) {
+        if (!Number.isFinite(vals[i])) nan++;
+        if (i > 0 && step > 0 && bars[i].timeStart - bars[i - 1].timeStart > step * 1.5) {
+          holes.push({ i, atIso: new Date(bars[i - 1].timeStart).toISOString(),
+            minutes: (bars[i].timeStart - bars[i - 1].timeStart) / 60000 });
+        }
+      }
+      window.__cvdDiag = { n: vals.length, stepMin: step / 60000, nan, holes: holes.slice(0, 40),
+        holeCount: holes.length, lo, hi, type: cfg.cvdType };
+    }
 
     ctx.fillStyle = PALETTE.inkFaint;
     ctx.font = `${PANE_FONT}px ${PALETTE.mono}`;
@@ -984,7 +1001,41 @@ function drawNetText(ctx, cfg, bars, flows, net, oiBars, barX, inner, isLong, pd
  *  - TIME and POC are reference figures, not magnitudes: quiet ink, no heat.
  */
 const FPBS_VOL_HIGH = '#3452d8';
-const FPBS_LOW = '#f2f3f5';
+/* THE QUIET END OF THE RAMP IS THE CHART, not a near-white constant.
+ *
+ * "The colours are a bit weak on the FPBS indicator." They were, and it is the same defect the
+ * cluster ramp was fixed for: the reference's recipe - quiet cells tend towards white - is
+ * written for a WHITE chart. Shipped as #f2f3f5 on a dark one it inverts the instrument. Every
+ * ordinary bar paints a near-white slab, the strip becomes a bright band across a dark pane, and
+ * the cells that actually matter cannot stand out because everything already shouts. A screen of
+ * that is exactly what "weak" means: no contrast left to spend.
+ *
+ * Derived from the background instead, through the same lowColor() the cluster grid uses, so the
+ * recipe reads the same way on either theme - start at the chart, climb toward the row's colour -
+ * and a busy cell is the loudest thing in its row because its neighbours are not competing. */
+const fpbsLow = () => lowColor({});
+
+/* ONE HEAT RECIPE FOR THE WHOLE PRODUCT.
+ *
+ * A straight mix from the ground to the row's colour is a ramp, and it is not the ramp this chart
+ * uses: the cluster grid runs its cells through rampColor(), where LIGHTNESS climbs on schedule
+ * and CHROMA lags behind it. That second part is the whole difference between a strip you can
+ * read and a strip of coloured slabs - with chroma on the same schedule as lightness, a cell at
+ * half weight is already half-saturated blue, so a row of ordinary bars comes out as a solid
+ * band and the busy ones have nowhere left to go. Everything shouts, nothing stands out, and that
+ * is the "weak colours" report even though the colours are at full strength.
+ *
+ * With chroma held back, a quiet bar is a slate cell with the hue present but quiet and a busy
+ * one carries the full colour. Same function, same quantised bands, same behaviour on a light
+ * theme - the strip stops being its own little colour system.
+ */
+const fpbsHeat = (t, high, steps, stopPct) => rampColor(
+  0.06 + 0.94 * Math.max(0, Math.min(1, t)),
+  steps,
+  stopPct,
+  { colorHighPos: high, colorHighNeg: high, autoLowColor: true },
+  1,
+);
 const mixHex = (a, b, t) => {
   if (a[0] !== '#' || b[0] !== '#') return b; // a non-hex palette entry: the high colour stands
   const pa = parseInt(a.slice(1), 16);
@@ -1072,6 +1123,8 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
   }
   ctx.stroke();
   ctx.globalAlpha = 1;
+  /* Resolved once per frame - it reads the palette, which a theme change replaces wholesale. */
+  const low = fpbsLow();
   const gSteps = cfg.colorGradeSteps ?? 20;
   const gStop = (cfg.colorGradeStopPct ?? 90) / 100;
   const textPx = cfg.overrideTextSize && cfg.overrideTextSizePx ? cfg.overrideTextSizePx : CELL_FONT;
@@ -1131,6 +1184,35 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
     }
 
     const mx = Math.max(maxOf(vals.filter((v) => v != null), (v) => Math.abs(v - (name === 'Time' ? vals[0] : 0))), 1);
+    /* CAN THIS ROW PRINT ITS FIGURES? Asked ONCE, of the widest value in it.
+     *
+     * "It's showing partial numbers when I zoom out - all of the rest are blank. Then when I zoom
+     * in it shows full numbers." Both halves of that were the same mistake, made per cell: each
+     * cell measured its own string, abbreviated it if it did not fit - 1,240,000 printed as "1M"
+     * where its neighbour printed "1.24M" - and blanked itself if even that failed. So a row came
+     * out as a scatter of full numbers, rounded numbers and holes, which is the exact texture of
+     * something generated rather than drawn.
+     *
+     * A statistics row is a row. It prints its figures or it does not, and the answer comes from
+     * the widest figure in it: if that one fits, every one of them does. Below that the row is a
+     * heat strip, which is a state it already had and which reads as zoom rather than damage. */
+    const widestTxt = (() => {
+      let out = '';
+      for (const v of vals) {
+        if (v == null) continue;
+        const t = name === 'Time' ? hhmm(cfg.zone || 'UTC', v)
+          : name === 'POC' ? full(v, 0)
+            : row.pct && mx ? `${Math.round((Math.abs(v) / mx) * 100)}%`
+              : shortNums ? short(v) : full(v, 0);
+        if (t.length > out.length) out = t;
+      }
+      return out;
+    })();
+    ctx.font = `500 ${textPx}px ${PALETTE.uiNum}`;
+    /* Three pixels of margin: at one, "35M" and "13M" in adjacent cells fused into "35M13M" - a
+       number that exists nowhere. */
+    const rowPrints = showText && anyTextFits && widestTxt
+      && textW(ctx, widestTxt) <= barW - 3;
     const y = pane.y + ri * rowH;
     const signed = SIGNED.has(name);
 
@@ -1148,7 +1230,7 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
         /* Nothing legible fits at this zoom, so the fill is the only signal there is: the same
            white-to-colour ramp the wide cells use, opaque, one pixel per column. */
         const high = signed ? (best >= 0 ? upCol : downCol) : upCol;
-        ctx.fillStyle = inverse ? mixHex(high, FPBS_LOW, 0.12 + 0.88 * q2) : mixHex(FPBS_LOW, high, 0.12 + 0.88 * q2);
+        ctx.fillStyle = fpbsHeat(inverse ? 1 - q2 : q2, high, steps, (row.stopPct ?? cfg.colorGradeStopPct ?? 90));
         ctx.fillRect(px, y + 1, 1, rowH - 2);
       };
       for (let i = 0; i < bars.length; i++) {
@@ -1201,7 +1283,7 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
         textInk = PALETTE.inkDim;
       } else {
         const high = signed ? (v >= 0 ? upCol : downCol) : upCol;
-        cellFill = inverse ? mixHex(high, FPBS_LOW, 0.06 + 0.94 * q) : mixHex(FPBS_LOW, high, 0.06 + 0.94 * q);
+        cellFill = fpbsHeat(inverse ? 1 - q : q, high, steps, (row.stopPct ?? cfg.colorGradeStopPct ?? 90));
         textInk = inkFor({ color: cellFill, alpha: 1 });
       }
       /* The cluster filter, the reference's: a reading under the threshold can lose its ground,
@@ -1234,7 +1316,7 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
       /* One pixel of margin, not three. The cell is drawn barW-1 wide with a half-pixel inset, so
          it already has a gap from its neighbour - spending two more pixels on air was the
          difference between "1.2M" appearing on a phone bar and not appearing at all. */
-      if (!anyTextFits) continue;
+      if (!rowPrints) continue;
       ctx.font = `500 ${textPx}px ${PALETTE.uiNum}`;
       const txt =
         name === 'Time'
@@ -1244,27 +1326,13 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
             : row.pct && mx
               ? `${Math.round((Math.abs(v) / mx) * 100)}%`
               : shortNums ? short(v) : full(v, 0);
-      /* Compact before giving up, exactly as the cluster text does.
-       *
-       * short() produces "1.24M" - five characters - and a 27px phone bar fits four. Dropping the
-       * value entirely over one digit of precision is the wrong trade in a strip whose whole job
-       * is to put a number on every bar: "1.2M" answers the question, and a blank cell does not.
-       * Two digits, then one, then nothing. */
-      const compact = (v2) => {
-        const a = Math.abs(v2);
-        if (a >= 1e6) return (v2 / 1e6).toFixed(a >= 9.95e6 ? 0 : 1).replace(/\.0$/, '') + 'M';
-        if (a >= 1e3) return Math.round(v2 / 1e3) + 'k';
-        return String(Math.round(v2));
-      };
-      /* Three pixels of margin, not one. One pixel let "35M" and "13M" in adjacent cells fuse
-         into "35M13M" - a number that exists nowhere. The cost is that the tightest phone bars
-         drop a digit of precision earlier, which is the right trade against fabricated numbers. */
-      const room = barW - 3;
-      let show = txt;
-      if (textW(ctx, show) > room && name !== 'Time' && name !== 'POC') {
-        show = compact(v);
-      }
-      if (textW(ctx, show) <= room) {
+      /* NO ABBREVIATING HERE. The row decided above whether its figures fit, from the widest one
+       * it holds - so this cell's string fits by construction, and there is nothing to fall back
+       * to. The fallback that used to live here is what printed "1M" beside "1.24M": two cells,
+       * two different roundings of numbers a hundred apart, in a row whose job is to let you
+       * compare them. */
+      const show = txt;
+      {
         /* The figure wears whatever the cell decided above: contrast ink on a heat fill, the
            graded side colour on a bare row, quiet ink on a reference row. */
         ctx.fillStyle = textInk;

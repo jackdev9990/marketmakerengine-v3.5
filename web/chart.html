@@ -117,14 +117,6 @@
     <button id="tickDown" class="ctl tiny" aria-label="decrease tick">&minus;</button>
     <input id="tickVal" class="val" type="number" min="1" step="1" value="10" aria-label="tick multiplier">
     <button id="tickUp" class="ctl tiny" aria-label="increase tick">+</button>
-    <!-- THE ROW HEIGHT, next to the multiplier that produces it.
-         The multiplier alone is not comparable between tools: ours counts exchange ticks (0.1 on
-         Bybit BTCUSD, so x1 is a ten-cent row) and the reference tool's own control is a price
-         step in dollars. Two charts reading "1" were aggregating over bands ten times apart, and
-         every cell figure differed - which is indistinguishable from a wrong number until one of
-         them says what a row IS. Stated here rather than only on a tooltip, because the
-         comparison happens at a glance. -->
-    <span id="tickRow" class="sub"></span>
   </span>
 
   <span class="div"></span>
