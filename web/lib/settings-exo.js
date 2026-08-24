@@ -1470,6 +1470,31 @@ export function markerActionValues(action) {
  *
  * @returns {Record<string, boolean>|null} null for an id that does not exist
  */
+/**
+ * ONE KNOB FOR THE SIZE OF THE MARKS, because that is the sentence people say.
+ *
+ * The precise controls are three numbers per panel - minimum radius, maximum radius, hard cap -
+ * and they are the right controls to HAVE and the wrong ones to reach for when the marks are
+ * simply too small to see. Each preset writes all three, on both archive panels and the live one,
+ * so "bigger circles" is one click and still lands on numbers anybody can inspect afterwards.
+ *
+ * @returns {Record<string, number>|null} null for an id that does not exist
+ */
+export function bigTradeSizeValues(id) {
+  const SETS = {
+    btSmall: { min: 2, max: 12, cap: 18, liveMax: 16, liveCap: 24 },
+    btMedium: { min: 3, max: 22, cap: 30, liveMax: 30, liveCap: 50 },
+    btLarge: { min: 4, max: 34, cap: 46, liveMax: 44, liveCap: 70 },
+  };
+  const set = SETS[id];
+  if (!set) return null;
+  return {
+    'btLimit.minRadius': set.min, 'btLimit.maxRadius': set.max, 'btLimit.hardCap': set.cap,
+    'btMarket.minRadius': set.min, 'btMarket.maxRadius': set.max, 'btMarket.hardCap': set.cap,
+    'btLive.minRadius': set.min, 'btLive.maxRadius': set.liveMax, 'btLive.hardCap': set.liveCap,
+  };
+}
+
 export function markerPresetValues(id) {
   const preset = PRESET_SETS[id];
   if (!preset) return null;

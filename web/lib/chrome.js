@@ -212,6 +212,12 @@ export const RAIL_MENUS = {
       { label: 'Day: the largest print of the day', set: 'btMarket.sizeBasis', value: 'Day' },
       { label: 'Fixed: a stated dollar range', set: 'btMarket.sizeBasis', value: 'Fixed (USD)' },
       { label: 'Visible: what is on screen', set: 'btMarket.sizeBasis', value: 'Visible' },
+      /* The sentence people actually say. The precise controls are three numbers per panel and
+         they stay where they are; this is the one click for "I cannot see them". */
+      { head: 'Circle size' },
+      { label: 'Small', preset: 'btSmall' },
+      { label: 'Medium', preset: 'btMedium' },
+      { label: 'Large', preset: 'btLarge' },
       { head: 'Market bubbles' },
       { label: 'Numbers on the bubbles', path: 'btMarket.showText' },
       { label: 'Size key in the corner', path: 'btMarket.sizeKey' },

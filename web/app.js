@@ -63,7 +63,7 @@ import {
   timeTicks, formatTick, autoFitClusters, ZOOM, limits, glideViewport, cancelGlide,
 } from './lib/viewport.js';
 
-import { markerPresetValues } from './lib/settings-exo.js';
+import { markerPresetValues, bigTradeSizeValues } from './lib/settings-exo.js';
 import * as FB from './lib/fallbacks.js';
 import * as Liq from './lib/heatmap.js';
 import * as LiqMap from './lib/liqmap.js';
@@ -5454,7 +5454,10 @@ const chromeApi = {
     showMenuAt({ x: r.right + 4, y: r.top }, entries, (action) => {
       if (action === 's') return openAnySettings(menu.settings);
       if (action && action.startsWith('p:')) {
-        const values = markerPresetValues(action.slice(2));
+        /* A preset is a flat map of path -> value; WHICH map depends on the id, and the two
+           families are told apart by their own prefixes rather than by which menu was open. */
+        const id = action.slice(2);
+        const values = bigTradeSizeValues(id) || markerPresetValues(id);
         if (!values) return;
         for (const [path, value] of Object.entries(values)) setV(S.settings, path, value);
         saveSettings(S.settings);
@@ -9282,7 +9285,25 @@ if (staticAfter > 0) {
 if (document.fonts?.ready) document.fonts.ready.then(() => schedule()).catch(() => {});
 
 await loadSymbols();
-void loadCatalogue();
+/* THE 3,065-PAIR CATALOGUE IS 1.3 MB, AND A PHONE DOES NOT NEED IT TO DRAW A CHART.
+ *
+ * Measured on a cold load of the production host: 10.5 MB and 120 requests, and this is the
+ * third-largest single item in it - a megabyte and a third of instrument names, fetched before
+ * the first bar is drawn, on a connection that is usually somebody's data plan. Nothing on the
+ * chart reads it. The only thing that does is the instrument picker, and every door into that
+ * picker already begins `if (!S.pairs.length) await loadCatalogue()` - eight of them, written
+ * that way because the fetch was always allowed to be late.
+ *
+ * So on a phone it is late: idle time after the chart is up, or the moment the picker is opened,
+ * whichever comes first. A desktop keeps the eager fetch, where a megabyte costs nothing and the
+ * picker should open instantly.
+ *
+ * requestIdleCallback rather than a timeout, because "when the main thread has nothing better to
+ * do" is exactly the condition, and Safari has not shipped it - so the timeout is the fallback
+ * rather than the plan. */
+if (!PHONE) void loadCatalogue();
+else if (typeof requestIdleCallback === 'function') requestIdleCallback(() => { void loadCatalogue(); }, { timeout: 8000 });
+else setTimeout(() => { void loadCatalogue(); }, 4000);
 await loadBars();
 infoRow(null);
 applyHash();
