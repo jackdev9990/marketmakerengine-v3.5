@@ -693,7 +693,11 @@ const LIQ_PREVIEW = 3;
       }
       return { pct, up, down };
     });
-    if (!rows.some((r) => r.up > 0 || r.down > 0)) return null;
+    /* SHOWN EVEN WHEN IT IS ALL DASHES, and that is the point rather than an oversight: "nothing
+       within five per cent" is a fact about this market - it is the difference between a book with
+       a wall against it and one with clear air either side - and hiding the table turns that fact
+       into an absence the reader has to notice. HYPE was the case: every level more than nine per
+       cent away, and the panel simply ended early. */
     const wrap = el('div', 'lvl');
     wrap.appendChild(el('div', 'lvs-section', title));
     const head = el('div', 'lvl-row lvl-head');
