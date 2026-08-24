@@ -158,6 +158,10 @@ let markerPartial = null;
    See markers.js PROFILE_FLOOR: a hole in the tape leaves the extremes exact and makes the
    distribution unknowable, so the POC and the value area are not drawn and this says why. */
 let markerWithheld = null;
+/* Does ANY period currently want more tape? Kept across frames on purpose: markerWithheld is
+   cleared at the top of every draw, and the question "should the series be re-asked for" is not
+   a question about this frame. See marker-source.js. */
+let markerShort = false;
 
 const PERIOD_WORDS = { d: 'today', pd: 'yesterday', w: 'this week', pw: 'last week', m: 'this month', pm: 'last month' };
 
@@ -1326,10 +1330,14 @@ let loadSeq = 0;
  * Called twice per frame: once before the clusters for panels with "Behind Candles" on, once
  * after for the rest. The live flow always draws last, because it is the only one that moves.
  */
-function drawBigTradePanels(behind, geomBase, barsW) {
+function drawBigTradePanels(behind, geomBase, barsW, lastVisibleIdx) {
   if (!BT.drawBigTrades) return;
   const font = fontStack(cfg('chart.font'));
-  const geom = { ...geomBase, barsW, lastBarX: geomBase.barX(S.bars.length - 1) };
+  /* barX indexes the VISIBLE slice, and this asked it for S.bars.length - 1: the length of the
+     whole loaded window, hundreds of bars past the end of the slice. The anchor it produced was
+     always off the right-hand edge and always clamped there, which is why the live flow started
+     at the price axis and marched back across the entire chart. */
+  const geom = { ...geomBase, barsW, lastBarX: geomBase.barX(Math.max(0, lastVisibleIdx)) };
 
   const keys = [];
   for (const [group, list] of [['btLimit', S.big.limit], ['btMarket', S.big.market]]) {
@@ -3002,8 +3010,18 @@ function draw() {
      which is what the empty right-hand fifth of the phone chart was: not a profile, not a gutter,
      just padding sized for a monitor. On a phone the same idea is expressed as a share. */
   const edgeWant = cfg('chart.lastCandlePaddingRight');
+  /* THE LIVE FLOW GETS A LANE, and it is this one.
+   *
+   * The flow is a queue, not a clock: a print's x is how long ago it arrived, not when it
+   * happened. Drawn over the candles that is a lie the marks cannot own up to - a bubble sitting
+   * over 17:30 reads as a trade at 17:30 - and it is what "they go all over the chart" was. So
+   * when the flow is on and asked to stay off the candles, the breathing room after the newest
+   * bar grows to hold it, and the flow is clipped to exactly that space. */
+  const flowLane = cfg('btLive.show') && cfg('btFlow.keepOffCandles') && !Replay.isOn()
+    ? Math.min(plotW * 0.18, cfg('btFlow.drawWindowWidth'))
+    : 0;
   const edgePad = atLiveEdge
-    ? Math.min(edgeWant, plotW * (PHONE ? 0.06 : 0.4))
+    ? Math.max(Math.min(edgeWant, plotW * (PHONE ? 0.06 : 0.4)), flowLane)
     : 0;
   const barsW = plotW - profW - cprW - cplW - edgePad;
   const bw = barWidth(S.vp, barsW, SRC.length);
@@ -3481,7 +3499,7 @@ function draw() {
 
   /* ---- TPO, drawn under everything so the footprint stays readable ---- */
   /* ---- big trades that asked to sit behind the candles ---- */
-  drawBigTradePanels(true, geomBase, barsW);
+  drawBigTradePanels(true, geomBase, barsW, bars.length - 1);
 
   /* ---- clusters, POC, text, candles ---- */
   /* The SHADE basis, from the shade control. It used to be built from `chart.barWidthMode` - the
@@ -3688,7 +3706,12 @@ function draw() {
       let seriesKey = '';
       for (const family of (MSRC.FAMILIES || [])) {
         const spec = markerSpec(family);
-        const daily = MSRC.markerSeries ? MSRC.markerSeries(spec, family, () => schedule()) : null;
+        /* Ask again, but only while something is being withheld for want of tape - see
+           marker-source.js. A chart whose periods are whole never re-asks. */
+        const staleMs = markerShort ? 15 * 60_000 : 0;
+        const daily = MSRC.markerSeries
+          ? MSRC.markerSeries(spec, family, () => schedule(), staleMs)
+          : null;
         seriesKey += `${spec.tick}:${daily ? daily.length : -1}|`;
         const src = daily && daily.length && LVL.mergeMarkerSeries
           ? LVL.mergeMarkerSeries(daily, SRC)
@@ -3718,6 +3741,7 @@ function draw() {
       };
       markerPartial = MRK.partialPeriods ? MRK.partialPeriods(levels) : null;
       markerWithheld = MRK.withheldPeriods ? MRK.withheldPeriods(levels) : null;
+      markerShort = !!(markerWithheld && markerWithheld.size);
       /* One more frame, and only when the answer actually changed - see markerNoteShown. */
       if (markerShortfall() !== markerNoteShown) schedule();
       /* A level's line starts where its PERIOD started. Off the left of the loaded window - the
@@ -4041,7 +4065,7 @@ function draw() {
   }
 
   /* ---- big trades, over the clusters unless the panel said otherwise ---- */
-  drawBigTradePanels(false, geomBase, barsW);
+  drawBigTradePanels(false, geomBase, barsW, bars.length - 1);
 
   /* ---- where the archive ends and the tape begins ----
      The venue publishes yesterday's file about a day late, so today's bars exist only from the
@@ -6546,6 +6570,8 @@ cv.addEventListener('pointerdown', (e) => {
 });
 
 cv.addEventListener('pointermove', (e) => {
+  globalThis.__dbgMove = (globalThis.__dbgMove || 0) + 1;
+  globalThis.__dbgRead = !!readout;
   if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
   /* Movement before the hold fires means this is a pan. Ten pixels of slop, because a finger
@@ -6591,6 +6617,21 @@ cv.addEventListener('pointermove', (e) => {
     S.cursor = { x: e.clientX - r.left, y: e.clientY - r.top };
     readout = { x: e.clientX, y: e.clientY };
     hoverAt(e.clientX - r.left, e.clientY - r.top);
+    /* THE PRICE YOU JUST READ IS THE PRICE AN ALERT MEANS.
+     *
+     * On a desktop, "Add alert" is reached by right-clicking the level you are looking at, and
+     * that click's own price rides along in S.menuAt. A phone has no right-click, so the alert
+     * arrived prefilled with the last traded price whatever you had been reading - and for the
+     * one thing this dialog is opened to do, putting a line on a level you can SEE, that is the
+     * wrong number every time.
+     *
+     * A hold IS the phone's way of pointing at a price, so it records what the right-click
+     * records. Menu > Price alert then opens on the level the finger was on. The dialog still
+     * shows the number and it is still editable; this only changes where it starts. */
+    if (PHONE && S.toolGeom && S.cursor.y <= S.toolGeom.priceH) {
+      const at = S.toolGeom.priceOfY(S.cursor.y);
+      if (Number.isFinite(at)) S.menuAt = at;
+    }
     schedule();
     return;
   }
