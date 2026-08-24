@@ -39,6 +39,7 @@
     "verify:heatmap": "node tools/verify-heatmap.mjs",
     "verify:liqheat": "node tools/verify-liqheat.mjs",
     "verify:liqmap": "node tools/verify-liqmap.mjs",
+    "verify:mapdrive": "node tools/verify-mapdrive.mjs",
     "verify:liqshot": "node tools/verify-liqshot.mjs",
     "verify:render": "node tools/verify-render.mjs",
     "verify:clusters": "node tools/verify-clusters.mjs",
