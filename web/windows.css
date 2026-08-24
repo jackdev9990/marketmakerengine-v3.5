@@ -981,48 +981,64 @@ kbd {
 
 /* ---------------------------------------------- keyboard reference card */
 
-.keys-root { padding: 18px 20px 12px; }
+/* A REFERENCE CARD IS ONE SURFACE. It used to be six: each group sat in its own filled, bordered,
+   rounded box, so the window was a card containing cards containing rows - three frames deep for
+   a list of fifty-five lines. That nesting is what read as decoration rather than reference, and
+   it also cost the room: the boxes' own padding and margins were roughly two hundred vertical
+   pixels of nothing, which is what put a scrollbar on a card whose whole point is that it does
+   not have one. A rule under each group head separates them, and separating them is all a group
+   head has to do. */
+
+.keys-root { padding: 13px 16px 9px; }
 
 /* Columns rather than one long list: the point of a reference card is that it is taken in at a
-   glance. CSS columns balance the groups without the layout having to know how many there are. */
+   glance. The column WIDTH leads and the count follows it, so the card reflows to whatever the
+   window is instead of insisting on three columns inside a half-screen window and clipping. */
 .keys-cols {
+  column-width: 232px;
   column-count: 3;
-  column-gap: 18px;
+  column-gap: 24px;
 }
-@media (max-width: 780px) { .keys-cols { column-count: 2; } }
-@media (max-width: 520px) { .keys-cols { column-count: 1; } }
+@media (max-width: 820px) { .keys-cols { column-count: 2; } }
+@media (max-width: 560px) { .keys-cols { column-count: 1; } }
 
 .keys-group {
   break-inside: avoid;
   display: inline-block;
   width: 100%;
-  margin: 0 0 18px;
-  padding: 14px 16px 11px;
-  background: var(--panel-2);
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  margin: 0 0 13px;
 }
 /* The type is the micro-label's, in style.css - this rule restated it at eleven pixels in title
    case, and because this sheet loads after that one it quietly won. The card's group heads read as
    a different family from every other caption in the product for exactly that reason. */
 .keys-group h3 {
-  margin: 0 0 11px;
+  margin: 0 0 5px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--line);
 }
 
 .keys-row {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 4px 0;
+  gap: 10px;
+  padding: 2px 0;
 }
 .keys-combo {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   flex: 0 0 auto;
-  min-width: 118px;
+  min-width: 96px;
 }
-.keys-label { color: var(--ink-dim); font-size: var(--t-md); line-height: var(--lh-ui); }
+.keys-label {
+  color: var(--ink-dim);
+  font-size: var(--t-sm);
+  line-height: var(--lh-ui);
+  /* A label longer than its column wraps; it does not widen the column and push a third one off
+     the card. */
+  min-width: 0;
+}
+
 .keys-or { color: var(--ink-faint); font-size: var(--t-xs); font-style: normal; margin: 0 2px; }
 
 /* A shortcut with no handler is greyed and labelled rather than listed as though it worked. A
@@ -1043,14 +1059,14 @@ kbd {
    button this product no longer has. */
 kbd {
   display: inline-block;
-  min-width: 24px;
-  padding: 3px 7px;
+  min-width: 19px;
+  padding: 2px 5px;
   background: var(--panel-3);
   border: 1px solid var(--line-2);
   border-bottom-width: 2px;
-  border-radius: 4px;
+  border-radius: 3px;
   color: var(--ink);
-  font: var(--w-medium) var(--t-md) var(--mono);
+  font: var(--w-medium) var(--t-sm)/1 var(--mono);
   text-align: center;
 }
 

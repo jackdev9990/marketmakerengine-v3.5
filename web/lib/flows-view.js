@@ -72,7 +72,12 @@ const DEFAULT_MIN = 50_000;
    filter that reads it is declared two hundred lines above where it used to sit. Kept in step with
    src/live/hlTwap.ts by tools/verify-flows-filters.mjs. */
 const TWAP_MIN = 10_000_000;
-const MIN_STEPS = [0, 10_000, 25_000, 50_000, 100_000, 250_000, 1_000_000];
+/* NO "ANY". A liquidation feed with no floor is a tape of dust: CASHCAT prints forty forced exits
+   an hour at eight hundred dollars each - real, and they bury the ones that move a market. The
+   reference channel's own floor is fifty thousand and it has never published below it (see
+   verify:flowsfilters, measured). Ten thousand is the lowest this offers, and a stored zero from
+   the build that had one is lifted to the default rather than kept. */
+const MIN_STEPS = [10_000, 25_000, 50_000, 100_000, 250_000, 1_000_000];
 
 /* NO CASCADE SUMMARY, and it was removed rather than never built.
  *
@@ -482,7 +487,7 @@ export function renderFlows(host, handlers = {}) {
     const n = state.coins.size;
     const kindsOff = !kindsAreDefault(state.kinds);
     const parts = [];
-    if (state.min !== DEFAULT_MIN) parts.push(state.min ? `$${stepLabel(state.min)}` : 'Any size');
+    if (state.min !== DEFAULT_MIN) parts.push(`$${stepLabel(state.min)}`);
     if (n) parts.push(n === 1 ? nameOf([...state.coins][0]) : `${n} markets`);
     if (kindsOff) parts.push(`${state.kinds.size} of ${KIND_ORDER.length} events`);
     /* Nothing changed: it states the floor, which is the one number a reader needs to know is in
@@ -496,7 +501,7 @@ export function renderFlows(host, handlers = {}) {
   const paintSteps = () => {
     minSeg.textContent = '';
     for (const v of MIN_STEPS) {
-      const b = el('button', `fl-segbtn${v === state.min ? ' on' : ''}`, v ? stepLabel(v) : 'Any');
+      const b = el('button', `fl-segbtn${v === state.min ? ' on' : ''}`, stepLabel(v));
       b.type = 'button';
       b.title = v ? `${money(v)} and above` : 'Every print';
       b.addEventListener('click', () => {

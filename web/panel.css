@@ -975,14 +975,14 @@ body.view-page .bar { display: none; }
    only inks in the product that mean an EVENT KIND rather than a direction, and neither has a
    token because neither belongs to the buy/sell pair the palette is built around. */
 .fl-row.flat { box-shadow: inset 2px 0 0 transparent; }
-.fl-row.deposit .fl-what { color: #7c9cf5; }
+.fl-row.deposit .fl-size { color: #7c9cf5; }
 /* AND A THIRD, for the same reason there is a second: staking is HYPE leaving the market or a
    seven-day queue handing it back, which is neither a bid nor an ask nor money arriving. The
    palette has no violet, so this is a literal like the amber and the blue above it - the three
    inks in this product that name an EVENT KIND rather than a direction, none of which belongs to
    the buy/sell pair everything else is built from. Far enough from the VWAP blue beside it to be
    told apart in a column read at speed, and nowhere near either green. */
-.fl-row.stake .fl-what { color: #a78bfa; }
+.fl-row.stake .fl-size { color: #a78bfa; }
 /* Where it came from, in the cell a price would have used. A wallet, so it is set like the other
    wallet in the row rather than like a number. */
 .fl-price.fl-from { font-size: var(--t-sm); color: var(--ink-faint); }
@@ -1082,7 +1082,7 @@ body.view-page .bar { display: none; }
 /* The PHRASE keeps its side colour - a long being liquidated is still a long, and that is the
    first thing read off the row. The warning is carried by the edge, the ground and the chip, which
    is enough to say "this has not happened yet" without taking the side away to say it. */
-.fl-row.imminent .fl-size { color: var(--ink); }
+.fl-row.imminent .fl-size { color: #e8b14d; }
 /* How far the mark still has to travel. Rides with the phrase the way a close's realised PnL
    does, because only these rows carry one. */
 .fl-away {
@@ -1151,9 +1151,20 @@ body.view-page .bar { display: none; }
 }
 
 .fl-row.close { background: none; }
-.fl-row.close .fl-what { color: var(--ink-dim); }
-.fl-row.up .fl-what { color: var(--buy-hi); }
-.fl-row.down .fl-what { color: var(--sell-hi); }
+/* THE COLOUR IS ON THE NUMBER, AND ONLY ON THE NUMBER.
+ *
+ * "The typography and the weight structure and the wallet address text just looks AI sloppy."
+ * It did, and the cause was a column that could not decide what it was: the PHRASE was red or
+ * green or blue or violet by kind, then white again past a size threshold, while the size beside
+ * it - the thing the row is actually about - was the same white on every row. Reading down, the
+ * loudest ink in the feed marked the words that repeat and the quietest marked the one number
+ * that does not.
+ *
+ * The reference paints no row in colour at all: its ink lives on the numbers. So the phrase is one
+ * dim tone on every row of every kind, and the SIZE carries the side. */
+.fl-what { color: var(--ink-dim); }
+.fl-row.up .fl-size { color: var(--buy-hi); }
+.fl-row.down .fl-size { color: var(--sell-hi); }
 
 .fl-size {
   color: var(--ink);
@@ -1180,8 +1191,12 @@ body.view-page .bar { display: none; }
    is a control rather than a label: it goes somewhere. */
 .fl-who {
   padding: 0;
+  /* One tone down the column. A wallet is metadata on every row - the largest print in the feed
+     does not make its address more of an address. */
   color: var(--ink-faint);
-  font-size: var(--t-sm);
+  font-family: var(--mono);
+  font-size: var(--t-xs);
+  font-weight: var(--w-regular);
   font-variant-numeric: tabular-nums;
   text-align: right;
   overflow: hidden;
@@ -1217,10 +1232,11 @@ body.view-page .bar { display: none; }
    TYPE AND CONTRAST, which do not interpolate. Past HOT_USD the ground is dark enough that the
    feed's dimmed inks stop being readable on it, so the whole row comes up to full ink at once;
    the size takes the extra weight because that is the thing being read. */
-.fl-row.hot .fl-what,
-.fl-row.hot .fl-price { color: var(--ink); }
-.fl-row.hot .fl-who,
-.fl-row.hot .fl-time { color: var(--ink-dim); opacity: 1; }
+/* ONE COLUMN, ONE TREATMENT. Every one of these used to change with the row's size - the phrase
+   and the price came up to full ink, the wallet and the stamp changed tone, the size changed
+   weight - so a screen of forty rows carried three different greys in the wallet column and two in
+   every other. That is the "weight structure" that reads as generated: emphasis applied to a whole
+   row instead of to the one cell that earned it. Only the SIZE answers to size now. */
 .fl-row.hot .fl-size { font-weight: var(--w-semi); }
 .fl-row.hot { border-bottom-color: var(--line); }
 
@@ -1249,14 +1265,11 @@ body.view-page .bar { display: none; }
 .fl-row.mega { --fl-heat: 1; }
 /* WHITE, not brightened dim. At full ground there is one legible ink and this is it - a whale row
    is the only place in the feed where the text is lighter than its ground is dark. */
+/* A whale keeps its ground and its backdrop; what it does not get is a second typography. The
+   ticker and the size come up - those two are the event - and the rest of the row is set exactly
+   as every other row is. */
 .fl-row.whale .fl-coin,
-.fl-row.whale .fl-what,
-.fl-row.whale .fl-size,
-.fl-row.whale .fl-price,
-.fl-row.whale .fl-who,
-.fl-row.whale .fl-time { color: #fff; opacity: 1; }
-.fl-row.whale .fl-coin,
-.fl-row.whale .fl-size { font-weight: var(--w-semi); }
+.fl-row.whale .fl-size { color: #fff; font-weight: var(--w-semi); }
 
 .fl-media {
   position: absolute;
