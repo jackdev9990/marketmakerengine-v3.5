@@ -117,7 +117,11 @@ export const GROUPS = [
  * the ladder is the touchmove handler in dom-ladder.js, the axis drags are scaleDrag and timeDrag.
  * A card that lists a gesture which does nothing is the same lie as a key that is not bound.
  */
-const GESTURES = [
+/* EXPORTED, because the handbook prints this table too - see lib/generate.mjs in the docs repo,
+   which imports GROUPS for the keymap page and this for the touch page. A card in the app and a
+   page in the manual that disagree about what a gesture does is the same failure as a key that
+   is documented and not bound; one table cannot disagree with itself. */
+export const GESTURES = [
   {
     /* Every row here is a gesture the code actually implements - see the note above. */
     gestures: true,
