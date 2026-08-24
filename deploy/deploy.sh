@@ -141,18 +141,25 @@ systemctl restart liquiditycharts
 # So the deploy WATCHES it settle: the restart counter must not move, and a real endpoint must
 # answer, sampled across half a minute. NRestarts is the honest signal - `systemctl restart` resets
 # it to zero, so anything above zero afterwards is the service dying on its own.
+#
+# NOTE THE BACKSLASHES. This heredoc is UNQUOTED, deliberately - $DIR, $RT and $HASH are meant to
+# expand HERE, at write time, so what ships is a script with no unresolved names in it. Everything
+# below belongs to the BOX and has to survive that, which is what \$ is for. Written without them
+# the first time: systemctl ran on Windows, found nothing, and set -u aborted the deploy on an
+# unbound $i before anything shipped. Nothing reached production, which is the one good thing about
+# failing at write time rather than at run time.
 sleep 8
-before=$(systemctl show liquiditycharts -p NRestarts --value)
+before=\$(systemctl show liquiditycharts -p NRestarts --value)
 bad=0
 for i in 1 2 3 4 5; do
   sleep 5
-  state=$(systemctl show liquiditycharts -p ActiveState --value)
-  now=$(systemctl show liquiditycharts -p NRestarts --value)
-  code=$(curl -s -o /dev/null -m 8 -w '%{http_code}' http://127.0.0.1:8081/api/news/sources || echo 000)
-  echo "  settle $i/5  state=$state restarts=$now http=$code"
-  if [ "$state" != "active" ] || [ "$now" != "$before" ] || [ "$code" != "200" ]; then bad=1; fi
+  state=\$(systemctl show liquiditycharts -p ActiveState --value)
+  now=\$(systemctl show liquiditycharts -p NRestarts --value)
+  code=\$(curl -s -o /dev/null -m 8 -w '%{http_code}' http://127.0.0.1:8081/api/news/sources || echo 000)
+  echo "  settle \$i/5  state=\$state restarts=\$now http=\$code"
+  if [ "\$state" != "active" ] || [ "\$now" != "\$before" ] || [ "\$code" != "200" ]; then bad=1; fi
 done
-if [ "$bad" != "0" ]; then
+if [ "\$bad" != "0" ]; then
   echo ""
   echo "DEPLOY LANDED BUT THE SERVICE IS NOT SETTLED."
   echo "It restarted itself, or stopped answering, within thirty seconds of starting."
