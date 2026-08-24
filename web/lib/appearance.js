@@ -320,6 +320,38 @@ const APPEARANCE_ATTR = {
   Win32: 'own',
 };
 
+/**
+ * THE DEFAULTS AS THIS APPEARANCE SHIPS THEM.
+ *
+ * A theme WRITES its palette into the settings tree - that is how the chart changes colour - so
+ * on any install not sitting on the base tree, every chart colour differs from defaults() without
+ * anybody having touched one. Anything asking "what has been changed here" therefore has to ask
+ * against the themed baseline, or it answers with ten colours the reader has never seen a control
+ * for. See the Changed view in settings-dialog.js.
+ *
+ * @param {object} base  a fresh defaults() tree, mutated in place and returned
+ * @param {string} [name]  the appearance to bake in; the saved one by default
+ */
+export function withAppearanceDefaults(base, name) {
+  const theme = THEMES.includes(name) ? name : loadAppearance();
+  /* BOTH tables, because applyAppearance writes both: the chart palette into colors.*, and
+     CHART_SETTINGS into whatever group each path names - the cluster colours among them. Baking
+     one and not the other leaves the second half of the noise in place. */
+  const palette = PALETTES[theme];
+  if (palette && base?.colors?.fields) {
+    for (const [key, value] of Object.entries(palette)) {
+      const field = base.colors.fields[key];
+      if (field) field.value = value;
+    }
+  }
+  for (const [path, value] of Object.entries(CHART_SETTINGS[theme] || {})) {
+    const [g, k] = path.split('.');
+    const field = base?.[g]?.fields?.[k];
+    if (field) field.value = value;
+  }
+  return base;
+}
+
 export function loadAppearance() {
   try {
     const v = localStorage.getItem(KEY);

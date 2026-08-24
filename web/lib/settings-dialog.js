@@ -21,6 +21,7 @@ import { colorField } from './color-field.js';
 import { posField } from './pos-field.js';
 import { DASH_PATTERNS } from './draw.js';
 import { openWindow, closeWindow } from './window.js';
+import { withAppearanceDefaults } from './appearance.js';
 import { lucide } from './icons.js';
 import { norm, tokenise, haystacks, score } from './search-match.js';
 
@@ -415,7 +416,7 @@ export function searchResults(S, q) {
   return [...top, ...fields].slice(0, MAX_RESULTS).map((r) => r.it);
 };
 
-/** Does this field still hold what it shipped with? */
+/** Does this field still hold what it shipped with - for THIS appearance? See the Changed view. */
 function isDefault(path, field, base) {
   const [g, k] = path.split('.');
   const d = base[g] && base[g].fields[k];
@@ -1033,7 +1034,10 @@ function paint(api, opts = {}) {
   const split = el('div', 'set-split');
   if (searching) {
     const index = buildIndex(S);
-    const base = defaults();
+    /* Baked with the active appearance, or the Changed view opens on ten chart colours nobody
+       picked: a theme writes its palette into the tree, so on any install that is not sitting on
+       the base tree those colours differ from defaults() by construction. */
+    const base = withAppearanceDefaults(defaults());
     const needle = (state.query || '').trim().toLowerCase();
     /* The PATH is searchable as well as the label, because half of what anyone knows about a
        setting is the word the chart uses for it - "npoc", "vwap2", "tpoVa" - and those appear in
