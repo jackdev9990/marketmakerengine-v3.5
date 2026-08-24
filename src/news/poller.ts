@@ -231,6 +231,17 @@ async function poll(st: State): Promise<void> {
          with the current timeline (see x.ts); without one, the anonymous embed payload answers with
          whatever it feels like, which for some handles is a snapshot weeks old. The registry
          therefore carries the accounts and this decides how they are read. */
+      /* THE X LANE IS THE ONE PART OF THIS POLLER THAT CANNOT BE DIAGNOSED FROM THE OUTSIDE.
+       *
+       * Four of five X sources reported "never polled" on production for an hour while the archive
+       * kept gaining their rows and X's own quota counter kept falling - so reads were happening
+       * and the health line disagreed. An hour of probing from outside could not separate "the
+       * queue never reached it" from "it ran and the state did not record it", because a single
+       * file queue with no log leaves no trace of what it did.
+       *
+       * One line each way. Anything that spends a rate limit should be able to say that it did. */
+      const t0 = Date.now();
+      console.log(`[news] x ${st.src.id}: reading`);
       raws = await xLane(async () => {
         /* CONFIGURED, not ready. A session X has stopped accepting fails this source with the
            reason on it; it does not fall back to the anonymous route, because that would answer
@@ -246,6 +257,7 @@ async function poll(st: State): Promise<void> {
         if (withAvatar?.avatar) void learnAvatar(st.src.id, withAvatar.avatar);
         return posts;
       });
+      console.log(`[news] x ${st.src.id}: ${raws?.length ?? 0} posts in ${Date.now() - t0}ms`);
     } else {
       raws = await fetchFeed(st);
     }
@@ -287,6 +299,9 @@ async function poll(st: State): Promise<void> {
     st.fails++;
     st.err = e instanceof Error ? e.message : String(e);
     st.errAt = Date.now();
+    /* Only the X lane, and only because it is the one that could not be seen. Every other source's
+       failure is already legible in the settings panel beside its name. */
+    if (st.src.kind === 'x') console.log(`[news] x ${st.src.id}: FAILED - ${st.err}`);
   } finally {
     st.running = false;
     const base = st.src.every * 1000;
