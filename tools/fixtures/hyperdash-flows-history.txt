@@ -1,38 +1,3 @@
-2026-08-03T00:03:34+00:00	32443	0x97be9c7904f9c772a3efbf9e10286b91ba8a773e	🟢 #xyz:MSFT Liquidated Short: $137.10K at $468.6732 [dash] [chart] 💥
-2026-08-03T00:21:46+00:00	32444	0xfc667adba8d4837586078f4fdcdc29804337ca06	🌉 Large Deposit - $5.00M by Cumberland #1 [dash] [tx]
-2026-08-03T00:40:19+00:00	32445	0x84b4e2c4f7c236b2d946204b22d71efebd28b544	🔴 #xyz:JPY Liquidated Long: $122.40K at $156.10 [dash] [chart] 💥
-2026-08-03T00:41:04+00:00	32446	0x0facac3bd128fe6d799898a059d3634b877c7a0a	🔴 #xyz:JPY Liquidated Long: $134.18K at $155.8955 [dash] [chart] 💥
-2026-08-03T00:41:07+00:00	32447	0x5468fe7cafe2e6e0407844525a091d863124c809	🔴 #xyz:JPY Liquidated Long: $101.04K at $155.7435 [dash] [chart] 💥
-2026-08-03T00:41:07+00:00	32448	0x82c9a372d69385c94248646401816fee707f4244	🔴 #xyz:JPY Liquidated Long: $57.21K at $155.6479 [dash] [chart]
-2026-08-03T00:41:37+00:00	32449	0x1f67d79afc8d0e7609ddba6c9b657cc635f69981	🟢 #xyz:KIOXIA Liquidated Short: $177.98K at $317.4897 [dash] [chart] 💥💥
-2026-08-03T01:36:07+00:00	32450	0xac487c027ffe32021bbba77e30786f8c8f353201	🟢 #xyz:MINIMAX Liquidated Short: $63.71K at $31.8558 [dash] [chart]
-2026-08-03T01:36:16+00:00	32451	0x0905212fc6387e4412c5546cee4c530bf802ea1a	🟢 #xyz:MINIMAX Liquidated Short: $57.60K at $32.0016 [dash] [chart]
-2026-08-03T02:21:11+00:00	32452	0x708f713637e28c014705fec1bab002992f53d4ea	🌉 Large Deposit - $3.00M [dash] [tx]
-2026-08-03T02:53:43+00:00	32453	0x7a9367e4c7ddfcaca96db65bae68f1d267299a6c	🟢 #xyz:CXMT Liquidated Short: $60.97K at $7.8695 [dash] [chart]
-2026-08-03T03:20:04+00:00	32454	0x5078c2fbea2b2ad61bc840bc023e35fce56bedb6	🟢 #xyz:SP500 Liquidated Short: $132.73K at $7,531.02 [dash] [chart] 💥
-2026-08-03T03:46:36+00:00	32455	0xd01c54604122c72427dc52d5480039c3ad067c90	🔴 #BTC Liquidated Long: $66.23K at $62,863.90 [dash] [chart]
-2026-08-03T04:59:12+00:00	32456	0x2a65b48142421293d09589a12123ee0f0e21b7ca	🔴 #BTC Liquidated Long: $94.74K at $62,772.00 [dash] [chart]
-2026-08-03T06:38:24+00:00	32457	0x630dfe94383a326c24aaf4b8fdaee867af5145e2	🔴 #BTC Liquidated Long: $76.53K at $62,709.00 [dash] [chart]
-2026-08-03T06:40:05+00:00	32458	0x41e236c4dce7a08d45ff705f7c38fb378de3b8bd	🔴 #BTC Liquidated Long: $53.20K at $62,661.49 [dash] [chart]
-2026-08-03T06:45:04+00:00	32459	0xce6407482e553d36a6ef096b7cabbdaa01b564bf	🔴 #BTC Liquidated Long: $85.45K at $62,606.00 [dash] [chart]
-2026-08-03T08:03:46+00:00	32460	0x259b9c4cfeadaef8a5b842710a777364988415b3	🔴 #xyz:SKHY Liquidated Long: $59.31K at $142.7758 [dash] [chart]
-2026-08-03T08:21:12+00:00	32461	0x5bd7c6331ad997f1f242ae29cd31e404c28fad71	🔴 #BTC Liquidated Long: $55.16K at $62,426.81 [dash] [chart]
-2026-08-03T08:21:24+00:00	32462	0x08c7404aee5e3296ff2d7cb364010849b2e8a1eb	🔴 #BTC Liquidated Long: $1.04M at $62,411.78 [dash] [chart] 💥💥💥
-2026-08-03T08:21:27+00:00	32463	0x2e4634304d58856d003545badbfef5ec1a442c1d	🔴 #BTC Liquidated Long: $198.51K at $62,408.13 [dash] [chart] 💥💥
-2026-08-03T08:21:31+00:00	32464	0x5383d48480b0955195126466301cdf57e2936144	🔴 #BTC Liquidated Long: $474.19K at $62,385.50 [dash] [chart] 💥💥💥
-2026-08-03T08:21:46+00:00	32465	0x2f31e4bac75690e80a42c124cb0d290205cbdcf0	🔴 #ETH Liquidated Long: $321.74K at $1,830.74 [dash] [chart] 💥💥💥
-2026-08-03T08:21:46+00:00	32466	0xc8098e3a12c9e5fe103dd5a993edf18271d10069	🔴 #BTC Liquidated Long: $81.17K at $62,360.00 [dash] [chart]
-2026-08-03T08:21:58+00:00	32467	0xab3c46811e2fa0add20f63c4ca85f35aff33d96a	🔴 #BTC Liquidated Long: $162.09K at $62,350.00 [dash] [chart] 💥💥
-2026-08-03T08:27:19+00:00	32468	0x34598b5677e336509448a9c7cb7760f583bc1cb2	🔴 #BTC Liquidated Long: $51.37K at $62,301.00 [dash] [chart]
-2026-08-03T08:27:21+00:00	32469	0xad64247ea2b28b48c9704158572c936671d16a74	🔴 #BTC Liquidated Long: $125.95K at $62,313.00 [dash] [chart] 💥
-2026-08-03T08:33:34+00:00	32470	0x8799ef3393574622f1a2f2eb0831bc2b4bf25523	🔴 #xyz:SKHX Liquidated Long: $91.41K at $1,074.52 [dash] [chart]
-2026-08-03T08:34:34+00:00	32471	0x5dec2bc4226d77a9253ab8d0af5134d0f10d6613	🔴 #BTC Liquidated Long: $108.89K at $62,272.46 [dash] [chart] 💥
-2026-08-03T09:55:22+00:00	32472	0xd1dd6d99c5fb5d31ff52eacce5046c7158859e85	🌉 Large Deposit - $3.69M [dash]
-2026-08-03T10:07:43+00:00	32473	0x9c575a602acb7a04dfa7c37fff770662a9a84341	🔴 #xyz:MU Liquidated Long: $198.22K at $803.9143 [dash] [chart] 💥💥
-2026-08-03T10:16:52+00:00	32474	0xe8a9a4a89581b26ff1e959e25b4b6e21973f497b	🟢 #xyz:MSFT Liquidated Short: $64.50K at $470.8651 [dash] [chart]
-2026-08-03T10:20:55+00:00	32475	0xb0f766ed6705fac4dc754c176a2c17dfdcb76d01	🔴 #xyz:DRAM Liquidated Long: $72.05K at $49.1527 [dash] [chart]
-2026-08-03T10:23:16+00:00	32476	0xb888480e7c016b1ec8c7ecab442b2ff1038ea8a7	🔴 #xyz:SKHX Liquidated Long: $54.89K at $1,067.81 [dash] [chart]
-2026-08-03T10:39:46+00:00	32477	0x438f55caeb246c3b1a18b92c9999a6173c3cefd2	🔴 #xyz:GME Liquidated Long: $66.54K at $19.963 [dash] [chart]
 2026-08-03T10:40:22+00:00	32478	0x68a24ccf099422806f1e73248517f3389c29c104	🔴 #xyz:GME Liquidated Long: $59.31K at $19.769 [dash] [chart]
 2026-08-03T11:29:35+00:00	32479	0xa74421270b2d439edc6fa6eb4d5cacb15f2f94ee	🔴 #xyz:SPCX Liquidated Long: $272.43K at $105.7547 [dash] [chart] 💥💥💥
 2026-08-03T11:29:37+00:00	32480	0x28ee54b5acd6565969e1db9141ab32cfc8f00075	🔴 #xyz:SPCX Liquidated Long: $114.47K at $105.8639 [dash] [chart] 💥
@@ -3994,3 +3959,39 @@
 2026-08-23T18:58:39+00:00	36470	0xa43682a1f129e4faf0152175cc03c44e4957e8cf	💰 #HYPE trader closed $3.17M long, realizing +$775.77K profit [dash] [chart]
 2026-08-23T19:09:08+00:00	36471	0x30afce2f6842bf183c7e3fe7162e279ff0b6393e	🟢 #xyz:DRAM TWAP Started: Buy $11.40M over 2.5h ($76.01K/min) (194.0K) [dash] [chart]
 2026-08-23T19:17:04+00:00	36472	0x7fdafde5cfb5465924316eced2d3715494c517d1	🌉 Large Deposit - $3.00M by Fasanara Capital [dash] [tx]
+2026-08-23T21:04:55+00:00	36473	0xecb63caa47c7c4e77f60f1ce858cf28dc2b82b00	🌉 Large Deposit - $2.99M by Wintermute #1 [dash]
+2026-08-23T21:15:24+00:00	36474	0xe4f50a994a31565a77013a8fc88421aab2eda0c4	🟢 #CASHCAT Liquidated Short: $53.10K at $0.132756 [dash] [chart]
+2026-08-23T21:16:06+00:00	36475	0x65ec6b1f62cbeb772ceb8cdb178b151f92602411	🟢 #BTC Liquidated Short: $77.05K at $77,953.00 [dash] [chart]
+2026-08-23T21:16:10+00:00	36476	0x0d5e5b36ec3cdf1045600ddbaae30710de4b9c63	🟢 #BTC Liquidated Short: $89.11K at $77,993.00 [dash] [chart]
+2026-08-23T21:16:13+00:00	36477	0x4058aa7cf4ac2f32771d3c39d6ea2274e58fae6d	🟢 #ETH Liquidated Short: $93.76K at $2,474.88 [dash] [chart]
+2026-08-23T21:16:13+00:00	36478	0x8b96f3114b32c5f2d3c4878d735984ecee6c9960	🟢 #BTC Liquidated Short: $157.68K at $77,945.00 [dash] [chart] 💥💥
+2026-08-23T21:16:35+00:00	36479	0x004edcd40360e293e4cf260d2ebdf8c7076c1bb8	⚠️ 🟢 #BTC Imminent Short Liquidation: $31.07M @ 0.2% away (liq: $78,109.51) [dash] [chart]
+2026-08-23T21:18:11+00:00	36480	0x00e83b0016b688b110690b86bd9e7e7e9021f423	🟢 #BTC Liquidated Short: $215.35K at $78,000.00 [dash] [chart] 💥💥
+2026-08-23T21:18:17+00:00	36481	0x6b69108bda010a052b829b5f40e8e7f87daef01a	🟢 #BTC Liquidated Short: $184.12K at $78,027.00 [dash] [chart] 💥💥
+2026-08-23T21:18:47+00:00	36482	0xb645533373f08f04af61dbb29606b9e7e9d2402d	🟢 #BTC Liquidated Short: $93.61K at $78,037.25 [dash] [chart]
+2026-08-23T21:18:57+00:00	36483	0xecb63caa47c7c4e77f60f1ce858cf28dc2b82b00	🌉 Large Deposit - $2.66M by Wintermute #1 [dash]
+2026-08-23T21:20:58+00:00	36484	0xecb63caa47c7c4e77f60f1ce858cf28dc2b82b00	🌉 Large Deposit - $3.17M by Wintermute #1 [dash]
+2026-08-23T21:22:54+00:00	36485	0xecb63caa47c7c4e77f60f1ce858cf28dc2b82b00	🌉 Large Deposit - $3.06M by Wintermute #1 [dash]
+2026-08-23T21:35:57+00:00	36486	0xecb63caa47c7c4e77f60f1ce858cf28dc2b82b00	🌉 Large Deposit - $3.30M by Wintermute #1 [dash]
+2026-08-23T22:16:56+00:00	36487	0x45d26f28196d226497130c4bac709d808fed4029	🌉 Large Deposit - $3.67M [dash]
+2026-08-23T22:40:33+00:00	36488		New Hyperliquid ATH
+2026-08-23T23:31:46+00:00	36489	0x9aba0385a22e9fa4e453c5a60f65fce7f5798276	🟢 #HYPE Liquidated Short: $61.87K at $83.2964 [dash] [chart]
+2026-08-23T23:32:00+00:00	36490	0x5b5d51203a0f9079f8aeb098a6523a13f298c060	🌉 Large Deposit - $5.00M by Abraxas Capital (Hedged) #2 [dash]
+2026-08-23T23:36:15+00:00	36491	0xdd555cb73fd36b5d958daddf809e035636ff0e4a	⚠️ 🟢 #LIT Imminent Short Liquidation: $3.83M @ 0.9% away (liq: $3.5784) [dash] [chart]
+2026-08-23T23:40:38+00:00	36492	0xdd555cb73fd36b5d958daddf809e035636ff0e4a	⚠️ 🟢 #LIT Imminent Short Liquidation: $3.83M @ 0.2% away (liq: $3.5784) [dash] [chart]
+2026-08-23T23:40:46+00:00	36493	0x36fbd89b5aa130b53708a98e729ad726daaf1f86	🟢 #BTC Liquidated Short: $100.91K at $77,621.00 [dash] [chart] 💥
+2026-08-23T23:40:46+00:00	36494	0x36fbd89b5aa130b53708a98e729ad726daaf1f86	🟢 #ETH Liquidated Short: $122.93K at $2,458.60 [dash] [chart] 💥
+2026-08-23T23:40:46+00:00	36495	0x36fbd89b5aa130b53708a98e729ad726daaf1f86	🟢 #LIT Liquidated Short: $231.80K at $3.6219 [dash] [chart] 💥💥
+2026-08-23T23:40:49+00:00	36496	0xdd555cb73fd36b5d958daddf809e035636ff0e4a	🟢 #LIT Liquidated Short: $751.13K at $3.6465 [dash] [chart] 💥💥💥
+2026-08-23T23:47:31+00:00	36497	0xd620aadabaa20d2af700853c4504028cba7c3333	🌉 Large Deposit - $2.79M [dash]
+2026-08-24T00:08:34+00:00	36498	0x810cc4084a961173963e5fec9249203abaf31de1	🔴 #XPL Liquidated Long: $100.97K at $0.09887 [dash] [chart] 💥
+2026-08-24T00:27:25+00:00	36499	0x13da9d69a9b8a28495ade07d3ff1c61d024808be	💰 #SOL trader closed $30.15M long, realizing +$956.93K profit [dash] [chart]
+2026-08-24T00:27:26+00:00	36500	0x13da9d69a9b8a28495ade07d3ff1c61d024808be	🔴 #SOL Sell: $30.15M at $93.9824 [dash] [chart] 🔥🔥🔥
+2026-08-24T00:46:21+00:00	36501	0xba51f4cb47704e9d6021217d3e7f6a8788e63d68	🔴 #XRP Liquidated Long: $100.81K at $1.4841 [dash] [chart] 💥
+2026-08-24T00:58:05+00:00	36502	0xecb63caa47c7c4e77f60f1ce858cf28dc2b82b00	🌉 Large Deposit - $2.99M by Wintermute #1 [dash]
+2026-08-24T01:06:43+00:00	36503	0xb0446667916c59d5a8cdcc099c5b0a54c8140da6	🔴 #PUMP Liquidated Long: $108.41K at $0.00498113 [dash] [chart] 💥
+2026-08-24T01:30:11+00:00	36504	0xec3811fa348a33c8be5ef8fa19dddb716ac94bce	🔴 #xyz:ZHIPU Liquidated Long: $77.69K at $143.4542 [dash] [chart]
+2026-08-24T01:39:02+00:00	36505	0xb33b01c9821a99d3d4ec14b1c9a2197524b9af97	🔴 #xyz:ZHIPU Liquidated Long: $108.92K at $136.1505 [dash] [chart] 💥
+2026-08-24T01:45:35+00:00	36506	0xaa8d2a6a61b721161e89217ad85eae6e1afb4348	🔴 #xyz:ZHIPU Liquidated Long: $106.66K at $133.3259 [dash] [chart] 💥
+2026-08-24T01:47:05+00:00	36507	0xe86fbeff6ac721b171d8a6b92d97123767ce1112	🔴 #xyz:ZHIPU Liquidated Long: $106.41K at $133.0106 [dash] [chart] 💥
+2026-08-24T01:47:11+00:00	36508	0xe1d39d2b30da977d470e0652239372b7ad4b7766	🔴 #xyz:ZHIPU Liquidated Long: $91.18K at $132.0993 [dash] [chart]
