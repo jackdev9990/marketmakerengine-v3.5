@@ -1476,177 +1476,6 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
 /* the mirrored profile sits flush in the liq panel */
 .lm-profile { display: block; margin: 2px 0 6px; border-radius: 4px; background: var(--bg); }
 
-/* ---- Liquidation Map, the full view (lib/liqmap-view.js). The canvas is the HyperDiscipline
-        heatmap 1:1; the chrome around it follows the Flows view's grammar, because both took the
-        new-tab stage for the same reason: the map IS the panel. ---- */
-.lv-root { position: absolute; inset: 0; display: flex; flex-direction: column; min-height: 0; background: var(--bg); }
-/* THE HEADER AND THE TOOLBAR SHARE A LEFT EDGE. The header was inset fourteen pixels and the band
-   under it ten, so "Back" and the first timeframe chip - the two things a reader's eye lands on
-   first - started four pixels apart. Nothing reads as sloppier than two rows that nearly line up. */
-.lv-head { display: flex; align-items: center; gap: 10px; padding: 9px 10px; flex: 0 0 auto; }
-/* min-width on the title alone was not enough: both children declare nowrap, so the title grew
-   past the header instead of shrinking - at split-screen width it ran 217px off the edge. The
-   name holds its full length and the status gives way, which is the right order to lose them. */
-.lv-status {
-  font: var(--t-xs) var(--ui);
-  color: var(--ink-faint);
-  white-space: nowrap;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.lv-body { display: flex; gap: 0; flex: 1 1 auto; min-height: 0; }
-.lv-stage { position: relative; flex: 1 1 auto; min-width: 0; overflow: hidden; }
-.lv-canvas { display: block; position: absolute; inset: 0; touch-action: none; }
-/* The market's own numbers in the header: quiet, tabular, and the first thing to give way when the
-   header runs out of room - it is the only line up there that is not about liquidations. */
-.lv-ctx {
-  display: flex;
-  align-items: baseline;
-  gap: 14px;
-  margin-left: 14px;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  font-size: var(--t-xs);
-  font-variant-numeric: tabular-nums;
-}
-.lv-ctxcell { display: inline-flex; align-items: baseline; gap: 5px; }
-.lv-ctxk { color: var(--ink-faint); }
-.lv-ctxv { color: var(--ink-dim); }
-.lv-ctxv.up { color: var(--buy-hi); }
-.lv-ctxv.down { color: var(--sell-hi); }
-.lv-narrow .lv-ctx { display: none; }
-
-/* THE TOOLBAR IS A BAND, NOT A PLATE. Full width, the frame's own grey, and one hairline at the
-   bottom: above it is chrome, below it is the picture. It used to float eight pixels in from the
-   corner as a blurred rounded plate - which was right when it stood on the heat field and wrong
-   the moment the plot behind it went flat. */
-.lv-toprow {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 30px;
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  padding: 0 10px;
-  background: var(--panel);
-  border-bottom: 1px solid var(--line);
-  z-index: 4;
-  pointer-events: auto;
-}
-/* The readout, right-aligned in the band. Tabular figures because a price that changes width as it
-   ticks makes the whole row twitch, and the key letters are dimmed because O H L C is grammar. */
-.lv-legend {
-  margin-left: auto;
-  display: flex;
-  align-items: baseline;
-  gap: 9px;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  font-size: var(--t-xs);
-  font-variant-numeric: tabular-nums;
-  color: var(--ink-dim);
-}
-/* The band's own divider: full-height hairline, the same one the toolbar's edge is drawn in. */
-.lv-sep { width: 1px; align-self: stretch; margin: 6px 2px; background: var(--line); flex: 0 0 auto; }
-.lv-lg-sym { color: var(--ink); font-weight: var(--w-medium); }
-.lv-lg-tf { color: var(--ink-faint); }
-.lv-lg-cell { display: inline-flex; align-items: baseline; gap: 3px; }
-.lv-lg-k { color: var(--ink-faint); }
-/* NARROW KEEPS THE ANSWER, NOT THE FORM. At panel width the readout truncated mid-number - "H 77,"
-   - which is worse than not showing the field at all. Open, high and low are context; the close
-   and what it has done today are the line. */
-.lv-lgtight .lv-lg-tf,
-.lv-lgtight .lv-lg-cell:not(.up):not(.down) { display: none; }
-.lv-lg-cell.up .lv-lg-v, .lv-lg-chg.up { color: var(--buy-hi); }
-.lv-lg-cell.down .lv-lg-v, .lv-lg-chg.down { color: var(--sell-hi); }
-
-.lv-tfrow { display: flex; gap: 2px; }
-/* An author `display` outranks the UA's `[hidden] { display: none }`, so the attribute this row
-   is toggled with only works if the rule says so itself. Gated by tools/verify-hidden.mjs. */
-.lv-tfrow[hidden] { display: none; }
-.lv-moderow { display: flex; gap: 2px; }
-/* The map's own period chips. Ground, latch and radius are the control system's - they carried a
-   literal 6px and a literal white wash, so on the condensed appearance they were the only
-   round-cornered thing on the page. */
-.lv-tf {
-  padding: 3px 8px;
-  border: 0;
-  border-radius: var(--r);
-  background: var(--track);
-  color: var(--ink-dim);
-  font: var(--w-medium) var(--t-sm) var(--ui);
-  font-variant-numeric: tabular-nums;
-  cursor: pointer;
-}
-/* An author display beats the UA's [hidden] rule, so a chip toggled by the attribute has to say
-   so itself - the same trap the timeframe row is gated on in verify:hidden. */
-.lv-tf[hidden] { display: none; }
-.lv-tf:hover { color: var(--ink); }
-.lv-tf.on { background: var(--sel); color: var(--ink); }
-/* The heatmap's control strip and its ramp / intensity chips live in web/liqmap.css, which
-   this lane owns. A COPY of them stood here - restored in good faith after a slicing accident -
-   and it was not harmless: liqmap.css loads later and won every property it declared, but it
-   never declared `position`, so this block's `position: absolute` went on applying and the
-   control row kept floating out of the toolbar it had been moved into. Two copies of a rule set
-   do not conflict loudly; they conflict in whatever neither of them mentions. */
-/* A verb floating on the plot: it needs a body to be legible over a chart, so it is the one
-   control here that fills - but it fills with the panel ground, at the system's hairline and
-   radius, not with a colour of its own. */
-.lv-reset {
-  position: absolute;
-  right: 70px;
-  bottom: 28px;
-  z-index: 4;
-  padding: 3px 9px;
-  border: 1px solid var(--line-2);
-  border-radius: var(--r);
-  background: var(--panel-2);
-  color: var(--ink);
-  font: var(--w-semi) var(--t-sm) var(--ui);
-  cursor: pointer;
-}
-.lv-card {
-  position: absolute;
-  z-index: 3;
-  padding: 6px 9px;
-  border: 1px solid var(--line-2);
-  border-radius: var(--r);
-  background: var(--panel-2);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, .5);
-  pointer-events: none;
-  white-space: nowrap;
-  line-height: var(--lh-ui);
-}
-/* The dim label over the band, HD's own first line - it is the quietest thing in the card because
-   it is the only part that never changes. */
-.lv-card-lbl { font: var(--t-xs) var(--ui); color: var(--ink-faint); letter-spacing: var(--tr-ticker); }
-.lv-card-px { font: var(--w-medium) var(--t-md) var(--ui); color: var(--ink); font-variant-numeric: tabular-nums; margin-top: 1px; }
-.lv-card-n { font: var(--w-medium) var(--t-md) var(--ui); margin-top: 3px; font-variant-numeric: tabular-nums; }
-/* THE SAME INKS THE BARS ARE DRAWN IN. These were '#ff7a8a' and '#4ade80' - Tailwind's rose-400
-   and green-400 - which is the pair the canvas was moved off precisely because this product uses
-   it nowhere else. The card floats a few pixels above the bar it describes, so it was the one
-   place the old palette and the new one could be seen touching. Red is a LONG being liquidated,
-   because reaching a long's liquidation price means forced selling. */
-.lv-card-n .long { color: var(--sell-hi); }
-.lv-card-n .short { color: var(--buy-hi); }
-.lv-card-n .dim { color: var(--ink-faint); }
-.lv-side {
-  flex: 0 0 290px;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  overflow-y: auto;
-  padding: 4px 12px 12px;
-  border-left: 1px solid var(--line);
-}
-.lv-tot { display: flex; gap: 14px; }
-
 /* the build stamp: quiet mono id in the corner, deploy time on hover */
 .sb.build { font-family: var(--mono); font-size: var(--t-xs); color: var(--ink-faint); cursor: default; }
 .sb.build:hover { color: var(--ink-dim); }
@@ -2110,6 +1939,8 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
   text-align: right;
 }
 .lm-away.up, .lm-away.short { color: var(--buy-hi); background: color-mix(in srgb, var(--buy) 14%, transparent); }
+/* No mark to measure from: the column says so rather than wearing a direction it does not have. */
+.lm-away.none { color: var(--ink-faint); background: transparent; }
 .lm-away.down, .lm-away.long { color: var(--sell-hi); background: color-mix(in srgb, var(--sell) 14%, transparent); }
 .lm-usd { text-align: right; font-weight: var(--w-medium); }
 .lm-usd.long { color: var(--sell-hi); }
@@ -2221,7 +2052,7 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 
    Ported from HyperDiscipline's LiqSidePanel: the total, ONE divided bar carrying the long/short
    balance, then the two sides as separate ranked lists. Its own `lvs-` namespace rather than the
-   view's `lm-`/`lv-` classes, because a modifier landing on a component class is exactly how the
+   panel's `lm-` classes, because a modifier landing on a component class is exactly how the
    feed's PnL chip ended up laid out as a floating window. */
 .lvs-msg { padding: 14px; font-size: var(--t-sm); color: var(--ink-dim); line-height: var(--lh-text); }
 .lvs-head { flex: 0 0 auto; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }

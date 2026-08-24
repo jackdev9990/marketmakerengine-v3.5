@@ -32,7 +32,6 @@ const ready = new Map();
 const VIEW_MODULE = {
   flows: () => import('./flows-view.js'),
   wallet: () => import('./wallet-view.js'),
-  liqmap: () => import('./liqmap-view.js'),
   book: () => import('./book-view.js'),
   watchlist: () => import('./watchlist-view.js'),
   news: () => import('./news-view.js'),
@@ -43,7 +42,6 @@ const VIEW_MODULE = {
 const VIEW_CLOSER = {
   flows: 'closeFlows',
   wallet: 'closeWalletView',
-  liqmap: 'closeLiqmapView',
   book: 'closeBookView',
   watchlist: 'closeWatchlist',
   news: 'closeNews',
@@ -420,21 +418,30 @@ async function stepFlows(handlers) {
   });
 }
 
-/* The Liquidation Map - the HyperDiscipline heatmap as a panel-filling view. It replaces the
-   page for the same reason Flows does: the map is not an overlay on a chart, it IS the view,
-   and a panel that is the map is what makes chart-beside-map layouts real. */
-/* THE LIQUIDATION MAP, which opens on the HyperDiscipline page and carries the time-by-price
-   field and the resting stops as its other two tabs. It used to be two entries in the menu and
-   two implementations of the poll behind them; the page lives in liqmap-view now, so this step
-   is the one door to all three. */
-async function stepLiqmap(handlers, coin) {
+/* THE LIQUIDATION MAP: THE CHART, with the ladder on its price pane.
+ *
+ * It used to be a view of its own - a hand-rolled canvas with its own candles, its own price
+ * axis, its own timeframe pills and its own pan and zoom. "It's not the same chart or coordinates
+ * as on the other chart. It's not the same template... just use the existing one." He is right,
+ * and it is the same verdict the profile board got: a second, lesser chart drawing the same
+ * market in a coordinate system of its own.
+ *
+ * So this row does what the Chart and TPO rows do - asks for an instrument and turns the tab into
+ * a chart - and hands the picker one extra fact: this tab opens dressed as a liquidation map.
+ * Same toolbar, same rail, same axes, same crosshair, same drawings.
+ */
+function stepLiqmap(handlers) {
   clearSteps();
   if (handlers.onView) handlers.onView(viewLabel('liqmap', 'Liquidation map'));
-  const m = await viewModule('liqmap');
-  /* The page can be closed while the module is in flight - a fast Back, or a tab closed.
-     Rendering into a host that has been removed leaves a live view attached to nothing. */
-  if (!m || !host) return;
-  m.renderLiqmap(host, { onBack: () => step1(handlers), coin: coin || handlers.liqmapCoin });
+  const hint = el('div', 'newtab-hint', 'Please select an instrument…');
+  host.appendChild(hint);
+  const back = el('button', 'newtab-back');
+  back.type = 'button';
+  back.appendChild(lucide('chevronLeft', 14));
+  back.appendChild(el('span', null, 'Back'));
+  back.addEventListener('click', () => step1(handlers));
+  host.appendChild(back);
+  handlers.onInstrument({ liqMode: true, onCancel: () => { if (newTabVisible()) step1(handlers); } });
 }
 
 /* The Web directory. It replaces the page rather than opening a chart, because there is no

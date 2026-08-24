@@ -53,8 +53,10 @@ function liqRows(rows, cls) {
     row.appendChild(el('span', 'lm-px', `@ ${r.liqPx.toLocaleString(undefined, { maximumFractionDigits: 2 })}`));
     /* Signed, and coloured by DIRECTION rather than by side: what matters at a glance is whether
        this level sits above you or below you. */
-    const away = el('span', `lm-away ${r.awayPct >= 0 ? 'up' : 'down'}`,
-      `${r.awayPct >= 0 ? '+' : ''}${r.awayPct.toFixed(1)}%`);
+    const has = Number.isFinite(r.awayPct);
+    const away = el('span', `lm-away ${!has ? 'none' : r.awayPct >= 0 ? 'up' : 'down'}`,
+      has ? `${r.awayPct >= 0 ? '+' : ''}${r.awayPct.toFixed(1)}%` : '--');
+    if (!has) away.title = 'No mark price from the venue right now';
     row.appendChild(away);
     row.appendChild(el('span', `lm-usd ${cls}`, r.usd));
     wrap.appendChild(row);
@@ -275,43 +277,135 @@ export function profileCanvas(m, width) {
   return cv;
 }
 
-export function openLiqmapPanel() {
+/** The panel's contents, built once and used by both the floating window and the docked column. */
+function panelBody(opts = {}) {
   const body = el('div', 'lm-root');
-  const s = summary();
-
+  const s = summary(5, Number(opts.mark));
   if (!s) {
     body.appendChild(el('div', 'lm-empty',
       currentError() || 'No liquidation map loaded yet. Turn on Liq Map and give the sweep a moment.'));
-    openWindow({ id: WIN_ID, title: 'Liquidations', body, w: 380, h: 260 });
-    return;
+    return { body, ok: false, coin: '' };
   }
-
   const head = el('div', 'lm-head');
   head.append(
     el('span', 'lm-coin', s.coin),
     el('span', 'lm-meta', `Hyperliquid - ${s.whaleCount} accounts`),
   );
   body.appendChild(head);
-
   const m = mapData();
   if (m && m.mark) {
     body.appendChild(el('div', 'lm-title', 'Cumulative to reach price - 25% each way'));
     body.appendChild(profileCanvas(m));
   }
-
   body.appendChild(el('div', 'lm-title', 'Total liquidations'));
   body.appendChild(totalRow('Longs', s.longLabel, s.longShare, 'long'));
   body.appendChild(totalRow('Shorts', s.shortLabel, 1 - s.longShare, 'short'));
-
   body.appendChild(el('div', 'lm-title', 'Top long liquidations'));
   body.appendChild(liqRows(s.topLong, 'long'));
-
   body.appendChild(el('div', 'lm-title', 'Top short liquidations'));
   body.appendChild(liqRows(s.topShort, 'short'));
-
   body.appendChild(el('div', 'lm-note',
     'Longs liquidate below price and their exit is forced selling; shorts liquidate above and '
     + 'theirs is forced buying. Distances are from the Hyperliquid mark.'));
+  return { body, ok: true, coin: s.coin };
+}
 
-  openWindow({ id: WIN_ID, title: `Liquidations - ${s.coin}`, body, w: 400, h: 560 });
+/* THE PANEL AS A COLUMN, docked to the right of the chart the way the order book docks.
+ *
+ * A floating window was wrong for this one: the ladder is drawn flush to the right edge of the
+ * plot, so a window opening over that edge covered exactly the thing it was summarising. A dock
+ * takes its width OFF the plot instead, which is what the map view used to do and what he asked
+ * to keep - "the right side thingy you can keep". Same aside, same grip, same grammar as the
+ * book column beside it.
+ */
+let dock = null;
+
+export function openLiqDock(opts = {}) {
+  const stage = document.querySelector('.stage');
+  if (!stage) return;
+  if (!dock) {
+    const aside = document.createElement('aside');
+    aside.className = 'liqpanel';
+    aside.id = 'liqpanel';
+    const grip = document.createElement('div');
+    grip.className = 'liqpanel-grip';
+    grip.title = 'Drag to resize the liquidation column';
+    const body = document.createElement('div');
+    body.className = 'liqpanel-body';
+    aside.append(grip, body);
+    /* Before the book column and the tape when either is up, so the right-hand columns keep one
+       order however they were switched on. */
+    const first = document.getElementById('dompanel') || document.getElementById('tape');
+    if (first) stage.insertBefore(aside, first);
+    else stage.appendChild(aside);
+    dock = { aside, body, grip };
+
+    let stored = NaN;
+    try { stored = Number(localStorage.getItem(DOCK_W_KEY)); } catch { /* default */ }
+    setDockWidth(Number.isFinite(stored) && stored > 0 ? stored : 340);
+
+    grip.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      grip.setPointerCapture(e.pointerId);
+      const startX = e.clientX;
+      const startW = aside.getBoundingClientRect().width;
+      document.body.classList.add('resizing-col');
+      const move = (ev) => setDockWidth(startW + (startX - ev.clientX));
+      const up = () => {
+        grip.removeEventListener('pointermove', move);
+        grip.removeEventListener('pointerup', up);
+        grip.removeEventListener('pointercancel', up);
+        document.body.classList.remove('resizing-col');
+        try { localStorage.setItem(DOCK_W_KEY, String(Math.round(aside.getBoundingClientRect().width))); } catch { /* ok */ }
+        if (dock && dock.onResize) dock.onResize();
+      };
+      grip.addEventListener('pointermove', move);
+      grip.addEventListener('pointerup', up);
+      grip.addEventListener('pointercancel', up);
+    });
+  }
+  dock.onResize = opts.onResize || dock.onResize;
+  paintLiqDock(opts);
+  if (opts.onResize) opts.onResize();
+}
+
+const DOCK_W_KEY = 'orderflow.liqdock.width';
+
+function setDockWidth(px) {
+  if (!dock) return;
+  const w = Math.max(240, Math.min(Math.round(innerWidth * 0.5), Math.round(px)));
+  dock.aside.style.width = `${w}px`;
+  if (dock.onResize) dock.onResize();
+}
+
+/** Rebuild the column's contents in place - called when a fresh map lands. */
+export function paintLiqDock(opts = {}) {
+  if (!dock) return;
+  const { body } = panelBody(opts);
+  dock.body.textContent = '';
+  dock.body.appendChild(body);
+}
+
+/** Take the column down. Safe when nothing is docked. */
+export function closeLiqDock() {
+  if (!dock) return;
+  const onResize = dock.onResize;
+  dock.aside.remove();
+  dock = null;
+  if (onResize) onResize();
+}
+
+export const liqDockOpen = () => !!dock;
+
+/** The same panel as a floating window - the door the legend opens when nothing is docked. */
+export function openLiqmapPanel(opts = {}) {
+  const { body, ok, coin } = panelBody(opts);
+  openWindow({
+    id: WIN_ID,
+    title: ok ? `Liquidations - ${coin}` : 'Liquidations',
+    body,
+    w: ok ? 400 : 380,
+    h: ok ? 560 : 260,
+    side: 'right',
+  });
 }

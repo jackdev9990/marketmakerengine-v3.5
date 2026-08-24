@@ -162,9 +162,14 @@ export function openWindow(opts) {
   const saved = loadGeo()[id];
   const w = (saved && saved.w) || opts.w || 720;
   const h = (saved && saved.h) || opts.h || 520;
+  /* WHERE IT OPENS THE FIRST TIME. Centred is right for a dialog and wrong for a panel that
+     reads BESIDE the thing it describes: the liquidation summary opened over the middle of the
+     chart it is summarising. `side: 'right'` puts it against the right edge, clear of the price
+     axis. A saved geometry still wins - where somebody put a window is a decision. */
+  const rightX = Math.round(innerWidth - w - 76);
   const g = clamp({
-    x: saved ? saved.x : Math.round((innerWidth - w) / 2),
-    y: saved ? saved.y : Math.round((innerHeight - h) / 2.4),
+    x: saved ? saved.x : (opts.side === 'right' ? rightX : Math.round((innerWidth - w) / 2)),
+    y: saved ? saved.y : (opts.side === 'right' ? 96 : Math.round((innerHeight - h) / 2.4)),
     w,
     h,
   });

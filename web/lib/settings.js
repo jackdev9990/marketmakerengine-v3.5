@@ -796,6 +796,19 @@ export function defaults() {
     liqmap: {
       title: 'Liq Map (Hyperliquid liquidations)',
       fields: {
+        /* THE WHOLE TAB, not just the overlay: the chart is stripped to a price chart and the
+           ladder is what it is for. See syncLiqMode in app.js - this is the flag the tab carries
+           and the door the new-tab row opens. */
+        chartMode: bool('Liq Map chart mode', false,
+          'Dresses this tab as a liquidation map: candles, no clusters, the Hyperliquid ladder on '
+          + 'the price pane and the axis opened out to reach it.'),
+        /* THE TWO THINGS THAT REST ON THIS BOOK. A liquidation is a position that MUST close at
+           a price; a stop is an order that WILL. Both are forced flow waiting to happen, both are
+           read off the same sweep, and the old map view carried them as two tabs - so they are
+           one control here rather than two overlays that can be on at once by accident. */
+        source: pick('Levels from', 'Liquidations', ['Liquidations', 'Resting stops', 'Both'],
+          'Liquidation levels are where open positions get forced out. Resting stops are trigger '
+          + 'orders sitting on the book: sell stops arm below price, buy stops above.'),
         show: bool('Show liquidation map', false,
           'Where the largest Hyperliquid accounts get liquidated. Longs liquidate below price and '
           + 'their exit is forced selling; shorts liquidate above and theirs is forced buying.'),

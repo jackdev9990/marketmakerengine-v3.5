@@ -19,8 +19,11 @@ export const VIEWS = [
      labelled one thing that opens a tab called another is the bug views.js exists to stop. */
   { action: 'flowsView', view: 'flows', icon: 'zap', label: 'Liquidations feed',
     hint: 'Forced exits, live' },
+  /* ALSO NOT A VIEW ANY MORE, for the same reason TPO Flow below is not: the map is a CHART
+     dressed for liquidations - same toolbar, same rail, same axis, the ladder on the price pane -
+     so `view` is only the step a tab stops on while it is still asking which instrument. */
   { action: 'liqmapView', view: 'liqmap', icon: 'vwap', label: 'Liquidation map',
-    hint: 'Hyperliquid liquidation heatmap' },
+    hint: 'Where the Hyperliquid ladder sits, on the chart' },
   { action: 'bookView', view: 'book', icon: 'dom', label: 'Order book',
     hint: 'The resting ladder and the tape' },
   /* THE ONE ROW HERE THAT IS NOT A VIEW. TPO Flow opens a CHART wearing the reference's TPO

@@ -15,7 +15,9 @@ const ok = (m) => console.log(`   ok   ${m}`);
 const fail = (m) => { console.log(`  FAIL  ${m}`); bad++; };
 
 /* 1. THE SOURCE: no view may divide a notional by a liquidation price to get a size. */
-const files = ['web/lib/liqmap-view.js', 'web/lib/liqmap-panel.js'];
+/* One board left: the map view that carried the other one is gone - the map is the chart now, and
+   the panel beside it is where a position's size is printed. */
+const files = ['web/lib/liqmap-panel.js'];
 let divides = 0;
 for (const f of files) {
   const src = readFileSync(f, 'utf8');
@@ -27,7 +29,7 @@ for (const f of files) {
   }
   if (!/Number\.isFinite\(r\.sz\)/.test(src)) { fail(`${f} never reads the venue's sz`); divides++; }
 }
-if (!divides) ok(`both boards read the venue's size, with the division only as a fallback  ${files.length} files`);
+if (!divides) ok(`the board reads the venue's size, with the division only as a fallback  ${files.length} file`);
 
 /* 2. THE ARITHMETIC, against the live board. Skipped rather than failed when it cannot be reached:
       a gate that needs the network must not turn a flat connection into a code failure. */

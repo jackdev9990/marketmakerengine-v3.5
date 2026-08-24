@@ -1219,7 +1219,7 @@
      and it is always the shortest label, which is always the one you reach for. */
   .ip-pill, .ip-tab, .im-cat { min-height: var(--m-ctl); }
   .ip-tab, .im-cat { min-width: var(--m-ctl); }
-  .nw-chip, .lv-tf { min-width: 34px; }
+  .nw-chip { min-width: 34px; }
   /* The ladder strip's own ellipsis, which is one glyph wide. */
   .ladder-bar .ctl { min-width: 34px; }
   /* The colour swatch: touch.css gives it 40 x 34, which is the desktop's dense metric grown a
@@ -1286,29 +1286,17 @@
 
   /* The liquidation map's own strip: period, market and the camera. Twenty points tall, on the
      view a phone reaches for when it wants to know where the stops are. */
-  .lv-tf, .lv-shot, .lv-market { min-height: 34px; }
   /* THE PLATE IS OPAQUE HERE. It is 62% black over the canvas, which on a desktop is a 26-point
      strip and reads as glass. At thumb size it is forty, so it now covers the topmost row of the
      map's own price labels - and a label showing through a translucent plate, cut off where the
      plate ends, reads exactly like text that failed to render. A control strip standing on a
      field of data should hide what is under it or not be there. */
-  .lv-toprow.lv-strip { background: var(--panel); backdrop-filter: none; }
   /* THE STRIP SCROLLS RATHER THAN CLIPPING. Measured at 360: the period chips take 206, the Hits
      latch 34 and the camera 34, which leaves the readout twenty-one points - and the readout is
      `overflow: hidden`, so "C 77,622  -183.00 (-0.24%)" was laid out to 467 and simply painted
      nowhere. The change is the one fact on that band that is not printed anywhere else on the
      map, so it must not be the thing that silently disappears. Too much for the width is a
      scroller; it is only a bug when the width lies about it. */
-  .lv-toprow.lv-strip {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .lv-toprow.lv-strip::-webkit-scrollbar { display: none; }
-  .lv-toprow.lv-strip > * { flex: 0 0 auto; }
-  .lv-legend { overflow: visible; }
-  .lv-tf, .lv-market { padding: 0 12px; }
-  .lv-shot { min-width: 34px; }
 
   /* EVERY VIEW'S OWN HEADER. The wire, the feed, the map, the book and the watchlist each build
      their chrome out of plain .ctl buttons, which touch.css floors at 30 - the desktop number.
@@ -1444,7 +1432,6 @@
    stays. The drill-in still names every wallet - one tap deeper. */
 @media (max-width: 640px) and (pointer: coarse),
        (max-height: 500px) and (max-width: 950px) and (pointer: coarse) {
-  .lv-side { display: none; }
 }
 
 /* ------------------------------------------------------ a phone on its side

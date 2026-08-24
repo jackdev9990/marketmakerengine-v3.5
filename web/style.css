@@ -1321,6 +1321,39 @@ body.resizing-col .dompanel-grip { background: var(--accent); opacity: .7; }
 body.resizing-col { cursor: ew-resize; user-select: none; }
 body.resizing-col canvas { cursor: ew-resize !important; }
 
+/* ------------------------------------------------- the liquidation column
+
+   The map's summary, docked where the map view used to dock it. Same object as the book column
+   next door: an aside that takes its width off the chart, with the left edge draggable. It is a
+   column rather than a floating window because the ladder is drawn flush to the right edge of
+   the plot - a window there covers the thing it is summarising. */
+.liqpanel {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 240px;
+  background: var(--panel);
+  border-left: 1px solid var(--line);
+  overflow: hidden;
+}
+.liqpanel-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.liqpanel-grip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 5px;
+  cursor: ew-resize;
+  z-index: 2;
+  background: transparent;
+  transition: background var(--t-tap) var(--ease);
+}
+.liqpanel-grip:hover,
+body.resizing-col .liqpanel-grip { background: var(--accent); opacity: .7; }
+/* Docked, the panel is the surface - it does not need the window's own padding shell. */
+.liqpanel .lm-root { padding: 10px 12px 14px; }
+
 /* The ladder itself: one strip of real buttons, then canvas to the floor. */
 .ladder-host {
   display: flex;
@@ -1455,6 +1488,16 @@ body.resizing-col canvas { cursor: ew-resize !important; }
     z-index: 30;
   }
   .dompanel-grip { display: none; }
+  /* A 340px column on a 390pt screen leaves fifty points of chart, so the liquidation summary
+     is a sheet over the stage here rather than a sliver beside it. */
+  .liqpanel {
+    position: absolute;
+    inset: 0;
+    width: auto !important;
+    border-left: 0;
+    z-index: 30;
+  }
+  .liqpanel-grip { display: none; }
 }
 
 /* ------------------------------------------------------------------- tape */

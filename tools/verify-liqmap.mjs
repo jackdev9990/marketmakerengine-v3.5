@@ -1,84 +1,93 @@
-/* THE LIQUIDATION MAP'S OWN INVARIANTS.
+/* THE LIQUIDATION MAP IS THE CHART, and this is the gate that keeps it that way.
  *
- * Every rule here is one that broke once, silently, in a way no other check in this repo could
- * see: the picture still drew, the numbers were finite, the module graph loaded, and the thing on
- * screen was wrong or unusable. They are asserted against the SOURCE because the geometry they
- * describe lives inside a mount closure - there is nothing to import and call.
+ * "It's not the same chart or coordinates as on the other chart. It's not the same template. I
+ * meant to use the same template. So it's not some reconstructed bullshit chart with some other
+ * coordinate system. Just use the existing one."
+ *
+ * The map used to be a hand-rolled canvas with its own candles, its own price axis, its own
+ * timeframe pills and its own pan and zoom - a second, lesser chart drawing the same market in a
+ * coordinate system of its own. It is a DRESS on the real chart now: the ladder is drawn on the
+ * price pane by lib/liqmap.js, in the chart's own geometry, and the tab carries the mode.
+ *
+ * Every rule below is a way that could quietly come undone: a second canvas creeping back, the
+ * dress not dressing, the ladder off-screen because the axis was never opened out, or the marks
+ * that were removed being drawn again.
  *
  *   node tools/verify-liqmap.mjs
  */
+import { readFileSync, existsSync } from 'node:fs';
 
-import { readFileSync } from 'node:fs';
-
-const view = readFileSync('web/lib/liqmap-view.js', 'utf8');
-const css = readFileSync('web/windows.css', 'utf8');
+const app = readFileSync('web/app.js', 'utf8');
+const overlay = readFileSync('web/lib/liqmap.js', 'utf8');
+const newtab = readFileSync('web/lib/newtab.js', 'utf8');
+const settings = readFileSync('web/lib/settings.js', 'utf8');
 
 let bad = 0;
-const fail = (m) => { console.error(`  ${m}`); bad++; };
-const ok = (m) => console.log(`  ok  ${m}`);
+const fail = (m) => { console.error(`  FAIL  ${m}`); bad++; };
+const ok = (m) => console.log(`  ok    ${m}`);
 
-/* 1. THE TARGET IS THE BAND, NOT THE INK.
- *
- * Bars are capped at a few pixels so a level reads as a line rather than a slab. The hit test used
- * the bar's height, so capping the ink also capped the target: a level needed a three-pixel-
- * accurate pointer, and the readout card simply stopped appearing. Nothing threw, and the picture
- * looked better than it had. */
-if (/bestD = g\.barH \/ 2/.test(view)) {
-  fail('bandAt() is testing against the drawn bar again - thinner bars would mean an unhittable level');
-} else if (!/bandPx.*: g\.barH\) \/ 2/.test(view.replace(/\n/g, ' '))) {
-  fail('bandAt() no longer measures the bucket band - the hit test and the click rule can disagree');
-} else ok('the hover target is the bucket band, not the bar drawn inside it');
-
-/* 2. A BAR NEVER OUTGROWS ITS BAND. The cap makes it a line; the band is what the bucket actually
-   covers, so a bar wider than its band would overlap its neighbour and invent a wall. */
-const cap = Number(/const MAX_BAR_PX = (\d+);/.exec(view)?.[1]);
-if (!(cap > 0 && cap <= 6)) fail(`MAX_BAR_PX is ${cap} - back to slabs`);
-else if (!/Math\.min\(bandPx, MAX_BAR_PX\)/.test(view)) fail('the bar is no longer clamped to its band');
-else ok(`a level draws at most ${cap}px and never wider than its own band`);
-
-/* 3. THE SHARE CROP IS THE BAND'S HEIGHT.
- *
- * The controls and the readout are DOM, so the canvas underneath them is blank; the crop has to be
- * the band or every posted image carries a strip of nothing along its top. It was a stale constant
- * for as long as the chrome had been different. */
-if (!/cropTop: WALL_HEAD/.test(view)) {
-  fail('the share crop is not tied to the chrome band - images will carry blank canvas or lose a level');
-} else ok('the shared image crops exactly the chrome band');
-
-/* 4. THE READOUT IS CHROME, NOT PAINT. Drawn on the canvas it collided with the controls above it
-   and read as debug output; in the band it lines up with everything else. */
-if (!/const legend = el\('div', 'lv-legend'\)/.test(view)) fail('the OHLC readout is no longer part of the toolbar');
-else if (/legendFits/.test(view)) fail('the canvas legend is back - two readouts will disagree');
-else ok('the OHLC readout is DOM in the toolbar band');
-if (!/\.lv-toprow \{[^}]*background: var\(--panel\)/.test(css.replace(/\n/g, ' ').replace(/\s+/g, ' '))) {
-  fail('the toolbar band lost its ground - it is a floating plate again');
-} else ok('the toolbar is a band carrying the frame ground');
-
-/* 5. THE HITS ARE THE EVENTS THAT MATTERED. With the feed's coverage fixed, every four-figure
-   liquidation drawn at equal weight turns the layer into a trail of dots along the candles. */
-const floor = Number(/const HIT_MIN_USD = ([\d_]+);/.exec(view)?.[1]?.replace(/_/g, ''));
-const marks = Number(/const MAX_MARKS = (\d+);/.exec(view)?.[1]);
-if (!(floor >= 10_000)) fail(`HIT_MIN_USD is ${floor} - the layer will swarm`);
-else if (!(marks > 0 && marks <= 200)) fail(`MAX_MARKS is ${marks}`);
-else ok(`hits are the ${marks} loudest at or above $${floor / 1000}K`);
-
-/* 6. THE LADDER SUMS THE SIDE THAT DIRECTION WOULD TAKE OUT. A short liquidates on the way UP and
-   a long on the way DOWN; swapping the columns is a plausible-looking table that is exactly
-   backwards, and nothing on screen would say so. */
-if (!/ladderBlock\('If price moves', m\.buckets, m\.mark,\s*'shortNotional', 'longNotional'/.test(view.replace(/\n\s*/g, ' '))) {
-  fail('the liquidations ladder no longer puts shorts above the mark and longs below');
-} else ok('the ladder reads up-shorts, down-longs');
-if (!/b\.price > mark && b\.price <= mark \* \(1 \+ pct\)/.test(view)) {
-  fail('the ladder is not cumulative from the mark');
-} else ok('the ladder is cumulative from the mark');
-
-/* 7. ONE MONEY GRAMMAR. The panel printed "$778k" beside "$95.39M" in one column. */
-if (/\}k`/.test(view) || /\$\{Math\.round\(v \/ 1e3\)\}k/.test(view)) {
-  fail('the map is formatting thousands its own way again');
-} else ok('money follows the product grammar: two decimals, capital unit');
-
-if (bad) {
-  console.error(`\nverify:liqmap - ${bad} problem${bad === 1 ? '' : 's'}\n`);
-  process.exit(1);
+/* 1. THERE IS NO SECOND CHART. The whole point: one renderer, one coordinate system. */
+for (const gone of ['web/lib/liqmap-view.js', 'web/lib/liqheat.js', 'web/liqmap.css']) {
+  if (existsSync(gone)) fail(`${gone} is back - the map is a second chart again`);
 }
-console.log('\nall liquidation-map checks pass');
+if (!bad) ok('no second chart: the bespoke canvas, its field engine and its stylesheet are gone');
+
+/* 2. THE DOOR OPENS A CHART. The new-tab row asks for an instrument and hands the picker the
+      mode, exactly as the TPO row does; it must not mount a view of its own. */
+if (!/handlers\.onInstrument\(\{ liqMode: true/.test(newtab)) {
+  fail('the Liquidation map row no longer opens a chart through the instrument picker');
+} else ok('the new-tab row opens a chart tab, through the same picker every chart uses');
+
+/* 3. THE MODE IS A PER-TAB FACT, like tpoMode. A mode that lives only in the settings tree
+      strips every other tab in the panel the moment one map tab is opened. */
+if (!/t\.liqMode = cfg\('liqmap\.chartMode'\) === true;/.test(app)
+  || !/if \(t\.liqMode != null\) setV\(S\.settings, 'liqmap\.chartMode'/.test(app)) {
+  fail('liqMode is not carried on the tab record in both directions');
+} else ok('the mode rides on the tab, so one map tab cannot undress another chart');
+
+/* 4. THE DRESS ACTUALLY DRESSES. Turning the mode on has to put the ladder on and open the axis
+      out to it - a liquidation ladder runs tens of per cent from price, and the chart pins its
+      axis to the candles, so without fitAxis the tab opens on an ordinary chart. */
+const dress = app.slice(app.indexOf('function syncLiqMode('));
+for (const [re, what] of [
+  [/setV\(S\.settings, 'liqmap\.show', true\)/, 'the ladder is switched on'],
+  [/setV\(S\.settings, 'liqmap\.fitAxis', true\)/, 'the axis is opened out to reach it'],
+  [/setValidated\('chart\.clusterMode', 'Void'\)/, 'the footprint clusters come off'],
+]) {
+  if (!re.test(dress.slice(0, 2000))) fail(`liq chart mode no longer does one thing: ${what}`);
+}
+ok('the dress switches the ladder on, opens the axis to it and strips the clusters');
+
+/* 5. AND IT UNDRESSES. The stash is what puts a chart back the way it was found. */
+if (!/LIQ_STASH_KEY/.test(app) || !/setValidated\('chart\.clusterMode', stash\.clusterMode\)/.test(dress.slice(0, 3000))) {
+  fail('turning the mode off no longer restores the chart it was turned on over');
+} else ok('turning it off puts the chart back as it was');
+
+/* 6. NO BUBBLES. The old view plotted realised liquidations as sized discs over the price path -
+      "there shouldn't be bubbles on it" - and the overlay must not grow them. */
+if (/arc\(|clusterHits|hitMarks/.test(overlay)) {
+  fail('the overlay is drawing discs again - no bubbles on the map');
+} else ok('no bubbles: the overlay draws levels, never marks over the price path');
+
+/* 7. ONE RENDERER FOR BOTH DATASETS. Resting stops are the same object as a liquidation level
+      from price's point of view, so they go through the same paint() rather than a second
+      implementation that can drift from it. */
+if (!/function paint\(ctx, g, palette, font, o, map, interactive\)/.test(overlay)
+  || !/export function renderStops/.test(overlay)
+  || !/paint\(ctx, g, palette, font, o, stopsAsMap\(\), false\)/.test(overlay)) {
+  fail('stops no longer share the ladder\'s renderer');
+} else ok('liquidations and resting stops are drawn by one renderer');
+
+/* 8. AND THE STOPS ARE NEVER CLICKABLE. A stop bucket has no positions behind it; if it wrote
+      into the hit list it would steal the pointer from the level at the same price. */
+if (!/if \(interactive\) state\.bars/.test(overlay)) {
+  fail('the stops pass can write into the hit list - it would steal the pointer from a level');
+} else ok('only the liquidation pass is hit-testable');
+
+/* 9. THE CHOICE IS ONE CONTROL, not two overlays that can both be on by accident. */
+if (!/source: pick\('Levels from', 'Liquidations', \['Liquidations', 'Resting stops', 'Both'\]/.test(settings)) {
+  fail('the Liquidations / Resting stops / Both picker is gone');
+} else ok('one control chooses what the ladder is built from');
+
+console.log(bad ? `\n${bad} liquidation-map invariant(s) broken` : '\nthe liquidation map is the chart, and stays it');
+process.exit(bad ? 1 : 0);

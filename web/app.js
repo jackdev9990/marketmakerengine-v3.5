@@ -69,11 +69,9 @@ import { markerPresetValues, bigTradeSizeValues } from './lib/settings-exo.js';
 import * as FB from './lib/fallbacks.js';
 import * as Liq from './lib/heatmap.js';
 import * as LiqMap from './lib/liqmap.js';
-import { openLiqmapPanel, openLiqLevel } from './lib/liqmap-panel.js';
-/* Which market the map is currently showing, so a tab dragged into a split carries it. */
-/* From liqmap-coin.js, not from liqmap-view.js. The view is 113 KB and pulls the heat field and
-   the snapshot writer in behind it; this getter returns a string. See the header there. */
-import { liqmapCoin } from './lib/liqmap-coin.js';
+import {
+  openLiqmapPanel, openLiqLevel, openLiqDock, closeLiqDock, paintLiqDock, liqDockOpen,
+} from './lib/liqmap-panel.js';
 import { registerChartOpener, registerWalletOpener } from './lib/wallet-window.js';
 
 /* THE WALLET TRACKER IS A PAGE, not a panel.
@@ -326,6 +324,11 @@ migrateLiqTabs(TABS);
 
 const activeTab = () => TABS.tabs[TABS.active];
 
+/* THE PRICE THE CHART IS ACTUALLY SHOWING. Hyperliquid's own mark goes missing in bursts, and a
+   panel that measures how far a level is from price needs something to measure from - the bars on
+   screen are the honest answer when the venue is not answering. */
+const chartLastPrice = () => S.bars[S.bars.length - 1]?.close;
+
 function tabToState() {
   const t = activeTab();
   /* A fresh tab has no instrument yet - that is its entire point. Nothing loads, no feed opens,
@@ -334,6 +337,12 @@ function tabToState() {
     S.freshTab = true;
     S.bars = [];
     S.oi = [];
+    /* The liquidation column belongs to a chart in liquidation dress. A tab with no instrument is
+       neither, so the dress comes off before the new-tab page is drawn over the stage. */
+    if (cfg('liqmap.chartMode')) {
+      setV(S.settings, 'liqmap.chartMode', false);
+      syncLiqMode();
+    }
     /* A view can have an INSTRUMENT without being a chart - the order book is one - so a fresh
        tab that already chose one adopts it here. Without this the tab remembered which market
        it was for and the view opened on whatever the last chart happened to be looking at:
@@ -385,6 +394,7 @@ function tabToState() {
   /* Same contract as tpoMode above: absent means the record predates the field and must not
      overwrite a mode somebody switched on by hand. */
   if (t.liqMode != null) setV(S.settings, 'liqmap.chartMode', t.liqMode === true);
+  else if (t.view) setV(S.settings, 'liqmap.chartMode', false);
   commitView();   // whatever the tab was missing is now filled in from the settings, and written
 }
 
@@ -506,7 +516,6 @@ function tabSrc(t) {
       ...(INSTRUMENT_VIEWS.has(t.view)
         ? { venue: t.venue, symbol: t.symbol, market: t.market }
         : {}),
-      ...(t.view === 'liqmap' ? { coin: liqmapCoin() || pendingLiqmapCoin } : {}),
     }
     : { venue: t.venue, symbol: t.symbol, market: t.market, tf: t.timeframe, tick: t.tick };
 }
@@ -2032,6 +2041,9 @@ function syncTpoMode() {
  */
 const LIQ_STASH_KEY = 'orderflow.liqMode.stash.v1';
 let lastLiqMode = null;
+/* THE COLUMN THE OLD VIEW DOCKED, which is the half of it worth keeping: how big each side is,
+   how far away, and whose. It is docked rather than floated because the ladder is drawn flush to
+   the right edge of the plot, so a window there covers what it is describing. */
 
 function syncLiqMode() {
   const on = !!cfg('liqmap.chartMode');
@@ -2054,6 +2066,9 @@ function syncLiqMode() {
     } catch { /* private mode: the OFF flip leaves things as they are */ }
     setV(S.settings, 'liqmap.show', true);
     setV(S.settings, 'liqmap.fitAxis', true);
+    /* The column takes width off the chart, so the canvas is measured again - that is what
+       onResize is for, and it is the same contract the book column keeps. */
+    openLiqDock({ mark: chartLastPrice(), onResize: () => schedule() });
     setValidated('chart.clusterMode', 'Void');
     setValidated('chart.textMode', 'None');
     /* A candle a trader recognises, not the footprint's bordered box: this tab is read at a
@@ -2062,6 +2077,7 @@ function syncLiqMode() {
   } else {
     let stash = null;
     try { stash = JSON.parse(localStorage.getItem(LIQ_STASH_KEY) || 'null'); } catch { /* none */ }
+    closeLiqDock();
     if (stash && typeof stash === 'object') {
       setValidated('chart.clusterMode', stash.clusterMode);
       setValidated('chart.candleMode', stash.candleMode);
@@ -5501,19 +5517,37 @@ function draw() {
   /* The liquidation map, under the legend and over the clusters: it is context for where price
      is going, not a reading of what already traded. */
   if (cfg('liqmap.show')) {
-    LiqMap.sync(S.symbol, () => schedule());
-    try {
-      LiqMap.render(ctx, {
-        yOf, plotW: barsW, priceH: L.price.h, priceLo: S.vp.priceLo, priceHi: S.vp.priceHi,
-      }, PALETTE, fontStack(cfg('chart.font')), {
-        width: cfg('liqmap.width'),
-        opacity: cfg('liqmap.opacity'),
-        minUsd: cfg('liqmap.minUsd'),
-        longColor: cfg('liqmap.longColor'),
-        shortColor: cfg('liqmap.shortColor'),
-        showLabels: cfg('liqmap.showLabels'),
+    const src = cfg('liqmap.source');
+    const geom = { yOf, plotW: barsW, priceH: L.price.h, priceLo: S.vp.priceLo, priceHi: S.vp.priceHi };
+    const opts = {
+      width: cfg('liqmap.width'),
+      opacity: cfg('liqmap.opacity'),
+      minUsd: cfg('liqmap.minUsd'),
+      longColor: cfg('liqmap.longColor'),
+      shortColor: cfg('liqmap.shortColor'),
+      showLabels: cfg('liqmap.showLabels'),
+    };
+    if (src !== 'Resting stops') {
+      LiqMap.sync(S.symbol, () => {
+        schedule();
+        if (liqDockOpen()) paintLiqDock({ mark: chartLastPrice() });
       });
-    } catch { /* a bad payload must never take the frame down */ }
+      try {
+        LiqMap.render(ctx, geom, PALETTE, fontStack(cfg('chart.font')), opts);
+      } catch { /* a bad payload must never take the frame down */ }
+    }
+    /* The stops go UNDER the ladder when both are on - the ladder is the one that can be clicked
+       through to an account, so it keeps the top of the stack and the labels. */
+    if (src !== 'Liquidations') {
+      LiqMap.syncStops(S.symbol, () => schedule());
+      try {
+        LiqMap.renderStops(ctx, geom, PALETTE, fontStack(cfg('chart.font')), {
+          ...opts,
+          opacity: src === 'Both' ? Math.round(cfg('liqmap.opacity') * 0.7) : cfg('liqmap.opacity'),
+          showLabels: src === 'Resting stops' && cfg('liqmap.showLabels'),
+        });
+      } catch { /* same */ }
+    }
   }
 
   drawLegend(ctx, cplW, barsW);
@@ -6975,7 +7009,7 @@ cv.addEventListener('pointerdown', (e) => {
     const r0 = rectOf();
     const leg = legendHitAt(e.clientX - r0.left, e.clientY - r0.top);
     if (leg && leg.dialog === 'liqmap') {
-      openLiqmapPanel();
+      openLiqmapPanel({ mark: chartLastPrice() });
       return;
     }
     /* The TPO width stepper the profile layer draws on the chart. Same contract as a legend row:
@@ -7032,7 +7066,7 @@ cv.addEventListener('pointerdown', (e) => {
       /* The liq map's legend row opens its SUMMARY, not its settings. The numbers are the point
          of that overlay and they cannot be read off the bars; the gear is still one right-click
          away in the rail. */
-      if (leg.dialog === 'liqmap') { openLiqmapPanel(); return; }
+      if (leg.dialog === 'liqmap') { openLiqmapPanel({ mark: chartLastPrice() }); return; }
       /* The GEAR is the settings door, unconditionally - clicking a gear and getting a quick
          menu instead was the "won't let me change settings" report. The label keeps the quick
          menu, with settings at its foot for rows that have one. */
@@ -8366,7 +8400,6 @@ const ROOM_NAMES = {
 const INSTRUMENT_VIEWS = new Set(['book']);
 /* Held so the tab record can keep the address after openNewTabPage has consumed the pending view. */
 let pendingWalletView = null;
-let pendingLiqmapCoin = null;
 
 /* AN INSTRUMENT WITH NOTHING ON DISK FETCHES ITSELF.
  *
@@ -8500,10 +8533,6 @@ function openNewTabPage() {
   const initial = pendingNewTabView ?? activeTab().view;
   pendingNewTabView = null;
   showNewTab({
-    /* The tab's own saved market wins over the transient hand-off: `pendingLiqmapCoin` is set by
-       the door that opened this page and is gone after a reload, while the tab record survives
-       one. */
-    liqmapCoin: activeTab().liqmapCoin || pendingLiqmapCoin,
     /* The liquidation feed names the wallet that took each one; the inspector is already built,
        so clicking the address opens it here rather than sending anyone to an explorer. */
     onWallet: (addr) => { if (addr) openWallet(String(addr).trim()); },
@@ -9695,12 +9724,6 @@ function applySrcToTab(t, src) {
        placed from the widget drawer carries the symbol it was opened beside, and deleting it here
        sent that cell to the instrument picker instead of to the book it was asked for. */
     if (!INSTRUMENT_VIEWS.has(view)) delete t.symbol;
-    /* The map's own market, when the cell was told one. A liquidation map has no `symbol` - it is
-       keyed by COIN across every venue - so it cannot ride in on the instrument fields above, and
-       without this a map dragged out of a BTC tab opened on the default and looked like the drag
-       had lost it. Kept on the tab rather than in a module variable so a reload of the cell comes
-       back to the same market. */
-    if (view === 'liqmap' && src.coin) t.liqmapCoin = src.coin;
   }
   return t;
 }

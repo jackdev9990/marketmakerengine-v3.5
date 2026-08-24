@@ -88,6 +88,38 @@ export function sync(symbol, onLoad, ttlMs = 20_000) {
     .finally(() => { state.loading = false; });
 }
 
+/* Its own record rather than a field on state: the two are polled from different routes, and a
+   coin with a ladder and no resting stops is ordinary. */
+const stops = { coin: '', map: null, at: 0, loading: false };
+
+export function syncStops(symbol, onLoad, ttlMs = 20_000) {
+  const coin = baseCoin(symbol);
+  if (!coin) return;
+  const stale = Date.now() - stops.at > ttlMs;
+  if (stops.loading || (coin === stops.coin && !stale)) return;
+  stops.loading = true;
+  const want = coin;
+  fetch(`/api/stops?coin=${encodeURIComponent(coin)}`)
+    .then((r) => (r.ok ? r.json() : null))
+    .then((m) => {
+      if (want !== baseCoin(symbol)) return;
+      stops.coin = want;
+      /* A 404 is ORDINARY here in a way it is not for the ladder: stops are a far thinner dataset
+         and most coins carry none at all. */
+      stops.map = m && Array.isArray(m.buckets) ? m : null;
+      stops.at = Date.now();
+      if (onLoad) onLoad();
+    })
+    .catch(() => {
+      if (want !== baseCoin(symbol)) return;
+      stops.coin = want;
+      stops.map = null;
+      stops.at = Date.now();
+    })
+    .finally(() => { stops.loading = false; });
+}
+
+export const currentStops = () => stops.map;
 export const currentMap = () => state.map;
 export const currentError = () => state.error;
 
@@ -98,7 +130,39 @@ export const currentError = () => state.error;
  * @param {object} o { width, minUsd, longColor, shortColor, opacity, showLabels }
  */
 export function render(ctx, g, palette, font, o = {}) {
-  const map = state.map;
+  paint(ctx, g, palette, font, o, state.map, true);
+}
+
+/* THE OTHER THING THAT RESTS ON THIS BOOK, drawn by the same code.
+ *
+ * A resting stop is the same event as a liquidation from price's point of view: an order that is
+ * not there until price arrives, and is a market order the moment it does. Sell stops arm below
+ * and fire as forced selling; buy stops arm above and fire as forced buying - which is exactly
+ * the long/short mapping the ladder already paints, so the buckets are renamed into that shape
+ * rather than a second renderer being written for them.
+ *
+ * Not interactive: a stop bucket has no positions behind it to drill into, so it never takes the
+ * pointer from a liquidation level at the same price.
+ */
+const stopsAsMap = () => {
+  const m = stops.map;
+  if (!m || !Array.isArray(m.buckets) || !m.buckets.length) return null;
+  return {
+    mark: m.mark,
+    bucketSize: m.bucketSize,
+    buckets: m.buckets.map((b) => ({
+      price: b.price,
+      longNotional: b.sellNotional || 0,
+      shortNotional: b.buyNotional || 0,
+    })),
+  };
+};
+
+export function renderStops(ctx, g, palette, font, o = {}) {
+  paint(ctx, g, palette, font, o, stopsAsMap(), false);
+}
+
+function paint(ctx, g, palette, font, o, map, interactive) {
   if (!map || !map.buckets || !map.buckets.length) return;
 
   const maxW = Math.max(40, Math.min(g.plotW * 0.4, Number(o.width) || 190));
@@ -119,8 +183,10 @@ export function render(ctx, g, palette, font, o = {}) {
     visible.push(b);
     if (total > peak) peak = total;
   }
-  state.drew = visible.length;
-  state.total = map.buckets.length;
+  if (interactive) {
+    state.drew = visible.length;
+    state.total = map.buckets.length;
+  }
 
   /* WHAT IS JUST OFF THE TOP AND BOTTOM.
    *
@@ -167,7 +233,7 @@ export function render(ctx, g, palette, font, o = {}) {
 
   ctx.save();
   ctx.globalAlpha = alpha;
-  state.bars = [];
+  if (interactive) state.bars = [];
   for (const r of rows) {
     const b = r.b;
     const w = Math.max(6, (r.total / peak) * maxW);
@@ -178,8 +244,8 @@ export function render(ctx, g, palette, font, o = {}) {
     /* LIT IS GOLD. His build used HD.warn - #e8b14d - for the hovered level and for the one whose
        drill-in window is open, and it is the "yellow rectangle highlight when you hover on the
        candles" he asked for by name. */
-    const lit = (state.hot != null && b.price === state.hot)
-      || (state.selected != null && b.price === state.selected);
+    const lit = interactive && ((state.hot != null && b.price === state.hot)
+      || (state.selected != null && b.price === state.selected));
     const ink = lit ? GOLD : (longer ? (o.longColor || palette.sell) : (o.shortColor || palette.buy));
     /* Rounded at the tip, square against the axis - the bar is anchored at the price it names, and
        a radius on that end would leave a sliver of ground between the two. */
@@ -208,7 +274,7 @@ export function render(ctx, g, palette, font, o = {}) {
       ctx.restore();
     }
     ctx.globalAlpha = alpha;
-    state.bars.push({ x: x0, y0: r.top - 1, y1: r.top + r.h + 1, bucket: b });
+    if (interactive) state.bars.push({ x: x0, y0: r.top - 1, y1: r.top + r.h + 1, bucket: b });
   }
 
   /* The largest few get their size printed, because "there is a wall at 71,400" is only useful
@@ -415,16 +481,24 @@ const fmtUsd = (n) => {
 };
 
 /** Totals and the top rows per side, ready to render. Null when there is no map yet. */
-export function summary(topN = 5) {
+export function summary(topN = 5, markFallback = null) {
   const m = state.map;
   if (!m) return null;
+  /* HYPERLIQUID'S MARK GOES MISSING IN BURSTS - one 429 anywhere puts every read into a cooldown
+     that yields null - and `away` used to answer 0 for it. So a panel of levels five to thirty
+     per cent from price printed "+0.0%" down the whole column: not a missing number, a wrong one,
+     and the one column that decides whether a level can be reached today.
+     The chart under this panel always has a price, so the caller hands it over; with neither, the
+     distance is left unsaid. */
+  const mark = Number.isFinite(m.mark) && m.mark > 0 ? m.mark
+    : (Number.isFinite(markFallback) && markFallback > 0 ? markFallback : null);
   let longUsd = 0;
   let shortUsd = 0;
   for (const b of m.buckets) {
     longUsd += b.longNotional;
     shortUsd += b.shortNotional;
   }
-  const away = (px) => (m.mark ? ((px - m.mark) / m.mark) * 100 : 0);
+  const away = (px) => (mark ? ((px - mark) / mark) * 100 : null);
   const rows = (list, side) => (list || []).slice(0, topN).map((r) => ({
     address: r.address,
     short: `${r.address.slice(0, 6)}...`,
@@ -436,7 +510,7 @@ export function summary(topN = 5) {
   }));
   return {
     coin: m.coin,
-    mark: m.mark,
+    mark,
     whaleCount: m.whaleCount,
     longUsd,
     shortUsd,
