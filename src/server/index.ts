@@ -62,6 +62,7 @@ import { subscribeBook, coinFromSymbol, fetchHlCandles, hlIntervalFor, fetchHlPo
    tagger that turns a headline into instruments, a poller with per-source health, and a store
    that dedupes and archives. See src/news/poller.ts for why X is read through one queue. */
 import { startNews, subscribeNews, newsHealth, newsStatus, newsSourceList as newsSources } from '../news/poller.js';
+import { step, watchBootLag } from './bootLag.js';
 import { recent as newsRecent, history as newsHistory } from '../news/store.js';
 import { quotes as newsQuotes } from '../news/quotes.js';
 import { mark as newsMark } from '../news/marks.js';
@@ -1640,7 +1641,8 @@ const server = createServer((req, res) => {
        * be folded exactly. Older days still answer from the grids, at the grid's own floor. */
       const finestStored = (() => {
         let f = Infinity;
-        for (const d of scanDatasets()) {
+        const datasets = step('scanDatasets', () => scanDatasets());
+  for (const d of datasets) {
           if (d.symbol === symbol && (!venue || d.venue === venue) && d.tick < f) f = d.tick;
         }
         return Number.isFinite(f) ? f : tick;
@@ -2129,14 +2131,18 @@ server.listen(PORT, () => {
   /* The recorder starts only once the port is WON. A process that cannot have it must not take
      the recorder lock on its way to dying, or the machine's real recorder waits out a ninety
      second staleness window for a claim that lasted an instant. */
-  startRecorder(PORT);
+  /* From here down is the boot burst, and every line of it runs synchronously in one process -
+     see bootLag.ts for what a deploy's settle check saw and could not explain from outside. */
+  watchBootLag();
+
+  step('startRecorder', () => startRecorder(PORT));
 
   /* Live open interest, for the same reason the tape is recorded rather than fetched: the venue's
      history endpoint publishes on a five-minute grid, so a 5m OI candle built from it has one
      sample and therefore no range at all. The socket carries the number as it moves, which is
      what gives the candle a high and a low - and what makes the forming bar move while you watch
      it. It starts after the port is won, with the recorder, and writes only under its lock. */
-  startBybitOiLive(BYBIT_OI_SYMBOLS);
+  step('startBybitOiLive', () => startBybitOiLive(BYBIT_OI_SYMBOLS));
 
   /* AND THE WIRES, for the same reason, learned the same way.
    *
@@ -2149,21 +2155,22 @@ server.listen(PORT, () => {
    * It does not cover a second server deliberately started on ANOTHER port, which is how the tape
    * journal was doubled in the first place. The reader refuses a repeated id (see history() in
    * news/store.ts), so nothing reaches a browser twice either way. */
-  startNews();
+  step('startNews', () => startNews());
   /* Pull the venue's instrument table once at boot, so the first chart of the session already
      knows what one tick is on its symbol rather than assuming a tenth of a dollar. */
-  warmInstrumentTicks();
+  step('warmInstrumentTicks', () => warmInstrumentTicks());
   /* And the art for the assets that actually trade, so the first instrument picker of the install
      is a list of marks rather than a list of initials filling in. Written to disk once; a restart
      downloads nothing. */
-  void warmAssetLogos();
+  step('warmAssetLogos', () => void warmAssetLogos());
   for (const d of scanDatasets()) {
     console.log(
       `  ${d.venue}:${d.symbol}  tick $${d.tick}  ${d.tfMs / 60_000}m  ` +
         `${d.dates.length} days  ${d.dates[0]} -> ${d.dates[d.dates.length - 1]}`,
     );
   }
-  for (const o of listOiSets()) {
+  const oiSets = step('listOiSets', () => listOiSets());
+  for (const o of oiSets) {
     console.log(`  OI binance ${o.market}:${o.symbol}  ${o.days} days  ${o.first} -> ${o.last}`);
   }
 
@@ -2171,7 +2178,7 @@ server.listen(PORT, () => {
      requests a second against a public endpoint, which is nothing in production and is worth
      silencing while working offline. */
   if (process.env.LIQMAP !== 'off') {
-    startLiqmap();
+    step('startLiqmap', () => startLiqmap());
     console.log('  liqmap: sweeping Hyperliquid accounts (LIQMAP=off to disable)');
   }
   console.log('');

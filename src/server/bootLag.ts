@@ -1,0 +1,63 @@
+/* What is holding the event loop while this server starts.
+ *
+ * WHY IT EXISTS. A deploy's settle check found the API answering nothing for fifteen seconds at a
+ * time, roughly a minute after the restart, while the same endpoint served in one millisecond for
+ * every one of ninety samples afterwards. So the stall is real, it is confined to boot, and from
+ * outside the process there is no way at all to tell which of the dozen things that start inside
+ * listen() is doing it - they all log that they FINISHED, none of them logs what it cost.
+ *
+ * This is one process. Anything synchronous in it - a day file parsed, a directory walked, ten
+ * thousand prints replayed into an accumulator - is time nobody can be served in, and the tools
+ * that would show you this on a desktop are not there on a box you reach by ssh at four in the
+ * morning. Two cheap measurements, printed rather than collected:
+ *
+ *   step()  - what a named piece of boot work cost, when it cost enough to matter.
+ *   watch() - drift on a timer that should fire every 250ms, which catches the async work that
+ *             step() cannot see, and names the two boot steps it happened between.
+ *
+ * Both go quiet on their own: the watcher stops after the boot window, and neither prints anything
+ * on a boot with nothing to report. A diagnostic that shouts on healthy runs gets muted.
+ */
+
+const SLOW_STEP_MS = 200;
+const SLOW_LAG_MS = 400;
+const WATCH_MS = 180_000;
+const TICK_MS = 250;
+
+let lastStep = 'listen';
+const t0 = Date.now();
+const since = () => `${((Date.now() - t0) / 1000).toFixed(1)}s in`;
+
+/** Run a boot step, and say what it cost if it cost enough to be worth knowing. */
+export function step<T>(name: string, fn: () => T): T {
+  lastStep = name;
+  const at = Date.now();
+  try {
+    return fn();
+  } finally {
+    const ms = Date.now() - at;
+    if (ms >= SLOW_STEP_MS) console.log(`[boot] ${name} held the loop for ${ms}ms (${since()})`);
+  }
+}
+
+/** Watch for stalls the steps cannot account for, through the first few minutes. */
+export function watchBootLag(): void {
+  let prev = Date.now();
+  let worst = 0;
+  const timer = setInterval(() => {
+    const now = Date.now();
+    const lag = now - prev - TICK_MS;
+    prev = now;
+    if (lag >= SLOW_LAG_MS) {
+      worst = Math.max(worst, lag);
+      console.log(`[boot] loop stalled ${lag}ms after ${lastStep} (${since()})`);
+    }
+    if (now - t0 > WATCH_MS) {
+      clearInterval(timer);
+      /* One closing line, and only when there was something to close: a boot that stalled is worth
+         a summary somebody can grep for months later; a boot that did not is worth silence. */
+      if (worst) console.log(`[boot] worst stall in the first ${WATCH_MS / 1000}s was ${worst}ms`);
+    }
+  }, TICK_MS);
+  timer.unref?.();
+}
