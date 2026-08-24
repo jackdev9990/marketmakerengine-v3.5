@@ -16,7 +16,7 @@
  * absent).
  */
 
-import { cfont } from './draw.js';
+import { cfont, snapTextOn } from './draw.js';
 
 const PAD = 14;
 const STRIP = 34;
@@ -62,7 +62,9 @@ export function composeShot(src, meta) {
   const out = document.createElement('canvas');
   out.width = src.width;
   out.height = srcH + Math.round(STRIP * scale);
-  const ctx = out.getContext('2d');
+  /* The export gets the same grid as the screen - see snapTextOn. A PNG is the artefact that
+     leaves the building, so soft text in it is the version other people see. */
+  const ctx = snapTextOn(out.getContext('2d'));
   ctx.fillStyle = '#0b0d13';
   ctx.fillRect(0, 0, out.width, out.height);
   ctx.drawImage(src, 0, cut, src.width, srcH, 0, 0, src.width, srcH);
