@@ -2119,3 +2119,7 @@ body.bare-chart .panel-head { padding-right: 34px; }
 /* The corner cluster stands on a ground the same grey as the strip it sits in, so the last
    time label never prints through its glyphs. Invisible by design - it is not a plate. */
 .tabstrip-nav { background: var(--panel); padding-left: 6px; }
+/* The strip is emptied outright when the tools toolbar is off - see renderNavStrip - and an empty
+   inline-flex with a ground and a padding is a box that paints a colour and no pixels. Nothing
+   shows it, which is the whole reason the layout audit looks for it. */
+.tabstrip-nav:empty { display: none; }

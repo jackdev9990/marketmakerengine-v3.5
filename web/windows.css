@@ -2309,7 +2309,12 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 
 /* THE LADDER: three moves, two columns, cumulative. A table, so the eye reads down a column rather
    than across a sentence - and the figures are tabular for the same reason the feed's are. */
-.lvl { flex: 0 0 auto; }
+/* THE BLOCK THAT HOLDS FULL-BLEED ROWS IS ITSELF FULL-BLEED. Its rows reach the panel's edge with
+   a negative margin, which made this box eight pixels wider than the box holding it - the intent
+   was real and only the row declared it, so every layout audit read the container as a leak.
+   Bleeding and re-padding leaves the content column exactly where it was and says what is going
+   on in the one place that was silent about it. */
+.lvl { flex: 0 0 auto; margin: 0 -8px; padding: 0 8px; }
 .lvl-row {
   display: grid;
   grid-template-columns: 44px 1fr 1fr;

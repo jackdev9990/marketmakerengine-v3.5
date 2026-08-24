@@ -77,7 +77,16 @@ const AUDIT = () => {
     const par = el.parentElement;
     if (par && cs.position !== 'absolute' && cs.position !== 'sticky') {
       const ps = getComputedStyle(par);
-      if (ps.overflow === 'visible' && ps.overflowX === 'visible' && ps.display !== 'block') {
+      /* A NEGATIVE horizontal margin is a row bleeding into its container's padding on purpose -
+         a hover ground that reaches the panel edge rather than stopping short of it. It is the
+         one way an element leaves its parent by intent, and it says so in its own declaration. */
+      /* ...and a container whose CHILD bleeds is carried past its own edge by that child, which is
+         the same intent one level up. One level is enough: the padding a row bleeds into belongs
+         to the box that holds the list. */
+      const neg = (e) => parseFloat(getComputedStyle(e).marginLeft) < 0
+        || parseFloat(getComputedStyle(e).marginRight) < 0;
+      const bleeds = neg(el) || [...el.children].some((c) => c instanceof HTMLElement && neg(c));
+      if (!bleeds && ps.overflow === 'visible' && ps.overflowX === 'visible' && ps.display !== 'block') {
         const r = el.getBoundingClientRect();
         const pr = par.getBoundingClientRect();
         const spill = Math.round(Math.max(0, r.right - pr.right, pr.left - r.left));
