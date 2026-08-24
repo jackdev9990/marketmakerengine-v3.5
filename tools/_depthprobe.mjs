@@ -27,12 +27,14 @@ console.log(`recording ${SYMBOL} for ${SECONDS}s at DEPTH_SNAP_MS=${process.env.
 await new Promise((r) => setTimeout(r, SECONDS * 1000));
 
 const st = depthJournalStatus()[0];
+/* The writer may have opened a NEW SEGMENT - a day whose step changed is more than one file - so
+   the bytes it reports are the truth and a stat of the base file is not. */
 const size = existsSync(file) ? statSync(file).size : 0;
-const grew = size - before;
+const grew = st?.bytes ?? (size - before);
 const secs = (Date.now() - t0) / 1000;
 
 console.log('\nstatus     ', JSON.stringify(st));
-console.log('file       ', file);
+console.log('file       ', st?.file ?? file);
 console.log(`rows       ${st?.rows ?? 0} in ${secs.toFixed(0)}s`);
 console.log(`bytes      ${grew} (${(grew / Math.max(1, st?.rows ?? 1) / 1024).toFixed(2)} KB/row)`);
 console.log(`per day    ${((grew / secs) * 86400 / 1e6).toFixed(1)} MB/symbol-day`);

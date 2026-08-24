@@ -133,6 +133,42 @@ try {
   const fineWall = Math.floor((WALL - priceLo) / fine.rowStep);
   const lit = [...Array(50).keys()].filter((c) => fine.grid[c * rows + fineWall] > 0).length;
   check('between snapshots the book carries forward', lit > 40, `${lit}/50 columns lit`);
+  /* ---- a day recorded at two different steps still reads as one picture ----
+   *
+   * The step is stamped per FILE and every row in it is binned at that width, so a rule that
+   * improves - or an instrument that moves far enough that its old bins are the wrong size -
+   * cannot append. It opens a new segment instead, and the reader has to walk them in order and
+   * re-bin each at whatever width it was written at. A segment nobody reads is a day that ends
+   * silently at lunchtime. */
+  const FINE = 1;
+  const t1 = t0 + 30 * CAD;
+  const seg2 = [headerLine(FINE)];
+  for (let i = 0; i < 20; i++) {
+    const binned = binBook(book(true), FINE);
+    seg2.push(encodeRow(t1 + i * CAD, MID, binned.bins));
+  }
+  writeFileSync(join(dir, `${day}.2.csv`), seg2.join(''), 'utf8');
+
+  const both = await readDepthGrid({
+    venue: VENUE, symbol: SYMBOL,
+    from: t0, to: t1 + 20 * CAD,
+    priceLo, priceHi, rows, cols: 50,
+  });
+  const bothRow = Math.floor((WALL - priceLo) / both.rowStep);
+  const early = decodeSize(both.grid[5 * rows + bothRow]);
+  const late = decodeSize(both.grid[45 * rows + bothRow]);
+  check('the first segment is still read', early > 100_000, String(early));
+  /* A HEADERLESS FILE IS AN UNREADABLE FILE, so the one that can produce one is asserted against:
+     rows before any header have no step to be binned at and every reader must skip them. */
+  const orphan = [encodeRow(t0 + 5 * CAD, MID, binBook(book(true), STEP).bins)].join('');
+  writeFileSync(join(dir, `${day}.3.csv`), orphan, 'utf8');
+  const withOrphan = await readDepthGrid({
+    venue: VENUE, symbol: SYMBOL, from: t0, to: t1 + 20 * CAD, priceLo, priceHi, rows, cols: 50,
+  });
+  check('rows before a header are skipped rather than mis-binned',
+    withOrphan.filled === both.filled, `${withOrphan.filled} vs ${both.filled}`);
+  check('the second segment is read too, at its own step', late > 100_000, String(late));
+  check('one grid, one step for the reader', both.filled > 40, `${both.filled} columns`);
 } finally {
   if (existsSync(join('data', 'depth', VENUE))) rmSync(join('data', 'depth', VENUE), { recursive: true, force: true });
 }

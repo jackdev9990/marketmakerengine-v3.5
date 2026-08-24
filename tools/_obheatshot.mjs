@@ -34,10 +34,14 @@ const W = Number(process.argv[4] || 1500);
 const H = Number(process.argv[5] || 940);
 const TF = process.env.OBH_TF ?? '1m';
 
+/* The first row names NOTHING but `show`, on purpose: it is what a person who turns the
+   indicator on actually gets, and a tool that overrides the defaults can never photograph them.
+   The rest exist to be compared against it. */
 const SHOTS = [
-  ['default', { show: true, showTopPct: 25, hotTopPct: 5, opacity: 75, scheme: 'Thermal' }],
-  ['t25h1', { show: true, showTopPct: 25, hotTopPct: 1, opacity: 75, scheme: 'Thermal' }],
-  ['t10h05', { show: true, showTopPct: 10, hotTopPct: 0.5, opacity: 75, scheme: 'Thermal' }],
+  ['default', { show: true }],
+  ['wide', { show: true, showTopPct: 40, hotTopPct: 2 }],
+  ['tight', { show: true, showTopPct: 6, hotTopPct: 0.5 }],
+  ['off', { show: false }],
 ];
 
 const b = await chromium.launch({ executablePath: findChromium() });

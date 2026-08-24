@@ -45,7 +45,7 @@ const RETENTION_DAYS = Number(process.env.DEPTH_RETENTION_DAYS ?? 14);
 const FLUSH_MS = 2000;
 const LEVELS = 500;
 /* Bins in one row, whatever the book does. Past this a row is wider than any pane can resolve. */
-const MAX_BINS_PER_ROW = 800;
+const MAX_BINS_PER_ROW = 1200;
 
 /* Sizes are quantised logarithmically: q = round(ln(size)/ln(1.06)) + OFF. Six per cent is finer
  * than any colour ramp resolves and turns a nine-digit number into three base-36 characters. The
@@ -76,6 +76,41 @@ const utcDay = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
 const dirFor = (venue: string, symbol: string): string => join(ROOT, venue, symbol);
 const fileFor = (venue: string, symbol: string, day: string): string =>
   join(dirFor(venue, symbol), `${day}.csv`);
+
+/* A DAY CAN BE MORE THAN ONE FILE, and it has to be able to be.
+ *
+ * The step is stamped in a file's header and every row in it is binned at that width, so a step
+ * that changes mid-day - a rule improved by a deploy, or an instrument that moved far enough that
+ * its old bins are the wrong size - cannot simply start appending. Half a day at five dollar bins
+ * and half at two is a file no reader can bin correctly, and the alternative used to be waiting
+ * for midnight.
+ *
+ * So a day is a SEQUENCE of segments, each with its own header: `2026-08-24.csv`, then
+ * `2026-08-24.2.csv`, and so on. They are disjoint in time, the reader walks them in order and
+ * re-bins each into the view grid it was asked for, and nothing about a change of step is
+ * retroactive. */
+const segmentFor = (venue: string, symbol: string, day: string, n: number): string =>
+  join(dirFor(venue, symbol), n <= 1 ? `${day}.csv` : `${day}.${n}.csv`);
+
+export async function segmentsFor(venue: string, symbol: string, day: string): Promise<string[]> {
+  let files: string[] = [];
+  try { files = await readdir(dirFor(venue, symbol)); } catch { return []; }
+  const mine = files.filter((f) => segIndex(f, day) > 0);
+  mine.sort((a, b) => segIndex(a, day) - segIndex(b, day));
+  return mine.map((f) => join(dirFor(venue, symbol), f));
+}
+
+/* Which segment of `day` this filename is, or 0 for anything that is not one. Spelled out rather
+ * than matched, because a day is a template and a regex built from a template is a regex whose
+ * escaping nobody checks. */
+function segIndex(file: string, day: string): number {
+  if (file === `${day}.csv`) return 1;
+  if (!file.startsWith(`${day}.`) || !file.endsWith('.csv')) return 0;
+  const middle = file.slice(day.length + 1, -4);
+  if (!middle || !/^[0-9]+$/.test(middle)) return 0;
+  const n = Number(middle);
+  return n > 1 ? n : 0;
+}
 
 export const headerLine = (step: number): string =>
   `#v${VERSION} step=${step} base=${QBASE} off=${QOFF} cadence=${SNAP_MS} range=${RANGE_PCT}\n`;
@@ -229,7 +264,15 @@ async function flush(w: Writer): Promise<void> {
       await mkdir(dir, { recursive: true });
       madeDirs.add(dir);
     }
-    await appendFile(w.file, chunk, 'utf8');
+    /* A FILE CAN GO AWAY UNDER A WRITER, and it did: a retention sweep, a disk tidy, somebody
+       clearing a test. The header is written once when a segment is opened, so a writer whose
+       file disappeared quietly recreated it as rows with no header - and a reader that meets rows
+       before a header has no step to bin them at and skips every one of them. Silently: the file
+       looks full and the map stays empty. Cheap to check, and only on a file that is not there. */
+    let onDisk = false;
+    try { onDisk = (await stat(w.file)).size > 0; } catch { onDisk = false; }
+    const carries = chunk.charCodeAt(0) === 35 /* # */;   // a freshly opened segment brings its own
+    await appendFile(w.file, onDisk || carries ? chunk : headerLine(w.step) + chunk, 'utf8');
   }).catch((e) => {
     /* A disk problem must not take the book feed down. The heatmap loses history; the chart, the
        ladder and the tape carry on. */
@@ -239,22 +282,34 @@ async function flush(w: Writer): Promise<void> {
   await w.writing;
 }
 
-/* The step a day is recorded at, once. An existing file's header wins over anything computed
- * now, because half a day at $10 bins and half at $20 is a file no reader can bin correctly.
+/* ONE BIN PER LEVEL, which is the finest step that costs anything.
  *
- * MEASURED OFF THE BOOK, not off the price. The window this asks for is two per cent either way;
- * what Bybit's five hundred inverse levels actually cover is about one, so a step sized against
- * the request came out twice as coarse as it needed to be - eighty-one bins in a row that had
- * room for three hundred, and six-pixel bands where the reference draws lines. Sized against the
- * reach the venue really serves, BTC lands on five dollars: about a bin and a half per device
- * pixel at a normal zoom, and four and a half megabytes a symbol-day. */
+ * The rows are SPARSE - only bins that hold something - so halving the step does not double the
+ * file. It cannot: the venue publishes a fixed number of levels, and past the point where a bin
+ * holds about one of them, finer bins are empty bins and empty bins are free. Measured on a live
+ * Bybit inverse ladder, a thousand levels across seventeen hundred dollars:
+ *
+ *     $5  ->  294 bins/row, 17.9MB/day     $1   ->  674 bins/row, 46.7MB/day
+ *     $2  ->  512 bins/row, 31.1MB/day     $0.5 ->  800 bins/row (capped), 55.5MB/day
+ *
+ * The first rule sized the step against a bin COUNT and landed on five dollars, which is three
+ * times coarser than the book it was recording - and on a chart zoomed into a two hundred dollar
+ * range it drew seventeen-pixel blocks where the reference draws lines. Sized against the venue's
+ * own average level spacing it lands on two: three and a half times the price resolution for
+ * about 1.7x the disk, and no bin claiming more than the book actually said. */
 async function stepForDay(
-  venue: string, symbol: string, day: string, mid: number, reach: number,
+  venue: string, symbol: string, day: string, mid: number, reach: number, levels: number,
 ): Promise<number> {
   const existing = await readHeader(fileFor(venue, symbol, day));
   if (existing?.step) return existing.step;
+  return stepFor(mid, reach, levels);
+}
+
+export function stepFor(mid: number, reach: number, levels: number): number {
   const span = Math.min(mid * RANGE_PCT * 2, reach > 0 ? reach : Infinity);
-  return niceStep(span / 350);
+  /* A book that publishes nothing useful about its own spacing falls back to the old count. */
+  const per = levels > 20 ? span / levels : span / 350;
+  return niceStep(per);
 }
 
 async function readHeader(file: string): Promise<{ step: number; base: number; off: number; cadence: number } | null> {
@@ -286,15 +341,38 @@ async function take(w: Writer): Promise<void> {
     if (!(mid > 0)) return;
     const lo = w.last.lo ?? 0;
     const hi = w.last.hi ?? 0;
-    const step = await stepForDay(w.venue, w.symbol, day, mid, hi > lo ? hi - lo : 0);
+    const levels = (w.last.b?.length ?? 0) + (w.last.a?.length ?? 0);
+    const want = stepFor(mid, hi > lo ? hi - lo : 0, levels);
+
+    /* RESUME THE LAST SEGMENT, unless its bins are the wrong size now.
+     *
+     * A restart in the middle of a day must append to what is already there - a second header on
+     * the same file is a row every reader has to know to ignore. But if the step this book would
+     * be recorded at now is twice the width the open segment was written at, or half it, appending
+     * would put two resolutions in one file and no reader can bin that correctly. Then a new
+     * segment starts, with its own header, and the old one stays exactly as true as it was.
+     *
+     * Twice, not any difference at all: the rule reads the venue's live level spacing, which
+     * wanders, and a threshold that trips on wander would start a file an hour. */
+    const segs = await segmentsFor(w.venue, w.symbol, day);
+    const open = segs.length ? segs[segs.length - 1]! : '';
+    const head = open ? await readHeader(open) : null;
+    const stale = !!head && (head.step / want >= 2 || want / head.step >= 2);
+    if (head && !stale) {
+      w.file = open;
+      w.step = head.step;
+    } else {
+      /* A fresh segment whenever the open one cannot be resumed - because its step is wrong, or
+         because it has no readable header at all, which is a file that was cut off mid-write. */
+      w.file = segmentFor(w.venue, w.symbol, day, segs.length + 1);
+      w.step = want;
+      w.lines.push(headerLine(want));
+      if (stale) {
+        console.log(`[depth] ${w.symbol} ${day}: step $${head!.step} -> $${want}, opening ${w.file}`);
+      }
+    }
     w.day = day;
-    w.step = step;
-    w.file = fileFor(w.venue, w.symbol, day);
-    /* The header goes down only for a file that does not have one. Appending a second header to
-       a day resumed after a restart would be a row every reader has to know to ignore. */
-    const have = await readHeader(w.file);
-    if (!have) w.lines.push(headerLine(step));
-    await take(w); // re-bin at the day's own step
+    await take(w); // re-bin at the segment's own step
     return;
   }
   if (!binned) return;
@@ -326,7 +404,7 @@ export function recordDepth(venue: string, symbol: string): void {
 }
 
 export const depthJournalStatus = () => [...writers.values()].map((w) => ({
-  venue: w.venue, symbol: w.symbol, day: w.day, step: w.step,
+  venue: w.venue, symbol: w.symbol, day: w.day, step: w.step, file: w.file,
   rows: w.rows, bytes: w.bytes, recording,
 }));
 
@@ -428,7 +506,9 @@ export async function readDepthGrid(req: GridRequest): Promise<GridResult | null
   }
 
   for (const day of days) {
-    const file = fileFor(req.venue, req.symbol, day);
+   /* Every segment of the day, oldest first. They are disjoint in time and each carries its own
+      step, so each one re-bins into the same view grid at whatever width it was written at. */
+   for (const file of await segmentsFor(req.venue, req.symbol, day)) {
     let size = 0;
     try { size = (await stat(file)).size; } catch { continue; }
     if (!size) continue;
@@ -442,7 +522,9 @@ export async function readDepthGrid(req: GridRequest): Promise<GridResult | null
       rl.on('line', (line) => {
         if (line.charCodeAt(0) === 35 /* # */) {
           const h = parseHeader(line);
-          if (h) { step = h.step; fileStep = fileStep || h.step; cadence = h.cadence || cadence; }
+          /* The LAST segment's step, not the first: a day that changed resolution at lunchtime
+             is mostly drawn at the newer one, and that is the number worth printing. */
+          if (h) { step = h.step; fileStep = h.step; cadence = h.cadence || cadence; }
           return;
         }
         const t = rowTs(line);
@@ -483,6 +565,7 @@ export async function readDepthGrid(req: GridRequest): Promise<GridResult | null
       });
       rl.on('close', () => resolve());
     });
+   }
   }
 
   /* A COLUMN WITHOUT A ROW IS NOT ALWAYS A HOLE.
