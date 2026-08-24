@@ -19,8 +19,8 @@
  */
 
 import { periodLevels, markerWindow, mergeMarkerSeries } from '../web/lib/levels.js';
-import { buildMarkerConfig, roundTo, partialPeriods, labelBox, resolvePos, isUnsupported, withheldPeriods }
-  from '../web/lib/markers.js';
+import { buildMarkerConfig, roundTo, partialPeriods, labelBox, resolvePos, isUnsupported, withheldPeriods,
+  chosenLevels } from '../web/lib/markers.js';
 import { markerPresetValues, MARKER_PRESETS, MARKER_PERIODS } from '../web/lib/settings-exo.js';
 import { defaults } from '../web/lib/settings.js';
 import { POS_VALUES, readPos, posLabel } from '../web/lib/pos-field.js';
@@ -425,6 +425,43 @@ check('while the periods that are whole are not flagged',
     silent.every((l) => l.profileCoverage === null) && withheldPeriods(silent).size === 0,
     `${withheldPeriods(silent).size} periods withheld from a series with no tape figure`);
 }
+
+/* ------------------------------- what is WITHHELD is only what would have been drawn
+
+ * Every level of every period is computed whether or not it is switched on. Counting all of them
+ * made the legend announce a shortfall for lines nobody had asked to see - the whole month
+ * switched off, and the chart still said the month was short of tape. */
+{
+  const filled = bars.map((b) => {
+    const d = new Date(b.timeStart);
+    const candle = d.getUTCDate() === 18 && d.getUTCHours() < 8;
+    return candle ? { ...b, cells: [], tapeMs: 0 } : { ...b, tapeMs: b.timeEnd - b.timeStart };
+  });
+  const lv = periodLevels(filled, { valueAreaPct: 0.68, tickSize: 10, now: NOW });
+
+  const cfgOf = (enable, on) => ({
+    periods: Object.fromEntries(['d', 'pd', 'w', 'pw', 'm', 'pm'].map((p) => [p, {
+      enable,
+      levels: Object.fromEntries(['open', 'high', 'low', 'close', 'vwap', 'eq', 'poc', 'vah', 'val']
+        .map((k) => [k, on])),
+    }])),
+  });
+
+  check('with no config, every computed level counts', withheldPeriods(lv).has('pd'));
+  check('a period switched OFF withholds nothing',
+    withheldPeriods(lv, cfgOf(false, true)).size === 0,
+    [...withheldPeriods(lv, cfgOf(false, true)).keys()].join(', '));
+  check('nor does a period whose levels are all switched off',
+    withheldPeriods(lv, cfgOf(true, false)).size === 0,
+    [...withheldPeriods(lv, cfgOf(true, false)).keys()].join(', '));
+  check('and a period that IS on still says so', withheldPeriods(lv, cfgOf(true, true)).has('pd'));
+
+  check('no levels chosen counts as none', chosenLevels(cfgOf(true, false)) === 0);
+  check('and every level chosen counts them all', chosenLevels(cfgOf(true, true)) === 54,
+    `${chosenLevels(cfgOf(true, true))} of 54`);
+  check('a config that does not exist is none, not a throw', chosenLevels(null) === 0);
+}
+
 
 console.log(failed ? `\n${failed} check(s) failed` : '\nlevels are the period’s, and say when they are not');
 process.exitCode = failed ? 1 : 0;
