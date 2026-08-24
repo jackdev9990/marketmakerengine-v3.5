@@ -749,10 +749,16 @@ input[type="number"] {
 
      fit-1  Alert and Replay keep their icon and lose their word. The icon still says which
             button it is, the tooltip still says it in full, and nothing moves.
-     fit-2  The four controls that have a second, equally fast route: FRVP (in the rail, under
-            volume-based tools), the shortcut card (Settings menu and Help menu), Now (Data >
-            Jump to now), and the fifth and sixth quick timeframes, which the caret beside them
-            opens along with every other period.
+     fit-2  The controls that have a second, equally fast route: FRVP (in the rail, under
+            volume-based tools), Now (Data > Jump to now), and the fifth and sixth quick
+            timeframes, which the caret beside them opens along with every other period.
+
+            NOT the shortcut card. It was trimmed here on the reasoning that the Settings and Help
+            menus both reach it - true, and it still cost the card the only door anyone finds by
+            looking. It also bought nothing: the button lives in .bar-end, which is PINNED, so
+            hiding it gives its twenty-eight pixels to a strip that already scrolls rather than to
+            anything that was being pushed off. A door that leaves the room at exactly the window
+            width most people read the card in is not a door.
      fit-3  Indicators loses its word - last, because it is the door to everything the chart can
             plot and a bare glyph is a puzzle - the quick row trims to three, and the tick
             stepper drops its multiplication sign, keeping the word that names it.
@@ -766,7 +772,6 @@ input[type="number"] {
 .bar.fit-1 #replayTopBtn { padding: 0 7px; gap: 0; }
 
 .bar.fit-2 #frvpBtn,
-.bar.fit-2 #keysBtn,
 .bar.fit-2 #nowBtn { display: none; }
 .bar.fit-2 .tf-quick .tfq:nth-child(n+5):not(.on) { display: none; }
 
@@ -1185,26 +1190,6 @@ button.sb:hover .sb-sub { color: var(--ink-dim); }
 }
 .cap { color: var(--ink-faint); font-size: var(--t-sm); padding: 0 6px 0 7px; }
 .stepper .ctl { border-radius: 0; border: 0; height: 100%; }
-/* What one row actually IS, in the quote currency, beside the multiplier that produced it.
-   Faint and tabular: it is a unit label, not a value anyone sets - the number to its left is the
-   control. It is the first thing to go when the toolbar runs out of room, because at that width
-   the tooltip and the status bar both still carry it. */
-.stepper .sub {
-  color: var(--ink-faint);
-  font-size: var(--t-sm);
-  font-variant-numeric: tabular-nums;
-  padding: 0 7px 0 6px;
-  border-left: 1px solid var(--line);
-  height: 100%;
-  display: inline-flex;
-  align-items: center;
-  white-space: nowrap;
-}
-.stepper .sub:empty { display: none; }
-/* A merged view is drawing a coarser ladder than the multiplier names. It is a legitimate state,
-   not a warning, so it takes the ordinary ink rather than an alert colour - loud enough to be
-   read, quiet enough not to look like something went wrong. */
-.stepper .sub.merged { color: var(--ink); }
 .bar.fit-2 .stepper .sub,
 .bar.fit-3 .stepper .sub { display: none; }
 /* A typable field that does not look like a form field until you are in it: the toolbar reads as
