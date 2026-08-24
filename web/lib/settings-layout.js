@@ -27,15 +27,18 @@ export const TABS = [
 export const PAGES = {
   chart: [
     { id: 'dataSource', label: 'Data Source', star: true, rows: [
+      { head: 'Which prints count' },
       'data.filterSmallTrades',
       'data.excludeSmallerOrEqual',
       'data.filterLargeTrades',
       'data.excludeLargerOrEqual',
       'data.reconstructMarketOrders',
       { note: 'When enabled, multiple fills against resting limit orders are combined into a single market order, capturing the true size and direction of each aggressive order.' },
+      { head: 'What volume means here' },
       'data.syntheticVolume',
       'data.syntheticMode',
       { note: 'Volume * Price: linear contracts (volume as USDT).  Volume / Price: inverse contracts (volume as base coin).' },
+      { head: 'The instrument' },
       'data.contractSize',
       'data.overrideTickSize',
       'data.timeCandleOpensWithPrevClose',
@@ -55,11 +58,14 @@ export const PAGES = {
     ] },
 
     { id: 'chart', label: 'Chart', rows: [
+      { head: 'The chart' },
       'chart.showMainChart',
       'colors.background',
+      { head: 'Pointer and crosshair' },
       'grid.inverseScrollZoom',
       'grid.showCrosshair',
       'grid.snapCrosshair',
+      { head: 'Panes and spacing' },
       'chart.indicatorLabelFontSize',
       'chart.indicatorBorderWidth',
       'chart.lastCandlePaddingRight',
@@ -144,35 +150,43 @@ export const PAGES = {
        the label its chip wears, and the grading controls. It was reachable only through search,
        which for the one pane people customise most read as "you cannot change it". */
     { id: 'fpbs', label: 'FPBS', rows: [
+      { head: 'The strip' },
       'fpbs.show',
       'fpbs.label',
       'fpbs.rowHeight',
       'fpbs.hideZeros',
       'fpbs.legendLeft',
+      { head: 'Colour grading' },
       'fpbs.colorGradeSteps',
       'fpbs.colorGradeStopPct',
     ] },
 
     { id: 'info', label: 'Info', rows: [
+      { head: 'The line above the chart' },
       'chart.topInfoFontSize',
       'chart.showTopInfoOhlc',
       'chart.showTopInfoVolDelta',
       'chart.showTopInfoClusterType',
       'chart.showBottomInfo',
+      { head: 'The watermark' },
       'chart.showWatermark',
       'chart.watermarkShort',
       'chart.watermarkSize',
       'chart.watermarkOpacity',
+      { head: 'Diagnostics' },
       'grid.showMemoryUsage',
     ] },
 
     { id: 'axis', label: 'Axis', rows: [
+      { head: 'The grid' },
       'grid.showXGrid',
       'grid.showYGrid',
       'colors.grid',
+      { head: 'The scales' },
       'grid.priceAxisFontSize',
       'grid.timeAxisFontSize',
       'grid.priceAxisWidth',
+      { head: 'Pointer and zoom' },
       'grid.zoomToCursor',
       { note: 'When off, axis zoom centres on the axis mid-point instead of the mouse.' },
       'grid.showMouseCoordinate',
@@ -180,6 +194,7 @@ export const PAGES = {
     ] },
 
     { id: 'poc', label: 'POC', rows: [
+      { head: 'The point of control' },
       'va.rawPoc',
       { note: 'Raw POC always uses the Tick * 1 highest-volume node.' },
       'va.pocFill',
@@ -187,6 +202,8 @@ export const PAGES = {
       { row: ['colors.pocFill', 'colors.poc'], label: 'POC fill colour / border colour' },
       'va.pocBorderWidth',
       'va.pocBorderFullSpan',
+      { head: 'Naked points of control' },
+      { note: 'A point of control price has not traded back to. The look-back is how far into the past it searches; the look-forward is how far a ray may run before something stops it.' },
       'va.showNakedPoc',
       'va.nakedPocOpacity',
       'va.nakedPocWidth',
@@ -195,10 +212,13 @@ export const PAGES = {
     ] },
 
     { id: 'imbalance', label: 'Imbalance', rows: [
+      { head: 'What counts as an imbalance' },
       'va.imbalancePerc',
       { row: ['colors.imbSell', 'colors.imbBuy'], label: 'Imbalance text, bid / ask' },
       'va.showImbalanceBoxes',
       'va.imbalanceIgnoreZeros',
+      { head: 'Stacked imbalances' },
+      { note: 'One imbalance is a cell; a stack is consecutive imbalanced cells on the same side, which is what makes it a wall rather than a print.' },
       'va.showStackedImbalances',
       'va.minStack',
       'va.minImbalanceVol',
@@ -212,10 +232,12 @@ export const PAGES = {
     ] },
 
     { id: 'volume', label: 'Volume', rows: [
+      { head: 'The pane' },
       'dbars.show',
       'dbars.mode',
       'dbars.height',
       { row: ['colors.volUp', 'colors.volDown'], label: 'Volume colour up, down' },
+      { head: 'Cumulative delta' },
       'dbars.showCvdLine',
       'dbars.cvdType',
       'dbars.fillSides',
@@ -226,16 +248,20 @@ export const PAGES = {
       { note: 'Readings taken off the footprint itself. These work from aggregated cells rather '
         + 'than the raw tape, so they can measure how much traded at a level and which side was '
         + 'aggressive, but not the order-by-order sequence.' },
+      { head: 'Absorption' },
       'ofa.showAbsorption',
       'ofa.volumeMultiple',
       'ofa.sideRatio',
       { note: 'Absorption is heavy one-sided aggression into a level where the bar then closes on '
         + 'the wrong side for the aggressor - someone sold them everything they wanted.' },
+      { head: 'Icebergs' },
       'ofa.showIcebergs',
       'ofa.icebergMinBars',
+      { head: 'Exhaustion' },
       'ofa.showExhaustion',
       'ofa.thinFraction',
       'ofa.trendBars',
+      { head: 'The marks' },
       'ofa.markSize',
     ] },
 

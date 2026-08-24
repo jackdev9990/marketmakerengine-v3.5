@@ -18,6 +18,7 @@ import { openTemplates } from './templates.js';
 import { askConfirm } from './ask.js';
 import { renderPage } from './settings-dialog.js';
 import { markerPages, markerActionValues } from './settings-exo.js';
+import { PAGES, GROUP_TO_PAGE } from './settings-layout.js';
 import { openWindow, closeWindow } from './window.js';
 import { lucide } from './icons.js';
 
@@ -524,6 +525,27 @@ export function openIndicatorDialog(id, api) {
  */
 export function openGroupWindow(group, api) {
   if (openIndicatorDialog(group, api)) return true;
+
+  /* THE PAGE THE SETTINGS BROWSER ALREADY HAS FOR THIS GROUP.
+   *
+   * The fallback below synthesises a window from the tree: every field of the group, one per
+   * line, in declaration order. That is the same settings with none of the shape - no headings,
+   * no pairs on one line, no note saying what a control means - and for a group like the cluster
+   * it is twenty-four rows of wall. Meanwhile the browser has a laid-out page for that exact
+   * group, written by hand, and the gear was ignoring it.
+   *
+   * Same principle the markers already follow: ONE page list, two doors. A layout maintained in
+   * one place cannot drift, and the door somebody happens to open stops deciding what they see. */
+  const deep = GROUP_TO_PAGE[group];
+  const page = deep && (PAGES[deep[0]] || []).find((p) => p.id === deep[1]);
+  if (page) {
+    paint(group, {
+      title: page.label,
+      tabs: [{ id: page.id, label: page.label, rows: page.rows }],
+    }, api);
+    return true;
+  }
+
   const g = api.settings[group];
   if (!g || !g.fields) return false;
   paint(group, {
