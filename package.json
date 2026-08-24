@@ -34,6 +34,7 @@
     "verify:tapeparse": "tsx tools/verify-tapeparse.mjs",
     "verify:foldguard": "node tools/verify-foldguard.mjs",
     "verify:tailfold": "tsx tools/verify-tailfold.mjs",
+    "verify:oialign": "node tools/verify-oialign.mjs",
     "verify:themeboot": "node tools/verify-themeboot.mjs",
     "verify:cfgkeys": "node tools/verify-cfgkeys.mjs",
     "verify:timefmt": "node tools/verify-timefmt.mjs",

@@ -475,6 +475,27 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
   const oneDev = pdpr > 0 ? 1 / pdpr : 1;
   const { plotW, barX, barW } = geom;
   const lastOi = oiBars && oiBars.length ? oiBars.filter(Boolean).slice(-1)[0] : null;
+  /* CARRY-FORWARD, hoisted above the header because the header reads it too. Open interest
+     publishes every few minutes, so on a fine timeframe most bars carry no sample and the pane
+     degraded to scattered dots - candles invisible, line broken. Between samples the last close is
+     carried as a flat reading, which is exactly what "no new figure" means, so the ribbon stays
+     continuous at every zoom. A carried bar has no direction: candle mode draws it as a hairline
+     of the last value in the quiet ink, never the up/down pair. */
+  const series = [];
+  {
+    let prev = null;
+    for (const o of (oiBars || [])) {
+      if (o) { series.push(o); prev = o; }
+      else if (prev) series.push({ open: prev.close, high: prev.close, low: prev.close, close: prev.close, carried: true });
+      else series.push(null);
+    }
+  }
+  /* THE HEADER READS THE BAR UNDER THE CROSSHAIR, and only falls back to the newest when nothing
+     is being pointed at. Pinned to the last bar it could not answer the one question the pane is
+     hovered for - "what was open interest on THIS candle" - and left the alignment unprovable:
+     the number never changed as the cursor moved across the chart. */
+  const at = geom && Number.isInteger(geom.hoverIndex) ? geom.hoverIndex : -1;
+  const readOi = (at >= 0 && at < series.length && series[at]) ? series[at] : lastOi;
   /* The venue stays in the header, because open interest is published per venue and this pane is
      often showing a DIFFERENT symbol's OI than the chart's - dropping it would be dropping a
      caveat, not a decoration. The text-type setting goes; it is a setting. */
@@ -482,7 +503,7 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
     `${cfg.source === 'binance-um' ? 'Binance USD-M' : cfg.source === 'binance-cm' ? 'Binance COIN-M'
       : cfg.source}${cfg.sourceSymbol ? ' ' + cfg.sourceSymbol : ''}`;
   const headerEnd = paneFrame(ctx, pane, geom, oiSource,
-    lastOi ? short(lastOi.close) : '');
+    readOi ? short(readOi.close) : '');
 
   if (!oiBars || !oiBars.some(Boolean)) {
     // an array of nulls used to fall through and print a garbage 0..1 axis
@@ -494,22 +515,6 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
   }
 
   const inner = { y: pane.y + 16, h: pane.h - 20 };
-
-  /* CARRY-FORWARD. Open interest publishes every few minutes, so on a fine timeframe most bars
-     carry no sample and the pane degraded to scattered dots - candles invisible, line broken.
-     Between samples the last close is carried as a flat reading, which is exactly what "no new
-     figure" means, so the ribbon stays continuous at every zoom. A carried bar has no direction:
-     candle mode draws it as a hairline of the last value in the quiet ink, never the up/down
-     pair. */
-  const series = [];
-  {
-    let prev = null;
-    for (const o of oiBars) {
-      if (o) { series.push(o); prev = o; }
-      else if (prev) series.push({ open: prev.close, high: prev.close, low: prev.close, close: prev.close, carried: true });
-      else series.push(null);
-    }
-  }
 
   /* WHAT THE PANE IS SCALED AGAINST, which is the whole of the "Line type" control.
    *
