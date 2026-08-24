@@ -33,8 +33,27 @@ const WIDTHS = (process.env.WIDTHS ?? '1920,1440,1100,860,760,700,660,641').spli
 const VIEWS = [
   { label: 'Liquidations feed', row: '.fl-row' },
   { label: 'Order book', row: '.bk-row, .dl-row' },
-  { label: 'News', row: '.nw-row, .nw-item' },
+  /* WRAPS ON PURPOSE. A news row is a headline, and a headline of unknown length in a 641px pane
+     has to run to two lines or three - so the uniform-height assertion below is asking this view
+     for something it must not do, and reported three failures a night for a layout that is
+     correct. The overflow assertion still applies to it, which is the one that catches a real
+     spill; a guard that cries wolf is a guard somebody eventually deletes. */
+  { label: 'News', row: '.nw-row, .nw-item', wraps: true },
   { label: 'Watchlist', row: '.wl-row' },
+  /* The liquidation map's SIDE PANEL, which is the same hazard in a different place: three grids
+     of fixed-ish tracks - the totals block, the ranked liquidation lists, the "if price moves"
+     ladder - beside a canvas that takes whatever is left. The canvas shrinks happily and the grids
+     beside it do not, so the narrow end is exactly where a column starts painting past the panel.
+     The canvas itself is deliberately not checked: a canvas cannot overflow its own box.
+
+     THREE ENTRIES, NOT ONE SELECTOR WITH THREE CLASSES IN IT. The height check compares rows
+     against each OTHER, and these three families are legitimately different heights - a totals row
+     carries a bar and a sub-line, a ladder row is one line of figures. Lumping them together
+     reports five heights at every width including 1920, which is a gate crying wolf rather than a
+     layout spilling. Each family is uniform within itself, and that is the thing worth asserting. */
+  { label: 'Liquidation map', as: 'map totals', row: '.lvt-row' },
+  { label: 'Liquidation map', as: 'map ranked', row: '.lvs-row' },
+  { label: 'Liquidation map', as: 'map ladder', row: '.lvl-row:not(.lvl-head)' },
 ];
 
 function findChromium() {
@@ -76,7 +95,7 @@ for (const w of WIDTHS) {
     if (!opened) continue;
     await page.waitForTimeout(6000);
 
-    const problems = await page.evaluate((sel) => {
+    const problems = await page.evaluate(({ sel, wraps }) => {
       const out = [];
       const rows = [...document.querySelectorAll(sel)].slice(-60);
       let heights = new Set();
@@ -94,14 +113,15 @@ for (const w of WIDTHS) {
       }
       /* A row that has quietly become two lines is the other way a template fails: it does not
          overflow, it wraps, and every row after it is a different height. */
-      if (heights.size > 3) out.push(`rows have ${heights.size} different heights: ${[...heights].sort((a, b) => a - b).join(', ')}`);
+      if (!wraps && heights.size > 3) out.push(`rows have ${heights.size} different heights: ${[...heights].sort((a, b) => a - b).join(', ')}`);
       const doc = document.documentElement;
       if (doc.scrollWidth > doc.clientWidth + 1) out.push(`the page scrolls sideways by ${doc.scrollWidth - doc.clientWidth}px`);
       return [...new Set(out)].slice(0, 4);
-    }, view.row);
+    }, { sel: view.row, wraps: !!view.wraps });
 
-    if (problems.length) for (const p of problems) fail(`${String(w).padStart(4)}px  ${view.label}: ${p}`);
-    else console.log(`  ok    ${String(w).padStart(4)}px  ${view.label}`);
+    const name = view.as ?? view.label;
+    if (problems.length) for (const p of problems) fail(`${String(w).padStart(4)}px  ${name}: ${p}`);
+    else console.log(`  ok    ${String(w).padStart(4)}px  ${name}`);
   }
   await ctx.close();
 }
