@@ -129,10 +129,40 @@ if ! cmp -s deploy/liquiditycharts-memory.conf /etc/systemd/system/liquiditychar
   echo "memory override updated"
 fi
 systemctl restart liquiditycharts
-sleep 6
-systemctl is-active liquiditycharts
-curl -s -o /dev/null -w 'local http %{http_code}
-' http://127.0.0.1:8081/
+
+# Rule 8, learned 2026-08-24 after two outages in one night: A RESTART THAT COMES BACK IS NOT A
+# DEPLOY THAT WORKED.
+#
+# The old check was `sleep 6` and one curl. Both of the night's failures passed it. A service that
+# crash-loops every forty seconds is `active` and answers 200 for most of each cycle, so a single
+# sample taken six seconds in reports a healthy deploy over a site that is down - and both times it
+# was found minutes later by hand, which on a night nobody is watching is hours.
+#
+# So the deploy WATCHES it settle: the restart counter must not move, and a real endpoint must
+# answer, sampled across half a minute. NRestarts is the honest signal - `systemctl restart` resets
+# it to zero, so anything above zero afterwards is the service dying on its own.
+sleep 8
+before=$(systemctl show liquiditycharts -p NRestarts --value)
+bad=0
+for i in 1 2 3 4 5; do
+  sleep 5
+  state=$(systemctl show liquiditycharts -p ActiveState --value)
+  now=$(systemctl show liquiditycharts -p NRestarts --value)
+  code=$(curl -s -o /dev/null -m 8 -w '%{http_code}' http://127.0.0.1:8081/api/news/sources || echo 000)
+  echo "  settle $i/5  state=$state restarts=$now http=$code"
+  if [ "$state" != "active" ] || [ "$now" != "$before" ] || [ "$code" != "200" ]; then bad=1; fi
+done
+if [ "$bad" != "0" ]; then
+  echo ""
+  echo "DEPLOY LANDED BUT THE SERVICE IS NOT SETTLED."
+  echo "It restarted itself, or stopped answering, within thirty seconds of starting."
+  echo "The reason is in the journal and nowhere else:"
+  echo "  journalctl -u liquiditycharts -n 60 --no-pager"
+  echo "Look for a V8 heap OOM (the memory drop-in), a missing module or a missing export"
+  echo "(npm run verify:server catches both against the archive)."
+  exit 1
+fi
+echo "  settled: no restarts, api answering"
 rm -f $RSCRIPT
 EOS
 scp -i "$KEY" "$T.sh" "$HOST:$RSCRIPT"
