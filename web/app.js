@@ -3300,12 +3300,22 @@ function draw() {
   /* Dotted, the owner's ask: "lines, but dots" - one dot with a two-pixel breath reads as a
      line at arm's length and as texture up close, which is exactly the quietness a grid owes
      the data on top of it. Solid stays one pick away. */
+  /* THE PRICE GRID AND ITS NUMBERS ON THE DEVICE LATTICE.
+   *
+   * The axis TAGS have been device-aware since the note above them was written - "at 125% or 150%
+   * Windows display scaling is three quarters of a device pixel out" - and the grid they hang
+   * beside was still laid out in whole CSS pixels. So the sharpest thing on the axis sat next to
+   * the softest, which is the pairing that makes the soft one obvious. A price grid is the
+   * quietest ink on the chart and there is a lot of it: every one of those rules was two rows of
+   * half-strength grey rather than one row of the colour, and every number down the right edge
+   * was resampled. Same helper the tags use, so there is one answer in this file. */
+  const axisGrid = MRK.pixelGrid ? MRK.pixelGrid() : { snap: Math.round, hair: 1, dpr: 1 };
   const gridDash = cfg('grid.style') === 'Solid' ? [] : [1, 2];
   for (const p of ticks) {
-    const y = Math.round(yOf(p)) + 0.5;
+    const y = axisGrid.snap(yOf(p)) + axisGrid.hair / 2;
     if (cfg('grid.showYGrid')) {
       ctx.strokeStyle = PALETTE.grid;
-      ctx.lineWidth = 1;
+      ctx.lineWidth = axisGrid.hair;
       ctx.setLineDash(gridDash);
       ctx.beginPath();
       ctx.moveTo(0, y);
@@ -3315,7 +3325,7 @@ function draw() {
     }
     ctx.fillStyle = PALETTE.inkFaint;
     ctx.textAlign = 'left';
-    ctx.fillText(full(p, priceDp), plotW + 7, y + 3);
+    ctx.fillText(full(p, priceDp), axisGrid.snap(plotW + 7), axisGrid.snap(y + 3));
   }
 
   /* A LABEL EVERY ~78 POINTS ON A PHONE, ~110 on a desktop. The divisor is how much room a label
@@ -3892,14 +3902,17 @@ function draw() {
       if (w > bw - 2) continue;
       const x = barX(k);
       let yLine = Math.round(yOf(b.high)) - 4;
+      /* One number per bar, in a row across the whole chart - which is the case draw.js already
+         says shows a resampled baseline most, and there is one of these above every candle. */
+      const csGrid = MRK.pixelGrid ? MRK.pixelGrid() : { snap: Math.round };
       if (dTxt) {
         ctx.fillStyle = b.delta >= 0 ? PALETTE.buy : PALETTE.sell;
-        ctx.fillText(dTxt, x, yLine);
+        ctx.fillText(dTxt, csGrid.snap(x), csGrid.snap(yLine));
         yLine -= fsz + 2;
       }
       if (vTxt) {
         ctx.fillStyle = cfg('colors.csVolume');
-        ctx.fillText(vTxt, x, yLine);
+        ctx.fillText(vTxt, csGrid.snap(x), csGrid.snap(yLine));
       }
     }
     ctx.textAlign = 'left';
@@ -4656,8 +4669,17 @@ function draw() {
     ctx.lineWidth = 1;
     ctx.font = `${labelSize}px ${fontStack(cfg('chart.font'))}`;
     ctx.textBaseline = 'top';
+    /* THE SAME BOUNDARY THE REST OF THE CHART USES.
+     *
+     * This split on the UTC day and nothing else, while session CVD, the VWAP session anchor and
+     * every TPO profile split on `data.session` - which carries a real offset: Hong Kong is two
+     * hours, London seven, NASDAQ thirteen and a half. Pick one of those and the chart drew a
+     * line labelled as a session boundary thirteen hours away from where its own profiles began.
+     * Two answers to "where does the day start", on one pane, one of them wrong. */
+    const off = sessionOffsetMs();
+    const sessionDay = (t) => Math.floor((t - off) / 86_400_000);
     for (let i = 1; i < bars.length; i++) {
-      if (Math.floor(bars[i].timeStart / 86_400_000) === Math.floor(bars[i - 1].timeStart / 86_400_000)) continue;
+      if (sessionDay(bars[i].timeStart) === sessionDay(bars[i - 1].timeStart)) continue;
       const x = Math.round(i * bw) + 0.5;
       if (x > barsW) continue;
       ctx.beginPath();
@@ -4667,7 +4689,10 @@ function draw() {
       if (showLabel) {
         ctx.setLineDash([]);
         ctx.fillStyle = PALETTE.sessionMarker;
-        ctx.fillText(TF.mmdd(tz(), bars[i].timeStart), x + 3, 3);
+        /* The label names the session that STARTS here, so it is read on the same clock the
+           boundary was computed on - otherwise a NASDAQ session opening at 13:30 UTC is labelled
+           with the following calendar day for its last ten and a half hours. */
+        ctx.fillText(TF.mmdd(tz(), bars[i].timeStart - off), x + 3, 3);
         ctx.setLineDash(DASH[cfg('markers.dashStyle')] ?? [2, 4]);
       }
     }
@@ -4697,7 +4722,8 @@ function draw() {
   /* The strip is CHROME, not chart: it wears the panel grey like every other frame piece.
      "Only the chart backgrounds black - make the other things gray, so it's matching." */
   ctx.fillStyle = PALETTE.panel || PALETTE.panel2;
-  ctx.fillRect(0, L.timeY + 1, W, H - L.timeY);
+  const tGrid = MRK.pixelGrid ? MRK.pixelGrid() : { snap: Math.round, hair: 1, dpr: 1 };
+  ctx.fillRect(0, tGrid.snap(L.timeY + 1), W, tGrid.snap(H) - tGrid.snap(L.timeY + 1));
   ctx.strokeStyle = PALETTE.line;
   ctx.beginPath();
   ctx.moveTo(0, L.timeY + 0.5);
@@ -4750,7 +4776,8 @@ function draw() {
     if (lx - half < cplW + 2) lx = cplW + 2 + half;
     if (lx + half > cplW + barsW - 2) lx = cplW + barsW - 2 - half;
     if (gapXs.some((gx) => Math.abs(gx - lx) < half + 9)) continue;
-    ctx.fillText(label, lx, L.timeY + 14);
+    /* The row of times under the chart, on the grid like the prices up the side of it. */
+    ctx.fillText(label, tGrid.snap(lx), tGrid.snap(L.timeY + 14));
   }
   ctx.textAlign = 'left';
 
