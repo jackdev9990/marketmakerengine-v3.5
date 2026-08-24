@@ -91,8 +91,16 @@ function paint() {
   for (const d of [...list].reverse()) {
     const row = el('div', 'ot-row' + (d.id === selected ? ' on' : ''));
 
+    /* THE STRIPE NAMES THE COLOUR THAT IS ON THE CHART. It read `d.color` flat, which is the
+       LINE - so a rectangle drawn as a green wash with its border switched off sat in this list
+       behind a grey stripe of a border nobody can see. It is the row's only way of saying which
+       drawing this is, so it has to say the one that is visible. */
     const swatch = el('i', 'ot-dot');
-    swatch.style.background = d.color || '#8e8e95';
+    const line = { c: d.color || '#8e8e95', on: (d.opacity == null ? 100 : d.opacity) > 2 };
+    const fill = Tools.FILLABLE.has(d.type)
+      ? { c: d.fill || d.color || '#8e8e95', on: (d.fillOpacity == null ? 10 : d.fillOpacity) > 2 }
+      : null;
+    swatch.style.background = line.on || !fill || !fill.on ? line.c : fill.c;
 
     const label = el('span', 'ot-label');
     label.append(el('span', 'ot-name', titleOf(d.type)), el('span', 'ot-where', describe(d)));

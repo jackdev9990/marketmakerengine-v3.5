@@ -82,7 +82,7 @@ export function colourPopOwner() {
  * The colour surface, anchored under a button.
  *
  * @param {HTMLElement} anchor
- * @param {{get: () => {colour: string, opacity: number}, set: (v: {colour: string, opacity: number}, live: boolean) => void, noneLabel?: string|null, onClose?: () => void}} o
+ * @param {{get: () => {colour: string, opacity: number}, set: (v: {colour: string, opacity: number}, live: boolean) => void, noneLabel?: string|null, snapshot?: () => any, restore?: (s: any) => void, onClose?: () => void}} o
  * @returns {{close: () => void}}
  */
 export function openColourPop(anchor, o) {
@@ -248,7 +248,11 @@ export function openColourPop(anchor, o) {
      this was written a cancel left the preview behind. */
   custom.addEventListener('click', (e) => {
     e.stopPropagation();
+    /* The caller's own snapshot when it has one - it can put back the keys that were never set,
+       which `set(before)` cannot: before is a colour and a percentage, and writing those back
+       turns four defaults into four settings. */
     const before = o.get();
+    const snap = o.snapshot ? o.snapshot() : null;
     let applied = false;
     const put = (v, isLive) => {
       const s = splitOpacity(v);
@@ -260,7 +264,10 @@ export function openColourPop(anchor, o) {
       custom,
       withOpacity(splitOpacity(before.colour).hex, before.opacity),
       (v) => { applied = true; put(v, false); },
-      () => { if (!applied) set(before, false); },
+      () => {
+        if (applied) return;
+        if (snap && o.restore) { o.restore(snap); paint(); } else set(before, false);
+      },
       (v) => put(v, true),
     );
   });
@@ -310,7 +317,7 @@ export function openColourPop(anchor, o) {
  * and opens the surface above. This is what a settings window puts beside a label, so that window
  * and the floating bar are the same instrument in two dresses rather than two controls.
  *
- * @param {{get: () => {colour: string, opacity: number}, set: (v: {colour: string, opacity: number}, live: boolean) => void, noneLabel?: string|null}} o
+ * @param {{get: () => {colour: string, opacity: number}, set: (v: {colour: string, opacity: number}, live: boolean) => void, noneLabel?: string|null, snapshot?: () => any, restore?: (s: any) => void}} o
  * @returns {HTMLButtonElement}
  */
 export function colourChip(o) {
@@ -331,6 +338,8 @@ export function colourChip(o) {
     get: o.get,
     set: (v, isLive) => { o.set(v, isLive); paint(); },
     noneLabel: o.noneLabel,
+    snapshot: o.snapshot,
+    restore: o.restore ? (s) => { o.restore(s); paint(); } : null,
   }));
   paint();
   return b;

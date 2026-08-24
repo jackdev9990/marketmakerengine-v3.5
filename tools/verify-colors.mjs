@@ -252,7 +252,33 @@ for (const [type, key] of [['rect', 'line'], ['rect', 'fill'], ['trend', 'text']
   }
 }
 
-/* ------------------------------------------------------------- 6. the grid is a rectangle */
+/* ----------------------------------------- 6. cancel puts back the absences, not the defaults */
+
+{
+  const d = place('rect');
+  const snap = Tools.colourSnapshot(d.id);
+  check('a fresh drawing snapshots as all-absent',
+    Tools.COLOUR_KEYS.every((k) => snap[k] === null),
+    JSON.stringify(snap));
+  const ch = Tools.colourChannels(d.id).find((c) => c.key === 'fill');
+  /* What a cancelled picker does: preview a colour onto the drawing, then wind it back. */
+  Tools.patch(d.id, ch.patch({ colour: '#ff5252', opacity: 80 }), { silent: true });
+  Tools.colourRestore(d.id, snap, { silent: true });
+  const raw = Tools.getDrawing(d.id);
+  check('and restores as all-absent, not as four defaults',
+    Tools.COLOUR_KEYS.every((k) => raw[k] === undefined),
+    `left behind ${Tools.COLOUR_KEYS.filter((k) => raw[k] !== undefined).map((k) => `${k}=${raw[k]}`).join(', ')} - a cancel that promotes defaults into settings is not a cancel`);
+  /* And a snapshot of a drawing that HAS been coloured restores those values, not nothing. */
+  Tools.patch(d.id, ch.patch({ colour: '#089981', opacity: 45 }));
+  const snap2 = Tools.colourSnapshot(d.id);
+  Tools.patch(d.id, ch.patch({ colour: '#ffffff', opacity: 5 }));
+  Tools.colourRestore(d.id, snap2);
+  check('a snapshot of a coloured drawing comes back whole',
+    ch.get().colour.toLowerCase() === '#089981' && ch.get().opacity === 45,
+    JSON.stringify(ch.get()));
+}
+
+/* ------------------------------------------------------------- 7. the grid is a rectangle */
 
 {
   const widths = [...new Set(PALETTE_ROWS.map((r) => r.length))];

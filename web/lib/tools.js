@@ -203,6 +203,14 @@ export function fillAlpha(d, dflt = 0.1) {
   return pct * (d.locked ? 0.65 : 1);
 }
 
+/* The shapes whose line can be DASHED. One roster for the same reason as the one above: the
+   floating bar and the settings window each kept their own, and the two had drifted - the bar
+   offered a rectangle a line style and the window did not, so the same drawing had a control in
+   one place and not in the other. */
+export const DASHABLE = new Set(['hline', 'hray', 'trend', 'arrow', 'ray', 'extline', 'crossline',
+  'infoline', 'trendangle', 'pchannel', 'regtrend', 'flatchan', 'dchannel', 'pitchfork', 'schiff',
+  'mschiff', 'insidefork', 'path', 'polyline', 'rect', 'avwap']);
+
 /* The shapes with an INSIDE - the ones that carry a fill colour, a fill opacity and a bucket
    button. One roster, exported, because the floating bar decides whether to offer the control off
    the same list `render` uses to decide whether an outline is allowed to disappear entirely. The
@@ -1162,6 +1170,29 @@ export function colourChannels(id) {
     });
   }
   return out;
+}
+
+/* EVERY KEY A COLOUR CHANNEL WRITES, in one list.
+ *
+ * Cancel has to put a drawing back exactly as it was, and "exactly" includes the keys that were
+ * never set: a rectangle that has never been given a fill follows its line colour, and one whose
+ * fill was set to the same value and then cancelled does not. Writing the current values back is
+ * not a restore - it is a restore that quietly promotes four defaults into settings. propsOf hands
+ * back null for a key nobody has set and patch reads null as delete, so an absence survives the
+ * round trip as an absence. */
+export const COLOUR_KEYS = ['color', 'opacity', 'fill', 'fillOpacity', 'labelColor'];
+
+/** What every colour channel of `id` holds right now, absences included. */
+export function colourSnapshot(id) {
+  const d = find(id);
+  if (!d) return null;
+  return Object.fromEntries(COLOUR_KEYS.map((k) => [k, d[k] == null ? null : d[k]]));
+}
+
+/** Put a `colourSnapshot` back. `opts.silent` for a preview being wound back mid-gesture. */
+export function colourRestore(id, snap, opts = {}) {
+  if (!snap) return false;
+  return patch(id, Object.fromEntries(COLOUR_KEYS.map((k) => [k, snap[k] ?? null])), opts);
 }
 
 /* The wash a shape wears before anyone touches it, as a percentage - the same tenth `shapeFill`

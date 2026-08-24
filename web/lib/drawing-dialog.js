@@ -32,9 +32,6 @@ export function setPriceDecimals(n) {
 }
 
 const LINE_FAMILY = new Set(['hline', 'hray', 'trend', 'arrow', 'ray', 'extline']);
-const DASHED_FAMILY = new Set(['hline', 'hray', 'trend', 'arrow', 'ray', 'extline', 'crossline',
-  'infoline', 'trendangle', 'pchannel', 'regtrend', 'flatchan', 'dchannel',
-  'pitchfork', 'schiff', 'mschiff', 'insidefork', 'path', 'polyline']);
 
 /* The full vocabulary, shared with the VWAP settings - the stored value IS the name, and the list
    comes from the table that strokes them rather than being spelled out a third time. The two
@@ -704,10 +701,12 @@ export function openDrawingDialog(id, onChange = () => {}) {
           onChange();
         },
         noneLabel: ch.noneLabel,
+        snapshot: () => Tools.colourSnapshot(id),
+        restore: (s) => { Tools.colourRestore(id, s, { silent: true }); onChange(); },
       })));
     }
     page.appendChild(row('Width', stepper(cur.width, 1, 6, (v) => apply({ width: v }))));
-    if (DASHED_FAMILY.has(props.type)) {
+    if (Tools.DASHABLE.has(props.type)) {
       page.appendChild(row('Line style', makePick(
         dashOptRows(),
         dashShown(cur.dash),
@@ -830,16 +829,12 @@ export function openDrawingDialog(id, onChange = () => {}) {
   const cancel = el('button', 'btn ghost', 'Cancel');
   const ok = el('button', 'btn primary', 'Ok');
   cancel.addEventListener('click', () => {
+    /* Every colour key, off the model's own list - the colour control writes four more than the
+       swatch strip it replaced, and a Cancel that knows three of them puts back a drawing that is
+       only partly the one you opened. */
+    Tools.colourRestore(id, snapshot, { silent: true });
     Tools.patch(id, {
-      color: snapshot.color, width: snapshot.width,
-      /* The colour control writes four more keys than the swatch strip it replaced, and Cancel
-         has to know all of them or it puts back a drawing that is only partly the one you
-         opened. propsOf hands back null for a key nobody has set, and patch reads null as
-         "delete", so the absence restores as an absence rather than as a literal. */
-      opacity: snapshot.opacity,
-      fill: snapshot.fill,
-      fillOpacity: snapshot.fillOpacity,
-      labelColor: snapshot.labelColor,
+      width: snapshot.width,
       dash: snapshot.dash === 'solid' ? null : snapshot.dash,
       priceLabel: snapshot.priceLabel ? null : false,
       label: snapshot.label || null,

@@ -15,8 +15,6 @@ import { openColourPop, closeColourPop, colourPopOwner } from './color-control.j
 import { attachTip } from './chrome.js';
 
 const TEXTABLE = new Set(['hline', 'hray', 'trend', 'arrow', 'ray', 'extline', 'text']);
-const DASHABLE = new Set(['hline', 'hray', 'trend', 'arrow', 'ray', 'extline', 'crossline', 'infoline', 'trendangle',
-  'pchannel', 'regtrend', 'flatchan', 'dchannel', 'pitchfork', 'schiff', 'mschiff', 'insidefork', 'path', 'polyline', 'rect', 'avwap']);
 
 import { askText } from './ask.js';
 import { lucide } from './icons.js';
@@ -108,6 +106,12 @@ function build(id) {
           onChange();
         },
         noneLabel: ch.noneLabel,
+        snapshot: () => Tools.colourSnapshot(id),
+        restore: (s) => {
+          Tools.colourRestore(id, s, { silent: true });
+          paintColourBar(b, ch.get());
+          onChange();
+        },
       });
     });
     node.appendChild(b);
@@ -134,7 +138,7 @@ function build(id) {
   node.appendChild(width);
 
   // line style: the sample is the row
-  if (DASHABLE.has(d.type)) {
+  if (Tools.DASHABLE.has(d.type)) {
     const dash = mkBtn('dash', 'Line style', 'dw-dashbtn');
     const sample = el('i', 'dw-dashsample');
     sample.dataset.dash = d.dash || 'solid';
