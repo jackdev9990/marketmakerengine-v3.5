@@ -42,6 +42,17 @@ export function createViewport(defaults = {}) {
  * accident. */
 export const OVERSCROLL = 1;
 
+/* HOW FAR OUT THIS PARTICULAR CHART MAY ZOOM.
+ *
+ * ZOOM.max is 1,500 bars, which is generous for a footprint and mean for a market profile: a
+ * profile tab opens on twenty sessions, and at 30m that is 960 bars - so two wheel notches hit
+ * the ceiling and the third did nothing at all, which reads as the chart jamming. A mode that
+ * draws one shape per SESSION is not bound by the same cost the cluster grid is, so it can say
+ * so: `vp.maxCount` raises the ceiling for that viewport and nothing else. */
+export function maxCount(vp) {
+  return Math.max(ZOOM.min, vp && vp.maxCount > 0 ? vp.maxCount : ZOOM.max);
+}
+
 /**
  * Index range currently on screen.
  *
@@ -105,7 +116,7 @@ export function holdBarWidth(vp, prevPlotW, plotW, total) {
      and the bars would simply grow again - the stretch, back on the shrinking side only, which is
      exactly how it measured on the live site. One bar is the real floor. */
   const lo = Math.max(1, Math.min(ZOOM.min, vp.count, want));
-  const hi = Math.max(ZOOM.max, vp.count);
+  const hi = Math.max(maxCount(vp), vp.count);
   const next = Math.max(lo, Math.min(hi, want));
   if (Math.abs(next - vp.count) < 1e-6) return false;
   /* The right edge is an INDEX and count is a width in bars, so holding `right` is all it takes
@@ -130,7 +141,7 @@ export function zoom(vp, total, factor, anchorFrac = 1) {
      Anchoring at the cursor is for HISTORY, where position is a choice already made; at the
      live edge the only honest anchor is the edge itself. */
   if (vp.right == null) {
-    vp.count = Math.max(ZOOM.min, Math.min(ZOOM.max, vp.count * factor));
+    vp.count = Math.max(ZOOM.min, Math.min(maxCount(vp), vp.count * factor));
     clamp(vp, total);
     return;
   }
@@ -149,7 +160,7 @@ export function zoom(vp, total, factor, anchorFrac = 1) {
    * like changing magnification rather than changing position. */
   const over = (vp.right - (total - 1)) / Math.max(1, before.count);
 
-  vp.count = Math.max(ZOOM.min, Math.min(ZOOM.max, vp.count * factor));
+  vp.count = Math.max(ZOOM.min, Math.min(maxCount(vp), vp.count * factor));
   const after = Math.max(1, Math.min(vp.count, total));
 
   if (over > 0) {

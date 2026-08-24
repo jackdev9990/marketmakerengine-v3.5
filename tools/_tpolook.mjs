@@ -78,10 +78,12 @@ await page.addInitScript(([tk, tf, tick]) => {
 await page.goto('http://localhost:8080/chart.html?panel=look', { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(16000);
 
+/* Positive zooms out, negative zooms in - the wheel's own sign, so the argument reads the way
+   the gesture does. */
 if (ZOOMS) {
   await page.mouse.move(840, 500);
-  for (let i = 0; i < ZOOMS; i++) {
-    await page.mouse.wheel(0, 240);
+  for (let i = 0; i < Math.abs(ZOOMS); i++) {
+    await page.mouse.wheel(0, ZOOMS > 0 ? 240 : -240);
     await page.waitForTimeout(90);
   }
 }

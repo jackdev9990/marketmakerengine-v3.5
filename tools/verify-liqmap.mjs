@@ -45,6 +45,15 @@ if (!/t\.liqMode = cfg\('liqmap\.chartMode'\) === true;/.test(app)
   fail('liqMode is not carried on the tab record in both directions');
 } else ok('the mode rides on the tab, so one map tab cannot undress another chart');
 
+/* 3b. AND IT OPENS CLEAN. "It transferred the auto markers when I open a new liquidation heat map
+      tab - it shouldn't do that, it should be a fresh one." The indicator toggles live in a
+      settings tree the whole panel shares, so a map tab inherited whatever the last chart was
+      wearing. The dress stands them down on the way in and gives them back on the way out. */
+if (!/indicators: standDownIndicators\(\['liqmap\.show'\]\)/.test(app)
+  || !/restoreIndicators\(stash\.indicators\)/.test(app)) {
+  fail('the map dress no longer stands the other chart indicators down');
+} else ok('a map tab opens clean, and hands the indicators back when it closes');
+
 /* 4. THE DRESS ACTUALLY DRESSES. Turning the mode on has to put the ladder on and open the axis
       out to it - a liquidation ladder runs tens of per cent from price, and the chart pins its
       axis to the candles, so without fitAxis the tab opens on an ordinary chart. */

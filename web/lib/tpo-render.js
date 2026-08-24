@@ -206,7 +206,7 @@ function drawStats(ctx, s, x, y, cfg, font, opts = {}) {
  * @param {object} geom  { yOf, barX, barW, barsW, tick, clipTop, clipBottom }
  * @param {object} cfg   flattened TPO settings
  */
-function drawSession(ctx, s, geom, cfg, font, sessionColor, nextX, colX) {
+function drawSession(ctx, s, geom, cfg, font, sessionColor, nextX, colX, frameCellW) {
   const { yOf } = geom;
   const rowTick = s.rowTick;
   const x0 = colX + cfg.leftPadding;
@@ -232,7 +232,12 @@ function drawSession(ctx, s, geom, cfg, font, sessionColor, nextX, colX) {
    * truncated, and at the floor a cell is a sub-pixel sliver - which is exactly what the
    * reference's own profiles are at this zoom. */
   const wantW = Math.max(2, fontSize * cfg.letterWidthRatio * cfg.widthMultiplier);
-  const cellW = s.maxCount * wantW > room ? Math.max(0.35, room / s.maxCount) : wantW;
+  /* The caller may have decided one cell for the whole frame - see drawTpoSessions, which is what
+     puts every profile on one scale and stops a wheel notch resizing half of them. Alone (the
+     harnesses, and any future single-profile caller) a session fits its own slot. */
+  const cellW = frameCellW > 0
+    ? frameCellW
+    : (s.maxCount * wantW > room ? Math.max(0.35, room / s.maxCount) : wantW);
   /* Letters need the CELL as well as the row: a glyph in a two-pixel column is a smear whatever
      the point size says, and that smear over every block is the "static" look. */
   const showLetters = cfg.showLetters && fontSize >= cfg.minFontForLetters && rowH >= 4
@@ -328,6 +333,24 @@ function drawSession(ctx, s, geom, cfg, font, sessionColor, nextX, colX) {
   const glyphW = showLetters ? (ctx.measureText('M').width || fontSize * 0.6) : 0;
   const letterInset = Math.max(0.5, (cellW - glyphW) / 2);
 
+  /* THE BLOCKS GO ON THE DEVICE GRID, on a still frame.
+   *
+   * A profile is a few hundred small rectangles and every one of them was laid out in fractional
+   * CSS pixels, so each edge was resampled into a two-pixel gradient: at 125% or 150% display
+   * scaling the whole distribution reads soft, and while zooming the softness crawls from row to
+   * row - which is a real part of "it feels glitchy when I zoom in and out". Same helper and the
+   * same still-frame flag the candles and the panes use, so a drag keeps its sub-pixel positions
+   * and stays smooth, and the moment the hand stops the profile hardens.
+   *
+   * A row's bottom is the next row's top, and both snap to the same lattice value, so the rows
+   * still tile exactly. Blocks are only snapped INDIVIDUALLY when a cell is at least one device
+   * pixel wide: below that, rounding each one out to a whole pixel would draw a profile wider
+   * than the count it represents. */
+  const dpr = geom.crisp === false ? 0 : (geom.dpr > 0 ? Math.min(2, geom.dpr) : 0);
+  const snap = (v) => (dpr ? Math.round(v * dpr) / dpr : v);
+  const floorPx = dpr ? 1 / dpr : 0.75;
+  const snapCells = dpr > 0 && cellW >= 1 / dpr;
+
   for (const r of s.rows) {
     const yTop = yOf(r.price + rowTick);
     const h = Math.max(1, yOf(r.price) - yTop);
@@ -345,6 +368,8 @@ function drawSession(ctx, s, geom, cfg, font, sessionColor, nextX, colX) {
     const inset = h >= 7 ? 1 : 0;
     const blockY = yTop + inset / 2;
     const blockH = Math.max(0.75, h - inset);
+    const by = snap(blockY);
+    const bh = Math.max(floorPx, snap(blockY + blockH) - by);
 
     /* Blocks first, then the letters ON them.
      *
@@ -360,12 +385,19 @@ function drawSession(ctx, s, geom, cfg, font, sessionColor, nextX, colX) {
            blocks are expanded apart; otherwise the whole row goes down as a single rectangle,
            which is both faster and free of the hairline seams a run of adjacent rects leaves. */
         for (let i = 0; i < cols; i++) {
+          const bx0 = x0 + i * (cellW + gap);
           ctx.fillStyle = blockColor(r, r.letters[i]);
-          ctx.fillRect(x0 + i * (cellW + gap), blockY, cellW, blockH);
+          if (snapCells) {
+            const bx = snap(bx0);
+            ctx.fillRect(bx, by, Math.max(floorPx, snap(bx0 + cellW) - bx), bh);
+          } else {
+            ctx.fillRect(bx0, by, cellW, bh);
+          }
         }
       } else {
         ctx.fillStyle = blockColor(r, r.letters[0]);
-        ctx.fillRect(x0, blockY, cols * cellW, blockH);
+        const bx = snap(x0);
+        ctx.fillRect(bx, by, Math.max(floorPx, snap(x0 + cols * cellW) - bx), bh);
       }
     }
 
@@ -373,8 +405,8 @@ function drawSession(ctx, s, geom, cfg, font, sessionColor, nextX, colX) {
       ctx.globalAlpha = cfg.letterOpacity / 100;
       ctx.fillStyle = letterColor(r);
       for (let i = 0; i < cols; i++) {
-        ctx.fillText(r.letters[i], x0 + i * (cellW + letterGap) + letterInset,
-          yTop + h - Math.max(0, (h - fontSize) / 2));
+        ctx.fillText(r.letters[i], snap(x0 + i * (cellW + letterGap) + letterInset),
+          snap(yTop + h - Math.max(0, (h - fontSize) / 2)));
       }
     }
     ctx.globalAlpha = 1;
@@ -739,7 +771,7 @@ function drawSessionMarks(ctx, s, geom, cfg, box, nextX) {
  */
 export function drawProfile(ctx, s, geom, cfg, opts) {
   const { x0, nextX, sessionColor, font } = opts;
-  const box = drawSession(ctx, s, geom, cfg, font, sessionColor, nextX, x0);
+  const box = drawSession(ctx, s, geom, cfg, font, sessionColor, nextX, x0, opts.cellW);
   drawSessionVolumeProfile(ctx, s, geom, cfg, font, box, nextX);
   drawPriceStats(ctx, s, geom, cfg, font, box);
   drawSessionLevels(ctx, s, geom, cfg, font, box, nextX);
@@ -768,6 +800,39 @@ export function drawTpoSessions(ctx, model, geom, cfg) {
   const sessions = model.sessions;
   const nakedFrom = Math.max(0, sessions.length - Math.max(1, cfg.lookBackSessions));
 
+  /* ONE CELL WIDTH FOR THE WHOLE FRAME, decided before anything is drawn.
+   *
+   * The fit-to-slot rule is per session on its own, and that makes the width of a TPO depend on
+   * which session it belongs to: a busy Tuesday shrinks its own cells while a quiet Wednesday
+   * beside it keeps the full ten pixels. Two things go wrong. Reading: the profiles are no longer
+   * on one scale, so "wider" stops meaning "more time at that price" and starts meaning
+   * "different session". And zooming: each profile crosses its own fit threshold at its own
+   * moment, so a wheel notch resizes a few of them and not the others - which is exactly the
+   * "it glitches when I zoom in and out" report.
+   *
+   * So the binding session sets the cell and everybody uses it. Only sessions with a slot ON
+   * SCREEN are asked: one enormous profile scrolled off to the left must not squeeze the four
+   * being looked at. */
+  const slotOf = (i) => {
+    const next = sessions[i + 1];
+    const x0 = geom.barX(sessions[i].firstIndex) - geom.barW / 2 + cfg.leftPadding;
+    const nx = next ? geom.barX(next.firstIndex) - geom.barW / 2 : geom.barsW;
+    return { x0, nextX: nx, room: Math.max(20, nx - x0 - 4) };
+  };
+  let frameCellW = 0;
+  for (let i = 0; i < sessions.length; i++) {
+    const s = sessions[i];
+    if (!s.rows.length) continue;
+    const { x0, room } = slotOf(i);
+    if (x0 + room < 0 || x0 > geom.barsW) continue;        // wholly off screen
+    const rowTick = s.rowTick;
+    const rowH = Math.max(1, geom.yOf(s.rows[0].price) - geom.yOf(s.rows[0].price + rowTick));
+    const fontSize = Math.max(3, Math.min(16, rowH / cfg.letterHeightRatio));
+    const want = Math.max(2, fontSize * cfg.letterWidthRatio * cfg.widthMultiplier);
+    const fits = s.maxCount * want > room ? Math.max(0.35, room / s.maxCount) : want;
+    if (!frameCellW || fits < frameCellW) frameCellW = fits;
+  }
+
   for (let i = 0; i < sessions.length; i++) {
     const s = sessions[i];
     if (!s.rows.length) continue;
@@ -788,7 +853,7 @@ export function drawTpoSessions(ctx, model, geom, cfg) {
 
     const colX = geom.barX(s.firstIndex) - geom.barW / 2;
     const box = drawProfile(ctx, s, geom, scfg, {
-      x0: colX, nextX, sessionColor, font, marksCfg: cfg,
+      x0: colX, nextX, sessionColor, font, marksCfg: cfg, cellW: frameCellW,
     });
     /* A profile that has scrolled off does not get to keep its labels.
      *

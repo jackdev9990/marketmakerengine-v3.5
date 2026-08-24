@@ -126,8 +126,8 @@ const results = [];
  * gate that only covered the paths someone remembered to add to it would go stale in a week. */
 /* WHAT IS STILL OFF THE GRID, AS A RATCHET.
  *
- * 102 of the 118 paths are clean. What is left is TPO - which another pass is actively rewriting
- * - and a handful of residuals in the big-trade and marker shapes. The numbers below are a
+ * 102 of the 118 paths are clean. What is left is the fallback TPO renderer, six caption lines in
+ * the real one, and a handful of residuals in the big-trade and marker shapes. The numbers below are a
  * CEILING, not a target: a path may drop off this list or shrink, and the gate fails the moment
  * one grows or a new one appears.
  *
@@ -148,11 +148,14 @@ const GRID_BASELINE = {
   'btMarket:Square': 2,
   'btMarket:Diamond': 2,
   'btMarket:Triangle': 2,
+  /* The profile's BLOCKS are on the lattice now - these were 45, 45, 679 and 45 while every
+     rectangle in a profile was laid out in fractional CSS pixels. What is left in each is the
+     caption, six lines of text at a fixed offset. */
   'tpo:None': 7,
-  'tpo:TPO Mono Color': 45,
-  'tpo:TPO HeatMap': 45,
-  'tpo:TPO Candle Up/Down': 679,
-  'tpo:TPO Delta Per Price': 45,
+  'tpo:TPO Mono Color': 7,
+  'tpo:TPO HeatMap': 7,
+  'tpo:TPO Candle Up/Down': 7,
+  'tpo:TPO Delta Per Price': 7,
 };
 
 const GRID_DPR = 1.5;
@@ -668,11 +671,14 @@ check('fpbs:cvd-is-readable', (ctx) => {
     periodMs: 30 * 60_000, splitBy: 'Session', valueAreaPct: 0.68,
     tickSize: 10, ticksPerBar: 1, session: 'Default UTC',
   });
+  /* dpr and crisp, like every other geometry in this file. Without them the profile renderer is
+     never TOLD the device ratio, so it cannot snap and the ratchet below was measuring a question
+     that had not been asked. */
   const tpoGeom = {
     plotW: 1000, barsW: 900, priceH: 500, left: 0, legendH: 0, clipTop: 0, clipBottom: 500,
     barX: (i) => i * 18 + 9, barW: 18,
     yOf: (p) => 500 - ((p - 63800) / 700) * 500,
-    priceLo: 63800, priceHi: 64500,
+    priceLo: 63800, priceHi: 64500, dpr: GRID_DPR, crisp: true,
   };
 
   check('tpo:model-has-a-silhouette', (ctx) => {

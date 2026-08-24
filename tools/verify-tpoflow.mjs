@@ -54,15 +54,21 @@ const check = (c, m) => (c ? ok(m) : fail(m));
 const browser = await chromium.launch({ executablePath: findChromium() });
 
 /** A panel document with the given tab records already saved. */
-async function panel(tabs, active = 0) {
+async function panel(tabs, active = 0, set = {}) {
   const page = await browser.newPage({ viewport: { width: 1500, height: 900 } });
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', (e) => errors.push('PAGEERROR ' + String(e)));
   await page.goto(`${BASE}/chart.html?panel=vtpf`, { waitUntil: 'domcontentloaded' });
-  await page.evaluate(([tk, t, a]) => {
+  await page.evaluate(([tk, t, a, sk, patch]) => {
     localStorage.setItem(tk, JSON.stringify({ tabs: t, active: a }));
-  }, [`${TKEY}.vtpf`, tabs, active]);
+    const saved = JSON.parse(localStorage.getItem(sk) || '{}');
+    for (const [path, value] of Object.entries(patch)) {
+      const [g, k] = path.split('.');
+      saved[g] = { ...(saved[g] || {}), [k]: value };
+    }
+    localStorage.setItem(sk, JSON.stringify(saved));
+  }, [`${TKEY}.vtpf`, tabs, active, SKEY, set]);
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(11_000);
   return { page, errors };
@@ -154,6 +160,45 @@ console.log('\nthe dress belongs to the tab');
   await page.waitForTimeout(9000);
   const c = await settingsOf(page);
   check(c.mode && c.candle === 'None', 'switching back puts the profile dress on again');
+  await page.close();
+}
+
+console.log('\nit opens clean, not under the last chart dress');
+{
+  /* "It shouldn't transfer the auto markers I had on the other charts to this one too when I
+     open up a new TPO flow chart - it should just be a normal chart." The indicator toggles
+     live in a settings tree the whole panel shares, so a profile tab inherited the day and week
+     markers, the VWAP and four panes from whatever the last chart was wearing. It stands them
+     down on the way in and gives them back on the way out. */
+  const plain = {
+    name: '', venue: 'bybit', symbol: 'BTCUSD', market: 'inverse perp',
+    timeframe: '15m', tick: 10, date: null, followNow: true, tpoMode: false,
+  };
+  const worn = { 'markers.show': true, 'vwap.show': true, 'dbars.show': true, 'btMarket.show': true };
+  const { page } = await panel([plain, TPO_TAB], 0, worn);
+  const dress = () => page.evaluate((k) => {
+    const s = JSON.parse(localStorage.getItem(k) || '{}');
+    return {
+      mrk: !!(s.markers && s.markers.show),
+      vwap: !!(s.vwap && s.vwap.show),
+      dbars: !!(s.dbars && s.dbars.show),
+      big: !!(s.btMarket && s.btMarket.show),
+      tpo: !!(s.tpo && s.tpo.show),
+    };
+  }, SKEY);
+  const before = await dress();
+  check(before.mrk && before.vwap, `the footprint tab is wearing them (mrk=${before.mrk} vwap=${before.vwap})`);
+  await page.locator('.tab:not(.tab-add)').nth(1).click();
+  await page.waitForTimeout(9000);
+  const on = await dress();
+  check(!on.mrk && !on.vwap && !on.dbars && !on.big,
+    `the profile tab opens clean (mrk=${on.mrk} vwap=${on.vwap} dbars=${on.dbars} big=${on.big})`);
+  check(on.tpo, 'and the one indicator it is for is on');
+  await page.locator('.tab:not(.tab-add)').nth(0).click();
+  await page.waitForTimeout(9000);
+  const back = await dress();
+  check(back.mrk && back.vwap && back.dbars && back.big,
+    `and leaving gives every one of them back (mrk=${back.mrk} vwap=${back.vwap} dbars=${back.dbars} big=${back.big})`);
   await page.close();
 }
 

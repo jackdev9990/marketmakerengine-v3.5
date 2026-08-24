@@ -59,10 +59,10 @@ import { showNewTab, hideNewTab } from './lib/newtab.js';
 import { openThemePanel } from './lib/theme-panel.js';
 import { openAlertDialog } from './lib/alert-dialog.js';
 import { loadTabs, saveTabs, renderTabs, startRename } from './lib/tabs.js';
-import { renderToggles, renderRail, renderStatus, renderStatusBar, attachTip, MENUS, RAIL_MENUS, favouriteTools, setFavouriteTools } from './lib/chrome.js';
+import { renderToggles, renderRail, renderStatus, renderStatusBar, attachTip, MENUS, RAIL_MENUS, INDICATORS, RAIL, favouriteTools, setFavouriteTools } from './lib/chrome.js';
 import {
   createViewport, slice, barWidth, zoom, pan, clamp, resetZoom, fitPrice, niceTicks,
-  timeTicks, formatTick, autoFitClusters, ZOOM, limits, glideViewport, cancelGlide, holdBarWidth,
+  timeTicks, formatTick, autoFitClusters, ZOOM, maxCount, limits, glideViewport, cancelGlide, holdBarWidth,
 } from './lib/viewport.js';
 
 import { markerPresetValues, bigTradeSizeValues } from './lib/settings-exo.js';
@@ -256,6 +256,13 @@ const TPO_MODE_TF = '30m';
    smudges rather than twenty distributions. Five is a working week, and the pinch that gets you
    the month is one gesture. */
 const TPO_MODE_PROFILES = PHONE ? 5 : 20;
+
+/* And how far OUT it may be zoomed, as a viewport ceiling rather than the global one. The wheel
+   stopped dead two notches out of the opening view because ZOOM.max is 1,500 bars and twenty
+   30m sessions are already 960 of them - a chart that refuses to zoom reads as a broken chart.
+   A hundred and twenty profiles is deeper than the window ever loads, so in practice the limit
+   becomes the history that is actually there, which is the honest one. */
+const TPO_MODE_MAX_PROFILES = 120;
 
 /* THE PROFILE BOARD BECAME THE CHART, so the tabs that were boards become chart tabs.
  *
@@ -756,6 +763,7 @@ if (QS.get('bare') === '1') document.body.classList.add('bare-chart');
  * switch to, the rail, the status bar, and the close button that would leave an empty window
  * behind. The window's own frame is the chrome, which is the whole point of detaching it. */
 if (QS.get('detached') === '1') document.body.classList.add('detached-view');
+
 const inShell = PANEL != null && window.parent !== window;
 
 const toShell = (msg) => {
@@ -819,6 +827,36 @@ try {
     saveSettings(S.settings);
   }
 } catch { /* private mode: the defaults simply stay */ }
+
+/* The TPO letters take ink chosen for the block they are printed on: they shipped as the block
+   colours themselves, which at the zoom where letters appear is a character the same colour as
+   its own background. Only the exact old pair moves. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.tpoLetterInk')) {
+    if (v(S.settings, 'tpoBlocks.letterVaColor') === '#7aa2f7'
+      && v(S.settings, 'tpoBlocks.letterOutsideVaColor') === '#4d5666') {
+      setV(S.settings, 'tpoBlocks.letterVaColor', '#10141f');
+      setV(S.settings, 'tpoBlocks.letterOutsideVaColor', '#cfd6e2');
+      saveSettings(S.settings);
+    }
+    localStorage.setItem('orderflow.migrated.tpoLetterInk', '1');
+  }
+} catch { /* private mode: the default simply stays */ }
+
+/* The width stepper comes off the canvas - "I don't like the thing at the bottom that says minus
+   one x plus, it should just be a normal chart". Its OWN key rather than a line inside the
+   migration above, because that one has already run wherever this is being read: a stamped
+   migration never fires again, so a field added to a spent block reaches nobody who had the
+   build before it. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.tpoStepper')) {
+    if (v(S.settings, 'tpoSet.showWidthMultChart') === true) {
+      setV(S.settings, 'tpoSet.showWidthMultChart', false);
+      saveSettings(S.settings);
+    }
+    localStorage.setItem('orderflow.migrated.tpoStepper', '1');
+  }
+} catch { /* private mode: the default simply stays */ }
 
 /* The profile opacity ships at full strength, as the reference install runs it. Anyone still
    carrying the old shipped 50 is moved; a number anyone typed themselves is left alone, because
@@ -1781,6 +1819,10 @@ async function loadBars(extraDaysBack = 0) {
   const anchorTs = S.vp.rightTs; // where the eye is, in TIME, before the array changes
   S.bars = Array.isArray(r.bars) ? r.bars : [];
   S.barsSeq++; // invalidates every memo derived from the loaded window
+  /* The held TPO row rung belongs to the window it was chosen for: a rung that draws a readable
+     row on BTC at $100 ticks is nonsense on a twenty-cent coin, and holding it across the switch
+     would be the hysteresis above outliving its own premise. */
+  S.tpoAutoMult = 0;
   S.vpAnchored = false;
   if (anchorTs != null && S.vp.right != null && S.bars.length) {
     // re-derive the index for the remembered time; found or not, the view stays where it LOOKED
@@ -1920,9 +1962,10 @@ async function loadBars(extraDaysBack = 0) {
      * yesterday, and the day before, and whether today accepted it - so a tab that shows one is
      * a tab that cannot be read. Twenty sessions, which is the span the reference's own profile
      * board opens on and about a month of trading on a 30m tab. */
+    applyZoomCeiling();
     if (cfg('tpo.chartMode')) {
       const perSession = Math.max(1, Math.round(1440 / tfMinutes()));
-      S.vp.count = Math.max(ZOOM.min, Math.min(ZOOM.max, perSession * TPO_MODE_PROFILES));
+      S.vp.count = Math.max(ZOOM.min, Math.min(maxCount(S.vp), perSession * TPO_MODE_PROFILES));
     }
     /* AND A LIQUIDATION TAB OPENS ON A FORTNIGHT, for the mirror of that reason: the ladder is
        read against where price has been while it was being built, and forty bars of it is a
@@ -1964,6 +2007,62 @@ function endLoadFade() {
  * until the user happened to change a setting. That is why the CPR column sat there looking like
  * a second, stationary volume profile, and why REKT was "on but not showing". One function, both
  * call sites, no room for a fifth feed to be forgotten the same way. */
+/* WHAT A CHART-MODE TAB STANDS DOWN, and gives back on the way out.
+ *
+ * "It shouldn't transfer the auto markers I had on the other charts to this one too when I open
+ * up a new TPO flow chart - it should just be a normal chart, like a fresh new chart spawning
+ * in", and the same of the liquidation map tab. He is right, and the cause is structural: the
+ * indicator toggles live in a settings tree the whole PANEL shares, so a new tab inherits
+ * whatever the last chart was wearing - day and week markers, VWAP, big-trade bubbles, four
+ * indicator panes - and a market-profile tab opened underneath somebody else's chart.
+ *
+ * The two chart modes already stash the cluster, candle and text settings and put them back; the
+ * indicator row is the rest of the same dress. INDICATORS and RAIL are the one table the toolbar
+ * and the rail are both generated from, so this cannot drift from what the chrome offers: a
+ * plugin added there is stood down here on the day it is added.
+ *
+ * The grid stays - it is furniture, not a reading - and so does whatever the mode itself needs.
+ */
+const DRESS_PATHS = [...new Set([...INDICATORS, ...RAIL].map((i) => i.path))]
+  .filter((p) => p !== 'grid.showXGrid');
+
+/* The zoom ceiling belongs to the MODE, and the mode can change without a load - the quick menu
+   flips it - so it is applied from both places rather than only where the view is fitted. */
+function applyZoomCeiling() {
+  const perSession = Math.max(1, Math.round(1440 / tfMinutes()));
+  S.vp.maxCount = cfg('tpo.chartMode') ? perSession * TPO_MODE_MAX_PROFILES : 0;
+}
+
+function standDownIndicators(keep) {
+  const was = {};
+  for (const path of DRESS_PATHS) {
+    if (keep.includes(path)) continue;
+    const value = cfg(path);
+    if (typeof value !== 'boolean') continue;
+    was[path] = value;
+    if (value) setValidated(path, false);
+  }
+  return was;
+}
+
+function restoreIndicators(was) {
+  if (!was || typeof was !== 'object') return;
+  for (const [path, value] of Object.entries(was)) {
+    if (typeof value === 'boolean') setValidated(path, value);
+  }
+}
+
+/* Standing an indicator down can close a feed - the DOM window, the book column, the tape - and
+   the feed keys were read at the top of syncFeeds, before the dress changed. One more pass makes
+   the sockets agree with the toggles; it terminates, because the mode flag and its `last` have
+   already been reconciled by the time this runs, so the second pass changes nothing. */
+let dressing = false;
+function resyncAfterDress() {
+  if (dressing) return;
+  dressing = true;
+  try { syncFeeds(); } finally { dressing = false; }
+}
+
 function syncFeeds() {
   if (liveKey() !== lastLiveKey) { lastLiveKey = liveKey(); startLive(); }
   if (tapeKey() !== lastTapeKey) { lastTapeKey = tapeKey(); startTape(); }
@@ -2015,12 +2114,17 @@ function syncTpoMode() {
         candleMode: cfg('chart.candleMode'),
         textMode: cfg('chart.textMode'),
         tpoShow: cfg('tpo.show'),
+        /* The indicator row is part of the dress - see standDownIndicators. Stashed inside the
+           same record so the OFF flip gives back exactly one thing. */
+        indicators: standDownIndicators(['tpo.show']),
       }));
     } catch { /* private mode: the OFF flip falls back to leaving things as they are */ }
     setV(S.settings, 'tpo.show', true);
     setValidated('chart.clusterMode', 'Void');
     setValidated('chart.candleMode', 'None');
     setValidated('chart.textMode', 'None');
+    applyZoomCeiling();
+    resyncAfterDress();
   } else {
     let stash = null;
     try {
@@ -2031,6 +2135,9 @@ function syncTpoMode() {
       setValidated('chart.candleMode', stash.candleMode);
       setValidated('chart.textMode', stash.textMode);
       setValidated('tpo.show', !!stash.tpoShow);
+      restoreIndicators(stash.indicators);
+      applyZoomCeiling();
+      resyncAfterDress();
     }
   }
   saveSettings(S.settings);
@@ -2083,6 +2190,8 @@ function syncLiqMode() {
         textMode: cfg('chart.textMode'),
         liqShow: cfg('liqmap.show'),
         fitAxis: cfg('liqmap.fitAxis'),
+        /* A map tab opens on the map, not on top of whatever the last chart was wearing. */
+        indicators: standDownIndicators(['liqmap.show']),
       }));
     } catch { /* private mode: the OFF flip leaves things as they are */ }
     setV(S.settings, 'liqmap.show', true);
@@ -2095,6 +2204,7 @@ function syncLiqMode() {
     /* A candle a trader recognises, not the footprint's bordered box: this tab is read at a
        fortnight of hourly bars, where a bordered candle is a smudge with an outline. */
     setValidated('chart.candleMode', 'Color Candle');
+    resyncAfterDress();
   } else {
     let stash = null;
     try { stash = JSON.parse(localStorage.getItem(LIQ_STASH_KEY) || 'null'); } catch { /* none */ }
@@ -2105,6 +2215,8 @@ function syncLiqMode() {
       setValidated('chart.textMode', stash.textMode);
       setValidated('liqmap.show', !!stash.liqShow);
       setValidated('liqmap.fitAxis', !!stash.fitAxis);
+      restoreIndicators(stash.indicators);
+      resyncAfterDress();
     }
   }
   saveSettings(S.settings);
@@ -4525,8 +4637,29 @@ function draw() {
       if (tpoMult <= 1) {
         const span = Math.max(1e-9, S.vp.priceHi - S.vp.priceLo);
         const rowPxAt1 = L.price.h / Math.max(1, span / tick);
-        const need = 8 / Math.max(rowPxAt1, 1e-6);
-        tpoMult = [1, 2, 4, 5, 10, 20, 25, 50, 100].find((n) => n >= need) ?? 100;
+        /* THE ROW HEIGHT IS ALLOWED TO DRIFT BEFORE THE LADDER MOVES.
+         *
+         * This picked the first rung giving an eight-pixel row from the CURRENT price span, and
+         * the span changes on every frame of a zoom - so a wheel notch could cross a rung
+         * boundary, and crossing it re-buckets the model: every session's rows, value area and
+         * POC are recomputed at a different grid and the whole page reshuffles mid-gesture.
+         * That is the "it glitches when I zoom in and out" report, and it is also why the
+         * profile appeared to change shape rather than size.
+         *
+         * The reference does not do this at all - its TPO tick is a number you set
+         * (clusterMultiplierTPO, 8 on his install) and zooming only ever scales. Auto stays,
+         * because a sane default matters more here than there, but it HOLDS: the rung in force
+         * is kept while it still draws a row between five and twenty pixels, which is most of a
+         * zoom range, and only a change big enough to leave that band re-buckets anything. */
+        const rowPxFor = (m) => rowPxAt1 * m;
+        const held = S.tpoAutoMult;
+        if (held && rowPxFor(held) >= 5 && rowPxFor(held) <= 20) {
+          tpoMult = held;
+        } else {
+          const need = 8 / Math.max(rowPxAt1, 1e-6);
+          tpoMult = [1, 2, 4, 5, 10, 20, 25, 50, 100].find((n) => n >= need) ?? 100;
+          S.tpoAutoMult = tpoMult;
+        }
         tpoAuto = tpoMult > 1;
       }
       /* Built from the WHOLE loaded window, not the visible slice. A session cut at the viewport
@@ -7431,7 +7564,7 @@ cv.addEventListener('pointermove', (e) => {
       const at = pinchAnchor(
         { x: a.x - rect.left }, { x: b.x - rect.left }, g.left, g.width,
       );
-      const want = Math.max(ZOOM.min, Math.min(ZOOM.max, pinch.count * (pinch.dist / dist)));
+      const want = Math.max(ZOOM.min, Math.min(maxCount(S.vp), pinch.count * (pinch.dist / dist)));
       zoom(S.vp, S.bars.length, want / Math.max(1, S.vp.count), at);
       clampTraced('app');
       schedule();
@@ -7449,7 +7582,7 @@ cv.addEventListener('pointermove', (e) => {
        that is the edge that stays put when a time axis is stretched: the newest bar is the fixed
        point of the chart, and zooming about the finger would slide "now" around. */
     const f = 1 - (e.clientX - timeDrag.x) / 240;
-    const want = Math.max(ZOOM.min, Math.min(ZOOM.max, timeDrag.count * f));
+    const want = Math.max(ZOOM.min, Math.min(maxCount(S.vp), timeDrag.count * f));
     zoom(S.vp, S.bars.length, want / Math.max(1, S.vp.count), 1);
     clampTraced('time-axis');
     schedule();

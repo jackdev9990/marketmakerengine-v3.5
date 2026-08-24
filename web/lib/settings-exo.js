@@ -151,7 +151,13 @@ function tpoGroups() {
         profileCandleColor: color('Profile candle colour', C.dim),
         leftPadding: num('VA, Tails, Singles left padding', 0, 0, 200, 1),
         showTicksMultTop: bool('Show TPO Ticks per bar multiplier (top)', true),
-        showWidthMultChart: bool('Show TPO Profile Width multiplier (chart)', true),
+        /* OFF, at the owner's word: "I don't like the thing at the bottom that says minus one x
+           plus - it should just be a normal chart". The reference does paint that stepper on its
+           canvas and his install has it on, but a widget floating over the plot is the one piece
+           of furniture on this chart that no other chart here has, and it is what made a profile
+           tab read as a different application. The control it drove is TPO Profile Width
+           Multiplier, one row up in this same panel. */
+        showWidthMultChart: bool('Show TPO Profile Width multiplier (chart)', false),
       },
     },
 
@@ -172,8 +178,16 @@ function tpoGroups() {
         monoColor: color('TPO Mono colour', C.vwap),
         outsideVaColor: color('Outside VA colour', C.faint),
         letterColorMode: pick('TPO Letter color mode', 'TPO Letters VA Color', TPO_LETTER_MODES),
-        letterVaColor: color('TPO Letter, VA colour', C.vwap),
-        letterOutsideVaColor: color('TPO Letter, outside VA colour', C.faint),
+        /* THE LETTER HAS TO READ AGAINST ITS OWN BLOCK.
+         *
+         * These were the block colours themselves - the value-area blue for a letter printed ON
+         * the value-area blue, and the outside-VA grey on the outside-VA grey - so at the zoom
+         * where letters finally appear they were the same colour as the thing behind them and
+         * the profile read as a smudge with a texture. The reference prints dark characters on
+         * its light blocks. Ink chosen for the ground, then: near-black inside the value area,
+         * near-white outside it. */
+        letterVaColor: color('TPO Letter, VA colour', '#10141f'),
+        letterOutsideVaColor: color('TPO Letter, outside VA colour', '#cfd6e2'),
         letterOpacity: num('TPO Letter opacity', 100, 1, 100, 1),
         minFontForLetters: num('Min. font size to show Letters', 3, 1, 20, 1),
         letterWidthRatio: num('Letter auto-size Width ratio', 1.5, 0.5, 5, 0.1),
