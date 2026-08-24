@@ -49,9 +49,8 @@ const MAX_MARKS = 60;
    rule. */
 const TOP_PAD = 8;
 /* HOW MUCH ROOM THE CHROME NEEDS ABOVE THE PLOT: the toolbar strip, a gap, and the line of OHLC
-   under it. Both views carry exactly one strip now - the heatmap's controls used to be a second
-   floating row, which is where the old 66 came from - so there is one number and the two views
-   agree by construction. */
+   under it. Both tabs carry exactly one strip, so there is one number and they agree by
+   construction. */
 
 /* And the same for the map and the stops, which carry ONE row of controls. Without it the plot
    started at the very top of the canvas, so a level near the top of the band was drawn underneath
@@ -375,11 +374,9 @@ export function renderLiqmap(host, handlers = {}) {
     }, 2700);
   };
 
-  /* THE PICTURE HAS TO BE ABLE TO LEAVE. Every liquidation heatmap anybody has ever seen, they saw
-     as a screenshot - that is how this instrument travels. Until now the only way to make one was
-     the reader's own snipping tool, which crops badly, keeps no context and carries no
-     attribution. On the tab row rather than the heatmap's own control line, because the map and
-     the stops are just as worth posting. */
+  /* THE PICTURE HAS TO BE ABLE TO LEAVE. Every liquidation map anybody has ever seen, they saw as
+     a screenshot - that is how this instrument travels. Until now the only way to make one was the
+     reader's own snipping tool, which crops badly, keeps no context and carries no attribution. */
   const shot = el('button', 'lv-shot');
   shot.type = 'button';
   shot.title = 'Copy this view as an image';
@@ -460,7 +457,7 @@ export function renderLiqmap(host, handlers = {}) {
    *
    * The board is a fixed 290px column and the stage takes what is left, which on a phone is about
    * a hundred pixels - so the whole instrument was a sliver of colour beside a list, and the
-   * heatmap, which is the reason to open this at all, could not be read. Stacked, the map gets the
+   * map, which is the reason to open this at all, could not be read. Stacked, it gets the
    * full width and the board is a scroll away, which is the ordinary answer and the right one.
    *
    * Measured off the ROOT rather than the viewport for the same reason the control row is: this
@@ -512,9 +509,6 @@ export function renderLiqmap(host, handlers = {}) {
     st.view = null;
     st.priceZoom = 1;
     st.priceOff = 0;
-    st.history = null;
-    st.heatField = null;
-    st.heatCandles = [];
     st.hits = null;
     st.marks = null;
     st.selectedPrice = null;
@@ -971,34 +965,6 @@ const LIQ_PREVIEW = 3;
     }
   };
 
-  /* ------------------------------------------------------- the heat field
-
-     Everything the heatmap needs that the wall view does not: its own time window (the archive
-     runs for days, the wall is a snapshot), its own candles at a resolution that suits that
-     window, and a raster built by lib/liqheat.js. The header of that file records why this is a
-     field of colour rather than the grid of rectangles it used to be. */
-
-  /* The heatmap draws the same candles the chart next door would, over its own window - the price
-     path was a bare white polyline before, which is the one thing on a trading surface that reads
-     as a placeholder. */
-
-  const heatMessage = (ctx, w, h, text) => {
-    ctx.fillStyle = 'rgba(154,160,178,0.85)';
-    ctx.font = cfont(12);
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(text, w / 2, h / 2);
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'alphabetic';
-  };
-
-  /* WHICH SIDE THE FIELD IS SHOWING. Longs liquidate below the mark as forced selling, shorts
-     above as forced buying, so the two barely overlap - but "show me only the side that would be
-     selling into me" is a real question, and it is one only a map built from real positions can
-     answer at all. */
-  const sideOf = (b) => (st.heatSide === 'long' ? (b[1] || 0)
-    : st.heatSide === 'short' ? (b[2] || 0)
-      : (b[1] || 0) + (b[2] || 0));
 
   /* ONE CARD, wherever the reading comes from. The first line is the quiet one - a timestamp or a
      kind - and the rest are the facts; it is clamped inside the plot on both axes, because a
@@ -1092,7 +1058,7 @@ const LIQ_PREVIEW = 3;
     ctx.restore();
   };
 
-  /* The render, following the reference top to bottom: heat lines, price on top, mark,
+  /* The render, following the reference top to bottom: level bars, price on top, mark,
      axes, crosshair. */
   /* ONE REDRAW PER FRAME.
    *
@@ -1472,7 +1438,7 @@ const LIQ_PREVIEW = 3;
        * against his BTCUSD chart was usually not showing candles at all. The real chart has no such
        * mode; when its bars get narrow it draws HL, and it draws it through the same function. That
        * rule is copied exactly rather than approximated, so the two panes agree at every width. */
-      /* Same rule as the heatmap's: a candle is as wide as the time it covers. */
+      /* A candle is as wide as the time it covers. */
       const bodyW = liqheat.candleWidth(st.candles, tSpan, plotW, 0.62);
       const cellW = bodyW / 0.62;
       drawBarMark(ctx, st.geom, st.candles, bodyW);
@@ -1733,7 +1699,7 @@ const LIQ_PREVIEW = 3;
    *
    * A hit is a point in time AND price, so proximity has to be measured on the plot: two
    * liquidations a dollar apart are the same dot on a band twenty thousand wide, and two an hour
-   * apart at the same price are not. Only ever consulted on the heatmap, where hits are drawn. */
+   * apart at the same price are not. Only ever consulted on the levels tab, where hits are drawn. */
   /* The marks, merged in PIXEL space and cached against the geometry that produced them, so the
      picture, the readout and the click target can never disagree about what is a mark. */
   const hitMarks = () => {
