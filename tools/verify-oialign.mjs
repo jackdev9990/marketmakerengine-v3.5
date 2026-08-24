@@ -53,12 +53,19 @@ const MEASURE = () => {
   const near = (a, b, c, R, G, B, t = 12) => Math.abs(a - R) < t && Math.abs(b - G) < t && Math.abs(c - B) < t;
   const isCandle = (a, b, c) => near(a, b, c, 38, 166, 154) || near(a, b, c, 239, 83, 80);
   const isOi = (a, b, c) => near(a, b, c, 63, 127, 212) || near(a, b, c, 216, 72, 60);
+  /* ONE snapshot, then read it. Row-at-a-time getImageData walks the canvas over several hundred
+     calls, and on a LIVE chart the frame underneath repaints while that is happening - so edges
+     from two different views of the tape end up in one measurement and the pane looks as if its
+     columns disagree with each other. It cost an hour of chasing a "production-only" failure that
+     was the harness, not the chart. */
+  const FRAME = ctx.getImageData(0, 0, W, H).data;
   const runs = (y, test) => {
-    const d = ctx.getImageData(0, y, W, 1).data;
+    const row = y * W * 4;
     const out = [];
     let s = -1;
     for (let x = 0; x < W; x++) {
-      const on = test(d[x * 4], d[x * 4 + 1], d[x * 4 + 2]);
+      const i = row + x * 4;
+      const on = test(FRAME[i], FRAME[i + 1], FRAME[i + 2]);
       if (on && s < 0) s = x;
       if (!on && s >= 0) { out.push([s, x - 1]); s = -1; }
     }
@@ -68,16 +75,23 @@ const MEASURE = () => {
 
   /* The OI band, found by colour rather than by layout. Every row in it is read: one row holds
      only the columns that happen to cross it, which is a sample of the pane and not a picture. */
+  /* A BLOCK is nearly as wide as its bar. Anything much narrower is not a column: a wick is one
+     pixel, and the pane prints its reading ON the block it belongs to, so the label's glyphs punch
+     the run into six-pixel fragments whose edges are wherever a digit happened to fall. Measuring
+     those was a "production-only" failure for an hour - production simply had a zoom where the
+     labels fit. */
+  const barW = window.__clusDiag?.bw ?? 0;
+  const isBlock = (a, b) => b - a + 1 >= Math.max(4, barW * 0.6);
   let top = -1;
   let bot = -1;
   for (let y = Math.floor(H * 0.55); y < H; y++) {
-    if (runs(y, isOi).some((q) => q[1] - q[0] >= 3)) { if (top < 0) top = y; bot = y; }
+    if (runs(y, isOi).some((q) => isBlock(q[0], q[1]))) { if (top < 0) top = y; bot = y; }
   }
   if (top < 0) return { error: 'no open interest columns on the canvas' };
   const edges = new Set();
   for (let y = top; y <= bot; y++) {
     for (const [a, b] of runs(y, isOi)) {
-      if (b - a < 3) continue;         // a wick, not a block
+      if (!isBlock(a, b)) continue;
       /* The run's own bounds ARE the slot boundaries, give or take the one-device-pixel inset a
          directional block is drawn with; a run clipped by the plot edge has no honest boundary. */
       if (a > 1) edges.add(a);
@@ -106,7 +120,7 @@ const MEASURE = () => {
   }
   return {
     W, H, top, edges: [...edges].sort((a, b) => a - b),
-    candles: candles.map((q) => q.c), bw: window.__clusDiag?.bw ?? 0,
+    candles: candles.map((q) => q.c), bw: barW,
   };
 };
 
@@ -172,11 +186,19 @@ async function run(name, wantW, wantGutter) {
     bad++;
     return;
   }
-  /* Every block edge belongs on a slot boundary, and the slots are centred on the candles. */
+  /* Every block edge belongs on a slot boundary, and the slots are centred on the candles.
+   *
+   * Only the edges INSIDE the span of candles actually found: the outermost bar can be a doji with
+   * a two-pixel body and no wick worth the name, which the column vote misses, and its block then
+   * has no candle to be measured against. That is a hole in the measurement, not a misalignment,
+   * and left in it failed a correct frame about one run in three. */
   const half = m.bw / 2;
+  const lo = m.candles[0] - half - TOL;
+  const hi = m.candles[m.candles.length - 1] + half + TOL;
   let worst = 0;
   let worstAt = 0;
   for (const e of m.edges) {
+    if (e < lo || e > hi) continue;
     let best = Infinity;
     for (const c of m.candles) best = Math.min(best, Math.abs(Math.abs(e - c) - half));
     if (best > worst) { worst = best; worstAt = e; }
