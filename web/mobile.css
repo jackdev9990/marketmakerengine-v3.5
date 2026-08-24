@@ -292,6 +292,15 @@
     -webkit-overflow-scrolling: touch;
   }
   .mtabs-scroll::-webkit-scrollbar { display: none; }
+  /* THE EDGES SAY THERE IS MORE. Six tabs is 637 points of content in a 290-point track, and a
+     tab sliced flat by the edge of a row reads as a tab that was cut off rather than one that is
+     scrolled. Eight points of fade on each end is the standard cue and costs nothing: the mask
+     is on the scroller, so it travels with the content rather than sitting over it as a box that
+     would eat a press. */
+  .mtabs-scroll {
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 8px, #000 calc(100% - 8px), transparent 100%);
+    mask-image: linear-gradient(to right, transparent 0, #000 8px, #000 calc(100% - 8px), transparent 100%);
+  }
   .mtab {
     flex: 0 0 auto;
     scroll-snap-align: start;
@@ -1187,7 +1196,12 @@
    * else. They had drifted to 32, 34 and 36 across five files, all of them under the floor and
    * none of them agreeing. They sit in a horizontal scroller, so the whole cost of fixing this is
    * six points of height on one row. */
-  .ip-pill, .ip-tab, .nw-chip, .im-cat { min-height: var(--m-ctl); }
+  .ip-pill, .ip-tab, .im-cat { min-height: var(--m-ctl); }
+  /* The wire's categories live INSIDE a 46-point header rather than in a strip of their own, so
+     at forty they fill it edge to edge and stop reading as chips at all - the lit one becomes a
+     tab. Thirty-four keeps the pill and still clears the floor by more than the rows beneath it,
+     which are the thing this view is actually scrolled and pressed. */
+  .nw-chip { min-height: 34px; }
   /* THE PROFILE BOARD'S CONTROLS ARE ONE STRIP, NOT THREE ROWS. Eleven chips wrapping at thumb
      height took three hundred points off the top of an 844-point screen before the profile it is
      all for got a pixel. A row that scrolls sideways costs one row whatever is in it, and the

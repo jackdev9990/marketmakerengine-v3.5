@@ -77,7 +77,7 @@ const SECTIONS = () => [
       { id: 'autoScale', icon: 'fitHeight', label: 'Auto scale' },
       { id: 'now', icon: 'toEnd', label: 'Jump to now' },
       { id: 'snapshot', icon: 'camera', label: 'Save an image' },
-      { id: 'shortcuts', icon: 'keyboard', label: 'Gestures and keys' },
+      { id: 'shortcuts', icon: 'keyboard', label: 'Gestures' },
       { id: 'feedback', icon: 'send', label: 'Send feedback' },
     ],
   },
