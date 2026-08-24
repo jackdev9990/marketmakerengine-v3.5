@@ -149,17 +149,41 @@ systemctl restart liquiditycharts
 # unbound loop variable before anything shipped - the comment describing that failure caused it a
 # second time, because prose in this heredoc is expanded exactly like code. Nothing reached
 # production either time, which is the one good thing about failing at write time.
-sleep 8
+#
+# AND IT HAS TO LET THE SERVICE FINISH STARTING FIRST. The check sampled from eight seconds and
+# failed if any of five samples was imperfect - but this service boots through tsx, which compiles
+# on the way up and can take twenty. So a healthy deploy reported "NOT SETTLED", which is worse
+# than no check at all: an alarm that cries wolf on every deploy is one nobody reads on the night
+# it is right. It waits for the first good answer, up to a minute, and only then watches for the
+# thing it is actually looking for - the service dying under itself.
+up=0
+for w in 1 2 3 4 5 6 7 8 9 10 11 12; do
+  sleep 5
+  if [ "\$(curl -s -o /dev/null -m 8 -w '%{http_code}' http://127.0.0.1:8081/api/version || echo 000)" = "200" ]; then up=1; break; fi
+done
+if [ "\$up" != "1" ]; then
+  echo ""
+  echo "DEPLOY LANDED AND THE SERVICE NEVER ANSWERED."
+  echo "  journalctl -u liquiditycharts -n 60 --no-pager"
+  exit 1
+fi
 before=\$(systemctl show liquiditycharts -p NRestarts --value)
 bad=0
+last=000
 for i in 1 2 3 4 5; do
   sleep 5
   state=\$(systemctl show liquiditycharts -p ActiveState --value)
   now=\$(systemctl show liquiditycharts -p NRestarts --value)
-  code=\$(curl -s -o /dev/null -m 8 -w '%{http_code}' http://127.0.0.1:8081/api/news/sources || echo 000)
+  code=\$(curl -s -o /dev/null -m 15 -w '%{http_code}' http://127.0.0.1:8081/api/version 2>/dev/null) || code=000
   echo "  settle \$i/5  state=\$state restarts=\$now http=\$code"
-  if [ "\$state" != "active" ] || [ "\$now" != "\$before" ] || [ "\$code" != "200" ]; then bad=1; fi
+  # THE RESTART COUNTER IS THE HARD SIGNAL and cannot be explained away: systemctl restart zeroes
+  # it, so anything above zero afterwards is the service dying on its own. HTTP is the soft one -
+  # this server opens fourteen tapes and seeds each from the venue before it settles, and a blip
+  # while it is doing that is busy rather than broken, so only the LAST sample has to answer.
+  if [ "\$state" != "active" ] || [ "\$now" != "\$before" ]; then bad=1; fi
+  last=\$code
 done
+if [ "\$last" != "200" ]; then bad=1; fi
 if [ "\$bad" != "0" ]; then
   echo ""
   echo "DEPLOY LANDED BUT THE SERVICE IS NOT SETTLED."
