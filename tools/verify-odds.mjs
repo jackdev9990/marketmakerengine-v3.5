@@ -74,15 +74,28 @@ const many = Array.from({ length: 9 }, (_, i) => ({
   prob: 0.5, dayPrev: 0.5 - (0.05 + i * 0.01), url: 'u', volume: 5_000,
 }));
 const first = toItems(many);
-const second = toItems(many);
 if (first.length < 1) bad('nine moving questions filed nothing');
-if (first.length + second.length < many.length) {
-  bad(`${many.length} moving questions produced only ${first.length}+${second.length} rows across two polls - the cap is swallowing them`);
-}
 /* The biggest mover leads: question 8 travelled 13 points, question 0 travelled 5. */
 if (first[0] && !first[0].title.startsWith('Question 8')) {
   bad(`the cap kept "${first[0].title}" first - the biggest mover should lead`);
 }
+/* Poll until it goes quiet. Every one of the nine has to arrive eventually - the cap delays, it
+   does not discard - and the run has to actually END, or rows are being republished forever. */
+const drained = new Set(first.map((r) => r.title));
+let polls = 1;
+for (; polls < 12; polls++) {
+  const more = toItems(many);
+  if (!more.length) break;
+  if (more.length > 3) bad(`a poll filed ${more.length} rows with the cap at three`);
+  for (const r of more) {
+    if (drained.has(r.title)) bad(`"${r.title}" was published twice`);
+    drained.add(r.title);
+  }
+}
+if (drained.size !== many.length) {
+  bad(`${many.length} moving questions produced ${drained.size} rows across ${polls} polls - the cap is swallowing them`);
+}
+if (polls >= 12) bad('the odds source never went quiet - it is republishing unchanged markets');
 
 /* --------------------------------------------------------------- 4. the sentence is the reason
  * A row published because it moved against what this feed last SAID must quote that move, not the

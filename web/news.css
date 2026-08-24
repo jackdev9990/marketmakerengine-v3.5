@@ -14,6 +14,17 @@
  * row's own gap; it changes no colours and no sizes that carry meaning.
  */
 
+/* THE VIEW INSIDE A FLOATING WINDOW. `.nw-root` is absolute and pinned to its host's edges, so the
+   host has to be a positioned box with a size of its own - the window frame supplies the size, this
+   supplies the positioning context. Overflow hidden because the frame is already rounded and a
+   scrolling list would otherwise square off its bottom corners. */
+.nw-winbody {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
 .nw-root {
   position: absolute;
   inset: 0;
@@ -71,8 +82,16 @@
   align-items: center;
   gap: 3px;
   min-width: 0;
+  flex: 1 1 auto;
   overflow-x: auto;
   scrollbar-width: none;
+  /* A CUT CHIP MUST READ AS "THERE IS MORE", NOT AS BROKEN.
+   *
+   * This strip has always scrolled, but with the scrollbar hidden a narrow header simply ended
+   * mid-word - "Mac" where Macro should be - which looks like a layout that failed rather than one
+   * that scrolls. The fade is the standard tell. It sits over empty background whenever the chips
+   * fit, because the strip grows to fill the row, so it costs nothing in the common case. */
+  mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent);
 }
 .nw-cats::-webkit-scrollbar { display: none; }
 
@@ -91,6 +110,10 @@
   padding: 0 8px;
   color: var(--ink-faint);
   max-width: 200px;
+  /* Searching is occasional and the category chips are the filter people actually use, so when the
+     header runs out of room this is what gives way - down to a field still wide enough to read a
+     word or two of what was typed in it. */
+  min-width: 116px;
 }
 .nw-searchwrap:focus-within { color: var(--ink-dim); }
 
@@ -703,3 +726,28 @@
   .nw-name { display: none; }
   .nw-chip { padding: 0 6px; font-size: var(--t-xs); }
 }
+
+/* NO FLOATING WINDOW ON A PHONE.
+ *
+ * lib/window.js turns every window into a bottom sheet under 640px, and a news feed in a sheet
+ * opens at the 160px minimum with no grip to pull it taller - strictly worse than the full-height
+ * view the control was pressed from. A window is a desktop idea: it earns its place by letting one
+ * feed sit beside a chart, and there is no beside on a phone.
+ *
+ * In CSS rather than in the render, because the toolbar is built once and the viewport is not: a
+ * button decided at render time survives the window being dragged narrow. */
+@media (max-width: 640px) {
+  .nw-windowbtn { display: none; }
+}
+
+/* THE FEED FILLS ITS WINDOW.
+ *
+ * `.nw-root` is `position: absolute; inset: 0` because every other place it is mounted is a panel
+ * that already has a size. Dropped into the generic window frame it had nothing to resolve
+ * against: the body scrolled, the wrapper collapsed to zero height, and the window drew a perfect
+ * title bar over 150 rows that were all in the DOM and none of them on screen.
+ *
+ * The window is the box; the feed scrolls inside itself, so the frame's own scrolling is turned
+ * off rather than left to fight it. */
+.win.news-win .win-body { overflow: hidden; }
+.win.news-win .nw-winbody { position: relative; height: 100%; min-height: 0; }

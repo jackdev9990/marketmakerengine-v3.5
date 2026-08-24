@@ -30,6 +30,7 @@
 import { lucide } from './icons.js';
 import { showMenuAt } from './menu.js';
 import { ago, clock, exact, pillPrice, pct, tone, monogram, CATS, KIND_GROUP } from './news-format.js';
+import { openWindow, focusWindow, isOpen } from './window.js';
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -54,9 +55,6 @@ const K = {
   cats: 'orderflow.news.cats.v1',
   muted: 'orderflow.news.muted.v1',
   tradeable: 'orderflow.news.tradeable.v1',
-  /* Where the detached window was and how big, so reopening it puts it back rather than dropping a
-     default-sized box in the middle of the screen every time. */
-  win: 'orderflow.news.window.v1',
   pillMode: 'orderflow.news.pills.v1',
   timeMode: 'orderflow.news.time.v1',
   density: 'orderflow.news.density.v1',
@@ -134,9 +132,6 @@ export function closeNews() {
 export function renderNews(host, handlers = {}) {
   let inst = null;
   const root = el('div', 'nw-root');
-  /* Set by app.js from `?detached=1`. The view reads it rather than being told, because the same
-     view is mounted by three different doors and only the URL knows which window this is. */
-  const detached = document.body.classList.contains('detached-view');
 
   /* ------------------------------------------------------------------ state */
   const state = {
@@ -197,8 +192,9 @@ export function renderNews(host, handlers = {}) {
      grid it boots bare, with no tab strip, so its header is the handle someone drags to move
      it. One class, so the page arms whichever view it mounted - see armPanelHandle. */
   const head = el('div', 'nw-head panel-head');
-  /* Back goes where it came from - which in a detached window is nowhere, so it is not drawn. */
-  if (handlers.onBack && !detached) {
+  /* Back goes where it came from - which inside a floating window is nowhere, so it is not drawn
+     there: the window's own title bar is how that one is put away. */
+  if (handlers.onBack && !handlers.windowed) {
     const back = el('button', 'newtab-back');
     back.type = 'button';
     back.appendChild(lucide('chevronLeft', 14));
@@ -209,7 +205,10 @@ export function renderNews(host, handlers = {}) {
   const title = el('div', 'nw-title');
   const dot = el('span', 'nw-dot');
   title.appendChild(dot);
-  title.appendChild(el('span', 'nw-name', 'News'));
+  /* The window's title bar already says News, and saying it again directly underneath is the kind
+     of doubled label that makes a panel look assembled rather than designed. The live dot and the
+     source count stay - those carry state the title bar does not. */
+  if (!handlers.windowed) title.appendChild(el('span', 'nw-name', 'News'));
   const status = el('span', 'nw-status', 'connecting');
   title.appendChild(status);
   head.appendChild(title);
@@ -262,45 +261,24 @@ export function renderNews(host, handlers = {}) {
   filterBtn.appendChild(filterCount);
   tools.appendChild(filterBtn);
 
-  /* DETACH: the feed in a window of its own.
+  /* THE FEED IN A WINDOW, INSIDE THE PAGE.
    *
-   * He asked to size the feed like a window rather than through the split grid, and a real window
-   * is the honest way to give him that - the operating system already draws resize edges on all
-   * four sides, remembers which monitor it was on, and puts a close button in the corner, none of
-   * which needs building here. An in-page resizable box would be an imitation of a window with a
-   * worse grip and a close button that has to be explained.
+   * The first cut of this opened a real browser window, on the reasoning that the operating system
+   * already draws resize edges and remembers monitors. He was clear that is not what he wanted: a
+   * window inside the site, the way a terminal floats its panels, movable anywhere and sized by its
+   * own edges.
    *
-   * Named, so a second click focuses the window that is already open rather than stacking another
-   * one on top of it. Not drawn inside the detached window itself, where it would offer to detach
-   * a thing that is already detached. */
-  if (!detached) {
-    const popBtn = el('button', 'ctl nw-tool');
+   * Which this application already has - `openWindow` in lib/window.js drags by the title bar,
+   * resizes from every edge, remembers each window's geometry by id, and stacks by focus. Building
+   * a second floating-window implementation next to it is how one of them quietly stops matching
+   * the other, so this is the same frame the DOM ladder and the settings window use. */
+  if (!handlers.windowed) {
+    const popBtn = el('button', 'ctl nw-tool nw-windowbtn');
     popBtn.type = 'button';
-    popBtn.title = 'Open the feed in its own window';
-    popBtn.setAttribute('aria-label', 'Open the feed in its own window');
+    popBtn.title = 'Open the feed in a window';
+    popBtn.setAttribute('aria-label', 'Open the feed in a window');
     popBtn.appendChild(lucide('maximize', 13));
-    popBtn.addEventListener('click', () => {
-      const saved = read(K.win, null) || {};
-      const w = Math.max(360, Math.min(Number(saved.w) || 520, screen.availWidth));
-      const h = Math.max(320, Math.min(Number(saved.h) || 820, screen.availHeight));
-      /* Where it was, when that is still on a screen this machine has - a window remembered from a
-         monitor that has since been unplugged opens off the edge of the world. */
-      const x = Number.isFinite(saved.x) && saved.x > -w && saved.x < screen.availWidth ? saved.x : undefined;
-      const y = Number.isFinite(saved.y) && saved.y > -h && saved.y < screen.availHeight ? saved.y : undefined;
-      const feat = ['popup=yes', `width=${Math.round(w)}`, `height=${Math.round(h)}`];
-      if (x !== undefined) feat.push(`left=${Math.round(x)}`);
-      if (y !== undefined) feat.push(`top=${Math.round(y)}`);
-      const cat = state.cats.size === 1 ? `:${[...state.cats][0]}` : '';
-      const win = window.open(
-        `chart.html?panel=news-window&view=news${cat}&detached=1`,
-        'lc-news-window',
-        feat.join(','),
-      );
-      /* A blocked popup is silent otherwise, and the reader is left pressing a button that does
-         nothing. */
-      if (!win) popBtn.title = 'Your browser blocked the window. Allow pop-ups for this site.';
-      else win.focus();
-    });
+    popBtn.addEventListener('click', () => openNewsWindow(handlers));
     tools.appendChild(popBtn);
   }
 
@@ -1372,37 +1350,6 @@ export function renderNews(host, handlers = {}) {
 
      The rows that are NOT counting seconds are unchanged by the extra passes: writing "3h ago" over
      "3h ago" is a no-op the browser does not repaint. */
-  /* THE WINDOW REMEMBERS ITSELF. Sizing it is the whole reason it exists, so a window dragged to
-     the right shape and reopened at a default one would be the feature failing at its only job.
-     Written on a settle rather than on every frame of a drag: a resize fires continuously, and
-     localStorage is synchronous. */
-  if (detached) {
-    let settle = null;
-    const remember = () => {
-      clearTimeout(settle);
-      settle = setTimeout(() => {
-        try {
-          write(K.win, {
-            w: window.outerWidth, h: window.outerHeight,
-            x: window.screenX, y: window.screenY,
-          });
-        } catch { /* a window that cannot write its size still shows the news */ }
-      }, 400);
-    };
-    window.addEventListener('resize', remember);
-    /* Moving a window fires no event anywhere, so the position is also taken on the way out - which
-       is the moment it is worth keeping. */
-    window.addEventListener('pagehide', () => {
-      clearTimeout(settle);
-      try {
-        write(K.win, {
-          w: window.outerWidth, h: window.outerHeight, x: window.screenX, y: window.screenY,
-        });
-      } catch { /* nothing to be done about it here */ }
-    });
-    state.onWinResize = remember;
-  }
-
   state.ticker = setInterval(tickAges, 1000);
   state.quoteTimer = setInterval(() => { void refreshQuotes(); }, QUOTE_MS);
   const healthTimer = setInterval(() => { if (!filterPanel.hidden) void loadHealth(); }, 30_000);
@@ -1422,4 +1369,41 @@ export function renderNews(host, handlers = {}) {
   };
   live.add(inst);
   return inst;
+}
+
+/* ONE NEWS WINDOW, and reopening focuses it rather than stacking another.
+ *
+ * The window frame owns the geometry - lib/window.js saves it per id, so where he drags it and how
+ * big he makes it survives a reload without this file knowing anything about pixels.
+ *
+ * `windowed` is what stops the copy inside the window offering to open a window: the same view
+ * renders in both places and only its host differs. */
+const NEWS_WIN_ID = 'news';
+
+export function openNewsWindow(handlers = {}) {
+  if (isOpen(NEWS_WIN_ID)) { focusWindow(NEWS_WIN_ID); return; }
+  const body = el('div', 'nw-winbody');
+  let inner = null;
+  const rec = openWindow({
+    id: NEWS_WIN_ID,
+    title: 'News',
+    body,
+    /* Wide enough for the header to hold everything it has: the category chips are 240px, the
+       search field 200, the tools 60, and the source count the rest. At 520 the chips strip was
+       172px holding 240 and three of the five categories were scrolled out of sight - a filter
+       nobody can see is a filter nobody uses. He can still drag it narrower, which is what the
+       fade on the strip is for. */
+    w: 660,
+    h: 760,
+    side: 'right',
+    onClose: () => { inner?.destroy(); inner = null; },
+  });
+  /* The frame is generic and this feed is not: `.nw-root` is `position: absolute; inset: 0`, so it
+     needs a host with a height and a position to resolve against, and a plain div inside a
+     scrolling body has neither. Marked here rather than styled by `:has`, so the rule reads as
+     what it is. See `.win.news-win` in news.css. */
+  rec.node.classList.add('news-win');
+  /* Everything the host view could do, minus the two that make no sense in a frame that has its
+     own title bar and its own close. */
+  inner = renderNews(body, { ...handlers, onBack: null, windowed: true });
 }

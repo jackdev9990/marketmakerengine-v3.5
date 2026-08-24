@@ -49,8 +49,14 @@ const POLY_MIN_VOL_USD = 20_000;
    keyless API - there is no reason to open twenty sockets at once to a service doing us a
    favour. */
 const LANES = 4;
-/* A volatile hour must not empty the feed of everything else. */
-const MAX_PER_POLL = 5;
+/* A volatile hour must not empty the feed of everything else.
+ *
+ * Three rather than five, measured off the real thing: on a cold baseline the first poll published
+ * five prediction-market rows at once and they arrived as a block of five near-identical sentences
+ * at the top of a feed of Bloomberg and Reuters headlines - the automated look this feed is built
+ * to avoid, even though every row was true and distinct. Nothing is lost by holding them back;
+ * anything over the cap keeps no baseline and publishes on the next poll. */
+const MAX_PER_POLL = 3;
 /* THE INFORMATIVE BAND. A market at 100% is not a forecast, it is a settled bet still being
    quoted, and "Will Bitcoin be above $74,000 today: 100%, up 4 points" is the shape that makes a
    feed look automated. Polymarket's daily up-or-down markets spend most of the session pinned at

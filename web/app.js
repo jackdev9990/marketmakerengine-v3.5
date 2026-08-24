@@ -755,14 +755,6 @@ const PANEL = QS.get('panel') || null;
  * A body class rather than a build flag, so the same page serves both and nothing forks. */
 if (QS.get('bare') === '1') document.body.classList.add('bare-chart');
 
-/* DETACHED: this page IS the view, in a window of its own.
- *
- * `bare` was written for the liquidation map embedding the real chart, so it also strips the
- * toolbar down to the timeframe controls - right there, wrong here, because a detached news feed
- * still needs its own header. This hides only what belongs to the SHELL: the tab strip nothing can
- * switch to, the rail, the status bar, and the close button that would leave an empty window
- * behind. The window's own frame is the chrome, which is the whole point of detaching it. */
-if (QS.get('detached') === '1') document.body.classList.add('detached-view');
 
 const inShell = PANEL != null && window.parent !== window;
 
