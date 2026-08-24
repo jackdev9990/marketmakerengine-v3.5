@@ -92,6 +92,11 @@ const mids = new Map<string, number>();
 const askedAt = new Map<string, number>();
 const announced = new Set<number>();
 const queue: string[] = [];
+/* Wallets the venue has said out loud placed a TWAP, which is a fact rather than a suspicion.
+   Small, because placements arrive at about one a minute and anything waiting behind sixty of
+   them is outside the freshness window anyway. */
+const urgent: string[] = [];
+const URGENT_MAX = 60;
 const queued = new Set<string>();
 let asksThisMinute = 0;
 let minuteAt = 0;
@@ -100,10 +105,10 @@ let startedAt = 0;
 let sink: ((e: TwapStart) => void) | null = null;
 
 const status = {
-  slices: 0, candidates: 0, asks: 0, errors: 0, found: 0, mids: 0, waiting: 0, dropped: 0,
+  slices: 0, orders: 0, candidates: 0, asks: 0, errors: 0, found: 0, mids: 0, waiting: 0, dropped: 0,
 };
 
-export const hlTwapStatus = () => ({ ...status, queued: queue.length, announced: announced.size });
+export const hlTwapStatus = () => ({ ...status, queued: queue.length, urgent: urgent.length, announced: announced.size });
 
 async function refreshMids(): Promise<void> {
   for (const dex of DEXES) {
@@ -125,6 +130,35 @@ async function refreshMids(): Promise<void> {
     } catch { status.errors++; }
   }
   status.mids = mids.size;
+}
+
+/* THE ORDER ITSELF, from Hyperliquid's global transaction stream - see hlChain.ts.
+ *
+ * The tape route below infers a TWAP from its FILLS, so it cannot see one until a slice has
+ * printed and it cannot see one that never fills at all. A `twapOrder` action is the order being
+ * placed, and it arrives seconds before the first slice.
+ *
+ * It still asks twapHistory rather than reading the action's own fields. The action names its
+ * asset by ID - 110054 for a builder-dex market - and turning an id back into a coin means
+ * carrying a map of three universes that changes whenever a market is listed. twapHistory answers
+ * with the coin's NAME, the exact size, the duration and the side, which is the whole row. So the
+ * stream decides WHEN to ask and the venue still decides WHAT is true; and because a placement is
+ * a fact rather than a guess, it skips the per-coin cooldown the tape route needs. */
+export function noteTwapOrder(address: string): void {
+  if (!started || !address) return;
+  status.orders++;
+  if (queued.has(address)) return;
+  queued.add(address);
+  /* ITS OWN QUEUE, drained first. Sharing the tape's would have been a bug rather than a shortcut:
+     that one is a FIFO trimmed from the front, because its front is its oldest entry, and a
+     placement pushed to the front to jump the line would be the first thing evicted under the
+     load that makes jumping the line matter. Two disciplines, two queues. */
+  urgent.push(address);
+  while (urgent.length > URGENT_MAX) {
+    const gone = urgent.shift()!;
+    queued.delete(gone);
+    status.dropped++;
+  }
 }
 
 /** THE TELL. One zero-hash trade means this wallet is working a TWAP on this coin. */
@@ -234,9 +268,9 @@ function pump(): void {
   const now = Date.now();
   if (now - refusedAt < REFUSED_PAUSE_MS) return;
   if (now - minuteAt > 60_000) { minuteAt = now; asksThisMinute = 0; }
-  while (queue.length) {
-    if (asksThisMinute >= ASKS_PER_MIN) { status.waiting = queue.length; return; }
-    const addr = queue.shift()!;
+  while (urgent.length || queue.length) {
+    if (asksThisMinute >= ASKS_PER_MIN) { status.waiting = urgent.length + queue.length; return; }
+    const addr = (urgent.length ? urgent.shift() : queue.shift())!;
     queued.delete(addr);
     asksThisMinute++;
     void ask(addr);
