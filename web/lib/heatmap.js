@@ -472,10 +472,15 @@ function drawLegend(ctx, g, built, opts) {
     ctx.fillText(short(scale * opts.lower), lx + lw + 3, ly + lh);
   }
 
-  ctx.font = '9px ' + PALETTE.mono;
-  ctx.fillStyle = PALETTE.inkFaint;
-  ctx.textAlign = 'left';
-  ctx.fillText(noteFor(built, opts), left + 14, priceH - 5);
+  /* The line naming what is on the map is worth a row of pixels on a desktop and is noise on a
+     phone, where it lands on the scroll controls and gets clipped by the rail. The scale bar
+     stays either way - that one is how a colour is read. */
+  if (g.barsW >= 420) {
+    ctx.font = '9px ' + PALETTE.mono;
+    ctx.fillStyle = PALETTE.inkFaint;
+    ctx.textAlign = 'left';
+    ctx.fillText(noteFor(built, opts), left + 14, priceH - 5);
+  }
   ctx.restore();
 }
 

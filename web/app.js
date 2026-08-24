@@ -3650,7 +3650,11 @@ function draw() {
       symbol: S.symbol, barsW, left: cplW, priceH: L.price.h,
       priceLo: S.vp.priceLo, priceHi: S.vp.priceHi,
       dpr: Math.min(2, devicePixelRatio || 1),
-      liveDay: S.date === todayUtc() && !Replay.isOn() && atLiveEdge,
+      /* Not `atLiveEdge`. The tail is only painted into columns its own timestamps land in, so
+         scrolling back costs nothing - but making the stream depend on the scroll position closed
+         and reopened an EventSource every time the chart was panned across the edge, and each
+         reopen is a fresh seed of the whole ring. */
+      liveDay: S.date === todayUtc() && !Replay.isOn(),
       /* The extrapolating pair, and its inverse. The map is placed by TIME - a column recorded at
          14:32 belongs under the candle at 14:32 - which needs a mapping that survives the edges
          and can be read backwards to ask what window is on screen. */
@@ -3763,14 +3767,26 @@ function draw() {
    *
    * See mergeCells() in draw.js for the three rules that keep this honest; the short version is
    * that it sums, it never invents, and the cell TEXT is never merged. */
-  const mergeK = clusterOn && cfg('chart.clusterAutoMerge')
-    ? mergeFactor(cellH, cfg('chart.minClusterPx')) : 1;
+  /* NUMBERS NEVER MERGE, structurally rather than by luck. A row tall enough to print into is
+     already tall enough to see, so the two conditions cannot both want to be true - but the
+     text floor is a setting, and someone who lowers it is entitled to keep their numbers rather
+     than have the rows silently coarsen underneath them. */
+  const clusterTextOn = cfg('chart.textMode') !== 'None' && !dense
+    && cellH >= cfg('chart.minClusterHeightForText');
+  const mergeK = clusterOn && !clusterTextOn && cfg('chart.clusterAutoMerge')
+    ? mergeFactor(cellH, Math.max(cfg('chart.minClusterPx'), cfg('chart.clusterMergePx'))) : 1;
   const clusTick = tick * mergeK;
   const clusCellH = cellH * mergeK;
   /* The cluster pass reads its bars through here. The SHADE BASIS reads them through the same
      function, because a basis measured over one-tick rows and spent on rows of twelve of them
      saturates every cell on the screen - the two have to be looking at the same ladder. */
   const clusBarOf = mergeK > 1 ? (b) => mergeCells(b, mergeK, tick) : (b) => b;
+  /* The bar's point of control, moved to the FOOT of the merged row that holds it - the same
+     floor(price / step) lattice mergeCells buckets on, so the box lands on a drawn row exactly. */
+  const pocOnRow = (b) => ({
+    ...b,
+    poc: Math.floor(Math.round(b.poc / tick) / mergeK) * mergeK * tick,
+  });
   const basisFor = shadeBasis(mergeK > 1 ? bars.map(clusBarOf) : bars,
     cfg('cluster.shadeCalc'), cfg('chart.barWidthSensitivity') * 1e5, cfg('cluster.adaptiveMemory'));
   /* WHICH NUMBERS A FIXED-RANGE PROFILE IS ABOUT TO COVER.
@@ -4123,6 +4139,7 @@ function draw() {
        * centred-slim treatment stays for narrower bars, where a gutter would starve the numbers
        * of the pixels they need. */
       const geomClus = gutterW ? { ...geom, x: geom.x + gutterW, w: cw - gutterW } : geom;
+      const geomPoc = mergeK > 1 ? { ...geomClus, tick: clusTick, cellH: clusCellH } : geomClus;
       const ccBar = gutterW ? { ...cc, candleGutterW: gutterW, noCenterGutter: true } : cc;
       /* The fill pass draws the MERGED ladder on the merged lattice - a row is clusTick tall in
          price and clusCellH tall on screen. Everything else in this function keeps the true tick:
@@ -4161,7 +4178,11 @@ function draw() {
          * around it, but I don't know where it went". A mark whose whole job is "here is the
          * busiest price" is least replaceable precisely when the rows are too small to read
          * one by one. */
-        if (clusterOn) drawPoc(ctx, b, geomClus, cc);
+        /* ON THE ROW THAT IS ACTUALLY DRAWN. The box marks the busiest level, and when rows
+           are merged the drawn row containing that level is the row it has to fit - a mark
+           half in one row and half in the next is the "glitched, not in the right place"
+           report, and it is the same rule the big-trade prints were rebuilt under. */
+        if (clusterOn) drawPoc(ctx, mergeK > 1 ? pocOnRow(b) : b, geomPoc, cc);
         drawVaLines(ctx, geomClus, cc);
         if (!dense) drawClusterText(ctx, b, geomClus, ccBar, marks, basisFor(b));
         if (cfg('va.showStackedImbalances') && marks.stacks?.length) drawStacks(ctx, marks.stacks, b, geomClus);

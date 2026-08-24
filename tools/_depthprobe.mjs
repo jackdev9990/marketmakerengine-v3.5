@@ -4,6 +4,10 @@
  * the step the recorder picks, which is a property of Bybit's book and not of arithmetic.
  *
  *   npx tsx tools/_depthprobe.mjs [seconds]
+ *
+ * It writes WITHOUT taking the recorder lock, which is what makes it a probe and not a recorder:
+ * do not run it while a server on this machine holds the lock, or two writers interleave in one
+ * file and every row before the second header is skipped on the way back in.
  */
 import { readFileSync, statSync, existsSync } from 'node:fs';
 import { join } from 'node:path';

@@ -311,6 +311,10 @@ export function defaults() {
           'Draws several ticks as one cluster row when a single tick is too short to see, so the '
           + 'footprint stays on screen as you zoom out instead of falling back to candles. Cell '
           + 'numbers are never merged - a printed figure is always one tick.'),
+        clusterMergePx: num('Merge rows to at least (px)', 4, 2, 20, 0.5,
+          'The height a merged cluster row aims for. Rows merge in round steps - two, four, five, '
+          + 'ten ticks - so the bands stay numbers you can hold in your head, and the status bar '
+          + 'states how many ticks a row is.'),
         showZeroClusters: bool('Show zero clusters', false),
         shortNumbers: bool('Short numbers', true, '1.2k instead of 1,234'),
         /* SHOWN AS IT ACTUALLY IS, and disabled, because it was a control that lied.
@@ -1172,7 +1176,10 @@ export function defaults() {
         scheme: pick('Colour scale', 'Thermal', ['Thermal', 'Mono'],
           'Thermal is the reference look - blue through teal and green to a hot crest. Mono is '
           + 'one grey ramp, for when the candles should stay the loudest thing on the chart.'),
-        opacity: num('Opacity', 90, 5, 100, 5),
+        opacity: num('Opacity', 75, 5, 100, 5,
+          'The map is painted UNDER the candles and the clusters, so this is how loudly it argues '
+          + 'with them. Seventy-five leaves the walls plain and the near-price cloud behind the '
+          + 'footprint; a phone at a tight price range is the case that wants it lower.'),
       },
     },
 

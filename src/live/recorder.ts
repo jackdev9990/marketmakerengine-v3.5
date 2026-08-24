@@ -293,6 +293,11 @@ export function startRecorder(port: number | null = null): void {
      print, and two copies of a trade are indistinguishable from one trade that happened twice. */
   const onLost = () => {
     setJournalRecording(false);
+    /* The book journal follows the same switch. Two processes appending to one depth file
+       interleave whole snapshots, and a reader that meets a second header mid-file skips
+       everything before it - so the loser of the lock stops writing, exactly as it does for the
+       tape. */
+    setDepthRecording(false);
     console.warn('[recorder] lock lost - this process has STOPPED writing to the journal');
   };
 
