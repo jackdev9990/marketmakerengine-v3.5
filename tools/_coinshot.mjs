@@ -20,7 +20,9 @@ await f.getByText(/^(Liq Map|Liquidation map)$/).first().click({timeout:20000});
 await p.waitForTimeout(7000);
 await f.locator('.lv-market').first().click({timeout:10000});
 await p.waitForTimeout(600);
-await f.locator('.lv-mkfind, .lv-mkmenu input').first().fill(coin).catch(()=>{});
+/* The picker's own search, which lives in a menu appended to the document body rather than inside
+   the view - so it is found by its class, not by walking down from the map. */
+await f.locator('.lv-mkfind').first().fill(coin).catch(()=>{});
 await p.waitForTimeout(700);
 await f.locator('.lv-mkrow').first().click({timeout:10000});
 await p.waitForTimeout(8000);
