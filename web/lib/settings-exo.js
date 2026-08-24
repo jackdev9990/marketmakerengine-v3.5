@@ -602,11 +602,26 @@ function markerGroups() {
          * EDGES depend on a percentage each tool picks for itself, and a band an eighth of a
          * percent wider walks to a different row. So it is a control, with the market-profile
          * canon as its default and the reason to move it written down. */
+        /* WHAT IS ACTUALLY KNOWN ABOUT THIS NUMBER, both measurements, because they disagree.
+         *
+         * The lower edge is settled: the VAL matched a screenshot of the reference within two
+         * dollars, and on 2026-08-23 it matched within two at EVERY percentage from 20 to 90 -
+         * a heavy row pins it, so the percentage barely moves it.
+         *
+         * The upper edge is not. On 2026-08-23, measured after the day was complete, the
+         * reference's VAH of 76,499 came out here at 76,507 with this set to 45, and at 77,179
+         * with it at 68. The earlier reading that put 68 within a dollar was taken on a day whose
+         * tape had a nine-hour hole in it, which is exactly the measurement this feature now
+         * refuses to make.
+         *
+         * 68 stays the default because it is the convention and because nothing yet says the
+         * reference is always at 45 - one clean day is one clean day. Anyone comparing side by
+         * side and finding the upper edge wrong has the number to try. */
         vaPercent: num('Value area percentage', 68, 20, 95, 0.5,
           'How much of the period’s volume the value area holds. 68 is the market-profile '
-          + 'convention, and it is what reproduces the reference terminal: measured against a '
-          + 'screenshot of it, the previous day’s VAH came out within a dollar and the '
-          + 'day’s VAL within two.'),
+          + 'convention. The lower edge matches the reference terminal within two dollars at '
+          + 'almost any setting; the upper edge is the one that moves, and on a day measured '
+          + 'against it in full the reference’s VAH came out here at 45.'),
         /* OFF, and the reason is worth writing down because it was briefly ON.
          *
          * The market-profile canon compares the PAIR of rows beyond each edge and takes the
