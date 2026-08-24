@@ -84,6 +84,11 @@ loads exactly the one pane it creates; the four-up preset, which used to reload 
 changed row, now costs only the seats it has to fill. The gate asserts those numbers rather than
 the picture, because a reloaded panel looks exactly like a panel.
 
+**And it is cheap.** Every panel is a whole application in its own document - the choice that
+makes two charts genuinely independent - so the bill was worth measuring rather than assuming:
+a three-pane desk with the tape live spends about the same CPU as a single pane, roughly 2% of one
+core over thirty seconds (`node tools/_probecost.mjs`).
+
 The arithmetic lives in `web/lib/split-tree.js` with no DOM in it, so `npm run verify:shell`
 exercises the real functions rather than a copy, and a workspace captures the grid along with the
 tabs, so a saved desk comes back in the arrangement it was saved in.
