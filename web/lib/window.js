@@ -353,6 +353,38 @@ export function openWindow(opts) {
   open.set(id, rec);
   document.body.appendChild(node);
   focusWindow(id);
+
+  /* GROW TO THE CONTENT, when the caller asks for it and nobody has placed this window yet.
+   *
+   * Some bodies have a height that cannot be written down in the call: a reference card's is
+   * whatever the column count the width allowed, and the labels that wrapped inside it, came out
+   * to. Guessing produces one of the two failures - a window with a scrollbar, or a window with a
+   * band of empty panel under the last row - and which one you get depends on the screen.
+   *
+   * So it is laid out, measured, and given the height it actually needs, up to the room there is.
+   * Only on a fresh window: a saved geometry is somebody's decision about where this window goes,
+   * and content does not get to overrule that. */
+  if (opts.fit && !saved && !isSheet()) {
+    /* TWO MEASUREMENTS, because neither one alone can say both things.
+       scrollHeight only reports a body that is too SMALL - it reads exactly full when the content
+       is short - so it finds the scrollbar and never finds the band of empty panel under the last
+       row. The card's own box finds that, and comes out a few pixels under the truth because the
+       last group's margin sits outside it. So: the content's box sets the first height, and
+       scrollHeight corrects it. Two passes settle it; the third only ever confirms. */
+    const kid = bodyWrap.firstElementChild;
+    for (let pass = 0; pass < 3; pass++) {
+      const over = pass === 0 && kid
+        ? Math.round(kid.getBoundingClientRect().height) - bodyWrap.clientHeight
+        : bodyWrap.scrollHeight - bodyWrap.clientHeight;
+      if (over === 0) break;
+      const want = { ...g, h: g.h + over };
+      /* Recentred on the axis it moved along, so growing does not push the footer off the bottom
+         of a screen the window was centred on. */
+      want.y = opts.side === 'right' ? g.y : Math.round((innerHeight - want.h) / 2.4);
+      Object.assign(g, clamp(want));
+      place();
+    }
+  }
   return rec;
 }
 

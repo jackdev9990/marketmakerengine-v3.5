@@ -1023,12 +1023,13 @@ kbd {
   gap: 10px;
   padding: 2px 0;
 }
+/* Flush right, and last in the row - see the note in shortcuts.js. */
 .keys-combo {
   display: inline-flex;
   align-items: center;
   gap: 3px;
   flex: 0 0 auto;
-  min-width: 96px;
+  margin-left: auto;
 }
 .keys-label {
   color: var(--ink-dim);
@@ -1036,6 +1037,7 @@ kbd {
   line-height: var(--lh-ui);
   /* A label longer than its column wraps; it does not widen the column and push a third one off
      the card. */
+  flex: 0 1 auto;
   min-width: 0;
 }
 
@@ -1046,6 +1048,7 @@ kbd {
 .keys-unbound { opacity: .45; }
 .keys-todo {
   margin-left: auto;
+  padding-right: 2px;
   color: var(--ink-faint);
   font-size: var(--t-xs);
   white-space: nowrap;

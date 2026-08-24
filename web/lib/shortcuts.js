@@ -204,8 +204,14 @@ export function shortcutsCard(groups) {
         keys.appendChild(el('i', 'keys-or', 'or'));
         item.alt.forEach((k) => keys.appendChild(el('kbd', null, k)));
       }
-      row.append(keys, el('span', 'keys-label', item.label));
+      /* LABEL FIRST, KEYCAPS FLUSH RIGHT. With the caps leading, each row's label started
+         wherever that row's combination happened to end - "Undo" at one indent and "Redo", whose
+         combination is Ctrl+Shift+Z or Ctrl+Y, eighty pixels further in. Six groups of that is a
+         list with no left edge, which is most of what read as unconsidered. Right-aligned, the
+         labels share a margin and a long combination grows leftwards into its own row's slack. */
+      row.append(el('span', 'keys-label', item.label));
       if (!bound) row.appendChild(el('span', 'keys-todo', 'not bound yet'));
+      row.appendChild(keys);
       box.appendChild(row);
     }
     cols.appendChild(box);
@@ -271,13 +277,24 @@ export function openShortcuts() {
   foot.append(hint, spacer, ok);
 
   /* Sized so the whole card is TAKEN IN, not scrolled: a reference card you scroll is a page,
-     and the reference's own card holds one screen. */
+   * and the reference's own card holds one screen.
+   *
+   * That size was written as 1180x900, which is not a size - it is a bet that the screen is
+   * bigger than that. In a half-width browser window the window got clamped to the viewport, the
+   * third column no longer fit, fifty-five rows restacked into two, and the card whose whole
+   * point is that it holds one screen came up with a scrollbar. It now asks for the room the
+   * content needs and takes the smaller of that and the room there actually is, so it opens
+   * whole rather than opening cropped. */
   openWindow({
     id: 'shortcuts',
     title: PHONE ? 'Gestures' : 'Keyboard Shortcuts',
     body: shortcutsCard(PHONE ? GESTURES : GROUPS),
     foot,
-    w: 1180,
-    h: 900,
+    w: Math.min(1000, innerWidth - 40),
+    h: Math.min(700, innerHeight - 60),
+    /* And then whatever height the card turned out to need - see openWindow. Below about 900px
+       of width the third column stops fitting and the same fifty-five rows restack into two,
+       which is taller; no single number is right for both. */
+    fit: true,
   });
 }
