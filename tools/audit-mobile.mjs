@@ -37,9 +37,35 @@ const PHONES = [
   { name: 'android', width: 360, height: 780, dpr: 2.6 },
 ];
 
-/* Under this, a control is a miss rather than a target. 44 is Apple's floor; 40 is the line this
-   reports at, so the audit is about what is genuinely unusable rather than about two pixels. */
+/* THREE TIERS, AND THE NUMBER OF FINDINGS ONLY MEANS SOMETHING BECAUSE THEY EXIST.
+ *
+ * A flat "anything under 40" produced 235 findings on a build where the things you actually press
+ * are all 40, and a wall of 235 is a report nobody reads twice. The tiers are the rule mobile.css
+ * is written to, stated here so the audit measures what was intended rather than one number
+ * somebody picked:
+ *
+ *   PRIMARY, 40   - the toolbar, the view bar, the action bar, a menu row, a form field. What the
+ *                   application is driven by. Apple's own floor is 44; 40 is where TradingView's
+ *                   phone header sits and where this build's --m-ctl is set.
+ *   SECONDARY, 34 - a chip in a view's own header strip: the wire's categories, the profile
+ *                   board's segments, the map's periods, the ladder's Book|Tape, the watchlist's
+ *                   tools. At 40 these fill a 46-point header edge to edge and stop reading as
+ *                   chips at all - the lit one becomes a tab. They sit in scrollers, so height is
+ *                   the only cost, and 34 still clears touch.css's dense floor by four.
+ *   INLINE        - an affordance riding inside a row of data: a price pill in a headline, the
+ *                   star on a picker row, the close cross inside a 40-point tab. The ROW is the
+ *                   target; these are secondary to it, so a miss lands on something sensible.
+ *
+ * Anything under the tier it belongs to is a MISS and is what the count reports. The rest are
+ * listed as `accepted` so they can still be read, and argued with, without drowning the misses.
+ */
 const TAP_MIN = 40;
+const TAP_SECONDARY = 34;
+/* The secondary tier, by selector. Kept here rather than inferred, because "is this chrome or is
+   this a chip in a strip" is a judgement about the design and not something a rect can answer. */
+const SECONDARY = '.nw-chip, .tpf-chip, .lv-tf, .lv-shot, .lv-market, .ladder-segbtn, .ladder-step .ctl, .wl-tool, .wl-listname, .wl-more, .ot-btn, .ip-pill, body.view-page .ctl';
+/* The inline tier: not reported at all, because the row behind them is the target. */
+const INLINE = '.nw-pill, .ip-star, .mtab-x, .fl-away, .wv-copy, .im-star';
 
 function findChromium() {
   if (process.env.CHROME_PATH) return process.env.CHROME_PATH;
@@ -56,8 +82,8 @@ function findChromium() {
 }
 
 /* Runs INSIDE the page. One function so it can be handed to evaluate() as-is. */
-function inspect(tapMin) {
-  const out = { overflow: null, zoomedOut: null, offscreen: [], taps: [], clipped: [], covered: [] };
+function inspect([tapMin, tapSecondary, secondarySel, inlineSel]) {
+  const out = { overflow: null, zoomedOut: null, offscreen: [], taps: [], accepted: [], clipped: [], covered: [] };
   const vw = window.innerWidth;
   const vh = window.innerHeight;
 
@@ -119,7 +145,14 @@ function inspect(tapMin) {
     if (press && !n.disabled) {
       const w = Math.round(r.width);
       const h = Math.round(r.height);
-      if ((w < tapMin || h < tapMin) && w > 0 && h > 0) out.taps.push({ el: name(n), w, h });
+      if (w > 0 && h > 0) {
+        /* Which tier this control belongs to decides what "big enough" means for it - see the
+           note at the top of this file. */
+        const inline = inlineSel && n.matches(inlineSel);
+        const floor = inline ? 0 : (secondarySel && n.matches(secondarySel) ? tapSecondary : tapMin);
+        if (floor && (w < floor || h < floor)) out.taps.push({ el: name(n), w, h, want: floor });
+        else if (!inline && (w < tapMin || h < tapMin)) out.accepted.push({ el: name(n), w, h });
+      }
     }
 
     /* A label whose text does not fit its own box. Only where the overflow is HIDDEN, because a
@@ -158,9 +191,11 @@ const record = (phone, surface, r, errors) => {
   if (r.overflow) bits.push(`page scrolls sideways by ${r.overflow.scrollWidth - r.overflow.viewport}px`);
   if (r.zoomedOut) bits.push(`PAGE SCALED DOWN: layout ${r.zoomedOut.layout} on a ${r.zoomedOut.screen} screen`);
   if (r.offscreen.length) bits.push(`${r.offscreen.length} off the right edge`);
-  if (r.taps.length) bits.push(`${r.taps.length} taps under ${TAP_MIN}px`);
+  if (r.taps.length) bits.push(`${r.taps.length} MISSED targets`);
   if (r.clipped.length) bits.push(`${r.clipped.length} clipped`);
   if (r.covered.length) bits.push(`covered at ${r.covered.map((c) => c.at).join('/')}`);
+  /* Printed, never counted: these are the secondary tier sitting where it was put on purpose. */
+  if (r.accepted.length) bits.push(`(${r.accepted.length} secondary at 30-39)`);
   if (errors.length) bits.push(`${errors.length} console error(s)`);
   console.log(`  ${surface.padEnd(22)} ${n ? bits.join(', ') : 'clean'}`);
 };
@@ -195,7 +230,7 @@ for (const phone of PHONES) {
     page.on('pageerror', (e) => errors.push(String(e)));
     const shot = async (surface) => {
       await page.waitForTimeout(400);
-      const r = await page.evaluate(inspect, TAP_MIN);
+      const r = await page.evaluate(inspect, [TAP_MIN, TAP_SECONDARY, SECONDARY, INLINE]);
       record(phone.name, surface, r, errors.splice(0));
       await page.screenshot({ path: join(OUT, `${phone.name}-${surface}.png`) });
     };

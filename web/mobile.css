@@ -74,7 +74,7 @@
     overflow-x: auto;
     scrollbar-width: none;
     gap: 6px;
-    padding: 6px 8px;
+    padding: 6px 6px;
   }
   header.bar::-webkit-scrollbar { display: none; }
   /* WHAT COMES OFF THE PHONE'S TOOLBAR, and what has now earned its way back on.
@@ -233,8 +233,12 @@
   }
   :root[data-mobile] .stepper .ctl.tiny:active { background: var(--sel); }
   :root[data-mobile] .stepper .val {
-    width: 38px;
-    min-width: 38px;
+    /* Forty, like the two buttons it sits between. It was 38 - two points short of the floor,
+       for no reason but that 40+40+40 was three points over the budget at 360 - which meant the
+       one control in the whole toolbar that failed the audit was the one this build added. The
+       three points come out of the bar's padding instead; the instrument yields for the rest. */
+    width: var(--m-ctl);
+    min-width: var(--m-ctl);
     height: 100%;
     border: 0;
     border-left: 1px solid var(--line);
