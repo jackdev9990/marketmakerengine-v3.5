@@ -42,7 +42,19 @@ const CFG = {
    * continuously, and leaving room on the box's weight budget for the liquidation feed, which
    * spends a far heavier call and is the surface somebody is actually reading. See `chunk`.
    */
-  /* SIX THOUSAND, because the map was a sample of the book and read like the whole of it.
+  /* TWENTY-FIVE HUNDRED, and the number is set by the box rather than by the market.
+   *
+   * It went to six thousand for a good reason (below) and the machine could not hold it: at 05:34
+   * this service crash-looped on a V8 heap limit of 520MB while the box - 956MB, shared with
+   * atjliquidity - was recording fourteen tapes across five venues. The map's own cache is not the
+   * biggest thing in that heap, but it is the part I added, and the drop-in's own memo says the
+   * honest response to a growing appetite is to hold less rather than to keep raising the ceiling.
+   *
+   * So: fewer accounts, and the hot-account pass below is what keeps the number honest - the levels
+   * price can actually reach are re-read every minute whatever the sweep is doing. If this box ever
+   * gets more memory, the first thing to spend it on is this line.
+   *
+   * WHY IT WANTED SIX THOUSAND.
    *
    * The leaderboard carries 43,617 accounts. Three thousand reaches everyone worth $839K or more,
    * which on BTC is a hundred and eighty positions - against a reference that draws thousands. The
@@ -54,7 +66,7 @@ const CFG = {
    * instead of twelve. That is inside the ninety-minute position TTL, and it is why the pass below
    * exists - the accounts standing near their liquidation price are re-read on their own clock, so
    * the levels price can actually reach stay fresh while the tail comes round slowly. */
-  whales: Number(process.env.LIQMAP_WHALES ?? 4000),
+  whales: Number(process.env.LIQMAP_WHALES ?? 2500),
   /**
    * Accounts read per tick. whales/chunk ticks makes one full sweep.
    *
