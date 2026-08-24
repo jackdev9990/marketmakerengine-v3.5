@@ -479,6 +479,11 @@ export const hlLiqStatus = () => ({
   ...status,
   /* How many candidates are waiting for their address cache window to pass - see enqueue. */
   deferred: deferred.size,
+  /* WHICH BUILDER BOOKS THIS TAPE IS ACTUALLY ON. `coins: 117` cannot tell you whether the dex the
+     reference channel just printed a liquidation from is one of them, and that question came up
+     the moment the hardcoded `xyz` was replaced by the venue's own list. Names, not a count, and
+     only the namespaced ones - the hundred core markets are not news. */
+  dexCoins: [...subscribed].filter((c) => c.includes(':')).sort(),
   recent: recent.length,
   fillsWs: hlFillsWsStatus(),
   twap: hlTwapStatus(),
