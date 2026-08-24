@@ -251,8 +251,12 @@ const S = {
 const TPO_MODE_TF = '30m';
 
 /* How many profiles a market-profile tab opens showing. Twenty is what the reference's own board
-   opens on, and on a 30m tab it is about a month. */
-const TPO_MODE_PROFILES = 20;
+   opens on, and on a 30m tab it is about a month.
+   FIVE ON A PHONE, for the same reason the footprint opens on forty bars there rather than three
+   hundred: twenty profiles across 390 points is a nineteen-pixel slot each, which is a row of
+   smudges rather than twenty distributions. Five is a working week, and the pinch that gets you
+   the month is one gesture. */
+const TPO_MODE_PROFILES = PHONE ? 5 : 20;
 
 /* THE PROFILE BOARD BECAME THE CHART, so the tabs that were boards become chart tabs.
  *
