@@ -127,7 +127,7 @@ const status = {
      then answers forever. `errors` climbing is the budget or the endpoint. `watching` at zero for
      more than a lap means the walk found nobody, which on this leaderboard would be wrong - a
      third of it holds more than the floor. */
-  reads: 0, baselines: 0, errors: 0, lastErrStatus: 0, resumed: 0,
+  reads: 0, baselines: 0, errors: 0, lastErrStatus: 0, resumed: 0, throttles: 0,
   staked: 0, unstakeInitiated: 0, unstakeFinalized: 0,
   noPrice: 0, dropped: 0, loaded: 0,
 };
@@ -137,6 +137,9 @@ export const hlStakeStatus = () => ({
   known: held.size,
   /* How far through the slow walk this is, so "no rows yet" can be told from "not started yet". */
   walkedPct: walkTotal ? Math.round((100 * discoverCursor) / walkTotal) : 0,
+  /* Where the governor has settled. Pinned at the floor means the venue is refusing steadily and
+     something else on this IP is spending the budget. */
+  asksMin: Math.round(asksMin),
   pending: pending.length,
   floorHype: STAKE_HYPE,
 });
@@ -280,11 +283,24 @@ async function emit(e: Omit<StakeEvent, 'usd' | 'price'>): Promise<void> {
  * had just happened.
  */
 
-/* A hundred and fifty a minute. delegatorSummary is a light call and the box's /info budget is
-   about 1,200 weight a minute, most of which the map's sweep spends; this takes a fifth of what is
-   left. Slower and a lap gets long enough to miss the day; faster and it competes with the thing
-   that keeps the map honest. */
-const ASKS_MIN = Number(process.env.HL_STAKE_ASKS_MIN ?? 150);
+/* THE RATE IS NOT A NUMBER, IT IS A NEGOTIATION.
+ *
+ * A hundred and fifty a minute was the first guess and the venue refused about one call in twenty
+ * - harmless in itself, the bucket absorbs it, but the right rate is whatever is left after the
+ * map's sweep has taken what it needs, and that moves: the sweep speeds up when accounts go
+ * at-risk, and this box shares an IP with everything else on it.
+ *
+ * So it finds the number. Additive increase, multiplicative decrease - the same rule TCP uses for
+ * the same problem: creep up while the venue is answering, halve on a refusal. It settles just
+ * under whatever is actually available and stays there, and it gets out of the map's way by itself
+ * when the map wants more. The floor is not zero, because a pass that has given up entirely never
+ * discovers that the pressure has passed. */
+const ASKS_MAX = Number(process.env.HL_STAKE_ASKS_MIN ?? 150);
+const ASKS_FLOOR = Number(process.env.HL_STAKE_ASKS_FLOOR ?? 20);
+/* Per minute, added to the sustained rate for every clean minute. Gentle, because the cost of
+   being one notch too fast is a refused call and the cost of being a notch too slow is nothing. */
+const ASKS_CREEP = Number(process.env.HL_STAKE_ASKS_CREEP ?? 10);
+let asksMin = Math.min(ASKS_MAX, 60);
 /* How often the slow walk starts again, and how much of it each tick does. A day, because the
    leaderboard itself moves slowly and a wallet that starts staking today is worth finding
    tomorrow rather than this minute. */
@@ -305,11 +321,17 @@ let discoverAt = 0;
 let discoverCursor = 0;
 let rotateCursor = 0;
 let walkTotal = 0;
-let tokens = ASKS_MIN;
+let tokens = asksMin;
 
 /* Refilled every second rather than every minute, so a lap is paced rather than fired in bursts
    the venue answers with a 429. */
-setInterval(() => { tokens = Math.min(ASKS_MIN, tokens + ASKS_MIN / 60); }, 1000).unref?.();
+setInterval(() => { tokens = Math.min(asksMin, tokens + asksMin / 60); }, 1000).unref?.();
+/* And the rate itself creeps up once a minute, as long as the last minute was clean. */
+setInterval(() => {
+  if (refusedThisMinute) { refusedThisMinute = false; return; }
+  asksMin = Math.min(ASKS_MAX, asksMin + ASKS_CREEP);
+}, 60_000).unref?.();
+let refusedThisMinute = false;
 
 async function summary(address: string): Promise<Held | null> {
   const ctrl = new AbortController();
@@ -324,8 +346,14 @@ async function summary(address: string): Promise<Held | null> {
     if (!r.ok) {
       status.errors++;
       status.lastErrStatus = r.status;
-      /* A 429 is the budget speaking. Spend the bucket rather than argue with it. */
-      if (r.status === 429) tokens = 0;
+      /* A 429 IS THE BUDGET SPEAKING. Spend the bucket, halve the sustained rate, and let the
+         creep above find the ceiling again from underneath. */
+      if (r.status === 429) {
+        tokens = 0;
+        refusedThisMinute = true;
+        asksMin = Math.max(ASKS_FLOOR, Math.floor(asksMin / 2));
+        status.throttles++;
+      }
       return null;
     }
     const j = await r.json() as Record<string, unknown>;

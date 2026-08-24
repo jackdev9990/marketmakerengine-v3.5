@@ -241,7 +241,7 @@ The fixtures `verify:stake` drives the watcher with are real amounts from two re
 | `LIQMAP_HOT_ACCOUNTS` | 40 | at-risk accounts re-read every minute |
 | `LIQMAP_STOP_ORDER_MIN_USD` | 10000 | floor on a single resting stop |
 | `HL_STAKE_HYPE` | 100000 | staking floor, in HYPE rather than dollars |
-| `HL_STAKE_ASKS_MIN` | 150 | `delegatorSummary` calls a minute |
+| `HL_STAKE_ASKS_MIN` | 150 | CEILING on `delegatorSummary` calls a minute; the pass finds its own rate under it (additive increase, halve on a 429) |
 | `HL_STAKE_DISCOVER_MS` | 1 day | how often the slow walk re-reads everybody |
 | `HL_STAKE_PRICE` | unset | a fixed HYPE mark, so a gate need not ask the venue for one |
 | `HL_UNSTAKE_MS` | 7 days | the queue a withdrawal waits in |
