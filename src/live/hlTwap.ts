@@ -105,7 +105,10 @@ let startedAt = 0;
 let sink: ((e: TwapStart) => void) | null = null;
 
 const status = {
-  slices: 0, orders: 0, candidates: 0, asks: 0, errors: 0, found: 0, mids: 0, waiting: 0, dropped: 0,
+  /* `errors` is the TWAP lookups only. The mid poller used to share it, and 111 of them over an
+     evening could not be told apart: a rate-limited lookup loses a TWAP, a failed mid poll loses
+     nothing because the last price is still in the map. One counter answered neither question. */
+  slices: 0, orders: 0, candidates: 0, asks: 0, errors: 0, midErrors: 0, found: 0, mids: 0, waiting: 0, dropped: 0,
 };
 
 /* WHAT SIZE IS A TWAP, ACTUALLY.
@@ -160,7 +163,7 @@ async function refreshMids(): Promise<void> {
         body: JSON.stringify(dex ? { type: 'allMids', dex } : { type: 'allMids' }),
         signal: AbortSignal.timeout(12_000),
       });
-      if (!res.ok) { status.errors++; continue; }
+      if (!res.ok) { status.midErrors++; continue; }
       const obj = await res.json() as Record<string, string>;
       for (const [k, v] of Object.entries(obj ?? {})) {
         const n = Number(v);
@@ -168,7 +171,7 @@ async function refreshMids(): Promise<void> {
            them without needing to know the venue's naming scheme. */
         if (Number.isFinite(n) && n > 0 && !/^[@#]/.test(k)) mids.set(k, n);
       }
-    } catch { status.errors++; }
+    } catch { status.midErrors++; }
   }
   status.mids = mids.size;
 }
