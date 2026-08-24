@@ -17,8 +17,11 @@ await f.getByText(/^(Liq Map|Liquidation map)$/).first().click({timeout:20000});
 await p.waitForTimeout(9000);
 const fr=p.frames().find(x=>x.url().includes('chart.html'));
 /* Put the pointer on the biggest bar actually drawn, rather than at a fraction of the plot. */
-const target=await fr.evaluate(()=>{const bars=window.__liqBars||[];const g=window.__liqGeom;if(!bars.length||!g)return null;
-  const big=bars.slice().sort((a,b)=>b.n-a.n)[0];const y=g.yOf(big.price);return {x:Math.round(g.plotRight-60),y:Math.round(y)};});
+/* The canvas's own rect, because the geometry is canvas-relative and the pointer is page-relative -
+   see the same note in verify-mapdrive.mjs. */
+const target=await fr.evaluate(()=>{const bars=window.__liqBars||[];const g=window.__liqGeom;const cv=document.querySelector('.lv-canvas');
+  if(!bars.length||!g||!cv)return null;const r=cv.getBoundingClientRect();
+  const big=bars.slice().sort((a,b)=>b.n-a.n)[0];return {x:Math.round(r.left+g.plotRight-60),y:Math.round(r.top+g.yOf(big.price))};});
 if(!target){console.log('no bars to hover');await b.close();process.exit(0);}
 const box=await p.locator('iframe[src*="chart.html"]').boundingBox();
 await p.mouse.move(box.x+target.x, box.y+target.y);

@@ -81,12 +81,32 @@ check('the levels are drawn', first.bars > 0, `${first.bars} bars`);
 check('the panel is populated', first.rows > 0, `${first.rows} rows`);
 check('the toolbar carries the readout', first.legend > 0, `${first.legend} chars`);
 
-/* ---- the gestures ---- */
-const mid = { x: box.x + 600, y: box.y + 420 };
+/* ---- the gestures ----
+ *
+ * ON A REAL LEVEL, not at a fraction of the plot. A fixed point passed locally and failed against
+ * production for the honest reason that the band is different there - which is a test finding its
+ * own assumption, not a product fault. The page publishes the bars it drew; the pointer goes on the
+ * biggest of them. */
+const target = await fr().evaluate(() => {
+  const g = window.__liqGeom;
+  const cv = document.querySelector('.lv-canvas');
+  const bars = (window.__liqBars ?? []).slice().sort((a, b) => b.n - a.n);
+  if (!g || !cv || !bars.length) return null;
+  /* CANVAS COORDINATES ARE NOT PAGE COORDINATES, and this check spent its first life measuring the
+     wrong point: the geometry is relative to the canvas, the canvas sits below the header and the
+     toolbar inside the frame, and the frame sits below the tab bar in the page. Without its rect
+     the pointer landed forty pixels above the plot, the handler never ran, and the card was
+     correctly hidden - a test failing itself and reading as a product fault. */
+  const r = cv.getBoundingClientRect();
+  return { x: Math.round(r.left + g.plotRight - 80), y: Math.round(r.top + g.yOf(bars[0].price)) };
+});
+const mid = target
+  ? { x: box.x + target.x, y: box.y + target.y }
+  : { x: box.x + 600, y: box.y + 420 };
 await p.mouse.move(mid.x, mid.y);
 await p.waitForTimeout(600);
 const hovered = await fr().evaluate(() => !document.querySelector('.lv-card')?.hidden);
-check('hovering a level opens the readout card', hovered === true);
+check('hovering a level opens the readout card', hovered === true, target ? '' : 'no bars published');
 
 await p.mouse.wheel(0, -400);
 await p.waitForTimeout(500);
