@@ -140,13 +140,13 @@
   "value": 8,
   "uniform": false,
   "observed": [
-   8,
    1,
+   50,
+   8,
    10,
    250,
    5,
-   20,
-   50
+   20
   ]
  },
  "percClusterMultiplier": {
@@ -275,11 +275,13 @@
   ]
  },
  "timeZone": {
-  "family": "Other",
+  "family": "Chart tabs",
   "value": "UTC",
-  "uniform": true,
+  "uniform": false,
   "observed": [
-   "UTC"
+   "UTC",
+   "Europe/Stockholm",
+   "America/New_York"
   ]
  },
  "showChartStatus": {
@@ -409,13 +411,13 @@
  },
  "sortedIndicators": {
   "family": "Chart tabs",
-  "value": "55|56|57|91|90",
+  "value": "",
   "uniform": false,
   "observed": [
-   "55|56|57|91|90",
    "",
-   "55|57|56|90|91",
-   "55|57|56|91|90"
+   "55|57|56|91|90",
+   "55|56|57|91|90",
+   "55|57|56|90|91"
   ]
  },
  "visibleIndicatorList": {
@@ -423,11 +425,11 @@
   "value": "",
   "uniform": false,
   "observed": [
-   "56|57",
    "",
+   "57|56",
+   "56|57",
    "56",
-   "57|56|90|91",
-   "57|56"
+   "57|56|90|91"
   ]
  },
  "chartType": {
@@ -436,8 +438,8 @@
   "uniform": false,
   "observed": [
    "Delta Cluster",
-   "Volume Cluster",
    "Delta Ladder Profile",
+   "Volume Cluster",
    "Void",
    "Delta Ladder"
   ]
@@ -611,8 +613,8 @@
   "value": false,
   "uniform": false,
   "observed": [
-   false,
-   true
+   true,
+   false
   ]
  },
  "showHours": {
@@ -693,9 +695,10 @@
  "yPanEnabled": {
   "family": "Chart tabs",
   "value": true,
-  "uniform": true,
+  "uniform": false,
   "observed": [
-   true
+   true,
+   false
   ]
  },
  "xPanEnabled": {
@@ -1252,8 +1255,8 @@
   "uniform": false,
   "observed": [
    11,
-   14,
-   10
+   10,
+   14
   ]
  },
  "minHeightForText_static": {
@@ -1321,12 +1324,20 @@
   "value": false,
   "uniform": false,
   "observed": [
-   false,
    null,
+   false,
    true
   ]
  },
  "overrideExchangeTickSizeChanged": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "overrideExchangeTickSizeNoted": {
   "family": "Chart tabs",
   "value": false,
   "uniform": true,
@@ -1340,9 +1351,9 @@
   "uniform": false,
   "observed": [
    0,
+   10,
    2,
-   1,
-   10
+   1
   ]
  },
  "useSyntheticVolume": {
@@ -1375,8 +1386,8 @@
   "value": false,
   "uniform": false,
   "observed": [
-   false,
-   true
+   true,
+   false
   ]
  },
  "main_waterMarkShort": {
@@ -1776,8 +1787,8 @@
   "uniform": false,
   "observed": [
    3,
-   5,
-   4
+   4,
+   5
   ]
  },
  "TPO_vaLineWidth": {
@@ -2458,9 +2469,9 @@
   "uniform": false,
   "observed": [
    100,
+   50,
    1,
-   15,
-   50
+   15
   ]
  },
  "TPO_opacity_VP": {
@@ -3244,8 +3255,8 @@
   "uniform": false,
   "observed": [
    "TPO: ",
-   "VOL:",
-   "VOL: "
+   "VOL: ",
+   "VOL:"
   ]
  },
  "TPO_MPStatsMode_2": {
@@ -3300,8 +3311,8 @@
   "uniform": false,
   "observed": [
    "R/F: ",
-   "ACR:",
-   "ACR: "
+   "ACR: ",
+   "ACR:"
   ]
  },
  "TPO_MPStatsMode2_1": {
@@ -3949,20 +3960,20 @@
   "value": null,
   "uniform": false,
   "observed": [
+   null,
+   "20|40|75|150|250|500",
    "0.15000000000000002|0.4|0.75|1.5|3|7.5",
    "10|25|40|75|100|300",
    "0.15000000000000002|0.30000000000000004|0.5|1|1.5|4",
-   null,
    "100|400|500|1000|1500|2000",
-   "0.03|0.1|0.2|0.4|0.75|1.5",
+   "0.025|0.075|0.2|0.30000000000000004|0.75|1.5",
    "3000|10000|20000|30000|75000|100000",
    "20|40|75|150|300|500",
-   "5000|15000|30000|50000|75000|150000",
-   "0.2|0.5|1|1.5|3|7.5",
-   "0.025|0.05|0.1|0.15000000000000002|0.2|0.5",
+   "7500|20000|50000|100000|200000|400000",
+   "0.2|0.5|1|1.5|2.5|7.5",
+   "0.025|0.05|0.1|0.15000000000000002|0.25|0.5",
    "0.02|0.05|0.1|0.15000000000000002|0.30000000000000004|0.75",
-   "0.05|0.1|0.30000000000000004|0.5|1|2.5",
-   "20|40|100|150|250|500"
+   "0.05|0.1|0.30000000000000004|0.5|1|2.5"
   ]
  },
  "showDBars": {
@@ -3970,8 +3981,8 @@
   "value": true,
   "uniform": false,
   "observed": [
-   true,
-   false
+   false,
+   true
   ]
  },
  "showDBArs_CVD": {
@@ -4073,8 +4084,8 @@
   "uniform": false,
   "observed": [
    1,
-   7,
-   12
+   12,
+   7
   ]
  },
  "showDBArs_showDivergenceTS": {
@@ -4082,8 +4093,8 @@
   "value": false,
   "uniform": false,
   "observed": [
-   true,
-   false
+   false,
+   true
   ]
  },
  "DBArs_divergenceModeTS": {
@@ -4091,8 +4102,8 @@
   "value": "D mode",
   "uniform": false,
   "observed": [
-   "LH-D mode",
-   "D mode"
+   "D mode",
+   "LH-D mode"
   ]
  },
  "DBArs_divergenceLookBackTS": {
@@ -4100,8 +4111,8 @@
   "value": 13,
   "uniform": false,
   "observed": [
-   17,
    13,
+   17,
    15
   ]
  },
@@ -4119,8 +4130,8 @@
   "value": 3,
   "uniform": false,
   "observed": [
-   12,
    3,
+   12,
    15
   ]
  },
@@ -4129,10 +4140,10 @@
   "value": 85,
   "uniform": false,
   "observed": [
-   50,
-   30,
    85,
    65,
+   50,
+   30,
    75
   ]
  },
@@ -4141,10 +4152,10 @@
   "value": 21,
   "uniform": false,
   "observed": [
-   18,
-   20,
    21,
-   25
+   25,
+   18,
+   20
   ]
  },
  "DBArs_divergenceTSCircleAdj": {
@@ -4170,8 +4181,8 @@
   "value": false,
   "uniform": false,
   "observed": [
-   false,
-   true
+   true,
+   false
   ]
  },
  "DBArs_divergenceTS5": {
@@ -4179,8 +4190,8 @@
   "value": false,
   "uniform": false,
   "observed": [
-   false,
-   true
+   true,
+   false
   ]
  },
  "DBArs_divergenceTS4": {
@@ -4188,8 +4199,8 @@
   "value": false,
   "uniform": false,
   "observed": [
-   false,
-   true
+   true,
+   false
   ]
  },
  "DBArs_divergenceTS3": {
@@ -4197,8 +4208,8 @@
   "value": false,
   "uniform": false,
   "observed": [
-   false,
-   true
+   true,
+   false
   ]
  },
  "DBArs_divergenceTS2": {
@@ -4206,8 +4217,8 @@
   "value": false,
   "uniform": false,
   "observed": [
-   false,
-   true
+   true,
+   false
   ]
  },
  "DBArs_divergenceTS1": {
@@ -4215,8 +4226,8 @@
   "value": false,
   "uniform": false,
   "observed": [
-   false,
-   true
+   true,
+   false
   ]
  },
  "showDBArs_CVDMode": {
@@ -4258,8 +4269,8 @@
   "value": true,
   "uniform": false,
   "observed": [
-   true,
-   false
+   false,
+   true
   ]
  },
  "DBArs_CVDLineOverlay": {
@@ -4275,8 +4286,8 @@
   "value": true,
   "uniform": false,
   "observed": [
-   true,
-   false
+   false,
+   true
   ]
  },
  "DBArs_CVDLineOverlayFull": {
@@ -4335,8 +4346,8 @@
   "value": "Visible Range",
   "uniform": false,
   "observed": [
-   "Visible Range",
-   "Full data"
+   "Full data",
+   "Visible Range"
   ]
  },
  "DBArs_CVD_Type": {
@@ -4387,10 +4398,11 @@
   "value": 140,
   "uniform": false,
   "observed": [
+   140,
+   75,
    76,
    67,
    69,
-   140,
    153,
    182,
    112,
@@ -4400,7 +4412,6 @@
    78,
    211,
    150,
-   75,
    125
   ]
  },
@@ -4460,8 +4471,8 @@
   "value": false,
   "uniform": false,
   "observed": [
-   false,
-   true
+   true,
+   false
   ]
  },
  "DBars_waterMarkShort": {
@@ -4469,8 +4480,8 @@
   "value": false,
   "uniform": false,
   "observed": [
-   false,
-   true
+   true,
+   false
   ]
  },
  "DBars_waterMarkSize": {
@@ -5131,8 +5142,8 @@
   "value": false,
   "uniform": false,
   "observed": [
-   true,
-   false
+   false,
+   true
   ]
  },
  "OI_gridType": {
@@ -5248,8 +5259,8 @@
   "value": true,
   "uniform": false,
   "observed": [
-   false,
-   true
+   true,
+   false
   ]
  },
  "OI_waterMarkShort": {
@@ -5257,8 +5268,8 @@
   "value": true,
   "uniform": false,
   "observed": [
-   false,
-   true
+   true,
+   false
   ]
  },
  "OI_waterMarkSize": {
@@ -5390,8 +5401,8 @@
   "value": true,
   "uniform": false,
   "observed": [
-   false,
-   true
+   true,
+   false
   ]
  },
  "OI_fillSessionLineOpacity": {
@@ -5457,8 +5468,8 @@
   "value": true,
   "uniform": false,
   "observed": [
-   true,
-   false
+   false,
+   true
   ]
  },
  "showFPBSTextToggle": {
@@ -5483,6 +5494,7 @@
   "uniform": false,
   "observed": [
    20,
+   22.450000000000003,
    15,
    15.466666666666663,
    13.666666666666668,
@@ -5493,7 +5505,6 @@
    12.950000000000003,
    14.666666666666664,
    18.466666666666665,
-   22.450000000000003,
    17
   ]
  },
@@ -5963,8 +5974,8 @@
   "value": false,
   "uniform": false,
   "observed": [
-   true,
-   false
+   false,
+   true
   ]
  },
  "showTradeCount": {
@@ -5972,8 +5983,8 @@
   "value": false,
   "uniform": false,
   "observed": [
-   false,
-   true
+   true,
+   false
   ]
  },
  "volHeight": {
@@ -5982,9 +5993,9 @@
   "uniform": false,
   "observed": [
    110,
+   59,
    20,
-   60,
-   59
+   60
   ]
  },
  "OIHeight": {
@@ -5992,16 +6003,16 @@
   "value": 135,
   "uniform": false,
   "observed": [
+   135,
+   60,
    68,
    71,
    70,
-   135,
    88,
    163,
    63,
    133,
    81,
-   60,
    91
   ]
  },
@@ -6011,10 +6022,10 @@
   "uniform": false,
   "observed": [
    120,
+   69,
    77,
    45,
-   48,
-   69
+   48
   ]
  },
  "NSHeight": {
@@ -6023,8 +6034,8 @@
   "uniform": false,
   "observed": [
    120,
-   67,
    53,
+   67,
    58
   ]
  },
@@ -6173,13 +6184,30 @@
    17
   ]
  },
+ "topInfoFolded": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "showToolBar": {
+  "family": "Chart tabs",
+  "value": true,
+  "uniform": false,
+  "observed": [
+   true,
+   false
+  ]
+ },
  "showCPL": {
   "family": "Chart tabs",
   "value": false,
   "uniform": false,
   "observed": [
-   false,
-   true
+   true,
+   false
   ]
  },
  "CPR_customTextColorB": {
@@ -6203,8 +6231,8 @@
   "value": false,
   "uniform": false,
   "observed": [
-   false,
-   true
+   true,
+   false
   ]
  },
  "CPL_sameAggrDataSource": {
@@ -6828,8 +6856,8 @@
   "value": 68,
   "uniform": false,
   "observed": [
-   68,
-   250
+   250,
+   68
   ]
  },
  "CPL_imbalanceNoZero": {
@@ -6845,8 +6873,8 @@
   "value": false,
   "uniform": false,
   "observed": [
-   false,
-   true
+   true,
+   false
   ]
  },
  "BigTrades_flowLR": {
@@ -7196,8 +7224,8 @@
   "value": false,
   "uniform": false,
   "observed": [
-   false,
-   true
+   true,
+   false
   ]
  },
  "BigTrades_HM_border": {
@@ -7261,9 +7289,9 @@
   "value": 25,
   "uniform": false,
   "observed": [
-   5,
    25,
-   10
+   10,
+   5
   ]
  },
  "BigTrades_HM_rmaxCap": {
@@ -7271,10 +7299,10 @@
   "value": 35,
   "uniform": false,
   "observed": [
-   20,
+   35,
    15,
-   10,
-   35
+   20,
+   10
   ]
  },
  "BigTrades_HM_vmax": {
@@ -7298,15 +7326,23 @@
   "value": 0,
   "uniform": false,
   "observed": [
+   0,
+   1000,
    200,
    10000,
    100,
-   0,
    50000,
    100000,
    500000,
-   50,
-   1000
+   50
+  ]
+ },
+ "BigTrades_HM_sortByRadius": {
+  "family": "Chart tabs",
+  "value": "Last On Top",
+  "uniform": true,
+  "observed": [
+   "Last On Top"
   ]
  },
  "BigTrades_HM_vfmax": {
@@ -7314,8 +7350,8 @@
   "value": 0,
   "uniform": false,
   "observed": [
-   3000000,
-   0
+   0,
+   3000000
   ]
  },
  "BigTrades_HM_text_show": {
@@ -7357,10 +7393,10 @@
   "value": 5,
   "uniform": false,
   "observed": [
-   25,
    5,
-   15,
-   10
+   10,
+   25,
+   15
   ]
  },
  "BigTrades_HM_text_vfmin": {
@@ -7384,11 +7420,11 @@
   "value": 15,
   "uniform": false,
   "observed": [
+   15,
+   5,
    33,
    50,
-   20,
-   15,
-   5
+   20
   ]
  },
  "BigTrades_HM_text_max": {
@@ -7396,8 +7432,8 @@
   "value": 50,
   "uniform": false,
   "observed": [
-   25,
    50,
+   25,
    40
   ]
  },
@@ -7569,6 +7605,14 @@
    0
   ]
  },
+ "BigTrades_HL_sortByRadius": {
+  "family": "Chart tabs",
+  "value": "Last On Top",
+  "uniform": true,
+  "observed": [
+   "Last On Top"
+  ]
+ },
  "BigTrades_HL_vfmax": {
   "family": "Chart tabs",
   "value": 0,
@@ -7678,8 +7722,8 @@
   "value": true,
   "uniform": false,
   "observed": [
-   false,
-   true
+   true,
+   false
   ]
  },
  "CPR_removeSplit": {
@@ -7695,8 +7739,8 @@
   "value": false,
   "uniform": false,
   "observed": [
-   false,
-   true
+   true,
+   false
   ]
  },
  "CPR_sameAggrDataSource": {
@@ -7969,9 +8013,10 @@
   "uniform": false,
   "observed": [
    125,
-   127.10000000000002,
    50,
-   170
+   100.10000000000002,
+   87,
+   112
   ]
  },
  "CPR_oppositeText": {
@@ -8303,8 +8348,8 @@
   "value": 68,
   "uniform": false,
   "observed": [
-   68,
-   250
+   250,
+   68
   ]
  },
  "CPR_imbalanceNoZero": {
@@ -8840,8 +8885,8 @@
   "value": false,
   "uniform": false,
   "observed": [
-   false,
-   true
+   true,
+   false
   ]
  },
  "marker_sameAggrDataSource": {
@@ -8882,14 +8927,6 @@
   "uniform": true,
   "observed": [
    true
-  ]
- },
- "drawings.bybit_USDT-XMRUSDT.yCoordinateList": {
-  "family": "Chart tabs",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
   ]
  },
  "markers_allShow": {
@@ -11170,720 +11207,6 @@
    5
   ]
  },
- "tools.lines.bybit_USDT-XMRUSDT.toolsRoot_1": {
-  "family": "Chart tabs",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
-  ]
- },
- "tools.defaultYcoord.showBg": {
-  "family": "Chart tabs",
-  "value": true,
-  "uniform": true,
-  "observed": [
-   true
-  ]
- },
- "tools.defaultYcoord.text": {
-  "family": "Chart tabs",
-  "value": "Level",
-  "uniform": true,
-  "observed": [
-   "Level"
-  ]
- },
- "tools.defaultYcoord.invisible": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.defaultYcoord.showText": {
-  "family": "Chart tabs",
-  "value": true,
-  "uniform": true,
-  "observed": [
-   true
-  ]
- },
- "tools.defaultYcoord.showPrice": {
-  "family": "Chart tabs",
-  "value": true,
-  "uniform": true,
-  "observed": [
-   true
-  ]
- },
- "tools.defaultYcoord.width": {
-  "family": "Chart tabs",
-  "value": 2,
-  "uniform": false,
-  "observed": [
-   1,
-   2
-  ]
- },
- "tools.defaultYcoord.dashWidth": {
-  "family": "Chart tabs",
-  "value": 1,
-  "uniform": false,
-  "observed": [
-   3,
-   1
-  ]
- },
- "tools.defaultYcoord.lockRight": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.defaultYcoord.left": {
-  "family": "Chart tabs",
-  "value": 20,
-  "uniform": false,
-  "observed": [
-   400,
-   20
-  ]
- },
- "tools.defaultYcoord.strokeDasharray": {
-  "family": "Chart tabs",
-  "value": "ShortDash2",
-  "uniform": false,
-  "observed": [
-   "Solid",
-   "ShortDash2"
-  ]
- },
- "tools.defaultYcoord.notCustomDash": {
-  "family": "Chart tabs",
-  "value": true,
-  "uniform": false,
-  "observed": [
-   false,
-   true
-  ]
- },
- "tools.defaultYcoord.simpleText": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.defaultYcoord.simplePrice": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.defaultYcoord.locked": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.defaultYcoord.selected": {
-  "family": "Chart tabs",
-  "value": true,
-  "uniform": true,
-  "observed": [
-   true
-  ]
- },
- "tools.defaultYcoord.price": {
-  "family": "Chart tabs",
-  "value": 60715.491801510376,
-  "uniform": false,
-  "observed": [
-   335.8185369387248,
-   60715.491801510376
-  ]
- },
- "tools.defaultYcoord.yValue": {
-  "family": "Chart tabs",
-  "value": 60861.13291880496,
-  "uniform": false,
-  "observed": [
-   335.86988222803177,
-   60861.13291880496
-  ]
- },
- "tools.defaultYcoord.chartSource": {
-  "family": "Chart tabs",
-  "value": "mainChart",
-  "uniform": true,
-  "observed": [
-   "mainChart"
-  ]
- },
- "tools.defaultYcoord.comboKey": {
-  "family": "Chart tabs",
-  "value": "bybit-BTCUSD",
-  "uniform": false,
-  "observed": [
-   "bybit_USDT-XMRUSDT",
-   "bybit-BTCUSD"
-  ]
- },
- "tools.tool-position.position.x": {
-  "family": "Chart tabs",
-  "value": 308,
-  "uniform": false,
-  "observed": [
-   759.5,
-   757.5,
-   308,
-   120,
-   456,
-   304,
-   854,
-   313,
-   288
-  ]
- },
- "tools.tool-position.position.y": {
-  "family": "Chart tabs",
-  "value": 179.5,
-  "uniform": false,
-  "observed": [
-   308.5,
-   243.5,
-   179.5,
-   235.5,
-   156,
-   259.5,
-   178.5
-  ]
- },
- "tools.tool-position.size.width": {
-  "family": "Chart tabs",
-  "value": 360,
-  "uniform": false,
-  "observed": [
-   360,
-   380
-  ]
- },
- "tools.tool-position.size.height": {
-  "family": "Chart tabs",
-  "value": 420,
-  "uniform": false,
-  "observed": [
-   290,
-   420,
-   560
-  ]
- },
- "forceServerOverride": {
-  "family": "Chart tabs",
-  "value": true,
-  "uniform": false,
-  "observed": [
-   true,
-   false
-  ]
- },
- "exoDynamics.comboKey": {
-  "family": "Chart tabs",
-  "value": "bybit-BTCUSD-30 m-undefined-1",
-  "uniform": false,
-  "observed": [
-   "bybit_USDT-XMRUSDT-5 m-undefined-1",
-   "bybit_USDT-HYPEUSDT-5 m-undefined-1",
-   "hyperliquid-PAXG-60 m-undefined-1",
-   "bybit-LTCUSD-15 m-undefined-1",
-   "binance_spot-BTCUSDT-5 m-undefined-1",
-   "bybit-BTCUSD-15 m-undefined-1",
-   "bybit-BTCUSD-30 m-undefined-1",
-   "hyperliquid-HYPE-1 h-undefined-1",
-   "bybit-BTCUSD-5 m-undefined-1",
-   "bybit-BTCUSD-Range 40-undefined-1",
-   "binance_linear_usdtm-BTCUSDT-15 m-undefined-1",
-   "coinbase-BTC-USD-5 m-undefined-1",
-   "bybit-BTCUSD-1 h-undefined-1",
-   "coinbase-BTC-USD-15 m-undefined-1",
-   "binance_spot-BTCUSDT-15 m-undefined-1",
-   "hyperliquid-HYPE-1 m-undefined-1",
-   "bybit-BTCUSD-1 m-undefined-1"
-  ]
- },
- "exoDynamics.TPOVisibleBoxes": {
-  "family": "Chart tabs",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
-  ]
- },
- "exoDynamics.TPOMergeBoxes": {
-  "family": "Chart tabs",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
-  ]
- },
- "exoDynamics.TPOExpTXBoxes": {
-  "family": "Chart tabs",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
-  ]
- },
- "exoDynamics.TPOExpCLBoxes": {
-  "family": "Chart tabs",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
-  ]
- },
- "exoDynamics.TPOMergeGroups": {
-  "family": "Chart tabs",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
-  ]
- },
- "showTplTree": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "excludeSyntheticVolumeOI": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "drawings.bybit_USDT-HYPEUSDT.yCoordinateList": {
-  "family": "Chart tabs",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
-  ]
- },
- "tools.lines.bybit_USDT-HYPEUSDT.toolsRoot_1": {
-  "family": "Chart tabs",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
-  ]
- },
- "tools.defaultLine.profile.toolType": {
-  "family": "Chart tabs",
-  "value": "profile",
-  "uniform": true,
-  "observed": [
-   "profile"
-  ]
- },
- "tools.defaultLine.profile.customDashWidth": {
-  "family": "Chart tabs",
-  "value": 6,
-  "uniform": true,
-  "observed": [
-   6
-  ]
- },
- "tools.defaultLine.profile.customDash": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.defaultLine.profile.inFront": {
-  "family": "Chart tabs",
-  "value": true,
-  "uniform": true,
-  "observed": [
-   true
-  ]
- },
- "tools.defaultLine.profile.VAPerc": {
-  "family": "Chart tabs",
-  "value": 68,
-  "uniform": true,
-  "observed": [
-   68
-  ]
- },
- "tools.defaultLine.profile.VAAlpha": {
-  "family": "Chart tabs",
-  "value": 70,
-  "uniform": true,
-  "observed": [
-   70
-  ]
- },
- "tools.defaultLine.profile.GLOBALAlpha": {
-  "family": "Chart tabs",
-  "value": 100,
-  "uniform": true,
-  "observed": [
-   100
-  ]
- },
- "tools.defaultLine.profile.showPoc": {
-  "family": "Chart tabs",
-  "value": true,
-  "uniform": true,
-  "observed": [
-   true
-  ]
- },
- "tools.defaultLine.profile.pocBorderFullSpan": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.defaultLine.profile.rawPoc": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.defaultLine.profile.splitView": {
-  "family": "Chart tabs",
-  "value": true,
-  "uniform": false,
-  "observed": [
-   true,
-   false
-  ]
- },
- "tools.defaultLine.profile.showInfo": {
-  "family": "Chart tabs",
-  "value": true,
-  "uniform": false,
-  "observed": [
-   false,
-   true
-  ]
- },
- "tools.defaultLine.profile.scaleByLower": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.defaultLine.profile.showVA": {
-  "family": "Chart tabs",
-  "value": true,
-  "uniform": true,
-  "observed": [
-   true
-  ]
- },
- "tools.defaultLine.profile.fullNumbers": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.defaultLine.profile.chartType": {
-  "family": "Chart tabs",
-  "value": "Volume Profile",
-  "uniform": false,
-  "observed": [
-   "Delta Profile",
-   "Volume Profile"
-  ]
- },
- "tools.defaultLine.profile.oiNetProfile": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.defaultLine.profile.oiNetProfileT": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.defaultLine.profile.removeSplit": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.defaultLine.profile.textType": {
-  "family": "Chart tabs",
-  "value": "Volume",
-  "uniform": false,
-  "observed": [
-   "Volume",
-   "Delta",
-   "Bid-Ask",
-   "OI_PROFILE_NULNUS"
-  ]
- },
- "tools.defaultLine.profile.candleType": {
-  "family": "Chart tabs",
-  "value": "OHLC",
-  "uniform": true,
-  "observed": [
-   "OHLC"
-  ]
- },
- "tools.defaultLine.profile.clusterMultiplier": {
-  "family": "Chart tabs",
-  "value": 10,
-  "uniform": true,
-  "observed": [
-   10
-  ]
- },
- "tools.defaultLine.profile.percClusterMultiplier": {
-  "family": "Chart tabs",
-  "value": 1,
-  "uniform": true,
-  "observed": [
-   1
-  ]
- },
- "tools.defaultLine.profile.percClusterMultiplierTPO": {
-  "family": "Chart tabs",
-  "value": 1,
-  "uniform": true,
-  "observed": [
-   1
-  ]
- },
- "tools.defaultLine.profile.clusterMultiplierSync": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": false,
-  "observed": [
-   false,
-   true
-  ]
- },
- "tools.defaultLine.profile.appearance.hideCol1R1": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.defaultLine.profile.appearance.hideCol1R2": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.defaultLine.profile.appearance.hideCol1R3": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.defaultLine.profile.appearance.hideCol1R4": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.defaultLine.profile.appearance.hideCol1R5": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.defaultLine.profile.appearance.hideCol2R1": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.defaultLine.profile.appearance.hideCol2R2": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.defaultLine.profile.appearance.hideCol2R3": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.defaultLine.profile.appearance.hideCol2R4": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.defaultLine.profile.appearance.hideCol2R5": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.defaultLine.profile.appearance.color1": {
-  "family": "Chart tabs",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
-  ]
- },
- "tools.defaultLine.profile.appearance.color2": {
-  "family": "Chart tabs",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
-  ]
- },
- "tools.defaultLine.profile.appearance.color3": {
-  "family": "Chart tabs",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
-  ]
- },
- "tools.defaultLine.profile.appearance.limitWidth": {
-  "family": "Chart tabs",
-  "value": true,
-  "uniform": true,
-  "observed": [
-   true
-  ]
- },
- "tools.defaultLine.profile.appearance.maxWidth": {
-  "family": "Chart tabs",
-  "value": 250,
-  "uniform": true,
-  "observed": [
-   250
-  ]
- },
- "tools.defaultLine.profile.appearance.strokeWidth": {
-  "family": "Chart tabs",
-  "value": 1,
-  "uniform": true,
-  "observed": [
-   1
-  ]
- },
- "tools.defaultLine.profile.appearance.strokeDasharray": {
-  "family": "Chart tabs",
-  "value": "Solid",
-  "uniform": false,
-  "observed": [
-   "Solid",
-   "ShortDash2"
-  ]
- },
- "tools.defaultLine.profile.pointArrTT": {
-  "family": "Chart tabs",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
-  ]
- },
- "tools.defaultLine.profile.chartSource": {
-  "family": "Chart tabs",
-  "value": "mainChart",
-  "uniform": true,
-  "observed": [
-   "mainChart"
-  ]
- },
- "drawings.hyperliquid-PAXG.yCoordinateList": {
-  "family": "Chart tabs",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
-  ]
- },
- "tools.lines.hyperliquid-PAXG.toolsRoot_1": {
-  "family": "Chart tabs",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
-  ]
- },
- "drawings.bybit-LTCUSD.yCoordinateList": {
-  "family": "Chart tabs",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
-  ]
- },
- "overrideExchangeTickSizeNoted": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
  "FPBS_Rows[].disableRow": {
   "family": "Chart tabs",
   "value": false,
@@ -11891,1009 +11214,6 @@
   "observed": [
    false,
    true
-  ]
- },
- "topInfoFolded": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "showToolBar": {
-  "family": "Chart tabs",
-  "value": true,
-  "uniform": false,
-  "observed": [
-   true,
-   false
-  ]
- },
- "BigTrades_HM_sortByRadius": {
-  "family": "Chart tabs",
-  "value": "Last On Top",
-  "uniform": true,
-  "observed": [
-   "Last On Top"
-  ]
- },
- "BigTrades_HL_sortByRadius": {
-  "family": "Chart tabs",
-  "value": "Last On Top",
-  "uniform": true,
-  "observed": [
-   "Last On Top"
-  ]
- },
- "drawings.binance_spot-BTCUSDT.yCoordinateList": {
-  "family": "Chart tabs",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
-  ]
- },
- "drawings.bybitspot-BTCUSD.yCoordinateList": {
-  "family": "Chart tabs",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
-  ]
- },
- "drawings.bybitspot-BTCUSDT.yCoordinateList": {
-  "family": "Chart tabs",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
-  ]
- },
- "drawings.binance_inverse_coinm-BTCUSD_PERP.yCoordinateList": {
-  "family": "Chart tabs",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
-  ]
- },
- "drawings.binance_spot-BTCUSD.yCoordinateList": {
-  "family": "Chart tabs",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
-  ]
- },
- "drawings.binance_spot-BTCUSD1.yCoordinateList": {
-  "family": "Chart tabs",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
-  ]
- },
- "drawings.hyperliquid-BTC.yCoordinateList": {
-  "family": "Chart tabs",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
-  ]
- },
- "drawings.coinbase-BTC-USD.yCoordinateList": {
-  "family": "Chart tabs",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
-  ]
- },
- "drawings.okx-BTC-USDT.yCoordinateList": {
-  "family": "Chart tabs",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
-  ]
- },
- "drawings.bitget_spot-BTCUSDT.yCoordinateList": {
-  "family": "Chart tabs",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
-  ]
- },
- "drawings.binance_spot-BCHUSDT.yCoordinateList": {
-  "family": "Chart tabs",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
-  ]
- },
- "drawings.binance_linear_usdtm-BCHUSDT.yCoordinateList": {
-  "family": "Chart tabs",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
-  ]
- },
- "drawings.binance_linear_usdtm-BTCUSDT.yCoordinateList": {
-  "family": "Chart tabs",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
-  ]
- },
- "tools.lines.binance_spot-BTCUSDT.toolsRoot_1": {
-  "family": "Chart tabs",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
-  ]
- },
- "tools.lines.binance_spot-BTCUSDT.toolsRoot_56": {
-  "family": "Chart tabs",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
-  ]
- },
- "tools.lines.coinbase-BTC-USD.toolsRoot_1": {
-  "family": "Chart tabs",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
-  ]
- },
- "tools.defaultLine.rectangle.toolType": {
-  "family": "Chart tabs",
-  "value": "rectangle",
-  "uniform": true,
-  "observed": [
-   "rectangle"
-  ]
- },
- "tools.defaultLine.rectangle.customDashWidth": {
-  "family": "Chart tabs",
-  "value": 6,
-  "uniform": true,
-  "observed": [
-   6
-  ]
- },
- "tools.defaultLine.rectangle.customDash": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.defaultLine.rectangle.splitView": {
-  "family": "Chart tabs",
-  "value": true,
-  "uniform": true,
-  "observed": [
-   true
-  ]
- },
- "tools.defaultLine.rectangle.midLineH": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.defaultLine.rectangle.midLineV": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.defaultLine.rectangle.priceTop": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.defaultLine.rectangle.priceBottom": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.defaultLine.rectangle.appearance.strokeWidth": {
-  "family": "Chart tabs",
-  "value": 2,
-  "uniform": true,
-  "observed": [
-   2
-  ]
- },
- "tools.defaultLine.rectangle.appearance.textWidth": {
-  "family": "Chart tabs",
-  "value": 13,
-  "uniform": true,
-  "observed": [
-   13
-  ]
- },
- "tools.defaultLine.rectangle.appearance.strokeDasharray": {
-  "family": "Chart tabs",
-  "value": "Solid",
-  "uniform": true,
-  "observed": [
-   "Solid"
-  ]
- },
- "tools.defaultLine.rectangle.appearance.textBgShow": {
-  "family": "Chart tabs",
-  "value": true,
-  "uniform": true,
-  "observed": [
-   true
-  ]
- },
- "tools.defaultLine.rectangle.appearance.textFs": {
-  "family": "Chart tabs",
-  "value": 12,
-  "uniform": true,
-  "observed": [
-   12
-  ]
- },
- "tools.defaultLine.rectangle.appearance.textPositionV": {
-  "family": "Chart tabs",
-  "value": "Top",
-  "uniform": true,
-  "observed": [
-   "Top"
-  ]
- },
- "tools.defaultLine.rectangle.appearance.textPositionH": {
-  "family": "Chart tabs",
-  "value": "Center",
-  "uniform": true,
-  "observed": [
-   "Center"
-  ]
- },
- "tools.defaultLine.rectangle.pointArrTT": {
-  "family": "Chart tabs",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
-  ]
- },
- "tools.defaultLine.rectangle.chartSource": {
-  "family": "Chart tabs",
-  "value": "mainChart",
-  "uniform": true,
-  "observed": [
-   "mainChart"
-  ]
- },
- "tools.defaultLine.trading_position.toolType": {
-  "family": "Chart tabs",
-  "value": "trading_position",
-  "uniform": true,
-  "observed": [
-   "trading_position"
-  ]
- },
- "tools.defaultLine.trading_position.isLong": {
-  "family": "Chart tabs",
-  "value": true,
-  "uniform": true,
-  "observed": [
-   true
-  ]
- },
- "tools.defaultLine.trading_position.qty": {
-  "family": "Chart tabs",
-  "value": 1,
-  "uniform": true,
-  "observed": [
-   1
-  ]
- },
- "tools.defaultLine.trading_position.feePercent": {
-  "family": "Chart tabs",
-  "value": 0.1,
-  "uniform": true,
-  "observed": [
-   0.1
-  ]
- },
- "tools.defaultLine.trading_position.feePerContract": {
-  "family": "Chart tabs",
-  "value": 2,
-  "uniform": true,
-  "observed": [
-   2
-  ]
- },
- "tools.defaultLine.trading_position.leverage": {
-  "family": "Chart tabs",
-  "value": 1,
-  "uniform": true,
-  "observed": [
-   1
-  ]
- },
- "tools.defaultLine.trading_position.marginMode": {
-  "family": "Chart tabs",
-  "value": "cross",
-  "uniform": true,
-  "observed": [
-   "cross"
-  ]
- },
- "tools.defaultLine.trading_position.showRawQty": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.defaultLine.trading_position.takeProfits": {
-  "family": "Chart tabs",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
-  ]
- },
- "tools.defaultLine.trading_position.stopLevels": {
-  "family": "Chart tabs",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
-  ]
- },
- "tools.defaultLine.trading_position.entryLines": {
-  "family": "Chart tabs",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
-  ]
- },
- "tools.defaultLine.trading_position.entryCount": {
-  "family": "Chart tabs",
-  "value": 1,
-  "uniform": true,
-  "observed": [
-   1
-  ]
- },
- "tools.defaultLine.trading_position.entryEnd": {
-  "family": "Chart tabs",
-  "value": null,
-  "uniform": true,
-  "observed": [
-   null
-  ]
- },
- "tools.defaultLine.trading_position.spacingMode": {
-  "family": "Chart tabs",
-  "value": "linear",
-  "uniform": true,
-  "observed": [
-   "linear"
-  ]
- },
- "tools.defaultLine.trading_position.slSpacingMode": {
-  "family": "Chart tabs",
-  "value": "linear",
-  "uniform": true,
-  "observed": [
-   "linear"
-  ]
- },
- "tools.defaultLine.trading_position.entrySpacingMode": {
-  "family": "Chart tabs",
-  "value": "linear",
-  "uniform": true,
-  "observed": [
-   "linear"
-  ]
- },
- "tools.defaultLine.trading_position.showLabels": {
-  "family": "Chart tabs",
-  "value": true,
-  "uniform": true,
-  "observed": [
-   true
-  ]
- },
- "tools.defaultLine.trading_position.showCumSum": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.defaultLine.trading_position.showBreakEven": {
-  "family": "Chart tabs",
-  "value": true,
-  "uniform": true,
-  "observed": [
-   true
-  ]
- },
- "tools.defaultLine.trading_position.showLiquidation": {
-  "family": "Chart tabs",
-  "value": true,
-  "uniform": true,
-  "observed": [
-   true
-  ]
- },
- "tools.defaultLine.trading_position.multiMode": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.defaultLine.trading_position.appearance.strokeWidth": {
-  "family": "Chart tabs",
-  "value": 2,
-  "uniform": true,
-  "observed": [
-   2
-  ]
- },
- "tools.defaultLine.trading_position.appearance.fontSize": {
-  "family": "Chart tabs",
-  "value": 12,
-  "uniform": true,
-  "observed": [
-   12
-  ]
- },
- "tools.defaultLine.trading_position.customTitle": {
-  "family": "Chart tabs",
-  "value": null,
-  "uniform": true,
-  "observed": [
-   null
-  ]
- },
- "tools.defaultLine.trading_position.invisible": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.defaultLine.trading_position.chartSource": {
-  "family": "Chart tabs",
-  "value": "mainChart",
-  "uniform": true,
-  "observed": [
-   "mainChart"
-  ]
- },
- "tools.defaultLine.line.toolType": {
-  "family": "Chart tabs",
-  "value": "line",
-  "uniform": true,
-  "observed": [
-   "line"
-  ]
- },
- "tools.defaultLine.line.customDashWidth": {
-  "family": "Chart tabs",
-  "value": 3,
-  "uniform": true,
-  "observed": [
-   3
-  ]
- },
- "tools.defaultLine.line.customDash": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.defaultLine.line.extendLeft": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.defaultLine.line.extendRight": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.defaultLine.line.arrowLeft": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.defaultLine.line.arrowRight": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.defaultLine.line.appearance.gradient": {
-  "family": "Chart tabs",
-  "value": true,
-  "uniform": true,
-  "observed": [
-   true
-  ]
- },
- "tools.defaultLine.line.appearance.strokeWidth": {
-  "family": "Chart tabs",
-  "value": 4,
-  "uniform": true,
-  "observed": [
-   4
-  ]
- },
- "tools.defaultLine.line.appearance.strokeDasharray": {
-  "family": "Chart tabs",
-  "value": "Solid",
-  "uniform": true,
-  "observed": [
-   "Solid"
-  ]
- },
- "tools.defaultLine.line.type": {
-  "family": "Chart tabs",
-  "value": "RAY",
-  "uniform": true,
-  "observed": [
-   "RAY"
-  ]
- },
- "tools.defaultLine.line.pointArrTT": {
-  "family": "Chart tabs",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
-  ]
- },
- "tools.defaultLine.line.chartSource": {
-  "family": "Chart tabs",
-  "value": "mainChart",
-  "uniform": true,
-  "observed": [
-   "mainChart"
-  ]
- },
- "tools.defaultLine.anchoredVWap.toolType": {
-  "family": "Chart tabs",
-  "value": "anchoredVWap",
-  "uniform": true,
-  "observed": [
-   "anchoredVWap"
-  ]
- },
- "tools.defaultLine.anchoredVWap.customDashWidth": {
-  "family": "Chart tabs",
-  "value": 0,
-  "uniform": false,
-  "observed": [
-   0,
-   6
-  ]
- },
- "tools.defaultLine.anchoredVWap.customDash": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.defaultLine.anchoredVWap.splitView": {
-  "family": "Chart tabs",
-  "value": true,
-  "uniform": true,
-  "observed": [
-   true
-  ]
- },
- "tools.defaultLine.anchoredVWap.sourceType": {
-  "family": "Chart tabs",
-  "value": "POC",
-  "uniform": true,
-  "observed": [
-   "POC"
-  ]
- },
- "tools.defaultLine.anchoredVWap.tsizeAppearance.count": {
-  "family": "Chart tabs",
-  "value": 7,
-  "uniform": true,
-  "observed": [
-   7
-  ]
- },
- "tools.defaultLine.anchoredVWap.tsizeAppearance[].strokeWidth": {
-  "family": "Chart tabs",
-  "value": 1,
-  "uniform": false,
-  "observed": [
-   1,
-   1.5,
-   2,
-   2.5,
-   3,
-   3.5,
-   4
-  ]
- },
- "tools.defaultLine.anchoredVWap.tsizeAppearance[].enabled": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.defaultLine.anchoredVWap.appearance.showBg": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.defaultLine.anchoredVWap.appearance.showStroke": {
-  "family": "Chart tabs",
-  "value": true,
-  "uniform": true,
-  "observed": [
-   true
-  ]
- },
- "tools.defaultLine.anchoredVWap.appearance.showCVD": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.defaultLine.anchoredVWap.appearance.strokeWidth": {
-  "family": "Chart tabs",
-  "value": 3,
-  "uniform": false,
-  "observed": [
-   3,
-   1.5,
-   2
-  ]
- },
- "tools.defaultLine.anchoredVWap.appearance.strokeDasharray": {
-  "family": "Chart tabs",
-  "value": "Solid",
-  "uniform": true,
-  "observed": [
-   "Solid"
-  ]
- },
- "tools.defaultLine.anchoredVWap.appearance.stDevStrokeWidth": {
-  "family": "Chart tabs",
-  "value": 2,
-  "uniform": true,
-  "observed": [
-   2
-  ]
- },
- "tools.defaultLine.anchoredVWap.appearance.showStDev_1": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.defaultLine.anchoredVWap.appearance.showStDev_2": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.defaultLine.anchoredVWap.appearance.showStDev_3": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.defaultLine.anchoredVWap.appearance.showStDev_1_area": {
-  "family": "Chart tabs",
-  "value": true,
-  "uniform": true,
-  "observed": [
-   true
-  ]
- },
- "tools.defaultLine.anchoredVWap.appearance.showStDev_2_area": {
-  "family": "Chart tabs",
-  "value": true,
-  "uniform": true,
-  "observed": [
-   true
-  ]
- },
- "tools.defaultLine.anchoredVWap.appearance.showStDev_3_area": {
-  "family": "Chart tabs",
-  "value": true,
-  "uniform": true,
-  "observed": [
-   true
-  ]
- },
- "tools.defaultLine.anchoredVWap.appearance.showStDev_1_mult": {
-  "family": "Chart tabs",
-  "value": 1,
-  "uniform": true,
-  "observed": [
-   1
-  ]
- },
- "tools.defaultLine.anchoredVWap.appearance.showStDev_2_mult": {
-  "family": "Chart tabs",
-  "value": 2,
-  "uniform": true,
-  "observed": [
-   2
-  ]
- },
- "tools.defaultLine.anchoredVWap.appearance.showStDev_3_mult": {
-  "family": "Chart tabs",
-  "value": 3,
-  "uniform": true,
-  "observed": [
-   3
-  ]
- },
- "tools.defaultLine.anchoredVWap.appearance.bandStrokeOpacity": {
-  "family": "Chart tabs",
-  "value": 0.3,
-  "uniform": true,
-  "observed": [
-   0.3
-  ]
- },
- "tools.defaultLine.anchoredVWap.appearance.stDevCustomDash": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.defaultLine.anchoredVWap.appearance.stDevCustomDashWidth": {
-  "family": "Chart tabs",
-  "value": 6,
-  "uniform": true,
-  "observed": [
-   6
-  ]
- },
- "tools.defaultLine.anchoredVWap.appearance.stDevStrokeDasharray": {
-  "family": "Chart tabs",
-  "value": "Solid",
-  "uniform": true,
-  "observed": [
-   "Solid"
-  ]
- },
- "tools.defaultLine.anchoredVWap.appearance.tsizeCustomDash": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.defaultLine.anchoredVWap.appearance.tsizeCustomDashWidth": {
-  "family": "Chart tabs",
-  "value": 2,
-  "uniform": true,
-  "observed": [
-   2
-  ]
- },
- "tools.defaultLine.anchoredVWap.appearance.tsizeStrokeDasharray": {
-  "family": "Chart tabs",
-  "value": "Solid",
-  "uniform": true,
-  "observed": [
-   "Solid"
-  ]
- },
- "tools.defaultLine.anchoredVWap.pointArrTT": {
-  "family": "Chart tabs",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
-  ]
- },
- "tools.defaultLine.anchoredVWap.chartSource": {
-  "family": "Chart tabs",
-  "value": "mainChart",
-  "uniform": true,
-  "observed": [
-   "mainChart"
-  ]
- },
- "tools.tool_folders_expanded": {
-  "family": "Chart tabs",
-  "value": "fold-1782333605977",
-  "uniform": false,
-  "observed": [
-   "fold-1782333605977",
-   ""
-  ]
- },
- "tools.tool_folders.count": {
-  "family": "Chart tabs",
-  "value": 1,
-  "uniform": true,
-  "observed": [
-   1
-  ]
- },
- "tools.tool_folders[].name": {
-  "family": "Chart tabs",
-  "value": "New Folder",
-  "uniform": true,
-  "observed": [
-   "New Folder"
-  ]
- },
- "tools.tool_folders[].itemFolderId": {
-  "family": "Chart tabs",
-  "value": "fold-1782333605977",
-  "uniform": true,
-  "observed": [
-   "fold-1782333605977"
-  ]
- },
- "tools.tool_folders[].itemOrder": {
-  "family": "Chart tabs",
-  "value": 100,
-  "uniform": true,
-  "observed": [
-   100
-  ]
- },
- "tools.tool_folders[].locked": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.tool_folders[].hidden": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.tool_folders[].isExpanded": {
-  "family": "Chart tabs",
-  "value": true,
-  "uniform": true,
-  "observed": [
-   true
-  ]
- },
- "leftTooRight": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "sessGridUTCDay_unlockLAF": {
-  "family": "Chart tabs",
-  "value": true,
-  "uniform": true,
-  "observed": [
-   true
-  ]
- },
- "drawings.bybit-BTCUSD.yCoordinateList": {
-  "family": "Chart tabs",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
-  ]
- },
- "BigTrades_H_show": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "TPOFlowModeDefSet": {
-  "family": "Chart tabs",
-  "value": true,
-  "uniform": true,
-  "observed": [
-   true
-  ]
- },
- "drawings.hyperliquid-HYPE.yCoordinateList": {
-  "family": "Chart tabs",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1": {
-  "family": "Chart tabs",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_56": {
-  "family": "Chart tabs",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
   ]
  },
  "FPBS_Rows[].filterHideText": {
@@ -12944,16 +11264,63 @@
    false
   ]
  },
+ "drawings.bybit-BTCUSD.yCoordinateList": {
+  "family": "Chart tabs",
+  "value": "",
+  "uniform": true,
+  "observed": [
+   ""
+  ]
+ },
+ "drawings.hyperliquid-HYPE.yCoordinateList": {
+  "family": "Chart tabs",
+  "value": "",
+  "uniform": true,
+  "observed": [
+   ""
+  ]
+ },
+ "drawings.hyperliquid-BTC.yCoordinateList": {
+  "family": "Chart tabs",
+  "value": "",
+  "uniform": true,
+  "observed": [
+   ""
+  ]
+ },
+ "drawings.binance_inverse_coinm-BTCUSD_PERP.yCoordinateList": {
+  "family": "Chart tabs",
+  "value": "",
+  "uniform": true,
+  "observed": [
+   ""
+  ]
+ },
+ "drawings.binance_linear_usdtm-BTCUSDT.yCoordinateList": {
+  "family": "Chart tabs",
+  "value": "",
+  "uniform": true,
+  "observed": [
+   ""
+  ]
+ },
+ "drawings.bybit-HYPEUSD.yCoordinateList": {
+  "family": "Chart tabs",
+  "value": "",
+  "uniform": true,
+  "observed": [
+   ""
+  ]
+ },
  "tools.lines.bybit-BTCUSD.toolsRoot_1.count": {
   "family": "Chart tabs",
   "value": 18,
   "uniform": false,
   "observed": [
-   25,
-   2,
    18,
-   17,
-   4
+   26,
+   2,
+   17
   ]
  },
  "tools.lines.bybit-BTCUSD.toolsRoot_1[].toolType": {
@@ -13133,36 +11500,55 @@
  },
  "tools.lines.bybit-BTCUSD.toolsRoot_1[].start": {
   "family": "Chart tabs",
-  "value": "16314.804353333333|63939.453710823946",
+  "value": "5824.934784444444|63939.453710823946",
   "uniform": false,
   "observed": [
-   "16314.804353333333|63939.453710823946",
-   "7581.067353333333|60772.99715449624",
-   "10917.3131|64313.4694095811",
-   "-34633.99592666667|96269.74803971272",
-   "-143478.18302333335|93970.38730676961",
-   "-142340.2102|97574.80584234293",
-   "-143946.96917333335|92222.643395906",
-   "-141015.21861333333|95237.97570242806",
-   "-648149.1512666667|6173.699003882563",
-   "-588959.3795933333|10665.692153444015",
-   "-416056.17725|30379.73540512344",
-   "-449287.4881233333|41409.42024242012",
-   "-470982.60719|59584.204347452986",
-   "-449291.15704666666|41651.27697288329",
-   "-447430.23937|43501.12779376392",
-   "-447650.46684|45526.37371235544",
-   "-458238|45401.85641152056",
-   "29149.19768333342|61855.17695730048",
-   "-300546.03590666666|31394.510614610375",
-   "-298420.28632|31255.01787082058",
-   "-298592.39079|30279.699852635553",
-   "-298294.692|31101.87972250759",
-   "28197|79788.93077666113",
-   "27763.786656046963|69247.01160218401",
-   "28742.885282281284|75542.33158122795",
-   "740.3286256935809|64083.275572100865",
-   "15854.71932563222|77125.85468086877",
+   "5824.934784444444|63939.453710823946",
+   "2913.689117777778|60772.99715449624",
+   "4025.7710333333334|64313.4694095811",
+   "-11160.665308888889|96269.74803971272",
+   "-47442.061007777775|93970.38730676961",
+   "-47062.73673333333|97574.80584234293",
+   "-47598.32305777778|92222.643395906",
+   "-46621.07287111111|95237.97570242806",
+   "-215665.7170888889|6173.699003882563",
+   "-195935.7931977778|10665.692153444015",
+   "-138301.39241666667|30379.73540512344",
+   "-149378.49604111112|41409.42024242012",
+   "-156610.20239666666|59584.204347452986",
+   "-149379.71901555554|41651.27697288329",
+   "-148759.41312333333|43501.12779376392",
+   "-148832.82228|45526.37371235544",
+   "-152362|45401.85641152056",
+   "9393.86645|63199.0920761171",
+   "-6681.195646666667|63939.453710823946",
+   "-15414.932646666666|60772.99715449624",
+   "-12078.6869|64313.4694095811",
+   "-57673.99592666667|96269.74803971272",
+   "-166518.18302333335|93970.38730676961",
+   "-165380.2102|97574.80584234293",
+   "-166986.96917333335|92222.643395906",
+   "-164055.21861333333|95237.97570242806",
+   "-671189.1512666667|6173.699003882563",
+   "-611999.3795933333|10665.692153444015",
+   "-439096.17725|30379.73540512344",
+   "-472327.4881233333|41409.42024242012",
+   "-494022.60719|59584.204347452986",
+   "-472331.15704666666|41651.27697288329",
+   "-470470.23937|43501.12779376392",
+   "-470690.46684|45526.37371235544",
+   "-481278|45401.85641152056",
+   "6156.197683333361|61855.17695730048",
+   "-323586.03590666666|31394.510614610375",
+   "-321460.28632|31255.01787082058",
+   "-321632.39079|30279.699852635553",
+   "-321334.692|31101.87972250759",
+   "5182|79720.8648371338",
+   "4770.786656666667|69247.01160218401",
+   "5749.885283333333|75542.33158122795",
+   "5766.120982943867|75576.08281041507",
+   "601.3286256935809|64083.275572100865",
+   "15715.71932563222|77125.85468086877",
    "5138.934784444445|63939.453710823946",
    "2227.689117777778|60772.99715449624",
    "3339.7710333333334|64313.4694095811",
@@ -13198,62 +11584,61 @@
    "-37551.85328083333|43501.12779376392",
    "-37570.20557|45526.37371235544",
    "-38452.5|45401.85641152056",
-   "5824.934784444444|63939.453710823946",
-   "2913.689117777778|60772.99715449624",
-   "4025.7710333333334|64313.4694095811",
-   "-11160.665308888889|96269.74803971272",
-   "-47442.061007777775|93970.38730676961",
-   "-47062.73673333333|97574.80584234293",
-   "-47598.32305777778|92222.643395906",
-   "-46621.07287111111|95237.97570242806",
-   "-215665.7170888889|6173.699003882563",
-   "-195935.7931977778|10665.692153444015",
-   "-138301.39241666667|30379.73540512344",
-   "-149378.49604111112|41409.42024242012",
-   "-156610.20239666666|59584.204347452986",
-   "-149379.71901555554|41651.27697288329",
-   "-148759.41312333333|43501.12779376392",
-   "-148832.82228|45526.37371235544",
-   "-152362|45401.85641152056",
-   "9393.86645|63199.0920761171",
-   "5054.902483333333|64083.275572100865",
-   "17236.697500000002|77942.78698014801",
-   "16987|80001.82847261846",
-   "19886.996883333333|75847"
+   "3753.9024833333333|64083.275572100865",
+   "18585.838447173483|75813.9983014336"
   ]
  },
  "tools.lines.bybit-BTCUSD.toolsRoot_1[].end": {
   "family": "Chart tabs",
-  "value": "16327.636779999999|63921.80941771739",
+  "value": "5829.21226|63921.80941771739",
   "uniform": false,
   "observed": [
-   "16327.636779999999|63921.80941771739",
-   "7714.522736666667|61512.24586418814",
-   "10981.087866666667|64153.344724976116",
-   "-34581.93585666666|96225.92593328883",
-   "-142072.68122666667|93327.40271446871",
-   "-142066.94416333333|98697.32920389272",
-   "-141207.73575666666|93749.09711192647",
-   "-140785.23573666665|93899.30762123628",
-   "-597169.54404|7253.7093228311805",
-   "-588955.7795933334|10665.692153444015",
-   "-401722.2439566667|26702.970572192833",
-   "-449178.22631666664|41372.86081390448",
-   "-440682.7108033333|45805.594625346734",
-   "-447067.9377933333|42693.26074624839",
-   "-448918.2809866667|43524.04628433586",
-   "-447000.98243|43572.99135861717",
-   "-442386|32696.674091883222",
-   "28760.014736666668|61855.17695730048",
-   "-300555.48789|31394.510614610375",
-   "-298014.4686566667|31432.79346247588",
-   "-298143.41825|30330.78324044573",
-   "-298142.0363166667|31074.427949450674",
-   "28868|74913.44268002821",
-   "28939|71868.97992335279",
-   "29051.08850201765|75256.77067496203",
-   "787.944989534943|64065.233627579146",
-   "15855.214428431747|77100.00725985468",
+   "5829.21226|63921.80941771739",
+   "2958.1742455555554|61512.24586418814",
+   "4047.0292888888885|64153.344724976116",
+   "-11143.311952222222|96225.92593328883",
+   "-46973.56040888889|93327.40271446871",
+   "-46971.64805444444|98697.32920389272",
+   "-46685.24525222222|93749.09711192647",
+   "-46544.411912222226|93899.30762123628",
+   "-198672.51468|7253.7093228311805",
+   "-195934.59319777778|10665.692153444015",
+   "-133523.4146522222|26702.970572192833",
+   "-149342.0754388889|41372.86081390448",
+   "-146510.23693444443|45805.594625346734",
+   "-148638.64593111112|42693.26074624839",
+   "-149255.42699555555|43524.04628433586",
+   "-148616.32747666666|43572.99135861717",
+   "-147078|32696.674091883222",
+   "9592|63668.48641271695",
+   "-6668.36322|63921.80941771739",
+   "-15281.477263333334|61512.24586418814",
+   "-12014.912133333333|64153.344724976116",
+   "-57621.93585666666|96225.92593328883",
+   "-165112.68122666667|93327.40271446871",
+   "-165106.94416333333|98697.32920389272",
+   "-164247.73575666666|93749.09711192647",
+   "-163825.23573666665|93899.30762123628",
+   "-620209.54404|7253.7093228311805",
+   "-611995.7795933334|10665.692153444015",
+   "-424762.2439566667|26702.970572192833",
+   "-472218.22631666664|41372.86081390448",
+   "-463722.7108033333|45805.594625346734",
+   "-470107.9377933333|42693.26074624839",
+   "-471958.2809866667|43524.04628433586",
+   "-470040.98243|43572.99135861717",
+   "-465426|32696.674091883222",
+   "5767.014736666667|61855.17695730048",
+   "-323595.48789|31394.510614610375",
+   "-321054.4686566667|31432.79346247588",
+   "-321183.41825|30330.78324044573",
+   "-321182.0363166667|31074.427949450674",
+   "6337|74403.04491905608",
+   "5946|71868.97992335279",
+   "6058.088503333333|75256.77067496203",
+   "6160.684787386464|75620.92682623572",
+   "648.9449895349431|64065.233627579146",
+   "15716.214428431747|77100.00725985468",
    "5143.21226|63921.80941771739",
    "2272.1742455555554|61512.24586418814",
    "3361.029288888889|64153.344724976116",
@@ -13289,28 +11674,8 @@
    "-37675.85674888889|43524.04628433586",
    "-37516.081869166665|43572.99135861717",
    "-37131.5|32696.674091883222",
-   "5829.21226|63921.80941771739",
-   "2958.1742455555554|61512.24586418814",
-   "4047.0292888888885|64153.344724976116",
-   "-11143.311952222222|96225.92593328883",
-   "-46973.56040888889|93327.40271446871",
-   "-46971.64805444444|98697.32920389272",
-   "-46685.24525222222|93749.09711192647",
-   "-46544.411912222226|93899.30762123628",
-   "-198672.51468|7253.7093228311805",
-   "-195934.59319777778|10665.692153444015",
-   "-133523.4146522222|26702.970572192833",
-   "-149342.0754388889|41372.86081390448",
-   "-146510.23693444443|45805.594625346734",
-   "-148638.64593111112|42693.26074624839",
-   "-149255.42699555555|43524.04628433586",
-   "-148616.32747666666|43572.99135861717",
-   "-147078|32696.674091883222",
-   "9592|63668.48641271695",
-   "5133.775583333333|64065.233627579146",
-   "20352|77151.6312754839",
-   "20844|74795.98012335588",
-   "20754.716916666366|76297.04370673667"
+   "3832.775583333333|64065.233627579146",
+   "20252.664225734785|76264.04200817029"
   ]
  },
  "tools.lines.bybit-BTCUSD.toolsRoot_1[].startTT": {
@@ -13335,21 +11700,20 @@
    "1644574128189|43501.12779376392",
    "1644508059948|45526.37371235544",
    "1641331800000|45401.85641152056",
+   "1786922879805|63199.0920761171",
    "1787579459305|61855.17695730048",
    "1688639389228|31394.510614610375",
    "1689277114104|31255.01787082058",
    "1689225482763|30279.699852635553",
    "1689314792400|31101.87972250759",
-   "1787293800000|79788.93077666113",
+   "1787287200000|79720.8648371338",
    "1787156935997|69247.01160218401",
    "1787457565585|75542.33158122795",
+   "1787462436295|75576.08281041507",
    "1786451874149|64083.275572100865",
    "1787419731030|77125.85468086877",
    "1787491905926|77653.32754427992",
-   "1786922879805|63199.0920761171",
-   "1787302721850|77942.78698014801",
-   "1787287740000|80001.82847261846",
-   "1787462279813|75847"
+   "1787462270307|75813.9983014336"
   ]
  },
  "tools.lines.bybit-BTCUSD.toolsRoot_1[].endTT": {
@@ -13374,21 +11738,20 @@
    "1644127715704|43524.04628433586",
    "1644702905271|43572.99135861717",
    "1646087400000|32696.674091883222",
+   "1787101200000|63668.48641271695",
    "1787462704421|61855.17695730048",
    "1688636553633|31394.510614610375",
    "1689398859403|31432.79346247588",
    "1689360174525|30330.78324044573",
    "1689360589105|31074.427949450674",
-   "1787495100000|74913.44268002821",
+   "1787633700000|74403.04491905608",
    "1787516400000|71868.97992335279",
    "1787550026551|75256.77067496203",
+   "1787580805436|75620.92682623572",
    "1786456726535|64065.233627579146",
    "1787419742916|77100.00725985468",
    "1787491625379|77660.0011126372",
-   "1787101200000|63668.48641271695",
-   "1787490540000|77151.6312754839",
-   "1787520480000|74795.98012335588",
-   "1787515123015|76297.04370673667"
+   "1787563719854|76264.04200817029"
   ]
  },
  "tools.lines.bybit-BTCUSD.toolsRoot_1[].pointArr": {
@@ -14323,6 +12686,14 @@
    250
   ]
  },
+ "tools.lines.bybit-BTCUSD.toolsRoot_1[].slope": {
+  "family": "Chart tabs",
+  "value": -4.662071114807926,
+  "uniform": true,
+  "observed": [
+   -4.662071114807926
+  ]
+ },
  "tools.lines.bybit-BTCUSD.toolsRoot_57.count": {
   "family": "Chart tabs",
   "value": 2,
@@ -14493,32 +12864,32 @@
  },
  "tools.lines.bybit-BTCUSD.toolsRoot_57[].start": {
   "family": "Chart tabs",
-  "value": "-37323.353076666666|715877894.4967532",
+  "value": "-12057.117692222222|715877894.4967532",
   "uniform": false,
   "observed": [
-   "-37323.353076666666|715877894.4967532",
-   "-37257.649503333334|736153344.9350652",
+   "-12057.117692222222|715877894.4967532",
+   "-12035.216501111112|736153344.9350652",
+   "-60363.353076666666|715877894.4967532",
+   "-60297.649503333334|736153344.9350652",
    "-12743.117692222222|715877894.4967532",
    "-12721.216501111112|736153344.9350652",
    "-3376.2794230555555|715877894.4967532",
-   "-3370.804125277778|736153344.9350652",
-   "-12057.117692222222|715877894.4967532",
-   "-12035.216501111112|736153344.9350652"
+   "-3370.804125277778|736153344.9350652"
   ]
  },
  "tools.lines.bybit-BTCUSD.toolsRoot_57[].end": {
   "family": "Chart tabs",
-  "value": "-37305.30046|698284002.8571429",
+  "value": "-12051.100153333333|698284002.8571429",
   "uniform": false,
   "observed": [
-   "-37305.30046|698284002.8571429",
-   "-37237.15889|702971341.2987014",
+   "-12051.100153333333|698284002.8571429",
+   "-12028.386296666667|702971341.2987014",
+   "-60345.30046|698284002.8571429",
+   "-60277.15889|702971341.2987014",
    "-12737.100153333333|698284002.8571429",
    "-12714.386296666667|702971341.2987014",
    "-3374.775038333333|698284002.8571429",
-   "-3369.096574166667|702971341.2987014",
-   "-12051.100153333333|698284002.8571429",
-   "-12028.386296666667|702971341.2987014"
+   "-3369.096574166667|702971341.2987014"
   ]
  },
  "tools.lines.bybit-BTCUSD.toolsRoot_57[].startTT": {
@@ -14545,6 +12916,1275 @@
   "uniform": true,
   "observed": [
    null
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1.count": {
+  "family": "Chart tabs",
+  "value": 2,
+  "uniform": true,
+  "observed": [
+   2
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].toolType": {
+  "family": "Chart tabs",
+  "value": "anchoredVWap",
+  "uniform": false,
+  "observed": [
+   "anchoredVWap",
+   "rectangle"
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].customDashWidth": {
+  "family": "Chart tabs",
+  "value": 6,
+  "uniform": true,
+  "observed": [
+   6
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].customDash": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].splitView": {
+  "family": "Chart tabs",
+  "value": true,
+  "uniform": true,
+  "observed": [
+   true
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].sourceType": {
+  "family": "Chart tabs",
+  "value": "POC",
+  "uniform": true,
+  "observed": [
+   "POC"
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].tsizeAppearance.count": {
+  "family": "Chart tabs",
+  "value": 7,
+  "uniform": true,
+  "observed": [
+   7
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].tsizeAppearance[].strokeWidth": {
+  "family": "Chart tabs",
+  "value": 1,
+  "uniform": false,
+  "observed": [
+   1,
+   1.5,
+   2,
+   2.5,
+   3,
+   3.5,
+   4
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].tsizeAppearance[].enabled": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.anchorLast": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.showBg": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.showStroke": {
+  "family": "Chart tabs",
+  "value": true,
+  "uniform": true,
+  "observed": [
+   true
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.showCVD": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.strokeWidth": {
+  "family": "Chart tabs",
+  "value": 1.5,
+  "uniform": false,
+  "observed": [
+   1.5,
+   2
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.strokeDasharray": {
+  "family": "Chart tabs",
+  "value": "Solid",
+  "uniform": true,
+  "observed": [
+   "Solid"
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.stDevStrokeWidth": {
+  "family": "Chart tabs",
+  "value": 2,
+  "uniform": true,
+  "observed": [
+   2
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.showStDev_1": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.showStDev_2": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.showStDev_3": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.showStDev_1_area": {
+  "family": "Chart tabs",
+  "value": true,
+  "uniform": true,
+  "observed": [
+   true
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.showStDev_2_area": {
+  "family": "Chart tabs",
+  "value": true,
+  "uniform": true,
+  "observed": [
+   true
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.showStDev_3_area": {
+  "family": "Chart tabs",
+  "value": true,
+  "uniform": true,
+  "observed": [
+   true
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.showStDev_1_mult": {
+  "family": "Chart tabs",
+  "value": 1,
+  "uniform": true,
+  "observed": [
+   1
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.showStDev_2_mult": {
+  "family": "Chart tabs",
+  "value": 2,
+  "uniform": true,
+  "observed": [
+   2
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.showStDev_3_mult": {
+  "family": "Chart tabs",
+  "value": 3,
+  "uniform": true,
+  "observed": [
+   3
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.bandStrokeOpacity": {
+  "family": "Chart tabs",
+  "value": 0.3,
+  "uniform": true,
+  "observed": [
+   0.3
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.stDevCustomDash": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.stDevCustomDashWidth": {
+  "family": "Chart tabs",
+  "value": 6,
+  "uniform": true,
+  "observed": [
+   6
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.stDevStrokeDasharray": {
+  "family": "Chart tabs",
+  "value": "Solid",
+  "uniform": true,
+  "observed": [
+   "Solid"
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.tsizeCustomDash": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.tsizeCustomDashWidth": {
+  "family": "Chart tabs",
+  "value": 2,
+  "uniform": true,
+  "observed": [
+   2
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.tsizeStrokeDasharray": {
+  "family": "Chart tabs",
+  "value": "Solid",
+  "uniform": true,
+  "observed": [
+   "Solid"
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].slope": {
+  "family": "Chart tabs",
+  "value": -4.662071114807926,
+  "uniform": true,
+  "observed": [
+   -4.662071114807926
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].chartSource": {
+  "family": "Chart tabs",
+  "value": "mainChart",
+  "uniform": true,
+  "observed": [
+   "mainChart"
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].pointArrTT": {
+  "family": "Chart tabs",
+  "value": "",
+  "uniform": true,
+  "observed": [
+   ""
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].invalid": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].selected": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].locked": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].start": {
+  "family": "Chart tabs",
+  "value": "25213.45941666667|71.11162301420174",
+  "uniform": false,
+  "observed": [
+   "25213.45941666667|71.11162301420174",
+   "26708.107616666664|76.49242059628533"
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].end": {
+  "family": "Chart tabs",
+  "value": "25175.185149999998|73.16347670238864",
+  "uniform": false,
+  "observed": [
+   "25175.185149999998|73.16347670238864",
+   "26722.120066666666|76.4868045957271"
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].startTT": {
+  "family": "Chart tabs",
+  "value": "1787228367565|71.11162301420174",
+  "uniform": false,
+  "observed": [
+   "1787228367565|71.11162301420174",
+   "1787318046457|76.49242059628533"
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].endTT": {
+  "family": "Chart tabs",
+  "value": "1787226071109|73.16347670238864",
+  "uniform": false,
+  "observed": [
+   "1787226071109|73.16347670238864",
+   "1787318887204|76.4868045957271"
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].pointArr": {
+  "family": "Chart tabs",
+  "value": null,
+  "uniform": true,
+  "observed": [
+   null
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].midLineH": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].midLineV": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].priceTop": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].priceBottom": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.textWidth": {
+  "family": "Chart tabs",
+  "value": 13,
+  "uniform": true,
+  "observed": [
+   13
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.textBgShow": {
+  "family": "Chart tabs",
+  "value": true,
+  "uniform": true,
+  "observed": [
+   true
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.textFs": {
+  "family": "Chart tabs",
+  "value": 12,
+  "uniform": true,
+  "observed": [
+   12
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.textPositionV": {
+  "family": "Chart tabs",
+  "value": "Top",
+  "uniform": true,
+  "observed": [
+   "Top"
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.textPositionH": {
+  "family": "Chart tabs",
+  "value": "Center",
+  "uniform": true,
+  "observed": [
+   "Center"
+  ]
+ },
+ "tools.defaultLine.anchoredVWap.toolType": {
+  "family": "Chart tabs",
+  "value": "anchoredVWap",
+  "uniform": true,
+  "observed": [
+   "anchoredVWap"
+  ]
+ },
+ "tools.defaultLine.anchoredVWap.customDashWidth": {
+  "family": "Chart tabs",
+  "value": 0,
+  "uniform": false,
+  "observed": [
+   6,
+   0
+  ]
+ },
+ "tools.defaultLine.anchoredVWap.customDash": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.defaultLine.anchoredVWap.splitView": {
+  "family": "Chart tabs",
+  "value": true,
+  "uniform": true,
+  "observed": [
+   true
+  ]
+ },
+ "tools.defaultLine.anchoredVWap.sourceType": {
+  "family": "Chart tabs",
+  "value": "POC",
+  "uniform": true,
+  "observed": [
+   "POC"
+  ]
+ },
+ "tools.defaultLine.anchoredVWap.tsizeAppearance.count": {
+  "family": "Chart tabs",
+  "value": 7,
+  "uniform": true,
+  "observed": [
+   7
+  ]
+ },
+ "tools.defaultLine.anchoredVWap.tsizeAppearance[].strokeWidth": {
+  "family": "Chart tabs",
+  "value": 1,
+  "uniform": false,
+  "observed": [
+   1,
+   1.5,
+   2,
+   2.5,
+   3,
+   3.5,
+   4
+  ]
+ },
+ "tools.defaultLine.anchoredVWap.tsizeAppearance[].enabled": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.defaultLine.anchoredVWap.appearance.showBg": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.defaultLine.anchoredVWap.appearance.showStroke": {
+  "family": "Chart tabs",
+  "value": true,
+  "uniform": true,
+  "observed": [
+   true
+  ]
+ },
+ "tools.defaultLine.anchoredVWap.appearance.showCVD": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.defaultLine.anchoredVWap.appearance.strokeWidth": {
+  "family": "Chart tabs",
+  "value": 3,
+  "uniform": false,
+  "observed": [
+   1.5,
+   3,
+   2
+  ]
+ },
+ "tools.defaultLine.anchoredVWap.appearance.strokeDasharray": {
+  "family": "Chart tabs",
+  "value": "Solid",
+  "uniform": true,
+  "observed": [
+   "Solid"
+  ]
+ },
+ "tools.defaultLine.anchoredVWap.appearance.stDevStrokeWidth": {
+  "family": "Chart tabs",
+  "value": 2,
+  "uniform": true,
+  "observed": [
+   2
+  ]
+ },
+ "tools.defaultLine.anchoredVWap.appearance.showStDev_1": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.defaultLine.anchoredVWap.appearance.showStDev_2": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.defaultLine.anchoredVWap.appearance.showStDev_3": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.defaultLine.anchoredVWap.appearance.showStDev_1_area": {
+  "family": "Chart tabs",
+  "value": true,
+  "uniform": true,
+  "observed": [
+   true
+  ]
+ },
+ "tools.defaultLine.anchoredVWap.appearance.showStDev_2_area": {
+  "family": "Chart tabs",
+  "value": true,
+  "uniform": true,
+  "observed": [
+   true
+  ]
+ },
+ "tools.defaultLine.anchoredVWap.appearance.showStDev_3_area": {
+  "family": "Chart tabs",
+  "value": true,
+  "uniform": true,
+  "observed": [
+   true
+  ]
+ },
+ "tools.defaultLine.anchoredVWap.appearance.showStDev_1_mult": {
+  "family": "Chart tabs",
+  "value": 1,
+  "uniform": true,
+  "observed": [
+   1
+  ]
+ },
+ "tools.defaultLine.anchoredVWap.appearance.showStDev_2_mult": {
+  "family": "Chart tabs",
+  "value": 2,
+  "uniform": true,
+  "observed": [
+   2
+  ]
+ },
+ "tools.defaultLine.anchoredVWap.appearance.showStDev_3_mult": {
+  "family": "Chart tabs",
+  "value": 3,
+  "uniform": true,
+  "observed": [
+   3
+  ]
+ },
+ "tools.defaultLine.anchoredVWap.appearance.bandStrokeOpacity": {
+  "family": "Chart tabs",
+  "value": 0.3,
+  "uniform": true,
+  "observed": [
+   0.3
+  ]
+ },
+ "tools.defaultLine.anchoredVWap.appearance.stDevCustomDash": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.defaultLine.anchoredVWap.appearance.stDevCustomDashWidth": {
+  "family": "Chart tabs",
+  "value": 6,
+  "uniform": true,
+  "observed": [
+   6
+  ]
+ },
+ "tools.defaultLine.anchoredVWap.appearance.stDevStrokeDasharray": {
+  "family": "Chart tabs",
+  "value": "Solid",
+  "uniform": true,
+  "observed": [
+   "Solid"
+  ]
+ },
+ "tools.defaultLine.anchoredVWap.appearance.tsizeCustomDash": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.defaultLine.anchoredVWap.appearance.tsizeCustomDashWidth": {
+  "family": "Chart tabs",
+  "value": 2,
+  "uniform": true,
+  "observed": [
+   2
+  ]
+ },
+ "tools.defaultLine.anchoredVWap.appearance.tsizeStrokeDasharray": {
+  "family": "Chart tabs",
+  "value": "Solid",
+  "uniform": true,
+  "observed": [
+   "Solid"
+  ]
+ },
+ "tools.defaultLine.anchoredVWap.slope": {
+  "family": "Chart tabs",
+  "value": -4.662071114807926,
+  "uniform": true,
+  "observed": [
+   -4.662071114807926
+  ]
+ },
+ "tools.defaultLine.anchoredVWap.chartSource": {
+  "family": "Chart tabs",
+  "value": "mainChart",
+  "uniform": true,
+  "observed": [
+   "mainChart"
+  ]
+ },
+ "tools.defaultLine.anchoredVWap.pointArrTT": {
+  "family": "Chart tabs",
+  "value": "",
+  "uniform": true,
+  "observed": [
+   ""
+  ]
+ },
+ "tools.defaultLine.profile.toolType": {
+  "family": "Chart tabs",
+  "value": "profile",
+  "uniform": true,
+  "observed": [
+   "profile"
+  ]
+ },
+ "tools.defaultLine.profile.customDashWidth": {
+  "family": "Chart tabs",
+  "value": 6,
+  "uniform": true,
+  "observed": [
+   6
+  ]
+ },
+ "tools.defaultLine.profile.customDash": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.defaultLine.profile.inFront": {
+  "family": "Chart tabs",
+  "value": true,
+  "uniform": true,
+  "observed": [
+   true
+  ]
+ },
+ "tools.defaultLine.profile.VAPerc": {
+  "family": "Chart tabs",
+  "value": 68,
+  "uniform": true,
+  "observed": [
+   68
+  ]
+ },
+ "tools.defaultLine.profile.VAAlpha": {
+  "family": "Chart tabs",
+  "value": 70,
+  "uniform": true,
+  "observed": [
+   70
+  ]
+ },
+ "tools.defaultLine.profile.GLOBALAlpha": {
+  "family": "Chart tabs",
+  "value": 100,
+  "uniform": true,
+  "observed": [
+   100
+  ]
+ },
+ "tools.defaultLine.profile.showPoc": {
+  "family": "Chart tabs",
+  "value": true,
+  "uniform": true,
+  "observed": [
+   true
+  ]
+ },
+ "tools.defaultLine.profile.pocBorderFullSpan": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.defaultLine.profile.rawPoc": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.defaultLine.profile.splitView": {
+  "family": "Chart tabs",
+  "value": true,
+  "uniform": false,
+  "observed": [
+   true,
+   false
+  ]
+ },
+ "tools.defaultLine.profile.showInfo": {
+  "family": "Chart tabs",
+  "value": true,
+  "uniform": false,
+  "observed": [
+   true,
+   false
+  ]
+ },
+ "tools.defaultLine.profile.scaleByLower": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.defaultLine.profile.showVA": {
+  "family": "Chart tabs",
+  "value": true,
+  "uniform": true,
+  "observed": [
+   true
+  ]
+ },
+ "tools.defaultLine.profile.fullNumbers": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.defaultLine.profile.chartType": {
+  "family": "Chart tabs",
+  "value": "Volume Profile",
+  "uniform": false,
+  "observed": [
+   "Volume Profile",
+   "Delta Profile"
+  ]
+ },
+ "tools.defaultLine.profile.oiNetProfile": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.defaultLine.profile.oiNetProfileT": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.defaultLine.profile.removeSplit": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.defaultLine.profile.textType": {
+  "family": "Chart tabs",
+  "value": "Volume",
+  "uniform": false,
+  "observed": [
+   "Delta",
+   "Volume",
+   "Bid-Ask",
+   "OI_PROFILE_NULNUS"
+  ]
+ },
+ "tools.defaultLine.profile.candleType": {
+  "family": "Chart tabs",
+  "value": "OHLC",
+  "uniform": true,
+  "observed": [
+   "OHLC"
+  ]
+ },
+ "tools.defaultLine.profile.clusterMultiplier": {
+  "family": "Chart tabs",
+  "value": 10,
+  "uniform": true,
+  "observed": [
+   10
+  ]
+ },
+ "tools.defaultLine.profile.percClusterMultiplier": {
+  "family": "Chart tabs",
+  "value": 1,
+  "uniform": true,
+  "observed": [
+   1
+  ]
+ },
+ "tools.defaultLine.profile.percClusterMultiplierTPO": {
+  "family": "Chart tabs",
+  "value": 1,
+  "uniform": true,
+  "observed": [
+   1
+  ]
+ },
+ "tools.defaultLine.profile.clusterMultiplierSync": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": false,
+  "observed": [
+   false,
+   true
+  ]
+ },
+ "tools.defaultLine.profile.appearance.hideCol1R1": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.defaultLine.profile.appearance.hideCol1R2": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.defaultLine.profile.appearance.hideCol1R3": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.defaultLine.profile.appearance.hideCol1R4": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.defaultLine.profile.appearance.hideCol1R5": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.defaultLine.profile.appearance.hideCol2R1": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.defaultLine.profile.appearance.hideCol2R2": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.defaultLine.profile.appearance.hideCol2R3": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.defaultLine.profile.appearance.hideCol2R4": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.defaultLine.profile.appearance.hideCol2R5": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.defaultLine.profile.appearance.color1": {
+  "family": "Chart tabs",
+  "value": "",
+  "uniform": true,
+  "observed": [
+   ""
+  ]
+ },
+ "tools.defaultLine.profile.appearance.color2": {
+  "family": "Chart tabs",
+  "value": "",
+  "uniform": true,
+  "observed": [
+   ""
+  ]
+ },
+ "tools.defaultLine.profile.appearance.color3": {
+  "family": "Chart tabs",
+  "value": "",
+  "uniform": true,
+  "observed": [
+   ""
+  ]
+ },
+ "tools.defaultLine.profile.appearance.limitWidth": {
+  "family": "Chart tabs",
+  "value": true,
+  "uniform": true,
+  "observed": [
+   true
+  ]
+ },
+ "tools.defaultLine.profile.appearance.maxWidth": {
+  "family": "Chart tabs",
+  "value": 250,
+  "uniform": true,
+  "observed": [
+   250
+  ]
+ },
+ "tools.defaultLine.profile.appearance.strokeWidth": {
+  "family": "Chart tabs",
+  "value": 1,
+  "uniform": true,
+  "observed": [
+   1
+  ]
+ },
+ "tools.defaultLine.profile.appearance.strokeDasharray": {
+  "family": "Chart tabs",
+  "value": "Solid",
+  "uniform": false,
+  "observed": [
+   "Solid",
+   "ShortDash2"
+  ]
+ },
+ "tools.defaultLine.profile.chartSource": {
+  "family": "Chart tabs",
+  "value": "mainChart",
+  "uniform": true,
+  "observed": [
+   "mainChart"
+  ]
+ },
+ "tools.defaultLine.profile.pointArrTT": {
+  "family": "Chart tabs",
+  "value": "",
+  "uniform": true,
+  "observed": [
+   ""
+  ]
+ },
+ "tools.defaultLine.trading_position.toolType": {
+  "family": "Chart tabs",
+  "value": "trading_position",
+  "uniform": true,
+  "observed": [
+   "trading_position"
+  ]
+ },
+ "tools.defaultLine.trading_position.isLong": {
+  "family": "Chart tabs",
+  "value": true,
+  "uniform": true,
+  "observed": [
+   true
+  ]
+ },
+ "tools.defaultLine.trading_position.qty": {
+  "family": "Chart tabs",
+  "value": 1,
+  "uniform": true,
+  "observed": [
+   1
+  ]
+ },
+ "tools.defaultLine.trading_position.feePercent": {
+  "family": "Chart tabs",
+  "value": 0.1,
+  "uniform": true,
+  "observed": [
+   0.1
+  ]
+ },
+ "tools.defaultLine.trading_position.feePerContract": {
+  "family": "Chart tabs",
+  "value": 2,
+  "uniform": true,
+  "observed": [
+   2
+  ]
+ },
+ "tools.defaultLine.trading_position.leverage": {
+  "family": "Chart tabs",
+  "value": 1,
+  "uniform": true,
+  "observed": [
+   1
+  ]
+ },
+ "tools.defaultLine.trading_position.marginMode": {
+  "family": "Chart tabs",
+  "value": "cross",
+  "uniform": true,
+  "observed": [
+   "cross"
+  ]
+ },
+ "tools.defaultLine.trading_position.showRawQty": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.defaultLine.trading_position.takeProfits": {
+  "family": "Chart tabs",
+  "value": "",
+  "uniform": true,
+  "observed": [
+   ""
+  ]
+ },
+ "tools.defaultLine.trading_position.stopLevels": {
+  "family": "Chart tabs",
+  "value": "",
+  "uniform": true,
+  "observed": [
+   ""
+  ]
+ },
+ "tools.defaultLine.trading_position.entryLines": {
+  "family": "Chart tabs",
+  "value": "",
+  "uniform": true,
+  "observed": [
+   ""
+  ]
+ },
+ "tools.defaultLine.trading_position.entryCount": {
+  "family": "Chart tabs",
+  "value": 1,
+  "uniform": true,
+  "observed": [
+   1
+  ]
+ },
+ "tools.defaultLine.trading_position.entryEnd": {
+  "family": "Chart tabs",
+  "value": null,
+  "uniform": true,
+  "observed": [
+   null
+  ]
+ },
+ "tools.defaultLine.trading_position.spacingMode": {
+  "family": "Chart tabs",
+  "value": "linear",
+  "uniform": true,
+  "observed": [
+   "linear"
+  ]
+ },
+ "tools.defaultLine.trading_position.slSpacingMode": {
+  "family": "Chart tabs",
+  "value": "linear",
+  "uniform": true,
+  "observed": [
+   "linear"
+  ]
+ },
+ "tools.defaultLine.trading_position.entrySpacingMode": {
+  "family": "Chart tabs",
+  "value": "linear",
+  "uniform": true,
+  "observed": [
+   "linear"
+  ]
+ },
+ "tools.defaultLine.trading_position.showLabels": {
+  "family": "Chart tabs",
+  "value": true,
+  "uniform": true,
+  "observed": [
+   true
+  ]
+ },
+ "tools.defaultLine.trading_position.showCumSum": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.defaultLine.trading_position.showBreakEven": {
+  "family": "Chart tabs",
+  "value": true,
+  "uniform": true,
+  "observed": [
+   true
+  ]
+ },
+ "tools.defaultLine.trading_position.showLiquidation": {
+  "family": "Chart tabs",
+  "value": true,
+  "uniform": true,
+  "observed": [
+   true
+  ]
+ },
+ "tools.defaultLine.trading_position.multiMode": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.defaultLine.trading_position.appearance.strokeWidth": {
+  "family": "Chart tabs",
+  "value": 2,
+  "uniform": true,
+  "observed": [
+   2
+  ]
+ },
+ "tools.defaultLine.trading_position.appearance.fontSize": {
+  "family": "Chart tabs",
+  "value": 12,
+  "uniform": true,
+  "observed": [
+   12
+  ]
+ },
+ "tools.defaultLine.trading_position.customTitle": {
+  "family": "Chart tabs",
+  "value": null,
+  "uniform": true,
+  "observed": [
+   null
+  ]
+ },
+ "tools.defaultLine.trading_position.invisible": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.defaultLine.trading_position.chartSource": {
+  "family": "Chart tabs",
+  "value": "mainChart",
+  "uniform": true,
+  "observed": [
+   "mainChart"
   ]
  },
  "tools.defaultLine.hray.toolType": {
@@ -14686,6 +14326,326 @@
    "mainChart"
   ]
  },
+ "tools.defaultLine.rectangle.toolType": {
+  "family": "Chart tabs",
+  "value": "rectangle",
+  "uniform": true,
+  "observed": [
+   "rectangle"
+  ]
+ },
+ "tools.defaultLine.rectangle.customDashWidth": {
+  "family": "Chart tabs",
+  "value": 6,
+  "uniform": true,
+  "observed": [
+   6
+  ]
+ },
+ "tools.defaultLine.rectangle.customDash": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.defaultLine.rectangle.splitView": {
+  "family": "Chart tabs",
+  "value": true,
+  "uniform": true,
+  "observed": [
+   true
+  ]
+ },
+ "tools.defaultLine.rectangle.midLineH": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.defaultLine.rectangle.midLineV": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.defaultLine.rectangle.priceTop": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.defaultLine.rectangle.priceBottom": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.defaultLine.rectangle.appearance.strokeWidth": {
+  "family": "Chart tabs",
+  "value": 2,
+  "uniform": true,
+  "observed": [
+   2
+  ]
+ },
+ "tools.defaultLine.rectangle.appearance.textWidth": {
+  "family": "Chart tabs",
+  "value": 13,
+  "uniform": true,
+  "observed": [
+   13
+  ]
+ },
+ "tools.defaultLine.rectangle.appearance.strokeDasharray": {
+  "family": "Chart tabs",
+  "value": "Solid",
+  "uniform": true,
+  "observed": [
+   "Solid"
+  ]
+ },
+ "tools.defaultLine.rectangle.appearance.textBgShow": {
+  "family": "Chart tabs",
+  "value": true,
+  "uniform": true,
+  "observed": [
+   true
+  ]
+ },
+ "tools.defaultLine.rectangle.appearance.textFs": {
+  "family": "Chart tabs",
+  "value": 12,
+  "uniform": true,
+  "observed": [
+   12
+  ]
+ },
+ "tools.defaultLine.rectangle.appearance.textPositionV": {
+  "family": "Chart tabs",
+  "value": "Top",
+  "uniform": true,
+  "observed": [
+   "Top"
+  ]
+ },
+ "tools.defaultLine.rectangle.appearance.textPositionH": {
+  "family": "Chart tabs",
+  "value": "Center",
+  "uniform": true,
+  "observed": [
+   "Center"
+  ]
+ },
+ "tools.defaultLine.rectangle.pointArrTT": {
+  "family": "Chart tabs",
+  "value": "",
+  "uniform": true,
+  "observed": [
+   ""
+  ]
+ },
+ "tools.defaultLine.rectangle.chartSource": {
+  "family": "Chart tabs",
+  "value": "mainChart",
+  "uniform": true,
+  "observed": [
+   "mainChart"
+  ]
+ },
+ "tools.tool-position.position.x": {
+  "family": "Chart tabs",
+  "value": 308,
+  "uniform": false,
+  "observed": [
+   313,
+   759.5,
+   757.5,
+   308,
+   120,
+   456,
+   304,
+   854,
+   288
+  ]
+ },
+ "tools.tool-position.position.y": {
+  "family": "Chart tabs",
+  "value": 156,
+  "uniform": false,
+  "observed": [
+   156,
+   308.5,
+   243.5,
+   179.5,
+   235.5,
+   259.5,
+   178.5
+  ]
+ },
+ "tools.tool-position.size.width": {
+  "family": "Chart tabs",
+  "value": 360,
+  "uniform": false,
+  "observed": [
+   380,
+   360
+  ]
+ },
+ "tools.tool-position.size.height": {
+  "family": "Chart tabs",
+  "value": 420,
+  "uniform": false,
+  "observed": [
+   560,
+   290,
+   420
+  ]
+ },
+ "tools.defaultYcoord.showBg": {
+  "family": "Chart tabs",
+  "value": true,
+  "uniform": true,
+  "observed": [
+   true
+  ]
+ },
+ "tools.defaultYcoord.text": {
+  "family": "Chart tabs",
+  "value": "Level",
+  "uniform": true,
+  "observed": [
+   "Level"
+  ]
+ },
+ "tools.defaultYcoord.invisible": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.defaultYcoord.showText": {
+  "family": "Chart tabs",
+  "value": true,
+  "uniform": true,
+  "observed": [
+   true
+  ]
+ },
+ "tools.defaultYcoord.showPrice": {
+  "family": "Chart tabs",
+  "value": true,
+  "uniform": true,
+  "observed": [
+   true
+  ]
+ },
+ "tools.defaultYcoord.width": {
+  "family": "Chart tabs",
+  "value": 2,
+  "uniform": false,
+  "observed": [
+   2,
+   1
+  ]
+ },
+ "tools.defaultYcoord.dashWidth": {
+  "family": "Chart tabs",
+  "value": 1,
+  "uniform": false,
+  "observed": [
+   1,
+   3
+  ]
+ },
+ "tools.defaultYcoord.left": {
+  "family": "Chart tabs",
+  "value": 20,
+  "uniform": false,
+  "observed": [
+   20,
+   400
+  ]
+ },
+ "tools.defaultYcoord.simpleText": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.defaultYcoord.simplePrice": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.defaultYcoord.locked": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.defaultYcoord.price": {
+  "family": "Chart tabs",
+  "value": 60715.491801510376,
+  "uniform": false,
+  "observed": [
+   60715.491801510376,
+   335.8185369387248
+  ]
+ },
+ "tools.defaultYcoord.chartSource": {
+  "family": "Chart tabs",
+  "value": "mainChart",
+  "uniform": true,
+  "observed": [
+   "mainChart"
+  ]
+ },
+ "tools.defaultYcoord.comboKey": {
+  "family": "Chart tabs",
+  "value": "bybit-BTCUSD",
+  "uniform": false,
+  "observed": [
+   "bybit-BTCUSD",
+   "bybit_USDT-XMRUSDT"
+  ]
+ },
+ "tools.defaultYcoord.notCustomDash": {
+  "family": "Chart tabs",
+  "value": true,
+  "uniform": false,
+  "observed": [
+   true,
+   false
+  ]
+ },
+ "tools.defaultYcoord.strokeDasharray": {
+  "family": "Chart tabs",
+  "value": "ShortDash2",
+  "uniform": false,
+  "observed": [
+   "ShortDash2",
+   "Solid"
+  ]
+ },
  "tools.defaultYcoord._appliedTplId": {
   "family": "Chart tabs",
   "value": -1149628894,
@@ -14694,15 +14654,32 @@
    -1149628894
   ]
  },
- "tools.toolbar-position.x": {
+ "tools.defaultYcoord.selected": {
   "family": "Chart tabs",
-  "value": 328.625,
+  "value": true,
+  "uniform": true,
+  "observed": [
+   true
+  ]
+ },
+ "tools.defaultYcoord.yValue": {
+  "family": "Chart tabs",
+  "value": 60861.13291880496,
   "uniform": false,
   "observed": [
+   60861.13291880496,
+   335.86988222803177
+  ]
+ },
+ "tools.toolbar-position.x": {
+  "family": "Chart tabs",
+  "value": 378,
+  "uniform": false,
+  "observed": [
+   378,
    328.625,
    362.25,
-   416.625,
-   378
+   416.625
   ]
  },
  "tools.toolbar-position.y": {
@@ -14710,8 +14687,97 @@
   "value": 190,
   "uniform": false,
   "observed": [
-   91,
-   190
+   190,
+   91
+  ]
+ },
+ "forceServerOverride": {
+  "family": "Chart tabs",
+  "value": true,
+  "uniform": false,
+  "observed": [
+   true,
+   false
+  ]
+ },
+ "exoDynamics.comboKey": {
+  "family": "Chart tabs",
+  "value": "bybit-BTCUSD-30 m-undefined-1",
+  "uniform": false,
+  "observed": [
+   "hyperliquid-HYPE-1 m-undefined-1",
+   "bybit_USDT-XMRUSDT-5 m-undefined-1",
+   "bybit_USDT-HYPEUSDT-5 m-undefined-1",
+   "hyperliquid-PAXG-60 m-undefined-1",
+   "bybit-LTCUSD-15 m-undefined-1",
+   "binance_spot-BTCUSDT-5 m-undefined-1",
+   "bybit-BTCUSD-15 m-undefined-1",
+   "bybit-BTCUSD-30 m-undefined-1",
+   "hyperliquid-HYPE-1 h-undefined-1",
+   "bybit-BTCUSD-5 m-undefined-1",
+   "bybit-BTCUSD-Range 40-undefined-1",
+   "binance_linear_usdtm-BTCUSDT-15 m-undefined-1",
+   "coinbase-BTC-USD-5 m-undefined-1",
+   "bybit-BTCUSD-1 h-undefined-1",
+   "coinbase-BTC-USD-15 m-undefined-1",
+   "binance_spot-BTCUSDT-15 m-undefined-1",
+   "bybit-BTCUSD-1 m-undefined-1"
+  ]
+ },
+ "exoDynamics.TPOVisibleBoxes": {
+  "family": "Chart tabs",
+  "value": "",
+  "uniform": true,
+  "observed": [
+   ""
+  ]
+ },
+ "exoDynamics.TPOMergeBoxes": {
+  "family": "Chart tabs",
+  "value": "",
+  "uniform": true,
+  "observed": [
+   ""
+  ]
+ },
+ "exoDynamics.TPOExpTXBoxes": {
+  "family": "Chart tabs",
+  "value": "",
+  "uniform": true,
+  "observed": [
+   ""
+  ]
+ },
+ "exoDynamics.TPOExpCLBoxes": {
+  "family": "Chart tabs",
+  "value": "",
+  "uniform": true,
+  "observed": [
+   ""
+  ]
+ },
+ "exoDynamics.TPOMergeGroups": {
+  "family": "Chart tabs",
+  "value": "",
+  "uniform": true,
+  "observed": [
+   ""
+  ]
+ },
+ "showTplTree": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "excludeSyntheticVolumeOI": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
   ]
  },
  "resetAllMerges": {
@@ -14728,6 +14794,399 @@
   "uniform": true,
   "observed": [
    false
+  ]
+ },
+ "OI_showLabelBg": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "drawings.bybit_USDT-XMRUSDT.yCoordinateList": {
+  "family": "Chart tabs",
+  "value": "",
+  "uniform": true,
+  "observed": [
+   ""
+  ]
+ },
+ "tools.lines.bybit_USDT-XMRUSDT.toolsRoot_1": {
+  "family": "Chart tabs",
+  "value": "",
+  "uniform": true,
+  "observed": [
+   ""
+  ]
+ },
+ "tools.defaultYcoord.lockRight": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "drawings.bybit_USDT-HYPEUSDT.yCoordinateList": {
+  "family": "Chart tabs",
+  "value": "",
+  "uniform": true,
+  "observed": [
+   ""
+  ]
+ },
+ "tools.lines.bybit_USDT-HYPEUSDT.toolsRoot_1": {
+  "family": "Chart tabs",
+  "value": "",
+  "uniform": true,
+  "observed": [
+   ""
+  ]
+ },
+ "drawings.hyperliquid-PAXG.yCoordinateList": {
+  "family": "Chart tabs",
+  "value": "",
+  "uniform": true,
+  "observed": [
+   ""
+  ]
+ },
+ "tools.lines.hyperliquid-PAXG.toolsRoot_1": {
+  "family": "Chart tabs",
+  "value": "",
+  "uniform": true,
+  "observed": [
+   ""
+  ]
+ },
+ "drawings.bybit-LTCUSD.yCoordinateList": {
+  "family": "Chart tabs",
+  "value": "",
+  "uniform": true,
+  "observed": [
+   ""
+  ]
+ },
+ "drawings.binance_spot-BTCUSDT.yCoordinateList": {
+  "family": "Chart tabs",
+  "value": "",
+  "uniform": true,
+  "observed": [
+   ""
+  ]
+ },
+ "drawings.bybitspot-BTCUSD.yCoordinateList": {
+  "family": "Chart tabs",
+  "value": "",
+  "uniform": true,
+  "observed": [
+   ""
+  ]
+ },
+ "drawings.bybitspot-BTCUSDT.yCoordinateList": {
+  "family": "Chart tabs",
+  "value": "",
+  "uniform": true,
+  "observed": [
+   ""
+  ]
+ },
+ "drawings.binance_spot-BTCUSD.yCoordinateList": {
+  "family": "Chart tabs",
+  "value": "",
+  "uniform": true,
+  "observed": [
+   ""
+  ]
+ },
+ "drawings.binance_spot-BTCUSD1.yCoordinateList": {
+  "family": "Chart tabs",
+  "value": "",
+  "uniform": true,
+  "observed": [
+   ""
+  ]
+ },
+ "drawings.coinbase-BTC-USD.yCoordinateList": {
+  "family": "Chart tabs",
+  "value": "",
+  "uniform": true,
+  "observed": [
+   ""
+  ]
+ },
+ "drawings.okx-BTC-USDT.yCoordinateList": {
+  "family": "Chart tabs",
+  "value": "",
+  "uniform": true,
+  "observed": [
+   ""
+  ]
+ },
+ "drawings.bitget_spot-BTCUSDT.yCoordinateList": {
+  "family": "Chart tabs",
+  "value": "",
+  "uniform": true,
+  "observed": [
+   ""
+  ]
+ },
+ "drawings.binance_spot-BCHUSDT.yCoordinateList": {
+  "family": "Chart tabs",
+  "value": "",
+  "uniform": true,
+  "observed": [
+   ""
+  ]
+ },
+ "drawings.binance_linear_usdtm-BCHUSDT.yCoordinateList": {
+  "family": "Chart tabs",
+  "value": "",
+  "uniform": true,
+  "observed": [
+   ""
+  ]
+ },
+ "tools.lines.binance_spot-BTCUSDT.toolsRoot_1": {
+  "family": "Chart tabs",
+  "value": "",
+  "uniform": true,
+  "observed": [
+   ""
+  ]
+ },
+ "tools.lines.binance_spot-BTCUSDT.toolsRoot_56": {
+  "family": "Chart tabs",
+  "value": "",
+  "uniform": true,
+  "observed": [
+   ""
+  ]
+ },
+ "tools.lines.coinbase-BTC-USD.toolsRoot_1": {
+  "family": "Chart tabs",
+  "value": "",
+  "uniform": true,
+  "observed": [
+   ""
+  ]
+ },
+ "tools.defaultLine.line.toolType": {
+  "family": "Chart tabs",
+  "value": "line",
+  "uniform": true,
+  "observed": [
+   "line"
+  ]
+ },
+ "tools.defaultLine.line.customDashWidth": {
+  "family": "Chart tabs",
+  "value": 3,
+  "uniform": true,
+  "observed": [
+   3
+  ]
+ },
+ "tools.defaultLine.line.customDash": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.defaultLine.line.extendLeft": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.defaultLine.line.extendRight": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.defaultLine.line.arrowLeft": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.defaultLine.line.arrowRight": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.defaultLine.line.appearance.gradient": {
+  "family": "Chart tabs",
+  "value": true,
+  "uniform": true,
+  "observed": [
+   true
+  ]
+ },
+ "tools.defaultLine.line.appearance.strokeWidth": {
+  "family": "Chart tabs",
+  "value": 4,
+  "uniform": true,
+  "observed": [
+   4
+  ]
+ },
+ "tools.defaultLine.line.appearance.strokeDasharray": {
+  "family": "Chart tabs",
+  "value": "Solid",
+  "uniform": true,
+  "observed": [
+   "Solid"
+  ]
+ },
+ "tools.defaultLine.line.type": {
+  "family": "Chart tabs",
+  "value": "RAY",
+  "uniform": true,
+  "observed": [
+   "RAY"
+  ]
+ },
+ "tools.defaultLine.line.pointArrTT": {
+  "family": "Chart tabs",
+  "value": "",
+  "uniform": true,
+  "observed": [
+   ""
+  ]
+ },
+ "tools.defaultLine.line.chartSource": {
+  "family": "Chart tabs",
+  "value": "mainChart",
+  "uniform": true,
+  "observed": [
+   "mainChart"
+  ]
+ },
+ "tools.tool_folders_expanded": {
+  "family": "Chart tabs",
+  "value": "fold-1782333605977",
+  "uniform": false,
+  "observed": [
+   "fold-1782333605977",
+   ""
+  ]
+ },
+ "tools.tool_folders.count": {
+  "family": "Chart tabs",
+  "value": 1,
+  "uniform": true,
+  "observed": [
+   1
+  ]
+ },
+ "tools.tool_folders[].name": {
+  "family": "Chart tabs",
+  "value": "New Folder",
+  "uniform": true,
+  "observed": [
+   "New Folder"
+  ]
+ },
+ "tools.tool_folders[].itemFolderId": {
+  "family": "Chart tabs",
+  "value": "fold-1782333605977",
+  "uniform": true,
+  "observed": [
+   "fold-1782333605977"
+  ]
+ },
+ "tools.tool_folders[].itemOrder": {
+  "family": "Chart tabs",
+  "value": 100,
+  "uniform": true,
+  "observed": [
+   100
+  ]
+ },
+ "tools.tool_folders[].locked": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.tool_folders[].hidden": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "tools.tool_folders[].isExpanded": {
+  "family": "Chart tabs",
+  "value": true,
+  "uniform": true,
+  "observed": [
+   true
+  ]
+ },
+ "leftTooRight": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "sessGridUTCDay_unlockLAF": {
+  "family": "Chart tabs",
+  "value": true,
+  "uniform": true,
+  "observed": [
+   true
+  ]
+ },
+ "BigTrades_H_show": {
+  "family": "Chart tabs",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "TPOFlowModeDefSet": {
+  "family": "Chart tabs",
+  "value": true,
+  "uniform": true,
+  "observed": [
+   true
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_1": {
+  "family": "Chart tabs",
+  "value": "",
+  "uniform": true,
+  "observed": [
+   ""
+  ]
+ },
+ "tools.lines.hyperliquid-HYPE.toolsRoot_56": {
+  "family": "Chart tabs",
+  "value": "",
+  "uniform": true,
+  "observed": [
+   ""
   ]
  },
  "tools.lines.bybit-BTCUSD.toolsRoot_1[].itemOrder": {
@@ -14918,36 +15377,12 @@
    ""
   ]
  },
- "OI_showLabelBg": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
  "TPO_extendIBLines": {
   "family": "Chart tabs",
   "value": false,
   "uniform": true,
   "observed": [
    false
-  ]
- },
- "tools.lines.bybit-BTCUSD.toolsRoot_1[].slope": {
-  "family": "Chart tabs",
-  "value": -4.662071114807926,
-  "uniform": true,
-  "observed": [
-   -4.662071114807926
-  ]
- },
- "tools.defaultLine.anchoredVWap.slope": {
-  "family": "Chart tabs",
-  "value": -4.662071114807926,
-  "uniform": true,
-  "observed": [
-   -4.662071114807926
   ]
  },
  "tools.lines.binance_spot-BTCUSDT.toolsRoot_1.count": {
@@ -15614,18 +16049,18 @@
  },
  "tools.lines.coinbase-BTC-USD.toolsRoot_1[].start": {
   "family": "Chart tabs",
-  "value": "8057.274236688759|77573.21920772175",
+  "value": "8057.274236666667|77573.21920772175",
   "uniform": true,
   "observed": [
-   "8057.274236688759|77573.21920772175"
+   "8057.274236666667|77573.21920772175"
   ]
  },
  "tools.lines.coinbase-BTC-USD.toolsRoot_1[].end": {
   "family": "Chart tabs",
-  "value": "8058.257488495892|77572.66449339094",
+  "value": "8058.25749|77572.66449339094",
   "uniform": true,
   "observed": [
-   "8058.257488495892|77572.66449339094"
+   "8058.25749|77572.66449339094"
   ]
  },
  "tools.lines.coinbase-BTC-USD.toolsRoot_1[].startTT": {
@@ -15946,442 +16381,6 @@
   "uniform": true,
   "observed": [
    250
-  ]
- },
- "drawings.bybit-HYPEUSD.yCoordinateList": {
-  "family": "Chart tabs",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1.count": {
-  "family": "Chart tabs",
-  "value": 2,
-  "uniform": true,
-  "observed": [
-   2
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].toolType": {
-  "family": "Chart tabs",
-  "value": "anchoredVWap",
-  "uniform": false,
-  "observed": [
-   "anchoredVWap",
-   "rectangle"
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].customDashWidth": {
-  "family": "Chart tabs",
-  "value": 6,
-  "uniform": true,
-  "observed": [
-   6
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].customDash": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].splitView": {
-  "family": "Chart tabs",
-  "value": true,
-  "uniform": true,
-  "observed": [
-   true
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].sourceType": {
-  "family": "Chart tabs",
-  "value": "POC",
-  "uniform": true,
-  "observed": [
-   "POC"
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].tsizeAppearance.count": {
-  "family": "Chart tabs",
-  "value": 7,
-  "uniform": true,
-  "observed": [
-   7
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].tsizeAppearance[].strokeWidth": {
-  "family": "Chart tabs",
-  "value": 1,
-  "uniform": false,
-  "observed": [
-   1,
-   1.5,
-   2,
-   2.5,
-   3,
-   3.5,
-   4
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].tsizeAppearance[].enabled": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.anchorLast": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.showBg": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.showStroke": {
-  "family": "Chart tabs",
-  "value": true,
-  "uniform": true,
-  "observed": [
-   true
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.showCVD": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.strokeWidth": {
-  "family": "Chart tabs",
-  "value": 1.5,
-  "uniform": false,
-  "observed": [
-   1.5,
-   2
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.strokeDasharray": {
-  "family": "Chart tabs",
-  "value": "Solid",
-  "uniform": true,
-  "observed": [
-   "Solid"
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.stDevStrokeWidth": {
-  "family": "Chart tabs",
-  "value": 2,
-  "uniform": true,
-  "observed": [
-   2
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.showStDev_1": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.showStDev_2": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.showStDev_3": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.showStDev_1_area": {
-  "family": "Chart tabs",
-  "value": true,
-  "uniform": true,
-  "observed": [
-   true
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.showStDev_2_area": {
-  "family": "Chart tabs",
-  "value": true,
-  "uniform": true,
-  "observed": [
-   true
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.showStDev_3_area": {
-  "family": "Chart tabs",
-  "value": true,
-  "uniform": true,
-  "observed": [
-   true
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.showStDev_1_mult": {
-  "family": "Chart tabs",
-  "value": 1,
-  "uniform": true,
-  "observed": [
-   1
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.showStDev_2_mult": {
-  "family": "Chart tabs",
-  "value": 2,
-  "uniform": true,
-  "observed": [
-   2
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.showStDev_3_mult": {
-  "family": "Chart tabs",
-  "value": 3,
-  "uniform": true,
-  "observed": [
-   3
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.bandStrokeOpacity": {
-  "family": "Chart tabs",
-  "value": 0.3,
-  "uniform": true,
-  "observed": [
-   0.3
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.stDevCustomDash": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.stDevCustomDashWidth": {
-  "family": "Chart tabs",
-  "value": 6,
-  "uniform": true,
-  "observed": [
-   6
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.stDevStrokeDasharray": {
-  "family": "Chart tabs",
-  "value": "Solid",
-  "uniform": true,
-  "observed": [
-   "Solid"
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.tsizeCustomDash": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.tsizeCustomDashWidth": {
-  "family": "Chart tabs",
-  "value": 2,
-  "uniform": true,
-  "observed": [
-   2
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.tsizeStrokeDasharray": {
-  "family": "Chart tabs",
-  "value": "Solid",
-  "uniform": true,
-  "observed": [
-   "Solid"
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].slope": {
-  "family": "Chart tabs",
-  "value": -4.662071114807926,
-  "uniform": true,
-  "observed": [
-   -4.662071114807926
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].chartSource": {
-  "family": "Chart tabs",
-  "value": "mainChart",
-  "uniform": true,
-  "observed": [
-   "mainChart"
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].pointArrTT": {
-  "family": "Chart tabs",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].invalid": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].selected": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].locked": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].start": {
-  "family": "Chart tabs",
-  "value": "26653.45941666667|71.11162301420174",
-  "uniform": false,
-  "observed": [
-   "26653.45941666667|71.11162301420174",
-   "28148.107616666664|76.49242059628533"
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].end": {
-  "family": "Chart tabs",
-  "value": "26615.185149999998|73.16347670238864",
-  "uniform": false,
-  "observed": [
-   "26615.185149999998|73.16347670238864",
-   "28162.120066666666|76.4868045957271"
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].startTT": {
-  "family": "Chart tabs",
-  "value": "1787228367565|71.11162301420174",
-  "uniform": false,
-  "observed": [
-   "1787228367565|71.11162301420174",
-   "1787318046457|76.49242059628533"
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].endTT": {
-  "family": "Chart tabs",
-  "value": "1787226071109|73.16347670238864",
-  "uniform": false,
-  "observed": [
-   "1787226071109|73.16347670238864",
-   "1787318887204|76.4868045957271"
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].pointArr": {
-  "family": "Chart tabs",
-  "value": null,
-  "uniform": true,
-  "observed": [
-   null
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].midLineH": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].midLineV": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].priceTop": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].priceBottom": {
-  "family": "Chart tabs",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.textWidth": {
-  "family": "Chart tabs",
-  "value": 13,
-  "uniform": true,
-  "observed": [
-   13
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.textBgShow": {
-  "family": "Chart tabs",
-  "value": true,
-  "uniform": true,
-  "observed": [
-   true
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.textFs": {
-  "family": "Chart tabs",
-  "value": 12,
-  "uniform": true,
-  "observed": [
-   12
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.textPositionV": {
-  "family": "Chart tabs",
-  "value": "Top",
-  "uniform": true,
-  "observed": [
-   "Top"
-  ]
- },
- "tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.textPositionH": {
-  "family": "Chart tabs",
-  "value": "Center",
-  "uniform": true,
-  "observed": [
-   "Center"
   ]
  },
  "showTape": {
@@ -19176,23 +19175,22 @@
    "#domClearDeltaAboveAsk_clickable"
   ]
  },
- "invalid": {
-  "family": "Drawing tools",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
  "toolType": {
   "family": "Drawing tools",
   "value": "anchoredVWap",
   "uniform": false,
   "observed": [
-   "anchoredVWap",
-   "rectangle",
-   "hray",
-   "trading_position"
+   "brush",
+   "anchoredVWap"
+  ]
+ },
+ "customDash": {
+  "family": "Drawing tools",
+  "value": false,
+  "uniform": false,
+  "observed": [
+   false,
+   true
   ]
  },
  "customDashWidth": {
@@ -19201,14 +19199,80 @@
   "uniform": false,
   "observed": [
    6,
-   1,
-   0,
-   2
+   1
   ]
  },
- "customDash": {
+ "brushType": {
+  "family": "Drawing tools",
+  "value": "Smooth",
+  "uniform": true,
+  "observed": [
+   "Smooth"
+  ]
+ },
+ "arrowLeft": {
   "family": "Drawing tools",
   "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "arrowRight": {
+  "family": "Drawing tools",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "appearance.gradient": {
+  "family": "Drawing tools",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "appearance.strokeWidth": {
+  "family": "Drawing tools",
+  "value": 2,
+  "uniform": false,
+  "observed": [
+   4,
+   2,
+   2.5,
+   1.5
+  ]
+ },
+ "appearance.fill": {
+  "family": "Drawing tools",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "appearance.strokeDasharray": {
+  "family": "Drawing tools",
+  "value": "Solid",
+  "uniform": false,
+  "observed": [
+   "Solid",
+   "ShortDash"
+  ]
+ },
+ "invalid": {
+  "family": "Drawing tools",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "selected": {
+  "family": "Drawing tools",
+  "value": true,
   "uniform": false,
   "observed": [
    false,
@@ -19223,12 +19287,99 @@
    false
   ]
  },
- "selected": {
+ "start": {
   "family": "Drawing tools",
-  "value": true,
+  "value": "524.4870198867511|54865.124991682125",
+  "uniform": false,
+  "observed": [
+   "4025.7710333333334|64313.4694095811",
+   "503.2305045871558|55114.82932491407",
+   "524.4870198867511|54865.124991682125",
+   "539.6975462025406|54683.921530274056",
+   "9246.820560864755|64378.43294097164"
+  ]
+ },
+ "end": {
+  "family": "Drawing tools",
+  "value": "557.9870198867512|54460.75226925152",
+  "uniform": false,
+  "observed": [
+   "4047.0292888888885|64153.344724976116",
+   "584|54738.27619339224",
+   "557.9870198867512|54460.75226925152",
+   "573.1975462025406|54279.54880784345",
+   "9294|64370.55533611341"
+  ]
+ },
+ "startTT": {
+  "family": "Drawing tools",
+  "value": "1619615040000|54858.93289720609",
+  "uniform": false,
+  "observed": [
+   "1782091593930|64313.4694095811",
+   "1619606220000|55111.24188257687",
+   "1619615040000|54858.93289720609",
+   "1619621340000|54680.27066264754",
+   "1787010138505|64378.43294097164"
+  ]
+ },
+ "endTT": {
+  "family": "Drawing tools",
+  "value": "1619628900000|54460.5955885431",
+  "uniform": false,
+  "observed": [
+   "1782110726360|64153.344724976116",
+   "1619639820000|54738.27619339224",
+   "1619628900000|54460.5955885431",
+   "1619635620000|54269.86252644932",
+   "1787018252284|64370.55533611341"
+  ]
+ },
+ "pointArr": {
+  "family": "Drawing tools",
+  "value": null,
+  "uniform": false,
+  "observed": [
+   null,
+   ""
+  ]
+ },
+ "pointArrTT.count": {
+  "family": "Drawing tools",
+  "value": 4,
   "uniform": true,
   "observed": [
-   true
+   4
+  ]
+ },
+ "pointArrTT[].0": {
+  "family": "Drawing tools",
+  "value": 1782091593930,
+  "uniform": false,
+  "observed": [
+   1782091593930,
+   1782096349044,
+   1782106355720,
+   1782110726360
+  ]
+ },
+ "pointArrTT[].1": {
+  "family": "Drawing tools",
+  "value": 64153.344724976116,
+  "uniform": false,
+  "observed": [
+   64153.344724976116,
+   64274.125161592165,
+   64294.182862558846,
+   64313.4694095811
+  ]
+ },
+ "chartSource": {
+  "family": "Label / note templates",
+  "value": "mainChart",
+  "uniform": true,
+  "observed": [
+   "mainChart"
   ]
  },
  "splitView": {
@@ -19314,26 +19465,6 @@
    false
   ]
  },
- "appearance.strokeWidth": {
-  "family": "Drawing tools",
-  "value": 2,
-  "uniform": false,
-  "observed": [
-   2,
-   2.5,
-   1.5,
-   4
-  ]
- },
- "appearance.strokeDasharray": {
-  "family": "Drawing tools",
-  "value": "Solid",
-  "uniform": false,
-  "observed": [
-   "Solid",
-   "ShortDash"
-  ]
- },
  "slope": {
   "family": "Drawing tools",
   "value": -12.070827535241923,
@@ -19342,58 +19473,6 @@
    -4.662071114807926,
    -12.070827535241923,
    -12.070827535241964
-  ]
- },
- "start": {
-  "family": "Drawing tools",
-  "value": "524.4870198867511|54865.124991682125",
-  "uniform": false,
-  "observed": [
-   "503.2305045871558|55114.82932491407",
-   "524.4870198867511|54865.124991682125",
-   "539.6975462025406|54683.921530274056",
-   "9246.820560864755|64378.43294097164"
-  ]
- },
- "startTT": {
-  "family": "Drawing tools",
-  "value": "1619615040000|54858.93289720609",
-  "uniform": false,
-  "observed": [
-   "1619606220000|55111.24188257687",
-   "1619615040000|54858.93289720609",
-   "1619621340000|54680.27066264754",
-   "1787010138505|64378.43294097164"
-  ]
- },
- "end": {
-  "family": "Drawing tools",
-  "value": "557.9870198867512|54460.75226925152",
-  "uniform": false,
-  "observed": [
-   "584|54738.27619339224",
-   "557.9870198867512|54460.75226925152",
-   "573.1975462025406|54279.54880784345",
-   "9294|64370.55533611341"
-  ]
- },
- "endTT": {
-  "family": "Drawing tools",
-  "value": "1619628900000|54460.5955885431",
-  "uniform": false,
-  "observed": [
-   "1619639820000|54738.27619339224",
-   "1619628900000|54460.5955885431",
-   "1619635620000|54269.86252644932",
-   "1787018252284|64370.55533611341"
-  ]
- },
- "chartSource": {
-  "family": "Label / note templates",
-  "value": "mainChart",
-  "uniform": true,
-  "observed": [
-   "mainChart"
   ]
  },
  "dbName": {
@@ -19577,338 +19656,6 @@
    ""
   ]
  },
- "pointArr": {
-  "family": "Drawing tools",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
-  ]
- },
- "midLineH": {
-  "family": "Drawing tools",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "midLineV": {
-  "family": "Drawing tools",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "priceTop": {
-  "family": "Drawing tools",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "priceBottom": {
-  "family": "Drawing tools",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "appearance.textWidth": {
-  "family": "Drawing tools",
-  "value": 13,
-  "uniform": true,
-  "observed": [
-   13
-  ]
- },
- "appearance.textBgShow": {
-  "family": "Drawing tools",
-  "value": true,
-  "uniform": true,
-  "observed": [
-   true
-  ]
- },
- "appearance.textFs": {
-  "family": "Drawing tools",
-  "value": 12,
-  "uniform": true,
-  "observed": [
-   12
-  ]
- },
- "appearance.textPositionV": {
-  "family": "Drawing tools",
-  "value": "Top",
-  "uniform": true,
-  "observed": [
-   "Top"
-  ]
- },
- "appearance.textPositionH": {
-  "family": "Drawing tools",
-  "value": "Center",
-  "uniform": true,
-  "observed": [
-   "Center"
-  ]
- },
- "extendLeft": {
-  "family": "Drawing tools",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "extendRight": {
-  "family": "Drawing tools",
-  "value": true,
-  "uniform": true,
-  "observed": [
-   true
-  ]
- },
- "arrowLeft": {
-  "family": "Drawing tools",
-  "value": true,
-  "uniform": true,
-  "observed": [
-   true
-  ]
- },
- "arrowRight": {
-  "family": "Drawing tools",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "appearance.textPosition": {
-  "family": "Drawing tools",
-  "value": "Top Left",
-  "uniform": true,
-  "observed": [
-   "Top Left"
-  ]
- },
- "appearance.gradient": {
-  "family": "Drawing tools",
-  "value": true,
-  "uniform": true,
-  "observed": [
-   true
-  ]
- },
- "appearance.showPrice": {
-  "family": "Drawing tools",
-  "value": true,
-  "uniform": true,
-  "observed": [
-   true
-  ]
- },
- "appearance.simplePrice": {
-  "family": "Drawing tools",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "isLong": {
-  "family": "Position Tool risk templates",
-  "value": true,
-  "uniform": true,
-  "observed": [
-   true
-  ]
- },
- "qty": {
-  "family": "Position Tool risk templates",
-  "value": 1,
-  "uniform": true,
-  "observed": [
-   1
-  ]
- },
- "feePercent": {
-  "family": "Position Tool risk templates",
-  "value": 0.1,
-  "uniform": false,
-  "observed": [
-   0.05,
-   0.1
-  ]
- },
- "feePerContract": {
-  "family": "Drawing tools",
-  "value": 2,
-  "uniform": true,
-  "observed": [
-   2
-  ]
- },
- "leverage": {
-  "family": "Position Tool risk templates",
-  "value": 20,
-  "uniform": false,
-  "observed": [
-   20,
-   10,
-   3
-  ]
- },
- "marginMode": {
-  "family": "Position Tool risk templates",
-  "value": "cross",
-  "uniform": true,
-  "observed": [
-   "cross"
-  ]
- },
- "showRawQty": {
-  "family": "Position Tool risk templates",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "takeProfits": {
-  "family": "Drawing tools",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
-  ]
- },
- "stopLevels": {
-  "family": "Drawing tools",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
-  ]
- },
- "entryLines": {
-  "family": "Drawing tools",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
-  ]
- },
- "entryCount": {
-  "family": "Drawing tools",
-  "value": 1,
-  "uniform": true,
-  "observed": [
-   1
-  ]
- },
- "entryEnd": {
-  "family": "Drawing tools",
-  "value": null,
-  "uniform": true,
-  "observed": [
-   null
-  ]
- },
- "spacingMode": {
-  "family": "Position Tool risk templates",
-  "value": "linear",
-  "uniform": true,
-  "observed": [
-   "linear"
-  ]
- },
- "slSpacingMode": {
-  "family": "Position Tool risk templates",
-  "value": "linear",
-  "uniform": true,
-  "observed": [
-   "linear"
-  ]
- },
- "entrySpacingMode": {
-  "family": "Position Tool risk templates",
-  "value": "linear",
-  "uniform": true,
-  "observed": [
-   "linear"
-  ]
- },
- "showLabels": {
-  "family": "Position Tool risk templates",
-  "value": true,
-  "uniform": true,
-  "observed": [
-   true
-  ]
- },
- "showCumSum": {
-  "family": "Position Tool risk templates",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
- "showBreakEven": {
-  "family": "Position Tool risk templates",
-  "value": true,
-  "uniform": true,
-  "observed": [
-   true
-  ]
- },
- "showLiquidation": {
-  "family": "Position Tool risk templates",
-  "value": true,
-  "uniform": true,
-  "observed": [
-   true
-  ]
- },
- "multiMode": {
-  "family": "Position Tool risk templates",
-  "value": false,
-  "uniform": false,
-  "observed": [
-   false,
-   true
-  ]
- },
- "appearance.fontSize": {
-  "family": "Drawing tools",
-  "value": 12,
-  "uniform": true,
-  "observed": [
-   12
-  ]
- },
- "customTitle": {
-  "family": "Drawing tools",
-  "value": null,
-  "uniform": true,
-  "observed": [
-   null
-  ]
- },
- "invisible": {
-  "family": "Label / note templates",
-  "value": false,
-  "uniform": true,
-  "observed": [
-   false
-  ]
- },
  "showBg": {
   "family": "Label / note templates",
   "value": false,
@@ -19926,6 +19673,14 @@
    "Level",
    "Resistance",
    "Line"
+  ]
+ },
+ "invisible": {
+  "family": "Label / note templates",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
   ]
  },
  "width": {
@@ -19984,11 +19739,11 @@
   ]
  },
  "comboKey": {
-  "family": "Other",
-  "value": "bybit-BTCUSD-1 m-undefined-1",
+  "family": "Label / note templates",
+  "value": "bitmex-XBTUSD",
   "uniform": true,
   "observed": [
-   "bybit-BTCUSD-1 m-undefined-1"
+   "bitmex-XBTUSD"
   ]
  },
  "notCustomDash": {
@@ -20179,12 +19934,16 @@
   ]
  },
  "name": {
-  "family": "Other",
-  "value": "Default UTC",
+  "family": "Position Tool risk templates",
+  "value": "Scalp 0.5% Â7 Single",
   "uniform": false,
   "observed": [
-   "Default UTC",
-   "UTC Open"
+   "Scalp 0.5% Â7 Single",
+   "Scalp 1% Â7 Single",
+   "Intraday Â7 Single",
+   "Intraday Â7 Multi",
+   "Swing Â7 Single",
+   "Swing Â7 Multi"
   ]
  },
  "isDefault": {
@@ -20193,6 +19952,122 @@
   "uniform": true,
   "observed": [
    true
+  ]
+ },
+ "isLong": {
+  "family": "Position Tool risk templates",
+  "value": true,
+  "uniform": true,
+  "observed": [
+   true
+  ]
+ },
+ "qty": {
+  "family": "Position Tool risk templates",
+  "value": 1,
+  "uniform": true,
+  "observed": [
+   1
+  ]
+ },
+ "leverage": {
+  "family": "Position Tool risk templates",
+  "value": 20,
+  "uniform": false,
+  "observed": [
+   20,
+   10,
+   3
+  ]
+ },
+ "marginMode": {
+  "family": "Position Tool risk templates",
+  "value": "cross",
+  "uniform": true,
+  "observed": [
+   "cross"
+  ]
+ },
+ "feePercent": {
+  "family": "Position Tool risk templates",
+  "value": 0.1,
+  "uniform": false,
+  "observed": [
+   0.05,
+   0.1
+  ]
+ },
+ "multiMode": {
+  "family": "Position Tool risk templates",
+  "value": false,
+  "uniform": false,
+  "observed": [
+   false,
+   true
+  ]
+ },
+ "spacingMode": {
+  "family": "Position Tool risk templates",
+  "value": "linear",
+  "uniform": true,
+  "observed": [
+   "linear"
+  ]
+ },
+ "slSpacingMode": {
+  "family": "Position Tool risk templates",
+  "value": "linear",
+  "uniform": true,
+  "observed": [
+   "linear"
+  ]
+ },
+ "entrySpacingMode": {
+  "family": "Position Tool risk templates",
+  "value": "linear",
+  "uniform": true,
+  "observed": [
+   "linear"
+  ]
+ },
+ "showLabels": {
+  "family": "Position Tool risk templates",
+  "value": true,
+  "uniform": true,
+  "observed": [
+   true
+  ]
+ },
+ "showCumSum": {
+  "family": "Position Tool risk templates",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
+  ]
+ },
+ "showBreakEven": {
+  "family": "Position Tool risk templates",
+  "value": true,
+  "uniform": true,
+  "observed": [
+   true
+  ]
+ },
+ "showLiquidation": {
+  "family": "Position Tool risk templates",
+  "value": true,
+  "uniform": true,
+  "observed": [
+   true
+  ]
+ },
+ "showRawQty": {
+  "family": "Position Tool risk templates",
+  "value": false,
+  "uniform": true,
+  "observed": [
+   false
   ]
  },
  "_strategy.stopDistPct": {
@@ -20296,190 +20171,6 @@
   "uniform": true,
   "observed": [
    1
-  ]
- },
- "refTimeZone": {
-  "family": "Other",
-  "value": "UTC",
-  "uniform": true,
-  "observed": [
-   "UTC"
-  ]
- },
- "readonly": {
-  "family": "Other",
-  "value": true,
-  "uniform": true,
-  "observed": [
-   true
-  ]
- },
- "ranges.count": {
-  "family": "Other",
-  "value": 1,
-  "uniform": true,
-  "observed": [
-   1
-  ]
- },
- "ranges[].fromHours": {
-  "family": "Other",
-  "value": 0,
-  "uniform": true,
-  "observed": [
-   0
-  ]
- },
- "ranges[].fromMinutes": {
-  "family": "Other",
-  "value": 0,
-  "uniform": true,
-  "observed": [
-   0
-  ]
- },
- "ranges[].toHours": {
-  "family": "Other",
-  "value": 24,
-  "uniform": true,
-  "observed": [
-   24
-  ]
- },
- "ranges[].toMinutes": {
-  "family": "Other",
-  "value": 0,
-  "uniform": true,
-  "observed": [
-   0
-  ]
- },
- "ranges[].name": {
-  "family": "Other",
-  "value": "UTC Open",
-  "uniform": true,
-  "observed": [
-   "UTC Open"
-  ]
- },
- "ranges[].isFirst": {
-  "family": "Other",
-  "value": true,
-  "uniform": true,
-  "observed": [
-   true
-  ]
- },
- "fromHours": {
-  "family": "Other",
-  "value": 0,
-  "uniform": true,
-  "observed": [
-   0
-  ]
- },
- "fromMinutes": {
-  "family": "Other",
-  "value": 0,
-  "uniform": true,
-  "observed": [
-   0
-  ]
- },
- "toHours": {
-  "family": "Other",
-  "value": 24,
-  "uniform": true,
-  "observed": [
-   24
-  ]
- },
- "toMinutes": {
-  "family": "Other",
-  "value": 0,
-  "uniform": true,
-  "observed": [
-   0
-  ]
- },
- "isFirst": {
-  "family": "Other",
-  "value": true,
-  "uniform": true,
-  "observed": [
-   true
-  ]
- },
- "position.x": {
-  "family": "Other",
-  "value": 288,
-  "uniform": true,
-  "observed": [
-   288
-  ]
- },
- "position.y": {
-  "family": "Other",
-  "value": 178.5,
-  "uniform": true,
-  "observed": [
-   178.5
-  ]
- },
- "size.width": {
-  "family": "Other",
-  "value": 360,
-  "uniform": true,
-  "observed": [
-   360
-  ]
- },
- "size.height": {
-  "family": "Other",
-  "value": 420,
-  "uniform": true,
-  "observed": [
-   420
-  ]
- },
- "TPOVisibleBoxes": {
-  "family": "Other",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
-  ]
- },
- "TPOMergeBoxes": {
-  "family": "Other",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
-  ]
- },
- "TPOExpTXBoxes": {
-  "family": "Other",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
-  ]
- },
- "TPOExpCLBoxes": {
-  "family": "Other",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
-  ]
- },
- "TPOMergeGroups": {
-  "family": "Other",
-  "value": "",
-  "uniform": true,
-  "observed": [
-   ""
   ]
  }
 }

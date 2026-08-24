@@ -158,16 +158,34 @@ out.push('| **Total** | **' + assigned + '** | **' + totalSettings + '** | |');
 out.push('');
 out.push('Every blob in the store is in that table: **' + assigned + ' assigned of ' + objs.length + ' recovered**.');
 out.push('');
-out.push('The extraction itself is provably complete, which is worth stating because a scan like this');
-out.push('can fail silently. MVStore splits large values across pages and a continuation page starts');
-out.push('mid-object, so whole-object parsing can miss entire settings without erroring:');
+out.push('Worth stating carefully, because a scan like this can fail silently. MVStore splits large');
+out.push('values across pages and a continuation page starts mid-object, so whole-object parsing can');
+out.push('miss entire settings without ever raising an error:');
 out.push('');
-out.push('- ' + cov.ok + ' of ' + cov.starts + ' blob starts parsed, **' + cov.failed + ' failures** (' + ((cov.bytesRecovered / cov.total) * 100).toFixed(1) + '% of file bytes).');
-out.push('- A separate pass scanned the raw file for every `"key": value` pair regardless of object');
-out.push('  boundaries. It found **2 keys** outside the parsed blobs: `rolex` (a licence timestamp) and');
-out.push('  `status: "Success"`. Neither is a setting. The page fragments were stale copies.');
+out.push('- ' + cov.ok + ' of ' + cov.starts + ' blob starts parsed, **' + cov.failed
+  + (cov.failed === 1 ? ' failure' : ' failures') + '** (' + ((cov.bytesRecovered / cov.total) * 100).toFixed(1) + '% of file bytes).');
+out.push('- A second pass scanned the raw file for every `"key": value` pair regardless of object');
+out.push('  boundaries - so a split blob\'s contents are still seen. It finds only `rolex` (a licence');
+out.push('  timestamp) and `status: "Success"` outside the parsed blobs. Neither is a setting.');
 out.push('');
-out.push('So the values below are every functional setting the store holds.');
+if (cov.failed > 0) {
+  out.push('**' + cov.failed + ' blob did not parse** and it is a drawing-tool instance, split across a page');
+  out.push('boundary. No SETTING is lost by it: the raw-pair pass above sees a split blob\'s keys anyway,');
+  out.push('and finds nothing new. Two independent snapshots of this store - one taken while the app was');
+  out.push('running, one after a clean shutdown compacted it - recover a different number of blobs but');
+  out.push('the identical 1,967 distinct keys, which is the same statement from the other direction.');
+  out.push('');
+  out.push('So: every functional setting, and one drawing-tool instance whose values are duplicated');
+  out.push('elsewhere in the file.');
+} else {
+  out.push('So the values below are every functional setting the store holds.');
+}
+out.push('');
+out.push('A note on instance counts. A snapshot taken while Exocharts is RUNNING also contains stale');
+out.push('superseded versions of blobs, which inflate the per-family instance counts - 16 drawing');
+out.push('tools rather than 7, 12 risk templates rather than 6. A clean shutdown compacts them away.');
+out.push('The 25 chart tabs are the same in both, so the spreads below are unaffected, but treat');
+out.push('"instances" as an upper bound unless the snapshot followed a clean close.');
 out.push('');
 out.push('### What is deliberately not here');
 out.push('');

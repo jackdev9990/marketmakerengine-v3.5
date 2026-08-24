@@ -8,11 +8,11 @@ next.
 
 | | Count |
 |---|---|
-| His settings | 2438 |
-| We have a control of the same name | 289 |
-| Internal machinery, not user settings | 45 |
+| His settings | 2398 |
+| We have a control of the same name | 284 |
+| Internal machinery, not user settings | 44 |
 | Colour and shading variants (excluded by policy) | 150 |
-| **Not implemented** | **1954** |
+| **Not implemented** | **1920** |
 
 **Treat the total as an upper bound and the buckets as the real signal.** Three things
 inflate it, and they are worth knowing before anyone quotes the number:
@@ -38,7 +38,7 @@ These three were checked against our settings tree by hand and are real:
   lighting terms. Ours have a single `look3d` toggle and no lighting model.
 - **Axis styling.** `axisThick`, `axisWidth`, `axisTranspose`. We have none of them.
 
-## Chart-wide  (584)
+## Chart-wide  (585)
 
 | His setting | His value | Varies across his tabs |
 |---|---|---|
@@ -55,21 +55,21 @@ These three were checked against our settings tree by hand and are real:
 | `candleBasedOnPrevClose` | true | no |
 | `candlesPadded` | false | no |
 | `chartSessionRange` | -1 | no |
-| `chartType` | Delta Ladder Profile | ["Delta Cluster","Volume Cluster","Delta Ladder Profile","Vo |
+| `chartType` | Delta Ladder Profile | ["Delta Cluster","Delta Ladder Profile","Volume Cluster","Vo |
 | `clFilter` | false | no |
 | `clFilterMode` | Volume | no |
 | `clFilterText` | true | no |
 | `clFilterValue` | 1 | [1,500] |
-| `clusterMultiplier` | 8 | [8,1,10,250,5] |
+| `clusterMultiplier` | 8 | [1,50,8,10,250] |
 | `clusterMultiplierTPO` | 8 | [8,1,50] |
 | `cplSessionRange` | -1 | no |
 | `CPLWidth` | 105 | no |
 | `cprSessionRange` | -1 | no |
-| `CPRWidth` | 125 | [125,127.10000000000002,50,170] |
+| `CPRWidth` | 125 | [125,50,100.10000000000002,87,112] |
 | `csClosePerc` | 80 | no |
 | `csPlacement` | Top | no |
 | `DBarsAcc` | true | no |
-| `DBarsHeight` | 140 | [76,67,69,140,153] |
+| `DBarsHeight` | 140 | [140,75,76,67,69] |
 | `dcClusterized` | false | no |
 | `deltaClusterAdaptivity` | 3 | no |
 | `deltaClusterByDelta` | false | no |
@@ -127,7 +127,7 @@ These three were checked against our settings tree by hand and are real:
 | `filterMoreThan` | 1000000 | no |
 | `fontSizeAxis` | 12 | no |
 | `fontSizeAxisTime` | 12 | no |
-| `fontSizeChartSmall` | 11 | [11,14,10] |
+| `fontSizeChartSmall` | 11 | [11,10,14] |
 | `fontUsed` | getExoTTF.ttf?getExoFontUIRegular | no |
 | `fontUsed2` | getExoTTF.ttf?getExoFontUIRegular | no |
 | `forceServerOverride` | true | [true,false] |
@@ -142,7 +142,7 @@ These three were checked against our settings tree by hand and are real:
 | `FPBS_hideZeros` | true | no |
 | `FPBS_legendRight` | false | no |
 | `FPBS_mindWidthForText` | 5 | no |
-| `FPBS_rowHeight` | 20 | [20,15,15.466666666666663,13.666666666666668,21.000000000000 |
+| `FPBS_rowHeight` | 20 | [20,22.450000000000003,15,15.466666666666663,13.666666666666 |
 | `FPBS_Rows.count` | 6 | no |
 | `FPBS_Rows[].customSplitCVD` | false | no |
 | `FPBS_Rows[].disableRow` | false | [false,true] |
@@ -177,11 +177,11 @@ These three were checked against our settings tree by hand and are real:
 | `leftTooRight` | false | no |
 | `lockLastPadding` | 200 | no |
 | `magnetMode` | false | [false,true] |
-| `main_waterMark` | false | [false,true] |
+| `main_waterMark` | false | [true,false] |
 | `main_waterMarkShort` | false | no |
 | `main_waterMarkSize` | 50 | no |
 | `marker_sameAggrDataSource` | false | no |
-| `marker_sameDataSource` | false | [false,true] |
+| `marker_sameDataSource` | false | [true,false] |
 | `marker_sessionId` | 1 | no |
 | `marker_sessionUseChart` | true | no |
 | `markers_allShow` | false | [false,true] |
@@ -384,16 +384,16 @@ These three were checked against our settings tree by hand and are real:
 | `mouseZoom` | 55 | no |
 | `mouseZoomToCursor` | true | no |
 | `NLCenterMode` | false | no |
-| `NLHeight` | 120 | [120,77,45,48,69] |
+| `NLHeight` | 120 | [120,69,77,45,48] |
 | `NSCenterMode` | false | no |
-| `NSHeight` | 120 | [120,67,53,58] |
-| `OIHeight` | 135 | [68,71,70,135,88] |
+| `NSHeight` | 120 | [120,53,67,58] |
+| `OIHeight` | 135 | [135,60,68,71,70] |
 | `oiNetProfile` | false | no |
 | `oiNetProfileT` | false | no |
 | `oiNetSyncText` | false | no |
 | `overrideExchangeTickSizeChanged` | false | no |
 | `overrideExchangeTickSizeNoted` | false | no |
-| `overrideExchangeTickSizePow` | 0 | [0,2,1,10] |
+| `overrideExchangeTickSizePow` | 0 | [0,10,2,1] |
 | `percClusterMultiplier` | 1 | no |
 | `percClusterMultiplierTPO` | 1 | no |
 | `percentGainClusters` | false | no |
@@ -464,7 +464,7 @@ These three were checked against our settings tree by hand and are real:
 | `showCS3` | true | no |
 | `showCS4` | true | no |
 | `showCS5` | false | no |
-| `showDBars` | true | [true,false] |
+| `showDBars` | true | [false,true] |
 | `showDBArs_Bars` | true | no |
 | `showDBArs_CVD` | true | no |
 | `showDBArs_CVDMode` | true | no |
@@ -473,7 +473,7 @@ These three were checked against our settings tree by hand and are real:
 | `showDBArs_showDivergenceInd` | true | [true,false] |
 | `showDBArs_showDivergenceLegacy` | false | no |
 | `showDBArs_showDivergenceMain` | true | [true,false] |
-| `showDBArs_showDivergenceTS` | false | [true,false] |
+| `showDBArs_showDivergenceTS` | false | [false,true] |
 | `showDirectionCandle` | true | no |
 | `showExchangeDay` | false | no |
 | `showFPBSSplitBtn` | true | no |
@@ -504,7 +504,7 @@ These three were checked against our settings tree by hand and are real:
 | `showTrading` | false | no |
 | `showTrS` | false | no |
 | `showUTC00` | false | [false,true] |
-| `showVol` | false | [true,false] |
+| `showVol` | false | [false,true] |
 | `showVwapOnTop` | false | no |
 | `snapMouse` | false | no |
 | `stackedImbalancesSettings.customDashWidth` | 6 | no |
@@ -525,6 +525,7 @@ These three were checked against our settings tree by hand and are real:
 | `timerPulseSound` | false | no |
 | `timeScaleBorderWidth` | 1 | [1,0] |
 | `timeScaleHeight` | 50 | no |
+| `timeZone` | UTC | ["UTC","Europe/Stockholm","America/New_York"] |
 | `topInfoFolded` | false | no |
 | `TPOAnimateFirst` | false | no |
 | `TPOAnimateLast` | false | no |
@@ -550,7 +551,7 @@ These three were checked against our settings tree by hand and are real:
 | `TSize_hide_7` | false | no |
 | `TSize_MarketAlways` | true | no |
 | `TSizeInverse` | false | no |
-| `tsizeLimits` | null | ["0.15000000000000002|0.4|0.75|1.5|3|7.5","10|25|40|75|100|3 |
+| `tsizeLimits` | null | [null,"20|40|75|150|250|500","0.15000000000000002|0.4|0.75|1 |
 | `TSizeRowHeight` | 13 | no |
 | `tsizeSessionRange` | -1 | no |
 | `tsizeShorNumbers` | true | no |
@@ -561,7 +562,7 @@ These three were checked against our settings tree by hand and are real:
 | `useFiltersOHLC` | false | no |
 | `utcOffset` | 0 | no |
 | `VAAlpha` | 70 | [70,10,20] |
-| `volHeight` | 110 | [110,20,60,59] |
+| `volHeight` | 110 | [110,59,20,60] |
 | `volumeClusterAdaptivity` | 3 | [3,1] |
 | `volumeClusterFixedVal` | 3000000 | no |
 | `volumeClusterMode` | Adaptive | no |
@@ -622,61 +623,47 @@ These three were checked against our settings tree by hand and are real:
 | `vwapSettings.VWAP_Mode_3` | Visible Range | no |
 | `widthTextRatio` | 65 | [65,75] |
 | `xPanEnabled` | false | no |
-| `yPanEnabled` | true | no |
+| `yPanEnabled` | true | [true,false] |
 | `yPanOnCenter` | false | no |
 | `yScalePadding` | 8 | no |
 | `zoomXY` | true | no |
 
-## Drawing tools  (475)
+## Drawing tools  (461)
 
 | His setting | His value | Varies across his tabs |
 |---|---|---|
 | `appearance.anchorLast` | true | no |
 | `appearance.bandStrokeOpacity` | 0.3 | no |
-| `appearance.showPrice` | true | no |
+| `appearance.fill` | false | no |
 | `appearance.showStDev_1_area` | true | no |
 | `appearance.showStDev_2_area` | true | no |
 | `appearance.showStDev_3_area` | true | no |
 | `appearance.showStroke` | true | [true,false] |
-| `appearance.simplePrice` | false | no |
 | `appearance.stDevCustomDashWidth` | 6 | no |
 | `appearance.stDevStrokeDasharray` | Solid | no |
 | `appearance.stDevStrokeWidth` | 2 | no |
 | `appearance.strokeDasharray` | Solid | ["Solid","ShortDash"] |
-| `appearance.strokeWidth` | 2 | [2,2.5,1.5,4] |
-| `appearance.textBgShow` | true | no |
-| `appearance.textFs` | 12 | no |
-| `appearance.textPosition` | Top Left | no |
-| `appearance.textPositionH` | Center | no |
-| `appearance.textPositionV` | Top | no |
-| `appearance.textWidth` | 13 | no |
+| `appearance.strokeWidth` | 2 | [4,2,2.5,1.5] |
 | `appearance.tsizeCustomDash` | false | no |
 | `appearance.tsizeCustomDashWidth` | 2 | no |
 | `appearance.tsizeStrokeDasharray` | Solid | no |
-| `arrowLeft` | true | no |
+| `arrowLeft` | false | no |
 | `arrowRight` | false | no |
-| `customDashWidth` | 6 | [6,1,0,2] |
-| `customTitle` | null | no |
-| `end` | 557.9870198867512|54460.75226925152 | ["584|54738.27619339224","557.9870198867512|54460.7522692515 |
-| `endTT` | 1619628900000|54460.5955885431 | ["1619639820000|54738.27619339224","1619628900000|54460.5955 |
-| `entryCount` | 1 | no |
-| `entryEnd` | null | no |
-| `entryLines` |  | no |
-| `feePerContract` | 2 | no |
-| `midLineH` | false | no |
-| `midLineV` | false | no |
-| `pointArr` |  | no |
+| `brushType` | Smooth | no |
+| `customDashWidth` | 6 | [6,1] |
+| `end` | 557.9870198867512|54460.75226925152 | ["4047.0292888888885|64153.344724976116","584|54738.27619339 |
+| `endTT` | 1619628900000|54460.5955885431 | ["1782110726360|64153.344724976116","1619639820000|54738.276 |
+| `pointArr` | null | [null,""] |
 | `pointArrTT` |  | no |
-| `priceBottom` | false | no |
-| `priceTop` | false | no |
-| `selected` | true | no |
+| `pointArrTT.count` | 4 | no |
+| `pointArrTT[].0` | 1782091593930 | [1782091593930,1782096349044,1782106355720,1782110726360] |
+| `pointArrTT[].1` | 64153.344724976116 | [64153.344724976116,64274.125161592165,64294.182862558846,64 |
+| `selected` | true | [false,true] |
 | `slope` | -12.070827535241923 | [-4.662071114807926,-12.070827535241923,-12.070827535241964] |
 | `sourceType` | POC | no |
 | `splitView` | true | no |
-| `start` | 524.4870198867511|54865.124991682125 | ["503.2305045871558|55114.82932491407","524.4870198867511|54 |
-| `startTT` | 1619615040000|54858.93289720609 | ["1619606220000|55111.24188257687","1619615040000|54858.9328 |
-| `stopLevels` |  | no |
-| `takeProfits` |  | no |
+| `start` | 524.4870198867511|54865.124991682125 | ["4025.7710333333334|64313.4694095811","503.2305045871558|55 |
+| `startTT` | 1619615040000|54858.93289720609 | ["1782091593930|64313.4694095811","1619606220000|55111.24188 |
 | `tools.defaultLine.anchoredVWap.appearance.bandStrokeOpacity` | 0.3 | no |
 | `tools.defaultLine.anchoredVWap.appearance.showStDev_1_area` | true | no |
 | `tools.defaultLine.anchoredVWap.appearance.showStDev_2_area` | true | no |
@@ -686,12 +673,12 @@ These three were checked against our settings tree by hand and are real:
 | `tools.defaultLine.anchoredVWap.appearance.stDevStrokeDasharray` | Solid | no |
 | `tools.defaultLine.anchoredVWap.appearance.stDevStrokeWidth` | 2 | no |
 | `tools.defaultLine.anchoredVWap.appearance.strokeDasharray` | Solid | no |
-| `tools.defaultLine.anchoredVWap.appearance.strokeWidth` | 3 | [3,1.5,2] |
+| `tools.defaultLine.anchoredVWap.appearance.strokeWidth` | 3 | [1.5,3,2] |
 | `tools.defaultLine.anchoredVWap.appearance.tsizeCustomDash` | false | no |
 | `tools.defaultLine.anchoredVWap.appearance.tsizeCustomDashWidth` | 2 | no |
 | `tools.defaultLine.anchoredVWap.appearance.tsizeStrokeDasharray` | Solid | no |
 | `tools.defaultLine.anchoredVWap.chartSource` | mainChart | no |
-| `tools.defaultLine.anchoredVWap.customDashWidth` | 0 | [0,6] |
+| `tools.defaultLine.anchoredVWap.customDashWidth` | 0 | [6,0] |
 | `tools.defaultLine.anchoredVWap.pointArrTT` |  | no |
 | `tools.defaultLine.anchoredVWap.slope` | -4.662071114807926 | no |
 | `tools.defaultLine.anchoredVWap.sourceType` | POC | no |
@@ -747,7 +734,7 @@ These three were checked against our settings tree by hand and are real:
 | `tools.defaultLine.profile.appearance.strokeDasharray` | Solid | ["Solid","ShortDash2"] |
 | `tools.defaultLine.profile.appearance.strokeWidth` | 1 | no |
 | `tools.defaultLine.profile.chartSource` | mainChart | no |
-| `tools.defaultLine.profile.chartType` | Volume Profile | ["Delta Profile","Volume Profile"] |
+| `tools.defaultLine.profile.chartType` | Volume Profile | ["Volume Profile","Delta Profile"] |
 | `tools.defaultLine.profile.clusterMultiplier` | 10 | no |
 | `tools.defaultLine.profile.clusterMultiplierSync` | false | [false,true] |
 | `tools.defaultLine.profile.customDashWidth` | 6 | no |
@@ -761,7 +748,7 @@ These three were checked against our settings tree by hand and are real:
 | `tools.defaultLine.profile.pointArrTT` |  | no |
 | `tools.defaultLine.profile.removeSplit` | false | no |
 | `tools.defaultLine.profile.scaleByLower` | false | no |
-| `tools.defaultLine.profile.showInfo` | true | [false,true] |
+| `tools.defaultLine.profile.showInfo` | true | [true,false] |
 | `tools.defaultLine.profile.splitView` | true | [true,false] |
 | `tools.defaultLine.profile.toolType` | profile | no |
 | `tools.defaultLine.profile.VAAlpha` | 70 | no |
@@ -807,18 +794,18 @@ These three were checked against our settings tree by hand and are real:
 | `tools.defaultLine.trading_position.toolType` | trading_position | no |
 | `tools.defaultYcoord._appliedTplId` | -1149628894 | no |
 | `tools.defaultYcoord.chartSource` | mainChart | no |
-| `tools.defaultYcoord.dashWidth` | 1 | [3,1] |
+| `tools.defaultYcoord.dashWidth` | 1 | [1,3] |
 | `tools.defaultYcoord.invisible` | false | no |
-| `tools.defaultYcoord.left` | 20 | [400,20] |
+| `tools.defaultYcoord.left` | 20 | [20,400] |
 | `tools.defaultYcoord.lockRight` | false | no |
-| `tools.defaultYcoord.notCustomDash` | true | [false,true] |
-| `tools.defaultYcoord.price` | 60715.491801510376 | [335.8185369387248,60715.491801510376] |
+| `tools.defaultYcoord.notCustomDash` | true | [true,false] |
+| `tools.defaultYcoord.price` | 60715.491801510376 | [60715.491801510376,335.8185369387248] |
 | `tools.defaultYcoord.selected` | true | no |
 | `tools.defaultYcoord.showPrice` | true | no |
 | `tools.defaultYcoord.simplePrice` | false | no |
 | `tools.defaultYcoord.simpleText` | false | no |
-| `tools.defaultYcoord.strokeDasharray` | ShortDash2 | ["Solid","ShortDash2"] |
-| `tools.defaultYcoord.yValue` | 60861.13291880496 | [335.86988222803177,60861.13291880496] |
+| `tools.defaultYcoord.strokeDasharray` | ShortDash2 | ["ShortDash2","Solid"] |
+| `tools.defaultYcoord.yValue` | 60861.13291880496 | [60861.13291880496,335.86988222803177] |
 | `tools.lines.binance_inverse_coinm-BTCUSD_PERP.toolsRoot_1` |  | no |
 | `tools.lines.binance_spot-BTCUSDT.toolsRoot_1` |  | no |
 | `tools.lines.binance_spot-BTCUSDT.toolsRoot_1.count` | 2 | [2,1] |
@@ -880,7 +867,7 @@ These three were checked against our settings tree by hand and are real:
 | `tools.lines.binance_spot-BTCUSDT.toolsRoot_56` |  | no |
 | `tools.lines.bybit_USDT-HYPEUSDT.toolsRoot_1` |  | no |
 | `tools.lines.bybit_USDT-XMRUSDT.toolsRoot_1` |  | no |
-| `tools.lines.bybit-BTCUSD.toolsRoot_1.count` | 18 | [25,2,18,17,4] |
+| `tools.lines.bybit-BTCUSD.toolsRoot_1.count` | 18 | [18,26,2,17] |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[]._lossPerUnit` | 1.602674701185305e-7 | [1.602674701185305e-7,3.5086618719406184e-8] |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[]._minLeverage` | 0 | no |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].appearance.anchorLast` | false | [false,true] |
@@ -925,7 +912,7 @@ These three were checked against our settings tree by hand and are real:
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].clusterMultiplier` | 10 | no |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].clusterMultiplierSync` | false | no |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].customDashWidth` | 0 | [6,0,2] |
-| `tools.lines.bybit-BTCUSD.toolsRoot_1[].end` | 16327.636779999999|63921.80941771739 | ["16327.636779999999|63921.80941771739","7714.522736666667|6 |
+| `tools.lines.bybit-BTCUSD.toolsRoot_1[].end` | 5829.21226|63921.80941771739 | ["5829.21226|63921.80941771739","2958.1742455555554|61512.24 |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].endTT` | 1783714691034|63921.80941771739 | ["1783714691034|63921.80941771739","1781130756821|61512.2458 |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].entryCount` | 1 | no |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].entryEnd` | null | no |
@@ -979,7 +966,7 @@ These three were checked against our settings tree by hand and are real:
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].sourceType` | POC | no |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].spacingMode` | linear | no |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].splitView` | true | [true,false] |
-| `tools.lines.bybit-BTCUSD.toolsRoot_1[].start` | 16314.804353333333|63939.453710823946 | ["16314.804353333333|63939.453710823946","7581.067353333333| |
+| `tools.lines.bybit-BTCUSD.toolsRoot_1[].start` | 5824.934784444444|63939.453710823946 | ["5824.934784444444|63939.453710823946","2913.689117777778|6 |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].startTT` | 1783710841306|63939.453710823946 | ["1783710841306|63939.453710823946","1781090720206|60772.997 |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].stopLevels` |  | no |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].takeProfits.count` | 1 | no |
@@ -1002,7 +989,7 @@ These three were checked against our settings tree by hand and are real:
 | `tools.lines.bybit-BTCUSD.toolsRoot_57[].appearance.textWidth` | 13 | no |
 | `tools.lines.bybit-BTCUSD.toolsRoot_57[].chartSource` | OI | no |
 | `tools.lines.bybit-BTCUSD.toolsRoot_57[].customDashWidth` | 6 | no |
-| `tools.lines.bybit-BTCUSD.toolsRoot_57[].end` | -37305.30046|698284002.8571429 | ["-37305.30046|698284002.8571429","-37237.15889|702971341.29 |
+| `tools.lines.bybit-BTCUSD.toolsRoot_57[].end` | -12051.100153333333|698284002.8571429 | ["-12051.100153333333|698284002.8571429","-12028.38629666666 |
 | `tools.lines.bybit-BTCUSD.toolsRoot_57[].endTT` | 1767611609862|698284002.8571429 | ["1767611609862|698284002.8571429","1767632052333|702971341. |
 | `tools.lines.bybit-BTCUSD.toolsRoot_57[].midLineH` | false | no |
 | `tools.lines.bybit-BTCUSD.toolsRoot_57[].midLineV` | false | no |
@@ -1012,7 +999,7 @@ These three were checked against our settings tree by hand and are real:
 | `tools.lines.bybit-BTCUSD.toolsRoot_57[].priceTop` | false | no |
 | `tools.lines.bybit-BTCUSD.toolsRoot_57[].selected` | false | no |
 | `tools.lines.bybit-BTCUSD.toolsRoot_57[].splitView` | true | no |
-| `tools.lines.bybit-BTCUSD.toolsRoot_57[].start` | -37323.353076666666|715877894.4967532 | ["-37323.353076666666|715877894.4967532","-37257.64950333333 |
+| `tools.lines.bybit-BTCUSD.toolsRoot_57[].start` | -12057.117692222222|715877894.4967532 | ["-12057.117692222222|715877894.4967532","-12035.21650111111 |
 | `tools.lines.bybit-BTCUSD.toolsRoot_57[].startTT` | 1767606194077|715877894.4967532 | ["1767606194077|715877894.4967532","1767625905149|736153344. |
 | `tools.lines.bybit-BTCUSD.toolsRoot_57[].toolType` | rectangle | no |
 | `tools.lines.coinbase-BTC-USD.toolsRoot_1` |  | no |
@@ -1033,14 +1020,14 @@ These three were checked against our settings tree by hand and are real:
 | `tools.lines.coinbase-BTC-USD.toolsRoot_1[].appearance.tsizeStrokeDasharray` | Solid | no |
 | `tools.lines.coinbase-BTC-USD.toolsRoot_1[].chartSource` | mainChart | no |
 | `tools.lines.coinbase-BTC-USD.toolsRoot_1[].customDashWidth` | 0 | no |
-| `tools.lines.coinbase-BTC-USD.toolsRoot_1[].end` | 8058.257488495892|77572.66449339094 | no |
+| `tools.lines.coinbase-BTC-USD.toolsRoot_1[].end` | 8058.25749|77572.66449339094 | no |
 | `tools.lines.coinbase-BTC-USD.toolsRoot_1[].endTT` | 1787496677247|77572.66449339094 | no |
 | `tools.lines.coinbase-BTC-USD.toolsRoot_1[].pointArr` | null | no |
 | `tools.lines.coinbase-BTC-USD.toolsRoot_1[].pointArrTT` |  | no |
 | `tools.lines.coinbase-BTC-USD.toolsRoot_1[].selected` | false | no |
 | `tools.lines.coinbase-BTC-USD.toolsRoot_1[].sourceType` | POC | no |
 | `tools.lines.coinbase-BTC-USD.toolsRoot_1[].splitView` | true | no |
-| `tools.lines.coinbase-BTC-USD.toolsRoot_1[].start` | 8057.274236688759|77573.21920772175 | no |
+| `tools.lines.coinbase-BTC-USD.toolsRoot_1[].start` | 8057.274236666667|77573.21920772175 | no |
 | `tools.lines.coinbase-BTC-USD.toolsRoot_1[].startTT` | 1787496382271|77573.21920772175 | no |
 | `tools.lines.coinbase-BTC-USD.toolsRoot_1[].toolType` | anchoredVWap | no |
 | `tools.lines.coinbase-BTC-USD.toolsRoot_1[].tsizeAppearance.count` | 7 | no |
@@ -1070,7 +1057,7 @@ These three were checked against our settings tree by hand and are real:
 | `tools.lines.hyperliquid-HYPE.toolsRoot_1[].appearance.tsizeStrokeDasharray` | Solid | no |
 | `tools.lines.hyperliquid-HYPE.toolsRoot_1[].chartSource` | mainChart | no |
 | `tools.lines.hyperliquid-HYPE.toolsRoot_1[].customDashWidth` | 6 | no |
-| `tools.lines.hyperliquid-HYPE.toolsRoot_1[].end` | 26615.185149999998|73.16347670238864 | ["26615.185149999998|73.16347670238864","28162.120066666666| |
+| `tools.lines.hyperliquid-HYPE.toolsRoot_1[].end` | 25175.185149999998|73.16347670238864 | ["25175.185149999998|73.16347670238864","26722.120066666666| |
 | `tools.lines.hyperliquid-HYPE.toolsRoot_1[].endTT` | 1787226071109|73.16347670238864 | ["1787226071109|73.16347670238864","1787318887204|76.4868045 |
 | `tools.lines.hyperliquid-HYPE.toolsRoot_1[].midLineH` | false | no |
 | `tools.lines.hyperliquid-HYPE.toolsRoot_1[].midLineV` | false | no |
@@ -1082,7 +1069,7 @@ These three were checked against our settings tree by hand and are real:
 | `tools.lines.hyperliquid-HYPE.toolsRoot_1[].slope` | -4.662071114807926 | no |
 | `tools.lines.hyperliquid-HYPE.toolsRoot_1[].sourceType` | POC | no |
 | `tools.lines.hyperliquid-HYPE.toolsRoot_1[].splitView` | true | no |
-| `tools.lines.hyperliquid-HYPE.toolsRoot_1[].start` | 26653.45941666667|71.11162301420174 | ["26653.45941666667|71.11162301420174","28148.107616666664|7 |
+| `tools.lines.hyperliquid-HYPE.toolsRoot_1[].start` | 25213.45941666667|71.11162301420174 | ["25213.45941666667|71.11162301420174","26708.107616666664|7 |
 | `tools.lines.hyperliquid-HYPE.toolsRoot_1[].startTT` | 1787228367565|71.11162301420174 | ["1787228367565|71.11162301420174","1787318046457|76.4924205 |
 | `tools.lines.hyperliquid-HYPE.toolsRoot_1[].toolType` | anchoredVWap | ["anchoredVWap","rectangle"] |
 | `tools.lines.hyperliquid-HYPE.toolsRoot_1[].tsizeAppearance.count` | 7 | no |
@@ -1097,11 +1084,11 @@ These three were checked against our settings tree by hand and are real:
 | `tools.tool_folders[].itemFolderId` | fold-1782333605977 | no |
 | `tools.tool_folders[].itemOrder` | 100 | no |
 | `tools.tool_folders[].name` | New Folder | no |
-| `tools.tool-position.position.x` | 308 | [759.5,757.5,308,120,456] |
-| `tools.tool-position.position.y` | 179.5 | [308.5,243.5,179.5,235.5,156] |
-| `tools.toolbar-position.x` | 328.625 | [328.625,362.25,416.625,378] |
-| `tools.toolbar-position.y` | 190 | [91,190] |
-| `toolType` | anchoredVWap | ["anchoredVWap","rectangle","hray","trading_position"] |
+| `tools.tool-position.position.x` | 308 | [313,759.5,757.5,308,120] |
+| `tools.tool-position.position.y` | 156 | [156,308.5,243.5,179.5,235.5] |
+| `tools.toolbar-position.x` | 378 | [378,328.625,362.25,416.625] |
+| `tools.toolbar-position.y` | 190 | [190,91] |
+| `toolType` | anchoredVWap | ["brush","anchoredVWap"] |
 | `tsizeAppearance.count` | 7 | no |
 | `tsizeAppearance[].enabled` | false | [false,true] |
 | `tsizeAppearance[].prevStroke` | null | no |
@@ -1151,13 +1138,13 @@ These three were checked against our settings tree by hand and are real:
 | `TPO_MPStatOpacity` | 100 | no |
 | `TPO_MPStatOpacity2` | 50 | [50,100] |
 | `TPO_MPStatsMode_1` | TPO Total Count | ["TPO Total Count","Total Volume","None"] |
-| `TPO_MPStatsMode_1_prefix` | TPO:  | ["TPO: ","VOL:","VOL: "] |
+| `TPO_MPStatsMode_1_prefix` | TPO:  | ["TPO: ","VOL: ","VOL:"] |
 | `TPO_MPStatsMode_2` | Total Volume | ["Total Volume","Total Delta"] |
 | `TPO_MPStatsMode_2_prefix` | V:  | ["V: ","D:"] |
 | `TPO_MPStatsMode_3` | Total Delta | ["Total Delta","Rotation Factor"] |
 | `TPO_MPStatsMode_3_prefix` | D:  | ["D: ","R/F:"] |
 | `TPO_MPStatsMode_4` | Rotation Factor | ["Rotation Factor","Avg. Candle Range","None"] |
-| `TPO_MPStatsMode_4_prefix` | R/F:  | ["R/F: ","ACR:","ACR: "] |
+| `TPO_MPStatsMode_4_prefix` | R/F:  | ["R/F: ","ACR: ","ACR:"] |
 | `TPO_MPStatsMode2_1` | TPO tPOC | no |
 | `TPO_MPStatsMode2_1_prefix` | POC:  | ["POC: ","WEEKLY POC: "] |
 | `TPO_MPStatsMode2_2` | None | no |
@@ -1253,7 +1240,7 @@ These three were checked against our settings tree by hand and are real:
 | `TPO_ShowPOCRay2Auto` | true | no |
 | `TPO_ShowPOCRay2Width` | 3 | [3,6] |
 | `TPO_ShowPOCRay2WidthAuto` | false | no |
-| `TPO_ShowPOCRayWidth` | 3 | [3,5,4] |
+| `TPO_ShowPOCRayWidth` | 3 | [3,4,5] |
 | `TPO_ShowPOCRayWidthAuto` | false | no |
 | `TPO_ShowPoorHighRange` | true | no |
 | `TPO_ShowPoorLowRange` | true | no |
@@ -1689,7 +1676,7 @@ These three were checked against our settings tree by hand and are real:
 | `BigTrades_HL_vfmin` | 0 | no |
 | `BigTrades_HL_vmax` | 200000 | no |
 | `BigTrades_HL_vmin` | 0 | no |
-| `BigTrades_HM_3D` | false | [false,true] |
+| `BigTrades_HM_3D` | false | [true,false] |
 | `BigTrades_HM_ambient` | 0.25 | no |
 | `BigTrades_HM_autoSize` | true | no |
 | `BigTrades_HM_behindC` | false | no |
@@ -1699,25 +1686,25 @@ These three were checked against our settings tree by hand and are real:
 | `BigTrades_HM_diffuse` | 0.75 | no |
 | `BigTrades_HM_exclAggr` |  | no |
 | `BigTrades_HM_exclMainAggr` | false | no |
-| `BigTrades_HM_filterSens` | 5 | [25,5,15,10] |
+| `BigTrades_HM_filterSens` | 5 | [5,10,25,15] |
 | `BigTrades_HM_hsplit` | 3 | no |
 | `BigTrades_HM_opaque` | true | no |
-| `BigTrades_HM_rmax` | 25 | [5,25,10] |
-| `BigTrades_HM_rmaxCap` | 35 | [20,15,10,35] |
+| `BigTrades_HM_rmax` | 25 | [25,10,5] |
+| `BigTrades_HM_rmaxCap` | 35 | [35,15,20,10] |
 | `BigTrades_HM_rmin` | 2 | no |
 | `BigTrades_HM_shape` | Circle | no |
 | `BigTrades_HM_shininess` | 32 | no |
 | `BigTrades_HM_sortByRadius` | Last On Top | no |
 | `BigTrades_HM_specular` | 0.15 | no |
-| `BigTrades_HM_text_max` | 50 | [25,50,40] |
-| `BigTrades_HM_text_min` | 15 | [33,50,20,15,5] |
+| `BigTrades_HM_text_max` | 50 | [50,25,40] |
+| `BigTrades_HM_text_min` | 15 | [15,5,33,50,20] |
 | `BigTrades_HM_text_pad` | 20 | no |
 | `BigTrades_HM_text_show` | true | [true,false] |
 | `BigTrades_HM_text_smart` | true | no |
 | `BigTrades_HM_text_vfmin` | 0 | no |
 | `BigTrades_HM_textMargin` | 3 | [3,5] |
-| `BigTrades_HM_vfmax` | 0 | [3000000,0] |
-| `BigTrades_HM_vfmin` | 0 | [200,10000,100,0,50000] |
+| `BigTrades_HM_vfmax` | 0 | [0,3000000] |
+| `BigTrades_HM_vfmin` | 0 | [0,1000,200,10000,100] |
 | `BigTrades_HM_vmax` | 200000 | no |
 | `BigTrades_HM_vmin` | 0 | no |
 | `BigTrades_opaque` | true | no |
@@ -1730,7 +1717,7 @@ These three were checked against our settings tree by hand and are real:
 | `BigTrades_shininess` | 32 | no |
 | `BigTrades_showHL` | false | no |
 | `BigTrades_showHM` | false | [false,true] |
-| `BigTrades_showRT` | false | [false,true] |
+| `BigTrades_showRT` | false | [true,false] |
 | `BigTrades_space` | 1 | no |
 | `BigTrades_specular` | 0.15 | no |
 | `BigTrades_text_max` | 70 | no |
@@ -1807,27 +1794,27 @@ These three were checked against our settings tree by hand and are real:
 | `DBArs_customDashWidth` | 6 | no |
 | `DBArs_CVDLineOverlay` | false | no |
 | `DBArs_CVDLineOverlayFull` | false | no |
-| `DBArs_CVDLineOverlayLastValue` | true | [true,false] |
+| `DBArs_CVDLineOverlayLastValue` | true | [false,true] |
 | `DBArs_divergenceLookBack` | 13 | [13,17] |
 | `DBArs_divergenceLookBackCount` | 0 | no |
-| `DBArs_divergenceLookBackCountDD` | 1 | [1,7,12] |
-| `DBArs_divergenceLookBackCountDDTS` | 3 | [12,3,15] |
+| `DBArs_divergenceLookBackCountDD` | 1 | [1,12,7] |
+| `DBArs_divergenceLookBackCountDDTS` | 3 | [3,12,15] |
 | `DBArs_divergenceLookBackCountTS` | 0 | [0,1] |
-| `DBArs_divergenceLookBackTS` | 13 | [17,13,15] |
+| `DBArs_divergenceLookBackTS` | 13 | [13,17,15] |
 | `DBArs_divergenceMode` | D mode | ["D mode","LH-D mode"] |
-| `DBArs_divergenceModeTS` | D mode | ["LH-D mode","D mode"] |
+| `DBArs_divergenceModeTS` | D mode | ["D mode","LH-D mode"] |
 | `DBArs_divergenceNoRepaint` | false | no |
 | `DBArs_divergenceNoRepaintLegacy` | false | no |
-| `DBArs_divergenceTS1` | false | [false,true] |
-| `DBArs_divergenceTS2` | false | [false,true] |
-| `DBArs_divergenceTS3` | false | [false,true] |
-| `DBArs_divergenceTS4` | false | [false,true] |
-| `DBArs_divergenceTS5` | false | [false,true] |
-| `DBArs_divergenceTS6` | false | [false,true] |
+| `DBArs_divergenceTS1` | false | [true,false] |
+| `DBArs_divergenceTS2` | false | [true,false] |
+| `DBArs_divergenceTS3` | false | [true,false] |
+| `DBArs_divergenceTS4` | false | [true,false] |
+| `DBArs_divergenceTS5` | false | [true,false] |
+| `DBArs_divergenceTS6` | false | [true,false] |
 | `DBArs_divergenceTS7` | true | [true,false] |
 | `DBArs_divergenceTSCircleAdj` | 1 | [1,2] |
-| `DBArs_divergenceTSOpacityDiv` | 85 | [50,30,85,65,75] |
-| `DBArs_divergenceTSOpacityNonDiv` | 21 | [18,20,21,25] |
+| `DBArs_divergenceTSOpacityDiv` | 85 | [85,65,50,30,75] |
+| `DBArs_divergenceTSOpacityNonDiv` | 21 | [21,25,18,20] |
 | `DBArs_FillHistogram` | true | [true,false] |
 | `DBArs_FillHistogramOpacity` | 25 | no |
 | `DBars_fontSizeAxis` | 12 | no |
@@ -1840,7 +1827,7 @@ These three were checked against our settings tree by hand and are real:
 | `DBArs_ShowWaterLine` | true | [true,false] |
 | `DBArs_ShowXYBlend` | false | no |
 | `DBArs_strokeDasharray` | Solid | no |
-| `DBars_waterMark` | false | [false,true] |
+| `DBars_waterMark` | false | [true,false] |
 | `DBArs_WaterOpacity` | 14 | no |
 | `dBars_zeroLineDashed` | true | [true,false] |
 
@@ -1867,7 +1854,7 @@ These three were checked against our settings tree by hand and are real:
 | `CPL_Periods` | 1 | no |
 | `CPL_removeSplit` | false | no |
 | `CPL_sameAggrDataSource` | false | no |
-| `CPL_sameDataSource` | false | [false,true] |
+| `CPL_sameDataSource` | false | [true,false] |
 | `CPL_sessionId` | 1 | no |
 | `CPL_sessionUseChart` | true | no |
 | `CPL_showDirectionCandle` | false | no |
@@ -1899,7 +1886,7 @@ These three were checked against our settings tree by hand and are real:
 | `CPR_Periods` | 1 | no |
 | `CPR_removeSplit` | false | no |
 | `CPR_sameAggrDataSource` | false | no |
-| `CPR_sameDataSource` | false | [false,true] |
+| `CPR_sameDataSource` | false | [true,false] |
 | `CPR_sessionId` | 1 | no |
 | `CPR_sessionUseChart` | true | no |
 | `CPR_showDirectionCandle` | false | no |
@@ -1908,7 +1895,7 @@ These three were checked against our settings tree by hand and are real:
 | `CPR_useFiltersLOW` | false | no |
 | `CPR_VAAlpha` | 70 | no |
 
-## Position Tool risk templates  (24)
+## Position Tool risk templates  (25)
 
 | His setting | His value | Varies across his tabs |
 |---|---|---|
@@ -1929,6 +1916,7 @@ These three were checked against our settings tree by hand and are real:
 | `leverage` | 20 | [20,10,3] |
 | `marginMode` | cross | no |
 | `multiMode` | false | [false,true] |
+| `name` | Scalp 0.5% Â7 Single | ["Scalp 0.5% Â7 Single","Scalp 1% Â7 Single","Intraday Â7 Si |
 | `qty` | 1 | no |
 | `showBreakEven` | true | no |
 | `showCumSum` | false | no |
@@ -1936,33 +1924,6 @@ These three were checked against our settings tree by hand and are real:
 | `showRawQty` | false | no |
 | `slSpacingMode` | linear | no |
 | `spacingMode` | linear | no |
-
-## Other  (22)
-
-| His setting | His value | Varies across his tabs |
-|---|---|---|
-| `fromHours` | 0 | no |
-| `fromMinutes` | 0 | no |
-| `isFirst` | true | no |
-| `name` | Default UTC | ["Default UTC","UTC Open"] |
-| `position.x` | 288 | no |
-| `position.y` | 178.5 | no |
-| `ranges.count` | 1 | no |
-| `ranges[].fromHours` | 0 | no |
-| `ranges[].fromMinutes` | 0 | no |
-| `ranges[].isFirst` | true | no |
-| `ranges[].name` | UTC Open | no |
-| `ranges[].toHours` | 24 | no |
-| `ranges[].toMinutes` | 0 | no |
-| `refTimeZone` | UTC | no |
-| `timeZone` | UTC | no |
-| `toHours` | 24 | no |
-| `toMinutes` | 0 | no |
-| `TPOExpCLBoxes` |  | no |
-| `TPOExpTXBoxes` |  | no |
-| `TPOMergeBoxes` |  | no |
-| `TPOMergeGroups` |  | no |
-| `TPOVisibleBoxes` |  | no |
 
 ## NL  (18)
 
@@ -2016,7 +1977,7 @@ These three were checked against our settings tree by hand and are real:
 |---|---|---|
 | `OI_AggrcustomDashWidth` | 2 | no |
 | `OI_centerMode` | false | no |
-| `OI_fillSessionLine` | true | [false,true] |
+| `OI_fillSessionLine` | true | [true,false] |
 | `OI_fillSessionLineOpacity` | 25 | [25,13] |
 | `OI_fontSizeAxis` | 12 | no |
 | `OI_Full` | false | no |
@@ -2029,7 +1990,7 @@ These three were checked against our settings tree by hand and are real:
 | `OI_showSessionLineDashed` | true | [true,false] |
 | `OI_ShowXYBlend` | false | no |
 | `OI_SyncAllZigZags` | none | no |
-| `OI_waterMark` | true | [false,true] |
+| `OI_waterMark` | true | [true,false] |
 | `OI_ZigZagSensitivity` | 0.25 | no |
 
 ## Session definitions  (12)

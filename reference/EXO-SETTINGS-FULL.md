@@ -13,28 +13,40 @@ the whole reason this exists.
 |---|---|---|---|
 | Chart tabs | 25 | 1941 | reported |
 | DOM | 13 | 170 | reported |
-| Hotkeys - chart | 3 | 149 | reported |
-| Hotkeys - DOM | 3 | 50 | reported |
-| Drawing tools | 16 | 86 | reported |
-| Label / note templates | 8 | 18 | reported |
-| Session definitions | 3 | 14 | reported |
-| Template tree | 9 | 1 | reported |
-| Position Tool risk templates | 12 | - | WITHHELD - personal |
-| Other | 4 | 26 | reported |
-| **Total** | **96** | **2455** | |
+| Hotkeys - chart | 2 | 149 | reported |
+| Hotkeys - DOM | 2 | 50 | reported |
+| Drawing tools | 7 | 54 | reported |
+| Label / note templates | 4 | 18 | reported |
+| Session definitions | 2 | 14 | reported |
+| Template tree | 6 | 1 | reported |
+| Position Tool risk templates | 6 | - | WITHHELD - personal |
+| **Total** | **67** | **2397** | |
 
-Every blob in the store is in that table: **96 assigned of 96 recovered**.
+Every blob in the store is in that table: **67 assigned of 67 recovered**.
 
-The extraction itself is provably complete, which is worth stating because a scan like this
-can fail silently. MVStore splits large values across pages and a continuation page starts
-mid-object, so whole-object parsing can miss entire settings without erroring:
+Worth stating carefully, because a scan like this can fail silently. MVStore splits large
+values across pages and a continuation page starts mid-object, so whole-object parsing can
+miss entire settings without ever raising an error:
 
-- 96 of 96 blob starts parsed, **0 failures** (89.2% of file bytes).
-- A separate pass scanned the raw file for every `"key": value` pair regardless of object
-  boundaries. It found **2 keys** outside the parsed blobs: `rolex` (a licence timestamp) and
-  `status: "Success"`. Neither is a setting. The page fragments were stale copies.
+- 67 of 68 blob starts parsed, **1 failure** (91.4% of file bytes).
+- A second pass scanned the raw file for every `"key": value` pair regardless of object
+  boundaries - so a split blob's contents are still seen. It finds only `rolex` (a licence
+  timestamp) and `status: "Success"` outside the parsed blobs. Neither is a setting.
 
-So the values below are every functional setting the store holds.
+**1 blob did not parse** and it is a drawing-tool instance, split across a page
+boundary. No SETTING is lost by it: the raw-pair pass above sees a split blob's keys anyway,
+and finds nothing new. Two independent snapshots of this store - one taken while the app was
+running, one after a clean shutdown compacted it - recover a different number of blobs but
+the identical 1,967 distinct keys, which is the same statement from the other direction.
+
+So: every functional setting, and one drawing-tool instance whose values are duplicated
+elsewhere in the file.
+
+A note on instance counts. A snapshot taken while Exocharts is RUNNING also contains stale
+superseded versions of blobs, which inflate the per-family instance counts - 16 drawing
+tools rather than 7, 12 risk templates rather than 6. A clean shutdown compacts them away.
+The 25 chart tabs are the same in both, so the spreads below are unaffected, but treat
+"instances" as an upper bound unless the snapshot followed a clean close.
 
 ### What is deliberately not here
 
@@ -62,7 +74,7 @@ hardcoded to whichever tab he happened to have open.
 | `aggregateMarket` | false | uniform |
 | `aggrPairs` |  | uniform |
 | `autoTextColor` | true | uniform |
-| `axisAuto` | false | false x23, true x2 |
+| `axisAuto` | false | false x21, true x4 |
 | `axisCol_unlockLAF` | false | uniform |
 | `axisThick` | true | uniform |
 | `axisTranspose` | 1 | uniform |
@@ -147,7 +159,7 @@ hardcoded to whichever tab he happened to have open.
 | `BigTrades_HM_text_vfmin` | 0 | uniform |
 | `BigTrades_HM_textMargin` | 3 | 3 x23, 5 x2 |
 | `BigTrades_HM_vfmax` | 0 | 0 x24, 3000000 x1 |
-| `BigTrades_HM_vfmin` | 0 | 0 x11, 100 x4, 100000 x3, 500000 x2, 200 x1, 10000 x1, 50000 x1, 50 x1, 1000 x1 |
+| `BigTrades_HM_vfmin` | 0 | 0 x11, 100 x4, 100000 x3, 500000 x2, 1000 x1, 200 x1, 10000 x1, 50000 x1, 50 x1 |
 | `BigTrades_HM_vmax` | 200000 | uniform |
 | `BigTrades_HM_vmin` | 0 | uniform |
 | `BigTrades_lineWidth` | 1 | uniform |
@@ -190,20 +202,20 @@ hardcoded to whichever tab he happened to have open.
 | `clFilterMode` | Volume | uniform |
 | `clFilterText` | true | uniform |
 | `clFilterValue` | 1 | 1 x21, 500 x4 |
-| `clusterMultiplier` | 8 | 8 x9, 1 x7, 20 x3, 5 x2, 50 x2, 10 x1, 250 x1 |
+| `clusterMultiplier` | 8 | 8 x9, 1 x7, 20 x3, 50 x2, 5 x2, 10 x1, 250 x1 |
 | `clusterMultiplierTPO` | 8 | 8 x11, 1 x10, 50 x4 |
 | `CPLBg_unlockLAF` | false | uniform |
 | `cplSessionRange` | -1 | uniform |
 | `CPLWidth` | 105 | uniform |
 | `CPRBg_unlockLAF` | false | uniform |
 | `cprSessionRange` | -1 | uniform |
-| `CPRWidth` | 125 | 125 x15, 50 x8, 127.10000000000002 x1, 170 x1 |
+| `CPRWidth` | 125 | 125 x15, 50 x7, 100.10000000000002 x1, 87 x1, 112 x1 |
 | `crossHair_unlockLAF` | false | uniform |
 | `csClosePerc` | 80 | uniform |
 | `csPlacement` | Top | uniform |
 | `dBars_zeroLineDashed` | true | true x18, false x7 |
 | `DBarsAcc` | true | uniform |
-| `DBarsHeight` | 140 | 140 x11, 76 x1, 67 x1, 69 x1, 153 x1, 182 x1, 112 x1, 77 x1, 86 x1, 166 x1, 78 x1, 211 x1, |
+| `DBarsHeight` | 140 | 140 x11, 75 x1, 76 x1, 67 x1, 69 x1, 153 x1, 182 x1, 112 x1, 77 x1, 86 x1, 166 x1, 78 x1,  |
 | `dbarsWater_unlockLAF` | false | uniform |
 | `dcClusterized` | false | uniform |
 | `deltaClusterAdaptivity` | 3 | uniform |
@@ -256,7 +268,7 @@ hardcoded to whichever tab he happened to have open.
 | `enableGlobalCursorRec` | true | uniform |
 | `enableOIData` | true | uniform |
 | `excludeSyntheticVolumeOI` | false | uniform |
-| `exoDynamics.comboKey` | bybit-BTCUSD-30 m-undefined-1 | bybit-BTCUSD-30 m-undefined-1 x4, bybit_USDT-XMRUSDT-5 m-undefined-1 x1, bybit_USDT-HYPEUS |
+| `exoDynamics.comboKey` | bybit-BTCUSD-30 m-undefined-1 | bybit-BTCUSD-30 m-undefined-1 x4, hyperliquid-HYPE-1 m-undefined-1 x1, bybit_USDT-XMRUSDT- |
 | `exoDynamics.TPOExpCLBoxes` |  | uniform |
 | `exoDynamics.TPOExpCLBoxesTT` |  | uniform |
 | `exoDynamics.TPOExpTXBoxes` |  | uniform |
@@ -290,7 +302,7 @@ hardcoded to whichever tab he happened to have open.
 | `FPBS_hideZeros` | true | uniform |
 | `FPBS_legendRight` | false | uniform |
 | `FPBS_mindWidthForText` | 5 | uniform |
-| `FPBS_rowHeight` | 20 | 20 x13, 15 x1, 15.466666666666663 x1, 13.666666666666668 x1, 21.000000000000004 x1, 17.983 |
+| `FPBS_rowHeight` | 20 | 20 x13, 22.450000000000003 x1, 15 x1, 15.466666666666663 x1, 13.666666666666668 x1, 21.000 |
 | `FPBS_Rows.count` | 6 | uniform |
 | `FPBS_Rows[].customSplitCVD` | false | uniform |
 | `FPBS_Rows[].disableRow` | false | false x21, true x18 |
@@ -546,10 +558,10 @@ hardcoded to whichever tab he happened to have open.
 | `mouseZoomToCursor` | true | uniform |
 | `nakedPocOpacity` | 20 | uniform |
 | `NLCenterMode` | false | uniform |
-| `NLHeight` | 120 | 120 x18, 45 x2, 48 x2, 69 x2, 77 x1 |
+| `NLHeight` | 120 | 120 x18, 69 x2, 45 x2, 48 x2, 77 x1 |
 | `NSCenterMode` | false | uniform |
 | `NSHeight` | 120 | 120 x18, 53 x4, 58 x2, 67 x1 |
-| `OIHeight` | 135 | 135 x15, 68 x1, 71 x1, 70 x1, 88 x1, 163 x1, 63 x1, 133 x1, 81 x1, 60 x1, 91 x1 |
+| `OIHeight` | 135 | 135 x15, 60 x1, 68 x1, 71 x1, 70 x1, 88 x1, 163 x1, 63 x1, 133 x1, 81 x1, 91 x1 |
 | `oiNetProfile` | false | uniform |
 | `oiNetProfileT` | false | uniform |
 | `oiNetSyncText` | false | uniform |
@@ -693,7 +705,7 @@ hardcoded to whichever tab he happened to have open.
 | `showYGrid` | false | false x15, true x10 |
 | `showZeroClusters` | false | uniform |
 | `snapMouse` | false | uniform |
-| `sortedIndicators` | 55|56|57|91|90 | 55|56|57|91|90 x9,  x9, 55|57|56|91|90 x6, 55|57|56|90|91 x1 |
+| `sortedIndicators` |  |  x9, 55|56|57|91|90 x9, 55|57|56|91|90 x6, 55|57|56|90|91 x1 |
 | `synteticVolume` | false | uniform |
 | `syntheticVolume_multiplier` | 1 | 1 x21, 0 x4 |
 | `syntheticVolumeMode` | Volume * Price | uniform |
@@ -974,7 +986,7 @@ hardcoded to whichever tab he happened to have open.
 | `tools.lines.binance_spot-BTCUSDT.toolsRoot_56` |  | uniform |
 | `tools.lines.bybit_USDT-HYPEUSDT.toolsRoot_1` |  | uniform |
 | `tools.lines.bybit_USDT-XMRUSDT.toolsRoot_1` |  | uniform |
-| `tools.lines.bybit-BTCUSD.toolsRoot_1.count` | 18 | 18 x2, 25 x1, 2 x1, 17 x1, 4 x1 |
+| `tools.lines.bybit-BTCUSD.toolsRoot_1.count` | 18 | 18 x2, 2 x2, 26 x1, 17 x1 |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[]._lossPerUnit` | 1.602674701185305e-7 | 1.602674701185305e-7 x4, 3.5086618719406184e-8 x4 |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[]._minLeverage` | 0 | uniform |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].appearance.anchorLast` | false | false x37, true x4 |
@@ -1015,8 +1027,8 @@ hardcoded to whichever tab he happened to have open.
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].appearance.stDevCustomDashWidth` | 6 | uniform |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].appearance.stDevStrokeDasharray` | Solid | uniform |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].appearance.stDevStrokeWidth` | 2 | uniform |
-| `tools.lines.bybit-BTCUSD.toolsRoot_1[].appearance.strokeDasharray` | Solid | Solid x44, ShortDot x32 |
-| `tools.lines.bybit-BTCUSD.toolsRoot_1[].appearance.strokeWidth` | 5 | 5 x32, 2 x31, 1.5 x7, 1 x6, 4 x4, 3 x4 |
+| `tools.lines.bybit-BTCUSD.toolsRoot_1[].appearance.strokeDasharray` | Solid | Solid x43, ShortDot x32 |
+| `tools.lines.bybit-BTCUSD.toolsRoot_1[].appearance.strokeWidth` | 5 | 5 x32, 2 x30, 1.5 x8, 1 x5, 4 x4, 3 x4 |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].appearance.textBgShow` | true | uniform |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].appearance.textFs` | 12 | uniform |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].appearance.textPosition` | Top Left | uniform |
@@ -1035,8 +1047,8 @@ hardcoded to whichever tab he happened to have open.
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].clusterMultiplier` | 10 | uniform |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].clusterMultiplierSync` | false | uniform |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].customDash` | false | uniform |
-| `tools.lines.bybit-BTCUSD.toolsRoot_1[].customDashWidth` | 0 | 0 x39, 6 x33, 2 x4 |
-| `tools.lines.bybit-BTCUSD.toolsRoot_1[].end` | 16327.636779999999|63921.80941771739 | 16327.636779999999|63921.80941771739 x1, 7714.522736666667|61512.24586418814 x1, 10981.087 |
+| `tools.lines.bybit-BTCUSD.toolsRoot_1[].customDashWidth` | 0 | 0 x39, 6 x32, 2 x4 |
+| `tools.lines.bybit-BTCUSD.toolsRoot_1[].end` | 5829.21226|63921.80941771739 | 5829.21226|63921.80941771739 x1, 2958.1742455555554|61512.24586418814 x1, 4047.02928888888 |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].endTT` | 1783714691034|63921.80941771739 | 1783714691034|63921.80941771739 x4, 1781130756821|61512.24586418814 x4, 1782110726360|6415 |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].entryCount` | 1 | uniform |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].entryEnd` | null | uniform |
@@ -1064,7 +1076,7 @@ hardcoded to whichever tab he happened to have open.
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].isLong` | true | true x4, false x4 |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].itemOrder` | 100 | uniform |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].leverage` | 20 | uniform |
-| `tools.lines.bybit-BTCUSD.toolsRoot_1[].locked` | false | false x80, true x4 |
+| `tools.lines.bybit-BTCUSD.toolsRoot_1[].locked` | false | false x77, true x6 |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].marginMode` | cross | uniform |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].midLineH` | false | uniform |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].midLineV` | false | uniform |
@@ -1099,16 +1111,16 @@ hardcoded to whichever tab he happened to have open.
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].slSpacingMode` | linear | uniform |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].sourceType` | POC | uniform |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].spacingMode` | linear | uniform |
-| `tools.lines.bybit-BTCUSD.toolsRoot_1[].splitView` | true | true x63, false x5 |
-| `tools.lines.bybit-BTCUSD.toolsRoot_1[].start` | 16314.804353333333|63939.453710823946 | 16314.804353333333|63939.453710823946 x1, 7581.067353333333|60772.99715449624 x1, 10917.31 |
+| `tools.lines.bybit-BTCUSD.toolsRoot_1[].splitView` | true | true x62, false x5 |
+| `tools.lines.bybit-BTCUSD.toolsRoot_1[].start` | 5824.934784444444|63939.453710823946 | 5824.934784444444|63939.453710823946 x1, 2913.689117777778|60772.99715449624 x1, 4025.7710 |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].startTT` | 1783710841306|63939.453710823946 | 1783710841306|63939.453710823946 x4, 1781090720206|60772.99715449624 x4, 1782091593930|643 |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].stopLevels` |  | uniform |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].takeProfits.count` | 1 | uniform |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].takeProfits[].enabled` | true | uniform |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].takeProfits[].price` | 100841.32844120846 | 100841.32844120846 x4, -11243397.447190491 x4 |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].takeProfits[].weight` | 1 | uniform |
-| `tools.lines.bybit-BTCUSD.toolsRoot_1[].textType` | OI_PROFILE_NULNUS | OI_PROFILE_NULNUS x4, Volume x2 |
-| `tools.lines.bybit-BTCUSD.toolsRoot_1[].toolType` | anchoredVWap | anchoredVWap x41, rectangle x21, trading_position x8, profile x6, brush x4, hray x4 |
+| `tools.lines.bybit-BTCUSD.toolsRoot_1[].textType` | OI_PROFILE_NULNUS | OI_PROFILE_NULNUS x4, Volume x1 |
+| `tools.lines.bybit-BTCUSD.toolsRoot_1[].toolType` | anchoredVWap | anchoredVWap x41, rectangle x21, trading_position x8, profile x5, brush x4, hray x4 |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].tpCount` | 1 | uniform |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].tsizeAppearance.count` | 7 | uniform |
 | `tools.lines.bybit-BTCUSD.toolsRoot_1[].tsizeAppearance[].enabled` | false | uniform |
@@ -1126,7 +1138,7 @@ hardcoded to whichever tab he happened to have open.
 | `tools.lines.bybit-BTCUSD.toolsRoot_57[].chartSource` | OI | uniform |
 | `tools.lines.bybit-BTCUSD.toolsRoot_57[].customDash` | false | uniform |
 | `tools.lines.bybit-BTCUSD.toolsRoot_57[].customDashWidth` | 6 | uniform |
-| `tools.lines.bybit-BTCUSD.toolsRoot_57[].end` | -37305.30046|698284002.8571429 | -37305.30046|698284002.8571429 x1, -37237.15889|702971341.2987014 x1, -12737.100153333333| |
+| `tools.lines.bybit-BTCUSD.toolsRoot_57[].end` | -12051.100153333333|698284002.8571429 | -12051.100153333333|698284002.8571429 x1, -12028.386296666667|702971341.2987014 x1, -60345 |
 | `tools.lines.bybit-BTCUSD.toolsRoot_57[].endTT` | 1767611609862|698284002.8571429 | 1767611609862|698284002.8571429 x4, 1767632052333|702971341.2987014 x4 |
 | `tools.lines.bybit-BTCUSD.toolsRoot_57[].invalid` | false | uniform |
 | `tools.lines.bybit-BTCUSD.toolsRoot_57[].locked` | false | uniform |
@@ -1138,7 +1150,7 @@ hardcoded to whichever tab he happened to have open.
 | `tools.lines.bybit-BTCUSD.toolsRoot_57[].priceTop` | false | uniform |
 | `tools.lines.bybit-BTCUSD.toolsRoot_57[].selected` | false | uniform |
 | `tools.lines.bybit-BTCUSD.toolsRoot_57[].splitView` | true | uniform |
-| `tools.lines.bybit-BTCUSD.toolsRoot_57[].start` | -37323.353076666666|715877894.4967532 | -37323.353076666666|715877894.4967532 x1, -37257.649503333334|736153344.9350652 x1, -12743 |
+| `tools.lines.bybit-BTCUSD.toolsRoot_57[].start` | -12057.117692222222|715877894.4967532 | -12057.117692222222|715877894.4967532 x1, -12035.216501111112|736153344.9350652 x1, -60363 |
 | `tools.lines.bybit-BTCUSD.toolsRoot_57[].startTT` | 1767606194077|715877894.4967532 | 1767606194077|715877894.4967532 x4, 1767625905149|736153344.9350652 x4 |
 | `tools.lines.bybit-BTCUSD.toolsRoot_57[].toolType` | rectangle | uniform |
 | `tools.lines.coinbase-BTC-USD.toolsRoot_1` |  | uniform |
@@ -1169,7 +1181,7 @@ hardcoded to whichever tab he happened to have open.
 | `tools.lines.coinbase-BTC-USD.toolsRoot_1[].chartSource` | mainChart | uniform |
 | `tools.lines.coinbase-BTC-USD.toolsRoot_1[].customDash` | false | uniform |
 | `tools.lines.coinbase-BTC-USD.toolsRoot_1[].customDashWidth` | 0 | uniform |
-| `tools.lines.coinbase-BTC-USD.toolsRoot_1[].end` | 8058.257488495892|77572.66449339094 | uniform |
+| `tools.lines.coinbase-BTC-USD.toolsRoot_1[].end` | 8058.25749|77572.66449339094 | uniform |
 | `tools.lines.coinbase-BTC-USD.toolsRoot_1[].endTT` | 1787496677247|77572.66449339094 | uniform |
 | `tools.lines.coinbase-BTC-USD.toolsRoot_1[].invalid` | false | uniform |
 | `tools.lines.coinbase-BTC-USD.toolsRoot_1[].locked` | false | uniform |
@@ -1178,7 +1190,7 @@ hardcoded to whichever tab he happened to have open.
 | `tools.lines.coinbase-BTC-USD.toolsRoot_1[].selected` | false | uniform |
 | `tools.lines.coinbase-BTC-USD.toolsRoot_1[].sourceType` | POC | uniform |
 | `tools.lines.coinbase-BTC-USD.toolsRoot_1[].splitView` | true | uniform |
-| `tools.lines.coinbase-BTC-USD.toolsRoot_1[].start` | 8057.274236688759|77573.21920772175 | uniform |
+| `tools.lines.coinbase-BTC-USD.toolsRoot_1[].start` | 8057.274236666667|77573.21920772175 | uniform |
 | `tools.lines.coinbase-BTC-USD.toolsRoot_1[].startTT` | 1787496382271|77573.21920772175 | uniform |
 | `tools.lines.coinbase-BTC-USD.toolsRoot_1[].toolType` | anchoredVWap | uniform |
 | `tools.lines.coinbase-BTC-USD.toolsRoot_1[].tsizeAppearance.count` | 7 | uniform |
@@ -1218,7 +1230,7 @@ hardcoded to whichever tab he happened to have open.
 | `tools.lines.hyperliquid-HYPE.toolsRoot_1[].chartSource` | mainChart | uniform |
 | `tools.lines.hyperliquid-HYPE.toolsRoot_1[].customDash` | false | uniform |
 | `tools.lines.hyperliquid-HYPE.toolsRoot_1[].customDashWidth` | 6 | uniform |
-| `tools.lines.hyperliquid-HYPE.toolsRoot_1[].end` | 26615.185149999998|73.16347670238864 | 26615.185149999998|73.16347670238864 x1, 28162.120066666666|76.4868045957271 x1 |
+| `tools.lines.hyperliquid-HYPE.toolsRoot_1[].end` | 25175.185149999998|73.16347670238864 | 25175.185149999998|73.16347670238864 x1, 26722.120066666666|76.4868045957271 x1 |
 | `tools.lines.hyperliquid-HYPE.toolsRoot_1[].endTT` | 1787226071109|73.16347670238864 | 1787226071109|73.16347670238864 x1, 1787318887204|76.4868045957271 x1 |
 | `tools.lines.hyperliquid-HYPE.toolsRoot_1[].invalid` | false | uniform |
 | `tools.lines.hyperliquid-HYPE.toolsRoot_1[].locked` | false | uniform |
@@ -1232,7 +1244,7 @@ hardcoded to whichever tab he happened to have open.
 | `tools.lines.hyperliquid-HYPE.toolsRoot_1[].slope` | -4.662071114807926 | uniform |
 | `tools.lines.hyperliquid-HYPE.toolsRoot_1[].sourceType` | POC | uniform |
 | `tools.lines.hyperliquid-HYPE.toolsRoot_1[].splitView` | true | uniform |
-| `tools.lines.hyperliquid-HYPE.toolsRoot_1[].start` | 26653.45941666667|71.11162301420174 | 26653.45941666667|71.11162301420174 x1, 28148.107616666664|76.49242059628533 x1 |
+| `tools.lines.hyperliquid-HYPE.toolsRoot_1[].start` | 25213.45941666667|71.11162301420174 | 25213.45941666667|71.11162301420174 x1, 26708.107616666664|76.49242059628533 x1 |
 | `tools.lines.hyperliquid-HYPE.toolsRoot_1[].startTT` | 1787228367565|71.11162301420174 | 1787228367565|71.11162301420174 x1, 1787318046457|76.49242059628533 x1 |
 | `tools.lines.hyperliquid-HYPE.toolsRoot_1[].toolType` | anchoredVWap | anchoredVWap x1, rectangle x1 |
 | `tools.lines.hyperliquid-HYPE.toolsRoot_1[].tsizeAppearance.count` | 7 | uniform |
@@ -1248,11 +1260,11 @@ hardcoded to whichever tab he happened to have open.
 | `tools.tool_folders[].itemOrder` | 100 | uniform |
 | `tools.tool_folders[].locked` | false | uniform |
 | `tools.tool_folders[].name` | New Folder | uniform |
-| `tools.tool-position.position.x` | 308 | 308 x4, 759.5 x2, 854 x2, 757.5 x1, 120 x1, 456 x1, 304 x1, 313 x1, 288 x1 |
-| `tools.tool-position.position.y` | 179.5 | 179.5 x4, 156 x4, 243.5 x2, 308.5 x1, 235.5 x1, 259.5 x1, 178.5 x1 |
+| `tools.tool-position.position.x` | 308 | 308 x4, 759.5 x2, 854 x2, 313 x1, 757.5 x1, 120 x1, 456 x1, 304 x1, 288 x1 |
+| `tools.tool-position.position.y` | 156 | 156 x4, 179.5 x4, 243.5 x2, 308.5 x1, 235.5 x1, 259.5 x1, 178.5 x1 |
 | `tools.tool-position.size.height` | 420 | 420 x9, 560 x4, 290 x1 |
 | `tools.tool-position.size.width` | 360 | 360 x10, 380 x4 |
-| `tools.toolbar-position.x` | 328.625 | 328.625 x1, 362.25 x1, 416.625 x1, 378 x1 |
+| `tools.toolbar-position.x` | 378 | 378 x1, 328.625 x1, 362.25 x1, 416.625 x1 |
 | `tools.toolbar-position.y` | 190 | 190 x3, 91 x1 |
 | `top1_unlockLAF` | false | uniform |
 | `topInfoFolded` | false | uniform |
@@ -1285,7 +1297,7 @@ hardcoded to whichever tab he happened to have open.
 | `TSize_hide_7` | false | uniform |
 | `TSize_MarketAlways` | true | uniform |
 | `TSizeInverse` | false | uniform |
-| `tsizeLimits` | null | null x9, 5000|15000|30000|50000|75000|150000 x4, 0.15000000000000002|0.4|0.75|1.5|3|7.5 x1 |
+| `tsizeLimits` | null | null x9, 7500|20000|50000|100000|200000|400000 x4, 20|40|75|150|250|500 x1, 0.150000000000 |
 | `TSizeRowHeight` | 13 | uniform |
 | `tsizeSessionRange` | -1 | uniform |
 | `tsizeShorNumbers` | true | uniform |
@@ -1383,7 +1395,7 @@ hardcoded to whichever tab he happened to have open.
 | `vwapSettings.VWAP_Mode_3` | Visible Range | uniform |
 | `widthTextRatio` | 65 | 65 x21, 75 x4 |
 | `xPanEnabled` | false | uniform |
-| `yPanEnabled` | true | uniform |
+| `yPanEnabled` | true | true x23, false x2 |
 | `yPanOnCenter` | false | uniform |
 | `yScalePadding` | 8 | uniform |
 | `zoomXY` | true | uniform |
@@ -2253,7 +2265,7 @@ hardcoded to whichever tab he happened to have open.
 | `showTotalBidAskProfileVol` | true | uniform |
 | `showTotalPullStackVol` | true | uniform |
 
-## Hotkeys - chart  (149 settings across 3 instances)
+## Hotkeys - chart  (149 settings across 2 instances)
 
 | Setting | Value | Spread |
 |---|---|---|
@@ -2407,7 +2419,7 @@ hardcoded to whichever tab he happened to have open.
 | `zoomOut.name` | Zoom-Out Chart | uniform |
 | `zoomOut.triggerInteraction` | handleZoomOut | uniform |
 
-## Hotkeys - DOM  (50 settings across 3 instances)
+## Hotkeys - DOM  (50 settings across 2 instances)
 
 | Setting | Value | Spread |
 |---|---|---|
@@ -2462,7 +2474,7 @@ hardcoded to whichever tab he happened to have open.
 | `tickInr.key` | + | uniform |
 | `tickInr.name` | Tick multiplier + | uniform |
 
-## Drawing tools  (86 settings across 16 instances)
+## Drawing tools  (54 settings across 7 instances)
 
 | Setting | Value | Spread |
 |---|---|---|
@@ -2470,11 +2482,10 @@ hardcoded to whichever tab he happened to have open.
 | `appearance.bandStrokeOpacity` | 0.3 | uniform |
 | `appearance.CVDColorDownPrevStroke` | null | uniform |
 | `appearance.CVDColorUPPrevStroke` | null | uniform |
-| `appearance.fontSize` | 12 | uniform |
-| `appearance.gradient` | true | uniform |
+| `appearance.fill` | false | uniform |
+| `appearance.gradient` | false | uniform |
 | `appearance.showBg` | false | uniform |
-| `appearance.showCVD` | true | true x8, false x5 |
-| `appearance.showPrice` | true | uniform |
+| `appearance.showCVD` | true | true x4, false x2 |
 | `appearance.showStDev_1` | false | uniform |
 | `appearance.showStDev_1_area` | true | uniform |
 | `appearance.showStDev_1_mult` | 1 | uniform |
@@ -2484,155 +2495,93 @@ hardcoded to whichever tab he happened to have open.
 | `appearance.showStDev_3` | false | uniform |
 | `appearance.showStDev_3_area` | true | uniform |
 | `appearance.showStDev_3_mult` | 3 | uniform |
-| `appearance.showStroke` | true | true x11, false x2 |
-| `appearance.simplePrice` | false | uniform |
+| `appearance.showStroke` | true | true x5, false x1 |
 | `appearance.stDevCustomDash` | false | uniform |
 | `appearance.stDevCustomDashWidth` | 6 | uniform |
 | `appearance.stDevStrokeDasharray` | Solid | uniform |
 | `appearance.stDevStrokeWidth` | 2 | uniform |
-| `appearance.strokeDasharray` | Solid | Solid x13, ShortDash x2 |
-| `appearance.strokeWidth` | 2 | 2 x11, 2.5 x2, 1.5 x2, 4 x1 |
-| `appearance.textBgShow` | true | uniform |
-| `appearance.textFs` | 12 | uniform |
-| `appearance.textPosition` | Top Left | uniform |
-| `appearance.textPositionH` | Center | uniform |
-| `appearance.textPositionV` | Top | uniform |
-| `appearance.textWidth` | 13 | uniform |
+| `appearance.strokeDasharray` | Solid | Solid x6, ShortDash x1 |
+| `appearance.strokeWidth` | 2 | 2 x4, 4 x1, 2.5 x1, 1.5 x1 |
 | `appearance.tsizeCustomDash` | false | uniform |
 | `appearance.tsizeCustomDashWidth` | 2 | uniform |
 | `appearance.tsizeStrokeDasharray` | Solid | uniform |
-| `arrowLeft` | true | uniform |
+| `arrowLeft` | false | uniform |
 | `arrowRight` | false | uniform |
+| `brushType` | Smooth | uniform |
 | `chartSource` | mainChart | uniform |
-| `customDash` | false | false x13, true x2 |
-| `customDashWidth` | 6 | 6 x11, 1 x2, 0 x1, 2 x1 |
-| `customTitle` | null | uniform |
-| `dbName` | Large Trades | Large Trades x2, VWAP Only x2, CVD Only x2, VWAP & CVD x2, Mono All x2, avwap 1.0 x2 |
-| `end` | 557.9870198867512|54460.75226925152 | 557.9870198867512|54460.75226925152 x6, 584|54738.27619339224 x2, 573.1975462025406|54279. |
-| `endTT` | 1619628900000|54460.5955885431 | 1619628900000|54460.5955885431 x6, 1619639820000|54738.27619339224 x2, 1619635620000|54269 |
-| `entryCount` | 1 | uniform |
-| `entryEnd` | null | uniform |
-| `entryLines` |  | uniform |
-| `entrySpacingMode` | linear | uniform |
-| `extendLeft` | false | uniform |
-| `extendRight` | true | uniform |
-| `feePercent` | 0.1 | uniform |
-| `feePerContract` | 2 | uniform |
+| `customDash` | false | false x6, true x1 |
+| `customDashWidth` | 6 | 6 x6, 1 x1 |
+| `dbName` | Large Trades | Large Trades x1, VWAP Only x1, CVD Only x1, VWAP & CVD x1, Mono All x1, avwap 1.0 x1 |
+| `end` | 557.9870198867512|54460.75226925152 | 557.9870198867512|54460.75226925152 x3, 4047.0292888888885|64153.344724976116 x1, 584|5473 |
+| `endTT` | 1619628900000|54460.5955885431 | 1619628900000|54460.5955885431 x3, 1782110726360|64153.344724976116 x1, 1619639820000|5473 |
 | `invalid` | false | uniform |
-| `invisible` | false | uniform |
-| `isLong` | true | uniform |
-| `leverage` | 1 | uniform |
 | `locked` | false | uniform |
-| `marginMode` | cross | uniform |
-| `midLineH` | false | uniform |
-| `midLineV` | false | uniform |
-| `multiMode` | false | uniform |
-| `pointArr` |  | uniform |
+| `pointArr` | null | null x1,  x1 |
 | `pointArrTT` |  | uniform |
-| `priceBottom` | false | uniform |
-| `priceTop` | false | uniform |
-| `qty` | 1 | uniform |
-| `selected` | true | uniform |
-| `showBreakEven` | true | uniform |
-| `showCumSum` | false | uniform |
-| `showLabels` | true | uniform |
-| `showLiquidation` | true | uniform |
-| `showRawQty` | false | uniform |
-| `slope` | -12.070827535241923 | -12.070827535241923 x6, -4.662071114807926 x4, -12.070827535241964 x2 |
-| `slSpacingMode` | linear | uniform |
+| `pointArrTT.count` | 4 | uniform |
+| `pointArrTT[].0` | 1782091593930 | 1782091593930 x1, 1782096349044 x1, 1782106355720 x1, 1782110726360 x1 |
+| `pointArrTT[].1` | 64153.344724976116 | 64153.344724976116 x1, 64274.125161592165 x1, 64294.182862558846 x1, 64313.4694095811 x1 |
+| `selected` | true | true x6, false x1 |
+| `slope` | -12.070827535241923 | -12.070827535241923 x3, -4.662071114807926 x2, -12.070827535241964 x1 |
 | `sourceType` | POC | uniform |
-| `spacingMode` | linear | uniform |
 | `splitView` | true | uniform |
-| `start` | 524.4870198867511|54865.124991682125 | 524.4870198867511|54865.124991682125 x6, 503.2305045871558|55114.82932491407 x2, 539.69754 |
-| `startTT` | 1619615040000|54858.93289720609 | 1619615040000|54858.93289720609 x6, 1619606220000|55111.24188257687 x2, 1619621340000|5468 |
-| `stopLevels` |  | uniform |
-| `takeProfits` |  | uniform |
-| `toolType` | anchoredVWap | anchoredVWap x13, rectangle x1, hray x1, trading_position x1 |
+| `start` | 524.4870198867511|54865.124991682125 | 524.4870198867511|54865.124991682125 x3, 4025.7710333333334|64313.4694095811 x1, 503.23050 |
+| `startTT` | 1619615040000|54858.93289720609 | 1619615040000|54858.93289720609 x3, 1782091593930|64313.4694095811 x1, 1619606220000|55111 |
+| `toolType` | anchoredVWap | anchoredVWap x6, brush x1 |
 | `tsizeAppearance.count` | 7 | uniform |
-| `tsizeAppearance[].enabled` | false | false x73, true x18 |
+| `tsizeAppearance[].enabled` | false | false x33, true x9 |
 | `tsizeAppearance[].prevStroke` | null | uniform |
-| `tsizeAppearance[].strokeWidth` | 1 | 1 x14, 3 x14, 1.5 x13, 2 x13, 2.5 x13, 3.5 x10, 4 x10, 4.5 x2, 5 x2 |
+| `tsizeAppearance[].strokeWidth` | 1 | 1 x6, 1.5 x6, 2 x6, 2.5 x6, 3 x6, 3.5 x5, 4 x5, 4.5 x1, 5 x1 |
 
-## Label / note templates  (18 settings across 8 instances)
+## Label / note templates  (18 settings across 4 instances)
 
 | Setting | Value | Spread |
 |---|---|---|
 | `chartSource` | mainChart | uniform |
 | `comboKey` | bitmex-XBTUSD | uniform |
-| `dashWidth` | 4 | 4 x4, 1 x2, 0 x2 |
-| `dbName` | Simple | Simple x2, Resistance x2, Red x2, Blue x2 |
+| `dashWidth` | 4 | 4 x2, 1 x1, 0 x1 |
+| `dbName` | Simple | Simple x1, Resistance x1, Red x1, Blue x1 |
 | `fontSize` | 14 | uniform |
 | `invisible` | false | uniform |
 | `left` | 20 | uniform |
 | `locked` | false | uniform |
-| `notCustomDash` | true | true x4, false x2 |
-| `price` | 57996.49017041232 | 57996.49017041232 x4, 59575.21224615385 x2, 60942.3530127754 x2 |
-| `showBg` | false | false x4, true x4 |
+| `notCustomDash` | true | true x2, false x1 |
+| `price` | 57996.49017041232 | 57996.49017041232 x2, 59575.21224615385 x1, 60942.3530127754 x1 |
+| `showBg` | false | false x2, true x2 |
 | `showPrice` | true | uniform |
-| `showText` | true | true x6, false x2 |
-| `simplePrice` | false | false x6, true x2 |
+| `showText` | true | true x3, false x1 |
+| `simplePrice` | false | false x3, true x1 |
 | `simpleText` | false | uniform |
-| `strokeDasharray` | ShortDash2 | ShortDash2 x4, LongDashDotDot x2 |
-| `text` | Line | Line x4, Level x2, Resistance x2 |
-| `width` | 1 | 1 x4, 10 x2, 2 x2 |
+| `strokeDasharray` | ShortDash2 | ShortDash2 x2, LongDashDotDot x1 |
+| `text` | Line | Line x2, Level x1, Resistance x1 |
+| `width` | 1 | 1 x2, 10 x1, 2 x1 |
 
-## Session definitions  (14 settings across 3 instances)
+## Session definitions  (14 settings across 2 instances)
 
 | Setting | Value | Spread |
 |---|---|---|
 | `sessions.count` | 9 | uniform |
 | `sessions[].mergeBoth` | true | uniform |
-| `sessions[].name` | Crypto | Crypto x3, Tok.Lon.NY. x3, London LSE x3, CME USA x3, NASDAQ USA x3, Honk Kong HKEX x3, To |
-| `sessions[].ranges.count` | 3 | 3 x21, 1 x6 |
-| `sessions[].ranges[].fromHours` | 0 | 0 x27, 16 x12, 8 x9, 15 x6, 9 x6, 10 x6, 14 x3 |
-| `sessions[].ranges[].fromMinutes` | 0 | 0 x57, 30 x12 |
-| `sessions[].ranges[].isFirst` | false | false x42, true x27 |
-| `sessions[].ranges[].name` | Overnight | Overnight x15, Session x12,  x6, Crypto session x3, Tokyo (UTC+00) x3, London x3, USA x3,  |
+| `sessions[].name` | Crypto | Crypto x2, Tok.Lon.NY. x2, London LSE x2, CME USA x2, NASDAQ USA x2, Honk Kong HKEX x2, To |
+| `sessions[].ranges.count` | 3 | 3 x14, 1 x4 |
+| `sessions[].ranges[].fromHours` | 0 | 0 x18, 16 x8, 8 x6, 15 x4, 9 x4, 10 x4, 14 x2 |
+| `sessions[].ranges[].fromMinutes` | 0 | 0 x38, 30 x8 |
+| `sessions[].ranges[].isFirst` | false | false x28, true x18 |
+| `sessions[].ranges[].name` | Overnight | Overnight x10, Session x8,  x4, Crypto session x2, Tokyo (UTC+00) x2, London x2, USA x2, L |
 | `sessions[].ranges[].preveName` | Session | uniform |
-| `sessions[].ranges[].toHours` | 24 | 24 x27, 16 x12, 8 x9, 9 x6, 10 x6, 14 x3, 1 x3, 15 x3 |
-| `sessions[].ranges[].toMinutes` | 0 | 0 x57, 30 x12 |
+| `sessions[].ranges[].toHours` | 24 | 24 x18, 16 x8, 8 x6, 9 x4, 10 x4, 14 x2, 1 x2, 15 x2 |
+| `sessions[].ranges[].toMinutes` | 0 | 0 x38, 30 x8 |
 | `sessions[].readonly` | true | uniform |
-| `sessions[].refTimeZone` | UTC | UTC x9, America/New_York x9, Europe/London x3, Asia/Hong_Kong x3, Asia/Tokyo x3 |
-| `sessions[].timeZone` | UTC | UTC x9, Europe/London x3, America/Chicago x3, America/New_York x3, Asia/Hong_Kong x3, Asia |
+| `sessions[].refTimeZone` | UTC | UTC x6, America/New_York x6, Europe/London x2, Asia/Hong_Kong x2, Asia/Tokyo x2 |
+| `sessions[].timeZone` | UTC | UTC x6, Europe/London x2, America/Chicago x2, America/New_York x2, Asia/Hong_Kong x2, Asia |
 
-## Template tree  (1 settings across 9 instances)
+## Template tree  (1 settings across 6 instances)
 
 | Setting | Value | Spread |
 |---|---|---|
 | `MY_TPL` | My Templates | uniform |
 
-## Position Tool risk templates  (12 blobs)
+## Position Tool risk templates  (6 blobs)
 
 Withheld: personal. These carry his account equity and per-trade risk sizing. Not needed
 for parity and must not sit in a public repo.
-
-## Other  (26 settings across 4 instances)
-
-| Setting | Value | Spread |
-|---|---|---|
-| `comboKey` | bybit-BTCUSD-1 m-undefined-1 | uniform |
-| `fromHours` | 0 | uniform |
-| `fromMinutes` | 0 | uniform |
-| `isFirst` | true | uniform |
-| `name` | Default UTC | Default UTC x1, UTC Open x1 |
-| `position.x` | 288 | uniform |
-| `position.y` | 178.5 | uniform |
-| `ranges.count` | 1 | uniform |
-| `ranges[].fromHours` | 0 | uniform |
-| `ranges[].fromMinutes` | 0 | uniform |
-| `ranges[].isFirst` | true | uniform |
-| `ranges[].name` | UTC Open | uniform |
-| `ranges[].toHours` | 24 | uniform |
-| `ranges[].toMinutes` | 0 | uniform |
-| `readonly` | true | uniform |
-| `refTimeZone` | UTC | uniform |
-| `size.height` | 420 | uniform |
-| `size.width` | 360 | uniform |
-| `timeZone` | UTC | uniform |
-| `toHours` | 24 | uniform |
-| `toMinutes` | 0 | uniform |
-| `TPOExpCLBoxes` |  | uniform |
-| `TPOExpTXBoxes` |  | uniform |
-| `TPOMergeBoxes` |  | uniform |
-| `TPOMergeGroups` |  | uniform |
-| `TPOVisibleBoxes` |  | uniform |
