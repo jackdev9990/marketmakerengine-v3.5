@@ -51,7 +51,10 @@ await page.evaluate(([t, l]) => {
 }, ['orderflow.tabs.v2', 'orderflow.layout.v1']);
 await page.reload({ waitUntil: 'domcontentloaded' });
 await page.locator('.sh-cell').first().waitFor({ timeout: 40_000 });
-await page.waitForTimeout(5000);
+/* Let the first panel finish loading before anything is measured. A navigation still in flight
+   when an operation starts is counted against THAT operation, which reads as a split that
+   reloaded a panel it never touched. */
+await settle();
 
 const cells = () => page.evaluate(() => document.querySelectorAll('.sh-cell').length);
 /* Identity, not count: a cell that kept its element is a panel that kept its document. */
@@ -112,6 +115,29 @@ async function seedAndOpen(state) {
   await page.locator('.sh-cell').first().waitFor({ timeout: 40_000 });
 }
 
+/*
+ * WAIT FOR WHAT IS ABOUT TO BE DRAGGED, rather than for a number of seconds.
+ *
+ * These phases slept six or seven seconds after opening the grid, which held on a quiet machine
+ * and did not under a full `npm run check`: the panel had not finished booting, so the drag went
+ * for a header that did not exist yet and the failure read as a broken handle. The wait is now on
+ * the element itself.
+ */
+async function waitInPanel(id, sel) {
+  await page.waitForFunction(([pid, s2]) => !!document.querySelector(`.sh-cell[data-id="${pid}"] iframe`)
+    ?.contentDocument?.querySelector(s2), [id, sel], { timeout: 90_000 })
+    .catch(() => { /* the assertion below says what was actually there */ });
+}
+
+/** Wait until a panel's strip carries `n` real tabs - the add button has the same class and no
+    label, so a raw count is not the answer. */
+async function waitForTabs(id, n) {
+  await page.waitForFunction(([pid, want]) => [...(document.querySelector(`.sh-cell[data-id="${pid}"] iframe`)
+    ?.contentDocument?.querySelectorAll('.tabstrip .tab') || [])]
+    .map((t) => t.textContent.trim()).filter(Boolean).length >= want, [id, n], { timeout: 90_000 })
+    .catch(() => { /* the assertion below says what was actually there */ });
+}
+
 /** The real tabs in a panel's strip. The add button carries the same class and no label, so a
     raw count says two when there is one tab and one button. */
 const stripOf = (id) => page.evaluate((pid) => [...(document.querySelector(`.sh-cell[data-id="${pid}"] iframe`)
@@ -160,7 +186,7 @@ await act('splitDown', 'split down', 1, 3);
     await page.mouse.down();
     await page.mouse.move(box.x - 120, box.y + box.height / 2, { steps: 8 });
     await page.mouse.up();
-    await page.waitForTimeout(2000);
+    await settle();
     const cost = loads - before;
     if (cost !== 0) fail(`divider drag: loaded ${cost} panel document(s), should load none`);
     else pass('divider drag: 0 new documents');
@@ -224,7 +250,7 @@ console.log('the L - a column of two beside one full-height pane:');
 await page.evaluate((k) => localStorage.removeItem(k), 'orderflow.layout.v1');
 await page.reload({ waitUntil: 'domcontentloaded' });
 await page.locator('.sh-cell').first().waitFor({ timeout: 40_000 });
-await page.waitForTimeout(4000);
+await settle();
 loads = 0;
 
 await act('splitRight', 'split right', 1, 2);
@@ -265,7 +291,7 @@ await shape('the L', {
        correction rather than a no-op on an already-even pair. */
     const before2 = loads;
     await d.dblclick();
-    await page.waitForTimeout(800);
+    await settle();
     const evened = await rects();
     const a1 = evened.find((c) => c.id === 'p1');
     const b1 = evened.find((c) => c.id === 'p3');
@@ -340,7 +366,8 @@ await seedAndOpen({
     ],
   } }),
 });
-await page.waitForTimeout(6000);
+await waitInPanel('p2', '.panel-head.panel-handle');
+await settle();
 loads = 0;
 {
   const had = await ids();
@@ -402,7 +429,8 @@ await seedAndOpen({
     ],
   } }),
 });
-await page.waitForTimeout(7000);
+await waitForTabs('p1', 2);
+await settle();
 loads = 0;
 {
   const carried = await stripOf('p1');
@@ -462,7 +490,8 @@ await seedAndOpen({
     ],
   } }),
 });
-await page.waitForTimeout(7000);
+await waitForTabs('p1', 2);
+await settle();
 loads = 0;
 {
   const source = await stripOf('p1');
