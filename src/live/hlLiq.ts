@@ -774,7 +774,21 @@ async function lookup(address: string, usd = 0): Promise<void> {
   const fills = await hlAskFills(address, usd);
   if (fills) {
     status.wsAnswers++;
-    if (hasFreshLiquidation(address, fills) && restBudget()) {
+    /* THE SNAPSHOT IS A COUNT, AND A BIG CLOSE DOES NOT FIT IN IT.
+     *
+     * Thirty fills is the whole answer for a liquidation of forty and a QUARTER of the answer for a
+     * voluntary exit of a hundred and thirty. Measured against the venue's own ledger: one wallet
+     * closed $5.058M of ETH in 132 fills at 16:38:50 and this feed printed $2.15M of it, with the
+     * realised profit short by exactly the same fraction - because only the tail of the order was
+     * in the snapshot and the rest of it was never asked for. Two of our own processes watching the
+     * same event printed two different numbers, which is the tell: each had a different slice.
+     *
+     * A number that is wrong is worse than a row that is missing, so the re-ask that liquidations
+     * already had now covers a large close as well. It is bounded three ways - it needs a FRESH
+     * close, one already worth a quarter of the publishing floor before the missing fills are
+     * added, and room in the REST budget - so a market maker's ordinary exits cost nothing and the
+     * handful of rows a day that reach this feed are measured against the venue's own window. */
+    if ((hasFreshLiquidation(address, fills) || hasFreshClose(fills)) && restBudget()) {
       status.wsConfirms++;
       if (await restLookup(address)) return;
     }
@@ -783,6 +797,37 @@ async function lookup(address: string, usd = 0): Promise<void> {
   }
   if (!restBudget()) { status.cappedMin++; return; }
   await restLookup(address);
+}
+
+/* A close worth asking the venue about properly. A quarter of the publishing floor, because the
+   snapshot holds a FRACTION of the order and the fraction measured against the venue's own ledger
+   has been as low as a fifth - so a $250K sighting can be a $5M exit, and anything smaller cannot
+   reach the floor even if the snapshot held a tenth of it. */
+const CLOSE_PROBE_USD = Number(process.env.HL_CLOSE_PROBE_USD ?? CLOSE_USD / 4);
+
+/**
+ * Does this answer name a voluntary close, big enough to publish, that we have not measured yet?
+ *
+ * Summed per ORDER rather than per fill: the whole reason this exists is that one exit arrives as
+ * a hundred and thirty small fills, none of which is interesting on its own.
+ */
+function hasFreshClose(fills: Array<Record<string, any>>): boolean {
+  const floor = Date.now() - WS_REACH_MS;
+  const byOrder = new Map<string, number>();
+  for (const f of fills) {
+    if (f?.liquidation) continue;
+    if (!/^Close /i.test(String(f?.dir ?? ''))) continue;
+    const ts = Number(f.time);
+    if (!Number.isFinite(ts) || ts < startedAt || ts < floor) continue;
+    if (seenFills.has(String(f.tid ?? `${f.hash}:${f.oid}`))) continue;
+    const usd = Math.abs(Number(f.sz)) * Number(f.px);
+    if (!Number.isFinite(usd)) continue;
+    const oid = String(f.oid ?? '');
+    const sum = (byOrder.get(oid) ?? 0) + usd;
+    if (sum >= CLOSE_PROBE_USD) return true;
+    byOrder.set(oid, sum);
+  }
+  return false;
 }
 
 /** Does this answer name a forced close we have not already published? */

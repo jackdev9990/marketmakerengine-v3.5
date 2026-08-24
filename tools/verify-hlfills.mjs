@@ -54,9 +54,25 @@ if (!/ts2 < startedAt \|\| ts2 < floor/.test(liq)) fail('ingestFills() does not 
  * would print $60K of a $190K event, which is worse than missing it: the row would look right.
  * When the snapshot names a liquidation the wallet is asked again over REST, which returns a
  * window rather than a count. */
-if (!/hasFreshLiquidation\(address, fills\) && restBudget\(\)/.test(liq)) {
+if (!/\(hasFreshLiquidation\(address, fills\) \|\| hasFreshClose\(fills\)\) && restBudget\(\)/.test(liq)) {
   fail('a snapshot naming a liquidation is published without the exact fills behind it');
 }
+
+
+/* 4b. AND A VOLUNTARY CLOSE IS THE WORSE CASE OF THE SAME THING.
+ *
+ * A liquidation of forty fills fits in a thirty-fill snapshot; an exit of a hundred and thirty does
+ * not. Measured against the venue's own ledger: a wallet closed $5.058M of ETH in 132 fills and
+ * this feed printed $2.15M of it, the realised profit short by the same fraction, because only the
+ * tail of the order was in the snapshot. Two of our own processes printed two different numbers for
+ * that one event - each had a different slice - which is how it was found. So a large close is
+ * re-asked over REST exactly as a liquidation is, bounded by a floor so ordinary exits cost
+ * nothing. */
+if (!/function hasFreshClose\(/.test(liq)) {
+  fail('a large voluntary close is published from the snapshot alone - its notional will be short');
+}
+if (!/CLOSE_PROBE_USD/.test(liq)) fail('the close re-ask has no floor - every exit would cost a REST lookup');
+if (!/sum >= CLOSE_PROBE_USD/.test(liq)) fail('the close re-ask judges single fills rather than the order');
 
 /* 5. THE SLOT CAP IS THE VENUE'S, AND WE STAY UNDER IT. Fifteen per connection is where the venue
    refuses; a rotation reuses a slot the moment it unsubscribes, so the margin is what stops a race
