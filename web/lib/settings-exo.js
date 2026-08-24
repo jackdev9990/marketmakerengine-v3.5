@@ -661,8 +661,8 @@ function markerGroups() {
          * the measurement this feature now refuses to make. Neither was taken against a level
          * that had stopped moving. */
         vaPercent: num('Value area percentage', 60, 20, 95, 0.5,
-          'How much of the period’s volume the value area holds. 60 is what the reference '
-          + 'terminal is set to on the chart these levels are measured against - matched on a '
+          'How much of the period’s volume the value area holds. 60 is what Exocharts is set '
+          + 'to on the chart these levels are measured against - matched on a '
           + 'completed day, POC and both edges at once. 68 is the market-profile convention and '
           + 'sits about eighty dollars higher at the upper edge; the lower edge barely moves, '
           + 'because a heavy row pins it.'),
@@ -681,7 +681,7 @@ function markerGroups() {
         vaPairs: bool('Grow the value area two rows at a time', false,
           'The market-profile method compares the pair of rows above the value area against the '
           + 'pair below and takes the bigger pair whole. One row at a time is the default here '
-          + 'because it is what matches the reference terminal level for level.'),
+          + 'because it is what matches Exocharts level for level.'),
         priceSide: pick('Price tags sit at the', 'Right end', MARKER_LABEL_SIDES),
         priceAlign: pick('Price tags sit', 'Below the line', MARKER_LABEL_ALIGNS,
           'Below by default, so a level showing both its name and its price puts one above the '
@@ -830,7 +830,7 @@ function bigTradeGroups() {
         backgroundColor: color('Label background color', '#111111'),
         hideTextBelowRadius: num('Hide text if Radius less than', 15, 0, 100, 1),
         smartOverlap: bool('Declutter labels', true,
-          'Drop a caption that would print on top of one already drawn. It hides TEXT only - a '
+          'Drop a caption that would print on top of one already drawn. It hides captions only - a '
           + 'circle is never moved off the price it happened at.'),
         smartOverlapDistance: num('Label spacing', 3, 0, 40, 1),
         textPadding: num('Text Padding', 20, 0, 200, 1),
@@ -895,7 +895,7 @@ function bigTradeGroups() {
         backgroundColor: color('Label background color', '#111111'),
         hideTextBelowRadius: num('Hide text if Radius less than', 12, 0, 100, 1),
         smartOverlap: bool('Declutter labels', true,
-          'Drop a caption that would print on top of one already drawn. It hides TEXT only - a '
+          'Drop a caption that would print on top of one already drawn. It hides captions only - a '
           + 'circle is never moved off the price it happened at.'),
         smartOverlapDistance: num('Label spacing', 3, 0, 40, 1),
         textPadding: num('Text Padding', 20, 0, 200, 1),
@@ -958,7 +958,7 @@ function bigTradeGroups() {
         backgroundColor: color('Label background color', '#111111'),
         hideTextBelowRadius: num('Hide text if Radius less than', 20, 0, 100, 1),
         smartOverlap: bool('Declutter labels', true,
-          'Drop a caption that would print on top of one already drawn. It hides TEXT only - a '
+          'Drop a caption that would print on top of one already drawn. It hides captions only - a '
           + 'circle is never moved off the price it happened at.'),
         smartOverlapDistance: num('Label spacing', 3, 0, 40, 1),
         textPadding: num('Text Padding', 30, 0, 200, 1),
@@ -973,7 +973,7 @@ function bigTradeGroups() {
           'A print in the flow is placed by how long ago it arrived, not by when it happened. '
           + 'On, the flow is confined to the empty space after the newest bar - which the chart '
           + 'widens to hold it - so a bubble can never be read as a trade at the time it sits '
-          + 'over. Off is the reference behaviour: the flow marches back across the candles.'),
+          + 'over. Off lets the flow march back across the candles.'),
         timeFlow: bool('Time Flow', true),
         flowSpeed: num('Speed (Steps/s)', 50, 1, 240, 1),
         stepSpacing: num('Step Spacing', 1, 0, 40, 1),
@@ -1030,7 +1030,7 @@ function cprGroups() {
       title: 'CPR settings',
       fields: {
         show: bool('Show CPR', false,
-          'OWNER has this on. Off by default here because the chart already carries a right-hand ' +
+          'Off by default because the chart already carries a right-hand ' +
           'volume profile, and two profile columns out of the box is clutter, not parity.'),
         /* Live DOM by default. The whole point of this column in the reference terminal is that
            it is the order book, moving; defaulting it to a traded profile made it look like a
@@ -1274,12 +1274,12 @@ function appearanceGroup() {
       fields: {
         minCellPx: num('Auto-fit: minimum cluster height', 3, 1, 40, 1,
           'How small a footprint cell may get before the auto-fit stops widening the view. Low ' +
-          'values give the reference tool’s dense 200-300 bar working view; high values give ' +
+          'values give a dense 200-300 bar working view; high values give ' +
           'fewer, fatter bars with readable numbers at all times.'),
         chromeTheme: pick('Theme', 'Dark', CHROME_THEME_NAMES,
           'Sets the application chrome only. Buy, sell, POC and VWAP are deliberately left alone: ' +
           'a theme that repaints what buy means is a theme that gets someone hurt. Windows and ' +
-          'Windows Classic also change the SHAPE of controls - square corners, system type, inset ' +
+          'Windows Classic also change the shape of controls - square corners, system type, inset ' +
           'fields, the dotted focus rectangle - not just their colour.'),
         /* The INTERFACE type, which is a different question from the chart's.
          *
@@ -1297,7 +1297,7 @@ function appearanceGroup() {
         theme: pick('Appearance', 'TradingView',
           ['TradingView', 'TradingView Light', 'Familiar', 'Own identity', 'Win32'],
           'TradingView is what this tool ships as: flat chrome on a blue-black ground, one blue ' +
-          'accent, green and red candles. Familiar matches the reference terminal - near-black ' +
+          'accent, green and red candles. Familiar matches Exocharts - near-black ' +
           'ground, condensed type. Win32 is a white ground with boxed cluster cells on one ' +
           'cream-to-amber ramp. Layout is the same in all of them.'),
       },

@@ -271,7 +271,7 @@ export function defaults() {
         barType: pick('Bar type', 'Time',
           ['Time', 'Range', 'RangeY', 'Volume', 'Tick', 'Delta', 'Renko',
             'TrendReverse', 'PF', 'TickImbalance', 'Entropy'],
-          'Non-time bars are merged from 1m bars, so each is AT LEAST the threshold rather than '
+          'Non-time bars are merged from 1m bars, so each is at least the threshold rather than '
           + 'exactly it. Exact non-time bars need the raw tape at query time.'),
         barParam: num('Bar threshold (0 = auto)', 0, 0, 1e9, 1,
           'Price distance for Range and Renko, volume for Volume, trade count for Tick, delta '
@@ -362,7 +362,7 @@ export function defaults() {
            row holds more than one. Zoom back in and both disappear along with the merge. */
         clusterMergeText: bool('Merge numbers too when zoomed out', true,
           'Off, cluster numbers hide once rows are too short to print into. On, several ticks '
-          + 'are drawn and SUMMED into one row so the figures stay on screen further out - the '
+          + 'are drawn and summed into one row so the figures stay on screen further out - the '
           + 'same thing a coarser tick does, and the toolbar says which row height is in use.'),
         clusterMinFontSize: num('Cluster min font size', 5, 4, 10, 1,
           'How small cluster numbers may shrink before they hide instead. Lower keeps the '
@@ -380,8 +380,8 @@ export function defaults() {
           'BTCUSD 15m rather than the venue and full instrument name'),
         watermarkSize: num('Watermark max. size', 50, 10, 200, 5),
         watermarkOpacity: num('Watermark opacity', 12, 1, 40, 1,
-          'How strongly the symbol shows through the chart. The reference keeps it low enough to '
-          + 'read past; above about 15 it starts competing with the bars.'),
+          'How strongly the symbol shows through the chart. Keep it low enough to read past: '
+          + 'above about 15 it starts competing with the bars.'),
         showTimer: bool('Show countdown to bar close', true),
         pulseBeforeCloseSec: num('Pulse before close (s)', 0, 0, 60, 1),
       },
@@ -500,8 +500,8 @@ export function defaults() {
       title: 'Trade Count',
       fields: {
         show: bool('Show trade count', false,
-          'Number of trades per candle. The bar takes the candle colour: the warehouse keeps one '
-          + 'count per bar, so a buy/sell split of the count is not available.'),
+          'Number of trades per candle. The bar takes the candle colour; the count is not split '
+          + 'by side.'),
         showLastValue: bool('Show last value', true),
         shortNumbers: bool('Short numbers', true),
         height: num('Pane height', 90, 40, 300, 10),
@@ -523,7 +523,7 @@ export function defaults() {
           + 'tick multiple is an implementation detail, not a control. Fit shows the whole book '
           + 'the venue publishes, which is the setting for "where is size actually parked".'),
         traded: pick('Traded volume at price', 'Off', ['Off', 'Session', '5m', '1m'],
-          'Volume that has actually TRADED at each price, drawn behind the price column. The book '
+          'Volume that has actually traded at each price, drawn behind the price column. The book '
           + 'says who is willing; this says who did - a wall nobody has traded into is a very '
           + 'different object from one price has been sawing at. Session reads the day from the '
           + 'archive; the short spans are summed from the live tape, so they only reach back as '
@@ -557,7 +557,7 @@ export function defaults() {
           + "one's book ends: past that line you are looking at a single exchange, not a total."),
         sizeUnit: pick('Sizes counted in', 'Venue', ['Venue', 'Coin', 'USD'],
           "What a size on this ladder means. Venue uses the contract's own convention, which is "
-          + 'NOT the same across markets: a Bybit inverse contract is quoted in USD - a size of '
+          + 'not the same across markets: a Bybit inverse contract is quoted in USD - a size of '
           + '1410 on BTCUSD is $1,410, because a contract is a dollar - while a linear contract '
           + 'is quoted in the coin, so the identical depth reads as 0.014 on BTCUSDT. Pick Coin '
           + 'or USD to hold one unit across every instrument, and to match whatever another tool '
@@ -723,8 +723,8 @@ export function defaults() {
           + 'how some people read a VWAP envelope.'),
         color: color('VWAP line colour', '#e8b14d'),
         customDash: bool('VWAP custom dash', false,
-          'Sets the dash from a NUMBER rather than a named pattern - the reference offers both, '
-          + 'and the number is the one you reach for when you want a specific gap.'),
+          'Sets the dash from a number rather than a named pattern, for when you want a '
+          + 'specific gap.'),
         customDashGap: num('Custom dash spacing', 2, 1, 40, 1),
         nakedWidth: num('Naked VWAP line width', 1, 1, 6, 1),
         labelFontSize: num('Font size labels', 13, 8, 24, 1),
@@ -801,7 +801,7 @@ export function defaults() {
       fields: {
         show: bool('Show TPO', false),
         chartMode: bool('TPO Chart mode', false,
-          'The reference\'s dedicated TPO view: letters only. Turning this on remembers how the '
+          'A dedicated TPO view: letters only. Turning this on remembers how the '
           + 'chart is dressed, hides candles, clusters and cell text, and shows TPO; turning it '
           + 'off puts everything back exactly as it was.'),
         periodMinutes: num('Period (minutes)', 30, 1, 1440, 1),
@@ -914,7 +914,7 @@ export function defaults() {
           + 'the traded range - the venue triggers within a percentage of the stated liquidation '
           + 'price. On, a print outside its candle is pulled to the nearest edge; prints inside '
           + 'keep their exact price either way. Off draws every print exactly where the venue '
-          + 'reported it, which is what the reference does.'),
+          + 'reported it.'),
         shape: pick('Marker shape', 'Circle', ['Circle', 'Square', 'Diamond', 'Triangle'],
           'Triangle points the way the position was forced: down for longs being liquidated, up '
           + 'for shorts. The others carry the side in colour alone.'),
@@ -1026,7 +1026,7 @@ export function defaults() {
       fields: {
         showXGrid: bool('Show X grid', true),
         style: pick('Grid style', 'Dotted', ['Dotted', 'Solid'],
-          'Dotted is the reference look: reads as a line at distance, as quiet texture up close.'),
+          'Dotted reads as a line at distance, as quiet texture up close.'),
         showYGrid: bool('Show Y grid', true),
         showCrosshair: bool('Show CrossHair', true),
         snapCrosshair: bool('Snap CrossHair', true),
@@ -1046,7 +1046,7 @@ export function defaults() {
         showMemoryUsage: bool('Show memory usage', false),
         priceAxisFontSize: num('Price axis font size', 10, 8, 18, 1),
         dateFormat: pick('Crosshair date format', 'TradingView', ['TradingView', 'ISO'],
-          'TradingView reads "Sat, Aug 22, 11:48"; ISO reads "08-22 11:48".'),
+          'TradingView reads "Sat, Aug 22, 11:48"; ISO 8601 reads "08-22 11:48".'),
         timeAxisFontSize: num('Time axis font size', 10, 8, 18, 1),
         priceAxisWidth: num('Price axis width', 74, 40, 160, 2),
         showMouseCoordinate: bool('Show mouse coordinate', true),
@@ -1067,15 +1067,15 @@ export function defaults() {
         overrideTickSize: dis('Override exchange tick size', false,
           'Needs a re-grid on the server: the tick is baked into the stored cells'),
         timeCandleOpensWithPrevClose: bool('Time candle opens with previous close', false,
-          'The reference tool carries the previous bar\'s CLOSE into this bar\'s OPEN, so the '
+          'On, a bar opens at the previous bar\'s close, so the '
           + 'candle bodies form an unbroken chain and every gap shows as a body rather than a '
-          + 'space. Off, a bar opens at its own first trade, which is what the tape says. Only '
+          + 'space. Off, it opens at its own first trade, which is what the tape says. Only '
           + 'the open moves: high, low, close, volume and every cell are untouched.'),
         enableOiData: bool('Enable OI data (if available)', true),
         aggregateVenues: dis('Aggregate venues', false,
           'Not yet wired: needs simultaneous ingest of several venues into one grid'),
         chartTimezone: pick('Chart time zone', 'UTC', ZONES,
-          'Relabels the clock only. The SESSION setting decides which trades belong to which day '
+          'Relabels the clock only. The Session setting decides which trades belong to which day '
           + 'and is what a daily profile, a session VWAP and a session CVD are computed over; '
           + 'reading a Tokyo clock does not make the exchange day start in Tokyo.'),
         lookBackDays: num('Look back (days)', 0, 0, 1825, 1,
@@ -1090,7 +1090,7 @@ export function defaults() {
         session: pick('Session', 'Default UTC', Object.keys(SESSIONS),
           'Sets the day boundary used by session CVD and TPO splits'),
         filterSmallTrades: blocked('Filter small trades', false,
-          'Trade filters change how bars are AGGREGATED, so they cannot be applied to precomputed ' +
+          'Trade filters change how bars are aggregated, so they cannot be applied to precomputed ' +
           'bars. Re-run the backfill with the filter to use this.'),
         excludeSmallerOrEqual: blockedNum('Exclude trades <=', 0, 'Requires a re-aggregation pass'),
         filterLargeTrades: blocked('Filter large trades', false, 'Requires a re-aggregation pass'),
@@ -1195,26 +1195,26 @@ export function defaults() {
         show: bool('Show the order book heatmap', false,
           'Resting limit orders, drawn against time: every price level is a cell coloured by how '
           + 'much size is parked there, so an order that sits for hours comes out as a horizontal '
-          + 'line, and the line STOPS the moment it is filled or pulled. Bybit, and it reaches '
+          + 'line, and the line stops the moment it is filled or pulled. Bybit, and it reaches '
           + 'back as far as the book has been recorded here - no venue publishes an archive of '
           + 'resting depth, so what was not recorded never existed.'),
         showTopPct: num('Show the biggest (%)', 15, 0.5, 100, 0.5,
           'How much of the resting book to draw at all. Twenty-five draws the biggest quarter of '
-          + 'it and leaves the rest as dark ground, which is what makes the map read as LINES; a '
+          + 'it and leaves the rest as dark ground, which is what makes the map read as lines; a '
           + 'hundred draws every level the venue publishes, down to the one-lot quotes, and is a '
           + 'wash. It is a share rather than a fraction of the biggest wall on purpose: with a '
           + 'whale on screen a fraction of it is a high floor, and ten minutes later the same '
           + 'number is a low one, so the identical book paints two different pictures.'),
         hotTopPct: num('Full colour at the biggest (%)', 1, 0.1, 100, 0.5,
           'The share that gets the top of the ramp. Everything between this and what is shown is '
-          + 'graded across the colours in LOG steps, because resting size spans three orders of '
+          + 'graded across the colours in logarithmic steps, because resting size spans three orders of '
           + 'magnitude and a linear grade puts almost all of it at one end. Cannot exceed the '
           + 'share being shown.'),
         scheme: pick('Colour scale', 'Thermal', ['Thermal', 'Mono'],
-          'Thermal is the reference look - blue through teal and green to a hot crest. Mono is '
+          'Thermal runs blue through teal and green to a hot crest. Mono is '
           + 'one grey ramp, for when the candles should stay the loudest thing on the chart.'),
         opacity: num('Opacity', 75, 5, 100, 5,
-          'The map is painted UNDER the candles and the clusters, so this is how loudly it argues '
+          'The map is painted under the candles and the clusters, so this is how loudly it argues '
           + 'with them. Seventy-five leaves the walls plain and the near-price cloud behind the '
           + 'footprint; a phone at a tight price range is the case that wants it lower.'),
       },
@@ -1225,14 +1225,14 @@ export function defaults() {
       fields: {
         show: bool('Show the book on the chart', false,
           'The live order book drawn against the price axis of the chart itself: a solid bar at '
-          + 'each price where size is resting, and the LENGTH of the bar is the size. Asks above '
+          + 'each price where size is resting, and the length of the bar is the size. Asks above '
           + 'price, bids below. Zoom out and the far walls stay visible, lined up with the '
           + 'candles that will hit them. Different question to the DOM & Tape panel, which is the '
           + 'ladder in its own column. Live only, Bybit only.'),
         source: pick('Book source', 'Chart venue', ['Chart venue', 'Coinbase spot (full reach)'],
           'Chart venue reads the same live book as the DOM panel: dollar-precise, pushed many '
           + 'times a second, but bounded - the venue stops publishing a few per cent from price. '
-          + 'Coinbase spot is the COMPLETE book from the one venue that publishes every level, '
+          + 'Coinbase spot is the complete book from the one venue that publishes every level, '
           + 'refreshed every thirty seconds: the bids parked at 50,000 exist only there. Its '
           + 'sizes are shown as USD notional at each level price.'),
         bin: pick('Price bin', 'Auto', BOOK_BINS,

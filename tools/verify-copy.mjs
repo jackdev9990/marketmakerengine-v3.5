@@ -15,6 +15,9 @@
  *              warehouse", "not by us", "this is not built rather than shown". The user did not
  *              come here to read why something was hard.
  *
+ * Both channels carry it: the always-visible `note` at the top of a dialog page, and the help
+ * line under an individual settings row - the CVD type row shipped a four-line paragraph.
+ *
  * Plus the two structural versions of the same problem: a TAB whose only content is a note
  * explaining why the tab is empty (four of those shipped), and one control wearing two different
  * names - Title Case in the Show menu, sentence case in the settings dialog, same toggle.
@@ -29,9 +32,11 @@ let bad = 0;
 const fail = (msg) => { console.error('  ' + msg); bad++; };
 
 /* Real acronyms and instrument names. Anything else in caps mid-sentence is emphasis. */
-const ACRONYM = /^(CVD|VWAP|AVWAP|POC|NPOC|VAH|VAL|VA|USD|USDT|USDC|OHLC|FPBS|CPL|CPR|TPO|FRVP|DOM|OI|IM|TC|NL|NS|UTC|GMT|API|WS|CSV|PNG|PDF|HTF|LTF|ATR|EMA|SMA|WMA|RSI|MACD|BTC|ETH|SOL|HYPE|BTCUSD|ETHUSD|HIP|PNL|ID|URL|LH|PF|TSize|DBars|REKT)$/;
-const BUILD_TALK = /\bthe reference\b|\bthe manual\b|\bwarehouse\b|\bpre-rewrite\b|\bnot built\b|re-aggregat|\bnot by us\b|\bwe ship\b|\bthis codebase\b/i;
+const ACRONYM = /^(CVD|VWAP|AVWAP|POC|NPOC|VAH|VAL|VA|USD|USDT|USDC|OHLC|FPBS|CPL|CPR|TPO|FRVP|DOM|OI|IM|TC|NL|NS|UTC|GMT|API|WS|CSV|PNG|PDF|HTF|LTF|ATR|EMA|SMA|WMA|RSI|MACD|BTC|ETH|SOL|HYPE|BTCUSD|BTCUSDT|ETHUSD|HIP|PNL|ID|URL|ISO|IBM|CME|NYSE|LH|PF|TSize|DBars|REKT)$/;
+const BUILD_TALK = /\bthe reference\b|\bthe manual\b|\bwarehouse\b|\bpre-rewrite\b|\bnot built\b|\bnot by us\b|\bwe ship\b|\bthis codebase\b|\bOWNER\b/;
 const MAX = 350;
+/* A settings help string sits under one row and is read while deciding one thing. */
+const MAX_HELP = 500;
 
 const files = [];
 (function walk(d) {
@@ -77,11 +82,30 @@ for (const f of files) {
   }
 }
 
-/* ---------------------------- 3. one control, one name, in the menu and the dialog */
+/* ------------- 3. the same rules for the help under a settings row, which is
+                     the other channel the same essays were written into */
 
-/* Deliberate: the menu carries the reference's own wording, the dialog says what it does. */
-const ALLOW = new Set(['chart.showTimer', 'markers.utcDayLabel']);
 const tree = defaults();
+let helps = 0;
+for (const [g, group] of Object.entries(tree)) {
+  for (const [k, f] of Object.entries(group.fields)) {
+    for (const [what, s, cap] of [['help', f.help, MAX_HELP], ['label', f.label, 80]]) {
+      if (!s) continue;
+      if (what === 'help') helps++;
+      const at = `${g}.${k} [${what}]`;
+      if (s.length > cap) fail(`${at} runs ${s.length} chars (max ${cap}): "${s.slice(0, 70)}..."`);
+      const caps = [...new Set((s.match(/\b[A-Z]{3,}\b/g) || []).filter((w) => !ACRONYM.test(w)))];
+      if (caps.length) fail(`${at} shouts in caps [${caps.join(', ')}]: "${s.slice(0, 70)}..."`);
+      if (BUILD_TALK.test(s)) fail(`${at} talks about the build: "${s.match(BUILD_TALK)[0]}" in "${s.slice(0, 70)}..."`);
+    }
+  }
+}
+
+/* ---------------------------- 4. one control, one name, in the menu and the dialog */
+
+/* Deliberate: the menu keeps the wording the chart's users already know, the dialog says what
+   the switch does. */
+const ALLOW = new Set(['chart.showTimer', 'markers.utcDayLabel']);
 const menu = readFileSync('web/lib/menu.js', 'utf8');
 let pairs = 0;
 for (const m of menu.matchAll(/label:\s*'([^']+)'\s*,\s*path:\s*'([^']+)'/g)) {
@@ -101,6 +125,6 @@ for (const m of menu.matchAll(/label:\s*'([^']+)'\s*,\s*path:\s*'([^']+)'/g)) {
   }
 }
 
-console.log(`checked ${notes} notes and ${pairs} menu/settings label pairs`);
+console.log(`checked ${notes} notes, ${helps} settings help strings and ${pairs} menu/settings label pairs`);
 if (bad) { console.error(`\n${bad} copy problem${bad === 1 ? '' : 's'}`); process.exit(1); }
 console.log('copy reads as product, not as build notes');
