@@ -86,14 +86,25 @@ export const PAGES = {
     ] },
 
     /* Row for row from the reference tool's Cluster page. */
+    /* HEADINGS, because twenty-four controls in one list is a wall.
+     *
+     * Nothing here moved: the order was already grouped by whoever wrote it - what a cell shows,
+     * how long its bar is, how it is shaded, the filter, the geometry - and a reader had no way
+     * to see that. Five words make the same list answerable. This page is the one somebody opens
+     * first and it was the flattest in the window. */
     { id: 'cluster', label: 'Cluster', rows: [
-      { row: ['cluster.overrideTextColor', 'cluster.textColor'], label: 'Override Cluster Text color' },
+      { head: 'What a cell shows' },
       'chart.clusterMode',
       'chart.textMode',
+      { row: ['cluster.overrideTextColor', 'cluster.textColor'], label: 'Override Cluster Text color' },
       'cluster.calcMode',
+
+      { head: 'How long a bar is' },
       'chart.barWidthMode',
       'chart.barWidthSensitivity',
       { note: 'Bar width is the LENGTH of a profile bar; shade calculation below is the HEAT of a cluster cell. They are two questions and the reference ships two controls for them.' },
+
+      { head: 'How a cell is shaded' },
       'cluster.shadeCalc',
       'cluster.adaptiveMemory',
       'cluster.tintSteps',
@@ -103,12 +114,16 @@ export const PAGES = {
       'cluster.colorLow',
       'cluster.volumeColor',
       { row: ['cluster.colorHighNeg', 'cluster.colorHighPos'], label: 'Delta cluster color High-, High+' },
+
+      { head: 'The size filter' },
       'cluster.filterEnable',
       'cluster.filterBy',
       'cluster.filterThreshold',
       { row: ['cluster.filterColorVolume', 'cluster.filterColorNeg', 'cluster.filterColorPos'],
         label: 'Filter color: Volume, Delta +/-' },
       { note: 'The filter re-colours the cells that clear the threshold rather than hiding the rest, so size separates itself from noise without losing the shape.' },
+
+      { head: 'Shape and spacing' },
       'chart.showZeroClusters',
       'cluster.removeMargin',
       'cluster.boxBorderColor',
@@ -245,7 +260,7 @@ export const PAGES = {
 
     { id: 'liquidity', label: 'Liquidity', rows: [
       'liq.show',
-      { note: 'Hyperliquid L2 order-book depth, binned to the price axis. Live only — accumulates from the moment the first viewer connects.' },
+      { note: 'Hyperliquid L2 order-book depth, binned to the price axis. Live only - accumulates from the moment the first viewer connects.' },
       'liq.step',
       'liq.rangePct',
       'liq.opacity',
@@ -260,6 +275,9 @@ export const PAGES = {
 /** Which tab a legacy group id belongs to, so old openSettings('va') calls still land somewhere. */
 export const GROUP_TO_PAGE = {
   chart: ['chart', 'cluster'],
+  /* The gear on the footprint opens the cluster page, not a dump of the cluster group: the page
+     carries the chart.* rows that belong with them - the mode, the text, the bar width. */
+  cluster: ['chart', 'cluster'],
   va: ['chart', 'imbalance'],
   fpbs: ['chart', 'fpbs'],
   /* Aliases for the toolbar mode menus' amber Settings entries, so each lands on ITS page

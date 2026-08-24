@@ -231,6 +231,11 @@ function buildIndex(S) {
          * for was below the fold. The row they share is what the reader means, and its first
          * field is what the page hangs the row off - so that is what a result points at. */
         const primary = paths.find((p) => typeof p === 'string');
+        /* SHARED means the row's label names several fields at once - "Rekt colour, long / short"
+           is two colours under one word, which is right on a page where they sit side by side and
+           wrong in a flat list, where it printed the same line twice with two different swatches
+           and nothing to say which was which. */
+        const shared = paths.filter((p) => typeof p === 'string').length > 1;
         for (const path of paths) {
           if (typeof path !== 'string' || where.has(path)) continue;
           where.set(path, {
@@ -239,6 +244,7 @@ function buildIndex(S) {
             tabId: tab.id,
             pageId: page.id,
             label: (typeof spec === 'object' && spec.label) || null,
+            shared,
             rowPath: primary,
           });
         }
@@ -255,6 +261,9 @@ function buildIndex(S) {
         path,
         field,
         label: (w && w.label) || field.label || k,
+        /* The field's OWN name, for the places that show one field per line. */
+        ownLabel: field.label || (w && w.label) || k,
+        shared: !!(w && w.shared),
         /* No main-window page does NOT mean nowhere: most of these live in the indicator's own
            window, which is a door the search can open. The group id travels so jumpTo can. */
         tab: w ? w.tab : null,
@@ -418,7 +427,14 @@ function isDefault(path, field, base) {
 function renderFlat(items, S, commit, onJump, ctx) {
   const body = el('div', 'set-page set-results');
   if (!items.length) {
-    body.appendChild(el('div', 'muted pad', 'nothing matches'));
+    /* Two different empty pages reach here, and they are not the same news. "Nothing matches" is
+       an answer about the search; with the Changed filter on and no query, the honest answer is
+       that every one of eight hundred settings is still at its default - which is worth being
+       told plainly rather than dressed as a failed search. */
+    const q = (state.query || '').trim();
+    body.appendChild(el('div', 'muted pad', q
+      ? `Nothing in the settings tree matches "${q}".`
+      : 'Every setting is still at its default.'));
     return body;
   }
   for (const it of items.slice(0, 220)) {
@@ -428,7 +444,8 @@ function renderFlat(items, S, commit, onJump, ctx) {
     row.dataset.path = it.path;
     const label = el('label', 'fld-label');
     if (built.input.id) label.htmlFor = built.input.id;
-    label.appendChild(el('span', 'set-rlabel', it.label));
+    /* One field per line here, so a row label that names two of them cannot be the name. */
+    label.appendChild(el('span', 'set-rlabel', it.shared ? it.ownLabel : it.label));
     /* WHERE it lives, and clickable. A result with no address teaches nothing: found once, and
        still unfindable the next time without searching again. */
     if (it.tabId) {
@@ -575,7 +592,7 @@ export function renderPage(page, S, commit, ctx, onAction) {
     const built = buildControl(path, S, commit, previewOf(S, ctx));
     if (!built) {
       // Visible on purpose: a layout row naming a field that does not exist is a bug worth seeing.
-      body.appendChild(el('div', 'set-missing', `${path} — not in settings tree`));
+      body.appendChild(el('div', 'set-missing', `${path} - not in settings tree`));
       continue;
     }
     const row = el('div', 'fld' + (built.field.disabled || off ? ' fld-disabled' : ''));
@@ -875,7 +892,7 @@ function paint(api, opts = {}) {
     const list = el('div', 'set-ac-list');
     ac.appendChild(list);
     if (!acItems.length) {
-      list.appendChild(el('div', 'set-ac-empty', `nothing matches "${q}"`));
+      list.appendChild(el('div', 'set-ac-empty', `Nothing matches "${q}".`));
       place();
       ac.hidden = false;
       return;
@@ -953,7 +970,18 @@ function paint(api, opts = {}) {
   }
 
   search.addEventListener('input', () => { syncClear(); paintAc(); });
-  search.addEventListener('focus', paintAc);
+  /* FOCUS DOES NOT REOPEN A SHEET THAT WAS JUST COMMITTED.
+   *
+   * Enter with nothing highlighted commits to the full results page, and that repaint puts the
+   * cursor back in the field - which fired this listener, which opened the suggestion sheet again
+   * over the page it had just built. Two empty states on screen at once, saying the same thing in
+   * two different sentences, and the sheet sitting over the answer it produced. Typing reopens it,
+   * because typing is a new question; landing back in the box is not. */
+  search.addEventListener('focus', () => {
+    const q = search.value.trim();
+    if (q && q === (state.query || '').trim()) return;
+    paintAc();
+  });
   search.addEventListener('blur', () => setTimeout(closeAc, 120));
   search.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !ac.hidden) { e.stopPropagation(); return closeAc(); }

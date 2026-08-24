@@ -509,8 +509,8 @@ export function openSymbolPicker(pairs, current, handlers) {
       }
     }
 
-    if (!shown) list.appendChild(el('div', 'muted pad', 'nothing matches'));
-    else if (hidden) list.appendChild(el('div', 'muted pad', `${hidden} more — refine the search`));
+    if (!shown) list.appendChild(el('div', 'muted pad', 'No instrument matches that. Try a bare coin - BTC, SOL - or a venue name.'));
+    else if (hidden) list.appendChild(el('div', 'muted pad', `${hidden} more - refine the search.`));
   };
 
   search.addEventListener('input', () => render(search.value));
