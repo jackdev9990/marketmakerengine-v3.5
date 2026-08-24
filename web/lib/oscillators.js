@@ -17,6 +17,28 @@ import { paneFrame } from './panes.js';
 const closes = (bars) => bars.map((b) => b.close);
 
 /** Simple moving average. Null until the window is full - a padded fake start is a lie drawn early. */
+/* THE DEVICE GRID.
+ *
+ * These panes are horizontal rules, filled bands and a row of histogram bars - every one of them
+ * an axis-aligned mark with an exact answer at a given device ratio, and every one of them drawn
+ * at whatever fraction of a pixel it landed on. "+0.5" is a hairline only at a ratio of exactly
+ * one, and 125% or 150% is what Windows display scaling actually hands you. Same still-frame flag
+ * the bars use, so nothing hardens mid-pan.
+ */
+function oscGrid(geom) {
+  const dpr = geom && geom.crisp !== false && geom.dpr > 0 ? geom.dpr : 0;
+  return {
+    dpr,
+    snap: (v) => (dpr > 0 ? Math.round(v * dpr) / dpr : v),
+    one: dpr > 0 ? 1 / dpr : 1,
+    rule: (v, w = 1) => {
+      if (!(dpr > 0)) return { pos: Math.round(v) + (Math.round(w) % 2 ? 0.5 : 0), width: w };
+      const wd = Math.max(1, Math.round(w * dpr));
+      return { pos: (Math.round(v * dpr - wd / 2) + wd / 2) / dpr, width: wd / dpr };
+    },
+  };
+}
+
 export function sma(values, len) {
   const out = new Array(values.length).fill(null);
   let sum = 0;
@@ -182,6 +204,7 @@ function line(ctx, series, geom, inner, lo, hi, color, width) {
 }
 
 export function drawRsi(ctx, pane, bars, geom, cfg, series) {
+  const og = oscGrid(geom);
   const last = series.length ? series[series.length - 1] : null;
   paneFrame(ctx, pane, geom, `RSI ${cfg.length}`,
     cfg.showLastValue && last != null ? last.toFixed(1) : '');
@@ -196,7 +219,10 @@ export function drawRsi(ctx, pane, bars, geom, cfg, series) {
   if (cfg.fillZone) {
     ctx.globalAlpha = 0.07;
     ctx.fillStyle = cfg.lineColor;
-    ctx.fillRect(0, yOf(cfg.levelHigh), geom.plotW, yOf(cfg.levelLow) - yOf(cfg.levelHigh));
+    /* The band between the two levels: both edges, so it is a whole number of device pixels
+       tall and shares its boundary exactly with the rules drawn on it. */
+    const bTop = og.snap(yOf(cfg.levelHigh));
+    ctx.fillRect(0, bTop, geom.plotW, Math.max(og.one, og.snap(yOf(cfg.levelLow)) - bTop));
     ctx.globalAlpha = 1;
   }
   ctx.strokeStyle = PALETTE.grid;
@@ -204,8 +230,10 @@ export function drawRsi(ctx, pane, bars, geom, cfg, series) {
   ctx.setLineDash([2, 3]);
   ctx.beginPath();
   for (const lv of [cfg.levelHigh, 50, cfg.levelLow]) {
-    ctx.moveTo(0, Math.round(yOf(lv)) + 0.5);
-    ctx.lineTo(geom.plotW, Math.round(yOf(lv)) + 0.5);
+    const lr = og.rule(yOf(lv), 1);
+    ctx.lineWidth = lr.width;
+    ctx.moveTo(0, lr.pos);
+    ctx.lineTo(geom.plotW, lr.pos);
   }
   ctx.stroke();
   ctx.setLineDash([]);
@@ -215,11 +243,12 @@ export function drawRsi(ctx, pane, bars, geom, cfg, series) {
   ctx.fillStyle = PALETTE.inkFaint;
   ctx.font = `9px ${PALETTE.mono}`;
   ctx.textAlign = 'left';
-  ctx.fillText(String(cfg.levelHigh), geom.plotW - 18, yOf(cfg.levelHigh) - 2);
-  ctx.fillText(String(cfg.levelLow), geom.plotW - 18, yOf(cfg.levelLow) + 9);
+  ctx.fillText(String(cfg.levelHigh), og.snap(geom.plotW - 18), og.snap(yOf(cfg.levelHigh) - 2));
+  ctx.fillText(String(cfg.levelLow), og.snap(geom.plotW - 18), og.snap(yOf(cfg.levelLow) + 9));
 }
 
 export function drawStoch(ctx, pane, bars, geom, cfg, series) {
+  const og = oscGrid(geom);
   const last = series.k.length ? series.k[series.k.length - 1] : null;
   paneFrame(ctx, pane, geom, `Stoch ${cfg.kLen} ${cfg.kSmooth} ${cfg.dLen}`,
     cfg.showLastValue && last != null ? last.toFixed(1) : '');
@@ -231,7 +260,10 @@ export function drawStoch(ctx, pane, bars, geom, cfg, series) {
   if (cfg.fillZone) {
     ctx.globalAlpha = 0.07;
     ctx.fillStyle = cfg.kColor;
-    ctx.fillRect(0, yOf(cfg.levelHigh), geom.plotW, yOf(cfg.levelLow) - yOf(cfg.levelHigh));
+    /* The band between the two levels: both edges, so it is a whole number of device pixels
+       tall and shares its boundary exactly with the rules drawn on it. */
+    const bTop = og.snap(yOf(cfg.levelHigh));
+    ctx.fillRect(0, bTop, geom.plotW, Math.max(og.one, og.snap(yOf(cfg.levelLow)) - bTop));
     ctx.globalAlpha = 1;
   }
   ctx.strokeStyle = PALETTE.grid;
@@ -239,8 +271,10 @@ export function drawStoch(ctx, pane, bars, geom, cfg, series) {
   ctx.setLineDash([2, 3]);
   ctx.beginPath();
   for (const lv of [cfg.levelHigh, cfg.levelLow]) {
-    ctx.moveTo(0, Math.round(yOf(lv)) + 0.5);
-    ctx.lineTo(geom.plotW, Math.round(yOf(lv)) + 0.5);
+    const lr = og.rule(yOf(lv), 1);
+    ctx.lineWidth = lr.width;
+    ctx.moveTo(0, lr.pos);
+    ctx.lineTo(geom.plotW, lr.pos);
   }
   ctx.stroke();
   ctx.setLineDash([]);
@@ -251,11 +285,12 @@ export function drawStoch(ctx, pane, bars, geom, cfg, series) {
   ctx.fillStyle = PALETTE.inkFaint;
   ctx.font = `9px ${PALETTE.mono}`;
   ctx.textAlign = 'left';
-  ctx.fillText(String(cfg.levelHigh), geom.plotW - 18, yOf(cfg.levelHigh) - 2);
-  ctx.fillText(String(cfg.levelLow), geom.plotW - 18, yOf(cfg.levelLow) + 9);
+  ctx.fillText(String(cfg.levelHigh), og.snap(geom.plotW - 18), og.snap(yOf(cfg.levelHigh) - 2));
+  ctx.fillText(String(cfg.levelLow), og.snap(geom.plotW - 18), og.snap(yOf(cfg.levelLow) + 9));
 }
 
 export function drawMacd(ctx, pane, bars, geom, cfg, series) {
+  const og = oscGrid(geom);
   const lastM = series.macd.length ? series.macd[series.macd.length - 1] : null;
   paneFrame(ctx, pane, geom, `MACD ${cfg.fast} ${cfg.slow} ${cfg.signal}`,
     cfg.showLastValue && lastM != null ? short(lastM) : '');
@@ -275,8 +310,10 @@ export function drawMacd(ctx, pane, bars, geom, cfg, series) {
   ctx.strokeStyle = PALETTE.grid;
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.moveTo(0, Math.round(yOf(0)) + 0.5);
-  ctx.lineTo(geom.plotW, Math.round(yOf(0)) + 0.5);
+  const zr = og.rule(yOf(0), 1);
+  ctx.lineWidth = zr.width;
+  ctx.moveTo(0, zr.pos);
+  ctx.lineTo(geom.plotW, zr.pos);
   ctx.stroke();
 
   if (cfg.histogram) {
@@ -292,7 +329,12 @@ export function drawMacd(ctx, pane, bars, geom, cfg, series) {
       ctx.fillStyle = h >= 0 ? cfg.upColor : cfg.downColor;
       const y0 = yOf(0);
       const y1 = yOf(h);
-      ctx.fillRect(geom.barX(i) - bw / 2, Math.min(y0, y1), bw, Math.max(1, Math.abs(y1 - y0)));
+      /* A row of identical histogram bars is the place a half-pixel edge shows most: neighbours
+         come out visibly fatter and thinner than each other for no reason in the data. */
+      const hx = og.snap(geom.barX(i) - bw / 2);
+      const hy = og.snap(Math.min(y0, y1));
+      ctx.fillRect(hx, hy, Math.max(og.one, og.snap(geom.barX(i) + bw / 2) - hx),
+        Math.max(og.one, og.snap(Math.max(y0, y1)) - hy));
     }
     ctx.globalAlpha = 1;
   }
