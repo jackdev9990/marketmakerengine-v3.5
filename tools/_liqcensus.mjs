@@ -87,6 +87,11 @@ function pump() {
 }
 
 function release(sock, addr) {
+  /* ONCE. The timeout and the snapshot race - a slow answer arriving just as the slot is taken
+     back means release runs twice, and the second unsubscribe comes back as "Already
+     unsubscribed". Harmless to the measurement and noisy in the error count, which is exactly the
+     kind of number that later gets mistaken for the venue refusing us. */
+  if (!sock.slots.has(addr)) return;
   const timer = sock.slots.get(addr);
   if (timer) clearTimeout(timer);
   sock.slots.delete(addr);
