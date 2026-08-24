@@ -201,6 +201,26 @@ async function run(label, viewport, screen) {
   await page.locator('.rb-stop').click({ timeout: 4000 }).catch(() => {});
   await page.waitForTimeout(1200);
 
+  /* FULL SCREEN MEANS SOMETHING. Browser fullscreen on a phone hides the address bar and nothing
+     else, and on iPhone the API does not exist at all - so this control did almost nothing on
+     Android and literally nothing on iOS. It is the app's own immersive mode now, and the action
+     bar stays, because a mode you can enter and not leave is a trap rather than a mode. */
+  await page.locator('.mobilebar [data-act="full"]').click({ timeout: 4000 }).catch(() => {});
+  await page.waitForTimeout(900);
+  const imm = await page.evaluate(() => ({
+    on: document.body.classList.contains('immersive'),
+    bar: getComputedStyle(document.querySelector('header.bar')).display,
+    tabs: getComputedStyle(document.querySelector('#mtabs')).display,
+    thumb: getComputedStyle(document.querySelector('.mobilebar')).display,
+    stage: Math.round(document.querySelector('.stage').getBoundingClientRect().height),
+  }));
+  is(imm.on && imm.bar === 'none' && imm.tabs === 'none', 'full screen gives the chart the chrome back',
+    JSON.stringify(imm));
+  is(imm.thumb !== 'none', 'and leaves the way out on screen');
+  await page.locator('.mobilebar [data-act="full"]').click({ timeout: 4000 }).catch(() => {});
+  await page.waitForTimeout(900);
+  is(await page.evaluate(() => !document.body.classList.contains('immersive')), 'and pressing it again comes back');
+
   /* AND FROM A VIEW. The chart's toolbar and its action bar both stand down when a feed is on
      screen - correctly, since every verb on them is about a chart that is not - which for a
      while meant the theme, the shortcuts and the feedback form could not be reached at all

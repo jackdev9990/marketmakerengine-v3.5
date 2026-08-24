@@ -1056,6 +1056,19 @@
   .dw-bar::-webkit-scrollbar { display: none; }
   .dw-btn { min-height: 34px; }
 
+  /* ------------------------------------------------------------- immersive
+
+     What the action bar's full-screen verb actually does here. Browser fullscreen on a phone
+     hides the address bar and nothing else, and on iPhone the API does not exist at all - so the
+     control was doing almost nothing on Android and literally nothing on iOS. The view bar and
+     the toolbar stand down and the chart takes their 86 points, which is about a fifth more
+     chart on an 844-point screen.
+
+     The action bar STAYS. It is what you press to come back, and a mode you can enter and not
+     leave is not a mode - it is a trap. */
+  body.immersive > .mtabs,
+  body.immersive > header.bar { display: none; }
+
   /* -------------------------------------------------- back to the live edge
 
      A chip, floating above the action bar, present only while the view has left the live edge.

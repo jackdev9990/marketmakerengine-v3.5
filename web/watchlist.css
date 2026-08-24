@@ -72,9 +72,11 @@
   margin-left: -4px;
 }
 .wl-tools { margin-left: auto; display: flex; align-items: center; gap: 1px; }
+/* The dense rung, which is what the filter field in the same row stands on. At 26 against its 24
+   the one row of chrome this panel has did not line up. */
 .wl-tool {
-  width: 26px;
-  height: 26px;
+  width: var(--c-sm);
+  height: var(--c-sm);
   border: 0;
   border-radius: var(--r);
   background: transparent;

@@ -187,7 +187,9 @@
   display: flex;
   align-items: center;
   gap: 3px;
-  height: 27px;
+  /* The default control height. Twenty-seven is not a number anybody chose - it is what a padding
+     and a line-height happened to add up to, and it stood alone in eight windows. */
+  height: var(--c-md);
   padding: 0 9px 0 5px;
   border: 0;
   border-radius: var(--r);
@@ -880,9 +882,11 @@ kbd {
 .ip-row:hover .ip-sym { color: var(--ink); }
 .ip-row.on { background: var(--sel); }
 .ip-row.on .ip-sym { color: var(--ink); }
+/* The same control as the indicators list's star, so the same size. At sixteen against that
+   list's twenty-four it was a smaller target for the same job in the window next door. */
 .ip-star {
-  width: 16px;
-  height: 16px;
+  width: var(--c-sm);
+  height: var(--c-sm);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1246,11 +1250,14 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
 /* the gear only invites itself when the row is under the pointer */
 .im-gear,
 .im-gearslot {
-  width: 24px;
+  width: var(--c-sm);
   flex: 0 0 auto;
 }
 .im-gear {
-  height: 22px;
+  /* The dense rung, which is what the star at the other end of the same row already stands on.
+     Two trailing icon buttons in one list row at 22 and 24 is the kind of near-miss that reads as
+     a row that has not been set. */
+  height: var(--c-sm);
   border: 0;
   border-radius: var(--r);
   background: transparent;

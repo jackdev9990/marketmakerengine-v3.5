@@ -7462,7 +7462,27 @@ const api = {
     } else if (name === 'fullscreen') {
       /* Ctrl+F on the card. Browser fullscreen of THIS document: in the shell that is the focused
        * panel, standalone it is the whole app - both are what "maximise the chart" means there. */
-      if (document.fullscreenElement) document.exitFullscreen();
+      /* ON A PHONE IT HAS TO MEAN SOMETHING ITSELF, and until now it did not.
+       *
+       * Two problems, and the second is the worse one. Browser fullscreen on a phone hides the
+       * address bar and nothing else - our own three bands stay, so the button appeared to do
+       * almost nothing. And the Fullscreen API DOES NOT EXIST ON IPHONE: requestFullscreen is not
+       * on the element, the promise never resolves, the catch swallows it, and the control was
+       * simply dead on the device most of these users hold.
+       *
+       * So on a phone the button toggles the app's own immersive mode - the view bar and the
+       * toolbar stand down and the chart takes their 86 points, about a fifth more chart - and
+       * asks for browser fullscreen as well where the browser has it. The action bar stays, which
+       * is what you press to come back out; a mode you can enter and not leave is not a mode. */
+      if (PHONE) {
+        const on = document.body.classList.toggle('immersive');
+        if (on) document.documentElement.requestFullscreen?.().catch(() => {});
+        else if (document.fullscreenElement) document.exitFullscreen();
+        /* The canvas is measured from its box, and two bands just left the column - so it has
+           to be told, the same way a resize tells it. forgetRect drops the cached rectangle the
+           pointer maths reads, which would otherwise place every touch 86 points out. */
+        requestAnimationFrame(() => { forgetRect(); dispatchEvent(new Event('resize')); schedule(); });
+      } else if (document.fullscreenElement) document.exitFullscreen();
       else document.documentElement.requestFullscreen().catch(() => {});
     } else if (name === 'prevCluster' || name === 'nextCluster') {
       const modes = S.settings.chart.fields.clusterMode.options;
