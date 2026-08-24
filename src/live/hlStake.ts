@@ -60,8 +60,15 @@ export interface StakeEvent {
  * fixture by verify:flowsfilters. */
 const STAKE_HYPE = Number(process.env.HL_STAKE_HYPE ?? 100_000);
 
-/* Hyperliquid's staking queue. Seven days, and the pairing above measures it rather than assuming
-   it. */
+/* SEVEN DAYS, AND THE VENUE SAYS SO, not just the channel that republishes it. `delegatorHistory`
+   records a withdrawal twice - `phase: "initiated"` and later `phase: "finalized"` - so the queue
+   can be measured directly: 190 staking wallets off the map's own leaderboard, 208 pairs matched
+   by wallet and amount, and every one of them 7.00000 days apart, worst 1.1 seconds off. The
+   channel's five pairs said the same thing; this says it from the ledger.
+
+   That second record is also the alternative to scheduling, and it is deliberately not used: it is
+   readable only per address, which means polling wallets to learn something already known the
+   moment the withdrawal was signed. Scheduling is exact because the queue cannot be cancelled. */
 const UNSTAKE_MS = Number(process.env.HL_UNSTAKE_MS ?? 7 * 86_400_000);
 
 /* EIGHT DECIMALS, and read off the venue rather than assumed - twelve minutes of the stream
@@ -74,6 +81,13 @@ const UNSTAKE_MS = Number(process.env.HL_UNSTAKE_MS ?? 7 * 86_400_000);
      0x6ada5cd6  cWithdraw  wei  16957843406916  =   169,578.43406916  HYPE
    Both agree with the amounts delegatorHistory reports for the same hashes, and `user`, `time` and
    `hash` sit at the top level of the transaction exactly as the deposit path reads them.
+
+   AND THE STREAM IS QUIET BECAUSE STAKING IS RARE, which is worth writing down because the two
+   look identical: thirty minutes and twenty-five thousand transactions carried no staking action
+   of any size. Measured against the ledger rather than guessed at - 190 staking wallets on the
+   leaderboard produced ten records in twenty-four hours between them, none in the last hour - so a
+   quiet half hour is the expected reading and a large one, at this floor, is about one and a half
+   a day. `stake.actions` in /api/live/status is what tells the two apart over a week.
 
    NOT tokenDelegate, which is the other staking action and would double every row: the same wallet
    signs cDeposit to move HYPE into its staking balance and then tokenDelegate to choose a

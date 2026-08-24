@@ -122,20 +122,31 @@ rule for, in a feed whose whole value is that its numbers were measured rather t
 `explorerTxs` stream, `wei` at eight decimals. **Not `tokenDelegate`**, which the same wallet signs
 minutes later for the same amount to pick a validator: counting both turns one event into two rows.
 
-Nothing on the chain marks the moment a withdrawal matures. The reference channel does not read it
-either - it schedules it, and its own history proves that: every finalization whose initiation also
-falls inside the fixture pairs with it at seven days to the second (five pairs, worst three
-seconds off). So the queue is remembered on disk and replayed at `+7d`. On disk because a
-seven-day timer in memory, on a box that deploys several times a day, never fires.
+Nothing on the chain marks the moment a withdrawal matures - no transaction is signed for it. The
+reference channel does not read it either, it schedules it, and its own history says so: five
+initiated/finalized pairs inside the fixture, all seven days apart to the second.
+
+**The venue says the same thing, and says it 208 times.** `delegatorHistory` records a withdrawal
+twice - `phase: "initiated"` and later `phase: "finalized"` - so the queue is measurable directly:
+190 staking wallets off the map's own leaderboard, 208 pairs matched by wallet and amount, every
+one 7.00000 days apart, worst 1.1 seconds. So the queue is remembered on disk and replayed at
+`+7d`. On disk because a seven-day timer in memory, on a box that deploys several times a day,
+never fires.
+
+That second ledger record is also the alternative to scheduling, and it is deliberately not used:
+it is readable only per address, so it means polling wallets to learn something already known the
+moment the withdrawal was signed.
 
 The floor is **100,000 HYPE - a floor in coin, not in dollars**. Their smallest row is $5.55M and a
 $6.15M row also appears, so no dollar threshold separates them; every one of the twenty-eight rows
 is at or above 100.0K HYPE and three are exactly that.
 
-Twelve minutes of the whole chain's transaction stream carried no staking action at all. That is
-what a few dozen a day looks like through a twelve-minute window - and is also exactly what a
-watcher wired to a field that does not exist looks like, so the shape was confirmed against
-transactions that had already happened rather than by waiting: `delegatorHistory` names a staking
+Thirty minutes of the whole chain's transaction stream - 25,205 transactions - carried no staking
+action of any size. That is exactly what a watcher wired to a field that does not exist looks like,
+so both halves were measured rather than assumed. **The rate**: 190 staking wallets off the map's
+leaderboard produced ten ledger records in twenty-four hours between them and none in the last
+hour, so a quiet half hour is the expected reading. **The shape**: confirmed against transactions
+that had already happened rather than by waiting - `delegatorHistory` names a staking
 wallet's records with their hashes, and the explorer's `txDetails` says what it calls each one.
 Those transactions are the fixtures `verify:stake` drives the watcher with.
 
@@ -180,12 +191,12 @@ Those transactions are the fixtures `verify:stake` drives the watcher with.
 
 - The census's own numbers are the only honest measure of coverage, and it needs a busy market to
   say much: on a quiet night it finds two hundred events of which none clear $50K.
-- **The staking watcher has not yet seen a real event.** It is wired to a stream that carries a
-  few dozen staking actions a day chain-wide and a large one about one and a half times a day, so
-  `stake.actions` in `/api/live/status` should climb within hours and `stake.staked` +
-  `stake.unstakeInitiated` within days. If `actions` is still zero after a day, the premise is
-  wrong and the fallback is polling `delegatorSummary` for the accounts the map already sweeps -
-  `delegated`, `undelegated` and `totalPendingWithdrawal` moving IS the event, and three of the
-  first eighty leaderboard addresses stake.
+- **The staking watcher has not yet seen a live event, and at the measured rate it will not for
+  hours.** Both premises are measured - the action shape from `txDetails`, the rate from the ledger
+  - so the remaining question is only whether `explorerTxs` carries these particular actions, and
+  `stake.actions` in `/api/live/status` is the answer. It should be nonzero within a day. If it is
+  still zero after that, the fallback is polling `delegatorSummary` for the accounts the map
+  already sweeps: `delegated`, `undelegated` and `totalPendingWithdrawal` moving IS the event, and
+  190 of the first 300 leaderboard addresses stake.
 - The map's sweep is a sample by construction. Six thousand accounts is not the book; a venue-wide
   picture needs a node.
