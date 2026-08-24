@@ -278,7 +278,26 @@ for (const [type, key] of [['rect', 'line'], ['rect', 'fill'], ['trend', 'text']
     JSON.stringify(ch.get()));
 }
 
-/* ------------------------------------------------------------- 7. the grid is a rectangle */
+/* ------------------------------------------------------ 7. one door onto the colour surface */
+
+/* A second way to pick a colour is how the product had two in the first place. Every surface that
+   offers a colour goes through color-control.js; the raw picker is opened by that module and by
+   nothing else, so it stays the thing behind the "custom" button rather than a rival to it. */
+{
+  const { readFileSync, readdirSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const { fileURLToPath } = await import('node:url');
+  const LIB = fileURLToPath(new URL('../web/lib/', import.meta.url));
+  const ALLOWED = new Set(['color-control.js', 'color-picker.js']);
+  const rogue = readdirSync(LIB)
+    .filter((f) => f.endsWith('.js') && !ALLOWED.has(f))
+    .filter((f) => /openColorPicker/.test(readFileSync(join(LIB, f), 'utf8')));
+  check('only the colour control opens the raw picker',
+    rogue.length === 0,
+    `${rogue.join(', ')} reach past it - a second door onto a colour is how this product came to have two`);
+}
+
+/* ------------------------------------------------------------- 8. the grid is a rectangle */
 
 {
   const widths = [...new Set(PALETTE_ROWS.map((r) => r.length))];

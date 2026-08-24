@@ -224,12 +224,17 @@ export function sync(canvas, geom, change) {
   const bounds = id && geom && !Tools.dragging() ? Tools.boundsOf(id, geom) : null;
 
   if (!bounds) {
+    /* ONLY THE SURFACE THIS BAR OWNS, and checked BEFORE the bar is dropped or `contains` has
+       nothing left to ask. `closeColourPop` shuts whichever colour surface is open anywhere, and
+       this branch runs on every frame in which no drawing is selected - so it was quietly closing
+       the settings window's colour surface, a second after it opened, from the other side of the
+       application. */
+    if (bar && bar.contains(colourPopOwner())) closeColourPop();
     if (bar) {
       bar.remove();
       bar = null;
     }
     closePop();
-    closeColourPop();
     return;
   }
 
