@@ -110,15 +110,17 @@ const status = {
 
 /* WHAT SIZE IS A TWAP, ACTUALLY.
  *
- * The publish floor is a guess and has been twice - two hundred and fifty thousand, then fifty
- * thousand, then ten million - and at ten million the feed has printed none at all. Guessing again
- * is not the way to settle it, and it does not have to be: by the time a start reaches this line
- * its notional is already computed, so the sizes are free to keep. Every discovered start is
- * counted into a band whatever the floor does with it, which turns "what should the floor be" into
- * a reading rather than an argument - and answers the question the floor is really asking, which is
- * how many rows an hour a reader would see.
+ * The floor is ten million because that is where the reference channel's own floor sits, measured
+ * off twenty days of it and held there by verify:flowsfilters. So a night with no TWAP rows is
+ * parity working, not a hole - and the way to know which of those it is, on any given night, is to
+ * count what the floor turned away rather than to reason about it.
  *
- * Buckets are decades because the answer is an order of magnitude, not a number. */
+ * It costs nothing: by the time a start reaches this line its notional is already computed. Every
+ * discovered start is counted into a decade band whatever the floor then does with it, and the
+ * status reports starts per hour at or above each decade. If the reference channel ever moves its
+ * floor, this says immediately what following it would cost or buy in rows a reader sees.
+ *
+ * Decades, because the answer is an order of magnitude rather than a number. */
 const BANDS = [10_000, 100_000, 1_000_000, 10_000_000, 100_000_000];
 const bandCount = new Array(BANDS.length + 1).fill(0);
 let bandSince = 0;
