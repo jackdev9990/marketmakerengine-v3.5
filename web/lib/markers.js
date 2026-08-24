@@ -6,8 +6,10 @@
  *
  * Three things make this readable rather than a wall of horizontal lines:
  *
- *  - Labels are collision-aware. Two levels on the same price would otherwise print on top of each
- *    other; the second is nudged down by one line height so both stay legible.
+ *  - Labels are collision-aware, and BOUNDED. Two levels a few dollars apart would print on top of
+ *    each other, so the second sits one row over with a leader back to its own line. Only one row:
+ *    past that a tag stops being a name for a line and becomes a box claiming a price it is not
+ *    at, so the extra names drop instead - the line and the scale still say where the level is.
  *  - Each period rounds to its own tick multiple. A weekly VAH quoted to the dollar is noise;
  *    quoted to the nearest $4 it is a level.
  *  - Rendering order is a setting, because a marker drawn over the clusters hides the data on a
@@ -341,15 +343,21 @@ export function drawMarkers(ctx, levels, geom, cfg) {
    * three floating pieces. Above and below now run the full width, and astride stops flush at the
    * box, which is the reference's own look. */
   for (const s of shown) {
-    /* WHERE A LEVEL'S LINE BEGINS is where its period did.
+    /* WHERE A LEVEL'S LINE BEGINS. Three answers, and the owner has now seen all three.
      *
-     * It began at 55% of the pane, which is not a fact about anything - a number chosen so the
-     * line would be short. So yesterday's high started in the middle of the screen and moved when
-     * the pane was resized, and on a view that sits entirely inside today it stopped short of the
-     * left edge for no reason a reader could name. A period that started before the loaded window
-     * gives x = 0 and the line spans, which is what the reference draws and what puts the tag hard
-     * against the left edge. `Extend left` still overrides it, which is the only thing that
-     * control could ever have meant. */
+     * Where its period began is the truest and is not uniform: today starts at this morning s open
+     * and last month starts off the left of the window, so six periods draw six left edges and the
+     * tags step down the screen in a staircase - "the daily is one size and the previous day is
+     * further out to the left".
+     *
+     * The whole chart is uniform and too much - "a dash is a horizontal ray and it goes through my
+     * whole left side". A level is furniture; it does not have to cross everything to be read.
+     *
+     * One column part of the way across is both: every line starts on the same vertical, and the
+     * left half of the chart stays clear. It is a place on the SCREEN rather than a fact about a
+     * period, which is the point - the tags line up whatever periods happen to be on. That is the
+     * shipped answer; the other two are one button away on the Markers page, and a period may
+     * still be given the whole width on its own. */
     s.x0 = s.P.extendLeft ? 0
       : (cfg.lineStart === 'Where each period began' && typeof geom.startX === 'function'
         ? geom.startX(s.period)

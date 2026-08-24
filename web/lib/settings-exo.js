@@ -871,6 +871,11 @@ function bigTradeGroups() {
       title: 'Big Trades: Live II',
       fields: {
         behindCpr: bool('Behind CPR', false),
+        keepOffCandles: bool('Keep the flow off the candles', true,
+          'A print in the flow is placed by how long ago it arrived, not by when it happened. '
+          + 'On, the flow is confined to the empty space after the newest bar - which the chart '
+          + 'widens to hold it - so a bubble can never be read as a trade at the time it sits '
+          + 'over. Off is the reference behaviour: the flow marches back across the candles.'),
         timeFlow: bool('Time Flow', true),
         flowSpeed: num('Speed (Steps/s)', 50, 1, 240, 1),
         stepSpacing: num('Step Spacing', 1, 0, 40, 1),
@@ -1210,9 +1215,9 @@ function periodRows(g, prefix, title, head, order, tickRows) {
   const rows = [
     { row: [gate, `${g}.color`], label: `Show ${title}`,
       help: 'The switch for this whole period, and the colour every one of its levels starts from.' },
-    { path: `${g}.extendLeft`, gate, label: 'Extend left across the whole chart',
-      tip: 'Off draws each level from the middle of the view to the right edge, which keeps the '
-        + 'older bars clear. On runs it edge to edge.' },
+    { path: `${g}.extendLeft`, gate, label: 'Give this period the whole width',
+      tip: 'On, this period draws edge to edge. Off, it starts where every other line starts - '
+        + 'see Where the lines start on the Markers page, which answers it for all six at once.' },
     { head: `${head} - levels`, gate, columns: ['on', 'line', 'ink', 'tag', 'price'] },
   ];
   for (const key of order) {
@@ -1866,6 +1871,7 @@ export const EXO_PAGES = {
     { id: 'btFlow', label: 'Big Trades: Live II', rows: [
       { head: 'Live Trades:' },
       'btFlow.behindCpr',
+      'btFlow.keepOffCandles',
       { row: ['btFlow.timeFlow', 'btFlow.flowSpeed'], label: 'Time Flow, Speed (Steps/s)' },
       'btFlow.stepSpacing',
       'btFlow.flowDirection',
