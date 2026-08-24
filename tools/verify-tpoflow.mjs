@@ -12,8 +12,10 @@
  *      is actually painted, because a chart mode that draws nothing is worse than a board.
  *   3. IT BELONGS TO THE TAB. A profile tab used to strip the candles off every other tab in the
  *      panel, because the flag lives in a settings tree the whole panel shares.
- *   4. A SAVED BOARD BECOMES A CHART. Records written before this change still open.
- *   5. THE HOSTILE INSTRUMENTS still load: a venue with no footprint, an unknown symbol, a cheap
+ *   4. TURNING IT OFF IS REMEMBERED. The legend's quick menu writes the settings tree; the tab
+ *      record has to hear about it, or the next switch puts the profiles back.
+ *   5. A SAVED BOARD BECOMES A CHART. Records written before this change still open.
+ *   6. THE HOSTILE INSTRUMENTS still load: a venue with no footprint, an unknown symbol, a cheap
  *      coin whose tick ladder is nothing like BTC's.
  *
  * An HTTP status from the API is not a JavaScript fault - an unknown symbol 404s by definition -
@@ -152,6 +154,52 @@ console.log('\nthe dress belongs to the tab');
   await page.waitForTimeout(9000);
   const c = await settingsOf(page);
   check(c.mode && c.candle === 'None', 'switching back puts the profile dress on again');
+  await page.close();
+}
+
+console.log('\nturning the mode off is remembered');
+{
+  /* The mode is reachable from the legend's quick menu as well as from the door, and that menu
+     writes the settings tree. Turning it off used to restore the candles and leave tpoMode true
+     on the record, so the next tab switch or reload put the profiles back over a chart somebody
+     had just undressed.
+
+     FINDING THE ROW: the legend is drawn on the canvas, so there is nothing to query. Hovering a
+     legend row sets the canvas cursor to `pointer` - the app saying, through the DOM, where its
+     own hit boxes are - so the column is swept and the rows that answer are clicked. Same
+     technique as verify:tpomenu, which is where it was worked out. */
+  const { page } = await panel([TPO_TAB]);
+  const box = await page.locator('#chart').boundingBox();
+  const cursor = () => page.evaluate(() => getComputedStyle(document.getElementById('chart')).cursor);
+  const spots = [];
+  for (let y = 50; y <= 200; y += 3) {
+    await page.mouse.move(box.x + 46, box.y + y);
+    if (await cursor() === 'pointer') spots.push(y + 5);
+  }
+  let opened = false;
+  for (const y of spots) {
+    await page.mouse.click(box.x + 46, box.y + y);
+    await page.waitForTimeout(300);
+    if (await page.locator('.ctxmenu .ctx-item', { hasText: 'TPO Chart mode' }).count().catch(() => 0)) {
+      opened = true;
+      break;
+    }
+    await page.keyboard.press('Escape').catch(() => {});
+    await page.waitForTimeout(120);
+    await page.keyboard.press('Escape').catch(() => {});
+  }
+  check(opened, `the quick menu opens from the legend (${spots.length} pointer spots)`);
+  if (opened) {
+    await page.locator('.ctxmenu .ctx-item', { hasText: 'TPO Chart mode' }).first().click({ timeout: 4000 });
+    await page.waitForTimeout(2500);
+    const s = await settingsOf(page);
+    check(!s.mode && s.candle !== 'None', `the candles come back (${s.mode}/${s.candle})`);
+    const remembered = await page.evaluate(() => {
+      const t = JSON.parse(localStorage.getItem('orderflow.tabs.v2.vtpf') || '{}');
+      return t.tabs && t.tabs[0] ? t.tabs[0].tpoMode : 'no record';
+    });
+    check(remembered === false, `and the tab record says so, so a reload agrees (tpoMode=${remembered})`);
+  }
   await page.close();
 }
 

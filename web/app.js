@@ -21,6 +21,7 @@ import { setTicker } from './lib/ticker.js';
 import {
   PALETTE, applyPalette, fontStack, short, full, shadeBasis, drawClusters, drawClusterText, drawCandle, drawPoc,
   drawStacks, drawSideProfile, drawVwap, drawLevels, drawTpo, drawVaLines, nakedPocs, drawNakedPocs,
+  mergeCells, mergeFactor,
 } from './lib/draw.js';
 import { drawDBars, drawOi, drawNetSide, drawFpbs, drawBigPane, drawVol, drawTrades } from './lib/panes.js';
 import { openDomTape, closeDomTape, syncDomTape } from './lib/dom-window.js';
@@ -1953,6 +1954,15 @@ function syncTpoMode() {
     }
   }
   saveSettings(S.settings);
+  /* AND THE TAB REMEMBERS, because the tab is where this flag lives.
+   *
+   * The mode is reachable from the legend's quick menu and from TPO settings as well as from the
+   * door that opens a profile tab, and those two write the settings tree and nothing else. So
+   * turning it off on a profile tab restored the candles and left tpoMode true on the record -
+   * and the next tab switch, or the next reload, put the profiles back over a chart somebody had
+   * just undressed. Writing the record here covers every door at once, and it writes the value
+   * that was just applied, so the load path's own stateToTab is a no-op after it. */
+  stateToTab();
   chrome();
   schedule();
 }
@@ -3741,11 +3751,28 @@ function draw() {
      profile BAR LENGTH setting - so one control drove two unrelated things and the reference's
      own pair of controls behaved as one. Bar length is resolved per bar inside the renderer now,
      from that same setting, which is where it belongs. */
-  const basisFor = shadeBasis(bars, cfg('cluster.shadeCalc'), cfg('chart.barWidthSensitivity') * 1e5, cfg('cluster.adaptiveMemory'));
   const dense = cfg('chart.fastMode') && bw < cfg('chart.fastModeRatio');
   /* Is a footprint ladder actually being drawn? Void means candles only. */
   const clusterOn = cfg('chart.clusterMode') !== 'Void';
   const cellH = (tick / (S.vp.priceHi - S.vp.priceLo)) * L.price.h;
+  /* ---- ROWS MERGE RATHER THAN VANISH ----
+   *
+   * How many ticks are drawn as one row, so that a row still clears the floor at this zoom. One
+   * on any view where a tick is already tall enough, which is every view the chart is read at
+   * closely - so the ordinary case is bit-for-bit what it was.
+   *
+   * See mergeCells() in draw.js for the three rules that keep this honest; the short version is
+   * that it sums, it never invents, and the cell TEXT is never merged. */
+  const mergeK = clusterOn && cfg('chart.clusterAutoMerge')
+    ? mergeFactor(cellH, cfg('chart.minClusterPx')) : 1;
+  const clusTick = tick * mergeK;
+  const clusCellH = cellH * mergeK;
+  /* The cluster pass reads its bars through here. The SHADE BASIS reads them through the same
+     function, because a basis measured over one-tick rows and spent on rows of twelve of them
+     saturates every cell on the screen - the two have to be looking at the same ladder. */
+  const clusBarOf = mergeK > 1 ? (b) => mergeCells(b, mergeK, tick) : (b) => b;
+  const basisFor = shadeBasis(mergeK > 1 ? bars.map(clusBarOf) : bars,
+    cfg('cluster.shadeCalc'), cfg('chart.barWidthSensitivity') * 1e5, cfg('cluster.adaptiveMemory'));
   /* WHICH NUMBERS A FIXED-RANGE PROFILE IS ABOUT TO COVER.
    *
    * The profile is opaque and draws IN FRONT - the only stacking that works here, because behind
@@ -3837,9 +3864,19 @@ function draw() {
    * Raising the multiplier shortens every row: at x100 a row is ten dollars, at x20 it is two, so
    * the same price window gives cells a fifth the height. That is the trade being made, and it is
    * a setting now rather than a constant. */
+  /* The height that decides this is the height of a DRAWN row, which after a merge is K ticks
+     tall - so the question is "can this chart draw a readable row", not "is one tick readable".
+     The width floor comes down with it: five pixels was the width a two-column PROFILE needs,
+     applied to every mode including the ones that need none, and it is the reason a zoomed-out
+     one-minute chart went bare. A colour-encoded cell reads at two. */
   const showClusters = cfg('chart.showMainChart')
-    && cellH >= cfg('chart.minClusterPx') && bw >= 5;
-  clustersSuppressed = showClusters || !cfg('chart.showMainChart') ? 0 : cellH;
+    && clusCellH >= cfg('chart.minClusterPx') && bw >= 2;
+  clustersSuppressed = showClusters || !cfg('chart.showMainChart') ? 0
+    : (bw < 2 ? -bw : clusCellH);
+  /* diagnostic: cheap, read-only. The numbers that decide whether a footprint is on screen at
+     all, so a probe can state WHY it is not instead of guessing from pixels. */
+  window.__clusDiag = { mode: cfg('chart.clusterMode'), bw, cellH, clusCellH, mergeK, tick, count: S.vp.count, showClusters };
+  clusterMerged = showClusters && mergeK > 1 ? mergeK : 0;
 
   /* Bid-Ask prints two numbers per cell and needs about twice the width of Volume or Delta. At a
      phone's bar width that is the difference between a full footprint and none at all, and the
@@ -4073,7 +4110,15 @@ function draw() {
       const gutterW = cw >= 90 ? Math.min(26, cw * 0.18) : 0;
       const geomClus = gutterW ? { ...geom, x: geom.x + gutterW, w: cw - gutterW } : geom;
       const ccBar = gutterW ? { ...cc, candleGutterW: gutterW, noCenterGutter: true } : cc;
-      if (phase !== 'candles') drawClusters(ctx, b, geomClus, ccBar, basisFor);
+      /* The fill pass draws the MERGED ladder on the merged lattice - a row is clusTick tall in
+         price and clusCellH tall on screen. Everything else in this function keeps the true tick:
+         the numbers, the point of control, the imbalances and the value area are all statements
+         about one price level, and a merge is a statement about pixels. */
+      if (phase !== 'candles') {
+        drawClusters(ctx, clusBarOf(b),
+          mergeK > 1 ? { ...geomClus, tick: clusTick, cellH: clusCellH } : geomClus,
+          ccBar, basisFor);
+      }
       /* A full-width body cannot sit on top of the thing it summarises - but the answer is a
        * NARROW body, not a hollow one.
        *
@@ -5859,6 +5904,11 @@ function clampTraced(why) {
 }
 
 let clustersSuppressed = 0;
+/* How many ticks are being drawn as one cluster row, or zero when every row is one tick. Stated
+   in the status bar: a coarser grid than the one the tick control names is a fact about what is
+   on the screen, and a chart that quietly redraws itself at a different resolution is the shape
+   of bug that gets reported months later as "your numbers do not match". */
+let clusterMerged = 0;
 /* Why the numbers inside the cells are not there.
  *
  * "I cannot see the numbers" was asked five times, and every answer was a different guess, because
@@ -5944,9 +5994,16 @@ function paintChrome() {
      * silently swapping to plain candles when the tick multiplier goes up reads as a bug. */
     /* Priority: a suppressed cluster grid, then a clamped window, then provenance. The first two
        are the chart NOT doing what was asked; the third is only where the numbers came from. */
-    sbSource: clustersSuppressed
-      ? `clusters hidden - rows are ${clustersSuppressed.toFixed(1)}px, zoom the price axis in`
-      : textBlocked || S.windowNote || S.srcLabel || '',
+    /* WHICH constraint. This said "rows are too short, zoom the price axis in" whatever the
+       reason, including when the rows were fine and the BARS were three pixels wide - advice that
+       cannot work, for a cause it names wrongly. */
+    sbSource: clustersSuppressed < 0
+      ? `clusters hidden - bars are ${(-clustersSuppressed).toFixed(1)}px wide, zoom in`
+      : clustersSuppressed
+        ? `clusters hidden - rows are ${clustersSuppressed.toFixed(1)}px, zoom the price axis in`
+        : clusterMerged
+          ? `${clusterMerged} ticks per cluster row at this zoom`
+          : textBlocked || S.windowNote || S.srcLabel || '',
   });
 }
 
