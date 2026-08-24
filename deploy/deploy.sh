@@ -133,13 +133,13 @@ systemctl restart liquiditycharts
 # Rule 8, learned 2026-08-24 after two outages in one night: A RESTART THAT COMES BACK IS NOT A
 # DEPLOY THAT WORKED.
 #
-# The old check was `sleep 6` and one curl. Both of the night's failures passed it. A service that
-# crash-loops every forty seconds is `active` and answers 200 for most of each cycle, so a single
+# The old check was "sleep 6" and one curl. Both of the night's failures passed it. A service that
+# crash-loops every forty seconds is "active" and answers 200 for most of each cycle, so a single
 # sample taken six seconds in reports a healthy deploy over a site that is down - and both times it
 # was found minutes later by hand, which on a night nobody is watching is hours.
 #
 # So the deploy WATCHES it settle: the restart counter must not move, and a real endpoint must
-# answer, sampled across half a minute. NRestarts is the honest signal - `systemctl restart` resets
+# answer, sampled across half a minute. NRestarts is the honest signal - "systemctl restart" resets
 # it to zero, so anything above zero afterwards is the service dying on its own.
 #
 # NOTE THE BACKSLASHES. This heredoc is UNQUOTED, deliberately - $DIR, $RT and $HASH are meant to
