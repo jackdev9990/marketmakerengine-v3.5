@@ -53,7 +53,7 @@ import { startHlFillsWs, hlAskFills, hlWatchFills, hlFillsWsReady, hlFillsWsStat
 /* THE OTHER HALF OF THIS FEED. A quarter of the public tape carries a zero hash, which is a TWAP
    slice - see hlTwap.ts. The tape loop below hands those over; what comes back is an announced
    order, which travels the same pipe as everything else here. */
-import { startHlTwap, noteTwapSlice, hlTwapStatus, type TwapStart } from './hlTwap.js';
+import { startHlTwap, noteTwapSlice, noteTwapOrder, hlTwapStatus, type TwapStart } from './hlTwap.js';
 /* THE ONE EVENT IN THE REFERENCE CHANNEL THAT IS NOT ABOUT A POSITION: a desk arriving with
    money. It comes off Hyperliquid's global transaction stream, which costs nothing from the /info
    budget this box spends on the map sweep. See hlChain.ts. */
@@ -463,7 +463,22 @@ function flush(): void {
  * is the last fill's - the moment it finished. This is what the channels publish: one line, one
  * notional, one price.
  */
-const BURST_MS = 2500;
+/* EIGHT SECONDS, AND THE ARCHIVE IS WHY.
+ *
+ * Two days of recorded rows, audited for the same wallet, coin and side arriving twice inside a
+ * few seconds: seventeen cases, every one of them 2.8 to 3.0 seconds apart, and every one splitting
+ * in the same ratio - 57.7K then 230.8K, 43.1K then 172.3K, 215.8K then 862.6K. One in four, then
+ * three in four. That is not two liquidations. That is ONE order whose fills reached this process
+ * in two deliveries - a watched wallet's live updates, then the rest of the same order - with the
+ * gap between them just wider than the window that decides an event has finished.
+ *
+ * The key already carries the ORDER id, so a longer window can only ever merge fills of the same
+ * order: it cannot glue two liquidations together, however close they land. What it costs is
+ * latency, and a row that appears five seconds later but says the whole truth is worth more than a
+ * row that appears at once and says a quarter of it - especially since the quarter looks exactly
+ * as authoritative as the whole.
+ */
+const BURST_MS = Number(process.env.HL_BURST_MS ?? 8000);
 interface Burst { liq: HlLiquidation; notional: number; timer: NodeJS.Timeout }
 const bursts = new Map<string, Burst>();
 
@@ -1127,7 +1142,7 @@ export async function startHlLiq(coinLimit = Number(process.env.HL_LIQ_COINS ?? 
      forced close back together. */
   /* Straight to the ring, like a TWAP: a deposit is one event with a hash of its own and needs
      none of collect()'s machinery, which exists to glue the many fills of one forced close. */
-  startHlChain((d: ChainDeposit) => push({ ...d }));
+  startHlChain((d: ChainDeposit) => push({ ...d }), noteTwapOrder);
   startHlTwap((e: TwapStart) => push({
     ...e,
     /* The price a TWAP row carries is the mark it was PRICED at, not a print - the order has not
