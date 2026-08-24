@@ -1042,6 +1042,16 @@ export function renderFlows(host, handlers = {}) {
    * there is something to scroll, or the recording runs out. Bounded, because a filter of $1M on
    * a calm week would otherwise walk the whole archive in one go. */
   async function fill(maxPages = 10) {
+    /* AND IT ENDS AT THE BOTTOM, WHICH IS WHERE IT STARTED.
+     *
+     * loadOlder holds the reader's place - it drops the stick-to-bottom and anchors the view, so a
+     * page inserted above what somebody is reading does not move it. Correct when a reader scrolled
+     * up. Wrong here: this runs on OPEN, before anyone has read anything, and each page it pulls
+     * pushed the newest rows further below the fold. On a quiet morning the feed opened on last
+     * night - the newest thing on screen nine hours old, and no new print coming to correct it,
+     * because it is quiet. So this remembers where the feed was before it started paging and puts
+     * it back. */
+    const wasStuck = state.stuck;
     for (let i = 0; i < maxPages; i++) {
       if (state.exhausted) break;
       if (state.scroller.scrollHeight > state.scroller.clientHeight + 40) break;
@@ -1049,6 +1059,7 @@ export function renderFlows(host, handlers = {}) {
       await loadOlder();
       if (state.rows.length === before) break;
     }
+    if (wasStuck) toBottom();
   }
 
   scroller.addEventListener('scroll', () => {
