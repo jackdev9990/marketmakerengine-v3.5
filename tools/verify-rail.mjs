@@ -45,6 +45,10 @@ const geo = await page.evaluate(() => {
   return {
     rail: Math.round(r.width), slot: g(slot), btn: g(btn), side: side ? g(side) : null,
     radius: getComputedStyle(btn).borderRadius,
+    /* The corner the THEME asks for. Pinning a number here meant the gate went red the day the
+       chrome settled on one curve - the rail was still correct, the expectation was stale - so it
+       reads the token and checks the button agrees with it. */
+    token: getComputedStyle(document.documentElement).getPropertyValue('--r').trim(),
     glyph: btn.querySelector('svg') ? Number(btn.querySelector('svg').getAttribute('width')) : 0,
     box: btn.querySelector('svg') ? btn.querySelector('svg').getAttribute('viewBox') : '',
   };
@@ -55,7 +59,8 @@ for (const [k, v] of Object.entries(want)) {
   if (same(geo[k], v)) ok.push(`${k} ${JSON.stringify(v)}`);
   else fail.push(`${k}: ${JSON.stringify(geo[k])}, expected ${JSON.stringify(v)}`);
 }
-if (!geo.radius.startsWith('6px')) fail.push(`button radius ${geo.radius}, expected 6px`);
+if (!geo.radius.startsWith(geo.token)) fail.push(`button radius ${geo.radius}, expected the theme's --r (${geo.token})`);
+else ok.push(`radius ${geo.radius}, the theme's own --r`);
 
 /* 2. EVERY BUTTON HAS A NAME. A column of unlabelled buttons is a toolbar nobody can use
       without sight, and it costs one attribute. */
