@@ -63,9 +63,18 @@ for (const c of CASES) {
   await page.reload({ waitUntil: 'domcontentloaded' });
 
   let f = null;
-  for (let i = 0; i < 40 && !f; i++) {
+  for (let i = 0; i < 90 && !f; i++) {
     for (const fr of page.frames()) if (await fr.locator('.tpf-canvas').count().catch(() => 0)) { f = fr; break; }
     if (!f) await page.waitForTimeout(500);
+  }
+  /* SAY SO, rather than dereferencing null three lines later. When the board is slow to arrive -
+     which it is when several browsers are driving this server at once - the next line read
+     `.locator` off nothing and the whole gate died with a TypeError, which reads as a broken
+     product rather than as a check that ran out of patience. */
+  if (!f) {
+    console.error('  FAIL  the TPO Flow board never appeared - no frame carried .tpf-canvas');
+    await browser.close();
+    process.exit(1);
   }
   if (!f) {
     console.log(`  FAIL  ${c.name}: the board never mounted`);
