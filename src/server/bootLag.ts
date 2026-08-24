@@ -57,6 +57,7 @@
  */
 
 import { PerformanceObserver, constants } from 'node:perf_hooks';
+import { writeFileSync } from 'node:fs';
 
 const SLOW_STEP_MS = 200;
 const SLOW_LAG_MS = 400;
@@ -122,9 +123,51 @@ function watchGc(): void {
   done.unref?.();
 }
 
+/* WHEN THE TWO CHEAP MEASUREMENTS RUN OUT, which they did.
+ *
+ * The gc observer proved the boot stalls were synchronous work rather than V8, and the step timers
+ * proved they were not any named boot step. That leaves "some callback", which is where this used
+ * to stop and where async_hooks was reached for and took production down.
+ *
+ * V8's own sampling profiler is the tool that was wanted all along. It samples on a timer instead
+ * of instrumenting every async resource, so its cost does not scale with how busy the process is -
+ * the specific property async_hooks lacked. It stays OFF unless BOOT_PROFILE names a file, it
+ * stops on its own, and it cannot change what it is measuring the way a stack capture per promise
+ * did.
+ *
+ *   systemctl set-environment, or a drop-in with Environment=BOOT_PROFILE=/tmp/boot.cpuprofile
+ *   then: node tools/readprofile.mjs /tmp/boot.cpuprofile
+ */
+async function profileBoot(out: string, ms: number): Promise<void> {
+  try {
+    const { Session } = await import('node:inspector/promises');
+    const session = new Session();
+    session.connect();
+    await session.post('Profiler.enable');
+    await session.post('Profiler.start');
+    console.log(`[boot] cpu profile running for ${ms / 1000}s -> ${out}`);
+    const stop = setTimeout(async () => {
+      try {
+        const { profile } = await session.post('Profiler.stop');
+        writeFileSync(out, JSON.stringify(profile));
+        console.log(`[boot] cpu profile written to ${out}`);
+      } catch (e) {
+        console.warn(`[boot] cpu profile failed: ${e instanceof Error ? e.message : String(e)}`);
+      } finally {
+        session.disconnect();
+      }
+    }, ms);
+    stop.unref?.();
+  } catch (e) {
+    console.warn(`[boot] cpu profile could not start: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
 /** Watch for stalls the steps cannot account for, through the first few minutes. */
 export function watchBootLag(): void {
   watchGc();
+  const profileTo = process.env.BOOT_PROFILE;
+  if (profileTo) void profileBoot(profileTo, WATCH_MS);
   let prev = Date.now();
   let worst = 0;
   const timer = setInterval(() => {
