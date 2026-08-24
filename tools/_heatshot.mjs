@@ -35,12 +35,12 @@ await p.evaluate((k) => localStorage.setItem(k, JSON.stringify({ tabs: [{ fresh:
 await p.reload({ waitUntil: 'domcontentloaded' });
 const f = p.frameLocator('iframe[src*="chart.html"]');
 await p.waitForTimeout(3500);
-await f.getByText(/^Liquidation map$/).first().click({ timeout: 20000 });
+await f.getByText(/^(Liq Map|Liquidation map)$/).first().click({ timeout: 20000 });
 await f.locator('.lv-page, .lm-page, canvas').first().waitFor({ timeout: 25000 }).catch(() => {});
 await p.waitForTimeout(9000);
 await p.screenshot({ path: `${out}-map.png` });
 
-for (const tab of ['Heatmap', 'Stops']) {
+for (const tab of ['Stops']) {
   const hit = await f.getByText(new RegExp(`^${tab}$`)).first().click({ timeout: 12000 }).then(() => true).catch(() => false);
   if (!hit) { console.log(`  ${tab}: tab not found`); continue; }
   await p.waitForTimeout(9000);

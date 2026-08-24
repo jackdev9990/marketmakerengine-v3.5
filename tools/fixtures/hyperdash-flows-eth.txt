@@ -1,0 +1,14 @@
+# Hyperdash Flows, 2026-08-23 16:16-17:39 local (UTC+2). The first window where our new detector
+# was live for the whole of it - production shipped 84f995a at 14:17Z / 16:17 local.
+[2026-08-23 16:16] Hyperdash Flows: 🟢 #TRUMP Liquidated Short: $115.35K at $2.7851
+[2026-08-23 16:22] Hyperdash Flows: 🟢 #ZEC Liquidated Short: $51.58K at $859.644
+[2026-08-23 16:22] Hyperdash Flows: 🟢 #TRUMP Liquidated Short: $94.12K at $2.896
+[2026-08-23 16:42] Hyperdash Flows: 🔴 #ETH Liquidated Long: $71.31K at $2,405.79
+[2026-08-23 16:42] Hyperdash Flows: 🔴 #ETH Liquidated Long: $72.63K at $2,404.73
+[2026-08-23 16:42] Hyperdash Flows: 🔴 #ETH Liquidated Long: $192.34K at $2,404.29
+[2026-08-23 16:43] Hyperdash Flows: 🔴 #ETH Liquidated Long: $119.39K at $2,387.80
+[2026-08-23 16:43] Hyperdash Flows: 🔴 #ETH Liquidated Long: $56.41K at $2,387.80
+[2026-08-23 16:43] Hyperdash Flows: 🔴 #ETH Liquidated Long: $64.37K at $2,387.80
+[2026-08-23 16:43] Hyperdash Flows: 🔴 #XRP Liquidated Long: $436.72K at $1.4737
+[2026-08-23 16:43] Hyperdash Flows: 🔴 #XRP Liquidated Long: $55.21K at $1.4737
+[2026-08-23 17:39] Hyperdash Flows: 🟢 #XPL Liquidated Short: $53.52K at $0.110617

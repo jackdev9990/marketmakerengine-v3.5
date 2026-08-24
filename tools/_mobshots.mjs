@@ -28,7 +28,7 @@ const shot = async (name, drive) => {
   await page.waitForSelector('body.chart-ready', { timeout: 30000 }).catch(() => {});
   await page.waitForTimeout(2500);
   try { if (drive) await drive(page); } catch (e) { errs.push('DRIVE ' + String(e).split('\n')[0].slice(0, 90)); }
-  await page.screenshot({ path: join(OUT, `${name}.png`) });
+  await page.screenshot({ path: join(OUT, `${name}.png`), ...(process.env.CLIP ? { clip: JSON.parse(process.env.CLIP) } : {}) });
   console.log(name.padEnd(16), errs.length ? 'ERR ' + errs.slice(0, 2).join(' | ') : 'clean');
   await ctx.close();
 };

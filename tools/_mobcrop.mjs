@@ -22,5 +22,5 @@ const page = await ctx.newPage();
 await page.goto('http://localhost:8080/chart.html', { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(6000);
 if (sel) { await page.locator(sel).first().click(); await page.waitForTimeout(900); }
-await page.screenshot({ path: out, clip: { x: 0, y: 0, width: 390, height: 110 } });
+await page.screenshot({ path: out, clip: { x: 0, y: 760, width: 390, height: 84 } });
 await b.close();

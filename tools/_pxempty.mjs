@@ -1,0 +1,21 @@
+import { chromium } from 'playwright-core';
+import { readdirSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+const OUT=process.argv[2];
+function findChromium(){const root=join(process.env.LOCALAPPDATA??'','ms-playwright');const dirs=readdirSync(root).filter(d=>/^chromium-\d+$/.test(d)).sort((a,b)=>Number(b.split('-')[1])-Number(a.split('-')[1]));for(const d of dirs)for(const sub of readdirSync(join(root,d))){if(!sub.startsWith('chrome-'))continue;const exe=join(root,d,sub,'chrome.exe');if(existsSync(exe))return exe;}throw new Error('no chromium');}
+const b=await chromium.launch({executablePath:findChromium()});
+const page=await b.newPage({viewport:{width:1680,height:1050},deviceScaleFactor:3});
+await page.goto('http://localhost:8080/chart.html?panel=p1',{waitUntil:'domcontentloaded'});
+await page.waitForTimeout(7000);
+const clip=async(sel,p=10)=>page.evaluate(([s,pp])=>{const e=document.querySelector(s);if(!e)return null;const r=e.getBoundingClientRect();const x=Math.max(0,r.x-pp),y=Math.max(0,r.y-pp);return{x,y,width:Math.min(1680-x,r.width+pp*2),height:Math.min(1050-y,r.height+pp*2)};},[sel,p]);
+const shot=async(n,sel)=>{const c=await clip(sel);if(!c){console.log('MISS',n);return;}await page.screenshot({path:join(OUT,n+'.png'),clip:c});console.log('ok',n);};
+await page.click('#settingsBtn'); await page.waitForTimeout(900);
+const s=await page.$('.set-search'); await s.click();
+await page.keyboard.type('zzzzq', {delay:40}); await page.waitForTimeout(600);
+await shot('B1-empty-ac','.set-ac');
+await page.keyboard.press('Enter'); await page.waitForTimeout(700);
+await shot('B2-empty-page','.win.focused');
+await page.evaluate(()=>{const b=[...document.querySelectorAll('.set-filter')][0]; if(b) b.click();});
+await page.waitForTimeout(700);
+await shot('B3-changed','.win.focused');
+await b.close();

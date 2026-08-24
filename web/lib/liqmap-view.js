@@ -393,9 +393,11 @@ export function renderLiqmap(host, handlers = {}) {
       window: st.tf.toUpperCase(),
       ms: Date.now(),
       host: location.host || 'liquiditycharts.xyz',
-      /* Cut the band the DOM controls float over - one row, and the legend under it is drawn on
-         the canvas and has to survive. */
-      cropTop: TOP_PAD + 14,
+      /* CUT EXACTLY THE BAND. The canvas under the toolbar is blank - the controls and the readout
+         are DOM now - so the crop is the band's own height, and the picture starts where the plot
+         does. It used to cut twenty-two of thirty-nine, which left seventeen pixels of empty
+         canvas along the top of every image this thing has ever been shared as. */
+      cropTop: WALL_HEAD - 2,
     });
     shot.disabled = false;
     /* Say which one happened - telling somebody their image is on the clipboard when it is in
@@ -558,7 +560,7 @@ export function renderLiqmap(host, handlers = {}) {
       list.innerHTML = '';
       const q = find.value.trim().toUpperCase();
       const rows = st.coins.filter((c) => !q || c.toUpperCase().includes(q));
-      if (!rows.length) { list.appendChild(el('div', 'lv-mkempty', 'No market matches')); return; }
+      if (!rows.length) { list.appendChild(el('div', 'lv-mkempty', 'No market matches that.')); return; }
       for (const c of rows) {
         const row = el('button', 'lv-mkrow' + (c === st.coin ? ' on' : ''));
         row.type = 'button';

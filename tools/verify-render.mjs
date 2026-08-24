@@ -30,12 +30,31 @@ function stubCtx() {
       }
     }
   };
+  /* THE SAME STUB ALSO WATCHES WHERE the pixels go, not just how many.
+   *
+   * A rectangle at a fractional coordinate is resampled across two columns of pixels, so a
+   * renderer that places its marks off the device grid draws everything one notch softer than
+   * the thing beside it. That is not a mode drawing nothing - which is what the op counts catch -
+   * it is every mode drawing blurred, and it is invisible in a screenshot at 1x. Set `grid` to a
+   * device ratio and the stub records every fill and baseline that does not land on a whole
+   * device pixel, which turns "does it look sharp" into an assertion. */
   const c = {
     ops: 0,
+    grid: 0,
+    off: [],
+    note(kind, ...vals) {
+      if (!(c.grid > 0)) return;
+      for (const v of vals) {
+        if (typeof v !== 'number' || !Number.isFinite(v)) continue;
+        if (Math.abs(v * c.grid - Math.round(v * c.grid)) < 1e-6) continue;
+        c.off.push(`${kind} ${v.toFixed(4)}`);
+        return;
+      }
+    },
     globalAlpha: 1, fillStyle: '', strokeStyle: '', lineWidth: 1, font: '', textAlign: 'left',
-    fillRect: (...a) => { fin(...a); c.ops++; },
+    fillRect: (...a) => { fin(...a); c.note('fillRect', ...a); c.ops++; },
     strokeRect: (...a) => { fin(...a); c.ops++; },
-    fillText: (t, x, y) => { fin(x, y); c.ops++; },
+    fillText: (t, x, y) => { fin(x, y); c.note('fillText', x, y); c.ops++; },
     stroke: () => c.ops++,
     fill: () => c.ops++,
     beginPath: () => {},
@@ -88,12 +107,25 @@ function makeBar(t, base) {
 const bars = Array.from({ length: 40 }, (_, i) => makeBar(1_700_000_000_000 + i * 900_000, 64000 + i * 5));
 FB.stackedImbalances(bars[0], {});
 const tick = 10;
+/* THE FIXTURE CARRIES A DEVICE RATIO, and it is not 1.
+ *
+ * Every renderer here asks the geometry what ratio it is painting at and snaps to it. Handed a
+ * geometry with no ratio they all fall back to whole CSS pixels, which look perfectly snapped to
+ * a gate checking whole CSS pixels and are three-quarter pixels on the display the owner uses.
+ * 1.5 is what Windows display scaling actually gives you and it is the ratio the grid check
+ * below asserts against, so it has to be the ratio the fixtures paint at, or the check grades
+ * every renderer against a screen none of them were drawing for. */
 const geomBase = {
   plotW: 1200, barsW: 1000, yOf: (p) => 500 - (p - 63900) * 0.6, barX: (i) => i * 25 + 12,
-  barW: 25, tick, clipTop: 0, clipBottom: 500,
+  barW: 25, tick, clipTop: 0, clipBottom: 500, dpr: 1.5, crisp: true,
 };
 
 const results = [];
+/* Every fixture is rendered TWICE: once to count what it draws, once with the grid watcher armed.
+ * Reusing the fixtures rather than standing up a second harness is the whole point - a sharpness
+ * gate that only covered the paths someone remembered to add to it would go stale in a week. */
+const GRID_DPR = 1.5;
+const offGrid = [];
 const check = (label, fn) => {
   const ctx = stubCtx();
   try {
@@ -103,6 +135,15 @@ const check = (label, fn) => {
     return;
   }
   results.push({ label, ops: ctx.ops });
+
+  const gctx = stubCtx();
+  gctx.grid = GRID_DPR;
+  try {
+    fn(gctx);
+  } catch {
+    return; // the ops pass already recorded the failure
+  }
+  if (gctx.off.length) offGrid.push({ label, n: gctx.off.length, first: gctx.off[0] });
 };
 
 const basisFor = shadeBasis(bars, 'Adaptive', 0);
@@ -151,9 +192,9 @@ check('tpo', (ctx) => drawTpo(ctx, FB.tpo(bars, { periodMs: 1_800_000, tickSize:
   { ...geomBase, tpoX: 0 }, { showLetters: true, showInitialBalance: true, letterWidth: 7 }));
 
 const pane = { y: 520, h: 120 };
-const paneGeom = { plotW: 1000, barX: geomBase.barX, barW: 25 };
+const paneGeom = { plotW: 1000, barX: geomBase.barX, barW: 25, dpr: GRID_DPR, crisp: true };
 // wide bars, so the width-gated text paths are actually exercised rather than silently skipped
-const widePaneGeom = { plotW: 1000, barX: (i) => i * 45 + 22, barW: 45 };
+const widePaneGeom = { plotW: 1000, barX: (i) => i * 45 + 22, barW: 45, dpr: GRID_DPR, crisp: true };
 const oi = bars.map((b, i) => ({ ts: b.timeStart, open: 1e6 + i, high: 1e6 + i + 5, low: 1e6 + i - 5, close: 1e6 + i + 2 }));
 
 for (const cvdType of ['Full data', 'Visible range', 'Session']) {
@@ -659,4 +700,18 @@ for (const r of results) {
   console.log(`  ${r.label.padEnd(34)} ${status}${flag}`);
 }
 console.log(`\n${results.length} render paths checked, ${failures.length} failing`);
-process.exitCode = failures.length ? 1 : 0;
+/* ---- and where the pixels LAND ----
+ *
+ * The footprint has always snapped its cell edges and its digits; the panes, the drawings and the
+ * fixed-range profile did not, so on any display that is not exactly 1x they were drawn across
+ * two rows of pixels at half strength each. Nothing about that shows up in an op count, and
+ * nothing shows up in a screenshot at 1x either - it just makes the whole tool feel a grade
+ * cheaper than the ladder in the middle of it. This is the assertion that keeps it fixed. */
+if (offGrid.length) {
+  console.log(`
+OFF THE DEVICE GRID at ${GRID_DPR}x - these marks will be drawn soft:`);
+  for (const o of offGrid) console.log(`  ${o.label.padEnd(34)} ${o.n} marks, e.g. ${o.first}`);
+} else {
+  console.log(`every mark in all ${results.length} paths lands on a whole device pixel at ${GRID_DPR}x`);
+}
+process.exitCode = (failures.length || offGrid.length) ? 1 : 0;

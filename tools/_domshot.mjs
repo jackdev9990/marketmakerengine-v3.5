@@ -6,7 +6,7 @@ import { join } from 'node:path';
 const OUT = process.argv[2] ?? '_shots';
 mkdirSync(OUT, { recursive: true });
 const KEY = 'orderflow.settings.v7';
-const BASE = 'http://localhost:8080';
+const BASE = process.env.SHOT_BASE || 'http://localhost:8080';
 
 function findChromium() {
   const root = join(process.env.LOCALAPPDATA ?? '', 'ms-playwright');

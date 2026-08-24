@@ -13,7 +13,7 @@ await p.evaluate(k=>localStorage.setItem(k,JSON.stringify({tabs:[{fresh:true,nam
 await p.reload({waitUntil:'domcontentloaded'});
 const f=p.frameLocator('iframe[src*="chart.html"]');
 await p.waitForTimeout(3500);
-await f.getByText(/^Liquidation map$/).first().click({timeout:20000});
+await f.getByText(/^(Liq Map|Liquidation map)$/).first().click({timeout:20000});
 await p.waitForTimeout(9000);
 const fr=p.frames().find(x=>x.url().includes('chart.html'));
 /* Put the pointer on the biggest bar actually drawn, rather than at a fraction of the plot. */
