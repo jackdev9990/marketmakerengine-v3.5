@@ -19,7 +19,8 @@
  *     one-shot that pins a value would overwrite the value under test and report it dead.
  *   - A value that happens to be equal. Two POC rules can agree on a given day.
  *
- * It has found four real ones so far: a period colour that no level followed, three "Use Raw POC"
+ * It has found five real ones so far: a delta divergence detector that read past the last bar (33%
+ * of right edges, and it took the frame with it), a period colour that no level followed, three "Use Raw POC"
  * switches selecting the heaviest row instead of the heaviest row, a size filter whose rows stayed
  * live while it was off, and a ramp colour that is the chart ground until another switch is turned
  * off.
@@ -57,7 +58,11 @@ const ENABLE = {
   markers: [['markers.show', true]],
   mrk: [['markers.show', true], ['mrkDay.prices', true], ['mrkDay.enable', true]],
   fpbs: [['fpbs.show', true]],
-  dbars: [['dbars.show', true]],
+  /* showDeltaDivergence is held on so the rows UNDER it are exercised. Sweeping one control at a
+     time can only ever find a switch that is dead on its own; the divergence crash needed the
+     detector on AND repaint off, and neither half does anything alone. Any second switch that
+     gates a block of rows belongs here for the same reason. */
+  dbars: [['dbars.show', true], ['dbars.showDeltaDivergence', true]],
   tpo: [['tpo.show', true]],
   rekt: [['rekt.show', true]],
 };
@@ -83,7 +88,22 @@ function other(field) {
 }
 
 const tree = defaults();
-const held = GROUPS.flatMap((g) => ENABLE[g] || []);
+
+/* HOLD THE GROUP'S OWN MASTER ON, ALWAYS. Nearly every feature here ships off, so a sweep that
+   does not turn the feature on reports every one of its rows as dead - forty-odd lines of DEAD for a
+   VWAP that was never drawn. That is not a finding, it is a misread waiting to happen, and it is far
+   too easy to make by hand: ENABLE started as a hand-kept list, so the groups nobody had swept yet
+   were simply missing from it and would have read as entirely dead. The master is discovered instead
+   - a bool called show, enable or on - and ENABLE is left for the second switch a group needs on top
+   of it, like the size filter or a text mode. */
+const masterOf = (g) => Object.entries(tree[g]?.fields || {})
+  .filter(([k, f]) => f.kind === 'bool' && /^(show|enable|on)$/.test(k) && f.value !== true)
+  .map(([k]) => [`${g}.${k}`, true]);
+const held = [];
+for (const [k, v] of GROUPS.flatMap((g) => [...masterOf(g), ...(ENABLE[g] || [])])) {
+  const at = held.findIndex(([h]) => h === k);   // ENABLE wins over the discovered master
+  if (at >= 0) held[at] = [k, v]; else held.push([k, v]);
+}
 const trials = [];
 for (const g of GROUPS) {
   for (const [k, f] of Object.entries(tree[g]?.fields || {})) {
@@ -98,8 +118,26 @@ if (held.length) console.log(`holding on: ${held.map(([p, v]) => `${p}=${v}`).jo
 console.log('');
 
 const browser = await chromium.launch({ executablePath: findChromium() });
+
+/* IT ALSO HAS TO LISTEN. Comparing pixels alone cannot tell a control that draws nothing from one
+   that THREW: a dead frame is a different frame, so a crash reads as "ok" in the only column this
+   audit prints. Delta divergence spent months indexing one bar past the end - the whole chart went
+   with it, no candles, no axes - and a sweep of that group reported nothing at all.
+
+   Being straight about what this catches, since a check believed to cover more than it does is how
+   the last one got missed: it catches a control that throws ON ITS OWN, on the day and timeframe
+   being swept. It would NOT have caught the divergence bug. That one needed two switches (the
+   detector on AND repaint off, and neither half throws alone - hence ENABLE below), and it threw
+   only when the bar three from the right edge happened to be a swing extreme, which is a third of
+   right edges rather than all of them. Pixels plus console plus a unit gate over every shape; none
+   of the three is enough by itself. */
+const NL = String.fromCharCode(10);
+const first = (t) => String(t).split(String.fromCharCode(10))[0].slice(0, 200);
 async function shot(patch) {
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+  const errs = [];
+  page.on('pageerror', (e) => errs.push(first(e && e.message ? e.message : e)));
+  page.on('console', (m) => { if (m.type() === 'error') errs.push(first(m.text())); });
   await page.addInitScript(([p, date, flags, tf, tick]) => {
     try {
       for (const f of flags) localStorage.setItem(f, '1');
@@ -122,16 +160,30 @@ async function shot(patch) {
   await page.waitForTimeout(8000);
   const buf = await page.screenshot();
   await page.close();
-  return buf.toString('base64');
+  return { png: buf.toString('base64'), errs: [...new Set(errs)] };
 }
 
 const base = await shot(held);
+/* Errors the page already has at the shipped values are the ground, not this control's doing. */
+const ground = new Set(base.errs);
+if (ground.size) console.log(`(${ground.size} console error(s) present before any control is touched)
+`);
 const dead = [];
+const broke = [];
 for (const [path, value] of trials) {
   const shown = await shot([...held, [path, value]]);
-  const same = shown === base;
+  const same = shown.png === base.png;
+  const raised = shown.errs.filter((e) => !ground.has(e));
   if (same) dead.push(`${path} -> ${JSON.stringify(value)}`);
-  console.log(`${same ? ' DEAD ' : '  ok  '}${path.padEnd(34)} -> ${JSON.stringify(value)}`);
+  if (raised.length) broke.push(`${path} -> ${JSON.stringify(value)}: ${raised[0]}`);
+  const mark = raised.length ? 'THREW' : same ? ' DEAD ' : '  ok  ';
+  console.log(`${mark}${path.padEnd(34)} -> ${JSON.stringify(value)}${raised.length ? `
+        ${raised.join(NL + "        ")}` : ''}`);
+}
+if (broke.length) {
+  console.log(`
+${broke.length} control(s) RAISED AN ERROR. This is worse than a dead one:`);
+  console.log(`  ${broke.join(NL + "  ")}`);
 }
 console.log(dead.length
   ? `\n${dead.length} changed no pixel - read each against the list above before believing it:\n  ${dead.join('\n  ')}`
