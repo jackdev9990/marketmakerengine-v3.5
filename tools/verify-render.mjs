@@ -8,7 +8,7 @@
  */
 import {
   drawClusters, drawClusterText, drawCandle, drawPoc, drawVaLines, drawSideProfile, drawVwap,
-  drawLevels, drawTpo, drawNakedPocs, nakedPocs, shadeBasis,
+  drawLevels, drawTpo, drawNakedPocs, nakedPocs, shadeBasis, snapTextOn,
 } from '../web/lib/draw.js';
 import { drawDBars, drawOi, drawNetSide, drawFpbs, drawBigPane } from '../web/lib/panes.js';
 import * as CPR from '../web/lib/cpr.js';
@@ -52,6 +52,9 @@ function stubCtx() {
       }
     },
     globalAlpha: 1, fillStyle: '', strokeStyle: '', lineWidth: 1, font: '', textAlign: 'left',
+    /* The matrix a renderer really draws under: app.js sets setTransform(dpr,0,0,dpr,0,0) once per
+       frame. snapTextOn reads this to work out where a whole device pixel is. */
+    getTransform: () => ({ a: c.grid || 1, b: 0, c: 0, d: c.grid || 1, e: 0, f: 0 }),
     fillRect: (...a) => { fin(...a); c.note('fillRect', ...a); c.ops++; },
     strokeRect: (...a) => { fin(...a); c.ops++; },
     fillText: (t, x, y) => { fin(x, y); c.note('fillText', x, y); c.ops++; },
@@ -126,10 +129,20 @@ const results = [];
  * gate that only covered the paths someone remembered to add to it would go stale in a week. */
 /* WHAT IS STILL OFF THE GRID, AS A RATCHET.
  *
- * 102 of the 118 paths are clean. What is left is the fallback TPO renderer, six caption lines in
- * the real one, and a handful of residuals in the big-trade and marker shapes. The numbers below are a
- * CEILING, not a target: a path may drop off this list or shrink, and the gate fails the moment
- * one grows or a new one appears.
+ * The numbers below are a CEILING, not a target: a path may drop off this list or shrink, and the
+ * gate fails the moment one grows or a new one appears.
+ *
+ * EVERY ENTRY THAT USED TO BE HERE WAS TEXT. Sixteen paths, all of them fillText, and measuring a
+ * real drag in a real browser said the same thing at a scale a fixture cannot: 94% of the glyph
+ * draws in a pan were asked for at a fractional device pixel, and 43% even at rest. A glyph at a
+ * fractional offset is re-rasterised differently on every frame - stems land between pixel
+ * centres and the hinting picks a different compromise - so the labels crawl and fizz while the
+ * view moves. That is the "cheap and glitchy when I move around" report, and no screenshot holds
+ * it, because it is the difference BETWEEN frames.
+ *
+ * So text is snapped at the CONTEXT now, unconditionally, by snapTextOn in draw.js - and this
+ * stub is wrapped in it, because the snapper is what ships and a gate that measures the renderers
+ * without it is measuring a pipeline nobody runs. What remains below is the non-text residue.
  *
  * That is deliberately not the same as "fail until perfect". Half of what remains is in files
  * another pass is actively rewriting, and a gate that blocks somebody else's work to make a point
@@ -137,31 +150,15 @@ const results = [];
  * to let the sharpening quietly rot.
  */
 const GRID_BASELINE = {
-  'tpo': 368,
-  'btPane:empty': 1,
-  'markers:levels': 4,
-  'btLimit:Circle': 2,
-  'btLimit:Square': 2,
-  'btLimit:Diamond': 2,
-  'btLimit:Triangle': 2,
-  'btMarket:Circle': 2,
-  'btMarket:Square': 2,
-  'btMarket:Diamond': 2,
-  'btMarket:Triangle': 2,
-  /* The profile's BLOCKS are on the lattice now - these were 45, 45, 679 and 45 while every
-     rectangle in a profile was laid out in fractional CSS pixels. What is left in each is the
-     caption, six lines of text at a fixed offset. */
-  'tpo:None': 7,
-  'tpo:TPO Mono Color': 7,
-  'tpo:TPO HeatMap': 7,
-  'tpo:TPO Candle Up/Down': 7,
-  'tpo:TPO Delta Per Price': 7,
+  /* The fallback renderer, down from 368 when every rectangle in a profile was laid out in
+     fractional CSS pixels. Two left, both fillRect. */
+  'tpo': 2,
 };
 
 const GRID_DPR = 1.5;
 const offGrid = [];
 const check = (label, fn) => {
-  const ctx = stubCtx();
+  const ctx = snapTextOn(stubCtx());
   try {
     fn(ctx);
   } catch (e) {
@@ -170,14 +167,23 @@ const check = (label, fn) => {
   }
   results.push({ label, ops: ctx.ops });
 
-  const gctx = stubCtx();
+  /* The grid pass is the one that measures sharpness, so it is the one that has to carry the
+     shipping text snapper. Wrapping before `grid` is set is fine: getTransform reads it live. */
+  const gctx = snapTextOn(stubCtx());
   gctx.grid = GRID_DPR;
   try {
     fn(gctx);
   } catch {
     return; // the ops pass already recorded the failure
   }
-  if (gctx.off.length) offGrid.push({ label, n: gctx.off.length, first: gctx.off[0] });
+  if (gctx.off.length) {
+    /* A few DISTINCT marks, not just the first. With one value to go on, fixing the residue means
+       guessing which of a dozen fillRects in a file produced it; three tells you at a glance
+       whether it is one line or a family. */
+    const seen = [];
+    for (const o of gctx.off) if (!seen.includes(o) && seen.length < 3) seen.push(o);
+    offGrid.push({ label, n: gctx.off.length, first: seen.join(', ') });
+  }
 };
 
 const basisFor = shadeBasis(bars, 'Adaptive', 0);

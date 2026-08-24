@@ -12,7 +12,7 @@
  * is read as a shape first and a set of levels second.
  */
 
-import { PALETTE, short, full, rampColor } from './draw.js';
+import { PALETTE, short, full, rampColor, crispStroke } from './draw.js';
 
 /** #rrggbb + alpha -> rgba(), so one colour control can serve a line and a wash. */
 export function withAlpha(hex, alpha) {
@@ -524,6 +524,10 @@ function drawPriceStats(ctx, s, geom, cfg, font, box) {
 
 /** Structure marks: single prints, buy and sell tails, poor highs and lows. */
 function drawSessionStructure(ctx, s, geom, cfg, font, box, nextX) {
+  /* Same lattice, same conditions as the rows above - see the note there. */
+  const dprS = geom.crisp === false ? 0 : (geom.dpr > 0 ? Math.min(2, geom.dpr) : 0);
+  const sx = (v) => (dprS ? Math.round(v * dprS) / dprS : v);
+  const rule = (y) => (dprS ? crispStroke(y, dprS, 1) : { pos: Math.round(y) + 0.5, width: 1 });
   const { yOf } = geom;
   const { x0, profileW } = box;
   const rowTick = s.rowTick;
@@ -547,14 +551,23 @@ function drawSessionStructure(ctx, s, geom, cfg, font, box, nextX) {
     ctx.fillStyle = withAlpha(colour, 0.16);
     const bw = Math.max(2, w);
     const bh = Math.max(1, yBot - yTop);
-    ctx.fillRect(x0, yTop, bw, bh);
+    /* On the lattice, on the same terms as the rows: fractional while the view moves, snapped the
+       moment it stops. The wash used to be laid out in raw CSS pixels and its two rules used the
+       `round(y) + 0.5` trick, which is only correct at a device ratio of one or two - at 1.5 the
+       band's edges were resampled across two rows of pixels and the whole thing read soft against
+       the profile beside it. */
+    const bx = sx(x0);
+    const bwS = Math.max(sx(bw), dprS ? 1 / dprS : 1);
+    ctx.fillRect(bx, sx(yTop), bwS, Math.max(dprS ? 1 / dprS : 1, sx(yBot) - sx(yTop)));
     ctx.strokeStyle = withAlpha(colour, 0.55);
-    ctx.lineWidth = 1;
+    const top = rule(yTop);
+    const bot = rule(yTop + bh);
+    ctx.lineWidth = top.width;
     ctx.beginPath();
-    ctx.moveTo(x0, Math.round(yTop) + 0.5);
-    ctx.lineTo(x0 + bw, Math.round(yTop) + 0.5);
-    ctx.moveTo(x0, Math.round(yTop + bh) - 0.5);
-    ctx.lineTo(x0 + bw, Math.round(yTop + bh) - 0.5);
+    ctx.moveTo(bx, top.pos);
+    ctx.lineTo(bx + bwS, top.pos);
+    ctx.moveTo(bx, bot.pos);
+    ctx.lineTo(bx + bwS, bot.pos);
     ctx.stroke();
     if (textOn && label) {
       rangeLabel(ctx, x0 + Math.max(2, w) + 4, (yTop + yBot) / 2 + 3, label, textColor, textSize, font);
@@ -714,6 +727,17 @@ function drawSessionMarks(ctx, s, geom, cfg, box, nextX) {
   const close = s.bars[s.bars.length - 1].close;
   const right = box.x0 + box.profileW;
 
+  /* The same lattice the rows use, on the same terms - fractional while the view moves, on the
+     grid the moment it stops. These marks were placed with `Math.round(y) - 0.5` and a height of
+     1.5, which is the half-pixel trick this file's own header warns about: it is only correct at a
+     device ratio of one or two, and at 1.5 no placement of a 1.5px bar is crisp unless the WIDTH
+     is quantised too. That is what crispStroke returns. */
+  const dpr = geom.crisp === false ? 0 : (geom.dpr > 0 ? Math.min(2, geom.dpr) : 0);
+  const snapX = (v) => (dpr ? Math.round(v * dpr) / dpr : v);
+  const bar = (y, wCss) => (dpr
+    ? crispStroke(y, dpr, wCss)
+    : { pos: Math.round(y) - wCss / 2, width: wCss });
+
   const arrow = (price, colour, pointRight) => {
     const y = yOf(price);
     const x = pointRight ? box.x0 - 3 : right + 3;
@@ -733,11 +757,14 @@ function drawSessionMarks(ctx, s, geom, cfg, box, nextX) {
   /* Cluster arrows sit on the profile itself rather than beside it. */
   if (cfg.openArrowCluster && cfg.openArrow) {
     ctx.fillStyle = withAlpha(cfg.openArrowColor, 0.5);
-    ctx.fillRect(box.x0, Math.round(yOf(open)) - 0.5, Math.min(box.profileW, 14), 1.5);
+    const b = bar(yOf(open), 1.5);
+    ctx.fillRect(snapX(box.x0), b.pos - b.width / 2, Math.min(box.profileW, 14), b.width);
   }
   if (cfg.closeArrowCluster && cfg.closeArrow) {
     ctx.fillStyle = withAlpha(cfg.closeArrowColor, 0.5);
-    ctx.fillRect(right - Math.min(box.profileW, 14), Math.round(yOf(close)) - 0.5, Math.min(box.profileW, 14), 1.5);
+    const b = bar(yOf(close), 1.5);
+    ctx.fillRect(snapX(right - Math.min(box.profileW, 14)), b.pos - b.width / 2,
+      Math.min(box.profileW, 14), b.width);
   }
 
   if (cfg.showProfileCandle) {
@@ -748,13 +775,22 @@ function drawSessionMarks(ctx, s, geom, cfg, box, nextX) {
     ctx.strokeStyle = cfg.profileCandleColor;
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(Math.round(x) + 0.5, yOf(high));
-    ctx.lineTo(Math.round(x) + 0.5, yOf(low));
+    /* Both edges, not just the position: a body snapped on the left and left fractional on the
+       right is exactly as soft as one that was never snapped at all, and it is the WIDTH the
+       ratchet caught here. */
+    const wick = bar(x, 1);
+    ctx.lineWidth = wick.width;
+    ctx.moveTo(wick.pos, yOf(high));
+    ctx.lineTo(wick.pos, yOf(low));
     ctx.stroke();
     const yo = yOf(open);
     const yc = yOf(close);
     ctx.fillStyle = withAlpha(cfg.profileCandleColor, 0.55);
-    ctx.fillRect(Math.round(x - w / 2), Math.min(yo, yc), w, Math.max(1, Math.abs(yc - yo)));
+    const px = dpr ? 1 / dpr : 1;
+    const bx = snapX(x - w / 2);
+    const by = snapX(Math.min(yo, yc));
+    ctx.fillRect(bx, by, Math.max(px, snapX(x + w / 2) - bx),
+      Math.max(px, snapX(Math.max(yo, yc)) - by));
   }
 }
 
