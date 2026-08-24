@@ -42,7 +42,12 @@ await frame.evaluate(() => document.getElementById('frvpBtn').click());
 await page.waitForTimeout(250);
 await page.mouse.move(X(0.42), Y(0.45));
 await page.mouse.down();
-await page.mouse.move(X(0.72), Y(0.45), { steps: 12 });
+await page.mouse.move(X(0.60), Y(0.45), { steps: 8 });
+await page.waitForTimeout(150);
+/* MID-CREATION. The first thing anyone ever sees of this tool is the frame while the range is
+   still being dragged out, and no shot we had ever caught it. */
+await page.screenshot({ path: `${OUT}-a-drawing.png`, clip: { x: box.x + box.width * 0.30, y: box.y + box.height * 0.10, width: box.width * 0.60, height: box.height * 0.62 } });
+await page.mouse.move(X(0.72), Y(0.45), { steps: 8 });
 await page.mouse.up();
 await page.waitForTimeout(900);
 const clip = { x: box.x + box.width * 0.30, y: box.y + box.height * 0.10, width: box.width * 0.60, height: box.height * 0.62 };

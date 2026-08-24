@@ -3159,8 +3159,21 @@ export function render(ctx, g, layer) {
       ? state.draft.points
       : state.draft.cursor ? [...state.draft.points, state.draft.cursor].slice(0, 2) : null;
     if (pts && pts.length) {
-      ctx.globalAlpha = 0.7;
-      ctx.setLineDash([4, 3]);
+      /* THE DASHED FADE IS FOR LINES, AND A PROFILE IS NOT A LINE.
+       *
+       * Seven tenths of an opaque histogram is a translucent one, and a translucent histogram
+       * takes its colour from whatever cluster cell it crosses - the row comes out steel over
+       * bare chart and washed lilac where it lands on a teal box, with the cell's own number
+       * legible through it. That is the exact fault this painter went opaque to fix, and the
+       * draft was reintroducing it on the one frame every user sees FIRST: the range still being
+       * dragged out. The dashes are just as wrong - nothing here is stroked - so a profile in
+       * progress is drawn the way it will be drawn when the button comes up. The two anchors and
+       * the boundaries already say it is unfinished. */
+      const raw = state.draft.type === 'frvp';
+      if (!raw) {
+        ctx.globalAlpha = 0.7;
+        ctx.setLineDash([4, 3]);
+      }
       paintOne(ctx, { type: state.draft.type, points: pts, width: state.draft.type === 'brush' ? 3 : state.draft.type === 'highlight' ? 12 : 2 }, g, false);
       ctx.setLineDash([]);
       ctx.globalAlpha = 1;
