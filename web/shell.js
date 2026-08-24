@@ -594,9 +594,17 @@ function clearDrop() {
    front whether what is in the air is a TAB or a whole PANEL. It decides whether the centre of a
    cell is a target at all: a tab can be handed to a panel, a panel cannot. */
 let dragWhole = false;
+let dragFrom = null;
 addEventListener('message', (e) => {
-  if (e.data?.t === 'tab-drag') { dragWhole = !!e.data.whole; grid().classList.add('tabdrag'); }
-  else if (e.data?.t === 'tab-drag-end') { dragWhole = false; clearDrop(); }
+  if (e.data?.t === 'tab-drag') {
+    dragWhole = !!e.data.whole;
+    dragFrom = e.data.panel ?? null;
+    grid().classList.add('tabdrag');
+  } else if (e.data?.t === 'tab-drag-end') {
+    dragWhole = false;
+    dragFrom = null;
+    clearDrop();
+  }
 });
 
 /* THE OUTER EDGE OF THE GRID IS ITS OWN DROP TARGET, and it is the zone that answers "I want the
@@ -655,7 +663,11 @@ addEventListener('dragover', (e) => {
   if (![...e.dataTransfer.types].includes(TAB_MIME)) return;
   const edge = edgeAt(e.clientX, e.clientY);
   const cell = edge ? null : cellAt(e.clientX, e.clientY);
-  const zone = edge ? `edge:${edge}` : (cell && zoneAt(cell, e.clientX, e.clientY));
+  let zone = edge ? `edge:${edge}` : (cell && zoneAt(cell, e.clientX, e.clientY));
+  /* A tab dropped into the middle of the panel it CAME FROM has nowhere to go, and the drop must
+     be refused rather than accepted and ignored: an accepted drop tells the source its tab moved
+     house, and the source would close a tab that went nowhere. */
+  if (zone === 'center' && cell && cell.dataset.id === dragFrom) zone = null;
   if (!zone) { if (dropHint) { dropHint.remove(); dropHint = null; } return; }
   e.preventDefault(); // this IS a drop target
   e.dataTransfer.dropEffect = 'move';

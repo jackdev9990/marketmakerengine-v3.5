@@ -506,6 +506,42 @@ loads = 0;
   else pass('centre drop: the panel took the tab, the grid kept its shape, 0 new documents');
 }
 
+/* AND A TAB DROPPED BACK ON ITS OWN PANEL GOES NOWHERE - which has to mean the drop is REFUSED,
+   not accepted and ignored. An accepted drop tells the source its tab has moved house, and a
+   source that believes that closes the tab: a drag that changed its mind would have cost one. */
+{
+  const before = await stripOf('p2');
+  const ok = await page.evaluate(async () => {
+    const dt = new DataTransfer();
+    const doc = document.querySelector('.sh-cell[data-id="p2"] iframe').contentDocument;
+    const tab = [...doc.querySelectorAll('.tabstrip .tab')].filter((t) => t.textContent.trim())[0];
+    if (!tab) return 'no tab to drag';
+    tab.dispatchEvent(new doc.defaultView.DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    await new Promise((r) => setTimeout(r, 300));
+    const r = document.querySelector('.sh-cell[data-id="p2"]').getBoundingClientRect();
+    const x = r.left + r.width / 2;
+    const y = r.top + r.height / 2;
+    const at = document.elementFromPoint(x, y) || document.body;
+    let accepted = false;
+    for (const type of ['dragover', 'drop']) {
+      const ev = new DragEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, dataTransfer: dt });
+      at.dispatchEvent(ev);
+      if (type === 'dragover' && ev.defaultPrevented) accepted = true;
+      await new Promise((rr) => setTimeout(rr, 200));
+    }
+    /* The browser's own ending for an accepted drop, which is what the source acts on. */
+    const end = new doc.defaultView.DragEvent('dragend', { bubbles: true, cancelable: true, dataTransfer: dt });
+    try { Object.defineProperty(end.dataTransfer, 'dropEffect', { value: accepted ? 'move' : 'none' }); } catch { /* set */ }
+    tab.dispatchEvent(end);
+    return accepted ? 'the drop was accepted' : true;
+  });
+  await settle();
+  const after = await stripOf('p2');
+  if (ok !== true) fail(`self drop: ${ok}`);
+  else if (after.length !== before.length) fail(`self drop: the panel went from ${before.length} tabs to ${after.length} - ${JSON.stringify(after)}`);
+  else pass('self drop: dropping a tab on its own panel is refused, and costs nothing');
+}
+
 const realErrors = [...new Set(errors)];
 if (realErrors.length) { for (const e of realErrors.slice(0, 6)) fail(`console: ${e}`); }
 
