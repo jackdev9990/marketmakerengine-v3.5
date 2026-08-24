@@ -4419,7 +4419,12 @@ function draw() {
      panes.js and not one of them snapped: the CVD line's zero rule, every delta bar, every open
      interest candle and every label was placed at whatever fraction of a device pixel it landed
      on. Same flag as the bars, so a pan stays smooth and the resting frame is sharp. */
+  /* THE PANES SIT ON THE SAME GRID AS EVERYTHING ELSE. Thirty-eight fills and baselines in
+     panes.js and not one of them snapped: the CVD line's zero rule, every delta bar, every open
+     interest candle and every label was placed at whatever fraction of a device pixel it landed
+     on. Same flag as the bars, so a pan stays smooth and the resting frame is sharp. */
   const pg = { plotW: barsW, barX, barW: bw, labelFont: cfg('chart.indicatorLabelFontSize'), fullW: W, axisX: plotW,
+    dpr: Math.min(2, devicePixelRatio || 1), crisp: still,
     dpr: Math.min(2, devicePixelRatio || 1), crisp: still,
     /* Painters that carry their own controls (the FPBS legend's X) register the hit here. */
     paneHit: (h) => paneHits.push(h) };
@@ -6573,6 +6578,22 @@ cv.addEventListener('pointermove', (e) => {
     S.cursor = { x: e.clientX - r.left, y: e.clientY - r.top };
     readout = { x: e.clientX, y: e.clientY };
     hoverAt(e.clientX - r.left, e.clientY - r.top);
+    /* THE PRICE YOU JUST READ IS THE PRICE AN ALERT MEANS.
+     *
+     * On a desktop, "Add alert" is reached by right-clicking the level you are looking at, and
+     * the click's own price rides along in S.menuAt. A phone has no right-click, so the alert
+     * arrived prefilled with the last traded price whatever you had been reading - which for
+     * the one thing this dialog is opened to do, putting a line at a level you can see, is the
+     * wrong number every time.
+     *
+     * A hold IS the phone's version of pointing at a price. It records the same thing the
+     * right-click records, so Menu > Price alert opens on the level under the finger. The
+     * dialog still shows it and it is still editable; this only changes which number it starts
+     * from. */
+    if (PHONE && S.toolGeom && S.cursor.y <= S.toolGeom.priceH) {
+      const at = S.toolGeom.priceOfY(S.cursor.y);
+      if (Number.isFinite(at)) S.menuAt = at;
+    }
     schedule();
     return;
   }

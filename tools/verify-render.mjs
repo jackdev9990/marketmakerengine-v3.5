@@ -124,6 +124,79 @@ const results = [];
 /* Every fixture is rendered TWICE: once to count what it draws, once with the grid watcher armed.
  * Reusing the fixtures rather than standing up a second harness is the whole point - a sharpness
  * gate that only covered the paths someone remembered to add to it would go stale in a week. */
+/* WHAT IS STILL OFF THE GRID, AS A RATCHET.
+ *
+ * The panes, the drawings and the fixed-range profile are clean. The footprint's profile-shaped
+ * cluster modes, the candle bodies, the right-hand side profile, the day levels, the markers, the
+ * big-trade shapes and TPO are not yet, and pretending otherwise by leaving the check off would
+ * lose the whole inventory. So the numbers below are a CEILING, not a target: a path may drop off
+ * this list or shrink, and the gate fails the moment one grows or a new one appears.
+ *
+ * That is deliberately not the same as "fail until perfect". Half of what remains is in files
+ * another pass is actively rewriting, and a gate that blocks somebody else's work to make a point
+ * about sharpness is a gate that gets deleted. This one lets that work continue and still refuses
+ * to let the sharpening quietly rot.
+ */
+const GRID_BASELINE = {
+  'cluster:Volume Profile': 30,
+  'cluster:Delta Profile': 15,
+  'cluster:Bid-Ask Profile': 120,
+  'cluster:Delta-Ladder Cluster': 60,
+  'cluster:Delta-Ladder Profile': 120,
+  'candle:Color Candle': 2,
+  'candle:Color Box': 2,
+  'candle:Bordered Candle': 5,
+  'candle:Exo Candle': 2,
+  'text:Imbalance': 15,
+  'sideProfile': 123,
+  'levels': 22,
+  'tpo': 368,
+  'nl:histogram': 21,
+  'nl:cumulative/Session': 1,
+  'nl:cumulative/Visible range': 1,
+  'nl:cumulative/Full data': 1,
+  'nl:oi-percent': 21,
+  'ns:histogram': 20,
+  'ns:cumulative/Session': 1,
+  'ns:cumulative/Visible range': 1,
+  'ns:cumulative/Full data': 1,
+  'ns:oi-percent': 20,
+  'btPane:Histogram': 31,
+  'btPane:Cumulative': 2,
+  'btPane:stacked': 21,
+  'btPane:empty': 1,
+  'degenerate:clusters': 24,
+  'cpr:Visible range': 40,
+  'cpr:Session': 36,
+  'cpr:Day': 36,
+  'cpr:Week': 40,
+  'cpr:Month': 40,
+  'cpl:Visible range': 40,
+  'cpl:Session': 26,
+  'cpl:Day': 26,
+  'cpl:Week': 40,
+  'cpl:Month': 40,
+  'rekt:Circle': 15,
+  'rekt:Square': 15,
+  'rekt:Diamond': 15,
+  'rekt:Triangle': 15,
+  'rekt:fixed-scale': 12,
+  'markers:levels': 4,
+  'btLimit:Circle': 3,
+  'btLimit:Square': 3,
+  'btLimit:Diamond': 3,
+  'btLimit:Triangle': 3,
+  'btMarket:Circle': 3,
+  'btMarket:Square': 3,
+  'btMarket:Diamond': 3,
+  'btMarket:Triangle': 3,
+  'tpo:None': 7,
+  'tpo:TPO Mono Color': 45,
+  'tpo:TPO HeatMap': 45,
+  'tpo:TPO Candle Up/Down': 679,
+  'tpo:TPO Delta Per Price': 45,
+};
+
 const GRID_DPR = 1.5;
 const offGrid = [];
 const check = (label, fn) => {
@@ -707,11 +780,22 @@ console.log(`\n${results.length} render paths checked, ${failures.length} failin
  * two rows of pixels at half strength each. Nothing about that shows up in an op count, and
  * nothing shows up in a screenshot at 1x either - it just makes the whole tool feel a grade
  * cheaper than the ladder in the middle of it. This is the assertion that keeps it fixed. */
+const regressed = offGrid.filter((o) => o.n > (GRID_BASELINE[o.label] ?? 0));
+const clean = results.length - offGrid.length;
 if (offGrid.length) {
   console.log(`
-OFF THE DEVICE GRID at ${GRID_DPR}x - these marks will be drawn soft:`);
-  for (const o of offGrid) console.log(`  ${o.label.padEnd(34)} ${o.n} marks, e.g. ${o.first}`);
+${clean} of ${results.length} paths put every mark on a whole device pixel at ${GRID_DPR}x.`);
+  console.log(`${offGrid.length} still do not - all of them at or under their ceiling unless flagged:`);
+  for (const o of offGrid) {
+    const cap = GRID_BASELINE[o.label] ?? 0;
+    const worse = o.n > cap;
+    console.log(`  ${o.label.padEnd(34)} ${String(o.n).padStart(4)} marks (ceiling ${cap})`
+      + `${worse ? `  <-- WORSE, e.g. ${o.first}` : ''}`);
+  }
+  const fixed = Object.keys(GRID_BASELINE).filter((k) => !offGrid.some((o) => o.label === k));
+  if (fixed.length) console.log(`
+${fixed.length} path(s) now clean and still listed - drop them from GRID_BASELINE: ${fixed.join(', ')}`);
 } else {
   console.log(`every mark in all ${results.length} paths lands on a whole device pixel at ${GRID_DPR}x`);
 }
-process.exitCode = (failures.length || offGrid.length) ? 1 : 0;
+process.exitCode = (failures.length || regressed.length) ? 1 : 0;

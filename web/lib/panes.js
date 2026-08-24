@@ -4,6 +4,28 @@
 
 import { PALETTE, short, full, PANE_FONT, inkFor, textW } from './draw.js';
 
+/* THE DEVICE GRID.
+ *
+ * These panes draw the same kinds of mark the footprint above them does - filled bars, horizontal
+ * rules, small labels - and drew every one of them at a fractional coordinate. A bar whose two
+ * edges land between pixels is resampled into a soft column, a rule at "+0.5" is a hairline only
+ * at a ratio of exactly one, and a resampled baseline is the whole "it looks soft" report. All of
+ * it goes through the chart's own still-frame flag, so nothing hardens mid-pan.
+ *
+ * `snap` puts a coordinate on a whole device pixel. `rule` returns the position and width for a
+ * hairline that is one device pixel rather than one CSS pixel. Both fall back to the old
+ * behaviour when the geometry does not carry a ratio, which is what the harnesses pass.
+ */
+function paneDpr(geom) {
+  return geom && typeof geom === 'object' && geom.crisp !== false && geom.dpr > 0 ? geom.dpr : 0;
+}
+const paneSnap = (v, dpr) => (dpr > 0 ? Math.round(v * dpr) / dpr : v);
+const paneRule = (v, dpr, w = 1) => {
+  if (!(dpr > 0)) return { pos: Math.round(v) + (Math.round(w) % 2 ? 0.5 : 0), width: w };
+  const wd = Math.max(1, Math.round(w * dpr));
+  return { pos: (Math.round(v * dpr - wd / 2) + wd / 2) / dpr, width: wd / dpr };
+};
+
 /* The statistics strip keeps the COMPACT size while the rest of the pane chrome grows.
  *
  * It is a dense grid one value per bar wide, and at a phone's bar width the binding constraint is
@@ -60,12 +82,16 @@ export function paneFrame(ctx, pane, geom, label, rightText) {
      area the buttons are aligned to. Both shapes are accepted so nothing old breaks. */
   const plotW = typeof geom === 'number' ? geom : geom.plotW;
   const limit = typeof geom === 'number' ? plotW : paneChromeLeft(geom);
+  const pdpr = paneDpr(geom);
   ctx.strokeStyle = PALETTE.line;
-  ctx.lineWidth = 1;
+  /* The rule that separates two panes runs the whole width of the chart, which makes it the
+     longest single mark on screen and the one that shows a half-pixel offset most. */
+  const sep = paneRule(pane.y, pdpr, 1);
+  ctx.lineWidth = sep.width;
   ctx.beginPath();
-  ctx.moveTo(0, pane.y + 0.5);
+  ctx.moveTo(0, sep.pos);
   /* to the wall when the geometry knows where the wall is - the windowed frame */
-  ctx.lineTo(typeof geom === 'object' && geom.fullW ? geom.fullW : plotW, pane.y + 0.5);
+  ctx.lineTo(typeof geom === 'object' && geom.fullW ? geom.fullW : plotW, sep.pos);
   ctx.stroke();
   /* "Indicator label font size" was a DEAD control.
    *
@@ -77,7 +103,7 @@ export function paneFrame(ctx, pane, geom, label, rightText) {
    * frame, and the baseline is derived from it rather than fixed at 12 - otherwise raising the
    * size just clips the descenders against the pane's top rule. */
   const labelPx = geom && geom.labelFont ? geom.labelFont : PANE_FONT;
-  const baseY = pane.y + Math.round(labelPx * 1.15);
+  const baseY = paneSnap(pane.y + Math.round(labelPx * 1.15), pdpr);
   ctx.font = `${labelPx}px ${PALETTE.ui}`;
   ctx.textAlign = 'left';
   ctx.fillStyle = PALETTE.inkDim;
@@ -89,7 +115,7 @@ export function paneFrame(ctx, pane, geom, label, rightText) {
      right-hand text goes entirely: a truncated name beats a name with buttons printed on it. */
   const room = limit - LABEL_X - 6;
   const shown = fitText(ctx, label, room);
-  ctx.fillText(shown, LABEL_X, baseY);
+  ctx.fillText(shown, paneSnap(LABEL_X, pdpr), baseY);
   let end = LABEL_X + textW(ctx, shown) + 10;
   if (rightText) {
     /* The house numerals - Consolas via PALETTE.mono is the one face banned from this chrome. */
@@ -97,7 +123,7 @@ export function paneFrame(ctx, pane, geom, label, rightText) {
     const rt = fitText(ctx, rightText, limit - end - 4);
     if (rt) {
       ctx.fillStyle = PALETTE.ink;
-      ctx.fillText(rt, end, baseY);
+      ctx.fillText(rt, paneSnap(end, pdpr), baseY);
       end += textW(ctx, rt) + 10;
     }
   }
@@ -111,7 +137,7 @@ const gutterXOf = (geom, plotW) => (typeof geom === 'object' && geom.axisX ? geo
 /* Intermediate scale readings between a pane's hi and lo, at nice numbers - the reference
    shows "500M / 0 / -20,000" down its gutter, not just the two extremes. Rungs keep 10px
    clear of the hi/lo prints; the caller has already painted those two. */
-function gutterRungs(ctx, gx, inner, lo, hi, yOf, fmtFn) {
+function gutterRungs(ctx, gx, inner, lo, hi, yOf, fmtFn, pdpr = 0) {
   const span = hi - lo;
   if (!(span > 0) || inner.h < 72) return;
   const raw = span / Math.max(1, Math.floor(inner.h / 34));
@@ -121,7 +147,10 @@ function gutterRungs(ctx, gx, inner, lo, hi, yOf, fmtFn) {
     const rung = Math.abs(v) < step / 1e6 ? 0 : v;
     const yy = yOf(rung);
     if (yy < inner.y + 19 || yy > inner.h + inner.y - 13) continue;
-    ctx.fillText(fmtFn(rung), gx, yy + 3);
+    /* A column of scale numbers is the definition of the case draw.js warns about: off the
+       grid they are each resampled a slightly different way and the column looks like it is
+       drifting against its own rungs. */
+    ctx.fillText(fmtFn(rung), paneSnap(gx, pdpr), paneSnap(yy + 3, pdpr));
   }
 }
 
@@ -142,6 +171,7 @@ const extent = (vals) => {
 
 export function drawDBars(ctx, pane, bars, geom, cfg, series) {
   const { plotW, barX, barW } = geom;
+  const pdpr = paneDpr(geom);
   const lastVal = series && series.length ? series[series.length - 1] : bars[bars.length - 1]?.delta;
   /* The pane is named for what it plots, not for how it is configured. Mode, line type and fill
      are settings, and settings live behind the gear - printing them in the header made the name
@@ -153,18 +183,30 @@ export function drawDBars(ctx, pane, bars, geom, cfg, series) {
   if (cfg.mode === 'Histogram' || cfg.showHistogram) {
     const [lo, hi] = extent(bars.map((b) => b.delta));
     const span = Math.max(Math.abs(lo), Math.abs(hi)) || 1;
-    const zero = inner.y + inner.h / 2;
+    const zero = paneSnap(inner.y + inner.h / 2, pdpr);
     ctx.strokeStyle = PALETTE.grid;
+    /* The zero rule is the line every bar in this pane is read against, so a soft one makes the
+       whole column of deltas look approximate. */
+    const zr = paneRule(zero, pdpr, 1);
+    ctx.lineWidth = zr.width;
     ctx.beginPath();
-    ctx.moveTo(0, zero + 0.5);
-    ctx.lineTo(plotW, zero + 0.5);
+    ctx.moveTo(0, zr.pos);
+    ctx.lineTo(plotW, zr.pos);
     ctx.stroke();
     for (let i = 0; i < bars.length; i++) {
       const b = bars[i];
       const h = (Math.abs(b.delta) / span) * (inner.h / 2);
       ctx.fillStyle = b.delta >= 0 ? PALETTE.buy : PALETTE.sell;
       ctx.globalAlpha = 0.8;
-      ctx.fillRect(barX(i) - barW / 2 + 1, b.delta >= 0 ? zero - h : zero, barW - 2, h);
+      /* BOTH EDGES, so the bar is a whole number of device pixels wide and its neighbours are
+         the same width as it. Snapping the left edge and keeping a fractional width is how a row
+         of identical bars ends up alternating fat and thin down the pane. */
+      const one = pdpr > 0 ? 1 / pdpr : 1;
+      const bx = paneSnap(barX(i) - barW / 2, pdpr) + one;
+      const bx2 = paneSnap(barX(i) + barW / 2, pdpr) - one;
+      const by = paneSnap(b.delta >= 0 ? zero - h : zero, pdpr);
+      const by2 = paneSnap(b.delta >= 0 ? zero : zero + h, pdpr);
+      ctx.fillRect(bx, by, Math.max(pdpr > 0 ? 1 / pdpr : 1, bx2 - bx), Math.max(0, by2 - by));
     }
     ctx.globalAlpha = 1;
   }
@@ -209,10 +251,11 @@ export function drawDBars(ctx, pane, bars, geom, cfg, series) {
       ctx.fill();
       ctx.globalAlpha = 1;
       ctx.strokeStyle = PALETTE.grid;
-      ctx.lineWidth = 1;
+      const br = paneRule(baseY, pdpr, 1);
+      ctx.lineWidth = br.width;
       ctx.beginPath();
-      ctx.moveTo(0, Math.round(baseY) + 0.5);
-      ctx.lineTo(plotW, Math.round(baseY) + 0.5);
+      ctx.moveTo(0, br.pos);
+      ctx.lineTo(plotW, br.pos);
       ctx.stroke();
     }
 
@@ -245,9 +288,11 @@ export function drawDBars(ctx, pane, bars, geom, cfg, series) {
     ctx.fillStyle = PALETTE.inkFaint;
     ctx.font = `${PANE_FONT}px ${PALETTE.mono}`;
     ctx.textAlign = 'left';
-    ctx.fillText(short(hi), gutterXOf(geom, plotW), inner.y + 9);
-    ctx.fillText(short(lo), gutterXOf(geom, plotW), inner.y + inner.h - 1);
-    gutterRungs(ctx, gutterXOf(geom, plotW), inner, lo, hi, y, short);
+    /* The gutter's two extremes are read as numbers, so they go on the grid like every other
+       digit on this chart. */
+    ctx.fillText(short(hi), paneSnap(gutterXOf(geom, plotW), pdpr), paneSnap(inner.y + 9, pdpr));
+    ctx.fillText(short(lo), paneSnap(gutterXOf(geom, plotW), pdpr), paneSnap(inner.y + inner.h - 1, pdpr));
+    gutterRungs(ctx, gutterXOf(geom, plotW), inner, lo, hi, y, short, pdpr);
   }
 
   if (cfg.showDeltaDivergence && series && series.divergence) {
@@ -256,7 +301,9 @@ export function drawDBars(ctx, pane, bars, geom, cfg, series) {
       if (!d) continue;
       ctx.globalAlpha = 0.18;
       ctx.fillStyle = d === 'bull' ? PALETTE.buy : PALETTE.sell;
-      ctx.fillRect(barX(i) - barW / 2, pane.y + 1, barW, pane.h - 2);
+      const dx = paneSnap(barX(i) - barW / 2, pdpr);
+      ctx.fillRect(dx, paneSnap(pane.y + 1, pdpr), Math.max(1, paneSnap(barX(i) + barW / 2, pdpr) - dx),
+        paneSnap(pane.y + pane.h - 1, pdpr) - paneSnap(pane.y + 1, pdpr));
       ctx.globalAlpha = 1;
     }
   }
@@ -285,6 +332,7 @@ export function drawTrades(ctx, pane, bars, geom, cfg) {
  * panes, not to whatever export happens to precede them.) */
 function histPane(ctx, pane, bars, geom, cfg, label, valueOf, frameless) {
   const { barX, barW } = geom;
+  const pdpr = paneDpr(geom);
   const last = bars[bars.length - 1];
   if (!frameless) {
     paneFrame(ctx, pane, geom, label,
@@ -298,15 +346,21 @@ function histPane(ctx, pane, bars, geom, cfg, label, valueOf, frameless) {
   for (const b of bars) if ((valueOf(b) || 0) > max) max = valueOf(b);
   if (!(max > 0) || inner.h < 4) return;
 
-  const floor = Math.round(inner.y + inner.h);
+  const floor = paneSnap(inner.y + inner.h, pdpr);
   ctx.globalAlpha = 0.8;
   for (let i = 0; i < bars.length; i++) {
     const b = bars[i];
     const h = ((valueOf(b) || 0) / max) * inner.h;
     if (h < 0.5) continue;
     ctx.fillStyle = b.close >= b.open ? PALETTE.buy : PALETTE.sell;
-    const rh = Math.max(1, Math.round(h));
-    ctx.fillRect(barX(i) - barW / 2 + 1, floor - rh, Math.max(1, barW - 2), rh);
+    /* A pane of volume bars is a comb of identical widths, which makes it the place a
+       half-pixel edge is most obvious: unsnapped, neighbouring bars come out visibly fatter and
+       thinner than each other for no reason in the data. Both edges, and the height too. */
+    const one = pdpr > 0 ? 1 / pdpr : 1;
+    const hx = paneSnap(barX(i) - barW / 2, pdpr) + one;
+    const hx2 = paneSnap(barX(i) + barW / 2, pdpr) - one;
+    const hy = paneSnap(floor - h, pdpr);
+    ctx.fillRect(hx, hy, Math.max(one, hx2 - hx), Math.max(one, floor - hy));
   }
   ctx.globalAlpha = 1;
 }
@@ -358,7 +412,8 @@ function dayBaselines(series, bars) {
  * blur and the stripes that made this pane look drawn rather than measured. Rounding both
  * boundaries means neighbours share ONE exact integer edge: they tile with no seam and no
  * overlap, at any zoom. */
-function fillDayField(ctx, series, base, y, inner, barX, barW, alpha) {
+function fillDayField(ctx, series, base, y, inner, barX, barW, alpha, pdpr = 0) {
+  const oneDev = pdpr > 0 ? 1 / pdpr : 1;
   const clamp = (v) => Math.max(inner.y, Math.min(inner.y + inner.h, v));
   ctx.globalAlpha = alpha;
   for (let i = 0; i < series.length; i++) {
@@ -368,10 +423,15 @@ function fillDayField(ctx, series, base, y, inner, barX, barW, alpha) {
     const yb = Math.round(clamp(y(b)));
     const yc = Math.round(clamp(y(o.close)));
     if (Math.abs(yc - yb) < 1) continue;
-    const x0 = Math.round(barX(i) - barW / 2);
-    const x1 = Math.round(barX(i) + barW / 2);
+    const x0 = paneSnap(barX(i) - barW / 2, pdpr);
+    const x1 = paneSnap(barX(i) + barW / 2, pdpr);
     ctx.fillStyle = o.close >= b ? PALETTE.oiUp : PALETTE.oiDown;
-    ctx.fillRect(x0, Math.min(yb, yc), Math.max(1, x1 - x0), Math.abs(yc - yb));
+    /* Rounded to a whole CSS pixel, which is a whole DEVICE pixel only at a ratio of one - and
+       the vertical edges were never snapped at all, so an open-interest body was soft top and
+       bottom on every display the owner actually uses. */
+    const oy = paneSnap(Math.min(yb, yc), pdpr);
+    ctx.fillRect(x0, oy, Math.max(oneDev, x1 - x0),
+      Math.max(oneDev, paneSnap(Math.max(yb, yc), pdpr) - oy));
   }
   ctx.globalAlpha = 1;
 }
@@ -409,6 +469,8 @@ function strokeDayBaseline(ctx, series, base, y, inner, barX, barW) {
 }
 
 export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
+  const pdpr = paneDpr(geom);
+  const oneDev = pdpr > 0 ? 1 / pdpr : 1;
   const { plotW, barX, barW } = geom;
   const lastOi = oiBars && oiBars.length ? oiBars.filter(Boolean).slice(-1)[0] : null;
   /* The venue stays in the header, because open interest is published per venue and this pane is
@@ -425,7 +487,7 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
     ctx.fillStyle = PALETTE.inkFaint;
     ctx.font = `${PANE_FONT}px ${PALETTE.ui}`;
     ctx.textAlign = 'left';
-    ctx.fillText('no open interest for this range', headerEnd, pane.y + 12);
+    ctx.fillText('no open interest for this range', paneSnap(headerEnd, pdpr), paneSnap(pane.y + 12, pdpr));
     return;
   }
 
@@ -482,7 +544,7 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
    * produced a flat single-colour wash under a pane that is supposed to show the day's net change. */
   const base = dayBaselines(series, bars);
   if (cfg.fillSession !== false) {
-    fillDayField(ctx, series, base, y, inner, barX, barW, (cfg.fillOpacity ?? 13) / 100);
+    fillDayField(ctx, series, base, y, inner, barX, barW, (cfg.fillOpacity ?? 13) / 100, pdpr);
     strokeDayBaseline(ctx, series, base, y, inner, barX, barW);
   }
 
@@ -501,10 +563,12 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
       /* Columns here are meant to stand APART, so the gap comes off an INTEGER slot: a one-pixel
          inset measured from a half-pixel edge is a two-pixel smear on one side and none on the
          other, which is why the gaps used to look uneven across the pane. */
-      const x0 = Math.round(barX(i) - barW / 2) + 1;
-      const x1 = Math.round(barX(i) + barW / 2) - 1;
+      const x0 = paneSnap(barX(i) - barW / 2, pdpr) + oneDev;
+      const x1 = paneSnap(barX(i) + barW / 2, pdpr) - oneDev;
       ctx.fillStyle = o.close >= b ? PALETTE.oiUp : PALETTE.oiDown;
-      ctx.fillRect(x0, Math.min(yb, yc), Math.max(1, x1 - x0), Math.max(1, Math.abs(yc - yb)));
+      const oy = paneSnap(Math.min(yb, yc), pdpr);
+      ctx.fillRect(x0, oy, Math.max(oneDev, x1 - x0),
+        Math.max(oneDev, paneSnap(Math.max(yb, yc), pdpr) - oy));
     }
     ctx.globalAlpha = 1;
   }
@@ -555,10 +619,15 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
          stepped ribbon with no seams. Directional candles keep their inset - they are meant to
          stand apart. Both boundaries are rounded, so the fuse is exact and so is the inset; the
          old `barW + 0.6` overhang double-painted every seam and left a hairline down it. */
-      const s0 = Math.round(x - barW / 2);
-      const s1 = Math.round(x + barW / 2);
-      if (carried || flat) ctx.fillRect(s0, top, Math.max(1, s1 - s0), h);
-      else ctx.fillRect(s0 + 1, top, Math.max(1, s1 - s0 - 2), h);
+      const s0 = paneSnap(x - barW / 2, pdpr);
+      const s1 = paneSnap(x + barW / 2, pdpr);
+      const st = paneSnap(top, pdpr);
+      const sh = Math.max(oneDev, paneSnap(top + h, pdpr) - st);
+      if (carried || flat) ctx.fillRect(s0, st, Math.max(oneDev, s1 - s0), sh);
+      /* The inset is ONE DEVICE PIXEL, not one CSS pixel. Adding a CSS pixel to a coordinate that
+         has just been snapped takes it straight back off the grid on any scaled display, which is
+         how a careful bar ends up soft on exactly the edge the inset was drawn to sharpen. */
+      else ctx.fillRect(s0 + oneDev, st, Math.max(oneDev, s1 - s0 - 2 * oneDev), sh);
     }
   }
 
@@ -631,7 +700,8 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
       if (x - half < lastRight + 5) continue;
       lastRight = x + half;
       const yy = d >= 0 ? y(o.high) - 4 : y(o.low) + PANE_FONT;
-      ctx.fillText(txt, x, Math.max(inner.y + PANE_FONT - 2, Math.min(inner.y + inner.h - 2, yy)));
+      ctx.fillText(txt, paneSnap(x, pdpr),
+        paneSnap(Math.max(inner.y + PANE_FONT - 2, Math.min(inner.y + inner.h - 2, yy)), pdpr));
     }
   }
 
@@ -672,9 +742,9 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
     ctx.fillStyle = PALETTE.inkFaint;
     ctx.font = `${PANE_FONT}px ${PALETTE.mono}`;
     ctx.textAlign = 'left';
-    ctx.fillText(fmt(hi), gutterXOf(geom, plotW), inner.y + 9);
-    ctx.fillText(fmt(lo), gutterXOf(geom, plotW), inner.y + inner.h - 1);
-    gutterRungs(ctx, gutterXOf(geom, plotW), inner, lo, hi, y, fmt);
+    ctx.fillText(fmt(hi), paneSnap(gutterXOf(geom, plotW), pdpr), paneSnap(inner.y + 9, pdpr));
+    ctx.fillText(fmt(lo), paneSnap(gutterXOf(geom, plotW), pdpr), paneSnap(inner.y + inner.h - 1, pdpr));
+    gutterRungs(ctx, gutterXOf(geom, plotW), inner, lo, hi, y, fmt, pdpr);
   }
 }
 
@@ -684,6 +754,8 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
  *   price down + OI down = long covering, price up + OI down = short covering. */
 
 export function drawNetSide(ctx, pane, bars, geom, cfg, oiBars, side) {
+  const pdpr = paneDpr(geom);
+  const oneDev = pdpr > 0 ? 1 / pdpr : 1;
   const { plotW, barX, barW } = geom;
   const isLong = side === 'long';
   const headerEnd = paneFrame(ctx, pane, geom, isLong ? 'Net longs' : 'Net shorts', '');
@@ -691,7 +763,7 @@ export function drawNetSide(ctx, pane, bars, geom, cfg, oiBars, side) {
   if (!oiBars || !oiBars.some(Boolean)) {
     ctx.fillStyle = PALETTE.inkFaint;
     ctx.font = `${PANE_FONT}px ${PALETTE.ui}`;
-    ctx.fillText('needs open interest', headerEnd, pane.y + 12);
+    ctx.fillText('needs open interest', paneSnap(headerEnd, pdpr), paneSnap(pane.y + 12, pdpr));
     return;
   }
 
@@ -763,7 +835,7 @@ export function drawNetSide(ctx, pane, bars, geom, cfg, oiBars, side) {
         : short(net[net.length - 1]), gutterXOf(geom, plotW), y(net[net.length - 1]) + 3);
     }
     if (cfg.zigZag) drawZigZag(ctx, net, barX, y, cfg.zigZagMinPct);
-    drawNetText(ctx, cfg, bars, flows, net, oiBars, barX, inner, isLong);
+    drawNetText(ctx, cfg, bars, flows, net, oiBars, barX, inner, isLong, pdpr);
     return;
   }
 
@@ -800,7 +872,7 @@ export function drawNetSide(ctx, pane, bars, geom, cfg, oiBars, side) {
     drawZigZag(ctx, net, barX,
       (v) => inner.y + inner.h - ((v - b) / sp) * inner.h, cfg.zigZagMinPct);
   }
-  drawNetText(ctx, cfg, bars, flows, null, oiBars, barX, inner, isLong);
+  drawNetText(ctx, cfg, bars, flows, null, oiBars, barX, inner, isLong, pdpr);
 }
 
 /* ZigZag over the running total: only legs worth at least `minPct` of the series range survive.
@@ -855,7 +927,7 @@ function sessionStartIndex(bars) {
 /* The text over the last bar. Close is the running total, Delta is this bar's flow, and Delta as a
    share of OI is the one that travels between instruments - ten thousand contracts means nothing
    until you know whether open interest is a hundred thousand or ten million. */
-function drawNetText(ctx, cfg, bars, flows, net, oiBars, barX, inner, isLong) {
+function drawNetText(ctx, cfg, bars, flows, net, oiBars, barX, inner, isLong, pdpr = 0) {
   if (!cfg.textType || cfg.textType === 'None' || !bars.length) return;
   const i = bars.length - 1;
   const fmt = (v) => (cfg.shortNumbers === false ? String(Math.round(v)) : short(v));
@@ -869,7 +941,7 @@ function drawNetText(ctx, cfg, bars, flows, net, oiBars, barX, inner, isLong) {
   ctx.fillStyle = isLong ? PALETTE.nl : PALETTE.ns;
   ctx.font = `${PANE_FONT}px ${PALETTE.mono}`;
   ctx.textAlign = 'right';
-  ctx.fillText(text, barX(i), inner.y + 10);
+  ctx.fillText(text, paneSnap(barX(i), pdpr), paneSnap(inner.y + 10, pdpr));
   ctx.textAlign = 'left';
 }
 
@@ -931,6 +1003,7 @@ const ROW_GETTERS = {
 const SIGNED = new Set(['Delta', 'CVD', 'Delta Max', 'Delta Min']);
 
 export function drawFpbs(ctx, pane, bars, geom, cfg) {
+  const pdpr = paneDpr(geom);
   const { plotW, barX, barW } = geom;
   ctx.strokeStyle = PALETTE.line;
   ctx.beginPath();
@@ -1073,7 +1146,7 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
           ctx.font = `500 ${CELL_FONT}px ${PALETTE.uiNum}`;
           ctx.fillStyle = PALETTE.inkFaint;
           ctx.textAlign = 'center';
-          ctx.fillText('–', barX(i), y + rowH / 2 + 3);
+          ctx.fillText('–', paneSnap(barX(i), pdpr), paneSnap(y + rowH / 2 + 3, pdpr));
         }
         continue;
       }
@@ -1173,7 +1246,7 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
         const al = cfg.textAlign || 'Right';
         ctx.textAlign = al === 'Left' ? 'left' : al === 'Right' ? 'right' : 'center';
         const tx = al === 'Left' ? x + 2 : al === 'Right' ? x + barW - 2 : barX(i);
-        ctx.fillText(show, tx, y + rowH / 2 + 3);
+        ctx.fillText(show, paneSnap(tx, pdpr), paneSnap(y + rowH / 2 + 3, pdpr));
       }
       ctx.globalAlpha = 1;
     }
@@ -1214,7 +1287,7 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
     }
     ctx.fillStyle = PALETTE.inkFaint;
     names.forEach((n, ri) => {
-      ctx.fillText(n, lx + (ri === 0 ? 12 : 0), pane.y + ri * rowH + rowH / 2 + 3);
+      ctx.fillText(n, paneSnap(lx + (ri === 0 ? 12 : 0), pdpr), paneSnap(pane.y + ri * rowH + rowH / 2 + 3, pdpr));
     });
   }
 
@@ -1262,6 +1335,7 @@ function bucketBigTrades(bars, trades, minUsd) {
  * big prints covered. `trades` is the already-merged list for the chosen source.
  */
 export function drawBigPane(ctx, pane, bars, geom, cfg, trades) {
+  const pdpr = paneDpr(geom);
   const { plotW, barX, barW } = geom;
   /* The source belongs in the header. It was passed and never used, and it is the first thing
      anyone asks of this pane: a bar built from limit fills and a bar built from market sweeps are
@@ -1302,14 +1376,17 @@ export function drawBigPane(ctx, pane, bars, geom, cfg, trades) {
       const w = Math.max(1, barW * 0.5);
       ctx.fillStyle = buy[i] >= sell[i] ? buyCol : sellCol;
       ctx.globalAlpha = 0.8;
-      ctx.fillRect(barX(i) - w / 2, y(hi[i]), w, Math.max(1, y(lo[i]) - y(hi[i])));
+      const gx0 = paneSnap(barX(i) - w / 2, pdpr);
+      const gy0 = paneSnap(y(hi[i]), pdpr);
+      ctx.fillRect(gx0, gy0, Math.max(pdpr > 0 ? 1 / pdpr : 1, paneSnap(barX(i) + w / 2, pdpr) - gx0),
+        Math.max(pdpr > 0 ? 1 / pdpr : 1, paneSnap(y(lo[i]), pdpr) - gy0));
     }
     ctx.globalAlpha = 1;
     ctx.fillStyle = PALETTE.inkFaint;
     ctx.font = `${PANE_FONT}px ${PALETTE.mono}`;
-    ctx.fillText(short(top), gutterXOf(geom, plotW), inner.y + 9);
-    ctx.fillText(short(bot), gutterXOf(geom, plotW), inner.y + inner.h - 1);
-    gutterRungs(ctx, gutterXOf(geom, plotW), inner, bot, top, y, short);
+    ctx.fillText(short(top), paneSnap(gutterXOf(geom, plotW), pdpr), paneSnap(inner.y + 9, pdpr));
+    ctx.fillText(short(bot), paneSnap(gutterXOf(geom, plotW), pdpr), paneSnap(inner.y + inner.h - 1, pdpr));
+    gutterRungs(ctx, gutterXOf(geom, plotW), inner, bot, top, y, short, pdpr);
     return;
   }
 
@@ -1342,7 +1419,7 @@ export function drawBigPane(ctx, pane, bars, geom, cfg, trades) {
     ctx.font = `${PANE_FONT}px ${PALETTE.mono}`;
     ctx.fillText(short(top), gutterXOf(geom, plotW), inner.y + 9);
     ctx.fillText(short(bot), gutterXOf(geom, plotW), inner.y + inner.h - 1);
-    gutterRungs(ctx, gutterXOf(geom, plotW), inner, bot, top, y, short);
+    gutterRungs(ctx, gutterXOf(geom, plotW), inner, bot, top, y, short, pdpr);
     return;
   }
 
