@@ -244,36 +244,24 @@ body.panel .statusbar { display: none; }
 .newtab-view.off:active { background: transparent; }
 .newtab-why { font-size: var(--t-xs); color: var(--ink-faint); font-weight: var(--w-regular); }
 /* The corner menu - the reference's own new-tab: quiet rows top-left, each a view. */
-/* THE PAGE HAS TO HAVE A SHAPE AT THE WIDTH IT IS OPENED AT.
+/* BACK IN THE CORNER, at the owner's word: "the old version was in the top left corner, on top
+ * of each other, it was in a better way - right now it's in the center."
  *
- * The grammar is unchanged and deliberately so: quiet rows with a caption over each kind, not a
- * grid of tiles - a fresh tab is a panel waiting to be told what it is, not a landing page. What
- * was wrong was the LAYOUT of those rows. Three groups ran as one column pinned to the top-left
- * corner, which is right in a split cell and abandoned on a full screen: nine rows in the corner
- * of sixteen hundred pixels of black, with the close button eighteen hundred pixels away from
- * them and nothing in between.
+ * The centred block was an answer to a real complaint about a wide window, but it cost the thing
+ * the page is for. A fresh tab is a panel waiting to be told what it is, and a menu that hangs
+ * off the corner reads as exactly that; the same rows centred in the room read as a landing
+ * page - a screen you are meant to look at rather than a list you are meant to act on. It also
+ * moved the choices away from the corner the cursor is already in after opening a tab.
  *
- * As columns they auto-fit to the room - one in a narrow cell, exactly what it was, three across
- * a window - and the block sits where the container already centres everything else it holds. It
- * is the same answer the web directory on this page's own next step gives, for the same reason. */
+ * So: one running column, pinned top-left, groups stacked on top of each other. */
 .newtab-menu {
-  /* FIXED tracks, not stretching ones. A column here holds a caption and four short rows, so a
-     track allowed to grow with the panel pulls the two columns to opposite sides of the window
-     with a void between them - which is what `columns` and a minmax track both do. At a fixed
-     width they stay a readable distance apart and the block is centred as a whole. */
-  display: grid;
-  grid-template-columns: repeat(auto-fit, 268px);
-  justify-content: center;
-  align-content: start;
-  gap: 10px 44px;
-  width: 100%;
-  max-width: 900px;
-}
-.newtab-mcol {
+  position: absolute;
+  top: 18px;
+  left: 18px;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  min-width: 0;
+  min-width: 200px;
 }
 
 .newtab-mrow {
@@ -811,6 +799,7 @@ body.view-page .bar { display: none; }
 .fl-kind.on .fl-kmark.k-imminent { background: #e8b14d; }
 .fl-kind.on .fl-kmark.k-twap { background: var(--ink-dim); }
 .fl-kind.on .fl-kmark.k-deposit { background: #7c9cf5; }
+.fl-kind.on .fl-kmark.k-stake { background: #a78bfa; }
 .fl-kind.on .fl-kmark.k-close { background: var(--buy-hi); }
 .fl-kname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .fl-kcount {
@@ -988,6 +977,14 @@ body.view-page .bar { display: none; }
 .fl-row.flat { box-shadow: inset 2px 0 0 transparent; }
 .fl-row.deposit .fl-venue { background: #7c9cf5; }
 .fl-row.deposit .fl-what { color: #7c9cf5; }
+/* AND A THIRD, for the same reason there is a second: staking is HYPE leaving the market or a
+   seven-day queue handing it back, which is neither a bid nor an ask nor money arriving. The
+   palette has no violet, so this is a literal like the amber and the blue above it - the three
+   inks in this product that name an EVENT KIND rather than a direction, none of which belongs to
+   the buy/sell pair everything else is built from. Far enough from the VWAP blue beside it to be
+   told apart in a column read at speed, and nowhere near either green. */
+.fl-row.stake .fl-venue { background: #a78bfa; }
+.fl-row.stake .fl-what { color: #a78bfa; }
 /* Where it came from, in the cell a price would have used. A wallet, so it is set like the other
    wallet in the row rather than like a number. */
 .fl-price.fl-from { font-size: var(--t-sm); color: var(--ink-faint); }

@@ -258,17 +258,11 @@ function step1(handlers) {
     ]],
   ];
 
-  /* EACH GROUP IS A COLUMN, so the page has a shape at the width it is actually opened at.
-   *
-   * The rows are unchanged - this is still quiet rows with a caption over each kind, not a grid of
-   * tiles. What changed is that the three groups were laid out as one running column pinned to the
-   * top-left corner, which is right in a split cell and abandoned on a full screen: nine rows in
-   * the corner of sixteen hundred pixels of black. Wrapped as columns they auto-fit to the room -
-   * one column in a narrow cell, exactly as before, three across a window - which is the same
-   * answer the web directory on this page's own next step already gives. */
+  /* ONE RUNNING COLUMN, groups stacked - the corner menu it was, at the owner's word. Laying the
+   * groups out side by side gave the page a shape at desktop width, but it centred the block, and
+   * a centred block of rows is a landing page. This is a panel waiting to be told what it is. */
   for (const [title, views] of groups) {
-    const col = el('div', 'newtab-mcol');
-    col.appendChild(el('div', 'newtab-mgroup', title));
+    menu.appendChild(el('div', 'newtab-mgroup', title));
     for (const v of views) {
       const row = el('button', 'newtab-mrow' + (v.live ? '' : ' off'));
       row.type = 'button';
@@ -277,9 +271,8 @@ function step1(handlers) {
       if (!v.live) row.appendChild(el('span', 'newtab-mwhy', v.why));
       if (v.live) row.addEventListener('click', v.go);
       else row.disabled = true;
-      col.appendChild(row);
+      menu.appendChild(row);
     }
-    menu.appendChild(col);
   }
   host.appendChild(menu);
 }
