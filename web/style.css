@@ -1185,6 +1185,24 @@ button.sb:hover .sb-sub { color: var(--ink-dim); }
 }
 .cap { color: var(--ink-faint); font-size: var(--t-sm); padding: 0 6px 0 7px; }
 .stepper .ctl { border-radius: 0; border: 0; height: 100%; }
+/* What one row actually IS, in the quote currency, beside the multiplier that produced it.
+   Faint and tabular: it is a unit label, not a value anyone sets - the number to its left is the
+   control. It is the first thing to go when the toolbar runs out of room, because at that width
+   the tooltip and the status bar both still carry it. */
+.stepper .sub {
+  color: var(--ink-faint);
+  font-size: var(--t-sm);
+  font-variant-numeric: tabular-nums;
+  padding: 0 7px 0 6px;
+  border-left: 1px solid var(--line);
+  height: 100%;
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+.stepper .sub:empty { display: none; }
+.bar.fit-2 .stepper .sub,
+.bar.fit-3 .stepper .sub { display: none; }
 /* A typable field that does not look like a form field until you are in it: the toolbar reads as
    a strip of values, and a boxed input in the middle of it would read as the odd one out. */
 .val {

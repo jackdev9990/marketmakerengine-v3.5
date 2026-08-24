@@ -279,11 +279,50 @@ function migrateTpoTabs(state) {
   return state;
 }
 
+/* THE LIQUIDATION MAP IS THE CHART TOO, and for the same reason the profile board became one.
+ *
+ * "It's not the same chart or coordinates as on the other chart. It's not the same template. I
+ * meant to use the same template. So it's not some reconstructed bullshit chart with some other
+ * coordinate system. Just use the existing one."
+ *
+ * The map used to be a hand-rolled canvas: its own candles, its own price axis, its own
+ * timeframe pills, its own crosshair, its own pan and zoom - a second, lesser chart standing
+ * beside the real one, drawing the same market in a different coordinate system. Every hour spent
+ * on it was an hour spent re-deriving something this application already does properly.
+ *
+ * So it is a DRESS on the chart, the way TPO is: same toolbar, same rail, same axes, same
+ * crosshair, same drawings, same everything - with the liquidation ladder drawn on the price pane
+ * by the overlay that was already there (lib/liqmap.js, Indicators > Order flow).
+ *
+ * ONE HOUR, because a liquidation level is a position rather than a print: it is put on over
+ * hours and it sits there for days, so a one-minute window says nothing about it. */
+const LIQ_MODE_TF = '1h';
+/* And about a fortnight of them on screen, which is what the old view opened on at this period.
+   FEWER ON A PHONE for the reason every other window is smaller there. */
+const LIQ_MODE_BARS = PHONE ? 120 : 320;
+
+/* A saved `view: 'liqmap'` record mounted the old canvas. There is no such surface any more, so a
+   stored one is rewritten into the chart tab it should always have been, on the coin it carried.
+   One that never chose a coin stays fresh and asks for an instrument. */
+function migrateLiqTabs(state) {
+  for (const t of state.tabs) {
+    if (t.view !== 'liqmap') continue;
+    if (!t.symbol || !t.venue) continue;
+    delete t.view;
+    delete t.fresh;
+    t.liqMode = true;
+    t.timeframe = t.timeframe || LIQ_MODE_TF;
+    t.name = `Liq ${t.symbol}`;
+  }
+  return state;
+}
+
 let TABS = loadTabs({
   venue: 'bybit', symbol: 'BTCUSD', market: 'inverse perp',
   timeframe: '15m', tick: 10, date: null, name: '',
 }, new URLSearchParams(location.search).get('panel') || null); // PANEL is declared further down
 migrateTpoTabs(TABS);
+migrateLiqTabs(TABS);
 
 const activeTab = () => TABS.tabs[TABS.active];
 
@@ -343,6 +382,9 @@ function tabToState() {
    * was left. Absent means "this record predates the field": it must not overwrite the setting
    * with a false, or a panel where the mode was switched on by hand loses it on the next open. */
   if (t.tpoMode != null) setV(S.settings, 'tpo.chartMode', t.tpoMode === true);
+  /* Same contract as tpoMode above: absent means the record predates the field and must not
+     overwrite a mode somebody switched on by hand. */
+  if (t.liqMode != null) setV(S.settings, 'liqmap.chartMode', t.liqMode === true);
   commitView();   // whatever the tab was missing is now filled in from the settings, and written
 }
 
@@ -388,6 +430,7 @@ function stateToTab() {
   t.timeframe = cfg('chart.timeframe');
   t.tick = cfg('chart.tickSize');
   t.tpoMode = cfg('tpo.chartMode') === true;
+  t.liqMode = cfg('liqmap.chartMode') === true;
   /* Saved beside the tick it qualifies, because a tick and "who chose it" are one fact. */
   t.userTick = S.userTick === true;
   saveTabs(TABS, PANEL);
@@ -1851,6 +1894,12 @@ async function loadBars(extraDaysBack = 0) {
       const perSession = Math.max(1, Math.round(1440 / tfMinutes()));
       S.vp.count = Math.max(ZOOM.min, Math.min(ZOOM.max, perSession * TPO_MODE_PROFILES));
     }
+    /* AND A LIQUIDATION TAB OPENS ON A FORTNIGHT, for the mirror of that reason: the ladder is
+       read against where price has been while it was being built, and forty bars of it is a
+       vertical slice with no story in it. */
+    if (cfg('liqmap.chartMode')) {
+      S.vp.count = Math.max(ZOOM.min, Math.min(ZOOM.max, LIQ_MODE_BARS));
+    }
     setRight(null, 'autofit');
     S.vp.manualScale = false; // a new dataset at a different price range must not stay off-screen
     S.autofit = false;
@@ -1892,6 +1941,7 @@ function syncFeeds() {
   if (rektKey() !== lastRektKey) { lastRektKey = rektKey(); startRekt(); }
   if (domWinKey() !== lastDomWinKey) { lastDomWinKey = domWinKey(); syncDomWindow(); } else refreshDomLadder();
   syncTpoMode();   // not a feed, but it rides the same "every settings door passes here" contract
+  syncLiqMode();   // and so does the liquidation map's own dress
 }
 
 /* TPO CHART mode: the reference's dedicated TPO view, as a preset over the one settings tree.
@@ -1962,6 +2012,65 @@ function syncTpoMode() {
    * and the next tab switch, or the next reload, put the profiles back over a chart somebody had
    * just undressed. Writing the record here covers every door at once, and it writes the value
    * that was just applied, so the load path's own stateToTab is a no-op after it. */
+  stateToTab();
+  chrome();
+  schedule();
+}
+
+/* LIQUIDATION MAP mode: the same idea as TPO mode, for the other instrument that used to be its
+ * own canvas. On, the chart is stripped to a price chart and the liquidation ladder is drawn on
+ * its price pane; off, the dress it had comes back.
+ *
+ * Clusters go to Void and cell text to None because a footprint is a reading of what traded in a
+ * bar and this window is about where positions are FORCED out - two readings at once is what the
+ * map was rebuilt to stop. The candles stay: the ladder means nothing without the price path it
+ * is measured from.
+ *
+ * fitAxis comes on with it. A liquidation ladder runs tens of per cent either way and the chart
+ * pins its axis to the candles, so without it the ladder is off-screen and the tab opens on an
+ * ordinary chart with two little off-range totals in the corners.
+ */
+const LIQ_STASH_KEY = 'orderflow.liqMode.stash.v1';
+let lastLiqMode = null;
+
+function syncLiqMode() {
+  const on = !!cfg('liqmap.chartMode');
+  const dressed = cfg('chart.clusterMode') === 'Void' && cfg('chart.textMode') === 'None'
+    && cfg('liqmap.show') === true;
+  if (lastLiqMode === null) {
+    lastLiqMode = on;
+    if (!on || dressed) return;
+  } else if (on === lastLiqMode) return;
+  lastLiqMode = on;
+  if (on) {
+    try {
+      localStorage.setItem(LIQ_STASH_KEY, JSON.stringify({
+        clusterMode: cfg('chart.clusterMode'),
+        candleMode: cfg('chart.candleMode'),
+        textMode: cfg('chart.textMode'),
+        liqShow: cfg('liqmap.show'),
+        fitAxis: cfg('liqmap.fitAxis'),
+      }));
+    } catch { /* private mode: the OFF flip leaves things as they are */ }
+    setV(S.settings, 'liqmap.show', true);
+    setV(S.settings, 'liqmap.fitAxis', true);
+    setValidated('chart.clusterMode', 'Void');
+    setValidated('chart.textMode', 'None');
+    /* A candle a trader recognises, not the footprint's bordered box: this tab is read at a
+       fortnight of hourly bars, where a bordered candle is a smudge with an outline. */
+    setValidated('chart.candleMode', 'Color Candle');
+  } else {
+    let stash = null;
+    try { stash = JSON.parse(localStorage.getItem(LIQ_STASH_KEY) || 'null'); } catch { /* none */ }
+    if (stash && typeof stash === 'object') {
+      setValidated('chart.clusterMode', stash.clusterMode);
+      setValidated('chart.candleMode', stash.candleMode);
+      setValidated('chart.textMode', stash.textMode);
+      setValidated('liqmap.show', !!stash.liqShow);
+      setValidated('liqmap.fitAxis', !!stash.fitAxis);
+    }
+  }
+  saveSettings(S.settings);
   stateToTab();
   chrome();
   schedule();
@@ -6161,6 +6270,11 @@ function chrome() {
     `1 row = ${mult} x ${exchangeTick()} = ${rowUsd} ${quoteUnit()}` +
     (clamped ? `\nclamped: the finest grid stored for this symbol is ${finest}` : '');
   $('tickVal').classList.toggle('clamped', clamped);
+  /* And SAY what a row is, in the toolbar rather than only on a tooltip and in the status bar.
+     A multiplier is not portable between tools - ours counts exchange ticks, the reference's own
+     control is a price step - so two charts both reading "1" can be aggregating over bands ten
+     times apart, and then every cluster figure differs for a reason neither screen states. */
+  if ($('tickRow')) $('tickRow').textContent = clamped ? `${rowHeightLabel()}!` : rowHeightLabel();
   /* Icon buttons carry the CURRENT mode on the tooltip; the info row states it in the legend,
      which is where the reference prints it (CL: / TXT:). Setting textContent here would erase
      the icons, the same way the timeframe caret was once erased. */
@@ -8140,18 +8254,18 @@ const api = {
       paintTabs();
       draw();
     } else if (name === 'liqmapView') {
-      /* The map is a VIEW now, not a window: the door from a chart opens a fresh tab already
-         standing on the map, so the chart underneath stays a chart and split-screen works. */
-      pendingNewTabView = 'liqmap';
-      pendingLiqmapCoin = LiqMap.baseCoin(S.symbol);
-      /* a FRESH tab, the '+' flow - 'newTab' clones the chart, and a clone never
-         shows the page that hosts the map */
-      TABS.tabs.push({ fresh: true, name: VIEW_NAMES.liqmap, timeframe: '15m', tick: 10, followNow: true });
+      /* THE MAP IS A CHART TAB NOW. This door used to push a `view: 'liqmap'` record and mount a
+         canvas of its own; it opens the same instrument as a chart dressed for liquidations, so
+         the tab underneath stays a chart and the map is drawn in the chart's own coordinates. */
+      TABS.tabs.push({
+        name: `Liq ${S.symbol}`, symbol: S.symbol, venue: S.venue, market: S.market,
+        timeframe: LIQ_MODE_TF, tick: cfg('chart.tickSize'), followNow: true, liqMode: true,
+      });
       TABS.active = TABS.tabs.length - 1;
       saveTabs(TABS, PANEL);
       tabToState();
       paintTabs();
-      draw();
+      loadBars();
     } else if (name === 'trackedWallets') {
       /* The LIST, not one account: a fresh tab standing on the tracked board, the same door the
          map and the feed open through. */
@@ -8538,8 +8652,14 @@ function openNewTabPage() {
            * window is forty minutes of history, which is not a session. */
           const tpo = !!(hooks && hooks.tpoMode);
           t.tpoMode = tpo;
-          t.name = tpo ? `TPO ${row.symbol}` : '';
+          /* AND THE LIQUIDATION DOOR OPENS A CHART, the same way. Its period comes with it for
+             the same reason a profile tab's does: a ladder on a fifteen-minute window is half a
+             day of price under a fortnight of positions. */
+          const liq = !!(hooks && hooks.liqMode);
+          t.liqMode = liq;
+          t.name = tpo ? `TPO ${row.symbol}` : liq ? `Liq ${row.symbol}` : '';
           if (tpo) t.timeframe = TPO_MODE_TF;
+          if (liq) t.timeframe = LIQ_MODE_TF;
           saveTabs(TABS, PANEL);
           hideNewTab();
           S.freshTab = false;
