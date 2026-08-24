@@ -191,8 +191,19 @@ for (const appearance of LIST) {
       const cs = getComputedStyle(el);
       const grad = /gradient/.test(cs.backgroundImage || '');
       const sh = cs.boxShadow || '';
-      const rim = /inset/.test(sh) && /rgba?\(\s*255/.test(sh);
-      const drop = sh !== 'none' && !/inset/.test(sh);
+      /* A LIT RIM is the TOP edge only - `inset 0 1px 0` - which is how a raised face catches the
+         light. An inset ring on all four sides, `inset 0 0 0 1px`, is a hairline, and it is the
+         only way to draw one over an arbitrary colour: the swatch in a colour picker sits on
+         whatever the user chose, so its edge has to be light on dark and dark on light at once.
+         Same shape, opposite meaning, and the difference is which offsets are zero. */
+      const rim = /inset/.test(sh) && /rgba?\(\s*255/.test(sh)
+        && !sh.includes('0px 0px 0px 1px inset');
+      /* A FLOATING surface is allowed elevation. The contact shadow this looks for is the one
+         under a button sitting ON the page, pretending to be a physical object; a pill or a sheet
+         that hovers over the page has genuinely left it, and a shadow is what says so - the same
+         reason every menu in the product carries one. Judged by position, not by a roster. */
+      const floats = cs.position === 'fixed' || cs.position === 'absolute';
+      const drop = sh !== 'none' && !/inset/.test(sh) && !floats;
       if (!grad && !rim && !drop) continue;
       out.push(`${el.className || el.tagName}  ${grad ? 'GRADIENT ' : ''}${rim ? 'RIM ' : ''}${drop ? 'DROP' : ''}  ${sh.slice(0, 80)}`);
     }
