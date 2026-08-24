@@ -126,5 +126,15 @@
 .lv-mkrow:hover { background: rgba(255, 255, 255, .05); color: var(--ink); }
 .lv-mkrow.on { color: var(--ink); background: var(--sel); }
 .lv-mkticker { font-weight: var(--w-medium); }
+/* The dex a HIP-3 asset is listed on, and what the market is carrying: both are footnotes to the
+   ticker, so both take the faint ink. The weight goes last and holds the right edge - it is the
+   column the list is ordered by, so it should read down. */
 .lv-mkdex { margin-left: auto; font: var(--t-xs) var(--ui); color: var(--ink-faint); }
+.lv-mkdex + .lv-mktot { margin-left: 8px; }
+.lv-mktot {
+  margin-left: auto;
+  font: var(--t-xs) var(--ui);
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+}
 .lv-mkempty { padding: 10px 12px; font: var(--t-md) var(--ui); color: var(--ink-faint); }

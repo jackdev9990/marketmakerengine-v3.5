@@ -264,6 +264,7 @@ export function renderLiqmap(host, handlers = {}) {
     root,
     coin: handlers.coin ? String(handlers.coin).toUpperCase() : (st?.coin || 'BTC'),
     coins: [],
+    totals: {},   // coin -> total liquidation notional, for the picker's own scale
     m: null,
     candles: [],
     mode: 'map',    // 'map' (liquidation levels) | 'stops' (resting stop orders)
@@ -568,6 +569,11 @@ export function renderLiqmap(host, handlers = {}) {
         /* The dex that lists a HIP-3 asset, where there is one. It is not part of the name, so it
            follows in the dim ink rather than inside the ticker. */
         if (c !== ticker(c)) row.appendChild(el('span', 'lv-mkdex', c.split(':')[0]));
+        /* WHAT THE MARKET IS CARRYING, in the ink of a footnote. The list was already ordered by
+           this figure and then threw it away, so the reader got a ranking with no scale on it -
+           knowing ZEC sorts above SUI says nothing about whether either has anything on it. */
+        const tot = st.totals?.[c];
+        if (tot > 0) row.appendChild(el('span', 'lv-mktot', fmtUsd(tot)));
         row.addEventListener('click', () => { closeMarket(); setCoin(c); });
         list.appendChild(row);
       }
@@ -2156,6 +2162,7 @@ const LIQ_PREVIEW = 3;
         const r0 = await fetch('/api/liqmap/coins');
         const c = await r0.json();
         st.coins = Array.isArray(c.coins) ? c.coins : [];
+        st.totals = c.totals && typeof c.totals === 'object' ? c.totals : {};
       }
       const coin = st.coin;
       const r = await fetch(`/api/liqmap?coin=${encodeURIComponent(coin)}`);

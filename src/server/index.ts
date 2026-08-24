@@ -37,7 +37,7 @@ import { handleFeedback } from './feedback.js';
 import { tickers } from './tickers.js';
 import { sparks } from './sparks.js';
 import { assetLogo, logosFor, cleanBase, warmAssetLogos } from './logos.js';
-import { startLiqmap, liqmapCoins, liqmapFor, liqmapStatus, stopCoins, stopsFor } from '../liqmap/worker.js';
+import { startLiqmap, liqmapCoins, liqmapTotals, liqmapFor, liqmapStatus, stopCoins, stopsFor } from '../liqmap/worker.js';
 import { fetchMarks, fetchTpSl } from '../liqmap/hl.js';
 import { fetchAccount, fetchFills, type AccountView, fetchCandles, fetchOpenOrders, fetchTwaps,
   fetchBalances, fetchTransfers, fetchOrderHistory } from '../liqmap/hl.js';

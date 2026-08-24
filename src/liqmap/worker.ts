@@ -162,6 +162,20 @@ let hotStopAddrs: string[] = [];
 /** Addresses holding a position within NEAR_PCT of its liquidation price. */
 export const liqmapAtRisk = (): ReadonlySet<string> => atRisk;
 
+/* WHO THIS INSTALL CONSIDERS A LARGE TRADER: the leaderboard's top accounts by value, which the
+   sweep already refreshes and already pays for. It is exported because the deposit watcher needs
+   exactly this question answered - see hlChain.ts. Lower-cased once here rather than at every
+   comparison. */
+let trackedLower = new Set<string>();
+let trackedFrom: string[] = [];
+export const liqmapTracked = (): ReadonlySet<string> => {
+  if (addresses !== trackedFrom) {
+    trackedFrom = addresses;
+    trackedLower = new Set(addresses.map((a) => a.toLowerCase()));
+  }
+  return trackedLower;
+};
+
 /* THE WARNING BEFORE THE EVENT.
  *
  * The reference channel publishes these beside the liquidations themselves - "#BTC Imminent Short
@@ -505,15 +519,27 @@ let refreshing = false;
  * on the map were mostly tickers nobody came looking for and the coins people open this page FOR
  * were behind a search. Total liquidation notional is the honest measure of which map is worth
  * showing first, and it is already in memory. Ties fall back to the name so the order is stable. */
-export const liqmapCoins = (): string[] => {
-  const weight = (coin: string): number => {
-    const m = maps.get(coin);
-    if (!m || !Array.isArray(m.buckets)) return 0;
-    let n = 0;
-    for (const b of m.buckets) n += (b.longNotional || 0) + (b.shortNotional || 0);
-    return n;
-  };
-  return [...maps.keys()].sort((a, b) => (weight(b) - weight(a)) || a.localeCompare(b));
+const coinWeight = (coin: string): number => {
+  const m = maps.get(coin);
+  if (!m || !Array.isArray(m.buckets)) return 0;
+  let n = 0;
+  for (const b of m.buckets) n += (b.longNotional || 0) + (b.shortNotional || 0);
+  return n;
+};
+
+export const liqmapCoins = (): string[] =>
+  [...maps.keys()].sort((a, b) => (coinWeight(b) - coinWeight(a)) || a.localeCompare(b));
+
+/* WHAT EACH MARKET IS WORTH, for the picker.
+ *
+ * The list was already ordered by this and the number itself was thrown away, so a reader choosing
+ * between forty markets got a ranking with no scale on it - ZEC above SUI tells you nothing about
+ * whether either has anything on it. It is the sum the ordering is computed from, so publishing it
+ * costs one pass over maps that are already in memory. */
+export const liqmapTotals = (): Record<string, number> => {
+  const out: Record<string, number> = {};
+  for (const coin of maps.keys()) out[coin] = Math.round(coinWeight(coin));
+  return out;
 };
 export const liqmapFor = (coin: string): LiqMap | null => maps.get(coin) ?? null;
 
