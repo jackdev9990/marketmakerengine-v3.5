@@ -7765,7 +7765,7 @@ const api = {
       pendingLiqmapCoin = LiqMap.baseCoin(S.symbol);
       /* a FRESH tab, the '+' flow - 'newTab' clones the chart, and a clone never
          shows the page that hosts the map */
-      TABS.tabs.push({ fresh: true, name: 'Liq Map', timeframe: '15m', tick: 10, followNow: true });
+      TABS.tabs.push({ fresh: true, name: VIEW_NAMES.liqmap, timeframe: '15m', tick: 10, followNow: true });
       TABS.active = TABS.tabs.length - 1;
       saveTabs(TABS, PANEL);
       tabToState();
@@ -7858,7 +7858,7 @@ let pendingNewTabView = null;
 /* What a view cell calls itself in the tab strip, and which views need an instrument. Both used
    to be inline ternaries at the boot site, which is why adding a view meant editing a chain. */
 const VIEW_NAMES = {
-  liqmap: 'Liq Map', flows: 'Liquidations feed', book: 'Order book', watchlist: 'Watchlist',
+  liqmap: 'Liquidation map', flows: 'Liquidations feed', book: 'Order book', watchlist: 'Watchlist',
   news: 'News', 'news:crypto': 'Crypto News', 'news:stocks': 'Stocks News',
   'news:macro': 'Macro News', 'news:world': 'World News',
 };
@@ -8021,7 +8021,11 @@ function openNewTabPage() {
       /* The choice persists WITH the tab: a tab that says Liq Map reopens ON the map after a
          reload, not on the tile page that once led there. Back hands the tab back to the tiles
          in the saved state too. */
-      if (name === 'Liq Map') t.view = 'liqmap';
+      /* "Liq Map" is the name this tab carried before the label was spelled out. A workspace
+         saved under it must still reopen on the map rather than on the chooser, so the old
+         spelling is answered here forever - it costs one comparison and it is the difference
+         between a saved layout surviving a rename and quietly losing a pane. */
+      if (name === 'Liquidation map' || name === 'Liq Map') t.view = 'liqmap';
       else if (name === 'Flows' || name === 'Liquidations' || name === 'Liquidations feed') t.view = 'flows';
       /* A view tab that reopens on the chooser is a tab that lost the thing it was for, so the
          book remembers it is a book. The INSTRUMENT is already on the tab - the picker below

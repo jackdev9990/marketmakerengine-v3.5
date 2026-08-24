@@ -193,7 +193,7 @@ function step1(handlers) {
          already running, and a cell given to it is useful the second it opens. */
       { label: 'News', view: 'news', live: true, go: () => stepNews(handlers, '') },
       { label: 'Watchlist', view: 'watchlist', live: true, go: () => stepWatchlist(handlers) },
-      { label: 'Wallet', view: 'wallet', live: true, go: () => stepWallet(handlers, '') },
+      { label: 'Wallets', view: 'wallet', live: true, go: () => stepWallet(handlers, '') },
       /* Not a view in the table's sense - it opens a directory of links rather than a tab the
          hub and the phone's bar can also raise - so it names its own glyph. */
       { label: 'Web', icon: 'globe', live: true, go: () => stepWeb(handlers) },
@@ -346,7 +346,7 @@ function stepFlows(handlers) {
    is the one door to all three. */
 function stepLiqmap(handlers, coin) {
   clearSteps();
-  if (handlers.onView) handlers.onView('Liq Map');
+  if (handlers.onView) handlers.onView(viewLabel('liqmap', 'Liquidation map'));
   renderLiqmap(host, { onBack: () => step1(handlers), coin: coin || handlers.liqmapCoin });
 }
 

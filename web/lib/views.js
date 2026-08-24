@@ -19,7 +19,7 @@ export const VIEWS = [
      labelled one thing that opens a tab called another is the bug views.js exists to stop. */
   { action: 'flowsView', view: 'flows', icon: 'zap', label: 'Liquidations feed',
     hint: 'Forced exits, live' },
-  { action: 'liqmapView', view: 'liqmap', icon: 'vwap', label: 'Liq Map',
+  { action: 'liqmapView', view: 'liqmap', icon: 'vwap', label: 'Liquidation map',
     hint: 'Hyperliquid liquidation heatmap' },
   { action: 'bookView', view: 'book', icon: 'dom', label: 'Order book',
     hint: 'The resting ladder and the tape' },
@@ -37,7 +37,12 @@ export const VIEWS = [
    two of them were writing their own labels: the phone's menu and the hub said "Liq Map" and
    "Wallets" - which is also what the tab is called - while the desktop's new-tab page said
    "Liquidation map" and "Wallet". A door marked one thing that opens a tab called another is the
-   bug this table exists to stop, and it had been committed by the one door that kept its own copy. */
+   bug this table exists to stop, and it had been committed by the one door that kept its own copy.
+
+   The map is spelled out, because the abbreviation was the half that lost. It sat directly under
+   "Liquidations feed" in a nine-row menu, and a pair of doors to the same subject where one is
+   contracted and the other is not reads as two products written by two people. Anything that
+   still says "Liq Map" is a saved workspace, and the restore path below answers to both. */
 export function viewLabel(view, fallback) {
   if (!view) return fallback;
   const base = String(view).split(':')[0];
