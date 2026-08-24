@@ -25,11 +25,17 @@ for (const v of names) {
   i++;
   try {
     fr = frame();
+    /* Some views ask for an instrument, so the last one can leave a picker window up over the
+       next one's screenshot. */
+    await fr.evaluate(() => { for (const w of document.querySelectorAll('.win')) w.querySelector('.win-close')?.click(); }).catch(() => {});
+    await page.waitForTimeout(250);
     await fr.locator('.tab-add').first().click({timeout:8000});
     await page.waitForTimeout(900);
     fr = frame();
     await fr.locator('.newtab-mrow, button.newtab-view').filter({hasText: v}).first().click({timeout:8000});
     await page.waitForTimeout(7000);
+    await frame().evaluate(() => { for (const w of document.querySelectorAll('.win')) w.querySelector('.win-close')?.click(); }).catch(() => {});
+    await page.waitForTimeout(600);
     await page.screenshot({path:join(OUT,`92-view-${String(i).padStart(2,'0')}-${v.replace(/[^a-z0-9]+/gi,'-').toLowerCase()}.png`)});
     console.log('ok', v);
   } catch (e) { console.log('MISS', v, String(e.message).slice(0,70)); }
