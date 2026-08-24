@@ -34,7 +34,10 @@ function findChromium() {
   throw new Error('no chromium');
 }
 
+/* HOST wins over PORT, so the same harness can be pointed at production - which is where the
+   claim finally has to hold. */
 const PORT = process.env.PORT ?? '8099';
+const ORIGIN = process.env.HOST ?? `http://localhost:${PORT}`;
 const TICK = process.argv[2] ?? '10';
 const MODE = process.argv[3] ?? 'Delta Cluster';
 
@@ -73,7 +76,7 @@ await page.addInitScript(() => {
   } catch { /* measuring must never be the reason a page fails to load */ }
 });
 
-const url = `http://localhost:${PORT}/chart.html?panel=p1&tick=${TICK}`
+const url = `${ORIGIN}/chart.html?panel=p1&tick=${TICK}`
   + `&set=chart.clusterMode:${encodeURIComponent(MODE)}&set=chart.textMode:Bid-Ask`;
 await page.goto(url, { waitUntil: 'domcontentloaded' });
 await page.waitForSelector('body.chart-ready', { timeout: 60_000 });
