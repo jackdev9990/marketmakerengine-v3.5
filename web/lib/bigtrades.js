@@ -193,7 +193,10 @@ export function drawBigTrades(ctx, trades, geom, cfg) {
        to a print than that: the second it happened, and how many fills a reconstructed order was
        built from. Collected where the mark is drawn, so the readout can never disagree with the
        circle about where the circle is. */
-    if (geom.hits) {
+    /* Bounded: a chart with the auto-filter off can put thousands of prints on screen, and one
+       object per print per frame is a garbage-collection load during a pan for a readout only one
+       of them will ever use. The cap is far above any configuration worth pointing at. */
+    if (geom.hits && geom.hits.length < 4000) {
       geom.hits.push({
         key: `${cfg.label}|${t.t}|${t.p}|${t.usd}`,
         x, y, r: Math.max(r, 4), kind: cfg.label || 'big',

@@ -6715,6 +6715,7 @@ cv.addEventListener('pointermove', (e) => {
        point, a ghost level nobody asked for. It returns with the next ordinary move. */
     S.cursor = null;
     S.hover = null;
+    S.markHover = null;   // the print readout is part of the crosshair's readout, not a sticker
     schedule();
     return;
   }
@@ -6952,6 +6953,7 @@ const endDrag = (e) => {
     readout = null;
     S.cursor = null;
     S.hover = null;
+    S.markHover = null;
     infoRow(null);
     if (e && pointers.has(e.pointerId)) pointers.delete(e.pointerId);
     drag = null;
@@ -7043,6 +7045,7 @@ cv.addEventListener('pointerleave', () => {
   endDrag();
   S.hover = null;
   S.cursor = null;
+  S.markHover = null;
   infoRow(null);
   schedule();
 });
