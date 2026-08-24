@@ -112,6 +112,59 @@ for (const name of NAMES) {
   (bad.length ? fail : ok)(`${name}${bad.length ? ': ' + bad[0] : ''}`);
 }
 
+/* --------------------------------------------------- against an uncached reference */
+
+console.log('\nand the cache never answers for a neighbouring session');
+{
+  /* The module caches, and a cache is a second implementation. Its first version keyed on the UTC
+     day, which is precisely wrong here: a NASDAQ day runs 13:30 to 13:30, so one UTC day holds the
+     tail of one session and the head of the next and both hashed to the same slot. Every boundary
+     silently collapsed onto UTC's. The checks above did not see it - they walk one session forward
+     in time, which is the access pattern a broken cache still gets right.
+     
+     So: a reference that computes the same thing with no cache at all, queried in an interleaved
+     order across presets and across each session's own boundary. */
+  const slow = (name, ts) => {
+    const spec = sessionSpec(name);
+    const [oh, om] = spec.open;
+    const f = (ms) => new Intl.DateTimeFormat('en-US', {
+      timeZone: spec.zone, hourCycle: 'h23',
+      year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
+    }).formatToParts(ms);
+    const at = (ms) => { const p = f(ms); const g = (t) => Number(p.find((x) => x.type === t).value);
+      return { y: g('year'), mo: g('month'), d: g('day'), h: g('hour'), mi: g('minute'), s: g('second') }; };
+    const offAt = (ms) => { const w = at(ms); return Date.UTC(w.y, w.mo - 1, w.d, w.h, w.mi, w.s) - Math.floor(ms / 1000) * 1000; };
+    const wallTo = (y, mo, d) => { const naive = Date.UTC(y, mo - 1, d, oh, om);
+      let t = naive - offAt(naive); return naive - offAt(t); };
+    const w = at(ts);
+    let start = wallTo(w.y, w.mo, w.d);
+    if (start > ts) { const pv = new Date(Date.UTC(w.y, w.mo - 1, w.d) - DAY);
+      start = wallTo(pv.getUTCFullYear(), pv.getUTCMonth() + 1, pv.getUTCDate()); }
+    return start > ts ? ts : start;
+  };
+
+  /* Interleaved, so any per-name state has to be right for a caller that switches between them. */
+  const bad = [];
+  const t0 = Date.parse('2026-10-23T00:00:00Z');
+  for (let i = 0; i < 6 * 24 * 12 && bad.length < 3; i++) {
+    const ts = t0 + i * 300_000;
+    for (const name of NAMES) {
+      const got = sessionStartOf(name, ts);
+      const want = slow(name, ts);
+      if (got !== want) bad.push(`${name} at ${new Date(ts).toISOString()}: ${new Date(got).toISOString()} vs ${new Date(want).toISOString()}`);
+    }
+  }
+  (bad.length ? fail : ok)(`six days, five-minute steps, all seven presets interleaved${bad.length ? ': ' + bad[0] : ''}`);
+
+  /* And the specific shape of that bug, named so a regression reads as itself. */
+  const day = Date.parse('2026-08-17T00:00:00Z');
+  const seen = new Set();
+  for (let t = day; t < day + DAY; t += 900_000) seen.add(sessionStartOf('NASDAQ USA', t));
+  (seen.size === 2 ? ok : fail)(seen.size === 2
+    ? 'one UTC day holds two NASDAQ sessions'
+    : `one UTC day should hold two NASDAQ sessions, not ${seen.size}`);
+}
+
 /* --------------------------------------------------- weeks and months */
 
 console.log('\nweeks begin at Monday\'s open and months at the first\'s');

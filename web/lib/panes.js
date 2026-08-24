@@ -38,6 +38,7 @@ const paneRule = (v, dpr, w = 1) => {
 const CELL_FONT = 10;
 import { hhmm } from './timefmt.js';
 import { maxOf, minOf } from './extent.js';
+import { sessionStartOf } from './session-time.js';
 
 /* Where the pane's own buttons (close, up, down) begin: they are drawn by app.js at the right
    edge of the BAR area, three icons of 16px plus a chip behind them. Published here so the header
@@ -222,7 +223,7 @@ export function drawDBars(ctx, pane, bars, geom, cfg, series) {
       let run = 0;
       let day = null;
       vals = bars.map((b) => {
-        const d = Math.floor((b.timeStart - (cfg.sessionOffsetMs || 0)) / 86_400_000);
+        const d = sessionStartOf(cfg.session, b.timeStart);
         if (d !== day) { day = d; run = 0; }
         return (run += b.delta);
       });
@@ -381,14 +382,14 @@ function histPane(ctx, pane, bars, geom, cfg, label, valueOf, frameless) {
  *
  * Returns one baseline per bar. A day whose first bars have no sample yet inherits the carried
  * reading, which is what "the day opened here" means when the venue had not published by 00:00. */
-function dayBaselines(series, bars, offsetMs = 0) {
+function dayBaselines(series, bars, session) {
   const base = new Array(series.length).fill(null);
   let day = null;
   let cur = null;
   for (let i = 0; i < series.length; i++) {
     const b = bars[i];
     /* The same session the rest of the chart means - see sessionStartIndex. */
-    const d = b ? Math.floor((b.timeStart - offsetMs) / 86_400_000) : day;
+    const d = b ? sessionStartOf(session, b.timeStart) : day;
     if (d !== day) {
       day = d;
       /* The day opens at this bar's OPEN, not its close: the close already contains the day's
@@ -520,7 +521,7 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
    *
    * Session is the day the newest bar in view belongs to. */
   const scaleFrom = cfg.lineType === 'Visible range' ? oiBars
-    : cfg.lineType === 'Session' ? oiBars.slice(sessionStartIndex(bars, cfg.sessionOffsetMs || 0))
+    : cfg.lineType === 'Session' ? oiBars.slice(sessionStartIndex(bars, cfg.session))
       : (fullOi && fullOi.length ? fullOi : oiBars);
   const src = scaleFrom.some(Boolean) ? scaleFrom : oiBars;
   let [lo, hi] = extent(src.flatMap((o) => (o ? [o.high, o.low] : [])));
@@ -543,7 +544,7 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
    * it is drawn FIRST so the candles stand on it rather than behind it. This is the "Fill session
    * histogram" control - "Histogram mode" below is a separate thing, and conflating them is what
    * produced a flat single-colour wash under a pane that is supposed to show the day's net change. */
-  const base = dayBaselines(series, bars, cfg.sessionOffsetMs || 0);
+  const base = dayBaselines(series, bars, cfg.session);
   if (cfg.fillSession !== false) {
     fillDayField(ctx, series, base, y, inner, barX, barW, (cfg.fillOpacity ?? 13) / 100, pdpr);
     strokeDayBaseline(ctx, series, base, y, inner, barX, barW);
@@ -814,7 +815,7 @@ export function drawNetSide(ctx, pane, bars, geom, cfg, oiBars, side) {
        CVD: from the session open, from the left edge of what is on screen, or from the beginning
        of the loaded window. A cumulative series without a stated origin is not a measurement. */
     const startAt = cfg.scope === 'Full data' ? 0
-      : cfg.scope === 'Session' ? sessionStartIndex(bars, cfg.sessionOffsetMs || 0)
+      : cfg.scope === 'Session' ? sessionStartIndex(bars, cfg.session)
         : 0; // 'Visible range' - these bars ARE the visible range
     const net = [];
     let run = 0;
@@ -925,14 +926,17 @@ function drawZigZag(ctx, net, barX, y, minPct) {
 /**
  * The index of the first bar of the last session in view, for a session-scoped total.
  *
- * TAKES THE SESSION OFFSET, which it used to throw away. `data.session` carries a real one - Hong
- * Kong two hours, London seven, NASDAQ thirteen and a half - and the CVD pane has always honoured
- * it. The open-interest and net-side panes did not, so on one chart with one setting the pane
- * marked "Session" meant the UTC day in two places and the chosen session in a third.
+ * TAKES THE SESSION, which it used to throw away. `data.session` carries a real one - Hong Kong,
+ * London, NASDAQ - and the CVD pane has always honoured it. The open-interest and net-side panes
+ * did not, so on one chart with one setting the pane marked "Session" meant the UTC day in two
+ * places and the chosen session in a third.
+ *
+ * It takes the preset NAME rather than an offset because the offset is not a constant: a venue
+ * that keeps DST opens at two different UTC hours across the year.
  */
-function sessionStartIndex(bars, offsetMs = 0) {
+function sessionStartIndex(bars, session) {
   if (!bars.length) return 0;
-  const day = (t) => Math.floor((t - offsetMs) / 86_400_000);
+  const day = (t) => sessionStartOf(session, t);
   const lastDay = day(bars[bars.length - 1].timeStart);
   for (let i = bars.length - 1; i >= 0; i--) {
     if (day(bars[i].timeStart) !== lastDay) return i + 1;
@@ -1115,7 +1119,7 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
         const base = vals.find((v) => v != null) ?? 0;
         vals = vals.map((v) => (v == null ? v : v - base));
       } else if (ct === 'Session') {
-        const si = sessionStartIndex(bars, cfg.sessionOffsetMs || 0);
+        const si = sessionStartIndex(bars, cfg.session);
         const base = (si > 0 && si < vals.length ? vals[si] : vals.find((v) => v != null)) ?? 0;
         vals = vals.map((v) => (v == null ? v : v - base));
       }
@@ -1417,7 +1421,7 @@ export function drawBigPane(ctx, pane, bars, geom, cfg, trades) {
      * header is the evidence someone reads to conclude it worked. Same rule as the net-side
      * panes, which is where a reader would go to check the two agree. */
     const startAt = cfg.scope === 'Full data' ? 0
-      : cfg.scope === 'Session' ? sessionStartIndex(bars, cfg.sessionOffsetMs || 0)
+      : cfg.scope === 'Session' ? sessionStartIndex(bars, cfg.session)
         : 0; // 'Visible range' - these bars ARE the visible range
     const net = [];
     let run = 0;

@@ -110,7 +110,10 @@ function shape(draw) {
 
 /* ------------------------------------------------------------------ the panes */
 
-const NASDAQ = 13.5 * 3_600_000;
+/* The preset name, not an offset: a session that keeps DST opens at two different UTC hours
+   across the year, so an offset is not a property a pane can be handed. */
+const NASDAQ = 'NASDAQ USA';
+const UTC = 'Default UTC';
 
 const CASES = [
   {
@@ -156,8 +159,8 @@ const CASES = [
 
 console.log('\nSession is a different scope from Visible range');
 for (const c of CASES) {
-  const vis = shape(c.draw({ [c.key]: 'Visible range', sessionOffsetMs: 0 }));
-  const ses = shape(c.draw({ [c.key]: 'Session', sessionOffsetMs: 0 }));
+  const vis = shape(c.draw({ [c.key]: 'Visible range', session: UTC }));
+  const ses = shape(c.draw({ [c.key]: 'Session', session: UTC }));
   if (vis.error || ses.error) { fail(`${c.name}: threw - ${vis.error || ses.error}`); continue; }
   if (!vis.n) { fail(`${c.name}: drew nothing at all`); continue; }
   (vis.sig !== ses.sig ? ok : fail)(`${c.name}: choosing Session changes the drawing (${vis.n} marks)`);
@@ -165,8 +168,8 @@ for (const c of CASES) {
 
 console.log('\nand a Session honours data.session');
 for (const c of CASES) {
-  const utc = shape(c.draw({ [c.key]: 'Session', sessionOffsetMs: 0 }));
-  const nas = shape(c.draw({ [c.key]: 'Session', sessionOffsetMs: NASDAQ }));
+  const utc = shape(c.draw({ [c.key]: 'Session', session: UTC }));
+  const nas = shape(c.draw({ [c.key]: 'Session', session: NASDAQ }));
   if (utc.error || nas.error) { fail(`${c.name}: threw - ${utc.error || nas.error}`); continue; }
   (utc.sig !== nas.sig ? ok : fail)(`${c.name}: a NASDAQ session is not a UTC one`);
 }
@@ -177,12 +180,12 @@ console.log('\nand so does the footprint statistics strip');
   /* The real row shape, from the settings module that defines it - a hand-written literal here
      would drift the moment a field is added and this gate would quietly stop testing anything. */
   const rows = (cvdType) => [fpbsRowDefaults('CVD', { cvdType })];
-  const draw = (rowSpec, sessionOffsetMs) => (ctx) => drawFpbs(ctx, { ...pane, h: 40 }, bars, geom, {
+  const draw = (rowSpec, session) => (ctx) => drawFpbs(ctx, { ...pane, h: 40 }, bars, geom, {
     rowSpec, hideZeros: false, legendLeft: true, zone: 'UTC',
-    colorGradeSteps: 8, colorGradeStopPct: 90, sessionOffsetMs,
+    colorGradeSteps: 8, colorGradeStopPct: 90, session,
   });
-  const vis = shape(draw(rows('Visible range'), 0));
-  const ses = shape(draw(rows('Session'), 0));
+  const vis = shape(draw(rows('Visible range'), UTC));
+  const ses = shape(draw(rows('Session'), UTC));
   const nas = shape(draw(rows('Session'), NASDAQ));
   if (vis.error || ses.error || nas.error) fail(`strip threw - ${vis.error || ses.error || nas.error}`);
   else {

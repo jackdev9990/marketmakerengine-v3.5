@@ -116,14 +116,16 @@ function instantOfWall(zone, y, mo, d, h, mi) {
 }
 
 /* Sessions are asked for in long sequential runs - every bar of a scan lands in the same one - so
-   a single remembered window answers nearly every call without touching Intl at all. The Map
-   behind it catches the scattered ones (a hover, a marker, a second pane) and is dropped whole
-   rather than evicted piecewise, which for a cache this cheap to refill is not worth the code. */
-let hotName = '';
-let hotFrom = 1;
-let hotTo = 0;
-let hotKey = 0;
-const warm = new Map();
+   remembering the last few ANSWERED WINDOWS makes nearly every call free.
+   
+   Each entry is an interval that was computed, not a bucket that was guessed. The first version
+   of this cached on `floor(ts / DAY_MS)`, which is wrong for exactly the sessions this file
+   exists for: a NASDAQ day runs 13:30 to 13:30, so one UTC day holds the tail of one session and
+   the head of the next, both hashing to the same slot. Every boundary collapsed onto UTC's and
+   the module quietly returned the answer it was written to replace. Caching a computed interval
+   cannot make that mistake - a lookup either falls inside a window or is computed. */
+const windows = [];
+const MAX_WINDOWS = 16;
 
 /**
  * The instant the session containing `ts` opened, for the preset named `session`.
@@ -138,10 +140,14 @@ export function sessionStartOf(session, ts) {
   /* UTC midnight needs none of the machinery, and it is the default, so it is worth the branch. */
   if (spec.zone === 'UTC' && !spec.open[0] && !spec.open[1]) return Math.floor(ts / DAY_MS) * DAY_MS;
 
-  if (name === hotName && ts >= hotFrom && ts < hotTo) return hotKey;
-  const slot = name + '|' + Math.floor(ts / DAY_MS);
-  const hit = warm.get(slot);
-  if (hit !== undefined) return hit;
+  for (let i = 0; i < windows.length; i++) {
+    const w = windows[i];
+    if (w.name === name && ts >= w.from && ts < w.to) {
+      /* Keep the run's own window at the front so the common case is the first compare. */
+      if (i) { windows[i] = windows[0]; windows[0] = w; }
+      return w.from;
+    }
+  }
 
   const [oh, om] = spec.open;
   const w = wallOf(spec.zone, ts);
@@ -154,20 +160,26 @@ export function sessionStartOf(session, ts) {
     start = instantOfWall(spec.zone, prev.getUTCFullYear(), prev.getUTCMonth() + 1, prev.getUTCDate(), oh, om);
   }
 
-  /* A wall time inside a spring-forward gap does not exist, and the two-pass conversion lands
-     just past it - which would put the open AFTER a bar that really is in the session. Clamping
-     keeps the boundary monotonic; the session simply opens at the first instant that exists. */
-  if (start > ts) start = ts;
+  /* A wall time inside a spring-forward gap does not exist, and the two-pass conversion lands just
+     past it - which would put the open AFTER a bar that really is in the session. Answer with the
+     instant itself so the boundary stays monotonic, and do not cache it: that answer is true of
+     this timestamp and of no interval around it. */
+  if (start > ts) return ts;
 
-  if (warm.size > 8192) warm.clear();
-  warm.set(slot, start);
-  hotName = name;
-  hotKey = start;
-  hotFrom = start;
-  /* The window runs to the next open, found the same way from a local day later. */
-  const nw = wallOf(spec.zone, start + DAY_MS + 7_200_000);
-  const next = instantOfWall(spec.zone, nw.y, nw.mo, nw.d, oh, om);
-  hotTo = next > start ? next : start + DAY_MS;
+  /* The window runs to the next open, one LOCAL day on - not `start + 24h`, which is a different
+     instant on the two days a year the clocks move.
+     
+     Counted from the wall date of the OPEN, not of the timestamp asked about. Those differ for
+     every instant before the open, which is most of a session: counting from the timestamp made
+     the window run to tomorrow's open instead of today's, so a 48-hour window swallowed the very
+     boundary it was meant to end at and the next session's first bars were answered with the
+     previous session. */
+  const sw = wallOf(spec.zone, start + 60_000);
+  const nd = new Date(Date.UTC(sw.y, sw.mo - 1, sw.d + 1));
+  let next = instantOfWall(spec.zone, nd.getUTCFullYear(), nd.getUTCMonth() + 1, nd.getUTCDate(), oh, om);
+  if (next <= start) next = start + DAY_MS;
+  windows.unshift({ name, from: start, to: next });
+  if (windows.length > MAX_WINDOWS) windows.length = MAX_WINDOWS;
   return start;
 }
 
