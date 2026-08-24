@@ -31,6 +31,7 @@ import { lucide } from './icons.js';
 import { showMenuAt } from './menu.js';
 import { ago, clock, exact, pillPrice, pct, tone, monogram, CATS, KIND_GROUP } from './news-format.js';
 import { openWindow, focusWindow, isOpen } from './window.js';
+import { setNumber } from './odometer.js';
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -394,15 +395,54 @@ export function renderNews(host, handlers = {}) {
     return { venue: 'bybit', market: 'linear', symbol: `${a.sym}USDT` };
   }
 
+  /* ONE WRITER for a pill's numbers, used by the first paint and by every repaint after it.
+   *
+   * Two copies of this drifted apart once already - the builder formatted the price with the
+   * instrument's own unit and the repainter did not, so a yen pill corrected itself to dollars the
+   * first time it ticked. `dir` is which way the last tick went, and null on a first paint, where
+   * there is nothing to roll from. */
+  function writeQuote(pill, a, q, dir) {
+    const px = pill.querySelector('.nw-pill-px.od');
+    if (px) {
+      /* The unit is the instrument's own. A yen pill saying $158.94 would be wrong by a factor of
+         a hundred and fifty, and a reader would believe it. */
+      const unit = q.ccy && q.ccy !== 'USD' ? '' : '$';
+      px.classList.remove('dim');
+      setNumber(px, `${unit}${pillPrice(q.last)}`, dir);
+      if (dir) {
+        /* The cell still lights under the roll. A board does both: the digits travel and the cell
+           takes the colour of the direction, and the two say the same thing at different speeds -
+           the roll is the event, the tint is how recently. The class removes itself, so a pill
+           that has not moved in a while looks like every other pill. */
+        px.classList.add(`tick-${dir}`);
+        setTimeout(() => px.classList.remove(`tick-${dir}`), 900);
+      }
+    }
+    const pc = pill.querySelector('.nw-pill-pct.od');
+    if (pc) {
+      if (q.changePct == null) { pc.hidden = true; return; }
+      pc.hidden = false;
+      setNumber(pc, pct(q.changePct), dir);
+      /* The DAY's direction, which is a different question from the direction of this tick - see
+         the note on .nw-pill-px in news.css. */
+      const t = tone(q.changePct);
+      if (pc.dataset.tone !== t) { pc.className = `nw-pill-pct od ${t}`; pc.dataset.tone = t; }
+    }
+  }
+
   function pillNode(a) {
     const q = state.quotes.get(a.sym);
     const b = el('button', `nw-pill${a.score < 1 ? ' soft' : ''}`);
     b.type = 'button';
-    /* The market, not just the symbol: `xyz:AAPL` is what this pill can be traded as, and naming
-       it is the difference between a label and an instrument. */
-    b.title = `${a.market} - ${a.score < 1 ? 'implied by the subject of' : 'named in'} this story.`
-      + (handlers.onOpenMarket ? ` Click to open the ${a.sym} chart; right-click to filter.`
-        : ` Click to see every story tagged ${a.sym}.`);
+    /* Which instrument this pill is, so a repaint can find it again instead of replacing it. */
+    b.dataset.sym = a.sym;
+    /* NO TOOLTIP. A pill is a button you press, and a card that appears under the pointer while
+       you are on your way to pressing it is in the way - the owner's words were "I just want to be
+       able to click it". The sentence stays as the accessible name, where a screen reader still
+       reads it and nothing is drawn over the feed. */
+    b.setAttribute('aria-label', `${a.market} - ${a.score < 1 ? 'implied by the subject of' : 'named in'} this story.`
+      + (handlers.onOpenMarket ? ` Opens the ${a.sym} chart; right-click to filter.`
+        : ` Shows every story tagged ${a.sym}.`));
     /* THE VENUE'S OWN ART. Hyperliquid publishes a mark for every market it lists, including the
        HIP-3 equities, and `logos` says which ones this install has - so a pill never asks for a
        picture that is known not to exist. Three coins here are Bybit-only and have none; those
@@ -418,20 +458,24 @@ export function renderNews(host, handlers = {}) {
       b.appendChild(img);
     }
     b.appendChild(el('span', 'nw-pill-sym', a.sym));
-    if (q) {
-      const t = tone(q.changePct);
-      if (state.pillMode !== 'price' && q.changePct != null) {
-        b.appendChild(el('span', `nw-pill-pct ${t}`, pct(q.changePct)));
-      }
-      if (state.pillMode !== 'pct') {
-        /* The unit is the instrument's own. A yen pill saying $158.94 would be wrong by a factor
-           of a hundred and fifty, and a reader would believe it. */
-        const unit = q.ccy && q.ccy !== 'USD' ? '' : '$';
-        b.appendChild(el('span', 'nw-pill-px', `${unit}${pillPrice(q.last)}`));
-      }
-    } else {
-      b.appendChild(el('span', 'nw-pill-px dim', '·'));
+    /* THE PILL'S SHAPE DOES NOT DEPEND ON WHETHER A QUOTE HAD ARRIVED YET.
+     *
+     * It used to: a pill built before its price was known got a single dim dot instead of the two
+     * number slots, and the next repaint threw the whole pill away and built it again with the
+     * price in it. Now that repaints update in place - which is what lets the digits roll - that
+     * rebuild is gone, and a pill born without a quote would have kept its dot for as long as the
+     * row was on screen. Both slots exist from the start and repaint fills them. */
+    if (state.pillMode !== 'price') {
+      const pc = el('span', 'nw-pill-pct od');
+      pc.hidden = true;
+      b.appendChild(pc);
     }
+    if (state.pillMode !== 'pct') {
+      const px = el('span', 'nw-pill-px od dim');
+      setNumber(px, '\u00b7');
+      b.appendChild(px);
+    }
+    if (q) writeQuote(b, a, q, null);
     b.addEventListener('click', (ev) => {
       ev.stopPropagation();
       /* The chart is what a trader wants from a price they just read. Filtering the feed by the
@@ -835,20 +879,36 @@ export function renderNews(host, handlers = {}) {
       const n = byId.get(row.dataset.id);
       const holder = row.querySelector('.nw-pills');
       if (!n || !holder) continue;
-      holder.textContent = '';
-      for (const a of n.assets) {
-        const pill = pillNode(a);
-        const dir = moved.get(a.sym);
-        if (dir) {
-          const px = pill.querySelector('.nw-pill-px');
-          /* On the number, and only while it is news. The class removes itself so a pill that has
-             not moved in a while looks like every other pill. */
-          if (px) {
-            px.classList.add(`tick-${dir}`);
-            setTimeout(() => px.classList.remove(`tick-${dir}`), 900);
-          }
+
+      /* UPDATED IN PLACE, and that is what makes the digits able to roll at all.
+       *
+       * This used to empty the holder and build every pill again on every quote poll. A brand new
+       * node has no previous number in it, so there was nothing for a roll to travel FROM - the
+       * best it could ever do was appear with the new value already showing, which is precisely
+       * the instant swap the owner asked to be rid of. It also meant a hundred rows of buttons,
+       * images and listeners were thrown away and rebuilt every few seconds to change six
+       * characters, which is work a live feed cannot afford to do for nothing.
+       *
+       * The pills are only rebuilt when the row's instruments actually change, which is when the
+       * row itself changed. */
+      const have = holder.children;
+      let intact = have.length === n.assets.length;
+      if (intact) {
+        for (let i = 0; i < n.assets.length; i++) {
+          if (have[i].dataset.sym !== n.assets[i].sym) { intact = false; break; }
         }
-        holder.appendChild(pill);
+      }
+      if (!intact) {
+        holder.textContent = '';
+        for (const a of n.assets) holder.appendChild(pillNode(a));
+      }
+
+      for (let i = 0; i < n.assets.length; i++) {
+        const a = n.assets[i];
+        const pill = holder.children[i];
+        const q = state.quotes.get(a.sym);
+        if (!pill || !q) continue;
+        writeQuote(pill, a, q, moved.get(a.sym) ?? null);
       }
     }
   }

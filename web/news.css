@@ -579,8 +579,11 @@
 
 .nw-meta { display: flex; align-items: baseline; gap: 8px; min-width: 0; line-height: var(--lh-tight); }
 
+/* The attribution, at the size of the timestamp beside it on the same line. It was 11px against
+   the age's 10 - two quiet labels on one line, a pixel apart, which reads as an oversight rather
+   than a distinction. */
 .nw-src {
-  font-size: var(--t-sm);
+  font-size: var(--t-xs);
   color: var(--ink-dim);
   white-space: nowrap;
   overflow: hidden;
@@ -596,13 +599,26 @@
   flex: 0 0 auto;
 }
 
+/* THE HEADLINE, BY THE TYPE SYSTEM'S OWN RULES.
+ *
+ * This was 600 with negative tracking at 12px, and style.css explicitly rules out both. `--w-semi`
+ * is defined as the weight for something that LABELS other content - "NOT every name in a list...
+ * twelve semibold rows in a column emphasise nothing" - and a headline is not a label for its row,
+ * it IS the row. A hundred of them in a column was a wall of bold with no hierarchy in it, which
+ * is what "AI sloppy" was describing. `--tr-tight` is documented as "--t-lg and above, where the
+ * face's own spacing is too open"; at 12px the face is already right, and closing it further is
+ * what made the text read muddy rather than crisp.
+ *
+ * So the headline takes the workhorse 500 at the face's own spacing, and stays the loudest thing
+ * in the row through COLOUR against dimmed 10px metadata - which is how a wire does it, and it
+ * costs no density. */
 .nw-title-line {
   margin: 0;
   font-family: var(--ui-display);
   font-size: var(--t-md);
-  font-weight: var(--w-semi);
+  font-weight: var(--w-medium);
   line-height: var(--lh-ui);
-  letter-spacing: var(--tr-tight);
+  letter-spacing: var(--tr-none);
   color: var(--ink);
   /* Four lines is a squawk paragraph; past that the row is a page. */
   display: -webkit-box;
@@ -751,3 +767,47 @@
  * off rather than left to fight it. */
 .win.news-win .win-body { overflow: hidden; }
 .win.news-win .nw-winbody { position: relative; height: 100%; min-height: 0; }
+
+/* A ROLLING NUMBER. See lib/odometer.js for why the strips are built per move.
+ *
+ * The column is one line tall with the overflow hidden, so a strip of digits inside it shows
+ * exactly one at a time. Everything that moves is a transform on the strip - no width, no top,
+ * nothing that can reflow the row it sits in.
+ *
+ * Tabular figures are not decoration here: a 1 narrower than a 7 would make the pill change width
+ * mid-roll, and a row of pills would breathe every time a price ticked. */
+.od {
+  display: inline-flex;
+  align-items: baseline;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+.od-c {
+  display: inline-block;
+  overflow: hidden;
+  /* One line of single-line chrome, which is what a pill is. The window and the cells inside the
+     strip are the SAME height by construction, so exactly one digit shows and a roll lands on a
+     whole cell rather than a fraction of one - a half-digit at rest is the tell that this kind of
+     effect was eyeballed. */
+  /* ONE NUMBER, used by the window, the cells and the transform that moves them. The strip is
+     slid by whole steps of this, so a roll can only ever come to rest on a digit - it was briefly
+     stepped by a bare 1em against a 1.2em cell, which drifts a fifth of a line per digit and puts
+     a sliver of the next number in the window. lib/odometer.js reads it through calc(). */
+  --od-step: calc(1em * var(--lh-tight));
+  height: var(--od-step);
+  line-height: var(--lh-tight);
+}
+.od-s { display: block; will-change: transform; }
+.od-s > i {
+  display: block;
+  height: var(--od-step);
+  line-height: var(--lh-tight);
+  font-style: normal;
+}
+.od-l { display: inline-block; }
+
+/* The roll IS the signal when motion is off the table - so it is replaced by nothing, and the
+   number simply reads correctly. odometer.js makes the same check before animating. */
+@media (prefers-reduced-motion: reduce) {
+  .od-s { transition: none !important; transform: none !important; }
+}
