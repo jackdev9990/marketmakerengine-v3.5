@@ -1408,11 +1408,21 @@ export function drawBigPane(ctx, pane, bars, geom, cfg, trades) {
 
   if (cfg.mode === 'Cumulative') {
     /* A running total: the slope is the direction big money is leaning, which the per-bar bars
-       cannot show because each one starts again from zero. */
+       cannot show because each one starts again from zero.
+     *
+     * AND IT STARTS WHERE `scope` SAYS. That control's own help text is "what a cumulative total
+     * accumulates over", it was printed in this pane's header, and it was applied to nothing:
+     * the total always began at the left edge of the screen whichever of the three was chosen.
+     * A dead control that names itself in the header is worse than an absent one, because the
+     * header is the evidence someone reads to conclude it worked. Same rule as the net-side
+     * panes, which is where a reader would go to check the two agree. */
+    const startAt = cfg.scope === 'Full data' ? 0
+      : cfg.scope === 'Session' ? sessionStartIndex(bars, cfg.sessionOffsetMs || 0)
+        : 0; // 'Visible range' - these bars ARE the visible range
     const net = [];
     let run = 0;
     for (let i = 0; i < bars.length; i++) {
-      run += buy[i] - sell[i];
+      if (i >= startAt) run += buy[i] - sell[i];
       net.push(run);
     }
     const top = Math.max(...net, 0);

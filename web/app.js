@@ -4587,6 +4587,8 @@ function draw() {
         lineWidth: cfg('btPane.lineWidth'),
         buyColor: cfg('colors.btPaneBuy'), sellColor: cfg('colors.btPaneSell'),
         error: S.big.error, loading: S.big.loading,
+        /* Its "Session" scope means the session the rest of the chart means. */
+        sessionOffsetMs: sessionOffsetMs(),
       }, feed);
     } else if (pane.id === 'rsi') {
       /* Computed over the WHOLE loaded window and sliced, like CVD: an oscillator whose warm-up
