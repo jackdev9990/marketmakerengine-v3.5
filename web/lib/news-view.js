@@ -419,6 +419,33 @@ export function renderNews(host, handlers = {}) {
     h.appendChild(titleNode(n.title));
     body.appendChild(h);
 
+    /* THE REST OF A LINE THAT DID NOT FIT.
+     *
+     * A headline is capped at 240 characters on the way in, and what is past the cap is kept in the
+     * body. For a wire that body is the article's first paragraph, which this feed deliberately
+     * does not print - a column of summaries is the airy, sloppy thing the rows were tightened away
+     * from. But for a SQUAWK it is the other half of the sentence, cut mid-word, and the only way
+     * to read it was to leave the site.
+     *
+     * So the control appears on exactly the rows that were CUT - the title ends in an ellipsis this
+     * feed put there - and nowhere else. Measured against production: twenty-five rows of four
+     * hundred and forty-four, all of them Kobeissi, First Squawk or The Information. */
+    const cut = n.body && /\.\.\.$/.test(n.title) && n.body.length > n.title.length ? n.body : null;
+    if (cut) {
+      const more = el('button', 'nw-more', 'Show more');
+      more.type = 'button';
+      more.addEventListener('click', (ev) => {
+        /* The row itself opens the story. This is a control INSIDE it, so the click stops here -
+           otherwise reading the rest of a sentence navigates away from it. */
+        ev.stopPropagation();
+        const open = row.classList.toggle('open');
+        h.textContent = '';
+        h.appendChild(titleNode(open ? cut : n.title));
+        more.textContent = open ? 'Show less' : 'Show more';
+      });
+      body.appendChild(more);
+    }
+
     if (n.assets.length) {
       const pills = el('div', 'nw-pills');
       for (const a of n.assets) pills.appendChild(pillNode(a));

@@ -377,6 +377,25 @@
 .nw-row.hit { border-left-color: #c9a227; background: color-mix(in srgb, #c9a227 6%, transparent); }
 .nw-row.hit:hover { background: color-mix(in srgb, #c9a227 10%, transparent); }
 
+/* The rest of a squawk line. Text, not a chevron: a triangle that rotates is the decoration every
+   template ships, and this has to sit under a headline without competing with it. Dim until wanted,
+   the same as every other quiet control here. */
+.nw-more {
+  font: inherit;
+  font-size: var(--t-sm);
+  color: var(--ink-dim);
+  background: transparent;
+  border: 0;
+  padding: 2px 0 0;
+  cursor: pointer;
+  align-self: flex-start;
+}
+.nw-more:hover { color: var(--ink); text-decoration: underline; }
+
+/* Open, the cap comes off. The clamp is what keeps a four line headline from owning the screen;
+   a row somebody has just asked to read in full is the one case where that is not wanted. */
+.nw-row.open .nw-title-line { -webkit-line-clamp: unset; }
+
 /* A headline arriving.
  *
  * THE MOVEMENT IS NOT HERE. The list slides down by exactly the height of what arrived, in one
