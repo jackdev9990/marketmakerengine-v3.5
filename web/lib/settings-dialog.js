@@ -23,6 +23,7 @@ import { DASH_PATTERNS } from './draw.js';
 import { openWindow, closeWindow } from './window.js';
 import { withAppearanceDefaults } from './appearance.js';
 import { lucide } from './icons.js';
+import { attachTip } from './chrome.js';
 import { norm, tokenise, haystacks, score } from './search-match.js';
 import { PHONE } from './device.js';
 
@@ -1066,6 +1067,11 @@ function paint(api, opts = {}) {
   for (const p of pages) {
     const b = el('button', 'set-navitem' + (p.id === state.page ? ' on' : '') + (p.star ? ' star' : ''));
     b.innerHTML = `<span class="set-star"></span><span>${p.label}</span>`;
+    /* THE DOT HAS TO SAY WHAT IT MEANS. Three pages wear one and nothing anywhere explained it,
+       which makes it decoration - a mark a reader cannot learn. These are the pages that change
+       what data is LOADED rather than how it is drawn, which is worth knowing before you touch
+       one: the answer changes and the chart re-fetches. */
+    if (p.star) attachTip(b, p.label, '', 'Changes what data is loaded, not only how it is drawn');
     b.addEventListener('click', () => {
       state.page = p.id;
       paint(api);
