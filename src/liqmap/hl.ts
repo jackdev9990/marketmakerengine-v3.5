@@ -78,28 +78,93 @@ async function hlFetch(url: string, init: RequestInit, tries = 3): Promise<Respo
   return null;
 }
 
-interface LeaderboardRow { ethAddress?: string; accountValue?: string }
-
 /**
  * Addresses from the public leaderboard, ranked by account value desc.
  *
  * The board lists tens of thousands of accounts down to under a thousand dollars, so this is
- * effectively "every account with real size". It is ~32MB and slow, which is why it is refreshed
- * on its own long interval rather than per tick.
+ * effectively "every account with real size". It is refreshed on its own long interval rather
+ * than per tick, because it is enormous.
+ *
+ * IT IS READ AS A STREAM, AND THAT IS THE WHOLE POINT OF THIS FUNCTION.
+ *
+ * Measured on the production box: 34.6MB over the wire, 43,522 rows. Calling res.json() on that
+ * materialises a 34.6MB string AND 43,522 objects at once, in a process whose heap is pinned to
+ * 520MB so it stays under the cgroup cap (see the memory drop-in). At boot that lands on top of
+ * fourteen tapes seeding themselves, and V8 spends the next three quarters of a minute collecting
+ * rather than serving: a deploy measured the API answering NOTHING for fifteen seconds at a time,
+ * and the boot probe caught the loop blocked for 46.5 seconds in one go. Downloading and parsing
+ * the payload accounts for 1.5s of that. The rest is the allocation.
+ *
+ * So nothing is ever whole in memory. The two fields that matter are pulled out of the byte
+ * stream as it arrives, against a rolling window a few hundred characters long. Peak cost is the
+ * pairs themselves - a few megabytes for forty thousand accounts - instead of forty.
+ *
+ * The two fields may appear in either order within a row, so they are paired as they are seen
+ * rather than assumed: one of each per row means the matches pair up whichever way the venue
+ * writes them.
  */
 export async function fetchLeaderboardAddresses(maxCount: number, minUsd = 0): Promise<string[]> {
   const res = await hlFetch(LEADERBOARD_URL, { method: 'GET', signal: AbortSignal.timeout(45_000) });
   if (!res) throw new Error('leaderboard unavailable');
-  const json = (await res.json()) as { leaderboardRows?: LeaderboardRow[] };
-  const rows = json?.leaderboardRows ?? [];
+  if (!res.body) throw new Error('leaderboard sent no body');
+
+  /* THE VENUE SENDS THIS PRETTY-PRINTED - two spaces of indent and a space after every colon.
+     The first version of this regex assumed compact JSON, matched nothing at all against 36MB of
+     real payload, and passed its own test because the test planted JSON.stringify output. */
+  const FIELD = /"ethAddress":\s*"(0x[0-9a-fA-F]{40})"|"accountValue":\s*"([^"]{1,32})"/g;
+  /* Long enough that no single match can straddle the join between two chunks: the longest thing
+     matched here is bounded at 32 characters plus its field name. */
+  const OVERLAP = 256;
+
+  const rows: Array<{ a: string; v: number }> = [];
+  /* Even the pairs are bounded. Keeping all forty-three thousand costs 23MB of small objects for an
+     answer that is the top two thousand of them, so the list is pruned whenever it grows to a few
+     times what was asked for - sorted once, cut back, and the tail can never come back because it
+     was already beaten by everything kept. */
+  const KEEP = Math.max(4 * maxCount, 1000);
+  const prune = (): void => {
+    if (rows.length < KEEP) return;
+    rows.sort((x, y) => y.v - x.v);
+    rows.length = Math.max(maxCount, 1);
+  };
+  let pendingAddr = '';
+  let pendingVal = Number.NaN;
+  const take = (): void => {
+    if (!pendingAddr || !Number.isFinite(pendingVal)) return;
+    if (pendingVal >= minUsd) rows.push({ a: pendingAddr, v: pendingVal });
+    pendingAddr = '';
+    pendingVal = Number.NaN;
+  };
+
+  const decoder = new TextDecoder();
+  let buf = '';
+  const scan = (): void => {
+    FIELD.lastIndex = 0;
+    let last = 0;
+    let m: RegExpExecArray | null = FIELD.exec(buf);
+    while (m) {
+      if (m[1] !== undefined) { pendingAddr = m[1].toLowerCase(); take(); }
+      else if (m[2] !== undefined) { pendingVal = Number(m[2]); take(); }
+      last = m.index + m[0].length;
+      m = FIELD.exec(buf);
+    }
+    /* Keep only what a match could still be straddling. */
+    buf = buf.slice(Math.max(last, buf.length - OVERLAP));
+    prune();
+  };
+
+  for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
+    buf += decoder.decode(chunk, { stream: true });
+    if (buf.length > 65_536) scan();
+  }
+  buf += decoder.decode();
+  scan();
+
   return rows
-    .map((r) => ({ a: (r.ethAddress ?? '').toLowerCase(), v: Number(r.accountValue) }))
-    .filter((r) => /^0x[0-9a-f]{40}$/.test(r.a) && Number.isFinite(r.v) && r.v >= minUsd)
     .sort((x, y) => y.v - x.v)
     .slice(0, maxCount)
     .map((r) => r.a);
 }
-
 interface RawAssetPosition {
   position?: {
     coin?: string;

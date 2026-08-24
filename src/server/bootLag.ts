@@ -27,6 +27,11 @@ const TICK_MS = 250;
 let lastStep = 'listen';
 const t0 = Date.now();
 const since = () => `${((Date.now() - t0) / 1000).toFixed(1)}s in`;
+/* The heap goes on every line. A stall on a small box is almost always one of two things -
+   something synchronous, or V8 collecting near its ceiling - and the number that separates them
+   costs nothing to read. NODE_OPTIONS pins this heap below the cgroup cap (see the memory
+   drop-in), so a figure close to that cap beside a long stall is the whole diagnosis. */
+const heap = () => `heap ${Math.round(process.memoryUsage().heapUsed / 1048576)}MB`;
 
 /** Run a boot step, and say what it cost if it cost enough to be worth knowing. */
 export function step<T>(name: string, fn: () => T): T {
@@ -36,7 +41,7 @@ export function step<T>(name: string, fn: () => T): T {
     return fn();
   } finally {
     const ms = Date.now() - at;
-    if (ms >= SLOW_STEP_MS) console.log(`[boot] ${name} held the loop for ${ms}ms (${since()})`);
+    if (ms >= SLOW_STEP_MS) console.log(`[boot] ${name} held the loop for ${ms}ms (${since()}, ${heap()})`);
   }
 }
 
@@ -50,7 +55,7 @@ export function watchBootLag(): void {
     prev = now;
     if (lag >= SLOW_LAG_MS) {
       worst = Math.max(worst, lag);
-      console.log(`[boot] loop stalled ${lag}ms after ${lastStep} (${since()})`);
+      console.log(`[boot] loop stalled ${lag}ms after ${lastStep} (${since()}, ${heap()})`);
     }
     if (now - t0 > WATCH_MS) {
       clearInterval(timer);
