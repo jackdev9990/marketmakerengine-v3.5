@@ -602,6 +602,73 @@ loads = 0;
   else pass('self drop: dropping a tab on its own panel is refused, and costs nothing');
 }
 
+/* THE LAYOUT HE ALREADY HAS, AND THE ONE DRAG THAT MAKES IT WHAT HE ASKED FOR.
+ *
+ * What is on his screen today was written by the old engine: a rows-of-columns file with the
+ * liquidation feed across the top and the news beside the chart underneath. It has to reopen as
+ * the same arrangement - a migration that rearranged somebody's desk would be worse than none -
+ * and then ONE drag of the chart to the right edge has to produce the thing he described: the feed
+ * small on the left, the wire under it, the chart tall down the whole right side.
+ */
+console.log('the old layout, migrated, and the drag that finishes it:');
+await seedAndOpen({
+  'orderflow.tabs.v2': JSON.stringify({ tabs: [
+    { venue: 'bybit', symbol: 'BTCUSD', market: 'inverse', timeframe: '15m', tick: 100, date: null },
+  ], active: 0 }),
+  'orderflow.tabs.v2.p2': null,
+  'orderflow.tabs.v2.p3': null,
+  /* The OLD shape, exactly as the previous engine wrote it. */
+  'orderflow.layout.v1': JSON.stringify({ rows: [
+    { size: 0.4, cols: [{ size: 1, id: 'p2', src: { view: 'flows' } }] },
+    { size: 0.6, cols: [{ size: 0.5, id: 'p3', src: { view: 'news' } }, { size: 0.5, id: 'p1', src: {} }] },
+  ] }),
+});
+await waitForTabs('p1', 1);
+await settle();
+loads = 0;
+{
+  const got = await rects();
+  const feed = got.find((c) => c.id === 'p2');
+  const wire = got.find((c) => c.id === 'p3');
+  const chart = got.find((c) => c.id === 'p1');
+  const shows = JSON.stringify(got.map((c) => `${c.id} x${c.x.toFixed(2)} y${c.y.toFixed(2)} w${c.w.toFixed(2)} h${c.h.toFixed(2)}`));
+  if (got.length !== 3) fail(`migration: ${got.length} cells, expected the 3 that were saved - ${shows}`);
+  else if (!feed || feed.w < 0.98 || feed.y > 0.02) fail(`migration: the feed is not across the top any more - ${shows}`);
+  else if (!wire || !chart || Math.abs(wire.y - feed.h) > 0.03 || Math.abs(chart.y - feed.h) > 0.03) fail(`migration: the row under it moved - ${shows}`);
+  else pass('migration: an old rows-and-columns file reopens as the same arrangement');
+}
+{
+  const ok = await page.evaluate(async () => {
+    const dt = new DataTransfer();
+    const doc = document.querySelector('.sh-cell[data-id="p1"] iframe').contentDocument;
+    const nav = doc.getElementById('tabs');
+    if (!nav) return 'the chart has no strip to drag';
+    nav.dispatchEvent(new doc.defaultView.DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    await new Promise((r) => setTimeout(r, 300));
+    const host = document.getElementById('grid').getBoundingClientRect();
+    const x = host.right - 8;
+    const y = host.top + host.height / 2;
+    const at = document.elementFromPoint(x, y) || document.body;
+    for (const type of ['dragover', 'drop']) {
+      at.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, dataTransfer: dt }));
+      await new Promise((rr) => setTimeout(rr, 200));
+    }
+    nav.dispatchEvent(new doc.defaultView.DragEvent('dragend', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    return true;
+  });
+  await settle();
+  const got = await rects();
+  const feed = got.find((c) => c.id === 'p2');
+  const wire = got.find((c) => c.id === 'p3');
+  const chart = got.find((c) => c.id === 'p1');
+  const shows = JSON.stringify(got.map((c) => `${c.id} x${c.x.toFixed(2)} y${c.y.toFixed(2)} w${c.w.toFixed(2)} h${c.h.toFixed(2)}`));
+  if (ok !== true) fail(`his layout: ${ok}`);
+  else if (loads !== 0) fail(`his layout: loaded ${loads} panel document(s) - the chart MOVED, so it should load none`);
+  else if (!chart || chart.h < 0.96 || chart.x + chart.w < 0.98) fail(`his layout: the chart is not tall down the right side - ${shows}`);
+  else if (!feed || !wire || feed.x > 0.02 || wire.x > 0.02 || wire.y < feed.y + feed.h - 0.03) fail(`his layout: the feed and the wire are not stacked on the left - ${shows}`);
+  else pass('his layout: one drag of the chart to the edge, and it is the shape he asked for');
+}
+
 const realErrors = [...new Set(errors)];
 if (realErrors.length) { for (const e of realErrors.slice(0, 6)) fail(`console: ${e}`); }
 
