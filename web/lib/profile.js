@@ -23,6 +23,7 @@
  */
 
 import { maxOf, minOf } from './extent.js';
+import { sessionPeriodStartOf } from './session-time.js';
 
 /** Merge many bars' cells into one price-level map, keeping both sides. */
 export function aggregateCells(bars) {
@@ -118,7 +119,6 @@ export function volumeProfile(bars, opts = {}) {
 const letterFor = (n) =>
   n < 26 ? String.fromCharCode(65 + n) : String.fromCharCode(97 + ((n - 26) % 26));
 
-/** Session boundary key. Split mode names match the settings dropdown. */
 /**
  * Which session a moment belongs to, as the millisecond that session opened.
  *
@@ -128,15 +128,19 @@ const letterFor = (n) =>
  * own `floor(t / 86400000)`, which is this function with the offset thrown away: pick NASDAQ and
  * the chart drew a line labelled as a session boundary thirteen and a half hours from where its
  * own profiles began.
+ *
+ * `session` is a PRESET NAME, not a number of hours. It used to be hours, which is a value that is
+ * only correct for half the year - see session-time.js. It is also now true, rather than nearly
+ * true, that the key is the instant the session opened: the old version returned a UTC midnight
+ * that no session outside Default UTC ever began at, and callers added the offset back on to draw
+ * the boundary.
+ *
+ * @param {number} ts       instant
+ * @param {string} mode     'Session' | 'Week' | 'Month' - the split dropdown's own words
+ * @param {string} session  a key of SESSION_ZONES, e.g. 'NASDAQ USA'
  */
-export function sessionKeyOf(ts, mode, sessionOffsetHours = 0) {
-  const d = new Date(ts - sessionOffsetHours * 3_600_000);
-  if (mode === 'Week') {
-    const day = (d.getUTCDay() + 6) % 7;
-    return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - day);
-  }
-  if (mode === 'Month') return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1);
-  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+export function sessionKeyOf(ts, mode, session) {
+  return sessionPeriodStartOf(session, ts, mode);
 }
 
 /** Consecutive runs of rows satisfying `ok`, as index ranges. */
@@ -326,7 +330,7 @@ export function tpo(bars, opts = {}) {
   const mode = opts.splitBy ?? 'Session';
   const groups = new Map();
   for (const b of bars) {
-    const k = mode === 'No split' ? 0 : sessionKeyOf(b.timeStart, mode, opts.sessionOffsetHours ?? 0);
+    const k = mode === 'No split' ? 0 : sessionKeyOf(b.timeStart, mode, opts.session);
     const g = groups.get(k);
     if (g) g.push(b);
     else groups.set(k, [b]);

@@ -14,22 +14,13 @@
 
 import { PALETTE, short, full, dimmed, deviceRatio, snapTo, crispStroke } from './draw.js';
 import { maxOf, minOf } from './extent.js';
-import { volumeProfile } from './profile.js';
+import { volumeProfile, sessionKeyOf } from './profile.js';
 import { withAlpha } from './tpo-render.js';
 
 /** Bars belonging to the selected period, counting back from the newest bar. */
-export function barsForPeriod(bars, period, sessionOffsetHours = 0) {
+export function barsForPeriod(bars, period, session) {
   if (!bars.length || period === 'Visible range' || period === 'Live DOM') return bars;
-  const off = sessionOffsetHours * 3_600_000;
-  const keyOf = (ts) => {
-    const d = new Date(ts - off);
-    if (period === 'Week') {
-      const day = (d.getUTCDay() + 6) % 7;
-      return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - day);
-    }
-    if (period === 'Month') return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1);
-    return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
-  };
+  const keyOf = (ts) => sessionKeyOf(ts, period, session);
   const want = keyOf(bars[bars.length - 1].timeStart);
   return bars.filter((b) => keyOf(b.timeStart) === want);
 }
@@ -182,8 +173,8 @@ export function drawCpr(ctx, profile, geom, cfg) {
 }
 
 /** Period profile plus the period's own OHLC, which the display panel can draw beside it. */
-export function cprProfile(bars, cfg, sessionOffsetHours = 0) {
-  const set = barsForPeriod(bars, cfg.period, sessionOffsetHours);
+export function cprProfile(bars, cfg, session) {
+  const set = barsForPeriod(bars, cfg.period, session);
   if (!set.length) return null;
   const p = volumeProfile(set, { valueAreaPct: cfg.vaPerc / 100 });
   if (cfg.rawPoc) {
@@ -585,19 +576,10 @@ export function drawDom(ctx, book, geom, cfg) {
  *
  * It draws in the left gutter with the same grammar as the CPR so the two read as a pair.
  */
-export function cplBars(bars, period, periodsBack, sessionOffsetHours = 0) {
+export function cplBars(bars, period, periodsBack, session) {
   if (!bars.length) return [];
   if (period === 'Visible range') return bars;
-  const off = sessionOffsetHours * 3_600_000;
-  const keyOf = (ts) => {
-    const d = new Date(ts - off);
-    if (period === 'Week') {
-      const day = (d.getUTCDay() + 6) % 7;
-      return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - day);
-    }
-    if (period === 'Month') return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1);
-    return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
-  };
+  const keyOf = (ts) => sessionKeyOf(ts, period, session);
   const keys = [...new Set(bars.map((b) => keyOf(b.timeStart)))].sort((a, b) => a - b);
   const want = keys[Math.max(0, keys.length - 1 - Math.max(0, periodsBack))];
   if (want === undefined) return [];
@@ -605,8 +587,8 @@ export function cplBars(bars, period, periodsBack, sessionOffsetHours = 0) {
 }
 
 /** Build the CPL profile. Returns null when the requested period is not in the loaded window. */
-export function cplProfile(bars, cfg, sessionOffsetHours = 0) {
-  const set = cplBars(bars, cfg.period, cfg.periodsBack, sessionOffsetHours);
+export function cplProfile(bars, cfg, session) {
+  const set = cplBars(bars, cfg.period, cfg.periodsBack, session);
   if (!set.length) return null;
   const p = volumeProfile(set, { valueAreaPct: cfg.vaPerc / 100 });
   if (cfg.rawPoc) {

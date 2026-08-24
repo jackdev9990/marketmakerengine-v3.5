@@ -16,7 +16,7 @@ if (r.error) { console.log('API error:', r.error); process.exit(1); }
 const bars = r.bars || [];
 console.log(`bars: ${bars.length}  first ${new Date(bars[0]?.timeStart).toISOString()}  last ${new Date(bars[bars.length - 1]?.timeStart).toISOString()}`);
 
-const levels = periodLevels(bars, { valueAreaPct: 0.68, tickSize: Number(TICK), sessionOffsetHours: 0, rawPoc: {} });
+const levels = periodLevels(bars, { valueAreaPct: 0.68, tickSize: Number(TICK), session: 'Default UTC', rawPoc: {} });
 const byPrefix = {};
 for (const l of levels) (byPrefix[l.prefix] ||= {})[l.level] = l.price;
 for (const p of ['d', 'pd', 'w', 'pw', 'm', 'pm']) {

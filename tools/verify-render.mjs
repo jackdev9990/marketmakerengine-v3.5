@@ -402,7 +402,7 @@ check('fpbs:cvd-is-readable', (ctx) => {
     }));
     const counts = {};
     for (const p of ['Visible range', 'Session', 'Day', 'Week', 'Month']) {
-      counts[p] = CPR.barsForPeriod(hourly, p, 0).length;
+      counts[p] = CPR.barsForPeriod(hourly, p, 'Default UTC').length;
     }
     if (counts.Day !== 24) throw new Error(`Day selected ${counts.Day} of 24 hourly bars`);
     if (counts.Week !== 72) throw new Error(`Week selected ${counts.Week}, expected 72 from Monday`);
@@ -484,7 +484,7 @@ check('fpbs:cvd-is-readable', (ctx) => {
   /* The REAL levels, from the module that produces them, rather than four hand-written objects.
      The first attempt invented {price, label, kind} and drew nothing, because markers key off
      `prefix` and `level` - a fixture shaped by guesswork tests the guess, not the code. */
-  const levels = LVL.periodLevels(bars, { valueAreaPct: 0.68, tickSize: 10, sessionOffsetHours: 0 });
+  const levels = LVL.periodLevels(bars, { valueAreaPct: 0.68, tickSize: 10, session: 'Default UTC' });
   check('markers:level-shape', (ctx) => {
     if (!levels.length) throw new Error('periodLevels produced nothing for 40 bars');
     const bad = levels.filter((l) => !l.prefix || !l.level || !Number.isFinite(l.price));
@@ -666,7 +666,7 @@ check('fpbs:cvd-is-readable', (ctx) => {
   ));
   const model = PRO.tpo(tpoBars, {
     periodMs: 30 * 60_000, splitBy: 'Session', valueAreaPct: 0.68,
-    tickSize: 10, ticksPerBar: 1, sessionOffsetHours: 0,
+    tickSize: 10, ticksPerBar: 1, session: 'Default UTC',
   });
   const tpoGeom = {
     plotW: 1000, barsW: 900, priceH: 500, left: 0, legendH: 0, clipTop: 0, clipBottom: 500,

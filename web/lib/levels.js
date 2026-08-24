@@ -29,28 +29,19 @@
 
 import { aggregateCells, valueAreaOf } from './profile.js';
 import { maxOf, minOf } from './extent.js';
+import { sessionPeriodStartOf, sessionPeriodEndOf } from './session-time.js';
 
-const dayKey = (ts, offsetH = 0) => {
-  const d = new Date(ts - offsetH * 3_600_000);
-  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
-};
-const weekKey = (ts, offsetH = 0) => {
-  const d = new Date(ts - offsetH * 3_600_000);
-  const day = (d.getUTCDay() + 6) % 7; // Monday = 0
-  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - day);
-};
-const monthKey = (ts, offsetH = 0) => {
-  const d = new Date(ts - offsetH * 3_600_000);
-  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1);
-};
+/* Day, week and month all reduce to one question - when did this period open on the venue's own
+   clock - so they are one call with three modes rather than three near-identical copies. The copies
+   are what let the offset be applied three slightly different ways. */
+const dayKey = (ts, session) => sessionPeriodStartOf(session, ts, 'Session');
+const weekKey = (ts, session) => sessionPeriodStartOf(session, ts, 'Week');
+const monthKey = (ts, session) => sessionPeriodStartOf(session, ts, 'Month');
 
 /** Where a period ENDS, which is what says how much data it should have had by now. */
-const dayEnd = (key) => key + 86_400_000;
-const weekEnd = (key) => key + 7 * 86_400_000;
-const monthEnd = (key) => {
-  const d = new Date(key);
-  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1);
-};
+const dayEnd = (key, session) => sessionPeriodEndOf(session, key, 'Session');
+const weekEnd = (key, session) => sessionPeriodEndOf(session, key, 'Week');
+const monthEnd = (key, session) => sessionPeriodEndOf(session, key, 'Month');
 
 /** Level suffixes exactly as the markers panel writes them: dOpen, pwVAH, mEQ. */
 const LABEL = {
@@ -152,14 +143,14 @@ function coverageOf(bars, start, end, now) {
 
 /**
  * @param {object[]} bars  a series covering the periods asked for - see markerSeries()
- * @param {object} opts  { valueAreaPct, tickSize, sessionOffsetHours, rawPoc: {day,week,month}, now }
+ * @param {object} opts  { valueAreaPct, tickSize, session, rawPoc: {day,week,month}, now }
  * @returns {{id,label,prefix,level,kind,price,period,developing,exact,coverage}[]}
  */
 export function periodLevels(bars, opts = {}) {
   if (!bars || !bars.length) return [];
   const pct = opts.valueAreaPct ?? 0.68;
   const tick = opts.tickSize ?? 1;
-  const offsetH = opts.sessionOffsetHours ?? 0;
+  const session = opts.session;
   const raw = opts.rawPoc || {};
   /* Passed in rather than read from the clock, so a replay and a test both get the coverage of the
      moment they are showing instead of the coverage of right now. */
@@ -179,7 +170,7 @@ export function periodLevels(bars, opts = {}) {
     if (kinds && !kinds.includes(P.kind)) continue;
     const groups = new Map();
     for (const b of bars) {
-      const k = P.keyOf(b.timeStart, offsetH);
+      const k = P.keyOf(b.timeStart, session);
       const g = groups.get(k);
       if (g) g.push(b);
       else groups.set(k, [b]);
@@ -211,12 +202,13 @@ export function periodLevels(bars, opts = {}) {
         vah,
         val,
       };
-      /* The offset shifts where a period BEGINS, so it has to shift where one ends too - a
-         session-shifted day whose end is still measured at midnight reports the hours it was
-         moved by as missing. */
-      const shift = offsetH * 3_600_000;
-      const coverage = coverageOf(g, key + shift, P.endOf(key) + shift, now);
-      const profileCoverage = tapeCoverageOf(g, key + shift, P.endOf(key) + shift, now);
+      /* The key IS the open now, and the end is the next open - so there is no offset to add back
+         on at either edge. It used to be added at both, because the key was a UTC midnight that no
+         session began at; a day whose end was still measured at midnight reported the hours it had
+         been moved by as missing. */
+      const end = P.endOf(key, session);
+      const coverage = coverageOf(g, key, end, now);
+      const profileCoverage = tapeCoverageOf(g, key, end, now);
       for (const [level, price] of Object.entries(levels)) {
         if (!Number.isFinite(price)) continue;
         out.push({

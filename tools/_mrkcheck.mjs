@@ -21,7 +21,7 @@ const out = await page.evaluate(async () => {
   const qi = new URLSearchParams({ symbol: 'BTCUSD', venue: 'bybit', tf: '15', tick: String(tick), from: '2026-08-17', to: win.to });
   const ri = await fetch(`/api/bars?${qi}`).then((x) => x.json());
   const merged = L.mergeMarkerSeries(r.bars || [], ri.bars || []);
-  const levels = L.periodLevels(merged, { valueAreaPct: 0.68, tickSize: tick, sessionOffsetHours: 0, rawPoc: {}, now: (ri.bars || []).at(-1)?.timeEnd });
+  const levels = L.periodLevels(merged, { valueAreaPct: 0.68, tickSize: tick, session: 'Default UTC', rawPoc: {}, now: (ri.bars || []).at(-1)?.timeEnd });
   const g = {};
   for (const l of levels) {
     (g[l.prefix] ||= { coverage: l.coverage })[l.level] = { p: l.price, exact: l.exact };
