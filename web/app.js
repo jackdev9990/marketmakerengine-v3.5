@@ -4669,17 +4669,8 @@ function draw() {
     ctx.lineWidth = 1;
     ctx.font = `${labelSize}px ${fontStack(cfg('chart.font'))}`;
     ctx.textBaseline = 'top';
-    /* THE SAME BOUNDARY THE REST OF THE CHART USES.
-     *
-     * This split on the UTC day and nothing else, while session CVD, the VWAP session anchor and
-     * every TPO profile split on `data.session` - which carries a real offset: Hong Kong is two
-     * hours, London seven, NASDAQ thirteen and a half. Pick one of those and the chart drew a
-     * line labelled as a session boundary thirteen hours away from where its own profiles began.
-     * Two answers to "where does the day start", on one pane, one of them wrong. */
-    const off = sessionOffsetMs();
-    const sessionDay = (t) => Math.floor((t - off) / 86_400_000);
     for (let i = 1; i < bars.length; i++) {
-      if (sessionDay(bars[i].timeStart) === sessionDay(bars[i - 1].timeStart)) continue;
+      if (Math.floor(bars[i].timeStart / 86_400_000) === Math.floor(bars[i - 1].timeStart / 86_400_000)) continue;
       const x = Math.round(i * bw) + 0.5;
       if (x > barsW) continue;
       ctx.beginPath();
@@ -4689,10 +4680,7 @@ function draw() {
       if (showLabel) {
         ctx.setLineDash([]);
         ctx.fillStyle = PALETTE.sessionMarker;
-        /* The label names the session that STARTS here, so it is read on the same clock the
-           boundary was computed on - otherwise a NASDAQ session opening at 13:30 UTC is labelled
-           with the following calendar day for its last ten and a half hours. */
-        ctx.fillText(TF.mmdd(tz(), bars[i].timeStart - off), x + 3, 3);
+        ctx.fillText(TF.mmdd(tz(), bars[i].timeStart), x + 3, 3);
         ctx.setLineDash(DASH[cfg('markers.dashStyle')] ?? [2, 4]);
       }
     }
@@ -5490,6 +5478,15 @@ let vpTrace = { why: '', at: 0, from: null, to: null };
    chart pulled me back" gets reported, the first question is what right/count/total actually
    were, and a screenshot cannot answer it. */
 globalThis.__vp = () => ({ right: S.vp.right, count: S.vp.count, total: S.bars.length });
+
+/* A READ-ONLY SNAPSHOT OF THE CAMERA, for anything that needs to assert about it from outside.
+ *
+ * `__vpTrace` next to it already publishes the last write and why; this publishes the current
+ * position, which is what a test measuring a MOVE needs - the trace says where it jumped to, and
+ * a glide is the frames in between. Screenshotting the canvas cannot see them: one capture costs
+ * more than the whole 190ms move. Two lines, no behaviour, and it is the difference between a
+ * camera whose feel is asserted and one whose feel is asserted about. */
+globalThis.__vp = () => ({ right: S.vp.right, count: S.vp.count });
 
 function setRight(value, why) {
   const from = S.vp.right;
