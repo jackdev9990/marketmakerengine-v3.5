@@ -33,9 +33,17 @@ const PER_BYTE = num('HEAP_PER_BYTE');
 const FLOOR = num('HEAP_FLOOR');
 const fits = (fileMb, ceilingMb) => fileMb * 1048576 * PER_BYTE <= ceilingMb * 1048576 - FLOOR * 1048576;
 
-check('the guard is still wired into the fold', /if \(!foldFits\(/.test(src));
-check('and it is asked BEFORE the file is parsed',
-  src.indexOf('foldFits(') < src.indexOf('parseTapeCsv(file'),
+/* EVERY path that parses a journal has to ask, and there are two of them. The scheduled fold dying
+   is a restart nobody asked for; the on-demand one dying is a viewer opening a chart and taking the
+   site down with them. It was the unguarded one for a while, on the strength of a comment saying
+   "a few megabytes at worst" that stopped being true. */
+const parses = [...src.matchAll(/parseTapeCsv\(/g)].length;
+const guards = [...src.matchAll(/foldFits\(/g)].length - 1;      // less its own definition
+check(`every journal parse is guarded (${parses} parse sites, ${guards} guards)`,
+  parses > 0 && guards >= parses,
+  'an unguarded parseTapeCsv is a page load that can OOM the box');
+check('and the guard is asked BEFORE the file is parsed',
+  src.indexOf('foldFits(file') < src.indexOf('parseTapeCsv(file'),
   'the point of it is to not do the work');
 
 /* PRODUCTION'S CEILING IS 680MB - see deploy/liquiditycharts-memory.conf. Every case below is

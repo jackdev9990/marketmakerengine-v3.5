@@ -174,10 +174,19 @@ export async function runJournalImport(): Promise<void> {
 
 /* On-demand fold, synchronous, for the request path: a viewer asking for TODAY must not see the
  * lag between two scheduled imports - that lag is exactly the "gap ten minutes back" a 1-minute
- * chart shows when the last fold ran at :00 and it is :12 now. Reading today's journal for one
- * symbol is a few megabytes of sync IO at worst, debounced so a busy chart pays it at most once
- * per interval. The in-memory append buffer (a second or two of tape) is deliberately not
- * flushed here - the live room already carries the forming edge. */
+ * chart shows when the last fold ran at :00 and it is :12 now. The in-memory append buffer (a
+ * second or two of tape) is deliberately not flushed here - the live room already carries the
+ * forming edge.
+ *
+ * "A few megabytes of sync IO at worst" was true when that was written and is not true now. This
+ * is the same fold as the scheduled one, on the same file, at the same cost: by half past nine in
+ * the morning today's binance-um ETHUSDT journal was 89MB, which is about 490MB of heap and eight
+ * seconds of blocked event loop. On the REQUEST path. Debounced to once per ten seconds per
+ * symbol, which bounds how often but not how much.
+ *
+ * So it takes the same guard as the scheduled fold, and for a sharper reason: the scheduled one
+ * dying is a restart nobody asked for, while this one dying is a viewer opening a chart and taking
+ * the site down with them. It declines the same way, and the live room still carries the edge. */
 const lastFold = new Map<string, number>();
 const FOLD_DEBOUNCE_MS = 10_000;
 
@@ -189,6 +198,7 @@ export function foldTodaySync(venue: string, symbol: string): void {
   const day = utcDay(now);
   const file = join(journalDir(venue, symbol), `${day}.csv`);
   if (!existsSync(file)) return;
+  if (!foldFits(file, venue, symbol, day)) return;
   const byDay = parseTapeCsv(file, venue, symbol);
   importTrades(venue, symbol, byDay);
 }
