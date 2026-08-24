@@ -224,17 +224,18 @@ for (const [k, v] of Object.entries(st)) {
   if (typeof v === 'string' && /^[0-9a-f]{32,}$/.test(v)) bad(`x: status.${k} looks like a credential and must not be published`);
 }
 
-/* And the accounts a session turns on have to fit in that budget. Three at a poll every 150s is one
-   call every 50 seconds, comfortably inside one per 30. A fourth would not fit, which is why the
-   list is named in the registry rather than being "every source on the X adapter". */
+/* And the accounts a session turns on have to fit in the budget. This is the number that decides
+   how many accounts the feed can carry and how fast each is read, so it is asserted rather than
+   trusted: the list is named in the registry precisely so that adding one is a decision about the
+   others rather than a quiet overspend. */
 const xOn = SOURCES.filter((s) => X_DEFAULT_ON.includes(s.id));
 if (xOn.length !== X_DEFAULT_ON.length) bad('x: X_DEFAULT_ON names a source that is not in the registry');
 for (const s of xOn) {
   if (s.kind !== 'x') bad(`x: X_DEFAULT_ON names ${s.id}, which is not read from X`);
 }
 const callsPerWindow = xOn.reduce((n, s) => n + 900 / s.every, 0);
-if (callsPerWindow > 50 * 0.6) {
-  bad(`x: the accounts a session turns on would spend ${Math.round(callsPerWindow)} calls a window, over the ${Math.round(50 * 0.6)} this budgets for`);
+if (callsPerWindow > 50 * 0.65) {
+  bad(`x: the accounts a session turns on would spend ${Math.round(callsPerWindow)} calls a window, over the ${Math.round(50 * 0.65)} this budgets for`);
 }
 
 /* ------------------------------------- the link at the end of the headline

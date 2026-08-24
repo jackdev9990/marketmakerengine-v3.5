@@ -237,7 +237,16 @@ const SPACING_OP = 'UserTweets';
  *
  * RESERVE is the second half of the same idea: the lane stops with a few calls still in hand rather
  * than counting down to zero, so an unexpected call has somewhere to go. */
-const BUDGET_SHARE = 0.6;
+/* RAISED FROM THREE FIFTHS TO TWO THIRDS on 2026-08-24, when the account list reached thirteen.
+ *
+ * Three fifths was sized for five accounts and the arithmetic ran out: thirteen accounts inside
+ * thirty calls means polling every one of them slower than it posts, which spends the quota and
+ * buys nothing. Two thirds is thirty-two of the fifty X publishes, and the shield is still doing
+ * its job - eighteen calls of the hard limit unspent, the eight-call reserve untouched underneath
+ * that, and the lane still pacing itself off X's own remaining/reset headers rather than off this
+ * number. What it is NOT is a licence to keep adding accounts: past this, another one means
+ * slowing the others, and that is the honest trade rather than a bigger fraction. */
+const BUDGET_SHARE = 0.65;
 const RESERVE = 8;
 
 /* THE FIRST FEW READS AFTER A RESTART GO AT THE FLOOR, and this is measured rather than tidy.

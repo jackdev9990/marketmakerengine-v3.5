@@ -329,6 +329,21 @@ export const SOURCES: Source[] = [
   { id: 'x-shkreli', name: 'Martin Shkreli', kind: 'x', url: 'MartinShkreli',
     home: 'https://x.com/MartinShkreli', cats: ['stocks'], every: 600, off: true, marketsOnly: true,
     note: 'Read from X, which needs a session on this install. Carried only when a post names an instrument - most of what he files is not market news.' },
+  /* THE CRYPTO HALF, back, and closer to what this site is for than what it replaced.
+   *
+   * Turning off The Block and the exchange listing boards left the Crypto chip with nothing of its
+   * own - a gap flagged at the time. These two answer it better than a newsroom would, because they
+   * are reading the same thing this application draws: "$BTC Huge sell wall at 80k level on Binance
+   * spot orderbook", "chasing bids on the Binance perp orderbook", ETF net flows by the day.
+   *
+   * `beat`, so everything they file lands under Crypto whatever the tagger makes of it - these are
+   * crypto desks and nothing else, which is exactly what `beat` is for. */
+  { id: 'x-exitpump', beat: true, name: 'ExitPump', kind: 'x', url: 'exitpumpbtc',
+    home: 'https://x.com/exitpumpbtc', cats: ['crypto'], every: 480, off: true,
+    note: 'Read from X, which needs a session on this install. Bitcoin orderflow: walls, bids and where they sit.' },
+  { id: 'x-lookonchain', beat: true, name: 'Lookonchain', kind: 'x', url: 'lookonchain',
+    home: 'https://x.com/lookonchain', cats: ['crypto'], every: 480, off: true,
+    note: 'Read from X, which needs a session on this install. On-chain flows: ETF net flows, treasuries, what the large wallets did.' },
   { id: 'x-zephyr', name: 'Zephyr', kind: 'x', url: 'zephyr_z9',
     home: 'https://x.com/zephyr_z9', cats: ['stocks'], every: 600, off: true, marketsOnly: true,
     note: 'Read from X, which needs a session on this install. Semiconductor and AI hardware analysis; carried only when a post names an instrument.' },
@@ -353,7 +368,7 @@ export const SOURCES: Source[] = [
 /* WHICH X ACCOUNTS A SESSION TURNS ON, named rather than "everything on the X adapter".
  *
  * The list is short because the quota is: fifty timeline reads a quarter of an hour, three fifths
- * of them spent, which is thirty. These eleven cost twenty-eight, because each is polled at the rate it
+ * of them spent, which is thirty-two. These thirteen cost thirty-two, because each is polled at the rate it
  * actually posts rather than at one rate for all - the squawks every two and a half minutes, the
  * newsletters every four or five, the analyst every six. Adding one means slowing another, which
  * is the honest way to spend a fixed budget and the reason these numbers move when the list does.
@@ -364,6 +379,7 @@ export const SOURCES: Source[] = [
 export const X_DEFAULT_ON = [
   'firstsquawk', 'x-zerohedge', 'x-zoomer', 'x-unusualwhales', 'x-osint',
   'x-solidintel', 'x-kobeissi', 'x-theinformation', 'x-tradfi', 'x-zephyr', 'x-shkreli',
+  'x-exitpump', 'x-lookonchain',
 ];
 
 /* WHEN TWO SOURCES CARRY THE SAME LINE, WHICH ONE THE FEED KEEPS.
