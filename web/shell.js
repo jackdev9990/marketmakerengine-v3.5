@@ -136,6 +136,14 @@ const grid = () => document.getElementById('grid');
 const cellEls = new Map();   // pane id -> its .sh-cell, the element that holds the iframe
 let divEls = [];             // the dividers, in the order geometry() reports them
 
+/** What this pane IS, in words - the frame's accessible name. */
+const paneLabel = (pane) => {
+  const v = pane.src && pane.src.view;
+  if (!v) return 'Chart panel';
+  const w = WIDGETS.find((x) => (x.match ? x.match(v) : x.id === v));
+  return `${w ? w.title : 'View'} panel`;
+};
+
 /** Build a cell and its frame. Called once per pane, ever - after that the cell is reused. */
 function makeCell(pane) {
   const cell = el('div', 'sh-cell');
@@ -146,7 +154,9 @@ function makeCell(pane) {
     frame = document.createElement('iframe');
     frame.className = 'sh-frame';
     frame.src = panelSrc(pane);
-    frame.title = `chart ${pane.id}`;
+    /* The frame's accessible name, which is a NAME rather than an internal id: `chart p2` was
+       showing to people, because a title is also what the product's own tooltip reads. */
+    frame.title = paneLabel(pane);
     frames.set(pane.id, frame);
   }
   cell.appendChild(frame);

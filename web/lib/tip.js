@@ -82,6 +82,11 @@ export function installTips(doc) {
     if (!t || t === current) return;
     /* the rail's own card carries shortcuts and the set hint - leave it the room */
     if (t.closest('.rail')) return;
+    /* NEVER OVER AN IFRAME. A frame swallows the pointer: the parent document sees the crossing
+       in and then nothing at all - no move, no out - so a card raised over a panel stands there
+       until something else in the shell is touched. It was showing the frame's accessible name
+       over the middle of a chart, which is both a stuck card and a label nobody asked for. */
+    if (t.tagName === 'IFRAME') return;
     const titled = t.getAttribute('title');
     if (titled != null) {
       if (titled.trim()) t.setAttribute('data-tip', titled);
