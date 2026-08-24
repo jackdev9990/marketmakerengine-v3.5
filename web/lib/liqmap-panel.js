@@ -53,9 +53,10 @@ const fmtSz = (n) => (Number.isFinite(n)
   ? n.toLocaleString(undefined, { maximumFractionDigits: n >= 1000 ? 0 : n >= 1 ? 2 : 4 })
   : '--');
 
-/** "1268 BTC" - the row's own size, ungrouped, the way their rows print it. */
+/** "1268 BTC", "814 BTC", "56 BTC" - ungrouped and WHOLE, the way every row of theirs prints it.
+   Decimals only where a size that small would otherwise read as nothing. */
 const fmtSzPlain = (n) => (Number.isFinite(n)
-  ? (n >= 1000 ? Math.round(n).toString() : n.toFixed(n >= 1 ? 2 : 4))
+  ? (n >= 10 ? Math.round(n).toString() : n.toFixed(n >= 1 ? 2 : 4))
   : '--');
 
 /** "$28,933" / "$1.5000" - a price carries figures in proportion to its size. */
@@ -254,9 +255,9 @@ function panelBody(opts = {}) {
   body.appendChild(el('div', 'lm-hlabel', 'Total Liquidations'));
   body.appendChild(sideBlock('long', 'Longs', unit, s.longSz, s.longCount, s.longLabel, s.longUsd / peak, 'liquidations'));
   body.appendChild(sideBlock('short', 'Shorts', unit, s.shortSz, s.shortCount, s.shortLabel, s.shortUsd / peak, 'liquidations'));
-  body.appendChild(el('div', 'lm-title', 'Top Long Liquidations'));
+  body.appendChild(el('div', 'lm-sect', 'Top Long Liquidations'));
   body.appendChild(liqRows(s.topLong, unit));
-  body.appendChild(el('div', 'lm-title', 'Top Short Liquidations'));
+  body.appendChild(el('div', 'lm-sect', 'Top Short Liquidations'));
   body.appendChild(liqRows(s.topShort, unit));
   return { body, ok: true, coin: s.coin };
 }

@@ -1881,6 +1881,15 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 .lm-sbar i.long { background: var(--buy); }
 .lm-sbar i.short { background: var(--sell); }
 
+/* A section head, and NO rule under it: theirs is a line of white type over the rows it names, and
+   a border there is one more horizontal line in a panel that is already a stack of them. */
+.lm-sect {
+  margin: 18px 0 4px;
+  color: var(--ink);
+  font-size: var(--t-md);
+  font-weight: var(--w-semi);
+}
+
 /* One list row: address over size-at-price, notional over distance. */
 .lm-lrow {
   display: flex;
@@ -1889,7 +1898,7 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
   gap: 10px;
   width: calc(100% + 16px);
   margin: 0 -8px;
-  padding: 6px 8px;
+  padding: 5px 8px;
   background: transparent;
   border: 0;
   border-radius: var(--r);
