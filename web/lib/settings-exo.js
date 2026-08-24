@@ -30,6 +30,10 @@ const dashPick = (label, value, help) => ({ kind: 'pick', label, value, options:
  * silently does nothing is worse than either. */
 const disPick = (label, value, options, why) =>
   ({ kind: 'pick', label, value, options, help: why, disabled: why });
+/* A switch that cannot do anything HERE, shown with the reason printed on it. Twenty-seven
+   fields in this tree are declared this way, on the principle that a control which cannot work
+   is more honest visible and explained than quietly removed. */
+const disBool = (label, value, why) => ({ kind: 'bool', label, value, help: why, disabled: why });
 const color = (label, value, help) => ({ kind: 'color', label, value, help });
 /* A POSITION. Stored and audited as a `pick` - same seven strings, same merge-on-load guard - and
  * only the dialog knows to draw it as a grid rather than a dropdown. `posColor` names the field
@@ -652,14 +656,28 @@ function markerGroups() {
           'Off measures them on the instrument’s own grid instead, at the multiple below - '
           + 'which is finer, and does not move when you change how the chart is drawn.'),
         dailyTick: num('Day row size, in instrument ticks', 1, 1, 1000, 1),
-        dailyRawPoc: bool('Use Raw POC (day)', false,
-          'The single heaviest row, instead of the centre of the value area.'),
+        /* NOTHING TO SWITCH: our point of control IS the single heaviest row.
+         *
+         * The reference offers this because its own POC is the centre of the value area, and ours
+         * is not - valueAreaOf picks the heaviest row and walks outward from it, which is what
+         * matched the reference terminal to a tenth when it was measured against a screenshot.
+         * So both sides of this switch return the same price, on every day tested, by
+         * construction. It was a control that could not move a line, with help text describing a
+         * smoothing that does not exist here.
+         *
+         * Shown and explained rather than deleted: somebody who knows the reference will look for
+         * it, and "it is already what you are asking for" is the useful answer. */
+        dailyRawPoc: disBool('Use Raw POC (day)', false,
+          'Already in force: this point of control is the single heaviest row, not the centre of '
+          + 'the value area, so there is no smoothing to switch off.'),
         weeklyTickSync: bool('Measure week levels on the chart’s row height', false),
         weeklyTick: num('Week row size, in instrument ticks', 5, 1, 1000, 1),
-        weeklyRawPoc: bool('Use Raw POC (week)', false),
+        weeklyRawPoc: disBool('Use Raw POC (week)', false,
+          'Already in force - see the day.'),
         monthlyTickSync: bool('Measure month levels on the chart’s row height', false),
         monthlyTick: num('Month row size, in instrument ticks', 10, 1, 1000, 1),
-        monthlyRawPoc: bool('Use Raw POC (month)', false),
+        monthlyRawPoc: disBool('Use Raw POC (month)', false,
+          'Already in force - see the day.'),
       },
     },
 
@@ -1500,10 +1518,6 @@ export function markerPages() {
       { button: 'Each line starts where its period began', action: 'mrkSpan:period' },
       'mrk.lineStart',
 
-      { head: 'Where the tags sit' },
-      { note: 'A level can be given its own tag position on its own page, which is easy to do by accident on a row of small controls and impossible to spot afterwards. This puts every one of them back to following the chart.' },
-      { button: 'Put every tag back where it started', action: 'mrkTagsReset' },
-
       { head: 'How they are drawn' },
       'mrk.lineStyle',
       'mrk.fontSize',
@@ -1515,6 +1529,11 @@ export function markerPages() {
         + '"set here". Clicking a level’s lit cell hands it back.' },
       'mrk.labelSide',
       'mrk.labelAlign',
+      { note: 'A level given its own position keeps it, which is easy to do by accident on a row of small controls and impossible to spot afterwards. This puts every one of them back to following the two above.' },
+      { button: 'Put every tag back where it started', action: 'mrkTagsReset' },
+
+      { head: 'Price tags' },
+      { note: 'A level’s price is drawn ON THE CHART only while that period’s Show Prices is on, and it ships off on all six: the number is already on the scale, in the level’s own colour, beside the line it belongs to. These two decide where it goes for anyone who wants it on the chart as well.' },
       'mrk.priceSide',
       'mrk.priceAlign',
     ] },

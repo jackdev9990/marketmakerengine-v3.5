@@ -14,6 +14,7 @@
 
 import { searchResults } from '../web/lib/settings-dialog.js';
 import { defaults } from '../web/lib/settings.js';
+import { TABS, PAGES } from '../web/lib/settings-layout.js';
 import { tokenise, rankOne } from '../web/lib/search-match.js';
 
 let failed = 0;
@@ -142,6 +143,27 @@ check('a query that means nothing returns nothing', find('zzzqqq').length === 0,
       `rank ${at2} in: ${labels(q).slice(0, 5).join(' | ')}`);
   }
 }
+
+/* -------------------------------------------- no page says the same thing twice
+
+ * Headings are what a reader navigates a long page by. Two sections under one word is worse than
+ * no heading at all: it reads as the same section appearing twice, and the second one looks like a
+ * mistake somebody left behind - which, the first time this ran, it was. */
+{
+  const dupes = [];
+  for (const tab of TABS) {
+    for (const page of PAGES[tab.id] || []) {
+      const heads = (page.rows || []).map((r) => (r && typeof r === 'object' ? r.head : null)).filter(Boolean);
+      const seen = new Set();
+      for (const h of heads) {
+        if (seen.has(h)) dupes.push(`${tab.label} > ${page.label}: "${h}"`);
+        seen.add(h);
+      }
+    }
+  }
+  check('no settings page repeats a heading', dupes.length === 0, dupes.join('; '));
+}
+
 
 console.log(failed ? `\n${failed} check(s) failed` : '\nthe search answers what was typed');
 process.exitCode = failed ? 1 : 0;
