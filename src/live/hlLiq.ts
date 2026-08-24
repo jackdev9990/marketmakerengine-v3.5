@@ -466,7 +466,15 @@ export function hlLiqHistory(coin: string, date: string): HlLiquidation[] {
   }
 }
 
-export const hlLiqStatus = () => ({ ...status, recent: recent.length, fillsWs: hlFillsWsStatus(), twap: hlTwapStatus(), chain: hlChainStatus() });
+export const hlLiqStatus = () => ({
+  ...status,
+  /* How many candidates are waiting for their address cache window to pass - see enqueue. */
+  deferred: deferred.size,
+  recent: recent.length,
+  fillsWs: hlFillsWsStatus(),
+  twap: hlTwapStatus(),
+  chain: hlChainStatus(),
+});
 
 function flush(): void {
   if (!pending.length) return;
@@ -619,6 +627,9 @@ const WS_REACH_MS = Number(process.env.HL_WS_REACH_MS ?? 15 * 60_000);
  * probe means the ceiling, when it bites, bites the least interesting candidates. */
 const queue: Array<{ addr: string; usd: number }> = [];
 const queued = new Set<string>();
+/* Candidates the address cache turned away, waiting for its window to pass - see enqueue. */
+const deferred = new Map<string, { usd: number; at: number }>();
+const DEFERRED_MAX = Number(process.env.HL_DEFERRED_MAX ?? 400);
 let running = 0;
 const CONCURRENCY = 3;
 
@@ -682,7 +693,31 @@ function enqueue(address: string, usd = 0): void {
      ceiling biting. `cappedMin` is the number that says "the budget is too small"; it has to count
      only the probes the budget actually turned away. */
   const last = askedAt.get(address) ?? 0;
-  if (now - last < ADDR_TTL_MS) { status.cachedTtl++; return; }
+  if (now - last < ADDR_TTL_MS) {
+    /* ASKED RECENTLY IS NOT THE SAME AS ANSWERED ABOUT THIS.
+     *
+     * The cache exists so a wallet trading twenty times a minute costs one lookup, and for a market
+     * maker that is exactly right. For a victim it is a hole: asked at T minus twelve seconds,
+     * liquidated at T, and then SILENT - a wallet that has just been closed out has nothing left to
+     * trade with - so no later print raises it again and the event is never seen. That is the shape
+     * of the ten misses the census found in one BTC cascade.
+     *
+     * A candidate turned away by the cache is remembered rather than dropped, and asked the moment
+     * its window expires. It costs one lookup from a budget running at half. */
+    status.cachedTtl++;
+    const held = deferred.get(address);
+    if (!held || usd > held.usd) deferred.set(address, { usd, at: last });
+    if (deferred.size > DEFERRED_MAX) {
+      /* Bounded by SIZE, the rule the queue already uses: what falls off is the least interesting
+         thing waiting, not the newest. */
+      let smallestKey = null;
+      let smallestUsd = Infinity;
+      for (const [k, v] of deferred) if (v.usd < smallestUsd) { smallestUsd = v.usd; smallestKey = k; }
+      if (smallestKey) deferred.delete(smallestKey);
+    }
+    return;
+  }
+  deferred.delete(address);
   if (queued.has(address)) { status.alreadyQueued++; return; }
   /* THE CEILING IS NO LONGER THE DOOR. It used to be: a probe that could not have a REST lookup
      this minute was dropped here, and on production that was six hundred candidates a minute
@@ -1168,6 +1203,19 @@ export async function startHlLiq(coinLimit = Number(process.env.HL_LIQ_COINS ?? 
      minute is far more often than the underlying data can change - it costs one pass over a few
      thousand cached positions and no requests at all. */
   setInterval(announceImminent, 30_000).unref?.();
+  /* The deferred candidates, let back in as their windows expire. Two seconds is far finer than the
+     twenty-second cache they are waiting on, so a wallet is asked within a moment of becoming
+     askable rather than on the next print it happens to make - which, for somebody who has just
+     been closed out, may never come. */
+  setInterval(() => {
+    if (!deferred.size) return;
+    const now = Date.now();
+    for (const [addr, held] of [...deferred]) {
+      if (now - held.at < ADDR_TTL_MS) continue;
+      deferred.delete(addr);
+      enqueue(addr, held.usd);
+    }
+  }, 2000).unref?.();
   /* THE SOCKET CHANNEL, which is what this feed's coverage now rests on. */
   startHlFillsWs();
   /* TWAP STARTS, straight to the ring: an announced order is one event with an id of its own, so
