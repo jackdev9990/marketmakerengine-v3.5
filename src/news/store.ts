@@ -101,7 +101,25 @@ function persist(item: NewsItem) {
 /* HOW LONG TWO ACCOUNTS HAVE TO SAY THE SAME THING for it to be the same thing. The squawk lane
    files within seconds of itself; a quarter of an hour is wide enough for a slow account and far
    too narrow for a story that genuinely recurs later in the day. */
-const NEAR_WINDOW_MS = 15 * 60_000;
+/* HOW LATE A SECOND SOURCE MAY STILL BE SAYING THE SAME THING.
+ *
+ * Fifteen minutes was the window for two wires carrying one event at almost the same moment. The
+ * owner then saw "Trump threatens new 50% tariffs on Canadian cars" arrive from a second source
+ * HOURS after he had read it, and asked whether that is worth having - a fair question, since it
+ * is a different publisher and might be a genuine re-report rather than a straggler. It is not: he
+ * had already read it, and a row he has already read is the definition of what this feed is meant
+ * to keep out.
+ *
+ * Six hours, and the width is safe because of what the test underneath it refuses to merge.
+ * `sameStory` vetoes any pair whose FIGURES differ, whose sense is negated, or whose named actors
+ * run in opposite directions before it ever looks at word overlap - so a genuine follow-up, which
+ * almost always carries a new number or a new actor, stays its own row. What collapses is the same
+ * sentence arriving late.
+ *
+ * Cheap at this volume: the feed files roughly sixteen stories an hour, so a six-hour window is
+ * about a hundred comparisons per insert, and the walk stops at the edge of the window rather than
+ * reading the ring. */
+const NEAR_WINDOW_MS = 6 * 60 * 60_000;
 
 /**
  * The same event, already here, from another source.

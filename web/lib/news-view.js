@@ -784,10 +784,23 @@ export function renderNews(host, handlers = {}) {
     height = Math.min(height, Math.round(scroller.clientHeight * 0.4));
     if (height < 4) return;
 
+    /* ONE MOVEMENT. The row's fade used to run 260ms on its own curve while the list glided for
+       460 on another - two things moving at two speeds, which is the difference between a feed
+       that settles and one that shuffles. Both now share the clock and the curve below, so what a
+       reader sees is a single glide that happens to bring a new line with it.
+       cubic-bezier(.22,1,.36,1) is the easeOutQuint the scroller runs, written the way CSS wants
+       it, so the two cannot drift apart. */
     nodes.forEach((node, i) => {
       node.animate(
         [{ opacity: 0 }, { opacity: 1 }],
-        { duration: 260, delay: Math.min(i, 4) * 45, easing: 'cubic-bezier(.33, 1, .68, 1)', fill: 'backwards' },
+        {
+          duration: ARRIVE_MS,
+          /* A squawk filing four lines at once should still read as one arrival, so the stagger is
+             a hair rather than a cascade. */
+          delay: Math.min(i, 4) * 28,
+          easing: 'cubic-bezier(.22, 1, .36, 1)',
+          fill: 'backwards',
+        },
       );
     });
 

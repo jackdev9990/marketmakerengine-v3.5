@@ -48,7 +48,17 @@ try {
   applyChromeTheme(settingV(shellSettings, 'appearance.chromeTheme'));
 } catch { /* the stylesheet defaults still render a usable shell */ }
 
-/* A panel changing the theme has to move the frame with it, or the two disagree until reload. */
+/* A panel changing the theme has to move the frame with it, or the two disagree until reload.
+ *
+ * AND EVERY OTHER PANEL, which is what was missing. Each panel is its own document with its own
+ * copy of the settings, read once at boot, so a theme picked in the chart pane dressed the chart
+ * pane and the frame around it and left the feed beside it black. The owner asked whether the news
+ * feed needed a theme setting of its own; it does not - it needed to be told. A theme is the
+ * workspace's, the way it is in every terminal that has panels.
+ *
+ * The sender is skipped because it has already applied it, and the message carries no payload:
+ * every document re-reads the same stored settings, which is the pattern the shell was already
+ * using and leaves one source of truth rather than a value copied between frames. */
 addEventListener('message', (e) => {
   if (e.data?.t !== 'theme') return;
   try {
@@ -56,6 +66,11 @@ addEventListener('message', (e) => {
     applyAppearance(settingV(s2, 'appearance.theme'), s2);
     applyChromeTheme(settingV(s2, 'appearance.chromeTheme'));
   } catch { /* leave the frame as it is */ }
+  const from = e.data.panel;
+  for (const [pid, f] of frames) {
+    if (pid === from) continue;
+    f.contentWindow?.postMessage({ t: 'theme' }, '*');
+  }
 });
 
 const LS_KEY = 'orderflow.layout.v1';
