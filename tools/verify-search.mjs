@@ -19,7 +19,7 @@ import { tokenise, rankOne } from '../web/lib/search-match.js';
 let failed = 0;
 const check = (name, cond, detail) => {
   if (!cond) failed++;
-  console.log(`${cond ? '  ok  ' : ' FAIL '}${name}${cond || !detail ? '' : `\n        ${detail}`}`);
+console.log(`${cond ? '  ok  ' : ' FAIL '}${name}${cond || !detail ? '' : `\n        ${detail}`}`);
 };
 
 const S = defaults();
@@ -123,6 +123,24 @@ check('a query that means nothing returns nothing', find('zzzqqq').length === 0,
     hits(MRK, "horizontal lines", { keywords: "the horizontal lines you would draw every morning" }) > 0
       && hits("Volume", "markers", { keywords: "per-bar traded volume" }) === 0);
   check("a word that is in nothing matches nothing", hits(MRK, "zzzqqq") === 0);
+}
+
+/* ---------------------------------------- a page is findable by what it SAYS
+
+ * Every page carries section headings now - "the size filter", "how a cell is shaded", "naked
+ * points of control" - and those are the words a reader has actually seen. They belonged in the
+ * index for the same reason the page name does. */
+{
+  for (const [q, page] of [
+    ['how a cell is shaded', 'Cluster'],
+    ['size filter', 'Cluster'],
+    ['which prints count', 'Data Source'],
+    ['naked points of control', 'POC'],
+  ]) {
+    const at2 = rankOf(q, (r) => r.kind === 'place' && r.label === page);
+    check(`"${q}" offers the ${page} page`, at2 >= 0 && at2 < 3,
+      `rank ${at2} in: ${labels(q).slice(0, 5).join(' | ')}`);
+  }
 }
 
 console.log(failed ? `\n${failed} check(s) failed` : '\nthe search answers what was typed');

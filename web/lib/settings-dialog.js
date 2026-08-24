@@ -320,6 +320,14 @@ const PLACE_WORDS = {
  *
  * @returns {object[]} the same shape a field result has, marked kind 'place'
  */
+/** The section headings printed on a page, as one string of words it can be found by. */
+function headingsOf(page) {
+  return (page.rows || [])
+    .map((r) => (r && typeof r === 'object' ? r.head : null))
+    .filter(Boolean)
+    .join(' ');
+}
+
 function buildPlaces() {
   const out = [];
   for (const tab of TABS) {
@@ -346,7 +354,11 @@ function buildPlaces() {
            matched nothing but the name of the section it is in is not an answer to anything -
            every page in the section would answer identically. Searching "auto markers" should
            offer the Auto-Markers section, once, and then the controls. */
-        keywords: PLACE_WORDS[page.id] || '',
+        /* ...and its own SECTION HEADINGS, which are the words actually printed on it: "the size
+           filter", "how a cell is shaded", "naked points of control". Somebody who has read a page
+           once looks for it by what they read, and those phrases existed nowhere in the index -
+           a page could be found by its tab name and by nothing it says. */
+        keywords: `${PLACE_WORDS[page.id] || ''} ${headingsOf(page)}`,
       });
     }
   }
