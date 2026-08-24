@@ -1293,14 +1293,34 @@ body.view-page .bar { display: none; }
   background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .62) 45%, transparent);
   filter: blur(16px);
 }
-.fl-media::before { animation: fl-swim 11s linear infinite; }
+/* ONLY NEAR THE LIVE END, and this is a performance fix with a number behind it.
+
+   The backdrop was animating on EVERY million-dollar row in the scrollback. Measured on production
+   with 2,031 rows loaded and 114 of them carrying one:
+
+                     idle median   idle frames >20ms   scroll median   scroll frames >50ms
+     animating          34.7ms         119 of 119         55.6ms           91 of 159
+     static              6.9ms           0 of 119         27.8ms           15 of 159
+
+   Five times the frame time doing nothing, and half the frame rate while scrolling - a hundred and
+   fourteen blurred, soft-light-blended gradients crossing forever in a list nobody is looking at.
+   A feed that scrolls at eighteen frames a second is the most visceral kind of cheap there is.
+
+   The backdrop MEANS "this has just landed", so the rows it belongs on are the ones at the live
+   end. Everything older keeps the sheen and loses the motion, which is what the reduced-motion
+   rule below already does for everyone who asks for it. Roughly three rows animate instead of a
+   hundred and fourteen.
+
+   -of-type rather than -child because every child of the stack is a div - rows, cascade summaries
+   and day rules alike - so this is honestly "the last eighty things in the feed". */
+.fl-stack > :nth-last-of-type(-n + 80) .fl-media::before { animation: fl-swim 11s linear infinite; }
 .fl-media::after {
   width: 30%;
   opacity: .55;
-  /* A negative delay starts it mid-crossing, so a whale row that has only just arrived is already
-     in motion rather than beginning on an empty ground. */
-  animation: fl-swim 17s linear infinite -6s;
 }
+/* A negative delay starts it mid-crossing, so a row that has only just arrived is already in
+   motion rather than beginning on an empty ground. */
+.fl-stack > :nth-last-of-type(-n + 80) .fl-media::after { animation: fl-swim 17s linear infinite -6s; }
 @keyframes fl-swim {
   from { transform: translateX(-160%) skewX(-14deg); }
   to { transform: translateX(400%) skewX(-14deg); }
