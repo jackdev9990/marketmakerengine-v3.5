@@ -28,6 +28,87 @@ if [ -n "$(git status --porcelain -- src web package.json)" ]; then
   git status --short -- src web package.json
 fi
 
+
+# Rule 9, measured 2026-08-24 01:12-01:34 UTC: THE DEPLOYS WERE THE OUTAGE.
+#
+# Fourteen deploys in twenty-two minutes - one roughly every ninety seconds, twice two inside a
+# single minute - because ten sessions share this checkout and each ran this script after its own
+# commit. Every run restarts the service, and it needs several seconds to answer again, so a
+# one-minute poll of the live site during that stretch measured 13x200, 1x502 and 2 timeouts.
+# A fifth of requests failing, all self-inflicted, none of it shipping anything new: HEAD already
+# carried every one of those commits, so the first deploy of the burst had shipped them all.
+#
+# Rule 3 below coordinates deploys that OVERLAP. This coordinates deploys that MERELY FOLLOW each
+# other, which is the common case and the expensive one. Asking ten sessions to batch by hand has
+# been the written rule since 08-21 and does not work, so the script decides:
+#
+#   1. Is it already live? /api/version names the commit the box is running. If that commit
+#      contains this HEAD, this work shipped minutes ago under someone else's deploy and there is
+#      nothing to do. This alone removes most of the storm.
+#   2. Is it too soon? If the running process started inside the cooldown, wait for it rather than
+#      adding a restart to the pile - then re-check (1), because the deploy we waited for may have
+#      carried this commit.
+#
+# NEVER WAIT ON A SICK BOX. `upSec` is time since the PROCESS started and `builtAt` is when the
+# running code was packed; when the first is much smaller than the second, the service restarted
+# on its own - a crash loop, which is how this site spent six minutes down on 08-23 twice - and
+# the deploy in hand is likely the fix. Then the cooldown is exactly the wrong instinct, so it is
+# skipped. An unreachable box, unparseable JSON or a commit git does not know all fall through to
+# deploying, for the same reason: a guard that blocks what it cannot reason about is worse than
+# the storm it was written for.
+#
+# LC_FORCE=1 skips both checks. LC_COOLDOWN=0 skips only the wait.
+COOLDOWN=${LC_COOLDOWN:-480}
+
+lc_live() {
+  curl -fsS --max-time 10 https://liquiditycharts.xyz/api/version 2>/dev/null | node -e '
+    let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => {
+      try {
+        const j = JSON.parse(s);
+        // build upSec builtAt - one line, blank fields where the box did not say.
+        process.stdout.write([j.build || "", j.upSec || "", j.builtAt || ""].join(" "));
+      } catch { /* fall through to an empty line: the caller treats that as unknown */ }
+    });
+  ' 2>/dev/null
+}
+
+if [ "${LC_FORCE:-0}" != "1" ]; then
+  read -r LIVE UPSEC BUILTAT <<< "$(lc_live)" || true
+  if [ -n "${LIVE:-}" ] && git cat-file -e "$LIVE^{commit}" 2>/dev/null; then
+    if git merge-base --is-ancestor HEAD "$LIVE" 2>/dev/null; then
+      echo "==> already live: the box runs $LIVE, which contains $(git rev-parse --short HEAD)."
+      echo "    Nothing to deploy. Use LC_FORCE=1 to deploy anyway."
+      exit 0
+    fi
+    # Only pace deploys when the running process IS the last deploy. A process younger than the
+    # code it runs restarted by itself, and a restarting box is never a reason to hold a fix back.
+    PACE=1
+    if [ -n "${BUILTAT:-}" ] && [ -n "${UPSEC:-}" ]; then
+      PACKED=$(date -u -d "$BUILTAT" +%s 2>/dev/null || echo '')
+      if [ -n "$PACKED" ]; then
+        DEPLOY_AGE=$(( $(date -u +%s) - PACKED ))
+        if [ "$UPSEC" -lt $((DEPLOY_AGE - 60)) ]; then
+          PACE=0
+          echo "==> the box restarted on its own ${UPSEC}s ago, $((DEPLOY_AGE / 60))m after its code shipped."
+          echo "    Not pacing this deploy - check 'journalctl -u liquiditycharts' once it lands."
+        fi
+      fi
+    fi
+    if [ "$PACE" = "1" ] && [ "$UPSEC" -lt "$COOLDOWN" ] 2>/dev/null; then
+      WAIT=$((COOLDOWN - UPSEC))
+      echo "==> a deploy landed ${UPSEC}s ago; waiting ${WAIT}s so this batches with it."
+      echo "    Every deploy is a restart, and restarts are what users feel. LC_FORCE=1 to go now."
+      sleep "$WAIT"
+      read -r LIVE _ _ <<< "$(lc_live)" || true
+      if [ -n "${LIVE:-}" ] && git cat-file -e "$LIVE^{commit}" 2>/dev/null \
+         && git merge-base --is-ancestor HEAD "$LIVE" 2>/dev/null; then
+        echo "==> shipped while waiting: the box now runs $LIVE, which contains this HEAD."
+        exit 0
+      fi
+    fi
+  fi
+fi
+
 # Rule 3, learned 2026-08-21: TWO SESSIONS DEPLOY FROM THIS CHECKOUT. Fixed names collided -
 # simultaneous runs overwrote /tmp/lc.tar and /root/lc.tar under each other and tar died
 # mid-extract on a half-replaced archive. So the archive carries this run's PID, and the box
