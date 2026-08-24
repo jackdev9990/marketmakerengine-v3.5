@@ -483,6 +483,54 @@ export function crispStroke(v, dpr, wCss = 1) {
   return { pos: (edge + wDev / 2) / dpr, width: wDev / dpr };
 }
 
+/**
+ * Make every glyph this context ever draws land on a whole device pixel.
+ *
+ * THE CAMERA MAY BE FRACTIONAL. GLYPHS MAY NOT.
+ *
+ * The renderer deliberately draws at sub-pixel positions while the view is moving and snaps to the
+ * grid the moment it stops - see `still` in app.js. For geometry that is right: quantising a bar
+ * edge mid-drag makes the whole ladder advance in visible steps, which is the choppy pan that
+ * argument was written to avoid. Text does not behave like that. A glyph is not a shape that
+ * slides, it is a shape the rasteriser re-renders from scratch every frame, and at a fractional
+ * offset it re-renders DIFFERENTLY every frame: stems land between pixel centres, the hinting
+ * picks a different compromise, and the whole label crawls and fizzes as you move. That is the
+ * "cheap and glitchy when I move around" report, and it is invisible in a screenshot because a
+ * screenshot is one frame and the fizz is the difference BETWEEN frames.
+ *
+ * A glyph advancing in whole device pixels reads as sharp text moving. A glyph advancing in
+ * thirds of one reads as mush. So this is unconditional - not gated on the still flag - and it is
+ * applied to the context rather than to the call sites, of which there are over a hundred across a
+ * dozen modules. A rule enforced in one place cannot be forgotten in the hundred-and-first.
+ *
+ * The snap uses the context's LIVE transform, so it is correct under whatever scale and offset the
+ * caller has set: a device coordinate is `a * x + e`, and the whole-pixel position nearest it maps
+ * back to `(round(a * x + e) - e) / a`. Rotation and skew are left alone, because a rotated glyph
+ * has no axis-aligned grid to snap to and this chart never rotates text anyway.
+ */
+export function snapTextOn(ctx) {
+  if (!ctx || ctx.__textSnapped) return ctx;
+  ctx.__textSnapped = true;
+  for (const name of ['fillText', 'strokeText']) {
+    /* Not every context has both - the render gate's recording stub implements only what the
+       renderers call - and a helper that insists on a method it was not given is a helper that
+       cannot be used to check the renderers. */
+    if (typeof ctx[name] !== 'function') continue;
+    const original = ctx[name].bind(ctx);
+    ctx[name] = function snapped(text, x, y, maxWidth) {
+      const m = ctx.getTransform();
+      /* Skewed or rotated: no grid to land on, so draw it exactly as asked. */
+      if (m.b || m.c || !m.a || !m.d) {
+        return maxWidth === undefined ? original(text, x, y) : original(text, x, y, maxWidth);
+      }
+      const sx = (Math.round(x * m.a + m.e) - m.e) / m.a;
+      const sy = (Math.round(y * m.d + m.f) - m.f) / m.d;
+      return maxWidth === undefined ? original(text, sx, sy) : original(text, sx, sy, maxWidth);
+    };
+  }
+  return ctx;
+}
+
 const rampCache = new Map();
 
 /* ------------------------------------------------------------------ OKLab
@@ -1299,17 +1347,28 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
   const signedFill = cfg.textMode === 'Delta' && (cfg.clusterMode === 'Delta Cluster'
     || cfg.clusterMode === 'Boxed Cluster'
     || cfg.clusterMode === 'Delta Ladder' || cfg.clusterMode === 'Delta-Ladder Cluster');
+  /* BUDGETED FOR THE HONEST STRING, not the abbreviated one.
+   *
+   * short() is the figure this chart means to print - "5.3k". compact() is the last resort for a
+   * cell too narrow to hold it - "5k" - and it is a real loss: a digit of resolution, and a
+   * number that is no longer the number. Budgeting the FONT from the compact form sized every
+   * digit as large as the abbreviation would allow and then abbreviated everything that did not
+   * fit, which is how a ladder came to read "+5k -5k +5k" where the values were 5,340 and 5,090
+   * and 4,970. Bigger digits saying less.
+   *
+   * So the font is chosen so the honest string fits. Compaction goes back to being the exception
+   * it was written as - a cell here and there, not the whole pane. */
   const widestOf = (withSign) => {
     let n = 1;
     for (const c of bar.cells) {
       if (twoSided) {
-        if (c.bidVol) n = Math.max(n, compact(c.bidVol).length);
-        if (c.askVol) n = Math.max(n, compact(c.askVol).length);
+        if (c.bidVol) n = Math.max(n, short(c.bidVol).length);
+        if (c.askVol) n = Math.max(n, short(c.askVol).length);
       } else if (cfg.textMode === 'Delta') {
-        if (c.delta) n = Math.max(n, compact(Math.abs(c.delta)).length + (withSign ? 1 : 0));
+        if (c.delta) n = Math.max(n, short(Math.abs(c.delta)).length + (withSign ? 1 : 0));
       } else {
         const v = c.bidVol + c.askVol;
-        if (v) n = Math.max(n, compact(v).length);
+        if (v) n = Math.max(n, short(v).length);
       }
     }
     return n;
@@ -1333,7 +1392,12 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
      depends on the screen it is on: five pixels on a retina panel is ten device pixels and
      perfectly sharp, and on a 1x monitor it is five and marginal. */
   const floor = Math.max(4, Math.min(10, cfg.clusterMinFontSize ?? 5));
-  const sizeFor = (budget) => Math.round(Math.min(
+  /* FLOOR, not round. The width budget is a promise - at this size the widest value in the bar
+     fits - and rounding a budget of 5.55 up to 6 breaks it by nine per cent, which is exactly one
+     glyph on a four-glyph number. That is how a ladder came to print its short values and blank
+     its long ones in the same bar: the font was a size larger than the arithmetic that chose it.
+     A pixel of type is a cheap thing to give up for "if one cell prints, all of them do". */
+  const sizeFor = (budget) => Math.floor(Math.min(
     cfg.clusterMaxFontSize ?? 11,
     Math.max(floor, Math.floor(cellH * 0.74)),
     budget,
@@ -1366,7 +1430,21 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
   const gutter = cfg.noCenterGutter ? 3 : slimBodyW(w) / 2 + 3;
   const fitsHalf = (txt) => txt.length * charW <= w / 2 - gutter - padHalf;
   const fitsFull = (txt) => txt.length * charW <= w - padFull;
-  const fitText = (txt, fits) => (fits(txt) ? txt : fits(compact(parseNum(txt))) ? compact(parseNum(txt)) : null);
+  /* A PRINTED NUMBER IS THE REAL NUMBER, or there is no number.
+   *
+   * There used to be a second pass here that abbreviated anything too wide - 5,340 printed as
+   * "5k" - and it is the "it shows plus five, it doesn't show the whole number" report. Worse
+   * than the lost digit was what it did to a LADDER: three levels holding 5,340, 5,090 and 4,970
+   * all printed "5k", so a column whose whole job is to show how the volume differs between
+   * levels showed three identical figures. A number that is not the number reads as a broken
+   * feed, which is exactly the "looks glitching, looks AI generated" verdict.
+   *
+   * It cannot blank a cell either, and that matters as much: the font above is budgeted from the
+   * WIDEST value in this bar, so if any cell prints, all of them do. Per-cell blanking is the
+   * other half of the same report - "it shows partial numbers, all the rest are blank" - and a
+   * strip with holes in it reads as damage rather than as zoom. Either a bar carries its figures
+   * or it carries none, and the second is a state a footprint has always had. */
+  const fitText = (txt, fits) => (fits(txt) ? txt : null);
   /* Counted, not inferred: every fillText below goes through one of the cases and each bumps
      this, so the caller can ask "did any number draw" instead of re-deriving whether one could. */
   let drawn = 0;
