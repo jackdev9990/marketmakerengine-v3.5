@@ -135,17 +135,29 @@ export function paneFrame(ctx, pane, geom, label, rightText) {
    geom.axisX is the wall's x; older callers that pass a bare width fall back beside the bars. */
 const gutterXOf = (geom, plotW) => (typeof geom === 'object' && geom.axisX ? geom.axisX + 7 : plotW + 6);
 
+/* THE RUNGS A PANE IS READ AT, in one place.
+ *
+ * The gutter numbers and the grid lines behind the series are the same readings, so they are the
+ * same function. Two nearly-identical steppers is how a grid ends up a pixel off the number that
+ * names it, and a scale you cannot trace from the line to the digit is a scale nobody uses. */
+function rungValues(inner, lo, hi) {
+  const span = hi - lo;
+  if (!(span > 0) || inner.h < 72) return [];
+  const raw = span / Math.max(1, Math.floor(inner.h / 34));
+  const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((v) => v >= raw) || 10 * mag;
+  const out = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) {
+    out.push(Math.abs(v) < step / 1e6 ? 0 : v);
+  }
+  return out;
+}
+
 /* Intermediate scale readings between a pane's hi and lo, at nice numbers - the reference
    shows "500M / 0 / -20,000" down its gutter, not just the two extremes. Rungs keep 10px
    clear of the hi/lo prints; the caller has already painted those two. */
 function gutterRungs(ctx, gx, inner, lo, hi, yOf, fmtFn, pdpr = 0) {
-  const span = hi - lo;
-  if (!(span > 0) || inner.h < 72) return;
-  const raw = span / Math.max(1, Math.floor(inner.h / 34));
-  const mag = Math.pow(10, Math.floor(Math.log10(raw)));
-  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((v) => v >= raw) || 10 * mag;
-  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) {
-    const rung = Math.abs(v) < step / 1e6 ? 0 : v;
+  for (const rung of rungValues(inner, lo, hi)) {
     const yy = yOf(rung);
     if (yy < inner.y + 19 || yy > inner.h + inner.y - 13) continue;
     /* A column of scale numbers is the definition of the case draw.js warns about: off the
@@ -153,6 +165,67 @@ function gutterRungs(ctx, gx, inner, lo, hi, yOf, fmtFn, pdpr = 0) {
        drifting against its own rungs. */
     ctx.fillText(fmtFn(rung), paneSnap(gx, pdpr), paneSnap(yy + 3, pdpr));
   }
+}
+
+/* The reference's `gridType`, verbatim. 'Dashed 1x1' is what every one of the twenty-five
+   captured configurations carries, so it is also our default. */
+const PANE_GRID_DASH = {
+  Solid: [],
+  Dotted: [1, 2],
+  'Dashed 1x1': [1, 1],
+  'Dashed 2x2': [2, 2],
+  'Dashed 4x4': [4, 4],
+};
+
+/**
+ * THE PANE'S OWN GRID - the reference's `DBars_ShowGrid`, and the loudest single difference
+ * between this pane and a finished one.
+ *
+ * A series drawn in an empty black box has nothing to be read against: the eye can see the shape
+ * but cannot say what any point on it IS without dragging a crosshair to it. The rules land
+ * exactly on the rungs the gutter prints, which is the whole point of them.
+ *
+ * The ZERO rung is drawn separately and slightly stronger, because on a signed series it is not
+ * one reading among several - it is the line the sign is read against.
+ */
+function paneRungGrid(ctx, geom, inner, lo, hi, yOf, opts = {}) {
+  const pdpr = paneDpr(geom);
+  const plotW = typeof geom === 'number' ? geom : geom.plotW;
+  const dash = PANE_GRID_DASH[opts.gridType] || PANE_GRID_DASH['Dashed 1x1'];
+  const rungs = rungValues(inner, lo, hi);
+  if (!rungs.length) return;
+  ctx.save();
+  ctx.setLineDash(dash);
+  for (const v of rungs) {
+    if (v === 0) continue;                       // the zero rule is its own mark, below
+    const r = paneRule(yOf(v), pdpr, 1);
+    if (r.pos < inner.y + 2 || r.pos > inner.y + inner.h - 2) continue;
+    ctx.strokeStyle = PALETTE.grid;
+    ctx.lineWidth = r.width;
+    ctx.beginPath();
+    ctx.moveTo(0, r.pos);
+    ctx.lineTo(plotW, r.pos);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** The zero rule, on its own, so both modes of this pane draw the same one. */
+function paneZeroRule(ctx, geom, inner, y0, dashed) {
+  const pdpr = paneDpr(geom);
+  const plotW = typeof geom === 'number' ? geom : geom.plotW;
+  if (!(y0 >= inner.y - 0.5) || !(y0 <= inner.y + inner.h + 0.5)) return;
+  const r = paneRule(y0, pdpr, 1);
+  ctx.save();
+  /* `dBars_zeroLineDashed` is true in eighteen of the twenty-five captured configurations. */
+  if (dashed) ctx.setLineDash([2, 2]);
+  ctx.strokeStyle = PALETTE.line;
+  ctx.lineWidth = r.width;
+  ctx.beginPath();
+  ctx.moveTo(0, r.pos);
+  ctx.lineTo(plotW, r.pos);
+  ctx.stroke();
+  ctx.restore();
 }
 
 const extent = (vals) => {
@@ -1078,6 +1151,39 @@ const ROW_GETTERS = {
 };
 const SIGNED = new Set(['Delta', 'CVD', 'Delta Max', 'Delta Min']);
 
+/* ---------------------------------------------------- the strip MOVES, and only the live bar does
+ *
+ * "So the numbers go up smooth and down smooth. So it's instant, fast, performative, you know,
+ * that feeling."
+ *
+ * A statistics strip on a live tape rewrites its last cell several times a second, and a figure
+ * that jumps from 87k to 140k to 96k between frames reads as a page refreshing rather than as an
+ * instrument tracking. The DOM ladder solved exactly this with an exponential ease toward whatever
+ * the data already said - no invented values, no lag you can act on, just the last ninety
+ * milliseconds of travel drawn instead of skipped. Same constant here, so the two surfaces move
+ * at one speed.
+ *
+ * ONLY THE FORMING BAR. Every bar behind it is finished and its number is not going to change;
+ * easing those would smear the whole strip sideways on every pan, which is the opposite of fast.
+ * The ease is dropped the moment the bar it belongs to is replaced by the next one - a new bar
+ * starts at its own value rather than travelling up from the old bar's.
+ *
+ * And it is skipped wholesale for anyone whose system asks for less motion.
+ */
+const fpbsAnim = new Map();
+let fpbsAnimLive = false;
+let fpbsLastT = 0;
+/* Sixty milliseconds, not ninety. The ladder's ninety is right for a column of sizes the eye
+   tracks continuously; a statistics cell is READ, and a figure that takes half a second to settle
+   after every print is a figure you are always waiting on. Sixty lands inside a couple of tape
+   updates and still shows the travel. */
+const FPBS_TAU = 60;
+const FPBS_REDUCED = typeof matchMedia !== 'undefined'
+  && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** True while any figure is still travelling, so the caller knows to ask for another frame. */
+export const fpbsMoving = () => fpbsAnimLive;
+
 export function drawFpbs(ctx, pane, bars, geom, cfg) {
   const pdpr = paneDpr(geom);
   const { plotW, barX, barW } = geom;
@@ -1125,6 +1231,35 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
   ctx.globalAlpha = 1;
   /* Resolved once per frame - it reads the palette, which a theme change replaces wholesale. */
   const low = fpbsLow();
+  /* The frame clock the ease runs on. Clamped, because a tab that was in the background comes
+     back with a dt of several seconds and would snap every figure in one step - which is the
+     right answer, but by an accident rather than by the rule. */
+  const nowT = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const dtF = Math.max(1, Math.min(100, nowT - (fpbsLastT || nowT)));
+  fpbsLastT = nowT;
+  fpbsAnimLive = false;
+  const liveTs = bars.length ? bars[bars.length - 1].timeStart : null;
+  const easeLive = (key, target) => {
+    if (FPBS_REDUCED || target == null || !Number.isFinite(target)) return target;
+    const prev = fpbsAnim.get(key);
+    if (!prev || prev.ts !== liveTs) { fpbsAnim.set(key, { ts: liveTs, v: target }); return target; }
+    const k = 1 - Math.exp(-dtF / FPBS_TAU);
+    let v = prev.v + (target - prev.v) * k;
+    /* ARRIVED IS WHEN THE PRINTED FIGURE HAS ARRIVED.
+     *
+     * An exponential ease never reaches its target, so the snap is what stops the strip asking
+     * for frames forever - a spinning fan for motion nobody can see. The threshold everyone
+     * reaches for is a fraction of the value, and it is the wrong one here: on a 900k cell a
+     * thousandth is 900, which is four more tau of travel after the last digit stopped changing.
+     *
+     * The animation exists to make a PRINTED NUMBER move, so it is over when the printed number
+     * stops moving. Comparing what would be drawn also guarantees the figure the cell finally
+     * shows is exactly the figure the data holds, rather than a hair under it. */
+    if (short(v) === short(target)) v = target;
+    else fpbsAnimLive = true;
+    fpbsAnim.set(key, { ts: liveTs, v });
+    return v;
+  };
   const gSteps = cfg.colorGradeSteps ?? 20;
   const gStop = (cfg.colorGradeStopPct ?? 90) / 100;
   const textPx = cfg.overrideTextSize && cfg.overrideTextSizePx ? cfg.overrideTextSizePx : CELL_FONT;
@@ -1183,6 +1318,17 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
       }
     }
 
+    /* The LIVE cell travels; everything behind it is finished. Applied before the row's scale is
+       taken, so the cell's heat and its figure move together rather than the colour jumping while
+       the number counts. Time and the point of control are labels, not readings - a clock that
+       eases into place is a broken clock. */
+    if (vals.length && name !== 'Time' && name !== 'POC') {
+      const li = vals.length - 1;
+      if (vals[li] != null) {
+        vals = vals.slice();
+        vals[li] = easeLive(name, vals[li]);
+      }
+    }
     const mx = Math.max(maxOf(vals.filter((v) => v != null), (v) => Math.abs(v - (name === 'Time' ? vals[0] : 0))), 1);
     /* CAN THIS ROW PRINT ITS FIGURES? Asked ONCE, of the widest value in it.
      *

@@ -33,7 +33,7 @@ const browser = await chromium.launch({ executablePath: findChromium() });
 const page = await browser.newPage({ viewport: { width: 1680, height: 1000 }, deviceScaleFactor: DPR });
 const errs = [];
 page.on('pageerror', (e) => errs.push(String(e)));
-await page.goto('http://localhost:8080/', { waitUntil: 'domcontentloaded' });
+await page.goto(`http://localhost:${process.env.LCPORT || 8080}/${process.env.LCQS || ''}`, { waitUntil: 'domcontentloaded' });
 const fh = await page.waitForFunction(() => {
   for (const f of document.querySelectorAll('iframe')) {
     const d = f.contentDocument;

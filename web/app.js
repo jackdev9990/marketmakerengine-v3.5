@@ -23,7 +23,7 @@ import {
   drawStacks, drawSideProfile, drawVwap, drawLevels, drawTpo, drawVaLines, nakedPocs, drawNakedPocs,
   mergeCells, mergeFactor, inkSafeTintStop, snapTextOn,
 } from './lib/draw.js';
-import { drawDBars, drawOi, drawNetSide, drawFpbs, drawBigPane, drawVol, drawTrades } from './lib/panes.js';
+import { drawDBars, drawOi, drawNetSide, drawFpbs, drawBigPane, drawVol, drawTrades, fpbsMoving } from './lib/panes.js';
 import { openDomTape, closeDomTape, syncDomTape } from './lib/dom-window.js';
 import { drawBookLines } from './lib/booklines.js';
 import { openDomPanel, closeDomPanel, syncDomPanel } from './lib/dom-panel.js';
@@ -6438,6 +6438,13 @@ function paintChrome() {
    * is: volume and trade counts that include bars the chart is withholding are a leak. */
   const visSrc = Replay.visible(S.bars);
   const vis = visSrc.length ? slice(S.vp, visSrc) : null;
+  /* THE STRIP OWNS THE NEXT FRAME WHILE ITS FIGURES ARE STILL TRAVELLING.
+   *
+   * Frames happen when something changes, and an ease is something changing that no event
+   * announces - so without this the motion would advance one step per tape update and read as a
+   * stutter rather than as travel. The flag goes false the moment every figure has landed, which
+   * is what stops this being a permanent animation loop on an idle chart. */
+  if (fpbsMoving()) schedule();
   renderStatusBar({
     sbSession: `Session <b>${cfg('data.session')}</b>`,
     sbVolume: `Volume <b>${vis && vis.bars.length ? short(vis.bars.reduce((a, b) => a + b.volume, 0)) : '--'}</b>`,
