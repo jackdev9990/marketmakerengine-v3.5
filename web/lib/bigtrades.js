@@ -89,6 +89,17 @@ function poolFor(trades, cfg) {
   return out;
 }
 
+/* A SETTING THAT WAS NEVER TOUCHED SHOULD FOLLOW THE THEME.
+ *
+ * The caption plate defaults to #111111 and its text to a pale grey, which are the right two
+ * colours on the dark appearances and the wrong two on the light ones: on Win32's white ground the
+ * captions were black boxes among white level tags, and the moment the plate lightened the pale
+ * text would have vanished into it. A colour still at its factory value is not a choice anybody
+ * made, so it resolves against the palette instead; a colour somebody actually picked is theirs
+ * and is used exactly as picked.
+ */
+const untouched = (value, factory, themed) => (value === factory ? themed : value);
+
 /** Which dollars sit at the smallest and the largest circle, for the basis the panel chose. */
 export function scaleFor(cfg, dayMax, visibleMax) {
   if (cfg.sizeBasis === 'Fixed (USD)') {
@@ -382,16 +393,20 @@ export function drawMarkTip(ctx, geom, hit, font) {
   const tone = hit.kind === 'liq'
     ? (hit.side === 'long' ? PALETTE.sell : PALETTE.buy)
     : (hit.side === 'buy' ? PALETTE.buy : PALETTE.sell);
-  ctx.fillStyle = withAlpha(PALETTE.bg, 0.94);
+  /* PALETTE.panel, not the chart's own background: on the light appearances a plate the colour of
+     the ground it sits on is not a plate, and the readout read as three lines floating over the
+     candles. The panel colour is one step off the ground in every theme, which is what makes it
+     legible in all of them - and the border in the side's colour is what ties it to its mark. */
+  ctx.fillStyle = withAlpha(PALETTE.panel, 0.97);
   ctx.fillRect(bx, by, bw, bh);
-  ctx.strokeStyle = withAlpha(tone, 0.8);
+  ctx.strokeStyle = withAlpha(tone, 0.9);
   ctx.lineWidth = 1;
   ctx.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
   ctx.fillStyle = tone;
   ctx.fillText(lines[0], bx + 8, by + fs + 4);
   ctx.fillStyle = PALETTE.ink;
   ctx.fillText(lines[1], bx + 8, by + fs * 2 + 5);
-  ctx.fillStyle = PALETTE.inkFaint;
+  ctx.fillStyle = PALETTE.inkDim;
   ctx.fillText(lines[2], bx + 8, by + fs * 3 + 6);
 }
 
@@ -522,14 +537,18 @@ export function buildBigTradeConfig(cfg, group, font) {
     fillOpacity: has('fillOpacity') ? g('fillOpacity') : 28,
     shortNumbers: has('shortNumbers') ? g('shortNumbers') : true,
     boxBehindText: has('boxBehindText') ? g('boxBehindText') : true,
-    backgroundColor: has('backgroundColor') ? g('backgroundColor') : '#111111',
+    backgroundColor: untouched(has('backgroundColor') ? g('backgroundColor') : '#111111',
+      '#111111', PALETTE.panel),
     body: g('body'), bodyBuy: g('bodyBuy'), bodySell: g('bodySell'),
     border: g('border'), borderBuy: g('borderBuy'), borderSell: g('borderSell'), borderWidth: g('borderWidth'),
     line: has('line') ? g('line') : false,
     lineBuy: has('lineBuy') ? g('lineBuy') : '#000000',
     lineSell: has('lineSell') ? g('lineSell') : '#000000',
     lineWidth: has('lineWidth') ? g('lineWidth') : 1,
-    showText: g('showText'), textBuy: g('textBuy'), textSell: g('textSell'), textMaxSize: g('textMaxSize'),
+    showText: g('showText'),
+    textBuy: untouched(g('textBuy'), '#d7dee8', PALETTE.ink),
+    textSell: untouched(g('textSell'), '#d7dee8', PALETTE.ink),
+    textMaxSize: g('textMaxSize'),
     labelContent: has('labelContent') ? g('labelContent') : 'Size + Price',
     labelPlace: has('labelPlace') ? g('labelPlace') : 'Left',
     hideTextBelowRadius: g('hideTextBelowRadius'),

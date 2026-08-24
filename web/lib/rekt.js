@@ -169,8 +169,11 @@ export function buildRektConfig(cfg, font) {
     showValue: cfg('rekt.showOrderVolumeAndPrice'),
     shortNumbers: cfg('rekt.shortNumbers'),
     boxBehindText: cfg('rekt.boxBehindText'),
-    backgroundColor: cfg('rekt.backgroundColor'),
-    textColor: cfg('rekt.textColor'),
+    /* Untouched colours follow the theme - see the note in bigtrades.js. A black plate with white
+       text is right on the dark appearances and is two strangers on the white one. */
+    backgroundColor: cfg('rekt.backgroundColor') === '#111111'
+      ? PALETTE.panel : cfg('rekt.backgroundColor'),
+    textColor: cfg('rekt.textColor') === '#ffffff' ? PALETTE.ink : cfg('rekt.textColor'),
     longColor: cfg('colors.rektLong'),
     shortColor: cfg('colors.rektShort'),
   };
