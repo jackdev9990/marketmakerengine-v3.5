@@ -420,8 +420,14 @@ export async function sweepDepthJournal(): Promise<void> {
       let files: string[] = [];
       try { files = await readdir(dirFor(venue, symbol)); } catch { continue; }
       for (const f of files) {
-        const day = f.replace(/\.csv$/, '');
+        /* THE DAY IS THE FIRST TEN CHARACTERS, not the whole stem. A day is a sequence of
+           segments - `2026-08-24.csv`, `2026-08-24.2.csv` - and a sweep that read the stem saw
+           `2026-08-24.2`, decided it was not a date, and kept it. For ever. The retention window
+           would have held for the first file of every day and nothing else. */
+        if (!f.endsWith('.csv')) continue;
+        const day = f.slice(0, 10);
         if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day >= cutoff) continue;
+        if (dayOf(f) !== day) continue;                 // not one of ours - leave it alone
         try { await rm(join(dirFor(venue, symbol), f)); } catch { /* gone already */ }
       }
     }
@@ -595,11 +601,24 @@ export async function readDepthGrid(req: GridRequest): Promise<GridResult | null
   };
 }
 
+/* The day a journal filename belongs to, or '' for anything that is not one of ours. One
+ * definition, so the sweep and the listing cannot disagree about what a file is. */
+export function dayOf(file: string): string {
+  const day = file.slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return '';
+  const rest = file.slice(10);
+  if (rest === '.csv') return day;
+  if (!rest.startsWith('.') || !rest.endsWith('.csv')) return '';
+  const n = rest.slice(1, -4);
+  return n && /^[0-9]+$/.test(n) ? day : '';
+}
+
 /** What days exist on disk for a symbol - the honest answer to "how far back does this go". */
 export async function depthDays(venue: string, symbol: string): Promise<string[]> {
   try {
     const files = await readdir(dirFor(venue, symbol));
-    return files.filter((f) => /^\d{4}-\d{2}-\d{2}\.csv$/.test(f)).map((f) => f.slice(0, 10)).sort();
+    const days = new Set(files.map(dayOf).filter(Boolean));
+    return [...days].sort();
   } catch {
     return [];
   }

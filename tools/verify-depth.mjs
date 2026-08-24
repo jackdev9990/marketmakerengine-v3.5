@@ -12,7 +12,7 @@ import { mkdirSync, writeFileSync, rmSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   encodeSize, decodeSize, niceStep, encodeRow, decodeRow, parseHeader, headerLine,
-  binBook, readDepthGrid,
+  binBook, readDepthGrid, dayOf,
 } from '../src/live/depthJournal.js';
 
 let failed = 0;
@@ -34,6 +34,18 @@ const check = (name, cond, detail) => {
   check('every quantised size is a positive base-36 token',
     [0.0004, 1, 48_000_000].every((v) => /^[0-9a-z]+$/.test(encodeSize(v).toString(36))));
 }
+
+/* ---- retention can SEE a segment, which is the whole reason it exists ----
+ *
+ * The sweep used to read the filename stem, so `2026-08-24.2` was not a date to it and every
+ * segment after the first survived the retention window for ever. Nothing about that is visible
+ * until the disk is full. */
+check('a plain day is a day', dayOf('2026-08-24.csv') === '2026-08-24');
+check('a segment belongs to its day', dayOf('2026-08-24.2.csv') === '2026-08-24');
+check('a tenth segment too', dayOf('2026-08-24.10.csv') === '2026-08-24');
+check('and nothing else is ours',
+  ['2026-08-24.tmp', 'notes.csv', '2026-08-24.x.csv', '2026-08-24.2.csv.bak', 'README']
+    .every((f) => dayOf(f) === ''));
 
 /* ---- a step a person would have picked ---- */
 check('nice steps', niceStep(4.6) === 5 && niceStep(1.2) === 2 && niceStep(0.00012) === 0.0002,
