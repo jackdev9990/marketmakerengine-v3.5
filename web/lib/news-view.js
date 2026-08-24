@@ -181,6 +181,9 @@ export function renderNews(host, handlers = {}) {
     loading: false,
     exhausted: false,
     oldest: null,
+    /* The day being READ, as YYYY-MM-DD, or null for the live wire. Set by the date control, and
+       the one thing that makes a live arrival wait rather than push in at the top. */
+    day: null,
     sel: -1,
     onDoc: null,
     onKey: null,
@@ -282,6 +285,34 @@ export function renderNews(host, handlers = {}) {
     popBtn.addEventListener('click', () => openNewsWindow(handlers));
     tools.appendChild(popBtn);
   }
+
+  /* GO TO A DAY.
+   *
+   * "If I want to see what news happened seven days ago, am I able to do that? Like a calendar."
+   * The archive was always there and reachable, but only by scrolling: four days back is about
+   * three thousand rows of flicking, which is not an answer.
+   *
+   * A NATIVE picker behind an app-styled button, which is what the chart's own Go to date already
+   * does - the input is hidden and `showPicker()` opens the platform's calendar. A hand-drawn
+   * month grid here would be a second calendar to keep in step with the first, and the platform's
+   * knows about locales, weeks and keyboards already. */
+  const dayInput = el('input', 'visually-hidden');
+  dayInput.type = 'date';
+  dayInput.tabIndex = -1;
+  dayInput.setAttribute('aria-hidden', 'true');
+  root.appendChild(dayInput);
+
+  const dayBtn = el('button', 'ctl nw-tool');
+  dayBtn.type = 'button';
+  dayBtn.title = 'Go to a day';
+  dayBtn.setAttribute('aria-label', 'Go to a day');
+  dayBtn.appendChild(lucide('calendar', 13));
+  dayBtn.addEventListener('click', () => {
+    if (dayInput.showPicker) dayInput.showPicker();
+    else dayInput.focus();
+  });
+  tools.appendChild(dayBtn);
+  dayInput.addEventListener('change', () => { if (dayInput.value) goToDay(dayInput.value); });
 
   const gearBtn = el('button', 'ctl nw-tool');
   gearBtn.type = 'button';
@@ -966,7 +997,10 @@ export function renderNews(host, handlers = {}) {
     /* Inserting at the top while the reader is at the top is invisible and correct. Anywhere else
        it would push the page under their eyes, so the arrivals are counted and announced instead
        and the list is rebuilt only when they ask for it. */
-    if (!isLive || nearTop()) {
+    /* A DAY BEING READ IS NOT INTERRUPTED. Live arrivals would otherwise prepend themselves above
+       last Tuesday's headlines the moment the reader happened to be at the top. They queue on the
+       jump control instead, which is where new stories already wait when someone has scrolled. */
+    if (!isLive || (nearTop() && !state.day)) {
       /* A REBUILD IS THE WRONG TOOL FOR AN ARRIVAL. repaint() empties the stack and re-appends
          every row - up to three thousand of them - which is right for a filter change and absurd
          for one headline. It is also why an arrival used to appear rather than arrive: there is no
@@ -990,18 +1024,72 @@ export function renderNews(host, handlers = {}) {
       }
     } else if (shown.length) {
       state.unseen += shown.length;
-      jumpLabel.textContent = state.unseen === 1 ? '1 new story' : `${state.unseen} new stories`;
+      /* While a past day is on screen the control says how to get back, not how many arrived -
+         the count is about a feed the reader is not looking at. */
+      if (!state.day) {
+        jumpLabel.textContent = state.unseen === 1 ? '1 new story' : `${state.unseen} new stories`;
+      }
       jump.hidden = false;
     }
     void wantQuotes();
   }
 
   jump.addEventListener('click', () => {
+    /* Back to the wire. Reading a past day is left the same way new stories are caught up with,
+       because they are the same act: this control already meant "take me to the top of the live
+       feed", and a day being read is only ever a reason it is not there. */
+    if (state.day) return void backToLive();
     state.unseen = 0;
     jump.hidden = true;
     repaint();
     scroller.scrollTop = 0;
   });
+
+  /** Read a chosen day, and everything before it. */
+  function goToDay(value) {
+    const [y, m, d] = value.split('-').map(Number);
+    if (!y || !m || !d) return;
+    /* THE END of that day, in the reader's own clock, because that is the day the picker showed
+       them. `before` is exclusive-ish in the archive, so asking from one millisecond past midnight
+       gets the day's last story first and pages backwards from there. */
+    const end = new Date(y, m - 1, d, 23, 59, 59, 999).getTime();
+    state.day = value;
+    state.unseen = 0;
+    /* The live rows already in hand are not this day's, and keeping them would put today's
+       headlines above the day being read. */
+    state.rows = [];
+    state.oldest = end + 1;
+    state.exhausted = false;
+    state.sel = -1;
+    dayInput.value = value;
+    jumpLabel.textContent = `Back to live - reading ${fmtDay(y, m, d)}`;
+    jump.hidden = false;
+    repaint();
+    scroller.scrollTop = 0;
+    /* fill(), not one page: a day read through a narrow filter can hold four stories, and four
+       rows never overflow the scroller, so the scroll event that would fetch the next page can
+       never fire and the day looks empty. */
+    void fill();
+  }
+
+  function backToLive() {
+    state.day = null;
+    state.unseen = 0;
+    state.rows = [];
+    state.oldest = null;
+    state.exhausted = false;
+    state.sel = -1;
+    dayInput.value = '';
+    jump.hidden = true;
+    repaint();
+    scroller.scrollTop = 0;
+    /* The stream seeds the ring again on its own; this asks the archive for the newest pages so the
+       reader is not looking at an empty feed until the next headline files. */
+    void fill();
+  }
+
+  const DAY_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const fmtDay = (y, m, d) => `${d} ${DAY_NAMES[m - 1]}${y === new Date().getFullYear() ? '' : ` ${y}`}`;
 
   /* ------------------------------------------------------------ scrollback */
 
