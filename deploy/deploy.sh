@@ -146,8 +146,9 @@ systemctl restart liquiditycharts
 # expand HERE, at write time, so what ships is a script with no unresolved names in it. Everything
 # below belongs to the BOX and has to survive that, which is what \$ is for. Written without them
 # the first time: systemctl ran on Windows, found nothing, and set -u aborted the deploy on an
-# unbound $i before anything shipped. Nothing reached production, which is the one good thing about
-# failing at write time rather than at run time.
+# unbound loop variable before anything shipped - the comment describing that failure caused it a
+# second time, because prose in this heredoc is expanded exactly like code. Nothing reached
+# production either time, which is the one good thing about failing at write time.
 sleep 8
 before=\$(systemctl show liquiditycharts -p NRestarts --value)
 bad=0
