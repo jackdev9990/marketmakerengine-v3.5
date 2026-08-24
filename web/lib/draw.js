@@ -790,7 +790,10 @@ export function drawClusters(ctx, bar, geom, cfg, basisFor) {
      normalised across neighbouring candles - that is the whole point of comparing heat between
      bars - while a profile bar has to fill the slot it is drawn in, or it says nothing. */
   const B = clusterBases(bar, cfg, basis);
-  const half = w / 2;
+  /* THE MIDLINE OF A SPLIT CELL, on the grid. The bid-ask and ladder modes hang both of their
+     columns off this one value, so an unsnapped half-width put a soft seam down the middle of
+     every cell in those modes no matter how carefully the lengths either side were placed. */
+  const half = geom.crisp === false ? w / 2 : snapTo(w / 2, dpr);
   /* A hairline between rows is what makes them read as separate price levels rather than one
      block; removing it is a deliberate choice, not the default. */
   const margin = cfg.removeMargin ? 0 : 1;
@@ -865,8 +868,12 @@ export function drawClusters(ctx, bar, geom, cfg, basisFor) {
            canvas as an antialiased sliver, and a ladder of those is a column of grey specks down
            the middle of every bar - which is most of what made the two-column modes look like a
            rendering fault. A level either gets a pixel of bar or it gets none. */
-        const bw = Math.round(Math.min(half, (c.bidVol / B.len) * w));
-        const aw = Math.round(Math.min(half, (c.askVol / B.len) * w));
+        /* THE LENGTH IS THE READING in a profile-shaped cell - the whole point of these modes is
+           that the bar's reach encodes the volume - and it was the one dimension rounded to a
+           whole CSS pixel while the rows above it were snapped to the device. On a scaled display
+           that puts a soft edge on exactly the end the eye measures. */
+        const bw = snapTo(Math.min(half, (c.bidVol / B.len) * w), dpr);
+        const aw = snapTo(Math.min(half, (c.askVol / B.len) * w), dpr);
         if (bw >= 1) {
           ctx.fillStyle = paint(PALETTE.sell, 0.8);
           ctx.fillRect(x + half - bw, ry, bw, rh);
@@ -879,14 +886,22 @@ export function drawClusters(ctx, bar, geom, cfg, basisFor) {
       }
       /* one-sided horizontal histograms */
       case 'Volume Profile': {
-        const bw = Math.round(Math.min(w, (vol / B.len) * w));
+        /* THE LENGTH IS THE READING in a profile-shaped cell - the whole point of these modes is
+           that the bar's reach encodes the volume - and it was the one dimension rounded to a
+           whole CSS pixel while the rows above it were snapped to the device. On a scaled display
+           that puts a soft edge on exactly the end the eye measures. */
+        const bw = snapTo(Math.min(w, (vol / B.len) * w), dpr);
         if (bw < 1) break;
         ctx.fillStyle = paint(filtered(c, c.delta >= 0 ? PALETTE.buy : PALETTE.sell), 0.72);
         ctx.fillRect(x, ry, bw, rh);
         break;
       }
       case 'Delta Profile': {
-        const bw = Math.round(Math.min(w, (Math.abs(c.delta) / B.delta) * w));
+        /* THE LENGTH IS THE READING in a profile-shaped cell - the whole point of these modes is
+           that the bar's reach encodes the volume - and it was the one dimension rounded to a
+           whole CSS pixel while the rows above it were snapped to the device. On a scaled display
+           that puts a soft edge on exactly the end the eye measures. */
+        const bw = snapTo(Math.min(w, (Math.abs(c.delta) / B.delta) * w), dpr);
         if (bw < 1) break;
         ctx.fillStyle = paint(filtered(c, c.delta >= 0 ? PALETTE.buy : PALETTE.sell), 0.78);
         ctx.fillRect(x, ry, bw, rh);
@@ -966,8 +981,12 @@ export function drawClusters(ctx, bar, geom, cfg, basisFor) {
        * ladder" rather than "how was this level split". */
       case 'Delta Ladder Profile':
       case 'Delta-Ladder Profile': {
-        const bLen = Math.round(Math.min(half, (c.bidVol / B.side) * half));
-        const aLen = Math.round(Math.min(half, (c.askVol / B.side) * half));
+        /* THE LENGTH IS THE READING in a profile-shaped cell - the whole point of these modes is
+           that the bar's reach encodes the volume - and it was the one dimension rounded to a
+           whole CSS pixel while the rows above it were snapped to the device. On a scaled display
+           that puts a soft edge on exactly the end the eye measures. */
+        const bLen = snapTo(Math.min(half, (c.bidVol / B.side) * half), dpr);
+        const aLen = snapTo(Math.min(half, (c.askVol / B.side) * half), dpr);
         if (bLen >= 1) {
           ctx.fillStyle = paint(PALETTE.sell, 0.85);
           ctx.fillRect(x + half - bLen, ry, bLen, rh);
@@ -1304,8 +1323,14 @@ export function drawCandle(ctx, bar, geom, cfg) {
   const yC = yOf(bar.close);
   const yH = yOf(bar.high);
   const yL = yOf(bar.low);
-  const bodyTop = Math.min(yO, yC);
-  const bodyH = Math.max(1, Math.abs(yC - yO));
+  /* The candle's WIDTH has been snapped since the cell edges were sharpened and its HEIGHT never
+     was, so a body was crisp down both sides and soft along the top and bottom - which on a chart
+     made of candles is half of every mark on it. Both edges, so the height is a whole number of
+     device pixels rather than a rounded one. */
+  const bDpr = deviceRatio(geom);
+  const bSnap = (v) => (geom.crisp === false ? v : snapTo(v, bDpr));
+  const bodyTop = bSnap(Math.min(yO, yC));
+  const bodyH = Math.max(1 / bDpr, bSnap(Math.max(yO, yC)) - bodyTop);
   const cx = Math.round(x + w / 2) + 0.5;
   const thin = cfg.directionCandleThick ? borderW + 1 : borderW;
 
@@ -1613,14 +1638,22 @@ export function drawSideProfile(ctx, profile, geom, cfg) {
   if (!profile || !profile.rows.length) return;
   const { plotW, yOf, tick } = geom;
   // the profile lives in a reserved gutter so it can never sit on top of the newest bars
-  const width = geom.gutterW ?? (cfg.widthPct / 100) * plotW;
-  const x0 = cfg.flipSide ? 0 : (geom.gutterX ?? plotW - width);
+  const sdpr = deviceRatio(geom);
+  const sCrisp = geom.crisp !== false;
+  const sSnap = (v) => (sCrisp ? snapTo(v, sdpr) : v);
+  /* THE GUTTER'S OWN EDGES ON THE GRID. The rows in here were snapped from the day the footprint
+     was sharpened and the COLUMNS never were: every bar's length came out of Math.round, which is
+     a whole CSS pixel and therefore three quarters of a device one on a scaled display. This
+     profile is on screen the entire time the chart is, so it was the largest single soft object
+     in the product. */
+  const width = sSnap(geom.gutterW ?? (cfg.widthPct / 100) * plotW);
+  const x0 = sSnap(cfg.flipSide ? 0 : (geom.gutterX ?? plotW - width));
 
   /* The gutter's own ground, painted opaque so everything drawn on it can be mixed toward a
      colour that is actually there. */
   const gutterBg = dimmed(PALETTE.panel, 0.5);
   ctx.fillStyle = gutterBg;
-  ctx.fillRect(x0, geom.clipTop, width, geom.clipBottom - geom.clipTop);
+  ctx.fillRect(x0, sSnap(geom.clipTop), width, sSnap(geom.clipBottom) - sSnap(geom.clipTop));
   ctx.strokeStyle = PALETTE.line;
   ctx.lineWidth = 1;
   const edge = crispStroke(x0, deviceRatio(geom), 1);
@@ -1646,8 +1679,8 @@ export function drawSideProfile(ctx, profile, geom, cfg) {
     const rh = Math.max(gpx, rowH - (rowH >= 4 * gpx ? gpx : 0));
 
     if (cfg.mode === 'Bid-Ask Profile') {
-      const bw = Math.round((r.bidVol / profile.maxTotal) * width);
-      const aw = Math.round((r.askVol / profile.maxTotal) * width);
+      const bw = sSnap((r.bidVol / profile.maxTotal) * width);
+      const aw = sSnap((r.askVol / profile.maxTotal) * width);
       if (bw >= 1) {
         ctx.fillStyle = dimmed(PALETTE.sell, 0.55, gutterBg);
         ctx.fillRect(cfg.flipSide ? x0 : x0 + width - bw - aw, ry, bw, rh);
@@ -1657,12 +1690,12 @@ export function drawSideProfile(ctx, profile, geom, cfg) {
         ctx.fillRect(cfg.flipSide ? x0 + bw : x0 + width - aw, ry, aw, rh);
       }
     } else if (cfg.mode === 'Delta Profile') {
-      const bw = Math.round((Math.abs(r.delta) / profile.maxTotal) * width);
+      const bw = sSnap((Math.abs(r.delta) / profile.maxTotal) * width);
       if (bw < 1) continue;
       ctx.fillStyle = dimmed(r.delta >= 0 ? PALETTE.buy : PALETTE.sell, 0.68, gutterBg);
       ctx.fillRect(cfg.flipSide ? x0 : x0 + width - bw, ry, bw, rh);
     } else {
-      const bw = Math.round((r.total / profile.maxTotal) * width);
+      const bw = sSnap((r.total / profile.maxTotal) * width);
       if (bw < 1) continue;
       ctx.fillStyle = dimmed(PALETTE.inkDim, 0.6, gutterBg);
       ctx.fillRect(cfg.flipSide ? x0 : x0 + width - bw, ry, bw, rh);
@@ -1678,17 +1711,22 @@ export function drawSideProfile(ctx, profile, geom, cfg) {
       if (i % step) return;
       const y = yOf(r.price + tick / 2);
       if (y < geom.clipTop || y > geom.clipBottom) return;
-      ctx.fillText(short(r.total), x0 + 3, y + 3);
+      /* The row totals printed down the gutter are a column of digits, which draw.js already
+         says is the case that shows a resampled baseline most. */
+      ctx.fillText(short(r.total), sSnap(x0 + 3), sSnap(y + 3));
     });
   }
 
   if (cfg.showPoc && Number.isFinite(profile.poc)) {
-    const y = yOf(profile.poc + tick / 2);
+    /* The busiest price in the visible range, drawn one and a half pixels thick: off the grid
+       that is two rows of pixels at three quarters each, which is a fatter, softer mark than the
+       one and a half it asks for. */
+    const pl = crispStroke(yOf(profile.poc + tick / 2), sdpr, 1.5);
     ctx.strokeStyle = PALETTE.pocHi;
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = pl.width;
     ctx.beginPath();
-    ctx.moveTo(x0, y);
-    ctx.lineTo(x0 + width, y);
+    ctx.moveTo(x0, pl.pos);
+    ctx.lineTo(x0 + width, pl.pos);
     ctx.stroke();
   }
   if (cfg.showVaRays && Number.isFinite(profile.vah)) {
@@ -1696,10 +1734,11 @@ export function drawSideProfile(ctx, profile, geom, cfg) {
     ctx.setLineDash([2, 3]);
     ctx.lineWidth = 1;
     for (const p of [profile.vah, profile.val]) {
-      const y = yOf(p + tick / 2);
+      const vl = crispStroke(yOf(p + tick / 2), sdpr, 1);
+      ctx.lineWidth = vl.width;
       ctx.beginPath();
-      ctx.moveTo(x0, y);
-      ctx.lineTo(x0 + width, y);
+      ctx.moveTo(x0, vl.pos);
+      ctx.lineTo(x0 + width, vl.pos);
       ctx.stroke();
     }
     ctx.setLineDash([]);
@@ -1968,28 +2007,44 @@ export function drawVwap(ctx, series, bars, geom, cfg) {
 export function drawLevels(ctx, levels, geom, cfg) {
   if (!cfg.show || !levels) return;
   const { plotW, yOf } = geom;
+  /* THESE ARE THE LINES THE OWNER READS THE CHART AGAINST - yesterday's high, today's open, the
+     previous week's POC - so they are on screen every second the chart is, and each one is a
+     horizontal rule with a bordered tag welded to it. Both are the shapes that have an exact
+     answer at a given device ratio and look blurred without one, and "+0.5" is that answer only
+     at a ratio of exactly 1. */
+  const ldpr = deviceRatio(geom);
+  const lSnap = (v) => (geom.crisp === false ? v : snapTo(v, ldpr));
   ctx.font = `10px ${PALETTE.mono}`;
   for (const lv of levels) {
     const y = yOf(lv.price);
     if (y < geom.clipTop || y > geom.clipBottom) continue;
     ctx.strokeStyle = lv.label.startsWith('p') ? PALETTE.inkFaint : PALETTE.inkDim;
     ctx.setLineDash(lv.label.includes('POC') ? [] : [4, 4]);
-    ctx.lineWidth = 1;
+    const ln = crispStroke(y, ldpr, 1);
+    ctx.lineWidth = ln.width;
     ctx.beginPath();
-    ctx.moveTo(cfg.extendLeft ? 0 : plotW * 0.55, Math.round(y) + 0.5);
-    ctx.lineTo(plotW, Math.round(y) + 0.5);
+    ctx.moveTo(lSnap(cfg.extendLeft ? 0 : plotW * 0.55), ln.pos);
+    ctx.lineTo(lSnap(plotW), ln.pos);
     ctx.stroke();
     ctx.setLineDash([]);
     if (cfg.showLabels) {
       const text = cfg.showPrices ? `${lv.label} ${full(lv.price, 1)}` : lv.label;
       const wpx = ctx.measureText(text).width + 8;
+      const bx = lSnap(plotW - wpx - 2);
+      const by = lSnap(y - 7);
+      const bw = lSnap(plotW - 2) - bx;
+      const bh = lSnap(y + 7) - by;
       ctx.fillStyle = PALETTE.panel;
-      ctx.fillRect(plotW - wpx - 2, y - 7, wpx, 14);
+      ctx.fillRect(bx, by, bw, bh);
       ctx.strokeStyle = PALETTE.line;
-      ctx.strokeRect(plotW - wpx - 1.5, y - 6.5, wpx - 1, 13);
+      /* The tag's border inset by half its own stroke on the device grid, not by a hardcoded
+         half CSS pixel - that constant is a coincidence that only holds at 1x. */
+      const tb = crispStroke(bx, ldpr, 1);
+      ctx.lineWidth = tb.width;
+      ctx.strokeRect(bx + tb.width / 2, by + tb.width / 2, bw - tb.width, bh - tb.width);
       ctx.fillStyle = PALETTE.inkDim;
       ctx.textAlign = 'left';
-      ctx.fillText(text, plotW - wpx + 2, y + 3);
+      ctx.fillText(text, lSnap(plotW - wpx + 2), lSnap(y + 3));
     }
   }
 }

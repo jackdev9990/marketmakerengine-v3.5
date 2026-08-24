@@ -801,7 +801,9 @@ export function drawNetSide(ctx, pane, bars, geom, cfg, oiBars, side) {
   if (cfg.zeroLine !== false) {
     ctx.strokeStyle = PALETTE.grid;
     ctx.beginPath();
-    ctx.moveTo(0, zero + 0.5);
+    const nzr = paneRule(zero, pdpr, 1);
+    ctx.lineWidth = nzr.width;
+    ctx.moveTo(0, nzr.pos);
     ctx.lineTo(plotW, zero + 0.5);
     ctx.stroke();
   }
@@ -832,7 +834,8 @@ export function drawNetSide(ctx, pane, bars, geom, cfg, oiBars, side) {
       ctx.fillStyle = PALETTE.inkFaint;
       ctx.font = `${PANE_FONT}px ${PALETTE.mono}`;
       ctx.fillText(cfg.shortNumbers === false ? String(Math.round(net[net.length - 1]))
-        : short(net[net.length - 1]), gutterXOf(geom, plotW), y(net[net.length - 1]) + 3);
+        : short(net[net.length - 1]), paneSnap(gutterXOf(geom, plotW), pdpr),
+      paneSnap(y(net[net.length - 1]) + 3, pdpr));
     }
     if (cfg.zigZag) drawZigZag(ctx, net, barX, y, cfg.zigZagMinPct);
     drawNetText(ctx, cfg, bars, flows, net, oiBars, barX, inner, isLong, pdpr);
@@ -850,7 +853,11 @@ export function drawNetSide(ctx, pane, bars, geom, cfg, oiBars, side) {
     ctx.fillStyle = f > 0 ? openCol : exitCol;
     ctx.globalAlpha = ((cfg.fillOpacity ?? 40) / 100) + 0.3;
     const w = Math.max(2, Math.min(barW - 2, barW * 0.5));
-    ctx.fillRect(barX(i) - w / 2, f > 0 ? zero - h : (cfg.fullHeight ? zero - h : zero), w, h);
+    /* Both edges and both ends: a net long/short pane is another comb of identical widths. */
+    const nx = paneSnap(barX(i) - w / 2, pdpr);
+    const ny = paneSnap(f > 0 ? zero - h : (cfg.fullHeight ? zero - h : zero), pdpr);
+    ctx.fillRect(nx, ny, Math.max(oneDev, paneSnap(barX(i) + w / 2, pdpr) - nx),
+      Math.max(oneDev, paneSnap((f > 0 ? zero - h : (cfg.fullHeight ? zero - h : zero)) + h, pdpr) - ny));
   }
   ctx.globalAlpha = 1;
 
@@ -858,7 +865,7 @@ export function drawNetSide(ctx, pane, bars, geom, cfg, oiBars, side) {
     ctx.fillStyle = PALETTE.inkFaint;
     ctx.font = `${PANE_FONT}px ${PALETTE.mono}`;
     ctx.fillText(cfg.shortNumbers === false ? String(Math.round(span)) : short(span),
-      gutterXOf(geom, plotW), inner.y + 9);
+      paneSnap(gutterXOf(geom, plotW), pdpr), paneSnap(inner.y + 9, pdpr));
   }
   if (cfg.zigZag) {
     /* Over the running total even here: the bars themselves have no trend to zig against, each one
