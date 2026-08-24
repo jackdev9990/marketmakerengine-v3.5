@@ -265,6 +265,23 @@ await shape('the L', {
   p2: { x: 0.5, y: 0, w: 0.5, h: 1 },   // full height, all the way down the right
 });
 
+/* AND IT COMES BACK. What the engine SAVES has to be what it reopens - a desk somebody spent ten
+   minutes arranging is the most expensive state this application holds, and the tree goes through
+   JSON on every edit. Reload and measure the same shape again. */
+{
+  const before = await rects();
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.locator('.sh-cell').first().waitFor({ timeout: 40_000 });
+  await settle();
+  const after = await rects();
+  const same = before.length === after.length && before.every((c) => {
+    const b2 = after.find((a2) => a2.id === c.id);
+    return b2 && ['x', 'y', 'w', 'h'].every((k) => Math.abs(b2[k] - c[k]) < 0.02);
+  });
+  if (!same) fail(`reopen: the layout came back different - was ${JSON.stringify(before.map((c) => `${c.id} ${c.x.toFixed(2)},${c.y.toFixed(2)}`))}, now ${JSON.stringify(after.map((c) => `${c.id} ${c.x.toFixed(2)},${c.y.toFixed(2)}`))}`);
+  else pass('reopen: the same three panes, in the same places, after a reload');
+}
+
 /* A DIVIDER MOVES ITS PAIR AND NOTHING ELSE. The nested column's own divider must resize the two
    panes stacked in it and leave the tall one alone - the failure this catches is a divider whose
    maths is written against the whole grid rather than against the split it sits in. */
