@@ -6292,6 +6292,10 @@ let vpTrace = { why: '', at: 0, from: null, to: null };
    chart pulled me back" gets reported, the first question is what right/count/total actually
    were, and a screenshot cannot answer it. */
 globalThis.__vp = () => ({ right: S.vp.right, count: S.vp.count, total: S.bars.length });
+/* The TPO row ladder in force, for the harness that asks how often it moves during a zoom. Every
+   move re-buckets every session, so "how many times did this change over twenty notches" is the
+   measurement behind "it feels glitchy when I zoom" - see tools/_tporung.mjs. */
+globalThis.__tpoRung = () => S.tpoAutoMult || 0;
 
 /* A READ-ONLY SNAPSHOT OF THE CAMERA, for anything that needs to assert about it from outside.
  *

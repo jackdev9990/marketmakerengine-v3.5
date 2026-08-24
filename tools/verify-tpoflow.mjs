@@ -267,6 +267,29 @@ console.log('\na saved board opens as a chart');
   await page.close();
 }
 
+console.log('\nthe row ladder holds through a wheel wiggle');
+{
+  /* The auto row tick used to be chosen from the CURRENT price span on every frame, so a notch
+     that crossed a rung of the ladder re-bucketed every session - rows, value area and POC all
+     recomputed at a different grid, mid-gesture. Wiggling the wheel around a boundary flipped it
+     back and forth, which is what "it glitches when I zoom in and out" looks like from the
+     inside. The rung is held while it still draws a row between five and twenty pixels, so a
+     single notch either way can no longer move it. */
+  const { page } = await panel([TPO_TAB]);
+  const rung = () => page.evaluate(() => (globalThis.__tpoRung ? globalThis.__tpoRung() : -1));
+  await page.mouse.move(750, 450);
+  const seen = [await rung()];
+  for (let i = 0; i < 6; i++) {
+    await page.mouse.wheel(0, i % 2 ? 240 : -240);
+    await page.waitForTimeout(400);
+    seen.push(await rung());
+  }
+  const distinct = new Set(seen).size;
+  check(seen[0] > 0, `the chart reports the ladder it is on (${seen[0]})`);
+  check(distinct === 1, `a notch in and a notch out does not re-bucket it (${seen.join(' ')})`);
+  await page.close();
+}
+
 console.log('\nthe hostile instruments');
 {
   const CASES = [
