@@ -450,6 +450,10 @@ const MAX_ROWS = 600;
       periodMs: prefs.period * 60_000,
       splitBy: prefs.split,
       sessionKind: prefs.split,
+      /* The board split on UTC days whatever `data.session` said - it never passed one. So a
+         NASDAQ chart and the NASDAQ board disagreed about which day was which, and the board was
+         the one that was wrong. */
+      session: get('data.session') || 'Default UTC',
       tickSize: tick,
       ticksPerBar: rowMult,
       valueAreaPct: (Number(get('tpo.vaPerc')) || 68) / 100,
