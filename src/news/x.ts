@@ -697,6 +697,16 @@ function textOf(t: TweetResult): string {
   return stripTrailingLink(decodeEntities(text).replace(/\s+/g, ' ').trim());
 }
 
+/* X ANSWERS 200 WITH AN EMPTY TIMELINE NOW AND THEN, and an account that filed twenty posts a
+ * minute ago has not broken in the meantime. Named rather than matched on later by its text, so the
+ * poller can tell this apart from a real failure without reading error strings.
+ *
+ * Seen on production 2026-08-24: firstsquawk returned nothing once between two healthy reads and
+ * recovered on its next poll. Counting that as a failure doubles the source's backoff and prints a
+ * red line beside its name in the settings panel, which is a worse lie than the blip it describes.
+ */
+export const EMPTY_TIMELINE = 'the timeline came back with no posts';
+
 export interface XPosts {
   posts: RawItem[];
   avatar: string | null;
@@ -816,7 +826,7 @@ export async function fetchXUser(handle: string): Promise<XPosts> {
     throw new XError('X answered with the account\'s highlights rather than its timeline, which is what it '
       + 'serves a request it does not consider signed in');
   }
-  if (!got.posts.length) throw new XError('the timeline came back with no posts');
+  if (!got.posts.length) throw new XError(EMPTY_TIMELINE);
   return got;
 }
 

@@ -33,7 +33,7 @@ import { warmLogos } from './logos.js';
 import { fetchKalshi, fetchPolymarket } from './odds.js';
 import { fetchBinanceListings, fetchUpbitListings } from './exchange.js';
 import { fetchBsky } from './bsky.js';
-import { fetchXUser, xConfigured, xPausedFor, xSpacingMs, xStatus } from './x.js';
+import { EMPTY_TIMELINE, fetchXUser, xConfigured, xPausedFor, xSpacingMs, xStatus } from './x.js';
 import type { NewsItem, Source, SourceHealth } from './types.js';
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
@@ -296,12 +296,24 @@ async function poll(st: State): Promise<void> {
       fan(live);
     }
   } catch (e) {
-    st.fails++;
-    st.err = e instanceof Error ? e.message : String(e);
-    st.errAt = Date.now();
-    /* Only the X lane, and only because it is the one that could not be seen. Every other source's
-       failure is already legible in the settings panel beside its name. */
-    if (st.src.kind === 'x') console.log(`[news] x ${st.src.id}: FAILED - ${st.err}`);
+    const why = e instanceof Error ? e.message : String(e);
+    /* A BLIP IS NOT A FAILURE. X answers 200 with an empty timeline occasionally, and an account
+       that filed twenty posts on its last poll has not broken since. Counting it doubles the
+       backoff and prints a red line beside the source in the settings panel - so a source that has
+       ALREADY SUCCEEDED in this process is allowed one shape of nothing without being marked down.
+       A source that has never succeeded is a different matter, and still is one. */
+    if (why === EMPTY_TIMELINE && st.ok) {
+      /* Left alone entirely: no failure counted, no error to print, and the `finally` below still
+         schedules the next poll at the source's ordinary interval - which is the whole point. */
+      console.log(`[news] x ${st.src.id}: empty timeline, ignored (last good ${Math.round((Date.now() - st.ok) / 1000)}s ago)`);
+    } else {
+      st.fails++;
+      st.err = why;
+      st.errAt = Date.now();
+      /* Only the X lane, and only because it is the one that could not be seen. Every other
+         source's failure is already legible in the settings panel beside its name. */
+      if (st.src.kind === 'x') console.log(`[news] x ${st.src.id}: FAILED - ${st.err}`);
+    }
   } finally {
     st.running = false;
     const base = st.src.every * 1000;
