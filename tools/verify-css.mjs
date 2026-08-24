@@ -30,7 +30,17 @@ const add = (v) => v.split(/\s+/).forEach((c) => c && !c.includes('$') && used.a
 for (const m of js.matchAll(/class="([^"]+)"/g)) add(m[1]);
 for (const m of js.matchAll(/className\s*=\s*'([^']+)'/g)) add(m[1]);
 // el('div', 'a b') and el('button', 'a' + (x ? ' b' : ''))
-for (const m of js.matchAll(/el\('[a-z]+',\s*'([^']*)'/g)) add(m[1]);
+//
+// NOT PRECEDED BY A WORD CHARACTER. Unanchored, this also matched the tail of any function whose
+// name ends in `el`: viewLabel('liqmap', 'Liquidation map') read as el('liqmap', ...), and the
+// label was split into two class names nobody had ever written a rule for. The gate reported
+// "UNSTYLED: Liquidation, map" and the real answer was that neither of them is a class.
+//
+// NOT PRECEDED BY A WORD CHARACTER. Unanchored, this also matched the tail of any function whose
+// name ends in `el` - viewLabel('liqmap', 'Liquidation map') read as el('liqmap', ...) - and the
+// label was then split into two class names nobody had ever written a rule for. The gate reported
+// "UNSTYLED: Liquidation, map" and the real answer was that neither is a class.
+for (const m of js.matchAll(/(?<![\w$])el\('[a-z]+',\s*'([^']*)'/g)) add(m[1]);
 for (const m of js.matchAll(/classList\.(?:add|toggle|remove)\('([\w-]+)'/g)) used.add(m[1]);
 // concatenated modifiers: ' on', ' danger', ' has-sub'
 for (const m of js.matchAll(/\+\s*'\s+([a-zA-Z][\w-]*)'/g)) used.add(m[1]);
@@ -68,7 +78,7 @@ for (const page of pages) {
   const pageUsed = new Set();
   const addP = (v) => v.split(/\s+/).forEach((c) => c && !c.includes('$') && pageUsed.add(c));
   for (const m of pageJs.matchAll(/class="([^"]+)"/g)) addP(m[1]);
-  for (const m of pageJs.matchAll(/el\('[a-z]+',\s*'([^']*)'/g)) addP(m[1]);
+  for (const m of pageJs.matchAll(/(?<![\w$])el\('[a-z]+',\s*'([^']*)'/g)) addP(m[1]);
   for (const m of pageJs.matchAll(/classList\.(?:add|toggle|remove)\('([\w-]+)'/g)) pageUsed.add(m[1]);
   for (const m of pageJs.matchAll(/\+\s*'\s+([a-zA-Z][\w-]*)'/g)) pageUsed.add(m[1]);
   const gaps = [...pageUsed].filter((c) => defined.has(c) && !reach.has(c)).sort();
