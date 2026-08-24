@@ -32,7 +32,7 @@ import { lucide } from './lib/icons.js';
 import { loadSettings, v as settingV } from './lib/settings.js';
 import { applyAppearance, applyChromeTheme } from './lib/appearance.js';
 import {
-  panes as treePanes, findPane, geometry as treeGeometry, setDivider, fromRows,
+  panes as treePanes, findPane, geometry as treeGeometry, setDivider, fromRows, sanitize,
   splitAt as treeSplitAt, splitRoot as treeSplitRoot, removePane as treeRemovePane,
   movePane as treeMovePane, moveToEdge as treeMoveToEdge,
 } from './lib/split-tree.js';
@@ -84,9 +84,17 @@ const firstPane = () => panes()[0];
 function loadLayout() {
   try {
     const v = JSON.parse(localStorage.getItem(LS_KEY) || 'null');
-    if (v && v.root) return { root: v.root };
+    /* Rebuilt from what is actually on disk rather than trusted: a stored tree with no panes in
+       it, or with a size that is not a number, opens a window with nothing in it. */
+    if (v && v.root) {
+      const root = sanitize(v.root);
+      if (root) return { root };
+    }
     // the rows-of-columns layouts everybody already has on disk
-    if (v && Array.isArray(v.rows) && v.rows.length) return { root: fromRows(v) };
+    if (v && Array.isArray(v.rows) && v.rows.length) {
+      const root = sanitize(fromRows(v));
+      if (root) return { root };
+    }
   } catch {
     /* fall through to the default */
   }

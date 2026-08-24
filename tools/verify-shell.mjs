@@ -15,6 +15,7 @@
  */
 import {
   panes, findPane, splitAt, splitRoot, removePane, geometry, setDivider, movePane, moveToEdge,
+  sanitize,
 } from '../web/lib/split-tree.js';
 
 const fresh = () => ({ size: 1, id: 'p1', src: {} });
@@ -146,6 +147,34 @@ check('the last panel refuses to close', ids(L).length === 1);
   const hit = findPane(R, 'p3');
   check('a pane knows the split it sits in', !!hit && hit.parent.axis === 'y' && hit.index === 1);
   check('a pane that is not there is not invented', findPane(R, 'p99') === null);
+}
+
+/* WHAT COMES OFF DISK IS NOT NECESSARILY WHAT THIS CODE WROTE - an older shape, a hand-edited
+   file, a workspace from another build, or this build after a bad write. Every one of them ends in
+   a window with nothing in it if it is trusted, and a person cannot find the way back from that. */
+{
+  check('a split with no panes is not a layout', sanitize({ size: 1, axis: 'x', kids: [] }) === null);
+  check('a pane with no id is not a layout', sanitize({ size: 1, src: {} }) === null);
+  check('nothing at all is not a layout', sanitize(null) === null && sanitize('x') === null);
+  check('kids that are not a list are not a layout', sanitize({ size: 1, axis: 'x', kids: 'p1' }) === null);
+  const bad = sanitize({ size: 1, axis: 'x', kids: [{ size: NaN, id: 'p1' }, { size: 0, id: 'p2' }] });
+  check('a size that is not a positive number becomes one',
+    !!bad && near(rect(bad, 'p1').w, 0.5) && near(rect(bad, 'p2').w, 0.5), JSON.stringify(bad));
+  const twice = sanitize({ size: 1, axis: 'x', kids: [{ size: 1, id: 'p1' }, { size: 1, id: 'p1' }] });
+  check('one id cannot appear twice - the second would share the first pane cell',
+    !!twice && ids(twice).join(',') === 'p1', JSON.stringify(twice && ids(twice)));
+  const good = sanitize({ size: 1, axis: 'y', kids: [{ size: 2, id: 'p1' }, { size: 2, id: 'p2' }] });
+  check('a layout that is fine comes back whole',
+    !!good && ids(good).join(',') === 'p1,p2' && filled(good));
+}
+
+/* A pair with no room to divide gives a fraction of NaN, and a NaN size is SAVED - the layout that
+   comes back then has no geometry at all. */
+{
+  const R = splitAt(fresh(), 'p1', 'right', pane('p2'));
+  setDivider(geometry(R).divs[0], NaN);
+  check('a divider refuses a fraction that is not a number',
+    filled(R) && near(rect(R, 'p1').w, 0.5), JSON.stringify(sums(R)));
 }
 
 console.log(`\n${failed ? failed + ' FAILING' : 'all shell layout checks pass'}`);

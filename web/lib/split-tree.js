@@ -192,10 +192,46 @@ export function geometry(root) {
 export function setDivider(div, frac) {
   const a = div.split.kids[div.i];
   const b = div.split.kids[div.i + 1];
-  if (!a || !b) return;
+  /* A pair with no room to divide - a window dragged to nothing, a pane at zero - produces a
+     fraction of NaN, and NaN sizes are SAVED. The layout that comes back has no geometry at all:
+     every pane is placed at NaN and the window is blank, with no way back but clearing storage. */
+  if (!a || !b || !Number.isFinite(frac)) return;
   const total = a.size + b.size;
   a.size = total * frac;
   b.size = total * (1 - frac);
+}
+
+const goodSize = (v) => (Number.isFinite(v) && v > 0 ? v : 1);
+
+/**
+ * A LAYOUT READ OFF DISK IS NOT NECESSARILY ONE THIS CODE WROTE.
+ *
+ * It can be from an older shape, from a hand-edited file, from a workspace exported by a build
+ * that stored something else - or from this build after a bad write. Every one of those ends the
+ * same way if it is trusted: a split with no panes renders an empty window, and a NaN size renders
+ * a window full of nothing, neither with a way back that a person could find.
+ *
+ * So the tree is rebuilt from what is actually there: panes need an id, splits need kids, sizes
+ * that are not positive numbers become 1, and an id cannot appear twice - two panes sharing one
+ * would share one cell and leave a hole where the second should be. Nothing recoverable is thrown
+ * away; anything that is not is dropped, and `null` means "there was no layout here", which the
+ * caller answers with the default.
+ */
+export function sanitize(node, seen = new Set()) {
+  if (!node || typeof node !== 'object') return null;
+  if (!node.kids) {
+    if (typeof node.id !== 'string' || !node.id || seen.has(node.id)) return null;
+    seen.add(node.id);
+    return {
+      size: goodSize(node.size),
+      id: node.id,
+      src: (node.src && typeof node.src === 'object') ? node.src : {},
+    };
+  }
+  if (!Array.isArray(node.kids)) return null;
+  const kids = node.kids.map((k) => sanitize(k, seen)).filter(Boolean);
+  if (!kids.length) return null;
+  return tidy({ size: goodSize(node.size), axis: node.axis === 'y' ? 'y' : 'x', kids });
 }
 
 /**
