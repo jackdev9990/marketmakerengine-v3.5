@@ -6,21 +6,29 @@
  *   market  consecutive fills merged into one aggressive order (same archive, one pass)
  *   live    the streaming tape, drawn as a flow beside the forming bar
  *
- * The size mapping is the part worth getting right. A linear radius makes a $2M print look 40x a
- * $50k one and everything in between look identical, so radius follows the square root of
- * notional: area, not radius, carries the size. Auto-scale normalises against the largest print
- * currently on screen, which is what keeps a quiet hour readable and a violent one honest.
+ * TWO RULES, and most of what follows is a consequence of them.
+ *
+ * 1. A PRINT IS DRAWN WHERE IT HAPPENED. Its centre is exactly (time, price) - the same x the
+ *    candle at that instant stands on, the same y the price axis reads. Nothing may move it: not
+ *    an offset from the candle, not a neighbour it overlaps, not a buy-sell split. This renderer
+ *    used to do all three, and the result was a print captioned "2.00M at 77,285" sitting 110
+ *    pixels away from 77,285 - a mark whose entire job is to say WHERE, saying the wrong where.
+ *    Captions declutter; the circles never move. Exocharts is the same, and its own setting names
+ *    say so: Smart Overlap is `text_smart`, a TEXT control. Reading it as a bubble control is
+ *    what stacked the bubbles into a column.
+ *
+ * 2. WHAT IS DRAWN MAY NOT DEPEND ON THE VIEW. The size mapping and the auto-filter were both
+ *    computed from whatever happened to be on screen, so zooming resized every circle and made a
+ *    third of them appear and disappear - the chart looked like it was rewriting the past. Both
+ *    read the whole day now (`Day`), or absolute dollars (`Fixed`), and the view-relative
+ *    behaviour survives as an option rather than as the only way it works.
+ *
+ * The mapping itself is area-proportional: radius follows the square root of notional, so a $2M
+ * print reads as twice a $500k one rather than four times it.
  */
 
 import { PALETTE, short, full, markerPath } from './draw.js';
 import { withAlpha } from './tpo-render.js';
-
-/** Radius from notional. Area-proportional, clamped between the min radius and the hard cap. */
-function radiusOf(usd, maxUsd, cfg) {
-  const t = maxUsd > 0 ? Math.sqrt(Math.max(0, usd) / maxUsd) : 0;
-  const r = cfg.minRadius + t * (cfg.maxRadius - cfg.minRadius);
-  return Math.max(cfg.minRadius, Math.min(cfg.hardCap, r));
-}
 
 /* One builder, shared with the liquidation markers - see draw.js. The local copy sized every
  * shape from the radius at face value, so a square reached into its corners at r*1.41 and covered
@@ -28,63 +36,114 @@ function radiusOf(usd, maxUsd, cfg) {
  * which on a chart whose entire message is size is not a cosmetic difference. */
 const shapePath = (ctx, shape, x, y, r) => markerPath(ctx, shape, x, y, r);
 
+const clamp01 = (t) => (t < 0 ? 0 : t > 1 ? 1 : t);
+
 /**
- * @param {{t:number,p:number,usd:number,side:string,n?:number}[]} trades
- * @param {object} geom  { yOf, xOfTime, barsW, clipTop, clipBottom }
- * @param {object} cfg   one panel's flattened settings
+ * Dollars to radius.
+ *
+ * `scale.lo` is the notional drawn at the minimum radius and `scale.hi` the one drawn at the
+ * maximum; between them it follows sqrt, above it the hard cap. The scale is data rather than a
+ * closure so the size key can print the very numbers the circles were drawn from.
  */
-export function drawBigTrades(ctx, trades, geom, cfg) {
-  if (!cfg.show || !trades || !trades.length) return;
+export function radiusOf(usd, scale, cfg) {
+  const span = scale.hi - scale.lo;
+  const t = span > 0 ? Math.sqrt(clamp01((usd - scale.lo) / span)) : 0;
+  const r = cfg.minRadius + t * (cfg.maxRadius - cfg.minRadius);
+  return Math.max(cfg.minRadius, Math.min(cfg.hardCap, r));
+}
 
-  const visible = [];
-  for (const t of trades) {
-    if (cfg.filterBelow && t.usd < cfg.filterBelow) continue;
-    if (cfg.filterAbove && t.usd > cfg.filterAbove) continue;
-    const x = geom.xOfTime(t.t);
-    if (!Number.isFinite(x) || x < -40 || x > geom.barsW + 40) continue;
-    visible.push({ ...t, x });
+/* The day's population, memoised on the array it was computed from.
+ *
+ * The value filters and the percentile auto-filter both read the WHOLE day, and a day is up to
+ * eight thousand prints per panel. Recomputing that every frame - and a pan is sixty frames a
+ * second - would cost more than the rest of the overlay put together, so it is cached against the
+ * trades array itself: a new array means a new day, a new symbol or a reload, which is exactly
+ * when it has to be recomputed. */
+const poolCache = new WeakMap();
+
+function poolFor(trades, cfg) {
+  const sig = `${cfg.filterBelow}|${cfg.filterAbove}|${cfg.sensitivity}`;
+  const hit = poolCache.get(trades);
+  if (hit && hit.sig === sig) return hit;
+
+  let pool = trades;
+  if (cfg.filterBelow || cfg.filterAbove) {
+    pool = pool.filter((t) => (!cfg.filterBelow || t.usd >= cfg.filterBelow)
+      && (!cfg.filterAbove || t.usd <= cfg.filterAbove));
   }
-  if (!visible.length) return;
-
-  /* Primary auto-filter. The reference documents this as "1 -> few trades, 50 -> lot of trades",
-   * and 0 to disable, so it is a share of the distribution rather than an absolute size: keep the
-   * top `sensitivity` percent of what is on screen. That is what makes one setting work on a quiet
-   * altcoin and on BTC without touching it - an absolute threshold never does. */
-  if (cfg.sensitivity > 0 && cfg.sensitivity < 100 && visible.length > 4) {
-    const sorted = visible.map((t) => t.usd).sort((a, b) => b - a);
+  /* The primary auto-filter. The reference documents it as "1 -> few trades, 50 -> lot of
+   * trades", so it is a share of the distribution rather than an absolute size: keep the top
+   * `sensitivity` percent. That is what makes one setting work on a quiet altcoin and on BTC
+   * without being touched - and it is taken over the DAY, so panning and zooming cannot change
+   * which prints qualify. Taken over the visible slice, as it was, zooming into a quiet hour
+   * promoted noise into the top decile and zooming out demoted it again. */
+  if (cfg.sensitivity > 0 && cfg.sensitivity < 100 && pool.length > 4) {
+    const sorted = pool.map((t) => t.usd).sort((a, b) => b - a);
     const keep = Math.max(1, Math.round((sorted.length * cfg.sensitivity) / 100));
     const floor = sorted[keep - 1];
-    for (let i = visible.length - 1; i >= 0; i--) if (visible[i].usd < floor) visible.splice(i, 1);
+    pool = pool.filter((t) => t.usd >= floor);
   }
+  const dayMax = pool.reduce((m, t) => Math.max(m, t.usd), 0);
+  const out = { sig, pool, dayMax };
+  poolCache.set(trades, out);
+  return out;
+}
 
-  const maxUsd = cfg.autoScale
-    ? visible.reduce((m, t) => Math.max(m, t.usd), 1)
-    : Math.max(1, cfg.filterBelow * 20);
+/** Which dollars sit at the smallest and the largest circle, for the basis the panel chose. */
+export function scaleFor(cfg, dayMax, visibleMax) {
+  if (cfg.sizeBasis === 'Fixed (USD)') {
+    const lo = Math.max(0, cfg.sizeMinUsd);
+    const hi = Math.max(lo + 1, cfg.sizeMaxUsd);
+    return { lo, hi, basis: 'Fixed (USD)' };
+  }
+  const hi = cfg.sizeBasis === 'Visible' ? visibleMax : dayMax;
+  return { lo: 0, hi: Math.max(1, hi), basis: cfg.sizeBasis || 'Day' };
+}
+
+/**
+ * @param {{t:number,p:number,usd:number,side:string,n?:number}[]} trades  the whole day
+ * @param {object} geom  { yOf, xOfTime, xOfPrint, barsW, clipTop, clipBottom }
+ * @param {object} cfg   one panel's flattened settings
+ * @returns {{scale:object, drawn:number, cfg:object}|null}  what the size key needs to state it
+ */
+export function drawBigTrades(ctx, trades, geom, cfg) {
+  if (!cfg.show || !trades || !trades.length) return null;
+  /* xOfPrint refuses the gaps in the archive; xOfTime clamps into the bar before one. A recorder
+     gap is not a quiet hour - drawing a print at the seam claims it happened at a time it did
+     not, and a seam collects every print of an outage into one column that never occurred. */
+  const xOf = geom.xOfPrint || geom.xOfTime;
+  const { pool, dayMax } = poolFor(trades, cfg);
+  if (!pool.length) return null;
+
+  const visible = [];
+  let visibleMax = 0;
+  for (const t of pool) {
+    const x = xOf(t.t);
+    if (!Number.isFinite(x) || x < -40 || x > geom.barsW + 40) continue;
+    const y = geom.yOf(t.p) + cfg.nudgePx;
+    if (!Number.isFinite(y) || y < geom.clipTop - 40 || y > geom.clipBottom + 40) continue;
+    visible.push({ ...t, x, y });
+    if (t.usd > visibleMax) visibleMax = t.usd;
+  }
+  if (!visible.length) return null;
+
+  const scale = scaleFor(cfg, dayMax, visibleMax);
 
   /* Sorting decides what ends up on top when two prints share a level. */
   if (cfg.sorting === 'Largest On Top') visible.sort((a, b) => a.usd - b.usd);
   else if (cfg.sorting === 'First On Top') visible.sort((a, b) => b.t - a.t);
   else visible.sort((a, b) => a.t - b.t);
 
-  const placed = [];
-  const drawnLabels = [];
+  const labels = [];
   ctx.textAlign = 'center';
 
   for (const t of visible) {
-    const r = radiusOf(t.usd, maxUsd, cfg);
+    const r = radiusOf(t.usd, scale, cfg);
     const buy = t.side === 'buy';
-    let x = t.x + (buy ? cfg.splitHorizontally : -cfg.splitHorizontally);
-    let y = geom.yOf(t.p) + (cfg.offsetPct / 100) * r;
-    if (y < geom.clipTop - r || y > geom.clipBottom + r) continue;
-
-    /* Smart overlap: nudge rather than stack, so two prints never hide each other entirely. */
-    if (cfg.smartOverlap) {
-      let guard = 0;
-      while (guard++ < 12 && placed.some((p) => Math.hypot(p.x - x, p.y - y) < (p.r + r) - cfg.smartOverlapDistance)) {
-        y += (r + cfg.smartOverlapDistance) * (buy ? 1 : -1) * 0.6;
-      }
-    }
-    placed.push({ x, y, r });
+    /* The one horizontal liberty the reference takes, and it is off by default here: a couple of
+       pixels apart so a buy and a sell at the same instant and level read as two marks. */
+    const x = t.x + (buy ? cfg.splitHorizontally : -cfg.splitHorizontally);
+    const y = t.y;
 
     if (cfg.body) {
       const base = buy ? cfg.bodyBuy : cfg.bodySell;
@@ -127,30 +186,116 @@ export function drawBigTrades(ctx, trades, geom, cfg) {
     }
 
     if (cfg.showText && r >= cfg.hideTextBelowRadius) {
-      /* The label is Rekt's, verbatim: size over price, 10px, right-aligned in a box to the
-         LEFT of the bubble, and never on top of a neighbour's label. Centring text inside the
-         circle hid it the moment a print was small, and small is what most prints are. */
-      if (!drawnLabels.some((b) => Math.abs(b.x - x) < 60 && Math.abs(b.y - y) < 24)) {
-        drawnLabels.push({ x, y });
-        const sizeText = cfg.shortNumbers ? short(t.usd) : full(t.usd, 0);
-        const priceText = full(t.p, t.p >= 1000 ? 0 : 2);
-        const fs = 10;
-        ctx.font = `${fs}px ${cfg.font || PALETTE.mono}`;
-        ctx.textAlign = 'right';
-        const w = Math.max(ctx.measureText(sizeText).width, ctx.measureText(priceText).width);
-        const bx = x - r - 4;
-        if (cfg.boxBehindText) {
-          ctx.fillStyle = cfg.backgroundColor;
-          ctx.fillRect(bx - w - 4, y - fs - 2, w + 8, fs * 2 + 4);
-        }
-        ctx.fillStyle = buy ? cfg.textBuy : cfg.textSell;
-        ctx.fillText(sizeText, bx, y - 1);
-        ctx.fillText(priceText, bx, y + fs - 1);
-        ctx.textAlign = 'center';
-      }
+      drawLabel(ctx, t, x, y, r, buy, cfg, labels);
     }
   }
   ctx.textAlign = 'left';
+  return { scale, drawn: visible.length, cfg };
+}
+
+/** The caption. It is the only thing here allowed to move, and it moves only itself. */
+function drawLabel(ctx, t, x, y, r, buy, cfg, labels) {
+  const sizeText = cfg.shortNumbers ? short(t.usd) : full(t.usd, 0);
+  const priceText = full(t.p, t.p >= 1000 ? 0 : 2);
+  const lines = cfg.labelContent === 'Size' ? [sizeText]
+    : cfg.labelContent === 'Price' ? [priceText]
+      : cfg.labelContent === 'Size + Time'
+        ? [sizeText, new Date(t.t).toISOString().slice(11, 19)]
+        : [sizeText, priceText];
+
+  const fs = Math.max(8, Math.min(cfg.textMaxSize, 10));
+  ctx.font = `${fs}px ${cfg.font || PALETTE.mono}`;
+  let w = 0;
+  for (const l of lines) w = Math.max(w, ctx.measureText(l).width);
+  const h = fs * lines.length + 4;
+  const pad = cfg.smartOverlapDistance;
+
+  /* Where the caption sits relative to its own circle. Left is the reference's placement and the
+     default; the others exist because a print near an edge has no room on that side. Every one of
+     them is measured from the circle - the circle is never measured from the caption. */
+  let bx = x - r - 4;
+  if (cfg.labelPlace === 'Right') bx = x + r + 4 + w;
+  else if (cfg.labelPlace === 'Inside' || cfg.labelPlace === 'Above') bx = x + w / 2;
+  const by = cfg.labelPlace === 'Above' ? y - r - h - 2 : y - fs - 2;
+  // a caption that would print off the left edge flips to the other side of its own circle
+  if (bx - w - 6 < 0) bx = x + r + 4 + w;
+
+  const box = { x0: bx - w - 6, y0: by - 2, x1: bx + 2, y1: by + h + 2 };
+  if (cfg.smartOverlap) {
+    const hits = (b) => !(box.x1 + pad < b.x0 || box.x0 - pad > b.x1
+      || box.y1 + pad < b.y0 || box.y0 - pad > b.y1);
+    if (labels.some(hits)) return;
+  }
+  labels.push(box);
+
+  ctx.textAlign = 'right';
+  if (cfg.boxBehindText) {
+    ctx.fillStyle = cfg.backgroundColor;
+    ctx.fillRect(box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0);
+  }
+  ctx.fillStyle = buy ? cfg.textBuy : cfg.textSell;
+  for (let i = 0; i < lines.length; i++) ctx.fillText(lines[i], bx, by + fs * (i + 1) - 1);
+  ctx.textAlign = 'center';
+}
+
+/**
+ * The size key: what a circle of a given size is worth.
+ *
+ * An absolute scale is only readable if the scale is stated somewhere, which is why every tool
+ * that sizes a mark by value prints one. Three circles - the top of the range, a quarter of it,
+ * a sixteenth - at the radii the prints themselves are drawn at, in the bottom-right of the bar
+ * area, which is the corner nothing else claims.
+ *
+ * @param {{scale:object, cfg:object}[]} keys  what drawBigTrades returned, one per panel
+ */
+export function drawSizeKeys(ctx, geom, keys) {
+  const on = (keys || []).filter((k) => k && k.cfg.sizeKey);
+  if (!on.length) return;
+  /* Not on a phone. The key is three circles and four numbers wide; on a 320-point plot that is a
+     quarter of the chart spent explaining the chart. The setting stays honest - it is drawn the
+     moment there is room for it. */
+  if (geom.barsW < 380) return;
+  const fs = 10;
+  /* Bottom-right of the bar area, stacked upward if both archive panels ask for a key. A row per
+     panel: three circles left to right, smallest first, each with its worth under it, and the
+     basis named at the end - a key that does not say WHICH scale it states is half a key. */
+  let foot = geom.clipBottom - 8;
+
+  for (const k of on) {
+    const { scale, cfg } = k;
+    const steps = [0.0625, 0.25, 1].map((f) => scale.lo + (scale.hi - scale.lo) * f);
+    const rs = steps.map((usd) => radiusOf(usd, scale, cfg));
+    const rMax = Math.max(...rs);
+    ctx.font = `${fs}px ${cfg.font || PALETTE.mono}`;
+
+    const gap = 10;
+    const cellW = steps.map((usd, i) => Math.max(rs[i] * 2, ctx.measureText(short(usd)).width));
+    const basisName = scale.basis === 'Fixed (USD)' ? 'fixed' : scale.basis.toLowerCase();
+    const basis = cfg.label ? `${cfg.label} / ${basisName}` : basisName;
+    const basisW = ctx.measureText(basis).width;
+    const rowW = cellW.reduce((a, b) => a + b, 0) + gap * cellW.length + basisW;
+    let x = geom.barsW - 12 - rowW;
+    if (x < 8) x = 8;
+    const cy = foot - fs - 4 - rMax;
+
+    for (let i = 0; i < steps.length; i++) {
+      const cx = x + cellW[i] / 2;
+      ctx.fillStyle = withAlpha(cfg.bodyBuy, (cfg.fillOpacity ?? 28) / 100);
+      ctx.strokeStyle = withAlpha(cfg.borderBuy, 0.7);
+      ctx.lineWidth = 1;
+      shapePath(ctx, cfg.shape, cx, cy, rs[i]);
+      ctx.fill();
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = PALETTE.inkFaint;
+      ctx.fillText(short(steps[i]), cx, foot);
+      x += cellW[i] + gap;
+    }
+    ctx.textAlign = 'left';
+    ctx.fillStyle = PALETTE.inkFaint;
+    ctx.fillText(basis, x, cy + fs * 0.35);
+    foot = cy - rMax - 10;
+  }
 }
 
 /**
@@ -159,6 +304,7 @@ export function drawBigTrades(ctx, trades, geom, cfg) {
  * Position here is not time-on-the-x-axis, it is ORDER of arrival: each print steps one place
  * along the flow, so the newest sits at the anchor and older ones march away. That is why the
  * panel calls it Steps/s rather than a timeframe - the chart's own time scale does not apply.
+ * The PRICE is still exact; only x is a queue rather than a clock.
  *
  * @param {object[]} trades  newest last
  * @param {number} nowMs     the clock this frame was drawn at, passed in so the renderer stays pure
@@ -176,7 +322,11 @@ export function drawLiveFlow(ctx, trades, geom, cfg, flow, nowMs) {
     (!cfg.filterBelow || t.usd >= cfg.filterBelow) && (!cfg.filterAbove || t.usd <= cfg.filterAbove));
   if (!filtered.length) return;
 
-  const maxUsd = cfg.autoScale ? filtered.reduce((m, t) => Math.max(m, t.usd), 1) : Math.max(1, cfg.filterBelow * 20);
+  /* The flow's own buffer is its day: a few hundred prints, replaced continuously. There is no
+     wider population to normalise against, so Day and Visible are the same thing here - and a
+     Fixed scale still means what it says. */
+  const bufferMax = filtered.reduce((m, t) => Math.max(m, t.usd), 1);
+  const scale = scaleFor(cfg, bufferMax, bufferMax);
   const stepPx = 1 + flow.stepSpacing;
 
   for (let i = filtered.length - 1; i >= 0; i--) {
@@ -189,7 +339,7 @@ export function drawLiveFlow(ctx, trades, geom, cfg, flow, nowMs) {
     if (dir > 0 && x > anchorX + width) continue;
     if (x < -20 || x > geom.barsW + 20) continue;
 
-    const r = radiusOf(t.usd, maxUsd, cfg);
+    const r = radiusOf(t.usd, scale, cfg);
     const y = geom.yOf(t.p);
     if (!Number.isFinite(y) || y < geom.clipTop - r || y > geom.clipBottom + r) continue;
     const buy = t.side === 'buy';
@@ -232,13 +382,21 @@ export function buildBigTradeConfig(cfg, group, font) {
   const has = (k) => cfg(`${group}.${k}`) !== undefined;
   return {
     font,
+    /* What the panel is called where a person reads it - the size key names the scale it states,
+       and "market day" is the whole caption. */
+    label: group === 'btLimit' ? 'limit' : group === 'btMarket' ? 'market' : 'live',
     show: g('show'),
     shape: has('shape') ? g('shape') : 'Circle',
     minRadius: g('minRadius'),
     maxRadius: g('maxRadius'),
     hardCap: g('hardCap'),
     sensitivity: has('sensitivity') ? g('sensitivity') : 0,
-    autoScale: g('autoScale'),
+    /* The three ways dollars become a radius. Day is the default: steady under zoom and pan, and
+       it retunes itself for a symbol whose prints are a hundredth of BTC's. */
+    sizeBasis: has('sizeBasis') ? g('sizeBasis') : 'Day',
+    sizeMinUsd: has('sizeMinUsd') ? g('sizeMinUsd') : 0,
+    sizeMaxUsd: has('sizeMaxUsd') ? g('sizeMaxUsd') : 2_000_000,
+    sizeKey: has('sizeKey') ? g('sizeKey') : false,
     sorting: has('sorting') ? g('sorting') : 'Last On Top',
     filterBelow: g('filterBelow'),
     filterAbove: g('filterAbove'),
@@ -254,12 +412,17 @@ export function buildBigTradeConfig(cfg, group, font) {
     lineSell: has('lineSell') ? g('lineSell') : '#000000',
     lineWidth: has('lineWidth') ? g('lineWidth') : 1,
     showText: g('showText'), textBuy: g('textBuy'), textSell: g('textSell'), textMaxSize: g('textMaxSize'),
+    labelContent: has('labelContent') ? g('labelContent') : 'Size + Price',
+    labelPlace: has('labelPlace') ? g('labelPlace') : 'Left',
     hideTextBelowRadius: g('hideTextBelowRadius'),
     smartOverlap: g('smartOverlap'),
     smartOverlapDistance: g('smartOverlapDistance'),
     textPadding: g('textPadding'),
     behindCandles: has('behindCandles') ? g('behindCandles') : false,
-    offsetPct: has('offsetPct') ? g('offsetPct') : 0,
+    /* A LITERAL pixel nudge, and zero by default. It used to be a percentage of the RADIUS, so
+       the vertical error grew with the size of the print and moved whenever the scale moved: the
+       biggest prints - the ones being looked for - ended up furthest from their own price. */
+    nudgePx: has('nudgePx') ? g('nudgePx') : 0,
     splitHorizontally: has('splitHorizontally') ? g('splitHorizontally') : 0,
     mergeWindowMs: has('mergeWindowMs') ? g('mergeWindowMs') : 100,
   };

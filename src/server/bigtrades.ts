@@ -180,6 +180,17 @@ export async function extractDay(
   return { symbol, venue: venueId, date, floorUsd: floor, scanned, limit: limit.drain(), market: market.drain() };
 }
 
+/** Is this day already on disk? Today never is - it grows all day and is streamed every time. */
+export function hasBigTradeCache(venueId: string, symbol: string, date: string): boolean {
+  if (date === new Date().toISOString().slice(0, 10)) return false;
+  return existsSync(cachePath(venueId, symbol, date));
+}
+
+/* One extraction per day at a time. Two tabs on the same symbol asked for the same cold day at
+ * the same instant and got two full passes over the same archive, competing for the disk the live
+ * recorder is writing to. The second caller now waits on the first one's promise. */
+const inFlight = new Map<string, Promise<BigTradeDay | null>>();
+
 /** Cached read. The cache is keyed by day, not by threshold, so raising a filter never re-reads. */
 export async function bigTradesForDay(
   venueId: string,
@@ -200,9 +211,16 @@ export async function bigTradesForDay(
       /* a truncated cache file is not a reason to fail the request */
     }
   }
-  const day = await extractDay(venueId, symbol, date);
-  if (!day) return null;
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, JSON.stringify(day));
-  return day;
+  const key = `${venueId}:${symbol}:${date}`;
+  const running = inFlight.get(key);
+  if (running) return running;
+  const job = (async () => {
+    const day = await extractDay(venueId, symbol, date);
+    if (!day) return null;
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, JSON.stringify(day));
+    return day;
+  })().finally(() => inFlight.delete(key));
+  inFlight.set(key, job);
+  return job;
 }

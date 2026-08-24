@@ -27,9 +27,22 @@ export function drawRekt(ctx, list, geom, cfg) {
   if (!cfg.show || !list || !list.length) return;
 
   const visible = [];
+  /* AUTO-SIZE IS TAKEN OVER THE WHOLE FEED, not over what is on screen.
+   *
+   * Normalised against the visible slice, every bubble resized whenever the view moved: zoom into
+   * a quiet ten minutes and its largest $80k print swelled to the size the day's $4M cascade had
+   * a second earlier. Size is the whole message of these marks, so it has to mean the same thing
+   * at every zoom - and the loaded feed is the population it is measured against. */
+  let feedMax = 0;
   for (const r of list) {
     if (cfg.hideBelowUsd && r.usd < cfg.hideBelowUsd) continue;
-    const x = geom.xOfTime(r.ts);
+    if (r.usd > feedMax) feedMax = r.usd;
+  }
+  for (const r of list) {
+    if (cfg.hideBelowUsd && r.usd < cfg.hideBelowUsd) continue;
+    /* xOfPrint refuses a timestamp that falls in a hole in the data; xOfTime clamps it into the
+       bar before the hole, which would stack an outage's prints into a column at the seam. */
+    const x = (geom.xOfPrint || geom.xOfTime)(r.ts);
     if (!Number.isFinite(x)) continue;
     /* WHERE A LIQUIDATION IS DRAWN.
      *
@@ -65,7 +78,7 @@ export function drawRekt(ctx, list, geom, cfg) {
   }
   if (!visible.length) return;
 
-  const maxUsd = cfg.autoSize ? visible.reduce((m, r) => Math.max(m, r.usd), 1) : cfg.maxRadiusUsd;
+  const maxUsd = cfg.autoSize ? Math.max(1, feedMax) : cfg.maxRadiusUsd;
 
   // biggest last, so a cascade's headline print is not buried under the ones around it
   visible.sort((a, b) => a.usd - b.usd);
