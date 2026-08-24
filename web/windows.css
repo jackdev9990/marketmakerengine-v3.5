@@ -1498,6 +1498,26 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
 .lv-body { display: flex; gap: 0; flex: 1 1 auto; min-height: 0; }
 .lv-stage { position: relative; flex: 1 1 auto; min-width: 0; overflow: hidden; }
 .lv-canvas { display: block; position: absolute; inset: 0; touch-action: none; }
+/* The market's own numbers in the header: quiet, tabular, and the first thing to give way when the
+   header runs out of room - it is the only line up there that is not about liquidations. */
+.lv-ctx {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  margin-left: 14px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: var(--t-xs);
+  font-variant-numeric: tabular-nums;
+}
+.lv-ctxcell { display: inline-flex; align-items: baseline; gap: 5px; }
+.lv-ctxk { color: var(--ink-faint); }
+.lv-ctxv { color: var(--ink-dim); }
+.lv-ctxv.up { color: var(--buy-hi); }
+.lv-ctxv.down { color: var(--sell-hi); }
+.lv-narrow .lv-ctx { display: none; }
+
 /* THE TOOLBAR IS A BAND, NOT A PLATE. Full width, the frame's own grey, and one hairline at the
    bottom: above it is chrome, below it is the picture. It used to float eight pixels in from the
    corner as a blurred rounded plate - which was right when it stood on the heat field and wrong

@@ -264,6 +264,7 @@ export function renderLiqmap(host, handlers = {}) {
     coin: handlers.coin ? String(handlers.coin).toUpperCase() : (st?.coin || 'BTC'),
     coins: [],
     totals: {},   // coin -> total liquidation notional, for the picker's own scale
+    ctx: null,    // this market's mark, day move, volume, open interest and funding
     m: null,
     candles: [],
     mode: 'map',    // 'map' (liquidation levels) | 'stops' (resting stop orders)
@@ -323,6 +324,18 @@ export function renderLiqmap(host, handlers = {}) {
 
   /* ONE control for the market. A search field plus a rail of twelve chips ran off the right edge
      of a 1440px window, and it was chrome for a decision taken once. */
+  /* THE MARKET'S OWN NUMBERS, across the header.
+   *
+   * The head carried a name, a count and four hundred pixels of nothing, and the reference puts
+   * exactly this strip over the same view - mark, the day's move, what has traded, what is open,
+   * what it costs to hold. It is the context a level needs: a wall two per cent away means one
+   * thing on a market that has moved half a per cent today and another on one that has moved nine.
+   *
+   * It is the first thing to go when the header is tight, because it is the only thing up there
+   * that is not about liquidations. */
+  const ctxStrip = el('div', 'lv-ctx');
+  head.appendChild(ctxStrip);
+
   const market = el('button', 'lv-market');
   market.type = 'button';
   market.title = 'Change market';
@@ -526,11 +539,53 @@ export function renderLiqmap(host, handlers = {}) {
     loadCandles();
     st.hits = null;
     st.marks = null;
+    st.ctx = null;
+    paintCtx();
+    loadCtx();
     if (st.showHits) loadHits();
     if (st.mode === 'stops') loadStops();
   };
 
   const syncMarket = () => { marketLabel.textContent = ticker(st.coin) || '--'; };
+
+  /* Read once per market and refreshed on the view's own tick - the figures move continuously and
+     mean nothing at a finer resolution than a minute. */
+  const paintCtx = () => {
+    ctxStrip.textContent = '';
+    const c = st.ctx;
+    if (!c || !(c.mark > 0)) return;
+    const cell = (label, value, cls) => {
+      const one = el('span', 'lv-ctxcell');
+      one.appendChild(el('span', 'lv-ctxk', label));
+      one.appendChild(el('span', `lv-ctxv${cls ? ` ${cls}` : ''}`, value));
+      ctxStrip.appendChild(one);
+    };
+    cell('Mark', fmtPx(c.mark));
+    if (c.prevDayPx > 0) {
+      const pct = ((c.mark - c.prevDayPx) / c.prevDayPx) * 100;
+      cell('24h', `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`, pct >= 0 ? 'up' : 'down');
+    }
+    if (c.dayNtlVlm > 0) cell('Vol', fmtUsd(c.dayNtlVlm));
+    if (c.openInterestUsd > 0) cell('OI', fmtUsd(c.openInterestUsd));
+    /* Funding is quoted per hour as a fraction; the number people say is the percentage. */
+    if (Number.isFinite(c.funding) && c.funding !== 0) {
+      cell('Funding', `${(c.funding * 100).toFixed(4)}%`, c.funding >= 0 ? 'up' : 'down');
+    }
+  };
+
+  const loadCtx = async () => {
+    if (!st) return;
+    const coin = st.coin;
+    try {
+      const r = await fetch(`/api/hl/ctx?coin=${encodeURIComponent(coin)}`);
+      const c = r.ok ? await r.json() : null;
+      if (!st || st.coin !== coin) return;
+      st.ctx = c && c.mark > 0 ? c : null;
+      paintCtx();
+    } catch {
+      /* the strip simply keeps its last reading, or stays empty */
+    }
+  };
 
   /* The market list, under the control that names it: a filter and the coins the sweep carries.
      Closes on pick, on Escape and on a click outside. */
@@ -2246,6 +2301,7 @@ const LIQ_PREVIEW = 3;
     /* The hits are a recording and it only ever grows; re-reading it on the same tick keeps the
        newest liquidation on the chart within twenty seconds of the feed publishing it. */
     if (st && st.showHits) loadHits();
+    loadCtx();
   }, REFRESH_MS);
   syncMode();
   syncMarket();
@@ -2254,4 +2310,5 @@ const LIQ_PREVIEW = 3;
   /* The tab the view OPENS on has to fetch what it draws, not only the one it is switched to. */
   if (st.mode === 'stops') loadStops();
   if (st.showHits) loadHits();
+  loadCtx();
 }

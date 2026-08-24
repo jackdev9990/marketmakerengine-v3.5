@@ -30,6 +30,7 @@ import { subscribeCoinbaseFullBook } from '../live/coinbaseBook.js';
 import { subscribeHlTape } from '../live/hlTape.js';
 import { subscribeRekt, rektRecent, rektHistory, rektStatus, recordRekt, subscribeFlow, flowRecent } from '../live/bybitLiq.js';
 import { startHlLiq, subscribeHlLiq, hlLiqRecent, hlLiqHistory, hlLiqStatus } from '../live/hlLiq.js';
+import { hlCtxFor } from '../live/hlCtx.js';
 import { subscribeDepth, depthStatus } from '../live/depthHeat.js';
 import { backfillRange, VENUES } from '../backfill/run.js';
 import { bigTradesForDay, hasBigTradeCache, CACHE_FLOOR_USD } from './bigtrades.js';
@@ -1453,6 +1454,16 @@ const server = createServer((req, res) => {
         if (candleCache.size > 200) candleCache.delete(candleCache.keys().next().value as string);
         json(200, { candles: rows });
       }).catch((e) => json(502, { error: String(e) }));
+    }
+
+    /* One market's own numbers - mark, day move, volume, open interest, funding - for the strip
+       across the liquidation map's header. Cached for the whole universe; see hlCtx.ts. */
+    if (url.pathname === '/api/hl/ctx') {
+      const coin = (url.searchParams.get('coin') ?? '').trim();
+      if (!coin) return json(400, { error: 'coin required' });
+      return void hlCtxFor(coin)
+        .then((c) => json(200, c ?? { coin, unavailable: true }))
+        .catch((e) => json(502, { error: String(e) }));
     }
 
     if (url.pathname === '/api/liqmap/coins') {
