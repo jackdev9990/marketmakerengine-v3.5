@@ -398,8 +398,14 @@ input.cc-pct {
    in a grid of eighty is deliberately not enlarged - the grid would not fit the screen, and the
    full picker one button away is the coarse-pointer answer for an exact colour. */
 @media (pointer: coarse) {
-  .cc-track { height: 26px; }
+  .cc-track { min-width: 48px; height: 26px; }
   .cc-thumb { top: 7px; width: 16px; height: 16px; margin-left: -8px; }
   .cc-track::before,
   .cc-track::after { inset: 10px 0; }
+  /* The figure has to hold "100%" at the touch type size, and touch.css puts ten pixels of
+     padding on either side of it: at the mouse width the phone clipped the per-cent sign clean
+     off, which is the sort of thing that only ever shows up on the device. */
+  input.cc-pct { width: 64px; padding: 0 8px; }
+  .cc-none,
+  .cc-custom { padding: 0 10px; }
 }
