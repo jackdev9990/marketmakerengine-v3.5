@@ -414,7 +414,25 @@ const server = createServer((req, res) => {
        rather than a version string - the box runs from a tar, not a git checkout, so a commit
        hash is not available here, and a restart is the event that matters anyway. */
     if (url.pathname === '/api/version') {
-      return void json(200, { boot: BOOT_ID, build: BUILD.hash, builtAt: BUILD.at });
+      /* MEMORY TRAVELS WITH THE VERSION, because on this box it is the thing that goes wrong.
+       *
+       * 956MB of RAM, shared with another site, and this service was measured wanting about 890 -
+       * 554 resident against a 560 ceiling with 338 pushed out to swap, 22,117 major faults and a
+       * boot that blocked the event loop for fifty-two seconds paging itself back in. Guessing at
+       * that from outside took two deploys. The split between heap and everything else is what
+       * says whether the answer is a data structure or the box, and it costs a microsecond. */
+      const m = process.memoryUsage();
+      const mb = (n: number): number => Math.round(n / 1048576);
+      return void json(200, {
+        boot: BOOT_ID,
+        build: BUILD.hash,
+        builtAt: BUILD.at,
+        upSec: Math.round(process.uptime()),
+        mem: {
+          rss: mb(m.rss), heap: mb(m.heapUsed), heapTotal: mb(m.heapTotal),
+          external: mb(m.external), buffers: mb(m.arrayBuffers),
+        },
+      });
     }
 
     /* The wallet inspector: one Hyperliquid account in full. Ten-second cache per address keeps
