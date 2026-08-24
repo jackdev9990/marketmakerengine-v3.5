@@ -653,10 +653,17 @@ function closeToolFlyout() {
     openFly = null;
   }
 }
-document.addEventListener('pointerdown', (e) => {
+/* Registered only where there is a document to register on. This module is reached in node by
+   any gate that imports a panel - the control audit and the settings search both do - and a
+   module-scope listener turns that into `document is not defined` in a check about something
+   else entirely. It already had, and stopped verify:search dead. Same guard as menu.js. */
+const onDocument = (type, fn, capture) => {
+  if (typeof document !== 'undefined') document.addEventListener(type, fn, capture);
+};
+onDocument('pointerdown', (e) => {
   if (openFly && !openFly.contains(e.target)) closeToolFlyout();
 }, true);
-document.addEventListener('keydown', (e) => {
+onDocument('keydown', (e) => {
   if (e.key === 'Escape') closeToolFlyout();
 });
 
