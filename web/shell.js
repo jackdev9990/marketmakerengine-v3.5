@@ -477,6 +477,20 @@ addEventListener('message', (e) => {
     setFocus(id);
     return;
   }
+  /* THE CELL IS NO LONGER A VIEW. A bare view cell that has been handed a tab is a panel with a
+     strip, so it stops being one in the layout too - otherwise a reload reopens it bare, with a
+     second tab in it that the strip is hidden from. The frame is not touched: `src` is only read
+     when a cell is created. */
+  if (m.t === 'unbare' && id) {
+    const found = paneById(id);
+    if (found && found.pane.src && found.pane.src.view) {
+      const { view, ...rest } = found.pane.src;
+      found.pane.src = rest;
+      cellEls.get(id)?.querySelector('.sh-viewx')?.remove();
+      saveLayout(layout);
+    }
+    return;
+  }
   /* A chart that just booted asks how many panels there are - the broadcast at render time
      can land before its listener exists. */
   if (m.t === 'layout-request' && id) {
@@ -576,9 +590,13 @@ function clearDrop() {
   if (dropHint) { dropHint.remove(); dropHint = null; }
 }
 
+/* A drop target may not read the payload during dragover - only its types - so the panel says up
+   front whether what is in the air is a TAB or a whole PANEL. It decides whether the centre of a
+   cell is a target at all: a tab can be handed to a panel, a panel cannot. */
+let dragWhole = false;
 addEventListener('message', (e) => {
-  if (e.data?.t === 'tab-drag') grid().classList.add('tabdrag');
-  else if (e.data?.t === 'tab-drag-end') clearDrop();
+  if (e.data?.t === 'tab-drag') { dragWhole = !!e.data.whole; grid().classList.add('tabdrag'); }
+  else if (e.data?.t === 'tab-drag-end') { dragWhole = false; clearDrop(); }
 });
 
 /* THE OUTER EDGE OF THE GRID IS ITS OWN DROP TARGET, and it is the zone that answers "I want the
@@ -599,6 +617,10 @@ function cellAt(x, y) {
   return null;
 }
 
+/* THE MIDDLE IS A TARGET NOW. It used to be dead ground - "a drop with no direction has no
+   meaning here" - which was true while the only thing a drop could do was split. Handing the tab
+   to the panel under it is the other thing, and it is the only way two panels ever become one
+   again: without it a split was a one-way door. */
 function zoneAt(cell, x, y) {
   const r = cell.getBoundingClientRect();
   const fx = (x - r.left) / r.width;
@@ -607,7 +629,7 @@ function zoneAt(cell, x, y) {
   if (fx > 0.75) return 'right';
   if (fy < 0.3) return 'top';
   if (fy > 0.7) return 'bottom';
-  return null;
+  return dragWhole ? null : 'center';
 }
 
 /** Which border of the grid the pointer is hugging, if any. */
@@ -619,12 +641,14 @@ function edgeAt(x, y) {
   return near[side] <= EDGE ? side : null;
 }
 
-/** The half of `r` a drop in `zone` would become - the hint IS the result, at half scale. */
+/** The part of `r` a drop in `zone` would become - the hint IS the result, at half scale. The
+    centre takes the whole pane, because that is what "this tab joins that panel" looks like. */
 const halfOf = (r, zone) => ({
   left:   { left: r.left, top: r.top, width: r.width / 2, height: r.height },
   right:  { left: r.left + r.width / 2, top: r.top, width: r.width / 2, height: r.height },
   top:    { left: r.left, top: r.top, width: r.width, height: r.height / 2 },
   bottom: { left: r.left, top: r.top + r.height / 2, width: r.width, height: r.height / 2 },
+  center: { left: r.left, top: r.top, width: r.width, height: r.height },
 }[zone]);
 
 addEventListener('dragover', (e) => {
@@ -666,6 +690,19 @@ addEventListener('drop', (e) => {
      used to open a new panel at the destination and close the old one, which reloaded the chart
      every time somebody rearranged the grid. */
   const moving = m.panel != null && (m.single || m.whole) ? m.panel : null;
+  /* THE CENTRE: the panel under the pointer takes the tab. The grid does not change shape at all -
+     one panel gains a tab and, if that tab was the last one where it came from, the pane it left
+     goes. A drop onto the panel it came from is not a move and does nothing. */
+  if (zone === 'center') {
+    if (!target || target === m.panel) return;
+    frames.get(target)?.contentWindow?.postMessage({ t: 'take-tab', src: m.src }, '*');
+    setFocus(target);
+    if (m.panel != null) {
+      if (m.single) removePane(m.panel);
+      else frames.get(m.panel)?.contentWindow?.postMessage({ t: 'tab-taken', index: m.index }, '*');
+    }
+    return;
+  }
   if (zone.startsWith('edge:')) {
     if (moving) movePaneToEdge(moving, zone.slice(5));
     else splitRoot(zone.slice(5), m.src);

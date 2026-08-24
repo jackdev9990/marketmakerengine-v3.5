@@ -3097,7 +3097,13 @@ function draw() {
   const vpSig = `${S.vp.right}|${S.vp.count}|${S.vp.priceLo}|${S.vp.priceHi}|${plotW}|${L.price.h}`;
   const still = vpSig === lastVpSig;
   lastVpSig = vpSig;
-  const geomBase = { plotW, barsW, left: cplW, yOf, barX, barW: bw, tick, clipTop: 0, clipBottom: L.price.h, xOfTime, xOfPrint, dpr: Math.min(2, devicePixelRatio || 1), crisp: still };
+  /* THE LIVE FLOW'S LANE, in absolute plot coordinates.
+   *
+   * The empty space is not beside the last candle - it is at the far right, PAST the volume
+   * profile and the CPR column, because that is the order the columns are laid out in. A flow
+   * clipped to the bar area therefore had two pixels to live in and drew nothing at all. */
+  const flowLo = cplW + barsW + profW + cprW;
+  const geomBase = { plotW, barsW, left: cplW, yOf, barX, barW: bw, tick, clipTop: 0, clipBottom: L.price.h, xOfTime, xOfPrint, flowLo, flowHi: plotW, dpr: Math.min(2, devicePixelRatio || 1), crisp: still };
 
   /* The bars occupy [cplW, cplW + barsW), NOT the whole plot: the CPL gutter is to their left and
      the composite profile and CPR column to their right. Every hit test, drag and zoom outside

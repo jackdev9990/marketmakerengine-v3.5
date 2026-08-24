@@ -91,6 +91,33 @@ async function settle(quiet = 2500, max = 25_000) {
   }
 }
 
+/*
+ * PUT A STATE ON DISK WITH NOTHING RUNNING THAT COULD WRITE OVER IT.
+ *
+ * A panel saves its tabs on `pagehide`, so seeding localStorage and then reloading hands the OLD
+ * document the last word: the seed was silently lost and the phase went on to test something
+ * else - a two-tab source that was really a one-tab source, dragging the strip's add button.
+ * Parking on a static file first lets every panel unload and write whatever it wants, and only
+ * then is the state written, by which point nobody else is holding a pen.
+ */
+async function seedAndOpen(state) {
+  await page.goto(`${ORIGIN}/hl-mark.png`, { waitUntil: 'domcontentloaded' });
+  await page.evaluate((s) => {
+    for (const [k, v] of Object.entries(s)) {
+      if (v === null) localStorage.removeItem(k);
+      else localStorage.setItem(k, v);
+    }
+  }, state);
+  await page.goto(`${ORIGIN}/`, { waitUntil: 'domcontentloaded' });
+  await page.locator('.sh-cell').first().waitFor({ timeout: 40_000 });
+}
+
+/** The real tabs in a panel's strip. The add button carries the same class and no label, so a
+    raw count says two when there is one tab and one button. */
+const stripOf = (id) => page.evaluate((pid) => [...(document.querySelector(`.sh-cell[data-id="${pid}"] iframe`)
+  ?.contentDocument?.querySelectorAll('.tabstrip .tab') || [])]
+  .map((t) => t.textContent.trim()).filter(Boolean), id);
+
 /** Wait for the grid to hold `n` cells, then for the loading to stop. */
 async function settleAt(n, wantCost = 0, before = loads) {
   await page.waitForFunction((want) => document.querySelectorAll('.sh-cell').length === want, n, { timeout: 25_000 })
@@ -300,8 +327,8 @@ await shape('the L', {
  * and the shell moving the pane rather than opening a second copy of it.
  */
 console.log('moving a pane, not reopening it:');
-await page.evaluate(() => {
-  localStorage.setItem('orderflow.layout.v1', JSON.stringify({ root: {
+await seedAndOpen({
+  'orderflow.layout.v1': JSON.stringify({ root: {
     size: 1,
     axis: 'x',
     kids: [
@@ -311,10 +338,8 @@ await page.evaluate(() => {
       ] },
       { size: 0.65, id: 'p1', src: {} },
     ],
-  } }));
+  } }),
 });
-await page.reload({ waitUntil: 'domcontentloaded' });
-await page.locator('.sh-cell').first().waitFor({ timeout: 40_000 });
 await page.waitForTimeout(6000);
 loads = 0;
 {
@@ -362,32 +387,32 @@ loads = 0;
  * had and nothing reloaded.
  */
 console.log('moving a whole panel by its strip:');
-await page.evaluate(([tabsKey, layoutKey]) => {
-  localStorage.setItem(tabsKey, JSON.stringify({ tabs: [
+await seedAndOpen({
+  'orderflow.tabs.v2': JSON.stringify({ tabs: [
     { venue: 'bybit', symbol: 'BTCUSD', market: 'inverse', timeframe: '15m', tick: 100, date: null },
     { venue: 'bybit', symbol: 'SOLUSDT', market: 'linear', timeframe: '5m', tick: 1, date: null },
-  ], active: 0 }));
-  localStorage.setItem(layoutKey, JSON.stringify({ root: {
+  ], active: 0 }),
+  'orderflow.tabs.v2.p2': null,
+  'orderflow.layout.v1': JSON.stringify({ root: {
     size: 1,
     axis: 'x',
     kids: [
       { size: 0.5, id: 'p1', src: {} },
       { size: 0.5, id: 'p2', src: { view: 'news' } },
     ],
-  } }));
-}, ['orderflow.tabs.v2', 'orderflow.layout.v1']);
-await page.reload({ waitUntil: 'domcontentloaded' });
-await page.locator('.sh-cell').first().waitFor({ timeout: 40_000 });
+  } }),
+});
 await page.waitForTimeout(7000);
 loads = 0;
 {
+  const carried = await stripOf('p1');
+  if (carried.length !== 2) fail(`move a panel: the source opened ${carried.length} tab(s) - ${JSON.stringify(carried)}`);
   const ok = await page.evaluate(async () => {
     const dt = new DataTransfer();
     const doc = document.querySelector('.sh-cell[data-id="p1"] iframe').contentDocument;
     const nav = doc.getElementById('tabs');
     if (!nav) return 'the panel has no tab strip';
     if (!nav.draggable) return 'the strip was not armed as a handle';
-    if (doc.querySelectorAll('.tabstrip .tab').length < 2) return 'the panel did not open two tabs';
     nav.dispatchEvent(new doc.defaultView.DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dt }));
     await new Promise((r) => setTimeout(r, 250));
     const host = document.getElementById('grid').getBoundingClientRect();
@@ -404,8 +429,7 @@ loads = 0;
   await settle();
   const got = await rects();
   const moved = got.find((c) => c.id === 'p1');
-  const tabs = await page.evaluate(() => (document.querySelector('.sh-cell[data-id="p1"] iframe')
-    ?.contentDocument?.querySelectorAll('.tabstrip .tab').length ?? 0));
+  const tabs = (await stripOf('p1')).length;
   const shows = JSON.stringify(got.map((c) => `${c.id} x${c.x.toFixed(2)} y${c.y.toFixed(2)} w${c.w.toFixed(2)} h${c.h.toFixed(2)}`));
   if (ok !== true) fail(`move a panel: ${ok}`);
   else if (loads !== 0) fail(`move a panel: loaded ${loads} panel document(s) - a panel that MOVES must load none`);
@@ -413,6 +437,73 @@ loads = 0;
   else if (!moved || moved.w < 0.98 || moved.y < 0.45) fail(`move a panel: p1 did not take the full width below - ${shows}`);
   else if (tabs < 2) fail(`move a panel: it arrived with ${tabs} tab(s), it had 2`);
   else pass('move a panel: it took the full width below, kept both tabs, 0 new documents');
+}
+
+/* DROPPING INTO THE MIDDLE: the panel under the pointer takes the tab.
+ *
+ * Every other drop splits the grid. Without this one a split was a one-way door - two panels could
+ * never become one again except by closing something - and the middle of a cell did nothing at
+ * all. The grid does not change shape here: one panel gains a tab, the other loses it, and no
+ * document is loaded because nothing is created.
+ */
+console.log('dropping a tab into a panel, not beside it:');
+await seedAndOpen({
+  'orderflow.tabs.v2': JSON.stringify({ tabs: [
+    { venue: 'bybit', symbol: 'BTCUSD', market: 'inverse', timeframe: '15m', tick: 100, date: null },
+    { venue: 'bybit', symbol: 'SOLUSDT', market: 'linear', timeframe: '5m', tick: 1, date: null },
+  ], active: 0 }),
+  'orderflow.tabs.v2.p2': null,
+  'orderflow.layout.v1': JSON.stringify({ root: {
+    size: 1,
+    axis: 'x',
+    kids: [
+      { size: 0.5, id: 'p1', src: {} },
+      { size: 0.5, id: 'p2', src: { view: 'news' } },
+    ],
+  } }),
+});
+await page.waitForTimeout(7000);
+loads = 0;
+{
+  const source = await stripOf('p1');
+  const ok = source.length !== 2 ? `the source opened ${source.length} tab(s) - ${JSON.stringify(source)}`
+    : await page.evaluate(async () => {
+      const dt = new DataTransfer();
+      const doc = document.querySelector('.sh-cell[data-id="p1"] iframe').contentDocument;
+      const tab = [...doc.querySelectorAll('.tabstrip .tab')].filter((t) => t.textContent.trim())[1];
+      tab.dispatchEvent(new doc.defaultView.DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dt }));
+      await new Promise((r) => setTimeout(r, 300));
+      /* The MIDDLE of the other cell - dead ground until now. */
+      const r = document.querySelector('.sh-cell[data-id="p2"]').getBoundingClientRect();
+      const x = r.left + r.width / 2;
+      const y = r.top + r.height / 2;
+      const at = document.elementFromPoint(x, y) || document.body;
+      for (const type of ['dragover', 'drop']) {
+        at.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, dataTransfer: dt }));
+        await new Promise((rr) => setTimeout(rr, 200));
+      }
+      const end = new doc.defaultView.DragEvent('dragend', { bubbles: true, cancelable: true, dataTransfer: dt });
+      try { Object.defineProperty(end.dataTransfer, 'dropEffect', { value: 'move' }); } catch { /* set */ }
+      tab.dispatchEvent(end);
+      return true;
+    });
+  await settle();
+  const shape = await cells();
+  const kept = await stripOf('p1');
+  const took = await stripOf('p2');
+  const state = await page.evaluate(() => {
+    const d = document.querySelector('.sh-cell[data-id="p2"] iframe')?.contentDocument;
+    return { bare: !!d?.body.classList.contains('bare-chart'), x: !!document.querySelector('.sh-cell[data-id="p2"] .sh-viewx') };
+  });
+  const shows = JSON.stringify({ cells: shape, p1: kept, p2: took, ...state });
+  if (ok !== true) fail(`centre drop: ${ok}`);
+  else if (loads !== 0) fail(`centre drop: loaded ${loads} panel document(s) - nothing is created, so it must load none`);
+  else if (shape !== 2) fail(`centre drop: ${shape} cells, the grid should not have changed shape - ${shows}`);
+  else if (took.length !== 2) fail(`centre drop: the panel took ${took.length} tab(s), expected 2 - ${shows}`);
+  else if (kept.length !== 1) fail(`centre drop: the source kept ${kept.length} tab(s), expected 1 - ${shows}`);
+  else if (state.bare) fail(`centre drop: the cell is still bare, so the strip is hidden and the tab it took cannot be reached - ${shows}`);
+  else if (state.x) fail(`centre drop: the view close is still in the corner of a panel that now has a tab strip - ${shows}`);
+  else pass('centre drop: the panel took the tab, the grid kept its shape, 0 new documents');
 }
 
 const realErrors = [...new Set(errors)];
