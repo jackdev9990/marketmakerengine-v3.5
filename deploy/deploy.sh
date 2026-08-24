@@ -123,11 +123,20 @@ npm install --no-audit --no-fund 2>&1 | tail -2
 # every forty seconds on a box recording more than a handful of tapes - see the file's own header.
 # Idempotent: same bytes, no reload; changed bytes, one reload.
 mkdir -p /etc/systemd/system/liquiditycharts.service.d
+reload=0
 if ! cmp -s deploy/liquiditycharts-memory.conf /etc/systemd/system/liquiditycharts.service.d/memory.conf; then
   cp deploy/liquiditycharts-memory.conf /etc/systemd/system/liquiditycharts.service.d/memory.conf
-  systemctl daemon-reload
+  reload=1
   echo "memory override updated"
 fi
+# And how the process is started - see the file's own header. Same idempotent rule: same bytes, no
+# reload; changed bytes, one reload, and the restart below picks it up.
+if ! cmp -s deploy/liquiditycharts-runtime.conf /etc/systemd/system/liquiditycharts.service.d/runtime.conf; then
+  cp deploy/liquiditycharts-runtime.conf /etc/systemd/system/liquiditycharts.service.d/runtime.conf
+  reload=1
+  echo "runtime override updated"
+fi
+if [ "\$reload" = "1" ]; then systemctl daemon-reload; fi
 systemctl restart liquiditycharts
 
 # Rule 8, learned 2026-08-24 after two outages in one night: A RESTART THAT COMES BACK IS NOT A
