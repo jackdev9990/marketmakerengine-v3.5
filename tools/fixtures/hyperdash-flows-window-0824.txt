@@ -1,0 +1,77 @@
+# Hyperdash's own Flows channel, 2026-08-24, forwarded by the owner with "Here, try to copy this
+# so we have the same feed as them. these guys."
+# Verbatim, in the order he sent them. Times are the channel's own stamps (UTC+2).
+[2026-08-24 06:51] Hyperdash Flows: 🔴 #BTC Liquidated Long: $66.17K at $76,884.36
+[2026-08-24 06:51] Hyperdash Flows: 🔴 #BTC Liquidated Long: $89.90K at $76,883.00
+[2026-08-24 06:52] Hyperdash Flows: 🔴 #BTC Liquidated Long: $58.27K at $76,731.00
+[2026-08-24 06:52] Hyperdash Flows: 🔴 #BTC Liquidated Long: $94.26K at $76,731.00
+[2026-08-24 06:52] Hyperdash Flows: 🔴 #BTC Liquidated Long: $54.47K at $76,731.00
+[2026-08-24 06:53] Hyperdash Flows: 🔴 #BTC Liquidated Long: $91.18K at $76,697.82
+[2026-08-24 06:53] Hyperdash Flows: 🔴 #BTC Liquidated Long: $69.37K at $76,703.00
+[2026-08-24 07:56] Hyperdash Flows: 🔴 #xyz:SOXL Liquidated Long: $124.66K at $114.5802 💥
+[2026-08-24 08:20] Hyperdash Flows: 🔴 #xyz:SOXL Liquidated Long: $113.55K at $112.4584 💥
+[2026-08-24 09:12] Hyperdash Flows: ⚠️ 🟢 #BTC Imminent Short Liquidation: $23.26M @ 0.9% away (liq: $78,509.39)
+[2026-08-24 10:11] Hyperdash Flows: 🔴 #HYPE Liquidated Long: $112.77K at $78.6168 💥
+[2026-08-24 10:12] Hyperdash Flows: 🔴 #HYPE Liquidated Long: $50.42K at $78.10
+[2026-08-24 10:13] Hyperdash Flows: 🔴 #HYPE Liquidated Long: $70.38K at $78.133
+[2026-08-24 10:16] Hyperdash Flows: 🔴 #HYPE Liquidated Long: $182.61K at $77.8914 💥💥
+[2026-08-24 10:17] Hyperdash Flows: 🔴 #PUMP Liquidated Long: $65.23K at $0.00491288
+[2026-08-24 10:24] Hyperdash Flows: 🔴 #HYPE Liquidated Long: $66.28K at $77.2689
+[2026-08-24 10:25] Hyperdash Flows: 🔴 #SOL Liquidated Long: $179.53K at $93.475 💥💥
+[2026-08-24 10:26] Hyperdash Flows: 🔴 #BTC Liquidated Long: $100.61K at $76,903.99 💥
+[2026-08-24 10:28] Hyperdash Flows: 🔴 #xyz:MRNA Liquidated Long: $56.58K at $141.4548
+[2026-08-24 13:02] Hyperdash Flows: 🔴 #xyz:NVDA Liquidated Long: $141.29K at $213.1252 💥
+[2026-08-24 13:35] Hyperdash Flows: 🟢 #BTC Liquidated Short: $81.10K at $78,205.17
+[2026-08-24 13:35] Hyperdash Flows: 🟢 #BTC Liquidated Short: $63.40K at $78,206.05
+[2026-08-24 13:35] Hyperdash Flows: 🟢 #BTC Liquidated Short: $91.47K at $78,209.00
+[2026-08-24 13:35] Hyperdash Flows: 🟢 #BTC Liquidated Short: $82.70K at $78,209.00
+[2026-08-24 13:35] Hyperdash Flows: 🟢 #BTC Liquidated Short: $216.33K at $78,209.00 💥💥
+[2026-08-24 13:35] Hyperdash Flows: ⚠️ 🟢 #BTC Imminent Short Liquidation: $23.36M @ 0.4% away (liq: $78,514.93)
+[2026-08-24 13:35] Hyperdash Flows: 🟢 #ETH Liquidated Short: $114.28K at $2,488.60 💥
+[2026-08-24 13:35] Hyperdash Flows: 🟢 #BTC Liquidated Short: $53.51K at $78,299.00
+[2026-08-24 13:35] Hyperdash Flows: 🟢 #BTC Liquidated Short: $97.01K at $78,356.00
+[2026-08-24 13:35] Hyperdash Flows: 🟢 #BTC Liquidated Short: $156.71K at $78,356.00 💥💥
+[2026-08-24 13:35] Hyperdash Flows: 🟢 #BTC Liquidated Short: $75.90K at $78,356.00
+[2026-08-24 13:35] Hyperdash Flows: 🟢 #BTC Liquidated Short: $69.90K at $78,396.75
+[2026-08-24 13:35] Hyperdash Flows: 🟢 #BTC Liquidated Short: $83.87K at $78,400.00
+[2026-08-24 13:35] Hyperdash Flows: 🟢 #BTC Liquidated Short: $159.69K at $78,332.54 💥💥
+[2026-08-24 13:35] Hyperdash Flows: 🟢 #BTC Liquidated Short: $89.23K at $78,393.94
+[2026-08-24 13:36] Hyperdash Flows: 🟢 #BTC Liquidated Short: $173.60K at $78,450.00 💥💥
+[2026-08-24 13:36] Hyperdash Flows: 🟢 #BTC Liquidated Short: $151.92K at $78,426.87 💥💥
+[2026-08-24 13:36] Hyperdash Flows: 🟢 #BTC Liquidated Short: $61.35K at $78,437.00
+[2026-08-24 13:37] Hyperdash Flows: 🟢 #BTC Liquidated Short: $76.55K at $78,442.37
+[2026-08-24 13:37] Hyperdash Flows: 🟢 #BTC Liquidated Short: $80.27K at $78,483.00
+[2026-08-24 13:37] Hyperdash Flows: 🟢 #BTC Liquidated Short: $174.05K at $78,482.00 💥💥
+[2026-08-24 13:40] Hyperdash Flows: 🟢 #BTC Liquidated Short: $55.35K at $78,599.17
+[2026-08-24 13:40] Hyperdash Flows: 🟢 #BTC Liquidated Short: $78.61K at $78,605.27
+[2026-08-24 13:45] Hyperdash Flows: 🟢 #BTC Liquidated Short: $139.20K at $78,629.65 💥
+[2026-08-24 13:45] Hyperdash Flows: 🟢 #BTC Liquidated Short: $90.49K at $78,663.47
+[2026-08-24 13:47] Hyperdash Flows: ⚠️ 🔴 #BTC Imminent Long Liquidation: $23.48M @ 1.0% away (liq: $77,607.84)
+[2026-08-24 14:32] Hyperdash Flows: 🟢 #BTC Liquidated Short: $137.19K at $78,689.00 💥
+[2026-08-24 14:32] Hyperdash Flows: 🟢 #BTC Liquidated Short: $108.38K at $78,767.00 💥
+[2026-08-24 14:42] Hyperdash Flows: 🟢 #BTC Liquidated Short: $77.49K at $78,844.00
+[2026-08-24 14:42] Hyperdash Flows: 🟢 #BTC Liquidated Short: $111.74K at $78,900.44 💥
+[2026-08-24 14:42] Hyperdash Flows: 🟢 #BTC Liquidated Short: $60.87K at $78,902.00
+[2026-08-24 14:42] Hyperdash Flows: 🟢 #BTC Liquidated Short: $96.74K at $78,960.65
+[2026-08-24 14:42] Hyperdash Flows: 🟢 #BTC Liquidated Short: $63.29K at $78,965.00
+[2026-08-24 14:46] Hyperdash Flows: 🟢 #BTC Liquidated Short: $81.66K at $78,945.00
+[2026-08-24 14:47] Hyperdash Flows: 🟢 #BTC Liquidated Short: $72.35K at $78,999.64
+[2026-08-24 14:47] Hyperdash Flows: 🟢 #BTC Liquidated Short: $105.32K at $78,990.00 💥
+[2026-08-24 14:47] Hyperdash Flows: 🟢 #BTC Liquidated Short: $237.08K at $79,026.00 💥💥
+[2026-08-24 14:47] Hyperdash Flows: ⚠️ 🟢 #BTC Imminent Short Liquidation: $15.74M @ 1.0% away (liq: $79,794.20)
+[2026-08-24 14:51] Hyperdash Flows: 🟢 #BTC Liquidated Short: $60.08K at $79,096.00
+[2026-08-24 14:51] Hyperdash Flows: 🟢 #BTC Liquidated Short: $89.63K at $79,109.00
+[2026-08-24 14:51] Hyperdash Flows: 🟢 #BTC Liquidated Short: $81.85K at $79,109.00
+[2026-08-24 14:51] Hyperdash Flows: 🟢 #BTC Liquidated Short: $121.80K at $79,143.12 💥
+[2026-08-24 14:51] Hyperdash Flows: 🟢 #BTC Liquidated Short: $82.47K at $79,234.38
+[2026-08-24 14:51] Hyperdash Flows: 🟢 #BTC Liquidated Short: $119.58K at $79,240.14 💥
+[2026-08-24 14:51] Hyperdash Flows: 🟢 #BTC Liquidated Short: $53.08K at $79,241.66
+[2026-08-24 14:51] Hyperdash Flows: 🟢 #BTC Liquidated Short: $80.96K at $79,244.00
+[2026-08-24 14:51] Hyperdash Flows: 🟢 #BTC Liquidated Short: $84.53K at $79,247.63
+[2026-08-24 14:51] Hyperdash Flows: 🟢 #BTC Liquidated Short: $85.72K at $79,252.00
+[2026-08-24 14:51] Hyperdash Flows: 🟢 #BTC Liquidated Short: $350.31K at $79,288.49 💥💥💥
+[2026-08-24 14:51] Hyperdash Flows: 🟢 #BTC Liquidated Short: $85.80K at $79,316.09
+[2026-08-24 14:51] Hyperdash Flows: 🟢 #BTC Liquidated Short: $74.05K at $79,326.10
+[2026-08-24 14:51] Hyperdash Flows: 🟢 #BTC Liquidated Short: $197.17K at $79,336.00 💥💥
+[2026-08-24 14:51] Hyperdash Flows: 🟢 #ETH Liquidated Short: $83.70K at $2,517.50
+[2026-08-24 14:57] Hyperdash Flows: 🟢 #BTC Liquidated Short: $109.26K at $79,407.70 💥

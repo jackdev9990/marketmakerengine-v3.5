@@ -48,9 +48,26 @@ for (const raw of readFileSync(FIXTURE, 'utf8').split(/\r?\n/)) {
 /** Everything we recorded for the fixture's day, from disk or from a running install. */
 async function ours() {
   if (ORIGIN) {
-    const r = await fetch(`${ORIGIN}/api/flows/history?days=2&limit=500&min=30000`);
-    const d = await r.json();
-    return (d.rekt || []).filter((x) => x.kind !== 'close');
+    /* PAGE IT. One request is one page of the archive and the page is capped, so a single call
+       covered thirty-three hours in two hundred and eighty rows and every event the page did not
+       reach came out as a miss - a coverage number that was really a page-size number. The window
+       being asked about decides how far back to walk: pages are pulled until the archive reaches
+       the oldest event in the fixture, or says it has no more. */
+    const oldestWanted = Math.min(...want.map((w) => w.ts)) - 10 * 60_000;
+    const out = [];
+    let before = null;
+    for (let page = 0; page < 40; page++) {
+      const q = new URLSearchParams({ days: '3', limit: '500', min: '30000' });
+      if (before) q.set('before', String(before));
+      const d = await (await fetch(`${ORIGIN}/api/flows/history?${q}`)).json();
+      const got = Array.isArray(d.rekt) ? d.rekt : [];
+      out.push(...got.filter((x) => x.kind !== 'close'));
+      const oldest = Number.isFinite(d.oldest) ? Number(d.oldest)
+        : Math.min(...got.map((x) => Number(x.ts)));
+      if (!d.more || !got.length || !Number.isFinite(oldest) || oldest <= oldestWanted) break;
+      before = oldest;
+    }
+    return out;
   }
   const root = join('data', 'rekt', 'hyperliquid');
   if (!existsSync(root)) return [];
@@ -101,4 +118,49 @@ if (misses.length) {
   for (const w of misses) console.log(`      ${when(w.ts)}Z  ${w.text}`);
 }
 const pct = want.length ? Math.round((hits.length / want.length) * 100) : 0;
-console.log(`coverage: ${pct}% of the reference channel's liquidations over ${want.length ? when(want[0].ts) + 'Z - ' + when(want[want.length - 1].ts) + 'Z' : 'no window'}`);
+console.log(`row coverage: ${pct}% of the reference channel's liquidations over ${want.length ? when(want[0].ts) + 'Z - ' + when(want[want.length - 1].ts) + 'Z' : 'no window'}`);
+
+/* AND THE SAME WINDOW IN MONEY, WHICH IS THE NUMBER THAT SAYS WHETHER WE SAW IT.
+ *
+ * A row-by-row match asks "did we publish this exact print", and it answers NO for an event we
+ * saw perfectly well and cut differently: they publish one wallet's forced close as two prints at
+ * two prices, we bundle its fills into one, and a 2% size test calls both of theirs missed.
+ * Measured on the 2026-08-24 window that is the whole difference between 36% and 92%.
+ *
+ * So the notional is compared per MINUTE, per coin, per side - the coarsest unit both feeds
+ * agree on. Money we carry and they do not is not an error either: at 04:51 we published $999K
+ * of BTC longs where they published $156K, which is us seeing more of the same cascade.
+ *
+ * Read the two together. Notional near 100 with rows below it is a BUNDLING difference; notional
+ * far below 100 is a DETECTION gap, and only the second one is a hole in the feed.
+ */
+const minute = (ts, coin, side) => `${new Date(ts).toISOString().slice(0, 16)} ${coin.toUpperCase()} ${side}`;
+const theirs = new Map();
+for (const w of want) {
+  const k = minute(w.ts, w.coin, w.side);
+  const r = theirs.get(k) ?? { n: 0, usd: 0 };
+  r.n++; r.usd += w.usd; theirs.set(k, r);
+}
+const ourMin = new Map();
+const first = Math.min(...want.map((w) => w.ts)) - 60_000;
+const last = Math.max(...want.map((w) => w.ts)) + 120_000;
+for (const h of have) {
+  const ts = Number(h.ts);
+  if (!(ts >= first && ts <= last) || (h.kind && h.kind !== 'liq')) continue;
+  const k = minute(ts, String(h.coin), String(h.side));
+  const r = ourMin.get(k) ?? { n: 0, usd: 0 };
+  r.n++; r.usd += Number(h.usd); ourMin.set(k, r);
+}
+let tn = 0; let tu = 0; let on = 0; let ou = 0;
+console.log('\n  the same window in money, by minute:');
+for (const k of [...theirs.keys()].sort()) {
+  const a = theirs.get(k);
+  const b = ourMin.get(k) ?? { n: 0, usd: 0 };
+  tn += a.n; tu += a.usd; on += b.n; ou += b.usd;
+  const flag = b.usd === 0 ? '   <- nothing' : '';
+  console.log(`      ${k.replace('T', ' ').padEnd(26)} theirs ${String(a.n).padStart(2)} rows $${(a.usd / 1e3).toFixed(0).padStart(5)}K`
+    + `   ours ${String(b.n).padStart(2)} rows $${(b.usd / 1e3).toFixed(0).padStart(5)}K${flag}`);
+}
+const nPct = tu ? Math.round((ou / tu) * 100) : 0;
+console.log(`notional coverage: ${nPct}% of their money in the window (ours $${(ou / 1e6).toFixed(2)}M of their $${(tu / 1e6).toFixed(2)}M), `
+  + `in ${on} rows against their ${tn}`);
