@@ -30,6 +30,7 @@ import { notice } from './ask.js';
 import { openLiqLevel, profileCanvas } from './liqmap-panel.js';
 import { openWallet } from './wallet-window.js';
 import { softFocus } from './device.js';
+import { setLiqmapCoin } from './liqmap-coin.js';
 
 const REFRESH_MS = 20_000;
 
@@ -229,12 +230,14 @@ const live = new Set();
  * - the tab knew it was a map, and nothing knew WHICH map. null when no map is mounted, which is
  * the honest answer and lets the caller fall back.
  */
-export function liqmapCoin() {
-  return st ? st.coin || null : null;
-}
+/* Kept as a re-export so nothing that already imports it from here has to move; the value itself
+   lives in liqmap-coin.js, because app.js needs it and app.js should not be pulling 131 KB of map
+   onto the critical path of a chart to read one string. */
+export { liqmapCoin } from './liqmap-coin.js';
 
 export function closeLiqmapView() {
   for (const inst of [...live]) inst.destroy();
+  setLiqmapCoin(null);
   if (!st) return;
   clearInterval(st.timer);
   st.offKey?.();
@@ -259,9 +262,13 @@ export function renderLiqmap(host, handlers = {}) {
   const root = el('div', 'lv-root');
   host.appendChild(root);
 
+  const openOn = handlers.coin ? String(handlers.coin).toUpperCase() : (st?.coin || 'BTC');
+  /* The shared value follows the view's own, from the moment it opens rather than from the first
+     market change - see liqmap-coin.js. closeLiqmapView() one line up has just cleared it. */
+  setLiqmapCoin(openOn);
   st = {
     root,
-    coin: handlers.coin ? String(handlers.coin).toUpperCase() : (st?.coin || 'BTC'),
+    coin: openOn,
     coins: [],
     totals: {},   // coin -> total liquidation notional, for the picker's own scale
     ctx: null,    // this market's mark, day move, volume, open interest and funding
@@ -519,6 +526,7 @@ export function renderLiqmap(host, handlers = {}) {
   const setCoin = (c) => {
     if (!c || c === st.coin) return;
     st.coin = c;
+    setLiqmapCoin(c);
     st.view = null;
     st.priceZoom = 1;
     st.priceOff = 0;
@@ -1275,9 +1283,17 @@ const LIQ_PREVIEW = 3;
      * The last traded price is a perfectly good centre to FIT around. It is deliberately not used
      * for the mark line or its tag: those say what the venue says, or say nothing.
      */
+    /* A THIRD SOURCE FOR THE CENTRE, and it is the one that saves the picture when the other two
+       are missing at the same time.
+     *
+       Caught on production during a restart: the candle proxy answered 502 and the sweep had not
+       yet read a mark, so there was no centre at all - the cap in fitPriceRange is guarded on a
+       finite mark - and the whole ladder arrived at once, 25,000 to 140,000, with no price on it.
+       The header strip had the venue's own mark the entire time. */
     const markForFit = Number.isFinite(mark) && mark > 0
       ? mark
-      : (st.candles.length ? st.candles[st.candles.length - 1].c : mark);
+      : (st.candles.length ? st.candles[st.candles.length - 1].c
+        : (st.ctx && st.ctx.mark > 0 ? st.ctx.mark : mark));
     const auto = fitPriceRange(st.candles, buckets, markForFit);
     if (!auto) {
       /* NOTHING TO SCALE TO YET - say so rather than showing black.
