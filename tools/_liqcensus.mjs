@@ -16,7 +16,12 @@
 const MINUTES = Number(process.argv[2] ?? 45);
 const WS_URL = 'wss://api.hyperliquid.xyz/ws';
 const INFO = 'https://api.hyperliquid.xyz/info';
-const SOCKETS = 4;
+/* SIX, because the venue counts SLOT REUSE, not messages. At four the first run answered only
+   three of every four asks: the rest came back "Cannot track more than 15 total users", which is
+   the cap noticing a slot being reused before its unsubscribe had settled. More sockets at the
+   same rate means each slot is reused less often, and an instrument that silently answers three
+   quarters of its own questions is not a measurement. */
+const SOCKETS = 6;
 const SLOTS = 12;
 const SUBS_PER_MIN = 360;
 const MIN_USD = 50_000;
@@ -35,7 +40,7 @@ const inFlight = new Set();
 const askedAt = new Map();
 let tokens = SUBS_PER_MIN;
 let tokensAt = Date.now();
-let asked = 0; let answered = 0; let errors = 0;
+let asked = 0; let answered = 0; let errors = 0; let lastErr = '';
 
 const takeToken = () => {
   const now = Date.now();
@@ -99,7 +104,7 @@ function connect(i) {
   ws.addEventListener('open', () => { sock.ready = true; pump(); });
   ws.addEventListener('message', (ev) => {
     let m; try { m = JSON.parse(String(ev.data)); } catch { return; }
-    if (m?.channel === 'error') { errors++; return; }
+    if (m?.channel === 'error') { errors++; lastErr = String(m.data ?? '').slice(0, 90); return; }
     if (m?.channel !== 'userFills' || m.data?.isSnapshot !== true) return;
     const addr = String(m.data.user ?? '').toLowerCase();
     if (!sock.slots.has(addr)) return;
@@ -173,7 +178,7 @@ openTape();
 
 console.log(`census over ${coins.length} coins for ${MINUTES} min from ${hhmm(t0)}Z`);
 const tick = setInterval(() => {
-  console.log(`  [census] trades ${trades} asked ${asked} answered ${answered} queued ${queue.length} errors ${errors} events ${events.size}`);
+  console.log(`  [census] trades ${trades} asked ${asked} answered ${answered} queued ${queue.length} errors ${errors} events ${events.size}${lastErr ? ` | ${lastErr}` : ''}`);
 }, 120_000);
 tick.unref?.();
 
