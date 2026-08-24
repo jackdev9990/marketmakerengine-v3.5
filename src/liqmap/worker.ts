@@ -42,7 +42,19 @@ const CFG = {
    * continuously, and leaving room on the box's weight budget for the liquidation feed, which
    * spends a far heavier call and is the surface somebody is actually reading. See `chunk`.
    */
-  whales: Number(process.env.LIQMAP_WHALES ?? 3000),
+  /* SIX THOUSAND, because the map was a sample of the book and read like the whole of it.
+   *
+   * The leaderboard carries 43,617 accounts. Three thousand reaches everyone worth $839K or more,
+   * which on BTC is a hundred and eighty positions - against a reference that draws thousands. The
+   * levels that were missing are not small: six thousand reaches $317K, and an account of that size
+   * at ten times leverage is a three-million-dollar position sitting at a price this map was
+   * drawing as empty.
+   *
+   * What it costs is the cycle: at forty accounts a tick, twenty-five minutes to walk them all
+   * instead of twelve. That is inside the ninety-minute position TTL, and it is why the pass below
+   * exists - the accounts standing near their liquidation price are re-read on their own clock, so
+   * the levels price can actually reach stay fresh while the tail comes round slowly. */
+  whales: Number(process.env.LIQMAP_WHALES ?? 6000),
   /**
    * Accounts read per tick. whales/chunk ticks makes one full sweep.
    *
@@ -131,6 +143,21 @@ const CFG = {
    */
   hotStops: Number(process.env.LIQMAP_HOT_STOPS ?? 6),
   hotStopsMs: Number(process.env.LIQMAP_HOT_STOPS_MS ?? 90_000),
+  /**
+   * THE ACCOUNTS PRICE CAN ACTUALLY REACH, RE-READ ON THEIR OWN CLOCK.
+   *
+   * Widening the sweep to six thousand accounts doubled what the map can see and doubled how long
+   * it takes to come round - and those two costs land on different rows. A level twenty per cent
+   * away being twenty-five minutes old changes nothing; a level half a per cent away being
+   * twenty-five minutes old is the map saying a wall is there when the position may already be
+   * gone, at exactly the price a reader is watching.
+   *
+   * So the at-risk set - which every tick already computes for free - gets a pass of its own.
+   * Forty accounts a minute at a light call is eighty of the box's weight, against a sweep that
+   * spends four hundred and eighty.
+   */
+  hotAccounts: Number(process.env.LIQMAP_HOT_ACCOUNTS ?? 40),
+  hotAccountsMs: Number(process.env.LIQMAP_HOT_ACCOUNTS_MS ?? 60_000),
 };
 
 const maps = new Map<string, LiqMap>();
@@ -488,6 +515,41 @@ export function startLiqmap(): void {
      faster than the budget allows, but the levels anybody is actually looking at are a handful of
      accounts, and asking those again is four requests a minute. A cancelled wall disappears in
      ninety seconds instead of in twelve minutes. */
+  /* The near-the-money accounts, re-read while the rolling sweep is elsewhere. Positions only -
+     their stops ride on the hot-stop pass above. */
+  let freshening = false;
+  const hotPos = setInterval(() => {
+    if (!CFG.hotAccounts || freshening) return;
+    const near = [...atRisk].slice(0, CFG.hotAccounts);
+    if (!near.length) return;
+    freshening = true;
+    void (async () => {
+      try {
+        await pool(near, CFG.concurrency, async (addr) => {
+          const entry = posByAddr.get(addr);
+          if (!entry) return;
+          try {
+            const raw = await fetchPositions(addr, CFG.dexes);
+            entry.at = Date.now();
+            entry.positions = raw.map((p) => ({
+              address: addr,
+              coin: p.coin,
+              szi: p.szi,
+              liqPx: p.liqPx,
+              notional: p.notional,
+              leverage: p.leverage,
+            }));
+          } catch {
+            /* one account refusing leaves its last reading in place, which is the honest fallback */
+          }
+        });
+      } finally {
+        freshening = false;
+      }
+    })();
+  }, CFG.hotAccountsMs);
+  if (typeof hotPos.unref === 'function') hotPos.unref();
+
   const hot = setInterval(() => {
     if (!CFG.stops || !hotStopAddrs.length || refreshing) return;
     refreshing = true;
