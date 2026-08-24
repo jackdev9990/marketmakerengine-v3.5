@@ -483,6 +483,11 @@ export const hlLiqStatus = () => ({
   fillsWs: hlFillsWsStatus(),
   twap: hlTwapStatus(),
   chain: hlChainStatus(),
+  /* Staking is rare enough - about one and a half rows a day - that a broken watcher and a quiet
+     week look identical from outside for a long time. `actions` climbing with `belowFloor` is the
+     shape of a working one on a normal day; `actions` flat for a week says the stream stopped
+     carrying what this reads, and `pending` is the queue that has to survive every deploy. */
+  stake: hlStakeStatus(),
 });
 
 function flush(): void {
