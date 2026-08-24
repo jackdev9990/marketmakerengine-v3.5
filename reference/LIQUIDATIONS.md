@@ -181,11 +181,20 @@ event is published late rather than lost.
 **Who is worth asking**: the map already keeps the leaderboard's top accounts and already pays for
 that list. Of four hundred of them, 170 stake at all and 124 hold at least 100K HYPE - and a wallet
 holding less than the floor cannot produce a row above it. So the pass is two-tier, the same shape
-as the map's own hot-account pass: a slow walk of everybody once a day to learn who qualifies, then
-a fast rotation over only those. About 1,860 of the six thousand, a lap every twelve minutes at 150
-asks a minute. Twelve minutes late is the price, and for an event that happens about one and a half
-times a day it is the right one - there is no venue-wide staking feed, and the per-address ledger is
-the only complete source.
+as the map's own hot-account pass: a slow walk of everybody to learn who qualifies, and a fast
+rotation over the largest of those. They **share the budget** rather than queue, because the walk
+takes hours and the rotation is the part that publishes.
+
+**THE /info BUDGET ON THIS BOX HAS NO ROOM, and that is the constraint the design is built around.**
+The governor (additive increase, halve on a 429) settles at its FLOOR of twenty asks a minute:
+everything above that is refused, because the map's sweep - the thing the levels actually rest on -
+has already spent the budget. Twenty a minute over 1,860 wallets is an hour and a half a lap, which
+is not a live feed. So the rotation is capped at the **300 largest holders**: a row needs 100K HYPE
+to MOVE, and the reference channel's twenty-eight rows in twenty days came from about fifteen
+distinct addresses. Three hundred is a lap every fifteen minutes at the floor rate.
+
+If this box ever gets its own /info budget - a second IP, or a node - `HL_STAKE_WATCH_MAX` and the
+sweep's six thousand are the two lines to spend it on.
 
 **Not `tokenDelegate`**, and not `cDeposit`/`cWithdraw` either: those are the transaction shapes,
 and the same wallet signs `cDeposit` and then `tokenDelegate` minutes later for the same amount to
@@ -253,7 +262,9 @@ The fixtures `verify:stake` drives the watcher with are real amounts from two re
 | `LIQMAP_HOT_ACCOUNTS` | 40 | at-risk accounts re-read every minute |
 | `LIQMAP_STOP_ORDER_MIN_USD` | 10000 | floor on a single resting stop |
 | `HL_STAKE_HYPE` | 100000 | staking floor, in HYPE rather than dollars |
-| `HL_STAKE_ASKS_MIN` | 150 | CEILING on `delegatorSummary` calls a minute; the pass finds its own rate under it (additive increase, halve on a 429) |
+| `HL_STAKE_ASKS_MIN` | 150 | CEILING on `delegatorSummary` calls a minute; the pass finds its own rate under it (additive increase, halve on a 429) and on this box settles at the floor |
+| `HL_STAKE_ASKS_FLOOR` | 20 | the rate it will not go below |
+| `HL_STAKE_WATCH_MAX` | 300 | largest holders in the fast rotation |
 | `HL_STAKE_DISCOVER_MS` | 1 day | how often the slow walk re-reads everybody |
 | `HL_STAKE_PRICE` | unset | a fixed HYPE mark, so a gate need not ask the venue for one |
 | `HL_UNSTAKE_MS` | 7 days | the queue a withdrawal waits in |
@@ -267,7 +278,7 @@ The fixtures `verify:stake` drives the watcher with are real amounts from two re
   be a while. `stake.reads` and `stake.watching` say whether the pass is working; `stake.staked`
   and `stake.unstakeInitiated` say whether anything happened. Rows should appear within a day or
   two, and `watching` should settle near 1,800 once the first discovery walk completes.
-- **Twelve minutes of latency on a staking row**, which is the lap. It could be cut by watching
-  only the biggest holders more often - the same two-tier trick again - if it ever matters.
+- **A staking row is up to fifteen minutes late**, and the wallets outside the top three hundred
+  holders are not watched at all. Both are the /info budget, not the design; see above.
 - The map's sweep is a sample by construction. Six thousand accounts is not the book; a venue-wide
   picture needs a node.

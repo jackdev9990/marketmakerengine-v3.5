@@ -210,7 +210,7 @@ function loadPending(): void {
       if (!Number.isFinite(row[1]) || !Number.isFinite(row[2])) continue;
       held.set(row[0], { delegated: row[1], queued: row[2] });
     }
-    watch = [...held.keys()];
+    rebuildWatch();
     if (Number.isFinite(obj.discoverAt)) discoverAt = Number(obj.discoverAt);
     if (Number.isFinite(obj.discoverCursor)) discoverCursor = Math.max(0, Number(obj.discoverCursor));
     status.resumed = held.size;
@@ -315,7 +315,23 @@ const PRICE_RETRY_MS = Number(process.env.HL_STAKE_PRICE_RETRY_MS ?? 12_000);
 interface Held { delegated: number; queued: number }
 /* What each watched wallet held when it was last read. */
 const held = new Map<string, Held>();
-/* Wallets worth re-reading: everyone the discovery walk found at or above the floor. */
+/* THE LIST IS CAPPED, AND THE CAP IS THE BOX RATHER THAN THE MARKET.
+ *
+ * About 1,860 of the map's six thousand hold more than the floor, and a lap of those is the number
+ * that decides how late a row is. Measured on this box: the governor settles at its FLOOR of
+ * twenty asks a minute, because the /info budget is already spent by the map's sweep - the thing
+ * this feed's levels actually rest on - and every extra call is refused. Twenty a minute over
+ * eighteen hundred wallets is an hour and a half a lap, which is not a live feed.
+ *
+ * So it watches the biggest holders instead. A row needs 100K HYPE to MOVE, and the wallets that
+ * move that much are a handful of funds: the reference channel's twenty-eight rows in twenty days
+ * came from about fifteen distinct addresses. Three hundred of the largest is a lap every fifteen
+ * minutes at the floor rate, and it is where nearly all of the rows will come from.
+ *
+ * If this box ever gets its own /info budget - a second IP, or a node - this cap and the sweep's
+ * six thousand are the two lines to spend it on. */
+const WATCH_MAX = Number(process.env.HL_STAKE_WATCH_MAX ?? 300);
+/* Wallets worth re-reading: the largest holders the discovery walk has found. */
 let watch: string[] = [];
 let discoverAt = 0;
 let discoverCursor = 0;
@@ -344,8 +360,11 @@ async function summary(address: string): Promise<Held | null> {
       signal: ctrl.signal,
     });
     if (!r.ok) {
-      status.errors++;
       status.lastErrStatus = r.status;
+      /* A 429 is not an error, it is the governor working - counted as a throttle below. Counting
+         it twice made a healthy pass look broken: `errors` climbing forever while everything it
+         publishes is correct. */
+      if (r.status !== 429) status.errors++;
       /* A 429 IS THE BUDGET SPEAKING. Spend the bucket, halve the sustained rate, and let the
          creep above find the ceiling again from underneath. */
       if (r.status === 429) {
@@ -408,43 +427,43 @@ export function reconcile(address: string, now: Held): void {
 }
 
 /** One tick of the pass, bounded by the token bucket. */
-async function tick(addresses: readonly string[]): Promise<void> {
-  if (!addresses.length) return;
-  walkTotal = addresses.length;
+/* Rebuild `watch` from what the walk has found so far. Largest first, because the cap has to cut
+   somewhere and the biggest holders are where the rows come from. */
+function rebuildWatch(): void {
+  watch = [...held.entries()]
+    .sort((a, b) => (b[1].delegated + b[1].queued) - (a[1].delegated + a[1].queued))
+    .slice(0, WATCH_MAX)
+    .map(([a]) => a);
+}
+
+/** A slice of the slow walk: find who holds more than the floor. */
+async function walk(addresses: readonly string[]): Promise<void> {
   const now = Date.now();
-
-  /* THE SLOW WALK, which is how `watch` gets built and how it stays current: accounts join and
-     leave the leaderboard, and a wallet staking for the first time has to be found. One lap of
-     everybody a day, a slice at a time out of the same budget. */
-  if (now - discoverAt > DISCOVER_MS) {
-    for (let i = 0; i < DISCOVER_SLICE && discoverCursor < addresses.length; i++) {
-      if (tokens < 1) return;
-      tokens--;
-      const addr = addresses[discoverCursor++] as string;
-      const s = await summary(addr);
-      if (!s) continue;
-      if (s.delegated + s.queued >= STAKE_HYPE) {
-        if (!held.has(addr)) status.baselines++;
-        held.set(addr, s);
-      } else {
-        held.delete(addr);
-      }
+  if (now - discoverAt <= DISCOVER_MS && discoverCursor === 0) return;
+  for (let i = 0; i < DISCOVER_SLICE && discoverCursor < addresses.length; i++) {
+    if (tokens < 1) return;
+    tokens--;
+    const addr = addresses[discoverCursor++] as string;
+    const s = await summary(addr);
+    if (!s) continue;
+    if (s.delegated + s.queued >= STAKE_HYPE) {
+      if (!held.has(addr)) status.baselines++;
+      held.set(addr, s);
+    } else {
+      held.delete(addr);
     }
-    /* THE ROTATION DOES NOT WAIT FOR THE WALK TO FINISH. Forty minutes is a long time to publish
-       nothing, and every wallet the walk has already read is a wallet that can be watched - so the
-       list grows underneath the rotation rather than being handed over at the end. */
-    watch = [...held.keys()];
-    saveSoon();
-    if (discoverCursor >= addresses.length) {
-      discoverAt = now;
-      discoverCursor = 0;
-      rotateCursor = 0;
-      savePending();
-    }
-    return;
   }
+  rebuildWatch();
+  saveSoon();
+  if (discoverCursor >= addresses.length) {
+    discoverAt = Date.now();
+    discoverCursor = 0;
+    savePending();
+  }
+}
 
-  /* THE FAST ROTATION, over the wallets that could actually produce a row. */
+/** A slice of the fast rotation: re-read the biggest holders and publish what moved. */
+async function rotate(): Promise<void> {
   if (!watch.length) return;
   for (let i = 0; i < ROTATE_SLICE; i++) {
     if (tokens < 1) return;
@@ -454,6 +473,21 @@ async function tick(addresses: readonly string[]): Promise<void> {
     const s = await summary(addr);
     if (s) reconcile(addr, s);
   }
+}
+
+/* THE TWO SHARE THE BUDGET RATHER THAN QUEUE BEHIND EACH OTHER.
+ *
+ * The walk used to run to completion before the rotation started, which reads fine and is wrong on
+ * this box: at the rate the governor settles to, a lap of six thousand accounts is about five
+ * hours, so the part that actually publishes rows would have been silent for five hours after
+ * every boot - and then again for five hours every day when the walk came round. The walk is
+ * maintenance; the rotation is the feature. They take turns out of the same bucket, so the feature
+ * starts working as soon as the walk has found anybody at all. */
+async function tick(addresses: readonly string[]): Promise<void> {
+  if (!addresses.length) return;
+  walkTotal = addresses.length;
+  await rotate();
+  await walk(addresses);
 }
 
 /** Print the withdrawals that have matured. */
