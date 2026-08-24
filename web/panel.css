@@ -244,15 +244,38 @@ body.panel .statusbar { display: none; }
 .newtab-view.off:active { background: transparent; }
 .newtab-why { font-size: var(--t-xs); color: var(--ink-faint); font-weight: var(--w-regular); }
 /* The corner menu - the reference's own new-tab: quiet rows top-left, each a view. */
+/* THE PAGE HAS TO HAVE A SHAPE AT THE WIDTH IT IS OPENED AT.
+ *
+ * The grammar is unchanged and deliberately so: quiet rows with a caption over each kind, not a
+ * grid of tiles - a fresh tab is a panel waiting to be told what it is, not a landing page. What
+ * was wrong was the LAYOUT of those rows. Three groups ran as one column pinned to the top-left
+ * corner, which is right in a split cell and abandoned on a full screen: nine rows in the corner
+ * of sixteen hundred pixels of black, with the close button eighteen hundred pixels away from
+ * them and nothing in between.
+ *
+ * As columns they auto-fit to the room - one in a narrow cell, exactly what it was, three across
+ * a window - and the block sits where the container already centres everything else it holds. It
+ * is the same answer the web directory on this page's own next step gives, for the same reason. */
 .newtab-menu {
-  position: absolute;
-  top: 18px;
-  left: 18px;
+  /* FIXED tracks, not stretching ones. A column here holds a caption and four short rows, so a
+     track allowed to grow with the panel pulls the two columns to opposite sides of the window
+     with a void between them - which is what `columns` and a minmax track both do. At a fixed
+     width they stay a readable distance apart and the block is centred as a whole. */
+  display: grid;
+  grid-template-columns: repeat(auto-fit, 268px);
+  justify-content: center;
+  align-content: start;
+  gap: 10px 44px;
+  width: 100%;
+  max-width: 900px;
+}
+.newtab-mcol {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  min-width: 200px;
+  min-width: 0;
 }
+
 .newtab-mrow {
   display: flex;
   align-items: center;

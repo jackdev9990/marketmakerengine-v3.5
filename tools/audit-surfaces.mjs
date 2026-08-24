@@ -63,7 +63,11 @@ const MEASURE = (label) => {
     if (par && cs.position === 'static') {
       const ps = getComputedStyle(par);
       const pr = par.getBoundingClientRect();
-      if (ps.overflowX === 'visible' && pr.width > 0) {
+      /* A NEGATIVE horizontal margin is a row bleeding into its container's padding on purpose -
+         a hover ground that reaches the panel edge instead of stopping short of it. It is the one
+         way an element leaves its parent by intent, and it says so in its own declaration. */
+      const bleeds = parseFloat(cs.marginLeft) < 0 || parseFloat(cs.marginRight) < 0;
+      if (ps.overflowX === 'visible' && pr.width > 0 && !bleeds) {
         const spill = Math.round(Math.max(r.right - pr.right, pr.left - r.left));
         if (spill > 2) out.overflow.push({ el: nm(el), inside: nm(par), by: spill });
       }
