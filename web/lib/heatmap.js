@@ -51,7 +51,7 @@ const state = {
   ringV: 0,
   hist: null,
   histKey: '',
-  histWant: '',
+  want: null,
   histAt: 0,
   histTimer: 0,
   histV: 0,
@@ -103,33 +103,60 @@ function syncStream(symbol, live, step) {
 
 /* ---------------------------------------------------------------- the past */
 
+/* A DEBOUNCE THAT CANNOT STARVE, and the first one could.
+ *
+ * It cleared its own timer every time the wanted window changed, which on a live chart is every
+ * frame - the right edge follows the tape, so the requested `to` moves continuously and the timer
+ * was cancelled before it ever fired. On a quiet local chart it landed between frames and looked
+ * fine; on production, with the tape running, the map showed "no recorded depth" forever while
+ * both server routes answered curl perfectly. The window is a MOVING TARGET, so the pending fire
+ * is kept and the target is updated under it.
+ *
+ * The window is also quantised before it becomes a key. Rounded to the second, a chart at the
+ * live edge asks for something new every second for ever; rounded to a few columns' worth of
+ * time, it asks when the picture would actually change, and the live ring covers the seconds in
+ * between. */
+function wantKey(symbol, from, to, priceLo, priceHi, cols, rows) {
+  const tGrid = Math.max(2000, ((to - from) / cols) * 4);
+  const pGrid = Math.max(1e-9, ((priceHi - priceLo) / rows) * 4);
+  return [
+    symbol,
+    Math.floor(from / tGrid), Math.ceil(to / tGrid),
+    Math.floor(priceLo / pGrid), Math.ceil(priceHi / pGrid),
+    cols, rows,
+  ].join('|');
+}
+
 function requestHistory(symbol, from, to, priceLo, priceHi, cols, rows) {
   if (state.frozen) return;                 // seeded by the render check; the network is not the subject
-  const key = [symbol, Math.round(from / 1000), Math.round(to / 1000),
-    priceLo.toFixed(2), priceHi.toFixed(2), cols, rows].join('|');
-  if (key === state.histKey || key === state.histWant) return;
-  state.histWant = key;
-  clearTimeout(state.histTimer);
+  const key = wantKey(symbol, from, to, priceLo, priceHi, cols, rows);
+  if (key === state.histKey) return;
+  state.want = { symbol, from, to, priceLo, priceHi, cols, rows, key };
+  if (state.histTimer) return;              // a fire is already pending; it will read the latest
   state.histTimer = setTimeout(() => {
-    if (state.fetching || Date.now() - state.histAt < FETCH_MIN_GAP_MS) {
-      /* Still busy: let the next frame ask again rather than queueing a second read of the same
-         file. The map on screen stays; only its freshness waits. */
-      state.histWant = '';
+    state.histTimer = 0;
+    const w = state.want;
+    if (!w || w.key === state.histKey) return;
+    const since = Date.now() - state.histAt;
+    if (state.fetching || since < FETCH_MIN_GAP_MS) {
+      /* Not now - but this must come back, or the starvation is simply slower. */
+      state.histTimer = setTimeout(() => { state.histTimer = 0; requestHistory(
+        w.symbol, w.from, w.to, w.priceLo, w.priceHi, w.cols, w.rows,
+      ); }, Math.max(50, FETCH_MIN_GAP_MS - since));
       return;
     }
     state.fetching = true;
     state.histAt = Date.now();
     const q = new URLSearchParams({
-      venue: 'bybit', symbol,
-      from: String(Math.round(from)), to: String(Math.round(to)),
-      lo: String(priceLo), hi: String(priceHi),
-      cols: String(cols), rows: String(rows),
+      venue: 'bybit', symbol: w.symbol,
+      from: String(Math.round(w.from)), to: String(Math.round(w.to)),
+      lo: String(w.priceLo), hi: String(w.priceHi),
+      cols: String(w.cols), rows: String(w.rows),
     });
     fetch('/api/liquidity/history?' + q)
       .then((r) => (r.ok ? r.json() : null))
       .then((h) => {
         state.fetching = false;
-        state.histWant = '';
         if (!h || !h.grid) return;
         /* base64 -> Uint16. The field is column-major, row 0 at priceLo. */
         const bin = atob(h.grid);
@@ -137,10 +164,10 @@ function requestHistory(symbol, from, to, priceLo, priceHi, cols, rows) {
         for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
         h.field = new Uint16Array(bytes.buffer, bytes.byteOffset, bytes.byteLength >> 1);
         state.hist = h;
-        state.histKey = key;
+        state.histKey = w.key;
         state.histV++;
       })
-      .catch(() => { state.fetching = false; state.histWant = ''; });
+      .catch(() => { state.fetching = false; });
   }, FETCH_DEBOUNCE_MS);
 }
 
@@ -519,11 +546,14 @@ export function status() {
  * thing worth testing is the FIELD - which cell a size lands in, what colour it comes out at,
  * whether a pulled order leaves a hole. Named so it cannot be mistaken for part of the interface. */
 export function __seed(seed) {
-  state.frozen = true;
+  /* Frozen by default: a render check is about the FIELD, not the network. The one check that is
+     about the network - that a chart which never stops moving still gets a fetch away - asks for
+     it thawed. */
+  state.frozen = seed.frozen !== false;
   state.ring = seed.ring || [];
   state.hist = seed.hist || null;
   state.histKey = seed.hist ? 'seeded' : '';
-  state.histWant = '';
+  state.want = null;
   state.symbol = seed.symbol || 'BTCUSD';
   state.key = 'bybit|' + state.symbol;
   state.connected = true;

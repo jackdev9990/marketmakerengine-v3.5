@@ -284,5 +284,42 @@ const DEFAULTS = { showTopPct: 25, hotTopPct: 5, opacity: 0.9, scheme: 'Thermal'
   check('no recording draws nothing', draws.length === 0);
 }
 
+/* ---- a chart that never stops moving still gets a request away ----
+ *
+ * The first debounce cleared its own timer whenever the wanted window changed, and on a live
+ * chart the right edge follows the tape, so the window changes every frame and the timer was
+ * cancelled before it ever fired. Production showed "no recorded depth" for ever while both
+ * server routes answered curl perfectly. Nothing about that is visible in a screenshot of one
+ * frame or in a single render call - it needs frames.
+ */
+{
+  const calls = [];
+  globalThis.fetch = (url) => { calls.push(String(url)); return new Promise(() => {}); };
+  HM.__seed({ hist: null, symbol: 'BTCUSD', frozen: false });
+
+  const { ctx } = fakeCtx();
+  let t = T0;
+  /* Sixty frames over six hundred milliseconds, each asking for a window a little further right,
+     which is exactly what a live edge does. */
+  for (let i = 0; i < 60; i++) {
+    const g = geom(30, false);
+    HM.render(ctx, {
+      ...g,
+      timeOfX: (x) => t + ((x - 30) / BARS_W) * (T1 - T0),
+      xOfTime: (ms) => 30 + ((ms - t) / (T1 - T0)) * BARS_W,
+      liq: { show: true, ...DEFAULTS },
+    });
+    t += 400;                                  // the window slides, frame after frame
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  /* ASKED WHILE IT WAS STILL MOVING. Checking after the frames stop is the check that passed on
+     the broken version: a cancelled timer fires happily once the cancelling stops, and the bug
+     was that it never fired WHILE the chart was live. */
+  check('a moving chart still asks for its history', calls.length > 0,
+    `${calls.length} requests during 60 frames`);
+  await new Promise((r) => setTimeout(r, 500));
+  check('and does not ask once per frame', calls.length < 10, `${calls.length} requests`);
+}
+
 console.log(failed ? `\n${failed} failed` : '\nall ok');
 process.exit(failed ? 1 : 0);
