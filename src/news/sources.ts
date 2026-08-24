@@ -312,14 +312,23 @@ export const SOURCES: Source[] = [
     home: 'https://trumpstruth.org', cats: ['world'], every: 120, marketsOnly: true,
     note: 'His Truth Social posts through trumpstruth.org, the only free mirror with a feed. Kept to the posts that reach a market.' },
   { id: 'x-solidintel', name: 'Solid Intel', kind: 'x', url: 'solidintel_x',
-    home: 'https://x.com/solidintel_x', cats: ['stocks'], every: 420, off: true,
+    home: 'https://x.com/solidintel_x', cats: ['stocks'], every: 480, off: true,
     note: 'Read from X, which needs a session on this install.' },
   { id: 'x-zoomer', name: 'Zoomer', kind: 'x', url: 'zoomerfied',
-    home: 'https://x.com/zoomerfied', cats: ['stocks'], every: 300, off: true,
+    home: 'https://x.com/zoomerfied', cats: ['stocks'], every: 360, off: true,
     note: 'Read from X, which needs a session on this install.' },
   { id: 'x-tradfi', name: 'TradFi', kind: 'x', url: 'tradfi',
     home: 'https://x.com/tradfi', cats: ['stocks'], every: 600, off: true,
     note: 'Read from X, which needs a session on this install. It posts in bursts - measured forty-two hours between posts - so it is polled at the slowest interval here.' },
+  /* A person rather than a desk, and carried the way Zephyr is - `marketsOnly`, so a post has to
+     reach an instrument before it becomes a row. Measured 2026-08-24: eleven original posts across
+     seventy-four days, because most of his activity is replies and this reader drops those. What is
+     left is a mixture of market commentary and remarks about nothing in particular, and the filter
+     is what tells them apart. Polled at the slowest interval for the same reason: anything faster
+     is a request that finds the post it found last time. */
+  { id: 'x-shkreli', name: 'Martin Shkreli', kind: 'x', url: 'MartinShkreli',
+    home: 'https://x.com/MartinShkreli', cats: ['stocks'], every: 600, off: true, marketsOnly: true,
+    note: 'Read from X, which needs a session on this install. Carried only when a post names an instrument - most of what he files is not market news.' },
   { id: 'x-zephyr', name: 'Zephyr', kind: 'x', url: 'zephyr_z9',
     home: 'https://x.com/zephyr_z9', cats: ['stocks'], every: 600, off: true, marketsOnly: true,
     note: 'Read from X, which needs a session on this install. Semiconductor and AI hardware analysis; carried only when a post names an instrument.' },
@@ -344,7 +353,7 @@ export const SOURCES: Source[] = [
 /* WHICH X ACCOUNTS A SESSION TURNS ON, named rather than "everything on the X adapter".
  *
  * The list is short because the quota is: fifty timeline reads a quarter of an hour, three fifths
- * of them spent, which is thirty. These ten cost twenty-eight, because each is polled at the rate it
+ * of them spent, which is thirty. These eleven cost twenty-eight, because each is polled at the rate it
  * actually posts rather than at one rate for all - the squawks every two and a half minutes, the
  * newsletters every four or five, the analyst every six. Adding one means slowing another, which
  * is the honest way to spend a fixed budget and the reason these numbers move when the list does.
@@ -354,7 +363,7 @@ export const SOURCES: Source[] = [
  * An operator turning one of those on by hand still works. This is the DEFAULT, not a rule. */
 export const X_DEFAULT_ON = [
   'firstsquawk', 'x-zerohedge', 'x-zoomer', 'x-unusualwhales', 'x-osint',
-  'x-solidintel', 'x-kobeissi', 'x-theinformation', 'x-tradfi', 'x-zephyr',
+  'x-solidintel', 'x-kobeissi', 'x-theinformation', 'x-tradfi', 'x-zephyr', 'x-shkreli',
 ];
 
 /* WHEN TWO SOURCES CARRY THE SAME LINE, WHICH ONE THE FEED KEEPS.
