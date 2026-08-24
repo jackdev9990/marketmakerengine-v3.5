@@ -32,7 +32,7 @@ import { subscribeRekt, rektRecent, rektHistory, rektStatus, recordRekt, subscri
 import { startHlLiq, subscribeHlLiq, hlLiqRecent, hlLiqHistory, hlLiqStatus } from '../live/hlLiq.js';
 import { subscribeDepth, depthStatus } from '../live/depthHeat.js';
 import { backfillRange, VENUES } from '../backfill/run.js';
-import { bigTradesForDay, CACHE_FLOOR_USD } from './bigtrades.js';
+import { bigTradesForDay, hasBigTradeCache, CACHE_FLOOR_USD } from './bigtrades.js';
 import { handleFeedback } from './feedback.js';
 import { tickers } from './tickers.js';
 import { sparks } from './sparks.js';
@@ -894,6 +894,13 @@ const server = createServer((req, res) => {
       }
       return void (async () => {
         try {
+          /* `cachedOnly` answers from disk or says PENDING, and never starts an extraction. It is
+             what lets the chart fill every day it can have for free before asking the server to
+             read one archive - eight cold days requested at once is forty seconds of one CPU, and
+             the live tape shares that CPU. */
+          if (url.searchParams.get('cachedOnly') === '1' && !hasBigTradeCache(venue, symbol, date)) {
+            return json(200, { symbol, venue, date, pending: true, limit: [], market: [] });
+          }
           const day = await bigTradesForDay(venue, symbol, date);
           if (!day) return json(404, { error: 'no archive for that venue, symbol or day' });
           return json(200, {
@@ -914,9 +921,15 @@ const server = createServer((req, res) => {
          one direction nobody checks. Keyed per feed instead. */
       const tape = liveStatus();
       const book = bybitBookStatus();
+      /* EVERY FEED, not the first one. Four venues moved onto the shared tape factory and this
+         readout still described only Bybit derivatives - so the one page that answers "is the
+         recording running" would have said yes while Binance, Coinbase and Bybit spot were
+         silent, and nothing on it could have told you. A status page that reports a subset is
+         worse than none, because it is believed. */
+      const feeds = tapeFeedStatus();
       return json(200, {
-        rooms: tape.rooms,
-        tapeSockets: tape.sockets,
+        rooms: [...tape.rooms, ...feeds.flatMap((f) => f.rooms)],
+        tapeSockets: [...tape.sockets, ...feeds.flatMap((f) => f.sockets)],
         books: book.books,
         bookSockets: book.sockets,
         /* The second book, reported separately rather than folded in: it has a different shape -
