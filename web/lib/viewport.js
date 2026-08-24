@@ -64,6 +64,52 @@ export function slice(vp, bars) {
   return { bars: bars.slice(r.from, r.to + 1), ...r };
 }
 
+/* A RESIZE CHANGES HOW MANY BARS FIT, NOT HOW WIDE THEY ARE.
+ *
+ * The model above is right about zooming and wrong about resizing, and the difference is the
+ * "it feels weird when I stretch it" report. Bar width is derived - plotW / count - so with the
+ * count held, widening the window from 900 to 1800 pixels drew the SAME four bars at twice the
+ * width. The picture is a rubber sheet: every candle, every cluster row and every gap between
+ * them doubles, nothing new comes into view, and a chart you had set up to read is a different
+ * chart because you dragged its edge.
+ *
+ * Every desk tool holds the SPACING instead. Widen the window and the bars stay the size they
+ * were; the extra room is filled with more history. That is the behaviour a person means when
+ * they say a window got bigger, and it is the one thing that makes a chart survive being docked,
+ * split, undocked and maximised without being re-read each time.
+ *
+ * So: on a plot-width change that no gesture asked for, count moves with the width and bar width
+ * stays put. Zooming still owns count - this only ever runs when the PANE changed size, which is
+ * a window resize, a split divider, a side column opening, or a phone turning over.
+ *
+ * The RIGHT edge is the anchor, because that is the edge the newest bar lives on: extra room
+ * reveals older bars to the left, and the bar you were looking at does not move.
+ *
+ * Returns true when it moved the count, so a caller can persist the new view.
+ */
+export function holdBarWidth(vp, prevPlotW, plotW, total) {
+  /* No previous width is the FIRST frame, where the count is whatever the fit or the saved tab
+     chose. There is nothing to hold it against, and inventing one would re-zoom every load. */
+  if (!(prevPlotW > 0) || !(plotW > 0) || !(total > 0)) return false;
+  /* Half a pixel is a rounding artefact of the layout, not a resize. Without this the count
+     creeps every frame that a gutter recomputes a hair differently. */
+  if (Math.abs(plotW - prevPlotW) < 0.5) return false;
+  const want = vp.count * (plotW / prevPlotW);
+  /* The zoom limits, WIDENED to whatever is already on screen. A resize must never drag a view
+     back inside a range it was deliberately outside of: the cluster fit picks four bars on a
+     volatile session on purpose - "four to eight bars of ladder is a normal working view" - and
+     clamping that to the zoom floor of eight doubled the visible bars the first time the window
+     moved a pixel. A limit is for gestures that ask to cross it, not for one that did not. */
+  const lo = Math.min(ZOOM.min, vp.count);
+  const hi = Math.max(ZOOM.max, vp.count);
+  const next = Math.max(lo, Math.min(hi, want));
+  if (Math.abs(next - vp.count) < 1e-6) return false;
+  /* The right edge is an INDEX and count is a width in bars, so holding `right` is all it takes
+     for the reveal to happen on the left - range() derives `from` from the two. */
+  vp.count = next;
+  return true;
+}
+
 export function barWidth(vp, plotW, total) {
   const r = range(vp, Math.max(1, total));
   return plotW / r.count;

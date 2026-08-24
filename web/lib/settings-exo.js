@@ -1215,8 +1215,26 @@ function clusterGroup() {
         filterColorVolume: color('Filter color: Volume', '#3f74ee'),
         filterColorNeg: color('Filter color: Delta -', '#ef4444'),
         filterColorPos: color('Filter color: Delta +', '#22c55e'),
-        overrideTextColor: bool('Override Cluster Text color', false),
-        textColor: color('Cluster text color', C.ink),
+        /* ON, in white. His words: "make the numbers in the delta clusters white instead of red
+           or green."
+           
+           Off, the ink is chosen per cell - white on most, near-black on the hot ones, and the
+           SIDE COLOUR on the modes that leave their cells unpainted, where colour is the only
+           thing saying which side a figure belongs to. That last rule is where the red and the
+           green come from: measured, 16 of the 32 cluster/text pairings printed side-coloured
+           digits. On a footprint the side is already carried by POSITION - bid left of the split,
+           ask right of it - so the colour is a second telling of something the layout says, and
+           a column of alternating red and green digits is harder to read than a column of white
+           ones.
+           
+           The imbalance marks keep their pair. That colour is the MARK, not the number's side,
+           and flattening it would delete the feature. */
+        overrideTextColor: bool('Override Cluster Text color', true,
+          'One colour for every cluster number instead of a per-cell choice between light, dark '
+          + 'and the side colours. Imbalance marks keep their own pair.'),
+        textColor: color('Cluster text color', '#ffffff',
+          'The heat ramp stops where this colour still clears 3:1 on the hottest cell, so a '
+          + 'forced ink can never be a number you cannot read.'),
         /* Boxed Cluster: the native cell treatment. The border is the level's own colour at
            low weight rather than a neutral rule - a grey grid drawn over coloured cells reads as
            a table someone laid on top of the data instead of as the data's own shape. */

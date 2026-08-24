@@ -1201,6 +1201,10 @@ button.sb:hover .sb-sub { color: var(--ink-dim); }
   white-space: nowrap;
 }
 .stepper .sub:empty { display: none; }
+/* A merged view is drawing a coarser ladder than the multiplier names. It is a legitimate state,
+   not a warning, so it takes the ordinary ink rather than an alert colour - loud enough to be
+   read, quiet enough not to look like something went wrong. */
+.stepper .sub.merged { color: var(--ink); }
 .bar.fit-2 .stepper .sub,
 .bar.fit-3 .stepper .sub { display: none; }
 /* A typable field that does not look like a form field until you are in it: the toolbar reads as

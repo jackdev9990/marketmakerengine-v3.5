@@ -713,6 +713,49 @@ const contrastOn = (ink, groundLum) => {
   return hi / lo;
 };
 
+/* WHEN ONE INK IS FORCED, THE RAMP STOPS WHERE THAT INK IS STILL READABLE.
+ *
+ * inkFor() keeps every number legible by CHOOSING an ink per cell - white nearly everywhere, near
+ * black on the few genuinely hot cells. Forcing a single colour ("make the numbers white") takes
+ * that choice away, and on the top band of the heat ramp white measures 2.73:1 where the floor is
+ * three. The digit cannot move, so the CELL does: the tint stop comes down until the hottest cell
+ * the ramp can produce still carries the chosen ink.
+ *
+ * Only the top of the ramp moves, and only while an ink is forced. A chart with per-cell ink is
+ * untouched, and so is one whose forced ink already clears the floor - a mid grey, say, or the
+ * dark ink on a light theme.
+ *
+ * Once per frame at most: the answer depends on four colours and two numbers, none of which
+ * change while the mouse moves.
+ */
+const stopCache = new Map();
+export function inkSafeTintStop(ink, cfg) {
+  const want = cfg.tintStop ?? 90;
+  if (!ink) return want;
+  const key = `${ink}|${cfg.colorHighPos}|${cfg.colorHighNeg}|${cfg.tintSteps}|${want}|${PALETTE.bg}|${lowColor(cfg)}`;
+  const hit = stopCache.get(key);
+  if (hit !== undefined) return hit;
+  /* The gate every number on this pane is held to. Same figure as verify:clusters asserts, and
+     the same figure inkFor() calls the floor. */
+  const FLOOR = 3;
+  /* Five-point steps down to a sensible bottom. Below about forty the ramp has stopped being a
+     heat scale, and a chart that dims itself into monochrome to satisfy a text colour has
+     answered the wrong question - the honest move there is to keep the ramp and let the reader
+     pick a different ink. */
+  let out = want;
+  for (let stop = want; stop >= 40; stop -= 5) {
+    const worst = Math.min(
+      contrastOn(ink, relLuminance(rampColor(1, cfg.tintSteps ?? 20, stop, cfg, 1))),
+      contrastOn(ink, relLuminance(rampColor(1, cfg.tintSteps ?? 20, stop, cfg, -1))),
+    );
+    out = stop;
+    if (worst >= FLOOR) break;
+  }
+  if (stopCache.size > 64) stopCache.clear();
+  stopCache.set(key, out);
+  return out;
+}
+
 export function inkFor(ground) {
   if (!ground) return PALETTE.ink;
   /* A ground is either the {color, alpha} a mode describes or the finished colour it was painted
@@ -1198,6 +1241,31 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
   const px = 1 / dpr;
   const twoSided = cfg.textMode === 'Bid-Ask' || cfg.textMode === 'Imbalance';
 
+  /* Tighter formatter for narrow cells: 1.07M -> 1.1M, 35.4k -> 35k. Blank cells lose the
+   * footprint entirely, so compact first and skip only as a last resort.
+   *
+   * Declared HERE, above the font size, because the size is now budgeted from the widest value
+   * this bar will actually print - which cannot be known without the formatter that prints it. */
+  const compact = (n) => {
+    const a = Math.abs(n);
+    if (a >= 1e6) return (n / 1e6).toFixed(a >= 9.95e6 ? 0 : 1).replace(/\.0$/, '') + 'M';
+    if (a >= 1e3) return Math.round(n / 1e3) + 'k';
+    if (a >= 100 || n === 0) return String(Math.round(n));
+    /* One significant figure fewer than short(), which is what "tighter" means here - and NEVER a
+       zero standing in for something that traded. A cell whose value cannot be told at this width
+       goes blank, because blank reads as "zoom in" and "0" reads as "nothing happened". */
+    const dp = a >= 10 ? 0 : a >= 1 ? 1 : a >= 0.1 ? 2 : a >= 0.01 ? 3 : a >= 0.001 ? 4 : 5;
+    const s = trim(n.toFixed(dp));
+    return parseFloat(s) === 0 ? '' : s;
+  };
+  // short() output back to a number for re-compacting
+  const parseNum = (txt) => {
+    const m = /^([+-]?[\d.,]+)([kMB]?)$/.exec(txt);
+    if (!m) return 0;
+    const v = parseFloat(m[1].replace(/,/g, ''));
+    return m[2] === 'B' ? v * 1e9 : m[2] === 'M' ? v * 1e6 : m[2] === 'k' ? v * 1e3 : v;
+  };
+
   /* The font follows the ROW and the COLUMN, not the row alone - Sierra documents exactly this
    * ("Automatic with Minimum/Maximum Limits... varies font based on bar spacing"), and it is why
    * the reference shows tiny legible digits several zoom levels before ours showed anything: as
@@ -1205,13 +1273,45 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
    * hide. Height cap: rows must hold their glyphs. Width cap: a half-column carries about four
    * and a half glyphs ('888k'), a full cell about five and a half. */
   const gutterEst = cfg.noCenterGutter ? 3 : slimBodyW(w) / 2 + 3;
-  const widthBudget = twoSided ? (w / 2 - gutterEst - 3) / (4.5 * 0.62) : (w - 6) / (5.5 * 0.62);
+  /* BUDGET FOR THE STRING THIS BAR WILL ACTUALLY PRINT, not for the longest one it could.
+   *
+   * "four and a half glyphs, five and a half" is the worst case - '1.07M' - and it was charged to
+   * every bar on the pane whatever was in it. A bar whose levels all read '12k' was sized as
+   * though each said '1.07M', so the font came out two points smaller than it needed to be and,
+   * at the narrow end, the whole bar fell under the floor and printed nothing. That is the "I can
+   * see the colours but not the numbers" report: the numbers were never too wide, the ESTIMATE
+   * was.
+   *
+   * So the widest value in this bar is measured, in the compact form every cell can fall back to,
+   * and the column is budgeted for that. Nothing is faked - a cell still prints its full figure
+   * when it fits and its compact one when it does not - and a bar of small numbers now keeps its
+   * digits several zoom steps further out than a bar of large ones, which is correct: it has less
+   * to say and needs less room to say it. */
+  let widest = 1;
+  for (const c of bar.cells) {
+    if (twoSided) {
+      if (c.bidVol) widest = Math.max(widest, compact(c.bidVol).length);
+      if (c.askVol) widest = Math.max(widest, compact(c.askVol).length);
+    } else if (cfg.textMode === 'Delta') {
+      if (c.delta) widest = Math.max(widest, compact(Math.abs(c.delta)).length + 1); // the sign
+    } else {
+      const v = c.bidVol + c.askVol;
+      if (v) widest = Math.max(widest, compact(v).length);
+    }
+  }
+  const widthBudget = twoSided
+    ? (w / 2 - gutterEst - 3) / (widest * 0.62)
+    : (w - 6) / (widest * 0.62);
+  /* The floor is a SETTING, because how small a digit may get before it stops being a digit
+     depends on the screen it is on: five pixels on a retina panel is ten device pixels and
+     perfectly sharp, and on a 1x monitor it is five and marginal. */
+  const floor = Math.max(4, Math.min(10, cfg.clusterMinFontSize ?? 5));
   const size = Math.round(Math.min(
     cfg.clusterMaxFontSize ?? 11,
-    Math.max(6, Math.floor(cellH * 0.74)),
+    Math.max(floor, Math.floor(cellH * 0.74)),
     widthBudget,
   ));
-  if (size < 6) return; // below six pixels a digit is a smudge, not a number
+  if (size < floor) return; // below the floor a digit is a smudge, not a number
   ctx.font = `${size}px ${fontStack(cfg.font)}`;
   ctx.textBaseline = 'middle';
   /* FULL STRENGTH. Ninety-five per cent was a hair of softness applied to every digit on the
@@ -1229,28 +1329,7 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
   const gutter = cfg.noCenterGutter ? 3 : slimBodyW(w) / 2 + 3;
   const fitsHalf = (txt) => txt.length * charW <= w / 2 - gutter - 3;
   const fitsFull = (txt) => txt.length * charW <= w - 6;
-  // tighter formatter for narrow cells: 1.07M -> 1.1M, 35.4k -> 35k. Blank cells lose the
-  // footprint entirely, so compact first and skip only as a last resort.
-  const compact = (n) => {
-    const a = Math.abs(n);
-    if (a >= 1e6) return (n / 1e6).toFixed(a >= 9.95e6 ? 0 : 1).replace(/\.0$/, '') + 'M';
-    if (a >= 1e3) return Math.round(n / 1e3) + 'k';
-    if (a >= 100 || n === 0) return String(Math.round(n));
-    /* One significant figure fewer than short(), which is what "tighter" means here - and NEVER a
-       zero standing in for something that traded. A cell whose value cannot be told at this width
-       goes blank, because blank reads as "zoom in" and "0" reads as "nothing happened". */
-    const dp = a >= 10 ? 0 : a >= 1 ? 1 : a >= 0.1 ? 2 : a >= 0.01 ? 3 : a >= 0.001 ? 4 : 5;
-    const s = trim(n.toFixed(dp));
-    return parseFloat(s) === 0 ? '' : s;
-  };
   const fitText = (txt, fits) => (fits(txt) ? txt : fits(compact(parseNum(txt))) ? compact(parseNum(txt)) : null);
-  // short() output back to a number for re-compacting
-  const parseNum = (txt) => {
-    const m = /^([+-]?[\d.,]+)([kMB]?)$/.exec(txt);
-    if (!m) return 0;
-    const v = parseFloat(m[1].replace(/,/g, ''));
-    return m[2] === 'B' ? v * 1e9 : m[2] === 'M' ? v * 1e6 : m[2] === 'k' ? v * 1e3 : v;
-  };
 
   /* THE CELLS A FIXED-RANGE PROFILE IS SITTING ON DO NOT PRINT THEIR NUMBER.
    *

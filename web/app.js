@@ -21,7 +21,7 @@ import { setTicker } from './lib/ticker.js';
 import {
   PALETTE, applyPalette, fontStack, short, full, shadeBasis, drawClusters, drawClusterText, drawCandle, drawPoc,
   drawStacks, drawSideProfile, drawVwap, drawLevels, drawTpo, drawVaLines, nakedPocs, drawNakedPocs,
-  mergeCells, mergeFactor,
+  mergeCells, mergeFactor, inkSafeTintStop,
 } from './lib/draw.js';
 import { drawDBars, drawOi, drawNetSide, drawFpbs, drawBigPane, drawVol, drawTrades } from './lib/panes.js';
 import { openDomTape, closeDomTape, syncDomTape } from './lib/dom-window.js';
@@ -62,7 +62,7 @@ import { loadTabs, saveTabs, renderTabs, startRename } from './lib/tabs.js';
 import { renderToggles, renderRail, renderStatus, renderStatusBar, attachTip, MENUS, RAIL_MENUS, favouriteTools, setFavouriteTools } from './lib/chrome.js';
 import {
   createViewport, slice, barWidth, zoom, pan, clamp, resetZoom, fitPrice, niceTicks,
-  timeTicks, formatTick, autoFitClusters, ZOOM, limits, glideViewport, cancelGlide,
+  timeTicks, formatTick, autoFitClusters, ZOOM, limits, glideViewport, cancelGlide, holdBarWidth,
 } from './lib/viewport.js';
 
 import { markerPresetValues, bigTradeSizeValues } from './lib/settings-exo.js';
@@ -418,6 +418,18 @@ function commitView() {
      load - "my chart forgot the timeframe" - while standalone was fine. The shell learns about a
      view change at the same moment the stores do, or the three copies drift. */
   reportToShell();
+}
+
+/* The same commit, DEBOUNCED, for the callers that fire inside a frame.
+ *
+ * A window being dragged wider changes the view on every frame it moves, and commitView writes
+ * both stores synchronously - localStorage on a paint path, sixty times a second, for as long as
+ * the hand is on the edge. The view that matters is the one the drag ENDS on, so the write waits
+ * for the movement to stop. */
+let commitSoonTimer = 0;
+function commitViewSoon() {
+  clearTimeout(commitSoonTimer);
+  commitSoonTimer = setTimeout(() => { commitSoonTimer = 0; commitView(); }, 250);
 }
 
 /* The shell shows the panel's name on its strip and remembers its instrument, so it is told
@@ -3150,6 +3162,10 @@ function paneHitAt(x, y) {
 
 /* The previous frame's viewport, so a frame can tell whether the view moved into it. */
 let lastVpSig = '';
+/* And the previous frame's BAR AREA, so a frame can tell whether the pane changed size under it.
+   Zero until the first frame has measured one - there is nothing to hold a width against before
+   that, and inventing a previous width would re-zoom every load. */
+let lastBarsW = 0;
 
 function draw() {
   const dpr = Math.min(2, devicePixelRatio || 1);
@@ -3339,6 +3355,17 @@ function draw() {
     ? Math.max(Math.min(edgeWant, plotW * (PHONE ? 0.06 : 0.4)), flowLane)
     : 0;
   const barsW = plotW - profW - cprW - cplW - edgePad;
+  /* THE PANE CHANGED SIZE, SO THE VIEW HOLDS ITS BAR WIDTH AND CHANGES ITS COUNT.
+   *
+   * Not a zoom: nothing was asked for. A window resize, a split divider dragged, a side column
+   * opened, a phone turned over - the room changed, and the bars stay the size they were while
+   * the new room fills with more history. Holding the COUNT instead is what made the chart
+   * stretch like a rubber sheet when its edge was dragged. See holdBarWidth().
+   *
+   * Measured against the BAR AREA rather than the plot, because that is the width a bar is
+   * actually divided out of - the gutters either side of it are not part of the division. */
+  if (holdBarWidth(S.vp, lastBarsW, barsW, SRC.length)) commitViewSoon();
+  lastBarsW = barsW;
   const bw = barWidth(S.vp, barsW, SRC.length);
   const gap = bw > 6 ? Math.min(6, bw * 0.16) : 0;
   const cw = Math.max(1, bw - gap);
@@ -3486,8 +3513,27 @@ function draw() {
      than have the rows silently coarsen underneath them. */
   const clusterTextOn = cfg('chart.textMode') !== 'None' && !dense
     && cellH >= cfg('chart.minClusterHeightForText');
-  const mergeK = clusterOn && !clusterTextOn && cfg('chart.clusterAutoMerge')
-    ? mergeFactor(cellH, Math.max(cfg('chart.minClusterPx'), cfg('chart.clusterMergePx'))) : 1;
+  /* UNLESS ASKED. His words: "I want to be able to see them when I'm kinda zoomed out - I can
+     only see the colours of the bars."
+     
+     A one-tick row cannot carry a digit below about seven pixels, and on a one-minute chart that
+     is reached at forty-odd bars - which is not zoomed out, it is zoomed in. No font floor fixes
+     that; the row itself is too short. The only thing that makes a number fit is a TALLER ROW,
+     which is what merging already builds for the fills, and what the tick multiplier does by
+     hand on every footprint tool including the reference.
+     
+     So this is a switch, and it is off by default. On, the merge targets the TEXT floor rather
+     than the ink floor, and the figure printed is the sum over the ticks in that row - the same
+     figure the reference prints with its tick set to the same band. The row height is stated in
+     the toolbar and in the status bar whenever it is not one tick, which is the whole reason a
+     merged number is honest rather than a silent re-aggregation: see project_delta_cluster_parity
+     - two charts reading "1" and meaning different bands is exactly the bug this guards. */
+  const mergeText = cfg('chart.clusterMergeText') && cfg('chart.textMode') !== 'None' && !dense;
+  const mergeK = clusterOn && cfg('chart.clusterAutoMerge') && (mergeText || !clusterTextOn)
+    ? mergeFactor(cellH, mergeText
+      ? Math.max(cfg('chart.minClusterPx'), cfg('chart.clusterMergePx'), cfg('chart.minClusterHeightForText'))
+      : Math.max(cfg('chart.minClusterPx'), cfg('chart.clusterMergePx')))
+    : 1;
   const clusTick = tick * mergeK;
   const clusCellH = cellH * mergeK;
   const showClusters = cfg('chart.showMainChart')
@@ -3495,7 +3541,14 @@ function draw() {
   /* diagnostic: cheap, read-only. The numbers that decide whether a footprint is on screen at
      all, so a probe can state WHY it is not instead of guessing from pixels. */
   window.__clusDiag = { mode: cfg('chart.clusterMode'), bw, cellH, clusCellH, mergeK, tick, count: S.vp.count, showClusters };
-  clusterMerged = showClusters && mergeK > 1 ? mergeK : 0;
+  if (clusterMerged !== (showClusters && mergeK > 1 ? mergeK : 0)) {
+    clusterMerged = showClusters && mergeK > 1 ? mergeK : 0;
+    /* The toolbar chip is painted on state changes, not on every frame - and the merge factor
+       changes with the ZOOM, which is not one of them. Repainted once per transition, and out of
+       the frame: paintChrome touches the DOM and can schedule, and neither belongs inside a
+       draw. */
+    setTimeout(chrome, 0);
+  }
 
   /* WHERE A BAR ACTUALLY IS, which stops being the middle of its slot the moment the footprint
    * splits that slot in two.
@@ -3965,6 +4018,7 @@ function draw() {
     font: cfg('chart.font'),
     minClusterHeightForText: cfg('chart.minClusterHeightForText'),
     clusterMaxFontSize: cfg('chart.clusterMaxFontSize'),
+    clusterMinFontSize: cfg('chart.clusterMinFontSize'),
     candleMode: cfg('chart.candleMode'),
     showVa: cfg('va.showVa'),
     outsideVaOpacity: cfg('va.outsideVaOpacity'),
@@ -3981,7 +4035,20 @@ function draw() {
     autoLowColor: cfg('cluster.autoLowColor'),
     volumeColor: cfg('cluster.volumeColor'),
     tintSteps: cfg('cluster.tintSteps'),
-    tintStop: cfg('cluster.tintStopPct'),
+    /* The stop the ramp is ASKED for, and then the stop that keeps a forced ink readable.
+     * With per-cell ink there is nothing to protect - inkFor() picks whichever of white and dark
+     * wins on each cell - so the requested stop stands. With one colour forced the digit cannot
+     * move, so the top of the ramp does. See inkSafeTintStop(). */
+    tintStop: cfg('chart.textMode') !== 'None' && cfg('cluster.overrideTextColor')
+      ? inkSafeTintStop(cfg('cluster.textColor'), {
+        tintStop: cfg('cluster.tintStopPct'),
+        tintSteps: cfg('cluster.tintSteps'),
+        colorHighPos: cfg('cluster.colorHighPos'),
+        colorHighNeg: cfg('cluster.colorHighNeg'),
+        autoLowColor: cfg('cluster.autoLowColor'),
+        colorLow: cfg('cluster.colorLow'),
+      })
+      : cfg('cluster.tintStopPct'),
     fadeToOpacity: cfg('cluster.fadeToOpacity'),
     colorLow: cfg('cluster.colorLow'),
     colorHighNeg: cfg('cluster.colorHighNeg'),
@@ -4328,7 +4395,15 @@ function draw() {
            report, and it is the same rule the big-trade prints were rebuilt under. */
         if (clusterOn) drawPoc(ctx, mergeK > 1 ? pocOnRow(b) : b, geomPoc, cc);
         drawVaLines(ctx, geomClus, cc);
-        if (!dense) drawClusterText(ctx, b, geomClus, ccBar, marks, basisFor(b));
+        /* The text pass reads the MERGED ladder only when merged numbers were asked for.
+           Otherwise it gets the true one-tick bar, and mergeK is 1 there anyway - so the
+           default is bit-for-bit the ladder that was always printed. */
+        if (!dense) {
+          const tb = mergeText && mergeK > 1 ? clusBarOf(b) : b;
+          drawClusterText(ctx, tb,
+            mergeText && mergeK > 1 ? { ...geomClus, tick: clusTick, cellH: clusCellH } : geomClus,
+            ccBar, mergeText && mergeK > 1 ? null : marks, basisFor(tb));
+        }
         if (cfg('va.showStackedImbalances') && marks.stacks?.length) drawStacks(ctx, marks.stacks, b, geomClus);
       }
     } else if (phase !== 'clusters' && cfg('chart.candleMode') !== 'None') {
@@ -6308,7 +6383,18 @@ function chrome() {
      A multiplier is not portable between tools - ours counts exchange ticks, the reference's own
      control is a price step - so two charts both reading "1" can be aggregating over bands ten
      times apart, and then every cluster figure differs for a reason neither screen states. */
-  if ($('tickRow')) $('tickRow').textContent = clamped ? `${rowHeightLabel()}!` : rowHeightLabel();
+  /* AND THE ROW THAT IS ACTUALLY DRAWN, when the two differ.
+     A merged view aggregates several ticks into one row, so the band a figure covers is not the
+     band the multiplier names. Stating both - "$1 x4" - is what keeps a merged number honest;
+     silently re-aggregating is the whole class of bug this chip was added for. */
+  if ($('tickRow')) {
+    const merged = clusterMerged > 1 ? ` ×${clusterMerged}` : '';
+    $('tickRow').textContent = `${rowHeightLabel()}${merged}${clamped ? '!' : ''}`;
+    $('tickRow').classList.toggle('merged', clusterMerged > 1);
+    $('tickRow').title = clusterMerged > 1
+      ? `rows are merged ${clusterMerged}:1 at this zoom - one row spans ${rowHeightLabel()} x ${clusterMerged}`
+      : '';
+  }
   /* Icon buttons carry the CURRENT mode on the tooltip; the info row states it in the legend,
      which is where the reference prints it (CL: / TXT:). Setting textContent here would erase
      the icons, the same way the timeframe caret was once erased. */

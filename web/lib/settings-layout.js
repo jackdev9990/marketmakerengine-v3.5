@@ -89,6 +89,8 @@ export const PAGES = {
       'chart.font',
       'chart.minClusterHeightForText',
       'chart.clusterMaxFontSize',
+      'chart.clusterMergeText',
+      'chart.clusterMinFontSize',
     ] },
 
     /* Row for row from the reference tool's Cluster page. */

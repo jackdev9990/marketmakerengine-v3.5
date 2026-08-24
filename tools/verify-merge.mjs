@@ -227,10 +227,33 @@ const BAR = bars[9];
 /* ------------------------------------------------ 5. numbers never merge */
 {
   const app = readFileSync(new URL('../web/app.js', import.meta.url), 'utf8');
+  /* NUMBERS DO NOT MERGE UNLESS ASKED, and when they do the row height is STATED.
+   *
+   * The original contract was "numbers never merge", and it was right about the danger: a chart
+   * that quietly re-aggregates prints a figure covering a different band from the one its tick
+   * control names, which is the whole of project_delta_cluster_parity - two charts both reading
+   * "1" and meaning bands ten times apart.
+   *
+   * The danger is the SILENCE, not the merge. A one-tick row cannot carry a digit under about
+   * seven pixels, so on a one-minute chart the numbers go at forty-odd bars and no font floor
+   * changes that; the only thing that fits a number is a taller row. So merged numbers exist,
+   * behind an explicit switch that ships off, and the toolbar carries the multiplier for as long
+   * as one is in use. Three things are asserted, and losing any one of them puts the silence
+   * back. */
   const gated = /clusterTextOn\s*=/.test(app)
-    && /!clusterTextOn\s*&&\s*cfg\('chart\.clusterAutoMerge'\)/.test(app);
-  if (!gated) fail('the text contract', 'app.js no longer refuses to merge while cell numbers print');
-  else ok('numbers never merge', 'mergeK is gated on the text pass being off');
+    && /mergeText\s*\|\|\s*!clusterTextOn/.test(app)
+    && /cfg\('chart\.clusterMergeText'\)/.test(app);
+  if (!gated) fail('the text contract', 'merged numbers are no longer gated on chart.clusterMergeText');
+  else ok('numbers merge only when asked', 'mergeText || !clusterTextOn');
+
+  const settings = readFileSync(new URL('../web/lib/settings.js', import.meta.url), 'utf8');
+  if (!/clusterMergeText:\s*bool\([^)]*,\s*false/s.test(settings)) {
+    fail('the default', 'chart.clusterMergeText no longer ships off');
+  } else ok('and it ships off', 'the default ladder is one tick per row');
+
+  if (!/clusterMerged\s*>\s*1/.test(app) || !/tickRow/.test(app)) {
+    fail('the statement', 'the toolbar no longer says a merged row is merged');
+  } else ok('a merged row says so', 'the tick chip carries the multiplier');
   /* And the visibility decision is taken on the height of a row that is actually DRAWN. */
   if (!/clusCellH\s*>=\s*cfg\('chart\.minClusterPx'\)/.test(app)) {
     fail('the visibility gate', 'it is back to measuring one tick rather than a drawn row');

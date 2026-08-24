@@ -348,6 +348,22 @@ export function defaults() {
         font: pick('Chart font', 'System', ['Monospace', 'System', 'Condensed']),
         minClusterHeightForText: num('Min. cluster height to show text', 7, 3, 30, 1),
         clusterMaxFontSize: num('Cluster max font size', 11, 6, 40, 1),
+        /* The other end of the same control, and the answer to "I want to still see the numbers
+           when I am kinda zoomed out". The digits shrink with the bars down to this, and only
+           below it do they hide - so this is literally how far out the footprint keeps its
+           figures. Five is small and sharp on a 2x panel (ten device pixels); on a 1x monitor six
+           is the honest floor, which is why it is a control and not a constant. */
+        /* OFF by default, because a merged figure is a different aggregation from the one the
+           tick control names, and a chart that silently re-aggregates itself is the bug behind
+           every "your numbers don't match" report. On, the row height is stated in the toolbar
+           and the status bar for as long as it is not one tick. */
+        clusterMergeText: bool('Merge numbers too when zoomed out', false,
+          'Off, cluster numbers hide once rows are too short to print into. On, several ticks '
+          + 'are drawn and SUMMED into one row so the figures stay on screen further out - the '
+          + 'same thing a coarser tick does, and the toolbar says which row height is in use.'),
+        clusterMinFontSize: num('Cluster min font size', 5, 4, 10, 1,
+          'How small cluster numbers may shrink before they hide instead. Lower keeps the '
+          + 'figures on screen further out; raise it if they get too small to read.'),
         topInfoFontSize: num('Top info font size', 11, 9, 22, 1),
         showTopInfoOhlc: bool('Top info: OHLC', true),
         showTopInfoVolDelta: bool('Top info: Vol, Delta, Buys, Sells', true),
