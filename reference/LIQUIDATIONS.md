@@ -93,6 +93,52 @@ Rules that are easy to break and hard to see:
   account value), and the at-risk set is re-read every minute so the levels price can actually
   reach stay fresh while the tail comes round in twenty-five.
 
+## Every kind the reference channel prints
+
+Counted off the twenty-day fixture (`tools/fixtures/hyperdash-flows-history.txt`), 3,997 messages:
+
+| their label | rows | ours |
+| --- | --- | --- |
+| Liquidated Long / Short | 3,055 | yes |
+| Liquidation Cascade | ~180 | yes, rolled up in the client |
+| Imminent Long / Short Liquidation | 258 | yes |
+| Large Deposit | 247 | yes |
+| TWAP Started | 79 | yes |
+| Large HYPE Staked / Unstake Initiated / Unstake Finalized | 28 | yes |
+| `#COIN Buy: / Sell:` | 4 | **no - deliberately** |
+| channel announcements, a news headline, an earnings print | ~7 | not data |
+
+**The four Buy/Sell rows are not built, and the reason is that nothing in the fixture says what
+they are.** They range $10.57M to $60.04M, which reads like a floor at ten million on a single
+print - except that the same twenty days carry ten LIQUIDATIONS at or above ten million, and every
+one of those is also a print. If the rule were "any fill over $10M" there would be fourteen rows,
+not four. So the rule is something else: a desk filter like their deposit path, an order rather
+than a fill, or a bar far higher than it looks. Four rows in twenty days is not worth inventing a
+rule for, in a feed whose whole value is that its numbers were measured rather than chosen.
+
+## Staking: two events and one that nothing signs
+
+`cDeposit` is Staked and `cWithdraw` is Unstake Initiated - both ordinary signed actions on the
+`explorerTxs` stream, `wei` at eight decimals. **Not `tokenDelegate`**, which the same wallet signs
+minutes later for the same amount to pick a validator: counting both turns one event into two rows.
+
+Nothing on the chain marks the moment a withdrawal matures. The reference channel does not read it
+either - it schedules it, and its own history proves that: every finalization whose initiation also
+falls inside the fixture pairs with it at seven days to the second (five pairs, worst three
+seconds off). So the queue is remembered on disk and replayed at `+7d`. On disk because a
+seven-day timer in memory, on a box that deploys several times a day, never fires.
+
+The floor is **100,000 HYPE - a floor in coin, not in dollars**. Their smallest row is $5.55M and a
+$6.15M row also appears, so no dollar threshold separates them; every one of the twenty-eight rows
+is at or above 100.0K HYPE and three are exactly that.
+
+Twelve minutes of the whole chain's transaction stream carried no staking action at all. That is
+what a few dozen a day looks like through a twelve-minute window - and is also exactly what a
+watcher wired to a field that does not exist looks like, so the shape was confirmed against
+transactions that had already happened rather than by waiting: `delegatorHistory` names a staking
+wallet's records with their hashes, and the explorer's `txDetails` says what it calls each one.
+Those transactions are the fixtures `verify:stake` drives the watcher with.
+
 ## Gates
 
 - `npm run verify:hlfills` - the coverage invariants: the cheap door first, the ceiling is not the
@@ -101,6 +147,14 @@ Rules that are easy to break and hard to see:
   the DOM readout, the hits floor, the ladder's direction, one money grammar.
 - `node tools/verify-mapdrive.mjs` - drives the view (hover, wheel, drag, reset, latch, timeframe,
   both tabs, a market change) against a running server. Not in `check`: it needs live data.
+- `npm run verify:stake` - drives the staking watcher with four real transactions from the venue,
+  end to end: a `tokenDelegate` produces nothing, a `cDeposit` reconciles to the amount
+  `delegatorHistory` reports for the same hash, the doubled stream is one row, and a `cWithdraw` is
+  queued, written, and matures into its own row on a shortened clock.
+- `npm run verify:flowsfilters` - every publish threshold re-derived from the fixture, including
+  the staking floor in coin and the seven-day pairing that says a finalization is scheduled.
+- `npm run verify:feeddrive` - where the feed is LOOKING when it finishes opening. It settled
+  twenty-eight pixels short of the bottom, four outside the stick threshold, and stayed unstuck.
 - `node tools/_liqcensus.mjs [minutes]` - the measuring instrument. Asks about EVERY taker on the
   top hundred coins with no floor and no filter, over its own sockets, and diffs what it found
   against what production published in the same window.
@@ -118,10 +172,20 @@ Rules that are easy to break and hard to see:
 | `LIQMAP_WHALES` | 6000 | accounts in the sweep |
 | `LIQMAP_HOT_ACCOUNTS` | 40 | at-risk accounts re-read every minute |
 | `LIQMAP_STOP_ORDER_MIN_USD` | 10000 | floor on a single resting stop |
+| `HL_STAKE_HYPE` | 100000 | staking floor, in HYPE rather than dollars |
+| `HL_UNSTAKE_MS` | 7 days | the queue a withdrawal waits in |
+| `HL_UNSTAKE_PATH` | data/hl/pending-unstakes.json | where the queue lives (overriding it also lifts the recorder-lock guard, for gates) |
 
 ## Still open
 
 - The census's own numbers are the only honest measure of coverage, and it needs a busy market to
   say much: on a quiet night it finds two hundred events of which none clear $50K.
+- **The staking watcher has not yet seen a real event.** It is wired to a stream that carries a
+  few dozen staking actions a day chain-wide and a large one about one and a half times a day, so
+  `stake.actions` in `/api/live/status` should climb within hours and `stake.staked` +
+  `stake.unstakeInitiated` within days. If `actions` is still zero after a day, the premise is
+  wrong and the fallback is polling `delegatorSummary` for the accounts the map already sweeps -
+  `delegated`, `undelegated` and `totalPendingWithdrawal` moving IS the event, and three of the
+  first eighty leaderboard addresses stake.
 - The map's sweep is a sample by construction. Six thousand accounts is not the book; a venue-wide
   picture needs a node.
