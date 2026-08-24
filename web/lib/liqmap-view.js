@@ -2143,7 +2143,11 @@ const LIQ_PREVIEW = 3;
             topShort: conv(s.topBuy, 'short'),
           }, { kind: 'stops' });
         }
-      } else if (b && st.m) openLiqLevel(b, st.m, st.mode === 'heat' ? { asOf: 'now' } : {});
+      /* No `asOf` note any more. That line existed for the heatmap, where a click could land on
+         a band twenty hours old while the accounts listed were the ones standing there now. The
+         map draws current levels only, so the question and the answer share a clock again - and
+         the test it was guarded by could not be true once the heat mode went. */
+      } else if (b && st.m) openLiqLevel(b, st.m, {});
       /* The level whose window is open stays lit, so it is findable again after the window has
          been dragged aside - his build did the same with the same gold. */
       st.selectedPrice = b ? b.price : null;
