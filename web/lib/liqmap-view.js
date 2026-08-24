@@ -1128,6 +1128,39 @@ const LIQ_PREVIEW = 3;
       `${up ? '+' : ''}${chg.toFixed(2)} (${up ? '+' : ''}${pct.toFixed(2)}%)`));
   };
 
+  /* THE SHAPE OF THE ANSWER, WHILE THE ANSWER IS COMING.
+   *
+   * This gap - a coin chosen, its map not yet arrived - was filled with the words "Loading BTC" in
+   * the middle of a black rectangle, which is the placeholder a page uses when nobody decided what
+   * should be there. The layout is known before the data is: an axis on the right, a time strip
+   * under it, and levels reaching in from the wall. Drawing that, in the ground's own ink, means
+   * the picture ARRIVES rather than replacing something unrelated - and there is nothing to
+   * animate, because a shimmer is a decoration that says the same thing more loudly.
+   *
+   * The bars are deliberately regular. A skeleton that varies its lengths is pretending to know
+   * the data it is standing in for; even spacing reads as a frame waiting to be filled. */
+  const drawSkeleton = (ctx, w, h, name) => {
+    const plotRight = w - PRICE_AXIS_W;
+    const plotBottom = h - TIME_AXIS_H;
+    const plotTop = TOP_PAD + WALL_HEAD;
+    drawAxisFrame(ctx, w, h, plotRight, plotBottom);
+    const rows = 9;
+    const gap = (plotBottom - plotTop) / (rows + 1);
+    ctx.fillStyle = 'rgba(255,255,255,0.045)';
+    for (let i = 1; i <= rows; i++) {
+      const y = Math.round(plotTop + gap * i) + 0.5;
+      const len = plotRight * (i % 3 === 0 ? 0.52 : i % 2 === 0 ? 0.34 : 0.2);
+      ctx.fillRect(plotRight - len, y, len, 3);
+    }
+    ctx.fillStyle = 'rgba(154,160,178,0.55)';
+    ctx.font = cfont(11);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`Reading ${name}`, plotRight / 2, plotTop + (plotBottom - plotTop) / 2);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+  };
+
   const renderNow = () => {
     if (!st) return;
     const r = stage.getBoundingClientRect();
@@ -1186,13 +1219,7 @@ const LIQ_PREVIEW = 3;
        * while the chips said ETH, and the band snapped when the real data landed. Clearing them
        * makes the gap honest; a line makes it legible. */
       st.geom = null;
-      ctx.fillStyle = 'rgba(154,160,178,0.85)';
-      ctx.font = cfont(12);
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(`Loading ${ticker(st.coin)}…`, (w - PRICE_AXIS_W) / 2, h / 2);
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'alphabetic';
+      drawSkeleton(ctx, w, h, ticker(st.coin));
       return;
     }
     // the user's stretch and pan, applied around the auto band's centre
