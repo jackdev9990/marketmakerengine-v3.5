@@ -12,8 +12,20 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="theme-color" content="#131722">
 <!-- The face, fetched before the CSS asks for it: without the preload the first paint runs in
-     the fallback font and swaps once the file lands, which reads as the whole page twitching. -->
-<link rel="preload" href="/fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin>
+     the fallback font and swaps once the file lands, which reads as the whole page twitching.
+
+     IT PRELOADED THE WRONG FONT. This line named InterVariable, and style.css says in as many
+     words that Inter "is no longer the default and no longer named by any token, so a profile
+     that has never touched that setting never fetches the file". A preload fetches
+     unconditionally - so every visitor downloaded 344 KB of a face nothing uses, in the highest
+     priority slot the browser has, ahead of the render-blocking stylesheets. Measured on a cold
+     phone load of the production host it was 344 of 2,537 KB: thirteen per cent of a first visit,
+     for nothing. Inter stays declared, because somebody who chose it under Interface font should
+     keep it; it is simply fetched when it is chosen, like the other seventeen.
+
+     The Latin subset of Plex is what the default stack actually resolves to - 45 KB, and the one
+     the first paint is waiting for. -->
+<link rel="preload" href="/fonts/ibm-plex-sans-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
 <script src="/mobile-boot.js"></script>
 <script src="/theme-boot.js"></script>
 <link rel="stylesheet" href="/style.css">

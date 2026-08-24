@@ -1318,8 +1318,8 @@ function windowDays() {
    *
    * 2,200 is about fifteen screens of pan headroom on a desktop, which shows around 150 bars. A
    * phone shows about forty - so the same number is fifty-five screens, and on a footprint that
-   * is 2.7 MB of price ladders fetched to draw forty bars of it. Measured on a cold load of the
-   * production host it was the single largest thing a phone downloaded.
+   * is 2.7 MB of price ladders, 730 KB on the wire, fetched to draw forty bars of it. Measured on
+   * a cold load of the production host it was the largest single thing a phone downloaded.
    *
    * 700 is the same fifteen screens at the phone's own opening count, and the window doubles on
    * its own the moment a drag comes within twenty bars of the old edge - see maybeLoadMore, which
@@ -3802,9 +3802,9 @@ function draw() {
        * Each family reaches for its own window of daily bars at its own row size, which is right
        * and is why a day POC matches the reference terminal to a tenth. What was wrong is that
        * all three went out unconditionally, whatever was switched on - and the DEFAULT install
-       * draws the day and the previous day only. Measured on a cold load: 1.78 MB for the week
-       * and 0.76 MB for the month, 2.4 MB of daily bars a second time and a third time over, for
-       * six lines nobody had asked for and nothing would draw.
+       * draws the day and the previous day only. Measured on a cold load: the week and the month
+       * were 2.4 MB of daily bars decompressed, about 670 KB on the wire, a second and a third
+       * copy of the same days, for six lines nobody had asked for and nothing would draw.
        *
        * Each family's two period groups carry the switch, and if both are off the level list for
        * that family is empty anyway - so this changes no number on the chart, only what is asked
@@ -9359,10 +9359,11 @@ if (document.fonts?.ready) document.fonts.ready.then(() => schedule()).catch(() 
 await loadSymbols();
 /* THE 3,065-PAIR CATALOGUE IS 1.3 MB, AND A PHONE DOES NOT NEED IT TO DRAW A CHART.
  *
- * Measured on a cold load of the production host: 10.5 MB and 120 requests, and this is the
- * third-largest single item in it - a megabyte and a third of instrument names, fetched before
- * the first bar is drawn, on a connection that is usually somebody's data plan. Nothing on the
- * chart reads it. The only thing that does is the instrument picker, and every door into that
+ * 3,065 pairs, and nothing on the chart reads it. On the WIRE it is 86 KB - the server gzips, and
+ * a list of tickers compresses fifteen to one, so the earlier note here claiming a megabyte and a
+ * third was reading Playwright's decompressed body and was wrong about the bandwidth. What it
+ * costs is not bandwidth: it is 1.3 MB of JSON parsed on the main thread, on a phone CPU, in the
+ * second the chart is trying to appear in. The only thing that does is the instrument picker, and every door into that
  * picker already begins `if (!S.pairs.length) await loadCatalogue()` - eight of them, written
  * that way because the fetch was always allowed to be late.
  *
