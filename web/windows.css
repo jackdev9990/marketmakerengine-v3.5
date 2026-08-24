@@ -2823,43 +2823,32 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
    Colour buttons wear their colour as a bar under the glyph; the colour pop is the palette
    grid with a custom "+" and a drawn opacity slider. */
 .dw-colbtn { position: relative; flex-direction: column; gap: 2px; padding: 0 7px; }
-.dw-colbar { display: block; width: 14px; height: 3px; border-radius: 1px; }
-.dw-pal { display: flex; flex-direction: column; gap: 3px; padding: 2px; }
-.dw-palrow { display: flex; gap: 3px; }
-.dw-palsw {
-  width: 18px; height: 18px; border: 0; border-radius: var(--r-sm); padding: 0; cursor: pointer;
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .35);
+/* The underline beneath a colour glyph states the colour AND its opacity, over the same
+   checkerboard the colour control uses - so a fill at ten per cent reads as nearly nothing, which
+   is what it is, rather than as a solid bar of a duller colour. */
+.dw-colbar {
+  position: relative;
+  display: block;
+  width: 14px;
+  height: 3px;
+  border-radius: 1px;
+  background-image:
+    linear-gradient(45deg, #35353c 25%, transparent 25%, transparent 75%, #35353c 75%),
+    linear-gradient(45deg, #35353c 25%, transparent 25%, transparent 75%, #35353c 75%);
+  background-size: 4px 4px;
+  background-position: 0 0, 2px 2px;
 }
-.dw-palsw.on { outline: 2px solid var(--ink); outline-offset: 1px; }
-.dw-palrule { height: 1px; margin: 6px 2px; background: var(--line-2); }
-.dw-palcustom { display: flex; align-items: center; gap: 8px; padding: 0 2px; }
-.dw-palcur { width: 18px; height: 18px; border-radius: var(--r-sm); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .35); }
-.dw-palplus {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 22px; height: 22px; border: 0; border-radius: 4px; padding: 0;
-  background: transparent; color: var(--ink-dim); cursor: pointer;
+.dw-colbar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 1px;
+  background: var(--cc-c, #fff);
+  opacity: var(--cc-a, 1);
 }
-.dw-palplus:hover { background: var(--sel); color: var(--ink); }
-.dw-pallabel { margin: 8px 2px 4px; color: var(--ink-dim); font: var(--t-xs) var(--ui); }
-.dw-opa { display: flex; align-items: center; gap: 8px; padding: 0 2px 2px; }
-.dw-opatrack { position: relative; flex: 1 1 auto; height: 14px; min-width: 150px; cursor: pointer; touch-action: none; }
-.dw-opatrack::before {
-  content: ''; position: absolute; left: 0; right: 0; top: 5px; height: 4px; border-radius: 2px;
-  background: var(--line-2);
-}
-.dw-opafill { position: absolute; left: 0; top: 5px; height: 4px; border-radius: 2px; background: var(--ink-dim); pointer-events: none; }
-.dw-opathumb {
-  position: absolute; top: 2px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%;
-  background: var(--ink); box-shadow: 0 0 0 1px var(--bg); pointer-events: none;
-}
-.dw-opaval {
-  min-width: 40px; padding: 2px 6px; text-align: right;
-  /* --uiNum is a CANVAS name - PALETTE.uiNum in draw.js, the tabular cut handed to a font
-     shorthand Canvas2D can read. It has never been a custom property, so this resolved through
-     its own fallback and the token it named did nothing. The DOM gets tabular figures from the
-     feature setting on body, so the interface face is already the right answer here. */
-  border: 1px solid var(--line-2); border-radius: 4px; color: var(--ink); font: var(--t-xs) var(--ui);
-}
+/* Switched off entirely: the empty rule, so a rectangle with no border does not advertise one. */
+.dw-colbar.dw-coloff { background-image: none; box-shadow: inset 0 0 0 1px var(--c-line-hover); }
+.dw-colbar.dw-coloff::after { background: none; }
 .dw-dashbtn { min-width: 36px; }
 .dw-dashsample { display: block; width: 18px; border-top: 2px solid currentColor; }
 .dw-dashsample[data-dash="Dashed"], .dw-dashsample[data-dash="dashed"] { border-top-style: dashed; }

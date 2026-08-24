@@ -12,6 +12,7 @@ import { openWindow, closeWindow } from './window.js';
 import { makePick, showMenuAt } from './menu.js';
 import { askText, askConfirm } from './ask.js';
 import { colorField } from './color-field.js';
+import { colourChip } from './color-control.js';
 import * as Tools from './tools.js';
 import { DASH_NAMES, SWATCHES } from './draw.js';
 import { stamp, displayZone } from './timefmt.js';
@@ -689,18 +690,22 @@ export function openDrawingDialog(id, onChange = () => {}) {
     page.innerHTML = '';
     const cur = Tools.propsOf(id);
 
-    const swatches = el('span', 'dd-swatches');
-    for (const c of SWATCHES) {
-      const b = el('button', 'dd-swatch' + ((cur.color || Tools.defaultColorFor(props.type)) === c ? ' on' : ''));
-      b.type = 'button';
-      b.style.background = c;
-      b.addEventListener('click', () => {
-        apply({ color: c });
-        paintStyle();
-      });
-      swatches.appendChild(b);
+    /* THE SAME COLOUR CONTROL THE FLOATING BAR OPENS, off the same channel list. This row used to
+       be eight fixed swatches with no opacity and no fill at all, so the window that is supposed
+       to hold everything about a drawing could say strictly less about it than the little bar
+       floating over the selection - and the two disagreed about what a colour even was. */
+    for (const ch of Tools.colourChannels(id)) {
+      page.appendChild(row(ch.label, colourChip({
+        get: ch.get,
+        set: (v, live) => {
+          /* silent while a slider is moving: a live preview must not write a dozen undo steps,
+             and the release right behind it is the one that commits. */
+          Tools.patch(id, ch.patch(v), { silent: live });
+          onChange();
+        },
+        noneLabel: ch.noneLabel,
+      })));
     }
-    page.appendChild(row('Colour', swatches));
     page.appendChild(row('Width', stepper(cur.width, 1, 6, (v) => apply({ width: v }))));
     if (DASHED_FAMILY.has(props.type)) {
       page.appendChild(row('Line style', makePick(
@@ -827,6 +832,14 @@ export function openDrawingDialog(id, onChange = () => {}) {
   cancel.addEventListener('click', () => {
     Tools.patch(id, {
       color: snapshot.color, width: snapshot.width,
+      /* The colour control writes four more keys than the swatch strip it replaced, and Cancel
+         has to know all of them or it puts back a drawing that is only partly the one you
+         opened. propsOf hands back null for a key nobody has set, and patch reads null as
+         "delete", so the absence restores as an absence rather than as a literal. */
+      opacity: snapshot.opacity,
+      fill: snapshot.fill,
+      fillOpacity: snapshot.fillOpacity,
+      labelColor: snapshot.labelColor,
       dash: snapshot.dash === 'solid' ? null : snapshot.dash,
       priceLabel: snapshot.priceLabel ? null : false,
       label: snapshot.label || null,

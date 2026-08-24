@@ -25,6 +25,7 @@ import { PALETTE, DASH_PATTERNS as NAMED_DASHES } from './draw.js';
 import { drawFrvp, optOf as frvpOpt, axisLevelsOf, drawsUnderPrice, occlusionRects, histogramLayout } from './frvp.js';
 import { snapTo, deviceRatio, crispStroke } from './draw.js';
 import { maxOf } from './extent.js';
+import { splitOpacity, withOpacity } from './color-picker.js';
 
 const LS_PREFIX = 'orderflow.drawings.';
 /* Hit tolerance and handle size follow the POINTER, not the screen.
@@ -171,15 +172,43 @@ function applyDash(ctx, d) {
   else if (d.dash === 'dotted') ctx.setLineDash([1, 3]);
 }
 
-/* The fill a closed shape wears: its own colour at its own opacity when set, otherwise the old
-   quiet tenth of the stroke. The reference's bucket button writes these two. */
-function shapeFill(ctx, d, col, fn) {
+/* THE INSIDE OF A SHAPE IS ITS OWN CHANNEL, not a fraction of the outline's.
+ *
+ * This used to multiply into whatever alpha the drawing was already being painted at, which reads
+ * as two controls and behaves as one: drop a rectangle's LINE to nothing to leave a bare wash -
+ * the owner's report, in his words, was that "it doesn't show the middle part" - and the wash went
+ * with it, because the line's opacity WAS the whole object's opacity and the fill was a tenth of
+ * whatever survived. Two sliders that cannot be moved independently are one slider with two
+ * handles, and the one thing a fill control is for is exactly this: colour inside, no border.
+ *
+ * So the fill takes its alpha ABSOLUTELY - `fillOpacity`, and nothing else. The lock dim is the
+ * single thing it still inherits, because a locked drawing is quieter as an OBJECT, not as a
+ * stroke.
+ *
+ * `dflt` is the wash a shape wears when nobody has set one: a tenth for the shapes you draw
+ * around a price, less for the channels, whose wash spans the whole width of the chart.
+ */
+function shapeFill(ctx, d, col, fn, dflt = 0.1) {
   ctx.save();
-  ctx.globalAlpha *= d.fillOpacity != null ? Math.max(0, Math.min(1, d.fillOpacity / 100)) : 0.1;
+  ctx.globalAlpha = fillAlpha(d, dflt);
   ctx.fillStyle = d.fill || col;
   fn();
   ctx.restore();
 }
+
+/** The alpha a closed shape's inside is painted at. Exported because `render` has to know whether
+ *  a drawing still says anything with its outline switched off. */
+export function fillAlpha(d, dflt = 0.1) {
+  const pct = d.fillOpacity != null ? Math.max(0, Math.min(100, d.fillOpacity)) / 100 : dflt;
+  return pct * (d.locked ? 0.65 : 1);
+}
+
+/* The shapes with an INSIDE - the ones that carry a fill colour, a fill opacity and a bucket
+   button. One roster, exported, because the floating bar decides whether to offer the control off
+   the same list `render` uses to decide whether an outline is allowed to disappear entirely. The
+   highlighter is deliberately NOT here: a marker stroke is ink, and ink has no inside. */
+export const FILLABLE = new Set(['rect', 'rotrect', 'circle', 'ellipse', 'triangle',
+  'pchannel', 'flatchan', 'dchannel', 'regtrend']);
 
 /* A segment pushed to the plot edges: through both points, one way (ray) or both (extended). */
 function extendSeg(a, b, W, H, both) {
@@ -1061,6 +1090,85 @@ export function patch(id, changes, opts = {}) {
   if (!opts.silent) persist();
   return true;
 }
+/* THE COLOUR CHANNELS A DRAWING HAS, stated once.
+ *
+ * A rectangle has a line and a fill; a trend line has a line and, once it carries words, a text
+ * colour. Where each of those keeps its OPACITY is a detail of this model and of nothing else: the
+ * line's lives in `opacity`, the fill's in `fillOpacity`, and the label's rides in the alpha byte
+ * of its own colour because there is no second key competing to hold it. Two surfaces edit these -
+ * the floating bar over the selection and the drawing's settings window - and before this they
+ * each carried their own idea of which channels existed and where the numbers went. The bar could
+ * set a fill; the window could not. The window's swatches wrote a colour with no opacity at all.
+ *
+ * One list, so the two surfaces cannot disagree, and so a channel added later appears in both.
+ * `patch` returns the props delta rather than writing it, because the caller knows whether this is
+ * a live drag (silent, no undo mark) or the commit.
+ */
+export function colourChannels(id) {
+  const d = find(id);
+  if (!d) return [];
+  const at = () => find(id) || d;
+  const out = [{
+    key: 'line',
+    label: 'Line',
+    icon: 'pencil',
+    title: 'Line colour',
+    noneLabel: 'No line',
+    get: () => {
+      const c = at();
+      return { colour: c.color || defaultColorFor(c.type), opacity: c.opacity == null ? 100 : c.opacity };
+    },
+    patch: ({ colour, opacity }) => ({
+      color: colour,
+      /* Stored only when it says something. A hundred is the absence of a setting, not a setting
+         reading a hundred - and zero has to survive, which is why this is not a falsy test. */
+      opacity: opacity >= 100 ? null : Math.round(opacity),
+    }),
+  }];
+  if (FILLABLE.has(d.type)) {
+    out.push({
+      key: 'fill',
+      label: 'Fill',
+      icon: 'paintBucket',
+      title: 'Fill colour',
+      noneLabel: 'No fill',
+      get: () => {
+        const c = at();
+        return {
+          colour: c.fill || c.color || defaultColorFor(c.type),
+          opacity: c.fillOpacity == null ? DEFAULT_FILL_PCT : c.fillOpacity,
+        };
+      },
+      patch: ({ colour, opacity }) => ({ fill: colour, fillOpacity: Math.round(opacity) }),
+    });
+  }
+  if (TEXT_CHANNEL.has(d.type)) {
+    out.push({
+      key: 'text',
+      label: 'Text',
+      icon: 'text',
+      title: 'Text colour',
+      /* No "none" here. A label with no colour is a label nobody can read, and the way to remove
+         one is to clear the words - which the Text tab already does. */
+      noneLabel: null,
+      get: () => {
+        const c = at();
+        /* The label's alpha rides in its own colour, so this is the one channel whose two halves
+           have to be pulled apart on the way out and folded back in on the way in. */
+        const s = splitOpacity(c.labelColor || c.color || defaultColorFor(c.type));
+        return { colour: s.hex, opacity: s.opacity };
+      },
+      patch: ({ colour, opacity }) => ({ labelColor: withOpacity(colour, opacity) }),
+    });
+  }
+  return out;
+}
+
+/* The wash a shape wears before anyone touches it, as a percentage - the same tenth `shapeFill`
+   falls back to, said once so the control and the painter cannot drift apart. */
+const DEFAULT_FILL_PCT = 10;
+const TEXT_CHANNEL = new Set(['hline', 'hray', 'trend', 'arrow', 'ray', 'extline', 'text']);
+
 export const typeOf = (id) => find(id)?.type ?? null;
 
 /** The text a line carries, and the door that sets it. Empty clears. */
@@ -1661,7 +1769,11 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
      a literal it silently un-fades a drawing someone deliberately faded, which is how eleven of
      the twenty-eight types came to ignore their own opacity slider. */
   const A = (v = 1) => inAlpha * (d.locked ? 0.65 : 1) * v;
-  ctx.globalAlpha = A(inAlpha);
+  /* A(), not A(inAlpha). A() is ALREADY the drawing's own alpha, so passing it back in multiplied
+     it by itself: a slider set to 50 painted at 25, 30 painted at 9, and by the time the number
+     read 20 the drawing was at four per cent and looked switched off. The control was not
+     ignored - it was applied twice, which is the harder version of the same bug to see. */
+  ctx.globalAlpha = A();
 
   switch (d.type) {
     case 'hline':
@@ -1804,10 +1916,12 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
       const w = Math.abs(pts[1].x - pts[0].x);
       const h = Math.abs(pts[1].y - pts[0].y);
       if (d.gradient) {
-        ctx.save();
-        ctx.fillStyle = fadeFill(ctx, d.color || PALETTE.inkDim, x, y, y + h);
-        ctx.fillRect(x, y, w, h);
-        ctx.restore();
+        /* Through shapeFill like the flat wash beside it: a gradient rectangle is still the
+           rectangle's INSIDE, and it answers to the bucket rather than to the pencil. */
+        shapeFill(ctx, d, col, () => {
+          ctx.fillStyle = fadeFill(ctx, d.fill || d.color || PALETTE.inkDim, x, y, y + h);
+          ctx.fillRect(x, y, w, h);
+        }, 1);
       } else {
         shapeFill(ctx, d, col, () => ctx.fillRect(x, y, w, h));
       }
@@ -2436,11 +2550,10 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
       ctx.lineTo(B.x + wx, B.y + wy);
       ctx.lineTo(A.x + wx, A.y + wy);
       ctx.closePath();
-      ctx.save();
-      ctx.globalAlpha *= 0.1;
-      ctx.fillStyle = col;
-      ctx.fill();
-      ctx.restore();
+      /* Its own fill colour and opacity, like every other closed shape. This was a hard tenth of
+         the LINE colour, so the bucket button on a rotated rectangle moved two values that
+         reached the canvas and were thrown away - a control that does nothing. */
+      shapeFill(ctx, d, col, () => ctx.fill());
       ctx.stroke();
       break;
     }
@@ -2593,16 +2706,16 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
         c2a = c;
         c2b = { x: c.x + (b.x - a.x), y: c.y + (b.y - a.y) };
       }
-      ctx.globalAlpha = A(0.08);
-      ctx.fillStyle = col;
+      /* The wash between the rails is the channel's fill, so it comes from the bucket - same as
+         a rectangle's. The default stays the quiet 0.08 it has always been, because this one
+         spans the whole width of the chart and a tenth reads as a tint over everything. */
       ctx.beginPath();
       ctx.moveTo(a.x, a.y);
       ctx.lineTo(b.x, b.y);
       ctx.lineTo(c2b.x, c2b.y);
       ctx.lineTo(c2a.x, c2a.y);
       ctx.closePath();
-      ctx.fill();
-      ctx.globalAlpha = A();
+      shapeFill(ctx, d, col, () => ctx.fill(), 0.08);
       applyDash(ctx, d);
       ctx.beginPath();
       ctx.moveTo(a.x, a.y);
@@ -2643,15 +2756,13 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
         ctx.lineTo(bx, g.yOf(p2));
         ctx.stroke();
       };
-      ctx.globalAlpha = A(0.07);
-      ctx.fillStyle = col;
       ctx.beginPath();
       ctx.moveTo(ax, g.yOf(r.a.price + 2 * sd));
       ctx.lineTo(bx, g.yOf(r.b.price + 2 * sd));
       ctx.lineTo(bx, g.yOf(r.b.price - 2 * sd));
       ctx.lineTo(ax, g.yOf(r.a.price - 2 * sd));
       ctx.closePath();
-      ctx.fill();
+      shapeFill(ctx, d, col, () => ctx.fill(), 0.07);
       applyDash(ctx, d);
       line(r.a.price, r.b.price, 0.95);
       line(r.a.price + 2 * sd, r.b.price + 2 * sd, 0.55);
@@ -2714,7 +2825,12 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
       break;
   }
 
-  ctx.globalAlpha = A(1);
+  /* FULL WEIGHT, whatever the drawing's opacity says. A handle is chrome - the grip, not the ink -
+     and it has to stay findable on an object that has deliberately been faded away, including one
+     whose outline has been taken to nothing so only its wash shows. Faded with the drawing, a
+     rectangle with no border and no line opacity had nothing to grab and no sign it was even
+     selected. */
+  ctx.globalAlpha = 1;
   /* A brush stroke offers its ENDS. A handle on each of forty captured points renders the
      stroke as a chain of beads and buries the ink under its own grips - and there is nothing
      to grab mid-stroke anyway: freehand points move together, not one by one. */
@@ -2973,7 +3089,14 @@ export function render(ctx, g, layer) {
     /* Per-drawing opacity and dash, applied around paintOne rather than inside it: every shape
        type draws differently and none of them should each have to remember these two. Reset after
        each so one drawing's style can never leak into the next. */
-    const alpha = Number.isFinite(d.opacity) ? Math.max(0.05, d.opacity / 100) : 1;
+    /* THE LINE'S opacity now, not the whole object's - the fill sets its own, absolutely, in
+       shapeFill. And the floor under it only applies when the line is ALL there is: a shape with
+       a wash is allowed to lose its outline completely, which is the owner's "remove the line
+       colour around it", because the wash still says where the object is. A bare line is not: at
+       zero it would be a ghost - present to the hit test, invisible to the eye, recoverable only
+       through the object tree. */
+    const stated = Number.isFinite(d.opacity) ? Math.max(0, Math.min(100, d.opacity)) / 100 : 1;
+    const alpha = Math.max(FILLABLE.has(d.type) && fillAlpha(d) > 0.02 ? 0 : 0.05, stated);
     if (alpha !== 1) ctx.globalAlpha = alpha;
     if (d.dash && DASH_PATTERNS[d.dash]) ctx.setLineDash(DASH_PATTERNS[d.dash]);
     paintOne(ctx, d, g, d.id === state.selected, d.id === state.hover, layer);

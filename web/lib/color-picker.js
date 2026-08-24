@@ -66,6 +66,32 @@ export function toHex({ h, s, v, a }) {
   return a >= 0.999 ? base : base + hex2(a);
 }
 
+/* ---------------------------------------------------------- one opacity, not two
+ *
+ * A colour that carries its own alpha byte, and a slider beside it that also says "opacity", are
+ * two spellings of one number - and whichever one the user reaches for, the other silently
+ * multiplies it: pick a 40% red from this picker while the slider reads 100 and you get 40; move
+ * the slider to 50 and you get 20, with both controls still insisting they are at their own
+ * value. So a surface that owns an opacity control splits the picker's answer the moment it
+ * arrives - the colour keeps the six hex digits, the control keeps the percentage - and folds it
+ * back in when the picker opens, so the picker still shows the truth.
+ */
+
+/** '#rrggbbaa' -> { hex: '#rrggbb', opacity: 0..100 }. An opaque colour comes back at 100. */
+export function splitOpacity(value) {
+  const p = parse(value);
+  if (!p) return { hex: String(value || '#ffffff'), opacity: 100 };
+  return { hex: toHex({ ...p, a: 1 }), opacity: Math.round(p.a * 100) };
+}
+
+/** The inverse: a colour and a percentage as one value, which ctx.fillStyle and CSS both take. */
+export function withOpacity(hex, opacity) {
+  const p = parse(hex);
+  if (!p) return hex;
+  const a = Number.isFinite(opacity) ? Math.max(0, Math.min(100, opacity)) / 100 : 1;
+  return toHex({ ...p, a });
+}
+
 /**
  * Nothing leaves this window until Apply is pressed.
  *
@@ -250,14 +276,16 @@ export function openColorPicker(anchor, value, onApply, onClose, onPreview) {
   function close() {
     pop.remove();
     document.removeEventListener('pointerdown', outside, true);
-    document.removeEventListener('keydown', onKey);
+    document.removeEventListener('keydown', onKey, true);
     if (onClose) onClose();
   }
   const outside = (e) => {
     if (!pop.contains(e.target) && e.target !== anchor) close();
   };
   const onKey = (e) => {
-    if (e.key === 'Escape') close();
+    /* Stopped, not just handled: unstopped, the same press walks on to the chart and deselects the
+       drawing this picker was opened from. Escape dismisses ONE surface. */
+    if (e.key === 'Escape') { e.stopPropagation(); close(); }
     if (e.key === 'Enter' && document.activeElement !== hexIn) {
       onApply(toHex({ h, s, v, a }));
       close();
@@ -266,7 +294,7 @@ export function openColorPicker(anchor, value, onApply, onClose, onPreview) {
   // the listener is added on the NEXT tick, or the click that opened it closes it immediately
   setTimeout(() => {
     document.addEventListener('pointerdown', outside, true);
-    document.addEventListener('keydown', onKey);
+    document.addEventListener('keydown', onKey, true);
   }, 0);
 
   return { close };

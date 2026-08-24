@@ -245,3 +245,161 @@
   cursor: default;
 }
 .ctx-item.ctx-off:hover { background: transparent; }
+
+/* =========================================================== the colour control
+
+   The surface a drawing's colour is chosen on - web/lib/color-control.js - and the row control
+   that opens it. It shares this sheet with the picker on purpose: they are two halves of one
+   instrument, the grid for the colour you recognise and the field for the one you do not, and a
+   thumb or a checkerboard that drifted between them would be visible the moment they open beside
+   each other.
+
+   Paint is the control system's: the buttons wear `chip` and the figure wears `txt`, so this file
+   states geometry and nothing else. */
+
+.cc-pop {
+  position: fixed;
+  z-index: var(--z-picker);
+  /* Ten swatch columns at seventeen and a bit, three-pixel gutters, eight of padding. The width
+     is the grid's, not a round number chosen first and divided afterwards - which is how the
+     eight-wide grey row came to sit in a ten-wide grid with a hole in it. */
+  width: 214px;
+  padding: 8px;
+  background: var(--panel-2);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-surface, 9px);
+  color: var(--ink);
+  font: var(--t-sm) var(--ui);
+  user-select: none;
+}
+
+.cc-grid { display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; }
+
+/* A swatch is a colour, not a control face: no hairline of the product's own over an arbitrary
+   hue, only a dark seal so white on a pale ground still has an edge. */
+.cc-sw {
+  aspect-ratio: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .35);
+  transition: transform var(--t-tap) var(--ease);
+}
+/* The swatch lifts under the pointer - the same response every other swatch in the product gives.
+   Consistency of RESPONSE is most of what makes a set of controls feel like one product. */
+.cc-sw:hover { transform: scale(1.18); z-index: 1; }
+/* SELECTED IS A RING INSIDE THE CELL, not an outline around it. An outline grows the swatch,
+   which shoves the row and clips against the edge of the grid on the first and last column; a
+   knocked-out inner ring states the same thing and moves nothing. */
+.cc-sw.on {
+  box-shadow: inset 0 0 0 2px var(--panel-2), inset 0 0 0 3.5px var(--ink), inset 0 0 0 4.5px rgba(0, 0, 0, .35);
+}
+
+.cc-rule { height: 1px; margin: 9px 0; background: var(--line-2); }
+.cc-row { display: flex; align-items: center; gap: 7px; }
+.cc-label { flex: 0 0 auto; color: var(--ink-dim); font: var(--t-xs) var(--ui); }
+
+/* The opacity track: the colour itself, fading over a checkerboard. */
+.cc-track { position: relative; flex: 1 1 auto; min-width: 60px; height: 14px; cursor: pointer; touch-action: none; }
+.cc-track::before,
+.cc-track::after { content: ''; position: absolute; inset: 4px 0; border-radius: 3px; }
+.cc-track::before {
+  background-image:
+    linear-gradient(45deg, #35353c 25%, transparent 25%, transparent 75%, #35353c 75%),
+    linear-gradient(45deg, #35353c 25%, transparent 25%, transparent 75%, #35353c 75%);
+  background-size: 8px 8px;
+  background-position: 0 0, 4px 4px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .07);
+}
+.cc-track::after { background: linear-gradient(to right, transparent, var(--cc-c, #fff)); }
+/* The picker's thumb, to the pixel: a white ring over whatever it is standing on. */
+.cc-thumb {
+  position: absolute;
+  top: 1px;
+  z-index: 1;
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .6);
+  pointer-events: none;
+}
+
+/* `input.cc-pct`, not `.cc-pct`: the short text field in style.css is `input.txt` and carries a
+   92px width, which a bare class cannot outrank - it stretched the figure across the row and left
+   the track a thumb wide. Same specificity, later sheet. */
+input.cc-pct {
+  flex: 0 0 auto;
+  width: 44px;
+  padding: 0 6px;
+  text-align: right;
+}
+
+/* The opacity row runs label - track - figure; the action row is two buttons. Both are .cc-row,
+   and each says only where it differs. */
+.cc-opa { gap: 8px; }
+.cc-act { gap: 6px; }
+.cc-none,
+.cc-custom { display: inline-flex; align-items: center; gap: 6px; padding: 0 8px; }
+.cc-custom { flex: 1 1 auto; min-width: 0; justify-content: flex-start; }
+.cc-hex { font: var(--t-xs) var(--mono); text-transform: lowercase; }
+
+/* The swatch inside each of the two buttons, over the same checkerboard the track uses, so a
+   colour at forty per cent looks like one rather than like a duller colour at full strength. */
+.cc-customsw,
+.cc-slash,
+.cc-chipsw {
+  position: relative;
+  flex: 0 0 auto;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .4);
+  background-image:
+    linear-gradient(45deg, #35353c 25%, transparent 25%, transparent 75%, #35353c 75%),
+    linear-gradient(45deg, #35353c 25%, transparent 25%, transparent 75%, #35353c 75%);
+  background-size: 6px 6px;
+  background-position: 0 0, 3px 3px;
+}
+.cc-customsw::after,
+.cc-chipsw::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 3px;
+  background: var(--cc-c, #fff);
+  opacity: var(--cc-a, 1);
+}
+/* NO COLOUR, drawn the way every drawing tool draws it: an empty square with one diagonal
+   through it. A word alone would be a checkbox; the mark is what makes it read at a glance. */
+.cc-slash { background-image: none; box-shadow: inset 0 0 0 1px var(--c-line-hover); }
+.cc-slash::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top right, transparent calc(50% - 0.7px), #f23645 calc(50% - 0.7px), #f23645 calc(50% + 0.7px), transparent calc(50% + 0.7px));
+}
+
+/* THE ROW CONTROL: the same instrument where a settings window puts a label beside it. */
+.cc-chip { display: inline-flex; align-items: center; gap: 7px; padding: 0 9px; }
+.cc-chippct { font: var(--t-xs) var(--mono); }
+/* A channel that is switched off says so in the control that opens it, rather than only inside.
+   Without this a rectangle with no border showed a border swatch of its last colour. */
+.cc-chip.cc-off .cc-chipsw,
+.cc-pop.cc-off .cc-customsw { box-shadow: inset 0 0 0 1px var(--c-line-hover); }
+.cc-chip.cc-off .cc-chipsw::after,
+.cc-pop.cc-off .cc-customsw::after { opacity: .15; }
+
+/* Under a finger. The track is the one control here that is DRAGGED, so it gets the thumb-sized
+   target the rest of the product's sliders already take; the swatches are tapped, and a 17px cell
+   in a grid of eighty is deliberately not enlarged - the grid would not fit the screen, and the
+   full picker one button away is the coarse-pointer answer for an exact colour. */
+@media (pointer: coarse) {
+  .cc-track { height: 26px; }
+  .cc-thumb { top: 7px; width: 16px; height: 16px; margin-left: -8px; }
+  .cc-track::before,
+  .cc-track::after { inset: 10px 0; }
+}

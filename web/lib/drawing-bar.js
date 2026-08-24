@@ -11,102 +11,15 @@
 
 import * as Tools from './tools.js';
 import { openDrawingDialog } from './drawing-dialog.js';
-import { openColorPicker } from './color-picker.js';
+import { openColourPop, closeColourPop, colourPopOwner } from './color-control.js';
 import { attachTip } from './chrome.js';
 
-/* The reference's palette, as a grid: a grey ramp, then seven hue columns in six tints from
-   pale to deep. Fixed, so the same cell is the same colour in every window. */
-const PALETTE_ROWS = [
-  ['#ffffff', '#d9d9d9', '#b3b3b3', '#8c8c8c', '#666666', '#404040', '#262626', '#000000'],
-  ['#f23645', '#ff9800', '#ffeb3b', '#4caf50', '#089981', '#00bcd4', '#2962ff', '#673ab7', '#9c27b0', '#e91e63'],
-  ['#fccbcd', '#ffe0b2', '#fff9c4', '#c8e6c9', '#ace5dc', '#b2ebf2', '#bbd9fb', '#d1c4e9', '#e1bee7', '#f8bbd0'],
-  ['#faa1a4', '#ffcc80', '#fff59d', '#a5d6a7', '#70ccbd', '#80deea', '#90bff9', '#b39ddb', '#ce93d8', '#f48fb1'],
-  ['#f77c80', '#ffb74d', '#fff176', '#81c784', '#42bda8', '#4dd0e1', '#5b9cf6', '#9575cd', '#ba68c8', '#f06292'],
-  ['#f7525f', '#ffa726', '#ffee58', '#66bb6a', '#22ab94', '#26c6da', '#3179f5', '#7e57c2', '#ab47bc', '#ec407a'],
-  ['#b22833', '#f57c00', '#fbc02d', '#388e3c', '#056656', '#0097a7', '#1848cc', '#512da8', '#7b1fa2', '#c2185b'],
-  ['#801922', '#e65100', '#f57f17', '#1b5e20', '#00332b', '#006064', '#0c3299', '#311b92', '#4a148c', '#880e4f'],
-];
-
-const FILLABLE = new Set(['rect', 'rotrect', 'circle', 'ellipse', 'triangle', 'pchannel', 'flatchan', 'dchannel', 'regtrend', 'highlight']);
 const TEXTABLE = new Set(['hline', 'hray', 'trend', 'arrow', 'ray', 'extline', 'text']);
 const DASHABLE = new Set(['hline', 'hray', 'trend', 'arrow', 'ray', 'extline', 'crossline', 'infoline', 'trendangle',
   'pchannel', 'regtrend', 'flatchan', 'dchannel', 'pitchfork', 'schiff', 'mschiff', 'insidefork', 'path', 'polyline', 'rect', 'avwap']);
 
-/* The colour pop: the palette grid, a custom colour, and the opacity slider - drawn, not native. */
-function colourPop(p, current, opacity, onColour, onOpacity, onPreview) {
-  const grid = el('div', 'dw-pal');
-  for (const row of PALETTE_ROWS) {
-    const r = el('div', 'dw-palrow');
-    for (const c of row) {
-      const sw = el('button', 'dw-palsw' + ((current || '').toLowerCase() === c ? ' on' : ''));
-      sw.type = 'button';
-      sw.style.background = c;
-      sw.addEventListener('click', () => onColour(c));
-      r.appendChild(sw);
-    }
-    grid.appendChild(r);
-  }
-  p.appendChild(grid);
-  p.appendChild(el('div', 'dw-palrule'));
-  const customRow = el('div', 'dw-palcustom');
-  const cur = el('span', 'dw-palcur');
-  cur.style.background = current || '#ffffff';
-  const plus = el('button', 'dw-palplus');
-  plus.type = 'button';
-  plus.appendChild(lucide('plus', 13));
-  plus.addEventListener('click', (e) => {
-    e.stopPropagation();
-    openColorPicker(plus, current || '#ffffff', (v) => onColour(v), () => {}, (v) => onPreview && onPreview(v));
-  });
-  customRow.append(cur, plus);
-  p.appendChild(customRow);
-  if (onOpacity) {
-    p.appendChild(el('div', 'dw-pallabel', 'Opacity'));
-    const wrap = el('div', 'dw-opa');
-    const track = el('div', 'dw-opatrack');
-    const fill = el('div', 'dw-opafill');
-    const thumb = el('div', 'dw-opathumb');
-    track.append(fill, thumb);
-    const val = el('span', 'dw-opaval', `${Math.round(opacity)}%`);
-    const paint = (o) => {
-      fill.style.width = `${o}%`;
-      thumb.style.left = `${o}%`;
-      val.textContent = `${Math.round(o)}%`;
-    };
-    paint(opacity);
-    let dragging = false;
-    const at = (x) => {
-      const r = track.getBoundingClientRect();
-      return Math.max(0, Math.min(100, ((x - r.left) / Math.max(1, r.width)) * 100));
-    };
-    track.addEventListener('pointerdown', (e) => {
-      dragging = true;
-      track.setPointerCapture(e.pointerId);
-      const o = at(e.clientX);
-      paint(o);
-      onOpacity(o, true);
-    });
-    track.addEventListener('pointermove', (e) => {
-      if (!dragging) return;
-      const o = at(e.clientX);
-      paint(o);
-      onOpacity(o, true);
-    });
-    const end = (e) => {
-      if (!dragging) return;
-      dragging = false;
-      try { track.releasePointerCapture(e.pointerId); } catch { /* released */ }
-      onOpacity(at(e.clientX), false);
-    };
-    track.addEventListener('pointerup', end);
-    track.addEventListener('pointercancel', end);
-    wrap.append(track, val);
-    p.appendChild(wrap);
-  }
-}
 import { askText } from './ask.js';
 import { lucide } from './icons.js';
-import { SWATCHES } from './draw.js';
 
 let bar = null;
 let pop = null;
@@ -118,6 +31,17 @@ const el = (tag, cls, text) => {
   if (text != null) n.textContent = text;
   return n;
 };
+
+/* The underline beneath a colour button, told the truth: the colour, its opacity, and whether the
+   channel is switched off at all. */
+function paintColourBar(btn, { colour, opacity }) {
+  const bar = btn.querySelector('.dw-colbar');
+  if (!bar) return;
+  const off = !(opacity > 0);
+  bar.classList.toggle('dw-coloff', off);
+  bar.style.setProperty('--cc-c', colour || '#ffffff');
+  bar.style.setProperty('--cc-a', String(Math.max(0, Math.min(100, opacity)) / 100));
+}
 
 function closePop() {
   if (pop) {
@@ -149,15 +73,6 @@ function build(id) {
     closePop();
     onChange();
   };
-  /* A colour or opacity change keeps the pop open: the reference lets you keep adjusting. */
-  const setKeep = (k, v) => {
-    Tools.setProp(id, k, v);
-    onChange();
-  };
-  const preview = (changes) => {
-    Tools.patch(id, changes, { silent: true });
-    onChange();
-  };
   const mkBtn = (key, title, cls) => {
     const b = el('button', 'dw-btn' + (cls ? ' ' + cls : ''));
     b.type = 'button';
@@ -167,48 +82,35 @@ function build(id) {
   };
   /* A colour button wears its colour as an underline beneath the glyph - the reference's
      pencil / bucket / T. */
-  const colourBtn = (key, title, icon, colour) => {
+  const colourBtn = (key, title, icon, value) => {
     const b = mkBtn(key, title, 'dw-colbtn');
     b.appendChild(lucide(icon, 15));
-    const bar = el('i', 'dw-colbar');
-    bar.style.background = colour || 'transparent';
-    b.appendChild(bar);
+    b.appendChild(el('i', 'dw-colbar'));
+    paintColourBar(b, value);
     return b;
   };
 
-  // stroke colour + opacity
-  const drawnIn = d.color || Tools.defaultColorFor(d.type);
-  const pencil = colourBtn('stroke', 'Line colour', 'pencil', drawnIn);
-  pencil.addEventListener('click', () => popover(pencil, (p) => colourPop(
-    p, drawnIn, d.opacity == null ? 100 : d.opacity,
-    (c) => setKeep('color', c),
-    (o, live) => { if (live) preview({ opacity: o }); else setKeep('opacity', o >= 100 ? null : Math.round(o)); },
-    (c) => preview({ color: c }),
-  )));
-  node.appendChild(pencil);
-
-  // fill colour + opacity, on the shapes that have an inside
-  if (FILLABLE.has(d.type)) {
-    const bucket = colourBtn('fill', 'Fill colour', 'paintBucket', d.fill || d.color || '#e6e6e8');
-    bucket.addEventListener('click', () => popover(bucket, (p) => colourPop(
-      p, d.fill || d.color || '#e6e6e8', d.fillOpacity == null ? 10 : d.fillOpacity,
-      (c) => setKeep('fill', c),
-      (o, live) => { if (live) preview({ fillOpacity: o }); else setKeep('fillOpacity', Math.round(o)); },
-      (c) => preview({ fill: c }),
-    )));
-    node.appendChild(bucket);
-  }
-
-  // text colour, on the drawings that carry words
-  if (TEXTABLE.has(d.type)) {
-    const tcol = colourBtn('text', 'Text colour', 'text', d.labelColor || d.color || '#e6e6e8');
-    tcol.addEventListener('click', () => popover(tcol, (p) => colourPop(
-      p, d.labelColor || d.color || '#e6e6e8', null,
-      (c) => setKeep('labelColor', c),
-      null,
-      (c) => preview({ labelColor: c }),
-    )));
-    node.appendChild(tcol);
+  /* THE COLOUR CHANNELS, off the drawing model's own list rather than three copies of it here.
+     Each button wears its channel's colour AT ITS OPACITY - over a checkerboard, so a fill at ten
+     per cent looks like a fill at ten per cent and not like a slightly duller colour - and a
+     channel that is switched off wears the empty square with a slash through it. The bar used to
+     paint a solid bar of the last colour under every glyph, which said "there is a border here"
+     on a rectangle that had none. */
+  for (const ch of Tools.colourChannels(id)) {
+    const b = colourBtn(ch.key, ch.title, ch.icon, ch.get());
+    b.addEventListener('click', () => {
+      closePop();
+      openColourPop(b, {
+        get: ch.get,
+        set: (v, live) => {
+          Tools.patch(id, ch.patch(v), { silent: live });
+          paintColourBar(b, ch.get());
+          onChange();
+        },
+        noneLabel: ch.noneLabel,
+      });
+    });
+    node.appendChild(b);
   }
 
   // thickness: a sample and the figure, the rows drawn as strokes
@@ -323,14 +225,19 @@ export function sync(canvas, geom, change) {
       bar = null;
     }
     closePop();
+    closeColourPop();
     return;
   }
 
   /* Rebuilding every frame would drop an open popover and steal focus mid-click, so the bar is
    * rebuilt only when the selection or the properties it displays have actually changed. */
   const d = Tools.getDrawing(id);
-  const sig = `${id}|${d.color}|${d.width}|${d.locked}|${d.hidden}|${d.fill}|${d.labelColor}|${d.dash}`;
-  if (!bar || bar.dataset.sig !== sig) {
+  const sig = `${id}|${d.color}|${d.opacity}|${d.width}|${d.locked}|${d.hidden}|${d.fill}|${d.fillOpacity}|${d.labelColor}|${d.dash}`;
+  /* NOT WHILE A COLOUR SURFACE IS OPEN OFF THIS BAR. Every click in that surface changes a value
+     the signature is made of, so rebuilding on it would tear the anchor out from under the pop
+     between one swatch and the next. The buttons repaint themselves in place instead, which is
+     what they are for. */
+  if ((!bar || bar.dataset.sig !== sig) && !(bar && bar.contains(colourPopOwner()))) {
     const fresh = build(id);
     if (!fresh) return;
     fresh.dataset.sig = sig;
