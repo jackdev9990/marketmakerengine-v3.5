@@ -40,6 +40,11 @@ process.env.HL_UNSTAKE_MS = '7000';
 /* No rotation of its own: this drives reconcile() directly, so the pass must not also be out
    spending the venue's budget on the real leaderboard while it runs. */
 process.env.HL_STAKE_TICK_MS = '3600000';
+/* A FIXED MARK. What this file is worth checking on is which balance movements become rows and
+   which do not; none of that is about the price, and asking the venue for one over an endpoint
+   that answers 429 often enough to see it in a minute of testing turns the run into a coin toss.
+   $44.31 is roughly where HYPE was when these rows were designed. */
+process.env.HL_STAKE_PRICE = '44.31';
 
 const { reconcile, startHlStake, hlStakeStatus } = await import('../src/live/hlStake.ts');
 
@@ -92,12 +97,13 @@ check('a balance falling is not a Staked row', rows.length === 0, `${rows.length
 
 /* THE STAKE. */
 reconcile(OTHER, { delegated: 1_000_000 + STAKED, queued: 0 });
-const dep = await waitRow((r) => r.stake === 'staked');
+const dep = await waitRow((r) => r.stake === 'staked', 25000);
 check('a delegated balance rising past the floor is a Staked row', !!dep);
 if (dep) {
   check('for the amount that moved, not the balance', Math.abs(dep.size - STAKED) < 0.01,
     `${dep.size} vs ${STAKED}`);
-  check('priced, so it sorts and filters with every other row', dep.usd > 0 && dep.price > 0,
+  check('priced from the mark, so it sorts and filters with every other row',
+    dep.price === 44.31 && Math.abs(dep.usd - STAKED * 44.31) < 1,
     `$${Math.round(dep.usd).toLocaleString()} at $${dep.price}`);
   check('and it names the wallet', dep.address === OTHER);
   check('and it is HYPE', dep.coin === 'HYPE');
@@ -108,7 +114,7 @@ if (dep) {
    off the venue's own ledger, every one 7.00000 days, worst 1.1 seconds. */
 const before = rows.length;
 reconcile(WHALE, { delegated: 13_752_620 - QUEUED, queued: QUEUED });
-const init = await waitRow((r) => r.stake === 'unstake');
+const init = await waitRow((r) => r.stake === 'unstake', 25000);
 await settle();
 check('a pending withdrawal appearing is an Unstake Initiated row', !!init);
 if (init) {
@@ -127,16 +133,27 @@ check('the floor is the measured one', st.floorHype === 100_000, `${st.floorHype
 /* IT IS ON DISK, which is the whole reason this file touches disk: a seven-day timer in memory, on
    a box that deploys several times a day, never fires. */
 check('the queue is on disk', existsSync(QUEUE));
-const saved = existsSync(QUEUE) ? JSON.parse(readFileSync(QUEUE, 'utf8')) : [];
-check('with one entry for the withdrawal', saved.length === 1, `${saved.length} entries`);
-if (saved[0]) {
+const read = () => (existsSync(QUEUE) ? JSON.parse(readFileSync(QUEUE, 'utf8')) : {});
+const saved = read();
+check('with one entry for the withdrawal', saved.pending?.length === 1, `${saved.pending?.length} entries`);
+if (saved.pending?.[0]) {
   check('and it remembers the amount, not just the time',
-    Math.abs(saved[0].size - QUEUED) < 0.01);
+    Math.abs(saved.pending[0].size - QUEUED) < 0.01);
 }
+/* AND THE WALK IS IN THERE TOO, which is the other thing this file is for. The slow walk takes
+   forty minutes over six thousand accounts and this box is deployed to every few minutes: started
+   from zero each time it never finished, so the rotation that publishes rows never began. Every
+   wallet already read has to survive a restart, and so does the place the walk got to. */
+check('the wallets already read are on disk with it',
+  Array.isArray(saved.held) && saved.held.length >= 2, `${saved.held?.length ?? 0} wallets`);
+check('each with the balances they were last seen holding',
+  saved.held?.every((r) => Array.isArray(r) && typeof r[0] === 'string' && Number.isFinite(r[1]) && Number.isFinite(r[2])));
+check('and where the walk had got to', Number.isFinite(saved.discoverCursor),
+  `cursor ${saved.discoverCursor}`);
 
 /* AND THE MATURITY PRINTS, on its own, with nothing arriving to prompt it. Either the sweep emits
    it or the feed silently loses a row a week. */
-const fin = await waitRow((r) => r.stake === 'unstaked', 20000);
+const fin = await waitRow((r) => r.stake === 'unstaked', 25000);
 await settle();
 check('the withdrawal matures into an Unstake Finalized row', !!fin);
 if (fin) {
@@ -146,8 +163,16 @@ if (fin) {
   check('and it names the same wallet', fin.address === WHALE);
 }
 check('the queue is empty afterwards', hlStakeStatus().pending === 0, `${hlStakeStatus().pending} left`);
-check('and the file no longer holds it',
-  !existsSync(QUEUE) || JSON.parse(readFileSync(QUEUE, 'utf8')).length === 0);
+check('and the file no longer holds it', (read().pending ?? []).length === 0);
+
+/* A RESTART RESUMES rather than starting over - the whole point of writing the walk down. Loading
+   the module a second time is as close to a restart as a gate gets: same file, fresh state. */
+const fresh = await import(`../src/live/hlStake.ts?restart=${Date.now()}`);
+const after = [];
+fresh.startHlStake((e) => after.push(e), () => []);
+const st2 = fresh.hlStakeStatus();
+check('a restart resumes the wallets it had already read', st2.known >= 2, `${st2.known} known`);
+check('and does not republish their balances as new rows', after.length === 0, `${after.length} rows`);
 
 rmSync(QUEUE, { force: true });
 

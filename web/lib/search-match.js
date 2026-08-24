@@ -40,7 +40,7 @@ export const SYNONYMS = {
   im: 'imbalance boxes',
   sib: 'stacked imbalances',
   rekt: 'liquidations forced closes',
-  liq: 'liquidity heatmap',
+  liq: 'order book heatmap liquidity depth resting limit orders bookmap',
   dom: 'depth of market order book',
   ma: 'moving average',
   bb: 'bollinger bands',

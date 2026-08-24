@@ -16,6 +16,7 @@
  * subscription and one binning pass.
  */
 import { subscribeBybitBook, type BookSnapshot } from './bybitBook.js';
+import { niceStep } from './depthJournal.js';
 
 /** One binned picture of the book: price -> resting size each side. */
 export interface DepthSnap {
@@ -89,6 +90,21 @@ function bin(book: BookSnapshot, step: number): DepthSnap | null {
   return { ts: book.ts || Date.now(), mid, step, bins: out, lo: book.lo ?? null, hi: book.hi ?? null };
 }
 
+/* AUTO STEP, and it is the journal's rule on purpose.
+ *
+ * The live tail and the recorded past are drawn into the same field, so they have to be binned
+ * the same way - a tail at ten dollars over a history at five paints its own columns twice as
+ * tall as the ones beside them, which reads as a seam at the live edge. Both now size the step
+ * against the reach the venue actually serves, which is about one per cent on Bybit inverse.
+ * `step<=0` from a caller means "you decide". */
+function autoStep(book: BookSnapshot): number {
+  const mid = (book.b[0]![0] + book.a[0]![0]) / 2;
+  const lo = book.lo ?? 0;
+  const hi = book.hi ?? 0;
+  const reach = hi > lo ? hi - lo : mid * 0.02;
+  return niceStep(Math.min(mid * 0.04, reach) / 350);
+}
+
 function roomFor(symbol: string, step: number): Room {
   const key = `${symbol}|${step}`;
   let room = rooms.get(key);
@@ -107,10 +123,11 @@ function roomFor(symbol: string, step: number): Room {
   room.off = subscribeBybitBook(symbol, (b) => {
     if (b.full === false) return;
     room!.last = b;
+    if (!(room!.step > 0) && b.b?.length && b.a?.length) room!.step = autoStep(b);
   }, LEVELS);
   room.timer = setInterval(() => {
     const r = rooms.get(key);
-    if (!r || !r.last) return;
+    if (!r || !r.last || !(r.step > 0)) return;
     const snap = bin(r.last, r.step);
     if (!snap) return;
     r.ring.push(snap);

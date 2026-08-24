@@ -176,7 +176,7 @@ const INDICATOR_MENU = [
   { sep: true },
   { label: 'CPR - Composite profile Right', path: 'profile.show' },
   { label: 'Mrk - Auto-Markers', path: 'markers.show' },
-  { label: 'Liquidity heatmap', path: 'liq.show' },
+  { label: 'Heat - Order book heatmap', path: 'liq.show' },
   /* Two different questions, one letter apart in the name, so both say which. The heatmap above is
      resting ORDER BOOK depth - what people are currently willing to do and can cancel. This is
      where open positions get FORCED out. */

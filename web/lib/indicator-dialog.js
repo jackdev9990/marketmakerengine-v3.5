@@ -266,6 +266,19 @@ export const INDICATORS = {
     ],
   },
 
+  liq: {
+    title: 'Order book heatmap',
+    tabs: [
+      { id: 'liq', label: 'Order book heatmap', rows: [
+        { note: 'Resting limit orders drawn against TIME. The whole Bybit ladder is summed into price bins every few seconds; each bin is a cell, coloured by how much size is parked there. An order that sits at one price for hours comes out as a horizontal line, and the line STOPS where it was filled or pulled - which is the difference between a level somebody defended and a level somebody advertised. Different question to the order book ON the chart (that one is the book RIGHT NOW, drawn as bars along the price axis) and to the DOM and Tape panel (the ladder in its own column). It reaches back as far as depth has been recorded here: no venue publishes an archive of resting orders, so a window from before the recording started is honestly blank rather than filled in.' },
+        'liq.show',
+        { row: ['liq.lowerPct', 'liq.upperPct'], label: 'Cut-offs (lower, upper)' },
+        'liq.scheme',
+        'liq.opacity',
+      ] },
+    ],
+  },
+
   dbook: {
     title: 'Order book on chart',
     tabs: [

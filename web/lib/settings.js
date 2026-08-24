@@ -298,8 +298,19 @@ export function defaults() {
           + 'turning into soup on hair-thin bars; at 40 it was hiding the numbers across most of '
           + 'the range a footprint is actually read at.'),
         minClusterPx: num('Minimum cluster height to draw', 1.5, 0.5, 20, 0.5,
-          'Below this many pixels per price row the chart falls back to plain candles. Raising the '
-          + 'tick multiplier makes rows shorter, so a high value here silently hides the clusters.'),
+          'The shortest a drawn cluster row may be. Below it the chart merges price rows to keep '
+          + 'the footprint on screen, and falls back to plain candles only when merging cannot '
+          + 'reach it either.'),
+        /* The answer to "I have to zoom in a lot to see the cluster". A tick row is a fixed
+           number of DOLLARS, so its height in pixels is set by the zoom - and on a zoomed-out
+           one-minute chart it is a fraction of a pixel, which used to mean no footprint at all.
+           Merging draws K ticks as one row instead, which is what the tick multiplier does by
+           hand. Off restores the old behaviour exactly: rows stay one tick and the ladder
+           disappears below the floor above. */
+        clusterAutoMerge: bool('Merge rows when zoomed out', true,
+          'Draws several ticks as one cluster row when a single tick is too short to see, so the '
+          + 'footprint stays on screen as you zoom out instead of falling back to candles. Cell '
+          + 'numbers are never merged - a printed figure is always one tick.'),
         showZeroClusters: bool('Show zero clusters', false),
         shortNumbers: bool('Short numbers', true, '1.2k instead of 1,234'),
         /* SHOWN AS IT ACTUALLY IS, and disabled, because it was a control that lied.
@@ -1140,15 +1151,28 @@ export function defaults() {
     },
 
     liq: {
-      title: 'Liquidity heatmap (Hyperliquid)',
+      title: 'Order book heatmap',
       fields: {
-        show: bool('Show liquidity heatmap', false,
-          'Hyperliquid L2 depth as price-aligned bands + a live-edge heat ribbon. Live only.'),
-        step: num('Price bin size ($)', 10, 1, 1000, 1,
-          'Resting size is summed into bins of this width'),
-        rangePct: num('Range from mid (%)', 3, 0.5, 20, 0.5,
-          'How far above and below the mid to keep bins'),
-        opacity: num('Opacity', 60, 5, 100, 5),
+        show: bool('Show the order book heatmap', false,
+          'Resting limit orders, drawn against time: every price level is a cell coloured by how '
+          + 'much size is parked there, so an order that sits for hours comes out as a horizontal '
+          + 'line, and the line STOPS the moment it is filled or pulled. Bybit, and it reaches '
+          + 'back as far as the book has been recorded here - no venue publishes an archive of '
+          + 'resting depth, so what was not recorded never existed.'),
+        lowerPct: num('Lower cut-off (%)', 1, 0, 100, 0.5,
+          'Anything smaller than this share of the biggest resting size on screen is not drawn at '
+          + 'all. One per cent still leaves about a third of the book on the map, as the faint '
+          + 'cloud that follows price; five leaves an eighth, and twenty-five leaves the walls '
+          + 'and nothing else. Measured on fifteen minutes of real BTCUSD depth.'),
+        upperPct: num('Upper cut-off (%)', 80, 1, 100, 1,
+          'Anything at or above this share of the biggest resting size gets the top colour, and '
+          + 'everything between the two cut-offs is graded across the ramp - in LOG steps, because '
+          + 'resting size spans three orders of magnitude and a linear grade puts almost all of it '
+          + 'at one end. Lower it to make medium levels glow; raise it to keep only true walls hot.'),
+        scheme: pick('Colour scale', 'Thermal', ['Thermal', 'Mono'],
+          'Thermal is the reference look - blue through teal and green to a hot crest. Mono is '
+          + 'one grey ramp, for when the candles should stay the loudest thing on the chart.'),
+        opacity: num('Opacity', 90, 5, 100, 5),
       },
     },
 
@@ -1243,6 +1267,12 @@ const PATCHES = [
      two dead fields (offsetPct, autoScale) are dropped for tidiness; splitHorizontally and the
      live panel's floor are dropped so they take the new defaults. Anyone who genuinely wants a
      split still has the control. */
+  /* The liquidity heatmap became an ORDER BOOK heatmap: a different source (Bybit's real ladder,
+     not Hyperliquid's twenty buckets), a different geometry (placed in time, not stretched across
+     the pane) and a different set of controls. Its bin size and range are the server's business
+     now - they follow the pane and the recording - and the two that survive carry new defaults a
+     saved workspace would otherwise pin to the old wash. */
+  { id: 'liq-order-book-heatmap-2026-08-24', drop: { liq: ['step', 'rangePct', 'opacity'] } },
   {
     id: 'bigtrades-placed-not-arranged-2026-08-24',
     drop: {

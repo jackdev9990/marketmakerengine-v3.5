@@ -3878,6 +3878,21 @@ function draw() {
   window.__clusDiag = { mode: cfg('chart.clusterMode'), bw, cellH, clusCellH, mergeK, tick, count: S.vp.count, showClusters };
   clusterMerged = showClusters && mergeK > 1 ? mergeK : 0;
 
+  /* WHERE A BAR ACTUALLY IS, which stops being the middle of its slot the moment the footprint
+   * splits that slot in two.
+   *
+   * Once a cluster grid is wide enough to earn it, the candle stands in its own LEFT gutter and
+   * the cells take the rest - the reference's arrangement and the owner's own words. Everything
+   * BELOW the price pane went on measuring from the slot's CENTRE, so on a 328px bar the open
+   * interest candle sat 151 pixels to the right of the candle it belongs to. Measured, not
+   * guessed: candle wicks at 68 / 397 / 725 / 1050 against OI columns centred on 217 / 544 / 873
+   * / 1201, same frame. "It should be on the same linear vertical axis line."
+   *
+   * One anchor, derived once, so the panes and the crosshair can never disagree with the candle
+   * about where a bar is. With no gutter it IS the slot centre and not a pixel moves. */
+  const gutterW = showClusters && cw >= 90 ? Math.min(26, cw * 0.18) : 0;
+  const anchorX = gutterW ? (k) => barX(k) - (cw - gutterW) / 2 : barX;
+
   /* Bid-Ask prints two numbers per cell and needs about twice the width of Volume or Delta. At a
      phone's bar width that is the difference between a full footprint and none at all, and the
      mode is one tap away on the toolbar - if you know that is the problem. */
@@ -4107,7 +4122,6 @@ function draw() {
        * words. The candle is then never over the cells, so it draws at full strength; the
        * centred-slim treatment stays for narrower bars, where a gutter would starve the numbers
        * of the pixels they need. */
-      const gutterW = cw >= 90 ? Math.min(26, cw * 0.18) : 0;
       const geomClus = gutterW ? { ...geom, x: geom.x + gutterW, w: cw - gutterW } : geom;
       const ccBar = gutterW ? { ...cc, candleGutterW: gutterW, noCenterGutter: true } : cc;
       /* The fill pass draws the MERGED ladder on the merged lattice - a row is clusTick tall in
@@ -4799,7 +4813,12 @@ function draw() {
      panes.js and not one of them snapped: the CVD line's zero rule, every delta bar, every open
      interest candle and every label was placed at whatever fraction of a device pixel it landed
      on. Same flag as the bars, so a pan stays smooth and the resting frame is sharp. */
-  const pg = { plotW: barsW, barX, barW: bw, labelFont: cfg('chart.indicatorLabelFontSize'), fullW: W, axisX: plotW,
+  /* THE PANES MEASURE FROM THE CANDLE, not from the slot - see anchorX. Off a footprint the
+     two are the same number. `hoverIndex` is the bar under the crosshair, in the SLICE the
+     panes are handed, so a pane header can read the bar being pointed at instead of always
+     the newest one: that is what makes the alignment checkable rather than merely true. */
+  const pg = { plotW: barsW, barX: anchorX, barW: bw, labelFont: cfg('chart.indicatorLabelFontSize'), fullW: W, axisX: plotW,
+    hoverIndex: S.hover != null ? S.hover - view.from : null,
     dpr: Math.min(2, devicePixelRatio || 1), crisp: still,
     /* Painters that carry their own controls (the FPBS legend's X) register the hit here. */
     paneHit: (h) => paneHits.push(h) };
@@ -5144,8 +5163,12 @@ function draw() {
   if (cfg('grid.showCrosshair') && S.cursor) {
     const { x, y } = S.cursor;
     if (x <= barsW) {
+      /* Snapped, the crosshair lands on the CANDLE - the same anchor the panes below it use - so
+         the one vertical line runs through the candle and through the middle of that bar's open
+         interest candle. Snapping to the slot centre put it 151px to the right of the candle on a
+         wide footprint bar, which is a ruler that measures the wrong thing. */
       const snapX = cfg('grid.snapCrosshair') && S.hover != null
-        ? barX(S.hover - view.from)
+        ? anchorX(S.hover - view.from)
         : x;
       /* The cursor SET, as the reference offers it: Cross draws the full crosshair; Dot, Arrow,
          Demonstration and Eraser replace the pointer instead.

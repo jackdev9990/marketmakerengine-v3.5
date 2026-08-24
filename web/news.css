@@ -476,7 +476,7 @@
   font-size: var(--t-sm);
   color: var(--ink-faint);
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: var(--tr-micro);
   padding-right: 4px;
 }
 

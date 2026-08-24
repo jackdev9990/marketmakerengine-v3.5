@@ -17,6 +17,7 @@ import { join } from 'node:path';
 import { startRecording as startBybit } from './bybitLive.js';
 import { tapeFeedFor, TAPE_FEED_VENUES } from './feeds.js';
 import { flushJournal, sweepJournal, journalDir, setJournalRecording } from './tapeJournal.js';
+import { recordDepth, setDepthRecording, sweepDepthJournal } from './depthJournal.js';
 import { parseTapeCsv, parseTapeCsvChunked, importTrades, journalOffsetFor, tailWindow } from '../ingest/importTape.js';
 import { startIntegrity } from './integrity.js';
 import { acquireRecorderLock, releaseRecorderLock, recorderLockStatus } from './recorderLock.js';
@@ -181,6 +182,7 @@ export async function runJournalImport(): Promise<void> {
     }
   }
   await sweepJournal();
+  await sweepDepthJournal();
 }
 
 /* On-demand fold, synchronous, for the request path: a viewer asking for TODAY must not see the
@@ -247,6 +249,20 @@ export function startRecorder(port: number | null = null): void {
        journal against the venue's own kline, and that comparison is written for Bybit, so it is
        still handed only Bybit's symbols. A Binance equivalent is the obvious next piece. */
     startIntegrity(() => recordedSymbols('bybit'));
+    /* THE ORDER BOOK GOES TO DISK TOO, and it is deliberately a short list.
+     *
+     * The tape is recorded for every dataset on the box because a trade is a few bytes and the
+     * archive eventually covers it anyway. Depth is neither: no venue publishes an archive of
+     * resting orders, so what is not written here never existed, and a symbol-day costs about
+     * twenty megabytes. Recording all fifteen datasets would be three hundred a day for books
+     * nobody has ever opened the heatmap on. So it is an explicit list, defaulting to the
+     * instrument this chart opens on. DEPTH_SYMBOLS widens it. */
+    setDepthRecording(true);
+    const depthWanted = (process.env.DEPTH_SYMBOLS ?? 'BTCUSD').split(',').map((s) => s.trim()).filter(Boolean);
+    const bybitHave = new Set(recordedSymbols('bybit'));
+    const depthOn = depthWanted.filter((s) => bybitHave.has(s));
+    for (const s of depthOn) recordDepth('bybit', s);
+    if (depthOn.length) console.log(`[depth] recording book for ${depthOn.join(', ')}`);
     /* NEW DATASETS ARRIVE WHILE THIS IS RUNNING. A backfill - the CLI, or the picker's fetch-on-
        demand when somebody opens an instrument nobody held - creates a folder under data/bars,
        and until this re-scanned, that instrument was recorded only from the next restart. Which

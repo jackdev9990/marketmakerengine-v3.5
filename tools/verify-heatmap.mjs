@@ -1,14 +1,16 @@
-/* The liquidity heatmap.
+/* The order book heatmap, as PIXELS.
  *
  * This file exists because of a bug that could not be seen by reading and could not be caught by
  * any other check: `for (const [px, bid, ask] of agg)` over a Map yields [key, value] PAIRS, so
- * `bid` was the whole value array and `ask` was undefined. Math.max(array, undefined) is NaN,
- * Math.log(1 + NaN) is NaN, and heat(NaN) falls past every stop and returns the last one - the
- * brightest red. Every cell on the map painted identical bright red, which is exactly what was
- * reported: "it is just a red line".
+ * every cell painted the same bright red and the report was "it is just a red line". Nothing
+ * threw. The renderer ran, the coordinates were finite. Only looking at the colours catches it.
  *
- * Nothing threw. The renderer ran, the coordinates were finite, the ops were counted. Only
- * looking at the colours catches it, so that is what this does.
+ * The rebuild added two more claims that only pixels can settle:
+ *
+ *   - a line ENDS where its order was filled or pulled, rather than fading or persisting;
+ *   - the map is placed in TIME, so panning moves it with the candles instead of stretching it
+ *     across the pane. That was the old renderer's actual defect: twenty minutes of book laid out
+ *     across three days of chart, every line under a bar it had nothing to do with.
  *
  *   node tools/verify-heatmap.mjs
  */
@@ -21,84 +23,246 @@ const check = (name, cond, detail) => {
 
 globalThis.EventSource = class { constructor() { this.readyState = 0; } close() {} addEventListener() {} };
 
-const HM = await import('../web/lib/heatmap.js');
-
-/* A book with a clear shape: heavy bids under the mid, lighter asks over it, and one wall. If the
-   renderer is honest, the colours come out green below and red above, at several brightnesses. */
-const mid = 68_000;
-const bins = [];
-for (let i = -10; i < 0; i++) bins.push([mid + i * 10, 20 + Math.abs(i) * 12, 0]);
-for (let i = 0; i < 10; i++) bins.push([mid + i * 10, 0, 15 + i * 4]);
-bins[3][1] = 900; // the wall
-
-const fills = [];
-const ctx = new Proxy({
-  globalAlpha: 1, fillStyle: '', strokeStyle: '', lineWidth: 1, font: '', textAlign: 'left',
-  measureText: () => ({ width: 20 }),
-  createLinearGradient: () => ({ addColorStop: () => {} }),
-}, {
-  get: (t, k) => {
-    if (k in t) return t[k];
-    if (k === 'fillRect') {
-      return (...a) => {
-        for (const v of a) {
-          if (!Number.isFinite(v)) throw new Error(`non-finite fillRect: ${a.join(',')}`);
-        }
-        fills.push({ style: String(t.fillStyle), h: a[3] });
-      };
-    }
-    return (...a) => {
-      for (const v of a) {
-        if (typeof v === 'number' && !Number.isFinite(v)) {
-          throw new Error(`non-finite coordinate: ${String(k)}(${a.join(',')})`);
-        }
-      }
+/* The offscreen canvas the field is built into. Real enough to hold pixels, which is all the
+   renderer asks of it. */
+const madeCanvases = [];
+globalThis.document = {
+  createElement() {
+    const c = {
+      width: 0,
+      height: 0,
+      getContext: () => ({
+        createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }),
+        putImageData: () => {},
+      }),
     };
+    madeCanvases.push(c);
+    return c;
   },
-  set: (t, k, v) => { t[k] = v; return true; },
-});
-
-const geom = {
-  plotW: 900, barsW: 800, priceH: 400,
-  priceLo: mid - 150, priceHi: mid + 150,
-  yOf: (p) => 400 - ((p - (mid - 150)) / 300) * 400,
-  symbol: 'BTCUSD', liveDay: true,
-  liq: { show: true, step: 10, rangePct: 0.01, opacity: 1 },
 };
 
-/* Feed the ring directly. The stream is an EventSource in a browser and the point here is the
-   RENDERER, not the transport. */
-HM.__setRingForTest?.([{ ts: 1, mid, bins, step: 10 }], geom.liq);
+const HM = await import('../web/lib/heatmap.js');
 
-if (!HM.__setRingForTest) {
-  console.log('  ok  (renderer not test-seedable; skipping colour checks)');
-} else {
-  HM.render(ctx, geom);
-  const colours = new Set(fills.map((f) => f.style).filter((s) => s.startsWith('rgb')));
-  check('the map paints something', fills.length > 5, `${fills.length} cells`);
-  check('cells are not all one colour', colours.size > 3, `${colours.size} distinct colours`);
+/* ---- a recorded window with one wall that gets pulled half way through ---- */
+const BASE = 1.06;
+const OFF = 512;
+const enc = (v) => (v > 0 ? Math.max(1, Math.round(Math.log(v) / Math.log(BASE)) + OFF) : 0);
 
-  const rgb = (s) => s.match(/\d+/g).map(Number);
-  const greens = [...colours].filter((c) => { const [r, g] = rgb(c); return g > r + 10; });
-  const reds = [...colours].filter((c) => { const [r, g] = rgb(c); return r > g + 10; });
-  check('bids paint green', greens.length > 0, `${greens.length} green shades`);
-  check('asks paint red', reds.length > 0, `${reds.length} red shades`);
+const H_COLS = 40;
+const H_ROWS = 100;
+const LO = 76_000;
+const HI = 78_000;
+const MID = 77_000;
+const WALL = 76_600;
+const T0 = Date.UTC(2026, 7, 24, 6, 0, 0);
+const T1 = T0 + 40 * 60_000;                     // forty minutes, one recorded column a minute
+const PULLED_AT = 20;                            // the wall is gone from this column on
 
-  /* The specific failure: every cell the brightest red, because heat(NaN) falls past every stop
-     and returns the last one. */
-  const brightestRed = 'rgb(255,140,130)';
-  const allBrightest = fills.filter((f) => f.style === brightestRed).length;
-  check('not every cell is the brightest red', allBrightest < fills.length - 2,
-    `${allBrightest} of ${fills.length}`);
+const hRowStep = (HI - LO) / H_ROWS;
+const field = new Uint16Array(H_COLS * H_ROWS);
+const hRowOf = (p) => Math.floor((p - LO) / hRowStep);
+for (let c = 0; c < H_COLS; c++) {
+  for (let r = 0; r < H_ROWS; r++) {
+    const price = LO + r * hRowStep;
+    /* Ordinary depth thins out away from the mid, which is what a book looks like, and is in
+       the same units as the wall - tens of thousands against nine hundred thousand, the ratio a
+       real ladder actually shows. */
+    const size = 60_000 * Math.exp(-Math.abs(price - MID) / 300);
+    if (size > 1) field[c * H_ROWS + r] = enc(size);
+  }
+  if (c < PULLED_AT) field[c * H_ROWS + hRowOf(WALL)] = enc(900_000);
+}
+const hist = {
+  from: T0, to: T1, cols: H_COLS, rows: H_ROWS,
+  priceLo: LO, priceHi: HI, rowStep: hRowStep,
+  fileStep: 20, cadenceMs: 60_000, base: BASE, off: OFF,
+  max: 900_000, filled: H_COLS,
+  ts: [...Array(H_COLS)].map((_, i) => T0 + i * 60_000),
+  mids: [...Array(H_COLS)].fill(MID),
+  field,
+};
 
-  /* Cells are drawn at the width the SNAPSHOT was binned at, not the width that was asked for. */
-  fills.length = 0;
-  HM.__setRingForTest([{ ts: 1, mid, bins, step: 100 }], geom.liq);
-  HM.render(ctx, geom);
-  const tall = fills.filter((f) => f.h > 100).length;
-  check('a coarse snapshot draws tall cells, not slivers', tall > 0,
-    `heights ${[...new Set(fills.map((f) => Math.round(f.h)))].join(',')}`);
+/* ---- a canvas that records what it was asked to draw ---- */
+function fakeCtx() {
+  const draws = [];
+  const ctx = new Proxy({
+    globalAlpha: 1, fillStyle: '', strokeStyle: '', lineWidth: 1, font: '', textAlign: 'left',
+    imageSmoothingEnabled: true,
+    measureText: () => ({ width: 20 }),
+    createLinearGradient: () => ({ addColorStop: () => {} }),
+    drawImage: (...a) => {
+      for (const v of a.slice(1)) {
+        if (!Number.isFinite(v)) throw new Error(`non-finite drawImage: ${a.slice(1).join(',')}`);
+      }
+      draws.push({ sx: a[1], sw: a[3], dx: a[5], dw: a[7] });
+    },
+  }, {
+    get: (t, k) => {
+      if (k in t) return t[k];
+      return (...a) => {
+        for (const v of a) {
+          if (typeof v === 'number' && !Number.isFinite(v)) {
+            throw new Error(`non-finite coordinate: ${String(k)}(${a.join(',')})`);
+          }
+        }
+      };
+    },
+    set: (t, k, v) => { t[k] = v; return true; },
+  });
+  return { ctx, draws };
 }
 
-console.log(`\n${failed ? failed + ' FAILING' : 'all heatmap checks pass'}`);
-process.exitCode = failed ? 1 : 0;
+const BARS_W = 400;
+const PRICE_H = 200;
+
+function geom(left, squeeze) {
+  /* xOfTime and its inverse over the pane. `squeeze` stands in for a pan: the same window drawn
+     into the right half of the plot, which is what the chart does when you scroll back. */
+  const x0 = left + (squeeze ? BARS_W / 2 : 0);
+  const w = squeeze ? BARS_W / 2 : BARS_W;
+  return {
+    symbol: 'BTCUSD', barsW: BARS_W, left, priceH: PRICE_H, dpr: 1,
+    priceLo: LO, priceHi: HI, liveDay: false,
+    xOfTime: (ms) => x0 + ((ms - T0) / (T1 - T0)) * w,
+    timeOfX: (x) => T0 + ((x - x0) / w) * (T1 - T0),
+  };
+}
+
+function paint(liq, squeeze = false) {
+  HM.__seed({ hist, symbol: 'BTCUSD' });
+  const { ctx, draws } = fakeCtx();
+  const g = geom(30, squeeze);
+  HM.render(ctx, { ...g, liq: { show: true, ...liq } });
+  return { built: HM.__lastField(), draws };
+}
+
+const DEFAULTS = { lowerPct: 5, upperPct: 25, opacity: 0.9, scheme: 'Thermal' };
+
+/* ---- the field is painted, and it is not one flat colour ---- */
+{
+  const { built } = paint(DEFAULTS);
+  check('the map paints', !!built && built.cells > 0, built ? `${built.cells} cells` : 'nothing built');
+
+  const px = (c, r) => {
+    const i = ((built.rows - 1 - r) * built.cols + c) * 4;
+    return [built.data[i], built.data[i + 1], built.data[i + 2], built.data[i + 3]];
+  };
+  const rowOf = (p) => Math.floor(((p - LO) / (HI - LO)) * built.rows);
+  const colOfTs = (ts) => Math.floor(((ts - T0) / (T1 - T0)) * built.cols);
+
+  const wallRow = rowOf(WALL);
+  const before = px(colOfTs(T0 + 5 * 60_000), wallRow);
+  const after = px(colOfTs(T0 + 30 * 60_000), wallRow);
+  const ordinary = px(colOfTs(T0 + 5 * 60_000), rowOf(MID));
+
+  check('the wall is hot while it rests', before[3] > 200 && before[0] > 180,
+    `rgba(${before.join(',')})`);
+  /* THE ASK, IN ONE LINE: pulled means the line stops, not that it fades. */
+  check('the line ENDS where the wall is pulled', after[3] === 0, `rgba(${after.join(',')})`);
+  check('ordinary depth still shows, and colder', ordinary[3] > 0 && ordinary[0] < before[0],
+    `wall ${before[0]} vs book ${ordinary[0]}`);
+  /* The far book is real depth and is still nowhere near the cut-off: a dark ground with lines
+     on it is the picture, not a wash. */
+  check('thin depth stays under the cut-off', px(colOfTs(T0), rowOf(LO + 60))[3] === 0);
+
+  /* More than three distinct colours, or the ramp has collapsed and sizes are unreadable. */
+  const seen = new Set();
+  for (let c = 0; c < built.cols; c += 3) {
+    for (let r = 0; r < built.rows; r += 2) {
+      const p = px(c, r);
+      if (p[3]) seen.add(p.slice(0, 3).join(','));
+    }
+  }
+  check('the ramp grades rather than saturating', seen.size >= 6, `${seen.size} distinct colours`);
+}
+
+/* ---- the cut-offs are the control he asked for: five to twenty five per cent ---- */
+{
+  const wide = paint({ ...DEFAULTS, lowerPct: 0 }).built.cells;
+  const tight = paint({ ...DEFAULTS, lowerPct: 60 }).built.cells;
+  check('the lower cut-off removes small size', tight < wide * 0.6, `${tight} of ${wide} cells`);
+
+  const rowOf = (p) => Math.floor(((p - LO) / (HI - LO)) * 200);
+  const b = paint({ ...DEFAULTS, lowerPct: 60 }).built;
+  const i = ((b.rows - 1 - rowOf(WALL)) * b.cols + 10) * 4;
+  check('the wall survives any cut-off it is above', b.data[i + 3] > 0);
+
+  /* Two upper cut-offs, one field, one cell: where the top of the ramp is put decides how far up
+     it a middling level lands. A wall is clipped to the crest either way - that is what "at or
+     above the upper cut-off is solid" means - so the claim is asserted on ordinary depth. */
+  const warmth = (upper) => {
+    const built = paint({ ...DEFAULTS, upperPct: upper }).built;
+    const r = Math.floor(((MID - LO) / (HI - LO)) * built.rows);
+    const i = ((built.rows - 1 - r) * built.cols + 10) * 4;
+    return built.data[i + 1];
+  };
+  check('the upper cut-off decides how far up the ramp a level lands', warmth(10) > warmth(60) + 15,
+    `green ${warmth(10)} at 10% vs ${warmth(60)} at 60%`);
+}
+
+/* ---- opacity is opacity ---- */
+{
+  const solid = paint({ ...DEFAULTS, opacity: 1 }).built;
+  const faint = paint({ ...DEFAULTS, opacity: 0.3 }).built;
+  const alphaOf = (b) => {
+    for (let k = 3; k < b.data.length; k += 4) if (b.data[k]) return b.data[k];
+    return 0;
+  };
+  check('opacity reaches the pixels', alphaOf(faint) < alphaOf(solid) * 0.6,
+    `${alphaOf(faint)} vs ${alphaOf(solid)}`);
+}
+
+/* ---- IN TIME: the map goes where the chart says, not across the whole pane ----
+ *
+ * This is the old renderer's actual defect, so it is asserted on the PIXELS: the recorded forty
+ * minutes must occupy the whole plot when the chart shows exactly those forty minutes, and the
+ * right half of it when the chart has been scrolled so those minutes only fill half. A map laid
+ * out per snapshot rather than per timestamp fills the pane either way. */
+{
+  const litSpan = (built) => {
+    let first = -1;
+    let last = -1;
+    for (let c = 0; c < built.cols; c++) {
+      let lit = false;
+      for (let r = 0; r < built.rows && !lit; r++) {
+        if (built.data[((built.rows - 1 - r) * built.cols + c) * 4 + 3]) lit = true;
+      }
+      if (lit) { if (first < 0) first = c; last = c; }
+    }
+    return [first / built.cols, (last + 1) / built.cols];
+  };
+  const full = paint(DEFAULTS);
+  const panned = paint(DEFAULTS, true);
+  check('the map is drawn', full.draws.length > 0 && panned.draws.length > 0);
+
+  const [f0, f1] = litSpan(full.built);
+  const [p0, p1] = litSpan(panned.built);
+  check('unpanned, the recording fills the plot', f0 < 0.02 && f1 > 0.98,
+    `${(f0 * 100).toFixed(0)}%..${(f1 * 100).toFixed(0)}%`);
+  check('panned, the recording sits in the half it belongs to', p0 > 0.45 && p0 < 0.55 && p1 > 0.98,
+    `${(p0 * 100).toFixed(0)}%..${(p1 * 100).toFixed(0)}%`);
+
+  const span = (d) => [Math.min(...d.map((v) => v.dx)), Math.max(...d.map((v) => v.dx + v.dw))];
+  const [d0, d1] = span(full.draws);
+  check('the blit covers the plot exactly', Math.abs(d0 - 30) < 2 && Math.abs(d1 - 430) < 2,
+    `${d0.toFixed(1)}..${d1.toFixed(1)}`);
+  const full2 = full.draws;
+  check('chunks are laid left to right without overlap',
+    full2.every((d, i) => i === 0 || d.dx >= full2[i - 1].dx + full2[i - 1].dw - 0.001));
+  check('every source column is drawn exactly once',
+    full2[0].sx === 0
+      && full2[full2.length - 1].sx + full2[full2.length - 1].sw === full.built.cols
+      && full2.every((d, i) => i === 0 || d.sx === full2[i - 1].sx + full2[i - 1].sw),
+    full2.map((d) => `${d.sx}+${d.sw}`).join(' '));
+}
+
+/* ---- a window with nothing recorded says so, and does not draw a lie ---- */
+{
+  HM.__seed({ hist: null, symbol: 'BTCUSD' });
+  const { ctx, draws } = fakeCtx();
+  HM.render(ctx, { ...geom(30, false), liq: { show: true, ...DEFAULTS } });
+  check('no recording draws nothing', draws.length === 0);
+}
+
+console.log(failed ? `\n${failed} failed` : '\nall ok');
+process.exit(failed ? 1 : 0);

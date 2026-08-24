@@ -291,11 +291,11 @@ export const PAGES = {
       'chart.pulseBeforeCloseSec',
     ] },
 
-    { id: 'liquidity', label: 'Liquidity', rows: [
+    { id: 'liquidity', label: 'Order book heatmap', rows: [
       'liq.show',
-      { note: 'Hyperliquid L2 order-book depth, binned to the price axis. Live only - accumulates from the moment the first viewer connects.' },
-      'liq.step',
-      'liq.rangePct',
+      { note: 'The whole Bybit ladder, summed into price bins every few seconds and drawn against time. A resting order becomes a horizontal line, and the line ends where it was filled or pulled. Bin size and how deep the book is recorded are set on the server - they follow the pane and the journal. What you set here is what gets COLOUR.' },
+      { row: ['liq.lowerPct', 'liq.upperPct'], label: 'Cut-offs (lower, upper)' },
+      'liq.scheme',
       'liq.opacity',
     ] },
   ],

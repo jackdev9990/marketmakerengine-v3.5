@@ -57,8 +57,8 @@ export const INDICATOR_META = {
     note: 'Consecutive imbalanced levels, which is what makes them a wall' },
   tpo: { name: 'TPO - Time Price Opportunity', cat: 'Profiles',
     note: 'Profile by TIME at price rather than volume at price' },
-  liq: { name: 'Liquidity Heatmap (Hyperliquid)', cat: 'Order flow',
-    note: 'Resting order-book depth over time. Live only' },
+  liq: { name: 'Heat - Order Book Heatmap', cat: 'Order flow',
+    note: 'Resting limit orders drawn against time - a line while the size sits there, ending where it was filled or pulled. Bybit' },
   liqmap: { name: 'Liquidation Levels (Hyperliquid)', cat: 'Order flow',
     note: 'The liquidation heatmap drawn on the chart. Where the biggest accounts get forced out - longs below price, shorts above' },
   ofa: { name: 'OFA - Order Flow Analyzer', cat: 'Order flow',
@@ -130,7 +130,7 @@ export const RAIL = [
   { id: 'npoc', label: 'nPOC', path: 'va.showNakedPoc', group: 'va', title: 'Naked POC' },
   { id: 'sib', label: 'SIB', path: 'va.showStackedImbalances', group: 'va', title: 'Stacked imbalances' },
   { id: 'tpo', label: 'TPO', path: 'tpo.show', group: 'tpo', title: 'Time price opportunity' },
-  { id: 'liq', label: 'Liq', path: 'liq.show', group: 'liq', title: 'Liquidity heatmap (Hyperliquid)' },
+  { id: 'liq', label: 'Heat', path: 'liq.show', group: 'liq', title: 'Order book heatmap - resting limit orders over time (Bybit)' },
   { id: 'liqmap', label: 'LiqM', path: 'liqmap.show', group: 'liqmap', title: 'Liquidation levels (Hyperliquid)' },
   { id: 'grid', label: 'Grid', path: 'grid.showXGrid', group: 'grid', title: 'Grid' },
 ];
@@ -328,7 +328,7 @@ export const RAIL_MENUS = {
   },
   liq: {
     settings: 'liq',
-    items: [{ label: 'Show liquidity heatmap', path: 'liq.show' }],
+    items: [{ label: 'Show the order book heatmap', path: 'liq.show' }],
   },
   grid: {
     settings: 'grid',

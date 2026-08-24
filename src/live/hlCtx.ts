@@ -33,9 +33,11 @@ export interface AssetCtx {
 
 const ctx = new Map<string, AssetCtx>();
 let at = 0;
+let fails = 0;
 let inflight: Promise<void> | null = null;
 
 async function refresh(): Promise<void> {
+  let got = false;
   for (const dex of DEXES) {
     try {
       const res = await fetch(INFO_URL, {
@@ -44,7 +46,7 @@ async function refresh(): Promise<void> {
         body: JSON.stringify(dex ? { type: 'metaAndAssetCtxs', dex } : { type: 'metaAndAssetCtxs' }),
         signal: AbortSignal.timeout(15_000),
       });
-      if (!res.ok) continue;
+      if (!res.ok) { fails++; continue; }
       const [meta, rows] = await res.json() as [{ universe: Array<{ name: string }> }, Array<Record<string, unknown>>];
       const universe = meta?.universe ?? [];
       for (let i = 0; i < universe.length; i++) {
@@ -63,13 +65,26 @@ async function refresh(): Promise<void> {
           openInterestUsd: Number.isFinite(oi) ? oi * mark : 0,
           funding: Number(r.funding) || 0,
         });
+        got = true;
       }
     } catch {
+      fails++;
       /* A market's context is decoration on a page whose subject is its levels: a refused refresh
          leaves the last reading in place and the strip simply ages. */
     }
   }
-  at = Date.now();
+  /* ONLY A REFRESH THAT READ SOMETHING RESETS THE CLOCK.
+   *
+   * It used to stamp unconditionally, and that turned one refused request into forty-five seconds
+   * of blindness: `at` moved, so the next call saw a fresh cache, and `ctx` was empty, so it
+   * returned null instantly rather than waiting for anything. A caller that needs a mark - the
+   * staking watcher does, it cannot price a row without one - simply got nothing, with no error and
+   * no retry, and the venue answers 429 often enough for that to matter. Leaving `at` alone means
+   * the next call tries again.
+   *
+   * A refresh that read SOME of the dexes still counts: the main one carries the coins anybody
+   * asks about, and a builder dex refusing should not invalidate it. */
+  if (got) at = Date.now();
 }
 
 /** One market's context, or null while nothing has been read yet. */
@@ -79,7 +94,14 @@ export async function hlCtxFor(coin: string): Promise<AssetCtx | null> {
   }
   /* A cold cache waits; a warm one answers immediately and refreshes behind the reader. */
   if (!ctx.size && inflight) await inflight;
+  /* And a cold cache whose one attempt was refused waits for the next attempt too, rather than
+     handing back a null the caller has no way to interpret. Bounded to one extra wait: past that
+     the venue is having a bad minute and a decorative strip can age. */
+  if (!ctx.size && Date.now() - at > TTL_MS) {
+    inflight = inflight ?? refresh().finally(() => { inflight = null; });
+    await inflight;
+  }
   return ctx.get(coin) ?? null;
 }
 
-export const hlCtxStatus = () => ({ markets: ctx.size, ageMs: at ? Date.now() - at : null });
+export const hlCtxStatus = () => ({ markets: ctx.size, fails, ageMs: at ? Date.now() - at : null });

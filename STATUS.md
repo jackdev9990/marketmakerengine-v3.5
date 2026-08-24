@@ -27,6 +27,18 @@ dPOC, dVAH, pwHigh …).
 **Panes:** CVD / delta bars, open interest, net long-short, and the footprint bar statistics strip
 with all seven documented row types.
 
+**Order book heatmap.** Resting limit orders drawn against time - the picture MMT and Bookmap are
+opened for. Bybit's whole ladder is summed into $5 price bins every ten seconds and written to a
+journal (`data/depth/`, about 13-27MB a symbol-day, fourteen days kept), so an order that sits at a
+price for hours is a horizontal LINE that long, and the line ends the moment it is filled or
+pulled. Two cut-offs decide what gets colour: under the lower one nothing is drawn, at or above the
+upper one the cell is solid, and between them it grades in log steps because resting size spans
+three orders of magnitude. The map is placed by TIMESTAMP through the chart's own mapping, built
+once into an image and blitted, so panning moves it with the candles rather than restretching it.
+Yesterday's depth draws over yesterday's candles; a window from before the recording started is
+blank rather than guessed at. Gates: `npm run verify:heatmap` (the pixels) and `verify:depth` (the
+journal). `Heat` on the toolbar, or Indicators > Order flow.
+
 **Interaction:** drag to pan, wheel to zoom (anchored on the cursor), drag the price axis to
 scale, double-click the axis to restore auto-scale, crosshair with price and time tags, last-price
 tag, Z / X / C / V / arrows / Home / End shortcuts.

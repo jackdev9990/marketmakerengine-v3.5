@@ -127,7 +127,7 @@ const status = {
      then answers forever. `errors` climbing is the budget or the endpoint. `watching` at zero for
      more than a lap means the walk found nobody, which on this leaderboard would be wrong - a
      third of it holds more than the floor. */
-  reads: 0, baselines: 0, errors: 0,
+  reads: 0, baselines: 0, errors: 0, lastErrStatus: 0, resumed: 0,
   staked: 0, unstakeInitiated: 0, unstakeFinalized: 0,
   noPrice: 0, dropped: 0, loaded: 0,
 };
@@ -135,31 +135,65 @@ export const hlStakeStatus = () => ({
   ...status,
   watching: watch.length,
   known: held.size,
+  /* How far through the slow walk this is, so "no rows yet" can be told from "not started yet". */
+  walkedPct: walkTotal ? Math.round((100 * discoverCursor) / walkTotal) : 0,
   pending: pending.length,
   floorHype: STAKE_HYPE,
 });
 
-/* Only the process holding the recorder lock writes the queue, for the reason every other file
-   here gives: two servers on one box would each schedule the same withdrawal, and seven days later
-   the feed would print it twice, indistinguishably. */
+/* THE WALK TRAVELS WITH THE QUEUE, and without it a deploy is not a pause - it is a rewind.
+ *
+ * The slow walk takes about forty minutes to read six thousand accounts at this rate, and this box
+ * is deployed to every few minutes by several sessions at once. Started from zero each time, it
+ * never reached the end, so `watch` stayed empty and the fast rotation - the part that actually
+ * publishes rows - never began. Observed as `watching: 0` with `known` climbing to two hundred and
+ * then resetting.
+ *
+ * The exact same mistake the map's sweep made, in a different file, three hours earlier. Anything
+ * on this box that walks a long list has to write down where it got to.
+ *
+ * The BASELINES travel too, and that is the more interesting half: a wallet whose balance moved
+ * while the box was being deployed is compared against what it held before the deploy, so the
+ * event is published late rather than lost. Its row is stamped now, because when it happened
+ * inside the gap is not knowable. */
 function savePending(): void {
   if (!OWN_PATH && !recorderLockStatus().held) return;
   try {
     if (!existsSync(dirname(PENDING_PATH))) mkdirSync(dirname(PENDING_PATH), { recursive: true });
-    writeFileSync(PENDING_PATH + '.tmp', JSON.stringify(pending));
+    writeFileSync(PENDING_PATH + '.tmp', JSON.stringify({
+      pending,
+      /* Flat pairs rather than an object of objects: 1,800 wallets, and this is rewritten whenever
+         the walk advances. */
+      held: [...held].map(([a, h]) => [a, h.delegated, h.queued]),
+      discoverAt,
+      discoverCursor,
+    }));
     renameSync(PENDING_PATH + '.tmp', PENDING_PATH);
   } catch {
     /* a full disk must not take the feed down; the worst case is a missed row in a week */
   }
 }
 
+/* The walk moves a slice at a time and the file is 1,800 entries; writing it after every slice
+   would be a hundred writes a minute for a queue that changes twice a day. Coalesced. */
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
+function saveSoon(): void {
+  if (saveTimer) return;
+  saveTimer = setTimeout(() => { saveTimer = null; savePending(); }, 5_000);
+  saveTimer.unref?.();
+}
+
 function loadPending(): void {
   try {
     if (!existsSync(PENDING_PATH)) return;
-    const raw: unknown = JSON.parse(readFileSync(PENDING_PATH, 'utf8'));
-    if (!Array.isArray(raw)) return;
+    const raw = JSON.parse(readFileSync(PENDING_PATH, 'utf8')) as
+      { pending?: Pending[]; held?: Array<[string, number, number]>; discoverAt?: number; discoverCursor?: number }
+      | Pending[];
+    /* The first version of this file was a bare array of pending withdrawals. Reading it is one
+       line and means a deploy does not drop a week's queue on the floor. */
+    const obj = Array.isArray(raw) ? { pending: raw } : raw;
     const now = Date.now();
-    pending = (raw as Pending[]).filter((q) => !!q
+    pending = (obj.pending ?? []).filter((q) => !!q
       && Number.isFinite(q.at)
       && Number.isFinite(q.size)
       /* Anything that matured longer ago than the grace window is dropped rather than printed
@@ -167,9 +201,19 @@ function loadPending(): void {
       && q.at > now - LATE_MS
       && typeof q.address === 'string');
     status.loaded = pending.length;
+
+    for (const row of obj.held ?? []) {
+      if (!Array.isArray(row) || typeof row[0] !== 'string') continue;
+      if (!Number.isFinite(row[1]) || !Number.isFinite(row[2])) continue;
+      held.set(row[0], { delegated: row[1], queued: row[2] });
+    }
+    watch = [...held.keys()];
+    if (Number.isFinite(obj.discoverAt)) discoverAt = Number(obj.discoverAt);
+    if (Number.isFinite(obj.discoverCursor)) discoverCursor = Math.max(0, Number(obj.discoverCursor));
+    status.resumed = held.size;
   } catch {
-    /* A corrupt queue is treated as empty. It costs at most a week of pending rows; refusing to
-       start would cost the live ones too. */
+    /* A corrupt file is treated as absent. It costs at most a week of pending rows and one walk;
+       refusing to start would cost the live ones too. */
     pending = [];
   }
 }
@@ -181,11 +225,27 @@ function loadPending(): void {
    The row's timestamp is the action's own, so nothing about the ordering depends on how long this
    takes. */
 async function emit(e: Omit<StakeEvent, 'usd' | 'price'>): Promise<void> {
-  const px = Number((await hlCtxFor('HYPE'))?.mark);
-  /* No mark, no row. The size in HYPE is the fact of the matter, but a feed whose every other row
-     is a dollar figure cannot print one without one - it would sort and filter as zero. */
-  if (!Number.isFinite(px) || px <= 0) { status.noPrice++; return; }
-  sink?.({ ...e, usd: e.size * px, price: px });
+  /* NO MARK, NO ROW - the size in HYPE is the fact of the matter, but a feed whose every other row
+     is a dollar figure cannot print one without one: it would sort and filter as zero.
+     
+     WHICH MEANS IT WAITS RATHER THAN GIVING UP. The venue answers /info with a 429 often enough to
+     see it in a minute of testing, and hlCtx hands back null when its own refresh was refused. One
+     of those, against an event that happens about one and a half times a day, would drop a row
+     nothing will ever replay. Three tries over half a minute costs nothing here - this is already
+     off the critical path, and the row carries its own timestamp. */
+  for (let i = 0; i < 3; i++) {
+    /* A fixed mark, for a gate. What this file is worth checking on is which balance movements
+       become rows and which do not, and none of that is about the price - so the price is the one
+       thing a gate should not have to ask the venue for, over an endpoint that answers 429 often
+       enough to make the run a coin toss. Unset in production, where the mark is the point. */
+    const px = Number(process.env.HL_STAKE_PRICE) || Number((await hlCtxFor('HYPE'))?.mark);
+    if (Number.isFinite(px) && px > 0) {
+      sink?.({ ...e, usd: e.size * px, price: px });
+      return;
+    }
+    if (i < 2) await new Promise((r) => setTimeout(r, PRICE_RETRY_MS));
+  }
+  status.noPrice++;
 }
 
 /* ---- WHERE THE EVENTS COME FROM, AND WHY IT IS NOT THE STREAM ----
@@ -233,6 +293,8 @@ const DISCOVER_SLICE = Number(process.env.HL_STAKE_DISCOVER_SLICE ?? 12);
 const ROTATE_SLICE = Number(process.env.HL_STAKE_ROTATE_SLICE ?? 12);
 const TICK_MS = Number(process.env.HL_STAKE_TICK_MS ?? 5_000);
 const INFO_URL = 'https://api.hyperliquid.xyz/info';
+/* Between tries at pricing a row - see emit. Long enough to outlast a refused refresh. */
+const PRICE_RETRY_MS = Number(process.env.HL_STAKE_PRICE_RETRY_MS ?? 12_000);
 
 interface Held { delegated: number; queued: number }
 /* What each watched wallet held when it was last read. */
@@ -242,6 +304,7 @@ let watch: string[] = [];
 let discoverAt = 0;
 let discoverCursor = 0;
 let rotateCursor = 0;
+let walkTotal = 0;
 let tokens = ASKS_MIN;
 
 /* Refilled every second rather than every minute, so a lap is paced rather than fired in bursts
@@ -260,6 +323,7 @@ async function summary(address: string): Promise<Held | null> {
     });
     if (!r.ok) {
       status.errors++;
+      status.lastErrStatus = r.status;
       /* A 429 is the budget speaking. Spend the bucket rather than argue with it. */
       if (r.status === 429) tokens = 0;
       return null;
@@ -271,6 +335,9 @@ async function summary(address: string): Promise<Held | null> {
     return { delegated, queued };
   } catch {
     status.errors++;
+    /* Zero for "never reached the endpoint" - a timeout or a dropped socket - as against a status
+       the venue actually returned. The two want different answers and looked identical. */
+    status.lastErrStatus = 0;
     return null;
   } finally {
     clearTimeout(timer);
@@ -315,6 +382,7 @@ export function reconcile(address: string, now: Held): void {
 /** One tick of the pass, bounded by the token bucket. */
 async function tick(addresses: readonly string[]): Promise<void> {
   if (!addresses.length) return;
+  walkTotal = addresses.length;
   const now = Date.now();
 
   /* THE SLOW WALK, which is how `watch` gets built and how it stays current: accounts join and
@@ -334,11 +402,16 @@ async function tick(addresses: readonly string[]): Promise<void> {
         held.delete(addr);
       }
     }
+    /* THE ROTATION DOES NOT WAIT FOR THE WALK TO FINISH. Forty minutes is a long time to publish
+       nothing, and every wallet the walk has already read is a wallet that can be watched - so the
+       list grows underneath the rotation rather than being handed over at the end. */
+    watch = [...held.keys()];
+    saveSoon();
     if (discoverCursor >= addresses.length) {
       discoverAt = now;
       discoverCursor = 0;
-      watch = [...held.keys()];
       rotateCursor = 0;
+      savePending();
     }
     return;
   }

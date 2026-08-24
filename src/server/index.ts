@@ -10,6 +10,7 @@
  */
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { join, extname, normalize } from 'node:path';
 import { rollup, canRollup, applyCvd } from '../aggregate/rollup.js';
@@ -32,6 +33,7 @@ import { subscribeRekt, rektRecent, rektHistory, rektStatus, recordRekt, subscri
 import { startHlLiq, subscribeHlLiq, hlLiqRecent, hlLiqHistory, hlLiqStatus } from '../live/hlLiq.js';
 import { hlCtxFor } from '../live/hlCtx.js';
 import { subscribeDepth, depthStatus } from '../live/depthHeat.js';
+import { readDepthGrid, depthDays, depthJournalStatus } from '../live/depthJournal.js';
 import { backfillRange, VENUES } from '../backfill/run.js';
 import { bigTradesForDay, hasBigTradeCache, CACHE_FLOOR_USD } from './bigtrades.js';
 import { handleFeedback } from './feedback.js';
@@ -1040,6 +1042,76 @@ const server = createServer((req, res) => {
       return;
     }
 
+    /* THE HEATMAP'S PAST, as a picture rather than as data.
+     *
+     * The obvious shape for this route is "give me the snapshots" - and it is the wrong one. Eight
+     * hundred columns of three hundred bins is half a million numbers, four megabytes of JSON, to
+     * draw an image the browser then has to bin all over again. So the server bins it: the client
+     * names the window it is showing (time, price, and how many columns and rows it wants) and
+     * gets back exactly that grid, one quantised size per cell, gzipped. The same request that
+     * would have been four megabytes is a few tens of kilobytes, and the browser's only job is
+     * colour.
+     *
+     * Reads are bounded by what was ASKED for, not by what is on disk: every journal row stands
+     * alone, so a wide view parses one row per column and skips the rest at the cost of a
+     * timestamp. */
+    if (url.pathname === '/api/liquidity/history') {
+      const venue = url.searchParams.get('venue') ?? 'bybit';
+      const symbol = url.searchParams.get('symbol') ?? 'BTCUSD';
+      if (!/^[A-Z0-9]{2,20}$/.test(symbol)) return json(400, { error: 'bad symbol' });
+      if (!/^[a-z0-9-]{2,20}$/.test(venue)) return json(400, { error: 'bad venue' });
+      const num = (k: string, d: number) => {
+        const v = Number(url.searchParams.get(k));
+        return Number.isFinite(v) ? v : d;
+      };
+      const now = Date.now();
+      return void (async () => {
+      if (url.searchParams.get('days') === '1') {
+        return json(200, { venue, symbol, days: await depthDays(venue, symbol) });
+      }
+      const grid = await readDepthGrid({
+        venue,
+        symbol,
+        from: num('from', now - 3_600_000),
+        to: num('to', now),
+        priceLo: num('lo', 0),
+        priceHi: num('hi', 0),
+        rows: num('rows', 300),
+        cols: num('cols', 600),
+      });
+      if (!grid) return json(400, { error: 'bad window' });
+
+      const body = JSON.stringify({
+        venue, symbol,
+        from: grid.from, to: grid.to, colMs: grid.colMs,
+        cols: grid.cols, rows: grid.rows,
+        priceLo: grid.priceLo, priceHi: grid.priceHi, rowStep: grid.rowStep,
+        fileStep: grid.fileStep, cadenceMs: grid.cadenceMs,
+        base: grid.base, off: grid.off, max: grid.max, filled: grid.filled,
+        ts: grid.ts, mids: grid.mids,
+        /* Little-endian Uint16, column-major. Every machine this runs on is little-endian; the
+           client reads it back through a DataView anyway so it does not have to be. */
+        grid: Buffer.from(grid.grid.buffer, grid.grid.byteOffset, grid.grid.byteLength).toString('base64'),
+      });
+
+      /* A field of mostly-empty cells compresses to nothing, and the box has more CPU than it has
+         bandwidth. Only when the caller said it could read it. */
+      const enc = String(req.headers['accept-encoding'] ?? '');
+      if (/(^|[\s,])gzip([\s,;]|$)/.test(enc) && body.length > 4096) {
+        const gz = gzipSync(Buffer.from(body, 'utf8'));
+        res.writeHead(200, {
+          'content-type': 'application/json',
+          'content-encoding': 'gzip',
+          'cache-control': 'no-store',
+          vary: 'accept-encoding',
+        });
+        res.end(gz);
+        return;
+      }
+      return send(200, body, 'application/json');
+      })().catch((e) => json(500, { error: (e as Error).message }));
+    }
+
     /* Hyperliquid liquidity heatmap. One server-side poller per coin fans binned L2 depth to every
        viewer over SSE; the browser paints it as price-aligned bands + a live-edge heat ribbon.
        Live-only for now: history accumulates from the moment the first viewer connects. */
@@ -1047,7 +1119,12 @@ const server = createServer((req, res) => {
       const coin = url.searchParams.get('coin') ?? coinFromSymbol(url.searchParams.get('symbol') ?? 'BTCUSD');
       const step = Number(url.searchParams.get('step') ?? 10);
       const rangePct = Number(url.searchParams.get('range') ?? 0.03);
-      if (!Number.isFinite(step) || step <= 0) return json(400, { error: 'step must be a positive number' });
+      /* Zero means AUTO for the Bybit path below, which sizes the bin against the ladder the venue
+         really serves so the live tail matches the journal it sits next to. The Hyperliquid path
+         still needs a number, because its bucketing is chosen for it. */
+      if (!Number.isFinite(step) || (step <= 0 && (url.searchParams.get('venue') ?? 'bybit') !== 'bybit')) {
+        return json(400, { error: 'step must be a positive number' });
+      }
 
       /* A DEPTH HEATMAP NEEDS A DEEP BOOK.
        *

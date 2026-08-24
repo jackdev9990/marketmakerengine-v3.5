@@ -157,6 +157,15 @@ A CHANGE in them is the event:
 Without that rule every restart republishes every staked balance on the leaderboard, and these are
 eight-figure balances.
 
+**The walk is written to disk with the queue**, and that is not an optimisation. A lap of six
+thousand accounts takes about forty minutes and this box is deployed to every few minutes by
+several sessions at once: started from zero each time, the walk never finished, so the rotation
+that publishes rows never began. Observed as `watching: 0` with `known` climbing to two hundred and
+resetting. The map's sweep made exactly the same mistake three hours earlier - anything on this box
+that walks a long list has to write down where it got to. The baselines travel with it, so a wallet
+whose balance moved during a deploy is compared against what it held before the deploy and the
+event is published late rather than lost.
+
 **Who is worth asking**: the map already keeps the leaderboard's top accounts and already pays for
 that list. Of four hundred of them, 170 stake at all and 124 hold at least 100K HYPE - and a wallet
 holding less than the floor cannot produce a row above it. So the pass is two-tier, the same shape
@@ -234,6 +243,7 @@ The fixtures `verify:stake` drives the watcher with are real amounts from two re
 | `HL_STAKE_HYPE` | 100000 | staking floor, in HYPE rather than dollars |
 | `HL_STAKE_ASKS_MIN` | 150 | `delegatorSummary` calls a minute |
 | `HL_STAKE_DISCOVER_MS` | 1 day | how often the slow walk re-reads everybody |
+| `HL_STAKE_PRICE` | unset | a fixed HYPE mark, so a gate need not ask the venue for one |
 | `HL_UNSTAKE_MS` | 7 days | the queue a withdrawal waits in |
 | `HL_UNSTAKE_PATH` | data/hl/pending-unstakes.json | where the queue lives (overriding it also lifts the recorder-lock guard, for gates) |
 
