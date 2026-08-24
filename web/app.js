@@ -1314,8 +1314,20 @@ function windowDays() {
      nothing, which looks like a broken instrument rather than a window that was too short. */
   const asked = cfg('data.lookBackDays') || 0;
   if (asked > 0) return Math.max(3, Math.min(1825, Math.round(asked)));
+  /* HOW MANY BARS TO KEEP BEHIND THE ONES ON SCREEN.
+   *
+   * 2,200 is about fifteen screens of pan headroom on a desktop, which shows around 150 bars. A
+   * phone shows about forty - so the same number is fifty-five screens, and on a footprint that
+   * is 2.7 MB of price ladders fetched to draw forty bars of it. Measured on a cold load of the
+   * production host it was the single largest thing a phone downloaded.
+   *
+   * 700 is the same fifteen screens at the phone's own opening count, and the window doubles on
+   * its own the moment a drag comes within twenty bars of the old edge - see maybeLoadMore, which
+   * has always been the way this window grows. Nothing is unreachable; it is fetched when it is
+   * asked for rather than in the second the chart is trying to appear in. */
   const perDay = 1440 / tfMinutes();
-  return Math.max(3, Math.min(420, Math.ceil(2200 / perDay)));
+  const target = PHONE ? 700 : 2200;
+  return Math.max(3, Math.min(420, Math.ceil(target / perDay)));
 }
 
 const addDays = (iso, n) => {
@@ -3785,12 +3797,44 @@ function draw() {
         : '';
       const levels = [];
       let seriesKey = '';
+      /* A FAMILY NOBODY IS DRAWING IS NOT FETCHED.
+       *
+       * Each family reaches for its own window of daily bars at its own row size, which is right
+       * and is why a day POC matches the reference terminal to a tenth. What was wrong is that
+       * all three went out unconditionally, whatever was switched on - and the DEFAULT install
+       * draws the day and the previous day only. Measured on a cold load: 1.78 MB for the week
+       * and 0.76 MB for the month, 2.4 MB of daily bars a second time and a third time over, for
+       * six lines nobody had asked for and nothing would draw.
+       *
+       * Each family's two period groups carry the switch, and if both are off the level list for
+       * that family is empty anyway - so this changes no number on the chart, only what is asked
+       * for. The moment either is switched on the fetch happens, exactly as it always did. */
+      const FAMILY_GROUPS = {
+        day: ['mrkDay', 'mrkPrevDay'],
+        week: ['mrkWeek', 'mrkPrevWeek'],
+        month: ['mrkMonth', 'mrkPrevMonth'],
+      };
+      const familyWanted = (kind) => (FAMILY_GROUPS[kind] || []).some((g) => cfg(`${g}.enable`));
+      /* AND NOT BEFORE THE FIRST FRAME, ON A PHONE.
+       *
+       * The day family is 1.78 MB - ten days of daily bars at the instrument's own 0.1 grid,
+       * which is what buys a POC that matches the reference terminal to a tenth rather than to
+       * $210. It is worth it, and it is not worth it in the same second as the 2.7 MB of bars the
+       * chart is actually drawing: on a phone the two share one connection, and the levels are an
+       * overlay that can arrive a moment later. The chart already draws them off its own bars
+       * until the series lands - that is the null path, and it has always existed.
+       *
+       * A desktop asks immediately: there, the two requests do not meaningfully queue behind each
+       * other, and a level that appears late is a level that flickers into place. */
+      const holdSeries = PHONE && !bootPainted;
       for (const family of (MSRC.FAMILIES || [])) {
+        if (!familyWanted(family.kind)) { seriesKey += 'off|'; continue; }
+        if (holdSeries) { seriesKey += 'wait|'; }
         const spec = markerSpec(family);
         /* Ask again, but only while something is being withheld for want of tape - see
            marker-source.js. A chart whose periods are whole never re-asks. */
         const staleMs = markerShort ? 15 * 60_000 : 0;
-        const daily = MSRC.markerSeries
+        const daily = (MSRC.markerSeries && !holdSeries)
           ? MSRC.markerSeries(spec, family, () => schedule(), staleMs)
           : null;
         seriesKey += `${spec.tick}:${daily ? daily.length : -1}|`;
@@ -5153,7 +5197,14 @@ function bootDone() {
   /* On the NEXT frame: this runs inside the draw that painted the chart, and starting a 1.3 MB
      fetch from inside it puts the parse on the same frame as the first paint. */
   const queued = afterBoot.splice(0);
-  if (queued.length) requestAnimationFrame(() => { for (const fn of queued) { try { fn(); } catch { /* one late job must not take the rest */ } } });
+  requestAnimationFrame(() => {
+    for (const fn of queued) { try { fn(); } catch { /* one late job must not take the rest */ } }
+    /* And one more frame, because the marker series is held until this flag flips and the draw
+       that flipped it had already decided not to ask. Without this the levels wait for whatever
+       happens to schedule the next frame - a live print, a pan - which on a quiet market is a
+       chart with no day levels on it for minutes. */
+    schedule();
+  });
 }
 
 /* The boot counter. Ten times a second, from the moment the module runs to the first completed
