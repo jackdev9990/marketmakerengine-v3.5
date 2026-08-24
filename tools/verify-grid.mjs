@@ -104,15 +104,25 @@ async function settle(quiet = 2500, max = 25_000) {
  * then is the state written, by which point nobody else is holding a pen.
  */
 async function seedAndOpen(state) {
-  await page.goto(`${ORIGIN}/hl-mark.png`, { waitUntil: 'domcontentloaded' });
+  /* Generous, and retried once: the machine running this is also running a dev server, a live
+     tape and whatever else is open, and a navigation that took longer than a default timeout is
+     not a defect in the grid. */
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await page.goto(`${ORIGIN}/hl-mark.png`, { waitUntil: 'domcontentloaded', timeout: 60_000 });
+      break;
+    } catch (e) {
+      if (attempt) throw e;
+    }
+  }
   await page.evaluate((s) => {
     for (const [k, v] of Object.entries(s)) {
       if (v === null) localStorage.removeItem(k);
       else localStorage.setItem(k, v);
     }
   }, state);
-  await page.goto(`${ORIGIN}/`, { waitUntil: 'domcontentloaded' });
-  await page.locator('.sh-cell').first().waitFor({ timeout: 40_000 });
+  await page.goto(`${ORIGIN}/`, { waitUntil: 'domcontentloaded', timeout: 60_000 });
+  await page.locator('.sh-cell').first().waitFor({ timeout: 60_000 });
 }
 
 /*
@@ -327,6 +337,10 @@ await shape('the L', {
    panel document, dragover and drop on the shell, because the two halves live in different
    documents and neither can be checked alone. */
 {
+  /* The reopen phase above reloaded the page, so this panel has just booted: wait for the strip
+     to carry its tab rather than assuming a document that has been up for a while. */
+  await waitForTabs('p1', 1);
+  await settle();
   const before = loads;
   const had = new Set(await ids());
   const ok = await page.evaluate(async () => {
