@@ -6,7 +6,8 @@
  * still runs if one of them is missing.
  */
 
-import { loadSettings, saveSettings, v, setV, TIMEFRAMES, SESSIONS, SPAN_OF_TF, fpbsRowDefaults } from './lib/settings.js';
+import { loadSettings, saveSettings, v, setV, TIMEFRAMES, SPAN_OF_TF, fpbsRowDefaults } from './lib/settings.js';
+import * as SESS from './lib/session-time.js';
 import { applyAppearance, loadAppearance, applyChromeTheme, applyUiType } from './lib/appearance.js';
 import { openShortcuts, handleKey } from './lib/shortcuts.js';
 import { openWindow, closeWindow } from './lib/window.js';
@@ -1584,7 +1585,7 @@ async function loadBars(extraDaysBack = 0) {
   const span = SPAN_OF_TF[cfg('chart.timeframe')];
   if (span) {
     q.set('span', span);
-    if (span === 'session') q.set('sessionOffsetMs', String(sessionOffsetMs()));
+    if (span === 'session') q.set('session', sessionName());
   }
   /* Non-time bars are built server side from the 1m grid, so the timeframe becomes irrelevant and
    * the threshold takes over. Sent only when in use, so the ordinary request is unchanged. */
@@ -2031,8 +2032,13 @@ function applyCandleOpens(bars) {
   }
 }
 
-/** Session-aware day boundary, in ms, for session CVD and TPO splits. */
-const sessionOffsetMs = () => (SESSIONS[cfg('data.session')] ?? 0) * 3_600_000;
+/**
+ * The chosen session preset, which is what every day-boundary calculation is handed.
+ *
+ * It used to be an offset in hours from UTC midnight, taken from a table. That is only right for
+ * half the year - see web/lib/session-time.js - and it was the summer half.
+ */
+const sessionName = () => cfg('data.session') || 'Default UTC';
 
 /* ----------------------------------------------------------------- layout */
 
@@ -2386,10 +2392,9 @@ function legendHeadLines() {
       from = view ? view.from : 0;
     } else {
       /* Session: back to the first bar of this bar's session day. */
-      const off = sessionOffsetMs();
-      const day = Math.floor((bar.timeStart - off) / 86_400_000);
+      const day = SESS.sessionStartOf(sessionName(), bar.timeStart);
       from = idx;
-      while (from > 0 && Math.floor((vis[from - 1].timeStart - off) / 86_400_000) === day) from--;
+      while (from > 0 && SESS.sessionStartOf(sessionName(), vis[from - 1].timeStart) === day) from--;
     }
     let run = 0;
     for (let i = Math.max(0, from); i <= idx; i++) run += vis[i].delta || 0;
@@ -3581,7 +3586,7 @@ function draw() {
   if (cplW > 0) {
     try {
       const lcfg = CPR.buildCplConfig(cfg, fontStack(cfg('chart.font')));
-      const prof = CPR.cplProfile(bars, lcfg, sessionOffsetMs() / 3_600_000);
+      const prof = CPR.cplProfile(bars, lcfg, sessionName());
       if (prof) CPR.drawCpr(ctx, prof, { ...geomBase, gutterX: 0, gutterW: cplW }, lcfg);
     } catch (e) { overlayError('CPL', e); }
   }
@@ -3599,7 +3604,7 @@ function draw() {
           if (prof) CPR.drawCpr(ctx, prof, cgeom, ccfg);
         }
       } else {
-        const prof = CPR.cprProfile(bars, ccfg, sessionOffsetMs() / 3_600_000);
+        const prof = CPR.cprProfile(bars, ccfg, sessionName());
         if (prof) CPR.drawCpr(ctx, prof, cgeom, ccfg);
       }
     } catch (e) { overlayError('CPR', e); }
@@ -3859,13 +3864,13 @@ function draw() {
         levels.push(...memo(
           `levels:${family.kind}`,
           [barsId, liveEdge, spec.tick, daily ? daily.length : -1, cfg('mrk.vaPercent'),
-            cfg('mrk.vaPairs'), sessionOffsetMs(), JSON.stringify(mcfg ? mcfg.rawPoc : {})],
+            cfg('mrk.vaPairs'), sessionName(), JSON.stringify(mcfg ? mcfg.rawPoc : {})],
           () => LVL.periodLevels(src, {
             kinds: [family.kind],
             valueAreaPct: cfg('mrk.vaPercent') / 100,
             vaPairs: cfg('mrk.vaPairs'),
             tickSize: MSRC.servedTick ? (MSRC.servedTick(spec, family) || spec.tick) : spec.tick,
-            sessionOffsetHours: sessionOffsetMs() / 3_600_000,
+            session: sessionName(),
             rawPoc: mcfg ? mcfg.rawPoc : {},
             now: SRC[SRC.length - 1]?.timeEnd,
           }),
@@ -4081,15 +4086,14 @@ function draw() {
        * which is data lying about itself. Memoised, because sessions only change when the bars or
        * the row tick do - never per frame. */
       const model = memo('tpo', [barsId, tick, tpoMult, cfg('tpo.periodMinutes'), cfg('tpo.splitBy'),
-        sessionOffsetMs(), cfg('tpo.vaPerc'), cfg('tpoVa.useVolumeForVa'), cfg('tpoIb.candles'),
+        sessionName(), cfg('tpo.vaPerc'), cfg('tpoVa.useVolumeForVa'), cfg('tpoIb.candles'),
         cfg('tpoSingle.minRows'), cfg('tpoTails.btMinRows'), cfg('tpoTails.stMinRows'),
         cfg('tpoPoor.phMinBlocks'), cfg('tpoPoor.plMinBlocks'),
       ], () => PRO.tpo(SRC, {
         periodMs: cfg('tpo.periodMinutes') * 60_000,
         splitBy: cfg('tpo.splitBy'),
         sessionKind: cfg('tpo.splitBy'),
-        sessionOffsetHours: sessionOffsetMs() / 3_600_000,
-        sessionOffsetMs: sessionOffsetMs(),
+        session: sessionName(),
         tickSize: tick,
         ticksPerBar: tpoMult,
         valueAreaPct: cfg('tpo.vaPerc') / 100,
@@ -4277,8 +4281,8 @@ function draw() {
     const overVisible = anchorMode === 'visible';
     /* Only the Session anchor shifts the day boundary; every other mode is a calendar one and
        must stay on the calendar, or changing the session would silently move a UTC VWAP. */
-    const offsetMs = cfg('vwap.anchor') === 'Session' ? sessionOffsetMs() : 0;
-    return IND.vwap(overVisible ? bars : SRC, { anchor: anchorMode, offsetMs, ...opts });
+    const session = cfg('vwap.anchor') === 'Session' ? sessionName() : undefined;
+    return IND.vwap(overVisible ? bars : SRC, { anchor: anchorMode, session, ...opts });
   };
   const vwapKey = (anchorMode) => (anchorMode === 'visible'
     ? [barsId, view.from, view.to, anchorMode, cfg('data.session')]
@@ -4665,7 +4669,7 @@ function draw() {
       drawDBars(ctx, pane, bars, pg, {
         mode: cfg('dbars.mode'), showCvdLine: cfg('dbars.showCvdLine'),
         cvdType: cfg('dbars.cvdType'), cvdFullHeight: cfg('dbars.cvdFullHeight'),
-        sessionOffsetMs: sessionOffsetMs(),
+        session: sessionName(),
         cvdLineWidth: cfg('dbars.cvdLineWidth'), fillSides: cfg('dbars.fillSides'),
         fillOpacity: cfg('dbars.fillOpacity'), showDeltaDivergence: cfg('dbars.showDeltaDivergence'),
         showHistogram: cfg('dbars.mode') === 'Histogram',
@@ -4688,7 +4692,7 @@ function draw() {
         /* "Session" here has to mean the session the rest of the chart means. The CVD pane has
            always been given this; the open-interest pane was not, so one setting produced two
            different days on one screen. */
-        sessionOffsetMs: sessionOffsetMs(),
+        session: sessionName(),
       },
         S.oi.slice(view.from, view.to + 1),
         /* the WHOLE loaded series, so "Full data" has something to be full of - the slice above is
@@ -4707,7 +4711,7 @@ function draw() {
           zeroLine: cfg(`${pane.id}.zeroLine`),
           openColor: cfg(`${pane.id}.openColor`),
           exitColor: cfg(`${pane.id}.exitColor`),
-          sessionOffsetMs: sessionOffsetMs(),
+          session: sessionName(),
           zigZag: cfg(`${pane.id}.zigZag`),
           zigZagMinPct: cfg(`${pane.id}.zigZagMinPct`),
         },
@@ -4728,7 +4732,7 @@ function draw() {
         buyColor: cfg('colors.btPaneBuy'), sellColor: cfg('colors.btPaneSell'),
         error: S.big.error, loading: S.big.loading,
         /* Its "Session" scope means the session the rest of the chart means. */
-        sessionOffsetMs: sessionOffsetMs(),
+        session: sessionName(),
       }, feed);
     } else if (pane.id === 'rsi') {
       /* Computed over the WHOLE loaded window and sliced, like CVD: an oscillator whose warm-up
@@ -4772,7 +4776,7 @@ function draw() {
         rowSpec: cfg('fpbs.rowSpec'), hideZeros: cfg('fpbs.hideZeros'), legendLeft: cfg('fpbs.legendLeft'),
         zone: tz(),
         /* Its CVD rows offer a "Session" basis, and a session is whatever `data.session` says. */
-        sessionOffsetMs: sessionOffsetMs(),
+        session: sessionName(),
         colorGradeSteps: cfg('fpbs.colorGradeSteps'), colorGradeStopPct: cfg('fpbs.colorGradeStopPct'),
         minTextWidth: cfg('fpbs.minTextWidth'), textAlign: cfg('fpbs.textAlign'),
         showLabel: cfg('fpbs.showLabel'), showLabelBg: cfg('fpbs.showLabelBg'),
@@ -4841,9 +4845,8 @@ function draw() {
      *
      * It calls the model's own function rather than re-deriving the rule, because a second copy
      * agrees only until somebody changes one of them. */
-    const offH = sessionOffsetMs() / 3_600_000;
     const sessionDay = typeof _pro?.sessionKeyOf === 'function'
-      ? (t) => _pro.sessionKeyOf(t, 'Session', offH)
+      ? (t) => _pro.sessionKeyOf(t, 'Session', sessionName())
       : (t) => Math.floor(t / 86_400_000);      // module absent: the behaviour that shipped
     for (let i = 1; i < bars.length; i++) {
       if (sessionDay(bars[i].timeStart) === sessionDay(bars[i - 1].timeStart)) continue;

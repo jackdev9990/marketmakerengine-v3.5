@@ -84,6 +84,10 @@ const BUILD = (() => {
   return { hash: 'dev', at: null };
 })();
 import type { FootprintBar } from '../types.js';
+/* The browser's module, imported rather than re-implemented: the session table decides where a
+   trading day starts and two copies of that rule would drift. Resolved by tsconfig's allowJs;
+   checkJs is off, so web/ is not typechecked from here. See web/lib/session-time.js. */
+import { sessionStartOf } from '../../web/lib/session-time.js';
 
 const PORT = Number(process.env.PORT ?? 8080);
 const BARS_ROOT = join('data', 'bars');
@@ -1566,7 +1570,7 @@ const server = createServer((req, res) => {
       /* `span` names a bucket that is not a duration: a calendar month, or one bar per trading
          session. Both are TIME bars whose boundaries no `tf` can express. */
       const span = url.searchParams.get('span') ?? '';
-      const sessionOffsetMs = Number(url.searchParams.get('sessionOffsetMs') ?? 0) || 0;
+      const session = url.searchParams.get('session') ?? 'Default UTC';
       const tfMs = barType === 'time'
         ? Math.max(1, Math.round(Number(url.searchParams.get('tf') ?? 15) * 60_000))
         : 60_000;
@@ -1928,12 +1932,16 @@ const server = createServer((req, res) => {
         });
       } else if (span === 'session') {
         /* One bar per trading session. The session's own boundary decides where a day starts -
-           the same offset the CVD, the TPO splits and the session markers already use - so a
-           CME-session chart does not open its bars at UTC midnight. */
-        const off = ((sessionOffsetMs % DAY_MS) + DAY_MS) % DAY_MS;
+           the same rule the CVD, the TPO splits and the session markers use - so a CME-session
+           chart does not open its bars at UTC midnight.
+           
+           The client sends the session's NAME and the boundary is computed per bar, from the same
+           module the browser uses. It used to send one offset in hours, which is wrong for half
+           the year and, over a window that crosses a clock change, wrong for part of its own
+           range whichever half you pick. */
         bars = rollup(bars, {
           baseTfMs: dayTfMs, baseTick: tick, targetTfMs: DAY_MS, targetTick: tick,
-          keyOf: (ts) => Math.floor((ts - off) / DAY_MS) * DAY_MS + off,
+          keyOf: (ts) => sessionStartOf(session, ts),
         });
       } else if (tfMs > DAY_MS) {
         /* Monday 00:00 UTC for whole weeks - epoch zero was a Thursday - and epoch-aligned for

@@ -8,6 +8,7 @@
  */
 
 import { maxOf, minOf } from './extent.js';
+import { sessionPeriodStartOf } from './session-time.js';
 
 /** Merge many bars' cells into one price-level map. */
 export function aggregateCells(bars) {
@@ -80,19 +81,17 @@ export function vwap(bars, opts = {}) {
    * "Session", "UTC+00" and "Chart day" all mapped to the same utc-day bucket, so three options in
    * the list produced one identical line - a control that moves and changes nothing, which is
    * worse than an absent one because it teaches you the setting does not matter. A session anchor
-   * means the day is cut where THAT session starts, so the boundary is shifted by the session's
-   * offset before the calendar is consulted and shifted back after. */
-  const offsetMs = Number(opts.offsetMs) || 0;
+   * means the day is cut where THAT session starts.
+   *
+   * `opts.session` is the preset name and is passed ONLY for the Session anchor; every other mode
+   * is a calendar one and must stay on the calendar, or choosing a session would silently move a
+   * UTC VWAP. Absent, this buckets on UTC midnight exactly as it always did. */
+  const session = opts.session;
 
   const bucket = (ts) => {
-    const d = new Date(ts - offsetMs);
-    if (anchor === 'utc-week') {
-      const day = (d.getUTCDay() + 6) % 7; // Monday = 0
-      return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - day) + offsetMs;
-    }
-    if (anchor === 'utc-month') return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) + offsetMs;
     if (anchor === 'full' || anchor === 'visible') return 0;
-    return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) + offsetMs;
+    const mode = anchor === 'utc-week' ? 'Week' : anchor === 'utc-month' ? 'Month' : 'Session';
+    return sessionPeriodStartOf(session, ts, mode);
   };
 
   const out = [];

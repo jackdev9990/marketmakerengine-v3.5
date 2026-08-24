@@ -8,6 +8,11 @@
     "esModuleInterop": true,
     "skipLibCheck": true,
     "resolveJsonModule": true,
+    /* The server shares web/lib/session-time.js with the browser rather than keeping a second
+       copy of the session table - two copies of a rule drift, and this one decides where a
+       trading day starts. checkJs stays off: web/ is not typed and is not being typed here. */
+    "allowJs": true,
+    "checkJs": false,
     "types": ["node"],
     "noEmit": true
   },

@@ -414,8 +414,12 @@ console.log('\nwhere the day starts');
      to agree about this, and they only agree if they call the same function. The marks used to
      compute their own floor(t / 86400000) - which is sessionKeyOf with the offset thrown away. */
   const DAY = 86_400_000;
-  const OFFSETS = [0, 2, 7, 13.5];     // Default UTC / Crypto, Hong Kong, London, NASDAQ and CME
-  for (const offH of OFFSETS) {
+  /* Each preset with the offset it has IN AUGUST, which is when this fixture lives. The old model
+     held these numbers all year and was therefore wrong from October to March; the point of
+     checking them here is that the zone-aware key still agrees with them in the half of the year
+     they were right for. verify:sessiontime is where the other half is checked. */
+  const PRESETS = [['Default UTC', 0], ['Hong Kong HKEX', 2], ['London LSE', 7], ['NASDAQ USA', 13.5]];
+  for (const [name, offH] of PRESETS) {
     const off = offH * 3_600_000;
     let boundaries = 0;
     let disagreements = 0;
@@ -423,18 +427,18 @@ console.log('\nwhere the day starts');
     const from = Date.UTC(2026, 7, 17, 0, 0);
     for (let t = from; t < from + 4 * DAY; t += 600_000) {
       const prev = t - 600_000;
-      const keyed = sessionKeyOf(t, 'Session', offH) !== sessionKeyOf(prev, 'Session', offH);
+      const keyed = sessionKeyOf(t, 'Session', name) !== sessionKeyOf(prev, 'Session', name);
       const naive = Math.floor((t - off) / DAY) !== Math.floor((prev - off) / DAY);
       if (keyed) boundaries++;
       if (keyed !== naive) disagreements++;
     }
-    check(boundaries === 4, `offset ${offH}h: four days is four boundaries (${boundaries})`);
+    check(boundaries === 4, `${name}: four days is four boundaries (${boundaries})`);
     check(disagreements === 0,
-      `offset ${offH}h: the key changes exactly where the offset day does (${disagreements} apart)`);
+      `${name}: the key changes exactly where its August day does (${disagreements} apart)`);
   }
-  /* And the offset must actually MOVE the boundary, or none of this matters. */
+  /* And the session must actually MOVE the boundary, or none of this matters. */
   const noon = Date.UTC(2026, 7, 18, 12, 0);
-  check(sessionKeyOf(noon, 'Session', 0) !== sessionKeyOf(noon, 'Session', 13.5),
+  check(sessionKeyOf(noon, 'Session', 'Default UTC') !== sessionKeyOf(noon, 'Session', 'NASDAQ USA'),
     'a NASDAQ session and a UTC day are not the same day at noon');
 }
 

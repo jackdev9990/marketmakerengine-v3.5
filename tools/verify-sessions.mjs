@@ -1,21 +1,23 @@
-/* Our session day-boundaries against the real clocks, TODAY.
+/* OUR SESSION PRESETS AGAINST HIS.
  *
  *   npm run verify:sessions
  *
- * `SESSIONS` in web/lib/settings.js maps each preset to a fixed offset in hours from UTC midnight.
- * Exocharts stores a real IANA timezone per session instead, so his boundaries follow the clock
- * changes on their own and ours cannot. The numbers we hold are the SUMMER ones.
+ * This gate was written on 2026-08-24 to catch a bug it could only see for half the year: session
+ * boundaries were fixed offsets in hours from UTC midnight, holding the SUMMER values, so London,
+ * NASDAQ and CME would each have opened an hour early from the October clock change until March.
+ * It compared those numbers to the tz database for today, and was therefore designed to start
+ * failing in October as a reminder.
  *
- * This check computes where each session actually opens in UTC **today**, from the tz database,
- * and compares. It therefore passes all summer and begins failing at the October clock change,
- * which is the point: the bug is invisible until then, and a comment would be read by nobody.
+ * The reminder is no longer needed: web/lib/session-time.js holds a zone and a local opening time
+ * per preset and resolves the boundary per instant, and verify:sessiontime checks that arithmetic
+ * on both clock-change days on both continents. There is no offset left to go stale.
  *
- * When it does fail, the fix is not to edit the numbers - that just moves the wrongness to the
- * other half of the year. It is to make the boundary timezone-aware. See reference/EXO-SESSIONS.md
- * for his nine presets in full and for what the offset reaches: the auto-markers in levels.js,
- * profile.js, cpr.js and the session grid.
+ * What is still worth checking every run is the thing a rule cannot verify about itself: that the
+ * presets we offer are the ones HE offers, opening when his open. A zone typo or a preset quietly
+ * dropped is invisible to every other gate - the arithmetic would be perfectly correct about the
+ * wrong venue.
  */
-import { SESSIONS } from '../web/lib/settings.js';
+import { SESSION_ZONES } from '../web/lib/session-time.js';
 
 /* His [first] range - the one Exocharts anchors the session day to - read from his own store on
  * 2026-08-24, as local time in the session's own zone. */
@@ -29,51 +31,42 @@ const HIS = {
   'CME USA': { zone: 'America/Chicago', open: [8, 30] },
 };
 
-/** Hours that `zone` is ahead of UTC at instant `d`, from the tz database. */
-function zoneOffset(zone, d) {
-  const name = new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'shortOffset' })
-    .formatToParts(d).find((p) => p.type === 'timeZoneName').value;
-  const m = name.match(/GMT([+-]\d{1,2})(?::(\d{2}))?/);
-  if (!m) return 0; // bare "GMT" is UTC
-  const h = Number(m[1]);
-  return h + (m[2] ? Math.sign(h || 1) * Number(m[2]) / 60 : 0);
-}
+let failures = 0;
+const fail = (m) => { failures++; console.log(`  FAIL  ${m}`); };
+const ok = (m) => console.log(`  ok    ${m}`);
+const hhmm = (o) => `${String(o[0]).padStart(2, '0')}:${String(o[1]).padStart(2, '0')}`;
 
-// A check that only ever passes has not been shown to work. SESSIONS_AT lets the alarm be fired
-// on demand - `SESSIONS_AT=2026-12-15 npm run verify:sessions` must fail on London, NASDAQ and CME
-// - so we know it will go off in October rather than hoping it does.
-const now = process.env.SESSIONS_AT ? new Date(process.env.SESSIONS_AT + 'T12:00:00Z') : new Date();
-if (Number.isNaN(now.getTime())) { console.log('SESSIONS_AT is not a date'); process.exit(2); }
-const fails = [];
-const rows = [];
-
-for (const [name, ours] of Object.entries(SESSIONS)) {
-  const his = HIS[name];
-  if (!his) { rows.push([name, ours, null, 'no reference definition']); continue; }
-  const [h, mi] = his.open;
-  const correct = (h + mi / 60) - zoneOffset(his.zone, now);
-  const ok = Math.abs(correct - ours) < 1e-9;
-  rows.push([name, ours, correct, ok ? 'ok' : 'WRONG TODAY']);
-  if (!ok) fails.push({ name, ours, correct, zone: his.zone, open: h + ':' + String(mi).padStart(2, '0') });
-}
-
-console.log('session boundaries, checked against the tz database for ' + now.toISOString().slice(0, 10));
-console.log('');
-for (const [name, ours, correct, note] of rows) {
-  console.log('  ' + name.padEnd(18) + 'ours ' + String(ours).padStart(5)
-    + '   correct ' + String(correct === null ? '-' : correct).padStart(5) + '   ' + note);
-}
-
-if (fails.length) {
-  console.log('\nTHE CLOCKS HAVE MOVED AND OUR OFFSETS HAVE NOT');
-  for (const f of fails) {
-    console.log('  ' + f.name + ': opens ' + f.open + ' ' + f.zone
-      + ', which is ' + f.correct + ' UTC today, but we hold ' + f.ours);
+console.log('\nthe presets we offer are the ones he offers');
+for (const name of Object.keys(HIS)) {
+  const ours = SESSION_ZONES[name];
+  if (!ours) { fail(`${name}: he has this preset and we do not`); continue; }
+  if (ours.zone !== HIS[name].zone) {
+    fail(`${name}: we say ${ours.zone}, he says ${HIS[name].zone}`);
+  } else if (hhmm(ours.open) !== hhmm(HIS[name].open)) {
+    fail(`${name}: we open ${hhmm(ours.open)}, he opens ${hhmm(HIS[name].open)} ${ours.zone}`);
+  } else {
+    ok(`${name.padEnd(16)} ${hhmm(ours.open)} ${ours.zone}`);
   }
-  console.log('\nDo NOT just edit the numbers - that moves the error to the other half of the year.');
-  console.log('The boundary needs to be timezone-aware. It reaches the auto-markers (levels.js),');
-  console.log('profile.js, cpr.js and the session grid. See reference/EXO-SESSIONS.md.');
+}
+for (const name of Object.keys(SESSION_ZONES)) {
+  if (!HIS[name]) fail(`${name}: we offer a preset he does not, with no reference to check it against`);
+}
+
+/* Every zone has to be one the runtime knows, or the boundary silently falls back to UTC on the
+   machine that does not have it - which is the original bug wearing a different hat. */
+console.log('\nand every zone is one the runtime actually knows');
+for (const [name, spec] of Object.entries(SESSION_ZONES)) {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: spec.zone }).format(0);
+    ok(`${name.padEnd(16)} ${spec.zone} resolves`);
+  } catch {
+    fail(`${name}: ${spec.zone} is not a zone this runtime has`);
+  }
+}
+
+if (failures) {
+  console.log(`\n${failures} FAILING`);
+  console.log('His nine presets in full, with every range: reference/EXO-SESSIONS.md.');
   process.exit(1);
 }
-
-console.log('\nPASS - every session boundary matches the real clocks today.');
+console.log('\nPASS - same venues, same opens, all zones resolve.');

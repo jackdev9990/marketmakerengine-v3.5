@@ -15,6 +15,7 @@ import { DASH_NAMES } from './draw.js';
 import { exoGroups } from './settings-exo.js';
 import { RANGE_OPTIONS } from './dom-ranges.js';
 import { BINS as BOOK_BINS } from './booklines.js';
+import { SESSION_ZONES } from './session-time.js';
 
 export const CLUSTER_MODES = [
   'Void',
@@ -126,16 +127,18 @@ export const VWAP_ANCHORS = [
   'Full data',
 ];
 
-/** Session day boundaries as an offset in hours from UTC midnight. */
-export const SESSIONS = {
-  'Default UTC': 0,
-  Crypto: 0,
-  'Tokyo TSE': 0,
-  'Hong Kong HKEX': 2,
-  'London LSE': 7,
-  'NASDAQ USA': 13.5,
-  'CME USA': 13.5,
-};
+/**
+ * The session presets, as a zone and a local opening time each.
+ *
+ * This was a table of offsets in hours from UTC midnight, which is a value that is only correct
+ * for half the year - and the numbers held were the summer ones, so every London, NASDAQ and CME
+ * session would have opened an hour early from October to March. Aliased from the one module that
+ * defines them rather than restated here: a second table is a second answer.
+ *
+ * Imported and re-exported rather than `export ... from`, which forwards the name without binding
+ * it locally - and this file reads SESSIONS itself, nine hundred lines down.
+ */
+export const SESSIONS = SESSION_ZONES;
 
 export const FPBS_ROW_TYPES = ['Volume', 'Delta', 'CVD', 'POC', 'High-Low', 'Time', 'Trades'];
 /* Sources per row type. Only what this build can actually compute is live; the reference's other
