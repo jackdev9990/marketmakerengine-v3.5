@@ -54,7 +54,15 @@ page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 await page.addInitScript(() => {
   const Real = window.EventSource;
   window.__es = [];
-  window.EventSource = function (...args) { const i = new Real(...args); window.__es.push(i); return i; };
+  window.__seen = 0;
+  window.EventSource = function (...args) {
+    const i = new Real(...args);
+    window.__es.push(i);
+    /* Counted from the moment the stream is CREATED, not from when the test gets around to
+       looking - the seed can land before that and then it waits forever for a second one. */
+    i.addEventListener('message', () => { window.__seen++; });
+    return i;
+  };
   window.EventSource.prototype = Real.prototype;
 });
 
@@ -68,6 +76,16 @@ const story = (ts, i) => ({
 try {
   await page.goto(`http://localhost:${PORT}/chart.html?panel=arrival&view=news`, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('.nw-row', { timeout: 25_000 });
+
+  /* WAIT FOR THE VIEW'S OWN FIRST STREAM MESSAGE before pushing anything into it.
+   *
+   * The view treats the FIRST message as the seed and everything after as live, which is right -
+   * a panel opening should not announce four hours of history as breaking. It also means a test
+   * that pushes before the real seed lands becomes the seed, takes the rebuild path, and measures
+   * the wrong thing entirely. Three probe runs against production read as a broken animation for
+   * exactly this reason before the cause was found. */
+  await page.waitForFunction(() => (window.__seen || 0) >= 1, null, { timeout: 30_000 })
+    .catch(() => fail.push('arrival: the view never received a message on its stream'));
 
   await page.evaluate(() => {
     window.__frames = [];
