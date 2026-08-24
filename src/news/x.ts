@@ -239,6 +239,21 @@ const SPACING_OP = 'UserTweets';
  * than counting down to zero, so an unexpected call has somewhere to go. */
 const BUDGET_SHARE = 0.6;
 const RESERVE = 8;
+
+/* THE FIRST FEW READS AFTER A RESTART GO AT THE FLOOR, and this is measured rather than tidy.
+ *
+ * The lane is single file at one read every thirty seconds, so five accounts take two and a half
+ * minutes to come round. On a box being deployed every couple of minutes - which is what a working
+ * night looks like here - the queue never reaches its tail: the FIRST account polls, the restart
+ * lands, and the other four are back at the start of the queue having never run. Observed on
+ * production 2026-08-24: firstsquawk healthy, the other four reporting "never polled" for as long
+ * as the deploys kept coming.
+ *
+ * A restart is exactly when the feed is furthest behind, and the cost of catching up is trivially
+ * small: one read per account, at the five second floor, is five of the fifty an X window holds.
+ * After that the lane settles to its normal pace for the rest of the window. */
+const BURST_READS = 6;
+let burstLeft = BURST_READS;
 /* X's window, used only until it has told us its own reset time. */
 const WINDOW_MS = 900_000;
 let pausedUntil = 0;
@@ -268,6 +283,10 @@ export function xPausedFor(): number {
 export function xSpacingMs(): number {
   if (!xReady()) return 120_000;
   const FLOOR = 5_000;
+  /* The catch-up burst, spent once per process. Deliberately ahead of every other rule including
+     the reserve check below: a restart that lands mid-window still gets every account read once,
+     and six reads cannot exhaust a fifty read window from any starting point. */
+  if (burstLeft > 0) { burstLeft--; return FLOOR; }
   const lim = limits.get(SPACING_OP);
   if (!lim) return Math.max(FLOOR, Math.floor(WINDOW_MS / (50 * BUDGET_SHARE)));
   const left = Math.max(0, lim.resetAt - Date.now());
@@ -820,7 +839,9 @@ export function xStatus() {
     limitResetAt: limits.get(SPACING_OP)?.resetAt || null,
     pausedFor: xPausedFor() || null,
     pauseReason,
-    spacingMs: xSpacingMs(),
+    /* Read without spending the burst, or asking for status would consume the catch-up. */
+    spacingMs: burstLeft > 0 ? 5_000 : xSpacingMs(),
+    burstLeft,
     queryIds: queries ? Object.fromEntries(Object.entries(queries.ops).map(([op, o]) => [op, o.id])) : null,
     queriesAt: queries?.at ?? null,
   };

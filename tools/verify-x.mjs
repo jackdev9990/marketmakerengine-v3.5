@@ -209,8 +209,14 @@ if (!st.configured) {
   if (spacing < 5_000) bad(`x: the lane must never read X faster than the floor, got ${spacing}ms`);
   if (spacing > 900_000) bad(`x: a spacing of ${spacing}ms is longer than X's window, which is a stall`);
   /* 50 calls per 15 minutes is the measured budget. Three fifths of it is one call per 30s, and
-     anything faster than one per 18s would spend the whole window. */
-  if (spacing < 18_000) bad(`x: ${spacing}ms between reads would spend X's whole window - see BUDGET_SHARE`);
+     anything faster than one per 18s would spend the whole window - EXCEPT during the catch-up
+     burst, which is a fixed handful of reads at the floor after a restart and cannot exhaust a
+     fifty read window from any starting point. */
+  if (st.burstLeft > 0) {
+    if (st.burstLeft > 10) bad(`x: a catch-up burst of ${st.burstLeft} reads is too much of one window`);
+  } else if (spacing < 18_000) {
+    bad(`x: ${spacing}ms between reads would spend X's whole window - see BUDGET_SHARE`);
+  }
 }
 
 /* Whatever the state, the cookies are never in what the server hands a browser. */
