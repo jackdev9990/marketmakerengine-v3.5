@@ -1557,6 +1557,9 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
   font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
+/* An author display beats the UA's [hidden] rule, so a chip toggled by the attribute has to say
+   so itself - the same trap the timeframe row is gated on in verify:hidden. */
+.lv-tf[hidden] { display: none; }
 .lv-tf:hover { color: var(--ink); }
 .lv-tf.on { background: var(--sel); color: var(--ink); }
 /* The heatmap's control strip and its ramp / intensity chips live in web/liqmap.css, which

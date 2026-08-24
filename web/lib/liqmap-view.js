@@ -1702,6 +1702,10 @@ const LIQ_PREVIEW = 3;
      picture, the readout and the click target can never disagree about what is a mark. */
   const hitMarks = () => {
     const g = st.geom;
+    /* LIQUIDATIONS BELONG ON THE LIQUIDATIONS TAB. Drawn over the stop map they are marks of a
+       different event entirely on a chart whose whole subject is resting orders - and a reader
+       would reasonably take them for stops that fired. */
+    if (st.mode === 'stops') return [];
     if (!g || !st.showHits || !Array.isArray(st.hits) || !st.hits.length) return [];
     const key = `${g.vt0}|${g.vt1}|${g.loP.toFixed(2)}|${g.hiP.toFixed(2)}|${g.plotW}|${g.plotH}|${st.hits.length}`;
     if (st.marks && st.marks.key === key) return st.marks.rows;
@@ -2119,6 +2123,8 @@ const LIQ_PREVIEW = 3;
        timeframe belongs to both. It used to be hidden on the heat tab, which had a window of its
        own. */
     tfrow.hidden = false;
+    /* The layer the latch controls does not exist on the stop map, so neither does the latch. */
+    hitsBtn.hidden = st.mode === 'stops';
   };
 
   /* --------------------------------------------------------------- loads */
