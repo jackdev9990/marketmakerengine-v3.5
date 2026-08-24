@@ -107,7 +107,11 @@ check('the boot script carries no palette of its own',
 check('the boot script is not a module', !/\bimport\b|\bexport\b/.test(boot));
 
 for (const page of ['chart.html', 'index.html']) {
-  const html = readFileSync(resolve(ROOT, page), 'utf8');
+  /* MARKUP ONLY. These are position checks - which tag comes first - and they were run over the
+     raw file, so a COMMENT that mentions style.css counted as the stylesheet. A note explaining
+     why a font preload was changed put the word 900 bytes before the tag it describes, and the
+     gate failed a page whose tags were in exactly the right order. Prose is not markup. */
+  const html = readFileSync(resolve(ROOT, page), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
   const atBoot = html.indexOf('theme-boot.js');
   const atCss = html.indexOf('style.css');
   check(`${page} loads the boot script before the stylesheet`,
