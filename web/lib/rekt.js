@@ -107,6 +107,14 @@ export function drawRekt(ctx, list, geom, cfg) {
     ctx.lineWidth = 1;
     ctx.stroke();
 
+    if (geom.hits) {
+      geom.hits.push({
+        key: `liq|${r.ts}|${r.price}|${r.usd}`,
+        x: r.x, y: r.y, r: Math.max(radius, 4), kind: 'liq',
+        side: long ? 'long' : 'short', usd: r.usd, price: r.price, at: r.ts, fills: 0,
+      });
+    }
+
     if (!cfg.showValue) continue;
     /* A label per bubble was a wall of black boxes on a phone: a cascade prints dozens of
        liquidations in a few minutes, and every one of them carried a two-line caption over the

@@ -203,6 +203,11 @@ const S = {
   pairs: [],
   oiSets: [],
   big: { days: new Map(), limit: [], market: [], loading: false, error: null, have: 0, want: 0 },
+  /* Every big trade and liquidation drawn on the last frame, and the key of the one the pointer is
+     inside. Declared here rather than sprung into existence by the first pointer move, so a reader
+     of this object can see the whole of what a frame publishes. */
+  markHits: [],
+  markHover: null,
   book: null,
   rekt: [],
   hover: null,
@@ -3114,7 +3119,11 @@ function draw() {
    * whoever draws later steps around them. Rebuilt every frame, because a stale reservation is a
    * caption that silently stops appearing. */
   const reserved = [];
-  const geomBase = { plotW, barsW, left: cplW, yOf, barX, barW: bw, tick, clipTop: 0, clipBottom: L.price.h, xOfTime, xOfPrint, flowLo, flowHi: plotW, reserved, dpr: Math.min(2, devicePixelRatio || 1), crisp: still };
+  /* And what is UNDER the cursor: every mark drawn this frame, with the print behind it. Collected
+     by the renderers rather than recomputed here, so the readout can never disagree with the
+     circle about where the circle is. */
+  const markHits = [];
+  const geomBase = { plotW, barsW, left: cplW, yOf, barX, barW: bw, tick, clipTop: 0, clipBottom: L.price.h, xOfTime, xOfPrint, flowLo, flowHi: plotW, reserved, hits: markHits, dpr: Math.min(2, devicePixelRatio || 1), crisp: still };
 
   /* The bars occupy [cplW, cplW + barsW), NOT the whole plot: the CPL gutter is to their left and
      the composite profile and CPR column to their right. Every hit test, drag and zoom outside
@@ -3130,6 +3139,10 @@ function draw() {
     plotW,
   };
   window.__colEdges = S.colEdges; // diagnostic: cheap, read-only, useful in the field
+  /* The marks of the last frame, for a probe that has to point at one. Read-only, and the same
+     list the readout itself matches against - a test that computed its own coordinates would be
+     testing its own arithmetic. */
+  window.__marks = () => S.markHits;
 
   /* The overlay legend is computed HERE, next to the geometry, and not down in the overlays
      section where it used to live. TPO reads legendH to keep its badge line clear of the first
@@ -4098,6 +4111,19 @@ function draw() {
 
   /* ---- big trades, over the clusters unless the panel said otherwise ---- */
   drawBigTradePanels(false, geomBase, barsW, bars.length - 1);
+
+  /* THE PRINT UNDER THE POINTER, in words. Published after the marks are down, because the hover
+     is matched by KEY - the print itself - rather than by index: the list is rebuilt every frame
+     and an index into it would name a different trade the moment one scrolls off. */
+  S.markHits = markHits;
+  if (S.markHover && BT.drawMarkTip) {
+    const hit = markHits.find((m) => m.key === S.markHover);
+    if (hit) {
+      try {
+        BT.drawMarkTip(ctx, { ...geomBase, barsW }, hit, fontStack(cfg('chart.font')));
+      } catch { /* a readout must never take the chart down */ }
+    }
+  }
 
   /* ---- where the archive ends and the tape begins ----
      The venue publishes yesterday's file about a day late, so today's bars exist only from the
@@ -6419,7 +6445,20 @@ function hoverAt(x, y) {
     S.hover = next;
     infoRow(SRC[next]);
   }
-  void y;
+  /* A BIG PRINT OR A LIQUIDATION UNDER THE CURSOR. Nearest first, so two marks that overlap hand
+     the readout to the one actually pointed at rather than to whichever drew last. */
+  const marks = S.markHits || [];
+  let best = null;
+  let bestD = Infinity;
+  for (const m of marks) {
+    const d = Math.hypot(m.x - x, m.y - y);
+    if (d <= m.r && d < bestD) { best = m; bestD = d; }
+  }
+  const key = best ? best.key : null;
+  if (key !== S.markHover) {
+    S.markHover = key;
+    schedule();
+  }
 }
 
 cv.addEventListener('pointerdown', (e) => {

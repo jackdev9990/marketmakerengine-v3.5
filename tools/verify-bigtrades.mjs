@@ -15,7 +15,7 @@
  * The two are checked by running the real renderer against a recording context under two
  * viewports of the same day, and comparing what came out.
  */
-import { drawBigTrades, buildBigTradeConfig, radiusOf, scaleFor } from '../web/lib/bigtrades.js';
+import { drawBigTrades, buildBigTradeConfig, drawMarkTip, radiusOf, scaleFor } from '../web/lib/bigtrades.js';
 import { drawRekt, buildRektConfig } from '../web/lib/rekt.js';
 import { defaults } from '../web/lib/settings.js';
 
@@ -186,6 +186,37 @@ cfg.show = true;
   for (const y of tightYs) if (!wideYs.has(y)) missing++;
   if (missing) fail(`${missing} prints are drawn zoomed IN that are not drawn zoomed out - the population follows the view`);
   else ok(`the zoomed-in window draws ${drawnHere} of its ${windowCount} prints, all of which the wide view draws too`);
+}
+
+/* ------------------------ 2c. the readout points at the mark it is reading */
+
+{
+  const geom = { ...geomFor(0, 288), hits: [] };
+  const ctx = recCtx();
+  drawBigTrades(ctx, trades, geom, cfg);
+  const drawn = bodies(ctx);
+  if (geom.hits.length !== drawn.length) {
+    fail(`${drawn.length} marks drawn but ${geom.hits.length} collected for the readout`);
+  } else {
+    /* Same coordinates, not merely the same count: the readout is placed off the hit record, so a
+       record that drifts from its circle is a box pointing at empty chart. */
+    const off = geom.hits.filter((h, i) => Math.abs(h.x - drawn[i].x) > 1e-9
+      || Math.abs(h.y - drawn[i].y) > 1e-9).length;
+    if (off) fail(`${off} readout records do not sit on the mark they belong to`);
+    else ok(`${geom.hits.length} readout records, each on its own mark`);
+  }
+  const hit = geom.hits[0];
+  if (hit) {
+    const tip = recCtx();
+    drawMarkTip(tip, geom, hit, 'mono');
+    if (!tip.texts.length) fail('the readout drew no text');
+    else {
+      const out = tip.texts.filter((t) => t.x < 0 || t.x > geom.barsW
+        || t.y < geom.clipTop || t.y > geom.clipBottom).length;
+      if (out) fail(`${out} lines of the readout printed outside the pane`);
+      else ok(`the readout prints ${tip.texts.length} lines, inside the pane`);
+    }
+  }
 }
 
 /* ---------------------------------------------------- 3. the fixed scale is fixed */

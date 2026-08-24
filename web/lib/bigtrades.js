@@ -189,6 +189,17 @@ export function drawBigTrades(ctx, trades, geom, cfg) {
     if (cfg.showText && r >= cfg.hideTextBelowRadius) {
       drawLabel(ctx, t, x, y, r, buy, cfg, labels, btDpr, geom);
     }
+    /* WHAT IS UNDER THE CURSOR. The caption is the headline - size and price - and there is more
+       to a print than that: the second it happened, and how many fills a reconstructed order was
+       built from. Collected where the mark is drawn, so the readout can never disagree with the
+       circle about where the circle is. */
+    if (geom.hits) {
+      geom.hits.push({
+        key: `${cfg.label}|${t.t}|${t.p}|${t.usd}`,
+        x, y, r: Math.max(r, 4), kind: cfg.label || 'big',
+        side: buy ? 'buy' : 'sell', usd: t.usd, price: t.p, at: t.t, fills: t.n || 0,
+      });
+    }
   }
   ctx.textAlign = 'left';
   return { scale, drawn: visible.length, cfg };
@@ -329,6 +340,54 @@ export function mergeFills(trades, windowMs) {
   }
   if (acc) out.push(acc);
   return out;
+}
+
+/**
+ * The readout for the mark under the cursor.
+ *
+ * A caption states size and price because those two are worth the ink on every print. The rest -
+ * the second it happened, how many fills a reconstructed order was built from, which side it hit -
+ * is worth showing for ONE print at a time, which is what a pointer is for.
+ */
+export function drawMarkTip(ctx, geom, hit, font) {
+  if (!hit) return;
+  const fs = 11;
+  const mono = font || PALETTE.mono;
+  const head = hit.kind === 'liq'
+    ? `${hit.side === 'long' ? 'LONG' : 'SHORT'} LIQUIDATED`
+    : `${String(hit.kind).toUpperCase()} ${hit.side === 'buy' ? 'BUY' : 'SELL'}`;
+  const lines = [
+    head,
+    `${short(hit.usd)} at ${full(hit.price, hit.price >= 1000 ? 0 : 2)}`,
+    `${new Date(hit.at).toISOString().slice(11, 19)} UTC${hit.fills > 1 ? `, ${hit.fills} fills` : ''}`,
+  ];
+  ctx.font = `${fs}px ${mono}`;
+  ctx.textAlign = 'left';
+  let w = 0;
+  for (const l of lines) w = Math.max(w, ctx.measureText(l).width);
+  const bw = w + 16;
+  const bh = fs * lines.length + 14;
+  /* Above and right of the mark, and inside the pane: a readout that leaves the window is a
+     readout for whoever is not looking. */
+  let bx = hit.x + hit.r + 8;
+  let by = hit.y - hit.r - bh - 6;
+  if (bx + bw > geom.barsW) bx = Math.max(2, hit.x - hit.r - 8 - bw);
+  if (by < geom.clipTop + 2) by = Math.min(geom.clipBottom - bh - 2, hit.y + hit.r + 8);
+
+  const tone = hit.kind === 'liq'
+    ? (hit.side === 'long' ? PALETTE.sell : PALETTE.buy)
+    : (hit.side === 'buy' ? PALETTE.buy : PALETTE.sell);
+  ctx.fillStyle = withAlpha(PALETTE.bg, 0.94);
+  ctx.fillRect(bx, by, bw, bh);
+  ctx.strokeStyle = withAlpha(tone, 0.8);
+  ctx.lineWidth = 1;
+  ctx.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
+  ctx.fillStyle = tone;
+  ctx.fillText(lines[0], bx + 8, by + fs + 4);
+  ctx.fillStyle = PALETTE.ink;
+  ctx.fillText(lines[1], bx + 8, by + fs * 2 + 5);
+  ctx.fillStyle = PALETTE.inkFaint;
+  ctx.fillText(lines[2], bx + 8, by + fs * 3 + 6);
 }
 
 /**
