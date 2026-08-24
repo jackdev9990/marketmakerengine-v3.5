@@ -89,7 +89,13 @@ const MEASURE = (label) => {
       const type = (el.getAttribute && el.getAttribute('type')) || '';
       const pw = par ? par.getBoundingClientRect().width : 0;
       const isRow = pw > 0 && r.width > pw * 0.6;
-      if (!isRow && !/checkbox|radio|range|color/.test(type) && h >= 14 && h <= 60 && !SYSTEM.has(h)) {
+      /* A button with no frame, no ground and no height of its own is a LINK - a word in a
+         sentence that happens to be pressable, sized by its type. "+ Add condition" and
+         "Copy" are those, and judging them by a control's rungs reports the font. */
+      const isLink = cs.borderTopWidth === '0px'
+        && /rgba\(0, 0, 0, 0\)|transparent/.test(cs.backgroundColor)
+        && cs.paddingTop === '0px' && cs.paddingBottom === '0px';
+      if (!isRow && !isLink && !/checkbox|radio|range|color/.test(type) && h >= 14 && h <= 60 && !SYSTEM.has(h)) {
         out.odd.push({ el: nm(el), h });
       }
     }
