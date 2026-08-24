@@ -29,7 +29,7 @@ export function drawRekt(ctx, list, geom, cfg) {
   const rdpr = deviceRatio(geom);
   const rSnap = (v) => (geom && geom.crisp === false ? v : snapTo(v, rdpr));
   const drawnLabels = [];
-  if (!cfg.show || !list || !list.length) return;
+  if (!cfg.show || !list || !list.length) return null;
 
   const visible = [];
   /* AUTO-SIZE IS TAKEN OVER THE WHOLE FEED, not over what is on screen.
@@ -81,7 +81,7 @@ export function drawRekt(ctx, list, geom, cfg) {
     if (!Number.isFinite(y) || y < geom.clipTop - 40 || y > geom.clipBottom + 40) continue;
     visible.push({ ...r, x, y });
   }
-  if (!visible.length) return;
+  if (!visible.length) return null;
 
   const maxUsd = cfg.autoSize ? Math.max(1, feedMax) : cfg.maxRadiusUsd;
 
@@ -151,6 +151,17 @@ export function drawRekt(ctx, list, geom, cfg) {
     ctx.textAlign = 'center';
   }
   ctx.textAlign = 'left';
+  /* The size key speaks one language for every mark on this chart, so a liquidation states its
+     scale in the shape drawSizeKeys already understands. Radius here runs from 2 to the panel's
+     maximum with no separate cap, which is that builder's cfg with the two set equal. */
+  return {
+    scale: { lo: 0, hi: Math.max(1, maxUsd), basis: cfg.autoSize ? 'feed' : 'fixed' },
+    cfg: {
+      label: 'liquidations', sizeKey: cfg.sizeKey, shape: cfg.shape, font: cfg.font,
+      minRadius: 2, maxRadius: cfg.maxRadius, hardCap: cfg.maxRadius,
+      fillOpacity: cfg.fillOpacity, bodyBuy: cfg.longColor, borderBuy: cfg.longColor,
+    },
+  };
 }
 
 /* -------------------------------------------------------------- settings map */
@@ -163,6 +174,7 @@ export function buildRektConfig(cfg, font) {
     shape: cfg('rekt.shape'),
     fillOpacity: cfg('rekt.fillOpacity'),
     autoSize: cfg('rekt.circleAutoSize'),
+    sizeKey: cfg('rekt.sizeKey'),
     maxRadius: cfg('rekt.maxCircleRadius'),
     maxRadiusUsd: cfg('rekt.maxRadiusUsd'),
     hideBelowUsd: cfg('rekt.hideOrdersLessThan'),

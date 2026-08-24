@@ -405,6 +405,7 @@ export const INDICATORS = {
         'rekt.backgroundColor',
         'rekt.circleAutoSize',
         'rekt.maxCircleRadius',
+        'rekt.sizeKey',
         'rekt.maxRadiusUsd',
         'rekt.shortNumbers',
         'rekt.hideOrdersLessThan',

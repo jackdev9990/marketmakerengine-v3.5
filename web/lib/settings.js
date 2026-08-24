@@ -873,6 +873,9 @@ export function defaults() {
           + 'uses the fixed notional below, which is the only way a size means the same thing on '
           + 'two different days.'),
         maxCircleRadius: num('Max. circle radius', 25, 4, 120, 1),
+        sizeKey: bool('Show size key', false,
+          'Three reference circles in the corner stating what a size is worth, in the same shape '
+          + 'the big-trade panels use.'),
         maxRadiusUsd: num('Fixed scale: notional at max radius (USD)', 5000000, 1000, 1e9, 1000,
           'Used when auto-size is off.'),
         shortNumbers: bool('Short numbers', true),

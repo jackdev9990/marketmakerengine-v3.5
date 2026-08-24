@@ -278,6 +278,7 @@ export const PAGES = {
       { row: ['colors.rektLong', 'colors.rektShort'], label: 'Rekt colour, long / short' },
       'rekt.circleAutoSize',
       'rekt.maxCircleRadius',
+      'rekt.sizeKey',
       'rekt.hideOrdersLessThan',
       'rekt.showOrderVolumeAndPrice',
       'rekt.boxBehindText',
