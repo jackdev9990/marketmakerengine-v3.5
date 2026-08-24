@@ -117,16 +117,20 @@ export const PAGES = {
       'cluster.tintStopPct',
       'cluster.fadeToOpacity',
       'cluster.autoLowColor',
-      'cluster.colorLow',
+      /* The low end of the ramp is the ground while that switch is on, so the colour under it is
+         a control with nothing to do until somebody turns the following off. */
+      { path: 'cluster.colorLow', gate: 'cluster.autoLowColor', gateWhenOn: true },
       'cluster.volumeColor',
       { row: ['cluster.colorHighNeg', 'cluster.colorHighPos'], label: 'Delta cluster color High-, High+' },
 
       { head: 'The size filter' },
       'cluster.filterEnable',
-      'cluster.filterBy',
-      'cluster.filterThreshold',
+      /* Everything under the switch is dead while it is off, and the panel should say so rather
+         than let somebody set a threshold and watch nothing happen. */
+      { path: 'cluster.filterBy', gate: 'cluster.filterEnable' },
+      { path: 'cluster.filterThreshold', gate: 'cluster.filterEnable' },
       { row: ['cluster.filterColorVolume', 'cluster.filterColorNeg', 'cluster.filterColorPos'],
-        label: 'Filter color: Volume, Delta +/-' },
+        label: 'Filter color: Volume, Delta +/-', gate: 'cluster.filterEnable' },
       { note: 'The filter re-colours the cells that clear the threshold rather than hiding the rest, so size separates itself from noise without losing the shape.' },
 
       { head: 'Shape and spacing' },
