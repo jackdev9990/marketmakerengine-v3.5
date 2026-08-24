@@ -33,6 +33,7 @@ import { warmLogos } from './logos.js';
 import { fetchKalshi, fetchPolymarket } from './odds.js';
 import { fetchBinanceListings, fetchUpbitListings } from './exchange.js';
 import { fetchBsky } from './bsky.js';
+import { parseTruth } from './truth.js';
 import { EMPTY_TIMELINE, fetchXUser, xConfigured, xPausedFor, xSpacingMs, xStatus } from './x.js';
 import type { NewsItem, Source, SourceHealth } from './types.js';
 
@@ -178,7 +179,7 @@ function toItem(src: Source, raw: RawItem, now: number): NewsItem {
     url: raw.url,
     cats,
     assets,
-    ...(['x', 'tg', 'odds', 'bsky'].includes(src.kind) ? { author: src.name } : {}),
+    ...(['x', 'tg', 'odds', 'bsky', 'truth'].includes(src.kind) ? { author: src.name } : {}),
   };
 }
 
@@ -223,6 +224,17 @@ async function poll(st: State): Promise<void> {
       /* A prediction market publishes prices, not headlines. The sentence is written here, from
          a move the market actually made - see odds.ts for the editorial rule. */
       raws = st.src.url === 'kalshi' ? await fetchKalshi() : await fetchPolymarket();
+    } else if (st.src.kind === 'truth') {
+      /* Truth Social through trumpstruth.org, which needs a reader of its own - see truth.ts. Thirty
+         posts in a hundred have no title and twenty-two are nothing but a repost of a link, and the
+         generic RSS reader files all of them as rows that say nothing. */
+      const res = await fetch(st.src.url, {
+        headers: { 'user-agent': UA, accept: 'application/rss+xml, application/xml, text/xml, */*' },
+        signal: AbortSignal.timeout(20_000),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      raws = parseTruth(await res.text());
+      if (!raws.length) throw new Error('answered with no readable posts');
     } else if (st.src.kind === 'tg') {
       raws = await fetchTelegram(st);
     } else if (st.src.kind === 'x') {

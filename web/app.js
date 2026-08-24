@@ -2676,7 +2676,7 @@ function drawLegend(ctx, originX, plotW) {
   /* ...and then the owner met it as a permanent amber nag ("why does it say that? remove
      this") - so it says its piece ONCE: six seconds in quiet ink each time the reason changes,
      then silence. The honesty stays at the moment it matters; the banner stops living there. */
-  if (textBlocked && Date.now() - textBlockedAt < 6000) {
+  if (chartNote && Date.now() - chartNoteAt < 6000) {
     ctx.font = `${size}px ${PALETTE.ui}`;
     /* IT HAS TO FIT THE CANVAS IT IS DRAWN ON. A sentence measured for a desktop plot ran off the
        right edge of a phone mid-word, which is the exact texture people call generated: text that
@@ -2684,11 +2684,11 @@ function drawLegend(ctx, originX, plotW) {
        the dash - the actionable half - is drawn instead, and if even that does not fit, nothing
        is drawn: a truncated warning is worse than no warning.
        
-       Into a LOCAL, never back into `textBlocked`: that is module state read on the next frame
+       Into a LOCAL, never back into `chartNote`: that is module state read on the next frame
        too, so trimming it in place shortened the same message by four more characters every
        animation frame until it vanished a letter at a time. */
     const room = Math.max(40, (plotW || innerWidth) - 16);
-    let note = textBlocked;
+    let note = chartNote;
     if (ctx.measureText(note).width > room) note = note.split(' - ')[0] || note;
     if (ctx.measureText(note).width > room) note = '';
     if (note) {
@@ -3887,8 +3887,6 @@ function draw() {
      one-minute chart went bare. A colour-encoded cell reads at two. */
   const showClusters = cfg('chart.showMainChart')
     && clusCellH >= cfg('chart.minClusterPx') && bw >= 2;
-  clustersSuppressed = showClusters || !cfg('chart.showMainChart') ? 0
-    : (bw < 2 ? -bw : clusCellH);
   /* diagnostic: cheap, read-only. The numbers that decide whether a footprint is on screen at
      all, so a probe can state WHY it is not instead of guessing from pixels. */
   window.__clusDiag = { mode: cfg('chart.clusterMode'), bw, cellH, clusCellH, mergeK, tick, count: S.vp.count, showClusters };
@@ -3912,8 +3910,8 @@ function draw() {
   /* Bid-Ask prints two numbers per cell and needs about twice the width of Volume or Delta. At a
      phone's bar width that is the difference between a full footprint and none at all, and the
      mode is one tap away on the toolbar - if you know that is the problem. */
-  const prevBlocked = textBlocked;
-  textBlocked = '';
+  const prevBlocked = chartNote;
+  chartNote = '';
   /* A PHONE OVERVIEW IS NOT A PROBLEM TO REPORT. The opening fit on a phone is about forty bars
      on purpose, and at forty bars a cell is three pixels tall - so this advice fired on every
      phone load, in amber, clipped at the right edge of a 390pt canvas mid-word. It is advice for
@@ -3924,14 +3922,27 @@ function draw() {
     const twoSided = mode === 'Bid-Ask' || mode === 'Imbalance';
     const needW = (twoSided ? 7 : 3) * 6.2 + 6;
     if (cellH < Math.max(cfg('chart.minClusterHeightForText'), 7)) {
-      textBlocked = `cell numbers need taller rows - ${cellH.toFixed(1)}px now, zoom the price axis or raise Tick`;
+      chartNote = `cell numbers need taller rows - ${cellH.toFixed(1)}px now, zoom the price axis or raise Tick`;
     } else if (bw < needW) {
-      textBlocked = twoSided
+      chartNote = twoSided
         ? `${mode} needs ~${Math.ceil(needW)}px bars, these are ${bw.toFixed(0)}px - Volume or Delta fit here`
         : `cell numbers need ~${Math.ceil(needW)}px bars, these are ${bw.toFixed(0)}px - zoom in`;
     }
   }
-  if (textBlocked !== prevBlocked && textBlocked) textBlockedAt = Date.now();
+  /* THE LADDER OUTRANKS THE DIGITS. A chart with no cells at all, or one drawing four ticks to
+     the row, has changed what it is showing - and saying "the numbers need taller rows" while
+     the cells themselves are gone answers a question nobody asked. Stated here rather than in
+     the status bar, which is a SHELL element the chart's document cannot reach: that is why the
+     "clusters hidden" line this replaces was never seen by anyone. */
+  if (clusterOn && cfg('chart.showMainChart') && !showClusters) {
+    chartNote = bw < 2
+      ? `clusters hidden - bars are ${bw.toFixed(1)}px wide, zoom in`
+      : `clusters hidden - rows are ${clusCellH.toFixed(1)}px, zoom the price axis in`;
+  } else if (clusterMerged > 1) {
+    chartNote = `${clusterMerged} ticks per cluster row at this zoom`;
+  }
+  if (chartNote !== prevBlocked && chartNote) chartNoteAt = Date.now();
+  window.__chartNote = chartNote; // diagnostic: cheap, read-only, and the note is a product claim
   /* The markers, as a callable, because WHERE in the frame they are drawn is a setting.
    *
    * "Marker rendering" offered three positions and nothing read it - the levels were always drawn
@@ -5947,20 +5958,22 @@ function clampTraced(why) {
   }
 }
 
-let clustersSuppressed = 0;
-/* How many ticks are being drawn as one cluster row, or zero when every row is one tick. Stated
-   in the status bar: a coarser grid than the one the tick control names is a fact about what is
-   on the screen, and a chart that quietly redraws itself at a different resolution is the shape
-   of bug that gets reported months later as "your numbers do not match". */
+/* How many ticks are being drawn as one cluster row, or zero when every row is one tick. Said out
+   loud on the chart: a grid coarser than the one the tick control names is a fact about what is on
+   the screen, and a chart that quietly redraws itself at a different resolution is the shape of
+   bug that gets reported months later as "your numbers do not match". */
 let clusterMerged = 0;
-/* Why the numbers inside the cells are not there.
+
+/* THE ONE LINE THE CHART SAYS ABOUT ITSELF.
  *
- * "I cannot see the numbers" was asked five times, and every answer was a different guess, because
- * the chart said nothing. There are two separate reasons - the cells are too SHORT, or the bar is
- * too NARROW for the chosen text mode - and they need different actions: zoom the price axis, or
- * switch to a mode that fits. A chart that knows which one applies should say so. */
-let textBlocked = '';
-let textBlockedAt = 0;
+ * It began as "why are there no numbers" - asked five times, answered with a different guess each
+ * time, because the chart said nothing - and it now carries every answer to "why does the
+ * footprint not look like it did a moment ago": the cells are hidden, the rows are merged, the
+ * digits are too big for the rows. One line, because there is one place a chart note renders and
+ * one reason at a time is all anyone reads. Priority is set where it is computed, and it says its
+ * piece for six seconds each time the reason CHANGES rather than living there. */
+let chartNote = '';
+let chartNoteAt = 0;
 
 let frames = 0;
 let fps = 0;
@@ -6034,20 +6047,11 @@ function paintChrome() {
     sbVolume: `Volume <b>${vis && vis.bars.length ? short(vis.bars.reduce((a, b) => a + b.volume, 0)) : '--'}</b>`,
     sbTrades: `Trades <b>${vis && vis.bars.length ? full(vis.bars.reduce((a, b) => a + b.trades, 0)) : '--'}</b>`,
     sbTz: Replay.isOn() ? `REPLAY ${Replay.cursor()}/${S.bars.length}` : tzLabel(),
-    /* Clusters hidden because the rows are too short is a DECISION, and worth stating: the chart
-     * silently swapping to plain candles when the tick multiplier goes up reads as a bug. */
-    /* Priority: a suppressed cluster grid, then a clamped window, then provenance. The first two
-       are the chart NOT doing what was asked; the third is only where the numbers came from. */
-    /* WHICH constraint. This said "rows are too short, zoom the price axis in" whatever the
-       reason, including when the rows were fine and the BARS were three pixels wide - advice that
-       cannot work, for a cause it names wrongly. */
-    sbSource: clustersSuppressed < 0
-      ? `clusters hidden - bars are ${(-clustersSuppressed).toFixed(1)}px wide, zoom in`
-      : clustersSuppressed
-        ? `clusters hidden - rows are ${clustersSuppressed.toFixed(1)}px, zoom the price axis in`
-        : clusterMerged
-          ? `${clusterMerged} ticks per cluster row at this zoom`
-          : textBlocked || S.windowNote || S.srcLabel || '',
+    /* PROVENANCE ONLY. The two chart-state lines that used to be given first priority here -
+       "clusters hidden", "cell numbers need taller rows" - were written into a SHELL element from
+       the chart's own document, so getElementById found nothing and neither was ever seen. They
+       live on the canvas now, next to the thing they are about; see chartNote. */
+    sbSource: S.windowNote || S.srcLabel || '',
   });
 }
 

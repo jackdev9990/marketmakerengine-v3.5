@@ -401,13 +401,24 @@ export function mergeCells(bar, k, tick) {
   return out;
 }
 
-/* How many ticks have to be drawn as one row for a row to clear the floor. Capped, because a
- * merge deep enough to matter has stopped being a footprint: past a couple of dozen ticks a row
- * the cluster is a bar chart of the day, and the honest picture at that zoom is candles. */
-const MAX_MERGE = 24;
-export function mergeFactor(cellPx, minPx) {
-  if (!(cellPx > 0) || cellPx >= minPx) return 1;
-  return Math.min(MAX_MERGE, Math.ceil(minPx / cellPx));
+/* How many ticks are drawn as one row.
+ *
+ * OFF THE TICK LADDER, not off the division. Two reasons, and both are about the picture being
+ * steady rather than merely present. A footprint reader thinks in round bands - twenty-five
+ * cents, a dollar, ten dollars - so a merge that lands on seven ticks is a grid of $3.50 rows,
+ * which is a number nobody holds in their head. And a ladder has few rungs: pushing the zoom
+ * about re-lattices the ladder a handful of times across the whole range instead of on every
+ * wheel notch, so the rows stay put while the chart moves.
+ *
+ * Capped at the top of the ladder, because a merge deep enough to matter has stopped being a
+ * footprint: past a hundred ticks a row the cluster is a bar chart of the day, and the honest
+ * picture at that zoom is candles.
+ */
+const MERGE_RUNGS = [1, 2, 4, 5, 10, 20, 25, 50, 100];
+export function mergeFactor(cellPx, targetPx) {
+  if (!(cellPx > 0) || !(targetPx > 0) || cellPx >= targetPx) return 1;
+  for (const k of MERGE_RUNGS) if (cellPx * k >= targetPx) return k;
+  return MERGE_RUNGS[MERGE_RUNGS.length - 1];
 }
 
 /** Quantise intensity into `steps` bands, capped at `stopPct`, as Exo's tint controls describe. */
@@ -1427,7 +1438,7 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
 export const slimBodyW = (w) => Math.max(3, Math.min(14, w * 0.18));
 
 export function drawCandle(ctx, bar, geom, cfg) {
-  const mode = cfg.candleMode;
+  let mode = cfg.candleMode;
   if (mode === 'None') return;
 
   const { x, w, yOf } = geom;
@@ -1465,6 +1476,24 @@ export function drawCandle(ctx, bar, geom, cfg) {
   /* In the split-slot layout the candle owns a LEFT gutter and never touches the cells, so it
      stands at the gutter's centre at full strength - the reference's own arrangement. */
   const inGutter = slim && (cfg.candleGutterW ?? 0) > 0;
+  /* A BODY NEEDS A SLOT WIDER THAN THE BODY.
+   *
+   * The slim body has a three-pixel floor, because below that it is not a shape - and a
+   * three-pixel floor inside a three-pixel slot is the whole slot. That is what made a
+   * zoomed-out footprint look like plain candles even after the cells started drawing again:
+   * the cluster was painted and then covered, bar for bar, by the mark that is supposed to
+   * summarise it.
+   *
+   * Under that width the candle gives the column back and draws its range as a wick, which is
+   * the same answer this file already gives on the no-cluster path below three pixels. The
+   * user's candle type is not changed - it comes back the moment there is room to draw it. */
+  const filledCells = cfg.clusterMode === 'Delta Cluster'
+    || cfg.clusterMode === 'Volume Cluster'
+    || cfg.clusterMode === 'Boxed Cluster'
+    || cfg.clusterMode === 'Delta Ladder' || cfg.clusterMode === 'Delta-Ladder Cluster'
+    || cfg.clusterMode === 'Delta Ladder Profile' || cfg.clusterMode === 'Delta-Ladder Profile';
+  const starved = slim && !inGutter && w < NARROW_PX;
+  if (starved) mode = 'HL';
   const cdpr = deviceRatio(geom);
   const cCrisp = geom.crisp !== false;
   const gcx = inGutter ? x + cfg.candleGutterW / 2 : cx;
@@ -1477,6 +1506,12 @@ export function drawCandle(ctx, bar, geom, cfg) {
   const bw = cCrisp ? Math.max(1 / cdpr, snapTo(bxRaw + bwRaw, cdpr) - bx) : bwRaw;
 
   const wxRaw = inGutter ? gcx : cx;
+  /* THE SAME RULE THE BODY FOLLOWS, for the same reason. Once the slot is too narrow for a body
+     the wick is the only candle ink left, and it runs the full height of the bar straight down
+     the middle of the cells - at full strength it is the loudest thing on a zoomed-out screen
+     and the footprint reads as a candle chart with some shading behind it. Held back, the cells
+     lead and the range is still there to be read. */
+  const wickAlpha = starved && filledCells ? 0.55 : 1;
   const wick = (color) => {
     /* A one-pixel wick placed at a CSS half-pixel is crisp at 1x and 2x and smeared at every
        ratio between. Width and position both come off the device grid. */
@@ -1484,10 +1519,12 @@ export function drawCandle(ctx, bar, geom, cfg) {
     ctx.strokeStyle = color;
     ctx.lineWidth = cCrisp ? st.width : thin;
     const wx = cCrisp ? st.pos : wxRaw;
+    ctx.globalAlpha = wickAlpha;
     ctx.beginPath();
     ctx.moveTo(wx, yH);
     ctx.lineTo(wx, yL);
     ctx.stroke();
+    ctx.globalAlpha = 1;
   };
   const wx = wxRaw;
 
@@ -1495,11 +1532,6 @@ export function drawCandle(ctx, bar, geom, cfg) {
      and the body strip runs straight through them; at full strength it erases the centre of
      every figure it crosses, which reads as a rendering bug rather than as a candle. Half
      strength keeps the candle readable as shape while the digits stay legible through it. */
-  const filledCells = cfg.clusterMode === 'Delta Cluster'
-    || cfg.clusterMode === 'Volume Cluster'
-    || cfg.clusterMode === 'Boxed Cluster'
-    || cfg.clusterMode === 'Delta Ladder' || cfg.clusterMode === 'Delta-Ladder Cluster'
-    || cfg.clusterMode === 'Delta Ladder Profile' || cfg.clusterMode === 'Delta-Ladder Profile';
   /* In its own gutter the candle touches no cells, so it draws at full strength - the reference's
      own look. Translucency is only for the centred body that runs through the digits. */
   const slimAlpha = slim && filledCells && !inGutter ? 0.45 : 1;
@@ -1691,6 +1723,43 @@ export function drawPoc(ctx, bar, geom, cfg) {
    * back the moment the profile is moved or removed. Lines are left alone deliberately: the value
    * area's rules and the stacked-imbalance rails pass behind the profile and still read. */
   if (cfg.frvpMask && frvpCovers(cfg.frvpMask, x, x + w, yTop, yTop + h)) return;
+
+  /* A HOLLOW BOX NEEDS AN INSIDE.
+   *
+   * The mark is an outline, and an outline three pixels wide is four edges with nothing between
+   * them: it stops reading as a box around a row and becomes a bright gold blob, one per bar,
+   * which on a zoomed-out screen is five hundred of them and the loudest thing on the pane. The
+   * cluster underneath it is the data; a mark that annotates the data must not out-shout it.
+   *
+   * So on a narrow column the same mark is drawn as a filled row instead. It says the same thing
+   * in the same colour and place - this is the busiest level of this bar - and read across the
+   * screen it becomes the trail of the point of control, which is worth having at that zoom.
+   * The box returns, unchanged, as soon as there is room for an inside. */
+  if (w < NARROW_PX && (cfg.pocBorder || cfg.pocFill)) {
+    const ndpr = deviceRatio(geom);
+    const nx = snapTo(x, ndpr);
+    const nr = Math.max(1 / ndpr, snapTo(x + w, ndpr) - nx);
+    const ny = snapTo(yTop, ndpr);
+    const nh = Math.max(1 / ndpr, snapTo(yTop + h, ndpr) - ny);
+    const rule = 1 / ndpr;
+    ctx.fillStyle = PALETTE.poc;
+    /* Its two HORIZONTAL edges, and not a wash over the cell.
+     *
+     * A translucent gold row was the first answer and it was wrong for a reason worth writing
+     * down: gold at half strength over a teal cell is olive and over a red one is orange, so the
+     * marked row came out a colour that is in neither the delta ramp nor the palette, and it read
+     * as a third kind of cell rather than as a mark on one. Ink that annotates must not mix with
+     * the ink it annotates. Two hairlines bracket the row, leave its colour alone, and are the
+     * same shape the box is - the verticals are all a three-pixel outline was missing anyway. */
+    if (nh >= 4 * rule) {
+      ctx.fillRect(nx, ny, nr, rule);
+      ctx.fillRect(nx, ny + nh - rule, nr, rule);
+    } else {
+      ctx.fillRect(nx, ny + Math.max(0, (nh - rule) / 2), nr, rule);
+    }
+    return;
+  }
+
   if (cfg.pocFill) {
     ctx.fillStyle = PALETTE.pocFill;
     ctx.globalAlpha = 0.22;

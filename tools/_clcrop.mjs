@@ -1,0 +1,11 @@
+import { createCanvas, loadImage } from 'canvas';
+import { writeFileSync } from 'node:fs';
+const [src, out, x, y, w, h, scale] = process.argv.slice(2);
+const img = await loadImage(src);
+const S = Number(scale || 2);
+const c = createCanvas(Number(w) * S, Number(h) * S);
+const g = c.getContext('2d');
+g.imageSmoothingEnabled = false;
+g.drawImage(img, Number(x), Number(y), Number(w), Number(h), 0, 0, Number(w) * S, Number(h) * S);
+writeFileSync(out, c.toBuffer('image/png'));
+console.log('ok', out);

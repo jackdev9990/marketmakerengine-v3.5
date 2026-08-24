@@ -70,7 +70,8 @@ export const SOURCES: Source[] = [
     home: 'https://www.investing.com', cats: ['stocks'], every: 90, off: true,
     note: 'Off by default: Aggregated wire copy that arrives here through better sources first. Turn it on here if you want it.' },
   { id: 'forexlive', beat: true, name: 'ForexLive', kind: 'rss', url: 'https://www.forexlive.com/feed/news',
-    home: 'https://www.forexlive.com', cats: ['macro'], every: 60 },
+    home: 'https://www.forexlive.com', cats: ['macro'], every: 60,
+    off: true, note: 'Off: not on the source list he settled on.' },
   /* Two he asked for by name, both reachable without a vendor and neither carried by the tool we
      are measured against: "if we could add Axios and Jim Cramer, that would also be good - they
      don't have that". Cramer is CNBC's own Mad Money feed rather than his account, which is both
@@ -80,7 +81,8 @@ export const SOURCES: Source[] = [
     home: 'https://www.axios.com', cats: ['macro', 'world'], every: 120, marketsOnly: true },
   { id: 'cramer', name: 'Jim Cramer', kind: 'rss', url: 'https://www.cnbc.com/id/15838459/device/rss/rss.html',
     home: 'https://www.cnbc.com/mad-money', cats: ['stocks'], every: 300,
-    note: 'CNBC Mad Money. His own account is on X, which rate limits this address, and the show carries the same calls.' },
+    off: true,
+    note: 'Off: not on the source list he settled on. CNBC Mad Money - the show carries the same calls.' },
   { id: 'wsj', name: 'Wall Street Journal', kind: 'rss', url: 'https://feeds.content.dowjones.io/public/rss/RSSWorldNews',
     home: 'https://www.wsj.com', cats: ['macro'], every: 120,
     note: 'Their markets feed answers with items days old; this is the world desk, which is current.', marketsOnly: true },
@@ -121,6 +123,22 @@ export const SOURCES: Source[] = [
    *   SolidIntel, TradFi, Zoomer   X accounts, and the X budget is spent - see X_DEFAULT_ON. They
    *                   can be added the day an account is freed or the quota is raised.
    */
+  /* BARRON'S AND BUSINESS INSIDER, THROUGH GOOGLE NEWS, for the same reason Reuters and AP are.
+   *
+   * Barron's own feed answers 403, and the Dow Jones feed usually passed off as Barron's is WSJ -
+   * all sixty-three links in it point at wsj.com, which this registry already carries under its own
+   * name. Business Insider's markets feed does answer, twenty hours stale and opening on a legal
+   * press release: a PR wire wearing a newsroom's name.
+   *
+   * The `site:` query is the publisher's own copy, and the row says the publisher's name because
+   * the publisher wrote it. The link goes through Google's redirect, which is what that feed
+   * publishes and what the Reuters and AP rows have always done. */
+  { id: 'barrons', name: "Barron's", kind: 'gnews', url: gnews('barrons.com'),
+    home: 'https://www.barrons.com', cats: ['stocks'], every: 180, marketsOnly: true,
+    note: "Barron's own feed answers 403. This is their copy through Google News, which is the only free route that answers." },
+  { id: 'businessinsider', name: 'Business Insider', kind: 'gnews', url: gnews('businessinsider.com'),
+    home: 'https://www.businessinsider.com', cats: ['stocks'], every: 180, marketsOnly: true,
+    note: 'Their own markets feed is a press-release wire and runs a day behind. This is their newsroom copy through Google News.' },
   { id: 'semafor', name: 'Semafor', kind: 'rss', url: 'https://www.semafor.com/rss.xml',
     home: 'https://www.semafor.com', cats: ['world'], every: 120, marketsOnly: true },
   { id: 'forbes', name: 'Forbes', kind: 'rss', url: 'https://www.forbes.com/business/feed/',
@@ -146,14 +164,16 @@ export const SOURCES: Source[] = [
   { id: 'aljazeera', beat: true, name: 'Al Jazeera', kind: 'rss', url: 'https://www.aljazeera.com/xml/rss/all.xml',
     home: 'https://www.aljazeera.com', cats: ['world'], every: 180, off: true },
   { id: 'sec', beat: true, name: 'SEC Press', kind: 'rss', url: 'https://www.sec.gov/news/pressreleases.rss',
-    home: 'https://www.sec.gov/news/pressreleases', cats: ['macro'], every: 300 },
+    home: 'https://www.sec.gov/news/pressreleases', cats: ['macro'], every: 300,
+    off: true, note: 'Off: not on the source list he settled on.' },
 
   /* ----------------------------------------------------------------- crypto */
   { id: 'coindesk', beat: true, name: 'CoinDesk', kind: 'rss', url: 'https://www.coindesk.com/arc/outboundfeeds/rss/?outputType=xml',
     home: 'https://www.coindesk.com', cats: ['crypto'], every: 90, off: true,
     note: 'Off by default: Overlaps The Block and Cointelegraph almost item for item. Turn it on here if you want it.' },
   { id: 'theblock', beat: true, name: 'The Block', kind: 'rss', url: 'https://www.theblock.co/rss.xml',
-    home: 'https://www.theblock.co', cats: ['crypto'], every: 90 },
+    home: 'https://www.theblock.co', cats: ['crypto'], every: 90,
+    off: true, note: 'Off: not on the source list he settled on - see the note above about crypto coverage.' },
   { id: 'decrypt', beat: true, name: 'Decrypt', kind: 'rss', url: 'https://decrypt.co/feed',
     home: 'https://decrypt.co', cats: ['crypto'], every: 120, off: true,
     note: 'Off by default: Overlaps The Block and Cointelegraph on nearly every story.' },
@@ -192,10 +212,12 @@ export const SOURCES: Source[] = [
      in May 2024 after sixty-three messages. `thekobeissiletter` is the live one, posting through
      today. A dead channel is indistinguishable from a quiet one without looking at the newest
      timestamp, which is why the poller measures it and the settings panel prints it. */
-  { id: 'kobeissi', name: 'The Kobeissi Letter', kind: 'tg', url: 'thekobeissiletter',
-    home: 'https://t.me/thekobeissiletter', cats: ['macro'], every: 120 },
+  { id: 'kobeissi', name: 'The Kobeissi Letter (Telegram)', display: 'The Kobeissi Letter', kind: 'tg', url: 'thekobeissiletter',
+    home: 'https://t.me/thekobeissiletter', cats: ['macro'], every: 120, off: true,
+    note: 'Off: the X account is on instead, which is where these posts originate. This mirror costs no X quota if that ever needs turning around.' },
   { id: 'wublockchain', beat: true, name: 'Wu Blockchain', kind: 'tg', url: 'WuBlockchainEnglish',
-    home: 'https://t.me/WuBlockchainEnglish', cats: ['crypto'], every: 120 },
+    home: 'https://t.me/WuBlockchainEnglish', cats: ['crypto'], every: 120,
+    off: true, note: 'Off: not on the source list he settled on - see the note above about crypto coverage.' },
   /* ---------------------------------------------------------- the odds
    *
    * KALSHI IS READ FROM ITS OWN EXCHANGE, not from its account. The owner asked for that account
@@ -218,9 +240,11 @@ export const SOURCES: Source[] = [
    * publishing and this feed printing it. A Korean listing is one of the sharpest moves in the
    * market and Upbit announces it on a board with no key on it. */
   { id: 'binance-listings', beat: true, name: 'Binance Listings', kind: 'exchange', url: 'binance',
-    home: 'https://www.binance.com/en/support/announcement', cats: ['crypto'], every: 60 },
+    home: 'https://www.binance.com/en/support/announcement', cats: ['crypto'], every: 60,
+    off: true, note: 'Off: not on the source list he settled on - see the note above about crypto coverage.' },
   { id: 'upbit-listings', beat: true, name: 'Upbit Listings', kind: 'exchange', url: 'upbit',
-    home: 'https://upbit.com/service_center/notice', cats: ['crypto'], every: 60 },
+    home: 'https://upbit.com/service_center/notice', cats: ['crypto'], every: 60,
+    off: true, note: 'Off: not on the source list he settled on - see the note above about crypto coverage.' },
 
   /* ------------------------------------------------------------------ X
    *
@@ -247,13 +271,13 @@ export const SOURCES: Source[] = [
     home: 'https://x.com/FirstSquawk', cats: ['macro'], every: 150, off: true,
     note: 'Read from X, which needs a session on this install; it turns itself on when there is one. Without it, FinancialJuice and Walter Bloomberg carry the same macro squawk on Telegram.' },
   { id: 'x-unusualwhales', beat: true, name: 'Unusual Whales (X)', display: 'Unusual Whales', kind: 'x', url: 'unusual_whales',
-    home: 'https://x.com/unusual_whales', cats: ['stocks'], every: 180, off: true,
+    home: 'https://x.com/unusual_whales', cats: ['stocks'], every: 360, off: true,
     note: 'Read from X, which needs a session on this install. Their Bluesky account is read without one and runs a few hours behind this.' },
   { id: 'x-kobeissi', name: 'The Kobeissi Letter (X)', display: 'The Kobeissi Letter', kind: 'x', url: 'KobeissiLetter',
-    home: 'https://x.com/KobeissiLetter', cats: ['macro'], every: 300, off: true,
+    home: 'https://x.com/KobeissiLetter', cats: ['macro'], every: 480, off: true,
     note: 'Read from X, which needs a session on this install. Their Telegram channel carries the same posts and is read without one.' },
   { id: 'x-theinformation', beat: true, name: 'The Information', kind: 'x', url: 'theinformation',
-    home: 'https://x.com/theinformation', cats: ['stocks'], every: 360, off: true,
+    home: 'https://x.com/theinformation', cats: ['stocks'], every: 540, off: true,
     note: 'Read from X, which needs a session on this install. They have no public RSS.' },
   /* A COMMENTATOR RATHER THAN A WIRE, and carried differently because of it.
    *
@@ -266,7 +290,7 @@ export const SOURCES: Source[] = [
    * from it has to reach an instrument before it enters the feed. A wire earns the benefit of the
    * doubt because a newsroom files news; a person on X files their afternoon. */
   { id: 'x-zerohedge', name: 'ZeroHedge', kind: 'x', url: 'zerohedge',
-    home: 'https://x.com/zerohedge', cats: ['macro'], every: 150, off: true, marketsOnly: true,
+    home: 'https://x.com/zerohedge', cats: ['macro'], every: 180, off: true, marketsOnly: true,
     note: 'Read from X, which needs a session on this install. The one-line market headlines; their blog is a separate source and is off.' },
   /* Geopolitics rather than markets: troop movements, parliaments, what a minister just said. Filed
      under world, not kept to instruments - a trader reading the macro chip wants the Strait of
@@ -274,8 +298,28 @@ export const SOURCES: Source[] = [
      THIRD account to carry "IRAN IS COMPLETELY COLLAPSING" within a few minutes, which is the
      repetition similar.ts exists to collapse. */
   { id: 'x-osint', beat: true, name: 'Open Source Intel', kind: 'x', url: 'Osint613',
-    home: 'https://x.com/Osint613', cats: ['world'], every: 240, off: true,
+    home: 'https://x.com/Osint613', cats: ['world'], every: 360, off: true,
     note: 'Read from X, which needs a session on this install.' },
+  /* Three more from his list, each read here before being written down. Solid Intel files market
+     intelligence one line at a time ("INTEL: Strategy bought no Bitcoin last week"); Zoomer files
+     the same shape in capitals ("[ ZOOMER ] JP MORGAN POSITIONING TO SECURE UNDERWRITER ROLE");
+     tradfi is the quietest of the three - its newest post was forty-two hours old when measured,
+     which is why it sits at the slowest interval rather than being polled like a squawk. */
+  /* TRUTH SOCIAL, through the only free mirror that publishes a feed. It needs its own reader -
+     see truth.ts - because thirty posts in a hundred have no title and twenty-two are nothing but a
+     repost of a link. Measured 2026-08-24: a hundred items in, sixty-four rows out. */
+  { id: 'trumptruth', name: 'Trump Truth', kind: 'truth', url: 'https://trumpstruth.org/feed',
+    home: 'https://trumpstruth.org', cats: ['world'], every: 120, marketsOnly: true,
+    note: 'His Truth Social posts through trumpstruth.org, the only free mirror with a feed. Kept to the posts that reach a market.' },
+  { id: 'x-solidintel', name: 'Solid Intel', kind: 'x', url: 'solidintel_x',
+    home: 'https://x.com/solidintel_x', cats: ['stocks'], every: 420, off: true,
+    note: 'Read from X, which needs a session on this install.' },
+  { id: 'x-zoomer', name: 'Zoomer', kind: 'x', url: 'zoomerfied',
+    home: 'https://x.com/zoomerfied', cats: ['stocks'], every: 300, off: true,
+    note: 'Read from X, which needs a session on this install.' },
+  { id: 'x-tradfi', name: 'TradFi', kind: 'x', url: 'tradfi',
+    home: 'https://x.com/tradfi', cats: ['stocks'], every: 600, off: true,
+    note: 'Read from X, which needs a session on this install. It posts in bursts - measured forty-two hours between posts - so it is polled at the slowest interval here.' },
   { id: 'x-zephyr', name: 'Zephyr', kind: 'x', url: 'zephyr_z9',
     home: 'https://x.com/zephyr_z9', cats: ['stocks'], every: 600, off: true, marketsOnly: true,
     note: 'Read from X, which needs a session on this install. Semiconductor and AI hardware analysis; carried only when a post names an instrument.' },
@@ -300,7 +344,7 @@ export const SOURCES: Source[] = [
 /* WHICH X ACCOUNTS A SESSION TURNS ON, named rather than "everything on the X adapter".
  *
  * The list is short because the quota is: fifty timeline reads a quarter of an hour, three fifths
- * of them spent, which is thirty. These seven cost twenty-eight, because each is polled at the rate it
+ * of them spent, which is thirty. These ten cost twenty-eight, because each is polled at the rate it
  * actually posts rather than at one rate for all - the squawks every two and a half minutes, the
  * newsletters every four or five, the analyst every six. Adding one means slowing another, which
  * is the honest way to spend a fixed budget and the reason these numbers move when the list does.
@@ -308,7 +352,10 @@ export const SOURCES: Source[] = [
  * Telegram stay off, because that route costs nothing and arrives just as fast.
  *
  * An operator turning one of those on by hand still works. This is the DEFAULT, not a rule. */
-export const X_DEFAULT_ON = ['firstsquawk', 'x-zerohedge', 'x-unusualwhales', 'x-osint', 'x-kobeissi', 'x-theinformation', 'x-zephyr'];
+export const X_DEFAULT_ON = [
+  'firstsquawk', 'x-zerohedge', 'x-zoomer', 'x-unusualwhales', 'x-osint',
+  'x-solidintel', 'x-kobeissi', 'x-theinformation', 'x-tradfi', 'x-zephyr',
+];
 
 /* WHEN TWO SOURCES CARRY THE SAME LINE, WHICH ONE THE FEED KEEPS.
  *
