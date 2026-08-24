@@ -85,6 +85,7 @@ export const GROUPS = [
     title: 'Panels & layout',
     items: [
       { keys: ['Drag', 'tab'], label: 'Open it in a split - drop on any edge of a panel', mouse: true },
+      { keys: ['Drop', 'in the middle'], label: 'The tab joins that panel instead', mouse: true },
       { keys: ['Drag', 'strip'], label: 'Move the whole panel, tabs and all', mouse: true },
       { keys: ['Drag', 'header'], label: 'Move a view - the feed, the wire, the book', mouse: true },
       { keys: ['Drop', 'at the edge'], label: 'That whole side of the window, full height', mouse: true },

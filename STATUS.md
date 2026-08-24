@@ -68,7 +68,9 @@ one.
 
 Four gestures, all of them measured by `npm run verify:grid`:
 
-- **Drag a tab** onto any edge of a panel to open it there.
+- **Drag a tab** onto any edge of a panel to open it there, or into its MIDDLE to hand the tab
+  over - the panel takes it and the grid keeps its shape, which is the only way two panels ever
+  become one again.
 - **Drag the tab strip's empty ground** to move the whole panel, tabs and all.
 - **Drag a view by its own header** - a feed, the wire, the book, a wallet - which is what a bare
   cell has instead of a tab strip.
