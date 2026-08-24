@@ -1163,16 +1163,18 @@ export function defaults() {
           + 'line, and the line STOPS the moment it is filled or pulled. Bybit, and it reaches '
           + 'back as far as the book has been recorded here - no venue publishes an archive of '
           + 'resting depth, so what was not recorded never existed.'),
-        lowerPct: num('Lower cut-off (%)', 1, 0, 100, 0.5,
-          'Anything smaller than this share of the biggest resting size on screen is not drawn at '
-          + 'all. One per cent still leaves about a third of the book on the map, as the faint '
-          + 'cloud that follows price; five leaves an eighth, and twenty-five leaves the walls '
-          + 'and nothing else. Measured on fifteen minutes of real BTCUSD depth.'),
-        upperPct: num('Upper cut-off (%)', 80, 1, 100, 1,
-          'Anything at or above this share of the biggest resting size gets the top colour, and '
-          + 'everything between the two cut-offs is graded across the ramp - in LOG steps, because '
-          + 'resting size spans three orders of magnitude and a linear grade puts almost all of it '
-          + 'at one end. Lower it to make medium levels glow; raise it to keep only true walls hot.'),
+        showTopPct: num('Show the biggest (%)', 15, 0.5, 100, 0.5,
+          'How much of the resting book to draw at all. Twenty-five draws the biggest quarter of '
+          + 'it and leaves the rest as dark ground, which is what makes the map read as LINES; a '
+          + 'hundred draws every level the venue publishes, down to the one-lot quotes, and is a '
+          + 'wash. It is a share rather than a fraction of the biggest wall on purpose: with a '
+          + 'whale on screen a fraction of it is a high floor, and ten minutes later the same '
+          + 'number is a low one, so the identical book paints two different pictures.'),
+        hotTopPct: num('Full colour at the biggest (%)', 1, 0.1, 100, 0.5,
+          'The share that gets the top of the ramp. Everything between this and what is shown is '
+          + 'graded across the colours in LOG steps, because resting size spans three orders of '
+          + 'magnitude and a linear grade puts almost all of it at one end. Cannot exceed the '
+          + 'share being shown.'),
         scheme: pick('Colour scale', 'Thermal', ['Thermal', 'Mono'],
           'Thermal is the reference look - blue through teal and green to a hot crest. Mono is '
           + 'one grey ramp, for when the candles should stay the loudest thing on the chart.'),
@@ -1280,6 +1282,11 @@ const PATCHES = [
      now - they follow the pane and the recording - and the two that survive carry new defaults a
      saved workspace would otherwise pin to the old wash. */
   { id: 'liq-order-book-heatmap-2026-08-24', drop: { liq: ['step', 'rangePct', 'opacity'] } },
+  /* The two cut-offs stopped being fractions of the biggest wall and became shares of the book -
+     a different question with a different answer, so the old keys are dropped rather than
+     reinterpreted. A stored `lowerPct: 1` read as `showTopPct: 1` would draw one per cent of the
+     book and look broken. */
+  { id: 'liq-cutoffs-are-shares-2026-08-24', drop: { liq: ['lowerPct', 'upperPct'] } },
   {
     id: 'bigtrades-placed-not-arranged-2026-08-24',
     drop: {

@@ -35,10 +35,9 @@ const H = Number(process.argv[5] || 940);
 const TF = process.env.OBH_TF ?? '1m';
 
 const SHOTS = [
-  ['default', { show: true, lowerPct: 1, upperPct: 80, opacity: 90, scheme: 'Thermal' }],
-  ['his', { show: true, lowerPct: 5, upperPct: 25, opacity: 90, scheme: 'Thermal' }],
-  ['walls', { show: true, lowerPct: 25, upperPct: 80, opacity: 90, scheme: 'Thermal' }],
-  ['off', { show: false }],
+  ['default', { show: true, showTopPct: 25, hotTopPct: 5, opacity: 75, scheme: 'Thermal' }],
+  ['t25h1', { show: true, showTopPct: 25, hotTopPct: 1, opacity: 75, scheme: 'Thermal' }],
+  ['t10h05', { show: true, showTopPct: 10, hotTopPct: 0.5, opacity: 75, scheme: 'Thermal' }],
 ];
 
 const b = await chromium.launch({ executablePath: findChromium() });

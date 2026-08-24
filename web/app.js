@@ -3661,7 +3661,7 @@ function draw() {
       xOfTime: toolGeom.xOfTime, timeOfX: toolGeom.timeOfX,
       liq: {
         show: true,
-        lowerPct: cfg('liq.lowerPct'), upperPct: cfg('liq.upperPct'),
+        showTopPct: cfg('liq.showTopPct'), hotTopPct: cfg('liq.hotTopPct'),
         opacity: cfg('liq.opacity') / 100, scheme: cfg('liq.scheme'),
       },
     });

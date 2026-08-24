@@ -294,7 +294,7 @@ export const PAGES = {
     { id: 'liquidity', label: 'Order book heatmap', rows: [
       'liq.show',
       { note: 'The whole Bybit ladder, summed into price bins every few seconds and drawn against time. A resting order becomes a horizontal line, and the line ends where it was filled or pulled. Bin size and how deep the book is recorded are set on the server - they follow the pane and the journal. What you set here is what gets COLOUR.' },
-      { row: ['liq.lowerPct', 'liq.upperPct'], label: 'Cut-offs (lower, upper)' },
+      { row: ['liq.showTopPct', 'liq.hotTopPct'], label: 'Show the biggest, full colour at' },
       'liq.scheme',
       'liq.opacity',
     ] },

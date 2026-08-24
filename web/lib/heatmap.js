@@ -309,21 +309,23 @@ function buildImage(g, win, cols, rows, opts) {
   }
   if (!total) return { img: null, scale: 0, max: 0, cells: 0 };
 
-  /* THE SCALE IS THE BIGGEST THING ON THE MAP, and the cut-offs are read against it.
+  /* THE CUT-OFFS ARE SHARES OF THE BOOK, not fractions of the biggest thing in it.
    *
-   * The old renderer scaled against the 99.5th percentile of every cell, which sounds resistant
-   * and is actually the reason it came out as two saturated fields of colour: ordinary depth IS
-   * the 99th percentile, so nearly every cell landed at the top of the ramp and the walls - the
-   * only thing anyone opens this for - were indistinguishable inside them. Resting size spans
-   * orders of magnitude, and the interesting end is the top one.
+   * Both earlier attempts measured against a maximum and both were unstable for the same reason:
+   * how much of the map lights up then depends on whether one enormous wall happens to be on
+   * screen. With a whale present, one per cent of it is a high floor and the map is sparse; ten
+   * minutes later the whale is gone, the same one per cent is a low floor, and the identical book
+   * paints a wash. That was the difference between the local shot and the first production one -
+   * not a rendering change, a different afternoon.
    *
-   * So: near-max, with the top tenth of a per cent trimmed so one freak cell cannot set it, and
-   * then the reference tool's own two controls. Under the lower cut-off is not drawn at all -
-   * which is what makes the map read as LINES on a dark ground rather than as a wash - and at or
-   * above the upper cut-off is solid hot. */
-  const scale = decode(percentileQ(counts, total, 0.999));
-  const lo = scale * opts.lower;
-  const hi = Math.max(lo * 1.05, scale * opts.upper);
+   * A percentile has no such dependence. "Show the biggest 25%" draws a quarter of the resting
+   * cells whatever regime the book is in, which is what makes this read as lines on a dark ground
+   * at every zoom, and it is also the control in the plainest words available: how much of the
+   * book do you want to see, and how much of it should be at full heat. */
+  const lo = decode(percentileQ(counts, total, 1 - opts.showTop));
+  const hiRaw = decode(percentileQ(counts, total, 1 - opts.hotTop));
+  const hi = Math.max(lo * 1.05, hiRaw);
+  const scale = decode(qMax);
 
   const stops = opts.scheme === 'Mono' ? MONO : THERMAL;
   const lut = new Uint32Array(Q_MIN + Q_SPAN + 1);
@@ -359,7 +361,7 @@ function buildImage(g, win, cols, rows, opts) {
     }
   }
   cctx.putImageData(img, 0, 0);
-  return { img: canvas, scale, max: decode(qMax), cells: painted, liveFrom, data: img.data, cols, rows };
+  return { img: canvas, scale, lo, hi, max: decode(qMax), cells: painted, liveFrom, data: img.data, cols, rows };
 }
 
 /* ---------------------------------------------------------------- render */
@@ -385,10 +387,13 @@ export function render(ctx, g) {
   const rows = Math.max(2, Math.min(MAX_ROWS, Math.floor(priceH * dpr)));
   requestHistory(g.symbol, from, to, priceLo, priceHi, cols, rows);
 
+  /* Hot can never be a bigger share than shown, or the top of the ramp sits below its own floor
+     and every drawn cell is solid. */
+  const showTop = Math.min(1, Math.max(0.005, (liq.showTopPct == null ? 15 : liq.showTopPct) / 100));
   const opts = {
-    lower: Math.max(0, (liq.lowerPct == null ? 5 : liq.lowerPct) / 100),
-    upper: Math.max(0.01, (liq.upperPct == null ? 25 : liq.upperPct) / 100),
-    opacity: liq.opacity == null ? 0.9 : liq.opacity,
+    showTop,
+    hotTop: Math.min(showTop, Math.max(0.001, (liq.hotTopPct == null ? 1 : liq.hotTopPct) / 100)),
+    opacity: liq.opacity == null ? 0.75 : liq.opacity,
     scheme: liq.scheme || 'Thermal',
     live,
   };
@@ -401,7 +406,7 @@ export function render(ctx, g) {
     state.histV, state.ringV, cols, rows,
     Math.round(from / 1000), Math.round(to / 1000),
     priceLo.toFixed(2), priceHi.toFixed(2),
-    opts.lower, opts.upper, opts.opacity, opts.scheme, live ? 1 : 0,
+    opts.showTop, opts.hotTop, opts.opacity, opts.scheme, live ? 1 : 0,
   ].join('|');
   if (key !== state.imgKey) {
     state.imgMeta = buildImage(g, win, cols, rows, opts);
@@ -463,13 +468,14 @@ function drawLegend(ctx, g, built, opts) {
 
   /* The two numbers the cut-offs actually mean, in the book's own units. A slider that says 25%
      and nothing else is a slider nobody can set deliberately. */
-  const scale = built ? built.scale : 0;
-  if (scale > 0) {
+  /* The two sizes the cut-offs landed on, in the book's own units. A slider that says 25% and
+     nothing else is a slider nobody can set deliberately. */
+  if (built && built.hi > 0) {
     ctx.font = '8px ' + PALETTE.mono;
     ctx.textAlign = 'left';
     ctx.fillStyle = PALETTE.inkFaint;
-    ctx.fillText(short(scale * opts.upper), lx + lw + 3, ly + 8);
-    ctx.fillText(short(scale * opts.lower), lx + lw + 3, ly + lh);
+    ctx.fillText(short(built.hi), lx + lw + 3, ly + 8);
+    ctx.fillText(short(built.lo), lx + lw + 3, ly + lh);
   }
 
   /* The line naming what is on the map is worth a row of pixels on a desktop and is noise on a
@@ -486,7 +492,10 @@ function drawLegend(ctx, g, built, opts) {
 
 function noteFor(built, opts) {
   const h = state.hist;
-  const cut = `cut ${Math.round(opts.lower * 100)}-${Math.round(opts.upper * 100)}%`;
+  /* A share under one per cent is a real setting, and rounding it to the nearest whole number
+     printed "hot 0%" or "hot 1%" for four different values of it. */
+  const pct = (v) => (v * 100 < 1 ? (v * 100).toFixed(1) : String(Math.round(v * 100)));
+  const cut = `top ${pct(opts.showTop)}%, hot ${pct(opts.hotTop)}%`;
   if (!built || !built.img) {
     return state.connected
       ? `${state.symbol} order book - recording, nothing for this window yet`

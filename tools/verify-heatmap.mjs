@@ -136,7 +136,7 @@ function paint(liq, squeeze = false) {
   return { built: HM.__lastField(), draws };
 }
 
-const DEFAULTS = { lowerPct: 5, upperPct: 25, opacity: 0.9, scheme: 'Thermal' };
+const DEFAULTS = { showTopPct: 25, hotTopPct: 5, opacity: 0.9, scheme: 'Thermal' };
 
 /* ---- the field is painted, and it is not one flat colour ---- */
 {
@@ -153,7 +153,10 @@ const DEFAULTS = { lowerPct: 5, upperPct: 25, opacity: 0.9, scheme: 'Thermal' };
   const wallRow = rowOf(WALL);
   const before = px(colOfTs(T0 + 5 * 60_000), wallRow);
   const after = px(colOfTs(T0 + 30 * 60_000), wallRow);
-  const ordinary = px(colOfTs(T0 + 5 * 60_000), rowOf(MID));
+  /* A level in the MIDDLE of the distribution, not at the top of it. The mid row itself is the
+     biggest ordinary bin in the fixture and lands in the top one per cent, so it is hot whatever
+     the shares are set to - which says nothing about grading. */
+  const ordinary = px(colOfTs(T0 + 5 * 60_000), rowOf(MID - 150));
 
   check('the wall is hot while it rests', before[3] > 200 && before[0] > 180,
     `rgba(${before.join(',')})`);
@@ -176,28 +179,45 @@ const DEFAULTS = { lowerPct: 5, upperPct: 25, opacity: 0.9, scheme: 'Thermal' };
   check('the ramp grades rather than saturating', seen.size >= 6, `${seen.size} distinct colours`);
 }
 
-/* ---- the cut-offs are the control he asked for: five to twenty five per cent ---- */
+/* ---- the cut-offs are SHARES, which is the property that makes them stable ---- */
 {
-  const wide = paint({ ...DEFAULTS, lowerPct: 0 }).built.cells;
-  const tight = paint({ ...DEFAULTS, lowerPct: 60 }).built.cells;
-  check('the lower cut-off removes small size', tight < wide * 0.6, `${tight} of ${wide} cells`);
+  const cellsAt = (showTop) => paint({ ...DEFAULTS, showTopPct: showTop }).built.cells;
+  const all = cellsAt(100);
+  const quarter = cellsAt(25);
+  const tenth = cellsAt(10);
+  check('showing the biggest quarter draws about a quarter',
+    Math.abs(quarter / all - 0.25) < 0.06, `${(100 * quarter / all).toFixed(1)}% of ${all}`);
+  check('showing the biggest tenth draws about a tenth',
+    Math.abs(tenth / all - 0.10) < 0.05, `${(100 * tenth / all).toFixed(1)}% of ${all}`);
+
+  /* THE POINT OF A SHARE: the same book with one enormous extra wall must still draw a quarter.
+     A fraction-of-the-maximum floor moves under exactly this change, which is what made the same
+     renderer look sparse on one afternoon and washed out on the next. */
+  const withWhale = new Uint16Array(field);
+  withWhale[5 * H_ROWS + hRowOf(76_200)] = enc(400_000_000);
+  const before = quarter;
+  hist.field = withWhale;
+  const after = cellsAt(25);
+  hist.field = field;
+  check('a whale does not change how much of the map is drawn',
+    Math.abs(after - before) / before < 0.05, `${before} -> ${after} cells`);
 
   const rowOf = (p) => Math.floor(((p - LO) / (HI - LO)) * 200);
-  const b = paint({ ...DEFAULTS, lowerPct: 60 }).built;
+  const b = paint({ ...DEFAULTS, showTopPct: 2 }).built;
   const i = ((b.rows - 1 - rowOf(WALL)) * b.cols + 10) * 4;
-  check('the wall survives any cut-off it is above', b.data[i + 3] > 0);
+  check('the wall survives any share it is inside', b.data[i + 3] > 0);
 
   /* Two upper cut-offs, one field, one cell: where the top of the ramp is put decides how far up
      it a middling level lands. A wall is clipped to the crest either way - that is what "at or
      above the upper cut-off is solid" means - so the claim is asserted on ordinary depth. */
-  const warmth = (upper) => {
-    const built = paint({ ...DEFAULTS, upperPct: upper }).built;
-    const r = Math.floor(((MID - LO) / (HI - LO)) * built.rows);
+  const warmth = (hot) => {
+    const built = paint({ ...DEFAULTS, hotTopPct: hot }).built;
+    const r = Math.floor(((MID - 150 - LO) / (HI - LO)) * built.rows);
     const i = ((built.rows - 1 - r) * built.cols + 10) * 4;
     return built.data[i + 1];
   };
-  check('the upper cut-off decides how far up the ramp a level lands', warmth(10) > warmth(60) + 15,
-    `green ${warmth(10)} at 10% vs ${warmth(60)} at 60%`);
+  check('the hot share decides how far up the ramp a level lands', warmth(20) > warmth(1) + 15,
+    `green ${warmth(20)} at 20% vs ${warmth(1)} at 1%`);
 }
 
 /* ---- opacity is opacity ---- */
