@@ -76,7 +76,8 @@ console.log('\na room seeded from the journal, against the archive');
   const last = (arch.bars || []).slice(-1)[0];
 
   if (!mine || !last || last.timeStart !== barStart) {
-    skip(`nothing to compare yet - the bar is ${Math.round(age / 1000)}s old`);
+    skip(`nothing to compare yet - the bar is ${Math.round(age / 1000)}s old`
+      + (last && last.timeStart !== barStart ? ', and the archive is a bar behind' : ''));
   } else {
     const ratio = last.volume > 0 ? mine.volume / last.volume : 0;
     /* Both sides read the same journal, so they agree to within the seconds between the two
@@ -135,6 +136,16 @@ for (const tick of TICKS) {
   const last = (arch.bars || []).slice(-1)[0];
   if (!last) { skip(`tick ${tick}: no bar for today`); continue; }
 
+  /* THE ARCHIVE'S LAST BAR HAS TO BE THE ONE BEING FORMED.
+     A room seeds the CURRENT bar and nothing else, so when the archive's fold lags a period
+     boundary its last bar is the previous one - which the seed never touched, and comparing
+     against it reported 0.3% and failed a healthy server. */
+  const current = Math.floor(Date.now() / TF_MS) * TF_MS;
+  if (last.timeStart !== current) {
+    skip(`tick ${tick}: the archive's last bar is ${new Date(last.timeStart).toISOString().slice(11, 16)},`
+      + ' not the one being formed - the fold is behind a boundary');
+    continue;
+  }
   /* A bar a few seconds old is empty on both sides, and that is exactly how the broken version
      passed this check once. Nothing is asserted until the difference could exist. */
   const age = Date.now() - last.timeStart;
