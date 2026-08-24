@@ -142,11 +142,23 @@ const ask = (addr) => {
 };
 
 /* ---- the tape, for the names to ask about ---- */
-const res = await post({ type: 'metaAndAssetCtxs' });
-const coins = Array.isArray(res)
-  ? res[0].universe.map((u, i) => ({ n: u.name, v: Number(res[1][i]?.dayNtlVlm ?? 0) }))
-      .sort((a, b) => b.v - a.v).slice(0, 100).map((x) => x.n)
-  : ['BTC', 'ETH', 'SOL', 'HYPE', 'XRP', 'DOGE', 'PUMP', 'TRUMP', 'ZEC', 'SUI'];
+/* THE UNIVERSE HAS TO BE THE REAL ONE, and a single refused request used to decide it was not.
+   The first overnight run fell back to ten majors because metaAndAssetCtxs answered 429 once at
+   startup - and then measured coverage over a tenth of the tape for three hours while printing a
+   line that said so in passing. It retries, and it says loudly what it settled on. */
+let universe = null;
+for (let i = 0; i < 5 && !universe; i++) {
+  const res = await post({ type: 'metaAndAssetCtxs' });
+  if (Array.isArray(res)) universe = res;
+  else await new Promise((r) => setTimeout(r, 4000 * (i + 1)));
+}
+if (!universe) {
+  console.error('CENSUS ABORTED: the venue would not name its markets, so there is nothing to be exhaustive over.');
+  process.exit(1);
+}
+const coins = universe[0].universe
+  .map((u, i) => ({ n: u.name, v: Number(universe[1][i]?.dayNtlVlm ?? 0) }))
+  .sort((a, b) => b.v - a.v).slice(0, 100).map((x) => x.n);
 
 for (let i = 0; i < SOCKETS; i++) connect(i);
 
