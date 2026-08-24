@@ -33,6 +33,18 @@ export const VIEWS = [
 
 /* A tab records `news:crypto` and `wallet:0x…:positions` as well as the bare names, so the icon
    is resolved off the part before the first colon rather than by an exact match. */
+/* And the NAME, for the same reason the icon comes from here. Four doors offer these views and
+   two of them were writing their own labels: the phone's menu and the hub said "Liq Map" and
+   "Wallets" - which is also what the tab is called - while the desktop's new-tab page said
+   "Liquidation map" and "Wallet". A door marked one thing that opens a tab called another is the
+   bug this table exists to stop, and it had been committed by the one door that kept its own copy. */
+export function viewLabel(view, fallback) {
+  if (!view) return fallback;
+  const base = String(view).split(':')[0];
+  const hit = VIEWS.find((v) => v.view.replace(/:$/, '') === base);
+  return hit ? hit.label : fallback;
+}
+
 export function viewIcon(view) {
   if (!view) return 'candles';
   const base = String(view).split(':')[0];

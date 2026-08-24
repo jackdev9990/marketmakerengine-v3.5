@@ -20,7 +20,7 @@ import { renderWatchlist, closeWatchlist } from './watchlist-view.js';
 import { renderNews, closeNews } from './news-view.js';
 import { renderTpoFlow, closeTpoFlow } from './tpoflow-view.js';
 import { lucide } from './icons.js';
-import { viewIcon } from './views.js';
+import { viewIcon, viewLabel } from './views.js';
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -206,7 +206,7 @@ function step1(handlers) {
       const row = el('button', 'newtab-mrow' + (v.live ? '' : ' off'));
       row.type = 'button';
       row.appendChild(lucide(v.icon || viewIcon(v.view), 16));
-      row.appendChild(el('span', 'newtab-mlabel', v.label));
+      row.appendChild(el('span', 'newtab-mlabel', viewLabel(v.view, v.label)));
       if (!v.live) row.appendChild(el('span', 'newtab-mwhy', v.why));
       if (v.live) row.addEventListener('click', v.go);
       else row.disabled = true;
