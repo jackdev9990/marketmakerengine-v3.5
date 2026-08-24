@@ -163,7 +163,11 @@ function tpoGroups() {
         expandBlocks: bool('Expand Blocks', false),
         expandLetters: bool('Expand Letters', false),
         colorMode: pick('TPO color mode', 'TPO Mono Color', TPO_COLOR_MODES),
-        profileOpacity: num('TPO Profile opacity', 50, 1, 100, 1),
+        /* FULL STRENGTH, which is what the reference install runs at (TPO_opacity = 100).
+         * Half was a guess and it is the difference between a profile and a stain: at 50 the
+         * blocks sit a few points off the background, the value area stops separating from the
+         * tails, and the whole overlay reads as something that failed to load. */
+        profileOpacity: num('TPO Profile opacity', 100, 1, 100, 1),
         useMonoColor: bool('Use TPO Mono colour', true),
         monoColor: color('TPO Mono colour', C.vwap),
         outsideVaColor: color('Outside VA colour', C.faint),
@@ -221,8 +225,16 @@ function tpoGroups() {
     tpoPoc: {
       title: 'TPO POC',
       fields: {
-        timePoc: bool('Time POC', false),
-        timePocRay: bool('Time POC Ray', true),
+        /* THE POC IS MARKED ON ITS PROFILE, AND NOT ACROSS THE CHART.
+         *
+         * These two shipped the wrong way round against the reference install, whose POC Ray is
+         * off (TPO_ShowPOCRay = false) - so every session drew a bright red line running from
+         * its profile to wherever price next touched it, twenty of them at a twenty-session
+         * zoom, and the busiest price of the profile you are actually reading was lost in the
+         * hatching. The POC belongs ON the distribution it is the point of control of; a level
+         * that projects forward is what the Naked POC indicator is for. */
+        timePoc: bool('Time POC', true),
+        timePocRay: bool('Time POC Ray', false),
         timePocColor: color('Time POC colour', '#cf4a45'),
         timePocRayAutoWidth: bool('Time POC Ray auto-width', false),
         /* Shipped at 1: the reference's tPOC ray is a thin line, and the old default of 4 drew a
@@ -287,7 +299,11 @@ function tpoGroups() {
     tpoPoor: {
       title: 'TPO poor high / poor low',
       fields: {
-        poorHigh: bool('Poor High', true),
+        /* Off, as the reference install has it (TPO_ShowPoorHigh = false). A poor high is a
+           real and useful reading, and it is a reading you go LOOKING for - drawn by default it
+           put a dotted violet cap on the top of every profile on the chart, which is decoration
+           on twenty sessions to annotate the one or two it is true of. */
+        poorHigh: bool('Poor High', false),
         poorHighColor: color('Poor High colour', '#c678dd'),
         phMinBlocks: num('PH minimum TPO Blocks (columns)', 2, 1, 50, 1),
         phRange: bool('PH Price range', true),
@@ -311,6 +327,12 @@ function tpoGroups() {
     tpoIb: {
       title: 'TPO initial balance',
       fields: {
+        /* OFF, though the reference install has TPO_ShowIB on - because its initial balance is an
+           embedded candle beside the profile and ours is a pair of dashed rules across it. On
+           twenty sessions that is four dashed lines per profile over a distribution three
+           hundred pixels wide, and the profile stops being the loudest thing in its own slot.
+           Matching the flag while drawing a different mark buys the noise and none of the
+           reading; it comes back on the day the embedded candle does. */
         show: bool('Initial Balance', false),
         candles: num('No. of first candles for IB', 1, 1, 48, 1),
         showLines: bool('Show IB Lines', false),

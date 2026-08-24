@@ -242,10 +242,43 @@ const S = {
  * A tab owns symbol, venue, timeframe, tick and date; chart styling stays global. Switching a tab
  * writes its values into the settings tree so every existing cfg() call keeps working unchanged. */
 
+/* THE PERIOD A PROFILE TAB OPENS ON.
+ *
+ * Thirty minutes, which is the half-hour letter every market-profile desk reads and the period
+ * the TPO model itself defaults to (tpo.periodMinutes). It also sizes the window: the chart keeps
+ * about 2,200 bars behind the screen, which at 30m is forty-six days - forty-six profiles, near
+ * enough the reference's own sixty-four back. */
+const TPO_MODE_TF = '30m';
+
+/* How many profiles a market-profile tab opens showing. Twenty is what the reference's own board
+   opens on, and on a 30m tab it is about a month. */
+const TPO_MODE_PROFILES = 20;
+
+/* THE PROFILE BOARD BECAME THE CHART, so the tabs that were boards become chart tabs.
+ *
+ * A saved `view: 'tpoflow'` record used to mount a separate surface over the stage. There is no
+ * such surface any more - market profile is a dress on the chart, which is what the reference
+ * calls a TPO chart type - so a stored one is rewritten into the chart tab it should always have
+ * been, on the instrument it already carried. One that never got as far as choosing an
+ * instrument stays fresh and asks for one, which is what it was doing before. */
+function migrateTpoTabs(state) {
+  for (const t of state.tabs) {
+    if (t.view !== 'tpoflow') continue;
+    if (!t.symbol || !t.venue) continue;
+    delete t.view;
+    delete t.fresh;
+    t.tpoMode = true;
+    t.timeframe = t.timeframe || TPO_MODE_TF;
+    t.name = `TPO ${t.symbol}`;
+  }
+  return state;
+}
+
 let TABS = loadTabs({
   venue: 'bybit', symbol: 'BTCUSD', market: 'inverse perp',
   timeframe: '15m', tick: 10, date: null, name: '',
 }, new URLSearchParams(location.search).get('panel') || null); // PANEL is declared further down
+migrateTpoTabs(TABS);
 
 const activeTab = () => TABS.tabs[TABS.active];
 
@@ -296,6 +329,15 @@ function tabToState() {
      which is how a tab written before a field existed could wipe it on the next open. */
   if (t.timeframe != null) setV(S.settings, 'chart.timeframe', t.timeframe);
   if (t.tick != null) setV(S.settings, 'chart.tickSize', t.tick);
+  /* TPO CHART MODE IS A PROPERTY OF THE TAB, like the timeframe and the tick.
+   *
+   * It is one flag in a settings tree the whole panel shares, so a market-profile tab used to
+   * strip the candles off every OTHER tab in the panel the moment it was opened - switch back to
+   * the footprint and the footprint was gone. The dress is restored by syncTpoMode on the way
+   * out, which loadBars reaches through syncFeeds, so a tab switch puts each tab back the way it
+   * was left. Absent means "this record predates the field": it must not overwrite the setting
+   * with a false, or a panel where the mode was switched on by hand loses it on the next open. */
+  if (t.tpoMode != null) setV(S.settings, 'tpo.chartMode', t.tpoMode === true);
   commitView();   // whatever the tab was missing is now filled in from the settings, and written
 }
 
@@ -340,6 +382,7 @@ function stateToTab() {
   t.followNow = S.followNow;
   t.timeframe = cfg('chart.timeframe');
   t.tick = cfg('chart.tickSize');
+  t.tpoMode = cfg('tpo.chartMode') === true;
   /* Saved beside the tick it qualifies, because a tick and "who chose it" are one fact. */
   t.userTick = S.userTick === true;
   saveTabs(TABS, PANEL);
@@ -679,6 +722,36 @@ try {
       saveSettings(S.settings);
     }
     localStorage.setItem('orderflow.migrated.tpoCaption', '1');
+  }
+} catch { /* private mode: the default simply stays */ }
+
+/* The TPO overlay's furniture, aligned with the reference install now that a whole tab opens on
+   it: the POC is marked on its own profile rather than rayed across the chart (POC Ray is off
+   there), and poor highs are something you go looking for rather than a dotted cap on every
+   session. Each field moves only from the exact value it shipped with, so anything anyone has
+   touched is left alone. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.tpoQuiet')) {
+    if (v(S.settings, 'tpoPoc.timePocRay') === true && v(S.settings, 'tpoPoc.timePoc') === false) {
+      setV(S.settings, 'tpoPoc.timePocRay', false);
+      setV(S.settings, 'tpoPoc.timePoc', true);
+    }
+    if (v(S.settings, 'tpoPoor.poorHigh') === true) setV(S.settings, 'tpoPoor.poorHigh', false);
+    localStorage.setItem('orderflow.migrated.tpoQuiet', '1');
+    saveSettings(S.settings);
+  }
+} catch { /* private mode: the defaults simply stay */ }
+
+/* The profile opacity ships at full strength, as the reference install runs it. Anyone still
+   carrying the old shipped 50 is moved; a number anyone typed themselves is left alone, because
+   only the exact old default is touched. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.tpoSolid')) {
+    if (v(S.settings, 'tpoBlocks.profileOpacity') === 50) {
+      setV(S.settings, 'tpoBlocks.profileOpacity', 100);
+      saveSettings(S.settings);
+    }
+    localStorage.setItem('orderflow.migrated.tpoSolid', '1');
   }
 } catch { /* private mode: the default simply stays */ }
 
@@ -1761,6 +1834,18 @@ async function loadBars(extraDaysBack = 0) {
      * because how coarse a grid you want to read is a judgement about the instrument, not
      * something a fitter can infer.
      */
+    /* A PROFILE CHART OPENS ON PROFILES.
+     *
+     * autoFitClusters answers "how many bars fit at a readable cluster cell", which is the right
+     * question for a footprint and the wrong one for market profile: it opened a TPO tab on one
+     * session and a half. A profile is read against the profiles behind it - where value was
+     * yesterday, and the day before, and whether today accepted it - so a tab that shows one is
+     * a tab that cannot be read. Twenty sessions, which is the span the reference's own profile
+     * board opens on and about a month of trading on a 30m tab. */
+    if (cfg('tpo.chartMode')) {
+      const perSession = Math.max(1, Math.round(1440 / tfMinutes()));
+      S.vp.count = Math.max(ZOOM.min, Math.min(ZOOM.max, perSession * TPO_MODE_PROFILES));
+    }
     setRight(null, 'autofit');
     S.vp.manualScale = false; // a new dataset at a different price range must not stay off-screen
     S.autofit = false;
@@ -1823,11 +1908,20 @@ function setValidated(path, value) {
 
 function syncTpoMode() {
   const on = !!cfg('tpo.chartMode');
-  if (lastTpoMode === null) {           // boot: the persisted settings already reflect the mode
+  /* IS THE CHART ACTUALLY DRESSED, or does it only say it is? The flag and the four fields it
+     drives are separate values in one tree, and they can disagree - which is precisely what
+     happens on the first load of a profile tab. */
+  const dressed = cfg('chart.clusterMode') === 'Void' && cfg('chart.candleMode') === 'None'
+    && cfg('chart.textMode') === 'None' && cfg('tpo.show') === true;
+  if (lastTpoMode === null) {
+    /* Boot. The persisted settings usually already reflect the mode, and then there is nothing
+       to do - but the mode now arrives on the TAB as well, and a tab record that says profile
+       lands in a settings tree that says footprint. Skipping on that combination is how a TPO
+       tab opened as an ordinary chart with the flag quietly set: the flip never happened, so
+       neither did the dress. Fall through and dress it. */
     lastTpoMode = on;
-    return;
-  }
-  if (on === lastTpoMode) return;
+    if (!on || dressed) return;
+  } else if (on === lastTpoMode) return;
   lastTpoMode = on;
   if (on) {
     try {
@@ -3530,20 +3624,27 @@ function draw() {
 
   drawWatermark();
 
-  /* ---- liquidity heatmap (Hyperliquid), painted under the clusters ---- */
+  /* ---- order book heatmap, painted under the clusters ----
+   *
+   * It used to be gated to today, on the reasoning that the book is live and has no archive. Half
+   * of that is still true - the LIVE tail only means anything at the live edge, and that is what
+   * `liveDay` still switches off - but the other half stopped being true the day depth started
+   * being journalled. Yesterday's resting orders are a recording, not a projection, so the map
+   * draws over yesterday's candles exactly where it was recorded. */
   if (cfg('liq.show') && bars.length) {
     Liq.render(ctx, {
-      symbol: S.symbol, plotW, barsW, priceH: L.price.h,
-      yOf, priceLo: S.vp.priceLo, priceHi: S.vp.priceHi,
-      /* Not during a replay. The order book is LIVE - there is no archive of resting depth, so
-         nothing about it can be rewound - and painting the current book over a chart truncated to
-         last Tuesday is showing the future in the most direct way available. It hides rather than
-         freezes, because a frozen book with no timestamp is worse than no book. */
-      edgePad, atLiveEdge, liveDay: S.date === todayUtc() && !Replay.isOn(),
-      xOfTime,
+      symbol: S.symbol, barsW, left: cplW, priceH: L.price.h,
+      priceLo: S.vp.priceLo, priceHi: S.vp.priceHi,
+      dpr: Math.min(2, devicePixelRatio || 1),
+      liveDay: S.date === todayUtc() && !Replay.isOn() && atLiveEdge,
+      /* The extrapolating pair, and its inverse. The map is placed by TIME - a column recorded at
+         14:32 belongs under the candle at 14:32 - which needs a mapping that survives the edges
+         and can be read backwards to ask what window is on screen. */
+      xOfTime: toolGeom.xOfTime, timeOfX: toolGeom.timeOfX,
       liq: {
-        show: true, step: cfg('liq.step'),
-        rangePct: cfg('liq.rangePct') / 100, opacity: cfg('liq.opacity') / 100,
+        show: true,
+        lowerPct: cfg('liq.lowerPct'), upperPct: cfg('liq.upperPct'),
+        opacity: cfg('liq.opacity') / 100, scheme: cfg('liq.scheme'),
       },
     });
   }
@@ -4002,8 +4103,15 @@ function draw() {
         if (!dense) drawClusterText(ctx, b, geomClus, ccBar, marks, basisFor(b));
         if (cfg('va.showStackedImbalances') && marks.stacks?.length) drawStacks(ctx, marks.stacks, b, geomClus);
       }
-    } else if (phase !== 'clusters') {
-      // distance view: filled directional candles carry the structure without the cell noise
+    } else if (phase !== 'clusters' && cfg('chart.candleMode') !== 'None') {
+      /* Distance view: filled directional candles carry the structure without the cell noise.
+       *
+       * NOT when the candle is switched OFF. This substitution ignored the setting entirely, so
+       * zooming a TPO chart out past the cluster threshold - which is the zoom market profile is
+       * read at - painted a full candle series straight through every profile, on a chart whose
+       * Candle type says None. A control that is off must stay off; "the bars are too thin for
+       * cells" is a reason to simplify what is drawn, never to draw something that was
+       * unchecked. */
       drawCandle(ctx, b, geom, { ...cc, candleMode: bw < 3 ? 'HL' : 'Color Candle' });
     }
   };
@@ -7854,8 +7962,40 @@ const api = {
       location.reload();
     } else if (name === 'refreshCatalogue') {
       loadCatalogue().then(() => notice('Catalogue refreshed', `${S.pairs.length} pairs available.`));
+    } else if (name === 'tpoflowView') {
+      /* TPO FLOW IS THE CHART, in market-profile dress. It is not a second surface.
+       *
+       * It was one: a board with its own header, its own controls, its own price axis and its
+       * own table, mounted over the stage with the chart's toolbar hidden. Two charts in one
+       * product, and the smaller one lost every comparison it invited - "it feels AI and cheap"
+       * was about a reconstruction standing next to the real thing. The reference does not have
+       * a TPO window either; it has a TPO CHART TYPE on the tab (TPOChartType), which is what
+       * tpo.chartMode already is here.
+       *
+       * So the door opens a chart tab carrying that flag: the same toolbar, the same rail, the
+       * same price axis, crosshair, legend, watermark and status bar, drawing profiles instead
+       * of candles. Everything the board had is on it - merges by shift-click, naked POC rays,
+       * the session statistics strips - because the board was drawing them with this renderer.
+       *
+       * The instrument comes from the panel, so this is one click rather than a trip to the
+       * picker; a panel with nothing open yet has none to inherit and asks for one. */
+      if (!S.symbol || !S.venue) {
+        pendingNewTabView = 'tpoflow';
+        TABS.tabs.push({ fresh: true, name: 'TPO', view: 'tpoflow',
+          timeframe: TPO_MODE_TF, tick: cfg('chart.tickSize'), followNow: true });
+      } else {
+        TABS.tabs.push({
+          name: `TPO ${S.symbol}`, symbol: S.symbol, venue: S.venue, market: S.market,
+          timeframe: TPO_MODE_TF, tick: cfg('chart.tickSize'), followNow: true, tpoMode: true,
+        });
+      }
+      TABS.active = TABS.tabs.length - 1;
+      saveTabs(TABS, PANEL);
+      tabToState();
+      paintTabs();
+      loadBars();
     } else if (name === 'newsView' || name === 'flowsView' || name === 'watchlistView'
-        || name === 'bookView' || name === 'tpoflowView') {
+        || name === 'bookView') {
       /* ONE DOOR FOR EVERY VIEW, which the phone hub needs and the desktop menu can use too.
        *
        * The map and the tracked-wallet board each grew their own copy of this eight-line dance;
@@ -7864,11 +8004,11 @@ const api = {
        * tab, because cloning the chart never shows the page that hosts a view. */
       const view = {
         newsView: 'news', flowsView: 'flows', watchlistView: 'watchlist',
-        bookView: 'book', tpoflowView: 'tpoflow',
+        bookView: 'book',
       }[name];
       const label = {
         news: 'News', flows: 'Liquidations feed', watchlist: 'Watchlist',
-        book: 'Order book', tpoflow: 'TPO Flow',
+        book: 'Order book',
       }[view];
       pendingNewTabView = view;
       TABS.tabs.push({
@@ -8155,7 +8295,9 @@ function openNewTabPage() {
          book remembers it is a book. The INSTRUMENT is already on the tab - the picker below
          writes it without clearing `fresh` - so a reload has everything it needs. */
       else if (name === 'Order book') t.view = 'book';
-      /* The profile board remembers it is the profile board, the same way the ladder does. */
+      /* A profile tab that has not chosen an instrument yet reopens on the step that asks for
+         one, rather than on the chooser page - the same contract the book keeps. Once it has an
+         instrument it is a chart tab carrying tpoMode, and there is no view left to remember. */
       else if (name === 'TPO Flow') t.view = 'tpoflow';
       else if (name === 'Watchlist') t.view = 'watchlist';
       /* The wire, and the wire narrowed to one category. A tab that says Crypto News reopens on
@@ -8267,10 +8409,20 @@ function openNewTabPage() {
         onPick(row) {
           const t = activeTab();
           delete t.fresh;
+          delete t.view;          // it is a chart from here on, whichever row opened the page
           t.venue = row.venue;
           t.symbol = row.symbol;
           t.market = row.market;
-          t.name = '';
+          /* THE MARKET-PROFILE DOOR OPENS A CHART, and says so on the tab.
+           *
+           * `tpoMode` is the per-tab half of tpo.chartMode - the reference's TPO chart type -
+           * so the tab is dressed for profiles the moment it loads and every other tab in the
+           * panel keeps its own dress. The period comes with it: a profile tab on a one-minute
+           * window is forty minutes of history, which is not a session. */
+          const tpo = !!(hooks && hooks.tpoMode);
+          t.tpoMode = tpo;
+          t.name = tpo ? `TPO ${row.symbol}` : '';
+          if (tpo) t.timeframe = TPO_MODE_TF;
           saveTabs(TABS, PANEL);
           hideNewTab();
           S.freshTab = false;
@@ -9273,6 +9425,16 @@ applyPalette(S.settings.colors.fields);
  */
 function applySrcToTab(t, src) {
   if (!src) return t;
+  /* A CELL SAVED WHEN TPO FLOW WAS A VIEW is a chart in profile dress now, and the layout that
+     holds it must not lose it. Translated here rather than in the view branch below, because the
+     whole point is that it stops being a view: it keeps the instrument the pane was placed
+     beside instead of having its symbol stripped and landing on the instrument picker. */
+  if (src.view === 'tpoflow') {
+    src = { ...src, view: null, tpoMode: true, tf: src.tf || TPO_MODE_TF };
+  }
+  /* Through a URL it arrives as a string, and the string "false" is as truthy as "1" - so the
+     one value that must not turn the mode on is spelled out. */
+  if (src.tpoMode && src.tpoMode !== 'false') t.tpoMode = true;
   if (src.symbol) t.symbol = src.symbol;
   if (src.venue) t.venue = src.venue;
   if (src.tf) t.timeframe = src.tf;
@@ -9310,7 +9472,7 @@ function applySrcToTab(t, src) {
  * panel arrives showing something rather than defaulting elsewhere. */
 if (PANEL) {
   const q = {};
-  for (const k of ['symbol', 'venue', 'tf', 'tick', 'view', 'market', 'coin']) {
+  for (const k of ['symbol', 'venue', 'tf', 'tick', 'view', 'market', 'coin', 'tpoMode']) {
     if (QS.get(k)) q[k] = QS.get(k);
   }
   if (Object.keys(q).length) {

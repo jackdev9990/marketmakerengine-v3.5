@@ -215,9 +215,29 @@ function drawSession(ctx, s, geom, cfg, font, sessionColor, nextX, colX) {
   const rowH = Math.max(1, yOf(s.rows[0].price) - yOf(s.rows[0].price + rowTick));
   // letters are sized from the row height, then the column width follows the ratio pair
   const fontSize = Math.max(3, Math.min(16, rowH / cfg.letterHeightRatio));
-  const cellW = Math.max(2, fontSize * cfg.letterWidthRatio * cfg.widthMultiplier);
-  const showLetters = cfg.showLetters && fontSize >= cfg.minFontForLetters && rowH >= 4;
-  const maxCols = Math.max(1, Math.floor(room / cellW));
+
+  /* THE PROFILE FITS ITS SLOT, AND THE SHAPE IS WHAT SURVIVES.
+   *
+   * The cell was sized from the letter alone and every row was then CLIPPED to whatever fitted -
+   * `cols = min(count, floor(room / cellW))`. On a chart holding twenty-five sessions a slot is
+   * about forty-five pixels and the cell was ten, so four columns fitted and a session of
+   * forty-eight half-hours drew four. Every row was clipped to the same four, which is why the
+   * thing on screen was a RECTANGLE: the busiest price and the thinnest tail came out the same
+   * length, and a market profile whose rows are all equal has had the one fact it exists to show
+   * erased. It is also the whole of "the TPO is not nice" - the reference draws a silhouette.
+   *
+   * So the letter still SETS the cell, and the slot CAPS it: if the widest row would overflow,
+   * every cell shrinks by the same factor until it fits. Widths stay comparable between sessions
+   * (one cell size across the frame is what makes "Monday was busier" readable), no row is ever
+   * truncated, and at the floor a cell is a sub-pixel sliver - which is exactly what the
+   * reference's own profiles are at this zoom. */
+  const wantW = Math.max(2, fontSize * cfg.letterWidthRatio * cfg.widthMultiplier);
+  const cellW = s.maxCount * wantW > room ? Math.max(0.35, room / s.maxCount) : wantW;
+  /* Letters need the CELL as well as the row: a glyph in a two-pixel column is a smear whatever
+     the point size says, and that smear over every block is the "static" look. */
+  const showLetters = cfg.showLetters && fontSize >= cfg.minFontForLetters && rowH >= 4
+    && cellW >= fontSize * 0.7;
+  const maxCols = Math.max(1, Math.ceil(room / cellW));
   const profileW = Math.min(room, s.maxCount * cellW);
 
   const inVa = (p) => Number.isFinite(s.vah) && p <= s.vah && p >= s.val;
@@ -315,6 +335,16 @@ function drawSession(ctx, s, geom, cfg, font, sessionColor, nextX, colX) {
 
     const cols = Math.min(r.count, maxCols);
     const alpha = (cfg.profileOpacity / 100) * fadeAlpha(r.total / s.maxTotal, cfg);
+    /* THE ROW SEPARATION IS A LUXURY OF TALL ROWS.
+     *
+     * Every block was drawn a pixel short - `yTop + 0.5, h - 1` - which is right when a row is
+     * ten pixels tall and reads as a ladder, and is destruction when it is three: a third of the
+     * profile is then gaps, the silhouette breaks into dots, and the whole shape reads as
+     * static rather than as a distribution. Below the height where a separation could be seen
+     * as a separation, the rows meet. */
+    const inset = h >= 7 ? 1 : 0;
+    const blockY = yTop + inset / 2;
+    const blockH = Math.max(0.75, h - inset);
 
     /* Blocks first, then the letters ON them.
      *
@@ -331,11 +361,11 @@ function drawSession(ctx, s, geom, cfg, font, sessionColor, nextX, colX) {
            which is both faster and free of the hairline seams a run of adjacent rects leaves. */
         for (let i = 0; i < cols; i++) {
           ctx.fillStyle = blockColor(r, r.letters[i]);
-          ctx.fillRect(x0 + i * (cellW + gap), yTop + 0.5, cellW, h - 1);
+          ctx.fillRect(x0 + i * (cellW + gap), blockY, cellW, blockH);
         }
       } else {
         ctx.fillStyle = blockColor(r, r.letters[0]);
-        ctx.fillRect(x0, yTop + 0.5, cols * cellW, h - 1);
+        ctx.fillRect(x0, blockY, cols * cellW, blockH);
       }
     }
 

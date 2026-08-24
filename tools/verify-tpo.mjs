@@ -151,6 +151,41 @@ console.log('\nblocks and letters');
   check(count(noFill.ops, 'fillText') > 50, 'colour mode None still draws letters');
 }
 
+/* ------------------------------------------------------------------ 1b. a distribution, not a box */
+
+console.log('\nthe shape survives the slot');
+{
+  /* THE ONE FACT A MARKET PROFILE CARRIES is that some prices held more time than others, and
+   * the chart erased it. The cell was sized from the letter alone and every row was then clipped
+   * to whatever fitted the slot - `cols = min(count, floor(room / cellW))` - so at twenty-five
+   * sessions on screen, where a slot is about forty-five pixels and a cell was ten, EVERY row
+   * came out four cells long. The busiest price and the thinnest tail drew the same rectangle.
+   *
+   * Two things are checked and both have to hold at once: the widest row is drawn at its full
+   * count, and the rows differ from each other. A renderer that clips passes neither. */
+  const s = MODEL.sessions[MODEL.sessions.length - 1];
+  const tight = geomFor({ barX: (i) => i * 0.9, barW: 0.9, barsW: 1200 });
+  const r = recorder();
+  const cfg = cfgFor({ 'tpoBlocks.showLetters': false });
+  drawProfile(r.ctx, s, tight, cfg, { x0: 10, nextX: 55, sessionColor: '#7aa2f7', font: 'monospace', marksCfg: cfg });
+  /* Block rows only: the value-area wash and the structure marks are fillRects too, and they are
+     as wide as the profile by design. A block row starts at the profile's own left edge. */
+  const widths = r.ops.filter((o) => o.op === 'fillRect' && Math.abs(o.args[0] - 10) < 0.001)
+    .map((o) => o.args[2]);
+  const widest = Math.max(...widths);
+  const distinct = new Set(widths.map((w) => Math.round(w * 100))).size;
+  const cellW = widest / s.maxCount;
+  check(widest <= 46 && widest > 20,
+    `the widest row fills the slot without overflowing it (${widest.toFixed(1)}px of 45)`);
+  check(distinct > 3,
+    `the rows are different lengths, which is the distribution (${distinct} distinct widths)`);
+  /* And no row is truncated: the widest row IS maxCount cells, so every other row is its own
+     count of the same cell. Measured as a ratio because the cell is a fraction of a pixel here. */
+  const shortest = Math.min(...widths);
+  check(Math.round(shortest / cellW) >= 1 && Math.round(widest / cellW) === s.maxCount,
+    `the widest row is all ${s.maxCount} of its TPOs, not the handful that fitted`);
+}
+
 /* ------------------------------------------------------------------ 2. off-screen sessions */
 
 console.log('\noff-screen sessions');

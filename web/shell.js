@@ -778,6 +778,21 @@ function sendToFocused(name) {
 const WIDGETS = [
   { id: 'chart', section: 'Charts', title: 'Chart', desc: 'Footprint / candles on any instrument',
     src: () => ({ ...(paneById(focused)?.pane.src || {}) }), skel: 'chart' },
+  /* MARKET PROFILE, which is a chart and not a view - the same cell as the one above wearing the
+     reference's TPO chart type. It inherits the focused pane's instrument for the same reason the
+     book does: somebody placing a profile beside a chart wants that chart's profile. */
+  { id: 'tpo', section: 'Charts', title: 'Market Profile', desc: 'TPO by session, on the chart',
+    src: () => {
+      const from = paneById(focused)?.pane.src || {};
+      return {
+        symbol: from.view ? null : from.symbol,
+        venue: from.view ? null : from.venue,
+        market: from.view ? null : from.market,
+        tf: '30m',
+        tpoMode: '1',
+      };
+    },
+    skel: 'chart' },
   /* One name and one skeleton for one instrument. It said "Liquidations Map" while every other
      surface said Liquidation Map, and it drew a bars skeleton for a cell that now opens on a
      document - a title, three cards and a table of levels. A skeleton that does not mirror what

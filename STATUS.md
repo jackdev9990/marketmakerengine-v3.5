@@ -238,33 +238,55 @@ The quick menu carries all eighteen of the reference's rows that mean anything h
 colour scheme as a one-of-five choice. The profile column width is a **stepper on the chart** -
 `− 1x +`, bottom centre - because it is adjusted while looking at the profile.
 
-**TPO Flow** is the same market profile as a workstation: File > New tab > TPO Flow, the hub sheet,
-or the phone's view bar. Every session gets the width it needs to be READ, laid out left to right
-against one shared price axis that fits whatever is on screen, so distributions line up and value
-migration is the shape of the page. Beside it, the numbers a profile reader writes down - POC,
-value area and its width, initial balance, range extension each way, rotation factor, where the
-close sat - and the **day type** (Trend, Double Distribution, Neutral, Neutral Extreme, Normal,
-Normal Variation, Non-trend), each with the rule that produced it written next to it.
+**TPO Flow is the chart**, not a second surface. File > New tab > TPO Flow, the hub sheet, the
+phone's view bar or the grid drawer's Market Profile cell all open a chart tab wearing the
+reference's TPO chart type (`tpo.chartMode`, its `TPOChartType`): the same toolbar, the same rail,
+the same price axis, crosshair, legend, watermark and status bar, with candles, clusters and cell
+text stood down and profiles drawn instead. It opens on twenty sessions at 30m, which is the span
+market profile is read at.
 
-- **Naked POCs** - a POC no later session traded back to - are marked on the board and run to the
-  right edge. It is a fact about the sequence, so no single session can know it.
-- **Merge**: click a session, shift-click another, and the range becomes one composite profile with
-  its own value area, POC and initial balance, built by running the same model over the merged
-  range with the split off. It works the same way ON THE CHART - shift-click one profile, then
-  another, since a chart has no header row to click - and both read one store, so a week merged on
-  the board is merged on the chart. Stored per instrument by session key; TPO > Reset all merges.
-- The board is live: the developing session updates off the same tape the chart uses.
+It used to be a board of its own - its own header, its own chips, its own axis, its own table,
+mounted over the stage with the chart's chrome hidden. Two charts in one product, and the smaller
+one lost every comparison it invited. The reference has no TPO window either.
 
-`web/lib/tpo-render.js` draws both surfaces through `drawProfile()`, and `web/lib/tpo-merge.js`
-folds one store for both. Two market-profile renderers would disagree with each other in front of
-the user within a week.
+The mode belongs to the TAB, like the timeframe and the tick. It is one flag in a settings tree the
+whole panel shares, so a profile tab used to strip the candles off every other tab in the panel;
+`tpoMode` on the record puts the dress on when the tab opens and takes it off when you leave.
+
+- **Naked POCs** - a POC no later session traded back to - are marked and run forward to where
+  price came back. It is a fact about the sequence, so no single session can know it.
+- **Merge**: shift-click one profile, then another, and the range becomes one composite with its
+  own value area, POC and initial balance, built by running the same model over the merged range
+  with the split off. Stored per instrument by session key; TPO > Reset all merges.
+- The **day type** (Trend, Double Distribution, Neutral, Neutral Extreme, Normal, Normal Variation,
+  Non-trend) and the numbers a profile reader writes down are the statistics strips, on the profile
+  where the reference puts them.
+
+**The shape is the whole point, and the renderer used to erase it.** The cell was sized from the
+letter and every row was then clipped to whatever fitted the slot, so at twenty sessions on screen
+- a forty-five pixel slot, a ten pixel cell - every row came out four cells long: the busiest price
+and the thinnest tail drew the same rectangle. The letter still sets the cell and the slot now caps
+it, shrinking every cell by one factor so nothing is truncated. Rows meet rather than leaving a
+one-pixel gap once they are under seven pixels tall, because at three pixels a third of the profile
+was gaps and the silhouette read as static.
+
+Four defaults were also wrong against the owner's own install, and each is one line in the dump:
+profile opacity 50 against its 100 (`TPO_opacity`), the POC drawn as a ray across the chart rather
+than on its own profile (`TPO_ShowPOCRay` is off there), poor highs capping every session
+(`TPO_ShowPoorHigh` off), and no initial balance (`TPO_ShowIB` on). Each moves only from the exact
+value it shipped with, so anything anyone has touched is left alone.
+
+`web/lib/tpo-render.js` draws every profile through `drawProfile()`, and `web/lib/tpo-merge.js`
+folds one store for the chart and the composites.
 
 Two gates. `npm run verify:tpo` holds the renderer's contract - blocks under letters, true
 anchoring, naked-to-price, the stepper's targets, one profile drawn at two x positions differing
-by exactly that translation, the day types, and the composites. `npm run verify:tpoflow` drives
-the board at instruments it was not built against: a 22-cent coin (it was priced in whole dollars
-and then in dimes), a venue that publishes candles and no trades, an unknown symbol, and the
-controls clicked faster than a load completes.
+by exactly that translation, the day types, and the composites. `npm run verify:tpoflow` proves the
+door opens a CHART - the toolbar, rail and axis are the chart's own and no board chrome exists
+anywhere - that the dress is on and painting, that it belongs to the tab rather than the panel,
+that a workspace saved when it was a board still opens, and that it survives the instruments it was
+not built against: a 22-cent coin, a venue that publishes candles and no trades, an unknown
+symbol.
 
 ## One definition of a day, enforced
 

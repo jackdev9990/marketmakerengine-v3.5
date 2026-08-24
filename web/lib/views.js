@@ -23,8 +23,12 @@ export const VIEWS = [
     hint: 'Hyperliquid liquidation heatmap' },
   { action: 'bookView', view: 'book', icon: 'dom', label: 'Order book',
     hint: 'The resting ladder and the tape' },
+  /* THE ONE ROW HERE THAT IS NOT A VIEW. TPO Flow opens a CHART wearing the reference's TPO
+     chart type - same toolbar, same rail, same axis, profiles instead of candles - so `view` is
+     only the step a tab stops on while it is still asking which instrument. The moment one is
+     chosen the record is a chart tab carrying tpoMode and this table stops being consulted. */
   { action: 'tpoflowView', view: 'tpoflow', icon: 'tpoCol', label: 'TPO Flow',
-    hint: 'Market profile, session by session' },
+    hint: 'Market profile, session by session, on the chart' },
   { action: 'watchlistView', view: 'watchlist', icon: 'star', label: 'Watchlist',
     hint: 'Prices for what you follow' },
   { action: 'trackedWallets', view: 'wallet:', icon: 'search', label: 'Wallets',

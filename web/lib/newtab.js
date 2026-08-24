@@ -36,7 +36,6 @@ const VIEW_MODULE = {
   book: () => import('./book-view.js'),
   watchlist: () => import('./watchlist-view.js'),
   news: () => import('./news-view.js'),
-  tpoflow: () => import('./tpoflow-view.js'),
 };
 /* What each one is closed with. hideNewTab has to close whatever is open without importing
    anything to find out - a view that was never opened has nothing to close, and importing it in
@@ -48,7 +47,6 @@ const VIEW_CLOSER = {
   book: 'closeBookView',
   watchlist: 'closeWatchlist',
   news: 'closeNews',
-  tpoflow: 'closeTpoFlow',
 };
 
 /* Null when it will not load, never a rejection: these are called from click handlers that
@@ -305,32 +303,29 @@ async function stepBook(handlers) {
   m.renderBookView(host, { onBack: () => step1(handlers), api: handlers.bookApi() });
 }
 
-/* TPO FLOW: market profile as a board of its own.
+/* TPO FLOW: THE CHART, in market-profile dress.
  *
- * It needs an instrument for the same reason the order book does - a profile is a profile OF
- * something - and it asks for one the same way, without turning the tab into a chart. */
-async function stepTpoFlow(handlers) {
+ * It used to be a board of its own - its own header, its own controls, its own price axis, its
+ * own table - mounted over the stage with the chart's toolbar hidden. That made it a second,
+ * lesser chart standing beside the real one, which is what "it feels AI and cheap" was about.
+ * The reference has no TPO window either: it has a TPO chart TYPE on the tab.
+ *
+ * So this row does what the Chart row does - asks for an instrument and turns the tab into a
+ * chart - and hands the picker one extra fact: this tab opens in TPO chart mode. Same toolbar,
+ * same rail, same axis, same crosshair; profiles instead of candles.
+ */
+function stepTpoFlow(handlers) {
   clearSteps();
   if (handlers.onView) handlers.onView('TPO Flow');
-  if (!handlers.bookApi || !handlers.onInstrumentForView || !handlers.bookApi().symbol()) {
-    host.appendChild(el('div', 'newtab-hint', 'Please select an instrument…'));
-    const back = el('button', 'newtab-back');
-    back.type = 'button';
-    back.appendChild(lucide('chevronLeft', 14));
-    back.appendChild(el('span', null, 'Back'));
-    back.addEventListener('click', () => step1(handlers));
-    host.appendChild(back);
-    handlers.onInstrumentForView('tpoflow', {
-      onPicked: () => { if (newTabVisible()) stepTpoFlow(handlers); },
-      onCancel: () => { if (newTabVisible()) step1(handlers); },
-    });
-    return;
-  }
-  const m = await viewModule('tpoflow');
-  /* The page can be closed while the module is in flight - a fast Back, or a tab closed.
-     Rendering into a host that has been removed leaves a live view attached to nothing. */
-  if (!m || !host) return;
-  m.renderTpoFlow(host, { onBack: () => step1(handlers), api: handlers.bookApi() });
+  const hint = el('div', 'newtab-hint', 'Please select an instrument…');
+  host.appendChild(hint);
+  const back = el('button', 'newtab-back');
+  back.type = 'button';
+  back.appendChild(lucide('chevronLeft', 14));
+  back.appendChild(el('span', null, 'Back'));
+  back.addEventListener('click', () => step1(handlers));
+  host.appendChild(back);
+  handlers.onInstrument({ tpoMode: true, onCancel: () => { if (newTabVisible()) step1(handlers); } });
 }
 
 /* THE WIRE, as a view. It replaces the page the same way the map and the liquidation feed do, so

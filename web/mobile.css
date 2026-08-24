@@ -1219,7 +1219,7 @@
      and it is always the shortest label, which is always the one you reach for. */
   .ip-pill, .ip-tab, .im-cat { min-height: var(--m-ctl); }
   .ip-tab, .im-cat { min-width: var(--m-ctl); }
-  .nw-chip, .chip.tpf-chip, .lv-tf { min-width: 34px; }
+  .nw-chip, .lv-tf { min-width: 34px; }
   /* The ladder strip's own ellipsis, which is one glyph wide. */
   .ladder-bar .ctl { min-width: 34px; }
   /* The colour swatch: touch.css gives it 40 x 34, which is the desktop's dense metric grown a
@@ -1230,20 +1230,6 @@
      tab. Thirty-four keeps the pill and still clears the floor by more than the rows beneath it,
      which are the thing this view is actually scrolled and pressed. */
   .nw-chip { min-height: 34px; }
-  /* THE PROFILE BOARD'S CONTROLS ARE ONE STRIP, NOT THREE ROWS. Eleven chips wrapping at thumb
-     height took three hundred points off the top of an 844-point screen before the profile it is
-     all for got a pixel. A row that scrolls sideways costs one row whatever is in it, and the
-     first four chips - which are the ones anybody presses - are the four that are on screen. */
-  .tpf-controls {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .tpf-controls::-webkit-scrollbar { display: none; }
-  .tpf-seg { flex: 0 0 auto; }
-  .chip.tpf-chip { min-height: 34px; flex: 0 0 auto; }
-  .ctl.tpf-fit { flex: 0 0 auto; }
-  .ctl.tpf-fit { min-width: var(--m-ctl); min-height: var(--m-ctl); }
   /* Inside a 44-point row, and secondary to it: a miss lands on the row, which opens the
      instrument the star belongs to. */
   .ip-star { width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; }

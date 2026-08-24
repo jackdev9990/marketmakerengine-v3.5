@@ -63,7 +63,7 @@ const TAP_MIN = 40;
 const TAP_SECONDARY = 34;
 /* The secondary tier, by selector. Kept here rather than inferred, because "is this chrome or is
    this a chip in a strip" is a judgement about the design and not something a rect can answer. */
-const SECONDARY = '.nw-chip, .tpf-chip, .lv-tf, .lv-shot, .lv-market, .ladder-segbtn, .ladder-step .ctl, .wl-tool, .wl-listname, .wl-more, .ot-btn, .ip-pill, body.view-page .ctl';
+const SECONDARY = '.nw-chip, .lv-tf, .lv-shot, .lv-market, .ladder-segbtn, .ladder-step .ctl, .wl-tool, .wl-listname, .wl-more, .ot-btn, .ip-pill, body.view-page .ctl';
 /* The inline tier: not reported at all, because the row behind them is the target. */
 /* A CHECKBOX WHOSE ROW PRESSES IT is inline by construction, and the two here are checked rather
    than assumed: settings-dialog.js gives a phone row a click handler that forwards to its box
