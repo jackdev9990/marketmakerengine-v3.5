@@ -75,6 +75,7 @@
     "verify:setpaths": "node tools/verify-setpaths.mjs",
     "audit:surfaces": "node tools/audit-surfaces.mjs",
     "audit:layout": "node tools/audit-layout.mjs",
+    "audit:deadcontrols": "node tools/audit-deadcontrols.mjs",
     "audit:mobile": "node tools/audit-mobile.mjs",
     "verify:mobile": "node tools/verify-mobile.mjs",
     "verify:shell": "node tools/verify-shell.mjs",
