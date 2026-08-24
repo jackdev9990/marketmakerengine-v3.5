@@ -414,7 +414,13 @@
 .set-page .fld-disabled .fld-gloss { color: #5b6472; }
 .set-page .fld-disabled .fld-help { color: #5b6472; }
 
-.fld-multi { display: flex; gap: 6px; align-items: center; }
+/* A ROW OF CONTROLS THAT CAN GIVE WAY. `.fld-pick` carries a 154px minimum, which is right on a
+   desktop page and impossible on a phone: in the VWAP window at 460px the pick ran 56 pixels past
+   the row that holds it, off the side of the screen. The minimum is a preference, so it is stated
+   as one here and the control shrinks rather than escaping. */
+.fld-multi { display: flex; gap: 6px; align-items: center; min-width: 0; flex-wrap: wrap; }
+.fld-multi > .fld-pick,
+.fld-multi > .fld-input { min-width: 0; max-width: 100%; }
 /* A CHECKBOX DOES NOT SHRINK. In a mixed row - a switch beside the number it enables - the number
    input takes the flexible width and squeezed the switch down to a sliver you could see but not
    read as a checkbox. Its size is fixed by what it IS, not by what is left over. */
