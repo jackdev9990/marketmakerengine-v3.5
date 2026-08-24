@@ -153,7 +153,28 @@ let ordersSweptAt = 0;
  * together, so this is exact on the tape as published and costs one small record per wallet
  * instead of a set of hashes per wallet.
  */
-const MAKER_ORDERS = Number(process.env.HL_MAKER_ORDERS ?? 12);
+/* TWELVE WAS BUILT ON A PREMISE THAT TURNED OUT TO BE FALSE.
+ *
+ * "A forced close is ONE aggressing order, so its victim appears in one hash however many fills it
+ * takes." That is not how Hyperliquid liquidates. It takes a position in TRANCHES - separate orders
+ * seconds apart, each with its own id - so a wallet being taken apart generates order after order,
+ * which is the exact signature this filter uses to recognise a market maker.
+ *
+ * The census caught it. Over two hours and fifty minutes it found fifteen liquidations at or above
+ * fifty thousand dollars and production had published five of them; the ten it missed were a single
+ * BTC cascade between 01:56 and 02:02, five of them in the same second on wallets that had been
+ * liquidated repeatedly. Everything else in that window - AAVE, XRP, four builder-dex markets - the
+ * feed had.
+ *
+ * Twenty rather than twelve, and a size exemption underneath it, because the two failure modes are
+ * not symmetric: dropping a market maker costs one wasted lookup out of a budget with headroom,
+ * and dropping a cascade victim costs the row this feed exists to print. */
+const MAKER_ORDERS = Number(process.env.HL_MAKER_ORDERS ?? 20);
+
+/* AND A BIG ORDER IS NEVER DISMISSED, whatever the wallet looks like. A market maker's own orders
+   are small and numerous - that is what makes it one - so an order at the feed's own publish floor
+   is worth a question from anybody. */
+const MAKER_EXEMPT_USD = Number(process.env.HL_MAKER_EXEMPT_USD ?? 50_000);
 
 /* WHAT AN AT-RISK WALLET IS WORTH ASKING ABOUT.
  *
@@ -1044,7 +1065,8 @@ function connect(coins: string[]): void {
         for (const addr of order.users) {
           const atRisk = risk.has(addr);
           /* A wallet at the cliff edge is never a maker, whatever the tape makes it look like. */
-          if (!atRisk && (seenOrders.get(addr)?.n ?? 0) >= MAKER_ORDERS) { status.makers++; continue; }
+          if (!atRisk && order.usd < MAKER_EXEMPT_USD
+            && (seenOrders.get(addr)?.n ?? 0) >= MAKER_ORDERS) { status.makers++; continue; }
           status.probes++;
           if (atRisk) status.risky++;
           enqueue(addr, order.usd + (atRisk ? RISK_BONUS : 0));

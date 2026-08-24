@@ -158,6 +158,21 @@ if (!(burst >= 3000)) {
   fail(`BURST_MS is ${burst} - one order's fills could be published as two events`);
 }
 
+/* 15. THE MAKER FILTER MUST NOT EAT A CASCADE VICTIM.
+ *
+ * It recognises a market maker by the wallet appearing in many distinct orders in half a minute,
+ * which was sound until the venue turned out to liquidate positions in TRANCHES: a wallet being
+ * taken apart generates order after order and looks exactly like one. The census measured the cost
+ * - ten of fifteen liquidations over $50K missed in one BTC cascade - so a big order is never
+ * dismissed on that signal, whatever the wallet has been doing. */
+const exempt = Number(/HL_MAKER_EXEMPT_USD \?\? ([\d_]+)/.exec(liq)?.[1]?.replace(/_/g, ''));
+if (!(exempt > 0 && exempt <= 100_000)) {
+  fail(`the maker filter has no size exemption (${exempt}) - a cascade victim reads as a market maker`);
+}
+if (!/order\.usd < MAKER_EXEMPT_USD/.test(liq)) {
+  fail('the size exemption is not applied where the maker filter drops a candidate');
+}
+
 if (bad) {
   console.error(`\nverify:hlfills - ${bad} problem${bad === 1 ? '' : 's'}\n`);
   process.exit(1);
