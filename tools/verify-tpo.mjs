@@ -21,6 +21,7 @@ import { tpo } from '../web/lib/profile.js';
 import { drawTpoSessions, drawProfile, buildTpoConfig, tpoControlHits, stepWidth } from '../web/lib/tpo-render.js';
 import { readSession, nakedPocs, DAY_TYPES } from '../web/lib/tpo-analysis.js';
 import { foldSessions, toggleMerge } from '../web/lib/tpo-merge.js';
+import { sessionKeyOf } from '../web/lib/profile.js';
 import { defaults, v, setV } from '../web/lib/settings.js';
 
 let failures = 0;
@@ -403,6 +404,38 @@ console.log('\nmerged profiles');
   check(t1.length === 1 && t1[0].a === 10 && t1[0].b === 20, 'toggle adds the range, low end first');
   check(toggleMerge(t1, 20, 10).length === 0, 'toggling the same range either way round removes it');
   check(toggleMerge([], 10, 10).length === 0, 'a session cannot be merged with itself');
+}
+
+/* ------------------------------------------------------------------ 6c. one definition of a day */
+
+console.log('\nwhere the day starts');
+{
+  /* Session CVD, the VWAP anchor, the TPO split and the chart's vertical session marks all have
+     to agree about this, and they only agree if they call the same function. The marks used to
+     compute their own floor(t / 86400000) - which is sessionKeyOf with the offset thrown away. */
+  const DAY = 86_400_000;
+  const OFFSETS = [0, 2, 7, 13.5];     // Default UTC / Crypto, Hong Kong, London, NASDAQ and CME
+  for (const offH of OFFSETS) {
+    const off = offH * 3_600_000;
+    let boundaries = 0;
+    let disagreements = 0;
+    /* Four days at ten-minute steps, which lands on every boundary any of these offsets has. */
+    const from = Date.UTC(2026, 7, 17, 0, 0);
+    for (let t = from; t < from + 4 * DAY; t += 600_000) {
+      const prev = t - 600_000;
+      const keyed = sessionKeyOf(t, 'Session', offH) !== sessionKeyOf(prev, 'Session', offH);
+      const naive = Math.floor((t - off) / DAY) !== Math.floor((prev - off) / DAY);
+      if (keyed) boundaries++;
+      if (keyed !== naive) disagreements++;
+    }
+    check(boundaries === 4, `offset ${offH}h: four days is four boundaries (${boundaries})`);
+    check(disagreements === 0,
+      `offset ${offH}h: the key changes exactly where the offset day does (${disagreements} apart)`);
+  }
+  /* And the offset must actually MOVE the boundary, or none of this matters. */
+  const noon = Date.UTC(2026, 7, 18, 12, 0);
+  check(sessionKeyOf(noon, 'Session', 0) !== sessionKeyOf(noon, 'Session', 13.5),
+    'a NASDAQ session and a UTC day are not the same day at noon');
 }
 
 /* ------------------------------------------------------------------ 7. naked POCs */
