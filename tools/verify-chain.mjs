@@ -54,7 +54,7 @@ check('a malformed destination is not an arrival',
 
 /* ---- and the capture itself ---- */
 if (!existsSync(FIXTURE)) {
-  check(`${FIXTURE} exists`, false, 'capture one with tools/_hlsends.mjs');
+  check(`${FIXTURE} exists`, false, 'capture one with tools/hl-explorer-capture.mjs');
 } else {
   const rows = readFileSync(FIXTURE, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
   check('the capture holds real transactions', rows.length > 0, `${rows.length} rows`);

@@ -60,7 +60,7 @@ import { loadTabs, saveTabs, renderTabs, startRename } from './lib/tabs.js';
 import { renderToggles, renderRail, renderStatus, renderStatusBar, attachTip, MENUS, RAIL_MENUS, favouriteTools, setFavouriteTools } from './lib/chrome.js';
 import {
   createViewport, slice, barWidth, zoom, pan, clamp, resetZoom, fitPrice, niceTicks,
-  timeTicks, formatTick, autoFitClusters, ZOOM, limits,
+  timeTicks, formatTick, autoFitClusters, ZOOM, limits, glideViewport, cancelGlide,
 } from './lib/viewport.js';
 
 import { markerPresetValues } from './lib/settings-exo.js';
@@ -388,7 +388,7 @@ function tabSrc(t) {
         : {}),
       ...(t.view === 'liqmap' ? { coin: liqmapCoin() || pendingLiqmapCoin } : {}),
     }
-    : { venue: t.venue, symbol: t.symbol, tf: t.timeframe, tick: t.tick };
+    : { venue: t.venue, symbol: t.symbol, market: t.market, tf: t.timeframe, tick: t.tick };
 }
 
 function tabDragOut(i, e) {
@@ -2775,22 +2775,23 @@ function navAction(id) {
    * it already has its own door, in the right-click menu. This one now does what it says and
    * does it in a frame. */
   if (id === 'reset') {
-    resetZoom(S.vp);
-    S.vp.manualScale = false;
-    S.autofit = true;
-    setRight(null, 'nav-reset');
+    navGlide(S.bars.length, () => {
+      resetZoom(S.vp);
+      S.vp.manualScale = false;
+      S.autofit = true;
+      setRight(null, 'nav-reset');
+    });
     chrome();
-    draw();
     return;
   }
   /* A fifth of the visible window per press: enough to feel like travel, small enough that the
-     bar under the cursor is still findable afterwards. */
+     bar under the cursor is still findable afterwards - and it TRAVELS, rather than cutting.
+     See the glide note in viewport.js: the camera eases, the data never does. */
   if (id === 'scrollLeft' || id === 'scrollRight') {
     const bars = Replay.visible(S.bars);
     const stepBars = Math.max(1, Math.round(S.vp.count * 0.2));
-    pan(S.vp, bars.length, id === 'scrollLeft' ? -stepBars : stepBars);
+    navGlide(bars.length, () => pan(S.vp, bars.length, id === 'scrollLeft' ? -stepBars : stepBars));
     chrome();
-    draw();
     return;
   }
   /* Both latches are TOGGLES. 'lock' could only latch - pressing it again re-latched, so once
@@ -2806,10 +2807,21 @@ function navAction(id) {
     setV(S.settings, 'grid.wheelMode', WHEEL_MODES[(cur + 1) % WHEEL_MODES.length]);
     saveSettings(S.settings);
     chrome();
-  } else if (id === 'zoomIn') { zoom(S.vp, S.bars.length, 1 / 1.35, 1); }
-  else if (id === 'zoomOut') { zoom(S.vp, S.bars.length, 1.35, 1); }
+  } else if (id === 'zoomIn') { navGlide(S.bars.length, () => zoom(S.vp, S.bars.length, 1 / 1.35, 1)); }
+  else if (id === 'zoomOut') { navGlide(S.bars.length, () => zoom(S.vp, S.bars.length, 1.35, 1)); }
   chrome(); // the latches just changed state, and a toggle that does not repaint reads as stuck
   draw();
+}
+
+/* Run a viewport action, then replay the distance it covered as a camera move.
+ *
+ * The action decides the destination exactly as it did before - same function, same clamping - so
+ * a glide can never land somewhere the instant version would not have. If the view did not
+ * actually move, or the reader has asked for reduced motion, this draws once and is done. */
+function navGlide(total, apply) {
+  const from = { right: S.vp.right, count: S.vp.count };
+  apply();
+  if (!glideViewport(S.vp, from, total, draw)) draw();
 }
 
 function paneHitAt(x, y) {
@@ -4419,12 +4431,7 @@ function draw() {
      panes.js and not one of them snapped: the CVD line's zero rule, every delta bar, every open
      interest candle and every label was placed at whatever fraction of a device pixel it landed
      on. Same flag as the bars, so a pan stays smooth and the resting frame is sharp. */
-  /* THE PANES SIT ON THE SAME GRID AS EVERYTHING ELSE. Thirty-eight fills and baselines in
-     panes.js and not one of them snapped: the CVD line's zero rule, every delta bar, every open
-     interest candle and every label was placed at whatever fraction of a device pixel it landed
-     on. Same flag as the bars, so a pan stays smooth and the resting frame is sharp. */
   const pg = { plotW: barsW, barX, barW: bw, labelFont: cfg('chart.indicatorLabelFontSize'), fullW: W, axisX: plotW,
-    dpr: Math.min(2, devicePixelRatio || 1), crisp: still,
     dpr: Math.min(2, devicePixelRatio || 1), crisp: still,
     /* Painters that carry their own controls (the FPBS legend's X) register the hit here. */
     paneHit: (h) => paneHits.push(h) };
@@ -6323,6 +6330,10 @@ function hoverAt(x, y) {
 }
 
 cv.addEventListener('pointerdown', (e) => {
+  /* THE HAND WINS. A camera move still in flight when a finger lands would fight the drag for
+     the next tenth of a second, and a chart that argues with the hand is worse than one that
+     never moved. Before the button test, because a right-click is also the hand arriving. */
+  cancelGlide();
   if (e.button !== 0) return;
 
   /* A LEFT click on the liq map's legend row opens its summary.
@@ -6352,6 +6363,7 @@ cv.addEventListener('pointerdown', (e) => {
      for something they get by moving the mouse would be a downgrade. */
   cancelHold();
   readout = null;
+  globalThis.__dbgDown = e.pointerType + ':' + e.button;
   if (e.pointerType === 'touch') {
     const startX = e.clientX;
     const startY = e.clientY;
@@ -6359,6 +6371,7 @@ cv.addEventListener('pointerdown', (e) => {
       holdTimer = 0;
       if (pointers.size !== 1) return;         // a second finger means pinch, not read
       readout = { x: startX, y: startY };
+      globalThis.__dbgHold = 'fired';
       drag = null;                              // stop panning; this gesture is a readout now
       /* A short tick, where the platform offers one. The whole point of a mode change under a
          finger is that it announces itself - without it the chart just stops panning and nobody
@@ -6578,22 +6591,6 @@ cv.addEventListener('pointermove', (e) => {
     S.cursor = { x: e.clientX - r.left, y: e.clientY - r.top };
     readout = { x: e.clientX, y: e.clientY };
     hoverAt(e.clientX - r.left, e.clientY - r.top);
-    /* THE PRICE YOU JUST READ IS THE PRICE AN ALERT MEANS.
-     *
-     * On a desktop, "Add alert" is reached by right-clicking the level you are looking at, and
-     * the click's own price rides along in S.menuAt. A phone has no right-click, so the alert
-     * arrived prefilled with the last traded price whatever you had been reading - which for
-     * the one thing this dialog is opened to do, putting a line at a level you can see, is the
-     * wrong number every time.
-     *
-     * A hold IS the phone's version of pointing at a price. It records the same thing the
-     * right-click records, so Menu > Price alert opens on the level under the finger. The
-     * dialog still shows it and it is still editable; this only changes which number it starts
-     * from. */
-    if (PHONE && S.toolGeom && S.cursor.y <= S.toolGeom.priceH) {
-      const at = S.toolGeom.priceOfY(S.cursor.y);
-      if (Number.isFinite(at)) S.menuAt = at;
-    }
     schedule();
     return;
   }
@@ -6903,6 +6900,7 @@ cv.addEventListener('pointerleave', () => {
 
 cv.addEventListener('wheel', (e) => {
   e.preventDefault();
+  cancelGlide();
   const r = rectOf();
   const x = e.clientX - r.left;
   const y = e.clientY - r.top;
@@ -7063,6 +7061,34 @@ addEventListener('message', (e) => {
   /* The shell accepted a dropped tab as a new panel: the tab has moved house, so it leaves
      here. Guarded to never empty the strip - the single-tab case was sent as a copy. */
   if (m.t === 'tab-taken' && Number.isInteger(m.index)) { releaseDraggedTab(m.index); return; }
+  /* A TAB DROPPED INTO THIS PANEL rather than beside it. Dropping on an edge splits the grid;
+     dropping in the MIDDLE hands the tab over, which is the only way two panels ever become one
+     again - without it a split was a one-way door and the way back was to close things. The tab
+     arrives as the same `src` a fresh panel is opened from, and lands active, because a tab you
+     just dragged somewhere is the one you want to look at. */
+  if (m.t === 'take-tab' && m.src) {
+    const t = applySrcToTab({ timeframe: '15m', tick: 10, followNow: true }, m.src);
+    /* A CHART TAB IS NOT A FRESH ONE. Starting the record as fresh made every chart handed over
+       arrive on the view chooser wearing the name "New Tab" - the instrument was on it and
+       ignored. Only a drop carrying neither a view nor an instrument is genuinely undecided. */
+    if (!m.src.view && !m.src.symbol) { t.fresh = true; t.name = 'New Tab'; }
+    /* A CELL THAT WAS ONE VIEW IS NOW A PANEL. Bare means exactly that - one view, no chrome of
+       its own - and a bare panel hides the tab strip, so a second tab arriving would be a tab
+       nobody could reach. The shell is told as well, or a reload would bring the cell back bare
+       with two tabs in it. */
+    if (document.body.classList.contains('bare-chart')) {
+      document.body.classList.remove('bare-chart');
+      toShell({ t: 'unbare' });
+    }
+    TABS.tabs.push(t);
+    TABS.active = TABS.tabs.length - 1;
+    saveTabs(TABS, PANEL);
+    tabToState();
+    S.autofit = true;
+    paintTabs();
+    loadBars();
+    return;
+  }
   /* A status-bar dropdown in the shell picked a value. Validated against the field exactly as the
      settings dialog validates it - the shell is a second door, not a second rulebook. */
   if (m.t === 'set' && typeof m.path === 'string') {
@@ -8898,16 +8924,28 @@ applyPalette(S.settings.colors.fields);
 
 /* A panel opened by the shell inherits the instrument of the pane it was split from, so a new
  * panel arrives showing something rather than defaulting elsewhere. */
-if (PANEL) {
-  const t = activeTab();
-  if (QS.get('symbol')) t.symbol = QS.get('symbol');
-  if (QS.get('venue')) t.venue = QS.get('venue');
-  if (QS.get('tf')) t.timeframe = QS.get('tf');
-  if (QS.get('tick')) t.tick = Number(QS.get('tick')) || t.tick;
-  /* A cell that IS a view: this frame boots as a fresh tab already on it, and the view page
-     takes the stage the moment the tab is read. */
-  if (QS.get('view')) {
-    const view = QS.get('view');
+/*
+ * WHAT A TAB IS, WRITTEN ONTO A TAB - from the same `src` shape the drag payload carries.
+ *
+ * Two doors need it: a panel the shell opens carries its instrument or its view in the query, and
+ * a tab dropped INTO this panel from another one arrives as the same object over postMessage. It
+ * was written out once for the query and would have been written out again for the drop, which is
+ * how two doors onto one idea start disagreeing about the liquidation map's coin.
+ */
+function applySrcToTab(t, src) {
+  if (!src) return t;
+  if (src.symbol) t.symbol = src.symbol;
+  if (src.venue) t.venue = src.venue;
+  if (src.tf) t.timeframe = src.tf;
+  if (src.tick) t.tick = Number(src.tick) || t.tick;
+  /* The contract KIND travels with the instrument, for a chart as well as for a book. It used to
+     be read only for a view, so a chart tab arrived with no market and the panel had to guess one
+     from the symbol - which works only as long as no venue lists the same name both ways. */
+  if (src.market) t.market = src.market;
+  /* A tab that IS a view: it opens as a fresh tab already on that view, and the view page takes
+     the stage the moment the tab is read. */
+  if (src.view) {
+    const view = src.view;
     t.fresh = true;
     t.view = view;
     t.name = VIEW_NAMES[view]
@@ -8918,17 +8956,26 @@ if (PANEL) {
        them was right while every view was market-wide. The order book is per instrument: a cell
        placed from the widget drawer carries the symbol it was opened beside, and deleting it here
        sent that cell to the instrument picker instead of to the book it was asked for. */
-    if (INSTRUMENT_VIEWS.has(view)) {
-      if (QS.get('market')) t.market = QS.get('market');
-    } else {
-      delete t.symbol;
-    }
+    if (!INSTRUMENT_VIEWS.has(view)) delete t.symbol;
     /* The map's own market, when the cell was told one. A liquidation map has no `symbol` - it is
        keyed by COIN across every venue - so it cannot ride in on the instrument fields above, and
        without this a map dragged out of a BTC tab opened on the default and looked like the drag
        had lost it. Kept on the tab rather than in a module variable so a reload of the cell comes
        back to the same market. */
-    if (view === 'liqmap' && QS.get('coin')) t.liqmapCoin = QS.get('coin');
+    if (view === 'liqmap' && src.coin) t.liqmapCoin = src.coin;
+  }
+  return t;
+}
+
+/* A panel opened by the shell inherits the instrument of the pane it was split from, so a new
+ * panel arrives showing something rather than defaulting elsewhere. */
+if (PANEL) {
+  const q = {};
+  for (const k of ['symbol', 'venue', 'tf', 'tick', 'view', 'market', 'coin']) {
+    if (QS.get(k)) q[k] = QS.get(k);
+  }
+  if (Object.keys(q).length) {
+    applySrcToTab(activeTab(), q);
     saveTabs(TABS, PANEL);
   }
 }
@@ -8978,7 +9025,10 @@ try { localStorage.removeItem('orderflow.tabsHidden.v1'); } catch { /* private m
         src: tabSrc(activeTab()),
       }));
       e.dataTransfer.effectAllowed = 'move';
-      toShell({ t: 'tab-drag' });
+      /* The shell needs to know this drag is a PANEL before the drop, because a drop target may
+         not read the payload during dragover - only its types. Without it the centre zone would
+         offer to hand a whole panel to another panel as a tab, which is not a thing. */
+      toShell({ t: 'tab-drag', whole: true });
     });
     nav.addEventListener('dragend', (e) => {
       if (e.target !== nav) return;

@@ -332,3 +332,90 @@ export function autoFitClusters(bars, priceH, tick, minCellPx = 11, plotW = 0, m
      had deliberately chosen four, undoing it. */
   return Math.max(1, Math.min(best, bars.length));
 }
+
+/* ------------------------------------------------------------------ the glide
+ *
+ * WHY THE VIEW MOVES AND THE DATA DOES NOT.
+ *
+ * Pressing the scroll arrow moved the chart a fifth of a screen in one frame. So did the zoom
+ * buttons, and reset. Every one of them is a JUMP CUT: the eye loses the bar it was reading and
+ * has to find it again, and the interface reads as a series of states rather than as a thing you
+ * are moving. That is a large part of what "no smooth effects in between" means on a chart, and
+ * it is the one place motion earns its keep here.
+ *
+ * It is the VIEWPORT that eases - where the window sits and how many bars are in it - and never
+ * the data. A bar does not slide to a new price, a cell does not fade to a new number; the tape
+ * is a measurement and a measurement that animates is a measurement you cannot read while it is
+ * moving. Everything this touches is a camera move.
+ *
+ * ONLY DELIBERATE, DISCRETE MOVES. A drag follows the hand at 1:1 and must not lag it. The live
+ * edge advancing on every print must not ease, or the chart would be permanently a frame behind
+ * the market. A wheel notch is already continuous. What eases is the four things a person presses
+ * ONCE and expects to travel: the two scroll arrows, the two zoom buttons, and reset.
+ *
+ * Anything the hand does cancels it mid-flight - that is what `cancelGlide` is for. A camera that
+ * argues with the hand is worse than one that does not move at all.
+ */
+
+const REDUCED = typeof matchMedia !== 'undefined'
+  && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* Long enough to be a move rather than a flicker, short enough that a second press lands before
+   the first has finished and simply retargets. The chart is redrawn on every frame of it, which
+   the renderer already does sixty times a second on a live tape. */
+const GLIDE_MS = 190;
+/* The house curve, as a function rather than a CSS string - the same shape the chrome eases on. */
+const ease = (t) => 1 - (1 - t) ** 3;
+
+let token = 0;
+
+/** Stop any glide in flight. Called by every pointer, wheel and key path that moves the view. */
+export function cancelGlide() { token++; }
+
+/**
+ * Ease the viewport from where it was to where an action has just put it.
+ *
+ * The caller runs its existing action first - pan(), zoom(), resetZoom() - so the destination is
+ * decided by the same code that decided it before, with the same clamping. This only replays the
+ * distance between the two, which means the glide can never arrive somewhere the instant version
+ * would not have.
+ *
+ * `right: null` means "pinned to the newest bar". A null cannot be interpolated, so it is read as
+ * the last index for the journey and restored at the end - the pin is a STATE, not a position,
+ * and losing it would silently stop the chart following the tape.
+ */
+export function glideViewport(vp, from, total, onFrame) {
+  const to = { right: vp.right, count: vp.count };
+  const pinned = to.right == null;
+  const a = { right: from.right == null ? Math.max(0, total - 1) : from.right, count: from.count };
+  const b = { right: pinned ? Math.max(0, total - 1) : to.right, count: to.count };
+  const moved = Math.abs(a.right - b.right) > 0.01 || Math.abs(a.count - b.count) > 0.01;
+  if (REDUCED || !moved || typeof requestAnimationFrame !== 'function') return false;
+
+  const mine = ++token;
+  const t0 = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+  vp.right = a.right;
+  vp.count = a.count;
+
+  const step = () => {
+    if (mine !== token) return;                       // the hand took over
+    const now = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    const t = Math.min(1, (now - t0) / GLIDE_MS);
+    const k = ease(t);
+    vp.right = a.right + (b.right - a.right) * k;
+    vp.count = a.count + (b.count - a.count) * k;
+    if (t >= 1) {
+      /* Land on the EXACT destination, pin and all, rather than on the last interpolated frame -
+         a viewport left at 54.9997 bars is a rounding difference that survives into every
+         subsequent zoom. */
+      vp.right = to.right;
+      vp.count = to.count;
+      onFrame();
+      return;
+    }
+    onFrame();
+    requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+  return true;
+}

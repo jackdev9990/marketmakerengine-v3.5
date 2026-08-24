@@ -1,4 +1,12 @@
-/* Learn the exact shape of every value-moving action on Hyperliquid's global tx stream. */
+/* Capture every value-moving action off Hyperliquid's global transaction stream.
+ *
+ * The stream is public and undocumented - { method: "subscribe", subscription: { type: "explorerTxs" } }
+ * on wss://rpc.hyperliquid.xyz/ws - and it is where src/live/hlChain.ts reads large deposits from.
+ * This writes one line per transaction that moves value, which is what tools/verify-chain.mjs
+ * checks the reader against.
+ *
+ *   node tools/hl-explorer-capture.mjs tools/fixtures/hl-explorer-txs.ndjson 600000
+ */
 import { appendFileSync } from 'node:fs';
 const OUT = process.argv[2] || '_sends.ndjson';
 const MS = Number(process.argv[3] || 180000);

@@ -782,6 +782,7 @@ body.view-page .bar { display: none; }
 .fl-kind.on .fl-kmark.k-liq { background: var(--sell-hi); }
 .fl-kind.on .fl-kmark.k-imminent { background: #e8b14d; }
 .fl-kind.on .fl-kmark.k-twap { background: var(--ink-dim); }
+.fl-kind.on .fl-kmark.k-deposit { background: #7c9cf5; }
 .fl-kind.on .fl-kmark.k-close { background: var(--buy-hi); }
 .fl-kname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .fl-kcount {
@@ -941,13 +942,17 @@ body.view-page .bar { display: none; }
     inset 2px 0 0 color-mix(in srgb, var(--buy-hi) calc(min(1, var(--fl-heat, 0) * 6) * 100%), transparent);
 }
 
-/* A DEPOSIT TAKES NEITHER SIDE'S INK. Nothing was bought and nothing was sold: somebody moved
-   money in. It gets the palette's own blue - the colour this application already uses for the
-   things that are neither a bid nor an ask - on the rail and on the phrase, and no ground at all.
-   `flat` rather than a third side, because it is the absence of a side. */
+/* A DEPOSIT TAKES NEITHER SIDE'S INK. Nothing was bought and nothing was sold: somebody arrived
+   with money. It gets the chart's own VWAP blue - the line this application already draws for the
+   thing that is neither a bid nor an ask - and no ground at all. `flat` rather than a third side,
+   because it is the absence of a side.
+
+   A literal, like the imminent row's amber above it, and for the same reason: these two are the
+   only inks in the product that mean an EVENT KIND rather than a direction, and neither has a
+   token because neither belongs to the buy/sell pair the palette is built around. */
 .fl-row.flat { box-shadow: inset 2px 0 0 transparent; }
-.fl-row.deposit .fl-venue { background: var(--vwap); }
-.fl-row.deposit .fl-what { color: var(--vwap); }
+.fl-row.deposit .fl-venue { background: #7c9cf5; }
+.fl-row.deposit .fl-what { color: #7c9cf5; }
 /* Where it came from, in the cell a price would have used. A wallet, so it is set like the other
    wallet in the row rather than like a number. */
 .fl-price.fl-from { font-size: var(--t-sm); color: var(--ink-faint); }

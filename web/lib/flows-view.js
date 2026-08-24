@@ -194,14 +194,14 @@ const KINDS_KEY = 'orderflow.flows.kinds.v1';
  * announcing that somebody intends to buy for the next two hours, and somebody choosing to close
  * for a large profit. Any of them can be switched off; the name of the window is the thing it is
  * FOR, not an inventory of what is in it. */
-const KIND_ORDER = ['liq', 'imminent', 'twap', 'close'];
+const KIND_ORDER = ['liq', 'imminent', 'twap', 'deposit', 'close'];
 /* Everything except somebody's voluntary profit-taking, which is a different question from the one
    this window is opened for. What the header calls "changed" is measured against THIS, not against
    everything being on - a default that reports itself as a modification teaches a reader to ignore
    the one place the chrome has to say the feed is narrowed. */
-const DEFAULT_KINDS = ['liq', 'imminent', 'twap'];
+const DEFAULT_KINDS = ['liq', 'imminent', 'twap', 'deposit'];
 const kindsAreDefault = (set) => set.size === DEFAULT_KINDS.length && DEFAULT_KINDS.every((k) => set.has(k));
-const KIND_LABEL = { liq: 'Liquidations', imminent: 'Imminent', twap: 'TWAPs', close: 'Large closes' };
+const KIND_LABEL = { liq: 'Liquidations', imminent: 'Imminent', twap: 'TWAPs', deposit: 'Deposits', close: 'Large closes' };
 /* A row with no kind is a liquidation - the recording carried none before the other three existed,
    and a day of scrollback should not become uncategorised because the schema grew. */
 const kindOf = (p) => (KIND_ORDER.includes(p?.kind) ? p.kind : 'liq');
@@ -575,17 +575,22 @@ export function renderFlows(host, handlers = {}) {
        position about to be liquidated is still tradeable. It must never be mistaken for one, so
        it takes none of the size wash and wears the map's own warning ink instead. */
     const isImminent = kind === 'imminent';
+    /* NOT ABOUT A POSITION AT ALL. A deposit is a desk arriving with money, which is the reading
+       that comes before any of the others - so it takes no side, no size wash and none of the
+       long/short inks the rest of the feed is built on. */
+    const isDeposit = kind === 'deposit';
     /* A close is coloured by its RESULT, not by its side. A liquidation's colour says which side
        was forced out; a voluntary exit's only interesting fact is whether it made money. */
     const won = isClose && (p.pnl ?? 0) >= 0;
-    const tone = isClose ? (won ? 'up' : 'down')
-      : isTwap ? (p.side === 'long' ? 'up' : 'down')
-        : (p.side === 'short' ? 'up' : 'down');
+    const tone = isDeposit ? 'flat'
+      : isClose ? (won ? 'up' : 'down')
+        : isTwap ? (p.side === 'long' ? 'up' : 'down')
+          : (p.side === 'short' ? 'up' : 'down');
     /* A voluntary close is a decision, not an accident, so it never takes the size paint - see the
        `close` rule in panel.css. Its heat is zero and it says so, rather than being tinted and
        then untinted by a later rule. */
-    const heat = isClose || isImminent || isTwap ? 0 : heatOf(p.usd);
-    const wt = isClose || isImminent || isTwap ? 0 : weightOf(p.usd);
+    const heat = isClose || isImminent || isTwap || isDeposit ? 0 : heatOf(p.usd);
+    const wt = isClose || isImminent || isTwap || isDeposit ? 0 : weightOf(p.usd);
     /* A MILLION DOLLARS IS A DIFFERENT EVENT FROM A QUARTER OF ONE, and for a while they shared a
        class. `whale` used to mean both "the top of the ramp" and "the row that stops being a line
        of a feed" - then the weight steps moved onto the reference channel's own bands, so the
@@ -593,7 +598,8 @@ export function renderFlows(host, handlers = {}) {
        set the INK; a million sets the event. */
     const mega = heat >= 1;
     const row = el('div', `fl-row ${tone}${wt === 2 ? ' whale' : wt === 1 ? ' hot' : ''}${mega ? ' mega' : ''}`
-      + `${isClose ? ' close' : ''}${isImminent ? ' imminent' : ''}${isTwap ? ' twap' : ''}`);
+      + `${isClose ? ' close' : ''}${isImminent ? ' imminent' : ''}${isTwap ? ' twap' : ''}`
+      + `${isDeposit ? ' deposit' : ''}`);
     /* THE SIZE, HANDED TO CSS AS A NUMBER. The stylesheet mixes the tint from it, so there is one
        ramp rather than a JavaScript colour string that has to be kept in step with a theme it
        cannot see. Rounded to two places because a custom property that changes in the fourth
@@ -642,14 +648,15 @@ export function renderFlows(host, handlers = {}) {
        buy order that is accumulating a long is still, in the sentence, a buy. */
     const way = p.side === 'long' ? 'Buy' : 'Sell';
     const what = el('span', 'fl-what');
-    const verb = isTwap ? `TWAP ${way}`
-      : isImminent ? `Imminent ${side} Liquidation`
-        : `${isClose ? 'Closed' : 'Liquidated'} ${side}`;
+    const verb = isDeposit ? 'Deposit'
+      : isTwap ? `TWAP ${way}`
+        : isImminent ? `Imminent ${side} Liquidation`
+          : `${isClose ? 'Closed' : 'Liquidated'} ${side}`;
     what.appendChild(el('span', 'fl-what-full', verb));
     /* The narrow spelling is ONE WORD, because the cell is one word wide. "Short soon" was cut to
        "Short so" - a word that is not a word - and the row already says it is imminent twice over:
        in its amber and in the distance chip beside it. */
-    what.appendChild(el('span', 'fl-what-abbr', isTwap ? way : side));
+    what.appendChild(el('span', 'fl-what-abbr', isDeposit ? 'In' : isTwap ? way : side));
     /* HOW LONG IT RUNS AND HOW FAST, which is the whole reading of a TWAP - eleven million dollars
        is a headline, eleven million over two and a half hours is a plan. It rides in the same chip
        the imminent row's distance does, because both are the qualifier that makes their number
@@ -676,8 +683,15 @@ export function renderFlows(host, handlers = {}) {
     /* The price on an imminent row is where it WILL go rather than where anything traded, and on a
        TWAP it is the mark the notional was struck at. The row already says which of those it is in
        words, so the column does not need a preposition to say it again. */
-    const px = el('span', 'fl-price', `$${priceText(p.price)}`);
+    /* A DEPOSIT HAS NO PRICE. One dollar of USDC is one dollar, and printing "$1.00" in a price
+       column is a cell working hard to say nothing. What is worth the space is where the money
+       came FROM, which is the only other account in the event. */
+    const px = el('span', 'fl-price', isDeposit ? (p.from ? shortAddr(p.from) : '') : `$${priceText(p.price)}`);
     if (isImminent) px.title = 'Liquidation price';
+    if (isDeposit && p.from) {
+      px.title = `From ${p.from}`;
+      px.classList.add('fl-from');
+    }
     row.appendChild(px);
     /* THE WALLET. Bybit publishes that a long was closed and never whose; Hyperliquid publishes
        the account, which is the whole reason this feed moved venue. A row you can click through
@@ -708,7 +722,9 @@ export function renderFlows(host, handlers = {}) {
 
   const passes = (p) => p.usd >= state.min
     && !(kindOf(p) === 'twap' && p.usd < TWAP_MIN)
-    && (!state.coins.size || state.coins.has(marketOf(p)))
+    /* A market filter is about markets, and a deposit belongs to none - narrowing the feed to BTC
+       should not silently drop the fact that a desk just arrived with eleven million dollars. */
+    && (!state.coins.size || kindOf(p) === 'deposit' || state.coins.has(marketOf(p)))
     && state.kinds.has(kindOf(p));
 
   const nearBottom = () => {
@@ -909,7 +925,13 @@ export function renderFlows(host, handlers = {}) {
        list. A coin appearing for the first time joins the filter without a refresh. */
     let grewLive = false;
     const seenM = new Set(state.symbols);
-    for (const p of fresh) { const m = marketOf(p); if (m && !seenM.has(m)) { seenM.add(m); grewLive = true; } }
+    /* A DEPOSIT IS NOT A MARKET. Its coin is USDC, which is the money rather than a thing traded,
+       and letting it into the chip rail would put a market nobody can filter for beside BTC. */
+    for (const p of fresh) {
+      if (kindOf(p) === 'deposit') continue;
+      const m = marketOf(p);
+      if (m && !seenM.has(m)) { seenM.add(m); grewLive = true; }
+    }
     if (grewLive) {
       state.symbols = [...seenM].sort();
       state.labels = labelsFor(state.symbols);

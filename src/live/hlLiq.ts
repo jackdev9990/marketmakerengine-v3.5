@@ -54,6 +54,10 @@ import { startHlFillsWs, hlAskFills, hlWatchFills, hlFillsWsReady, hlFillsWsStat
    slice - see hlTwap.ts. The tape loop below hands those over; what comes back is an announced
    order, which travels the same pipe as everything else here. */
 import { startHlTwap, noteTwapSlice, hlTwapStatus, type TwapStart } from './hlTwap.js';
+/* THE ONE EVENT IN THE REFERENCE CHANNEL THAT IS NOT ABOUT A POSITION: a desk arriving with
+   money. It comes off Hyperliquid's global transaction stream, which costs nothing from the /info
+   budget this box spends on the map sweep. See hlChain.ts. */
+import { startHlChain, hlChainStatus, type ChainDeposit } from './hlChain.js';
 
 
 
@@ -243,11 +247,17 @@ export interface HlLiquidation {
      within a per cent of being closed out. The reference channel publishes it in the same stream
      and it is the more useful of the two, because a liquidation is news while a position about to
      be liquidated is a thing you can still act on. */
-  kind?: 'liq' | 'close' | 'imminent' | 'twap';
+  /* 'deposit' is USDC arriving at an account, which is the reference channel's "Large Deposit".
+     It is the only row here that is not about a position. */
+  kind?: 'liq' | 'close' | 'imminent' | 'twap' | 'deposit';
   /** imminent only: how far the mark still has to travel, as a fraction. */
   away?: number;
   /** twap only: how many minutes the order runs for. 150 is the reference's "2.5h". */
   minutes?: number;
+  /** deposit only: the account the money came from, which is worth a click of its own */
+  from?: string;
+  /** deposit only: the transaction it was signed in */
+  hash?: string;
   /** realised PnL, on a close */
   pnl?: number;
   /** decimals the venue quoted this instrument in; the averaged price is rounded back to it */
@@ -429,7 +439,7 @@ export function hlLiqHistory(coin: string, date: string): HlLiquidation[] {
   }
 }
 
-export const hlLiqStatus = () => ({ ...status, recent: recent.length, fillsWs: hlFillsWsStatus(), twap: hlTwapStatus() });
+export const hlLiqStatus = () => ({ ...status, recent: recent.length, fillsWs: hlFillsWsStatus(), twap: hlTwapStatus(), chain: hlChainStatus() });
 
 function flush(): void {
   if (!pending.length) return;
@@ -1115,6 +1125,9 @@ export async function startHlLiq(coinLimit = Number(process.env.HL_LIQ_COINS ?? 
   /* TWAP STARTS, straight to the ring: an announced order is one event with an id of its own, so
      it needs none of collect()'s burst machinery - that exists to glue the many fills of one
      forced close back together. */
+  /* Straight to the ring, like a TWAP: a deposit is one event with a hash of its own and needs
+     none of collect()'s machinery, which exists to glue the many fills of one forced close. */
+  startHlChain((d: ChainDeposit) => push({ ...d }));
   startHlTwap((e: TwapStart) => push({
     ...e,
     /* The price a TWAP row carries is the mark it was PRICED at, not a print - the order has not
