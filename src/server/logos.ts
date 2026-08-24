@@ -90,11 +90,30 @@ const KINDS: Array<{ ext: string; type: string; is: (b: Buffer) => boolean }> = 
 
 const kindOf = (b: Buffer): { ext: string; type: string } | null => KINDS.find((k) => k.is(b)) ?? null;
 
+/* A HIP-3 MARKET IS NOT A COIN AND IT STILL HAS A PICTURE.
+ *
+ * Hyperliquid's builder dexes are namespaced - `xyz:SOXL`, `xyz:NVDA`, `xyz:GOLD` - and those
+ * markets liquidate like any other, so the flow feed prints them beside BTC. The colon is the
+ * whole problem: it is not a ticker character, so the check below rejected the name and every
+ * equity, commodity and FX row in the feed sat as initials next to a column of coin marks.
+ *
+ * They are kept as their own key rather than collapsed to the bare symbol, because the bare
+ * symbol is not unique - a coin called SOXL would file its art over the stock's. The venue names
+ * the market; this files it under the name the venue gave it. */
+const DEX_RE = /^([A-Z0-9]{1,8}):([A-Z0-9][A-Z0-9._-]{0,15})$/;
+
 /** Upper case, and only what can also be a file name. Anything else is not an asset ticker. */
 export const cleanBase = (s: string): string => {
   const up = String(s ?? '').toUpperCase();
+  if (DEX_RE.test(up)) return up;
   return /^[A-Z0-9][A-Z0-9._-]{0,15}$/.test(up) ? up : '';
 };
+
+/* A COLON IS NOT A FILENAME. It is a stream separator on Windows and a nuisance on every other
+   system, so the cache spells it `__` on disk and reads it back the same way. The key in memory
+   and on the wire stays the venue's own `XYZ:SOXL`, which is the name the row asks for. */
+const fileOf = (base: string): string => base.replace(':', '__');
+const keyOfFile = (name: string): string => name.replace('__', ':');
 
 /* THE NAME THE ART IS FILED UNDER IS NOT ALWAYS THE NAME THE VENUE TRADES.
  *
@@ -112,6 +131,9 @@ const ALIAS: Record<string, string> = {
 export function coinOf(base: string): string {
   const b = cleanBase(base);
   if (!b) return '';
+  /* A dex market is already the venue's own name for itself: nothing to rescale and nothing to
+     alias, because 1000PEPE and WBTC are coin spellings and this is a stock. */
+  if (DEX_RE.test(b)) return b;
   const scaled = b.replace(/^(1000+|1M|1B|K)(?=[A-Z]{2,})/, '');
   return ALIAS[scaled] ?? scaled;
 }
@@ -126,7 +148,7 @@ function scan(): void {
     for (const f of readdirSync(DIR)) {
       const dot = f.lastIndexOf('.');
       if (dot <= 0) continue;
-      const base = f.slice(0, dot);
+      const base = keyOfFile(f.slice(0, dot));
       const kind = KINDS.find((k) => k.ext === f.slice(dot + 1));
       if (!kind || mem.has(base)) continue;
       try {
@@ -159,10 +181,16 @@ async function grab(url: string): Promise<Buffer | null> {
 async function download(base: string): Promise<boolean> {
   const coin = coinOf(base);
   if (!coin) return false;
-  const tries = [
-    `https://assets.coincap.io/assets/icons/${encodeURIComponent(coin.toLowerCase())}@2x.png`,
-    `https://app.hyperliquid.xyz/coins/${encodeURIComponent(coin)}.svg`,
-  ];
+  const dex = DEX_RE.exec(coin);
+  /* A HIP-3 market has ONE source and it is the venue that lists it. CoinCap is a coin index, so
+     asking it for SOXL is at best a 404 and at worst somebody else's coin of the same name filed
+     over a stock's mark. The dex prefix is lower case in the venue's own path (`xyz:SOXL`). */
+  const tries = dex
+    ? [`https://app.hyperliquid.xyz/coins/${encodeURIComponent(`${(dex[1] ?? '').toLowerCase()}:${dex[2] ?? ''}`)}.svg`]
+    : [
+      `https://assets.coincap.io/assets/icons/${encodeURIComponent(coin.toLowerCase())}@2x.png`,
+      `https://app.hyperliquid.xyz/coins/${encodeURIComponent(coin)}.svg`,
+    ];
   for (const url of tries) {
     const buf = await grab(url);
     if (!buf) continue;
@@ -170,7 +198,7 @@ async function download(base: string): Promise<boolean> {
     if (!kind) continue;                 // an HTML shell, or something that is not a picture
     try {
       if (!existsSync(DIR)) mkdirSync(DIR, { recursive: true });
-      writeFileSync(join(DIR, `${base}.${kind.ext}`), buf);
+      writeFileSync(join(DIR, `${fileOf(base)}.${kind.ext}`), buf);
     } catch { /* read-only disk: the mark still serves out of memory for this session */ }
     mem.set(base, { bytes: buf, type: kind.type });
     return true;

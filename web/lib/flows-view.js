@@ -73,33 +73,21 @@ const DEFAULT_MIN = 50_000;
 const TWAP_MIN = 10_000_000;
 const MIN_STEPS = [0, 10_000, 25_000, 50_000, 100_000, 250_000, 1_000_000];
 
-/* A CASCADE IS NOT AN EVENT. IT IS A SHAPE THE FEED MAKES, and the reference channel publishes it
- * as one: "Liquidation Cascade - $420.13K Total", then a line per coin. It earns its place because
- * the thing a run of liquidations means is not in any one of its rows - six prints of $70K read as
- * six ordinary Tuesdays scrolling past, and what actually happened was four hundred thousand
- * dollars of forced flow inside one minute.
+/* NO CASCADE SUMMARY, and it was removed rather than never built.
  *
- * COMPUTED FROM THE ROWS ON SCREEN, never sent by the server, and that is deliberate twice over.
- * The recording is what was observed and a roll-up is not an observation, so nothing derived
- * belongs in it. And the summary counts what the reader is actually looking at: raise the minimum
- * to $250K and the cascade line re-adds itself from the rows that survive, rather than quoting a
- * total that includes prints the filter has hidden.
+ * The line was the reference channel's own device, on their own measured rule: two qualifying
+ * prints inside a minute, a hundred thousand dollars between them, legs biggest first. It read
+ * correctly and it was still wrong for this window. A tape is rows. A line that interrupts the
+ * rows to restate the four above it as a total is a second voice in a surface that has one job,
+ * and in a real cascade - twenty prints in the same minute - it fired again and again down the
+ * feed, so the thing it was summarising was the thing it kept cutting in half.
  *
- * A run is liquidations closer together than the gap, and it has to clear both a count and a
- * total - one $2M print is already the loudest row in the feed on its own, and calling it a
- * cascade would be calling one thing two things.
+ * Nothing was lost with it. A cascade IS the run of rows, one under the other, all carrying the
+ * same minute and each painted by its own size: that is what a cascade looks like on a tape, and
+ * it is legible from across the room without a sentence explaining it.
  *
- * TWO AND $100K, MEASURED OFF THE REFERENCE RATHER THAN CHOSEN. Across 183 of their cascades in
- * twenty days the smallest carried TWO liquidations and totalled $129.37K, and several were one
- * print on each of two coins - so their rule is a pair of qualifying prints, not three, and their
- * floor is the $50K single-print threshold twice over rather than a separate number. At three and
- * $250K this line stayed silent through most of what they called a cascade. */
-const CASCADE_GAP_MS = 60_000;
-const CASCADE_MIN = 2;
-const CASCADE_USD = 100_000;
-/* As many legs as the reference prints, biggest first. A cascade that touched nine coins is still
-   a cascade about the two that mattered. */
-const CASCADE_LEGS = 4;
+ * If the total ever earns its place it belongs BESIDE the feed - a figure in the header - not
+ * inside the column it is counting. */
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -170,6 +158,17 @@ const keyOf = (p) => `${p.ts}|${p.symbol ?? p.coin}|${p.address ?? ''}|${p.side}
 
 /** Hyperliquid rows name their coin directly; Bybit rows carry an exchange symbol. */
 const marketOf = (p) => p.coin ?? p.symbol ?? '';
+
+/* THE NAME THE ROW'S ART IS FILED UNDER, which is not always the name the row prints.
+ *
+ * A Bybit symbol carries its quote (ZECUSDT is ZEC's mark), and a Hyperliquid builder-dex market
+ * carries its namespace - `xyz:SOXL` is a stock, not a coin called SOXL, and the two must not
+ * share a file. The server keeps the same rule; see cleanBase in src/server/logos.ts. */
+const artKey = (p) => {
+  const m = String(marketOf(p) || '').toUpperCase();
+  if (!m) return '';
+  return m.includes(':') ? m : String(coinOf(m)).toUpperCase();
+};
 const shortAddr = (a) => (typeof a === 'string' && a.length > 12 ? `${a.slice(0, 6)}…${a.slice(-4)}` : a || '');
 
 /* ONE FEED PER MOUNT, not one per module.
@@ -207,11 +206,23 @@ const KINDS_KEY = 'orderflow.flows.kinds.v1';
  * for a large profit. Any of them can be switched off; the name of the window is the thing it is
  * FOR, not an inventory of what is in it. */
 const KIND_ORDER = ['liq', 'imminent', 'twap', 'deposit', 'stake', 'close'];
-/* Everything except somebody's voluntary profit-taking, which is a different question from the one
-   this window is opened for. What the header calls "changed" is measured against THIS, not against
-   everything being on - a default that reports itself as a modification teaches a reader to ignore
-   the one place the chrome has to say the feed is narrowed. */
-const DEFAULT_KINDS = ['liq', 'imminent', 'twap', 'deposit', 'stake'];
+/* THE THREE THIS WINDOW IS OPENED FOR, and nothing else.
+ *
+ * "We don't want to see deposits - only show liquidations, imminent and TWAP by default, and then
+ * they can filter the rest in in the settings."
+ *
+ * Deposits and staking are money ARRIVING and HYPE leaving the market: real events, both built,
+ * both cheap to carry, and neither of them the question somebody opens a liquidation feed to ask.
+ * A column that answers three questions at once answers none of them at a glance, and the two
+ * quiet kinds were the ones diluting it - a wallet funding an account has nothing to do with a
+ * position being forced out at a price.
+ *
+ * OFF IS A BETTER DEFAULT THAN GONE. All six kinds are still switches in the filter panel with
+ * live counts beside them, so turning deposits back on is one click and the recording never stops
+ * carrying them. What the header calls "changed" is measured against THIS, not against everything
+ * being on - a default that reports itself as a modification teaches a reader to ignore the one
+ * place the chrome has to say the feed is narrowed. */
+const DEFAULT_KINDS = ['liq', 'imminent', 'twap'];
 const kindsAreDefault = (set) => set.size === DEFAULT_KINDS.length && DEFAULT_KINDS.every((k) => set.has(k));
 const KIND_LABEL = { liq: 'Liquidations', imminent: 'Imminent', twap: 'TWAPs', deposit: 'Deposits', stake: 'Staking', close: 'Large closes' };
 /* A row with no kind is a liquidation - the recording carried none before the other three existed,
@@ -246,8 +257,13 @@ const stepLabel = (v) => (v >= 1e6 ? `${v / 1e6}M` : `${v / 1e3}K`);
  * imminent warnings off keeps them off. The pattern is the app's own (see the flowsLiqOnly
  * migration in app.js); it lives here because this key belongs to this view. */
 const TWAP_MIGRATION_KEY = 'orderflow.migrated.flowsTwap';
-const DEPOSIT_MIGRATION_KEY = 'orderflow.migrated.flowsDeposit';
-const STAKE_MIGRATION_KEY = 'orderflow.migrated.flowsStake';
+/* AND A DEFAULT THAT NARROWS HAS TO REACH THEM TOO, which is the same argument pointing the other
+   way. Deposits and staking were added to every existing set by the two migrations that used to
+   live here; leaving them switched on would mean the new default applied to nobody who had ever
+   opened the feed - the owner included. So this one SUBTRACTS, once, and after that the switches
+   are theirs again: turn deposits back on and they stay on through every later load. */
+const QUIET_MIGRATION_KEY = 'orderflow.migrated.flowsQuiet';
+const QUIET_KINDS = ['deposit', 'stake', 'close'];
 /* A NEW EVENT KIND IS INVISIBLE TO EVERYONE WHO HAS ALREADY USED THE FEED, which is the whole
  * point of remembering their switches and is also a way to ship a feature nobody sees.
  *
@@ -268,6 +284,20 @@ const addKindOnce = (set, kind, key) => {
   return set;
 };
 
+/** The same shape as addKindOnce, for a default that took kinds away rather than adding one. */
+const dropKindsOnce = (set, kinds, key) => {
+  try {
+    if (localStorage.getItem(key)) return set;
+    localStorage.setItem(key, '1');
+    const before = set.size;
+    for (const k of kinds) set.delete(k);
+    /* Never leave the feed with nothing in it: somebody watching ONLY deposits keeps them. */
+    if (!set.size) { for (const k of kinds) set.add(k); return set; }
+    if (set.size !== before) localStorage.setItem(KINDS_KEY, JSON.stringify([...set]));
+  } catch { /* private mode: the default set is already the narrow one */ }
+  return set;
+};
+
 const loadKinds = () => {
   try {
     const raw = JSON.parse(localStorage.getItem(KINDS_KEY) || 'null');
@@ -277,8 +307,7 @@ const loadKinds = () => {
     const set = new Set(Array.isArray(raw) && raw.length ? raw : DEFAULT_KINDS);
     const kinds = set.size ? set : new Set(DEFAULT_KINDS);
     addKindOnce(kinds, 'twap', TWAP_MIGRATION_KEY);
-    addKindOnce(kinds, 'deposit', DEPOSIT_MIGRATION_KEY);
-    return addKindOnce(kinds, 'stake', STAKE_MIGRATION_KEY);
+    return dropKindsOnce(kinds, QUIET_KINDS, QUIET_MIGRATION_KEY);
   } catch { return new Set(DEFAULT_KINDS); }
 };
 
@@ -382,6 +411,8 @@ export function renderFlows(host, handlers = {}) {
     min: loadMin(), coins: loadCoins(), kinds: loadKinds(), symbols: [], labels: new Map(), unseen: 0,
     stuck: true, loading: false, exhausted: false, oldest: null, onDoc: null, painted: false,
     lastStamp: '',
+    /* The assets this install holds art for, and how many times each one has been asked about. */
+    logos: new Set(), logoAsked: new Map(), logoTimer: null, logoSoon: null, dead: false,
   };
 
   /* ---- filter panel ----
@@ -594,6 +625,80 @@ export function renderFlows(host, handlers = {}) {
   paintCoins();
   paintFilterBtn();
 
+  /* ---- the marks ----
+   *
+   * A row must never fire a request for a picture that does not exist: a column of 404s in the
+   * network panel is how a tool starts looking unfinished. So the server is asked which of these
+   * assets it HOLDS art for, and only those rows get an image; the ones it does not hold it
+   * downloads in the background, which is why this asks again on a slow poll rather than once.
+   *
+   * FOUR ASKS PER ASSET, not four asks in total. A watchlist is a fixed list and can stop trying;
+   * this feed meets a market it has never seen whenever one liquidates, so a global attempt cap
+   * would mean the first forty assets get their marks and everything listed afterwards never does.
+   * The budget is per asset - four polls is a minute and a half for the download queue to reach
+   * it - and a coin nobody has art for costs four requests ever, not one per poll for the life of
+   * the tab.
+   */
+  const LOGO_MS = 20_000;
+  const LOGO_ASKS = 4;
+
+  const paintArt = (mark) => {
+    const key = mark.dataset.art;
+    if (!key || mark.classList.contains('art')) return;
+    const img = el('img', 'fl-logo');
+    img.src = `/api/logo/${encodeURIComponent(key)}`;
+    img.alt = '';
+    img.decoding = 'async';
+    /* Art that fails to decode puts the initials back rather than leaving a hole at the head of
+       the row - a broken image is the one thing worse than no image. */
+    img.addEventListener('error', () => { mark.classList.remove('art'); img.remove(); }, { once: true });
+    mark.classList.add('art');
+    mark.appendChild(img);
+  };
+
+  /** Art that arrived after its rows were drawn, put into the rows that are still on screen. */
+  const fillArt = () => {
+    for (const mark of state.stack.querySelectorAll('.fl-mark:not(.art)')) {
+      if (state.logos.has(mark.dataset.art)) paintArt(mark);
+    }
+  };
+
+  /* ROWS ARRIVE BY TWO ROUTES AND THE MARKS HAVE TO FOLLOW BOTH.
+   *
+   * This lived in add(), which is the live socket's path - so a feed opened on a quiet market,
+   * where every row on screen came out of the archive through loadOlder(), sat on its initials
+   * until the slow poll came round twenty seconds later. Whatever puts rows in the feed asks for
+   * their art; the ask is coalesced, because a page of history lands in a burst and one question
+   * covers all of it. */
+  const askArt = () => {
+    if (state.logoSoon || state.dead) return;
+    state.logoSoon = setTimeout(() => { state.logoSoon = null; void loadLogos(); }, 400);
+  };
+
+  const loadLogos = async () => {
+    if (state.dead) return;
+    const want = [];
+    for (const p of state.rows) {
+      const k = artKey(p);
+      if (!k || state.logos.has(k) || want.includes(k)) continue;
+      const asked = state.logoAsked.get(k) ?? 0;
+      if (asked >= LOGO_ASKS) continue;
+      state.logoAsked.set(k, asked + 1);
+      want.push(k);
+      /* The route takes 200 names and 2,000 characters of query; a feed holding four thousand rows
+         of three hundred markets would blow past both. The rest come round on the next poll. */
+      if (want.length >= 120) break;
+    }
+    if (!want.length) return;
+    try {
+      const r = await fetch(`/api/logos?syms=${encodeURIComponent(want.join(','))}`).then((x) => x.json());
+      if (state.dead || !r || !Array.isArray(r.have)) return;
+      const before = state.logos.size;
+      for (const b of r.have) state.logos.add(b);
+      if (state.logos.size !== before) fillArt();
+    } catch { /* the initials stand until the next poll */ }
+  };
+
   /* ---- one row ----
    *
    * Reads as a sentence: a dot for the side, the coin, what happened to whom, the size and the
@@ -674,13 +779,31 @@ export function renderFlows(host, handlers = {}) {
       media.setAttribute('aria-hidden', 'true');
       row.appendChild(media);
     }
-    /* THE SIDE, AS A MARK. This was Hyperliquid's app icon on every row - and every row in this
-       feed is Hyperliquid's, so it said the same thing three thousand times while the header said
-       it once. The venue belongs in the header; the leftmost cell of a tape belongs to the one
-       fact the eye scans down, which is which way each row went. */
-    const mark = el('span', 'fl-venue');
+    /* THE ASSET'S OWN MARK, at the head of the row.
+     *
+     * "Add logos instead of green or red or yellow or blue - logo on the left side of the ticker."
+     *
+     * The cell has carried three things now and the third is the right one. It was Hyperliquid's
+     * app icon, which said the same thing on every row because every row here is Hyperliquid's.
+     * Then it was a 3px bar in the side's colour - which the row already says twice, in the word
+     * "Long" and in the leading edge the whole row is painted with - so a fourth ink (amber for
+     * imminent, blue for a deposit, violet for staking) was a legend the reader had to learn to
+     * read a tape.
+     *
+     * What the eye actually scans a flow feed for is WHICH MARKET, and a coin is recognised as a
+     * mark before its ticker is read. It is also the one fact this column could not carry: BTC,
+     * HYPE, SOL and xyz:NVDA are four different alphabets of the same grey capitals.
+     *
+     * NOTHING IS DRAWN HERE. The art is the venue's own or the coin project's, cached by
+     * server/logos.ts, and an asset with no art keeps its initials in a box - which is a real
+     * answer rather than a placeholder. The mark appears in place when it arrives; see fillArt. */
+    const mark = el('span', 'fl-mark');
     mark.setAttribute('aria-hidden', 'true');
+    const art = artKey(p);
+    if (art) mark.dataset.art = art;
+    mark.appendChild(el('span', 'fl-initials', nameOf(marketOf(p)).replace(/^\w+:/, '').slice(0, 2)));
     row.appendChild(mark);
+    if (art && state.logos.has(art)) paintArt(mark);
     /* No hash and no colon. Those are the reference CHANNEL's grammar, and it is writing sentences
        into a chat window; this is a table with a column headed MARKET and another headed PRICE, so
        the hashtag, the colon and the word "at" are all punctuation pointing at nothing. */
@@ -783,72 +906,6 @@ export function renderFlows(host, handlers = {}) {
     jump.hidden = true;
   };
 
-  /* ---- the run, and the line it leaves behind ----
-   *
-   * A cascade is only knowable once it has STOPPED, so the summary is emitted by whatever proves
-   * the run is over: the next print arriving more than a gap later, or a gap of silence. Both go
-   * through closeRun, so the live feed and a repaint of the scrollback cut a run in exactly the
-   * same place - the alternative is two rules that agree until the day they do not.
-   */
-  const runReset = () => { state.run = { rows: [], total: 0 }; };
-  runReset();
-
-  const closeRun = () => {
-    const { rows, total } = state.run;
-    runReset();
-    if (rows.length < CASCADE_MIN || total < CASCADE_USD) return;
-    /* Per coin AND per side, which is how the reference cuts it: a coin where longs and shorts
-       were both taken out in the same minute is two different things happening, not one. */
-    const legs = new Map();
-    for (const p of rows) {
-      const k = `${marketOf(p)}|${p.side}`;
-      const leg = legs.get(k) ?? { market: marketOf(p), side: p.side, n: 0, usd: 0 };
-      leg.n++;
-      leg.usd += p.usd;
-      legs.set(k, leg);
-    }
-    const sorted = [...legs.values()].sort((a, b) => b.usd - a.usd);
-    const box = el('div', 'fl-cascade');
-    /* ONE LINE, NOT TWO. A summary that takes fifty pixels of a tape every time three prints land
-       close together stops being a summary and starts being an interruption: the legs sit in the
-       same line as the label, and the total keeps the right edge where every other total is. */
-    const head = el('div', 'fl-cascade-head');
-    head.appendChild(el('span', 'fl-cascade-word', 'Cascade'));
-    head.appendChild(el('span', 'fl-cascade-n', `${rows.length} liquidations`));
-    const legLine = el('div', 'fl-cascade-legs');
-    for (const leg of sorted.slice(0, CASCADE_LEGS)) {
-      const one = el('span', 'fl-leg');
-      one.appendChild(el('span', 'fl-leg-coin', nameOf(leg.market)));
-      one.appendChild(el('span', 'fl-leg-n', `${leg.n} ${leg.side}${leg.n === 1 ? '' : 's'}`));
-      one.appendChild(el('span', 'fl-leg-usd', money(leg.usd)));
-      legLine.appendChild(one);
-    }
-    /* What was left out is SAID rather than silently dropped - a summary that quotes a total the
-       lines beneath it do not add up to is worse than no summary. */
-    if (sorted.length > CASCADE_LEGS) {
-      legLine.appendChild(el('span', 'fl-leg fl-leg-more', `+${sorted.length - CASCADE_LEGS} more`));
-    }
-    head.appendChild(legLine);
-    head.appendChild(el('span', 'fl-cascade-tot', money(total)));
-    box.appendChild(head);
-    /* Live only, for the same reason the rows are - a repaint redraws every cascade in the
-       scrollback, and twenty of them fading in at once is a screensaver. */
-    if (state.painted) box.classList.add('fresh');
-    state.stack.appendChild(box);
-    /* The summary interrupts the run, so the next row states its minute again rather than looking
-       like it belongs to a time printed above the line. */
-    state.lastStamp = '';
-  };
-
-  /* The run is closed by silence as well as by the next print, or a cascade that ends the day
-     would sit there un-summarised until something unrelated arrived an hour later. */
-  const armRunTimer = () => {
-    clearTimeout(state.runTimer);
-    const last = state.run.rows[state.run.rows.length - 1];
-    if (!last) return;
-    state.runTimer = setTimeout(closeRun, Math.max(1000, last.ts + CASCADE_GAP_MS - Date.now()));
-  };
-
   /* Append one print to the bottom, inserting a day separator when the date turns over. Appending
      rather than repainting is what keeps the feed still: a full rebuild on every socket message
      would reset scrollTop and throw a reader out of the history they were reading. */
@@ -858,15 +915,6 @@ export function renderFlows(host, handlers = {}) {
       state.stack.dataset.lastDay = day;
       state.stack.appendChild(el('div', 'fl-day', dayLabel(day)));
       state.lastStamp = '';
-    }
-    /* Only a forced close counts toward a run. An imminent warning has not happened yet and a
-       voluntary exit is a decision; neither belongs in a total that says how much was taken out.
-       They do not break a run either - a warning landing mid-cascade is part of the same minute. */
-    if (kindOf(p) === 'liq') {
-      const prev = state.run.rows[state.run.rows.length - 1];
-      if (prev && p.ts - prev.ts > CASCADE_GAP_MS) closeRun();
-      state.run.rows.push(p);
-      state.run.total += p.usd;
     }
     const node = rowEl(p);
     /* THE CLOCK ONLY SPEAKS WHEN IT CHANGES.
@@ -917,18 +965,11 @@ export function renderFlows(host, handlers = {}) {
     state.stack.dataset.lastDay = '';
     state.lastStamp = '';
     state.stack.appendChild(older);
-    /* The runs are rebuilt with the rows, because the filter decides what is in them: a repaint
-       after the minimum changes has to re-add the cascades from what survives it. */
-    runReset();
-    clearTimeout(state.runTimer);
     state.painted = false;
     if (!shown.length) {
       state.stack.appendChild(state.empty);
     } else {
       for (const p of shown) appendRow(p);
-      const last = state.run.rows[state.run.rows.length - 1];
-      if (last && Date.now() - last.ts > CASCADE_GAP_MS) closeRun();
-      else armRunTimer();
     }
     state.painted = true;
     paintOlder();
@@ -955,6 +996,10 @@ export function renderFlows(host, handlers = {}) {
       fresh.push(p);
     }
     if (!fresh.length) return;
+
+    /* A market this feed has never met arrives with its rows, so its mark is asked for then
+       rather than up to a poll later. */
+    askArt();
 
     /* A late print - a reconnect replaying its overlap - lands out of order. Rare enough that a
        repaint is the honest fix, and cheap because it only happens on reconnect. */
@@ -994,7 +1039,6 @@ export function renderFlows(host, handlers = {}) {
     if (state.empty.parentNode) state.empty.remove();
     const arrived = shown.map((p) => appendRow(p));
     markFresh(arrived);
-    armRunTimer();
 
     if (state.stuck) {
       toBottom();
@@ -1035,6 +1079,7 @@ export function renderFlows(host, handlers = {}) {
           paintCoins();
         }
         state.rows = add2.concat(state.rows).sort((a, b) => a.ts - b.ts);
+        askArt();
         /* Hold the reader's place: the page is inserted ABOVE what they are looking at, so the
            view must move down by exactly as much as the content grew. */
         state.stuck = false;
@@ -1123,6 +1168,11 @@ export function renderFlows(host, handlers = {}) {
      past the moment it appears, and the live socket appends onto the end of it. */
   void fill();
 
+  /* The marks come after the rows, always: a feed paints the moment it has prints, and waiting on
+     a picture from another host before drawing a liquidation would trade the thing this window is
+     for against decoration. */
+  state.logoTimer = setInterval(() => void loadLogos(), LOGO_MS);
+
   /* Everything this mount owns, released together: its stream, its document-level listener, and
      its own DOM. Leaving the root behind was survivable when a view owned the tab and the tab was
      thrown away with it; in a grid cell that is a leak with a live socket attached. */
@@ -1131,9 +1181,9 @@ export function renderFlows(host, handlers = {}) {
       if (!live.has(inst)) return;
       live.delete(inst);
       state.src?.close();
-      /* The run timer outlives the DOM otherwise: a cascade closing thirty seconds after the panel
-         was torn down would append its summary into a stack nobody is holding. */
-      clearTimeout(state.runTimer);
+      state.dead = true;
+      clearInterval(state.logoTimer);
+      clearTimeout(state.logoSoon);
       document.removeEventListener('pointerdown', state.onDoc, true);
       root.remove();
     },

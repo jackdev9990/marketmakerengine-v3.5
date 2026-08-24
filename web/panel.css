@@ -905,7 +905,7 @@ body.view-page .bar { display: none; }
      every spare pixel at the widths this is actually read at, so the wide layout is unchanged; it
      just gives way now instead of overflowing. The wallet is the other one that can afford to,
      because an address is already elided - the same reasoning the narrow layout below uses. */
-  grid-template-columns: 14px 84px minmax(0, 1fr) 92px 108px minmax(0, 150px) 46px;
+  grid-template-columns: 18px 84px minmax(0, 1fr) 92px 108px minmax(0, 150px) 46px;
   align-items: center;
   gap: 8px;
   padding: 5px 16px;
@@ -953,7 +953,7 @@ body.view-page .bar { display: none; }
 .fl-row { box-shadow: inset 2px 0 0 color-mix(in srgb, var(--sell-hi) calc(min(1, var(--fl-heat, 0) * 6) * 100%), transparent); }
 .fl-row.up { box-shadow: inset 2px 0 0 color-mix(in srgb, var(--buy-hi) calc(min(1, var(--fl-heat, 0) * 6) * 100%), transparent); }
 /* HOVER LAYERS OVER THE TINT, it does not replace it. `background` alone wiped a tiered row's
-   colour on the way in and put it back on the way out, so passing the cursor down a cascade made
+   colour on the way in and put it back on the way out, so passing the cursor down a run of them made
    every row flash from red to grey and back - the size of a print is not something that should
    change because the mouse went past it. A box-shadow overlay leaves the tint underneath, and
    inset_0 after the edge rule keeps the leading bar visible on the row being pointed at. */
@@ -975,7 +975,6 @@ body.view-page .bar { display: none; }
    only inks in the product that mean an EVENT KIND rather than a direction, and neither has a
    token because neither belongs to the buy/sell pair the palette is built around. */
 .fl-row.flat { box-shadow: inset 2px 0 0 transparent; }
-.fl-row.deposit .fl-venue { background: #7c9cf5; }
 .fl-row.deposit .fl-what { color: #7c9cf5; }
 /* AND A THIRD, for the same reason there is a second: staking is HYPE leaving the market or a
    seven-day queue handing it back, which is neither a bid nor an ask nor money arriving. The
@@ -983,35 +982,51 @@ body.view-page .bar { display: none; }
    inks in this product that name an EVENT KIND rather than a direction, none of which belongs to
    the buy/sell pair everything else is built from. Far enough from the VWAP blue beside it to be
    told apart in a column read at speed, and nowhere near either green. */
-.fl-row.stake .fl-venue { background: #a78bfa; }
 .fl-row.stake .fl-what { color: #a78bfa; }
 /* Where it came from, in the cell a price would have used. A wallet, so it is set like the other
    wallet in the row rather than like a number. */
 .fl-price.fl-from { font-size: var(--t-sm); color: var(--ink-faint); }
 
-/* GREEN is a short being liquidated - forced buying, price pushed up - and red is a long. That is
-   the convention every flow channel uses and it is the opposite of what "short = red" would
-   suggest, so the row says the word as well as carrying the colour. */
-.fl-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--buy-hi);
+/* THE ASSET'S OWN MARK, at the head of the row - the coin's badge, the equity's logo, the
+   commodity's. It replaced a 3px bar in the side's colour, and the reason is that the bar was the
+   feed's fourth way of saying something the row already says in two others: the words carry the
+   side, and the whole row is painted with it. What the leftmost cell could NOT say was which
+   market, which is the one thing the eye scans a flow feed for and the one thing four different
+   tickers in identical grey capitals cannot answer at a glance.
+
+   THE ART IS ITS OWN SHAPE. A coin's mark is already a disc, and setting one inside a bordered
+   square is the double container that reads as a template rather than as a table - so the box is
+   drawn only for the initials, which need an edge to be a mark rather than two loose letters.
+   Both are the same size, so the column has one left edge either way. Same rule, same sizes and
+   the same fallback as the watchlist's first column: one instrument, one grammar. */
+.fl-mark {
+  width: 18px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
-.fl-row.down .fl-dot { background: var(--sell-hi); }
-/* The venue mark sits where the side dot used to. The side is still said twice - in the words and
-   in their colour - so the pixel that was carrying it is better spent on whose book this is. */
-/* QUIET, because it is the same mark on every row. It says whose book this is, which is worth
-   saying once at the top of a column and not shouting twenty-eight times - at nine-tenths opacity a
-   feed of one venue was a stripe of identical teal glyphs down the left edge competing with the
-   accent bars beside them. It comes up to full on hover, where it is the row you are actually on. */
-/* THE SIDE, AS A MARK. Every row in this feed is Hyperliquid's, so a logo on each one said
-   nothing three thousand times over; what the leftmost cell should carry is the one fact the eye
-   uses to scan a tape, which is which way it went. A 3px bar, the reference's own device. */
-.fl-venue { width: 3px; height: 15px; border-radius: 1px; background: var(--sell-hi); opacity: 0.9; }
-.fl-row.up .fl-venue { background: var(--buy-hi); }
-.fl-row.imminent .fl-venue { background: #e8b14d; }
-.fl-row.close .fl-venue { background: var(--ink-faint); }
+.fl-initials {
+  width: 100%;
+  height: 100%;
+  border-radius: 5px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  color: var(--ink-dim);
+  font: var(--w-medium) var(--t-2xs)/1 var(--ui);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.fl-mark.art .fl-initials { display: none; }
+.fl-logo {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  object-fit: contain;
+  display: block;
+}
 .fl-venue-lg { width: 16px; height: 16px; display: block; }
 
 .fl-coin {
@@ -1124,19 +1139,15 @@ body.view-page .bar { display: none; }
   /* Its own layer for the duration, so a burst of arrivals does not repaint the rows above them. */
   will-change: opacity, transform;
 }
-/* A cascade of twenty prints must not become twenty staggered animations - the stagger is capped in
+/* A RUN OF TWENTY PRINTS must not become twenty staggered animations - the stagger is capped in
    the view at four, and the rest arrive with the last of them. */
 .fl-row.fresh.d1 { animation-delay: .04s; }
 .fl-row.fresh.d2 { animation-delay: .08s; }
 .fl-row.fresh.d3 { animation-delay: .12s; }
 
-/* The cascade line is a conclusion, so it fades where the rows rise: nothing arrived, something
-   was worked out about what already had. */
-@keyframes fl-settle { from { opacity: 0; } to { opacity: 1; } }
-.fl-cascade.fresh { animation: fl-settle .3s ease both; }
 
 @media (prefers-reduced-motion: reduce) {
-  .fl-row.fresh, .fl-cascade.fresh { animation: none; }
+  .fl-row.fresh { animation: none; }
 }
 
 .fl-row.close { background: none; }
@@ -1182,39 +1193,6 @@ body.view-page .bar { display: none; }
    brightens with the rest of the row instead of being a target of its own. */
 .fl-row.opens { cursor: pointer; }
 .fl-row.opens:hover .fl-who { color: var(--ink); }
-/* THE CASCADE LINE, and everything about it is an argument for being quiet.
- *
- * It is the only thing in this feed that is not an observation - a run of liquidations summed up
- * once the run has stopped - so it must never read as a bigger event than the rows it is
- * summarising. No ground of its own, no colour, no icon: a hairline above it, the same faint ink
- * the day rule uses, and the numbers in the same tabular figures as the column they came from.
- * The rows carry the size paint; this carries the arithmetic. */
-.fl-cascade {
-  margin: 1px 16px 2px;
-  padding: 5px 0 4px;
-  border-top: 1px solid var(--line);
-  color: var(--ink-faint);
-  font-size: var(--t-sm);
-}
-.fl-cascade-head { display: flex; align-items: baseline; gap: 8px 14px; flex-wrap: wrap; }
-/* A word inside a sentence, set in capitals for emphasis - a MARK, not a caption over a group,
-   so it takes the badge tracking rather than the label's. */
-.fl-cascade-word { color: var(--ink-dim); letter-spacing: var(--tr-micro); text-transform: uppercase; }
-/* The count is the shape of the thing; the total is the number people quote. */
-.fl-cascade-n { flex: 0 0 auto; }
-.fl-cascade-tot { color: var(--ink); font-variant-numeric: tabular-nums; font-weight: var(--w-medium); }
-/* WRAPPING, not scrolling. Four legs fit one line at panel width and two at a narrow split, and a
-   summary that has to be scrolled sideways to be read is not a summary. It carries the flexible
-   space so the total keeps the right edge. */
-.fl-cascade-legs { flex: 1 1 auto; display: flex; flex-wrap: wrap; gap: 4px 14px; }
-.fl-leg { display: inline-flex; align-items: baseline; gap: 6px; }
-.fl-leg-coin { color: var(--ink-dim); }
-/* "2 longs" - the side spelled out, because a cascade of forced buying and one of forced selling
-   are opposite facts and the row colours that would have said so are not in this line. */
-.fl-leg-n { text-transform: none; }
-.fl-leg-usd { color: var(--ink-dim); font-variant-numeric: tabular-nums; }
-.fl-leg-more { opacity: 0.7; }
-
 /* Right-aligned, like the size beside it: two number columns reading down as two clean rules is
    the whole difference between a table and a list. */
 .fl-price { color: var(--ink-dim); font-variant-numeric: tabular-nums; text-align: right; }
@@ -1331,8 +1309,8 @@ body.view-page .bar { display: none; }
    rule below already does for everyone who asks for it. Roughly three rows animate instead of a
    hundred and fourteen.
 
-   -of-type rather than -child because every child of the stack is a div - rows, cascade summaries
-   and day rules alike - so this is honestly "the last eighty things in the feed". */
+   -of-type rather than -child because every child of the stack is a div - rows and day rules
+   alike - so this is honestly "the last eighty things in the feed". */
 .fl-stack > :nth-last-of-type(-n + 80) .fl-media::before { animation: fl-swim 11s linear infinite; }
 .fl-media::after {
   width: 30%;

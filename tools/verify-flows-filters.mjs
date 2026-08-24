@@ -140,14 +140,24 @@ const min = /const DEFAULT_MIN = ([\d_]+)/.exec(view);
 check('the feed floor is the measured one', min && Number(min[1].replace(/_/g, '')) === roundedDown(liqFloor, 1e4),
   `code ${min ? min[1] : 'not found'}, measured ${liqFloor}`);
 
-/* Their cascade is a PAIR of qualifying prints, so ours must not want three. */
-const cmin = /const CASCADE_MIN = (\d+)/.exec(view);
-check('a cascade is a pair, as theirs is', cmin && Number(cmin[1]) === 2, `code ${cmin ? cmin[1] : 'not found'}`);
-const cusd = /const CASCADE_USD = ([\d_]+)/.exec(view);
-const smallestCascade = floor(/Liquidation Cascade - (\$[\d,.]+[KMB]?) Total/);
-check('the cascade floor is under their smallest', cusd && Number(cusd[1].replace(/_/g, '')) <= smallestCascade,
-  `code ${cusd ? cusd[1] : 'not found'}, their smallest ${smallestCascade}`);
+/* NO CASCADE SUMMARY. Theirs prints one and ours deliberately does not - a tape is rows, and the
+   run of them IS the cascade. This is the check that the line does not come back by accident. */
+check('no cascade summary is built', !/CASCADE_|fl-cascade/.test(view));
 
+/* WHAT THE FEED OPENS ON. Liquidations, the imminent ones, and the announced size - the three
+   about a position at three distances. Deposits and staking are switches, not defaults: they are
+   money arriving and HYPE leaving the market, which is not the question this window is opened
+   for. Read out of the code rather than trusted, because a default is the one setting nobody
+   ever chooses on purpose. */
+const kinds = /const DEFAULT_KINDS = \[([^\]]*)\]/.exec(view);
+const opens = kinds ? kinds[1].split(',').map((k) => k.trim().replace(/'/g, '')).filter(Boolean) : [];
+check('the feed opens on the three it is for',
+  opens.length === 3 && ['liq', 'imminent', 'twap'].every((k) => opens.includes(k)),
+  `code [${opens.join(', ')}]`);
+/* And the migration that took the other three away from existing readers is still in place -
+   without it the new default reaches nobody who has ever opened the feed. */
+check('and the readers who already had deposits on get the new default once',
+  /QUIET_MIGRATION_KEY/.test(view) && /dropKindsOnce\(kinds, QUIET_KINDS, QUIET_MIGRATION_KEY\)/.test(view));
 /* The explosion bands, which are thresholds about how LOUD a row is. */
 const boom = new Map();
 for (const t of rows) {

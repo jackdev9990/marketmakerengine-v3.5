@@ -100,13 +100,25 @@ Counted off the twenty-day fixture (`tools/fixtures/hyperdash-flows-history.txt`
 | their label | rows | ours |
 | --- | --- | --- |
 | Liquidated Long / Short | 3,055 | yes |
-| Liquidation Cascade | ~180 | yes, rolled up in the client |
+| Liquidation Cascade | ~180 | **no - deliberately** |
 | Imminent Long / Short Liquidation | 258 | yes |
 | Large Deposit | 247 | yes |
 | TWAP Started | 79 | yes |
 | Large HYPE Staked / Unstake Initiated / Unstake Finalized | 28 | yes |
 | `#COIN Buy: / Sell:` | 4 | **no - deliberately** |
 | channel announcements, a news headline, an earnings print | ~7 | not data |
+
+**The cascade summary was built, shipped and then removed.** It rolled a run of prints up in the
+client on their own measured rule - two qualifying liquidations inside a minute, $100K between
+them - and Gustav took it out after reading a screen of it. A tape is rows: a line that interrupts
+them to restate the four above it as a total is a second voice, and in a real cascade it fired
+again and again down the feed. The run of rows IS the cascade, and it reads as one. If the total
+ever earns its place it belongs in the header, not in the column it is counting.
+
+**The default is three kinds, not six.** Liquidations, imminent liquidations and TWAPs are what
+the window opens on; deposits, staking and large closes are switches in the filter panel, off
+until somebody asks for them. Same reasoning: money arriving and HYPE leaving the market are real
+events and they are not the question a liquidation feed is opened to answer.
 
 **The four Buy/Sell rows are not built, and the reason is that nothing in the fixture says what
 they are.** They range $10.57M to $60.04M, which reads like a floor at ten million on a single

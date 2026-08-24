@@ -1,9 +1,9 @@
 /* The flows feed, photographed over a KNOWN set of prints.
  *
- * A cascade happens when it happens, so waiting for one to walk past the camera is not a test.
- * Both feed routes are answered here with a fixture built from the reference channel's own
- * 2026-08-23 cascade, which is the only way to look at the summary line in the same pass as the
- * rows it is summarising.
+ * A run of liquidations happens when it happens, so waiting for one to walk past the camera is not
+ * a test. Both feed routes are answered here with a fixture built from the reference channel's own
+ * 2026-08-23 minute, which is how a screenful of rows - majors, a sub-cent coin, a HIP-3 market,
+ * one of every kind - can be looked at in a single pass.
  *
  *   node tools/_flowshot.mjs out.png [width] [height]
  */
@@ -25,13 +25,13 @@ function findChromium() {
 
 const now = Date.now();
 const t = (secondsAgo) => now - secondsAgo * 1000;
-/* Ordinary prints, then the reference channel's own cascade minute, then one more after it. */
+/* Ordinary prints, then the reference channel's own busiest minute, then one more after it. */
 const rows = [
   { ts: t(3600), coin: 'BTC', price: 77_590, size: 0.87, usd: 67_700, side: 'short', address: '0xeb807f2b47e789e10e06955efd4e24988d57e6c7', method: 'market', kind: 'liq', dp: 1 },
   { ts: t(3200), coin: 'ZEC', price: 831.406, size: 96.9, usd: 80_550, side: 'short', address: '0x866840b2f1d32ed1fe3993a7d9c6f46cb0489665', method: 'market', kind: 'liq', dp: 3 },
   { ts: t(2400), coin: 'BTC', price: 77_915.84, size: 151, usd: 11_760_000, side: 'short', address: '0xd1d4c361d93c185ce134cef55efba0cb52475af9', method: 'imminent', kind: 'imminent', away: 0.004 },
   { ts: t(1200), coin: 'TRUMP', price: 2.7851, size: 41_417, usd: 115_350, side: 'short', address: '0x0daa121202238a2dc5aaafda7d8c23673bcb9b23', method: 'market', kind: 'liq', dp: 4 },
-  /* The cascade: six forced closes inside forty seconds, four coins, $420.13K. */
+  /* The run: six forced closes inside forty seconds, four coins, $420.13K. */
   { ts: t(320), coin: 'ETH', price: 2405.79, size: 29.64, usd: 71_310, side: 'long', address: '0x4058aa7cf4ac2f32771d3c39d6ea2274e58fae6d', method: 'market', kind: 'liq', dp: 2 },
   { ts: t(314), coin: 'ETH', price: 2404.29, size: 79.99, usd: 192_340, side: 'long', address: '0x0b5a0354eff79f2a18b6e02c3fac2dd2cd83fb84', method: 'market', kind: 'liq', dp: 2 },
   { ts: t(308), coin: 'TRUMP', price: 2.896, size: 32_500, usd: 94_120, side: 'long', address: '0x1eee88c09b7320453e2e709c61204c99ef5f7ba5', method: 'market', kind: 'liq', dp: 4 },
@@ -75,6 +75,9 @@ await p.evaluate(() => {
   localStorage.setItem('orderflow.flows.kinds.v1', JSON.stringify(['liq', 'imminent', 'twap', 'close']));
   localStorage.setItem('orderflow.migrated.flowsLiqOnly', '1');
   localStorage.setItem('orderflow.migrated.flowsTwap', '1');
+  /* And the one-shot that narrows an existing reader to the three kinds this window is for, which
+     would otherwise strip the large close out of the set chosen just above. */
+  localStorage.setItem('orderflow.migrated.flowsQuiet', '1');
 });
 await p.reload({ waitUntil: 'domcontentloaded' });
 const f = p.frameLocator('iframe[src*="chart.html"]');
@@ -107,10 +110,11 @@ const motion = await f.locator('.fl-stack').first().evaluate((stack) => new Prom
   setTimeout(() => { res({ name, ms: -1 }); probe.remove(); }, 1500);
 })).catch(() => null);
 const n = await f.locator('.fl-row').count().catch(() => 0);
-const casc = await f.locator('.fl-cascade').count().catch(() => 0);
-const text = await f.locator('.fl-cascade').first().innerText().catch(() => '');
-console.log(`${process.argv[2]}  rows: ${n}  cascade lines: ${casc}`);
+/* THE MARKS, COUNTED. Art that never arrives looks exactly like art that was never asked for, so
+   the camera says how many rows are wearing a logo and how many are still on their initials. */
+const art = await f.locator('.fl-mark.art').count().catch(() => 0);
+const marks = await f.locator('.fl-mark').count().catch(() => 0);
+console.log(`${process.argv[2]}  rows: ${n}  marks: ${art}/${marks} with art`);
 console.log(`  arrival: ${motion ? `${motion.name} in ${motion.ms}ms` : 'not measured'}`);
-if (text) console.log('  ' + text.replace(/\n/g, ' | '));
 console.log(bad.length ? '  ' + [...new Set(bad)].slice(0, 5).join('\n  ') : '  clean');
 await b.close();

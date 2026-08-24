@@ -1403,14 +1403,16 @@
 @media (max-width: 640px) and (pointer: coarse),
        (max-height: 500px) and (max-width: 950px) and (pointer: coarse) {
   .fl-row {
-    grid-template-columns: 16px minmax(0, auto) minmax(0, 1fr) auto;
+    grid-template-columns: 18px minmax(0, auto) minmax(0, 1fr) auto;
     grid-template-rows: auto auto;
     align-items: center;
     column-gap: 7px;
     row-gap: 1px;
     padding: 6px 12px;
   }
-  .fl-venue { grid-area: 1 / 1 / 3 / 2; align-self: center; }
+  /* The asset's mark spans both lines of the row, so the sentence and its metadata sit against
+     one left edge rather than two. */
+  .fl-mark { grid-area: 1 / 1 / 3 / 2; align-self: center; }
   .fl-coin { grid-area: 1 / 2 / 2 / 3; }
   .fl-what { grid-area: 1 / 3 / 2 / 4; }
   .fl-size { grid-area: 1 / 4 / 2 / 5; }
@@ -1430,15 +1432,6 @@
   .fl-row.imminent .fl-what-full { display: none; }
   .fl-row.imminent .fl-what-abbr { display: inline; }
   .fl-away, .fl-pnl { flex: 0 0 auto; }
-
-  /* THE CASCADE LINE IS TWO LINES HERE, deliberately, rather than three by accident. The legs
-     carry the flexible space so that on a wide panel the total keeps the right edge - at 390 the
-     legs wrap and the total fell onto a third line, left-aligned under them, which reads as a
-     number that came loose. The legs take a line of their own and the total keeps the first. */
-  .fl-cascade-word { order: 0; }
-  .fl-cascade-n { order: 1; }
-  .fl-cascade-tot { order: 2; margin-left: auto; }
-  .fl-cascade-legs { order: 3; flex: 0 0 100%; }
 
   /* The second line is metadata, so it reads as metadata. */
   .fl-price, .fl-who, .fl-time { font-size: var(--t-sm); color: var(--ink-faint); }
