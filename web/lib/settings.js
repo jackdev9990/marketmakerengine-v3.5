@@ -456,11 +456,10 @@ export function defaults() {
         show: bool('Show delta bars', false),
         mode: pick('Mode', 'CVD', ['CVD', 'Histogram']),
         cvdType: pick('CVD type', 'Visible range', ['Session', 'Visible range', 'Full data'],
-          'Where the running sum starts. Session restarts at each session boundary; Visible range ' +
-          'at the left edge of the screen; Full data is anchored to the start of the local archive ' +
-          '(2019 for BTCUSD) so the same bar always shows the same number. Absolute CVD levels are ' +
-          'arbitrary anchors - two platforms will differ by a constant - only the differences mean ' +
-          'anything.'),
+          'Where the running sum starts: Session at each session boundary, Visible range at the ' +
+          'left edge of the screen, Full data at the start of the local archive, so the same bar ' +
+          'always shows the same number. The absolute level is an arbitrary anchor - only the ' +
+          'differences mean anything.'),
         cvdFullHeight: bool('CVD full height', false),
         showCvdLine: bool('Show CVD line', true),
         cvdLineWidth: num('CVD line width', 2, 1, 10, 1),
