@@ -283,6 +283,29 @@ whole panel shares, so a profile tab used to strip the candles off every other t
   Non-trend) and the numbers a profile reader writes down are the statistics strips, on the profile
   where the reference puts them.
 
+**A profile tab spawns fresh.** The indicator toggles live in a settings tree the whole panel
+shares, so a mode tab inherited whatever the last chart was wearing - day and week markers, VWAP,
+big-trade bubbles, four panes. Both chart modes, TPO and the liquidation map, stand the whole
+indicator row down on the way in and give it back on the way out, over INDICATORS and RAIL: the
+one table the toolbar and the rail are generated from, so a plugin added there is stood down on
+the day it is added. The on-chart width stepper (`- 1x +`) is off by default for the same reason -
+a widget floating over the plot is furniture no other chart here has - and one checkbox in TPO
+settings brings it back.
+
+**The wheel keeps working.** ZOOM.max is 1,500 bars and twenty 30m sessions are already 960, so
+two notches out of the opening view used to hit the ceiling and the third did nothing. A mode
+drawing one shape per session is not bound by the cluster grid's cost, so the viewport carries its
+own ceiling: 120 profiles, deeper than the window ever loads.
+
+**And it stops re-bucketing while you zoom.** The auto row tick was chosen from the current price
+span on every frame, so a notch that crossed a rung recomputed every session's rows, value area
+and POC at a different grid - the page reshuffled mid-gesture and the profile appeared to change
+shape rather than size. The rung is held while it still draws a row between five and twenty
+pixels. `__tpoRung` reports the rung in force and `verify:tpoflow` wiggles the wheel six times and
+fails if it moves; `tools/_tporung.mjs` is the longer sweep. The fit-to-slot cell is decided once
+per frame rather than per session, so a notch resizes every profile together and they stay on one
+scale. The blocks go on the device lattice on a still frame, the same helper the candles use.
+
 **The shape is the whole point, and the renderer used to erase it.** The cell was sized from the
 letter and every row was then clipped to whatever fitted the slot, so at twenty sessions on screen
 - a forty-five pixel slot, a ten pixel cell - every row came out four cells long: the busiest price
