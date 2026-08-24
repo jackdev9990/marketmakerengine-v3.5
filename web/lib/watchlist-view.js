@@ -55,6 +55,7 @@ import { showMenuAt } from './menu.js';
 import { askText, askConfirm } from './ask.js';
 import { full, short } from './draw.js';
 import { setTicker, assetOf } from './ticker.js';
+import { hasArt, wantArt, retryArt, artUrl, forgetArt, onArt } from './logo-cache.js';
 
 const LISTS_KEY = 'orderflow.watchlists.v1';
 /* The single list this feature shipped with. Read once, wrapped as the first named list, and then
@@ -285,7 +286,7 @@ export function renderWatchlist(host, opts) {
     prices: {},
     alias: {},
     spark: {},
-    logos: new Set(),     // the assets this install has art for
+    offArt: null,         // the page-wide art cache's callback, released on close
     logoTries: 0,
     folded: new Set(prefs.folded),
     last: new Map(),      // key -> the price the row is currently showing, for the tint
@@ -441,10 +442,13 @@ export function renderWatchlist(host, opts) {
   build();
   void refresh();
   void loadSparks();
-  void loadLogos();
+  loadLogos();
   state.timer = setInterval(refresh, POLL_MS);
   state.sparkTimer = setInterval(() => void loadSparks(), SPARK_MS);
-  state.logoTimer = setInterval(() => void loadLogos(), LOGO_MS);
+  state.logoTimer = setInterval(() => loadLogos(true), LOGO_MS);
+  /* Art confirmed by any other view on this page - a feed printing a market this list holds -
+     is this list's news too. */
+  state.offArt = onArt(paintLogos);
 }
 
 /* ------------------------------------------------------------------- rows */
@@ -823,7 +827,7 @@ function addInstrument() {
     select(key);
     void refresh();
     void loadSparks();
-    void loadLogos();
+    loadLogos();
   });
 }
 
@@ -986,7 +990,7 @@ function showList(i) {
   paintListName();
   build();
   void loadSparks();
-  void loadLogos();
+  loadLogos();
 }
 
 function openColumnMenu(x, y) {
@@ -1206,29 +1210,34 @@ async function loadSparks() {
  * A row must never fire a request for a picture that does not exist - a column of 404s in the
  * network panel is how a tool starts looking unfinished - so the server is asked which of these
  * assets it holds art for, and only those rows get an image. The ones it does not hold are
- * downloaded in the background there, which is why this asks again a few times and then stops. */
-async function loadLogos() {
+ * downloaded in the background there, which is why this asks again a few times and then stops.
+ *
+ * WHAT THIS INSTALL HOLDS IS REMEMBERED across reloads and shared with every other view on the
+ * page (lib/logo-cache.js), so paintLogos is called FIRST, before anything is asked: a list of the
+ * same four instruments somebody opens every morning wears its marks in the first frame, off the
+ * browser's own cache, and the request below is only ever about an instrument newly added. */
+function loadLogos(retry = false) {
   if (!state || state.dead) return;
-  const mine = state;
-  const bases = [...new Set(instruments().map((r) => baseOf(r.symbol)))];
+  /* Whatever is already known, in place now - no round trip. */
+  paintLogos();
+  const bases = [...new Set(instruments().map((r) => baseOf(r.symbol)))].filter((b) => b && !hasArt(b));
   if (!bases.length) return;
-  /* Everything already has its mark: stop asking. */
-  if (bases.every((b) => state.logos.has(b))) return;
-  if (state.logoTries++ > LOGO_TRIES) return;
-  try {
-    const r = await fetch(`/api/logos?syms=${encodeURIComponent(bases.join(','))}`).then((x) => x.json());
-    if (mine.dead || state !== mine || !r || !Array.isArray(r.have)) return;
-    const before = state.logos.size;
-    for (const b of r.have) state.logos.add(b);
-    if (state.logos.size !== before) paintLogos();
-  } catch { /* the initials stand until the next attempt */ }
+  /* The poll is the server's DOWNLOAD queue's clock: art it was still fetching when this list
+     first asked. A few tries and then the initials stand, which is the right answer for an
+     instrument that is not a coin. */
+  if (retry) {
+    if (state.logoTries++ > LOGO_TRIES) return;
+    retryArt(bases);
+    return;
+  }
+  wantArt(bases);
 }
 
 function paintLogos() {
   for (const rec of state.cells.values()) {
-    if (rec.art || !rec.base || !state.logos.has(rec.base)) continue;
+    if (rec.art || !rec.base || !hasArt(rec.base)) continue;
     const img = el('img', 'wl-logo');
-    img.src = `/api/logo/${encodeURIComponent(rec.base)}`;
+    img.src = artUrl(rec.base);
     img.alt = '';
     img.decoding = 'async';
     /* Art that fails to decode puts the initials back rather than leaving a hole where the first
@@ -1237,6 +1246,8 @@ function paintLogos() {
       rec.art = false;
       rec.mark.classList.remove('art');
       img.remove();
+      /* The remembered answer was wrong, or every view on this page draws the same broken image. */
+      forgetArt(rec.base);
     }, { once: true });
     rec.mark.classList.add('art');
     rec.mark.appendChild(img);
@@ -1250,6 +1261,7 @@ export function closeWatchlist() {
   clearInterval(state.timer);
   clearInterval(state.sparkTimer);
   clearInterval(state.logoTimer);
+  state.offArt?.();
   if (state.ro) state.ro.disconnect();
   state.wrap.remove();
   state = null;

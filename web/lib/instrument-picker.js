@@ -13,6 +13,7 @@
 import { openWindow, closeWindow } from './window.js';
 import { lucide, starGlyphs } from './icons.js';
 import { setTicker, assetOf } from './ticker.js';
+import { hasArt, wantArt, retryArt, artUrl, forgetArt, onArt } from './logo-cache.js';
 import { softFocus } from './device.js';
 
 const WIN_ID = 'symbols';
@@ -79,7 +80,9 @@ const el = (tag, cls, text) => {
  * that fires an <img> for art that does not exist is four hundred 404s in the network panel. The
  * server says which assets it holds and downloads the rest behind the answer, so the marks that
  * are not there yet arrive on the next paint rather than as a broken image now. */
-const ART = new Set();
+/* WHAT THIS INSTALL HOLDS IS REMEMBERED, page-wide and across reloads (lib/logo-cache.js), so a
+   picker opened for the second time paints its marks with the window - no round trip between the
+   list appearing and the list being scannable, which is the entire reason the marks are here. */
 let artAsked = 0;
 
 function markFor(base) {
@@ -92,36 +95,47 @@ function markFor(base) {
 function paintArt(root) {
   for (const mark of root.querySelectorAll('.ip-mark:not(.art)')) {
     const base = mark.dataset.base;
-    if (!base || !ART.has(base)) continue;
+    if (!base || !hasArt(base)) continue;
     const img = el('img', 'ip-logo');
-    img.src = `/api/logo/${encodeURIComponent(base)}`;
+    img.src = artUrl(base);
     img.alt = '';
     img.decoding = 'async';
     img.loading = 'lazy';
-    img.addEventListener('error', () => { mark.classList.remove('art'); img.remove(); }, { once: true });
+    img.addEventListener('error', () => {
+      mark.classList.remove('art');
+      img.remove();
+      forgetArt(base);
+    }, { once: true });
     mark.classList.add('art');
     mark.appendChild(img);
   }
 }
 
-async function loadArt(bases, root, again) {
+function loadArt(bases, root, again) {
+  /* Whatever is already known goes in first, without asking anyone. */
+  paintArt(root);
   /* Bounded: the window shows what it shows, and the whole catalogue is 3,000 pairs. */
-  const want = [...new Set(bases)].filter((b) => b && !ART.has(b)).slice(0, 180);
+  const want = [...new Set(bases)].filter((b) => b && !hasArt(b)).slice(0, 180);
   if (!want.length) return;
-  try {
-    const r = await fetch(`/api/logos?syms=${encodeURIComponent(want.join(','))}`).then((x) => x.json());
-    if (!r || !Array.isArray(r.have)) return;
-    const before = ART.size;
-    for (const b of r.have) ART.add(b);
-    if (!root.isConnected) return;
-    if (ART.size !== before) paintArt(root);
-    /* Keep looking for a few seconds while the window is open - the server downloads what it did
-       not have behind this answer, and a mark that appears a moment later is the point of asking
-       twice. It stops: a list that polls forever is a list polling another company's CDN through
-       ours. This request never leaves the machine. */
-    if (again && artAsked++ < 8) setTimeout(() => loadArt(bases, root, true), 1500);
-  } catch { /* the initials stand */ }
+  wantArt(want);
+  /* Keep looking for a few seconds while the window is open - the server downloads what it did
+     not have behind this answer, and a mark that appears a moment later is the point of asking
+     twice. It stops: a list that polls forever is a list polling another company's CDN through
+     ours. This request never leaves the machine. */
+  if (again && artAsked++ < 8) {
+    setTimeout(() => {
+      if (!root.isConnected) return;
+      retryArt(want);
+      loadArt(bases, root, true);
+    }, 1500);
+  }
 }
+
+/* Art confirmed anywhere on the page - a feed printing a market, a watchlist row - lands in an
+   open picker too. */
+onArt(() => {
+  for (const root of document.querySelectorAll('.ip-root')) paintArt(root);
+});
 
 function favourites() {
   try {
@@ -323,7 +337,7 @@ export function openInstrumentPicker(pairs, current, handlers) {
         cols.appendChild(col);
       }
       paintArt(cols);
-      void loadArt([...cols.querySelectorAll('.ip-mark')].map((m) => m.dataset.base), cols, true);
+      loadArt([...cols.querySelectorAll('.ip-mark')].map((m) => m.dataset.base), cols, true);
     }
 
     repaintList();

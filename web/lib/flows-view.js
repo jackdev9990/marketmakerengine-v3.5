@@ -44,6 +44,7 @@
 
 import { lucide } from './icons.js';
 import { money, priceText, heatOf, weightOf } from './flows-format.js';
+import { hasArt, wantArt, retryArt, artUrl, forgetArt, onArt } from './logo-cache.js';
 
 /* Deep enough that a full day of majors fits without paging twice, bounded so a tab left open
    overnight does not grow without limit. Trimming only ever happens at the OLD end, and only
@@ -411,8 +412,8 @@ export function renderFlows(host, handlers = {}) {
     min: loadMin(), coins: loadCoins(), kinds: loadKinds(), symbols: [], labels: new Map(), unseen: 0,
     stuck: true, loading: false, exhausted: false, oldest: null, onDoc: null, painted: false,
     lastStamp: '',
-    /* The assets this install holds art for, and how many times each one has been asked about. */
-    logos: new Set(), logoAsked: new Map(), logoTimer: null, logoSoon: null, dead: false,
+    /* Which assets have art is remembered page-wide and across reloads; see lib/logo-cache.js. */
+    logoTimer: null, offArt: null, dead: false,
   };
 
   /* ---- filter panel ----
@@ -632,26 +633,30 @@ export function renderFlows(host, handlers = {}) {
    * assets it HOLDS art for, and only those rows get an image; the ones it does not hold it
    * downloads in the background, which is why this asks again on a slow poll rather than once.
    *
-   * FOUR ASKS PER ASSET, not four asks in total. A watchlist is a fixed list and can stop trying;
-   * this feed meets a market it has never seen whenever one liquidates, so a global attempt cap
-   * would mean the first forty assets get their marks and everything listed afterwards never does.
-   * The budget is per asset - four polls is a minute and a half for the download queue to reach
-   * it - and a coin nobody has art for costs four requests ever, not one per poll for the life of
-   * the tab.
+   * THE ANSWER SURVIVES THE TAB. That question used to start from nothing on every mount, so a
+   * reload of a feed whose rows are the same eight markets as yesterday drew initials and waited
+   * on a round trip to put back pictures it already had on disk. What this install holds art for
+   * is now remembered page-wide and across reloads in lib/logo-cache.js, hydrated before the first
+   * row exists - so the common case paints art in the FIRST frame with no request at all, and the
+   * ask below is only ever about markets this browser has genuinely never seen.
    */
   const LOGO_MS = 20_000;
-  const LOGO_ASKS = 4;
 
   const paintArt = (mark) => {
     const key = mark.dataset.art;
     if (!key || mark.classList.contains('art')) return;
     const img = el('img', 'fl-logo');
-    img.src = `/api/logo/${encodeURIComponent(key)}`;
+    img.src = artUrl(key);
     img.alt = '';
     img.decoding = 'async';
     /* Art that fails to decode puts the initials back rather than leaving a hole at the head of
-       the row - a broken image is the one thing worse than no image. */
-    img.addEventListener('error', () => { mark.classList.remove('art'); img.remove(); }, { once: true });
+       the row - a broken image is the one thing worse than no image. And the remembered answer is
+       corrected, or a stale record would have every mount drawing the same broken image forever. */
+    img.addEventListener('error', () => {
+      mark.classList.remove('art');
+      img.remove();
+      forgetArt(key);
+    }, { once: true });
     mark.classList.add('art');
     mark.appendChild(img);
   };
@@ -659,7 +664,7 @@ export function renderFlows(host, handlers = {}) {
   /** Art that arrived after its rows were drawn, put into the rows that are still on screen. */
   const fillArt = () => {
     for (const mark of state.stack.querySelectorAll('.fl-mark:not(.art)')) {
-      if (state.logos.has(mark.dataset.art)) paintArt(mark);
+      if (hasArt(mark.dataset.art)) paintArt(mark);
     }
   };
 
@@ -668,35 +673,28 @@ export function renderFlows(host, handlers = {}) {
    * This lived in add(), which is the live socket's path - so a feed opened on a quiet market,
    * where every row on screen came out of the archive through loadOlder(), sat on its initials
    * until the slow poll came round twenty seconds later. Whatever puts rows in the feed asks for
-   * their art; the ask is coalesced, because a page of history lands in a burst and one question
-   * covers all of it. */
+   * their art; the ask is coalesced by the cache, because a page of history lands in a burst and
+   * one question covers all of it. */
   const askArt = () => {
-    if (state.logoSoon || state.dead) return;
-    state.logoSoon = setTimeout(() => { state.logoSoon = null; void loadLogos(); }, 400);
-  };
-
-  const loadLogos = async () => {
     if (state.dead) return;
-    const want = [];
+    const keys = [];
     for (const p of state.rows) {
       const k = artKey(p);
-      if (!k || state.logos.has(k) || want.includes(k)) continue;
-      const asked = state.logoAsked.get(k) ?? 0;
-      if (asked >= LOGO_ASKS) continue;
-      state.logoAsked.set(k, asked + 1);
-      want.push(k);
-      /* The route takes 200 names and 2,000 characters of query; a feed holding four thousand rows
-         of three hundred markets would blow past both. The rest come round on the next poll. */
-      if (want.length >= 120) break;
+      if (k) keys.push(k);
     }
-    if (!want.length) return;
-    try {
-      const r = await fetch(`/api/logos?syms=${encodeURIComponent(want.join(','))}`).then((x) => x.json());
-      if (state.dead || !r || !Array.isArray(r.have)) return;
-      const before = state.logos.size;
-      for (const b of r.have) state.logos.add(b);
-      if (state.logos.size !== before) fillArt();
-    } catch { /* the initials stand until the next poll */ }
+    wantArt(keys);
+  };
+
+  /* The slow poll is the DOWNLOAD queue's clock, not the reader's: it is how art the server was
+     still fetching when this tab first asked eventually reaches the rows already on screen. */
+  const pollArt = () => {
+    if (state.dead) return;
+    const keys = [];
+    for (const p of state.rows) {
+      const k = artKey(p);
+      if (k && !hasArt(k)) keys.push(k);
+    }
+    if (keys.length) retryArt(keys);
   };
 
   /* ---- one row ----
@@ -803,7 +801,7 @@ export function renderFlows(host, handlers = {}) {
     if (art) mark.dataset.art = art;
     mark.appendChild(el('span', 'fl-initials', nameOf(marketOf(p)).replace(/^\w+:/, '').slice(0, 2)));
     row.appendChild(mark);
-    if (art && state.logos.has(art)) paintArt(mark);
+    if (art && hasArt(art)) paintArt(mark);
     /* No hash and no colon. Those are the reference CHANNEL's grammar, and it is writing sentences
        into a chat window; this is a table with a column headed MARKET and another headed PRICE, so
        the hashtag, the colon and the word "at" are all punctuation pointing at nothing. */
@@ -1171,7 +1169,10 @@ export function renderFlows(host, handlers = {}) {
   /* The marks come after the rows, always: a feed paints the moment it has prints, and waiting on
      a picture from another host before drawing a liquidation would trade the thing this window is
      for against decoration. */
-  state.logoTimer = setInterval(() => void loadLogos(), LOGO_MS);
+  state.logoTimer = setInterval(pollArt, LOGO_MS);
+  /* Another view on this page confirming art is this feed's news too - one watchlist opening fills
+     in every mark this feed was still waiting on. */
+  state.offArt = onArt(fillArt);
 
   /* Everything this mount owns, released together: its stream, its document-level listener, and
      its own DOM. Leaving the root behind was survivable when a view owned the tab and the tab was
@@ -1183,7 +1184,7 @@ export function renderFlows(host, handlers = {}) {
       state.src?.close();
       state.dead = true;
       clearInterval(state.logoTimer);
-      clearTimeout(state.logoSoon);
+      state.offArt?.();
       document.removeEventListener('pointerdown', state.onDoc, true);
       root.remove();
     },
