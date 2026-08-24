@@ -1091,10 +1091,10 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    height: 34px;
-    padding: 0 14px 0 11px;
+    height: var(--m-ctl);
+    padding: 0 16px 0 12px;
     border: 1px solid color-mix(in srgb, var(--ink) 14%, transparent);
-    border-radius: 17px;
+    border-radius: 20px;
     background: color-mix(in srgb, var(--bg) 78%, transparent);
     -webkit-backdrop-filter: blur(18px) saturate(.9);
     backdrop-filter: blur(18px) saturate(.9);
@@ -1213,7 +1213,18 @@
    * else. They had drifted to 32, 34 and 36 across five files, all of them under the floor and
    * none of them agreeing. They sit in a horizontal scroller, so the whole cost of fixing this is
    * six points of height on one row. */
+  /* HEIGHT AND WIDTH. A tab sizes to its own word, and "FX" is two characters - so the asset
+     class that is hardest to hit is the one with the shortest name. Same for "All" on the wire
+     and "5" on the profile board: a chip at the right height and 26 points wide is still a miss,
+     and it is always the shortest label, which is always the one you reach for. */
   .ip-pill, .ip-tab, .im-cat { min-height: var(--m-ctl); }
+  .ip-tab, .im-cat { min-width: var(--m-ctl); }
+  .nw-chip, .chip.tpf-chip, .lv-tf { min-width: 34px; }
+  /* The ladder strip's own ellipsis, which is one glyph wide. */
+  .ladder-bar .ctl { min-width: 34px; }
+  /* The colour swatch: touch.css gives it 40 x 34, which is the desktop's dense metric grown a
+     little rather than this device's. */
+  .cf-swatch { height: var(--m-ctl); }
   /* The wire's categories live INSIDE a 46-point header rather than in a strip of their own, so
      at forty they fill it edge to edge and stop reading as chips at all - the lit one becomes a
      tab. Thirty-four keeps the pill and still clears the floor by more than the rows beneath it,
@@ -1248,7 +1259,12 @@
   .win .btn, .msheet .btn { min-height: var(--m-ctl); }
   /* The object tree's per-row verbs: show, lock, delete, at twenty points square. */
   .ot-btn { min-width: 32px; min-height: 32px; }
+  /* A CHECKBOX ROW IS TOGGLED BY ITS ROW. The box itself stays 28 - a 40-point native checkbox
+     is a slab, and the thing that has to be 40 is the TARGET, not the glyph. settings-dialog.js
+     makes the whole 52-point row press it on a phone, which is both a bigger target than any
+     checkbox and the behaviour every phone settings list already has. */
   input[type="checkbox"].fld-input { width: 28px; height: 28px; min-height: 28px; }
+  .fld:has(input[type="checkbox"].fld-input) { cursor: pointer; }
   .set-foot .btn, .th-foot .btn, .win-foot .btn { min-height: var(--m-ctl); }
 
   /* The news wire's own chrome - the source and search buttons; its chips are above.
@@ -1291,6 +1307,20 @@
      plate ends, reads exactly like text that failed to render. A control strip standing on a
      field of data should hide what is under it or not be there. */
   .lv-toprow.lv-strip { background: var(--panel); backdrop-filter: none; }
+  /* THE STRIP SCROLLS RATHER THAN CLIPPING. Measured at 360: the period chips take 206, the Hits
+     latch 34 and the camera 34, which leaves the readout twenty-one points - and the readout is
+     `overflow: hidden`, so "C 77,622  -183.00 (-0.24%)" was laid out to 467 and simply painted
+     nowhere. The change is the one fact on that band that is not printed anywhere else on the
+     map, so it must not be the thing that silently disappears. Too much for the width is a
+     scroller; it is only a bug when the width lies about it. */
+  .lv-toprow.lv-strip {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .lv-toprow.lv-strip::-webkit-scrollbar { display: none; }
+  .lv-toprow.lv-strip > * { flex: 0 0 auto; }
+  .lv-legend { overflow: visible; }
   .lv-tf, .lv-market { padding: 0 12px; }
   .lv-shot { min-width: 34px; }
 

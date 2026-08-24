@@ -24,6 +24,7 @@ import { openWindow, closeWindow } from './window.js';
 import { withAppearanceDefaults } from './appearance.js';
 import { lucide } from './icons.js';
 import { norm, tokenise, haystacks, score } from './search-match.js';
+import { PHONE } from './device.js';
 
 const WIN_ID = 'settings';
 
@@ -581,7 +582,16 @@ export function renderPage(page, S, commit, ctx, onAction) {
          the label column collapses to fifty pixels and the words wrap to four lines behind the
          checkbox. The class is what lets the narrow layout stack it instead of squeezing it. */
       const row = el('div', 'fld' + (built.length >= 4 ? ' fld-dense' : '') + (off ? ' fld-disabled' : ''));
-      row.appendChild(labelFor(spec, spec.label || built[0].field.label));
+      const multiLabel = labelFor(spec, spec.label || built[0].field.label);
+      /* A MULTI ROW WHOSE FIRST CONTROL IS THE SWITCH is still a labelled switch - "Override
+         Cluster Text color" names the checkbox, and the colour well beside it is what the switch
+         turns on. Single rows have pointed their label at their control since forms existed;
+         these never did, so on the one row shape where the box is smallest the two hundred
+         points of words next to it did nothing at all. */
+      if (built[0].input.type === 'checkbox' && built[0].input.id) {
+        multiLabel.htmlFor = built[0].input.id;
+      }
+      row.appendChild(multiLabel);
       const cell = el('div', 'fld-multi');
       for (const b of built) {
         /* Each control in a multi row names itself on hover. In `dOpen [x][swatch][swatch]` the
@@ -617,6 +627,19 @@ export function renderPage(page, S, commit, ctx, onAction) {
     if (built.input.id) rowLabel.htmlFor = built.input.id;
     row.appendChild(rowLabel);
     row.appendChild(built.input);
+    /* AND ON A PHONE THE WHOLE ROW DOES IT.
+     *
+     * The label is a real target on a desktop because it is two hundred pixels of text beside a
+     * 16-point box. On a phone the box is 28 and the label is one or two words, which leaves most
+     * of a 52-point row inert - you press beside the words and nothing happens, which reads as a
+     * setting that would not take. The row is the target now, which is what every phone settings
+     * list does. Not for text or number fields: a tap there has to reach the caret. */
+    if (PHONE && built.input.type === 'checkbox' && !built.field.disabled && !off) {
+      row.addEventListener('click', (e) => {
+        if (e.target === built.input || e.target.closest('label, input, button, select')) return;
+        built.input.click();
+      });
+    }
     const help = (typeof spec === 'object' && spec.help) || built.field.help;
     if (help) row.appendChild(el('div', 'fld-help', help));
     if (typeof spec === 'object' && spec.tip) row.title = spec.tip;
