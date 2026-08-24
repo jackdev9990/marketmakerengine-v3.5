@@ -169,10 +169,17 @@ const away = await fr.evaluate(() => {
     n: cells.length,
     said: cells.filter((c) => /% away/.test(c.textContent)).length,
     dashed: cells.filter((c) => c.textContent.trim() === '--').length,
+    /* WHAT THE ODD ONE ACTUALLY SAID. This reads a live account, so the shape of its positions
+       changes on its own; when it fails, the counts alone leave the next reader guessing which of
+       the two states was missing and what was there instead. */
+    other: cells.filter((c) => !/% away/.test(c.textContent) && c.textContent.trim() !== '--')
+      .map((c) => JSON.stringify(c.textContent.trim().slice(0, 24))).slice(0, 3),
   };
 });
 ok(away.n > 0 && (away.said > 0 || away.dashed === away.n),
-  'the liquidation cell says how far away it is', `${away.said} of ${away.n}, ${away.dashed} fully margined`);
+  'the liquidation cell says how far away it is',
+  `${away.said} of ${away.n}, ${away.dashed} fully margined`
+  + (away.other.length ? `, ${away.other.length} saying ${away.other.join(' ')}` : ''));
 
 /* ---- the switcher menu, which is a menu, which is where the bug was ---- */
 await fr.click('.wv-title .wv-copy');          // the "Wallets" button
