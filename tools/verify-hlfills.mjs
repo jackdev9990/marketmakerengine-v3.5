@@ -140,17 +140,19 @@ if (!view.includes("classList.remove('fresh'")) {
   fail('the arrival class is never removed - every row would keep its compositor layer forever');
 }
 
-/* 14. AN EVENT IS AN ORDER, AND IT HAS TO BE ALLOWED TO FINISH ARRIVING.
+/* 14. ONE ORDER'S FILLS REACH THIS PROCESS BY TWO ROUTES, AND HAVE TO END UP IN ONE ROW.
  *
- * Fills of one forced close reach this process in more than one delivery - a watched wallet's live
- * updates and then the rest of the order - and the window that decides the burst is over used to be
- * shorter than the gap between them. The archive showed it plainly: seventeen pairs, all 2.8 to
- * 3.0 seconds apart, each splitting one in four then three in four. A short window does not lose
- * the event, which would at least be visible; it publishes a quarter of it that looks exactly as
- * authoritative as the whole. */
+ * A watched wallet's live updates and the REST answer for the same order can arrive seconds apart.
+ * The burst key carries the order id, so the window can only ever merge an order with itself - and
+ * if it is shorter than the skew between the two transports, half an event is published as a row
+ * that looks exactly as authoritative as the whole.
+ *
+ * NOT a guard against Hyperliquid's own tranches: the venue liquidates a position in steps, as
+ * separate orders seconds apart, and those are two events and print as two rows. That was the
+ * first reading of the archive here and it was wrong - see the memo at BURST_MS. */
 const burst = Number(/HL_BURST_MS \?\? (\d+)/.exec(liq)?.[1]);
-if (!(burst >= 6000)) {
-  fail(`BURST_MS is ${burst} - fills of one order will be published as several events again`);
+if (!(burst >= 3000)) {
+  fail(`BURST_MS is ${burst} - one order's fills could be published as two events`);
 }
 
 if (bad) {

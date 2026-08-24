@@ -469,22 +469,27 @@ function flush(): void {
  * is the last fill's - the moment it finished. This is what the channels publish: one line, one
  * notional, one price.
  */
-/* EIGHT SECONDS, AND THE ARCHIVE IS WHY.
+/* FOUR SECONDS, AND THE FIRST READING OF THE ARCHIVE WAS WRONG.
  *
- * Two days of recorded rows, audited for the same wallet, coin and side arriving twice inside a
- * few seconds: seventeen cases, every one of them 2.8 to 3.0 seconds apart, and every one splitting
- * in the same ratio - 57.7K then 230.8K, 43.1K then 172.3K, 215.8K then 862.6K. One in four, then
- * three in four. That is not two liquidations. That is ONE order whose fills reached this process
- * in two deliveries - a watched wallet's live updates, then the rest of the same order - with the
- * gap between them just wider than the window that decides an event has finished.
+ * An audit found seventeen pairs of rows for the same wallet, coin and side, every one of them
+ * 2.8 to 3.0 seconds apart and splitting in the same ratio - 57.7K then 230.8K, 25.2K then 100.8K,
+ * one in four then three in four. That reads exactly like one event cut in half by a window that
+ * closed too early, and the window was widened to eight seconds on that reading.
  *
- * The key already carries the ORDER id, so a longer window can only ever merge fills of the same
- * order: it cannot glue two liquidations together, however close they land. What it costs is
- * latency, and a row that appears five seconds later but says the whole truth is worth more than a
- * row that appears at once and says a quarter of it - especially since the quarter looks exactly
- * as authoritative as the whole.
+ * Then two of the pairs were taken back to the venue. Both are TWO ORDERS: XRP oid ...313482, one
+ * fill, $25.2K at 00:46:17.965, and oid ...367461, eighteen fills, $100.8K at 00:46:21.002. Same
+ * wallet, same mark, three seconds apart, different order ids. Hyperliquid liquidates a position in
+ * TRANCHES - a first slice, then the remainder - and every fill inside one of those orders carries
+ * the same millisecond. So two rows is not a defect. It is what happened, and the reference channel
+ * prints it the same way.
+ *
+ * What the window is actually for is narrower, and it is still real: OUR two transports can deliver
+ * one order's fills separately - a watched wallet's live updates, then the same order again in a
+ * REST answer - and the key carries the order id, so the only thing a wider window can ever merge
+ * is one order with itself. Four seconds covers that skew with room to spare; eight was paying
+ * latency on every row for a fault that was not there.
  */
-const BURST_MS = Number(process.env.HL_BURST_MS ?? 8000);
+const BURST_MS = Number(process.env.HL_BURST_MS ?? 4000);
 interface Burst { liq: HlLiquidation; notional: number; timer: NodeJS.Timeout }
 const bursts = new Map<string, Burst>();
 
