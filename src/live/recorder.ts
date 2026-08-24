@@ -17,7 +17,7 @@ import { join } from 'node:path';
 import { startRecording as startBybit } from './bybitLive.js';
 import { tapeFeedFor, TAPE_FEED_VENUES } from './feeds.js';
 import { flushJournal, sweepJournal, journalDir, setJournalRecording } from './tapeJournal.js';
-import { parseTapeCsv, importTrades } from '../ingest/importTape.js';
+import { parseTapeCsv, importTrades, journalOffsetFor, tailWindow } from '../ingest/importTape.js';
 import { startIntegrity } from './integrity.js';
 import { acquireRecorderLock, releaseRecorderLock, recorderLockStatus } from './recorderLock.js';
 
@@ -76,11 +76,11 @@ function recordedPairs(): Array<{ venue: string; symbol: string; start: (s: stri
  * and is still the record. It is loud about it, because a dataset quietly falling behind is its own
  * kind of failure and somebody has to know it is happening.
  *
- * THIS IS A GUARD, NOT THE FIX. The fix is to fold only the tail of a journal already folded, which
- * needs the recorder to carry the running CVD across a partial fold - see the merge rule in
- * importTrades, which lets the tape replace whole bars, and finish(prior.cvdClose), which chains
- * the day from the last COMPLETED day. Get that wrong and today's delta is wrong all day, which is
- * worse than lagging. */
+ * IT IS A BACKSTOP NOW RATHER THAN THE PLAN. Folding only the tail (see tailWindow) means an
+ * ordinary fold reads an hour of journal instead of a day, so this should never fire again. It
+ * stays because the day it does fire is the day something else went wrong - a tail window that
+ * cannot be worked out, a journal out of order, a grid with nothing on disk - and every one of
+ * those falls back to folding the whole file. That is the path that used to kill the process. */
 const HEAP_PER_BYTE = 5.5;
 /* Room the SERVER needs while a fold is running - its own steady heap plus what serving requests
    costs on top. Measured at 30-80MB idle; this is generous on purpose, because being wrong in this
@@ -94,10 +94,10 @@ const HEAP_PER_BYTE = 5.5;
 const HEAP_FLOOR = 150 * 1048576;
 const declined = new Set<string>();
 
-function foldFits(file: string, venue: string, symbol: string, day: string): boolean {
+function foldFits(file: string, venue: string, symbol: string, day: string, fromOffset = 0): boolean {
   let size = 0;
   try {
-    size = statSync(file).size;
+    size = Math.max(0, statSync(file).size - fromOffset);
   } catch {
     return true;                    // unknown size: behave exactly as before
   }
@@ -133,10 +133,8 @@ function foldFits(file: string, venue: string, symbol: string, day: string): boo
  * boot and every fifteen minutes - and a request that arrives in the middle of it simply waits.
  * A yield between files does not make the work cheaper, it makes the worst wait one file long.
  *
- * What it does NOT fix: the whole journal is re-parsed every fold, so the cost grows all day with
- * the file. The honest answer is to fold only the tail of a journal already folded, which means
- * the recorder remembering how far it got - a change worth doing carefully rather than at six in
- * the morning with the site just back up. */
+ * The yield is still worth having now that only the tail is folded: a dataset with nothing on disk
+ * yet, or a journal the seek cannot trust, still falls back to folding the whole file. */
 export async function runJournalImport(): Promise<void> {
   await flushJournal();
   const now = Date.now();
@@ -159,9 +157,13 @@ export async function runJournalImport(): Promise<void> {
          complete day - the largest single piece of work in here. */
       await breathe();
       const file = join(dir, f);
-      if (!foldFits(file, venue, symbol, day)) continue;
-      const byDay = parseTapeCsv(file, venue, symbol);
-      const results = importTrades(venue, symbol, byDay);
+      const from = tailWindow(venue, symbol, day);
+      const offset = from === undefined ? 0 : journalOffsetFor(file, from);
+      /* The guard measures what will actually be READ, not the file: a tail fold of a 200MB
+         journal costs what its last hour costs, which is the point of it. */
+      if (!foldFits(file, venue, symbol, day, offset)) continue;
+      const byDay = parseTapeCsv(file, venue, symbol, offset);
+      const results = importTrades(venue, symbol, byDay, from);
       const written = results.filter((r) => !r.skipped);
       if (written.length) {
         const total = written.reduce((s, r) => s + r.bars, 0);
@@ -198,9 +200,10 @@ export function foldTodaySync(venue: string, symbol: string): void {
   const day = utcDay(now);
   const file = join(journalDir(venue, symbol), `${day}.csv`);
   if (!existsSync(file)) return;
-  if (!foldFits(file, venue, symbol, day)) return;
-  const byDay = parseTapeCsv(file, venue, symbol);
-  importTrades(venue, symbol, byDay);
+  const from = tailWindow(venue, symbol, day);
+  const offset = from === undefined ? 0 : journalOffsetFor(file, from);
+  if (!foldFits(file, venue, symbol, day, offset)) return;
+  importTrades(venue, symbol, parseTapeCsv(file, venue, symbol, offset), from);
 }
 
 /** Start recording every stored symbol and keep the warehouse topped up. */
