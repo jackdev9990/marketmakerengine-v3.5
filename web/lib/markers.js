@@ -37,8 +37,22 @@ const COLUMN_AT = 0.55;
  * stacking into a column of near-misses. */
 const MAX_NUDGE_ROWS = 1;
 
-/** How a level's price is spelled, in one place, because the axis compares against it. */
-const priceText = (price) => full(price, price >= 1000 ? 0 : 2);
+/**
+ * How a level's price is spelled, in one place, because the axis compares against it.
+ *
+ * AND THE DECIMAL COUNT IS THE AXIS'S, NOT THIS FILE'S OWN.
+ *
+ * This printed `price >= 1000 ? 0 : 2`, which is the exact rule the price axis threw out and
+ * documented throwing out: a count taken from the VALUE rather than from the axis step. So a
+ * level tag on the chart read 77,357 while the tag on the axis for that same level - two inches
+ * to the right, same colour, same line - read 77,357.2. Two spellings of one number on one screen
+ * is what "the numbers feel sloppy" is, and it had a second effect nobody could see: the
+ * de-duplication below compares the two strings, so they never matched and a chart with prices
+ * switched on printed every level's number twice.
+ *
+ * `dp` comes from the chart, which derives it once a frame from the axis step.
+ */
+const priceText = (price, dp) => full(price, Number.isFinite(dp) ? dp : (price >= 1000 ? 0 : 2));
 
 /* ONE CORNER RADIUS, SHARED WITH THE AXIS.
  *
@@ -343,6 +357,7 @@ export function drawMarkers(ctx, levels, geom, cfg) {
     s.tags = [];
     if (s.P.labels) {
       s.tags.push({
+        kind: 'label',
         text: s.label,
         pos: resolvePos(s.P.labelPos[s.level], cfg.labelSide, cfg.labelAlign),
         bordered: s.P.labelsBordered,
@@ -351,7 +366,8 @@ export function drawMarkers(ctx, levels, geom, cfg) {
     }
     if (s.P.prices) {
       s.tags.push({
-        text: priceText(s.price),
+        kind: 'price',
+        text: priceText(s.price, cfg.priceDp),
         pos: resolvePos(s.P.pricePos[s.level], cfg.priceSide, cfg.priceAlign),
         bordered: s.P.pricesBordered,
         colour: s.P.lineColors[s.level] || s.P.color,
@@ -398,16 +414,165 @@ export function drawMarkers(ctx, levels, geom, cfg) {
      * line and the number it belongs to, not quite touching. A level line is furniture that spans
      * the chart and ends at the scale, which is where its own number is. */
     s.x1 = geom.plotW || geom.barsW;
-    s.lead = 0;
-    s.trail = 0;
+  }
+
+  /* ------------------------------------------------------------------ layout
+
+   CROWDED NAMES MERGE. THEY DO NOT VANISH, AND THEY DO NOT LEAVE A HOLE BEHIND.
+
+   Two things were wrong with the old arrangement, and on a hard zoom - where four levels land
+   inside one tag height - they showed up together as "the markers glitch":
+
+     - A tag that could not find a clear row was DROPPED. The line stayed, the number stayed on
+       the axis, and the name was simply gone: a dashed line across the chart with nothing saying
+       what it was. That is indistinguishable from a bug, because from the chart's side it IS one.
+     - The gap a tag cuts in its own line was measured BEFORE the tag was placed, from the tag's
+       own width. So a tag that was then nudged a row away - or dropped outright - left its gap
+       behind: a dashed line with a bite taken out of the middle and no label in it. That is the
+       "the dash line gets detached" report, and it was the same bug seen from the other end.
+
+   Both are fixed by the same shape. Names that land inside one row are ONE TAG - dVAH · pdHigh,
+   each name in its own colour - which is what the cluster does when its rows crowd, and for the
+   same reason: merging keeps the information, falling back throws it away. And a line is broken
+   only by a box that WAS ACTUALLY DRAWN, from that box's real rectangle after layout, so a gap in
+   a line always has a name sitting in it. */
+
+  /* One tag height plus a hairline of air, snapped once so every comparison below lands on the
+     same lattice. tagHeight is a whole even number of device pixels and hair is one. */
+  const step = tagHeight(cfg.fontSize, grid) + grid.hair;
+
+  /* How many names one tag will spell before it starts counting instead. Three is the width of a
+     tag that still reads as a name for a line; past that it reads as a sentence. */
+  const MAX_NAMES = 3;
+  const SEP = ' · ';
+  const sepW = ctx.measureText(SEP).width;
+  const muted = withAlpha(PALETTE.ink, 0.5);
+
+  /* Collision is resolved PER COLUMN and per alignment: two tags at the same height at opposite
+     ends of the chart do not overlap, and one above the line does not overlap one below it. */
+  const lanes = new Map();
+  for (const s of shown) {
     for (const t of s.tags) {
-      if (t.pos.align !== 'on') continue;
-      const room = t.w + PAD_X * 2;
-      if (t.pos.side === 'left') s.lead = Math.max(s.lead, room);
-      else s.trail = Math.max(s.trail, room);
+      if (!t.text) continue;
+      const key = `${t.pos.side}|${t.pos.align}`;
+      const lane = lanes.get(key) || [];
+      lane.push({ s, t });
+      lanes.set(key, lane);
     }
   }
 
+  const groups = [];
+  for (const lane of lanes.values()) {
+    /* By height, and a level's name before its price, so a merged tag reads dVAH · 76,609.3
+       rather than the other way round. */
+    lane.sort((a, b) => (a.s.y - b.s.y) || ((a.t.kind === 'price') - (b.t.kind === 'price')));
+    let g = null;
+    for (const e of lane) {
+      const y = grid.snap(e.s.y);
+      /* A new group when this name clears the last one by a whole row, OR when the group has
+         already grown a row tall - so a long ladder of near-misses cannot chain into one tag
+         standing a long way from half the lines it names. */
+      if (!g || y - g.lastY >= step || y - g.minY > step) {
+        g = { side: e.t.pos.side, align: e.t.pos.align, members: [], lastY: y, minY: y, maxY: y };
+        groups.push(g);
+      }
+      g.members.push(e);
+      g.lastY = y;
+      g.maxY = Math.max(g.maxY, y);
+      g.minY = Math.min(g.minY, y);
+    }
+  }
+
+  /* Boxes are worked out for every group before anything is painted, because the lines are drawn
+     first and have to know where the text actually ended up. */
+  const boxes = [];
+  const placed = new Map();
+  for (const g of groups) {
+    /* THE SAME TEXT TWICE IS NOT TWO FACTS. Two levels that round to the same price would spell
+       76,609.3 · 76,609.3; the duplicate is folded away and still counts as drawn, so the axis
+       does not print it a third time. */
+    const segs = [];
+    for (const e of g.members) {
+      const at = segs.find((x) => x.text === e.t.text);
+      if (at) { at.tags.push(e.t); continue; }
+      segs.push({ text: e.t.text, colour: e.t.colour, w: e.t.w, cap: e.t.cap, tags: [e.t] });
+    }
+    let extra = 0;
+    if (segs.length > MAX_NAMES) {
+      extra = segs.length - MAX_NAMES;
+      segs.length = MAX_NAMES;
+    }
+    if (extra) {
+      const text = `+${extra}`;
+      const m = ctx.measureText(text);
+      segs.push({ text, colour: muted, w: m.width, cap: m.actualBoundingBoxAscent, tags: [] });
+    }
+    const w = segs.reduce((a, x) => a + x.w, 0) + sepW * (segs.length - 1);
+
+    const x0In = Math.min(...g.members.map((e) => e.s.x0));
+    const x1In = Math.max(...g.members.map((e) => e.s.x1));
+    const anchor = grid.snap((g.minY + g.maxY) / 2);
+
+    /* A ROW IS ALSO TAKEN BY A CAPTION SOMEBODY ELSE ALREADY DREW. These tags paint last, so a
+       big-trade or liquidation caption at the same height ended up underneath one - two plates,
+       four lines of text, both unreadable. The frame carries what has been claimed. */
+    const claimed = (yy) => {
+      if (!geom.reserved || !geom.reserved.length) return false;
+      const top = yy - step / 2;
+      const bottom = yy + step / 2;
+      const bx1 = g.side === 'left' ? x0In + w + 12 : x1In;
+      const bx0 = g.side === 'left' ? x0In : x1In - w - 12;
+      return geom.reserved.some((b) => !(bx0 > b.x1 || bx1 < b.x0 || top > b.y1 || bottom < b.y0));
+    };
+    const lane = placed.get(`${g.side}|${g.align}`) || [];
+    placed.set(`${g.side}|${g.align}`, lane);
+    const free = (yy) => !lane.some((v) => Math.abs(v - yy) < step);
+
+    /* Step down a row for a caption, bounded - and if no clear row is found the tag KEEPS ITS
+       OWN. A name with something behind it is a smaller loss than a name three rows from the line
+       it belongs to, and both are smaller than no name at all. */
+    let y = anchor;
+    for (let rows = 0; rows < MAX_NUDGE_ROWS && claimed(y); rows++) {
+      const next = y + step;
+      if (!free(next)) break;
+      y = next;
+    }
+    if (!free(y)) y = anchor;
+    lane.push(y);
+
+    /* Step past the top-left block rather than under it - the legend is painted after this. */
+    let x0 = x0In;
+    if (g.side === 'left' && geom.legendH && geom.legendW
+      && y - cfg.fontSize < geom.legendH && x0 < geom.legendW) {
+      x0 = geom.legendW;
+    }
+    const box = labelBox(x0, x1In, y, w, {
+      grid,
+      fontSize: cfg.fontSize,
+      labelSide: g.side === 'left' ? 'Left end' : 'Right end',
+      labelAlign: g.align === 'on' ? 'On the line'
+        : g.align === 'below' ? 'Below the line' : 'Above the line',
+    });
+    g.segs = segs;
+    g.box = box;
+    /* One border for a merged tag: the shared colour when the names agree on one, and muted ink
+       when they do not, because a box drawn in one level's colour around three levels' names is a
+       claim about which one it belongs to. */
+    const colours = new Set(g.members.map((e) => e.t.colour));
+    g.bordered = g.members.some((e) => e.t.bordered);
+    g.border = colours.size === 1 ? [...colours][0] : muted;
+    g.single = segs.length === 1 && g.members.length === 1;
+    boxes.push({ x0: box.bx, y0: box.by, x1: box.bx + box.bw, y1: box.by + box.bh });
+    /* Claimed, so the overlays drawn after this one do not print through it. */
+    if (geom.reserved) {
+      geom.reserved.push({ x0: box.bx, y0: box.by, x1: box.bx + box.bw, y1: box.by + box.bh });
+    }
+    for (const seg of segs) for (const t of seg.tags) t.drawn = box;
+  }
+
+  /* -------------------------------------------------------------------- lines
+
+   A line stops for a box that is actually in its way, and for nothing else. */
   for (const s of shown) {
     if (!s.P.lines) continue;
     ctx.strokeStyle = s.P.lineColors[s.level] || s.P.color;
@@ -416,145 +581,89 @@ export function drawMarkers(ctx, levels, geom, cfg) {
        grid behind it is drawn with. */
     ctx.lineWidth = grid.hair;
     if (s.P.dashed) ctx.setLineDash(dash);
-    ctx.beginPath();
-    const a = grid.snap(s.x0 + s.lead);
-    const b = grid.snap(s.x1 - s.trail);
     const ly = grid.snap(s.y) + grid.hair / 2;
-    ctx.moveTo(Math.min(a, b), ly);
-    ctx.lineTo(Math.max(a, b), ly);
+    const cuts = boxes
+      .filter((b) => ly > b.y0 && ly < b.y1 && b.x1 > Math.min(s.x0, s.x1) && b.x0 < Math.max(s.x0, s.x1))
+      .sort((a, b) => a.x0 - b.x0);
+    ctx.beginPath();
+    let at = Math.min(s.x0, s.x1);
+    const end = Math.max(s.x0, s.x1);
+    for (const c of cuts) {
+      const a = grid.snap(Math.max(at, Math.min(c.x0, end)));
+      if (a - at > 1) { ctx.moveTo(grid.snap(at), ly); ctx.lineTo(a, ly); }
+      at = Math.max(at, c.x1);
+    }
+    if (end - at > 1) { ctx.moveTo(grid.snap(at), ly); ctx.lineTo(grid.snap(end), ly); }
     ctx.stroke();
     if (s.P.dashed) ctx.setLineDash([]);
   }
 
+  /* --------------------------------------------------------------------- tags */
+  for (const g of groups) {
+    const box = g.box;
+
+    /* A LEADER BACK TO THE LINES IT NAMES. A tag sitting anywhere other than on its own line is a
+       tag pointing at the wrong price; a hairline from the box's OUTER edge - the side facing
+       away from the chart, so it never crosses the text - keeps the two attached. One connector
+       for the whole group, spanning every line it speaks for. */
+    const mid = box.by + box.bh / 2;
+    const lo = Math.min(g.minY, mid);
+    const hi = Math.max(g.maxY, mid);
+    if (hi - lo > 1.5) {
+      const lx = grid.snap(g.side === 'left' ? box.bx + box.bw : box.bx - grid.hair) + grid.hair / 2;
+      /* FULL STRENGTH, in the level's own colour. At just over half opacity this was a grey thread
+         nobody saw, so a nudged tag read as a box that had come loose rather than as one hanging
+         off its line. */
+      ctx.strokeStyle = g.border;
+      ctx.lineWidth = grid.hair;
+      ctx.beginPath();
+      ctx.moveTo(lx, grid.snap(lo) + grid.hair / 2);
+      ctx.lineTo(lx, grid.snap(hi) + grid.hair / 2);
+      ctx.stroke();
+    }
+
+    if (g.bordered) {
+      /* A hairline box the height of its own text, on the pixel grid, filled opaque. The
+         reference's markers are chart furniture: one pixel of border in the line's colour, a few
+         pixels of padding, and a fill solid enough that a candle behind the tag never shows
+         through it. The border is INSET by half a device pixel rather than by half a CSS pixel, so
+         the stroke fills one whole pixel instead of half-covering two. */
+      const off = grid.hair / 2;
+      ctx.fillStyle = PALETTE.bg;
+      ctx.strokeStyle = g.border;
+      ctx.lineWidth = grid.hair;
+      roundRect(ctx, box.bx + off, box.by + off, box.bw - grid.hair, box.bh - grid.hair, radius);
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      /* Bare text still needs GROUND: a tag crossing a candle body is unreadable without it. A
+         translucent knockout of the chart's own background, not a box - the glyphs read as printed
+         on the chart rather than pinned to it. */
+      ctx.fillStyle = withAlpha(PALETTE.bg, 0.72);
+      ctx.fillRect(grid.snap(box.bx + 1), box.by, grid.snap(box.bw - 2), box.bh);
+    }
+
+    let x = box.tx;
+    for (let i = 0; i < g.segs.length; i++) {
+      const seg = g.segs[i];
+      const baseline = capBaseline(box, seg.cap, cfg.fontSize, grid);
+      if (i) {
+        ctx.fillStyle = muted;
+        ctx.fillText(SEP, x, baseline);
+        x += sepW;
+      }
+      /* White text in a bordered box, coloured text in a bare one - the reference only colours the
+         glyphs when there is no border to carry the colour. A MERGED tag always colours them:
+         with three names under one border the colour is the only thing saying which line is
+         which. */
+      ctx.fillStyle = g.single && g.bordered ? PALETTE.ink : seg.colour;
+      ctx.fillText(seg.text, x, baseline);
+      x += seg.w;
+    }
+  }
+
   const tagged = [];
   for (const s of shown) {
-    for (const t of s.tags) {
-      if (!t.text) continue;
-
-      /* Collision is resolved PER COLUMN. Two tags at the same height at opposite ends of the
-         chart do not overlap, and pushing one of them down for the other's sake was an invented
-         problem - it was one list of taken heights for the whole pane. */
-      const lane = taken[t.pos.side] || (taken[t.pos.side] = []);
-      /* One tag height plus a hairline of air, measured the way the tag itself is measured, so a
-         nudged tag clears its neighbour by exactly one row rather than by a guess that drifts
-         whenever the padding changes.
-
-         THE LATTICE HAS TO BE ONE LATTICE, and it was two. The candidate height was tested
-         unsnapped against a list of SNAPPED heights, so a tag that had cleared its neighbour by
-         exactly one row could still measure a half pixel short of one and take another - and the
-         error compounded down the column. Squash the price axis until four levels crowd and the
-         fourth tag walked three rows below the line it belonged to, with a hairline stretching
-         back up to it. That is what "the labels got glitched when I zoom and stretch" was.
-
-         Snapped once, up front. tagHeight is a whole even number of device pixels and hair is one,
-         so every step lands back on the same lattice and the comparison is exact. */
-      const step = tagHeight(cfg.fontSize, grid) + grid.hair;
-      /* A ROW IS TAKEN BY ANOTHER TAG, OR BY A CAPTION SOMEBODY ELSE ALREADY DREW.
-       *
-       * These tags paint last, so a big-trade or liquidation caption at the same height ended up
-       * underneath one - two plates, four lines of text, both unreadable. The frame carries what
-       * has been claimed (see geom.reserved), and stepping down a row is the mechanism this loop
-       * already has for exactly this problem. Bounded by the same MAX_NUDGE_ROWS below: a tag
-       * that cannot find a clear row keeps its own, because a name three inches from its line is
-       * worse than a name with something behind it. */
-      const claimed = (yy) => {
-        if (!geom.reserved || !geom.reserved.length) return false;
-        const top = yy - step / 2;
-        const bottom = yy + step / 2;
-        const x1 = t.pos.side === 'left' ? s.x0 + t.w + 12 : s.x1;
-        const x0c = t.pos.side === 'left' ? s.x0 : s.x1 - t.w - 12;
-        return geom.reserved.some((b) => !(x0c > b.x1 || x1 < b.x0 || top > b.y1 || bottom < b.y0));
-      };
-      let y = grid.snap(s.y);
-      let rows = 0;
-      while (lane.some((v) => Math.abs(v - y) < step) || claimed(y)) {
-        y += step;
-        rows++;
-        if (rows > MAX_NUDGE_ROWS) break;
-      }
-      /* A tag that could not find a clear row keeps the one it belongs on: the caption behind it
-         is a smaller loss than a name pointing at the wrong price, and the loop above would
-         otherwise run to the bound and drop the name entirely. */
-      if (rows > MAX_NUDGE_ROWS && claimed(y) && !lane.some((v) => Math.abs(v - grid.snap(s.y)) < step)) {
-        y = grid.snap(s.y);
-        rows = 0;
-      }
-      /* AND IT IS BOUNDED. A tag is a name for a line; past a few rows of travel it stops being
-         one and becomes a box claiming a price it is not at, three inches from the line it means
-         - which is worse than no name, because the line is still drawn and the scale still
-         prints the number. Crowd them harder than this and the extra names drop out. */
-      if (rows > MAX_NUDGE_ROWS) continue;
-      lane.push(y);
-
-      /* Step past the top-left block rather than under it - the legend is painted after this. */
-      let x0 = s.x0;
-      if (t.pos.side === 'left' && geom.legendH && geom.legendW
-        && y - cfg.fontSize < geom.legendH && x0 < geom.legendW) {
-        x0 = geom.legendW;
-      }
-      const box = labelBox(x0, s.x1, y, t.w, {
-        grid,
-        fontSize: cfg.fontSize,
-        labelSide: t.pos.side === 'left' ? 'Left end' : 'Right end',
-        labelAlign: t.pos.align === 'on' ? 'On the line'
-          : t.pos.align === 'below' ? 'Below the line' : 'Above the line',
-      });
-
-      /* Claimed, so the overlays drawn after this one do not print through it. */
-      if (geom.reserved) {
-        geom.reserved.push({ x0: box.bx, y0: box.by, x1: box.bx + box.bw, y1: box.by + box.bh });
-      }
-
-      /* A LEADER BACK TO ITS OWN LINE. Two levels a few dollars apart print at the same height, so
-         the second is pushed down a line - and a tag sitting anywhere other than on its own line
-         is a tag pointing at the wrong price. A hairline from the box back to where the level
-         actually is costs nothing and keeps the two facts attached. It runs from the box's OUTER
-         edge, which is the side facing away from the chart, so it never crosses the text. */
-      if (Math.abs(y - s.y) > 1.5) {
-        const lx = grid.snap(t.pos.side === 'left' ? box.bx + box.bw : box.bx - grid.hair)
-          + grid.hair / 2;
-        /* FULL STRENGTH, in the level s own colour. At just over half opacity this was a grey
-           thread nobody saw, so a nudged tag read as a box that had come loose rather than as one
-           hanging off its line. It is the only thing tying the two together; it should look like
-           the line it comes from. */
-        ctx.strokeStyle = t.colour;
-        ctx.lineWidth = grid.hair;
-        ctx.beginPath();
-        ctx.moveTo(lx, grid.snap(s.y) + grid.hair / 2);
-        ctx.lineTo(lx, grid.snap(box.by + box.bh / 2) + grid.hair / 2);
-        ctx.stroke();
-      }
-
-      if (t.bordered) {
-        /* A hairline box the height of its own text, on the pixel grid, filled opaque. The
-           reference's markers are chart furniture: one pixel of border in the line's colour, a
-           few pixels of padding, and a fill solid enough that a candle behind the tag never shows
-           through it. The previous version was a rounded, translucent, thickly padded badge -
-           which is what made a row of them read as decoration rather than as levels.
-
-           The border is INSET by half a device pixel rather than by half a CSS pixel, so the
-           stroke fills one whole pixel instead of half-covering two, and the box is exactly as
-           wide as it measured itself to be. */
-        const off = grid.hair / 2;
-        ctx.fillStyle = PALETTE.bg;
-        ctx.strokeStyle = t.colour;
-        ctx.lineWidth = grid.hair;
-        roundRect(ctx, box.bx + off, box.by + off, box.bw - grid.hair, box.bh - grid.hair, radius);
-        ctx.fill();
-        ctx.stroke();
-      } else {
-        /* Bare text still needs GROUND: a tag crossing a candle body is unreadable without it.
-           A translucent knockout of the chart's own background, not a box - the glyphs read as
-           printed on the chart rather than pinned to it. */
-        ctx.fillStyle = withAlpha(PALETTE.bg, 0.72);
-        ctx.fillRect(grid.snap(box.bx + 1), box.by, grid.snap(box.bw - 2), box.bh);
-      }
-      /* White text in a bordered box, coloured text in a bare one. The reference only colours the
-         glyphs when there is no border to carry the colour. */
-      ctx.fillStyle = t.bordered ? PALETTE.ink : t.colour;
-      ctx.fillText(t.text, box.tx, capBaseline(box, t.cap, cfg.fontSize, grid));
-      t.drawn = box;
-    }
     /* WHAT THE AXIS STILL HAS TO SAY.
      *
      * A level whose price is already printed at the right-hand end of its own line does not need
@@ -562,7 +671,7 @@ export function drawMarkers(ctx, levels, geom, cfg) {
      * shapes and one fact, which is the doubling that made a chart with prices switched on look
      * cluttered rather than informative. The axis keeps every level that is NOT already spelled
      * out against it. */
-    const spelled = s.tags.some((t) => t.drawn && t.pos.side === 'right' && t.text === priceText(s.price));
+    const spelled = s.tags.some((t) => t.drawn && t.pos.side === 'right' && t.text === priceText(s.price, cfg.priceDp));
     if (!spelled) {
       tagged.push({ price: s.price, y: s.y, colour: s.P.labelColors[s.level] || s.P.color });
     }
@@ -608,7 +717,7 @@ export function drawLastPrice(ctx, price, geom, cfg) {
   }
 
   if (cfg.lastPriceChartLabel) {
-    const label = priceText(price);
+    const label = priceText(price, cfg.priceDp);
     ctx.font = `${cfg.fontSize}px ${cfg.font || PALETTE.mono}`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
@@ -654,7 +763,7 @@ const TICK_OF = { d: 'daily', pd: 'daily', w: 'weekly', pw: 'weekly', m: 'monthl
  * @param {number} chartTick           the chart's own tick, for the "sync with chart" switches
  * @param {string} font
  */
-export function buildMarkerConfig(cfg, chartTick, font, tickOf) {
+export function buildMarkerConfig(cfg, chartTick, font, tickOf, priceDp) {
   const periods = {};
   /* The rounding applied when a level is DRAWN has to be the grid it was MEASURED on, or the two
      disagree and a POC gets nudged off its own row on the way to the screen. The caller owns that
@@ -699,6 +808,8 @@ export function buildMarkerConfig(cfg, chartTick, font, tickOf) {
   }
   return {
     font,
+    /* The chart's own decimal count for prices - see priceText. */
+    priceDp,
     fontSize: cfg('mrk.fontSize'),
     rounded: cfg('mrk.roundedBorders'),
     lineStyle: cfg('mrk.lineStyle'),

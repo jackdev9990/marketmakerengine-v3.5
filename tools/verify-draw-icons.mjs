@@ -19,6 +19,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { DRAW_ICONS, DRAW_STRIP, DRAW_BOX } from '../web/lib/draw-icons.js';
+import { ICONS as CHROME_ICONS } from '../web/lib/icons.js';
 import { moduleText } from './gen-draw-icons.mjs';
 
 const fail = [];
@@ -104,8 +105,16 @@ for (const [name, parts] of Object.entries(DRAW_ICONS)) {
  * family does not have renders an empty square and fails nowhere else. */
 const toolsSrc = readFileSync(fileURLToPath(new URL('../web/lib/tools.js', import.meta.url)), 'utf8');
 const wanted = new Set([...toolsSrc.matchAll(/\bicon:\s*'([\w-]+)'/g)].map((m) => m[1]));
+/* EITHER FAMILY, because tools.js names both. The rail and the flyouts ask the drawing set first
+   and fall through to the chrome set for anything it does not have - that is exactly what
+   chrome.js's icon() does - so a name this family lacks is a fault only when the chrome set lacks
+   it too. Read as "must be a drawing icon", this rule failed on the colour channels, whose pencil
+   and paint bucket are chrome and always were: the button they dress is a colour swatch, not an
+   instrument. */
 for (const name of [...wanted].sort()) {
-  if (!DRAW_ICONS[name]) bad(`web/lib/tools.js names icon '${name}', which this family does not draw`);
+  if (!DRAW_ICONS[name] && !CHROME_ICONS[name]) {
+    bad(`web/lib/tools.js names icon '${name}', which neither family draws`);
+  }
 }
 
 /* ------------------------------------------------------------- 4. GENERATED */
@@ -114,7 +123,33 @@ if (onDisk.replace(/\r\n/g, '\n') !== moduleText().replace(/\r\n/g, '\n')) {
   bad('web/lib/draw-icons.js is not what tools/gen-draw-icons.mjs emits - run the generator');
 }
 
-/* ---------------------------------------------------------------- 5. STRIP */
+/* ------------------------------------------------------------------ 5. MASS
+ *
+ * NO GLYPH IS A SOLID SHAPE.
+ *
+ * The two arrow marks were written with FILL - a bare filled polygon - and came out two and a half
+ * times the ink of the median glyph: a pair of black stamps in a column of drawn marks. That is
+ * the one weight failure this family can have, it is invisible in a diff, and measuring it here
+ * would need a rasteriser. It does not need one: a solid glyph is a glyph that calls FILL, and the
+ * only legitimate callers are the two primitives that build a hairline out of it - OUTLINE, which
+ * pairs an outer polygon with a counter-wound inner one, and HEAD, which is a small arrowhead.
+ *
+ * So the rule is stated where the geometry is written: nothing in the glyph TABLE may call FILL.
+ * tools/_iconmass.mjs rasterises the set when the question is "how heavy", rather than "solid". */
+const genSrc = readFileSync(fileURLToPath(new URL('./gen-draw-icons.mjs', import.meta.url)), 'utf8');
+const tableAt = genSrc.indexOf('export const TV_ICONS');
+if (tableAt < 0) bad('gen-draw-icons.mjs no longer declares TV_ICONS - this rule cannot see the table');
+else {
+  const table = genSrc.slice(tableAt, genSrc.indexOf('export const TV_STRIP'));
+  for (const line of table.split('\n')) {
+    const m = /^\s*([\w]+):/.exec(line);
+    if (/FILL\(/.test(line)) {
+      bad(`${m ? m[1] : 'a glyph'} draws a solid shape (FILL) - use OUTLINE, or HEAD for an arrowhead`);
+    }
+  }
+}
+
+/* ---------------------------------------------------------------- 6. STRIP */
 for (const [name, v] of Object.entries(DRAW_STRIP)) {
   if (!v.box || !Array.isArray(v.parts) || !v.parts.length) bad(`strip glyph ${name}: malformed`);
   if (v.box === DRAW_BOX) bad(`strip glyph ${name}: on the 28 box - it belongs in DRAW_ICONS`);

@@ -4180,6 +4180,7 @@ function draw() {
     boxBorderColor: cfg('cluster.boxBorderColor'),
     boxBorderOpacity: cfg('cluster.boxBorderOpacity'),
     directionCandleThick: cfg('chart.directionCandleThick'),
+    directionCandleWidth: cfg('chart.directionCandleWidth'),
     /* These two were declared in the settings tree and never passed through, so bodies always
      * painted at the draw-time fallback of 85% while wicks painted at 100% - a wick more
      * saturated than its own body, on every candle. */
@@ -5560,6 +5561,9 @@ function draw() {
       const snapX = cfg('grid.snapCrosshair') && S.hover != null
         ? anchorX(S.hover - view.from)
         : x;
+      /* Diagnostic: cheap, read-only, and the only way to prove from outside the canvas that the
+         line follows the hand rather than stepping bar to bar - see verify-crosshair.mjs. */
+      window.__cross = { x: snapX, y, mouseX: x, snapped: !!cfg('grid.snapCrosshair') };
       /* The cursor SET, as the reference offers it: Cross draws the full crosshair; Dot, Arrow,
          Demonstration and Eraser replace the pointer instead.
          Only Cross draws anything: the other cursor types ARE the pointer (lib/cursors.js), so
@@ -6549,18 +6553,6 @@ function chrome() {
      A multiplier is not portable between tools - ours counts exchange ticks, the reference's own
      control is a price step - so two charts both reading "1" can be aggregating over bands ten
      times apart, and then every cluster figure differs for a reason neither screen states. */
-  /* AND THE ROW THAT IS ACTUALLY DRAWN, when the two differ.
-     A merged view aggregates several ticks into one row, so the band a figure covers is not the
-     band the multiplier names. Stating both - "$1 x4" - is what keeps a merged number honest;
-     silently re-aggregating is the whole class of bug this chip was added for. */
-  if ($('tickRow')) {
-    const merged = clusterMerged > 1 ? ` ×${clusterMerged}` : '';
-    $('tickRow').textContent = `${rowHeightLabel()}${merged}${clamped ? '!' : ''}`;
-    $('tickRow').classList.toggle('merged', clusterMerged > 1);
-    $('tickRow').title = clusterMerged > 1
-      ? `rows are merged ${clusterMerged}:1 at this zoom - one row spans ${rowHeightLabel()} x ${clusterMerged}`
-      : '';
-  }
   /* Icon buttons carry the CURRENT mode on the tooltip; the info row states it in the legend,
      which is where the reference prints it (CL: / TXT:). Setting textContent here would erase
      the icons, the same way the timeframe caret was once erased. */
@@ -7834,14 +7826,30 @@ const endDrag = (e) => {
 };
 cv.addEventListener('pointerup', endDrag);
 cv.addEventListener('pointercancel', endDrag);
-cv.addEventListener('pointerleave', () => {
-  endDrag();
+const dropCursor = () => {
+  if (!S.cursor && S.hover == null && !S.markHover) return;
   S.hover = null;
   S.cursor = null;
   S.markHover = null;
   infoRow(null);
   schedule();
+};
+cv.addEventListener('pointerleave', () => {
+  endDrag();
+  dropCursor();
 });
+/* A CROSSHAIR LEFT BEHIND BY A POINTER THAT NEVER LEFT.
+ *
+ * `pointerleave` is the only thing that clears the cross, and it does not fire when the pointer
+ * stops existing for other reasons: alt-tab to another window, a click that moves focus to a
+ * different app, the desktop switching away. The last frame stays on the canvas, so the chart
+ * keeps a dashed vertical standing on the live candle - "a weird dashed line where I had my cross"
+ * - until a mouse event happens to repaint it away. It reads as a stray drawing, which is worse
+ * than a stale pointer: it looks like the chart drew something.
+ *
+ * Focus leaving the window means the pointer is no longer over anything here. */
+addEventListener('blur', dropCursor);
+document.addEventListener('visibilitychange', () => { if (document.hidden) dropCursor(); });
 
 cv.addEventListener('wheel', (e) => {
   e.preventDefault();
@@ -8002,6 +8010,34 @@ addEventListener('message', (e) => {
   /* The shell's own surface was clicked: a context menu open here has lost its claim on the
      pointer and goes, exactly as it would for a click anywhere in this document. */
   if (m.t === 'dismiss') { closeMenus(); return; }
+  /* THE WORKSPACE CHANGED THEME, in some other panel. Relayed by the shell with no payload: this
+     document re-reads the same stored settings, so there is one source of truth rather than a
+     value copied from frame to frame.
+     Only the two appearance keys are taken across. Replacing this panel's whole settings tree
+     would also overwrite anything it holds that has not been written yet, and a theme change is
+     not a reason to do that. `lastTheme`/`lastChrome` move in step or the next apply() here would
+     see a difference that is not real and announce it straight back. */
+  if (m.t === 'theme') {
+    try {
+      const stored = loadSettings();
+      const theme = v(stored, 'appearance.theme');
+      const chromeTheme = v(stored, 'appearance.chromeTheme');
+      if (theme !== lastTheme) {
+        lastTheme = theme;
+        setV(S.settings, 'appearance.theme', theme);
+        applyAppearance(theme, S.settings);
+      }
+      if (chromeTheme !== lastChrome) {
+        lastChrome = chromeTheme;
+        setV(S.settings, 'appearance.chromeTheme', chromeTheme);
+        applyChromeTheme(chromeTheme);
+      }
+      applyPalette(S.settings.colors && S.settings.colors.fields);
+      chrome();
+      draw();
+    } catch { /* a panel that cannot read the settings keeps the palette it booted with */ }
+    return;
+  }
   if (m.t === 'layout' && Number.isFinite(m.panels)) { S.shellPanels = m.panels; return; }
   /* The shell accepted a dropped tab as a new panel: the tab has moved house, so it leaves
      here. Guarded to never empty the strip - the single-tab case was sent as a copy. */
@@ -9747,6 +9783,12 @@ if ($('keysBtn')) $('keysBtn').addEventListener('click', () => openShortcuts());
   /* Spelled out rather than built from an index: the class audit reads these files literally, and
      a name assembled at runtime is a class it cannot see and reports as unstyled. */
   const FIT_STEPS = ['fit-1', 'fit-2', 'fit-3'];
+  /* Assigned by the arrows block below. The fit runs on content changes that the arrows' own
+     observer cannot see - pinning an indicator, switching symbol - and it CHANGES the overflow,
+     which is the only thing the arrows are about. Leaving them out of that path left the bar
+     seventeen pixels short of its own end with no arrow standing and no fade: a strip that is
+     scrollable and says nothing about it, which is content quietly cut off. */
+  let syncArrows = () => {};
   if (bar) {
     const fit = () => {
       /* The steps STACK - fit-2 is worn on top of fit-1, not instead of it - so each one only
@@ -9756,6 +9798,7 @@ if ($('keysBtn')) $('keysBtn').addEventListener('click', () => openShortcuts());
         if (bar.scrollWidth <= bar.clientWidth + 1) break;
         bar.classList.add(step);
       }
+      syncArrows();
     };
     /* Pinning an indicator or switching symbol changes the row's CONTENT without changing the
        bar's own size, and a ResizeObserver cannot see that - so paintChrome calls this too. */
@@ -9774,6 +9817,7 @@ if ($('keysBtn')) $('keysBtn').addEventListener('click', () => openShortcuts());
          arrow wears its own soft shadow whenever it is standing. */
       bar.classList.toggle('clip-r', !atR);
     };
+    syncArrows = sync;
     L.addEventListener('click', () => bar.scrollBy({ left: -240, behavior: 'smooth' }));
     R.addEventListener('click', () => bar.scrollBy({ left: 240, behavior: 'smooth' }));
     bar.addEventListener('scroll', sync, { passive: true });

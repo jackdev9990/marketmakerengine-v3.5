@@ -31,7 +31,9 @@ const page = await browser.newPage({ viewport: { width: 1500, height: 980 } });
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
 page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
-await page.goto('http://localhost:8080/chart.html?panel=p1', { waitUntil: 'domcontentloaded' });
+/* The port is not a fact about this gate: several sessions share one tree and one machine, so a
+   second server on another port is the normal case rather than the exception. */
+await page.goto(process.env.URL ?? 'http://localhost:8080/chart.html?panel=p1', { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(6500);
 
 /* 1. GEOMETRY. The numbers are the reference's own, measured off its running toolbar. */

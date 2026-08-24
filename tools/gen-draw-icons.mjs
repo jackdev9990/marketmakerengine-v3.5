@@ -243,8 +243,15 @@ export const TV_ICONS = {
     RECT(4, 21.5, 20, 3.5, 1.75)],
   /* A line that ends in a point: the arrow, and the two marks that stamp one. */
   arrowTool: [L(6, 22, 18.2, 9.8), HEAD(23, 5, 1, -1, 8, 3.4), RING(4.5, 23.5)],
-  arrowMarkUp: [FILL([[14, 3], [22, 13], [17.5, 13], [17.5, 25], [10.5, 25], [10.5, 13], [6, 13]])],
-  arrowMarkDown: [FILL([[14, 25], [22, 15], [17.5, 15], [17.5, 3], [10.5, 3], [10.5, 15], [6, 15]])],
+  /* OUTLINED, like everything else in this column.
+   *
+   * These two were the only SOLID glyphs in the family - a filled block of ink beside fifty-four
+   * hairlines, two and a half times the weight of the median glyph. On the rail they read as two
+   * black stamps in a column of drawn marks, which is the "small solid shapes" failure the header
+   * of this file warns about, arrived at from the other direction. The silhouette is the same
+   * arrow; only the weight joins the family. */
+  arrowMarkUp: [OUTLINE([[14, 3], [22, 13], [17.5, 13], [17.5, 25], [10.5, 25], [10.5, 13], [6, 13]])],
+  arrowMarkDown: [OUTLINE([[14, 25], [22, 15], [17.5, 15], [17.5, 3], [10.5, 3], [10.5, 15], [6, 15]])],
 
   /* -- shapes -------------------------------------------------------------
      Widened until the difference survives 13px: a slightly-squashed circle does not read as an

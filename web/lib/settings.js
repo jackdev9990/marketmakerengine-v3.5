@@ -13,7 +13,7 @@ import { DASH_NAMES } from './draw.js';
  */
 
 import { exoGroups } from './settings-exo.js';
-import { RANGE_OPTIONS } from './dom-ranges.js';
+import { GROUP_OPTIONS } from './dom-ranges.js';
 import { BINS as BOOK_BINS } from './booklines.js';
 import { SESSION_ZONES } from './session-time.js';
 
@@ -307,7 +307,19 @@ export function defaults() {
            Merging draws K ticks as one row instead, which is what the tick multiplier does by
            hand. Off restores the old behaviour exactly: rows stay one tick and the ladder
            disappears below the floor above. */
-        clusterAutoMerge: bool('Merge rows when zoomed out', true,
+        /* OFF, on his verdict and on the reference tools' behaviour both.
+           
+           His: "the ticks become bigger when I zoom out, in a weird way. It's, like, too big.
+           Looks glitching." The reference tools: Exocharts' own Font/Candle page documents a
+           MINIMUM CLUSTER HEIGHT TO SHOW TEXT and an auto-font size - the text hides and the rows
+           stay one tick. Sierra Chart's answer is a manual "Volume at Price Multiplier" and, when
+           the numbers still do not fit, "increase the horizontal bar spacing". Neither re-lattices
+           the ladder as you zoom, and a row whose price band changes while you move is a row you
+           cannot read a level off.
+           
+           So the default is what every desk tool does: one tick per row, text hides first, cells
+           second, candles never. The switch stays for the reach. */
+        clusterAutoMerge: bool('Merge rows when zoomed out', false,
           'Draws several ticks as one cluster row when a single tick is too short to see, so the '
           + 'footprint stays on screen as you zoom out instead of falling back to candles. Cell '
           + 'numbers are never merged - a printed figure is always one tick.'),
@@ -335,6 +347,13 @@ export function defaults() {
           + 'buckets on floor(price / tick), live and in every stored day. A centred grid would '
           + 're-bucket the whole archive rather than change the display, so it is not a toggle.'),
         directionCandleThick: bool('Direction candle thick', false),
+        /* THREE, which is the reference tool's own `directionCandleWidth` on twenty-one of the
+           owner's twenty-five tabs. Ours was a share of the bar - 18%, capped at 14 - so the mark
+           grew with the zoom and covered the ladder it summarises. Zero restores that proportional
+           rule for anyone who wants it. */
+        directionCandleWidth: num('Candle width over clusters (px)', 3, 0, 24, 1,
+          'How wide the candle is drawn when a footprint is under it. Constant, so it means the '
+          + 'same thing at every zoom. Zero goes back to sizing it as a share of the bar.'),
         candleBorderWidth: num('Candle border width', 1, 1, 8, 1),
         /* Solid. A body at 75% over a dark ground is a washed candle, and it was the default: the
            chart opened looking faded and nothing said why. Every tool people know draws the body
@@ -360,7 +379,7 @@ export function defaults() {
            answer. The danger was never the merge, it was the SILENCE: the toolbar carries the
            multiplier ("$10 x2") and the chart says how many ticks a row holds, for as long as a
            row holds more than one. Zoom back in and both disappear along with the merge. */
-        clusterMergeText: bool('Merge numbers too when zoomed out', true,
+        clusterMergeText: bool('Merge numbers too when zoomed out', false,
           'Off, cluster numbers hide once rows are too short to print into. On, several ticks '
           + 'are drawn and summed into one row so the figures stay on screen further out - the '
           + 'same thing a coarser tick does, and the toolbar says which row height is in use.'),
@@ -516,11 +535,11 @@ export function defaults() {
         dock: pick('Where it lives', 'Right panel', ['Right panel', 'Floating window'],
           'The panel docks to the right of the chart and its left edge drags to resize. The '
           + 'window floats over it. Same ladder either way.'),
-        range: pick('How far it reaches', 'Fit', RANGE_OPTIONS,
-          'The slice of price the column covers, above and below the spread. The row size is '
-          + 'worked out from this and the height available, rather than being set directly - a '
-          + 'tick multiple is an implementation detail, not a control. Fit shows the whole book '
-          + 'the venue publishes, which is the setting for "where is size actually parked".'),
+        group: pick('Row size', 'Fit', GROUP_OPTIONS,
+          'How much price one ladder row covers, as a multiple of the venue tick - the same '
+          + 'control every order book has, and the toolbar prints the price it works out to. '
+          + 'Fit sizes it so the whole book the venue publishes lands in the column at once; '
+          + 'Chart takes the chart tick, so one ladder row is one footprint row.'),
         traded: pick('Traded volume at price', 'Off', ['Off', 'Session', '5m', '1m'],
           'Volume that has actually traded at each price, drawn behind the price column. The book '
           + 'says who is willing; this says who did - a wall nobody has traded into is a very '
@@ -1028,7 +1047,19 @@ export function defaults() {
           'Dotted reads as a line at distance, as quiet texture up close.'),
         showYGrid: bool('Show Y grid', true),
         showCrosshair: bool('Show CrossHair', true),
-        snapCrosshair: bool('Snap CrossHair', true),
+        /* OFF, and that is a deliberate reversal.
+         *
+         * Snapped, the vertical line jumps from candle to candle: the hand moves smoothly and the
+         * ruler arrives in steps, one per bar. On a wide footprint bar that step is most of an
+         * inch. "It's like it stops on each candle, but that's not what I wanted - I want it to be
+         * smooth" is the whole report, and it is the correct instinct: a crosshair is a pointer,
+         * not a selection. What is SELECTED still snaps - the legend, the panes and the time chip
+         * all read the bar under the cursor - so nothing that names a bar changes; only the line
+         * that follows the hand does.
+         *
+         * Anyone who wants the old behaviour has it one click away, in the quick menu and on the
+         * Grid page. */
+        snapCrosshair: bool('Snap CrossHair', false),
         zoomToCursor: bool('Zoom to cursor', true),
         /* The reference's [C] cycle, stated as a setting: what one wheel notch means. Time-axis
            zoom is the default because the price axis is auto-fitted here by default, and a
@@ -1291,6 +1322,11 @@ const KEY = 'orderflow.settings.v7';
  * keys a change has made stale, drops exactly those, and records that it ran. */
 const PATCH_KEY = 'orderflow.settings.patched';
 const PATCHES = [
+  /* THE BOOK'S REACH BECAME A ROW SIZE. `domWin.range` asked "how far, in per cent" and derived
+     the row size from it, which is a control no order book anywhere has; it is now `domWin.group`,
+     a tick multiple, the way Bybit, Binance, OKX and the Exocharts DOM all express it. A saved
+     workspace holds every field, so the dead one is dropped rather than left to fail validation. */
+  { id: 'dom-group-not-range-2026-08-25', drop: { domWin: ['range'] } },
   { id: 'oi-restore-candles-2026-08-23', drop: { oi: ['candles', 'textType', 'fillOpacity'] } },
   /* The on-chart book became a depth histogram (length = size) and three of its old fields -
      extend, weight, maxThickness - no longer exist; the ones that survived carry new defaults
@@ -1331,6 +1367,16 @@ const PATCHES = [
    *
    * cluster.overrideTextColor / textColor take the white pair; chart.clusterMergeText takes the
    * new on. Anything set deliberately from here stays set. */
+  /* MERGED NUMBERS BACK OFF, on his own verdict after using them: "they don't show each tick...
+     the ticks become bigger when I zoom out, in a weird way, too big. Looks glitching."
+     
+     He is right, and the reason is worth keeping: a merge factor that changes with the zoom means
+     the price band a row covers changes as you move, so the ladder re-lattices under the cursor.
+     For the FILLS that is a fair trade - a coarse cell beats no cell - and it stays. For the
+     NUMBERS it is not: a figure is a claim about a price level, and a level that keeps changing
+     height while its number changes with it reads as the chart making things up. The control
+     survives for anyone who wants the reach. */
+  { id: 'cluster-numbers-per-tick-2026-08-25', drop: { chart: ['clusterMergeText', 'clusterAutoMerge', 'directionCandleWidth'] } },
   {
     id: 'cluster-white-numbers-2026-08-24',
     drop: {
@@ -1338,6 +1384,12 @@ const PATCHES = [
       chart: ['clusterMergeText', 'clusterMinFontSize'],
     },
   },
+  /* THE CROSSHAIR FOLLOWS THE HAND. Snapping is now off by default, and a default only ever
+     reaches a browser that has never stored anything - opening the settings dialog once pins every
+     field - so without this the answer to "I want it to be smooth" would be a source change that
+     nobody's own chart ever showed. Anyone who has deliberately switched snapping on since gets it
+     back with one click. */
+  { id: 'crosshair-follows-the-hand-2026-08-25', drop: { grid: ['snapCrosshair'] } },
   {
     id: 'bigtrades-placed-not-arranged-2026-08-24',
     drop: {
