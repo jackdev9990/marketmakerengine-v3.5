@@ -108,7 +108,46 @@ const status = {
   slices: 0, orders: 0, candidates: 0, asks: 0, errors: 0, found: 0, mids: 0, waiting: 0, dropped: 0,
 };
 
-export const hlTwapStatus = () => ({ ...status, queued: queue.length, urgent: urgent.length, announced: announced.size });
+/* WHAT SIZE IS A TWAP, ACTUALLY.
+ *
+ * The publish floor is a guess and has been twice - two hundred and fifty thousand, then fifty
+ * thousand, then ten million - and at ten million the feed has printed none at all. Guessing again
+ * is not the way to settle it, and it does not have to be: by the time a start reaches this line
+ * its notional is already computed, so the sizes are free to keep. Every discovered start is
+ * counted into a band whatever the floor does with it, which turns "what should the floor be" into
+ * a reading rather than an argument - and answers the question the floor is really asking, which is
+ * how many rows an hour a reader would see.
+ *
+ * Buckets are decades because the answer is an order of magnitude, not a number. */
+const BANDS = [10_000, 100_000, 1_000_000, 10_000_000, 100_000_000];
+const bandCount = new Array(BANDS.length + 1).fill(0);
+let bandSince = 0;
+function countBand(usd: number) {
+  if (!bandSince) bandSince = Date.now();
+  let i = 0;
+  while (i < BANDS.length && usd >= (BANDS[i] as number)) i++;
+  bandCount[i] = (bandCount[i] ?? 0) + 1;
+}
+/* Read as: how many starts an hour land at or above each decade, at the rate seen so far. */
+function bandReport() {
+  const hours = bandSince ? (Date.now() - bandSince) / 3_600_000 : 0;
+  const out: Record<string, number> = {};
+  let atOrAbove = 0;
+  for (let i = bandCount.length - 1; i >= 1; i--) {
+    atOrAbove += bandCount[i] ?? 0;
+    out[`>=${(BANDS[i - 1] as number) / 1000}K`] = hours > 0.02 ? Math.round((atOrAbove / hours) * 10) / 10 : atOrAbove;
+  }
+  return { perHour: out, seen: bandCount.reduce((a, b) => a + b, 0), hours: Math.round(hours * 100) / 100 };
+}
+
+export const hlTwapStatus = () => ({
+  ...status,
+  queued: queue.length,
+  urgent: urgent.length,
+  announced: announced.size,
+  floorUsd: TWAP_USD,
+  sizes: bandReport(),
+});
 
 async function refreshMids(): Promise<void> {
   for (const dex of DEXES) {
@@ -244,6 +283,7 @@ async function ask(address: string): Promise<void> {
       const usd = size * px;
       announced.add(id);
       if (announced.size > 5000) { for (const v of announced) { announced.delete(v); break; } }
+      countBand(usd);
       if (usd < TWAP_USD) continue;
       status.found++;
       sink?.({
