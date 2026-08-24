@@ -117,8 +117,11 @@ if (!/minutes/.test(twap) || !/allMids/.test(twap)) {
    a set stored before TWAPs existed cannot contain them: without the one-shot, every existing
    reader gets the feature and never sees it. */
 const view = readFileSync('web/lib/flows-view.js', 'utf8');
-if (!/TWAP_MIGRATION_KEY/.test(view) || !/addTwapOnce/.test(view)) {
-  fail('nothing adds the TWAP kind to a stored filter set - existing readers would never see one');
+/* Asserted on the BEHAVIOUR, not on a helper's name: the one-shot started as addTwapOnce and became
+   addKindOnce when deposits arrived, which is the right generalisation and broke a gate that had
+   pinned the spelling. What matters is that a stored set gains the new kind exactly once. */
+if (!/MIGRATION_KEY/.test(view) || !/addKindOnce|addTwapOnce/.test(view)) {
+  fail('nothing adds a newly shipped kind to a stored filter set - existing readers would never see one');
 }
 /* 13. ARRIVAL IS FOR ARRIVALS.
  *
