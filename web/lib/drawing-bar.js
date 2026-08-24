@@ -270,6 +270,11 @@ export function sync(canvas, geom, change) {
     let top = r.top + bounds.y1 - bar.offsetHeight - 10;
     // flip below when the drawing sits against the top of the pane
     if (top < r.top + 4) top = r.top + bounds.y2 + 10;
+    /* AND CLAMPED, because "above, or else below" has a third case: an object as tall as the pane
+       has room for the bar at neither end, and the flip then put it off the bottom of the canvas
+       - a selected drawing whose toolbar had simply left the screen. Pinned inside the plot, it
+       rides the edge nearest the object instead of leaving. */
+    top = Math.max(r.top + 4, Math.min(top, r.bottom - bar.offsetHeight - 4));
     /* Clamped to the WINDOW as well as to the canvas. The bar is `position: fixed`, so the window
        is the frame it actually lives in - and on a phone the canvas can be pushed right by the
        object panel, which makes the canvas's own right edge the wrong ceiling. */

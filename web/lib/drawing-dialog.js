@@ -472,7 +472,7 @@ function openFrvpDialog(id, onChange) {
     page.appendChild(row('Rows Layout', pick('rowsLayout', ROW_LAYOUTS, paintInputs)));
     /* ONE field, named the way the reference names it, meaning whatever the layout above says it
        means - two fields would imply the two numbers coexist, and they do not.
-       Under AUTOMATIC it means nothing, because the count comes off the range's own length. It is
+       Under AUTOMATIC it means nothing, because the row is one tick of the chart's own grid. It is
        still drawn, disabled, with the reason under it: a control that cannot work here is more
        honest visible and explained than quietly missing, which is the rule the settings window
        next door already follows for the twenty-seven of its fields in the same position. */
@@ -481,7 +481,7 @@ function openFrvpDialog(id, onChange) {
     if (auto) sizeField.disabled = true;
     page.appendChild(row('Row Size', sizeField));
     if (auto) {
-      const note = el('div', 'dd-note dd-sub', 'Chosen from the length of the range.');
+      const note = el('div', 'dd-note dd-sub', 'One row per tick of the chart’s grid.');
       page.appendChild(note);
     }
     page.appendChild(row('Volume', pick('volume', VOLUME_MODES)));

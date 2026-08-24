@@ -1033,6 +1033,23 @@ export function boundsOf(id, g) {
   if (!Number.isFinite(x1)) return null;
   // full-width shapes have no meaningful horizontal centre, so anchor them where they were placed
   if (d.type === 'hline' || d.type === 'hray') return { x1: pts[0].x, y1, x2: pts[0].x, y2 };
+  /* A PROFILE IS NOT ITS HANDLES.
+   *
+   * Every other drawing's outline passes through its points, so a box round the points is a box
+   * round the object. A fixed-range profile's points ride a horizontal rail through the MIDDLE of
+   * a histogram that is as tall as the range - so the box above was a zero-height line across the
+   * object's waist, and the toolbar that sits "above the drawing" landed squarely on top of the
+   * profile it was there to edit. Which is exactly what a tool looks like when nobody has looked
+   * at it: chrome parked on the data.
+   *
+   * The painter already computes the body's extent for the cluster text and the hit test, so this
+   * asks the same function rather than inventing a third answer. */
+  if (d.type === 'frvp') {
+    const lay = histogramLayout(d, g);
+    if (lay && Number.isFinite(lay.by0) && Number.isFinite(lay.by1)) {
+      return { x1, y1: Math.min(y1, lay.by0), x2, y2: Math.max(y2, lay.by1) };
+    }
+  }
   return { x1, y1, x2, y2 };
 }
 

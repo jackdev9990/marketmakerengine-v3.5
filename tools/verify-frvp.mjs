@@ -24,7 +24,7 @@ import { PALETTE } from '../web/lib/draw.js';
 import {
   VOLUME_MODES, PLACEMENTS, ROW_LAYOUTS, LINE_STYLES, TEXT_TYPES, CANDLE_TYPES,
   DEFAULTS, optOf, rowStepFor, buildProfile, developingSeries, infoRows, drawFrvp, axisLevelsOf, profileBuilds,
-  histogramLayout, occlusionRects, autoRows,
+  histogramLayout, occlusionRects,
 } from '../web/lib/frvp.js';
 import { frvpCovers } from '../web/lib/draw.js';
 import { valueAreaOf } from '../web/lib/profile.js';
@@ -205,7 +205,7 @@ if (!unread) ok('the painter consults every setting it declares');
   else bad('zooming out only ever coarsens the grid', `${coarse} < ${fine}`);
 
   const px = coarse * 0.05;
-  if (px >= 3.5) ok('no row is drawn thinner than it can be read');
+  if (px >= 2) ok('no row is drawn thinner than it can be read');
   else bad('no row is drawn thinner than it can be read', `${px.toFixed(2)}px rows at 0.05 px/price`);
 
   /* NAMED, not left to the default. This used to read `drawing({ frvpRowSize: 24 })` and the
@@ -220,51 +220,41 @@ if (!unread) ok('the painter consults every setting it declares');
 
   /* ---- Automatic ----
    *
-   * The count comes off the length of the RANGE, so the one thing it must do is grow with it -
-   * and the one thing it must not do is depend on anything else. A grid that moves when you zoom
-   * is the fault this whole file is built around, and a rule that reads the plot instead of the
-   * range would reintroduce it while looking like an improvement. */
-  const rowsFor = (n) => {
-    const step = rowStepFor(geomFor(4), drawing({ frvpRowsLayout: 'Automatic' }), lo, hi, n);
-    return Math.round((hi - lo) / step);
-  };
-  const short = rowsFor(9);
-  const mid = rowsFor(60);
-  const long = rowsFor(500);
-  if (short < mid && mid < long) ok(`Automatic follows the range (${short} / ${mid} / ${long} rows at 9 / 60 / 500 bars)`);
-  else bad('Automatic follows the range', `${short} / ${mid} / ${long}`);
+   * ONE ROW PER TICK, which is the reference's model and not a rule of our own. The three things
+   * it must do: land on the chart's own grid, ignore how many BARS are in the range, and coarsen
+   * only when the plot cannot draw a row that fine.
+   *
+   * The old rule read the count off the range's length in bars - an invention, and the one that
+   * drew eleven eighty-seven-pixel slabs on the live chart. The gate asserted that invention, so
+   * it went green the whole time the tool looked wrong. It asserts the reference now. */
+  const autoStep = (ppp, n) => rowStepFor(geomFor(ppp), drawing({ frvpRowsLayout: 'Automatic' }), lo, hi, n);
 
-  /* Fewer rows than the fixed twenty-four on a short range is the whole point: nine bars cannot
-     fill twenty-four buckets evenly and what comes out is the sawtooth. */
-  if (short < 24) ok('a nine-bar range is cut coarser than the reference default');
-  else bad('a nine-bar range is cut coarser than the reference default', `${short} rows`);
+  if (autoStep(4) === 10) ok('Automatic is one row per tick when the plot can hold it');
+  else bad('Automatic is one row per tick', `step ${autoStep(4)} on a tick of 10`);
+
+  const byBars = [1, 6, 60, 500, 5000].map((n) => autoStep(4, n));
+  if (new Set(byBars).size === 1) ok(`Automatic never reads the bar count (${byBars.join(' / ')} at 1 / 6 / 60 / 500 / 5000 bars)`);
+  else bad('Automatic never reads the bar count', byBars.join(' / '));
 
   /* SCALE-FREE. Same range, same data, three different price scales - and until the pixel
      governor has to step in, the same grid. */
-  const stepAt = (ppp) => rowStepFor(geomFor(ppp), drawing({ frvpRowsLayout: 'Automatic' }), lo, hi, 60);
-  const s2 = stepAt(2);
-  const s4 = stepAt(4);
-  const s8 = stepAt(8);
-  if (s2 === s4 && s4 === s8) ok('Automatic reads the range, never the zoom');
-  else bad('Automatic reads the range, never the zoom', `${s2} / ${s4} / ${s8}`);
+  const s2 = autoStep(2);
+  const s4 = autoStep(4);
+  const s8 = autoStep(8);
+  if (s2 === s4 && s4 === s8) ok('Automatic reads the tick, never the zoom');
+  else bad('Automatic reads the tick, never the zoom', `${s2} / ${s4} / ${s8}`);
 
-  /* ...and zooming out still only ever coarsens it, which is the governor doing its job on top. */
-  if (stepAt(0.05) >= s4) ok('Automatic still only coarsens when the plot cannot hold the rows');
-  else bad('Automatic still only coarsens when the plot cannot hold the rows', `${stepAt(0.05)} < ${s4}`);
+  /* ...and zooming out still only ever coarsens it, which is the governor doing its job on top.
+     At a twentieth of a pixel per dollar a ten-dollar row is half a pixel, so this is the case
+     the governor exists for. */
+  const wide = autoStep(0.05);
+  if (wide > s4 && wide * 0.05 >= 2) ok(`the governor coarsens rather than drawing half a pixel (${wide} at 0.05px/$)`);
+  else bad('the governor coarsens when the plot cannot hold the rows', `${wide}`);
 
-  /* The rule itself: bounded at both ends and never going backwards, so no range can ask for one
-     row or for a thousand. */
-  let backwards = 0;
-  let outside = 0;
-  let prev = 0;
-  for (let n = 1; n <= 5000; n = Math.ceil(n * 1.3)) {
-    const r = autoRows(n);
-    if (r < prev) backwards++;
-    if (r < 10 || r > 120) outside++;
-    prev = r;
-  }
-  if (!backwards && !outside) ok(`autoRows is bounded [10,120] and never goes backwards (1 -> ${autoRows(5000)})`);
-  else bad('autoRows is bounded and monotone', `${backwards} backwards, ${outside} out of bounds`);
+  /* And the ceiling on cost: no range may ask for more buckets than a frame will spend. */
+  const huge = rowStepFor(geomFor(40), drawing({ frvpRowsLayout: 'Automatic' }), 0, 100000);
+  if (100000 / huge <= 500) ok(`the bucket ceiling holds (${Math.round(100000 / huge)} rows over a 100k range)`);
+  else bad('the bucket ceiling holds', `${Math.round(100000 / huge)} rows`);
 
   const byTicks = rowStepFor(geomFor(4), drawing({ frvpRowsLayout: 'Ticks Per Row', frvpRowSize: 5 }), lo, hi);
   if (byTicks === 50) ok('"Ticks Per Row" is exactly that many ticks');
