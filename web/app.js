@@ -3337,6 +3337,55 @@ function draw() {
     plotW,
   };
   window.__colEdges = S.colEdges; // diagnostic: cheap, read-only, useful in the field
+
+  /* THE FOOTPRINT'S DENSITY, AND THEREFORE WHERE A BAR IS, decided here rather than beside the
+   * cluster pass that used to own it. The x-grid, the time axis and the panes all have to place
+   * a bar, and two of the three run before that pass - so with the anchor derived down there the
+   * gridline under a footprint candle was drawn half a slot away from it. Nothing here reads
+   * anything the pass sets; it is pure arithmetic over the viewport, the tick and the layout. */
+  const dense = cfg('chart.fastMode') && bw < cfg('chart.fastModeRatio');
+  /* Is a footprint ladder actually being drawn? Void means candles only. */
+  const clusterOn = cfg('chart.clusterMode') !== 'Void';
+  const cellH = (tick / (S.vp.priceHi - S.vp.priceLo)) * L.price.h;
+  /* ---- ROWS MERGE RATHER THAN VANISH ----
+   *
+   * How many ticks are drawn as one row, so that a row still clears the floor at this zoom. One
+   * on any view where a tick is already tall enough, which is every view the chart is read at
+   * closely - so the ordinary case is bit-for-bit what it was.
+   *
+   * See mergeCells() in draw.js for the three rules that keep this honest; the short version is
+   * that it sums, it never invents, and the cell TEXT is never merged. */
+  /* NUMBERS NEVER MERGE, structurally rather than by luck. A row tall enough to print into is
+     already tall enough to see, so the two conditions cannot both want to be true - but the
+     text floor is a setting, and someone who lowers it is entitled to keep their numbers rather
+     than have the rows silently coarsen underneath them. */
+  const clusterTextOn = cfg('chart.textMode') !== 'None' && !dense
+    && cellH >= cfg('chart.minClusterHeightForText');
+  const mergeK = clusterOn && !clusterTextOn && cfg('chart.clusterAutoMerge')
+    ? mergeFactor(cellH, Math.max(cfg('chart.minClusterPx'), cfg('chart.clusterMergePx'))) : 1;
+  const clusTick = tick * mergeK;
+  const clusCellH = cellH * mergeK;
+  const showClusters = cfg('chart.showMainChart')
+    && clusCellH >= cfg('chart.minClusterPx') && bw >= 2;
+  /* diagnostic: cheap, read-only. The numbers that decide whether a footprint is on screen at
+     all, so a probe can state WHY it is not instead of guessing from pixels. */
+  window.__clusDiag = { mode: cfg('chart.clusterMode'), bw, cellH, clusCellH, mergeK, tick, count: S.vp.count, showClusters };
+  clusterMerged = showClusters && mergeK > 1 ? mergeK : 0;
+
+  /* WHERE A BAR ACTUALLY IS, which stops being the middle of its slot the moment the footprint
+   * splits that slot in two.
+   *
+   * Once a cluster grid is wide enough to earn it, the candle stands in its own LEFT gutter and
+   * the cells take the rest - the reference's arrangement and the owner's own words. Everything
+   * BELOW the price pane went on measuring from the slot's CENTRE, so on a 328px bar the open
+   * interest candle sat 151 pixels to the right of the candle it belongs to. Measured, not
+   * guessed: candle wicks at 68 / 397 / 725 / 1050 against OI columns centred on 217 / 544 / 873
+   * / 1201, same frame. "It should be on the same linear vertical axis line."
+   *
+   * One anchor, derived once, so the panes and the crosshair can never disagree with the candle
+   * about where a bar is. With no gutter it IS the slot centre and not a pixel moves. */
+  const gutterW = showClusters && cw >= 90 ? Math.min(26, cw * 0.18) : 0;
+  const anchorX = gutterW ? (k) => barX(k) - (cw - gutterW) / 2 : barX;
   /* The marks of the last frame, for a probe that has to point at one. Read-only, and the same
      list the readout itself matches against - a test that computed its own coordinates would be
      testing its own arithmetic. */
@@ -3558,11 +3607,13 @@ function draw() {
     ctx.strokeStyle = PALETTE.grid;
     ctx.setLineDash(gridDash);
     for (const t of tt) {
-      /* The SAME x the candles use - the centre of the tick's bar, CPL gutter and sub-bar pan
-         included. This pass had a private `i * bw`, which parted company with the pane grid
-         below (which did include them) whenever the gutter was open or a drag held a fraction
-         of a bar: one tick, two gridlines, a dogleg at every pane boundary. */
-      const x = Math.round(barX(t.index)) + 0.5;
+      /* The SAME x the candles use - the bar's own anchor, CPL gutter and sub-bar pan included.
+         This pass had a private `i * bw`, which parted company with the pane grid below (which
+         did include them) whenever the gutter was open or a drag held a fraction of a bar: one
+         tick, two gridlines, a dogleg at every pane boundary. And the anchor rather than the slot
+         centre, or on a footprint the gridline for 13:00 runs down the middle of that bar's
+         CELLS while the candle it labels stands half a slot to its left. */
+      const x = Math.round(anchorX(t.index)) + 0.5;
       if (x > cplW + barsW) continue;
       ctx.beginPath();
       ctx.moveTo(x, 0);
@@ -3755,28 +3806,6 @@ function draw() {
      profile BAR LENGTH setting - so one control drove two unrelated things and the reference's
      own pair of controls behaved as one. Bar length is resolved per bar inside the renderer now,
      from that same setting, which is where it belongs. */
-  const dense = cfg('chart.fastMode') && bw < cfg('chart.fastModeRatio');
-  /* Is a footprint ladder actually being drawn? Void means candles only. */
-  const clusterOn = cfg('chart.clusterMode') !== 'Void';
-  const cellH = (tick / (S.vp.priceHi - S.vp.priceLo)) * L.price.h;
-  /* ---- ROWS MERGE RATHER THAN VANISH ----
-   *
-   * How many ticks are drawn as one row, so that a row still clears the floor at this zoom. One
-   * on any view where a tick is already tall enough, which is every view the chart is read at
-   * closely - so the ordinary case is bit-for-bit what it was.
-   *
-   * See mergeCells() in draw.js for the three rules that keep this honest; the short version is
-   * that it sums, it never invents, and the cell TEXT is never merged. */
-  /* NUMBERS NEVER MERGE, structurally rather than by luck. A row tall enough to print into is
-     already tall enough to see, so the two conditions cannot both want to be true - but the
-     text floor is a setting, and someone who lowers it is entitled to keep their numbers rather
-     than have the rows silently coarsen underneath them. */
-  const clusterTextOn = cfg('chart.textMode') !== 'None' && !dense
-    && cellH >= cfg('chart.minClusterHeightForText');
-  const mergeK = clusterOn && !clusterTextOn && cfg('chart.clusterAutoMerge')
-    ? mergeFactor(cellH, Math.max(cfg('chart.minClusterPx'), cfg('chart.clusterMergePx'))) : 1;
-  const clusTick = tick * mergeK;
-  const clusCellH = cellH * mergeK;
   /* The cluster pass reads its bars through here. The SHADE BASIS reads them through the same
      function, because a basis measured over one-tick rows and spent on rows of twelve of them
      saturates every cell on the screen - the two have to be looking at the same ladder. */
@@ -3885,27 +3914,6 @@ function draw() {
      The width floor comes down with it: five pixels was the width a two-column PROFILE needs,
      applied to every mode including the ones that need none, and it is the reason a zoomed-out
      one-minute chart went bare. A colour-encoded cell reads at two. */
-  const showClusters = cfg('chart.showMainChart')
-    && clusCellH >= cfg('chart.minClusterPx') && bw >= 2;
-  /* diagnostic: cheap, read-only. The numbers that decide whether a footprint is on screen at
-     all, so a probe can state WHY it is not instead of guessing from pixels. */
-  window.__clusDiag = { mode: cfg('chart.clusterMode'), bw, cellH, clusCellH, mergeK, tick, count: S.vp.count, showClusters };
-  clusterMerged = showClusters && mergeK > 1 ? mergeK : 0;
-
-  /* WHERE A BAR ACTUALLY IS, which stops being the middle of its slot the moment the footprint
-   * splits that slot in two.
-   *
-   * Once a cluster grid is wide enough to earn it, the candle stands in its own LEFT gutter and
-   * the cells take the rest - the reference's arrangement and the owner's own words. Everything
-   * BELOW the price pane went on measuring from the slot's CENTRE, so on a 328px bar the open
-   * interest candle sat 151 pixels to the right of the candle it belongs to. Measured, not
-   * guessed: candle wicks at 68 / 397 / 725 / 1050 against OI columns centred on 217 / 544 / 873
-   * / 1201, same frame. "It should be on the same linear vertical axis line."
-   *
-   * One anchor, derived once, so the panes and the crosshair can never disagree with the candle
-   * about where a bar is. With no gutter it IS the slot centre and not a pixel moves. */
-  const gutterW = showClusters && cw >= 90 ? Math.min(26, cw * 0.18) : 0;
-  const anchorX = gutterW ? (k) => barX(k) - (cw - gutterW) / 2 : barX;
 
   /* Bid-Ask prints two numbers per cell and needs about twice the width of Volume or Delta. At a
      phone's bar width that is the difference between a full footprint and none at all, and the
@@ -4812,9 +4820,9 @@ function draw() {
     ctx.lineWidth = 1;
     ctx.setLineDash(cfg('grid.style') === 'Solid' ? [] : [1, 2]);
     for (const t of tt) {
-      /* Bar CENTRE, same as the price pane's pass above and the label below - the line, the
+      /* The bar's ANCHOR, same as the price pane's pass above and the label below - the line, the
          candle it crosses and the timestamp under it are one object in three places. */
-      const x = Math.round(barX(t.index)) + 0.5;
+      const x = Math.round(anchorX(t.index)) + 0.5;
       if (x > cplW + barsW) continue;
       for (const pane of L.list) {
         ctx.beginPath();
@@ -5155,7 +5163,7 @@ function draw() {
   ctx.font = `${cfg('grid.timeAxisFontSize')}px ${fontStack(cfg('chart.font'))}`;
   ctx.textAlign = 'center';
   for (const t of tt) {
-    const x = barX(t.index);
+    const x = anchorX(t.index);
     const label = formatTick(t.ts, t.step, tz());
     const half = ctx.measureText(label).width / 2;
     /* NUDGED IN, NOT DROPPED.
