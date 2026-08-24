@@ -144,20 +144,26 @@ check('the feed floor is the measured one', min && Number(min[1].replace(/_/g, '
    run of them IS the cascade. This is the check that the line does not come back by accident. */
 check('no cascade summary is built', !/CASCADE_|fl-cascade/.test(view));
 
-/* WHAT THE FEED OPENS ON. Liquidations, the imminent ones, and the announced size - the three
-   about a position at three distances. Deposits and staking are switches, not defaults: they are
-   money arriving and HYPE leaving the market, which is not the question this window is opened
-   for. Read out of the code rather than trusted, because a default is the one setting nobody
-   ever chooses on purpose. */
+/* WHAT THE FEED OPENS ON, and it is ONE thing now.
+ *
+ * "Just the liquidations by default, in settings so you can add the realized and other things like
+ * TWAP, realized, or those other ones." A window called Liquidations opens on liquidations; the
+ * imminent warnings, the announced TWAP size, the large closes, deposits and staking are all still
+ * built and recorded, and each is one switch with a live count beside it. Read out of the code
+ * rather than trusted, because a default is the one setting nobody ever chooses on purpose. */
 const kinds = /const DEFAULT_KINDS = \[([^\]]*)\]/.exec(view);
 const opens = kinds ? kinds[1].split(',').map((k) => k.trim().replace(/'/g, '')).filter(Boolean) : [];
-check('the feed opens on the three it is for',
-  opens.length === 3 && ['liq', 'imminent', 'twap'].every((k) => opens.includes(k)),
+check('the feed opens on liquidations and nothing else',
+  opens.length === 1 && opens[0] === 'liq',
   `code [${opens.join(', ')}]`);
-/* And the migration that took the other three away from existing readers is still in place -
-   without it the new default reaches nobody who has ever opened the feed. */
+/* And the migrations that take the other kinds away from existing readers are still in place -
+   without them a narrower default reaches nobody who has ever opened the feed. */
 check('and the readers who already had deposits on get the new default once',
   /QUIET_MIGRATION_KEY/.test(view) && /dropKindsOnce\(kinds, QUIET_KINDS, QUIET_MIGRATION_KEY\)/.test(view));
+check('and the ones who already had imminent and TWAP on get it too',
+  /LIQONLY_MIGRATION_KEY/.test(view)
+  && /const LIQONLY_KINDS = \['imminent', 'twap'\]/.test(view)
+  && /dropKindsOnce\(kinds, LIQONLY_KINDS, LIQONLY_MIGRATION_KEY\)/.test(view));
 /* The explosion bands, which are thresholds about how LOUD a row is. */
 const boom = new Map();
 for (const t of rows) {

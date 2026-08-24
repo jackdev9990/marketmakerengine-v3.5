@@ -207,23 +207,22 @@ const KINDS_KEY = 'orderflow.flows.kinds.v1';
  * for a large profit. Any of them can be switched off; the name of the window is the thing it is
  * FOR, not an inventory of what is in it. */
 const KIND_ORDER = ['liq', 'imminent', 'twap', 'deposit', 'stake', 'close'];
-/* THE THREE THIS WINDOW IS OPENED FOR, and nothing else.
+/* ONE KIND BY DEFAULT, AND IT IS THE ONE ON THE DOOR.
  *
- * "We don't want to see deposits - only show liquidations, imminent and TWAP by default, and then
- * they can filter the rest in in the settings."
+ * "Just the liquidations by default, in settings so you can add the realized and other things like
+ * TWAP, realized, or those other ones."
  *
- * Deposits and staking are money ARRIVING and HYPE leaving the market: real events, both built,
- * both cheap to carry, and neither of them the question somebody opens a liquidation feed to ask.
- * A column that answers three questions at once answers none of them at a glance, and the two
- * quiet kinds were the ones diluting it - a wallet funding an account has nothing to do with a
- * position being forced out at a price.
+ * It was three - liquidations, imminent warnings and TWAPs - and three is already a feed answering
+ * more than one question. A window called Liquidations opens on liquidations; everything else this
+ * recording carries is one switch away in the filter panel, with a live count beside it, and stays
+ * on once it is turned on.
  *
- * OFF IS A BETTER DEFAULT THAN GONE. All six kinds are still switches in the filter panel with
- * live counts beside them, so turning deposits back on is one click and the recording never stops
- * carrying them. What the header calls "changed" is measured against THIS, not against everything
- * being on - a default that reports itself as a modification teaches a reader to ignore the one
- * place the chrome has to say the feed is narrowed. */
-const DEFAULT_KINDS = ['liq', 'imminent', 'twap'];
+ * OFF IS A BETTER DEFAULT THAN GONE. All six kinds are still built, still recorded and still
+ * switches - what changed is only what a fresh install, and a reader who has never touched the
+ * panel, sees first. What the header calls "changed" is measured against THIS, not against
+ * everything being on: a default that reports itself as a modification teaches a reader to ignore
+ * the one place the chrome has to say the feed is narrowed. */
+const DEFAULT_KINDS = ['liq'];
 const kindsAreDefault = (set) => set.size === DEFAULT_KINDS.length && DEFAULT_KINDS.every((k) => set.has(k));
 const KIND_LABEL = { liq: 'Liquidations', imminent: 'Imminent', twap: 'TWAPs', deposit: 'Deposits', stake: 'Staking', close: 'Large closes' };
 /* A row with no kind is a liquidation - the recording carried none before the other three existed,
@@ -265,6 +264,11 @@ const TWAP_MIGRATION_KEY = 'orderflow.migrated.flowsTwap';
    are theirs again: turn deposits back on and they stay on through every later load. */
 const QUIET_MIGRATION_KEY = 'orderflow.migrated.flowsQuiet';
 const QUIET_KINDS = ['deposit', 'stake', 'close'];
+/* AND THE SAME ARGUMENT AGAIN, one step further: the default is liquidations alone now, so the
+   readers who already have imminent and TWAP in their stored set - everyone who has opened this
+   window - would never see the change. Once, keyed, and after that their switches are theirs. */
+const LIQONLY_MIGRATION_KEY = 'orderflow.migrated.flowsLiqOnly';
+const LIQONLY_KINDS = ['imminent', 'twap'];
 /* A NEW EVENT KIND IS INVISIBLE TO EVERYONE WHO HAS ALREADY USED THE FEED, which is the whole
  * point of remembering their switches and is also a way to ship a feature nobody sees.
  *
@@ -308,7 +312,8 @@ const loadKinds = () => {
     const set = new Set(Array.isArray(raw) && raw.length ? raw : DEFAULT_KINDS);
     const kinds = set.size ? set : new Set(DEFAULT_KINDS);
     addKindOnce(kinds, 'twap', TWAP_MIGRATION_KEY);
-    return dropKindsOnce(kinds, QUIET_KINDS, QUIET_MIGRATION_KEY);
+    dropKindsOnce(kinds, QUIET_KINDS, QUIET_MIGRATION_KEY);
+    return dropKindsOnce(kinds, LIQONLY_KINDS, LIQONLY_MIGRATION_KEY);
   } catch { return new Set(DEFAULT_KINDS); }
 };
 

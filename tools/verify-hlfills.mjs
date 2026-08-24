@@ -74,6 +74,19 @@ if (!/function hasFreshClose\(/.test(liq)) {
 if (!/CLOSE_PROBE_USD/.test(liq)) fail('the close re-ask has no floor - every exit would cost a REST lookup');
 if (!/sum >= CLOSE_PROBE_USD/.test(liq)) fail('the close re-ask judges single fills rather than the order');
 
+/* 4c. THE BOOKS THIS TAPE WATCHES ARE THE VENUE'S, NOT A LIST IN THIS FILE.
+ *
+ * A liquidation is only seen if the victim turns up as an aggressor on a market we subscribed to.
+ * The builder dexes were hardcoded to `xyz` while the venue lists eleven, and the reference channel
+ * printed two `io:SNDK` liquidations - EntropyIO - in one forwarded window with nothing here
+ * listening to that book. The names are asked for; the env var is an override. Bounded by a volume
+ * floor and a total cap, because every extra market is a subscription on a one-vCPU box. */
+if (!/type: 'perpDexs'/.test(liq)) fail('the builder dexes are hardcoded - a new book will never be watched');
+if (!/HL_LIQ_DEXES \?\? ''/.test(liq)) fail('HL_LIQ_DEXES is still the source of truth rather than an override');
+if (!/DEX_TOTAL/.test(liq) || !/DEX_MIN_VOL/.test(liq)) {
+  fail('the dex tail has no cap or no volume floor - a dozen empty books would be subscribed to');
+}
+
 /* 5. THE SLOT CAP IS THE VENUE'S, AND WE STAY UNDER IT. Fifteen per connection is where the venue
    refuses; a rotation reuses a slot the moment it unsubscribes, so the margin is what stops a race
    in the venue's own bookkeeping costing a wallet a five-second timeout. */

@@ -985,29 +985,72 @@ async function topCoins(limit: number, tries = 4): Promise<string[]> {
   return [];
 }
 
-/* THE BUILDER DEXES BELONG ON THE TAPE TOO.
+/* THE BUILDER DEXES BELONG ON THE TAPE TOO - ALL OF THEM, AND NOT BY NAME.
  *
  * `xyz` is the stocks and commodities book, and it is not a curiosity: the reference channel
  * publishes its liquidations and its TWAPs beside everything else, and this feed has recorded
  * xyz liquidations for weeks - found the roundabout way, through a victim who also traded a coin
  * we were watching. Watching the book directly is what makes them arrive on their own.
  *
- * A dozen rather than forty. The whole dex turns over less than the fifth-largest perp, so the
- * tail of it is quiet enough that subscribing to it would spend candidate lookups on nothing. */
+ * IT WAS HARDCODED TO `xyz` AND THE VENUE HAS ELEVEN. Their channel printed two `io:SNDK`
+ * liquidations - EntropyIO, a two-asset dex - inside one forwarded window, and nothing here was
+ * listening to that book at all. A list of dex names written into this file is a list that is
+ * wrong the day somebody deploys the twelfth, so the names are ASKED FOR (`perpDexs`) and the
+ * environment variable is now an override rather than the source of truth.
+ *
+ * BOUNDED BY WHAT ACTUALLY TRADES, not by the number of books. Every extra market is a
+ * subscription and a share of one vCPU, and most of these dexes turn over less in a day than the
+ * fifth-largest perp does in an hour - so a dex contributes only markets above a volume floor, at
+ * most a dozen each, and the whole tail is capped. A dex with nothing trading on it costs one
+ * question at boot and no subscriptions.
+ */
 const DEX_COINS = Number(process.env.HL_LIQ_DEX_COINS ?? 12);
-const DEXES = String(process.env.HL_LIQ_DEXES ?? 'xyz').split(',').map((s) => s.trim()).filter(Boolean);
+/* The whole builder tail, against ~100 core markets. Enough for every dex that has a real book;
+   small enough that it cannot crowd the majors off a one-vCPU box. */
+const DEX_TOTAL = Number(process.env.HL_LIQ_DEX_TOTAL ?? 40);
+/* A day's turnover under this is a market nobody is being liquidated on. */
+const DEX_MIN_VOL = Number(process.env.HL_LIQ_DEX_MIN_VOL ?? 1_000_000);
+/* An explicit list wins - for a box that must watch one book and nothing else. Empty means ASK. */
+const DEXES = String(process.env.HL_LIQ_DEXES ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+
+/** The builder dexes the venue currently lists. `perpDexs` answers with a null for core first. */
+async function dexNames(): Promise<string[]> {
+  if (DEXES.length) return DEXES;
+  try {
+    const res = await fetch(INFO_URL, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ type: 'perpDexs' }),
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (!res.ok) return ['xyz'];
+    const list = await res.json() as Array<{ name?: string } | null>;
+    const names = (Array.isArray(list) ? list : [])
+      .map((d) => String(d?.name ?? '').trim())
+      .filter(Boolean);
+    return names.length ? names : ['xyz'];
+  } catch {
+    /* The stocks book is the one this feed is known to need; the rest arrive on the next refresh. */
+    return ['xyz'];
+  }
+}
 
 async function dexCoins(): Promise<string[]> {
-  if (!DEX_COINS || !DEXES.length) return [];
+  if (!DEX_COINS || !DEX_TOTAL) return [];
   const out: string[] = [];
-  for (const dex of DEXES) {
-    const got = await topCoinsOnce(DEX_COINS, dex);
-    if (got) out.push(...got);
+  for (const dex of await dexNames()) {
+    if (out.length >= DEX_TOTAL) break;
+    const got = await topCoinsOnce(DEX_COINS, dex, DEX_MIN_VOL);
+    if (!got) continue;
+    for (const c of got) {
+      if (out.length >= DEX_TOTAL) break;
+      out.push(c);
+    }
   }
   return out;
 }
 
-async function topCoinsOnce(limit: number, dex = ''): Promise<string[] | null> {
+async function topCoinsOnce(limit: number, dex = '', minVol = 0): Promise<string[] | null> {
   try {
     const res = await fetch(INFO_URL, {
       method: 'POST',
@@ -1021,7 +1064,7 @@ async function topCoinsOnce(limit: number, dex = ''): Promise<string[] | null> {
       name: u.name,
       vol: Number(ctxs?.[i]?.dayNtlVlm ?? 0),
     }));
-    const out = rows.filter((r) => r.name && Number.isFinite(r.vol))
+    const out = rows.filter((r) => r.name && Number.isFinite(r.vol) && r.vol >= minVol)
       .sort((a, b) => b.vol - a.vol).slice(0, limit).map((r) => r.name);
     return out.length ? out : null;
   } catch {

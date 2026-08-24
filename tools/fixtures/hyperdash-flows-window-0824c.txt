@@ -1,0 +1,104 @@
+# Forwarded verbatim by the owner, 2026-08-24 night: ~2.5 hours of the reference channel, carrying
+# every kind it publishes - liquidations, imminent warnings, bridge deposits, cascades, a 5m volume
+# surge and the daily market summary. Stamps are the channel's own local time (UTC+2).
+# Read by tools/verify-flow-coverage.mjs and tools/study-hyperdash-filters.mjs.
+[2026-08-24 14:39] Hyperdash Flows: Large Deposit - $3.07M by Wintermute #1 0xecb63caa47c7c4e77f60f1ce858cf28dc2b82b00
+[2026-08-24 14:42] Hyperdash Flows: #BTC Liquidated Short: $77.49K at $78,844.00 0xb3f64511d878bbf91ce2d1922ba33ed6c9e4d027
+[2026-08-24 14:42] Hyperdash Flows: #BTC Liquidated Short: $111.74K at $78,900.44 0x93c80f304814b931dcbc9bf056de244874b70dbd BOOM1
+[2026-08-24 14:42] Hyperdash Flows: #BTC Liquidated Short: $60.87K at $78,902.00 0xb1c2e4a420c5ddc1813399dd3333f82725cb8026
+[2026-08-24 14:42] Hyperdash Flows: #BTC Liquidated Short: $96.74K at $78,960.65 0xfdeeb27279e566335c7870ba9aa272e25bd43c26
+[2026-08-24 14:42] Hyperdash Flows: #BTC Liquidated Short: $63.29K at $78,965.00 0xb87c705e79d20795a244f502308a58fbda6a7005
+[2026-08-24 14:46] Hyperdash Flows: Large Deposit - $7.00M 0x87f9cD15f5050A9283b8896300f7c8cf69EcE2cf
+[2026-08-24 14:46] Hyperdash Flows: #BTC Liquidated Short: $81.66K at $78,945.00 0x7e476976700e4177bbbf3a90c921409d114b630c
+[2026-08-24 14:47] Hyperdash Flows: #BTC Liquidated Short: $72.35K at $78,999.64 0xc148b4319c87e34a673e81324c8201f430e16303
+[2026-08-24 14:47] Hyperdash Flows: #BTC Liquidated Short: $105.32K at $78,990.00 0x00e83b0016b688b110690b86bd9e7e7e9021f423 BOOM1
+[2026-08-24 14:47] Hyperdash Flows: #BTC Liquidated Short: $237.08K at $79,026.00 0xcb3ee3f1b22cdff8b6ca4839cd0784d34b85dea9 BOOM2
+[2026-08-24 14:47] Hyperdash Flows: #BTC Imminent Short Liquidation: $15.74M @ 1.0% away (liq: $79,794.20) 0x269e4052f7849d4620dbd6e0de0e426fddbffe68
+[2026-08-24 14:51] Hyperdash Flows: #BTC Liquidated Short: $60.08K at $79,096.00 0x45a0099e0c4b3f67e8f9057b86a8aa0e6e39fa1d
+[2026-08-24 14:51] Hyperdash Flows: #BTC Liquidated Short: $89.63K at $79,109.00 0x93c80f304814b931dcbc9bf056de244874b70dbd
+[2026-08-24 14:51] Hyperdash Flows: #BTC Liquidated Short: $81.85K at $79,109.00 0xed5da2209015f365f4b213d0168b90ce5c9145ec
+[2026-08-24 14:51] Hyperdash Flows: #BTC Liquidated Short: $121.80K at $79,143.12 0x1a0a9db7fe86cb8575fb5f78ba1aa5cf91eb2d0b BOOM1
+[2026-08-24 14:51] Hyperdash Flows: #BTC Liquidated Short: $82.47K at $79,234.38 0x111e15e849d782ace248b6f89a5b5b02c79fe157
+[2026-08-24 14:51] Hyperdash Flows: #BTC Liquidated Short: $119.58K at $79,240.14 0x6d91e49b8dc6eb2ba01f85f80626ef0878d3a39b BOOM1
+[2026-08-24 14:51] Hyperdash Flows: #BTC Liquidated Short: $53.08K at $79,241.66 0x742a8699ef93fef20e6a9a3b66c809c7699477aa
+[2026-08-24 14:51] Hyperdash Flows: #BTC Liquidated Short: $80.96K at $79,244.00 0x9ea91bfed40d2bdfb8c148f37a86f33ea9038f41
+[2026-08-24 14:51] Hyperdash Flows: #BTC Liquidated Short: $84.53K at $79,247.63 0x00e83b0016b688b110690b86bd9e7e7e9021f423
+[2026-08-24 14:51] Hyperdash Flows: #BTC Liquidated Short: $85.72K at $79,252.00 0x905e669accb485090db052d88144bc88e497ef21
+[2026-08-24 14:51] Hyperdash Flows: #BTC Liquidated Short: $350.31K at $79,288.49 0xd1d4c361d93c185ce134cef55efba0cb52475af9 BOOM3
+[2026-08-24 14:51] Hyperdash Flows: #BTC Liquidated Short: $85.80K at $79,316.09 0x61452883d7e073e572b94ee36af44f6e47bddcc3
+[2026-08-24 14:51] Hyperdash Flows: #BTC Liquidated Short: $74.05K at $79,326.10 0xd224c749cdf5fe80cd92d47511a327f295f507fa
+[2026-08-24 14:51] Hyperdash Flows: #BTC Liquidated Short: $197.17K at $79,336.00 0xfc1d41ff4a7c1e2aa4d493428d7437b34918e53e BOOM2
+[2026-08-24 14:51] Hyperdash Flows: #ETH Liquidated Short: $83.70K at $2,517.50 0xc688c6ef441c21f6d2bc5ebbb17e9c9a9aa2811e
+[2026-08-24 14:53] Hyperdash Flows: Large Deposit - $12.83M by Wintermute #1 0xecb63caa47c7c4e77f60f1ce858cf28dc2b82b00
+[2026-08-24 14:53] Hyperdash Flows: Large Deposit - $5.00M by Abraxas Capital Hedged #2 0x5b5d51203a0f9079f8aeb098a6523a13f298c060
+[2026-08-24 14:57] Hyperdash Flows: #BTC Liquidated Short: $109.26K at $79,407.70 0x936dc44065c4c3fe35dde363e9fb3fba3b2be696 BOOM1
+[2026-08-24 15:00] Hyperdash Flows: Hyperdash Market Summary - Mon, Aug 24
+[2026-08-24 15:10] Hyperdash Flows: #BTC Liquidated Short: $66.10K at $79,381.00 0x111e15e849d782ace248b6f89a5b5b02c79fe157
+[2026-08-24 15:11] Hyperdash Flows: #BTC Liquidated Short: $67.82K at $79,477.00 0x00e83b0016b688b110690b86bd9e7e7e9021f423
+[2026-08-24 15:11] Hyperdash Flows: #ETH Liquidated Short: $86.34K at $2,521.30 0x5f6eb0dceaae65eca27c926bdccb0a7fb13bc25e
+[2026-08-24 15:11] Hyperdash Flows: #BTC Imminent Short Liquidation: $15.82M @ 0.5% away (liq: $79,797.15) 0x269e4052f7849d4620dbd6e0de0e426fddbffe68
+[2026-08-24 15:30] Hyperdash Flows: #xyz:RKLB Liquidated Long: $55.55K at $69.4349 0x8ddaeaa28cd78c17d4860083bd769accf58d54ca
+[2026-08-24 15:31] Hyperdash Flows: #xyz:BE Liquidated Long: $90.23K at $185.5096 0xb28bdcb4c7db9370b73f6dbd57671416a0a57dd6
+[2026-08-24 15:33] Hyperdash Flows: #xyz:SOXL Liquidated Long: $77.09K at $111.8388 0x799d72a921fe14a4589fcb539731f8b198d55944
+[2026-08-24 15:33] Hyperdash Flows: #xyz:KORU Liquidated Long: $77.40K at $18.9714 0x7f5653978d3f1b9716140bb7304c7e4650ae50f6
+[2026-08-24 15:33] Hyperdash Flows: #xyz:INTC Liquidated Long: $91.91K at $86.9324 0x5c434b828c5f7436b347723545bf3cb956356b4c
+[2026-08-24 15:34] Hyperdash Flows: #xyz:MRVL Liquidated Long: $67.86K at $221.9838 0xfb3c638d33afba1690060996b90943d030e6ae4d
+[2026-08-24 15:35] Hyperdash Flows: #xyz:SNDK 5m Volume Surge $45.10M vs $414.64K avg
+[2026-08-24 15:37] Hyperdash Flows: #xyz:KIOXIA Liquidated Long: $94.84K at $306.9694 0x8d8ea21e12b0eba630ff43c267c246f57d15c8a4
+[2026-08-24 15:37] Hyperdash Flows: #xyz:SMSN Imminent Long Liquidation: $8.10M @ 1.0% away (liq: $179.5632) 0x418c343c68d1704b777dffe4eaf5deed91abba38
+[2026-08-24 15:38] Hyperdash Flows: #io:SNDK Liquidated Long: $157.56K at $1,440.49 0x38d1ca7246bbf9fecbb1c4f79c72183098888888 BOOM2
+[2026-08-24 15:38] Hyperdash Flows: #xyz:MRVL Liquidated Long: $71.04K at $221.4784 0x99b9801f356dd303de0549a40cc9291ab06a9578
+[2026-08-24 15:39] Hyperdash Flows: #io:SNDK Liquidated Long: $63.74K at $1,433.46 0x78ebd40d10bf33dc95e8af138d7b3ba9c3bf4192
+[2026-08-24 15:40] Hyperdash Flows: #xyz:SMSN Imminent Long Liquidation: $8.10M @ 0.5% away (liq: $179.5632) 0x418c343c68d1704b777dffe4eaf5deed91abba38
+[2026-08-24 15:42] Hyperdash Flows: #xyz:KIOXIA Liquidated Long: $91.27K at $304.2167 0x7b51c5d9366077e1b3c1cba383389752f486071b
+[2026-08-24 15:43] Hyperdash Flows: #BTC Liquidated Long: $190.72K at $78,397.20 0xd1d4c361d93c185ce134cef55efba0cb52475af9 BOOM2
+[2026-08-24 15:43] Hyperdash Flows: #BTC Liquidated Long: $121.77K at $78,295.12 0xcec1102e38ca95d45e521d68709fe15966d7c817 BOOM1
+[2026-08-24 15:43] Hyperdash Flows: #FARTCOIN Liquidated Long: $50.84K at $0.17534 0x413c7a0a3489563350219bc96965a7da02f0fffc
+[2026-08-24 15:43] Hyperdash Flows: #xyz:MU Liquidated Long: $70.86K at $903.1101 0x59e369d9d1246f8a45df4acf123130a83ce69972
+[2026-08-24 15:43] Hyperdash Flows: #xyz:NVDA Liquidated Long: $87.19K at $210.3924 0xc9ad352469cbb7bbc8e0d1538aea7080cce34f94
+[2026-08-24 15:44] Hyperdash Flows: #xyz:XYZ100 Imminent Long Liquidation: $2.54M @ 0.1% away (liq: $28,917.12) 0x1581599bc97a901cbb88ac7ef8174e2e996e463b
+[2026-08-24 15:45] Hyperdash Flows: #xyz:XYZ100 Liquidated Long: $506.08K at $28,902.02 0x1581599bc97a901cbb88ac7ef8174e2e996e463b BOOM3
+[2026-08-24 15:46] Hyperdash Flows: #BTC Imminent Long Liquidation: $12.59M @ 0.8% away (liq: $77,326.16) 0x50b309f78e774a756a2230e1769729094cac9f20
+[2026-08-24 15:46] Hyperdash Flows: #xyz:SMSN Imminent Long Liquidation: $7.03M @ 0.1% away (liq: $178.2293) 0x418c343c68d1704b777dffe4eaf5deed91abba38
+[2026-08-24 15:46] Hyperdash Flows: #BTC Liquidated Long: $97.28K at $78,183.30 0xcec1102e38ca95d45e521d68709fe15966d7c817
+[2026-08-24 15:46] Hyperdash Flows: #xyz:NVDA Liquidated Long: $82.26K at $209.4771 0xc74c53db6ec2a59d39f750360cf434260f4cc52a
+[2026-08-24 15:46] Hyperdash Flows: #BTC Liquidated Long: $62.52K at $78,148.00 0xe43517bcc1fd7184b027556f0f5f22611a42fde4
+[2026-08-24 15:47] Hyperdash Flows: #BTC Liquidated Long: $60.71K at $78,015.00 0x2de965848906000b6df999744f4cedfcb53d721b
+[2026-08-24 15:47] Hyperdash Flows: #BTC Liquidated Long: $72.03K at $77,929.00 0x65d0acf2cdc1d89e96db378d2755c9459979650d
+[2026-08-24 15:47] Hyperdash Flows: #BTC Liquidated Long: $54.04K at $77,929.00 0x6648f8dd041ed689de7bf501efb3b827cf15b1f3
+[2026-08-24 15:47] Hyperdash Flows: #BTC Liquidated Long: $77.57K at $77,927.00 0xcec1102e38ca95d45e521d68709fe15966d7c817
+[2026-08-24 15:47] Hyperdash Flows: #BTC Liquidated Long: $193.90K at $77,978.49 0x93c1386f604544f66a90a672cc2a783024d861bf BOOM2
+[2026-08-24 15:52] Hyperdash Flows: #xyz:SPCX Liquidated Long: $51.49K at $134.5287 0xc9ad352469cbb7bbc8e0d1538aea7080cce34f94
+[2026-08-24 15:53] Hyperdash Flows: #xyz:INTC Liquidated Long: $93.37K at $85.3018 0xf8bf19e349d2302f66db13e71a76d80941d25eba
+[2026-08-24 15:54] Hyperdash Flows: #xyz:SPCX Liquidated Long: $86.57K at $132.9753 0x0ce9171b77d60b37c18360e5c90d68f5c0fe90e2
+[2026-08-24 16:00] Hyperdash Flows: Large Deposit - $2.98M by Wintermute #1 0xecb63caa47c7c4e77f60f1ce858cf28dc2b82b00
+[2026-08-24 16:05] Hyperdash Flows: Large Deposit - $4.18M by Wintermute #1 0xecb63caa47c7c4e77f60f1ce858cf28dc2b82b00
+[2026-08-24 16:08] Hyperdash Flows: #BTC Imminent Short Liquidation: $10.25M @ 1.0% away (liq: $79,719.11) 0xe4d1fa7e6141f9131345117bdb8b5701bca67662
+[2026-08-24 16:11] Hyperdash Flows: #xyz:MSTR Liquidated Short: $90.43K at $124.6335 0x3d53a025e74d689cd196f5689b4e488957e7e56d
+[2026-08-24 16:12] Hyperdash Flows: Large Deposit - $3.01M by Wintermute #1 0xecb63caa47c7c4e77f60f1ce858cf28dc2b82b00
+[2026-08-24 16:12] Hyperdash Flows: #BTC Liquidated Short: $136.52K at $79,266.00 0x736a4f9f34d81641ad50c6c50fb463765deaaee8 BOOM1
+[2026-08-24 16:15] Hyperdash Flows: #BTC Imminent Short Liquidation: $10.25M @ 0.5% away (liq: $79,719.11) 0xe4d1fa7e6141f9131345117bdb8b5701bca67662
+[2026-08-24 16:17] Hyperdash Flows: #BTC Liquidated Short: $151.75K at $79,383.25 0x68f4464ccdae32bb2ca2acbd8bd8832b3c2d2c56 BOOM2
+[2026-08-24 16:17] Hyperdash Flows: Large Deposit - $3.08M by Wintermute #1 0xecb63caa47c7c4e77f60f1ce858cf28dc2b82b00
+[2026-08-24 16:17] Hyperdash Flows: #xyz:NVDA Liquidated Long: $74.49K at $208.8151 0xe833e0b96c50ff2d1cef649b0db24bf782b43459
+[2026-08-24 16:23] Hyperdash Flows: #BTC Liquidated Short: $81.96K at $79,619.00 0x4e13ca77cf5c86573c1648b78369038d39bed653
+[2026-08-24 16:23] Hyperdash Flows: #BTC Liquidated Short: $54.78K at $79,772.00 0x0584dc0194761e8486e035a485c738d942bc1bde
+[2026-08-24 16:23] Hyperdash Flows: #BTC Liquidated Short: $53.14K at $79,772.00 0x111e15e849d782ace248b6f89a5b5b02c79fe157
+[2026-08-24 16:23] Hyperdash Flows: #BTC Liquidated Short: $87.35K at $79,772.00 0x2089fd464282bf1d42d066934b7942a469a47db5
+[2026-08-24 16:23] Hyperdash Flows: #BTC Liquidated Short: $73.26K at $79,776.00 0x745d208c08be6743481cdaf5984956be87ec5a3f
+[2026-08-24 16:23] Hyperdash Flows: #BTC Liquidated Short: $1.24M at $79,776.24 0x8e0e4da770e097e2ee64bae113b0c6daffca1b47 BOOM3
+[2026-08-24 16:23] Hyperdash Flows: #BTC Imminent Short Liquidation: $15.87M @ 0.2% away (liq: $79,798.95) 0x269e4052f7849d4620dbd6e0de0e426fddbffe68
+[2026-08-24 16:23] Hyperdash Flows: Liquidation Cascade - $401.76K Total
+[2026-08-24 16:23] Hyperdash Flows: Liquidation Cascade - $372.78K Total
+[2026-08-24 16:24] Hyperdash Flows: Large Deposit - $3.09M by Wintermute #1 0xecb63caa47c7c4e77f60f1ce858cf28dc2b82b00
+[2026-08-24 16:31] Hyperdash Flows: #xyz:MSTR Liquidated Short: $84.85K at $126.2099 0x98204f3c0b51900c7f0161dd9360ce195afe878b
+[2026-08-24 16:32] Hyperdash Flows: #BTC Liquidated Short: $54.40K at $79,686.00 0x00e83b0016b688b110690b86bd9e7e7e9021f423
+[2026-08-24 16:32] Hyperdash Flows: Large Deposit - $3.35M by Wintermute #1 0xecb63caa47c7c4e77f60f1ce858cf28dc2b82b00
+[2026-08-24 16:33] Hyperdash Flows: #BTC Liquidated Short: $79.70K at $79,700.00 0xd92027fc1bf15ea8e1c9c0a1aa4a9f58b5433f20
+[2026-08-24 16:33] Hyperdash Flows: #BTC Liquidated Short: $957.21K at $79,767.82 0x2c87fd92da54ab1af3683b5e70e6dc065f5df490 BOOM3
+[2026-08-24 16:33] Hyperdash Flows: #BTC Liquidated Short: $73.26K at $79,770.00 0x7caaf32dfbfd1a17d3c9cb9fafe18d87c6669af1
+[2026-08-24 16:33] Hyperdash Flows: #ETH Liquidated Short: $89.70K at $2,528.70 0x89d6f72ba403842938b3555fa55ea9296fe81ccb
+[2026-08-24 16:33] Hyperdash Flows: #BTC Liquidated Short: $56.39K at $79,770.00 0xb6c0e4296ffcf7ffb1ba4245f8b0b16c54724a96
+[2026-08-24 16:33] Hyperdash Flows: #BTC Liquidated Short: $85.49K at $79,773.45 0xd49f751fdcff14799b37e69d909e2709a4f2ce12
+[2026-08-24 16:33] Hyperdash Flows: #BTC Liquidated Short: $99.91K at $79,830.40 0x35cb5a9dde445ab9078d18d80520af3ce97caa31
+[2026-08-24 23:09] Hyperdash Flows: #CASHCAT Liquidated Short: $108.55K at $0.217836 0x73f432da307525b6590c858bf458116322d50d16 BOOM1
