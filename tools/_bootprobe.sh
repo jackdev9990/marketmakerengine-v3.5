@@ -10,9 +10,12 @@ OUT=/tmp/bootprobe.txt
 [ "$NORESTART" = 1 ] || systemctl restart liquiditycharts
 T0=$(date +%s)
 while [ $(( $(date +%s) - T0 )) -lt "$WATCH" ]; do
+  # A refused connection is recorded at its real duration, which is roughly nothing. Writing the
+  # timeout here instead - as this did at first - invents four ten-second hangs out of the two
+  # seconds it takes the port to come back, and they then have to be explained away in the summary.
   curl -s -o /dev/null --max-time 10 -w "$(( $(date +%s) - T0 )) %{http_code} %{time_total}\n" \
     "http://127.0.0.1:$PORT/api/version" >> "$OUT" 2>/dev/null \
-    || echo "$(( $(date +%s) - T0 )) 000 10.0" >> "$OUT"
+    || echo "$(( $(date +%s) - T0 )) 000 0" >> "$OUT"
   sleep 0.25
 done
 echo "=== requests slower than 500ms, or not 200 ==="
