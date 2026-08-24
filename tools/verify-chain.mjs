@@ -23,7 +23,7 @@ const check = (name, ok, detail = '') => {
 
 /* tsx is a dev dependency and this runs inside `npm run check`, so the module is imported through
    it rather than compiled first - the same way the other TypeScript gates in here do it. */
-const { usdcMoved, arrivalOf } = await import(pathToFileURL('src/live/hlChain.ts').href);
+const { usdcMoved, arrivalOf, twapOrderUser } = await import(pathToFileURL('src/live/hlChain.ts').href);
 
 /* ---- the scale, which is the one number that cannot be reasoned about ---- */
 check('USDC wei are 1e8', usdcMoved({ token: 0, wei: 9732713300 }).toFixed(6) === '97.327133',
@@ -82,11 +82,17 @@ if (!existsSync(FIXTURE)) {
   check('and they resolve to arrivals', arrivals > 0, `${arrivals}`);
 
   /* A twapOrder moves no USDC - it is an intention, not a transfer - and reading one as a deposit
-     is the mistake the shape test exists to prevent. */
+     is the mistake the shape test exists to prevent. What it IS, is the venue naming a wallet that
+     just placed one, which is how the TWAP watcher hears about an order before any of it fills. */
   const twaps = rows.filter((r) => r.action?.type === 'twapOrder');
   if (twaps.length) {
     check('a TWAP order is not read as a deposit', twaps.every((r) => Number.isNaN(usdcMoved(r.action))));
+    check('and it names the wallet that placed it',
+      twaps.every((r) => /^0x[0-9a-f]{40}$/.test(String(twapOrderUser(r)))),
+      twaps.map((r) => twapOrderUser(r)).join(' '));
   }
+  check('nothing else is read as a placement',
+    rows.filter((r) => r.action?.type !== 'twapOrder').every((r) => twapOrderUser(r) === null));
 }
 
 console.log(bad ? `\n${bad} problem(s) in the chain watcher` : '\nthe chain watcher reads the stream as captured');

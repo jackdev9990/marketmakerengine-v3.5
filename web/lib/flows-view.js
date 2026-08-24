@@ -59,6 +59,18 @@ const COINS_KEY = 'orderflow.flows.coins.v1';
    consecutive prints from Hyperdash's flow, nothing under fifty thousand dollars was published,
    and the weight tiers below sit where that sample's own breaks fall. */
 const DEFAULT_MIN = 50_000;
+
+/* THE ARCHIVE IS A RECORD; THE FEED IS A RULE, and they are allowed to disagree.
+
+   TWAP announcements were recorded from a $250K floor before the reference channel's own floor was
+   measured at $10M, and those rows are on disk forever - so scrolling back showed exactly the wall
+   of half-million-dollar orders the live feed had just stopped printing. The recording stays
+   honest and the feed applies today's rule to all of it.
+
+   Module scope, not the mount's: it is a constant of the product rather than of one panel, and the
+   filter that reads it is declared two hundred lines above where it used to sit. Kept in step with
+   src/live/hlTwap.ts by tools/verify-flows-filters.mjs. */
+const TWAP_MIN = 10_000_000;
 const MIN_STEPS = [0, 10_000, 25_000, 50_000, 100_000, 250_000, 1_000_000];
 
 /* A CASCADE IS NOT AN EVENT. IT IS A SHAPE THE FEED MAKES, and the reference channel publishes it
@@ -444,11 +456,22 @@ export function renderFlows(host, handlers = {}) {
 
   /* HOW MUCH OF THE FEED EACH KIND IS, counted from the rows actually held rather than declared.
      A switch you are about to throw should say what throwing it will cost. */
+  /* EVERYTHING THE FEED FILTERS ON EXCEPT WHICH KINDS ARE ON, in one place.
+
+     The counts beside the switches used to carry their own copy of this rule, and a copy drifts:
+     it did not know about the TWAP floor, so the switch read "TWAPs 13" for thirteen rows the feed
+     would not show; and its tally was a literal object of four kinds, so a deposit fell through
+     `n[k] != null` and the Deposits switch never counted one. A number beside a control has to be
+     the number that control produces. */
+  const passesExceptKind = (p) => p.usd >= state.min
+    && !(kindOf(p) === 'twap' && p.usd < TWAP_MIN)
+    && (!state.coins.size || kindOf(p) === 'deposit' || state.coins.has(marketOf(p)));
+
   const kindCounts = () => {
-    const n = { liq: 0, imminent: 0, twap: 0, close: 0 };
+    const n = Object.fromEntries(KIND_ORDER.map((k) => [k, 0]));
     for (const p of state.rows) {
       const k = kindOf(p);
-      if (n[k] != null && p.usd >= state.min && (!state.coins.size || state.coins.has(marketOf(p)))) n[k]++;
+      if (n[k] != null && passesExceptKind(p)) n[k]++;
     }
     return n;
   };
@@ -710,22 +733,7 @@ export function renderFlows(host, handlers = {}) {
     return row;
   };
 
-  /* THE ARCHIVE IS A RECORD; THE FEED IS A RULE, and they are allowed to disagree.
-
-     TWAP announcements were recorded from a $250K floor before the reference channel's own floor
-     was measured at $10M, and those rows are on disk forever - so scrolling back showed exactly
-     the wall of half-million-dollar orders the live feed had just stopped printing. The recording
-     stays honest and the feed applies today's rule to all of it.
-
-     Kept in step with src/live/hlTwap.ts by tools/verify-flows-filters.mjs. */
-  const TWAP_MIN = 10_000_000;
-
-  const passes = (p) => p.usd >= state.min
-    && !(kindOf(p) === 'twap' && p.usd < TWAP_MIN)
-    /* A market filter is about markets, and a deposit belongs to none - narrowing the feed to BTC
-       should not silently drop the fact that a desk just arrived with eleven million dollars. */
-    && (!state.coins.size || kindOf(p) === 'deposit' || state.coins.has(marketOf(p)))
-    && state.kinds.has(kindOf(p));
+  const passes = (p) => passesExceptKind(p) && state.kinds.has(kindOf(p));
 
   const nearBottom = () => {
     const gap = state.scroller.scrollHeight - state.scroller.scrollTop - state.scroller.clientHeight;

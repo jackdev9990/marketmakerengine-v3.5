@@ -86,6 +86,9 @@ const WS_URL = 'wss://rpc.hyperliquid.xyz/ws';
 const USDC_WEI = 1e8;
 
 type Handler = (d: ChainDeposit) => void;
+/* A TWAP placement carries no value, so it is not a deposit and does not travel this module's own
+   pipe - it is handed to the TWAP watcher, which knows what to do with a wallet. */
+type TwapHandler = (address: string) => void;
 
 const status = {
   running: false,
@@ -96,6 +99,8 @@ const status = {
   /** the stream's own double delivery */
   duplicates: 0,
   published: 0,
+  /** twapOrder actions handed to the TWAP watcher */
+  twaps: 0,
   lastTx: 0,
   reconnects: 0,
 };
@@ -125,6 +130,13 @@ export function usdcMoved(action: Record<string, any>): number {
   return NaN;
 }
 
+/** The wallet that placed a TWAP, or null if this transaction is not a placement. */
+export function twapOrderUser(tx: Record<string, any>): string | null {
+  if (tx?.action?.type !== 'twapOrder') return null;
+  const who = String(tx.user ?? '').toLowerCase();
+  return /^0x[0-9a-f]{40}$/.test(who) ? who : null;
+}
+
 /** Is this action money ARRIVING somewhere, rather than moving inside one account? */
 export function arrivalOf(tx: Record<string, any>): { to: string; from: string } | null {
   const a = tx?.action;
@@ -141,6 +153,7 @@ export function arrivalOf(tx: Record<string, any>): { to: string; from: string }
 
 let ws: WebSocket | null = null;
 let handler: Handler | null = null;
+let onTwap: TwapHandler | null = null;
 let retry = 0;
 
 function open(): void {
@@ -171,6 +184,17 @@ function open(): void {
     for (const tx of txs) {
       status.txs++;
       status.lastTx = Date.now();
+      /* An order being PLACED, which is the one thing on this stream the TWAP watcher could not
+         see for itself. Deduped on hash with everything else, since the stream doubles. */
+      const placer = onTwap ? twapOrderUser(tx) : null;
+      if (placer) {
+        const h = typeof tx.hash === 'string' ? tx.hash : '';
+        if (!h || !seen.has(h)) {
+          if (h) seen.add(h);
+          status.twaps++;
+          onTwap!(placer);
+        }
+      }
       const usd = usdcMoved(tx?.action);
       if (!Number.isFinite(usd) || usd <= 0) continue;
       status.moves++;
@@ -215,8 +239,9 @@ function schedule(): void {
 }
 
 /** Start watching. Safe to call more than once. */
-export function startHlChain(onDeposit: Handler): void {
+export function startHlChain(onDeposit: Handler, onTwapOrder?: TwapHandler): void {
   if (handler) return;
   handler = onDeposit;
+  onTwap = onTwapOrder ?? null;
   open();
 }
