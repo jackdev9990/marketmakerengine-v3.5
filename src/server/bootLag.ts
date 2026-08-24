@@ -35,12 +35,36 @@
  * If it is wanted again: no stack capture at all (type alone is most of the answer), never for
  * PROMISE, behind an env flag that is off by default, and measured on a box with headroom first.
  * The cheaper route is a step() around the suspect, which costs nothing and cannot do this.
+ *
+ * WHICH OF THE TWO IT IS, ANSWERED RATHER THAN GUESSED - see watchGc().
+ *
+ * The heap on every line narrows a stall to "synchronous work" or "V8 collecting near its
+ * ceiling", and then leaves you to pick. Picking wrong is expensive: a boot that stalled 15.6s at
+ * 621MB read as a fold that had got too big, and the fold turned out to cost 1.2s measured against
+ * the same files - the whole fifteen datasets come to about six seconds of CPU, and the tail
+ * window has been reading 14MB of a 103MB journal exactly as intended. Hours went into the wrong
+ * half of the sentence.
+ *
+ * A PerformanceObserver on 'gc' settles it. This is the observation async_hooks could not be: a
+ * GC entry arrives once per collection - a few hundred times across a whole boot - rather than
+ * once per promise, so it cannot become the thing it is measuring. It carries the pause and the
+ * kind, and a mark-compact is the only kind that runs long.
+ *
+ * It matters on THIS box because there is one core. V8 puts concurrent marking on a spare thread
+ * and there is no spare thread here, so a major collection is a full stop, and its cost rises with
+ * how much heap it was allowed to accumulate first. That is the argument for the ceiling being a
+ * number the machine can actually hold rather than the largest one that fits under MemoryMax.
  */
+
+import { PerformanceObserver, constants } from 'node:perf_hooks';
 
 const SLOW_STEP_MS = 200;
 const SLOW_LAG_MS = 400;
 const WATCH_MS = 180_000;
 const TICK_MS = 250;
+/* Well above an ordinary scavenge (single-digit ms) and below anything a viewer would notice, so
+   a healthy boot prints nothing and a boot that pauses prints only the pauses that hurt. */
+const SLOW_GC_MS = 150;
 
 let lastStep = 'listen';
 const t0 = Date.now();
@@ -63,8 +87,44 @@ export function step<T>(name: string, fn: () => T): T {
   }
 }
 
+/** What the garbage collector cost, when it cost enough to be the answer to a stall. */
+function watchGc(): void {
+  const kind: Record<number, string> = {
+    [constants.NODE_PERFORMANCE_GC_MAJOR]: 'mark-compact',
+    [constants.NODE_PERFORMANCE_GC_MINOR]: 'scavenge',
+    [constants.NODE_PERFORMANCE_GC_INCREMENTAL]: 'incremental',
+    [constants.NODE_PERFORMANCE_GC_WEAKCB]: 'weak-callbacks',
+  };
+  let worst = 0;
+  let total = 0;
+  let count = 0;
+  const obs = new PerformanceObserver((list) => {
+    for (const e of list.getEntries()) {
+      count += 1;
+      total += e.duration;
+      if (e.duration < SLOW_GC_MS) continue;
+      worst = Math.max(worst, e.duration);
+      const detail = (e as PerformanceEntry & { detail?: { kind?: number } }).detail;
+      console.log(`[boot] gc ${kind[detail?.kind ?? -1] ?? 'unknown'} paused ${Math.round(e.duration)}ms `
+        + `(${since()}, ${heap()})`);
+    }
+  });
+  obs.observe({ entryTypes: ['gc'] });
+  const done = setTimeout(() => {
+    obs.disconnect();
+    /* Printed whenever a collection ran long, next to the stall summary, because the two lines
+       together are the diagnosis: a stall with no gc line beside it is synchronous work. */
+    if (worst >= SLOW_GC_MS) {
+      console.log(`[boot] gc in the first ${WATCH_MS / 1000}s: ${count} collections, `
+        + `${Math.round(total)}ms in total, worst pause ${Math.round(worst)}ms`);
+    }
+  }, WATCH_MS);
+  done.unref?.();
+}
+
 /** Watch for stalls the steps cannot account for, through the first few minutes. */
 export function watchBootLag(): void {
+  watchGc();
   let prev = Date.now();
   let worst = 0;
   const timer = setInterval(() => {
