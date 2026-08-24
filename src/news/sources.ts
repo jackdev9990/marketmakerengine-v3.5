@@ -91,8 +91,18 @@ export const SOURCES: Source[] = [
   { id: 'seekingalpha', name: 'Seeking Alpha', kind: 'rss', url: 'https://seekingalpha.com/market_currents.xml',
     home: 'https://seekingalpha.com', cats: ['stocks'], every: 90, off: true,
     note: 'Off by default: Analysis and screens rather than headlines.' },
-  { id: 'zerohedge', name: 'ZeroHedge', kind: 'rss', url: 'https://feeds.feedburner.com/zerohedge/feed',
-    home: 'https://www.zerohedge.com', cats: ['macro'], every: 120, marketsOnly: true },
+  /* TWO ZEROHEDGES, AND THE FEED IS THE WRONG ONE.
+   *
+   * Their RSS is the blog: essays, several paragraphs each, filed a few times an hour. Their X
+   * account is a terminal - "*BRASKEM FILES FOR OUT-OF-COURT RESTRUCTURING, LOCAL MEDIA SAYS" -
+   * and that is the half a trading feed wants. Measured 2026-08-24: the account's newest post was
+   * four minutes old against the blog's latest essay, and the owner spotted the difference in a
+   * competitor's feed before this did.
+   *
+   * The blog stays in the registry, off, because it is a real source and somebody may want it. */
+  { id: 'zerohedge', name: 'ZeroHedge Blog', display: 'ZeroHedge', kind: 'rss', url: 'https://feeds.feedburner.com/zerohedge/feed',
+    home: 'https://www.zerohedge.com', cats: ['macro'], every: 120, marketsOnly: true, off: true,
+    note: 'Off by default: this is their long-form blog. Their X account carries the one-line market headlines and is on instead.' },
 
   /* ------------------------------------------------------------------ world */
   { id: 'bbc-world', beat: true, name: 'BBC World', kind: 'rss', url: 'https://feeds.bbci.co.uk/news/world/rss.xml',
@@ -139,9 +149,11 @@ export const SOURCES: Source[] = [
     home: 'https://t.me/WatcherGuru', cats: ['crypto'], every: 60 },
   { id: 'walterbloomberg', name: 'Walter Bloomberg', kind: 'tg', url: 'walterbloomberg',
     home: 'https://t.me/walterbloomberg', cats: ['stocks'], every: 60 },
+  /* Asked for by name. It overlaps First Squawk on the macro beat, which was the reason it was off
+     - but the overlap is the point of a squawk lane: whichever files first is the row, and the
+     title key in store.ts drops the other. It reads from Telegram, so it costs no X quota. */
   { id: 'financialjuice', name: 'FinancialJuice', kind: 'tg', url: 'financialjuice',
-    home: 'https://t.me/financialjuice', cats: ['macro'], every: 60, off: true,
-    note: 'Off by default: The macro squawk lane; First Squawk covers the same beat.' },
+    home: 'https://t.me/financialjuice', cats: ['macro'], every: 60 },
   /* TWO CHANNELS, ONE NAME, AND ONLY ONE OF THEM IS ALIVE. `KobeissiLetter` - the X handle, which
      is the obvious guess - is a Telegram channel that exists, parses cleanly and stopped posting
      in May 2024 after sixty-three messages. `thekobeissiletter` is the live one, posting through
@@ -202,13 +214,13 @@ export const SOURCES: Source[] = [
     home: 'https://x.com/FirstSquawk', cats: ['macro'], every: 150, off: true,
     note: 'Read from X, which needs a session on this install; it turns itself on when there is one. Without it, FinancialJuice and Walter Bloomberg carry the same macro squawk on Telegram.' },
   { id: 'x-unusualwhales', beat: true, name: 'Unusual Whales (X)', display: 'Unusual Whales', kind: 'x', url: 'unusual_whales',
-    home: 'https://x.com/unusual_whales', cats: ['stocks'], every: 150, off: true,
+    home: 'https://x.com/unusual_whales', cats: ['stocks'], every: 180, off: true,
     note: 'Read from X, which needs a session on this install. Their Bluesky account is read without one and runs a few hours behind this.' },
   { id: 'x-kobeissi', name: 'The Kobeissi Letter (X)', display: 'The Kobeissi Letter', kind: 'x', url: 'KobeissiLetter',
-    home: 'https://x.com/KobeissiLetter', cats: ['macro'], every: 180, off: true,
+    home: 'https://x.com/KobeissiLetter', cats: ['macro'], every: 240, off: true,
     note: 'Read from X, which needs a session on this install. Their Telegram channel carries the same posts and is read without one.' },
   { id: 'x-theinformation', beat: true, name: 'The Information', kind: 'x', url: 'theinformation',
-    home: 'https://x.com/theinformation', cats: ['stocks'], every: 240, off: true,
+    home: 'https://x.com/theinformation', cats: ['stocks'], every: 300, off: true,
     note: 'Read from X, which needs a session on this install. They have no public RSS.' },
   /* A COMMENTATOR RATHER THAN A WIRE, and carried differently because of it.
    *
@@ -220,8 +232,11 @@ export const SOURCES: Source[] = [
    * So `marketsOnly`: the account also posts memory-timing detail and laughing emoji, and a story
    * from it has to reach an instrument before it enters the feed. A wire earns the benefit of the
    * doubt because a newsroom files news; a person on X files their afternoon. */
+  { id: 'x-zerohedge', name: 'ZeroHedge', kind: 'x', url: 'zerohedge',
+    home: 'https://x.com/zerohedge', cats: ['macro'], every: 150, off: true, marketsOnly: true,
+    note: 'Read from X, which needs a session on this install. The one-line market headlines; their blog is a separate source and is off.' },
   { id: 'x-zephyr', name: 'Zephyr', kind: 'x', url: 'zephyr_z9',
-    home: 'https://x.com/zephyr_z9', cats: ['stocks'], every: 300, off: true, marketsOnly: true,
+    home: 'https://x.com/zephyr_z9', cats: ['stocks'], every: 360, off: true, marketsOnly: true,
     note: 'Read from X, which needs a session on this install. Semiconductor and AI hardware analysis; carried only when a post names an instrument.' },
   /* THESE TWO STAY OFF EVEN WITH A SESSION, and the reason is the budget rather than the account.
    *
@@ -244,14 +259,15 @@ export const SOURCES: Source[] = [
 /* WHICH X ACCOUNTS A SESSION TURNS ON, named rather than "everything on the X adapter".
  *
  * The list is short because the quota is: fifty timeline reads a quarter of an hour, three fifths
- * of them spent, which is thirty. These five cost twenty-four, because each one is polled at the
- * rate it actually posts rather than at one rate for all: a squawk every two and a half minutes, a
- * newsletter every four, an analyst every five. They are the accounts that publish nowhere else
- * this feed can reach; the two that mirror to Telegram stay off, because that route costs nothing
- * and arrives just as fast.
+ * of them spent, which is thirty. These six cost twenty-six, because each is polled at the rate it
+ * actually posts rather than at one rate for all - the squawks every two and a half minutes, the
+ * newsletters every four or five, the analyst every six. Adding one means slowing another, which
+ * is the honest way to spend a fixed budget and the reason these numbers move when the list does.
+ * They are the accounts that publish nowhere else this feed can reach; the two that mirror to
+ * Telegram stay off, because that route costs nothing and arrives just as fast.
  *
  * An operator turning one of those on by hand still works. This is the DEFAULT, not a rule. */
-export const X_DEFAULT_ON = ['firstsquawk', 'x-unusualwhales', 'x-kobeissi', 'x-theinformation', 'x-zephyr'];
+export const X_DEFAULT_ON = ['firstsquawk', 'x-zerohedge', 'x-unusualwhales', 'x-kobeissi', 'x-theinformation', 'x-zephyr'];
 
 export const BY_ID = new Map(SOURCES.map((s) => [s.id, s]));
 

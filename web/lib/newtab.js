@@ -352,6 +352,9 @@ async function stepNews(handlers, cat) {
     /* A crypto pill is a door onto a chart: this is a charting application, and the obvious
        question about a coin a headline just named is what it is doing. */
     onSymbol: (sym) => handlers.onCoinPick && handlers.onCoinPick(sym),
+    /* And a pill is a door onto the instrument itself, not the picker: the news view already knows
+       which market it means, so it hands over a row rather than a word to search for. */
+    onOpenMarket: (row) => handlers.onOpenInstrument && handlers.onOpenInstrument(row),
   });
 }
 

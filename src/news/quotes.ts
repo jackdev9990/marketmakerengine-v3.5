@@ -20,8 +20,17 @@
  * Crypto comes from our own tickers() - the same numbers the watchlist and the chart show, so a
  * pill can never disagree with the chart beside it.
  *
- * CACHED FOR A MINUTE. A pill is read at a glance beside a headline that is already minutes old;
- * a number that ticks under a sentence is noise. The chart is where live belongs.
+ * CACHED FOR TWELVE SECONDS, and this used to be a minute on the reasoning that a number ticking
+ * under a sentence is noise. The owner asked for the opposite - he wants the prices live - and on
+ * this feed he is right for a reason the original note missed: a pill is not decoration beside old
+ * news, it is the instrument the reader would trade RIGHT NOW, and a price a minute stale is one
+ * they cannot act on.
+ *
+ * IT COSTS ALMOST NOTHING, which is what makes it defensible. Crypto comes from tickers() - our own
+ * websocket feed, already live, no request at all. Everything else is ONE call to metaAndAssetCtxs
+ * that returns all 116 HIP-3 markets together, so a screen naming a dozen instruments costs the
+ * same single request whether it is cached for twelve seconds or sixty. Five calls a minute to a
+ * venue's public endpoint, for a page somebody is watching, is not a thing to be careful about.
  */
 import { tickers } from '../server/tickers.js';
 import { BY_SYM } from './assets.js';
@@ -37,7 +46,7 @@ export interface Quote {
   at: number;
 }
 
-const TTL_MS = 60_000;
+const TTL_MS = 12_000;
 /* A quote that could not be refreshed is still a quote for a while. The alternative is a pill that
    blinks to a dash every time an upstream request is refused, under a headline that has not
    changed. Past ten minutes it does go blank, because a stale price under a breaking headline is

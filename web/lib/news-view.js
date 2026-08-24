@@ -43,7 +43,12 @@ const el = (tag, cls, text) => {
 const KEEP = 3000;
 const PAGE = 100;
 const SEED = 150;
-const QUOTE_MS = 60_000;
+/* The pills are meant to MOVE. Every crypto price on this screen comes from a websocket the server
+   is already holding open, and everything else from one call that fetches all 116 HIP-3 markets
+   together - so asking more often costs one request either way. Ten seconds is fast enough that a
+   price beside a headline is one the reader could act on, and slow enough that the row is still a
+   headline rather than a ticker. */
+const QUOTE_MS = 10_000;
 
 const K = {
   cats: 'orderflow.news.cats.v1',
@@ -333,6 +338,26 @@ export function renderNews(host, handlers = {}) {
     return wrap;
   }
 
+  /* WHICH INSTRUMENT A PILL MEANS, when somebody clicks it.
+   *
+   * The tag already carries its market - that was the rule when the tagger was written: a pill that
+   * names no market is decoration. So there is nothing to look up and no catalogue to load; the
+   * mapping is three lines and it is exact.
+   *
+   * EQUITIES, COMMODITIES AND CURRENCIES go to Hyperliquid's HIP-3 markets, because that is where
+   * this audience can actually take them and it is the price the pill is already quoting.
+   *
+   * CRYPTO GOES TO BYBIT INSTEAD, which is the one place the obvious answer is wrong. The tag says
+   * Hyperliquid - that is where its price comes from - but the HL perp has no local archive here,
+   * so opening it gives a chart with no history in it. Bybit's pair is recorded on this box going
+   * back years, so clicking BTC gives a chart worth looking at. BTC takes the inverse pair, which
+   * is the one this application already defaults to. */
+  function marketRowFor(a) {
+    if (a.kind !== 'crypto') return { venue: 'hyperliquid', market: 'linear', symbol: a.market };
+    if (a.sym === 'BTC') return { venue: 'bybit', market: 'inverse', symbol: 'BTCUSD' };
+    return { venue: 'bybit', market: 'linear', symbol: `${a.sym}USDT` };
+  }
+
   function pillNode(a) {
     const q = state.quotes.get(a.sym);
     const b = el('button', `nw-pill${a.score < 1 ? ' soft' : ''}`);
@@ -340,7 +365,8 @@ export function renderNews(host, handlers = {}) {
     /* The market, not just the symbol: `xyz:AAPL` is what this pill can be traded as, and naming
        it is the difference between a label and an instrument. */
     b.title = `${a.market} - ${a.score < 1 ? 'implied by the subject of' : 'named in'} this story.`
-      + ` Click to see every story tagged ${a.sym}.`;
+      + (handlers.onOpenMarket ? ` Click to open the ${a.sym} chart; right-click to filter.`
+        : ` Click to see every story tagged ${a.sym}.`);
     /* THE VENUE'S OWN ART. Hyperliquid publishes a mark for every market it lists, including the
        HIP-3 equities, and `logos` says which ones this install has - so a pill never asks for a
        picture that is known not to exist. Three coins here are Bybit-only and have none; those
@@ -372,7 +398,22 @@ export function renderNews(host, handlers = {}) {
     }
     b.addEventListener('click', (ev) => {
       ev.stopPropagation();
-      setSymbol(state.sym === a.sym ? '' : a.sym);
+      /* The chart is what a trader wants from a price they just read. Filtering the feed by the
+         symbol is still here, one right-click away, and it is what happens where no chart can be
+         opened - a news panel with no application around it. */
+      if (handlers.onOpenMarket) handlers.onOpenMarket(marketRowFor(a));
+      else setSymbol(state.sym === a.sym ? '' : a.sym);
+    });
+    b.addEventListener('contextmenu', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      showMenuAt({ x: ev.clientX, y: ev.clientY }, [
+        { label: `Open ${a.sym} chart`, action: 'chart' },
+        { label: state.sym === a.sym ? `Stop filtering by ${a.sym}` : `Filter by ${a.sym}`, action: 'filter' },
+      ], (action) => {
+        if (action === 'chart' && handlers.onOpenMarket) handlers.onOpenMarket(marketRowFor(a));
+        else if (action === 'filter') setSymbol(state.sym === a.sym ? '' : a.sym);
+      });
     });
     return b;
   }
@@ -734,14 +775,41 @@ export function renderNews(host, handlers = {}) {
 
   /* The pills are repainted in place rather than through repaint(), so a price arriving does not
      rebuild the list under a reader's cursor. */
+  /* WHICH PRICES JUST MOVED, so the pill can say so for a moment.
+   *
+   * Read before the repaint and compared after: a number that changes without any sign it changed
+   * reads as a static label a reader stops looking at. One tick of colour on the price itself -
+   * not the row, not the whole pill - is the difference between a feed that is live and a feed
+   * that merely IS live. */
+  const lastSeenPx = new Map();
+
   function paintPills() {
     const byId = new Map(state.rows.map((n) => [n.id, n]));
+    const moved = new Map();
+    for (const [sym, q] of state.quotes) {
+      const was = lastSeenPx.get(sym);
+      if (was != null && q.last !== was) moved.set(sym, q.last > was ? 'up' : 'down');
+      lastSeenPx.set(sym, q.last);
+    }
     for (const row of stack.querySelectorAll('.nw-row')) {
       const n = byId.get(row.dataset.id);
       const holder = row.querySelector('.nw-pills');
       if (!n || !holder) continue;
       holder.textContent = '';
-      for (const a of n.assets) holder.appendChild(pillNode(a));
+      for (const a of n.assets) {
+        const pill = pillNode(a);
+        const dir = moved.get(a.sym);
+        if (dir) {
+          const px = pill.querySelector('.nw-pill-px');
+          /* On the number, and only while it is news. The class removes itself so a pill that has
+             not moved in a while looks like every other pill. */
+          if (px) {
+            px.classList.add(`tick-${dir}`);
+            setTimeout(() => px.classList.remove(`tick-${dir}`), 900);
+          }
+        }
+        holder.appendChild(pill);
+      }
     }
   }
 

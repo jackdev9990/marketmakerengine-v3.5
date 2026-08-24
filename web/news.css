@@ -396,6 +396,17 @@
    a row somebody has just asked to read in full is the one case where that is not wanted. */
 .nw-row.open .nw-title-line { -webkit-line-clamp: unset; }
 
+/* A price that just moved. One tick, on the number alone - the row is not repainted and the pill
+   does not change shape, because a feed where fifteen pills flash at once would be a fruit machine.
+   The colours are the app's own buy and sell, so a pill agrees with the chart beside it. */
+.nw-pill-px.tick-up { color: var(--buy); transition: color .12s ease-out; }
+.nw-pill-px.tick-down { color: var(--sell); transition: color .12s ease-out; }
+.nw-pill-px { transition: color .5s ease-in; }
+
+@media (prefers-reduced-motion: reduce) {
+  .nw-pill-px, .nw-pill-px.tick-up, .nw-pill-px.tick-down { transition: none; }
+}
+
 /* A headline arriving.
  *
  * THE MOVEMENT IS NOT HERE. The list slides down by exactly the height of what arrived, in one
