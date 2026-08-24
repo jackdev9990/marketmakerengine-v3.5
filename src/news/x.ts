@@ -503,6 +503,9 @@ function missingFeatures(text: string): string[] {
   return m[1].split(',').map((f) => f.trim().replace(/[^a-z0-9_]/gi, '')).filter(Boolean);
 }
 
+/* Above a scavenge and below anything a viewer would notice, so a healthy read prints nothing. */
+const SLOW_BODY_MS = 150;
+
 async function graphql(op: string, variables: unknown, retry = 0): Promise<unknown> {
   const s = loadSession();
   if (!s) throw new XError('no X session is configured');
@@ -555,9 +558,23 @@ async function graphql(op: string, variables: unknown, retry = 0): Promise<unkno
   }
   if (!res.ok) throw new XError(`HTTP ${res.status}`, res.status);
 
+  /* WHAT THE ANSWER COSTS TO READ, because it turned out to be the last thing holding the loop
+     at boot. Once the journal fold was sliced, the only stalls left on a restart - 613ms, 676ms,
+     1082ms - landed among the X reads, and a timeline is a megabyte-ish of deeply nested json for
+     twenty posts. Neither the decode nor JSON.parse can be handed back mid-call, so the first
+     thing worth knowing is which of them it is and how big the payload was. Logged only when it
+     is slow enough to matter, like every other measurement in here. */
+  const readAt = Date.now();
   const body = await res.text();
+  const textMs = Date.now() - readAt;
+  const parseAt = Date.now();
   let json: unknown;
   try { json = JSON.parse(body); } catch { throw new XError('X answered with something that is not json'); }
+  const parseMs = Date.now() - parseAt;
+  if (textMs + parseMs >= SLOW_BODY_MS) {
+    console.log(`[news] x ${op}: ${Math.round(body.length / 1024)}KB body, ${textMs}ms to read, `
+      + `${parseMs}ms to parse`);
+  }
   const errs = (json as { errors?: Array<{ message?: string }> }).errors;
   if (errs?.length) {
     const msg = errs.map((e) => e.message).filter(Boolean).join('; ');
@@ -611,6 +628,33 @@ async function userId(handle: string): Promise<string> {
     writeFileSync(USER_FILE, `${JSON.stringify(cache, null, 2)}\n`);
   } catch { /* the cache is an optimisation; losing it costs one call per handle per boot */ }
   return id;
+}
+
+/**
+ * An account's picture, without reading its timeline.
+ *
+ * A source's mark is its own avatar, and for the X accounts that arrives with their posts - which
+ * works for every account this install POLLS and for none of the ones it does not. Watcher Guru and
+ * Walter Bloomberg are off here because Telegram carries them for free, so they sat in the settings
+ * list wearing initials next to forty sources with real marks, which is the kind of unevenness that
+ * makes a panel look unfinished.
+ *
+ * One call, once per install, on a different rate limit from the timeline reads and cached on disk
+ * forever afterwards - see warmMarks in marks.ts.
+ */
+export async function xAvatar(handle: string): Promise<string | null> {
+  if (!xReady()) return null;
+  const j = await graphql('UserByScreenName',
+    { screen_name: handle, withSafetyModeUserFields: true }) as {
+      data?: { user?: { result?: {
+        avatar?: { image_url?: string };
+        legacy?: { profile_image_url_https?: string };
+      } } };
+    };
+  const r = j?.data?.user?.result;
+  const url = r?.avatar?.image_url ?? r?.legacy?.profile_image_url_https;
+  /* `_normal` is the 48px thumbnail; the same name without it is the original. */
+  return url ? url.replace(/_normal(\.\w+)$/, '$1') : null;
 }
 
 /* ---------------------------------------------------------------- the posts */
@@ -821,7 +865,10 @@ export async function fetchXUser(handle: string): Promise<XPosts> {
     withVoice: true,
     withV2Timeline: true,
   });
+  const shapeAt = Date.now();
   const got = parseUserTweets(json, handle);
+  const shapeMs = Date.now() - shapeAt;
+  if (shapeMs >= SLOW_BODY_MS) console.log(`[news] x ${handle}: ${shapeMs}ms to shape the timeline`);
   if (got.curated) {
     throw new XError('X answered with the account\'s highlights rather than its timeline, which is what it '
       + 'serves a request it does not consider signed in');

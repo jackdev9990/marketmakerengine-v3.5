@@ -407,6 +407,79 @@
   .nw-pill-px, .nw-pill-px.tick-up, .nw-pill-px.tick-down { transition: none; }
 }
 
+/* THE SOURCE LIST: one row per source, alphabetical, with a switch on the right.
+ *
+ * It replaced a grid of chips grouped by how each source is READ, which is a fact about the
+ * plumbing rather than something a reader knows - looking for Watcher Guru meant knowing it comes
+ * from Telegram. A single scannable column is what every settings panel worth copying does.
+ *
+ * IT SCROLLS ON ITS OWN. Forty-odd sources under a filter popup pushed the keyword triggers and
+ * the category chips off the bottom of the screen, so the list gets its own height and its own
+ * scrollbar and everything above it stays reachable.
+ */
+.nw-srclist {
+  display: flex;
+  flex-direction: column;
+  max-height: 46vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* The rule between rows, not around them: a box around a list inside a popup is one frame too
+     many, and the popup already has an edge. */
+  border-top: 1px solid var(--line);
+}
+
+.nw-srcrow {
+  display: grid;
+  grid-template-columns: 18px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 2px;
+  border-bottom: 1px solid var(--line);
+}
+/* Hover belongs to the ROW, because the whole row is the thing you are aiming at even though the
+   switch is what you press. No transform, no lift: a list that moves under the cursor is the
+   cheapest trick there is. */
+.nw-srcrow:hover { background: var(--panel-2); }
+
+.nw-srcrow .nw-srcmark {
+  width: 18px;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.nw-srcrow .nw-srcmark img { width: 18px; height: 18px; border-radius: 3px; }
+
+.nw-srcname { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.nw-srctitle {
+  font-size: var(--t-md);
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Under the name, never beside it: beside the name it reads as the switch's label, which is how
+   "off" next to a source you had just switched on came to look like a broken control. */
+.nw-srcwhy { font-size: var(--t-sm); color: var(--ink-faint); line-height: var(--lh-ui); }
+.nw-srcwhy.bad { color: var(--sell-hi); }
+.nw-srcwhy.warn { color: #c9a227; }
+
+/* A source this install does not poll is not a control. It is dimmed, it says so in words, and it
+   carries a static label where the switch would be - because a live switch over a source that
+   cannot produce a row is the same lie in the other direction. */
+.nw-srcrow.dark .nw-srctitle { color: var(--ink-dim); }
+/* The line under the list. A link, not a button with a face: it reveals rows rather than doing
+   anything, and the panel already has enough surfaces in it. */
+.nw-srcmore { margin-top: 8px; align-self: flex-start; }
+
+.nw-srcoff {
+  font-size: var(--t-sm);
+  color: var(--ink-faint);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding-right: 4px;
+}
+
 /* A headline arriving.
  *
  * THE MOVEMENT IS NOT HERE. The list slides down by exactly the height of what arrived, in one

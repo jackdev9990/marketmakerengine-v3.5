@@ -157,6 +157,10 @@ export function renderNews(host, handlers = {}) {
      * scalping who wants the firehose. A reader who has already made that choice keeps it: this
      * only changes what somebody sees who never opened the panel. */
     tradeable: read(K.tradeable, null) == null ? true : !!read(K.tradeable, false),
+    /* Not remembered between sessions on purpose: it is a "let me look at everything" gesture, not
+       a preference, and a panel that opens full of dead rows because of a click last Tuesday is
+       the thing this was added to prevent. */
+    showDark: false,
     pillMode: read(K.pillMode, 'both'),
     timeMode: read(K.timeMode, 'relative'),
     density: read(K.density, 'comfortable'),
@@ -998,54 +1002,108 @@ export function renderNews(host, handlers = {}) {
     head2.appendChild(all);
     filterPanel.appendChild(head2);
 
-    const groups = new Map();
-    for (const s of state.sources.values()) {
-      const g = KIND_GROUP[s.kind] || 'Other';
-      if (!groups.has(g)) groups.set(g, []);
-      groups.get(g).push(s);
-    }
-    for (const [g, list] of groups) {
-      filterPanel.appendChild(el('div', 'nw-pgroup', g));
-      const grid = el('div', 'nw-srcs');
-      for (const s of list.sort((a, b) => a.name.localeCompare(b.name))) {
+    /* ONE LIST, ALPHABETICAL, WITH A SWITCH ON EACH ROW.
+     *
+     * This was a grid of buttons grouped by how each source is READ - publishers, accounts, other -
+     * which is a fact about this program's plumbing and not something a reader knows or cares
+     * about. Looking for Watcher Guru meant knowing it arrives from Telegram. One alphabetical
+     * list is how every settings panel worth copying does it, and it is scannable at a glance.
+     *
+     * AND THE SWITCH IS THE STATE, which is the bug he hit. The old row printed "off" next to a
+     * source the INSTALL does not poll, while clicking the same row toggled whether HE wanted it -
+     * two different meanings of off on one line, so clicking a source and watching "off" stay put
+     * read as a broken control. Now the switch is his choice and nothing else, and a source this
+     * install cannot poll says so in its own words on a dimmed row that does not pretend to be a
+     * control at all. */
+    const list = el('div', 'nw-srclist');
+    /* `name`, NOT `display`. The registry draws the distinction on purpose: `display` is what a ROW
+       says, where Bloomberg's markets, economics and technology desks should all read "Bloomberg"
+       because the desk is plumbing; `name` is what the SETTINGS list says, where they are three
+       feeds a reader switches separately. Using display here printed "Bloomberg" three times with
+       the same logo and no way to tell which was which. */
+    const sorted = [...state.sources.values()]
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+
+    /* THE ONES THIS INSTALL DOES NOT POLL GO BEHIND A LINE.
+     *
+     * Half the registry is off on any given install - paywalled wires, feeds measured stale, X
+     * accounts with no session - and listing them first meant a panel that opened on Al Jazeera,
+     * BBC Business, BBC World, BeInCrypto and Benzinga, all dead, before it reached a single
+     * source a reader could switch. Twenty-two dead rows above twenty-three live ones is the
+     * difference between a settings panel and a wall of text.
+     *
+     * They are not HIDDEN - a source that exists and is not being read is exactly the thing an
+     * owner needs to find - they are one click down, with the count on the line so nobody has to
+     * wonder what is behind it. */
+    const shown = sorted.filter((s) => s.polled);
+    const dark = sorted.filter((s) => !s.polled);
+
+    for (const s of state.showDark ? [...shown, ...dark] : shown) {
+      const row = el('div', `nw-srcrow${s.polled ? '' : ' dark'}`);
+
+      const mark = el('span', 'nw-srcmark');
+      if (s.mark) {
+        const img = el('img');
+        img.src = `/api/news/mark/${s.id}`;
+        img.alt = '';
+        img.width = 18;
+        img.height = 18;
+        img.loading = 'lazy';
+        img.addEventListener('error', () => img.replaceWith(el('span', 'nw-mono sm', monogram(s.name))), { once: true });
+        mark.appendChild(img);
+      } else {
+        mark.appendChild(el('span', 'nw-mono sm', monogram(s.name)));
+      }
+      row.appendChild(mark);
+
+      const name = el('div', 'nw-srcname');
+      name.appendChild(el('span', 'nw-srctitle', s.name));
+      /* THE HEALTH IS STILL PRINTED, because a source that is failing or frozen looks exactly like
+         a quiet news day from the outside, and a reader who cannot tell those apart stops trusting
+         the other forty. It sits UNDER the name now rather than beside it, where it cannot be
+         mistaken for the switch's label. */
+      const h = state.health.get(s.id);
+      if (!s.polled) {
+        const why = el('span', 'nw-srcwhy', 'not polled by this install');
+        if (s.note) why.title = s.note;
+        name.appendChild(why);
+      } else if (h?.err) {
+        const bad = el('span', 'nw-srcwhy bad', h.err);
+        bad.title = h.err;
+        name.appendChild(bad);
+      } else if (h?.newest && Date.now() - h.newest > 36 * 3600_000) {
+        name.appendChild(el('span', 'nw-srcwhy warn', `quiet for ${Math.round((Date.now() - h.newest) / 3600_000)}h`));
+      }
+      row.appendChild(name);
+
+      /* A source the install is not polling has nothing to switch: showing a live control over a
+         source that cannot produce a row is the same lie in the other direction. */
+      if (s.polled) {
         const on = !state.muted.has(s.id);
-        const b = el('button', `nw-srcbtn${on ? ' on' : ''}`);
-        b.type = 'button';
-        if (s.mark) {
-          const img = el('img', 'nw-srcmark');
-          img.src = `/api/news/mark/${s.id}`;
-          img.alt = '';
-          img.width = 14;
-          img.height = 14;
-          img.addEventListener('error', () => img.replaceWith(el('span', 'nw-mono sm', monogram(s.name))), { once: true });
-          b.appendChild(img);
-        } else {
-          b.appendChild(el('span', 'nw-mono sm', monogram(s.name)));
-        }
-        b.appendChild(el('span', 'nw-srcname', s.name));
-        const h = state.health.get(s.id);
-        /* THE HEALTH IS PRINTED, not implied. A source that is failing, or one that answers with a
-           frozen timeline, looks exactly like a quiet news day from the outside - and a reader who
-           cannot tell those apart stops trusting the whole feed. */
-        if (!s.polled) b.appendChild(el('span', 'nw-srcnote', 'off'));
-        else if (h?.err) {
-          const note = el('span', 'nw-srcnote bad', h.err);
-          note.title = h.err;
-          b.appendChild(note);
-        }
-        else if (h?.newest && Date.now() - h.newest > 36 * 3600_000) {
-          b.appendChild(el('span', 'nw-srcnote warn', `quiet ${Math.round((Date.now() - h.newest) / 3600_000)}h`));
-        }
-        b.addEventListener('click', () => {
-          if (on) state.muted.add(s.id); else state.muted.delete(s.id);
+        row.appendChild(toggle(on, (v) => {
+          if (v) state.muted.delete(s.id); else state.muted.add(s.id);
           write(K.muted, [...state.muted]);
           paintFilterPanel();
           refilter();
-        });
-        if (s.note) b.title = s.note;
-        grid.appendChild(b);
+        }, s.name));
+      } else {
+        row.appendChild(el('span', 'nw-srcoff', 'off'));
       }
-      filterPanel.appendChild(grid);
+      list.appendChild(row);
+    }
+    filterPanel.appendChild(list);
+
+    if (dark.length) {
+      const more = el('button', 'nw-plink nw-srcmore',
+        state.showDark
+          ? `Hide the ${dark.length} this install does not poll`
+          : `Show ${dark.length} more this install does not poll`);
+      more.type = 'button';
+      more.addEventListener('click', () => {
+        state.showDark = !state.showDark;
+        paintFilterPanel();
+      });
+      filterPanel.appendChild(more);
     }
   }
 

@@ -19,6 +19,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { SOURCES, faviconUrl } from './sources.js';
+import { xAvatar, xConfigured } from './x.js';
 import type { Source } from './types.js';
 
 const DIR = join('data', 'news', 'marks');
@@ -94,6 +95,20 @@ export async function learnAvatar(id: string, url: string): Promise<void> {
 export async function warmMarks(): Promise<void> {
   const missing: Source[] = SOURCES.filter((s) => !mark(s.id));
   for (const s of missing) {
+    /* AN X ACCOUNT THAT IS NEVER POLLED NEVER LEARNS ITS FACE. A source's mark is its own avatar
+       and for X that arrives with its posts, which works for the accounts this install reads and
+       for none of the ones it does not - so Watcher Guru and Walter Bloomberg sat in the settings
+       list wearing initials beside forty sources with real marks. One call each, once per install,
+       on a different rate limit from the timeline reads, and then it is on disk for good. */
+    if (s.kind === 'x') {
+      if (!xConfigured()) continue;
+      try {
+        const avatar = await xAvatar(s.url);
+        if (avatar) await download(s.id, avatar);
+      } catch { /* a source wearing its initials is a smaller problem than a boot that stops */ }
+      await new Promise((r) => setTimeout(r, 1500));
+      continue;
+    }
     const url = faviconUrl(s);
     if (!url) continue;
     await download(s.id, url);
