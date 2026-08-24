@@ -187,7 +187,7 @@ export function drawBigTrades(ctx, trades, geom, cfg) {
     }
 
     if (cfg.showText && r >= cfg.hideTextBelowRadius) {
-      drawLabel(ctx, t, x, y, r, buy, cfg, labels, btDpr);
+      drawLabel(ctx, t, x, y, r, buy, cfg, labels, btDpr, geom);
     }
   }
   ctx.textAlign = 'left';
@@ -195,7 +195,7 @@ export function drawBigTrades(ctx, trades, geom, cfg) {
 }
 
 /** The caption. It is the only thing here allowed to move, and it moves only itself. */
-function drawLabel(ctx, t, x, y, r, buy, cfg, labels, bdpr = 0) {
+function drawLabel(ctx, t, x, y, r, buy, cfg, labels, bdpr = 0, geom = null) {
   /* Same as the liquidation caption next door: the plate and the baselines are the straight parts
      of a mark that is otherwise a circle, so they are the parts worth getting exactly right. */
   const bSnap = (v) => (bdpr > 0 ? snapTo(v, bdpr) : v);
@@ -228,9 +228,12 @@ function drawLabel(ctx, t, x, y, r, buy, cfg, labels, bdpr = 0) {
   if (cfg.smartOverlap) {
     const hits = (b) => !(box.x1 + pad < b.x0 || box.x0 - pad > b.x1
       || box.y1 + pad < b.y0 || box.y0 - pad > b.y1);
+    // its own captions, and every box the overlays drawn before it reserved
     if (labels.some(hits)) return;
+    if (geom && geom.reserved && geom.reserved.some(hits)) return;
   }
   labels.push(box);
+  if (geom && geom.reserved) geom.reserved.push(box);
 
   ctx.textAlign = 'right';
   if (cfg.boxBehindText) {

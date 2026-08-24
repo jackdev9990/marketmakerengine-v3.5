@@ -65,6 +65,23 @@ const WHOLE = 0.995;
 /** A level standing on a period with holes in it. Levels from before coverage existed are whole. */
 const isPartial = (l) => Number.isFinite(l.coverage) && l.coverage < WHOLE;
 
+/**
+ * How many levels the chart has actually been asked to draw.
+ *
+ * Zero is a state somebody can reach in one click - "Clear every level" is a button - and it
+ * looks exactly like the feature being broken: markers on, nothing on the chart, no reason given.
+ * The legend says so instead.
+ */
+export function chosenLevels(cfg) {
+  if (!cfg || !cfg.periods) return 0;
+  let n = 0;
+  for (const P of Object.values(cfg.periods)) {
+    if (!P || !P.enable) continue;
+    for (const on of Object.values(P.levels || {})) if (on) n++;
+  }
+  return n;
+}
+
 /** Which of the six periods are incomplete, so a menu can say so in words. */
 export function partialPeriods(levels) {
   const out = new Set();
@@ -102,12 +119,24 @@ export function isUnsupported(l) {
  * The periods holding back a level, and how much of each was actually recorded, so the legend
  * and the menu can say it in words rather than leaving a gap where a line should be.
  *
+ * ONLY LEVELS THAT WOULD OTHERWISE BE DRAWN. Every level of every period is computed whether or
+ * not it is switched on, so without the config this counted things nobody had asked to see: a
+ * chart with the whole month switched off still announced that the month was short of tape, and
+ * a chart with every level cleared announced a withholding for a set of lines that were never
+ * going to be drawn.
+ *
+ * @param {object} [cfg] the flattened marker settings, so the same switches the renderer reads
+ *   decide what counts here
  * @returns {Map<string, {coverage: number, levels: string[]}>} keyed by period prefix
  */
-export function withheldPeriods(levels) {
+export function withheldPeriods(levels, cfg) {
   const out = new Map();
   for (const l of levels || []) {
     if (!isUnsupported(l)) continue;
+    if (cfg && cfg.periods) {
+      const P = cfg.periods[l.prefix];
+      if (!P || !P.enable || !P.levels[l.level]) continue;
+    }
     const at = out.get(l.prefix) || { coverage: l.profileCoverage, levels: [] };
     at.coverage = Math.min(at.coverage, l.profileCoverage);
     at.levels.push(l.label);
@@ -446,6 +475,11 @@ export function drawMarkers(ctx, levels, geom, cfg) {
         labelAlign: t.pos.align === 'on' ? 'On the line'
           : t.pos.align === 'below' ? 'Below the line' : 'Above the line',
       });
+
+      /* Claimed, so the overlays drawn after this one do not print through it. */
+      if (geom.reserved) {
+        geom.reserved.push({ x0: box.bx, y0: box.by, x1: box.bx + box.bw, y1: box.by + box.bh });
+      }
 
       /* A LEADER BACK TO ITS OWN LINE. Two levels a few dollars apart print at the same height, so
          the second is pushed down a line - and a tag sitting anywhere other than on its own line

@@ -162,6 +162,8 @@ let markerWithheld = null;
    cleared at the top of every draw, and the question "should the series be re-asked for" is not
    a question about this frame. See marker-source.js. */
 let markerShort = false;
+/* Markers are ON and not one level is switched on - a state one button reaches. */
+let markerNone = false;
 
 const PERIOD_WORDS = { d: 'today', pd: 'yesterday', w: 'this week', pw: 'last week', m: 'this month', pm: 'last month' };
 
@@ -173,6 +175,7 @@ let markerNoteShown = '';
 
 /** The legend own words for a withheld profile, or empty when there is nothing to say. */
 function markerShortfall() {
+  if (markerNone) return ' - no levels chosen';
   if (!markerWithheld || !markerWithheld.size) return '';
   if (markerWithheld.size > 1) return ` - ${markerWithheld.size} periods short of tape, profiles withheld`;
   const [prefix, at] = [...markerWithheld.entries()][0];
@@ -3764,7 +3767,9 @@ function draw() {
         levels: levels.map((l) => `${l.id}=${l.price}`).join(),
       };
       markerPartial = MRK.partialPeriods ? MRK.partialPeriods(levels) : null;
-      markerWithheld = MRK.withheldPeriods ? MRK.withheldPeriods(levels) : null;
+      markerWithheld = MRK.withheldPeriods ? MRK.withheldPeriods(levels, mcfg) : null;
+      /* A chart with every level switched off draws nothing and looks broken. See chosenLevels. */
+      markerNone = MRK.chosenLevels ? MRK.chosenLevels(mcfg) === 0 : false;
       markerShort = !!(markerWithheld && markerWithheld.size);
       /* One more frame, and only when the answer actually changed - see markerNoteShown. */
       if (markerShortfall() !== markerNoteShown) schedule();

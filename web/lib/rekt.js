@@ -114,6 +114,10 @@ export function drawRekt(ctx, list, geom, cfg) {
        label - the bubbles themselves still show every print. */
     if (radius < 8) continue;
     if (drawnLabels.some((b) => Math.abs(b.x - r.x) < 60 && Math.abs(b.y - r.y) < 24)) continue;
+    /* And not over a caption another overlay has already claimed - the level tags are boxed text
+       at fixed heights, and a liquidation label printing through one is two labels lost. */
+    if (geom.reserved && geom.reserved.some((b) => !(r.x - 70 > b.x1 || r.x + 8 < b.x0
+      || r.y + 14 < b.y0 || r.y - 14 > b.y1))) continue;
     drawnLabels.push({ x: r.x, y: r.y });
 
     /* The label sits in a box to the LEFT of the bubble, two lines: size over price. Centring it
