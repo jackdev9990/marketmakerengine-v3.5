@@ -331,8 +331,9 @@ check('while the periods that are whole are not flagged',
 {
   const t = defaults();
   check('the markers carry their own value-area percentage',
-    !!t.mrk.fields.vaPercent && t.mrk.fields.vaPercent.value === 68,
-    'it used to read the FOOTPRINT’s va.vaPerc, so shading one bar moved yesterday’s VAH');
+    !!t.mrk.fields.vaPercent && t.mrk.fields.vaPercent.value === 60,
+    'it used to read the FOOTPRINT’s va.vaPerc, so shading one bar moved yesterday’s VAH; 60 is '
+    + 'the reference terminal’s, measured on a completed day - see npm run verify:va');
 
   /* A shelf below the point of control and one fat row above it. The one-at-a-time walk keeps
      taking that row and drifts the upper edge outward - the drift measured against the reference

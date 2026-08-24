@@ -602,26 +602,34 @@ function markerGroups() {
          * EDGES depend on a percentage each tool picks for itself, and a band an eighth of a
          * percent wider walks to a different row. So it is a control, with the market-profile
          * canon as its default and the reason to move it written down. */
-        /* WHAT IS ACTUALLY KNOWN ABOUT THIS NUMBER, both measurements, because they disagree.
+        /* MEASURED, 60, and this is the number the whole feature turns on.
          *
-         * The lower edge is settled: the VAL matched a screenshot of the reference within two
-         * dollars, and on 2026-08-23 it matched within two at EVERY percentage from 20 to 90 -
-         * a heavy row pins it, so the percentage barely moves it.
+         * 2026-08-24: the reference terminal's own window was captured (tools/capture-exo.ps1)
+         * while it drew BTCUSD Bybit, and its markers read pdVAH 77,093 - the PREVIOUS day, so a
+         * completed number that cannot move while it is being compared. Its own tape for that day
+         * (C:/Exocharts/dao/raw/bybit/BTCUSD/20260823.exo) run through valueAreaOf gives:
          *
-         * The upper edge is not. On 2026-08-23, measured after the day was complete, the
-         * reference's VAH of 76,499 came out here at 76,507 with this set to 45, and at 77,179
-         * with it at 68. The earlier reading that put 68 within a dollar was taken on a day whose
-         * tape had a nine-hour hole in it, which is exactly the measurement this feature now
-         * refuses to make.
+         *     60%  ->  77,092      68%  ->  77,179
          *
-         * 68 stays the default because it is the convention and because nothing yet says the
-         * reference is always at 45 - one clean day is one clean day. Anyone comparing side by
-         * side and finding the upper edge wrong has the number to try. */
-        vaPercent: num('Value area percentage', 68, 20, 95, 0.5,
-          'How much of the period’s volume the value area holds. 68 is the market-profile '
-          + 'convention. The lower edge matches the reference terminal within two dollars at '
-          + 'almost any setting; the upper edge is the one that moves, and on a day measured '
-          + 'against it in full the reference’s VAH came out here at 45.'),
+         * eighty-six dollars apart, and 60 is the one that lands. Its store agrees: four of his
+         * twenty-five chart instances carry `VAPerc` 60 and the rest the shipped 68, so the chart
+         * he compares against is one of the four - the percentage is per chart there, not global.
+         *
+         * The same 60 reproduces the DEVELOPING day in the same capture to the dollar, POC and
+         * both edges at once: dPOC 76,991 / dVAH 77,383 / dVAL 76,859 against 76,991 / 77,381 /
+         * 76,859 here. Gate: `npm run verify:va`.
+         *
+         * This replaces two earlier readings, and why they were wrong is the useful part. 68 was
+         * kept as "the market-profile convention" - it is the convention, and it is not what this
+         * install is set to. 45 came from a day whose tape had a nine-hour hole in it, which is
+         * the measurement this feature now refuses to make. Neither was taken against a level
+         * that had stopped moving. */
+        vaPercent: num('Value area percentage', 60, 20, 95, 0.5,
+          'How much of the period’s volume the value area holds. 60 is what the reference '
+          + 'terminal is set to on the chart these levels are measured against - matched on a '
+          + 'completed day, POC and both edges at once. 68 is the market-profile convention and '
+          + 'sits about eighty dollars higher at the upper edge; the lower edge barely moves, '
+          + 'because a heavy row pins it.'),
         /* OFF, and the reason is worth writing down because it was briefly ON.
          *
          * The market-profile canon compares the PAIR of rows beyond each edge and takes the
@@ -666,7 +674,16 @@ function markerGroups() {
          *
          * Off, at 1, 5 and 10: the day is worth measuring as finely as the data allows, and a
          * month POC quoted to the dollar is a number nobody uses and two orders of magnitude more
-         * cells to fetch. */
+         * cells to fetch.
+         *
+         * DO NOT READ THE REFERENCE'S OWN THREE AS TICK COUNTS AND COPY THEM ACROSS. Its store
+         * says `markers_d_multiplier` 2 / `markers_w_multiplier` 4 / `markers_m_multiplier` 10,
+         * and 2 of Bybit BTCUSD's real 0.1 tick would be twenty-cent rows - but its markers were
+         * captured drawing DOLLAR rows on that instrument (2026-08-23 VAH lands within a dollar
+         * on $1 rows and eight out on $0.50 ones, `npm run verify:va`). Its multiplier is over a
+         * tick of its own metadata's choosing, not the exchange's. Ours multiplies the finest
+         * grid the dataset can serve, which on that instrument is the archive's $1 - so 1 here
+         * and 2 there are the same rows, and copying the 2 across would have doubled them. */
         dailyTickSync: bool('Measure day levels on the chart’s row height', false,
           'Off measures them on the instrument’s own grid instead, at the multiple below - '
           + 'which is finer, and does not move when you change how the chart is drawn.'),

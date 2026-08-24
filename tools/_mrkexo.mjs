@@ -4,16 +4,17 @@
  */
 import { boot } from './_mrkdrive.mjs';
 
-/* His numbers, 2026-08-23, BTCUSD Bybit inverse. */
-const EXO = {
-  dHigh: 77398, dOpen: 77072.9, dVAH: 76422.5, dPOC: 76099.9, dVAL: 75510.3,
-  pdVAL: 76617.9, pdVAH: 77414.7, pdOpen: 78291.2,
-  wVAH: 79522.2, wLow: 62650,
-  pwHigh: 65320.6, pwOpen: 64820, pwLow: 62444.1,
-  mOpen: 62798.7,
-  pmHigh: 66874.7, pmOpen: 58526.7, pmLow: 57647.3,
-};
+/* CAPTURED out of the reference terminal's own window, 2026-08-24 11:15 UTC, BTCUSD Bybit
+   inverse (powershell -File tools/capture-exo.ps1). Read off a screenshot rather than read
+   aloud, and its labels round to the dollar.
 
+   Only `pd*` is worth failing on. A developing level moves under both tools while they are
+   being compared, so d* is here to be looked at, not asserted - the previous day is the number
+   that has stopped moving, which is the whole reason this file used to disagree with itself. */
+const EXO = {
+  dHigh: 77977, dOpen: 77745, dVAH: 77383, dPOC: 76991, dVAL: 76859, dLow: 76622,
+  pdVAH: 77093,
+};
 const set = { 'markers.show': true };
 for (const g of ['mrkDay', 'mrkPrevDay', 'mrkWeek', 'mrkPrevWeek', 'mrkMonth', 'mrkPrevMonth']) {
   set[`${g}.enable`] = true;

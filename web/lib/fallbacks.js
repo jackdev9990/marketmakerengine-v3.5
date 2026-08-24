@@ -152,7 +152,8 @@ export function vwap(bars, opts = {}) {
 /** Developing and previous day/week levels: open, high, low, EQ, POC, VAH, VAL. */
 export function periodLevels(bars, opts = {}) {
   if (!bars.length) return [];
-  const pct = opts.valueAreaPct ?? 0.68;
+  /* 0.60, the reference terminal's - see settings-exo.js `vaPercent`. */
+  const pct = opts.valueAreaPct ?? 0.60;
   const out = [];
 
   const dayKey = (ts) => {

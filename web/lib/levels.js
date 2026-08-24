@@ -148,7 +148,9 @@ function coverageOf(bars, start, end, now) {
  */
 export function periodLevels(bars, opts = {}) {
   if (!bars || !bars.length) return [];
-  const pct = opts.valueAreaPct ?? 0.68;
+  /* 0.60, the reference terminal's - see settings-exo.js `vaPercent`. app.js always passes the
+     setting, so this only stands in for a caller that has none. */
+  const pct = opts.valueAreaPct ?? 0.60;
   const tick = opts.tickSize ?? 1;
   const session = opts.session;
   const raw = opts.rawPoc || {};

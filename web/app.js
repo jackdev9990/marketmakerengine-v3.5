@@ -777,6 +777,23 @@ try {
   }
 } catch { /* private mode: the default simply stays */ }
 
+/* One-shot migration: the auto-markers' value area holds 60% of the day, not 68%.
+ *
+ * Not a preference - a measurement. Its window was captured while it drew BTCUSD Bybit and its
+ * pdVAH read 77,093; the same completed day out of its own tape gives 77,092 at 60% and 77,179 at
+ * the 68% we shipped. Eighty-six dollars of a level that had already stopped moving, and the only
+ * setting in the feature that cannot be derived from the tape.
+ *
+ * Only the shipped 68 moves; anyone who set their own percentage keeps it. See settings-exo.js
+ * for the measurement and `npm run verify:va` for the gate that holds it. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.mrkVa60')) {
+    if (v(S.settings, 'mrk.vaPercent') === 68) setV(S.settings, 'mrk.vaPercent', 60);
+    localStorage.setItem('orderflow.migrated.mrkVa60', '1');
+    saveSettings(S.settings);
+  }
+} catch { /* private mode: the default simply stays */ }
+
 /* One-shot migration: alerts turn white and dashed. Only the shipped amber-and-solid moves;
    a colour or style picked on purpose stays. */
 try {
