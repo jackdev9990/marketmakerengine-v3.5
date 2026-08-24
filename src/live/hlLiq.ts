@@ -64,6 +64,7 @@ import { startHlTwap, noteTwapSlice, noteTwapOrder, hlTwapStatus, type TwapStart
    money. It comes off Hyperliquid's global transaction stream, which costs nothing from the /info
    budget this box spends on the map sweep. See hlChain.ts. */
 import { startHlChain, hlChainStatus, type ChainDeposit } from './hlChain.js';
+import { startHlStake, noteStakeTx, hlStakeStatus, type StakeEvent } from './hlStake.js';
 
 
 
@@ -284,7 +285,7 @@ export interface HlLiquidation {
      be liquidated is a thing you can still act on. */
   /* 'deposit' is USDC arriving at an account, which is the reference channel's "Large Deposit".
      It is the only row here that is not about a position. */
-  kind?: 'liq' | 'close' | 'imminent' | 'twap' | 'deposit';
+  kind?: 'liq' | 'close' | 'imminent' | 'twap' | 'deposit' | 'stake';
   /** imminent only: how far the mark still has to travel, as a fraction. */
   away?: number;
   /** twap only: how many minutes the order runs for. 150 is the reference's "2.5h". */
@@ -1231,7 +1232,10 @@ export async function startHlLiq(coinLimit = Number(process.env.HL_LIQ_COINS ?? 
      forced close back together. */
   /* Straight to the ring, like a TWAP: a deposit is one event with a hash of its own and needs
      none of collect()'s machinery, which exists to glue the many fills of one forced close. */
-  startHlChain((d: ChainDeposit) => push({ ...d }), noteTwapOrder);
+  startHlChain((d: ChainDeposit) => push({ ...d }), noteTwapOrder, noteStakeTx);
+  /* Staking rows, off the same stream. Straight to the ring like a deposit: one event, its own
+     hash, none of collect()'s burst machinery. */
+  startHlStake((e: StakeEvent) => push({ ...e }));
   startHlTwap((e: TwapStart) => push({
     ...e,
     /* The price a TWAP row carries is the mark it was PRICED at, not a print - the order has not

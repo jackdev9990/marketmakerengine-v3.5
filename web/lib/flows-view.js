@@ -206,14 +206,14 @@ const KINDS_KEY = 'orderflow.flows.kinds.v1';
  * announcing that somebody intends to buy for the next two hours, and somebody choosing to close
  * for a large profit. Any of them can be switched off; the name of the window is the thing it is
  * FOR, not an inventory of what is in it. */
-const KIND_ORDER = ['liq', 'imminent', 'twap', 'deposit', 'close'];
+const KIND_ORDER = ['liq', 'imminent', 'twap', 'deposit', 'stake', 'close'];
 /* Everything except somebody's voluntary profit-taking, which is a different question from the one
    this window is opened for. What the header calls "changed" is measured against THIS, not against
    everything being on - a default that reports itself as a modification teaches a reader to ignore
    the one place the chrome has to say the feed is narrowed. */
-const DEFAULT_KINDS = ['liq', 'imminent', 'twap', 'deposit'];
+const DEFAULT_KINDS = ['liq', 'imminent', 'twap', 'deposit', 'stake'];
 const kindsAreDefault = (set) => set.size === DEFAULT_KINDS.length && DEFAULT_KINDS.every((k) => set.has(k));
-const KIND_LABEL = { liq: 'Liquidations', imminent: 'Imminent', twap: 'TWAPs', deposit: 'Deposits', close: 'Large closes' };
+const KIND_LABEL = { liq: 'Liquidations', imminent: 'Imminent', twap: 'TWAPs', deposit: 'Deposits', stake: 'Staking', close: 'Large closes' };
 /* A row with no kind is a liquidation - the recording carried none before the other three existed,
    and a day of scrollback should not become uncategorised because the schema grew. */
 const kindOf = (p) => (KIND_ORDER.includes(p?.kind) ? p.kind : 'liq');
@@ -247,6 +247,7 @@ const stepLabel = (v) => (v >= 1e6 ? `${v / 1e6}M` : `${v / 1e3}K`);
  * migration in app.js); it lives here because this key belongs to this view. */
 const TWAP_MIGRATION_KEY = 'orderflow.migrated.flowsTwap';
 const DEPOSIT_MIGRATION_KEY = 'orderflow.migrated.flowsDeposit';
+const STAKE_MIGRATION_KEY = 'orderflow.migrated.flowsStake';
 /* A NEW EVENT KIND IS INVISIBLE TO EVERYONE WHO HAS ALREADY USED THE FEED, which is the whole
  * point of remembering their switches and is also a way to ship a feature nobody sees.
  *
@@ -276,7 +277,8 @@ const loadKinds = () => {
     const set = new Set(Array.isArray(raw) && raw.length ? raw : DEFAULT_KINDS);
     const kinds = set.size ? set : new Set(DEFAULT_KINDS);
     addKindOnce(kinds, 'twap', TWAP_MIGRATION_KEY);
-    return addKindOnce(kinds, 'deposit', DEPOSIT_MIGRATION_KEY);
+    addKindOnce(kinds, 'deposit', DEPOSIT_MIGRATION_KEY);
+    return addKindOnce(kinds, 'stake', STAKE_MIGRATION_KEY);
   } catch { return new Set(DEFAULT_KINDS); }
 };
 
@@ -620,18 +622,22 @@ export function renderFlows(host, handlers = {}) {
        that comes before any of the others - so it takes no side, no size wash and none of the
        long/short inks the rest of the feed is built on. */
     const isDeposit = kind === 'deposit';
+    /* NOT A TRADE EITHER. Staking is HYPE moving between two of one wallet's own balances - the
+       supply leaving the market, or a seven-day queue giving it back - so like a deposit it takes
+       no side, no size wash and none of the long/short inks. */
+    const isStake = kind === 'stake';
     /* A close is coloured by its RESULT, not by its side. A liquidation's colour says which side
        was forced out; a voluntary exit's only interesting fact is whether it made money. */
     const won = isClose && (p.pnl ?? 0) >= 0;
-    const tone = isDeposit ? 'flat'
+    const tone = isDeposit || isStake ? 'flat'
       : isClose ? (won ? 'up' : 'down')
         : isTwap ? (p.side === 'long' ? 'up' : 'down')
           : (p.side === 'short' ? 'up' : 'down');
     /* A voluntary close is a decision, not an accident, so it never takes the size paint - see the
        `close` rule in panel.css. Its heat is zero and it says so, rather than being tinted and
        then untinted by a later rule. */
-    const heat = isClose || isImminent || isTwap || isDeposit ? 0 : heatOf(p.usd);
-    const wt = isClose || isImminent || isTwap || isDeposit ? 0 : weightOf(p.usd);
+    const heat = isClose || isImminent || isTwap || isDeposit || isStake ? 0 : heatOf(p.usd);
+    const wt = isClose || isImminent || isTwap || isDeposit || isStake ? 0 : weightOf(p.usd);
     /* A MILLION DOLLARS IS A DIFFERENT EVENT FROM A QUARTER OF ONE, and for a while they shared a
        class. `whale` used to mean both "the top of the ramp" and "the row that stops being a line
        of a feed" - then the weight steps moved onto the reference channel's own bands, so the
@@ -640,7 +646,7 @@ export function renderFlows(host, handlers = {}) {
     const mega = heat >= 1;
     const row = el('div', `fl-row ${tone}${wt === 2 ? ' whale' : wt === 1 ? ' hot' : ''}${mega ? ' mega' : ''}`
       + `${isClose ? ' close' : ''}${isImminent ? ' imminent' : ''}${isTwap ? ' twap' : ''}`
-      + `${isDeposit ? ' deposit' : ''}`);
+      + `${isDeposit ? ' deposit' : ''}${isStake ? ' stake' : ''}`);
     /* THE SIZE, HANDED TO CSS AS A NUMBER. The stylesheet mixes the tint from it, so there is one
        ramp rather than a JavaScript colour string that has to be kept in step with a theme it
        cannot see. Rounded to two places because a custom property that changes in the fourth
@@ -689,15 +695,24 @@ export function renderFlows(host, handlers = {}) {
        buy order that is accumulating a long is still, in the sentence, a buy. */
     const way = p.side === 'long' ? 'Buy' : 'Sell';
     const what = el('span', 'fl-what');
-    const verb = isDeposit ? 'Deposit'
-      : isTwap ? `TWAP ${way}`
-        : isImminent ? `Imminent ${side} Liquidation`
-          : `${isClose ? 'Closed' : 'Liquidated'} ${side}`;
+    /* Their three spellings, kept as they write them because the three are genuinely different
+       events and the difference is the whole information: HYPE going in, HYPE joining the queue,
+       and the queue letting it out seven days later. */
+    const stakeVerb = p.stake === 'staked' ? 'Staked'
+      : p.stake === 'unstaked' ? 'Unstake Finalized'
+        : 'Unstake Initiated';
+    const verb = isStake ? stakeVerb
+      : isDeposit ? 'Deposit'
+        : isTwap ? `TWAP ${way}`
+          : isImminent ? `Imminent ${side} Liquidation`
+            : `${isClose ? 'Closed' : 'Liquidated'} ${side}`;
     what.appendChild(el('span', 'fl-what-full', verb));
     /* The narrow spelling is ONE WORD, because the cell is one word wide. "Short soon" was cut to
        "Short so" - a word that is not a word - and the row already says it is imminent twice over:
        in its amber and in the distance chip beside it. */
-    what.appendChild(el('span', 'fl-what-abbr', isDeposit ? 'In' : isTwap ? way : side));
+    const stakeAbbr = p.stake === 'staked' ? 'Stake' : p.stake === 'unstaked' ? 'Out' : 'Queue';
+    what.appendChild(el('span', 'fl-what-abbr',
+      isStake ? stakeAbbr : isDeposit ? 'In' : isTwap ? way : side));
     /* HOW LONG IT RUNS AND HOW FAST, which is the whole reading of a TWAP - eleven million dollars
        is a headline, eleven million over two and a half hours is a plan. It rides in the same chip
        the imminent row's distance does, because both are the qualifier that makes their number

@@ -108,6 +108,10 @@ type Handler = (d: ChainDeposit) => void;
 /* A TWAP placement carries no value, so it is not a deposit and does not travel this module's own
    pipe - it is handed to the TWAP watcher, which knows what to do with a wallet. */
 type TwapHandler = (address: string) => void;
+/* One raw transaction, for a watcher that reads a kind of action this file does not model. Kept
+   deliberately untyped and generic: the staking watcher owns the shape of what it reads, and this
+   file stays about USDC arriving. */
+type TxHandler = (tx: Record<string, unknown>) => void;
 
 const status = {
   running: false,
@@ -179,6 +183,7 @@ export function arrivalOf(tx: Record<string, any>): { to: string; from: string }
 let ws: WebSocket | null = null;
 let handler: Handler | null = null;
 let onTwap: TwapHandler | null = null;
+let onTx: TxHandler | null = null;
 let retry = 0;
 
 function open(): void {
@@ -220,6 +225,10 @@ function open(): void {
           onTwap!(placer);
         }
       }
+      /* Everything else that wants this stream. HYPE staking moves no USDC, so it would fall
+         out on the next line before anybody could look at it. The watcher does its own dedupe:
+         the hash set here is spent on the two kinds this file publishes. */
+      onTx?.(tx as Record<string, unknown>);
       const usd = usdcMoved(tx?.action);
       if (!Number.isFinite(usd) || usd <= 0) continue;
       status.moves++;
@@ -356,10 +365,11 @@ async function pollBridge(): Promise<void> {
 }
 
 /** Start watching. Safe to call more than once. */
-export function startHlChain(onDeposit: Handler, onTwapOrder?: TwapHandler): void {
+export function startHlChain(onDeposit: Handler, onTwapOrder?: TwapHandler, onRawTx?: TxHandler): void {
   if (handler) return;
   handler = onDeposit;
   onTwap = onTwapOrder ?? null;
+  onTx = onRawTx ?? null;
   open();
   void pollBridge();
   setInterval(() => void pollBridge(), BRIDGE_POLL_MS).unref?.();

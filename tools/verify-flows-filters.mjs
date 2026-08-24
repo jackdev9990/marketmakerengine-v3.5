@@ -46,12 +46,24 @@ const liqFloor = floor(/Liquidated (?:Short|Long): (\$[\d,.]+[KMB]?)/);
 const immFloor = floor(/Imminent (?:Short|Long) Liquidation: (\$[\d,.]+[KMB]?)/);
 const twapFloor = floor(/TWAP Started: (?:Buy|Sell) (\$[\d,.]+[KMB]?)/);
 
+/* STAKING IS METERED IN COIN, NOT IN DOLLARS, and the fixture is what says so: the smallest row
+   is $5.55M and a $6.15M row also appears, so no dollar threshold sits between them - while every
+   one of the twenty-eight rows is at or above 100.0K HYPE and three are exactly that. A floor in
+   the thing being moved rather than in what it happens to be worth that week. */
+const stakeHype = (() => {
+  const v = rows.map((t) => /Large HYPE (?:Staked|Unstake Initiated|Unstake Finalized): ([\d,.]+)([KMB]?) HYPE/.exec(t))
+    .filter(Boolean)
+    .map((m) => Number(m[1].replace(/,/g, '')) * ({ '': 1, K: 1e3, M: 1e6, B: 1e9 }[m[2]] ?? 1))
+    .filter(Number.isFinite);
+  return v.length ? Math.min(...v) : NaN;
+})();
+
 /* The channel's own away-distance ceiling, which is the other half of the imminent rule. */
 const away = rows.map((t) => /Imminent (?:Short|Long) Liquidation: \$[\d,.]+[KMB]? @ ([\d.]+)% away/.exec(t))
   .filter(Boolean).map((m) => Number(m[1]));
 
 console.log(`fixture: ${rows.length} messages`);
-console.log(`measured floors: liq ${liqFloor} imminent ${immFloor} twap ${twapFloor} away<=${Math.max(...away)}%`);
+console.log(`measured floors: liq ${liqFloor} imminent ${immFloor} twap ${twapFloor} stake ${stakeHype} HYPE away<=${Math.max(...away)}%`);
 
 /* A floor is the threshold rounded down to the round number a person would type. */
 const roundedDown = (v, step) => Math.floor(v / step) * step;
@@ -67,6 +79,53 @@ const twapClient = /const TWAP_MIN = ([\d_]+)/.exec(src('web/lib/flows-view.js')
 check('the feed applies the TWAP floor to history too',
   twap && twapClient && twapClient[1].replace(/_/g, '') === twap[1].replace(/_/g, ''),
   `client ${twapClient ? twapClient[1] : 'not found'}, server ${twap ? twap[1] : 'not found'}`);
+
+const stake = /HL_STAKE_HYPE \?\? ([\d_]+)/.exec(src('src/live/hlStake.ts'));
+check('the staking floor is the measured one, in coin',
+  stake && Number(stake[1].replace(/_/g, '')) === stakeHype,
+  `code ${stake ? stake[1] : 'not found'}, measured ${stakeHype} HYPE`);
+
+/* The seven-day queue, which is the other measured number in that file - and the only one derived
+   from the channel's own BEHAVIOUR rather than from a threshold. Every finalization whose
+   initiation also falls inside the fixture pairs with it at seven days, so a finalization is
+   scheduled rather than read. If that pairing ever stops holding, the row is being read from
+   somewhere after all and the scheduler is guessing. */
+const pairs = (() => {
+  const ev = [];
+  /* The raw lines, because `rows` above has dropped the timestamp column and the timestamp IS the
+     measurement here. */
+  for (const line of readFileSync(FIXTURE, 'utf8').split('\n').filter(Boolean)) {
+    const cols = line.split('\t');
+    const m = /Large HYPE (Unstake Initiated|Unstake Finalized): ([\d,.]+)([KMB]?) HYPE/.exec(ent(cols.slice(3).join('\t')));
+    if (!m) continue;
+    ev.push({
+      kind: m[1],
+      size: Number(m[2].replace(/,/g, '')) * ({ '': 1, K: 1e3, M: 1e6, B: 1e9 }[m[3]] ?? 1),
+      ts: Date.parse(cols[0] ?? ''),
+    });
+  }
+  const init = ev.filter((e) => e.kind === 'Unstake Initiated' && Number.isFinite(e.ts));
+  const used = new Set();
+  let matched = 0;
+  let worst = 0;
+  for (const f of ev.filter((e) => e.kind === 'Unstake Finalized' && Number.isFinite(e.ts))) {
+    for (let i = 0; i < init.length; i++) {
+      if (used.has(i) || Math.abs(init[i].size - f.size) > 1) continue;
+      const d = f.ts - init[i].ts;
+      if (d < 6.9 * 86_400_000 || d > 7.1 * 86_400_000) continue;
+      used.add(i); matched++;
+      worst = Math.max(worst, Math.abs(d - 7 * 86_400_000));
+      break;
+    }
+  }
+  return { matched, worst };
+})();
+const queue = /HL_UNSTAKE_MS \?\? (\d+) \* 86_400_000/.exec(src('src/live/hlStake.ts'));
+check('a finalization is its initiation, seven days later',
+  pairs.matched >= 5 && pairs.worst < 5 * 60_000,
+  `${pairs.matched} pairs, worst off by ${Math.round(pairs.worst / 1000)}s`);
+check('and the code waits exactly that long',
+  queue && Number(queue[1]) === 7, `code ${queue ? queue[1] : 'not found'} days`);
 
 const worker = src('src/liqmap/worker.ts');
 const imm = /LIQMAP_IMMINENT_USD \?\? ([\d_]+)/.exec(worker);
