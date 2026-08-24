@@ -827,17 +827,29 @@ function bigTradeGroups() {
       fields: {
         show: bool('Show Big Trades (real-time)', false,
           'Reads the same live tape the forming bar is built from.'),
+        mergeFills: bool('Merge consecutive fills into one order', true,
+          'One aggressive order arrives as a run of fills. Off draws every fill separately, which '
+          + 'is the raw tape rather than the orders in it.'),
+        mergeWindowMs: num('Merge window (ms)', 100, 1, 5000, 10,
+          'Consecutive same-side fills inside this window are treated as one aggressive order.'),
         minRadius: num('Circle Min. radius', 2, 1, 40, 1),
         maxRadius: num('Circle Max. radius', 30, 2, 100, 1),
         hardCap: num('Hard cap', 50, 2, 200, 1),
-        sizeBasis: pick('Size scale', 'Day', BT_SIZE_BASIS,
-          'Day and Visible both mean the live buffer here; Fixed states the dollars outright.'),
+        /* FIXED here, with a floor under it - which the archive panels do not need and this one
+           does. The flow has no day to measure against, only the few seconds in its buffer: on a
+           relative scale the largest print of a quiet minute is drawn at the maximum radius, so a
+           $3,000 trade came out the size of a $2M sweep. Absolute dollars are the only scale that
+           means anything over a window that short, and the floor keeps the panel about big
+           trades, which is what the panel is called. */
+        sizeBasis: pick('Size scale', 'Fixed (USD)', BT_SIZE_BASIS,
+          'Day and Visible both mean the few seconds in the live buffer here, which is too short '
+          + 'a window to normalise against. Fixed states the dollars outright.'),
         sizeMinUsd: num('Smallest circle at (USD)', 0, 0, 1e9, 1000, 'Fixed scale only.'),
         sizeMaxUsd: num('Largest circle at (USD)', 2000000, 1000, 1e9, 1000, 'Fixed scale only.'),
         fillOpacity: num('Fill opacity', 28, 0, 100, 1,
           'The Rekt recipe: a wash inside a solid outline. The outline never fades, so a marker '
           + 'cannot be turned invisible by accident.'),
-        filterBelow: num('Hide orders less than (USD)', 0, 0, 1e9, 1000),
+        filterBelow: num('Hide orders less than (USD)', 50000, 0, 1e9, 1000),
         filterAbove: num('Hide orders greater than (USD)', 0, 0, 1e9, 1000),
         look3d: bool('Enable 3D Look', false),
         body: bool('Body: Buy, Sell', true),
@@ -1851,6 +1863,7 @@ export const EXO_PAGES = {
       { head: 'Live Trades:' },
       { note: 'Live: By Market or From Limit order types depends on Chart to Data Source config.' },
       'btLive.show',
+      { row: ['btLive.mergeFills', 'btLive.mergeWindowMs'], label: 'Merge fills into orders, window' },
       'btLive.minRadius',
       { row: ['btLive.maxRadius', 'btLive.hardCap'], label: 'Circle Max. radius, Hard cap.' },
       'btLive.sizeBasis',
