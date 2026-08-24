@@ -24,6 +24,15 @@ dPOC, dVAH, pwHigh …).
 - 11 timeframes, 1m to 1d, and **any tick size**, because everything rolls up from a $1/1m base
   grid rather than a fixed menu
 
+**The footprint survives being zoomed out.** A tick row is a fixed number of dollars, so its
+height in pixels belongs to the zoom - and every footprint tool, this one included, used to give
+up below a floor and draw plain candles. Rows **merge** instead: several ticks draw as one row,
+summing both sides, off a round ladder (2/4/5/10/20/25/50 ticks) so the bands stay numbers you can
+hold in your head. Volume is conserved exactly and the cell NUMBERS never merge - a printed figure
+is always one tick. Cells now hold to about 550 bars of one-minute, and to any zoom at all on a
+fine tick, at no measurable frame cost. The chart says how many ticks a row is while it is doing
+it. Settings > Chart > Cluster: *Merge rows when zoomed out*.
+
 **Panes:** CVD / delta bars, open interest, net long-short, and the footprint bar statistics strip
 with all seven documented row types.
 
