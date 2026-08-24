@@ -108,10 +108,6 @@ type Handler = (d: ChainDeposit) => void;
 /* A TWAP placement carries no value, so it is not a deposit and does not travel this module's own
    pipe - it is handed to the TWAP watcher, which knows what to do with a wallet. */
 type TwapHandler = (address: string) => void;
-/* One raw transaction, for a watcher that reads a kind of action this file does not model. Kept
-   deliberately untyped and generic: the staking watcher owns the shape of what it reads, and this
-   file stays about USDC arriving. */
-type TxHandler = (tx: Record<string, unknown>) => void;
 
 const status = {
   running: false,
@@ -183,7 +179,6 @@ export function arrivalOf(tx: Record<string, any>): { to: string; from: string }
 let ws: WebSocket | null = null;
 let handler: Handler | null = null;
 let onTwap: TwapHandler | null = null;
-let onTx: TxHandler | null = null;
 let retry = 0;
 
 function open(): void {
@@ -206,7 +201,16 @@ function open(): void {
   ws.onmessage = (m: MessageEvent) => {
     let j: unknown;
     try { j = JSON.parse(String(m.data)); } catch { return; }
-    /* The stream sends a bare ARRAY of transactions. It is not wrapped in the {channel, data}
+    /* MEASURED 2026-08-24, AND IT CHANGES WHAT THIS STREAM IS FOR: it is a SAMPLE, not a feed.
+       Captured 45 seconds of it with each transaction's own block height, then asked the explorer
+       for those same blocks: eight of them, and the stream had delivered exactly ONE transaction
+       from each against real counts of 1,271 to 3,486. Roughly one twentieth of one per cent.
+       That is why the deposit path below leans on the Arbitrum bridge poll, which reads every
+       transfer into the bridge contract and misses nothing; what arrives here is a bonus on top of
+       it, and anything that exists ONLY here - HYPE staking was tried - will essentially never be
+       seen. See reference/LIQUIDATIONS.md.
+
+       The stream sends a bare ARRAY of transactions. It is not wrapped in the {channel, data}
        envelope the rest of Hyperliquid's websocket uses, which is the one thing that makes it
        easy to subscribe successfully and see nothing. */
     const txs = Array.isArray(j) ? j : (j as any)?.data?.txs;
@@ -225,10 +229,6 @@ function open(): void {
           onTwap!(placer);
         }
       }
-      /* Everything else that wants this stream. HYPE staking moves no USDC, so it would fall
-         out on the next line before anybody could look at it. The watcher does its own dedupe:
-         the hash set here is spent on the two kinds this file publishes. */
-      onTx?.(tx as Record<string, unknown>);
       const usd = usdcMoved(tx?.action);
       if (!Number.isFinite(usd) || usd <= 0) continue;
       status.moves++;
@@ -365,11 +365,10 @@ async function pollBridge(): Promise<void> {
 }
 
 /** Start watching. Safe to call more than once. */
-export function startHlChain(onDeposit: Handler, onTwapOrder?: TwapHandler, onRawTx?: TxHandler): void {
+export function startHlChain(onDeposit: Handler, onTwapOrder?: TwapHandler): void {
   if (handler) return;
   handler = onDeposit;
   onTwap = onTwapOrder ?? null;
-  onTx = onRawTx ?? null;
   open();
   void pollBridge();
   setInterval(() => void pollBridge(), BRIDGE_POLL_MS).unref?.();

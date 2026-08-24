@@ -7,9 +7,12 @@
  *
  * THREE LABELS, AND ONLY TWO OF THEM ARE EVENTS.
  *
- *   Large HYPE Staked              spot balance -> staking balance            cDeposit
- *   Large HYPE Unstake Initiated   staking balance -> the seven-day queue     cWithdraw
+ *   Large HYPE Staked              spot balance -> staking balance            delegated up
+ *   Large HYPE Unstake Initiated   staking balance -> the seven-day queue     pending up
  *   Large HYPE Unstake Finalized   the queue maturing                         nothing signs it
+ *
+ * All three are read from BALANCES rather than from transactions, for a reason worth reading
+ * before changing it - see "where the events come from" below.
  *
  * The third is not observed anywhere, because nothing signs it: a Hyperliquid unstaking withdrawal
  * matures on its own after seven days and no transaction marks the moment. The reference channel
@@ -119,17 +122,22 @@ interface Pending {
 let pending: Pending[] = [];
 let sink: ((e: StakeEvent) => void) | null = null;
 
-/* THE STREAM DOUBLES. Every transaction arrives twice - hlChain found this the same way, and
-   deduping on hash is what its deposit path does. Own set rather than a shared one, so this
-   watcher can be removed without leaving a hole in that one. */
-const seen = new Set<string>();
-const SEEN_MAX = 2000;
-
 const status = {
-  actions: 0, staked: 0, unstakeInitiated: 0, unstakeFinalized: 0,
-  belowFloor: 0, noPrice: 0, dropped: 0, loaded: 0, duplicates: 0,
+  /* Reads against baselines is the shape of a working pass: a wallet costs one baseline once and
+     then answers forever. `errors` climbing is the budget or the endpoint. `watching` at zero for
+     more than a lap means the walk found nobody, which on this leaderboard would be wrong - a
+     third of it holds more than the floor. */
+  reads: 0, baselines: 0, errors: 0,
+  staked: 0, unstakeInitiated: 0, unstakeFinalized: 0,
+  noPrice: 0, dropped: 0, loaded: 0,
 };
-export const hlStakeStatus = () => ({ ...status, pending: pending.length, floorHype: STAKE_HYPE });
+export const hlStakeStatus = () => ({
+  ...status,
+  watching: watch.length,
+  known: held.size,
+  pending: pending.length,
+  floorHype: STAKE_HYPE,
+});
 
 /* Only the process holding the recorder lock writes the queue, for the reason every other file
    here gives: two servers on one box would each schedule the same withdrawal, and seven days later
@@ -180,47 +188,171 @@ async function emit(e: Omit<StakeEvent, 'usd' | 'price'>): Promise<void> {
   sink?.({ ...e, usd: e.size * px, price: px });
 }
 
-/** One transaction from the explorer stream. True if it was a staking action, handled or not. */
-export function noteStakeTx(tx: Record<string, unknown>): boolean {
-  const a = (tx?.action ?? null) as Record<string, unknown> | null;
-  const type = String(a?.type ?? '');
-  if (type !== 'cDeposit' && type !== 'cWithdraw') return false;
-  status.actions++;
+/* ---- WHERE THE EVENTS COME FROM, AND WHY IT IS NOT THE STREAM ----
+ *
+ * The first version of this read `cDeposit` and `cWithdraw` off `explorerTxs`, which is where the
+ * deposit watcher reads its own transfers, and it never fired. THE STREAM IS A SAMPLE. Captured
+ * forty-five seconds of it with each transaction's own block height, then asked the explorer for
+ * those same blocks: eight of them, and it had delivered exactly ONE transaction from each against
+ * real counts of 1,271 to 3,486. About one twentieth of one per cent. A staking action at that
+ * rate would be seen roughly never, and a watcher that never fires is worse than no watcher,
+ * because the filter offers a kind that produces nothing.
+ *
+ * So the BALANCES are read instead. `delegatorSummary` is one light /info call per address and
+ * carries the three numbers this needs, and a CHANGE in them is exactly the event:
+ *
+ *   delegated + undelegated up      HYPE moved into the staking balance     Staked
+ *   totalPendingWithdrawal up       it joined the seven-day queue           Unstake Initiated
+ *
+ * WHO IS WORTH ASKING. The map already keeps the leaderboard's top accounts and already pays for
+ * that list. Of four hundred of them, 170 stake at all and 124 hold at least 100K HYPE - and a
+ * wallet holding less than the floor cannot produce a row above it. So the pass is two-tier, the
+ * same shape as the map's own hot-account pass: one slow walk of everybody to learn who qualifies,
+ * then a fast rotation over only those. About 1,860 of the map's six thousand, which at the rate
+ * below is a lap every twelve minutes.
+ *
+ * TWELVE MINUTES LATE IS THE PRICE, and it is the right trade for an event that happens about one
+ * and a half times a day. Nothing cheaper exists: there is no venue-wide staking feed, and the
+ * per-address ledger is the only complete source.
+ *
+ * A WALLET'S FIRST READING PUBLISHES NOTHING - it establishes what that wallet already held.
+ * Without it, every restart would republish every staked balance on the leaderboard as though it
+ * had just happened.
+ */
 
-  const dedupe = typeof tx?.hash === 'string' ? tx.hash : '';
-  if (dedupe) {
-    if (seen.has(dedupe)) { status.duplicates++; return true; }
-    seen.add(dedupe);
-    if (seen.size > SEEN_MAX) for (const h of seen) { seen.delete(h); if (seen.size <= SEEN_MAX * 0.75) break; }
+/* A hundred and fifty a minute. delegatorSummary is a light call and the box's /info budget is
+   about 1,200 weight a minute, most of which the map's sweep spends; this takes a fifth of what is
+   left. Slower and a lap gets long enough to miss the day; faster and it competes with the thing
+   that keeps the map honest. */
+const ASKS_MIN = Number(process.env.HL_STAKE_ASKS_MIN ?? 150);
+/* How often the slow walk starts again, and how much of it each tick does. A day, because the
+   leaderboard itself moves slowly and a wallet that starts staking today is worth finding
+   tomorrow rather than this minute. */
+const DISCOVER_MS = Number(process.env.HL_STAKE_DISCOVER_MS ?? 86_400_000);
+const DISCOVER_SLICE = Number(process.env.HL_STAKE_DISCOVER_SLICE ?? 12);
+const ROTATE_SLICE = Number(process.env.HL_STAKE_ROTATE_SLICE ?? 12);
+const TICK_MS = Number(process.env.HL_STAKE_TICK_MS ?? 5_000);
+const INFO_URL = 'https://api.hyperliquid.xyz/info';
+
+interface Held { delegated: number; queued: number }
+/* What each watched wallet held when it was last read. */
+const held = new Map<string, Held>();
+/* Wallets worth re-reading: everyone the discovery walk found at or above the floor. */
+let watch: string[] = [];
+let discoverAt = 0;
+let discoverCursor = 0;
+let rotateCursor = 0;
+let tokens = ASKS_MIN;
+
+/* Refilled every second rather than every minute, so a lap is paced rather than fired in bursts
+   the venue answers with a 429. */
+setInterval(() => { tokens = Math.min(ASKS_MIN, tokens + ASKS_MIN / 60); }, 1000).unref?.();
+
+async function summary(address: string): Promise<Held | null> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 12_000);
+  try {
+    const r = await fetch(INFO_URL, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ type: 'delegatorSummary', user: address }),
+      signal: ctrl.signal,
+    });
+    if (!r.ok) {
+      status.errors++;
+      /* A 429 is the budget speaking. Spend the bucket rather than argue with it. */
+      if (r.status === 429) tokens = 0;
+      return null;
+    }
+    const j = await r.json() as Record<string, unknown>;
+    const delegated = Number(j?.delegated ?? 0) + Number(j?.undelegated ?? 0);
+    const queued = Number(j?.totalPendingWithdrawal ?? 0);
+    if (!Number.isFinite(delegated) || !Number.isFinite(queued)) return null;
+    return { delegated, queued };
+  } catch {
+    status.errors++;
+    return null;
+  } finally {
+    clearTimeout(timer);
   }
+}
 
-  const size = Number(a?.wei) / HYPE_WEI;
-  if (!Number.isFinite(size) || size < STAKE_HYPE) { status.belowFloor++; return true; }
+/** Compare a wallet's reading against its last one and publish what moved. */
+export function reconcile(address: string, now: Held): void {
+  const was = held.get(address);
+  held.set(address, now);
+  status.reads++;
+  /* FIRST SIGHTING: a baseline, never a row. */
+  if (!was) { status.baselines++; return; }
 
-  const address = String(tx?.user ?? a?.user ?? '').toLowerCase();
-  if (!/^0x[0-9a-f]{40}$/.test(address)) return true;
-  const ts = Number(tx?.time) || Date.now();
-  const hash = typeof tx?.hash === 'string' ? tx.hash : undefined;
-
-  if (type === 'cDeposit') {
+  const ts = Date.now();
+  const staked = now.delegated - was.delegated;
+  if (staked >= STAKE_HYPE) {
     status.staked++;
-    /* Staking is money leaving the market and unstaking is money coming back to it, which is the
-       reading a trader takes off the row - so the direction follows that rather than the sign of
-       some balance. */
-    void emit({ ts, coin: 'HYPE', side: 'short', size, address, method: 'cDeposit', kind: 'stake', stake: 'staked', hash });
-    return true;
+    /* Staking is HYPE leaving the market and unstaking is it coming back, which is the reading a
+       trader takes off the row - so the direction follows that rather than the sign of a balance. */
+    void emit({ ts, coin: 'HYPE', side: 'short', size: staked, address, method: 'delegatorSummary', kind: 'stake', stake: 'staked' });
   }
 
-  status.unstakeInitiated++;
-  void emit({ ts, coin: 'HYPE', side: 'long', size, address, method: 'cWithdraw', kind: 'stake', stake: 'unstake', hash });
-  pending.push({ at: ts + UNSTAKE_MS, address, size, hash });
-  /* Bounded, because a queue that only grows is a file that only grows. Seven days at the observed
-     rate is a handful of entries and a thousand is far past anything real - and past it the OLDEST
-     go, which are the ones closest to being printed, so the bound can cost a row but can never
-     reorder the ones it keeps. */
-  if (pending.length > 1000) pending.splice(0, pending.length - 1000);
-  savePending();
-  return true;
+  const queued = now.queued - was.queued;
+  if (queued >= STAKE_HYPE) {
+    status.unstakeInitiated++;
+    void emit({ ts, coin: 'HYPE', side: 'long', size: queued, address, method: 'delegatorSummary', kind: 'stake', stake: 'unstake' });
+    /* THE MATURITY, SCHEDULED. The queue is exactly seven days - measured 208 times off the
+       venue's own ledger, see UNSTAKE_MS - and no transaction marks it, so it is remembered here
+       and printed then. Stamped from now rather than from the true initiation, which happened
+       somewhere inside this pass's lap: at most twelve minutes early against a seven-day wait. */
+    pending.push({ at: ts + UNSTAKE_MS, address, size: queued });
+    /* Bounded, because a queue that only grows is a file that only grows. Seven days at the
+       observed rate is a handful of entries and a thousand is far past anything real - and past it
+       the OLDEST go, which are the ones closest to being printed, so the bound can cost a row but
+       can never reorder the ones it keeps. */
+    if (pending.length > 1000) pending.splice(0, pending.length - 1000);
+    savePending();
+  }
+}
+
+/** One tick of the pass, bounded by the token bucket. */
+async function tick(addresses: readonly string[]): Promise<void> {
+  if (!addresses.length) return;
+  const now = Date.now();
+
+  /* THE SLOW WALK, which is how `watch` gets built and how it stays current: accounts join and
+     leave the leaderboard, and a wallet staking for the first time has to be found. One lap of
+     everybody a day, a slice at a time out of the same budget. */
+  if (now - discoverAt > DISCOVER_MS) {
+    for (let i = 0; i < DISCOVER_SLICE && discoverCursor < addresses.length; i++) {
+      if (tokens < 1) return;
+      tokens--;
+      const addr = addresses[discoverCursor++] as string;
+      const s = await summary(addr);
+      if (!s) continue;
+      if (s.delegated + s.queued >= STAKE_HYPE) {
+        if (!held.has(addr)) status.baselines++;
+        held.set(addr, s);
+      } else {
+        held.delete(addr);
+      }
+    }
+    if (discoverCursor >= addresses.length) {
+      discoverAt = now;
+      discoverCursor = 0;
+      watch = [...held.keys()];
+      rotateCursor = 0;
+    }
+    return;
+  }
+
+  /* THE FAST ROTATION, over the wallets that could actually produce a row. */
+  if (!watch.length) return;
+  for (let i = 0; i < ROTATE_SLICE; i++) {
+    if (tokens < 1) return;
+    tokens--;
+    const addr = watch[rotateCursor % watch.length] as string;
+    rotateCursor++;
+    const s = await summary(addr);
+    if (s) reconcile(addr, s);
+  }
 }
 
 /** Print the withdrawals that have matured. */
@@ -248,7 +380,10 @@ function sweep(): void {
   }
 }
 
-export function startHlStake(onEvent: (e: StakeEvent) => void): void {
+export function startHlStake(
+  onEvent: (e: StakeEvent) => void,
+  addresses: () => readonly string[],
+): void {
   sink = onEvent;
   loadPending();
   /* A minute is finer than the row needs - the reference channel's own finalizations land on the
@@ -256,4 +391,14 @@ export function startHlStake(onEvent: (e: StakeEvent) => void): void {
   const t = setInterval(sweep, Number(process.env.HL_UNSTAKE_SWEEP_MS ?? 60_000));
   t.unref?.();
   sweep();
+
+  /* One pass at a time. A tick can outlast its interval when the venue is slow, and two laps
+     racing each other would read the same wallet twice and reconcile it against itself. */
+  let running = false;
+  const p = setInterval(() => {
+    if (running) return;
+    running = true;
+    void tick(addresses()).finally(() => { running = false; });
+  }, TICK_MS);
+  p.unref?.();
 }

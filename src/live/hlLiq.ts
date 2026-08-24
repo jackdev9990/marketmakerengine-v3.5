@@ -51,7 +51,7 @@ import { dirname } from 'node:path';
 /* WHO THE MAP SAYS IS ABOUT TO BE LIQUIDATED. The sweep next door already reads three thousand
    accounts' positions and every one carries the price the venue will close it at, so this costs
    no request - it is a list this process has already paid for and was throwing away. */
-import { liqmapAtRisk, imminentLiquidations } from '../liqmap/worker.js';
+import { liqmapAtRisk, imminentLiquidations, liqmapTracked } from '../liqmap/worker.js';
 /* THE CHEAP DOOR. A `userFills` subscription is public, opens with the wallet's last thirty fills,
    and costs nothing from the /info weight budget this box is already spending on the map sweep.
    See hlFillsWs.ts for what was measured before it was built. */
@@ -64,7 +64,7 @@ import { startHlTwap, noteTwapSlice, noteTwapOrder, hlTwapStatus, type TwapStart
    money. It comes off Hyperliquid's global transaction stream, which costs nothing from the /info
    budget this box spends on the map sweep. See hlChain.ts. */
 import { startHlChain, hlChainStatus, type ChainDeposit } from './hlChain.js';
-import { startHlStake, noteStakeTx, hlStakeStatus, type StakeEvent } from './hlStake.js';
+import { startHlStake, hlStakeStatus, type StakeEvent } from './hlStake.js';
 
 
 
@@ -1237,10 +1237,12 @@ export async function startHlLiq(coinLimit = Number(process.env.HL_LIQ_COINS ?? 
      forced close back together. */
   /* Straight to the ring, like a TWAP: a deposit is one event with a hash of its own and needs
      none of collect()'s machinery, which exists to glue the many fills of one forced close. */
-  startHlChain((d: ChainDeposit) => push({ ...d }), noteTwapOrder, noteStakeTx);
-  /* Staking rows, off the same stream. Straight to the ring like a deposit: one event, its own
-     hash, none of collect()'s burst machinery. */
-  startHlStake((e: StakeEvent) => push({ ...e }));
+  startHlChain((d: ChainDeposit) => push({ ...d }), noteTwapOrder);
+  /* Staking rows. NOT off the chain stream - that is a one-in-two-thousand sample and a staking
+     action would never land in it; the watcher reads the leaderboard's staking BALANCES instead,
+     which is why it is handed the same address list the deposit filter uses. Straight to the ring
+     like a deposit: one event, none of collect()'s burst machinery. */
+  startHlStake((e: StakeEvent) => push({ ...e }), () => [...liqmapTracked()]);
   startHlTwap((e: TwapStart) => push({
     ...e,
     /* The price a TWAP row carries is the mark it was PRICED at, not a print - the order has not

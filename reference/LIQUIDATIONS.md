@@ -116,11 +116,59 @@ not four. So the rule is something else: a desk filter like their deposit path, 
 than a fill, or a bar far higher than it looks. Four rows in twenty days is not worth inventing a
 rule for, in a feed whose whole value is that its numbers were measured rather than chosen.
 
-## Staking: two events and one that nothing signs
+## THE `explorerTxs` STREAM IS A SAMPLE, NOT A FEED
 
-`cDeposit` is Staked and `cWithdraw` is Unstake Initiated - both ordinary signed actions on the
-`explorerTxs` stream, `wei` at eight decimals. **Not `tokenDelegate`**, which the same wallet signs
-minutes later for the same amount to pick a validator: counting both turns one event into two rows.
+Measured 2026-08-24, and it is the most useful thing in this document: captured forty-five seconds
+of the stream with each transaction's own block height, then asked the explorer for those same
+blocks.
+
+| block | transactions the stream delivered | the block's own count |
+| --- | --- | --- |
+| 1121918029 | 1 | 3,486 |
+| 1121918112 | 1 | 1,455 |
+| 1121918195 | 1 | 1,897 |
+| 1121918276 | 1 | 1,271 |
+| ... eight sampled, all the same shape | 1 | 1,500-3,500 |
+
+**About one twentieth of one per cent.** So:
+
+- The **deposit** watcher is fine, because its primary source is the Arbitrum bridge poll -
+  `eth_getLogs` for every USDC transfer into the bridge contract, which misses nothing. What
+  arrives on the stream is a bonus on top of that.
+- The **TWAP** watcher is fine for the same reason: it infers placements from the public trade
+  tape's zero hash, and only uses the stream opportunistically.
+- Anything that exists ONLY on the stream will essentially never be seen. **HYPE staking was built
+  that way first and never fired.** It reads balances now.
+
+Before wiring anything new to this stream, check whether the thing it reads has a complete source
+somewhere else.
+
+## Staking: read from balances, because there is no feed
+
+`delegatorSummary` is one light `/info` call per address and carries the three numbers that matter.
+A CHANGE in them is the event:
+
+| what moved | the row |
+| --- | --- |
+| `delegated + undelegated` up past the floor | Staked |
+| `totalPendingWithdrawal` up past the floor | Unstake Initiated |
+
+**A wallet's first reading publishes nothing** - it establishes what that wallet already held.
+Without that rule every restart republishes every staked balance on the leaderboard, and these are
+eight-figure balances.
+
+**Who is worth asking**: the map already keeps the leaderboard's top accounts and already pays for
+that list. Of four hundred of them, 170 stake at all and 124 hold at least 100K HYPE - and a wallet
+holding less than the floor cannot produce a row above it. So the pass is two-tier, the same shape
+as the map's own hot-account pass: a slow walk of everybody once a day to learn who qualifies, then
+a fast rotation over only those. About 1,860 of the six thousand, a lap every twelve minutes at 150
+asks a minute. Twelve minutes late is the price, and for an event that happens about one and a half
+times a day it is the right one - there is no venue-wide staking feed, and the per-address ledger is
+the only complete source.
+
+**Not `tokenDelegate`**, and not `cDeposit`/`cWithdraw` either: those are the transaction shapes,
+and the same wallet signs `cDeposit` and then `tokenDelegate` minutes later for the same amount to
+pick a validator. Reading balances sidesteps the double entirely.
 
 Nothing on the chain marks the moment a withdrawal matures - no transaction is signed for it. The
 reference channel does not read it either, it schedules it, and its own history says so: five
@@ -141,14 +189,14 @@ The floor is **100,000 HYPE - a floor in coin, not in dollars**. Their smallest 
 $6.15M row also appears, so no dollar threshold separates them; every one of the twenty-eight rows
 is at or above 100.0K HYPE and three are exactly that.
 
-Thirty minutes of the whole chain's transaction stream - 25,205 transactions - carried no staking
-action of any size. That is exactly what a watcher wired to a field that does not exist looks like,
-so both halves were measured rather than assumed. **The rate**: 190 staking wallets off the map's
-leaderboard produced ten ledger records in twenty-four hours between them and none in the last
-hour, so a quiet half hour is the expected reading. **The shape**: confirmed against transactions
-that had already happened rather than by waiting - `delegatorHistory` names a staking
-wallet's records with their hashes, and the explorer's `txDetails` says what it calls each one.
-Those transactions are the fixtures `verify:stake` drives the watcher with.
+**The rate, for reading the counters**: 190 staking wallets off the map's leaderboard produced ten
+ledger records in twenty-four hours between them, and none in the last hour. Almost all of that is
+far under the floor. `stake.reads` climbing against a flat `stake.baselines` is the shape of a
+working pass; a row is expected about one and a half times a day.
+
+The fixtures `verify:stake` drives the watcher with are real amounts from two real transactions
+(`0xfb599be4` staking 3,019,063.17 HYPE, `0x6ada5cd6` queueing 169,578.43), read back from
+`delegatorHistory` and confirmed against `txDetails`.
 
 ## Gates
 
@@ -184,6 +232,8 @@ Those transactions are the fixtures `verify:stake` drives the watcher with.
 | `LIQMAP_HOT_ACCOUNTS` | 40 | at-risk accounts re-read every minute |
 | `LIQMAP_STOP_ORDER_MIN_USD` | 10000 | floor on a single resting stop |
 | `HL_STAKE_HYPE` | 100000 | staking floor, in HYPE rather than dollars |
+| `HL_STAKE_ASKS_MIN` | 150 | `delegatorSummary` calls a minute |
+| `HL_STAKE_DISCOVER_MS` | 1 day | how often the slow walk re-reads everybody |
 | `HL_UNSTAKE_MS` | 7 days | the queue a withdrawal waits in |
 | `HL_UNSTAKE_PATH` | data/hl/pending-unstakes.json | where the queue lives (overriding it also lifts the recorder-lock guard, for gates) |
 
@@ -191,12 +241,11 @@ Those transactions are the fixtures `verify:stake` drives the watcher with.
 
 - The census's own numbers are the only honest measure of coverage, and it needs a busy market to
   say much: on a quiet night it finds two hundred events of which none clear $50K.
-- **The staking watcher has not yet seen a live event, and at the measured rate it will not for
-  hours.** Both premises are measured - the action shape from `txDetails`, the rate from the ledger
-  - so the remaining question is only whether `explorerTxs` carries these particular actions, and
-  `stake.actions` in `/api/live/status` is the answer. It should be nonzero within a day. If it is
-  still zero after that, the fallback is polling `delegatorSummary` for the accounts the map
-  already sweeps: `delegated`, `undelegated` and `totalPendingWithdrawal` moving IS the event, and
-  190 of the first 300 leaderboard addresses stake.
+- **The staking watcher has not yet seen a live event**, and at about one and a half a day it may
+  be a while. `stake.reads` and `stake.watching` say whether the pass is working; `stake.staked`
+  and `stake.unstakeInitiated` say whether anything happened. Rows should appear within a day or
+  two, and `watching` should settle near 1,800 once the first discovery walk completes.
+- **Twelve minutes of latency on a staking row**, which is the lap. It could be cut by watching
+  only the biggest holders more often - the same two-tier trick again - if it ever matters.
 - The map's sweep is a sample by construction. Six thousand accounts is not the book; a venue-wide
   picture needs a node.
