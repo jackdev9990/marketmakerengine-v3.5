@@ -66,7 +66,7 @@ under it, and the chart tall down the whole right side. A top or bottom split th
 full-width row, so whatever sat on top ran the whole width and the chart could never be the tall
 one.
 
-Four gestures, all of them measured by `npm run verify:grid`:
+The drags, all of them measured by `npm run verify:grid`:
 
 - **Drag a tab** onto any edge of a panel to open it there, or into its MIDDLE to hand the tab
   over - the panel takes it and the grid keeps its shape, which is the only way two panels ever
@@ -75,6 +75,7 @@ Four gestures, all of them measured by `npm run verify:grid`:
 - **Drag a view by its own header** - a feed, the wire, the book, a wallet - which is what a bare
   cell has instead of a tab strip.
 - **Drop at the window's edge** to take that whole side, full height, whatever is already open.
+- **Drag a divider** to resize the pair it sits between, or double click it to even the two out.
 
 **Rearranging costs nothing.** Every cell is placed absolutely in one host, so no pane element is
 ever re-parented - and re-parenting an iframe reloads the document inside it, taking that panel's
