@@ -881,7 +881,14 @@ body.view-page .bar { display: none; }
      the way a table spreads them - names left, numbers right - and because every row shares one
      template the alignment is unaffected. The chip inside the phrase is pushed to the right of its
      track, so it still sits against the size it qualifies. */
-  grid-template-columns: 14px 84px minmax(228px, 1fr) 92px 108px 150px 46px;
+  /* EVERY FLEXIBLE TRACK HAS TO BE ABLE TO REACH ZERO, or a grid does not shrink to fit its row -
+     it overflows it. minmax(228px, 1fr) on the phrase and a fixed 150px on the wallet summed to a
+     722px minimum, and this layout applies from 641px up: between 641 and 802 the wallet and the
+     timestamp were painted outside the row, up to 145px past its right edge. The 1fr still takes
+     every spare pixel at the widths this is actually read at, so the wide layout is unchanged; it
+     just gives way now instead of overflowing. The wallet is the other one that can afford to,
+     because an address is already elided - the same reasoning the narrow layout below uses. */
+  grid-template-columns: 14px 84px minmax(0, 1fr) 92px 108px minmax(0, 150px) 46px;
   align-items: center;
   gap: 8px;
   padding: 5px 16px;
@@ -1005,6 +1012,11 @@ body.view-page .bar { display: none; }
 }
 /* Wide shows the whole phrase, narrow shows the side alone. */
 .fl-what-abbr { display: none; }
+/* AND BETWEEN THE TWO, AN ELLIPSIS RATHER THAN A CUT. The abbreviated spelling only takes over
+   below 640px, so at the widths in between the longest phrase in the feed - "Imminent Short
+   Liquidation" - was clipped hard by the cell's overflow and printed as "Imminent Short Liquida".
+   A word that is not a word reads as a bug; a word with an ellipsis reads as a narrow column. */
+.fl-what-full { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Realised PnL rides with the phrase rather than taking a column of its own: only closes carry
    one, and a track that is empty on most rows is a gap down the middle of the feed. */
 .fl-pnl {
