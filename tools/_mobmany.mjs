@@ -22,7 +22,7 @@ page.on('pageerror', (e) => errs.push(String(e).slice(0, 110)));
 await page.goto('http://localhost:8080/chart.html', { waitUntil: 'domcontentloaded' });
 await page.waitForSelector('body.chart-ready', { timeout: 25000 }).catch(() => {});
 await page.waitForTimeout(2000);
-for (const v of ['News', 'Liquidations feed', 'Liq Map', 'Order book', 'Watchlist']) {
+for (const v of ['News', 'Liquidations feed', 'Liquidation map', 'Order book', 'Watchlist']) {
   await page.locator('.mtabs-add').click();
   await page.waitForTimeout(400);
   await page.locator('.msheet-row', { hasText: v }).first().click();

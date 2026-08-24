@@ -48,5 +48,5 @@ await shot('views', (p) => p.locator('.mtabs-add').click().then(() => p.waitForT
 await shot('liquidations', (p) => tile(p, 'Liquidations feed'));
 await shot('book', (p) => tile(p, 'Order book'));
 await shot('news', (p) => tile(p, 'News'));
-await shot('liqmap', (p) => tile(p, 'Liq Map'));
+await shot('liqmap', (p) => tile(p, 'Liquidation map'));
 await b.close();

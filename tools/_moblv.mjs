@@ -21,7 +21,7 @@ await page.waitForSelector('body.chart-ready', { timeout: 30000 }).catch(() => {
 await page.waitForTimeout(2000);
 await page.locator('.mobilebar [data-act="more"]').click();
 await page.waitForTimeout(500);
-await page.locator('.msheet-row', { hasText: 'Liq Map' }).click();
+await page.locator('.msheet-row', { hasText: 'Liquidation map' }).click();
 await page.waitForTimeout(4000);
 console.log(await page.evaluate(() => {
   const out = [];

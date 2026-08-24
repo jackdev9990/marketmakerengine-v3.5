@@ -69,7 +69,9 @@ import * as Liq from './lib/heatmap.js';
 import * as LiqMap from './lib/liqmap.js';
 import { openLiqmapPanel, openLiqLevel } from './lib/liqmap-panel.js';
 /* Which market the map is currently showing, so a tab dragged into a split carries it. */
-import { liqmapCoin } from './lib/liqmap-view.js';
+/* From liqmap-coin.js, not from liqmap-view.js. The view is 113 KB and pulls the heat field and
+   the snapshot writer in behind it; this getter returns a string. See the header there. */
+import { liqmapCoin } from './lib/liqmap-coin.js';
 import { registerChartOpener, registerWalletOpener } from './lib/wallet-window.js';
 
 /* THE WALLET TRACKER IS A PAGE, not a panel.

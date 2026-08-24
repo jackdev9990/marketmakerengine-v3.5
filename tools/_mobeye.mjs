@@ -47,7 +47,7 @@ const SURFACES = {
   theme: (p) => p.locator('#themeBtn').click().then(() => p.waitForTimeout(1000)),
   book: (p) => hub(p, 'Order book'),
   bookMenu: (p) => hub(p, 'Order book').then(() => p.locator('.ladder-bar .ctl').last().click()).then(() => p.waitForTimeout(900)),
-  liqmap: (p) => hub(p, 'Liq Map'),
+  liqmap: (p) => hub(p, 'Liquidation map'),
   flows: (p) => hub(p, 'Liquidations feed'),
   flowsFilter: (p) => hub(p, 'Liquidations feed').then(() => p.locator('.fl-fbtn').first().click()).then(() => p.waitForTimeout(900)),
 };

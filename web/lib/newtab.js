@@ -12,13 +12,65 @@
  */
 
 import { renderWebLinks } from './weblinks.js';
-import { renderFlows, closeFlows } from './flows-view.js';
-import { renderWalletView, closeWalletView } from './wallet-view.js';
-import { renderLiqmap, closeLiqmapView } from './liqmap-view.js';
-import { renderBookView, closeBookView } from './book-view.js';
-import { renderWatchlist, closeWatchlist } from './watchlist-view.js';
-import { renderNews, closeNews } from './news-view.js';
-import { renderTpoFlow, closeTpoFlow } from './tpoflow-view.js';
+/* THE VIEWS ARRIVE WHEN THEY ARE OPENED.
+ *
+ * Seven static imports here put 433 KB of source - the map, the wire, the feed, the profile
+ * board, the wallet board, the watchlist, the book - on the critical path of every load,
+ * including the overwhelmingly common one where somebody opens a chart and looks at a chart. On a
+ * phone that is code fetched, parsed and compiled before the first bar can be drawn, for surfaces
+ * that may never be opened in the session.
+ *
+ * They are dynamic now. Each step awaits its own module, and the chooser page - which is what is
+ * on screen while the import is in flight - stays up until it lands, so nothing blinks.
+ *
+ * The promise is cached rather than the module: two doors pressed in the same tick would
+ * otherwise start two imports. The browser deduplicates them anyway; caching the promise means
+ * the second caller waits on the first rather than racing it.
+ */
+const pending = new Map();
+const ready = new Map();
+const VIEW_MODULE = {
+  flows: () => import('./flows-view.js'),
+  wallet: () => import('./wallet-view.js'),
+  liqmap: () => import('./liqmap-view.js'),
+  book: () => import('./book-view.js'),
+  watchlist: () => import('./watchlist-view.js'),
+  news: () => import('./news-view.js'),
+  tpoflow: () => import('./tpoflow-view.js'),
+};
+/* What each one is closed with. hideNewTab has to close whatever is open without importing
+   anything to find out - a view that was never opened has nothing to close, and importing it in
+   order to call its no-op closer would undo the whole point. */
+const VIEW_CLOSER = {
+  flows: 'closeFlows',
+  wallet: 'closeWalletView',
+  liqmap: 'closeLiqmapView',
+  book: 'closeBookView',
+  watchlist: 'closeWatchlist',
+  news: 'closeNews',
+  tpoflow: 'closeTpoFlow',
+};
+
+/* Null when it will not load, never a rejection: these are called from click handlers that
+   nobody awaits, so a throw here is an unhandled rejection and a page that stays blank with the
+   reason in a console nobody has open. A chunk that fails says so on the page and can be tried
+   again - the cached promise is dropped, so the next press really does re-fetch. */
+async function viewModule(name) {
+  if (!pending.has(name)) {
+    pending.set(name, VIEW_MODULE[name]().then((m) => { ready.set(name, m); return m; }));
+  }
+  try {
+    return await pending.get(name);
+  } catch {
+    pending.delete(name);
+    if (host) {
+      clearSteps();
+      host.appendChild(el('div', 'newtab-hint',
+        'This view did not load. Check the connection and choose it again.'));
+    }
+    return null;
+  }
+}
 import { lucide } from './icons.js';
 import { viewIcon, viewLabel } from './views.js';
 
@@ -71,23 +123,29 @@ export function showNewTab(handlers, initial) {
   /* `wallet:<address>` is the whole page; `wallet:<address>:<room>` is one of its tables as a
      widget. Split rather than sliced, because the room is optional and an address never contains
      a colon. */
+  /* Which step was taken, so the drag handle can wait for it - see below. */
+  let started;
   if (initial && initial.startsWith('wallet:')) {
     const parts = initial.split(':');
-    stepWallet(handlers, parts[1] || '', parts[2] || '');
+    started = stepWallet(handlers, parts[1] || '', parts[2] || '');
   }
-  else if (initial === 'tpoflow') stepTpoFlow(handlers);
-  else if (initial === 'liqmap') stepLiqmap(handlers);
-  else if (initial === 'flows') stepFlows(handlers);
-  else if (initial === 'book') stepBook(handlers);
-  else if (initial === 'watchlist') stepWatchlist(handlers);
+  else if (initial === 'tpoflow') started = stepTpoFlow(handlers);
+  else if (initial === 'liqmap') started = stepLiqmap(handlers);
+  else if (initial === 'flows') started = stepFlows(handlers);
+  else if (initial === 'book') started = stepBook(handlers);
+  else if (initial === 'watchlist') started = stepWatchlist(handlers);
   /* `news` is the whole wire; `news:crypto` is the same view opened on one category, which is how
      a "Crypto News" cell differs from a "News" cell without being a second implementation. */
   else if (initial === 'news' || (initial && initial.startsWith('news:'))) {
-    stepNews(handlers, initial.split(':')[1] || '');
+    started = stepNews(handlers, initial.split(':')[1] || '');
   }
-  else step1(handlers);
-  armPanelHandle(handlers);
+  else started = step1(handlers);
   document.body.appendChild(host);
+  /* AFTER THE STEP HAS FINISHED, because most of them are now async: the view module is fetched
+     on demand, so the header this arms did not exist yet when the step returned. Armed on the
+     promise instead - which for the synchronous chooser page is one microtask later and
+     indistinguishable. */
+  Promise.resolve(started).then(() => armPanelHandle(handlers)).catch(() => { /* the step said why */ });
 }
 
 /*
@@ -123,15 +181,15 @@ function armPanelHandle(handlers) {
 
 export function hideNewTab() {
   document.body.classList.remove('view-page');
-  closeWalletView();
-  /* The feed holds a live stream and the map holds a refresh timer; leaving the page has to
-     close both, or a tab that became a chart keeps working for a view nobody can see. */
-  closeFlows();
-  closeLiqmapView();
-  closeBookView();
-  closeWatchlist();
-  closeNews();
-  closeTpoFlow();
+  /* The feed holds a live stream and the map holds a refresh timer; leaving the page has to close
+     both, or a tab that became a chart keeps working for a view nobody can see. Only the modules
+     that have actually loaded: one that was never opened has nothing running. */
+  for (const [name, mod] of ready) {
+    const close = mod[VIEW_CLOSER[name]];
+    if (typeof close === 'function') {
+      try { close(); } catch { /* one view's teardown must not strand the others */ }
+    }
+  }
   if (host) {
     host.remove();
     host = null;
@@ -219,7 +277,7 @@ function step1(handlers) {
 /* The order book, given the whole cell. It needs an instrument the way the chart does, and it
    asks for one the same way - but picking here must NOT turn the tab into a chart, which is what
    the chart's own picker landing does. */
-function stepBook(handlers) {
+async function stepBook(handlers) {
   clearSteps();
   if (handlers.onView) handlers.onView('Order book');
   if (!handlers.bookApi || !handlers.onInstrumentForView || !handlers.bookApi().symbol()) {
@@ -237,14 +295,18 @@ function stepBook(handlers) {
     });
     return;
   }
-  renderBookView(host, { onBack: () => step1(handlers), api: handlers.bookApi() });
+  const m = await viewModule('book');
+  /* The page can be closed while the module is in flight - a fast Back, or a tab closed.
+     Rendering into a host that has been removed leaves a live view attached to nothing. */
+  if (!m || !host) return;
+  m.renderBookView(host, { onBack: () => step1(handlers), api: handlers.bookApi() });
 }
 
 /* TPO FLOW: market profile as a board of its own.
  *
  * It needs an instrument for the same reason the order book does - a profile is a profile OF
  * something - and it asks for one the same way, without turning the tab into a chart. */
-function stepTpoFlow(handlers) {
+async function stepTpoFlow(handlers) {
   clearSteps();
   if (handlers.onView) handlers.onView('TPO Flow');
   if (!handlers.bookApi || !handlers.onInstrumentForView || !handlers.bookApi().symbol()) {
@@ -261,7 +323,11 @@ function stepTpoFlow(handlers) {
     });
     return;
   }
-  renderTpoFlow(host, { onBack: () => step1(handlers), api: handlers.bookApi() });
+  const m = await viewModule('tpoflow');
+  /* The page can be closed while the module is in flight - a fast Back, or a tab closed.
+     Rendering into a host that has been removed leaves a live view attached to nothing. */
+  if (!m || !host) return;
+  m.renderTpoFlow(host, { onBack: () => step1(handlers), api: handlers.bookApi() });
 }
 
 /* THE WIRE, as a view. It replaces the page the same way the map and the liquidation feed do, so
@@ -270,10 +336,14 @@ function stepTpoFlow(handlers) {
  *
  * A category is carried in the view string rather than in a second module, so `news:crypto` is
  * this same feed with the crypto chip already on and a tab that says Crypto News. */
-function stepNews(handlers, cat) {
+async function stepNews(handlers, cat) {
   clearSteps();
   if (handlers.onView) handlers.onView(cat ? `${NEWS_NAMES[cat] || cat} News` : 'News');
-  renderNews(host, {
+  const m = await viewModule('news');
+  /* The page can be closed while the module is in flight - a fast Back, or a tab closed.
+     Rendering into a host that has been removed leaves a live view attached to nothing. */
+  if (!m || !host) return;
+  m.renderNews(host, {
     onBack: () => step1(handlers),
     cat: cat || '',
     /* A crypto pill is a door onto a chart: this is a charting application, and the obvious
@@ -285,10 +355,14 @@ function stepNews(handlers, cat) {
 /** What a category-scoped news tab calls itself. */
 const NEWS_NAMES = { crypto: 'Crypto', stocks: 'Stocks', macro: 'Macro', world: 'World' };
 
-function stepWatchlist(handlers) {
+async function stepWatchlist(handlers) {
   clearSteps();
   if (handlers.onView) handlers.onView('Watchlist');
-  renderWatchlist(host, {
+  const m = await viewModule('watchlist');
+  /* The page can be closed while the module is in flight - a fast Back, or a tab closed.
+     Rendering into a host that has been removed leaves a live view attached to nothing. */
+  if (!m || !host) return;
+  m.renderWatchlist(host, {
     onBack: () => step1(handlers),
     onOpen: (row) => handlers.onOpenInstrument && handlers.onOpenInstrument(row),
     onOpenInTab: (row) => handlers.onOpenInstrumentTab && handlers.onOpenInstrumentTab(row),
@@ -299,7 +373,7 @@ function stepWatchlist(handlers) {
 /* The wallet tracker is a PAGE in the build this is ported from, not a floating window - a
    header, four tiles, a segmented tab bar and an eleven-column table do not fit in a panel, and
    trying was the reason it read as a different product. It is a view, like the map and the feed. */
-export function stepWallet(handlers, address, tab) {
+export async function stepWallet(handlers, address, tab) {
   clearSteps();
   /* No address is the LIST: the tab says what it is standing on, and four cells called "Wallet"
      when one of them is the tracked board is a tab strip that tells you nothing. */
@@ -307,7 +381,11 @@ export function stepWallet(handlers, address, tab) {
   /* A named room is the WIDGET shape: that table and nothing else. The page keeps its tiles and
      its segmented bar, because "show me everything about this account" is what the page is for
      and "did money move" is what a cell is for. */
-  renderWalletView(host, {
+  const m = await viewModule('wallet');
+  /* The page can be closed while the module is in flight - a fast Back, or a tab closed.
+     Rendering into a host that has been removed leaves a live view attached to nothing. */
+  if (!m || !host) return;
+  m.renderWalletView(host, {
     address,
     tab,
     single: !!tab,
@@ -324,14 +402,18 @@ const ROOM_NAMES = {
   fills: 'Fills', history: 'History', transfers: 'Transfers',
 };
 
-function stepFlows(handlers) {
+async function stepFlows(handlers) {
   clearSteps();
   /* The name on the door, not the module's. It reported 'Flows', so a tab opened from a row
      marked Liquidations came back labelled something else. */
   if (handlers.onView) handlers.onView('Liquidations feed');
   /* A row names the wallet that took the liquidation, and the wallet inspector is already here -
      so the feed hands the address straight to it rather than making that a copy-paste. */
-  renderFlows(host, {
+  const m = await viewModule('flows');
+  /* The page can be closed while the module is in flight - a fast Back, or a tab closed.
+     Rendering into a host that has been removed leaves a live view attached to nothing. */
+  if (!m || !host) return;
+  m.renderFlows(host, {
     onBack: () => step1(handlers),
     onWallet: (addr) => { if (handlers.onWallet) handlers.onWallet(addr); },
   });
@@ -344,10 +426,14 @@ function stepFlows(handlers) {
    field and the resting stops as its other two tabs. It used to be two entries in the menu and
    two implementations of the poll behind them; the page lives in liqmap-view now, so this step
    is the one door to all three. */
-function stepLiqmap(handlers, coin) {
+async function stepLiqmap(handlers, coin) {
   clearSteps();
   if (handlers.onView) handlers.onView(viewLabel('liqmap', 'Liquidation map'));
-  renderLiqmap(host, { onBack: () => step1(handlers), coin: coin || handlers.liqmapCoin });
+  const m = await viewModule('liqmap');
+  /* The page can be closed while the module is in flight - a fast Back, or a tab closed.
+     Rendering into a host that has been removed leaves a live view attached to nothing. */
+  if (!m || !host) return;
+  m.renderLiqmap(host, { onBack: () => step1(handlers), coin: coin || handlers.liqmapCoin });
 }
 
 /* The Web directory. It replaces the page rather than opening a chart, because there is no
