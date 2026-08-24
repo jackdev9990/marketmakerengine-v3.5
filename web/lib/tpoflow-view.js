@@ -106,7 +106,10 @@ const dayName = (ms) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Da
 
 /** Price formatter that keeps the instrument's own resolution without printing noise. */
 function priceFmt(tick) {
-  const dp = tick >= 1 ? 0 : tick >= 0.1 ? 1 : tick >= 0.01 ? 2 : 4;
+  /* Unknown means "show enough": an instrument whose step has not been reported yet is far more
+     likely to be a cheap coin printed as 0.0 than an index printed with four decimals. */
+  const dp = !(tick > 0) ? 4
+    : tick >= 1 ? 0 : tick >= 0.1 ? 1 : tick >= 0.01 ? 2 : tick >= 0.001 ? 3 : tick >= 0.0001 ? 4 : 5;
   return (p) => (Number.isFinite(p) ? full(p, dp) : '-');
 }
 
@@ -138,6 +141,9 @@ export function renderTpoFlow(host, handlers = {}) {
     selected: -1,
     hover: null,
     liveOn: false,
+    /* The venue's own price step, from the response. Used for how many decimals a price is
+       printed with; 0 until the first load answers. */
+    exchangeTick: 0,
     /* Composite profiles, by session key. See "merges" below. */
     merges: loadMerges(venueOf(), symbolOf()),
     groups: [],
@@ -305,35 +311,79 @@ export function renderTpoFlow(host, handlers = {}) {
  * Two things go wrong when a profile board asks for the venue's own tick. The cheap one is
  * weight: ninety days of thirty-minute bars carrying $1 cells is fifty megabytes of JSON to draw
  * a page whose rows are twenty-five dollars tall - a factor of twenty-five thrown away on
- * arrival. The expensive one is silent: below a dollar the server cannot roll up from its $1
- * base grid, so it reads the fine store and CLAMPS the window to what it can serve. A board that
- * asked for BTCUSD's real half-dollar tick therefore got four days when it asked for thirty, and
- * nothing on the page said so.
+ * arrival. The expensive one is silent: below a dollar the server cannot roll up from its $1 base
+ * grid for BTCUSD, so it reads the fine store and CLAMPS the window to what it can serve. A board
+ * that asked for the real half-dollar tick got four days when it asked for thirty, and nothing on
+ * the page said so.
  *
- * So the request is sized to the page. One cheap daily probe gives the window's price range, and
- * the tick asked for is the first rung that keeps the whole range under ~600 rows - more rows
+ * So the request is sized to the page: one cheap daily probe gives the window's price range, and
+ * the tick asked for is the first round number that keeps that range under ~600 rows - more rows
  * than the pane has pixels for, so nothing that could have been seen is lost.
+ *
+ * THE LADDER IS RELATIVE, and the first version of it was not. It was a list of whole dollars
+ * floored at one, which is right for an instrument priced in tens of thousands and nonsense for
+ * one priced at twenty cents: DOGEUSDT came out with a ONE DOLLAR row on a $0.22 coin, so the
+ * whole profile collapsed into a single row and the board printed a POC of 0.0. A tick is a
+ * fraction of a price, never a constant.
  */
-const TICK_LADDER = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000];
 const MAX_ROWS = 600;
 
+  /** The next round number at or above x: 1, 2, 2.5 or 5 times a power of ten. */
+  function niceTick(x) {
+    if (!(x > 0)) return 0;
+    const mag = 10 ** Math.floor(Math.log10(x));
+    for (const f of [1, 2, 2.5, 5]) if (x <= f * mag) return f * mag;
+    return 10 * mag;
+  }
+
+  /**
+   * One daily request, for the price range and the finest grid the server actually has.
+   *
+   * The probe's own tick has to be one that EXISTS or the request 404s - and a 404 here is not a
+   * dead end, because the server names the grids it does have in `available[]`. So: try the
+   * instrument's own step, and if that is not a grid, take the coarsest one it offered.
+   */
   async function probeTick(symbol, venue, from, to) {
-    const exch = Math.max(1, api.tick ? api.tick() : 1);
+    /* NO INVENTED FLOOR. A view has no chart behind it, so the venue's own step is often still
+       0 here - and a hard fallback of a cent put a ten-cent row on a twenty-cent coin, which is
+       the same class of mistake as the whole-dollar ladder it replaced. Unknown means unknown;
+       the grid the server reports is the floor that matters. */
+    const exch = api.tick && api.tick() > 0 ? api.tick() : 0;
+    const ask = async (tick) => {
+      const q = new URLSearchParams({ symbol, venue, tf: '1440', tick: String(tick), from, to });
+      const r = await fetch(`/api/bars?${q}`);
+      return r.json();
+    };
+    /* The first ask has to be a POSITIVE tick or the server rejects it outright - "tickSize must
+       be > 0" - and that rejection carries no `available` list, so the recovery below never
+       fires and the probe returns nothing useful. The tab's own tick is the first guess: it is
+       whatever the chart last used, it is always positive, and when it is wrong for this
+       instrument the 404 names the grids that are right. */
+    const get = api.get || (() => undefined);
+    const first = exch > 0 ? exch : (Number(get('chart.tickSize')) || 1);
     try {
-      const q = new URLSearchParams({
-        symbol, venue, tf: '1440', tick: '1000', from, to,
-      });
-      const j = await fetch(`/api/bars?${q}`).then((x) => x.json());
+      let j = await ask(first);
+      if (j.error && Array.isArray(j.available) && j.available.length) {
+        /* The coarsest grid it has is also the cheapest thing to ask it for. */
+        const coarsest = j.available.reduce((a, b) => (b.tick > a.tick ? b : a));
+        j = await ask(coarsest.tick);
+      }
       const bars = j.bars || [];
-      if (!bars.length) return exch;
+      if (!bars.length) return exch || 0;
       let lo = Infinity;
       let hi = -Infinity;
       for (const b of bars) { if (b.low < lo) lo = b.low; if (b.high > hi) hi = b.high; }
-      if (!Number.isFinite(lo) || hi <= lo) return exch;
-      const need = (hi - lo) / MAX_ROWS;
-      return TICK_LADDER.find((t) => t >= need && t >= exch) ?? TICK_LADDER[TICK_LADDER.length - 1];
+      if (!Number.isFinite(lo) || hi <= lo) return exch || 0;
+      /* FLOORED BY THE SERVER'S FINEST GRID, and by nothing else.
+         The client's own `api.tick()` used to be part of this max, and on a view it is whatever
+         the last chart left behind: it read 0.1 on DOGEUSDT, whose real step the server reports
+         as 0.00001, so a $0.22 coin got a ten-cent row and the whole profile collapsed to one
+         line with a POC of 0.0. The venue's step is a floor on how FINE a grid can be, never on
+         how coarse a row must be, and the only authority on it is the response. */
+      const finest = (j.source && (j.source.finest || j.source.tick)) || 0;
+      return Math.max(finest, niceTick((hi - lo) / MAX_ROWS));
     } catch {
-      return exch;
+      return exch || 0;
     }
   }
 
@@ -359,6 +409,10 @@ const MAX_ROWS = 600;
       if (j.error) throw new Error(j.error);
       state.bars = Array.isArray(j.bars) ? j.bars : [];
       state.cellTick = j.tick || tick;
+      /* The VENUE'S step, as the response reports it - which is the only place that knows. The
+         client's cached copy is whatever instrument the last chart was on, and formatting DOGE
+         with BTCUSD's step printed every price on the board as 0.0. */
+      if (j.exchangeTick > 0) state.exchangeTick = j.exchangeTick;
       state.footprint = j.footprint !== false;
       /* The server says when it could not serve the whole window. Saying so on the page is the
          difference between "there are only four sessions" and "we only have four". */
@@ -524,6 +578,15 @@ const MAX_ROWS = 600;
   let releaseLive = null;
   function startLive() {
     stopLive();
+    /* A venue that publishes candles and no trades has no live room to join, and asking for one
+       is a 400 in the console plus an EventSource that retries it every three seconds forever.
+       Hyperliquid is exactly that: /api/bars answers, `footprint` is false, and there is nothing
+       for a profile to be built from anyway - which the board already says on the page. */
+    if (state.footprint === false) return;
+    /* And nothing to stream into. A load that came back empty - a venue rate-limiting us, an
+       instrument with no archive - has no bars for a live print to merge with, and opening the
+       room anyway is a request that fails and an EventSource that retries it forever. */
+    if (!state.bars.length) return;
     const symbol = api.symbol ? api.symbol() : 'BTCUSD';
     const venue = api.venue ? api.venue() : 'bybit';
     /* The live room must bucket at the SAME tick the archive was read at, or the forming bar's
@@ -764,7 +827,7 @@ const MAX_ROWS = 600;
        setting that changes every shape on it. */
     stat.textContent = state.sessions.length
       ? [
-        `rows ${priceFmt(api.tick ? api.tick() : 10)(state.sessions[0].rowTick)}`,
+        `rows ${priceFmt(state.exchangeTick)(state.sessions[0].rowTick)}`,
         `${state.sessions.length} loaded`,
         state.clamped,
       ].filter(Boolean).join('  ·  ')
@@ -903,7 +966,7 @@ const MAX_ROWS = 600;
     ctx.clip();
     ctx.setLineDash([5, 4]);
     ctx.lineWidth = 1;
-    const fmt = priceFmt(api.tick ? api.tick() : 10);
+    const fmt = priceFmt(state.exchangeTick);
     for (const col of m.cols) {
       /* A merged range has no naked POC of its own to publish - the composite's POC is a new
          level, not one of the days'. Only unmerged sessions carry the mark. */
@@ -1004,7 +1067,7 @@ const MAX_ROWS = 600;
     ctx.stroke();
 
     const step = niceStep(m.hi - m.lo, Math.max(2, Math.floor(m.plotH / 60)));
-    const fmt = priceFmt(api.tick ? api.tick() : 10);
+    const fmt = priceFmt(state.exchangeTick);
     ctx.font = `11px ${PALETTE.uiNum}`;
     ctx.fillStyle = PALETTE.inkDim;
     ctx.textAlign = 'left';
@@ -1027,7 +1090,7 @@ const MAX_ROWS = 600;
     ctx.stroke();
     ctx.setLineDash([]);
 
-    const fmt = priceFmt(api.tick ? api.tick() : 10);
+    const fmt = priceFmt(state.exchangeTick);
     const price = m.pOf(h.y);
     const label = fmt(price);
     ctx.font = `11px ${PALETTE.uiNum}`;
@@ -1106,7 +1169,7 @@ const MAX_ROWS = 600;
     const s = g ? g.session : state.sessions[i];
     const rd = g ? g.read : state.reads[i];
     if (!s || !rd) return;
-    const f = priceFmt(api.tick ? api.tick() : 10);
+    const f = priceFmt(state.exchangeTick);
     const nk = g && g.merged ? null : state.naked.get(i);
 
     const head2 = el('div', 'tpf-dhead');
@@ -1161,7 +1224,7 @@ const MAX_ROWS = 600;
   function paintTable() {
     tableHost.textContent = '';
     if (!state.sessions.length) return;
-    const fmt = priceFmt(api.tick ? api.tick() : 10);
+    const fmt = priceFmt(state.exchangeTick);
 
     const tbl = el('table', 'tpf-table');
     const thead = el('thead');
