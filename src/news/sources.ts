@@ -100,6 +100,39 @@ export const SOURCES: Source[] = [
    * competitor's feed before this did.
    *
    * The blog stays in the registry, off, because it is a real source and somebody may want it. */
+  /* ------------------------------------------- from the reference tool's own list
+   *
+   * He sent a screenshot of a competitor's source panel and asked for the same sources. These are
+   * the ones that turned out to have a feed this install can read, fetched and parsed here on
+   * 2026-08-24 before being written down - which is the rule at the top of this file.
+   *
+   * WHAT DID NOT MAKE IT, and why, because a list that quietly drops four of a man's nine requests
+   * is worse than one that says so:
+   *
+   *   Barron's        No free feed. `barrons.com/feed/rssheadlines` answers 403, and the Dow Jones
+   *                   feed usually passed off as Barron's is WSJ - all sixty-three links in it
+   *                   point at wsj.com, and this feed already carries WSJ under its own name.
+   *   Trump Truth     trumpstruth.org publishes, but its titles are literally "[No Title]" and the
+   *                   post is in the description, half of them a bare link to somewhere else. It
+   *                   needs a reader of its own to be worth a row rather than noise.
+   *   Business Insider  Their markets feed answers, twenty hours stale, and opens on "ROSEN, TOP
+   *                   RANKED GLOBAL COUNSEL, Encourages FLOW Cryptocurrency Investors" - a legal
+   *                   press release. It is a PR wire wearing a newsroom's name.
+   *   SolidIntel, TradFi, Zoomer   X accounts, and the X budget is spent - see X_DEFAULT_ON. They
+   *                   can be added the day an account is freed or the quota is raised.
+   */
+  { id: 'semafor', name: 'Semafor', kind: 'rss', url: 'https://www.semafor.com/rss.xml',
+    home: 'https://www.semafor.com', cats: ['world'], every: 120, marketsOnly: true },
+  { id: 'forbes', name: 'Forbes', kind: 'rss', url: 'https://www.forbes.com/business/feed/',
+    home: 'https://www.forbes.com', cats: ['stocks'], every: 180, marketsOnly: true,
+    note: 'Their business feed carries sport and lifestyle down the same pipe, so this one is kept to the stories that reach a market.' },
+  /* A research letter rather than a wire: it files a few times a month, at length. Polled at the
+     slowest interval this registry allows, because anything faster is a request that finds the
+     same post it found last time. */
+  { id: 'citrini', name: 'Citrini Research', kind: 'rss', url: 'https://www.citriniresearch.com/feed',
+    home: 'https://www.citriniresearch.com', cats: ['stocks'], every: 600,
+    note: 'A research letter, not a wire - it publishes a few times a month.' },
+
   { id: 'zerohedge', name: 'ZeroHedge Blog', display: 'ZeroHedge', kind: 'rss', url: 'https://feeds.feedburner.com/zerohedge/feed',
     home: 'https://www.zerohedge.com', cats: ['macro'], every: 120, marketsOnly: true, off: true,
     note: 'Off by default: this is their long-form blog. Their X account carries the one-line market headlines and is on instead.' },
