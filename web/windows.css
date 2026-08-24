@@ -2318,6 +2318,23 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
   font-size: var(--t-sm);
   font-variant-numeric: tabular-nums;
 }
+/* A row that frames its own band is a control, so it says so on hover - and it is a row rather
+   than a button-looking thing, because the panel is a table and a plate in the middle of one reads
+   as a mistake. */
+.lvl-row.opens {
+  width: 100%;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  cursor: pointer;
+  margin: 0 -8px;
+  padding: 3px 8px;
+  width: calc(100% + 16px);
+}
+.lvl-row.opens:hover { background: var(--sel); }
 .lvl-head { color: var(--ink-faint); font-size: var(--t-xs); padding-bottom: 1px; }
 .lvl-pct { color: var(--ink-dim); }
 .lvl-up { text-align: right; color: var(--buy-hi); }

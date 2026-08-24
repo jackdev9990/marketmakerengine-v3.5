@@ -735,6 +735,24 @@ const LIQ_PREVIEW = 3;
    * Cumulative, not per-band: price passing through 2% has already passed 1%, so the rows nest by
    * construction and reading down the column is reading the same move getting worse. */
   const LADDER = [0.01, 0.02, 0.05];
+  /* PUT A PRICE RANGE ON SCREEN.
+   *
+   * The price axis is a zoom and an offset around whatever the fit chose, so framing a band means
+   * working back through both. It exists for the ladder: a row that says two per cent takes eleven
+   * million dollars is a sentence, and clicking it to SEE those levels is the same instrument
+   * answering rather than a second one. */
+  const framePrice = (lo, hi) => {
+    const g = st.geom;
+    if (!g || !(hi > lo) || !Number.isFinite(g.autoLo) || !Number.isFinite(g.autoHi)) return;
+    const c0 = (g.autoLo + g.autoHi) / 2;
+    const half0 = (g.autoHi - g.autoLo) / 2 || 1;
+    /* A little air either side, so the outermost level is not drawn against the frame. */
+    const half = ((hi - lo) / 2) * 1.15;
+    st.priceZoom = clampN(half0 / half, 0.25, 12);
+    st.priceOff = clampN((((lo + hi) / 2) - c0) / half0, -3, 3);
+    render();
+  };
+
   const ladderBlock = (title, buckets, mark, upKey, downKey, upLabel, downLabel) => {
     if (!Number.isFinite(mark) || mark <= 0 || !buckets.length) return null;
     const rows = LADDER.map((pct) => {
@@ -760,7 +778,16 @@ const LIQ_PREVIEW = 3;
     head.appendChild(el('span', 'lvl-down', downLabel));
     wrap.appendChild(head);
     for (const r of rows) {
-      const row = el('div', 'lvl-row');
+      /* A BUTTON, because the row is an answer you can look at: it frames exactly the band it is
+         describing on the plot beside it. Rows with nothing in them stay text - a control that
+         does nothing when pressed is worse than a figure. */
+      const live = r.up > 0 || r.down > 0;
+      const row = el(live ? 'button' : 'div', `lvl-row${live ? ' opens' : ''}`);
+      if (live) {
+        row.type = 'button';
+        row.title = `Show ${(r.pct * 100).toFixed(0)}% either side of the mark`;
+        row.addEventListener('click', () => framePrice(mark * (1 - r.pct), mark * (1 + r.pct)));
+      }
       row.appendChild(el('span', 'lvl-pct', `${(r.pct * 100).toFixed(0)}%`));
       row.appendChild(el('span', 'lvl-up', r.up > 0 ? fmtUsd(r.up) : '--'));
       row.appendChild(el('span', 'lvl-down', r.down > 0 ? fmtUsd(r.down) : '--'));
@@ -1286,7 +1313,11 @@ const LIQ_PREVIEW = 3;
     const tSpan = (vt1 - vt0) || 1;
     const xOf = (ms) => plotLeft + ((ms - vt0) / tSpan) * plotW;
 
-    st.geom = { plotLeft, plotRight, plotTop, plotBottom, plotW, plotH, yOf, loP, hiP, span, t0f, t1f, vt0, vt1 };
+    st.geom = { plotLeft, plotRight, plotTop, plotBottom, plotW, plotH, yOf, loP, hiP, span, t0f, t1f, vt0, vt1,
+      /* The band the fit CHOSE, before the reader's own stretch and pan - anything that wants to
+         frame a price range has to work back through those two numbers, and they are not
+         recoverable from what is on screen. */
+      autoLo: auto[0], autoHi: auto[1] };
     /* Published for probes. A navigation gesture is only testable against the SHAPE of the window
        it produced - "did something change" would have passed all the way through the report that
        this thing could not be scrolled to the right. */
