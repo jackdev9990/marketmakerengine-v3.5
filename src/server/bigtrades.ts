@@ -183,9 +183,17 @@ export async function extractDay(
    * the candles beside it are built from - so it is read when the archive cannot answer, and the
    * result says which source it came from, because a journal day is only as complete as the
    * recording was and a caller has to be able to know that. */
+  /* AND A THIRD CASE: a venue whose "archive" is a walk.
+   *
+   * Coinbase publishes no bulk file, so its streamDay is 1,330 sequential REST calls and about
+   * eight minutes per day. That is the right price for a backfill somebody started on purpose and
+   * the wrong price entirely for a panel opening - one click over a cold day would put this
+   * server into a twenty-minute request storm against the venue, on a request whose caller has
+   * long since timed out. Such a venue is served from the recording or not at all, and "not at
+   * all" is honest: the day is genuinely not here. `npm run backfill:range` is how it gets here. */
   let source: 'archive' | 'journal' = 'archive';
   let n: number | null = null;
-  if (date === todayUtc) {
+  if (date === todayUtc || venue.bulkArchive === false) {
     source = 'journal';
     n = streamJournalDay(venueId, symbol, date, onTrade);
   } else {

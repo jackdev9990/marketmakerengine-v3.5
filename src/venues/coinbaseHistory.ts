@@ -30,6 +30,9 @@ const PAGE = 1000;
 export const coinbaseHistory: Venue = {
   id: 'coinbase',
   markets: ['spot'],
+  /* NOT A PUBLISHED ARCHIVE. See the note on the interface: everything that serves a request
+     rather than running a backfill has to know the difference between a download and a walk. */
+  bulkArchive: false,
   /* Not a real limit: the endpoint served 2025-06-18 at 240 million ids back, and older still is
      reachable. It is the point past which a backfill costs more requests than it is worth. */
   archiveStart: '2025-06-01',
