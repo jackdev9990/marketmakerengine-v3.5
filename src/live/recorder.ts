@@ -11,7 +11,8 @@
  * hand-exported CSV takes. Restart-proof, viewer-independent, and the official archive still
  * overwrites all of it when it lands.
  */
-import { readdirSync, existsSync } from 'node:fs';
+import { statSync, readdirSync, existsSync } from 'node:fs';
+import { getHeapStatistics } from 'node:v8';
 import { join } from 'node:path';
 import { startRecording as startBybit } from './bybitLive.js';
 import { tapeFeedFor, TAPE_FEED_VENUES } from './feeds.js';
@@ -58,6 +59,71 @@ function recordedPairs(): Array<{ venue: string; symbol: string; start: (s: stri
   return out;
 }
 
+/* WILL THIS FOLD FIT IN THE HEAP THAT IS LEFT?
+ *
+ * Folding a journal costs about five and a half times the file in heap - measured on the box:
+ * 56MB in, 307MB peak, and that is AFTER the parse was streamed. The journals grow all day, and
+ * they grow fast: 586MB across fifteen datasets by half past six in the morning, climbing about
+ * ninety a hour. An evening file is several hundred megabytes, and several hundred times five and
+ * a half does not fit in any ceiling this box can be given.
+ *
+ * What happens then is not a slow chart. It is FATAL ERROR: JavaScript heap out of memory, systemd
+ * restarting into the same fold, and the site answering 502 until somebody wakes up - which is
+ * exactly what happened at 05:47 on 2026-08-24.
+ *
+ * So the fold asks first, and declines rather than dies. A fold skipped costs bars that lag until
+ * the next cycle or until the archive lands; nothing is lost, because the journal is still on disk
+ * and is still the record. It is loud about it, because a dataset quietly falling behind is its own
+ * kind of failure and somebody has to know it is happening.
+ *
+ * THIS IS A GUARD, NOT THE FIX. The fix is to fold only the tail of a journal already folded, which
+ * needs the recorder to carry the running CVD across a partial fold - see the merge rule in
+ * importTrades, which lets the tape replace whole bars, and finish(prior.cvdClose), which chains
+ * the day from the last COMPLETED day. Get that wrong and today's delta is wrong all day, which is
+ * worse than lagging. */
+const HEAP_PER_BYTE = 5.5;
+/* Room the SERVER needs while a fold is running - its own steady heap plus what serving requests
+   costs on top. Measured at 30-80MB idle; this is generous on purpose, because being wrong in this
+   direction only lags a fold and being wrong the other way kills the process.
+
+   It is measured against the CEILING rather than against free heap on the day. Free heap is the
+   wrong number: it is whatever the previous file left behind before V8 got round to collecting it,
+   so it reads pessimistically exactly when several folds run back to back, and a guard that says
+   no because the last fold has not been swept up yet would stall a dataset for no reason. Ceiling
+   minus floor is the question actually being asked - can a fold this size EVER fit here. */
+const HEAP_FLOOR = 150 * 1048576;
+const declined = new Set<string>();
+
+function foldFits(file: string, venue: string, symbol: string, day: string): boolean {
+  let size = 0;
+  try {
+    size = statSync(file).size;
+  } catch {
+    return true;                    // unknown size: behave exactly as before
+  }
+  const heap = getHeapStatistics();
+  const free = heap.heap_size_limit - HEAP_FLOOR;
+  const need = size * HEAP_PER_BYTE;
+  const key = `${venue}:${symbol}:${day}`;
+  if (need <= free) {
+    if (declined.delete(key)) {
+      console.log(`[recorder] ${key}: folding again, there is room now`);
+    }
+    return true;
+  }
+  /* Said once per file until it fits again: this runs every fifteen minutes and a line every time
+     would bury the log it is trying to be found in. */
+  if (!declined.has(key)) {
+    declined.add(key);
+    console.warn(`[recorder] ${key}: FOLD DECLINED - ${Math.round(size / 1048576)}MB of journal `
+      + `needs about ${Math.round(need / 1048576)}MB of heap and this process can spare `
+      + `${Math.round(free / 1048576)}MB. Its bars lag until the archive lands. Folding it would `
+      + 'take the whole site down instead. This is the tail-fold problem: see the note above '
+      + 'foldFits.');
+  }
+  return false;
+}
+
 /** Fold the journal's recent days into the warehouse. Boot + every 15 minutes.
  *
  * IT YIELDS BETWEEN DATASETS, and that is the difference between one long outage and a series of
@@ -92,7 +158,9 @@ export async function runJournalImport(): Promise<void> {
       /* Per FILE, not just per symbol: today and yesterday are both folded, and yesterday's is a
          complete day - the largest single piece of work in here. */
       await breathe();
-      const byDay = parseTapeCsv(join(dir, f), venue, symbol);
+      const file = join(dir, f);
+      if (!foldFits(file, venue, symbol, day)) continue;
+      const byDay = parseTapeCsv(file, venue, symbol);
       const results = importTrades(venue, symbol, byDay);
       const written = results.filter((r) => !r.skipped);
       if (written.length) {
