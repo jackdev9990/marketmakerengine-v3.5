@@ -44,6 +44,10 @@ export interface NewsItem {
   assets: NewsAsset[];
   /** Set when the source is one account's posts rather than a publisher's wire. */
   author?: string;
+  /** The id of a row this one supersedes: the same event, from a source the feed prefers. The
+   *  client removes that row when this one arrives, so a reader sees one headline rather than two.
+   *  See similar.ts for how "the same event" is decided and sources.ts for who wins. */
+  replaces?: string;
 }
 
 /* Four ways a source is read, and they are genuinely different problems: a publisher's feed, a

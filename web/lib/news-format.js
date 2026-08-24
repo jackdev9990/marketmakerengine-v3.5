@@ -15,7 +15,14 @@ import { hhmm, displayZone, full } from './timefmt.js';
  * one question in eleven characters of space. */
 export function ago(ts, now = Date.now()) {
   const s = Math.max(0, Math.round((now - ts) / 1000));
-  if (s < 45) return 'now';
+  /* SECONDS WHILE IT IS STILL NEW. A headline that lands and says "now" for three quarters of a
+     minute is the one moment a reader most wants a number: it is the difference between a story
+     they are first to and one they are late to, and "now" cannot tell them which.
+   *
+   * Only for the first minute. After that the second hand is noise on a row nobody is racing, and
+   * a column of numbers all changing every second is the ticker this feed is deliberately not. */
+  if (s < 1) return 'now';
+  if (s < 60) return `${s}s ago`;
   const m = Math.round(s / 60);
   if (m < 60) return `${m}m ago`;
   const h = Math.floor(m / 60);

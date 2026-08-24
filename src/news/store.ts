@@ -27,7 +27,8 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from
 import { join } from 'node:path';
 import { tagFor, admits, titleKey } from './tag.js';
 import { stripLeadingFlags, stripTrailingLink } from './parse.js';
-import { BY_ID, isJunk } from './sources.js';
+import { BY_ID, isJunk, rankOf } from './sources.js';
+import { sameStory } from './similar.js';
 import type { NewsCategory, NewsItem } from './types.js';
 
 const ROOT = join('data', 'news');
@@ -97,10 +98,56 @@ function persist(item: NewsItem) {
  * Add what a poll returned. Returns only what was new, newest first, which is exactly what the
  * stream fans out - so a poll that found nothing costs every connected browser nothing.
  */
+/* HOW LONG TWO ACCOUNTS HAVE TO SAY THE SAME THING for it to be the same thing. The squawk lane
+   files within seconds of itself; a quarter of an hour is wide enough for a slow account and far
+   too narrow for a story that genuinely recurs later in the day. */
+const NEAR_WINDOW_MS = 15 * 60_000;
+
+/**
+ * The same event, already here, from another source.
+ *
+ * The ring is newest first, so this walks from the front and stops at the edge of the window rather
+ * than reading four thousand rows to answer a question about the last fifteen minutes.
+ */
+function nearDuplicate(it: NewsItem): NewsItem | null {
+  const syms = it.assets.map((a) => a.sym);
+  for (const other of ring) {
+    if (it.ts - other.ts > NEAR_WINDOW_MS) break;
+    if (other.ts - it.ts > NEAR_WINDOW_MS) continue;
+    /* One source repeating itself is the exact key's job, not this one. */
+    if (other.src === it.src) continue;
+    if (sameStory(it.title, other.title, syms, other.assets.map((a) => a.sym))) return other;
+  }
+  return null;
+}
+
 export function add(items: NewsItem[]): NewsItem[] {
   const fresh: NewsItem[] = [];
   for (const it of items) {
     if (isDuplicate(it)) continue;
+
+    /* THE SAME EVENT IN SOMEBODY ELSE'S WORDS. Two rows two minutes apart saying Iran is collapsing
+       is the noise he pointed at, and no normalisation of the strings turns one into the other -
+       see similar.ts. Once they are recognised as one story, the better source keeps the row:
+       whoever arrived first is the wrong answer, because that hands it to whoever is polled most
+       often rather than to whoever writes it best. */
+    const twin = nearDuplicate(it);
+    if (twin) {
+      if (rankOf(it.src) >= rankOf(twin.src)) {
+        /* The row already on screen is the one to keep. This is still REMEMBERED and PERSISTED, so
+           the archive records that the second source said it too and a re-poll does not reconsider
+           it - it simply never becomes a row. */
+        remember(it);
+        persist(it);
+        continue;
+      }
+      /* The better source arrived second. The row on screen goes, and this one carries its id so
+         every open browser can drop it rather than showing both. */
+      const at = ring.indexOf(twin);
+      if (at >= 0) ring.splice(at, 1);
+      it.replaces = twin.id;
+    }
+
     remember(it);
     fresh.push(it);
     persist(it);
@@ -219,6 +266,16 @@ export function history(q: Query = {}): { items: NewsItem[]; exhausted: boolean 
       try { it = retag(JSON.parse(line) as NewsItem); } catch { continue; }
       if (it.ts >= before || seen.has(it.id)) continue;
       if (!matches(it, q)) continue;
+      /* AND THE SCROLLBACK COLLAPSES THE SAME WAY THE STREAM DOES. The archive keeps every copy -
+         it is a record of what was published - so without this a reader scrolling back meets both
+         halves of a pair the live feed showed them once. Bounded to the page being built, which is
+         where a pair minutes apart will both be. */
+      const twin = day_.find((o) => o.src !== it.src && Math.abs(o.ts - it.ts) < 15 * 60_000
+        && sameStory(o.title, it.title, o.assets.map((a) => a.sym), it.assets.map((a) => a.sym)));
+      if (twin) {
+        if (rankOf(it.src) >= rankOf(twin.src)) continue;
+        day_.splice(day_.indexOf(twin), 1);
+      }
       /* CLAIMED HERE, not after the sort, because THE SAME LINE CAN BE IN ONE FILE TWICE.
        *
        * The archive is append-only and its writer is whichever process is running: a second server
@@ -283,6 +340,15 @@ export function loadRecent(): void {
   for (const it of items.slice(-RING)) {
     if (isDuplicate(it)) continue;
     remember(it);
+    /* The ring is what a browser opening a panel is seeded from, so it collapses like the stream
+       and the scrollback do - otherwise a restart brings back every pair the feed had already
+       resolved. Oldest first here, so the twin is the one already in the ring. */
+    const twin = ring.find((o) => o.src !== it.src && Math.abs(o.ts - it.ts) < 15 * 60_000
+      && sameStory(o.title, it.title, o.assets.map((a) => a.sym), it.assets.map((a) => a.sym)));
+    if (twin) {
+      if (rankOf(it.src) >= rankOf(twin.src)) continue;
+      ring.splice(ring.indexOf(twin), 1);
+    }
     ring.push(it);
   }
   ring.sort((a, b) => b.ts - a.ts);

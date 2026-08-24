@@ -737,7 +737,11 @@ export function renderNews(host, handlers = {}) {
     for (const node of stack.querySelectorAll('.nw-age')) {
       const ts = Date.parse(node.dateTime);
       if (!Number.isFinite(ts)) continue;
-      node.textContent = state.timeMode === 'absolute' ? clock(ts) : ago(ts, now);
+      const next = state.timeMode === 'absolute' ? clock(ts) : ago(ts, now);
+      /* Compared before it is written. Assigning the same string is not free once this runs every
+         second over three hundred rows - it is three hundred writes the browser has to decide are
+         no-ops. Reading first turns that into three hundred comparisons and one write. */
+      if (node.textContent !== next) node.textContent = next;
     }
   }
 
@@ -826,6 +830,18 @@ export function renderNews(host, handlers = {}) {
     const fresh = [];
     for (const n of batch) {
       if (!n || !n.id || state.seen.has(n.id)) continue;
+      /* THE SAME EVENT, FROM A BETTER SOURCE. The server decides that two headlines are one story
+         and which source keeps the row - see similar.ts - and when the winner arrives second it
+         carries the id of the row it supersedes. Removing it here is what makes the reader see one
+         headline instead of two: the alternative is a feed that says "Trump: Iran is completely
+         collapsing" and "IRAN IS COMPLETELY COLLAPSING!!! PRESIDENT DJT" two minutes apart. */
+      if (n.replaces && state.seen.has(n.replaces)) {
+        const at = state.rows.findIndex((r) => r.id === n.replaces);
+        if (at >= 0) state.rows.splice(at, 1);
+        state.seen.delete(n.replaces);
+        const gone = stack.querySelector(`.nw-row[data-id="${CSS.escape(n.replaces)}"]`);
+        if (gone) gone.remove();
+      }
       state.seen.add(n.id);
       state.rows.push(n);
       fresh.push(n);
@@ -1295,7 +1311,14 @@ export function renderNews(host, handlers = {}) {
   repaint();
   void fill();
 
-  state.ticker = setInterval(tickAges, 15_000);
+  /* ONCE A SECOND, and it costs almost nothing: tickAges writes text into the time cells that are
+     already on screen and touches nothing else - no rebuild, no layout of the list, no repaint of a
+     row. Fifteen seconds was right when the newest row said "now" for the first minute; it is wrong
+     the moment that row counts in seconds, because the number would sit still for fifteen of them.
+
+     The rows that are NOT counting seconds are unchanged by the extra passes: writing "3h ago" over
+     "3h ago" is a no-op the browser does not repaint. */
+  state.ticker = setInterval(tickAges, 1000);
   state.quoteTimer = setInterval(() => { void refreshQuotes(); }, QUOTE_MS);
   const healthTimer = setInterval(() => { if (!filterPanel.hidden) void loadHealth(); }, 30_000);
 

@@ -250,10 +250,10 @@ export const SOURCES: Source[] = [
     home: 'https://x.com/unusual_whales', cats: ['stocks'], every: 180, off: true,
     note: 'Read from X, which needs a session on this install. Their Bluesky account is read without one and runs a few hours behind this.' },
   { id: 'x-kobeissi', name: 'The Kobeissi Letter (X)', display: 'The Kobeissi Letter', kind: 'x', url: 'KobeissiLetter',
-    home: 'https://x.com/KobeissiLetter', cats: ['macro'], every: 240, off: true,
+    home: 'https://x.com/KobeissiLetter', cats: ['macro'], every: 300, off: true,
     note: 'Read from X, which needs a session on this install. Their Telegram channel carries the same posts and is read without one.' },
   { id: 'x-theinformation', beat: true, name: 'The Information', kind: 'x', url: 'theinformation',
-    home: 'https://x.com/theinformation', cats: ['stocks'], every: 300, off: true,
+    home: 'https://x.com/theinformation', cats: ['stocks'], every: 360, off: true,
     note: 'Read from X, which needs a session on this install. They have no public RSS.' },
   /* A COMMENTATOR RATHER THAN A WIRE, and carried differently because of it.
    *
@@ -268,8 +268,16 @@ export const SOURCES: Source[] = [
   { id: 'x-zerohedge', name: 'ZeroHedge', kind: 'x', url: 'zerohedge',
     home: 'https://x.com/zerohedge', cats: ['macro'], every: 150, off: true, marketsOnly: true,
     note: 'Read from X, which needs a session on this install. The one-line market headlines; their blog is a separate source and is off.' },
+  /* Geopolitics rather than markets: troop movements, parliaments, what a minister just said. Filed
+     under world, not kept to instruments - a trader reading the macro chip wants the Strait of
+     Hormuz story whether or not the tagger found a barrel of oil in the sentence. It was also the
+     THIRD account to carry "IRAN IS COMPLETELY COLLAPSING" within a few minutes, which is the
+     repetition similar.ts exists to collapse. */
+  { id: 'x-osint', beat: true, name: 'Open Source Intel', kind: 'x', url: 'Osint613',
+    home: 'https://x.com/Osint613', cats: ['world'], every: 240, off: true,
+    note: 'Read from X, which needs a session on this install.' },
   { id: 'x-zephyr', name: 'Zephyr', kind: 'x', url: 'zephyr_z9',
-    home: 'https://x.com/zephyr_z9', cats: ['stocks'], every: 360, off: true, marketsOnly: true,
+    home: 'https://x.com/zephyr_z9', cats: ['stocks'], every: 600, off: true, marketsOnly: true,
     note: 'Read from X, which needs a session on this install. Semiconductor and AI hardware analysis; carried only when a post names an instrument.' },
   /* THESE TWO STAY OFF EVEN WITH A SESSION, and the reason is the budget rather than the account.
    *
@@ -292,7 +300,7 @@ export const SOURCES: Source[] = [
 /* WHICH X ACCOUNTS A SESSION TURNS ON, named rather than "everything on the X adapter".
  *
  * The list is short because the quota is: fifty timeline reads a quarter of an hour, three fifths
- * of them spent, which is thirty. These six cost twenty-six, because each is polled at the rate it
+ * of them spent, which is thirty. These seven cost twenty-eight, because each is polled at the rate it
  * actually posts rather than at one rate for all - the squawks every two and a half minutes, the
  * newsletters every four or five, the analyst every six. Adding one means slowing another, which
  * is the honest way to spend a fixed budget and the reason these numbers move when the list does.
@@ -300,7 +308,40 @@ export const SOURCES: Source[] = [
  * Telegram stay off, because that route costs nothing and arrives just as fast.
  *
  * An operator turning one of those on by hand still works. This is the DEFAULT, not a rule. */
-export const X_DEFAULT_ON = ['firstsquawk', 'x-zerohedge', 'x-unusualwhales', 'x-kobeissi', 'x-theinformation', 'x-zephyr'];
+export const X_DEFAULT_ON = ['firstsquawk', 'x-zerohedge', 'x-unusualwhales', 'x-osint', 'x-kobeissi', 'x-theinformation', 'x-zephyr'];
+
+/* WHEN TWO SOURCES CARRY THE SAME LINE, WHICH ONE THE FEED KEEPS.
+ *
+ * The squawk lane is four accounts watching one screen, so the same event arrives two or three
+ * times in the same minute in different words - see similar.ts for how that is recognised. Once it
+ * is, something has to choose, and "whichever arrived first" is the wrong answer: it hands the row
+ * to whoever is polled most often rather than to whoever writes it best.
+ *
+ * The owner picked First Squawk over FinancialJuice by name. The rest of the order follows the same
+ * logic - the accounts that write a headline rather than a summary, then the wires, then everything
+ * else. A source not named here sits at the back, which is right: the ranked ones are the ones that
+ * actually collide.
+ */
+export const SOURCE_RANK: Record<string, number> = {
+  firstsquawk: 1,
+  'x-zerohedge': 2,
+  walterbloomberg: 3,
+  'x-deitaone': 3,
+  financialjuice: 4,
+  watcherguru: 5,
+  'x-watcherguru': 5,
+  'x-kobeissi': 6,
+  kobeissi: 6,
+  'x-unusualwhales': 7,
+  wublockchain: 8,
+  bloomberg: 10,
+  reuters: 11,
+  cnbc: 12,
+  ft: 12,
+};
+
+/** Lower is preferred. Anything unranked sits behind everything ranked. */
+export const rankOf = (id: string): number => SOURCE_RANK[id] ?? 50;
 
 export const BY_ID = new Map(SOURCES.map((s) => [s.id, s]));
 
