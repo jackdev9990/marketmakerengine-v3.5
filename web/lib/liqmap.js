@@ -287,6 +287,9 @@ function paint(ctx, g, palette, font, o, map, interactive) {
      on four levels out of four hundred; the tooltip below answers for whichever one they point at.
      The reference draws none either. */
   if (interactive && state.hot != null && state.tip) drawTip(ctx, g, palette, font, map, alpha);
+  /* Diagnostic, in the shape the rest of this app uses (window.__marks, window.__colEdges): where
+     the bars actually landed, so a headless run can point at one instead of guessing pixels. */
+  if (interactive && typeof window !== 'undefined') window.__liqBars = () => state.bars;
   ctx.restore();
 }
 
