@@ -65,7 +65,17 @@ const TAP_SECONDARY = 34;
    this a chip in a strip" is a judgement about the design and not something a rect can answer. */
 const SECONDARY = '.nw-chip, .tpf-chip, .lv-tf, .lv-shot, .lv-market, .ladder-segbtn, .ladder-step .ctl, .wl-tool, .wl-listname, .wl-more, .ot-btn, .ip-pill, body.view-page .ctl';
 /* The inline tier: not reported at all, because the row behind them is the target. */
-const INLINE = '.nw-pill, .ip-star, .mtab-x, .fl-away, .wv-copy, .im-star';
+/* A CHECKBOX WHOSE ROW PRESSES IT is inline by construction, and the two here are checked rather
+   than assumed: settings-dialog.js gives a phone row a click handler that forwards to its box
+   (see the note there, and tools/_mobchk.mjs, which presses the empty part of the row and asserts
+   the value flipped), and the alert dialog's channels are <label> elements WRAPPING their input,
+   so the whole 40-point line including its help sentence is the target. Growing the glyph to 40
+   would make a slab of a control that is already easier to hit than any of them.
+
+   `:first-child` on the multi row is not decoration: its label is pointed at its FIRST control
+   and only when that control is the checkbox, so a second checkbox further along the row has
+   nothing pressing it and is still reported. */
+const INLINE = '.nw-pill, .ip-star, .mtab-x, .fl-away, .wv-copy, .im-star, .fld > input[type="checkbox"], .fld-multi > input[type="checkbox"]:first-child, .al-chan input[type="checkbox"]';
 
 function findChromium() {
   if (process.env.CHROME_PATH) return process.env.CHROME_PATH;
