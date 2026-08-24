@@ -175,6 +175,28 @@ await p.waitForTimeout(6000);
 const other = await sane(`changing market to ${String(picked).trim().slice(0, 12)} draws`);
 check('the new market has its own levels', other.bars > 0, `${other.bars} bars`);
 
+/* ---- the one path that is this instrument's own ----
+ *
+ * A mark is a liquidation that actually happened and it names the wallet that took it, so clicking
+ * one opens that account. It is the thing the reference cannot do, which makes it the thing most
+ * worth checking still works after the geometry moves. */
+const markAt = await fr().evaluate(() => {
+  const cv = document.querySelector('.lv-canvas');
+  const marks = window.__liqMarks ?? [];
+  if (!cv || !marks.length) return null;
+  const big = marks.slice().sort((a, b) => b.usd - a.usd)[0];
+  const r = cv.getBoundingClientRect();
+  return { x: Math.round(r.left + big.x), y: Math.round(r.top + big.y), who: big.top?.address ?? '' };
+});
+if (markAt) {
+  await p.mouse.click(box.x + markAt.x, box.y + markAt.y);
+  await p.waitForTimeout(2500);
+  const opened = await fr().evaluate(() => document.querySelectorAll('.win, .wallet-win, [class*="wal"]').length > 0);
+  check('clicking a hit opens the wallet it names', opened === true, markAt.who.slice(0, 10));
+} else {
+  console.log('  --   no hits on screen; the wallet path was not exercised');
+}
+
 check('nothing was logged along the way', noise.length === 0, noise.slice(0, 3).join(' | '));
 
 await b.close();
