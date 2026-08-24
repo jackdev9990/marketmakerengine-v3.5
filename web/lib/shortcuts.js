@@ -89,6 +89,7 @@ export const GROUPS = [
       { keys: ['Drag', 'header'], label: 'Move a view - the feed, the wire, the book', mouse: true },
       { keys: ['Drop', 'at the edge'], label: 'That whole side of the window, full height', mouse: true },
       { keys: ['Drag', 'divider'], label: 'Resize the two panes it sits between', mouse: true },
+      { keys: ['Double click', 'divider'], label: 'Even those two out', mouse: true },
     ],
   },
   {

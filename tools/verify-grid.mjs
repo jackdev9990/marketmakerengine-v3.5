@@ -92,9 +92,15 @@ async function settle(quiet = 2500, max = 25_000) {
 }
 
 /** Wait for the grid to hold `n` cells, then for the loading to stop. */
-async function settleAt(n) {
+async function settleAt(n, wantCost = 0, before = loads) {
   await page.waitForFunction((want) => document.querySelectorAll('.sh-cell').length === want, n, { timeout: 25_000 })
     .catch(() => { /* the assertion below reports what it actually is */ });
+  /* An operation that MUST load documents is waited for by that count, not only by quiet: a new
+     cell exists the moment it is placed, and its frame can take longer than the quiet window to
+     report its first navigation. Waiting on silence alone counts it as free, which is the mistake
+     this whole file exists to catch, only in reverse. */
+  const deadline = Date.now() + 25_000;
+  while (loads - before < wantCost && Date.now() < deadline) await page.waitForTimeout(200);
   await settle();
 }
 
@@ -102,7 +108,7 @@ async function settleAt(n) {
 async function act(name, label, wantCost, wantCells) {
   const before = loads;
   await page.evaluate((n) => window.postMessage({ t: 'shell-action', name: n }, '*'), name);
-  await settleAt(wantCells);
+  await settleAt(wantCells, wantCost, before);
   const cost = loads - before;
   const n = await cells();
   if (cost !== wantCost) fail(`${label}: loaded ${cost} panel document(s), should load ${wantCost}`);
@@ -227,6 +233,20 @@ await shape('the L', {
     if (!now || Math.abs(now.h - tall.h) > 0.02) fail('nested divider: it resized the pane beside the column, not the pair');
     else if (!top || top.h > 0.42) fail(`nested divider: the top pane is still ${top ? top.h.toFixed(2) : '?'} of the grid`);
     else pass('nested divider: moved its own pair, left the tall pane alone');
+
+    /* AND DOUBLE-CLICK EVENS THEM. The pair is lopsided by the drag above, so this is a real
+       correction rather than a no-op on an already-even pair. */
+    const before2 = loads;
+    await d.dblclick();
+    await page.waitForTimeout(800);
+    const evened = await rects();
+    const a1 = evened.find((c) => c.id === 'p1');
+    const b1 = evened.find((c) => c.id === 'p3');
+    const tall2 = evened.find((c) => c.id === 'p2');
+    if (loads !== before2) fail('divider double-click: it reloaded a panel');
+    else if (!a1 || !b1 || Math.abs(a1.h - b1.h) > 0.02) fail(`divider double-click: ${a1?.h.toFixed(2)} vs ${b1?.h.toFixed(2)}, expected halves`);
+    else if (!tall2 || Math.abs(tall2.h - 1) > 0.02) fail('divider double-click: it disturbed the pane beside the column');
+    else pass('divider double-click: the pair is even, the tall pane untouched');
   }
 }
 

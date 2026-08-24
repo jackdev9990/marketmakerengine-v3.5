@@ -319,6 +319,17 @@ function divider(axis) {
     d.addEventListener('pointermove', move);
     d.addEventListener('pointerup', up);
   });
+  /* Double-click evens the pair out, the way a native splitter does. Dragging a divider back to
+     the middle by eye is a fiddle, and "make these two the same size" is the only exact request
+     anyone has of a divider. It touches the pair and nothing else, so a nested column can be
+     evened without disturbing the pane beside it. */
+  d.addEventListener('dblclick', (e) => {
+    e.preventDefault();
+    if (!d._g) return;
+    setDivider(d._g, 0.5);
+    applySizes();
+    saveLayout(layout);
+  });
   return d;
 }
 
