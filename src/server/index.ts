@@ -1456,7 +1456,8 @@ const server = createServer((req, res) => {
     }
 
     if (url.pathname === '/api/liqmap/coins') {
-      return json(200, { coins: liqmapCoins(), status: liqmapStatus() });
+      /* The totals ride with the list because the list is ORDERED by them - see liqmapTotals. */
+      return json(200, { coins: liqmapCoins(), totals: liqmapTotals(), status: liqmapStatus() });
     }
     if (url.pathname === '/api/liqmap/status') {
       return json(200, liqmapStatus());
