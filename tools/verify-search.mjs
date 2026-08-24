@@ -19,7 +19,7 @@ import { tokenise, rankOne } from '../web/lib/search-match.js';
 let failed = 0;
 const check = (name, cond, detail) => {
   if (!cond) failed++;
-console.log(`${cond ? '  ok  ' : ' FAIL '}${name}${cond || !detail ? '' : `\n        ${detail}`}`);
+  console.log(`${cond ? '  ok  ' : ' FAIL '}${name}${cond || !detail ? '' : `\n        ${detail}`}`);
 };
 
 const S = defaults();
