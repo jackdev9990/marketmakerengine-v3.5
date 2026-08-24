@@ -2340,6 +2340,9 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 .lvl-up { text-align: right; color: var(--buy-hi); }
 .lvl-down { text-align: right; color: var(--sell-hi); }
 .lvl-head .lvl-up, .lvl-head .lvl-down { color: var(--ink-faint); }
+/* A zero is a reading, so it keeps its column and its alignment - but it is not news, so it does
+   not keep the direction colour that means money is sitting there. */
+.lvl-up.nil, .lvl-down.nil { color: var(--ink-faint); }
 
 /* HyperDiscipline's section head: sentence case in full ink, separated by its margin rather than
    by shouting. The uppercase micro-label that stood here belonged to a denser panel. */

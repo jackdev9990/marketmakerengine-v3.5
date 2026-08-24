@@ -797,8 +797,12 @@ const LIQ_PREVIEW = 3;
         row.addEventListener('click', () => framePrice(mark * (1 - r.pct), mark * (1 + r.pct)));
       }
       row.appendChild(el('span', 'lvl-pct', `${(r.pct * 100).toFixed(0)}%`));
-      row.appendChild(el('span', 'lvl-up', r.up > 0 ? fmtUsd(r.up) : '--'));
-      row.appendChild(el('span', 'lvl-down', r.down > 0 ? fmtUsd(r.down) : '--'));
+      /* ZERO, NOT A DASH. A dash is the glyph for "not known" and this is known: the sweep read
+         every account holding this coin and none of them get closed out inside one per cent. On
+         BTC that is two of the six cells on a normal morning, and as dashes the table read like
+         something that had failed to load rather than a market with clear air around the mark. */
+      row.appendChild(el('span', `lvl-up${r.up > 0 ? '' : ' nil'}`, r.up > 0 ? fmtUsd(r.up) : '$0'));
+      row.appendChild(el('span', `lvl-down${r.down > 0 ? '' : ' nil'}`, r.down > 0 ? fmtUsd(r.down) : '$0'));
       wrap.appendChild(row);
     }
     return wrap;
@@ -1441,8 +1445,20 @@ const LIQ_PREVIEW = 3;
     for (const x of rows) {
       const yc = yOf(x.price);
       const y = yc - barH / 2;
-      const frac = x.notional / maxN;
-      const w = Math.max(6, frac * plotW * 0.92);
+      /* LENGTH IS THE SQUARE ROOT OF SIZE, not size.
+       *
+       * Liquidation notional is heavily tailed - one wallet at ninety-eight million sits beside two
+       * hundred levels at one or two - and on a straight scale that one bar takes the whole plot
+       * while everything else is a six-pixel stub against the axis. Which is arithmetically true
+       * and useless to look at: the reader's question is WHERE the levels are, and a level too
+       * short to see does not answer it.
+       *
+       * A square root keeps the ordering exact and the biggest bar still the biggest by a distance
+       * - a level a hundredth the size is a tenth the length, not a hundredth - and the number
+       * itself is never inferred from the bar anyway: it is on the bar's hover card and ranked in
+       * the panel beside it. */
+      const frac = Math.sqrt(Math.max(0, x.notional) / maxN);
+      const w = Math.max(10, frac * plotW * 0.92);
       const lit = (hotPrice != null && x.price === hotPrice)
         || (Number.isFinite(st.selectedPrice) && x.price === st.selectedPrice);
       const base = lit ? GOLD : (x.isLong ? inkLong() : inkShort());
