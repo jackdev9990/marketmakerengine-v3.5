@@ -261,6 +261,25 @@ the board at instruments it was not built against: a 22-cent coin (it was priced
 and then in dimes), a venue that publishes candles and no trades, an unknown symbol, and the
 controls clicked faster than a load completes.
 
+## One definition of a day, enforced
+
+`data.session` carries a real offset - Hong Kong two hours, London seven, NASDAQ thirteen and a
+half - and four things on one screen disagreed about what it meant. The CVD pane honoured it; the
+open-interest pane's Line type, the net long/short panes' scope and the statistics strip's CVD
+basis all quietly used the UTC day instead, in options that all say **Session**. The chart's own
+vertical session marks drew a line labelled as a session boundary thirteen hours from where its
+TPO profiles began.
+
+They all call `sessionKeyOf` or take the offset now. `npm run verify:panescope` renders each pane
+twice, changing only the scope, and compares what landed - positions AND colour, because a heat
+strip's cells never move, they only change shade. Its fixture spans three days on purpose: over
+one session every scope is the same scope.
+
+It also caught what `verify:controls` structurally cannot. That gate asks whether a control names
+a real field and whether something reads it. The big-trades pane's **Data scope** passed it while
+doing nothing: the setting was read, printed in the pane header, and applied to no calculation.
+A path being read is not the same as a path doing something.
+
 ## Known gaps, honestly
 
 - **Coinbase** has no bulk archive anywhere, so it is forward-only. The venue module is written.
