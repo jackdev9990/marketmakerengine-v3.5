@@ -246,12 +246,22 @@ const stepLabel = (v) => (v >= 1e6 ? `${v / 1e6}M` : `${v / 1e3}K`);
  * imminent warnings off keeps them off. The pattern is the app's own (see the flowsLiqOnly
  * migration in app.js); it lives here because this key belongs to this view. */
 const TWAP_MIGRATION_KEY = 'orderflow.migrated.flowsTwap';
-const addTwapOnce = (set) => {
+const DEPOSIT_MIGRATION_KEY = 'orderflow.migrated.flowsDeposit';
+/* A NEW EVENT KIND IS INVISIBLE TO EVERYONE WHO HAS ALREADY USED THE FEED, which is the whole
+ * point of remembering their switches and is also a way to ship a feature nobody sees.
+ *
+ * The stored set is what the reader chose, and it cannot know about a kind that did not exist when
+ * they chose it - so a returning reader would open the feed, look for the thing that was just
+ * built, and find it switched off. Each new kind gets ONE migration, keyed so it runs once ever:
+ * it is added unless they have already made a decision about it, and after that their switches are
+ * theirs again.
+ */
+const addKindOnce = (set, kind, key) => {
   try {
-    if (localStorage.getItem(TWAP_MIGRATION_KEY)) return set;
-    localStorage.setItem(TWAP_MIGRATION_KEY, '1');
-    if (set.has('twap')) return set;
-    set.add('twap');
+    if (localStorage.getItem(key)) return set;
+    localStorage.setItem(key, '1');
+    if (set.has(kind)) return set;
+    set.add(kind);
     localStorage.setItem(KINDS_KEY, JSON.stringify([...set]));
   } catch { /* private mode: the default set already carries it */ }
   return set;
@@ -264,7 +274,9 @@ const loadKinds = () => {
        feed is opened for, one step earlier, rather than a different one. A reader who has already
        chosen their switches keeps them; only a fresh install gets the new default. */
     const set = new Set(Array.isArray(raw) && raw.length ? raw : DEFAULT_KINDS);
-    return addTwapOnce(set.size ? set : new Set(DEFAULT_KINDS));
+    const kinds = set.size ? set : new Set(DEFAULT_KINDS);
+    addKindOnce(kinds, 'twap', TWAP_MIGRATION_KEY);
+    return addKindOnce(kinds, 'deposit', DEPOSIT_MIGRATION_KEY);
   } catch { return new Set(DEFAULT_KINDS); }
 };
 
