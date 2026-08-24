@@ -4486,7 +4486,15 @@ function draw() {
        over the other - the exact overlap this pass exists to prevent, visible on any chart with
        the day's open and low a few dollars apart. One hairline of air on top. */
     const BAND = axisTagH() + 1;
+    /* THE LAST PRICE OCCUPIES TWO BOXES AND ONLY EVER RESERVED ONE.
+     *
+     * The bar timer is drawn directly under the price chip - the pair is deliberately one object,
+     * "the price above, the clock below" - and it is drawn LATER, over whatever is there. So a
+     * level within one tag-height BELOW the last price cleared this test, printed, and was then
+     * painted over by the countdown: on the production phone build, pdOpen at 77,073 sitting
+     * half-hidden behind 0:46. The clock's band is reserved with the price's. */
     const placed = Number.isFinite(lastBandY) ? [lastBandY] : [];
+    if (Number.isFinite(lastBandY) && cfg('chart.showTimer') && S.live) placed.push(lastBandY + BAND);
     /* The drawing layer's own levels join the queue rather than getting a second, competing
        placement pass: a profile's POC and a day's VAH are the same kind of fact about the same
        axis, and two placers would happily print them on top of each other. */
