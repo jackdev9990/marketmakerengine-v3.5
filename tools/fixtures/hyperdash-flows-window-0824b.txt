@@ -1,0 +1,49 @@
+# Forwarded verbatim by the owner, 2026-08-24 evening: 95 minutes of hyperdash's flows channel.
+# Stamps are the channel's own local time (UTC+2). Used by tools/verify-flow-coverage.mjs.
+[2026-08-24 16:23] Hyperdash Flows: 🟢 #BTC Liquidated Short: $87.35K at $79,772.00
+[2026-08-24 16:23] Hyperdash Flows: 🟢 #BTC Liquidated Short: $73.26K at $79,776.00
+[2026-08-24 16:23] Hyperdash Flows: 🟢 #BTC Liquidated Short: $1.24M at $79,776.24
+[2026-08-24 16:23] Hyperdash Flows: ⚠️ 🟢 #BTC Imminent Short Liquidation: $15.87M @ 0.2% away (liq: $79,798.95)
+[2026-08-24 16:23] Hyperdash Flows: ⚠️ Liquidation Cascade - $401.76K Total
+[2026-08-24 16:23] Hyperdash Flows: ⚠️ Liquidation Cascade - $372.78K Total
+[2026-08-24 16:31] Hyperdash Flows: 🟢 #xyz:MSTR Liquidated Short: $84.85K at $126.2099
+[2026-08-24 16:32] Hyperdash Flows: 🟢 #BTC Liquidated Short: $54.40K at $79,686.00
+[2026-08-24 16:33] Hyperdash Flows: 🟢 #BTC Liquidated Short: $79.70K at $79,700.00
+[2026-08-24 16:33] Hyperdash Flows: 🟢 #BTC Liquidated Short: $957.21K at $79,767.82
+[2026-08-24 16:33] Hyperdash Flows: 🟢 #BTC Liquidated Short: $73.26K at $79,770.00
+[2026-08-24 16:33] Hyperdash Flows: 🟢 #ETH Liquidated Short: $89.70K at $2,528.70
+[2026-08-24 16:33] Hyperdash Flows: 🟢 #BTC Liquidated Short: $56.39K at $79,770.00
+[2026-08-24 16:33] Hyperdash Flows: 🟢 #BTC Liquidated Short: $85.49K at $79,773.45
+[2026-08-24 16:33] Hyperdash Flows: 🟢 #BTC Liquidated Short: $99.91K at $79,830.40
+[2026-08-24 16:33] Hyperdash Flows: 🟢 #BTC Liquidated Short: $992.53K at $79,837.10
+[2026-08-24 16:33] Hyperdash Flows: 🟢 #BTC Liquidated Short: $81.02K at $79,838.00
+[2026-08-24 16:33] Hyperdash Flows: 🟢 #BTC Liquidated Short: $126.99K at $79,838.00
+[2026-08-24 16:33] Hyperdash Flows: 🟢 #BTC Liquidated Short: $63.89K at $79,863.00
+[2026-08-24 16:33] Hyperdash Flows: 🟢 #BTC Liquidated Short: $319.30K at $79,824.07
+[2026-08-24 16:36] Hyperdash Flows: 🟢 #BTC Liquidated Short: $86.15K at $79,863.00
+[2026-08-24 16:36] Hyperdash Flows: 🟢 #BTC Liquidated Short: $68.31K at $79,863.00
+[2026-08-24 16:36] Hyperdash Flows: 🟢 #BTC Liquidated Short: $113.14K at $79,863.00
+[2026-08-24 16:38] Hyperdash Flows: 💰 #ETH trader closed $10.12M long, realizing +$756.83K profit
+[2026-08-24 16:41] Hyperdash Flows: 🟢 #BTC Liquidated Short: $87.38K at $79,863.00
+[2026-08-24 16:41] Hyperdash Flows: 🟢 #BTC Liquidated Short: $90.51K at $79,863.00
+[2026-08-24 16:41] Hyperdash Flows: 🟢 #BTC Liquidated Short: $85.60K at $79,863.00
+[2026-08-24 16:41] Hyperdash Flows: 💰 #ETH trader closed $7.59M long, realizing +$565.52K profit
+[2026-08-24 17:22] Hyperdash Flows: 💰 #ETH trader closed $7.57M long, realizing +$544.77K profit
+[2026-08-24 17:23] Hyperdash Flows: 🟢 #BTC Liquidated Short: $767.53K at $79,950.63
+[2026-08-24 17:23] Hyperdash Flows: 💰 #BTC trader closed $7.99M long, realizing +$705.56K profit
+[2026-08-24 17:23] Hyperdash Flows: 🟢 #BTC Liquidated Short: $112.58K at $79,962.04
+[2026-08-24 17:25] Hyperdash Flows: 🟢 #BTC Liquidated Short: $51.71K at $79,979.00
+[2026-08-24 17:25] Hyperdash Flows: 🟢 #ETH Liquidated Short: $83.62K at $2,532.80
+[2026-08-24 17:25] Hyperdash Flows: 💰 #BTC trader closed $8.00M long, realizing +$986.60K profit
+[2026-08-24 17:25] Hyperdash Flows: 💰 #ETH trader closed $25.25M long, realizing +$2.43M profit
+[2026-08-24 17:27] Hyperdash Flows: 🟢 #BTC Liquidated Short: $86.52K at $80,000.00
+[2026-08-24 17:28] Hyperdash Flows: ⚠️ 🟢 #xyz:SPCX Imminent Short Liquidation: $2.14M @ 1.0% away (liq: $138.4089)
+[2026-08-24 17:28] Hyperdash Flows: 💰 #ETH trader closed $5.06M long, realizing +$570.00K profit
+[2026-08-24 17:29] Hyperdash Flows: 💰 #ETH trader closed $40.39M long, realizing +$4.50M profit
+[2026-08-24 17:31] Hyperdash Flows: 💰 #ETH trader closed $5.04M long, realizing +$557.95K profit
+[2026-08-24 17:32] Hyperdash Flows: 🟢 #BTC Liquidated Short: $795.87K at $80,022.00
+[2026-08-24 17:34] Hyperdash Flows: 💰 #BTC trader closed $7.99M long, realizing +$2.07M profit
+[2026-08-24 17:41] Hyperdash Flows: ⚠️ 🟢 #xyz:SPCX Imminent Short Liquidation: $2.15M @ 0.5% away (liq: $138.4089)
+[2026-08-24 17:43] Hyperdash Flows: 💰 #BTC trader closed $31.76M long, realizing +$551.88K profit
+[2026-08-24 17:44] Hyperdash Flows: 🔴 #BTC Liquidated Long: $52.13K at $79,048.00
+[2026-08-24 17:58] Hyperdash Flows: 🔴 #BTC Liquidated Long: $55.75K at $78,834.87
