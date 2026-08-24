@@ -55,7 +55,7 @@ const ENABLE = {
     ['va.showImbalanceBoxes', true], ['va.showStackedImbalances', true], ['chart.textMode', 'Imbalance']],
   cluster: [['cluster.filterEnable', true], ['cluster.autoLowColor', false]],
   markers: [['markers.show', true]],
-  mrk: [['markers.show', true]],
+  mrk: [['markers.show', true], ['mrkDay.prices', true], ['mrkDay.enable', true]],
   fpbs: [['fpbs.show', true]],
   dbars: [['dbars.show', true]],
   tpo: [['tpo.show', true]],
