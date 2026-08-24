@@ -19,6 +19,11 @@
 
 /* His build's HD.warn. The one colour in this file that is not the product's own ink, because it
    is the one thing on the overlay that is not saying which way price would move. */
+/* The only import this file has. It is otherwise self-contained on purpose - palette and font
+   arrive as arguments - but a spread Math.max over a mapped array is the one thing that turns
+   a long list into a stack overflow, and there is no reason to keep a second answer to it. */
+import { maxOf } from './extent.js';
+
 const GOLD = '#e8b14d';
 
 const state = {
@@ -318,7 +323,7 @@ function drawTip(ctx, g, palette, font, map, alpha) {
   ctx.font = `11px ${font}`;
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
-  const w = Math.max(...lines.map((l) => ctx.measureText(l.text).width)) + 20;
+  const w = maxOf(lines, (l) => ctx.measureText(l.text).width) + 20;
   const h = 44;
   /* Left of the pointer and inside the plot: the ladder lives on the right wall, so a tip drawn
      to the right of the bar would hang off the chart on every level. */

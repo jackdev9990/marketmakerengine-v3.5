@@ -17,6 +17,7 @@
  */
 
 import { PALETTE, full, DASH_PATTERNS } from './draw.js';
+import { maxOf, minOf } from './extent.js';
 import { withAlpha } from './tpo-render.js';
 
 /* The fallback pattern, for a config that predates the Line style control. */
@@ -509,8 +510,8 @@ export function drawMarkers(ctx, levels, geom, cfg) {
     }
     const w = segs.reduce((a, x) => a + x.w, 0) + sepW * (segs.length - 1);
 
-    const x0In = Math.min(...g.members.map((e) => e.s.x0));
-    const x1In = Math.max(...g.members.map((e) => e.s.x1));
+    const x0In = minOf(g.members, (e) => e.s.x0);
+    const x1In = maxOf(g.members, (e) => e.s.x1);
     const anchor = grid.snap((g.minY + g.maxY) / 2);
 
     /* A ROW IS ALSO TAKEN BY A CAPTION SOMEBODY ELSE ALREADY DREW. These tags paint last, so a
