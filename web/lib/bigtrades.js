@@ -352,7 +352,6 @@ export function mergeFills(trades, windowMs) {
 export function drawMarkTip(ctx, geom, hit, font) {
   if (!hit) return;
   const fs = 11;
-  const mono = font || PALETTE.mono;
   const head = hit.kind === 'liq'
     ? `${hit.side === 'long' ? 'LONG' : 'SHORT'} LIQUIDATED`
     : `${String(hit.kind).toUpperCase()} ${hit.side === 'buy' ? 'BUY' : 'SELL'}`;
@@ -361,7 +360,10 @@ export function drawMarkTip(ctx, geom, hit, font) {
     `${short(hit.usd)} at ${full(hit.price, hit.price >= 1000 ? 0 : 2)}`,
     `${new Date(hit.at).toISOString().slice(11, 19)} UTC${hit.fills > 1 ? `, ${hit.fills} fills` : ''}`,
   ];
-  ctx.font = `${fs}px ${mono}`;
+  /* The face named on the line that sets it, like the other four in this file: verify:type reads
+     a line at a time, and a font assembled from a variable declared ten lines up is one it cannot
+     follow. Same face as before - the caller s, falling back to the mono. */
+  ctx.font = `${fs}px ${font || PALETTE.mono}`;
   ctx.textAlign = 'left';
   let w = 0;
   for (const l of lines) w = Math.max(w, ctx.measureText(l).width);
