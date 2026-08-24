@@ -220,6 +220,9 @@ export interface Imminent {
   /** the side of the POSITION - a short liquidating is forced buying */
   side: 'long' | 'short';
   notional: number;
+  /** the position size in COIN, from the venue. `notional` is this at the mark, so the size
+   *  must never be divided back out of it at the liquidation price. */
+  sz: number;
   liqPx: number;
   mark: number;
   /** fraction of the mark still to travel, 0.009 for their "0.9% away" */
@@ -245,7 +248,7 @@ export function imminentLiquidations(): Imminent[] {
       if (!(away >= 0) || away > IMMINENT_PCT) continue;
       out.push({
         address: addr, coin: p.coin, side: p.szi > 0 ? 'long' : 'short',
-        notional: p.notional, liqPx: p.liqPx, mark, away,
+        notional: p.notional, sz: Math.abs(p.szi), liqPx: p.liqPx, mark, away,
       });
     }
   }

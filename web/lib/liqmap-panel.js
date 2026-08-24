@@ -130,7 +130,11 @@ export function openLiqLevel(bucket, mapObj, opts = {}) {
     row.addEventListener('click', () => openWallet(r.address));
 
     const left = el('span', 'lm-rleft');
-    const size = r.liqPx ? r.notional / r.liqPx : null;
+    /* The venue states the size; see the note in liqmap-view.js. Dividing the notional by the
+       liquidation price inflates every long row and shrinks every short one. */
+    const size = Number.isFinite(r.sz) && r.sz > 0
+      ? r.sz
+      : (r.liqPx ? r.notional / r.liqPx : null);
     const lead = el('span', 'lm-rsize');
     lead.appendChild(el('span', null, size != null ? `${szText(size)}${coinName ? ' ' + coinName : ''}` : '--'));
     lead.appendChild(el('span', 'lm-rat', ` @ ${r.liqPx.toLocaleString('en-US', { maximumFractionDigits: 2 })}`));

@@ -785,7 +785,18 @@ const LIQ_PREVIEW = 3;
         row.addEventListener('click', () => openWallet(r.address));
 
         const left = el('span', 'lvs-left');
-        const sz = r.liqPx ? r.notional / r.liqPx : null;
+        /* THE VENUE STATES THE SIZE, so it is not divided out of anything. `notional` is the
+           position valued at the MARK, and dividing it by the LIQUIDATION price answers a
+           question nobody asked - the quantity you would hold if the position were worth its
+           notional at the price it dies at. For a long, whose liq price is below the mark, that
+           inflates every row; for a short it shrinks them. Measured against a live board: the 56
+           long rows summed to 16,582 BTC under a heading that said 7,172, while the venue’s own
+           sz summed to 7,172 exactly. The panel was contradicting its own total in public.
+           The fallback stays for a row that arrives without a size, which is the only case the
+           division was ever right for. */
+        const sz = Number.isFinite(r.sz) && r.sz > 0
+          ? r.sz
+          : (r.liqPx ? r.notional / r.liqPx : null);
         const lead = el('span', 'lvs-sz');
         lead.appendChild(el('span', null, sz != null ? `${szText(sz)} ${ticker(coin)}` : '--'));
         lead.appendChild(el('span', 'lvs-at', sz != null ? ` @ ${pxText(r.liqPx)}` : ''));
@@ -2132,8 +2143,11 @@ const LIQ_PREVIEW = 3;
         /* Normalised onto the liquidation window's own field names, so one window serves both.
            A SELL stop is the red side there, the same way a long liquidation is - see activeMap. */
         if (s && !s.empty) {
+          /* `sz` travels too. A stop’s notional IS sz x triggerPx, so dividing it back out
+             happened to be exact here - but the window no longer has to rely on that identity
+             holding, and it does not hold on the liquidation side. */
           const conv = (rows, side) => (rows || []).map((r) => ({
-            address: r.address, liqPx: r.triggerPx, notional: r.notional, side, leverage: 0,
+            address: r.address, liqPx: r.triggerPx, notional: r.notional, sz: r.sz, side, leverage: 0,
           }));
           openLiqLevel(b, {
             coin: s.coin,

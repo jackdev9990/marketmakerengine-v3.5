@@ -1086,7 +1086,7 @@ function announceImminent(): void {
       ts: now,
       coin: im.coin,
       price: im.liqPx,
-      size: im.notional / (im.liqPx || 1),
+      size: im.sz,
       usd: im.notional,
       side: im.side,
       address: im.address,
