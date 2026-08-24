@@ -765,6 +765,11 @@ body.view-page .bar { display: none; }
    is how much of the feed it is, and a chip cannot answer it. Two columns, because four full-width
    rows in a 320px panel is a list where this is a control. */
 .fl-kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+/* AN ODD NUMBER OF SWITCHES LEAVES ONE ALONE in a two-column grid, and a half-width control with
+   nothing beside it reads as a layout that ran out rather than one that was set. The last one
+   takes the whole row when it would otherwise be the orphan - which is where Deposits made this
+   visible, by making five of them. */
+.fl-kind:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .fl-kind {
   display: flex;
   align-items: center;
