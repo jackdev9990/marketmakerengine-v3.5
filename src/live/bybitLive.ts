@@ -357,15 +357,7 @@ export function subscribe(spec: LiveSpec, fn: Listener): () => void {
      * The journal has the missing trades and always did. Read synchronously and BEFORE the room
      * is in `rooms`, so no socket message can interleave and no print can arrive through both
      * paths - Node runs one thing at a time, and that is the whole guarantee this relies on. */
-    /* DISABLED 2026-08-23 23:55Z, ten minutes after it shipped: it took the site down.
-       journalTail reads a tail that doubles to 32MB, turns it into a JS string and splits it
-       into a line per print - and it runs once per ROOM. On a box with a memory cap and a
-       dozen instruments, that is an out-of-memory kill and a crash loop, which is exactly
-       what happened: "FATAL ERROR: Ineffective mark-compacts near heap limit". The idea is
-       right and the implementation is far too greedy; it comes back when it reads bytes
-       instead of building strings, and with a cap measured against the box rather than
-       against what looked generous on a laptop. */
-    // seedRoomFromJournal(room);
+    seedRoomFromJournal(room);
     rooms.set(key, room);
     void seedSymbol(spec.symbol);
     room.timer = setInterval(() => {

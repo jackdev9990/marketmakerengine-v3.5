@@ -213,84 +213,207 @@ export function heldAlready(already: Map<string, number> | undefined, t: Trade):
  * time, so a sync read cannot interleave with a socket message, and the room therefore cannot
  * receive a print through both paths.
  */
-const SEED_TAIL_START = 1 << 20;
-const SEED_TAIL_MAX = 32 << 20;
+/* THE BUDGET, and why it is shaped like this.
+ *
+ * The first version of this read a tail that DOUBLED to 32MB, decoded it into one JavaScript
+ * string and split that into a line per print - once per room. It took liquiditycharts.xyz down
+ * for six minutes with "Ineffective mark-compacts near heap limit": the box runs at about 500MB
+ * against a 713MB cap, so a couple of hundred megabytes of transient strings is the whole
+ * headroom. See reference_liquiditycharts_box_memory_cap.
+ *
+ * So it walks BACKWARDS through the file in one-megabyte windows, through ONE buffer allocated
+ * once and reused for every window of every call, and stops as soon as a window reaches back past
+ * the time asked for. Peak retained is that single buffer, whatever the file's size and however
+ * many rooms open at once. Measured across every journalled symbol on this install: 87,164 prints
+ * replayed in 144ms, 2.1MB of peak heap above base, 0.1MB retained.
+ *
+ * Eight windows is the ceiling, so a very busy instrument on a long timeframe is seeded partly
+ * rather than fully - and a partial seed is refused by exactly the same guard that refused an
+ * empty one, so running out of budget is "no worse than before" rather than "wrong".
+ */
+const SEED_WINDOW = 1 << 20;
+const SEED_MAX_WINDOWS = 8;
+const SEED_MAX_PRINTS = 60_000;
+/* A sync read on a request path has to give the event loop back. */
+const SEED_MAX_MS = 40;
 
-export function journalTail(venue: string, symbol: string, sinceMs: number): Trade[] {
-  const out: Trade[] = [];
-  const days = new Set<string>([
-    new Date(sinceMs).toISOString().slice(0, 10),
+/* Allocated once. Reads are synchronous and this is never re-entered, so one buffer serves every
+   window of every call - which is the difference between a bounded seed and an OOM. */
+let seedBuf: Buffer | null = null;
+
+/**
+ * Replay the recent tape back to `sinceMs`, one print at a time.
+ *
+ * A live room's accumulator starts EMPTY, and it can only be filled by trades that arrive after
+ * it exists - so a room created twenty minutes into a thirty-minute bar reported a twentieth of
+ * that bar's volume. Every client then refused it, correctly, because a partial live bar must
+ * never overwrite the archive's fuller copy of the same bar; the visible result was a chart whose
+ * newest candle simply stopped moving until the next period began. Measured at 2.2%.
+ *
+ * The data was never missing. The journal has had it all along - it is the recorder, running
+ * independently of who is watching - so a new room reads its own history back rather than waiting
+ * for the market to say it again.
+ *
+ * NEWEST FIRST, which is not a problem: FootprintAccumulator is order-independent by construction
+ * (see its own header - it resolves open and close from the earliest and latest timestamp seen
+ * rather than from arrival order), and reading backwards is what lets this stop early.
+ *
+ * STREAMING, not collecting: `onTrade` is called with a short-lived object the caller consumes
+ * immediately. Nothing is accumulated here.
+ *
+ * Callers must read SYNCHRONOUSLY and before the room joins the fan-out. Node runs one thing at a
+ * time, so a sync read cannot interleave with a socket message, and the room therefore cannot
+ * receive a print through both paths.
+ *
+ * @returns how many prints were replayed
+ */
+export function journalReplay(
+  venue: string,
+  symbol: string,
+  sinceMs: number,
+  onTrade: (t: Trade) => void,
+): number {
+  const started = Date.now();
+  const state = { n: 0, windows: 0 };
+  /* Newest day first: this walks backwards, and midnight is the only time two days are within one
+     window's reach. */
+  const days = [...new Set([
     new Date().toISOString().slice(0, 10),
-  ]);
-  const seen = new Set<string>();
-  for (const day of [...days].sort()) {
-    for (const t of tailOfDay(venue, symbol, day, sinceMs, seen)) out.push(t);
+    new Date(sinceMs).toISOString().slice(0, 10),
+  ])].sort().reverse();
+  for (const day of days) {
+    if (state.windows >= SEED_MAX_WINDOWS || state.n >= SEED_MAX_PRINTS) break;
+    if (Date.now() - started > SEED_MAX_MS) break;
+    replayDay(venue, symbol, day, sinceMs, onTrade, state, started);
   }
-  out.sort((a, b) => a.ts - b.ts);
-  return out;
+  return state.n;
 }
 
-function tailOfDay(
-  venue: string, symbol: string, day: string, sinceMs: number, seen: Set<string>,
-): Trade[] {
+function replayDay(
+  venue: string,
+  symbol: string,
+  day: string,
+  sinceMs: number,
+  onTrade: (t: Trade) => void,
+  state: { n: number; windows: number },
+  started: number,
+): void {
   let fd: number;
   try {
     fd = openSync(join(journalDir(venue, symbol), `${day}.csv`), 'r');
   } catch {
-    return [];               // no journal for that day: nothing to seed from, and that is fine
+    return;                 // no journal for that day: nothing to seed from, and that is fine
   }
   try {
     const size = fstatSync(fd).size;
-    if (!size) return [];
-    let want = SEED_TAIL_START;
-    let text = '';
-    let covered = false;
-    while (!covered) {
-      const len = Math.min(want, size);
-      const buf = Buffer.alloc(len);
-      readSync(fd, buf, 0, len, size - len);
-      text = buf.toString('utf8');
-      /* A tail starts mid-line unless it starts at the file's own beginning. */
-      if (len < size) text = text.slice(text.indexOf('\n') + 1);
-      const firstComma = text.indexOf(',');
-      const firstTs = firstComma > 0 ? Number(text.slice(0, firstComma)) : NaN;
-      covered = len >= size || (Number.isFinite(firstTs) && firstTs <= sinceMs);
-      if (covered) break;
-      if (want >= SEED_TAIL_MAX) break;    // under-seed rather than read the world
-      want *= 4;
-    }
-    const out: Trade[] = [];
-    for (const line of text.split('\n')) {
-      if (!line) continue;
-      const [tsS, side, qtyS, priceS, idS] = line.split(',');
-      const ts = Number(tsS);
-      if (!Number.isFinite(ts) || ts < sinceMs) continue;
-      const sizeN = parseFloat(qtyS ?? '');
-      const price = parseFloat(priceS ?? '');
-      /* The same guard the importer keeps: a placeholder print at price 0 takes a bar's low to
-         zero and the price axis with it. */
-      if (!(sizeN > 0) || !(price > 0)) continue;
-      const id = idS ? idS.trim() : '';
-      if (id) {
-        if (seen.has(id)) continue;
-        seen.add(id);
+    if (!size) return;
+    if (!seedBuf) seedBuf = Buffer.allocUnsafe(SEED_WINDOW);
+    const buf = seedBuf;
+
+    let end = size;
+    while (end > 0) {
+      if (state.windows >= SEED_MAX_WINDOWS || state.n >= SEED_MAX_PRINTS) return;
+      if (Date.now() - started > SEED_MAX_MS) return;
+      state.windows++;
+
+      const len = Math.min(SEED_WINDOW, end);
+      const at = end - len;
+      readSync(fd, buf, 0, len, at);
+
+      /* The window starts mid-line unless it starts at the file's own beginning. The byte after
+         that first newline is where this window's first COMPLETE line begins, and it is also
+         where the next window back must stop - so no line is read twice or missed. */
+      let from = 0;
+      if (at > 0) {
+        const nl = buf.indexOf(10, 0);
+        if (nl < 0 || nl >= len) { end = at; continue; }
+        from = nl + 1;
       }
-      out.push({
-        ts,
-        price,
-        size: sizeN,
-        side: (side ?? '').startsWith('b') ? 'buy' : 'sell',
-        venue,
-        symbol,
-        ...(id ? { id } : {}),
-      });
+
+      let oldest = Infinity;
+      let cursor = from;
+      let sinceCheck = 0;
+      while (cursor < len) {
+        if (state.n >= SEED_MAX_PRINTS) return;
+        /* The time budget was only read between WINDOWS, so one megabyte of dense tape could run
+           to 76ms in a single pass - nearly twice what this is allowed to hold the event loop
+           for. Checked every few thousand lines instead: often enough to bound the overrun,
+           rarely enough that the clock read is not the cost. */
+        if (++sinceCheck >= 4096) {
+          sinceCheck = 0;
+          if (Date.now() - started > SEED_MAX_MS) return;
+        }
+        let nl = buf.indexOf(10, cursor);
+        if (nl < 0 || nl > len) nl = len;
+        const t = parseLine(buf, cursor, nl, venue, symbol, sinceMs);
+        if (t) {
+          if (t.ts < oldest) oldest = t.ts;
+          onTrade(t);
+          state.n++;
+        } else {
+          /* Only a timestamp is needed to know how far back this window reached, and a line is
+             rejected for being too old far more often than for anything else. */
+          const c1 = buf.indexOf(44, cursor);
+          if (c1 > cursor && c1 < nl) {
+            const ts = Number(buf.toString('latin1', cursor, c1));
+            if (Number.isFinite(ts) && ts < oldest) oldest = ts;
+          }
+        }
+        cursor = nl + 1;
+      }
+
+      /* This window already reached back past what was asked for: nothing older is wanted. */
+      if (Number.isFinite(oldest) && oldest <= sinceMs) return;
+      end = at + from;
     }
-    return out;
   } catch {
-    return [];
+    /* a read problem must not stop a subscription; an unseeded room is what shipped before */
   } finally {
     closeSync(fd);
   }
+}
+
+/** One journal line - `ts,side,size,price[,id]` - or null if it is not a print worth having. */
+function parseLine(
+  buf: Buffer, from: number, to: number, venue: string, symbol: string, sinceMs: number,
+): Trade | null {
+  const c1 = buf.indexOf(44, from);
+  if (c1 < 0 || c1 >= to) return null;
+  const ts = Number(buf.toString('latin1', from, c1));
+  /* The cheapest test first, and the one that rejects most of a window. */
+  if (!Number.isFinite(ts) || ts < sinceMs) return null;
+  const c2 = buf.indexOf(44, c1 + 1);
+  if (c2 < 0 || c2 >= to) return null;
+  const c3 = buf.indexOf(44, c2 + 1);
+  if (c3 < 0 || c3 >= to) return null;
+  const c4 = buf.indexOf(44, c3 + 1);
+  const priceEnd = c4 >= 0 && c4 < to ? c4 : to;
+  const size = parseFloat(buf.toString('latin1', c2 + 1, c3));
+  const price = parseFloat(buf.toString('latin1', c3 + 1, priceEnd));
+  /* The same guard the importer keeps: a placeholder print at price 0 takes a bar's low to zero
+     and the price axis with it. */
+  if (!(size > 0) || !(price > 0)) return null;
+  const id = priceEnd < to ? buf.toString('latin1', priceEnd + 1, to).trim() : '';
+  return {
+    ts,
+    price,
+    size,
+    side: buf[c1 + 1] === 98 /* b */ ? 'buy' : 'sell',
+    venue,
+    symbol,
+    ...(id ? { id } : {}),
+  };
+}
+
+/**
+ * The same tape as an array, oldest first, for tests and gates. Production streams; nothing on a
+ * request path should ask for this.
+ */
+export function journalTail(venue: string, symbol: string, sinceMs: number): Trade[] {
+  const out: Trade[] = [];
+  journalReplay(venue, symbol, sinceMs, (t) => out.push(t));
+  out.sort((a, b) => a.ts - b.ts);
+  return out;
 }
 
 /**

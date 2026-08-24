@@ -340,15 +340,7 @@ export function createTapeFeed(feed: FeedSpec): TapeFeed {
            accumulator makes the forming bar a fraction of its real size, every client refuses a
            partial bar over the archive's fuller one, and the newest candle stops moving until the
            period turns over. Synchronously, so no socket message can interleave. */
-        /* DISABLED 2026-08-23 23:55Z, ten minutes after it shipped: it took the site down.
-           journalTail reads a tail that doubles to 32MB, turns it into a JS string and splits it
-           into a line per print - and it runs once per ROOM. On a box with a memory cap and a
-           dozen instruments, that is an out-of-memory kill and a crash loop, which is exactly
-           what happened: "FATAL ERROR: Ineffective mark-compacts near heap limit". The idea is
-           right and the implementation is far too greedy; it comes back when it reads bytes
-           instead of building strings, and with a cap measured against the box rather than
-           against what looked generous on a laptop. */
-        // seedRoomFromJournal(feed.venue, room);
+        seedRoomFromJournal(feed.venue, room);
         rooms.set(key, room);
         void seedSymbol(spec.symbol);
         room.timer = setInterval(() => {
