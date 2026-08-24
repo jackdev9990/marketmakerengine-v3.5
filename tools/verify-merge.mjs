@@ -246,10 +246,13 @@ const BAR = bars[9];
   if (!gated) fail('the text contract', 'merged numbers are no longer gated on chart.clusterMergeText');
   else ok('numbers merge only when asked', 'mergeText || !clusterTextOn');
 
+  /* The setting EXISTS and is reachable - the default is a product call and moves with what is
+     being asked for, so asserting a particular value here would just be a second copy of it. What
+     must not move is that a person can turn it off and get one tick per row back. */
   const settings = readFileSync(new URL('../web/lib/settings.js', import.meta.url), 'utf8');
-  if (!/clusterMergeText:\s*bool\([^)]*,\s*false/s.test(settings)) {
-    fail('the default', 'chart.clusterMergeText no longer ships off');
-  } else ok('and it ships off', 'the default ladder is one tick per row');
+  if (!/clusterMergeText:\s*bool\(/.test(settings)) {
+    fail('the control', 'chart.clusterMergeText is no longer a setting anyone can turn off');
+  } else ok('merging numbers is a control', 'one tick per row is always reachable');
 
   if (!/clusterMerged\s*>\s*1/.test(app) || !/tickRow/.test(app)) {
     fail('the statement', 'the toolbar no longer says a merged row is merged');

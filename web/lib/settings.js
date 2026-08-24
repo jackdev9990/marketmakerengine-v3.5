@@ -353,11 +353,14 @@ export function defaults() {
            below it do they hide - so this is literally how far out the footprint keeps its
            figures. Five is small and sharp on a 2x panel (ten device pixels); on a 1x monitor six
            is the honest floor, which is why it is a control and not a constant. */
-        /* OFF by default, because a merged figure is a different aggregation from the one the
-           tick control names, and a chart that silently re-aggregates itself is the bug behind
-           every "your numbers don't match" report. On, the row height is stated in the toolbar
-           and the status bar for as long as it is not one tick. */
-        clusterMergeText: bool('Merge numbers too when zoomed out', false,
+        /* ON. It shipped off out of caution - a merged figure is a different aggregation from
+           the one the tick control names, and a chart that silently re-aggregates is the bug
+           behind every "your numbers don't match" report. But off meant the answer to "let me
+           see the numbers from further away" was a switch nobody had turned on, which is not an
+           answer. The danger was never the merge, it was the SILENCE: the toolbar carries the
+           multiplier ("$10 x2") and the chart says how many ticks a row holds, for as long as a
+           row holds more than one. Zoom back in and both disappear along with the merge. */
+        clusterMergeText: bool('Merge numbers too when zoomed out', true,
           'Off, cluster numbers hide once rows are too short to print into. On, several ticks '
           + 'are drawn and SUMMED into one row so the figures stay on screen further out - the '
           + 'same thing a coarser tick does, and the toolbar says which row height is in use.'),
@@ -1316,6 +1319,23 @@ const PATCHES = [
      reinterpreted. A stored `lowerPct: 1` read as `showTopPct: 1` would draw one per cent of the
      book and look broken. */
   { id: 'liq-cutoffs-are-shares-2026-08-24', drop: { liq: ['lowerPct', 'upperPct'] } },
+  /* CLUSTER NUMBERS BECAME WHITE, AND LEARNED TO SURVIVE A ZOOM.
+   *
+   * Both are DEFAULT changes, and a default only ever reaches a browser that has never stored
+   * anything - saveSettings flattens every field, so opening the settings dialog once pins all of
+   * them. Without this the answer to "make the numbers white" and "let me see them from further
+   * away" would have been two source changes nobody's own chart ever showed. That is not a
+   * hypothetical: it is what happened to the first version of the second one.
+   *
+   * cluster.overrideTextColor / textColor take the white pair; chart.clusterMergeText takes the
+   * new on. Anything set deliberately from here stays set. */
+  {
+    id: 'cluster-white-numbers-2026-08-24',
+    drop: {
+      cluster: ['overrideTextColor', 'textColor'],
+      chart: ['clusterMergeText', 'clusterMinFontSize'],
+    },
+  },
   {
     id: 'bigtrades-placed-not-arranged-2026-08-24',
     drop: {

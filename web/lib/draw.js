@@ -1198,7 +1198,7 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
   /* The cluster page can override the text colour outright. Without it the numbers inherit the
      imbalance colours, which is right until someone wants the figures readable on every cell. */
   const textOverride = cfg.overrideTextColor ? cfg.clusterTextColor : null;
-  if (cfg.textMode === 'None') return;
+  if (cfg.textMode === 'None') return 0;
   /* Modes whose cells cellGround() can describe get per-cell CONTRAST ink: dark digits on the
      pale washes, light digits on the dark and saturated ends - the reference's black-on-cream.
      Side colour returns only where the cell is unpainted and colour is the only carrier. When no
@@ -1212,7 +1212,7 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
      softness that survives every other sharpening. The anchor lands on the device grid whenever
      the view is still. */
   const atX = (v) => (geom.crisp === false ? v : snapTo(v, dprT));
-  if (cellH < (cfg.minClusterHeightForText ?? 7)) return;
+  if (cellH < (cfg.minClusterHeightForText ?? 7)) return 0;
   /* The SAME bases the fill pass used. A profile mode's ink depends on whether that side's bar
      reached under its digits, and that is a fraction of a basis - so the two passes have to be
      reading one number. */
@@ -1287,31 +1287,68 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
    * when it fits and its compact one when it does not - and a bar of small numbers now keeps its
    * digits several zoom steps further out than a bar of large ones, which is correct: it has less
    * to say and needs less room to say it. */
-  let widest = 1;
-  for (const c of bar.cells) {
-    if (twoSided) {
-      if (c.bidVol) widest = Math.max(widest, compact(c.bidVol).length);
-      if (c.askVol) widest = Math.max(widest, compact(c.askVol).length);
-    } else if (cfg.textMode === 'Delta') {
-      if (c.delta) widest = Math.max(widest, compact(Math.abs(c.delta)).length + 1); // the sign
-    } else {
-      const v = c.bidVol + c.askVol;
-      if (v) widest = Math.max(widest, compact(v).length);
+  /* THE SIGN IS A GLYPH, and on a cell that is already red or green it is a glyph spent saying
+   * what the cell has just said. Delta on a filled cluster is the one place in this renderer
+   * where the fill IS the sign - the ramp is signed, at full opacity - so on the bars too narrow
+   * to carry '+' as well as the figure, the '+' is what goes. A quarter of the column back, which
+   * at these widths is the difference between a number and no number.
+   *
+   * Only where the cell is genuinely painted by delta, and only when the sign would cost the
+   * whole reading. On the profiles and ladders the cell is bare and the sign stays, because there
+   * nothing else carries it. */
+  const signedFill = cfg.textMode === 'Delta' && (cfg.clusterMode === 'Delta Cluster'
+    || cfg.clusterMode === 'Boxed Cluster'
+    || cfg.clusterMode === 'Delta Ladder' || cfg.clusterMode === 'Delta-Ladder Cluster');
+  const widestOf = (withSign) => {
+    let n = 1;
+    for (const c of bar.cells) {
+      if (twoSided) {
+        if (c.bidVol) n = Math.max(n, compact(c.bidVol).length);
+        if (c.askVol) n = Math.max(n, compact(c.askVol).length);
+      } else if (cfg.textMode === 'Delta') {
+        if (c.delta) n = Math.max(n, compact(Math.abs(c.delta)).length + (withSign ? 1 : 0));
+      } else {
+        const v = c.bidVol + c.askVol;
+        if (v) n = Math.max(n, compact(v).length);
+      }
     }
-  }
+    return n;
+  };
+  let widest = widestOf(true);
+  /* THE MARGIN IS A SHARE OF THE BAR, not six pixels of it.
+   *
+   * Six pixels is right on a forty-pixel bar and absurd on a fourteen-pixel one, where it is
+   * nearly half the column given away before a digit is measured. That fixed number is the last
+   * thing standing between "I can see the colours" and "I can see the numbers": at the widths a
+   * zoomed-out chart actually runs at, the figures fit and the PADDING did not.
+   *
+   * Two pixels is the floor - a digit still needs to not touch its neighbour - and the share
+   * keeps the generous margin on the wide bars where there is room to be generous. */
+  const padFull = Math.min(6, Math.max(2, w * 0.14));
+  const padHalf = Math.min(3, Math.max(1, w * 0.07));
   const widthBudget = twoSided
-    ? (w / 2 - gutterEst - 3) / (widest * 0.62)
-    : (w - 6) / (widest * 0.62);
+    ? (w / 2 - gutterEst - padHalf) / (widest * 0.62)
+    : (w - padFull) / (widest * 0.62);
   /* The floor is a SETTING, because how small a digit may get before it stops being a digit
      depends on the screen it is on: five pixels on a retina panel is ten device pixels and
      perfectly sharp, and on a 1x monitor it is five and marginal. */
   const floor = Math.max(4, Math.min(10, cfg.clusterMinFontSize ?? 5));
-  const size = Math.round(Math.min(
+  const sizeFor = (budget) => Math.round(Math.min(
     cfg.clusterMaxFontSize ?? 11,
     Math.max(floor, Math.floor(cellH * 0.74)),
-    widthBudget,
+    budget,
   ));
-  if (size < floor) return; // below the floor a digit is a smudge, not a number
+  let size = sizeFor(widthBudget);
+  /* One retry, and only when the sign is the thing standing between a figure and nothing. */
+  let dropSign = false;
+  if (size < floor && signedFill) {
+    widest = widestOf(false);
+    const retry = twoSided
+      ? (w / 2 - gutterEst - padHalf) / (widest * 0.62)
+      : (w - padFull) / (widest * 0.62);
+    if (sizeFor(retry) >= floor) { size = sizeFor(retry); dropSign = true; }
+  }
+  if (size < floor) return 0; // below the floor a digit is a smudge, not a number
   ctx.font = `${size}px ${fontStack(cfg.font)}`;
   ctx.textBaseline = 'middle';
   /* FULL STRENGTH. Ninety-five per cent was a hair of softness applied to every digit on the
@@ -1327,9 +1364,12 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
   /* In the split-slot layout the candle stands in its own left gutter, so the middle of the
      cluster needs no clearance for it - the pair of columns closes up around a thin split. */
   const gutter = cfg.noCenterGutter ? 3 : slimBodyW(w) / 2 + 3;
-  const fitsHalf = (txt) => txt.length * charW <= w / 2 - gutter - 3;
-  const fitsFull = (txt) => txt.length * charW <= w - 6;
+  const fitsHalf = (txt) => txt.length * charW <= w / 2 - gutter - padHalf;
+  const fitsFull = (txt) => txt.length * charW <= w - padFull;
   const fitText = (txt, fits) => (fits(txt) ? txt : fits(compact(parseNum(txt))) ? compact(parseNum(txt)) : null);
+  /* Counted, not inferred: every fillText below goes through one of the cases and each bumps
+     this, so the caller can ask "did any number draw" instead of re-deriving whether one could. */
+  let drawn = 0;
 
   /* THE CELLS A FIXED-RANGE PROFILE IS SITTING ON DO NOT PRINT THEIR NUMBER.
    *
@@ -1362,7 +1402,7 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
        already computed is a pixel or two out at worst, and being a pixel out here costs nothing:
        the answer either way is a number that is fully drawn or fully absent. */
     if (maskHere) {
-      const half = Math.min(5 * charW, w - 6) / 2;
+      const half = Math.min(5 * charW, w - padFull) / 2;
       const covered = twoSided
         ? frvpCovers(maskHere, x + w / 2 - gutter - half * 2, x + w / 2 - gutter, yTop, yBot)
           || frvpCovers(maskHere, x + w / 2 + gutter, x + w / 2 + gutter + half * 2, yTop, yBot)
@@ -1395,6 +1435,7 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
         ctx.fillStyle = inkAt(c, total, null, dim, PALETTE.ink);
         ctx.textAlign = 'center';
         ctx.fillText(txt, atX(x + w / 2), baseline);
+        drawn++;
         break;
       }
       case 'Delta': {
@@ -1412,7 +1453,9 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
         ctx.fillStyle = inkAt(c, total, null, dim,
           filledCell ? PALETTE.ink : c.delta >= 0 ? PALETTE.buyHi : PALETTE.sellHi);
         ctx.textAlign = 'center';
-        ctx.fillText((c.delta > 0 ? '+' : c.delta < 0 ? '-' : '') + raw, atX(x + w / 2), baseline);
+        const sign = dropSign ? '' : (c.delta > 0 ? '+' : c.delta < 0 ? '-' : '');
+        ctx.fillText(sign + raw, atX(x + w / 2), baseline);
+        drawn++;
         break;
       }
       case 'Bid-Ask':
@@ -1476,9 +1519,11 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
         ctx.fillStyle = markImb && sellImb ? PALETTE.imbSell : inkAt(c, vol2, 'bid', dim, PALETTE.sellHi);
         ctx.textAlign = 'right';
         ctx.fillText(bidTxt, atX(x + w / 2 - gutter - 1), baseline);
+        if (bidTxt) drawn++;
         ctx.fillStyle = markImb && buyImb ? PALETTE.imbBuy : inkAt(c, vol2, 'ask', dim, PALETTE.buyHi);
         ctx.textAlign = 'left';
         ctx.fillText(askTxt, atX(x + w / 2 + gutter + 1), baseline);
+        if (askTxt) drawn++;
         /* The bid|ask DELIMITER, in the split-slot layout: the reference prints its pairs as
            "276 |28k", and Sierra's Numbers Bars offer the same 'x' / '|' separators - the tick
            at the split is what makes two columns read as one row of the same table. */
@@ -1502,6 +1547,14 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
   }
   ctx.globalAlpha = 1;
   ctx.textBaseline = 'alphabetic';
+  /* HOW MANY NUMBERS ACTUALLY REACHED THE CANVAS.
+   *
+   * The status bar used to advise "cell numbers need ~25px bars, these are 14px - zoom in" from
+   * its OWN copy of the width arithmetic, which meant the advice and the renderer disagreed the
+   * moment either changed - and it was telling the owner to zoom in while the numbers were on the
+   * screen in front of him. Advice about whether something drew has to come from the thing that
+   * draws it. */
+  return drawn;
 }
 
 /* ---------------------------------------------------------------- candles */

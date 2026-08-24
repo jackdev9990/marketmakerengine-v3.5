@@ -4117,17 +4117,28 @@ function draw() {
      phone load, in amber, clipped at the right edge of a 390pt canvas mid-word. It is advice for
      someone who has zoomed IN and still cannot get numbers, so that is when it speaks. */
   const phoneOverview = PHONE && (S.vp?.count ?? 0) > 20;
-  if (showClusters && !phoneOverview && cfg('chart.textMode') !== 'None') {
+  /* ASKED OF THE RENDERER, not re-derived here.
+   *
+   * This used to carry its own copy of the width arithmetic - three glyphs at 6.2 pixels plus six
+   * of margin - and the renderer's own rule moved out from under it: the font now budgets from
+   * the widest value a bar actually holds, the margin is a share of the bar rather than six flat
+   * pixels, and a delta on a coloured cell can drop its sign. The note went on advising "cell
+   * numbers need ~25px bars, these are 14px - zoom in" over a chart with the numbers printed on
+   * it, which is worse than no advice.
+   *
+   * So the renderer counts what it drew and this reads that count. One frame behind, which for a
+   * six-second advisory is not a thing anyone can perceive - and being a frame stale is a far
+   * smaller error than being a formula out of date. */
+  const drewText = clusterTextDrawn;
+  clusterTextDrawn = 0;
+  if (showClusters && !phoneOverview && cfg('chart.textMode') !== 'None' && !drewText && !dense) {
     const mode = cfg('chart.textMode');
     const twoSided = mode === 'Bid-Ask' || mode === 'Imbalance';
-    const needW = (twoSided ? 7 : 3) * 6.2 + 6;
-    if (cellH < Math.max(cfg('chart.minClusterHeightForText'), 7)) {
-      chartNote = `cell numbers need taller rows - ${cellH.toFixed(1)}px now, zoom the price axis or raise Tick`;
-    } else if (bw < needW) {
-      chartNote = twoSided
-        ? `${mode} needs ~${Math.ceil(needW)}px bars, these are ${bw.toFixed(0)}px - Volume or Delta fit here`
-        : `cell numbers need ~${Math.ceil(needW)}px bars, these are ${bw.toFixed(0)}px - zoom in`;
-    }
+    chartNote = cellH < Math.max(cfg('chart.minClusterHeightForText'), 7)
+      ? `cell numbers need taller rows - ${cellH.toFixed(1)}px now, zoom the price axis or raise Tick`
+      : twoSided
+        ? `${mode} needs wider bars than these ${bw.toFixed(0)}px - Volume or Delta fit here`
+        : `cell numbers need wider bars than these ${bw.toFixed(0)}px - zoom in`;
   }
   /* THE LADDER OUTRANKS THE DIGITS. A chart with no cells at all, or one drawing four ticks to
      the row, has changed what it is showing - and saying "the numbers need taller rows" while
@@ -4400,9 +4411,9 @@ function draw() {
            default is bit-for-bit the ladder that was always printed. */
         if (!dense) {
           const tb = mergeText && mergeK > 1 ? clusBarOf(b) : b;
-          drawClusterText(ctx, tb,
+          clusterTextDrawn += drawClusterText(ctx, tb,
             mergeText && mergeK > 1 ? { ...geomClus, tick: clusTick, cellH: clusCellH } : geomClus,
-            ccBar, mergeText && mergeK > 1 ? null : marks, basisFor(tb));
+            ccBar, mergeText && mergeK > 1 ? null : marks, basisFor(tb)) || 0;
         }
         if (cfg('va.showStackedImbalances') && marks.stacks?.length) drawStacks(ctx, marks.stacks, b, geomClus);
       }
@@ -6189,6 +6200,10 @@ function clampTraced(why) {
    the screen, and a chart that quietly redraws itself at a different resolution is the shape of
    bug that gets reported months later as "your numbers do not match". */
 let clusterMerged = 0;
+/* How many cluster numbers reached the canvas last frame. The advisory note reads this instead of
+   re-deriving whether a number COULD have fitted - two copies of that rule is how the chart came
+   to tell its owner to zoom in while the figures were on the screen. */
+let clusterTextDrawn = 0;
 
 /* THE ONE LINE THE CHART SAYS ABOUT ITSELF.
  *
