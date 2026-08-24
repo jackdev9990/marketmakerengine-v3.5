@@ -24,6 +24,7 @@ const GOLD = '#e8b14d';
 const state = {
   coin: '',
   hot: null,      // the level price under the pointer
+  tip: null,      // where the pointer is, for the hover readout
   selected: null, // the level whose drill-in window is open
   map: null,
   at: 0,
@@ -127,7 +128,7 @@ export const currentError = () => state.error;
  * Draw the map into the price pane.
  *
  * @param {object} g { yOf, plotW, priceH, priceLo, priceHi }
- * @param {object} o { width, minUsd, longColor, shortColor, opacity, showLabels }
+ * @param {object} o { width, minUsd, longColor, shortColor, opacity }
  */
 export function render(ctx, g, palette, font, o = {}) {
   paint(ctx, g, palette, font, o, state.map, true);
@@ -213,7 +214,10 @@ function paint(ctx, g, palette, font, o, map, interactive) {
    * it to the midpoint of the gap below, capped so a lone level in a sparse ladder is a price
    * rather than a slab. The bucket's own height is the other ceiling - without it two levels forty
    * pixels apart each claim twenty pixels of empty price. */
-  const HALF_MAX = 30;
+  /* A lone level in a sparse ladder still owns a real band; this only stops one with no neighbour
+     from claiming half the pane. Was 30 - a sixty-pixel slab - which is most of what read as
+     "the candles are too thick" next to the reference's hairlines. */
+  const HALF_MAX = 10;
   const stepPx = Number(map.bucketSize) > 0
     ? Math.abs(g.yOf(g.priceLo) - g.yOf(g.priceLo + Number(map.bucketSize)))
     : 0;
@@ -277,32 +281,61 @@ function paint(ctx, g, palette, font, o, map, interactive) {
     if (interactive) state.bars.push({ x: x0, y0: r.top - 1, y1: r.top + r.h + 1, bucket: b });
   }
 
-  /* The largest few get their size printed, because "there is a wall at 71,400" is only useful
-     with the number beside it. Drawn after every bar so no bar can cover a label. */
-  if (o.showLabels !== false) {
-    ctx.globalAlpha = 1;
-    ctx.font = `10px ${font}`;
-    ctx.textAlign = 'right';
-    ctx.textBaseline = 'middle';
-    const top = [...visible].sort(
-      (a, b) => (b.longNotional + b.shortNotional) - (a.longNotional + a.shortNotional),
-    ).slice(0, 5);
-    for (const b of top) {
-      const total = b.longNotional + b.shortNotional;
-      const txt = total >= 1e9 ? `${(total / 1e9).toFixed(1)}B`
-        : total >= 1e6 ? `${(total / 1e6).toFixed(1)}M`
-        : `${Math.round(total / 1e3)}k`;
-      const y = Math.round(g.yOf(b.price));
-      ctx.fillStyle = palette.bg;
-      const tw = ctx.measureText(txt).width + 8;
-      ctx.fillRect(g.plotW - tw - 3, y - 7, tw, 14);
-      ctx.fillStyle = palette.ink;
-      ctx.fillText(txt, g.plotW - 7, y);
-    }
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'alphabetic';
-  }
+  /* NO NUMBERS ON THE BARS. The five largest used to carry their notional in white, and his read
+     of it was flat: "you don't need to add numbers on the liquidation heat map - when you hover or
+     click them it will show". A value printed over a ladder is a label the reader did not ask for
+     on four levels out of four hundred; the tooltip below answers for whichever one they point at.
+     The reference draws none either. */
+  if (interactive && state.hot != null && state.tip) drawTip(ctx, g, palette, font, map, alpha);
   ctx.restore();
+}
+
+/* THEIR TOOLTIP, WORD FOR WORD: the band, then the side and what sits in it.
+ *
+ *   Price: $82,800 - $82,900
+ *   Short Liquidations: $48.3M
+ */
+function drawTip(ctx, g, palette, font, map, alpha) {
+  const b = map.buckets.find((x) => x.price === state.hot);
+  if (!b) return;
+  const step = Number(map.bucketSize) || 0;
+  const lo = b.price - step / 2;
+  const hi = b.price + step / 2;
+  const dp = step > 0 && step < 1 ? Math.max(0, Math.ceil(-Math.log10(step))) : 0;
+  const px = (v) => `$${v.toLocaleString(undefined, { minimumFractionDigits: dp, maximumFractionDigits: dp })}`;
+  const longer = b.longNotional >= b.shortNotional;
+  const side = longer ? 'Long' : 'Short';
+  const total = longer ? b.longNotional : b.shortNotional;
+  const lines = [
+    { text: `Price: ${px(lo)} - ${px(hi)}`, ink: palette.ink },
+    { text: `${side} Liquidations: $${compact(total)}`, ink: longer ? palette.sell : palette.buy },
+  ];
+  ctx.save();
+  ctx.globalAlpha = 1;
+  ctx.font = `11px ${font}`;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  const w = Math.max(...lines.map((l) => ctx.measureText(l.text).width)) + 20;
+  const h = 44;
+  /* Left of the pointer and inside the plot: the ladder lives on the right wall, so a tip drawn
+     to the right of the bar would hang off the chart on every level. */
+  let x = state.tip.x - w - 14;
+  if (x < 4) x = Math.min(state.tip.x + 14, g.plotW - w - 4);
+  const y = Math.max(2, Math.min(state.tip.y - h / 2, g.priceH - h - 2));
+  ctx.fillStyle = palette.panel || palette.bg;
+  ctx.strokeStyle = palette.line;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(x + 0.5, y + 0.5, w, h, 6);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = lines[0].ink;
+  ctx.fillText(lines[0].text, x + 10, y + 14);
+  ctx.fillStyle = lines[1].ink;
+  ctx.fillText(lines[1].text, x + 10, y + 30);
+  ctx.restore();
+  ctx.save();
+  ctx.globalAlpha = alpha;
 }
 
 const compact = (v) => (v >= 1e9 ? `${(v / 1e9).toFixed(1)}B`
@@ -361,7 +394,12 @@ function drawEdges(ctx, g, map, palette, font, o, minUsd) {
 /* Set from app.js as the pointer moves and as a level window opens. Kept here rather than passed
    per frame because the renderer is the only thing that needs them and they change far more often
    than a frame's worth of options. */
-export const setHot = (price) => { state.hot = price; };
+export const setHot = (price, x = null, y = null) => {
+  state.hot = price;
+  /* Where to draw the tip. Null when the pointer left the ladder, so a stale box cannot outlive
+     the hover that made it. */
+  state.tip = price != null && x != null ? { x, y } : null;
+};
 export const setSelected = (price) => { state.selected = price; };
 
 export function levelAt(x, y) {
@@ -499,12 +537,20 @@ export function summary(topN = 5, markFallback = null) {
     shortUsd += b.shortNotional;
   }
   const away = (px) => (mark ? ((px - mark) / mark) * 100 : null);
+  /* THE ROW'S DOLLARS ARE THE POSITION AT ITS LIQUIDATION PRICE, which is what the reference
+     prints: 1268 BTC at $28,933 is a $36.7M row there and was a $100.1M row here, because
+     `notional` is the same position valued at the MARK. Both numbers are true and only one of
+     them answers "how much gets forced out when this level is reached". The totals stay at the
+     mark - theirs do too: 17,725 BTC against $1.4B is the mark, not the ladder. */
   const rows = (list, side) => (list || []).slice(0, topN).map((r) => ({
     address: r.address,
-    short: `${r.address.slice(0, 6)}...`,
+    short: r.address.slice(0, 6),
     liqPx: r.liqPx,
+    sz: r.sz,
     notional: r.notional,
     usd: fmtUsd(r.notional),
+    atLiq: r.sz * r.liqPx,
+    atLiqLabel: fmtUsd(r.sz * r.liqPx),
     awayPct: away(r.liqPx),
     side,
   }));
@@ -516,6 +562,13 @@ export function summary(topN = 5, markFallback = null) {
     shortUsd,
     longLabel: fmtUsd(longUsd),
     shortLabel: fmtUsd(shortUsd),
+    /* The two headline figures the reference leads with: the side in COINS and how many positions
+       are on it. Both come off the map itself, never off the top-N list - that list is five rows
+       and the sentence is about every account on the side. */
+    longSz: m.longSz ?? 0,
+    shortSz: m.shortSz ?? 0,
+    longCount: m.longCount ?? 0,
+    shortCount: m.shortCount ?? 0,
     /* The bar under each total is the SHARE, not the absolute - which side is heavier is the
        question, and two bars scaled independently cannot answer it. */
     longShare: longUsd + shortUsd > 0 ? longUsd / (longUsd + shortUsd) : 0.5,

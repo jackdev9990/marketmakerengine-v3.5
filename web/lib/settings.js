@@ -840,10 +840,13 @@ export function defaults() {
            behind everything that already happened, and at full strength they compete with the
            thing they are context for. Thirty-five reads as a filter laid over the chart. */
         opacity: num('Opacity', 35, 5, 100, 5),
-        minUsd: num('Hide clusters under ($)', 0, 0, 100_000_000, 50_000),
+        /* A FLOOR, because a ladder is not a tape: at zero, BTC's map draws a bar for every
+           account that ever opened a position, and a $1,200 level is a line the eye has to step
+           over to reach the ones that move price. Sixty thousand is his own number - "not, like,
+           one k, but maybe sixty k lowest, show all of it". */
+        minUsd: num('Hide clusters under ($)', 60_000, 0, 100_000_000, 10_000),
         longColor: color('Long liquidations (forced selling)', '#c2382f'),
         shortColor: color('Short liquidations (forced buying)', '#21924f'),
-        showLabels: bool('Label the largest clusters', true),
       },
     },
 

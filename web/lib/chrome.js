@@ -323,7 +323,6 @@ export const RAIL_MENUS = {
     settings: 'liqmap',
     items: [
       { label: 'Show liquidation levels', path: 'liqmap.show' },
-      { label: 'Label the largest clusters', path: 'liqmap.showLabels' },
     ],
   },
   liq: {

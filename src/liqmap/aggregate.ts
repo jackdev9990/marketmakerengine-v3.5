@@ -71,9 +71,31 @@ export function niceStep(x: number): number {
   return nice * pow;
 }
 
-/** Bucket width ~0.4% of mark, nice-rounded - about 25-50 buckets over a +/-10% band. */
+/* A LEVEL IS A HUNDRED DOLLARS WIDE ON BTC, because that is what the reference's own tooltip says:
+   "Price: $82,800 - $82,900". Ours was 0.4% of the mark - a $200 to $500 band - which is why the
+   bars looked like slabs beside theirs: a bar is drawn at the height of the price it owns, so a
+   band four times too wide is a bar four times too thick.
+
+   0.125% of the mark, snapped to the NEAREST nice rung rather than rounded up. Rounding up is what
+   made this brittle: $79,000 gives a target of 98.75 and lands on 100, while $82,800 gives 103.5
+   and lands on 200 - the same market, the same band, twice the width, because the target crossed a
+   power of ten. Nearest-in-log picks 100 for both, which is the number their tooltip prints. */
 export function bucketSize(mark: number): number {
-  return niceStep(mark * 0.004);
+  return nearestStep(mark * 0.00125);
+}
+
+/** The 1 / 2 / 2.5 / 5 rung closest to x in log space, so a small drift cannot double the step. */
+export function nearestStep(x: number): number {
+  if (!Number.isFinite(x) || x <= 0) return 1;
+  const pow = Math.pow(10, Math.floor(Math.log10(x)));
+  let best = pow;
+  let bestErr = Infinity;
+  for (const f of [0.5, 1, 2, 2.5, 5, 10]) {
+    const step = f * pow;
+    const err = Math.abs(Math.log(step) - Math.log(x));
+    if (err < bestErr) { bestErr = err; best = step; }
+  }
+  return best;
 }
 
 export function aggregateCoin(

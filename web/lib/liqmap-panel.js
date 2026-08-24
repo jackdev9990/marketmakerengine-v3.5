@@ -14,7 +14,6 @@
 import { openWindow } from './window.js';
 import { summary, currentError, positionsAt, markPrice, mapData } from './liqmap.js';
 import { openWallet } from './wallet-window.js';
-import { cfont } from './draw.js';
 
 const WIN_ID = 'liqmap-panel';
 
@@ -25,40 +24,91 @@ const el = (tag, cls, text) => {
   return n;
 };
 
-/** One side's total, with a share bar under it. */
-function totalRow(label, usd, share, cls) {
-  const row = el('div', 'lm-total');
-  const head = el('div', 'lm-total-head');
-  head.append(el('span', `lm-side ${cls}`, label), el('span', 'lm-total-usd', usd));
-  row.appendChild(head);
-  const track = el('div', 'lm-share');
-  const fill = el('i', cls);
-  /* Share of the COMBINED total, so the two bars are comparable. Two bars each scaled to their
-     own maximum both run full width and say nothing about which side is heavier. */
-  fill.style.width = `${Math.round(share * 100)}%`;
+/* THE REFERENCE'S OWN PANEL, ROW FOR ROW.
+ *
+ * "Can you make them look the same, one to one? I really want one to one. Nothing else. And also
+ * one to one text." He forwarded two screenshots of it - Total Liquidations and Total Stop Orders -
+ * and every decision below is read off them rather than invented:
+ *
+ *   Total Liquidations                        <- the head is the noun, no coin, no venue line
+ *   / Longs                    17,725 BTC     <- the SIZE leads; the arrow carries the side
+ *   9826 liquidations                 $1.4B   <- the count and the dollars, both muted
+ *   [=========== bar ==========      ]        <- one bar per side, shares of the larger
+ *
+ *   Top Long Liquidations
+ *   0x92ea                            $36.7M
+ *   1268 BTC @ $28,933          -63.3% away
+ *
+ * TWO THINGS IN IT ARE NOT COSMETIC. The side colours are the POSITION's - longs green, shorts
+ * red - while a row's numbers take the colour of its DIRECTION from price, which is why a long
+ * liquidation reads red in the list under a green total. And a row's dollars are the position
+ * priced at its LIQUIDATION price (1268 BTC x $28,933 = $36.7M), where the totals are priced at
+ * the mark ($1.4B / 17,725 BTC = the mark). We printed every row at the mark, so the same wallet
+ * that reads $36.7M there read $100.1M here - the same position, a different question.
+ */
+const ARROW = { long: '↗', short: '↘' };
+
+/** "17,725 BTC" - grouped, and only as many figures as a size needs. */
+const fmtSz = (n) => (Number.isFinite(n)
+  ? n.toLocaleString(undefined, { maximumFractionDigits: n >= 1000 ? 0 : n >= 1 ? 2 : 4 })
+  : '--');
+
+/** "1268 BTC" - the row's own size, ungrouped, the way their rows print it. */
+const fmtSzPlain = (n) => (Number.isFinite(n)
+  ? (n >= 1000 ? Math.round(n).toString() : n.toFixed(n >= 1 ? 2 : 4))
+  : '--');
+
+/** "$28,933" / "$1.5000" - a price carries figures in proportion to its size. */
+const fmtPx = (n) => (Number.isFinite(n)
+  ? `$${n.toLocaleString(undefined, { minimumFractionDigits: n >= 1000 ? 0 : 4, maximumFractionDigits: n >= 1000 ? 0 : 4 })}`
+  : '--');
+
+/** One side of the totals block: arrow, name, size; count and dollars; the bar. */
+function sideBlock(side, name, unit, sz, count, usd, share, countWord) {
+  const wrap = el('div', 'lm-side-block');
+  const top = el('div', 'lm-side-top');
+  const label = el('span', `lm-side ${side}`);
+  label.append(el('i', 'lm-arrow', ARROW[side]), document.createTextNode(name));
+  top.append(label, el('span', 'lm-side-sz', `${fmtSz(sz)} ${unit}`));
+  const sub = el('div', 'lm-side-sub');
+  sub.append(
+    el('span', null, `${count.toLocaleString()} ${countWord}`),
+    el('span', null, usd),
+  );
+  const track = el('div', 'lm-sbar');
+  const fill = el('i', side);
+  fill.style.width = `${Math.max(2, Math.round(share * 100))}%`;
   track.appendChild(fill);
-  row.appendChild(track);
-  return row;
+  wrap.append(top, sub, track);
+  return wrap;
 }
 
-function liqRows(rows, cls) {
+/** Their list row: address over size-at-price, notional over distance, both tinted to direction. */
+function liqRows(rows, unit) {
   const wrap = el('div', 'lm-rows');
   if (!rows.length) {
     wrap.appendChild(el('div', 'lm-empty', 'none'));
     return wrap;
   }
   for (const r of rows) {
-    const row = el('div', 'lm-row');
-    row.appendChild(el('span', 'lm-addr', r.short));
-    row.appendChild(el('span', 'lm-px', `@ ${r.liqPx.toLocaleString(undefined, { maximumFractionDigits: 2 })}`));
-    /* Signed, and coloured by DIRECTION rather than by side: what matters at a glance is whether
-       this level sits above you or below you. */
+    const row = el('button', 'lm-lrow');
+    row.type = 'button';
+    /* Coloured by DIRECTION from price, which is what their two lists show: everything under the
+       mark reads red and everything over it green, whichever side put it there. */
     const has = Number.isFinite(r.awayPct);
-    const away = el('span', `lm-away ${!has ? 'none' : r.awayPct >= 0 ? 'up' : 'down'}`,
-      has ? `${r.awayPct >= 0 ? '+' : ''}${r.awayPct.toFixed(1)}%` : '--');
-    if (!has) away.title = 'No mark price from the venue right now';
-    row.appendChild(away);
-    row.appendChild(el('span', `lm-usd ${cls}`, r.usd));
+    const dir = !has ? 'none' : r.awayPct >= 0 ? 'up' : 'down';
+    const left = el('div', 'lm-lleft');
+    left.append(
+      el('span', 'lm-addr', r.short),
+      el('span', 'lm-lsz', `${fmtSzPlain(r.sz)} ${unit} @ ${fmtPx(r.liqPx)}`),
+    );
+    const right = el('div', 'lm-lright');
+    right.append(
+      el('span', `lm-lusd ${dir}`, r.atLiqLabel),
+      el('span', `lm-laway ${dir}`, has ? `${r.awayPct >= 0 ? '+' : ''}${r.awayPct.toFixed(1)}% away` : '--'),
+    );
+    row.append(left, right);
+    row.addEventListener('click', () => openWallet(r.address));
     wrap.appendChild(row);
   }
   return wrap;
@@ -191,93 +241,6 @@ export function openLiqLevel(bucket, mapObj, opts = {}) {
   openWindow({ id: 'liqmap-level', title: stops ? 'Stop level' : 'Liquidation level', body, w: 540, h });
 }
 
-/**
- * The mirrored liquidation profile - the reference terminal's own widget form. Price runs along
- * the x-axis with the mark at the centre line; every bar is CUMULATIVE liquidation notional
- * from the mark outward, longs to the left in the sell colour (price falling reaches them,
- * forcing sells), shorts to the right in the buy colour. Cumulative is the whole point: "how
- * much has to liquidate for price to REACH here" is the question, and per-level bars cannot
- * answer it.
- */
-export function profileCanvas(m, width) {
-  const W = width || 368;
-  const H = 132;
-  const cv = document.createElement('canvas');
-  const dpr = window.devicePixelRatio || 1;
-  cv.width = W * dpr;
-  cv.height = H * dpr;
-  cv.style.width = W + 'px';
-  cv.style.height = H + 'px';
-  cv.className = 'lm-profile';
-  const ctx = cv.getContext('2d');
-  ctx.scale(dpr, dpr);
-
-  const css = (name, fall) => (getComputedStyle(document.documentElement).getPropertyValue(name) || fall).trim() || fall;
-  const sell = css('--sell-hi', '#f2635c');
-  const buy = css('--buy-hi', '#2fd39b');
-  const faint = css('--ink-faint', '#6a6d78');
-  const line = css('--line', '#2a2e39');
-
-  const mark = m.mark;
-  if (!mark || !m.buckets.length) return cv;
-
-  /* The window is +/-25% around the mark: past that a level is a different market regime, and
-     one far whale would crush the readable middle into a sliver. */
-  const span = mark * 0.25;
-  const lo = mark - span;
-  const hi = mark + span;
-  const xOf = (p) => ((p - lo) / (hi - lo)) * W;
-
-  const longs = m.buckets.filter((b) => b.price < mark && b.price >= lo && b.longNotional > 0)
-    .sort((a, b) => b.price - a.price); // outward: mark -> down
-  const shorts = m.buckets.filter((b) => b.price > mark && b.price <= hi && b.shortNotional > 0)
-    .sort((a, b) => a.price - b.price); // outward: mark -> up
-
-  let acc = 0;
-  const longPts = longs.map((b) => ({ x: xOf(b.price), v: (acc += b.longNotional) }));
-  acc = 0;
-  const shortPts = shorts.map((b) => ({ x: xOf(b.price), v: (acc += b.shortNotional) }));
-  const peak = Math.max(1, longPts.at(-1)?.v ?? 0, shortPts.at(-1)?.v ?? 0);
-
-  const barW = Math.max(2, (W / (2 * span / m.bucketSize)) - 1);
-  ctx.fillStyle = sell;
-  for (const p of longPts) {
-    const h = Math.max(1, (p.v / peak) * (H - 18));
-    ctx.fillRect(p.x - barW / 2, H - 14 - h, barW, h);
-  }
-  ctx.fillStyle = buy;
-  for (const p of shortPts) {
-    const h = Math.max(1, (p.v / peak) * (H - 18));
-    ctx.fillRect(p.x - barW / 2, H - 14 - h, barW, h);
-  }
-
-  /* the mark, dashed down the centre */
-  ctx.strokeStyle = faint;
-  ctx.setLineDash([3, 3]);
-  ctx.beginPath();
-  ctx.moveTo(Math.round(xOf(mark)) + 0.5, 2);
-  ctx.lineTo(Math.round(xOf(mark)) + 0.5, H - 14);
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  /* baseline and the three prices that anchor the axis */
-  ctx.strokeStyle = line;
-  ctx.beginPath();
-  ctx.moveTo(0, H - 13.5);
-  ctx.lineTo(W, H - 13.5);
-  ctx.stroke();
-  ctx.fillStyle = faint;
-  ctx.font = cfont(9);
-  ctx.textAlign = 'left';
-  ctx.fillText(Math.round(lo).toLocaleString(), 2, H - 3);
-  ctx.textAlign = 'center';
-  ctx.fillText(Math.round(mark).toLocaleString(), xOf(mark), H - 3);
-  ctx.textAlign = 'right';
-  ctx.fillText(Math.round(hi).toLocaleString(), W - 2, H - 3);
-  return cv;
-}
-
-/** The panel's contents, built once and used by both the floating window and the docked column. */
 function panelBody(opts = {}) {
   const body = el('div', 'lm-root');
   const s = summary(5, Number(opts.mark));
@@ -286,27 +249,15 @@ function panelBody(opts = {}) {
       currentError() || 'No liquidation map loaded yet. Turn on Liq Map and give the sweep a moment.'));
     return { body, ok: false, coin: '' };
   }
-  const head = el('div', 'lm-head');
-  head.append(
-    el('span', 'lm-coin', s.coin),
-    el('span', 'lm-meta', `Hyperliquid - ${s.whaleCount} accounts`),
-  );
-  body.appendChild(head);
-  const m = mapData();
-  if (m && m.mark) {
-    body.appendChild(el('div', 'lm-title', 'Cumulative to reach price - 25% each way'));
-    body.appendChild(profileCanvas(m));
-  }
-  body.appendChild(el('div', 'lm-title', 'Total liquidations'));
-  body.appendChild(totalRow('Longs', s.longLabel, s.longShare, 'long'));
-  body.appendChild(totalRow('Shorts', s.shortLabel, 1 - s.longShare, 'short'));
-  body.appendChild(el('div', 'lm-title', 'Top long liquidations'));
-  body.appendChild(liqRows(s.topLong, 'long'));
-  body.appendChild(el('div', 'lm-title', 'Top short liquidations'));
-  body.appendChild(liqRows(s.topShort, 'short'));
-  body.appendChild(el('div', 'lm-note',
-    'Longs liquidate below price and their exit is forced selling; shorts liquidate above and '
-    + 'theirs is forced buying. Distances are from the Hyperliquid mark.'));
+  const unit = s.coin;
+  const peak = Math.max(s.longUsd, s.shortUsd) || 1;
+  body.appendChild(el('div', 'lm-hlabel', 'Total Liquidations'));
+  body.appendChild(sideBlock('long', 'Longs', unit, s.longSz, s.longCount, s.longLabel, s.longUsd / peak, 'liquidations'));
+  body.appendChild(sideBlock('short', 'Shorts', unit, s.shortSz, s.shortCount, s.shortLabel, s.shortUsd / peak, 'liquidations'));
+  body.appendChild(el('div', 'lm-title', 'Top Long Liquidations'));
+  body.appendChild(liqRows(s.topLong, unit));
+  body.appendChild(el('div', 'lm-title', 'Top Short Liquidations'));
+  body.appendChild(liqRows(s.topShort, unit));
   return { body, ok: true, coin: s.coin };
 }
 

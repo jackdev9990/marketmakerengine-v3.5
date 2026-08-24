@@ -1474,7 +1474,6 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
 .im-star.on { color: #d0a05a; }
 
 /* the mirrored profile sits flush in the liq panel */
-.lm-profile { display: block; margin: 2px 0 6px; border-radius: 4px; background: var(--bg); }
 
 /* the build stamp: quiet mono id in the corner, deploy time on hover */
 .sb.build { font-family: var(--mono); font-size: var(--t-xs); color: var(--ink-faint); cursor: default; }
@@ -1847,17 +1846,73 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
   font-size: var(--t-sm);
 }
 
-.lm-total { margin-bottom: 9px; }
-.lm-total-head { display: flex; align-items: baseline; justify-content: space-between; }
-.lm-side { font-size: var(--t-md); }
-.lm-side.long { color: var(--sell-hi); }
-.lm-side.short { color: var(--buy-hi); }
-.lm-total-usd { color: var(--ink); font-size: var(--t-md); font-weight: var(--w-medium); }
-/* The share of the COMBINED total, so the two bars are comparable at a glance. */
-.lm-share { height: 4px; margin-top: 5px; border-radius: 2px; background: var(--track); overflow: hidden; }
-.lm-share i { display: block; height: 100%; border-radius: 2px; }
-.lm-share i.long { background: var(--sell); }
-.lm-share i.short { background: var(--buy); }
+/* ---- the summary rail, one to one with the reference's own panel (his screenshots, 08-25) ---- */
+.lm-hlabel {
+  color: var(--ink);
+  font-size: var(--t-md);
+  font-weight: var(--w-semi);
+  margin-bottom: 10px;
+}
+.lm-side-block + .lm-side-block { margin-top: 14px; }
+.lm-side-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+/* The side's own colour: a long is green and a short is red, the position's direction. A row in
+   the lists below takes the colour of its DISTANCE instead - see .lm-lusd. */
+.lm-side { color: var(--ink); font-size: var(--t-sm); display: inline-flex; align-items: baseline; gap: 5px; }
+.lm-arrow { font-style: normal; font-size: var(--t-sm); }
+.lm-side.long .lm-arrow { color: var(--buy-hi); }
+.lm-side.short .lm-arrow { color: var(--sell-hi); }
+.lm-side-sz {
+  color: var(--ink);
+  font-size: var(--t-md);
+  font-weight: var(--w-semi);
+  font-variant-numeric: tabular-nums;
+}
+.lm-side-sub {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 2px;
+  color: var(--ink-faint);
+  font-size: var(--t-xs);
+  font-variant-numeric: tabular-nums;
+}
+.lm-sbar { height: 4px; margin-top: 7px; border-radius: 999px; background: var(--track); overflow: hidden; }
+.lm-sbar i { display: block; height: 100%; border-radius: 999px; }
+.lm-sbar i.long { background: var(--buy); }
+.lm-sbar i.short { background: var(--sell); }
+
+/* One list row: address over size-at-price, notional over distance. */
+.lm-lrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: calc(100% + 16px);
+  margin: 0 -8px;
+  padding: 6px 8px;
+  background: transparent;
+  border: 0;
+  border-radius: var(--r);
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--t-tap) var(--ease);
+}
+.lm-lrow:hover { background: var(--sel); }
+.lm-lleft { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.lm-lright { flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+.lm-lsz {
+  color: var(--ink-dim);
+  font-size: var(--t-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.lm-lusd { font-size: var(--t-sm); font-weight: var(--w-semi); font-variant-numeric: tabular-nums; }
+.lm-laway { font-size: var(--t-xs); font-variant-numeric: tabular-nums; }
+.lm-lusd.up, .lm-laway.up { color: var(--buy-hi); }
+.lm-lusd.down, .lm-laway.down { color: var(--sell-hi); }
+.lm-lusd.none, .lm-laway.none { color: var(--ink-faint); }
 
 .lm-rows { display: flex; flex-direction: column; }
 /* The side panel's list: four columns on one baseline, scanned down. */

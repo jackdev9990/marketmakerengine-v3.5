@@ -5745,7 +5745,6 @@ function draw() {
       minUsd: cfg('liqmap.minUsd'),
       longColor: cfg('liqmap.longColor'),
       shortColor: cfg('liqmap.shortColor'),
-      showLabels: cfg('liqmap.showLabels'),
     };
     if (src !== 'Resting stops') {
       LiqMap.sync(S.symbol, () => {
@@ -5764,7 +5763,6 @@ function draw() {
         LiqMap.renderStops(ctx, geom, PALETTE, fontStack(cfg('chart.font')), {
           ...opts,
           opacity: src === 'Both' ? Math.round(cfg('liqmap.opacity') * 0.7) : cfg('liqmap.opacity'),
-          showLabels: src === 'Resting stops' && cfg('liqmap.showLabels'),
         });
       } catch { /* same */ }
     }
@@ -7678,12 +7676,17 @@ cv.addEventListener('pointermove', (e) => {
      it LIGHTS UP, which is the half of that sentence the cursor alone was carrying. */
   if (cfg('liqmap.show') && S.toolGeom && y <= S.toolGeom.priceH && Tools.active() === 'cursor') {
     const over = LiqMap.levelAt(x, y);
-    LiqMap.setHot(over ? over.price : null);
+    const was = S.liqHot ?? null;
+    LiqMap.setHot(over ? over.price : null, x, y);
+    /* The readout follows the pointer, so the frame has to be asked for on every move over the
+       ladder - not only when the level under it changes. */
+    if (over || was != null) schedule();
+    S.liqHot = over ? over.price : null;
     if (over) {
       cv.style.cursor = 'pointer';
       return;
     }
-  } else LiqMap.setHot(null);
+  } else if (S.liqHot != null) { LiqMap.setHot(null); S.liqHot = null; schedule(); }
   /* And an alert line says the same, in the vertical grammar it drags in. */
   if (S.toolGeom && y <= S.toolGeom.priceH && Tools.active() === 'cursor'
       && Alerts.hitLine(x, y, S.toolGeom, cfg('alerts.mode'))) {
