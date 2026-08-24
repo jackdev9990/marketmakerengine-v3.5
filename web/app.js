@@ -3540,7 +3540,7 @@ function draw() {
     && clusCellH >= cfg('chart.minClusterPx') && bw >= 2;
   /* diagnostic: cheap, read-only. The numbers that decide whether a footprint is on screen at
      all, so a probe can state WHY it is not instead of guessing from pixels. */
-  window.__clusDiag = { mode: cfg('chart.clusterMode'), bw, cellH, clusCellH, mergeK, tick, count: S.vp.count, showClusters };
+  window.__clusDiag = { mode: cfg('chart.clusterMode'), bw, cellH, clusCellH, mergeK, tick, count: S.vp.count, showClusters, textDrawn: clusterTextDrawn, dense };
   if (clusterMerged !== (showClusters && mergeK > 1 ? mergeK : 0)) {
     clusterMerged = showClusters && mergeK > 1 ? mergeK : 0;
     /* The toolbar chip is painted on state changes, not on every frame - and the merge factor
