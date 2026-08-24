@@ -39,6 +39,9 @@ export interface BigTradeDay {
   date: string;
   floorUsd: number;
   scanned: number;
+  /* 'archive' is the venue's own published tape; 'journal' is this server's recording of it,
+     which is what stands in until the venue publishes. Only an archive day is cached to disk. */
+  source?: 'archive' | 'journal';
   limit: BigTrade[];
   market: BigTrade[];
 }
@@ -171,13 +174,31 @@ export async function extractDay(
     }
   };
 
-  const n = date === todayUtc
-    ? streamJournalDay(venueId, symbol, date, onTrade)
-    : await venue.streamDay(symbol, date, onTrade);
+  /* WHERE THE DAY COMES FROM, and why there are two answers.
+   *
+   * The venue publishes its trade archive about a day late, so TODAY has never been in it - that
+   * is what the journal branch was written for. YESTERDAY is the case nobody covered: the archive
+   * does not have it yet either, so this returned null and the chart drew no big trades at all
+   * over the most recent complete day on screen. The recorder has that day - it is the same tape
+   * the candles beside it are built from - so it is read when the archive cannot answer, and the
+   * result says which source it came from, because a journal day is only as complete as the
+   * recording was and a caller has to be able to know that. */
+  let source: 'archive' | 'journal' = 'archive';
+  let n: number | null = null;
+  if (date === todayUtc) {
+    source = 'journal';
+    n = streamJournalDay(venueId, symbol, date, onTrade);
+  } else {
+    n = await venue.streamDay(symbol, date, onTrade);
+    if (n === null) {
+      source = 'journal';
+      n = streamJournalDay(venueId, symbol, date, onTrade);
+    }
+  }
   flush();
   if (n === null) return null;
 
-  return { symbol, venue: venueId, date, floorUsd: floor, scanned, limit: limit.drain(), market: market.drain() };
+  return { symbol, venue: venueId, date, floorUsd: floor, scanned, source, limit: limit.drain(), market: market.drain() };
 }
 
 /** Is this day already on disk? Today never is - it grows all day and is streamed every time. */
@@ -217,6 +238,10 @@ export async function bigTradesForDay(
   const job = (async () => {
     const day = await extractDay(venueId, symbol, date);
     if (!day) return null;
+    /* A JOURNAL day is never cached. It is the recording standing in for an archive that has not
+       been published yet, and it is exactly as complete as the recording was - freezing it on
+       disk would keep a partial day forever, long after the venue published the real one. */
+    if (day.source === 'journal') return day;
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, JSON.stringify(day));
     return day;

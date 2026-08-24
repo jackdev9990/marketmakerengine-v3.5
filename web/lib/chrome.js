@@ -204,12 +204,27 @@ export const RAIL_MENUS = {
       { label: 'Show big trades: Limit', path: 'btLimit.show' },
       { label: 'Show big trades: Live', path: 'btLive.show' },
       { label: 'Tape panel (time & sales)', path: 'tape.show' },
+      /* The one control worth reaching for without opening a window: what a circle's size MEANS.
+         Day and Fixed hold still while the chart is zoomed, Visible does not - and which of the
+         three is on is not visible from the marks themselves, which is exactly the case a ticked
+         group in a menu exists for. Market's, because market is the panel this menu settles on. */
+      { head: 'Size scale (market)' },
+      { label: 'Day: the largest print of the day', set: 'btMarket.sizeBasis', value: 'Day' },
+      { label: 'Fixed: a stated dollar range', set: 'btMarket.sizeBasis', value: 'Fixed (USD)' },
+      { label: 'Visible: what is on screen', set: 'btMarket.sizeBasis', value: 'Visible' },
+      { head: 'Market bubbles' },
+      { label: 'Numbers on the bubbles', path: 'btMarket.showText' },
+      { label: 'Size key in the corner', path: 'btMarket.sizeKey' },
+      { label: 'Behind the candles', path: 'btMarket.behindCandles' },
     ],
   },
   rkt: {
     settings: 'rekt',
     items: [
       { label: 'Show Rekt (liquidations)', path: 'rekt.show' },
+      /* Auto-size reads the whole recorded feed, not the visible slice - so this is a choice
+         between "the biggest liquidation there was" and "this many dollars", and neither of them
+         changes when the chart is zoomed. */
       { label: 'Circle auto-size', path: 'rekt.circleAutoSize' },
       { label: 'Keep inside candle range', path: 'rekt.mapToLastPrice' },
       { label: 'Show volume and price', path: 'rekt.showOrderVolumeAndPrice' },
