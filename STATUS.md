@@ -274,6 +274,16 @@ controls clicked faster than a load completes.
 - **Big trades are archive-backed for history and live for today.** `/api/bigtrades` streams a
   venue's own daily trade archive once per symbol-day and caches every print over $50k, so raising
   the on-screen filter never re-reads. Coinbase has no archive, so history is Bybit and Binance.
+  Today AND yesterday come from this server's own recording, because the venue publishes about a
+  day late; a journal-derived day is never cached, since it is only as complete as the uptime was.
+  Every day the visible window covers is loaded, newest first, cached days first and one cold
+  archive read at a time - the legend row says "2 of 4 days loaded" while that runs.
+- **The markers are placed, not arranged.** A big trade and a liquidation are drawn at exactly the
+  time and price they happened; captions declutter, circles never move. Size is a stated basis -
+  Day, Fixed (USD) or Visible - and both the size scale and the percentile auto-filter read the
+  whole day, so zooming changes neither how large a print is drawn nor whether it is drawn.
+  `npm run verify:bigtrades` runs the real renderers under two viewports and fails on any of that.
+  The live flow is a QUEUE, not a clock, so it is confined to the empty lane after the newest bar.
 - **Trading execution** is not in scope.
 - Bybit's own OI and liquidation history cannot be backfilled at all — those must be recorded
   forward from the day the VPS starts.
