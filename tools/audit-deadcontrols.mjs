@@ -185,6 +185,29 @@ if (broke.length) {
 ${broke.length} control(s) RAISED AN ERROR. This is worse than a dead one:`);
   console.log(`  ${broke.join(NL + "  ")}`);
 }
+/* A GROUP THAT IS MOSTLY DEAD IS A SWEEP THAT WAS SET UP WRONG.
+ *
+ * Twenty-eight of forty VWAP rows read dead once, including its colour and its line width, and
+ * the reason was the sweep and not the code: at a ten-dollar tick eight bars fill the screen, so
+ * the day's VWAP was drawn a long way below the visible price range. Nothing about a line
+ * nobody can see can change a pixel. Turning the feature on still moved pixels - it puts a row in
+ * the legend - so even the master switch looked alive.
+ *
+ * The shape of that result is its own tell, and it is worth saying out loud rather than leaving
+ * for the reader to notice: whole features do not rot in one go, but they do get swept on a
+ * timeframe where they draw off-screen. The defaults (4h, tick 150) show a day.
+ */
+for (const g of GROUPS) {
+  const of = trials.filter(([path]) => path.startsWith(`${g}.`)).length;
+  const gone = dead.filter((d) => d.startsWith(`${g}.`)).length;
+  if (of >= 6 && gone > of / 2) {
+    console.log(`
+READ ${g.toUpperCase()} AGAIN BEFORE BELIEVING IT: ${gone} of ${of} rows changed no pixel.`);
+    console.log(`That shape usually means the feature drew outside the view, not that it is dead.`);
+    console.log(`Check a still first: does ${g} appear at all at ${TF}, tick ${TICK}, on ${DATE}?`);
+  }
+}
+
 console.log(dead.length
   ? `\n${dead.length} changed no pixel - read each against the list above before believing it:\n  ${dead.join('\n  ')}`
   : '\nevery control changed the picture');
