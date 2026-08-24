@@ -209,16 +209,18 @@ export const PAGES = {
       { head: 'Naked points of control' },
       { note: 'A point of control price has not traded back to. The look-back is how far into the past it searches; the look-forward is how far a ray may run before something stops it.' },
       'va.showNakedPoc',
-      'va.nakedPocOpacity',
-      'va.nakedPocWidth',
-      'va.nakedPocLookBack',
-      'va.nakedPocLookForward',
+      /* Four numbers that describe a ray nobody has asked for until the switch above is on. */
+      { path: 'va.nakedPocOpacity', gate: 'va.showNakedPoc' },
+      { path: 'va.nakedPocWidth', gate: 'va.showNakedPoc' },
+      { path: 'va.nakedPocLookBack', gate: 'va.showNakedPoc' },
+      { path: 'va.nakedPocLookForward', gate: 'va.showNakedPoc' },
     ] },
 
     { id: 'imbalance', label: 'Imbalance', rows: [
       { head: 'What counts as an imbalance' },
       'va.imbalancePerc',
       { row: ['colors.imbSell', 'colors.imbBuy'], label: 'Imbalance text, bid / ask' },
+      { note: 'The BOXES belong to the Imbalance text mode - the manual’s black plate behind an imbalanced side - so they draw while Cluster text is set to Imbalance and not otherwise. The percentage above, and the stack rules below, are read in every mode.' },
       'va.showImbalanceBoxes',
       'va.imbalanceIgnoreZeros',
       { head: 'Stacked imbalances' },
