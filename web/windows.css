@@ -2300,7 +2300,9 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 .lvt-usd { color: var(--ink-dim); }
 /* A RULE, NOT A PROGRESS BAR - the same argument as the one below: a share is a length, and it
    needs no capsule, no track and no radius to be read as one. */
-.lvt-bar { margin-top: 5px; height: 2px; background: rgba(255, 255, 255, 0.06); }
+/* The track token, not a white wash: the light appearances invert it, and a six-per-cent white
+   line on a pale ground is an invisible bar rather than an empty one. */
+.lvt-bar { margin-top: 5px; height: 2px; background: var(--track); }
 .lvt-fill { height: 100%; transition: width 220ms ease; }
 .lvt-side.long .lvt-fill { background: var(--sell-hi); }
 .lvt-side.short .lvt-fill { background: var(--buy-hi); }
