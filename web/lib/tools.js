@@ -23,6 +23,7 @@
 
 import { PALETTE, DASH_PATTERNS as NAMED_DASHES } from './draw.js';
 import { drawFrvp, optOf as frvpOpt, axisLevelsOf, drawsUnderPrice, occlusionRects, histogramLayout } from './frvp.js';
+import { snapTo, deviceRatio, crispStroke } from './draw.js';
 import { maxOf } from './extent.js';
 
 const LS_PREFIX = 'orderflow.drawings.';
@@ -191,7 +192,7 @@ function extendSeg(a, b, W, H, both) {
   return [ea, eb];
 }
 
-function lineLabel(ctx, d, cx, cy, col) {
+function lineLabel(ctx, d, cx, cy, col, dpr = 0) {
   if (!d.label) return;
   const pos = d.labelPos || 'above';
   const size = d.labelSize || 11;
@@ -209,7 +210,9 @@ function lineLabel(ctx, d, cx, cy, col) {
     ctx.fillRect(bx, cy - size / 2 - 3, w + 10, size + 6);
   }
   ctx.fillStyle = d.labelColor || col;
-  ctx.fillText(d.label, x, y);
+  /* The baseline on the grid when the caller knows the ratio: a label welded to a level is read,
+     and a resampled word beside a crisp line looks like it belongs to a different tool. */
+  ctx.fillText(d.label, dpr > 0 ? snapTo(x, dpr) : x, dpr > 0 ? snapTo(y, dpr) : y);
   ctx.restore();
 }
 
@@ -722,7 +725,22 @@ const find = (id) => state.items.find((d) => d.id === id);
 /* Snap a coordinate to the pixel grid FOR THE STROKE THAT DRAWS IT: odd widths live on the
  * half-pixel, even widths on the integer - a 2px line at .5 lands astride two pixels and blurs,
  * which reads as cheap at exactly the weight the reference defaults to. */
-const snapPx = (v, lw) => Math.round(v) + ((Math.round(lw) % 2) ? 0.5 : 0);
+/* SNAPPING TO A CSS PIXEL IS ONLY SNAPPING AT A RATIO OF EXACTLY ONE.
+ *
+ * This rounded to a whole CSS pixel and added a half for odd stroke widths, which is the classic
+ * canvas recipe and is right on a 1x display and wrong on every other. At 1.5x - which is what
+ * Windows display scaling actually hands you - a coordinate of x.5 CSS lands on a THREE QUARTER
+ * device pixel, so the horizontal levels, the vertical lines and the rectangles were all drawn
+ * across two rows of pixels at half strength each. Every one of them is a straight axis-aligned
+ * mark, which is precisely the kind that has an exact answer and looks blurred without it.
+ *
+ * draw.js has had the device-aware version since the footprint's cell edges were sharpened, so
+ * this defers to it rather than growing a second one; the CSS-pixel form stays as the fallback
+ * for the harnesses that paint without a geometry.
+ */
+const snapPx = (v, lw, dpr) => (dpr > 0
+  ? crispStroke(v, dpr, Math.max(1, lw || 1)).pos
+  : Math.round(v) + ((Math.round(lw) % 2) ? 0.5 : 0));
 
 function commit(type, points, g) {
   /* The zoom tool leaves nothing behind: the dragged range goes to the viewport and the
@@ -1561,21 +1579,26 @@ function contrastOn(bg) {
   return lum > 145 ? '#111113' : '#ffffff';
 }
 
-function pill(ctx, x, y, text, bg, fg, align = 'l', font = null) {
+function pill(ctx, x, y, text, bg, fg, align = 'l', font = null, dpr = 0) {
   if (!fg) fg = contrastOn(bg);
   ctx.font = font || `10px ${PALETTE.mono}`;
   const w = ctx.measureText(text).width + 12;
   const h = 16;
-  const left = align === 'r' ? x - w : align === 'c' ? x - w / 2 : x;
+  /* The tag a level hangs on the axis is the one part of a drawing that is READ rather than
+     looked at, so it is the part that can least afford a resampled baseline. Box and text both
+     on the device grid. */
+  const sn = (v) => (dpr > 0 ? snapTo(v, dpr) : v);
+  const left = sn(align === 'r' ? x - w : align === 'c' ? x - w / 2 : x);
+  const top = sn(y - h / 2);
   ctx.fillStyle = bg;
   ctx.beginPath();
-  if (ctx.roundRect) ctx.roundRect(left, y - h / 2, w, h, 3);
-  else ctx.rect(left, y - h / 2, w, h);
+  if (ctx.roundRect) ctx.roundRect(left, top, sn(w), sn(h));
+  else ctx.rect(left, top, sn(w), sn(h));
   ctx.fill();
   ctx.fillStyle = fg;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, left + w / 2, y);
+  ctx.fillText(text, sn(left + w / 2), sn(y));
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
   return w;
@@ -1609,6 +1632,11 @@ function extended(pts, d, W) {
 }
 
 function paintOne(ctx, d, g, selected, hovered, layer) {
+  /* THE RATIO THIS DRAWING IS BEING PAINTED AT, and whether it is allowed to snap to it. Both
+     come from the chart, which turns snapping OFF while the viewport is moving - a quantised pan
+     advances in visible steps, and a drawing that hardened mid-gesture would step with it. Zero
+     when a harness paints without a geometry, which puts every helper back on its old behaviour. */
+  const DPR = g && g.crisp !== false ? deviceRatio(g) : 0;
   if (d.hidden) return;
   if (!drawingVisible(d, g)) return;
   const pts = d.points.map((p) => px(g, p));
@@ -1638,7 +1666,7 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
   switch (d.type) {
     case 'hline':
     case 'hray': {
-      const y = snapPx(pts[0].y, ctx.lineWidth);
+      const y = snapPx(pts[0].y, ctx.lineWidth, DPR);
       const x0 = d.type === 'hray' && !d.extendLeft ? pts[0].x : 0;
       applyDash(ctx, d);
       ctx.beginPath();
@@ -1646,12 +1674,12 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
       ctx.lineTo(W, y);
       ctx.stroke();
       ctx.setLineDash([]);
-      if (d.priceLabel !== false) pill(ctx, W - 2, y, d.points[0].price.toFixed(1), col, null, 'r');
-      lineLabel(ctx, d, (x0 + W) / 2, y, col);
+      if (d.priceLabel !== false) pill(ctx, W - 2, y, d.points[0].price.toFixed(1), col, null, 'r', null, DPR);
+      lineLabel(ctx, d, (x0 + W) / 2, y, col, DPR);
       break;
     }
     case 'vline': {
-      const x = snapPx(pts[0].x, ctx.lineWidth);
+      const x = snapPx(pts[0].x, ctx.lineWidth, DPR);
       ctx.beginPath();
       ctx.moveTo(x, 0);
       ctx.lineTo(x, H);
@@ -1783,7 +1811,11 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
       } else {
         shapeFill(ctx, d, col, () => ctx.fillRect(x, y, w, h));
       }
-      ctx.strokeRect(snapPx(x, ctx.lineWidth), snapPx(y, ctx.lineWidth), Math.round(w), Math.round(h));
+      /* Both corners on the grid, so the WIDTH is a whole number of device pixels: rounding the
+         size on its own leaves the far edge wherever it landed, which is half the problem. */
+      const rx = snapPx(x, ctx.lineWidth, DPR);
+      const ry2 = snapPx(y, ctx.lineWidth, DPR);
+      ctx.strokeRect(rx, ry2, snapPx(x + w, ctx.lineWidth, DPR) - rx, snapPx(y + h, ctx.lineWidth, DPR) - ry2);
       break;
     }
     case 'frvp': {
@@ -1861,10 +1893,10 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
       const tPct = entry ? ((target - entry) / entry) * 100 : 0;
       const sPct = entry ? ((stop - entry) / entry) * 100 : 0;
       const labelFont = `500 10px ${PALETTE.uiNum || PALETTE.ui}`;
-      pill(ctx, x + w / 2, yT, `Target: ${target.toFixed(1)} (${pctS(tPct)})`, profitCol, '#ffffff', 'c', labelFont);
-      pill(ctx, x + w / 2, yS, `Stop: ${stop.toFixed(1)} (${pctS(sPct)})`, riskCol, '#ffffff', 'c', labelFont);
+      pill(ctx, x + w / 2, yT, `Target: ${target.toFixed(1)} (${pctS(tPct)})`, profitCol, '#ffffff', 'c', labelFont, DPR);
+      pill(ctx, x + w / 2, yS, `Stop: ${stop.toFixed(1)} (${pctS(sPct)})`, riskCol, '#ffffff', 'c', labelFont, DPR);
       pill(ctx, x + w / 2, yE, `${long ? 'Long' : 'Short'} ${entry.toFixed(1)}   Risk/Reward ${rr.toFixed(2)}`,
-        PALETTE.panel2, PALETTE.ink, 'c', labelFont);
+        PALETTE.panel2, PALETTE.ink, 'c', labelFont, DPR);
       break;
     }
     case 'fib': {
@@ -1882,24 +1914,33 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
         const yB = g.yOf(lo + (hi - lo) * FIB_LEVELS[i + 1]);
         ctx.globalAlpha = A((i % 2 ? 0.10 : 0.05));
         ctx.fillStyle = base;
-        ctx.fillRect(x1, Math.min(yA, yB), x2 - x1, Math.abs(yB - yA));
+        /* Both edges on the grid, so two neighbouring bands share one boundary instead of
+           overlapping by a fraction and drawing a brighter seam between every pair. */
+        const bA = DPR > 0 ? snapTo(Math.min(yA, yB), DPR) : Math.min(yA, yB);
+        const bB = DPR > 0 ? snapTo(Math.max(yA, yB), DPR) : Math.max(yA, yB);
+        ctx.fillRect(x1, bA, x2 - x1, Math.max(DPR > 0 ? 1 / DPR : 1, bB - bA));
       }
       ctx.globalAlpha = A();
 
       for (const lv of FIB_LEVELS) {
         const price = lo + (hi - lo) * lv;
-        const y = Math.round(g.yOf(price)) + 0.5;
         const edge = lv === 0 || lv === 1;
+        /* A retracement is a stack of a dozen horizontal rules, which is the single worst thing
+           to draw off the grid: half of them come out one pixel of colour and half two of half
+           of it, so the set reads as though the levels had different weights. */
+        const fl = DPR > 0 ? crispStroke(g.yOf(price), DPR, edge ? 1.4 : 1)
+          : { pos: Math.round(g.yOf(price)) + 0.5, width: edge ? 1.4 : 1 };
+        const y = fl.pos;
         ctx.strokeStyle = base;
         ctx.globalAlpha = A(edge ? 0.95 : 0.5);
-        ctx.lineWidth = edge ? 1.4 : 1;
+        ctx.lineWidth = fl.width;
         ctx.beginPath();
         ctx.moveTo(x1, y);
         ctx.lineTo(x2, y);
         ctx.stroke();
         ctx.globalAlpha = A(1);
         pill(ctx, x1 + 4, y, `${(lv * 100).toFixed(1)}  ${price.toFixed(1)}`,
-          PALETTE.panel2, edge ? PALETTE.ink : PALETTE.inkDim);
+          PALETTE.panel2, edge ? PALETTE.ink : PALETTE.inkDim, 'l', null, DPR);
       }
       break;
     }
@@ -2111,7 +2152,7 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
       ctx.lineTo(b.x, b.y);
       ctx.stroke();
       ctx.setLineDash([]);
-      lineLabel(ctx, d, (a.x + b.x) / 2, (a.y + b.y) / 2, col);
+      lineLabel(ctx, d, (a.x + b.x) / 2, (a.y + b.y) / 2, col, DPR);
       const ang = Math.atan2(b.y - a.y, b.x - a.x);
       const HEAD = 9 + (d.width || 2) * 2;
       ctx.beginPath();
@@ -2240,7 +2281,7 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
       const dp = d.points[1].price - d.points[0].price;
       const pct = d.points[0].price ? (dp / d.points[0].price) * 100 : 0;
       const label = `${dp >= 0 ? '+' : ''}${dp.toFixed(1)}  (${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%)`;
-      pill(ctx, cxm, (ya + yb) / 2, label, col, null, 'c');
+      pill(ctx, cxm, (ya + yb) / 2, label, col, null, 'c', null, DPR);
       break;
     }
     case 'drange': {
@@ -2271,7 +2312,7 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
       const ms = Math.abs(d.points[1].t - d.points[0].t);
       const hrs = Math.floor(ms / 3_600_000);
       const mins = Math.round((ms % 3_600_000) / 60_000);
-      pill(ctx, (xa + xb) / 2, cym - 14, `${nBars} bars  ·  ${hrs ? hrs + 'h ' : ''}${mins}m`, col, null, 'c');
+      pill(ctx, (xa + xb) / 2, cym - 14, `${nBars} bars  ·  ${hrs ? hrs + 'h ' : ''}${mins}m`, col, null, 'c', null, DPR);
       break;
     }
     case 'dprange': {
@@ -2292,7 +2333,7 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
       const src = g.allBars || g.bars || [];
       const nBars = src.length ? Math.abs(barIndexAt(src, d.points[1].t) - barIndexAt(src, d.points[0].t)) : 0;
       pill(ctx, (xa + xb) / 2, ya - 12,
-        `${dp >= 0 ? '+' : ''}${dp.toFixed(1)} (${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%)  ·  ${nBars} bars`, col, null, 'c');
+        `${dp >= 0 ? '+' : ''}${dp.toFixed(1)} (${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%)  ·  ${nBars} bars`, col, null, 'c', null, DPR);
       break;
     }
     case 'arc': {
@@ -2465,7 +2506,7 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
       ctx.lineTo(eb.x, eb.y);
       ctx.stroke();
       ctx.setLineDash([]);
-      lineLabel(ctx, d, (a.x + b.x) / 2, (a.y + b.y) / 2, col);
+      lineLabel(ctx, d, (a.x + b.x) / 2, (a.y + b.y) / 2, col, DPR);
       break;
     }
     case 'infoline': {
@@ -2485,7 +2526,7 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
       const parts = [`${dp >= 0 ? '+' : ''}${dp.toFixed(1)} (${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%)`];
       if (nb != null) parts.push(`${nb} bars`);
       parts.push(`${ang}°`);
-      pill(ctx, (a.x + b.x) / 2, (a.y + b.y) / 2 - 10, parts.join('  '), PALETTE.panel2, PALETTE.ink);
+      pill(ctx, (a.x + b.x) / 2, (a.y + b.y) / 2 - 10, parts.join('  '), PALETTE.panel2, PALETTE.ink, 'l', null, DPR);
       break;
     }
     case 'trendangle': {
@@ -2506,7 +2547,7 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
       ctx.setLineDash([]);
       ctx.globalAlpha = A(1);
       const ang = Math.round(Math.atan2(a.y - b.y, b.x - a.x) * 180 / Math.PI);
-      pill(ctx, a.x + 12, a.y - 12, `${ang}°`, PALETTE.panel2, PALETTE.ink);
+      pill(ctx, a.x + 12, a.y - 12, `${ang}°`, PALETTE.panel2, PALETTE.ink, 'l', null, DPR);
       break;
     }
     case 'crossline': {
@@ -2521,7 +2562,7 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
       ctx.lineTo(W, py0);
       ctx.stroke();
       ctx.setLineDash([]);
-      if (d.priceLabel !== false) pill(ctx, W - 2, py0, d.points[0].price.toFixed(1), col, null, 'r');
+      if (d.priceLabel !== false) pill(ctx, W - 2, py0, d.points[0].price.toFixed(1), col, null, 'r', null, DPR);
       break;
     }
     case 'pchannel':
