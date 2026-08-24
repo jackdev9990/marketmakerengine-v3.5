@@ -449,11 +449,35 @@ export function drawMarkers(ctx, levels, geom, cfg) {
          Snapped once, up front. tagHeight is a whole even number of device pixels and hair is one,
          so every step lands back on the same lattice and the comparison is exact. */
       const step = tagHeight(cfg.fontSize, grid) + grid.hair;
+      /* A ROW IS TAKEN BY ANOTHER TAG, OR BY A CAPTION SOMEBODY ELSE ALREADY DREW.
+       *
+       * These tags paint last, so a big-trade or liquidation caption at the same height ended up
+       * underneath one - two plates, four lines of text, both unreadable. The frame carries what
+       * has been claimed (see geom.reserved), and stepping down a row is the mechanism this loop
+       * already has for exactly this problem. Bounded by the same MAX_NUDGE_ROWS below: a tag
+       * that cannot find a clear row keeps its own, because a name three inches from its line is
+       * worse than a name with something behind it. */
+      const claimed = (yy) => {
+        if (!geom.reserved || !geom.reserved.length) return false;
+        const top = yy - step / 2;
+        const bottom = yy + step / 2;
+        const x1 = t.pos.side === 'left' ? s.x0 + t.w + 12 : s.x1;
+        const x0c = t.pos.side === 'left' ? s.x0 : s.x1 - t.w - 12;
+        return geom.reserved.some((b) => !(x0c > b.x1 || x1 < b.x0 || top > b.y1 || bottom < b.y0));
+      };
       let y = grid.snap(s.y);
       let rows = 0;
-      while (lane.some((v) => Math.abs(v - y) < step)) {
+      while (lane.some((v) => Math.abs(v - y) < step) || claimed(y)) {
         y += step;
         rows++;
+        if (rows > MAX_NUDGE_ROWS) break;
+      }
+      /* A tag that could not find a clear row keeps the one it belongs on: the caption behind it
+         is a smaller loss than a name pointing at the wrong price, and the loop above would
+         otherwise run to the bound and drop the name entirely. */
+      if (rows > MAX_NUDGE_ROWS && claimed(y) && !lane.some((v) => Math.abs(v - grid.snap(s.y)) < step)) {
+        y = grid.snap(s.y);
+        rows = 0;
       }
       /* AND IT IS BOUNDED. A tag is a name for a line; past a few rows of travel it stops being
          one and becomes a box claiming a price it is not at, three inches from the line it means
