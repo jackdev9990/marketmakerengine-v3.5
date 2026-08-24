@@ -188,6 +188,30 @@ cfg.show = true;
   else ok(`the zoomed-in window draws ${drawnHere} of its ${windowCount} prints, all of which the wide view draws too`);
 }
 
+/* ------------------- 2b. the bar area starts after the left gutter, not at zero */
+
+{
+  /* The CPL column takes its width off the LEFT, so the bars run from `left` to `left + barsW`.
+     Measuring the right-hand edge as barsW alone dropped every print in the last third of the
+     chart the moment that column was switched on. */
+  const base = geomFor(0, 288);
+  const gutter = 300;
+  const shifted = {
+    ...base,
+    left: gutter,
+    xOfTime: (ms) => base.xOfTime(ms) + gutter,
+    xOfPrint: (ms) => base.xOfPrint(ms) + gutter,
+  };
+  const plain = recCtx();
+  const gutterCtx = recCtx();
+  drawBigTrades(plain, trades, base, cfg);
+  drawBigTrades(gutterCtx, trades, shifted, cfg);
+  const a = bodies(plain).length;
+  const b = bodies(gutterCtx).length;
+  if (a !== b) fail(`${a} marks without a left gutter, ${b} with one - the gutter is eating prints`);
+  else ok(`the same ${a} marks are drawn with and without a left gutter`);
+}
+
 /* ------------------------ 2c. the readout points at the mark it is reading */
 
 {

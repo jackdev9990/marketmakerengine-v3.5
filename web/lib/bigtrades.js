@@ -127,11 +127,18 @@ export function drawBigTrades(ctx, trades, geom, cfg) {
   const { pool, dayMax } = poolFor(trades, cfg);
   if (!pool.length) return null;
 
+  /* WHERE THE BARS ACTUALLY ARE. barsW is their WIDTH; they start after the CPL gutter, which can
+     be a third of the plot. Measuring the right-hand edge as barsW alone cut every print in the
+     last third of the chart the moment that column was switched on, and put the size key in the
+     middle of the candles. */
+  const left = geom.left || 0;
+  const right = left + geom.barsW;
+
   const visible = [];
   let visibleMax = 0;
   for (const t of pool) {
     const x = xOf(t.t);
-    if (!Number.isFinite(x) || x < -40 || x > geom.barsW + 40) continue;
+    if (!Number.isFinite(x) || x < left - 40 || x > right + 40) continue;
     const y = geom.yOf(t.p) + cfg.nudgePx;
     if (!Number.isFinite(y) || y < geom.clipTop - 40 || y > geom.clipBottom + 40) continue;
     visible.push({ ...t, x, y });
@@ -193,12 +200,12 @@ export function drawBigTrades(ctx, trades, geom, cfg) {
       ctx.lineWidth = cfg.lineWidth;
       ctx.beginPath();
       ctx.moveTo(x + r, y);
-      ctx.lineTo(geom.barsW, y);
+      ctx.lineTo(right, y);
       ctx.stroke();
     }
 
     if (cfg.showText && r >= cfg.hideTextBelowRadius) {
-      drawLabel(ctx, t, x, y, r, buy, cfg, labels, btDpr, geom);
+      drawLabel(ctx, t, x, y, r, buy, cfg, labels, btDpr, geom, left);
     }
     /* WHAT IS UNDER THE CURSOR. The caption is the headline - size and price - and there is more
        to a print than that: the second it happened, and how many fills a reconstructed order was
@@ -220,7 +227,7 @@ export function drawBigTrades(ctx, trades, geom, cfg) {
 }
 
 /** The caption. It is the only thing here allowed to move, and it moves only itself. */
-function drawLabel(ctx, t, x, y, r, buy, cfg, labels, bdpr = 0, geom = null) {
+function drawLabel(ctx, t, x, y, r, buy, cfg, labels, bdpr = 0, geom = null, left = 0) {
   /* Same as the liquidation caption next door: the plate and the baselines are the straight parts
      of a mark that is otherwise a circle, so they are the parts worth getting exactly right. */
   const bSnap = (v) => (bdpr > 0 ? snapTo(v, bdpr) : v);
@@ -247,7 +254,7 @@ function drawLabel(ctx, t, x, y, r, buy, cfg, labels, bdpr = 0, geom = null) {
   else if (cfg.labelPlace === 'Inside' || cfg.labelPlace === 'Above') bx = x + w / 2;
   const by = cfg.labelPlace === 'Above' ? y - r - h - 2 : y - fs - 2;
   // a caption that would print off the left edge flips to the other side of its own circle
-  if (bx - w - 6 < 0) bx = x + r + 4 + w;
+  if (bx - w - 6 < left) bx = x + r + 4 + w;
 
   const box = { x0: bx - w - 6, y0: by - 2, x1: bx + 2, y1: by + h + 2 };
   if (cfg.smartOverlap) {
@@ -306,8 +313,8 @@ export function drawSizeKeys(ctx, geom, keys) {
     const basis = cfg.label ? `${cfg.label} / ${basisName}` : basisName;
     const basisW = ctx.measureText(basis).width;
     const rowW = cellW.reduce((a, b) => a + b, 0) + gap * cellW.length + basisW;
-    let x = geom.barsW - 12 - rowW;
-    if (x < 8) x = 8;
+    let x = (geom.left || 0) + geom.barsW - 12 - rowW;
+    if (x < (geom.left || 0) + 8) x = (geom.left || 0) + 8;
     const cy = foot - fs - 4 - rMax;
 
     for (let i = 0; i < steps.length; i++) {
@@ -387,7 +394,8 @@ export function drawMarkTip(ctx, geom, hit, font) {
      readout for whoever is not looking. */
   let bx = hit.x + hit.r + 8;
   let by = hit.y - hit.r - bh - 6;
-  if (bx + bw > geom.barsW) bx = Math.max(2, hit.x - hit.r - 8 - bw);
+  const paneLeft = geom.left || 0;
+  if (bx + bw > paneLeft + geom.barsW) bx = Math.max(paneLeft + 2, hit.x - hit.r - 8 - bw);
   if (by < geom.clipTop + 2) by = Math.min(geom.clipBottom - bh - 2, hit.y + hit.r + 8);
 
   const tone = hit.kind === 'liq'
@@ -429,16 +437,16 @@ export function drawLiveFlow(ctx, trades, geom, cfg, flow, nowMs) {
      which the chart widens to hold it - so a queue position can never be mistaken for a time. The
      step is then scaled to fit the configured window into whatever that space actually is, which
      keeps the same number of SECONDS on screen rather than the same number of pixels. */
-  const laneLo = Number.isFinite(geom.flowLo) ? geom.flowLo : geom.barsW;
-  const laneHi = Number.isFinite(geom.flowHi) ? geom.flowHi : geom.barsW;
+  const laneLo = Number.isFinite(geom.flowLo) ? geom.flowLo : (geom.left || 0) + geom.barsW;
+  const laneHi = Number.isFinite(geom.flowHi) ? geom.flowHi : (geom.left || 0) + geom.barsW;
   const lane = flow.keepOffCandles && laneHi - laneLo > 24;
   const laneW = Math.max(20, laneHi - laneLo);
   const width = Math.max(20, flow.drawWindowWidth);
   const anchorX = lane
     ? (dir < 0 ? laneHi - 2 : laneLo + 2)
     : (flow.anchorToLast
-      ? Math.min(geom.barsW - 2, geom.lastBarX + flow.anchorPaddingLeft)
-      : geom.barsW - flow.drawWindowPaddingRight);
+      ? Math.min((geom.left || 0) + geom.barsW - 2, geom.lastBarX + flow.anchorPaddingLeft)
+      : (geom.left || 0) + geom.barsW - flow.drawWindowPaddingRight);
   const laneFit = lane ? Math.min(1, laneW / width) : 1;
 
   /* THE TAPE IS FILLS; THE PANEL IS ORDERS.
@@ -470,7 +478,7 @@ export function drawLiveFlow(ctx, trades, geom, cfg, flow, nowMs) {
     if (dir < 0 && x < anchorX - width) continue;
     if (dir > 0 && x > anchorX + width) continue;
     if (lane && (x < laneLo || x > laneHi)) continue;
-    if (x < -20 || x > (lane ? laneHi : geom.barsW) + 20) continue;
+    if (x < (geom.left || 0) - 20 || x > (lane ? laneHi : (geom.left || 0) + geom.barsW) + 20) continue;
 
     const r = radiusOf(t.usd, scale, cfg);
     const y = geom.yOf(t.p);
