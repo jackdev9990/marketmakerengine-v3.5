@@ -23,7 +23,7 @@
  * the position closes. See fetchHlPortfolio in src/venues/hyperliquid.ts.
  */
 
-import { PALETTE } from './draw.js';
+import { PALETTE, snapTextOn } from './draw.js';
 
 /* HL keeps one bucket per window and these are four it publishes. `perp*` exists too; the page's
    own totals are combined, so combined is what this draws. */
@@ -232,7 +232,8 @@ export function createWalletChart(host) {
       cv.style.width = `${w}px`;
       cv.style.height = `${h}px`;
     }
-    const ctx = cv.getContext('2d');
+    /* Text on the device grid - see snapTextOn. */
+    const ctx = snapTextOn(cv.getContext('2d'));
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
 

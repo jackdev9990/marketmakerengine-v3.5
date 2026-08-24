@@ -53,7 +53,7 @@
 import { lucide } from './icons.js';
 import { showMenuAt } from './menu.js';
 import { askText, askConfirm } from './ask.js';
-import { full, short } from './draw.js';
+import { full, short, snapTextOn } from './draw.js';
 import { setTicker, assetOf } from './ticker.js';
 import { hasArt, wantArt, retryArt, artUrl, forgetArt, onArt } from './logo-cache.js';
 
@@ -235,7 +235,9 @@ function drawSpark(cv, pts) {
     cv.width = Math.round(w * dpr);
     cv.height = Math.round(h * dpr);
   }
-  const ctx = cv.getContext('2d');
+  /* Text on the device grid - see snapTextOn. Every row's price changes on a tick, so this list
+     is redrawn constantly and any softness in it is on screen permanently. */
+  const ctx = snapTextOn(cv.getContext('2d'));
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
   if (!pts || pts.length < 2) return;
