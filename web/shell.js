@@ -287,6 +287,11 @@ function render() {
   for (const f of frames.values()) {
     const send = () => f.contentWindow?.postMessage({ t: 'layout', panels }, '*');
     send();
+    /* ONE pending listener per frame, not one per render. `once` clears it when the frame loads,
+       but a frame that never loads again kept every closure it was ever handed - and the day it
+       did load, it got the same message a dozen times. */
+    if (f._layoutOnLoad) f.removeEventListener('load', f._layoutOnLoad);
+    f._layoutOnLoad = send;
     f.addEventListener('load', send, { once: true });
   }
 

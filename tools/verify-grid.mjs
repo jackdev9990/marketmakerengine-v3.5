@@ -213,11 +213,11 @@ await act('splitDown', 'split down', 1, 3);
 {
   const before = loads;
   const had = (await ids()).length;
+  const fresh = 4 - had;              // seats the preset had to create
   await page.evaluate(() => window.postMessage({ t: 'shell-action', name: 'grid2x2' }, '*'));
-  await settleAt(4);
+  await settleAt(4, fresh, before);
   const cost = loads - before;
   const n = await cells();
-  const fresh = 4 - had;              // seats the preset had to create
   if (n !== 4) fail(`four-up: ${n} cells, expected 4`);
   else if (cost !== fresh) fail(`four-up: loaded ${cost} panel document(s) for ${fresh} new seat(s) - ${cost - fresh} pane(s) already open were thrown away`);
   else pass(`four-up: 4 cells, ${cost} new document(s), every pane already open kept`);
