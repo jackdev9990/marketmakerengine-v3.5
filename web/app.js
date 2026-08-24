@@ -202,7 +202,7 @@ const S = {
   catalogue: [],
   pairs: [],
   oiSets: [],
-  big: { days: new Map(), limit: [], market: [], loading: false, error: null, have: 0, want: 0 },
+  big: { days: new Map(), limit: [], market: [], loading: false, error: null, have: 0, want: 0, onScreen: 0 },
   /* Every big trade and liquidation drawn on the last frame, and the key of the one the pointer is
      inside. Declared here rather than sprung into existence by the first pointer move, so a reader
      of this object can see the whole of what a frame publishes. */
@@ -1402,6 +1402,16 @@ function loadedDays() {
   const d = new Date(Date.UTC(last.getUTCFullYear(), last.getUTCMonth(), last.getUTCDate()));
   const first = new Date(span.from);
   const floor = Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), first.getUTCDate());
+  /* HOW MANY DAYS ARE ACTUALLY ON SCREEN, as well as how many will be fetched. On a month chart
+     the window spans a year and the cap fetches four days of it: "4 of 4 days loaded" would be
+     true of the fetch and a lie about the chart, so the row counts the days it can SEE. */
+  let onScreen = 0;
+  const walk = new Date(d.getTime());
+  while (walk.getTime() >= floor && onScreen < 400) {
+    onScreen++;
+    walk.setUTCDate(walk.getUTCDate() - 1);
+  }
+  S.big.onScreen = onScreen;
   while (d.getTime() >= floor && out.length < BIG_MAX_DAYS) {
     out.push(d.toISOString().slice(0, 10));
     d.setUTCDate(d.getUTCDate() - 1);
@@ -1439,14 +1449,15 @@ function rebuildBig(days) {
  * before them. Said out loud on the legend row, that is a load in progress; unsaid, it is a chart
  * quietly claiming nothing large traded on Tuesday. */
 function bigDayNote() {
-  if (!S.big.want || S.big.have >= S.big.want) return '';
-  return ` - ${S.big.have} of ${S.big.want} days loaded${S.big.loading ? ', reading' : ''}`;
+  const total = Math.max(S.big.want || 0, S.big.onScreen || 0);
+  if (!total || S.big.have >= total) return '';
+  return ` - ${S.big.have} of ${total} days loaded${S.big.loading ? ', reading' : ''}`;
 }
 
 async function loadBigTrades() {
   const want = cfg('btLimit.show') || cfg('btMarket.show') || cfg('btPane.show');
   if (!want || !S.date) {
-    S.big = { days: S.big.days ?? new Map(), limit: [], market: [], loading: false, error: null, have: 0, want: 0 };
+    S.big = { days: S.big.days ?? new Map(), limit: [], market: [], loading: false, error: null, have: 0, want: 0, onScreen: 0 };
     return;
   }
   const days = loadedDays();
@@ -2931,7 +2942,17 @@ function draw() {
     const key = `${S.venue}|${S.symbol}|${dayOf(bars[0].timeStart)}|${dayOf(bars[bars.length - 1].timeStart)}`;
     if (key !== S.visDaysKey) {
       S.visDaysKey = key;
-      S.visSpan = { from: bars[0].timeStart, to: bars[bars.length - 1].timeStart };
+      /* The last bar's START is not the last moment on screen: on a month chart it is the first of
+         the month, so "the days on screen" walked back from four weeks ago and loaded four days
+         nobody was looking at. The window ends where the last bar ends, or now, whichever is
+         sooner. */
+      S.visSpan = {
+        from: bars[0].timeStart,
+        /* tfMinutes(), not the geometry's tfMs: that constant is declared further down this
+           function and reading it here is a temporal dead zone - the gate catches it, and the
+           cost of the second call once per view change is nothing. */
+        to: Math.min(Date.now(), bars[bars.length - 1].timeStart + tfMinutes() * 60_000),
+      };
       // out of the frame: a fetch started inside draw() would run while the canvas is half painted
       setTimeout(() => { loadBigTrades(); }, 0);
     }

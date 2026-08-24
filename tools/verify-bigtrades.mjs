@@ -280,6 +280,45 @@ cfg.show = true;
   else ok('a print with no bar to stand on is not drawn');
 }
 
+/* ------------- 5b. a calendar bucket is as long as the calendar says, not as long as the label */
+
+{
+  /* Three month bars, the middle one 31 days. The app's xOfPrint measures a bar by the distance
+     to the next bar for calendar spans; a print on the 31st must land inside its own bar rather
+     than past the end of it. This mirrors that rule so a change to it fails here too. */
+  const M = 24 * 60 * MIN;
+  const bars = [
+    { timeStart: Date.UTC(2026, 5, 1) },   // June, 30 days
+    { timeStart: Date.UTC(2026, 6, 1) },   // July, 31 days
+    { timeStart: Date.UTC(2026, 7, 1) },   // August
+  ];
+  const tfMs = 30 * M;                     // what the "1M" label claims a month is
+  const bw = 100;
+  const xOfPrint = (ms) => {
+    if (ms < bars[0].timeStart || ms >= bars[bars.length - 1].timeStart + tfMs) return NaN;
+    let lo = 0; let hi = bars.length - 1;
+    while (lo < hi) { const m = (lo + hi + 1) >> 1; if (bars[m].timeStart <= ms) lo = m; else hi = m - 1; }
+    const nextStart = bars[lo + 1] ? bars[lo + 1].timeStart : bars[lo].timeStart + tfMs;
+    const span = nextStart - bars[lo].timeStart;   // calendar: the distance to the next bar
+    const into = ms - bars[lo].timeStart;
+    if (into >= span) return NaN;
+    return lo * bw + (into / span) * bw;
+  };
+  const geom = {
+    barsW: 300, clipTop: 0, clipBottom: 400,
+    yOf: (p) => 400 - (p - 76_000) / 10,
+    xOfTime: xOfPrint, xOfPrint, lastBarX: 300,
+  };
+  const onThe31st = [{ t: Date.UTC(2026, 6, 31, 12), p: 77_000, usd: 5_000_000, side: 'buy' }];
+  const ctx = recCtx();
+  drawBigTrades(ctx, onThe31st, geom, { ...cfg, sensitivity: 0 });
+  const drawn = bodies(ctx);
+  if (!drawn.length) fail('a print on the 31st of a month bar was dropped as if it were in a hole');
+  else if (drawn[0].x < bw || drawn[0].x >= bw * 2) {
+    fail(`a print on the 31st landed at x=${drawn[0].x.toFixed(1)}, outside its own month bar`);
+  } else ok('a print on the 31st sits inside the month bar it belongs to');
+}
+
 /* -------------------------------------------- 6. liquidations follow the same rules */
 
 {
