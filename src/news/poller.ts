@@ -24,7 +24,7 @@
  * distrust a feed, because it looks identical to a quiet news day.
  */
 import { createHash } from 'node:crypto';
-import { parseFeed, parseX, parseTelegram, trimPublisher, stripLeadingFlags, type RawItem } from './parse.js';
+import { parseFeed, parseX, parseTelegram, trimPublisher, stripLeadingFlags, stripTrailingLink, type RawItem } from './parse.js';
 import { SOURCES, BY_ID, X_DEFAULT_ON, isJunk, publicSources } from './sources.js';
 import { tagFor, admits } from './tag.js';
 import { add, canonicalUrl, loadRecent, ringSize, setSourceFilter } from './store.js';
@@ -151,8 +151,15 @@ const hash = (s: string) => createHash('sha1').update(s).digest('hex').slice(0, 
 
 function toItem(src: Source, raw: RawItem, now: number): NewsItem {
   /* Cleaned once, here, for the same reason the tagger runs here: four panels can be showing this
-     feed and a title tidied per panel would be tidied four times and could disagree with itself. */
-  const title = stripLeadingFlags(src.kind === 'gnews' ? trimPublisher(raw.title, src.name) : raw.title);
+     feed and a title tidied per panel would be tidied four times and could disagree with itself.
+   *
+   * BOTH RULES, AT INGEST, FOR EVERY SOURCE - and the second one had a hole. The trailing-link rule
+   * was written inside the X reader, where the problem was found, and store.ts then applied it on
+   * READ so the rows already on disk were cleaned too. Between those two sat the live stream: a
+   * Telegram row mirroring an X post arrives with its t.co intact, goes straight into the ring, and
+   * is served from memory until the next restart re-reads the day file. Exactly one row was doing
+   * that when the deploy was checked against production. */
+  const title = stripTrailingLink(stripLeadingFlags(src.kind === 'gnews' ? trimPublisher(raw.title, src.name) : raw.title));
   const seed = raw.guid || canonicalUrl(raw.url) || title;
   /* GOOGLE NEWS PUBLISHES NO SUMMARY, it publishes a block of markup listing the other outlets
      that carried the story - "Google News" among them. Feeding that to the tagger is how a story
