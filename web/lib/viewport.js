@@ -100,7 +100,11 @@ export function holdBarWidth(vp, prevPlotW, plotW, total) {
      volatile session on purpose - "four to eight bars of ladder is a normal working view" - and
      clamping that to the zoom floor of eight doubled the visible bars the first time the window
      moved a pixel. A limit is for gestures that ask to cross it, not for one that did not. */
-  const lo = Math.min(ZOOM.min, vp.count);
+  /* Widened in BOTH directions, and the second is not symmetry for its own sake: taking the
+     floor as min(limit, count) alone PINNED a four-bar view at four, so the pane could be halved
+     and the bars would simply grow again - the stretch, back on the shrinking side only, which is
+     exactly how it measured on the live site. One bar is the real floor. */
+  const lo = Math.max(1, Math.min(ZOOM.min, vp.count, want));
   const hi = Math.max(ZOOM.max, vp.count);
   const next = Math.max(lo, Math.min(hi, want));
   if (Math.abs(next - vp.count) < 1e-6) return false;
