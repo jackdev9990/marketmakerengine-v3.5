@@ -3103,7 +3103,15 @@ function draw() {
    * profile and the CPR column, because that is the order the columns are laid out in. A flow
    * clipped to the bar area therefore had two pixels to live in and drew nothing at all. */
   const flowLo = cplW + barsW + profW + cprW;
-  const geomBase = { plotW, barsW, left: cplW, yOf, barX, barW: bw, tick, clipTop: 0, clipBottom: L.price.h, xOfTime, xOfPrint, flowLo, flowHi: plotW, dpr: Math.min(2, devicePixelRatio || 1), crisp: still };
+  /* ONE FRAME, ONE LIST OF LABEL BOXES.
+   *
+   * Each overlay used to declutter against its OWN captions and nothing else, so a level tag and
+   * a big-trade caption at the same height printed straight through one another - two boxes, four
+   * lines of text, one unreadable stack. Whoever draws first reserves its rectangles here and
+   * whoever draws later steps around them. Rebuilt every frame, because a stale reservation is a
+   * caption that silently stops appearing. */
+  const reserved = [];
+  const geomBase = { plotW, barsW, left: cplW, yOf, barX, barW: bw, tick, clipTop: 0, clipBottom: L.price.h, xOfTime, xOfPrint, flowLo, flowHi: plotW, reserved, dpr: Math.min(2, devicePixelRatio || 1), crisp: still };
 
   /* The bars occupy [cplW, cplW + barsW), NOT the whole plot: the CPL gutter is to their left and
      the composite profile and CPR column to their right. Every hit test, drag and zoom outside
@@ -4532,6 +4540,10 @@ function draw() {
         shortNumbers: cfg('oi.shortNumbers'), showLastValue: cfg('oi.showLastValue'),
         fillSession: cfg('oi.fillSession'), fillOpacity: cfg('oi.fillOpacity'),
         zigZag: cfg('oi.zigZag'), zigZagMinPct: cfg('oi.zigZagMinPct'),
+        /* "Session" here has to mean the session the rest of the chart means. The CVD pane has
+           always been given this; the open-interest pane was not, so one setting produced two
+           different days on one screen. */
+        sessionOffsetMs: sessionOffsetMs(),
       },
         S.oi.slice(view.from, view.to + 1),
         /* the WHOLE loaded series, so "Full data" has something to be full of - the slice above is
@@ -4550,6 +4562,7 @@ function draw() {
           zeroLine: cfg(`${pane.id}.zeroLine`),
           openColor: cfg(`${pane.id}.openColor`),
           exitColor: cfg(`${pane.id}.exitColor`),
+          sessionOffsetMs: sessionOffsetMs(),
           zigZag: cfg(`${pane.id}.zigZag`),
           zigZagMinPct: cfg(`${pane.id}.zigZagMinPct`),
         },
@@ -4611,6 +4624,8 @@ function draw() {
       drawFpbs(ctx, pane, bars, pg, {
         rowSpec: cfg('fpbs.rowSpec'), hideZeros: cfg('fpbs.hideZeros'), legendLeft: cfg('fpbs.legendLeft'),
         zone: tz(),
+        /* Its CVD rows offer a "Session" basis, and a session is whatever `data.session` says. */
+        sessionOffsetMs: sessionOffsetMs(),
         colorGradeSteps: cfg('fpbs.colorGradeSteps'), colorGradeStopPct: cfg('fpbs.colorGradeStopPct'),
         minTextWidth: cfg('fpbs.minTextWidth'), textAlign: cfg('fpbs.textAlign'),
         showLabel: cfg('fpbs.showLabel'), showLabelBg: cfg('fpbs.showLabelBg'),

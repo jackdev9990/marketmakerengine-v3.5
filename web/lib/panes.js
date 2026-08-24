@@ -381,13 +381,14 @@ function histPane(ctx, pane, bars, geom, cfg, label, valueOf, frameless) {
  *
  * Returns one baseline per bar. A day whose first bars have no sample yet inherits the carried
  * reading, which is what "the day opened here" means when the venue had not published by 00:00. */
-function dayBaselines(series, bars) {
+function dayBaselines(series, bars, offsetMs = 0) {
   const base = new Array(series.length).fill(null);
   let day = null;
   let cur = null;
   for (let i = 0; i < series.length; i++) {
     const b = bars[i];
-    const d = b ? Math.floor(b.timeStart / 86_400_000) : day;
+    /* The same session the rest of the chart means - see sessionStartIndex. */
+    const d = b ? Math.floor((b.timeStart - offsetMs) / 86_400_000) : day;
     if (d !== day) {
       day = d;
       /* The day opens at this bar's OPEN, not its close: the close already contains the day's
@@ -519,7 +520,7 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
    *
    * Session is the day the newest bar in view belongs to. */
   const scaleFrom = cfg.lineType === 'Visible range' ? oiBars
-    : cfg.lineType === 'Session' ? oiBars.slice(sessionStartIndex(bars))
+    : cfg.lineType === 'Session' ? oiBars.slice(sessionStartIndex(bars, cfg.sessionOffsetMs || 0))
       : (fullOi && fullOi.length ? fullOi : oiBars);
   const src = scaleFrom.some(Boolean) ? scaleFrom : oiBars;
   let [lo, hi] = extent(src.flatMap((o) => (o ? [o.high, o.low] : [])));
@@ -542,7 +543,7 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
    * it is drawn FIRST so the candles stand on it rather than behind it. This is the "Fill session
    * histogram" control - "Histogram mode" below is a separate thing, and conflating them is what
    * produced a flat single-colour wash under a pane that is supposed to show the day's net change. */
-  const base = dayBaselines(series, bars);
+  const base = dayBaselines(series, bars, cfg.sessionOffsetMs || 0);
   if (cfg.fillSession !== false) {
     fillDayField(ctx, series, base, y, inner, barX, barW, (cfg.fillOpacity ?? 13) / 100, pdpr);
     strokeDayBaseline(ctx, series, base, y, inner, barX, barW);
@@ -813,7 +814,7 @@ export function drawNetSide(ctx, pane, bars, geom, cfg, oiBars, side) {
        CVD: from the session open, from the left edge of what is on screen, or from the beginning
        of the loaded window. A cumulative series without a stated origin is not a measurement. */
     const startAt = cfg.scope === 'Full data' ? 0
-      : cfg.scope === 'Session' ? sessionStartIndex(bars)
+      : cfg.scope === 'Session' ? sessionStartIndex(bars, cfg.sessionOffsetMs || 0)
         : 0; // 'Visible range' - these bars ARE the visible range
     const net = [];
     let run = 0;
@@ -921,12 +922,20 @@ function drawZigZag(ctx, net, barX, y, minPct) {
   ctx.restore();
 }
 
-/** The index of the first bar of the last session in view, for a session-scoped total. */
-function sessionStartIndex(bars) {
+/**
+ * The index of the first bar of the last session in view, for a session-scoped total.
+ *
+ * TAKES THE SESSION OFFSET, which it used to throw away. `data.session` carries a real one - Hong
+ * Kong two hours, London seven, NASDAQ thirteen and a half - and the CVD pane has always honoured
+ * it. The open-interest and net-side panes did not, so on one chart with one setting the pane
+ * marked "Session" meant the UTC day in two places and the chosen session in a third.
+ */
+function sessionStartIndex(bars, offsetMs = 0) {
   if (!bars.length) return 0;
-  const lastDay = Math.floor(bars[bars.length - 1].timeStart / 86_400_000);
+  const day = (t) => Math.floor((t - offsetMs) / 86_400_000);
+  const lastDay = day(bars[bars.length - 1].timeStart);
   for (let i = bars.length - 1; i >= 0; i--) {
-    if (Math.floor(bars[i].timeStart / 86_400_000) !== lastDay) return i + 1;
+    if (day(bars[i].timeStart) !== lastDay) return i + 1;
   }
   return 0;
 }
@@ -1106,7 +1115,7 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
         const base = vals.find((v) => v != null) ?? 0;
         vals = vals.map((v) => (v == null ? v : v - base));
       } else if (ct === 'Session') {
-        const si = sessionStartIndex(bars);
+        const si = sessionStartIndex(bars, cfg.sessionOffsetMs || 0);
         const base = (si > 0 && si < vals.length ? vals[si] : vals.find((v) => v != null)) ?? 0;
         vals = vals.map((v) => (v == null ? v : v - base));
       }
