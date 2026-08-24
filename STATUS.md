@@ -89,10 +89,13 @@ tabs, so a saved desk comes back in the arrangement it was saved in.
 
 | | coverage |
 |---|---|
-| **Bybit BTCUSD inverse, $1/1m base** | **COMPLETE: 2,513 days, 2019-10-01 → yesterday, 4.20B trades, zero gaps** |
+| **Bybit BTCUSD inverse, $1/1m base** | **COMPLETE: 2,520 days, 2019-10-01 → yesterday, 4.20B trades, zero gaps** |
 | Bybit BTCUSD inverse, $10/15m + $5/5m | complete / recent 180d |
-| Binance spot, 1m base, 181d each | BTC, ETH, SOL, XRP, DOGE, BNB |
-| Binance USDT-perp, 1m base, 181d each | BTC, ETH, SOL, XRP, DOGE, BNB |
+| Bybit USDT-perp, 1m base, 187d each | BTC, ETH, SOL, XRP, DOGE |
+| Bybit SPOT, 1m base, 187d | BTCUSDT |
+| Binance spot, 1m base, 187d each | BTC, ETH, SOL, XRP, DOGE, BNB |
+| Binance USDT-perp, 1m base, 187d each | BTC, ETH, SOL, XRP, DOGE, BNB |
+| Coinbase spot, 1m base, 23d | BTC-USD — no bulk archive anywhere, so it is walked a page at a time |
 | **Open interest, 5-min, ~1,700-1,900 days each** | BTC (cm+um), ETH (cm+um), SOL, XRP, DOGE |
 | Symbol catalogue | 8,441 symbols, 3,065 pairs; anything else fetches on demand from the picker |
 
@@ -100,6 +103,23 @@ Total ~15 GB. Open interest comes from Binance's free bulk metrics archive - the
 long/short ratios, which is what Net Longs / Net Shorts uses. The OI pane resolves the series for
 the chart's own symbol and names it; Bybit publishes no OI archive, so it is Binance's OI and
 labelled as such.
+
+**FIVE VENUES, ALL LIVE.** `bybit` (inverse + linear perps), `bybit-spot`, `binance-um`,
+`binance-spot`, `coinbase`. Each has a websocket tape recording into the journal and folding into
+the warehouse on the quarter hour, and each is repaired by the venue's own archive when it
+publishes. Bybit spot had to be its own venue id: `BTCUSDT` names a linear perp AND a spot pair
+on the same exchange. Coinbase publishes no bulk archive at all, so its history is walked
+`?after=` a thousand trades at a time - 1.9M trades and about eight minutes per day - which is
+why the picker's fetch button is capped at two days there and thirty everywhere else.
+
+**PARITY IS MEASURED, NOT CLAIMED.** Exocharts keeps its own raw tape on the owner's machine, and
+`npm run verify:exo` rebuilds our served bars and diffs them against it cell by cell. On
+2026-08-22, 15m over $20 rows: bybit/BTCUSD 1,331 cells and **zero apart, +0.000%**;
+binance-spot/BTCUSDT 1,336 cells, **zero apart**; bybit-spot zero short; coinbase 4 cells of 1,380
+(-0.026%), which is microseconds - Coinbase stamps finer than a millisecond, so a print at .9995
+of a second lands either side of a bar edge. Two differences that are NOT ours and are reported
+as such: Exocharts merges the venue's liquidation stream into cluster volume (no venue's trade
+archive carries those prints), and on Binance its live capture drops prints ours has.
 
 ## News
 
