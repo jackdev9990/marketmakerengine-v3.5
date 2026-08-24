@@ -51,6 +51,7 @@
     "verify:liveseed": "tsx tools/verify-liveseed.ts",
     "verify:exo": "node tools/verify-exo.mjs",
     "verify:polish": "node tools/verify-polish.mjs",
+    "verify:venues": "node tools/verify-venues.mjs",
     "verify:glide": "node tools/verify-glide.mjs",
     "verify:eol": "node tools/verify-eol.mjs .",
     "verify:journal": "npx tsx tools/verify-journal.mjs",

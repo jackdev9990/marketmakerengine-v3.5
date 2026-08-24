@@ -133,8 +133,13 @@ async function fetchCategory(category: string): Promise<void> {
 
   const table = TABLES[category];
   if (!table) return;
-  /* Bybit's table is the only paged one; everything else answers whole in a single response. */
-  const venueKey = category.startsWith('bybit') ? 'bybit' : category;
+  /* THE KEY THE LOOKUP WILL USE, and `startsWith('bybit')` was not it. The two derivative
+     categories - `bybit:linear` and `bybit:inverse` - are one venue id, `bybit`. `bybit-spot` is
+     a DIFFERENT venue id that also starts with those five letters, so it wrote its ticks under
+     `bybit:` and then looked for them under `bybit-spot:` and found nothing - and worse, spot's
+     BTCUSDT overwrote the linear perp's entry for the same symbol. The tick control on the spot
+     chart fell back to a configured 0.10 while the perp beside it used the venue's own step. */
+  const venueKey = category === 'bybit:linear' || category === 'bybit:inverse' ? 'bybit' : category;
 
   const job = (async () => {
     let cursor = '';
