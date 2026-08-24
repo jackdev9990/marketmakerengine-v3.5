@@ -89,6 +89,7 @@
     "verify:tdz": "node tools/verify-tdz.mjs",
     "verify:dashes": "node tools/verify-dashes.mjs",
     "verify:flows": "node tools/verify-flows.mjs",
+    "verify:widths": "node tools/verify-widths.mjs",
     "verify:chain": "tsx tools/verify-chain.mjs",
     "verify:flowsfilters": "node tools/verify-flows-filters.mjs",
     "verify:hlliq": "node tools/verify-hlliq.mjs",
