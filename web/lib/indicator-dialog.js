@@ -17,7 +17,7 @@ import { saveSettings, defaults } from './settings.js';
 import { openTemplates } from './templates.js';
 import { askConfirm } from './ask.js';
 import { renderPage } from './settings-dialog.js';
-import { markerPages, markerActionValues } from './settings-exo.js';
+import { markerPages, markerActionValues, markerColorFollowers } from './settings-exo.js';
 import { PAGES, GROUP_TO_PAGE } from './settings-layout.js';
 import { openWindow, closeWindow } from './window.js';
 import { lucide } from './icons.js';
@@ -571,11 +571,20 @@ function paint(id, spec, api) {
      of the number field being typed into. */
   const gates = new Set((page.rows || []).map((r) => r && r.gate).filter(Boolean));
 
-  const commit = (g, k, value) => {
+  const commit = (g, k, value, was) => {
+    /* A period's colour is a default for its levels - see markerColorFollowers. `was` is what it
+       held before the picker opened; the live preview has already overwritten the field. */
+    const follow = k === 'color' ? markerColorFollowers(S, g, value, was) : null;
     S[g].fields[k].value = value;
+    if (follow) {
+      for (const [path, v] of Object.entries(follow)) {
+        const [fg, fk] = path.split('.');
+        if (S[fg] && S[fg].fields[fk]) S[fg].fields[fk].value = v;
+      }
+    }
     saveSettings(S);
     api.apply();
-    if (gates.has(`${g}.${k}`)) paint(id, spec, api);
+    if (follow || gates.has(`${g}.${k}`)) paint(id, spec, api);
   };
 
   const root = el('div', 'set-root ind-root');

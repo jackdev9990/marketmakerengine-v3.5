@@ -16,7 +16,7 @@ import { saveSettings, resetSettings, defaults } from './settings.js';
 import { makePick } from './menu.js';
 import { askConfirm, notice } from './ask.js';
 import { TABS, PAGES, GROUP_TO_PAGE } from './settings-layout.js';
-import { markerActionValues } from './settings-exo.js';
+import { markerActionValues, markerColorFollowers } from './settings-exo.js';
 import { colorField } from './color-field.js';
 import { posField } from './pos-field.js';
 import { DASH_PATTERNS } from './draw.js';
@@ -165,9 +165,14 @@ function buildControl(path, S, commit, preview) {
        need - but it is no longer the DEFAULT gesture, because a 250px operating-system panel
        landing in the middle of a settings dialog buries the thing most people came to do, which
        is type a hex code they already have. */
+    /* WHAT IT WAS BEFORE THE PICKER OPENED. The preview below writes the tree as the pointer
+       moves - that is how a colour can be judged against the chart - so by the time the commit
+       lands the old value is gone. A period colour needs it to know which levels were following
+       it, and this is the last moment it is still readable. */
+    const was = field.value;
     input = colorField(
       field.value,
-      (v) => commit(g, k, v),
+      (v) => commit(g, k, v, was),
       /* live preview: the tree value moves and the chart repaints, but nothing saves - commit
          alone writes to disk, so Cancel simply replays the old value through the same door */
       preview ? (v) => preview(g, k, v) : undefined,
@@ -670,10 +675,20 @@ function paint(api, opts = {}) {
   if (!pages.some((p) => p.id === state.page)) state.page = pages[0] ? pages[0].id : null;
   const page = pages.find((p) => p.id === state.page);
 
-  const commit = (g, k, value) => {
+  const commit = (g, k, value, was) => {
+    /* A period's colour is a default for its levels - see markerColorFollowers. `was` is what it
+       held before the picker opened, because the live preview has already overwritten it. */
+    const follow = k === 'color' ? markerColorFollowers(S, g, value, was) : null;
     S[g].fields[k].value = value;
+    if (follow) {
+      for (const [path, v] of Object.entries(follow)) {
+        const [fg, fk] = path.split('.');
+        if (S[fg] && S[fg].fields[fk]) S[fg].fields[fk].value = v;
+      }
+    }
     saveSettings(S);
     api.apply();
+    if (follow) paint(api);
   };
 
   /* Buttons a panel can carry: the reference has a "Manage Sessions" button and per-group

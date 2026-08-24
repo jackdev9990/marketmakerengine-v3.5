@@ -21,6 +21,7 @@
 import { periodLevels, markerWindow, mergeMarkerSeries } from '../web/lib/levels.js';
 import { buildMarkerConfig, roundTo, partialPeriods, labelBox, resolvePos, isUnsupported, withheldPeriods,
   chosenLevels } from '../web/lib/markers.js';
+import { markerColorFollowers } from '../web/lib/settings-exo.js';
 import { markerPresetValues, MARKER_PRESETS, MARKER_PERIODS } from '../web/lib/settings-exo.js';
 import { defaults } from '../web/lib/settings.js';
 import { POS_VALUES, readPos, posLabel } from '../web/lib/pos-field.js';
@@ -494,6 +495,31 @@ check('while the periods that are whole are not flagged',
       && ['mrkDay', 'mrkPrevDay', 'mrkWeek', 'mrkPrevWeek', 'mrkMonth', 'mrkPrevMonth']
         .every((g) => t[g].fields.extendLeft.value === false));
   check('and they are drawn dotted', t.mrk.fields.lineStyle.value === 'Dotted');
+}
+
+
+/* ------------------------------------ a period's colour is a DEFAULT, not a decoration
+
+ * Every level carries its own line colour and its own label colour, and the renderer reads the
+ * level's copy first - so the swatch beside "Show today" could never change a pixel. It behaves
+ * like the default it is now: levels still holding the old period colour follow the new one, and a
+ * level somebody coloured by hand keeps what they chose. */
+{
+  const t = defaults();
+  const before = t.mrkDay.fields.color.value;
+  t.mrkDay.fields.pocLine.value = '#123456';          // one level, coloured by hand
+  const follow = markerColorFollowers(t, 'mrkDay', '#ff00ff', before);
+  check('changing a period colour moves the levels that were following it',
+    follow && follow['mrkDay.openLine'] === '#ff00ff' && follow['mrkDay.vahLabel'] === '#ff00ff',
+    follow ? `${Object.keys(follow).length} followers` : 'null');
+  check('and leaves a level that was coloured by hand alone',
+    follow && !('mrkDay.pocLine' in follow), 'pocLine was hand-picked');
+  check('seventeen of the eighteen follow, since one was taken',
+    follow && Object.keys(follow).length === 17, `${follow ? Object.keys(follow).length : 0}`);
+  check('a group that is not a marker period is left alone',
+    markerColorFollowers(t, 'colors', '#ff00ff', before) === null);
+  check('and so is a colour that did not change',
+    markerColorFollowers(t, 'mrkDay', before, before) === null);
 }
 
 

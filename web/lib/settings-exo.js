@@ -1400,6 +1400,44 @@ export function markerTagReset() {
   return out;
 }
 
+/**
+ * A PERIOD'S COLOUR, applied to the levels that were still following it.
+ *
+ * The swatch beside "Show today" did nothing at all. Every one of the nine levels carries its own
+ * line colour and its own label colour, all nine initialised to the period colour, and the
+ * renderer reads the level's copy first - so the period colour was a control that could never
+ * change a pixel. Nine levels times two colours times six periods is a hundred and eight swatches
+ * with a dead one sitting above each set of them.
+ *
+ * It is a DEFAULT, so it behaves like one: levels still holding the old period colour follow the
+ * new one, and a level somebody has coloured by hand keeps what they chose. That is the rule
+ * everywhere else in this tree, and it is the one a reader assumes without being told.
+ *
+ * PREV IS PASSED IN, not read back. The colour control PREVIEWS while the picker is open - it
+ * writes the tree and repaints so a colour can be judged against the chart - so by the time the
+ * commit lands, the old value is long gone from the field. The caller captures it when the
+ * control is built, which is the last moment it is still true.
+ *
+ * @param {object} S     the settings tree
+ * @param {string} group a marker period group id
+ * @param {string} next  the colour being committed
+ * @param {string} prev  what the period colour was before the picker opened
+ * @returns {Record<string, string>|null} settings path -> colour, or null when it does not apply
+ */
+export function markerColorFollowers(S, group, next, prev) {
+  if (!/^mrk(Day|PrevDay|Week|PrevWeek|Month|PrevMonth)$/.test(group || '')) return null;
+  const g = S && S[group];
+  if (!g || !g.fields || !prev || prev === next) return null;
+  const out = {};
+  for (const key of ALL_LEVEL_KEYS) {
+    for (const suffix of ['Line', 'Label']) {
+      const f = g.fields[`${key}${suffix}`];
+      if (f && f.value === prev) out[`${group}.${key}${suffix}`] = next;
+    }
+  }
+  return Object.keys(out).length ? out : null;
+}
+
 export function markerActionValues(action) {
   const a = String(action || '');
   if (a.startsWith('mrkPreset:')) return markerPresetValues(a.slice('mrkPreset:'.length));
