@@ -907,8 +907,11 @@ export function defaults() {
         /* Blue up, red down - the reference's own OI pair, restored at the owner's word after
            one evening as teal/coral: "still do red and blue candles, like Exocharts." OI is not
            buy-and-sell, and the blue is what says so. */
-        oiUp: color('OI Color Up', '#3f7fd4'),
-        oiDown: color('OI Color Down', '#d8483c'),
+        /* Sentence case and British, like every other label in this group - "CVD line", "Rekt
+           long", "Session marker". These two were Title Case American, which is the reference
+           tool's own spelling and belongs in the pages transcribed from it, not in ours. */
+        oiUp: color('OI colour up', '#3f7fd4'),
+        oiDown: color('OI colour down', '#d8483c'),
         rektLong: color('Rekt long', '#c2382f'),
         rektShort: color('Rekt short', '#21924f'),
         btPaneBuy: color('Big trades pane, buy', '#35c46f'),
