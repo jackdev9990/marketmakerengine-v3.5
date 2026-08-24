@@ -183,7 +183,15 @@ function utcDayOf(ts: number): string {
  *
  * Sync on purpose: every caller is synchronous, and the point here is the peak, not the blocking.
  */
-function* csvLines(path: string, fromOffset = 0): Generator<string> {
+/** Lines of a journal, streamed.
+ *
+ *  `toOffset` bounds the read at the far end, for a caller that wants a slice out of the middle
+ *  rather than everything from an offset to EOF - one hour of a day file, say. It must be a LINE
+ *  START, which is what journalOffsetFor returns: the byte before it is then a newline, so the
+ *  clamp lands on a boundary and the last line comes back whole. Pass anything else and the final
+ *  line is truncated, which for a numeric field is worse than useless because "1.55" cut short is
+ *  still a number. */
+export function* csvLines(path: string, fromOffset = 0, toOffset = Infinity): Generator<string> {
   let fd: number;
   try {
     fd = openSync(path, 'r');
@@ -200,7 +208,9 @@ function* csvLines(path: string, fromOffset = 0): Generator<string> {
        fragment simply fails the "is this a trade" test below, which is the honest outcome. */
     let at = fromOffset;
     for (;;) {
-      const n = readSync(fd, buf, 0, buf.length, at);
+      const want = Math.min(buf.length, toOffset - at);
+      if (want <= 0) break;
+      const n = readSync(fd, buf, 0, want, at);
       if (n <= 0) break;
       at += n;
       /* stream: true so a multi-byte character split across two reads is not mangled. */

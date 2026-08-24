@@ -12,9 +12,10 @@
  * a fold bug on top of a clean record is caught by the archive comparison the next day, but a
  * corrupt record poisons everything downstream and has to be caught the hour it happens.
  */
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { journalDir } from './tapeJournal.js';
+import { csvLines, journalOffsetFor } from '../ingest/importTape.js';
 
 export interface IntegrityCheck {
   symbol: string;
@@ -29,14 +30,33 @@ const results = new Map<string, IntegrityCheck>();
 const CHECK_EVERY_MS = 15 * 60_000;
 let timer: NodeJS.Timeout | null = null;
 
-function journalHourVolume(symbol: string, hourStart: number): number | null {
+/* ONE HOUR OUT OF THE MIDDLE OF THE FILE, rather than the file.
+ *
+ * This used to be readFileSync(file, 'utf8').split on the whole day journal - up to 108MB, and 2.8
+ * million substrings of it, to add up SIXTY MINUTES of volume. Per symbol, seven of them, every
+ * fifteen minutes and again at boot. A cpu profile of a boot put checkSymbol at 28.8% of the
+ * window the last stalls were in, 1531ms of it inside readFileUtf8, and those stalls were the
+ * 1121ms and 1476ms holds a viewer felt on a restart.
+ *
+ * The journal is sorted by time and there is already a binary search over it, so both ends of the
+ * hour can be found by seeking: read from where the hour starts to where the next one does, which
+ * is a few megabytes instead of all of them, and does not grow as the day does.
+ *
+ * The far offset is only used when the seek actually moved forward. journalOffsetFor answers 0
+ * when it cannot trust the file's order, and reading that as "the hour ends at byte zero" would
+ * return nothing at all and quietly switch the integrity check off - so a 0 there falls back to
+ * reading to the end, which is what this did before. */
+export function journalHourVolume(symbol: string, hourStart: number): number | null {
   const day = new Date(hourStart).toISOString().slice(0, 10);
   const file = join(journalDir('bybit', symbol), `${day}.csv`);
   if (!existsSync(file)) return null;
   const end = hourStart + 3_600_000;
+  const from = journalOffsetFor(file, hourStart);
+  const stop = journalOffsetFor(file, end);
+  const to = stop > from ? stop : Infinity;
   let sum = 0;
   let any = false;
-  for (const line of readFileSync(file, 'utf8').split('\n')) {
+  for (const line of csvLines(file, from, to)) {
     if (!line) continue;
     const c1 = line.indexOf(',');
     const ts = Number(line.slice(0, c1));
