@@ -145,18 +145,23 @@ export function renderNews(host, handlers = {}) {
        "Crypto News" widget differs from a "News" widget without being a second implementation. */
     cats: new Set(handlers.cat ? [handlers.cat] : read(K.cats, [])),
     muted: new Set(read(K.muted, [])),
-    /* ON BY DEFAULT, which is the difference between a feed and a wire terminal.
+    /* OFF BY DEFAULT AGAIN, and the reversal is the point rather than a wobble.
      *
-     * Measured against production on 2026-08-24: 41% of what these wires file names an instrument
-     * this venue lists, and the other 59% is a Reuters world desk filing Congolese peace talks
-     * down the same pipe as an OPEC output cut. Everything is 6.3 rows an hour; only the ones
-     * that name a market is 2.6 - and 2.6 is what the reference tool's own feed runs at, where
-     * every row in the owner's screenshot carried a pill.
+     * It went on when the registry was forty-odd sources deep and a Reuters world desk was filing
+     * Congolese peace talks down the same pipe as an OPEC output cut: 41% of rows named an
+     * instrument, so hiding the rest doubled the signal. Then the source list became the
+     * twenty-five he actually wants, and the wide wires got `marketsOnly` at INGEST - so the noise
+     * that filter existed for is gone before a row is ever written.
      *
-     * So the default is the quiet half, and the switch below turns the rest back on for anyone
-     * scalping who wants the firehose. A reader who has already made that choice keeps it: this
-     * only changes what somebody sees who never opened the panel. */
-    tradeable: read(K.tradeable, null) == null ? true : !!read(K.tradeable, false),
+     * What it hides now is the half of a curated feed that has no ticker in the sentence. Measured
+     * the day he asked why he had not seen it: Trump visiting Ireland, Zelenskyy seeking grain
+     * talks with Putin, a hundred-thousand-dollar H-1B fee, the EU voting six billion for Ukraine,
+     * Exxon circling Shell's chemicals unit, USD/CAD at 1.3832. Twenty-four rows an hour of it, and
+     * none of it noise - the tagger simply has no instrument to pin to a sentence about a state
+     * visit.
+     *
+     * The switch is still there for anyone who wants only the rows with a market on them. */
+    tradeable: !!read(K.tradeable, false),
     /* Not remembered between sessions on purpose: it is a "let me look at everything" gesture, not
        a preference, and a panel that opens full of dead rows because of a click last Tuesday is
        the thing this was added to prevent. */

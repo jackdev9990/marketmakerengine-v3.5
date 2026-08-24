@@ -399,12 +399,28 @@
 /* A price that just moved. One tick, on the number alone - the row is not repainted and the pill
    does not change shape, because a feed where fifteen pills flash at once would be a fruit machine.
    The colours are the app's own buy and sell, so a pill agrees with the chart beside it. */
-.nw-pill-px.tick-up { color: var(--buy); transition: color .12s ease-out; }
-.nw-pill-px.tick-down { color: var(--sell); transition: color .12s ease-out; }
-.nw-pill-px { transition: color .5s ease-in; }
+/* A PRICE THAT JUST MOVED, the way a terminal shows it: the CELL lights for a moment and fades,
+ * rather than the number changing colour.
+ *
+ * Colouring the number was the first cut and it fought the percentage beside it, which is already
+ * coloured - by the DAY's direction, which is a different question from the direction of the last
+ * tick. A pill could show a green percentage against a red number and mean both, which is the sort
+ * of thing that reads as a bug. So the day keeps the text colour and the tick gets the ground, and
+ * the two never contradict because they are saying different things in different places.
+ *
+ * Half a second, out only. No transition in, so the light arrives on the frame the price does and
+ * leaves slowly - which is what makes it feel like a print rather than an animation. */
+.nw-pill-px {
+  border-radius: 3px;
+  padding: 0 2px;
+  margin: 0 -2px;
+  transition: background-color .55s ease-out;
+}
+.nw-pill-px.tick-up { background-color: color-mix(in srgb, var(--buy) 26%, transparent); transition: none; }
+.nw-pill-px.tick-down { background-color: color-mix(in srgb, var(--sell) 26%, transparent); transition: none; }
 
 @media (prefers-reduced-motion: reduce) {
-  .nw-pill-px, .nw-pill-px.tick-up, .nw-pill-px.tick-down { transition: none; }
+  .nw-pill-px, .nw-pill-px.tick-up, .nw-pill-px.tick-down { transition: none; background-color: transparent; }
 }
 
 /* THE SOURCE LIST: one row per source, alphabetical, with a switch on the right.
@@ -601,8 +617,16 @@
 .nw-pill:hover { border-color: var(--line-2); color: var(--ink); }
 
 /* A pill the story IMPLIED rather than named - "Red Sea" meaning crude - is drawn quieter, so a
-   reader can tell a claim from an inference without reading the tooltip. */
-.nw-pill.soft { background: transparent; }
+   reader can tell a claim from an inference without reading the tooltip.
+ *
+ * IT USED TO DROP THE GROUND ENTIRELY, and two pills side by side on the same row then had two
+ * different shapes - one filled, one an outline - which reads as an unfinished control rather than
+ * as a distinction anybody could name. His words: one has a grey and one has a line around it.
+ *
+ * Same ground, same border, same height for every pill. The distinction survives where it belongs,
+ * in the weight of the text: an inferred symbol is dimmer than a named one, which is the difference
+ * between a claim and a guess said quietly rather than said with a different chip. */
+.nw-pill.soft { background: var(--panel-3); }
 
 /* The venue's own mark, at the size a pill can carry one: big enough to be recognised, small
    enough that the row is still a line of text with a chip on it rather than a card. */

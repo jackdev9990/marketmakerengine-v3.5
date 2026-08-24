@@ -191,6 +191,9 @@ for (const t of ['Best Stocks Under $5', 'Top Financial Stocks for the Week', 'B
   "We're on Telegram, follow us for 24/7 news alerts.",
   'We have just launched a free trial of the Unusual Whales API. The Unusual Whales API is now open',
   'Introducing our new options flow dashboard',
+  /* An obituary, verbatim from the Reuters world desk. */
+  'German billionaire Klaus-Michael Kuehne dies at age 89',
+  'Founder of the group dies aged 74',
   /* A reaction, verbatim from @zephyr_z9. An account is a person as well as a publisher. */
   '\u{1F923}\u{1F923}\u{1F923}\u{1F923}\u{1F923}', '!!!', '...', '\u{1F44F}']) {
   if (!isJunk(t)) bad(`junk: "${t}" should have been dropped`);
@@ -204,6 +207,9 @@ for (const t of ['Best Buy cuts guidance', 'Top executives leave Intel', 'Stocks
   'OpenAI announces the launch of a new reasoning model',
   'Coinbase launches perpetual futures for US customers',
   'We Company files for bankruptcy',
+  /* The version a trader wants survives, because it says what it did to the price. */
+  'Kuehne dies at age 89, Kuehne+Nagel shares fall 4%',
+  'Founder dies at age 81 as the stock hits a record',
   /* SHORT IS NOT THE SAME AS EMPTY. Every one of these is a complete headline a trader acts on,
      and the shortest is twenty-two characters. The rule counts LETTERS, not length. */
   'OPEC SAYS OUTPUT RISES', 'FED HOLDS', 'BOJ HIKES TO 1%', 'NVDA HALTED', 'US CPI 3.1% VS 3.0% EXP']) {

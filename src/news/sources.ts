@@ -477,6 +477,17 @@ export const JUNK: RegExp[] = [
      so does anything quoting somebody: the pattern would have to begin the headline. */
   /^(we|our)\b[^.!?]{0,70}\b(launch(ed|ing)?|introduc(e|ed|ing)|announc(e|ed|ing) (our|the launch)|now available|free trial|sign up|subscribe|follow us|join (us|our)|are on telegram|discount|promo|giveaway)\b/i,
   /^(introducing|announcing)\b.{0,40}\b(our|the new)\b/i,
+
+  /* AN OBITUARY IS NOT MARKET NEWS. The Reuters world desk files a few a day - "German billionaire
+     Klaus-Michael Kuehne dies at age 89" - and they are the clearest case of a row that belongs to
+     a newspaper rather than to a trading feed. It became visible the day the market-only default
+     came off, because until then nothing without a ticker was on screen at all.
+   *
+   * NARROW ON PURPOSE, in two ways. It needs the AGE, so "Kuehne dies, three bidders circle" is
+   * untouched. And it stands down entirely if the headline says what the death did to a price -
+   * "dies at age 89, shares fall 4%" is the version a trader actually wants, and a rule that ate
+   * that would be removing the story rather than the noise. */
+  /^(?![\s\S]*\b(shares?|stock|stocks|bond|bonds|yield|merger|stake|shareholders)\b)[\s\S]*\bdies?\s+(?:at\s+)?aged?\s+\d+/i,
 ];
 
 /* A REACTION IS NOT A HEADLINE.
