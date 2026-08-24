@@ -218,6 +218,12 @@ const KIND_LABEL = { liq: 'Liquidations', imminent: 'Imminent', twap: 'TWAPs', d
    and a day of scrollback should not become uncategorised because the schema grew. */
 const kindOf = (p) => (KIND_ORDER.includes(p?.kind) ? p.kind : 'liq');
 
+/* THE MARKET A ROW BELONGS TO, FOR THE PURPOSE OF THE MARKET CHIPS, and a deposit belongs to none.
+   Its coin is USDC - the money, not a thing traded - and the chip rail is built from whatever the
+   rows have named, so without this a deposit puts "USDC" in the filter beside BTC. The live path
+   and the scrollback both grow that rail, and they had drifted: only one of them knew. */
+const marketFor = (p) => (kindOf(p) === 'deposit' ? '' : marketOf(p));
+
 /* The scale's own labels, which are not the same thing as the sizes in the feed. A column of
    notionals is read down and needs its cents ($53.20K beside $53.24K); a filter step is read once
    and needs to be short enough that seven of them fit one track. */
@@ -933,11 +939,8 @@ export function renderFlows(host, handlers = {}) {
        list. A coin appearing for the first time joins the filter without a refresh. */
     let grewLive = false;
     const seenM = new Set(state.symbols);
-    /* A DEPOSIT IS NOT A MARKET. Its coin is USDC, which is the money rather than a thing traded,
-       and letting it into the chip rail would put a market nobody can filter for beside BTC. */
     for (const p of fresh) {
-      if (kindOf(p) === 'deposit') continue;
-      const m = marketOf(p);
+      const m = marketFor(p);
       if (m && !seenM.has(m)) { seenM.add(m); grewLive = true; }
     }
     if (grewLive) {
@@ -994,7 +997,7 @@ export function renderFlows(host, handlers = {}) {
         for (const p of add2) state.seen.add(keyOf(p));
         const known = new Set(state.symbols);
         let grew = false;
-        for (const p of add2) { const m = marketOf(p); if (m && !known.has(m)) { known.add(m); grew = true; } }
+        for (const p of add2) { const m = marketFor(p); if (m && !known.has(m)) { known.add(m); grew = true; } }
         if (grew) {
           state.symbols = [...known].sort();
           state.labels = labelsFor(state.symbols);
