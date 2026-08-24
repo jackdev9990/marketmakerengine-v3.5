@@ -11,13 +11,20 @@
  * cases a hand-rolled line splitter gets wrong - no trailing newline, CRLF, a blank line, a line
  * longer than the buffer, and a multi-byte character straddling a chunk boundary.
  *
+ * AND THE SAME PARSE AGAIN WHEN IT PAUSES IN THE MIDDLE. The scheduled fold now uses
+ * parseTapeCsvChunked, which is the same loop handing the event loop back every twenty thousand
+ * lines - because fifteen datasets folding back to back held the loop for 400ms to 1.7s each, at
+ * boot and then every fifteen minutes. Two loops over one line parser is one line parser too many
+ * to leave unchecked, so every case below is parsed both ways and compared. The 40,000-line case
+ * crosses the yield boundary twice, which is the point of its size.
+ *
  *   node tools/verify-tapeparse.mjs
  *   node tools/verify-tapeparse.mjs data/journal/bybit/BTCUSD/2026-08-24.csv   # and a real one
  */
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { parseTapeCsv } from '../src/ingest/importTape.js';
+import { parseTapeCsv, parseTapeCsvChunked } from '../src/ingest/importTape.js';
 
 let failed = 0;
 const check = (name, cond, detail) => {
@@ -93,17 +100,30 @@ for (const [name, text] of Object.entries(cases)) {
     detail = `streamed ${a} trades over ${now.size} day(s), whole-file ${b} over ${then.size}`;
   }
   check(name, same, detail);
+
+  /* Same file, parsed in slices. A yield cannot be allowed to drop, duplicate or reorder a line,
+     and the awkward cases above are exactly where it would. */
+  const chunked = await parseTapeCsvChunked(path, 'bybit', 'BTCUSD');
+  check(`${name}, parsed in slices`, shape(chunked) === shape(now),
+    shape(chunked) === shape(now) ? '' : `sliced ${[...chunked.values()].flat().length} trades, whole ${[...now.values()].flat().length}`);
 }
 
 rmSync(dir, { recursive: true, force: true });
 
 /* ------------------------------------------------------- and against a real journal, if given */
 
-const real = process.argv[2];
-if (real) {
-  const { readFileSync, statSync } = await import('node:fs');
+const given = process.argv[2];
+if (given) {
+  const { readFileSync, statSync, copyFileSync } = await import('node:fs');
   const mb = (n) => Math.round(n / 1048576);
-  console.log(`\n${real}  ${mb(statSync(real).size)}MB`);
+  /* SNAPSHOT IT FIRST. Today's journal is being appended to by a live socket while this runs, so
+     parsing it three times parses three different files and the slowest run sees the most trades.
+     That is not a finding, it is a race with the recorder: it read 1,125 extra prints and failed a
+     check that was right about the parse and wrong about the file. Copy, then compare. */
+  const snapDir = mkdtempSync(join(tmpdir(), 'tapeparse-real-'));
+  const real = join(snapDir, 'snapshot.csv');
+  copyFileSync(given, real);
+  console.log(`\n${given}  ${mb(statSync(real).size)}MB (snapshot)`);
 
   const t0 = Date.now();
   const now = parseTapeCsv(real, 'v', 's');
@@ -116,7 +136,26 @@ if (real) {
   check('a real journal parses to exactly the same trades', shape(now) === shape(then),
     `streamed ${[...now.values()].flat().length}, whole-file ${[...then.values()].flat().length}`);
   console.log(`        streamed ${streamMs}ms, whole-file ${wholeMs}ms`);
+
+  /* The slices, on the file that actually matters, with the worst pause measured rather than
+     assumed - the whole point of the change is that no single hold is long.
+     MEASURED SYNCHRONOUSLY, at the moment the parse asks to breathe. Timing it inside the
+     setImmediate callback instead measures the gap BETWEEN slices, which includes every other
+     callback the yield just let run - so it reported the hold getting worse as the slices got
+     smaller, which is the opposite of what was happening. */
+  let worst = 0;
+  let last = Date.now();
+  const t2 = Date.now();
+  const sliced = await parseTapeCsvChunked(real, 'v', 's', 0, () => {
+    worst = Math.max(worst, Date.now() - last);
+    return new Promise((r) => setImmediate(() => { last = Date.now(); r(); }));
+  });
+  const slicedMs = Date.now() - t2;
+  check('a real journal parses to the same trades in slices', shape(sliced) === shape(now),
+    `sliced ${[...sliced.values()].flat().length}, whole ${[...now.values()].flat().length}`);
+  console.log(`        sliced ${slicedMs}ms, worst single hold ${worst}ms`);
+  rmSync(snapDir, { recursive: true, force: true });
 }
 
-console.log(failed ? `\n${failed} check(s) failed` : '\nthe streamed parse is the same parse');
+console.log(failed ? `\n${failed} check(s) failed` : '\nthe streamed parse is the same parse, sliced or not');
 process.exitCode = failed ? 1 : 0;

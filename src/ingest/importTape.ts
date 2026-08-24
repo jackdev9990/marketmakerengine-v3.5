@@ -58,35 +58,96 @@ export function parseTapeCsv(
 ): Map<string, Trade[]> {
   const byDay = new Map<string, Trade[]>();
   const seenIds = new Set<string>();
+  for (const line of csvLines(path, fromOffset)) takeLine(line, venue, symbol, byDay, seenIds);
+  return byDay;
+}
+
+/* HOW OFTEN THE CHUNKED PARSE COMES UP FOR AIR, in lines.
+ *
+ * Measured, not picked round. Against the largest journal on the box - binance-um ETHUSDT, 109MB,
+ * 2.8 million lines - parsed whole and timed at the moment each slice asks to breathe:
+ *
+ *     20,000 lines   worst hold 654ms
+ *     10,000         417ms
+ *      5,000         190-253ms
+ *      2,000         223ms
+ *      1,000         278ms
+ *
+ * It stops paying below five thousand, and that is not noise: the file is read through a 1MB
+ * buffer, and refilling and decoding one is a synchronous unit that slicing BY LINE cannot
+ * subdivide. Around 200ms is the floor a line-based yield can reach here, so five thousand buys
+ * all of the available improvement and the smaller slices below it buy only more event-loop turns.
+ *
+ * Worth knowing if this is ever pushed further: the next win is not a smaller line count, it is a
+ * smaller read buffer, and that trades against the syscall count.
+ *
+ * The first attempt at this measured the gap BETWEEN slices from inside the setImmediate callback,
+ * which includes every other callback the yield just let run, and duly reported the hold getting
+ * WORSE as the slices got smaller. See the note in verify-tapeparse. */
+const YIELD_EVERY_LINES = 5_000;
+
+/** parseTapeCsv, in slices, for the scheduled fold - see the note above runJournalImport.
+ *
+ *  Same parse, same result, and it hands the event loop back every YIELD_EVERY_LINES lines.
+ *
+ *  Pausing mid-file is safe because the journal is append-only and written a whole line at a time:
+ *  bytes already read cannot change under it, and the only difference a pause makes is that it
+ *  reads a little further into a file the recorder is still growing. That folds marginally fresher
+ *  tape, which is the direction you would want to be wrong in, and the synchronous parse has the
+ *  same exposure at its own EOF. */
+export async function parseTapeCsvChunked(
+  path: string,
+  venue: string,
+  symbol: string,
+  fromOffset = 0,
+  breathe: () => Promise<void> = () => new Promise((r) => { setImmediate(r); }),
+): Promise<Map<string, Trade[]>> {
+  const byDay = new Map<string, Trade[]>();
+  const seenIds = new Set<string>();
+  let n = 0;
   for (const line of csvLines(path, fromOffset)) {
-    if (!line) continue;
-    const [tsS, side, qtyS, priceS, idS] = line.split(',');
-    const ts = Number(tsS);
-    const size = parseFloat(qtyS ?? '');
-    const price = parseFloat(priceS ?? '');
-    /* A trade has a POSITIVE price and a positive size. "Is it a number" is not the same test,
-       and the difference is not theoretical: Binance's futures trade stream carries placeholder
-       prints at price 0 and size 0, and one of those in a minute takes that minute's low to zero
-       and the price axis with it. The journal is replayed on every fold, so a bad line would keep
-       coming back until the archive lands - the guard belongs here as well as at the socket. */
-    if (!Number.isFinite(ts) || !(size > 0) || !(price > 0)) continue;
-    const id = idS ? idS.trim() : '';
-    if (id) {
-      if (seenIds.has(id)) continue;
-      seenIds.add(id);
-    }
-    const t: Trade = {
-      ts, price, size,
-      side: (side ?? '').startsWith('b') ? 'buy' : 'sell',
-      venue, symbol,
-      ...(id ? { id } : {}),
-    };
-    const day = utcDayOf(ts);
-    const list = byDay.get(day);
-    if (list) list.push(t);
-    else byDay.set(day, [t]);
+    if (++n % YIELD_EVERY_LINES === 0) await breathe();
+    takeLine(line, venue, symbol, byDay, seenIds);
   }
   return byDay;
+}
+
+/** One journal line into the day it belongs to, or dropped. Shared so the chunked parse above and
+ *  the synchronous one cannot drift apart - the two guards here are the whole reason this is not
+ *  inlined twice. */
+function takeLine(
+  line: string,
+  venue: string,
+  symbol: string,
+  byDay: Map<string, Trade[]>,
+  seenIds: Set<string>,
+): void {
+  if (!line) return;
+  const [tsS, side, qtyS, priceS, idS] = line.split(',');
+  const ts = Number(tsS);
+  const size = parseFloat(qtyS ?? '');
+  const price = parseFloat(priceS ?? '');
+  /* A trade has a POSITIVE price and a positive size. "Is it a number" is not the same test,
+     and the difference is not theoretical: Binance's futures trade stream carries placeholder
+     prints at price 0 and size 0, and one of those in a minute takes that minute's low to zero
+     and the price axis with it. The journal is replayed on every fold, so a bad line would keep
+     coming back until the archive lands - the guard belongs here as well as at the socket. */
+  if (!Number.isFinite(ts) || !(size > 0) || !(price > 0)) return;
+  const id = idS ? idS.trim() : '';
+  if (id) {
+    if (seenIds.has(id)) return;
+    seenIds.add(id);
+  }
+  const t: Trade = {
+    ts, price, size,
+    side: (side ?? '').startsWith('b') ? 'buy' : 'sell',
+    venue, symbol,
+    ...(id ? { id } : {}),
+  };
+  const day = utcDayOf(ts);
+  const list = byDay.get(day);
+  if (list) list.push(t);
+  else byDay.set(day, [t]);
 }
 
 /* WHICH UTC DAY, without building a Date and an ISO string per trade.

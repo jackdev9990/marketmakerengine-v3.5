@@ -17,7 +17,7 @@ import { join } from 'node:path';
 import { startRecording as startBybit } from './bybitLive.js';
 import { tapeFeedFor, TAPE_FEED_VENUES } from './feeds.js';
 import { flushJournal, sweepJournal, journalDir, setJournalRecording } from './tapeJournal.js';
-import { parseTapeCsv, importTrades, journalOffsetFor, tailWindow } from '../ingest/importTape.js';
+import { parseTapeCsv, parseTapeCsvChunked, importTrades, journalOffsetFor, tailWindow } from '../ingest/importTape.js';
 import { startIntegrity } from './integrity.js';
 import { acquireRecorderLock, releaseRecorderLock, recorderLockStatus } from './recorderLock.js';
 
@@ -126,15 +126,22 @@ function foldFits(file: string, venue: string, symbol: string, day: string, from
 
 /** Fold the journal's recent days into the warehouse. Boot + every 15 minutes.
  *
- * IT YIELDS BETWEEN DATASETS, and that is the difference between one long outage and a series of
- * short pauses. Folding one 56MB journal is about five seconds of blocked event loop even with the
- * streamed parse (see parseTapeCsv, which was eight before and 392MB of heap). Fifteen of them
- * back to back is thirty-five seconds in which this server answers nothing at all - measured, at
- * boot and every fifteen minutes - and a request that arrives in the middle of it simply waits.
- * A yield between files does not make the work cheaper, it makes the worst wait one file long.
+ * IT YIELDS BETWEEN DATASETS, AND AGAIN INSIDE EACH ONE, and that is the difference between one
+ * long outage and a pause nobody can feel. A yield between files does not make the work cheaper,
+ * it makes the worst wait one file long - and one file was still long. Measured on the box, this
+ * fold costs about seven seconds of CPU across the fifteen datasets, and it landed as fifteen
+ * separate holds of 400ms to 1.7s: at boot, and then again every fifteen minutes for as long as
+ * the process is up. On a one-core box that is the whole of the "slow for a while after a restart"
+ * complaint, and the every-quarter-hour half of it never got reported because nobody connects a
+ * chart that hitched at 11:15 with a deploy at 09:00.
  *
- * The yield is still worth having now that only the tail is folded: a dataset with nothing on disk
- * yet, or a journal the seek cannot trust, still falls back to folding the whole file. */
+ * The parse is ninety per cent of it - 1078ms of the 1184ms the worst dataset spends here - so
+ * parseTapeCsvChunked hands the loop back every twenty thousand lines and the same work arrives as
+ * sixty-millisecond slices. The total CPU is unchanged. What changes is that a request landing in
+ * the middle of a fold waits for a slice instead of for a file.
+ *
+ * The between-files yield stays and still earns its place: a dataset with nothing on disk yet, or
+ * a journal the seek cannot trust, falls back to folding the whole file. */
 export async function runJournalImport(): Promise<void> {
   await flushJournal();
   const now = Date.now();
@@ -162,7 +169,9 @@ export async function runJournalImport(): Promise<void> {
       /* The guard measures what will actually be READ, not the file: a tail fold of a 200MB
          journal costs what its last hour costs, which is the point of it. */
       if (!foldFits(file, venue, symbol, day, offset)) continue;
-      const byDay = parseTapeCsv(file, venue, symbol, offset);
+      const byDay = await parseTapeCsvChunked(file, venue, symbol, offset, breathe);
+      /* Not chunked, and measured rather than assumed: accumulate, merge and write come to about
+         a hundred milliseconds for the largest dataset here, against a second for the parse. */
       const results = importTrades(venue, symbol, byDay, from);
       const written = results.filter((r) => !r.skipped);
       if (written.length) {
