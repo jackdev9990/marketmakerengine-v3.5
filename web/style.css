@@ -2106,6 +2106,16 @@ body.bare-chart .bar {
 }
 body.bare-chart .stage { inset: 0; }
 
+/* ONE CLOSE, AND ROOM FOR IT.
+ *
+ * A view placed in the grid drew three controls into the same corner: the shell's own x for the
+ * cell, this page's close - which does the same thing, four pixels away - and, underneath both,
+ * whatever the view keeps at the right of its header, which for the liquidation feed is the size
+ * filter. The shell owns the cell, so its x is the one that stays; the page's stands down, and the
+ * header reserves the width so nothing of the view's own is covered. */
+body.bare-chart .newtab-close { display: none; }
+body.bare-chart .panel-head { padding-right: 34px; }
+
 /* The corner cluster stands on a ground the same grey as the strip it sits in, so the last
    time label never prints through its glyphs. Invisible by design - it is not a plate. */
 .tabstrip-nav { background: var(--panel); padding-left: 6px; }
