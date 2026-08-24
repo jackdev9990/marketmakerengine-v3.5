@@ -208,6 +208,7 @@ const S = {
      of this object can see the whole of what a frame publishes. */
   markHits: [],
   markHover: null,
+  rektSizeKey: null,
   book: null,
   rekt: [],
   hover: null,
@@ -1359,7 +1360,10 @@ function drawBigTradePanels(behind, geomBase, barsW, lastVisibleIdx) {
   /* The size key states the scale the circles were drawn from, and a scale is only worth stating
      over the marks it belongs to - so it goes on the pass that draws in front. */
   if (!behind && BT.drawSizeKeys) {
-    try { BT.drawSizeKeys(ctx, geom, keys); } catch { /* a legend must never take the chart down */ }
+    /* The liquidation layer's key rides along, in the shape drawSizeKeys understands: one
+       language for every mark on the chart rather than a second legend that looks nearly the
+       same. Published on S because that layer draws in a different function from this one. */
+    try { BT.drawSizeKeys(ctx, geom, keys.concat(S.rektSizeKey || [])); } catch { /* never take the chart down */ }
   }
 
   // the live tape is the present, and the present is exactly what a replay is withholding
@@ -3157,6 +3161,9 @@ function draw() {
      by the renderers rather than recomputed here, so the readout can never disagree with the
      circle about where the circle is. */
   const markHits = [];
+  /* Cleared every frame: the liquidation layer fills it while it draws, and a key left over from
+     the frame before is a legend for an overlay that has since been switched off. */
+  S.rektSizeKey = null;
   const geomBase = { plotW, barsW, left: cplW, yOf, barX, barW: bw, tick, clipTop: 0, clipBottom: L.price.h, xOfTime, xOfPrint, flowLo, flowHi: plotW, reserved, hits: markHits, dpr: Math.min(2, devicePixelRatio || 1), crisp: still };
 
   /* The bars occupy [cplW, cplW + barsW), NOT the whole plot: the CPL gutter is to their left and
@@ -4120,7 +4127,7 @@ function draw() {
   /* ---- liquidations, over the clusters: a forced close is an event, not a background ---- */
   if (cfg('rekt.show') && REKT.drawRekt) {
     try {
-      REKT.drawRekt(ctx, S.rekt, {
+      S.rektSizeKey = REKT.drawRekt(ctx, S.rekt, {
         ...geomBase,
         barsW,
         /* The BAR that contains a print, for the clamp. Binary search, NOT arithmetic off
@@ -5129,10 +5136,24 @@ let bootPainted = false;
  * looked like a chart that never arrived rather than an overlay that never left.
  *
  * The signal is not "a frame painted", it is "this tab has decided what it is". */
+/* WHAT WANTS TO RUN ONCE THE CHART IS ON SCREEN and not one millisecond before it. There is one
+ * caller today - the phone's catalogue fetch, 1.3 MB that nothing on the chart reads - and it is a
+ * list rather than a single hook because "after the first frame" is a general answer to a general
+ * question, and the next thing that wants it should not have to edit bootDone. */
+const afterBoot = [];
+function onBootDone(fn) {
+  if (bootPainted) { fn(); return; }
+  afterBoot.push(fn);
+}
+
 function bootDone() {
   if (bootPainted) return;
   bootPainted = true;
   document.body.classList.add('chart-ready');
+  /* On the NEXT frame: this runs inside the draw that painted the chart, and starting a 1.3 MB
+     fetch from inside it puts the parse on the same frame as the first paint. */
+  const queued = afterBoot.splice(0);
+  if (queued.length) requestAnimationFrame(() => { for (const fn of queued) { try { fn(); } catch { /* one late job must not take the rest */ } } });
 }
 
 /* The boot counter. Ten times a second, from the moment the module runs to the first completed
@@ -9298,12 +9319,19 @@ await loadSymbols();
  * whichever comes first. A desktop keeps the eager fetch, where a megabyte costs nothing and the
  * picker should open instantly.
  *
- * requestIdleCallback rather than a timeout, because "when the main thread has nothing better to
- * do" is exactly the condition, and Safari has not shipped it - so the timeout is the fallback
- * rather than the plan. */
+ * AFTER THE FIRST FRAME, not on the first idle. requestIdleCallback was the first attempt and it
+ * is the wrong instrument: its timeout is a MAXIMUM, not a minimum, so it fires at the first gap
+ * in the main thread - measured at 283ms, which is while the module graph is still arriving and
+ * seven hundred milliseconds before the chart appears. bootDone() is the actual condition, so it
+ * is the actual hook; the timeout behind it is for the paths that never reach a first frame, like
+ * a tab that opens straight onto a view. */
 if (!PHONE) void loadCatalogue();
-else if (typeof requestIdleCallback === 'function') requestIdleCallback(() => { void loadCatalogue(); }, { timeout: 8000 });
-else setTimeout(() => { void loadCatalogue(); }, 4000);
+else {
+  let asked = false;
+  const late = () => { if (asked) return; asked = true; void loadCatalogue(); };
+  onBootDone(late);
+  setTimeout(late, 6000);
+}
 await loadBars();
 infoRow(null);
 applyHash();
