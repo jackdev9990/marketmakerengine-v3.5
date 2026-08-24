@@ -249,9 +249,16 @@ Normal Variation, Non-trend), each with the rule that produced it written next t
   the board is merged on the chart. Stored per instrument by session key; TPO > Reset all merges.
 - The board is live: the developing session updates off the same tape the chart uses.
 
-`web/lib/tpo-render.js` draws both surfaces through `drawProfile()`. Two market-profile renderers
-would disagree with each other in front of the user within a week. `npm run verify:tpo` holds that
-seam, and the six behaviours above, in place.
+`web/lib/tpo-render.js` draws both surfaces through `drawProfile()`, and `web/lib/tpo-merge.js`
+folds one store for both. Two market-profile renderers would disagree with each other in front of
+the user within a week.
+
+Two gates. `npm run verify:tpo` holds the renderer's contract - blocks under letters, true
+anchoring, naked-to-price, the stepper's targets, one profile drawn at two x positions differing
+by exactly that translation, the day types, and the composites. `npm run verify:tpoflow` drives
+the board at instruments it was not built against: a 22-cent coin (it was priced in whole dollars
+and then in dimes), a venue that publishes candles and no trades, an unknown symbol, and the
+controls clicked faster than a load completes.
 
 ## Known gaps, honestly
 
