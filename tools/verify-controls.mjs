@@ -150,11 +150,17 @@ for (const [id, menu] of Object.entries(RAIL_MENUS || {})) {
 
 /* A preset a menu offers has to exist, or the row is a click that does nothing. */
 {
-  const { markerPresetValues } = await import('../web/lib/settings-exo.js');
+  /* TWO FAMILIES, and this knew about one. app.js resolves a `p:` action as
+     `bigTradeSizeValues(id) || markerPresetValues(id)`, so the big-trade sizes have always
+     worked in the product - but this gate called all three of them dead and failed the whole
+     chain over it. A red gate that is wrong is worse than no gate: it teaches people to scroll
+     past the word FAIL. The rule here is now the rule app.js actually applies. */
+  const { markerPresetValues, bigTradeSizeValues } = await import('../web/lib/settings-exo.js');
+  const presetValues = (id) => bigTradeSizeValues(id) || markerPresetValues(id);
   for (const [id, menu] of Object.entries(RAIL_MENUS || {})) {
     for (const it of menu.items) {
       if (!it.preset) continue;
-      const values = markerPresetValues(it.preset);
+      const values = presetValues(it.preset);
       if (!values) { fail(`rail menu ${id}: preset '${it.preset}' does not exist`); continue; }
       for (const path of Object.keys(values)) {
         const [g, k] = path.split('.');
