@@ -1437,7 +1437,16 @@ async function loadBigTrades() {
   if (!days.length) return;
   rebuildBig(days);
 
-  const missing = days.filter((d) => !S.big.days.has(bigDayKey(S.venue, S.symbol, d)));
+  /* TODAY GOES STALE. Every other day is finished and cached forever; today's archive is the
+     recorder's own journal and it grows while you watch it, so a copy fetched an hour ago is an
+     hour short. Re-asked once a minute, which is the same order as the bar it is drawn over. */
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const stale = (d) => {
+    const rec = S.big.days.get(bigDayKey(S.venue, S.symbol, d));
+    if (!rec) return true;
+    return d === todayStr && rec !== 'failed' && Date.now() - (rec.at ?? 0) > 60_000;
+  };
+  const missing = days.filter(stale);
   if (!missing.length || S.big.loading) { chrome(); return; }
 
   S.big.loading = true;
@@ -1451,7 +1460,7 @@ async function loadBigTrades() {
     const r = await fetch('/api/bigtrades?' + q).then((x) => x.json()).catch((e) => ({ error: String(e) }));
     if (r.pending) { date = date ?? d; continue; }
     S.big.days.set(bigDayKey(S.venue, S.symbol, d),
-      r.error ? 'failed' : { limit: r.limit ?? [], market: r.market ?? [] });
+      r.error ? 'failed' : { limit: r.limit ?? [], market: r.market ?? [], at: Date.now() });
     rebuildBig(loadedDays());
     chrome();
     draw();
@@ -1464,7 +1473,7 @@ async function loadBigTrades() {
   /* A day the archive does not have is remembered as absent rather than retried: without that
      mark the loader asks for the same missing day on every frame that calls it. */
   S.big.days.set(bigDayKey(S.venue, S.symbol, date),
-    r.error ? 'failed' : { limit: r.limit ?? [], market: r.market ?? [] });
+    r.error ? 'failed' : { limit: r.limit ?? [], market: r.market ?? [], at: Date.now() });
   /* A bounded cache. Days are kept across symbol switches so going back to a chart is instant,
      but a session that walks the calendar would otherwise hold every day it ever opened - eight
      thousand prints each. Oldest fetched, first evicted. */
@@ -1475,6 +1484,9 @@ async function loadBigTrades() {
   draw();
   // the next cold day, once this one has painted - the guard above stops when none are left
   if (loadedDays().some((d) => !S.big.days.has(bigDayKey(S.venue, S.symbol, d)))) loadBigTrades();
+  /* Deliberately NOT re-entered for a stale today: this returns after one read, and the next
+     view change or the next minute's call picks it up. A tail call on staleness alone is a loop
+     that never ends. */
 }
 
 async function loadBars(extraDaysBack = 0) {
@@ -4288,7 +4300,11 @@ function draw() {
        that is the level price is actually working against, and anything that would land inside an
        already-printed chip is dropped rather than layered - the line and its label still say what
        it is, and the axis stays readable. */
-    const BAND = 13;
+    /* THE BAND IS THE TAG, not a number that used to look about right. At 13 against a tag that
+       is 16 points tall, two levels fourteen points apart both cleared the test and printed one
+       over the other - the exact overlap this pass exists to prevent, visible on any chart with
+       the day's open and low a few dollars apart. One hairline of air on top. */
+    const BAND = axisTagH() + 1;
     const placed = Number.isFinite(lastBandY) ? [lastBandY] : [];
     /* The drawing layer's own levels join the queue rather than getting a second, competing
        placement pass: a profile's POC and a day's VAH are the same kind of fact about the same
@@ -4399,7 +4415,12 @@ function draw() {
 
   /* labelFont travels with the per-frame geometry every pane renderer already receives, which is
      how the "Indicator label font size" setting reaches the only place that draws that label. */
+  /* THE PANES SIT ON THE SAME GRID AS EVERYTHING ELSE. Thirty-eight fills and baselines in
+     panes.js and not one of them snapped: the CVD line's zero rule, every delta bar, every open
+     interest candle and every label was placed at whatever fraction of a device pixel it landed
+     on. Same flag as the bars, so a pan stays smooth and the resting frame is sharp. */
   const pg = { plotW: barsW, barX, barW: bw, labelFont: cfg('chart.indicatorLabelFontSize'), fullW: W, axisX: plotW,
+    dpr: Math.min(2, devicePixelRatio || 1), crisp: still,
     /* Painters that carry their own controls (the FPBS legend's X) register the hit here. */
     paneHit: (h) => paneHits.push(h) };
   /* The chip's right edge, per pane, measured with the chip's own font - so paneFrame can start
@@ -5066,16 +5087,29 @@ function drawBarTimer(plotW, L, lastY) {
  * while the same level's name tag on the chart was drawn rounded, so one object seen at two ends
  * of one line read as two. Both ends now take their corner from markers.js and land on the device
  * grid, and the digits sit on their own measured cap height rather than on the em box. */
+/* HOW TALL AN AXIS TAG IS, from one place.
+ *
+ * It was computed inside axisTag and guessed at, as 13, by the collision pass that decides which
+ * tags may be drawn at all. A tag is 16 points tall at the default size, so two levels fourteen
+ * points apart both passed the "far enough" test and printed one over the other - which on the
+ * axis reads as a single corrupt chip with a grey sliver of another behind it. Two numbers
+ * describing the same box have to be one number. */
+function axisTagH(sizeOverride) {
+  const size = Number(sizeOverride) > 0 ? Number(sizeOverride) : (cfg('grid.priceAxisFontSize') || 10);
+  const grid = MRK.pixelGrid ? MRK.pixelGrid() : { snap: Math.round, hair: 1, dpr: 1 };
+  /* An EVEN number of device pixels tall, so the number it carries centres on a whole pixel
+     instead of on the seam between two - the same rule the chart-side tags follow. */
+  const hpx = Math.max(2, Math.round(Math.max(15, size * 1.6) * grid.dpr));
+  return (hpx % 2 ? hpx + 1 : hpx) / grid.dpr;
+}
+
 function axisTag(ctx, plotW, y, text, bg, fg, border, sizeOverride) {
   /* The axis font is the default; a caller that owns its own label size may say so. The VWAP does
      - the reference gives its window a "Font size labels" control, and a level you size positions
      off is exactly the one someone wants bigger than the axis furniture around it. */
   const size = Number(sizeOverride) > 0 ? Number(sizeOverride) : (cfg('grid.priceAxisFontSize') || 10);
   const grid = MRK.pixelGrid ? MRK.pixelGrid() : { snap: Math.round, hair: 1, dpr: 1 };
-  /* An EVEN number of device pixels tall, so the number it carries centres on a whole pixel
-     instead of on the seam between two - the same rule the chart-side tags follow. */
-  const hpx = Math.max(2, Math.round(Math.max(15, size * 1.6) * grid.dpr));
-  const h = (hpx % 2 ? hpx + 1 : hpx) / grid.dpr;
+  const h = axisTagH(sizeOverride);
   const w = grid.snap(axisWidth() - 3);
   const left = grid.snap(plotW + 1);
   const top = grid.snap(y - h / 2);

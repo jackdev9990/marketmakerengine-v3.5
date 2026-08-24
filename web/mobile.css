@@ -1280,6 +1280,11 @@
   :root[data-mobile] .stepper { height: calc(var(--m-ctl) + 2px); }
   .mtab-x { width: 32px; height: 32px; border-radius: 16px; }
 
+  /* ONE TITLE PER SHEET. The feedback form carries its own heading because on a desktop it sits
+     under a 24-point window title bar that is chrome rather than a headline. A sheet's head IS a
+     headline, so the pair printed "Send feedback" and then "Feedback" directly beneath it. */
+  .fb-title { display: none; }
+
   /* --------------------------------------------- the gestures card, on a phone
 
      The desktop card is a three-column reference sheet sized so the whole thing is taken in at
@@ -1378,6 +1383,15 @@
   .fl-row.imminent .fl-what-full { display: none; }
   .fl-row.imminent .fl-what-abbr { display: inline; }
   .fl-away, .fl-pnl { flex: 0 0 auto; }
+
+  /* THE CASCADE LINE IS TWO LINES HERE, deliberately, rather than three by accident. The legs
+     carry the flexible space so that on a wide panel the total keeps the right edge - at 390 the
+     legs wrap and the total fell onto a third line, left-aligned under them, which reads as a
+     number that came loose. The legs take a line of their own and the total keeps the first. */
+  .fl-cascade-word { order: 0; }
+  .fl-cascade-n { order: 1; }
+  .fl-cascade-tot { order: 2; margin-left: auto; }
+  .fl-cascade-legs { order: 3; flex: 0 0 100%; }
 
   /* The second line is metadata, so it reads as metadata. */
   .fl-price, .fl-who, .fl-time { font-size: var(--t-sm); color: var(--ink-faint); }
