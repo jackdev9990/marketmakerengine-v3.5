@@ -58,12 +58,26 @@ function recordedPairs(): Array<{ venue: string; symbol: string; start: (s: stri
   return out;
 }
 
-/** Fold the journal's recent days into the warehouse. Boot + every 15 minutes. */
+/** Fold the journal's recent days into the warehouse. Boot + every 15 minutes.
+ *
+ * IT YIELDS BETWEEN DATASETS, and that is the difference between one long outage and a series of
+ * short pauses. Folding one 56MB journal is about five seconds of blocked event loop even with the
+ * streamed parse (see parseTapeCsv, which was eight before and 392MB of heap). Fifteen of them
+ * back to back is thirty-five seconds in which this server answers nothing at all - measured, at
+ * boot and every fifteen minutes - and a request that arrives in the middle of it simply waits.
+ * A yield between files does not make the work cheaper, it makes the worst wait one file long.
+ *
+ * What it does NOT fix: the whole journal is re-parsed every fold, so the cost grows all day with
+ * the file. The honest answer is to fold only the tail of a journal already folded, which means
+ * the recorder remembering how far it got - a change worth doing carefully rather than at six in
+ * the morning with the site just back up. */
 export async function runJournalImport(): Promise<void> {
   await flushJournal();
   const now = Date.now();
   const recent = new Set([utcDay(now), utcDay(now - 86_400_000)]); // today + the midnight straddle
+  const breathe = (): Promise<void> => new Promise((r) => { setImmediate(r); });
   for (const { venue, symbol } of recordedPairs()) {
+    await breathe();
     const dir = journalDir(venue, symbol);
     if (!existsSync(dir)) continue;
     let files: string[] = [];
@@ -75,6 +89,9 @@ export async function runJournalImport(): Promise<void> {
     for (const f of files) {
       const day = f.replace(/\.csv$/, '');
       if (!recent.has(day)) continue;
+      /* Per FILE, not just per symbol: today and yesterday are both folded, and yesterday's is a
+         complete day - the largest single piece of work in here. */
+      await breathe();
       const byDay = parseTapeCsv(join(dir, f), venue, symbol);
       const results = importTrades(venue, symbol, byDay);
       const written = results.filter((r) => !r.skipped);
