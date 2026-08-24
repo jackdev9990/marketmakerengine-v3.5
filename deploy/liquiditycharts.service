@@ -33,6 +33,18 @@ RestartSec=5
 MemoryHigh=340M
 MemoryMax=450M
 
+# THESE TWO NUMBERS ARE OVERRIDDEN ON THE BOX, and reading them here without knowing that is how an
+# outage gets diagnosed wrong. See deploy/liquiditycharts-memory.conf, which deploy.sh installs to
+# /etc/systemd/system/liquiditycharts.service.d/memory.conf: it raises them to 560M/680M and pins
+# V8's heap under the cap.
+#
+# Why: the recorder records every dataset on disk, the box went from two to fourteen tapes, and the
+# working set is now about 496 MB. At 450M the service died with a V8 heap OOM every forty seconds
+# and the site answered 502 - 2026-08-24. `systemctl cat liquiditycharts` shows both files.
+#
+# The values here are left as they are on purpose: they are right for the two-tape install this
+# started as, and the override is the record of what changed and why.
+
 # It reads a data directory and serves files. It has no business anywhere else on the disk.
 NoNewPrivileges=true
 PrivateTmp=true

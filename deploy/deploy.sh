@@ -119,6 +119,15 @@ rm -f $RT
 printf '%s %s
 ' "$HASH" "$BUILT" > build.txt
 npm install --no-audit --no-fund 2>&1 | tail -2
+# The memory override travels with the code. Without it this service dies with a V8 heap OOM
+# every forty seconds on a box recording more than a handful of tapes - see the file's own header.
+# Idempotent: same bytes, no reload; changed bytes, one reload.
+mkdir -p /etc/systemd/system/liquiditycharts.service.d
+if ! cmp -s deploy/liquiditycharts-memory.conf /etc/systemd/system/liquiditycharts.service.d/memory.conf; then
+  cp deploy/liquiditycharts-memory.conf /etc/systemd/system/liquiditycharts.service.d/memory.conf
+  systemctl daemon-reload
+  echo "memory override updated"
+fi
 systemctl restart liquiditycharts
 sleep 6
 systemctl is-active liquiditycharts
