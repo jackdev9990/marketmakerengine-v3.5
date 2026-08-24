@@ -3048,6 +3048,9 @@ function draw() {
      between bar boundaries, and rounding them to the bar centre would stack every print of a
      minute into one column. */
   const tfMs = Math.round(tfMinutes() * 60_000);
+  /* A bucket the server cuts by CALENDAR - a month, a session - has no fixed length, so nothing
+     downstream may measure one against the timeframe's minutes. */
+  const calendarSpan = !!SPAN_OF_TF[cfg('chart.timeframe')];
   const xOfTime = (ms) => {
     if (!bars.length) return NaN;
     // Outside the visible window is NOT x=0. Clamping instead of rejecting stacks every earlier
@@ -3081,9 +3084,19 @@ function draw() {
       if (bars[m].timeStart <= ms) lo = m;
       else hi = m - 1;
     }
+    /* HOW LONG THIS BAR ACTUALLY IS, which is not always the timeframe.
+     *
+     * A month bucket is 28 to 31 days and the timeframe says 30, so a print on the 31st fell past
+     * `start + tfMs` and vanished; a session bucket is whatever the session is. So a bar's span is
+     * the distance to the NEXT bar - except across a hole, where the next bar is many periods away
+     * and the space between them is not part of either. Then the bar is one period long and the
+     * hole belongs to nobody, which is the case this function exists for. */
+    const nextStart = bars[lo + 1] ? bars[lo + 1].timeStart : bars[lo].timeStart + tfMs;
+    const gap = nextStart - bars[lo].timeStart;
+    const span = calendarSpan ? gap : (gap > tfMs * 1.5 ? tfMs : gap);
     const into = ms - bars[lo].timeStart;
-    if (into >= tfMs) return NaN;   // between two bars that are not neighbours in time
-    return cplW + lo * bw + (into / tfMs) * bw - panOff;
+    if (into >= span) return NaN;   // between two bars that are not neighbours in time
+    return cplW + lo * bw + (into / span) * bw - panOff;
   };
   /* `left` is where the BARS start - past the CPL gutter. Renderers that put a label at x=4 were
      printing it over that column; anything anchored to the plot's left edge should use this. */
@@ -6740,6 +6753,11 @@ cv.addEventListener('pointermove', (e) => {
     if (PHONE && S.toolGeom && S.cursor.y <= S.toolGeom.priceH) {
       const at = S.toolGeom.priceOfY(S.cursor.y);
       if (Number.isFinite(at)) S.menuAt = at;
+      /* And WHICH BAR, for the same reason and the same pair of doors: "Replay from here" reads
+         S.menuBar, which only a right-click ever set, so on a phone Bar replay always began at
+         the newest bar - never at the move you were looking at, which is the only reason anybody
+         replays anything. */
+      if (S.hover != null) S.menuBar = S.hover;
     }
     schedule();
     return;
