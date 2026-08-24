@@ -1231,6 +1231,20 @@ const PATCHES = [
       domWin: ['held'],
     },
   },
+  /* The big-trade markers stopped being ARRANGED and started being PLACED, and a saved workspace
+     holds every field including the ones nobody ever touched - so the old buy-sell split of three
+     pixels, and the old auto-scale, would have survived the change that exists to remove them. The
+     two dead fields (offsetPct, autoScale) are dropped for tidiness; splitHorizontally and the
+     live panel's floor are dropped so they take the new defaults. Anyone who genuinely wants a
+     split still has the control. */
+  {
+    id: 'bigtrades-placed-not-arranged-2026-08-24',
+    drop: {
+      btLimit: ['offsetPct', 'autoScale', 'splitHorizontally'],
+      btMarket: ['offsetPct', 'autoScale', 'splitHorizontally'],
+      btLive: ['autoScale', 'filterBelow'],
+    },
+  },
 ];
 
 function applyPatches(saved) {

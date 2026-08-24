@@ -1869,7 +1869,6 @@ export const EXO_PAGES = {
       'btMarket.minRadius',
       { row: ['btMarket.maxRadius', 'btMarket.hardCap'], label: 'Circle Max. radius, Hard cap.' },
       'btMarket.sensitivity',
-      { note: '0 to disable the pre-filter, and receive all trades.' },
       'btMarket.mergeWindowMs',
       { head: 'Size' },
       'btMarket.sizeBasis',
