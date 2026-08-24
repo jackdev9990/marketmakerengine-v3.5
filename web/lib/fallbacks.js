@@ -278,8 +278,15 @@ export function deltaDivergence(bars, opts = {}) {
   const lookback = Math.max(loose * 2 + 1, Math.round(opts.lookback ?? 120));
   const val = mode === 'LH-CVD' ? (i) => bars[i].cvdClose : (i) => bars[i].delta;
   /* A pivot at i needs `loose` closed bars on each side; with noRepaint the right wing must
-     not include the forming bar, which costs exactly one more index off the end. */
-  const last = bars.length - loose - (opts.noRepaint !== false ? 1 : 0);
+     not include the forming bar, which costs exactly one more index off the end.
+
+     THE LAST INDEX IS length - loose - 1, NOT length - loose. The wing reaches i + loose, so the
+     old bound let the loop ask for bars[length] on its final turn and the pivot test read `.high`
+     of undefined. It only bit with repaint ON - the noRepaint branch subtracted the extra one
+     that happened to make it safe - so the crash sat behind the second switch of a feature that
+     ships off: turn on Delta divergence, turn off Disable repaint, and the draw threw on every
+     frame from then on. */
+  const last = bars.length - loose - 1 - (opts.noRepaint !== false ? 1 : 0);
 
   const pivotHigh = (i) => {
     for (let j = i - loose; j <= i + loose; j++) {

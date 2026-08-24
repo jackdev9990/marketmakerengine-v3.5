@@ -4626,12 +4626,18 @@ function draw() {
      swing marks over the candles. Both doors belong to the DBars indicator, as in the reference. */
   let frameDivergence = null;
   if (cfg('dbars.show') && cfg('dbars.showDeltaDivergence')) {
-    frameDivergence = IND.deltaDivergence(bars, {
-      mode: cfg('dbars.divType'),
-      loose: cfg('dbars.divLoose'),
-      lookback: cfg('dbars.divLookback'),
-      noRepaint: cfg('dbars.divNoRepaint'),
-    });
+    /* An indicator that throws must not take the CHART with it. This one did: an off-by-one in
+       the pivot walk threw on every frame, and because the call sat bare in draw() the whole
+       frame died with it - no candles, no axes, nothing, from one switch. The bug is fixed; the
+       guard stays, because the next one will not announce itself either. */
+    try {
+      frameDivergence = IND.deltaDivergence(bars, {
+        mode: cfg('dbars.divType'),
+        loose: cfg('dbars.divLoose'),
+        lookback: cfg('dbars.divLookback'),
+        noRepaint: cfg('dbars.divNoRepaint'),
+      });
+    } catch (e) { overlayError('Delta divergence', e); }
   }
   for (const pane of L.list) {
     if (pane.id === 'vol') {
