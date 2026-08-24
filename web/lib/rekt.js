@@ -13,7 +13,7 @@
  * print look forty times a $50k one and everything between them look identical.
  */
 
-import { PALETTE, short, full, markerPath } from './draw.js';
+import { PALETTE, short, full, markerPath, deviceRatio, snapTo } from './draw.js';
 import { withAlpha } from './tpo-render.js';
 
 /**
@@ -23,6 +23,11 @@ import { withAlpha } from './tpo-render.js';
  */
 
 export function drawRekt(ctx, list, geom, cfg) {
+  /* A liquidation's label is a plate with two numbers on it, parked beside a small shape - which
+     makes the plate's edges and both baselines the only straight lines in the mark, and the only
+     parts of it that can be exactly right. */
+  const rdpr = deviceRatio(geom);
+  const rSnap = (v) => (geom && geom.crisp === false ? v : snapTo(v, rdpr));
   const drawnLabels = [];
   if (!cfg.show || !list || !list.length) return;
 
@@ -124,11 +129,13 @@ export function drawRekt(ctx, list, geom, cfg) {
     const bx = r.x - radius - 4;
     if (cfg.boxBehindText) {
       ctx.fillStyle = cfg.backgroundColor;
-      ctx.fillRect(bx - w - 4, r.y - fs - 2, w + 8, fs * 2 + 4);
+      const px0 = rSnap(bx - w - 4);
+      const py0 = rSnap(r.y - fs - 2);
+      ctx.fillRect(px0, py0, rSnap(bx + 4) - px0, rSnap(r.y + fs + 2) - py0);
     }
     ctx.fillStyle = cfg.textColor;
-    ctx.fillText(sizeText, bx, r.y - 1);
-    ctx.fillText(priceText, bx, r.y + fs - 1);
+    ctx.fillText(sizeText, rSnap(bx), rSnap(r.y - 1));
+    ctx.fillText(priceText, rSnap(bx), rSnap(r.y + fs - 1));
     ctx.textAlign = 'center';
   }
   ctx.textAlign = 'left';

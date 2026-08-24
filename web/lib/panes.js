@@ -1424,8 +1424,8 @@ export function drawBigPane(ctx, pane, bars, geom, cfg, trades) {
     ctx.stroke();
     ctx.fillStyle = PALETTE.inkFaint;
     ctx.font = `${PANE_FONT}px ${PALETTE.mono}`;
-    ctx.fillText(short(top), gutterXOf(geom, plotW), inner.y + 9);
-    ctx.fillText(short(bot), gutterXOf(geom, plotW), inner.y + inner.h - 1);
+    ctx.fillText(short(top), paneSnap(gutterXOf(geom, plotW), pdpr), paneSnap(inner.y + 9, pdpr));
+    ctx.fillText(short(bot), paneSnap(gutterXOf(geom, plotW), pdpr), paneSnap(inner.y + inner.h - 1, pdpr));
     gutterRungs(ctx, gutterXOf(geom, plotW), inner, bot, top, y, short, pdpr);
     return;
   }
@@ -1441,23 +1441,31 @@ export function drawBigPane(ctx, pane, bars, geom, cfg, trades) {
   const mid = cfg.splitSides ? inner.y + inner.h / 2 : inner.y + inner.h;
   const scale = cfg.splitSides ? inner.h / 2 / peak : inner.h / peak;
   const w = Math.max(1, barW * 0.62);
+  const bpOne = pdpr > 0 ? 1 / pdpr : 1;
 
   for (let i = 0; i < bars.length; i++) {
     const x = barX(i) - w / 2;
+    const bpx = paneSnap(x, pdpr);
+    const bpw = Math.max(bpOne, paneSnap(x + w, pdpr) - bpx);
     if (cfg.splitSides) {
       if (buy[i]) {
         ctx.fillStyle = buyCol;
-        ctx.fillRect(x, mid - buy[i] * scale, w, Math.max(1, buy[i] * scale));
+        /* Both ends, so a stacked pair meets on one exact boundary instead of overlapping by a
+           fraction and drawing a brighter seam where buy meets sell. */
+        const yb0 = paneSnap(mid - buy[i] * scale, pdpr);
+        ctx.fillRect(bpx, yb0, bpw, Math.max(bpOne, paneSnap(mid, pdpr) - yb0));
       }
       if (sell[i]) {
         ctx.fillStyle = sellCol;
-        ctx.fillRect(x, mid, w, Math.max(1, sell[i] * scale));
+        const ys0 = paneSnap(mid, pdpr);
+        ctx.fillRect(bpx, ys0, bpw, Math.max(bpOne, paneSnap(mid + sell[i] * scale, pdpr) - ys0));
       }
     } else {
       const total = buy[i] + sell[i];
       if (!total) continue;
       ctx.fillStyle = buy[i] >= sell[i] ? buyCol : sellCol;
-      ctx.fillRect(x, mid - total * scale, w, Math.max(1, total * scale));
+      const yt0 = paneSnap(mid - total * scale, pdpr);
+      ctx.fillRect(bpx, yt0, bpw, Math.max(bpOne, paneSnap(mid, pdpr) - yt0));
     }
   }
 
@@ -1471,5 +1479,5 @@ export function drawBigPane(ctx, pane, bars, geom, cfg, trades) {
   }
   ctx.fillStyle = PALETTE.inkFaint;
   ctx.font = `${PANE_FONT}px ${PALETTE.mono}`;
-  ctx.fillText(short(peak), gutterXOf(geom, plotW), inner.y + 9);
+  ctx.fillText(short(peak), paneSnap(gutterXOf(geom, plotW), pdpr), paneSnap(inner.y + 9, pdpr));
 }

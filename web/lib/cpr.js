@@ -12,7 +12,7 @@
  * periods it genuinely has.
  */
 
-import { PALETTE, short, full, dimmed } from './draw.js';
+import { PALETTE, short, full, dimmed, deviceRatio, snapTo, crispStroke } from './draw.js';
 import { maxOf, minOf } from './extent.js';
 import { volumeProfile } from './profile.js';
 import { withAlpha } from './tpo-render.js';
@@ -42,20 +42,30 @@ export function barsForPeriod(bars, period, sessionOffsetHours = 0) {
 export function drawCpr(ctx, profile, geom, cfg) {
   if (!cfg.show || !profile || !profile.rows.length) return;
   const { yOf, gutterX, gutterW } = geom;
+  /* THE COMPOSITE PROFILE IS A COLUMN OF BARS IN A GUTTER, which is the same shape as the side
+     profile beside it and had the same fault: rows rounded to whole CSS pixels, lengths rounded
+     to whole CSS pixels, and a "+0.5" gutter edge that is a hairline only at a ratio of exactly
+     one. All three are exact at a given device ratio, and this column is on screen permanently. */
+  const cdpr = deviceRatio(geom);
+  const cOne = 1 / cdpr;
+  const cSnap = (v) => (geom.crisp === false ? v : snapTo(v, cdpr));
   const rowTick = geom.tick * Math.max(1, cfg.tickSync ? 1 : cfg.tickMultiplier);
   const font = cfg.font || PALETTE.mono;
 
   if (cfg.background && !cfg.themeOverride) {
     ctx.fillStyle = cfg.backgroundColor;
-    ctx.fillRect(gutterX, geom.clipTop, gutterW, geom.clipBottom - geom.clipTop);
+    ctx.fillRect(cSnap(gutterX), cSnap(geom.clipTop), cSnap(gutterX + gutterW) - cSnap(gutterX),
+      cSnap(geom.clipBottom) - cSnap(geom.clipTop));
   }
 
   if (cfg.showEdgeLine) {
     ctx.strokeStyle = PALETTE.line;
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(Math.round(cfg.flipSide ? gutterX + gutterW : gutterX) + 0.5, geom.clipTop);
-    ctx.lineTo(Math.round(cfg.flipSide ? gutterX + gutterW : gutterX) + 0.5, geom.clipBottom);
+    const ge = crispStroke(cfg.flipSide ? gutterX + gutterW : gutterX, cdpr, 1);
+    ctx.lineWidth = ge.width;
+    ctx.moveTo(ge.pos, geom.clipTop);
+    ctx.lineTo(ge.pos, geom.clipBottom);
     ctx.stroke();
   }
 
@@ -79,8 +89,8 @@ export function drawCpr(ctx, profile, geom, cfg) {
     const hClipped = Math.min(geom.clipBottom, yTop + h) - yClipped;
     if (hClipped <= 0) continue;
 
-    const w = Math.max(1, Math.round((r.total / profile.maxTotal) * (gutterW - 2)));
-    const x = cfg.flipSide ? gutterX + gutterW - w : gutterX;
+    const w = Math.max(cOne, cSnap((r.total / profile.maxTotal) * (gutterW - 2)));
+    const x = cSnap(cfg.flipSide ? gutterX + gutterW - w : gutterX);
     const isPoc = r.price === profile.poc;
 
     /* THE SAME LATTICE the cluster grid uses, and the same opaque fill.
@@ -90,9 +100,11 @@ export function drawCpr(ctx, profile, geom, cfg) {
      * outside the value area with globalAlpha, which drains a colour toward the ground instead of
      * lowering its contrast. Two renderers with two different answers to the same question read
      * as two different products in one window. */
-    const ry = Math.round(yClipped);
-    const rowH = Math.max(1, Math.round(yClipped + hClipped) - ry);
-    const rh = Math.max(1, rowH - (margin && rowH >= 4 ? 1 : 0));
+    const ry = cSnap(yClipped);
+    const rowH = Math.max(cOne, cSnap(yClipped + hClipped) - ry);
+    /* The row margin in DEVICE pixels: subtracting a CSS one from a snapped height puts the
+       bottom edge back between pixels, which is the fault the snap was for. */
+    const rh = Math.max(cOne, rowH - (margin && rowH >= 4 * cOne ? cOne : 0));
     const quiet = inVa(r.price) ? 1 : cfg.outsideVaOpacity / 100;
     ctx.fillStyle = dimmed(cfg.textType === 'Text Split' && r.delta !== 0
       ? (r.delta > 0 ? cfg.colorDeltaPos : cfg.colorDeltaNeg)
@@ -129,7 +141,8 @@ export function drawCpr(ctx, profile, geom, cfg) {
           : cfg.textColorVolume;
       if (cfg.overrideTextColor) ctx.fillStyle = cfg.textColorVolume;
       ctx.textAlign = cfg.flipSide ? 'right' : 'left';
-      ctx.fillText(label, cfg.flipSide ? gutterX + gutterW - 2 : gutterX + 2, yTop + h - Math.max(0, (h - 8) / 2));
+      ctx.fillText(label, cSnap(cfg.flipSide ? gutterX + gutterW - 2 : gutterX + 2),
+        cSnap(yTop + h - Math.max(0, (h - 8) / 2)));
       ctx.textAlign = 'left';
     }
   }
@@ -140,8 +153,10 @@ export function drawCpr(ctx, profile, geom, cfg) {
       ctx.lineWidth = 1;
       ctx.setLineDash([3, 3]);
       ctx.beginPath();
-      ctx.moveTo(gutterX, Math.round(yOf(p)) + 0.5);
-      ctx.lineTo(gutterX + gutterW, Math.round(yOf(p)) + 0.5);
+      const vl = crispStroke(yOf(p), cdpr, 1);
+      ctx.lineWidth = vl.width;
+      ctx.moveTo(gutterX, vl.pos);
+      ctx.lineTo(gutterX + gutterW, vl.pos);
       ctx.stroke();
       ctx.setLineDash([]);
     }
@@ -153,12 +168,16 @@ export function drawCpr(ctx, profile, geom, cfg) {
     ctx.strokeStyle = PALETTE.inkDim;
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(Math.round(cx) + 0.5, yOf(o.high));
-    ctx.lineTo(Math.round(cx) + 0.5, yOf(o.low));
+    const wk = crispStroke(cx, cdpr, 1);
+    ctx.lineWidth = wk.width;
+    ctx.moveTo(wk.pos, cSnap(yOf(o.high)));
+    ctx.lineTo(wk.pos, cSnap(yOf(o.low)));
     ctx.stroke();
     ctx.fillStyle = withAlpha(o.close >= o.open ? PALETTE.candleUp : PALETTE.candleDown, 0.7);
-    ctx.fillRect(Math.round(cx) - 2, Math.min(yOf(o.open), yOf(o.close)), 5,
-      Math.max(1, Math.abs(yOf(o.close) - yOf(o.open))));
+    const cbx = cSnap(cx - 2);
+    const cby = cSnap(Math.min(yOf(o.open), yOf(o.close)));
+    ctx.fillRect(cbx, cby, Math.max(cOne, cSnap(cx + 3) - cbx),
+      Math.max(cOne, cSnap(Math.max(yOf(o.open), yOf(o.close))) - cby));
   }
 }
 

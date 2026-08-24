@@ -960,15 +960,18 @@ export function drawClusters(ctx, bar, geom, cfg, basisFor) {
            another around every cell: the two columns floated rather than reading as one row of
            one table, and at small row heights the insets ate the row. The split is a single
            background pixel now, and only where there is height to spare. */
-        const lx = Math.round(x);
-        const mx = Math.round(x + half);
-        const rx = Math.round(x + w);
+        /* The three boundaries of a two-column cell, on the DEVICE grid rather than the CSS one.
+           They are what makes the pair read as one row of one table, and a third of a pixel of
+           drift in any of them puts a soft seam where the split is meant to be exact. */
+        const lx = snapTo(x, dpr);
+        const mx = snapTo(x + half, dpr);
+        const rx = snapTo(x + w, dpr);
         const gb = cellGround(mode, c, vol, basis, cfg, 'bid');
         ctx.fillStyle = paint(gb.color, gb.alpha);
-        ctx.fillRect(lx, ry, Math.max(1, mx - lx - (rh >= 4 ? 1 : 0)), rh);
+        ctx.fillRect(lx, ry, Math.max(px, mx - lx - (rh >= 4 * px ? px : 0)), rh);
         const ga = cellGround(mode, c, vol, basis, cfg, 'ask');
         ctx.fillStyle = paint(ga.color, ga.alpha);
-        ctx.fillRect(mx, ry, Math.max(1, rx - mx), rh);
+        ctx.fillRect(mx, ry, Math.max(px, rx - mx), rh);
         break;
       }
       /* TWO columns of horizontal bars, one per side, each scaled by its own side's volume - the
@@ -1231,9 +1234,20 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
           /* On the lattice, like the cells. A box computed from the fractional row sat a fraction
              of a pixel off the cell it marks, which at a four-pixel row is a visible shadow along
              one edge of every mark on the pane. */
-          const bh = Math.max(1, rh - (rh >= 4 ? 1 : 0));
-          if (sellImb) ctx.fillRect(Math.round(x), ry, Math.max(1, Math.round(w / 2 - gutter)), bh);
-          if (buyImb) ctx.fillRect(Math.round(x + w / 2 + gutter), ry, Math.max(1, Math.round(w / 2 - gutter)), bh);
+          /* One DEVICE pixel of clearance under the box, not one CSS pixel - subtracting a CSS
+             pixel from a snapped row height is what put its bottom edge back between pixels. */
+          const bh = Math.max(px, rh - (rh >= 4 * px ? px : 0));
+          /* The manual's "black box" behind an imbalanced side. It is an opaque plate under a
+             NUMBER, so a soft edge on it is a soft edge right beside the digit it exists to make
+             readable - both ends on the device grid. */
+          if (sellImb) {
+            const ia = snapTo(x, dpr);
+            ctx.fillRect(ia, ry, Math.max(px, snapTo(x + w / 2 - gutter, dpr) - ia), bh);
+          }
+          if (buyImb) {
+            const ib = snapTo(x + w / 2 + gutter, dpr);
+            ctx.fillRect(ib, ry, Math.max(px, snapTo(x + w, dpr) - ib), bh);
+          }
           ctx.globalAlpha = 1;
         }
         /* Each side decides for itself. A cell where only one side traded should print that
@@ -1398,7 +1412,9 @@ export function drawCandle(ctx, bar, geom, cfg) {
     case 'Color Box':
       ctx.fillStyle = col;
       ctx.globalAlpha = 0.2;
-      ctx.fillRect(bx, yH, bw, yL - yH);
+      /* The box spans the bar's HIGH to its LOW, and those two were the only coordinates in this
+         switch still arriving unsnapped. */
+      ctx.fillRect(bx, bSnap(yH), bw, Math.max(1 / bDpr, bSnap(yL) - bSnap(yH)));
       ctx.globalAlpha = 1;
       break;
     case 'Bordered Candle': {
@@ -1408,11 +1424,17 @@ export function drawCandle(ctx, bar, geom, cfg) {
       wick(col);
       ctx.fillStyle = PALETTE.bg;
       ctx.globalAlpha = 0.28;
-      ctx.fillRect(cx - cwid / 2, bodyTop, cwid, bodyH);
+      /* Color Box: the one candle type that is nothing but a rectangle, so its edges are the
+         whole mark. */
+      ctx.fillRect(bSnap(cx - cwid / 2), bodyTop, bSnap(cx + cwid / 2) - bSnap(cx - cwid / 2), bodyH);
       ctx.globalAlpha = 1;
       ctx.strokeStyle = col;
       ctx.lineWidth = thin + 0.5;
-      ctx.strokeRect(cx - cwid / 2 + 0.5, bodyTop + 0.5, cwid - 1, Math.max(1, bodyH) - 1);
+      const obx = crispStroke(cx - cwid / 2, bDpr, 1);
+      const obr = crispStroke(cx + cwid / 2, bDpr, 1);
+      ctx.lineWidth = obx.width;
+      ctx.strokeRect(obx.pos, bodyTop + obx.width / 2, Math.max(obx.width, obr.pos - obx.pos),
+        Math.max(obx.width, bodyH - obx.width));
       break;
     }
     case 'Flat Candle':

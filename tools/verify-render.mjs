@@ -126,11 +126,10 @@ const results = [];
  * gate that only covered the paths someone remembered to add to it would go stale in a week. */
 /* WHAT IS STILL OFF THE GRID, AS A RATCHET.
  *
- * The panes, the drawings and the fixed-range profile are clean. The footprint's profile-shaped
- * cluster modes, the candle bodies, the right-hand side profile, the day levels, the markers, the
- * big-trade shapes and TPO are not yet, and pretending otherwise by leaving the check off would
- * lose the whole inventory. So the numbers below are a CEILING, not a target: a path may drop off
- * this list or shrink, and the gate fails the moment one grows or a new one appears.
+ * 102 of the 118 paths are clean. What is left is TPO - which another pass is actively rewriting
+ * - and a handful of residuals in the big-trade and marker shapes. The numbers below are a
+ * CEILING, not a target: a path may drop off this list or shrink, and the gate fails the moment
+ * one grows or a new one appears.
  *
  * That is deliberately not the same as "fail until perfect". Half of what remains is in files
  * another pass is actively rewriting, and a gate that blocks somebody else's work to make a point
@@ -138,39 +137,17 @@ const results = [];
  * to let the sharpening quietly rot.
  */
 const GRID_BASELINE = {
-  'cluster:Delta-Ladder Cluster': 60,
-  'candle:Color Box': 2,
-  'candle:Bordered Candle': 5,
-  'text:Imbalance': 15,
   'tpo': 368,
-  'btPane:Histogram': 31,
-  'btPane:Cumulative': 2,
-  'btPane:stacked': 21,
   'btPane:empty': 1,
-  'cpr:Visible range': 40,
-  'cpr:Session': 36,
-  'cpr:Day': 36,
-  'cpr:Week': 40,
-  'cpr:Month': 40,
-  'cpl:Visible range': 40,
-  'cpl:Session': 26,
-  'cpl:Day': 26,
-  'cpl:Week': 40,
-  'cpl:Month': 40,
-  'rekt:Circle': 15,
-  'rekt:Square': 15,
-  'rekt:Diamond': 15,
-  'rekt:Triangle': 15,
-  'rekt:fixed-scale': 12,
   'markers:levels': 4,
-  'btLimit:Circle': 3,
-  'btLimit:Square': 3,
-  'btLimit:Diamond': 3,
-  'btLimit:Triangle': 3,
-  'btMarket:Circle': 3,
-  'btMarket:Square': 3,
-  'btMarket:Diamond': 3,
-  'btMarket:Triangle': 3,
+  'btLimit:Circle': 2,
+  'btLimit:Square': 2,
+  'btLimit:Diamond': 2,
+  'btLimit:Triangle': 2,
+  'btMarket:Circle': 2,
+  'btMarket:Square': 2,
+  'btMarket:Diamond': 2,
+  'btMarket:Triangle': 2,
   'tpo:None': 7,
   'tpo:TPO Mono Color': 45,
   'tpo:TPO HeatMap': 45,
@@ -385,7 +362,7 @@ check('fpbs:cvd-is-readable', (ctx) => {
     return f ? f.value : undefined;
   };
   const cprGeom = {
-    plotW: 1000, barsW: 800, priceH: 400, gutterX: 0, gutterW: 90, tick: 10,
+    plotW: 1000, barsW: 800, priceH: 400, gutterX: 0, gutterW: 90, tick: 10, dpr: GRID_DPR, crisp: true,
     clipTop: 0, clipBottom: 400,
     yOf: (p) => 400 - ((p - 63900) / 800) * 400,
     priceLo: 63900, priceHi: 64700, barX: (i) => i * 20, barW: 20,
@@ -452,7 +429,7 @@ check('fpbs:cvd-is-readable', (ctx) => {
 
   const last = bars[bars.length - 1];
   const rektGeom = {
-    plotW: 1000, barsW: 900, priceH: 400, barW: 20,
+    plotW: 1000, barsW: 900, priceH: 400, barW: 20, dpr: GRID_DPR, crisp: true,
     yOf: (p) => 400 - ((p - 63900) / 800) * 400,
     priceLo: 63900, priceHi: 64700,
     xOfTime: (t) => ((t - bars[0].timeStart) / (last.timeStart - bars[0].timeStart || 1)) * 900,
@@ -770,7 +747,7 @@ ${clean} of ${results.length} paths put every mark on a whole device pixel at ${
   for (const o of offGrid) {
     const cap = GRID_BASELINE[o.label] ?? 0;
     const worse = o.n > cap;
-    console.log(`  ${o.label.padEnd(34)} ${String(o.n).padStart(4)} marks (ceiling ${cap})`
+    console.log(`  ${o.label.padEnd(34)} ${String(o.n).padStart(4)} marks (ceiling ${cap}) ${o.first}`
       + `${worse ? `  <-- WORSE, e.g. ${o.first}` : ''}`);
   }
   const fixed = Object.keys(GRID_BASELINE).filter((k) => !offGrid.some((o) => o.label === k));

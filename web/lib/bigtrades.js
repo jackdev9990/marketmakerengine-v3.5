@@ -27,7 +27,7 @@
  * print reads as twice a $500k one rather than four times it.
  */
 
-import { PALETTE, short, full, markerPath } from './draw.js';
+import { PALETTE, short, full, markerPath, deviceRatio, snapTo } from './draw.js';
 import { withAlpha } from './tpo-render.js';
 
 /* One builder, shared with the liquidation markers - see draw.js. The local copy sized every
@@ -107,6 +107,7 @@ export function scaleFor(cfg, dayMax, visibleMax) {
  * @returns {{scale:object, drawn:number, cfg:object}|null}  what the size key needs to state it
  */
 export function drawBigTrades(ctx, trades, geom, cfg) {
+  const btDpr = geom && geom.crisp === false ? 0 : deviceRatio(geom);
   if (!cfg.show || !trades || !trades.length) return null;
   /* xOfPrint refuses the gaps in the archive; xOfTime clamps into the bar before one. A recorder
      gap is not a quiet hour - drawing a print at the seam claims it happened at a time it did
@@ -186,7 +187,7 @@ export function drawBigTrades(ctx, trades, geom, cfg) {
     }
 
     if (cfg.showText && r >= cfg.hideTextBelowRadius) {
-      drawLabel(ctx, t, x, y, r, buy, cfg, labels);
+      drawLabel(ctx, t, x, y, r, buy, cfg, labels, btDpr);
     }
   }
   ctx.textAlign = 'left';
@@ -194,7 +195,10 @@ export function drawBigTrades(ctx, trades, geom, cfg) {
 }
 
 /** The caption. It is the only thing here allowed to move, and it moves only itself. */
-function drawLabel(ctx, t, x, y, r, buy, cfg, labels) {
+function drawLabel(ctx, t, x, y, r, buy, cfg, labels, bdpr = 0) {
+  /* Same as the liquidation caption next door: the plate and the baselines are the straight parts
+     of a mark that is otherwise a circle, so they are the parts worth getting exactly right. */
+  const bSnap = (v) => (bdpr > 0 ? snapTo(v, bdpr) : v);
   const sizeText = cfg.shortNumbers ? short(t.usd) : full(t.usd, 0);
   const priceText = full(t.p, t.p >= 1000 ? 0 : 2);
   const lines = cfg.labelContent === 'Size' ? [sizeText]
@@ -231,10 +235,10 @@ function drawLabel(ctx, t, x, y, r, buy, cfg, labels) {
   ctx.textAlign = 'right';
   if (cfg.boxBehindText) {
     ctx.fillStyle = cfg.backgroundColor;
-    ctx.fillRect(box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0);
+    ctx.fillRect(bSnap(box.x0), bSnap(box.y0), bSnap(box.x1) - bSnap(box.x0), bSnap(box.y1) - bSnap(box.y0));
   }
   ctx.fillStyle = buy ? cfg.textBuy : cfg.textSell;
-  for (let i = 0; i < lines.length; i++) ctx.fillText(lines[i], bx, by + fs * (i + 1) - 1);
+  for (let i = 0; i < lines.length; i++) ctx.fillText(lines[i], bSnap(bx), bSnap(by + fs * (i + 1) - 1));
   ctx.textAlign = 'center';
 }
 
@@ -299,6 +303,32 @@ export function drawSizeKeys(ctx, geom, keys) {
 }
 
 /**
+ * Consecutive same-side fills inside `windowMs`, as one order - the same reconstruction the
+ * server does over an archive day, done here over the live buffer.
+ *
+ * @param {{t:number,p:number,usd:number,side:string}[]} trades  oldest first
+ */
+export function mergeFills(trades, windowMs) {
+  const ms = Math.max(1, windowMs || 100);
+  const out = [];
+  let acc = null;
+  for (const t of trades) {
+    if (acc && acc.side === t.side && t.t - acc.last <= ms) {
+      // volume-weighted, so a merged order reports where it actually filled on average
+      acc.p = (acc.p * acc.usd + t.p * t.usd) / (acc.usd + t.usd || 1);
+      acc.usd += t.usd;
+      acc.last = t.t;
+      acc.n++;
+    } else {
+      if (acc) out.push(acc);
+      acc = { t: t.t, last: t.t, p: t.p, usd: t.usd, side: t.side, n: 1 };
+    }
+  }
+  if (acc) out.push(acc);
+  return out;
+}
+
+/**
  * Live flow: the streaming tape as a moving column of prints beside the forming bar.
  *
  * Position here is not time-on-the-x-axis, it is ORDER of arrival: each print steps one place
@@ -312,13 +342,33 @@ export function drawSizeKeys(ctx, geom, keys) {
 export function drawLiveFlow(ctx, trades, geom, cfg, flow, nowMs) {
   if (!cfg.show || !trades || !trades.length) return;
 
-  const anchorX = flow.anchorToLast
-    ? Math.min(geom.barsW - 2, geom.lastBarX + flow.anchorPaddingLeft)
-    : geom.barsW - flow.drawWindowPaddingRight;
   const dir = flow.flowDirection === 'Left To Right' ? 1 : -1;
+  /* THE LANE. With `keepOffCandles` the flow is confined to the empty space after the newest bar,
+     which the chart widens to hold it - so a queue position can never be mistaken for a time. The
+     step is then scaled to fit the configured window into whatever that space actually is, which
+     keeps the same number of SECONDS on screen rather than the same number of pixels. */
+  const laneLo = Number.isFinite(geom.flowLo) ? geom.flowLo : geom.barsW;
+  const laneHi = Number.isFinite(geom.flowHi) ? geom.flowHi : geom.barsW;
+  const lane = flow.keepOffCandles && laneHi - laneLo > 24;
+  const laneW = Math.max(20, laneHi - laneLo);
   const width = Math.max(20, flow.drawWindowWidth);
+  const anchorX = lane
+    ? (dir < 0 ? laneHi - 2 : laneLo + 2)
+    : (flow.anchorToLast
+      ? Math.min(geom.barsW - 2, geom.lastBarX + flow.anchorPaddingLeft)
+      : geom.barsW - flow.drawWindowPaddingRight);
+  const laneFit = lane ? Math.min(1, laneW / width) : 1;
 
-  const filtered = trades.filter((t) =>
+  /* THE TAPE IS FILLS; THE PANEL IS ORDERS.
+   *
+   * The archive panel beside this one merges consecutive same-side fills inside a short window
+   * into the one aggressive order they actually were, and the live flow did not - so the two
+   * panels were counting different things, and a dollar floor that means "a big order" on one
+   * meant "one slice of a big order" on the other. On BTCUSD a single fill is a few hundred
+   * dollars: the same $50k floor left the archive panel busy and the live flow permanently
+   * empty. Same rule, same window, same volume-weighted price. */
+  const merged = cfg.mergeFills === false ? trades : mergeFills(trades, cfg.mergeWindowMs);
+  const filtered = merged.filter((t) =>
     (!cfg.filterBelow || t.usd >= cfg.filterBelow) && (!cfg.filterAbove || t.usd <= cfg.filterAbove));
   if (!filtered.length) return;
 
@@ -327,7 +377,7 @@ export function drawLiveFlow(ctx, trades, geom, cfg, flow, nowMs) {
      Fixed scale still means what it says. */
   const bufferMax = filtered.reduce((m, t) => Math.max(m, t.usd), 1);
   const scale = scaleFor(cfg, bufferMax, bufferMax);
-  const stepPx = 1 + flow.stepSpacing;
+  const stepPx = (1 + flow.stepSpacing) * laneFit;
 
   for (let i = filtered.length - 1; i >= 0; i--) {
     const t = filtered[i];
@@ -337,7 +387,8 @@ export function drawLiveFlow(ctx, trades, geom, cfg, flow, nowMs) {
     // must not blank the whole flow.
     if (dir < 0 && x < anchorX - width) continue;
     if (dir > 0 && x > anchorX + width) continue;
-    if (x < -20 || x > geom.barsW + 20) continue;
+    if (lane && (x < laneLo || x > laneHi)) continue;
+    if (x < -20 || x > (lane ? laneHi : geom.barsW) + 20) continue;
 
     const r = radiusOf(t.usd, scale, cfg);
     const y = geom.yOf(t.p);
@@ -425,6 +476,7 @@ export function buildBigTradeConfig(cfg, group, font) {
     nudgePx: has('nudgePx') ? g('nudgePx') : 0,
     splitHorizontally: has('splitHorizontally') ? g('splitHorizontally') : 0,
     mergeWindowMs: has('mergeWindowMs') ? g('mergeWindowMs') : 100,
+    mergeFills: has('mergeFills') ? g('mergeFills') : true,
   };
 }
 
@@ -432,6 +484,7 @@ export function buildBigTradeConfig(cfg, group, font) {
 export function buildFlowConfig(cfg) {
   return {
     behindCpr: cfg('btFlow.behindCpr'),
+    keepOffCandles: cfg('btFlow.keepOffCandles'),
     timeFlow: cfg('btFlow.timeFlow'),
     flowSpeed: cfg('btFlow.flowSpeed'),
     stepSpacing: cfg('btFlow.stepSpacing'),
