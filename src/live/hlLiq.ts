@@ -166,15 +166,23 @@ let ordersSweptAt = 0;
  * liquidated repeatedly. Everything else in that window - AAVE, XRP, four builder-dex markets - the
  * feed had.
  *
- * Twenty rather than twelve, and a size exemption underneath it, because the two failure modes are
- * not symmetric: dropping a market maker costs one wasted lookup out of a budget with headroom,
- * and dropping a cascade victim costs the row this feed exists to print. */
-const MAKER_ORDERS = Number(process.env.HL_MAKER_ORDERS ?? 20);
+ * The measurement that set the original number says the median participant is in five distinct
+ * orders and the top tenth in thirty-seven, so thirty-five still turns away the wallets genuinely
+ * making a market all day, and nothing else. The two failure modes are not symmetric: dropping a
+ * market maker costs one lookup out of a budget running at half, and dropping a cascade victim
+ * costs the row this feed exists to print. */
+const MAKER_ORDERS = Number(process.env.HL_MAKER_ORDERS ?? 35);
 
 /* AND A BIG ORDER IS NEVER DISMISSED, whatever the wallet looks like. A market maker's own orders
-   are small and numerous - that is what makes it one - so an order at the feed's own publish floor
-   is worth a question from anybody. */
-const MAKER_EXEMPT_USD = Number(process.env.HL_MAKER_EXEMPT_USD ?? 50_000);
+   are small and numerous - that is what makes it one - so a substantial order is worth a question
+   from anybody.
+   TEN THOUSAND, NOT FIFTY. The exemption was first set at the feed's publish floor, which quietly
+   assumed a $66K liquidation arrives as a $66K order. It does not: the venue takes a position in
+   TRANCHES, so that event reaches the tape as four orders of sixteen thousand, every one of them
+   under a fifty-thousand exemption - and a wallet being taken apart in four tranches is precisely
+   the wallet the order-count heuristic then calls a market maker. Measured on a BTC cascade at
+   04:51: this feed caught both events over $250K and one of six between $50K and $100K. */
+const MAKER_EXEMPT_USD = Number(process.env.HL_MAKER_EXEMPT_USD ?? 10_000);
 
 /* WHAT AN AT-RISK WALLET IS WORTH ASKING ABOUT.
  *
