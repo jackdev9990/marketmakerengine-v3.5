@@ -470,6 +470,11 @@ export function renderLiqmap(host, handlers = {}) {
     const rw = root.getBoundingClientRect().width;
     if (!rw) return;
     root.classList.toggle('lv-narrow', rw < 720);
+    /* THE READOUT GIVES WAY FIRST, and earlier than anything else does. It shares the band with
+       the controls and the panel takes 290 of whatever is left, so at three-quarters of a screen
+       there is room for the symbol and the close and not for the open, high and low - which
+       truncated mid-number, "L 7", which is worse than not printing them. */
+    root.classList.toggle('lv-lgtight', rw < 980);
     /* 560, not 460: at exactly the old threshold the long title was still on and still did not
        fit, so the header read "Liquidati". A truncated name is worse than a short one. */
     root.classList.toggle('lv-tight', rw < 560);

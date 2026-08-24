@@ -1540,8 +1540,8 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
 /* NARROW KEEPS THE ANSWER, NOT THE FORM. At panel width the readout truncated mid-number - "H 77,"
    - which is worse than not showing the field at all. Open, high and low are context; the close
    and what it has done today are the line. */
-.lv-narrow .lv-lg-tf,
-.lv-narrow .lv-lg-cell:not(.up):not(.down) { display: none; }
+.lv-lgtight .lv-lg-tf,
+.lv-lgtight .lv-lg-cell:not(.up):not(.down) { display: none; }
 .lv-lg-cell.up .lv-lg-v, .lv-lg-chg.up { color: var(--buy-hi); }
 .lv-lg-cell.down .lv-lg-v, .lv-lg-chg.down { color: var(--sell-hi); }
 
