@@ -26,7 +26,29 @@
     try {
       var tabs = JSON.parse(localStorage.getItem('orderflow.tabs.v2') || 'null');
       var t = tabs && tabs.tabs && tabs.tabs[tabs.active];
-      if (t && !t.fresh && t.symbol) {
+      /* A VIEW TAB IS NOT A CHART, and the boot screen said it was: reopening on the news feed
+         put "1h BTCUSD" over the loading ground - a market the reader was not looking at, at a
+         timeframe they had left behind, because a view record can still carry the chart fields it
+         was opened from. Name what is actually coming back. */
+      var VIEWS = {
+        news: 'News', flows: 'Liquidations', watchlist: 'Watchlist', wallet: 'Wallets',
+        book: 'Order book', liqmap: 'Liquidation map', tpoflow: 'TPO Flow',
+      };
+      if (t && !t.fresh && t.view) {
+        var vlabel = VIEWS[t.view] || '';
+        if (vlabel) {
+          var vfill = function () {
+            var vn = document.getElementById('bootSym');
+            if (!vn) return false;
+            if (!vn.textContent) vn.textContent = vlabel;
+            return true;
+          };
+          if (!vfill()) {
+            var viv = setInterval(function () { if (vfill()) clearInterval(viv); }, 50);
+            setTimeout(function () { clearInterval(viv); }, 10000);
+          }
+        }
+      } else if (t && !t.fresh && t.symbol) {
         /* NOT DOMContentLoaded: module scripts defer it, so it fires exactly when app.js
            arrives - the moment this fallback stops mattering. Poll for the element instead;
            it exists as soon as the parser passes the boot div, long before the module graph. */

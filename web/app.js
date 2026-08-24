@@ -21,7 +21,7 @@ import { setTicker } from './lib/ticker.js';
 import {
   PALETTE, applyPalette, fontStack, short, full, shadeBasis, drawClusters, drawClusterText, drawCandle, drawPoc,
   drawStacks, drawSideProfile, drawVwap, drawLevels, drawTpo, drawVaLines, nakedPocs, drawNakedPocs,
-  mergeCells, mergeFactor, inkSafeTintStop,
+  mergeCells, mergeFactor, inkSafeTintStop, snapTextOn,
 } from './lib/draw.js';
 import { drawDBars, drawOi, drawNetSide, drawFpbs, drawBigPane, drawVol, drawTrades } from './lib/panes.js';
 import { openDomTape, closeDomTape, syncDomTape } from './lib/dom-window.js';
@@ -772,7 +772,9 @@ const cv = document.getElementById('chart');
    crosshair whatever the choice: you are placing a point, and a point wants a cross. */
 const pointerCursor = () => (Tools.active() !== 'cursor' ? 'crosshair' : cursorCss(S.cursorType || 'cross'));
 const applyCursor = () => { cv.style.cursor = pointerCursor(); };
-const ctx = cv.getContext('2d', { alpha: false });
+/* Text snaps to the device grid for the life of this context - see snapTextOn. The geometry
+   stays sub-pixel while the view moves; the glyphs never do. */
+const ctx = snapTextOn(cv.getContext('2d', { alpha: false }));
 const $ = (id) => document.getElementById(id);
 const cfg = (p) => v(S.settings, p);
 
@@ -4304,7 +4306,10 @@ function draw() {
       };
       const mcfg = MRK.buildMarkerConfig
         ? MRK.buildMarkerConfig(cfg, tick, fontStack(cfg('chart.font')),
-          (kind) => markerTick({ tickKey: { day: 'daily', week: 'weekly', month: 'monthly' }[kind] }))
+          (kind) => markerTick({ tickKey: { day: 'daily', week: 'weekly', month: 'monthly' }[kind] }),
+          /* The axis's own decimal count, so a level's price is spelled the same on the chart as
+             it is on the scale two inches to its right - see priceText in markers.js. */
+          S.priceDp)
         : null;
       /* One bar per completed day, fetched once per instrument, joined to the chart's own bars at
          the live edge. Without it the month levels were the high and low of whatever the chart
@@ -5847,7 +5852,17 @@ const bootStarted = performance.now();
 {
   const bs = document.getElementById('bootSym');
   const t0 = activeTab();
-  if (bs && t0 && !t0.fresh && t0.symbol) bs.textContent = `${t0.timeframe || ''} ${t0.symbol}`.trim();
+  /* A view tab names its VIEW. Its record can still carry the instrument and timeframe it was
+     opened from, so a news feed used to come back under "1h BTCUSD" - see the same rule in
+     theme-boot.js, which paints this before the module graph arrives. */
+  const VIEW_LABEL = {
+    news: 'News', flows: 'Liquidations', watchlist: 'Watchlist', wallet: 'Wallets',
+    book: 'Order book', liqmap: 'Liquidation map', tpoflow: 'TPO Flow',
+  };
+  if (bs && t0 && !t0.fresh) {
+    if (t0.view) bs.textContent = VIEW_LABEL[t0.view] || '';
+    else if (t0.symbol) bs.textContent = `${t0.timeframe || ''} ${t0.symbol}`.trim();
+  }
 }
 /* NO ELAPSED COUNTER.
  *
