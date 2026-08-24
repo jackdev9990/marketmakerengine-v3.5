@@ -100,6 +100,7 @@
     "verify:widths": "node tools/verify-widths.mjs",
     "verify:chain": "tsx tools/verify-chain.mjs",
     "verify:flowsfilters": "node tools/verify-flows-filters.mjs",
+    "verify:feeddrive": "node tools/verify-feeddrive.mjs",
     "verify:hlliq": "node tools/verify-hlliq.mjs",
     "verify:hlfills": "node tools/verify-hlfills.mjs",
     "verify:dialogs": "node tools/dialog-check.mjs",
