@@ -505,6 +505,14 @@ export function createLadder(host, api) {
     const d = st.dpr || 1;
     return Math.round(v * d) / d;
   };
+  /* THE DIGITS GO ON THE GRID TOO.
+   *
+   * The rows in this ladder have been snapped since the note above was written and not one of the
+   * numbers printed inside them was. A DOM ladder IS a table of numbers - the one surface in this
+   * product where a resampled digit is the whole content rather than a detail of it - and it
+   * repaints on every book update, so that softness was on screen continuously. Nothing here is
+   * allowed to be sharper than the figures standing on it. */
+
   /* A one-pixel stroke is centred on its path, so it wants HALF a device pixel of offset to cover
      one whole one. At dpr 1 that is the familiar 0.5; at 1.25 it is 0.4, and the familiar constant
      would put the line back across two pixels. */
@@ -854,7 +862,7 @@ export function createLadder(host, api) {
     ctx.font = `11px ${PALETTE.ui}`;
     ctx.fillStyle = PALETTE.inkDim;
     ctx.textAlign = 'center';
-    ctx.fillText(msg, w / 2, H / 2);
+    ctx.fillText(msg, snap(w / 2), snap(H / 2));
     ctx.textAlign = 'left';
   }
 
@@ -1023,7 +1031,7 @@ export function createLadder(host, api) {
     const up = st.prevPrice == null || st.lastPrice == null || st.lastPrice >= st.prevPrice;
     const shown = st.lastPrice ?? mid;
     ctx.fillStyle = st.lastPrice != null ? (up ? PALETTE.buy : PALETTE.sell) : PALETTE.ink;
-    ctx.fillText(full(shown, tickDp), 8, 12);
+    ctx.fillText(full(shown, tickDp), snap(8), snap(12));
     ctx.font = `10px ${PALETTE.uiNum}`;
     ctx.fillStyle = PALETTE.inkDim;
     ctx.textAlign = 'right';
@@ -1039,10 +1047,10 @@ export function createLadder(host, api) {
       const gap = ba - bb;
       if (st.agg && gap < 0) {
         ctx.fillStyle = PALETTE.sell;
-        ctx.fillText(`venues cross ${full(-gap, tickDp)}`, ladderW - 8, 12);
+        ctx.fillText(`venues cross ${full(-gap, tickDp)}`, snap(ladderW - 8), snap(12));
         ctx.fillStyle = PALETTE.inkDim;
       } else {
-        ctx.fillText(`${st.agg ? 'inside' : 'spread'} ${full(gap, tickDp)}`, ladderW - 8, 12);
+        ctx.fillText(`${st.agg ? 'inside' : 'spread'} ${full(gap, tickDp)}`, snap(ladderW - 8), snap(12));
       }
     }
 
@@ -1054,9 +1062,9 @@ export function createLadder(host, api) {
     ctx.textAlign = 'left';
     ctx.fillText(st.agg
       ? `${st.agg.venues.join(' + ')}  ·  ${full(bookLo, 0)} - ${full(bookHi, 0)}`
-      : `book ${full(bookLo, 0)} - ${full(bookHi, 0)}`, 8, 26);
+      : `book ${full(bookLo, 0)} - ${full(bookHi, 0)}`, snap(8), snap(26));
     ctx.textAlign = 'right';
-    ctx.fillText(`${pct(bookLo)} / ${pct(bookHi)}`, ladderW - 8, 26);
+    ctx.fillText(`${pct(bookLo)} / ${pct(bookHi)}`, snap(ladderW - 8), snap(26));
 
     /* Depth imbalance over the loaded book, as one bar on its own line. Not decoration: it is
        the only figure here that says which side is actually carrying size. */
@@ -1081,7 +1089,7 @@ export function createLadder(host, api) {
       ctx.fillRect(barX + split, 34, barW - split, 5);
       ctx.fillStyle = PALETTE.inkFaint;
       ctx.textAlign = 'right';
-      ctx.fillText(ratio, ladderW - 8, 37);
+      ctx.fillText(ratio, snap(ladderW - 8), snap(37));
     }
 
     /* -------- column heads -------- */
@@ -1095,11 +1103,11 @@ export function createLadder(host, api) {
     const uLab = unitLabel();
     const wide = sideW > 74;
     ctx.textAlign = 'right';
-    ctx.fillText(wide ? `BID ${uLab}` : 'BID', px - 6, HEAD_H + COLHEAD_H / 2);
+    ctx.fillText(wide ? `BID ${uLab}` : 'BID', snap(px - 6), snap(HEAD_H + COLHEAD_H / 2));
     ctx.textAlign = 'center';
-    ctx.fillText('PRICE', px + priceW / 2, HEAD_H + COLHEAD_H / 2);
+    ctx.fillText('PRICE', snap(px + priceW / 2), snap(HEAD_H + COLHEAD_H / 2));
     ctx.textAlign = 'left';
-    ctx.fillText(wide ? `ASK ${uLab}` : 'ASK', px + priceW + 6, HEAD_H + COLHEAD_H / 2);
+    ctx.fillText(wide ? `ASK ${uLab}` : 'ASK', snap(px + priceW + 6), snap(HEAD_H + COLHEAD_H / 2));
     ctx.strokeStyle = PALETTE.line;
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -1227,7 +1235,7 @@ export function createLadder(host, api) {
         if (rowH >= 12) {
           ctx.fillStyle = capped || sz === maxRow ? PALETTE.ink : PALETTE.inkDim;
           ctx.textAlign = isBid ? 'right' : 'left';
-          ctx.fillText(fmtSize(sz), isBid ? px - 5 : px + priceW + 5, ys + yh / 2);
+          ctx.fillText(fmtSize(sz), snap(isBid ? px - 5 : px + priceW + 5), snap(ys + yh / 2));
         }
       };
       drawSide(r.bSz, true, r.bHeld);
@@ -1251,7 +1259,7 @@ export function createLadder(host, api) {
       ctx.fillStyle = beyond ? withAlpha(PALETTE.inkFaint, 0.5)
         : r.i === lastRowIdx ? PALETTE.ink : PALETTE.inkDim;
       ctx.textAlign = 'center';
-      ctx.fillText(full(r.p, dp), px + priceW / 2, ys + yh / 2);
+      ctx.fillText(full(r.p, dp), snap(px + priceW / 2), snap(ys + yh / 2));
     }
 
     /* -------- the session's own marks --------
@@ -1278,7 +1286,7 @@ export function createLadder(host, api) {
       ctx.strokeRect(nx + 0.5, ny + 0.5, nw - 1, 13);
       ctx.fillStyle = PALETTE.inkDim;
       ctx.textAlign = 'center';
-      ctx.fillText(note, ladderW / 2, ny + 7);
+      ctx.fillText(note, snap(ladderW / 2), snap(ny + 7));
     }
     /* WHERE EACH EXCHANGE STOPS.
      *
@@ -1311,7 +1319,7 @@ export function createLadder(host, api) {
           ctx.fillRect(ladderW - tw, my - 5, tw, 10);
           ctx.fillStyle = PALETTE.inkFaint;
           ctx.textAlign = 'right';
-          ctx.fillText(tag, ladderW - 4, my);
+          ctx.fillText(tag, snap(ladderW - 4), snap(my));
         }
       }
     }
@@ -1355,7 +1363,7 @@ export function createLadder(host, api) {
         ctx.fillRect(tx, my - 5, tw, 10);
         ctx.fillStyle = PALETTE.bg;
         ctx.textAlign = 'left';
-        ctx.fillText(label, tx + 3, my);
+        ctx.fillText(label, snap(tx + 3), snap(my));
       }
     }
 
@@ -1391,7 +1399,7 @@ export function createLadder(host, api) {
       ctx.fillText(
         `${full(hovered.p, dp)}  ${dist >= 0 ? '+' : ''}${dist.toFixed(3)}%  ${parts.join('  ') || '-'}`
         + (cumBid && hovered.cum ? `  cum ${fmtSize(hovered.cum)}` : ''),
-        8, H - FOOT_H / 2,
+        snap(8), snap(H - FOOT_H / 2),
       );
       const hy = top + idx * rowH;
       ctx.strokeStyle = withAlpha(PALETTE.ink, 0.28);
@@ -1429,7 +1437,7 @@ export function createLadder(host, api) {
         bits.pop();
         line = bits.join('  \u00b7  ');
       }
-      ctx.fillText(line, 8, H - FOOT_H / 2);
+      ctx.fillText(line, snap(8), snap(H - FOOT_H / 2));
     }
     ctx.globalAlpha = 1;
     if (stale) {
@@ -1444,7 +1452,7 @@ export function createLadder(host, api) {
       ctx.fillRect(mx, my, mw, 16);
       ctx.fillStyle = PALETTE.bg;
       ctx.textAlign = 'center';
-      ctx.fillText(msg, ladderW / 2, my + 8);
+      ctx.fillText(msg, snap(ladderW / 2), snap(my + 8));
     }
     ctx.restore();
 
@@ -1509,11 +1517,11 @@ export function createLadder(host, api) {
     ctx.fillStyle = PALETTE.inkDim;
     if (timeX != null) {
       ctx.textAlign = 'left';
-      ctx.fillText('TIME', timeX, HEAD_H + COLHEAD_H / 2);
+      ctx.fillText('TIME', snap(timeX), snap(HEAD_H + COLHEAD_H / 2));
     }
     ctx.textAlign = 'right';
-    ctx.fillText('PRICE', priceX, HEAD_H + COLHEAD_H / 2);
-    ctx.fillText('SIZE', sizeX, HEAD_H + COLHEAD_H / 2);
+    ctx.fillText('PRICE', snap(priceX), snap(HEAD_H + COLHEAD_H / 2));
+    ctx.fillText('SIZE', snap(sizeX), snap(HEAD_H + COLHEAD_H / 2));
 
     const top = HEAD_H + COLHEAD_H;
     const n = Math.floor((H - top - 2) / TAPE_ROW_H);
@@ -1524,7 +1532,7 @@ export function createLadder(host, api) {
       ctx.font = `11px ${PALETTE.ui}`;
       ctx.fillStyle = PALETTE.inkFaint;
       ctx.textAlign = 'center';
-      ctx.fillText('Waiting for prints\u2026', x0 + tapeW / 2, top + 26);
+      ctx.fillText('Waiting for prints\u2026', snap(x0 + tapeW / 2), snap(top + 26));
       ctx.textAlign = 'left';
     }
     /* Prints are scaled against the recent tape rather than an absolute number, so the same
@@ -1546,13 +1554,13 @@ export function createLadder(host, api) {
       if (timeX != null) {
         ctx.fillStyle = PALETTE.inkFaint;
         ctx.textAlign = 'left';
-        ctx.fillText(stamp(t.ts), timeX, y + TAPE_ROW_H / 2);
+        ctx.fillText(stamp(t.ts), snap(timeX), snap(y + TAPE_ROW_H / 2));
       }
       ctx.fillStyle = col;
       ctx.textAlign = 'right';
-      ctx.fillText(full(t.price, dpT), priceX, y + TAPE_ROW_H / 2);
+      ctx.fillText(full(t.price, dpT), snap(priceX), snap(y + TAPE_ROW_H / 2));
       ctx.fillStyle = conv(t.size, t.price) >= ref ? PALETTE.ink : PALETTE.inkDim;
-      ctx.fillText(fmtSz(conv(t.size, t.price)), sizeX, y + TAPE_ROW_H / 2);
+      ctx.fillText(fmtSz(conv(t.size, t.price)), snap(sizeX), snap(y + TAPE_ROW_H / 2));
     }
     ctx.restore();
   }
