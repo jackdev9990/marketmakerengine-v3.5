@@ -211,7 +211,20 @@ setTimeout(async () => {
   const near = (a, b) => a.address === b.address && a.coin === b.coin && Math.abs(a.ts - b.ts) < 120_000;
   const missed = mine.filter((e) => !prod.some((p) => near(e, p)));
   const extra = prod.filter((p) => p.usd >= MIN_USD && !mine.some((e) => near(e, p)));
-  console.log(`\nproduction published ${prod.filter((p) => p.usd >= MIN_USD).length} of the census's ${mine.length}`);
+  const prodBig = prod.filter((p) => p.usd >= MIN_USD);
+  const hit = mine.filter((e) => prod.some((p) => near(e, p))).length;
+  const pct = mine.length ? ((hit / mine.length) * 100).toFixed(0) : '--';
+  console.log(`\nCOVERAGE: production published ${hit} of the census's ${mine.length} (${pct}%) at or above $${MIN_USD / 1000}K`);
+  console.log(`  production carried ${prodBig.length} rows over the threshold in this window`);
+  /* The shape of what was missed matters as much as the count: a census full of dust and a feed
+     that publishes the events people trade against are not in disagreement, and the bands are
+     where you see which one you are looking at. */
+  for (const [lo, hi] of [[50e3, 100e3], [100e3, 250e3], [250e3, 1e6], [1e6, Infinity]]) {
+    const band = mine.filter((e) => e.usd >= lo && e.usd < hi);
+    if (!band.length) continue;
+    const got = band.filter((e) => prod.some((p) => near(e, p))).length;
+    console.log(`  $${lo / 1000}K-${hi === Infinity ? 'up' : `$${hi / 1000}K`}: ${got}/${band.length}`);
+  }
   for (const e of missed) console.log(`  MISSED  ${hhmm(e.ts)} ${e.coin} ${e.side} ${k(e.usd)} ${e.address.slice(0, 10)}`);
   for (const p of extra) console.log(`  ONLY ON PROD  ${hhmm(p.ts)} ${p.coin} ${p.side} ${k(p.usd)} ${(p.address ?? '').slice(0, 10)}`);
   process.exit(0);
