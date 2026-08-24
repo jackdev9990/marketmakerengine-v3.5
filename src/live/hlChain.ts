@@ -25,11 +25,16 @@
  * off the stream and reading the same transfer back out of the recipient's ledger: the stream said
  * 9732713300 and the ledger said 97.327133.
  *
- * BOTH HALVES OF THEIRS ARE HERE. Their rows carrying a [tx] link are bridge deposits; the ones
- * without are internal sends. Both arrive on this stream: a bridge credit is a SystemSpotSendAction
- * whose sender is Hyperliquid's own USDC system address, which reads back out of the recipient's
- * ledger as a spotTransfer from 0x2000...0000. Checked against one: the stream said 20000000000000
- * and the ledger said 200000.0.
+ * WHAT THE STREAM CANNOT SEE, AND WHY THERE IS A SECOND SOURCE. Of the last ten Large Deposits the
+ * reference channel published, the venue's own ledger calls seven of them `send`, one
+ * `spotTransfer` and two `deposit`. The first eight are signed actions and arrive here. The last
+ * two are ARBITRUM BRIDGE CREDITS - the validators credit them when USDC crosses, nobody signs a
+ * Hyperliquid action, and no amount of reading this stream will ever show them. They are the rows
+ * their channel gives a [tx] link to.
+ *
+ * So the bridge is watched directly, from the other side. Checked against both of those two: the
+ * depositor's Arbitrum address is the Hyperliquid account, the contract is bridge2, and the amounts
+ * match to the dollar - $2,999,983 and $2,999,999 against their two "$3.00M" rows.
  *
  * TWO THINGS THIS HAS TO DO THAT ARE NOT OBVIOUS.
  *
@@ -80,6 +85,20 @@ const TRACKED_ONLY = process.env.HL_DEPOSIT_TRACKED_ONLY !== '0';
 
 const WS_URL = 'wss://rpc.hyperliquid.xyz/ws';
 
+/* THE OTHER SIDE OF THE BRIDGE. One JSON-RPC call every half minute over a range of Arbitrum
+   blocks, asking only for USDC transfers whose destination is Hyperliquid's bridge - so the node
+   does the filtering and the answer is a handful of logs however busy the chain is. */
+const ARB_RPC = process.env.ARB_RPC ?? 'https://arb1.arbitrum.io/rpc';
+const ARB_USDC = '0xaf88d065e77c8cc2239327c5edb3a432268e5831';
+const HL_BRIDGE = (process.env.HL_BRIDGE ?? '0x2df1c51e09aecf9cacb7bc98cb1742757f163df7').toLowerCase();
+const TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
+/* USDC on Arbitrum is the ordinary six-decimal token, unlike the eight this venue uses inside. */
+const ARB_USDC_DECIMALS = 1e6;
+const BRIDGE_POLL_MS = Number(process.env.HL_BRIDGE_POLL_MS ?? 30_000);
+/* A public node will refuse a very wide getLogs, and after a restart the gap could be enormous.
+   Anything older than a few minutes is not news anyway. */
+const BRIDGE_MAX_BLOCKS = Number(process.env.HL_BRIDGE_MAX_BLOCKS ?? 9_000);
+
 /* USDC is token 0 on the spot side and its wei are 1e8. Every other token would need its own
    scale and a price, and a deposit denominated in something else is not what the reference
    publishes, so this reads USDC and nothing else. */
@@ -92,6 +111,12 @@ type TwapHandler = (address: string) => void;
 
 const status = {
   running: false,
+  /** the bridge half: polls made, logs seen, rows published */
+  bridgePolls: 0,
+  bridgeLogs: 0,
+  bridgePublished: 0,
+  bridgeErrors: 0,
+  bridgeBlock: 0,
   txs: 0,
   moves: 0,
   /** cleared the size floor but landed somewhere this install does not track as a large trader */
@@ -238,10 +263,104 @@ function schedule(): void {
   setTimeout(open, 2000 * retry).unref?.();
 }
 
+/* ------------------------------------------------------- the Arbitrum bridge */
+
+const rpc = async (method: string, params: unknown[]): Promise<any> => {
+  const res = await fetch(ARB_RPC, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+    signal: AbortSignal.timeout(12_000),
+  });
+  if (!res.ok) throw new Error(String(res.status));
+  const j = await res.json() as { result?: unknown; error?: unknown };
+  if (j.error) throw new Error(JSON.stringify(j.error));
+  return j.result;
+};
+
+const topicAddress = (t: string): string => `0x${String(t).slice(-40).toLowerCase()}`;
+
+/* WHEN IT HAPPENED, not when we noticed. A log names its block and a block names its second, so a
+   deposit found on a thirty-second poll still gets the clock it actually crossed at. One extra
+   call, and only for a log that has already cleared the size floor, which is a handful a day. */
+const blockTimes = new Map<number, number>();
+async function blockTime(block: number): Promise<number> {
+  const held = blockTimes.get(block);
+  if (held) return held;
+  try {
+    const b = await rpc('eth_getBlockByNumber', [`0x${block.toString(16)}`, false]) as { timestamp?: string };
+    const ms = parseInt(String(b?.timestamp ?? ''), 16) * 1000;
+    if (Number.isFinite(ms) && ms > 0) {
+      blockTimes.set(block, ms);
+      if (blockTimes.size > 200) for (const k of blockTimes.keys()) { blockTimes.delete(k); break; }
+      return ms;
+    }
+  } catch { /* the poll time is a fair fallback for a thirty-second window */ }
+  return Date.now();
+}
+
+async function pollBridge(): Promise<void> {
+  try {
+    status.bridgePolls++;
+    const head = parseInt(String(await rpc('eth_blockNumber', [])), 16);
+    if (!Number.isFinite(head)) return;
+    /* The first poll after a start looks at the last minute only. A deposit from before this
+       process was watching is not news, and the same rule keeps the sends honest. */
+    const from = status.bridgeBlock ? Math.max(status.bridgeBlock + 1, head - BRIDGE_MAX_BLOCKS) : head - 240;
+    if (from > head) return;
+    const logs = await rpc('eth_getLogs', [{
+      address: ARB_USDC,
+      fromBlock: `0x${from.toString(16)}`,
+      toBlock: `0x${head.toString(16)}`,
+      /* from is left open; only the destination is pinned, so the node returns transfers INTO the
+         bridge and nothing else. */
+      topics: [TRANSFER_TOPIC, null, `0x000000000000000000000000${HL_BRIDGE.slice(2)}`],
+    }]) as Array<Record<string, any>>;
+    status.bridgeBlock = head;
+    if (!Array.isArray(logs)) return;
+    for (const log of logs) {
+      status.bridgeLogs++;
+      const usd = parseInt(String(log.data), 16) / ARB_USDC_DECIMALS;
+      if (!Number.isFinite(usd) || usd < DEPOSIT_USD) continue;
+      const who = topicAddress(String(log.topics?.[1] ?? ''));
+      if (!/^0x[0-9a-f]{40}$/.test(who)) continue;
+      const tracked = TRACKED_ONLY ? liqmapTracked() : null;
+      if (tracked && tracked.size && !tracked.has(who)) { status.untracked++; continue; }
+      const hash = String(log.transactionHash ?? '');
+      if (hash) {
+        if (seen.has(hash)) { status.duplicates++; continue; }
+        seen.add(hash);
+      }
+      status.bridgePublished++;
+      handler?.({
+        ts: await blockTime(parseInt(String(log.blockNumber), 16)),
+        coin: 'USDC',
+        side: 'long',
+        size: usd,
+        usd,
+        /* The depositor's Arbitrum address IS the Hyperliquid account - checked against two of the
+           reference channel's own bridge rows. */
+        address: who,
+        from: '',
+        method: 'bridge',
+        kind: 'deposit',
+        price: 1,
+        hash,
+      });
+    }
+  } catch {
+    /* A public node refusing a range, or being slow, is not a reason to lose the other half of
+       this feed. The next poll picks up from the same block. */
+    status.bridgeErrors++;
+  }
+}
+
 /** Start watching. Safe to call more than once. */
 export function startHlChain(onDeposit: Handler, onTwapOrder?: TwapHandler): void {
   if (handler) return;
   handler = onDeposit;
   onTwap = onTwapOrder ?? null;
   open();
+  void pollBridge();
+  setInterval(() => void pollBridge(), BRIDGE_POLL_MS).unref?.();
 }

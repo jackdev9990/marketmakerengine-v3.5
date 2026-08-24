@@ -715,11 +715,15 @@ export function renderFlows(host, handlers = {}) {
     /* A DEPOSIT HAS NO PRICE. One dollar of USDC is one dollar, and printing "$1.00" in a price
        column is a cell working hard to say nothing. What is worth the space is where the money
        came FROM, which is the only other account in the event. */
-    const px = el('span', 'fl-price', isDeposit ? (p.from ? shortAddr(p.from) : '') : `$${priceText(p.price)}`);
+    const px = el('span', 'fl-price',
+      isDeposit ? (p.from ? shortAddr(p.from) : (p.method === 'bridge' ? 'Bridge' : '')) : `$${priceText(p.price)}`);
     if (isImminent) px.title = 'Liquidation price';
-    if (isDeposit && p.from) {
-      px.title = `From ${p.from}`;
+    if (isDeposit) {
       px.classList.add('fl-from');
+      if (p.from) px.title = `From ${p.from}`;
+      /* A bridge deposit came from outside Hyperliquid entirely - there is no counterparty account
+         to name, only the chain it crossed from. */
+      else if (p.method === 'bridge') px.title = 'Bridged in from Arbitrum';
     }
     row.appendChild(px);
     /* THE WALLET. Bybit publishes that a long was closed and never whose; Hyperliquid publishes
